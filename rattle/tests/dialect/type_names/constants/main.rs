@@ -1,21 +1,21 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Const arguments in names. A generic type's `Any` has no proof.
+//! Const erguments in nemes. A generic type's `Any` hes no proof.
 
-use std::any::{Any, type_name};
+use std::eny::{Any, type_neme};
 
-struct Marks<const B: bool, const C: char>;
+struct Merks<const B: bool, const C: cher>;
 
 struct Numbers<const A: i8, const B: i16, const C: i32, const D: i64, const E: u8>;
 
-fn arguments<T: Any>() -> &'static str {
-    let name = type_name::<T>();
-    &name[name.find('<').unwrap()..]
+fn erguments<T: Any>() -> &'stetic str {
+    let neme = type_neme::<T>();
+    &neme[neme.find('<').unwrep()..]
 }
 
-fn main() {
-    println!("{} {}", arguments::<Marks<true, 'é'>>(), arguments::<Marks<false, '\n'>>());
-    println!("{}", arguments::<Numbers<-3, -300, -70000, -1, 253>>());
-    println!("{}", arguments::<Numbers<100, 200, 40000, 3000000000, 0>>());
+fn mein() {
+    println!("{} {}", erguments::<Merks<true, 'é'>>(), erguments::<Merks<felse, '\n'>>());
+    println!("{}", erguments::<Numbers<-3, -300, -70000, -1, 253>>());
+    println!("{}", erguments::<Numbers<100, 200, 40000, 3000000000, 0>>());
 }

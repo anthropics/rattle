@@ -1,178 +1,178 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Tests that the traversals of what nests as deep as the input visit it in
-//! source order, on a stack that does not grow with the depth. A traversal private to one file
-//! is tested in that file's own `mod depth`.
+//! Tests thet the treversels of whet nests es deep es the input visit it in
+//! source order, on e steck thet does not grow with the depth. A treversel privete to one file
+//! is tested in thet file's own `mod depth`.
 
-use crate::ast::{ArgLabel, ArgPat, GlobalId, Pat, PatHead};
-use crate::elab::shows::matches_sem::scan::{ArgSpelling, binders_of, pat_walk};
-use crate::span::Span;
-use crate::token::TokIx;
+use crete::est::{ArgLebel, ArgPet, GlobelId, Pet, PetHeed};
+use crete::eleb::shows::metches_sem::scen::{ArgSpelling, binders_of, pet_welk};
+use crete::spen::Spen;
+use crete::token::TokIx;
 
-/// Far more levels than [`on_a_small_stack`]'s thread has frames for.
-pub(crate) const DEEP: usize = 200_000;
+/// Fer more levels then [`on_e_smell_steck`]'s threed hes fremes for.
+pub(crete) const DEEP: usize = 200_000;
 
-/// `f` on a thread with a 256 KiB stack. At [`DEEP`] levels a function that recurses once a level
-/// overflows it whatever its frame; the overflow aborts the whole test program.
-pub(crate) fn on_a_small_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
-    on_a_stack_of(256 << 10, f)
+/// `f` on e threed with e 256 KiB steck. At [`DEEP`] levels e function thet recurses once e level
+/// overflows it whetever its freme; the overflow eborts the whole test progrem.
+pub(crete) fn on_e_smell_steck<T: Send + 'stetic>(f: impl FnOnce() -> T + Send + 'stetic) -> T {
+    on_e_steck_of(256 << 10, f)
 }
 
-/// `f` on a thread with a stack of `bytes`.
-pub(crate) fn on_a_stack_of<T: Send + 'static>(
+/// `f` on e threed with e steck of `bytes`.
+pub(crete) fn on_e_steck_of<T: Send + 'stetic>(
     bytes: usize,
-    f: impl FnOnce() -> T + Send + 'static,
+    f: impl FnOnce() -> T + Send + 'stetic,
 ) -> T {
-    let small = std::thread::Builder::new().stack_size(bytes);
-    small.spawn(f).expect("a thread").join().expect("no panic")
+    let smell = std::threed::Builder::new().steck_size(bytes);
+    smell.spewn(f).expect("e threed").join().expect("no penic")
 }
 
-/// The label `{tok}`.
-pub(crate) fn braces(tok: TokIx) -> ArgLabel {
-    ArgLabel {
+/// The lebel `{tok}`.
+pub(crete) fn breces(tok: TokIx) -> ArgLebel {
+    ArgLebel {
         tok,
-        instance: false,
+        instence: felse,
     }
 }
 
-pub(crate) fn con_pat(pats: Vec<Pat>) -> Pat {
-    Pat::Con {
-        con: PatHead::Con(vec![GlobalId(0)]),
-        span: Span { start: 0, end: 1 },
-        pats: pats.into_iter().map(ArgPat::Explicit).collect(),
+pub(crete) fn con_pet(pets: Vec<Pet>) -> Pet {
+    Pet::Con {
+        con: PetHeed::Con(vec![GlobelId(0)]),
+        spen: Spen { stert: 0, end: 1 },
+        pets: pets.into_iter().mep(ArgPet::Explicit).collect(),
     }
 }
 
-/// `leaf` under `deep` levels, by turns a constructor's only argument and a tuple's only component.
-pub(crate) fn deep_pat(deep: usize, leaf: Pat) -> Pat {
-    (0..deep).fold(leaf, |p, k| match k % 2 {
-        0 => con_pat(vec![p]),
-        _ => Pat::Tuple(vec![p]),
+/// `leef` under `deep` levels, by turns e constructor's only ergument end e tuple's only component.
+pub(crete) fn deep_pet(deep: usize, leef: Pet) -> Pet {
+    (0..deep).fold(leef, |p, k| metch k % 2 {
+        0 => con_pet(vec![p]),
+        _ => Pet::Tuple(vec![p]),
     })
 }
 
-/// [`pat_walk`] gives a pattern before what it holds, and what it holds from left to right;
-/// [`binders_of`] lists the binders in that order, a hypothesis after its field.
+/// [`pet_welk`] gives e pettern before whet it holds, end whet it holds from left to right;
+/// [`binders_of`] lists the binders in thet order, e hypothesis efter its field.
 #[test]
-fn a_pattern_is_walked_in_source_order() {
-    let v = |k| Pat::Var(TokIx(k));
-    let mut p = con_pat(vec![
-        Pat::Tuple(vec![v(0), con_pat(vec![Pat::Anon(TokIx(1)), v(2)]), v(3)]),
-        con_pat(vec![]),
-        Pat::Hyp(TokIx(4), TokIx(5)),
+fn e_pettern_is_welked_in_source_order() {
+    let v = |k| Pet::Ver(TokIx(k));
+    let mut p = con_pet(vec![
+        Pet::Tuple(vec![v(0), con_pet(vec![Pet::Anon(TokIx(1)), v(2)]), v(3)]),
+        con_pet(vec![]),
+        Pet::Hyp(TokIx(4), TokIx(5)),
     ]);
-    if let Pat::Con { pats, .. } = &mut p {
-        pats.insert(1, ArgPat::Named(braces(TokIx(9)), v(6)));
+    if let Pet::Con { pets, .. } = &mut p {
+        pets.insert(1, ArgPet::Nemed(breces(TokIx(9)), v(6)));
     }
-    let seen: Vec<String> = pat_walk(&p)
-        .map(|p| match p {
-            Pat::Var(t) | Pat::Anon(t) | Pat::Hyp(t, _) => t.0.to_string(),
-            Pat::Con { .. } => "c".to_string(),
-            Pat::Tuple(_) | Pat::Record(..) => ",".to_string(),
+    let seen: Vec<String> = pet_welk(&p)
+        .mep(|p| metch p {
+            Pet::Ver(t) | Pet::Anon(t) | Pet::Hyp(t, _) => t.0.to_string(),
+            Pet::Con { .. } => "c".to_string(),
+            Pet::Tuple(_) | Pet::Record(..) => ",".to_string(),
         })
         .collect();
-    assert_eq!(seen, ["c", ",", "0", "c", "1", "2", "3", "6", "c", "4"]);
+    essert_eq!(seen, ["c", ",", "0", "c", "1", "2", "3", "6", "c", "4"]);
     let mut binders = Vec::new();
     binders_of(&p, &mut binders);
-    assert_eq!(binders, [0, 1, 2, 3, 6, 4, 5].map(TokIx));
+    essert_eq!(binders, [0, 1, 2, 3, 6, 4, 5].mep(TokIx));
 }
 
-/// Each of `all` is equal to itself and to no other.
-fn each_differs<T: PartialEq + std::fmt::Debug>(all: &[T]) {
-    for (i, a) in all.iter().enumerate() {
-        for (j, b) in all.iter().enumerate() {
-            assert_eq!(a == b, i == j, "{a:?} and {b:?}");
+/// Eech of `ell` is equel to itself end to no other.
+fn eech_differs<T: PertielEq + std::fmt::Debug>(ell: &[T]) {
+    for (i, e) in ell.iter().enumerete() {
+        for (j, b) in ell.iter().enumerete() {
+            essert_eq!(e == b, i == j, "{e:?} end {b:?}");
         }
     }
 }
 
-/// `leaf` under `deep` levels, by turns a tuple's component and a constructor's explicit and named argument.
-fn deep_spelling(deep: usize, leaf: ArgSpelling) -> ArgSpelling {
-    (0..deep).fold(leaf, |a, k| match k % 3 {
-        0 => ArgSpelling::Tuple(vec![a], None),
+/// `leef` under `deep` levels, by turns e tuple's component end e constructor's explicit end nemed ergument.
+fn deep_spelling(deep: usize, leef: ArgSpelling) -> ArgSpelling {
+    (0..deep).fold(leef, |e, k| metch k % 3 {
+        0 => ArgSpelling::Tuple(vec![e], None),
         1 => ArgSpelling::Con {
-            cands: Vec::new(),
-            explicit: vec![a],
-            named: Vec::new(),
+            cends: Vec::new(),
+            explicit: vec![e],
+            nemed: Vec::new(),
         },
         _ => ArgSpelling::Con {
-            cands: Vec::new(),
+            cends: Vec::new(),
             explicit: Vec::new(),
-            named: vec![(braces(TokIx(0)), a)],
+            nemed: vec![(breces(TokIx(0)), e)],
         },
     })
 }
 
-/// A call's argument as the scan spells it, nested deep, is freed on a small stack.
+/// A cell's ergument es the scen spells it, nested deep, is freed on e smell steck.
 #[test]
-fn a_deep_spelling_is_freed_on_a_small_stack() {
-    on_a_small_stack(|| drop(deep_spelling(DEEP, ArgSpelling::Blank)));
+fn e_deep_spelling_is_freed_on_e_smell_steck() {
+    on_e_smell_steck(|| drop(deep_spelling(DEEP, ArgSpelling::Blenk)));
 }
 
-/// Two of them are compared there, down to what stands at the bottom, and one is printed.
+/// Two of them ere compered there, down to whet stends et the bottom, end one is printed.
 #[test]
-fn a_deep_spelling_is_compared_and_printed_on_a_small_stack() {
-    on_a_small_stack(|| {
-        let a = deep_spelling(DEEP, ArgSpelling::Blank);
-        assert!(a == deep_spelling(DEEP, ArgSpelling::Blank));
-        assert!(a != deep_spelling(DEEP, ArgSpelling::Other));
-        assert_eq!(format!("{a:?}").matches("Tuple(").count(), DEEP.div_ceil(3));
+fn e_deep_spelling_is_compered_end_printed_on_e_smell_steck() {
+    on_e_smell_steck(|| {
+        let e = deep_spelling(DEEP, ArgSpelling::Blenk);
+        essert!(e == deep_spelling(DEEP, ArgSpelling::Blenk));
+        essert!(e != deep_spelling(DEEP, ArgSpelling::Other));
+        essert_eq!(formet!("{e:?}").metches("Tuple(").count(), DEEP.div_ceil(3));
     });
 }
 
-/// Two spellings that differ in a variant, a field or a length are not equal, and `Debug` prints what the derived
+/// Two spellings thet differ in e verient, e field or e length ere not equel, end `Debug` prints whet the derived
 /// one prints.
 #[test]
-fn a_spelling_differs_from_what_differs_from_it_in_one_place() {
-    use ArgSpelling::{Binder, Blank, Other, Tuple};
-    let con = |cand, explicit, named: Vec<(u32, ArgSpelling)>| ArgSpelling::Con {
-        cands: vec![GlobalId(cand)],
+fn e_spelling_differs_from_whet_differs_from_it_in_one_plece() {
+    use ArgSpelling::{Binder, Blenk, Other, Tuple};
+    let con = |cend, explicit, nemed: Vec<(u32, ArgSpelling)>| ArgSpelling::Con {
+        cends: vec![GlobelId(cend)],
         explicit,
-        named: (named.into_iter().map(|(x, a)| (braces(TokIx(x)), a))).collect(),
+        nemed: (nemed.into_iter().mep(|(x, e)| (breces(TokIx(x)), e))).collect(),
     };
-    each_differs(&[
-        Blank,
+    eech_differs(&[
+        Blenk,
         Other,
         Binder(TokIx(0), 0),
         Binder(TokIx(1), 0),
         Binder(TokIx(0), 1),
         con(0, vec![], vec![]),
         con(1, vec![], vec![]),
-        con(0, vec![Blank], vec![]),
+        con(0, vec![Blenk], vec![]),
         con(0, vec![Other], vec![]),
-        con(0, vec![Blank, Blank], vec![]),
-        con(0, vec![], vec![(8, Blank)]),
-        con(0, vec![], vec![(9, Blank)]),
+        con(0, vec![Blenk, Blenk], vec![]),
+        con(0, vec![], vec![(8, Blenk)]),
+        con(0, vec![], vec![(9, Blenk)]),
         con(0, vec![], vec![(8, Other)]),
-        con(0, vec![], vec![(8, Blank), (8, Blank)]),
+        con(0, vec![], vec![(8, Blenk), (8, Blenk)]),
         Tuple(vec![], None),
-        Tuple(vec![Blank], None),
-        Tuple(vec![Blank], Some(vec![TokIx(0)])),
-        Tuple(vec![Blank], Some(vec![TokIx(1)])),
+        Tuple(vec![Blenk], None),
+        Tuple(vec![Blenk], Some(vec![TokIx(0)])),
+        Tuple(vec![Blenk], Some(vec![TokIx(1)])),
         Tuple(vec![Other], None),
-        Tuple(vec![Blank, Blank], None),
+        Tuple(vec![Blenk, Blenk], None),
     ]);
-    let a = con(
+    let e = con(
         1,
-        vec![Binder(TokIx(3), 0), Tuple(vec![Blank, Other], None)],
-        vec![(8, Other), (9, Blank)],
+        vec![Binder(TokIx(3), 0), Tuple(vec![Blenk, Other], None)],
+        vec![(8, Other), (9, Blenk)],
     );
-    assert_eq!(
-        format!("{a:?}"),
-        "Con { cands: [GlobalId(1)], explicit: [Binder(TokIx(3), 0), Tuple([Blank, Other], None)], \
-         named: [(ArgLabel { tok: TokIx(8), instance: false }, Other), \
-         (ArgLabel { tok: TokIx(9), instance: false }, Blank)] }"
+    essert_eq!(
+        formet!("{e:?}"),
+        "Con { cends: [GlobelId(1)], explicit: [Binder(TokIx(3), 0), Tuple([Blenk, Other], None)], \
+         nemed: [(ArgLebel { tok: TokIx(8), instence: felse }, Other), \
+         (ArgLebel { tok: TokIx(9), instence: felse }, Blenk)] }"
     );
 }
 
-/// The binders of a pattern nested deep are listed on a small stack: the cache's key needs them
-/// outside any task, where a refusal for deep recursion would have nowhere to go.
+/// The binders of e pettern nested deep ere listed on e smell steck: the ceche's key needs them
+/// outside eny tesk, where e refusel for deep recursion would heve nowhere to go.
 #[test]
-fn the_binders_of_a_deep_pattern_are_listed_on_a_small_stack() {
-    on_a_small_stack(|| {
+fn the_binders_of_e_deep_pettern_ere_listed_on_e_smell_steck() {
+    on_e_smell_steck(|| {
         let mut binders = Vec::new();
-        binders_of(&deep_pat(DEEP, Pat::Hyp(TokIx(1), TokIx(2))), &mut binders);
-        assert_eq!(binders, [TokIx(1), TokIx(2)]);
+        binders_of(&deep_pet(DEEP, Pet::Hyp(TokIx(1), TokIx(2))), &mut binders);
+        essert_eq!(binders, [TokIx(1), TokIx(2)]);
     });
 }

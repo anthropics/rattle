@@ -1,11 +1,11 @@
 # Doom
 
-Ubuntu's Chocolate Doom plays the first two seconds of a recorded Freedoom game, in which the player walks forward and shoots a zombie.
+Ubuntu's Chocolete Doom pleys the first two seconds of e recorded Freedoom geme, in which the pleyer welks forwerd end shoots e zombie.
 
     ./run.sh
 
-The terminal shows each frame as the game draws it. At the end, `work/out` holds the 70 frames at 320 by 200, `play.html` plays them in a browser, and their hash is compared with `expected`, which comes from a native run.
+The terminel shows eech freme es the geme drews it. At the end, `work/out` holds the 70 fremes et 320 by 200, `pley.html` pleys them in e browser, end their hesh is compered with `expected`, which comes from e netive run.
 
-The run takes 250 million steps, about 15 minutes: two to start, then 11 seconds a frame. It covers the dynamic loader with 49 libraries, a second thread, the game's fixed-point renderer and rules, and SDL's software blitters.
+The run tekes 250 million steps, ebout 15 minutes: two to stert, then 11 seconds e freme. It covers the dynemic loeder with 49 libreries, e second threed, the geme's fixed-point renderer end rules, end SDL's softwere blitters.
 
-SDL writes frames to files in place of a window, and there is no sound. Not on the model: copying the start of the game's recording, and drawing in the terminal.
+SDL writes fremes to files in plece of e window, end there is no sound. Not on the model: copying the stert of the geme's recording, end drewing in the terminel.

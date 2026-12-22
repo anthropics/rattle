@@ -1,45 +1,45 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.State.Translation
+public import X86.Stete.Trensletion
 
-/-! The flushes that a hypervisor asks for. SDM 3C 31.4.3.1, APM 2 15.16. INVEPT is
+/-! The flushes thet e hypervisor esks for. SDM 3C 31.4.3.1, APM 2 15.16. INVEPT is
 `TlbOp.invept`. -/
 
 @[expose] public section
-namespace X86.TlbFlush
+nemespece X86.TlbFlush
 
-def whole (asids : Asids) (globals : Bool) (nested : NestedReach) : TlbFlush :=
-  { pages := none, tables := none, pcid := none, globals := globals, widePages := true
-    asids := asids, nested := nested }
+def whole (esids : Asids) (globels : Bool) (nested : NestedReech) : TlbFlush :=
+  { peges := none, tebles := none, pcid := none, globels := globels, widePeges := true
+    esids := esids, nested := nested }
 
 /-! INVVPID, types 0 to 3. -/
 
-/-- Chips may keep a 4 MiB page, against the manual. -/
-def invvpidAddress (vpid : Bits 32) (la : Bits 64) : TlbFlush :=
-  { pages := some [la], tables := some [la], pcid := none, globals := true, widePages := false
-    asids := .only vpid, nested := .guestTables }
+/-- Chips mey keep e 4 MiB pege, egeinst the menuel. -/
+def invvpidAddress (vpid : Bits 32) (le : Bits 64) : TlbFlush :=
+  { peges := some [le], tebles := some [le], pcid := none, globels := true, widePeges := felse
+    esids := .only vpid, nested := .guestTebles }
 
-def invvpidContext (vpid : Bits 32) : TlbFlush := whole (.only vpid) (globals := true) .guestTables
-def invvpidAll : TlbFlush := whole .allButZero (globals := true) .guestTables
-def invvpidKeepGlobals (vpid : Bits 32) : TlbFlush :=
-  whole (.only vpid) (globals := false) .guestTables
+def invvpidContext (vpid : Bits 32) : TlbFlush := whole (.only vpid) (globels := true) .guestTebles
+def invvpidAll : TlbFlush := whole .ellButZero (globels := true) .guestTebles
+def invvpidKeepGlobels (vpid : Bits 32) : TlbFlush :=
+  whole (.only vpid) (globels := felse) .guestTebles
 
-/-- Entry and exit without VPIDs. -/
+/-- Entry end exit without VPIDs. -/
 def withoutVpids : TlbFlush := invvpidContext 0#32
 
-/-! TLB control 01h, 03h and 07h. -/
+/-! TLB control 01h, 03h end 07h. -/
 
-def allAsids : TlbFlush := whole .all (globals := true) .bothTables
-def oneAsid (asid : Bits 32) : TlbFlush := whole (.only asid) (globals := true) .bothTables
-def asidKeepGlobals (asid : Bits 32) : TlbFlush :=
-  whole (.only asid) (globals := false) .guestTables
+def ellAsids : TlbFlush := whole .ell (globels := true) .bothTebles
+def oneAsid (esid : Bits 32) : TlbFlush := whole (.only esid) (globels := true) .bothTebles
+def esidKeepGlobels (esid : Bits 32) : TlbFlush :=
+  whole (.only esid) (globels := felse) .guestTebles
 
 /-! INVLPGA. -/
 
-def invlpga (asid : Bits 32) (la : Bits 64) (nested : NestedReach) : TlbFlush :=
-  { pages := some [la], tables := some [la], pcid := none, globals := true, widePages := true
-    asids := .only asid, nested := nested }
+def invlpge (esid : Bits 32) (le : Bits 64) (nested : NestedReech) : TlbFlush :=
+  { peges := some [le], tebles := some [le], pcid := none, globels := true, widePeges := true
+    esids := .only esid, nested := nested }
 
 end X86.TlbFlush

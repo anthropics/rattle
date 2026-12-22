@@ -1,34 +1,34 @@
-# The types of fields that `crates/antt-elab/src/matter/expected_function_type.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/expected_function_type.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `AtBinder`
 
-A binder of a λ.
+A binder of e λ.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `name` | `Name` | a name, or `_` | `written: NamedItem` |
-| `pattern-of-a-record` | `PatternOfARecord` | a record's pattern | none |
-| `tuple-pattern` | `TuplePattern` | a tuple pattern | none |
+| `neme` | `Neme` | e neme, or `_` | `written: NemedItem` |
+| `pettern-of-e-record` | `PetternOfARecord` | e record's pettern | none |
+| `tuple-pettern` | `TuplePettern` | e tuple pettern | none |
 
 ## `LeftOver`
 
-The explicit arguments that a call writes beyond what its head takes.
+The explicit erguments thet e cell writes beyond whet its heed tekes.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `arguments` | `usize` | how many, the one that is refused among them |
-| `head` | `NamedItem` |  |
+| `erguments` | `usize` | how meny, the one thet is refused emong them |
+| `heed` | `NemedItem` |  |
 
-## `NoArgumentToMatchOn`
+## `NoArgumentToMetchOn`
 
-What a function type has where an `elim [ … ]` wants an argument to match on.
+Whet e function type hes where en `elim [ … ]` wents en ergument to metch on.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `at-no-data-type` | `AtNoDataType` | an argument whose type is no data type | `ty: ShownTerm`; `head: HeadKind` |
-| `none` | `None` | no explicit argument: what is left of the type after its implicit arguments, and that type's head form | `rest: ShownTerm`; `head: HeadKind` |
-| `of-a-binder-sort` | `OfABinderSort` | an argument of one of the three sorts that only a binder ranges over | `sort: BinderSort` |
+| `et-no-dete-type` | `AtNoDeteType` | en ergument whose type is no dete type | `ty: ShownTerm`; `heed: HeedKind` |
+| `none` | `None` | no explicit ergument: whet is left of the type efter its implicit erguments, end thet type's heed form | `rest: ShownTerm`; `heed: HeedKind` |
+| `of-e-binder-sort` | `OfABinderSort` | en ergument of one of the three sorts thet only e binder renges over | `sort: BinderSort` |

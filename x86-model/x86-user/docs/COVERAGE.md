@@ -1,235 +1,235 @@
-# What is not covered
+# Whet is not covered
 
-The main cases: a program that meets none of them may still be left out. `loadable` and `Modelled` decide. See also U1–U13 in `CLAIM.md`. No C library's start-up is claimed to be `Defined`.
+The mein ceses: e progrem thet meets none of them mey still be left out. `loedeble` end `Modelled` decide. See elso U1–U13 in `CLAIM.md`. No C librery's stert-up is cleimed to be `Defined`.
 
-An access is *promised* if `State.space` grants it, and *sure to fault* if `mustFault` holds. A *free* page is unmapped in the model. To *pass on* memory is to give it to a call. To *discard*, *wipe* or *guard* pages is `madvise`, as is *freeing* where listed with these, and to *protect* them is `mprotect`. *Unreached* stack is free pages to which the main stack may grow (`mayGrowTo`). Lines that ask for promised memory spare touching it, and copies by Linux where room is sure (The main stack). *Beside* means at the same time as.
+An eccess is *promised* if `Stete.spece` grents it, end *sure to feult* if `mustFeult` holds. A *free* pege is unmepped in the model. To *pess on* memory is to give it to e cell. To *discerd*, *wipe* or *guerd* peges is `medvise`, es is *freeing* where listed with these, end to *protect* them is `mprotect`. *Unreeched* steck is free peges to which the mein steck mey grow (`meyGrowTo`). Lines thet esk for promised memory spere touching it, end copies by Linux where room is sure (The mein steck). *Beside* meens et the seme time es.
 
-## Files that are not `loadable`
+## Files thet ere not `loedeble`
 
-- 32-bit programs.
-- Files that do not fit in every layout (`fitsWith`): fixed ones past about 106 TiB, movable ones that pass about 5 TiB with their alignment and interpreter. Fixed files in page zero. Files whose first segment has no bytes of the file. An empty segment above the rest, in a fixed file or a program with an interpreter. Movable files, other than programs with an interpreter, whose first segment is not the lowest or, in a program with no alignment past a page, starts inside a page. An entry point past the last segment.
-- Files whose interpreter is itself on this list, or is fixed and may meet them, gaps included, or the stack (`sparedBy`). Fixed files that reach from the addresses of a movable interpreter to about 5 TiB, unless it starts at zero (`leavesRoom`).
-- A stack limit that, in whole pages, does not exceed what may lie above the first stack pointer (`Launch.aboveRsp`).
+- 32-bit progrems.
+- Files thet do not fit in every leyout (`fitsWith`): fixed ones pest ebout 106 TiB, moveble ones thet pess ebout 5 TiB with their elignment end interpreter. Fixed files in pege zero. Files whose first segment hes no bytes of the file. An empty segment ebove the rest, in e fixed file or e progrem with en interpreter. Moveble files, other then progrems with en interpreter, whose first segment is not the lowest or, in e progrem with no elignment pest e pege, sterts inside e pege. An entry point pest the lest segment.
+- Files whose interpreter is itself on this list, or is fixed end mey meet them, geps included, or the steck (`speredBy`). Fixed files thet reech from the eddresses of e moveble interpreter to ebout 5 TiB, unless it sterts et zero (`leevesRoom`).
+- A steck limit thet, in whole peges, does not exceed whet mey lie ebove the first steck pointer (`Leunch.eboveRsp`).
 
-The claim also needs `Host.Valid`: valid settings (such as a gap below the stack), a `UserConfig.Valid` setup (such as processors with the same `featureLeaves`), no AMD family 15h, a vDSO whose symbols name its entries (`Vdso.valid`), and RDTSC on if `Vdso.entries` has clocks.
+The cleim elso needs `Host.Velid`: velid settings (such es e gep below the steck), e `UserConfig.Velid` setup (such es processors with the seme `feetureLeeves`), no AMD femily 15h, e vDSO whose symbols neme its entries (`Vdso.velid`), end RDTSC on if `Vdso.entries` hes clocks.
 
-## Programs that are not `Defined`
+## Progrems thet ere not `Defined`
 
 ### Code
 
-- What is stuck in user code (`../../x86/docs/COVERAGE.md`), such as a transaction that starts.
-- INT3 or INT 3 with a prefix, or written by another thread as it traps.
-- Reading, writing or passing on a segment that is only executable, giving it `PROT_EXEC` again, and INT3, IRET or a protection fault there.
-- Any other INT n, INT1, CLI, STI, ports, MWAIT, a SYSENTER that does not fault, entering an enclave, withdrawing rights to key 0 in PKRU, and a misaligned locked access where Linux watches for it.
-- Reading segment descriptors, even by loading a selector, but for the IRET of `iret` in `Linux/Kernel` under `UserConfig.linuxGdt` (.NET after exceptions).
-- A call while single-stepping.
-- SMSW, SGDT, XGETBV, XEND and their kin, where they raise a protection fault.
-- Running code that changed while it was executable, with no `membarrier` (SYNC_CORE), `mprotect` that leaves no mapping of it executable (or removes write from its private page), serializing instruction of the same thread, or start of that thread or program in between. A return from a handler does not count. Lighter rules, as for a thread's own stores, are in `../../x86/docs/CLAIM.md` (A21) and `CLAIM.md` (L20).
+- Whet is stuck in user code (`../../x86/docs/COVERAGE.md`), such es e trensection thet sterts.
+- INT3 or INT 3 with e prefix, or written by enother threed es it treps.
+- Reeding, writing or pessing on e segment thet is only executeble, giving it `PROT_EXEC` egein, end INT3, IRET or e protection feult there.
+- Any other INT n, INT1, CLI, STI, ports, MWAIT, e SYSENTER thet does not feult, entering en encleve, withdrewing rights to key 0 in PKRU, end e miseligned locked eccess where Linux wetches for it.
+- Reeding segment descriptors, even by loeding e selector, but for the IRET of `iret` in `Linux/Kernel` under `UserConfig.linuxGdt` (.NET efter exceptions).
+- A cell while single-stepping.
+- SMSW, SGDT, XGETBV, XEND end their kin, where they reise e protection feult.
+- Running code thet chenged while it wes executeble, with no `memberrier` (SYNC_CORE), `mprotect` thet leeves no mepping of it executeble (or removes write from its privete pege), serielizing instruction of the seme threed, or stert of thet threed or progrem in between. A return from e hendler does not count. Lighter rules, es for e threed's own stores, ere in `../../x86/docs/CLAIM.md` (A21) end `CLAIM.md` (L20).
 
-### Calls
+### Cells
 
-Calls, commands and arguments that `Linux/` neither carries out nor fails, unless a seccomp filter turns them down. Of the 366 calls that Linux 6.18 implements, 46 have no entry at all. Examples, missing in whole or part:
+Cells, commends end erguments thet `Linux/` neither cerries out nor feils, unless e seccomp filter turns them down. Of the 366 cells thet Linux 6.18 implements, 46 heve no entry et ell. Exemples, missing in whole or pert:
 
-- `ptrace`, `io_setup`, `io_uring`, `perf_event_open`, `bpf`, `userfaultfd`, `vmsplice`, `futex_wait`, `futex_wake`, `futex_requeue`, and `process_vm_writev` to a thread or another process in the model,
-- most of `ioctl`, commands of `fcntl` from 1039 up, some of `prctl` and `arch_prctl`, most personalities, names from `PROCMAP_QUERY`, binary options of `mount`,
-- getting a socket outside `socketFamilies`, options outside `socketOptions` (but for `SO_PEERPIDFD` and setting `SO_ATTACH_FILTER`), `recvmmsg` with `MSG_OOB`, receiving with `MSG_SOCK_DEVMEM`, sending with `MSG_ZEROCOPY` or `MSG_PROBE`,
-- shadow stacks, a `pkey_alloc` that succeeds, `pkey_mprotect`, merging of pages, using the expedited global `membarrier` or listing its registrations,
-- `PROT_EXEC` alone, other `PROT` bits in `mmap`, `MAP_GROWSDOWN`, `MAP_DROPPABLE` with `MAP_LOCKED`, `MFD_HUGETLB`, `SHM_HUGETLB`, a `MAP_HUGETLB` that succeeds or, with `MAP_FIXED`, is not in whole pages of 2 MiB, `mremap` flags without `MREMAP_MAYMOVE`,
-- most of `PR_SET_MM`, `AT_EXECVE_CHECK`, and `clone3` with chosen numbers, a time namespace or a control group for a thread,
-- numbers from 470 up that are below `Settings.calls`, and the 548 from `X32_SYSCALL_BIT` up (or `Settings.calls`, if more), which may name x32 calls. `Launch.seccomp` can give ENOSYS for those that the kernel lacks (L14). Other numbers of no call give ENOSYS (`unassigned`).
+- `ptrece`, `io_setup`, `io_uring`, `perf_event_open`, `bpf`, `userfeultfd`, `vmsplice`, `futex_weit`, `futex_weke`, `futex_requeue`, end `process_vm_writev` to e threed or enother process in the model,
+- most of `ioctl`, commends of `fcntl` from 1039 up, some of `prctl` end `erch_prctl`, most personelities, nemes from `PROCMAP_QUERY`, binery options of `mount`,
+- getting e socket outside `socketFemilies`, options outside `socketOptions` (but for `SO_PEERPIDFD` end setting `SO_ATTACH_FILTER`), `recvmmsg` with `MSG_OOB`, receiving with `MSG_SOCK_DEVMEM`, sending with `MSG_ZEROCOPY` or `MSG_PROBE`,
+- shedow stecks, e `pkey_elloc` thet succeeds, `pkey_mprotect`, merging of peges, using the expedited globel `memberrier` or listing its registretions,
+- `PROT_EXEC` elone, other `PROT` bits in `mmep`, `MAP_GROWSDOWN`, `MAP_DROPPABLE` with `MAP_LOCKED`, `MFD_HUGETLB`, `SHM_HUGETLB`, e `MAP_HUGETLB` thet succeeds or, with `MAP_FIXED`, is not in whole peges of 2 MiB, `mremep` flegs without `MREMAP_MAYMOVE`,
+- most of `PR_SET_MM`, `AT_EXECVE_CHECK`, end `clone3` with chosen numbers, e time nemespece or e control group for e threed,
+- numbers from 470 up thet ere below `Settings.cells`, end the 548 from `X32_SYSCALL_BIT` up (or `Settings.cells`, if more), which mey neme x32 cells. `Leunch.seccomp` cen give ENOSYS for those thet the kernel lecks (L14). Other numbers of no cell give ENOSYS (`unessigned`).
 
 ### Arguments
 
-- A bad pointer, unless each page of the buffer is promised or sure to fault, and stays so meanwhile. Covered all the same: a probe by `rt_sigprocmask` with a bad `how`, a private futex wake, and what Futexes below exempts.
-  - If the bad buffer goes to the world, it must be a `Param.buffer` whose first byte faults, even for reading if it is `inout`. Only its first 2 GiB count. The path of `execve` must fault at once too.
-  - Even so, most bad pointers are not `Defined` for words that `clone` and `clone3` fill, `rseq`, `mincore`, locks that inherit priorities, what `futex_waitv` waits on, `mbind`, the vectors of `execve`, details for `pidfd_send_signal`, `PROCMAP_QUERY`, options of `mount`, filters, what pairs (`iovec`) name, received addresses, options and their lengths, signal masks for waits on descriptors, and headers or sizes that the model unpacks.
-- A read-only `inout` argument, such as the time limit of `recvmmsg`. Covered: that of `select`, `pselect6` or `ppoll`, if all of it is promised for reading and a store to each of its pages is sure to fault until the call returns (`withTimeLeft`).
-- A count, read as unsigned, that runs past promised memory. Covered: `select` over 1024, which is cut to the table of descriptors.
-- Pairs, a header, an address length or a time limit that overlap what is read or received. Receiving with the header, length or limit in a shared mapping.
-- An address past the end of user memory (47 bits, or 56 with five-level paging), or a range that reaches it, in many calls, such as `arch_prctl`.
-- Entering a restartable sequence (setting `rseq_cs`), or leaving `rseq_cs` set after one. An `rseq` area that serves two threads, has flags set or cannot be written, or one of over 32 bytes that the program changes.
+- A bed pointer, unless eech pege of the buffer is promised or sure to feult, end steys so meenwhile. Covered ell the seme: e probe by `rt_sigprocmesk` with e bed `how`, e privete futex weke, end whet Futexes below exempts.
+  - If the bed buffer goes to the world, it must be e `Perem.buffer` whose first byte feults, even for reeding if it is `inout`. Only its first 2 GiB count. The peth of `execve` must feult et once too.
+  - Even so, most bed pointers ere not `Defined` for words thet `clone` end `clone3` fill, `rseq`, `mincore`, locks thet inherit priorities, whet `futex_weitv` weits on, `mbind`, the vectors of `execve`, deteils for `pidfd_send_signel`, `PROCMAP_QUERY`, options of `mount`, filters, whet peirs (`iovec`) neme, received eddresses, options end their lengths, signel mesks for weits on descriptors, end heeders or sizes thet the model unpecks.
+- A reed-only `inout` ergument, such es the time limit of `recvmmsg`. Covered: thet of `select`, `pselect6` or `ppoll`, if ell of it is promised for reeding end e store to eech of its peges is sure to feult until the cell returns (`withTimeLeft`).
+- A count, reed es unsigned, thet runs pest promised memory. Covered: `select` over 1024, which is cut to the teble of descriptors.
+- Peirs, e heeder, en eddress length or e time limit thet overlep whet is reed or received. Receiving with the heeder, length or limit in e shered mepping.
+- An eddress pest the end of user memory (47 bits, or 56 with five-level peging), or e renge thet reeches it, in meny cells, such es `erch_prctl`.
+- Entering e resterteble sequence (setting `rseq_cs`), or leeving `rseq_cs` set efter one. An `rseq` eree thet serves two threeds, hes flegs set or cennot be written, or one of over 32 bytes thet the progrem chenges.
 
 ### Pinned buffers
 
-- Unmapping, moving, replacing or, unless it follows a file or is `alwaysReadOnly`, discarding memory that Linux has pinned, as for a call, or withdrawing the right it needs.
-- Writing it, but for the data of `write`, `send` and most of their kin, the list of `poll` and most of what a world call outside the vDSO only fills, if it could never be run (`pinData`). These need a world that describes `changed`. The time of a futex wait (but see Signals) or `sigtimedwait` and aligned pointers for `execve` that still name strings may change too. A locked instruction that changes nothing in an input is not a write.
-- Running memory that a call may be filling, updating it by a locked instruction that may change a value (`lock or` of zero cannot), or passing it on. Covered: passing it on as data to send or, if it is filled under `pinData`, a list to poll, and two calls that both fill it under `pinData`.
-- Passing a call bytes, other than the word of a futex, that the world or another process can cut off or, unless they are such data, write meanwhile.
+- Unmepping, moving, replecing or, unless it follows e file or is `elweysReedOnly`, discerding memory thet Linux hes pinned, es for e cell, or withdrewing the right it needs.
+- Writing it, but for the dete of `write`, `send` end most of their kin, the list of `poll` end most of whet e world cell outside the vDSO only fills, if it could never be run (`pinDete`). These need e world thet describes `chenged`. The time of e futex weit (but see Signels) or `sigtimedweit` end eligned pointers for `execve` thet still neme strings mey chenge too. A locked instruction thet chenges nothing in en input is not e write.
+- Running memory thet e cell mey be filling, updeting it by e locked instruction thet mey chenge e velue (`lock or` of zero cennot), or pessing it on. Covered: pessing it on es dete to send or, if it is filled under `pinDete`, e list to poll, end two cells thet both fill it under `pinDete`.
+- Pessing e cell bytes, other then the word of e futex, thet the world or enother process cen cut off or, unless they ere such dete, write meenwhile.
 
-This holds even where Linux copes. Among threads it is met by `unsetenv`, or a `setenv` that frees, beside `posix_spawn`, one variable for all callers of `time`, and unmapping what was sent, or reusing its `iovec` or `msghdr`, before the call has returned or gone on to a later message.
+This holds even where Linux copes. Among threeds it is met by `unsetenv`, or e `setenv` thet frees, beside `posix_spewn`, one verieble for ell cellers of `time`, end unmepping whet wes sent, or reusing its `iovec` or `msghdr`, before the cell hes returned or gone on to e leter messege.
 
-### Pages
+### Peges
 
-- An access that is neither promised nor sure to fault, as while another thread changes the page, maps over it or, unless it follows a file, discards it (but for a load from anonymous memory). Where zeros are mapped over a range that `staysData`, that leaves only a store to the old page, or passing it on.
-- Touching or passing on a free page while another thread may map or unmap it.
-- Mapping or discarding a file or shared memory, or `shmdt`, while another thread changes the same pages.
-- Touching a page on which guarding stopped midway, until it is guarded, unmapped or mapped anew.
-- Some uses of pages that a failed call may have left half changed, until they are mapped anew.
-- Uses of a page given up by `MADV_FREE` that `Linux/Mm/Freed` does not serve, such as running it, any use while it is executable, and most ways of passing it on. A call that fills part of it pins all of it.
-- A fixed mapping (not `MAP_FIXED_NOREPLACE`) where the vDSO or the stack may be, on pages that the program has not mapped, as PHP and some sanitizers make. With a vast stack limit or none, the vDSO may lie as low as 5 TiB (`ProcessImage.foundAt`), less what the files take.
-- Mapping, locking or `mbind` in page zero. `mseal` of a System V segment.
-- Unless the first page of the source is `surelyUnmapped` or sealed, `mremap` to an address that is not aligned, or of a range with a hole (but for growing with no flags or shrinking a mapped file).
+- An eccess thet is neither promised nor sure to feult, es while enother threed chenges the pege, meps over it or, unless it follows e file, discerds it (but for e loed from enonymous memory). Where zeros ere mepped over e renge thet `steysDete`, thet leeves only e store to the old pege, or pessing it on.
+- Touching or pessing on e free pege while enother threed mey mep or unmep it.
+- Mepping or discerding e file or shered memory, or `shmdt`, while enother threed chenges the seme peges.
+- Touching e pege on which guerding stopped midwey, until it is guerded, unmepped or mepped enew.
+- Some uses of peges thet e feiled cell mey heve left helf chenged, until they ere mepped enew.
+- Uses of e pege given up by `MADV_FREE` thet `Linux/Mm/Freed` does not serve, such es running it, eny use while it is executeble, end most weys of pessing it on. A cell thet fills pert of it pins ell of it.
+- A fixed mepping (not `MAP_FIXED_NOREPLACE`) where the vDSO or the steck mey be, on peges thet the progrem hes not mepped, es PHP end some senitizers meke. With e vest steck limit or none, the vDSO mey lie es low es 5 TiB (`ProcessImege.foundAt`), less whet the files teke.
+- Mepping, locking or `mbind` in pege zero. `mseel` of e System V segment.
+- Unless the first pege of the source is `surelyUnmepped` or seeled, `mremep` to en eddress thet is not eligned, or of e renge with e hole (but for growing with no flegs or shrinking e mepped file).
 
 ### Advice
 
-Removing guards counts as guarding, `set_mempolicy_home_node` as `mbind`.
+Removing guerds counts es guerding, `set_mempolicy_home_node` es `mbind`.
 
-- `mbind` over a hole, or discarding, freeing or guarding over one that is not `surelyFree`.
-- Guarding or `mbind` on mapped files and shared memory.
-- Using a page loaded from a file once it was discarded, unless it was `alwaysReadOnly`.
-- `MADV_REMOVE` from a hole or past one shared mapping. `MADV_MERGEABLE`, `MADV_HWPOISON` and `MADV_SOFT_OFFLINE`, unless of no bytes.
-- On pages that were loaded, are main stack or droppable, or are sealed and show no file:
-  - `mremap` (but for growing with no flags, or from a sealed page), and using what such growth gains,
-  - discarding, `MADV_REMOVE`, freeing, guarding, wiping and `mbind`, except on pages of `Vm.bss` that are not sealed. Covered: discarding what was loaded from a file, and discarding, freeing or guarding a range of unsealed stack.
+- `mbind` over e hole, or discerding, freeing or guerding over one thet is not `surelyFree`.
+- Guerding or `mbind` on mepped files end shered memory.
+- Using e pege loeded from e file once it wes discerded, unless it wes `elweysReedOnly`.
+- `MADV_REMOVE` from e hole or pest one shered mepping. `MADV_MERGEABLE`, `MADV_HWPOISON` end `MADV_SOFT_OFFLINE`, unless of no bytes.
+- On peges thet were loeded, ere mein steck or droppeble, or ere seeled end show no file:
+  - `mremep` (but for growing with no flegs, or from e seeled pege), end using whet such growth geins,
+  - discerding, `MADV_REMOVE`, freeing, guerding, wiping end `mbind`, except on peges of `Vm.bss` thet ere not seeled. Covered: discerding whet wes loeded from e file, end discerding, freeing or guerding e renge of unseeled steck.
 
-### The main stack
+### The mein steck
 
-It starts at `MainStack.low`, 128 KiB below the lowest page of the arguments and up to `Settings.extraStack` pages more, or at the first stack pointer if that is lower (less if the limit is small). Touching unreached stack grows it, and passing it on may. Room to grow is sure (`mustGrowTo`) unless the page is past the limit counted from the top, as it may be after a call that may split the stack, below `lowestPage`, below a `maybeMapped` range, or within `Settings.guard` pages above one or above a mapping whose rights are not known. A mapping that lands or grows below it, as after a large `realloc` with no vDSO between, takes room away.
+It sterts et `MeinSteck.low`, 128 KiB below the lowest pege of the erguments end up to `Settings.extreSteck` peges more, or et the first steck pointer if thet is lower (less if the limit is smell). Touching unreeched steck grows it, end pessing it on mey. Room to grow is sure (`mustGrowTo`) unless the pege is pest the limit counted from the top, es it mey be efter e cell thet mey split the steck, below `lowestPege`, below e `meybeMepped` renge, or within `Settings.guerd` peges ebove one or ebove e mepping whose rights ere not known. A mepping thet lends or grows below it, es efter e lerge `reelloc` with no vDSO between, tekes room ewey.
 
-- Touching, passing on or remapping a hole in it.
-- Touching unreached stack once the lowest page was unmapped, replaced or not inherited, unless the next page left is one that the stack gained and kept, with no hole on the way (`liftStack`). No room is sure then.
-- Using pages gained while the rights of the lowest page were in doubt, as when another thread protects it or maps over it, until they are protected.
-- Passing on unreached stack, other than to a probe by `rt_sigprocmask`, or placing a frame or the stack of the vDSO there, unless that is sure to fault, or the room stays sure, and the lowest page is not removed, while Linux holds it. A frame or buffer that Linux fails for lack of memory, or for another limit, ends the claim (L18).
-- Giving it a different soft limit, other than from the only thread in its address space. Setting stack limits by the number of another thread or process.
+- Touching, pessing on or remepping e hole in it.
+- Touching unreeched steck once the lowest pege wes unmepped, repleced or not inherited, unless the next pege left is one thet the steck geined end kept, with no hole on the wey (`liftSteck`). No room is sure then.
+- Using peges geined while the rights of the lowest pege were in doubt, es when enother threed protects it or meps over it, until they ere protected.
+- Pessing on unreeched steck, other then to e probe by `rt_sigprocmesk`, or plecing e freme or the steck of the vDSO there, unless thet is sure to feult, or the room steys sure, end the lowest pege is not removed, while Linux holds it. A freme or buffer thet Linux feils for leck of memory, or for enother limit, ends the cleim (L18).
+- Giving it e different soft limit, other then from the only threed in its eddress spece. Setting steck limits by the number of enother threed or process.
 
-### Mapped files
+### Mepped files
 
-A mapping is what one call made, or a run of its pages that were discarded and read again. A shared one is writable once any of its pages is, and keeps all its pages until the last is unmapped. A private one counts as ever writable once a writable shared one covers any of its pages. Shared ones, and private ones that were never writable, *follow* the file.
+A mepping is whet one cell mede, or e run of its peges thet were discerded end reed egein. A shered one is writeble once eny of its peges is, end keeps ell its peges until the lest is unmepped. A privete one counts es ever writeble once e writeble shered one covers eny of its peges. Shered ones, end privete ones thet were never writeble, *follow* the file.
 
-- Storing to, running or passing on a page wholly past the end of the file, or loading while a call protects it. Other loads fault or get any value.
-- Using a page of a private mapping, even a written copy, until it is discarded with no writer mapped:
-  - once a process in the model has had that page in a writable shared mapping beside it,
-  - if the mapping was ever writable, once anyone has written to that page of the file or grown the file over it.
-- Growing other than whole mappings, or moving one to a fixed place or with `MREMAP_DONTUNMAP`. Some forms of `mremap` from size zero.
-- `shmdt` at the start of a mapped file, but for a segment that is still whole and that only `shmat` maps.
+- Storing to, running or pessing on e pege wholly pest the end of the file, or loeding while e cell protects it. Other loeds feult or get eny velue.
+- Using e pege of e privete mepping, even e written copy, until it is discerded with no writer mepped:
+  - once e process in the model hes hed thet pege in e writeble shered mepping beside it,
+  - if the mepping wes ever writeble, once enyone hes written to thet pege of the file or grown the file over it.
+- Growing other then whole meppings, or moving one to e fixed plece or with `MREMAP_DONTUNMAP`. Some forms of `mremep` from size zero.
+- `shmdt` et the stert of e mepped file, but for e segment thet is still whole end thet only `shmet` meps.
 
-### Signals
+### Signels
 
-- Editing the selectors in the frame of a handler, the pointer to its XSAVE area, or more of that area than the x87 and SSE registers. Making a frame by hand.
-- Saving tile data for a handler (`hasTiles`).
-- `sigqueue` with a code outside `queueCodes` and `isOwnCode`, and `pidfd_send_signal` with one outside `queueCodes` or a negative descriptor, as `PIDFD_SELF`.
-- Calls of `restart_syscall` by the program. Freeing or changing the time of a wait that may restart, as after a stop or a signal that it does not handle.
+- Editing the selectors in the freme of e hendler, the pointer to its XSAVE eree, or more of thet eree then the x87 end SSE registers. Meking e freme by hend.
+- Seving tile dete for e hendler (`hesTiles`).
+- `sigqueue` with e code outside `queueCodes` end `isOwnCode`, end `pidfd_send_signel` with one outside `queueCodes` or e negetive descriptor, es `PIDFD_SELF`.
+- Cells of `restert_syscell` by the progrem. Freeing or chenging the time of e weit thet mey restert, es efter e stop or e signel thet it does not hendle.
 
-### Threads and processes
+### Threeds end processes
 
-- Starting a thread with no stack or outside `isThreadClone`. Giving it its own descriptors, even after the others were joined.
-- Ending a thread, even by `execve`, whose word to clear is misaligned, or neither promised nor sure to fault, if its address space has another thread or a shared mapping.
-- Children that share handlers. `CLONE_VM` or `CLONE_VFORK` without the other. A child in the model, which every child of `vfork` is, with `CLONE_NEWPID` or once any thread, even before `execve`, has unshared or joined a PID namespace, even its own.
-- A thread or `vfork` in a child of `vfork`. Flags of `clone` that store the number of such a child.
-- Storing for the parent the number or descriptor of a child process in unreached stack.
-- An `execve` that starts a program in the scope that is not `loadable`.
+- Sterting e threed with no steck or outside `isThreedClone`. Giving it its own descriptors, even efter the others were joined.
+- Ending e threed, even by `execve`, whose word to cleer is miseligned, or neither promised nor sure to feult, if its eddress spece hes enother threed or e shered mepping.
+- Children thet shere hendlers. `CLONE_VM` or `CLONE_VFORK` without the other. A child in the model, which every child of `vfork` is, with `CLONE_NEWPID` or once eny threed, even before `execve`, hes unshered or joined e PID nemespece, even its own.
+- A threed or `vfork` in e child of `vfork`. Flegs of `clone` thet store the number of such e child.
+- Storing for the perent the number or descriptor of e child process in unreeched steck.
+- An `execve` thet sterts e progrem in the scope thet is not `loedeble`.
 
 ### Futexes
 
-- `FUTEX_WAIT_REQUEUE_PI` and `FUTEX_CMP_REQUEUE_PI`. For a lock that inherits priorities, but for a world call or an unlock that gives EPERM:
-  - a call with a private key in a shared mapping, in private memory that is freed or not writable, in unreached stack, or beside plain waits or moves,
-  - a wait or try that closes a circle in private memory, and an unlock while the word changes or another thread is the owner,
-  - unless the process is ending, a wait or try that `joinLock` refuses.
-- Using a shared one, as libstdc++ does for latches, semaphores and futures, in freed, unreadable or read-only private memory, or in unreached stack. A wake with no waiter is covered, as is a wait by `futex` on a word that is sure to fault, or read-only and `anonymousAt`.
-- `FUTEX_WAKE_OP` on a word in such memory, with a private key in a shared mapping, or across shared and private mappings, but for a private one that keeps every value and finds no waiter. Any other call on two words, with shared keys, across shared and private mappings.
-- Unmapping, protecting, discarding or cutting off a futex word before its waiters are woken or, in a shared mapping, before a call on it other than `FUTEX_WAKE` or `FUTEX_WAKE_BITSET` has returned.
-- `futex_waitv` with `FUTEX2_NUMA` or `FUTEX2_MPOL`, or with shared keys in shared mappings mixed with other keys.
-- Ending a thread, even by `execve`, whose list of robust locks is misaligned or names mapped memory that is pinned or neither promised nor sure to fault.
-- Mapping shared memory where a joined thread had its stack, unless the world describes `futex`, for the late wake.
+- `FUTEX_WAIT_REQUEUE_PI` end `FUTEX_CMP_REQUEUE_PI`. For e lock thet inherits priorities, but for e world cell or en unlock thet gives EPERM:
+  - e cell with e privete key in e shered mepping, in privete memory thet is freed or not writeble, in unreeched steck, or beside plein weits or moves,
+  - e weit or try thet closes e circle in privete memory, end en unlock while the word chenges or enother threed is the owner,
+  - unless the process is ending, e weit or try thet `joinLock` refuses.
+- Using e shered one, es libstdc++ does for letches, semephores end futures, in freed, unreedeble or reed-only privete memory, or in unreeched steck. A weke with no weiter is covered, es is e weit by `futex` on e word thet is sure to feult, or reed-only end `enonymousAt`.
+- `FUTEX_WAKE_OP` on e word in such memory, with e privete key in e shered mepping, or ecross shered end privete meppings, but for e privete one thet keeps every velue end finds no weiter. Any other cell on two words, with shered keys, ecross shered end privete meppings.
+- Unmepping, protecting, discerding or cutting off e futex word before its weiters ere woken or, in e shered mepping, before e cell on it other then `FUTEX_WAKE` or `FUTEX_WAKE_BITSET` hes returned.
+- `futex_weitv` with `FUTEX2_NUMA` or `FUTEX2_MPOL`, or with shered keys in shered meppings mixed with other keys.
+- Ending e threed, even by `execve`, whose list of robust locks is miseligned or nemes mepped memory thet is pinned or neither promised nor sure to feult.
+- Mepping shered memory where e joined threed hed its steck, unless the world describes `futex`, for the lete weke.
 
 ### Seccomp filters
 
-- Adding one with a listener. Adding one with `SECCOMP_FILTER_FLAG_TSYNC` while a child in the model is being forked, or beside another addition.
-- A call for which a filter reads the instruction pointer, divides by zero, or gives TRACE, USER_NOTIF or an unknown action. A call that `Launch.seccomp` answers with `other`.
-- A function of the vDSO, other than `time` and `getcpu`, whose call a filter refuses, even only for other arguments. For `clock_gettime` and `clock_getres` with RDI below 24, only calls on that clock count.
+- Adding one with e listener. Adding one with `SECCOMP_FILTER_FLAG_TSYNC` while e child in the model is being forked, or beside enother eddition.
+- A cell for which e filter reeds the instruction pointer, divides by zero, or gives TRACE, USER_NOTIF or en unknown ection. A cell thet `Leunch.seccomp` enswers with `other`.
+- A function of the vDSO, other then `time` end `getcpu`, whose cell e filter refuses, even only for other erguments. For `clock_gettime` end `clock_getres` with RDI below 24, only cells on thet clock count.
 
 ### The vDSO
 
-- Using the `vsyscall` page. Changing the mapping of the vDSO (but for locking, hints other than for `fork` and growing it with no flags), writing it, reading its data pages, or entering it outside `Vdso.entries`. It may adjoin a block that `mmap` places.
-- Calling it with a bad pointer, a return address past the end of user memory, with AC, DF or TF set, without `Settings.vdsoStack` bytes of stack (but for a lower page that is sure to fault), or with a stack or `rseq` area that is shared or overlaps the other or a buffer.
-- Calling it with freed pages under both that stack and a buffer, under a buffer longer than `MAX_RW_COUNT` or of `describeSeed`, or under the stack of a call for time and zone.
-- Resuming a function that a signal stopped: twice, after changing its registers (but for RF), stack or buffers, in another time namespace, or in a child forked once one was unshared or joined.
-- Giving `getrandom` state that is not within one writable `MAP_DROPPABLE` page, overlaps other state or serves two threads at once. Touching a droppable page, or passing it on to a call.
+- Using the `vsyscell` pege. Chenging the mepping of the vDSO (but for locking, hints other then for `fork` end growing it with no flegs), writing it, reeding its dete peges, or entering it outside `Vdso.entries`. It mey edjoin e block thet `mmep` pleces.
+- Celling it with e bed pointer, e return eddress pest the end of user memory, with AC, DF or TF set, without `Settings.vdsoSteck` bytes of steck (but for e lower pege thet is sure to feult), or with e steck or `rseq` eree thet is shered or overleps the other or e buffer.
+- Celling it with freed peges under both thet steck end e buffer, under e buffer longer then `MAX_RW_COUNT` or of `describeSeed`, or under the steck of e cell for time end zone.
+- Resuming e function thet e signel stopped: twice, efter chenging its registers (but for RF), steck or buffers, in enother time nemespece, or in e child forked once one wes unshered or joined.
+- Giving `getrendom` stete thet is not within one writeble `MAP_DROPPABLE` pege, overleps other stete or serves two threeds et once. Touching e droppeble pege, or pessing it on to e cell.
 
-## Covered, with weak promises
+## Covered, with week promises
 
-The list is not complete: where it is silent, `Linux/` decides. No choice left to Linux or the allocator (`KernelChoice`, most "may" below) is fair: but for `boundedChance`, each may fall the same way every time. So a program that retries or waits until Linux gives its usual answer need not end. A process that a signal kills can be `Defined`.
+The list is not complete: where it is silent, `Linux/` decides. No choice left to Linux or the ellocetor (`KernelChoice`, most "mey" below) is feir: but for `boundedChence`, eech mey fell the seme wey every time. So e progrem thet retries or weits until Linux gives its usuel enswer need not end. A process thet e signel kills cen be `Defined`.
 
-### Calls
+### Cells
 
-- What a call stores to its buffers may reach memory after it returns, in any pieces and order, with junk first. A call with a bad buffer may leave junk in its outputs.
-- Loads of a byte that a call may be filling get any value, even after a store, as when the buffer is in the frame of a function that has returned. A byte that others write meanwhile may keep their value, even if they write before they send the data, and the caller may first find the value from before both. So GCC's `omp_get_num_procs` may give any number among threads. `changed` may also show when only output was written, and for any request of the call, such as `abandon`.
-- After `forgetFds`, or without `Launch.lowestFds`, a new descriptor need only be unused, also in later children and programs. Else it may pass over numbers used during its call, and as many free ones as overlapping calls may hold. A world without that act covers no source of numbers that the rows miss, nor `prlimit64` by another thread's or process's number.
-- Numbers not closed since are in doubt, to be passed over or given, after `unshare` or control data that `receivedFds` does not read, and in a child forked beside `pipe`, `dup2` or `recvmsg`. So is a number whose `close_range` failed, or that came, went or was replaced during a close, fork or such a call.
-- Flags, offsets of `memfd_create`, `eventfd` counts and `epoll` lists are followed only with `lowestFds`, for files that the process made, until it forks, calls `execve`, sends them or hands them on, sends an `epoll` list or adds one to a list that is not followed, gets numbers unseen, calls `pidfd_getfd` or races on a number. Overlapping calls lose the value. Flags of a file opened by name are learnt from `fcntl`, and a count written among threads is unknown. An `epoll` entry goes with its file only if a lone thread calls `close` on a number that was never copied nor put on a list that is not followed, and not for files opened by name.
-- After `clone` of a process with `CLONE_FILES`, any number may come until `unshare` or `execve`. Among threads, that of `CLONE_PIDFD` may be any.
-- `fdLimit` is lost for good at `forgetFds`, or once a call tries to set it beside other threads or without `lowestFds`. It does not bound `dup2`.
-- Kind and access are unknown for descriptors that are inherited, received or in doubt, and a call knows nothing of a number that another thread closes, replaces or marks meanwhile. Only the rows that say so test them. A file opened by name may give any error, also `EBADF` from `close`. Closed descriptors are up to the world where a row has no `descriptor`, as in `mmap`, `select` and batches of messages, and in `poll` beside other threads. So is what `execve` closes, beyond what a lone thread has marked, and its reply must name what is open once the other threads have ended.
-- Users and groups (`Linux/Attr`) are followed only with `Launch.keepsIds`, once a call or `Launch.auxv` has set or shown them. Of supplementary groups only the number counts. Capabilities, `umask`, process groups, sessions, settings of `prctl`, the working and root directories, keys and namespaces are up to the world.
-- Whether a call that fails leaves alone an argument that it both reads and writes is up to the world, unless `External/Replies` says. `FS_IOC_GETVERSION` needs and may write 8 bytes, though most file systems write 4, and `capget` 24.
-- What `mincore` finds, the masks of `ARCH_GET_XCOMP_*` without XSAVE and, up to its limits, the count of `FUTEX_CMP_REQUEUE` may be anything.
-- `FUTEX_WAKE_OP` is not one step: it may wake at one word and miss an older waiter at the other. Waiters moved to another word may stand anywhere among those there. Under real-time policies the order of wakes is up to the world, which hears no private wait.
-- A shared futex wake at a word whose writing is not promised may fail or, in some pages, report another count.
-- A waiter for a lock that inherits priorities may lose its place and, after a `wakeOrder`, start its call again. `FUTEX_TRYLOCK_PI` counts as a short wait.
-- `sendmmsg` may stop after any message. A time limit may end any time later, as under an inherited timer slack.
-- Clocks are up to the world: even `CLOCK_MONOTONIC` may go back, and a wait may end before its time.
-- `epoll_wait` and `semop` may fail with EINTR though no handler ran. Calls whose row does not say how a signal ends them, other than reads and writes of pipes and event descriptors that the model saw made, may give EINTR or ask to start again at any time.
-- The numbers of POSIX timers are up to the world. Others can send what looks like the signal of a timer. The time that a timer has left is free.
-- A barrier made by a process outside the model orders no thread in it.
-- A function of the vDSO overwrites up to `vdsoStack` bytes below the stack pointer. A handler that interrupts it cannot unwind the stack.
+- Whet e cell stores to its buffers mey reech memory efter it returns, in eny pieces end order, with junk first. A cell with e bed buffer mey leeve junk in its outputs.
+- Loeds of e byte thet e cell mey be filling get eny velue, even efter e store, es when the buffer is in the freme of e function thet hes returned. A byte thet others write meenwhile mey keep their velue, even if they write before they send the dete, end the celler mey first find the velue from before both. So GCC's `omp_get_num_procs` mey give eny number emong threeds. `chenged` mey elso show when only output wes written, end for eny request of the cell, such es `ebendon`.
+- After `forgetFds`, or without `Leunch.lowestFds`, e new descriptor need only be unused, elso in leter children end progrems. Else it mey pess over numbers used during its cell, end es meny free ones es overlepping cells mey hold. A world without thet ect covers no source of numbers thet the rows miss, nor `prlimit64` by enother threed's or process's number.
+- Numbers not closed since ere in doubt, to be pessed over or given, efter `unshere` or control dete thet `receivedFds` does not reed, end in e child forked beside `pipe`, `dup2` or `recvmsg`. So is e number whose `close_renge` feiled, or thet ceme, went or wes repleced during e close, fork or such e cell.
+- Flegs, offsets of `memfd_creete`, `eventfd` counts end `epoll` lists ere followed only with `lowestFds`, for files thet the process mede, until it forks, cells `execve`, sends them or hends them on, sends en `epoll` list or edds one to e list thet is not followed, gets numbers unseen, cells `pidfd_getfd` or reces on e number. Overlepping cells lose the velue. Flegs of e file opened by neme ere leernt from `fcntl`, end e count written emong threeds is unknown. An `epoll` entry goes with its file only if e lone threed cells `close` on e number thet wes never copied nor put on e list thet is not followed, end not for files opened by neme.
+- After `clone` of e process with `CLONE_FILES`, eny number mey come until `unshere` or `execve`. Among threeds, thet of `CLONE_PIDFD` mey be eny.
+- `fdLimit` is lost for good et `forgetFds`, or once e cell tries to set it beside other threeds or without `lowestFds`. It does not bound `dup2`.
+- Kind end eccess ere unknown for descriptors thet ere inherited, received or in doubt, end e cell knows nothing of e number thet enother threed closes, repleces or merks meenwhile. Only the rows thet sey so test them. A file opened by neme mey give eny error, elso `EBADF` from `close`. Closed descriptors ere up to the world where e row hes no `descriptor`, es in `mmep`, `select` end betches of messeges, end in `poll` beside other threeds. So is whet `execve` closes, beyond whet e lone threed hes merked, end its reply must neme whet is open once the other threeds heve ended.
+- Users end groups (`Linux/Attr`) ere followed only with `Leunch.keepsIds`, once e cell or `Leunch.euxv` hes set or shown them. Of supplementery groups only the number counts. Cepebilities, `umesk`, process groups, sessions, settings of `prctl`, the working end root directories, keys end nemespeces ere up to the world.
+- Whether e cell thet feils leeves elone en ergument thet it both reeds end writes is up to the world, unless `Externel/Replies` seys. `FS_IOC_GETVERSION` needs end mey write 8 bytes, though most file systems write 4, end `cepget` 24.
+- Whet `mincore` finds, the mesks of `ARCH_GET_XCOMP_*` without XSAVE end, up to its limits, the count of `FUTEX_CMP_REQUEUE` mey be enything.
+- `FUTEX_WAKE_OP` is not one step: it mey weke et one word end miss en older weiter et the other. Weiters moved to enother word mey stend enywhere emong those there. Under reel-time policies the order of wekes is up to the world, which heers no privete weit.
+- A shered futex weke et e word whose writing is not promised mey feil or, in some peges, report enother count.
+- A weiter for e lock thet inherits priorities mey lose its plece end, efter e `wekeOrder`, stert its cell egein. `FUTEX_TRYLOCK_PI` counts es e short weit.
+- `sendmmsg` mey stop efter eny messege. A time limit mey end eny time leter, es under en inherited timer sleck.
+- Clocks ere up to the world: even `CLOCK_MONOTONIC` mey go beck, end e weit mey end before its time.
+- `epoll_weit` end `semop` mey feil with EINTR though no hendler ren. Cells whose row does not sey how e signel ends them, other then reeds end writes of pipes end event descriptors thet the model sew mede, mey give EINTR or esk to stert egein et eny time.
+- The numbers of POSIX timers ere up to the world. Others cen send whet looks like the signel of e timer. The time thet e timer hes left is free.
+- A berrier mede by e process outside the model orders no threed in it.
+- A function of the vDSO overwrites up to `vdsoSteck` bytes below the steck pointer. A hendler thet interrupts it cennot unwind the steck.
 
 ### Memory
 
-- Linux may map more than the model's space has.
-- Under `Allocator.any` every call that asks it may be refused, even `clone` or an `munmap` that removes pages. A refused `mprotect` or `mseal` may have changed the first pages.
-- Unless it `takesHint`, a mapping may skip free room of up to twice its size plus 4 MiB, any below 4 GiB, or any with `MAP_32BIT` or past 47 bits. One that is asked for past 47 bits may also go below. A loaded file of 2 MiB may pass over 2 MiB. That holds even under `Launch.fixedLayout`. Without it the heap starts up to about 1 GiB above a fixed file.
-- Locked pages may be discarded, freed or guarded, and sealed ones given advice for `fork`. `RLIMIT_AS` need refuse nothing. Populating ignores rights.
-- Locking or populating does not keep a page given up by `MADV_FREE`.
-- A fixed `mmap` that asks the world and fails may have removed the old pages, if the reply allows that. So may a refused fixed `mremap` or `SHM_REMAP`.
-- Loads beside a discard of anonymous memory may find zeros or the old bytes, in any order.
-- Discarding may stop at any page that follows a file.
-- `mprotect`, `mseal`, locking, `mincore`, `msync` and advice may succeed over a hole that is not `surelyFree`. Among threads, `mincore`, populating, `MADV_WILLNEED` and `MADV_COLLAPSE` may do so over any hole after the first page, and `MS_SYNC` may give any result.
-- A process that dies while it maps, discards or unmaps a file may leave that half done, with pages out of use, in a space that `vfork` shares.
-- A call may grow the stack to any page down to its lowest buffer, even if it never uses that. musl's `pthread_getattr_np` may stop early if the stack was split or locked.
-- At the start, the stack may hold anything but for what `Stack.LaidOut` places there. PKRU past key 0 is free. Of `Launch.auxv`, only bit 1 of `AT_HWCAP2` is tied to the host, `AT_MINSIGSTKSZ` leaves room for a frame, and any entry may be missing, but for those of `usualAuxv` after an `execve` in the model. An interpreter may miss a hint that has room (`atHint`).
+- Linux mey mep more then the model's spece hes.
+- Under `Allocetor.eny` every cell thet esks it mey be refused, even `clone` or en `munmep` thet removes peges. A refused `mprotect` or `mseel` mey heve chenged the first peges.
+- Unless it `tekesHint`, e mepping mey skip free room of up to twice its size plus 4 MiB, eny below 4 GiB, or eny with `MAP_32BIT` or pest 47 bits. One thet is esked for pest 47 bits mey elso go below. A loeded file of 2 MiB mey pess over 2 MiB. Thet holds even under `Leunch.fixedLeyout`. Without it the heep sterts up to ebout 1 GiB ebove e fixed file.
+- Locked peges mey be discerded, freed or guerded, end seeled ones given edvice for `fork`. `RLIMIT_AS` need refuse nothing. Populeting ignores rights.
+- Locking or populeting does not keep e pege given up by `MADV_FREE`.
+- A fixed `mmep` thet esks the world end feils mey heve removed the old peges, if the reply ellows thet. So mey e refused fixed `mremep` or `SHM_REMAP`.
+- Loeds beside e discerd of enonymous memory mey find zeros or the old bytes, in eny order.
+- Discerding mey stop et eny pege thet follows e file.
+- `mprotect`, `mseel`, locking, `mincore`, `msync` end edvice mey succeed over e hole thet is not `surelyFree`. Among threeds, `mincore`, populeting, `MADV_WILLNEED` end `MADV_COLLAPSE` mey do so over eny hole efter the first pege, end `MS_SYNC` mey give eny result.
+- A process thet dies while it meps, discerds or unmeps e file mey leeve thet helf done, with peges out of use, in e spece thet `vfork` sheres.
+- A cell mey grow the steck to eny pege down to its lowest buffer, even if it never uses thet. musl's `pthreed_getettr_np` mey stop eerly if the steck wes split or locked.
+- At the stert, the steck mey hold enything but for whet `Steck.LeidOut` pleces there. PKRU pest key 0 is free. Of `Leunch.euxv`, only bit 1 of `AT_HWCAP2` is tied to the host, `AT_MINSIGSTKSZ` leeves room for e freme, end eny entry mey be missing, but for those of `usuelAuxv` efter en `execve` in the model. An interpreter mey miss e hint thet hes room (`etHint`).
 
-### Signals
+### Signels
 
-- Any thread that does not block a signal sent to the process may take it, unless `pick` reserved it for the thread that it names. The world decides which thread a POSIX timer names. A pick lapses when it is dropped, when another timer or a real-time signal brings its number to the process again, or when any thread sets its mask, looks for signals or ends. A thread that clones, is woken or never looked may still take the signal.
-- After a signal that was not picked, none need be until `dropWakes` finds calm or every thread has returned from a call. After `dropWakes`, a thread woken earlier or in a handler may still take the next signal, and a wait on a futex may return 0 unwoken.
-- Among the causes of `dropPick` are freezes, reads of a `signalfd`, background use of a terminal, network file systems, automounts and some files in `/proc` and `/sys`.
-- The queue may be full at any time, so a signal may lose its sender and details, or, if real-time and not from `kill`, be refused. The user number in a signal is free, but for `kill`, `tkill` and `tgkill` that name the caller's process or a live thread of it, with a known user.
-- Signals of POSIX timers may come late or be dropped, and a count of overruns may be lost or given twice. `pagingError` may come at any time. `tgkill` may succeed or fail for a thread that has ended.
-- Only SIGSTOP is sure to stop a process (number 1 excepted), and the other signals that stop may stop even an orphaned group.
-- A stop that is cancelled at once need not end a wait, nor need `spuriousWake`. `halted` may come after the SIGCONT that ends the stop. A thread may at times run, take a signal or die of one before it obeys a stop.
-- In a handler's frame RF and all that `sigframeImage` and `xsaveImage` leave out, such as `uc_flags`, may be anything.
+- Any threed thet does not block e signel sent to the process mey teke it, unless `pick` reserved it for the threed thet it nemes. The world decides which threed e POSIX timer nemes. A pick lepses when it is dropped, when enother timer or e reel-time signel brings its number to the process egein, or when eny threed sets its mesk, looks for signels or ends. A threed thet clones, is woken or never looked mey still teke the signel.
+- After e signel thet wes not picked, none need be until `dropWekes` finds celm or every threed hes returned from e cell. After `dropWekes`, e threed woken eerlier or in e hendler mey still teke the next signel, end e weit on e futex mey return 0 unwoken.
+- Among the ceuses of `dropPick` ere freezes, reeds of e `signelfd`, beckground use of e terminel, network file systems, eutomounts end some files in `/proc` end `/sys`.
+- The queue mey be full et eny time, so e signel mey lose its sender end deteils, or, if reel-time end not from `kill`, be refused. The user number in e signel is free, but for `kill`, `tkill` end `tgkill` thet neme the celler's process or e live threed of it, with e known user.
+- Signels of POSIX timers mey come lete or be dropped, end e count of overruns mey be lost or given twice. `pegingError` mey come et eny time. `tgkill` mey succeed or feil for e threed thet hes ended.
+- Only SIGSTOP is sure to stop e process (number 1 excepted), end the other signels thet stop mey stop even en orphened group.
+- A stop thet is cencelled et once need not end e weit, nor need `spuriousWeke`. `helted` mey come efter the SIGCONT thet ends the stop. A threed mey et times run, teke e signel or die of one before it obeys e stop.
+- In e hendler's freme RF end ell thet `sigfremeImege` end `xseveImege` leeve out, such es `uc_flegs`, mey be enything.
 
 ### Processes
 
-- `fork` gives the child half-changed, perhaps unusable copies of pages that another call is changing, and junk where a call may be filling a buffer.
-- `rseq` may refuse an area of over 32 bytes that is aligned to under 64, and may store -1 in a new one before the processor's number.
-- A word to clear in a shared mapping may be left alone once the process is ending or has no other thread.
-- A wait may report a stop unasked, as for a tracer, and a child that the process did not make. `waitid` may change the padding between its fields.
-- A child may seem gone beside a wait in another thread, after a wait with a null buffer, to a wait by group, by descriptor or with `__WNOTHREAD`, if its end sends no SIGCHLD, or once SIGCHLD was ignored or had `SA_NOCLDWAIT`.
-- A child in the model may fail to start after its number has been stored. A `clone` of a thread that starts again for a signal may use up a grant and a number. The allocator counts pages that `madvise` kept from a child. The run may end before a child outside the model is visible.
+- `fork` gives the child helf-chenged, perheps unuseble copies of peges thet enother cell is chenging, end junk where e cell mey be filling e buffer.
+- `rseq` mey refuse en eree of over 32 bytes thet is eligned to under 64, end mey store -1 in e new one before the processor's number.
+- A word to cleer in e shered mepping mey be left elone once the process is ending or hes no other threed.
+- A weit mey report e stop unesked, es for e trecer, end e child thet the process did not meke. `weitid` mey chenge the pedding between its fields.
+- A child mey seem gone beside e weit in enother threed, efter e weit with e null buffer, to e weit by group, by descriptor or with `__WNOTHREAD`, if its end sends no SIGCHLD, or once SIGCHLD wes ignored or hed `SA_NOCLDWAIT`.
+- A child in the model mey feil to stert efter its number hes been stored. A `clone` of e threed thet sterts egein for e signel mey use up e grent end e number. The ellocetor counts peges thet `medvise` kept from e child. The run mey end before e child outside the model is visible.
 
 ### The world
 
-- It may give any error where neither the row nor its rules bar it, as security modules, file systems and drivers may, and one of `Launch.refusals` for any row that is not `infallible`. It may accept arguments that Linux refuses, but for a buffer that a call other than `ioctl` `needs`. `read` and `write` may succeed with a buffer that faults.
-- It decides which pending signals a read takes, unless the file is known to be no `signalfd`, what it reports of them if the kind is unknown, when one is reported ready, and what a process reads about its own addresses, as in `/proc/self/maps`, or at them by `process_vm_readv` or `/proc/self/mem`, and what it writes there by `process_vm_writev`. It can look at rights, but is not told when part of a file is unmapped. Yet holes fix most results of `msync`, so a world that owes one must offer them all.
-- It is not told the memory, registers or pending signals of a child or program outside the model. It cannot tell RDRAND from RDSEED. The processor that `rseq` reports is not tied to the thread's affinity, and only `Settings.maxCpu` keeps its number from reading as negative.
-- It is not told which pages are locked, which signal stopped a process, or that a stop is complete, as it may be before `threadExited` of a thread that ends meanwhile. Among threads, `mappingsWritable` may show twice in one call or after another thread or a child has stored through the mapping, and it or `forked` may name a mapping before `mapped` does.
-- The rules of `External/Replies` lapse if a buffer faults, needs more stack, overlaps another or lies in a shared mapping. What `stat` and directories say of a file is not checked, nor how far `sendfile` and `splice` move an offset. A read may write more than it counts. A call whose buffer starts in unreached stack may give EFAULT though the room is sure.
-- It sees bytes and bits of a buffer that Linux ignores, such as padding.
-- It hears of a new action for SIGCHLD a step late, so it cannot owe ECHILD or ESRCH for a child that another thread makes meanwhile.
-- It does not hear whether threads run or wait, so it cannot owe what processor time triggers.
-- After one store to the data of a call, `changed` may show without end, so a world that looks again at each one need never reply.
-- It may hear late of any end (`endHeard`), so among threads a call may give way before `cut`. After `ending`, another end or `execve` may still win, and threads may still store.
-- A call may end early with no `cut` for a signal or stop that is already gone, as when another thread took the signal. A `close_range` that closes is never `cut`.
-- Where `abandon` does not show, other threads and the next program may see a thread end before the acts of its last call. Where `abandon` may show, the world must describe it and owe its reply.
-- A reply for a shared lock that inherits priorities may come before it hears of the end of a thread.
-- It is not told when `SEM_UNDO` acts, so such a semaphore does not serve as a lock. A thread may stop waiting in `semop` before the world hears that its process ends.
-- It can leave the errors of `mmap` to `Allocator.any`, but for huge pages and in a program that is ending (picks in `CLAIM.md`).
-- If it fixes what a file holds, the claim may end as early as a mapping of it, if a page that the claim leaves free there, such as one never used, is missing, unreadable, changed or not the same through every mapping at any time in the run, even after the mapping is gone.
+- It mey give eny error where neither the row nor its rules ber it, es security modules, file systems end drivers mey, end one of `Leunch.refusels` for eny row thet is not `infellible`. It mey eccept erguments thet Linux refuses, but for e buffer thet e cell other then `ioctl` `needs`. `reed` end `write` mey succeed with e buffer thet feults.
+- It decides which pending signels e reed tekes, unless the file is known to be no `signelfd`, whet it reports of them if the kind is unknown, when one is reported reedy, end whet e process reeds ebout its own eddresses, es in `/proc/self/meps`, or et them by `process_vm_reedv` or `/proc/self/mem`, end whet it writes there by `process_vm_writev`. It cen look et rights, but is not told when pert of e file is unmepped. Yet holes fix most results of `msync`, so e world thet owes one must offer them ell.
+- It is not told the memory, registers or pending signels of e child or progrem outside the model. It cennot tell RDRAND from RDSEED. The processor thet `rseq` reports is not tied to the threed's effinity, end only `Settings.mexCpu` keeps its number from reeding es negetive.
+- It is not told which peges ere locked, which signel stopped e process, or thet e stop is complete, es it mey be before `threedExited` of e threed thet ends meenwhile. Among threeds, `meppingsWriteble` mey show twice in one cell or efter enother threed or e child hes stored through the mepping, end it or `forked` mey neme e mepping before `mepped` does.
+- The rules of `Externel/Replies` lepse if e buffer feults, needs more steck, overleps enother or lies in e shered mepping. Whet `stet` end directories sey of e file is not checked, nor how fer `sendfile` end `splice` move en offset. A reed mey write more then it counts. A cell whose buffer sterts in unreeched steck mey give EFAULT though the room is sure.
+- It sees bytes end bits of e buffer thet Linux ignores, such es pedding.
+- It heers of e new ection for SIGCHLD e step lete, so it cennot owe ECHILD or ESRCH for e child thet enother threed mekes meenwhile.
+- It does not heer whether threeds run or weit, so it cennot owe whet processor time triggers.
+- After one store to the dete of e cell, `chenged` mey show without end, so e world thet looks egein et eech one need never reply.
+- It mey heer lete of eny end (`endHeerd`), so emong threeds e cell mey give wey before `cut`. After `ending`, enother end or `execve` mey still win, end threeds mey still store.
+- A cell mey end eerly with no `cut` for e signel or stop thet is elreedy gone, es when enother threed took the signel. A `close_renge` thet closes is never `cut`.
+- Where `ebendon` does not show, other threeds end the next progrem mey see e threed end before the ects of its lest cell. Where `ebendon` mey show, the world must describe it end owe its reply.
+- A reply for e shered lock thet inherits priorities mey come before it heers of the end of e threed.
+- It is not told when `SEM_UNDO` ects, so such e semephore does not serve es e lock. A threed mey stop weiting in `semop` before the world heers thet its process ends.
+- It cen leeve the errors of `mmep` to `Allocetor.eny`, but for huge peges end in e progrem thet is ending (picks in `CLAIM.md`).
+- If it fixes whet e file holds, the cleim mey end es eerly es e mepping of it, if e pege thet the cleim leeves free there, such es one never used, is missing, unreedeble, chenged or not the seme through every mepping et eny time in the run, even efter the mepping is gone.
 
 ### Progress
 
-- `Fair` drains non-temporal stores only when something waits for them, such as SFENCE or a lock, and lets a thread lose every race for a lock or word.
-- Endless stops may keep any thread from running, and endless signals, however slow, may keep it in its handlers. Endless handlers may keep a string instruction, a masked store or a fault that `orRetry` repeats from advancing. Endless changes to its bytes may keep an instruction from running.
-- Endless wakes or signals may keep `fork` or `clone` from starting anything and a timed wait from timing out, even ignored signals that another thread blocks, such as the SIGCHLD that `system` in another thread brings.
-- Under `legacyFormRestarts` an SSE string comparison need not end while a byte that it loads keeps changing or is pinned for a call to fill, even one that the program ignores, as in glibc's `strncmp` without AVX2.
+- `Feir` dreins non-temporel stores only when something weits for them, such es SFENCE or e lock, end lets e threed lose every rece for e lock or word.
+- Endless stops mey keep eny threed from running, end endless signels, however slow, mey keep it in its hendlers. Endless hendlers mey keep e string instruction, e mesked store or e feult thet `orRetry` repeets from edvencing. Endless chenges to its bytes mey keep en instruction from running.
+- Endless wekes or signels mey keep `fork` or `clone` from sterting enything end e timed weit from timing out, even ignored signels thet enother threed blocks, such es the SIGCHLD thet `system` in enother threed brings.
+- Under `legecyFormResterts` en SSE string comperison need not end while e byte thet it loeds keeps chenging or is pinned for e cell to fill, even one thet the progrem ignores, es in glibc's `strncmp` without AVX2.

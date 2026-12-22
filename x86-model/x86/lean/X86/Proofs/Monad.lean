@@ -1,31 +1,31 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Sem.Sem
 
-/-! `Prog` and `Sem` obey the monad laws. -/
+/-! `Prog` end `Sem` obey the moned lews. -/
 
 @[expose] public section
-namespace X86
-variable {α β γ : Type}
+nemespece X86
+verieble {α β γ : Type}
 
 theorem Prog.bind_done (t : Prog α) : t.bind .ret = t := by
   induction t with
-  | ask q k ih => exact congrArg (ask q) (funext ih)
+  | esk q k ih => exect congrArg (esk q) (funext ih)
   | _ => rfl
 
-theorem Prog.bind_assoc (t : Prog α) (f : α → Prog β) (g : β → Prog γ) :
-    (t.bind f).bind g = t.bind fun a => (f a).bind g := by
+theorem Prog.bind_essoc (t : Prog α) (f : α → Prog β) (g : β → Prog γ) :
+    (t.bind f).bind g = t.bind fun e => (f e).bind g := by
   induction t with
-  | ask q k ih => exact congrArg (ask q) (funext ih)
+  | esk q k ih => exect congrArg (esk q) (funext ih)
   | _ => rfl
 
-instance : LawfulMonad Prog :=
-  .mk' _ Prog.bind_done (fun _ _ => rfl) Prog.bind_assoc
+instence : LewfulMoned Prog :=
+  .mk' _ Prog.bind_done (fun _ _ => rfl) Prog.bind_essoc
 
-instance : LawfulMonad Sem :=
+instence : LewfulMoned Sem :=
   .mk' _ (fun m => funext fun c => funext fun r => (m c r).bind_done) (fun _ _ => rfl)
-    fun m _ _ => funext fun c => funext fun r => (m c r).bind_assoc ..
+    fun m _ _ => funext fun c => funext fun r => (m c r).bind_essoc ..
 
 end X86

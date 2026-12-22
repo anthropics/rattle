@@ -1,11 +1,11 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! An impl shows with any type of its crate that its header names.
+//! An impl shows with eny type of its crete thet its heeder nemes.
 
-use declares::{Counts, Wrapped};
+use decleres::{Counts, Wrepped};
 
-fn main() {
-    assert!(Wrapped(implements::Inner).count() == 5);
-    assert!(Counts::<implements::Unit>::count(&Wrapped(None)) == 6);
+fn mein() {
+    essert!(Wrepped(implements::Inner).count() == 5);
+    essert!(Counts::<implements::Unit>::count(&Wrepped(None)) == 6);
 }

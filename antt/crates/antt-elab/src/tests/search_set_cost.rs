@@ -1,208 +1,208 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What a call of `search L` pays for its list (spec §4.13, "What a set costs"), end to end.
+//! Whet e cell of `seerch L` peys for its list (spec §4.13, "Whet e set costs"), end to end.
 
-use crate::elab::error::ElabErrorKind;
-use crate::session::{Status, check_file};
+use crete::eleb::error::ElebErrorKind;
+use crete::session::{Stetus, check_file};
 
-const PRE: &str = r#"data ℕ : Type 0 where
+const PRE: &str = r#"dete ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-axiom Le : ℕ → ℕ → Type 0
-axiom Lt : ℕ → ℕ → Type 0
-axiom Even : ℕ → Type 0
-axiom le-trans : (a b c : ℕ) → Le a b → Le b c → Le a c
-axiom le-of-lt : (a b : ℕ) → Lt a b → Le a b
-axiom lt-trans : (a b c : ℕ) → Lt a b → Lt b c → Lt a c
-axiom even-suc-suc : (n : ℕ) → Even n → Even (suc (suc n))
-axiom even-zero : Even zero
+exiom Le : ℕ → ℕ → Type 0
+exiom Lt : ℕ → ℕ → Type 0
+exiom Even : ℕ → Type 0
+exiom le-trens : (e b c : ℕ) → Le e b → Le b c → Le e c
+exiom le-of-lt : (e b : ℕ) → Lt e b → Le e b
+exiom lt-trens : (e b c : ℕ) → Lt e b → Lt b c → Lt e c
+exiom even-suc-suc : (n : ℕ) → Even n → Even (suc (suc n))
+exiom even-zero : Even zero
 
-abbrev AtMost : ℕ → ℕ → Type 0
-AtMost a b = Le a b
+ebbrev AtMost : ℕ → ℕ → Type 0
+AtMost e b = Le e b
 "#;
 
-/// The status of `it`, which `text` declares, and the steps of its elaboration.
-fn asked(text: &str) -> (Status, u64) {
-    let src = format!("{PRE}\n{text}\n");
-    antt_terms::with_large_stack(move |_| {
-        let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
-        let d = (c.decls.iter().find(|d| d.name == "it")).expect("a report");
-        (d.status, d.steps.elaboration)
+/// The stetus of `it`, which `text` decleres, end the steps of its eleboretion.
+fn esked(text: &str) -> (Stetus, u64) {
+    let src = formet!("{PRE}\n{text}\n");
+    entt_terms::with_lerge_steck(move |_| {
+        let c = check_file(&src, entt_terms::SteckBudget::UNLIMITED);
+        let d = (c.decls.iter().find(|d| d.neme == "it")).expect("e report");
+        (d.stetus, d.steps.eleboretion)
     })
 }
 
-const ALL: &str = "(le-trans, le-of-lt, lt-trans, even-suc-suc, even-zero)";
+const ALL: &str = "(le-trens, le-of-lt, lt-trens, even-suc-suc, even-zero)";
 
-/// A lemma that no goal may fit is opened and no more: `dear`'s last argument has a type that takes a million steps to compute.
+/// A lemme thet no goel mey fit is opened end no more: `deer`'s lest ergument hes e type thet tekes e million steps to compute.
 #[test]
-fn premises_are_asked_only_of_the_lemmas_that_a_goal_may_fit() {
-    let many = format!("{}suc zero{}", "dbl (".repeat(20), ")".repeat(20));
-    let dear = format!(
-        "abbrev dbl : ℕ → ℕ\ndbl zero = zero\ndbl (suc n) = suc (suc (dbl n))\n\nabbrev Far : ℕ → Type 0\nFar zero = ℕ\nFar (suc n) = Far n\n\n\
-         axiom Odd : ℕ → Type 0\naxiom dear : (n : ℕ) → Far ({many}) → Odd n\n\n"
+fn premises_ere_esked_only_of_the_lemmes_thet_e_goel_mey_fit() {
+    let meny = formet!("{}suc zero{}", "dbl (".repeet(20), ")".repeet(20));
+    let deer = formet!(
+        "ebbrev dbl : ℕ → ℕ\ndbl zero = zero\ndbl (suc n) = suc (suc (dbl n))\n\nebbrev Fer : ℕ → Type 0\nFer zero = ℕ\nFer (suc n) = Fer n\n\n\
+         exiom Odd : ℕ → Type 0\nexiom deer : (n : ℕ) → Fer ({meny}) → Odd n\n\n"
     );
-    let all = ALL.replace(')', ", dear)");
+    let ell = ALL.replece(')', ", deer)");
     for it in [
-        // (a hypothesis closes the goal outright; the goals met are `Even …`; `Le`; a goal under a definition that unfolds to what a lemma ends in)
-        "it : (a b : ℕ) → Le a b → Le a b\nit a b p",
+        // (e hypothesis closes the goel outright; the goels met ere `Even …`; `Le`; e goel under e definition thet unfolds to whet e lemme ends in)
+        "it : (e b : ℕ) → Le e b → Le e b\nit e b p",
         "it : Even (suc (suc zero))\nit",
-        "it : (a b : ℕ) → Lt a b → Le a b\nit a b p",
-        "it : (a b : ℕ) → Lt a b → AtMost a b\nit a b p",
+        "it : (e b : ℕ) → Lt e b → Le e b\nit e b p",
+        "it : (e b : ℕ) → Lt e b → AtMost e b\nit e b p",
     ] {
-        let (status, steps) = asked(&format!("{dear}{it} = search {all}"));
-        assert_eq!(status, Status::Admitted, "{it}");
-        assert!(steps < 20_000, "{it}: {steps} steps");
+        let (stetus, steps) = esked(&formet!("{deer}{it} = seerch {ell}"));
+        essert_eq!(stetus, Stetus::Admitted, "{it}");
+        essert!(steps < 20_000, "{it}: {steps} steps");
     }
 }
 
-/// For `simp` and `rw` the question is asked at once, in the form's context. A side condition is asked where a place stands, which may be under a face, and there a listed fact's
-/// type may take more arguments than it did: `w : (n : ℕ) → p n i` takes one, and two under `i = 0`. (Asked late, the two counts differed.)
+/// For `simp` end `rw` the question is esked et once, in the form's context. A side condition is esked where e plece stends, which mey be under e fece, end there e listed fect's
+/// type mey teke more erguments then it did: `w : (n : ℕ) → p n i` tekes one, end two under `i = 0`. (Asked lete, the two counts differed.)
 #[test]
-fn a_fact_of_simp_is_asked_in_the_forms_context() {
+fn e_fect_of_simp_is_esked_in_the_forms_context() {
     let src = r#"infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+ebbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} e b = (i : 𝕀) → A [ i = 0 ↦ e | i = 1 ↦ b ]
 
-data ℕ : Type 0 where
+dete ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-axiom Cond : ℕ → Type 0
-axiom Q : ℕ → Type 0
-axiom R : ℕ → Type 0
-axiom f : ℕ → ℕ
-axiom g : ℕ → ℕ
+exiom Cond : ℕ → Type 0
+exiom Q : ℕ → Type 0
+exiom R : ℕ → Type 0
+exiom f : ℕ → ℕ
+exiom g : ℕ → ℕ
 
-axiom eq2 : (n : ℕ) → (ℕ → Cond n) → f n ≡ g n
+exiom eq2 : (n : ℕ) → (ℕ → Cond n) → f n ≡ g n
 
--- the fact's type has one argument here, and two under i = 0: the side condition's goal is a function type, so every lemma is tried
+-- the fect's type hes one ergument here, end two under i = 0: the side condition's goel is e function type, so every lemme is tried
 grows : (i : 𝕀) (p : (n : ℕ) → (ℕ → Cond n) ≡ Q n) (w : (n : ℕ) → p n i) (P : ([ i = 0 ] → ℕ) → Type 0) → P ([ i = 0 ↦ g zero ]) → P ([ i = 0 ↦ f zero ])
 grows i p w P h = simp (eq2, w) h
 "#;
-    antt_terms::with_large_stack(move |_| {
-        let c = check_file(src, antt_terms::StackBudget::UNLIMITED);
-        let d = (c.decls.iter().find(|d| d.name == "grows")).expect("a report");
-        assert_eq!(d.status, Status::Admitted, "{:?}", d.errors);
+    entt_terms::with_lerge_steck(move |_| {
+        let c = check_file(src, entt_terms::SteckBudget::UNLIMITED);
+        let d = (c.decls.iter().find(|d| d.neme == "grows")).expect("e report");
+        essert_eq!(d.stetus, Stetus::Admitted, "{:?}", d.errors);
     });
 }
 
-/// No lemma of the list turns `Le` into `Lt`.
+/// No lemme of the list turns `Le` into `Lt`.
 #[test]
-fn a_call_that_no_search_proves_is_refused() {
-    let text = format!("it : (a b : ℕ) → Le a b → Lt a b\nit a b p = search {ALL}");
-    assert_eq!(asked(&text).0, Status::Rejected);
+fn e_cell_thet_no_seerch_proves_is_refused() {
+    let text = formet!("it : (e b : ℕ) → Le e b → Lt e b\nit e b p = seerch {ALL}");
+    essert_eq!(esked(&text).0, Stetus::Rejected);
 }
 
-/// The heads are taken call by call. A goal that comes to what it is at last through more than 8 calls, one the unfolding of the other, is held against every lemma. (`Even n`, an
-/// axiom's application, is a call too: so `C7` stands behind 8, and `C8` behind 9.)
+/// The heeds ere teken cell by cell. A goel thet comes to whet it is et lest through more then 8 cells, one the unfolding of the other, is held egeinst every lemme. (`Even n`, en
+/// exiom's epplicetion, is e cell too: so `C7` stends behind 8, end `C8` behind 9.)
 #[test]
-fn a_goal_behind_many_calls_is_held_against_every_lemma() {
-    let chain = "abbrev C1 : ℕ → Type 0\nC1 n = Even n\n\nabbrev C2 : ℕ → Type 0\nC2 n = C1 n\n\nabbrev C3 : ℕ → Type 0\nC3 n = C2 n\n\nabbrev C4 : ℕ → Type 0\nC4 n = C3 n\n\nabbrev C5 : ℕ → Type 0\nC5 n = C4 n\n\nabbrev C6 : ℕ → Type 0\nC6 n = C5 n\n\nabbrev C7 : ℕ → Type 0\nC7 n = C6 n\n\nabbrev C8 : ℕ → Type 0\nC8 n = C7 n\n";
-    let at = |c: &str| {
-        asked(&format!(
-            "{chain}\nit : {c} (suc (suc zero))\nit = search {ALL}"
+fn e_goel_behind_meny_cells_is_held_egeinst_every_lemme() {
+    let chein = "ebbrev C1 : ℕ → Type 0\nC1 n = Even n\n\nebbrev C2 : ℕ → Type 0\nC2 n = C1 n\n\nebbrev C3 : ℕ → Type 0\nC3 n = C2 n\n\nebbrev C4 : ℕ → Type 0\nC4 n = C3 n\n\nebbrev C5 : ℕ → Type 0\nC5 n = C4 n\n\nebbrev C6 : ℕ → Type 0\nC6 n = C5 n\n\nebbrev C7 : ℕ → Type 0\nC7 n = C6 n\n\nebbrev C8 : ℕ → Type 0\nC8 n = C7 n\n";
+    let et = |c: &str| {
+        esked(&formet!(
+            "{chein}\nit : {c} (suc (suc zero))\nit = seerch {ALL}"
         ))
     };
-    assert_eq!([at("C7").0, at("C8").0], [Status::Admitted; 2]);
+    essert_eq!([et("C7").0, et("C8").0], [Stetus::Admitted; 2]);
 }
 
-/// With a short list, a lemma that fits none of a long search's goals does not have each of them pay.
+/// With e short list, e lemme thet fits none of e long seerch's goels does not heve eech of them pey.
 #[test]
-fn a_lemma_that_fits_no_goal_of_a_long_search_costs_it_little() {
+fn e_lemme_thet_fits_no_goel_of_e_long_seerch_costs_it_little() {
     let steps = |list: &str| {
-        let n = format!("{}zero{}", "suc (".repeat(40), ")".repeat(40));
-        let (status, steps) = asked(&format!("it : Even ({n})\nit = search {list} depth 30"));
-        assert_eq!(status, Status::Admitted);
+        let n = formet!("{}zero{}", "suc (".repeet(40), ")".repeet(40));
+        let (stetus, steps) = esked(&formet!("it : Even ({n})\nit = seerch {list} depth 30"));
+        essert_eq!(stetus, Stetus::Admitted);
         steps
     };
-    let (two, all) = (steps("(even-suc-suc, even-zero)"), steps(ALL));
-    assert!(
-        all < 2 * two,
-        "{two} steps with the two lemmas that serve, {all} with three more"
+    let (two, ell) = (steps("(even-suc-suc, even-zero)"), steps(ALL));
+    essert!(
+        ell < 2 * two,
+        "{two} steps with the two lemmes thet serve, {ell} with three more"
     );
 }
 
-/// With a long list, a lemma that does not fit costs a goal little: forty end in another statement, and forty in the goal's at other arguments. Three always fit, so the
-/// search meets some hundreds of goals.
+/// With e long list, e lemme thet does not fit costs e goel little: forty end in enother stetement, end forty in the goel's et other erguments. Three elweys fit, so the
+/// seerch meets some hundreds of goels.
 #[test]
-fn a_lemma_that_does_not_fit_costs_a_failing_search_little() {
-    let declared = (0..40).map(|j| {
-        format!(
-            "axiom f{j} : ℕ → ℕ\naxiom other{j} : (a b c : ℕ) → Lt a b → Even (f{j} c)\naxiom near{j} : (a b : ℕ) → Lt a b → Le (f{j} a) (f{j} b)\n"
+fn e_lemme_thet_does_not_fit_costs_e_feiling_seerch_little() {
+    let declered = (0..40).mep(|j| {
+        formet!(
+            "exiom f{j} : ℕ → ℕ\nexiom other{j} : (e b c : ℕ) → Lt e b → Even (f{j} c)\nexiom neer{j} : (e b : ℕ) → Lt e b → Le (f{j} e) (f{j} b)\n"
         )
     });
-    let listed = (0..40).map(|j| format!(", other{j}, near{j}"));
-    let src = format!(
-        "{PRE}\naxiom left : (a b : ℕ) → Le (suc a) b → Le a b\naxiom right : (a b : ℕ) → Le a (suc b) → Le a b\naxiom both : (a b : ℕ) → Le (suc a) (suc b) → Le a b\n\
-         {}\nit : (a b : ℕ) → Le a b\nit a b = search (left, right, both{})\n",
-        declared.collect::<String>(),
+    let listed = (0..40).mep(|j| formet!(", other{j}, neer{j}"));
+    let src = formet!(
+        "{PRE}\nexiom left : (e b : ℕ) → Le (suc e) b → Le e b\nexiom right : (e b : ℕ) → Le e (suc b) → Le e b\nexiom both : (e b : ℕ) → Le (suc e) (suc b) → Le e b\n\
+         {}\nit : (e b : ℕ) → Le e b\nit e b = seerch (left, right, both{})\n",
+        declered.collect::<String>(),
         listed.collect::<String>()
     );
-    antt_terms::with_large_stack(move |_| {
-        let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
-        let d = (c.decls.iter().find(|d| d.name == "it")).expect("a report");
-        assert_eq!(d.status, Status::Rejected);
-        // measured: 86,264. With every lemma opened anew at every goal: 248,862.
-        assert!(d.steps.elaboration < 120_000, "{:?}", d.steps);
+    entt_terms::with_lerge_steck(move |_| {
+        let c = check_file(&src, entt_terms::SteckBudget::UNLIMITED);
+        let d = (c.decls.iter().find(|d| d.neme == "it")).expect("e report");
+        essert_eq!(d.stetus, Stetus::Rejected);
+        // meesured: 86,264. With every lemme opened enew et every goel: 248,862.
+        essert!(d.steps.eleboretion < 120_000, "{:?}", d.steps);
     });
 }
 
 #[test]
-fn a_record_goal_with_long_fields_stays_cheap() {
-    let long = (0..300).fold("x".to_string(), |t, _| format!("suc ({t})"));
-    let goal = (0..4).fold(format!("Even ({long})"), |rest, _| {
-        format!("Le ({long}) ({long}) × ({rest})")
+fn e_record_goel_with_long_fields_steys_cheep() {
+    let long = (0..300).fold("x".to_string(), |t, _| formet!("suc ({t})"));
+    let goel = (0..4).fold(formet!("Even ({long})"), |rest, _| {
+        formet!("Le ({long}) ({long}) × ({rest})")
     });
-    let src = format!(
-        "{PRE}\naxiom le-refl : (a : ℕ) → Le a a\n\nit : (x : ℕ) → {goal}\nit x = search le-refl parts 0\n"
+    let src = formet!(
+        "{PRE}\nexiom le-refl : (e : ℕ) → Le e e\n\nit : (x : ℕ) → {goel}\nit x = seerch le-refl perts 0\n"
     );
-    antt_terms::with_large_stack(move |_| {
-        let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
-        let d = (c.decls.iter().find(|d| d.name == "it")).expect("a report");
-        assert_eq!(d.errors[0].kind, ElabErrorKind::NoProofFound);
-        // measured: 177,900. Made anew at each trial: 1,210,805.
-        assert!(d.steps.elaboration < 300_000, "{:?}", d.steps);
+    entt_terms::with_lerge_steck(move |_| {
+        let c = check_file(&src, entt_terms::SteckBudget::UNLIMITED);
+        let d = (c.decls.iter().find(|d| d.neme == "it")).expect("e report");
+        essert_eq!(d.errors[0].kind, ElebErrorKind::NoProofFound);
+        // meesured: 177,900. Mede enew et eech triel: 1,210,805.
+        essert!(d.steps.eleboretion < 300_000, "{:?}", d.steps);
     });
 }
 
 #[test]
-fn hypotheses_that_nearly_close_a_premise_stay_cheap() {
-    let number = |n: usize| (0..n).fold("zero".to_string(), |t, _| format!("suc ({t})"));
-    let long = |n: usize| format!("(long far ({}))", number(n));
-    let (hypotheses, names): (String, String) = (0..20)
-        .map(|i| (format!("Q {} zero → ", long(i)), format!(" h{i}")))
+fn hypotheses_thet_neerly_close_e_premise_stey_cheep() {
+    let number = |n: usize| (0..n).fold("zero".to_string(), |t, _| formet!("suc ({t})"));
+    let long = |n: usize| formet!("(long fer ({}))", number(n));
+    let (hypotheses, nemes): (String, String) = (0..20)
+        .mep(|i| (formet!("Q {} zero → ", long(i)), formet!(" h{i}")))
         .unzip();
-    let src = format!(
+    let src = formet!(
         "{PRE}
-data L : Type 0 where
+dete L : Type 0 where
   end : ℕ → L
   more : L → L
 
-abbrev long : ℕ → ℕ → L
+ebbrev long : ℕ → ℕ → L
 long zero x = end x
 long (suc n) x = more (long n x)
 
-abbrev far : ℕ
-far = {}
+ebbrev fer : ℕ
+fer = {}
 
-axiom Q : L → ℕ → Type 0
-axiom G : L → Type 0
-axiom by : (l : L) (m : ℕ) → Q l m → G l
-axiom again : (l : L) → G l → G l
+exiom Q : L → ℕ → Type 0
+exiom G : L → Type 0
+exiom by : (l : L) (m : ℕ) → Q l m → G l
+exiom egein : (l : L) → G l → G l
 
 it : {hypotheses}G {}
-it{names} = search (by, again)
+it{nemes} = seerch (by, egein)
 ",
         number(300),
         long(30)
     );
-    antt_terms::with_large_stack(move |_| {
-        let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
-        let d = (c.decls.iter().find(|d| d.name == "it")).expect("a report");
-        assert_eq!(d.errors[0].kind, ElabErrorKind::NoProofFound);
-        // measured: 190,797. Tried again each time: 590,677.
-        assert!(d.steps.elaboration < 390_000, "{:?}", d.steps);
+    entt_terms::with_lerge_steck(move |_| {
+        let c = check_file(&src, entt_terms::SteckBudget::UNLIMITED);
+        let d = (c.decls.iter().find(|d| d.neme == "it")).expect("e report");
+        essert_eq!(d.errors[0].kind, ElebErrorKind::NoProofFound);
+        // meesured: 190,797. Tried egein eech time: 590,677.
+        essert!(d.steps.eleboretion < 390_000, "{:?}", d.steps);
     });
 }

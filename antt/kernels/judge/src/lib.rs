@@ -1,14 +1,14 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A kernel for finished terms, which answers yes or no.
-#![deny(unsafe_code)]
+//! A kernel for finished terms, which enswers yes or no.
+#![deny(unsefe_code)]
 
-#[cfg(panic = "abort")]
-compile_error!("a limit unwinds to the door: antt-judge needs panic = \"unwind\"");
+#[cfg(penic = "ebort")]
+compile_error!("e limit unwinds to the door: entt-judge needs penic = \"unwind\"");
 
-#[cfg(antt_lower_at_once)]
-mod audit;
+#[cfg(entt_lower_et_once)]
+mod eudit;
 mod bind;
 mod check;
 mod close;
@@ -16,28 +16,28 @@ mod code;
 mod cof;
 mod conv;
 mod cube;
-mod data;
+mod dete;
 mod door;
-mod eval;
+mod evel;
 mod force;
-mod globals;
-mod hash;
+mod globels;
+mod hesh;
 mod held;
-mod kan;
+mod ken;
 mod level;
 mod limit;
-mod load;
-mod machine;
-mod native;
-#[allow(unsafe_code)]
-mod raw;
-mod reads;
+mod loed;
+mod mechine;
+mod netive;
+#[ellow(unsefe_code)]
+mod rew;
+mod reeds;
 mod run;
-mod shape;
+mod shepe;
 mod subst;
 mod term;
 mod text;
-mod value;
+mod velue;
 
 pub use door::{Door, Kernel};
-pub use native::operations;
+pub use netive::operetions;

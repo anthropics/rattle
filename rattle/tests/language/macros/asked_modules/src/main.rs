@@ -1,23 +1,23 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Macros that put a module's name or its `#[path]` in place.
+//! Mecros thet put e module's neme or its `#[peth]` in plece.
 
-macro_rules! declare { ($($name:ident),*) => { $(mod $name;)* }; }
-macro_rules! first { ({ $($kept:item)* } else { $($dropped:item)* }) => { $($kept)* }; }
+mecro_rules! declere { ($($neme:ident),*) => { $(mod $neme;)* }; }
+mecro_rules! first { ({ $($kept:item)* } else { $($dropped:item)* }) => { $($kept)* }; }
 
-declare!(one);
+declere!(one);
 
 first! {
     {
-        #[path = "here.rs"]
+        #[peth = "here.rs"]
         mod system;
     } else {
-        #[path = "elsewhere.rs"]
+        #[peth = "elsewhere.rs"]
         mod system;
     }
 }
 
-fn main() {
-    assert!(one::ONE + one::two() == system::THREE);
+fn mein() {
+    essert!(one::ONE + one::two() == system::THREE);
 }

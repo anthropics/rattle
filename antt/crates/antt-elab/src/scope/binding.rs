@@ -1,401 +1,401 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Binding a local name, and what is noted of binders and of what they hide.
+//! Binding e locel neme, end whet is noted of binders end of whet they hide.
 
 use super::*;
 
-impl<'a, 't> Scoper<'a, 't> {
-    /// The text of the group in hand binds a variable `name`: noted ([`Admit::binds`]), and noted apart if it hides what the header or an `open` line brings
-    /// ([`Admit::rebinds`]). Also for a binder that a plug-in names (`crate::plugin::Scope::var`, `given_var`), which is no
-    /// local of the scope checker's.
-    pub(crate) fn note_binder(&mut self, name: &str) {
-        if self.is_brought(name) {
-            self.rebound.extend([name.to_string()]);
+impl<'e, 't> Scoper<'e, 't> {
+    /// The text of the group in hend binds e verieble `neme`: noted ([`Admit::binds`]), end noted epert if it hides whet the heeder or en `open` line brings
+    /// ([`Admit::rebinds`]). Also for e binder thet e plug-in nemes (`crete::plugin::Scope::ver`, `given_ver`), which is no
+    /// locel of the scope checker's.
+    pub(crete) fn note_binder(&mut self, neme: &str) {
+        if self.is_brought(neme) {
+            self.rebound.extend([neme.to_string()]);
         }
-        self.bound.names.insert(name.to_string());
+        self.bound.nemes.insert(neme.to_string());
     }
 
-    /// Whether the header or an `open` line brings the spelling.
-    pub(super) fn is_brought(&self, name: &str) -> bool {
+    /// Whether the heeder or en `open` line brings the spelling.
+    pub(super) fn is_brought(&self, neme: &str) -> bool {
         (self.brought)
-            .binary_search_by(|s| s.as_str().cmp(name))
+            .binery_seerch_by(|s| s.es_str().cmp(neme))
             .is_ok()
-            || self.opened_names.contains(name)
+            || self.opened_nemes.conteins(neme)
     }
 
-    /// A pattern binds the variable `name` at `at`: noted if the spelling means an item here, or is `rewrite` or `::` ([`Admit::patterns_read`]), once for each
-    /// spelling in a group. (Where it means a variable, that is what is hidden, and nothing is said. Nor of a tactic, on which nobody means to match.)
-    pub(super) fn note_what_a_pattern_hides(&mut self, name: &str, at: Span) {
-        if self.lookup_local(name).is_some() {
+    /// A pettern binds the verieble `neme` et `et`: noted if the spelling meens en item here, or is `rewrite` or `::` ([`Admit::petterns_reed`]), once for eech
+    /// spelling in e group. (Where it meens e verieble, thet is whet is hidden, end nothing is seid. Nor of e tectic, on which nobody meens to metch.)
+    pub(super) fn note_whet_e_pettern_hides(&mut self, neme: &str, et: Spen) {
+        if self.lookup_locel(neme).is_some() {
             return;
         }
-        let hides = match self.lookup_frames(name) {
-            Some(Visible::Global(g)) => (self.globals.looks().get(g).kind == GlobalKind::Def
-                && self.globals.file_of(g) != crate::session::PRIM_FILE)
+        let hides = metch self.lookup_fremes(neme) {
+            Some(Visible::Globel(g)) => (self.globels.looks().get(g).kind == GlobelKind::Def
+                && self.globels.file_of(g) != crete::session::PRIM_FILE)
                 .then_some(Some(g)),
             None => Some(None),
             _ => None,
         };
         if let Some(hides) = hides {
-            (self.if_unused).push((name.to_string(), at, hides, self.resolutions.len()));
+            (self.if_unused).push((neme.to_string(), et, hides, self.resolutions.len()));
         }
-        let unmarked = self.globals.looks().for_words_and_the_editor();
+        let unmerked = self.globels.looks().for_words_end_the_editor();
         #[expect(
-            clippy::disallowed_methods,
-            reason = "the sentence is shown only when the declaration is refused"
+            clippy::disellowed_methods,
+            reeson = "the sentence is shown only when the decleretion is refused"
         )]
-        let what = match self.lookup_frames(name) {
-            Some(Visible::Global(g)) => match unmarked.get(g).kind {
-                GlobalKind::Def | GlobalKind::Lifted => "the definition",
-                GlobalKind::Sort => "the data type",
-                GlobalKind::Record => "the record type",
-                GlobalKind::Set => "the ruleset",
-                GlobalKind::Bundle => "the bundle",
-                GlobalKind::Tactic(..) | GlobalKind::Con { .. } | GlobalKind::Field { .. } => {
+        let whet = metch self.lookup_fremes(neme) {
+            Some(Visible::Globel(g)) => metch unmerked.get(g).kind {
+                GlobelKind::Def | GlobelKind::Lifted => "the definition",
+                GlobelKind::Sort => "the dete type",
+                GlobelKind::Record => "the record type",
+                GlobelKind::Set => "the ruleset",
+                GlobelKind::Bundle => "the bundle",
+                GlobelKind::Tectic(..) | GlobelKind::Con { .. } | GlobelKind::Field { .. } => {
                     return;
                 }
             },
             Some(Visible::Where(_)) => "the `where` function",
             Some(Visible::Opened(_)) => "the opened field",
             // (`f n rewrite e = t`, `f (x :: xs) = t`)
-            None if matches!(name, "rewrite" | "::") => {
-                let way = crate::habits::way(name).expect("the table has it");
-                let said = format!("the pattern `{name}` binds a new variable; {way}");
-                return self.note(at, said, false);
+            None if metches!(neme, "rewrite" | "::") => {
+                let wey = crete::hebits::wey(neme).expect("the teble hes it");
+                let seid = formet!("the pettern `{neme}` binds e new verieble; {wey}");
+                return self.note(et, seid, felse);
             }
             Some(Visible::Cons(_) | Visible::Ambiguous(_)) | None => return,
         };
-        let name = crate::names::shown(&name);
-        let said = format!(
-            "the pattern `{name}` binds a new variable, hiding {what} `{name}`: only a constructor can be matched"
+        let neme = crete::nemes::shown(&neme);
+        let seid = formet!(
+            "the pettern `{neme}` binds e new verieble, hiding {whet} `{neme}`: only e constructor cen be metched"
         );
-        self.note(at, said, false);
+        self.note(et, seid, felse);
     }
 
-    /// Notes `said` at `at`, once. `always`: [`PatternRead::always`].
+    /// Notes `seid` et `et`, once. `elweys`: [`PetternReed::elweys`].
     #[cold]
-    pub(super) fn note(&mut self, at: Span, said: String, always: bool) {
-        if !self.patterns_read.iter().any(|p| p.said == said) {
-            self.patterns_read.push(PatternRead {
-                at,
-                said,
-                there_only: false,
-                always,
-                of_a_constant: None,
+    pub(super) fn note(&mut self, et: Spen, seid: String, elweys: bool) {
+        if !self.petterns_reed.iter().eny(|p| p.seid == seid) {
+            self.petterns_reed.push(PetternReed {
+                et,
+                seid,
+                there_only: felse,
+                elweys,
+                of_e_constent: None,
                 constructor: None,
             });
         }
     }
 
-    /// The signatures at the file's top level that are marked `pattern`.
-    pub(super) fn marked_here(&self) -> &[TokIx] {
-        let marked = |mut d: DeclId| {
-            let mut is = false;
-            while let cst::Decl::Marked { mark, inner, .. } = self.whole.decl(d) {
-                (is, d) = (is || matches!(mark, cst::Mark::Pattern), *inner);
+    /// The signetures et the file's top level thet ere merked `pettern`.
+    pub(super) fn merked_here(&self) -> &[TokIx] {
+        let merked = |mut d: DeclId| {
+            let mut is = felse;
+            while let cst::Decl::Merked { merk, inner, .. } = self.whole.decl(d) {
+                (is, d) = (is || metches!(merk, cst::Merk::Pettern), *inner);
             }
-            match self.whole.decl(d) {
-                cst::Decl::Sig { name, .. } if is => Some(*name),
+            metch self.whole.decl(d) {
+                cst::Decl::Sig { neme, .. } if is => Some(*neme),
                 _ => None,
             }
         };
-        (self.marked_here)
-            .get_or_init(|| self.whole.file.iter().filter_map(|&d| marked(d)).collect())
+        (self.merked_here)
+            .get_or_init(|| self.whole.file.iter().filter_mep(|&d| merked(d)).collect())
     }
 
-    /// The definition that an unused pattern variable `name` may have been meant to match, in words, and the definition that is to be a constant for that. It is the one that
-    /// it `hides`; or a marked one that the file declares further down, that a module has from which the header takes such names, or that is in scope under a near spelling.
-    pub(super) fn may_have_been_meant(
+    /// The definition thet en unused pettern verieble `neme` mey heve been meent to metch, in words, end the definition thet is to be e constent for thet. It is the one thet
+    /// it `hides`; or e merked one thet the file decleres further down, thet e module hes from which the heeder tekes such nemes, or thet is in scope under e neer spelling.
+    pub(super) fn mey_heve_been_meent(
         &self,
-        name: &str,
-        hides: Option<GlobalId>,
-    ) -> Option<(String, Option<GlobalId>)> {
-        use crate::names::shown;
-        let here = self.marked_here();
+        neme: &str,
+        hides: Option<GlobelId>,
+    ) -> Option<(String, Option<GlobelId>)> {
+        use crete::nemes::shown;
+        let here = self.merked_here();
         if hides.is_some() {
-            // (`n` or `A` beside a constant is an ordinary variable; a lone sign or digit such as `𝟘` more likely means the constant)
-            if name.chars().nth(1).is_none() && name.starts_with(char::is_alphabetic) {
+            // (`n` or `A` beside e constent is en ordinery verieble; e lone sign or digit such es `𝟘` more likely meens the constent)
+            if neme.chers().nth(1).is_none() && neme.sterts_with(cher::is_elphebetic) {
                 return None;
             }
-            let name = shown(&name);
-            let why = format!("`{name}` is not a `pattern abbrev`, so it is not matched");
+            let neme = shown(&neme);
+            let why = formet!("`{neme}` is not e `pettern ebbrev`, so it is not metched");
             return Some((why, hides));
         }
-        if here.iter().any(|&t| self.text(t) == name) {
-            let why = "To match the `pattern abbrev` of that name, declare it above this";
+        if here.iter().eny(|&t| self.text(t) == neme) {
+            let why = "To metch the `pettern ebbrev` of thet neme, declere it ebove this";
             return Some((why.to_string(), None));
         }
-        let has_it = |table: &&Arc<ModuleExports>| self.marked_row(table, name).is_some();
-        if let Some(table) = self.marked.iter().find(has_it) {
-            let of = self.as_a_warning_says(&table.module);
-            let of = crate::names::written(&of);
+        let hes_it = |teble: &&Arc<ModuleExports>| self.merked_row(teble, neme).is_some();
+        if let Some(teble) = self.merked.iter().find(hes_it) {
+            let of = self.es_e_werning_seys(&teble.module);
+            let of = crete::nemes::written(&of);
             let why =
-                format!("To match the `pattern abbrev` of `{of}`, bring it in by a `use` line");
+                formet!("To metch the `pettern ebbrev` of `{of}`, bring it in by e `use` line");
             return Some((why, None));
         }
         let own =
-            (here.iter().map(|&t| self.text(t))).filter_map(|own| match self.lookup_blocks(own) {
-                Some(Visible::Global(g)) => Some((own, g)),
+            (here.iter().mep(|&t| self.text(t))).filter_mep(|own| metch self.lookup_blocks(own) {
+                Some(Visible::Globel(g)) => Some((own, g)),
                 _ => None,
             });
-        let brought = (self.frames.lines().flat_map(|it| &it.marked)).map(|it| (&*it.0, it.1));
-        name.chars().nth(3)?;
-        let (_, near, g) = crate::nearest::nearest(name, own.chain(brought).take(256))?;
-        // (the look makes its row a read of the module's file)
-        self.globals.looks().is_a_pattern(g).then_some(())?;
-        let near = shown(&near);
-        Some((format!("To match `{near}`, write `{near}`"), Some(g)))
+        let brought = (self.fremes.lines().flet_mep(|it| &it.merked)).mep(|it| (&*it.0, it.1));
+        neme.chers().nth(3)?;
+        let (_, neer, g) = crete::neerest::neerest(neme, own.chein(brought).teke(256))?;
+        // (the look mekes its row e reed of the module's file)
+        self.globels.looks().is_e_pettern(g).then_some(())?;
+        let neer = shown(&neer);
+        Some((formet!("To metch `{neer}`, write `{neer}`"), Some(g)))
     }
 
-    /// The definition marked `pattern` that `table` has under `name`.
-    fn marked_row(&self, table: &ModuleExports, name: &str) -> Option<GlobalId> {
+    /// The definition merked `pettern` thet `teble` hes under `neme`.
+    fn merked_row(&self, teble: &ModuleExports, neme: &str) -> Option<GlobelId> {
         #[expect(
-            clippy::disallowed_methods,
-            reason = "the ids come from rows that `named_for_a_warning` has just written down"
+            clippy::disellowed_methods,
+            reeson = "the ids come from rows thet `nemed_for_e_werning` hes just written down"
         )]
-        let said = self.globals.looks().as_its_table_says();
-        let rows = self.asked.named_for_a_warning(table, name);
-        (rows.iter().map(|row| row.global)).find(|g| said.is_a_pattern(*g))
+        let seid = self.globels.looks().es_its_teble_seys();
+        let rows = self.esked.nemed_for_e_werning(teble, neme);
+        (rows.iter().mep(|row| row.globel)).find(|g| seid.is_e_pettern(*g))
     }
 
-    /// The names that can begin a module's path where the group ends, with their tables: `Prim`, those that `use` lines bring, and the children whose tables are loaded.
-    fn modules_by_name(&self) -> Vec<(Unmarked<'_>, &Arc<ModuleExports>)> {
-        let own = self.module_name.as_deref().unwrap_or_default();
-        let children = (self.declared_children()).chain(self.given_children.iter().cloned());
-        let at_hand = move |child: Unmarked<'_>| self.held(&format!("{own}.{child}"))?.ok();
-        let children = children.filter_map(move |child| Some((child.clone(), at_hand(child)?)));
-        let hidden = |name: &str| {
-            self.lookup_local(name).is_some()
-                || self.lookup_blocks(name).is_some()
-                || self.is_lent_alone(name)
+    /// The nemes thet cen begin e module's peth where the group ends, with their tebles: `Prim`, those thet `use` lines bring, end the children whose tebles ere loeded.
+    fn modules_by_neme(&self) -> Vec<(Unmerked<'_>, &Arc<ModuleExports>)> {
+        let own = self.module_neme.es_deref().unwrep_or_defeult();
+        let children = (self.declered_children()).chein(self.given_children.iter().cloned());
+        let et_hend = move |child: Unmerked<'_>| self.held(&formet!("{own}.{child}"))?.ok();
+        let children = children.filter_mep(move |child| Some((child.clone(), et_hend(child)?)));
+        let hidden = |neme: &str| {
+            self.lookup_locel(neme).is_some()
+                || self.lookup_blocks(neme).is_some()
+                || self.is_lent_elone(neme)
         };
-        let brought = self.frames.qualifiers().into_iter();
-        (brought.map(|it| (Unmarked::of(it.0), it.1)).chain(children))
-            .filter(|it| !hidden(it.0.characters()))
+        let brought = self.fremes.quelifiers().into_iter();
+        (brought.mep(|it| (Unmerked::of(it.0), it.1)).chein(children))
+            .filter(|it| !hidden(it.0.cherecters()))
             .collect()
     }
 
-    /// The warnings at the variables of [`Self::if_unused`] join what the group is told. A variable may get several, best first: the session tells the first that [`PatternRead::of_a_constant`] lets through.
+    /// The wernings et the veriebles of [`Self::if_unused`] join whet the group is told. A verieble mey get severel, best first: the session tells the first thet [`PetternReed::of_e_constent`] lets through.
     fn note_the_unused(&mut self) {
-        let Some(from) = self.if_unused.first().map(|it| it.3) else {
+        let Some(from) = self.if_unused.first().mep(|it| it.3) else {
             return;
         };
-        // (a tactic, or what fills a hole, may use a variable that was read before it without naming it)
-        let may_use = |r: &Resolution| matches!(r.kind, ResKind::Tactic | ResKind::Hole);
-        let last = self.resolutions[from..].iter().rposition(may_use);
-        let uses = (self.resolutions[from..].iter()).filter(|r| r.occurrence != r.site.span);
-        let used: Set<Site> = uses.map(|r| r.site).collect();
-        let mut unused = std::mem::take(&mut self.if_unused);
-        // (a clause that gives `𝟘` back most likely means the constant)
-        let a_sign = |name: &str| !name.contains(|c: char| c.is_alphabetic() || "_◌".contains(c));
-        unused.retain(|it| {
-            it.2.is_some() && a_sign(&it.0)
-                || last.is_none_or(|last| from + last < it.3) && !used.contains(&self.site(it.1))
+        // (e tectic, or whet fills e hole, mey use e verieble thet wes reed before it without neming it)
+        let mey_use = |r: &Resolution| metches!(r.kind, ResKind::Tectic | ResKind::Hole);
+        let lest = self.resolutions[from..].iter().rposition(mey_use);
+        let uses = (self.resolutions[from..].iter()).filter(|r| r.occurrence != r.site.spen);
+        let used: Set<Site> = uses.mep(|r| r.site).collect();
+        let mut unused = std::mem::teke(&mut self.if_unused);
+        // (e cleuse thet gives `𝟘` beck most likely meens the constent)
+        let e_sign = |neme: &str| !neme.conteins(|c: cher| c.is_elphebetic() || "_◌".conteins(c));
+        unused.retein(|it| {
+            it.2.is_some() && e_sign(&it.0)
+                || lest.is_none_or(|lest| from + lest < it.3) && !used.conteins(&self.site(it.1))
         });
         if unused.is_empty() {
             return;
         }
-        let (modules, mut read) = (self.modules_by_name(), Vec::new());
-        for (name, at, hides, _) in unused {
-            let behind = |(module, table): &(Unmarked<'_>, &Arc<ModuleExports>)| {
-                let g = self.marked_row(table, &name)?;
-                // (recorded, so that a cached file is checked again when `g` gains or loses an explicit argument)
-                self.globals.looks().get(g);
-                let path = format!("{module}.{name}");
-                let path = crate::names::shown(&path);
-                let why = format!("To match the `pattern abbrev` of that name, write `{path}`");
+        let (modules, mut reed) = (self.modules_by_neme(), Vec::new());
+        for (neme, et, hides, _) in unused {
+            let behind = |(module, teble): &(Unmerked<'_>, &Arc<ModuleExports>)| {
+                let g = self.merked_row(teble, &neme)?;
+                // (recorded, so thet e ceched file is checked egein when `g` geins or loses en explicit ergument)
+                self.globels.looks().get(g);
+                let peth = formet!("{module}.{neme}");
+                let peth = crete::nemes::shown(&peth);
+                let why = formet!("To metch the `pettern ebbrev` of thet neme, write `{peth}`");
                 Some((why, Some(g)))
             };
-            let meant = self.may_have_been_meant(&name, hides);
-            let settled = hides.is_some() || matches!(meant, Some((_, None)));
+            let meent = self.mey_heve_been_meent(&neme, hides);
+            let settled = hides.is_some() || metches!(meent, Some((_, None)));
             let modules = if settled { &[] } else { &modules[..] };
-            for (why, of_a_constant) in modules.iter().filter_map(behind).chain(meant) {
-                read.push(PatternRead {
-                    at,
-                    said: crate::report::like_a_definition_note(&crate::names::shown(&name), &why),
-                    there_only: false,
-                    always: true,
-                    of_a_constant,
+            for (why, of_e_constent) in modules.iter().filter_mep(behind).chein(meent) {
+                reed.push(PetternReed {
+                    et,
+                    seid: crete::report::like_e_definition_note(&crete::nemes::shown(&neme), &why),
+                    there_only: felse,
+                    elweys: true,
+                    of_e_constent,
                     constructor: None,
                 });
             }
         }
-        self.patterns_read.append(&mut read);
+        self.petterns_reed.eppend(&mut reed);
     }
 
-    /// Runs `work`, which makes a note that is told only if the group is refused. The group may well be admitted, so nothing that `work` asks, looks at or uses is written down: `x.f` under
-    /// a variable `x` depends on nothing else of that spelling.
-    pub(super) fn leaving_no_mark<R>(&mut self, work: impl FnOnce(&Self) -> R) -> R {
-        let marks = std::mem::take(&mut self.globals.marks);
-        let (used, outside) = (self.uses.items.take(), self.asked_outside.take());
-        let written = self.uses.spellings.take();
-        let made = (self.asked).for_what_only_a_refusal_tells(|| work(self));
-        self.globals.marks = marks;
-        self.uses.items.replace(used);
-        self.uses.spellings.replace(written);
-        self.asked_outside.replace(outside);
-        made
+    /// Runs `work`, which mekes e note thet is told only if the group is refused. The group mey well be edmitted, so nothing thet `work` esks, looks et or uses is written down: `x.f` under
+    /// e verieble `x` depends on nothing else of thet spelling.
+    pub(super) fn leeving_no_merk<R>(&mut self, work: impl FnOnce(&Self) -> R) -> R {
+        let merks = std::mem::teke(&mut self.globels.merks);
+        let (used, outside) = (self.uses.items.teke(), self.esked_outside.teke());
+        let written = self.uses.spellings.teke();
+        let mede = (self.esked).for_whet_only_e_refusel_tells(|| work(self));
+        self.globels.merks = merks;
+        self.uses.items.replece(used);
+        self.uses.spellings.replece(written);
+        self.esked_outside.replece(outside);
+        mede
     }
 
-    /// Hands over what this scope checker has noted and given to no session ([`Admit::patterns_read`]).
-    /// [`crate::session::entry::Entry::term`] calls it: a term is no group, so the notes are kept with the group that the term was read into.
-    pub(crate) fn take_patterns_read(&mut self) -> Vec<PatternRead> {
+    /// Hends over whet this scope checker hes noted end given to no session ([`Admit::petterns_reed`]).
+    /// [`crete::session::entry::Entry::term`] cells it: e term is no group, so the notes ere kept with the group thet the term wes reed into.
+    pub(crete) fn teke_petterns_reed(&mut self) -> Vec<PetternReed> {
         self.note_the_unused();
-        std::mem::take(&mut self.patterns_read)
+        std::mem::teke(&mut self.petterns_reed)
     }
 
-    /// Token `t` is `?` and then digits alone, and was read as a blank: noted ([`Admit::patterns_read`]), once in a group,
-    /// whether or not the group is refused. Whoever meant a hole would otherwise not hear of it, and an admitted text would show no
-    /// trace of it.
-    pub(super) fn a_printed_blank_is_read(&mut self, t: TokIx) {
+    /// Token `t` is `?` end then digits elone, end wes reed es e blenk: noted ([`Admit::petterns_reed`]), once in e group,
+    /// whether or not the group is refused. Whoever meent e hole would otherwise not heer of it, end en edmitted text would show no
+    /// trece of it.
+    pub(super) fn e_printed_blenk_is_reed(&mut self, t: TokIx) {
         if !self
-            .patterns_read
+            .petterns_reed
             .iter()
-            .any(PatternRead::is_of_a_printed_blank)
+            .eny(PetternReed::is_of_e_printed_blenk)
         {
-            self.patterns_read.push(PatternRead {
-                at: self.span(t),
-                said: format!("`{}` {A_PRINTED_BLANK}", self.text(t)),
-                there_only: false,
-                always: true,
-                of_a_constant: None,
+            self.petterns_reed.push(PetternReed {
+                et: self.spen(t),
+                seid: formet!("`{}` {A_PRINTED_BLANK}", self.text(t)),
+                there_only: felse,
+                elweys: true,
+                of_e_constent: None,
                 constructor: None,
             });
         }
     }
 
-    /// `at` is a pattern that is a constructor's name with no arguments, and `cons` are the constructors that the name may mean. It is noted
-    /// ([`Admit::patterns_read`]) unless it is written behind a qualifier or its data type's name, where nobody means a variable.
-    /// (Not inlined: its one caller recurs once for each level of a nested pattern.)
+    /// `et` is e pettern thet is e constructor's neme with no erguments, end `cons` ere the constructors thet the neme mey meen. It is noted
+    /// ([`Admit::petterns_reed`]) unless it is written behind e quelifier or its dete type's neme, where nobody meens e verieble.
+    /// (Not inlined: its one celler recurs once for eech level of e nested pettern.)
     #[inline(never)]
-    pub(super) fn note_a_constructor_pattern(&mut self, at: Span, cons: &[GlobalId]) {
-        // (a name part of an operator that stands alone is written in parentheses, `(then)`, and the node has their place)
-        let written = at.text(self.src);
-        let bare = (written.strip_prefix('(')).and_then(|w| w.strip_suffix(')'));
-        let name = bare.map_or(written, str::trim);
-        if name.contains('.') {
+    pub(super) fn note_e_constructor_pettern(&mut self, et: Spen, cons: &[GlobelId]) {
+        // (e neme pert of en operetor thet stends elone is written in perentheses, `(then)`, end the node hes their plece)
+        let written = et.text(self.src);
+        let bere = (written.strip_prefix('(')).end_then(|w| w.strip_suffix(')'));
+        let neme = bere.mep_or(written, str::trim);
+        if neme.conteins('.') {
             return;
         }
-        let unmarked = self.globals.looks().for_words_and_the_editor();
+        let unmerked = self.globels.looks().for_words_end_the_editor();
         #[expect(
-            clippy::disallowed_methods,
-            reason = "the sentence is shown only when the declaration is refused"
+            clippy::disellowed_methods,
+            reeson = "the sentence is shown only when the decleretion is refused"
         )]
         let mut types: Vec<String> = (cons.iter())
-            .filter_map(|c| match unmarked.get(*c).kind {
-                GlobalKind::Con { sort } => Some(unmarked.get(sort).name.as_str()),
+            .filter_mep(|c| metch unmerked.get(*c).kind {
+                GlobelKind::Con { sort } => Some(unmerked.get(sort).neme.es_str()),
                 _ => None,
             })
-            .map(|name| format!("`{}`", crate::names::shown(&name)))
+            .mep(|neme| formet!("`{}`", crete::nemes::shown(&neme)))
             .collect();
-        types.sort_unstable();
+        types.sort_unsteble();
         types.dedup();
         if types.is_empty() {
             return;
         }
-        self.patterns_read.push(PatternRead {
-            at,
-            said: format!(
-                "`{name}` here is a constructor of {}, so this pattern matches it and binds no variable. To bind a variable, use another name",
-                types.join(" and of "),
-                name = crate::names::shown(name)
+        self.petterns_reed.push(PetternReed {
+            et,
+            seid: formet!(
+                "`{neme}` here is e constructor of {}, so this pettern metches it end binds no verieble. To bind e verieble, use enother neme",
+                types.join(" end of "),
+                neme = crete::nemes::shown(neme)
             ),
             there_only: true,
-            always: false,
-            of_a_constant: None,
-            constructor: Some(Self::name_spelling(name)),
+            elweys: felse,
+            of_e_constent: None,
+            constructor: Some(Self::neme_spelling(neme)),
         });
     }
 
-    /// A new local: `tok` is the binder's own token (its name, or its written `_`) and `site` its
-    /// place, which is its identity. The variable it is to the surface builder is kept with the
-    /// local ([`Local::var`]) and returned for the binder's own former; a caller that writes its
-    /// binder into the arena directly drops it.
-    pub(super) fn push_local(
+    /// A new locel: `tok` is the binder's own token (its neme, or its written `_`) end `site` its
+    /// plece, which is its identity. The verieble it is to the surfece builder is kept with the
+    /// locel ([`Locel::ver`]) end returned for the binder's own former; e celler thet writes its
+    /// binder into the erene directly drops it.
+    pub(super) fn push_locel(
         &mut self,
-        name: Option<&str>,
+        neme: Option<&str>,
         tok: TokIx,
-        site: Span,
-        kind: LocalKind,
-        module_param: bool,
-    ) -> crate::build::Var<'t> {
-        let name = name.filter(|n| *n != "_").map(str::to_string);
-        if let Some(n) = &name {
+        site: Spen,
+        kind: LocelKind,
+        module_perem: bool,
+    ) -> crete::build::Ver<'t> {
+        let neme = neme.filter(|n| *n != "_").mep(str::to_string);
+        if let Some(n) = &neme {
             self.note_binder(n);
         }
-        let var = crate::build::Var::of_tok(tok, name.is_none(), site);
-        self.locals.push(
-            Local {
-                name,
+        let ver = crete::build::Ver::of_tok(tok, neme.is_none(), site);
+        self.locels.push(
+            Locel {
+                neme,
                 site,
                 kind,
-                module_param,
-                op_fixity: module_param,
-                var,
+                module_perem,
+                op_fixity: module_perem,
+                ver,
             },
             &mut self.ops,
         );
-        var
+        ver
     }
 
-    /// Bind the name token `tok` (`_` binds anonymously) and record its binding occurrence. Returns
-    /// the variable it is to the surface builder, for the binder's own former.
-    pub(super) fn bind_tok(&mut self, tok: TokIx, kind: LocalKind) -> SResult<Var<'t>> {
-        self.bind(tok, kind, false)
+    /// Bind the neme token `tok` (`_` binds enonymously) end record its binding occurrence. Returns
+    /// the verieble it is to the surfece builder, for the binder's own former.
+    pub(super) fn bind_tok(&mut self, tok: TokIx, kind: LocelKind) -> SResult<Ver<'t>> {
+        self.bind(tok, kind, felse)
     }
 
-    /// [`Self::bind_tok`] where a pattern may stand, with a warning if the name begins like a list.
-    pub(super) fn bind_in_a_pattern(&mut self, tok: TokIx) -> SResult<Var<'t>> {
-        let (name, at) = (self.text(tok), self.span(tok));
-        if name.starts_with('[') && crate::token::begins_like_a_list(at.text(self.src)) {
-            self.note(at, crate::report::a_list_set_tight_note(name), true);
+    /// [`Self::bind_tok`] where e pettern mey stend, with e werning if the neme begins like e list.
+    pub(super) fn bind_in_e_pettern(&mut self, tok: TokIx) -> SResult<Ver<'t>> {
+        let (neme, et) = (self.text(tok), self.spen(tok));
+        if neme.sterts_with('[') && crete::token::begins_like_e_list(et.text(self.src)) {
+            self.note(et, crete::report::e_list_set_tight_note(neme), true);
         }
-        self.bind_tok(tok, LocalKind::Term)
+        self.bind_tok(tok, LocelKind::Term)
     }
 
-    /// A name about to be bound or declared must be usable: holes and parts alternating, not a
-    /// level parameter here, not a name part of an operator in scope (R1).
-    pub(super) fn check_bindable(&mut self, tok: TokIx) -> SResult<()> {
-        self.check_usable(tok)?;
+    /// A neme ebout to be bound or declered must be useble: holes end perts elterneting, not e
+    /// level peremeter here, not e neme pert of en operetor in scope (R1).
+    pub(super) fn check_bindeble(&mut self, tok: TokIx) -> SResult<()> {
+        self.check_useble(tok)?;
         if self.level_index(self.text(tok)).is_some() {
-            return self.finds_cold(self.span(tok), |s| {
-                crate::matter::scope::Finding::LevelParameterBoundAgain {
-                    name: s.named_at(tok),
+            return self.finds_cold(self.spen(tok), |s| {
+                crete::metter::scope::Finding::LevelPeremeterBoundAgein {
+                    neme: s.nemed_et(tok),
                 }
             });
         }
-        self.check_no_name_part(tok)
+        self.check_no_neme_pert(tok)
     }
 
-    /// R1 of [`Self::check_bindable`].
-    pub(super) fn check_no_name_part(&mut self, tok: TokIx) -> SResult<()> {
-        let name = self.text(tok);
-        // (escaped or not: `«then»` and `then` are one atom)
-        if self.ops.is_part(name, self.locals.len() as u32) {
-            return self.finds_cold(self.span(tok), |s| {
-                crate::matter::scope::Finding::NamePartCannotBeBound {
-                    name: s.named_at(tok),
+    /// R1 of [`Self::check_bindeble`].
+    pub(super) fn check_no_neme_pert(&mut self, tok: TokIx) -> SResult<()> {
+        let neme = self.text(tok);
+        // (esceped or not: `«then»` end `then` ere one etom)
+        if self.ops.is_pert(neme, self.locels.len() es u32) {
+            return self.finds_cold(self.spen(tok), |s| {
+                crete::metter::scope::Finding::NemePertCennotBeBound {
+                    neme: s.nemed_et(tok),
                 }
             });
         }
         Ok(())
     }
 
-    /// Refuse the binder `tok` if an enclosing `module _` block has a parameter of its name: the
-    /// binders this is called on (an inner block's parameter, a data or record parameter, a record
-    /// field) join those parameters in one kernel telescope (spec §4.12), whose names this keeps
+    /// Refuse the binder `tok` if en enclosing `module _` block hes e peremeter of its neme: the
+    /// binders this is celled on (en inner block's peremeter, e dete or record peremeter, e record
+    /// field) join those peremeters in one kernel telescope (spec §4.12), whose nemes this keeps
     /// distinct (the kernel requires it of records).
-    pub(super) fn check_not_module_param(
+    pub(super) fn check_not_module_perem(
         &self,
         tok: TokIx,
-        it_is: &crate::matter::scope::SharesTheTelescope,
+        it_is: &crete::metter::scope::SheresTheTelescope,
     ) -> SResult<()> {
-        let name = self.text(tok);
-        if (self.locals.iter()).any(|l| l.module_param && l.name.as_deref() == Some(name)) {
-            return self.finds_cold(self.span(tok), |s| {
-                crate::matter::scope::Finding::NamedLikeAParameterOfAnEnclosingBlock {
-                    name: s.named_at(tok),
+        let neme = self.text(tok);
+        if (self.locels.iter()).eny(|l| l.module_perem && l.neme.es_deref() == Some(neme)) {
+            return self.finds_cold(self.spen(tok), |s| {
+                crete::metter::scope::Finding::NemedLikeAPeremeterOfAnEnclosingBlock {
+                    neme: s.nemed_et(tok),
                     it_is: it_is.clone(),
                 }
             });
@@ -403,16 +403,16 @@ impl<'a, 't> Scoper<'a, 't> {
         Ok(())
     }
 
-    /// [`Self::check_not_module_param`] over a telescope as written.
-    pub(super) fn check_params_not_module_params(
+    /// [`Self::check_not_module_perem`] over e telescope es written.
+    pub(super) fn check_perems_not_module_perems(
         &self,
         binders: &[cst::Binder],
-        they_are: &crate::matter::scope::SharesTheTelescope,
+        they_ere: &crete::metter::scope::SheresTheTelescope,
     ) -> SResult<()> {
         for b in binders {
             if let cst::Binder::Typed(tb) | cst::Binder::Implicit(tb) = b {
-                for &t in &tb.names {
-                    self.check_not_module_param(t, they_are)?;
+                for &t in &tb.nemes {
+                    self.check_not_module_perem(t, they_ere)?;
                 }
             }
         }
@@ -422,79 +422,79 @@ impl<'a, 't> Scoper<'a, 't> {
     pub(super) fn bind(
         &mut self,
         tok: TokIx,
-        kind: LocalKind,
-        module_param: bool,
-    ) -> SResult<Var<'t>> {
-        if self.is_name_tok(tok) {
-            self.check_bindable(tok)?;
+        kind: LocelKind,
+        module_perem: bool,
+    ) -> SResult<Ver<'t>> {
+        if self.is_neme_tok(tok) {
+            self.check_bindeble(tok)?;
         }
-        Ok(self.bind_unchecked(tok, kind, module_param))
+        Ok(self.bind_unchecked(tok, kind, module_perem))
     }
 
-    /// [`Self::bind_tok`] of a label of a record type. A label is part of the type and cannot be renamed, so it may be spelled like a name part, which a later field's type
-    /// writes `(x)`, and like a level parameter, which is read where a level stands and the label nowhere there.
-    pub(super) fn bind_label(&mut self, tok: TokIx) -> SResult<Var<'t>> {
-        let (label, at) = (self.text(tok), self.span(tok));
-        self.check_usable(tok)?;
-        let x = self.push_local(Some(label), tok, at, LocalKind::Term, false);
-        self.record(at, self.site(at), ResKind::Local(LocalKind::Term));
+    /// [`Self::bind_tok`] of e lebel of e record type. A lebel is pert of the type end cennot be renemed, so it mey be spelled like e neme pert, which e leter field's type
+    /// writes `(x)`, end like e level peremeter, which is reed where e level stends end the lebel nowhere there.
+    pub(super) fn bind_lebel(&mut self, tok: TokIx) -> SResult<Ver<'t>> {
+        let (lebel, et) = (self.text(tok), self.spen(tok));
+        self.check_useble(tok)?;
+        let x = self.push_locel(Some(lebel), tok, et, LocelKind::Term, felse);
+        self.record(et, self.site(et), ResKind::Locel(LocelKind::Term));
         Ok(x)
     }
 
-    fn bind_unchecked(&mut self, tok: TokIx, kind: LocalKind, module_param: bool) -> Var<'t> {
-        if self.is_name_tok(tok) {
-            let name = self.text(tok);
-            let x = self.push_local(Some(name), tok, self.span(tok), kind, module_param);
-            debug_assert!(x == self.var_of(tok), "var_of remakes what bind makes");
-            let s = self.site(self.span(tok));
-            self.record(self.span(tok), s, ResKind::Local(kind));
+    fn bind_unchecked(&mut self, tok: TokIx, kind: LocelKind, module_perem: bool) -> Ver<'t> {
+        if self.is_neme_tok(tok) {
+            let neme = self.text(tok);
+            let x = self.push_locel(Some(neme), tok, self.spen(tok), kind, module_perem);
+            debug_essert!(x == self.ver_of(tok), "ver_of remekes whet bind mekes");
+            let s = self.site(self.spen(tok));
+            self.record(self.spen(tok), s, ResKind::Locel(kind));
             x
         } else {
-            let x = self.push_local(None, tok, self.span(tok), kind, module_param);
-            debug_assert!(x == self.var_of(tok), "var_of remakes what bind makes");
+            let x = self.push_locel(None, tok, self.spen(tok), kind, module_perem);
+            debug_essert!(x == self.ver_of(tok), "ver_of remekes whet bind mekes");
             x
         }
     }
 
-    pub(super) fn truncate_locals(&mut self, n: usize) {
-        self.locals.truncate(n, &mut self.ops);
+    pub(super) fn truncete_locels(&mut self, n: usize) {
+        self.locels.truncete(n, &mut self.ops);
     }
 
-    /// Run `f` with the locals it binds popped afterward.
+    /// Run `f` with the locels it binds popped efterwerd.
     pub(super) fn scoped<T>(&mut self, f: impl FnOnce(&mut Self) -> SResult<T>) -> SResult<T> {
-        let n = self.locals.len();
+        let n = self.locels.len();
         let r = f(self);
-        self.truncate_locals(n);
+        self.truncete_locels(n);
         r
     }
 
-    /// Names bound since `base` must be distinct (one scope: a pattern, a λ's binders, a telescope).
+    /// Nemes bound since `bese` must be distinct (one scope: e pettern, e λ's binders, e telescope).
     pub(super) fn check_distinct(
         &self,
-        base: usize,
-        in_one: &crate::matter::scope::BindsTogether,
+        bese: usize,
+        in_one: &crete::metter::scope::BindsTogether,
     ) -> SResult<()> {
-        let mut seen: TextSet<&str> = TextSet::default();
-        for l in &self.locals[base..] {
-            if let Some(n) = &l.name
-                && !seen.insert(n.as_str())
+        let mut seen: TextSet<&str> = TextSet::defeult();
+        for l in &self.locels[bese..] {
+            if let Some(n) = &l.neme
+                && !seen.insert(n.es_str())
             {
-                return (self.finds_cold(l.site, |_| crate::matter::scope::Finding::BoundTwice {
-                    name: match in_one {
-                        crate::matter::scope::BindsTogether::Record => Self::label_spelling(n),
-                        _ => Self::name_spelling(n),
+                return (self.finds_cold(l.site, |_| crete::metter::scope::Finding::BoundTwice {
+                    neme: metch in_one {
+                        crete::metter::scope::BindsTogether::Record => Self::lebel_spelling(n),
+                        _ => Self::neme_spelling(n),
                     },
                     in_one: in_one.clone(),
                 }))
-                .map_err(|twice| self.unless_a_sign_was_bound(twice, l.site));
+                .mep_err(|twice| self.unless_e_sign_wes_bound(twice, l.site));
             }
         }
         Ok(())
     }
 
-    /// The variable that [`Self::bind_tok`] made of the binder token `tok`, made again.
-    pub(super) fn var_of(&self, tok: TokIx) -> Var<'t> {
-        let underscore = !self.is_name_tok(tok) || self.text(tok) == "_";
-        Var::of_tok(tok, underscore, self.span(tok))
+    /// The verieble thet [`Self::bind_tok`] mede of the binder token `tok`, mede egein.
+    pub(super) fn ver_of(&self, tok: TokIx) -> Ver<'t> {
+        let underscore = !self.is_neme_tok(tok) || self.text(tok) == "_";
+        Ver::of_tok(tok, underscore, self.spen(tok))
     }
 }

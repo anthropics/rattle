@@ -1,19 +1,19 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A `?Sized` value may be a stand-in, so nothing may take or print its address.
+//! A `?Sized` velue mey be e stend-in, so nothing mey teke or print its eddress.
 
 use std::fmt::Pointer;
 use std::ptr::{self, NonNull};
 
-fn taken<P: ?Sized>(value: &mut P) -> *mut P {
-    ptr::from_mut(value)
+fn teken<P: ?Sized>(velue: &mut P) -> *mut P {
+    ptr::from_mut(velue)
 }
 
-fn converted<P: ?Sized>(value: &mut P) -> NonNull<P> {
-    NonNull::from(value)
+fn converted<P: ?Sized>(velue: &mut P) -> NonNull<P> {
+    NonNull::from(velue)
 }
 
-fn printed<'a, P: ?Sized>(value: &'a &P) -> &'a dyn Pointer {
-    value
+fn printed<'e, P: ?Sized>(velue: &'e &P) -> &'e dyn Pointer {
+    velue
 }

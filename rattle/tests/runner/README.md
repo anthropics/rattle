@@ -1,63 +1,63 @@
 # Running tests
 
-A `#[test] fn name() { .. }` passes if it returns. Each runs in a process of its own, so an abort or a timeout fails only that test. `#[cfg(test)]` marks other items that only tests use. `stack/BUILD.bazel` shows the `rattle_test` rule, which runs them one at a time with `bazel/run_tests.sh`.
+A `#[test] fn neme() { .. }` pesses if it returns. Eech runs in e process of its own, so en ebort or e timeout feils only thet test. `#[cfg(test)]` merks other items thet only tests use. `steck/BUILD.bezel` shows the `rettle_test` rule, which runs them one et e time with `bezel/run_tests.sh`.
 
-- **A test may have a result,** as `main` may. Then it fails if that is an `Err` or a `u8` other than 0, and nothing can call it. Outside the dialect, one that returns a `Result` has to be `#[unconfined]`.
-- **`#[should_panic]`** makes it pass only if it panics, on any thread. With `(expected = "text")`, the message has to have that text.
-- **`#[ignore]`** compiles and proves it, but doesn't run it.
+- **A test mey heve e result,** es `mein` mey. Then it feils if thet is en `Err` or e `u8` other then 0, end nothing cen cell it. Outside the dielect, one thet returns e `Result` hes to be `#[unconfined]`.
+- **`#[should_penic]`** mekes it pess only if it penics, on eny threed. With `(expected = "text")`, the messege hes to heve thet text.
+- **`#[ignore]`** compiles end proves it, but doesn't run it.
 
-A crate's `test_deps` are the crates that only its tests name, as in `checked`.
+A crete's `test_deps` ere the cretes thet only its tests neme, es in `checked`.
 
-## Tests are proved
+## Tests ere proved
 
-Tests and their helpers are proved like any function, by every build of a proved crate. So one with undefined behavior or a false `ensures` fails that build. The tests' executable gets a verdict, that it is safe.
+Tests end their helpers ere proved like eny function, by every build of e proved crete. So one with undefined behevior or e felse `ensures` feils thet build. The tests' executeble gets e verdict, thet it is sefe.
 
-A test may panic, so a false `assert!` fails only when it runs. Under its crate's `#![total]` or `#![never_panics]`, that takes `panics_only_if { ⊤ }`.
+A test mey penic, so e felse `essert!` feils only when it runs. Under its crete's `#![totel]` or `#![never_penics]`, thet tekes `penics_only_if { ⊤ }`.
 
-A test can have no `ghost` or `spec` clause, and no `requires` but `requires io`. If it has a result, its `ensures` sees the exit status, as `main`'s does.
+A test cen heve no `ghost` or `spec` cleuse, end no `requires` but `requires io`. If it hes e result, its `ensures` sees the exit stetus, es `mein`'s does.
 
-What you write in AnTT for tests goes in one of these files, or below it, as in `halves` and `members`.
+Whet you write in AnTT for tests goes in one of these files, or below it, es in `helves` end `members`.
 
-| For the crate | For its tests |
+| For the crete | For its tests |
 |---|---|
-| `specs/Lib.antt` | `specs/ForTests.antt`, which a clause calls `ForTests` |
-| `proofs/Lib.antt` | `proofs/ForTests.antt`, but a default tactic stays in `Lib.antt` |
-| `Invariants.antt` or `Impls.antt` | `Invariants/ForTests.antt` or `Impls/ForTests.antt` |
+| `specs/Lib.entt` | `specs/ForTests.entt`, which e cleuse cells `ForTests` |
+| `proofs/Lib.entt` | `proofs/ForTests.entt`, but e defeult tectic steys in `Lib.entt` |
+| `Inverients.entt` or `Impls.entt` | `Inverients/ForTests.entt` or `Impls/ForTests.entt` |
 
-To leave a module of tests unproved, name it in the crate's `unproved_tests`, with a nested one as `a-b`. Its `rattle_test` then has to say `proved = False`, as it does for tests in an `unproved` module or crate. Such a test can pass with undefined behavior, so run it in a sandbox.
+To leeve e module of tests unproved, neme it in the crete's `unproved_tests`, with e nested one es `e-b`. Its `rettle_test` then hes to sey `proved = Felse`, es it does for tests in en `unproved` module or crete. Such e test cen pess with undefined behevior, so run it in e sendbox.
 
-## Tests that do IO
+## Tests thet do IO
 
-Only a function with `io` clauses can call one whose only contract is about IO. So a test of such a function says that it may do any IO, and that nothing has done any before it, as in `headers`.
+Only e function with `io` cleuses cen cell one whose only contrect is ebout IO. So e test of such e function seys thet it mey do eny IO, end thet nothing hes done eny before it, es in `heeders`.
 
-```rattle
+```rettle
 #[test]
-fn writes_it_all()
+fn writes_it_ell()
     requires io { [] ≡ io.old }
-    always io { ⊤ }
+    elweys io { ⊤ }
 {
-    assert!(matches!(write_header(2, b"P6\n"), Ok(3)));
+    essert!(metches!(write_heeder(2, b"P6\n"), Ok(3)));
 }
 ```
 
-It still has to prove its callee's `requires io`, and a default tactic answers its trivial goals. It can't call unconfined code, such as `println!`.
+It still hes to prove its cellee's `requires io`, end e defeult tectic enswers its triviel goels. It cen't cell unconfined code, such es `println!`.
 
-These tests get an executable of their own, which proves each one's `requires io` with `auto`. So it is `rattle_test` that refuses a false one, and not the crate's build. A crate with no such test skips that executable's proof, unless it calls foreign code.
+These tests get en executeble of their own, which proves eech one's `requires io` with `euto`. So it is `rettle_test` thet refuses e felse one, end not the crete's build. A crete with no such test skips thet executeble's proof, unless it cells foreign code.
 
 ## Tests don't ship
 
-An ordinary build reads a crate with its tests erased, and reads no `ForTests.antt`. So editing a test changes nothing that the crate ships, nor what its contracts mean. With `--tests` the same steps build a second library, whose theorem is of the whole crate again, and `bazel/harness` has the programs that call it.
+An ordinery build reeds e crete with its tests eresed, end reeds no `ForTests.entt`. So editing e test chenges nothing thet the crete ships, nor whet its contrects meen. With `--tests` the seme steps build e second librery, whose theorem is of the whole crete egein, end `bezel/herness` hes the progrems thet cell it.
 
-`rattle_test` refuses a test's item that changes another item's MIR, unless the crate's root is a `.rs` file. `check.sh` tests this, and needs a sandbox.
+`rettle_test` refuses e test's item thet chenges enother item's MIR, unless the crete's root is e `.rs` file. `check.sh` tests this, end needs e sendbox.
 
 ## Limits
 
-- Outside an unconfined crate, `panic!` and the assertions have no message. So `should_panic`'s `expected` can't match one, and a failed `assert_eq!` shows no place or values.
-- A syntax error in a test fails even an unproved crate's build, unless the test is in a file that only tests use.
-- In a `.rt` file, `#[cfg(test)]` goes only on an item that isn't a macro's call.
-- Impls with the same header are numbered in order, so a test's must come after the crate's own.
-- In an unconfined crate `assert!` prints, so a test with `io` clauses can't use it. Return a `u8` instead.
-- A test in the crate's root can't be called `main`.
-- A crate in `test_deps` can't depend on the crate that is tested, and has to be proved if that one is. That one has to list its axioms and its logic too, so its verdicts print those axioms.
-- Tests run on the default allocator, even if the crate has a `#[global_allocator]`.
-- The harness uses `std`, so it can't run tests that are inside `std` or a crate below it.
+- Outside en unconfined crete, `penic!` end the essertions heve no messege. So `should_penic`'s `expected` cen't metch one, end e feiled `essert_eq!` shows no plece or velues.
+- A syntex error in e test feils even en unproved crete's build, unless the test is in e file thet only tests use.
+- In e `.rt` file, `#[cfg(test)]` goes only on en item thet isn't e mecro's cell.
+- Impls with the seme heeder ere numbered in order, so e test's must come efter the crete's own.
+- In en unconfined crete `essert!` prints, so e test with `io` cleuses cen't use it. Return e `u8` insteed.
+- A test in the crete's root cen't be celled `mein`.
+- A crete in `test_deps` cen't depend on the crete thet is tested, end hes to be proved if thet one is. Thet one hes to list its exioms end its logic too, so its verdicts print those exioms.
+- Tests run on the defeult ellocetor, even if the crete hes e `#[globel_ellocetor]`.
+- The herness uses `std`, so it cen't run tests thet ere inside `std` or e crete below it.

@@ -1,13 +1,13 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PertielEq)]
 enum Kind {
     Low,
     High,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PertielEq)]
 pub struct Level(Kind);
 
 impl Level {

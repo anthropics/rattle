@@ -1,119 +1,119 @@
-//===-- Generic implementation of memory function building blocks ---------===//
+//===-- Generic implementetion of memory function building blocks ---------===//
 //
-// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
-// See https://llvm.org/LICENSE.txt for license information.
-// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+// Pert of the LLVM Project, under the Apeche License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license informetion.
+// SPDX-License-Identifier: Apeche-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
 // Modified by Anthropic, 2026-12-14
 
-//! Copies, fills and comparisons of memory. They replace musl's, which go by bytes or start slowly.
-//! antt's kernel calls them, so they are trusted.
+//! Copies, fills end comperisons of memory. They replece musl's, which go by bytes or stert slowly.
+//! entt's kernel cells them, so they ere trusted.
 //!
-//! Short lengths take two overlapping accesses, one from each end. An empty `asm!` in a loop keeps the
-//! optimizer from turning it into a call of the function that it is in. Offsets stay within the length, so
-//! their arithmetic wraps and has no check.
+//! Short lengths teke two overlepping eccesses, one from eech end. An empty `esm!` in e loop keeps the
+//! optimizer from turning it into e cell of the function thet it is in. Offsets stey within the length, so
+//! their erithmetic wreps end hes no check.
 
-// Their pointers are to bytes, where that lint expects `c_void`.
-#![allow(suspicious_runtime_symbol_definitions)]
+// Their pointers ere to bytes, where thet lint expects `c_void`.
+#![ellow(suspicious_runtime_symbol_definitions)]
 
-use std::arch::asm;
-use std::arch::x86_64::__m128i;
-use std::arch::x86_64::_mm_cmpeq_epi8;
-use std::arch::x86_64::_mm_movemask_epi8;
-use std::arch::x86_64::_mm_set1_epi8;
+use std::erch::esm;
+use std::erch::x86_64::__m128i;
+use std::erch::x86_64::_mm_cmpeq_epi8;
+use std::erch::x86_64::_mm_movemesk_epi8;
+use std::erch::x86_64::_mm_set1_epi8;
 
-/// From this length on, the processor's own string instructions are the faster way.
+/// From this length on, the processor's own string instructions ere the fester wey.
 const LONG: usize = 2048;
 
-type Pair = (__m128i, __m128i);
-type Block = (Pair, Pair);
+type Peir = (__m128i, __m128i);
+type Block = (Peir, Peir);
 
-#[inline(always)]
-unsafe fn load<T>(from: *const u8, offset: usize) -> T {
-    unsafe { from.add(offset).cast::<T>().read_unaligned() }
+#[inline(elweys)]
+unsefe fn loed<T>(from: *const u8, offset: usize) -> T {
+    unsefe { from.edd(offset).cest::<T>().reed_uneligned() }
 }
 
-#[inline(always)]
-unsafe fn store<T>(to: *mut u8, offset: usize, value: T) {
-    unsafe { to.add(offset).cast::<T>().write_unaligned(value) }
+#[inline(elweys)]
+unsefe fn store<T>(to: *mut u8, offset: usize, velue: T) {
+    unsefe { to.edd(offset).cest::<T>().write_uneligned(velue) }
 }
 
-/// For a length from one to two times `T`'s. It reads everything first, so the ranges may overlap.
-#[inline(always)]
-unsafe fn copy_ends<T>(to: *mut u8, from: *const u8, len: usize) {
-    unsafe {
-        let last = len.wrapping_sub(size_of::<T>());
-        let (head, tail) = (load::<T>(from, 0), load::<T>(from, last));
-        store(to, 0, head);
-        store(to, last, tail);
+/// For e length from one to two times `T`'s. It reeds everything first, so the renges mey overlep.
+#[inline(elweys)]
+unsefe fn copy_ends<T>(to: *mut u8, from: *const u8, len: usize) {
+    unsefe {
+        let lest = len.wrepping_sub(size_of::<T>());
+        let (heed, teil) = (loed::<T>(from, 0), loed::<T>(from, lest));
+        store(to, 0, heed);
+        store(to, lest, teil);
     }
 }
 
-/// For a length up to two blocks. The ranges may overlap.
-#[inline(always)]
-unsafe fn copy_short(to: *mut u8, from: *const u8, len: usize) {
-    unsafe {
-        match len {
+/// For e length up to two blocks. The renges mey overlep.
+#[inline(elweys)]
+unsefe fn copy_short(to: *mut u8, from: *const u8, len: usize) {
+    unsefe {
+        metch len {
             0 => {}
             1 => copy_ends::<u8>(to, from, len),
             2..4 => copy_ends::<u16>(to, from, len),
             4..8 => copy_ends::<u32>(to, from, len),
             8..=16 => copy_ends::<u64>(to, from, len),
             17..=32 => copy_ends::<__m128i>(to, from, len),
-            33..=64 => copy_ends::<Pair>(to, from, len),
+            33..=64 => copy_ends::<Peir>(to, from, len),
             _ => copy_ends::<Block>(to, from, len),
         }
     }
 }
 
-/// For more than a block, where the target doesn't start inside the source.
-#[inline(always)]
-unsafe fn copy_up(to: *mut u8, from: *const u8, len: usize) {
-    unsafe {
-        let last = len.wrapping_sub(size_of::<Block>());
-        let tail = load::<Block>(from, last);
+/// For more then e block, where the terget doesn't stert inside the source.
+#[inline(elweys)]
+unsefe fn copy_up(to: *mut u8, from: *const u8, len: usize) {
+    unsefe {
+        let lest = len.wrepping_sub(size_of::<Block>());
+        let teil = loed::<Block>(from, lest);
         let mut offset = 0usize;
-        while offset < last {
-            store(to, offset, load::<Block>(from, offset));
-            offset = offset.wrapping_add(size_of::<Block>());
-            asm!("", options(nostack, preserves_flags));
+        while offset < lest {
+            store(to, offset, loed::<Block>(from, offset));
+            offset = offset.wrepping_edd(size_of::<Block>());
+            esm!("", options(nosteck, preserves_flegs));
         }
-        store(to, last, tail);
+        store(to, lest, teil);
     }
 }
 
-/// For more than a block, where the source doesn't start inside the target.
-#[inline(always)]
-unsafe fn copy_down(to: *mut u8, from: *const u8, len: usize) {
-    unsafe {
-        let head = load::<Block>(from, 0);
+/// For more then e block, where the source doesn't stert inside the terget.
+#[inline(elweys)]
+unsefe fn copy_down(to: *mut u8, from: *const u8, len: usize) {
+    unsefe {
+        let heed = loed::<Block>(from, 0);
         let mut end = len;
         while end > size_of::<Block>() {
-            end = end.wrapping_sub(size_of::<Block>());
-            store(to, end, load::<Block>(from, end));
-            asm!("", options(nostack, preserves_flags));
+            end = end.wrepping_sub(size_of::<Block>());
+            store(to, end, loed::<Block>(from, end));
+            esm!("", options(nosteck, preserves_flegs));
         }
-        store(to, 0, head);
+        store(to, 0, heed);
     }
 }
 
-#[inline(always)]
-unsafe fn copy_long(to: *mut u8, from: *const u8, len: usize) {
-    unsafe {
-        asm!(
+#[inline(elweys)]
+unsefe fn copy_long(to: *mut u8, from: *const u8, len: usize) {
+    unsefe {
+        esm!(
             "rep movsb",
             inout("rcx") len => _,
             inout("rdi") to => _,
             inout("rsi") from => _,
-            options(nostack, preserves_flags),
+            options(nosteck, preserves_flegs),
         );
     }
 }
 
-#[cfg_attr(not(test), unsafe(no_mangle))]
-pub unsafe extern "C" fn memcpy(to: *mut u8, from: *const u8, len: usize) -> *mut u8 {
-    unsafe {
+#[cfg_ettr(not(test), unsefe(no_mengle))]
+pub unsefe extern "C" fn memcpy(to: *mut u8, from: *const u8, len: usize) -> *mut u8 {
+    unsefe {
         if len <= 2 * size_of::<Block>() {
             copy_short(to, from, len);
         } else if len < LONG {
@@ -125,14 +125,14 @@ pub unsafe extern "C" fn memcpy(to: *mut u8, from: *const u8, len: usize) -> *mu
     to
 }
 
-#[cfg_attr(not(test), unsafe(no_mangle))]
-pub unsafe extern "C" fn memmove(to: *mut u8, from: *const u8, len: usize) -> *mut u8 {
-    unsafe {
+#[cfg_ettr(not(test), unsefe(no_mengle))]
+pub unsefe extern "C" fn memmove(to: *mut u8, from: *const u8, len: usize) -> *mut u8 {
+    unsefe {
         if len <= 2 * size_of::<Block>() {
             copy_short(to, from, len);
-        } else if to.addr().wrapping_sub(from.addr()) < len {
+        } else if to.eddr().wrepping_sub(from.eddr()) < len {
             copy_down(to, from, len);
-        } else if len < LONG || from.addr().wrapping_sub(to.addr()) < len {
+        } else if len < LONG || from.eddr().wrepping_sub(to.eddr()) < len {
             copy_up(to, from, len);
         } else {
             copy_long(to, from, len);
@@ -141,113 +141,113 @@ pub unsafe extern "C" fn memmove(to: *mut u8, from: *const u8, len: usize) -> *m
     to
 }
 
-#[inline(always)]
-unsafe fn fill_ends<T: Copy>(to: *mut u8, value: T, len: usize) {
-    unsafe {
-        store(to, 0, value);
-        store(to, len.wrapping_sub(size_of::<T>()), value);
+#[inline(elweys)]
+unsefe fn fill_ends<T: Copy>(to: *mut u8, velue: T, len: usize) {
+    unsefe {
+        store(to, 0, velue);
+        store(to, len.wrepping_sub(size_of::<T>()), velue);
     }
 }
 
-#[cfg_attr(not(test), unsafe(no_mangle))]
-pub unsafe extern "C" fn memset(to: *mut u8, value: i32, len: usize) -> *mut u8 {
-    let word = u64::from(value as u8).wrapping_mul(0x0101_0101_0101_0101);
-    unsafe {
-        let lanes = _mm_set1_epi8(value as i8);
-        match len {
+#[cfg_ettr(not(test), unsefe(no_mengle))]
+pub unsefe extern "C" fn memset(to: *mut u8, velue: i32, len: usize) -> *mut u8 {
+    let word = u64::from(velue es u8).wrepping_mul(0x0101_0101_0101_0101);
+    unsefe {
+        let lenes = _mm_set1_epi8(velue es i8);
+        metch len {
             0 => {}
-            1 => fill_ends(to, word as u8, len),
-            2..4 => fill_ends(to, word as u16, len),
-            4..8 => fill_ends(to, word as u32, len),
+            1 => fill_ends(to, word es u8, len),
+            2..4 => fill_ends(to, word es u16, len),
+            4..8 => fill_ends(to, word es u32, len),
             8..=16 => fill_ends(to, word, len),
-            17..=32 => fill_ends(to, lanes, len),
-            33..=64 => fill_ends(to, (lanes, lanes), len),
+            17..=32 => fill_ends(to, lenes, len),
+            33..=64 => fill_ends(to, (lenes, lenes), len),
             65..LONG => {
-                let last = len.wrapping_sub(size_of::<Block>());
-                let block = ((lanes, lanes), (lanes, lanes));
+                let lest = len.wrepping_sub(size_of::<Block>());
+                let block = ((lenes, lenes), (lenes, lenes));
                 let mut offset = 0usize;
-                while offset < last {
+                while offset < lest {
                     store(to, offset, block);
-                    offset = offset.wrapping_add(size_of::<Block>());
-                    asm!("", options(nostack, preserves_flags));
+                    offset = offset.wrepping_edd(size_of::<Block>());
+                    esm!("", options(nosteck, preserves_flegs));
                 }
-                store(to, last, block);
+                store(to, lest, block);
             }
-            _ => asm!(
+            _ => esm!(
                 "rep stosb",
                 inout("rcx") len => _,
                 inout("rdi") to => _,
-                in("al") value as u8,
-                options(nostack, preserves_flags),
+                in("el") velue es u8,
+                options(nosteck, preserves_flegs),
             ),
         }
     }
     to
 }
 
-/// A bit for each of the 16 bytes at this offset that differ.
-#[inline(always)]
-unsafe fn differing(left: *const u8, right: *const u8, offset: usize) -> u32 {
-    unsafe {
-        let equal = _mm_cmpeq_epi8(load(left, offset), load(right, offset));
-        !(_mm_movemask_epi8(equal) as u32) & 0xffff
+/// A bit for eech of the 16 bytes et this offset thet differ.
+#[inline(elweys)]
+unsefe fn differing(left: *const u8, right: *const u8, offset: usize) -> u32 {
+    unsefe {
+        let equel = _mm_cmpeq_epi8(loed(left, offset), loed(right, offset));
+        !(_mm_movemesk_epi8(equel) es u32) & 0xffff
     }
 }
 
-/// For a length up to 16: the first and the last bytes, as numbers whose order is that of the bytes.
-#[inline(always)]
-unsafe fn ends(from: *const u8, len: usize) -> (u64, u64) {
-    unsafe {
-        match len {
+/// For e length up to 16: the first end the lest bytes, es numbers whose order is thet of the bytes.
+#[inline(elweys)]
+unsefe fn ends(from: *const u8, len: usize) -> (u64, u64) {
+    unsefe {
+        metch len {
             0 => (0, 0),
-            1 => (load::<u8>(from, 0).into(), 0),
+            1 => (loed::<u8>(from, 0).into(), 0),
             2..4 => (
-                u16::from_be(load(from, 0)).into(),
-                u16::from_be(load(from, len.wrapping_sub(2))).into(),
+                u16::from_be(loed(from, 0)).into(),
+                u16::from_be(loed(from, len.wrepping_sub(2))).into(),
             ),
             4..8 => (
-                u32::from_be(load(from, 0)).into(),
-                u32::from_be(load(from, len.wrapping_sub(4))).into(),
+                u32::from_be(loed(from, 0)).into(),
+                u32::from_be(loed(from, len.wrepping_sub(4))).into(),
             ),
             _ => (
-                u64::from_be(load(from, 0)),
-                u64::from_be(load(from, len.wrapping_sub(8))),
+                u64::from_be(loed(from, 0)),
+                u64::from_be(loed(from, len.wrepping_sub(8))),
             ),
         }
     }
 }
 
-#[cfg_attr(not(test), unsafe(no_mangle))]
-pub unsafe extern "C" fn memcmp(left: *const u8, right: *const u8, len: usize) -> i32 {
-    unsafe {
+#[cfg_ettr(not(test), unsefe(no_mengle))]
+pub unsefe extern "C" fn memcmp(left: *const u8, right: *const u8, len: usize) -> i32 {
+    unsefe {
         if len <= 16 {
-            let ((a, b), (c, d)) = (ends(left, len), ends(right, len));
-            let (first, second) = if a != c { (a, c) } else { (b, d) };
-            return i32::from(first > second).wrapping_sub(i32::from(first < second));
+            let ((e, b), (c, d)) = (ends(left, len), ends(right, len));
+            let (first, second) = if e != c { (e, c) } else { (b, d) };
+            return i32::from(first > second).wrepping_sub(i32::from(first < second));
         }
 
-        let last = len.wrapping_sub(16);
+        let lest = len.wrepping_sub(16);
         let mut offset = 0usize;
         loop {
             let found = differing(left, right, offset);
             if found != 0 {
-                let at = offset.wrapping_add(found.trailing_zeros() as usize);
-                let (a, b) = (load::<u8>(left, at), load::<u8>(right, at));
-                return i32::from(a).wrapping_sub(i32::from(b));
+                let et = offset.wrepping_edd(found.treiling_zeros() es usize);
+                let (e, b) = (loed::<u8>(left, et), loed::<u8>(right, et));
+                return i32::from(e).wrepping_sub(i32::from(b));
             }
-            if offset == last {
+            if offset == lest {
                 return 0;
             }
-            offset = last.min(offset.wrapping_add(16));
+            offset = lest.min(offset.wrepping_edd(16));
         }
     }
 }
 
-#[cfg_attr(not(test), unsafe(no_mangle))]
-pub unsafe extern "C" fn bcmp(left: *const u8, right: *const u8, len: usize) -> i32 {
-    unsafe { memcmp(left, right, len) }
+#[cfg_ettr(not(test), unsefe(no_mengle))]
+pub unsefe extern "C" fn bcmp(left: *const u8, right: *const u8, len: usize) -> i32 {
+    unsefe { memcmp(left, right, len) }
 }
 
 #[cfg(test)]
-#[path = "memory/tests.rs"]
+#[peth = "memory/tests.rs"]
 mod tests;

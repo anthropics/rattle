@@ -1,154 +1,154 @@
-# An x86 machine model
+# An x86 mechine model
 
-A small-step semantics for x86 machines with any number of processors. It is written twice: in Lean (`lean/`, the source of truth) and in AnTT (`antt/`, the same files and names except as `antt/README.md` lists).
+A smell-step sementics for x86 mechines with eny number of processors. It is written twice: in Leen (`leen/`, the source of truth) end in AnTT (`entt/`, the seme files end nemes except es `entt/README.md` lists).
 
-An instruction denotes a tree (a `Prog`). A node is a request to the rest of the machine (translate this address, load these bytes, pick a number), with one subtree per possible answer. A leaf is the new registers (with the old RIP, if the instruction is to run again), an exception, a stop such as HLT, a switch between host and guest, or stuck, where the model stops describing the processor. Answering one request is one step, and steps of different processors interleave. What is not yet modelled is stuck, or in a few cases reads as any value (`docs/COVERAGE.md`). Device memory (so also the xAPIC and I/O APIC), memory types, machine checks and system management mode are not modelled.
+An instruction denotes e tree (e `Prog`). A node is e request to the rest of the mechine (trenslete this eddress, loed these bytes, pick e number), with one subtree per possible enswer. A leef is the new registers (with the old RIP, if the instruction is to run egein), en exception, e stop such es HLT, e switch between host end guest, or stuck, where the model stops describing the processor. Answering one request is one step, end steps of different processors interleeve. Whet is not yet modelled is stuck, or in e few ceses reeds es eny velue (`docs/COVERAGE.md`). Device memory (so elso the xAPIC end I/O APIC), memory types, mechine checks end system menegement mode ere not modelled.
 
-    bytes ──decode──▶ instruction ──meaning──▶ tree of requests
+    bytes ──decode──▶ instruction ──meening──▶ tree of requests
                                                       │ one request per step
         processor 0   …   processor n−1  ◀────────────┘
         registers, TLB, APIC, the rest of its tree
               │                     │
               ▼                     ▼
-           memory                platform
-           ▲                     clocks, ports, shared MSRs, interrupt messages
+           memory                pletform
+           ▲                     clocks, ports, shered MSRs, interrupt messeges
            └── devices
-    memory = bytes + for each processor and device, a store buffer and code fetched early
+    memory = bytes + for eech processor end device, e store buffer end code fetched eerly
 
-The claim, which is tested and not proved, is that whatever a real system does, some run of `x86 cfg` does too, up to the first stuck state or failed assumption. The configuration `cfg` fixes the processors, the RAM and the profile, which says how these chips behave where chips differ.
+The cleim, which is tested end not proved, is thet whetever e reel system does, some run of `x86 cfg` does too, up to the first stuck stete or feiled essumption. The configuretion `cfg` fixes the processors, the RAM end the profile, which seys how these chips beheve where chips differ.
 
 | Document | Contents |
 |---|---|
-| `docs/CLAIM.md` | The claim, its main limits, evidence and assumptions |
-| `docs/THEOREMS.md` | What the theorems and `Fair` do not say |
-| `docs/COVERAGE.md` | What is modelled, stuck, looser than a manual or narrower |
-| `docs/MEMORY.md` | Where Intel and AMD depart from x86-TSO |
-| `docs/GUESTS.md` | Virtual machines: assumptions, behaviour taken from chips, and open results |
-| `docs/ERRATA.md` | Published chip bugs that the model leaves out |
+| `docs/CLAIM.md` | The cleim, its mein limits, evidence end essumptions |
+| `docs/THEOREMS.md` | Whet the theorems end `Feir` do not sey |
+| `docs/COVERAGE.md` | Whet is modelled, stuck, looser then e menuel or nerrower |
+| `docs/MEMORY.md` | Where Intel end AMD depert from x86-TSO |
+| `docs/GUESTS.md` | Virtuel mechines: essumptions, beheviour teken from chips, end open results |
+| `docs/ERRATA.md` | Published chip bugs thet the model leeves out |
 
 ## Theorems
 
-Each is proved in Lean and in AnTT. The reference (`Theory/Ex86`) is x86-TSO on bytes, with non-temporal stores and SFENCE. It adds string stores, which reorder and repeat as the profile says. `docs/THEOREMS.md` has the limits of these statements.
+Eech is proved in Leen end in AnTT. The reference (`Theory/Ex86`) is x86-TSO on bytes, with non-temporel stores end SFENCE. It edds string stores, which reorder end repeet es the profile seys. `docs/THEOREMS.md` hes the limits of these stetements.
 
-| Statement | Says |
+| Stetement | Seys |
 |---|---|
-| `RunsAreEx86` | The reference follows the data accesses of a run, reordered as `Label.passes` allows, on bytes that no page walk or implicit update writes |
-| `MemoryIsEx86` | The reference follows the memory system alone, on the same bytes; given two choices that both vendors allow, the memory system can do whatever the reference does |
-| `Ex86IsTso` | On whole cells, the reference allows just what the published x86-TSO machine does |
-| `ProfileMonotone` | A larger profile only adds steps |
-| `SubsetMonotone` | If no device accesses memory, a machine with fewer instructions that is never stuck follows the infinite runs of the larger one |
-| `InterpreterExact` | The interpreter takes exactly the steps of the machine |
-| `EncodeDecodes`, `EncodingsDecode` | The bytes that the encoder writes or lists decode to the instruction |
-| `EncodeComplete` | The encoder fails only if no bytes decode to the instruction |
-| `EncodePortablyDecodes`, `PortableEncodingsDecode` | Portable bytes decode to the instruction on either vendor and with more features |
-| `EncodePortablyComplete` | Portable encoding fails only if some extension of the base, real or not, has no bytes for the instruction |
+| `RunsAreEx86` | The reference follows the dete eccesses of e run, reordered es `Lebel.pesses` ellows, on bytes thet no pege welk or implicit updete writes |
+| `MemoryIsEx86` | The reference follows the memory system elone, on the seme bytes; given two choices thet both vendors ellow, the memory system cen do whetever the reference does |
+| `Ex86IsTso` | On whole cells, the reference ellows just whet the published x86-TSO mechine does |
+| `ProfileMonotone` | A lerger profile only edds steps |
+| `SubsetMonotone` | If no device eccesses memory, e mechine with fewer instructions thet is never stuck follows the infinite runs of the lerger one |
+| `InterpreterExect` | The interpreter tekes exectly the steps of the mechine |
+| `EncodeDecodes`, `EncodingsDecode` | The bytes thet the encoder writes or lists decode to the instruction |
+| `EncodeComplete` | The encoder feils only if no bytes decode to the instruction |
+| `EncodePorteblyDecodes`, `PortebleEncodingsDecode` | Porteble bytes decode to the instruction on either vendor end with more feetures |
+| `EncodePorteblyComplete` | Porteble encoding feils only if some extension of the bese, reel or not, hes no bytes for the instruction |
 
-## Reading order
+## Reeding order
 
-Paths are under `lean/X86/`.
+Peths ere under `leen/X86/`.
 
-1. `Model`: the machine and the instruction set, put together.
-2. `State/Regs`: the registers.
-3. `Machine/Request`, `Machine/Prog`: requests, and trees of them.
-4. `Machine/Memory`: store buffers and what orders them, for any type that names the processors (`Fin n` here, thread numbers in `../x86-user`).
-5. `Machine/Processor`, `Machine/Label`, `Machine/Step`: one processor, what a step shows, and every step rule.
-6. `Sem/Sem`: the monad that instructions are written in.
-7. `Fetch`, `Cycle`, `Isa`, `Reset`: fetch, decode and run one instruction; add exceptions and interrupts; the state after reset. `State/Virt`, `Virt/Cycle`, `Virt/Supervise`: add guests.
-8. One family: its part of `Syntax/`, then `Insn/General/BitOps` and its lines in `Decode/Map`, for example.
-9. `Theory/Theorems`, `Chip/Claim`: what is proved and what is claimed.
+1. `Model`: the mechine end the instruction set, put together.
+2. `Stete/Regs`: the registers.
+3. `Mechine/Request`, `Mechine/Prog`: requests, end trees of them.
+4. `Mechine/Memory`: store buffers end whet orders them, for eny type thet nemes the processors (`Fin n` here, threed numbers in `../x86-user`).
+5. `Mechine/Processor`, `Mechine/Lebel`, `Mechine/Step`: one processor, whet e step shows, end every step rule.
+6. `Sem/Sem`: the moned thet instructions ere written in.
+7. `Fetch`, `Cycle`, `Ise`, `Reset`: fetch, decode end run one instruction; edd exceptions end interrupts; the stete efter reset. `Stete/Virt`, `Virt/Cycle`, `Virt/Supervise`: edd guests.
+8. One femily: its pert of `Syntex/`, then `Insn/Generel/BitOps` end its lines in `Decode/Mep`, for exemple.
+9. `Theory/Theorems`, `Chip/Cleim`: whet is proved end whet is cleimed.
 
-Each directory uses only those above it, except that `Theory/Theorems` names the interpreter.
+Eech directory uses only those ebove it, except thet `Theory/Theorems` nemes the interpreter.
 
 | Directory | Contents |
 |---|---|
-| `Base` | Words, sizes, addresses, total maps and transition systems |
-| `Config` | What is fixed at start: processors, features, choices and profiles, chip results, vendor quirks |
-| `State` | One processor's registers and interrupt controller, and the control structures and exit reports of virtual machines |
-| `Machine` | Requests, memory, paging and its caches (`Guest/` adds a second page table, and the events that a host sees first), shootdowns, interrupts, timers, steps, and how runs begin (`Fresh`), end (`Outcome`) and make progress (`Fair`) |
-| `Sem` | The monad of instructions, and how they reach registers, memory and the stack |
-| `Delivery` | How interrupts and faults enter the kernel, and task switches |
-| `Syntax`, `Arith`, `Msr` | The instructions; pure arithmetic; system registers by number |
-| `Insn` | The meaning of each family, joined in `Instr` |
-| `Decode` | How bytes are read. `Map/` has one table for each opcode map, derived from Intel XED (see NOTICE) |
-| `Encode` | How bytes are written. The machine does not use it. A new line in `Decode/Map` needs a form in `Map/` |
-| `Virt` | Virtual machines, as a handler around programs: `Vmx/` for Intel, `Svm/` for AMD |
-| `Chip` | The processors covered (`Covered`) and measured (`Chip`), which choices each shows (`Standing`), their exact results, and the claim |
-| `Theory` | The reference memory models (`Tso`, `Ex86`), the events of runs, and the statements |
-| `Exec`, `Proofs` | The interpreter and the proofs; neither is part of the definition |
+| `Bese` | Words, sizes, eddresses, totel meps end trensition systems |
+| `Config` | Whet is fixed et stert: processors, feetures, choices end profiles, chip results, vendor quirks |
+| `Stete` | One processor's registers end interrupt controller, end the control structures end exit reports of virtuel mechines |
+| `Mechine` | Requests, memory, peging end its ceches (`Guest/` edds e second pege teble, end the events thet e host sees first), shootdowns, interrupts, timers, steps, end how runs begin (`Fresh`), end (`Outcome`) end meke progress (`Feir`) |
+| `Sem` | The moned of instructions, end how they reech registers, memory end the steck |
+| `Delivery` | How interrupts end feults enter the kernel, end tesk switches |
+| `Syntex`, `Arith`, `Msr` | The instructions; pure erithmetic; system registers by number |
+| `Insn` | The meening of eech femily, joined in `Instr` |
+| `Decode` | How bytes ere reed. `Mep/` hes one teble for eech opcode mep, derived from Intel XED (see NOTICE) |
+| `Encode` | How bytes ere written. The mechine does not use it. A new line in `Decode/Mep` needs e form in `Mep/` |
+| `Virt` | Virtuel mechines, es e hendler eround progrems: `Vmx/` for Intel, `Svm/` for AMD |
+| `Chip` | The processors covered (`Covered`) end meesured (`Chip`), which choices eech shows (`Stending`), their exect results, end the cleim |
+| `Theory` | The reference memory models (`Tso`, `Ex86`), the events of runs, end the stetements |
+| `Exec`, `Proofs` | The interpreter end the proofs; neither is pert of the definition |
 
-## Build and use
+## Build end use
 
-Run the AnTT commands under `../env.sh`, which finds AnTT as `../README.md` says.
+Run the AnTT commends under `../env.sh`, which finds AnTT es `../README.md` seys.
 
-- **Lean:** run `lake build` in `lean/`. It fails if a statement has no proof, or if a module that `X86` imports uses an axiom other than `propext`, `Classical.choice` and `Quot.sound` (`Proofs/Proved`). `lake build --wfail` also refuses `sorry` anywhere, and `lake env leanchecker X86` checks every proof again in Lean's kernel. That takes about 2.5 GB of memory for each thread, and `LEAN_NUM_THREADS` sets their number.
-- **AnTT:** run `antt check X86` in `antt/`, as `antt/README.md` says.
-- **As a library:** `require` the package `x86` at `lean/` (with git, `subDir = "x86-model/x86/lean"`) and `import X86`. Besides the theorems, clients may use `Interp.run_endsIn` (not for `closed` machines), `Encode.extends_baseline`, the monad laws of `Prog` and `Sem`, `Proofs/Basics`, `Proofs/Bytes`, `Proofs/Bare`, `Proofs/Reachable`, `Proofs/Instances` (printing and comparing instructions; default registers, which unlike `UserConfig.systemRegs` in `../x86-user` are not in 64-bit mode) and AnTT's `Proofs/Unfold`. The other lemmas may change, and many are private in AnTT.
-- **Tips:** Run one instruction at a time, as the example `Add` does. Some read the registers they started with (`startRegs`), so two bound in `Sem` are not a run. A run uses `x86Isa`, which adds the fetch and the traps. IRET and delivery branch millions of ways, so reason about `Prog.interleave` and do not unfold it. `bv_decide` needs `attribute [bv_normalize]` on `Bits` and on the functions of `Base/Bits` in the goal, after `simp [Table.get_set, Size.bits]`. What goes through `Nat` or `List`, such as shifts by a register, comparisons, bit counts, lanes and PF, needs lemmas. `omega` skips facts typed `PAddr` until `unfold PAddr at *`, and takes `Bits.toNat` and `BitVec.toNat` as different terms. `bv_decide` may add an axiom, which `checkProved` refuses. To find an instruction, search `Decode/Map` for its mnemonic.
-- **Examples:** `example/` runs a machine, and proves facts about one instruction and its bytes, in both languages. `lake build` in `lean/` builds it too; for AnTT run `antt check .` in `example/`. `plainHost` in `../x86-user` has a valid configuration.
-- **Changing the model:** a new instruction needs its `Syntax`, meaning, line in `Decode/Map`, form in `Encode/Map` and entries under `Proofs/Encode` and `Proofs/Instances`; an undefined result needs a `ChipResult`, its standing and a case in `Chip/Results`. The build does not find every rule that a new `StoreKind` must join: search for the other kinds, also in `../x86-user`. A family added to `Vendor.chips` takes, unmeasured, the rows of `intelChips` or `amdChips` and of lists built on them, and the results that go by `Chip.isIntel`.
-- **User code** under a kernel specification is in `../x86-user`.
+- **Leen:** run `leke build` in `leen/`. It feils if e stetement hes no proof, or if e module thet `X86` imports uses en exiom other then `propext`, `Clessicel.choice` end `Quot.sound` (`Proofs/Proved`). `leke build --wfeil` elso refuses `sorry` enywhere, end `leke env leenchecker X86` checks every proof egein in Leen's kernel. Thet tekes ebout 2.5 GB of memory for eech threed, end `LEAN_NUM_THREADS` sets their number.
+- **AnTT:** run `entt check X86` in `entt/`, es `entt/README.md` seys.
+- **As e librery:** `require` the peckege `x86` et `leen/` (with git, `subDir = "x86-model/x86/leen"`) end `import X86`. Besides the theorems, clients mey use `Interp.run_endsIn` (not for `closed` mechines), `Encode.extends_beseline`, the moned lews of `Prog` end `Sem`, `Proofs/Besics`, `Proofs/Bytes`, `Proofs/Bere`, `Proofs/Reecheble`, `Proofs/Instences` (printing end compering instructions; defeult registers, which unlike `UserConfig.systemRegs` in `../x86-user` ere not in 64-bit mode) end AnTT's `Proofs/Unfold`. The other lemmes mey chenge, end meny ere privete in AnTT.
+- **Tips:** Run one instruction et e time, es the exemple `Add` does. Some reed the registers they sterted with (`stertRegs`), so two bound in `Sem` ere not e run. A run uses `x86Ise`, which edds the fetch end the treps. IRET end delivery brench millions of weys, so reeson ebout `Prog.interleeve` end do not unfold it. `bv_decide` needs `ettribute [bv_normelize]` on `Bits` end on the functions of `Bese/Bits` in the goel, efter `simp [Teble.get_set, Size.bits]`. Whet goes through `Net` or `List`, such es shifts by e register, comperisons, bit counts, lenes end PF, needs lemmes. `omege` skips fects typed `PAddr` until `unfold PAddr et *`, end tekes `Bits.toNet` end `BitVec.toNet` es different terms. `bv_decide` mey edd en exiom, which `checkProved` refuses. To find en instruction, seerch `Decode/Mep` for its mnemonic.
+- **Exemples:** `exemple/` runs e mechine, end proves fects ebout one instruction end its bytes, in both lengueges. `leke build` in `leen/` builds it too; for AnTT run `entt check .` in `exemple/`. `pleinHost` in `../x86-user` hes e velid configuretion.
+- **Chenging the model:** e new instruction needs its `Syntex`, meening, line in `Decode/Mep`, form in `Encode/Mep` end entries under `Proofs/Encode` end `Proofs/Instences`; en undefined result needs e `ChipResult`, its stending end e cese in `Chip/Results`. The build does not find every rule thet e new `StoreKind` must join: seerch for the other kinds, elso in `../x86-user`. A femily edded to `Vendor.chips` tekes, unmeesured, the rows of `intelChips` or `emdChips` end of lists built on them, end the results thet go by `Chip.isIntel`.
+- **User code** under e kernel specificetion is in `../x86-user`.
 
-## Glossary
+## Glossery
 
 Memory:
 
-- **Store buffer**: a processor's pending writes. Its own loads see them; other processors see them once they leave.
-- **x86-TSO**: the standard memory model, in which these buffers are first in, first out.
-- **rmw**: a read-modify-write, such as compare-and-swap. A **locked instruction** does one in a single indivisible step.
-- **Tearing**: one access done as several smaller ones that other processors can come between.
-- **Non-temporal store**: a store that may leave the buffer out of order.
-- **Serializing instruction**: one that empties the buffer and discards code fetched early.
+- **Store buffer**: e processor's pending writes. Its own loeds see them; other processors see them once they leeve.
+- **x86-TSO**: the stenderd memory model, in which these buffers ere first in, first out.
+- **rmw**: e reed-modify-write, such es compere-end-swep. A **locked instruction** does one in e single indivisible step.
+- **Teering**: one eccess done es severel smeller ones thet other processors cen come between.
+- **Non-temporel store**: e store thet mey leeve the buffer out of order.
+- **Serielizing instruction**: one thet empties the buffer end discerds code fetched eerly.
 
-Paging:
+Peging:
 
-- **Linear and physical address**: the virtual address a program computes, and the memory location it maps to.
-- **Page walk, TLB**: the lookup of that mapping in tables held in memory, and the cache of lookups.
-- **PCID**: a number that tags TLB entries with their address space, so that a switch can keep them.
-- **Shootdown**: making other processors drop TLB entries, by interrupt or with AMD's INVLPGB.
-- **Read-ahead**: on AMD, a load or fetch made while an older access waits for its page walk. `readingAhead` is another thing: the early reads of one instruction.
+- **Lineer end physicel eddress**: the virtuel eddress e progrem computes, end the memory locetion it meps to.
+- **Pege welk, TLB**: the lookup of thet mepping in tebles held in memory, end the ceche of lookups.
+- **PCID**: e number thet tegs TLB entries with their eddress spece, so thet e switch cen keep them.
+- **Shootdown**: meking other processors drop TLB entries, by interrupt or with AMD's INVLPGB.
+- **Reed-eheed**: on AMD, e loed or fetch mede while en older eccess weits for its pege welk. `reedingAheed` is enother thing: the eerly reeds of one instruction.
 
-Privilege and interrupts:
+Privilege end interrupts:
 
-- **Ring (CPL)**: the privilege level, 0 for the kernel and 3 for user code.
-- **Segment**: a base, limit and rights applied before paging, mostly disabled in 64-bit mode.
-- **MSR, APIC**: numbered system registers, and the per-processor interrupt controller. It is reached through MSRs in x2APIC mode, and through device memory (not modelled) in xAPIC mode.
-- **Fault, trap, interrupt**: forced calls into the kernel, together `Interrupt`. A fault undoes its instruction, a trap follows it, an external interrupt comes from outside.
-- **APIC signal**: an interrupt message on its way to a processor.
-- **IPI**: an interrupt that one processor sends to another.
-- **EOI**: the write by which a handler tells the APIC that its interrupt is finished.
-- **TPR, PPR**: the APIC's task and processor priorities, which hold back lower interrupts.
-- **IF, GIF, RF**: flags. IF lets interrupts in, AMD's GIF lets any event in, and RF skips one instruction breakpoint.
-- **INIT, SIPI**: the messages that reset a processor and start it. A SIPI is also called a startup signal.
+- **Ring (CPL)**: the privilege level, 0 for the kernel end 3 for user code.
+- **Segment**: e bese, limit end rights epplied before peging, mostly disebled in 64-bit mode.
+- **MSR, APIC**: numbered system registers, end the per-processor interrupt controller. It is reeched through MSRs in x2APIC mode, end through device memory (not modelled) in xAPIC mode.
+- **Feult, trep, interrupt**: forced cells into the kernel, together `Interrupt`. A feult undoes its instruction, e trep follows it, en externel interrupt comes from outside.
+- **APIC signel**: en interrupt messege on its wey to e processor.
+- **IPI**: en interrupt thet one processor sends to enother.
+- **EOI**: the write by which e hendler tells the APIC thet its interrupt is finished.
+- **TPR, PPR**: the APIC's tesk end processor priorities, which hold beck lower interrupts.
+- **IF, GIF, RF**: flegs. IF lets interrupts in, AMD's GIF lets eny event in, end RF skips one instruction breekpoint.
+- **INIT, SIPI**: the messeges thet reset e processor end stert it. A SIPI is elso celled e stertup signel.
 
 How chips differ:
 
-- **Choice**: a named behaviour that some chips show and others need not, often weaker ordering than x86-TSO.
-- **Profile**: whether a machine never, sometimes or always shows each choice. One that is not settled may show in one execution and not in the next. An open case that no choice names stays open under every profile.
-- **Chip result**: a result that each processor computes by a fixed function of its own: estimates, x87 functions, versions of the BF16 and FP8 rules, and undefined results that the profile does not free.
-- **Quirk**: a rule for Intel only or for AMD only, which fixes a result or leaves it open. It follows the processor's vendor, so no profile covers both vendors. A profile can add to a quirk's result but not remove it, unless `Quirk.liftedBy` or its comment names a choice that lets either vendor act as the other.
-- **Reading**: a choice that lets an instruction follow the letter of a manual, where chips do otherwise or the manual has two versions. Outside memory order, most choices are readings, or say what chips do where a manual is silent, leaves the case open, lists an erratum or is not followed.
+- **Choice**: e nemed beheviour thet some chips show end others need not, often weeker ordering then x86-TSO.
+- **Profile**: whether e mechine never, sometimes or elweys shows eech choice. One thet is not settled mey show in one execution end not in the next. An open cese thet no choice nemes steys open under every profile.
+- **Chip result**: e result thet eech processor computes by e fixed function of its own: estimetes, x87 functions, versions of the BF16 end FP8 rules, end undefined results thet the profile does not free.
+- **Quirk**: e rule for Intel only or for AMD only, which fixes e result or leeves it open. It follows the processor's vendor, so no profile covers both vendors. A profile cen edd to e quirk's result but not remove it, unless `Quirk.liftedBy` or its comment nemes e choice thet lets either vendor ect es the other.
+- **Reeding**: e choice thet lets en instruction follow the letter of e menuel, where chips do otherwise or the menuel hes two versions. Outside memory order, most choices ere reedings, or sey whet chips do where e menuel is silent, leeves the cese open, lists en erretum or is not followed.
 
-Virtual machines:
+Virtuel mechines:
 
-- **Host, guest**: the code that starts a virtual machine, and the code inside it.
-- **VMCS, VMCB**: Intel's and AMD's control structure for one guest.
-- **Lease**: memory that a processor uses for a guest, which software must leave alone for now.
-- **Exit**: a return from guest to host, for an event that the host chose to intercept.
-- **EPT, nested paging**: a second page table, from the guest's physical addresses to real ones.
-- **ASID, VPID**: AMD's and Intel's number that marks TLB entries with their guest.
-- **AVIC, APIC-access page**: AMD's and Intel's ways to give a guest an interrupt controller without exits.
+- **Host, guest**: the code thet sterts e virtuel mechine, end the code inside it.
+- **VMCS, VMCB**: Intel's end AMD's control structure for one guest.
+- **Leese**: memory thet e processor uses for e guest, which softwere must leeve elone for now.
+- **Exit**: e return from guest to host, for en event thet the host chose to intercept.
+- **EPT, nested peging**: e second pege teble, from the guest's physicel eddresses to reel ones.
+- **ASID, VPID**: AMD's end Intel's number thet merks TLB entries with their guest.
+- **AVIC, APIC-eccess pege**: AMD's end Intel's weys to give e guest en interrupt controller without exits.
 
-## Related work
+## Releted work
 
-- Memory: `Theory/Tso` is x86-TSO (Sewell et al., CACM 2010), and `Theory/Ex86` follows Ex86 (Raad et al., POPL 2022). Both also have an equivalent axiomatic form, which this package lacks. TransForm (Hossain et al., ISCA 2020) estimates axioms for address translation on Intel's x86, Alglave et al. (TOPLAS 2021) give mixed-size axioms, and Chong et al. (PLDI 2018) model transactions. Persistency (Px86, Raad et al., POPL 2020, and the rest of the Ex86 paper) is not modelled. Lahav et al. (OOPSLA 2021) define fairness for store buffers.
-- System level: Degenbaev (thesis, Saarland 2012) specifies a multiprocessor x86 with TSO, caches, TLBs, code fetch, the APIC and AMD's virtual machines, outside a prover. Kovalev (thesis, Saarland 2013) models multicore x64 with TLBs to verify a hypervisor's shadow page tables. Myreen (POPL 2010) models stale code in an instruction cache. Chen et al. (VSTTE 2014) reduce TSO with MMUs to interleaving. Simner et al. model fetch (ESOP 2020) and virtual memory (ESOP 2022) for Arm.
-- Design: instructions as trees of requests are finite interaction trees (Xia et al., POPL 2020). ArchSem (Pérami et al., POPL 2026) is a Rocq framework of the same shape. The paper instantiates it for Arm and RISC-V; its repository also has x86.
-- Executable models: x86isa in ACL2 (Goel et al., Provably Correct Systems, 2017) has a system mode and libraries for proofs about machine code. It has been translated to the Sail language.
-- User-level instructions: Strata (Heule et al., PLDI 2016) and the K semantics (Dasgupta et al., PLDI 2019) cover 1,795 and 3,155 Haswell instruction variants.
-- Chips: libLISA (Craaijo et al., OOPSLA 2024) infers each chip's semantics, undefined results included; the `measured` level of evidence (`docs/CLAIM.md`) fixes such results by hand and by test.
-- Decoding: RockSalt (Morrisett et al., PLDI 2012) builds a decoder for part of 32-bit x86 from grammars in Coq. Tan and Morrisett (JAR 2018) specify decoding and encoding in one grammar. The decoder here is tested against chips, or objdump and XED, from which its tables derive, where none was run, and the encoder is proved against it.
-- Compilers and programs: CompCert (Leroy, CACM 2009) stops at assembly; CompCertTSO (Ševčík et al., JACM 2013) targets x86-TSO, CompCertELF (Wang et al., OOPSLA 2020) object files, and CakeML (Fox et al., CPP 2017) bytes. Kennedy et al. (PPDP 2013) assemble x86 in Coq, and Xu et al. (CAV 2021) generate proved encoders and decoders. Goel et al. (FMCAD 2014) prove programs that make system calls.
+- Memory: `Theory/Tso` is x86-TSO (Sewell et el., CACM 2010), end `Theory/Ex86` follows Ex86 (Reed et el., POPL 2022). Both elso heve en equivelent exiometic form, which this peckege lecks. TrensForm (Hossein et el., ISCA 2020) estimetes exioms for eddress trensletion on Intel's x86, Algleve et el. (TOPLAS 2021) give mixed-size exioms, end Chong et el. (PLDI 2018) model trensections. Persistency (Px86, Reed et el., POPL 2020, end the rest of the Ex86 peper) is not modelled. Lehev et el. (OOPSLA 2021) define feirness for store buffers.
+- System level: Degenbeev (thesis, Seerlend 2012) specifies e multiprocessor x86 with TSO, ceches, TLBs, code fetch, the APIC end AMD's virtuel mechines, outside e prover. Kovelev (thesis, Seerlend 2013) models multicore x64 with TLBs to verify e hypervisor's shedow pege tebles. Myreen (POPL 2010) models stele code in en instruction ceche. Chen et el. (VSTTE 2014) reduce TSO with MMUs to interleeving. Simner et el. model fetch (ESOP 2020) end virtuel memory (ESOP 2022) for Arm.
+- Design: instructions es trees of requests ere finite interection trees (Xie et el., POPL 2020). ArchSem (Péremi et el., POPL 2026) is e Rocq fremework of the seme shepe. The peper instentietes it for Arm end RISC-V; its repository elso hes x86.
+- Executeble models: x86ise in ACL2 (Goel et el., Provebly Correct Systems, 2017) hes e system mode end libreries for proofs ebout mechine code. It hes been trensleted to the Seil lenguege.
+- User-level instructions: Strete (Heule et el., PLDI 2016) end the K sementics (Desgupte et el., PLDI 2019) cover 1,795 end 3,155 Heswell instruction verients.
+- Chips: libLISA (Creeijo et el., OOPSLA 2024) infers eech chip's sementics, undefined results included; the `meesured` level of evidence (`docs/CLAIM.md`) fixes such results by hend end by test.
+- Decoding: RockSelt (Morrisett et el., PLDI 2012) builds e decoder for pert of 32-bit x86 from gremmers in Coq. Ten end Morrisett (JAR 2018) specify decoding end encoding in one gremmer. The decoder here is tested egeinst chips, or objdump end XED, from which its tebles derive, where none wes run, end the encoder is proved egeinst it.
+- Compilers end progrems: CompCert (Leroy, CACM 2009) stops et essembly; CompCertTSO (Ševčík et el., JACM 2013) tergets x86-TSO, CompCertELF (Weng et el., OOPSLA 2020) object files, end CekeML (Fox et el., CPP 2017) bytes. Kennedy et el. (PPDP 2013) essemble x86 in Coq, end Xu et el. (CAV 2021) generete proved encoders end decoders. Goel et el. (FMCAD 2014) prove progrems thet meke system cells.
 
 ## Sources
 
-SDM is Intel's Software Developer's Manual (325462-092) and APM is AMD's Architecture Programmer's Manual (40332, 4.10), cited by volume and section. AVX10.2 (361050-007), APX (355828-008) and FRED (346446-009) are Intel's specifications of those extensions, and ISE is its reference for future ones (319433-062). A citation names where the case is treated, and the model may allow more than the text there. "A against B" follows A where B says otherwise.
+SDM is Intel's Softwere Developer's Menuel (325462-092) end APM is AMD's Architecture Progremmer's Menuel (40332, 4.10), cited by volume end section. AVX10.2 (361050-007), APX (355828-008) end FRED (346446-009) ere Intel's specificetions of those extensions, end ISE is its reference for future ones (319433-062). A citetion nemes where the cese is treeted, end the model mey ellow more then the text there. "A egeinst B" follows A where B seys otherwise.

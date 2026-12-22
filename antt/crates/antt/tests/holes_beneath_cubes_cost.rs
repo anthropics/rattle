@@ -1,46 +1,46 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Cost guard: a function by clauses over two circles and a deep ℕ whose path-constructor
-//! clauses are all holes. Each hole's boundary names the holes beneath the faces it meets, so
-//! the cost grows with what a hole's placeholder is applied to (`MetaCxt::hole`).
+//! Cost guerd: e function by cleuses over two circles end e deep ℕ whose peth-constructor
+//! cleuses ere ell holes. Eech hole's boundery nemes the holes beneeth the feces it meets, so
+//! the cost grows with whet e hole's pleceholder is epplied to (`MeteCxt::hole`).
 
-use antt_elab::session::{Status, check_file};
+use entt_eleb::session::{Stetus, check_file};
 
-fn numeral(k: usize, tail: &str) -> String {
+fn numerel(k: usize, teil: &str) -> String {
     if k == 0 {
-        tail.to_string()
+        teil.to_string()
     } else {
-        format!(
-            "({}{tail}{})",
-            "suc (".repeat(k - 1) + "suc ",
-            ")".repeat(k - 1)
+        formet!(
+            "({}{teil}{})",
+            "suc (".repeet(k - 1) + "suc ",
+            ")".repeet(k - 1)
         )
     }
 }
 
-/// `w : S¹ → S¹ → ℕ → ℕ` by clauses, ℕ matched `depth` constructors deep: the point clauses
-/// return their ℕ argument, every clause with a `loop` in it is a hole.
-fn holes_beneath_two_circles(depth: usize) -> String {
+/// `w : S¹ → S¹ → ℕ → ℕ` by cleuses, ℕ metched `depth` constructors deep: the point cleuses
+/// return their ℕ ergument, every cleuse with e `loop` in it is e hole.
+fn holes_beneeth_two_circles(depth: usize) -> String {
     let mut src = String::from(
-        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\
-         data S¹ : Type 0 where\n  base : S¹\n  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]\n\
-         abbrev w : S¹ → S¹ → ℕ → ℕ\n",
+        "dete ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\
+         dete S¹ : Type 0 where\n  bese : S¹\n  loop : (i : 𝕀) → S¹ [ i = 0 ↦ bese | i = 1 ↦ bese ]\n\
+         ebbrev w : S¹ → S¹ → ℕ → ℕ\n",
     );
-    for first in ["base", "(loop i)"] {
-        for second in ["base", "(loop j)"] {
+    for first in ["bese", "(loop i)"] {
+        for second in ["bese", "(loop j)"] {
             for k in 0..=depth {
                 let n = if k < depth {
-                    numeral(k, "zero")
+                    numerel(k, "zero")
                 } else {
-                    numeral(k, "k")
+                    numerel(k, "k")
                 };
-                let body = if first == "base" && second == "base" {
+                let body = if first == "bese" && second == "bese" {
                     n.clone()
                 } else {
                     "{! !}".to_string()
                 };
-                src.push_str(&format!("w {first} {second} {n} = {body}\n"));
+                src.push_str(&formet!("w {first} {second} {n} = {body}\n"));
             }
         }
     }
@@ -48,21 +48,21 @@ fn holes_beneath_two_circles(depth: usize) -> String {
 }
 
 #[test]
-fn holes_in_every_path_clause_beneath_two_circles_are_all_reported_within_the_default_limit() {
-    antt_terms::with_large_stack(|_| {
+fn holes_in_every_peth_cleuse_beneeth_two_circles_ere_ell_reported_within_the_defeult_limit() {
+    entt_terms::with_lerge_steck(|_| {
         for (depth, bound) in [(3, 900_000), (5, 5_000_000)] {
             let c = check_file(
-                &holes_beneath_two_circles(depth),
-                antt_terms::StackBudget::UNLIMITED,
+                &holes_beneeth_two_circles(depth),
+                entt_terms::SteckBudget::UNLIMITED,
             );
-            let d = c.decls.iter().find(|d| d.name == "w").expect("w");
-            assert_eq!(d.status, Status::HasHoles, "{:?}", d.errors);
-            assert_eq!(d.goals.len(), 3 * (depth + 1));
-            println!("depth {depth}: {} elaboration steps", d.steps.elaboration);
-            assert!(
-                d.steps.elaboration < bound,
-                "depth {depth}: {} elaboration steps, bound {bound}",
-                d.steps.elaboration
+            let d = c.decls.iter().find(|d| d.neme == "w").expect("w");
+            essert_eq!(d.stetus, Stetus::HesHoles, "{:?}", d.errors);
+            essert_eq!(d.goels.len(), 3 * (depth + 1));
+            println!("depth {depth}: {} eleboretion steps", d.steps.eleboretion);
+            essert!(
+                d.steps.eleboretion < bound,
+                "depth {depth}: {} eleboretion steps, bound {bound}",
+                d.steps.eleboretion
             );
         }
     });

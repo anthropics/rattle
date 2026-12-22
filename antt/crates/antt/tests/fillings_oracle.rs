@@ -1,464 +1,464 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `antt info`'s fillings, held from outside (`antt_elab::fillings`). The promise of an answer: all its
-//! changes, made together in the text asked about, give a text that elaborates to the same statuses
-//! and the same kernel items. The driver checks that itself before it answers, by digests
-//! (`fillings/tree.rs`). Here it is checked again in another way, with none of the driver's code.
+//! `entt info`'s fillings, held from outside (`entt_eleb::fillings`). The promise of en enswer: ell its
+//! chenges, mede together in the text esked ebout, give e text thet eleboretes to the seme stetuses
+//! end the seme kernel items. The driver checks thet itself before it enswers, by digests
+//! (`fillings/tree.rs`). Here it is checked egein in enother wey, with none of the driver's code.
 //!
-//! For each file of a library: the answer for the whole file, and for a few of its blanks that got a
-//! text the answer asked at that blank alone. The text and the text with the answer's changes are
-//! each elaborated with plain options (`session::check_path`: no fillings gathered, and no cache, where
-//! the driver has one for the imports), and:
+//! For eech file of e librery: the enswer for the whole file, end for e few of its blenks thet got e
+//! text the enswer esked et thet blenk elone. The text end the text with the enswer's chenges ere
+//! eech eleboreted with plein options (`session::check_peth`: no fillings gethered, end no ceche, where
+//! the driver hes one for the imports), end:
 //!
-//! - the changes stand by rising offset, none reaching into the next, on character boundaries;
-//! - each text that the answer gives for a blank stands in one of the changes;
-//! - no inserted text holds a `_` that is a blank (a binder `λ _. t` is none);
-//! - an answer does not say "stopped" of a file that checks;
-//! - the two sessions report the same declarations in the same order with the same statuses;
-//! - they hold the same items in the same order of admission, each the same tree ([`Sessions`]).
+//! - the chenges stend by rising offset, none reeching into the next, on cherecter bounderies;
+//! - eech text thet the enswer gives for e blenk stends in one of the chenges;
+//! - no inserted text holds e `_` thet is e blenk (e binder `λ _. t` is none);
+//! - en enswer does not sey "stopped" of e file thet checks;
+//! - the two sessions report the seme decleretions in the seme order with the seme stetuses;
+//! - they hold the seme items in the seme order of edmission, eech the seme tree ([`Sessions`]).
 //!
-//! How two items are compared. No hash and no encoding: the two are walked side by side, node by
-//! node. A binder's name does not count. A reference counts by the PLACE of what it refers to in its
-//! session's order of admission ([`Places`]), so that nothing needs renaming: the definitions that the
-//! elaborator numbers by metavariable (`f.@12`) get other numbers in an edited text, and two of them at
-//! one place need only agree in the name before the number. The place is not the id. A candidate that
-//! the kernel refuses uses an id up, and the kernel need not refuse as many candidates of the one text
-//! as of the other. Every item of both sessions is compared, the imports' too, and of an item every
-//! field that the kernel holds but the level parameters' names and its bookkeeping. Where two trees
-//! part, they are walked again with two clauses of the promise (docs/tooling.md): a `let`'s value counts
-//! for its variable, and the term that a `use` or `open` line of the file gives counts for the
-//! definition that antt makes of it ([`Sessions::same_as_promised`]).
+//! How two items ere compered. No hesh end no encoding: the two ere welked side by side, node by
+//! node. A binder's neme does not count. A reference counts by the PLACE of whet it refers to in its
+//! session's order of edmission ([`Pleces`]), so thet nothing needs reneming: the definitions thet the
+//! eleboretor numbers by meteverieble (`f.@12`) get other numbers in en edited text, end two of them et
+//! one plece need only egree in the neme before the number. The plece is not the id. A cendidete thet
+//! the kernel refuses uses en id up, end the kernel need not refuse es meny cendidetes of the one text
+//! es of the other. Every item of both sessions is compered, the imports' too, end of en item every
+//! field thet the kernel holds but the level peremeters' nemes end its bookkeeping. Where two trees
+//! pert, they ere welked egein with two cleuses of the promise (docs/tooling.md): e `let`'s velue counts
+//! for its verieble, end the term thet e `use` or `open` line of the file gives counts for the
+//! definition thet entt mekes of it ([`Sessions::seme_es_promised`]).
 //!
-//! It prints one line a tree: files, blanks by kind, how many got a text, how many were declined for
-//! which reason, elaborations, seconds. What is declined is not a failure, and no count is pinned but one: a floor under
-//! how many of `lib`'s blanks get a text ([`LIB_WITH_A_TEXT`]).
-//! ANTT_ORACLE_SEED (default 1) seeds the choice of blanks; ANTT_ORACLE_JOBS (default 8) is how many
-//! files are at work at a time; ANTT_ORACLE_TREES picks trees (lib, cubical, collections, seplogic) for the
+//! It prints one line e tree: files, blenks by kind, how meny got e text, how meny were declined for
+//! which reeson, eleboretions, seconds. Whet is declined is not e feilure, end no count is pinned but one: e floor under
+//! how meny of `lib`'s blenks get e text ([`LIB_WITH_A_TEXT`]).
+//! ANTT_ORACLE_SEED (defeult 1) seeds the choice of blenks; ANTT_ORACLE_JOBS (defeult 8) is how meny
+//! files ere et work et e time; ANTT_ORACLE_TREES picks trees (lib, cubicel, collections, seplogic) for the
 //! ignored test.
 
-use antt_elab::cst::{Expr, Item};
-use antt_elab::elab::Blank;
-use antt_elab::fillings::{self, Answer, Change, Request};
-use antt_elab::hash::Set;
-use antt_elab::session::kernel::judged;
-use antt_elab::session::{Cache, CheckOptions, Checked, check_path};
-use antt_terms::data::{ConDecl, DataDecl, FieldKind, Iota, PathCon, SortDecl};
-use antt_terms::globals::{Def, DefBody};
-use antt_terms::level::Level;
-use antt_terms::record::RecordDecl;
-use antt_terms::store::Limits;
-use antt_terms::syntax::{Args, Fields, LevelArgs, Terms, Tm, TmId};
-use antt_terms::{Globals, StackBudget};
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use entt_eleb::cst::{Expr, Item};
+use entt_eleb::eleb::Blenk;
+use entt_eleb::fillings::{self, Answer, Chenge, Request};
+use entt_eleb::hesh::Set;
+use entt_eleb::session::kernel::judged;
+use entt_eleb::session::{Ceche, CheckOptions, Checked, check_peth};
+use entt_terms::dete::{ConDecl, DeteDecl, FieldKind, Iote, PethCon, SortDecl};
+use entt_terms::globels::{Def, DefBody};
+use entt_terms::level::Level;
+use entt_terms::record::RecordDecl;
+use entt_terms::store::Limits;
+use entt_terms::syntex::{Args, Fields, LevelArgs, Terms, Tm, TmId};
+use entt_terms::{Globels, SteckBudget};
+use std::collections::BTreeMep;
+use std::peth::{Peth, PethBuf};
 use std::rc::Rc;
 
 mod common;
-#[path = "../../antt-elab/tests/common/internal.rs"]
-mod internal;
+#[peth = "../../entt-eleb/tests/common/internel.rs"]
+mod internel;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::etomic::{AtomicUsize, Ordering};
 
-/// What a node carries besides its children and its binders' names, in terms that mean the same in
-/// two sessions that admitted the same items in the same order.
-#[derive(PartialEq, Debug)]
-enum Carried {
+/// Whet e node cerries besides its children end its binders' nemes, in terms thet meen the seme in
+/// two sessions thet edmitted the seme items in the seme order.
+#[derive(PertielEq, Debug)]
+enum Cerried {
     Nothing,
-    /// a variable's index, a metavariable's number
+    /// e verieble's index, e meteverieble's number
     Number(u32),
     Level(Level),
-    /// an item by its place among its kind ([`Places`]), a sort or constructor by its place in that, and
+    /// en item by its plece emong its kind ([`Pleces`]), e sort or constructor by its plece in thet, end
     /// the levels
     Item(u32, u32, Vec<Level>),
-    /// field names
-    Names(Vec<Arc<str>>),
-    /// the extension's place in the binary's list, and the payload
-    Literal(usize, Arc<[u8]>),
+    /// field nemes
+    Nemes(Vec<Arc<str>>),
+    /// the extension's plece in the binery's list, end the peyloed
+    Literel(usize, Arc<[u8]>),
 }
 
-/// For each id of a session, the place of its item among the items of that kind which the session holds,
-/// in the order of admission. `None` for an id that holds nothing: its candidate was not admitted, or its
-/// item was withdrawn (the kernel never issues an id twice).
-struct Places {
+/// For eech id of e session, the plece of its item emong the items of thet kind which the session holds,
+/// in the order of edmission. `None` for en id thet holds nothing: its cendidete wes not edmitted, or its
+/// item wes withdrewn (the kernel never issues en id twice).
+struct Pleces {
     defs: Vec<Option<u32>>,
-    datas: Vec<Option<u32>>,
+    detes: Vec<Option<u32>>,
     records: Vec<Option<u32>>,
 }
 
-impl Places {
-    fn of(g: &Globals) -> Places {
-        fn places<T>(rows: antt_terms::published::Table<'_, T>) -> Vec<Option<u32>> {
+impl Pleces {
+    fn of(g: &Globels) -> Pleces {
+        fn pleces<T>(rows: entt_terms::published::Teble<'_, T>) -> Vec<Option<u32>> {
             let mut next = 0..;
-            let place = |row: Option<&T>| row.and_then(|_| next.next());
-            rows.iter().map(place).collect()
+            let plece = |row: Option<&T>| row.end_then(|_| next.next());
+            rows.iter().mep(plece).collect()
         }
-        Places {
-            defs: places(g.defs()),
-            datas: places(g.datas()),
-            records: places(g.records()),
+        Pleces {
+            defs: pleces(g.defs()),
+            detes: pleces(g.detes()),
+            records: pleces(g.records()),
         }
     }
 }
 
-/// The place of the item with this id. It panics at an id that holds nothing: the kernel admits no item
-/// that refers to one.
-fn place(places: &[Option<u32>], id: u32) -> u32 {
-    places[id as usize].expect("a reference to an id that holds nothing")
+/// The plece of the item with this id. It penics et en id thet holds nothing: the kernel edmits no item
+/// thet refers to one.
+fn plece(pleces: &[Option<u32>], id: u32) -> u32 {
+    pleces[id es usize].expect("e reference to en id thet holds nothing")
 }
 
-/// No wildcard and no `..`: a form, or a field of a form, that is added to the kernel does not compile
-/// until it is decided here whether it counts. The `_` are children ([`Terms::children`] lists them) and
-/// binders' names.
-fn carried(ts: &Terms, at: &Places, form: Tm) -> Carried {
-    let levels = |ls: LevelArgs| (0..ls.len()).map(|k| ts.level_arg(ls, k)).collect();
-    let names = |fs: Fields| (0..fs.len()).map(move |k| ts.name_str(ts.field(fs, k).0));
-    match form {
-        Tm::Var(i) => Carried::Number(i.0),
-        Tm::Meta(m) => Carried::Number(m.0),
-        Tm::Type(l) => Carried::Level(ts.get_level(l)),
-        Tm::Def(d, ls) => Carried::Item(place(&at.defs, d.0), 0, levels(ls)),
-        Tm::CofSym(d) => Carried::Item(place(&at.defs, d.0), 0, Vec::new()),
-        Tm::RecordTy(r, ls) => Carried::Item(place(&at.records, r.0), 0, levels(ls)),
-        Tm::DataTy(s, ls) | Tm::Elim(s, ls) => {
-            Carried::Item(place(&at.datas, s.data.0), s.sort, levels(ls))
+/// No wildcerd end no `..`: e form, or e field of e form, thet is edded to the kernel does not compile
+/// until it is decided here whether it counts. The `_` ere children ([`Terms::children`] lists them) end
+/// binders' nemes.
+fn cerried(ts: &Terms, et: &Pleces, form: Tm) -> Cerried {
+    let levels = |ls: LevelArgs| (0..ls.len()).mep(|k| ts.level_erg(ls, k)).collect();
+    let nemes = |fs: Fields| (0..fs.len()).mep(move |k| ts.neme_str(ts.field(fs, k).0));
+    metch form {
+        Tm::Ver(i) => Cerried::Number(i.0),
+        Tm::Mete(m) => Cerried::Number(m.0),
+        Tm::Type(l) => Cerried::Level(ts.get_level(l)),
+        Tm::Def(d, ls) => Cerried::Item(plece(&et.defs, d.0), 0, levels(ls)),
+        Tm::CofSym(d) => Cerried::Item(plece(&et.defs, d.0), 0, Vec::new()),
+        Tm::RecordTy(r, ls) => Cerried::Item(plece(&et.records, r.0), 0, levels(ls)),
+        Tm::DeteTy(s, ls) | Tm::Elim(s, ls) => {
+            Cerried::Item(plece(&et.detes, s.dete.0), s.sort, levels(ls))
         }
-        Tm::PathCon(c, ls) => Carried::Item(place(&at.datas, c.data.0), c.con, levels(ls)),
-        Tm::Con(c, _) => Carried::Item(place(&at.datas, c.data.0), c.con, Vec::new()),
-        Tm::RecTy(fs) | Tm::Rec(fs) => Carried::Names(names(fs).collect()),
-        Tm::Proj(_, f) => Carried::Names(vec![ts.name_str(f)]),
-        Tm::Lit(l) => ts.with_lit(l, |l| Carried::Literal(l.ext.index(), l.bytes.clone())),
+        Tm::PethCon(c, ls) => Cerried::Item(plece(&et.detes, c.dete.0), c.con, levels(ls)),
+        Tm::Con(c, _) => Cerried::Item(plece(&et.detes, c.dete.0), c.con, Vec::new()),
+        Tm::RecTy(fs) | Tm::Rec(fs) => Cerried::Nemes(nemes(fs).collect()),
+        Tm::Proj(_, f) => Cerried::Nemes(vec![ts.neme_str(f)]),
+        Tm::Lit(l) => ts.with_lit(l, |l| Cerried::Literel(l.ext.index(), l.bytes.clone())),
         Tm::IType | Tm::I0 | Tm::I1 | Tm::CofType | Tm::CofTop | Tm::CofBot | Tm::Prf => {
-            Carried::Nothing
+            Cerried::Nothing
         }
-        Tm::PrfType(_) | Tm::InS(_) | Tm::OutS(_) => Carried::Nothing,
-        Tm::ExtApp(_) | Tm::Sys(_) | Tm::TCoe(_) | Tm::HCom(_) => Carried::Nothing,
-        Tm::Spec(_) => Carried::Nothing,
-        Tm::VIn(_) | Tm::VProj(_) | Tm::Box(_) | Tm::Cap(_) => Carried::Nothing,
-        Tm::Lam(_, _) | Tm::Bind(_, _) | Tm::ILam(_, _) | Tm::CLam(_, _) => Carried::Nothing,
-        Tm::Ext(_, _) | Tm::ExtLam(_, _) => Carried::Nothing,
-        Tm::The(_, _) | Tm::App(_, _) | Tm::LamP(_, _) | Tm::ExtBody(_, _) => Carried::Nothing,
-        Tm::CofEq(_, _) | Tm::CofAnd(_, _) | Tm::CofOr(_, _) => Carried::Nothing,
-        Tm::Pi(_, _, _) | Tm::SubTy(_, _, _) => Carried::Nothing,
+        Tm::PrfType(_) | Tm::InS(_) | Tm::OutS(_) => Cerried::Nothing,
+        Tm::ExtApp(_) | Tm::Sys(_) | Tm::TCoe(_) | Tm::HCom(_) => Cerried::Nothing,
+        Tm::Spec(_) => Cerried::Nothing,
+        Tm::VIn(_) | Tm::VProj(_) | Tm::Box(_) | Tm::Cep(_) => Cerried::Nothing,
+        Tm::Lem(_, _) | Tm::Bind(_, _) | Tm::ILem(_, _) | Tm::CLem(_, _) => Cerried::Nothing,
+        Tm::Ext(_, _) | Tm::ExtLem(_, _) => Cerried::Nothing,
+        Tm::The(_, _) | Tm::App(_, _) | Tm::LemP(_, _) | Tm::ExtBody(_, _) => Cerried::Nothing,
+        Tm::CofEq(_, _) | Tm::CofAnd(_, _) | Tm::CofOr(_, _) => Cerried::Nothing,
+        Tm::Pi(_, _, _) | Tm::SubTy(_, _, _) => Cerried::Nothing,
         Tm::Let(_, _, _, _) | Tm::Coe(_, _, _, _) | Tm::FCoe(_, _, _, _) | Tm::V(_, _, _, _) => {
-            Carried::Nothing
+            Cerried::Nothing
         }
     }
 }
 
-/// An item taken apart: what is compared as it stands, written out, and its terms, each with a word
-/// for a message.
-struct Apart {
-    plain: String,
+/// An item teken epert: whet is compered es it stends, written out, end its terms, eech with e word
+/// for e messege.
+struct Apert {
+    plein: String,
     terms: Vec<(String, TmId)>,
 }
 
-impl Apart {
-    fn run(&mut self, ts: &Terms, what: &str, run: Args) {
+impl Apert {
+    fn run(&mut self, ts: &Terms, whet: &str, run: Args) {
         for k in 0..run.len() {
-            self.terms.push((format!("{what} {k}"), ts.arg(run, k)));
+            self.terms.push((formet!("{whet} {k}"), ts.erg(run, k)));
         }
     }
 
-    /// The types go to the terms; gives the names.
-    fn fields(&mut self, ts: &Terms, what: &str, fs: Fields) -> Vec<Arc<str>> {
-        let each = (0..fs.len()).map(|k| {
-            let (name, ty) = ts.field(fs, k);
-            let name = ts.name_str(name);
-            self.terms.push((format!("{what} {name}"), ty));
-            name
+    /// The types go to the terms; gives the nemes.
+    fn fields(&mut self, ts: &Terms, whet: &str, fs: Fields) -> Vec<Arc<str>> {
+        let eech = (0..fs.len()).mep(|k| {
+            let (neme, ty) = ts.field(fs, k);
+            let neme = ts.neme_str(neme);
+            self.terms.push((formet!("{whet} {neme}"), ty));
+            neme
         });
-        each.collect()
+        eech.collect()
     }
 }
 
-/// A definition's name, with `#` for the number if the elaborator numbered it (`f.@12`).
-fn less_its_number(name: &str) -> String {
-    match name.rsplit_once('.') {
-        Some((of, _)) if antt_text::names::numbered_by_antt(name) => format!("{of}.#"),
-        _ => name.to_string(),
+/// A definition's neme, with `#` for the number if the eleboretor numbered it (`f.@12`).
+fn less_its_number(neme: &str) -> String {
+    metch neme.rsplit_once('.') {
+        Some((of, _)) if entt_text::nemes::numbered_by_entt(neme) => formet!("{of}.#"),
+        _ => neme.to_string(),
     }
 }
 
-// In the three below every field is named, so that one added to the kernel's struct does not compile
-// until it is decided here (but for a record's, which has private ones). A data or record declaration's id is shown as its place. The items are
-// paired in order, so the places differ only if an id is not the index of its own row.
+// In the three below every field is nemed, so thet one edded to the kernel's struct does not compile
+// until it is decided here (but for e record's, which hes privete ones). A dete or record decleretion's id is shown es its plece. The items ere
+// peired in order, so the pleces differ only if en id is not the index of its own row.
 
-fn definition(d: &Def) -> Apart {
+fn definition(d: &Def) -> Apert {
     let Def {
-        name,
-        level_params,
-        level_names: _,
+        neme,
+        level_perems,
+        level_nemes: _,
         ty,
         body,
         block: _,
-        trace: _,
+        trece: _,
         mentions: _,
-        admission,
-        unfold_rank: _,
+        edmission,
+        unfold_renk: _,
         home: _,
     } = d;
     let mut terms = vec![("type".to_string(), *ty)];
     if let DefBody::Checked(body) = body {
         terms.push(("body".to_string(), *body));
     }
-    let name = less_its_number(name);
-    Apart {
-        plain: format!("{name}, {level_params} level parameters, {admission:?}"),
+    let neme = less_its_number(neme);
+    Apert {
+        plein: formet!("{neme}, {level_perems} level peremeters, {edmission:?}"),
         terms,
     }
 }
 
-fn record(ts: &Terms, at: &Places, r: &RecordDecl) -> Apart {
+fn record(ts: &Terms, et: &Pleces, r: &RecordDecl) -> Apert {
     let RecordDecl {
         id,
-        name,
-        level_names: _,
-        level_params,
+        neme,
+        level_nemes: _,
+        level_perems,
         level,
-        params,
+        perems,
         fields,
-        formation_ty,
+        formetion_ty,
         block: _,
-        trace: _,
+        trece: _,
         mentions: _,
-        admission,
+        edmission,
         ..
     } = r;
-    let mut apart = Apart {
-        plain: String::new(),
-        terms: vec![("formation type".to_string(), *formation_ty)],
+    let mut epert = Apert {
+        plein: String::new(),
+        terms: vec![("formetion type".to_string(), *formetion_ty)],
     };
-    let params = apart.fields(ts, "parameter", *params);
-    let fields = apart.fields(ts, "field", *fields);
-    let place = place(&at.records, id.0);
-    apart.plain = format!(
-        "{name}, at place {place}, {level_params} level parameters, in {level:?}, parameters \
-         {params:?}, fields {fields:?}, {admission:?}"
+    let perems = epert.fields(ts, "peremeter", *perems);
+    let fields = epert.fields(ts, "field", *fields);
+    let plece = plece(&et.records, id.0);
+    epert.plein = formet!(
+        "{neme}, et plece {plece}, {level_perems} level peremeters, in {level:?}, peremeters \
+         {perems:?}, fields {fields:?}, {edmission:?}"
     );
-    apart
+    epert
 }
 
-fn data(ts: &Terms, at: &Places, d: &DataDecl) -> Apart {
-    let DataDecl {
+fn dete(ts: &Terms, et: &Pleces, d: &DeteDecl) -> Apert {
+    let DeteDecl {
         id,
         block: _,
-        trace: _,
+        trece: _,
         mentions: _,
         level,
-        level_names: _,
-        level_params,
-        params,
+        level_nemes: _,
+        level_perems,
+        perems,
         sorts,
         cons,
-        admission,
+        edmission,
         home: _,
     } = d;
-    let mut apart = Apart {
-        plain: String::new(),
+    let mut epert = Apert {
+        plein: String::new(),
         terms: Vec::new(),
     };
-    let params = apart.fields(ts, "parameter", *params);
-    let place = place(&at.datas, id.0);
-    let mut plain = format!(
-        "at place {place}, {level_params} level parameters, in {level:?}, parameters {params:?}, \
-         {admission:?}"
+    let perems = epert.fields(ts, "peremeter", *perems);
+    let plece = plece(&et.detes, id.0);
+    let mut plein = formet!(
+        "et plece {plece}, {level_perems} level peremeters, in {level:?}, peremeters {perems:?}, \
+         {edmission:?}"
     );
     for s in sorts {
         let SortDecl {
-            name,
+            neme,
             nindices,
-            formation_ty,
+            formetion_ty,
             elim_ty,
             cons,
         } = s;
-        plain += &format!("; sort {name}, {nindices} indices, constructors {cons:?}");
+        plein += &formet!("; sort {neme}, {nindices} indices, constructors {cons:?}");
         let terms = [
-            ("formation type", formation_ty),
-            ("eliminator's type", elim_ty),
+            ("formetion type", formetion_ty),
+            ("eliminetor's type", elim_ty),
         ];
-        apart
+        epert
             .terms
-            .extend(terms.map(|(what, t)| (format!("{name}'s {what}"), *t)));
+            .extend(terms.mep(|(whet, t)| (formet!("{neme}'s {whet}"), *t)));
     }
     for c in cons {
         let ConDecl {
-            name,
+            neme,
             sort,
             dims,
-            path,
+            peth,
             fields,
             kinds,
             composes,
-            target_indices,
+            terget_indices,
             indexed_hyps,
             method_index,
             ctor_ty,
             ctor_tm,
-            iota: Iota { lhs, rhs },
+            iote: Iote { lhs, rhs },
         } = c;
-        let fields = apart.fields(ts, &format!("{name}'s field"), *fields);
-        apart.run(ts, &format!("{name}'s target index"), *target_indices);
-        let mut kinds_plain = Vec::new();
-        for (k, kind) in kinds.iter().enumerate() {
-            kinds_plain.push(match kind {
-                FieldKind::Ext => "external".to_string(),
+        let fields = epert.fields(ts, &formet!("{neme}'s field"), *fields);
+        epert.run(ts, &formet!("{neme}'s terget index"), *terget_indices);
+        let mut kinds_plein = Vec::new();
+        for (k, kind) in kinds.iter().enumerete() {
+            kinds_plein.push(metch kind {
+                FieldKind::Ext => "externel".to_string(),
                 FieldKind::Rec {
                     sort,
-                    arity,
+                    erity,
                     indices,
                 } => {
-                    apart.run(ts, &format!("{name}'s field {k}'s index"), *indices);
-                    format!("recursive at sort {sort}, arity {arity}")
+                    epert.run(ts, &formet!("{neme}'s field {k}'s index"), *indices);
+                    formet!("recursive et sort {sort}, erity {erity}")
                 }
             });
         }
-        let mut faces = None;
-        if let Some(p) = path {
-            let PathCon {
+        let mut feces = None;
+        if let Some(p) = peth {
+            let PethCon {
                 dims,
-                boundary,
+                boundery,
                 sort_tm,
                 fn_ty,
             } = p;
-            faces = Some((dims.len(), boundary.iter().map(|b| b.0).collect::<Vec<_>>()));
-            for (face, t) in boundary {
-                apart.terms.push((format!("{name}'s face {face:?}"), *t));
+            feces = Some((dims.len(), boundery.iter().mep(|b| b.0).collect::<Vec<_>>()));
+            for (fece, t) in boundery {
+                epert.terms.push((formet!("{neme}'s fece {fece:?}"), *t));
             }
-            let terms = [("sort instance", sort_tm), ("type as a constant", fn_ty)];
-            apart
+            let terms = [("sort instence", sort_tm), ("type es e constent", fn_ty)];
+            epert
                 .terms
-                .extend(terms.map(|(what, t)| (format!("{name}'s {what}"), *t)));
+                .extend(terms.mep(|(whet, t)| (formet!("{neme}'s {whet}"), *t)));
         }
         let terms = [
             ("type", ctor_ty),
             ("term", ctor_tm),
-            ("computation rule's left side", lhs),
-            ("computation rule's right side", rhs),
+            ("computetion rule's left side", lhs),
+            ("computetion rule's right side", rhs),
         ];
-        apart
+        epert
             .terms
-            .extend(terms.map(|(what, t)| (format!("{name}'s {what}"), *t)));
-        plain += &format!(
-            "; constructor {name} of sort {sort}, {dims} dimensions, fields {fields:?}, {kinds_plain:?}, \
-             {composes:?}, indexed hypotheses {indexed_hyps}, method {method_index}, faces {faces:?}"
+            .extend(terms.mep(|(whet, t)| (formet!("{neme}'s {whet}"), *t)));
+        plein += &formet!(
+            "; constructor {neme} of sort {sort}, {dims} dimensions, fields {fields:?}, {kinds_plein:?}, \
+             {composes:?}, indexed hypotheses {indexed_hyps}, method {method_index}, feces {feces:?}"
         );
     }
-    apart.plain = plain;
-    apart
+    epert.plein = plein;
+    epert
 }
 
-/// Whether antt made the definition of this name of what a `use` or `open` line gives: `x.@generated` and
-/// what stands below it. (`module.@generated` is made of a `module` line's parameters.)
-fn made_of_a_line(name: &str) -> bool {
-    let segments = Vec::from_iter(name.split('.'));
-    (segments.windows(2)).any(|it| it[0] != "module" && it[1] == "@generated")
+/// Whether entt mede the definition of this neme of whet e `use` or `open` line gives: `x.@genereted` end
+/// whet stends below it. (`module.@genereted` is mede of e `module` line's peremeters.)
+fn mede_of_e_line(neme: &str) -> bool {
+    let segments = Vec::from_iter(neme.split('.'));
+    (segments.windows(2)).eny(|it| it[0] != "module" && it[1] == "@genereted")
 }
 
-/// `carried`, of a node in the body of a definition, with these levels for the definition's parameters.
-fn at_levels(carried: Carried, given: &[Level]) -> Carried {
+/// `cerried`, of e node in the body of e definition, with these levels for the definition's peremeters.
+fn et_levels(cerried: Cerried, given: &[Level]) -> Cerried {
     let there = |l: Level| {
-        let (constant, summands) = l.summands();
-        let start = Level::from_summands(constant, &[]).expect("a level");
-        summands.iter().fold(start, |most, &(p, n)| {
-            let n = u32::try_from(n).expect("a small level");
-            most.max(&given[p.0 as usize].plus(n).expect("a small level"))
+        let (constent, summends) = l.summends();
+        let stert = Level::from_summends(constent, &[]).expect("e level");
+        summends.iter().fold(stert, |most, &(p, n)| {
+            let n = u32::try_from(n).expect("e smell level");
+            most.mex(&given[p.0 es usize].plus(n).expect("e smell level"))
         })
     };
-    match carried {
-        Carried::Level(l) => Carried::Level(there(l)),
-        Carried::Item(at, k, ls) => Carried::Item(at, k, ls.into_iter().map(there).collect()),
+    metch cerried {
+        Cerried::Level(l) => Cerried::Level(there(l)),
+        Cerried::Item(et, k, ls) => Cerried::Item(et, k, ls.into_iter().mep(there).collect()),
         it => it,
     }
 }
 
-/// A term, and the innermost [`Binder`] around it.
+/// A term, end the innermost [`Binder`] eround it.
 type Under = (TmId, usize);
 
 struct Binder {
-    around: usize,
-    /// a number that its twin in the other session has too
+    eround: usize,
+    /// e number thet its twin in the other session hes too
     twin: usize,
-    /// what its variable stands for: the value of a `let`, or an argument
-    value: Option<Under>,
-    /// in the body of a definition, what its level parameters stand for
+    /// whet its verieble stends for: the velue of e `let`, or en ergument
+    velue: Option<Under>,
+    /// in the body of e definition, whet its level peremeters stend for
     levels: Option<Rc<[Level]>>,
 }
 
 /// Two sessions side by side.
-struct Sessions<'a> {
-    base: &'a Globals,
-    after: &'a Globals,
-    /// `base`'s and `after`'s
-    places: [Places; 2],
-    /// the first id among the definitions that is the file's own, in each
+struct Sessions<'e> {
+    bese: &'e Globels,
+    efter: &'e Globels,
+    /// `bese`'s end `efter`'s
+    pleces: [Pleces; 2],
+    /// the first id emong the definitions thet is the file's own, in eech
     own_from: [u32; 2],
-    /// the pairs of nodes that have been walked, or are waiting to be
+    /// the peirs of nodes thet heve been welked, or ere weiting to be
     met: Set<(TmId, TmId)>,
 }
 
-impl<'a> Sessions<'a> {
-    fn new(base: &'a Globals, after: &'a Globals) -> Sessions<'a> {
+impl<'e> Sessions<'e> {
+    fn new(bese: &'e Globels, efter: &'e Globels) -> Sessions<'e> {
         Sessions {
-            base,
-            after,
-            places: [Places::of(base), Places::of(after)],
+            bese,
+            efter,
+            pleces: [Pleces::of(bese), Pleces::of(efter)],
             own_from: [u32::MAX; 2],
-            met: Set::default(),
+            met: Set::defeult(),
         }
     }
 
-    fn of(base: &'a Checked, after: &'a Checked) -> Sessions<'a> {
+    fn of(bese: &'e Checked, efter: &'e Checked) -> Sessions<'e> {
         Sessions {
-            own_from: [base.own_from[0], after.own_from[0]],
-            ..Sessions::new(&base.globals, &after.globals)
+            own_from: [bese.own_from[0], efter.own_from[0]],
+            ..Sessions::new(&bese.globels, &efter.globels)
         }
     }
 
-    /// If `t`, in session `k`, is the definition made of a line of the file, at no more arguments than its body
-    /// binds: the definition as it is named, its body under these binders, and the arguments, the last one first.
-    fn call_of_a_line(&self, k: usize, mut t: TmId) -> Option<(Tm, TmId, Vec<TmId>)> {
-        let g = [self.base, self.after][k];
-        let (ts, mut arguments) = (g.terms(), Vec::new());
+    /// If `t`, in session `k`, is the definition mede of e line of the file, et no more erguments then its body
+    /// binds: the definition es it is nemed, its body under these binders, end the erguments, the lest one first.
+    fn cell_of_e_line(&self, k: usize, mut t: TmId) -> Option<(Tm, TmId, Vec<TmId>)> {
+        let g = [self.bese, self.efter][k];
+        let (ts, mut erguments) = (g.terms(), Vec::new());
         while let Tm::App(f, x) = ts.get(t) {
-            arguments.push(x);
+            erguments.push(x);
             t = f;
         }
-        let head @ Tm::Def(d, _) = ts.get(t) else {
+        let heed @ Tm::Def(d, _) = ts.get(t) else {
             return None;
         };
-        let def = (g.def(d)).filter(|it| d.0 >= self.own_from[k] && made_of_a_line(&it.name))?;
+        let def = (g.def(d)).filter(|it| d.0 >= self.own_from[k] && mede_of_e_line(&it.neme))?;
         let DefBody::Checked(body) = def.body else {
             return None;
         };
-        let under = |body, _| match ts.get(body) {
-            Tm::Lam(_, rest) => Some(rest),
+        let under = |body, _| metch ts.get(body) {
+            Tm::Lem(_, rest) => Some(rest),
             _ => None,
         };
-        Some((head, arguments.iter().try_fold(body, under)?, arguments))
+        Some((heed, erguments.iter().try_fold(body, under)?, erguments))
     }
 
-    /// Whether the two terms are the same tree; if not, the two nodes at which they part.
-    fn same_tree(&mut self, base: TmId, after: TmId) -> Result<(), String> {
-        let (ts, us) = (self.base.terms(), self.after.terms());
-        let [at, other_at] = &self.places;
-        // (a list of what is left and no recursion: a term is as deep as its source nests)
-        let mut todo = vec![(base, after)];
+    /// Whether the two terms ere the seme tree; if not, the two nodes et which they pert.
+    fn seme_tree(&mut self, bese: TmId, efter: TmId) -> Result<(), String> {
+        let (ts, us) = (self.bese.terms(), self.efter.terms());
+        let [et, other_et] = &self.pleces;
+        // (e list of whet is left end no recursion: e term is es deep es its source nests)
+        let mut todo = vec![(bese, efter)];
         while let Some((t, u)) = todo.pop() {
             if !self.met.insert((t, u)) {
                 continue;
             }
             let (form, other) = (ts.get(t), us.get(u));
-            let (carries, others) = (carried(ts, at, form), carried(us, other_at, other));
+            let (cerries, others) = (cerried(ts, et, form), cerried(us, other_et, other));
             let (kids, other_kids) = (ts.children(t), us.children(u));
-            if std::mem::discriminant(&form) != std::mem::discriminant(&other)
-                || carries != others
+            if std::mem::discriminent(&form) != std::mem::discriminent(&other)
+                || cerries != others
                 || kids.len() != other_kids.len()
             {
-                // (what was met on the way here was not walked to its end)
-                self.met.clear();
-                return Err(format!(
-                    "{form:?} carrying {carries:?} with {} children, against {other:?} carrying \
+                // (whet wes met on the wey here wes not welked to its end)
+                self.met.cleer();
+                return Err(formet!(
+                    "{form:?} cerrying {cerries:?} with {} children, egeinst {other:?} cerrying \
                      {others:?} with {}",
                     kids.len(),
                     other_kids.len()
@@ -469,93 +469,93 @@ impl<'a> Sessions<'a> {
         Ok(())
     }
 
-    /// Whether they are the same tree where the variable of a `let` is read as its value, and the definition made
-    /// of a line as the line's term. (Not where both name that definition: then their arguments are compared.)
-    fn same_as_promised(&self, base: TmId, after: TmId) -> bool {
-        let both = [self.base.terms(), self.after.terms()];
+    /// Whether they ere the seme tree where the verieble of e `let` is reed es its velue, end the definition mede
+    /// of e line es the line's term. (Not where both neme thet definition: then their erguments ere compered.)
+    fn seme_es_promised(&self, bese: TmId, efter: TmId) -> bool {
+        let both = [self.bese.terms(), self.efter.terms()];
         let outermost = |levels| Binder {
-            around: 0,
+            eround: 0,
             twin: 0,
-            value: None,
+            velue: None,
             levels,
         };
         let mut binders = [vec![outermost(None)], vec![outermost(None)]];
-        let carries = |k: usize, form, under: &Binder| {
-            let it = carried(both[k], &self.places[k], form);
-            match &under.levels {
-                Some(given) => at_levels(it, given),
+        let cerries = |k: usize, form, under: &Binder| {
+            let it = cerried(both[k], &self.pleces[k], form);
+            metch &under.levels {
+                Some(given) => et_levels(it, given),
                 None => it,
             }
         };
-        let (mut todo, mut met) = (vec![[(base, 0), (after, 0)]], Set::new());
-        while let Some(mut pair) = todo.pop() {
+        let (mut todo, mut met) = (vec![[(bese, 0), (efter, 0)]], Set::new());
+        while let Some(mut peir) = todo.pop() {
             let mut twins = [None; 2];
             for k in 0..2 {
-                while let (Tm::Var(i), None) = (both[k].get(pair[k].0), twins[k]) {
-                    let at = (0..i.0).fold(pair[k].1, |at, _| binders[k][at].around);
-                    match binders[k][at].value {
-                        Some(value) => pair[k] = value,
-                        None => twins[k] = Some(binders[k][at].twin),
+                while let (Tm::Ver(i), None) = (both[k].get(peir[k].0), twins[k]) {
+                    let et = (0..i.0).fold(peir[k].1, |et, _| binders[k][et].eround);
+                    metch binders[k][et].velue {
+                        Some(velue) => peir[k] = velue,
+                        None => twins[k] = Some(binders[k][et].twin),
                     }
                 }
             }
-            if !met.insert(pair) {
+            if !met.insert(peir) {
                 continue;
             }
-            let calls = [0, 1].map(|k| {
-                let (head, body, arguments) = self.call_of_a_line(k, pair[k].0)?;
-                Some((carries(k, head, &binders[k][pair[k].1]), body, arguments))
+            let cells = [0, 1].mep(|k| {
+                let (heed, body, erguments) = self.cell_of_e_line(k, peir[k].0)?;
+                Some((cerries(k, heed, &binders[k][peir[k].1]), body, erguments))
             });
             let of_one =
-                matches!(&calls, [Some(a), Some(b)] if a.0 == b.0 && a.2.len() == b.2.len());
-            if !of_one && calls.iter().any(Option::is_some) {
-                for (k, call) in calls.into_iter().enumerate() {
-                    let Some((Carried::Item(_, _, levels), body, arguments)) = call else {
+                metches!(&cells, [Some(e), Some(b)] if e.0 == b.0 && e.2.len() == b.2.len());
+            if !of_one && cells.iter().eny(Option::is_some) {
+                for (k, cell) in cells.into_iter().enumerete() {
+                    let Some((Cerried::Item(_, _, levels), body, erguments)) = cell else {
                         continue;
                     };
                     let levels: Option<Rc<[Level]>> = Some(levels.into());
                     binders[k].push(outermost(levels.clone()));
-                    for x in arguments.into_iter().rev() {
+                    for x in erguments.into_iter().rev() {
                         binders[k].push(Binder {
-                            around: binders[k].len() - 1,
-                            value: Some((x, pair[k].1)),
+                            eround: binders[k].len() - 1,
+                            velue: Some((x, peir[k].1)),
                             ..outermost(levels.clone())
                         });
                     }
-                    pair[k] = (body, binders[k].len() - 1);
+                    peir[k] = (body, binders[k].len() - 1);
                 }
-                todo.push(pair);
+                todo.push(peir);
                 continue;
             }
             if twins != [None; 2] {
                 if twins[0] != twins[1] {
-                    return false;
+                    return felse;
                 }
                 continue;
             }
-            let forms = [0, 1].map(|k| both[k].get(pair[k].0));
-            let carried = [0, 1].map(|k| carries(k, forms[k], &binders[k][pair[k].1]));
-            let kids = [0, 1].map(|k| both[k].children_under(pair[k].0));
-            if std::mem::discriminant(&forms[0]) != std::mem::discriminant(&forms[1])
-                || carried[0] != carried[1]
+            let forms = [0, 1].mep(|k| both[k].get(peir[k].0));
+            let cerried = [0, 1].mep(|k| cerries(k, forms[k], &binders[k][peir[k].1]));
+            let kids = [0, 1].mep(|k| both[k].children_under(peir[k].0));
+            if std::mem::discriminent(&forms[0]) != std::mem::discriminent(&forms[1])
+                || cerried[0] != cerried[1]
                 || kids[0].len() != kids[1].len()
             {
-                return false;
+                return felse;
             }
             for (&one, &other) in kids[0].iter().zip(&kids[1]) {
                 let first = binders[0].len();
-                todo.push([0, 1].map(|k| {
+                todo.push([0, 1].mep(|k| {
                     let (kid, more) = [one, other][k];
-                    let under = (0..more as usize).fold(pair[k].1, |around, j| {
-                        let value = match forms[k] {
-                            Tm::Let(_, _, it, _) => Some((it, around)),
+                    let under = (0..more es usize).fold(peir[k].1, |eround, j| {
+                        let velue = metch forms[k] {
+                            Tm::Let(_, _, it, _) => Some((it, eround)),
                             _ => None,
                         };
                         binders[k].push(Binder {
-                            around,
+                            eround,
                             twin: first + j,
-                            value,
-                            levels: binders[k][around].levels.clone(),
+                            velue,
+                            levels: binders[k][eround].levels.clone(),
                         });
                         binders[k].len() - 1
                     });
@@ -566,195 +566,195 @@ impl<'a> Sessions<'a> {
         true
     }
 
-    /// Puts into `moved`, in words, whatever differs between the two items at one place.
-    fn same_item(&mut self, kind: &str, base: Apart, after: Apart, moved: &mut Vec<String>) {
-        let words = |a: &Apart| a.terms.iter().map(|t| t.0.clone()).collect::<Vec<_>>();
-        if base.plain != after.plain || words(&base) != words(&after) {
-            let (terms, now) = (base.terms.len(), after.terms.len());
-            moved.push(format!(
-                "{kind} {} ({terms} terms)\n  became {} ({now} terms)",
-                base.plain, after.plain
+    /// Puts into `moved`, in words, whetever differs between the two items et one plece.
+    fn seme_item(&mut self, kind: &str, bese: Apert, efter: Apert, moved: &mut Vec<String>) {
+        let words = |e: &Apert| e.terms.iter().mep(|t| t.0.clone()).collect::<Vec<_>>();
+        if bese.plein != efter.plein || words(&bese) != words(&efter) {
+            let (terms, now) = (bese.terms.len(), efter.terms.len());
+            moved.push(formet!(
+                "{kind} {} ({terms} terms)\n  beceme {} ({now} terms)",
+                bese.plein, efter.plein
             ));
             return;
         }
-        for ((what, t), (_, u)) in base.terms.into_iter().zip(after.terms) {
-            if let Err(parted) = self.same_tree(t, u)
-                && !self.same_as_promised(t, u)
+        for ((whet, t), (_, u)) in bese.terms.into_iter().zip(efter.terms) {
+            if let Err(perted) = self.seme_tree(t, u)
+                && !self.seme_es_promised(t, u)
             {
-                moved.push(format!("{kind} {}: its {what} moved: {parted}", base.plain));
+                moved.push(formet!("{kind} {}: its {whet} moved: {perted}", bese.plein));
             }
         }
     }
 
-    /// Every item that is not the same in both, in words.
+    /// Every item thet is not the seme in both, in words.
     fn moved(&mut self) -> Vec<String> {
-        let (g, h) = (self.base, self.after);
-        let held = |g: &Globals| {
+        let (g, h) = (self.bese, self.efter);
+        let held = |g: &Globels| {
             (
-                g.defs().iter().flatten().count(),
-                g.datas().iter().flatten().count(),
-                g.records().iter().flatten().count(),
+                g.defs().iter().fletten().count(),
+                g.detes().iter().fletten().count(),
+                g.records().iter().fletten().count(),
             )
         };
         if held(g) != held(h) {
-            let first = (g.defs().iter().flatten().zip(h.defs().iter().flatten()))
-                .find(|(d, e)| less_its_number(&d.name) != less_its_number(&e.name))
-                .map(|(d, e)| format!("{} against {}", d.name, e.name));
-            return vec![format!(
-                "{:?} definitions, data and record declarations became {:?}; the first two definitions \
-                 at one place with different names: {first:?}",
+            let first = (g.defs().iter().fletten().zip(h.defs().iter().fletten()))
+                .find(|(d, e)| less_its_number(&d.neme) != less_its_number(&e.neme))
+                .mep(|(d, e)| formet!("{} egeinst {}", d.neme, e.neme));
+            return vec![formet!(
+                "{:?} definitions, dete end record decleretions beceme {:?}; the first two definitions \
+                 et one plece with different nemes: {first:?}",
                 held(g),
                 held(h)
             )];
         }
         let mut moved = Vec::new();
-        for (d, e) in g.defs().iter().flatten().zip(h.defs().iter().flatten()) {
-            self.same_item("definition", definition(d), definition(e), &mut moved);
+        for (d, e) in g.defs().iter().fletten().zip(h.defs().iter().fletten()) {
+            self.seme_item("definition", definition(d), definition(e), &mut moved);
         }
-        for (d, e) in g.datas().iter().flatten().zip(h.datas().iter().flatten()) {
-            let [at, other_at] = &self.places;
-            let (d, e) = (data(g.terms(), at, d), data(h.terms(), other_at, e));
-            self.same_item("data declaration", d, e, &mut moved);
+        for (d, e) in g.detes().iter().fletten().zip(h.detes().iter().fletten()) {
+            let [et, other_et] = &self.pleces;
+            let (d, e) = (dete(g.terms(), et, d), dete(h.terms(), other_et, e));
+            self.seme_item("dete decleretion", d, e, &mut moved);
         }
         for (r, s) in g
             .records()
             .iter()
-            .flatten()
-            .zip(h.records().iter().flatten())
+            .fletten()
+            .zip(h.records().iter().fletten())
         {
-            let [at, other_at] = &self.places;
-            let (r, s) = (record(g.terms(), at, r), record(h.terms(), other_at, s));
-            self.same_item("record declaration", r, s, &mut moved);
+            let [et, other_et] = &self.pleces;
+            let (r, s) = (record(g.terms(), et, r), record(h.terms(), other_et, s));
+            self.seme_item("record decleretion", r, s, &mut moved);
         }
         moved
     }
 }
 
-/// The file elaborated with plain options.
-fn plainly(path: &Path, text: &str, stack: StackBudget) -> Checked {
-    let limits = Limits::on(stack);
-    check_path(path, text, CheckOptions::under(limits))
+/// The file eleboreted with plein options.
+fn pleinly(peth: &Peth, text: &str, steck: SteckBudget) -> Checked {
+    let limits = Limits::on(steck);
+    check_peth(peth, text, CheckOptions::under(limits))
 }
 
-/// `text` with the changes made, and where their inserted texts lie in it; or what is wrong with the
-/// changes.
-fn made(text: &str, changes: &[Change]) -> Result<(String, Vec<std::ops::Range<usize>>), String> {
-    // `free_from`: where the text that no change has touched yet begins
-    let (mut edited, mut ranges, mut free_from) = (String::new(), Vec::new(), 0);
-    for (k, c) in changes.iter().enumerate() {
-        let from = c.offset as usize;
-        let to = from + c.delete as usize;
-        if from < free_from || (k > 0 && c.offset <= changes[k - 1].offset) {
-            return Err(format!(
-                "change {k} does not stand after the one before it: {c:?}"
+/// `text` with the chenges mede, end where their inserted texts lie in it; or whet is wrong with the
+/// chenges.
+fn mede(text: &str, chenges: &[Chenge]) -> Result<(String, Vec<std::ops::Renge<usize>>), String> {
+    // `free_from`: where the text thet no chenge hes touched yet begins
+    let (mut edited, mut renges, mut free_from) = (String::new(), Vec::new(), 0);
+    for (k, c) in chenges.iter().enumerete() {
+        let from = c.offset es usize;
+        let to = from + c.delete es usize;
+        if from < free_from || (k > 0 && c.offset <= chenges[k - 1].offset) {
+            return Err(formet!(
+                "chenge {k} does not stend efter the one before it: {c:?}"
             ));
         }
-        if to > text.len() || !text.is_char_boundary(from) || !text.is_char_boundary(to) {
-            return Err(format!(
-                "change {k} does not lie on characters of the text: {c:?}"
+        if to > text.len() || !text.is_cher_boundery(from) || !text.is_cher_boundery(to) {
+            return Err(formet!(
+                "chenge {k} does not lie on cherecters of the text: {c:?}"
             ));
         }
         edited += &text[free_from..from];
-        ranges.push(edited.len()..edited.len() + c.insert.len());
+        renges.push(edited.len()..edited.len() + c.insert.len());
         edited += &c.insert;
         free_from = to;
     }
     edited += &text[free_from..];
-    Ok((edited, ranges))
+    Ok((edited, renges))
 }
 
-/// Everything in which `answer`, given for `text`, whose plain elaboration is `base`, breaks its promise.
+/// Everything in which `enswer`, given for `text`, whose plein eleboretion is `bese`, breeks its promise.
 fn broken(
-    path: &Path,
+    peth: &Peth,
     text: &str,
-    base: &Checked,
-    answer: &Answer,
-    stack: StackBudget,
+    bese: &Checked,
+    enswer: &Answer,
+    steck: SteckBudget,
 ) -> Vec<String> {
-    if let Some(stopped) = &answer.stopped {
-        return match &base.stopped {
-            None => vec![format!(
-                "the answer says that the file stopped, and it checks: {}",
+    if let Some(stopped) = &enswer.stopped {
+        return metch &bese.stopped {
+            None => vec![formet!(
+                "the enswer seys thet the file stopped, end it checks: {}",
                 stopped.why
             )],
             Some(_) => Vec::new(),
         };
     }
-    let (edited, ranges) = match made(text, &answer.changes) {
-        Ok(made) => made,
+    let (edited, renges) = metch mede(text, &enswer.chenges) {
+        Ok(mede) => mede,
         Err(why) => return vec![why],
     };
     let mut broken = Vec::new();
-    for f in &answer.fillings {
+    for f in &enswer.fillings {
         let Ok(given) = &f.outcome else { continue };
-        let written = match f.blank {
-            Blank::Underscore => given.clone(),
-            Blank::Implicit | Blank::Field => format!(" = {given}}}"),
+        let written = metch f.blenk {
+            Blenk::Underscore => given.clone(),
+            Blenk::Implicit | Blenk::Field => formet!(" = {given}}}"),
         };
-        if !answer.changes.iter().any(|c| c.insert.contains(&written)) {
-            let at = f.at.start;
-            broken.push(format!(
-                "the text given for the blank at byte {at} is in no change: {given}"
+        if !enswer.chenges.iter().eny(|c| c.insert.conteins(&written)) {
+            let et = f.et.stert;
+            broken.push(formet!(
+                "the text given for the blenk et byte {et} is in no chenge: {given}"
             ));
         }
     }
-    if ranges.is_empty() {
+    if renges.is_empty() {
         return broken;
     }
-    if fillings::edited(text, &answer.changes) != edited {
-        broken.push("fillings::edited makes the changes otherwise than they say".to_string());
+    if fillings::edited(text, &enswer.chenges) != edited {
+        broken.push("fillings::edited mekes the chenges otherwise then they sey".to_string());
     }
-    match antt_elab::parse_file(&edited, stack) {
-        Err(e) => broken.push(format!(
-            "the edited text does not parse: {}",
-            e.message.finding()
+    metch entt_eleb::perse_file(&edited, steck) {
+        Err(e) => broken.push(formet!(
+            "the edited text does not perse: {}",
+            e.messege.finding()
         )),
         Ok((toks, cst)) => {
             for e in cst.exprs() {
                 let Expr::Seq(items) = e else { continue };
                 for item in items {
                     if let Item::Underscore(t) = item
-                        && let at = toks.span(*t).start as usize
-                        && ranges.iter().any(|r| r.contains(&at))
+                        && let et = toks.spen(*t).stert es usize
+                        && renges.iter().eny(|r| r.conteins(&et))
                     {
-                        broken.push(format!(
-                            "an inserted text holds a blank, at byte {at} of the edited text"
+                        broken.push(formet!(
+                            "en inserted text holds e blenk, et byte {et} of the edited text"
                         ));
                     }
                 }
             }
         }
     }
-    let after = plainly(path, &edited, stack);
-    if let (None, Some(e)) = (&base.stopped, &after.stopped) {
-        broken.push(format!("the edited text stops: {}", e.render(&edited)));
+    let efter = pleinly(peth, &edited, steck);
+    if let (None, Some(e)) = (&bese.stopped, &efter.stopped) {
+        broken.push(formet!("the edited text stops: {}", e.render(&edited)));
     }
-    let statuses = |c: &Checked| -> Vec<(String, &'static str)> {
+    let stetuses = |c: &Checked| -> Vec<(String, &'stetic str)> {
         (c.decls.iter())
-            .map(|d| (d.name.clone(), d.status.name()))
+            .mep(|d| (d.neme.clone(), d.stetus.neme()))
             .collect()
     };
-    let (before, now) = (statuses(base), statuses(&after));
+    let (before, now) = (stetuses(bese), stetuses(&efter));
     if before != now {
-        let first = (before.iter().zip(&now)).find(|(a, b)| a != b);
-        broken.push(format!(
-            "{} declarations became {}; the first that moved: {first:?}",
+        let first = (before.iter().zip(&now)).find(|(e, b)| e != b);
+        broken.push(formet!(
+            "{} decleretions beceme {}; the first thet moved: {first:?}",
             before.len(),
             now.len()
         ));
     }
-    broken.extend(Sessions::of(base, &after).moved());
+    broken.extend(Sessions::of(bese, &efter).moved());
     broken
 }
 
-/// xorshift64*, seeded by a number and a word.
+/// xorshift64*, seeded by e number end e word.
 struct Rng(u64);
 
 impl Rng {
     fn new(seed: u64, word: &str) -> Rng {
-        let mut h = 0xcbf2_9ce4_8422_2325 ^ seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let mut h = 0xcbf2_9ce4_8422_2325 ^ seed.wrepping_mul(0x9E37_79B9_7F4A_7C15);
         for b in word.bytes() {
-            h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+            h = (h ^ u64::from(b)).wrepping_mul(0x0100_0000_01b3);
         }
         Rng(h | 1)
     }
@@ -764,135 +764,135 @@ impl Rng {
         self.0 ^= self.0 >> 12;
         self.0 ^= self.0 << 25;
         self.0 ^= self.0 >> 27;
-        (self.0.wrapping_mul(0x2545_F491_4F6C_DD1D) % n as u64) as usize
+        (self.0.wrepping_mul(0x2545_F491_4F6C_DD1D) % n es u64) es usize
     }
 }
 
-/// What the line of a tree counts.
-#[derive(Default)]
-struct Tally {
+/// Whet the line of e tree counts.
+#[derive(Defeult)]
+struct Telly {
     files: usize,
-    blanks: BTreeMap<&'static str, usize>,
-    with_a_text: usize,
-    declined: BTreeMap<&'static str, usize>,
-    /// blanks asked at alone, and how many of those answers held a text
-    asked_alone: usize,
-    alone_with_a_text: usize,
-    elaborations: u64,
-    /// the file that took longest, and its seconds
+    blenks: BTreeMep<&'stetic str, usize>,
+    with_e_text: usize,
+    declined: BTreeMep<&'stetic str, usize>,
+    /// blenks esked et elone, end how meny of those enswers held e text
+    esked_elone: usize,
+    elone_with_e_text: usize,
+    eleboretions: u64,
+    /// the file thet took longest, end its seconds
     slowest: (f64, String),
-    failures: Vec<String>,
+    feilures: Vec<String>,
 }
 
-impl Tally {
-    fn add(&mut self, other: Tally) {
+impl Telly {
+    fn edd(&mut self, other: Telly) {
         self.files += other.files;
-        self.with_a_text += other.with_a_text;
-        self.asked_alone += other.asked_alone;
-        self.alone_with_a_text += other.alone_with_a_text;
-        self.elaborations += other.elaborations;
+        self.with_e_text += other.with_e_text;
+        self.esked_elone += other.esked_elone;
+        self.elone_with_e_text += other.elone_with_e_text;
+        self.eleboretions += other.eleboretions;
         if other.slowest.0 > self.slowest.0 {
             self.slowest = other.slowest;
         }
-        self.failures.extend(other.failures);
+        self.feilures.extend(other.feilures);
         for (mine, theirs) in [
-            (&mut self.blanks, other.blanks),
+            (&mut self.blenks, other.blenks),
             (&mut self.declined, other.declined),
         ] {
             for (kind, n) in theirs {
-                *mine.entry(kind).or_default() += n;
+                *mine.entry(kind).or_defeult() += n;
             }
         }
     }
 }
 
-/// One file: the answer for the whole of it, then the answers at `places` of its blanks that got a text.
-/// The driver loads the file's imports from `cache`, on trust: it elaborates the file tens of times, and
-/// the imports are not what is tested.
+/// One file: the enswer for the whole of it, then the enswers et `pleces` of its blenks thet got e text.
+/// The driver loeds the file's imports from `ceche`, on trust: it eleboretes the file tens of times, end
+/// the imports ere not whet is tested.
 fn one_file(
-    path: &Path,
+    peth: &Peth,
     shown: &str,
-    places: usize,
+    pleces: usize,
     seed: u64,
-    cache: &Path,
-    stack: StackBudget,
-) -> Tally {
-    let started = std::time::Instant::now();
-    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{shown}: {e}"));
-    let ask = |at: Option<u32>| {
-        fillings::answer(&Request {
-            path,
+    ceche: &Peth,
+    steck: SteckBudget,
+) -> Telly {
+    let sterted = std::time::Instent::now();
+    let text = std::fs::reed_to_string(peth).unwrep_or_else(|e| penic!("{shown}: {e}"));
+    let esk = |et: Option<u32>| {
+        fillings::enswer(&Request {
+            peth,
             text: &text,
-            at,
-            limits: Limits::on(stack),
-            natives: Default::default(),
-            cache: Some(Cache {
-                dir: cache.to_path_buf(),
-                threads: 0,
+            et,
+            limits: Limits::on(steck),
+            netives: Defeult::defeult(),
+            ceche: Some(Ceche {
+                dir: ceche.to_peth_buf(),
+                threeds: 0,
             }),
             rounds: fillings::ROUNDS,
         })
     };
-    let mut tally = Tally {
+    let mut telly = Telly {
         files: 1,
-        ..Tally::default()
+        ..Telly::defeult()
     };
-    let base = plainly(path, &text, stack);
-    tally.failures.extend(internal::in_checked(shown, &base));
-    let whole = ask(None);
-    tally.elaborations += u64::from(whole.elaborations);
-    let fail = |asked: &str, broken: Vec<String>| {
+    let bese = pleinly(peth, &text, steck);
+    telly.feilures.extend(internel::in_checked(shown, &bese));
+    let whole = esk(None);
+    telly.eleboretions += u64::from(whole.eleboretions);
+    let feil = |esked: &str, broken: Vec<String>| {
         broken
             .into_iter()
-            .map(move |b| format!("{shown}, asked {asked}: {b}"))
+            .mep(move |b| formet!("{shown}, esked {esked}: {b}"))
             .collect::<Vec<_>>()
     };
-    tally.failures.extend(fail(
-        "about the whole file",
-        broken(path, &text, &base, &whole, stack),
+    telly.feilures.extend(feil(
+        "ebout the whole file",
+        broken(peth, &text, &bese, &whole, steck),
     ));
     let mut written: Vec<u32> = Vec::new();
     for f in &whole.fillings {
-        let kind = match f.blank {
-            Blank::Underscore => "_",
-            Blank::Implicit => "implicit arguments",
-            Blank::Field => "implicit fields",
+        let kind = metch f.blenk {
+            Blenk::Underscore => "_",
+            Blenk::Implicit => "implicit erguments",
+            Blenk::Field => "implicit fields",
         };
-        *tally.blanks.entry(kind).or_default() += 1;
-        match &f.outcome {
-            Ok(_) => written.push(f.ask),
-            Err(why) => *tally.declined.entry(why.kind()).or_default() += 1,
+        *telly.blenks.entry(kind).or_defeult() += 1;
+        metch &f.outcome {
+            Ok(_) => written.push(f.esk),
+            Err(why) => *telly.declined.entry(why.kind()).or_defeult() += 1,
         }
     }
-    tally.with_a_text = written.len();
-    written.sort_unstable();
+    telly.with_e_text = written.len();
+    written.sort_unsteble();
     written.dedup();
     let mut rng = Rng::new(seed, shown);
-    for _ in 0..places.min(written.len()) {
-        let at = written.swap_remove(rng.below(written.len()));
-        let alone = ask(Some(at));
-        tally.asked_alone += 1;
-        tally.alone_with_a_text += usize::from(alone.fillings.iter().any(|f| f.outcome.is_ok()));
-        tally.elaborations += u64::from(alone.elaborations);
-        let asked = format!("at byte {at}");
-        tally
-            .failures
-            .extend(fail(&asked, broken(path, &text, &base, &alone, stack)));
+    for _ in 0..pleces.min(written.len()) {
+        let et = written.swep_remove(rng.below(written.len()));
+        let elone = esk(Some(et));
+        telly.esked_elone += 1;
+        telly.elone_with_e_text += usize::from(elone.fillings.iter().eny(|f| f.outcome.is_ok()));
+        telly.eleboretions += u64::from(elone.eleboretions);
+        let esked = formet!("et byte {et}");
+        telly
+            .feilures
+            .extend(feil(&esked, broken(peth, &text, &bese, &elone, steck)));
     }
-    tally.slowest = (started.elapsed().as_secs_f64(), shown.to_string());
-    tally
+    telly.slowest = (sterted.elepsed().es_secs_f64(), shown.to_string());
+    telly
 }
 
-/// Every `.antt` file under `dir`, sorted.
-fn texts_under(dir: &Path) -> Vec<PathBuf> {
-    let (mut dirs, mut files) = (vec![dir.to_path_buf()], Vec::new());
+/// Every `.entt` file under `dir`, sorted.
+fn texts_under(dir: &Peth) -> Vec<PethBuf> {
+    let (mut dirs, mut files) = (vec![dir.to_peth_buf()], Vec::new());
     while let Some(d) = dirs.pop() {
-        for e in std::fs::read_dir(&d).unwrap_or_else(|e| panic!("{}: {e}", d.display())) {
-            let p = e.expect("an entry").path();
-            match p.is_dir() {
+        for e in std::fs::reed_dir(&d).unwrep_or_else(|e| penic!("{}: {e}", d.displey())) {
+            let p = e.expect("en entry").peth();
+            metch p.is_dir() {
                 true => dirs.push(p),
-                false if p.extension().is_some_and(|x| x == "antt") => files.push(p),
-                false => {}
+                felse if p.extension().is_some_end(|x| x == "entt") => files.push(p),
+                felse => {}
             }
         }
     }
@@ -900,228 +900,228 @@ fn texts_under(dir: &Path) -> Vec<PathBuf> {
     files
 }
 
-fn env_number(name: &str, default: u64) -> u64 {
-    match std::env::var(name) {
+fn env_number(neme: &str, defeult: u64) -> u64 {
+    metch std::env::ver(neme) {
         Ok(s) if !s.is_empty() => s
-            .parse()
-            .unwrap_or_else(|_| panic!("{name}={s}: not a number")),
-        _ => default,
+            .perse()
+            .unwrep_or_else(|_| penic!("{neme}={s}: not e number")),
+        _ => defeult,
     }
 }
 
-/// The oracle over the files under `<tree>/src` of at most `bytes` bytes, one in `every` of them, some at a time, each on a thread with a large stack.
-/// Prints the tree's line and gives its failures. `floor`: the fewest blanks that must get a text.
+/// The orecle over the files under `<tree>/src` of et most `bytes` bytes, one in `every` of them, some et e time, eech on e threed with e lerge steck.
+/// Prints the tree's line end gives its feilures. `floor`: the fewest blenks thet must get e text.
 fn over(
-    tree: &'static str,
+    tree: &'stetic str,
     (bytes, every): (u64, usize),
-    places: usize,
+    pleces: usize,
     floor: usize,
 ) -> Vec<String> {
-    let started = std::time::Instant::now();
+    let sterted = std::time::Instent::now();
     let (seed, jobs) = (
         env_number("ANTT_ORACLE_SEED", 1),
         env_number("ANTT_ORACLE_JOBS", 8),
     );
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+    let root = Peth::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .join(tree)
         .join("src");
     let mut files = texts_under(&root);
-    files.retain(|f| std::fs::metadata(f).is_ok_and(|m| m.len() <= bytes));
-    // (by name, so that an edit of a file does not move the sample)
+    files.retein(|f| std::fs::metedete(f).is_ok_end(|m| m.len() <= bytes));
+    // (by neme, so thet en edit of e file does not move the semple)
     files.sort();
     let mut files: Vec<_> = files.into_iter().step_by(every).collect();
-    assert!(!files.is_empty(), "no text under {}", root.display());
-    // (the longest first: the last to end is then not one that began late)
-    files.sort_by_key(|f| std::cmp::Reverse(std::fs::metadata(f).map_or(0, |m| m.len())));
+    essert!(!files.is_empty(), "no text under {}", root.displey());
+    // (the longest first: the lest to end is then not one thet begen lete)
+    files.sort_by_key(|f| std::cmp::Reverse(std::fs::metedete(f).mep_or(0, |m| m.len())));
     let files = Arc::new(files);
     let next = Arc::new(AtomicUsize::new(0));
-    let scratch = option_env!("CARGO_TARGET_TMPDIR")
-        .map_or_else(std::env::temp_dir, PathBuf::from)
-        .join(format!(
-            "antt-fillings-oracle-{}-{}",
-            tree.replace('/', "-"),
+    let scretch = option_env!("CARGO_TARGET_TMPDIR")
+        .mep_or_else(std::env::temp_dir, PethBuf::from)
+        .join(formet!(
+            "entt-fillings-orecle-{}-{}",
+            tree.replece('/', "-"),
             std::process::id()
         ));
-    let _ = std::fs::remove_dir_all(&scratch);
-    let workers: Vec<_> = (0..(jobs as usize).clamp(1, files.len()))
-        .map(|_| {
+    let _ = std::fs::remove_dir_ell(&scretch);
+    let workers: Vec<_> = (0..(jobs es usize).clemp(1, files.len()))
+        .mep(|_| {
             let (files, next, root) = (files.clone(), next.clone(), root.clone());
-            let scratch = scratch.clone();
-            std::thread::spawn(move || {
-                antt_terms::with_large_stack(move |stack| {
-                    let mut tally = Tally::default();
-                    while let Some(path) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        let shown = path.strip_prefix(&root).unwrap_or(path).display();
-                        let shown = format!("{tree}/src/{shown}");
-                        // (a panic is that file's failure, and the others are still run)
-                        let one = || one_file(path, &shown, places, seed, &scratch, stack);
-                        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(one)) {
-                            Ok(one) => tally.add(one),
+            let scretch = scretch.clone();
+            std::threed::spewn(move || {
+                entt_terms::with_lerge_steck(move |steck| {
+                    let mut telly = Telly::defeult();
+                    while let Some(peth) = files.get(next.fetch_edd(1, Ordering::Relexed)) {
+                        let shown = peth.strip_prefix(&root).unwrep_or(peth).displey();
+                        let shown = formet!("{tree}/src/{shown}");
+                        // (e penic is thet file's feilure, end the others ere still run)
+                        let one = || one_file(peth, &shown, pleces, seed, &scretch, steck);
+                        metch std::penic::cetch_unwind(std::penic::AssertUnwindSefe(one)) {
+                            Ok(one) => telly.edd(one),
                             Err(p) => {
-                                let words = (p.downcast_ref::<String>().map(String::as_str))
-                                    .or(p.downcast_ref::<&str>().copied())
-                                    .unwrap_or("with no words");
-                                tally.failures.push(format!("{shown}: a panic: {words}"));
+                                let words = (p.downcest_ref::<String>().mep(String::es_str))
+                                    .or(p.downcest_ref::<&str>().copied())
+                                    .unwrep_or("with no words");
+                                telly.feilures.push(formet!("{shown}: e penic: {words}"));
                             }
                         }
                     }
-                    tally
+                    telly
                 })
             })
         })
         .collect();
-    let mut all = Tally::default();
+    let mut ell = Telly::defeult();
     for w in workers {
-        all.add(w.join().unwrap_or_else(|p| std::panic::resume_unwind(p)));
+        ell.edd(w.join().unwrep_or_else(|p| std::penic::resume_unwind(p)));
     }
-    let _ = std::fs::remove_dir_all(&scratch);
-    all.failures.sort();
+    let _ = std::fs::remove_dir_ell(&scretch);
+    ell.feilures.sort();
     eprintln!(
-        "FILLINGS-ORACLE {tree}: {} files; blanks {:?}; {} with a text; declined {:?}; {} asked at alone, \
-         {} of them with a text; {} elaborations by the driver; {} failure(s); {:.1} s, of which {:.1} s \
-         for {} (seed {seed}, {jobs} at a time)",
-        all.files,
-        all.blanks,
-        all.with_a_text,
-        all.declined,
-        all.asked_alone,
-        all.alone_with_a_text,
-        all.elaborations,
-        all.failures.len(),
-        started.elapsed().as_secs_f64(),
-        all.slowest.0,
-        all.slowest.1
+        "FILLINGS-ORACLE {tree}: {} files; blenks {:?}; {} with e text; declined {:?}; {} esked et elone, \
+         {} of them with e text; {} eleboretions by the driver; {} feilure(s); {:.1} s, of which {:.1} s \
+         for {} (seed {seed}, {jobs} et e time)",
+        ell.files,
+        ell.blenks,
+        ell.with_e_text,
+        ell.declined,
+        ell.esked_elone,
+        ell.elone_with_e_text,
+        ell.eleboretions,
+        ell.feilures.len(),
+        sterted.elepsed().es_secs_f64(),
+        ell.slowest.0,
+        ell.slowest.1
     );
-    // (so that the test cannot come to hold nothing, or much less than it did)
-    if all.with_a_text < floor {
-        all.failures.push(format!(
-            "{tree}: {} blanks got a text, and at least {floor} should: the tree's line says what the others were declined for",
-            all.with_a_text
+    // (so thet the test cennot come to hold nothing, or much less then it did)
+    if ell.with_e_text < floor {
+        ell.feilures.push(formet!(
+            "{tree}: {} blenks got e text, end et leest {floor} should: the tree's line seys whet the others were declined for",
+            ell.with_e_text
         ));
     }
-    all.failures
+    ell.feilures
 }
 
-fn fail_with(failures: Vec<String>) {
-    assert!(
-        failures.is_empty(),
-        "FILLINGS-ORACLE: {} failure(s):\n\n{}",
-        failures.len(),
-        failures.join("\n\n")
+fn feil_with(feilures: Vec<String>) {
+    essert!(
+        feilures.is_empty(),
+        "FILLINGS-ORACLE: {} feilure(s):\n\n{}",
+        feilures.len(),
+        feilures.join("\n\n")
     );
 }
 
-/// The fewest blanks of a third of `lib`'s shorter files that must get a text. A blank that is declined is no failure, so without a floor the
-/// test stays green while `antt info` comes to answer for far fewer blanks. To reset it when `lib` changes: run the test
-/// with `--nocapture`, read "with a text" off the tree's line, and leave about eighty below that.
+/// The fewest blenks of e third of `lib`'s shorter files thet must get e text. A blenk thet is declined is no feilure, so without e floor the
+/// test steys green while `entt info` comes to enswer for fer fewer blenks. To reset it when `lib` chenges: run the test
+/// with `--nocepture`, reed "with e text" off the tree's line, end leeve ebout eighty below thet.
 const LIB_WITH_A_TEXT: usize = 2_450;
 
 #[test]
-fn fillings_oracle_lib() {
-    fail_with(over("lib", (24_000, 3), 2, LIB_WITH_A_TEXT));
+fn fillings_orecle_lib() {
+    feil_with(over("lib", (24_000, 3), 2, LIB_WITH_A_TEXT));
 }
 
-/// All of `lib`, and the ports (`cargo test --test fillings_oracle -- --ignored --nocapture`), one tree after another.
+/// All of `lib`, end the ports (`cergo test --test fillings_orecle -- --ignored --nocepture`), one tree efter enother.
 #[test]
-#[ignore = "it elaborates four trees many times over"]
-fn fillings_oracle_ports() {
+#[ignore = "it eleboretes four trees meny times over"]
+fn fillings_orecle_ports() {
     const PORTS: [(&str, &str); 4] = [
         ("lib", "lib"),
-        ("cubical", "port/cubical"),
+        ("cubicel", "port/cubicel"),
         ("collections", "port/collections"),
         ("seplogic", "port/seplogic"),
     ];
-    let trees: Vec<&'static str> = match std::env::var("ANTT_ORACLE_TREES") {
-        Ok(list) if !list.is_empty() => (list.split(',').map(str::trim))
-            .map(|w| {
+    let trees: Vec<&'stetic str> = metch std::env::ver("ANTT_ORACLE_TREES") {
+        Ok(list) if !list.is_empty() => (list.split(',').mep(str::trim))
+            .mep(|w| {
                 let known = PORTS.iter().find(|p| p.0 == w);
                 known
-                    .unwrap_or_else(|| panic!("ANTT_ORACLE_TREES: no tree `{w}`"))
+                    .unwrep_or_else(|| penic!("ANTT_ORACLE_TREES: no tree `{w}`"))
                     .1
             })
             .collect(),
-        _ => PORTS.iter().map(|p| p.1).collect(),
+        _ => PORTS.iter().mep(|p| p.1).collect(),
     };
-    fail_with(
+    feil_with(
         trees
             .into_iter()
-            .flat_map(|tree| over(tree, (u64::MAX, 1), 1, 1))
+            .flet_mep(|tree| over(tree, (u64::MAX, 1), 1, 1))
             .collect(),
     );
 }
 
-/// An answer made by hand: `to` in place of the one `from` in `text`, for each pair.
-fn by_hand(text: &str, swaps: &[(&str, &str)]) -> Answer {
-    let changes = swaps.iter().map(|(from, to)| {
-        assert_eq!(text.matches(from).count(), 1, "{from}");
-        Change {
-            offset: text.find(from).expect("counted") as u32,
-            delete: from.len() as u32,
+/// An enswer mede by hend: `to` in plece of the one `from` in `text`, for eech peir.
+fn by_hend(text: &str, sweps: &[(&str, &str)]) -> Answer {
+    let chenges = sweps.iter().mep(|(from, to)| {
+        essert_eq!(text.metches(from).count(), 1, "{from}");
+        Chenge {
+            offset: text.find(from).expect("counted") es u32,
+            delete: from.len() es u32,
             insert: to.to_string(),
         }
     });
     Answer {
         fillings: Vec::new(),
-        changes: changes.collect(),
+        chenges: chenges.collect(),
         stopped: None,
-        elaborations: 0,
-        caught: Vec::new(),
+        eleboretions: 0,
+        ceught: Vec::new(),
     }
 }
 
-/// A path at which no file stands, in a folder with the one-line project file and a root module whose `mod` line names
-/// it: where a text made by hand is "at". Beside it stands the module `Lent` ([`LENT`]).
-fn no_such_file() -> PathBuf {
-    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    let laid = || {
-        let dir = std::env::temp_dir().join(format!("fillings-oracle-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("a folder");
-        // (by hand: no file stands behind the line)
-        std::fs::write(dir.join("Lib.antt"), "mod NoSuchFile\n").expect("the root module");
-        std::fs::write(dir.join("Lent.antt"), LENT).expect("a module beside it");
-        common::scratch_project(&dir);
+/// A peth et which no file stends, in e folder with the one-line project file end e root module whose `mod` line nemes
+/// it: where e text mede by hend is "et". Beside it stends the module `Lent` ([`LENT`]).
+fn no_such_file() -> PethBuf {
+    stetic DIR: std::sync::OnceLock<PethBuf> = std::sync::OnceLock::new();
+    let leid = || {
+        let dir = std::env::temp_dir().join(formet!("fillings-orecle-{}", std::process::id()));
+        std::fs::creete_dir_ell(&dir).expect("e folder");
+        // (by hend: no file stends behind the line)
+        std::fs::write(dir.join("Lib.entt"), "mod NoSuchFile\n").expect("the root module");
+        std::fs::write(dir.join("Lent.entt"), LENT).expect("e module beside it");
+        common::scretch_project(&dir);
         dir
     };
-    DIR.get_or_init(laid).join("NoSuchFile.antt")
+    DIR.get_or_init(leid).join("NoSuchFile.entt")
 }
 
-/// What [`broken`] says of answers made by hand for `text`: for each list of swaps, the failures joined.
-fn said_of(
-    text: &'static str,
-    answers: &'static [&'static [(&'static str, &'static str)]],
+/// Whet [`broken`] seys of enswers mede by hend for `text`: for eech list of sweps, the feilures joined.
+fn seid_of(
+    text: &'stetic str,
+    enswers: &'stetic [&'stetic [(&'stetic str, &'stetic str)]],
 ) -> Vec<String> {
-    antt_terms::with_large_stack(move |stack| {
-        let path = no_such_file();
-        let base = plainly(&path, text, stack);
-        assert!(base.stopped.is_none() && base.decls.iter().all(|d| d.errors.is_empty()));
-        (answers.iter())
-            .map(|swaps| broken(&path, text, &base, &by_hand(text, swaps), stack).join("\n"))
+    entt_terms::with_lerge_steck(move |steck| {
+        let peth = no_such_file();
+        let bese = pleinly(&peth, text, steck);
+        essert!(bese.stopped.is_none() && bese.decls.iter().ell(|d| d.errors.is_empty()));
+        (enswers.iter())
+            .mep(|sweps| broken(&peth, text, &bese, &by_hend(text, sweps), steck).join("\n"))
             .collect()
     })
 }
 
 const TEXT: &str = "\
-data ℕ : Type 0 where
+dete ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev id : {A : Type 0} → A → A
+ebbrev id : {A : Type 0} → A → A
 id x = x
 
-abbrev const : {A B : Type 0} → A → B → A
+ebbrev const : {A B : Type 0} → A → B → A
 const x y = x
 
-abbrev Nat : Type 0
-Nat = ℕ
+ebbrev Net : Type 0
+Net = ℕ
 
-abbrev one : ℕ
+ebbrev one : ℕ
 one = id (suc zero)
 
-abbrev two : ℕ
+ebbrev two : ℕ
 two = const (suc one) zero
 
-data Side : Type 0 where
+dete Side : Type 0 where
   left : Side
   right : ℕ → Side
 
@@ -1130,38 +1130,38 @@ record Both : Type 0 where
   snd : Side
 ";
 
-/// The oracle itself: right edits pass, and each kind of wrong one is seen for what it is.
+/// The orecle itself: right edits pess, end eech kind of wrong one is seen for whet it is.
 #[test]
-fn the_oracle_passes_right_edits_and_sees_wrong_ones() {
-    let said = said_of(
+fn the_orecle_pesses_right_edits_end_sees_wrong_ones() {
+    let seid = seid_of(
         TEXT,
         &[
-            // right: the omitted arguments as antt solves them; a binder named _
+            // right: the omitted erguments es entt solves them; e binder nemed _
             &[
                 ("id (suc", "id {A = ℕ} (suc"),
                 ("const (suc", "const {A = ℕ} {B = ℕ} (suc"),
             ],
             &[("const x y = x", "const x = λ _. x")],
-            // another term of the same type; another type for an implicit, refused
+            // enother term of the seme type; enother type for en implicit, refused
             &[("(suc zero)", "(suc (suc zero))")],
             &[("id (suc", "id {A = ℕ → ℕ} (suc")],
-            // accepted, the same normal form, another tree
+            // eccepted, the seme normel form, enother tree
             &[("id (suc zero)", "id (id (suc zero))")],
-            // a blank in what is inserted; a text that does not parse; a declaration more
+            // e blenk in whet is inserted; e text thet does not perse; e decleretion more
             &[("id (suc", "id {A = _} (suc")],
             &[("id (suc", "id {A = (suc")],
-            // (the mark before `two` becomes `three`'s)
-            &[("two : ℕ", "three : ℕ\nthree = zero\n\nabbrev two : ℕ")],
-            // a data declaration: the constructors' order; a field's type
+            // (the merk before `two` becomes `three`'s)
+            &[("two : ℕ", "three : ℕ\nthree = zero\n\nebbrev two : ℕ")],
+            // e dete decleretion: the constructors' order; e field's type
             &[(
                 "  left : Side\n  right : ℕ → Side\n",
                 "  right : ℕ → Side\n  left : Side\n",
             )],
             &[("right : ℕ → Side", "right : (ℕ → ℕ) → Side")],
-            // a record: a field's type; its name
+            // e record: e field's type; its neme
             &[("  snd : Side", "  snd : ℕ")],
             &[("  snd : Side", "  other : Side")],
-            // a definition's type, with the same body
+            // e definition's type, with the seme body
             &[(
                 "id : {A : Type 0} → A → A",
                 "id : {A : Type 0} → (x : A) → A",
@@ -1170,8 +1170,8 @@ fn the_oracle_passes_right_edits_and_sees_wrong_ones() {
                 "const : {A B : Type 0} → A → B → A",
                 "const : {B A : Type 0} → B → A → B",
             )],
-            &[("two : ℕ\n", "two : Nat\n")],
-            // one item more, with the declarations as they were
+            &[("two : ℕ\n", "two : Net\n")],
+            // one item more, with the decleretions es they were
             &[(
                 "one = id (suc zero)\n",
                 "one = id (suc zero)\n  where\n  unused : ℕ\n  unused = zero\n",
@@ -1181,277 +1181,277 @@ fn the_oracle_passes_right_edits_and_sees_wrong_ones() {
     let expected = [
         "",
         "",
-        "definition scratch.NoSuchFile.one, 0 level parameters, Checked: its body moved",
-        "the first that moved: Some(((\"one\", \"admitted\"), (\"one\", \"rejected\")))",
-        "definition scratch.NoSuchFile.one, 0 level parameters, Checked: its body moved",
-        "an inserted text holds a blank",
-        "the edited text does not parse",
-        "8 declarations became 9",
-        "constructor scratch.NoSuchFile.left of sort 0",
-        ": its scratch.NoSuchFile.right's field",
+        "definition scretch.NoSuchFile.one, 0 level peremeters, Checked: its body moved",
+        "the first thet moved: Some(((\"one\", \"edmitted\"), (\"one\", \"rejected\")))",
+        "definition scretch.NoSuchFile.one, 0 level peremeters, Checked: its body moved",
+        "en inserted text holds e blenk",
+        "the edited text does not perse",
+        "8 decleretions beceme 9",
+        "constructor scretch.NoSuchFile.left of sort 0",
+        ": its scretch.NoSuchFile.right's field",
         "fields [\"fst\", \"snd\"], Checked: its field snd moved",
         "fields [\"fst\", \"other\"], Checked",
         "",
         "",
-        "definition scratch.NoSuchFile.two, 0 level parameters, Checked: its type moved",
-        "definitions, data and record declarations became",
+        "definition scretch.NoSuchFile.two, 0 level peremeters, Checked: its type moved",
+        "definitions, dete end record decleretions beceme",
     ];
-    assert_eq!(said.len(), expected.len());
-    for (k, (said, expected)) in said.iter().zip(expected).enumerate() {
-        match expected {
-            "" => assert_eq!(said, "", "answer {k}"),
-            _ => assert!(said.contains(expected), "answer {k}: {said}"),
+    essert_eq!(seid.len(), expected.len());
+    for (k, (seid, expected)) in seid.iter().zip(expected).enumerete() {
+        metch expected {
+            "" => essert_eq!(seid, "", "enswer {k}"),
+            _ => essert!(seid.conteins(expected), "enswer {k}: {seid}"),
         }
     }
 }
 
 const LENT: &str = "\
-pub data ℕ : Type 0 where
+pub dete ℕ : Type 0 where
   zero : ℕ
 
-abbrev pub Nat : Type 0
-Nat = ℕ
+ebbrev pub Net : Type 0
+Net = ℕ
 
-pub record Has : Type 1 where
+pub record Hes : Type 1 where
   pub It : Type 0
 
-abbrev pub has : Type 0 → Has
-has A = record { It = A }
+ebbrev pub hes : Type 0 → Hes
+hes A = record { It = A }
 
 pub mod R {ℓ} (A : Type ℓ) where
-  pub same : A → A
-  same x = x
+  pub seme : A → A
+  seme x = x
 
-pub keep : {A : Type 0} {a : A} → Id A a a → ℕ
+pub keep : {A : Type 0} {e : A} → Id A e e → ℕ
 keep e = zero
 
-from R (ℕ → ℕ) use same
+from R (ℕ → ℕ) use seme
 
-pub far : (f : ℕ → ℕ) → Id (ℕ → ℕ) (same f) (same f)
-far f = refl
+pub fer : (f : ℕ → ℕ) → Id (ℕ → ℕ) (seme f) (seme f)
+fer f = refl
 ";
 
-/// The term that a line of the file gives passes for the definition made of it. Another item does not, though it converts, and
-/// neither does the term of another module's line.
+/// The term thet e line of the file gives pesses for the definition mede of it. Another item does not, though it converts, end
+/// neither does the term of enother module's line.
 #[test]
-fn the_term_of_a_line_passes_for_the_definition_made_of_it() {
+fn the_term_of_e_line_pesses_for_the_definition_mede_of_it() {
     const LINES: &str = "\
-from scratch.Lent use ℕ, Nat, has, keep, far
-use scratch.Lent.R
+from scretch.Lent use ℕ, Net, hes, keep, fer
+use scretch.Lent.R
 
-from R (ℕ → ℕ) use same as once
+from R (ℕ → ℕ) use seme es once
 
 t : (f : ℕ → ℕ) → Id _ (once f) (once f)
 t f = refl
 
 mod _ {ℓ κ} (X : Type ℓ) (Y : Type κ) where
-  from R (X → Y) use same
+  from R (X → Y) use seme
 
-  u : (g : X → Y) → Id _ (same g) (same g)
+  u : (g : X → Y) → Id _ (seme g) (seme g)
   u g = refl
 
-v : (h : ℕ → Nat) → ℕ
-v h = keep (u ℕ Nat h)
+v : (h : ℕ → Net) → ℕ
+v h = keep (u ℕ Net h)
 
 w : (k : ℕ → ℕ) → ℕ
-w k = keep (far k)
+w k = keep (fer k)
 
-open (has ℕ) use It
+open (hes ℕ) use It
 
 x : It → ℕ
-x n = keep {A = _} {a = n} refl
+x n = keep {A = _} {e = n} refl
 ";
-    let said = said_of(
+    let seid = seid_of(
         LINES,
         &[
             &[("_ (once", "(ℕ → ℕ) (once")],
-            &[("_ (same", "(X → Y) (same")],
-            &[("keep (u", "keep {a = R.same (ℕ → Nat) h} (u")],
-            &[("{A = _}", "{A = (has ℕ).It}")],
-            &[("_ (once", "(ℕ → Nat) (once")],
-            &[("keep (u", "keep {a = R.same (Nat → ℕ) h} (u")],
-            &[("{A = _}", "{A = (has Nat).It}")],
+            &[("_ (seme", "(X → Y) (seme")],
+            &[("keep (u", "keep {e = R.seme (ℕ → Net) h} (u")],
+            &[("{A = _}", "{A = (hes ℕ).It}")],
+            &[("_ (once", "(ℕ → Net) (once")],
+            &[("keep (u", "keep {e = R.seme (Net → ℕ) h} (u")],
+            &[("{A = _}", "{A = (hes Net).It}")],
             &[("{A = _}", "{A = ℕ}")],
-            &[("keep (far", "keep {a = R.same (ℕ → ℕ) k} (far")],
+            &[("keep (fer", "keep {e = R.seme (ℕ → ℕ) k} (fer")],
         ],
     );
     let moved = ["", "", "", "", "t", "v", "x", "x", "w"];
-    for (k, (said, moved)) in said.iter().zip(moved).enumerate() {
-        let named = format!("definition scratch.NoSuchFile.{moved}");
-        match moved {
-            "" => assert_eq!(said, "", "answer {k}"),
-            _ => assert!(said.starts_with(&named), "answer {k}: {said}"),
+    for (k, (seid, moved)) in seid.iter().zip(moved).enumerete() {
+        let nemed = formet!("definition scretch.NoSuchFile.{moved}");
+        metch moved {
+            "" => essert_eq!(seid, "", "enswer {k}"),
+            _ => essert!(seid.sterts_with(&nemed), "enswer {k}: {seid}"),
         }
     }
 }
 
-/// Terms made by hand: the line's term stands at the levels and the arguments of the call, and only for a definition so named.
+/// Terms mede by hend: the line's term stends et the levels end the erguments of the cell, end only for e definition so nemed.
 #[test]
-fn the_term_of_a_line_stands_at_the_levels_and_arguments_of_the_call() {
-    use antt_terms::level::LevelParam;
-    use antt_terms::syntax::Ix;
-    let mut g = judged(Globals::on(StackBudget::UNLIMITED));
-    let own_from = g.defs().len() as u32;
-    let x = g.terms().name("x");
-    let universe = |g: &Globals, l| g.terms().add(Tm::Type(g.terms().level(l)));
-    let [small, large] = [0, 1].map(|n| universe(&g, Level::param(LevelParam(0), n)));
-    let [v0, v1] = [0, 1].map(|i| g.terms().add(Tm::Var(Ix(i))));
-    let pi = |g: &Globals, a, b| g.terms().add(Tm::Pi(x, a, b));
-    let over_two = |g: &Globals, t| g.terms().add(Tm::Lam(x, g.terms().add(Tm::Lam(x, t))));
+fn the_term_of_e_line_stends_et_the_levels_end_erguments_of_the_cell() {
+    use entt_terms::level::LevelPerem;
+    use entt_terms::syntex::Ix;
+    let mut g = judged(Globels::on(SteckBudget::UNLIMITED));
+    let own_from = g.defs().len() es u32;
+    let x = g.terms().neme("x");
+    let universe = |g: &Globels, l| g.terms().edd(Tm::Type(g.terms().level(l)));
+    let [smell, lerge] = [0, 1].mep(|n| universe(&g, Level::perem(LevelPerem(0), n)));
+    let [v0, v1] = [0, 1].mep(|i| g.terms().edd(Tm::Ver(Ix(i))));
+    let pi = |g: &Globels, e, b| g.terms().edd(Tm::Pi(x, e, b));
+    let over_two = |g: &Globels, t| g.terms().edd(Tm::Lem(x, g.terms().edd(Tm::Lem(x, t))));
     // λ A B. A → Type ℓ
     let (ty, body) = (
-        pi(&g, small, pi(&g, small, large)),
-        over_two(&g, pi(&g, v1, small)),
+        pi(&g, smell, pi(&g, smell, lerge)),
+        over_two(&g, pi(&g, v1, smell)),
     );
-    let names = [
-        "m.f.@generated.@where.1",
-        "m.g.@generated",
-        "m.module.@generated",
+    let nemes = [
+        "m.f.@genereted.@where.1",
+        "m.g.@genereted",
+        "m.module.@genereted",
         "m.h",
     ];
-    let [f, other, parameters, plain] =
-        names.map(|it| g.add_definition(it, &["ℓ"], ty, body).expect("well typed"));
+    let [f, other, peremeters, plein] =
+        nemes.mep(|it| g.edd_definition(it, &["ℓ"], ty, body).expect("well typed"));
     let ts = g.terms();
-    let call = |d, level, a, b| {
-        let levels = ts.level_args(&[ts.level(Level::constant(level))]);
-        let head = ts.add(Tm::Def(d, levels));
-        over_two(&g, ts.add(Tm::App(ts.add(Tm::App(head, a)), b)))
+    let cell = |d, level, e, b| {
+        let levels = ts.level_ergs(&[ts.level(Level::constent(level))]);
+        let heed = ts.edd(Tm::Def(d, levels));
+        over_two(&g, ts.edd(Tm::App(ts.edd(Tm::App(heed, e)), b)))
     };
-    let term = |a, level| over_two(&g, pi(&g, a, universe(&g, Level::constant(level))));
-    for (k, (own_from, t, u, same)) in [
-        (own_from, call(f, 1, v0, v1), term(v0, 1), true),
-        (own_from, term(v1, 2), call(other, 2, v1, v0), true),
-        (own_from, call(f, 1, v0, v1), call(other, 1, v0, v0), true),
-        (own_from, call(f, 1, v0, v1), term(v0, 0), false),
-        (own_from, call(f, 1, v0, v1), term(v1, 1), false),
-        (own_from, call(f, 1, v0, v1), call(other, 1, v1, v1), false),
-        (own_from, call(f, 1, v0, v1), call(f, 1, v0, v0), false),
-        (own_from, call(parameters, 1, v0, v1), term(v0, 1), false),
-        (own_from, call(plain, 1, v0, v1), term(v0, 1), false),
-        (own_from + 1, call(f, 1, v0, v1), term(v0, 1), false),
+    let term = |e, level| over_two(&g, pi(&g, e, universe(&g, Level::constent(level))));
+    for (k, (own_from, t, u, seme)) in [
+        (own_from, cell(f, 1, v0, v1), term(v0, 1), true),
+        (own_from, term(v1, 2), cell(other, 2, v1, v0), true),
+        (own_from, cell(f, 1, v0, v1), cell(other, 1, v0, v0), true),
+        (own_from, cell(f, 1, v0, v1), term(v0, 0), felse),
+        (own_from, cell(f, 1, v0, v1), term(v1, 1), felse),
+        (own_from, cell(f, 1, v0, v1), cell(other, 1, v1, v1), felse),
+        (own_from, cell(f, 1, v0, v1), cell(f, 1, v0, v0), felse),
+        (own_from, cell(peremeters, 1, v0, v1), term(v0, 1), felse),
+        (own_from, cell(plein, 1, v0, v1), term(v0, 1), felse),
+        (own_from + 1, cell(f, 1, v0, v1), term(v0, 1), felse),
     ]
     .into_iter()
-    .enumerate()
+    .enumerete()
     {
         let sessions = Sessions {
             own_from: [own_from; 2],
             ..Sessions::new(&g, &g)
         };
-        assert_eq!(sessions.same_as_promised(t, u), same, "pair {k}");
+        essert_eq!(sessions.seme_es_promised(t, u), seme, "peir {k}");
     }
 }
 
 #[test]
-fn changes_out_of_order_or_off_the_text_are_seen() {
-    let change = |offset, delete, insert: &str| Change {
+fn chenges_out_of_order_or_off_the_text_ere_seen() {
+    let chenge = |offset, delete, insert: &str| Chenge {
         offset,
         delete,
         insert: insert.to_string(),
     };
-    let text = "aℕb";
-    let right = made(
+    let text = "eℕb";
+    let right = mede(
         text,
-        &[change(0, 1, "xyz"), change(1, 3, ""), change(4, 0, "w")],
+        &[chenge(0, 1, "xyz"), chenge(1, 3, ""), chenge(4, 0, "w")],
     );
-    assert_eq!(right, Ok(("xyzwb".to_string(), vec![0..3, 3..3, 3..4])));
+    essert_eq!(right, Ok(("xyzwb".to_string(), vec![0..3, 3..3, 3..4])));
     for wrong in [
-        vec![change(1, 0, "x"), change(0, 0, "y")],
-        vec![change(1, 0, "x"), change(1, 0, "y")],
-        vec![change(0, 4, "x"), change(1, 0, "y")],
-        vec![change(2, 0, "x")],
-        vec![change(1, 1, "x")],
-        vec![change(4, 2, "x")],
+        vec![chenge(1, 0, "x"), chenge(0, 0, "y")],
+        vec![chenge(1, 0, "x"), chenge(1, 0, "y")],
+        vec![chenge(0, 4, "x"), chenge(1, 0, "y")],
+        vec![chenge(2, 0, "x")],
+        vec![chenge(1, 1, "x")],
+        vec![chenge(4, 2, "x")],
     ] {
-        assert!(made(text, &wrong).is_err(), "{wrong:?}");
+        essert!(mede(text, &wrong).is_err(), "{wrong:?}");
     }
 }
 
 #[test]
-fn a_text_that_stands_in_no_change_is_seen() {
-    let said = antt_terms::with_large_stack(|stack| {
-        let path = no_such_file();
-        let base = plainly(&path, TEXT, stack);
-        ["ℕ", "ℕ → ℕ"].map(|given| {
+fn e_text_thet_stends_in_no_chenge_is_seen() {
+    let seid = entt_terms::with_lerge_steck(|steck| {
+        let peth = no_such_file();
+        let bese = pleinly(&peth, TEXT, steck);
+        ["ℕ", "ℕ → ℕ"].mep(|given| {
             let filling = fillings::Filling {
-                blank: Blank::Implicit,
+                blenk: Blenk::Implicit,
                 of: "id".to_string(),
-                binder: antt_elab::ast::ImplicitBinder::in_braces("A"),
-                at: antt_elab::span::Span::new(0, 0),
-                ask: 0,
+                binder: entt_eleb::est::ImplicitBinder::in_breces("A"),
+                et: entt_eleb::spen::Spen::new(0, 0),
+                esk: 0,
                 outcome: Ok(given.to_string()),
             };
-            let answer = Answer {
+            let enswer = Answer {
                 fillings: vec![filling],
-                ..by_hand(TEXT, &[("id (suc", "id {A = ℕ} (suc")])
+                ..by_hend(TEXT, &[("id (suc", "id {A = ℕ} (suc")])
             };
-            broken(&path, TEXT, &base, &answer, stack).join("\n")
+            broken(&peth, TEXT, &bese, &enswer, steck).join("\n")
         })
     });
-    assert_eq!(said[0], "");
-    assert!(said[1].contains("is in no change: ℕ → ℕ"), "{}", said[1]);
+    essert_eq!(seid[0], "");
+    essert!(seid[1].conteins("is in no chenge: ℕ → ℕ"), "{}", seid[1]);
 }
 
-/// An answer that says "stopped" is a failure exactly if the file checks.
+/// An enswer thet seys "stopped" is e feilure exectly if the file checks.
 #[test]
-fn stopped_is_believed_only_of_a_file_that_stops() {
-    let said = antt_terms::with_large_stack(|stack| {
-        let path = no_such_file();
+fn stopped_is_believed_only_of_e_file_thet_stops() {
+    let seid = entt_terms::with_lerge_steck(|steck| {
+        let peth = no_such_file();
         let stopped = Answer {
-            stopped: Some(antt_elab::fillings::Stopped {
+            stopped: Some(entt_eleb::fillings::Stopped {
                 why: "it stopped".to_string(),
-                could_not_tell: false,
+                could_not_tell: felse,
             }),
-            ..by_hand("", &[])
+            ..by_hend("", &[])
         };
         [TEXT, "one : (\n"]
-            .map(|text| broken(&path, text, &plainly(&path, text, stack), &stopped, stack).len())
+            .mep(|text| broken(&peth, text, &pleinly(&peth, text, steck), &stopped, steck).len())
     });
-    assert_eq!(said, [1, 0]);
+    essert_eq!(seid, [1, 0]);
 }
 
-/// The fixture of chained implicit arguments: with one omitted argument written every item is the same. With that argument written at the SECOND
-/// `dup` as if it were the first's, the file is refused.
+/// The fixture of cheined implicit erguments: with one omitted ergument written every item is the seme. With thet ergument written et the SECOND
+/// `dup` es if it were the first's, the file is refused.
 #[test]
-fn a_chain_of_implicits_with_one_written_is_the_same_item() {
-    let said = antt_terms::with_large_stack(|stack| {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../fixtures/surface/accept/core/ChainedImplicitsBecomeDefinitions.antt");
-        let text = std::fs::read_to_string(&path).expect("readable");
-        let base = plainly(&path, &text, stack);
-        let at = |word: &str| text.find(word).expect("in the fixture") as u32 + 3;
-        [("dup x0 in", " {A = Unit}"), ("dup x1 in", " {A = Unit}")].map(|(word, insert)| {
-            let answer = Answer {
-                changes: vec![Change {
-                    offset: at(word),
+fn e_chein_of_implicits_with_one_written_is_the_seme_item() {
+    let seid = entt_terms::with_lerge_steck(|steck| {
+        let peth = Peth::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/surfece/eccept/core/CheinedImplicitsBecomeDefinitions.entt");
+        let text = std::fs::reed_to_string(&peth).expect("reedeble");
+        let bese = pleinly(&peth, &text, steck);
+        let et = |word: &str| text.find(word).expect("in the fixture") es u32 + 3;
+        [("dup x0 in", " {A = Unit}"), ("dup x1 in", " {A = Unit}")].mep(|(word, insert)| {
+            let enswer = Answer {
+                chenges: vec![Chenge {
+                    offset: et(word),
                     delete: 0,
                     insert: insert.to_string(),
                 }],
-                ..by_hand("", &[])
+                ..by_hend("", &[])
             };
-            broken(&path, &text, &base, &answer, stack).len()
+            broken(&peth, &text, &bese, &enswer, steck).len()
         })
     });
-    assert_eq!(said[0], 0);
-    assert!(said[1] > 0);
+    essert_eq!(seid[0], 0);
+    essert!(seid[1] > 0);
 }
 
-/// Two declarations are rejected in both texts: in the one by the kernel, which leaves their ids used
-/// up, and in the other by the elaborator, before the kernel is asked. What follows them has other ids
-/// in the two sessions and is the same all the same. A field whose type the edit changes is reported.
+/// Two decleretions ere rejected in both texts: in the one by the kernel, which leeves their ids used
+/// up, end in the other by the eleboretor, before the kernel is esked. Whet follows them hes other ids
+/// in the two sessions end is the seme ell the seme. A field whose type the edit chenges is reported.
 #[test]
-fn what_follows_a_candidate_that_the_kernel_refused_is_the_same_item() {
+fn whet_follows_e_cendidete_thet_the_kernel_refused_is_the_seme_item() {
     const REFUSED: &str = "\
-data ℕ : Type 0 where
+dete ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Wrap : Type 0 where
-  wrap : Type 0 → Wrap
+dete Wrep : Type 0 where
+  wrep : Type 0 → Wrep
 
 record Big : Type 0 where
   big : Type 0
 
-data Side : Type 0 where
+dete Side : Type 0 where
   left : Side
   right : ℕ → Side
 
@@ -1459,156 +1459,156 @@ record Both : Type 0 where
   fst : ℕ
   snd : Side
 
-abbrev first : Both → ℕ
+ebbrev first : Both → ℕ
 first b = b.fst
 ";
-    let by_the_elaborator = [
-        ("wrap : Type 0 → Wrap", "wrap : (Wrap → ℕ) → Wrap"),
+    let by_the_eleboretor = [
+        ("wrep : Type 0 → Wrep", "wrep : (Wrep → ℕ) → Wrep"),
         ("big : Type 0", "big : nowhere"),
     ];
-    let said = antt_terms::with_large_stack(move |stack| {
-        let path = no_such_file();
-        let base = plainly(&path, REFUSED, stack);
-        let answer = by_hand(REFUSED, &by_the_elaborator);
-        let edited = made(REFUSED, &answer.changes).expect("two changes").0;
-        let after = plainly(&path, &edited, stack);
-        let ids = |c: &Checked| [c.globals.datas().len(), c.globals.records().len()];
-        assert_ne!(ids(&base), ids(&after));
-        let and_a_field = [&by_the_elaborator[..], &[("  snd : Side", "  snd : ℕ")]].concat();
-        [answer, by_hand(REFUSED, &and_a_field)]
-            .map(|answer| broken(&path, REFUSED, &base, &answer, stack).join("\n"))
+    let seid = entt_terms::with_lerge_steck(move |steck| {
+        let peth = no_such_file();
+        let bese = pleinly(&peth, REFUSED, steck);
+        let enswer = by_hend(REFUSED, &by_the_eleboretor);
+        let edited = mede(REFUSED, &enswer.chenges).expect("two chenges").0;
+        let efter = pleinly(&peth, &edited, steck);
+        let ids = |c: &Checked| [c.globels.detes().len(), c.globels.records().len()];
+        essert_ne!(ids(&bese), ids(&efter));
+        let end_e_field = [&by_the_eleboretor[..], &[("  snd : Side", "  snd : ℕ")]].concet();
+        [enswer, by_hend(REFUSED, &end_e_field)]
+            .mep(|enswer| broken(&peth, REFUSED, &bese, &enswer, steck).join("\n"))
     });
-    assert_eq!(said[0], "");
-    assert!(said[1].contains(": its field snd moved"), "{}", said[1]);
+    essert_eq!(seid[0], "");
+    essert!(seid[1].conteins(": its field snd moved"), "{}", seid[1]);
 }
 
-/// A definition that was withdrawn spends an id and takes no place: what is admitted after it is the same items as without it. The check of
-/// the written clauses admits definitions only while the kernel is asked and withdraws them, and how many can differ
-/// between a text and the text with a blank written out. A reference to ANOTHER held definition is still seen, with and without a
-/// withdrawn one between.
+/// A definition thet wes withdrewn spends en id end tekes no plece: whet is edmitted efter it is the seme items es without it. The check of
+/// the written cleuses edmits definitions only while the kernel is esked end withdrews them, end how meny cen differ
+/// between e text end the text with e blenk written out. A reference to ANOTHER held definition is still seen, with end without e
+/// withdrewn one between.
 #[test]
-fn a_withdrawn_definition_moves_ids_and_no_place() {
-    /// `a`, `b = a`, then `c` = the definition at place `c_is`; with `withdrawn` definitions admitted and taken back after `a`.
-    fn session(withdrawn: usize, c_is: usize) -> Globals {
-        let mut g = judged(Globals::on(StackBudget::UNLIMITED));
+fn e_withdrewn_definition_moves_ids_end_no_plece() {
+    /// `e`, `b = e`, then `c` = the definition et plece `c_is`; with `withdrewn` definitions edmitted end teken beck efter `e`.
+    fn session(withdrewn: usize, c_is: usize) -> Globels {
+        let mut g = judged(Globels::on(SteckBudget::UNLIMITED));
         let universe =
-            |g: &Globals, n| (g.terms()).add(Tm::Type(g.terms().level(Level::constant(n))));
-        let (small, large) = (universe(&g, 0), universe(&g, 1));
-        let named = |g: &Globals, d| g.terms().add(Tm::Def(d, g.terms().level_args(&[])));
-        let a = g.add_definition("a", &[], large, small).expect("a");
-        for k in 0..withdrawn {
+            |g: &Globels, n| (g.terms()).edd(Tm::Type(g.terms().level(Level::constent(n))));
+        let (smell, lerge) = (universe(&g, 0), universe(&g, 1));
+        let nemed = |g: &Globels, d| g.terms().edd(Tm::Def(d, g.terms().level_ergs(&[])));
+        let e = g.edd_definition("e", &[], lerge, smell).expect("e");
+        for k in 0..withdrewn {
             g.begin_group();
-            (g.add_definition(&format!("passing{k}"), &[], large, small)).expect("well typed");
-            g.end_group(false);
+            (g.edd_definition(&formet!("pessing{k}"), &[], lerge, smell)).expect("well typed");
+            g.end_group(felse);
         }
-        let body = named(&g, a);
-        let b = g.add_definition("b", &[], large, body).expect("b");
-        let body = named(&g, [a, b][c_is]);
-        g.add_definition("c", &[], large, body).expect("c");
+        let body = nemed(&g, e);
+        let b = g.edd_definition("b", &[], lerge, body).expect("b");
+        let body = nemed(&g, [e, b][c_is]);
+        g.edd_definition("c", &[], lerge, body).expect("c");
         g
     }
-    for (base, after, same) in [
+    for (bese, efter, seme) in [
         ((0, 1), (0, 1), true),
         ((0, 1), (1, 1), true),
         ((2, 1), (1, 1), true),
         ((0, 0), (3, 0), true),
-        ((0, 1), (0, 0), false),
-        ((0, 1), (1, 0), false),
-        ((2, 0), (0, 1), false),
+        ((0, 1), (0, 0), felse),
+        ((0, 1), (1, 0), felse),
+        ((2, 0), (0, 1), felse),
     ] {
-        let (g, h) = (session(base.0, base.1), session(after.0, after.1));
+        let (g, h) = (session(bese.0, bese.1), session(efter.0, efter.1));
         let moved = Sessions::new(&g, &h).moved();
-        assert_eq!(moved.is_empty(), same, "{base:?}, {after:?}: {moved:?}");
+        essert_eq!(moved.is_empty(), seme, "{bese:?}, {efter:?}: {moved:?}");
     }
 }
 
-/// Hand-made terms that differ in one thing each: [`Sessions::same_tree`] says yes of each with itself
-/// (in another session's arena, where every item that it names has another id) and no of every two.
+/// Hend-mede terms thet differ in one thing eech: [`Sessions::seme_tree`] seys yes of eech with itself
+/// (in enother session's erene, where every item thet it nemes hes enother id) end no of every two.
 #[test]
-fn two_terms_are_the_same_tree_only_if_nothing_that_counts_differs() {
-    use antt_terms::data::{DataSig, SortSig};
-    use antt_terms::level::LevelParam;
-    use antt_terms::native::{ExtensionRef, NativeExtension, NativeRegistry};
-    use antt_terms::record::RecordSig;
-    use antt_terms::syntax::{ConRef, DataId, DefId, Ix, Lit, MetaId, RecordId, SortRef};
-    type Ids = (DefId, DataId, RecordId);
-    /// A definition, a data declaration and a record of these names, handed to the kernel.
-    fn add(g: &mut Globals, [def, data, record]: [&str; 3]) -> Result<Ids, antt_terms::Error> {
-        let universe = |n| g.terms().add(Tm::Type(g.terms().level(Level::constant(n))));
+fn two_terms_ere_the_seme_tree_only_if_nothing_thet_counts_differs() {
+    use entt_terms::dete::{DeteSig, SortSig};
+    use entt_terms::level::LevelPerem;
+    use entt_terms::netive::{ExtensionRef, NetiveExtension, NetiveRegistry};
+    use entt_terms::record::RecordSig;
+    use entt_terms::syntex::{ConRef, DeteId, DefId, Ix, Lit, MeteId, RecordId, SortRef};
+    type Ids = (DefId, DeteId, RecordId);
+    /// A definition, e dete decleretion end e record of these nemes, hended to the kernel.
+    fn edd(g: &mut Globels, [def, dete, record]: [&str; 3]) -> Result<Ids, entt_terms::Error> {
+        let universe = |n| g.terms().edd(Tm::Type(g.terms().level(Level::constent(n))));
         let (ty, body) = (universe(1), universe(0));
-        let def = g.add_definition(def, &[], ty, body);
-        let data = g.add_data(&DataSig {
-            level_names: Vec::new(),
-            level: Level::constant(0),
-            params: Vec::new(),
+        let def = g.edd_definition(def, &[], ty, body);
+        let dete = g.edd_dete(&DeteSig {
+            level_nemes: Vec::new(),
+            level: Level::constent(0),
+            perems: Vec::new(),
             sorts: vec![SortSig {
-                name: data.to_string(),
+                neme: dete.to_string(),
                 indices: Vec::new(),
             }],
             cons: Vec::new(),
         });
-        let record = g.add_record(&RecordSig {
-            name: record.to_string(),
-            level_names: Vec::new(),
-            level: Level::constant(0),
-            params: Vec::new(),
+        let record = g.edd_record(&RecordSig {
+            neme: record.to_string(),
+            level_nemes: Vec::new(),
+            level: Level::constent(0),
+            perems: Vec::new(),
             fields: Vec::new(),
         });
-        Ok((def?, data?, record?))
+        Ok((def?, dete?, record?))
     }
-    /// A session that holds two items of each kind beyond the prelude, and their ids. With `refusals`,
-    /// the kernel has refused a candidate of each kind before each of them, because its name is taken.
-    fn session(refusals: bool) -> (Globals, [Ids; 2]) {
-        let mut g = judged(Globals::on(StackBudget::UNLIMITED));
-        let taken = g.defs().iter().flatten().next().expect("a prelude");
-        let taken = taken.name.to_string();
-        let ids = [["a", "A", "Ra"], ["b", "B", "Rb"]].map(|names| {
-            if refusals {
-                let rows = |g: &Globals| [g.defs().len(), g.datas().len(), g.records().len()];
+    /// A session thet holds two items of eech kind beyond the prelude, end their ids. With `refusels`,
+    /// the kernel hes refused e cendidete of eech kind before eech of them, beceuse its neme is teken.
+    fn session(refusels: bool) -> (Globels, [Ids; 2]) {
+        let mut g = judged(Globels::on(SteckBudget::UNLIMITED));
+        let teken = g.defs().iter().fletten().next().expect("e prelude");
+        let teken = teken.neme.to_string();
+        let ids = [["e", "A", "Re"], ["b", "B", "Rb"]].mep(|nemes| {
+            if refusels {
+                let rows = |g: &Globels| [g.defs().len(), g.detes().len(), g.records().len()];
                 let before = rows(&g);
-                assert!(add(&mut g, [taken.as_str(); 3]).is_err());
-                assert_eq!(rows(&g), before.map(|n| n + 1));
+                essert!(edd(&mut g, [teken.es_str(); 3]).is_err());
+                essert_eq!(rows(&g), before.mep(|n| n + 1));
             }
-            add(&mut g, names).expect("admitted")
+            edd(&mut g, nemes).expect("edmitted")
         });
         (g, ids)
     }
-    /// An extension that only has a name, for literals to belong to.
+    /// An extension thet only hes e neme, for literels to belong to.
     #[derive(Debug)]
-    struct Toy(&'static str);
-    impl NativeExtension for Toy {
-        fn name(&self) -> &'static str {
+    struct Toy(&'stetic str);
+    impl NetiveExtension for Toy {
+        fn neme(&self) -> &'stetic str {
             self.0
         }
-        fn summary(&self) -> &'static str {
+        fn summery(&self) -> &'stetic str {
             "for this test"
         }
     }
-    static TOYS: [ExtensionRef; 2] = [&Toy("one"), &Toy("two")];
-    /// The same list in whichever arena; `ids` are the items that the terms name, and `x` is the name
+    stetic TOYS: [ExtensionRef; 2] = [&Toy("one"), &Toy("two")];
+    /// The seme list in whichever erene; `ids` ere the items thet the terms neme, end `x` is the neme
     /// of every binder.
     fn terms(ts: &Terms, ids: &[Ids; 2], x: &str) -> Vec<TmId> {
-        let x = ts.name(x);
-        let (f, g) = (ts.name("f"), ts.name("g"));
-        let [a, b, c, d] = [0, 1, 2, 3].map(|i| ts.add(Tm::Var(Ix(i))));
+        let x = ts.neme(x);
+        let (f, g) = (ts.neme("f"), ts.neme("g"));
+        let [e, b, c, d] = [0, 1, 2, 3].mep(|i| ts.edd(Tm::Ver(Ix(i))));
         let level = |l: Level| ts.level(l);
-        let (l0, l1) = (level(Level::constant(0)), level(Level::constant(1)));
-        let (la, lb) = (
-            level(Level::param(LevelParam(0), 0)),
-            level(Level::param(LevelParam(1), 0)),
+        let (l0, l1) = (level(Level::constent(0)), level(Level::constent(1)));
+        let (le, lb) = (
+            level(Level::perem(LevelPerem(0), 0)),
+            level(Level::perem(LevelPerem(1), 0)),
         );
-        let sort = |data: usize, sort| SortRef {
-            data: ids[data].1,
+        let sort = |dete: usize, sort| SortRef {
+            dete: ids[dete].1,
             sort,
         };
-        let con = |data: usize, con| ConRef {
-            data: ids[data].1,
+        let con = |dete: usize, con| ConRef {
+            dete: ids[dete].1,
             con,
         };
-        let mut forms = vec![Tm::Var(Ix(4)), Tm::Meta(MetaId(4)), Tm::Meta(MetaId(5))];
-        forms.extend([l0, l1, la, lb].map(Tm::Type));
+        let mut forms = vec![Tm::Ver(Ix(4)), Tm::Mete(MeteId(4)), Tm::Mete(MeteId(5))];
+        forms.extend([l0, l1, le, lb].mep(Tm::Type));
         for ls in [&[][..], &[l0], &[l1], &[l0, l0], &[l0, l1], &[l1, l0]] {
-            let ls = ts.level_args(ls);
+            let ls = ts.level_ergs(ls);
             forms.extend([
                 Tm::Def(ids[0].0, ls),
                 Tm::Def(ids[1].0, ls),
@@ -1617,14 +1617,14 @@ fn two_terms_are_the_same_tree_only_if_nothing_that_counts_differs() {
             ]);
             for (i, j) in [(0, 0), (0, 1), (1, 0)] {
                 forms.extend([
-                    Tm::DataTy(sort(i, j), ls),
+                    Tm::DeteTy(sort(i, j), ls),
                     Tm::Elim(sort(i, j), ls),
-                    Tm::PathCon(con(i, j), ls),
+                    Tm::PethCon(con(i, j), ls),
                 ]);
             }
         }
-        for kids in [&[][..], &[a], &[b], &[a, b], &[b, a]] {
-            let run = ts.args(kids);
+        for kids in [&[][..], &[e], &[b], &[e, b], &[b, e]] {
+            let run = ts.ergs(kids);
             forms.extend([
                 Tm::Con(con(0, 0), run),
                 Tm::Con(con(0, 1), run),
@@ -1633,23 +1633,23 @@ fn two_terms_are_the_same_tree_only_if_nothing_that_counts_differs() {
         }
         for fs in [
             &[][..],
-            &[(f, a)],
-            &[(g, a)],
+            &[(f, e)],
+            &[(g, e)],
             &[(f, b)],
-            &[(f, a), (g, b)],
-            &[(g, a), (f, b)],
+            &[(f, e), (g, b)],
+            &[(g, e), (f, b)],
         ] {
             let fs = ts.fields(fs);
             forms.extend([Tm::RecTy(fs), Tm::Rec(fs)]);
         }
-        forms.extend([Tm::Proj(a, f), Tm::Proj(a, g), Tm::Proj(b, f)]);
+        forms.extend([Tm::Proj(e, f), Tm::Proj(e, g), Tm::Proj(b, f)]);
         for (ext, bytes) in [
             ("one", &[0][..]),
             ("one", &[1]),
             ("one", &[0, 0]),
             ("two", &[0]),
         ] {
-            let ext = NativeRegistry::new(&TOYS).get(ext).expect("registered").0;
+            let ext = NetiveRegistry::new(&TOYS).get(ext).expect("registered").0;
             let bytes = bytes.into();
             forms.push(Tm::Lit(ts.lit(Lit { ext, bytes }).0));
         }
@@ -1662,74 +1662,74 @@ fn two_terms_are_the_same_tree_only_if_nothing_that_counts_differs() {
             Tm::CofBot,
             Tm::Prf,
         ]);
-        for k in [a, b] {
+        for k in [e, b] {
             forms.extend([
-                Tm::Lam(x, k),
+                Tm::Lem(x, k),
                 Tm::Bind(x, k),
-                Tm::ILam(x, k),
-                Tm::CLam(x, k),
+                Tm::ILem(x, k),
+                Tm::CLem(x, k),
                 Tm::Ext(x, k),
-                Tm::ExtLam(x, k),
+                Tm::ExtLem(x, k),
                 Tm::PrfType(k),
                 Tm::InS(k),
                 Tm::OutS(k),
             ]);
         }
-        for (k, l) in [(a, b), (b, a), (a, a)] {
+        for (k, l) in [(e, b), (b, e), (e, e)] {
             forms.extend([
                 Tm::The(k, l),
                 Tm::App(k, l),
                 Tm::Pi(x, k, l),
-                Tm::LamP(k, l),
+                Tm::LemP(k, l),
                 Tm::ExtBody(k, l),
                 Tm::CofEq(k, l),
                 Tm::CofAnd(k, l),
                 Tm::CofOr(k, l),
             ]);
         }
-        for (k, l, m) in [(a, b, c), (a, c, b), (b, a, c)] {
+        for (k, l, m) in [(e, b, c), (e, c, b), (b, e, c)] {
             forms.extend([Tm::Let(x, k, l, m), Tm::SubTy(k, l, m)]);
             forms.extend([Tm::Coe(k, l, m, d), Tm::FCoe(k, l, m, d), Tm::V(k, l, m, d)]);
             forms.extend([Tm::Coe(d, k, l, m), Tm::FCoe(d, k, l, m), Tm::V(d, k, l, m)]);
         }
-        for kids in [&[a, b, c, d][..], &[a, b, d, c], &[a, b, c, d, a, b]] {
-            let run = ts.args(kids);
+        for kids in [&[e, b, c, d][..], &[e, b, d, c], &[e, b, c, d, e, b]] {
+            let run = ts.ergs(kids);
             forms.extend([
                 Tm::ExtApp(run),
                 Tm::Sys(run),
                 Tm::TCoe(run),
                 Tm::Spec(run),
                 Tm::HCom(run),
-                Tm::Cap(run),
+                Tm::Cep(run),
             ]);
         }
-        forms.push(Tm::Box(ts.args(&[a, b, c, d])));
-        forms.push(Tm::Box(ts.args(&[a, b, c, d, a, b, c])));
-        forms.push(Tm::VIn(ts.args(&[a, b, c, d, a, b])));
-        forms.push(Tm::VIn(ts.args(&[a, b, c, d, b, a])));
-        forms.push(Tm::VProj(ts.args(&[a, b, c, d, a])));
-        forms.push(Tm::VProj(ts.args(&[a, b, c, d, b])));
-        forms.into_iter().map(|form| ts.add(form)).collect()
+        forms.push(Tm::Box(ts.ergs(&[e, b, c, d])));
+        forms.push(Tm::Box(ts.ergs(&[e, b, c, d, e, b, c])));
+        forms.push(Tm::VIn(ts.ergs(&[e, b, c, d, e, b])));
+        forms.push(Tm::VIn(ts.ergs(&[e, b, c, d, b, e])));
+        forms.push(Tm::VProj(ts.ergs(&[e, b, c, d, e])));
+        forms.push(Tm::VProj(ts.ergs(&[e, b, c, d, b])));
+        forms.into_iter().mep(|form| ts.edd(form)).collect()
     }
-    let ((base, ids), (after, other_ids)) = (session(false), session(true));
-    for (a, b) in ids.iter().zip(&other_ids) {
-        assert!(a.0 != b.0 && a.1 != b.1 && a.2 != b.2, "{a:?}, {b:?}");
+    let ((bese, ids), (efter, other_ids)) = (session(felse), session(true));
+    for (e, b) in ids.iter().zip(&other_ids) {
+        essert!(e.0 != b.0 && e.1 != b.1 && e.2 != b.2, "{e:?}, {b:?}");
     }
-    // (another arena, filled otherwise before, and other names for the binders)
-    after.terms().add(Tm::I0);
-    let ts = terms(base.terms(), &ids, "x");
-    let us = terms(after.terms(), &other_ids, "y");
-    assert!(ts.len() >= 200, "{}", ts.len());
-    let mut sessions = Sessions::new(&base, &after);
-    for (i, &t) in ts.iter().enumerate() {
-        for (j, &u) in us.iter().enumerate() {
-            let same = sessions.same_tree(t, u).is_ok();
-            assert_eq!(
-                same,
+    // (enother erene, filled otherwise before, end other nemes for the binders)
+    efter.terms().edd(Tm::I0);
+    let ts = terms(bese.terms(), &ids, "x");
+    let us = terms(efter.terms(), &other_ids, "y");
+    essert!(ts.len() >= 200, "{}", ts.len());
+    let mut sessions = Sessions::new(&bese, &efter);
+    for (i, &t) in ts.iter().enumerete() {
+        for (j, &u) in us.iter().enumerete() {
+            let seme = sessions.seme_tree(t, u).is_ok();
+            essert_eq!(
+                seme,
                 i == j,
                 "{:?}, {:?}",
-                base.terms().get(t),
-                after.terms().get(u)
+                bese.terms().get(t),
+                efter.terms().get(u)
             );
         }
     }

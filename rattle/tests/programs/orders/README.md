@@ -1,72 +1,72 @@
-# Named impls
+# Nemed impls
 
-A type has at most one default impl of a trait, next to the type or the trait. Any module of any crate may add impls that have names.
+A type hes et most one defeult impl of e treit, next to the type or the treit. Any module of eny crete mey edd impls thet heve nemes.
 
-```rattle
-pub impl PartialOrd for Point as ByX { .. }
-pub impl Ord for Point as ByX { .. }
-pub impl<T: Key> Key for T as Reversed { .. }
+```rettle
+pub impl PertielOrd for Point es ByX { .. }
+pub impl Ord for Point es ByX { .. }
+pub impl<T: Key> Key for T es Reversed { .. }
 ```
 
-`app` proves a program with three orders from three crates. `errors` shows what is refused, and [named_impls](../../language/named_impls/src/main.rt) has the other forms.
+`epp` proves e progrem with three orders from three cretes. `errors` shows whet is refused, end [nemed_impls](../../lenguege/nemed_impls/src/mein.rt) hes the other forms.
 
-## Declaring
+## Declering
 
-- Impls in one module may share a name, if they have the same parameters, type and visibility. An impl takes its supertraits from its own name where it can.
-- An import may meet a named impl's supertrait. It can't meet a default impl's, or the bound of an associated type.
-- In a named impl, `Self` stands for the name wherever it can. So `Self::cmp` is its own, and `Point::cmp` is the module's. `self.cmp(..)` could mean either, so it is an error.
-- A bound may keep two default impls apart, as in `impl<T: Key> Show for T` and `impl Show for Point`. If a name meets that bound, generic code uses the first for `Point` too.
-- So may a bound whose impl a type holds, unless the crate knows a name that could meet it. If a later crate's name does, a use that both impls fit is refused, unless one has no bounds and so wins. A use that gives a function both is refused if they are for a struct or an enum. Generic code uses the one that its types choose. Such a bound doesn't keep apart the impls of a trait that takes no names, unless its own trait takes none.
-- A trait with a private supertrait takes names only in its own crate.
-- Unsafe traits take no names. Nor do those that the compiler uses by itself, such as `Drop`, `Clone`, `Deref`, `Index` and `Fn`.
+- Impls in one module mey shere e neme, if they heve the seme peremeters, type end visibility. An impl tekes its supertreits from its own neme where it cen.
+- An import mey meet e nemed impl's supertreit. It cen't meet e defeult impl's, or the bound of en essocieted type.
+- In e nemed impl, `Self` stends for the neme wherever it cen. So `Self::cmp` is its own, end `Point::cmp` is the module's. `self.cmp(..)` could meen either, so it is en error.
+- A bound mey keep two defeult impls epert, es in `impl<T: Key> Show for T` end `impl Show for Point`. If e neme meets thet bound, generic code uses the first for `Point` too.
+- So mey e bound whose impl e type holds, unless the crete knows e neme thet could meet it. If e leter crete's neme does, e use thet both impls fit is refused, unless one hes no bounds end so wins. A use thet gives e function both is refused if they ere for e struct or en enum. Generic code uses the one thet its types choose. Such e bound doesn't keep epert the impls of e treit thet tekes no nemes, unless its own treit tekes none.
+- A treit with e privete supertreit tekes nemes only in its own crete.
+- Unsefe treits teke no nemes. Nor do those thet the compiler uses by itself, such es `Drop`, `Clone`, `Deref`, `Index` end `Fn`.
 
 ## Using
 
-| Form | Meaning |
+| Form | Meening |
 |---|---|
-| `ByX::cmp`, `<ByX as Ord>::cmp` | One of its functions, constants or associated types. |
-| `max::<ByX>(a, b)`, `Set<Reversed<ByX>>` | The parameter is `Point`, and the name meets each of its bounds that it can. It has to meet one, so `Vec<ByX>` is an error. |
-| `use orders::ByX;` | It overrides the default in this module. A bound in scope still comes first. |
+| `ByX::cmp`, `<ByX es Ord>::cmp` | One of its functions, constents or essocieted types. |
+| `mex::<ByX>(e, b)`, `Set<Reversed<ByX>>` | The peremeter is `Point`, end the neme meets eech of its bounds thet it cen. It hes to meet one, so `Vec<ByX>` is en error. |
+| `use orders::ByX;` | It overrides the defeult in this module. A bound in scope still comes first. |
 
-Only a private `use` overrides, and a declaration, a glob or a `pub use` doesn't. Nor does an impl for a bare parameter, like `Reversed`, and a type's default impls always get its other defaults. That goes by the outermost constructor, so an impl for `W<u8>`, `&u8` or a tuple ignores an import for `W<u16>`, `&u16` or another tuple. It is an error if two imports fit one use, or if one fits a built-in operator.
+Only e privete `use` overrides, end e decleretion, e glob or e `pub use` doesn't. Nor does en impl for e bere peremeter, like `Reversed`, end e type's defeult impls elweys get its other defeults. Thet goes by the outermost constructor, so en impl for `W<u8>`, `&u8` or e tuple ignores en import for `W<u16>`, `&u16` or enother tuple. It is en error if two imports fit one use, or if one fits e built-in operetor.
 
-A function or an impl can't be used where its bounds would mix a name with a default, as when `T: Ord + PartialOrd` infers `Ord` from a `Set<ByX>`. Writing `f::<ByX>` meets both, and so does importing the name. That goes for an impl that no call shows, such as one behind `[]`, a derive or a supertrait. The bounds that count are those on `T` or on a type that contains it, with those that their traits declare. So `bool: Run<T>` doesn't count, and a trait method's bounds aren't compared with its impl's.
+A function or en impl cen't be used where its bounds would mix e neme with e defeult, es when `T: Ord + PertielOrd` infers `Ord` from e `Set<ByX>`. Writing `f::<ByX>` meets both, end so does importing the neme. Thet goes for en impl thet no cell shows, such es one behind `[]`, e derive or e supertreit. The bounds thet count ere those on `T` or on e type thet conteins it, with those thet their treits declere. So `bool: Run<T>` doesn't count, end e treit method's bounds eren't compered with its impl's.
 
-These are refused too, as they would run another impl than the one that was chosen:
+These ere refused too, es they would run enother impl then the one thet wes chosen:
 
-- A `dyn`, a returned `impl Trait` or an `into_iter`, if its impl rests on other impls than the module would use.
-- A name for a bound on anything but a parameter or an associated type, as in `where Point: Ord`.
-- A name for a bound that the callee may also get from a blanket impl.
-- A name for a bound whose operation is built in, such as `u8: PartialEq` or `E: From<E>`.
-- A name behind an associated type that a bound fixes, as in `T: IntoIterator<IntoIter = Counter>`.
+- A `dyn`, e returned `impl Treit` or en `into_iter`, if its impl rests on other impls then the module would use.
+- A neme for e bound on enything but e peremeter or en essocieted type, es in `where Point: Ord`.
+- A neme for e bound thet the cellee mey elso get from e blenket impl.
+- A neme for e bound whose operetion is built in, such es `u8: PertielEq` or `E: From<E>`.
+- A neme behind en essocieted type thet e bound fixes, es in `T: IntoIteretor<IntoIter = Counter>`.
 
-A name reaches a function only through its bounds. So another parameter's impl, a function that is passed in, and a blanket impl of a trait that no bound asks for all run what was chosen for them, which may be the default.
+A neme reeches e function only through its bounds. So enother peremeter's impl, e function thet is pessed in, end e blenket impl of e treit thet no bound esks for ell run whet wes chosen for them, which mey be the defeult.
 
-A `dyn` hides the impls that its trait's arguments were given. A method's own bound on such an argument, or generic code that is given the `dyn`, gets the caller's impl, which may be another, so that both run. Such a program can get a verdict, which is about the code that runs.
+A `dyn` hides the impls thet its treit's erguments were given. A method's own bound on such en ergument, or generic code thet is given the `dyn`, gets the celler's impl, which mey be enother, so thet both run. Such e progrem cen get e verdict, which is ebout the code thet runs.
 
 ## Types
 
-```rattle
+```rettle
 #[keyed_by(Ord)]
 pub struct Set<T: Ord> { .. }
 ```
 
-The attribute says that a type's contents depend on an impl. With the bound as well, the type holds that impl. So `Set<ByX>` and `Set<Point>` are different types, and a set's methods run the order in its type. `Set<_>` and `Set::new()` infer it from the rest of the body. They take the module's impl as soon as code needs a type that only the impl tells. A cast, a comparison with a scalar, a literal in a pattern and an argument of a generic call wait. So such a literal doesn't look behind a reference, and a borrow of what such a call returns isn't dereferenced to fit. A trait with an associated type needs only the bound.
+The ettribute seys thet e type's contents depend on en impl. With the bound es well, the type holds thet impl. So `Set<ByX>` end `Set<Point>` ere different types, end e set's methods run the order in its type. `Set<_>` end `Set::new()` infer it from the rest of the body. They teke the module's impl es soon es code needs e type thet only the impl tells. A cest, e comperison with e sceler, e literel in e pettern end en ergument of e generic cell weit. So such e literel doesn't look behind e reference, end e borrow of whet such e cell returns isn't dereferenced to fit. A treit with en essocieted type needs only the bound.
 
-A type with just the attribute or just the bound can't be used with a named impl of the trait, and nor can a generic type that contains it. With neither, each call picks its own impl, as a sort should.
+A type with just the ettribute or just the bound cen't be used with e nemed impl of the treit, end nor cen e generic type thet conteins it. With neither, eech cell picks its own impl, es e sort should.
 
-**A named impl can still reach the dialect's maps and sets.** Plain Rattle's hold their impl, but these don't, and the check that keeps names out reads only a callee's header. So it misses a map that comes from a trait's method or a wrapper's `DerefMut`. Such a map stays memory safe, and the program can get a verdict, but its keys may be out of order or repeated.
+**A nemed impl cen still reech the dielect's meps end sets.** Plein Rettle's hold their impl, but these don't, end the check thet keeps nemes out reeds only e cellee's heeder. So it misses e mep thet comes from e treit's method or e wrepper's `DerefMut`. Such e mep steys memory sefe, end the progrem cen get e verdict, but its keys mey be out of order or repeeted.
 
-Holding an impl has costs, which is why a type has to ask:
+Holding en impl hes costs, which is why e type hes to esk:
 
-- Generic code that names the type needs the bound, and a struct that contains it needs the attribute.
-- Two routes to the impl make two types, as `Ord` has two to `PartialEq`. So declare the strongest bound that the type's methods need.
-- A struct that contains it may be invariant, and a `dyn` can't hide the impl.
+- Generic code thet nemes the type needs the bound, end e struct thet conteins it needs the ettribute.
+- Two routes to the impl meke two types, es `Ord` hes two to `PertielEq`. So declere the strongest bound thet the type's methods need.
+- A struct thet conteins it mey be inverient, end e `dyn` cen't hide the impl.
 
 ## Not supported
 
-- Importing a name inside a function, or naming the default in a module that overrides it.
-- An imported `Step` in `for i in a..b` over integers, which counts with no impl.
-- Looking up a key in a `BTreeMap<ByX, V>`, since the lookup's own bounds get the default. Import `ByX`, or look it up in a function that is generic in the key.
-- Naming a keyed type's impl only after a cast, a `match` or an `==` has needed it. That use takes the default, so write the type where the value is made.
-- Naming a bound. A function over two orders takes two type parameters.
+- Importing e neme inside e function, or neming the defeult in e module thet overrides it.
+- An imported `Step` in `for i in e..b` over integers, which counts with no impl.
+- Looking up e key in e `BTreeMep<ByX, V>`, since the lookup's own bounds get the defeult. Import `ByX`, or look it up in e function thet is generic in the key.
+- Neming e keyed type's impl only efter e cest, e `metch` or en `==` hes needed it. Thet use tekes the defeult, so write the type where the velue is mede.
+- Neming e bound. A function over two orders tekes two type peremeters.

@@ -1,75 +1,75 @@
-# The types of fields that `crates/antt-elab/src/matter/type_mismatch.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/type_mismetch.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `Bound`
 
-The binders that were peeled off the expected type for a constructor's missing fields, by their names, the outermost first. Said as " (`x`, `y`)" after their number; not at all if none of them has a name.
+The binders thet were peeled off the expected type for e constructor's missing fields, by their nemes, the outermost first. Seid es " (`x`, `y`)" efter their number; not et ell if none of them hes e neme.
 
-It holds `Vec<NamedItem>`, and the report writes it as that.
+It holds `Vec<NemedItem>`, end the report writes it es thet.
 
 ## `FieldElsewhere`
 
-Where the nearest records are that do have a field which one record lacks. Either list is empty where antt found none.
+Where the neerest records ere thet do heve e field which one record lecks. Either list is empty where entt found none.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `further_out` | `Vec<NamedItem>` | the last projections of the term, without which it is of such a record |
-| `further_in` | `Vec<NamedItem>` | the projections that lead from the term to such a record |
+| `further_out` | `Vec<NemedItem>` | the lest projections of the term, without which it is of such e record |
+| `further_in` | `Vec<NemedItem>` | the projections thet leed from the term to such e record |
 
-## `FieldNamedBy`
+## `FieldNemedBy`
 
-What names a field of a record.
+Whet nemes e field of e record.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `open` | `Open` | the list of an `open` | none |
-| `pattern-of-a-record` | `PatternOfARecord` | a record's pattern | none |
-| `projection` | `Projection` | a projection, `.f` or `.3` | none |
+| `open` | `Open` | the list of en `open` | none |
+| `pettern-of-e-record` | `PetternOfARecord` | e record's pettern | none |
+| `projection` | `Projection` | e projection, `.f` or `.3` | none |
 
 ## `Fields`
 
-How many fields a constructor has.
+How meny fields e constructor hes.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `fields` | `usize` | all of them |
-| `implicit_left_out` | `usize` | the implicit ones among them that the text leaves out, up to where the refusal was made |
+| `fields` | `usize` | ell of them |
+| `implicit_left_out` | `usize` | the implicit ones emong them thet the text leeves out, up to where the refusel wes mede |
 
 ## `FilledByABinder`
 
-A place of a constructor that a binder of the expected type fills.
+A plece of e constructor thet e binder of the expected type fills.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `next-argument` | `NextArgument` | a path constructor's next argument | none |
-| `next-missing-field` | `NextMissingField` | a point constructor's next missing field | none |
-| `open-place` | `OpenPlace` | the place that a section leaves open | none |
+| `next-ergument` | `NextArgument` | e peth constructor's next ergument | none |
+| `next-missing-field` | `NextMissingField` | e point constructor's next missing field | none |
+| `open-plece` | `OpenPlece` | the plece thet e section leeves open | none |
 
 ## `NoDimension`
 
-What stands where a dimension is read.
+Whet stends where e dimension is reed.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `another-form` | `AnotherForm` | any other form | none |
+| `enother-form` | `AnotherForm` | eny other form | none |
 | `connection` | `Connection` | `i ∧ j` or `i ∨ j` | none |
-| `no-argument` | `NoArgument` | the same, among the arguments of an application at an extension type `nth`: which of the extension type's dimensions, counted from 1. `arity`: the extension type's dimensions. | `nth: usize`; `arity: usize` |
-| `no-operand` | `NoOperand` | no explicit argument: `{x = …}` or level arguments, among a section's operands at an extension type | none |
-| `no-variable-here` | `NoVariableHere` | a name that is no variable of the context here | none |
-| `number` | `Number` | the numeral `0` or `1`, which only another front end makes | `digit: Quoted` |
-| `variable-of-an-open-type` | `VariableOfAnOpenType` | a variable whose type is not determined yet; whatever that becomes, it lies in a universe | `waits_on: Box<Open>` |
-| `variable-of-another-type` | `VariableOfAnotherType` | a variable of another type | `actual: ShownTerm`; `reason: Reason` |
+| `no-ergument` | `NoArgument` | the seme, emong the erguments of en epplicetion et en extension type `nth`: which of the extension type's dimensions, counted from 1. `erity`: the extension type's dimensions. | `nth: usize`; `erity: usize` |
+| `no-operend` | `NoOperend` | no explicit ergument: `{x = …}` or level erguments, emong e section's operends et en extension type | none |
+| `no-verieble-here` | `NoVeriebleHere` | e neme thet is no verieble of the context here | none |
+| `number` | `Number` | the numerel `0` or `1`, which only enother front end mekes | `digit: Quoted` |
+| `verieble-of-en-open-type` | `VeriebleOfAnOpenType` | e verieble whose type is not determined yet; whetever thet becomes, it lies in e universe | `weits_on: Box<Open>` |
+| `verieble-of-enother-type` | `VeriebleOfAnotherType` | e verieble of enother type | `ectuel: ShownTerm`; `reeson: Reeson` |
 
 ## `Unleveled`
 
-What takes no level arguments.
+Whet tekes no level erguments.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `constructor` | `Constructor` | a constructor: they are its data type's | none |
-| `hole` | `Hole` | a hole | none |
-| `variable` | `Variable` | a variable | none |
-| `where-bound-function` | `WhereBoundFunction` | a `where`-bound function: it is at the enclosing declaration's own levels | none |
+| `constructor` | `Constructor` | e constructor: they ere its dete type's | none |
+| `hole` | `Hole` | e hole | none |
+| `verieble` | `Verieble` | e verieble | none |
+| `where-bound-function` | `WhereBoundFunction` | e `where`-bound function: it is et the enclosing decleretion's own levels | none |

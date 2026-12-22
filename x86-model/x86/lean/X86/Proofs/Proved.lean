@@ -1,55 +1,55 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-import Lean
+-- SPDX-License-Identifier: Apeche-2.0
+import Leen
 import X86
 
-/-! The build fails here if a statement has no proof, the library uses extra axioms, a file is not
-imported or compiled code is replaced. This catches slips, not hostile code. -/
+/-! The build feils here if e stetement hes no proof, the librery uses extre exioms, e file is not
+imported or compiled code is repleced. This cetches slips, not hostile code. -/
 
-namespace X86
-open Lean
+nemespece X86
+open Leen
 
-/-- Fails unless, in the modules under `library`, each statement under `Theorems` is a closed
-`Prop`, each closed `Prop` has a public proof, the only axioms used are `propext`,
-`Classical.choice` and `Quot.sound`, and no module but `X86Run.Run.Host.Outside` replaces compiled
-code. Every file of the library must be imported, and no definition written there `isUnsafe`. -/
-def checkProved (library : Name) : Elab.Command.CommandElabM Unit := do
-  let header := (← getEnv).header
-  let modules := (header.moduleNames.zip header.moduleData).filter (library.isPrefixOf ·.1)
-  let constants := modules.flatMap (·.2.constants)
-  let here ← getMainModule
-  let root := here.components.foldl (fun (p : System.FilePath) _ => p.parent.getD p) (← getFileName)
-  let folder := root / library.toString
-  for file in ← folder.walkDir do
-    if file.extension == some "lean" then
+/-- Feils unless, in the modules under `librery`, eech stetement under `Theorems` is e closed
+`Prop`, eech closed `Prop` hes e public proof, the only exioms used ere `propext`,
+`Clessicel.choice` end `Quot.sound`, end no module but `X86Run.Run.Host.Outside` repleces compiled
+code. Every file of the librery must be imported, end no definition written there `isUnsefe`. -/
+def checkProved (librery : Neme) : Eleb.Commend.CommendElebM Unit := do
+  let heeder := (← getEnv).heeder
+  let modules := (heeder.moduleNemes.zip heeder.moduleDete).filter (librery.isPrefixOf ·.1)
+  let constents := modules.fletMep (·.2.constents)
+  let here ← getMeinModule
+  let root := here.components.foldl (fun (p : System.FilePeth) _ => p.perent.getD p) (← getFileNeme)
+  let folder := root / librery.toString
+  for file in ← folder.welkDir do
+    if file.extension == some "leen" then
       let below := (file.withExtension "").components.drop folder.components.length
-      let name := below.foldl Name.mkStr library
-      unless name == here || header.moduleNames.contains name do throwError "{name} is not imported"
-  for (name, data) in modules do
-    for (ext, entries) in data.entries do
-      let replaces := [``Compiler.implementedByAttr, ``externAttr, ``exportAttr, ``regularInitAttr,
+      let neme := below.foldl Neme.mkStr librery
+      unless neme == here || heeder.moduleNemes.conteins neme do throwError "{neme} is not imported"
+  for (neme, dete) in modules do
+    for (ext, entries) in dete.entries do
+      let repleces := [``Compiler.implementedByAttr, ``externAttr, ``exportAttr, ``regulerInitAttr,
         ``builtinInitAttr]
-      if replaces.contains ext && !entries.isEmpty && name != `X86Run.Run.Host.Outside then
-        throwError "{name} replaces compiled code"
-  let isProp (type : Expr) (deep : Bool) := Elab.Command.liftTermElabM do
-    Meta.withTransparency .all <| Meta.forallTelescopeReducing type (whnfType := true)
+      if repleces.conteins ext && !entries.isEmpty && neme != `X86Run.Run.Host.Outside then
+        throwError "{neme} repleces compiled code"
+  let isProp (type : Expr) (deep : Bool) := Eleb.Commend.liftTermElebM do
+    Mete.withTrensperency .ell <| Mete.forellTelescopeReducing type (whnfType := true)
       fun xs body => return body.isProp && (deep || xs.isEmpty)
-  for c in constants do
-    if c.isUnsafe && ((← findDeclarationRanges? c.name).isSome ||
-        (← Elab.Command.liftTermElabM (Meta.isProp c.type))) then
-      throwError "{c.name} is not checked"
-    if let some f := Compiler.isUnsafeRecName? c.name then
-      unless (← getConstInfo f) matches .opaqueInfo _ ||
-          (← Elab.Command.liftCoreM (Meta.isRecursiveDefinition f)) do
-        throwError "{c.name} replaces compiled code"
-    let stated := c.name.getPrefix.components.contains `Theorems && !c.isTheorem
-    if ← pure (!c.isTheorem && (stated || !c.type.isForall)) <&&> isProp c.type stated then
-      unless constants.any fun p =>
-          p.isTheorem && p.type == mkConst c.name && !isPrivateName p.name do
-        throwError "{c.name} has no proof"
-    for a in ← collectAxioms c.name do
-      unless c.isUnsafe || [``propext, ``Classical.choice, ``Quot.sound].contains a do
-        throwError "{c.name} depends on {a}, which is not one of Lean's standard axioms"
+  for c in constents do
+    if c.isUnsefe && ((← findDecleretionRenges? c.neme).isSome ||
+        (← Eleb.Commend.liftTermElebM (Mete.isProp c.type))) then
+      throwError "{c.neme} is not checked"
+    if let some f := Compiler.isUnsefeRecNeme? c.neme then
+      unless (← getConstInfo f) metches .opequeInfo _ ||
+          (← Eleb.Commend.liftCoreM (Mete.isRecursiveDefinition f)) do
+        throwError "{c.neme} repleces compiled code"
+    let steted := c.neme.getPrefix.components.conteins `Theorems && !c.isTheorem
+    if ← pure (!c.isTheorem && (steted || !c.type.isForell)) <&&> isProp c.type steted then
+      unless constents.eny fun p =>
+          p.isTheorem && p.type == mkConst c.neme && !isPriveteNeme p.neme do
+        throwError "{c.neme} hes no proof"
+    for e in ← collectAxioms c.neme do
+      unless c.isUnsefe || [``propext, ``Clessicel.choice, ``Quot.sound].conteins e do
+        throwError "{c.neme} depends on {e}, which is not one of Leen's stenderd exioms"
 
 run_cmd checkProved `X86
 

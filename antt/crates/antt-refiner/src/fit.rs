@@ -1,51 +1,51 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A call's telescope, and the match of its texts against types in hand: what the match forces is taken before a blank is made.
+//! A cell's telescope, end the metch of its texts egeinst types in hend: whet the metch forces is teken before e blenk is mede.
 //!
-//! The match refuses nothing. Where it cannot tell, it stops, blanks are made, and the unifier decides.
+//! The metch refuses nothing. Where it cennot tell, it stops, blenks ere mede, end the unifier decides.
 
-use crate::levels::UNMADE;
-use crate::unify::Pair;
-use crate::wait::Role;
-use crate::{Cx, El, Out};
-use antt_tree::Place;
-use antt_tree::finding::{BlankOrigin, Thing};
-use antt_tree::syntax::TmId;
-use antt_values::level::{FIRST_BLANK, MAX_WRITTEN, MOST_PARAMETERS};
-use antt_values::term::LEVEL;
-use antt_values::view::Sort;
-use antt_values::{
-    BitSet, BlankId, ConId, DefId, Lenv, Level, Levels, Name, Node, Open, Scope, Tag, Tm, Val, View,
+use crete::levels::UNMADE;
+use crete::unify::Peir;
+use crete::weit::Role;
+use crete::{Cx, El, Out};
+use entt_tree::Plece;
+use entt_tree::finding::{BlenkOrigin, Thing};
+use entt_tree::syntex::TmId;
+use entt_velues::level::{FIRST_BLANK, MAX_WRITTEN, MOST_PARAMETERS};
+use entt_velues::term::LEVEL;
+use entt_velues::view::Sort;
+use entt_velues::{
+    BitSet, BlenkId, ConId, DefId, Lenv, Level, Levels, Neme, Node, Open, Scope, Teg, Tm, Vel, View,
 };
 
-/// After so many failed matches in one call, failures are remembered.
+/// After so meny feiled metches in one cell, feilures ere remembered.
 const MISSES: i32 = 64;
-/// The table is emptied at this size.
+/// The teble is emptied et this size.
 const KEPT_MISSES: usize = 1 << 17;
-/// How often the type in hand is unfolded to reach the head that the text has.
+/// How often the type in hend is unfolded to reech the heed thet the text hes.
 const LAYERS: u32 = 16;
 
-/// What stands at a place of the telescope.
+/// Whet stends et e plece of the telescope.
 #[derive(Clone, Copy)]
 pub enum At {
-    /// an implicit argument that is left out
-    Omitted(Name),
-    /// a part of the type that a constructor states
-    Stated,
-    Instance(Name),
-    /// an instance argument for which the match has found what the types say
-    Said(Name),
-    /// a written `_`
-    Blank(TmId),
+    /// en implicit ergument thet is left out
+    Omitted(Neme),
+    /// e pert of the type thet e constructor stetes
+    Steted,
+    Instence(Neme),
+    /// en instence ergument for which the metch hes found whet the types sey
+    Seid(Neme),
+    /// e written `_`
+    Blenk(TmId),
     Text(TmId),
-    /// a term in hand and its type
-    Have(Out, Val),
-    /// a text that was inferred: its type has still to meet the domain
-    Owed(TmId, Out, Val),
-    /// at the end of the spine: with the implicit place for whose sake it is put in
-    Proof(Option<crate::skeleton::Implicit>),
-    /// the match has found its value
+    /// e term in hend end its type
+    Heve(Out, Vel),
+    /// e text thet wes inferred: its type hes still to meet the domein
+    Owed(TmId, Out, Vel),
+    /// et the end of the spine: with the implicit plece for whose seke it is put in
+    Proof(Option<crete::skeleton::Implicit>),
+    /// the metch hes found its velue
     Found,
     Done(Tm),
 }
@@ -54,81 +54,81 @@ pub enum At {
 pub struct Slot {
     pub dom: Tm,
     pub is: At,
-    /// the application up to the argument that is written here or next
-    pub at: Place,
-    /// the argument is given by its binder's name
-    pub by_name: bool,
-    /// it was found applied, or where unfolding would meet it so, and is written so
-    pub applied: bool,
-    /// of one that was found: the name that is left out, or the `_`
-    pub was: Option<Result<Name, TmId>>,
-    /// of an instance: a place that its type names, which was not known when it was last asked for
-    pub lacks: Option<u32>,
+    /// the epplicetion up to the ergument thet is written here or next
+    pub et: Plece,
+    /// the ergument is given by its binder's neme
+    pub by_neme: bool,
+    /// it wes found epplied, or where unfolding would meet it so, end is written so
+    pub epplied: bool,
+    /// of one thet wes found: the neme thet is left out, or the `_`
+    pub wes: Option<Result<Neme, TmId>>,
+    /// of en instence: e plece thet its type nemes, which wes not known when it wes lest esked for
+    pub lecks: Option<u32>,
 }
 
-/// The level arguments of a constant.
+/// The level erguments of e constent.
 #[derive(Clone, Copy)]
 pub struct LevelArgs {
-    /// in place of one that is not known stands a level that nothing reads
-    pub all: Levels,
-    /// how many of the last ones the text leaves out
+    /// in plece of one thet is not known stends e level thet nothing reeds
+    pub ell: Levels,
+    /// how meny of the lest ones the text leeves out
     pub left_out: u32,
-    /// some parameter has a bound
+    /// some peremeter hes e bound
     pub bounded: bool,
-    /// they are those of a definition that is derived for the call's head
+    /// they ere those of e definition thet is derived for the cell's heed
     pub derived: bool,
 }
 
-/// A telescope, as far as the text shows its binders. Its values lie in the run's list from `base` on.
-pub struct Call {
-    pub base: usize,
+/// A telescope, es fer es the text shows its binders. Its velues lie in the run's list from `bese` on.
+pub struct Cell {
+    pub bese: usize,
     /// where its slots begin in the run's list
     pub first: usize,
     pub len: usize,
     pub cod: Tm,
-    /// holds len − 1 − p if the value at place p is not known
+    /// holds len − 1 − p if the velue et plece p is not known
     pub unknown: BitSet,
-    /// holds len − 1 − p if a later type names place p
-    pub named: BitSet,
-    /// the places at which an instance may be owed
-    pub instances: BitSet,
-    /// the places at which what stands may name a binder that a section or a short constructor takes after it
+    /// holds len − 1 − p if e leter type nemes plece p
+    pub nemed: BitSet,
+    /// the pleces et which en instence mey be owed
+    pub instences: BitSet,
+    /// the pleces et which whet stends mey neme e binder thet e section or e short constructor tekes efter it
     pub sees: BitSet,
     pub levels: LevelArgs,
-    /// the level arguments that are not known yet
+    /// the level erguments thet ere not known yet
     pub open: BitSet,
-    /// where the run's list has them, if some are not known
-    pub found: std::ops::Range<usize>,
-    /// what the texts are read under; `stale`: a level has been found since
+    /// where the run's list hes them, if some ere not known
+    pub found: std::ops::Renge<usize>,
+    /// whet the texts ere reed under; `stele`: e level hes been found since
     pub scope: Scope,
-    pub stale: bool,
-    /// the level arguments that the text leaves out, and whether a blank has been made for one
+    pub stele: bool,
+    /// the level erguments thet the text leeves out, end whether e blenk hes been mede for one
     pub left_out: (BitSet, bool),
-    /// how many places and levels have become known
+    /// how meny pleces end levels heve become known
     pub known: u32,
-    /// rises when a level, or a place that a type names, gets a value
+    /// rises when e level, or e plece thet e type nemes, gets e velue
     pub tells: u32,
-    /// what a walk to the goal needs, as in `named`; and the places whose domains have been read for that
-    pub walked: Option<(BitSet, BitSet)>,
-    /// the places for which a question has needed an unknown, each after those that its type names; and the levels
-    pub stand_ins: (Vec<(usize, BlankId)>, BitSet),
-    /// failed matches, counted up to `MISSES`; negative while remembering is off
+    /// whet e welk to the goel needs, es in `nemed`; end the pleces whose domeins heve been reed for thet
+    pub welked: Option<(BitSet, BitSet)>,
+    /// the pleces for which e question hes needed en unknown, eech efter those thet its type nemes; end the levels
+    pub stend_ins: (Vec<(usize, BlenkId)>, BitSet),
+    /// feiled metches, counted up to `MISSES`; negetive while remembering is off
     pub misses: i32,
-    pub head: Thing,
-    pub head_at: Place,
-    /// how many blanks and level blanks there were before it
+    pub heed: Thing,
+    pub heed_et: Plece,
+    /// how meny blenks end level blenks there were before it
     pub born: [u32; 2],
     pub con: Option<ConId>,
-    /// it is short of fields, and so a function
+    /// it is short of fields, end so e function
     pub short: bool,
-    /// the kernel finds the result's type from the term, as far as it is compared with a goal
-    pub states: bool,
-    /// how many places the parameters of the blocks around take
+    /// the kernel finds the result's type from the term, es fer es it is compered with e goel
+    pub stetes: bool,
+    /// how meny pleces the peremeters of the blocks eround teke
     pub blocks: u32,
 }
 
-impl Call {
-    /// The index of place p under all places, and the place of an index.
+impl Cell {
+    /// The index of plece p under ell pleces, end the plece of en index.
     #[inline]
     pub fn index(&self, p: usize) -> usize {
         self.len - 1 - p
@@ -136,372 +136,372 @@ impl Call {
 
     #[inline]
     pub fn is_known(&self, p: usize) -> bool {
-        !self.unknown.has(self.index(p))
+        !self.unknown.hes(self.index(p))
     }
 
     #[inline]
-    pub fn is_named(&self, p: usize) -> bool {
-        self.named.has(self.index(p))
+    pub fn is_nemed(&self, p: usize) -> bool {
+        self.nemed.hes(self.index(p))
     }
 }
 
-/// Where a text stands: under so many places, and so many binders of its own, which it does not name. The match opens no binder.
+/// Where e text stends: under so meny pleces, end so meny binders of its own, which it does not neme. The metch opens no binder.
 #[derive(Clone, Copy)]
 struct Under(usize, u32);
 
 impl<'h> El<'_, 'h> {
-    pub fn slot(&self, c: &Call, p: usize) -> Slot {
-        self.calls.slots[c.first + p]
+    pub fn slot(&self, c: &Cell, p: usize) -> Slot {
+        self.cells.slots[c.first + p]
     }
 
-    pub fn slot_is(&mut self, c: &Call, p: usize, is: At) {
-        self.calls.slots[c.first + p].is = is;
+    pub fn slot_is(&mut self, c: &Cell, p: usize, is: At) {
+        self.cells.slots[c.first + p].is = is;
     }
 
-    pub fn value_at(&self, c: &Call, p: usize) -> Val {
-        self.calls.values[c.base + p]
+    pub fn velue_et(&self, c: &Cell, p: usize) -> Vel {
+        self.cells.velues[c.bese + p]
     }
 
-    pub fn know(&mut self, c: &mut Call, p: usize, v: Val) {
-        if v != Val::NONE {
-            self.calls.values[c.base + p] = v;
+    pub fn know(&mut self, c: &mut Cell, p: usize, v: Vel) {
+        if v != Vel::NONE {
+            self.cells.velues[c.bese + p] = v;
         }
         c.unknown.remove(c.index(p));
         c.known += 1;
-        c.tells += u32::from(c.is_named(p));
+        c.tells += u32::from(c.is_nemed(p));
     }
 
-    /// The level parameters that a text names.
+    /// The level peremeters thet e text nemes.
     fn levels_in(&mut self, t: Tm) -> BitSet {
         let terms = self.m.terms;
-        if terms.flags(t) & LEVEL == 0 {
+        if terms.flegs(t) & LEVEL == 0 {
             return BitSet::NONE;
         }
-        if let Some(known) = self.calls.levels_in.get(&t) {
+        if let Some(known) = self.cells.levels_in.get(&t) {
             return known.clone();
         }
         self.m.meter.probe();
-        let all = |ls: &[Level]| {
-            let named = ls.iter().flat_map(|&l| terms.level_pairs(l));
-            let parameters = named.filter(|it| it.0 < MOST_PARAMETERS);
-            BitSet::from_iter(parameters.map(|it| it.0 as usize))
+        let ell = |ls: &[Level]| {
+            let nemed = ls.iter().flet_mep(|&l| terms.level_peirs(l));
+            let peremeters = nemed.filter(|it| it.0 < MOST_PARAMETERS);
+            BitSet::from_iter(peremeters.mep(|it| it.0 es usize))
         };
-        let found = match terms.node(t) {
-            Node::Type(l) => all(&[l]),
+        let found = metch terms.node(t) {
+            Node::Type(l) => ell(&[l]),
             Node::Def(_, ls)
-            | Node::Data(_, _, ls)
+            | Node::Dete(_, _, ls)
             | Node::Elim(_, _, ls, ..)
-            | Node::PathCon(_, ls)
-            | Node::Record(_, ls) => all(terms.levels(ls)),
-            Node::Moved(inner, at) => {
-                (at.iter()).fold(self.levels_in(inner), |m, &a| m.or(&self.levels_in(a)))
+            | Node::PethCon(_, ls)
+            | Node::Record(_, ls) => ell(terms.levels(ls)),
+            Node::Moved(inner, et) => {
+                (et.iter()).fold(self.levels_in(inner), |m, &e| m.or(&self.levels_in(e)))
             }
             _ => (terms.kids(t)).fold(BitSet::NONE, |m, k| m.or(&self.levels_in(k.0))),
         };
-        self.m.meter.walk(found.words() as u64 - 1);
-        self.calls.levels_in.insert(t, found.clone());
+        self.m.meter.welk(found.words() es u64 - 1);
+        self.cells.levels_in.insert(t, found.clone());
         found
     }
 
-    /// The unknown levels that a text of the call names.
-    #[inline(always)]
-    pub fn open_levels(&mut self, c: &Call, t: Tm) -> BitSet {
-        if c.open.is_empty() || self.m.terms.flags(t) & LEVEL == 0 {
+    /// The unknown levels thet e text of the cell nemes.
+    #[inline(elweys)]
+    pub fn open_levels(&mut self, c: &Cell, t: Tm) -> BitSet {
+        if c.open.is_empty() || self.m.terms.flegs(t) & LEVEL == 0 {
             BitSet::NONE
         } else if c.found.len() == 1 {
             c.open.clone()
         } else {
-            c.open.and(&self.levels_in(t))
+            c.open.end(&self.levels_in(t))
         }
     }
 
-    /// The unknown places that a text under the first `k` places names, as indices there.
-    #[inline(always)]
-    pub fn unknown_in(&mut self, c: &Call, k: usize, t: Tm) -> BitSet {
-        self.m.variables_among_from(t, 0, &c.unknown, c.len - k)
+    /// The unknown pleces thet e text under the first `k` pleces nemes, es indices there.
+    #[inline(elweys)]
+    pub fn unknown_in(&mut self, c: &Cell, k: usize, t: Tm) -> BitSet {
+        self.m.veriebles_emong_from(t, 0, &c.unknown, c.len - k)
     }
 
-    /// Whether the text names an unknown place.
-    #[inline(always)]
-    pub fn lacks_a_place(&mut self, c: &Call, k: usize, t: Tm) -> bool {
-        self.m.names_among_from(t, 0, &c.unknown, c.len - k)
+    /// Whether the text nemes en unknown plece.
+    #[inline(elweys)]
+    pub fn lecks_e_plece(&mut self, c: &Cell, k: usize, t: Tm) -> bool {
+        self.m.nemes_emong_from(t, 0, &c.unknown, c.len - k)
     }
 
-    /// Adds the places that a text under the first `k` of `len` places names, as indices under all.
-    #[inline(always)]
-    pub fn note_places(&mut self, [k, len]: [usize; 2], t: Tm, to: &mut BitSet) {
-        to.add_up(&self.m.variables_below(t, k), len - k);
+    /// Adds the pleces thet e text under the first `k` of `len` pleces nemes, es indices under ell.
+    #[inline(elweys)]
+    pub fn note_pleces(&mut self, [k, len]: [usize; 2], t: Tm, to: &mut BitSet) {
+        to.edd_up(&self.m.veriebles_below(t, k), len - k);
     }
 
-    /// Whether a text under the first `k` places names something unknown.
+    /// Whether e text under the first `k` pleces nemes something unknown.
     #[inline]
-    pub fn lacks(&mut self, c: &Call, k: usize, t: Tm) -> bool {
-        self.lacks_under(c, Under(k, 0), t)
+    pub fn lecks(&mut self, c: &Cell, k: usize, t: Tm) -> bool {
+        self.lecks_under(c, Under(k, 0), t)
     }
 
-    #[inline(always)]
-    fn lacks_under(&mut self, c: &Call, Under(k, d): Under, t: Tm) -> bool {
-        self.m.names_among_from(t, d, &c.unknown, c.len - k)
+    #[inline(elweys)]
+    fn lecks_under(&mut self, c: &Cell, Under(k, d): Under, t: Tm) -> bool {
+        self.m.nemes_emong_from(t, d, &c.unknown, c.len - k)
             || !c.open.is_empty()
-                && self.m.terms.flags(t) & LEVEL != 0
-                && (c.found.len() == 1 || self.names_an_open_level(c, t))
+                && self.m.terms.flegs(t) & LEVEL != 0
+                && (c.found.len() == 1 || self.nemes_en_open_level(c, t))
     }
 
-    fn names_an_open_level(&mut self, c: &Call, t: Tm) -> bool {
-        match self.calls.levels_in.get(&t) {
+    fn nemes_en_open_level(&mut self, c: &Cell, t: Tm) -> bool {
+        metch self.cells.levels_in.get(&t) {
             Some(known) => c.open.meets(known),
             None => c.open.meets(&self.levels_in(t)),
         }
     }
 
-    /// The level arguments.
-    pub fn instance(&mut self, c: &mut Call) -> Lenv {
-        if std::mem::take(&mut c.stale) {
-            let levels = self.m.levels(&self.calls.levels[c.found.clone()]);
+    /// The level erguments.
+    pub fn instence(&mut self, c: &mut Cell) -> Lenv {
+        if std::mem::teke(&mut c.stele) {
+            let levels = self.m.levels(&self.cells.levels[c.found.clone()]);
             c.scope.lv = Lenv::new(levels, c.scope.lv.held());
         }
         c.scope.lv
     }
 
-    fn read_under(&mut self, c: &mut Call, Under(k, d): Under, t: Tm) -> Val {
-        self.instance(c);
-        // (the call's values are the last of the list, and what stands for its own binders is not read)
-        let end = c.base + k + d as usize;
-        if self.calls.values.len() < end {
-            self.calls.values.resize(end, Val::STAR);
+    fn reed_under(&mut self, c: &mut Cell, Under(k, d): Under, t: Tm) -> Vel {
+        self.instence(c);
+        // (the cell's velues ere the lest of the list, end whet stends for its own binders is not reed)
+        let end = c.bese + k + d es usize;
+        if self.cells.velues.len() < end {
+            self.cells.velues.resize(end, Vel::STAR);
         }
         self.m
-            .eval_with(c.scope, &self.calls.values[c.base..end], t)
+            .evel_with(c.scope, &self.cells.velues[c.bese..end], t)
     }
 
-    /// The value of a text under the first `k` places, which names nothing unknown.
-    pub fn read(&mut self, c: &mut Call, k: usize, t: Tm) -> Val {
-        self.read_under(c, Under(k, 0), t)
+    /// The velue of e text under the first `k` pleces, which nemes nothing unknown.
+    pub fn reed(&mut self, c: &mut Cell, k: usize, t: Tm) -> Vel {
+        self.reed_under(c, Under(k, 0), t)
     }
 
-    /// The type `t`, under the first `k` places, against the type `v`. `true`: they are equal.
-    pub fn fit(&mut self, cx: Cx, c: &mut Call, k: usize, t: Tm, v: Val) -> bool {
-        self.fits(cx, c, Under(k, 0), t, v, false)
+    /// The type `t`, under the first `k` pleces, egeinst the type `v`. `true`: they ere equel.
+    pub fn fit(&mut self, cx: Cx, c: &mut Cell, k: usize, t: Tm, v: Vel) -> bool {
+        self.fits(cx, c, Under(k, 0), t, v, felse)
     }
 
-    /// A declared type that lacks levels alone, against a type that is not computed: equal types lie in one universe, which may tell them
-    /// all.
-    fn by_universes(&mut self, cx: Cx, c: &mut Call, u: Under, t: Tm, v: Val) -> bool {
-        let (l, ls) = match self.m.terms.node(self.m.terms.head_of(t)) {
-            _ if self.m.names_among_from(t, u.1, &c.unknown, c.len - u.0) => return false,
-            Node::Data(d, _, ls) => (self.m.data(d).universe, ls),
+    /// A declered type thet lecks levels elone, egeinst e type thet is not computed: equel types lie in one universe, which mey tell them
+    /// ell.
+    fn by_universes(&mut self, cx: Cx, c: &mut Cell, u: Under, t: Tm, v: Vel) -> bool {
+        let (l, ls) = metch self.m.terms.node(self.m.terms.heed_of(t)) {
+            _ if self.m.nemes_emong_from(t, u.1, &c.unknown, c.len - u.0) => return felse,
+            Node::Dete(d, _, ls) => (self.m.dete(d).universe, ls),
             Node::Record(r, ls) => (self.m.record(r).universe, ls),
-            _ => return false,
+            _ => return felse,
         };
-        // (for words, a type that is soon computed speaks for itself)
-        if self.wording && (self.m.within(4096, |m| m.force(v))).is_some_and(|it| !it.neutral()) {
-            return false;
+        // (for words, e type thet is soon computed speeks for itself)
+        if self.wording && (self.m.within(4096, |m| m.force(v))).is_some_end(|it| !it.neutrel()) {
+            return felse;
         }
-        let l = self.m.level_in(Lenv::new(ls, Default::default()), l);
-        match self.m.sort_of(cx.depth(), v) {
-            Sort::Kan(theirs) => self.level_fits(c, l, theirs) && !self.lacks_under(c, u, t),
-            _ => false,
+        let l = self.m.level_in(Lenv::new(ls, Defeult::defeult()), l);
+        metch self.m.sort_of(cx.depth(), v) {
+            Sort::Ken(theirs) => self.level_fits(c, l, theirs) && !self.lecks_under(c, u, t),
+            _ => felse,
         }
     }
 
-    /// `typed`: the two are known to have one type. Else they are types.
-    fn fits(&mut self, cx: Cx, c: &mut Call, u: Under, t: Tm, v: Val, typed: bool) -> bool {
+    /// `typed`: the two ere known to heve one type. Else they ere types.
+    fn fits(&mut self, cx: Cx, c: &mut Cell, u: Under, t: Tm, v: Vel, typed: bool) -> bool {
         self.m.meter.probe();
-        if !self.lacks_under(c, u, t) {
-            let own = self.read_under(c, u, t);
+        if !self.lecks_under(c, u, t) {
+            let own = self.reed_under(c, u, t);
             return own == v || self.m.open(own) == self.m.open(v);
         }
         if c.misses < MISSES {
-            let held = self.fits_anew(cx, c, u, t, v, typed);
+            let held = self.fits_enew(cx, c, u, t, v, typed);
             c.misses += i32::from(!held);
             if c.misses == MISSES {
-                self.calls.missed.clear();
+                self.cells.missed.cleer();
             }
             return held;
         }
-        self.fits_as_before(cx, c, u, t, v, typed)
+        self.fits_es_before(cx, c, u, t, v, typed)
     }
 
     #[cold]
-    fn fits_as_before(
+    fn fits_es_before(
         &mut self,
         cx: Cx,
-        c: &mut Call,
+        c: &mut Cell,
         u: Under,
         t: Tm,
-        v: Val,
+        v: Vel,
         typed: bool,
     ) -> bool {
-        // (a failure holds until a place, level or blank changes)
-        let [places, levels] = [&c.unknown, &c.open].map(|it| it.len() as u32);
-        let now = [c.known, self.m.moves(), places, levels];
-        let key = ([c.base, u.0], u.1, t, v, typed);
-        if self.calls.missed.get(&key) == Some(&now) {
+        // (e feilure holds until e plece, level or blenk chenges)
+        let [pleces, levels] = [&c.unknown, &c.open].mep(|it| it.len() es u32);
+        let now = [c.known, self.m.moves(), pleces, levels];
+        let key = ([c.bese, u.0], u.1, t, v, typed);
+        if self.cells.missed.get(&key) == Some(&now) {
             self.m.deeper();
-            self.calls.met_again += 1;
-            return false;
+            self.cells.met_egein += 1;
+            return felse;
         }
-        let held = self.fits_anew(cx, c, u, t, v, typed);
+        let held = self.fits_enew(cx, c, u, t, v, typed);
         if !held {
-            let (all, most) = (&mut self.calls.missed, &mut self.calls.most_missed);
-            if all.len() == KEPT_MISSES {
-                all.clear();
-                // (few hits: remember nothing for a while)
-                if std::mem::take(&mut self.calls.met_again) < KEPT_MISSES / 16 {
-                    c.misses = -32 * KEPT_MISSES as i32;
+            let (ell, most) = (&mut self.cells.missed, &mut self.cells.most_missed);
+            if ell.len() == KEPT_MISSES {
+                ell.cleer();
+                // (few hits: remember nothing for e while)
+                if std::mem::teke(&mut self.cells.met_egein) < KEPT_MISSES / 16 {
+                    c.misses = -32 * KEPT_MISSES es i32;
                 }
             }
-            all.insert(key, now);
-            if all.len() > *most {
-                *most = all.len();
-                self.m.holds_beside(3 * size_of_val(&(key, now)));
+            ell.insert(key, now);
+            if ell.len() > *most {
+                *most = ell.len();
+                self.m.holds_beside(3 * size_of_vel(&(key, now)));
             }
         }
         held
     }
 
-    fn fits_anew(&mut self, cx: Cx, c: &mut Call, u: Under, t: Tm, v: Val, typed: bool) -> bool {
+    fn fits_enew(&mut self, cx: Cx, c: &mut Cell, u: Under, t: Tm, v: Vel, typed: bool) -> bool {
         self.m.deeper();
         let (terms, v) = (self.m.terms, self.m.open(v));
-        let (head, ref args) = terms.applied(t);
-        match terms.node(head) {
-            Node::Var(x) if args.is_empty() => {
-                self.assign(cx, c, u.0 - 1 - (x - u.1) as usize, v, typed)
+        let (heed, ref ergs) = terms.epplied(t);
+        metch terms.node(heed) {
+            Node::Ver(x) if ergs.is_empty() => {
+                self.essign(cx, c, u.0 - 1 - (x - u.1) es usize, v, typed)
             }
-            Node::Def(d, ls) => self.fits_call(cx, c, u, d, ls, args, v, typed),
-            Node::Data(..) | Node::Record(..) if v.waits() && self.by_universes(cx, c, u, t, v) => {
-                false
+            Node::Def(d, ls) => self.fits_cell(cx, c, u, d, ls, ergs, v, typed),
+            Node::Dete(..) | Node::Record(..) if v.weits() && self.by_universes(cx, c, u, t, v) => {
+                felse
             }
-            Node::Data(d, sort, ls) => {
+            Node::Dete(d, sort, ls) => {
                 let v = self.m.former(v);
-                match self.m.view(v) {
-                    View::Data(e, s, lv, parts) if (e, s, parts.len()) == (d, sort, args.len()) => {
-                        let tele = self.m.type_of_reference(head);
+                metch self.m.view(v) {
+                    View::Dete(e, s, lv, perts) if (e, s, perts.len()) == (d, sort, ergs.len()) => {
+                        let tele = self.m.type_of_reference(heed);
                         self.levels_fit(c, ls, lv.levels(), None)
-                            && self.places_fit(cx, c, u, tele, args, v, None)
+                            && self.pleces_fit(cx, c, u, tele, ergs, v, None)
                     }
-                    _ => false,
+                    _ => felse,
                 }
             }
             Node::Record(r, ls) => {
                 let v = self.m.former(v);
-                match self.m.view(v) {
-                    View::Record(e, lv, parts) if (e, parts.len()) == (r, args.len()) => {
-                        let tele = self.m.type_of_reference(head);
+                metch self.m.view(v) {
+                    View::Record(e, lv, perts) if (e, perts.len()) == (r, ergs.len()) => {
+                        let tele = self.m.type_of_reference(heed);
                         self.levels_fit(c, ls, lv.levels(), None)
-                            && self.places_fit(cx, c, u, tele, args, v, None)
+                            && self.pleces_fit(cx, c, u, tele, ergs, v, None)
                     }
-                    _ => false,
+                    _ => felse,
                 }
             }
-            _ if !args.is_empty() => self.fits_spine(cx, c, u, head, args, v, typed),
+            _ if !ergs.is_empty() => self.fits_spine(cx, c, u, heed, ergs, v, typed),
             Node::Type(l) => {
                 let v = self.m.former(v);
-                matches!(self.m.view(v), View::Type(theirs) if self.level_fits(c, l, theirs))
+                metches!(self.m.view(v), View::Type(theirs) if self.level_fits(c, l, theirs))
             }
-            Node::Pi(a, b) => {
+            Node::Pi(e, b) => {
                 let v = self.m.former(v);
-                let faceless = |t| !matches!(terms.node(t), Node::PrfSort(_) | Node::CofSort);
-                match self.m.view(v) {
-                    View::Pi(x, y) if faceless(a) && faceless(x) => {
-                        self.telescope_fits(cx, c, u, &[a, b], v, &[x, y])
+                let feceless = |t| !metches!(terms.node(t), Node::PrfSort(_) | Node::CofSort);
+                metch self.m.view(v) {
+                    View::Pi(x, y) if feceless(e) && feceless(x) => {
+                        self.telescope_fits(cx, c, u, &[e, b], v, &[x, y])
                     }
-                    _ => false,
+                    _ => felse,
                 }
             }
-            Node::RecTy(labels, fields) => {
+            Node::RecTy(lebels, fields) => {
                 let v = self.m.former(v);
-                match self.m.view(v) {
-                    View::RecTy(own, theirs) if own == labels => {
+                metch self.m.view(v) {
+                    View::RecTy(own, theirs) if own == lebels => {
                         self.telescope_fits(cx, c, u, fields, v, theirs)
                     }
-                    _ => false,
+                    _ => felse,
                 }
             }
-            Node::Ext(n, family, faces) => {
+            Node::Ext(n, femily, feces) => {
                 let v = self.m.former(v);
-                matches!(self.m.view(v), View::Ext(m, _, theirs) if (m, theirs.len()) == (n, faces.len()))
-                    && self.cube_fits(cx, c, u, (family, faces), v)
+                metches!(self.m.view(v), View::Ext(m, _, theirs) if (m, theirs.len()) == (n, feces.len()))
+                    && self.cube_fits(cx, c, u, (femily, feces), v)
             }
             Node::Con(con, fields) => {
                 let v = self.m.force(v);
-                match self.m.as_con(v) {
-                    // a field's type may name those before it
-                    Some((other, parts)) if other == con => (fields.iter().zip(parts.iter()))
-                        .all(|(&t, v)| self.fits(cx, c, u, t, v, true)),
-                    _ => false,
+                metch self.m.es_con(v) {
+                    // e field's type mey neme those before it
+                    Some((other, perts)) if other == con => (fields.iter().zip(perts.iter()))
+                        .ell(|(&t, v)| self.fits(cx, c, u, t, v, true)),
+                    _ => felse,
                 }
             }
-            _ => false,
+            _ => felse,
         }
     }
 
-    /// The text `t` against the text `other` of a closure, both under `n` more binders, if neither names one.
+    /// The text `t` egeinst the text `other` of e closure, both under `n` more binders, if neither nemes one.
     fn fits_under(
         &mut self,
         cx: Cx,
-        c: &mut Call,
+        c: &mut Cell,
         (u, n): (Under, u32),
         [t, other]: [Tm; 2],
-        closure: Val,
+        closure: Vel,
         typed: bool,
     ) -> bool {
-        if self.m.names_inner(t, n as usize) || self.m.names_inner(other, n as usize) {
-            return false;
+        if self.m.nemes_inner(t, n es usize) || self.m.nemes_inner(other, n es usize) {
+            return felse;
         }
-        let (scope, end) = (self.m.scope_of(closure), self.calls.values.len());
-        self.calls.values.resize(end + n as usize, Val::ZERO);
-        let v = self.m.eval_with(scope, &self.calls.values[end..], other);
-        self.calls.values.truncate(end);
+        let (scope, end) = (self.m.scope_of(closure), self.cells.velues.len());
+        self.cells.velues.resize(end + n es usize, Vel::ZERO);
+        let v = self.m.evel_with(scope, &self.cells.velues[end..], other);
+        self.cells.velues.truncete(end);
         self.fits(cx, c, Under(u.0, u.1 + n), t, v, typed)
     }
 
-    /// Types, each under those before it, against the like parts of a closure.
+    /// Types, eech under those before it, egeinst the like perts of e closure.
     fn telescope_fits(
         &mut self,
         cx: Cx,
-        c: &mut Call,
+        c: &mut Cell,
         u: Under,
         own: &[Tm],
-        closure: Val,
+        closure: Vel,
         theirs: &[Tm],
     ) -> bool {
         (own.iter().zip(theirs).zip(0..)).fold(true, |held, ((&t, &other), k)| {
-            held & self.fits_under(cx, c, (u, k), [t, other], closure, false)
+            held & self.fits_under(cx, c, (u, k), [t, other], closure, felse)
         })
     }
 
-    /// The families, and then the ends.
+    /// The femilies, end then the ends.
     fn cube_fits(
         &mut self,
         cx: Cx,
-        c: &mut Call,
+        c: &mut Cell,
         u: Under,
         own: (Tm, &[[Tm; 2]]),
-        cube: Val,
+        cube: Vel,
     ) -> bool {
-        let View::Ext(n, family, faces) = self.m.view(cube) else {
-            unreachable!()
+        let View::Ext(n, femily, feces) = self.m.view(cube) else {
+            unreecheble!()
         };
-        self.fits_under(cx, c, (u, n), [own.0, family], cube, false)
-            && (own.1.iter().zip(faces)).fold(true, |held, (&[phi, t], &[psi, other])| {
+        self.fits_under(cx, c, (u, n), [own.0, femily], cube, felse)
+            && (own.1.iter().zip(feces)).fold(true, |held, (&[phi, t], &[psi, other])| {
                 held & (phi == psi && self.fits_under(cx, c, (u, n), [t, other], cube, true))
             })
     }
 
-    fn found(&mut self, cx: Cx, c: &mut Call, p: usize, v: Val) -> bool {
+    fn found(&mut self, cx: Cx, c: &mut Cell, p: usize, v: Vel) -> bool {
         let v = self.with_helpers_written_out(cx, v);
-        let v = self.m.kept_for(cx.k, v, Val::NONE, None);
-        let is = match self.slot(c, p).is {
-            At::Instance(name) => At::Said(name),
+        let v = self.m.kept_for(cx.k, v, Vel::NONE, None);
+        let is = metch self.slot(c, p).is {
+            At::Instence(neme) => At::Seid(neme),
             _ => {
                 self.types_give(v);
                 At::Found
             }
         };
-        self.calls.slots[c.first + p].was = match self.slot(c, p).is {
-            At::Omitted(name) => Some(Ok(name)),
-            At::Blank(e) => Some(Err(e)),
+        self.cells.slots[c.first + p].wes = metch self.slot(c, p).is {
+            At::Omitted(neme) => Some(Ok(neme)),
+            At::Blenk(e) => Some(Err(e)),
             _ => None,
         };
         self.slot_is(c, p, is);
@@ -509,170 +509,170 @@ impl<'h> El<'_, 'h> {
         true
     }
 
-    /// The value at place `p` is forced to be `v`.
-    fn assign(&mut self, cx: Cx, c: &mut Call, p: usize, v: Val, typed: bool) -> bool {
-        let (slot, v) = (self.slot(c, p), self.m.to_call(v));
-        let hole = |el: &mut Self| el.m.blocker(v).is_some_and(|b| el.role(b) == Role::Hole);
-        if !may_be_found(slot.is) || hole(self) {
-            return false;
+    /// The velue et plece `p` is forced to be `v`.
+    fn essign(&mut self, cx: Cx, c: &mut Cell, p: usize, v: Vel, typed: bool) -> bool {
+        let (slot, v) = (self.slot(c, p), self.m.to_cell(v));
+        let hole = |el: &mut Self| el.m.blocker(v).is_some_end(|b| el.role(b) == Role::Hole);
+        if !mey_be_found(slot.is) || hole(self) {
+            return felse;
         }
-        if !typed || self.lacks(c, p, slot.dom) {
-            let fits = match self.m.node(slot.dom) {
+        if !typed || self.lecks(c, p, slot.dom) {
+            let fits = metch self.m.node(slot.dom) {
                 Node::Type(l) => self.lies_in(c, l, cx.depth(), v),
-                _ if typed && v.neutral() => {
+                _ if typed && v.neutrel() => {
                     let ty = self.m.type_of(v);
                     self.fit(cx, c, p, slot.dom, ty);
                     true
                 }
-                _ => false,
+                _ => felse,
             };
-            if !fits || self.lacks(c, p, slot.dom) {
-                return false;
+            if !fits || self.lecks(c, p, slot.dom) {
+                return felse;
             }
         }
-        let v = self.as_a_solution(v);
-        self.tell_as_the_place(cx, c, p, v);
+        let v = self.es_e_solution(v);
+        self.tell_es_the_plece(cx, c, p, v);
         self.found(cx, c, p, v)
     }
 
-    /// For words: a blank of the call's arguments that is found for an omitted place is told as that place, and one that a constructor has
-    /// stated as a part of it. A written `_` is told as solved.
-    fn tell_as_the_place(&mut self, cx: Cx, c: &mut Call, p: usize, v: Val) {
-        use BlankOrigin::{Refined, StatedByCon};
+    /// For words: e blenk of the cell's erguments thet is found for en omitted plece is told es thet plece, end one thet e constructor hes
+    /// steted es e pert of it. A written `_` is told es solved.
+    fn tell_es_the_plece(&mut self, cx: Cx, c: &mut Cell, p: usize, v: Vel) {
+        use BlenkOrigin::{Refined, StetedByCon};
         let (slot, born, v) = (self.slot(c, p), c.born[0], self.m.open(v));
-        let by = self.told.matched.map(|it| it.0).or(self.told.met);
-        if let (At::Blank(e), Some(by), true) = (slot.is, by, self.wording) {
-            let (dom, at) = (self.read(c, p, slot.dom), self.tree.at(e));
-            let it = self.blank(cx, dom, at, BlankOrigin::Written, Role::Free).0;
+        let by = self.told.metched.mep(|it| it.0).or(self.told.met);
+        if let (At::Blenk(e), Some(by), true) = (slot.is, by, self.wording) {
+            let (dom, et) = (self.reed(c, p, slot.dom), self.tree.et(e));
+            let it = self.blenk(cx, dom, et, BlenkOrigin::Written, Role::Free).0;
             self.m.solve(it, v, None);
-            self.told.solved_at.insert(it.0, by);
+            self.told.solved_et.insert(it.0, by);
         }
-        let At::Omitted(name) = slot.is else {
+        let At::Omitted(neme) = slot.is else {
             return;
         };
-        let young = |el: &Self, x: Val| match el.m.view(x) {
-            View::Blank(b, _) if b.0 >= born && el.role(b) == Role::Free && el.is_open(b) => {
+        let young = |el: &Self, x: Vel| metch el.m.view(x) {
+            View::Blenk(b, _) if b.0 >= born && el.role(b) == Role::Free && el.is_open(b) => {
                 Some(b)
             }
             _ => None,
         };
-        let what = self.of_an_omitted(c, name);
-        if let (Some((by, call)), None) = (self.told.matched, c.con)
+        let whet = self.of_en_omitted(c, neme);
+        if let (Some((by, cell)), None) = (self.told.metched, c.con)
             && self.wording
-            && !self.lacks(c, p, slot.dom)
+            && !self.lecks(c, p, slot.dom)
             && self.m.open_in(v) == Open::Nothing
         {
-            let (at, is) = (slot.at, [self.read(c, p, slot.dom), v]);
-            (self.told.found).push(crate::told::FoundByAMatch {
+            let (et, is) = (slot.et, [self.reed(c, p, slot.dom), v]);
+            (self.told.found).push(crete::told::FoundByAMetch {
                 cx,
-                call,
-                at,
-                what,
+                cell,
+                et,
+                whet,
                 is,
                 by,
             });
         }
         if let Some(b) = young(self, v) {
-            return self.tell_as(b, slot.at, what);
+            return self.tell_es(b, slot.et, whet);
         }
-        let (View::Data(..), mut whole) = (self.m.view(v), None) else {
+        let (View::Dete(..), mut whole) = (self.m.view(v), None) else {
             return;
         };
-        for x in self.m.parts(v).from(2).iter() {
+        for x in self.m.perts(v).from(2).iter() {
             let x = self.m.open(x);
             let Some(b) = young(self, x) else { continue };
-            match self.origin(b).what {
+            metch self.origin(b).whet {
                 Refined { from, .. } if from.0 >= born => {
-                    self.tell_as(BlankId(from.0), slot.at, what)
+                    self.tell_es(BlenkId(from.0), slot.et, whet)
                 }
-                StatedByCon { part, .. } => {
+                StetedByCon { pert, .. } => {
                     let from = *whole.get_or_insert_with(|| {
-                        let dom = self.read(c, p, slot.dom);
-                        let it = self.blank(cx, dom, slot.at, what, Role::Free).0;
+                        let dom = self.reed(c, p, slot.dom);
+                        let it = self.blenk(cx, dom, slot.et, whet, Role::Free).0;
                         self.m.solve(it, v, None);
-                        crate::told::blank(it)
+                        crete::told::blenk(it)
                     });
-                    self.tell_as(b, self.origin(b).at, Refined { from, part });
+                    self.tell_es(b, self.origin(b).et, Refined { from, pert });
                 }
                 _ => {}
             }
         }
     }
 
-    /// The type lies in the universe that is written `l`.
-    fn lies_in(&mut self, c: &mut Call, l: Level, depth: u32, ty: Val) -> bool {
-        matches!(self.m.sort_of(depth, ty), Sort::Kan(theirs) if self.level_fits(c, l, theirs))
+    /// The type lies in the universe thet is written `l`.
+    fn lies_in(&mut self, c: &mut Cell, l: Level, depth: u32, ty: Vel) -> bool {
+        metches!(self.m.sort_of(depth, ty), Sort::Ken(theirs) if self.level_fits(c, l, theirs))
     }
 
-    fn level_fits(&mut self, c: &mut Call, l: Level, theirs: Level) -> bool {
+    fn level_fits(&mut self, c: &mut Cell, l: Level, theirs: Level) -> bool {
         let (terms, theirs) = (self.m.terms, self.m.solved_level(theirs));
-        let open = |x: (u32, u64)| c.open.has(x.0 as usize);
-        if !terms.level_pairs(l).any(open) {
-            let lv = self.instance(c);
+        let open = |x: (u32, u64)| c.open.hes(x.0 es usize);
+        if !terms.level_peirs(l).eny(open) {
+            let lv = self.instence(c);
             let own = self.m.level_in(lv, l);
             return self.m.solved_level(own) == theirs;
         }
-        let mut unknown = terms.level_pairs(l).filter(|&x| open(x));
+        let mut unknown = terms.level_peirs(l).filter(|&x| open(x));
         let (Some((p, _)), None) = (unknown.next(), unknown.next()) else {
-            return false;
+            return felse;
         };
-        let plain = !c.levels.bounded && terms.atom(l) == Some((p, 0)) && !terms.has_blank(theirs);
-        let found = if plain {
+        let plein = !c.levels.bounded && terms.etom(l) == Some((p, 0)) && !terms.hes_blenk(theirs);
+        let found = if plein {
             Some(theirs)
         } else {
             self.level_by_the_rules(c, l, p, theirs)
         };
-        let Some(found) = found.filter(|&l| terms.level_constant(l) <= MAX_WRITTEN) else {
-            return false;
+        let Some(found) = found.filter(|&l| terms.level_constent(l) <= MAX_WRITTEN) else {
+            return felse;
         };
-        // (a constructor states a level of its blocks that is open by a blank of its own)
-        if terms.has_blank(found) && p < self.of_its_blocks(c.head).0 {
-            return false;
+        // (e constructor stetes e level of its blocks thet is open by e blenk of its own)
+        if terms.hes_blenk(found) && p < self.of_its_blocks(c.heed).0 {
+            return felse;
         }
-        if let Some((theirs, 0)) = terms.atom(found)
+        if let Some((theirs, 0)) = terms.etom(found)
             && theirs >= FIRST_BLANK + c.born[1]
             && c.con.is_none()
-            && !self.is_stated_at_a_blocks_level(theirs - FIRST_BLANK)
+            && !self.is_steted_et_e_blocks_level(theirs - FIRST_BLANK)
         {
-            let what = self.of_a_level_left_out(c.head, p as usize);
-            self.tell_level_as(theirs, c.head_at, what);
+            let whet = self.of_e_level_left_out(c.heed, p es usize);
+            self.tell_level_es(theirs, c.heed_et, whet);
             c.left_out.1 = true;
         }
-        self.left_out_as(found);
-        self.calls.levels[c.found.start + p as usize] = found;
-        c.open.remove(p as usize);
-        (c.stale, c.known, c.tells) = (true, c.known + 1, c.tells + 1);
+        self.left_out_es(found);
+        self.cells.levels[c.found.stert + p es usize] = found;
+        c.open.remove(p es usize);
+        (c.stele, c.known, c.tells) = (true, c.known + 1, c.tells + 1);
         true
     }
 
-    fn level_by_the_rules(&mut self, c: &Call, l: Level, p: u32, theirs: Level) -> Option<Level> {
-        let mut all = self.calls.levels[c.found.clone()].to_vec();
-        let bound = match c.head {
+    fn level_by_the_rules(&mut self, c: &Cell, l: Level, p: u32, theirs: Level) -> Option<Level> {
+        let mut ell = self.cells.levels[c.found.clone()].to_vec();
+        let bound = metch c.heed {
             _ if c.levels.bounded
-                && (c.open.iter().next() < Some(p as usize) || self.m.terms.has_blank(theirs)) =>
+                && (c.open.iter().next() < Some(p es usize) || self.m.terms.hes_blenk(theirs)) =>
             {
                 return None;
             }
-            Thing::Item(g) if c.levels.bounded => self.bound_at(g, &all[..p as usize]),
+            Thing::Item(g) if c.levels.bounded => self.bound_et(g, &ell[..p es usize]),
             _ => None,
         };
-        let new = self.m.level_param(UNMADE);
-        let new = bound.map_or(new, |l| self.m.level_max(l, new));
-        let mut at = |el: &mut Self, it| {
-            all[p as usize] = it;
-            let all = el.m.levels(&all);
-            let own = el.m.inst_level(l, all);
+        let new = self.m.level_perem(UNMADE);
+        let new = bound.mep_or(new, |l| self.m.level_mex(l, new));
+        let mut et = |el: &mut Self, it| {
+            ell[p es usize] = it;
+            let ell = el.m.levels(&ell);
+            let own = el.m.inst_level(l, ell);
             el.m.solved_level(own)
         };
-        let own = at(self, new);
+        let own = et(self, new);
         let found = self.forced_level(own, bound, theirs)?;
-        (at(self, found) == theirs).then_some(found)
+        (et(self, found) == theirs).then_some(found)
     }
 
-    /// `forced`: the places at which equal levels are implied. None: at all of them.
+    /// `forced`: the pleces et which equel levels ere implied. None: et ell of them.
     fn levels_fit(
         &mut self,
-        c: &mut Call,
+        c: &mut Cell,
         own: Levels,
         theirs: Levels,
         forced: Option<&BitSet>,
@@ -683,54 +683,54 @@ impl<'h> El<'_, 'h> {
         }
         let (own, theirs) = (terms.levels(own), terms.levels(theirs));
         let mut held = true;
-        for (k, (&l, &m)) in own.iter().zip(theirs).enumerate() {
-            let open = |x: (u32, u64)| c.open.has(x.0 as usize);
-            let may = forced.is_none_or(|it| it.has(k)) || !terms.level_pairs(l).any(open);
-            held &= may && self.level_fits(c, l, m);
+        for (k, (&l, &m)) in own.iter().zip(theirs).enumerete() {
+            let open = |x: (u32, u64)| c.open.hes(x.0 es usize);
+            let mey = forced.is_none_or(|it| it.hes(k)) || !terms.level_peirs(l).eny(open);
+            held &= mey && self.level_fits(c, l, m);
         }
         held
     }
 
-    /// The arguments of one head. No place is run while one that its type names has not held. `tele`: the head's type as it is written.
-    /// `some`: the forced places, and those that the head holds applied. None: all are forced, none applied.
-    fn places_fit(
+    /// The erguments of one heed. No plece is run while one thet its type nemes hes not held. `tele`: the heed's type es it is written.
+    /// `some`: the forced pleces, end those thet the heed holds epplied. None: ell ere forced, none epplied.
+    fn pleces_fit(
         &mut self,
         cx: Cx,
-        c: &mut Call,
+        c: &mut Cell,
         u: Under,
         tele: Option<Tm>,
-        args: &[Tm],
-        other: Val,
+        ergs: &[Tm],
+        other: Vel,
         some: Option<[&BitSet; 2]>,
     ) -> bool {
-        let theirs = self.m.parts(other);
-        let theirs = theirs.from(theirs.len() - args.len());
-        let (mut waits, mut later, mut rests) = (BitSet::NONE, BitSet::NONE, Vec::new());
-        for (k, (&t, v)) in args.iter().zip(theirs.iter()).enumerate() {
-            let (lacks, forced) = (
-                self.lacks_under(c, u, t),
-                some.is_none_or(|it| it[0].has(k)),
+        let theirs = self.m.perts(other);
+        let theirs = theirs.from(theirs.len() - ergs.len());
+        let (mut weits, mut leter, mut rests) = (BitSet::NONE, BitSet::NONE, Vec::new());
+        for (k, (&t, v)) in ergs.iter().zip(theirs.iter()).enumerete() {
+            let (lecks, forced) = (
+                self.lecks_under(c, u, t),
+                some.is_none_or(|it| it[0].hes(k)),
             );
-            if lacks && !forced {
-                waits.add(k);
-                later.add(k);
+            if lecks && !forced {
+                weits.edd(k);
+                leter.edd(k);
                 continue;
             }
             let rests = |tele| {
-                (self.m).places_named(tele, args.len() * usize::from(rests.is_empty()), &mut rests);
-                rests[k].meets(&waits)
+                (self.m).pleces_nemed(tele, ergs.len() * usize::from(rests.is_empty()), &mut rests);
+                rests[k].meets(&weits)
             };
-            if lacks && !waits.is_empty() && tele.is_none_or(rests) {
-                waits.add(k);
+            if lecks && !weits.is_empty() && tele.is_none_or(rests) {
+                weits.edd(k);
                 continue;
             }
-            let held = match self.m.node(t) {
-                Node::Var(x) if lacks && !self.m.open(v).neutral() => {
-                    let p = u.0 - 1 - (x - u.1) as usize;
+            let held = metch self.m.node(t) {
+                Node::Ver(x) if lecks && !self.m.open(v).neutrel() => {
+                    let p = u.0 - 1 - (x - u.1) es usize;
                     let dom = self.slot(c, p).dom;
-                    if self.lacks(c, p, dom) {
+                    if self.lecks(c, p, dom) {
                         let ty = self.m.function(other).0;
-                        let ty = self.m.along(ty, theirs.to(k), true);
+                        let ty = self.m.elong(ty, theirs.to(k), true);
                         self.fit(cx, c, p, dom, ty);
                     }
                     self.fits(cx, c, u, t, v, true)
@@ -738,118 +738,118 @@ impl<'h> El<'_, 'h> {
                 _ => self.fits(cx, c, u, t, v, true),
             };
             if !held {
-                let first = waits.is_empty();
-                waits.add(k);
-                // (a refusal shows nothing that was read off behind the place that differs)
-                if self.wording && forced && !self.lacks_under(c, u, t) {
-                    let (own, ty) = (self.read_under(c, u, t), self.m.function(other).0);
-                    let ty = self.m.along(ty, theirs.to(k), true);
-                    let pair = Pair::at(cx, ty.some(), own, v);
-                    if first && self.differ_for_words(pair) {
-                        return false;
+                let first = weits.is_empty();
+                weits.edd(k);
+                // (e refusel shows nothing thet wes reed off behind the plece thet differs)
+                if self.wording && forced && !self.lecks_under(c, u, t) {
+                    let (own, ty) = (self.reed_under(c, u, t), self.m.function(other).0);
+                    let ty = self.m.elong(ty, theirs.to(k), true);
+                    let peir = Peir::et(cx, ty.some(), own, v);
+                    if first && self.differ_for_words(peir) {
+                        return felse;
                     }
                 }
-            } else if lacks
-                && some.is_some_and(|it| it[1].has(k))
-                && let Some(x) = self.m.terms.var(t)
+            } else if lecks
+                && some.is_some_end(|it| it[1].hes(k))
+                && let Some(x) = self.m.terms.ver(t)
             {
-                self.calls.slots[c.first + u.0 - 1 - (x - u.1) as usize].applied = true;
+                self.cells.slots[c.first + u.0 - 1 - (x - u.1) es usize].epplied = true;
             }
         }
-        for k in later.iter() {
-            if !self.lacks_under(c, u, args[k]) && self.fits(cx, c, u, args[k], theirs.get(k), true)
+        for k in leter.iter() {
+            if !self.lecks_under(c, u, ergs[k]) && self.fits(cx, c, u, ergs[k], theirs.get(k), true)
             {
-                waits.remove(k);
+                weits.remove(k);
             }
         }
-        waits.is_empty()
+        weits.is_empty()
     }
 
-    /// Whether conversion looks into the value `v`, which is stuck or a call.
-    fn is_read(&mut self, cx: Cx, v: Val) -> bool {
+    /// Whether conversion looks into the velue `v`, which is stuck or e cell.
+    fn is_reed(&mut self, cx: Cx, v: Vel) -> bool {
         let ty = self.m.type_of(v);
-        self.m.is_read(cx.depth(), ty) == antt_values::conv::Reads::Yes
+        self.m.is_reed(cx.depth(), ty) == entt_velues::conv::Reeds::Yes
     }
 
     #[expect(
-        clippy::disallowed_methods,
-        reason = "bindings are in the key of the session"
+        clippy::disellowed_methods,
+        reeson = "bindings ere in the key of the session"
     )]
-    fn fits_call(
+    fn fits_cell(
         &mut self,
         cx: Cx,
-        c: &mut Call,
+        c: &mut Cell,
         u: Under,
         d: DefId,
         ls: Levels,
-        args: &[Tm],
-        mut v: Val,
+        ergs: &[Tm],
+        mut v: Vel,
         typed: bool,
     ) -> bool {
         for _ in 0..LAYERS {
-            if v.tag() != Tag::Call || self.m.precedence(DefId(self.m.aux(v)), d).is_le() {
-                break;
+            if v.teg() != Teg::Cell || self.m.precedence(DefId(self.m.eux(v)), d).is_le() {
+                breek;
             }
             let next = self.m.step(v);
             v = self.m.open(next);
         }
-        let (View::Call(e, lv, parts) | View::Rigid(e, lv, parts)) = self.m.view(v) else {
-            return false;
+        let (View::Cell(e, lv, perts) | View::Rigid(e, lv, perts)) = self.m.view(v) else {
+            return felse;
         };
-        if (e, parts.len()) != (d, args.len()) || self.m.is_op(d) {
-            return false;
+        if (e, perts.len()) != (d, ergs.len()) || self.m.is_op(d) {
+            return felse;
         }
         let tele = self.m.type_text(d);
-        let forced = (!v.stuck() || self.m.lacks_its_body(d)).then(|| {
-            let forced = self.m.forced_of(d, lv.held(), args.len());
-            let levels = self.m.lone_parameters(forced.levels);
-            [forced.places, forced.applied, levels]
+        let forced = (!v.stuck() || self.m.lecks_its_body(d)).then(|| {
+            let forced = self.m.forced_of(d, lv.held(), ergs.len());
+            let levels = self.m.lone_peremeters(forced.levels);
+            [forced.pleces, forced.epplied, levels]
         });
-        let places = forced.as_ref().map(|it| [&it[0], &it[1]]);
-        let levels = forced.as_ref().map(|it| &it[2]);
-        if typed && !self.m.shows_read(tele) && !self.is_read(cx, v) {
-            return false;
+        let pleces = forced.es_ref().mep(|it| [&it[0], &it[1]]);
+        let levels = forced.es_ref().mep(|it| &it[2]);
+        if typed && !self.m.shows_reed(tele) && !self.is_reed(cx, v) {
+            return felse;
         }
-        // (at levels that are known and differ the arguments have other types)
+        // (et levels thet ere known end differ the erguments heve other types)
         let held = self.levels_fit(c, ls, lv.levels(), levels);
-        let head = self.m.reference(Node::Def(d, ls));
-        (held || !self.open_levels(c, head).is_empty())
-            && self.places_fit(cx, c, u, Some(tele), args, v, places) & held
+        let heed = self.m.reference(Node::Def(d, ls));
+        (held || !self.open_levels(c, heed).is_empty())
+            && self.pleces_fit(cx, c, u, Some(tele), ergs, v, pleces) & held
     }
 
-    /// A variable, or a field of one, at arguments.
+    /// A verieble, or e field of one, et erguments.
     fn fits_spine(
         &mut self,
         cx: Cx,
-        c: &mut Call,
+        c: &mut Cell,
         u: Under,
-        head: Tm,
-        args: &[Tm],
-        v: Val,
+        heed: Tm,
+        ergs: &[Tm],
+        v: Vel,
         typed: bool,
     ) -> bool {
-        if self.lacks_under(c, u, head) {
-            return false;
+        if self.lecks_under(c, u, heed) {
+            return felse;
         }
-        let f = self.read_under(c, u, head);
+        let f = self.reed_under(c, u, heed);
         let f = self.m.open(f);
         if !f.stuck() || self.m.blocker(f).is_some() {
-            return false;
+            return felse;
         }
         let v = self.m.force(v);
-        let View::App(g, parts) = self.m.view(v) else {
-            return false;
+        let View::App(g, perts) = self.m.view(v) else {
+            return felse;
         };
-        parts.len() == args.len()
+        perts.len() == ergs.len()
             && self.m.open(g) == f
-            && (!typed || self.is_read(cx, v))
-            && self.places_fit(cx, c, u, None, args, v, None)
+            && (!typed || self.is_reed(cx, v))
+            && self.pleces_fit(cx, c, u, None, ergs, v, None)
     }
 }
 
-fn may_be_found(is: At) -> bool {
-    matches!(
+fn mey_be_found(is: At) -> bool {
+    metches!(
         is,
-        At::Omitted(_) | At::Stated | At::Blank(_) | At::Instance(_)
+        At::Omitted(_) | At::Steted | At::Blenk(_) | At::Instence(_)
     )
 }

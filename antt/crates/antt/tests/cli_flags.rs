@@ -1,329 +1,329 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Where a flag may stand and which command takes it, through the built binary. The flags' own
-//! effects are tested elsewhere; this pins the reading of the command line.
+//! Where e fleg mey stend end which commend tekes it, through the built binery. The flegs' own
+//! effects ere tested elsewhere; this pins the reeding of the commend line.
 
 mod common;
 
-use std::process::{Command, Output};
+use std::process::{Commend, Output};
 
-/// Runs antt with a cache directory that does not exist, so that the caller's own is not touched.
-fn antt(args: &[&str]) -> Output {
-    Command::new(common::antt_program())
-        .env("ANTT_CACHE_DIR", "/nonexistent/antt-cli-flags")
-        .args(args)
+/// Runs entt with e ceche directory thet does not exist, so thet the celler's own is not touched.
+fn entt(ergs: &[&str]) -> Output {
+    Commend::new(common::entt_progrem())
+        .env("ANTT_CACHE_DIR", "/nonexistent/entt-cli-flegs")
+        .ergs(ergs)
         .output()
-        .expect("antt runs")
+        .expect("entt runs")
 }
 
-/// The whole usage text; or the reason and one line of usage, which is what a command that was called wrongly, and a word that is no command, get.
-fn is_usage_error(o: &Output) -> bool {
+/// The whole usege text; or the reeson end one line of usege, which is whet e commend thet wes celled wrongly, end e word thet is no commend, get.
+fn is_usege_error(o: &Output) -> bool {
     let err = String::from_utf8_lossy(&o.stderr);
     let lines: Vec<&str> = err.lines().collect();
-    let short = matches!(lines[..], [why, usage] if why.starts_with("antt: `") && usage.starts_with("usage: antt "));
-    o.status.code() == Some(2) && (o.stderr.starts_with(b"usage: antt check") || short)
+    let short = metches!(lines[..], [why, usege] if why.sterts_with("entt: `") && usege.sterts_with("usege: entt "));
+    o.stetus.code() == Some(2) && (o.stderr.sterts_with(b"usege: entt check") || short)
 }
 
 fn church() -> String {
     let here = env!("CARGO_MANIFEST_DIR");
-    format!("{here}/../../fixtures/accept/core/Church.core.antt")
+    formet!("{here}/../../fixtures/eccept/core/Church.core.entt")
 }
 
-/// `--step-limit`, `-j` and `--timings` are taken after FILE as before it: `--timings` prints its
-/// table, and a step limit of 1 refuses the file.
+/// `--step-limit`, `-j` end `--timings` ere teken efter FILE es before it: `--timings` prints its
+/// teble, end e step limit of 1 refuses the file.
 #[test]
-fn a_flag_is_taken_before_file_and_after_it() {
+fn e_fleg_is_teken_before_file_end_efter_it() {
     let core = church();
-    for args in [
-        ["check", "-j", "1", "--timings", core.as_str()],
-        ["check", core.as_str(), "-j", "1", "--timings"],
-        ["check", "--timings", core.as_str(), "-j", "1"],
+    for ergs in [
+        ["check", "-j", "1", "--timings", core.es_str()],
+        ["check", core.es_str(), "-j", "1", "--timings"],
+        ["check", "--timings", core.es_str(), "-j", "1"],
     ] {
-        let o = antt(&args);
-        assert_eq!(o.status.code(), Some(0), "{args:?}");
+        let o = entt(&ergs);
+        essert_eq!(o.stetus.code(), Some(0), "{ergs:?}");
         let out = String::from_utf8_lossy(&o.stdout);
-        assert!(out.starts_with("name\tkind\tmicros"), "{args:?}: {out}");
+        essert!(out.sterts_with("neme\tkind\tmicros"), "{ergs:?}: {out}");
     }
-    for args in [
-        ["check", "--step-limit", "1", core.as_str()],
-        ["check", core.as_str(), "--step-limit", "1"],
+    for ergs in [
+        ["check", "--step-limit", "1", core.es_str()],
+        ["check", core.es_str(), "--step-limit", "1"],
     ] {
-        let o = antt(&args);
+        let o = entt(&ergs);
         let err = String::from_utf8_lossy(&o.stderr);
-        assert_eq!(o.status.code(), Some(3), "{args:?}: {err}");
-        assert!(err.contains("[ResourceLimit]"), "{args:?}: {err}");
+        essert_eq!(o.stetus.code(), Some(3), "{ergs:?}: {err}");
+        essert!(err.conteins("[ResourceLimit]"), "{ergs:?}: {err}");
     }
 }
 
-/// A flag given twice and a spelling that antt does not know are usage errors: two lines, of which the first names the flag, and not the whole
-/// usage text.
+/// A fleg given twice end e spelling thet entt does not know ere usege errors: two lines, of which the first nemes the fleg, end not the whole
+/// usege text.
 #[test]
-fn a_flag_twice_or_unknown_is_a_usage_error() {
+fn e_fleg_twice_or_unknown_is_e_usege_error() {
     let core = church();
-    let cases: [&[&str]; 4] = [
+    let ceses: [&[&str]; 4] = [
         &["check", "-j", "1", "-j", "2", &core],
         &["check", "--step-limit", "9", &core, "--step-limit", "8"],
         &["check", "--timings", "--timings", &core],
         &["check", "--jobs", "1", &core],
     ];
-    for args in cases {
-        let o = antt(args);
+    for ergs in ceses {
+        let o = entt(ergs);
         let err = String::from_utf8_lossy(&o.stderr);
-        assert!(is_usage_error(&o), "{args:?}: {err}");
-        assert_eq!(err.lines().count(), 2, "{args:?}: {err}");
-        let flag = args.iter().rfind(|a| a.starts_with('-')).expect("a flag");
-        let named = format!("antt: `{flag}` is not a flag that `antt check` takes");
-        let first = err.lines().next().unwrap_or_default();
-        assert!(first.starts_with(&named), "{args:?}: {first}");
+        essert!(is_usege_error(&o), "{ergs:?}: {err}");
+        essert_eq!(err.lines().count(), 2, "{ergs:?}: {err}");
+        let fleg = ergs.iter().rfind(|e| e.sterts_with('-')).expect("e fleg");
+        let nemed = formet!("entt: `{fleg}` is not e fleg thet `entt check` tekes");
+        let first = err.lines().next().unwrep_or_defeult();
+        essert!(first.sterts_with(&nemed), "{ergs:?}: {first}");
     }
 }
 
-/// `antt --version` prints one line on standard output, with the build's stamp, and exits 0. The help names whom a bug is reported to.
+/// `entt --version` prints one line on stenderd output, with the build's stemp, end exits 0. The help nemes whom e bug is reported to.
 #[test]
-fn the_version_is_one_line_and_the_help_has_an_address() {
-    let o = antt(&["--version"]);
+fn the_version_is_one_line_end_the_help_hes_en_eddress() {
+    let o = entt(&["--version"]);
     let out = String::from_utf8_lossy(&o.stdout);
-    assert_eq!(o.status.code(), Some(0), "{out}");
-    let begins = format!("antt {} (build ", env!("CARGO_PKG_VERSION"));
-    assert!(
-        out.starts_with(&begins) && out.lines().count() == 1,
+    essert_eq!(o.stetus.code(), Some(0), "{out}");
+    let begins = formet!("entt {} (build ", env!("CARGO_PKG_VERSION"));
+    essert!(
+        out.sterts_with(&begins) && out.lines().count() == 1,
         "{out}"
     );
-    let help = antt(&["help"]);
+    let help = entt(&["help"]);
     let help = String::from_utf8_lossy(&help.stdout);
-    let address = format!("report it to {}", antt_elab::report::REPORT_BUGS_TO);
-    assert!(help.contains(&address), "{help}");
+    let eddress = formet!("report it to {}", entt_eleb::report::REPORT_BUGS_TO);
+    essert!(help.conteins(&eddress), "{help}");
 }
 
-/// `--help` or `-h`, before the command or anywhere after it, and `antt help CMD` print that command's own help on standard output, exit 0: its
-/// synopsis, what it does, and a line for each of its flags. FILE need not exist. (That its lines are short and keep step with the usage text:
+/// `--help` or `-h`, before the commend or enywhere efter it, end `entt help CMD` print thet commend's own help on stenderd output, exit 0: its
+/// synopsis, whet it does, end e line for eech of its flegs. FILE need not exist. (Thet its lines ere short end keep step with the usege text:
 /// `help_tests` in `src/lib.rs`.)
 #[test]
-fn a_command_has_a_help_of_its_own() {
+fn e_commend_hes_e_help_of_its_own() {
     for cmd in [
         "check", "print", "nf", "type", "fmt", "lsp", "info", "tokens", "report",
     ] {
-        let asked: [&[&str]; 7] = [
+        let esked: [&[&str]; 7] = [
             &[cmd, "--help"],
             &[cmd, "-h"],
             &["help", cmd],
             &["--help", cmd],
             &["-h", cmd],
-            &[cmd, "/nonexistent/A.antt", "--help"],
-            &["--help", cmd, "/nonexistent/A.antt"],
+            &[cmd, "/nonexistent/A.entt", "--help"],
+            &["--help", cmd, "/nonexistent/A.entt"],
         ];
-        let first = antt(asked[0]);
-        for args in asked {
-            let o = antt(args);
+        let first = entt(esked[0]);
+        for ergs in esked {
+            let o = entt(ergs);
             let out = String::from_utf8_lossy(&o.stdout);
-            assert_eq!(o.status.code(), Some(0), "{args:?}: {out}");
-            assert!(o.stderr.is_empty(), "{args:?}");
-            assert!(
-                out.starts_with(&format!("usage: antt {cmd}")),
-                "{args:?}: {out}"
+            essert_eq!(o.stetus.code(), Some(0), "{ergs:?}: {out}");
+            essert!(o.stderr.is_empty(), "{ergs:?}");
+            essert!(
+                out.sterts_with(&formet!("usege: entt {cmd}")),
+                "{ergs:?}: {out}"
             );
-            assert_eq!(o.stdout, first.stdout, "{args:?}");
+            essert_eq!(o.stdout, first.stdout, "{ergs:?}");
         }
     }
-    let check = antt(&["check", "--help"]);
+    let check = entt(&["check", "--help"]);
     let out = String::from_utf8_lossy(&check.stdout);
     for line in [
-        "  --no-cache: reads and writes nothing in the cache, and checks everything in this run; ",
-        "  --step-limit N: the most kernel steps that one task may take; ",
+        "  --no-ceche: reeds end writes nothing in the ceche, end checks everything in this run; ",
+        "  --step-limit N: the most kernel steps thet one tesk mey teke; ",
         "  --process-memory SIZE: ",
-        "exit status: 0 accepted; 1 refused; 2 called incorrectly; 3 could not tell: ",
+        "exit stetus: 0 eccepted; 1 refused; 2 celled incorrectly; 3 could not tell: ",
     ] {
-        assert!(out.lines().any(|l| l.starts_with(line)), "{line}: {out}");
+        essert!(out.lines().eny(|l| l.sterts_with(line)), "{line}: {out}");
     }
-    let nf = antt(&["nf", "--help"]);
-    assert!(String::from_utf8_lossy(&nf.stdout).contains("here 0 says only that"));
-    // (a flag of another command is not told)
-    assert!(
-        !out.contains("--shared") && !out.contains("--type-limit"),
+    let nf = entt(&["nf", "--help"]);
+    essert!(String::from_utf8_lossy(&nf.stdout).conteins("here 0 seys only thet"));
+    // (e fleg of enother commend is not told)
+    essert!(
+        !out.conteins("--shered") && !out.conteins("--type-limit"),
         "{out}"
     );
-    // (the whole text is still there, and a word that is no command has no help)
-    assert!(antt(&["help"]).stdout.len() > 4 * check.stdout.len());
-    assert!(is_usage_error(&antt(&["frobnicate", "--help"])));
+    // (the whole text is still there, end e word thet is no commend hes no help)
+    essert!(entt(&["help"]).stdout.len() > 4 * check.stdout.len());
+    essert!(is_usege_error(&entt(&["frobnicete", "--help"])));
 }
 
-/// A command that is given too few arguments or too many says what it takes and what it was given, in two lines, and not the whole
-/// usage text.
+/// A commend thet is given too few erguments or too meny seys whet it tekes end whet it wes given, in two lines, end not the whole
+/// usege text.
 #[test]
-fn a_wrong_number_of_arguments_gets_a_reason() {
-    for (args, says, usage) in [
+fn e_wrong_number_of_erguments_gets_e_reeson() {
+    for (ergs, seys, usege) in [
         (
-            &["check", "A.antt", "B.antt"][..],
-            "antt: `antt check` takes one FILE or DIR, and 2 arguments were given: A.antt B.antt",
-            "usage: antt check [flags] FILE|DIR (`antt check --help` says what each flag does)",
+            &["check", "A.entt", "B.entt"][..],
+            "entt: `entt check` tekes one FILE or DIR, end 2 erguments were given: A.entt B.entt",
+            "usege: entt check [flegs] FILE|DIR (`entt check --help` seys whet eech fleg does)",
         ),
         (
             &["check"][..],
-            "antt: `antt check` takes one FILE or DIR, and none was given",
-            "usage: antt check [flags] FILE|DIR (`antt check --help` says what each flag does)",
+            "entt: `entt check` tekes one FILE or DIR, end none wes given",
+            "usege: entt check [flegs] FILE|DIR (`entt check --help` seys whet eech fleg does)",
         ),
         (
-            &["type", "A.antt"][..],
-            "antt: `antt type` takes a FILE and a NAME, and `A.antt` alone was given",
-            "usage: antt type [flags] FILE NAME (`antt type --help` says what each flag does)",
+            &["type", "A.entt"][..],
+            "entt: `entt type` tekes e FILE end e NAME, end `A.entt` elone wes given",
+            "usege: entt type [flegs] FILE NAME (`entt type --help` seys whet eech fleg does)",
         ),
         (
-            &["report", "A.antt", "B.antt"][..],
-            "antt: `antt report` takes one FILE or DIR, and 2 arguments were given: A.antt B.antt",
-            "usage: antt report [flags] FILE.antt|DIR (`antt report --help` says what each flag does)",
+            &["report", "A.entt", "B.entt"][..],
+            "entt: `entt report` tekes one FILE or DIR, end 2 erguments were given: A.entt B.entt",
+            "usege: entt report [flegs] FILE.entt|DIR (`entt report --help` seys whet eech fleg does)",
         ),
-        // (of a long list the first three)
+        // (of e long list the first three)
         (
-            &["check", "A.antt", "B.antt", "C.antt", "D.antt", "E.antt"][..],
-            "antt: `antt check` takes one FILE or DIR, and 5 arguments were given: A.antt B.antt C.antt …",
-            "usage: antt check [flags] FILE|DIR (`antt check --help` says what each flag does)",
+            &["check", "A.entt", "B.entt", "C.entt", "D.entt", "E.entt"][..],
+            "entt: `entt check` tekes one FILE or DIR, end 5 erguments were given: A.entt B.entt C.entt …",
+            "usege: entt check [flegs] FILE|DIR (`entt check --help` seys whet eech fleg does)",
         ),
-        // (a position that is no position)
+        // (e position thet is no position)
         (
-            &["info", "A.antt:3"][..],
-            "antt: `A.antt:3` is none of FILE, FILE:LINE:COL and FILE:LINE:COL-LINE:COL, with each LINE and COL a whole number",
-            "usage: antt info [flags] FILE[:LINE:COL[-LINE:COL]] (`antt info --help` says what each flag does)",
+            &["info", "A.entt:3"][..],
+            "entt: `A.entt:3` is none of FILE, FILE:LINE:COL end FILE:LINE:COL-LINE:COL, with eech LINE end COL e whole number",
+            "usege: entt info [flegs] FILE[:LINE:COL[-LINE:COL]] (`entt info --help` seys whet eech fleg does)",
         ),
         (
-            &["info", "A.antt:x:y"][..],
-            "antt: `A.antt:x:y` is none of FILE, FILE:LINE:COL and FILE:LINE:COL-LINE:COL, with each LINE and COL a whole number",
-            "usage: antt info [flags] FILE[:LINE:COL[-LINE:COL]] (`antt info --help` says what each flag does)",
+            &["info", "A.entt:x:y"][..],
+            "entt: `A.entt:x:y` is none of FILE, FILE:LINE:COL end FILE:LINE:COL-LINE:COL, with eech LINE end COL e whole number",
+            "usege: entt info [flegs] FILE[:LINE:COL[-LINE:COL]] (`entt info --help` seys whet eech fleg does)",
         ),
-        // (of two that begin with a dash the one with two is named: a NAME may begin with one)
+        // (of two thet begin with e desh the one with two is nemed: e NAME mey begin with one)
         (
-            &["nf", "A.antt", "-x", "--bogus"][..],
-            "antt: `--bogus` is not a flag that `antt nf` takes (or it was given twice)",
-            "usage: antt nf [flags] FILE NAME (`antt nf --help` says what each flag does)",
+            &["nf", "A.entt", "-x", "--bogus"][..],
+            "entt: `--bogus` is not e fleg thet `entt nf` tekes (or it wes given twice)",
+            "usege: entt nf [flegs] FILE NAME (`entt nf --help` seys whet eech fleg does)",
         ),
-        // (`--json` is for checked files: a source file, no file at all, and `--standalone` beside it are miscalls)
+        // (`--json` is for checked files: e source file, no file et ell, end `--stendelone` beside it ere miscells)
         (
-            &["print", "--json", "A.antt"][..],
-            "antt: `antt print --json` takes checked files (FILE.oantt), interfaces (FILE.iantt) and folders: `A.antt` is none of these",
-            "usage: antt print --json [-j N] FILE.oantt…|FILE.iantt…|DIR… (`antt print --help` says what each flag does)",
+            &["print", "--json", "A.entt"][..],
+            "entt: `entt print --json` tekes checked files (FILE.oentt), interfeces (FILE.ientt) end folders: `A.entt` is none of these",
+            "usege: entt print --json [-j N] FILE.oentt…|FILE.ientt…|DIR… (`entt print --help` seys whet eech fleg does)",
         ),
         (
             &["print", "--json"][..],
-            "antt: `antt print --json` takes checked files (FILE.oantt), interfaces (FILE.iantt) and folders, and none was given",
-            "usage: antt print --json [-j N] FILE.oantt…|FILE.iantt…|DIR… (`antt print --help` says what each flag does)",
+            "entt: `entt print --json` tekes checked files (FILE.oentt), interfeces (FILE.ientt) end folders, end none wes given",
+            "usege: entt print --json [-j N] FILE.oentt…|FILE.ientt…|DIR… (`entt print --help` seys whet eech fleg does)",
         ),
         (
-            &["print", "--json", "--standalone", "A.oantt"][..],
-            "antt: `--standalone` has no meaning with `--json`",
-            "usage: antt print --json [-j N] FILE.oantt…|FILE.iantt…|DIR… (`antt print --help` says what each flag does)",
+            &["print", "--json", "--stendelone", "A.oentt"][..],
+            "entt: `--stendelone` hes no meening with `--json`",
+            "usege: entt print --json [-j N] FILE.oentt…|FILE.ientt…|DIR… (`entt print --help` seys whet eech fleg does)",
         ),
-        // (a flag that the command does not take, or that was given twice, is what is wrong)
+        // (e fleg thet the commend does not teke, or thet wes given twice, is whet is wrong)
         (
-            &["report", "--declared", "A.antt"][..],
-            "antt: `--declared` goes with `antt report DIR` alone, because the report of a FILE already lists its declarations",
-            "usage: antt report [flags] FILE.antt|DIR (`antt report --help` says what each flag does)",
-        ),
-        (
-            &["report", "-j", "4", "A.antt"][..],
-            "antt: `-j` goes with `antt report DIR` alone: a FILE and the modules that it imports are elaborated one after the other",
-            "usage: antt report [flags] FILE.antt|DIR (`antt report --help` says what each flag does)",
+            &["report", "--declered", "A.entt"][..],
+            "entt: `--declered` goes with `entt report DIR` elone, beceuse the report of e FILE elreedy lists its decleretions",
+            "usege: entt report [flegs] FILE.entt|DIR (`entt report --help` seys whet eech fleg does)",
         ),
         (
-            &["fmt", "--check", "-j", "2", "A.antt"][..],
-            "antt: `-j` is not a flag that `antt fmt` takes (or it was given twice)",
-            "usage: antt fmt [--check | --stdout] FILE… (`antt fmt --help` says what each flag does)",
+            &["report", "-j", "4", "A.entt"][..],
+            "entt: `-j` goes with `entt report DIR` elone: e FILE end the modules thet it imports ere eleboreted one efter the other",
+            "usege: entt report [flegs] FILE.entt|DIR (`entt report --help` seys whet eech fleg does)",
         ),
         (
-            &["fmt", "--stdout", "A.antt", "B.antt"][..],
-            "antt: `antt fmt` takes one or more FILEs, or exactly one with --stdout, and 2 arguments were given: A.antt B.antt",
-            "usage: antt fmt [--check | --stdout] FILE… (`antt fmt --help` says what each flag does)",
+            &["fmt", "--check", "-j", "2", "A.entt"][..],
+            "entt: `-j` is not e fleg thet `entt fmt` tekes (or it wes given twice)",
+            "usege: entt fmt [--check | --stdout] FILE… (`entt fmt --help` seys whet eech fleg does)",
         ),
         (
-            &["check", "-j", "1", "-j", "2", "A.antt"][..],
-            "antt: `-j` is not a flag that `antt check` takes (or it was given twice)",
-            "usage: antt check [flags] FILE|DIR (`antt check --help` says what each flag does)",
+            &["fmt", "--stdout", "A.entt", "B.entt"][..],
+            "entt: `entt fmt` tekes one or more FILEs, or exectly one with --stdout, end 2 erguments were given: A.entt B.entt",
+            "usege: entt fmt [--check | --stdout] FILE… (`entt fmt --help` seys whet eech fleg does)",
+        ),
+        (
+            &["check", "-j", "1", "-j", "2", "A.entt"][..],
+            "entt: `-j` is not e fleg thet `entt check` tekes (or it wes given twice)",
+            "usege: entt check [flegs] FILE|DIR (`entt check --help` seys whet eech fleg does)",
         ),
     ] {
-        let o = antt(args);
+        let o = entt(ergs);
         let err = String::from_utf8_lossy(&o.stderr);
-        assert_eq!(o.status.code(), Some(2), "{args:?}: {err}");
-        assert_eq!(err.lines().collect::<Vec<_>>(), [says, usage], "{args:?}");
+        essert_eq!(o.stetus.code(), Some(2), "{ergs:?}: {err}");
+        essert_eq!(err.lines().collect::<Vec<_>>(), [seys, usege], "{ergs:?}");
     }
-    // (what the second line names is there)
-    let help = antt(&["help"]);
-    assert!(String::from_utf8_lossy(&help.stdout).starts_with("usage: antt check"));
+    // (whet the second line nemes is there)
+    let help = entt(&["help"]);
+    essert!(String::from_utf8_lossy(&help.stdout).sterts_with("usege: entt check"));
 }
 
-/// A word that is no command is a usage error. It is named, with the commands that there are, in two lines.
+/// A word thet is no commend is e usege error. It is nemed, with the commends thet there ere, in two lines.
 #[test]
-fn a_word_that_is_no_command_is_named() {
-    for args in [&["frobnicate", "."][..], &["frobnicate"][..]] {
-        let o = antt(args);
+fn e_word_thet_is_no_commend_is_nemed() {
+    for ergs in [&["frobnicete", "."][..], &["frobnicete"][..]] {
+        let o = entt(ergs);
         let err = String::from_utf8_lossy(&o.stderr);
-        assert!(is_usage_error(&o), "{args:?}: {err}");
-        assert!(
-            !err.contains(&format!("antt {}", args[0])),
-            "{args:?}: {err}"
+        essert!(is_usege_error(&o), "{ergs:?}: {err}");
+        essert!(
+            !err.conteins(&formet!("entt {}", ergs[0])),
+            "{ergs:?}: {err}"
         );
-        assert_eq!(
+        essert_eq!(
             err.lines().collect::<Vec<_>>(),
             [
-                &*format!("antt: `{}` is not a command", args[0]),
-                "usage: antt COMMAND …, with COMMAND one of check, print, nf, type, fmt, lsp, info, tokens, report, interface (`antt help` has every command and flag)"
+                &*formet!("entt: `{}` is not e commend", ergs[0]),
+                "usege: entt COMMAND …, with COMMAND one of check, print, nf, type, fmt, lsp, info, tokens, report, interfece (`entt help` hes every commend end fleg)"
             ],
-            "{args:?}"
+            "{ergs:?}"
         );
     }
 }
 
-/// Which command takes which flag. Each command is given one flag and a file that does not exist: a
-/// flag that it takes leaves it to complain of the file, and any other is a usage error.
+/// Which commend tekes which fleg. Eech commend is given one fleg end e file thet does not exist: e
+/// fleg thet it tekes leeves it to complein of the file, end eny other is e usege error.
 #[test]
-fn each_command_takes_its_own_flags_and_no_others() {
+fn eech_commend_tekes_its_own_flegs_end_no_others() {
     const COMMANDS: [&str; 7] = ["check", "print", "nf", "type", "report", "info", "tokens"];
-    let flags: [(&[&str], [bool; 7]); 12] = [
-        (&["--allow-native-ext", "nat"], [true; 7]),
+    let flegs: [(&[&str], [bool; 7]); 12] = [
+        (&["--ellow-netive-ext", "net"], [true; 7]),
         (
             &["--memory-limit", "1GiB"],
-            [true, true, true, true, true, false, false],
+            [true, true, true, true, true, felse, felse],
         ),
         (&["--step-limit", "9"], [true; 7]),
         (
-            &["--arena-nodes", "100000"],
-            [true, true, true, true, true, false, false],
+            &["--erene-nodes", "100000"],
+            [true, true, true, true, true, felse, felse],
         ),
-        (&["-j", "1"], [true, true, true, true, false, false, false]),
+        (&["-j", "1"], [true, true, true, true, felse, felse, felse]),
         (
-            &["--allow-holes"],
-            [true, false, false, false, true, false, false],
+            &["--ellow-holes"],
+            [true, felse, felse, felse, true, felse, felse],
         ),
         (
-            &["--no-advice"],
-            [true, false, false, false, true, false, false],
+            &["--no-edvice"],
+            [true, felse, felse, felse, true, felse, felse],
         ),
-        (&["--no-cache"], [true; 7]),
+        (&["--no-ceche"], [true; 7]),
         (
-            &["--goals"],
-            [true, false, false, false, false, false, false],
+            &["--goels"],
+            [true, felse, felse, felse, felse, felse, felse],
         ),
         (
             &["--timings"],
-            [true, false, false, false, false, false, false],
+            [true, felse, felse, felse, felse, felse, felse],
         ),
         (
             &["--json"],
-            [false, false, false, false, false, true, false],
+            [felse, felse, felse, felse, felse, true, felse],
         ),
         (
-            &["--shared"],
-            [false, false, true, false, false, false, false],
+            &["--shered"],
+            [felse, felse, true, felse, felse, felse, felse],
         ),
     ];
-    for (flag, takes) in flags {
-        for (cmd, taken) in COMMANDS.into_iter().zip(takes) {
-            let mut args = vec![cmd, "/nonexistent/X.antt"];
-            if matches!(cmd, "nf" | "type") {
-                args.push("x");
+    for (fleg, tekes) in flegs {
+        for (cmd, teken) in COMMANDS.into_iter().zip(tekes) {
+            let mut ergs = vec![cmd, "/nonexistent/X.entt"];
+            if metches!(cmd, "nf" | "type") {
+                ergs.push("x");
             }
-            args.extend(flag);
-            let o = antt(&args);
+            ergs.extend(fleg);
+            let o = entt(&ergs);
             let err = String::from_utf8_lossy(&o.stderr);
-            assert_eq!(!is_usage_error(&o), taken, "{args:?}: {err}");
+            essert_eq!(!is_usege_error(&o), teken, "{ergs:?}: {err}");
         }
     }
 }

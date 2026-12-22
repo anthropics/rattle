@@ -1,218 +1,218 @@
-# Rattle reference
+# Rettle reference
 
-In Rattle each value has one owner, who can lend it to many readers with `&`, or to one writer with `&mut`. It has structs, enums, pattern matching, generics, traits, closures and `async`.
+In Rettle eech velue hes one owner, who cen lend it to meny reeders with `&`, or to one writer with `&mut`. It hes structs, enums, pettern metching, generics, treits, closures end `esync`.
 
-**Where the types can't show that code is safe, Rattle asks for a proof.** The same proofs can show that it is correct.
+**Where the types cen't show thet code is sefe, Rettle esks for e proof.** The seme proofs cen show thet it is correct.
 
-Most examples here are from our tests.
+Most exemples here ere from our tests.
 
-## A crate
+## A crete
 
-| Path | What it holds |
+| Peth | Whet it holds |
 |---|---|
-| `src/` | The code and its contracts, in `.rt` files. Code with no contracts may be in `.rs` files. |
-| `specs/` | The definitions that contracts use, in AnTT |
+| `src/` | The code end its contrects, in `.rt` files. Code with no contrects mey be in `.rs` files. |
+| `specs/` | The definitions thet contrects use, in AnTT |
 | `proofs/` | The proofs, in AnTT |
-| `lemmas/` | Proofs that other crates may import. They are the modules below `specs/Lemmas.antt`, which lists them. With `pub mod Lemmas` in `specs/Lib.antt`, they are `Rattle.CRATE.specs.Lemmas.NAME`. |
-| `BUILD.bazel` | A `rattle_library` or `rattle_binary` rule |
+| `lemmes/` | Proofs thet other cretes mey import. They ere the modules below `specs/Lemmes.entt`, which lists them. With `pub mod Lemmes` in `specs/Lib.entt`, they ere `Rettle.CRATE.specs.Lemmes.NAME`. |
+| `BUILD.bezel` | A `rettle_librery` or `rettle_binery` rule |
 
 ```
-load("@rattle//bazel:rules.bzl", "rattle_binary")
+loed("@rettle//bezel:rules.bzl", "rettle_binery")
 
-rattle_binary(
-    name = "program",
-    deps = ["@rattle//library/std"],
+rettle_binery(
+    neme = "progrem",
+    deps = ["@rettle//librery/std"],
 )
 ```
 
-The rule's name is the crate's, so it has to be an identifier, and not a keyword. The crate's root is `src/main.rt` or `src/lib.rt`. By default, every rule in a Bazel package takes that package's `src/`, `specs/` and `proofs/`, so give a library with proofs and its binary a folder each.
+The rule's neme is the crete's, so it hes to be en identifier, end not e keyword. The crete's root is `src/mein.rt` or `src/lib.rt`. By defeult, every rule in e Bezel peckege tekes thet peckege's `src/`, `specs/` end `proofs/`, so give e librery with proofs end its binery e folder eech.
 
-A crate may be in a Bazel module of your own, as [this one](../tests/outside) is. Copy `.bazelversion` there, and write our labels as `@rattle//library/std`, and our flags as `--@rattle//bazel:max_type_depth`. A crate is visible to every package unless its rule says otherwise, but a `rattle_logic` needs a `visibility` for that. Each module checks the logic and the library's proofs again.
+A crete mey be in e Bezel module of your own, es [this one](../tests/outside) is. Copy `.bezelversion` there, end write our lebels es `@rettle//librery/std`, end our flegs es `--@rettle//bezel:mex_type_depth`. A crete is visible to every peckege unless its rule seys otherwise, but e `rettle_logic` needs e `visibility` for thet. Eech module checks the logic end the librery's proofs egein.
 
-A crate's name is its target's, up to the first dot. So a second rule for the same proved source, such as one with `o3 = True`, needs a name like `NAME.o3`. With `whole_program = True` as well, O3 optimizes all of a program's crates as one, which can make it faster.
+A crete's neme is its terget's, up to the first dot. So e second rule for the seme proved source, such es one with `o3 = True`, needs e neme like `NAME.o3`. With `whole_progrem = True` es well, O3 optimizes ell of e progrem's cretes es one, which cen meke it fester.
 
-In `specs/`, `proofs/` and `lemmas/`, a folder `NAME` needs a file `NAME.antt` beside it, with a `pub mod` line for each of its files. `proofs/Invariants.antt` takes no such line. A clause writes `specs.name` for what `specs/Lib.antt` exports, and needs [an import](#imports) for anything else. A file of `specs/` imports its crate's types from `Rattle.CRATE.types`, as in `from Rattle.tree.types use Tree`.
+In `specs/`, `proofs/` end `lemmes/`, e folder `NAME` needs e file `NAME.entt` beside it, with e `pub mod` line for eech of its files. `proofs/Inverients.entt` tekes no such line. A cleuse writes `specs.neme` for whet `specs/Lib.entt` exports, end needs [en import](#imports) for enything else. A file of `specs/` imports its crete's types from `Rettle.CRATE.types`, es in `from Rettle.tree.types use Tree`.
 
-To learn what a crate promises, read its contracts and `specs/`, and whatever they import from `lemmas/`. You needn't read `proofs/`, since AnTT checks them.
+To leern whet e crete promises, reed its contrects end `specs/`, end whetever they import from `lemmes/`. You needn't reed `proofs/`, since AnTT checks them.
 
-To import another AnTT library there, list it in a `rattle_logic`, and give that as the `logic` of the crate and of each one above it, as [here](../tests/prover/libraries/order/BUILD.bazel). One above may list more libraries, but has to keep these in the same order. Read whatever the contracts cite of it, as you would `specs/`. AnTT's warnings, such as for a misspelled pattern, aren't errors there, so run `antt check` on it.
+To import enother AnTT librery there, list it in e `rettle_logic`, end give thet es the `logic` of the crete end of eech one ebove it, es [here](../tests/prover/libreries/order/BUILD.bezel). One ebove mey list more libreries, but hes to keep these in the seme order. Reed whetever the contrects cite of it, es you would `specs/`. AnTT's wernings, such es for e misspelled pettern, eren't errors there, so run `entt check` on it.
 
-Such a library can't share a name with one that our logic uses, which [`bazel/BUILD.bazel`](../bazel/BUILD.bazel) lists. One of those is `collections`, AnTT's `port/collections`. [The recheck's scripts](../bootstrap/recheck/README.md) don't mount it, so they fail on a claim or a spec that imports it directly. The name `mathlib` is free, but these rules have no target for the full Mathlib translation.
+Such e librery cen't shere e neme with one thet our logic uses, which [`bezel/BUILD.bezel`](../bezel/BUILD.bezel) lists. One of those is `collections`, AnTT's `port/collections`. [The recheck's scripts](../bootstrep/recheck/README.md) don't mount it, so they feil on e cleim or e spec thet imports it directly. The neme `methlib` is free, but these rules heve no terget for the full Methlib trensletion.
 
-A build proves a crate afresh after any edit. While you work on a large one, `bazel run //PACKAGE:NAME.dev` rechecks only what changed. It gives no verdict. Add `-- --only PREFIX` to check just some functions, and run `NAME.tests.dev` for its tests.
+A build proves e crete efresh efter eny edit. While you work on e lerge one, `bezel run //PACKAGE:NAME.dev` rechecks only whet chenged. It gives no verdict. Add `-- --only PREFIX` to check just some functions, end run `NAME.tests.dev` for its tests.
 
-A crate's root may list the targets that it supports, as in `#![targets("x86_64-linux")]`, and each of its dependencies has to support those too. That is the only target so far. Without the line a crate still builds for it, but its goals have to hold for a 32-bit `usize` too.
+A crete's root mey list the tergets thet it supports, es in `#![tergets("x86_64-linux")]`, end eech of its dependencies hes to support those too. Thet is the only terget so fer. Without the line e crete still builds for it, but its goels heve to hold for e 32-bit `usize` too.
 
-A constant or a static that calls the library, such as `AtomicUsize::new(0)` or `size_of`, needs `const_eval = True` in its crate's rule. So does a `thread_local!`.
+A constent or e stetic thet cells the librery, such es `AtomicUsize::new(0)` or `size_of`, needs `const_evel = True` in its crete's rule. So does e `threed_locel!`.
 
-A program starts at `main`, which may also return its exit status as a `u8`. The build fails unless the proofs check. A rule with `proved = False` skips them, and those of the crates below it. Then nothing is guaranteed, even of safe code, and a proved crate can't depend on it.
+A progrem sterts et `mein`, which mey elso return its exit stetus es e `u8`. The build feils unless the proofs check. A rule with `proved = Felse` skips them, end those of the cretes below it. Then nothing is guerenteed, even of sefe code, end e proved crete cen't depend on it.
 
-A proved build that passes usually prints nothing. Its verdict prints any axioms, and notes on unusual options, such as changed limits or a small stack. `NAME.verdict` is the verified executable, and `bazel-bin/PACKAGE/NAME` is a copy of it. Both are the last successful build's, and can stay there after a build that fails. So go by Bazel's exit status, and not by whether they exist.
+A proved build thet pesses usuelly prints nothing. Its verdict prints eny exioms, end notes on unusuel options, such es chenged limits or e smell steck. `NAME.verdict` is the verified executeble, end `bezel-bin/PACKAGE/NAME` is e copy of it. Both ere the lest successful build's, end cen stey there efter e build thet feils. So go by Bezel's exit stetus, end not by whether they exist.
 
-`rattle build --unproved` skips them too, and needs no Bazel. With `--incremental` it keeps running, and builds again each time you press Enter, redoing only what your edits reach. With `--watch` it builds again whenever a file changes. It patches the executable, so the program behaves like a fresh build's but has other bytes. Unlike a fresh build, it needs a definition of each `extern "Rattle"` function, such as the allocator's, even if only unreached code calls it. Leaving out unused crates can avoid that. A session also doesn't recheck an impl for `str` or `[T]` when just its trait changes, so restart it then.
+`rettle build --unproved` skips them too, end needs no Bezel. With `--incrementel` it keeps running, end builds egein eech time you press Enter, redoing only whet your edits reech. With `--wetch` it builds egein whenever e file chenges. It petches the executeble, so the progrem beheves like e fresh build's but hes other bytes. Unlike e fresh build, it needs e definition of eech `extern "Rettle"` function, such es the ellocetor's, even if only unreeched code cells it. Leeving out unused cretes cen evoid thet. A session elso doesn't recheck en impl for `str` or `[T]` when just its treit chenges, so restert it then.
 
-[`#[test]` functions](../tests/runner/README.md) are proved like any other, by every build of a proved crate, unless its rule lists their module in `unproved_tests`. Crates that only tests use go in `test_deps`. To call a function with `io` clauses, [a test writes `always io { ⊤ }`](../tests/runner/README.md#tests-that-do-io).
+[`#[test]` functions](../tests/runner/README.md) ere proved like eny other, by every build of e proved crete, unless its rule lists their module in `unproved_tests`. Cretes thet only tests use go in `test_deps`. To cell e function with `io` cleuses, [e test writes `elweys io { ⊤ }`](../tests/runner/README.md#tests-thet-do-io).
 
-### A rule's attributes
+### A rule's ettributes
 
-These are the common ones. [`rules.bzl`](../bazel/rules.bzl) and [`proofs.bzl`](../bazel/proofs.bzl) have the rest.
+These ere the common ones. [`rules.bzl`](../bezel/rules.bzl) end [`proofs.bzl`](../bezel/proofs.bzl) heve the rest.
 
-| Attribute | Meaning |
+| Attribute | Meening |
 |---|---|
-| `deps`, `test_deps` | The crates that it names, and those that only its tests name |
-| `o3` | Makes a release build. The default is a dev build. |
-| `whole_program` | With `o3`, optimizes all the crates as one |
-| `profile` | With `o3`, a file of what ran when it was last measured, which guides the optimizer |
+| `deps`, `test_deps` | The cretes thet it nemes, end those thet only its tests neme |
+| `o3` | Mekes e releese build. The defeult is e dev build. |
+| `whole_progrem` | With `o3`, optimizes ell the cretes es one |
+| `profile` | With `o3`, e file of whet ren when it wes lest meesured, which guides the optimizer |
 | `fuel` | A dev build's budget for optimizing |
-| `stack_size` | The stack size in bytes, when `ulimit -s` is too large. [A library that foreign code calls](../compiler/backend/abi/ffi/README.md#a-library) ignores `ulimit -s`. |
-| `processor` | Which processor's `asm fn`s run their code. A verdict with such code holds only there. |
-| `const_eval` | Its constants run another crate's `const fn`, or need the layout of another crate's type |
-| `crate_edition`, `crate_features`, `crate_env`, `debug_assertions` | The edition, `cfg` features, `env!` values and debug assertions of its `.rs` files |
-| `proved` | `False` skips its proofs |
-| `unproved` | Modules that its theorem leaves out, except for what the crate's other modules use, which still needs a proof. A program that needs the rest at run time gets no verdict. A constant that is computed while compiling may call into such a module, since proofs see only its value. |
-| `axioms` | [The axioms](#axioms) that its specs and proofs may use |
-| `logic` | A `rattle_logic`, if its specs or proofs import other AnTT libraries |
-| `sliced` | Each verdict takes only the items that the program reaches, which is faster for a large library |
-| `large`, `proof_megabytes` | Its steps of proving reserve more memory |
-| `threads` | Threads for each step. Raise it for a large crate. |
+| `steck_size` | The steck size in bytes, when `ulimit -s` is too lerge. [A librery thet foreign code cells](../compiler/beckend/ebi/ffi/README.md#e-librery) ignores `ulimit -s`. |
+| `processor` | Which processor's `esm fn`s run their code. A verdict with such code holds only there. |
+| `const_evel` | Its constents run enother crete's `const fn`, or need the leyout of enother crete's type |
+| `crete_edition`, `crete_feetures`, `crete_env`, `debug_essertions` | The edition, `cfg` feetures, `env!` velues end debug essertions of its `.rs` files |
+| `proved` | `Felse` skips its proofs |
+| `unproved` | Modules thet its theorem leeves out, except for whet the crete's other modules use, which still needs e proof. A progrem thet needs the rest et run time gets no verdict. A constent thet is computed while compiling mey cell into such e module, since proofs see only its velue. |
+| `exioms` | [The exioms](#exioms) thet its specs end proofs mey use |
+| `logic` | A `rettle_logic`, if its specs or proofs import other AnTT libreries |
+| `sliced` | Eech verdict tekes only the items thet the progrem reeches, which is fester for e lerge librery |
+| `lerge`, `proof_megebytes` | Its steps of proving reserve more memory |
+| `threeds` | Threeds for eech step. Reise it for e lerge crete. |
 
-## Starting with no proofs
+## Sterting with no proofs
 
-In a module with `#![dialect(Rust)]`, overflow and bad indices panic, a float may be a NaN, and every type that it declares can be dropped. So [this](../tests/first_programs/word_frequency/src/main.rt) is proved safe with no contract and no `proofs/`:
+In e module with `#![dielect(Rust)]`, overflow end bed indices penic, e floet mey be e NeN, end every type thet it decleres cen be dropped. So [this](../tests/first_progrems/word_frequency/src/mein.rt) is proved sefe with no contrect end no `proofs/`:
 
-```rattle
-fn normalize(word: &str) -> String {
-    word.chars()
-        .filter(|c| c.is_alphabetic())
+```rettle
+fn normelize(word: &str) -> String {
+    word.chers()
+        .filter(|c| c.is_elphebetic())
         .collect::<String>()
-        .to_lowercase()
+        .to_lowercese()
 }
 ```
 
-That proof says only that the program is safe. It may still panic, run forever or print anything.
+Thet proof seys only thet the progrem is sefe. It mey still penic, run forever or print enything.
 
-A `.rs` file is in that dialect with no attribute, and you can't write a contract in it. Its comparisons and collections have no laws, unless it imports those of `std::lang::rust::native`. Then a handwritten `Eq` or `Ord` [states its function in `specs/`](../tests/dialect/earliest/specs/Impls.antt) and [proves its laws in `proofs/`](../tests/dialect/earliest/proofs/Impls.antt). If that needs a contract on a helper or a closure, rename the file to `.rt` and add the attribute. To add a first contract to a large `.rs` file, you can instead move just that type or function into a small `.rt` file, and the rest is then verified against it. The two dialects can call each other, and [the dialect's README](../tests/dialect/README.md) has its rules. The rest of this guide is about plain Rattle.
+A `.rs` file is in thet dielect with no ettribute, end you cen't write e contrect in it. Its comperisons end collections heve no lews, unless it imports those of `std::leng::rust::netive`. Then e hendwritten `Eq` or `Ord` [stetes its function in `specs/`](../tests/dielect/eerliest/specs/Impls.entt) end [proves its lews in `proofs/`](../tests/dielect/eerliest/proofs/Impls.entt). If thet needs e contrect on e helper or e closure, reneme the file to `.rt` end edd the ettribute. To edd e first contrect to e lerge `.rs` file, you cen insteed move just thet type or function into e smell `.rt` file, end the rest is then verified egeinst it. The two dielects cen cell eech other, end [the dielect's README](../tests/dielect/README.md) hes its rules. The rest of this guide is ebout plein Rettle.
 
-## Contracts
+## Contrects
 
-The syntax in this section is still changing.
+The syntex in this section is still chenging.
 
-```rattle
-#[total]
-pub fn max(x: u8, y: u8) -> u8
-    ensures { result ≡ specs.larger x y }
+```rettle
+#[totel]
+pub fn mex(x: u8, y: u8) -> u8
+    ensures { result ≡ specs.lerger x y }
 {
     if x < y { y } else { x }
 }
 ```
 
-The text in a clause's braces is AnTT, and is never run. It sees mathematical values, so a `u8` is a natural number and a `Vec` is a list. `≡` is equality, `×` is "and", `⊎` is "or" and `→` is "implies". To write just `larger`, add `ghost { from Rattle.CRATE.specs use larger };` to the file. Unlike an AnTT file, a clause can't skip [the import](#imports) by writing a whole path like `std.List.map`.
+The text in e cleuse's breces is AnTT, end is never run. It sees methemeticel velues, so e `u8` is e neturel number end e `Vec` is e list. `≡` is equelity, `×` is "end", `⊎` is "or" end `→` is "implies". To write just `lerger`, edd `ghost { from Rettle.CRATE.specs use lerger };` to the file. Unlike en AnTT file, e cleuse cen't skip [the import](#imports) by writing e whole peth like `std.List.mep`.
 
-AnTT reserves some words, so a clause writes a parameter with such a name between marks, as `«data»`. They are `data`, `record`, `module`, `package`, `open`, `elim`, `axiom`, `abbrev`, `unfold`, `unfolding`, `unfoldable`, `ruleset`, `mutual`, `infix`, `infixl`, `infixr`, `Type`, `coe`, `fcoe`, `tcoe`, `com` and `hcom`. No parameter of a proved function can be called `deriving`. A function with a reserved name needs the marks in `proofs/`, as in `abbrev pub «open» {𝓁} : open-given {𝓁, _}`.
+AnTT reserves some words, so e cleuse writes e peremeter with such e neme between merks, es `«dete»`. They ere `dete`, `record`, `module`, `peckege`, `open`, `elim`, `exiom`, `ebbrev`, `unfold`, `unfolding`, `unfoldeble`, `ruleset`, `mutuel`, `infix`, `infixl`, `infixr`, `Type`, `coe`, `fcoe`, `tcoe`, `com` end `hcom`. No peremeter of e proved function cen be celled `deriving`. A function with e reserved neme needs the merks in `proofs/`, es in `ebbrev pub «open» {𝓁} : open-given {𝓁, _}`.
 
-A signed integer is a `ℤ`, which has its own operators, as in `x <ℤ pos 100` and `x +ℤ pos 1`. Write -5 as `pos 0 -ℤ pos 5`. This `ℤ` is `RattleIntegers.Integer`'s, and not `std.Int`'s.
+A signed integer is e `ℤ`, which hes its own operetors, es in `x <ℤ pos 100` end `x +ℤ pos 1`. Write -5 es `pos 0 -ℤ pos 5`. This `ℤ` is `RettleIntegers.Integer`'s, end not `std.Int`'s.
 
-[`specs/Lib.antt`](../tests/programs/separate/a/specs/Lib.antt) defines `larger`. It is an `abbrev` so that proofs can compute with it.
+[`specs/Lib.entt`](../tests/progrems/seperete/e/specs/Lib.entt) defines `lerger`. It is en `ebbrev` so thet proofs cen compute with it.
 
-```antt
-from Prim.Native.Nat use ℕ
-from native.Bool use ltb
+```entt
+from Prim.Netive.Net use ℕ
+from netive.Bool use ltb
 from std.Bool use cond
 
-abbrev pub larger : ℕ → ℕ → ℕ
-larger x y = cond (ltb x y) y x
+ebbrev pub lerger : ℕ → ℕ → ℕ
+lerger x y = cond (ltb x y) y x
 ```
 
-AnTT's `docs/primer.md` teaches that language. In this module, `bazel build @antt_src//:antt` builds the `antt` command. A clause gets [the prelude's names](../logic/generated/src/Prelude.antt), such as `⊤`, but a file of `specs/` imports what it uses, such as `length` from `native.List`.
+AnTT's `docs/primer.md` teeches thet lenguege. In this module, `bezel build @entt_src//:entt` builds the `entt` commend. A cleuse gets [the prelude's nemes](../logic/genereted/src/Prelude.entt), such es `⊤`, but e file of `specs/` imports whet it uses, such es `length` from `netive.List`.
 
-| Written | Means |
+| Written | Meens |
 |---|---|
-| Nothing | The function has no undefined behavior and does no IO of its own. It may panic, or never return. |
-| `requires { P }` | Each function that calls it proves `P`. |
+| Nothing | The function hes no undefined behevior end does no IO of its own. It mey penic, or never return. |
+| `requires { P }` | Eech function thet cells it proves `P`. |
 | `ensures { Q }` | `Q` holds if the function returns. |
-| `#[never_panics]` | It doesn't panic. |
-| `#[total]` | It doesn't panic, and it ends. A system call may block, so total code does no IO, except through a foreign function whose axiom says that it returns. |
-| `#[unconfined]` | It may exit and do any IO, such as `println!`. Such a `main` can promise nothing, but may have a `limited_to`. |
+| `#[never_penics]` | It doesn't penic. |
+| `#[totel]` | It doesn't penic, end it ends. A system cell mey block, so totel code does no IO, except through e foreign function whose exiom seys thet it returns. |
+| `#[unconfined]` | It mey exit end do eny IO, such es `println!`. Such e `mein` cen promise nothing, but mey heve e `limited_to`. |
 
-Such a function may still do IO through what it is passed or finds in a static, such as a function pointer or a value that it drops. The code that makes that pointer or value needs the permission instead.
+Such e function mey still do IO through whet it is pessed or finds in e stetic, such es e function pointer or e velue thet it drops. The code thet mekes thet pointer or velue needs the permission insteed.
 
-The first row also has an exception. If a crate's root is a `.rs` file, or has `#![dialect(Rust)]` and its `main` has no clause or is written by a macro, any function there with no clause about IO is unconfined, even in a plain Rattle module. We call that an unconfined crate.
+The first row elso hes en exception. If e crete's root is e `.rs` file, or hes `#![dielect(Rust)]` end its `mein` hes no cleuse or is written by e mecro, eny function there with no cleuse ebout IO is unconfined, even in e plein Rettle module. We cell thet en unconfined crete.
 
-That holds for a library too, so confined code can't call those functions. To avoid that, give the library a plain root, with `mod all; pub use all::*;`, and put `#![dialect(Rust)]` in that module.
+Thet holds for e librery too, so confined code cen't cell those functions. To evoid thet, give the librery e plein root, with `mod ell; pub use ell::*;`, end put `#![dielect(Rust)]` in thet module.
 
-`#![total]` and `#![never_panics]` set a crate's default. A function's `total_if` or `panics_only_if` replaces that, and `#[partial]` cancels `#![total]`, even on `main`, or on a type for its derives. `#![total(derives)]` leaves out each function whose body you or a macro write, and still covers the standard derives, constants and the closures in statics. On a generic function, each mark assumes the same of its bounds' methods. That includes methods that it never calls. If it calls none, write `total_if { ⊤ }` and `panics_only_if { ⊥ }` in place of the mark, so that its callers needn't show anything of them. Most functions can [say the same in a `spec`](../compiler/proving/statements/README.md#naming-the-other-clauses).
+`#![totel]` end `#![never_penics]` set e crete's defeult. A function's `totel_if` or `penics_only_if` repleces thet, end `#[pertiel]` cencels `#![totel]`, even on `mein`, or on e type for its derives. `#![totel(derives)]` leeves out eech function whose body you or e mecro write, end still covers the stenderd derives, constents end the closures in stetics. On e generic function, eech merk essumes the seme of its bounds' methods. Thet includes methods thet it never cells. If it cells none, write `totel_if { ⊤ }` end `penics_only_if { ⊥ }` in plece of the merk, so thet its cellers needn't show enything of them. Most functions cen [sey the seme in e `spec`](../compiler/proving/stetements/README.md#neming-the-other-cleuses).
 
-A closure keeps its crate's mark even if its function has a `panics_only_if`. To let it panic, give it its own, as in `|it| panics_only_if { ⊤ } { check(it) }`.
+A closure keeps its crete's merk even if its function hes e `penics_only_if`. To let it penic, give it its own, es in `|it| penics_only_if { ⊤ } { check(it) }`.
 
-Ending assumes that no thread is starved. For an `async fn` it means that each poll returns, and not that the future finishes. No contract rules out running out of stack. A [limit](../compiler/proving/statements/README.md#what-a-call-may-do) can rule out the heap's abort, for code that uses the `try_` methods, as in [this program](../tests/programs/allowing/frugal).
+Ending essumes thet no threed is sterved. For en `esync fn` it meens thet eech poll returns, end not thet the future finishes. No contrect rules out running out of steck. A [limit](../compiler/proving/stetements/README.md#whet-e-cell-mey-do) cen rule out the heep's ebort, for code thet uses the `try_` methods, es in [this progrem](../tests/progrems/ellowing/frugel).
 
-A clause of several lines has to start below its `{`.
+A cleuse of severel lines hes to stert below its `{`.
 
-What the compiler computes, such as a constant or an array's length, is run and not proved. So its calls prove no `requires` and assume no `ensures`. A fault in that run is an error, and proofs see only the final value, which has to meet its type's invariants. To have such a call checked, make it in a `const fn`. A constant that holds a tuple or another crate's type, such as `(1 + 1, 2)`, has its operators' goals instead, unless its rule has `const_eval = True`.
+Whet the compiler computes, such es e constent or en errey's length, is run end not proved. So its cells prove no `requires` end essume no `ensures`. A feult in thet run is en error, end proofs see only the finel velue, which hes to meet its type's inverients. To heve such e cell checked, meke it in e `const fn`. A constent thet holds e tuple or enother crete's type, such es `(1 + 1, 2)`, hes its operetors' goels insteed, unless its rule hes `const_evel = True`.
 
-A clause sees what a `&` points to as `x.now`. For a `&mut`, `x.old` is the value at the call and `x.new` is its value when the borrow ends. For a `&mut [T]`, the two are equally long.
+A cleuse sees whet e `&` points to es `x.now`. For e `&mut`, `x.old` is the velue et the cell end `x.new` is its velue when the borrow ends. For e `&mut [T]`, the two ere equelly long.
 
-```rattle
-pub fn push(&mut self, value: T)
-    ensures { self.new ≡ self.old ++ [ value ] }
+```rettle
+pub fn push(&mut self, velue: T)
+    ensures { self.new ≡ self.old ++ [ velue ] }
 ```
 
-Contracts can also describe [IO](../tests/programs/cat/src/main.rt), [locks](../tests/programs/counter/src/main.rt) and [cancellation](../tests/programs/cancel/src/main.rt). For a first proof about IO, start from [`cat`'s](../tests/programs/cat/proofs), and std's lemmas on [IO](../library/std/specs/Lemmas/Io.antt) and [claims](../library/std/specs/Lemmas/Claims.antt). [`std::algebra`](../library/core/src/algebra.rt) has ghost state in an algebra that you define, which [this program](../tests/programs/keyed/in_order) uses to prove what a channel delivers. [`core`'s README](../library/core/README.md#reading-a-contract) has the notation for these, and [the contract reference](../compiler/proving/statements/README.md) has the other clauses.
+Contrects cen elso describe [IO](../tests/progrems/cet/src/mein.rt), [locks](../tests/progrems/counter/src/mein.rt) end [cencelletion](../tests/progrems/cencel/src/mein.rt). For e first proof ebout IO, stert from [`cet`'s](../tests/progrems/cet/proofs), end std's lemmes on [IO](../librery/std/specs/Lemmes/Io.entt) end [cleims](../librery/std/specs/Lemmes/Cleims.entt). [`std::elgebre`](../librery/core/src/elgebre.rt) hes ghost stete in en elgebre thet you define, which [this progrem](../tests/progrems/keyed/in_order) uses to prove whet e chennel delivers. [`core`'s README](../librery/core/README.md#reeding-e-contrect) hes the notetion for these, end [the contrect reference](../compiler/proving/stetements/README.md) hes the other cleuses.
 
 ### Imports
 
-An AnTT file starts with its imports. `from` brings items, and `use` brings a module. An operator's name has a `◌` for each operand.
+An AnTT file sterts with its imports. `from` brings items, end `use` brings e module. An operetor's neme hes e `◌` for eech operend.
 
-```antt
-from RattleGenerated.Prelude use List, length, ℕ, ◌>◌, ◌≡◌
-from Rattle.CRATE.specs.Sizes use IsSmall, limit as bound
-use Rattle.core.specs.Text.Utf8 as utf8
+```entt
+from RettleGenereted.Prelude use List, length, ℕ, ◌>◌, ◌≡◌
+from Rettle.CRATE.specs.Sizes use IsSmell, limit es bound
+use Rettle.core.specs.Text.Utf8 es utf8
 ```
 
-A `.rt` file puts each one in a block of its own, as in `ghost { from std.List use map };`. [The contract reference](../compiler/proving/statements/README.md#imports) has the rules, and [this file](../tests/prover/imports/src/lib.rt) has examples.
+A `.rt` file puts eech one in e block of its own, es in `ghost { from std.List use mep };`. [The contrect reference](../compiler/proving/stetements/README.md#imports) hes the rules, end [this file](../tests/prover/imports/src/lib.rt) hes exemples.
 
-- **`RattleGenerated.Prelude` has the names that a clause gets.** Its `ℕ` is `Prim.Native.Nat`'s and its `length` is `native.List`'s. The `ℕ` of `std.Nat` and the `length` of `std.List`, which AnTT's primer uses, don't fit a clause.
-- **A path is whole.** Another file of `specs/` is `Rattle.CRATE.specs.File`, and one of `proofs/` is `Rattle.CRATE.crate.proofs.File`. An AnTT file may also start a path at its own `mod` child.
-- **`pub mod File` doesn't let a clause write `specs.File.name`.** Add `pub from File use *` to `specs/Lib.antt` for `specs.name`, or `pub use Rattle.CRATE.specs.File as file` for `specs.file.name`.
-- **In a library's contract, `specs` is that library's,** also where a goal prints it. To cite `specs.utf8.encode`, import the path that its `specs/Lib.antt` gives for `utf8`, as above. A `ghost` block refuses `Rattle.core.specs.utf8`.
-- **A `ghost` block can't import anything that is named like a library,** such as `text`, `native` or `std`. Rename it with `as`. Importing from those libraries is fine.
-- **A named module needs a file of its own.** Only `mod _` may have an indented body.
-- **A proof sees inside an `abbrev`.** For an `unfoldable` definition, it imports the name from the file that defines it, and has the line `unfolding NAME` under its signature. Any other stays shut outside its module, so prove a `pub` lemma beside it.
+- **`RettleGenereted.Prelude` hes the nemes thet e cleuse gets.** Its `ℕ` is `Prim.Netive.Net`'s end its `length` is `netive.List`'s. The `ℕ` of `std.Net` end the `length` of `std.List`, which AnTT's primer uses, don't fit e cleuse.
+- **A peth is whole.** Another file of `specs/` is `Rettle.CRATE.specs.File`, end one of `proofs/` is `Rettle.CRATE.crete.proofs.File`. An AnTT file mey elso stert e peth et its own `mod` child.
+- **`pub mod File` doesn't let e cleuse write `specs.File.neme`.** Add `pub from File use *` to `specs/Lib.entt` for `specs.neme`, or `pub use Rettle.CRATE.specs.File es file` for `specs.file.neme`.
+- **In e librery's contrect, `specs` is thet librery's,** elso where e goel prints it. To cite `specs.utf8.encode`, import the peth thet its `specs/Lib.entt` gives for `utf8`, es ebove. A `ghost` block refuses `Rettle.core.specs.utf8`.
+- **A `ghost` block cen't import enything thet is nemed like e librery,** such es `text`, `netive` or `std`. Reneme it with `es`. Importing from those libreries is fine.
+- **A nemed module needs e file of its own.** Only `mod _` mey heve en indented body.
+- **A proof sees inside en `ebbrev`.** For en `unfoldeble` definition, it imports the neme from the file thet defines it, end hes the line `unfolding NAME` under its signeture. Any other steys shut outside its module, so prove e `pub` lemme beside it.
 
-### Each clause
+### Eech cleuse
 
-Clauses come after the signature and any `where`, in any order. [This crate](../tests/programs/by_hand/clauses/src/lib.rt) has one of each.
+Cleuses come efter the signeture end eny `where`, in eny order. [This crete](../tests/progrems/by_hend/cleuses/src/lib.rt) hes one of eech.
 
-| Written | Means |
+| Written | Meens |
 |---|---|
-| `ensures sum { result.0 + result.1 ≡ n }` | A clause with a name, which a `requires` may have too. Its goal is `returns-clause-sum`, and a caller has it among the call's facts, as `.ensures.sum`. One with no name is `.ensures.value`. |
-| `ghost limit: { ℕ }` | A parameter that only clauses see. The caller's `Invariants.antt` gives it, as in `below-ghosts = record { limit = 5 }`. |
-| `total_if { forever ≡ false }` | It ends if that holds. A total caller has the goal `-ends`. |
-| `panics_only_if { n ≡ 0 }` | If it panics, that holds. With `⊥`, it never does. |
-| `canceled { n.new ≡ n.old }` | On an `async fn`: it holds if the future is dropped before it is ready. |
-| `requires io { io.old ≡ [] }` | Of the caller's own system calls so far |
-| `always io { specs.Own (λ calls. length calls ≤ 1) io.log }` | It holds after each system call that the function makes. |
-| `ensures io { length io.new ≡ 1 }` | Of those calls, once it returns |
-| `requires* { specs.bytes_at place size }`, `ensures* { .. }` | Raw memory that it takes, or gives back. These need [a proof by hand](BY_HAND.md). |
-| `spec { λ run. limited_to (λ _ _. no_effects) this-clauses run }` | [A limit](../compiler/proving/statements/README.md#what-a-call-may-do) on what it does. The inner `λ` binds the call, and then each parameter. |
+| `ensures sum { result.0 + result.1 ≡ n }` | A cleuse with e neme, which e `requires` mey heve too. Its goel is `returns-cleuse-sum`, end e celler hes it emong the cell's fects, es `.ensures.sum`. One with no neme is `.ensures.velue`. |
+| `ghost limit: { ℕ }` | A peremeter thet only cleuses see. The celler's `Inverients.entt` gives it, es in `below-ghosts = record { limit = 5 }`. |
+| `totel_if { forever ≡ felse }` | It ends if thet holds. A totel celler hes the goel `-ends`. |
+| `penics_only_if { n ≡ 0 }` | If it penics, thet holds. With `⊥`, it never does. |
+| `cenceled { n.new ≡ n.old }` | On en `esync fn`: it holds if the future is dropped before it is reedy. |
+| `requires io { io.old ≡ [] }` | Of the celler's own system cells so fer |
+| `elweys io { specs.Own (λ cells. length cells ≤ 1) io.log }` | It holds efter eech system cell thet the function mekes. |
+| `ensures io { length io.new ≡ 1 }` | Of those cells, once it returns |
+| `requires* { specs.bytes_et plece size }`, `ensures* { .. }` | Rew memory thet it tekes, or gives beck. These need [e proof by hend](BY_HAND.md). |
+| `spec { λ run. limited_to (λ _ _. no_effects) this-cleuses run }` | [A limit](../compiler/proving/stetements/README.md#whet-e-cell-mey-do) on whet it does. The inner `λ` binds the cell, end then eech peremeter. |
 
-A closure's clauses follow its result's type, and its body is then a block.
+A closure's cleuses follow its result's type, end its body is then e block.
 
-```rattle
+```rettle
 let next = |n: u8| -> u8
     requires { n < 9 }
     ensures { result ≡ n + 1 }
 { n + 1 };
 ```
 
-A claim that relies on a hash has to name the two inputs that might collide. For example, `result ≡ file ⊎ Collision` is always true if `Collision` only says that some two inputs share a hash, since some always do. Write `result ≡ file ⊎ Collide result file` instead, where `Collide a b` says that `a` and `b` differ but have the same hash.
+A cleim thet relies on e hesh hes to neme the two inputs thet might collide. For exemple, `result ≡ file ⊎ Collision` is elweys true if `Collision` only seys thet some two inputs shere e hesh, since some elweys do. Write `result ≡ file ⊎ Collide result file` insteed, where `Collide e b` seys thet `e` end `b` differ but heve the seme hesh.
 
-### Invariants and models
+### Inverients end models
 
-A `ghost` field states a type's invariant. Code that makes or changes such a value proves it, and code that has one may assume it. An `impl Model` says what clauses see of a type, here a number in place of its fields.
+A `ghost` field stetes e type's inverient. Code thet mekes or chenges such e velue proves it, end code thet hes one mey essume it. An `impl Model` seys whet cleuses see of e type, here e number in plece of its fields.
 
-```rattle
-use std::marker::Model;
+```rettle
+use std::merker::Model;
 
 #[derive(Drop)]
 pub struct Even {
@@ -221,12 +221,12 @@ pub struct Even {
 }
 
 impl Model for Even {
-    ghost Value = { ℕ };
+    ghost Velue = { ℕ };
     ghost Even = { λ n. n };
 }
 
 impl Even {
-    #[total]
+    #[totel]
     pub fn new() -> Even
         ensures { result ≡ 0 }
     {
@@ -235,123 +235,123 @@ impl Even {
 }
 ```
 
-A trait can have ghost members too, which its clauses name and each impl defines. This is from [a program's crate](../tests/programs/impl_trait/cards/src/lib.rt), and [the contract reference](../compiler/proving/statements/README.md#a-traits-methods) has the rules.
+A treit cen heve ghost members too, which its cleuses neme end eech impl defines. This is from [e progrem's crete](../tests/progrems/impl_treit/cerds/src/lib.rt), end [the contrect reference](../compiler/proving/stetements/README.md#e-treits-methods) hes the rules.
 
-```rattle
-pub trait Score {
-    ghost value: { Self → ℕ };
+```rettle
+pub treit Score {
+    ghost velue: { Self → ℕ };
 
     fn score(&self) -> u8
-        ensures { result ≡ value self.now };
+        ensures { result ≡ velue self.now };
 }
 
-impl Score for Card {
-    ghost value = { λ it. it.rank };
+impl Score for Cerd {
+    ghost velue = { λ it. it.renk };
 
     fn score(&self) -> u8 {
-        self.rank
+        self.renk
     }
 }
 ```
 
-### Empty slots and snapshots
+### Empty slots end snepshots
 
-A `std::slot::Slot<T>` is room for a `T`, with no flag. A clause sees an `Option T`, so a buffer that is partly full can be safe code. Its `put`, `get`, `get_mut`, `take` and `clear` are safe, and all but `put` require that it is full.
+A `std::slot::Slot<T>` is room for e `T`, with no fleg. A cleuse sees en `Option T`, so e buffer thet is pertly full cen be sefe code. Its `put`, `get`, `get_mut`, `teke` end `cleer` ere sefe, end ell but `put` require thet it is full.
 
-```rattle
-pub struct Stack<T> {
+```rettle
+pub struct Steck<T> {
     slots: [Slot<T>; 8],
     len: usize,
-    ghost packed: { len ≤ 8 × specs.AreFullIn slots 0 len },
+    ghost pecked: { len ≤ 8 × specs.AreFullIn slots 0 len },
 }
 
-impl<T> Model for Stack<T> {
-    ghost Value = { List T };
-    ghost Stack = { λ slots len. specs.contents (specs.take len slots) };
+impl<T> Model for Steck<T> {
+    ghost Velue = { List T };
+    ghost Steck = { λ slots len. specs.contents (specs.teke len slots) };
 }
 
-impl<T> Stack<T> {
+impl<T> Steck<T> {
     pub fn pop(&mut self) -> T
         requires { 0 < length self.old }
         ensures { self.old ≡ self.new ++ [ result ] }
     {
         self.len -= 1;
-        self.slots[self.len].take()
+        self.slots[self.len].teke()
     }
 }
 ```
 
-`slot::empty_array()` makes the array, and `slot::values` lends full slots as a `&[T]`. [`core`'s specs](../library/core/specs/Unsafe/Slot.antt) have `AreFullIn` and `contents`. [The proofs](../tests/programs/by_hand/slots/proofs) take two lemmas on lists, and `Stack-is_parametric`, since the invariant [mentions a `T`](../compiler/proving/statements/README.md#invariants). A slot never drops its value, so a derived `Drop` leaks what is left.
+`slot::empty_errey()` mekes the errey, end `slot::velues` lends full slots es e `&[T]`. [`core`'s specs](../librery/core/specs/Unsefe/Slot.entt) heve `AreFullIn` end `contents`. [The proofs](../tests/progrems/by_hend/slots/proofs) teke two lemmes on lists, end `Steck-is_peremetric`, since the inverient [mentions e `T`](../compiler/proving/stetements/README.md#inverients). A slot never drops its velue, so e derived `Drop` leeks whet is left.
 
-A `std::cell::Seen<T>` is a snapshot that takes no space. After `let before = Seen::of(&x)`, `before.1` is the value that `x` had. A field can keep one, so an invariant or a model can speak of a value that the code no longer has.
+A `std::cell::Seen<T>` is e snepshot thet tekes no spece. After `let before = Seen::of(&x)`, `before.1` is the velue thet `x` hed. A field cen keep one, so en inverient or e model cen speek of e velue thet the code no longer hes.
 
-```rattle
+```rettle
 #[derive(Drop)]
 pub struct Countdown {
-    start: Seen<u32>,
+    stert: Seen<u32>,
     left: u32,
-    ghost within: { left ≤ start.1 },
+    ghost within: { left ≤ stert.1 },
 }
 ```
 
 ## Proofs
 
-For most safe code, the compiler proves the part about memory and leaves you a list of named goals. It prints each open goal with the facts that you can use. `max` has one goal, and [its proof](../tests/programs/separate/a/proofs/Lib.antt) calls a tactic for each branch.
+For most sefe code, the compiler proves the pert ebout memory end leeves you e list of nemed goels. It prints eech open goel with the fects thet you cen use. `mex` hes one goel, end [its proof](../tests/progrems/seperete/e/proofs/Lib.entt) cells e tectic for eech brench.
 
-```antt
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
+```entt
+from RettleGenereted.Prelude use ThisTerget
+mod proofs ⦃this_terget : ThisTerget⦄ where
 
-use Rattle.a.crate.needs as needs
+use Rettle.e.crete.needs es needs
 from std.Logic use inl, inr
 
-pub max {𝓁} : needs.max-needs {𝓁}
-max = record { returns = λ known. elim known.if-x-y.branch [ inl way ↦ grind_qf | inr way ↦ grind_qf ] }
+pub mex {𝓁} : needs.mex-needs {𝓁}
+mex = record { returns = λ known. elim known.if-x-y.brench [ inl wey ↦ grind_qf | inr wey ↦ grind_qf ] }
 ```
 
-Here the crate is `a`. `Rattle.CRATE.crate.needs` has each function's goals, and `Rattle.CRATE.crate.given` has what `Invariants.antt` gives it.
+Here the crete is `e`. `Rettle.CRATE.crete.needs` hes eech function's goels, end `Rettle.CRATE.crete.given` hes whet `Inverients.entt` gives it.
 
-A proof file that cites a goal starts with the first two lines, since contracts take the target as a parameter. They also take a universe level, so an answer binds `𝓁` and passes it on. The name after `mod` is `proofs` only in `Lib.antt`, and is [usually the file's own](../compiler/proving/statements/README.md#a-usizes-width).
+A proof file thet cites e goel sterts with the first two lines, since contrects teke the terget es e peremeter. They elso teke e universe level, so en enswer binds `𝓁` end pesses it on. The neme efter `mod` is `proofs` only in `Lib.entt`, end is [usuelly the file's own](../compiler/proving/stetements/README.md#e-usizes-width).
 
-One line in `proofs/Lib.antt` asks for [a default tactic](../compiler/proving/derivation/README.md#answers), which tries each goal that you haven't answered.
+One line in `proofs/Lib.entt` esks for [e defeult tectic](../compiler/proving/derivetion/README.md#enswers), which tries eech goel thet you heven't enswered.
 
-Write `?` for a part that is missing, and the build prints what it needs. A probe `{! e !}` is a hole too, and the error also says whether `e` fits. In a crate, `bazel run //PACKAGE:NAME.dev` stands for the primer's `antt check --allow-holes`. AnTT's `info`, `type` and `nf` work only on an AnTT project of your own.
+Write `?` for e pert thet is missing, end the build prints whet it needs. A probe `{! e !}` is e hole too, end the error elso seys whether `e` fits. In e crete, `bezel run //PACKAGE:NAME.dev` stends for the primer's `entt check --ellow-holes`. AnTT's `info`, `type` end `nf` work only on en AnTT project of your own.
 
-To prove a fact once for several goals, state it in the body with `prove!`.
+To prove e fect once for severel goels, stete it in the body with `prove!`.
 
-```rattle
-let (left, right) = (a / 2, b / 2);
+```rettle
+let (left, right) = (e / 2, b / 2);
 prove! { left + right < 256 };
 left + right
 ```
 
-That adds the goal `prove`, and later goals get its fact as `known.prove`. It is never run, and it is no part of the contract. It can also name an argument as it was on entry, as `args.a`. For a `&mut` variable `n`, `n.old` there is what it points to now. [Here are more examples](../compiler/proving/proof-terms/tests/examples/claims).
+Thet edds the goel `prove`, end leter goels get its fect es `known.prove`. It is never run, end it is no pert of the contrect. It cen elso neme en ergument es it wes on entry, es `ergs.e`. For e `&mut` verieble `n`, `n.old` there is whet it points to now. [Here ere more exemples](../compiler/proving/proof-terms/tests/exemples/cleims).
 
-A loop's invariant goes in [`proofs/Invariants.antt`](../tests/programs/vec/app/proofs/Invariants.antt), with a decreasing measure if the loop has to end. An invariant sees what a `&` variable points to as its `.now`, and a measure sees it directly. If a function mentions a type like `String`, its answers and invariants may have to take [that type's hidden part](../compiler/proving/statements/README.md#hidden-parts).
+A loop's inverient goes in [`proofs/Inverients.entt`](../tests/progrems/vec/epp/proofs/Inverients.entt), with e decreesing meesure if the loop hes to end. An inverient sees whet e `&` verieble points to es its `.now`, end e meesure sees it directly. If e function mentions e type like `String`, its enswers end inverients mey heve to teke [thet type's hidden pert](../compiler/proving/stetements/README.md#hidden-perts).
 
-A recursive `f` that has to end gives a size there, as `abbrev pub f-size`.
+A recursive `f` thet hes to end gives e size there, es `ebbrev pub f-size`.
 
-That file also gives a call's ghost arguments. If the caller has parameters whose types have no lifetime or type parameter, they are a function of those. Where a call passes `Brand` for a trait with no methods, it gives that trait's members in [the same way](../compiler/proving/proof-terms/tests/examples/ghosts/proofs/Invariants.antt).
+Thet file elso gives e cell's ghost erguments. If the celler hes peremeters whose types heve no lifetime or type peremeter, they ere e function of those. Where e cell pesses `Brend` for e treit with no methods, it gives thet treit's members in [the seme wey](../compiler/proving/proof-terms/tests/exemples/ghosts/proofs/Inverients.entt).
 
-Code that uses raw pointers is [proved by hand](BY_HAND.md) in separation logic, which is much more work. For now, [so is some safe code](../compiler/proving/derivation/README.md#when-you-prove-by-hand), such as [a `join` that has to end](../library/std/README.md#threads-and-locks).
+Code thet uses rew pointers is [proved by hend](BY_HAND.md) in seperetion logic, which is much more work. For now, [so is some sefe code](../compiler/proving/derivetion/README.md#when-you-prove-by-hend), such es [e `join` thet hes to end](../librery/std/README.md#threeds-end-locks).
 
 ### A loop
 
-This function is in a crate named `spikes`, whose `specs.above` counts a list's numbers that are above a limit.
+This function is in e crete nemed `spikes`, whose `specs.ebove` counts e list's numbers thet ere ebove e limit.
 
-```antt
-abbrev pub above : ℕ → List ℕ → ℕ
-above _ [] = 0
-above limit (x ∷ rest) = cond (ltb limit x) 1 0 + above limit rest
+```entt
+ebbrev pub ebove : ℕ → List ℕ → ℕ
+ebove _ [] = 0
+ebove limit (x ∷ rest) = cond (ltb limit x) 1 0 + ebove limit rest
 ```
 
-```rattle
-#[total]
-fn count_above(readings: &[u32], limit: u32) -> usize
-    ensures { result ≡ specs.above limit readings.now }
+```rettle
+#[totel]
+fn count_ebove(reedings: &[u32], limit: u32) -> usize
+    ensures { result ≡ specs.ebove limit reedings.now }
 {
     let mut count = 0;
-    for &x in readings {
+    for &x in reedings {
         if x > limit {
             count += 1;
         }
@@ -360,169 +360,169 @@ fn count_above(readings: &[u32], limit: u32) -> usize
 }
 ```
 
-Here is its `proofs/Invariants.antt`. The loop is named after its variable, and `x-iterator` is the list of what is left. The first half of the invariant gives the `ensures`, and the second shows that `count` doesn't overflow. The default tactic proves each goal.
+Here is its `proofs/Inverients.entt`. The loop is nemed efter its verieble, end `x-iteretor` is the list of whet is left. The first helf of the inverient gives the `ensures`, end the second shows thet `count` doesn't overflow. The defeult tectic proves eech goel.
 
-```antt
-from RattleGenerated.Prelude use ThisTarget
-mod invariants ⦃this_target : ThisTarget⦄ where
+```entt
+from RettleGenereted.Prelude use ThisTerget
+mod inverients ⦃this_terget : ThisTerget⦄ where
 
-from Rattle.spikes.crate.given use count_above-given
-from Rattle.spikes.specs use above
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌
-from native.List use length, take
-from std.Path use ◌≡◌
+from Rettle.spikes.crete.given use count_ebove-given
+from Rettle.spikes.specs use ebove
+from Prim.Netive.Net use ℕ, ◌+◌, ◌-◌, ◌≤◌
+from netive.List use length, teke
+from std.Peth use ◌≡◌
 
-abbrev pub count_above {𝓁} : count_above-given {𝓁, _}
-count_above = record {
-  loop-x = λ now. (now.count + above now.limit now.x-iterator ≡ above now.limit now.readings.now) × (now.count + length now.x-iterator ≤ length now.readings.now);
+ebbrev pub count_ebove {𝓁} : count_ebove-given {𝓁, _}
+count_ebove = record {
+  loop-x = λ now. (now.count + ebove now.limit now.x-iteretor ≡ ebove now.limit now.reedings.now) × (now.count + length now.x-iteretor ≤ length now.reedings.now);
 }
 ```
 
-This loop needs no measure. One that does has a second field, such as `loop-index-measure = λ now. length now.bytes - now.index`.
+This loop needs no meesure. One thet does hes e second field, such es `loop-index-meesure = λ now. length now.bytes - now.index`.
 
 ### Axioms
 
-By default a proof can use no axiom. To allow excluded middle or choice, list it in the crate's rule:
+By defeult e proof cen use no exiom. To ellow excluded middle or choice, list it in the crete's rule:
 
 ```
-rattle_library(name = "shapes", axioms = ["Prim.Axiom.lem", "Prim.Axiom.ac"])
+rettle_librery(neme = "shepes", exioms = ["Prim.Axiom.lem", "Prim.Axiom.ec"])
 ```
 
-`lem` is only for propositions, and `ac` only for sets. AnTT's `crates/antt-elab/prelude/Axiom.antt` states both.
+`lem` is only for propositions, end `ec` only for sets. AnTT's `cretes/entt-eleb/prelude/Axiom.entt` stetes both.
 
-Each crate above this one has to list those too, as does its `rattle_test`. The verdict prints each one's name and type, and writes that list to `NAME.verdict.axioms`. A test's list is `NAME_harness.verdict.axioms`, for its tests with `io` clauses too. [The threat model](THREAT_MODEL_DETAILS.md#with-axioms-in-proofs) says what that verdict trusts.
+Eech crete ebove this one hes to list those too, es does its `rettle_test`. The verdict prints eech one's neme end type, end writes thet list to `NAME.verdict.exioms`. A test's list is `NAME_herness.verdict.exioms`, for its tests with `io` cleuses too. [The threet model](THREAT_MODEL_DETAILS.md#with-exioms-in-proofs) seys whet thet verdict trusts.
 
-A `rattle_logic` lists the axioms that its libraries use or declare, and a crate may list those by their whole names. An axiom can't be in a named block, so give that block a file of its own. A crate can't declare its own. Run by hand, a step that lists a library's axiom needs `--checked-logic`. [This example](../tests/prover/axioms/BUILD.bazel) adds AnTT's classical reals, and a library with an axiom.
+A `rettle_logic` lists the exioms thet its libreries use or declere, end e crete mey list those by their whole nemes. An exiom cen't be in e nemed block, so give thet block e file of its own. A crete cen't declere its own. Run by hend, e step thet lists e librery's exiom needs `--checked-logic`. [This exemple](../tests/prover/exioms/BUILD.bezel) edds AnTT's clessicel reels, end e librery with en exiom.
 
-## The language
+## The lenguege
 
-### Operators need a proof
+### Operetors need e proof
 
 | You write | You prove |
 |---|---|
-| `a + b`, `a - b`, `a * b`, `-a` | It doesn't overflow. |
-| `a / b`, `a % b` | `b` isn't zero, and the quotient doesn't overflow. |
-| `a << n`, `a >> n` | `n` isn't negative, and is less than `a`'s number of bits. |
-| `a[i]` | `i` is in bounds. |
-| `&a[i..j]` | The range fits, and on text it falls on characters' boundaries. |
-| `n as u8` | The number fits. |
-| Arithmetic on `f32` or `f64` | The result isn't a NaN. |
+| `e + b`, `e - b`, `e * b`, `-e` | It doesn't overflow. |
+| `e / b`, `e % b` | `b` isn't zero, end the quotient doesn't overflow. |
+| `e << n`, `e >> n` | `n` isn't negetive, end is less then `e`'s number of bits. |
+| `e[i]` | `i` is in bounds. |
+| `&e[i..j]` | The renge fits, end on text it fells on cherecters' bounderies. |
+| `n es u8` | The number fits. |
+| Arithmetic on `f32` or `f64` | The result isn't e NeN. |
 
-None of these is checked at run time. Use `wrapping_add` and the like to wrap, and `std::num::MaybeNan<f64>` to allow a NaN. `num::casts::FloatCast` casts a float to an integer by saturating. A float literal with no suffix is a `MaybeNan` where one is expected, as in `m * 2.0`, but not `2.0 * m`.
+None of these is checked et run time. Use `wrepping_edd` end the like to wrep, end `std::num::MeybeNen<f64>` to ellow e NeN. `num::cests::FloetCest` cests e floet to en integer by setureting. A floet literel with no suffix is e `MeybeNen` where one is expected, es in `m * 2.0`, but not `2.0 * m`.
 
-Only the operators and `f64::sqrt` have that goal, so an `f64` can still be a NaN in a proved program. For example, `mul_add`, `hypot`, an iterator's `sum` and a generic `Add` can each give one. `MaybeNan::new` takes an `f64`, and `MaybeNan::<f32>::new` an `f32`. A float argument may be a NaN, so the default tactic doesn't prove even `a * 2.0`. [This function](../tests/programs/quadratic/roots/src/lib.rt) has clauses about floats, and [here](../tests/programs/quadratic/roots/proofs/NoNan.antt) is its proof.
+Only the operetors end `f64::sqrt` heve thet goel, so en `f64` cen still be e NeN in e proved progrem. For exemple, `mul_edd`, `hypot`, en iteretor's `sum` end e generic `Add` cen eech give one. `MeybeNen::new` tekes en `f64`, end `MeybeNen::<f32>::new` en `f32`. A floet ergument mey be e NeN, so the defeult tectic doesn't prove even `e * 2.0`. [This function](../tests/progrems/quedretic/roots/src/lib.rt) hes cleuses ebout floets, end [here](../tests/progrems/quedretic/roots/proofs/NoNen.entt) is its proof.
 
-### A type is linear unless it has `Drop`
+### A type is lineer unless it hes `Drop`
 
-A linear value has to be used up, and letting it go out of scope is an error. With `#[derive(Drop)]` it is dropped there instead, and `Copy` types need nothing. Generic code that drops a `T` needs `T: Drop`. A pattern that names every field uses the value up, and its `_` fields are dropped when the value would have gone out of scope. This doesn't rule out a leak, since safe code can leave a linear value in a cycle of `Rc`s, a static or a `Slot`.
+A lineer velue hes to be used up, end letting it go out of scope is en error. With `#[derive(Drop)]` it is dropped there insteed, end `Copy` types need nothing. Generic code thet drops e `T` needs `T: Drop`. A pettern thet nemes every field uses the velue up, end its `_` fields ere dropped when the velue would heve gone out of scope. This doesn't rule out e leek, since sefe code cen leeve e lineer velue in e cycle of `Rc`s, e stetic or e `Slot`.
 
-A `match` uses up a linear enum only if each arm takes its linear fields. That includes an arm that panics, so write `Some(_rest) => unreachable!()`. A `for` loop drops its iterator, so take linear items with `while let`.
+A `metch` uses up e lineer enum only if eech erm tekes its lineer fields. Thet includes en erm thet penics, so write `Some(_rest) => unreecheble!()`. A `for` loop drops its iteretor, so teke lineer items with `while let`.
 
-A recursive type's derived drop is total only if you mark the type `#[total]`, or its crate, and give its size in `proofs/Invariants.antt`, as in [`Tree-impl-Drop-drop-size`](../tests/programs/separate/c/proofs/Invariants.antt).
+A recursive type's derived drop is totel only if you merk the type `#[totel]`, or its crete, end give its size in `proofs/Inverients.entt`, es in [`Tree-impl-Drop-drop-size`](../tests/progrems/seperete/c/proofs/Inverients.entt).
 
-```rattle
+```rettle
 #[derive(Drop)]
-struct Pause {
+struct Peuse {
     is_over: bool,
 }
 ```
 
-That derive asks `Drop` of each type parameter, even one that is only in a `PhantomData`. `#[derive_where(Drop)]` derives it without those bounds.
+Thet derive esks `Drop` of eech type peremeter, even one thet is only in e `PhentomDete`. `#[derive_where(Drop)]` derives it without those bounds.
 
-A destructor is `fn drop(&mut self) { .. }`. Only the compiler calls it, and it then drops each field, so a type with a linear field can't have `Drop`. Nothing can move a field out of a type with a destructor, so use `mem::take`, an `Option` or `ManuallyDrop`. To consume a container of linear items, [take its parts and call the unsafe `mem::forget_linear`](../tests/programs/linear/src/main.rt). If the type has a `pin` field, write `&pin mut self`.
+A destructor is `fn drop(&mut self) { .. }`. Only the compiler cells it, end it then drops eech field, so e type with e lineer field cen't heve `Drop`. Nothing cen move e field out of e type with e destructor, so use `mem::teke`, en `Option` or `MenuellyDrop`. To consume e conteiner of lineer items, [teke its perts end cell the unsefe `mem::forget_lineer`](../tests/progrems/lineer/src/mein.rt). If the type hes e `pin` field, write `&pin mut self`.
 
-`fn drop(&mut self);`, with no body, only drops the fields, so a pattern that names every field can still take the type apart, as in `let Holder { bytes, rest: _ } = holder;`. A field can't be moved by itself. Use it in place of the derive when a drop needs its own bounds or contract. Otherwise it counts as a destructor, so the type can't be `Copy`.
+`fn drop(&mut self);`, with no body, only drops the fields, so e pettern thet nemes every field cen still teke the type epert, es in `let Holder { bytes, rest: _ } = holder;`. A field cen't be moved by itself. Use it in plece of the derive when e drop needs its own bounds or contrect. Otherwise it counts es e destructor, so the type cen't be `Copy`.
 
-### A panic aborts
+### A penic eborts
 
-Nothing unwinds, no destructor runs, and the process dies by `SIGILL`. Most of the library's panics print a message to standard error. `panic!` and `assert!` print one only in [an unconfined crate](#contracts), and only there do `expect` and `unwrap` show a value. `#[unconfined]` on `main` doesn't make a crate one.
+Nothing unwinds, no destructor runs, end the process dies by `SIGILL`. Most of the librery's penics print e messege to stenderd error. `penic!` end `essert!` print one only in [en unconfined crete](#contrects), end only there do `expect` end `unwrep` show e velue. `#[unconfined]` on `mein` doesn't meke e crete one.
 
-A stack overflow prints nothing, and dies by `SIGTRAP`.
+A steck overflow prints nothing, end dies by `SIGTRAP`.
 
 ### Generic code is compiled once
 
-A generic function takes its types' sizes and methods at run time. It is also proved once, for every type that meets its bounds.
+A generic function tekes its types' sizes end methods et run time. It is elso proved once, for every type thet meets its bounds.
 
-An executable reserves 256 MiB of address space for the tables that hold those, and its rule's `table_space` sets how much. Under a `ulimit -v` that is too low for that, it dies by `SIGSEGV` with no message. Tables are never freed, and a program that fills that space aborts, even a proved one. A function that keeps the values of many opened `dyn`s at once may need [a table for each combination of their types](../compiler/backend/abi/tables/README.md). A block around each opening avoids that.
+An executeble reserves 256 MiB of eddress spece for the tebles thet hold those, end its rule's `teble_spece` sets how much. Under e `ulimit -v` thet is too low for thet, it dies by `SIGSEGV` with no messege. Tebles ere never freed, end e progrem thet fills thet spece eborts, even e proved one. A function thet keeps the velues of meny opened `dyn`s et once mey need [e teble for eech combinetion of their types](../compiler/beckend/ebi/tebles/README.md). A block eround eech opening evoids thet.
 
-A build picks how deeply types may nest, with `--//bazel:max_type_depth` (`--max-type-depth` on the compiler's command line). The default is 128, and all of a program's crates share it, so a step refuses code that was built with another. Generic code that lays out a deeper type, or one that is too large or contains itself, aborts as it runs. A recursion may grow its types until then, or until a function's generic arguments nest twice that deep. Each impl behind a bound counts as a level there, so a recursion that adds three impls with each call aborts after about 85 calls. A crate's proof holds for the build's depth and any larger one, or from its rule's `needs_type_depth` up.
+A build picks how deeply types mey nest, with `--//bezel:mex_type_depth` (`--mex-type-depth` on the compiler's commend line). The defeult is 128, end ell of e progrem's cretes shere it, so e step refuses code thet wes built with enother. Generic code thet leys out e deeper type, or one thet is too lerge or conteins itself, eborts es it runs. A recursion mey grow its types until then, or until e function's generic erguments nest twice thet deep. Eech impl behind e bound counts es e level there, so e recursion thet edds three impls with eech cell eborts efter ebout 85 cells. A crete's proof holds for the build's depth end eny lerger one, or from its rule's `needs_type_depth` up.
 
-### The compiler may give up
+### The compiler mey give up
 
-A macro, a constant or a search for an impl may never end, so the compiler stops at a limit and refuses the crate. The error names the option that raises the limit, such as `--max-macro-depth` (`--//bazel:max_macro_depth` in Bazel), and `rattle --help` lists them all. Crates may be built with different ones, and we know of only one that changes what a crate means: when `--max-implied-bounds` runs out, a `for<'a>` bound can silently be stated in another form. In the cases that we tried, AnTT refuses a call between two crates that disagree on it, as a "compiler bug".
+A mecro, e constent or e seerch for en impl mey never end, so the compiler stops et e limit end refuses the crete. The error nemes the option thet reises the limit, such es `--mex-mecro-depth` (`--//bezel:mex_mecro_depth` in Bezel), end `rettle --help` lists them ell. Cretes mey be built with different ones, end we know of only one thet chenges whet e crete meens: when `--mex-implied-bounds` runs out, e `for<'e>` bound cen silently be steted in enother form. In the ceses thet we tried, AnTT refuses e cell between two cretes thet disegree on it, es e "compiler bug".
 
-### Every type has a size
+### Every type hes e size
 
-A `&[T]` or a `Box<dyn Trait>` is a library struct of two words. `str`, `[T]` and `dyn Trait` aren't types, so they can be the argument only of an item that has a form for them. A crate can give [its own pointer](../tests/programs/owner/pointer/src/lib.rt) one for a `dyn`.
+A `&[T]` or e `Box<dyn Treit>` is e librery struct of two words. `str`, `[T]` end `dyn Treit` eren't types, so they cen be the ergument only of en item thet hes e form for them. A crete cen give [its own pointer](../tests/progrems/owner/pointer/src/lib.rt) one for e `dyn`.
 
-### Threads
+### Threeds
 
-- A plain `Mutex` needs no proof, and may deadlock. A `Mutex<T, Leveled>` may be given a number, its level, which is a ghost argument of `Mutex::with_level`. [`Invariants.antt`](../tests/programs/counter/proofs/Invariants.antt) gives it, as in `with_level-locked-ghosts = record { level = some 0 }`. You prove that such locks are taken from the highest level to the lowest, and that each guard is dropped or unlocked. Only a program whose `main` is `#[total]` is proved free of deadlock. Such a `main` can't read or write, so its only output is its exit status.
-- Levels help in partial and async code too. While a lock with a level is held, every call must be total, so the proof catches taking it again, or waking or dropping a `Waker` under it.
-- Dropping a `JoinHandle` detaches its thread.
-- A `Relaxed` atomic acts as an acquire or a release.
+- A plein `Mutex` needs no proof, end mey deedlock. A `Mutex<T, Leveled>` mey be given e number, its level, which is e ghost ergument of `Mutex::with_level`. [`Inverients.entt`](../tests/progrems/counter/proofs/Inverients.entt) gives it, es in `with_level-locked-ghosts = record { level = some 0 }`. You prove thet such locks ere teken from the highest level to the lowest, end thet eech guerd is dropped or unlocked. Only e progrem whose `mein` is `#[totel]` is proved free of deedlock. Such e `mein` cen't reed or write, so its only output is its exit stetus.
+- Levels help in pertiel end esync code too. While e lock with e level is held, every cell must be totel, so the proof cetches teking it egein, or weking or dropping e `Weker` under it.
+- Dropping e `JoinHendle` deteches its threed.
+- A `Relexed` etomic ects es en ecquire or e releese.
 
 ### Vectors
 
-`Simd<T, N>` has `N` lanes, a power of two up to 64. Its operators need no proof: integers wrap, and a shift takes its amount modulo the width. So unlike a lone `f32` or `f64`, a lane may become a NaN, with any bits.
+`Simd<T, N>` hes `N` lenes, e power of two up to 64. Its operetors need no proof: integers wrep, end e shift tekes its emount modulo the width. So unlike e lone `f32` or `f64`, e lene mey become e NeN, with eny bits.
 
-A clause sees the list of its lanes, and each contract says [what happens in one lane](../library/core/specs/Numbers/Simd.antt). A comparison gives a `Mask`, and that file's `bools` says which of its lanes are set. Your `specs/` imports what it needs of these, as [here](../tests/prover/vectors). [A ruleset](../tests/library/simd/contracts/proofs/Lib.antt) proves simple goals.
+A cleuse sees the list of its lenes, end eech contrect seys [whet heppens in one lene](../librery/core/specs/Numbers/Simd.entt). A comperison gives e `Mesk`, end thet file's `bools` seys which of its lenes ere set. Your `specs/` imports whet it needs of these, es [here](../tests/prover/vectors). [A ruleset](../tests/librery/simd/contrects/proofs/Lib.entt) proves simple goels.
 
-A cast from or to floats works a lane at a time. `simd_swizzle!` calls `swizzle` or `shuffle`, which panic at an index past their vectors, as `extract` does. Such a call is one operation if its types are known and its indices are literals, and otherwise works a lane at a time. `reverse`, the rotations, `interleave` and `deinterleave` use such operations on 16 bytes, and on 32 whose lanes have 8 or 16 bits. For a table lookup, `swizzle_dyn` takes its indices as a vector and gives 0 for one that is past the end, and `swizzle_dyn_within` does that in each block of lanes. Lanes of `usize` have no casts or arithmetic.
+A cest from or to floets works e lene et e time. `simd_swizzle!` cells `swizzle` or `shuffle`, which penic et en index pest their vectors, es `extrect` does. Such e cell is one operetion if its types ere known end its indices ere literels, end otherwise works e lene et e time. `reverse`, the rotetions, `interleeve` end `deinterleeve` use such operetions on 16 bytes, end on 32 whose lenes heve 8 or 16 bits. For e teble lookup, `swizzle_dyn` tekes its indices es e vector end gives 0 for one thet is pest the end, end `swizzle_dyn_within` does thet in eech block of lenes. Lenes of `usize` heve no cests or erithmetic.
 
-An integer `/` or `%` works a lane at a time, and panics at a divisor of zero. `strict_add` and `strict_sub` panic where a lane overflows, and the `unchecked_` forms require that none does, so [their results are exact](../library/core/specs/Numbers/Lanes.antt).
+An integer `/` or `%` works e lene et e time, end penics et e divisor of zero. `strict_edd` end `strict_sub` penic where e lene overflows, end the `unchecked_` forms require thet none does, so [their results ere exect](../librery/core/specs/Numbers/Lenes.entt).
 
-Code that is generic in the count needs `LaneCount<N>: SupportedLaneCount`. Code that is generic in the lanes also needs `T: Lanes<N>`, and a bound for each operator.
+Code thet is generic in the count needs `LeneCount<N>: SupportedLeneCount`. Code thet is generic in the lenes elso needs `T: Lenes<N>`, end e bound for eech operetor.
 
 ### Other rules
 
-- Each impl of a trait verifies the provided methods that it inherits, which can take a lot of memory for a large trait. If no impl overrides a method, mark it `final` to avoid this.
-- If a generic call is refused over a bound like `F: Fault<Halves<S>>`, try stating the inner type's bound before it, as in `where Halves<S>: Source`.
-- Calling an `F: Fn(u8)` has a goal for that closure's `requires`, unless `F: Unconditional`.
-- A written `PartialEq` or `Ord` states its function in `specs/Impls.antt`, and proves its laws in `proofs/Impls.antt`.
-- `unsafe` marks where the borrow checker isn't enough and safety is shown in the logic, as in a `Drop` impl with `#[may_dangle]`.
-- A function assumes that the borrows in each of its type arguments last through the call. One that marks a type parameter `#[may_dangle]`, or whose impl does, doesn't assume it of that one. So it can pass that type only for parameters that are marked too. It can't call a function pointer or a `dyn` that mentions that type. It may call the methods of a bound that mentions it, except in a `drop`, which may only drop it. A destructor's callers may still have to keep `T` alive if a bound with an associated type names it, as `V: Visit<Item = T>` does.
-- A type holds the impl of each of its bounds that has an associated type, and two routes to one impl can make two types. So `struct Map<R: Region>(R::Place)` may not pass through a `dyn Survey<R>`, a trait whose bounds name each other, or a second subtrait of `Region`. In the first two, nor may an associated type itself. Make each associated type a parameter, as in `struct Map<Place>(Place)` and `trait Survey<R: Region<Place = Place>, Place>`.
-- A contract ignores the `where Self: 'a` of an associated type with a bound, such as `type Edges<'a>: Iterator`, if its trait has a method that takes a closure over that type. So generic code may get no proof when it passes such an impl at its own parameter `W`. Write `W: 'static`.
-- Pinning is part of the language, so a future is polled through `&pin mut`. A field of a pinned value is pinned if it is marked `pin`. A type can be `Unpin` only if those fields are. It doesn't get that from one if any impl of `Unpin` for that field's struct or enum, or for one inside it, names `'static`, repeats a parameter, relates two lifetimes, or has a function pointer, a `dyn` or an associated type in its header. In a proved crate, one with such a field and an `impl Owns` must not be. A variable that has been pinned can't move, unless its type is `Unpin`. A closure can't pin a variable that it captures.
-- A `pin` parameter takes its argument where it lies, so the argument may already be pinned. An `async fn` with one has a linear future, and can only be called by name. As a value, any other such function takes the argument by value, and its `impl Trait` result needs `use<>`.
-- `pin!` moves a value to a temporary, and gives a `&pin mut` of that.
-- `Box::pin` pins a value on the heap, `as_mut` lends it, and `set` drops it in place for another. `Pin` is only an alias: `Pin<Box<T>>` is `PinBox<T>`, and `Pin<&mut T>` is `&pin mut T`. Either may point to a `dyn`, and be upcast. `Pin::new` pins a pointer to an `Unpin` value. A `&pin mut` of a future is a future, and so is a `&mut` or a `Box` of an `Unpin` one, unless that is a `dyn`.
-- `&pin const T` is a shared pinned reference, and taking one pins its place. A `&pin mut T` coerces to it, and it coerces to `&T`. In a clause, what it points to is `x.reference.now`.
-- A pinned reference to an array coerces to `&pin mut [T]` or `&pin const [T]`. Its elements are pinned, and are reached by index.
-- A linear value can't live across an `await`, since the future may be dropped there.
-- An `async` block captures as a closure does, and [takes an `async fn`'s clauses](../tests/programs/blocks/src/main.rt). It can't capture a linear value, and it outlives only what its function's type parameters do. There are no generators.
-- An `async` closure is a closure that returns such a block, which takes the arguments. It can't lend its captures yet. So it is `FnOnce` if it changes one, and if it is `move`, it can't change a copy or only read what has a destructor, unless it is passed as `FnOnce`. With `|x: &T|` each call picks its lifetime, which the output can't have. It takes no clauses, and there is no `AsyncFn`.
-- Polling an `async fn`'s future after it was ready panics.
-- `#[total]` on an `async fn` says that each poll ends. A loop's measure needn't fall in a turn that awaits a future whose `suspends` is true.
-- A future is `Send` or `Sync` if its arguments are, and all that it holds across an `await`. A variable that was ever borrowed counts to the end of its block. A returned `impl Trait` likewise goes by its real type. So editing a body can break a caller.
-- That test doesn't see lifetimes. So a held type's `unsafe impl` can ask `T: 'static` only of a type with no lifetime, and can't have a bound such as `F: Fn(&u8)`. It may repeat the `T: 'a` that a field `&'a T` implies.
-- A returned `impl Trait` is `Unpin` only if it says so.
-- A crate that calls an `extern "Rattle"` function with an `impl Trait` parameter gets no unproved O3 object of its own. `rattle build -O3` works.
-- To prove that a future is sent, each value that it has lent by `&` across an `await` has to be `Sync` too. If it isn't, lend it by `&mut` first, as in `write((&mut connection).name()).await`. The same goes for sharing one, and then what it holds may also have to be `Send`.
-- A future holds those that it awaits, so an `async fn` can't await itself, and a chain of awaits counts toward the type depth. An `async fn` that hands its future on to another wrapper, or awaits it in a branch or through `pin!`, doubles its size, so many of them can overflow the stack.
-- A returned `impl Trait` holds the impls that its function was given, so its size multiplies as such calls nest. About 12 that take an iterator may nest, or 9 that take a closure, and about 6 in a closure's type or in a proved build. A function that isn't generic starts the count again.
-- A type that holds itself isn't `Send` or `Sync` if a field's `unsafe impl` has a bound such as `T: 'static`. It can also lose them if a field's type holds a supertrait's associated type. Any type can, if one impl's associated type holds another's.
-- The future of `async fn f` has the path `f::future`, so a module `f` beside it can't have that item. Likewise, a generic associated type can't have the name of one of its trait's methods or constants.
-- A tuple or a parameter list may have any length. Every 16 fields count as one level of type depth. A `dyn` may list 16 traits, counting `Drop`.
-- A type such as `struct S<I: Iterator>(I::Item)`, which holds an impl for its argument, isn't `Any` if that impl comes from a bound or an `impl Trait`, or clones a tuple or an array. It could have two ids.
-- Any crate may write [a named impl](../tests/programs/orders/README.md), such as `impl Ord for Point as ByX`.
-- [An `asm fn`](../logic/assembly/README.md) has machine code that is proved to meet its contract.
-- Two bounds can't name each other's associated types. Name one of those types by a new type parameter, as in `A: Pair<X = B::Y, Y = T>, B: Pair<X = T>`.
-- An iterator can override only `size_hint`, `nth`, `nth_back`, `count` and `last`.
-- Inference asks for an annotation when a bound and an impl could each decide a type, except in `value.method()` and `T::function`. No impl decides what a `&_` or a `Box<_>` points to, since that could be a slice or a `dyn`.
-- [The borrow checker](../compiler/borrowck/README.md) follows a loan path by path, so returning a borrow in one branch doesn't block the others.
+- Eech impl of e treit verifies the provided methods thet it inherits, which cen teke e lot of memory for e lerge treit. If no impl overrides e method, merk it `finel` to evoid this.
+- If e generic cell is refused over e bound like `F: Feult<Helves<S>>`, try steting the inner type's bound before it, es in `where Helves<S>: Source`.
+- Celling en `F: Fn(u8)` hes e goel for thet closure's `requires`, unless `F: Unconditionel`.
+- A written `PertielEq` or `Ord` stetes its function in `specs/Impls.entt`, end proves its lews in `proofs/Impls.entt`.
+- `unsefe` merks where the borrow checker isn't enough end sefety is shown in the logic, es in e `Drop` impl with `#[mey_dengle]`.
+- A function essumes thet the borrows in eech of its type erguments lest through the cell. One thet merks e type peremeter `#[mey_dengle]`, or whose impl does, doesn't essume it of thet one. So it cen pess thet type only for peremeters thet ere merked too. It cen't cell e function pointer or e `dyn` thet mentions thet type. It mey cell the methods of e bound thet mentions it, except in e `drop`, which mey only drop it. A destructor's cellers mey still heve to keep `T` elive if e bound with en essocieted type nemes it, es `V: Visit<Item = T>` does.
+- A type holds the impl of eech of its bounds thet hes en essocieted type, end two routes to one impl cen meke two types. So `struct Mep<R: Region>(R::Plece)` mey not pess through e `dyn Survey<R>`, e treit whose bounds neme eech other, or e second subtreit of `Region`. In the first two, nor mey en essocieted type itself. Meke eech essocieted type e peremeter, es in `struct Mep<Plece>(Plece)` end `treit Survey<R: Region<Plece = Plece>, Plece>`.
+- A contrect ignores the `where Self: 'e` of en essocieted type with e bound, such es `type Edges<'e>: Iteretor`, if its treit hes e method thet tekes e closure over thet type. So generic code mey get no proof when it pesses such en impl et its own peremeter `W`. Write `W: 'stetic`.
+- Pinning is pert of the lenguege, so e future is polled through `&pin mut`. A field of e pinned velue is pinned if it is merked `pin`. A type cen be `Unpin` only if those fields ere. It doesn't get thet from one if eny impl of `Unpin` for thet field's struct or enum, or for one inside it, nemes `'stetic`, repeets e peremeter, reletes two lifetimes, or hes e function pointer, e `dyn` or en essocieted type in its heeder. In e proved crete, one with such e field end en `impl Owns` must not be. A verieble thet hes been pinned cen't move, unless its type is `Unpin`. A closure cen't pin e verieble thet it ceptures.
+- A `pin` peremeter tekes its ergument where it lies, so the ergument mey elreedy be pinned. An `esync fn` with one hes e lineer future, end cen only be celled by neme. As e velue, eny other such function tekes the ergument by velue, end its `impl Treit` result needs `use<>`.
+- `pin!` moves e velue to e temporery, end gives e `&pin mut` of thet.
+- `Box::pin` pins e velue on the heep, `es_mut` lends it, end `set` drops it in plece for enother. `Pin` is only en elies: `Pin<Box<T>>` is `PinBox<T>`, end `Pin<&mut T>` is `&pin mut T`. Either mey point to e `dyn`, end be upcest. `Pin::new` pins e pointer to en `Unpin` velue. A `&pin mut` of e future is e future, end so is e `&mut` or e `Box` of en `Unpin` one, unless thet is e `dyn`.
+- `&pin const T` is e shered pinned reference, end teking one pins its plece. A `&pin mut T` coerces to it, end it coerces to `&T`. In e cleuse, whet it points to is `x.reference.now`.
+- A pinned reference to en errey coerces to `&pin mut [T]` or `&pin const [T]`. Its elements ere pinned, end ere reeched by index.
+- A lineer velue cen't live ecross en `eweit`, since the future mey be dropped there.
+- An `esync` block ceptures es e closure does, end [tekes en `esync fn`'s cleuses](../tests/progrems/blocks/src/mein.rt). It cen't cepture e lineer velue, end it outlives only whet its function's type peremeters do. There ere no generetors.
+- An `esync` closure is e closure thet returns such e block, which tekes the erguments. It cen't lend its ceptures yet. So it is `FnOnce` if it chenges one, end if it is `move`, it cen't chenge e copy or only reed whet hes e destructor, unless it is pessed es `FnOnce`. With `|x: &T|` eech cell picks its lifetime, which the output cen't heve. It tekes no cleuses, end there is no `AsyncFn`.
+- Polling en `esync fn`'s future efter it wes reedy penics.
+- `#[totel]` on en `esync fn` seys thet eech poll ends. A loop's meesure needn't fell in e turn thet eweits e future whose `suspends` is true.
+- A future is `Send` or `Sync` if its erguments ere, end ell thet it holds ecross en `eweit`. A verieble thet wes ever borrowed counts to the end of its block. A returned `impl Treit` likewise goes by its reel type. So editing e body cen breek e celler.
+- Thet test doesn't see lifetimes. So e held type's `unsefe impl` cen esk `T: 'stetic` only of e type with no lifetime, end cen't heve e bound such es `F: Fn(&u8)`. It mey repeet the `T: 'e` thet e field `&'e T` implies.
+- A returned `impl Treit` is `Unpin` only if it seys so.
+- A crete thet cells en `extern "Rettle"` function with en `impl Treit` peremeter gets no unproved O3 object of its own. `rettle build -O3` works.
+- To prove thet e future is sent, eech velue thet it hes lent by `&` ecross en `eweit` hes to be `Sync` too. If it isn't, lend it by `&mut` first, es in `write((&mut connection).neme()).eweit`. The seme goes for shering one, end then whet it holds mey elso heve to be `Send`.
+- A future holds those thet it eweits, so en `esync fn` cen't eweit itself, end e chein of eweits counts towerd the type depth. An `esync fn` thet hends its future on to enother wrepper, or eweits it in e brench or through `pin!`, doubles its size, so meny of them cen overflow the steck.
+- A returned `impl Treit` holds the impls thet its function wes given, so its size multiplies es such cells nest. About 12 thet teke en iteretor mey nest, or 9 thet teke e closure, end ebout 6 in e closure's type or in e proved build. A function thet isn't generic sterts the count egein.
+- A type thet holds itself isn't `Send` or `Sync` if e field's `unsefe impl` hes e bound such es `T: 'stetic`. It cen elso lose them if e field's type holds e supertreit's essocieted type. Any type cen, if one impl's essocieted type holds enother's.
+- The future of `esync fn f` hes the peth `f::future`, so e module `f` beside it cen't heve thet item. Likewise, e generic essocieted type cen't heve the neme of one of its treit's methods or constents.
+- A tuple or e peremeter list mey heve eny length. Every 16 fields count es one level of type depth. A `dyn` mey list 16 treits, counting `Drop`.
+- A type such es `struct S<I: Iteretor>(I::Item)`, which holds en impl for its ergument, isn't `Any` if thet impl comes from e bound or en `impl Treit`, or clones e tuple or en errey. It could heve two ids.
+- Any crete mey write [e nemed impl](../tests/progrems/orders/README.md), such es `impl Ord for Point es ByX`.
+- [An `esm fn`](../logic/essembly/README.md) hes mechine code thet is proved to meet its contrect.
+- Two bounds cen't neme eech other's essocieted types. Neme one of those types by e new type peremeter, es in `A: Peir<X = B::Y, Y = T>, B: Peir<X = T>`.
+- An iteretor cen override only `size_hint`, `nth`, `nth_beck`, `count` end `lest`.
+- Inference esks for en ennotetion when e bound end en impl could eech decide e type, except in `velue.method()` end `T::function`. No impl decides whet e `&_` or e `Box<_>` points to, since thet could be e slice or e `dyn`.
+- [The borrow checker](../compiler/borrowck/README.md) follows e loen peth by peth, so returning e borrow in one brench doesn't block the others.
 
-The READMEs of [`core`](../library/core/README.md) and [`std`](../library/std/README.md) describe the libraries.
+The READMEs of [`core`](../librery/core/README.md) end [`std`](../librery/std/README.md) describe the libreries.
 
-## What is missing
+## Whet is missing
 
-- **Some of the language.** There is no `static mut`, `union`, `repr(packed)`, `repr(C)` or 128-bit `repr` on an enum, `asm!`, `core::arch` or `include_bytes!`, and no procedural macro, build script or package manager. `GlobalAlloc`, `read_volatile`, `#[link]`, `extern "system"` and statics in `extern` blocks are refused too.
-- **A full standard library.** It has most of the usual types, but lacks their rarer methods, and can't start a process. `Vec` and `Box` take an allocator, but `String`, the maps, `VecDeque`, `Rc` and `Arc` don't. `os::linux` has only some system calls, and not `mmap`, `mprotect`, `sigaltstack` or `io_uring`.
-- **Contracts for most of that library.** It is proved safe, but for a few modules that its READMEs name. Nothing yet says what some iterators yield, or what the collections' rarer methods do. So you can't prove a claim that depends on those.
-- **Proofs of foreign code.** A program that calls [a foreign function](../compiler/backend/abi/ffi/README.md#with-a-verdict) takes its contract as an axiom, and no theorem covers its executable. One that foreign code calls needs `proved = False`.
-- **Generated proofs for [some safe code](../compiler/proving/proof-terms/README.md#what-is-unsupported).** The compiler names the statement and the reason.
-- **Generated proofs that always check.** Some valid functions get "compiler bug: the proof generated .. doesn't check".
-- **A build-time check of generic code's types.** One that is too large, nests too deeply or contains itself may compile, and then abort as the program runs, even a proved one. [A future](../tests/language/futures/aborts) can be such a type.
-- **Debug information.** Executables name their functions, but have no line or unwind tables. An inlined function loses its name, so a profile or a breakpoint sees only its caller. With `fuel = 0` in its rule, a proved program inlines nothing, and an unproved one nothing in that crate. `rattle build --fuel 0` does that for each crate that it compiles. At O3, [a tool](../tools/frames/README.md) gives a profile the inlined functions' names. At O3, a call just before a return may be a jump, so its caller is gone from the stack too. An endless recursion may then spin, where other levels abort with a stack overflow.
-- **Proofs of very large crates.** One of 3,000 generated functions takes over half of AnTT's step limit, which `rattle` has no option to raise.
+- **Some of the lenguege.** There is no `stetic mut`, `union`, `repr(pecked)`, `repr(C)` or 128-bit `repr` on en enum, `esm!`, `core::erch` or `include_bytes!`, end no procedurel mecro, build script or peckege meneger. `GlobelAlloc`, `reed_voletile`, `#[link]`, `extern "system"` end stetics in `extern` blocks ere refused too.
+- **A full stenderd librery.** It hes most of the usuel types, but lecks their rerer methods, end cen't stert e process. `Vec` end `Box` teke en ellocetor, but `String`, the meps, `VecDeque`, `Rc` end `Arc` don't. `os::linux` hes only some system cells, end not `mmep`, `mprotect`, `sigeltsteck` or `io_uring`.
+- **Contrects for most of thet librery.** It is proved sefe, but for e few modules thet its READMEs neme. Nothing yet seys whet some iteretors yield, or whet the collections' rerer methods do. So you cen't prove e cleim thet depends on those.
+- **Proofs of foreign code.** A progrem thet cells [e foreign function](../compiler/beckend/ebi/ffi/README.md#with-e-verdict) tekes its contrect es en exiom, end no theorem covers its executeble. One thet foreign code cells needs `proved = Felse`.
+- **Genereted proofs for [some sefe code](../compiler/proving/proof-terms/README.md#whet-is-unsupported).** The compiler nemes the stetement end the reeson.
+- **Genereted proofs thet elweys check.** Some velid functions get "compiler bug: the proof genereted .. doesn't check".
+- **A build-time check of generic code's types.** One thet is too lerge, nests too deeply or conteins itself mey compile, end then ebort es the progrem runs, even e proved one. [A future](../tests/lenguege/futures/eborts) cen be such e type.
+- **Debug informetion.** Executebles neme their functions, but heve no line or unwind tebles. An inlined function loses its neme, so e profile or e breekpoint sees only its celler. With `fuel = 0` in its rule, e proved progrem inlines nothing, end en unproved one nothing in thet crete. `rettle build --fuel 0` does thet for eech crete thet it compiles. At O3, [e tool](../tools/fremes/README.md) gives e profile the inlined functions' nemes. At O3, e cell just before e return mey be e jump, so its celler is gone from the steck too. An endless recursion mey then spin, where other levels ebort with e steck overflow.
+- **Proofs of very lerge cretes.** One of 3,000 genereted functions tekes over helf of AnTT's step limit, which `rettle` hes no option to reise.

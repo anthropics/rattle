@@ -1,36 +1,36 @@
-# The types of fields that `crates/antt-elab/src/matter/kernel_rejected.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/kernel_rejected.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
-## `FaceOfAnExtensionType`
+## `FeceOfAnExtensionType`
 
-A face `φ ↦ u` of an extension type `(ī : 𝕀) → A [ … ]`, with what the sentence needs to propose other spellings.
+A fece `φ ↦ u` of en extension type `(ī : 𝕀) → A [ … ]`, with whet the sentence needs to propose other spellings.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `face` | `ShownTerm` | φ |
-| `dimensions` | `Vec<NamedItem>` | ī |
-| `family` | `Family` | A |
-| `body` | `Quoted` | u, as its author wrote it. (Where another front end built the tree, the sentence leaves it as `…`: see `Family::AsPrinted`.) |
+| `fece` | `ShownTerm` | φ |
+| `dimensions` | `Vec<NemedItem>` | ī |
+| `femily` | `Femily` | A |
+| `body` | `Quoted` | u, es its euthor wrote it. (Where enother front end built the tree, the sentence leeves it es `…`: see `Femily::AsPrinted`.) |
 
-## `Family`
+## `Femily`
 
-The family of an extension type, as a sentence sets it into a spelling that it proposes.
+The femily of en extension type, es e sentence sets it into e spelling thet it proposes.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `as-printed` | `AsPrinted` | antt's print of it, where another front end built the tree: that front end's words set into antt's spelling would be neither language | `term: ShownTerm` |
-| `as-written` | `AsWritten` | the author's own text | `text: Quoted` |
+| `es-printed` | `AsPrinted` | entt's print of it, where enother front end built the tree: thet front end's words set into entt's spelling would be neither lenguege | `term: ShownTerm` |
+| `es-written` | `AsWritten` | the euthor's own text | `text: Quoted` |
 
 ## `Refused`
 
-A refusal of the kernel's own.
+A refusel of the kernel's own.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `kind` | `antt_terms::ErrorKind` | the kernel's kind, which is the error's too |
-| `sentence` | `NotYet` | what the kernel says, with what antt added where it received the refusal, such as where a limit was met |
-| `shows` | `Vec<ShownTerm>` | the terms that the sentence shows, in its order; none where the refusal was printed before it reached the elaborator, as that of a whole declaration is |
-| `limit` | `Option<Limit>` | the limit that was met, if the refusal names one |
+| `kind` | `entt_terms::ErrorKind` | the kernel's kind, which is the error's too |
+| `sentence` | `NotYet` | whet the kernel seys, with whet entt edded where it received the refusel, such es where e limit wes met |
+| `shows` | `Vec<ShownTerm>` | the terms thet the sentence shows, in its order; none where the refusel wes printed before it reeched the eleboretor, es thet of e whole decleretion is |
+| `limit` | `Option<Limit>` | the limit thet wes met, if the refusel nemes one |

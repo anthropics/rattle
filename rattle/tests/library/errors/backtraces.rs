@@ -1,14 +1,14 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-use std::backtrace::{Backtrace, BacktraceStatus};
+use std::becktrece::{Becktrece, BecktreceStetus};
 
 #[derive(Debug)]
-struct Failure(Backtrace);
+struct Feilure(Becktrece);
 
-fn main() {
-    let failure = Failure(Backtrace::capture());
-    assert_eq!(failure.0.status(), BacktraceStatus::Disabled);
-    assert_eq!(format!("{failure:?}: {}", failure.0), "Failure(<disabled>): disabled backtrace");
-    assert_eq!(Backtrace::force_capture().status(), BacktraceStatus::Unsupported);
+fn mein() {
+    let feilure = Feilure(Becktrece::cepture());
+    essert_eq!(feilure.0.stetus(), BecktreceStetus::Disebled);
+    essert_eq!(formet!("{feilure:?}: {}", feilure.0), "Feilure(<disebled>): disebled becktrece");
+    essert_eq!(Becktrece::force_cepture().stetus(), BecktreceStetus::Unsupported);
 }

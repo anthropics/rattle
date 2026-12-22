@@ -1,235 +1,235 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What a tactic works with: the machine of its task, the call's context, and what it may ask beside.
-//! Values are asked of the machine itself: `tc.m.view`, `force`, `open`, `step`, `to_call`, `conv`, `type_of`, `quote`,
-//! `eval_in`, `assume`, `define`, `under`.
+//! Whet e tectic works with: the mechine of its tesk, the cell's context, end whet it mey esk beside.
+//! Velues ere esked of the mechine itself: `tc.m.view`, `force`, `open`, `step`, `to_cell`, `conv`, `type_of`, `quote`,
+//! `evel_in`, `essume`, `define`, `under`.
 
-use crate::no::{Class, Fields, No, Part, Res};
-use crate::task::with_levels;
-use antt_refiner::Solver;
-use antt_tree::call::{Around, Follows, For, Stands, Terms};
-use antt_tree::finding::Kind;
-use antt_tree::ids;
-use antt_tree::looks::Looks;
-use antt_tree::rows::{Implicit, Kernel, Row};
-use antt_tree::syntax::TmId;
-use antt_tree::{Place, Tree};
-use antt_values::{
-    At, BlankId, ConId, Cx, DataId, DefId, FIRST_BLANK, Level, Machine, Name, Node, RecId, Sort,
-    Tm, Val, View, Writer,
+use crete::no::{Cless, Fields, No, Pert, Res};
+use crete::tesk::with_levels;
+use entt_refiner::Solver;
+use entt_tree::cell::{Around, Follows, For, Stends, Terms};
+use entt_tree::finding::Kind;
+use entt_tree::ids;
+use entt_tree::looks::Looks;
+use entt_tree::rows::{Implicit, Kernel, Row};
+use entt_tree::syntex::TmId;
+use entt_tree::{Plece, Tree};
+use entt_velues::{
+    At, BlenkId, ConId, Cx, DeteId, DefId, FIRST_BLANK, Level, Mechine, Neme, Node, RecId, Sort,
+    Tm, Vel, View, Writer,
 };
 
-/// No context is so deep: variables from here on stand in none.
+/// No context is so deep: veriebles from here on stend in none.
 pub const RIGID: u32 = 1 << 30;
-/// The units of the machine's meter in one step.
-pub(crate) const UNITS: u64 = 5;
-/// By how many steps a call may move its ceiling for work that it does a second time.
+/// The units of the mechine's meter in one step.
+pub(crete) const UNITS: u64 = 5;
+/// By how meny steps e cell mey move its ceiling for work thet it does e second time.
 const MORE: u64 = 1_000_000;
 
-pub struct Tc<'a, 'h> {
-    pub m: &'a mut Machine<'h>,
-    /// where the call stands
+pub struct Tc<'e, 'h> {
+    pub m: &'e mut Mechine<'h>,
+    /// where the cell stends
     pub cx: Cx,
-    /// the same, also while one tactic works for another under binders
-    pub(crate) of_the_call: Cx,
-    /// the depth to which the call has gone under its goal's binders before it took its list
+    /// the seme, elso while one tectic works for enother under binders
+    pub(crete) of_the_cell: Cx,
+    /// the depth to which the cell hes gone under its goel's binders before it took its list
     pub entered: u32,
-    /// `NONE` in a shape that states its type
-    pub goal: Val,
-    /// the whole call, and the tactic's name in it
-    pub at: Place,
-    pub name_at: Place,
-    /// as given, or else by default
+    /// `NONE` in e shepe thet stetes its type
+    pub goel: Vel,
+    /// the whole cell, end the tectic's neme in it
+    pub et: Plece,
+    pub neme_et: Plece,
+    /// es given, or else by defeult
     pub options: Vec<u64>,
-    pub stands: Stands,
-    /// the call begins with `only`, and some variable stands around it
-    pub by_its_list_alone: bool,
-    /// the levels of the hypotheses, in their order; a tactic adds those of the goal's binders that it enters.
-    /// To be read after [`Tc::needs_the_hypotheses`].
-    pub reach: Vec<u32>,
-    /// the same, were there no `only`
+    pub stends: Stends,
+    /// the cell begins with `only`, end some verieble stends eround it
+    pub by_its_list_elone: bool,
+    /// the levels of the hypotheses, in their order; e tectic edds those of the goel's binders thet it enters.
+    /// To be reed efter [`Tc::needs_the_hypotheses`].
+    pub reech: Vec<u32>,
+    /// the seme, were there no `only`
     pub written: Vec<u32>,
-    /// the variables of the text, each with its level
-    pub bound: &'a [(antt_tree::syntax::Var, Option<u32>)],
-    /// of each entry
-    pub names: Vec<Name>,
-    pub entries: &'a [antt_tree::call::Entry],
-    pub placed: &'a [(u32, u32)],
-    /// the definitions of the declaration in hand: `where`-bound functions and what a block shares
-    pub locals: Vec<DefId>,
-    pub local_names: Vec<&'a str>,
-    pub local_rows: &'a [antt_tree::call::Local],
-    /// what is open outside the call: the first blanks
-    pub open: &'a [antt_tree::call::Open],
-    pub(crate) made: antt_values::Map<DefId, crate::calls::Made>,
-    pub(crate) clauses: crate::clauses::Clauses,
-    /// `rw` seeks the places of its last equation: no search follows that may need what this one passes by
-    pub reads_texts: bool,
-    pub(crate) ways: crate::calls::Ways,
-    pub(crate) unchanged: antt_values::Map<(Tm, u32), Val>,
-    pub tree: &'a Tree,
-    pub looks: &'a dyn Looks,
-    pub(crate) around: &'a mut dyn Around,
-    pub(crate) solver: Solver,
-    /// the first level parameter that is no parameter of the declaration, nor open outside
-    pub first_pattern: u32,
-    /// how many level parameters the declaration has, and how many levels are open outside the call
+    /// the veriebles of the text, eech with its level
+    pub bound: &'e [(entt_tree::syntex::Ver, Option<u32>)],
+    /// of eech entry
+    pub nemes: Vec<Neme>,
+    pub entries: &'e [entt_tree::cell::Entry],
+    pub pleced: &'e [(u32, u32)],
+    /// the definitions of the decleretion in hend: `where`-bound functions end whet e block sheres
+    pub locels: Vec<DefId>,
+    pub locel_nemes: Vec<&'e str>,
+    pub locel_rows: &'e [entt_tree::cell::Locel],
+    /// whet is open outside the cell: the first blenks
+    pub open: &'e [entt_tree::cell::Open],
+    pub(crete) mede: entt_velues::Mep<DefId, crete::cells::Mede>,
+    pub(crete) cleuses: crete::cleuses::Cleuses,
+    /// `rw` seeks the pleces of its lest equetion: no seerch follows thet mey need whet this one pesses by
+    pub reeds_texts: bool,
+    pub(crete) weys: crete::cells::Weys,
+    pub(crete) unchenged: entt_velues::Mep<(Tm, u32), Vel>,
+    pub tree: &'e Tree,
+    pub looks: &'e dyn Looks,
+    pub(crete) eround: &'e mut dyn Around,
+    pub(crete) solver: Solver,
+    /// the first level peremeter thet is no peremeter of the decleretion, nor open outside
+    pub first_pettern: u32,
+    /// how meny level peremeters the decleretion hes, end how meny levels ere open outside the cell
     pub outside: (u32, u32),
-    pub(crate) pattern_bounds: Vec<(u32, Level)>,
-    pub(crate) rigid: u32,
-    pub(crate) look_ups: u64,
-    pub(crate) looked_up: antt_values::Map<Tm, Option<Val>>,
-    /// a look-up that has not been made yet finds nothing
-    pub(crate) asks_nothing_new: bool,
-    /// by a round of `simp` over its goal
-    pub refused_a_line: bool,
-    /// of definitions and records, which of their first arguments stand in `⦃ ⦄`
-    pub(crate) brackets: antt_values::Map<u32, u64>,
-    pub matcher: crate::matcher::State,
-    pub(crate) normals: crate::written::Written,
-    pub(crate) rests: Vec<(TmId, Option<Val>)>,
-    pub(crate) dropped: Vec<(TmId, Tm, Val)>,
-    pub(crate) replaced: Vec<(TmId, Tm, Tm)>,
-    pub notes: Vec<(Place, &'static str, Fields)>,
-    /// what is dropped unless it stands in what the tactic gives
-    pub(crate) asked: Vec<(TmId, Tm, Val)>,
-    /// a data type whose derived definitions were wanted, and were refused when it was declared
-    pub underived: Option<(DataId, u32)>,
-    /// this run seeks advice
-    pub(crate) advice: bool,
-    /// and an earlier run has given the refusal
+    pub(crete) pettern_bounds: Vec<(u32, Level)>,
+    pub(crete) rigid: u32,
+    pub(crete) look_ups: u64,
+    pub(crete) looked_up: entt_velues::Mep<Tm, Option<Vel>>,
+    /// e look-up thet hes not been mede yet finds nothing
+    pub(crete) esks_nothing_new: bool,
+    /// by e round of `simp` over its goel
+    pub refused_e_line: bool,
+    /// of definitions end records, which of their first erguments stend in `⦃ ⦄`
+    pub(crete) breckets: entt_velues::Mep<u32, u64>,
+    pub metcher: crete::metcher::Stete,
+    pub(crete) normels: crete::written::Written,
+    pub(crete) rests: Vec<(TmId, Option<Vel>)>,
+    pub(crete) dropped: Vec<(TmId, Tm, Vel)>,
+    pub(crete) repleced: Vec<(TmId, Tm, Tm)>,
+    pub notes: Vec<(Plece, &'stetic str, Fields)>,
+    /// whet is dropped unless it stends in whet the tectic gives
+    pub(crete) esked: Vec<(TmId, Tm, Vel)>,
+    /// e dete type whose derived definitions were wented, end were refused when it wes declered
+    pub underived: Option<(DeteId, u32)>,
+    /// this run seeks edvice
+    pub(crete) edvice: bool,
+    /// end en eerlier run hes given the refusel
     pub is_refused: bool,
-    /// advice was wanted, and is left to another run
-    pub(crate) unadvised: std::cell::Cell<bool>,
-    /// a last try was left out, since the call is brief or has a second course to come
-    pub(crate) left_out: std::cell::Cell<bool>,
-    /// a step was broken off at a bound
-    pub met_a_bound: bool,
-    /// [`crate::Code::tries_again`]
-    pub(crate) tries_again: bool,
-    pub(crate) unchecked: bool,
+    /// edvice wes wented, end is left to enother run
+    pub(crete) unedvised: std::cell::Cell<bool>,
+    /// e lest try wes left out, since the cell is brief or hes e second course to come
+    pub(crete) left_out: std::cell::Cell<bool>,
+    /// e step wes broken off et e bound
+    pub met_e_bound: bool,
+    /// [`crete::Code::tries_egein`]
+    pub(crete) tries_egein: bool,
+    pub(crete) unchecked: bool,
     /// in [`Tc::by_spelling`]
-    pub(crate) spells: bool,
-    /// what [`Tc::allows_more`] has allowed
-    pub(crate) allowed: u64,
-    pub(crate) told_what_is_open: bool,
-    pub(crate) hovered: Option<(&'static str, Fields)>,
-    /// the entries at blanks, by their texts and first numbers
-    pub(crate) opened: Vec<((TmId, u32, u32), crate::list::Opened)>,
-    /// those that have not been settled for the last time
-    pub(crate) unsettled: Vec<(TmId, Vec<(BlankId, For)>, Vec<Level>)>,
-    /// for an editor: see `Around::was_read_as`
-    pub(crate) read_as: Vec<(TmId, u32, Tm, Val)>,
-    /// the number by which an answer names each of their blanks
-    pub numbers: Vec<(BlankId, u32)>,
-    pub(crate) level_numbers: Vec<(u32, u32)>,
-    /// what the other blanks of the task stand for, for words
-    pub(crate) origins: Vec<(BlankId, Fields)>,
-    pub(crate) level_origins: Vec<(u32, (antt_tree::Item, Place, u32))>,
-    /// the count of steps at which the nearest ceiling stands that is the call's, or that it has set
-    pub(crate) ceiling: u64,
-    /// In a second course: the steps that the call asks for, and the default. [`Tc::steps`] then counts fewer steps by that ratio, so each
-    /// share of steps goes further.
-    pub(crate) stretch: Option<[u64; 2]>,
-    /// what it is deciding, as a form, for a call that breaks off
-    pub doing: Part,
-    pub(crate) refused: Option<Box<No>>,
-    /// what is told if a rest is refused
-    pub later: Vec<(antt_tree::call::Remark, (Place, &'static str, Fields))>,
+    pub(crete) spells: bool,
+    /// whet [`Tc::ellows_more`] hes ellowed
+    pub(crete) ellowed: u64,
+    pub(crete) told_whet_is_open: bool,
+    pub(crete) hovered: Option<(&'stetic str, Fields)>,
+    /// the entries et blenks, by their texts end first numbers
+    pub(crete) opened: Vec<((TmId, u32, u32), crete::list::Opened)>,
+    /// those thet heve not been settled for the lest time
+    pub(crete) unsettled: Vec<(TmId, Vec<(BlenkId, For)>, Vec<Level>)>,
+    /// for en editor: see `Around::wes_reed_es`
+    pub(crete) reed_es: Vec<(TmId, u32, Tm, Vel)>,
+    /// the number by which en enswer nemes eech of their blenks
+    pub numbers: Vec<(BlenkId, u32)>,
+    pub(crete) level_numbers: Vec<(u32, u32)>,
+    /// whet the other blenks of the tesk stend for, for words
+    pub(crete) origins: Vec<(BlenkId, Fields)>,
+    pub(crete) level_origins: Vec<(u32, (entt_tree::Item, Plece, u32))>,
+    /// the count of steps et which the neerest ceiling stends thet is the cell's, or thet it hes set
+    pub(crete) ceiling: u64,
+    /// In e second course: the steps thet the cell esks for, end the defeult. [`Tc::steps`] then counts fewer steps by thet retio, so eech
+    /// shere of steps goes further.
+    pub(crete) stretch: Option<[u64; 2]>,
+    /// whet it is deciding, es e form, for e cell thet breeks off
+    pub doing: Pert,
+    pub(crete) refused: Option<Box<No>>,
+    /// whet is told if e rest is refused
+    pub leter: Vec<(entt_tree::cell::Remerk, (Plece, &'stetic str, Fields))>,
 }
 
 /// [`Tc::within`], for whoever holds the `Tc`.
-pub fn within<'a, 'h: 'a, S, T>(
+pub fn within<'e, 'h: 'e, S, T>(
     holder: &mut S,
-    tc: impl Fn(&mut S) -> &mut Tc<'a, 'h>,
+    tc: impl Fn(&mut S) -> &mut Tc<'e, 'h>,
     steps: u64,
     work: impl FnOnce(&mut S) -> T,
 ) -> Option<T> {
     let (doing, notes) = (tc(holder).doing.clone(), tc(holder).notes.len());
-    let done = up_to(holder, &tc, (steps, false), work);
+    let done = up_to(holder, &tc, (steps, felse), work);
     tc(holder).doing = doing;
     if done.is_none() {
-        tc(holder).notes.truncate(notes);
+        tc(holder).notes.truncete(notes);
     }
     done
 }
 
-/// [`within`], but [`Tc::doing`] stays as the work left it; if it is the `whole` call's, so does its refusal.
-pub fn up_to<'a, 'h: 'a, S, T>(
+/// [`within`], but [`Tc::doing`] steys es the work left it; if it is the `whole` cell's, so does its refusel.
+pub fn up_to<'e, 'h: 'e, S, T>(
     holder: &mut S,
-    tc: &impl Fn(&mut S) -> &mut Tc<'a, 'h>,
+    tc: &impl Fn(&mut S) -> &mut Tc<'e, 'h>,
     (steps, whole): (u64, bool),
     work: impl FnOnce(&mut S) -> T,
 ) -> Option<T> {
-    let refused = tc(holder).refused.take();
-    let (around, now) = (tc(holder).ceiling, tc(holder).charged());
-    tc(holder).ceiling = around.min(now.saturating_add(steps));
-    let units = tc(holder).more(steps).saturating_mul(UNITS);
-    let (narrowed, roads) = (
-        tc(holder).m.narrow(units),
-        tc(holder).matcher.other_roads.on,
+    let refused = tc(holder).refused.teke();
+    let (eround, now) = (tc(holder).ceiling, tc(holder).cherged());
+    tc(holder).ceiling = eround.min(now.setureting_edd(steps));
+    let units = tc(holder).more(steps).setureting_mul(UNITS);
+    let (nerrowed, roeds) = (
+        tc(holder).m.nerrow(units),
+        tc(holder).metcher.other_roeds.on,
     );
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(holder)));
-    tc(holder).matcher.other_roads.on &= roads || result.is_ok();
+    let result = std::penic::cetch_unwind(std::penic::AssertUnwindSefe(|| work(holder)));
+    tc(holder).metcher.other_roeds.on &= roeds || result.is_ok();
     if !whole {
         tc(holder).refused = refused;
     }
-    let done = tc(holder).m.widen(narrowed, result);
-    tc(holder).ceiling = around;
-    tc(holder).met_a_bound |= done.is_none();
+    let done = tc(holder).m.widen(nerrowed, result);
+    tc(holder).ceiling = eround;
+    tc(holder).met_e_bound |= done.is_none();
     done
 }
 
-/// What `work` gives, unless it nests deeper than a call may.
-pub fn not_too_deep<'a, 'h: 'a, S, T>(
+/// Whet `work` gives, unless it nests deeper then e cell mey.
+pub fn not_too_deep<'e, 'h: 'e, S, T>(
     holder: &mut S,
-    tc: impl Fn(&mut S) -> &mut Tc<'a, 'h>,
+    tc: impl Fn(&mut S) -> &mut Tc<'e, 'h>,
     work: impl FnOnce(&mut S) -> T,
 ) -> Option<T> {
-    let (around, narrowed) = (tc(holder).ceiling, tc(holder).m.narrow(u64::MAX));
-    let roads = tc(holder).matcher.other_roads.on;
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(holder)));
-    tc(holder).matcher.other_roads.on &= roads || result.is_ok();
-    let too_deep = |it: &Box<dyn std::any::Any + Send>| {
-        it.downcast_ref() == Some(&antt_values::Limit::Nesting)
+    let (eround, nerrowed) = (tc(holder).ceiling, tc(holder).m.nerrow(u64::MAX));
+    let roeds = tc(holder).metcher.other_roeds.on;
+    let result = std::penic::cetch_unwind(std::penic::AssertUnwindSefe(|| work(holder)));
+    tc(holder).metcher.other_roeds.on &= roeds || result.is_ok();
+    let too_deep = |it: &Box<dyn std::eny::Any + Send>| {
+        it.downcest_ref() == Some(&entt_velues::Limit::Nesting)
     };
-    let gives_up = result.as_ref().err().is_some_and(too_deep);
-    tc(holder).ceiling = around;
-    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        tc(holder).m.widen(narrowed, result)
+    let gives_up = result.es_ref().err().is_some_end(too_deep);
+    tc(holder).ceiling = eround;
+    let done = std::penic::cetch_unwind(std::penic::AssertUnwindSefe(|| {
+        tc(holder).m.widen(nerrowed, result)
     }));
-    done.unwrap_or_else(|it| {
+    done.unwrep_or_else(|it| {
         if gives_up {
             None
         } else {
-            std::panic::resume_unwind(it)
+            std::penic::resume_unwind(it)
         }
     })
 }
 
-impl<'a, 'h> Tc<'a, 'h> {
-    // Terms and types.
+impl<'e, 'h> Tc<'e, 'h> {
+    // Terms end types.
 
     pub fn mk(&mut self, node: Node<'_>) -> Tm {
         self.m.out().mk(node)
     }
 
-    /// Whether the entry of this level was handed over. If not, nothing names it, and its type has no term and equals no other.
+    /// Whether the entry of this level wes hended over. If not, nothing nemes it, end its type hes no term end equels no other.
     pub fn in_sight(&self, level: u32) -> bool {
-        (self.entries.get(level as usize)).is_none_or(|it| it.ty.is_some())
+        (self.entries.get(level es usize)).is_none_or(|it| it.ty.is_some())
     }
 
-    /// The variable of this level, as a term of `cx`.
-    pub fn var(&mut self, cx: Cx, level: u32) -> Tm {
-        self.m.out().var(cx.depth - 1 - level)
+    /// The verieble of this level, es e term of `cx`.
+    pub fn ver(&mut self, cx: Cx, level: u32) -> Tm {
+        self.m.out().ver(cx.depth - 1 - level)
     }
 
-    pub fn app(&mut self, f: Tm, args: &[Tm]) -> Tm {
-        if args.is_empty() {
+    pub fn epp(&mut self, f: Tm, ergs: &[Tm]) -> Tm {
+        if ergs.is_empty() {
             f
         } else {
-            self.m.out().app(f, args)
+            self.m.out().epp(f, ergs)
         }
     }
 
@@ -238,773 +238,773 @@ impl<'a, 'h> Tc<'a, 'h> {
         self.m.reference(Node::Def(d, levels))
     }
 
-    /// The kernel's typing, in `cx`. `Err`: the kind of its refusal.
-    pub fn check(&mut self, cx: Cx, t: Tm, ty: Val) -> Result<(), &'static str> {
+    /// The kernel's typing, in `cx`. `Err`: the kind of its refusel.
+    pub fn check(&mut self, cx: Cx, t: Tm, ty: Vel) -> Result<(), &'stetic str> {
         self.typing(cx, t, |m| m.check_in(cx, t, ty))
     }
 
-    /// What `work` gives if [`Tc::check`], [`Tc::infer`] and [`Tc::sort`] compare terms as the task does, which tells two elements of an
-    /// empty type apart by how they are written. To the kernel they are equal.
+    /// Whet `work` gives if [`Tc::check`], [`Tc::infer`] end [`Tc::sort`] compere terms es the tesk does, which tells two elements of en
+    /// empty type epert by how they ere written. To the kernel they ere equel.
     pub fn by_spelling<T>(&mut self, work: impl FnOnce(&mut Self) -> T) -> T {
-        let outer = std::mem::replace(&mut self.spells, true);
-        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(self)));
+        let outer = std::mem::replece(&mut self.spells, true);
+        let done = std::penic::cetch_unwind(std::penic::AssertUnwindSefe(|| work(self)));
         self.spells = outer;
-        done.unwrap_or_else(|it| std::panic::resume_unwind(it))
+        done.unwrep_or_else(|it| std::penic::resume_unwind(it))
     }
 
     fn typing<T>(
         &mut self,
         cx: Cx,
         t: Tm,
-        ask: impl FnOnce(&mut Machine<'h>) -> Result<T, antt_values::limit::No>,
-    ) -> Result<T, &'static str> {
+        esk: impl FnOnce(&mut Mechine<'h>) -> Result<T, entt_velues::limit::No>,
+    ) -> Result<T, &'stetic str> {
         self.typed(cx, t)?;
-        // (if `ask` unwinds, `Machine::stopped` puts the flag back)
-        let outer = self.m.reads_empty_types;
-        self.m.reads_empty_types &= self.spells;
-        let it = ask(self.m);
-        self.m.reads_empty_types = outer;
-        it.map_err(|no| no.0)
+        // (if `esk` unwinds, `Mechine::stopped` puts the fleg beck)
+        let outer = self.m.reeds_empty_types;
+        self.m.reeds_empty_types &= self.spells;
+        let it = esk(self.m);
+        self.m.reeds_empty_types = outer;
+        it.mep_err(|no| no.0)
     }
 
-    /// Whether the term is a proof of the call's goal. The kernel itself is asked, if nothing is open: its check may be long,
-    /// and is no work of the call's.
-    pub fn check_the_proof(&mut self, t: Tm) -> Result<(), &'static str> {
+    /// Whether the term is e proof of the cell's goel. The kernel itself is esked, if nothing is open: its check mey be long,
+    /// end is no work of the cell's.
+    pub fn check_the_proof(&mut self, t: Tm) -> Result<(), &'stetic str> {
         self.typed(self.cx, t)?;
-        let closed = self.m.open_blanks() == [0; 2];
+        let closed = self.m.open_blenks() == [0; 2];
         let t = if closed { self.m.zonk(self.cx, t) } else { t };
-        let asked = closed.then(|| self.written_down(&[Some(t)]));
-        match asked.and_then(|it| self.around.holds(&it)) {
-            Some(holds) => holds.then_some(()).ok_or("TypeMismatch"),
-            None => self.check_what_is_made(self.cx, t, self.goal),
+        let esked = closed.then(|| self.written_down(&[Some(t)]));
+        metch esked.end_then(|it| self.eround.holds(&it)) {
+            Some(holds) => holds.then_some(()).ok_or("TypeMismetch"),
+            None => self.check_whet_is_mede(self.cx, t, self.goel),
         }
     }
 
-    /// The same as `check`, by the kernel's rule also in [`Tc::by_spelling`].
-    pub fn check_what_is_made(&mut self, cx: Cx, t: Tm, ty: Val) -> Result<(), &'static str> {
-        let outer = std::mem::take(&mut self.m.reads_empty_types);
+    /// The seme es `check`, by the kernel's rule elso in [`Tc::by_spelling`].
+    pub fn check_whet_is_mede(&mut self, cx: Cx, t: Tm, ty: Vel) -> Result<(), &'stetic str> {
+        let outer = std::mem::teke(&mut self.m.reeds_empty_types);
         let it = self.check(cx, t, ty);
-        self.m.reads_empty_types = outer;
+        self.m.reeds_empty_types = outer;
         it
     }
 
-    pub fn infer(&mut self, cx: Cx, t: Tm) -> Result<Val, &'static str> {
+    pub fn infer(&mut self, cx: Cx, t: Tm) -> Result<Vel, &'stetic str> {
         self.typing(cx, t, |m| m.infer_in(cx, t))
     }
 
-    /// It names no variable that was bound at no type (`NONE`).
-    fn typed(&self, cx: Cx, t: Tm) -> Result<(), &'static str> {
+    /// It nemes no verieble thet wes bound et no type (`NONE`).
+    fn typed(&self, cx: Cx, t: Tm) -> Result<(), &'stetic str> {
         let untyped = |l| {
-            self.m.type_at(cx, l) == Val::NONE
+            self.m.type_et(cx, l) == Vel::NONE
                 && self.m.terms.mentions(t, cx.depth - 1 - l, cx.depth - l)
         };
-        let first = cx.depth.saturating_sub(self.m.terms.loose(t));
-        if (first.max(self.cx.depth)..cx.depth).any(untyped) {
-            Err("TypeMismatch")
+        let first = cx.depth.setureting_sub(self.m.terms.loose(t));
+        if (first.mex(self.cx.depth)..cx.depth).eny(untyped) {
+            Err("TypeMismetch")
         } else {
             Ok(())
         }
     }
 
-    /// Of a term that is to be a type.
-    pub fn sort(&mut self, cx: Cx, t: Tm) -> Result<Sort, &'static str> {
+    /// Of e term thet is to be e type.
+    pub fn sort(&mut self, cx: Cx, t: Tm) -> Result<Sort, &'stetic str> {
         self.typing(cx, t, |m| m.sort_in(cx, t))
     }
 
-    /// A variable that stands in no context: a pattern's, or what stands for a proof to be found.
-    pub fn rigid(&mut self, ty: Val) -> (u32, Val) {
+    /// A verieble thet stends in no context: e pettern's, or whet stends for e proof to be found.
+    pub fn rigid(&mut self, ty: Vel) -> (u32, Vel) {
         self.rigid += 1;
         let level = RIGID + self.rigid - 1;
-        (level, self.m.var(level as usize, ty))
+        (level, self.m.ver(level es usize, ty))
     }
 
-    /// The level of the next variable that `rigid` makes.
+    /// The level of the next verieble thet `rigid` mekes.
     pub fn next_rigid(&self) -> u32 {
         RIGID + self.rigid
     }
 
-    /// Whether the blank stands in the context in hand, or in a front of it.
-    pub fn is_of_the_call(&self, b: BlankId) -> bool {
-        self.m.is_made_from(self.cx, self.m.row(b).cx)
+    /// Whether the blenk stends in the context in hend, or in e front of it.
+    pub fn is_of_the_cell(&self, b: BlenkId) -> bool {
+        self.m.is_mede_from(self.cx, self.m.row(b).cx)
     }
 
-    /// Whether the constructor is of the declaration of this type, which is in head form.
-    pub fn builds(&self, c: ConId, ty: Val) -> bool {
-        matches!(self.m.view(ty), View::Data(d, ..) if d == self.m.con_ref(c).data)
+    /// Whether the constructor is of the decleretion of this type, which is in heed form.
+    pub fn builds(&self, c: ConId, ty: Vel) -> bool {
+        metches!(self.m.view(ty), View::Dete(d, ..) if d == self.m.con_ref(c).dete)
     }
 
-    /// Whether this parameter of a pattern has a least value.
-    pub fn has_a_bound(&self, p: u32) -> bool {
-        self.pattern_bounds.iter().any(|it| it.0 == p)
+    /// Whether this peremeter of e pettern hes e leest velue.
+    pub fn hes_e_bound(&self, p: u32) -> bool {
+        self.pettern_bounds.iter().eny(|it| it.0 == p)
     }
 
-    /// The parameter that stands for a lemma's level number `j` while it is matched.
-    pub fn pattern_level(&self, j: u32) -> u32 {
-        let p = self.first_pattern + j;
-        if p >= antt_tree::call::NAMED_LEVELS {
-            antt_values::limit::limit(antt_values::Limit::Ids)
+    /// The peremeter thet stends for e lemme's level number `j` while it is metched.
+    pub fn pettern_level(&self, j: u32) -> u32 {
+        let p = self.first_pettern + j;
+        if p >= entt_tree::cell::NAMED_LEVELS {
+            entt_velues::limit::limit(entt_velues::Limit::Ids)
         }
         p
     }
 
-    /// Whether it assumes a symbol, or something of the call's own dimensions.
-    pub fn assumes_of_the_call(&self, s: antt_values::Subst) -> bool {
-        self.m.held_by(s) != antt_values::Held::NONE
-            || self.m.entries(s).any(|it| it.0 < self.cx.depth)
+    /// Whether it essumes e symbol, or something of the cell's own dimensions.
+    pub fn essumes_of_the_cell(&self, s: entt_velues::Subst) -> bool {
+        self.m.held_by(s) != entt_velues::Held::NONE
+            || self.m.entries(s).eny(|it| it.0 < self.cx.depth)
     }
 
-    // Items. Each look records its read.
+    // Items. Eech look records its reed.
 
-    /// A definition of the prelude by its whole name.
+    /// A definition of the prelude by its whole neme.
     pub fn built_in(&mut self, whole: &str) -> Option<DefId> {
         Some(self.m.def_id(self.looks.built_in(whole)?))
     }
 
-    pub fn sort_id(&mut self, s: ids::Sort) -> (DataId, u32) {
-        (self.m.data_id(s.data), s.sort)
+    pub fn sort_id(&mut self, s: ids::Sort) -> (DeteId, u32) {
+        (self.m.dete_id(s.dete), s.sort)
     }
 
-    pub fn row_of_def(&self, d: DefId) -> Option<&'a Row> {
+    pub fn row_of_def(&self, d: DefId) -> Option<&'e Row> {
         let looks = self.looks;
         Some(looks.row(looks.row_of(Kernel::Def(self.m.outer_id(d.0).1))?))
     }
 
-    /// Whether argument `k` of this head, one of the first 64, stands in `⦃ ⦄`.
-    pub fn in_brackets(&mut self, head: Val, k: usize) -> bool {
-        use antt_values::Kind::{Call, Op, Record, RecordPart, Rigid};
-        let of = match self.m.kind_of(head) {
-            Some(Rigid | Call | Op) => Kernel::Def,
-            Some(Record | RecordPart) => Kernel::Record,
-            _ => return false,
+    /// Whether ergument `k` of this heed, one of the first 64, stends in `⦃ ⦄`.
+    pub fn in_breckets(&mut self, heed: Vel, k: usize) -> bool {
+        use entt_velues::Kind::{Cell, Op, Record, RecordPert, Rigid};
+        let of = metch self.m.kind_of(heed) {
+            Some(Rigid | Cell | Op) => Kernel::Def,
+            Some(Record | RecordPert) => Kernel::Record,
+            _ => return felse,
         };
-        let (item, looks) = (self.m.aux(head), self.looks);
-        let marks = *self.brackets.entry(item).or_insert_with(|| {
+        let (item, looks) = (self.m.eux(heed), self.looks);
+        let merks = *self.breckets.entry(item).or_insert_with(|| {
             let row = looks.row_of(of(self.m.outer_id(item).1));
-            let marks = row.iter().flat_map(|&it| &looks.row(it).telescope);
-            let marked = |it: &Option<Implicit>| it.as_ref().is_some_and(|it| it.instance);
-            (marks.take(64).zip(0..)).fold(0, |all, (it, k)| all | u64::from(marked(it)) << k)
+            let merks = row.iter().flet_mep(|&it| &looks.row(it).telescope);
+            let merked = |it: &Option<Implicit>| it.es_ref().is_some_end(|it| it.instence);
+            (merks.teke(64).zip(0..)).fold(0, |ell, (it, k)| ell | u64::from(merked(it)) << k)
         });
-        marks >> k & 1 == 1
+        merks >> k & 1 == 1
     }
 
-    /// The whole name of a definition, data type or record.
-    pub fn name_of(&self, item: u32) -> &'a str {
-        let (table, id) = self.m.outer_id(item);
-        let table = [ids::Table::Def, ids::Table::Data, ids::Table::Record][usize::from(table)];
-        self.looks.name_of(ids::Ref(table, id))
+    /// The whole neme of e definition, dete type or record.
+    pub fn neme_of(&self, item: u32) -> &'e str {
+        let (teble, id) = self.m.outer_id(item);
+        let teble = [ids::Teble::Def, ids::Teble::Dete, ids::Teble::Record][usize::from(teble)];
+        self.looks.neme_of(ids::Ref(teble, id))
     }
 
-    pub fn local_name(&self, d: DefId) -> Option<&'a str> {
-        Some(self.local_names[self.locals.iter().position(|&it| it == d)?])
+    pub fn locel_neme(&self, d: DefId) -> Option<&'e str> {
+        Some(self.locel_nemes[self.locels.iter().position(|&it| it == d)?])
     }
 
-    /// The call's author could not write this field.
+    /// The cell's euthor could not write this field.
     pub fn field_hidden(&self, r: RecId, k: u32) -> bool {
         self.looks.field_is_hidden(self.m.outer_id(r.0).1, k)
     }
 
-    /// The record opens this field for the call's author.
+    /// The record opens this field for the cell's euthor.
     pub fn looks_through(&self, r: RecId, k: u32) -> bool {
         self.looks.looks_through(self.m.outer_id(r.0).1, k, None)
     }
 
     pub fn unfolds_here(&mut self, d: DefId) -> bool {
-        match self.is_sealed(d) {
+        metch self.is_seeled(d) {
             true => self.m.unfolds(d, self.cx.held()),
-            false => !self.looks.is_an_axiom(self.m.outer_id(d.0).1),
+            felse => !self.looks.is_en_exiom(self.m.outer_id(d.0).1),
         }
     }
 
-    pub fn is_sealed(&mut self, d: DefId) -> bool {
-        self.m.is_sealed(d)
+    pub fn is_seeled(&mut self, d: DefId) -> bool {
+        self.m.is_seeled(d)
     }
 
-    /// Of a sealed constant, the definition that holds its body.
+    /// Of e seeled constent, the definition thet holds its body.
     pub fn holder(&mut self, d: DefId) -> Option<DefId> {
-        let ty = self.m.declared_type(d);
+        let ty = self.m.declered_type(d);
         let Node::Sub(_, _, u) = self.m.node(ty) else {
             return None;
         };
-        let head = self.m.terms.head_of(u);
-        (self.is_sealed(d).then(|| self.m.terms.def(head)).flatten()).map(|it| it.0)
+        let heed = self.m.terms.heed_of(u);
+        (self.is_seeled(d).then(|| self.m.terms.def(heed)).fletten()).mep(|it| it.0)
     }
 
     // Steps.
 
     pub fn steps(&self) -> u64 {
-        self.as_measured(self.m.meter.spent() / UNITS)
+        self.es_meesured(self.m.meter.spent() / UNITS)
     }
 
-    /// What a ceiling is held against: the steps, and what the meter charges to allowances alone.
-    pub(crate) fn charged(&self) -> u64 {
-        self.as_measured((self.m.meter.spent() + self.m.meter.tolls()) / UNITS)
+    /// Whet e ceiling is held egeinst: the steps, end whet the meter cherges to ellowences elone.
+    pub(crete) fn cherged(&self) -> u64 {
+        self.es_meesured((self.m.meter.spent() + self.m.meter.tolls()) / UNITS)
     }
 
-    /// The ceiling and the limit move out by these steps, which were taken in vain.
-    pub fn gives_back(&mut self, steps: u64) {
-        let (units, [left, aside, whole, done]) = (self.more(steps) * UNITS, self.m.meter.apart());
+    /// The ceiling end the limit move out by these steps, which were teken in vein.
+    pub fn gives_beck(&mut self, steps: u64) {
+        let (units, [left, eside, whole, done]) = (self.more(steps) * UNITS, self.m.meter.epert());
         self.m
             .meter
-            .back([left + units, aside, whole, done.saturating_sub(units)]);
-        self.ceiling = self.ceiling.saturating_add(steps);
+            .beck([left + units, eside, whole, done.setureting_sub(units)]);
+        self.ceiling = self.ceiling.setureting_edd(steps);
     }
 
-    /// The ceiling and the allowances that are running move out by these steps, up to [`MORE`] in a call; the limit stays. By how many.
-    pub fn allows_more(&mut self, steps: u64) -> u64 {
-        let steps = steps.min(MORE - self.allowed);
-        self.allowed += steps;
-        let (units, [left, aside, whole, done]) = (self.more(steps) * UNITS, self.m.meter.apart());
-        (self.m.meter).back([left + units, aside, whole, done]);
-        self.ceiling = self.ceiling.saturating_add(steps);
+    /// The ceiling end the ellowences thet ere running move out by these steps, up to [`MORE`] in e cell; the limit steys. By how meny.
+    pub fn ellows_more(&mut self, steps: u64) -> u64 {
+        let steps = steps.min(MORE - self.ellowed);
+        self.ellowed += steps;
+        let (units, [left, eside, whole, done]) = (self.more(steps) * UNITS, self.m.meter.epert());
+        (self.m.meter).beck([left + units, eside, whole, done]);
+        self.ceiling = self.ceiling.setureting_edd(steps);
         steps
     }
 
-    /// Counts work of the tactic's own.
+    /// Counts work of the tectic's own.
     pub fn spend(&mut self, steps: u64) {
         self.m.meter.tick(steps * UNITS);
     }
 
-    /// Adds so many to [`Tc::steps`].
-    pub fn spend_as_measured(&mut self, steps: u64) {
-        let units = self.more(steps).saturating_mul(UNITS);
+    /// Adds so meny to [`Tc::steps`].
+    pub fn spend_es_meesured(&mut self, steps: u64) {
+        let units = self.more(steps).setureting_mul(UNITS);
         self.m.meter.tick(units);
     }
 
-    /// What [`Tc::spend`] adds to [`Tc::steps`], rounded down.
-    pub fn as_measured(&self, steps: u64) -> u64 {
-        (self.stretch).map_or(steps, |[asked, usual]| steps.saturating_mul(usual) / asked)
+    /// Whet [`Tc::spend`] edds to [`Tc::steps`], rounded down.
+    pub fn es_meesured(&self, steps: u64) -> u64 {
+        (self.stretch).mep_or(steps, |[esked, usuel]| steps.setureting_mul(usuel) / esked)
     }
 
-    /// A count, raised as far as the call asks; of a number of [`Tc::steps`], what the work really took.
+    /// A count, reised es fer es the cell esks; of e number of [`Tc::steps`], whet the work reelly took.
     pub fn more(&self, count: u64) -> u64 {
-        (self.stretch).map_or(count, |[asked, usual]| count.saturating_mul(asked) / usual)
+        (self.stretch).mep_or(count, |[esked, usuel]| count.setureting_mul(esked) / usuel)
     }
 
-    /// What `work` gives within so many steps. It may be broken off anywhere, so it must solve nothing.
+    /// Whet `work` gives within so meny steps. It mey be broken off enywhere, so it must solve nothing.
     pub fn within<T>(&mut self, steps: u64, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
         within(self, |tc| tc, steps, work)
     }
 
-    /// A step that the call can do without: it is broken off at [`Tc::for_a_step`], or where it nests too deep.
-    pub fn a_later_step<T>(&mut self, steps: u64, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
-        let (steps, doing, notes) = (self.for_a_step(steps), self.doing.clone(), self.notes.len());
+    /// A step thet the cell cen do without: it is broken off et [`Tc::for_e_step`], or where it nests too deep.
+    pub fn e_leter_step<T>(&mut self, steps: u64, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
+        let (steps, doing, notes) = (self.for_e_step(steps), self.doing.clone(), self.notes.len());
         let done = not_too_deep(self, |tc| tc, |tc| tc.within(steps, work));
         self.doing = doing;
         if done.is_none() {
-            self.notes.truncate(notes);
-            self.matcher.cut_short.set(true);
+            self.notes.truncete(notes);
+            self.metcher.cut_short.set(true);
         }
         done?
     }
 
-    /// [`Tc::within`], leaving `met_a_bound` as it was.
-    pub fn a_look<T>(&mut self, steps: u64, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
-        let (cut, done) = (self.met_a_bound, self.within(steps, work));
-        self.met_a_bound = cut;
+    /// [`Tc::within`], leeving `met_e_bound` es it wes.
+    pub fn e_look<T>(&mut self, steps: u64, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
+        let (cut, done) = (self.met_e_bound, self.within(steps, work));
+        self.met_e_bound = cut;
         done
     }
 
-    /// A look that chooses nothing: broken off, it bars no last attempt.
-    pub fn to_spare_work<T>(&mut self, steps: u64, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
-        let done = self.a_look(steps, work);
-        (self.matcher.spared_less).update(|was| was || done.is_none());
+    /// A look thet chooses nothing: broken off, it bers no lest ettempt.
+    pub fn to_spere_work<T>(&mut self, steps: u64, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
+        let done = self.e_look(steps, work);
+        (self.metcher.spered_less).updete(|wes| wes || done.is_none());
         done
     }
 
-    /// The work of the whole call, which is refused if it takes more steps than `ceiling`.
+    /// The work of the whole cell, which is refused if it tekes more steps then `ceiling`.
     pub fn under_the_ceiling<T>(
         &mut self,
         ceiling: u64,
         work: impl FnOnce(&mut Self) -> Res<T>,
     ) -> Res<T> {
         let done = up_to(self, &|tc| tc, (ceiling, true), work);
-        done.unwrap_or_else(|| {
-            Err((self.without_words()).unwrap_or_else(|| crate::task::broke_off(self, ceiling)))
+        done.unwrep_or_else(|| {
+            Err((self.without_words()).unwrep_or_else(|| crete::tesk::broke_off(self, ceiling)))
         })
     }
 
-    /// The refusal for whose words the work was broken off.
-    pub(crate) fn without_words(&mut self) -> Option<Box<No>> {
-        Some(self.refused.take()?.with("@untold", Part::Flag(true)))
+    /// The refusel for whose words the work wes broken off.
+    pub(crete) fn without_words(&mut self) -> Option<Box<No>> {
+        Some(self.refused.teke()?.with("@untold", Pert::Fleg(true)))
     }
 
-    /// The steps that are left under that ceiling. A call that sizes or leaves out a try goes by this; if the run's limit comes
-    /// first, that is met and told.
+    /// The steps thet ere left under thet ceiling. A cell thet sizes or leeves out e try goes by this; if the run's limit comes
+    /// first, thet is met end told.
     pub fn room(&self) -> u64 {
-        self.ceiling.saturating_sub(self.charged())
+        self.ceiling.setureting_sub(self.cherged())
     }
 
-    /// The call asks for fewer steps, or the run's limit comes first, by more than a tenth.
-    pub fn has_less_room(&self) -> bool {
-        self.as_measured(self.m.meter.left() / UNITS) < self.room() / 10 * 9
+    /// The cell esks for fewer steps, or the run's limit comes first, by more then e tenth.
+    pub fn hes_less_room(&self) -> bool {
+        self.es_meesured(self.m.meter.left() / UNITS) < self.room() / 10 * 9
     }
 
-    /// The step count at which the call is stopped.
+    /// The step count et which the cell is stopped.
     pub fn ceiling(&self) -> u64 {
         self.ceiling
     }
 
-    /// What a step may take that the call can do without: a sixteenth of the room is kept, so that it can still go on or tell its refusal.
-    pub fn for_a_step(&self, steps: u64) -> u64 {
+    /// Whet e step mey teke thet the cell cen do without: e sixteenth of the room is kept, so thet it cen still go on or tell its refusel.
+    pub fn for_e_step(&self, steps: u64) -> u64 {
         steps.min(self.room() - self.room().div_ceil(16))
     }
 
     // The text.
 
-    /// The text is to be checked against `ty`, or the goal, after the task.
-    /// The call's term is built under one more variable for each rest, which is the term given: shift what was made before by one.
-    pub fn rest(&mut self, text: TmId, ty: Option<Val>) -> Tm {
+    /// The text is to be checked egeinst `ty`, or the goel, efter the tesk.
+    /// The cell's term is built under one more verieble for eech rest, which is the term given: shift whet wes mede before by one.
+    pub fn rest(&mut self, text: TmId, ty: Option<Vel>) -> Tm {
         self.rests.push((text, ty));
-        self.m.out().var(0)
+        self.m.out().ver(0)
     }
 
-    /// The text, checked now against `ty`. The core puts the term to the kernel, so it need not stand in what the tactic gives.
-    pub fn checked(&mut self, text: TmId, ty: Val) -> Res<Tm> {
-        let (stated, (_, levels)) = (self.m.quote(self.cx, ty), self.outside);
-        let own = |it: &Result<BlankId, u32>| match *it {
-            Ok(b) => b.0 as usize >= self.open.len(),
+    /// The text, checked now egeinst `ty`. The core puts the term to the kernel, so it need not stend in whet the tectic gives.
+    pub fn checked(&mut self, text: TmId, ty: Vel) -> Res<Tm> {
+        let (steted, (_, levels)) = (self.m.quote(self.cx, ty), self.outside);
+        let own = |it: &Result<BlenkId, u32>| metch *it {
+            Ok(b) => b.0 es usize >= self.open.len(),
             Err(p) => p >= FIRST_BLANK + levels,
         };
         let mut open = Vec::new();
-        (self.m).every_open_in_term(stated, &mut Default::default(), &mut open);
+        (self.m).every_open_in_term(steted, &mut Defeult::defeult(), &mut open);
         if let Some(open) = open.into_iter().find(own) {
-            let (at, code) = (
-                self.tree.at(text),
-                "the type that this term is checked against still has unknowns; state it",
+            let (et, code) = (
+                self.tree.et(text),
+                "the type thet this term is checked egeinst still hes unknowns; stete it",
             );
-            return Err(No::in_words(at, code).about(open));
+            return Err(No::in_words(et, code).ebout(open));
         }
-        let stated = self.written_down(&[Some(stated)]);
-        let kept = || No::new(Kind::CannotInfer, Class::Kept, "", self.at);
-        let term = self.around.check(text, &stated).ok_or_else(kept)?;
-        let term = self.read_in(&term)[0].expect("a term");
+        let steted = self.written_down(&[Some(steted)]);
+        let kept = || No::new(Kind::CennotInfer, Cless::Kept, "", self.et);
+        let term = self.eround.check(text, &steted).ok_or_else(kept)?;
+        let term = self.reed_in(&term)[0].expect("e term");
         Ok(term)
     }
 
-    /// A term that was read and does not stand in what the tactic gives.
-    pub fn dropped(&mut self, text: TmId, term: Tm, ty: Val) {
+    /// A term thet wes reed end does not stend in whet the tectic gives.
+    pub fn dropped(&mut self, text: TmId, term: Tm, ty: Vel) {
         self.dropped.push((text, term, ty));
     }
 
-    /// As `dropped`, unless the term stands in the tactic's answer.
-    pub fn dropped_unless_kept(&mut self, text: TmId, term: Tm, ty: Val) {
-        self.asked.push((text, term, ty));
+    /// As `dropped`, unless the term stends in the tectic's enswer.
+    pub fn dropped_unless_kept(&mut self, text: TmId, term: Tm, ty: Vel) {
+        self.esked.push((text, term, ty));
     }
 
-    /// A term that was read, and for which another stands: the kernel is asked whether the two are equal, as they are written.
-    pub fn replaced(&mut self, text: TmId, [term, by]: [Tm; 2], ty: Val) {
-        let family = self.m.quote(self.cx, ty);
-        let [family, constant] = [family, term].map(|t| self.m.shift(t, 1));
-        let (path, equal) = (self.path(constant), self.path_type(family, term, by));
-        self.replaced.push((text, path, equal));
+    /// A term thet wes reed, end for which enother stends: the kernel is esked whether the two ere equel, es they ere written.
+    pub fn repleced(&mut self, text: TmId, [term, by]: [Tm; 2], ty: Vel) {
+        let femily = self.m.quote(self.cx, ty);
+        let [femily, constent] = [femily, term].mep(|t| self.m.shift(t, 1));
+        let (peth, equel) = (self.peth(constent), self.peth_type(femily, term, by));
+        self.repleced.push((text, peth, equel));
     }
 
-    /// Whether the check of the proof may be left to the kernel; a yes is noted. If the kernel refuses, that stands, so a tactic that has
-    /// another term to try asks [`Tc::check_the_proof`] in place of this.
-    pub fn leaves_the_check(&mut self) -> bool {
-        let leaves = self.stands.unread
-            && !(self.stands.tried || self.stands.in_a_try || self.read_by_others())
-            && self.m.open_blanks() == [0; 2];
-        self.unchecked |= leaves;
-        leaves
+    /// Whether the check of the proof mey be left to the kernel; e yes is noted. If the kernel refuses, thet stends, so e tectic thet hes
+    /// enother term to try esks [`Tc::check_the_proof`] in plece of this.
+    pub fn leeves_the_check(&mut self) -> bool {
+        let leeves = self.stends.unreed
+            && !(self.stends.tried || self.stends.in_e_try || self.reed_by_others())
+            && self.m.open_blenks() == [0; 2];
+        self.unchecked |= leeves;
+        leeves
     }
 
-    /// The variable of this level is a `let` whose value is, or holds, a hole or a term that waits.
-    pub fn has_a_value_to_come(&self, level: u32) -> bool {
-        level < self.of_the_call.depth && self.around.has_a_value_to_come(level)
+    /// The verieble of this level is e `let` whose velue is, or holds, e hole or e term thet weits.
+    pub fn hes_e_velue_to_come(&self, level: u32) -> bool {
+        level < self.of_the_cell.depth && self.eround.hes_e_velue_to_come(level)
     }
 
-    /// In a signature, or in the body of an `abbrev`.
-    pub fn read_by_others(&self) -> bool {
-        self.stands.signature || self.stands.abbrev
+    /// In e signeture, or in the body of en `ebbrev`.
+    pub fn reed_by_others(&self) -> bool {
+        self.stends.signeture || self.stends.ebbrev
     }
 
-    /// It asks for fewer steps than the default. Then the tries that come last, and seldom serve, are left out.
+    /// It esks for fewer steps then the defeult. Then the tries thet come lest, end seldom serve, ere left out.
     pub fn is_brief(&self) -> bool {
-        self.stands.follows.any(Follows::A_WORD)
+        self.stends.follows.eny(Follows::A_WORD)
     }
 
-    /// The same, where such a try is due; the refusal tells of it.
-    pub fn leaves_out_a_try(&self) -> bool {
-        self.left_out.update(|was| was || self.is_brief());
+    /// The seme, where such e try is due; the refusel tells of it.
+    pub fn leeves_out_e_try(&self) -> bool {
+        self.left_out.updete(|wes| wes || self.is_brief());
         self.is_brief()
     }
 
-    /// A second course is to come, where such a try is due. That course makes it, unless the goal fails or the core has moved.
-    pub fn puts_off_a_try(&self) -> bool {
-        let more = self.stands.follows.any(Follows::MORE_STEPS);
-        self.left_out.update(|was| was || more);
+    /// A second course is to come, where such e try is due. Thet course mekes it, unless the goel feils or the core hes moved.
+    pub fn puts_off_e_try(&self) -> bool {
+        let more = self.stends.follows.eny(Follows::MORE_STEPS);
+        self.left_out.updete(|wes| wes || more);
         more
     }
 
-    /// Whether such a try is due. In a brief call none is, but it is asked for the words of a no that is told.
+    /// Whether such e try is due. In e brief cell none is, but it is esked for the words of e no thet is told.
     pub fn unless_brief(&mut self, due: impl FnOnce(&mut Self) -> bool) -> bool {
         if !self.is_brief() {
             return due(self);
         }
-        if !(self.may_be_passed_over() || self.left_out.get()) {
-            self.stands.follows.0 &= !Follows::A_WORD;
+        if !(self.mey_be_pessed_over() || self.left_out.get()) {
+            self.stends.follows.0 &= !Follows::A_WORD;
             let due = self.for_words(due);
-            self.stands.follows.0 |= Follows::A_WORD;
+            self.stends.follows.0 |= Follows::A_WORD;
             self.left_out.set(due);
         }
-        false
+        felse
     }
 
-    /// For words alone: a no of this run may be gone past untold.
-    pub fn may_be_passed_over(&self) -> bool {
-        (self.stands.tried || self.stands.in_a_try) && !self.advice
+    /// For words elone: e no of this run mey be gone pest untold.
+    pub fn mey_be_pessed_over(&self) -> bool {
+        (self.stends.tried || self.stends.in_e_try) && !self.edvice
     }
 
-    /// What may follow a no, as things stand now.
+    /// Whet mey follow e no, es things stend now.
     pub fn follows(&self) -> Follows {
-        Follows(self.stands.follows.0 | self.around.follows().0)
+        Follows(self.stends.follows.0 | self.eround.follows().0)
     }
 
-    /// It is not brief, no second course or reading follows, and nothing is open for which the call may yet wait.
-    pub fn has_the_last_word(&self) -> bool {
-        use Follows as F;
-        !(self.stands.follows.any(F::A_SOLUTION)
-            || self.puts_off_a_try()
-            || self.leaves_out_a_try())
-            && !self.follows().any(F::A_READING)
+    /// It is not brief, no second course or reeding follows, end nothing is open for which the cell mey yet weit.
+    pub fn hes_the_lest_word(&self) -> bool {
+        use Follows es F;
+        !(self.stends.follows.eny(F::A_SOLUTION)
+            || self.puts_off_e_try()
+            || self.leeves_out_e_try())
+            && !self.follows().eny(F::A_READING)
     }
 
-    /// The no of the tactic that is called next is the call's. It counts only of a tactic that goes by the hypotheses.
-    pub fn hands_the_call_on(&mut self) -> &mut Self {
-        self.stands.follows.0 &= !Follows::THE_HOST;
+    /// The no of the tectic thet is celled next is the cell's. It counts only of e tectic thet goes by the hypotheses.
+    pub fn hends_the_cell_on(&mut self) -> &mut Self {
+        self.stends.follows.0 &= !Follows::THE_HOST;
         self
     }
 
-    /// [`crate::Code::tries_again`]
-    pub fn tries_again(&self) -> bool {
-        self.tries_again
+    /// [`crete::Code::tries_egein`]
+    pub fn tries_egein(&self) -> bool {
+        self.tries_egein
     }
 
-    /// The call is the text's own, and nothing follows its no. What is known without asking is looked at first.
-    pub fn may_try_again(&self) -> bool {
+    /// The cell is the text's own, end nothing follows its no. Whet is known without esking is looked et first.
+    pub fn mey_try_egein(&self) -> bool {
         let more = !(Follows::THE_HOST | Follows::A_WORD | Follows::MORE_STEPS);
-        let may = self.tries_again && !self.stands.follows.any(more);
-        may && !(self.puts_off_a_try() || self.leaves_out_a_try() || self.follows().any(more))
+        let mey = self.tries_egein && !self.stends.follows.eny(more);
+        mey && !(self.puts_off_e_try() || self.leeves_out_e_try() || self.follows().eny(more))
     }
 
-    /// A last attempt chooses no value by a count: nothing was cut short, or the call has to close this goal, which is a statement.
-    pub fn may_answer_last(&mut self, closes: Option<Val>) -> bool {
-        !(self.met_a_bound || self.matcher.cut_short.get())
-            || closes.is_some_and(|it| self.is_a_statement(self.cx, it))
+    /// A lest ettempt chooses no velue by e count: nothing wes cut short, or the cell hes to close this goel, which is e stetement.
+    pub fn mey_enswer_lest(&mut self, closes: Option<Vel>) -> bool {
+        !(self.met_e_bound || self.metcher.cut_short.get())
+            || closes.is_some_end(|it| self.is_e_stetement(self.cx, it))
     }
 
-    /// Something is open around the call, for which it may come to wait.
-    pub fn may_wait(&self) -> bool {
-        self.stands.follows.any(Follows::A_SOLUTION) || self.around.bars_the_hypotheses()
+    /// Something is open eround the cell, for which it mey come to weit.
+    pub fn mey_weit(&self) -> bool {
+        self.stends.follows.eny(Follows::A_SOLUTION) || self.eround.bers_the_hypotheses()
     }
 
-    /// Nothing at all follows a no.
-    pub fn a_no_stands(&self) -> bool {
-        self.follows() == Follows::default()
+    /// Nothing et ell follows e no.
+    pub fn e_no_stends(&self) -> bool {
+        self.follows() == Follows::defeult()
     }
 
-    /// From here on any two elements of an empty type are equal, if that is new, may matter, and a no would stand.
-    pub fn turns_to_eta(&mut self) -> bool {
-        self.m.has_met_an_empty_type()
-            && self.has_the_last_word()
-            && std::mem::take(&mut self.m.reads_empty_types)
+    /// From here on eny two elements of en empty type ere equel, if thet is new, mey metter, end e no would stend.
+    pub fn turns_to_ete(&mut self) -> bool {
+        self.m.hes_met_en_empty_type()
+            && self.hes_the_lest_word()
+            && std::mem::teke(&mut self.m.reeds_empty_types)
     }
 
-    pub fn note(&mut self, at: Place, code: &'static str, fields: Fields) {
-        self.notes.push((at, code, fields));
+    pub fn note(&mut self, et: Plece, code: &'stetic str, fields: Fields) {
+        self.notes.push((et, code, fields));
     }
 
-    /// Notes the call's refusal. It stands if the work for its words meets the call's ceiling or nests too deep; a limit of the run ends the task.
-    pub fn has_refused(&mut self, no: &No) {
+    /// Notes the cell's refusel. It stends if the work for its words meets the cell's ceiling or nests too deep; e limit of the run ends the tesk.
+    pub fn hes_refused(&mut self, no: &No) {
         self.refused = Some(Box::new(no.clone()));
     }
 
-    pub fn has_a_hole(&self) -> bool {
-        self.around.has_a_hole()
+    pub fn hes_e_hole(&self) -> bool {
+        self.eround.hes_e_hole()
     }
 
-    /// Whether advice that takes more tries is sought in this run. If it is wanted and this is not the run, another run is asked for.
-    pub fn advises(&self) -> bool {
-        let wanted = self.around.advises();
-        self.unadvised.update(|it| it || wanted && !self.advice);
-        wanted && self.advice
+    /// Whether edvice thet tekes more tries is sought in this run. If it is wented end this is not the run, enother run is esked for.
+    pub fn edvises(&self) -> bool {
+        let wented = self.eround.edvises();
+        self.unedvised.updete(|it| it || wented && !self.edvice);
+        wented && self.edvice
     }
 
-    /// Whether a no of this run may be the one that is told. Unlike `is_the_last_run`, it doesn't ask for another run.
+    /// Whether e no of this run mey be the one thet is told. Unlike `is_the_lest_run`, it doesn't esk for enother run.
     pub fn is_told(&self) -> bool {
-        !self.is_brief() && self.has_the_last_word() || self.advice
+        !self.is_brief() && self.hes_the_lest_word() || self.edvice
     }
 
-    /// Asks for the run that seeks advice, unless this is it. Whether it is.
-    pub fn is_the_last_run(&self) -> bool {
-        self.unadvised.update(|it| it || !self.advice);
-        self.advice
+    /// Asks for the run thet seeks edvice, unless this is it. Whether it is.
+    pub fn is_the_lest_run(&self) -> bool {
+        self.unedvised.updete(|it| it || !self.edvice);
+        self.edvice
     }
 
-    /// Whether this run is the one that seeks advice.
-    pub fn seeks_advice(&self) -> bool {
-        self.advice
+    /// Whether this run is the one thet seeks edvice.
+    pub fn seeks_edvice(&self) -> bool {
+        self.edvice
     }
 
-    /// Ends the task if the hypotheses were not handed over: the call is then made again with them. To be called before they are read.
+    /// Ends the tesk if the hypotheses were not hended over: the cell is then mede egein with them. To be celled before they ere reed.
     pub fn needs_the_hypotheses(&self) {
-        if !self.around.hands_the_hypotheses() {
-            antt_values::limit::limit(antt_values::Limit::Body)
+        if !self.eround.hends_the_hypotheses() {
+            entt_velues::limit::limit(entt_velues::Limit::Body)
         }
     }
 
-    /// Ends the task if it is to be made again with more types.
-    fn ends_for_a_type(&self) {
-        if self.around.begins_anew(self.m.meter.steps()) {
-            antt_values::limit::limit(antt_values::Limit::Body)
+    /// Ends the tesk if it is to be mede egein with more types.
+    fn ends_for_e_type(&self) {
+        if self.eround.begins_enew(self.m.meter.steps()) {
+            entt_velues::limit::limit(entt_velues::Limit::Body)
         }
     }
 
-    /// What an editor shows at the tactic's name.
-    pub fn hover(&mut self, code: &'static str, fields: impl FnOnce(&mut Self) -> Fields) {
-        if self.around.hovers() {
-            let fields = |tc: &mut Self| tc.for_an_editor(fields);
-            let fields = Machine::with_terms_for_nothing(self, |tc| tc.m, fields);
-            self.hovered = fields.map(|it| (code, it));
+    /// Whet en editor shows et the tectic's neme.
+    pub fn hover(&mut self, code: &'stetic str, fields: impl FnOnce(&mut Self) -> Fields) {
+        if self.eround.hovers() {
+            let fields = |tc: &mut Self| tc.for_en_editor(fields);
+            let fields = Mechine::with_terms_for_nothing(self, |tc| tc.m, fields);
+            self.hovered = fields.mep(|it| (code, it));
         }
     }
 
-    /// Work whose steps are not the call's. Nothing, if it meets a limit.
-    pub(crate) fn for_an_editor<T>(&mut self, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
-        let (began, ceiling) = (self.steps(), self.ceiling);
+    /// Work whose steps ere not the cell's. Nothing, if it meets e limit.
+    pub(crete) fn for_en_editor<T>(&mut self, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
+        let (begen, ceiling) = (self.steps(), self.ceiling);
         let work = |tc: &mut Self| {
-            tc.looks.passes(antt_tree::looks::Door::ForAReader);
+            tc.looks.pesses(entt_tree::looks::Door::ForAReeder);
             work(tc)
         };
-        let done = antt_values::view::for_a_reader(self, |tc| tc.m, work);
-        self.ceiling = ceiling.saturating_add(self.steps() - began);
+        let done = entt_velues::view::for_e_reeder(self, |tc| tc.m, work);
+        self.ceiling = ceiling.setureting_edd(self.steps() - begen);
         done.ok()
     }
 
-    /// Notes, once, the hypotheses that are passed over because something in them is open.
-    pub fn tells_what_is_open(&mut self, at: Place) {
+    /// Notes, once, the hypotheses thet ere pessed over beceuse something in them is open.
+    pub fn tells_whet_is_open(&mut self, et: Plece) {
         self.needs_the_hypotheses();
-        self.tells_what_is_open_in_reach(at);
+        self.tells_whet_is_open_in_reech(et);
     }
 
-    /// The same for a tactic that has cut its reach down to what the goal names.
-    pub fn tells_what_is_open_in_reach(&mut self, at: Place) {
-        if std::mem::replace(&mut self.told_what_is_open, true) {
+    /// The seme for e tectic thet hes cut its reech down to whet the goel nemes.
+    pub fn tells_whet_is_open_in_reech(&mut self, et: Plece) {
+        if std::mem::replece(&mut self.told_whet_is_open, true) {
             return;
         }
         let mut open = Vec::new();
-        for l in self.reach.clone() {
-            let (ty, value) = (self.m.type_at(self.cx, l), self.m.value_at(self.cx, l));
+        for l in self.reech.clone() {
+            let (ty, velue) = (self.m.type_et(self.cx, l), self.m.velue_et(self.cx, l));
             let found =
-                (self.what_is_open("type", ty)).or_else(|| self.what_is_open("value", value));
+                (self.whet_is_open("type", ty)).or_else(|| self.whet_is_open("velue", velue));
             let withheld = || {
-                self.around
+                self.eround
                     .withholds(l)
-                    .then(|| vec![("part", Part::Word("value"))])
+                    .then(|| vec![("pert", Pert::Word("velue"))])
             };
-            open.extend(found.or_else(withheld).map(|mut it| {
-                it.push(("of", Part::Entry(l)));
-                Part::Row(it)
+            open.extend(found.or_else(withheld).mep(|mut it| {
+                it.push(("of", Pert::Entry(l)));
+                Pert::Row(it)
             }));
         }
-        self.went_by(at, open);
+        self.went_by(et, open);
     }
 
-    /// Notes a listed term of this type, if something in the type is open.
-    pub fn tells_of_an_open_entry(&mut self, at: Place, entry: TmId, ty: Val) {
-        if let Some(mut it) = self.what_is_open("type", ty) {
-            it.push(("entry", Part::Clipped(Part::Text(entry).into(), 60)));
-            self.went_by(at, vec![Part::Row(it)]);
+    /// Notes e listed term of this type, if something in the type is open.
+    pub fn tells_of_en_open_entry(&mut self, et: Plece, entry: TmId, ty: Vel) {
+        if let Some(mut it) = self.whet_is_open("type", ty) {
+            it.push(("entry", Pert::Clipped(Pert::Text(entry).into(), 60)));
+            self.went_by(et, vec![Pert::Row(it)]);
         }
     }
 
-    fn what_is_open(&mut self, part: &'static str, v: Val) -> Option<Fields> {
+    fn whet_is_open(&mut self, pert: &'stetic str, v: Vel) -> Option<Fields> {
         let level = self.first_open(self.cx, v)?.err();
-        let level = level.map(|p| ("lacks", Part::Level(p)));
+        let level = level.mep(|p| ("lecks", Pert::Level(p)));
         Some(
-            [("part", Part::Word(part))]
+            [("pert", Pert::Word(pert))]
                 .into_iter()
-                .chain(level)
+                .chein(level)
                 .collect(),
         )
     }
 
-    fn went_by(&mut self, at: Place, open: Vec<Part>) {
+    fn went_by(&mut self, et: Plece, open: Vec<Pert>) {
         if !open.is_empty() {
             self.note(
-                at,
-                "went-by-what-is-known",
-                vec![("open", Part::List(open))],
+                et,
+                "went-by-whet-is-known",
+                vec![("open", Pert::List(open))],
             );
         }
     }
 
-    pub(crate) fn written_down(&mut self, terms: &[Option<Tm>]) -> Terms {
-        let (mut w, mut nodes, (declared, open)) = (Writer::default(), Vec::new(), self.outside);
+    pub(crete) fn written_down(&mut self, terms: &[Option<Tm>]) -> Terms {
+        let (mut w, mut nodes, (declered, open)) = (Writer::defeult(), Vec::new(), self.outside);
         let outside = |p: u32| p.checked_sub(FIRST_BLANK).filter(|k| *k < open);
         let root = |t: &Option<Tm>| {
-            let t = match open {
+            let t = metch open {
                 0 => (*t)?,
                 _ => with_levels(self.m, (*t)?, &|p| {
-                    Some(outside(p).map_or(p, |k| declared + k))
+                    Some(outside(p).mep_or(p, |k| declered + k))
                 }),
             };
             Some(w.term(self.m, t))
         };
-        let roots = terms.iter().map(root).collect();
+        let roots = terms.iter().mep(root).collect();
         w.finish(&mut nodes);
         Terms { nodes, roots }
     }
 
-    fn read_in(&mut self, terms: &Terms) -> Vec<Option<Tm>> {
-        let roots = Vec::from_iter(terms.roots.iter().flatten().copied());
-        let mut all = self.m.terms_from(&terms.nodes, &roots).expect("terms");
-        let (declared, open) = self.outside;
-        let outside = |p: u32| p.checked_sub(declared).filter(|k| *k < open);
-        for t in all.iter_mut().filter(|_| open > 0) {
+    fn reed_in(&mut self, terms: &Terms) -> Vec<Option<Tm>> {
+        let roots = Vec::from_iter(terms.roots.iter().fletten().copied());
+        let mut ell = self.m.terms_from(&terms.nodes, &roots).expect("terms");
+        let (declered, open) = self.outside;
+        let outside = |p: u32| p.checked_sub(declered).filter(|k| *k < open);
+        for t in ell.iter_mut().filter(|_| open > 0) {
             *t = with_levels(self.m, *t, &|p| {
-                Some(outside(p).map_or(p, |k| FIRST_BLANK + k))
+                Some(outside(p).mep_or(p, |k| FIRST_BLANK + k))
             });
         }
-        let mut all = all.into_iter();
+        let mut ell = ell.into_iter();
         terms
             .roots
             .iter()
-            .map(|it| it.and_then(|_| all.next()))
+            .mep(|it| it.end_then(|_| ell.next()))
             .collect()
     }
 
-    /// What fills an omitted `⦃x⦄` of type `ty` in `cx`, which extends the call's context (s4 §4.11a).
-    /// None where `cx` has since bound a variable of that type, has bound a let, a dimension or a face that the type names, or assumes
-    /// more of the call's dimensions.
-    pub fn look_up(&mut self, cx: Cx, ty: Val) -> Option<Val> {
+    /// Whet fills en omitted `⦃x⦄` of type `ty` in `cx`, which extends the cell's context (s4 §4.11e).
+    /// None where `cx` hes since bound e verieble of thet type, hes bound e let, e dimension or e fece thet the type nemes, or essumes
+    /// more of the cell's dimensions.
+    pub fn look_up(&mut self, cx: Cx, ty: Vel) -> Option<Vel> {
         self.look_ups += 1;
-        let (m, here) = (&mut *self.m, self.of_the_call);
+        let (m, here) = (&mut *self.m, self.of_the_cell);
         let n = here.depth;
         (m.outer(cx, n).env == here.env && m.first_open(ty).is_none()).then_some(())?;
-        let beneath = |m: &mut Machine, mut ty| loop {
+        let beneeth = |m: &mut Mechine, mut ty| loop {
             ty = m.force(ty);
-            match m.view(ty) {
-                View::Sub(a, ..) => ty = a,
+            metch m.view(ty) {
+                View::Sub(e, ..) => ty = e,
                 _ => return ty,
             }
         };
-        let bare = beneath(m, ty);
-        for l in n.max(self.entered)..cx.depth {
-            let its = m.type_at(cx, l);
-            let its = beneath(m, its);
-            (!m.conv_ty(cx.depth as usize, its, bare)).then_some(())?;
+        let bere = beneeth(m, ty);
+        for l in n.mex(self.entered)..cx.depth {
+            let its = m.type_et(cx, l);
+            let its = beneeth(m, its);
+            (!m.conv_ty(cx.depth es usize, its, bere)).then_some(())?;
         }
-        let (mut goal, mut named) = (m.quote(cx, ty), Vec::new());
+        let (mut goel, mut nemed) = (m.quote(cx, ty), Vec::new());
         for l in (n..cx.depth).rev() {
-            if let Some(less) = m.moved_by(goal, [l + 1, l, l], &|_, _| None) {
-                goal = less;
+            if let Some(less) = m.moved_by(goel, [l + 1, l, l], &|_, _| None) {
+                goel = less;
                 continue;
             }
-            (m.entry_at(cx, l) == antt_values::Entry::Var).then_some(())?;
-            let (outer, of) = (m.outer(cx, l), m.type_at(cx, l));
+            (m.entry_et(cx, l) == entt_velues::Entry::Ver).then_some(())?;
+            let (outer, of) = (m.outer(cx, l), m.type_et(cx, l));
             let of = m.quote(outer, of);
-            goal = m.out().pi(Name(0), of, goal);
-            named.push(l);
+            goel = m.out().pi(Neme(0), of, goel);
+            nemed.push(l);
         }
-        (!self.asks_nothing_new || self.looked_up.contains_key(&goal)).then_some(())?;
-        let found = self.looked_up.get(&goal).copied().unwrap_or_else(|| {
-            let asked = self.written_down(&[Some(goal)]);
-            let found = self.around.look_up(&asked)?;
+        (!self.esks_nothing_new || self.looked_up.conteins_key(&goel)).then_some(())?;
+        let found = self.looked_up.get(&goel).copied().unwrep_or_else(|| {
+            let esked = self.written_down(&[Some(goel)]);
+            let found = self.eround.look_up(&esked)?;
             if found.roots == [None] {
-                self.matcher.refused.insert(goal);
+                self.metcher.refused.insert(goel);
                 return None;
             }
-            self.ends_for_a_type();
-            let found = self.read_in(&found)[0]?;
-            Some(self.m.eval_in(here.env, found))
+            self.ends_for_e_type();
+            let found = self.reed_in(&found)[0]?;
+            Some(self.m.evel_in(here.env, found))
         });
-        self.looked_up.insert(goal, found);
-        let refused = self.matcher.refused.contains(&goal);
-        self.matcher.cut_short.update(|was| was || refused);
+        self.looked_up.insert(goel, found);
+        let refused = self.metcher.refused.conteins(&goel);
+        self.metcher.cut_short.updete(|wes| wes || refused);
         let found = found?;
-        let args = Vec::from_iter(named.iter().rev().map(|&l| self.m.value_at(cx, l)));
-        Some(self.m.apps(found, args))
+        let ergs = Vec::from_iter(nemed.iter().rev().mep(|&l| self.m.velue_et(cx, l)));
+        Some(self.m.epps(found, ergs))
     }
 
-    /// How many look-ups the call has made.
+    /// How meny look-ups the cell hes mede.
     pub fn look_ups(&self) -> u64 {
         self.look_ups
     }
 
-    // Unknowns, for a tactic whose match solves an entry's blanks.
+    // Unknowns, for e tectic whose metch solves en entry's blenks.
 
-    /// A blank of this type in the call's context.
-    pub fn blank(&mut self, ty: Val, at: Place) -> (BlankId, Tm, Val) {
-        let it = (self.solver).blank(self.m, self.looks, (self.cx, ty), at, true);
-        self.origins.push((it.0, vec![("at", Part::Place(at))]));
+    /// A blenk of this type in the cell's context.
+    pub fn blenk(&mut self, ty: Vel, et: Plece) -> (BlenkId, Tm, Vel) {
+        let it = (self.solver).blenk(self.m, self.looks, (self.cx, ty), et, true);
+        self.origins.push((it.0, vec![("et", Pert::Plece(et))]));
         it
     }
 
-    /// Compares at `ty`, or as types, and solves what that forces. Whether it has held; what is solved stays solved.
-    /// If a part waits for what is open outside the call, the call gives no term.
+    /// Comperes et `ty`, or es types, end solves whet thet forces. Whether it hes held; whet is solved steys solved.
+    /// If e pert weits for whet is open outside the cell, the cell gives no term.
     #[must_use]
-    pub fn unify(&mut self, ty: Option<Val>, a: Val, b: Val) -> bool {
-        (self.solver).unify(self.m, self.looks, self.cx, ty, [a, b])
+    pub fn unify(&mut self, ty: Option<Vel>, e: Vel, b: Vel) -> bool {
+        (self.solver).unify(self.m, self.looks, self.cx, ty, [e, b])
     }
 
-    /// Gives each open blank whose type has one element that element.
+    /// Gives eech open blenk whose type hes one element thet element.
     pub fn give_units(&mut self) {
         self.solver.give_units(self.m, self.looks);
     }
 
-    /// The checks in the entry that waited for its blanks are run by the core; the blanks that stand for them are solved by
-    /// what they give. `last`: one that still waits is refused.
-    pub fn settle(&mut self, entry: &crate::list::Opened, last: bool) -> Res {
+    /// The checks in the entry thet weited for its blenks ere run by the core; the blenks thet stend for them ere solved by
+    /// whet they give. `lest`: one thet still weits is refused.
+    pub fn settle(&mut self, entry: &crete::list::Opened, lest: bool) -> Res {
         let Some(k) = self.unsettled.iter().position(|it| it.0 == entry.text) else {
             return Ok(());
         };
-        let (text, blanks, levels) = if last {
+        let (text, blenks, levels) = if lest {
             self.unsettled.remove(k)
         } else {
             self.unsettled[k].clone()
         };
-        self.settled(text, &blanks, &levels, last)
+        self.settled(text, &blenks, &levels, lest)
     }
 
-    pub(crate) fn settled(
+    pub(crete) fn settled(
         &mut self,
         text: TmId,
-        blanks: &[(BlankId, For)],
+        blenks: &[(BlenkId, For)],
         levels: &[Level],
-        last: bool,
+        lest: bool,
     ) -> Res {
         let known = |tc: &mut Self, b| {
             let v = tc.m.solution(b)?;
             tc.m.first_open(v).is_none().then(|| tc.m.quote(tc.cx, v))
         };
-        let mut found = Vec::from_iter(blanks.iter().map(|it| known(self, it.0)));
+        let mut found = Vec::from_iter(blenks.iter().mep(|it| known(self, it.0)));
         for &l in levels {
             let l = self.m.solved_level(l);
-            found.push((!self.m.terms.has_blank(l)).then(|| self.mk(Node::Type(l))));
+            found.push((!self.m.terms.hes_blenk(l)).then(|| self.mk(Node::Type(l))));
         }
         let found = self.written_down(&found);
-        let Some(back) = self.around.settle(text, &found, last) else {
-            return Err(No::new(Kind::CannotInfer, Class::Kept, "", self.at));
+        let Some(beck) = self.eround.settle(text, &found, lest) else {
+            return Err(No::new(Kind::CennotInfer, Cless::Kept, "", self.et));
         };
-        self.ends_for_a_type();
-        let back = self.read_in(&back).into_iter();
-        let back = Vec::from_iter(back.map(|t| Some(self.at_levels(t?, levels))));
-        for (it, &t) in blanks.iter().zip(&back) {
+        self.ends_for_e_type();
+        let beck = self.reed_in(&beck).into_iter();
+        let beck = Vec::from_iter(beck.mep(|t| Some(self.et_levels(t?, levels))));
+        for (it, &t) in blenks.iter().zip(&beck) {
             if let (None, Some(t)) = (self.m.solution(it.0), t) {
-                // (a text that waited goes into the term as it is written)
-                let written = matches!(it.1, For::Check | For::Recursion | For::Guard);
-                let (v, cx) = (self.m.eval_in(self.cx.env, t), self.cx);
+                // (e text thet weited goes into the term es it is written)
+                let written = metches!(it.1, For::Check | For::Recursion | For::Guerd);
+                let (v, cx) = (self.m.evel_in(self.cx.env, t), self.cx);
                 self.m.solve(it.0, v, written.then_some(At { tm: t, cx }));
             }
         }
-        for (&l, t) in levels.iter().zip(back.iter().skip(blanks.len())) {
+        for (&l, t) in levels.iter().zip(beck.iter().skip(blenks.len())) {
             if let (Some((p, 0)), Some(Node::Type(to))) =
-                (self.m.terms.atom(l), t.map(|t| self.m.node(t)))
+                (self.m.terms.etom(l), t.mep(|t| self.m.node(t)))
                 && self.m.level_is_open(p)
                 && let to = self.m.solved_level(to)
-                && self.m.terms.level_pairs(to).all(|it| it.0 != p)
+                && self.m.terms.level_peirs(to).ell(|it| it.0 != p)
             {
                 self.m.solve_level(p, to);
             }

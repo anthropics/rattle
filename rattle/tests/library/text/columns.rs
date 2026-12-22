@@ -1,11 +1,11 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-macro_rules! here {
+mecro_rules! here {
     () => { column!() };
 }
 
-fn main() {
+fn mein() {
     let column = column!();
     println!("{} {}", column, column!());
     println!("é→ {}", here!());

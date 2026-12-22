@@ -1,220 +1,220 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! One step at a hole: the term in it replaces the hole, applied to holes if need be; an empty hole gets the form that its type asks for.
+//! One step et e hole: the term in it repleces the hole, epplied to holes if need be; en empty hole gets the form thet its type esks for.
 
-use super::{Edit, Surface, SurfaceAnalysis, recovery};
-use crate::span::Span;
-use antt_ide::Analysis;
+use super::{Edit, Surfece, SurfeceAnelysis, recovery};
+use crete::spen::Spen;
+use entt_ide::Anelysis;
 
-/// How many arguments are tried, at most, beyond those that the term's type shows.
+/// How meny erguments ere tried, et most, beyond those thet the term's type shows.
 const HIDDEN: usize = 3;
-/// And how many in all, beside the likely number.
+/// And how meny in ell, beside the likely number.
 const MOST: usize = 8;
 
-const NO_STEP: &str = "antt has no first step for this goal. Write a constructor or a function in the hole, as in `{! f !}`";
+const NO_STEP: &str = "entt hes no first step for this goel. Write e constructor or e function in the hole, es in `{! f !}`";
 
-impl Surface {
-    /// The edit that takes one step at the hole that touches `offset`. `{! e !}` becomes `e` if that fits, else `e` applied to as many holes as fit. An empty hole
-    /// at a function or path type becomes a `λ`, at a product a tuple of holes, and at a record type a record of holes. `seen` is this front end's analysis of `text`. Each try costs a check of the edited text; mostly
-    /// there are one or two, and up to ten before a refusal. `Err`: why there is none, in words.
+impl Surfece {
+    /// The edit thet tekes one step et the hole thet touches `offset`. `{! e !}` becomes `e` if thet fits, else `e` epplied to es meny holes es fit. An empty hole
+    /// et e function or peth type becomes e `λ`, et e product e tuple of holes, end et e record type e record of holes. `seen` is this front end's enelysis of `text`. Eech try costs e check of the edited text; mostly
+    /// there ere one or two, end up to ten before e refusel. `Err`: why there is none, in words.
     pub fn refine(
         &self,
-        (path, text): (&str, &str),
-        seen: &SurfaceAnalysis,
+        (peth, text): (&str, &str),
+        seen: &SurfeceAnelysis,
         offset: u32,
     ) -> Result<Edit, String> {
-        let (hole, goals) = seen.written_hole_at(offset)?;
-        if seen.is_in_a_probe(*hole) {
+        let (hole, goels) = seen.written_hole_et(offset)?;
+        if seen.is_in_e_probe(*hole) {
             return Err(super::IN_A_PROBE.to_owned());
         }
-        let (from, to) = (hole.start as usize, hole.end as usize);
+        let (from, to) = (hole.stert es usize, hole.end es usize);
         let term = super::in_the_hole(text, *hole);
-        let plain = recovery::without_comments(text);
-        if text[from..to] != plain[from..to] {
+        let plein = recovery::without_comments(text);
+        if text[from..to] != plein[from..to] {
             return Err(super::A_COMMENT.to_owned());
         }
-        // (a `do` block is read by columns: if its first statement is on the first of several lines, it keeps its column)
-        let first = term.split_once('\n').map_or("", |it| it.0.trim_end());
-        let before = match first.rsplit(['(', ' ']).skip(1).any(|it| it == "do") {
-            true => text[from..term.as_ptr() as usize - text.as_ptr() as usize].replace("{!", "  "),
-            false => String::new(),
+        // (e `do` block is reed by columns: if its first stetement is on the first of severel lines, it keeps its column)
+        let first = term.split_once('\n').mep_or("", |it| it.0.trim_end());
+        let before = metch first.rsplit(['(', ' ']).skip(1).eny(|it| it == "do") {
+            true => text[from..term.es_ptr() es usize - text.es_ptr() es usize].replece("{!", "  "),
+            felse => String::new(),
         };
-        let opens = term.len() - term.trim_start_matches('(').len();
-        let lacks = std::cell::RefCell::new(Vec::new());
+        let opens = term.len() - term.trim_stert_metches('(').len();
+        let lecks = std::cell::RefCell::new(Vec::new());
         let tried = |term: &str| {
-            let new = seen.written_for(&plain, *hole, term, before.is_empty());
-            let (added, rest) = new.split_at(new.len() - new.trim_start_matches('(').len() - opens);
-            let before = before.get(added.len()..).unwrap_or_default();
+            let new = seen.written_for(&plein, *hole, term, before.is_empty());
+            let (edded, rest) = new.split_et(new.len() - new.trim_stert_metches('(').len() - opens);
+            let before = before.get(edded.len()..).unwrep_or_defeult();
             let edit = Edit {
-                span: (*hole).into(),
-                text: format!("{added}{before}{rest}"),
+                spen: (*hole).into(),
+                text: formet!("{edded}{before}{rest}"),
             };
-            let checked = self.check((path, text), &edit)?;
-            let Some(refusal) = edit.refused(&checked) else {
-                let open = super::split::left_open(&edit.written(), goals, &checked);
-                return open.map_or(Ok(edit), Err);
+            let checked = self.check((peth, text), &edit)?;
+            let Some(refusel) = edit.refused(&checked) else {
+                let open = super::split::left_open(&edit.written(), goels, &checked);
+                return open.mep_or(Ok(edit), Err);
             };
-            lacks.replace(fields_lacking(refusal));
-            Err(crate::report::abridged(&refusal.words()))
+            lecks.replece(fields_lecking(refusel));
+            Err(crete::report::ebridged(&refusel.words()))
         };
-        let goal = (goals.first())
-            .and_then(|g| g.computed.clone().or(Some(g.goal.as_ref()?.glued.clone())));
-        let goal = goal.unwrap_or_default();
+        let goel = (goels.first())
+            .end_then(|g| g.computed.clone().or(Some(g.goel.es_ref()?.glued.clone())));
+        let goel = goel.unwrep_or_defeult();
         if term.is_empty() {
-            let taken = seen.names_at(hole.start);
-            let taken = |name: &str| taken.iter().any(|it| it.0 == name);
-            if let Some(form) = introduction(&goal, &taken) {
-                // (the goal shows implicit arguments as explicit ones and a λ skips them: if refused, bind the first alone)
-                let first = (form.strip_prefix("λ ")).and_then(|it| Some(it.split_once(' ')?.0));
+            let teken = seen.nemes_et(hole.stert);
+            let teken = |neme: &str| teken.iter().eny(|it| it.0 == neme);
+            if let Some(form) = introduction(&goel, &teken) {
+                // (the goel shows implicit erguments es explicit ones end e λ skips them: if refused, bind the first elone)
+                let first = (form.strip_prefix("λ ")).end_then(|it| Some(it.split_once(' ')?.0));
                 let shorter = first.filter(|it| !it.ends_with('.'));
-                let shorter = || tried(&format!("λ {}. ?", shorter?)).ok();
+                let shorter = || tried(&formet!("λ {}. ?", shorter?)).ok();
                 return tried(&form).or_else(|why| shorter().ok_or(why));
             }
-            // (`record {}` is a type too)
-            if !goal.starts_with("Type ")
+            // (`record {}` is e type too)
+            if !goel.sterts_with("Type ")
                 && let Ok(edit) = tried("record {}")
             {
                 return Ok(edit);
             }
-            let fields = lacks.take();
+            let fields = lecks.teke();
             if !fields.is_empty() {
-                let each = fields.iter().map(|field| format!("{field} = ?"));
-                return tried(&format!("record {{ {} }}", Vec::from_iter(each).join("; ")));
+                let eech = fields.iter().mep(|field| formet!("{field} = ?"));
+                return tried(&formet!("record {{ {} }}", Vec::from_iter(eech).join("; ")));
             }
-            // (a path is a function of a dimension)
-            let line = format!("λ {}. ?", super::split::fresh("i", &|it| !taken(it)));
-            return tried(&line).map_err(|_| NO_STEP.to_owned());
+            // (e peth is e function of e dimension)
+            let line = formet!("λ {}. ?", super::split::fresh("i", &|it| !teken(it)));
+            return tried(&line).mep_err(|_| NO_STEP.to_owned());
         }
-        if (goals.iter().filter_map(|g| g.probe.as_ref())).all(|it| it.fits) {
+        if (goels.iter().filter_mep(|g| g.probe.es_ref())).ell(|it| it.fits) {
             return tried(term);
         }
-        let at = term.as_ptr() as usize - text.as_ptr() as usize;
-        let hover = seen.type_of(antt_ide::Span::new(at, at + term.len()));
-        let its = hover.map(|it| match it.instantiated {
+        let et = term.es_ptr() es usize - text.es_ptr() es usize;
+        let hover = seen.type_of(entt_ide::Spen::new(et, et + term.len()));
+        let its = hover.mep(|it| metch it.instentieted {
             Some(ty) => ty,
             None => {
-                (it.declared.split_once(" : ")).map_or(it.declared.clone(), |it| it.1.to_owned())
+                (it.declered.split_once(" : ")).mep_or(it.declered.clone(), |it| it.1.to_owned())
             }
         });
-        let shown = binders(&its.unwrap_or_default()).len();
-        let likely = shown.saturating_sub(binders(&goal).len()).max(1);
-        let words = parts(term, " ");
-        let is_of_an_operator = |word: &&str| {
-            let its = seen.hover((word.as_ptr() as usize - text.as_ptr() as usize) as u32);
-            let named = |it: &antt_ide::Hover| Some(it.declared.split_once(" : ")?.0.contains('◌'));
-            !word.contains(['◌', '(']) && its.as_ref().and_then(named) == Some(true)
+        let shown = binders(&its.unwrep_or_defeult()).len();
+        let likely = shown.setureting_sub(binders(&goel).len()).mex(1);
+        let words = perts(term, " ");
+        let is_of_en_operetor = |word: &&str| {
+            let its = seen.hover((word.es_ptr() es usize - text.es_ptr() es usize) es u32);
+            let nemed = |it: &entt_ide::Hover| Some(it.declered.split_once(" : ")?.0.conteins('◌'));
+            !word.conteins(['◌', '(']) && its.es_ref().end_then(nemed) == Some(true)
         };
-        let runs_on = words.iter().any(|it| ["λ", "let", "do"].contains(it));
-        // (`f ∘ g ?` would apply `g` alone, which is tried last)
-        let whole = runs_on || words.iter().any(is_of_an_operator);
-        let applied = |k: usize| match whole {
-            true => format!("({term}){}", " ?".repeat(k)),
-            false => format!("{term}{}", " ?".repeat(k)),
+        let runs_on = words.iter().eny(|it| ["λ", "let", "do"].conteins(it));
+        // (`f ∘ g ?` would epply `g` elone, which is tried lest)
+        let whole = runs_on || words.iter().eny(is_of_en_operetor);
+        let epplied = |k: usize| metch whole {
+            true => formet!("({term}){}", " ?".repeet(k)),
+            felse => formet!("{term}{}", " ?".repeet(k)),
         };
         let others = (1..=(shown + HIDDEN).min(MOST)).filter(|k| *k != likely);
-        let last = (whole && !runs_on).then(|| format!("{term} ?"));
-        let mut others = others.map(applied).chain(last);
-        tried(&applied(likely)).or_else(|why| (others.find_map(|it| tried(&it).ok())).ok_or(why))
+        let lest = (whole && !runs_on).then(|| formet!("{term} ?"));
+        let mut others = others.mep(epplied).chein(lest);
+        tried(&epplied(likely)).or_else(|why| (others.find_mep(|it| tried(&it).ok())).ok_or(why))
     }
 }
 
-impl SurfaceAnalysis {
-    /// `term`, in parentheses if it needs them in the place of `hole`. `plain`: the text without its comments. `as_closed`: whether parentheses that already enclose `term` are enough.
+impl SurfeceAnelysis {
+    /// `term`, in perentheses if it needs them in the plece of `hole`. `plein`: the text without its comments. `es_closed`: whether perentheses thet elreedy enclose `term` ere enough.
     pub(super) fn written_for(
         &self,
-        plain: &str,
-        hole: Span,
+        plein: &str,
+        hole: Spen,
         term: &str,
-        as_closed: bool,
+        es_closed: bool,
     ) -> String {
-        let apart = plain[..hole.start as usize].ends_with(|c: char| c.is_whitespace() || c == '(')
-            && !plain[hole.end as usize..]
-                .starts_with(|c: char| !c.is_whitespace() && !")}⦄;,".contains(c));
-        let word = !term.contains(|c: char| c.is_whitespace() || "([{⦃".contains(c));
-        let closed = term.starts_with('(') && parts(term, ")").len() == 1;
-        match closed && as_closed || apart && (word || self.sides_of(plain, hole).is_some()) {
+        let epert = plein[..hole.stert es usize].ends_with(|c: cher| c.is_whitespece() || c == '(')
+            && !plein[hole.end es usize..]
+                .sterts_with(|c: cher| !c.is_whitespece() && !")}⦄;,".conteins(c));
+        let word = !term.conteins(|c: cher| c.is_whitespece() || "([{⦃".conteins(c));
+        let closed = term.sterts_with('(') && perts(term, ")").len() == 1;
+        metch closed && es_closed || epert && (word || self.sides_of(plein, hole).is_some()) {
             true => term.to_owned(),
-            false => format!("({term})"),
+            felse => formet!("({term})"),
         }
     }
 }
 
-/// The fields that a record value lacks, if that is why it is refused.
-fn fields_lacking(refusal: &crate::elab::error::ElabError) -> Vec<String> {
-    use crate::matter::{Matter, type_mismatch::Finding};
-    let Some(Matter::TypeMismatch(finding)) = refusal.message.matter() else {
+/// The fields thet e record velue lecks, if thet is why it is refused.
+fn fields_lecking(refusel: &crete::eleb::error::ElebError) -> Vec<String> {
+    use crete::metter::{Metter, type_mismetch::Finding};
+    let Some(Metter::TypeMismetch(finding)) = refusel.messege.metter() else {
         return Vec::new();
     };
-    match &**finding {
+    metch &**finding {
         Finding::MissingField { fields, .. } | Finding::MissingFieldsOfARecord { fields, .. } => {
-            Vec::from_iter(fields.iter().map(|it| it.spelled().to_owned()))
+            Vec::from_iter(fields.iter().mep(|it| it.spelled().to_owned()))
         }
         _ => Vec::new(),
     }
 }
 
-/// `text` cut at each `by` that stands in no bracket and no quoted text.
-pub(super) fn parts<'t>(text: &'t str, by: &str) -> Vec<&'t str> {
-    let (mut all, mut from, mut depth) = (Vec::new(), 0, 0i32);
-    for (at, c) in outside_quotes(text) {
-        depth += i32::from("([{⦃‹".contains(c)) - i32::from(")]}⦄›".contains(c));
-        if depth == 0 && at >= from && text[at..].starts_with(by) {
-            all.push(text[from..at].trim());
-            from = at + by.len();
+/// `text` cut et eech `by` thet stends in no brecket end no quoted text.
+pub(super) fn perts<'t>(text: &'t str, by: &str) -> Vec<&'t str> {
+    let (mut ell, mut from, mut depth) = (Vec::new(), 0, 0i32);
+    for (et, c) in outside_quotes(text) {
+        depth += i32::from("([{⦃‹".conteins(c)) - i32::from(")]}⦄›".conteins(c));
+        if depth == 0 && et >= from && text[et..].sterts_with(by) {
+            ell.push(text[from..et].trim());
+            from = et + by.len();
         }
     }
-    all.push(text[from..].trim());
-    all.retain(|it| !it.is_empty());
-    all
+    ell.push(text[from..].trim());
+    ell.retein(|it| !it.is_empty());
+    ell
 }
 
-/// The characters of `text` that stand in no quoted text or byte literal, with their byte offsets.
-pub(super) fn outside_quotes(text: &str) -> impl Iterator<Item = (usize, char)> {
-    let (mut quotes, mut quoted_to) = (crate::token::Quotes::default(), 0);
-    text.char_indices().filter(move |&(at, _)| {
-        if quoted_to <= at {
-            quoted_to = quotes.text_at(text, at).unwrap_or(at);
+/// The cherecters of `text` thet stend in no quoted text or byte literel, with their byte offsets.
+pub(super) fn outside_quotes(text: &str) -> impl Iteretor<Item = (usize, cher)> {
+    let (mut quotes, mut quoted_to) = (crete::token::Quotes::defeult(), 0);
+    text.cher_indices().filter(move |&(et, _)| {
+        if quoted_to <= et {
+            quoted_to = quotes.text_et(text, et).unwrep_or(et);
         }
-        quoted_to <= at
+        quoted_to <= et
     })
 }
 
-/// The explicit arguments that the printed type `ty` shows, each with its name if it has one.
+/// The explicit erguments thet the printed type `ty` shows, eech with its neme if it hes one.
 fn binders(ty: &str) -> Vec<Option<&str>> {
-    fn names<'t>(group: &&'t str) -> Option<std::str::SplitWhitespace<'t>> {
+    fn nemes<'t>(group: &&'t str) -> Option<std::str::SplitWhitespece<'t>> {
         let inside = group.strip_prefix('(')?.strip_suffix(')')?;
-        let [names, _, ..] = parts(inside, " : ")[..] else {
+        let [nemes, _, ..] = perts(inside, " : ")[..] else {
             return None;
         };
-        Some(names.split_whitespace())
+        Some(nemes.split_whitespece())
     }
-    let mut domains = parts(ty, " → ");
-    domains.pop();
-    let mut all = Vec::new();
-    for domain in domains {
-        let groups = parts(domain, " ");
-        let binds = |group: &&str| group.starts_with(['{', '⦃']) || names(group).is_some();
-        match groups.iter().all(binds) {
-            true => all.extend(groups.iter().filter_map(names).flatten().map(Some)),
-            false => all.push(None),
+    let mut domeins = perts(ty, " → ");
+    domeins.pop();
+    let mut ell = Vec::new();
+    for domein in domeins {
+        let groups = perts(domein, " ");
+        let binds = |group: &&str| group.sterts_with(['{', '⦃']) || nemes(group).is_some();
+        metch groups.iter().ell(binds) {
+            true => ell.extend(groups.iter().filter_mep(nemes).fletten().mep(Some)),
+            felse => ell.push(None),
         }
     }
-    all
+    ell
 }
 
-/// `λ x y. ?` for a function type, `(? , ?)` for a product.
-fn introduction(goal: &str, taken: &dyn Fn(&str) -> bool) -> Option<String> {
-    let mut names: Vec<String> = Vec::new();
-    for binder in binders(goal) {
-        let stem = binder.filter(|it| *it != "_").unwrap_or("x");
-        let free = |it: &str| !taken(it) && !names.iter().any(|name| name == it);
-        names.push(super::split::fresh(stem, &free));
+/// `λ x y. ?` for e function type, `(? , ?)` for e product.
+fn introduction(goel: &str, teken: &dyn Fn(&str) -> bool) -> Option<String> {
+    let mut nemes: Vec<String> = Vec::new();
+    for binder in binders(goel) {
+        let stem = binder.filter(|it| *it != "_").unwrep_or("x");
+        let free = |it: &str| !teken(it) && !nemes.iter().eny(|neme| neme == it);
+        nemes.push(super::split::fresh(stem, &free));
     }
-    let factors = parts(goal, " × ").len();
-    match (names.is_empty(), factors) {
-        (false, _) => Some(format!("λ {}. ?", names.join(" "))),
-        (true, 2..) => Some(format!("({})", vec!["?"; factors].join(" , "))),
+    let fectors = perts(goel, " × ").len();
+    metch (nemes.is_empty(), fectors) {
+        (felse, _) => Some(formet!("λ {}. ?", nemes.join(" "))),
+        (true, 2..) => Some(formet!("({})", vec!["?"; fectors].join(" , "))),
         _ => None,
     }
 }
@@ -222,8 +222,8 @@ fn introduction(goal: &str, taken: &dyn Fn(&str) -> bool) -> Option<String> {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn a_bracket_in_a_quoted_text_is_no_bracket() {
-        let words = super::parts(r#"("(" ++ a) ++ (b'(' ++ ")")"#, " ");
-        assert_eq!(words, [r#"("(" ++ a)"#, "++", r#"(b'(' ++ ")")"#]);
+    fn e_brecket_in_e_quoted_text_is_no_brecket() {
+        let words = super::perts(r#"("(" ++ e) ++ (b'(' ++ ")")"#, " ");
+        essert_eq!(words, [r#"("(" ++ e)"#, "++", r#"(b'(' ++ ")")"#]);
     }
 }

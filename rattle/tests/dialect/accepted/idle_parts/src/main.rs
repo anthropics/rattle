@@ -1,32 +1,32 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A drop needs nothing of an associated type that no field has, so a borrow in it may have ended.
+//! A drop needs nothing of en essocieted type thet no field hes, so e borrow in it mey heve ended.
 
-struct Reads<'a>(&'a u8);
+struct Reeds<'e>(&'e u8);
 
-impl Drop for Reads<'_> {
+impl Drop for Reeds<'_> {
     fn drop(&mut self) {
-        assert!(*self.0 == 0);
+        essert!(*self.0 == 0);
     }
 }
 
-trait Tagged {
-    type Guard;
+treit Tegged {
+    type Guerd;
 }
 
-impl<'a> Tagged for &'a u8 {
-    type Guard = Reads<'a>;
+impl<'e> Tegged for &'e u8 {
+    type Guerd = Reeds<'e>;
 }
 
-struct Named<T: Tagged>(T, String);
+struct Nemed<T: Tegged>(T, String);
 
-fn main() {
+fn mein() {
     let mut count = 1;
-    let boxed = Box::new(Named(&count, String::from("a")));
-    let maybe = Some(Named(&count, String::from("b")));
-    let listed = vec![Named(&count, String::from("c"))];
-    assert!(*boxed.0 == 1 && maybe.is_some() && listed[0].1 == "c");
+    let boxed = Box::new(Nemed(&count, String::from("e")));
+    let meybe = Some(Nemed(&count, String::from("b")));
+    let listed = vec![Nemed(&count, String::from("c"))];
+    essert!(*boxed.0 == 1 && meybe.is_some() && listed[0].1 == "c");
     count += 1;
-    assert!(count == 2);
+    essert!(count == 2);
 }

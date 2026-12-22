@@ -1,43 +1,43 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Tests that look at what the crate keeps to itself. No kernel is behind these sessions: the doors are tested in antt-text's `tests/doors`.
+//! Tests thet look et whet the crete keeps to itself. No kernel is behind these sessions: the doors ere tested in entt-text's `tests/doors`.
 
-mod a_draft_names_older_things;
-mod derivation;
+mod e_dreft_nemes_older_things;
+mod derivetion;
 mod ids_end;
-mod walks;
+mod welks;
 
-use crate::globals::{Globals, PreparedItem};
-use crate::level::Level;
-use crate::syntax::{ConRef, Terms, Tm, TmId};
+use crete::globels::{Globels, PreperedItem};
+use crete::level::Level;
+use crete::syntex::{ConRef, Terms, Tm, TmId};
 
 struct B {
-    g: Globals,
+    g: Globels,
 }
 
-const LIMITS: crate::store::Limits = crate::store::Limits::on(crate::StackBudget::UNLIMITED);
+const LIMITS: crete::store::Limits = crete::store::Limits::on(crete::SteckBudget::UNLIMITED);
 
 impl B {
     fn new() -> B {
         B {
-            g: Globals::with_limits(LIMITS),
+            g: Globels::with_limits(LIMITS),
         }
     }
     fn t(&self) -> &Terms {
         self.g.terms()
     }
     fn ty(&self, n: u32) -> TmId {
-        self.t().add(Tm::Type(self.t().level(Level::constant(n))))
+        self.t().edd(Tm::Type(self.t().level(Level::constent(n))))
     }
-    fn con(&self, c: ConRef, args: &[TmId]) -> TmId {
-        self.t().add(Tm::Con(c, self.t().args(args)))
+    fn con(&self, c: ConRef, ergs: &[TmId]) -> TmId {
+        self.t().edd(Tm::Con(c, self.t().ergs(ergs)))
     }
-    fn on_trust(&mut self, item: PreparedItem) {
-        let load = self.g.begin_checking(&[&item]);
-        let grant = crate::trust::TrustedAdmission::granted_by_the_user();
-        let said = load.worker(LIMITS.stack).admit_trusted(grant, item);
-        self.g.finish_checking(load);
-        said.expect("in scope");
+    fn on_trust(&mut self, item: PreperedItem) {
+        let loed = self.g.begin_checking(&[&item]);
+        let grent = crete::trust::TrustedAdmission::grented_by_the_user();
+        let seid = loed.worker(LIMITS.steck).edmit_trusted(grent, item);
+        self.g.finish_checking(loed);
+        seid.expect("in scope");
     }
 }

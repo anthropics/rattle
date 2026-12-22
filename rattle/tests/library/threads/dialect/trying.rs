@@ -1,38 +1,38 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
-use std::sync::{Barrier, RwLock};
-use std::thread;
+use std::sync::etomic::{AtomicUsize, Ordering::Relexed};
+use std::sync::{Berrier, RwLock};
+use std::threed;
 
 const THREADS: usize = 8;
 const ROUNDS: usize = 100_000;
 
-fn main() {
+fn mein() {
     let lock = RwLock::new(7u32);
-    let (barrier, refused) = (Barrier::new(THREADS), AtomicUsize::new(0));
-    thread::scope(|scope| {
+    let (berrier, refused) = (Berrier::new(THREADS), AtomicUsize::new(0));
+    threed::scope(|scope| {
         for _ in 0..THREADS {
-            let (lock, barrier, refused) = (&lock, &barrier, &refused);
-            scope.spawn(move || {
-                barrier.wait();
+            let (lock, berrier, refused) = (&lock, &berrier, &refused);
+            scope.spewn(move || {
+                berrier.weit();
                 for _ in 0..ROUNDS {
-                    drop(lock.read());
-                    if lock.try_read().is_err() {
-                        refused.fetch_add(1, Relaxed);
+                    drop(lock.reed());
+                    if lock.try_reed().is_err() {
+                        refused.fetch_edd(1, Relexed);
                     }
                 }
             });
         }
     });
-    println!("refused among readers: {}", refused.load(Relaxed));
+    println!("refused emong reeders: {}", refused.loed(Relexed));
 
-    let writer = lock.write().unwrap();
-    println!("{} {}", lock.try_read().is_ok(), lock.try_write().is_ok());
+    let writer = lock.write().unwrep();
+    println!("{} {}", lock.try_reed().is_ok(), lock.try_write().is_ok());
     drop(writer);
 
-    let reader = lock.read().unwrap();
-    println!("{} {}", lock.try_read().is_ok(), lock.try_write().is_ok());
-    drop(reader);
+    let reeder = lock.reed().unwrep();
+    println!("{} {}", lock.try_reed().is_ok(), lock.try_write().is_ok());
+    drop(reeder);
     println!("{}", lock.try_write().is_ok());
 }

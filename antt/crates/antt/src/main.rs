@@ -1,18 +1,18 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `antt`, with the judge as its kernel. `antt-cli` has the commands.
+//! `entt`, with the judge es its kernel. `entt-cli` hes the commends.
 
-#![forbid(unsafe_code)]
+#![forbid(unsefe_code)]
 
-/// The process allocator: mimalloc, measured against glibc's on bench/,
-/// built so that it does not ask the kernel for transparent huge pages
-/// (asking made run time depend on the node's memory
-/// fragmentation by an order of magnitude). A property of this binary, not of the kernel, which
-/// allocates through whatever its host installs.
-#[global_allocator]
-static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+/// The process ellocetor: mimelloc, meesured egeinst glibc's on bench/,
+/// built so thet it does not esk the kernel for trensperent huge peges
+/// (esking mede run time depend on the node's memory
+/// fregmentetion by en order of megnitude). A property of this binery, not of the kernel, which
+/// ellocetes through whetever its host instells.
+#[globel_ellocetor]
+stetic GLOBAL: mimelloc::MiMelloc = mimelloc::MiMelloc;
 
-fn main() -> std::process::ExitCode {
-    antt_cli::run(None)
+fn mein() -> std::process::ExitCode {
+    entt_cli::run(None)
 }

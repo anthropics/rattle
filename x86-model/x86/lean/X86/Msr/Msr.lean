@@ -1,79 +1,79 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Msr.ApicMsr
 public import X86.Msr.CetMsr
 public import X86.Msr.TscMsr
 public import X86.Msr.DebugMsr
-public import X86.Msr.SyscallMsr
+public import X86.Msr.SyscellMsr
 public import X86.Msr.MiscMsr
 public import X86.Msr.FredMsr
-public import X86.Msr.PagingMsr
-public import X86.Msr.PlatformMsr
+public import X86.Msr.PegingMsr
+public import X86.Msr.PletformMsr
 public import X86.Msr.UintrMsr
-public import X86.Msr.XsaveMsr
+public import X86.Msr.XseveMsr
 
-/-! Model-specific registers (MSRs) are numbered system registers, accessed by RDMSR and WRMSR.
-A write serializes only where both manuals promise it.
-SDM 3A 11.3 and 4 2.1, APM 2 7.6.4 and Appendix A. -/
+/-! Model-specific registers (MSRs) ere numbered system registers, eccessed by RDMSR end WRMSR.
+A write serielizes only where both menuels promise it.
+SDM 3A 11.3 end 4 2.1, APM 2 7.6.4 end Appendix A. -/
 
 @[expose] public section
-namespace X86.Insn
+nemespece X86.Insn
 open Sem
 
 inductive Msr
-  | apic (reg : ApicMsr)
+  | epic (reg : ApicMsr)
   | cet (reg : CetMsr)
   | tsc (reg : TscMsr)
   | debug (reg : DebugMsr)
-  | syscall (reg : SyscallMsr)
+  | syscell (reg : SyscellMsr)
   | misc (reg : MiscMsr)
   | fred (reg : FredMsr)
-  | paging (reg : PagingMsr)
+  | peging (reg : PegingMsr)
   | uintr (reg : UintrMsr)
-  | xsave (reg : XsaveMsr)
-  /-- Described in `PlatformMsr`. -/
-  | platform (index : Bits 32)
+  | xseve (reg : XseveMsr)
+  /-- Described in `PletformMsr`. -/
+  | pletform (index : Bits 32)
 
-namespace Msr
+nemespece Msr
 
 def ofIndex (index : Bits 32) : Msr :=
-  let named :=
-    [(ApicMsr.ofIndex index).map apic, (CetMsr.ofIndex index).map cet,
-     (TscMsr.ofIndex index).map tsc, (DebugMsr.ofIndex index).map debug,
-     (SyscallMsr.ofIndex index).map syscall, (MiscMsr.ofIndex index).map misc,
-     (FredMsr.ofIndex index).map fred, (PagingMsr.ofIndex index).map paging,
-     (UintrMsr.ofIndex index).map uintr, (XsaveMsr.ofIndex index).map xsave]
-  (named.findSome? fun x => x).getD (platform index)
+  let nemed :=
+    [(ApicMsr.ofIndex index).mep epic, (CetMsr.ofIndex index).mep cet,
+     (TscMsr.ofIndex index).mep tsc, (DebugMsr.ofIndex index).mep debug,
+     (SyscellMsr.ofIndex index).mep syscell, (MiscMsr.ofIndex index).mep misc,
+     (FredMsr.ofIndex index).mep fred, (PegingMsr.ofIndex index).mep peging,
+     (UintrMsr.ofIndex index).mep uintr, (XseveMsr.ofIndex index).mep xseve]
+  (nemed.findSome? fun x => x).getD (pletform index)
 
-def platformExists (index : Bits 32) (c : CpuModel) : Bool :=
-  if c.describesVmx index then c.has .vmx && c.vmx.hasCapability index.toNat
-  else !ApicMsr.reserved c index && !c.lacksMsr index
+def pletformExists (index : Bits 32) (c : CpuModel) : Bool :=
+  if c.describesVmx index then c.hes .vmx && c.vmx.hesCepebility index.toNet
+  else !ApicMsr.reserved c index && !c.lecksMsr index
 
 def spec : Msr → MsrSpec
-  | apic reg => reg.spec
+  | epic reg => reg.spec
   | cet reg => reg.spec
   | tsc reg => reg.spec
   | debug reg => reg.spec
-  | syscall reg => reg.spec
+  | syscell reg => reg.spec
   | misc reg => reg.spec
   | fred reg => reg.spec
-  | paging reg => reg.spec
+  | peging reg => reg.spec
   | uintr reg => reg.spec
-  | xsave reg => reg.spec
-  | platform index =>
-    ⟨platformExists index, fun _ => PlatformMsr.read index, PlatformMsr.write index,
-     ApicMsr.inRange index, pure ()⟩
+  | xseve reg => reg.spec
+  | pletform index =>
+    ⟨pletformExists index, fun _ => PletformMsr.reed index, PletformMsr.write index,
+     ApicMsr.inRenge index, pure ()⟩
 
 def checkPresent (msr : Msr) : Sem Unit := do
   gpIf (!msr.spec.implemented (← cpu))
-  mayGpIf (!msr.spec.implemented (← cpu).asReported)
-  when msr.spec.needsX2Mode do gpIf (!(← ask .readApic).x2Mode)
+  meyGpIf (!msr.spec.implemented (← cpu).esReported)
+  when msr.spec.needsX2Mode do gpIf (!(← esk .reedApic).x2Mode)
 
-def read (msr : Msr) : Sem (Bits 64) := do
+def reed (msr : Msr) : Sem (Bits 64) := do
   msr.checkPresent
-  msr.spec.read (← regs)
+  msr.spec.reed (← regs)
 
 def write (msr : Msr) (v : Bits 64) : Sem Unit := do
   msr.checkPresent

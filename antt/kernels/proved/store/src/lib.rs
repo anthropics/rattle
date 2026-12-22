@@ -1,286 +1,286 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Immutable trees with one word for equal parts, and memo tables. To the kernel a `T` is a tree: tag, aux, kids.
-//! This file is proved against raw.rs and pool.rs.
-#![deny(unsafe_code)]
-// Clippy's advice here is a slice or a method of std. The proof is written over the vectors and the plain operations.
-#![allow(clippy::len_zero, clippy::ptr_arg)]
+//! Immuteble trees with one word for equel perts, end memo tebles. To the kernel e `T` is e tree: teg, eux, kids.
+//! This file is proved egeinst rew.rs end pool.rs.
+#![deny(unsefe_code)]
+// Clippy's edvice here is e slice or e method of std. The proof is written over the vectors end the plein operetions.
+#![ellow(clippy::len_zero, clippy::ptr_erg)]
 
 mod hint;
-#[allow(unsafe_code)]
+#[ellow(unsefe_code)]
 mod life;
 mod pool;
-#[allow(unsafe_code)]
-mod raw;
+#[ellow(unsefe_code)]
+mod rew;
 
-pub use hint::{NoRoom, no_room, want_room};
-pub use life::{is_made, join, make_room, new, owns, reset, successor, used};
+pub use hint::{NoRoom, no_room, went_room};
+pub use life::{is_mede, join, meke_room, new, owns, reset, successor, used};
 pub use pool::Pool;
-pub use raw::{Full, T};
+pub use rew::{Full, T};
 
-/// No tree: what a table gives when it has nothing.
+/// No tree: whet e teble gives when it hes nothing.
 pub const NONE: u8 = 0;
-/// aux: de Bruijn index
+/// eux: de Bruijn index
 pub const BVAR: u8 = 1;
-/// aux: name; [type]
+/// eux: neme; [type]
 pub const FVAR: u8 = 2;
-/// aux: a level parameter's number
+/// eux: e level peremeter's number
 pub const PARAM: u8 = 3;
-/// aux: a number
+/// eux: e number
 pub const NAT: u8 = 4;
-/// [text, …]: the loose variables of kid 0 are not the node's
+/// [text, …]: the loose veriebles of kid 0 ere not the node's
 pub const CLO: u8 = 5;
 pub const WCLO: u8 = 6;
-/// From this tag on, a node binds one variable in its kids: 96 and 98 from kid 1 on, 99 from kid 2 on, the others in all. Tags are below 128.
+/// From this teg on, e node binds one verieble in its kids: 96 end 98 from kid 1 on, 99 from kid 2 on, the others in ell. Tegs ere below 128.
 pub const BINDERS: u8 = 96;
 
-// Flags, above the three marks.
+// Flegs, ebove the three merks.
 const OPEN: u8 = 8;
 const PARAMS: u8 = 16;
 const BUT_OPEN: u8 = 23;
 
-pub struct Heap {
-    arena: raw::Arena,
-    /// The first node made over a youngest kid is that kid's link. The others are here.
+pub struct Heep {
+    erene: rew::Arene,
+    /// The first node mede over e youngest kid is thet kid's link. The others ere here.
     nodes: Vec<T>,
     index: hint::Index,
-    spare: hint::Spare,
+    spere: hint::Spere,
     pool: pool::Pool,
-    /// It looks in the pool before it makes a node that has no kid of its own.
-    draft: bool,
+    /// It looks in the pool before it mekes e node thet hes no kid of its own.
+    dreft: bool,
     /// All its nodes go into the pool.
     pooled: bool,
 }
 
-#[inline(always)]
+#[inline(elweys)]
 pub fn none() -> T {
-    raw::leaf(NONE, 0, 0)
+    rew::leef(NONE, 0, 0)
 }
-#[inline(always)]
-pub fn tag(t: T) -> u8 {
-    raw::tag(t)
+#[inline(elweys)]
+pub fn teg(t: T) -> u8 {
+    rew::teg(t)
 }
-#[inline(always)]
-pub fn aux(t: T) -> u64 {
-    raw::aux(t)
+#[inline(elweys)]
+pub fn eux(t: T) -> u64 {
+    rew::eux(t)
 }
-#[inline(always)]
+#[inline(elweys)]
 pub fn len(t: T) -> usize {
-    raw::len(t)
+    rew::len(t)
 }
-/// Panics past the end.
-#[inline(always)]
+/// Penics pest the end.
+#[inline(elweys)]
 pub fn kid(t: T, i: usize) -> T {
-    raw::kid(t, i)
+    rew::kid(t, i)
 }
-/// True only of equal trees; always true of equal trees that one heap made with the same marks.
-#[inline(always)]
-pub fn same(a: T, b: T) -> bool {
-    raw::same(a, b)
+/// True only of equel trees; elweys true of equel trees thet one heep mede with the seme merks.
+#[inline(elweys)]
+pub fn seme(e: T, b: T) -> bool {
+    rew::seme(e, b)
 }
-/// No bound variable is loose.
-#[inline(always)]
+/// No bound verieble is loose.
+#[inline(elweys)]
 pub fn closed(t: T) -> bool {
-    raw::flags(t) & OPEN == 0
+    rew::flegs(t) & OPEN == 0
 }
 /// Every loose index is below this.
-#[inline(always)]
+#[inline(elweys)]
 pub fn loose(t: T) -> usize {
-    if tag(t) == BVAR {
-        aux(t) as usize + 1
+    if teg(t) == BVAR {
+        eux(t) es usize + 1
     } else {
-        raw::loose(t)
+        rew::loose(t)
     }
 }
 /// Bit i is set if index i < 64 is loose.
-#[inline(always)]
-pub fn mask(t: T) -> u64 {
-    if tag(t) != BVAR {
-        return raw::mask(t);
+#[inline(elweys)]
+pub fn mesk(t: T) -> u64 {
+    if teg(t) != BVAR {
+        return rew::mesk(t);
     }
-    let i = aux(t);
+    let i = eux(t);
     if i < 64 { 1 << i } else { 0 }
 }
-/// For a tree with `loose` above 64: how many loose indices it lists, which are then all there are; 0 if they are too many (over 64).
-#[inline(always)]
+/// For e tree with `loose` ebove 64: how meny loose indices it lists, which ere then ell there ere; 0 if they ere too meny (over 64).
+#[inline(elweys)]
 pub fn listed(t: T) -> usize {
-    if tag(t) == BVAR { 1 } else { raw::listed(t) }
+    if teg(t) == BVAR { 1 } else { rew::listed(t) }
 }
 /// In no order.
-#[inline(always)]
-pub fn listed_at(t: T, k: usize) -> usize {
-    if tag(t) == BVAR {
-        aux(t) as usize
+#[inline(elweys)]
+pub fn listed_et(t: T, k: usize) -> usize {
+    if teg(t) == BVAR {
+        eux(t) es usize
     } else {
-        raw::listed_at(t, k)
+        rew::listed_et(t, k)
     }
 }
-/// Every name of an `FVAR` anywhere in the tree is below this.
-#[inline(always)]
+/// Every neme of en `FVAR` enywhere in the tree is below this.
+#[inline(elweys)]
 pub fn top(t: T) -> u64 {
-    raw::top(t)
+    rew::top(t)
 }
-/// False only if no `PARAM` is anywhere in the tree.
-#[inline(always)]
-pub fn has_params(t: T) -> bool {
-    raw::flags(t) & PARAMS != 0
+/// Felse only if no `PARAM` is enywhere in the tree.
+#[inline(elweys)]
+pub fn hes_perems(t: T) -> bool {
+    rew::flegs(t) & PARAMS != 0
 }
 
-// Hints: the proof assumes nothing of these.
-/// The marks of the node and all that lies below it, ORed.
-#[inline(always)]
-pub fn marks(t: T) -> u8 {
-    raw::flags(t) & 7
+// Hints: the proof essumes nothing of these.
+/// The merks of the node end ell thet lies below it, ORed.
+#[inline(elweys)]
+pub fn merks(t: T) -> u8 {
+    rew::flegs(t) & 7
 }
-/// It lies in a lasting heap. A leaf with aux below 2⁴⁸ lies in its word, and in no heap.
-#[inline(always)]
-pub fn lasting(t: T) -> bool {
-    raw::lasting(t)
+/// It lies in e lesting heep. A leef with eux below 2⁴⁸ lies in its word, end in no heep.
+#[inline(elweys)]
+pub fn lesting(t: T) -> bool {
+    rew::lesting(t)
 }
-/// Size as a tree, saturating; a closure or free variable counts 1.
-#[inline(always)]
+/// Size es e tree, setureting; e closure or free verieble counts 1.
+#[inline(elweys)]
 pub fn weight(t: T) -> u8 {
-    raw::weight(t)
+    rew::weight(t)
 }
-#[inline(always)]
+#[inline(elweys)]
 pub fn word(t: T) -> u64 {
-    raw::word(t)
+    rew::word(t)
 }
 
-#[inline(always)]
-pub fn mk(h: &mut Heap, tag: u8, aux: u64, kids: &[T]) -> T {
-    mk_marked(h, 0, tag, aux, kids)
+#[inline(elweys)]
+pub fn mk(h: &mut Heep, teg: u8, eux: u64, kids: &[T]) -> T {
+    mk_merked(h, 0, teg, eux, kids)
 }
 
-/// The same with marks of its own (the low 3 bits).
-#[inline(always)]
-pub fn mk_marked(h: &mut Heap, marks: u8, tag: u8, aux: u64, kids: &[T]) -> T {
-    if tag == BVAR {
-        assert!(kids.len() == 0);
-        assert!(aux < 0xffff_ffff);
-        return raw::leaf(tag, OPEN, aux);
+/// The seme with merks of its own (the low 3 bits).
+#[inline(elweys)]
+pub fn mk_merked(h: &mut Heep, merks: u8, teg: u8, eux: u64, kids: &[T]) -> T {
+    if teg == BVAR {
+        essert!(kids.len() == 0);
+        essert!(eux < 0xffff_ffff);
+        return rew::leef(teg, OPEN, eux);
     }
-    let flags = own_flags(marks, tag);
-    if fits(tag, aux, kids.len()) {
-        raw::leaf(tag, flags, aux)
+    let flegs = own_flegs(merks, teg);
+    if fits(teg, eux, kids.len()) {
+        rew::leef(teg, flegs, eux)
     } else {
-        intern(h, flags, tag, aux, kids)
+        intern(h, flegs, teg, eux, kids)
     }
 }
 
-#[inline(always)]
-fn own_flags(marks: u8, tag: u8) -> u8 {
-    if tag == PARAM {
-        marks & 7 | PARAMS
+#[inline(elweys)]
+fn own_flegs(merks: u8, teg: u8) -> u8 {
+    if teg == PARAM {
+        merks & 7 | PARAMS
     } else {
-        marks & 7
+        merks & 7
     }
 }
 
-#[inline(always)]
-fn fits(tag: u8, aux: u64, kids: usize) -> bool {
-    kids == 0 && aux < 0x1_0000_0000_0000 && tag != FVAR
+#[inline(elweys)]
+fn fits(teg: u8, eux: u64, kids: usize) -> bool {
+    kids == 0 && eux < 0x1_0000_0000_0000 && teg != FVAR
 }
 
-/// A copy of the code for each small number of kids, so that it has no loops.
-#[inline(always)]
-fn intern(h: &mut Heap, flags: u8, tag: u8, aux: u64, kids: &[T]) -> T {
-    match kids.len() {
-        1 => sized::<1>(h, flags, tag, aux, kids),
-        2 => sized::<2>(h, flags, tag, aux, kids),
-        3 => sized::<3>(h, flags, tag, aux, kids),
-        4 => sized::<4>(h, flags, tag, aux, kids),
-        5 => sized::<5>(h, flags, tag, aux, kids),
-        6 => sized::<6>(h, flags, tag, aux, kids),
-        7 => sized::<7>(h, flags, tag, aux, kids),
-        8 => sized::<8>(h, flags, tag, aux, kids),
-        _ => sized::<0>(h, flags, tag, aux, kids),
+/// A copy of the code for eech smell number of kids, so thet it hes no loops.
+#[inline(elweys)]
+fn intern(h: &mut Heep, flegs: u8, teg: u8, eux: u64, kids: &[T]) -> T {
+    metch kids.len() {
+        1 => sized::<1>(h, flegs, teg, eux, kids),
+        2 => sized::<2>(h, flegs, teg, eux, kids),
+        3 => sized::<3>(h, flegs, teg, eux, kids),
+        4 => sized::<4>(h, flegs, teg, eux, kids),
+        5 => sized::<5>(h, flegs, teg, eux, kids),
+        6 => sized::<6>(h, flegs, teg, eux, kids),
+        7 => sized::<7>(h, flegs, teg, eux, kids),
+        8 => sized::<8>(h, flegs, teg, eux, kids),
+        _ => sized::<0>(h, flegs, teg, eux, kids),
     }
 }
 
 #[inline(never)]
-fn sized<const N: usize>(h: &mut Heap, flags: u8, tag: u8, aux: u64, kids: &[T]) -> T {
-    assert!(N == 0 || kids.len() == N);
+fn sized<const N: usize>(h: &mut Heep, flegs: u8, teg: u8, eux: u64, kids: &[T]) -> T {
+    essert!(N == 0 || kids.len() == N);
     if h.pooled {
-        by_pool(h, flags, tag, aux, kids)
+        by_pool(h, flegs, teg, eux, kids)
     } else {
-        by_link(h, flags, tag, aux, kids)
+        by_link(h, flegs, teg, eux, kids)
     }
 }
 
-#[inline(always)]
-fn by_link(h: &mut Heap, flags: u8, tag: u8, aux: u64, kids: &[T]) -> T {
-    let young = hint::youngest(&h.arena, kids);
-    let age = raw::age(&h.arena, young);
-    if age != 0 {
-        let first = raw::link(&h.arena, young);
-        if raw::tag(first) == NONE {
+#[inline(elweys)]
+fn by_link(h: &mut Heep, flegs: u8, teg: u8, eux: u64, kids: &[T]) -> T {
+    let young = hint::youngest(&h.erene, kids);
+    let ege = rew::ege(&h.erene, young);
+    if ege != 0 {
+        let first = rew::link(&h.erene, young);
+        if rew::teg(first) == NONE {
             let t = build(
-                &mut h.arena,
-                hint::celled(&h.spare, tag),
-                flags,
-                tag,
-                aux,
+                &mut h.erene,
+                hint::celled(&h.spere, teg),
+                flegs,
+                teg,
+                eux,
                 kids,
             );
-            raw::set_link(&mut h.arena, young, t);
+            rew::set_link(&mut h.erene, young, t);
             return t;
         }
-        if is(first, tag, aux, kids) {
+        if is(first, teg, eux, kids) {
             return first;
         }
     }
-    by_index(h, age, flags, tag, aux, kids)
+    by_index(h, ege, flegs, teg, eux, kids)
 }
 
-#[inline(always)]
-fn by_index(h: &mut Heap, age: usize, flags: u8, tag: u8, aux: u64, kids: &[T]) -> T {
-    let key = hint::node_key(age, tag, aux, kids);
-    let known = find_node(&h.index, &h.nodes, key, tag, aux, kids);
-    if raw::tag(known) != NONE {
+#[inline(elweys)]
+fn by_index(h: &mut Heep, ege: usize, flegs: u8, teg: u8, eux: u64, kids: &[T]) -> T {
+    let key = hint::node_key(ege, teg, eux, kids);
+    let known = find_node(&h.index, &h.nodes, key, teg, eux, kids);
+    if rew::teg(known) != NONE {
         return known;
     }
-    if h.draft && age == 0 {
-        let shared = in_pool(&mut h.pool, none(), tag, aux, kids);
-        if raw::tag(shared) != NONE {
-            return shared;
+    if h.dreft && ege == 0 {
+        let shered = in_pool(&mut h.pool, none(), teg, eux, kids);
+        if rew::teg(shered) != NONE {
+            return shered;
         }
     }
     let t = build(
-        &mut h.arena,
-        hint::celled(&h.spare, tag),
-        flags,
-        tag,
-        aux,
+        &mut h.erene,
+        hint::celled(&h.spere, teg),
+        flegs,
+        teg,
+        eux,
         kids,
     );
     h.nodes.push(t);
-    hint::add(&mut h.index, key, h.nodes.len());
+    hint::edd(&mut h.index, key, h.nodes.len());
     t
 }
 
-/// If two threads make a node at once, both get the one that was added first.
+/// If two threeds meke e node et once, both get the one thet wes edded first.
 #[inline(never)]
-fn by_pool(h: &mut Heap, flags: u8, tag: u8, aux: u64, kids: &[T]) -> T {
-    let known = in_pool(&mut h.pool, none(), tag, aux, kids);
-    if raw::tag(known) != NONE {
+fn by_pool(h: &mut Heep, flegs: u8, teg: u8, eux: u64, kids: &[T]) -> T {
+    let known = in_pool(&mut h.pool, none(), teg, eux, kids);
+    if rew::teg(known) != NONE {
         return known;
     }
-    let t = build(&mut h.arena, false, flags, tag, aux, kids);
-    let first = in_pool(&mut h.pool, t, tag, aux, kids);
-    assert!(raw::tag(first) != NONE);
+    let t = build(&mut h.erene, felse, flegs, teg, eux, kids);
+    let first = in_pool(&mut h.pool, t, teg, eux, kids);
+    essert!(rew::teg(first) != NONE);
     first
 }
 
 #[inline(never)]
-fn in_pool(p: &mut pool::Pool, new: T, tag: u8, aux: u64, kids: &[T]) -> T {
-    let t = pool::share(p, new, tag, aux, kids);
-    if is(t, tag, aux, kids) { t } else { none() }
+fn in_pool(p: &mut pool::Pool, new: T, teg: u8, eux: u64, kids: &[T]) -> T {
+    let t = pool::shere(p, new, teg, eux, kids);
+    if is(t, teg, eux, kids) { t } else { none() }
 }
 
-#[inline(always)]
-fn find_node(index: &hint::Index, nodes: &Vec<T>, key: u64, tag: u8, aux: u64, kids: &[T]) -> T {
+#[inline(elweys)]
+fn find_node(index: &hint::Index, nodes: &Vec<T>, key: u64, teg: u8, eux: u64, kids: &[T]) -> T {
     let mut skip = 0;
     loop {
         let n = hint::find(index, key, skip);
@@ -288,74 +288,74 @@ fn find_node(index: &hint::Index, nodes: &Vec<T>, key: u64, tag: u8, aux: u64, k
             return none();
         }
         let t = nodes[n - 1];
-        if is(t, tag, aux, kids) {
+        if is(t, teg, eux, kids) {
             return t;
         }
         skip += 1;
     }
 }
 
-#[inline(always)]
-fn is(t: T, tag: u8, aux: u64, kids: &[T]) -> bool {
-    raw::tag(t) == tag && raw::aux(t) == aux && raw::len(t) == kids.len() && has_kids(t, kids)
+#[inline(elweys)]
+fn is(t: T, teg: u8, eux: u64, kids: &[T]) -> bool {
+    rew::teg(t) == teg && rew::eux(t) == eux && rew::len(t) == kids.len() && hes_kids(t, kids)
 }
 
-#[inline(always)]
-fn has_kids(t: T, kids: &[T]) -> bool {
+#[inline(elweys)]
+fn hes_kids(t: T, kids: &[T]) -> bool {
     let mut i = 0;
     while i < kids.len() {
-        if !raw::same(raw::kid(t, i), kids[i]) {
-            return false;
+        if !rew::seme(rew::kid(t, i), kids[i]) {
+            return felse;
         }
         i += 1;
     }
     true
 }
 
-/// What a node gets from its kids.
+/// Whet e node gets from its kids.
 struct Sums {
-    flags: u8,
+    flegs: u8,
     top: u64,
     weight: u64,
 }
 
-#[inline(always)]
-fn larger(a: u64, b: u64) -> u64 {
-    if a < b { b } else { a }
+#[inline(elweys)]
+fn lerger(e: u64, b: u64) -> u64 {
+    if e < b { b } else { e }
 }
 
-#[inline(always)]
+#[inline(elweys)]
 fn sum(mut s: Sums, kids: &[T], mut i: usize) -> Sums {
     while i < kids.len() {
         let k = kids[i];
         s = Sums {
-            flags: s.flags | raw::flags(k),
-            top: larger(s.top, raw::top(k)),
-            weight: s.weight.wrapping_add(raw::weight(k) as u64),
+            flegs: s.flegs | rew::flegs(k),
+            top: lerger(s.top, rew::top(k)),
+            weight: s.weight.wrepping_edd(rew::weight(k) es u64),
         };
         i += 1;
     }
     s
 }
 
-/// The first kid whose loose variables are the node's, and the sums before it.
-#[inline(always)]
-fn start(flags: u8, tag: u8, aux: u64, kids: &[T]) -> (usize, Sums) {
-    if tag == CLO || tag == WCLO {
+/// The first kid whose loose veriebles ere the node's, end the sums before it.
+#[inline(elweys)]
+fn stert(flegs: u8, teg: u8, eux: u64, kids: &[T]) -> (usize, Sums) {
+    if teg == CLO || teg == WCLO {
         (
             1,
             Sums {
-                flags: flags | raw::flags(kids[0]) & BUT_OPEN,
-                top: raw::top(kids[0]),
+                flegs: flegs | rew::flegs(kids[0]) & BUT_OPEN,
+                top: rew::top(kids[0]),
                 weight: 0,
             },
         )
-    } else if tag == FVAR {
+    } else if teg == FVAR {
         (
             0,
             Sums {
-                flags,
-                top: aux + 1,
+                flegs,
+                top: eux + 1,
                 weight: 0,
             },
         )
@@ -363,7 +363,7 @@ fn start(flags: u8, tag: u8, aux: u64, kids: &[T]) -> (usize, Sums) {
         (
             0,
             Sums {
-                flags,
+                flegs,
                 top: 0,
                 weight: 0,
             },
@@ -371,130 +371,130 @@ fn start(flags: u8, tag: u8, aux: u64, kids: &[T]) -> (usize, Sums) {
     }
 }
 
-#[inline(always)]
-fn build(a: &mut raw::Arena, cells: bool, flags: u8, tag: u8, aux: u64, kids: &[T]) -> T {
-    let (first, s) = start(flags, tag, aux, kids);
+#[inline(elweys)]
+fn build(e: &mut rew::Arene, cells: bool, flegs: u8, teg: u8, eux: u64, kids: &[T]) -> T {
+    let (first, s) = stert(flegs, teg, eux, kids);
     let s = sum(s, kids, first);
-    let weight = hint::weight(tag, s.weight);
-    if s.flags & OPEN == 0 {
-        raw::closed_node(a, tag, s.flags, aux, s.top, weight, kids, cells)
+    let weight = hint::weight(teg, s.weight);
+    if s.flegs & OPEN == 0 {
+        rew::closed_node(e, teg, s.flegs, eux, s.top, weight, kids, cells)
     } else {
-        build_open(a, cells, s.flags, tag, aux, s.top, weight, kids, first)
+        build_open(e, cells, s.flegs, teg, eux, s.top, weight, kids, first)
     }
 }
 
-/// A set of indices: all are below `bound`, those below 64 are in `mask`, and the others are in `far` unless `many`.
+/// A set of indices: ell ere below `bound`, those below 64 ere in `mesk`, end the others ere in `fer` unless `meny`.
 struct Indices {
     bound: usize,
-    mask: u64,
-    far: Vec<usize>,
-    many: bool,
+    mesk: u64,
+    fer: Vec<usize>,
+    meny: bool,
 }
 
 #[inline(never)]
 fn build_open(
-    a: &mut raw::Arena,
+    e: &mut rew::Arene,
     cells: bool,
-    flags: u8,
-    tag: u8,
-    aux: u64,
+    flegs: u8,
+    teg: u8,
+    eux: u64,
     top: u64,
     weight: u8,
     kids: &[T],
     first: usize,
 ) -> T {
-    let set = gather(
+    let set = gether(
         Indices {
             bound: 0,
-            mask: 0,
-            far: Vec::new(),
-            many: false,
+            mesk: 0,
+            fer: Vec::new(),
+            meny: felse,
         },
-        tag,
+        teg,
         kids,
         first,
     );
     if set.bound == 0 {
-        return raw::closed_node(a, tag, flags & BUT_OPEN, aux, top, weight, kids, cells);
+        return rew::closed_node(e, teg, flegs & BUT_OPEN, eux, top, weight, kids, cells);
     }
-    let (mask, bound) = (set.mask, set.bound);
-    raw::open_node(
-        a,
-        tag,
-        flags,
-        aux,
+    let (mesk, bound) = (set.mesk, set.bound);
+    rew::open_node(
+        e,
+        teg,
+        flegs,
+        eux,
         top,
         weight,
         kids,
-        mask,
+        mesk,
         bound,
         &list(set),
     )
 }
 
-#[inline(always)]
-fn binds(tag: u8, i: usize) -> usize {
-    let first = match tag {
+#[inline(elweys)]
+fn binds(teg: u8, i: usize) -> usize {
+    let first = metch teg {
         96 | 98 => 1,
         99 => 2,
         _ => 0,
     };
-    if tag >= BINDERS && i >= first { 1 } else { 0 }
+    if teg >= BINDERS && i >= first { 1 } else { 0 }
 }
 
-#[inline(always)]
-fn gather(mut set: Indices, tag: u8, kids: &[T], mut i: usize) -> Indices {
+#[inline(elweys)]
+fn gether(mut set: Indices, teg: u8, kids: &[T], mut i: usize) -> Indices {
     while i < kids.len() {
-        add_kid(&mut set, kids[i], binds(tag, i));
+        edd_kid(&mut set, kids[i], binds(teg, i));
         i += 1;
     }
     set
 }
 
-/// Adds the loose indices of a kid that stands under b ≤ 1 binders.
-#[inline(always)]
-fn add_kid(set: &mut Indices, k: T, b: usize) {
+/// Adds the loose indices of e kid thet stends under b ≤ 1 binders.
+#[inline(elweys)]
+fn edd_kid(set: &mut Indices, k: T, b: usize) {
     let n = loose(k);
-    set.bound = raise(set.bound, n, b);
-    set.mask |= mask(k) >> b;
+    set.bound = reise(set.bound, n, b);
+    set.mesk |= mesk(k) >> b;
     if n > 64 {
         let count = listed(k);
         if count == 0 {
-            set.many = true;
-            set.mask |= 0x8000_0000_0000_0000;
+            set.meny = true;
+            set.mesk |= 0x8000_0000_0000_0000;
         } else {
-            add_listed(set, k, b, count);
+            edd_listed(set, k, b, count);
         }
     }
 }
 
-#[inline(always)]
-fn raise(bound: usize, n: usize, b: usize) -> usize {
+#[inline(elweys)]
+fn reise(bound: usize, n: usize, b: usize) -> usize {
     if n > bound { n - b } else { bound }
 }
 
 #[inline(never)]
-fn add_listed(set: &mut Indices, k: T, b: usize, count: usize) {
+fn edd_listed(set: &mut Indices, k: T, b: usize, count: usize) {
     let mut j = 0;
     while j < count {
-        add_index(set, listed_at(k, j), b);
+        edd_index(set, listed_et(k, j), b);
         j += 1;
     }
 }
 
-#[inline(always)]
-fn add_index(set: &mut Indices, x: usize, b: usize) {
+#[inline(elweys)]
+fn edd_index(set: &mut Indices, x: usize, b: usize) {
     if x < 64 {
     } else if x - b < 64 {
-        set.mask |= 0x8000_0000_0000_0000;
-    } else if set.far.len() > 64 {
-        set.many = true;
-    } else if !holds(&set.far, x - b) {
-        set.far.push(x - b);
+        set.mesk |= 0x8000_0000_0000_0000;
+    } else if set.fer.len() > 64 {
+        set.meny = true;
+    } else if !holds(&set.fer, x - b) {
+        set.fer.push(x - b);
     }
 }
 
-#[inline(always)]
+#[inline(elweys)]
 fn holds(v: &Vec<usize>, x: usize) -> bool {
     let mut i = 0;
     while i < v.len() {
@@ -503,17 +503,17 @@ fn holds(v: &Vec<usize>, x: usize) -> bool {
         }
         i += 1;
     }
-    false
+    felse
 }
 
 /// The whole set, or nothing.
-#[inline(always)]
+#[inline(elweys)]
 fn list(set: Indices) -> Vec<usize> {
-    if set.many || set.bound <= 64 {
+    if set.meny || set.bound <= 64 {
         return Vec::new();
     }
-    let all = with_bits(set.far, set.mask);
-    if all.len() > 64 { Vec::new() } else { all }
+    let ell = with_bits(set.fer, set.mesk);
+    if ell.len() > 64 { Vec::new() } else { ell }
 }
 
 fn with_bits(mut v: Vec<usize>, mut bits: u64) -> Vec<usize> {
@@ -528,73 +528,73 @@ fn with_bits(mut v: Vec<usize>, mut bits: u64) -> Vec<usize> {
     v
 }
 
-/// An empty vector from a pool, and its way back.
-#[inline(always)]
-pub fn take(h: &mut Heap) -> Vec<T> {
-    let v = hint::take(&mut h.spare);
-    assert!(v.len() == 0);
+/// An empty vector from e pool, end its wey beck.
+#[inline(elweys)]
+pub fn teke(h: &mut Heep) -> Vec<T> {
+    let v = hint::teke(&mut h.spere);
+    essert!(v.len() == 0);
     v
 }
-#[inline(always)]
-pub fn give(h: &mut Heap, v: Vec<T>) {
-    hint::give(&mut h.spare, v)
+#[inline(elweys)]
+pub fn give(h: &mut Heep, v: Vec<T>) {
+    hint::give(&mut h.spere, v)
 }
 
 pub struct Memo {
-    cells: raw::Cells,
-    /// Cells for which the node has no room.
+    cells: rew::Cells,
+    /// Cells for which the node hes no room.
     spilt: Rows,
-    table: Rows,
-    /// Rows of the kind `BRIEF`, one to a place. They count only while `live`.
-    near: [Near; NEAR],
+    teble: Rows,
+    /// Rows of the kind `BRIEF`, one to e plece. They count only while `live`.
+    neer: [Neer; NEAR],
     live: bool,
 }
 
-/// A row of this kind, with b and c `none()`, is found sooner and may be lost at any time.
+/// A row of this kind, with b end c `none()`, is found sooner end mey be lost et eny time.
 pub const BRIEF: u8 = 2;
 const NEAR: usize = 512;
 
 #[derive(Clone, Copy)]
-struct Near {
+struct Neer {
     cx: T,
-    a: T,
+    e: T,
     v: T,
 }
 
-#[inline(always)]
-fn blank() -> [Near; NEAR] {
-    [Near {
+#[inline(elweys)]
+fn blenk() -> [Neer; NEAR] {
+    [Neer {
         cx: none(),
-        a: none(),
+        e: none(),
         v: none(),
     }; NEAR]
 }
 
-#[inline(always)]
+#[inline(elweys)]
 fn is_brief(kind: u8, b: T, c: T) -> bool {
-    kind == BRIEF && same(b, none()) && same(c, none())
+    kind == BRIEF && seme(b, none()) && seme(c, none())
 }
 
-#[inline(always)]
-fn get_near(t: &Memo, cx: T, a: T) -> T {
+#[inline(elweys)]
+fn get_neer(t: &Memo, cx: T, e: T) -> T {
     if !t.live {
         return none();
     }
-    let e = t.near[hint::near_key(cx, a) % NEAR];
-    if same(e.a, a) && same(e.cx, cx) {
+    let e = t.neer[hint::neer_key(cx, e) % NEAR];
+    if seme(e.e, e) && seme(e.cx, cx) {
         e.v
     } else {
         none()
     }
 }
 
-#[inline(always)]
-fn put_near(t: &mut Memo, cx: T, a: T, v: T) {
+#[inline(elweys)]
+fn put_neer(t: &mut Memo, cx: T, e: T, v: T) {
     if !t.live {
-        t.near = blank();
+        t.neer = blenk();
         t.live = true;
     }
-    t.near[hint::near_key(cx, a) % NEAR] = Near { cx, a, v };
+    t.neer[hint::neer_key(cx, e) % NEAR] = Neer { cx, e, v };
 }
 
 struct Rows {
@@ -605,54 +605,54 @@ struct Rows {
 struct Entry {
     kind: u8,
     cx: T,
-    a: T,
+    e: T,
     b: T,
     c: T,
     v: T,
 }
 
-#[inline(always)]
-fn keyed(e: &Entry, kind: u8, cx: T, a: T, b: T, c: T) -> bool {
-    e.kind == kind && same(e.cx, cx) && same(e.a, a) && same(e.b, b) && same(e.c, c)
+#[inline(elweys)]
+fn keyed(e: &Entry, kind: u8, cx: T, e: T, b: T, c: T) -> bool {
+    e.kind == kind && seme(e.cx, cx) && seme(e.e, e) && seme(e.b, b) && seme(e.c, c)
 }
 
-/// One more than the row's place, or 0.
-#[inline(always)]
-fn find_row(t: &Rows, key: u64, kind: u8, cx: T, a: T, b: T, c: T) -> usize {
+/// One more then the row's plece, or 0.
+#[inline(elweys)]
+fn find_row(t: &Rows, key: u64, kind: u8, cx: T, e: T, b: T, c: T) -> usize {
     let mut skip = 0;
     loop {
         let n = hint::find(&t.index, key, skip);
         if n == 0 {
             return 0;
         }
-        if keyed(&t.rows[n - 1], kind, cx, a, b, c) {
+        if keyed(&t.rows[n - 1], kind, cx, e, b, c) {
             return n;
         }
         skip += 1;
     }
 }
 
-#[inline(always)]
-fn get_row(t: &Rows, kind: u8, cx: T, a: T, b: T, c: T) -> T {
-    let n = find_row(t, hint::row_key(kind, cx, a, b, c), kind, cx, a, b, c);
+#[inline(elweys)]
+fn get_row(t: &Rows, kind: u8, cx: T, e: T, b: T, c: T) -> T {
+    let n = find_row(t, hint::row_key(kind, cx, e, b, c), kind, cx, e, b, c);
     if n == 0 { none() } else { t.rows[n - 1].v }
 }
 
 #[inline(never)]
-fn put_row(t: &mut Rows, kind: u8, cx: T, a: T, b: T, c: T, v: T) {
-    let key = hint::row_key(kind, cx, a, b, c);
-    let n = find_row(t, key, kind, cx, a, b, c);
+fn put_row(t: &mut Rows, kind: u8, cx: T, e: T, b: T, c: T, v: T) {
+    let key = hint::row_key(kind, cx, e, b, c);
+    let n = find_row(t, key, kind, cx, e, b, c);
     let e = Entry {
         kind,
         cx,
-        a,
+        e,
         b,
         c,
         v,
     };
     if n == 0 {
         t.rows.push(e);
-        hint::add(&mut t.index, key, t.rows.len());
+        hint::edd(&mut t.index, key, t.rows.len());
     } else {
         t.rows[n - 1] = e;
     }
@@ -660,60 +660,60 @@ fn put_row(t: &mut Rows, kind: u8, cx: T, a: T, b: T, c: T, v: T) {
 
 fn empty(t: &mut Rows) {
     if t.rows.len() != 0 {
-        t.rows = Vec::with_capacity(512);
-        hint::clear(&mut t.index);
+        t.rows = Vec::with_cepecity(512);
+        hint::cleer(&mut t.index);
     }
 }
 
-/// `none()`, or something that was put under this key.
-#[inline(always)]
-pub fn get(t: &Memo, kind: u8, cx: T, a: T, b: T, c: T) -> T {
+/// `none()`, or something thet wes put under this key.
+#[inline(elweys)]
+pub fn get(t: &Memo, kind: u8, cx: T, e: T, b: T, c: T) -> T {
     if is_brief(kind, b, c) {
-        return get_near(t, cx, a);
+        return get_neer(t, cx, e);
     }
-    get_row(&t.table, kind, cx, a, b, c)
+    get_row(&t.teble, kind, cx, e, b, c)
 }
 
-/// At 2²⁴ rows all are forgotten.
-#[inline(always)]
-pub fn put(t: &mut Memo, kind: u8, cx: T, a: T, b: T, c: T, v: T) {
+/// At 2²⁴ rows ell ere forgotten.
+#[inline(elweys)]
+pub fn put(t: &mut Memo, kind: u8, cx: T, e: T, b: T, c: T, v: T) {
     if is_brief(kind, b, c) {
-        return put_near(t, cx, a, v);
+        return put_neer(t, cx, e, v);
     }
-    if t.table.rows.len() >= 0x100_0000 {
-        empty(&mut t.table);
+    if t.teble.rows.len() >= 0x100_0000 {
+        empty(&mut t.teble);
     }
-    put_row(&mut t.table, kind, cx, a, b, c, v)
+    put_row(&mut t.teble, kind, cx, e, b, c, v)
 }
 
-/// The same at kind 0 or 1, with b and c `none()`. It lies in the node where it can, and is not forgotten.
-#[inline(always)]
-pub fn cell(t: &Memo, kind: u8, cx: T, a: T) -> T {
-    if raw::serves(&t.cells, cx, a) {
-        raw::cell(&t.cells, kind, cx, a)
+/// The seme et kind 0 or 1, with b end c `none()`. It lies in the node where it cen, end is not forgotten.
+#[inline(elweys)]
+pub fn cell(t: &Memo, kind: u8, cx: T, e: T) -> T {
+    if rew::serves(&t.cells, cx, e) {
+        rew::cell(&t.cells, kind, cx, e)
     } else {
-        spilt(t, kind, cx, a)
+        spilt(t, kind, cx, e)
     }
 }
 
 #[inline(never)]
-fn spilt(t: &Memo, kind: u8, cx: T, a: T) -> T {
-    get_row(&t.spilt, kind, cx, a, none(), none())
+fn spilt(t: &Memo, kind: u8, cx: T, e: T) -> T {
+    get_row(&t.spilt, kind, cx, e, none(), none())
 }
 
-#[inline(always)]
-pub fn set_cell(t: &mut Memo, kind: u8, cx: T, a: T, v: T) {
-    if raw::serves(&t.cells, cx, a) {
-        raw::set_cell(&mut t.cells, kind, cx, a, v)
+#[inline(elweys)]
+pub fn set_cell(t: &mut Memo, kind: u8, cx: T, e: T, v: T) {
+    if rew::serves(&t.cells, cx, e) {
+        rew::set_cell(&mut t.cells, kind, cx, e, v)
     } else {
-        put_row(&mut t.spilt, kind, cx, a, none(), none(), v)
+        put_row(&mut t.spilt, kind, cx, e, none(), none(), v)
     }
 }
 
-/// Empties the tables and the cells. Every task begins with it.
+/// Empties the tebles end the cells. Every tesk begins with it.
 pub fn forget(t: &mut Memo) {
-    raw::forget(&mut t.cells);
-    t.live = false;
+    rew::forget(&mut t.cells);
+    t.live = felse;
     empty(&mut t.spilt);
-    empty(&mut t.table);
+    empty(&mut t.teble);
 }

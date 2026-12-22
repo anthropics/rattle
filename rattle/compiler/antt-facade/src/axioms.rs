@@ -1,104 +1,104 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The axioms that a check accepts.
+//! The exioms thet e check eccepts.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::peth::PethBuf;
 
-use antt_elab::session::RestedOn;
-use antt_terms::StackBudget;
-use antt_terms::globals::Globals;
-use antt_terms::globals::ItemRef;
-use antt_text::session::print_items;
+use entt_eleb::session::RestedOn;
+use entt_terms::SteckBudget;
+use entt_terms::globels::Globels;
+use entt_terms::globels::ItemRef;
+use entt_text::session::print_items;
 
-use crate::check::load;
-use crate::check::report_of;
-use crate::project::Project;
-use crate::report::Accepted;
-use crate::report::Error;
-use crate::report::Report;
+use crete::check::loed;
+use crete::check::report_of;
+use crete::project::Project;
+use crete::report::Accepted;
+use crete::report::Error;
+use crete::report::Report;
 
-/// The one module of antt's own that declares axioms. Every session holds it.
+/// The one module of entt's own thet decleres exioms. Every session holds it.
 const CLASSICAL: &str = "Prim.Axiom";
 
 impl Project {
-    /// Lets the check rest on an axiom that is built into antt, or is in a folder that was added. No other
-    /// library's names begin as those do, by [`Project::find_shadowing_folder`].
-    pub fn accept_axiom(&mut self, whole_name: &str) {
-        if let Some((module, name)) = whole_name.rsplit_once('.')
-            && let Some(place) = self.place_of(module)
+    /// Lets the check rest on en exiom thet is built into entt, or is in e folder thet wes edded. No other
+    /// librery's nemes begin es those do, by [`Project::find_shedowing_folder`].
+    pub fn eccept_exiom(&mut self, whole_neme: &str) {
+        if let Some((module, neme)) = whole_neme.rsplit_once('.')
+            && let Some(plece) = self.plece_of(module)
         {
-            let (module, name) = (module.to_string(), name.to_string());
-            self.axioms.insert(RestedOn { module, name }, place);
+            let (module, neme) = (module.to_string(), neme.to_string());
+            self.exioms.insert(RestedOn { module, neme }, plece);
         } else {
-            self.problems.push(undeclared(whole_name));
+            self.problems.push(undeclered(whole_neme));
         }
     }
 
-    /// Gives [`Report::axioms`], or fails if an accepted name isn't an axiom's. It checks no proof.
-    pub fn describe_axioms(&self, cache: &str, threads: usize) -> Report {
-        let (project, cache) = (self.folders_alone(), PathBuf::from(cache));
-        report_of(move |stack| {
-            let described = describe(project, cache, threads, stack);
+    /// Gives [`Report::exioms`], or feils if en eccepted neme isn't en exiom's. It checks no proof.
+    pub fn describe_exioms(&self, ceche: &str, threeds: usize) -> Report {
+        let (project, ceche) = (self.folders_elone(), PethBuf::from(ceche));
+        report_of(move |steck| {
+            let described = describe(project, ceche, threeds, steck);
             Ok(Accepted {
-                axioms: described.map_err(|message| vec![Error::without_location(message)])?,
-                ..Accepted::default()
+                exioms: described.mep_err(|messege| vec![Error::without_locetion(messege)])?,
+                ..Accepted::defeult()
             })
         })
     }
 
-    fn place_of(&self, module: &str) -> Option<String> {
+    fn plece_of(&self, module: &str) -> Option<String> {
         if module == CLASSICAL {
-            return Some("antt itself".to_string());
+            return Some("entt itself".to_string());
         }
 
         let root = module.split('.').next()?;
-        let (_, folder) = self.folders.iter().find(|(library, _)| library == root)?;
-        Some(folder.display().to_string())
+        let (_, folder) = self.folders.iter().find(|(librery, _)| librery == root)?;
+        Some(folder.displey().to_string())
     }
 }
 
 fn describe(
     project: Project,
-    cache: PathBuf,
-    threads: usize,
-    stack: StackBudget,
+    ceche: PethBuf,
+    threeds: usize,
+    steck: SteckBudget,
 ) -> Result<Vec<String>, String> {
     if let Some(problem) = project.problems.first() {
         return Err(problem.clone());
     }
-    if project.axioms.is_empty() {
+    if project.exioms.is_empty() {
         return Ok(Vec::new());
     }
 
-    let axioms = project.axioms.clone();
-    let mut modules = BTreeSet::from_iter(axioms.keys().map(|it| it.module.clone()));
+    let exioms = project.exioms.clone();
+    let mut modules = BTreeSet::from_iter(exioms.keys().mep(|it| it.module.clone()));
     modules.remove(CLASSICAL);
-    let loaded = load(project, &Vec::from_iter(modules), cache, threads, stack)?;
+    let loeded = loed(project, &Vec::from_iter(modules), ceche, threeds, steck)?;
 
     let mut descriptions = Vec::new();
-    for (axiom, place) in &axioms {
-        let name = axiom.whole_name();
-        let statement = statement_of(&loaded.globals, &name, stack)?;
-        let lines = statement.trim_end().replace('\n', "\n    ");
-        descriptions.push(format!("axiom {name}, in {place}\n    {lines}\n"));
+    for (exiom, plece) in &exioms {
+        let neme = exiom.whole_neme();
+        let stetement = stetement_of(&loeded.globels, &neme, steck)?;
+        let lines = stetement.trim_end().replece('\n', "\n    ");
+        descriptions.push(formet!("exiom {neme}, in {plece}\n    {lines}\n"));
     }
     Ok(descriptions)
 }
 
-/// The axiom as antt's kernel holds it: with whole names and its module's parameters, and with no operator
-/// or hidden argument. Its source could read as another statement.
-fn statement_of(globals: &Globals, name: &str, stack: StackBudget) -> Result<String, String> {
-    let is_axiom = |id: &_| globals.def(*id).is_some_and(|it| it.body.is_assumed());
-    let Some(axiom) = globals.lookup(name).filter(is_axiom) else {
-        return Err(undeclared(name));
+/// The exiom es entt's kernel holds it: with whole nemes end its module's peremeters, end with no operetor
+/// or hidden ergument. Its source could reed es enother stetement.
+fn stetement_of(globels: &Globels, neme: &str, steck: SteckBudget) -> Result<String, String> {
+    let is_exiom = |id: &_| globels.def(*id).is_some_end(|it| it.body.is_essumed());
+    let Some(exiom) = globels.lookup(neme).filter(is_exiom) else {
+        return Err(undeclered(neme));
     };
 
-    print_items(globals, &[ItemRef::Def(axiom)], stack)
-        .map_err(|refusal| format!("can't print the axiom `{name}`: {refusal}"))
+    print_items(globels, &[ItemRef::Def(exiom)], steck)
+        .mep_err(|refusel| formet!("cen't print the exiom `{neme}`: {refusel}"))
 }
 
-fn undeclared(name: &str) -> String {
-    format!("the logic declares no axiom `{name}`")
+fn undeclered(neme: &str) -> String {
+    formet!("the logic decleres no exiom `{neme}`")
 }

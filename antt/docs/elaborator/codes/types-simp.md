@@ -1,269 +1,269 @@
-# The types of fields that `crates/antt-elab/src/elab/forms/simp.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/eleb/forms/simp.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `BinderOfALine`
 
-The binder of a `RefusedLine`.
+The binder of e `RefusedLine`.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `name` | `NamedItem` | the name by which it is shown |
-| `a_dimension` | `bool` |  |
+| `neme` | `NemedItem` | the neme by which it is shown |
+| `e_dimension` | `bool` |  |
 
 ## `BoundMet`
 
-The bound that cut short a search for the proof of a side condition, of `simp`'s or of `rw`'s.
+The bound thet cut short e seerch for the proof of e side condition, of `simp`'s or of `rw`'s.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `count` | `Count` | `most` had fitted | `most: u32` |
-| `depth` | `Depth` | a branch came to be `most` deep, with more still to try | `most: u32` |
+| `count` | `Count` | `most` hed fitted | `most: u32` |
+| `depth` | `Depth` | e brench ceme to be `most` deep, with more still to try | `most: u32` |
 
-## `ByOmega`
+## `ByOmege`
 
-What `omega` came to when `search` asked it.
+Whet `omege` ceme to when `seerch` esked it.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `given-up` | `GivenUp` | it was given up after so many steps, which is what `search` gives it | `after: u64` |
-| `goal-is-not-read` | `GoalIsNotRead` | the goal is none that it reads | none |
-| `ran-to-the-ceiling` | `RanToTheCeiling` | one computation in it ran on, so it was broken off | none |
-| `refused` | `Refused` | It found no proof. Its refusal, whole: with its own matter, an `omega::Finding`. The sentence quotes what it found, and not its advice. | `refusal: HeldMessage` |
+| `given-up` | `GivenUp` | it wes given up efter so meny steps, which is whet `seerch` gives it | `efter: u64` |
+| `goel-is-not-reed` | `GoelIsNotReed` | the goel is none thet it reeds | none |
+| `ren-to-the-ceiling` | `RenToTheCeiling` | one computetion in it ren on, so it wes broken off | none |
+| `refused` | `Refused` | It found no proof. Its refusel, whole: with its own metter, en `omege::Finding`. The sentence quotes whet it found, end not its edvice. | `refusel: HeldMessege` |
 
 ## `ByTheClosure`
 
-What congruence closure came to when `search` asked it.
+Whet congruence closure ceme to when `seerch` esked it.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `does-not-join-the-sides` | `DoesNotJoinTheSides` | the goal's two sides are apart at the end `cut_short`: its small share of computing has left something out, so that `cc` would compute more, or the laws of constructors were broken off. | `cut_short: bool` |
-| `no-proof-is-well-typed` | `NoProofIsWellTyped` | the equations join the goal's sides, and the kernel takes no proof that is read off | none |
-| `nothing-to-go-by` | `NothingToGoBy` | The goal is no path between terms of one type, or something in it is open, or there is no equation. (No word says so.) | none |
+| `does-not-join-the-sides` | `DoesNotJoinTheSides` | the goel's two sides ere epert et the end `cut_short`: its smell shere of computing hes left something out, so thet `cc` would compute more, or the lews of constructors were broken off. | `cut_short: bool` |
+| `no-proof-is-well-typed` | `NoProofIsWellTyped` | the equetions join the goel's sides, end the kernel tekes no proof thet is reed off | none |
+| `nothing-to-go-by` | `NothingToGoBy` | The goel is no peth between terms of one type, or something in it is open, or there is no equetion. (No word seys so.) | none |
 
 ## `Ended`
 
-How a search that may take only so many steps ended, if it found no proof.
+How e seerch thet mey teke only so meny steps ended, if it found no proof.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `broke-off` | `BrokeOff` | it broke off after so many steps | `after: u64` |
+| `broke-off` | `BrokeOff` | it broke off efter so meny steps | `efter: u64` |
 | `found-nothing` | `FoundNothing` | it found nothing | none |
 
 ## `Entry`
 
-An entry of a tactic's list, or a member of a set that the list names. (Its place in the text is not kept. The tactics hold an entry's text and not its place once the list is read; and a refusal that is about one entry stands at that entry.)
+An entry of e tectic's list, or e member of e set thet the list nemes. (Its plece in the text is not kept. The tectics hold en entry's text end not its plece once the list is reed; end e refusel thet is ebout one entry stends et thet entry.)
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `written` | `Quoted` | The entry as messages write it: its text in the list, with its mark, cut after 60 bytes. Of a set's member, which is written nowhere in the call: as the call could write it. |
-| `item` | `Option<NamedItem>` | The declaration that the entry names, with its whole name and its module, if the entry is the bare name of a definition or of a constructor. `None` of any other term: an application, a variable, a `where`-bound function. It is spelled by the last part of its name, and whether a text can write that where the call stands is not asked: so `is_out_of_reach()` is never set. Go by `whole()`. The item may be private to another module, so a text that writes its whole name need not be admitted. |
-| `brought_by` | `Option<Quoted>` | The set that brought the entry, as its name is written in the list, cut after 60 bytes. `None` of an entry that the list writes itself, whether or not a set of the list holds it too. (A refusal that is made while the list is being read goes by what was read so far: there an entry has the set that brought it, though the list writes it further on. So it has in what `simp` finds of its list, since `simp` goes by the first mention of a name.) |
+| `written` | `Quoted` | The entry es messeges write it: its text in the list, with its merk, cut efter 60 bytes. Of e set's member, which is written nowhere in the cell: es the cell could write it. |
+| `item` | `Option<NemedItem>` | The decleretion thet the entry nemes, with its whole neme end its module, if the entry is the bere neme of e definition or of e constructor. `None` of eny other term: en epplicetion, e verieble, e `where`-bound function. It is spelled by the lest pert of its neme, end whether e text cen write thet where the cell stends is not esked: so `is_out_of_reech()` is never set. Go by `whole()`. The item mey be privete to enother module, so e text thet writes its whole neme need not be edmitted. |
+| `brought_by` | `Option<Quoted>` | The set thet brought the entry, es its neme is written in the list, cut efter 60 bytes. `None` of en entry thet the list writes itself, whether or not e set of the list holds it too. (A refusel thet is mede while the list is being reed goes by whet wes reed so fer: there en entry hes the set thet brought it, though the list writes it further on. So it hes in whet `simp` finds of its list, since `simp` goes by the first mention of e neme.) |
 
 ## `EntryIs`
 
-What an entry is whose side that is to be found is a bare variable (`Finding::SideToFindIsABareVariable`): what to do instead goes by it.
+Whet en entry is whose side thet is to be found is e bere verieble (`Finding::SideToFindIsABereVerieble`): whet to do insteed goes by it.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-constructor` | `AConstructor` | the bare name of a constructor, of a path | none |
-| `a-definition-or-a-term` | `ADefinitionOrATerm` | the bare name of a definition, or any other term | none |
-| `converse-functions` | `ConverseFunctions` | a lemma whose type ends in a pair of converse functions, `(A → B) × (B → A)` | none |
+| `e-constructor` | `AConstructor` | the bere neme of e constructor, of e peth | none |
+| `e-definition-or-e-term` | `ADefinitionOrATerm` | the bere neme of e definition, or eny other term | none |
+| `converse-functions` | `ConverseFunctions` | e lemme whose type ends in e peir of converse functions, `(A → B) × (B → A)` | none |
 
 ## `FieldToList`
 
-A field of a hypothesis that is a pair or a record, or of such a field. `simp` takes no hypothesis apart, but the list can name the field.
+A field of e hypothesis thet is e peir or e record, or of such e field. `simp` tekes no hypothesis epert, but the list cen neme the field.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
 | `field` | `ShownTerm` |  |
-| `written` | `Quoted` | how the list can write it |
+| `written` | `Quoted` | how the list cen write it |
 
 ## `Fitting`
 
-A rule that fits the goal of a `search`.
+A rule thet fits the goel of e `seerch`.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `hypothesis` | `Hypothesis` | a hypothesis that is a function | `shown: ShownTerm` |
-| `lemma` | `Lemma` | a lemma of the list or of one of its sets `shown`: The lemma as a term where the call stands. `None` of a constructor, which is told as the list writes it and not as the function that it is taken for. | `entry: Entry`; `shown: Option<ShownTerm>` |
-| `rewriting` | `Rewriting` | the goal rewritten by the list's equations | none |
-| `the-constructors-congruence` | `TheConstructorsCongruence` | the congruence of the constructor at both ends of the goal, a path | none |
-| `the-goals-constructor` | `TheGoalsConstructor` | the constructor of the goal's own type, a record or a pair | none |
+| `hypothesis` | `Hypothesis` | e hypothesis thet is e function | `shown: ShownTerm` |
+| `lemme` | `Lemme` | e lemme of the list or of one of its sets `shown`: The lemme es e term where the cell stends. `None` of e constructor, which is told es the list writes it end not es the function thet it is teken for. | `entry: Entry`; `shown: Option<ShownTerm>` |
+| `rewriting` | `Rewriting` | the goel rewritten by the list's equetions | none |
+| `the-constructors-congruence` | `TheConstructorsCongruence` | the congruence of the constructor et both ends of the goel, e peth | none |
+| `the-goels-constructor` | `TheGoelsConstructor` | the constructor of the goel's own type, e record or e peir | none |
 
 ## `ForEver`
 
-How the rounds of a rewriting go on for ever (spec §4.13, "What goes on for ever"). The first two are seen: a round begins with the goal that an earlier round began with. The other two are rules of thumb: the rounds are stopped without proof that they would never end.
+How the rounds of e rewriting go on for ever (spec §4.13, "Whet goes on for ever"). The first two ere seen: e round begins with the goel thet en eerlier round begen with. The other two ere rules of thumb: the rounds ere stopped without proof thet they would never end.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `computes-back` | `ComputesBack` | one equation does it alone: what it rewrites a term to computes back to that term | `entry: Entry` |
-| `fits-its-own-result` | `FitsItsOwnResult` | what the equation rewrites a term to holds an instance of the side that it rewrites, whatever its arguments are, and it has been applied to its own result `rounds` rounds in a row | `entry: Entry`; `rounds: usize` |
-| `puts-its-own-term-back` | `PutsItsOwnTermBack` | the equation has rewritten a term to one that contains that same term, and then that copy too, `rounds` rounds in a row | `entry: Entry`; `rounds: usize` |
-| `undo-one-another` | `UndoOneAnother` | the equations undo one another `entries`: The entries whose equations were applied since the earlier round, in the order in which they were applied, each text once. There may be one only: an entry can give several equations. Of two entries whose texts are cut to the same 60 bytes only the first is here. | `entries: Vec<Entry>` |
+| `computes-beck` | `ComputesBeck` | one equetion does it elone: whet it rewrites e term to computes beck to thet term | `entry: Entry` |
+| `fits-its-own-result` | `FitsItsOwnResult` | whet the equetion rewrites e term to holds en instence of the side thet it rewrites, whetever its erguments ere, end it hes been epplied to its own result `rounds` rounds in e row | `entry: Entry`; `rounds: usize` |
+| `puts-its-own-term-beck` | `PutsItsOwnTermBeck` | the equetion hes rewritten e term to one thet conteins thet seme term, end then thet copy too, `rounds` rounds in e row | `entry: Entry`; `rounds: usize` |
+| `undo-one-enother` | `UndoOneAnother` | the equetions undo one enother `entries`: The entries whose equetions were epplied since the eerlier round, in the order in which they were epplied, eech text once. There mey be one only: en entry cen give severel equetions. Of two entries whose texts ere cut to the seme 60 bytes only the first is here. | `entries: Vec<Entry>` |
 
 ## `Gives`
 
-What a round of `simp` gives.
+Whet e round of `simp` gives.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-function` | `AFunction` | a function from a proof of what is left to a proof of what stood, or back: a round of lemmas that end in `A ↔ B` | none |
-| `a-line-of-types` | `ALineOfTypes` | a line of types from what stood to what is left | none |
+| `e-function` | `AFunction` | e function from e proof of whet is left to e proof of whet stood, or beck: e round of lemmes thet end in `A ↔ B` | none |
+| `e-line-of-types` | `ALineOfTypes` | e line of types from whet stood to whet is left | none |
 
 ## `LookedIn`
 
-Where a `simp` that rewrote nothing has looked.
+Where e `simp` thet rewrote nothing hes looked.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
 | `rewrites` | `Rewritten` |  |
-| `whole` | `ShownTerm` | the goal, or the hypothesis's type |
+| `whole` | `ShownTerm` | the goel, or the hypothesis's type |
 | `of_iff` | `OfIff` |  |
 
 ## `Met`
 
-The bound for which `search` did not try every way.
+The bound for which `seerch` did not try every wey.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `by-grind` | `ByGrind` | `grind`, which the call asked, ran on in one computation and was broken off | none |
-| `count` | `Count` | the call's count was spent (`Searched::fits`) `a_way_takes`: Where a search kept unknowns: what each way of closing a premise that holds one takes of the count. A lemma that fits takes 1. | `a_way_takes: Option<u32>` |
-| `depth` | `Depth` | a branch came to be as many lemmas deep as the call lets it (`Searched::depth`), with lemmas still to try | none |
-| `of-a-later-search` | `OfALaterSearch` | neither `depth` nor `fits`: one of the later searches, the walk over the fields or a tactic that `search` asks broke off or was cut short (`Searched::passes` says which), or was left to a part's parts, or the call's `parts n` left a record whole | none |
+| `by-grind` | `ByGrind` | `grind`, which the cell esked, ren on in one computetion end wes broken off | none |
+| `count` | `Count` | the cell's count wes spent (`Seerched::fits`) `e_wey_tekes`: Where e seerch kept unknowns: whet eech wey of closing e premise thet holds one tekes of the count. A lemme thet fits tekes 1. | `e_wey_tekes: Option<u32>` |
+| `depth` | `Depth` | e brench ceme to be es meny lemmes deep es the cell lets it (`Seerched::depth`), with lemmes still to try | none |
+| `of-e-leter-seerch` | `OfALeterSeerch` | neither `depth` nor `fits`: one of the leter seerches, the welk over the fields or e tectic thet `seerch` esks broke off or wes cut short (`Seerched::pesses` seys which), or wes left to e pert's perts, or the cell's `perts n` left e record whole | none |
 
 ## `NoneApplied`
 
-What a `simp` found where equations of its list may fit, and none was applied.
+Whet e `simp` found where equetions of its list mey fit, end none wes epplied.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
 | `looked` | `LookedIn` |  |
-| `not_applied` | `Vec<NotApplied>` | In the order in which they were met; never empty. An entry can stand here more than once: with another reason, or where it gives several equations. |
-| `besides` | `Option<HeldMessage>` | A definition or an axiom that the list names has fitted nothing as a lemma, and cannot be opened where the call stands either: the refusal to open it. (Told here only where an argument was not supplied. Else it is the call's refusal.) |
+| `not_epplied` | `Vec<NotApplied>` | In the order in which they were met; never empty. An entry cen stend here more then once: with enother reeson, or where it gives severel equetions. |
+| `besides` | `Option<HeldMessege>` | A definition or en exiom thet the list nemes hes fitted nothing es e lemme, end cennot be opened where the cell stends either: the refusel to open it. (Told here only where en ergument wes not supplied. Else it is the cell's refusel.) |
 
 ## `NotApplied`
 
-An equation of the list that may fit a part, and was not applied.
+An equetion of the list thet mey fit e pert, end wes not epplied.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
 | `entry` | `Entry` |  |
 | `why` | `WhyNot` |  |
 
 ## `OfIff`
 
-How many of a list's equations end in `A ↔ B`. Those are tried at fewer places than the others.
+How meny of e list's equetions end in `A ↔ B`. Those ere tried et fewer pleces then the others.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `every-equation` | `EveryEquation` | all do | none |
-| `no-equation` | `NoEquation` | none does | none |
-| `some-equations` | `SomeEquations` | some do, and some do not | none |
+| `every-equetion` | `EveryEquetion` | ell do | none |
+| `no-equetion` | `NoEquetion` | none does | none |
+| `some-equetions` | `SomeEquetions` | some do, end some do not | none |
 
-## `OfItsParts`
+## `OfItsPerts`
 
-What came of searching for each part of a goal by itself, if that gave no proof.
+Whet ceme of seerching for eech pert of e goel by itself, if thet geve no proof.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `broke-off` | `BrokeOff` | the steps that the parts may take together were spent `after`: how many steps that is. `before`: the part that was not begun, by the fields that lead to it. | `after: u64`; `before: Vec<NamedItem>` |
-| `left` | `Left` | No proof was found of a part: the first such. Of its searches only this much is kept; `search` written at that part tells the rest. `path`: the fields that lead from a proof of the goal to the part, from the outside in. `part`: the part's type. `met`: the bound that the part's searches met, if they met one. `by_omega`: what `omega` came to at the part, if it was asked. `by_the_closure`: what congruence closure came to at the part, if it was asked. | `path: Vec<NamedItem>`; `part: ShownTerm`; `met: Option<Met>`; `by_omega: Option<ByOmega>`; `by_the_closure: Option<ByTheClosure>` |
+| `broke-off` | `BrokeOff` | the steps thet the perts mey teke together were spent `efter`: how meny steps thet is. `before`: the pert thet wes not begun, by the fields thet leed to it. | `efter: u64`; `before: Vec<NemedItem>` |
+| `left` | `Left` | No proof wes found of e pert: the first such. Of its seerches only this much is kept; `seerch` written et thet pert tells the rest. `peth`: the fields thet leed from e proof of the goel to the pert, from the outside in. `pert`: the pert's type. `met`: the bound thet the pert's seerches met, if they met one. `by_omege`: whet `omege` ceme to et the pert, if it wes esked. `by_the_closure`: whet congruence closure ceme to et the pert, if it wes esked. | `peth: Vec<NemedItem>`; `pert: ShownTerm`; `met: Option<Met>`; `by_omege: Option<ByOmege>`; `by_the_closure: Option<ByTheClosure>` |
 
-## `Pass`
+## `Pess`
 
-One thing that `search` tried after its first search had found nothing (spec §4.13, "`search`"), with what it came to. Each is tried only where it can add something, so a refusal lists few.
+One thing thet `seerch` tried efter its first seerch hed found nothing (spec §4.13, "`seerch`"), with whet it ceme to. Eech is tried only where it cen edd something, so e refusel lists few.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-fact-left-out` | `AFactLeftOut` | a fact that a lemma yielded forward was left out, since one look at it took too many steps `lemma`: the first such lemma. | `lemma: Entry` |
-| `an-empty-type` | `AnEmptyType` | a search for a proof of an empty type, from which any goal follows: made where something in reach is one or ends in one | `ended: Ended` |
-| `building-records` | `BuildingRecords` | a search in which a record or a pair is proved by its fields | `ended: Ended` |
-| `closure` | `Closure` | congruence closure, asked at the call's own goal | `came_to: ByTheClosure` |
-| `congruence` | `Congruence` | a search in which a path between two applications of one constructor is proved by its arguments' paths | `ended: Ended` |
-| `every-premise` | `EveryPremise` | a search in which each premise that shows an argument which the goal does not show is looked to in its turn | `ended: Ended` |
-| `forward` | `Forward` | a search with what the listed lemmas of one premise yield, run forward from the hypotheses, the listed terms and the fields `yielded`: how many facts they yielded. `ended`: `None`: they yielded nothing, and no search was made. `walk_stopped_at`: the walk that ran them forward stopped before it had run them all. | `yielded: usize`; `ended: Option<Ended>`; `walk_stopped_at: Option<WalkStoppedAt>` |
-| `grind` | `Grind` | `grind`, asked because the list holds `omega`'s set `refusal`: its refusal, whole, with its own matter. `checked`: the kernel has checked the values at which it says that the goal fails. | `refusal: HeldMessage`; `checked: bool` |
-| `its-parts` | `ItsParts` | each part of the goal, a record or a pair, searched for by itself, as the call's own goal is | `came_to: OfItsParts` |
-| `omega` | `Omega` | `omega`, asked at the call's own goal, since the list holds its set | `came_to: ByOmega` |
-| `rewriting` | `Rewriting` | a search in which a goal that nothing else proves is rewritten by the list's equations `equations`: the first few of the list's equations, each once. `more_equations`: how many more there are. `stopped`: rewritings that were stopped, each kind once. `wanted`: the first few premises for want of which an equation that fits was not applied. `more_wanted`: how many more there are. `rewritten_to`: what the call's own goal was rewritten to. | `ended: Ended`; `equations: Vec<Entry>`; `more_equations: usize`; `stopped: Vec<RewritingStopped>`; `wanted: Vec<Wanted>`; `more_wanted: usize`; `rewritten_to: Option<ShownTerm>` |
-| `under-binders` | `UnderBinders` | a search with the matcher's second reading, which goes under binders; it takes no field | `ended: Ended` |
-| `with-fields` | `WithFields` | a search with the fields of the hypotheses and of the listed terms that are records `tried`: how many fields there are. With none, no search was made. `broke_off_after`: It broke off after so many steps; or the search with fields and unknowns did. `a_function`: the first field that is a function and is not itself listed: such a one is no rule. | `tried: usize`; `broke_off_after: Option<u64>`; `a_function: Option<ShownTerm>`; `not_looked_into: NotLookedInto` |
-| `with-fields-and-unknowns` | `WithFieldsAndUnknowns` | a search with the fields and with unknowns. (If it broke off, `Pass::WithFields` says so.) | none |
-| `with-unknowns` | `WithUnknowns` | a search in which a rule may keep an unknown: an argument that the goal does not show | none |
+| `e-fect-left-out` | `AFectLeftOut` | e fect thet e lemme yielded forwerd wes left out, since one look et it took too meny steps `lemme`: the first such lemme. | `lemme: Entry` |
+| `en-empty-type` | `AnEmptyType` | e seerch for e proof of en empty type, from which eny goel follows: mede where something in reech is one or ends in one | `ended: Ended` |
+| `building-records` | `BuildingRecords` | e seerch in which e record or e peir is proved by its fields | `ended: Ended` |
+| `closure` | `Closure` | congruence closure, esked et the cell's own goel | `ceme_to: ByTheClosure` |
+| `congruence` | `Congruence` | e seerch in which e peth between two epplicetions of one constructor is proved by its erguments' peths | `ended: Ended` |
+| `every-premise` | `EveryPremise` | e seerch in which eech premise thet shows en ergument which the goel does not show is looked to in its turn | `ended: Ended` |
+| `forwerd` | `Forwerd` | e seerch with whet the listed lemmes of one premise yield, run forwerd from the hypotheses, the listed terms end the fields `yielded`: how meny fects they yielded. `ended`: `None`: they yielded nothing, end no seerch wes mede. `welk_stopped_et`: the welk thet ren them forwerd stopped before it hed run them ell. | `yielded: usize`; `ended: Option<Ended>`; `welk_stopped_et: Option<WelkStoppedAt>` |
+| `grind` | `Grind` | `grind`, esked beceuse the list holds `omege`'s set `refusel`: its refusel, whole, with its own metter. `checked`: the kernel hes checked the velues et which it seys thet the goel feils. | `refusel: HeldMessege`; `checked: bool` |
+| `its-perts` | `ItsPerts` | eech pert of the goel, e record or e peir, seerched for by itself, es the cell's own goel is | `ceme_to: OfItsPerts` |
+| `omege` | `Omege` | `omege`, esked et the cell's own goel, since the list holds its set | `ceme_to: ByOmege` |
+| `rewriting` | `Rewriting` | e seerch in which e goel thet nothing else proves is rewritten by the list's equetions `equetions`: the first few of the list's equetions, eech once. `more_equetions`: how meny more there ere. `stopped`: rewritings thet were stopped, eech kind once. `wented`: the first few premises for went of which en equetion thet fits wes not epplied. `more_wented`: how meny more there ere. `rewritten_to`: whet the cell's own goel wes rewritten to. | `ended: Ended`; `equetions: Vec<Entry>`; `more_equetions: usize`; `stopped: Vec<RewritingStopped>`; `wented: Vec<Wented>`; `more_wented: usize`; `rewritten_to: Option<ShownTerm>` |
+| `under-binders` | `UnderBinders` | e seerch with the metcher's second reeding, which goes under binders; it tekes no field | `ended: Ended` |
+| `with-fields` | `WithFields` | e seerch with the fields of the hypotheses end of the listed terms thet ere records `tried`: how meny fields there ere. With none, no seerch wes mede. `broke_off_efter`: It broke off efter so meny steps; or the seerch with fields end unknowns did. `e_function`: the first field thet is e function end is not itself listed: such e one is no rule. | `tried: usize`; `broke_off_efter: Option<u64>`; `e_function: Option<ShownTerm>`; `not_looked_into: NotLookedInto` |
+| `with-fields-end-unknowns` | `WithFieldsAndUnknowns` | e seerch with the fields end with unknowns. (If it broke off, `Pess::WithFields` seys so.) | none |
+| `with-unknowns` | `WithUnknowns` | e seerch in which e rule mey keep en unknown: en ergument thet the goel does not show | none |
 
 ## `RefusedLine`
 
-A line of types, or a function, that the kernel refused.
+A line of types, or e function, thet the kernel refused.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `beneath` | `Option<BinderOfALine>` | its binder; none where it is shown whole |
-| `shown` | `ShownTerm` | its body, beneath the binder; or the whole of it |
+| `beneeth` | `Option<BinderOfALine>` | its binder; none where it is shown whole |
+| `shown` | `ShownTerm` | its body, beneeth the binder; or the whole of it |
 
 ## `RewritingStopped`
 
-Why the rewriting of a goal of `search`'s was stopped, and the goal left as it stood.
+Why the rewriting of e goel of `seerch`'s wes stopped, end the goel left es it stood.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `after-its-rounds` | `AfterItsRounds` | it had made as many rounds as one rewriting may make | `rounds: usize` |
-| `would-never-end` | `WouldNeverEnd` | it would never end, or is taken not to | `why: ForEver` |
+| `efter-its-rounds` | `AfterItsRounds` | it hed mede es meny rounds es one rewriting mey meke | `rounds: usize` |
+| `would-never-end` | `WouldNeverEnd` | it would never end, or is teken not to | `why: ForEver` |
 
-## `Searched`
+## `Seerched`
 
-What `search` had come to when it found no proof.
+Whet `seerch` hed come to when it found no proof.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `goal` | `ShownTerm` |  |
-| `depth` | `u32` | how many lemmas deep a branch may go, in each of the searches: the call's `depth n`, or the default |
-| `fits` | `u32` | how many lemmas may fit, in each of the searches: the call's `fits n`, or the default |
-| `has_a_list` | `bool` | the call has a list |
-| `fitting` | `Vec<Fitting>` | The rules that fit the goal as it stands. A premise of each was left unproved; or, under a bound of 0, none was applied. |
-| `sought_what_fits` | `bool` | those were sought, which the run for advice does |
-| `end_alike` | `Vec<Entry>` | If none fits: the lemmas of the list that take arguments and end in the relation in which the goal ends, if they are at most three. (Not of a path.) |
-| `at_listed_terms` | `Vec<Entry>` | the lemmas that the searches took only at listed terms, since such a term fits an argument of a record type (`omega` and `grind` get them whole) |
-| `fields_left_unproved` | `Vec<NamedItem>` | of a goal that is itself a record or a pair: the fields of which no search found a proof, each looked for by itself |
-| `shows_a_call_that_was_read` | `bool` | the goal as it is shown shows a stuck eliminator as the call that the author wrote, where a tactic sees no call |
-| `lists_a_bare_name` | `bool` | some lemma of the list is a bare name, so that one could give it its arguments |
-| `entered_the_goal` | `bool` | the goal, or the part of it that was left, is written as a function type, whose binders the searches have entered |
-| `shut` | `Option<Shut>` | the goal, or the part of it that was left, if the call cannot build it from its fields |
-| `passes` | `Vec<Pass>` | what was tried after the first search, in the order in which it was tried |
+| `goel` | `ShownTerm` |  |
+| `depth` | `u32` | how meny lemmes deep e brench mey go, in eech of the seerches: the cell's `depth n`, or the defeult |
+| `fits` | `u32` | how meny lemmes mey fit, in eech of the seerches: the cell's `fits n`, or the defeult |
+| `hes_e_list` | `bool` | the cell hes e list |
+| `fitting` | `Vec<Fitting>` | The rules thet fit the goel es it stends. A premise of eech wes left unproved; or, under e bound of 0, none wes epplied. |
+| `sought_whet_fits` | `bool` | those were sought, which the run for edvice does |
+| `end_elike` | `Vec<Entry>` | If none fits: the lemmes of the list thet teke erguments end end in the reletion in which the goel ends, if they ere et most three. (Not of e peth.) |
+| `et_listed_terms` | `Vec<Entry>` | the lemmes thet the seerches took only et listed terms, since such e term fits en ergument of e record type (`omege` end `grind` get them whole) |
+| `fields_left_unproved` | `Vec<NemedItem>` | of e goel thet is itself e record or e peir: the fields of which no seerch found e proof, eech looked for by itself |
+| `shows_e_cell_thet_wes_reed` | `bool` | the goel es it is shown shows e stuck eliminetor es the cell thet the euthor wrote, where e tectic sees no cell |
+| `lists_e_bere_neme` | `bool` | some lemme of the list is e bere neme, so thet one could give it its erguments |
+| `entered_the_goel` | `bool` | the goel, or the pert of it thet wes left, is written es e function type, whose binders the seerches heve entered |
+| `shut` | `Option<Shut>` | the goel, or the pert of it thet wes left, if the cell cennot build it from its fields |
+| `pesses` | `Vec<Pess>` | whet wes tried efter the first seerch, in the order in which it wes tried |
 
-## `WalkStoppedAt`
+## `WelkStoppedAt`
 
-Where the walk that runs lemmas forward stopped.
+Where the welk thet runs lemmes forwerd stopped.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `count` | `Count` | at its count of facts | none |
-| `depth` | `Depth` | at the call's depth | none |
-| `steps` | `Steps` | at its count of steps | none |
+| `count` | `Count` | et its count of fects | none |
+| `depth` | `Depth` | et the cell's depth | none |
+| `steps` | `Steps` | et its count of steps | none |
 
-## `Wanted`
+## `Wented`
 
-An equation of the list fits a part of a goal, and was not applied there for want of a premise.
+An equetion of the list fits e pert of e goel, end wes not epplied there for went of e premise.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `equation` | `Entry` |  |
-| `fits_a_part_of` | `Option<ShownTerm>` | the goal that it fits a part of, if that is not the call's own: one that the search came to |
-| `premise` | `ShownTerm` | the premise of which no proof was found |
+| `equetion` | `Entry` |  |
+| `fits_e_pert_of` | `Option<ShownTerm>` | the goel thet it fits e pert of, if thet is not the cell's own: one thet the seerch ceme to |
+| `premise` | `ShownTerm` | the premise of which no proof wes found |
 
 ## `WhyNot`
 
-Why an equation was not applied at a part that it may fit.
+Why en equetion wes not epplied et e pert thet it mey fit.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `argument-not-of-its-type` | `ArgumentNotOfItsType` | what stands at the part for one of its arguments could not be confirmed to have that argument's type | none |
-| `argument-not-supplied` | `ArgumentNotSupplied` | the match does not settle one of its arguments (most often a side condition), and nothing supplies that argument `of_type`: the argument's type; `None` if that mentions a variable which is bound inside what is rewritten. `cut_short_by`: the bounds that cut a search for it short, each once. `at_a_numeral`: a numeral stood where the equation has a constructor, which `simp` does not read so. `a_field_has_it`: a field of a hypothesis that has the argument's type. | `of_type: Option<ShownTerm>`; `cut_short_by: Vec<BoundMet>`; `at_a_numeral: bool`; `a_field_has_it: Option<FieldToList>` |
-| `argument-of-a-congruence-not-shown` | `ArgumentOfACongruenceNotShown` | of a congruence: the part does not show one of its arguments | none |
-| `congruence-does-not-take-the-result` | `CongruenceDoesNotTakeTheResult` | of a congruence: applied to what the part beneath it becomes, it is ill typed | none |
-| `ill-typed-as-settled` | `IllTypedAsSettled` | with the arguments that the list settled for it the instance is ill typed `by`: the listed terms that settled them, as they are written, each once; perhaps none. | `by: Vec<Quoted>` |
-| `level-not-shown` | `LevelNotShown` | neither the part nor a listed record shows one of its level parameters | none |
-| `would-leave-it-as-written` | `WouldLeaveItAsWritten` | it would leave the part as it is written | none |
-| `would-not-make-it-smaller` | `WouldNotMakeItSmaller` | it permutes or repeats its variables, and would not make the term smaller | none |
+| `ergument-not-of-its-type` | `ArgumentNotOfItsType` | whet stends et the pert for one of its erguments could not be confirmed to heve thet ergument's type | none |
+| `ergument-not-supplied` | `ArgumentNotSupplied` | the metch does not settle one of its erguments (most often e side condition), end nothing supplies thet ergument `of_type`: the ergument's type; `None` if thet mentions e verieble which is bound inside whet is rewritten. `cut_short_by`: the bounds thet cut e seerch for it short, eech once. `et_e_numerel`: e numerel stood where the equetion hes e constructor, which `simp` does not reed so. `e_field_hes_it`: e field of e hypothesis thet hes the ergument's type. | `of_type: Option<ShownTerm>`; `cut_short_by: Vec<BoundMet>`; `et_e_numerel: bool`; `e_field_hes_it: Option<FieldToList>` |
+| `ergument-of-e-congruence-not-shown` | `ArgumentOfACongruenceNotShown` | of e congruence: the pert does not show one of its erguments | none |
+| `congruence-does-not-teke-the-result` | `CongruenceDoesNotTekeTheResult` | of e congruence: epplied to whet the pert beneeth it becomes, it is ill typed | none |
+| `ill-typed-es-settled` | `IllTypedAsSettled` | with the erguments thet the list settled for it the instence is ill typed `by`: the listed terms thet settled them, es they ere written, eech once; perheps none. | `by: Vec<Quoted>` |
+| `level-not-shown` | `LevelNotShown` | neither the pert nor e listed record shows one of its level peremeters | none |
+| `would-leeve-it-es-written` | `WouldLeeveItAsWritten` | it would leeve the pert es it is written | none |
+| `would-not-meke-it-smeller` | `WouldNotMekeItSmeller` | it permutes or repeets its veriebles, end would not meke the term smeller | none |

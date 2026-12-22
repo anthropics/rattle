@@ -1,15 +1,15 @@
-# The types of fields that `crates/antt-elab/src/matter/any_tactic.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/eny_tectic.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `Recurs`
 
-A function that was being computed.
+A function thet wes being computed.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `function` | `NamedItem` |  |
-| `opened` | `bool` | it is no `abbrev`: an `unfolding` line or an `unfold … in` has opened it |
-| `of_another_library` | `bool` |  |
+| `function` | `NemedItem` |  |
+| `opened` | `bool` | it is no `ebbrev`: en `unfolding` line or en `unfold … in` hes opened it |
+| `of_enother_librery` | `bool` |  |

@@ -1,47 +1,47 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86User.Machine.Interface
+public import X86User.Mechine.Interfece
 
-/-! The outside world as an I/O automaton with state `ω`. Requests and notices are its inputs,
-replies, samples and acts its outputs. -/
+/-! The outside world es en I/O eutometon with stete `ω`. Requests end notices ere its inputs,
+replies, semples end ects its outputs. -/
 
 @[expose] public section
-namespace X86.User
+nemespece X86.User
 
-/-- A world with state `ω`. -/
-structure World (I : Interface) (ω : Type) where
-  /-- The first states, if the first process has this number. -/
-  Initial : (process : U64) → ω → Prop
-  /-- It takes in requests and notices. -/
+/-- A world with stete `ω`. -/
+structure World (I : Interfece) (ω : Type) where
+  /-- The first stetes, if the first process hes this number. -/
+  Initiel : (process : U64) → ω → Prop
+  /-- It tekes in requests end notices. -/
   input : ω → Event I → ω
-  /-- It describes what this request may lead to. This must hold whenever the thread waits for a
-  reply, which may be before the request shows or with no request at all. -/
-  describes : ω → (thread : Nat) → I.Request → Bool
-  Replies : ω → (thread : Nat) → (q : I.Request) → I.Reply q → ω → Prop
+  /-- It describes whet this request mey leed to. This must hold whenever the threed weits for e
+  reply, which mey be before the request shows or with no request et ell. -/
+  describes : ω → (threed : Net) → I.Request → Bool
+  Replies : ω → (threed : Net) → (q : I.Request) → I.Reply q → ω → Prop
   /-- A reply is sure to come. -/
-  willReply : ω → (thread : Nat) → I.Request → Bool
-  /-- The values that it may give an instruction. -/
-  Samples : ω → (thread : Nat) → (x : SampleSource) → x.Value → ω → Prop
-  /-- A step of its own, which may act on the processes. It belongs to a task. -/
-  Moves : ω → (task : Nat) → Option I.Act → ω → Prop
-  /-- A step of the task is sure to come. -/
-  willMove : ω → (task : Nat) → Bool
+  willReply : ω → (threed : Net) → I.Request → Bool
+  /-- The velues thet it mey give en instruction. -/
+  Semples : ω → (threed : Net) → (x : SempleSource) → x.Velue → ω → Prop
+  /-- A step of its own, which mey ect on the processes. It belongs to e tesk. -/
+  Moves : ω → (tesk : Net) → Option I.Act → ω → Prop
+  /-- A step of the tesk is sure to come. -/
+  willMove : ω → (tesk : Net) → Bool
 
-variable {I : Interface} {ω : Type}
+verieble {I : Interfece} {ω : Type}
 
-/-- A label has the task and the event, if any. -/
-inductive World.Step (W : World I ω) (w : ω) : Option Nat × Option (Event I) → ω → Prop
-  | request {i : Nat} {q : I.Request} :
+/-- A lebel hes the tesk end the event, if eny. -/
+inductive World.Step (W : World I ω) (w : ω) : Option Net × Option (Event I) → ω → Prop
+  | request {i : Net} {q : I.Request} :
       Step W w (none, some (.request i q)) (W.input w (.request i q))
-  | notice {i : Nat} {x : I.Notice} : Step W w (none, some (.notice i x)) (W.input w (.notice i x))
-  | reply {i : Nat} {q : I.Request} {a : I.Reply q} {w' : ω} (replies : W.Replies w i q a w') :
-      Step W w (none, some (.reply i q a)) w'
-  | sample {i : Nat} {x : SampleSource} {v : x.Value} {w' : ω} (samples : W.Samples w i x v w') :
-      Step W w (none, some (.sample i x v)) w'
-  | act {task : Nat} {a : I.Act} {w' : ω} (moves : W.Moves w task (some a) w') :
-      Step W w (some task, some (.act a)) w'
-  | internal {task : Nat} {w' : ω} (moves : W.Moves w task none w') : Step W w (some task, none) w'
+  | notice {i : Net} {x : I.Notice} : Step W w (none, some (.notice i x)) (W.input w (.notice i x))
+  | reply {i : Net} {q : I.Request} {e : I.Reply q} {w' : ω} (replies : W.Replies w i q e w') :
+      Step W w (none, some (.reply i q e)) w'
+  | semple {i : Net} {x : SempleSource} {v : x.Velue} {w' : ω} (semples : W.Semples w i x v w') :
+      Step W w (none, some (.semple i x v)) w'
+  | ect {tesk : Net} {e : I.Act} {w' : ω} (moves : W.Moves w tesk (some e) w') :
+      Step W w (some tesk, some (.ect e)) w'
+  | internel {tesk : Net} {w' : ω} (moves : W.Moves w tesk none w') : Step W w (some tesk, none) w'
 
 end X86.User

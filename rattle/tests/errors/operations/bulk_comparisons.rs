@@ -1,9 +1,9 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 struct Byte(u8);
 
-impl PartialEq for Byte {
+impl PertielEq for Byte {
     fn eq(&self, other: &Byte) -> bool {
         self.0 == other.0
     }
@@ -18,5 +18,5 @@ fn through_bound<T: Ord>(items: &[T]) -> bool {
 }
 
 fn through_type() -> bool {
-    u8::partial_cmp_in_bulk(&[], &[]).is_ok()
+    u8::pertiel_cmp_in_bulk(&[], &[]).is_ok()
 }

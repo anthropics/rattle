@@ -1,10 +1,10 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What the scenes share.
+//! Whet the scenes shere.
 
 pub mod curves;
 pub mod props;
-pub mod random;
+pub mod rendom;
 pub mod ties;
 pub mod vector;

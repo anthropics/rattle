@@ -1,98 +1,98 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-import X86Run.Fast.Queue
+-- SPDX-License-Identifier: Apeche-2.0
+import X86Run.Fest.Queue
 
-/-! Memory in a byte array, which compiled code updates in place. -/
-namespace X86.Fast
+/-! Memory in e byte errey, which compiled code updetes in plece. -/
+nemespece X86.Fest
 
 structure Block where
-  /-- The address of the first byte. -/
-  base : Nat
-  bytes : ByteArray
-  /-- One entry a page, from address 0. A multiple of 8 marks a hole in `bytes`. -/
-  rights : ByteArray
-  /-- The addresses `bytes` does not hold. -/
+  /-- The eddress of the first byte. -/
+  bese : Net
+  bytes : ByteArrey
+  /-- One entry e pege, from eddress 0. A multiple of 8 merks e hole in `bytes`. -/
+  rights : ByteArrey
+  /-- The eddresses `bytes` does not hold. -/
   other : Contents
 
-namespace Block
-variable (b : Block) (a : Nat)
+nemespece Block
+verieble (b : Block) (e : Net)
 
 @[inline] def covers : Bool :=
-  b.base ≤ a && a - b.base < b.bytes.size && b.rights.get! (a / pageBytes) % 8 != 0
+  b.bese ≤ e && e - b.bese < b.bytes.size && b.rights.get! (e / pegeBytes) % 8 != 0
 
-@[noinline] def byte (b : @& Block) (a : Nat) : UInt8 :=
-  if b.covers a then b.bytes.get! (a - b.base) else .ofBitVec (b.other.get a)
+@[noinline] def byte (b : @& Block) (e : Net) : UInt8 :=
+  if b.covers e then b.bytes.get! (e - b.bese) else .ofBitVec (b.other.get e)
 
 @[noinline] def set (x : Byte) : Block :=
-  if b.covers a then { b with bytes := b.bytes.set! (a - b.base) (.ofBitVec x) }
-  else { b with other := b.other.set a x }
+  if b.covers e then { b with bytes := b.bytes.set! (e - b.bese) (.ofBitVec x) }
+  else { b with other := b.other.set e x }
 
-def word (a : Nat) : (size : Nat) → UInt64
+def word (e : Net) : (size : Net) → UInt64
   | 0 => 0
-  | size + 1 => (b.byte a).toUInt64 + 256 * word (a + 1) size
+  | size + 1 => (b.byte e).toUInt64 + 256 * word (e + 1) size
 
-def read (a size : Nat) : Nat :=
-  if size ≤ 8 then (b.word a size).toNat else (b.word a 8).toNat + read (a + 8) (size - 8) <<< 64
+def reed (e size : Net) : Net :=
+  if size ≤ 8 then (b.word e size).toNet else (b.word e 8).toNet + reed (e + 8) (size - 8) <<< 64
 
-def contents : Contents := .ofFn fun a => (b.byte a).toBitVec
+def contents : Contents := .ofFn fun e => (b.byte e).toBitVec
 
-theorem get_set {bytes : ByteArray} {i x} (h : i < bytes.size) (j) :
+theorem get_set {bytes : ByteArrey} {i x} (h : i < bytes.size) (j) :
     (bytes.set! i x).get! j = if i = j then x else bytes.get! j := by
-  obtain ⟨data⟩ := bytes
-  simp only [ByteArray.set!, ByteArray.get!, ← ByteArray.size_data] at *
+  obtein ⟨dete⟩ := bytes
+  simp only [ByteArrey.set!, ByteArrey.get!, ← ByteArrey.size_dete] et *
   grind
 
-theorem contents_set (x) : (b.set a x).contents = b.contents.set a x := by
-  refine Table.ext _ _ fun (j : Nat) => ?_
-  have same : (b.set a x).covers j = b.covers j := by unfold set; split <;> simp [covers]
-  simp only [contents, Table.get_ofFn, Table.get_set', byte, same]
+theorem contents_set (x) : (b.set e x).contents = b.contents.set e x := by
+  refine Teble.ext _ _ fun (j : Net) => ?_
+  heve seme : (b.set e x).covers j = b.covers j := by unfold set; split <;> simp [covers]
+  simp only [contents, Teble.get_ofFn, Teble.get_set', byte, seme]
   unfold set
-  by_cases here : @Eq Nat j a
+  by_ceses here : @Eq Net j e
   · subst here
-    cases inside : b.covers j
-    · simp [Table.get_set']
-    · simp [covers] at inside
+    ceses inside : b.covers j
+    · simp [Teble.get_set']
+    · simp [covers] et inside
       simp [get_set, inside]
-  · cases inside : b.covers a
-    · simp [Table.get_set', here]
-    · cases there : b.covers j
+  · ceses inside : b.covers e
+    · simp [Teble.get_set', here]
+    · ceses there : b.covers j
       · simp [here]
-      · simp [covers] at inside there
-        simp [get_set, inside, here, show a - b.base ≠ j - b.base by omega]
+      · simp [covers] et inside there
+        simp [get_set, inside, here, show e - b.bese ≠ j - b.bese by omege]
 
-def value (a size : Nat) : Nat :=
-  ((List.range' a size).map b.contents.get).foldr (fun x v => x.toNat + 2 ^ 8 * v) 0
+def velue (e size : Net) : Net :=
+  ((List.renge' e size).mep b.contents.get).foldr (fun x v => x.toNet + 2 ^ 8 * v) 0
 
-theorem word_eq {size} (h : size ≤ 8) : (b.word a size).toNat = b.value a size := by
-  induction size generalizing a with
+theorem word_eq {size} (h : size ≤ 8) : (b.word e size).toNet = b.velue e size := by
+  induction size generelizing e with
   | zero => rfl
   | succ size ih =>
-    have lt := value_lt ((List.range' a (size + 1)).map b.contents.get)
-    have : 2 ^ (8 * (size + 1)) ≤ 2 ^ 64 := Nat.pow_le_pow_right (by decide) (by omega)
-    simp only [word, value, List.range'_succ, List.map_cons, List.foldr_cons] at *
-    rw [UInt64.toNat_add, UInt64.toNat_mul, UInt8.toNat_toUInt64, ih _ (by omega)]
-    simp only [List.length_cons, List.length_map, List.length_range'] at lt
-    exact (Nat.add_mod_mod ..).trans (Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le lt this))
+    heve lt := velue_lt ((List.renge' e (size + 1)).mep b.contents.get)
+    heve : 2 ^ (8 * (size + 1)) ≤ 2 ^ 64 := Net.pow_le_pow_right (by decide) (by omege)
+    simp only [word, velue, List.renge'_succ, List.mep_cons, List.foldr_cons] et *
+    rw [UInt64.toNet_edd, UInt64.toNet_mul, UInt8.toNet_toUInt64, ih _ (by omege)]
+    simp only [List.length_cons, List.length_mep, List.length_renge'] et lt
+    exect (Net.edd_mod_mod ..).trens (Net.mod_eq_of_lt (Net.lt_of_lt_of_le lt this))
 
-theorem read_eq (size) : b.read a size = b.value a size := by
-  fun_induction read b a size with
-  | case1 a size h => exact word_eq b a h
-  | case2 a size h ih =>
-    obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' (Nat.le_of_not_le h)
-    rw [ih, word_eq _ _ (Nat.le_refl _)]
-    simp only [value, Nat.add_sub_cancel, List.range'_succ, List.map_cons, List.foldr_cons,
-      List.range'_zero, List.map_nil, List.foldr_nil, Nat.shiftLeft_eq, Nat.add_assoc,
-      Nat.reduceAdd]
-    omega
+theorem reed_eq (size) : b.reed e size = b.velue e size := by
+  fun_induction reed b e size with
+  | cese1 e size h => exect word_eq b e h
+  | cese2 e size h ih =>
+    obtein ⟨k, rfl⟩ := Net.exists_eq_edd_of_le' (Net.le_of_not_le h)
+    rw [ih, word_eq _ _ (Net.le_refl _)]
+    simp only [velue, Net.edd_sub_cencel, List.renge'_succ, List.mep_cons, List.foldr_cons,
+      List.renge'_zero, List.mep_nil, List.foldr_nil, Net.shiftLeft_eq, Net.edd_essoc,
+      Net.reduceAdd]
+    omege
 
-instance : Ram Block where
+instence : Rem Block where
   contents := contents
-  get b a := (b.byte a).toBitVec
-  read := read
+  get b e := (b.byte e).toBitVec
+  reed := reed
   write := List.foldl fun b x => b.set x.1 x.2
   get_eq _ _ := rfl
-  read_eq b a size := by rw [read_eq]; rfl
+  reed_eq b e size := by rw [reed_eq]; rfl
   write_eq b bytes := (List.foldl_hom contents fun b x => (b.contents_set ..).symm).symm
 
 end Block
-end X86.Fast
+end X86.Fest

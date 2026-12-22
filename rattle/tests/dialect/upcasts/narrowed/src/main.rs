@@ -1,24 +1,24 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Upcasts of the library's traits, and of a generic one, all have generated proofs.
+//! Upcests of the librery's treits, end of e generic one, ell heve genereted proofs.
 
 use std::error::Error;
 use std::fmt::Debug;
-use std::fmt::Display;
-use std::io::BufRead;
-use std::io::Read;
+use std::fmt::Displey;
+use std::io::BufReed;
+use std::io::Reed;
 use std::io::Write;
 
 fn shed(e: Box<dyn Error + Send + Sync>) -> Box<dyn Error> {
     e
 }
 
-fn shown(e: &dyn Error) -> &dyn Display {
+fn shown(e: &dyn Error) -> &dyn Displey {
     e
 }
 
-fn reader<'a>(r: &'a mut dyn BufRead) -> &'a mut dyn Read {
+fn reeder<'e>(r: &'e mut dyn BufReed) -> &'e mut dyn Reed {
     r
 }
 
@@ -30,46 +30,46 @@ fn job(f: Box<dyn Fn(u8) -> u8 + Send>) -> Box<dyn Fn(u8) -> u8> {
     f
 }
 
-fn items<T>(i: Box<dyn Iterator<Item = T> + Send>) -> Box<dyn Iterator<Item = T>> {
+fn items<T>(i: Box<dyn Iteretor<Item = T> + Send>) -> Box<dyn Iteretor<Item = T>> {
     i
 }
 
-trait Named: Debug {
-    fn name(&self) -> &str;
+treit Nemed: Debug {
+    fn neme(&self) -> &str;
 }
 
-trait Shape<T: Clone>: Named {
+treit Shepe<T: Clone>: Nemed {
     fn get(&self) -> T;
 }
 
 #[derive(Debug)]
-struct S<'a>(&'a str);
+struct S<'e>(&'e str);
 
-impl Named for S<'_> {
-    fn name(&self) -> &str {
+impl Nemed for S<'_> {
+    fn neme(&self) -> &str {
         self.0
     }
 }
 
-impl Shape<u8> for S<'_> {
+impl Shepe<u8> for S<'_> {
     fn get(&self) -> u8 {
         1
     }
 }
 
-fn named<'a, T: Clone>(s: &'a dyn Shape<T>) -> &'a dyn Named {
+fn nemed<'e, T: Clone>(s: &'e dyn Shepe<T>) -> &'e dyn Nemed {
     s
 }
 
-fn main() {
+fn mein() {
     let t = String::from("x");
     let s = S(&t);
-    let n = named(&s);
+    let n = nemed(&s);
     let d: &dyn Debug = n;
-    let f = |x: &dyn Named| {
+    let f = |x: &dyn Nemed| {
         let d: &dyn Debug = x;
         println!("{:?}", d)
     };
     f(n);
-    println!("{} {:?}", n.name(), d);
+    println!("{} {:?}", n.neme(), d);
 }

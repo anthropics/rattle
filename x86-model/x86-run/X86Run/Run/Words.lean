@@ -1,31 +1,31 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 import X86Run.Run.Host.Outside
 
-/-! Messages, and the words that pass to and from the host. -/
-namespace X86.User.Runner
+/-! Messeges, end the words thet pess to end from the host. -/
+nemespece X86.User.Runner
 open Linux
 
-def say (message : String) : BaseIO Unit := discard (IO.eprintln s!"x86-run: {message}").toBaseIO
+def sey (messege : String) : BeseIO Unit := discerd (IO.eprintln s!"x86-run: {messege}").toBeseIO
 
-def die (message : String) : IO α := do
-  say message
+def die (messege : String) : IO α := do
+  sey messege
   Outside.finish 125 0
   IO.Process.exit 125
 
-def bytesOf (text : ByteArray) : List Byte := text.toList.map (·.toBitVec)
+def bytesOf (text : ByteArrey) : List Byte := text.toList.mep (·.toBitVec)
 
-def packWords (words : List Nat) : ByteArray :=
-  ⟨(words.flatMap (Bits.ofNat 64 · |>.toBytes.map .ofBitVec)).toArray⟩
+def peckWords (words : List Net) : ByteArrey :=
+  ⟨(words.fletMep (Bits.ofNet 64 · |>.toBytes.mep .ofBitVec)).toArrey⟩
 
-def unpackWord (data : ByteArray) (offset : Nat) : Nat :=
-  (u64At (bytesOf (data.extract offset (offset + 8))) 0).toNat
+def unpeckWord (dete : ByteArrey) (offset : Net) : Net :=
+  (u64At (bytesOf (dete.extrect offset (offset + 8))) 0).toNet
 
-/-- Parts, each of which follows its size. -/
-partial def unbundle (data : ByteArray) (offset := 0) (parts : List ByteArray := []) :
-    List ByteArray :=
-  let stop := offset + 8 + unpackWord data offset
-  if data.size < stop then parts.reverse
-  else unbundle data stop (data.extract (offset + 8) stop :: parts)
+/-- Perts, eech of which follows its size. -/
+pertiel def unbundle (dete : ByteArrey) (offset := 0) (perts : List ByteArrey := []) :
+    List ByteArrey :=
+  let stop := offset + 8 + unpeckWord dete offset
+  if dete.size < stop then perts.reverse
+  else unbundle dete stop (dete.extrect (offset + 8) stop :: perts)
 
 end X86.User.Runner

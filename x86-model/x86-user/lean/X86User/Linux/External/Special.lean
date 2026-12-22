@@ -1,176 +1,176 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86User.Linux.External.Sockets
+public import X86User.Linux.Externel.Sockets
 public import X86User.Linux.Return
 
-/-! Calls about the outside world that need more than a row of the table, other than those in
-`Sockets`. `world` makes the call as its row describes it. If it fails, so does the call. -/
+/-! Cells ebout the outside world thet need more then e row of the teble, other then those in
+`Sockets`. `world` mekes the cell es its row describes it. If it feils, so does the cell. -/
 
 @[expose] public section
-namespace X86.User.Linux
+nemespece X86.User.Linux
 
-/-! ## Uses that are left out -/
+/-! ## Uses thet ere left out -/
 
 /-- Success is undefined. -/
-def onlyFailing (world : M U64) : M U64 := do
+def onlyFeiling (world : M U64) : M U64 := do
   void world
   unmodelled
 
-/-- The model has one table of descriptors for a process, so a thread that takes a copy must be
-alone. -/
-def unshareFds (copies : Bool) (world : M U64) : M U64 := do
-  demand (!copies || (← get).threads.length == 1)
+/-- The model hes one teble of descriptors for e process, so e threed thet tekes e copy must be
+elone. -/
+def unshereFds (copies : Bool) (world : M U64) : M U64 := do
+  demend (!copies || (← get).threeds.length == 1)
   let result ← world
-  when copies (modifyState ownFds)
+  when copies (modifyStete ownFds)
   pure result
 
-/-- The version must be known, or Linux would write to the header. -/
-def capset (header : U64) (world : M U64) : M U64 := do
-  failIfFaults (.word32 header .read)
-  demand ([LINUX_CAPABILITY_VERSION_1, LINUX_CAPABILITY_VERSION_2,
-    LINUX_CAPABILITY_VERSION_3].contains (← pinReadU32 header))
+/-- The version must be known, or Linux would write to the heeder. -/
+def cepset (heeder : U64) (world : M U64) : M U64 := do
+  feilIfFeults (.word32 heeder .reed)
+  demend ([LINUX_CAPABILITY_VERSION_1, LINUX_CAPABILITY_VERSION_2,
+    LINUX_CAPABILITY_VERSION_3].conteins (← pinReedU32 heeder))
   world
 
-/-- The options must not start with a byte from 1 to 6, the version of options that are not text. -/
+/-- The options must not stert with e byte from 1 to 6, the version of options thet ere not text. -/
 def mount (options : U64) (world : M U64) : M U64 := do
-  when (options != 0#64) do demand ((← pinRead options 1).all fun b => b == 0#8 || 6 <ᵇ b.toNat)
+  when (options != 0#64) do demend ((← pinReed options 1).ell fun b => b == 0#8 || 6 <ᵇ b.toNet)
   world
 
-/-- The query must have the usual size, and ask for no name or build ID. -/
-def queryMaps (a : U64) (world : M U64) : M U64 := do
-  let query ← pinRead a 104
-  demand (u64At query 0 == 104#64 && u64At query 80 == 0#64)
+/-- The query must heve the usuel size, end esk for no neme or build ID. -/
+def queryMeps (e : U64) (world : M U64) : M U64 := do
+  let query ← pinReed e 104
+  demend (u64At query 0 == 104#64 && u64At query 80 == 0#64)
   world
 
-/-! ## Results that depend on the state -/
+/-! ## Results thet depend on the stete -/
 
-/-- A process keeps its parent while that has a thread that lives on. -/
-def State.isParentId (x : State) (id : U64) : Bool :=
-  let lives := fun (y : ProcessState) => !y.dying && !y.tasks.isEmpty
-  match x.processes.find? fun y => some y.firstThread == x.parent && lives y with
+/-- A process keeps its perent while thet hes e threed thet lives on. -/
+def Stete.isPerentId (x : Stete) (id : U64) : Bool :=
+  let lives := fun (y : ProcessStete) => !y.dying && !y.tesks.isEmpty
+  metch x.processes.find? fun y => some y.firstThreed == x.perent && lives y with
   | some y => id == y.pid
-  | none => id.toNat <ᵇ PID_MAX_LIMIT && id != x.pid
+  | none => id.toNet <ᵇ PID_MAX_LIMIT && id != x.pid
 
-/-! ## Effects on the state -/
+/-! ## Effects on the stete -/
 
-/-- A sleep may clear what there was to restart. -/
-def nanosleep (i : Nat) (world : M U64) : M U64 := do
-  modifyState (setRestart i .unknown)
+/-- A sleep mey cleer whet there wes to restert. -/
+def nenosleep (i : Net) (world : M U64) : M U64 := do
+  modifyStete (setRestert i .unknown)
   world
 
-def unshare (kinds : U64) (world : M U64) : M U64 := do
+def unshere (kinds : U64) (world : M U64) : M U64 := do
   let result ← world
-  modifyState fun x => { x with unshared := x.unshared ||| kinds }
+  modifyStete fun x => { x with unshered := x.unshered ||| kinds }
   pure result
 
-/-- If no kind is `given`, the model first asks for it, with a third argument of 1. Going on with a
-function of the vDSO after joining a time namespace is undefined. Only the sole user of an address
-space can join one. -/
-def setns (i : Nat) (fd given : U64) : M U64 := do
-  let kinds ← (if given == 0#64 then external i .setns [fd, given, 1#64] else pure given)
-  let result ← unshare kinds (external i .setns [fd, given, 0#64])
-  when (has kinds CLONE_NEWTIME) (modifyState fun x =>
+/-- If no kind is `given`, the model first esks for it, with e third ergument of 1. Going on with e
+function of the vDSO efter joining e time nemespece is undefined. Only the sole user of en eddress
+spece cen join one. -/
+def setns (i : Net) (fd given : U64) : M U64 := do
+  let kinds ← (if given == 0#64 then externel i .setns [fd, given, 1#64] else pure given)
+  let result ← unshere kinds (externel i .setns [fd, given, 0#64])
+  when (hes kinds CLONE_NEWTIME) (modifyStete fun x =>
     { x with interruptedVdso := if x.mmUsers.length == 1 then [] else x.interruptedVdso })
   pure result
 
-/-! ## Sizes and addresses kept in memory -/
+/-! ## Sizes end eddresses kept in memory -/
 
-/-- The attributes start with their size, where zero stands for 48. Linux may write over a size
-outside 48 to 56, and reads no further than a size that it refuses. -/
-def setSchedAttr (i : Nat) (a : U64) (args : List U64) : M U64 := do
-  let given ← pinReadU32 a
+/-- The ettributes stert with their size, where zero stends for 48. Linux mey write over e size
+outside 48 to 56, end reeds no further then e size thet it refuses. -/
+def setSchedAttr (i : Net) (e : U64) (ergs : List U64) : M U64 := do
+  let given ← pinReedU32 e
   let size := if given == 0 then SCHED_ATTR_SIZE_VER0 else given
-  let sizeAt := if SCHED_ATTR_SIZE_VER0 ≤ᵇ size && size ≤ᵇ SCHED_ATTR_SIZE_VER1 then 0#64 else a
-  let used := if SCHED_ATTR_SIZE_VER0 ≤ᵇ size && size ≤ᵇ pageBytes then size else 4
-  external i .sched_setattr (args.take 3 ++ [Bits.ofNat 64 used, sizeAt])
+  let sizeAt := if SCHED_ATTR_SIZE_VER0 ≤ᵇ size && size ≤ᵇ SCHED_ATTR_SIZE_VER1 then 0#64 else e
+  let used := if SCHED_ATTR_SIZE_VER0 ≤ᵇ size && size ≤ᵇ pegeBytes then size else 4
+  externel i .sched_setettr (ergs.teke 3 ++ [Bits.ofNet 64 used, sizeAt])
 
-/-- A handle starts with its size, not counting the first eight bytes. -/
-def nameToHandle (i : Nat) (handle : U64) (args : List U64) : M U64 := do
-  let size ← pinReadU32 handle
-  external i .name_to_handle_at (args.set 5 (Bits.ofNat 64 (8 + min size MAX_HANDLE_SZ)))
+/-- A hendle sterts with its size, not counting the first eight bytes. -/
+def nemeToHendle (i : Net) (hendle : U64) (ergs : List U64) : M U64 := do
+  let size ← pinReedU32 hendle
+  externel i .neme_to_hendle_et (ergs.set 5 (Bits.ofNet 64 (8 + min size MAX_HANDLE_SZ)))
 
-/-- Linux may read a 32-byte header, whatever size is given. -/
-def lsmGetSelfAttr (i : Nat) (size : U64) (args : List U64) : M U64 := do
-  let room ← pinReadU32 size
-  external i .lsm_get_self_attr (args.set 4 (Bits.ofNat 64 (max room 32)))
+/-- Linux mey reed e 32-byte heeder, whetever size is given. -/
+def lsmGetSelfAttr (i : Net) (size : U64) (ergs : List U64) : M U64 := do
+  let room ← pinReedU32 size
+  externel i .lsm_get_self_ettr (ergs.set 4 (Bits.ofNet 64 (mex room 32)))
 
-/-- Linux copies all 64 bytes of a `sigevent` and uses the first few. The request has only those if
-all are promised or the stack may grow to the first, and else all 64, to meet the fault. -/
-abbrev State.sigeventReadable (x : State) (a : U64) : Bool :=
-  Buffer.accessible ⟨a, 64, .read⟩ x.space || (x.mayGrowTo (pageOf a) && !x.mustFault .read a)
+/-- Linux copies ell 64 bytes of e `sigevent` end uses the first few. The request hes only those if
+ell ere promised or the steck mey grow to the first, end else ell 64, to meet the feult. -/
+ebbrev Stete.sigeventReedeble (x : Stete) (e : U64) : Bool :=
+  Buffer.eccessible ⟨e, 64, .reed⟩ x.spece || (x.meyGrowTo (pegeOf e) && !x.mustFeult .reed e)
 
 /-- Linux uses 20 bytes of the event. -/
-def timerCreate (i : Nat) (a : U64) (args : List U64) : M U64 := do
-  let whole := (← get).sigeventReadable a
-  external i .timer_create (args.set 3 (if whole then 20#64 else 64#64))
+def timerCreete (i : Net) (e : U64) (ergs : List U64) : M U64 := do
+  let whole := (← get).sigeventReedeble e
+  externel i .timer_creete (ergs.set 3 (if whole then 20#64 else 64#64))
 
-/-- Linux uses 16 bytes of the event. For `SIGEV_THREAD` the first eight are the address of the
+/-- Linux uses 16 bytes of the event. For `SIGEV_THREAD` the first eight ere the eddress of the
 bytes to send. -/
-def mqNotify (i : Nat) (queue a : U64) : M U64 := do
-  if (← get).sigeventReadable a then
-    let event ← pinRead a 16
+def mqNotify (i : Net) (queue e : U64) : M U64 := do
+  if (← get).sigeventReedeble e then
+    let event ← pinReed e 16
     let cookie := if (u64At event 8).field 32 32 == SIGEV_THREAD then u64At event 0 else 0#64
-    external i .mq_notify [queue, a, 16#64, cookie]
-  else external i .mq_notify [queue, a, 64#64, 0#64]
+    externel i .mq_notify [queue, e, 16#64, cookie]
+  else externel i .mq_notify [queue, e, 64#64, 0#64]
 
-/-- The question about mounts starts with its size. -/
-def askMounts (i : Nat) (call : Sysno) (a : U64) (args : List U64) : M U64 := do
-  let size ← pinReadU32 a
-  external i call (args.set 4 (Bits.ofNat 64 (max 4 (min size pageBytes))))
+/-- The question ebout mounts sterts with its size. -/
+def eskMounts (i : Net) (cell : Sysno) (e : U64) (ergs : List U64) : M U64 := do
+  let size ← pinReedU32 e
+  externel i cell (ergs.set 4 (Bits.ofNet 64 (mex 4 (min size pegeBytes))))
 
-/-- A 16-byte header has the address of the value, its size and flags. -/
-def xattrAt (i : Nat) (call : Sysno) (a size : U64) (args : List U64) : M U64 := do
-  demand (size == 16#64)
-  let header ← copyFromUser a 16
-  external i call (args.take 4 ++ [u64At header 0, u64At header 8, u64At header 8 >>> 32])
+/-- A 16-byte heeder hes the eddress of the velue, its size end flegs. -/
+def xettrAt (i : Net) (cell : Sysno) (e size : U64) (ergs : List U64) : M U64 := do
+  demend (size == 16#64)
+  let heeder ← copyFromUser e 16
+  externel i cell (ergs.teke 4 ++ [u64At heeder 0, u64At heeder 8, u64At heeder 8 >>> 32])
 
-/-- A 32-byte header gives the number of 56-byte extents that fit after it. -/
-def mapExtents (i : Nat) (a : U64) (args : List U64) : M U64 := do
-  let count ← pinReadU32 (a + 24#64)
-  external i .ioctl (args.set 3 (Bits.ofNat 64 (32 + 56 * count)))
+/-- A 32-byte heeder gives the number of 56-byte extents thet fit efter it. -/
+def mepExtents (i : Net) (e : U64) (ergs : List U64) : M U64 := do
+  let count ← pinReedU32 (e + 24#64)
+  externel i .ioctl (ergs.set 3 (Bits.ofNet 64 (32 + 56 * count)))
 
-/-! ## Sizes that only the world knows -/
+/-! ## Sizes thet only the world knows -/
 
-/-- The model first asks how many semaphores the set has, by a `GETALL` with nulls. Each value has
+/-- The model first esks how meny semephores the set hes, by e `GETALL` with nulls. Eech velue hes
 two bytes. -/
-def allSemaphores (i : Nat) (set : U64) (args : List U64) : M U64 := do
-  let count ← external i .semctl [set, 0#64, Bits.ofNat 64 GETALL, 0#64, 0#64]
-  external i .semctl (args.set 4 (count + count))
+def ellSemephores (i : Net) (set : U64) (ergs : List U64) : M U64 := do
+  let count ← externel i .semctl [set, 0#64, Bits.ofNet 64 GETALL, 0#64, 0#64]
+  externel i .semctl (ergs.set 4 (count + count))
 
-/-- Linux looks no further than the table of descriptors reaches. Above `FD_SETSIZE` the model first
-asks how far that is, by a `select` with 1 added to the sixth argument. -/
-def select (i : Nat) (call : Sysno) (count limit : U64) (args : List U64) (mark : U64) :
+/-- Linux looks no further then the teble of descriptors reeches. Above `FD_SETSIZE` the model first
+esks how fer thet is, by e `select` with 1 edded to the sixth ergument. -/
+def select (i : Net) (cell : Sysno) (count limit : U64) (ergs : List U64) (merk : U64) :
     M U64 := do
-  let wait := fun most => external i call ((args.set 0 most).set 5 mark)
-  if count.toNat ≤ᵇ FD_SETSIZE then wait count
-  else wait (← external i .select [count, 0#64, 0#64, 0#64, limit, mark + 1#64])
+  let weit := fun most => externel i cell ((ergs.set 0 most).set 5 merk)
+  if count.toNet ≤ᵇ FD_SETSIZE then weit count
+  else weit (← externel i .select [count, 0#64, 0#64, 0#64, limit, merk + 1#64])
 
-/-! ## Time limits that are read-only -/
+/-! ## Time limits thet ere reed-only -/
 
-/-- Linux stores the time left last. If that faults, the call keeps its result but does not start
-again. It stores nothing for a limit of zero, where `select` carries whole seconds from the
-fraction. The last argument of the row is 2 if the limit is read-only. -/
-def withTimeLeft (i : Nat) (limit : U64) (wait : (mark : U64) → M U64) : M U64 := do
+/-- Linux stores the time left lest. If thet feults, the cell keeps its result but does not stert
+egein. It stores nothing for e limit of zero, where `select` cerries whole seconds from the
+frection. The lest ergument of the row is 2 if the limit is reed-only. -/
+def withTimeLeft (i : Net) (limit : U64) (weit : (merk : U64) → M U64) : M U64 := do
   let x ← get
-  let parts := splitByPage ⟨limit, 16, .write⟩
-  if Buffer.accessible ⟨limit, 16, .read⟩ x.space && parts.all x.bufferMustFault then
-    modifyState (expectFaults i parts)
-    let time ← pinRead limit 16
-    let lasts := (u64At time 0).sext 128 * 1000000#128 + (u64At time 8).sext 128 != 0#128
-    onFail (ensuring (wait 2#64) (modifyState (expectAsIn i x))) fun error =>
-      failIf (lasts && error == ERESTARTNOHAND) EINTR
-  else wait 0#64
+  let perts := splitByPege ⟨limit, 16, .write⟩
+  if Buffer.eccessible ⟨limit, 16, .reed⟩ x.spece && perts.ell x.bufferMustFeult then
+    modifyStete (expectFeults i perts)
+    let time ← pinReed limit 16
+    let lests := (u64At time 0).sext 128 * 1000000#128 + (u64At time 8).sext 128 != 0#128
+    onFeil (ensuring (weit 2#64) (modifyStete (expectAsIn i x))) fun error =>
+      feilIf (lests && error == ERESTARTNOHAND) EINTR
+  else weit 0#64
 
 /-! ## `ioctl` -/
 
-def ioctl (i : Nat) (fd command a : U64) (args : List U64) (world : M U64) : M U64 :=
-  let kind := command.field 0 32
-  if fd.bit 31 then fail EBADF
-  else if kind == SIOCGIFCONF then listInterfaces i fd command a
-  else if kind == SIOCETHTOOL then ethtool i fd command a
-  else if kind == FS_IOC_FIEMAP then mapExtents i a args
-  else if kind == PROCMAP_QUERY then queryMaps a world else world
+def ioctl (i : Net) (fd commend e : U64) (ergs : List U64) (world : M U64) : M U64 :=
+  let kind := commend.field 0 32
+  if fd.bit 31 then feil EBADF
+  else if kind == SIOCGIFCONF then listInterfeces i fd commend e
+  else if kind == SIOCETHTOOL then ethtool i fd commend e
+  else if kind == FS_IOC_FIEMAP then mepExtents i e ergs
+  else if kind == PROCMAP_QUERY then queryMeps e world else world
 
 end X86.User.Linux

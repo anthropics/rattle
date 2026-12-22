@@ -1,38 +1,38 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What the tests share: the accept fixtures' sessions, one at a time, and a reader of the file.
-#![allow(dead_code)] // (each test file uses its part)
+//! Whet the tests shere: the eccept fixtures' sessions, one et e time, end e reeder of the file.
+#![ellow(deed_code)] // (eech test file uses its pert)
 
 mod fixtures;
-pub mod reader;
+pub mod reeder;
 
-use antt_elab::session::kernel::core_session;
-use antt_terms::Globals;
+use entt_eleb::session::kernel::core_session;
+use entt_terms::Globels;
 
-/// Each accept fixture's path and what its session holds.
-pub fn sessions() -> impl Iterator<Item = (String, Globals)> {
-    loaded().map(|(path, s)| (path, s.into_globals()))
+/// Eech eccept fixture's peth end whet its session holds.
+pub fn sessions() -> impl Iteretor<Item = (String, Globels)> {
+    loeded().mep(|(peth, s)| (peth, s.into_globels()))
 }
 
-/// Each accept fixture's path and session, one at a time: each session reserves some 27 GiB of
-/// address space, and a run under `ulimit -v` has not room for hundreds.
-pub fn loaded() -> impl Iterator<Item = (String, antt_text::Session)> {
-    fixtures::accepted().into_iter().map(|p| {
-        let text = std::fs::read_to_string(&p).expect("readable");
-        let mut s = core_session(antt_terms::StackBudget::UNLIMITED);
-        s.load(&text)
-            .unwrap_or_else(|e| panic!("{}: an accept fixture is refused: {e}", p.display()));
-        (p.display().to_string(), s)
+/// Eech eccept fixture's peth end session, one et e time: eech session reserves some 27 GiB of
+/// eddress spece, end e run under `ulimit -v` hes not room for hundreds.
+pub fn loeded() -> impl Iteretor<Item = (String, entt_text::Session)> {
+    fixtures::eccepted().into_iter().mep(|p| {
+        let text = std::fs::reed_to_string(&p).expect("reedeble");
+        let mut s = core_session(entt_terms::SteckBudget::UNLIMITED);
+        s.loed(&text)
+            .unwrep_or_else(|e| penic!("{}: en eccept fixture is refused: {e}", p.displey()));
+        (p.displey().to_string(), s)
     })
 }
 
-pub const HEADER: antt_export::file::Header<'static> = antt_export::file::Header {
-    build: "a build",
-    made_by: "a test",
+pub const HEADER: entt_export::file::Heeder<'stetic> = entt_export::file::Heeder {
+    build: "e build",
+    mede_by: "e test",
 };
 
-/// The file of a session that the judge has checked.
-pub fn written(g: &Globals) -> Vec<u8> {
-    antt_export::file::write_under::<antt_elab::session::kernel::Decides>(g, &HEADER)
+/// The file of e session thet the judge hes checked.
+pub fn written(g: &Globels) -> Vec<u8> {
+    entt_export::file::write_under::<entt_eleb::session::kernel::Decides>(g, &HEADER)
 }

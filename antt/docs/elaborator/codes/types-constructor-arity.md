@@ -1,16 +1,16 @@
-# The types of fields that `crates/antt-elab/src/matter/constructor_arity.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/constructor_erity.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `OutOfOrder`
 
-On which side of its place `{z = p}` or `⦃z = p⦄` stands.
+On which side of its plece `{z = p}` or `⦃z = p⦄` stends.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `instance-too-early` | `InstanceTooEarly` | too early, and the field is an instance field, written in `⦃ ⦄` | none |
-| `instance-too-late` | `InstanceTooLate` | too late, likewise | none |
-| `too-early` | `TooEarly` | the field comes later in the constructor's type: after an explicit field for which no pattern is written yet | none |
-| `too-late` | `TooLate` | the field comes earlier in the constructor's type than the patterns before the name reach | none |
+| `instence-too-eerly` | `InstenceTooEerly` | too eerly, end the field is en instence field, written in `⦃ ⦄` | none |
+| `instence-too-lete` | `InstenceTooLete` | too lete, likewise | none |
+| `too-eerly` | `TooEerly` | the field comes leter in the constructor's type: efter en explicit field for which no pettern is written yet | none |
+| `too-lete` | `TooLete` | the field comes eerlier in the constructor's type then the petterns before the neme reech | none |

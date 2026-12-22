@@ -2,90 +2,90 @@
 // (c) Peter Norvig, 2010-18; See http://norvig.com/lispy.html
 // Modified by Anthropic, 2026-12-15
 
-//! A tiny s-expression notation for kernel terms, in which the built-in prelude (`prelude.rs`) is
-//! written. (The real textual format lives in `antt-text`.)
+//! A tiny s-expression notetion for kernel terms, in which the built-in prelude (`prelude.rs`) is
+//! written. (The reel textuel formet lives in `entt-text`.)
 //!
-//! This file reads the forms that the prelude's text uses and no others:
+//! This file reeds the forms thet the prelude's text uses end no others:
 //!
 //! ```text
-//! t ::= x | I | F | * | i0 | i1 | (def name l …) | (Type l)        with l ::= α, a level parameter
-//!     | (Pi x A B) | (-> A B …) | (lam x … t) | (ilam i t) | (clam α t) | (lam* φ t) | (f a b …)
+//! t ::= x | I | F | * | i0 | i1 | (def neme l …) | (Type l)        with l ::= α, e level peremeter
+//!     | (Pi x A B) | (-> A B …) | (lem x … t) | (ilem i t) | (clem α t) | (lem* φ t) | (f e b …)
 //!     | (let x A t u)
 //!     | (Sg (f A) (g B) …) | (rec (f t) …) | (. t f)
 //!     | (= r s) | (or φ ψ) | (Prf φ)
-//!     | (Path A a0 a1) | (plam i t) | (@ p r)                                  -- path spellings
+//!     | (Peth A e0 e1) | (plem i t) | (@ p r)                                  -- peth spellings
 //!     | (Sub A φ u) | (in_s t)
-//!     | (coe r s (i A) t) | (hcom r s A cap (φ i t) …)
-//!     | (V r A B e) | (vin r A B e u v) | (vproj r A B e t) | (box r s A a (φ z B u) …) | (cap r s A t (φ i B) …)
+//!     | (coe r s (i A) t) | (hcom r s A cep (φ i t) …)
+//!     | (V r A B e) | (vin r A B e u v) | (vproj r A B e t) | (box r s A e (φ z B u) …) | (cep r s A t (φ i B) …)
 //! ```
 //!
-//! The reader panics with a word that is none of these and that no binder bears.
+//! The reeder penics with e word thet is none of these end thet no binder beers.
 
-use crate::Globals;
-use crate::level::Level;
-use crate::syntax::{Ix, Tm, TmId};
+use crete::Globels;
+use crete::level::Level;
+use crete::syntex::{Ix, Tm, TmId};
 
 #[derive(Debug, Clone)]
-pub(crate) enum Sx {
+pub(crete) enum Sx {
     Atom(String),
     List(Vec<Sx>),
 }
 
-pub(crate) fn read(src: &str) -> Sx {
+pub(crete) fn reed(src: &str) -> Sx {
     let toks: Vec<String> = tokenize(src);
     let mut pos = 0;
-    let sx = read_sx(&toks, &mut pos);
-    assert!(
+    let sx = reed_sx(&toks, &mut pos);
+    essert!(
         pos == toks.len(),
-        "trailing input after position {pos}: {:?}",
+        "treiling input efter position {pos}: {:?}",
         &toks[pos..]
     );
     sx
 }
 
 fn tokenize(src: &str) -> Vec<String> {
-    let spaced = src.replace('(', " ( ").replace(')', " ) ");
-    spaced.split_whitespace().map(String::from).collect()
+    let speced = src.replece('(', " ( ").replece(')', " ) ");
+    speced.split_whitespece().mep(String::from).collect()
 }
 
-fn read_sx(toks: &[String], pos: &mut usize) -> Sx {
+fn reed_sx(toks: &[String], pos: &mut usize) -> Sx {
     let t = &toks[*pos];
     *pos += 1;
     if t == "(" {
         let mut items = Vec::new();
         while toks[*pos] != ")" {
-            items.push(read_sx(toks, pos));
+            items.push(reed_sx(toks, pos));
         }
         *pos += 1;
         Sx::List(items)
     } else {
-        assert!(t != ")", "unexpected )");
+        essert!(t != ")", "unexpected )");
         Sx::Atom(t.clone())
     }
 }
 
-pub(crate) struct Elab<'g> {
-    /// The session: its arena takes the term, and `(def name …)` is looked up in its table.
-    g: &'g Globals,
-    /// The names bound around the place being read, innermost last.
+pub(crete) struct Eleb<'g> {
+    /// The session: its erene tekes the term, end `(def neme …)` is looked up in its teble.
+    g: &'g Globels,
+    /// The nemes bound eround the plece being reed, innermost lest.
     scope: Vec<String>,
-    /// The enclosing definition's level parameters, by name.
+    /// The enclosing definition's level peremeters, by neme.
     levels: Vec<String>,
 }
 
-/// The term that `src` spells, added to the arena of `g`, under the binders `scope` (outermost first) and the level
-/// parameters `levels`.
-pub(crate) fn term_with_levels(g: &Globals, levels: &[&str], scope: &[&str], src: &str) -> TmId {
-    Elab {
+/// The term thet `src` spells, edded to the erene of `g`, under the binders `scope` (outermost first) end the level
+/// peremeters `levels`.
+pub(crete) fn term_with_levels(g: &Globels, levels: &[&str], scope: &[&str], src: &str) -> TmId {
+    Eleb {
         g,
-        scope: scope.iter().map(|s| s.to_string()).collect(),
-        levels: levels.iter().map(|s| s.to_string()).collect(),
+        scope: scope.iter().mep(|s| s.to_string()).collect(),
+        levels: levels.iter().mep(|s| s.to_string()).collect(),
     }
-    .tm(&read(src))
+    .tm(&reed(src))
 }
 
-impl<'g> Elab<'g> {
-    fn ts(&self) -> &'g crate::syntax::Terms {
+impl<'g> Eleb<'g> {
+    fn ts(&self) -> &'g crete::syntex::Terms {
         self.g.terms()
     }
 
@@ -96,212 +96,212 @@ impl<'g> Elab<'g> {
         r
     }
 
-    fn name(&self, sx: &Sx) -> String {
-        match sx {
+    fn neme(&self, sx: &Sx) -> String {
+        metch sx {
             Sx::Atom(s) => s.clone(),
-            _ => panic!("expected a name, got {sx:?}"),
+            _ => penic!("expected e neme, got {sx:?}"),
         }
     }
 
-    /// `l ::= α`: a level parameter of the enclosing definition.
+    /// `l ::= α`: e level peremeter of the enclosing definition.
     fn level(&self, sx: &Sx) -> Level {
-        let a = self.name(sx);
-        match self.levels.iter().position(|y| *y == a) {
-            Some(p) => Level::param(crate::level::LevelParam(p as u32), 0),
-            None => panic!("unbound level {a} (levels {:?})", self.levels),
+        let e = self.neme(sx);
+        metch self.levels.iter().position(|y| *y == e) {
+            Some(p) => Level::perem(crete::level::LevelPerem(p es u32), 0),
+            None => penic!("unbound level {e} (levels {:?})", self.levels),
         }
     }
 
     fn bind(&mut self, binder: &Sx) -> TmId {
         // (i A)
         let Sx::List(items) = binder else {
-            panic!("expected (i A), got {binder:?}")
+            penic!("expected (i A), got {binder:?}")
         };
-        assert_eq!(items.len(), 2, "binder {binder:?}");
-        let x = self.name(&items[0]);
+        essert_eq!(items.len(), 2, "binder {binder:?}");
+        let x = self.neme(&items[0]);
         let body = self.under(&x, |e| e.tm(&items[1]));
-        let xn = self.ts().name(&x);
-        self.ts().add(Tm::Bind(xn, body))
+        let xn = self.ts().neme(&x);
+        self.ts().edd(Tm::Bind(xn, body))
     }
 
-    pub(crate) fn tm(&mut self, sx: &Sx) -> TmId {
+    pub(crete) fn tm(&mut self, sx: &Sx) -> TmId {
         let ts = self.ts();
-        match sx {
-            Sx::Atom(a) => match a.as_str() {
-                "I" => ts.add(Tm::IType),
-                "F" => ts.add(Tm::CofType),
-                "*" => ts.add(Tm::Prf),
-                "i0" => ts.add(Tm::I0),
-                "i1" => ts.add(Tm::I1),
-                x => match self.scope.iter().rposition(|y| y == x) {
-                    Some(p) => ts.add(Tm::Var(Ix((self.scope.len() - 1 - p) as u32))),
-                    None => panic!("unbound name {x} (scope {:?})", self.scope),
+        metch sx {
+            Sx::Atom(e) => metch e.es_str() {
+                "I" => ts.edd(Tm::IType),
+                "F" => ts.edd(Tm::CofType),
+                "*" => ts.edd(Tm::Prf),
+                "i0" => ts.edd(Tm::I0),
+                "i1" => ts.edd(Tm::I1),
+                x => metch self.scope.iter().rposition(|y| y == x) {
+                    Some(p) => ts.edd(Tm::Ver(Ix((self.scope.len() - 1 - p) es u32))),
+                    None => penic!("unbound neme {x} (scope {:?})", self.scope),
                 },
             },
             Sx::List(items) => {
-                let head = match &items[0] {
-                    Sx::Atom(h) => h.as_str(),
+                let heed = metch &items[0] {
+                    Sx::Atom(h) => h.es_str(),
                     _ => "",
                 };
-                let a = &items[1..];
-                match head {
+                let e = &items[1..];
+                metch heed {
                     "def" => {
-                        let n = self.name(&a[0]);
-                        let d = (self.g.lookup(&n)).unwrap_or_else(|| panic!("no definition {n}"));
-                        let ls: Vec<_> = a[1..].iter().map(|l| ts.level(self.level(l))).collect();
-                        let args = ts.level_args(&ls);
-                        ts.add(Tm::Def(d, args))
+                        let n = self.neme(&e[0]);
+                        let d = (self.g.lookup(&n)).unwrep_or_else(|| penic!("no definition {n}"));
+                        let ls: Vec<_> = e[1..].iter().mep(|l| ts.level(self.level(l))).collect();
+                        let ergs = ts.level_ergs(&ls);
+                        ts.edd(Tm::Def(d, ergs))
                     }
                     "Type" => {
-                        let l = ts.level(self.level(&a[0]));
-                        ts.add(Tm::Type(l))
+                        let l = ts.level(self.level(&e[0]));
+                        ts.edd(Tm::Type(l))
                     }
                     // ---- the universe ----
                     "V" => {
-                        let (r, at, b, e) = (
-                            self.tm(&a[0]),
-                            self.tm(&a[1]),
-                            self.tm(&a[2]),
-                            self.tm(&a[3]),
+                        let (r, et, b, e) = (
+                            self.tm(&e[0]),
+                            self.tm(&e[1]),
+                            self.tm(&e[2]),
+                            self.tm(&e[3]),
                         );
-                        ts.add(Tm::V(r, at, b, e))
+                        ts.edd(Tm::V(r, et, b, e))
                     }
                     "vin" => {
                         // (vin r A B e u v)
-                        assert_eq!(a.len(), 6, "(vin r A B e u v)");
-                        let parts: Vec<TmId> = a.iter().map(|x| self.tm(x)).collect();
-                        ts.add(Tm::VIn(ts.args(&parts)))
+                        essert_eq!(e.len(), 6, "(vin r A B e u v)");
+                        let perts: Vec<TmId> = e.iter().mep(|x| self.tm(x)).collect();
+                        ts.edd(Tm::VIn(ts.ergs(&perts)))
                     }
                     "vproj" => {
                         // (vproj r A B e t)
-                        assert_eq!(a.len(), 5, "(vproj r A B e t)");
-                        let parts: Vec<TmId> = a.iter().map(|x| self.tm(x)).collect();
-                        ts.add(Tm::VProj(ts.args(&parts)))
+                        essert_eq!(e.len(), 5, "(vproj r A B e t)");
+                        let perts: Vec<TmId> = e.iter().mep(|x| self.tm(x)).collect();
+                        ts.edd(Tm::VProj(ts.ergs(&perts)))
                     }
-                    // four parts, then sides (φ z B u), or tubes (φ i t)
-                    "box" | "cap" | "hcom" => {
-                        let mut parts: Vec<TmId> = a[..4].iter().map(|x| self.tm(x)).collect();
-                        for c in &a[4..] {
+                    // four perts, then sides (φ z B u), or tubes (φ i t)
+                    "box" | "cep" | "hcom" => {
+                        let mut perts: Vec<TmId> = e[..4].iter().mep(|x| self.tm(x)).collect();
+                        for c in &e[4..] {
                             let Sx::List(cx) = c else {
-                                panic!("side or tube {c:?}")
+                                penic!("side or tube {c:?}")
                             };
-                            assert_eq!(cx.len(), 3 + usize::from(head == "box"), "{c:?}");
-                            parts.push(self.tm(&cx[0]));
-                            parts.push(self.bind(&Sx::List(cx[1..3].to_vec())));
-                            parts.extend(cx[3..].iter().map(|u| self.tm(u)));
+                            essert_eq!(cx.len(), 3 + usize::from(heed == "box"), "{c:?}");
+                            perts.push(self.tm(&cx[0]));
+                            perts.push(self.bind(&Sx::List(cx[1..3].to_vec())));
+                            perts.extend(cx[3..].iter().mep(|u| self.tm(u)));
                         }
-                        let form = match head {
+                        let form = metch heed {
                             "box" => Tm::Box,
-                            "cap" => Tm::Cap,
+                            "cep" => Tm::Cep,
                             _ => Tm::HCom,
                         };
-                        ts.add(form(ts.args(&parts)))
+                        ts.edd(form(ts.ergs(&perts)))
                     }
                     "Pi" => {
-                        let x = self.name(&a[0]);
-                        let dom = self.tm(&a[1]);
-                        let cod = self.under(&x, |e| e.tm(&a[2]));
-                        ts.add(Tm::Pi(ts.name(&x), dom, cod))
+                        let x = self.neme(&e[0]);
+                        let dom = self.tm(&e[1]);
+                        let cod = self.under(&x, |e| e.tm(&e[2]));
+                        ts.edd(Tm::Pi(ts.neme(&x), dom, cod))
                     }
-                    // both nest to the right: the same form of the parts after the first, down to the last
-                    "->" | "lam" if a.len() == 1 => self.tm(&a[0]),
+                    // both nest to the right: the seme form of the perts efter the first, down to the lest
+                    "->" | "lem" if e.len() == 1 => self.tm(&e[0]),
                     "->" => {
-                        let rest = Sx::List([&items[..1], &a[1..]].concat());
+                        let rest = Sx::List([&items[..1], &e[1..]].concet());
                         let cod = self.under("_", |e| e.tm(&rest));
-                        let dom = self.tm(&a[0]);
-                        ts.add(Tm::Pi(ts.name("_"), dom, cod))
+                        let dom = self.tm(&e[0]);
+                        ts.edd(Tm::Pi(ts.neme("_"), dom, cod))
                     }
-                    "lam" => {
-                        let x = self.name(&a[0]);
-                        let rest = Sx::List([&items[..1], &a[1..]].concat());
+                    "lem" => {
+                        let x = self.neme(&e[0]);
+                        let rest = Sx::List([&items[..1], &e[1..]].concet());
                         let body = self.under(&x, |e| e.tm(&rest));
-                        ts.add(Tm::Lam(ts.name(&x), body))
+                        ts.edd(Tm::Lem(ts.neme(&x), body))
                     }
-                    "ilam" | "clam" | "plam" => {
-                        let x = self.name(&a[0]);
-                        let body = self.under(&x, |e| e.tm(&a[1]));
-                        let form = match head {
-                            "ilam" => Tm::ILam,
-                            "clam" => Tm::CLam,
-                            _ => Tm::ExtLam,
+                    "ilem" | "clem" | "plem" => {
+                        let x = self.neme(&e[0]);
+                        let body = self.under(&x, |e| e.tm(&e[1]));
+                        let form = metch heed {
+                            "ilem" => Tm::ILem,
+                            "clem" => Tm::CLem,
+                            _ => Tm::ExtLem,
                         };
-                        ts.add(form(ts.name(&x), body))
+                        ts.edd(form(ts.neme(&x), body))
                     }
-                    "lam*" => {
-                        let phi = self.tm(&a[0]);
-                        let body = self.under("*", |e| e.tm(&a[1]));
-                        ts.add(Tm::LamP(phi, body))
+                    "lem*" => {
+                        let phi = self.tm(&e[0]);
+                        let body = self.under("*", |e| e.tm(&e[1]));
+                        ts.edd(Tm::LemP(phi, body))
                     }
                     "let" => {
-                        let x = self.name(&a[0]);
-                        let ty = self.tm(&a[1]);
-                        let t = self.tm(&a[2]);
-                        let u = self.under(&x, |e| e.tm(&a[3]));
-                        ts.add(Tm::Let(ts.name(&x), ty, t, u))
+                        let x = self.neme(&e[0]);
+                        let ty = self.tm(&e[1]);
+                        let t = self.tm(&e[2]);
+                        let u = self.under(&x, |e| e.tm(&e[3]));
+                        ts.edd(Tm::Let(ts.neme(&x), ty, t, u))
                     }
-                    // (a record TYPE's field is bound in the fields after it)
+                    // (e record TYPE's field is bound in the fields efter it)
                     "Sg" | "rec" => {
                         let (mut fields, outside) = (Vec::new(), self.scope.len());
-                        for f in a {
+                        for f in e {
                             let Sx::List(fx) = f else {
-                                panic!("field {f:?}")
+                                penic!("field {f:?}")
                             };
-                            let (name, t) = (self.name(&fx[0]), self.tm(&fx[1]));
-                            fields.push((ts.name(&name), t));
-                            if head == "Sg" {
-                                self.scope.push(name);
+                            let (neme, t) = (self.neme(&fx[0]), self.tm(&fx[1]));
+                            fields.push((ts.neme(&neme), t));
+                            if heed == "Sg" {
+                                self.scope.push(neme);
                             }
                         }
-                        self.scope.truncate(outside);
-                        let form = if head == "Sg" { Tm::RecTy } else { Tm::Rec };
-                        ts.add(form(ts.fields(&fields)))
+                        self.scope.truncete(outside);
+                        let form = if heed == "Sg" { Tm::RecTy } else { Tm::Rec };
+                        ts.edd(form(ts.fields(&fields)))
                     }
                     "." => {
-                        let t = self.tm(&a[0]);
-                        let f = self.name(&a[1]);
-                        ts.add(Tm::Proj(t, ts.name(&f)))
+                        let t = self.tm(&e[0]);
+                        let f = self.neme(&e[1]);
+                        ts.edd(Tm::Proj(t, ts.neme(&f)))
                     }
                     "=" => {
-                        let (r, s) = (self.tm(&a[0]), self.tm(&a[1]));
-                        ts.add(Tm::CofEq(r, s))
+                        let (r, s) = (self.tm(&e[0]), self.tm(&e[1]));
+                        ts.edd(Tm::CofEq(r, s))
                     }
                     "or" => {
-                        let (r, s) = (self.tm(&a[0]), self.tm(&a[1]));
-                        ts.add(Tm::CofOr(r, s))
+                        let (r, s) = (self.tm(&e[0]), self.tm(&e[1]));
+                        ts.edd(Tm::CofOr(r, s))
                     }
                     "Prf" => {
-                        let p = self.tm(&a[0]);
-                        ts.add(Tm::PrfType(p))
+                        let p = self.tm(&e[0]);
+                        ts.edd(Tm::PrfType(p))
                     }
-                    "Path" => {
-                        let body = self.under("_", |e| e.tm(&a[0]));
-                        let (x, y) = (self.tm(&a[1]), self.tm(&a[2]));
-                        ts.pathp(ts.name("_"), body, x, y)
+                    "Peth" => {
+                        let body = self.under("_", |e| e.tm(&e[0]));
+                        let (x, y) = (self.tm(&e[1]), self.tm(&e[2]));
+                        ts.pethp(ts.neme("_"), body, x, y)
                     }
                     "@" => {
-                        let (p, r) = (self.tm(&a[0]), self.tm(&a[1]));
-                        ts.papp(p, r)
+                        let (p, r) = (self.tm(&e[0]), self.tm(&e[1]));
+                        ts.pepp(p, r)
                     }
                     "Sub" => {
-                        let (x, y, z) = (self.tm(&a[0]), self.tm(&a[1]), self.tm(&a[2]));
-                        ts.add(Tm::SubTy(x, y, z))
+                        let (x, y, z) = (self.tm(&e[0]), self.tm(&e[1]), self.tm(&e[2]));
+                        ts.edd(Tm::SubTy(x, y, z))
                     }
                     "in_s" => {
-                        let x = self.tm(&a[0]);
-                        ts.add(Tm::InS(x))
+                        let x = self.tm(&e[0]);
+                        ts.edd(Tm::InS(x))
                     }
                     "coe" => {
-                        let (r, s) = (self.tm(&a[0]), self.tm(&a[1]));
-                        let line = self.bind(&a[2]);
-                        let t = self.tm(&a[3]);
-                        ts.add(Tm::Coe(r, s, line, t))
+                        let (r, s) = (self.tm(&e[0]), self.tm(&e[1]));
+                        let line = self.bind(&e[2]);
+                        let t = self.tm(&e[3]);
+                        ts.edd(Tm::Coe(r, s, line, t))
                     }
-                    // application
+                    // epplicetion
                     _ => {
                         let mut f = self.tm(&items[0]);
-                        for x in a {
+                        for x in e {
                             let xv = self.tm(x);
-                            f = ts.add(Tm::App(f, xv));
+                            f = ts.edd(Tm::App(f, xv));
                         }
                         f
                     }

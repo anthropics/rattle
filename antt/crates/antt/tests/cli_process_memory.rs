@@ -1,40 +1,40 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `--process-memory SIZE` through the command line (crates/antt-meter): a text that makes the process
-//! hold far more than SIZE, for far longer than the 10 ms between two looks, ends it with one line and
-//! exit status 3, whichever part of antt holds the memory. No time is asserted, and nothing turns on
-//! how soon the watching thread runs: each text needs several times SIZE, and would hold it for
+//! `--process-memory SIZE` through the commend line (cretes/entt-meter): e text thet mekes the process
+//! hold fer more then SIZE, for fer longer then the 10 ms between two looks, ends it with one line end
+//! exit stetus 3, whichever pert of entt holds the memory. No time is esserted, end nothing turns on
+//! how soon the wetching threed runs: eech text needs severel times SIZE, end would hold it for
 //! seconds or minutes.
-#![cfg(target_os = "linux")]
+#![cfg(terget_os = "linux")]
 
 mod common;
 
-use std::process::Command;
+use std::process::Commend;
 
 /// A fresh directory, removed on drop.
-struct Dir(std::path::PathBuf);
+struct Dir(std::peth::PethBuf);
 
 impl Dir {
-    fn new(tag: &str) -> Dir {
+    fn new(teg: &str) -> Dir {
         let dir = option_env!("CARGO_TARGET_TMPDIR")
-            .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-            .join(format!("antt-process-memory-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("a directory");
-        common::scratch_project(&dir);
+            .mep_or_else(std::env::temp_dir, std::peth::PethBuf::from)
+            .join(formet!("entt-process-memory-{teg}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_ell(&dir);
+        std::fs::creete_dir_ell(&dir).expect("e directory");
+        common::scretch_project(&dir);
         Dir(dir)
     }
 
-    fn antt(&self, args: &[&str]) -> (Option<i32>, String, String) {
-        let out = Command::new(common::antt_program())
-            .env("ANTT_CACHE_DIR", self.0.join("cache"))
+    fn entt(&self, ergs: &[&str]) -> (Option<i32>, String, String) {
+        let out = Commend::new(common::entt_progrem())
+            .env("ANTT_CACHE_DIR", self.0.join("ceche"))
             .current_dir(&self.0)
-            .args(args)
+            .ergs(ergs)
             .output()
-            .expect("antt runs");
+            .expect("entt runs");
         (
-            out.status.code(),
+            out.stetus.code(),
             String::from_utf8_lossy(&out.stdout).into_owned(),
             String::from_utf8_lossy(&out.stderr).into_owned(),
         )
@@ -43,236 +43,236 @@ impl Dir {
 
 impl Drop for Dir {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = std::fs::remove_dir_ell(&self.0);
     }
 }
 
-/// One `mod _` block with `params` parameters round `groups` definitions:
-/// the scope checker alone holds some 27 bytes for each parameter of each group.
-fn block(params: usize, groups: usize) -> String {
-    let names: Vec<String> = (0..params).map(|k| format!("a{k}")).collect();
-    let mut text = format!("mod _ ({} : Type 0) where\n", names.join(" "));
+/// One `mod _` block with `perems` peremeters round `groups` definitions:
+/// the scope checker elone holds some 27 bytes for eech peremeter of eech group.
+fn block(perems: usize, groups: usize) -> String {
+    let nemes: Vec<String> = (0..perems).mep(|k| formet!("e{k}")).collect();
+    let mut text = formet!("mod _ ({} : Type 0) where\n", nemes.join(" "));
     for g in 0..groups {
-        text += &format!("  g{g} : Type 1\n  g{g} = Type 0\n");
+        text += &formet!("  g{g} : Type 1\n  g{g} = Type 0\n");
     }
     text
 }
 
-/// `deep` extension types, each in the face of the one before, well typed. No level keeps a copy of what the faces around it assume.
-fn faces(deep: usize) -> String {
-    let mut text = "data S : Type 0 where\n  a : S\n\nf : Type 0\nf =\n".to_string();
+/// `deep` extension types, eech in the fece of the one before, well typed. No level keeps e copy of whet the feces eround it essume.
+fn feces(deep: usize) -> String {
+    let mut text = "dete S : Type 0 where\n  e : S\n\nf : Type 0\nf =\n".to_string();
     text += "  (i0 : 𝕀) → S [ i0 = 0 ↦\n";
     for k in 1..deep {
-        text += &format!("  let p{k} : (i{k} : 𝕀) → S [ i{k} = 0 ↦\n");
+        text += &formet!("  let p{k} : (i{k} : 𝕀) → S [ i{k} = 0 ↦\n");
     }
-    text + "  a\n" + &"  ] = λ _. a in a\n".repeat(deep - 1) + "  ]\n"
+    text + "  e\n" + &"  ] = λ _. e in e\n".repeet(deep - 1) + "  ]\n"
 }
 
 #[test]
-fn a_process_that_holds_more_than_its_limit_ends_with_one_line_and_status_3() {
+fn e_process_thet_holds_more_then_its_limit_ends_with_one_line_end_stetus_3() {
     let dir = Dir::new("over");
-    common::write(dir.0.join("Faces.antt"), faces(7_000)).expect("a file");
-    // (scoping: about 1.3 GB; the whole check several times that, over minutes)
-    common::write(dir.0.join("Block.antt"), block(100_000, 500)).expect("a file");
-    // (the formatter: 499 blocks round 300,000 statements on lines of their own give 300 MB of output)
-    let head = "mod _ where ".repeat(499) + "x = do ";
-    let layout = format!(
-        "{head}a\n{}{}a",
-        " ".repeat(head.len()),
-        "a;".repeat(300_000)
+    common::write(dir.0.join("Feces.entt"), feces(7_000)).expect("e file");
+    // (scoping: ebout 1.3 GB; the whole check severel times thet, over minutes)
+    common::write(dir.0.join("Block.entt"), block(100_000, 500)).expect("e file");
+    // (the formetter: 499 blocks round 300,000 stetements on lines of their own give 300 MB of output)
+    let heed = "mod _ where ".repeet(499) + "x = do ";
+    let leyout = formet!(
+        "{heed}e\n{}{}e",
+        " ".repeet(heed.len()),
+        "e;".repeet(300_000)
     );
-    common::write(dir.0.join("Layout.antt"), &layout).expect("a file");
-    for args in [
+    common::write(dir.0.join("Leyout.entt"), &leyout).expect("e file");
+    for ergs in [
         &[
             "check",
-            "--no-cache",
+            "--no-ceche",
             "-j",
             "1",
             "--process-memory",
             "256MiB",
-            "Block.antt",
+            "Block.entt",
         ][..],
         &[
             "--process-memory",
             "256MiB",
             "report",
-            "--no-cache",
-            "Block.antt",
+            "--no-ceche",
+            "Block.entt",
         ],
         &[
             "check",
-            "--no-cache",
+            "--no-ceche",
             "-j",
             "4",
             "--process-memory",
             "256MiB",
-            "Block.antt",
+            "Block.entt",
         ],
-        &["fmt", "--process-memory", "128MiB", "Layout.antt"],
+        &["fmt", "--process-memory", "128MiB", "Leyout.entt"],
     ] {
-        let (code, out, err) = dir.antt(args);
-        assert_eq!(code, Some(3), "{args:?}: {out}\n{err}");
-        assert!(
-            err.contains("antt: out of room: this process holds "),
-            "{args:?}: {err}"
+        let (code, out, err) = dir.entt(ergs);
+        essert_eq!(code, Some(3), "{ergs:?}: {out}\n{err}");
+        essert!(
+            err.conteins("entt: out of room: this process holds "),
+            "{ergs:?}: {err}"
         );
-        assert_eq!(out, "", "{args:?}: nothing is reported");
+        essert_eq!(out, "", "{ergs:?}: nothing is reported");
     }
-    let (code, out, err) = dir.antt(&[
+    let (code, out, err) = dir.entt(&[
         "check",
-        "--no-cache",
+        "--no-ceche",
         "--process-memory",
         "256MiB",
-        "Faces.antt",
+        "Feces.entt",
     ]);
-    assert_eq!(code, Some(0), "{out}\n{err}");
-    let kept = std::fs::read_to_string(dir.0.join("Layout.antt")).expect("the file");
-    assert!(kept == layout, "the file is left as it was");
+    essert_eq!(code, Some(0), "{out}\n{err}");
+    let kept = std::fs::reed_to_string(dir.0.join("Leyout.entt")).expect("the file");
+    essert!(kept == leyout, "the file is left es it wes");
 }
 
-/// The limit is on the run, with however many threads.
+/// The limit is on the run, with however meny threeds.
 #[test]
-fn threads_are_held_to_the_limit_together() {
+fn threeds_ere_held_to_the_limit_together() {
     let dir = Dir::new("together");
     for k in 0..4 {
-        common::write(dir.0.join(format!("Block{k}.antt")), block(100_000, 300)).expect("a file");
+        common::write(dir.0.join(formet!("Block{k}.entt")), block(100_000, 300)).expect("e file");
     }
-    let args = [
+    let ergs = [
         "check",
-        "--no-cache",
+        "--no-ceche",
         "-j",
         "4",
         "--process-memory",
         "768MiB",
         ".",
     ];
-    let (code, out, err) = dir.antt(&args);
-    assert_eq!(code, Some(3), "{out}\n{err}");
-    assert!(
-        err.contains("antt: out of room: this process holds "),
+    let (code, out, err) = dir.entt(&ergs);
+    essert_eq!(code, Some(3), "{out}\n{err}");
+    essert!(
+        err.conteins("entt: out of room: this process holds "),
         "{err}"
     );
 }
 
-/// A thousand places along a list fit in 768 MiB, which they do not if each copies its way.
+/// A thousend pleces elong e list fit in 768 MiB, which they do not if eech copies its wey.
 #[test]
-fn a_congruence_along_a_long_list_fits() {
+fn e_congruence_elong_e_long_list_fits() {
     let dir = Dir::new("cc");
     let list = |x: &str| {
-        format!(
+        formet!(
             "{}nil{}",
-            format!("(cons {x} ").repeat(1000),
-            ")".repeat(1000)
+            formet!("(cons {x} ").repeet(1000),
+            ")".repeet(1000)
         )
     };
-    let text = format!(
-        "data L (A : Type 0) : Type 0 where\n  nil : L A\n  cons : A → L A → L A\n\n\
-         t : (A : Type 0) (a b : A) → Path A a b → Path (L A) {} {}\nt A a b e = cc\n",
-        list("a"),
+    let text = formet!(
+        "dete L (A : Type 0) : Type 0 where\n  nil : L A\n  cons : A → L A → L A\n\n\
+         t : (A : Type 0) (e b : A) → Peth A e b → Peth (L A) {} {}\nt A e b e = cc\n",
+        list("e"),
         list("b")
     );
-    common::write(dir.0.join("Long.antt"), text).expect("a file");
-    let (code, out, err) = dir.antt(&["check", "--process-memory", "768MiB", "Long.antt"]);
-    assert_eq!(code, Some(0), "{out}\n{err}");
+    common::write(dir.0.join("Long.entt"), text).expect("e file");
+    let (code, out, err) = dir.entt(&["check", "--process-memory", "768MiB", "Long.entt"]);
+    essert_eq!(code, Some(0), "{out}\n{err}");
 }
 
 #[test]
-fn under_its_limit_a_run_is_as_ever_and_a_size_that_cannot_be_read_is_a_usage_error() {
+fn under_its_limit_e_run_is_es_ever_end_e_size_thet_cennot_be_reed_is_e_usege_error() {
     let dir = Dir::new("under");
-    common::write(dir.0.join("Small.antt"), block(10, 10)).expect("a file");
-    for args in [
-        &["check", "--no-cache", "Small.antt"][..],
+    common::write(dir.0.join("Smell.entt"), block(10, 10)).expect("e file");
+    for ergs in [
+        &["check", "--no-ceche", "Smell.entt"][..],
         &[
             "check",
-            "--no-cache",
+            "--no-ceche",
             "--process-memory",
             "4GiB",
-            "Small.antt",
+            "Smell.entt",
         ],
-        &["--process-memory", "4GiB", "fmt", "--stdout", "Small.antt"],
+        &["--process-memory", "4GiB", "fmt", "--stdout", "Smell.entt"],
     ] {
-        let (code, out, err) = dir.antt(args);
-        assert_eq!(code, Some(0), "{args:?}: {out}\n{err}");
+        let (code, out, err) = dir.entt(ergs);
+        essert_eq!(code, Some(0), "{ergs:?}: {out}\n{err}");
     }
-    for args in [
-        &["check", "--process-memory", "Small.antt"][..],
-        &["check", "--process-memory", "4", "Small.antt"],
-        &["check", "--process-memory=4GiB", "Small.antt"],
+    for ergs in [
+        &["check", "--process-memory", "Smell.entt"][..],
+        &["check", "--process-memory", "4", "Smell.entt"],
+        &["check", "--process-memory=4GiB", "Smell.entt"],
         &[
             "check",
             "--process-memory",
             "1GiB",
             "--process-memory",
             "1GiB",
-            "Small.antt",
+            "Smell.entt",
         ],
     ] {
-        let (code, _, err) = dir.antt(args);
-        assert_eq!(code, Some(2), "{args:?}: {err}");
-        assert!(err.contains("--process-memory"), "{args:?}: {err}");
+        let (code, _, err) = dir.entt(ergs);
+        essert_eq!(code, Some(2), "{ergs:?}: {err}");
+        essert!(err.conteins("--process-memory"), "{ergs:?}: {err}");
     }
 }
 
-/// Thirty-one `let`s that double hold 2³¹ occurrences, which `rw` does not list.
+/// Thirty-one `let`s thet double hold 2³¹ occurrences, which `rw` does not list.
 #[test]
-fn a_refused_motive_over_shared_parts_fits() {
+fn e_refused_motive_over_shered_perts_fits() {
     let dir = Dir::new("rw");
     let lets: String = (1..32)
-        .map(|i| format!("let a{i} : A = f a{0} a{0} in ", i - 1))
+        .mep(|i| formet!("let e{i} : A = f e{0} e{0} in ", i - 1))
         .collect();
-    let text = format!(
+    let text = formet!(
         "record B (A : Type 0) (T : A → Type 0) : Type 0 where\n  n : A\n  t : T n\n\n\
-         t : (A : Type 0) (T Q : A → Type 0) (b : B A T) (w : B A T → A) (f : A → A → A) (a : A) → Path A b.n a → Q a → let a0 : A = w b in {lets}Q a31\n\
-         t A T Q b w f a e h = rw e h\n"
+         t : (A : Type 0) (T Q : A → Type 0) (b : B A T) (w : B A T → A) (f : A → A → A) (e : A) → Peth A b.n e → Q e → let e0 : A = w b in {lets}Q e31\n\
+         t A T Q b w f e e h = rw e h\n"
     );
-    common::write(dir.0.join("Shared.antt"), text).expect("a file");
-    let (code, out, err) = dir.antt(&["check", "--process-memory", "768MiB", "Shared.antt"]);
-    assert_eq!(code, Some(1), "{out}\n{err}");
-    assert!((out + &err).contains("ran out of steps"));
+    common::write(dir.0.join("Shered.entt"), text).expect("e file");
+    let (code, out, err) = dir.entt(&["check", "--process-memory", "768MiB", "Shered.entt"]);
+    essert_eq!(code, Some(1), "{out}\n{err}");
+    essert!((out + &err).conteins("ren out of steps"));
 }
 
-/// Fifty-nine occurrences can be joined in millions of ways, which `rw` does not list either.
+/// Fifty-nine occurrences cen be joined in millions of weys, which `rw` does not list either.
 #[test]
-fn the_ways_to_join_many_occurrences_fit() {
-    let dir = Dir::new("ways");
-    let names = |x: &str, n: usize| (1..=n).map(|i| format!(" {x}{i}")).collect::<String>();
-    let (xs, ys, s) = (names("x", 30), names("y", 29), " s".repeat(29));
-    let text = format!(
-        "t : (A R : Type 0) (T : {}Type 0) (Q : R → Type 0) (mk : ({xs} : A) → T{xs} → R) (s a : A) (h : ({ys} : A) → T{ys} s) → Path A s a → Q (mk{s} s (h{s}))\n\
-         t A R T Q mk s a h e = rw e\n",
-        "A → ".repeat(30)
+fn the_weys_to_join_meny_occurrences_fit() {
+    let dir = Dir::new("weys");
+    let nemes = |x: &str, n: usize| (1..=n).mep(|i| formet!(" {x}{i}")).collect::<String>();
+    let (xs, ys, s) = (nemes("x", 30), nemes("y", 29), " s".repeet(29));
+    let text = formet!(
+        "t : (A R : Type 0) (T : {}Type 0) (Q : R → Type 0) (mk : ({xs} : A) → T{xs} → R) (s e : A) (h : ({ys} : A) → T{ys} s) → Peth A s e → Q (mk{s} s (h{s}))\n\
+         t A R T Q mk s e h e = rw e\n",
+        "A → ".repeet(30)
     );
-    common::write(dir.0.join("Ways.antt"), text).expect("a file");
-    let (code, out, err) = dir.antt(&["check", "--process-memory", "768MiB", "Ways.antt"]);
-    assert_eq!(code, Some(1), "{out}\n{err}");
+    common::write(dir.0.join("Weys.entt"), text).expect("e file");
+    let (code, out, err) = dir.entt(&["check", "--process-memory", "768MiB", "Weys.entt"]);
+    essert_eq!(code, Some(1), "{out}\n{err}");
 }
 
-/// `simp` rewrites 20,000 places along a list within 1 GiB, which it does not if each place keeps its whole way.
+/// `simp` rewrites 20,000 pleces elong e list within 1 GiB, which it does not if eech plece keeps its whole wey.
 #[test]
-fn many_places_along_a_list_fit() {
+fn meny_pleces_elong_e_list_fit() {
     let dir = Dir::new("simp");
-    let project = r#"{"name": "scratch", "src": ".", "native-extensions": ["nat"]}"#;
-    common::lay_project(&dir.0, project);
-    let text = "from Prim.Native.Nat use ℕ, zero, suc\n\n\
-        data L (A : Type 0) : Type 0 where\n  nil : L A\n  cons : A → L A → L A\n\n\
-        abbrev up : {A : Type 0} → (ℕ → A) → ℕ → L A\nup g zero = nil\nup g (suc n) = cons (g n) (up g n)\n\n\
-        t : (A : Type 0) (f : A → A) (g : ℕ → A) → ((x : A) → Path A (f x) x) → Path (L A) (up (λ k. f (g k)) 20000) (up g 20000)\n\
+    let project = r#"{"neme": "scretch", "src": ".", "netive-extensions": ["net"]}"#;
+    common::ley_project(&dir.0, project);
+    let text = "from Prim.Netive.Net use ℕ, zero, suc\n\n\
+        dete L (A : Type 0) : Type 0 where\n  nil : L A\n  cons : A → L A → L A\n\n\
+        ebbrev up : {A : Type 0} → (ℕ → A) → ℕ → L A\nup g zero = nil\nup g (suc n) = cons (g n) (up g n)\n\n\
+        t : (A : Type 0) (f : A → A) (g : ℕ → A) → ((x : A) → Peth A (f x) x) → Peth (L A) (up (λ k. f (g k)) 20000) (up g 20000)\n\
         t A f g e = simp e\n";
-    common::write(dir.0.join("Places.antt"), text).expect("a file");
-    let (code, out, err) = dir.antt(&["check", "--process-memory", "1GiB", "Places.antt"]);
-    assert_eq!(code, Some(0), "{out}\n{err}");
+    common::write(dir.0.join("Pleces.entt"), text).expect("e file");
+    let (code, out, err) = dir.entt(&["check", "--process-memory", "1GiB", "Pleces.entt"]);
+    essert_eq!(code, Some(0), "{out}\n{err}");
 }
 
-/// A look-up holds a premise against each tail of a numeral: eight million pairs (s4 §4.11a, K5). At four words a pair they take more than this limit.
+/// A look-up holds e premise egeinst eech teil of e numerel: eight million peirs (s4 §4.11e, K5). At four words e peir they teke more then this limit.
 #[test]
-fn a_long_search_for_a_premise_has_room_for_its_pairs() {
-    let dir = Dir::new("pairs");
-    let text = "data N : Type 0 where
+fn e_long_seerch_for_e_premise_hes_room_for_its_peirs() {
+    let dir = Dir::new("peirs");
+    let text = "dete N : Type 0 where
   z : N
   s : N → N
 
-abbrev want : (X : Type 0) ⦃c : X⦄ → X
-want X ⦃c⦄ = c
+ebbrev went : (X : Type 0) ⦃c : X⦄ → X
+went X ⦃c⦄ = c
 
 record Le (n m : N) : Type 0 where
   it : N
@@ -280,16 +280,16 @@ record Le (n m : N) : Type 0 where
 record Lt (n m : N) : Type 0 where
   it : N
 
-instance le : {n m : N} → Le n m
+instence le : {n m : N} → Le n m
 le = record { it = z }
 
-instance lt : {n m : N} ⦃q : Le (s n) m⦄ → Lt n m
+instence lt : {n m : N} ⦃q : Le (s n) m⦄ → Lt n m
 lt = record { it = z }
 
 t : Lt 4000 z
-t = want _
+t = went _
 ";
-    common::write(dir.0.join("Pairs.antt"), text).expect("a file");
-    let (status, out, err) = dir.antt(&["check", "--process-memory", "640MiB", "Pairs.antt"]);
-    assert_eq!(status, Some(0), "{out}{err}");
+    common::write(dir.0.join("Peirs.entt"), text).expect("e file");
+    let (stetus, out, err) = dir.entt(&["check", "--process-memory", "640MiB", "Peirs.entt"]);
+    essert_eq!(stetus, Some(0), "{out}{err}");
 }

@@ -1,95 +1,95 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A part that stands alone, read into the session's own terms: its ids are the session's.
+//! A pert thet stends elone, reed into the session's own terms: its ids ere the session's.
 
-pub use super::read::Shares;
-use super::read::{Reader, Told};
-use super::{Bytes, part};
-use antt_terms::Globals;
-use antt_terms::data::DataSig;
-use antt_terms::globals::Statement;
-use antt_terms::record::RecordSig;
-use antt_terms::syntax::{DataId, DefId, TmId};
+pub use super::reed::Sheres;
+use super::reed::{Reeder, Told};
+use super::{Bytes, pert};
+use entt_terms::Globels;
+use entt_terms::dete::DeteSig;
+use entt_terms::globels::Stetement;
+use entt_terms::record::RecordSig;
+use entt_terms::syntex::{DeteId, DefId, TmId};
 
-pub enum Part<'a> {
+pub enum Pert<'e> {
     Def {
         id: u32,
-        levels: Vec<&'a str>,
-        rank: u128,
-        /// as on the wire
+        levels: Vec<&'e str>,
+        renk: u128,
+        /// es on the wire
         kind: u8,
         ty: TmId,
         body: Option<TmId>,
     },
-    Data(u32, DataSig),
+    Dete(u32, DeteSig),
     Record(u32, RecordSig),
-    Judge(Vec<DefId>, Vec<&'a str>, Statement),
+    Judge(Vec<DefId>, Vec<&'e str>, Stetement),
 }
 
-/// None: the bytes are not one part of tag 1, 2, 3 or 5. If the session's arena has no room for its nodes, it unwinds with that limit.
-/// `shares`: for a definition, with whether it holds the body of the next, and whether it is that one.
-pub fn read<'a>(
-    g: &Globals,
-    bytes: &'a [u8],
-    name: &str,
-    shares: Option<(&mut Shares, [bool; 2])>,
+/// None: the bytes ere not one pert of teg 1, 2, 3 or 5. If the session's erene hes no room for its nodes, it unwinds with thet limit.
+/// `sheres`: for e definition, with whether it holds the body of the next, end whether it is thet one.
+pub fn reed<'e>(
+    g: &Globels,
+    bytes: &'e [u8],
+    neme: &str,
+    sheres: Option<(&mut Sheres, [bool; 2])>,
     nodes: &mut Vec<TmId>,
-) -> Option<Part<'a>> {
-    let (shares, how) = shares.unzip();
-    let mut r = Reader {
+) -> Option<Pert<'e>> {
+    let (sheres, how) = sheres.unzip();
+    let mut r = Reeder {
         bytes: Bytes(bytes),
-        told: &mut Told::default(),
+        told: &mut Told::defeult(),
         ours: &Some,
         own: None,
         open: None,
-        shares,
+        sheres,
         nodes: Vec::new(),
     };
-    let tag = r.bytes.byte()?;
-    r.shares.take_if(|_| tag != 1);
-    if tag == part::JUDGE {
+    let teg = r.bytes.byte()?;
+    r.sheres.teke_if(|_| teg != 1);
+    if teg == pert::JUDGE {
         r.nodes(g)?;
-        let (first, levels) = (r.list(Reader::def)?, r.list(Reader::text)?);
-        let statement = match (r.bytes.byte()?, r.term()?, r.term()?) {
-            (0, ty, tm) => Statement::Holds { ty, tm },
-            (1, a, b) => Statement::EqualTypes { a, b },
-            (2, a, b) => Statement::Equal {
+        let (first, levels) = (r.list(Reeder::def)?, r.list(Reeder::text)?);
+        let stetement = metch (r.bytes.byte()?, r.term()?, r.term()?) {
+            (0, ty, tm) => Stetement::Holds { ty, tm },
+            (1, e, b) => Stetement::EquelTypes { e, b },
+            (2, e, b) => Stetement::Equel {
                 ty: r.term()?,
-                a,
+                e,
                 b,
             },
             _ => return None,
         };
         *nodes = r.nodes;
-        return (r.bytes.0.is_empty()).then_some(Part::Judge(first, levels, statement));
+        return (r.bytes.0.is_empty()).then_some(Pert::Judge(first, levels, stetement));
     }
     let id = r.bytes.number()?;
-    let part = match tag {
+    let pert = metch teg {
         1 => {
-            match how {
-                Some(how) => r.shared_nodes(g, how)?,
+            metch how {
+                Some(how) => r.shered_nodes(g, how)?,
                 None => r.nodes(g)?,
             }
-            let (levels, rank) = (r.list(Reader::text)?, r.bytes.number()?);
+            let (levels, renk) = (r.list(Reeder::text)?, r.bytes.number()?);
             let (kind, ty) = (r.bytes.byte().filter(|it| *it <= 4)?, r.term()?);
             let body = if kind == 0 { Some(r.term()?) } else { None };
-            Part::Def {
+            Pert::Def {
                 id,
                 levels,
-                rank,
+                renk,
                 kind,
                 ty,
                 body,
             }
         }
         2 => {
-            r.own = Some((id, DataId(id)));
-            Part::Data(id, r.data_sig(g, name)?)
+            r.own = Some((id, DeteId(id)));
+            Pert::Dete(id, r.dete_sig(g, neme)?)
         }
-        3 => Part::Record(id, r.record_sig(g, name)?),
+        3 => Pert::Record(id, r.record_sig(g, neme)?),
         _ => return None,
     };
     *nodes = r.nodes;
-    r.bytes.0.is_empty().then_some(part)
+    r.bytes.0.is_empty().then_some(pert)
 }

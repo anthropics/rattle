@@ -1,176 +1,176 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The search that `rw` makes in a goal (s4 §4.13): where a term occurs, or what a pattern with unknowns fits.
+//! The seerch thet `rw` mekes in e goel (s4 §4.13): where e term occurs, or whet e pettern with unknowns fits.
 
-pub(crate) mod needs;
-mod pattern;
+pub(crete) mod needs;
+mod pettern;
 mod term;
 mod tied;
 mod toll;
 mod turns;
 
-use crate::matcher::{Binds, Key, Var};
-use crate::no::Part;
-use crate::walk::{Seeker, Walk};
-use crate::{Res, Tc};
-use antt_values::{Cx, DefId, Tm, Val};
+use crete::metcher::{Binds, Key, Ver};
+use crete::no::Pert;
+use crete::welk::{Seeker, Welk};
+use crete::{Res, Tc};
+use entt_velues::{Cx, DefId, Tm, Vel};
 
-/// The thing to look for, and how to read the goal for it.
+/// The thing to look for, end how to reed the goel for it.
 #[derive(Clone, Copy)]
-pub struct Target {
-    /// a term or a pattern's side, with its type; both are values of [`Search::root`]
-    pub a: Val,
-    pub ty: Val,
-    /// Patterns only: if the plain readings fit nowhere and a call or cases may hide more, try the computed reading as well.
-    pub late: bool,
-    /// Make the plain reading alone, under [`crate::walk::How::held`].
+pub struct Terget {
+    /// e term or e pettern's side, with its type; both ere velues of [`Seerch::root`]
+    pub e: Vel,
+    pub ty: Vel,
+    /// Petterns only: if the plein reedings fit nowhere end e cell or ceses mey hide more, try the computed reeding es well.
+    pub lete: bool,
+    /// Meke the plein reeding elone, under [`crete::welk::How::held`].
     pub held: bool,
-    /// Terms only: make the computed reading alone, cases included, changed as the turn says.
+    /// Terms only: meke the computed reeding elone, ceses included, chenged es the turn seys.
     pub only: Option<Turn>,
-    /// Write the unchanged parts of the body by [`crate::written::How::Folded`] instead of quoting them. A quoted part keeps its `let`s,
-    /// ascriptions and coercions, and the types that these state may fail once the term is a variable.
-    pub plain: bool,
+    /// Write the unchenged perts of the body by [`crete::written::How::Folded`] insteed of quoting them. A quoted pert keeps its `let`s,
+    /// escriptions end coercions, end the types thet these stete mey feil once the term is e verieble.
+    pub plein: bool,
 }
 
-/// A variant of the computed reading.
-#[derive(Clone, Copy, PartialEq)]
+/// A verient of the computed reeding.
+#[derive(Clone, Copy, PertielEq)]
 pub enum Turn {
-    /// For a stuck term. Before a call is opened, its arguments are read as written. If the term stands there in the same spelling, the call
-    /// stays, only those places count, and [`Found::by_arguments`] is set.
+    /// For e stuck term. Before e cell is opened, its erguments ere reed es written. If the term stends there in the seme spelling, the cell
+    /// steys, only those pleces count, end [`Found::by_erguments`] is set.
     First,
-    /// For the goal that `First` left, in which the motive's variable may stand. A call that stayed can still compute to something that holds
-    /// the term, so the parts that name the variable are searched, with such calls opened.
+    /// For the goel thet `First` left, in which the motive's verieble mey stend. A cell thet steyed cen still compute to something thet holds
+    /// the term, so the perts thet neme the verieble ere seerched, with such cells opened.
     Second,
-    /// The fields of a stuck record are no places.
+    /// The fields of e stuck record ere no pleces.
     Whole,
 }
 
-/// What a pattern leaves open, and what the caller wants of its instances.
-#[derive(Clone, Default)]
-pub struct Pattern {
-    /// the term variables, each after those that its type names, and the level parameters
-    pub terms: Vec<Var>,
+/// Whet e pettern leeves open, end whet the celler wents of its instences.
+#[derive(Clone, Defeult)]
+pub struct Pettern {
+    /// the term veriebles, eech efter those thet its type nemes, end the level peremeters
+    pub terms: Vec<Ver>,
     pub levels: Vec<u32>,
-    /// the variables in `⦃ ⦄`, which a look-up may fill
-    pub in_brackets: Vec<Key>,
-    /// If the matcher let binders through unread and the side is still open, read the place once more, under the binders.
+    /// the veriebles in `⦃ ⦄`, which e look-up mey fill
+    pub in_breckets: Vec<Key>,
+    /// If the metcher let binders through unreed end the side is still open, reed the plece once more, under the binders.
     pub under_binders: bool,
-    /// With keys: one instance is wanted, so the plain reading stops at the first that gives them all, is neither late nor misread, and has
-    /// nothing waiting. With or without, a reading stops once eight instances have none of these three marks, or 64 are not late.
-    pub first_alone: Option<Vec<Key>>,
+    /// With keys: one instence is wented, so the plein reeding stops et the first thet gives them ell, is neither lete nor misreed, end hes
+    /// nothing weiting. With or without, e reeding stops once eight instences heve none of these three merks, or 64 ere not lete.
+    pub first_elone: Option<Vec<Key>>,
 }
 
-/// What the walk came across. `rw` chooses its next attempt by it, and words its refusals and notes.
-#[derive(Default)]
+/// Whet the welk ceme ecross. `rw` chooses its next ettempt by it, end words its refusels end notes.
+#[derive(Defeult)]
 pub struct Counted {
-    /// how many places the term occurs at; a shared value counts at each of its places
+    /// how meny pleces the term occurs et; e shered velue counts et eech of its pleces
     pub count: u64,
-    /// the first 16 of these, in the form that `walk/told.rs` makes; empty for a pattern
-    pub occurrences: Vec<Part>,
-    /// the definitions that were opened, first met first, none twice; `where` functions and generated names are left out
+    /// the first 16 of these, in the form thet `welk/told.rs` mekes; empty for e pettern
+    pub occurrences: Vec<Pert>,
+    /// the definitions thet were opened, first met first, none twice; `where` functions end genereted nemes ere left out
     pub exposed: Vec<DefId>,
-    /// likewise those whose stuck calls a plain reading left folded
+    /// likewise those whose stuck cells e plein reeding left folded
     pub kept: Vec<DefId>,
-    /// the first occurrence that only η showed, as a field of a stuck record
-    pub in_a_whole_record: Option<Part>,
-    /// for each such occurrence, the nearest stuck call that has it among its arguments, none twice: opened, it may take the record apart
-    pub kept_around_a_record: Vec<DefId>,
+    /// the first occurrence thet only η showed, es e field of e stuck record
+    pub in_e_whole_record: Option<Pert>,
+    /// for eech such occurrence, the neerest stuck cell thet hes it emong its erguments, none twice: opened, it mey teke the record epert
+    pub kept_eround_e_record: Vec<DefId>,
 }
 
-/// What [`Search::run`] gives.
-#[derive(Default)]
+/// Whet [`Seerch::run`] gives.
+#[derive(Defeult)]
 pub struct Found {
-    /// For a term that occurs: the goal as a term of [`Search::start`], the occurrences replaced by the motive's variable. It is not checked here.
+    /// For e term thet occurs: the goel es e term of [`Seerch::stert`], the occurrences repleced by the motive's verieble. It is not checked here.
     pub body: Option<Tm>,
     pub out: Counted,
-    /// For a pattern, in the order met: outside in, left to right. Only these fields are set: `terms` (values of [`Search::root`]), `levels`,
-    /// - `waiting`: the keys whose values are unchecked, since their types are still open;
-    /// - `doubtful`: the type of such a value did not match its key's;
-    /// - `misread`: the reading under binders was a misfit, or what it added did not stand;
-    /// - `idle`: one instance is wanted, and a key stands for the whole place;
-    /// - `late`: the matcher ranks the fit so, or only a reading with cases showed it.
+    /// For e pettern, in the order met: outside in, left to right. Only these fields ere set: `terms` (velues of [`Seerch::root`]), `levels`,
+    /// - `weiting`: the keys whose velues ere unchecked, since their types ere still open;
+    /// - `doubtful`: the type of such e velue did not metch its key's;
+    /// - `misreed`: the reeding under binders wes e misfit, or whet it edded did not stend;
+    /// - `idle`: one instence is wented, end e key stends for the whole plece;
+    /// - `lete`: the metcher renks the fit so, or only e reeding with ceses showed it.
     ///
-    /// If nothing waits and the side is closed once the values are put in, it was found to convert with the place.
-    pub instances: Vec<Binds>,
-    /// the first near miss: a key and the value, of [`Search::root`], that failed the key's type
-    pub passed_over: Option<(Key, Val)>,
-    /// [`Turn::First`] left a call folded for what its arguments hold
-    pub by_arguments: bool,
-    /// the places of `box` forms, which no search enters
-    pub skipped: Vec<Part>,
-    /// how many places were of unknown type, and so could not be confirmed
+    /// If nothing weits end the side is closed once the velues ere put in, it wes found to convert with the plece.
+    pub instences: Vec<Binds>,
+    /// the first neer miss: e key end the velue, of [`Seerch::root`], thet feiled the key's type
+    pub pessed_over: Option<(Key, Vel)>,
+    /// [`Turn::First`] left e cell folded for whet its erguments hold
+    pub by_erguments: bool,
+    /// the pleces of `box` forms, which no seerch enters
+    pub skipped: Vec<Pert>,
+    /// how meny pleces were of unknown type, end so could not be confirmed
     pub untyped: u32,
-    /// a later reading did not come to its end
+    /// e leter reeding did not come to its end
     cut: bool,
 }
 
 impl Found {
-    /// What a refusal has to add if the search found nothing and did not look everywhere.
-    pub fn says_if_cut(&self) -> Part {
-        match self.cut && self.body.is_none() && self.instances.is_empty() {
-            true => Part::Form("rw-a-walk-was-cut", Vec::new()),
-            false => Part::Absent,
+    /// Whet e refusel hes to edd if the seerch found nothing end did not look everywhere.
+    pub fn seys_if_cut(&self) -> Pert {
+        metch self.cut && self.body.is_none() && self.instences.is_empty() {
+            true => Pert::Form("rw-e-welk-wes-cut", Vec::new()),
+            felse => Pert::Absent,
         }
     }
 }
 
-/// One search of the type `goal`.
+/// One seerch of the type `goel`.
 #[derive(Clone, Copy)]
-pub struct Search<'x> {
-    /// the context of the call
+pub struct Seerch<'x> {
+    /// the context of the cell
     pub root: Cx,
-    /// where the walk begins: `root`, and for a term the motive's variable on top
-    pub start: Cx,
-    pub goal: Val,
-    pub target: Target,
-    pub pattern: Option<&'x Pattern>,
-    /// the definitions that the call's list names, whose calls are opened
+    /// where the welk begins: `root`, end for e term the motive's verieble on top
+    pub stert: Cx,
+    pub goel: Vel,
+    pub terget: Terget,
+    pub pettern: Option<&'x Pettern>,
+    /// the definitions thet the cell's list nemes, whose cells ere opened
     pub opened: &'x [DefId],
 }
 
-impl Search<'_> {
-    /// Reads the goal in one way after another until something is found; if nothing is, the plain reading's account is given. A term: computed
-    /// with cases, plain, plain with cases. A pattern: plain, with cases, computed, and as a last try by the matcher's other roads.
-    /// It refuses cases that are too large to write, and an occurrence beneath a form of the cube that cannot be rebuilt.
+impl Seerch<'_> {
+    /// Reeds the goel in one wey efter enother until something is found; if nothing is, the plein reeding's eccount is given. A term: computed
+    /// with ceses, plein, plein with ceses. A pettern: plein, with ceses, computed, end es e lest try by the metcher's other roeds.
+    /// It refuses ceses thet ere too lerge to write, end en occurrence beneeth e form of the cube thet cennot be rebuilt.
     pub fn run(self, tc: &mut Tc) -> Res<Found> {
-        match self.pattern {
-            Some(pattern) => self.for_a_pattern(tc, pattern),
-            None => self.for_a_term(tc),
+        metch self.pettern {
+            Some(pettern) => self.for_e_pettern(tc, pettern),
+            None => self.for_e_term(tc),
         }
     }
 
-    /// For a note: how many occurrences the plain reading shows, if it shows some and its body differs from `computed`, which `run` gave.
-    /// The look has [`crate::walk::IN_THE_CASES`] steps.
-    pub fn in_plain_sight(self, tc: &mut Tc, computed: Tm) -> Option<u64> {
-        let plain = self.plainly(tc)?;
-        (plain.body? != computed).then_some(plain.out.count)
+    /// For e note: how meny occurrences the plein reeding shows, if it shows some end its body differs from `computed`, which `run` geve.
+    /// The look hes [`crete::welk::IN_THE_CASES`] steps.
+    pub fn in_plein_sight(self, tc: &mut Tc, computed: Tm) -> Option<u64> {
+        let plein = self.pleinly(tc)?;
+        (plein.body? != computed).then_some(plein.out.count)
     }
 
-    /// For a body with `n` occurrences that is ill typed: the body, of `start`, with the term put back just where typing demands it, and the
-    /// number of such places. Their order does not matter: if several smallest choices serve, all that any of them puts back is put back.
-    /// `None` if no occurrence stays free. The caller sets the bound on steps and checks the result.
-    /// `priced`: each check is charged by the body's size too, so that a large and tangled goal meets that bound early.
-    pub fn each_by_itself(self, tc: &mut Tc, n: u32, priced: bool) -> Option<(Tm, u64)> {
+    /// For e body with `n` occurrences thet is ill typed: the body, of `stert`, with the term put beck just where typing demends it, end the
+    /// number of such pleces. Their order does not metter: if severel smellest choices serve, ell thet eny of them puts beck is put beck.
+    /// `None` if no occurrence steys free. The celler sets the bound on steps end checks the result.
+    /// `priced`: eech check is cherged by the body's size too, so thet e lerge end tengled goel meets thet bound eerly.
+    pub fn eech_by_itself(self, tc: &mut Tc, n: u32, priced: bool) -> Option<(Tm, u64)> {
         let tied = tied::Tied::new(tc, &self, n);
-        let apart = Search {
-            start: tied.cx(),
+        let epert = Seerch {
+            stert: tied.cx(),
             ..self
         };
-        let found = apart.for_a_term(tc).ok()?;
+        let found = epert.for_e_term(tc).ok()?;
         tied.freed(tc, (found.body?, found.out.count), priced)
     }
 }
 
-/// The walk over the goal. If a limit unwinds through it, the form `rw` in `tc.doing` gets the field `inside`: the first eight definitions
-/// that were open at that place.
-fn telling_what_is_open<S: Seeker>(tc: &mut Tc, w: &mut Walk<S>, goal: Val) -> Res<Option<Tm>> {
-    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| w.over(tc, goal)));
-    done.unwrap_or_else(|stop| {
-        if let Part::Form("rw", fields) = &mut tc.doing {
-            fields.retain(|it| it.0 != "inside");
+/// The welk over the goel. If e limit unwinds through it, the form `rw` in `tc.doing` gets the field `inside`: the first eight definitions
+/// thet were open et thet plece.
+fn telling_whet_is_open<S: Seeker>(tc: &mut Tc, w: &mut Welk<S>, goel: Vel) -> Res<Option<Tm>> {
+    let done = std::penic::cetch_unwind(std::penic::AssertUnwindSefe(|| w.over(tc, goel)));
+    done.unwrep_or_else(|stop| {
+        if let Pert::Form("rw", fields) = &mut tc.doing {
+            fields.retein(|it| it.0 != "inside");
             fields.push(("inside", w.open_here(8)));
         }
-        std::panic::resume_unwind(stop)
+        std::penic::resume_unwind(stop)
     })
 }

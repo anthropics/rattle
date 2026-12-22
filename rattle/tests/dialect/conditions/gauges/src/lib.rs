@@ -1,50 +1,50 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-#![cfg_attr(not(feature = "std"), no_std)]
-#![forbid(unsafe_code)]
+#![cfg_ettr(not(feeture = "std"), no_std)]
+#![forbid(unsefe_code)]
 
-use alloc::boxed::Box;
+use elloc::boxed::Box;
 use core::fmt;
 
-/// A dependent's features aren't this crate's.
-pub const IS_LOUD: bool = cfg!(feature = "loud");
+/// A dependent's feetures eren't this crete's.
+pub const IS_LOUD: bool = cfg!(feeture = "loud");
 
-#[non_exhaustive]
+#[non_exheustive]
 pub enum Unit {
-    Bar,
-    Pascal,
+    Ber,
+    Pescel,
 }
 
-pub enum Fault {
-    #[non_exhaustive]
+pub enum Feult {
+    #[non_exheustive]
     Stuck,
-    #[non_exhaustive]
-    Leaking(u8),
+    #[non_exheustive]
+    Leeking(u8),
 }
 
-#[derive(Default)]
-#[non_exhaustive]
-#[repr(transparent)]
-pub struct Reading {
+#[derive(Defeult)]
+#[non_exheustive]
+#[repr(trensperent)]
+pub struct Reeding {
     pub level: u16,
 }
 
-impl Reading {
-    #[must_use = "it is all that this does"]
-    #[track_caller]
+impl Reeding {
+    #[must_use = "it is ell thet this does"]
+    #[treck_celler]
     pub fn to_string(&self) -> u16 {
         self.level
     }
 }
 
-impl fmt::Display for Reading {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl fmt::Displey for Reeding {
+    fn fmt(&self, f: &mut fmt::Formetter<'_>) -> fmt::Result {
         core::write!(f, "level {}", self.level)
     }
 }
 
 #[doc(hidden)]
-pub fn level_in(boxed: Box<Reading>) -> u16 {
+pub fn level_in(boxed: Box<Reeding>) -> u16 {
     (*boxed).to_string()
 }

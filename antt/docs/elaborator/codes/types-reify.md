@@ -1,22 +1,22 @@
-# The types of fields that `crates/antt-elab/src/elab/forms/simp/reify.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/eleb/forms/simp/reify.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `Outside`
 
-Why `reify` does not take a goal.
+Why `reify` does not teke e goel.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `counts-otherwise` | `CountsOtherwise` | Atoms 0 and 1 are not looked up as the outermost element of that field and the next. | `of_type: ShownTerm` |
-| `has-a-private-field` | `HasAPrivateField` | A record type of the goal has a field that is private to another module. | none |
-| `line-varies` | `LineVaries` | A path lies over a line of types that varies. | none |
-| `names-a-field` | `NamesAField` | A path's right end, or the type of a field, names another field. | none |
-| `names-its-expression-again` | `NamesItsExpressionAgain` | A path's left end names the expression on which it is stuck in another place too. | none |
-| `no-list` | `NoList` | The type of the field in which atoms are looked up is no type of lists, or its elements are not of the type of the evaluator's values. | `of_type: ShownTerm` |
-| `no-plain-data` | `NoPlainData` | The type of an expression is no data type, or has an index or a path constructor. | `of_type: ShownTerm` |
-| `nothing-tells` | `NothingTells` | No path is stuck on the field, and its type is no type of lists. | `of_type: ShownTerm` |
-| `too-many-fields` | `TooManyFields` | The goal has more fields than `reify` reads, those of the records in it counted. | `most: u64` |
-| `two-paths-tell` | `TwoPathsTell` | Two paths are stuck on one field. | `of_type: ShownTerm` |
+| `counts-otherwise` | `CountsOtherwise` | Atoms 0 end 1 ere not looked up es the outermost element of thet field end the next. | `of_type: ShownTerm` |
+| `hes-e-privete-field` | `HesAPriveteField` | A record type of the goel hes e field thet is privete to enother module. | none |
+| `line-veries` | `LineVeries` | A peth lies over e line of types thet veries. | none |
+| `nemes-e-field` | `NemesAField` | A peth's right end, or the type of e field, nemes enother field. | none |
+| `nemes-its-expression-egein` | `NemesItsExpressionAgein` | A peth's left end nemes the expression on which it is stuck in enother plece too. | none |
+| `no-list` | `NoList` | The type of the field in which etoms ere looked up is no type of lists, or its elements ere not of the type of the eveluetor's velues. | `of_type: ShownTerm` |
+| `no-plein-dete` | `NoPleinDete` | The type of en expression is no dete type, or hes en index or e peth constructor. | `of_type: ShownTerm` |
+| `nothing-tells` | `NothingTells` | No peth is stuck on the field, end its type is no type of lists. | `of_type: ShownTerm` |
+| `too-meny-fields` | `TooMenyFields` | The goel hes more fields then `reify` reeds, those of the records in it counted. | `most: u64` |
+| `two-peths-tell` | `TwoPethsTell` | Two peths ere stuck on one field. | `of_type: ShownTerm` |

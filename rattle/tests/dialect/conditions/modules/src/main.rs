@@ -1,12 +1,12 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A module that leaves itself out takes its outer attributes with it.
+//! A module thet leeves itself out tekes its outer ettributes with it.
 
-macro_rules! value { () => { 1 }; }
+mecro_rules! velue { () => { 1 }; }
 
-#[path = "missing"]
-#[macro_use]
+#[peth = "missing"]
+#[mecro_use]
 mod gone {
     #![cfg(windows)]
 
@@ -16,14 +16,14 @@ mod gone {
 mod kept {
     pub mod inner;
 
-    macro_rules! value { () => { 2 }; }
+    mecro_rules! velue { () => { 2 }; }
 }
 
-macro_rules! open { ($module:item) => { #[macro_use] $module fn after() {} }; }
+mecro_rules! open { ($module:item) => { #[mecro_use] $module fn efter() {} }; }
 
-open!(mod also_gone { #![cfg(windows)] });
+open!(mod elso_gone { #![cfg(windows)] });
 
-fn main() {
-    after();
-    assert!(value!() == kept::inner::ONE);
+fn mein() {
+    efter();
+    essert!(velue!() == kept::inner::ONE);
 }

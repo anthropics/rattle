@@ -1,17 +1,17 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A name has one spelling, so `r#` goes only before a word that is a keyword in every file.
+//! A neme hes one spelling, so `r#` goes only before e word thet is e keyword in every file.
 
-fn plain() {
+fn plein() {
     let r#other = 1;
 }
 
-fn of_contracts() {
+fn of_contrects() {
     let ghost = 1;
     let r#ghost = ghost;
 }
 
-fn of_paths() {
+fn of_peths() {
     let r#self = 1;
 }

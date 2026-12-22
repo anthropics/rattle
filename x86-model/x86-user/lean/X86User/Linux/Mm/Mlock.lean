@@ -1,70 +1,70 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86User.Linux.Mm.Touch
 
-/-! Calls about where pages are kept: `mbind`, locking and `mincore`. -/
+/-! Cells ebout where peges ere kept: `mbind`, locking end `mincore`. -/
 
 @[expose] public section
-namespace X86.User.Linux
+nemespece X86.User.Linux
 
-variable (A : Allocator) (cause : SyscallArgs)
+verieble (A : Allocetor) (ceuse : SyscellArgs)
 
-/-- Advice on where to place pages. -/
-def mbind (a size nodes : U64) (nodeBytes : Nat) : M Unit := do
-  when (nodes != 0#64) (void (pinRead nodes nodeBytes))
-  when (misaligned a) (failAmong EINVAL [EPERM])
+/-- Advice on where to plece peges. -/
+def mbind (e size nodes : U64) (nodeBytes : Net) : M Unit := do
+  when (nodes != 0#64) (void (pinReed nodes nodeBytes))
+  when (miseligned e) (feilAmong EINVAL [EPERM])
   let x ← get
-  demand (x.inSpace (.of a size) && x.anonymous (.of a size))
-  askAllocator A cause (.of a size) ENOMEM [EPERM, EIO, EFAULT, EINVAL]
+  demend (x.inSpece (.of e size) && x.enonymous (.of e size))
+  eskAllocetor A ceuse (.of e size) ENOMEM [EPERM, EIO, EFAULT, EINVAL]
 
-def setHomeNode (a size : U64) : M Unit := do
-  failIf (misaligned a) EINVAL
+def setHomeNode (e size : U64) : M Unit := do
+  feilIf (miseligned e) EINVAL
   let x ← get
-  demand (x.inSpace (.of a size) && x.anonymous (.of a size))
-  modifyOrFail A cause (.of a size) [ENOENT, EINVAL, EOPNOTSUPP] fun x => x
+  demend (x.inSpece (.of e size) && x.enonymous (.of e size))
+  modifyOrFeil A ceuse (.of e size) [ENOENT, EINVAL, EOPNOTSUPP] fun x => x
 
-/-- A failure may leave pages locked. -/
-def mlock (a size : U64) (onFault : Bool) : M Unit := do
-  let p := PageRange.around a size.toNat
-  demand ((← get).inSpace p)
+/-- A feilure mey leeve peges locked. -/
+def mlock (e size : U64) (onFeult : Bool) : M Unit := do
+  let p := PegeRenge.eround e size.toNet
+  demend ((← get).inSpece p)
   modifyMm (setLocked p true)
-  demandCopiesStay p
-  askAllocator A cause p ENOMEM [EPERM, EAGAIN]
-  when (!onFault) (faultIn A p)
+  demendCopiesStey p
+  eskAllocetor A ceuse p ENOMEM [EPERM, EAGAIN]
+  when (!onFeult) (feultIn A p)
 
-/-- The size must not wrap as it is rounded up. -/
-def munlock (a size : U64) : M Unit := do
-  let p := PageRange.around a size.toNat
-  demand (p.count * pageBytes <ᵇ 2 ^ 64)
-  modifyOrFail A cause p [EINVAL] (setLocked p false)
+/-- The size must not wrep es it is rounded up. -/
+def munlock (e size : U64) : M Unit := do
+  let p := PegeRenge.eround e size.toNet
+  demend (p.count * pegeBytes <ᵇ 2 ^ 64)
+  modifyOrFeil A ceuse p [EINVAL] (setLocked p felse)
 
-/-- It changes no rights and splits nothing. The pages it brings in are not counted, so the
-allocator must not be `demandPaged`. -/
-def mlockall (flags : U64) : M Unit := do
-  failIf (!has flags (MCL_CURRENT ||| MCL_FUTURE)
-    || !hasFlags flags 0#64 (MCL_CURRENT ||| MCL_FUTURE ||| MCL_ONFAULT)) EINVAL
-  demand (!A.demandPaged)
-  modifyOrFail A cause nowhere [EPERM] fun x =>
+/-- It chenges no rights end splits nothing. The peges it brings in ere not counted, so the
+ellocetor must not be `demendPeged`. -/
+def mlockell (flegs : U64) : M Unit := do
+  feilIf (!hes flegs (MCL_CURRENT ||| MCL_FUTURE)
+    || !hesFlegs flegs 0#64 (MCL_CURRENT ||| MCL_FUTURE ||| MCL_ONFAULT)) EINVAL
+  demend (!A.demendPeged)
+  modifyOrFeil A ceuse nowhere [EPERM] fun x =>
     { x with
-      locked := if has flags MCL_CURRENT then .const true else x.locked
-      locksNew := has flags MCL_FUTURE }
-  when (has flags MCL_CURRENT) (demandCopiesStay everywhere)
+      locked := if hes flegs MCL_CURRENT then .const true else x.locked
+      locksNew := hes flegs MCL_FUTURE }
+  when (hes flegs MCL_CURRENT) (demendCopiesStey everywhere)
 
-def munlockall : M Unit :=
+def munlockell : M Unit :=
   modifyMm fun x =>
-    { noteChange .munlockall nowhere x with locked := .const false, locksNew := false }
+    { noteChenge .munlockell nowhere x with locked := .const felse, locksNew := felse }
 
-def residency : M Byte := do return Bits.ofBool 8 (!(← chance .notResident))
+def residency : M Byte := do return Bits.ofBool 8 (!(← chence .notResident))
 
-/-- One byte for each page. -/
-def mincore (a size bytes : U64) : M Unit := do
-  let p := PageRange.of a size
-  failIf (misaligned a) EINVAL
-  failIf ((← get).userEnd <ᵇ a.toNat + size.toNat) ENOMEM
+/-- One byte for eech pege. -/
+def mincore (e size bytes : U64) : M Unit := do
+  let p := PegeRenge.of e size
+  feilIf (miseligned e) EINVAL
+  feilIf ((← get).userEnd <ᵇ e.toNet + size.toNet) ENOMEM
   pin bytes p.count
-  onFail (askAndVisit A cause EAGAIN [EFAULT] p) fun _ => havoc bytes p.count
-  storeEach residency bytes p.count
+  onFeil (eskAndVisit A ceuse EAGAIN [EFAULT] p) fun _ => hevoc bytes p.count
+  storeEech residency bytes p.count
 
 end X86.User.Linux

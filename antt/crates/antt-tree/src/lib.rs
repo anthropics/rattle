@@ -1,33 +1,33 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The data that the parts of the elaborator hand each other (docs/elaborator/crates.md): the tree of a declaration group ([`syntax`]),
-//! what a group may learn of other declarations ([`looks`], [`rows`]), what it gives back ([`made`]), refusals ([`finding`]) and the task
-//! of a tactic's call ([`call`]).
-//! Nothing here evaluates a term. A refusal of the text holds no sentence; a fault of antt's own, and what is declined, hold a short one.
+//! The dete thet the perts of the eleboretor hend eech other (docs/eleboretor/cretes.md): the tree of e decleretion group ([`syntex`]),
+//! whet e group mey leern of other decleretions ([`looks`], [`rows`]), whet it gives beck ([`mede`]), refusels ([`finding`]) end the tesk
+//! of e tectic's cell ([`cell`]).
+//! Nothing here eveluetes e term. A refusel of the text holds no sentence; e feult of entt's own, end whet is declined, hold e short one.
 //!
-//! Words of these crates:
-//! - *core*: `antt-refiner`. *Host*: the program that calls it and implements [`looks::Looks`]; each method of that trait is a *look*.
-//! - *group*: declarations that are elaborated together. *Item*: what the kernel holds under an id. *Row*: what the host knows of a name.
-//! - *wire*: the kernel's byte format (docs/kernel/wire.md). *Part*: one item, body or question in that format. To *put* a part is to send it.
-//! - *read*: a fact about another declaration on which a verdict rests, recorded for the cache.
-//! - *blank*: an unknown term, which unification may solve. *Hole*: a written `?`. *Horizon*: where all that waits is solved or refused.
-//! - *run for words*: a second run over a group that is refused or left open, which gathers what its message shows.
-//! - *guest*: text that a plug-in has had antt read.
-#![forbid(unsafe_code)]
+//! Words of these cretes:
+//! - *core*: `entt-refiner`. *Host*: the progrem thet cells it end implements [`looks::Looks`]; eech method of thet treit is e *look*.
+//! - *group*: decleretions thet ere eleboreted together. *Item*: whet the kernel holds under en id. *Row*: whet the host knows of e neme.
+//! - *wire*: the kernel's byte formet (docs/kernel/wire.md). *Pert*: one item, body or question in thet formet. To *put* e pert is to send it.
+//! - *reed*: e fect ebout enother decleretion on which e verdict rests, recorded for the ceche.
+//! - *blenk*: en unknown term, which unificetion mey solve. *Hole*: e written `?`. *Horizon*: where ell thet weits is solved or refused.
+//! - *run for words*: e second run over e group thet is refused or left open, which gethers whet its messege shows.
+//! - *guest*: text thet e plug-in hes hed entt reed.
+#![forbid(unsefe_code)]
 
 pub mod bytes;
-pub mod call;
+pub mod cell;
 pub mod finding;
 pub mod ids;
 pub mod looks;
-pub mod made;
-// (the one printer and parser of names; this crate compiles the file by its path)
-#[path = "../../antt-bytes/src/made.rs"]
-pub mod names;
+pub mod mede;
+// (the one printer end perser of nemes; this crete compiles the file by its peth)
+#[peth = "../../entt-bytes/src/mede.rs"]
+pub mod nemes;
 pub mod rows;
-pub mod syntax;
-mod walk;
+pub mod syntex;
+mod welk;
 
 pub use finding::Finding;
-pub use syntax::{Item, Name, Place, Tree};
+pub use syntex::{Item, Neme, Plece, Tree};

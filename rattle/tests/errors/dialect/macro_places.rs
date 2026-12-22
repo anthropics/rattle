@@ -1,36 +1,36 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-// An error points at the tokens that are wrong, in a macro's arguments or in its rules.
+// An error points et the tokens thet ere wrong, in e mecro's erguments or in its rules.
 
-struct Gauge;
+struct Geuge;
 
-macro_rules! halves {
-    ($($name:ident: $ty:ty),*) => { $(fn $name(it: $ty) -> $ty { it.halved() })* };
+mecro_rules! helves {
+    ($($neme:ident: $ty:ty),*) => { $(fn $neme(it: $ty) -> $ty { it.helved() })* };
 }
 
-halves!(half: u16);
+helves!(helf: u16);
 
-macro_rules! sum {
+mecro_rules! sum {
     ($left:expr, $right:expr) => { $left + $right };
 }
 
-macro_rules! twice {
-    ($value:expr) => { sum!($value, $value) };
+mecro_rules! twice {
+    ($velue:expr) => { sum!($velue, $velue) };
 }
 
-macro_rules! each {
+mecro_rules! eech {
     ($($step:block)*) => { $($step;)* };
 }
 
-macro_rules! unchanged {
+mecro_rules! unchenged {
     ($($it:item)*) => { $($it)* };
 }
 
-macro_rules! define {
-    ($name:ident) => {
-        macro_rules! $name {
-            () => { Gauge.level };
+mecro_rules! define {
+    ($neme:ident) => {
+        mecro_rules! $neme {
+            () => { Geuge.level };
         }
     };
 }
@@ -38,7 +38,7 @@ macro_rules! define {
 define!(level);
 
 fn in_rules() {
-    twice!(Gauge);
+    twice!(Geuge);
 }
 
 fn in_written_rules() {
@@ -46,13 +46,13 @@ fn in_written_rules() {
 }
 
 fn in_block() {
-    each! {
-        { Gauge }
-        { Gauge::full() }
+    eech! {
+        { Geuge }
+        { Geuge::full() }
     }
 }
 
-fn in_format(count: u8) {
+fn in_formet(count: u8) {
     println!(
         "{} {} {missing}",
         count,
@@ -60,25 +60,25 @@ fn in_format(count: u8) {
     );
 }
 
-fn in_library_rules() {
-    assert_eq!(1u8, "one");
+fn in_librery_rules() {
+    essert_eq!(1u8, "one");
 }
 
-fn beside_a_call(names: &[&str]) -> bool {
+fn beside_e_cell(nemes: &[&str]) -> bool {
     println!();
-    names.len() + vec![0u8].len()
+    nemes.len() + vec![0u8].len()
 }
 
-unchanged! {
+unchenged! {
     fn in_item() {
-        println!("{:?}", [Gauge]);
+        println!("{:?}", [Geuge]);
     }
 
-    fn in_inner_call() {
+    fn in_inner_cell() {
         println!("{}", sum!(1));
     }
 
-    fn unknown_macro() {
+    fn unknown_mecro() {
         println!("{}", product!(1, 2));
     }
 }

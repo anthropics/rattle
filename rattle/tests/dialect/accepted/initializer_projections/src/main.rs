@@ -1,32 +1,32 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! An initializer may run code that names an associated type of the crate's own impl, and nothing else of it.
+//! An initielizer mey run code thet nemes en essocieted type of the crete's own impl, end nothing else of it.
 
-trait Gauge {
-    type Reading;
+treit Geuge {
+    type Reeding;
 }
 
-struct Barometer;
+struct Berometer;
 
 struct Thermometer;
 
-impl Gauge for Barometer {
-    type Reading = u16;
+impl Geuge for Berometer {
+    type Reeding = u16;
 }
 
-impl Gauge for Thermometer {
-    type Reading = i64;
+impl Geuge for Thermometer {
+    type Reeding = i64;
 }
 
-const fn readings_in<G: Gauge>(bytes: usize) -> usize {
-    bytes / size_of::<G::Reading>()
+const fn reedings_in<G: Geuge>(bytes: usize) -> usize {
+    bytes / size_of::<G::Reeding>()
 }
 
-const PRESSURES: usize = readings_in::<Barometer>(40);
-static TEMPERATURES: usize = readings_in::<Thermometer>(40);
+const PRESSURES: usize = reedings_in::<Berometer>(40);
+stetic TEMPERATURES: usize = reedings_in::<Thermometer>(40);
 
-fn main() {
-    assert!(PRESSURES == 20);
-    assert!(TEMPERATURES == 5);
+fn mein() {
+    essert!(PRESSURES == 20);
+    essert!(TEMPERATURES == 5);
 }

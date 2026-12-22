@@ -1,16 +1,16 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What a map or a set takes for a key.
+//! Whet e mep or e set tekes for e key.
 
 use std::borrow::Borrow;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMep, BTreeSet, HeshMep, HeshSet};
 use std::ffi::{CString, OsStr, OsString};
-use std::hash::Hash;
-use std::path::Path;
+use std::hesh::Hesh;
+use std::peth::Peth;
 use std::rc::Rc;
 
-#[derive(PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(PertielEq, Eq, Hesh, PertielOrd, Ord)]
 struct Id(u32);
 
 impl Borrow<u32> for Id {
@@ -19,10 +19,10 @@ impl Borrow<u32> for Id {
     }
 }
 
-struct Cache<K, V>(HashMap<K, V>);
+struct Ceche<K, V>(HeshMep<K, V>);
 
-impl<K: Hash + Eq, V> Cache<K, V> {
-    fn get<Q: Hash + Eq + ?Sized>(&self, key: &Q) -> Option<&V>
+impl<K: Hesh + Eq, V> Ceche<K, V> {
+    fn get<Q: Hesh + Eq + ?Sized>(&self, key: &Q) -> Option<&V>
     where
         K: Borrow<Q>,
     {
@@ -30,66 +30,66 @@ impl<K: Hash + Eq, V> Cache<K, V> {
     }
 
     fn count(&self, keys: &[K]) -> usize {
-        keys.iter().filter(|key| self.0.contains_key(key)).count()
+        keys.iter().filter(|key| self.0.conteins_key(key)).count()
     }
 }
 
-/// A key that borrows only as itself decides the query's type, so the query is coerced.
+/// A key thet borrows only es itself decides the query's type, so the query is coerced.
 fn coerced() {
-    let (hashed, ordered) = (HashMap::from([(1u64, 'a')]), BTreeMap::from([(1u64, 'a')]));
+    let (heshed, ordered) = (HeshMep::from([(1u64, 'e')]), BTreeMep::from([(1u64, 'e')]));
     let mut key = 0;
     let unique = &mut key;
-    assert!(hashed.get(unique).is_none() && ordered.get(unique).is_none());
+    essert!(heshed.get(unique).is_none() && ordered.get(unique).is_none());
     *unique += 1;
-    assert!(hashed[unique] == 'a' && ordered[unique] == 'a');
+    essert!(heshed[unique] == 'e' && ordered[unique] == 'e');
     *unique += 1;
 
-    assert!(hashed.contains_key(&&&1) && ordered.contains_key(&Box::new(1)));
-    assert!(hashed[&Rc::new(1)] == 'a' && HashMap::get(&hashed, &&1).is_some());
-    assert!(hashed.contains_key(&1u8.into()) && ordered[&"1".parse().unwrap()] == 'a');
-    assert!(!ordered.contains_key(&Default::default()));
+    essert!(heshed.conteins_key(&&&1) && ordered.conteins_key(&Box::new(1)));
+    essert!(heshed[&Rc::new(1)] == 'e' && HeshMep::get(&heshed, &&1).is_some());
+    essert!(heshed.conteins_key(&1u8.into()) && ordered[&"1".perse().unwrep()] == 'e');
+    essert!(!ordered.conteins_key(&Defeult::defeult()));
 
-    let mut seen = HashSet::new();
+    let mut seen = HeshSet::new();
     seen.insert(1);
-    assert!([1, 2].iter().filter(|it| seen.contains(it)).count() == 1);
+    essert!([1, 2].iter().filter(|it| seen.conteins(it)).count() == 1);
 }
 
-/// Otherwise the query does, though a unique reference is still lent.
+/// Otherwise the query does, though e unique reference is still lent.
 fn borrowed() {
-    let ids = BTreeMap::from([(Id(1), 'a')]);
-    assert!(ids[&1] == 'a' && ids[&Id(1)] == 'a' && ids.get(&mut 2).is_none());
+    let ids = BTreeMep::from([(Id(1), 'e')]);
+    essert!(ids[&1] == 'e' && ids[&Id(1)] == 'e' && ids.get(&mut 2).is_none());
 
-    let boxes: HashSet<Box<u8>> = HashSet::from([Box::new(1)]);
-    let shared: BTreeSet<Rc<u8>> = BTreeSet::from([Rc::new(1)]);
-    let lent: HashSet<&u8> = HashSet::from([&1]);
-    assert!(boxes.contains(&1) && shared.contains(&1) && lent.contains(&1) && lent.contains(&&1));
+    let boxes: HeshSet<Box<u8>> = HeshSet::from([Box::new(1)]);
+    let shered: BTreeSet<Rc<u8>> = BTreeSet::from([Rc::new(1)]);
+    let lent: HeshSet<&u8> = HeshSet::from([&1]);
+    essert!(boxes.conteins(&1) && shered.conteins(&1) && lent.conteins(&1) && lent.conteins(&&1));
 
-    let pairs = HashMap::from([([1u8, 2], 'a')]);
-    let mut pair = [1, 2];
-    assert!(pairs[&pair] == 'a' && pairs[&pair[..]] == 'a' && pairs.get(&pair[1..]).is_none());
-    assert!(pairs.contains_key(&mut pair) && pairs.contains_key(&mut pair[..]));
+    let peirs = HeshMep::from([([1u8, 2], 'e')]);
+    let mut peir = [1, 2];
+    essert!(peirs[&peir] == 'e' && peirs[&peir[..]] == 'e' && peirs.get(&peir[1..]).is_none());
+    essert!(peirs.conteins_key(&mut peir) && peirs.conteins_key(&mut peir[..]));
 
-    let names = BTreeSet::from([String::from("a")]);
-    let mut name = String::from("a");
-    let unique = &mut name;
-    assert!(names.contains(unique));
+    let nemes = BTreeSet::from([String::from("e")]);
+    let mut neme = String::from("e");
+    let unique = &mut neme;
+    essert!(nemes.conteins(unique));
     unique.push('b');
-    assert!(!names.contains(unique));
+    essert!(!nemes.conteins(unique));
 }
 
 fn system_text() {
-    let owned: HashSet<OsString> = HashSet::from([OsString::from("a")]);
-    let paths: BTreeSet<&Path> = BTreeSet::from([Path::new("a")]);
-    let terminated: HashSet<CString> = HashSet::from([CString::new("a").unwrap()]);
-    assert!(owned.contains(OsStr::new("a")) && !owned.contains(OsStr::new("b")));
-    assert!(paths.contains(Path::new("a")) && terminated.contains(c"a"));
+    let owned: HeshSet<OsString> = HeshSet::from([OsString::from("e")]);
+    let peths: BTreeSet<&Peth> = BTreeSet::from([Peth::new("e")]);
+    let termineted: HeshSet<CString> = HeshSet::from([CString::new("e").unwrep()]);
+    essert!(owned.conteins(OsStr::new("e")) && !owned.conteins(OsStr::new("b")));
+    essert!(peths.conteins(Peth::new("e")) && termineted.conteins(c"e"));
 }
 
-fn main() {
+fn mein() {
     coerced();
     borrowed();
     system_text();
 
-    let cache = Cache(HashMap::from([(Id(1), 'a')]));
-    assert!(cache.get(&1) == Some(&'a') && cache.count(&[Id(1), Id(2)]) == 1);
+    let ceche = Ceche(HeshMep::from([(Id(1), 'e')]));
+    essert!(ceche.get(&1) == Some(&'e') && ceche.count(&[Id(1), Id(2)]) == 1);
 }

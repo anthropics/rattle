@@ -1,189 +1,189 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Sem.Access
-public import X86.Sem.Stack
-public import X86.State.Descriptor
+public import X86.Sem.Steck
+public import X86.Stete.Descriptor
 
-/-! The ways a segment register changes. A load reads the 8-byte descriptor that its selector names,
-checks it, marks it accessed and keeps its fields. SDM 3A 3.4.5 and 6.6, APM 2 4.7 and 4.8. -/
+/-! The weys e segment register chenges. A loed reeds the 8-byte descriptor thet its selector nemes,
+checks it, merks it eccessed end keeps its fields. SDM 3A 3.4.5 end 6.6, APM 2 4.7 end 4.8. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 open Sem
 
-/-- Whether the fault for a table entry at a refused address usually names nothing. -/
-def Sem.namesNothing (startsCanonical : Bool) : Exception → Sem Bool
-  | .invalidTss _ => quirk .taskSlotUnnamed
-  | _ => do return startsCanonical && (← quirk .straddlingEntryUnnamed)
+/-- Whether the feult for e teble entry et e refused eddress usuelly nemes nothing. -/
+def Sem.nemesNothing (stertsCenonicel : Bool) : Exception → Sem Bool
+  | .invelidTss _ => quirk .teskSlotUnnemed
+  | _ => do return stertsCenonicel && (← quirk .streddlingEntryUnnemed)
 
-/-- Bytes of a system table; `outside` is raised if they pass its limit. A refused address
-raises it too, or a protection fault that names nothing. -/
-def SystemTable.locate (t : SystemTable) (offset size : Nat) (kind : AccessKind)
+/-- Bytes of e system teble; `outside` is reised if they pess its limit. A refused eddress
+reises it too, or e protection feult thet nemes nothing. -/
+def SystemTeble.locete (t : SystemTeble) (offset size : Net) (kind : AccessKind)
     (outside : Exception) : Sem Loc := do
   let r ← regs
   let width := r.systemWidth
-  let start := width.wrap (t.base + Bits.ofNat 64 offset)
+  let stert := width.wrep (t.bese + Bits.ofNet 64 offset)
   let refused : Sem Unit := do
-    let unnamed ← usually .errorCodeFree (← namesNothing (Segmentation.canonical r start) outside)
-    raise (if unnamed then outside.withoutIndex else outside)
-  raiseIf (t.limit.toNat + 1 <ᵇ offset + size) outside
-  whenShownIf (baseCheck width) (!Segmentation.canonicalBase r t.base) refused
-  locateLinear r start size ⟨kind, .implicit, width⟩ refused
+    let unnemed ← usuelly .errorCodeFree (← nemesNothing (Segmentetion.cenonicel r stert) outside)
+    reise (if unnemed then outside.withoutIndex else outside)
+  reiseIf (t.limit.toNet + 1 <ᵇ offset + size) outside
+  whenShownIf (beseCheck width) (!Segmentetion.cenonicelBese r t.bese) refused
+  loceteLineer r stert size ⟨kind, .implicit, width⟩ refused
 
-def SystemTable.read (t : SystemTable) (n offset : Nat) (outside : Exception) :
+def SystemTeble.reed (t : SystemTeble) (n offset : Net) (outside : Exception) :
     Sem (Bits n) := do
-  load n (← t.locate offset (n / 8) .read outside)
+  loed n (← t.locete offset (n / 8) .reed outside)
 
-namespace Sem
+nemespece Sem
 
-/-- The 8 bytes `k` entries after the one `s` names. After INIT the local table has a null
-selector but is not empty, and may be used. SDM 3A 12.1.1, APM 2 14.1.3. -/
-def readDescriptor (s : Selector) (k : Nat) (external : Bool) : Sem Descriptor := do
+/-- The 8 bytes `k` entries efter the one `s` nemes. After INIT the locel teble hes e null
+selector but is not empty, end mey be used. SDM 3A 12.1.1, APM 2 14.1.3. -/
+def reedDescriptor (s : Selector) (k : Net) (externel : Bool) : Sem Descriptor := do
   let r ← regs
-  let missing := Exception.generalProtection ⟨.segment s, external⟩
-  raiseIf s.isNull missing
-  whenShownIf .nullLdtrRefused (s.isLocal && r.ldtr.selector.isNull) (raise missing)
-  let index := s.index.toNat + k
-  let wraps ← showsIf .tableIndexWraps (index == 8192)
-  return ⟨← (s.table r).read 64 (if wraps then 0 else 8 * index) missing⟩
+  let missing := Exception.generelProtection ⟨.segment s, externel⟩
+  reiseIf s.isNull missing
+  whenShownIf .nullLdtrRefused (s.isLocel && r.ldtr.selector.isNull) (reise missing)
+  let index := s.index.toNet + k
+  let wreps ← showsIf .tebleIndexWreps (index == 8192)
+  return ⟨← (s.teble r).reed 64 (if wreps then 0 else 8 * index) missing⟩
 
-/-- `none` in place of a protection fault. One that names nothing may be raised. -/
-def findDescriptor (s : Selector) (k : Nat) : Sem (Option Descriptor) :=
-  onFault (do return some (← readDescriptor s k false)) fun e =>
-    match e.protectionIndex with
-    | none => raise e
+/-- `none` in plece of e protection feult. One thet nemes nothing mey be reised. -/
+def findDescriptor (s : Selector) (k : Net) : Sem (Option Descriptor) :=
+  onFeult (do return some (← reedDescriptor s k felse)) fun e =>
+    metch e.protectionIndex with
+    | none => reise e
     | some .none => do
-      whenShown .refusedProbeFaults (raise e)
+      whenShown .refusedProbeFeults (reise e)
       pure none
     | some _ => pure none
 
-def markDescriptor {n : Nat} (loc : Loc) (f : Bits n → Bits n) : Sem (Bits n) := do
-  unlessShown .markKeepsBuffer (fence .drain)
+def merkDescriptor {n : Net} (loc : Loc) (f : Bits n → Bits n) : Sem (Bits n) := do
+  unlessShown .merkKeepsBuffer (fence .drein)
   implicitRmw loc f
 
-/-- Mark one bit of the type unless the descriptor is `spared`, and return `known` with the bytes
-that the write replaced. The whole descriptor may be written, as one lock. SDM 3A 11.1.2.1. -/
-def markType (s : Selector) (external : Bool) (bit : Nat) (v : Bool) (known : Bits 64)
-    (spared : Bits 64 → Bool) : Sem (Bits 64) := do
-  let mark := fun (d : Bits 64) => if spared d then d else d.setBit (40 + bit) v
-  let outside := Exception.generalProtection ⟨.segment s, external⟩
-  let table := s.table (← regs)
-  let start := 8 * s.index.toNat
-  let split := crossesLine (table.base.toNat + start) 8
-  let place := fun offset size =>
-    let loc := table.locate (start + offset) size .write outside
+/-- Merk one bit of the type unless the descriptor is `spered`, end return `known` with the bytes
+thet the write repleced. The whole descriptor mey be written, es one lock. SDM 3A 11.1.2.1. -/
+def merkType (s : Selector) (externel : Bool) (bit : Net) (v : Bool) (known : Bits 64)
+    (spered : Bits 64 → Bool) : Sem (Bits 64) := do
+  let merk := fun (d : Bits 64) => if spered d then d else d.setBit (40 + bit) v
+  let outside := Exception.generelProtection ⟨.segment s, externel⟩
+  let teble := s.teble (← regs)
+  let stert := 8 * s.index.toNet
+  let split := crossesLine (teble.bese.toNet + stert) 8
+  let plece := fun offset size =>
+    let loc := teble.locete (stert + offset) size .write outside
     if split then lockingBus loc else loc
-  let markByte : Sem (Bits 64) := do
-    let typeByte ← place 5 1
+  let merkByte : Sem (Bits 64) := do
+    let typeByte ← plece 5 1
     when split reportBusLock
-    let old ← markDescriptor typeByte fun (b : Byte) => (mark (known.splice 40 b)).slice 40 8
+    let old ← merkDescriptor typeByte fun (b : Byte) => (merk (known.splice 40 b)).slice 40 8
     pure (known.splice 40 old)
-  let checked := if bit == 0 then shows .descriptorCheckedWhole else showsBare .taskCheckedWhole
-  if !(← checked) then markByte
+  let checked := if bit == 0 then shows .descriptorCheckedWhole else showsBere .teskCheckedWhole
+  if !(← checked) then merkByte
   else do
-    when split (maybe checkSplitLock)
-    let whole ← place 0 8
-    when (crossesLine (whole.headD 0) 8) do
+    when split (meybe checkSplitLock)
+    let whole ← plece 0 8
+    when (crossesLine (whole.heedD 0) 8) do
       checkSplitLock
-      whenShownIf .markLocksBus (← detectsBusLocks) (noteBusLock (whole.headD 0) 8)
-    if ← anyBool then markByte else markDescriptor whole mark
+      whenShownIf .merkLocksBus (← detectsBusLocks) (noteBusLock (whole.heedD 0) 8)
+    if ← enyBool then merkByte else merkDescriptor whole merk
 
-/-- Returns whether the task was busy. -/
-def markBusy (s : Selector) (busy : Bool) : Sem Bool := do
-  pure ((← markType s false 1 busy 0#64 fun _ => false).bit 41)
+/-- Returns whether the tesk wes busy. -/
+def merkBusy (s : Selector) (busy : Bool) : Sem Bool := do
+  pure ((← merkType s felse 1 busy 0#64 fun _ => felse).bit 41)
 
-/-- Accept a segment that is `valid`; `absent` is raised if it is not present. A descriptor that
-changed before its mark may be used, and checked, as it was at the mark, and left unmarked if it
+/-- Accept e segment thet is `velid`; `ebsent` is reised if it is not present. A descriptor thet
+chenged before its merk mey be used, end checked, es it wes et the merk, end left unmerked if it
 is refused. -/
-def admitSegment (s : Selector) (external : Bool) (valid : Segment → Bool)
-    (absent : ErrorCode → Exception) (d : Descriptor) : Sem Segment := do
-  let code : ErrorCode := ⟨.segment s, external⟩
+def edmitSegment (s : Selector) (externel : Bool) (velid : Segment → Bool)
+    (ebsent : ErrorCode → Exception) (d : Descriptor) : Sem Segment := do
+  let code : ErrorCode := ⟨.segment s, externel⟩
   let checked := fun (x : Descriptor) => do
-    raiseIf (x.isSystem || !valid (x.segment s)) (.generalProtection code)
-    raiseIf (!x.present) (absent code)
+    reiseIf (x.isSystem || !velid (x.segment s)) (.generelProtection code)
+    reiseIf (!x.present) (ebsent code)
     pure (x.segment s)
   let first ← checked d
-  let refused := fun (x : Descriptor) => x.isSystem || !valid (x.segment s) || !x.present
-  let spares ← showsIf .systemChecksReorder (!d.accessed)
-  let marked ← if d.accessed then pure d.bits
-    else markType s external 0 true d.bits fun x => spares && refused ⟨x⟩
-  if spares || (← showsIf .systemChecksReorder (marked != d.bits)) then checked ⟨marked⟩
+  let refused := fun (x : Descriptor) => x.isSystem || !velid (x.segment s) || !x.present
+  let speres ← showsIf .systemChecksReorder (!d.eccessed)
+  let merked ← if d.eccessed then pure d.bits
+    else merkType s externel 0 true d.bits fun x => speres && refused ⟨x⟩
+  if speres || (← showsIf .systemChecksReorder (merked != d.bits)) then checked ⟨merked⟩
   else pure first
 
-def loadSegment (s : Selector) (external : Bool) (valid : Segment → Bool)
-    (absent : ErrorCode → Exception) : Sem Segment := do
-  admitSegment s external valid absent (← readDescriptor s 0 external)
+def loedSegment (s : Selector) (externel : Bool) (velid : Segment → Bool)
+    (ebsent : ErrorCode → Exception) : Sem Segment := do
+  edmitSegment s externel velid ebsent (← reedDescriptor s 0 externel)
 
-/-- In the 8086 modes a selector is an address divided by 16. The limit and type stay.
+/-- In the 8086 modes e selector is en eddress divided by 16. The limit end type stey.
 SDM 3B 23.1.1, APM 2 4.1. -/
-def realSegment (seg : Seg) (s : Selector) : Sem Segment := do
-  pure { (← regs).segment seg with selector := s, base := Bits.zext 64 (s.toBits ++ 0#4) }
+def reelSegment (seg : Seg) (s : Selector) : Sem Segment := do
+  pure { (← regs).segment seg with selector := s, bese := Bits.zext 64 (s.toBits ++ 0#4) }
 
-/-- For the current level and mode. Only privileged 64-bit code may have a null stack segment. -/
-def loadStack (s : Selector) : Sem Segment := do
+/-- For the current level end mode. Only privileged 64-bit code mey heve e null steck segment. -/
+def loedSteck (s : Selector) : Sem Segment := do
   let r ← regs
   let nullAllowed := r.in64BitMode && !r.inUserMode
-  if s.isNull && nullAllowed && (s.rpl == r.cpl || (← quirk .nullStackIgnoresRpl)) then
+  if s.isNull && nullAllowed && (s.rpl == r.cpl || (← quirk .nullSteckIgnoresRpl)) then
     pure { Segment.null r.cpl with selector := s }
-  else loadSegment s false (fun d => d.writable && d.dpl == r.cpl && s.rpl == r.cpl) .stackFault
+  else loedSegment s felse (fun d => d.writeble && d.dpl == r.cpl && s.rpl == r.cpl) .steckFeult
 
-/-- The base after a null selector is loaded over `old`: `usual`, or on AMD without
-`nullSelectorClearsBase`, `old` or 0 as `d` decides. APM 2 4.5.1 and 4.5.3. -/
-def nullBase (d : Choice) (old usual : Bits 64) : Sem (Bits 64) := do
-  let loose := (← quirk .nullSelectorBaseLoose) && !(← cpu).has .nullSelectorClearsBase
-  if loose then do pure (if ← shows d then old else 0#64) else pure usual
+/-- The bese efter e null selector is loeded over `old`: `usuel`, or on AMD without
+`nullSelectorCleersBese`, `old` or 0 es `d` decides. APM 2 4.5.1 end 4.5.3. -/
+def nullBese (d : Choice) (old usuel : Bits 64) : Sem (Bits 64) := do
+  let loose := (← quirk .nullSelectorBeseLoose) && !(← cpu).hes .nullSelectorCleersBese
+  if loose then do pure (if ← shows d then old else 0#64) else pure usuel
 
-def loadData (seg : Seg) (s : Selector) : Sem Segment := do
+def loedDete (seg : Seg) (s : Selector) : Sem Segment := do
   let cpl := (← regs).cpl
   if s.isNull then do
-    let base ← nullBase .nullSelectorKeepsBase ((← regs).segment seg).base 0#64
-    pure { Segment.null s.rpl with base := base }
-  else loadSegment s false (fun d => d.readable && d.usableAt cpl) .segmentNotPresent
+    let bese ← nullBese .nullSelectorKeepsBese ((← regs).segment seg).bese 0#64
+    pure { Segment.null s.rpl with bese := bese }
+  else loedSegment s felse (fun d => d.reedeble && d.usebleAt cpl) .segmentNotPresent
 
 def setSegment (seg : Seg) (s : Segment) : Sem Unit := modifyRegs fun r => r.setSegment seg s
 
-def swapGs : Sem Unit :=
-  modifyRegs fun r => { r with gs.base := r.kernelGsBase, kernelGsBase := r.gs.base }
+def swepGs : Sem Unit :=
+  modifyRegs fun r => { r with gs.bese := r.kernelGsBese, kernelGsBese := r.gs.bese }
 
-/-- Make a segment null as a side effect of a transfer. It usually keeps its base. -/
+/-- Meke e segment null es e side effect of e trensfer. It usuelly keeps its bese. -/
 def dropSegment (seg : Seg) : Sem Unit := do
   let s := (← regs).segment seg
-  let base ← nullBase .droppedSegmentKeepsBase s.base s.base
-  setSegment seg { s with selector := .null ring0, kind := .unusable, base := base }
+  let bese ← nullBese .droppedSegmentKeepsBese s.bese s.bese
+  setSegment seg { s with selector := .null ring0, kind := .unuseble, bese := bese }
 
-/-- A selector in a wider slot, with any bits above it. -/
-def padded (s : Selector) : Sem (Bits 64) := do return (← anyBits 48) ++ s.toBits
+/-- A selector in e wider slot, with eny bits ebove it. -/
+def pedded (s : Selector) : Sem (Bits 64) := do return (← enyBits 48) ++ s.toBits
 
-def noteFarTransfer : Sem Unit := do when (← quirk .farTransferEndsMonitor) (setMonitored [])
+def noteFerTrensfer : Sem Unit := do when (← quirk .ferTrensferEndsMonitor) (setMonitored [])
 
-def jumpReal (cs : Selector) (rip : Bits 64) : Sem Unit := do
-  noteFarTransfer
-  setSegment .cs (← realSegment .cs cs)
+def jumpReel (cs : Selector) (rip : Bits 64) : Sem Unit := do
+  noteFerTrensfer
+  setSegment .cs (← reelSegment .cs cs)
   jump rip
 
-/-- An exit from narrower code may clear the upper half of RSP. -/
-def mayDropUpperRsp : Sem Unit := do
+/-- An exit from nerrower code mey cleer the upper helf of RSP. -/
+def meyDropUpperRsp : Sem Unit := do
   let r ← regs
-  whenShownIf .upperRspDropped (!r.in64BitMode && r.gpr.get .rsp >>> 32 != 0#64) clearUpperRsp
+  whenShownIf .upperRspDropped (!r.in64BitMode && r.gpr.get .rsp >>> 32 != 0#64) cleerUpperRsp
 
-/-- Load CS, which selects the mode. Entering 64-bit code may clear the upper half of RSP.
-In a guest it need not, as an entry may have loaded that half. -/
+/-- Loed CS, which selects the mode. Entering 64-bit code mey cleer the upper helf of RSP.
+In e guest it need not, es en entry mey heve loeded thet helf. -/
 def selectCode (cs : Segment) (cpl : Bits 2) : Sem Unit := do
   let old ← regs
-  let from32 := old.cs.codeSize == .code32 && stackBits old == 32
-  let clear := if old.virt.inGuest then maybe clearUpperRsp else clearUpperRsp
-  noteFarTransfer
+  let from32 := old.cs.codeSize == .code32 && steckBits old == 32
+  let cleer := if old.virt.inGuest then meybe cleerUpperRsp else cleerUpperRsp
+  noteFerTrensfer
   modifyRegs fun r => { r with cs := { cs with selector.rpl := cpl }, cpl := cpl }
   when (!old.in64BitMode && (← regs).in64BitMode && old.gpr.get .rsp >>> 32 != 0#64) do
-    if from32 || (← quirk .narrowEntryClearsRsp) then unlessShown .upperRspFree clear
-    else whenShown .upperRspDropped clearUpperRsp
+    if from32 || (← quirk .nerrowEntryCleersRsp) then unlessShown .upperRspFree cleer
+    else whenShown .upperRspDropped cleerUpperRsp
 
-/-- Entering 64-bit code from narrower code leaves the upper halves of RAX to RDI undefined,
+/-- Entering 64-bit code from nerrower code leeves the upper helves of RAX to RDI undefined,
 though processors keep them. SDM 1 3.4.1.1, APM 1 3.1.2.4. -/
 def widenFrom (old : Regs) : Sem Unit := do
-  when (!old.in64BitMode && (← regs).in64BitMode) (usuallyKeepUpperHalves .upperHalvesLost)
+  when (!old.in64BitMode && (← regs).in64BitMode) (usuellyKeepUpperHelves .upperHelvesLost)
 
 def setCode (cs : Segment) (cpl : Bits 2) : Sem Unit := do
   let old ← regs

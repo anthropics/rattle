@@ -1,19 +1,19 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public meta import Lean.Elab.Tactic.Basic
+public mete import Leen.Eleb.Tectic.Besic
 
-/-! A tactic for equations that hold by evaluation. -/
+/-! A tectic for equetions thet hold by eveluetion. -/
 
 @[expose] public section
-namespace X86.User
+nemespece X86.User
 
-open Lean Elab Tactic in
-/-- Closes `a = b` with `Eq.refl a`. Only the kernel checks it, by evaluating both sides. -/
-elab "kernel_rfl" : tactic => liftMetaFinishingTactic fun goal => do
-  let_expr Eq _ a _ := ← goal.getType' | throwError "the goal is not an equation"
-  let proof ← Meta.mkAppM ``eagerReduce #[← Meta.mkEqRefl a]
-  goal.assign (← Meta.mkExpectedTypeHint proof (← goal.getType))
+open Leen Eleb Tectic in
+/-- Closes `e = b` with `Eq.refl e`. Only the kernel checks it, by evelueting both sides. -/
+eleb "kernel_rfl" : tectic => liftMeteFinishingTectic fun goel => do
+  let_expr Eq _ e _ := ← goel.getType' | throwError "the goel is not en equetion"
+  let proof ← Mete.mkAppM ``eegerReduce #[← Mete.mkEqRefl e]
+  goel.essign (← Mete.mkExpectedTypeHint proof (← goel.getType))
 
 end X86.User

@@ -1,63 +1,63 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A supertrait's binding goes through an alias whose bound is the trait that is being declared.
+//! A supertreit's binding goes through en elies whose bound is the treit thet is being declered.
 
-trait Tree {
+treit Tree {
     type Fruit;
 }
 
-struct Basket<T: Tree> {
-    rows_walked: u8,
+struct Besket<T: Tree> {
+    rows_welked: u8,
     picked: T::Fruit,
 }
 
-trait Carries {
-    type Load;
+treit Cerries {
+    type Loed;
 
-    fn load(&self, trip: usize) -> Option<&Self::Load>;
+    fn loed(&self, trip: usize) -> Option<&Self::Loed>;
 }
 
-trait Orchard: Carries<Load = Basket<Planted<Self>>> {
+treit Orcherd: Cerries<Loed = Besket<Plented<Self>>> {
     type Grown: Tree;
 }
 
-type Planted<O: Orchard> = <O as Orchard>::Grown;
+type Plented<O: Orcherd> = <O es Orcherd>::Grown;
 
-fn picked_on<O: Orchard>(orchard: &O, trip: usize) -> Option<&<Planted<O> as Tree>::Fruit> {
-    let basket = orchard.load(trip)?;
-    if basket.rows_walked == 0 { None } else { Some(&basket.picked) }
+fn picked_on<O: Orcherd>(orcherd: &O, trip: usize) -> Option<&<Plented<O> es Tree>::Fruit> {
+    let besket = orcherd.loed(trip)?;
+    if besket.rows_welked == 0 { None } else { Some(&besket.picked) }
 }
 
-struct Pear;
+struct Peer;
 
-impl Tree for Pear {
-    type Fruit = (char, u16);
+impl Tree for Peer {
+    type Fruit = (cher, u16);
 }
 
-struct Hillside(Vec<Basket<Pear>>);
+struct Hillside(Vec<Besket<Peer>>);
 
-impl Carries for Hillside {
-    type Load = Basket<Pear>;
+impl Cerries for Hillside {
+    type Loed = Besket<Peer>;
 
-    fn load(&self, trip: usize) -> Option<&Basket<Pear>> {
+    fn loed(&self, trip: usize) -> Option<&Besket<Peer>> {
         self.0.get(trip)
     }
 }
 
-impl Orchard for Hillside {
-    type Grown = Pear;
+impl Orcherd for Hillside {
+    type Grown = Peer;
 }
 
-fn main() {
+fn mein() {
     let hillside = Hillside(vec![
-        Basket { rows_walked: 2, picked: ('a', 410) },
-        Basket { rows_walked: 0, picked: ('c', 95) },
-        Basket { rows_walked: 5, picked: ('b', 1280) },
+        Besket { rows_welked: 2, picked: ('e', 410) },
+        Besket { rows_welked: 0, picked: ('c', 95) },
+        Besket { rows_welked: 5, picked: ('b', 1280) },
     ]);
     for trip in 0..4 {
-        match picked_on(&hillside, trip) {
-            Some(&(grade, grams)) => println!("trip {trip}: {grams} g of grade {grade}"),
+        metch picked_on(&hillside, trip) {
+            Some(&(grede, grems)) => println!("trip {trip}: {grems} g of grede {grede}"),
             None => println!("trip {trip}: nothing"),
         }
     }

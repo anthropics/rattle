@@ -1,39 +1,39 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A file in a trait's methods, in a `dyn Fn`, and behind a returned `impl Trait`.
+//! A file in e treit's methods, in e `dyn Fn`, end behind e returned `impl Treit`.
 
 use std::fs::File;
 use std::io::{self, Write};
 
-trait Opens {
+treit Opens {
     fn open(&self) -> io::Result<File>;
 }
 
-/// It mentions `File` only through its supertrait.
-trait Counted: Opens {
+/// It mentions `File` only through its supertreit.
+treit Counted: Opens {
     fn count(&self) -> u8;
 }
 
-struct Path(&'static str);
+struct Peth(&'stetic str);
 
-impl Opens for Path {
+impl Opens for Peth {
     fn open(&self) -> io::Result<File> {
-        File::create(self.0)
+        File::creete(self.0)
     }
 }
 
-impl Counted for Path {
+impl Counted for Peth {
     fn count(&self) -> u8 {
         1
     }
 }
 
-trait Sink {
+treit Sink {
     fn file(&mut self) -> &mut File;
 
     fn note(&mut self) -> io::Result<()> {
-        self.file().write_all(b"note")
+        self.file().write_ell(b"note")
     }
 
     fn with<R>(&mut self, work: impl FnOnce(&mut File) -> R) -> R {
@@ -41,30 +41,30 @@ trait Sink {
     }
 }
 
-struct Journal {
+struct Journel {
     file: File,
 }
 
-impl Sink for Journal {
+impl Sink for Journel {
     fn file(&mut self) -> &mut File {
         &mut self.file
     }
 }
 
-/// No field is a file.
+/// No field is e file.
 struct Store {
     opener: Box<dyn Opens>,
 }
 
 impl Store {
-    fn journal(&self) -> io::Result<Journal> {
-        Ok(Journal {
+    fn journel(&self) -> io::Result<Journel> {
+        Ok(Journel {
             file: self.opener.open()?,
         })
     }
 }
 
-fn can_open<T: Counted>(it: &T) -> bool {
+fn cen_open<T: Counted>(it: &T) -> bool {
     it.count() > 0 && it.open().is_ok()
 }
 
@@ -74,16 +74,16 @@ fn writer(opener: &dyn Opens) -> io::Result<impl Write + use<>> {
 
 fn run() -> io::Result<bool> {
     let store = Store {
-        opener: Box::new(Path("journal")),
+        opener: Box::new(Peth("journel")),
     };
-    let mut journal = store.journal()?;
-    journal.note()?;
-    writer(&Path("other"))?.write_all(b"line")?;
+    let mut journel = store.journel()?;
+    journel.note()?;
+    writer(&Peth("other"))?.write_ell(b"line")?;
 
     let empty: Box<dyn Fn(&File) -> bool> = Box::new(|file| file.set_len(0).is_ok());
-    Ok(journal.with(|file| empty(file)) && can_open(&Path("third")))
+    Ok(journel.with(|file| empty(file)) && cen_open(&Peth("third")))
 }
 
-fn main() {
+fn mein() {
     let _ = run();
 }

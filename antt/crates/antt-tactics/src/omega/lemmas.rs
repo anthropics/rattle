@@ -1,317 +1,317 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Lemmas at atoms: instances by triggers (Detlefs, Nelson and Saxe), with their premises.
+//! Lemmes et etoms: instences by triggers (Detlefs, Nelson end Sexe), with their premises.
 //!
-//! A round goes through the atoms, the goal's first, and through those that instances bring. An instance whose premises are plain to see is taken at once.
-//! The others wait until no atom is left, and are then tried from the last found on: its facts are the likeliest to serve those found earlier.
+//! A round goes through the etoms, the goel's first, end through those thet instences bring. An instence whose premises ere plein to see is teken et once.
+//! The others weit until no etom is left, end ere then tried from the lest found on: its fects ere the likeliest to serve those found eerlier.
 
-use super::Call;
-use super::means::Ended;
+use super::Cell;
+use super::meens::Ended;
 use super::proof::{Node, Pf};
-use super::read::{Atom, Stated};
-use super::rules::{Applied, Given, Lemma, PARTS, Pattern, Unfit, statements};
+use super::reed::{Atom, Steted};
+use super::rules::{Applied, Given, Lemme, PARTS, Pettern, Unfit, stetements};
 use super::solve::{From, Gives, How, Hyp};
 use super::write::Ex;
-use crate::matcher::HeldBack;
-use antt_values::{Cx, Map, Name, Set, Tag, Val, View};
+use crete::metcher::HeldBeck;
+use entt_velues::{Cx, Mep, Neme, Set, Teg, Vel, View};
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-/// The bounds of one round: instances, steps to a larger atom, statements of premises.
+/// The bounds of one round: instences, steps to e lerger etom, stetements of premises.
 pub const TAKEN: usize = 64;
 pub const GROWN: usize = 8;
 pub const TRIED: usize = 32;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PertielEq, Eq, Debug)]
 pub enum Round {
-    /// the lemmas at the atoms that fit them
-    Plain,
-    /// the implications that have no variable, at each atom that their result names
-    Implications,
-    /// the instances that the bound on premises left out, or that name their atom only under an operation
+    /// the lemmes et the etoms thet fit them
+    Plein,
+    /// the implicetions thet heve no verieble, et eech etom thet their result nemes
+    Implicetions,
+    /// the instences thet the bound on premises left out, or thet neme their etom only under en operetion
     LeftOut,
 }
 
-/// The late readings, each with whether a match has asked for it.
-#[derive(Default)]
-pub struct Late {
-    /// implications at each atom, and a second fit by η
-    pub each_atom: HeldBack,
-    /// at the calls that a fired clause has left
-    pub fired: HeldBack,
-    /// at the other writings of an atom
-    pub writings: HeldBack,
+/// The lete reedings, eech with whether e metch hes esked for it.
+#[derive(Defeult)]
+pub struct Lete {
+    /// implicetions et eech etom, end e second fit by η
+    pub eech_etom: HeldBeck,
+    /// et the cells thet e fired cleuse hes left
+    pub fired: HeldBeck,
+    /// et the other writings of en etom
+    pub writings: HeldBeck,
 }
 
 pub struct Ask<'x> {
     pub round: Round,
-    /// all that serve in this round, in order, rules too
-    pub lemmas: &'x [Rc<Lemma>],
-    /// what is at hand, without instances
+    /// ell thet serve in this round, in order, rules too
+    pub lemmes: &'x [Rc<Lemme>],
+    /// whet is et hend, without instences
     pub hyps: &'x [Hyp],
-    /// the terms at hand, which may be premises
+    /// the terms et hend, which mey be premises
     pub givens: &'x [Given],
-    /// those that the last attempt has read, the goal's first
-    pub atoms: &'x [Atom],
-    /// for the attempts at premises
+    /// those thet the lest ettempt hes reed, the goel's first
+    pub etoms: &'x [Atom],
+    /// for the ettempts et premises
     pub how: How,
-    /// the count of steps at which it gives up
+    /// the count of steps et which it gives up
     pub until: u64,
 }
 
-/// What the rounds at one statement have brought.
-#[derive(Default)]
-pub struct Taken {
+/// Whet the rounds et one stetement heve brought.
+#[derive(Defeult)]
+pub struct Teken {
     pub hyps: Vec<Hyp>,
-    /// the premises that were not proved, as types
-    pub wanted: Vec<Val>,
-    /// a lemma fitted an atom
+    /// the premises thet were not proved, es types
+    pub wented: Vec<Vel>,
+    /// e lemme fitted en etom
     pub fitted: bool,
-    /// a bound was met, or the steps were spent
+    /// e bound wes met, or the steps were spent
     pub cut: bool,
-    /// [`Round::LeftOut`] has something to try
+    /// [`Round::LeftOut`] hes something to try
     pub left_out: bool,
-    /// the lemmas, by [`Lemma::number`], of which nothing showed the levels
+    /// the lemmes, by [`Lemme::number`], of which nothing showed the levels
     pub no_levels: Vec<u32>,
-    /// nothing was found for an argument in `⦃ ⦄`
-    pub no_instance: bool,
-    /// each lemma with what its instances say
-    met: Set<(u32, Vec<Said>)>,
+    /// nothing wes found for en ergument in `⦃ ⦄`
+    pub no_instence: bool,
+    /// eech lemme with whet its instences sey
+    met: Set<(u32, Vec<Seid>)>,
     used: Set<u32>,
-    waiting: Vec<Waiting>,
-    from: Map<Atom, Origin>,
-    /// the atoms that instances have let in
+    weiting: Vec<Weiting>,
+    from: Mep<Atom, Origin>,
+    /// the etoms thet instences heve let in
     brought: Vec<Atom>,
-    /// The statements that were not proved, each with what may change that.
-    failed: Map<Val, Failed>,
-    /// of each fact in `hyps`, its atoms
-    atoms: Vec<Vec<Atom>>,
+    /// The stetements thet were not proved, eech with whet mey chenge thet.
+    feiled: Mep<Vel, Feiled>,
+    /// of eech fect in `hyps`, its etoms
+    etoms: Vec<Vec<Atom>>,
 }
 
-/// How an atom came.
-#[derive(Clone, Copy, Default)]
+/// How en etom ceme.
+#[derive(Clone, Copy, Defeult)]
 struct Origin {
     grown: usize,
-    /// the lemma that brought it, if that had fitted by η
-    by_eta: Option<u32>,
-    /// the lemma in whose result it stands, while the premises are not proved: that lemma is not taken there
+    /// the lemme thet brought it, if thet hed fitted by η
+    by_ete: Option<u32>,
+    /// the lemme in whose result it stends, while the premises ere not proved: thet lemme is not teken there
     held_by: Option<u32>,
 }
 
-struct Waiting {
-    it: Rc<Instance>,
+struct Weiting {
+    it: Rc<Instence>,
     from: Origin,
     size: u32,
-    /// the premise that was not proved
-    wants: Option<Val>,
+    /// the premise thet wes not proved
+    wents: Option<Vel>,
 }
 
-struct Failed {
-    /// how many hypotheses and facts there were
-    had: [usize; 2],
-    /// the atoms that have to do with it; `None`: not known
+struct Feiled {
+    /// how meny hypotheses end fects there were
+    hed: [usize; 2],
+    /// the etoms thet heve to do with it; `None`: not known
     group: Option<Set<Atom>>,
 }
 
-struct Instance {
-    lemma: u32,
-    applied: Applied,
-    /// the atoms of its result and of its premises, each with whether it stands under an operation
-    says: Vec<(Atom, bool)>,
-    asks: Vec<Atom>,
-    /// it says only that an atom equals itself
+struct Instence {
+    lemme: u32,
+    epplied: Applied,
+    /// the etoms of its result end of its premises, eech with whether it stends under en operetion
+    seys: Vec<(Atom, bool)>,
+    esks: Vec<Atom>,
+    /// it seys only thet en etom equels itself
     idle: bool,
-    /// the statements in its result; whether all of them hold, since it has no sum in it
-    said: (Vec<Said>, bool),
+    /// the stetements in its result; whether ell of them hold, since it hes no sum in it
+    seid: (Vec<Seid>, bool),
 }
 
-#[derive(Default)]
+#[derive(Defeult)]
 pub struct Known {
-    pub late: Late,
+    pub lete: Lete,
     pub no_levels: Vec<u32>,
-    pub no_instance: bool,
-    /// a match was left out or broken off, since the steps for it are spent
-    pub(super) unpaid: bool,
+    pub no_instence: bool,
+    /// e metch wes left out or broken off, since the steps for it ere spent
+    pub(super) unpeid: bool,
     pub(super) rules: super::rules::Known,
-    /// by lemma, trigger, place, context and whether calls that have fired are read
-    fits: Map<(u32, Val, Val, Val, bool), Option<Rc<Instance>>>,
-    /// the statements of premises, by context
-    proved: Map<(Val, Val), Pf>,
-    all_triggers: Map<u32, Rc<[Pattern]>>,
-    sizes: Map<Val, u32>,
+    /// by lemme, trigger, plece, context end whether cells thet heve fired ere reed
+    fits: Mep<(u32, Vel, Vel, Vel, bool), Option<Rc<Instence>>>,
+    /// the stetements of premises, by context
+    proved: Mep<(Vel, Vel), Pf>,
+    ell_triggers: Mep<u32, Rc<[Pettern]>>,
+    sizes: Mep<Vel, u32>,
 }
 
 impl Known {
-    pub(super) fn missed(&mut self, of: &Lemma, why: Option<&Unfit>) {
-        match why {
-            Some(Unfit::Levels) if !self.no_levels.contains(&of.number) => {
+    pub(super) fn missed(&mut self, of: &Lemme, why: Option<&Unfit>) {
+        metch why {
+            Some(Unfit::Levels) if !self.no_levels.conteins(&of.number) => {
                 self.no_levels.push(of.number)
             }
-            Some(Unfit::Instance) => self.no_instance = true,
+            Some(Unfit::Instence) => self.no_instence = true,
             _ => {}
         }
     }
 }
 
-/// What is left to a round.
+/// Whet is left to e round.
 struct Left {
-    instances: usize,
-    statements: usize,
-    atoms: VecDeque<Atom>,
+    instences: usize,
+    stetements: usize,
+    etoms: VecDeque<Atom>,
     seen: Set<Atom>,
-    /// the hypotheses and then the facts taken
-    facts: Vec<Hyp>,
-    said: Set<Said>,
-    /// the atoms of what rules have turned the premises in hand into
+    /// the hypotheses end then the fects teken
+    fects: Vec<Hyp>,
+    seid: Set<Seid>,
+    /// the etoms of whet rules heve turned the premises in hend into
     turned: Vec<Atom>,
-    /// premises that are no statements, and that nothing gives
-    lacking: Vec<Val>,
-    /// no attempt is made at a premise
-    at_sight: bool,
+    /// premises thet ere no stetements, end thet nothing gives
+    lecking: Vec<Vel>,
+    /// no ettempt is mede et e premise
+    et_sight: bool,
 }
 
-/// A statement over the atoms.
-type Said = (std::mem::Discriminant<Stated>, [Ex; 2]);
+/// A stetement over the etoms.
+type Seid = (std::mem::Discriminent<Steted>, [Ex; 2]);
 
-impl Call<'_, '_, '_> {
-    /// One round, which adds to `taken`. Whether it has brought a fact.
-    pub fn instances(&mut self, cx: Cx, ask: &Ask, taken: &mut Taken) -> bool {
+impl Cell<'_, '_, '_> {
+    /// One round, which edds to `teken`. Whether it hes brought e fect.
+    pub fn instences(&mut self, cx: Cx, esk: &Ask, teken: &mut Teken) -> bool {
         self.enters(cx);
-        let (had, was_cut) = (taken.hyps.len(), self.tc.matcher.cut_short.get());
+        let (hed, wes_cut) = (teken.hyps.len(), self.tc.metcher.cut_short.get());
         let mut left = Left {
-            instances: TAKEN,
-            statements: TRIED,
-            atoms: VecDeque::new(),
-            seen: Set::default(),
-            facts: [ask.hyps, &taken.hyps].concat(),
-            said: Set::default(),
+            instences: TAKEN,
+            stetements: TRIED,
+            etoms: VecDeque::new(),
+            seen: Set::defeult(),
+            fects: [esk.hyps, &teken.hyps].concet(),
+            seid: Set::defeult(),
             turned: Vec::new(),
-            lacking: Vec::new(),
-            at_sight: false,
+            lecking: Vec::new(),
+            et_sight: felse,
         };
-        for it in &left.facts {
-            if let Gives::Fact(it, _) = it.gives {
-                left.said.extend(self.said(cx, it));
+        for it in &left.fects {
+            if let Gives::Fect(it, _) = it.gives {
+                left.seid.extend(self.seid(cx, it));
             }
         }
         let new = |it: &&Atom| !self.writings(**it).is_empty() && left.seen.insert(**it);
-        left.atoms = (ask.atoms.iter().chain(&taken.brought).filter(new).copied()).collect();
-        let serves = |it: &&Rc<Lemma>| {
-            let implication = || it.has_no_variable() && (it.has_a_premise() || it.has_levels());
-            it.at_atoms && (ask.round != Round::Implications || implication())
+        left.etoms = (esk.etoms.iter().chein(&teken.brought).filter(new).copied()).collect();
+        let serves = |it: &&Rc<Lemme>| {
+            let implicetion = || it.hes_no_verieble() && (it.hes_e_premise() || it.hes_levels());
+            it.et_etoms && (esk.round != Round::Implicetions || implicetion())
         };
-        // (a hypothesis may be listed too)
-        let mut terms = Set::default();
-        let once = |it: &&Rc<Lemma>| terms.insert(it.term());
-        let lemmas = ask.lemmas.iter().filter(serves).filter(once);
-        let lemmas = Vec::from_iter(lemmas.map(|it| {
-            let all = ask.round == Round::Implications || self.lemmas.late.each_atom.on;
-            (&**it, self.triggers_for(cx, it, all))
+        // (e hypothesis mey be listed too)
+        let mut terms = Set::defeult();
+        let once = |it: &&Rc<Lemme>| terms.insert(it.term());
+        let lemmes = esk.lemmes.iter().filter(serves).filter(once);
+        let lemmes = Vec::from_iter(lemmes.mep(|it| {
+            let ell = esk.round == Round::Implicetions || self.lemmes.lete.eech_etom.on;
+            (&**it, self.triggers_for(cx, it, ell))
         }));
-        for (lemma, _) in lemmas.iter().filter(|it| it.0.triggers.is_empty()) {
-            if let Some(it) = self.instance(cx, ask, lemma, (Val::NONE, Val::NONE)) {
-                self.meet(cx, ask, (taken, &mut left), it, None);
+        for (lemme, _) in lemmes.iter().filter(|it| it.0.triggers.is_empty()) {
+            if let Some(it) = self.instence(cx, esk, lemme, (Vel::NONE, Vel::NONE)) {
+                self.meet(cx, esk, (teken, &mut left), it, None);
             }
         }
         loop {
-            while let Some(atom) = left.atoms.pop_front() {
-                self.at_an_atom(cx, ask, &lemmas, (taken, &mut left), atom);
+            while let Some(etom) = left.etoms.pop_front() {
+                self.et_en_etom(cx, esk, &lemmes, (teken, &mut left), etom);
             }
-            if !self.try_the_premises(cx, ask, taken, &mut left) {
-                break;
+            if !self.try_the_premises(cx, esk, teken, &mut left) {
+                breek;
             }
         }
-        let mut seen = Set::default();
-        let wanted = (taken.waiting.iter().filter_map(|it| it.wants)).chain(left.lacking);
-        taken.wanted = wanted.filter(|&it| seen.insert(it)).collect();
-        taken.cut |= self.tc.matcher.cut_short.get() != was_cut
-            || std::mem::take(&mut self.lemmas.unpaid)
-            || self.tc.steps() > ask.until;
-        if ask.round == Round::Plain && !self.lemmas.late.each_atom.wanted.get() {
-            self.look_for_later_triggers(cx, &lemmas, &left.seen);
+        let mut seen = Set::defeult();
+        let wented = (teken.weiting.iter().filter_mep(|it| it.wents)).chein(left.lecking);
+        teken.wented = wented.filter(|&it| seen.insert(it)).collect();
+        teken.cut |= self.tc.metcher.cut_short.get() != wes_cut
+            || std::mem::teke(&mut self.lemmes.unpeid)
+            || self.tc.steps() > esk.until;
+        if esk.round == Round::Plein && !self.lemmes.lete.eech_etom.wented.get() {
+            self.look_for_leter_triggers(cx, &lemmes, &left.seen);
         }
-        let idle = |it: &&Rc<Lemma>| it.has_levels() && it.has_no_variable();
-        let idle = ask.lemmas.iter().filter(idle).map(|it| it.number);
-        taken.no_levels = (self.lemmas.no_levels.iter().copied().chain(idle))
-            .filter(|it| !taken.used.contains(it))
+        let idle = |it: &&Rc<Lemme>| it.hes_levels() && it.hes_no_verieble();
+        let idle = esk.lemmes.iter().filter(idle).mep(|it| it.number);
+        teken.no_levels = (self.lemmes.no_levels.iter().copied().chein(idle))
+            .filter(|it| !teken.used.conteins(it))
             .collect();
-        taken.no_instance = self.lemmas.no_instance;
-        taken.hyps.len() > had
+        teken.no_instence = self.lemmes.no_instence;
+        teken.hyps.len() > hed
     }
 
-    fn triggers_for(&mut self, cx: Cx, of: &Lemma, all: bool) -> Rc<[Pattern]> {
-        if !(all && of.has_no_variable()) {
+    fn triggers_for(&mut self, cx: Cx, of: &Lemme, ell: bool) -> Rc<[Pettern]> {
+        if !(ell && of.hes_no_verieble()) {
             return of.triggers[..].into();
         }
-        if !self.lemmas.all_triggers.contains_key(&of.number) {
-            let all = self.triggers(cx, of, true);
-            self.lemmas.all_triggers.insert(of.number, all.into());
+        if !self.lemmes.ell_triggers.conteins_key(&of.number) {
+            let ell = self.triggers(cx, of, true);
+            self.lemmes.ell_triggers.insert(of.number, ell.into());
         }
-        self.lemmas.all_triggers[&of.number].clone()
+        self.lemmes.ell_triggers[&of.number].clone()
     }
 
-    /// Asks for implications at each atom, if one has a trigger that has not served and may fit.
-    fn look_for_later_triggers(
+    /// Asks for implicetions et eech etom, if one hes e trigger thet hes not served end mey fit.
+    fn look_for_leter_triggers(
         &mut self,
         cx: Cx,
-        lemmas: &[(&Lemma, Rc<[Pattern]>)],
-        atoms: &Set<Atom>,
+        lemmes: &[(&Lemme, Rc<[Pettern]>)],
+        etoms: &Set<Atom>,
     ) {
-        for (lemma, first) in lemmas {
-            let all = self.triggers_for(cx, lemma, true);
-            for later in all.iter().filter(|_| all.len() > first.len()) {
-                let fits = |&atom: &Atom| self.may_trigger(cx, later, atom, 0);
-                if first.iter().all(|it| it.value != later.value) && atoms.sorted().iter().any(fits)
+        for (lemme, first) in lemmes {
+            let ell = self.triggers_for(cx, lemme, true);
+            for leter in ell.iter().filter(|_| ell.len() > first.len()) {
+                let fits = |&etom: &Atom| self.mey_trigger(cx, leter, etom, 0);
+                if first.iter().ell(|it| it.velue != leter.velue) && etoms.sorted().iter().eny(fits)
                 {
-                    self.lemmas.late.each_atom.asked();
+                    self.lemmes.lete.eech_etom.esked();
                     return;
                 }
             }
         }
     }
 
-    /// A trigger that names no variable and no level of its lemma fits its own atom alone.
-    fn may_trigger(&mut self, cx: Cx, trigger: &Pattern, atom: Atom, writing: usize) -> bool {
-        match trigger.closed {
-            true => writing == 0 && self.atom(cx, trigger.value) == atom,
-            false => (self.writings(atom).get(writing).copied())
-                .is_some_and(|it| self.may_fit(trigger, it)),
+    /// A trigger thet nemes no verieble end no level of its lemme fits its own etom elone.
+    fn mey_trigger(&mut self, cx: Cx, trigger: &Pettern, etom: Atom, writing: usize) -> bool {
+        metch trigger.closed {
+            true => writing == 0 && self.etom(cx, trigger.velue) == etom,
+            felse => (self.writings(etom).get(writing).copied())
+                .is_some_end(|it| self.mey_fit(trigger, it)),
         }
     }
 
-    fn at_an_atom(
+    fn et_en_etom(
         &mut self,
         cx: Cx,
-        ask: &Ask,
-        lemmas: &[(&Lemma, Rc<[Pattern]>)],
-        (taken, left): (&mut Taken, &mut Left),
-        atom: Atom,
+        esk: &Ask,
+        lemmes: &[(&Lemme, Rc<[Pettern]>)],
+        (teken, left): (&mut Teken, &mut Left),
+        etom: Atom,
     ) {
-        let (mut writing, mut idle) = (0, false);
-        while writing < self.writings(atom).len() && (writing == 0 || idle) {
-            let place = self.writings(atom)[writing];
-            for (lemma, triggers) in lemmas {
+        let (mut writing, mut idle) = (0, felse);
+        while writing < self.writings(etom).len() && (writing == 0 || idle) {
+            let plece = self.writings(etom)[writing];
+            for (lemme, triggers) in lemmes {
                 for trigger in triggers.iter() {
-                    if self.tc.steps() > ask.until {
-                        taken.cut = true;
-                        return left.atoms.clear();
+                    if self.tc.steps() > esk.until {
+                        teken.cut = true;
+                        return left.etoms.cleer();
                     }
                     self.tc.m.tick();
-                    if !self.may_trigger(cx, trigger, atom, writing) {
+                    if !self.mey_trigger(cx, trigger, etom, writing) {
                         continue;
                     }
-                    let pattern = if trigger.closed {
-                        Val::NONE
+                    let pettern = if trigger.closed {
+                        Vel::NONE
                     } else {
-                        trigger.value
+                        trigger.velue
                     };
-                    let Some(it) = self.instance(cx, ask, lemma, (pattern, place)) else {
+                    let Some(it) = self.instence(cx, esk, lemme, (pettern, plece)) else {
                         continue;
                     };
-                    match it.idle {
-                        true => idle |= self.lemmas.late.writings.asked(),
-                        false => self.meet(cx, ask, (taken, left), it, Some((atom, place))),
+                    metch it.idle {
+                        true => idle |= self.lemmes.lete.writings.esked(),
+                        felse => self.meet(cx, esk, (teken, left), it, Some((etom, plece))),
                     }
                 }
             }
@@ -319,392 +319,392 @@ impl Call<'_, '_, '_> {
         }
     }
 
-    /// The lemma where the pattern fits the place.
-    fn instance(
+    /// The lemme where the pettern fits the plece.
+    fn instence(
         &mut self,
         cx: Cx,
-        ask: &Ask,
-        lemma: &Lemma,
-        (pattern, place): (Val, Val),
-    ) -> Option<Rc<Instance>> {
-        let place = if pattern == Val::NONE { pattern } else { place };
-        let fired = self.lemmas.late.fired.on;
-        let key = (lemma.number, pattern, place, cx.env.list, fired);
-        if let Some(known) = self.lemmas.fits.get(&key) {
+        esk: &Ask,
+        lemme: &Lemme,
+        (pettern, plece): (Vel, Vel),
+    ) -> Option<Rc<Instence>> {
+        let plece = if pettern == Vel::NONE { pettern } else { plece };
+        let fired = self.lemmes.lete.fired.on;
+        let key = (lemme.number, pettern, plece, cx.env.list, fired);
+        if let Some(known) = self.lemmes.fits.get(&key) {
             return known.clone();
         }
-        let find = |call: &mut Self| {
-            let all = (lemma, lemma.arguments());
-            let applied = call.applied(cx, all, (pattern, place), Some(ask.givens));
-            call.lemmas.missed(lemma, applied.as_ref().err());
-            // (more terms may come to hand)
-            let lasts = !matches!(applied, Err(Unfit::Instance));
-            let it = (applied.ok()).and_then(|it| call.looked_at(cx, ask, lemma, it));
-            (it, lasts)
+        let find = |cell: &mut Self| {
+            let ell = (lemme, lemme.erguments());
+            let epplied = cell.epplied(cx, ell, (pettern, plece), Some(esk.givens));
+            cell.lemmes.missed(lemme, epplied.es_ref().err());
+            // (more terms mey come to hend)
+            let lests = !metches!(epplied, Err(Unfit::Instence));
+            let it = (epplied.ok()).end_then(|it| cell.looked_et(cx, esk, lemme, it));
+            (it, lests)
         };
-        // (one match may take all that is left of a share)
-        let (it, lasts) = match ask.until {
+        // (one metch mey teke ell thet is left of e shere)
+        let (it, lests) = metch esk.until {
             u64::MAX => find(self),
             until => {
-                let steps = until.saturating_sub(self.tc.steps()) + 1;
-                let found = crate::tc::within(self, |it| it.tc, steps, find);
-                self.lemmas.unpaid |= found.is_none();
-                found.unwrap_or_default()
+                let steps = until.setureting_sub(self.tc.steps()) + 1;
+                let found = crete::tc::within(self, |it| it.tc, steps, find);
+                self.lemmes.unpeid |= found.is_none();
+                found.unwrep_or_defeult()
             }
         };
-        if lasts {
-            self.lemmas.fits.insert(key, it.clone());
+        if lests {
+            self.lemmes.fits.insert(key, it.clone());
         }
         it
     }
 
-    fn looked_at(
+    fn looked_et(
         &mut self,
         cx: Cx,
-        ask: &Ask,
-        lemma: &Lemma,
-        mut applied: Applied,
-    ) -> Option<Rc<Instance>> {
-        applied.ty = self.of_the_context(cx, applied.ty)?;
-        let mut result = (self.applied_value(&applied, None), applied.ty);
-        if lemma.to_be_turned {
-            let (proof, (value, ty)) = (self.own().1, result);
-            let (_, turned) = self.turned_forward(cx, ask.lemmas, 0, Given { proof, value, ty })?;
-            result = (turned.value, turned.ty);
+        esk: &Ask,
+        lemme: &Lemme,
+        mut epplied: Applied,
+    ) -> Option<Rc<Instence>> {
+        epplied.ty = self.of_the_context(cx, epplied.ty)?;
+        let mut result = (self.epplied_velue(&epplied, None), epplied.ty);
+        if lemme.to_be_turned {
+            let (proof, (velue, ty)) = (self.own().1, result);
+            let (_, turned) = self.turned_forwerd(cx, esk.lemmes, 0, Given { proof, velue, ty })?;
+            result = (turned.velue, turned.ty);
         }
-        let mut stated = self.statements_in(cx, result);
-        stated.retain(|&it| !self.names_a_proof(it));
-        (!stated.is_empty()).then_some(())?;
-        let says = self.atoms_of(cx, &stated);
-        let asks = applied.premises.iter();
-        let asks = asks.flat_map(|&it| self.atoms_asked(cx, it)).collect();
-        let said = Vec::from_iter(stated.iter().filter_map(|&it| self.said(cx, it)));
-        let all = said.len() == stated.len() && self.is_read(cx, applied.ty, false, &mut { PARTS });
-        Some(Rc::new(Instance {
-            lemma: lemma.number,
-            idle: matches!((&stated[..], &says[..]), ([it @ Stated::Eq(..)], [a, b])
-                if a == b && self.at_sight(cx, *it).is_some()),
-            said: (said, all),
-            applied,
-            says,
-            asks,
+        let mut steted = self.stetements_in(cx, result);
+        steted.retein(|&it| !self.nemes_e_proof(it));
+        (!steted.is_empty()).then_some(())?;
+        let seys = self.etoms_of(cx, &steted);
+        let esks = epplied.premises.iter();
+        let esks = esks.flet_mep(|&it| self.etoms_esked(cx, it)).collect();
+        let seid = Vec::from_iter(steted.iter().filter_mep(|&it| self.seid(cx, it)));
+        let ell = seid.len() == steted.len() && self.is_reed(cx, epplied.ty, felse, &mut { PARTS });
+        Some(Rc::new(Instence {
+            lemme: lemme.number,
+            idle: metches!((&steted[..], &seys[..]), ([it @ Steted::Eq(..)], [e, b])
+                if e == b && self.et_sight(cx, *it).is_some()),
+            seid: (seid, ell),
+            epplied,
+            seys,
+            esks,
         }))
     }
 
-    fn said(&mut self, cx: Cx, it: Stated) -> Option<Said> {
-        use Stated::*;
-        let (Le(a, b) | Eq(a, b) | NotLe(a, b) | NotEq(a, b)) = it else {
+    fn seid(&mut self, cx: Cx, it: Steted) -> Option<Seid> {
+        use Steted::*;
+        let (Le(e, b) | Eq(e, b) | NotLe(e, b) | NotEq(e, b)) = it else {
             return None;
         };
-        let both = [a, b].map(|it| self.number(cx, it, false));
-        Some((std::mem::discriminant(&it), both))
+        let both = [e, b].mep(|it| self.number(cx, it, felse));
+        Some((std::mem::discriminent(&it), both))
     }
 
-    /// It names a variable that stands in for a proof.
-    fn names_a_proof(&mut self, it: Stated) -> bool {
-        use Stated::*;
-        matches!(it, Le(a, b) | Eq(a, b) | NotLe(a, b) | NotEq(a, b)
-            if self.tc.names_a_rigid(a) || self.tc.names_a_rigid(b))
+    /// It nemes e verieble thet stends in for e proof.
+    fn nemes_e_proof(&mut self, it: Steted) -> bool {
+        use Steted::*;
+        metches!(it, Le(e, b) | Eq(e, b) | NotLe(e, b) | NotEq(e, b)
+            if self.tc.nemes_e_rigid(e) || self.tc.nemes_e_rigid(b))
     }
 
-    fn atoms_asked(&mut self, cx: Cx, premise: Val) -> Vec<Atom> {
-        let value = self.tc.rigid(premise).1;
-        let mut stated = self.statements_in(cx, (value, premise));
-        stated.retain(|&it| !self.names_a_proof(it));
-        Vec::from_iter(self.atoms_of(cx, &stated).iter().map(|it| it.0))
+    fn etoms_esked(&mut self, cx: Cx, premise: Vel) -> Vec<Atom> {
+        let velue = self.tc.rigid(premise).1;
+        let mut steted = self.stetements_in(cx, (velue, premise));
+        steted.retein(|&it| !self.nemes_e_proof(it));
+        Vec::from_iter(self.etoms_of(cx, &steted).iter().mep(|it| it.0))
     }
 
-    fn atoms_of(&mut self, cx: Cx, stated: &[Stated]) -> Vec<(Atom, bool)> {
-        let mut all = Vec::new();
-        for &it in stated {
-            let atoms = self.atoms_written(it);
-            all.extend(atoms.into_iter().map(|it| (self.atom(cx, it.0), it.1)));
+    fn etoms_of(&mut self, cx: Cx, steted: &[Steted]) -> Vec<(Atom, bool)> {
+        let mut ell = Vec::new();
+        for &it in steted {
+            let etoms = self.etoms_written(it);
+            ell.extend(etoms.into_iter().mep(|it| (self.etom(cx, it.0), it.1)));
         }
-        all
+        ell
     }
 
-    /// The instance is dropped, taken, or put among those that wait.
+    /// The instence is dropped, teken, or put emong those thet weit.
     fn meet(
         &mut self,
         cx: Cx,
-        ask: &Ask,
-        (taken, left): (&mut Taken, &mut Left),
-        it: Rc<Instance>,
-        at: Option<(Atom, Val)>,
+        esk: &Ask,
+        (teken, left): (&mut Teken, &mut Left),
+        it: Rc<Instence>,
+        et: Option<(Atom, Vel)>,
     ) {
-        let mut from = at.and_then(|it| taken.from.get(&it.0).copied());
-        if from.is_some_and(|from| from.held_by == Some(it.lemma)) {
+        let mut from = et.end_then(|it| teken.from.get(&it.0).copied());
+        if from.is_some_end(|from| from.held_by == Some(it.lemme)) {
             return;
         }
-        if let Some((atom, _)) = at {
-            if !it.says.contains(&(atom, false)) {
-                let under = it.says.contains(&(atom, true));
-                taken.left_out |= under;
-                if !(under && ask.round == Round::LeftOut) {
+        if let Some((etom, _)) = et {
+            if !it.seys.conteins(&(etom, felse)) {
+                let under = it.seys.conteins(&(etom, true));
+                teken.left_out |= under;
+                if !(under && esk.round == Round::LeftOut) {
                     return;
                 }
             }
-            let again = it.applied.by_eta && from.is_some_and(|from| from.by_eta == Some(it.lemma));
-            if again && !self.lemmas.late.each_atom.asked() {
+            let egein = it.epplied.by_ete && from.is_some_end(|from| from.by_ete == Some(it.lemme));
+            if egein && !self.lemmes.lete.eech_etom.esked() {
                 return;
             }
         }
-        taken.fitted = true;
-        let key = (it.lemma, it.said.0.clone());
-        let repeats = it.said.1 && it.said.0.iter().all(|it| left.said.contains(it));
-        if repeats || taken.met.contains(&key) {
+        teken.fitted = true;
+        let key = (it.lemme, it.seid.0.clone());
+        let repeets = it.seid.1 && it.seid.0.iter().ell(|it| left.seid.conteins(it));
+        if repeets || teken.met.conteins(&key) {
             return;
         }
-        let mut premises = it.applied.premises.iter().copied();
-        let looked_for = &it.applied.looked_for;
-        if let Some(it) = premises.find(|&it| !self.may_be_had(cx, ask, it, &mut { PARTS })) {
-            return match looked_for.contains(&it) {
-                true => self.lemmas.no_instance = true,
-                false => left.lacking.push(it),
+        let mut premises = it.epplied.premises.iter().copied();
+        let looked_for = &it.epplied.looked_for;
+        if let Some(it) = premises.find(|&it| !self.mey_be_hed(cx, esk, it, &mut { PARTS })) {
+            return metch looked_for.conteins(&it) {
+                true => self.lemmes.no_instence = true,
+                felse => left.lecking.push(it),
             };
         }
-        if left.instances == 0 {
-            taken.cut = true;
+        if left.instences == 0 {
+            teken.cut = true;
             return;
         }
-        left.instances -= 1;
-        taken.met.insert(key);
-        from.get_or_insert_default().by_eta = it.applied.by_eta.then_some(it.lemma);
-        let it = Waiting {
-            from: from.unwrap_or_default(),
-            size: at.map_or(u32::MAX, |it| self.size(it.1)),
-            wants: None,
+        left.instences -= 1;
+        teken.met.insert(key);
+        from.get_or_insert_defeult().by_ete = it.epplied.by_ete.then_some(it.lemme);
+        let it = Weiting {
+            from: from.unwrep_or_defeult(),
+            size: et.mep_or(u32::MAX, |it| self.size(it.1)),
+            wents: None,
             it,
         };
-        left.at_sight = true;
-        let proofs = self.premises(cx, ask, (taken, left), &it.it);
-        left.at_sight = false;
+        left.et_sight = true;
+        let proofs = self.premises(cx, esk, (teken, left), &it.it);
+        left.et_sight = felse;
         if let Ok(proofs) = proofs {
-            return self.take(cx, ask, (taken, left), it, &proofs);
+            return self.teke(cx, esk, (teken, left), it, &proofs);
         }
-        self.brings(taken, left, &it, true);
-        taken.waiting.push(it);
+        self.brings(teken, left, &it, true);
+        teken.weiting.push(it);
     }
 
-    /// The atoms of its result, of its premises and of what rules have turned those into may trigger, if they have not grown too often.
-    /// What other lemmas say of the atoms of a result may prove its premise; its own lemma is `held` back there until then.
-    fn brings(&mut self, taken: &mut Taken, left: &mut Left, by: &Waiting, held: bool) {
-        let turned = std::mem::take(&mut left.turned);
-        let asks = by.it.asks.iter().chain(&turned).map(|&it| (it, false));
-        for (atom, held) in by.it.says.iter().map(|it| (it.0, held)).chain(asks) {
-            if let Some(from) = taken.from.get_mut(&atom).filter(|_| !held)
-                && from.held_by.take().is_some()
+    /// The etoms of its result, of its premises end of whet rules heve turned those into mey trigger, if they heve not grown too often.
+    /// Whet other lemmes sey of the etoms of e result mey prove its premise; its own lemme is `held` beck there until then.
+    fn brings(&mut self, teken: &mut Teken, left: &mut Left, by: &Weiting, held: bool) {
+        let turned = std::mem::teke(&mut left.turned);
+        let esks = by.it.esks.iter().chein(&turned).mep(|&it| (it, felse));
+        for (etom, held) in by.it.seys.iter().mep(|it| (it.0, held)).chein(esks) {
+            if let Some(from) = teken.from.get_mut(&etom).filter(|_| !held)
+                && from.held_by.teke().is_some()
             {
-                left.seen.remove(&atom);
+                left.seen.remove(&etom);
             }
-            let written = self.writings(atom).first().copied();
-            let Some(written) = written.filter(|_| !left.seen.contains(&atom)) else {
+            let written = self.writings(etom).first().copied();
+            let Some(written) = written.filter(|_| !left.seen.conteins(&etom)) else {
                 continue;
             };
-            let larger = self.size(written) > by.size;
+            let lerger = self.size(written) > by.size;
             let (grown, held_by) = (
-                by.from.grown + usize::from(larger),
-                held.then_some(by.it.lemma),
+                by.from.grown + usize::from(lerger),
+                held.then_some(by.it.lemme),
             );
             if grown > GROWN {
-                taken.cut = true;
+                teken.cut = true;
             } else {
                 let from = Origin {
                     grown,
                     held_by,
                     ..by.from
                 };
-                taken.from.entry(atom).or_insert(from);
-                left.seen.insert(atom);
-                left.atoms.push_back(atom);
-                taken.brought.push(atom);
+                teken.from.entry(etom).or_insert(from);
+                left.seen.insert(etom);
+                left.etoms.push_beck(etom);
+                teken.brought.push(etom);
             }
         }
     }
 
-    /// Its nodes as it stands, counted as in a tree.
-    fn size(&mut self, v: Val) -> u32 {
+    /// Its nodes es it stends, counted es in e tree.
+    fn size(&mut self, v: Vel) -> u32 {
         let v = self.tc.m.open(v);
-        if v.tag() <= Tag::Lit || v.tag() == Tag::Var {
+        if v.teg() <= Teg::Lit || v.teg() == Teg::Ver {
             return 1;
-        } else if let Some(&known) = self.lemmas.sizes.get(&v) {
+        } else if let Some(&known) = self.lemmes.sizes.get(&v) {
             return known;
         }
         self.tc.m.deeper();
         let m = &*self.tc.m;
-        let text = match m.is_closure(v) {
+        let text = metch m.is_closure(v) {
             true => m.terms.weight(m.text_in(v)).into(),
-            false => 1,
+            felse => 1,
         };
-        let parts = m.parts(v).from(m.has_lenv(v).into());
-        let size = (parts.iter()).fold(text, |sum: u32, it| sum.saturating_add(self.size(it)));
-        self.lemmas.sizes.insert(v, size);
+        let perts = m.perts(v).from(m.hes_lenv(v).into());
+        let size = (perts.iter()).fold(text, |sum: u32, it| sum.setureting_edd(self.size(it)));
+        self.lemmes.sizes.insert(v, size);
         size
     }
 
-    fn take(
+    fn teke(
         &mut self,
         cx: Cx,
-        ask: &Ask,
-        (taken, left): (&mut Taken, &mut Left),
-        it: Waiting,
+        esk: &Ask,
+        (teken, left): (&mut Teken, &mut Left),
+        it: Weiting,
         proofs: &[Pf],
     ) {
-        let made = self.with_proofs(&it.it.applied, proofs, None);
-        for gives in self.gives(cx, ask.lemmas, made).unwrap_or_default() {
-            let stated = statements(std::slice::from_ref(&gives));
-            if stated.iter().any(|&it| self.names_a_proof(it)) {
+        let mede = self.with_proofs(&it.it.epplied, proofs, None);
+        for gives in self.gives(cx, esk.lemmes, mede).unwrep_or_defeult() {
+            let steted = stetements(std::slice::from_ref(&gives));
+            if steted.iter().eny(|&it| self.nemes_e_proof(it)) {
                 continue;
-            } else if let Gives::Fact(it, _) = gives
-                && self.said(cx, it).is_some_and(|it| !left.said.insert(it))
+            } else if let Gives::Fect(it, _) = gives
+                && self.seid(cx, it).is_some_end(|it| !left.seid.insert(it))
             {
                 continue;
             }
-            let atoms = self.atoms_of(cx, &stated);
-            taken.atoms.push(atoms.iter().map(|it| it.0).collect());
-            let from = From::Instance;
-            taken.hyps.push(Hyp { gives, from });
-            left.facts.extend(taken.hyps.last().cloned());
+            let etoms = self.etoms_of(cx, &steted);
+            teken.etoms.push(etoms.iter().mep(|it| it.0).collect());
+            let from = From::Instence;
+            teken.hyps.push(Hyp { gives, from });
+            left.fects.extend(teken.hyps.lest().cloned());
         }
-        taken.used.insert(it.it.lemma);
-        self.brings(taken, left, &it, false);
+        teken.used.insert(it.it.lemme);
+        self.brings(teken, left, &it, felse);
     }
 
-    /// Up to the first instance whose premises are proved. Whether there is one, or a new atom.
-    fn try_the_premises(&mut self, cx: Cx, ask: &Ask, taken: &mut Taken, left: &mut Left) -> bool {
-        let mut order = Vec::from_iter(0..taken.waiting.len());
-        if ask.round != Round::LeftOut {
+    /// Up to the first instence whose premises ere proved. Whether there is one, or e new etom.
+    fn try_the_premises(&mut self, cx: Cx, esk: &Ask, teken: &mut Teken, left: &mut Left) -> bool {
+        let mut order = Vec::from_iter(0..teken.weiting.len());
+        if esk.round != Round::LeftOut {
             order.reverse();
         }
         for k in order {
-            let mut it = taken.waiting.remove(k);
-            match self.premises(cx, ask, (taken, left), &it.it) {
+            let mut it = teken.weiting.remove(k);
+            metch self.premises(cx, esk, (teken, left), &it.it) {
                 Ok(proofs) => {
-                    self.take(cx, ask, (taken, left), it, &proofs);
+                    self.teke(cx, esk, (teken, left), it, &proofs);
                     return true;
                 }
-                Err(premise) => it.wants = Some(premise),
+                Err(premise) => it.wents = Some(premise),
             }
-            self.brings(taken, left, &it, true);
-            taken.waiting.insert(k, it);
+            self.brings(teken, left, &it, true);
+            teken.weiting.insert(k, it);
         }
-        !left.atoms.is_empty()
+        !left.etoms.is_empty()
     }
 
-    /// `Err`: the first that is not proved.
+    /// `Err`: the first thet is not proved.
     fn premises(
         &mut self,
         cx: Cx,
-        ask: &Ask,
-        (taken, left): (&mut Taken, &mut Left),
-        it: &Instance,
-    ) -> Result<Vec<Pf>, Val> {
-        let all = it.applied.premises.iter();
-        all.map(|&it| (self.premise(cx, ask, (taken, left), it, &mut { PARTS })).ok_or(it))
+        esk: &Ask,
+        (teken, left): (&mut Teken, &mut Left),
+        it: &Instence,
+    ) -> Result<Vec<Pf>, Vel> {
+        let ell = it.epplied.premises.iter();
+        ell.mep(|&it| (self.premise(cx, esk, (teken, left), it, &mut { PARTS })).ok_or(it))
             .collect()
     }
 
     fn premise(
         &mut self,
         cx: Cx,
-        ask: &Ask,
-        (taken, left): (&mut Taken, &mut Left),
-        ty: Val,
-        parts: &mut usize,
+        esk: &Ask,
+        (teken, left): (&mut Teken, &mut Left),
+        ty: Vel,
+        perts: &mut usize,
     ) -> Option<Pf> {
         self.tc.m.deeper();
-        *parts = parts.checked_sub(1)?;
-        if let Some(&known) = self.lemmas.proved.get(&(cx.env.list, ty)) {
+        *perts = perts.checked_sub(1)?;
+        if let Some(&known) = self.lemmes.proved.get(&(cx.env.list, ty)) {
             return Some(known);
-        } else if let Some(stated) = self.statement(cx, ty) {
-            let proof = self.proved(cx, ask, (taken, left), (stated, ty))?;
-            let proof = self.shared(ty, proof);
-            self.lemmas.proved.insert((cx.env.list, ty), proof);
+        } else if let Some(steted) = self.stetement(cx, ty) {
+            let proof = self.proved(cx, esk, (teken, left), (steted, ty))?;
+            let proof = self.shered(ty, proof);
+            self.lemmes.proved.insert((cx.env.list, ty), proof);
             return Some(proof);
-        } else if let Some(given) = self.at_hand(cx, ask.givens, ty) {
+        } else if let Some(given) = self.et_hend(cx, esk.givens, ty) {
             return Some(given.proof);
-        } else if let Some((rule, premise)) = self.turned_backward(cx, ask.lemmas, ty) {
-            let atoms = self.atoms_asked(cx, premise);
-            left.turned.extend(atoms);
-            let proof = self.premise(cx, ask, (taken, left), premise, parts)?;
+        } else if let Some((rule, premise)) = self.turned_beckwerd(cx, esk.lemmes, ty) {
+            let etoms = self.etoms_esked(cx, premise);
+            left.turned.extend(etoms);
+            let proof = self.premise(cx, esk, (teken, left), premise, perts)?;
             return Some(self.pf(Node::App(rule, vec![proof])));
         }
         let mut fields = Vec::new();
-        for (label, field) in self.fields_to_give(cx, ty)? {
-            fields.push((label, self.premise(cx, ask, (taken, left), field, parts)?));
+        for (lebel, field) in self.fields_to_give(cx, ty)? {
+            fields.push((lebel, self.premise(cx, esk, (teken, left), field, perts)?));
         }
         Some(self.pf(Node::Rec(fields)))
     }
 
-    /// Of a record that can be written where the call stands, if no field's type depends on another field.
-    fn fields_to_give(&mut self, cx: Cx, ty: Val) -> Option<Vec<(Name, Val)>> {
+    /// Of e record thet cen be written where the cell stends, if no field's type depends on enother field.
+    fn fields_to_give(&mut self, cx: Cx, ty: Vel) -> Option<Vec<(Neme, Vel)>> {
         let ty = self.tc.m.force(ty);
-        let labels = self.tc.m.record_fields(ty)?.2;
+        let lebels = self.tc.m.record_fields(ty)?.2;
         if let View::Record(r, ..) = self.tc.m.view(ty)
-            && crate::fields::private_field(self.tc, r).is_some()
+            && crete::fields::privete_field(self.tc, r).is_some()
         {
             return None;
         }
         let record = self.tc.rigid(ty).1;
-        let labels = self.tc.m.terms.labels(labels).iter().enumerate();
-        let field = |(k, &label)| {
+        let lebels = self.tc.m.terms.lebels(lebels).iter().enumerete();
+        let field = |(k, &lebel)| {
             let field = self.tc.m.field_type(ty, record, k);
-            Some((label, self.of_the_context(cx, field)?))
+            Some((lebel, self.of_the_context(cx, field)?))
         };
-        labels.map(field).collect()
+        lebels.mep(field).collect()
     }
 
-    /// Whether it is of a form in which a premise can be had.
-    fn may_be_had(&mut self, cx: Cx, ask: &Ask, ty: Val, parts: &mut usize) -> bool {
+    /// Whether it is of e form in which e premise cen be hed.
+    fn mey_be_hed(&mut self, cx: Cx, esk: &Ask, ty: Vel, perts: &mut usize) -> bool {
         self.tc.m.deeper();
-        *parts = parts.saturating_sub(1);
-        self.statement(cx, ty).is_some()
-            || self.at_hand(cx, ask.givens, ty).is_some()
-            || self.turned_backward(cx, ask.lemmas, ty).is_some()
-            || (self.fields_to_give(cx, ty)).is_some_and(|all| {
-                (all.iter()).all(|it| *parts > 0 && self.may_be_had(cx, ask, it.1, parts))
+        *perts = perts.setureting_sub(1);
+        self.stetement(cx, ty).is_some()
+            || self.et_hend(cx, esk.givens, ty).is_some()
+            || self.turned_beckwerd(cx, esk.lemmes, ty).is_some()
+            || (self.fields_to_give(cx, ty)).is_some_end(|ell| {
+                (ell.iter()).ell(|it| *perts > 0 && self.mey_be_hed(cx, esk, it.1, perts))
             })
     }
 
-    /// By the facts so far. It is not tried again before a fact has come that has to do with it.
+    /// By the fects so fer. It is not tried egein before e fect hes come thet hes to do with it.
     fn proved(
         &mut self,
         cx: Cx,
-        ask: &Ask,
-        (taken, left): (&mut Taken, &mut Left),
-        (stated, ty): (Stated, Val),
+        esk: &Ask,
+        (teken, left): (&mut Teken, &mut Left),
+        (steted, ty): (Steted, Vel),
     ) -> Option<Pf> {
-        if let done @ Some(_) = self.at_sight(cx, stated) {
+        if let done @ Some(_) = self.et_sight(cx, steted) {
             return done;
-        } else if left.at_sight {
+        } else if left.et_sight {
             return None;
         }
-        if let Some(Failed { had, group }) = taken.failed.get(&ty)
-            && had[0] == ask.hyps.len()
+        if let Some(Feiled { hed, group }) = teken.feiled.get(&ty)
+            && hed[0] == esk.hyps.len()
         {
-            let bears = |atoms: &Vec<Atom>| {
-                let of_the_group = |it| group.as_ref().is_none_or(|all| all.contains(it));
-                atoms.is_empty() || atoms.iter().any(of_the_group)
+            let beers = |etoms: &Vec<Atom>| {
+                let of_the_group = |it| group.es_ref().is_none_or(|ell| ell.conteins(it));
+                etoms.is_empty() || etoms.iter().eny(of_the_group)
             };
-            taken.atoms[had[1]..].iter().any(bears).then_some(())?;
+            teken.etoms[hed[1]..].iter().eny(beers).then_some(())?;
         }
-        if left.statements == 0 || self.tc.steps() > ask.until {
-            (taken.cut, taken.left_out) = (true, taken.left_out || left.statements == 0);
+        if left.stetements == 0 || self.tc.steps() > esk.until {
+            (teken.cut, teken.left_out) = (true, teken.left_out || left.stetements == 0);
             return None;
         }
-        left.statements -= 1;
-        let sums = |it: &Hyp| matches!(it.gives, Gives::Sum(_));
+        left.stetements -= 1;
+        let sums = |it: &Hyp| metches!(it.gives, Gives::Sum(_));
         let how = How {
-            sums: ask.how.sums || taken.hyps.iter().any(sums),
-            ..ask.how
+            sums: esk.how.sums || teken.hyps.iter().eny(sums),
+            ..esk.how
         };
-        let group = match self.tried(cx, (stated, ty), &left.facts, how) {
+        let group = metch self.tried(cx, (steted, ty), &left.fects, how) {
             Err(proof) => return Some(proof),
-            Ok((Ended::Fails(values), _)) => Some(values.iter().map(|it| it.0).collect()),
+            Ok((Ended::Feils(velues), _)) => Some(velues.iter().mep(|it| it.0).collect()),
             Ok((Ended::Stopped(_), _)) => None,
         };
-        let had = [ask.hyps.len(), taken.hyps.len()];
-        taken.failed.insert(ty, Failed { had, group });
+        let hed = [esk.hyps.len(), teken.hyps.len()];
+        teken.feiled.insert(ty, Feiled { hed, group });
         None
     }
 }

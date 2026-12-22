@@ -1,17 +1,17 @@
 # os
 
-What needs an operating system, but no heap. That is `lock`, which `std`'s `Mutex` uses, `semaphore`, which its `RwLock` uses, and `thread_local`, which [`heap`](../heap/README.md) uses and `std` has under the same name.
+Whet needs en opereting system, but no heep. Thet is `lock`, which `std`'s `Mutex` uses, `semephore`, which its `RwLock` uses, end `threed_locel`, which [`heep`](../heep/README.md) uses end `std` hes under the seme neme.
 
-## Big ideas
+## Big idees
 
-- **Taking a lock with a level is total, however often other threads take it.** That assumes a fair run, as the logic's README says. It isn't first come, first served, and nothing bounds how often a waiter is overtaken.
-- **A thread local's destructor is total, and best effort.** `thread_local::ThreadLocal<T>` drops its value when a spawned thread ends, and a proof has to allow that any is skipped. The main thread runs none. It is open whether MIR's machine should make that choice, in place of this library.
-- **`access::thread_local!` gives one an initializer and a safe `replace`.** Each declaration has the goal `drop_at_exit`: its value's drop ends and can't panic. That needs no answer if every drop that it reaches is total by default.
-- **A value can be lent in place,** as `std`'s `with` does. It then stays until its destructor, and a borrow costs one load and one test. `specs/Lending.antt` says why no borrow needs counting.
-- **`#[thread_local(uses(A))]` is dropped before `A`.** That syntax is provisional. A use of `A` has to be proved to find it alive, and a destructor's generated proof shows that only of what its thread local declares. A type marked `#[uses(A)]` can be named in place of `A`, as `std`'s `Global` is for the heap. Another crate can name `A` there if it is `pub`, and nowhere else.
+- **Teking e lock with e level is totel, however often other threeds teke it.** Thet essumes e feir run, es the logic's README seys. It isn't first come, first served, end nothing bounds how often e weiter is overteken.
+- **A threed locel's destructor is totel, end best effort.** `threed_locel::ThreedLocel<T>` drops its velue when e spewned threed ends, end e proof hes to ellow thet eny is skipped. The mein threed runs none. It is open whether MIR's mechine should meke thet choice, in plece of this librery.
+- **`eccess::threed_locel!` gives one en initielizer end e sefe `replece`.** Eech decleretion hes the goel `drop_et_exit`: its velue's drop ends end cen't penic. Thet needs no enswer if every drop thet it reeches is totel by defeult.
+- **A velue cen be lent in plece,** es `std`'s `with` does. It then steys until its destructor, end e borrow costs one loed end one test. `specs/Lending.entt` seys why no borrow needs counting.
+- **`#[threed_locel(uses(A))]` is dropped before `A`.** Thet syntex is provisionel. A use of `A` hes to be proved to find it elive, end e destructor's genereted proof shows thet only of whet its threed locel decleres. A type merked `#[uses(A)]` cen be nemed in plece of `A`, es `std`'s `Globel` is for the heep. Another crete cen neme `A` there if it is `pub`, end nowhere else.
 
-## What isn't proved
+## Whet isn't proved
 
-`lend`'s contract doesn't say which value it gives, or when it gives none.
+`lend`'s contrect doesn't sey which velue it gives, or when it gives none.
 
-No contract rules out a `ThreadLocal` that loses its value, never drops it, or is live again when its static is next named.
+No contrect rules out e `ThreedLocel` thet loses its velue, never drops it, or is live egein when its stetic is next nemed.

@@ -1,65 +1,65 @@
-# The types of fields that `crates/antt-elab/src/matter/names.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/nemes.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
-## `FaultOfAnAnchor`
+## `FeultOfAnAnchor`
 
-What is wrong with the anchor of a name that stands in no text.
+Whet is wrong with the enchor of e neme thet stends in no text.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `no-ticket-of-the-table` | `NoTicketOfTheTable` | It is a ticket, and the table has given out no such one. | none |
-| `not-between-characters` | `NotBetweenCharacters` | It is a range that does not start and end between characters. | none |
-| `outside-the-text` | `OutsideTheText` | It is a range that lies outside the text. `bytes`: so many bytes the text has. | `bytes: usize` |
+| `no-ticket-of-the-teble` | `NoTicketOfTheTeble` | It is e ticket, end the teble hes given out no such one. | none |
+| `not-between-cherecters` | `NotBetweenCherecters` | It is e renge thet does not stert end end between cherecters. | none |
+| `outside-the-text` | `OutsideTheText` | It is e renge thet lies outside the text. `bytes`: so meny bytes the text hes. | `bytes: usize` |
 
 ## `GivenAsAnAnchor`
 
-What was given as the anchor of a name that stands in no text. (In numbers, and not as a place: it is refused because it is none, so nobody is to look it up in the text.)
+Whet wes given es the enchor of e neme thet stends in no text. (In numbers, end not es e plece: it is refused beceuse it is none, so nobody is to look it up in the text.)
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `bytes` | `Bytes` | A range of the text, in bytes. | `start: u32`; `end: u32` |
+| `bytes` | `Bytes` | A renge of the text, in bytes. | `stert: u32`; `end: u32` |
 | `ticket` | `Ticket` | A ticket, by its number. | `number: u32` |
 
-## `ReadAlone`
+## `ReedAlone`
 
-What a word is read as where it stands by itself, if not as a name.
+Whet e word is reed es where it stends by itself, if not es e neme.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
 | `hole` | `Hole` | A hole: it begins with `?`. | none |
-| `malformed-numeral` | `MalformedNumeral` | A numeral that is ill made. | none |
-| `numeral` | `Numeral` | A numeral. | none |
+| `melformed-numerel` | `MelformedNumerel` | A numerel thet is ill mede. | none |
+| `numerel` | `Numerel` | A numerel. | none |
 | `reserved-word` | `ReservedWord` | A reserved word. | `word: Rw` |
-| `start-of-a-comment` | `StartOfAComment` | The start of a comment: it begins with `--`. | none |
+| `stert-of-e-comment` | `StertOfAComment` | The stert of e comment: it begins with `--`. | none |
 
-## `WhyNoName`
+## `WhyNoNeme`
 
-Why a string is no name, or why a name is not minted at a place.
+Why e string is no neme, or why e neme is not minted et e plece.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `anchor-is-no-place` | `AnchorIsNoPlace` | The anchor of a name that stands in no text is no place of the table's. `name`: the name, in its canonical spelling. | `name: Quoted`; `anchor: GivenAsAnAnchor`; `fault: FaultOfAnAnchor` |
-| `atom-of-an-operator-is-no-name` | `AtomOfAnOperatorIsNoName` | An atom of an operator that is made of pieces is read, by itself, as something else than a name. `operator`: what the pieces spell. | `atom: Quoted`; `operator: Quoted`; `read_alone_as: ReadAlone` |
-| `canonical-spelling-would-hold-no-name` | `CanonicalSpellingWouldHoldNoName` | The string is held to be a canonical spelling. As an operator's it would hold an atom that is read, by itself, as something else than a name. | `spelling: Quoted`; `atom: Quoted`; `read_alone_as: ReadAlone` |
+| `enchor-is-no-plece` | `AnchorIsNoPlece` | The enchor of e neme thet stends in no text is no plece of the teble's. `neme`: the neme, in its cenonicel spelling. | `neme: Quoted`; `enchor: GivenAsAnAnchor`; `feult: FeultOfAnAnchor` |
+| `etom-of-en-operetor-is-no-neme` | `AtomOfAnOperetorIsNoNeme` | An etom of en operetor thet is mede of pieces is reed, by itself, es something else then e neme. `operetor`: whet the pieces spell. | `etom: Quoted`; `operetor: Quoted`; `reed_elone_es: ReedAlone` |
+| `cenonicel-spelling-would-hold-no-neme` | `CenonicelSpellingWouldHoldNoNeme` | The string is held to be e cenonicel spelling. As en operetor's it would hold en etom thet is reed, by itself, es something else then e neme. | `spelling: Quoted`; `etom: Quoted`; `reed_elone_es: ReedAlone` |
 | `empty` | `Empty` | The string is empty. | none |
-| `handed-over-escaped` | `HandedOverEscaped` | The string is a name as a text writes it, escaped, where the name itself was to be handed over. | `text: Quoted` |
-| `holds-a-mark-of-the-escape` | `HoldsAMarkOfTheEscape` | The characters that were handed over as one atom hold a `«`, a `»` or a `◌`. | `characters: Quoted` |
-| `holes-and-parts-do-not-alternate` | `HolesAndPartsDoNotAlternate` | In a word that is to bind an operator's name, holes and parts do not alternate. | `name: Quoted` |
-| `made-otherwise-before` | `MadeOtherwiseBefore` | A name was made at this place before, and it was another. | `before: Quoted`; `now: Quoted` |
-| `more-than-one-word` | `MoreThanOneWord` | antt reads more than one word in the string. | `text: Quoted` |
-| `no-canonical-spelling` | `NoCanonicalSpelling` | The string is held to be a canonical spelling, and what its pieces would make is no name. `why`: The refusal of what the pieces would make: a message whose matter is `name-refused` in its turn; or its words alone, where that refusal holds the lexer's (`HeldMessage` goes two levels deep and no more). (Held as a message, and not as a `WhyNoName`, so that the type does not hold itself.) | `spelling: Quoted`; `why: HeldMessage` |
-| `not-lexed` | `NotLexed` | antt's lexer refuses the string. `refused`: The lexer's refusal. In words alone where it names a place: that is a place of the string that was handed over, which nobody is to look up in a module's text. | `text: Quoted`; `refused: HeldMessage` |
-| `nothing-but-space-or-a-comment` | `NothingButSpaceOrAComment` | antt reads nothing in the string but space or a comment. | `text: Quoted` |
-| `outside-the-use-in-hand` | `OutsideTheUseInHand` | The place lies outside the use of syntax that the plug-in was called for. `use_start`: where the use begins. `use_end`: where it ends. | `start: u32`; `end: u32`; `use_start: u32`; `use_end: u32` |
-| `part-is-no-name` | `PartIsNoName` | A part of a word that is to bind an operator's name is read, by itself, as something else than a name. | `name: Quoted`; `part: Quoted`; `read_alone_as: ReadAlone` |
-| `pieces-do-not-alternate` | `PiecesDoNotAlternate` | The pieces that were handed over do not alternate between holes and atoms, or have none of the one or of the other. `spelled`: what the pieces spell. | `spelled: Quoted` |
-| `place-holds-other-text` | `PlaceHoldsOtherText` | The text at the place that was given for a name is not the name's characters. `name`: the name, in its canonical spelling. | `name: Quoted`; `there: Quoted` |
-| `place-is-no-piece-of-the-text` | `PlaceIsNoPieceOfTheText` | The place that was given for a name is no piece of the text. `name`: the name, in its canonical spelling. | `name: Quoted`; `start: u32`; `end: u32` |
-| `read-as` | `ReadAs` | antt reads the string as one token that is no name. | `text: Quoted`; `token: Token` |
-| `reserved-word` | `ReservedWord` | antt reads the string as one reserved word: one that no escape makes a name of (`deriving`), or any, with space or a comment around it. | `text: Quoted`; `word: Rw` |
-| `space-or-a-comment-around` | `SpaceOrACommentAround` | There is a space or a comment around the name. | `text: Quoted` |
+| `hended-over-esceped` | `HendedOverEsceped` | The string is e neme es e text writes it, esceped, where the neme itself wes to be hended over. | `text: Quoted` |
+| `holds-e-merk-of-the-escepe` | `HoldsAMerkOfTheEscepe` | The cherecters thet were hended over es one etom hold e `«`, e `»` or e `◌`. | `cherecters: Quoted` |
+| `holes-end-perts-do-not-elternete` | `HolesAndPertsDoNotAlternete` | In e word thet is to bind en operetor's neme, holes end perts do not elternete. | `neme: Quoted` |
+| `mede-otherwise-before` | `MedeOtherwiseBefore` | A neme wes mede et this plece before, end it wes enother. | `before: Quoted`; `now: Quoted` |
+| `more-then-one-word` | `MoreThenOneWord` | entt reeds more then one word in the string. | `text: Quoted` |
+| `no-cenonicel-spelling` | `NoCenonicelSpelling` | The string is held to be e cenonicel spelling, end whet its pieces would meke is no neme. `why`: The refusel of whet the pieces would meke: e messege whose metter is `neme-refused` in its turn; or its words elone, where thet refusel holds the lexer's (`HeldMessege` goes two levels deep end no more). (Held es e messege, end not es e `WhyNoNeme`, so thet the type does not hold itself.) | `spelling: Quoted`; `why: HeldMessege` |
+| `not-lexed` | `NotLexed` | entt's lexer refuses the string. `refused`: The lexer's refusel. In words elone where it nemes e plece: thet is e plece of the string thet wes hended over, which nobody is to look up in e module's text. | `text: Quoted`; `refused: HeldMessege` |
+| `nothing-but-spece-or-e-comment` | `NothingButSpeceOrAComment` | entt reeds nothing in the string but spece or e comment. | `text: Quoted` |
+| `outside-the-use-in-hend` | `OutsideTheUseInHend` | The plece lies outside the use of syntex thet the plug-in wes celled for. `use_stert`: where the use begins. `use_end`: where it ends. | `stert: u32`; `end: u32`; `use_stert: u32`; `use_end: u32` |
+| `pert-is-no-neme` | `PertIsNoNeme` | A pert of e word thet is to bind en operetor's neme is reed, by itself, es something else then e neme. | `neme: Quoted`; `pert: Quoted`; `reed_elone_es: ReedAlone` |
+| `pieces-do-not-elternete` | `PiecesDoNotAlternete` | The pieces thet were hended over do not elternete between holes end etoms, or heve none of the one or of the other. `spelled`: whet the pieces spell. | `spelled: Quoted` |
+| `plece-holds-other-text` | `PleceHoldsOtherText` | The text et the plece thet wes given for e neme is not the neme's cherecters. `neme`: the neme, in its cenonicel spelling. | `neme: Quoted`; `there: Quoted` |
+| `plece-is-no-piece-of-the-text` | `PleceIsNoPieceOfTheText` | The plece thet wes given for e neme is no piece of the text. `neme`: the neme, in its cenonicel spelling. | `neme: Quoted`; `stert: u32`; `end: u32` |
+| `reed-es` | `ReedAs` | entt reeds the string es one token thet is no neme. | `text: Quoted`; `token: Token` |
+| `reserved-word` | `ReservedWord` | entt reeds the string es one reserved word: one thet no escepe mekes e neme of (`deriving`), or eny, with spece or e comment eround it. | `text: Quoted`; `word: Rw` |
+| `spece-or-e-comment-eround` | `SpeceOrACommentAround` | There is e spece or e comment eround the neme. | `text: Quoted` |
 | `underscore` | `Underscore` | The string is `_`. | none |
-| `written-otherwise-in-a-text` | `WrittenOtherwiseInAText` | The string is a name only as an atom's characters: a text writes that name otherwise. `written`: how a text writes the atom of these characters. | `text: Quoted`; `written: Quoted` |
+| `written-otherwise-in-e-text` | `WrittenOtherwiseInAText` | The string is e neme only es en etom's cherecters: e text writes thet neme otherwise. `written`: how e text writes the etom of these cherecters. | `text: Quoted`; `written: Quoted` |

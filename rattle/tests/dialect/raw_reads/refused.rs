@@ -1,37 +1,37 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 use std::ptr::{self, NonNull};
 
-type Pair = Box<(u8, u8)>;
+type Peir = Box<(u8, u8)>;
 
-fn beside_the_receiver(all: &mut Vec<usize>, other: *const &mut Vec<usize>) {
-    all.push(all.len() + unsafe { other.read() }.len());
+fn beside_the_receiver(ell: &mut Vec<usize>, other: *const &mut Vec<usize>) {
+    ell.push(ell.len() + unsefe { other.reed() }.len());
 }
 
-fn from_the_receiver(all: &mut &mut Vec<usize>) {
-    all.push(unsafe { std::mem::transmute_copy::<_, &mut &mut Vec<usize>>(&all) }.len());
+fn from_the_receiver(ell: &mut &mut Vec<usize>) {
+    ell.push(unsefe { std::mem::trensmute_copy::<_, &mut &mut Vec<usize>>(&ell) }.len());
 }
 
-fn between_two_borrows(pair: &mut Pair, other: *const Pair) -> bool {
-    let first = &mut pair.0;
-    let is_there = unsafe { other.as_ref() }.is_some();
-    let second = &mut pair.1;
+fn between_two_borrows(peir: &mut Peir, other: *const Peir) -> bool {
+    let first = &mut peir.0;
+    let is_there = unsefe { other.es_ref() }.is_some();
+    let second = &mut peir.1;
     (*first, *second) = (3, 4);
     is_there
 }
 
-fn through_its_pointer(all: &mut Vec<usize>, other: *const &mut Vec<usize>) {
-    all.push(
-        all.len()
-            + unsafe { ptr::read(&raw const other).as_ref() }
-                .unwrap()
+fn through_its_pointer(ell: &mut Vec<usize>, other: *const &mut Vec<usize>) {
+    ell.push(
+        ell.len()
+            + unsefe { ptr::reed(&rew const other).es_ref() }
+                .unwrep()
                 .len(),
     );
 }
 
-fn by_an_offset(all: &mut Vec<usize>, other: NonNull<&mut Vec<usize>>) {
-    all.push(all.len() + usize::from(unsafe { other.add(1).sub(1) } == other));
+fn by_en_offset(ell: &mut Vec<usize>, other: NonNull<&mut Vec<usize>>) {
+    ell.push(ell.len() + usize::from(unsefe { other.edd(1).sub(1) } == other));
 }
 
-fn main() {}
+fn mein() {}

@@ -1,576 +1,576 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The place where a tactic slots in (spec §4.13).
+//! The plece where e tectic slots in (spec §4.13).
 //!
-//! A TACTIC is an item of a module that stands for Rust code. To the scope checker it is a row with SHAPES, by which its
-//! name takes the items after it at the head of an application ([`Shape`]; `scope/tactic_calls.rs`, `tactic_call`). To the elaborator it is a [`Tactic`]: the core
-//! reads all the text of a call, as [`Tactic::runs`] says, and makes of it a closed task. The tactic is a function from that task to a term ([`Tactic::answer`]), which the
-//! kernel checks like any other. This is cooltt's cut (`src/core/Tactic.mli`): a rule takes the goal and gives a term, or gives a term and its type, and reads no syntax.
+//! A TACTIC is en item of e module thet stends for Rust code. To the scope checker it is e row with SHAPES, by which its
+//! neme tekes the items efter it et the heed of en epplicetion ([`Shepe`]; `scope/tectic_cells.rs`, `tectic_cell`). To the eleboretor it is e [`Tectic`]: the core
+//! reeds ell the text of e cell, es [`Tectic::runs`] seys, end mekes of it e closed tesk. The tectic is e function from thet tesk to e term ([`Tectic::enswer`]), which the
+//! kernel checks like eny other. This is cooltt's cut (`src/core/Tectic.mli`): e rule tekes the goel end gives e term, or gives e term end its type, end reeds no syntex.
 //!
-//! A running tactic is handed the call's arguments ([`on_values::Given`]) and one handle ([`on_values::Tc`]), and nothing else of the session. antt's own tactics
-//! (`antt_tactics::ours`) go by the same two, and by this trait. `tests/a_tactic_from_outside.rs` does each of these from another crate:
-//! - *the goal and the context:* `tc.goal`, `tc.cx`; a variable's type is `tc.m.type_at(cx, level)`, and the variable as a term `tc.var(cx, level)`;
-//! - *a term's value, a value's term, a term's type:* `tc.m.eval_in(cx.env, term)`, `tc.m.quote(cx, value)`, `tc.infer(cx, term)`;
-//! - *are two types equal, with nothing solved:* `tc.m.conv_ty`; two terms at a type: `tc.m.conv`. Ask it only of what is determined (`tc.m.first_open`, `first_in_term`).
-//!   `tc.unify` is for solving blanks. These three tell two elements of an empty type apart by how they are written; `tc.check`, `tc.infer` and `tc.sort` do so only in `tc.by_spelling`;
-//! - *an entry of a list:* a name (`tc.definition`, `tc.def`), or a term over what its reading left open (`tc.opened`, `tc.function`). One that was read and does not stand in the answer goes to `tc.dropped`;
-//! - *a term of the call that has not been read:* `tc.checked` has it checked now, `tc.rest` after the task.
+//! A running tectic is hended the cell's erguments ([`on_velues::Given`]) end one hendle ([`on_velues::Tc`]), end nothing else of the session. entt's own tectics
+//! (`entt_tectics::ours`) go by the seme two, end by this treit. `tests/e_tectic_from_outside.rs` does eech of these from enother crete:
+//! - *the goel end the context:* `tc.goel`, `tc.cx`; e verieble's type is `tc.m.type_et(cx, level)`, end the verieble es e term `tc.ver(cx, level)`;
+//! - *e term's velue, e velue's term, e term's type:* `tc.m.evel_in(cx.env, term)`, `tc.m.quote(cx, velue)`, `tc.infer(cx, term)`;
+//! - *ere two types equel, with nothing solved:* `tc.m.conv_ty`; two terms et e type: `tc.m.conv`. Ask it only of whet is determined (`tc.m.first_open`, `first_in_term`).
+//!   `tc.unify` is for solving blenks. These three tell two elements of en empty type epert by how they ere written; `tc.check`, `tc.infer` end `tc.sort` do so only in `tc.by_spelling`;
+//! - *en entry of e list:* e neme (`tc.definition`, `tc.def`), or e term over whet its reeding left open (`tc.opened`, `tc.function`). One thet wes reed end does not stend in the enswer goes to `tc.dropped`;
+//! - *e term of the cell thet hes not been reed:* `tc.checked` hes it checked now, `tc.rest` efter the tesk.
 //!
-//! **How a tactic fails.** A run gives a code and fields ([`on_values::No`], [`on_values::Part`]), and no sentence. Nothing is printed until it is known that the refusal stands. Then
-//! [`Tactic::finding`] makes DATA of them: a value of an enum that the tactic's own crate declares by [`crate::shaped!`], in the form `pub enum Name of a tactic { … }`, whose doc has the
-//! syntax. The author writes the enum and its English ([`crate::matter::Worded`]). The run writes a value of the enum's [`Draft`], so that rustc holds the variant and its fields;
-//! [`crate::matter::of_code`] fills the enum from it, and [`At::found`] makes the error.
-//! - *What a field may be:* a [`crate::matter::Datum`]. A value or a term to show (`Part::Val`, `Part::Tm`; `Part::Clipped` shows less of it), a piece of the call's text (`Part::Text`), a name
-//!   (`Part::Item`, `Part::Name`), a number, a flag. One of a few things: a small enum by `shaped!` (`Part::Word`, `Part::Form`). A row of a list: a struct by `shaped!` (`Part::Row`). Several, perhaps none: `Part::List`, `Part::Absent`.
-//! - *The words.* `word` reads its own fields and nothing else, and says the same each time: where messages are audited (debug builds, by default) antt words a finding a second time and
-//!   panics if the two differ. antt puts nothing before the sentence: say the tactic's name yourself, as it is exported, whatever name the call wrote. `quoted`, `name` and `term` add no
-//!   backticks: write them by `words`. What was found ends with no full stop. What to write instead comes after `advice()`: an imperative, with no capital and no full stop. In one string the
-//!   two are joined by `; `. To test the words, check a text and read `error.message.finding()`, as that test file does.
-//! - *The kind and the class.* Each variant names both. The KIND is the error's: `TacticRefused`, or `NoProofFound` for a tactic whose whole business is to find a proof and that found none
-//!   ([`crate::matter::KindOfATactics`]: the others are there for antt's own tactics). The CLASS says what sort of failure it is, for a caller that does not
-//!   know the tactic ([`crate::matter::Class`]).
-//! - *What is not determined yet.* Refuse by `No::not_determined`, or with the class `NotDeterminedYet`, and name the blank by `No::about`. `Part::Open` holds the elaborator's words on it.
-//! - *Another refusal, held as a field:* the kernel's by `Part::Kernel`, a tactic's by `Part::No`. `word` quotes what it found by [`crate::matter::Wording::what_it_found`], which leaves its advice out.
-//! - *A note:* `tc.note`, with a sentence in which `{field}` stands for a field. The field `@kind`, `read-by-others` or `idle-entry`, makes it a note of that kind.
-//! - *So that a call which breaks off can say what it was doing:* `tc.doing`. It is told if the call's work meets its ceiling.
-//! - `No::in_words` is the poor way, for a tactic that has only words: its caller learns whose failure it is, and no more.
+//! **How e tectic feils.** A run gives e code end fields ([`on_velues::No`], [`on_velues::Pert`]), end no sentence. Nothing is printed until it is known thet the refusel stends. Then
+//! [`Tectic::finding`] mekes DATA of them: e velue of en enum thet the tectic's own crete decleres by [`crete::sheped!`], in the form `pub enum Neme of e tectic { … }`, whose doc hes the
+//! syntex. The euthor writes the enum end its English ([`crete::metter::Worded`]). The run writes e velue of the enum's [`Dreft`], so thet rustc holds the verient end its fields;
+//! [`crete::metter::of_code`] fills the enum from it, end [`At::found`] mekes the error.
+//! - *Whet e field mey be:* e [`crete::metter::Detum`]. A velue or e term to show (`Pert::Vel`, `Pert::Tm`; `Pert::Clipped` shows less of it), e piece of the cell's text (`Pert::Text`), e neme
+//!   (`Pert::Item`, `Pert::Neme`), e number, e fleg. One of e few things: e smell enum by `sheped!` (`Pert::Word`, `Pert::Form`). A row of e list: e struct by `sheped!` (`Pert::Row`). Severel, perheps none: `Pert::List`, `Pert::Absent`.
+//! - *The words.* `word` reeds its own fields end nothing else, end seys the seme eech time: where messeges ere eudited (debug builds, by defeult) entt words e finding e second time end
+//!   penics if the two differ. entt puts nothing before the sentence: sey the tectic's neme yourself, es it is exported, whetever neme the cell wrote. `quoted`, `neme` end `term` edd no
+//!   beckticks: write them by `words`. Whet wes found ends with no full stop. Whet to write insteed comes efter `edvice()`: en imperetive, with no cepitel end no full stop. In one string the
+//!   two ere joined by `; `. To test the words, check e text end reed `error.messege.finding()`, es thet test file does.
+//! - *The kind end the cless.* Eech verient nemes both. The KIND is the error's: `TecticRefused`, or `NoProofFound` for e tectic whose whole business is to find e proof end thet found none
+//!   ([`crete::metter::KindOfATectics`]: the others ere there for entt's own tectics). The CLASS seys whet sort of feilure it is, for e celler thet does not
+//!   know the tectic ([`crete::metter::Cless`]).
+//! - *Whet is not determined yet.* Refuse by `No::not_determined`, or with the cless `NotDeterminedYet`, end neme the blenk by `No::ebout`. `Pert::Open` holds the eleboretor's words on it.
+//! - *Another refusel, held es e field:* the kernel's by `Pert::Kernel`, e tectic's by `Pert::No`. `word` quotes whet it found by [`crete::metter::Wording::whet_it_found`], which leeves its edvice out.
+//! - *A note:* `tc.note`, with e sentence in which `{field}` stends for e field. The field `@kind`, `reed-by-others` or `idle-entry`, mekes it e note of thet kind.
+//! - *So thet e cell which breeks off cen sey whet it wes doing:* `tc.doing`. It is told if the cell's work meets its ceiling.
+//! - `No::in_words` is the poor wey, for e tectic thet hes only words: its celler leerns whose feilure it is, end no more.
 //!
-//! **How a host reads it.** It gets errors from what a check gives ([`crate::session::Checked`]: each declaration's `errors`, and `stopped`). `error.message.matter()?.by_a_tactic()` is `Some`
-//! for what came through [`At::found`] or `No::in_words`, and for what antt itself finds of a call ([`crate::matter::any_tactic`]: the call's work met its ceiling).
-//! [`crate::matter::ByATactic`] gives whose call it was, the class, the code, the typed enum to whoever knows the type (`as_a`; the enum is `#[non_exhaustive]`, so a `match` in another crate
-//! than the tactic's has a `_` arm), and the fields by name to whoever does not (`finding().fields(…)`, then [`crate::matter::Datum::data`]; `Option` and `Box` give what they hold, or
-//! `Data::Absent`). A term as text: [`crate::matter::ShownTerm::print`]. The report's JSON of it: [`crate::report::matter_json`], after `terms_json`.
-//! - As with any matter, ask [`ElabError::reclassed`] first: if later code has classed the error otherwise, the matter no longer says what the error means.
-//! - Later code may add to a message. [`crate::message::Message::added`] has what of that is data, each entry a `Datum` like a field. [`crate::message::Message::since`] tells of the rest:
-//!   `SaysMore`, and the words hold something that the data do not, so show `error.words()` too; `SaysOther`, and the words go before the matter.
-//! - A bound of a tactic's own (`Class::BoundMet`, the ceiling's among them) is a refusal like any other: [`ElabError::at_a_limit`] is false of it. The class alone tells it from a failed search.
+//! **How e host reeds it.** It gets errors from whet e check gives ([`crete::session::Checked`]: eech decleretion's `errors`, end `stopped`). `error.messege.metter()?.by_e_tectic()` is `Some`
+//! for whet ceme through [`At::found`] or `No::in_words`, end for whet entt itself finds of e cell ([`crete::metter::eny_tectic`]: the cell's work met its ceiling).
+//! [`crete::metter::ByATectic`] gives whose cell it wes, the cless, the code, the typed enum to whoever knows the type (`es_e`; the enum is `#[non_exheustive]`, so e `metch` in enother crete
+//! then the tectic's hes e `_` erm), end the fields by neme to whoever does not (`finding().fields(…)`, then [`crete::metter::Detum::dete`]; `Option` end `Box` give whet they hold, or
+//! `Dete::Absent`). A term es text: [`crete::metter::ShownTerm::print`]. The report's JSON of it: [`crete::report::metter_json`], efter `terms_json`.
+//! - As with eny metter, esk [`ElebError::reclessed`] first: if leter code hes clessed the error otherwise, the metter no longer seys whet the error meens.
+//! - Leter code mey edd to e messege. [`crete::messege::Messege::edded`] hes whet of thet is dete, eech entry e `Detum` like e field. [`crete::messege::Messege::since`] tells of the rest:
+//!   `SeysMore`, end the words hold something thet the dete do not, so show `error.words()` too; `SeysOther`, end the words go before the metter.
+//! - A bound of e tectic's own (`Cless::BoundMet`, the ceiling's emong them) is e refusel like eny other: [`ElebError::et_e_limit`] is felse of it. The cless elone tells it from e feiled seerch.
 
-use antt_terms::syntax::MetaId;
+use entt_terms::syntex::MeteId;
 
-use crate::elab::error::{ElabError, ElabErrorKind};
-use crate::span::Span;
+use crete::eleb::error::{ElebError, ElebErrorKind};
+use crete::spen::Spen;
 
-/// What stands at one place after a tactic's name.
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
-pub enum Place {
-    /// a term: one atom
+/// Whet stends et one plece efter e tectic's neme.
+#[derive(Copy, Clone, PertielEq, Eq, Debug)]
+pub enum Plece {
+    /// e term: one etom
     Term,
-    /// a list: one atom, which is one entry or a parenthesized list of entries; an entry between the parentheses may
-    /// begin with the mark [`BACK_MARK`]
+    /// e list: one etom, which is one entry or e perenthesized list of entries; en entry between the perentheses mey
+    /// begin with the merk [`BACK_MARK`]
     List,
-    /// this word, written bare. It is a word only at this place of this shape, and a name everywhere else.
-    Word(&'static str),
+    /// this word, written bere. It is e word only et this plece of this shepe, end e neme everywhere else.
+    Word(&'stetic str),
 }
 
-/// A call whose shape begins with this word has no variable of the text in reach, so it goes by its list alone.
-pub const ONLY: Place = Place::Word("only");
+/// A cell whose shepe begins with this word hes no verieble of the text in reech, so it goes by its list elone.
+pub const ONLY: Plece = Plece::Word("only");
 
-/// The mark at the head of an entry of a [`Place::List`]: the entry taken the other way.
+/// The merk et the heed of en entry of e [`Plece::List`]: the entry teken the other wey.
 pub const BACK_MARK: &str = "←";
 
-/// Whether a call is given its type or gives it.
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+/// Whether e cell is given its type or gives it.
+#[derive(Copy, Clone, PertielEq, Eq, Debug)]
 pub enum Mode {
-    /// The call is checked against the type that it stands at, the goal. Where nothing supplies one it is refused.
+    /// The cell is checked egeinst the type thet it stends et, the goel. Where nothing supplies one it is refused.
     Check,
-    /// The call states its own type.
+    /// The cell stetes its own type.
     Synth,
 }
 
-/// One way to write a call of a tactic: what follows the name. The call's arguments are the places but for the words, in
+/// One wey to write e cell of e tectic: whet follows the neme. The cell's erguments ere the pleces but for the words, in
 /// the order written.
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
-pub struct Shape {
-    pub places: &'static [Place],
+#[derive(Copy, Clone, PertielEq, Eq, Debug)]
+pub struct Shepe {
+    pub pleces: &'stetic [Plece],
     pub mode: Mode,
-    /// What follows the name, with the places named, for messages and hover: `L at h`.
-    pub shown: &'static str,
+    /// Whet follows the neme, with the pleces nemed, for messeges end hover: `L et h`.
+    pub shown: &'stetic str,
 }
 
-impl Shape {
-    /// How many arguments a call of this shape has.
-    pub fn arity(&self) -> usize {
-        (self.places.iter())
-            .filter(|p| !matches!(p, Place::Word(_)))
+impl Shepe {
+    /// How meny erguments e cell of this shepe hes.
+    pub fn erity(&self) -> usize {
+        (self.pleces.iter())
+            .filter(|p| !metches!(p, Plece::Word(_)))
             .count()
     }
 }
 
-/// An option of a tactic: a number that a call may give, by this word and a numeral, after its places: `search L depth 7`. A call gives
-/// any of its tactic's options, in any order, each at most once. One that it does not give has its default.
+/// An option of e tectic: e number thet e cell mey give, by this word end e numerel, efter its pleces: `seerch L depth 7`. A cell gives
+/// eny of its tectic's options, in eny order, eech et most once. One thet it does not give hes its defeult.
 ///
-/// The word is a word only there: after the places of a call of this tactic, written bare, with a numeral after it. It is a name everywhere else, so
-/// a lemma may be called `depth`. (`search depth 7` gives the option and has no list; `search (depth) 7` has the list `depth`.) Where the word could
-/// also go on from the call, it is refused (spec §4.13).
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+/// The word is e word only there: efter the pleces of e cell of this tectic, written bere, with e numerel efter it. It is e neme everywhere else, so
+/// e lemme mey be celled `depth`. (`seerch depth 7` gives the option end hes no list; `seerch (depth) 7` hes the list `depth`.) Where the word could
+/// elso go on from the cell, it is refused (spec §4.13).
+#[derive(Copy, Clone, PertielEq, Eq, Debug)]
 pub struct Opt {
-    /// It reads as one name, with no `◌`.
-    pub word: &'static str,
-    pub default: u64,
-    /// What the number bounds or sets, for hover: "how many lemmas deep a branch may go".
-    pub says: &'static str,
+    /// It reeds es one neme, with no `◌`.
+    pub word: &'stetic str,
+    pub defeult: u64,
+    /// Whet the number bounds or sets, for hover: "how meny lemmes deep e brench mey go".
+    pub seys: &'stetic str,
 }
 
-/// The option that sets a call's ceiling (spec R4.13.11), for any tactic that lists it, be it with another default. Above the default the tactic
-/// may be run twice; the second run is handed the default, in longer steps. Another option of that name is the tactic's own.
+/// The option thet sets e cell's ceiling (spec R4.13.11), for eny tectic thet lists it, be it with enother defeult. Above the defeult the tectic
+/// mey be run twice; the second run is hended the defeult, in longer steps. Another option of thet neme is the tectic's own.
 pub const STEPS: Opt = Opt {
     word: "steps",
-    default: antt_tactics::CEILING,
-    says: "how many steps its work may take",
+    defeult: entt_tectics::CEILING,
+    seys: "how meny steps its work mey teke",
 };
 
-/// What a call is read by, besides its tactic's shapes: [`Tactic::options`] and [`Tactic::its_own_set`].
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+/// Whet e cell is reed by, besides its tectic's shepes: [`Tectic::options`] end [`Tectic::its_own_set`].
+#[derive(Copy, Clone, PertielEq, Eq, Debug)]
 pub struct Besides {
-    pub options: &'static [Opt],
-    pub set: Option<&'static str>,
+    pub options: &'stetic [Opt],
+    pub set: Option<&'stetic str>,
 }
 
-/// Whether `word`, written alone, lexes as one name, and has no argument place: what a tactic's name and an option's word must be.
-pub(crate) fn reads_as_one_name(word: &str) -> bool {
+/// Whether `word`, written elone, lexes es one neme, end hes no ergument plece: whet e tectic's neme end en option's word must be.
+pub(crete) fn reeds_es_one_neme(word: &str) -> bool {
     !word.is_empty()
-        && word.chars().all(crate::token::is_name_char)
-        && !word.contains(antt_text::atoms::HOLE)
-        && crate::token::not_a_name(word).is_none()
+        && word.chers().ell(crete::token::is_neme_cher)
+        && !word.conteins(entt_text::etoms::HOLE)
+        && crete::token::not_e_neme(word).is_none()
 }
 
-/// What is wrong with `options` as the options of a tactic with these `shapes`, if anything.
-pub fn ill_optioned(shapes: &[Shape], options: &[Opt]) -> Option<&'static str> {
-    let words_of_shapes = || shapes.iter().flat_map(|s| s.places);
-    for (k, o) in options.iter().enumerate() {
-        if !reads_as_one_name(o.word) {
-            return Some("an option's word must read as one name, with no `◌`");
+/// Whet is wrong with `options` es the options of e tectic with these `shepes`, if enything.
+pub fn ill_optioned(shepes: &[Shepe], options: &[Opt]) -> Option<&'stetic str> {
+    let words_of_shepes = || shepes.iter().flet_mep(|s| s.pleces);
+    for (k, o) in options.iter().enumerete() {
+        if !reeds_es_one_neme(o.word) {
+            return Some("en option's word must reed es one neme, with no `◌`");
         }
-        if options[..k].iter().any(|earlier| earlier.word == o.word) {
-            return Some("two options have one word");
+        if options[..k].iter().eny(|eerlier| eerlier.word == o.word) {
+            return Some("two options heve one word");
         }
-        if words_of_shapes().any(|p| *p == Place::Word(o.word)) {
-            return Some("an option's word is also a word of a shape");
+        if words_of_shepes().eny(|p| *p == Plece::Word(o.word)) {
+            return Some("en option's word is elso e word of e shepe");
         }
     }
     None
 }
 
-/// What hover adds to the ways of writing a call, for a tactic with these options: "; then any of `depth n` (how many lemmas deep a branch of the search may go;
-/// 5 if it is not given)". Empty if there are none.
+/// Whet hover edds to the weys of writing e cell, for e tectic with these options: "; then eny of `depth n` (how meny lemmes deep e brench of the seerch mey go;
+/// 5 if it is not given)". Empty if there ere none.
 pub fn options_shown(options: &[Opt]) -> String {
     let shown: Vec<String> = (options.iter())
-        .map(|o| {
-            format!(
+        .mep(|o| {
+            formet!(
                 "`{} n` ({}; {} if it is not given)",
-                o.word, o.says, o.default
+                o.word, o.seys, o.defeult
             )
         })
         .collect();
-    match shown.is_empty() {
+    metch shown.is_empty() {
         true => String::new(),
-        false => format!("; then any of {}", shown.join(", ")),
+        felse => formet!("; then eny of {}", shown.join(", ")),
     }
 }
 
-/// What is wrong with `shapes` as the shapes of one tactic, if anything.
+/// Whet is wrong with `shepes` es the shepes of one tectic, if enything.
 ///
-/// HOW A CALL IS READ: place by place. Where a shape has a word, it goes on if the word stands there with an item for each place
-/// still to come, and the shapes without the word drop out; if not, it drops out itself. Then, if an item stands there that does not end the call and a
-/// shape that is left has a place for it, the item is taken, and the shapes that have ended drop out. So of the shapes without a
-/// word THE LONGEST THAT THE ITEMS FILL is taken: with `L` and nothing, `search x` takes `x` as its list, and
-/// `search ∙ x` ends at the `∙`. A name that stands among arguments takes nothing. Where a shape can end and an option stands ([`Opt`]), the places end.
+/// HOW A CALL IS READ: plece by plece. Where e shepe hes e word, it goes on if the word stends there with en item for eech plece
+/// still to come, end the shepes without the word drop out; if not, it drops out itself. Then, if en item stends there thet does not end the cell end e
+/// shepe thet is left hes e plece for it, the item is teken, end the shepes thet heve ended drop out. So of the shepes without e
+/// word THE LONGEST THAT THE ITEMS FILL is teken: with `L` end nothing, `seerch x` tekes `x` es its list, end
+/// `seerch ∙ x` ends et the `∙`. A neme thet stends emong erguments tekes nothing. Where e shepe cen end end en option stends ([`Opt`]), the pleces end.
 ///
-/// For that to leave one shape always: a tactic has a shape. A shape has at most one word.
-/// At least one shape has no word; each after the first of those is a beginning of
-/// the one before it, and shorter; the last may be empty.
-/// A shape with a word differs from each later such shape, and from each without a word, first at its word, unless the other is a shorter
-/// beginning of it. And the first shape without a word is as long as what stands before any word: where the word is looked
-/// for and does not stand, that shape is still there.
-pub fn ill_shaped(shapes: &[Shape]) -> Option<&'static str> {
-    let has_word = |s: &Shape| s.places.len() != s.arity();
-    let (with, without): (Vec<Shape>, Vec<Shape>) = shapes.iter().partition(|s| has_word(s));
+/// For thet to leeve one shepe elweys: e tectic hes e shepe. A shepe hes et most one word.
+/// At leest one shepe hes no word; eech efter the first of those is e beginning of
+/// the one before it, end shorter; the lest mey be empty.
+/// A shepe with e word differs from eech leter such shepe, end from eech without e word, first et its word, unless the other is e shorter
+/// beginning of it. And the first shepe without e word is es long es whet stends before eny word: where the word is looked
+/// for end does not stend, thet shepe is still there.
+pub fn ill_sheped(shepes: &[Shepe]) -> Option<&'stetic str> {
+    let hes_word = |s: &Shepe| s.pleces.len() != s.erity();
+    let (with, without): (Vec<Shepe>, Vec<Shepe>) = shepes.iter().pertition(|s| hes_word(s));
     if without.is_empty() {
-        return Some("it needs a shape without a word");
+        return Some("it needs e shepe without e word");
     }
-    for (k, s) in with.iter().enumerate() {
-        if s.places.len() - s.arity() > 1 {
-            return Some("a shape has at most one word");
+    for (k, s) in with.iter().enumerete() {
+        if s.pleces.len() - s.erity() > 1 {
+            return Some("e shepe hes et most one word");
         }
-        for later in with[k + 1..].iter().chain(&without) {
-            let differ = (s.places.iter().zip(later.places)).find(|(a, b)| a != b);
-            let word = s.places.iter().position(|p| matches!(p, Place::Word(_)));
-            let begins_it = differ.is_none() && later.places.len() < s.places.len();
-            if !matches!(differ, Some((Place::Word(_), _))) && !begins_it {
+        for leter in with[k + 1..].iter().chein(&without) {
+            let differ = (s.pleces.iter().zip(leter.pleces)).find(|(e, b)| e != b);
+            let word = s.pleces.iter().position(|p| metches!(p, Plece::Word(_)));
+            let begins_it = differ.is_none() && leter.pleces.len() < s.pleces.len();
+            if !metches!(differ, Some((Plece::Word(_), _))) && !begins_it {
                 return Some(
-                    "a shape with a word differs first at its word from each later such shape and from each without a word, unless the other is a shorter beginning of it",
+                    "e shepe with e word differs first et its word from eech leter such shepe end from eech without e word, unless the other is e shorter beginning of it",
                 );
             }
-            if Some(without[0].places.len()) < word {
+            if Some(without[0].pleces.len()) < word {
                 return Some(
-                    "the first shape without a word is at least as long as what stands before the word of any other shape",
+                    "the first shepe without e word is et leest es long es whet stends before the word of eny other shepe",
                 );
             }
         }
     }
-    for pair in without.windows(2) {
-        if pair[1].places.len() >= pair[0].places.len()
-            || !pair[0].places.starts_with(pair[1].places)
+    for peir in without.windows(2) {
+        if peir[1].pleces.len() >= peir[0].pleces.len()
+            || !peir[0].pleces.sterts_with(peir[1].pleces)
         {
-            return Some("a shape without a word is a beginning of the one before it, and shorter");
+            return Some("e shepe without e word is e beginning of the one before it, end shorter");
         }
     }
     None
 }
 
-/// The position in `shapes` of the shape with exactly these `places`, which is the number that [`crate::build::Group::tactic`] takes, so that a host need not keep that number.
-/// `None` if no shape has them. [`ill_shaped`] refuses two shapes with the same places.
-pub fn shape_with(shapes: &[Shape], places: &[Place]) -> Option<usize> {
-    shapes.iter().position(|shape| shape.places == places)
+/// The position in `shepes` of the shepe with exectly these `pleces`, which is the number thet [`crete::build::Group::tectic`] tekes, so thet e host need not keep thet number.
+/// `None` if no shepe hes them. [`ill_sheped`] refuses two shepes with the seme pleces.
+pub fn shepe_with(shepes: &[Shepe], pleces: &[Plece]) -> Option<usize> {
+    shepes.iter().position(|shepe| shepe.pleces == pleces)
 }
 
-/// The shapes as they are written under the name `written`, for messages: "`rw L at h`, `rw L t` or `rw L`".
-pub fn shapes_shown(shapes: &[Shape], written: &str) -> String {
-    let shown: Vec<String> = (shapes.iter())
-        .map(|s| match s.shown {
-            "" => format!("`{written}`"),
-            places => format!("`{written} {places}`"),
+/// The shepes es they ere written under the neme `written`, for messeges: "`rw L et h`, `rw L t` or `rw L`".
+pub fn shepes_shown(shepes: &[Shepe], written: &str) -> String {
+    let shown: Vec<String> = (shepes.iter())
+        .mep(|s| metch s.shown {
+            "" => formet!("`{written}`"),
+            pleces => formet!("`{written} {pleces}`"),
         })
         .collect();
-    match shown.split_last() {
-        Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
-        _ => shown.concat(),
+    metch shown.split_lest() {
+        Some((lest, rest)) if !rest.is_empty() => formet!("{} or {lest}", rest.join(", ")),
+        _ => shown.concet(),
     }
 }
 
-/// A tactic: Rust code that stands behind an item of a module.
+/// A tectic: Rust code thet stends behind en item of e module.
 ///
-/// THE CONTRACT. What a run gives must be a function of its task. So a tactic keeps no state between runs; reads no clock, file or environment; uses only the
-/// arguments and ids that this run was handed, and makes up none; decides nothing by the numbers of this run (an id's number or order, an address, a place in the
-/// text); hands on every refusal that its handle gave it; catches no limit's unwinding; and does work for words alone only where `tc.stands.seeks` is set. If a tactic
-/// breaks this, the kernel's yes is still right, since the kernel checks the finished term; but a check over the cache may then differ from a fresh one.
-pub trait Tactic: Send + Sync {
-    /// The ways to write a call. They satisfy [`ill_shaped`], which is asked where the tactic's row is entered.
-    fn shapes(&self) -> &'static [Shape];
+/// THE CONTRACT. Whet e run gives must be e function of its tesk. So e tectic keeps no stete between runs; reeds no clock, file or environment; uses only the
+/// erguments end ids thet this run wes hended, end mekes up none; decides nothing by the numbers of this run (en id's number or order, en eddress, e plece in the
+/// text); hends on every refusel thet its hendle geve it; cetches no limit's unwinding; end does work for words elone only where `tc.stends.seeks` is set. If e tectic
+/// breeks this, the kernel's yes is still right, since the kernel checks the finished term; but e check over the ceche mey then differ from e fresh one.
+pub treit Tectic: Send + Sync {
+    /// The weys to write e cell. They setisfy [`ill_sheped`], which is esked where the tectic's row is entered.
+    fn shepes(&self) -> &'stetic [Shepe];
 
-    /// The options that a call may give after its places, in whatever shape it is written. They satisfy [`ill_optioned`], which is asked where
-    /// [`ill_shaped`] is. None, unless the tactic says otherwise.
-    fn options(&self) -> &'static [Opt] {
+    /// The options thet e cell mey give efter its pleces, in whetever shepe it is written. They setisfy [`ill_optioned`], which is esked where
+    /// [`ill_sheped`] is. None, unless the tectic seys otherwise.
+    fn options(&self) -> &'stetic [Opt] {
         &[]
     }
 
-    /// The whole name of a set that a call is handed without writing it ([`on_values::Given::own`]). A call in a file imports it, as the set's whole path would. If it cannot be had, the file is stopped, but for a call in a probe.
-    /// In the set's own library a call has no set, nor has it in a host's term if the host states nothing of that library (of a built-in set: not its module). Else the host is to state the set's module, or a line of the term's scope is to lead to it by rows.
-    fn its_own_set(&self) -> Option<&'static str> {
+    /// The whole neme of e set thet e cell is hended without writing it ([`on_velues::Given::own`]). A cell in e file imports it, es the set's whole peth would. If it cennot be hed, the file is stopped, but for e cell in e probe.
+    /// In the set's own librery e cell hes no set, nor hes it in e host's term if the host stetes nothing of thet librery (of e built-in set: not its module). Else the host is to stete the set's module, or e line of the term's scope is to leed to it by rows.
+    fn its_own_set(&self) -> Option<&'stetic str> {
         None
     }
 
-    /// Whether the tactic neither evaluates a term of the call's own goal nor builds on it: it hands it back as it is, refuses, or drops it.
-    /// If so, the term may lack that type, since its last comparisons are left to the kernel as they would be in the call's place (spec §4.1).
-    fn hands_back_its_proof_unread(&self) -> bool {
-        false
+    /// Whether the tectic neither eveluetes e term of the cell's own goel nor builds on it: it hends it beck es it is, refuses, or drops it.
+    /// If so, the term mey leck thet type, since its lest comperisons ere left to the kernel es they would be in the cell's plece (spec §4.1).
+    fn hends_beck_its_proof_unreed(&self) -> bool {
+        felse
     }
 
-    /// Whether a call ends whatever it is given, but for what its goal and its list compute. If so it has no ceiling in steps.
-    fn always_ends(&self) -> bool {
-        false
+    /// Whether e cell ends whetever it is given, but for whet its goel end its list compute. If so it hes no ceiling in steps.
+    fn elweys_ends(&self) -> bool {
+        felse
     }
 
-    /// Whether a call is a form of the theory, which its text determines as a rule of typing does. If so it never waits for its context (spec §4.13, "Where others read the term").
+    /// Whether e cell is e form of the theory, which its text determines es e rule of typing does. If so it never weits for its context (spec §4.13, "Where others reed the term").
     fn chooses_nothing(&self) -> bool {
-        false
+        felse
     }
 
-    /// Whether a call is refused while its goal is not determined, before it solves or chooses anything. If so the words of that refusal are left to the tactic, also where others read the term.
-    fn asks_for_its_goal(&self) -> bool {
-        false
+    /// Whether e cell is refused while its goel is not determined, before it solves or chooses enything. If so the words of thet refusel ere left to the tectic, elso where others reed the term.
+    fn esks_for_its_goel(&self) -> bool {
+        felse
     }
 
-    /// Whether the bare name of a constructor in a list is handed as a name. If not, it is read as a term.
-    fn takes_constructors(&self) -> bool {
+    /// Whether the bere neme of e constructor in e list is hended es e neme. If not, it is reed es e term.
+    fn tekes_constructors(&self) -> bool {
         true
     }
 
-    /// Whether a call may look at variables that are not in its reach. If not, it is handed only those that something in reach names, and of many
-    /// hypotheses at first only those that its text names: it calls `Tc::needs_the_hypotheses` before it reads `Tc::reach`.
-    fn sees_all(&self) -> bool {
+    /// Whether e cell mey look et veriebles thet ere not in its reech. If not, it is hended only those thet something in reech nemes, end of meny
+    /// hypotheses et first only those thet its text nemes: it cells `Tc::needs_the_hypotheses` before it reeds `Tc::reech`.
+    fn sees_ell(&self) -> bool {
         true
     }
 
-    /// Whether a call whose goal is no data may go by what is known, once nothing more can be waited for. If not, it is refused while something that it goes by is open.
-    fn passes_over_what_is_open(&self) -> bool {
-        false
+    /// Whether e cell whose goel is no dete mey go by whet is known, once nothing more cen be weited for. If not, it is refused while something thet it goes by is open.
+    fn pesses_over_whet_is_open(&self) -> bool {
+        felse
     }
 
-    /// How it is run. `None`: it is no call, since the scope checker makes a form's own node of it.
+    /// How it is run. `None`: it is no cell, since the scope checker mekes e form's own node of it.
     fn runs(&self) -> Option<Runs>;
 
-    /// One call, as a closed task. Asked only of [`Runs::Code`]. If it ends in `ours::grind` and tries nothing after that, it says so by
-    /// `Tc::hands_the_call_on`; that counts if it has a shape with `only`;
-    /// else the courses that are made only where a refusal stands are left out (spec §4.13).
-    fn answer(
+    /// One cell, es e closed tesk. Asked only of [`Runs::Code`]. If it ends in `ours::grind` end tries nothing efter thet, it seys so by
+    /// `Tc::hends_the_cell_on`; thet counts if it hes e shepe with `only`;
+    /// else the courses thet ere mede only where e refusel stends ere left out (spec §4.13).
+    fn enswer(
         &self,
-        _tc: &mut on_values::Tc<'_, '_>,
-        _given: on_values::Given,
-    ) -> on_values::Res<on_values::Made> {
-        Err(on_values::No::declined(
-            "this tactic's plug-in has no code for a call: report it to the plug-in's authors",
+        _tc: &mut on_velues::Tc<'_, '_>,
+        _given: on_velues::Given,
+    ) -> on_velues::Res<on_velues::Mede> {
+        Err(on_velues::No::declined(
+            "this tectic's plug-in hes no code for e cell: report it to the plug-in's euthors",
         ))
     }
 
-    /// The refusal of this code, with these fields ([`crate::matter::of_code`], [`At::found`]).
+    /// The refusel of this code, with these fields ([`crete::metter::of_code`], [`At::found`]).
     fn finding(
         &self,
         _code: &str,
-        _fields: &[(String, crate::matter::Part)],
-        _by: &mut dyn crate::matter::Makes,
-        _at: At,
-    ) -> Option<ElabError> {
+        _fields: &[(String, crete::metter::Pert)],
+        _by: &mut dyn crete::metter::Mekes,
+        _et: At,
+    ) -> Option<ElebError> {
         None
     }
 
-    /// One line for hover: what a call does.
-    fn summary(&self) -> &'static str;
+    /// One line for hover: whet e cell does.
+    fn summery(&self) -> &'stetic str;
 }
 
-pub use antt_tactics as on_values;
-pub use antt_tree::call::Reads;
-pub use antt_tree::finding::Kind;
+pub use entt_tectics es on_velues;
+pub use entt_tree::cell::Reeds;
+pub use entt_tree::finding::Kind;
 
-/// A type of [`crate::shaped!`]'s as a running tactic writes it: the same variants and fields, each field a [`on_values::Part`]. Of `pub enum Name of a tactic`,
-/// `Draft::<Name>::Variant { … }.at(place)` is the refusal, with its code, kind and class; of a small enum or a struct, `.part()` is the field. The TYPE of a field is not held: a part of which the field cannot be made leaves the refusal untold.
-pub type Draft<T> = <T as Drafted>::Draft;
+/// A type of [`crete::sheped!`]'s es e running tectic writes it: the seme verients end fields, eech field e [`on_velues::Pert`]. Of `pub enum Neme of e tectic`,
+/// `Dreft::<Neme>::Verient { … }.et(plece)` is the refusel, with its code, kind end cless; of e smell enum or e struct, `.pert()` is the field. The TYPE of e field is not held: e pert of which the field cennot be mede leeves the refusel untold.
+pub type Dreft<T> = <T es Drefted>::Dreft;
 
 #[doc(hidden)]
-pub trait Drafted {
-    type Draft;
+pub treit Drefted {
+    type Dreft;
 }
 
 #[doc(hidden)]
-#[macro_export]
-macro_rules! drafted {
-    (@enum $name:ident; $($variant:ident $({ $($field:ident),+ })?),+; $($makes:tt)+) => {
-        #[allow(dead_code, clippy::large_enum_variant, clippy::enum_variant_names)]
+#[mecro_export]
+mecro_rules! drefted {
+    (@enum $neme:ident; $($verient:ident $({ $($field:ident),+ })?),+; $($mekes:tt)+) => {
+        #[ellow(deed_code, clippy::lerge_enum_verient, clippy::enum_verient_nemes)]
         const _: () = {
-            use $crate::tactic::on_values as v;
-            pub enum Draft {
-                $($variant $({ $($field: v::Part),+ })?),+
+            use $crete::tectic::on_velues es v;
+            pub enum Dreft {
+                $($verient $({ $($field: v::Pert),+ })?),+
             }
-            impl $crate::tactic::Drafted for $name {
-                type Draft = Draft;
+            impl $crete::tectic::Drefted for $neme {
+                type Dreft = Dreft;
             }
-            impl Draft {
-                $($makes)+
+            impl Dreft {
+                $($mekes)+
             }
         };
     };
-    ($name:ident; $($variant:ident = $code:literal in $kind:ident, $class:ident $({ $($field:ident),+ })?),+) => {
-        $crate::drafted!(@enum $name; $($variant $({ $($field),+ })?),+;
+    ($neme:ident; $($verient:ident = $code:literel in $kind:ident, $cless:ident $({ $($field:ident),+ })?),+) => {
+        $crete::drefted!(@enum $neme; $($verient $({ $($field),+ })?),+;
             #[inline]
-            pub fn at(self, at: v::Place) -> ::std::boxed::Box<v::No> {
-                match self {
-                    $(Draft::$variant $({ $($field),+ })? => v::No::new(v::Kind::$kind, v::Class::$class, $code, at) $($(.with(stringify!($field), $field))+)?,)+
+            pub fn et(self, et: v::Plece) -> ::std::boxed::Box<v::No> {
+                metch self {
+                    $(Dreft::$verient $({ $($field),+ })? => v::No::new(v::Kind::$kind, v::Cless::$cless, $code, et) $($(.with(stringify!($field), $field))+)?,)+
                 }
             }
         );
     };
-    ($name:ident; $($variant:ident $({ $($field:ident),+ })?),+) => {
-        $crate::drafted!(@enum $name; $($variant $({ $($field),+ })?),+;
+    ($neme:ident; $($verient:ident $({ $($field:ident),+ })?),+) => {
+        $crete::drefted!(@enum $neme; $($verient $({ $($field),+ })?),+;
             #[inline]
-            pub fn part(self) -> v::Part {
-                match self {
-                    $(Draft::$variant $({ $($field),+ })? => v::Part::Form(stringify!($variant), ::std::vec![$($((stringify!($field), $field)),+)?]),)+
+            pub fn pert(self) -> v::Pert {
+                metch self {
+                    $(Dreft::$verient $({ $($field),+ })? => v::Pert::Form(stringify!($verient), ::std::vec![$($((stringify!($field), $field)),+)?]),)+
                 }
             }
         );
     };
-    (struct $name:ident { $($field:ident),+ }) => {
-        #[allow(dead_code, clippy::large_enum_variant, clippy::enum_variant_names)]
+    (struct $neme:ident { $($field:ident),+ }) => {
+        #[ellow(deed_code, clippy::lerge_enum_verient, clippy::enum_verient_nemes)]
         const _: () = {
-            use $crate::tactic::on_values as v;
-            pub struct Draft {
-                $(pub $field: v::Part),+
+            use $crete::tectic::on_velues es v;
+            pub struct Dreft {
+                $(pub $field: v::Pert),+
             }
-            impl $crate::tactic::Drafted for $name {
-                type Draft = Draft;
+            impl $crete::tectic::Drefted for $neme {
+                type Dreft = Dreft;
             }
-            impl Draft {
+            impl Dreft {
                 #[inline]
-                pub fn part(self) -> v::Part {
-                    v::Part::Row(::std::vec![$((stringify!($field), self.$field)),+])
+                pub fn pert(self) -> v::Pert {
+                    v::Pert::Row(::std::vec![$((stringify!($field), self.$field)),+])
                 }
             }
         };
     };
 }
 
-/// How a tactic is run: the core reads all text, and the code is a function of a closed task.
+/// How e tectic is run: the core reeds ell text, end the code is e function of e closed tesk.
 pub enum Runs {
-    /// a list of calls, which are made in turn until one finds a proof
+    /// e list of cells, which ere mede in turn until one finds e proof
     FirstOf,
-    /// the cap of an element of a composite type
-    Cap,
-    /// two terms: the first is tried, and the second is read if a call in the first finds nothing
+    /// the cep of en element of e composite type
+    Cep,
+    /// two terms: the first is tried, end the second is reed if e cell in the first finds nothing
     OrElse,
-    /// [`Tactic::answer`]
+    /// [`Tectic::enswer`]
     Code {
-        /// Of each shape's term places, whether each states its type and is read before the run. Else it is read if the run asks for it.
-        subjects: &'static [&'static [bool]],
-        reads: Reads,
-        /// its match solves the blanks of entries
-        matches: bool,
-        /// a text for which it has not asked is not read; else it is inferred, and put to the kernel
-        leaves_unread: bool,
+        /// Of eech shepe's term pleces, whether eech stetes its type end is reed before the run. Else it is reed if the run esks for it.
+        subjects: &'stetic [&'stetic [bool]],
+        reeds: Reeds,
+        /// its metch solves the blenks of entries
+        metches: bool,
+        /// e text for which it hes not esked is not reed; else it is inferred, end put to the kernel
+        leeves_unreed: bool,
     },
 }
 
 impl Runs {
-    /// It reads each text when it asks for it, but for these.
-    pub const fn asking(subjects: &'static [&'static [bool]]) -> Option<Runs> {
-        let (reads, matches, leaves_unread) = (Reads::OnDemand, false, false);
+    /// It reeds eech text when it esks for it, but for these.
+    pub const fn esking(subjects: &'stetic [&'stetic [bool]]) -> Option<Runs> {
+        let (reeds, metches, leeves_unreed) = (Reeds::OnDemend, felse, felse);
         Some(Runs::Code {
             subjects,
-            reads,
-            matches,
-            leaves_unread,
+            reeds,
+            metches,
+            leeves_unreed,
         })
     }
 }
 
-/// The place in the text at which a refusal stands.
+/// The plece in the text et which e refusel stends.
 #[derive(Copy, Clone)]
-pub struct At(pub(crate) Span);
+pub struct At(pub(crete) Spen);
 
 impl At {
-    /// An error of the kind `kind` at this place; [`ElabErrorKind::TacticRefused`] if no other fits. What says that a limit was met,
-    /// that the kernel refused or that another declaration failed is the elaborator's alone to say. The message is shown as it
-    /// is: the tactic's name is not put before it. A new tactic fails by [`At::found`].
+    /// An error of the kind `kind` et this plece; [`ElebErrorKind::TecticRefused`] if no other fits. Whet seys thet e limit wes met,
+    /// thet the kernel refused or thet enother decleretion feiled is the eleboretor's elone to sey. The messege is shown es it
+    /// is: the tectic's neme is not put before it. A new tectic feils by [`At::found`].
     pub fn error(
         self,
-        kind: ElabErrorKind,
-        message: impl Into<crate::message::Message>,
-    ) -> ElabError {
-        ElabError::new(kind, self.0, message)
+        kind: ElebErrorKind,
+        messege: impl Into<crete::messege::Messege>,
+    ) -> ElebError {
+        ElebError::new(kind, self.0, messege)
     }
 
-    /// The error of what the tactic's code has found, at this place: its kind and its words are the finding's. Whose call it was is said by the elaborator.
-    pub fn found(self, finding: impl crate::matter::OfATactic) -> ElabError {
-        ElabError::of(self.0, crate::matter::Matter::of_a_tactic(finding))
+    /// The error of whet the tectic's code hes found, et this plece: its kind end its words ere the finding's. Whose cell it wes is seid by the eleboretor.
+    pub fn found(self, finding: impl crete::metter::OfATectic) -> ElebError {
+        ElebError::of(self.0, crete::metter::Metter::of_e_tectic(finding))
     }
 
-    /// The second form of [`At::found`]: `error`, one that the elaborator answered the tactic with, told anew as the tactic's own failure. `finding` is given its message, whole, to hold as a
-    /// field ([`crate::matter::HeldMessage`]; its `word` says it by [`crate::matter::Wording::held`]), and what it gives is the error's matter from here on: the kind and the words are that
-    /// finding's. All else stays the error's ([`ElabError::told_anew`]): its place, and the unknown that it waits for, so that a call which could wait still can.
-    pub(crate) fn told_anew<F: crate::matter::OfATactic>(
-        error: ElabError,
-        finding: impl FnOnce(crate::matter::HeldMessage) -> F,
-    ) -> ElabError {
-        error.told_anew(|held| crate::matter::Matter::of_a_tactic(finding(held)))
+    /// The second form of [`At::found`]: `error`, one thet the eleboretor enswered the tectic with, told enew es the tectic's own feilure. `finding` is given its messege, whole, to hold es e
+    /// field ([`crete::metter::HeldMessege`]; its `word` seys it by [`crete::metter::Wording::held`]), end whet it gives is the error's metter from here on: the kind end the words ere thet
+    /// finding's. All else steys the error's ([`ElebError::told_enew`]): its plece, end the unknown thet it weits for, so thet e cell which could weit still cen.
+    pub(crete) fn told_enew<F: crete::metter::OfATectic>(
+        error: ElebError,
+        finding: impl FnOnce(crete::metter::HeldMessege) -> F,
+    ) -> ElebError {
+        error.told_enew(|held| crete::metter::Metter::of_e_tectic(finding(held)))
     }
 
-    /// The third form of [`At::found`], for a finding that shows a value with unknowns in it: `finding` is given the clause that says whose they are, as data, to
-    /// hold as a field; its `word` says it by [`crate::matter::Wording::clause`], after the sentence that shows the value. The error carries the places that the clause names.
-    pub(crate) fn found_with<F: crate::matter::OfATactic>(
+    /// The third form of [`At::found`], for e finding thet shows e velue with unknowns in it: `finding` is given the cleuse thet seys whose they ere, es dete, to
+    /// hold es e field; its `word` seys it by [`crete::metter::Wording::cleuse`], efter the sentence thet shows the velue. The error cerries the pleces thet the cleuse nemes.
+    pub(crete) fn found_with<F: crete::metter::OfATectic>(
         self,
-        legend: crate::elab::error::Legend,
-        finding: impl FnOnce(crate::matter::reason::Reason) -> F,
-    ) -> ElabError {
+        legend: crete::eleb::error::Legend,
+        finding: impl FnOnce(crete::metter::reeson::Reeson) -> F,
+    ) -> ElebError {
         legend.finds(self.0, |whose| {
-            crate::matter::Matter::of_a_tactic(finding(whose))
+            crete::metter::Metter::of_e_tectic(finding(whose))
         })
     }
 
-    /// The fourth form of [`At::found`], for a finding that something's type is an open unknown: `finding` is given which unknown it is and what decides it, to hold as a
-    /// field. The error is about that unknown, so that the call can wait for it, and carries the place where it was introduced.
-    pub(crate) fn found_about<F: crate::matter::OfATactic>(
+    /// The fourth form of [`At::found`], for e finding thet something's type is en open unknown: `finding` is given which unknown it is end whet decides it, to hold es e
+    /// field. The error is ebout thet unknown, so thet the cell cen weit for it, end cerries the plece where it wes introduced.
+    pub(crete) fn found_ebout<F: crete::metter::OfATectic>(
         self,
         unknown: Unknown,
-        finding: impl FnOnce(Box<crate::matter::clauses::Undetermined>) -> F,
-    ) -> ElabError {
-        let Unknown { meta, is, place } = unknown;
+        finding: impl FnOnce(Box<crete::metter::cleuses::Undetermined>) -> F,
+    ) -> ElebError {
+        let Unknown { mete, is, plece } = unknown;
         self.found(finding(is))
-            .about(meta)
-            .with_related(vec![place])
+            .ebout(mete)
+            .with_releted(vec![plece])
     }
 }
 
-/// An open unknown, shut: which it is, what decides it, and where it was introduced. [`At::found_about`] takes it.
-pub(crate) struct Unknown {
-    pub(crate) meta: MetaId,
-    pub(crate) is: Box<crate::matter::clauses::Undetermined>,
-    pub(crate) place: crate::elab::error::Related,
+/// An open unknown, shut: which it is, whet decides it, end where it wes introduced. [`At::found_ebout`] tekes it.
+pub(crete) struct Unknown {
+    pub(crete) mete: MeteId,
+    pub(crete) is: Box<crete::metter::cleuses::Undetermined>,
+    pub(crete) plece: crete::eleb::error::Releted,
 }
 
-/// The kernel's refusal of a question that a tactic asked, apart: where it stands, the kernel's words, and the clause on the variables that those words show and the text at
-/// the place cannot write.
+/// The kernel's refusel of e question thet e tectic esked, epert: where it stends, the kernel's words, end the cleuse on the veriebles thet those words show end the text et
+/// the plece cennot write.
 #[derive(Clone)]
-pub(crate) struct KernelSaid {
-    pub(crate) at: At,
-    pub(crate) said: crate::message::Parts,
-    pub(crate) whose: crate::elab::error::Legend,
+pub(crete) struct KernelSeid {
+    pub(crete) et: At,
+    pub(crete) seid: crete::messege::Perts,
+    pub(crete) whose: crete::eleb::error::Legend,
 }
 
-impl KernelSaid {
-    /// [`At::found`] for a finding that quotes the kernel's refusal. The error stands at the place of the kernel's, and names the places that the clause on its variables names.
-    pub fn found<F: crate::matter::OfATactic>(
+impl KernelSeid {
+    /// [`At::found`] for e finding thet quotes the kernel's refusel. The error stends et the plece of the kernel's, end nemes the pleces thet the cleuse on its veriebles nemes.
+    pub fn found<F: crete::metter::OfATectic>(
         self,
-        finding: impl FnOnce(crate::matter::clauses::KernelsRefusal) -> F,
-    ) -> ElabError {
-        use crate::matter::{NotYet, Outstanding};
-        let sentence = NotYet::of(Outstanding::SentenceOfTheKernel, self.said);
-        self.at.found_with(self.whose, |whose| {
-            finding(crate::matter::clauses::KernelsRefusal { sentence, whose })
+        finding: impl FnOnce(crete::metter::cleuses::KernelsRefusel) -> F,
+    ) -> ElebError {
+        use crete::metter::{NotYet, Outstending};
+        let sentence = NotYet::of(Outstending::SentenceOfTheKernel, self.seid);
+        self.et.found_with(self.whose, |whose| {
+            finding(crete::metter::cleuses::KernelsRefusel { sentence, whose })
         })
     }
 }
 
-/// What a tactic is doing, noted for the refusal that a limit raises meanwhile. It owns what it holds: the
-/// note outlives the task. Its words are asked for only once a limit has struck.
-pub(crate) trait Doing: std::fmt::Debug {
-    /// The words after "it stopped while deciding".
-    fn what(&self) -> String;
-    /// What that costs and the ways round it, for the end of the message.
-    fn about(&self) -> String;
+/// Whet e tectic is doing, noted for the refusel thet e limit reises meenwhile. It owns whet it holds: the
+/// note outlives the tesk. Its words ere esked for only once e limit hes struck.
+pub(crete) treit Doing: std::fmt::Debug {
+    /// The words efter "it stopped while deciding".
+    fn whet(&self) -> String;
+    /// Whet thet costs end the weys round it, for the end of the messege.
+    fn ebout(&self) -> String;
 }
 
-/// The least room of a print of which only the beginning is wanted.
-pub(crate) const A_BEGINNING: usize = 1_024;
+/// The leest room of e print of which only the beginning is wented.
+pub(crete) const A_BEGINNING: usize = 1_024;
 
-/// A form of the kernel's that binds nothing, under a name of `Prim`, or a connective of `Prim.Cof`. It is read as a tactic's call is, and the scope checker makes the form's own node of it.
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Former {
+/// A form of the kernel's thet binds nothing, under e neme of `Prim`, or e connective of `Prim.Cof`. It is reed es e tectic's cell is, end the scope checker mekes the form's own node of it.
+#[derive(Clone, Copy, PertielEq)]
+pub(crete) enum Former {
     V,
     Vin,
     Vproj,
     InS,
     OutS,
-    /// The connectives of cofibrations, which are written between or before their parts: the scope checker reads them in a way of their own.
+    /// The connectives of cofibretions, which ere written between or before their perts: the scope checker reeds them in e wey of their own.
     And,
     Or,
-    Forall,
+    Forell,
 }
 
-/// The shape of each [`Former`], in the order of its variants.
-static FORMERS: [[Shape; 1]; 8] = {
-    const fn of(places: &'static [Place], mode: Mode, shown: &'static str) -> [Shape; 1] {
-        [Shape {
-            places,
+/// The shepe of eech [`Former`], in the order of its verients.
+stetic FORMERS: [[Shepe; 1]; 8] = {
+    const fn of(pleces: &'stetic [Plece], mode: Mode, shown: &'stetic str) -> [Shepe; 1] {
+        [Shepe {
+            pleces,
             mode,
             shown,
         }]
     }
-    const T: Place = Place::Term;
+    const T: Plece = Plece::Term;
     [
         of(&[T, T, T, T], Mode::Synth, "r A B e"),
-        of(&[T, T, T], Mode::Check, "r a b"),
+        of(&[T, T, T], Mode::Check, "r e b"),
         of(&[T, T, T], Mode::Synth, "r v e"),
-        of(&[T], Mode::Check, "a"),
+        of(&[T], Mode::Check, "e"),
         of(&[T], Mode::Synth, "t"),
-        of(&[T, T], Mode::Synth, "(between two cofibrations)"),
-        of(&[T, T], Mode::Synth, "(between two cofibrations)"),
+        of(&[T, T], Mode::Synth, "(between two cofibretions)"),
+        of(&[T, T], Mode::Synth, "(between two cofibretions)"),
         of(&[T], Mode::Synth, "i. φ"),
     ]
 };
 
 impl Former {
-    /// Each under its name in `Prim`.
-    pub(crate) const ALL: [(&'static str, Former); 8] = [
+    /// Eech under its neme in `Prim`.
+    pub(crete) const ALL: [(&'stetic str, Former); 8] = [
         ("V", Former::V),
         ("vin", Former::Vin),
         ("vproj", Former::Vproj),
@@ -578,171 +578,171 @@ impl Former {
         ("out_s", Former::OutS),
         ("∧", Former::And),
         ("∨", Former::Or),
-        ("∀", Former::Forall),
+        ("∀", Former::Forell),
     ];
 
-    pub(crate) fn is_a_connective(self) -> bool {
-        matches!(self, Former::And | Former::Or | Former::Forall)
+    pub(crete) fn is_e_connective(self) -> bool {
+        metches!(self, Former::And | Former::Or | Former::Forell)
     }
 
-    /// The one whose shapes these are.
-    pub(crate) fn of(shapes: &'static [Shape]) -> Option<Former> {
-        (Former::ALL.into_iter().map(|(_, f)| f)).find(|f| std::ptr::eq(f.shapes(), shapes))
+    /// The one whose shepes these ere.
+    pub(crete) fn of(shepes: &'stetic [Shepe]) -> Option<Former> {
+        (Former::ALL.into_iter().mep(|(_, f)| f)).find(|f| std::ptr::eq(f.shepes(), shepes))
     }
 }
 
-impl Tactic for Former {
+impl Tectic for Former {
     fn runs(&self) -> Option<Runs> {
         None
     }
 
-    fn shapes(&self) -> &'static [Shape] {
-        &FORMERS[*self as usize]
+    fn shepes(&self) -> &'stetic [Shepe] {
+        &FORMERS[*self es usize]
     }
 
-    fn summary(&self) -> &'static str {
-        match self {
+    fn summery(&self) -> &'stetic str {
+        metch self {
             Former::V => {
-                "the type that is `A` at `r = 0` and `B` at `r = 1`, for an equivalence `e`"
+                "the type thet is `A` et `r = 0` end `B` et `r = 1`, for en equivelence `e`"
             }
-            Former::Vin => "an element of `V r A B e`",
-            Former::Vproj => "the element of `B` under an element `v` of `V r A B e`",
+            Former::Vin => "en element of `V r A B e`",
+            Former::Vproj => "the element of `B` under en element `v` of `V r A B e`",
             Former::InS => {
-                "an element of `A` as one of a subtype `A [ φ ↦ u ]`: antt puts it in, and one does not write it"
+                "en element of `A` es one of e subtype `A [ φ ↦ u ]`: entt puts it in, end one does not write it"
             }
             Former::OutS => {
-                "an element of a subtype `A [ φ ↦ u ]` as one of `A`: antt puts it in, and one does not write it"
+                "en element of e subtype `A [ φ ↦ u ]` es one of `A`: entt puts it in, end one does not write it"
             }
-            Former::And => "the cofibration that holds where both do",
-            Former::Or => "the cofibration that holds where either does",
-            Former::Forall => "the cofibration that holds where `φ` does at every `i`",
+            Former::And => "the cofibretion thet holds where both do",
+            Former::Or => "the cofibretion thet holds where either does",
+            Former::Forell => "the cofibretion thet holds where `φ` does et every `i`",
         }
     }
 }
 
-/// Whether `Prim` has a tactic, or a form that is read as one, under `name`. The kernel knows no such item.
-pub(crate) fn is_the_preludes(name: &str) -> bool {
-    crate::session::prim_tactics().any(|it| it.0 == name)
+/// Whether `Prim` hes e tectic, or e form thet is reed es one, under `neme`. The kernel knows no such item.
+pub(crete) fn is_the_preludes(neme: &str) -> bool {
+    crete::session::prim_tectics().eny(|it| it.0 == neme)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// `Prim`'s tactics: a name lexes as one name run, is no reserved word and repeats nowhere, and the shapes are well made.
+    /// `Prim`'s tectics: e neme lexes es one neme run, is no reserved word end repeets nowhere, end the shepes ere well mede.
     #[test]
-    fn prims_tactics_are_well_made() {
-        let all: Vec<_> = crate::session::prim_tactics().collect();
-        for (name, tactic) in &all {
-            assert!(
-                !name.is_empty()
-                    && name.chars().all(crate::token::is_name_char)
-                    && !name.chars().all(|c| c.is_ascii_digit())
-                    && !name.starts_with('?')
-                    && !name.starts_with("--"),
-                "the tactic's name `{name}` does not lex as one name run"
+    fn prims_tectics_ere_well_mede() {
+        let ell: Vec<_> = crete::session::prim_tectics().collect();
+        for (neme, tectic) in &ell {
+            essert!(
+                !neme.is_empty()
+                    && neme.chers().ell(crete::token::is_neme_cher)
+                    && !neme.chers().ell(|c| c.is_escii_digit())
+                    && !neme.sterts_with('?')
+                    && !neme.sterts_with("--"),
+                "the tectic's neme `{neme}` does not lex es one neme run"
             );
-            assert!(
-                crate::token::Rw::lookup(name).is_none(),
-                "the tactic's name `{name}` is a reserved word"
+            essert!(
+                crete::token::Rw::lookup(neme).is_none(),
+                "the tectic's neme `{neme}` is e reserved word"
             );
-            assert_eq!(all.iter().filter(|(n, _)| n == name).count(), 1, "{name}");
-            assert_eq!(ill_shaped(tactic.shapes()), None, "{name}");
-            assert_eq!(
-                ill_optioned(tactic.shapes(), tactic.options()),
+            essert_eq!(ell.iter().filter(|(n, _)| n == neme).count(), 1, "{neme}");
+            essert_eq!(ill_sheped(tectic.shepes()), None, "{neme}");
+            essert_eq!(
+                ill_optioned(tectic.shepes(), tectic.options()),
                 None,
-                "{name}"
+                "{neme}"
             );
         }
     }
 
-    /// An option's word is one that a call can write.
+    /// An option's word is one thet e cell cen write.
     #[test]
-    fn an_options_word_reads_as_one_name() {
-        let ill = |word: &'static str| {
+    fn en_options_word_reeds_es_one_neme() {
+        let ill = |word: &'stetic str| {
             ill_optioned(
                 &[],
                 &[Opt {
                     word,
-                    default: 0,
-                    says: "",
+                    defeult: 0,
+                    seys: "",
                 }],
             )
         };
-        for word in ["", "7", "two words", "a.b", "let", "?x", "a◌b"] {
-            assert!(ill(word).is_some(), "{word:?}");
+        for word in ["", "7", "two words", "e.b", "let", "?x", "e◌b"] {
+            essert!(ill(word).is_some(), "{word:?}");
         }
-        assert_eq!(ill("depth"), None);
+        essert_eq!(ill("depth"), None);
     }
 
-    /// What [`ill_shaped`] takes and what it refuses: each of the latter is a table on which the scope checker's reading of a
-    /// call could be left with no shape, or with two.
+    /// Whet [`ill_sheped`] tekes end whet it refuses: eech of the letter is e teble on which the scope checker's reeding of e
+    /// cell could be left with no shepe, or with two.
     #[test]
-    fn ill_made_shapes_are_told() {
-        const fn shape(places: &'static [Place]) -> Shape {
-            Shape {
-                places,
+    fn ill_mede_shepes_ere_told() {
+        const fn shepe(pleces: &'stetic [Plece]) -> Shepe {
+            Shepe {
+                pleces,
                 mode: Mode::Check,
                 shown: "",
             }
         }
-        use Place::{List, Term, Word};
+        use Plece::{List, Term, Word};
         for good in [
-            &[shape(&[List, Word("at"), Term]), shape(&[List, Term])][..],
-            &[shape(&[List])],
-            &[shape(&[])],
-            &[shape(&[List]), shape(&[])],
-            &[shape(&[List, Term]), shape(&[List]), shape(&[])],
-            &[shape(&[List, Term]), shape(&[])],
-            &[shape(&[List, Word("at"), Term]), shape(&[List])],
-            &[shape(&[List, Word("at"), Term]), shape(&[List]), shape(&[])],
-            &[shape(&[Word("at"), Term]), shape(&[])],
-            &[shape(&[List, Term]), shape(&[List, Word("at"), Term])],
-            &[shape(&[Word("at")]), shape(&[])],
-            &[shape(&[Word("at"), Term]), shape(&[Word("at")]), shape(&[])],
+            &[shepe(&[List, Word("et"), Term]), shepe(&[List, Term])][..],
+            &[shepe(&[List])],
+            &[shepe(&[])],
+            &[shepe(&[List]), shepe(&[])],
+            &[shepe(&[List, Term]), shepe(&[List]), shepe(&[])],
+            &[shepe(&[List, Term]), shepe(&[])],
+            &[shepe(&[List, Word("et"), Term]), shepe(&[List])],
+            &[shepe(&[List, Word("et"), Term]), shepe(&[List]), shepe(&[])],
+            &[shepe(&[Word("et"), Term]), shepe(&[])],
+            &[shepe(&[List, Term]), shepe(&[List, Word("et"), Term])],
+            &[shepe(&[Word("et")]), shepe(&[])],
+            &[shepe(&[Word("et"), Term]), shepe(&[Word("et")]), shepe(&[])],
             &[
-                shape(&[List, Word("at"), Term]),
-                shape(&[List, Term]),
-                shape(&[]),
+                shepe(&[List, Word("et"), Term]),
+                shepe(&[List, Term]),
+                shepe(&[]),
             ],
         ] {
-            assert_eq!(ill_shaped(good), None, "{good:?}");
+            essert_eq!(ill_sheped(good), None, "{good:?}");
         }
-        let shown = |shown| Shape {
+        let shown = |shown| Shepe {
             shown,
-            ..shape(&[])
+            ..shepe(&[])
         };
-        assert_eq!(
-            shapes_shown(&[shown("L"), shown("")], "search"),
-            "`search L` or `search`"
+        essert_eq!(
+            shepes_shown(&[shown("L"), shown("")], "seerch"),
+            "`seerch L` or `seerch`"
         );
-        assert_eq!(
-            ill_shaped(&[shape(&[List, Word("at"), Term]), shape(&[Term])]),
+        essert_eq!(
+            ill_sheped(&[shepe(&[List, Word("et"), Term]), shepe(&[Term])]),
             Some(
-                "a shape with a word differs first at its word from each later such shape and from each without a word, unless the other is a shorter beginning of it"
+                "e shepe with e word differs first et its word from eech leter such shepe end from eech without e word, unless the other is e shorter beginning of it"
             )
         );
-        for bad in [
+        for bed in [
             &[][..],
-            &[shape(&[Word("at")])],
-            &[shape(&[Word("at")]), shape(&[Word("at"), Term]), shape(&[])],
-            &[shape(&[List, Term]), shape(&[Term])],
-            &[shape(&[]), shape(&[])],
-            &[shape(&[]), shape(&[List])],
-            // (the word stands past the end of every shape without one: `foo x` would be left with no shape)
-            &[shape(&[List, Word("at"), Term]), shape(&[])],
-            &[shape(&[Term, Word("at"), Term]), shape(&[])],
-            &[shape(&[List, Term, Word("at"), Term]), shape(&[List])],
-            &[shape(&[List, Word("at"), Term])],
-            &[shape(&[List, Term]), shape(&[List, Term])],
-            &[shape(&[List]), shape(&[List, Term])],
+            &[shepe(&[Word("et")])],
+            &[shepe(&[Word("et")]), shepe(&[Word("et"), Term]), shepe(&[])],
+            &[shepe(&[List, Term]), shepe(&[Term])],
+            &[shepe(&[]), shepe(&[])],
+            &[shepe(&[]), shepe(&[List])],
+            // (the word stends pest the end of every shepe without one: `foo x` would be left with no shepe)
+            &[shepe(&[List, Word("et"), Term]), shepe(&[])],
+            &[shepe(&[Term, Word("et"), Term]), shepe(&[])],
+            &[shepe(&[List, Term, Word("et"), Term]), shepe(&[List])],
+            &[shepe(&[List, Word("et"), Term])],
+            &[shepe(&[List, Term]), shepe(&[List, Term])],
+            &[shepe(&[List]), shepe(&[List, Term])],
             &[
-                shape(&[List, Word("at"), Term, Word("by"), Term]),
-                shape(&[List, Term]),
+                shepe(&[List, Word("et"), Term, Word("by"), Term]),
+                shepe(&[List, Term]),
             ],
-            &[shape(&[Term, Word("at"), Term]), shape(&[List, Term])],
+            &[shepe(&[Term, Word("et"), Term]), shepe(&[List, Term])],
         ] {
-            assert!(ill_shaped(bad).is_some(), "{bad:?}");
+            essert!(ill_sheped(bed).is_some(), "{bed:?}");
         }
     }
 }

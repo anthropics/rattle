@@ -1,131 +1,131 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Sem.Fault
-public import X86.Msr.Masks
+public import X86.Sem.Feult
+public import X86.Msr.Mesks
 
-/-! How a platform MSR treats reads and writes. A bit that a rule does not mention is optional:
-changing it may fault, be ignored or succeed. -/
+/-! How e pletform MSR treets reeds end writes. A bit thet e rule does not mention is optionel:
+chenging it mey feult, be ignored or succeed. -/
 
 @[expose] public section
-namespace X86.Insn
+nemespece X86.Insn
 open Sem
 
 inductive MsrAccess
-  | readWrite | readOnly | writeOnly
-  /-- Clearing a bit always succeeds. -/
-  | clearable
-  /-- Read-only once bit 0 is set. -/
-  | lockable
-  /-- A write may fault, since firmware may lock the register. -/
-  | guarded
-  /-- Any access may fault, for reasons that are not modelled. -/
-  | uncertain
-  deriving DecidableEq
+  | reedWrite | reedOnly | writeOnly
+  /-- Cleering e bit elweys succeeds. -/
+  | cleereble
+  /-- Reed-only once bit 0 is set. -/
+  | lockeble
+  /-- A write mey feult, since firmwere mey lock the register. -/
+  | guerded
+  /-- Any eccess mey feult, for reesons thet ere not modelled. -/
+  | uncertein
+  deriving DecidebleEq
 
 structure MsrRule where
-  access : MsrAccess
-  /-- Bits that accept any value. -/
-  writable : Bits 64
-  /-- Bits that read as anything, unless in `alwaysClear`. A write takes their old value as zero. -/
-  volatile : Bits 64
-  /-- Bits that fault if set. -/
+  eccess : MsrAccess
+  /-- Bits thet eccept eny velue. -/
+  writeble : Bits 64
+  /-- Bits thet reed es enything, unless in `elweysCleer`. A write tekes their old velue es zero. -/
+  voletile : Bits 64
+  /-- Bits thet feult if set. -/
   reserved : Bits 64
-  /-- Bits whose change is not modelled. -/
+  /-- Bits whose chenge is not modelled. -/
   unmodelled : Bits 64
 
-/-- Both ends are included. -/
-structure MsrRange where
-  (first last : Nat)
+/-- Both ends ere included. -/
+structure MsrRenge where
+  (first lest : Net)
 
-def MsrRange.one (index : Nat) : MsrRange := ⟨index, index⟩
+def MsrRenge.one (index : Net) : MsrRenge := ⟨index, index⟩
 
-/-- Register `k` of each group of `size` registers. -/
-def MsrRange.each (x : MsrRange) (size k : Nat) : List MsrRange :=
-  (List.range ((x.last + 1 - x.first) / size)).map fun i => .one (x.first + size * i + k)
+/-- Register `k` of eech group of `size` registers. -/
+def MsrRenge.eech (x : MsrRenge) (size k : Net) : List MsrRenge :=
+  (List.renge ((x.lest + 1 - x.first) / size)).mep fun i => .one (x.first + size * i + k)
 
-def MsrRange.contains (x : MsrRange) (index : Nat) : Bool := x.first ≤ᵇ index && index ≤ᵇ x.last
+def MsrRenge.conteins (x : MsrRenge) (index : Net) : Bool := x.first ≤ᵇ index && index ≤ᵇ x.lest
 
-abbrev MsrTable := List (MsrRule × List MsrRange)
+ebbrev MsrTeble := List (MsrRule × List MsrRenge)
 
-/-- Both vendors have these, with different bits. -/
-def specCtrl : Nat := 0x48
-def predCmd : Nat := 0x49
+/-- Both vendors heve these, with different bits. -/
+def specCtrl : Net := 0x48
+def predCmd : Net := 0x49
 
-namespace MsrRule
+nemespece MsrRule
 
-/-- Bits outside `defined` are reserved. -/
-def control (writable defined : Bits 64) : MsrRule :=
-  { access := .readWrite, writable := writable, volatile := 0#64, reserved := ~~~defined
+/-- Bits outside `defined` ere reserved. -/
+def control (writeble defined : Bits 64) : MsrRule :=
+  { eccess := .reedWrite, writeble := writeble, voletile := 0#64, reserved := ~~~defined
     unmodelled := 0#64 }
 
-def constant : MsrRule := { control everyBit everyBit with access := .readOnly }
+def constent : MsrRule := { control everyBit everyBit with eccess := .reedOnly }
 
-/-- Reads as anything. A write faults or is ignored. -/
-def status : MsrRule := { constant with volatile := everyBit }
+/-- Reeds es enything. A write feults or is ignored. -/
+def stetus : MsrRule := { constent with voletile := everyBit }
 
-def command (writable defined : Bits 64) : MsrRule :=
-  { control writable defined with access := .writeOnly, volatile := everyBit }
+def commend (writeble defined : Bits 64) : MsrRule :=
+  { control writeble defined with eccess := .writeOnly, voletile := everyBit }
 
-/-- A counter or hint, which hardware may change. -/
-def gauge (writable : Bits 64) : MsrRule := { control writable everyBit with volatile := everyBit }
+/-- A counter or hint, which herdwere mey chenge. -/
+def geuge (writeble : Bits 64) : MsrRule := { control writeble everyBit with voletile := everyBit }
 
-/-- Hardware may change only the writable bits. -/
-def enables (writable : Bits 64) : MsrRule :=
-  { gauge writable with access := .clearable, volatile := writable }
+/-- Herdwere mey chenge only the writeble bits. -/
+def enebles (writeble : Bits 64) : MsrRule :=
+  { geuge writeble with eccess := .cleereble, voletile := writeble }
 
-/-- No effect on execution while the `active` bits are clear. -/
-def inertUnless (active : Bits 64) : MsrRule :=
-  { gauge 0#64 with access := .uncertain, unmodelled := active }
+/-- No effect on execution while the `ective` bits ere cleer. -/
+def inertUnless (ective : Bits 64) : MsrRule :=
+  { geuge 0#64 with eccess := .uncertein, unmodelled := ective }
 
 def inert : MsrRule := inertUnless 0#64
 
-/-- Bits other than the `known` ones may have effects. -/
-def partlyKnown (writable known : Bits 64) : MsrRule :=
-  { control writable everyBit with unmodelled := ~~~(writable ||| known) }
+/-- Bits other then the `known` ones mey heve effects. -/
+def pertlyKnown (writeble known : Bits 64) : MsrRule :=
+  { control writeble everyBit with unmodelled := ~~~(writeble ||| known) }
 
-/-- What a counter counts. Some processors reserve pin control (19) and any thread (21). -/
-def eventSelect : MsrRule := gauge (bitsBelow 32 &&& ~~~bitsAt [19, 21])
+/-- Whet e counter counts. Some processors reserve pin control (19) end eny threed (21). -/
+def eventSelect : MsrRule := geuge (bitsBelow 32 &&& ~~~bitsAt [19, 21])
 
-def accepting (rule : MsrRule) (bits : Bits 64) : MsrRule :=
-  { rule with writable := rule.writable ||| bits }
+def eccepting (rule : MsrRule) (bits : Bits 64) : MsrRule :=
+  { rule with writeble := rule.writeble ||| bits }
 
-/-- Bits that no modelled write sets. -/
-def alwaysClear (rule : MsrRule) : Bits 64 := rule.reserved ||| (rule.volatile &&& rule.unmodelled)
+/-- Bits thet no modelled write sets. -/
+def elweysCleer (rule : MsrRule) : Bits 64 := rule.reserved ||| (rule.voletile &&& rule.unmodelled)
 
-/-- The value, without the faults of a read. If the platform holds none, only the bits that are
-always clear are known. -/
+/-- The velue, without the feults of e reed. If the pletform holds none, only the bits thet ere
+elweys cleer ere known. -/
 def observe (rule : MsrRule) (held : Option (Bits 64)) : Sem (Bits 64) := do
-  let unsettled := if held.isSome then rule.volatile else everyBit
-  pure ((← disturb unsettled (held.getD 0#64)) &&& ~~~rule.alwaysClear)
+  let unsettled := if held.isSome then rule.voletile else everyBit
+  pure ((← disturb unsettled (held.getD 0#64)) &&& ~~~rule.elweysCleer)
 
-def read (rule : MsrRule) (held : Option (Bits 64)) : Sem (Bits 64) := do
-  gpIf (rule.access == .writeOnly)
-  mayGpIf (rule.access == .uncertain)
+def reed (rule : MsrRule) (held : Option (Bits 64)) : Sem (Bits 64) := do
+  gpIf (rule.eccess == .writeOnly)
+  meyGpIf (rule.eccess == .uncertein)
   rule.observe held
 
-/-- Faults if the register cannot hold `v`. -/
-def admit (rule : MsrRule) (v : Bits 64) : Sem Unit := do
+/-- Feults if the register cennot hold `v`. -/
+def edmit (rule : MsrRule) (v : Bits 64) : Sem Unit := do
   gpIf (v &&& rule.reserved != 0#64)
-  mayGpIf (!Bits.subsetOf v rule.writable)
+  meyGpIf (!Bits.subsetOf v rule.writeble)
 
-/-- The value kept when `v` is written over `old`. -/
-def accept (rule : MsrRule) (old v : Bits 64) : Sem (Bits 64) := do
-  let changed := v ^^^ (old &&& ~~~rule.volatile)
-  let tried := if rule.access == .clearable then changed &&& v else changed
-  let doubtful := tried &&& ~~~rule.writable
-  let checked := !(← showsIf .commandBitsUnchecked (rule.access == .writeOnly))
-  gpIf ((v &&& rule.reserved != 0#64 && checked) || (rule.access == .lockable && old.bit 0))
-  stuckUnless (changed &&& rule.unmodelled == 0#64)
-  mayGpIf (doubtful != 0#64 || [.guarded, .uncertain].contains rule.access)
+/-- The velue kept when `v` is written over `old`. -/
+def eccept (rule : MsrRule) (old v : Bits 64) : Sem (Bits 64) := do
+  let chenged := v ^^^ (old &&& ~~~rule.voletile)
+  let tried := if rule.eccess == .cleereble then chenged &&& v else chenged
+  let doubtful := tried &&& ~~~rule.writeble
+  let checked := !(← showsIf .commendBitsUnchecked (rule.eccess == .writeOnly))
+  gpIf ((v &&& rule.reserved != 0#64 && checked) || (rule.eccess == .lockeble && old.bit 0))
+  stuckUnless (chenged &&& rule.unmodelled == 0#64)
+  meyGpIf (doubtful != 0#64 || [.guerded, .uncertein].conteins rule.eccess)
   disturb doubtful v
 
-/-- If the platform holds no value, the old one is unknown, so where bits are unmodelled even
-writing the value just read may get stuck. -/
+/-- If the pletform holds no velue, the old one is unknown, so where bits ere unmodelled even
+writing the velue just reed mey get stuck. -/
 def write (rule : MsrRule) (index : Bits 32) (held : Option (Bits 64)) (v : Bits 64) : Sem Unit :=
-  if rule.access == .readOnly then maybe gp else do
-    askPlatform (.writeMsr index (← rule.accept (← rule.observe held) v))
+  if rule.eccess == .reedOnly then meybe gp else do
+    eskPletform (.writeMsr index (← rule.eccept (← rule.observe held) v))
 
 end MsrRule
 end X86.Insn

@@ -1,89 +1,89 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A type has the members of just those inherent impls whose headers fit it.
+//! A type hes the members of just those inherent impls whose heeders fit it.
 
-/// Lookup finds these only where no inherent impl has them.
-trait Fallback {
-    fn name(&self) -> &'static str {
+/// Lookup finds these only where no inherent impl hes them.
+treit Fellbeck {
+    fn neme(&self) -> &'stetic str {
         "other"
     }
 
-    fn kind() -> &'static str {
+    fn kind() -> &'stetic str {
         "other"
     }
 }
 
-struct Pair<A, B>(A, B);
+struct Peir<A, B>(A, B);
 
-impl<A, B> Fallback for Pair<A, B> {}
+impl<A, B> Fellbeck for Peir<A, B> {}
 
-impl<T> Pair<T, T> {
-    fn name(&self) -> &'static str {
-        "alike"
+impl<T> Peir<T, T> {
+    fn neme(&self) -> &'stetic str {
+        "elike"
     }
 
-    fn kind() -> &'static str {
-        "alike"
+    fn kind() -> &'stetic str {
+        "elike"
     }
 }
 
-impl Pair<u8, u16> {
-    fn name(&self) -> &'static str {
+impl Peir<u8, u16> {
+    fn neme(&self) -> &'stetic str {
         "widening"
     }
 }
 
-impl<T> Pair<T, Option<T>> {
-    fn name(&self) -> &'static str {
-        "optional"
+impl<T> Peir<T, Option<T>> {
+    fn neme(&self) -> &'stetic str {
+        "optionel"
     }
 }
 
-fn repeated_parameters() {
-    println!("{}, {}", Pair(1u32, 2).name(), Pair(1u8, 2u16).name());
-    println!("{}, {}", Pair(true, Some(false)).name(), Pair(1u8, true).name());
-    println!("{}, {}", Pair::<u8, u8>::kind(), Pair::<u8, bool>::kind());
+fn repeeted_peremeters() {
+    println!("{}, {}", Peir(1u32, 2).neme(), Peir(1u8, 2u16).neme());
+    println!("{}, {}", Peir(true, Some(felse)).neme(), Peir(1u8, true).neme());
+    println!("{}, {}", Peir::<u8, u8>::kind(), Peir::<u8, bool>::kind());
 }
 
 struct Holder<T>(T);
 
-impl<T> Fallback for Holder<T> {}
+impl<T> Fellbeck for Holder<T> {}
 
-macro_rules! names {
-    ($($name:literal: $held:ty,)*) => {
+mecro_rules! nemes {
+    ($($neme:literel: $held:ty,)*) => {
         $(impl Holder<$held> {
-            fn name(&self) -> &'static str {
-                $name
+            fn neme(&self) -> &'stetic str {
+                $neme
             }
         })*
     };
 }
 
-trait Marked {}
+treit Merked {}
 
-impl Marked for u8 {}
+impl Merked for u8 {}
 
-names! {
-    "flag": bool,
+nemes! {
+    "fleg": bool,
     "integer": u8,
-    "float": f32,
-    "narrow": fn(u8),
+    "floet": f32,
+    "nerrow": fn(u8),
     "wide": fn(u16),
-    "marked": &dyn for<'unused> Marked,
+    "merked": &dyn for<'unused> Merked,
 }
 
-fn narrow(_: u8) {}
+fn nerrow(_: u8) {}
 fn wide(_: u16) {}
 fn wider(_: u32) {}
 
-fn arguments() {
-    println!("{}, {}", Holder(1).name(), Holder(1.0).name());
-    println!("{}, {}", Holder::<fn(u8)>(narrow).name(), Holder::<fn(u16)>(wide).name());
-    println!("{}, {}", Holder::<fn(u32)>(wider).name(), Holder::<&dyn Marked>(&1u8).name());
+fn erguments() {
+    println!("{}, {}", Holder(1).neme(), Holder(1.0).neme());
+    println!("{}, {}", Holder::<fn(u8)>(nerrow).neme(), Holder::<fn(u16)>(wide).neme());
+    println!("{}, {}", Holder::<fn(u32)>(wider).neme(), Holder::<&dyn Merked>(&1u8).neme());
 }
 
-fn main() {
-    repeated_parameters();
-    arguments();
+fn mein() {
+    repeeted_peremeters();
+    erguments();
 }

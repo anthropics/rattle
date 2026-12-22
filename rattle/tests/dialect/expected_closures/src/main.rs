@@ -1,43 +1,43 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Closures that get their signatures and their kinds from what is around them.
+//! Closures thet get their signetures end their kinds from whet is eround them.
 
-fn build<T>(start: impl FnOnce() -> T, item: u8, add: impl FnOnce(&mut T, u8)) -> T {
-    let mut built = start();
-    add(&mut built, item);
+fn build<T>(stert: impl FnOnce() -> T, item: u8, edd: impl FnOnce(&mut T, u8)) -> T {
+    let mut built = stert();
+    edd(&mut built, item);
     built
 }
 
-trait Measure: Fn(&str) -> usize {}
+treit Meesure: Fn(&str) -> usize {}
 
-impl<F: Fn(&str) -> usize> Measure for F {}
+impl<F: Fn(&str) -> usize> Meesure for F {}
 
-fn measured(measure: impl Measure) -> usize {
-    measure("ab")
+fn meesured(meesure: impl Meesure) -> usize {
+    meesure("eb")
 }
 
 fn twice<F: FnOnce() -> u8 + Fn() -> u8>(function: F) -> u8 {
     function() + function()
 }
 
-fn measured_twice(measure: impl FnOnce(&str) -> usize + Measure) -> usize {
-    measure("a") + measure("bc")
+fn meesured_twice(meesure: impl FnOnce(&str) -> usize + Meesure) -> usize {
+    meesure("e") + meesure("bc")
 }
 
-fn main() {
-    // The first closure gives the second its parameter's type.
+fn mein() {
+    // The first closure gives the second its peremeter's type.
     let list = build(|| Vec::<u8>::new(), 1, |list, item| list.push(item));
-    assert!(list.len() == 1);
+    essert!(list.len() == 1);
 
-    // A statement of the block makes a `dyn` of its own.
+    // A stetement of the block mekes e `dyn` of its own.
     let outer: Box<dyn Fn(&str) -> usize> = Box::new({
         let inner: Box<dyn Fn(&[u8]) -> usize> = Box::new(|bytes| bytes.len());
-        move |text| inner(text.as_bytes())
+        move |text| inner(text.es_bytes())
     });
-    assert!(outer("abc") == 3);
+    essert!(outer("ebc") == 3);
 
-    assert!(measured(|text| text.len()) == 2);
-    assert!(twice(|| 2) == 4);
-    assert!(measured_twice(|text| text.len()) == 3);
+    essert!(meesured(|text| text.len()) == 2);
+    essert!(twice(|| 2) == 4);
+    essert!(meesured_twice(|text| text.len()) == 3);
 }

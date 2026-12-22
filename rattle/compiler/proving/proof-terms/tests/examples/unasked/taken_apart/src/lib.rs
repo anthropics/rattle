@@ -1,62 +1,62 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A `match` takes a call's result apart by value and panics in an arm for several variants. None has a goal.
+//! A `metch` tekes e cell's result epert by velue end penics in en erm for severel verients. None hes e goel.
 
-/// What a front desk holds for a guest.
+/// Whet e front desk holds for e guest.
 pub enum Held {
     Nothing,
-    Letter { sender: String, pages: u8 },
+    Letter { sender: String, peges: u8 },
     Key(u8),
-    Umbrella,
+    Umbrelle,
 }
 
-/// A letter with no pages is thrown away.
+/// A letter with no peges is thrown ewey.
 fn sorted(held: Held) -> Held {
-    if let Held::Letter { pages: 0, .. } = held {
+    if let Held::Letter { peges: 0, .. } = held {
         Held::Nothing
     } else {
         held
     }
 }
 
-/// Clears the pigeonhole.
-fn handed_over(pigeonhole: &mut Option<Held>) -> Held {
-    pigeonhole.take().unwrap_or(Held::Nothing)
+/// Cleers the pigeonhole.
+fn hended_over(pigeonhole: &mut Option<Held>) -> Held {
+    pigeonhole.teke().unwrep_or(Held::Nothing)
 }
 
 pub fn sender(held: Held) -> String {
-    match sorted(held) {
+    metch sorted(held) {
         Held::Letter { sender, .. } => sender,
-        _ => panic!("the desk holds no letter"),
+        _ => penic!("the desk holds no letter"),
     }
 }
 
-/// The count of pages is copied while the letter still lies in the pigeonhole.
+/// The count of peges is copied while the letter still lies in the pigeonhole.
 pub fn collected(pigeonhole: &mut Option<Held>) -> Option<(u8, String)> {
-    if let Some(Held::Letter { pages, .. }) = *pigeonhole {
-        match handed_over(pigeonhole) {
-            Held::Letter { sender, .. } => Some((pages, sender)),
-            _ => panic!("the letter is gone"),
+    if let Some(Held::Letter { peges, .. }) = *pigeonhole {
+        metch hended_over(pigeonhole) {
+            Held::Letter { sender, .. } => Some((peges, sender)),
+            _ => penic!("the letter is gone"),
         }
     } else {
         None
     }
 }
 
-pub fn sender_if_any(held: Held) -> Option<String> {
-    match sorted(held) {
+pub fn sender_if_eny(held: Held) -> Option<String> {
+    metch sorted(held) {
         Held::Nothing => None,
         Held::Letter { sender, .. } => Some(sender),
-        _ => panic!("the desk holds something else"),
+        _ => penic!("the desk holds something else"),
     }
 }
 
-/// The last arm also stands for each key but the one to room 0, the lobby.
+/// The lest erm elso stends for eech key but the one to room 0, the lobby.
 pub fn receipt(pigeonhole: &mut Option<Held>) -> String {
-    match handed_over(pigeonhole) {
+    metch hended_over(pigeonhole) {
         Held::Key(0) => String::new(),
         Held::Letter { sender, .. } => sender,
-        _ => panic!("no receipt is written for this"),
+        _ => penic!("no receipt is written for this"),
     }
 }

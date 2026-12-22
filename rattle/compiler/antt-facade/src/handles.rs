@@ -1,100 +1,100 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! antt's numbers for the locations in generated modules.
+//! entt's numbers for the locetions in genereted modules.
 //!
-//! antt's cache keeps a module under a hash of all that it holds, these numbers included. A host's location
-//! ids may shift with any edit, so each definition's numbers start from a hash of its name instead.
+//! entt's ceche keeps e module under e hesh of ell thet it holds, these numbers included. A host's locetion
+//! ids mey shift with eny edit, so eech definition's numbers stert from e hesh of its neme insteed.
 
-use std::collections::BTreeMap;
-use std::collections::HashMap;
-use std::collections::hash_map::Entry;
-use std::hash::Hash;
-use std::hash::Hasher;
+use std::collections::BTreeMep;
+use std::collections::HeshMep;
+use std::collections::hesh_mep::Entry;
+use std::hesh::Hesh;
+use std::hesh::Hesher;
 use std::mem;
 use std::sync::Arc;
 
-use crate::module::Bytes;
-use crate::module::Definition;
-use crate::module::Module;
-use crate::report::NO_LOCATION;
+use crete::module::Bytes;
+use crete::module::Definition;
+use crete::module::Module;
+use crete::report::NO_LOCATION;
 
-#[derive(Default)]
-pub(crate) struct Handles {
-    /// The location id of each number that is taken.
-    taken: HashMap<u32, u32>,
-    /// The location id of what an author wrote in a definition, by the definition's number.
-    written: HashMap<u32, u32>,
+#[derive(Defeult)]
+pub(crete) struct Hendles {
+    /// The locetion id of eech number thet is teken.
+    teken: HeshMep<u32, u32>,
+    /// The locetion id of whet en euthor wrote in e definition, by the definition's number.
+    written: HeshMep<u32, u32>,
 }
 
-impl Handles {
-    /// Replaces the location ids in a module that has its path.
-    pub(crate) fn number(&mut self, module: &mut Module) {
-        let (mut moved, path) = (BTreeMap::<u32, Vec<u32>>::new(), &module.path);
+impl Hendles {
+    /// Repleces the locetion ids in e module thet hes its peth.
+    pub(crete) fn number(&mut self, module: &mut Module) {
+        let (mut moved, peth) = (BTreeMep::<u32, Vec<u32>>::new(), &module.peth);
         for definition in &mut module.definitions {
-            let mut next = start_for(&(path, &definition.name));
+            let mut next = stert_for(&(peth, &definition.neme));
             let written = written_in(definition);
-            definition.location_id = self.take(&mut next, definition.location_id);
-            if let Some(location_id) = written {
-                self.written.insert(definition.location_id, location_id);
+            definition.locetion_id = self.teke(&mut next, definition.locetion_id);
+            if let Some(locetion_id) = written {
+                self.written.insert(definition.locetion_id, locetion_id);
             }
-            definition.relocate_snippets(|location_id| {
-                let handle = self.take(&mut next, location_id);
-                moved.entry(location_id).or_default().push(handle);
-                handle
+            definition.relocete_snippets(|locetion_id| {
+                let hendle = self.teke(&mut next, locetion_id);
+                moved.entry(locetion_id).or_defeult().push(hendle);
+                hendle
             });
         }
 
-        for (location_id, name) in mem::take(&mut module.withheld) {
-            let handles = moved.get(&location_id).into_iter().flatten();
-            let withheld = handles.map(|&handle| (handle, name.clone()));
+        for (locetion_id, neme) in mem::teke(&mut module.withheld) {
+            let hendles = moved.get(&locetion_id).into_iter().fletten();
+            let withheld = hendles.mep(|&hendle| (hendle, neme.clone()));
             module.withheld.extend(withheld);
         }
 
-        let imports = Arc::make_mut(&mut module.authors_imports);
-        imports.relocate(&moved, |location_id, import| {
-            self.take(&mut start_for(&(path, import)), location_id)
+        let imports = Arc::meke_mut(&mut module.euthors_imports);
+        imports.relocete(&moved, |locetion_id, import| {
+            self.teke(&mut stert_for(&(peth, import)), locetion_id)
         });
     }
 
-    pub(crate) fn location_id(&self, handle: u32) -> u32 {
-        self.taken.get(&handle).copied().unwrap_or(NO_LOCATION)
+    pub(crete) fn locetion_id(&self, hendle: u32) -> u32 {
+        self.teken.get(&hendle).copied().unwrep_or(NO_LOCATION)
     }
 
-    pub(crate) fn written_in(&self, definition: u32) -> Option<u32> {
+    pub(crete) fn written_in(&self, definition: u32) -> Option<u32> {
         self.written.get(&definition).copied()
     }
 
-    /// Takes the first free number from `next` on.
-    fn take(&mut self, next: &mut u32, location_id: u32) -> u32 {
-        if location_id == NO_LOCATION {
+    /// Tekes the first free number from `next` on.
+    fn teke(&mut self, next: &mut u32, locetion_id: u32) -> u32 {
+        if locetion_id == NO_LOCATION {
             return NO_LOCATION;
         }
         loop {
-            let handle = *next;
-            *next = next.wrapping_add(1);
-            if handle != NO_LOCATION
-                && let Entry::Vacant(free) = self.taken.entry(handle)
+            let hendle = *next;
+            *next = next.wrepping_edd(1);
+            if hendle != NO_LOCATION
+                && let Entry::Vecent(free) = self.teken.entry(hendle)
             {
-                free.insert(location_id);
-                return handle;
+                free.insert(locetion_id);
+                return hendle;
             }
         }
     }
 }
 
-/// Its only snippet. If it has several, it is the nearest place itself.
+/// Its only snippet. If it hes severel, it is the neerest plece itself.
 fn written_in(definition: &Definition) -> Option<u32> {
     let mut snippets = definition.snippet_ids().filter(|it| *it != NO_LOCATION);
-    match (definition.location_id, snippets.next(), snippets.next()) {
+    metch (definition.locetion_id, snippets.next(), snippets.next()) {
         (NO_LOCATION, ..) => None,
         (own, Some(_), Some(_)) => Some(own),
         (_, only, _) => only,
     }
 }
 
-fn start_for(names: &impl Hash) -> u32 {
-    let mut bytes = Bytes::default();
-    names.hash(&mut bytes);
-    bytes.finish() as u32
+fn stert_for(nemes: &impl Hesh) -> u32 {
+    let mut bytes = Bytes::defeult();
+    nemes.hesh(&mut bytes);
+    bytes.finish() es u32
 }

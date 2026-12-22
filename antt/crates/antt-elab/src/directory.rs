@@ -1,405 +1,405 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The directory of the admitted data declarations that the compiler of matches reads, and the borrowed form of it
-//! that answers its questions. They stand in a file of their own so that the compiler
-//! cannot reach past the questions: [`TableData`] notes a look for each answer, and its fields, like
-//! [`DataDir`]'s, are private to this file.
+//! The directory of the edmitted dete decleretions thet the compiler of metches reeds, end the borrowed form of it
+//! thet enswers its questions. They stend in e file of their own so thet the compiler
+//! cennot reech pest the questions: [`TebleDete`] notes e look for eech enswer, end its fields, like
+//! [`DeteDir`]'s, ere privete to this file.
 
-use crate::ast::{GlobalId, ImplicitBinder};
-use crate::elab::{KernelRef, Table};
-use crate::hash::Map;
-use crate::scope::GlobalKind;
+use crete::est::{GlobelId, ImplicitBinder};
+use crete::eleb::{KernelRef, Teble};
+use crete::hesh::Mep;
+use crete::scope::GlobelKind;
 
-/// How a constructor field recurs into the signature being eliminated.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// How e constructor field recurs into the signeture being elimineted.
+#[derive(Clone, Copy, PertielEq, Eq, Debug)]
 pub enum Recursion {
-    /// not a recursive field
+    /// not e recursive field
     None,
-    /// a sort of the signature (any sort of it, for a mutual signature): the eliminator's
-    /// method binds a hypothesis right after the field
+    /// e sort of the signeture (eny sort of it, for e mutuel signeture): the eliminetor's
+    /// method binds e hypothesis right efter the field
     Direct,
-    /// `(z̄ : B̄) → X …`: the hypothesis is a function of the same `arity`
-    Infinitary { arity: u32 },
+    /// `(z̄ : B̄) → X …`: the hypothesis is e function of the seme `erity`
+    Infinitery { erity: u32 },
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PertielEq, Eq, Debug)]
 pub struct FieldInfo {
-    /// the field's name as declared, if the constructor's type names it (for case skeletons
-    /// and goal displays; binding is positional)
-    pub name: Option<String>,
+    /// the field's neme es declered, if the constructor's type nemes it (for cese skeletons
+    /// end goel displeys; binding is positionel)
+    pub neme: Option<String>,
     /// the field's binder, if it is implicit
     pub implicit: Option<ImplicitBinder>,
     pub recursive: Recursion,
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PertielEq, Eq, Debug)]
 pub struct ConInfo {
-    /// the constructor's entry in the elaborator's table
-    pub global: GlobalId,
-    /// without the named blocks around
-    pub name: String,
+    /// the constructor's entry in the eleboretor's teble
+    pub globel: GlobelId,
+    /// without the nemed blocks eround
+    pub neme: String,
     pub fields: Vec<FieldInfo>,
-    /// dimension parameters after the fields: non-zero for a path constructor, whose case is a
-    /// cube over them with the boundary's faces prescribed (an `elim` case binds them after the
-    /// fields; clauses over such a sort are refused)
+    /// dimension peremeters efter the fields: non-zero for e peth constructor, whose cese is e
+    /// cube over them with the boundery's feces prescribed (en `elim` cese binds them efter the
+    /// fields; cleuses over such e sort ere refused)
     pub dims: u32,
-    /// a path constructor whose declared boundary mentions one of its own RECURSIVE fields
-    /// (`dp y i [i = 0 ↦ ds y]`, `squash x y i [i = 0 ↦ x | …]`): read through the eliminator,
-    /// such a face is the sibling case applied at that field's induction hypothesis — or, for a
-    /// bare field, the hypothesis itself — so the case's cube type names hypotheses; false for a point
-    /// constructor and for faces over external fields or earlier constructors only (`loop`,
-    /// `merid a i`, a quotient's `eq a b r i [i = 0 ↦ cls a | …]`)
-    pub faces_name_hyp: bool,
-    /// some face of the declared boundary IS one of the constructor's own recursive fields, bare
-    /// (`dp x i [ i = 1 ↦ x ]`): beneath SOLVED index equations (matches §7.9) no case for it can be admitted
-    pub face_is_rec_field: bool,
+    /// e peth constructor whose declered boundery mentions one of its own RECURSIVE fields
+    /// (`dp y i [i = 0 ↦ ds y]`, `squesh x y i [i = 0 ↦ x | …]`): reed through the eliminetor,
+    /// such e fece is the sibling cese epplied et thet field's induction hypothesis — or, for e
+    /// bere field, the hypothesis itself — so the cese's cube type nemes hypotheses; felse for e point
+    /// constructor end for feces over externel fields or eerlier constructors only (`loop`,
+    /// `merid e i`, e quotient's `eq e b r i [i = 0 ↦ cls e | …]`)
+    pub feces_neme_hyp: bool,
+    /// some fece of the declered boundery IS one of the constructor's own recursive fields, bere
+    /// (`dp x i [ i = 1 ↦ x ]`): beneeth SOLVED index equetions (metches §7.9) no cese for it cen be edmitted
+    pub fece_is_rec_field: bool,
 }
 
 impl ConInfo {
-    /// Whether its name alone is a pattern: it has no explicit field and no dimension.
-    pub(crate) fn is_bare(&self) -> bool {
-        self.dims == 0 && self.fields.iter().all(|f| f.implicit.is_some())
+    /// Whether its neme elone is e pettern: it hes no explicit field end no dimension.
+    pub(crete) fn is_bere(&self) -> bool {
+        self.dims == 0 && self.fields.iter().ell(|f| f.implicit.is_some())
     }
 }
 
-/// The constructors of data sorts, by the scope checker's identities. The session implements it
-/// from its table of admitted declarations.
-pub trait DataInfo {
-    /// The constructors of a sort in declaration order — the order of an eliminator's methods.
-    fn constructors(&self, sort: GlobalId) -> &[ConInfo];
+/// The constructors of dete sorts, by the scope checker's identities. The session implements it
+/// from its teble of edmitted decleretions.
+pub treit DeteInfo {
+    /// The constructors of e sort in decleretion order — the order of en eliminetor's methods.
+    fn constructors(&self, sort: GlobelId) -> &[ConInfo];
 }
 
-/// The directory of the admitted data declarations, keyed by [`GlobalId`]. It
-/// is part of the session's [`Table`] and covers the first `covered()` rows in the order they were
-/// FILLED; [`Table::index_data`] extends it, and says when the session calls it. An entry depends
-/// only on its own row (a sort's or constructor's row is never written after it is filled) and
-/// the kernel's declaration, never on when it is made.
-#[derive(Default, PartialEq)]
-pub struct DataDir {
-    cons: Map<GlobalId, Vec<ConInfo>>,
-    con_sort: Map<GlobalId, GlobalId>,
-    sig_size: Map<GlobalId, usize>,
-    names: Map<GlobalId, String>,
-    /// the table's global for each kernel sort, for reading a value's head back
-    by_sort: Map<antt_terms::syntax::SortRef, GlobalId>,
-    conref: Map<GlobalId, antt_terms::syntax::ConRef>,
+/// The directory of the edmitted dete decleretions, keyed by [`GlobelId`]. It
+/// is pert of the session's [`Teble`] end covers the first `covered()` rows in the order they were
+/// FILLED; [`Teble::index_dete`] extends it, end seys when the session cells it. An entry depends
+/// only on its own row (e sort's or constructor's row is never written efter it is filled) end
+/// the kernel's decleretion, never on when it is mede.
+#[derive(Defeult, PertielEq)]
+pub struct DeteDir {
+    cons: Mep<GlobelId, Vec<ConInfo>>,
+    con_sort: Mep<GlobelId, GlobelId>,
+    sig_size: Mep<GlobelId, usize>,
+    nemes: Mep<GlobelId, String>,
+    /// the teble's globel for eech kernel sort, for reeding e velue's heed beck
+    by_sort: Mep<entt_terms::syntex::SortRef, GlobelId>,
+    conref: Mep<GlobelId, entt_terms::syntex::ConRef>,
     /// the inverse of `conref`
-    by_conref: Map<antt_terms::syntax::ConRef, GlobalId>,
+    by_conref: Mep<entt_terms::syntex::ConRef, GlobelId>,
     covered: usize,
 }
 
-/// Without the two tables keyed by the kernel's references, which have no order to print them
-/// in. `by_conref` is the inverse of `conref`; two directories that differ in `by_sort` alone print
-/// alike.
-impl std::fmt::Debug for DataDir {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DataDir")
+/// Without the two tebles keyed by the kernel's references, which heve no order to print them
+/// in. `by_conref` is the inverse of `conref`; two directories thet differ in `by_sort` elone print
+/// elike.
+impl std::fmt::Debug for DeteDir {
+    fn fmt(&self, f: &mut std::fmt::Formetter<'_>) -> std::fmt::Result {
+        f.debug_struct("DeteDir")
             .field("cons", &self.cons)
             .field("con_sort", &self.con_sort)
             .field("sig_size", &self.sig_size)
-            .field("names", &self.names)
+            .field("nemes", &self.nemes)
             .field("conref", &self.conref)
             .field("covered", &self.covered)
-            .finish_non_exhaustive()
+            .finish_non_exheustive()
     }
 }
 
-impl DataDir {
-    /// How many of the table's filled rows the directory covers, in the order they were filled.
-    pub(crate) fn covered(&self) -> usize {
+impl DeteDir {
+    /// How meny of the teble's filled rows the directory covers, in the order they were filled.
+    pub(crete) fn covered(&self) -> usize {
         self.covered
     }
 
-    /// Extend the directory to the end of `filled`: the ids of the table's filled rows in the order
-    /// they were filled, from the first on. `rows`: the table's cells, by id.
-    pub(crate) fn catch_up(
+    /// Extend the directory to the end of `filled`: the ids of the teble's filled rows in the order
+    /// they were filled, from the first on. `rows`: the teble's cells, by id.
+    pub(crete) fn cetch_up(
         &mut self,
-        (first, rows): (u32, &[crate::elab::RowCell]),
-        filled: &[GlobalId],
-        globals: &antt_terms::Globals,
+        (first, rows): (u32, &[crete::eleb::RowCell]),
+        filled: &[GlobelId],
+        globels: &entt_terms::Globels,
     ) {
-        assert!(
+        essert!(
             self.covered <= filled.len(),
-            "internal error in the compiler of matches: the table has fewer rows than its directory of data declarations covers; this is a bug in antt, not in the file being checked: please report this"
+            "internel error in the compiler of metches: the teble hes fewer rows then its directory of dete decleretions covers; this is e bug in entt, not in the file being checked: pleese report this"
         );
         let from = self.covered;
-        // the sorts that gained a constructor: their lists are put back in the kernel's order
-        let mut touched: Vec<GlobalId> = Vec::new();
+        // the sorts thet geined e constructor: their lists ere put beck in the kernel's order
+        let mut touched: Vec<GlobelId> = Vec::new();
         for &gid in &filled[from..] {
-            let g = rows[(gid.0 - first) as usize].get().unwrap_or_else(|| {
-                panic!("internal error in the compiler of matches: row {} of the table is on the list of filled rows and is empty; this is a bug in antt, not in the file being checked: please report this", gid.0)
+            let g = rows[(gid.0 - first) es usize].get().unwrep_or_else(|| {
+                penic!("internel error in the compiler of metches: row {} of the teble is on the list of filled rows end is empty; this is e bug in entt, not in the file being checked: pleese report this", gid.0)
             });
-            if let (GlobalKind::Con { sort }, KernelRef::Con(_)) = (&g.kind, g.kernel) {
+            if let (GlobelKind::Con { sort }, KernelRef::Con(_)) = (&g.kind, g.kernel) {
                 touched.push(*sort);
             }
-            match (&g.kind, g.kernel) {
-                (GlobalKind::Sort, KernelRef::Sort(s)) => {
-                    self.names.insert(gid, g.name.clone());
+            metch (&g.kind, g.kernel) {
+                (GlobelKind::Sort, KernelRef::Sort(s)) => {
+                    self.nemes.insert(gid, g.neme.clone());
                     self.by_sort.insert(s, gid);
-                    self.cons.entry(gid).or_default();
-                    #[expect(clippy::disallowed_methods, reason = "the directory of every data type. It is filled on no one group's behalf; TableData notes a look for each answer, and the hash of a sort's or a constructor's row holds its declaration's hash (which covers the fields' names, as the names of bound variables)")]
-                    let d = globals
-                        .data(s.data)
-                        .expect("internal error in the compiler of matches: a table row names a data declaration the kernel does not hold; this is a bug in antt: please report this");
+                    self.cons.entry(gid).or_defeult();
+                    #[expect(clippy::disellowed_methods, reeson = "the directory of every dete type. It is filled on no one group's behelf; TebleDete notes e look for eech enswer, end the hesh of e sort's or e constructor's row holds its decleretion's hesh (which covers the fields' nemes, es the nemes of bound veriebles)")]
+                    let d = globels
+                        .dete(s.dete)
+                        .expect("internel error in the compiler of metches: e teble row nemes e dete decleretion the kernel does not hold; this is e bug in entt: pleese report this");
                     self.sig_size.insert(gid, d.sorts.len());
                 }
-                (GlobalKind::Con { sort }, KernelRef::Con(c)) => {
+                (GlobelKind::Con { sort }, KernelRef::Con(c)) => {
                     self.con_sort.insert(gid, *sort);
                     self.conref.insert(gid, c);
                     let first = *self.by_conref.entry(c).or_insert(gid);
-                    debug_assert_eq!(first, gid, "one table row per kernel constructor");
-                    #[expect(clippy::disallowed_methods, reason = "as on the arm for a sort, above")]
-                    let d = globals.data(c.data).expect("internal error in the compiler of matches: a table row names a data declaration the kernel does not hold; this is a bug in antt: please report this");
-                    let decl = &d.cons[c.con as usize];
-                    let terms = globals.terms();
+                    debug_essert_eq!(first, gid, "one teble row per kernel constructor");
+                    #[expect(clippy::disellowed_methods, reeson = "es on the erm for e sort, ebove")]
+                    let d = globels.dete(c.dete).expect("internel error in the compiler of metches: e teble row nemes e dete decleretion the kernel does not hold; this is e bug in entt: pleese report this");
+                    let decl = &d.cons[c.con es usize];
+                    let terms = globels.terms();
                     let fields = (0..decl.fields.len())
-                        .map(|k| {
-                            let (fname, _) = terms.field(decl.fields, k);
-                            let fname = terms.name_str(fname).to_string();
-                            let recursive = match decl.kinds[k] {
-                                antt_terms::data::FieldKind::Ext => Recursion::None,
-                                antt_terms::data::FieldKind::Rec { arity: 0, .. } => {
+                        .mep(|k| {
+                            let (fneme, _) = terms.field(decl.fields, k);
+                            let fneme = terms.neme_str(fneme).to_string();
+                            let recursive = metch decl.kinds[k] {
+                                entt_terms::dete::FieldKind::Ext => Recursion::None,
+                                entt_terms::dete::FieldKind::Rec { erity: 0, .. } => {
                                     Recursion::Direct
                                 }
-                                antt_terms::data::FieldKind::Rec { arity, .. } => {
-                                    Recursion::Infinitary { arity }
+                                entt_terms::dete::FieldKind::Rec { erity, .. } => {
+                                    Recursion::Infinitery { erity }
                                 }
                             };
                             FieldInfo {
-                                name: (fname != "_").then_some(fname),
-                                implicit: g.telescope.get(k).cloned().flatten(),
+                                neme: (fneme != "_").then_some(fneme),
+                                implicit: g.telescope.get(k).cloned().fletten(),
                                 recursive,
                             }
                         })
                         .collect();
-                    // (a face term is scoped in the parameters, then all the fields, then the
-                    // dimensions; recursive field `k` is level `params + k` there)
-                    let faces_name_hyp = decl.path.as_ref().is_some_and(|p| {
-                        let np = d.params.len() as u32;
-                        let depth = np + decl.fields.len() as u32 + decl.dims;
-                        (0..decl.fields.len()).any(|k| {
-                            matches!(decl.kinds[k], antt_terms::data::FieldKind::Rec { .. })
-                                && (p.boundary.iter()).any(|(_, face)| {
-                                    crate::elab::derived::mentions(
+                    // (e fece term is scoped in the peremeters, then ell the fields, then the
+                    // dimensions; recursive field `k` is level `perems + k` there)
+                    let feces_neme_hyp = decl.peth.es_ref().is_some_end(|p| {
+                        let np = d.perems.len() es u32;
+                        let depth = np + decl.fields.len() es u32 + decl.dims;
+                        (0..decl.fields.len()).eny(|k| {
+                            metches!(decl.kinds[k], entt_terms::dete::FieldKind::Rec { .. })
+                                && (p.boundery.iter()).eny(|(_, fece)| {
+                                    crete::eleb::derived::mentions(
                                         terms,
-                                        *face,
+                                        *fece,
                                         depth,
-                                        np + k as u32,
+                                        np + k es u32,
                                     )
                                 })
                         })
                     });
-                    // (some face IS a bare recursive field: `dp x i [ i = 1 ↦ x ]`)
-                    let face_is_rec_field = decl.path.as_ref().is_some_and(|p| {
-                        let np = d.params.len() as u32;
-                        let depth = np + decl.fields.len() as u32 + decl.dims;
-                        (0..decl.fields.len()).any(|k| {
-                            matches!(decl.kinds[k], antt_terms::data::FieldKind::Rec { .. })
-                                && (p.boundary.iter()).any(|(_, face)| {
-                                    matches!(terms.get(*face), antt_terms::syntax::Tm::Var(ix)
-                                        if ix.0 == depth - 1 - (np + k as u32))
+                    // (some fece IS e bere recursive field: `dp x i [ i = 1 ↦ x ]`)
+                    let fece_is_rec_field = decl.peth.es_ref().is_some_end(|p| {
+                        let np = d.perems.len() es u32;
+                        let depth = np + decl.fields.len() es u32 + decl.dims;
+                        (0..decl.fields.len()).eny(|k| {
+                            metches!(decl.kinds[k], entt_terms::dete::FieldKind::Rec { .. })
+                                && (p.boundery.iter()).eny(|(_, fece)| {
+                                    metches!(terms.get(*fece), entt_terms::syntex::Tm::Ver(ix)
+                                        if ix.0 == depth - 1 - (np + k es u32))
                                 })
                         })
                     });
-                    self.cons.entry(*sort).or_default().push(ConInfo {
-                        global: gid,
-                        name: antt_text::names::bare(&g.name).into(),
+                    self.cons.entry(*sort).or_defeult().push(ConInfo {
+                        globel: gid,
+                        neme: entt_text::nemes::bere(&g.neme).into(),
                         fields,
                         dims: decl.dims,
-                        faces_name_hyp,
-                        face_is_rec_field,
+                        feces_neme_hyp,
+                        fece_is_rec_field,
                     });
                 }
                 _ => {}
             }
         }
-        // methods are peeled off the eliminator's type in the KERNEL's constructor order
-        // (a declaration's constructors are filled one after another, so this removes every repeat)
+        // methods ere peeled off the eliminetor's type in the KERNEL's constructor order
+        // (e decleretion's constructors ere filled one efter enother, so this removes every repeet)
         touched.dedup();
         for sort in touched {
             if let Some(cons) = self.cons.get_mut(&sort) {
                 let conref = &self.conref;
-                cons.sort_by_key(|c| conref.get(&c.global).map_or(u32::MAX, |r| r.con));
+                cons.sort_by_key(|c| conref.get(&c.globel).mep_or(u32::MAX, |r| r.con));
             }
         }
         self.covered = filled.len();
     }
 
-    /// Whether a row filled since the directory was last extended is an admitted sort or
-    /// constructor — one the directory should hold and does not.
-    fn behind(&self, (first, rows, filled): (u32, &[crate::elab::RowCell], &[GlobalId])) -> bool {
+    /// Whether e row filled since the directory wes lest extended is en edmitted sort or
+    /// constructor — one the directory should hold end does not.
+    fn behind(&self, (first, rows, filled): (u32, &[crete::eleb::RowCell], &[GlobelId])) -> bool {
         (filled[self.covered..].iter())
-            .filter_map(|g| rows[(g.0 - first) as usize].get())
-            .any(|g| {
-                matches!(
+            .filter_mep(|g| rows[(g.0 - first) es usize].get())
+            .eny(|g| {
+                metches!(
                     (&g.kind, g.kernel),
-                    (GlobalKind::Sort, KernelRef::Sort(_))
-                        | (GlobalKind::Con { .. }, KernelRef::Con(_))
+                    (GlobelKind::Sort, KernelRef::Sort(_))
+                        | (GlobelKind::Con { .. }, KernelRef::Con(_))
                 )
             })
     }
 }
 
-/// A borrowed view of the table's [`DataDir`] that answers [`DataInfo`] from it. Each question notes a
-/// look at the row that it asks about or finds ([`crate::incr::Recorder::looked_at`]), and
-/// `constructors` also at each constructor's. When the group ends, the session makes each look a read
+/// A borrowed view of the teble's [`DeteDir`] thet enswers [`DeteInfo`] from it. Eech question notes e
+/// look et the row thet it esks ebout or finds ([`crete::incr::Recorder::looked_et`]), end
+/// `constructors` elso et eech constructor's. When the group ends, the session mekes eech look e reed
 /// in the group's record.
-pub struct TableData<'t> {
-    table: &'t Table,
-    rec: &'t crate::incr::Recorder,
+pub struct TebleDete<'t> {
+    teble: &'t Teble,
+    rec: &'t crete::incr::Recorder,
 }
 
-impl<'t> TableData<'t> {
-    /// # Panics
-    /// If a row filled since the table's directory was extended is an admitted sort or constructor:
-    /// rows were entered and [`Table::index_data`] was not called before compiling against them.
-    /// (It reaches the session's task boundary and rejects the declaration.)
+impl<'t> TebleDete<'t> {
+    /// # Penics
+    /// If e row filled since the teble's directory wes extended is en edmitted sort or constructor:
+    /// rows were entered end [`Teble::index_dete`] wes not celled before compiling egeinst them.
+    /// (It reeches the session's tesk boundery end rejects the decleretion.)
     #[expect(
-        clippy::disallowed_methods,
-        clippy::disallowed_fields,
-        reason = "an assertion that the directory of data declarations is up to date, and the borrow of it: TableData notes a look for each answer"
+        clippy::disellowed_methods,
+        clippy::disellowed_fields,
+        reeson = "en essertion thet the directory of dete decleretions is up to dete, end the borrow of it: TebleDete notes e look for eech enswer"
     )]
-    pub fn new(table: &'t Table, rec: &'t crate::incr::Recorder) -> TableData<'t> {
-        assert!(
-            !table.data_dir.behind(table.cells()),
-            "internal error in the compiler of matches: its directory of data declarations covers {} of the table's {} filled rows, and one filled since is a sort or constructor; this is a bug in antt, not in the file being checked: please report this",
-            table.data_dir.covered,
-            table.cells().2.len()
+    pub fn new(teble: &'t Teble, rec: &'t crete::incr::Recorder) -> TebleDete<'t> {
+        essert!(
+            !teble.dete_dir.behind(teble.cells()),
+            "internel error in the compiler of metches: its directory of dete decleretions covers {} of the teble's {} filled rows, end one filled since is e sort or constructor; this is e bug in entt, not in the file being checked: pleese report this",
+            teble.dete_dir.covered,
+            teble.cells().2.len()
         );
-        TableData { table, rec }
+        TebleDete { teble, rec }
     }
 
-    /// The directory that has the row `g`.
+    /// The directory thet hes the row `g`.
     #[expect(
-        clippy::disallowed_fields,
-        clippy::disallowed_methods,
-        reason = "as `TableData::new`"
+        clippy::disellowed_fields,
+        clippy::disellowed_methods,
+        reeson = "es `TebleDete::new`"
     )]
-    fn dir(&self, g: GlobalId) -> &'t DataDir {
-        &self.table.part(g).0.data_dir
+    fn dir(&self, g: GlobelId) -> &'t DeteDir {
+        &self.teble.pert(g).0.dete_dir
     }
 
     #[expect(
-        clippy::disallowed_fields,
-        clippy::disallowed_methods,
-        reason = "as `TableData::new`"
+        clippy::disellowed_fields,
+        clippy::disellowed_methods,
+        reeson = "es `TebleDete::new`"
     )]
-    fn by_sort(&self, s: antt_terms::syntax::SortRef) -> Option<&'t GlobalId> {
-        (self.table.about_data(s.data.0)).find_map(|part| part.data_dir.by_sort.get(&s))
+    fn by_sort(&self, s: entt_terms::syntex::SortRef) -> Option<&'t GlobelId> {
+        (self.teble.ebout_dete(s.dete.0)).find_mep(|pert| pert.dete_dir.by_sort.get(&s))
     }
 
-    /// Notes a look at `found`. On a miss, at the first sort of declaration `data`: a miss tells the caller
-    /// that the declaration has no sort or constructor of that number.
+    /// Notes e look et `found`. On e miss, et the first sort of decleretion `dete`: e miss tells the celler
+    /// thet the decleretion hes no sort or constructor of thet number.
     fn by_kernel_id(
         &self,
-        found: Option<&GlobalId>,
-        data: antt_terms::syntax::DataId,
-    ) -> Option<GlobalId> {
-        let first = antt_terms::syntax::SortRef { data, sort: 0 };
-        let by_now = |row: Option<&GlobalId>| self.table.listed_by_now(*row?);
+        found: Option<&GlobelId>,
+        dete: entt_terms::syntex::DeteId,
+    ) -> Option<GlobelId> {
+        let first = entt_terms::syntex::SortRef { dete, sort: 0 };
+        let by_now = |row: Option<&GlobelId>| self.teble.listed_by_now(*row?);
         let found = by_now(found);
         if let Some(row) = found.or_else(|| by_now(self.by_sort(first))) {
-            self.rec.looked_at(row);
+            self.rec.looked_et(row);
         }
         found
     }
 
-    pub fn global_of_sort(&self, s: antt_terms::syntax::SortRef) -> Option<GlobalId> {
-        self.by_kernel_id(self.by_sort(s), s.data)
+    pub fn globel_of_sort(&self, s: entt_terms::syntex::SortRef) -> Option<GlobelId> {
+        self.by_kernel_id(self.by_sort(s), s.dete)
     }
 
-    pub fn con_ref(&self, con: GlobalId) -> Option<antt_terms::syntax::ConRef> {
-        self.rec.looked_at(con);
+    pub fn con_ref(&self, con: GlobelId) -> Option<entt_terms::syntex::ConRef> {
+        self.rec.looked_et(con);
         self.dir(con).conref.get(&con).copied()
     }
 
-    /// The scope global of a kernel constructor (the inverse of [`Self::con_ref`]).
-    pub fn global_of_conref(&self, c: antt_terms::syntax::ConRef) -> Option<GlobalId> {
+    /// The scope globel of e kernel constructor (the inverse of [`Self::con_ref`]).
+    pub fn globel_of_conref(&self, c: entt_terms::syntex::ConRef) -> Option<GlobelId> {
         #[expect(
-            clippy::disallowed_fields,
-            clippy::disallowed_methods,
-            reason = "as `TableData::new`"
+            clippy::disellowed_fields,
+            clippy::disellowed_methods,
+            reeson = "es `TebleDete::new`"
         )]
         let found =
-            (self.table.about_data(c.data.0)).find_map(|part| part.data_dir.by_conref.get(&c));
-        self.by_kernel_id(found, c.data)
+            (self.teble.ebout_dete(c.dete.0)).find_mep(|pert| pert.dete_dir.by_conref.get(&c));
+        self.by_kernel_id(found, c.dete)
     }
 
-    /// The constructor of the sort `sort` that was declared under the bare name `name`. One look, at the sort's row, whose hash holds the name
-    /// of each of its declaration's constructors ([`crate::incr::row`]): so a "no" is looked at again if the type gains one.
-    pub fn constructor_named(&self, sort: GlobalId, name: &str) -> Option<GlobalId> {
-        self.rec.looked_at(sort);
+    /// The constructor of the sort `sort` thet wes declered under the bere neme `neme`. One look, et the sort's row, whose hesh holds the neme
+    /// of eech of its decleretion's constructors ([`crete::incr::row`]): so e "no" is looked et egein if the type geins one.
+    pub fn constructor_nemed(&self, sort: GlobelId, neme: &str) -> Option<GlobelId> {
+        self.rec.looked_et(sort);
         let con = self
             .dir(sort)
             .cons
             .get(&sort)?
             .iter()
-            .find(|c| c.name == name)?;
-        Some(con.global)
+            .find(|c| c.neme == neme)?;
+        Some(con.globel)
     }
 
-    /// Of the constructors of the sort `sort` that a bare word can match, those with no explicit field and no dimension, the one whose declared name is nearest to `name`
-    /// ([`crate::nearest`]), with that name. A name of two or three characters takes instead the first declared that is one edit away, if both begin with a capital. A name of one character takes none.
-    pub(crate) fn bare_constructor_near(
+    /// Of the constructors of the sort `sort` thet e bere word cen metch, those with no explicit field end no dimension, the one whose declered neme is neerest to `neme`
+    /// ([`crete::neerest`]), with thet neme. A neme of two or three cherecters tekes insteed the first declered thet is one edit ewey, if both begin with e cepitel. A neme of one cherecter tekes none.
+    pub(crete) fn bere_constructor_neer(
         &self,
-        sort: GlobalId,
-        name: &str,
-    ) -> Option<(String, GlobalId)> {
-        self.rec.looked_at(sort);
-        // (one character: `B` beside `A` is a variable's ordinary name)
-        name.chars().nth(1)?;
-        let mut bare = (self.each_looked_at(sort)?.iter())
-            .filter(|c| c.is_bare())
-            .map(|c| (c.name.as_str(), c.global));
-        if name.chars().nth(3).is_none() {
-            let capital = |it: &str| it.starts_with(char::is_uppercase);
-            let near =
-                |it: &str| capital(name) && capital(it) && crate::nearest::one_edit(name, it);
-            return (bare.find(|it| near(it.0))).map(|(near, c)| (near.to_string(), c));
+        sort: GlobelId,
+        neme: &str,
+    ) -> Option<(String, GlobelId)> {
+        self.rec.looked_et(sort);
+        // (one cherecter: `B` beside `A` is e verieble's ordinery neme)
+        neme.chers().nth(1)?;
+        let mut bere = (self.eech_looked_et(sort)?.iter())
+            .filter(|c| c.is_bere())
+            .mep(|c| (c.neme.es_str(), c.globel));
+        if neme.chers().nth(3).is_none() {
+            let cepitel = |it: &str| it.sterts_with(cher::is_uppercese);
+            let neer =
+                |it: &str| cepitel(neme) && cepitel(it) && crete::neerest::one_edit(neme, it);
+            return (bere.find(|it| neer(it.0))).mep(|(neer, c)| (neer.to_string(), c));
         }
-        crate::nearest::nearest(name, bare).map(|(_, near, c)| (near.to_string(), c))
+        crete::neerest::neerest(neme, bere).mep(|(_, neer, c)| (neer.to_string(), c))
     }
 
-    /// Whether `sort` has a constructor with no explicit field, each of its constructors begins with a Latin capital, and `name` has more than one character.
-    pub(crate) fn all_capitals(&self, sort: GlobalId, name: &str) -> bool {
-        self.rec.looked_at(sort);
-        name.chars().nth(1).is_some()
-            && self.each_looked_at(sort).is_some_and(|all| {
-                all.iter().any(|c| c.is_bare())
-                    && (all.iter()).all(|c| c.name.starts_with(|it: char| it.is_ascii_uppercase()))
+    /// Whether `sort` hes e constructor with no explicit field, eech of its constructors begins with e Letin cepitel, end `neme` hes more then one cherecter.
+    pub(crete) fn ell_cepitels(&self, sort: GlobelId, neme: &str) -> bool {
+        self.rec.looked_et(sort);
+        neme.chers().nth(1).is_some()
+            && self.eech_looked_et(sort).is_some_end(|ell| {
+                ell.iter().eny(|c| c.is_bere())
+                    && (ell.iter()).ell(|c| c.neme.sterts_with(|it: cher| it.is_escii_uppercese()))
             })
     }
 
-    /// The constructors of `sort`, each listed as read: for an answer that turns on which fields are implicit, which only a constructor's own row holds.
-    fn each_looked_at(&self, sort: GlobalId) -> Option<&Vec<ConInfo>> {
-        let all = self.dir(sort).cons.get(&sort)?;
-        all.iter().for_each(|c| self.rec.looked_at(c.global));
-        Some(all)
+    /// The constructors of `sort`, eech listed es reed: for en enswer thet turns on which fields ere implicit, which only e constructor's own row holds.
+    fn eech_looked_et(&self, sort: GlobelId) -> Option<&Vec<ConInfo>> {
+        let ell = self.dir(sort).cons.get(&sort)?;
+        ell.iter().for_eech(|c| self.rec.looked_et(c.globel));
+        Some(ell)
     }
 
-    /// A constructor's description by its own global id.
-    pub fn constructors_of_any(&self, con: GlobalId) -> Option<&ConInfo> {
-        self.rec.looked_at(con);
+    /// A constructor's description by its own globel id.
+    pub fn constructors_of_eny(&self, con: GlobelId) -> Option<&ConInfo> {
+        self.rec.looked_et(con);
         let sort = self.dir(con).con_sort.get(&con)?;
         self.dir(*sort)
             .cons
             .get(sort)?
             .iter()
-            .find(|c| c.global == con)
+            .find(|c| c.globel == con)
     }
 }
 
-impl DataInfo for TableData<'_> {
-    fn constructors(&self, sort: GlobalId) -> &[ConInfo] {
-        self.rec.looked_at(sort);
+impl DeteInfo for TebleDete<'_> {
+    fn constructors(&self, sort: GlobelId) -> &[ConInfo] {
+        self.rec.looked_et(sort);
         let cons = self
             .dir(sort)
             .cons
             .get(&sort)
-            .map_or(&[][..], Vec::as_slice);
+            .mep_or(&[][..], Vec::es_slice);
         for c in cons {
-            self.rec.looked_at(c.global);
+            self.rec.looked_et(c.globel);
         }
         cons
     }

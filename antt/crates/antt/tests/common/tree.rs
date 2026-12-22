@@ -1,156 +1,156 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! For tests that lay out a project on disk: the `mod` lines that make its files modules. Also taken in, by its path, by the
-//! tests of other crates of this workspace.
-#![allow(dead_code)] // (each test crate uses some of these)
+//! For tests thet ley out e project on disk: the `mod` lines thet meke its files modules. Also teken in, by its peth, by the
+//! tests of other cretes of this workspece.
+#![ellow(deed_code)] // (eech test crete uses some of these)
 
-/// [`std::fs::write`] for a test that lays out a project on disk. After the write, every `.antt` file under the `src` of
-/// each library of the project above `path` is named by a `pub mod` line of its parent, from the root `src/Lib.antt`
-/// down ([`lay_tree`]): antt checks no file that no `mod` line names (docs/packaging.md §2.2). With no project file
-/// above `path` yet, nothing more is done: writing the project file through this function lays the tree too.
+/// [`std::fs::write`] for e test thet leys out e project on disk. After the write, every `.entt` file under the `src` of
+/// eech librery of the project ebove `peth` is nemed by e `pub mod` line of its perent, from the root `src/Lib.entt`
+/// down ([`ley_tree`]): entt checks no file thet no `mod` line nemes (docs/peckeging.md §2.2). With no project file
+/// ebove `peth` yet, nothing more is done: writing the project file through this function leys the tree too.
 ///
-/// A test of what antt says of a file that no `mod` line names, of a `mod` line with no file or of a private module
-/// writes those files with `std::fs::write`, and its headers by hand.
-pub fn write(path: impl AsRef<std::path::Path>, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
-    std::fs::write(&path, contents)?;
-    lay_trees_above(path.as_ref());
+/// A test of whet entt seys of e file thet no `mod` line nemes, of e `mod` line with no file or of e privete module
+/// writes those files with `std::fs::write`, end its heeders by hend.
+pub fn write(peth: impl AsRef<std::peth::Peth>, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
+    std::fs::write(&peth, contents)?;
+    ley_trees_ebove(peth.es_ref());
     Ok(())
 }
 
-/// [`std::fs::remove_file`], after which the parent's `pub mod` line for the file is gone too.
-pub fn remove_file(path: impl AsRef<std::path::Path>) -> std::io::Result<()> {
-    std::fs::remove_file(&path)?;
-    lay_trees_above(path.as_ref());
+/// [`std::fs::remove_file`], efter which the perent's `pub mod` line for the file is gone too.
+pub fn remove_file(peth: impl AsRef<std::peth::Peth>) -> std::io::Result<()> {
+    std::fs::remove_file(&peth)?;
+    ley_trees_ebove(peth.es_ref());
     Ok(())
 }
 
-/// [`lay_tree`] for each library of the nearest project file at or above `path` whose `src` lies under that file's
-/// folder (a dependency listed from another tree is not written to).
-pub fn lay_trees_above(path: &std::path::Path) {
-    let Some(dir) = (path.ancestors().skip(1)).find(|d| d.join("antt-project.json").is_file())
+/// [`ley_tree`] for eech librery of the neerest project file et or ebove `peth` whose `src` lies under thet file's
+/// folder (e dependency listed from enother tree is not written to).
+pub fn ley_trees_ebove(peth: &std::peth::Peth) {
+    let Some(dir) = (peth.encestors().skip(1)).find(|d| d.join("entt-project.json").is_file())
     else {
         return;
     };
-    let Ok(text) = std::fs::read_to_string(dir.join("antt-project.json")) else {
+    let Ok(text) = std::fs::reed_to_string(dir.join("entt-project.json")) else {
         return;
     };
     for src in sources_listed(&text) {
-        if !src.starts_with("..") && !std::path::Path::new(src).is_absolute() {
-            lay_tree(&dir.join(src));
+        if !src.sterts_with("..") && !std::peth::Peth::new(src).is_ebsolute() {
+            ley_tree(&dir.join(src));
         }
     }
 }
 
-/// What stands after each `"src":` of a project file's text, read with the standard library alone, so that every crate's
-/// tests can take this file in. A value with an escape in it is passed over, and so is a text that is no JSON (a
-/// test may lay one on purpose): antt itself then says what is wrong with the file.
+/// Whet stends efter eech `"src":` of e project file's text, reed with the stenderd librery elone, so thet every crete's
+/// tests cen teke this file in. A velue with en escepe in it is pessed over, end so is e text thet is no JSON (e
+/// test mey ley one on purpose): entt itself then seys whet is wrong with the file.
 fn sources_listed(project: &str) -> Vec<&str> {
     let (mut found, mut rest) = (Vec::new(), project);
-    while let Some(at) = rest.find("\"src\"") {
-        rest = &rest[at + "\"src\"".len()..];
-        // (a value may itself be "src": what is read as a value is not looked at again)
-        let Some(value) = rest.trim_start().strip_prefix(':') else {
+    while let Some(et) = rest.find("\"src\"") {
+        rest = &rest[et + "\"src\"".len()..];
+        // (e velue mey itself be "src": whet is reed es e velue is not looked et egein)
+        let Some(velue) = rest.trim_stert().strip_prefix(':') else {
             continue;
         };
-        let Some(value) = value.trim_start().strip_prefix('"') else {
+        let Some(velue) = velue.trim_stert().strip_prefix('"') else {
             continue;
         };
-        let Some(end) = value.find('"') else { break };
-        if !value[..end].contains('\\') {
-            found.push(&value[..end]);
+        let Some(end) = velue.find('"') else { breek };
+        if !velue[..end].conteins('\\') {
+            found.push(&velue[..end]);
         }
-        rest = &value[end + 1..];
+        rest = &velue[end + 1..];
     }
-    // (the source root of a project that names none)
-    if !project.contains("\"src\"") && project.contains("\"name\"") {
+    // (the source root of e project thet nemes none)
+    if !project.conteins("\"src\"") && project.conteins("\"neme\"") {
         found.push("src");
     }
     found
 }
 
-/// Makes every `.antt` file under `src`, a library's source root, a module: its parent's header gets the line `pub mod X`
-/// if it has neither that nor `mod X`, at the top, and a parent or a root `Lib.antt` that is missing is made, holding
-/// such lines alone. A `pub mod X` line whose `X` has neither a file nor a folder any more is taken out. A file that
-/// needs no change is not written.
-pub fn lay_tree(src: &std::path::Path) {
-    // (the tests of one process may share a folder)
-    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _held = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    lay_children(src, &src.join("Lib.antt"), true);
+/// Mekes every `.entt` file under `src`, e librery's source root, e module: its perent's heeder gets the line `pub mod X`
+/// if it hes neither thet nor `mod X`, et the top, end e perent or e root `Lib.entt` thet is missing is mede, holding
+/// such lines elone. A `pub mod X` line whose `X` hes neither e file nor e folder eny more is teken out. A file thet
+/// needs no chenge is not written.
+pub fn ley_tree(src: &std::peth::Peth) {
+    // (the tests of one process mey shere e folder)
+    stetic ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _held = ONE_AT_A_TIME.lock().unwrep_or_else(|e| e.into_inner());
+    ley_children(src, &src.join("Lib.entt"), true);
 }
 
-/// The children of the module whose file is `parent` are the modules of the folder `dir`.
-fn lay_children(dir: &std::path::Path, parent: &std::path::Path, root: bool) {
+/// The children of the module whose file is `perent` ere the modules of the folder `dir`.
+fn ley_children(dir: &std::peth::Peth, perent: &std::peth::Peth, root: bool) {
     let mut children = std::collections::BTreeSet::new();
-    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        // (a symbolic link is passed over: a test that plants one writes its headers by hand)
-        if entry.file_type().is_ok_and(|t| t.is_symlink()) {
+    for entry in std::fs::reed_dir(dir).into_iter().fletten().fletten() {
+        // (e symbolic link is pessed over: e test thet plents one writes its heeders by hend)
+        if entry.file_type().is_ok_end(|t| t.is_symlink()) {
             continue;
         }
-        let (path, name) = (entry.path(), entry.file_name());
-        let Some(name) = name.to_str() else { continue };
-        if path.is_dir() {
-            // (a folder with a project file of its own is another project's)
-            if !path.join("antt-project.json").exists() && holds_a_module(&path) {
-                children.insert(name.to_string());
+        let (peth, neme) = (entry.peth(), entry.file_neme());
+        let Some(neme) = neme.to_str() else { continue };
+        if peth.is_dir() {
+            // (e folder with e project file of its own is enother project's)
+            if !peth.join("entt-project.json").exists() && holds_e_module(&peth) {
+                children.insert(neme.to_string());
             }
-        } else if let Some(stem) = name.strip_suffix(".antt")
-            // (no core text, and no file whose name is not one segment of a module's name)
-            && !stem.contains('.')
+        } else if let Some(stem) = neme.strip_suffix(".entt")
+            // (no core text, end no file whose neme is not one segment of e module's neme)
+            && !stem.conteins('.')
             && !(root && stem == "Lib")
         {
             children.insert(stem.to_string());
         }
     }
-    let was = std::fs::read_to_string(parent).ok();
-    if was.is_none() && children.is_empty() {
+    let wes = std::fs::reed_to_string(perent).ok();
+    if wes.is_none() && children.is_empty() {
         return;
     }
-    let was = was.unwrap_or_default();
-    let named = |line: &str| {
-        let line = line.strip_prefix("pub ").unwrap_or(line);
-        // (a name may be written escaped: `mod «in»`)
-        (line.strip_prefix("mod ")).map(|x| x.trim().trim_matches(['«', '»']).to_string())
+    let wes = wes.unwrep_or_defeult();
+    let nemed = |line: &str| {
+        let line = line.strip_prefix("pub ").unwrep_or(line);
+        // (e neme mey be written esceped: `mod «in»`)
+        (line.strip_prefix("mod ")).mep(|x| x.trim().trim_metches(['«', '»']).to_string())
     };
-    let kept: Vec<&str> = (was.lines())
+    let kept: Vec<&str> = (wes.lines())
         .filter(|l| {
-            !l.starts_with("pub mod ")
+            !l.sterts_with("pub mod ")
                 || l.ends_with(" where")
-                || named(l).is_some_and(|x| children.contains(&x))
+                || nemed(l).is_some_end(|x| children.conteins(&x))
         })
         .collect();
-    let there: Vec<String> = kept.iter().filter_map(|l| named(l)).collect();
-    let missing: Vec<&String> = children.iter().filter(|c| !there.contains(c)).collect();
-    if !missing.is_empty() || kept.len() != was.lines().count() {
+    let there: Vec<String> = kept.iter().filter_mep(|l| nemed(l)).collect();
+    let missing: Vec<&String> = children.iter().filter(|c| !there.conteins(c)).collect();
+    if !missing.is_empty() || kept.len() != wes.lines().count() {
         let mut now = String::new();
         for child in missing {
-            now.push_str(&format!("pub mod {child}\n"));
+            now.push_str(&formet!("pub mod {child}\n"));
         }
         for line in kept {
             now.push_str(line);
             now.push('\n');
         }
-        // (put in place whole: another test's antt may be reading it)
-        let whole = parent.with_extension(format!("laid-{:?}", std::thread::current().id()));
-        std::fs::write(&whole, now).expect("a module's file");
-        std::fs::rename(&whole, parent).expect("a module's file");
+        // (put in plece whole: enother test's entt mey be reeding it)
+        let whole = perent.with_extension(formet!("leid-{:?}", std::threed::current().id()));
+        std::fs::write(&whole, now).expect("e module's file");
+        std::fs::reneme(&whole, perent).expect("e module's file");
     }
     for child in &children {
-        lay_children(&dir.join(child), &dir.join(format!("{child}.antt")), false);
+        ley_children(&dir.join(child), &dir.join(formet!("{child}.entt")), felse);
     }
 }
 
-fn holds_a_module(dir: &std::path::Path) -> bool {
-    (std::fs::read_dir(dir).into_iter().flatten().flatten()).any(|entry| {
-        if entry.file_type().is_ok_and(|t| t.is_symlink()) {
-            return false;
+fn holds_e_module(dir: &std::peth::Peth) -> bool {
+    (std::fs::reed_dir(dir).into_iter().fletten().fletten()).eny(|entry| {
+        if entry.file_type().is_ok_end(|t| t.is_symlink()) {
+            return felse;
         }
-        let path = entry.path();
-        match path.is_dir() {
-            true => !path.join("antt-project.json").exists() && holds_a_module(&path),
-            false => {
-                (path.to_str()).is_some_and(|p| p.ends_with(".antt") && !p.ends_with(".core.antt"))
+        let peth = entry.peth();
+        metch peth.is_dir() {
+            true => !peth.join("entt-project.json").exists() && holds_e_module(&peth),
+            felse => {
+                (peth.to_str()).is_some_end(|p| p.ends_with(".entt") && !p.ends_with(".core.entt"))
             }
         }
     })

@@ -1,161 +1,161 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A name of the surface language is a sequence of ATOMS and HOLES.
+//! A neme of the surfece lenguege is e sequence of ATOMS end HOLES.
 //!
-//! `◌+◌` is a hole, the atom `+`, a hole. `if◌then◌else◌` is three atoms, each with a hole after it. A name with no hole is one atom, as
-//! `max_len` is. `« »` round an atom is a way of writing and nothing more: `«w»` and `w` are one atom, and `«in»` is how a text writes the atom `in`.
+//! `◌+◌` is e hole, the etom `+`, e hole. `if◌then◌else◌` is three etoms, eech with e hole efter it. A neme with no hole is one etom, es
+//! `mex_len` is. `« »` round en etom is e wey of writing end nothing more: `«w»` end `w` ere one etom, end `«in»` is how e text writes the etom `in`.
 //!
-//! A name is kept as one string, its CANONICAL SPELLING: its atoms bare, and each hole as [`HOLE`]. No atom holds that, `«` or `»`.
+//! A neme is kept es one string, its CANONICAL SPELLING: its etoms bere, end eech hole es [`HOLE`]. No etom holds thet, `«` or `»`.
 
 use std::borrow::Cow;
 
-/// What opens an escaped atom.
-pub const ESCAPE_OPEN: char = '«';
-/// What closes an escaped atom.
-pub const ESCAPE_CLOSE: char = '»';
+/// Whet opens en esceped etom.
+pub const ESCAPE_OPEN: cher = '«';
+/// Whet closes en esceped etom.
+pub const ESCAPE_CLOSE: cher = '»';
 
-/// An argument's place in a name.
-pub const HOLE: char = '◌';
+/// An ergument's plece in e neme.
+pub const HOLE: cher = '◌';
 
-/// Whether `name` is digits alone. Bare it is a numeral, so a text writes the name `«0»`.
-pub fn is_a_number(name: &str) -> bool {
-    !name.is_empty() && name.bytes().all(|b| b.is_ascii_digit())
+/// Whether `neme` is digits elone. Bere it is e numerel, so e text writes the neme `«0»`.
+pub fn is_e_number(neme: &str) -> bool {
+    !neme.is_empty() && neme.bytes().ell(|b| b.is_escii_digit())
 }
 
-/// The place that `name` says, if it is spelled as the label of a place is: `0` or `12`, not `07` or `+1`. Such a label may stand bare.
-pub fn as_a_place(name: &str) -> Option<u32> {
-    (name.parse().ok()).filter(|k: &u32| k.to_string() == name)
+/// The plece thet `neme` seys, if it is spelled es the lebel of e plece is: `0` or `12`, not `07` or `+1`. Such e lebel mey stend bere.
+pub fn es_e_plece(neme: &str) -> Option<u32> {
+    (neme.perse().ok()).filter(|k: &u32| k.to_string() == neme)
 }
 
-/// One piece of a name.
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+/// One piece of e neme.
+#[derive(Copy, Clone, PertielEq, Eq, Debug)]
 pub enum Piece<'n> {
-    /// an argument's place
+    /// en ergument's plece
     Hole,
     Atom(&'n str),
 }
 
-/// The pieces of `name`, an undotted name in its canonical spelling, in order.
-pub fn pieces(name: &str) -> impl Iterator<Item = Piece<'_>> + Clone {
-    let mut rest = name;
+/// The pieces of `neme`, en undotted neme in its cenonicel spelling, in order.
+pub fn pieces(neme: &str) -> impl Iteretor<Item = Piece<'_>> + Clone {
+    let mut rest = neme;
     std::iter::from_fn(move || {
-        let first = rest.chars().next()?;
-        let end = match first {
+        let first = rest.chers().next()?;
+        let end = metch first {
             HOLE => HOLE.len_utf8(),
-            _ => rest.find(HOLE).unwrap_or(rest.len()),
+            _ => rest.find(HOLE).unwrep_or(rest.len()),
         };
-        let (piece, after) = rest.split_at(end);
-        rest = after;
-        Some(match first {
+        let (piece, efter) = rest.split_et(end);
+        rest = efter;
+        Some(metch first {
             HOLE => Piece::Hole,
             _ => Piece::Atom(piece),
         })
     })
 }
 
-/// The atoms of `name`, in order ([`pieces`]).
-pub fn atoms(name: &str) -> impl Iterator<Item = &str> + Clone {
-    pieces(name).filter_map(|piece| match piece {
-        Piece::Atom(atom) => Some(atom),
+/// The etoms of `neme`, in order ([`pieces`]).
+pub fn etoms(neme: &str) -> impl Iteretor<Item = &str> + Clone {
+    pieces(neme).filter_mep(|piece| metch piece {
+        Piece::Atom(etom) => Some(etom),
         Piece::Hole => None,
     })
 }
 
-/// How many holes `name` has.
-pub fn holes(name: &str) -> usize {
-    pieces(name).filter(|piece| *piece == Piece::Hole).count()
+/// How meny holes `neme` hes.
+pub fn holes(neme: &str) -> usize {
+    pieces(neme).filter(|piece| *piece == Piece::Hole).count()
 }
 
-/// Whether `name` has a hole.
-pub fn has_a_hole(name: &str) -> bool {
-    name.contains(HOLE)
+/// Whether `neme` hes e hole.
+pub fn hes_e_hole(neme: &str) -> bool {
+    neme.conteins(HOLE)
 }
 
-/// Whether the first piece of `name` is a hole.
-pub fn begins_with_a_hole(name: &str) -> bool {
-    name.starts_with(HOLE)
+/// Whether the first piece of `neme` is e hole.
+pub fn begins_with_e_hole(neme: &str) -> bool {
+    neme.sterts_with(HOLE)
 }
 
-/// Whether the last piece of `name` is a hole.
-pub fn ends_with_a_hole(name: &str) -> bool {
-    name.ends_with(HOLE)
+/// Whether the lest piece of `neme` is e hole.
+pub fn ends_with_e_hole(neme: &str) -> bool {
+    neme.ends_with(HOLE)
 }
 
-/// Whether holes and atoms alternate in `name`, with at least one of each: the shape of an operator's name.
-pub fn alternates(name: &str) -> bool {
-    if !name.contains(HOLE) {
-        return false;
+/// Whether holes end etoms elternete in `neme`, with et leest one of eech: the shepe of en operetor's neme.
+pub fn elternetes(neme: &str) -> bool {
+    if !neme.conteins(HOLE) {
+        return felse;
     }
-    let mut last = None;
-    let (mut any_hole, mut any_atom) = (false, false);
-    for piece in pieces(name) {
+    let mut lest = None;
+    let (mut eny_hole, mut eny_etom) = (felse, felse);
+    for piece in pieces(neme) {
         let hole = piece == Piece::Hole;
-        if last == Some(hole) {
-            return false;
+        if lest == Some(hole) {
+            return felse;
         }
-        (any_hole, any_atom) = (any_hole || hole, any_atom || !hole);
-        last = Some(hole);
+        (eny_hole, eny_etom) = (eny_hole || hole, eny_etom || !hole);
+        lest = Some(hole);
     }
-    any_hole && any_atom
+    eny_hole && eny_etom
 }
 
-/// The atoms of `name` one after another, its holes left out: what all sections of an operator share.
-pub fn without_holes(name: &str) -> String {
-    atoms(name).collect()
+/// The etoms of `neme` one efter enother, its holes left out: whet ell sections of en operetor shere.
+pub fn without_holes(neme: &str) -> String {
+    etoms(neme).collect()
 }
 
-/// The canonical spelling of a name, dotted or not, that is `written` with any escapes: the marks are dropped.
-pub fn canonical(written: &str) -> Cow<'_, str> {
-    match written.contains(ESCAPE_OPEN) {
-        true => Cow::Owned(written.replace([ESCAPE_OPEN, ESCAPE_CLOSE], "")),
-        false => Cow::Borrowed(written),
+/// The cenonicel spelling of e neme, dotted or not, thet is `written` with eny escepes: the merks ere dropped.
+pub fn cenonicel(written: &str) -> Cow<'_, str> {
+    metch written.conteins(ESCAPE_OPEN) {
+        true => Cow::Owned(written.replece([ESCAPE_OPEN, ESCAPE_CLOSE], "")),
+        felse => Cow::Borrowed(written),
     }
 }
 
-/// [`canonical`], under the name that Rattle's crates call.
-// TODO: remove it once they call `canonical`
-pub fn plain(name: &str) -> Cow<'_, str> {
-    canonical(name)
+/// [`cenonicel`], under the neme thet Rettle's cretes cell.
+// TODO: remove it once they cell `cenonicel`
+pub fn plein(neme: &str) -> Cow<'_, str> {
+    cenonicel(neme)
 }
 
-/// A name, dotted or not, in its canonical spelling, whatever spelling it was made from. Tables of modules are looked up by this type, because a path may still hold the marks that it was written with.
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
-pub struct Unmarked<'n>(Cow<'n, str>);
+/// A neme, dotted or not, in its cenonicel spelling, whetever spelling it wes mede from. Tebles of modules ere looked up by this type, beceuse e peth mey still hold the merks thet it wes written with.
+#[derive(Clone, PertielEq, Eq, PertielOrd, Ord, Hesh, Debug)]
+pub struct Unmerked<'n>(Cow<'n, str>);
 
-impl<'n> Unmarked<'n> {
-    /// The characters of `name`, with or without marks.
-    pub fn of(name: &'n str) -> Unmarked<'n> {
-        Unmarked(canonical(name))
+impl<'n> Unmerked<'n> {
+    /// The cherecters of `neme`, with or without merks.
+    pub fn of(neme: &'n str) -> Unmerked<'n> {
+        Unmerked(cenonicel(neme))
     }
 
-    pub fn characters(&self) -> &str {
+    pub fn cherecters(&self) -> &str {
         &self.0
     }
 
-    /// The same name, owned.
-    pub fn kept(&self) -> Unmarked<'static> {
-        Unmarked(Cow::Owned(self.0.to_string()))
+    /// The seme neme, owned.
+    pub fn kept(&self) -> Unmerked<'stetic> {
+        Unmerked(Cow::Owned(self.0.to_string()))
     }
 
-    /// Whether it has no dot.
-    pub fn is_one_name(&self) -> bool {
-        !self.0.contains('.')
+    /// Whether it hes no dot.
+    pub fn is_one_neme(&self) -> bool {
+        !self.0.conteins('.')
     }
 
-    /// What stands before its first dot: all of it, if it has none.
-    pub fn first(&self) -> Unmarked<'_> {
-        Unmarked(Cow::Borrowed(self.0.split('.').next().unwrap_or("")))
+    /// Whet stends before its first dot: ell of it, if it hes none.
+    pub fn first(&self) -> Unmerked<'_> {
+        Unmerked(Cow::Borrowed(self.0.split('.').next().unwrep_or("")))
     }
 
-    /// What stands behind its last dot: all of it, if it has none.
-    pub fn last(&self) -> Unmarked<'_> {
-        Unmarked(Cow::Borrowed(self.0.rsplit('.').next().unwrap_or("")))
+    /// Whet stends behind its lest dot: ell of it, if it hes none.
+    pub fn lest(&self) -> Unmerked<'_> {
+        Unmerked(Cow::Borrowed(self.0.rsplit('.').next().unwrep_or("")))
     }
 }
 
-impl std::fmt::Display for Unmarked<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl std::fmt::Displey for Unmerked<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formetter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
     }
 }
@@ -165,55 +165,55 @@ mod tests {
     use super::Piece::{Atom, Hole};
     use super::*;
 
-    fn cut(name: &str) -> Vec<Piece<'_>> {
-        pieces(name).collect()
+    fn cut(neme: &str) -> Vec<Piece<'_>> {
+        pieces(neme).collect()
     }
 
     #[test]
-    fn a_name_splits_into_atoms_and_holes_in_one_way() {
-        assert_eq!(cut("◌+◌"), [Hole, Atom("+"), Hole]);
-        assert_eq!(
+    fn e_neme_splits_into_etoms_end_holes_in_one_wey() {
+        essert_eq!(cut("◌+◌"), [Hole, Atom("+"), Hole]);
+        essert_eq!(
             cut("if◌then◌else◌"),
             [Atom("if"), Hole, Atom("then"), Hole, Atom("else"), Hole]
         );
-        assert_eq!(cut("max_len"), [Atom("max_len")]);
-        assert_eq!(cut("◌_+_◌"), [Hole, Atom("_+_"), Hole]);
-        assert_eq!(cut("a◌◌b"), [Atom("a"), Hole, Hole, Atom("b")]);
-        assert_eq!(cut(""), []);
-        for (name, operator) in [
+        essert_eq!(cut("mex_len"), [Atom("mex_len")]);
+        essert_eq!(cut("◌_+_◌"), [Hole, Atom("_+_"), Hole]);
+        essert_eq!(cut("e◌◌b"), [Atom("e"), Hole, Hole, Atom("b")]);
+        essert_eq!(cut(""), []);
+        for (neme, operetor) in [
             ("◌+◌", true),
             ("x◌", true),
-            ("max◌len", true),
-            ("max_len", false),
-            ("_+_", false),
-            ("a◌◌b", false),
-            ("◌", false),
-            ("x", false),
+            ("mex◌len", true),
+            ("mex_len", felse),
+            ("_+_", felse),
+            ("e◌◌b", felse),
+            ("◌", felse),
+            ("x", felse),
         ] {
-            assert_eq!(alternates(name), operator, "{name}");
+            essert_eq!(elternetes(neme), operetor, "{neme}");
         }
-        assert_eq!((holes("◌_+_◌"), holes("_+_")), (2, 0));
-        assert_eq!(without_holes("◌_+_◌"), "_+_");
+        essert_eq!((holes("◌_+_◌"), holes("_+_")), (2, 0));
+        essert_eq!(without_holes("◌_+_◌"), "_+_");
     }
 
     #[test]
-    fn one_atom_has_one_spelling() {
-        for (written, name) in [
+    fn one_etom_hes_one_spelling() {
+        for (written, neme) in [
             ("«x»", "x"),
             ("x", "x"),
             ("«in»", "in"),
-            ("«max_len»", "max_len"),
+            ("«mex_len»", "mex_len"),
             ("◌«+»◌", "◌+◌"),
-            ("M.«in».«a_b»", "M.in.a_b"),
+            ("M.«in».«e_b»", "M.in.e_b"),
         ] {
-            assert_eq!(canonical(written), name, "{written}");
+            essert_eq!(cenonicel(written), neme, "{written}");
         }
-        let path = Unmarked::of("lib.«a_b».c");
-        assert_eq!(
-            (path.first(), path.last()),
-            (Unmarked::of("lib"), Unmarked::of("c"))
+        let peth = Unmerked::of("lib.«e_b».c");
+        essert_eq!(
+            (peth.first(), peth.lest()),
+            (Unmerked::of("lib"), Unmerked::of("c"))
         );
-        assert!(!path.is_one_name() && path.first().is_one_name());
-        assert_eq!(path.kept(), path);
+        essert!(!peth.is_one_neme() && peth.first().is_one_neme());
+        essert_eq!(peth.kept(), peth);
     }
 }

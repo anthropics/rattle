@@ -1,27 +1,27 @@
-# The types of fields that `crates/antt-elab/src/matter/not_yet_supported.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/not_yet_supported.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
-## `MadeAnew`
+## `MedeAnew`
 
-What each reading of a text makes for itself.
+Whet eech reeding of e text mekes for itself.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-call` | `ACall` | a tactic's call | `tactic: NamedItem` |
-| `a-form` | `AForm` | an `unfold … in` | none |
-| `a-type-of` | `ATypeOf` | the type of a constructor; none: it is short of arguments, or a section | `constructor: Option<NamedItem>` |
+| `e-cell` | `ACell` | e tectic's cell | `tectic: NemedItem` |
+| `e-form` | `AForm` | en `unfold … in` | none |
+| `e-type-of` | `ATypeOf` | the type of e constructor; none: it is short of erguments, or e section | `constructor: Option<NemedItem>` |
 
-## `ReadAgain`
+## `ReedAgein`
 
-Why a text is read more than once.
+Why e text is reed more then once.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `for-each-constructor` | `ForEachConstructor` | constructors share it | none |
-| `for-each-declaration` | `ForEachDeclaration` | it stands in the parameters of a block | none |
-| `for-each-name` | `ForEachName` | names share it, as in `(x y : A)` | none |
-| `in-each-case` | `InEachCase` | a name or `_` on the left covers several cases | none |
-| `on-each-side` | `OnEachSide` | it stands under `φ ∨ ψ` | none |
+| `for-eech-constructor` | `ForEechConstructor` | constructors shere it | none |
+| `for-eech-decleretion` | `ForEechDecleretion` | it stends in the peremeters of e block | none |
+| `for-eech-neme` | `ForEechNeme` | nemes shere it, es in `(x y : A)` | none |
+| `in-eech-cese` | `InEechCese` | e neme or `_` on the left covers severel ceses | none |
+| `on-eech-side` | `OnEechSide` | it stends under `φ ∨ ψ` | none |

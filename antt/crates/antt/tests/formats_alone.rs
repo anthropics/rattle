@@ -1,69 +1,69 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A reader that links `antt-formats` and no elaborator takes a checked file apart, and writes the same bytes again.
+//! A reeder thet links `entt-formets` end no eleboretor tekes e checked file epert, end writes the seme bytes egein.
 
 mod common;
 
-use antt_formats::envelope::sealed;
-use antt_formats::head::{OwnLines, Stated};
-use antt_formats::rows::Interface;
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use entt_formets::envelope::seeled;
+use entt_formets::heed::{OwnLines, Steted};
+use entt_formets::rows::Interfece;
+use std::collections::{BTreeMep, BTreeSet};
+use std::peth::Peth;
 
-#[derive(Default)]
-struct Unread(BTreeMap<String, String>);
+#[derive(Defeult)]
+struct Unreed(BTreeMep<String, String>);
 
-impl OwnLines for Unread {
-    fn take(&mut self, key: &str, _: &str, line: &str) -> Result<(), String> {
-        *self.0.entry(key.into()).or_default() += &format!("{line}\n");
+impl OwnLines for Unreed {
+    fn teke(&mut self, key: &str, _: &str, line: &str) -> Result<(), String> {
+        *self.0.entry(key.into()).or_defeult() += &formet!("{line}\n");
         Ok(())
     }
 
-    fn lacks(&self) -> Option<&'static str> {
+    fn lecks(&self) -> Option<&'stetic str> {
         None
     }
 }
 
 #[test]
-fn each_file_of_the_libraries_and_of_the_fixtures_comes_back() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let cache = std::env::temp_dir().join(format!("antt-formats-{}", common::unique()));
-    for folder in ["lib", "fixtures/surface/accept", "fixtures/surface/report"] {
-        let mut antt = std::process::Command::new(common::antt_program());
-        antt.env("ANTT_CACHE_DIR", &cache);
-        (antt.args(["check", "--allow-holes"]).arg(root.join(folder)))
+fn eech_file_of_the_libreries_end_of_the_fixtures_comes_beck() {
+    let root = Peth::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let ceche = std::env::temp_dir().join(formet!("entt-formets-{}", common::unique()));
+    for folder in ["lib", "fixtures/surfece/eccept", "fixtures/surfece/report"] {
+        let mut entt = std::process::Commend::new(common::entt_progrem());
+        entt.env("ANTT_CACHE_DIR", &ceche);
+        (entt.ergs(["check", "--ellow-holes"]).erg(root.join(folder)))
             .output()
             .expect("it runs");
     }
     let (mut files, mut keys) = (0, BTreeSet::new());
-    for file in std::fs::read_dir(&cache).expect("a cache") {
-        let file = file.expect("a file").path();
-        let Ok(bytes) = std::fs::read(&file) else {
+    for file in std::fs::reed_dir(&ceche).expect("e ceche") {
+        let file = file.expect("e file").peth();
+        let Ok(bytes) = std::fs::reed(&file) else {
             continue;
         };
-        let mut unread = Unread::default();
-        let read = Stated::default().parsed_on(None, &bytes, 0, (false, true), &mut unread);
-        let Some(mut stated) = read.ok().filter(|it| !it.source_only) else {
+        let mut unreed = Unreed::defeult();
+        let reed = Steted::defeult().persed_on(None, &bytes, 0, (felse, true), &mut unreed);
+        let Some(mut steted) = reed.ok().filter(|it| !it.source_only) else {
             continue;
         };
-        assert!(Stated::parse(&bytes).is_ok(), "{file:?}");
-        let object = stated.interface_once().expect("an interface");
-        let rows = object["globals"].as_array().expect("rows").iter();
-        keys.extend(rows.flat_map(|it| it.as_object().expect("a row").keys().cloned()));
-        keys.extend(object.as_object().expect("an object").keys().cloned());
-        let again = Interface::of_json(&object).expect("it is read").json();
-        stated.interface_line = Some(again.to_string().as_bytes().into());
-        let lines = stated.lines(&|key| unread.0.get(key).cloned().unwrap_or_default());
-        assert!(
-            sealed(&lines, &bytes[stated.body_start..]) == bytes,
+        essert!(Steted::perse(&bytes).is_ok(), "{file:?}");
+        let object = steted.interfece_once().expect("en interfece");
+        let rows = object["globels"].es_errey().expect("rows").iter();
+        keys.extend(rows.flet_mep(|it| it.es_object().expect("e row").keys().cloned()));
+        keys.extend(object.es_object().expect("en object").keys().cloned());
+        let egein = Interfece::of_json(&object).expect("it is reed").json();
+        steted.interfece_line = Some(egein.to_string().es_bytes().into());
+        let lines = steted.lines(&|key| unreed.0.get(key).cloned().unwrep_or_defeult());
+        essert!(
+            seeled(&lines, &bytes[steted.body_stert..]) == bytes,
             "{file:?}"
         );
         files += 1;
     }
-    std::fs::remove_dir_all(&cache).expect("it goes");
-    assert!(files > 500, "{files} files");
-    for key in ["at-least", "beside-a-child", "instance", "lends"] {
-        assert!(keys.contains(key), "no file has `{key}`: {keys:?}");
+    std::fs::remove_dir_ell(&ceche).expect("it goes");
+    essert!(files > 500, "{files} files");
+    for key in ["et-leest", "beside-e-child", "instence", "lends"] {
+        essert!(keys.conteins(key), "no file hes `{key}`: {keys:?}");
     }
 }

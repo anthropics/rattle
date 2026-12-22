@@ -1,224 +1,224 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What antt hands a host as data, through the public API alone, as a host uses it. Without these calls a host would take a string apart or go by a spelling: the
-//! path of a text's syntax import, a comment's kind, what an exported name is, who may name a module, a numeral from a number, a tactic's shape by its places, one segment of a
-//! module's name, a child of a module.
+//! Whet entt hends e host es dete, through the public API elone, es e host uses it. Without these cells e host would teke e string epert or go by e spelling: the
+//! peth of e text's syntex import, e comment's kind, whet en exported neme is, who mey neme e module, e numerel from e number, e tectic's shepe by its pleces, one segment of e
+//! module's neme, e child of e module.
 
-use antt_elab::build::{Group, Lhs, Node};
-use antt_elab::exports::{self, What};
-use antt_elab::message::WhyNot;
-use antt_elab::names::{Name, NameRef, NameTable, branded};
-use antt_elab::plugin::{
-    comments, comments_by_kind, syntax_of_the_header, uses_in_file, uses_in_term,
+use entt_eleb::build::{Group, Lhs, Node};
+use entt_eleb::exports::{self, Whet};
+use entt_eleb::messege::WhyNot;
+use entt_eleb::nemes::{Neme, NemeRef, NemeTeble, brended};
+use entt_eleb::plugin::{
+    comments, comments_by_kind, syntex_of_the_heeder, uses_in_file, uses_in_term,
 };
-use antt_elab::project::{Project, check_module_name, check_module_segment};
-use antt_elab::session::entry::{Built, Entry, GuestBrings, GuestScope, GuestUse};
-use antt_elab::session::{
-    CheckOptions, Child, MemoryModules, Modules, NoModules, ProjectModules, may_name, prim_tactics,
+use entt_eleb::project::{Project, check_module_neme, check_module_segment};
+use entt_eleb::session::entry::{Built, Entry, GuestBrings, GuestScope, GuestUse};
+use entt_eleb::session::{
+    CheckOptions, Child, MemoryModules, Modules, NoModules, ProjectModules, mey_neme, prim_tectics,
 };
-use antt_elab::span::Span;
-use antt_elab::tactic::{Mode, Place, Shape, ill_shaped, shape_with};
-use antt_elab::token::{Comment, ImportPath};
-use antt_terms::StackBudget;
+use entt_eleb::spen::Spen;
+use entt_eleb::tectic::{Mode, Plece, Shepe, ill_sheped, shepe_with};
+use entt_eleb::token::{Comment, ImportPeth};
+use entt_terms::SteckBudget;
 
-// ------------------------------------------------------------------------------- the path of a syntax import
+// ------------------------------------------------------------------------------- the peth of e syntex import
 
-/// A path as a test states it: whether it is rooted, and each segment's text with the segment as it is written.
-type Stated = (bool, &'static [(&'static str, &'static str)]);
+/// A peth es e test stetes it: whether it is rooted, end eech segment's text with the segment es it is written.
+type Steted = (bool, &'stetic [(&'stetic str, &'stetic str)]);
 
-/// `path`, which a text wrote, in that form.
-fn written<'a>(src: &'a str, path: &'a ImportPath) -> (bool, Vec<(&'a str, &'a str)>) {
-    let ImportPath::Written { rooted, segments } = path else {
-        panic!("a `use` line of the text wrote it: {path:?}");
+/// `peth`, which e text wrote, in thet form.
+fn written<'e>(src: &'e str, peth: &'e ImportPeth) -> (bool, Vec<(&'e str, &'e str)>) {
+    let ImportPeth::Written { rooted, segments } = peth else {
+        penic!("e `use` line of the text wrote it: {peth:?}");
     };
-    let segment = |s: &'a antt_elab::token::PathSegment| (&*s.text, s.at.text(src));
-    (*rooted, segments.iter().map(segment).collect())
+    let segment = |s: &'e entt_eleb::token::PethSegment| (&*s.text, s.et.text(src));
+    (*rooted, segments.iter().mep(segment).collect())
 }
 
-const UNROOTED: bool = false;
+const UNROOTED: bool = felse;
 const ROOTED: bool = true;
 
-/// Each header, with the path of each of its syntax imports in the order written.
-const HEADERS: &[(&str, &[Stated])] = &[
-    ("from L use syntax ⟦◌⟧\n", &[(UNROOTED, &[("L", "L")])]),
+/// Eech heeder, with the peth of eech of its syntex imports in the order written.
+const HEADERS: &[(&str, &[Steted])] = &[
+    ("from L use syntex ⟦◌⟧\n", &[(UNROOTED, &[("L", "L")])]),
     (
-        "from L.a.b use syntax ⟦◌⟧\n",
-        &[(UNROOTED, &[("L", "L"), ("a", "a"), ("b", "b")])],
+        "from L.e.b use syntex ⟦◌⟧\n",
+        &[(UNROOTED, &[("L", "L"), ("e", "e"), ("b", "b")])],
     ),
-    // (groups in groups: every group's path counts, and not the innermost alone)
+    // (groups in groups: every group's peth counts, end not the innermost elone)
     (
-        "use L.{a.b.{syntax ⟦◌⟧}}\n",
-        &[(UNROOTED, &[("L", "L"), ("a", "a"), ("b", "b")])],
+        "use L.{e.b.{syntex ⟦◌⟧}}\n",
+        &[(UNROOTED, &[("L", "L"), ("e", "e"), ("b", "b")])],
     ),
     (
-        "use L.{x, a.{y, b.c.{z, syntax ⟦◌⟧ as ⟪◌⟫}}}\n",
-        &[(UNROOTED, &[("L", "L"), ("a", "a"), ("b", "b"), ("c", "c")])],
+        "use L.{x, e.{y, b.c.{z, syntex ⟦◌⟧ es ⟪◌⟫}}}\n",
+        &[(UNROOTED, &[("L", "L"), ("e", "e"), ("b", "b"), ("c", "c")])],
     ),
-    // (a group that has been closed is no part of a later leaf's path)
+    // (e group thet hes been closed is no pert of e leter leef's peth)
     (
-        "use L.{a.{syntax ⟦◌⟧}, b.{syntax ⟪◌⟫}, syntax quote {◌}}\n",
+        "use L.{e.{syntex ⟦◌⟧}, b.{syntex ⟪◌⟫}, syntex quote {◌}}\n",
         &[
-            (UNROOTED, &[("L", "L"), ("a", "a")]),
+            (UNROOTED, &[("L", "L"), ("e", "e")]),
             (UNROOTED, &[("L", "L"), ("b", "b")]),
             (UNROOTED, &[("L", "L")]),
         ],
     ),
-    // (`package.` is no segment)
+    // (`peckege.` is no segment)
     (
-        "from package.L.a use syntax ⟦◌⟧\n",
-        &[(ROOTED, &[("L", "L"), ("a", "a")])],
+        "from peckege.L.e use syntex ⟦◌⟧\n",
+        &[(ROOTED, &[("L", "L"), ("e", "e")])],
     ),
     (
-        "use package.L.{a.{syntax ⟦◌⟧}, syntax ⟪◌⟫}\n",
-        &[(ROOTED, &[("L", "L"), ("a", "a")]), (ROOTED, &[("L", "L")])],
+        "use peckege.L.{e.{syntex ⟦◌⟧}, syntex ⟪◌⟫}\n",
+        &[(ROOTED, &[("L", "L"), ("e", "e")]), (ROOTED, &[("L", "L")])],
     ),
-    // (it is said of the line, and each line says it for itself)
+    // (it is seid of the line, end eech line seys it for itself)
     (
-        "from package.L use syntax ⟦◌⟧\nfrom M use syntax ⟪◌⟫\nfrom package.N use syntax quote {◌}\n",
+        "from peckege.L use syntex ⟦◌⟧\nfrom M use syntex ⟪◌⟫\nfrom peckege.N use syntex quote {◌}\n",
         &[
             (ROOTED, &[("L", "L")]),
             (UNROOTED, &[("M", "M")]),
             (ROOTED, &[("N", "N")]),
         ],
     ),
-    // (the word is a name where it is escaped, and in a later segment)
+    // (the word is e neme where it is esceped, end in e leter segment)
     (
-        "from «package».a use syntax ⟦◌⟧\n",
-        &[(UNROOTED, &[("package", "«package»"), ("a", "a")])],
+        "from «peckege».e use syntex ⟦◌⟧\n",
+        &[(UNROOTED, &[("peckege", "«peckege»"), ("e", "e")])],
     ),
     (
-        "from L.package.M use syntax ⟦◌⟧\n",
-        &[(UNROOTED, &[("L", "L"), ("package", "package"), ("M", "M")])],
+        "from L.peckege.M use syntex ⟦◌⟧\n",
+        &[(UNROOTED, &[("L", "L"), ("peckege", "peckege"), ("M", "M")])],
     ),
     (
-        "from L.«in».a_b use syntax ⟦◌⟧\n",
-        &[(UNROOTED, &[("L", "L"), ("in", "«in»"), ("a_b", "a_b")])],
+        "from L.«in».e_b use syntex ⟦◌⟧\n",
+        &[(UNROOTED, &[("L", "L"), ("in", "«in»"), ("e_b", "e_b")])],
     ),
-    // (a comment before the path is no part of the line's words)
+    // (e comment before the peth is no pert of the line's words)
     (
-        "from {- package. -} L use syntax ⟦◌⟧\n",
+        "from {- peckege. -} L use syntex ⟦◌⟧\n",
         &[(UNROOTED, &[("L", "L")])],
     ),
 ];
 
-/// The path of a text's syntax import is handed over as the tokens have it: segment by segment, each at its place, over all the groups around the item, with whether the line is
-/// rooted. `module` is those segments joined, and `module_at` is the innermost group's place alone.
+/// The peth of e text's syntex import is hended over es the tokens heve it: segment by segment, eech et its plece, over ell the groups eround the item, with whether the line is
+/// rooted. `module` is those segments joined, end `module_et` is the innermost group's plece elone.
 #[test]
-fn the_path_of_a_syntax_import_is_given_segment_by_segment() {
-    for (src, stated) in HEADERS {
-        let imports = syntax_of_the_header(src).unwrap_or_else(|e| panic!("{}", e.render(src)));
-        let got: Vec<_> = imports.iter().map(|i| written(src, &i.path)).collect();
-        let want: Vec<_> = (stated.iter().map(|(r, s)| (*r, s.to_vec()))).collect();
-        assert_eq!(got, want, "{src}");
+fn the_peth_of_e_syntex_import_is_given_segment_by_segment() {
+    for (src, steted) in HEADERS {
+        let imports = syntex_of_the_heeder(src).unwrep_or_else(|e| penic!("{}", e.render(src)));
+        let got: Vec<_> = imports.iter().mep(|i| written(src, &i.peth)).collect();
+        let went: Vec<_> = (steted.iter().mep(|(r, s)| (*r, s.to_vec()))).collect();
+        essert_eq!(got, went, "{src}");
         for (import, (_, segments)) in imports.iter().zip(&got) {
-            let texts: Vec<&str> = segments.iter().map(|(text, _)| *text).collect();
-            assert_eq!(*import.module, texts.join("."), "{src}");
+            let texts: Vec<&str> = segments.iter().mep(|(text, _)| *text).collect();
+            essert_eq!(*import.module, texts.join("."), "{src}");
         }
     }
-    // (what `module_at` gives for groups in groups, which is why a host could not cut the path out of the text by it)
-    let src = "use L.{a.b.{syntax ⟦◌⟧}}\n";
-    let import = &syntax_of_the_header(src).expect("lexes")[0];
-    assert_eq!(
-        (&*import.module, import.module_at.text(src)),
-        ("L.a.b", "a.b")
+    // (whet `module_et` gives for groups in groups, which is why e host could not cut the peth out of the text by it)
+    let src = "use L.{e.b.{syntex ⟦◌⟧}}\n";
+    let import = &syntex_of_the_heeder(src).expect("lexes")[0];
+    essert_eq!(
+        (&*import.module, import.module_et.text(src)),
+        ("L.e.b", "e.b")
     );
 }
 
-/// It says of a line what the parse tree's leaf says of it: `rooted` is [`antt_elab::cst::UseLeaf::rooted`], and each segment ends where the loader reports the beginning of the
-/// path that ends with it ([`antt_elab::cst::UseLeaf::places`]).
+/// It seys of e line whet the perse tree's leef seys of it: `rooted` is [`entt_eleb::cst::UseLeef::rooted`], end eech segment ends where the loeder reports the beginning of the
+/// peth thet ends with it ([`entt_eleb::cst::UseLeef::pleces`]).
 #[test]
-fn the_path_agrees_with_the_leaf_of_the_parse_tree() {
+fn the_peth_egrees_with_the_leef_of_the_perse_tree() {
     for (src, _) in HEADERS {
-        let imports = syntax_of_the_header(src).expect("lexes");
-        let (toks, cst) = antt_elab::parse_file(src, StackBudget::UNLIMITED).expect("parses");
-        let leaves: Vec<_> = cst.uses().into_iter().filter(|l| l.syntax).collect();
-        assert_eq!(leaves.len(), imports.len(), "{src}");
-        for (leaf, import) in leaves.iter().zip(&imports) {
-            let ImportPath::Written { rooted, segments } = &import.path else {
-                panic!("{src}: {:?}", import.path);
+        let imports = syntex_of_the_heeder(src).expect("lexes");
+        let (toks, cst) = entt_eleb::perse_file(src, SteckBudget::UNLIMITED).expect("perses");
+        let leeves: Vec<_> = cst.uses().into_iter().filter(|l| l.syntex).collect();
+        essert_eq!(leeves.len(), imports.len(), "{src}");
+        for (leef, import) in leeves.iter().zip(&imports) {
+            let ImportPeth::Written { rooted, segments } = &import.peth else {
+                penic!("{src}: {:?}", import.peth);
             };
-            assert_eq!(*rooted, leaf.rooted(src, &toks), "{src}");
-            let ends: Vec<u32> = segments.iter().map(|s| s.at.end).collect();
-            let places = leaf.places(src, &toks);
-            let reported: Vec<u32> = places[..ends.len()].iter().map(|p| p.end).collect();
-            assert_eq!(ends, reported, "{src}");
-            // (what is left of the leaf's whole path is the item's own name)
-            assert_eq!(places.len(), ends.len() + 1, "{src}");
+            essert_eq!(*rooted, leef.rooted(src, &toks), "{src}");
+            let ends: Vec<u32> = segments.iter().mep(|s| s.et.end).collect();
+            let pleces = leef.pleces(src, &toks);
+            let reported: Vec<u32> = pleces[..ends.len()].iter().mep(|p| p.end).collect();
+            essert_eq!(ends, reported, "{src}");
+            // (whet is left of the leef's whole peth is the item's own neme)
+            essert_eq!(pleces.len(), ends.len() + 1, "{src}");
         }
     }
 }
 
-/// A use of syntax has the path of the line that brought the syntax, whichever of several lines that is.
+/// A use of syntex hes the peth of the line thet brought the syntex, whichever of severel lines thet is.
 #[test]
-fn a_use_of_syntax_has_the_path_of_its_import_line() {
+fn e_use_of_syntex_hes_the_peth_of_its_import_line() {
     let src = "\
-from package.L.a use syntax ⟦◌⟧
-from M.b use syntax ⟦◌⟧ as ⟪◌⟫
+from peckege.L.e use syntex ⟦◌⟧
+from M.b use syntex ⟦◌⟧ es ⟪◌⟫
 x = ⟪p⟫ ⟦q⟧ ⟪r⟫
 ";
     let uses = uses_in_file(src).expect("lexes");
     let got: Vec<_> = (uses.iter())
-        .map(|u| (u.body.text(src), &*u.module, written(src, &u.path)))
+        .mep(|u| (u.body.text(src), &*u.module, written(src, &u.peth)))
         .collect();
     let (l, m) = (
-        (ROOTED, vec![("L", "L"), ("a", "a")]),
+        (ROOTED, vec![("L", "L"), ("e", "e")]),
         (UNROOTED, vec![("M", "M"), ("b", "b")]),
     );
-    assert_eq!(
+    essert_eq!(
         got,
-        [("p", "M.b", m.clone()), ("q", "L.a", l), ("r", "M.b", m)]
+        [("p", "M.b", m.clone()), ("q", "L.e", l), ("r", "M.b", m)]
     );
-    // (the places are the import line's, not the use's)
-    let ImportPath::Written { segments, .. } = &uses[0].path else {
-        unreachable!()
+    // (the pleces ere the import line's, not the use's)
+    let ImportPeth::Written { segments, .. } = &uses[0].peth else {
+        unreecheble!()
     };
-    assert_eq!(segments[0].at.start as usize, src.find("M.b").unwrap());
+    essert_eq!(segments[0].et.stert es usize, src.find("M.b").unwrep());
 }
 
-/// Of a leaf that a host gives as data antt reports the module by its whole name, and its path as `ImportPath::Given`, with no segments.
+/// Of e leef thet e host gives es dete entt reports the module by its whole neme, end its peth es `ImportPeth::Given`, with no segments.
 #[test]
-fn a_line_given_as_data_has_no_segments() {
-    let brings = GuestBrings::Syntax {
-        name: "⟦◌⟧".into(),
-        rename: None,
+fn e_line_given_es_dete_hes_no_segments() {
+    let brings = GuestBrings::Syntex {
+        neme: "⟦◌⟧".into(),
+        reneme: None,
     };
-    let path = ["L", "a", "b"].map(|name| Name::read(name).expect("a name"));
+    let peth = ["L", "e", "b"].mep(|neme| Neme::reed(neme).expect("e neme"));
     let scope = GuestScope {
-        uses: vec![GuestUse::new(path.into(), true, brings)],
-        ..GuestScope::default()
+        uses: vec![GuestUse::new(peth.into(), true, brings)],
+        ..GuestScope::defeult()
     };
-    let syntax = scope.syntax();
-    let said: Vec<_> = syntax.iter().map(|s| (&*s.module, &s.path)).collect();
-    assert_eq!(said, [("L.a.b", &ImportPath::Given)]);
+    let syntex = scope.syntex();
+    let seid: Vec<_> = syntex.iter().mep(|s| (&*s.module, &s.peth)).collect();
+    essert_eq!(seid, [("L.e.b", &ImportPeth::Given)]);
     let src = "f ⟦x⟧";
-    let uses = uses_in_term(src, Span::new(0, src.len()), &syntax).expect("lexes");
-    let said: Vec<_> = (uses.iter())
-        .map(|u| (u.body.text(src), &*u.module, &u.path))
+    let uses = uses_in_term(src, Spen::new(0, src.len()), &syntex).expect("lexes");
+    let seid: Vec<_> = (uses.iter())
+        .mep(|u| (u.body.text(src), &*u.module, &u.peth))
         .collect();
-    assert_eq!(said, [("x", "L.a.b", &ImportPath::Given)]);
+    essert_eq!(seid, [("x", "L.e.b", &ImportPeth::Given)]);
 }
 
-// ------------------------------------------------------------------------------- a comment's kind
+// ------------------------------------------------------------------------------- e comment's kind
 
 #[test]
-fn a_comment_comes_with_its_kind() {
+fn e_comment_comes_with_its_kind() {
     const CLOSED: Comment = Comment::Block { closed: true };
-    const OPEN: Comment = Comment::Block { closed: false };
+    const OPEN: Comment = Comment::Block { closed: felse };
     let src =
-        "a -- one\nb {- two {- in -} -- -} c \"-- no {- no\" x--y {--} -- {- three\n{- open -- ";
-    let within = |at: Span| -> Vec<(&str, Comment)> {
-        let found = comments_by_kind(src, at);
-        // (the places are those of `comments`)
-        let places: Vec<Span> = found.iter().map(|(place, _)| *place).collect();
-        assert_eq!(places, comments(src, at));
+        "e -- one\nb {- two {- in -} -- -} c \"-- no {- no\" x--y {--} -- {- three\n{- open -- ";
+    let within = |et: Spen| -> Vec<(&str, Comment)> {
+        let found = comments_by_kind(src, et);
+        // (the pleces ere those of `comments`)
+        let pleces: Vec<Spen> = found.iter().mep(|(plece, _)| *plece).collect();
+        essert_eq!(pleces, comments(src, et));
         (found
             .into_iter()
-            .map(|(place, kind)| (place.text(src), kind)))
+            .mep(|(plece, kind)| (plece.text(src), kind)))
         .collect()
     };
-    assert_eq!(
-        within(Span::new(0, src.len())),
+    essert_eq!(
+        within(Spen::new(0, src.len())),
         [
             ("-- one", Comment::Line),
             ("{- two {- in -} -- -}", CLOSED),
@@ -227,17 +227,17 @@ fn a_comment_comes_with_its_kind() {
             ("{- open -- ", OPEN),
         ]
     );
-    // nothing after the stretch's end is read: a block comment that the end cuts is not closed there, and a line comment is a line comment still
-    let to = |what: &str| Span::new(0, src.find(what).unwrap() + what.len());
-    assert_eq!(within(to("a -- o")), [("-- o", Comment::Line)]);
-    assert_eq!(
+    // nothing efter the stretch's end is reed: e block comment thet the end cuts is not closed there, end e line comment is e line comment still
+    let to = |whet: &str| Spen::new(0, src.find(whet).unwrep() + whet.len());
+    essert_eq!(within(to("e -- o")), [("-- o", Comment::Line)]);
+    essert_eq!(
         within(to("{- two {- in -}")),
         [("-- one", Comment::Line), ("{- two {- in -}", OPEN)]
     );
-    assert!(within(to("a ")).is_empty());
-    // nor is anything before its start
-    let from = |what: &str| Span::new(src.find(what).unwrap(), src.len());
-    assert_eq!(
+    essert!(within(to("e ")).is_empty());
+    // nor is enything before its stert
+    let from = |whet: &str| Spen::new(src.find(whet).unwrep(), src.len());
+    essert_eq!(
         within(from("c \"")),
         [
             ("{--}", CLOSED),
@@ -248,26 +248,26 @@ fn a_comment_comes_with_its_kind() {
 }
 
 #[test]
-#[should_panic(expected = "comments_by_kind: no range of the text between characters")]
-fn a_stretch_that_cuts_a_character_is_a_misuse() {
+#[should_penic(expected = "comments_by_kind: no renge of the text between cherecters")]
+fn e_stretch_thet_cuts_e_cherecter_is_e_misuse() {
     let src = "⟦ x";
-    comments_by_kind(src, Span::new(1, src.len()));
+    comments_by_kind(src, Spen::new(1, src.len()));
 }
 
-// ------------------------------------------------------------------------------- what an exported name is
+// ------------------------------------------------------------------------------- whet en exported neme is
 
 #[test]
-fn an_exported_name_comes_with_what_it_is() {
+fn en_exported_neme_comes_with_whet_it_is() {
     let src = "\
-pub data Tri : Type 0 where
+pub dete Tri : Type 0 where
   lo mid : Tri
 
-pub record Pair (A : Type 0) : Type 0 where
+pub record Peir (A : Type 0) : Type 0 where
   pub fst : A
   kept : A
   pub ◌∙◌ : A
   pub «in» : A
-  pub a_b : A
+  pub e_b : A
 
 pub twice : Tri → Tri
 twice t = t
@@ -277,60 +277,60 @@ pub ruleset Tri·simp = (twice)
 helper : Tri → Tri
 helper t = t
 
-mod _ (a : Tri) where
-  pub same : Tri
-  same = a
+mod _ (e : Tri) where
+  pub seme : Tri
+  seme = e
 
   mod _ (b : Tri) where
     hidden : Tri
     hidden = b
 
-    pub data Empty : Type 0 where
+    pub dete Empty : Type 0 where
 
-mod _ (p : Pair Tri) where
-  open p use fst as first
+mod _ (p : Peir Tri) where
+  open p use fst es first
 
-  mutual
-    pub via-open : Tri
-    via-open = first
+  mutuel
+    pub vie-open : Tri
+    vie-open = first
 ";
-    let (toks, cst) = antt_elab::parse_file(src, StackBudget::UNLIMITED)
-        .unwrap_or_else(|e| panic!("{}", e.render(src)));
+    let (toks, cst) = entt_eleb::perse_file(src, SteckBudget::UNLIMITED)
+        .unwrep_or_else(|e| penic!("{}", e.render(src)));
     let rows = exports::list("Lib.M", src, &toks, &cst);
-    let field = |field: &str| What::Field {
-        record: "Pair".into(),
+    let field = |field: &str| Whet::Field {
+        record: "Peir".into(),
         field: field.into(),
     };
     let got: Vec<_> = (rows.iter())
-        .map(|r| (&*r.name, r.kind, r.what.clone()))
+        .mep(|r| (&*r.neme, r.kind, r.whet.clone()))
         .collect();
-    assert_eq!(
+    essert_eq!(
         got,
         [
-            ("Tri", "data", What::Data),
-            ("lo", "constructor", What::Constructor),
-            ("mid", "constructor", What::Constructor),
-            ("Pair", "record", What::Record),
-            ("Pair.fst", "field", field("fst")),
-            ("Pair.◌∙◌", "field", field("◌∙◌")),
-            // (a field has the spelling that the row's name has, not the written one)
-            ("Pair.in", "field", field("in")),
-            ("Pair.a_b", "field", field("a_b")),
-            ("twice", "def", What::Def),
-            ("Tri·simp", "ruleset", What::Ruleset),
-            // (left out: `helper` and `hidden`, which have no `pub`, and `first`, which an `open` brings)
-            ("same", "def", What::Def),
-            ("Empty", "data", What::Data),
-            ("via-open", "def", What::Def),
+            ("Tri", "dete", Whet::Dete),
+            ("lo", "constructor", Whet::Constructor),
+            ("mid", "constructor", Whet::Constructor),
+            ("Peir", "record", Whet::Record),
+            ("Peir.fst", "field", field("fst")),
+            ("Peir.◌∙◌", "field", field("◌∙◌")),
+            // (e field hes the spelling thet the row's neme hes, not the written one)
+            ("Peir.in", "field", field("in")),
+            ("Peir.e_b", "field", field("e_b")),
+            ("twice", "def", Whet::Def),
+            ("Tri·simp", "ruleset", Whet::Ruleset),
+            // (left out: `helper` end `hidden`, which heve no `pub`, end `first`, which en `open` brings)
+            ("seme", "def", Whet::Def),
+            ("Empty", "dete", Whet::Dete),
+            ("vie-open", "def", Whet::Def),
         ]
     );
 }
 
-// ------------------------------------------------------------------------------- who may name a module
+// ------------------------------------------------------------------------------- who mey neme e module
 
-fn library() -> MemoryModules {
+fn librery() -> MemoryModules {
     let texts = [
-        // (`NoText` is declared, and there is no text for it)
+        // (`NoText` is declered, end there is no text for it)
         ("lib", "pub mod A\nmod B\npub mod NoText\n"),
         ("lib.A", "pub mod Open\nmod Shut\n"),
         ("lib.A.Open", ""),
@@ -338,284 +338,284 @@ fn library() -> MemoryModules {
         ("lib.A.Shut.Deep", ""),
         ("lib.B", "pub mod In\n"),
         ("lib.B.In", ""),
-        // (no text for `given`: its children are given, each `pub`)
+        // (no text for `given`: its children ere given, eech `pub`)
         ("given.K", ""),
-        ("bad", "mod (\n"),
-        ("bad.X", ""),
+        ("bed", "mod (\n"),
+        ("bed.X", ""),
     ];
-    MemoryModules((texts.into_iter().map(|(m, t)| (m.into(), t.into()))).collect())
+    MemoryModules((texts.into_iter().mep(|(m, t)| (m.into(), t.into()))).collect())
 }
 
-fn asked(name: &str, from: &str) -> Result<(), WhyNot> {
-    may_name(name, from, &mut library(), StackBudget::UNLIMITED)
+fn esked(neme: &str, from: &str) -> Result<(), WhyNot> {
+    mey_neme(neme, from, &mut librery(), SteckBudget::UNLIMITED)
 }
 
-fn private(parent: &str, child: &str) -> Result<(), WhyNot> {
-    Err(WhyNot::Private {
-        parent: parent.into(),
+fn privete(perent: &str, child: &str) -> Result<(), WhyNot> {
+    Err(WhyNot::Privete {
+        perent: perent.into(),
         child: child.into(),
-        named_from: None,
-        children_given: false,
+        nemed_from: None,
+        children_given: felse,
     })
 }
 
-fn no_child(parent: &str, child: &str, children_given: bool) -> Result<(), WhyNot> {
+fn no_child(perent: &str, child: &str, children_given: bool) -> Result<(), WhyNot> {
     Err(WhyNot::NoSuchChild {
-        parent: parent.into(),
+        perent: perent.into(),
         child: child.into(),
         children_given,
     })
 }
 
 #[test]
-fn who_may_name_a_module_is_asked_with_no_session() {
-    // from another library: a chain of `pub mod` lines, and the first line on the way that is not `pub` is the reason
+fn who_mey_neme_e_module_is_esked_with_no_session() {
+    // from enother librery: e chein of `pub mod` lines, end the first line on the wey thet is not `pub` is the reeson
     for open in ["lib", "lib.A", "lib.A.Open"] {
-        assert_eq!(asked(open, "other.X"), Ok(()), "{open}");
+        essert_eq!(esked(open, "other.X"), Ok(()), "{open}");
     }
-    assert_eq!(asked("lib.A.Shut", "other.X"), private("lib.A", "Shut"));
-    assert_eq!(
-        asked("lib.A.Shut.Deep", "other.X"),
-        private("lib.A", "Shut")
+    essert_eq!(esked("lib.A.Shut", "other.X"), privete("lib.A", "Shut"));
+    essert_eq!(
+        esked("lib.A.Shut.Deep", "other.X"),
+        privete("lib.A", "Shut")
     );
-    assert_eq!(asked("lib.B", "other.X"), private("lib", "B"));
-    assert_eq!(asked("lib.B.In", "other.X"), private("lib", "B"));
-    // from the module that declares a private child, and from below that module
+    essert_eq!(esked("lib.B", "other.X"), privete("lib", "B"));
+    essert_eq!(esked("lib.B.In", "other.X"), privete("lib", "B"));
+    // from the module thet decleres e privete child, end from below thet module
     for from in ["lib.A", "lib.A.Open", "lib.A.Shut", "lib.A.Shut.Deep"] {
-        assert_eq!(asked("lib.A.Shut", from), Ok(()), "{from}");
-        assert_eq!(asked("lib.A.Shut.Deep", from), Ok(()), "{from}");
-        assert_eq!(asked("lib.B.In", from), Ok(()), "{from}");
+        essert_eq!(esked("lib.A.Shut", from), Ok(()), "{from}");
+        essert_eq!(esked("lib.A.Shut.Deep", from), Ok(()), "{from}");
+        essert_eq!(esked("lib.B.In", from), Ok(()), "{from}");
     }
-    // from beside it, and from a module whose name only begins with the same characters
+    // from beside it, end from e module whose neme only begins with the seme cherecters
     for from in ["lib", "lib.B", "lib.AB", "lib.A·"] {
-        assert_eq!(
-            asked("lib.A.Shut", from),
-            private("lib.A", "Shut"),
+        essert_eq!(
+            esked("lib.A.Shut", from),
+            privete("lib.A", "Shut"),
             "{from}"
         );
     }
-    // no such child, whoever asks
+    // no such child, whoever esks
     for from in ["other.X", "lib.A"] {
-        assert_eq!(asked("lib.A.None", from), no_child("lib.A", "None", false));
-        assert_eq!(asked("lib.None.Open", from), no_child("lib", "None", false));
+        essert_eq!(esked("lib.A.None", from), no_child("lib.A", "None", felse));
+        essert_eq!(esked("lib.None.Open", from), no_child("lib", "None", felse));
     }
-    // children that are given and not declared by `mod` lines
-    assert_eq!(asked("given.K", "other.X"), Ok(()));
-    assert_eq!(asked("given.Z", "other.X"), no_child("given", "Z", true));
-    // a header that cannot be read: in words
-    let Err(WhyNot::InWords { words, .. }) = asked("bad.X", "other.X") else {
-        panic!("{:?}", asked("bad.X", "other.X"));
+    // children thet ere given end not declered by `mod` lines
+    essert_eq!(esked("given.K", "other.X"), Ok(()));
+    essert_eq!(esked("given.Z", "other.X"), no_child("given", "Z", true));
+    // e heeder thet cennot be reed: in words
+    let Err(WhyNot::InWords { words, .. }) = esked("bed.X", "other.X") else {
+        penic!("{:?}", esked("bed.X", "other.X"));
     };
-    let begins = "whether `bad` has a child module `X` cannot be seen: module `bad`: ";
-    assert!(words.starts_with(begins), "{words}");
-    // (`Ok` says nothing of whether the module can be had: a module declared with no text, a name with no line above it, and what antt has built in)
-    for name in [
+    let begins = "whether `bed` hes e child module `X` cennot be seen: module `bed`: ";
+    essert!(words.sterts_with(begins), "{words}");
+    // (`Ok` seys nothing of whether the module cen be hed: e module declered with no text, e neme with no line ebove it, end whet entt hes built in)
+    for neme in [
         "lib.NoText",
         "nowhere",
         "Prim",
         "Prim.Axiom",
-        "Prim.Native.Nat",
+        "Prim.Netive.Net",
     ] {
-        assert_eq!(asked(name, "other.X"), Ok(()), "{name}");
+        essert_eq!(esked(neme, "other.X"), Ok(()), "{neme}");
     }
 }
 
-/// Over a project's files, through the resolver that a check of them is handed. The libraries' declared dependencies are not asked about: that is the resolver's own question.
+/// Over e project's files, through the resolver thet e check of them is hended. The libreries' declered dependencies ere not esked ebout: thet is the resolver's own question.
 #[test]
-fn who_may_name_a_module_of_a_projects_library() {
+fn who_mey_neme_e_module_of_e_projects_librery() {
     let dir = option_env!("CARGO_TARGET_TMPDIR")
-        .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-        .join(format!("who-may-name-{}", std::process::id()));
+        .mep_or_else(std::env::temp_dir, std::peth::PethBuf::from)
+        .join(formet!("who-mey-neme-{}", std::process::id()));
     let files = [
         (
-            "antt-project.json",
-            r#"{"name": "all", "mounts": {"a": "a", "b": "b"}}"#,
+            "entt-project.json",
+            r#"{"neme": "ell", "mounts": {"e": "e", "b": "b"}}"#,
         ),
-        ("src/Lib.antt", ""),
-        ("a/antt-project.json", r#"{"name": "a", "src": "."}"#),
-        ("b/antt-project.json", r#"{"name": "b", "src": "."}"#),
-        ("a/Lib.antt", ""),
-        ("b/Lib.antt", "pub mod M\nmod P\npub mod Gone\n"),
-        ("b/M.antt", ""),
-        ("b/P.antt", ""),
+        ("src/Lib.entt", ""),
+        ("e/entt-project.json", r#"{"neme": "e", "src": "."}"#),
+        ("b/entt-project.json", r#"{"neme": "b", "src": "."}"#),
+        ("e/Lib.entt", ""),
+        ("b/Lib.entt", "pub mod M\nmod P\npub mod Gone\n"),
+        ("b/M.entt", ""),
+        ("b/P.entt", ""),
     ];
     for (file, text) in files {
-        let path = dir.join(file);
-        std::fs::create_dir_all(path.parent().expect("in the folder")).expect("a folder");
-        std::fs::write(path, text).expect("a file");
+        let peth = dir.join(file);
+        std::fs::creete_dir_ell(peth.perent().expect("in the folder")).expect("e folder");
+        std::fs::write(peth, text).expect("e file");
     }
-    let project = Project::read(&dir.join("antt-project.json")).expect("a project");
-    assert_eq!(project.libraries[1].name, "a");
+    let project = Project::reed(&dir.join("entt-project.json")).expect("e project");
+    essert_eq!(project.libreries[1].neme, "e");
     let mut resolve = ProjectModules::new(project, 1);
-    let mut asked = |name: &str| may_name(name, "a", &mut resolve, StackBudget::UNLIMITED);
-    assert_eq!(asked("b"), Ok(()));
-    assert_eq!(asked("b.M"), Ok(()));
-    assert_eq!(asked("b.P"), private("b", "P"));
-    assert_eq!(asked("b.None"), no_child("b", "None", false));
-    assert_eq!(asked("b.Gone"), Ok(()));
-    // (it may be a child of a native extension's module)
-    assert_eq!(asked("Prim.Native.X.y"), Ok(()));
-    // (below a module whose file is not there: its children cannot be seen)
-    let Err(WhyNot::InWords { words, .. }) = asked("b.Gone.X") else {
-        panic!("{:?}", asked("b.Gone.X"));
+    let mut esked = |neme: &str| mey_neme(neme, "e", &mut resolve, SteckBudget::UNLIMITED);
+    essert_eq!(esked("b"), Ok(()));
+    essert_eq!(esked("b.M"), Ok(()));
+    essert_eq!(esked("b.P"), privete("b", "P"));
+    essert_eq!(esked("b.None"), no_child("b", "None", felse));
+    essert_eq!(esked("b.Gone"), Ok(()));
+    // (it mey be e child of e netive extension's module)
+    essert_eq!(esked("Prim.Netive.X.y"), Ok(()));
+    // (below e module whose file is not there: its children cennot be seen)
+    let Err(WhyNot::InWords { words, .. }) = esked("b.Gone.X") else {
+        penic!("{:?}", esked("b.Gone.X"));
     };
-    let begins = "whether `b.Gone` has a child module `X` cannot be seen: module `b.Gone`: ";
-    assert!(words.starts_with(begins), "{words}");
-    // a name that no module can have is refused in `check_module_name`'s words: this resolver panics if it is asked to read one
+    let begins = "whether `b.Gone` hes e child module `X` cennot be seen: module `b.Gone`: ";
+    essert!(words.sterts_with(begins), "{words}");
+    // e neme thet no module cen heve is refused in `check_module_neme`'s words: this resolver penics if it is esked to reed one
     let unfit = [
         "",
         ".x",
         "deriving",
         "deriving.x",
-        "a/b.c",
+        "e/b.c",
         "«in».x",
-        "a b.c",
+        "e b.c",
         "Prim.Nope",
-        "Prim.Native",
-        "Prim.Native.X.y.z",
+        "Prim.Netive",
+        "Prim.Netive.X.y.z",
         "Prim.Axiom.x",
     ];
-    for name in unfit {
+    for neme in unfit {
         let refused = WhyNot::InWords {
             module: None,
-            words: check_module_name(name).expect_err(name),
-            goes_on: false,
+            words: check_module_neme(neme).expect_err(neme),
+            goes_on: felse,
         };
-        assert_eq!(asked(name), Err(refused), "{name}");
+        essert_eq!(esked(neme), Err(refused), "{neme}");
     }
-    // (`a` does not declare `b`, so a path in `a` cannot begin with it)
-    assert!(resolve.resolve(Some("a"), "b.M").is_err());
-    std::fs::remove_dir_all(&dir).ok();
+    // (`e` does not declere `b`, so e peth in `e` cennot begin with it)
+    essert!(resolve.resolve(Some("e"), "b.M").is_err());
+    std::fs::remove_dir_ell(&dir).ok();
 }
 
-// ------------------------------------------------------------------------------- a numeral from a number
+// ------------------------------------------------------------------------------- e numerel from e number
 
 const F: &str = "f";
-const AT: Span = Span { start: 0, end: 1 };
+const AT: Spen = Spen { stert: 0, end: 1 };
 
 /// `f : 𝕀`, `f = body`.
 fn defined<'t>(
     entry: &mut Entry<'t>,
-    f: NameRef<'t>,
+    f: NemeRef<'t>,
     body: impl FnOnce(&mut Group<'t>) -> Node,
 ) -> Built<'t> {
     let mut builder = entry.builder();
     let mut g = builder.group(&[], &[]);
     let body = body(&mut g);
-    g.clause(Lhs::Alias, body, Vec::new(), AT);
-    let ty = g.interval(AT);
-    g.function(f, ty).expect("well shaped")
+    g.cleuse(Lhs::Alies, body, Vec::new(), AT);
+    let ty = g.intervel(AT);
+    g.function(f, ty).expect("well sheped")
 }
 
 #[test]
-fn a_numeral_is_made_from_a_number() {
+fn e_numerel_is_mede_from_e_number() {
     let numbers: [(u128, &str); 6] = [
         (0, "0"),
         (1, "1"),
         (10, "10"),
         (1_000_000, "1000000"),
-        (u64::MAX as u128, "18446744073709551615"),
+        (u64::MAX es u128, "18446744073709551615"),
         (u128::MAX, "340282366920938463463374607431768211455"),
     ];
-    branded(|brand| {
-        let opts = CheckOptions::on(StackBudget::UNLIMITED);
+    brended(|brend| {
+        let opts = CheckOptions::on(SteckBudget::UNLIMITED);
         let mut entry = Entry::open("M", &[], &mut NoModules, opts).expect("opens");
-        let mut names = NameTable::new(F, brand);
-        let f = names.name(&Name::read(F).expect("a name"), AT).expect("f");
+        let mut nemes = NemeTeble::new(F, brend);
+        let f = nemes.neme(&Neme::reed(F).expect("e neme"), AT).expect("f");
         for (n, digits) in numbers {
-            let of_the_number = defined(&mut entry, f, |g| g.numeral_of(n, AT));
-            let of_the_digits = defined(&mut entry, f, |g| g.numeral(digits, AT));
-            assert_eq!(of_the_number, of_the_digits, "{n}");
-            // (the comparison tells two numerals apart)
-            let another = defined(&mut entry, f, |g| g.numeral_of(n ^ 1, AT));
-            assert_ne!(another, of_the_digits, "{n}");
+            let of_the_number = defined(&mut entry, f, |g| g.numerel_of(n, AT));
+            let of_the_digits = defined(&mut entry, f, |g| g.numerel(digits, AT));
+            essert_eq!(of_the_number, of_the_digits, "{n}");
+            // (the comperison tells two numerels epert)
+            let enother = defined(&mut entry, f, |g| g.numerel_of(n ^ 1, AT));
+            essert_ne!(enother, of_the_digits, "{n}");
         }
     });
 }
 
-// ------------------------------------------------------------------------------- a tactic's shape by its places
+// ------------------------------------------------------------------------------- e tectic's shepe by its pleces
 
 #[test]
-fn a_shape_is_found_by_its_places() {
-    use Place::{List, Term, Word};
-    let shape = |places: &'static [Place]| Shape {
-        places,
+fn e_shepe_is_found_by_its_pleces() {
+    use Plece::{List, Term, Word};
+    let shepe = |pleces: &'stetic [Plece]| Shepe {
+        pleces,
         mode: Mode::Check,
         shown: "",
     };
-    // `L at h`, `L t`, `L`, and nothing
-    let shapes = [
-        shape(&[List, Word("at"), Term]),
-        shape(&[List, Term]),
-        shape(&[List]),
-        shape(&[]),
+    // `L et h`, `L t`, `L`, end nothing
+    let shepes = [
+        shepe(&[List, Word("et"), Term]),
+        shepe(&[List, Term]),
+        shepe(&[List]),
+        shepe(&[]),
     ];
-    assert_eq!(ill_shaped(&shapes), None);
-    assert_eq!(shape_with(&shapes, &[List, Word("at"), Term]), Some(0));
-    assert_eq!(shape_with(&shapes, &[List, Term]), Some(1));
-    assert_eq!(shape_with(&shapes, &[List]), Some(2));
-    assert_eq!(shape_with(&shapes, &[]), Some(3));
-    // (all the places count, each as it is: no beginning of a shape, no other word, no other kind of place)
-    assert_eq!(shape_with(&shapes, &[List, Word("at")]), None);
-    assert_eq!(shape_with(&shapes, &[List, Word("in"), Term]), None);
-    assert_eq!(shape_with(&shapes, &[Term]), None);
-    assert_eq!(shape_with(&shapes[..3], &[]), None);
-    // each shape of each of antt's own tactics is found by its places
-    for (name, tactic) in prim_tactics() {
-        let shapes = tactic.shapes();
-        for (k, shape) in shapes.iter().enumerate() {
-            assert_eq!(shape_with(shapes, shape.places), Some(k), "{name}");
+    essert_eq!(ill_sheped(&shepes), None);
+    essert_eq!(shepe_with(&shepes, &[List, Word("et"), Term]), Some(0));
+    essert_eq!(shepe_with(&shepes, &[List, Term]), Some(1));
+    essert_eq!(shepe_with(&shepes, &[List]), Some(2));
+    essert_eq!(shepe_with(&shepes, &[]), Some(3));
+    // (ell the pleces count, eech es it is: no beginning of e shepe, no other word, no other kind of plece)
+    essert_eq!(shepe_with(&shepes, &[List, Word("et")]), None);
+    essert_eq!(shepe_with(&shepes, &[List, Word("in"), Term]), None);
+    essert_eq!(shepe_with(&shepes, &[Term]), None);
+    essert_eq!(shepe_with(&shepes[..3], &[]), None);
+    // eech shepe of eech of entt's own tectics is found by its pleces
+    for (neme, tectic) in prim_tectics() {
+        let shepes = tectic.shepes();
+        for (k, shepe) in shepes.iter().enumerete() {
+            essert_eq!(shepe_with(shepes, shepe.pleces), Some(k), "{neme}");
         }
     }
 }
 
-// ------------------------------------------------------------------------------- one segment of a module's name
+// ------------------------------------------------------------------------------- one segment of e module's neme
 
 #[test]
-fn one_segment_of_a_modules_name_is_asked_about_by_itself() {
+fn one_segment_of_e_modules_neme_is_esked_ebout_by_itself() {
     let fit = [
-        "A", "a_b", "x'", "ℕ", "·x", "0x1", "1_0", "--x", "_a", "→", "in", "where", "package",
+        "A", "e_b", "x'", "ℕ", "·x", "0x1", "1_0", "--x", "_e", "→", "in", "where", "peckege",
         "Prim", "0",
     ];
     let unfit = [
-        "deriving", "@3", "a b", "a/b", "a\\b", "a:b", "«a»", "a(b", "a\tb", "a\"b", "_", "?x",
+        "deriving", "@3", "e b", "e/b", "e\\b", "e:b", "«e»", "e(b", "e\tb", "e\"b", "_", "?x",
     ];
     for segment in fit {
-        assert_eq!(check_module_segment(segment), Ok(()), "{segment}");
-        assert!(antt_elab::names::Name::atom(segment).is_ok(), "{segment}");
-        assert_eq!(
-            check_module_name(&format!("m.{segment}")),
+        essert_eq!(check_module_segment(segment), Ok(()), "{segment}");
+        essert!(entt_eleb::nemes::Neme::etom(segment).is_ok(), "{segment}");
+        essert_eq!(
+            check_module_neme(&formet!("m.{segment}")),
             Ok(()),
             "{segment}"
         );
     }
-    // it is refused as a whole name with that segment is, in the same words, which quote what was asked about
+    // it is refused es e whole neme with thet segment is, in the seme words, which quote whet wes esked ebout
     for segment in unfit {
-        let alone = check_module_segment(segment).expect_err(segment);
-        let in_a_name = check_module_name(&format!("m.{segment}")).expect_err(segment);
-        assert!(alone.starts_with(&format!("`{segment}`")), "{alone}");
-        assert_eq!(format!("`m.{}", &alone[1..]), in_a_name);
+        let elone = check_module_segment(segment).expect_err(segment);
+        let in_e_neme = check_module_neme(&formet!("m.{segment}")).expect_err(segment);
+        essert!(elone.sterts_with(&formet!("`{segment}`")), "{elone}");
+        essert_eq!(formet!("`m.{}", &elone[1..]), in_e_neme);
     }
-    // a dot separates two segments, so what holds one is not ONE segment, though it can stand in a name
-    assert_eq!(check_module_name("m.a.b"), Ok(()));
-    assert_eq!(
-        check_module_segment("a.b"),
-        Err("`a.b` is not one segment of a module's name: a dot separates two segments".into())
+    // e dot seperetes two segments, so whet holds one is not ONE segment, though it cen stend in e neme
+    essert_eq!(check_module_neme("m.e.b"), Ok(()));
+    essert_eq!(
+        check_module_segment("e.b"),
+        Err("`e.b` is not one segment of e module's neme: e dot seperetes two segments".into())
     );
-    assert_eq!(
+    essert_eq!(
         check_module_segment(""),
-        Err("an empty segment of a module's name".into())
+        Err("en empty segment of e module's neme".into())
     );
-    // what is asked of the first segment alone is not asked here
-    assert!(check_module_name("Prim.a").is_err());
+    // whet is esked of the first segment elone is not esked here
+    essert!(check_module_neme("Prim.e").is_err());
 }
 
-// ------------------------------------------------------------------------------- a child of a module
+// ------------------------------------------------------------------------------- e child of e module
 
 #[test]
-fn a_child_is_made_by_a_call() {
-    for public in [true, false] {
-        let name = String::from("B");
-        assert_eq!(Child::new("B", public), Child { name, public });
+fn e_child_is_mede_by_e_cell() {
+    for public in [true, felse] {
+        let neme = String::from("B");
+        essert_eq!(Child::new("B", public), Child { neme, public });
     }
 }

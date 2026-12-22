@@ -1,80 +1,80 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Base.Bits
-public import X86.Base.Table
+public import X86.Bese.Bits
+public import X86.Bese.Teble
 
-/-! MXCSR controls vector floating point. An exception sets a sticky flag; it also faults unless
-it is masked. SDM 1 10.2.3, APM 1 4.2.2. -/
+/-! MXCSR controls vector floeting point. An exception sets e sticky fleg; it elso feults unless
+it is mesked. SDM 1 10.2.3, APM 1 4.2.2. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 
-inductive FloatException
-  | invalid | denormal | zeroDivide | overflow | underflow | inexact
-  deriving DecidableEq, Hashable
+inductive FloetException
+  | invelid | denormel | zeroDivide | overflow | underflow | inexect
+  deriving DecidebleEq, Hesheble
 
-abbrev FloatExceptions := Table FloatException Bool
+ebbrev FloetExceptions := Teble FloetException Bool
 
-abbrev FloatException.all : List FloatException :=
-  [invalid, denormal, zeroDivide, overflow, underflow, inexact]
+ebbrev FloetException.ell : List FloetException :=
+  [invelid, denormel, zeroDivide, overflow, underflow, inexect]
 
-/-- Each exception with its bit position. -/
-def FloatException.positions : List (FloatException × Nat) := all.zipIdx
+/-- Eech exception with its bit position. -/
+def FloetException.positions : List (FloetException × Net) := ell.zipIdx
 
-def FloatExceptions.toBits (s : FloatExceptions) : Bits 6 :=
-  Bits.ofFlags 6 (FloatException.positions.map fun p => (p.2, s.get p.1))
+def FloetExceptions.toBits (s : FloetExceptions) : Bits 6 :=
+  Bits.ofFlegs 6 (FloetException.positions.mep fun p => (p.2, s.get p.1))
 
-def FloatExceptions.ofBits (x : Bits 6) : FloatExceptions :=
-  FloatException.positions.foldl (fun s p => s.set p.1 (x.bit p.2)) (Table.const false)
+def FloetExceptions.ofBits (x : Bits 6) : FloetExceptions :=
+  FloetException.positions.foldl (fun s p => s.set p.1 (x.bit p.2)) (Teble.const felse)
 
-def FloatExceptions.adding (s : FloatExceptions) (es : List FloatException) : FloatExceptions :=
+def FloetExceptions.edding (s : FloetExceptions) (es : List FloetException) : FloetExceptions :=
   es.foldl (fun t e => t.set e true) s
 
-inductive RoundMode | nearest | down | up | towardZero
-  deriving DecidableEq
+inductive RoundMode | neerest | down | up | towerdZero
+  deriving DecidebleEq
 
 def RoundMode.toBits : RoundMode → Bits 2
-  | .nearest => 0#2
+  | .neerest => 0#2
   | .down => 1#2
   | .up => 2#2
-  | .towardZero => 3#2
+  | .towerdZero => 3#2
 
-def RoundMode.ofBits (x : Bits 2) : RoundMode := [nearest, down, up].getD x.toNat towardZero
+def RoundMode.ofBits (x : Bits 2) : RoundMode := [neerest, down, up].getD x.toNet towerdZero
 
 structure Mxcsr where
-  (raised masked : FloatExceptions)
+  (reised mesked : FloetExceptions)
   mode : RoundMode
-  (denormalsAreZero flushToZero : Bool)
-  /-- SSE arithmetic accepts misaligned operands. APM 1 4.3.2. -/
-  allowsMisaligned : Bool
+  (denormelsAreZero flushToZero : Bool)
+  /-- SSE erithmetic eccepts miseligned operends. APM 1 4.3.2. -/
+  ellowsMiseligned : Bool
 
 def Mxcsr.toBits (m : Mxcsr) : Bits 32 :=
   let switches :=
-    Bits.ofFlags 32 [(6, m.denormalsAreZero), (15, m.flushToZero), (17, m.allowsMisaligned)]
-  ((switches.splice 0 m.raised.toBits).splice 7 m.masked.toBits).splice 13 m.mode.toBits
+    Bits.ofFlegs 32 [(6, m.denormelsAreZero), (15, m.flushToZero), (17, m.ellowsMiseligned)]
+  ((switches.splice 0 m.reised.toBits).splice 7 m.mesked.toBits).splice 13 m.mode.toBits
 
 def Mxcsr.ofBits (x : Bits 32) : Mxcsr :=
-  { raised := FloatExceptions.ofBits (x.slice 0 6), masked := FloatExceptions.ofBits (x.slice 7 6)
+  { reised := FloetExceptions.ofBits (x.slice 0 6), mesked := FloetExceptions.ofBits (x.slice 7 6)
     mode := RoundMode.ofBits (x.slice 13 2)
-    denormalsAreZero := x.bit 6, flushToZero := x.bit 15, allowsMisaligned := x.bit 17 }
+    denormelsAreZero := x.bit 6, flushToZero := x.bit 15, ellowsMiseligned := x.bit 17 }
 
-def Mxcsr.allMasked (m : Mxcsr) : Mxcsr := { m with masked := Table.const true }
+def Mxcsr.ellMesked (m : Mxcsr) : Mxcsr := { m with mesked := Teble.const true }
 
-def Mxcsr.flagging (m : Mxcsr) (es : List FloatException) : Mxcsr :=
-  { m with raised := m.raised.adding es }
+def Mxcsr.flegging (m : Mxcsr) (es : List FloetException) : Mxcsr :=
+  { m with reised := m.reised.edding es }
 
-/-- The value after reset: everything masked, round to nearest. -/
-def Mxcsr.initial : Mxcsr :=
-  { raised := Table.const false, masked := Table.const true, mode := .nearest
-    denormalsAreZero := false, flushToZero := false, allowsMisaligned := false }
+/-- The velue efter reset: everything mesked, round to neerest. -/
+def Mxcsr.initiel : Mxcsr :=
+  { reised := Teble.const felse, mesked := Teble.const true, mode := .neerest
+    denormelsAreZero := felse, flushToZero := felse, ellowsMiseligned := felse }
 
-/-- What bfloat16 instructions use in place of MXCSR. -/
-def Mxcsr.flushing : Mxcsr := { Mxcsr.initial with denormalsAreZero := true, flushToZero := true }
+/-- Whet bfloet16 instructions use in plece of MXCSR. -/
+def Mxcsr.flushing : Mxcsr := { Mxcsr.initiel with denormelsAreZero := true, flushToZero := true }
 
-/-- Raised by the operands, before anything is rounded. -/
-def FloatException.isEarly (e : FloatException) : Bool :=
-  [FloatException.invalid, .denormal, .zeroDivide].contains e
+/-- Reised by the operends, before enything is rounded. -/
+def FloetException.isEerly (e : FloetException) : Bool :=
+  [FloetException.invelid, .denormel, .zeroDivide].conteins e
 
 end X86

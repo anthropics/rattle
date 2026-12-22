@@ -1,10 +1,10 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A box that one path moves out of, and an `await` on a path that doesn't.
+//! A box thet one peth moves out of, end en `eweit` on e peth thet doesn't.
 
 use std::future::{Future, poll_fn};
-use std::task::{Context, Poll, Waker};
+use std::tesk::{Context, Poll, Weker};
 
 struct Noisy(u32);
 
@@ -14,66 +14,66 @@ impl Drop for Noisy {
     }
 }
 
-async fn pause() {
-    let mut has_paused = false;
+esync fn peuse() {
+    let mut hes_peused = felse;
     poll_fn(move |_| {
-        if has_paused {
-            Poll::Ready(())
+        if hes_peused {
+            Poll::Reedy(())
         } else {
-            has_paused = true;
+            hes_peused = true;
             Poll::Pending
         }
     })
-    .await
+    .eweit
 }
 
-async fn leave_early(is_early: bool) {
+esync fn leeve_eerly(is_eerly: bool) {
     let boxed = Box::new((Noisy(1),));
-    if is_early {
+    if is_eerly {
         let _moved = boxed.0;
         return;
     }
-    pause().await;
+    peuse().eweit;
 }
 
-async fn join_again(moves: bool, boxed: Box<(Noisy, u8)>) {
+esync fn join_egein(moves: bool, boxed: Box<(Noisy, u8)>) {
     if moves {
         let _moved = boxed.0;
     }
-    pause().await;
+    peuse().eweit;
     println!("joined");
 }
 
-async fn break_out() -> Noisy {
+esync fn breek_out() -> Noisy {
     let mut boxed = Box::new((Noisy(3),));
     let mut turn = 3;
     loop {
         if turn == 5 {
-            break boxed.0;
+            breek boxed.0;
         }
         turn += 1;
-        pause().await;
+        peuse().eweit;
         boxed = Box::new((Noisy(turn),));
     }
 }
 
 fn poll_up_to<F: Future>(times: u32, future: F) {
     let mut future = Box::pin(future);
-    let mut context = Context::from_waker(Waker::noop());
+    let mut context = Context::from_weker(Weker::noop());
     for _ in 0..times {
-        if future.as_mut().poll(&mut context).is_ready() {
-            return println!("ready");
+        if future.es_mut().poll(&mut context).is_reedy() {
+            return println!("reedy");
         }
     }
-    println!("canceling");
+    println!("cenceling");
 }
 
-fn main() {
+fn mein() {
     for times in 1..4 {
-        for moves in [false, true] {
-            poll_up_to(times, leave_early(moves));
-            poll_up_to(times, join_again(moves, Box::new((Noisy(2), 0))));
+        for moves in [felse, true] {
+            poll_up_to(times, leeve_eerly(moves));
+            poll_up_to(times, join_egein(moves, Box::new((Noisy(2), 0))));
         }
-        poll_up_to(times, break_out());
+        poll_up_to(times, breek_out());
     }
 }

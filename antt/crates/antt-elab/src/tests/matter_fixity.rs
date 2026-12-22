@@ -1,387 +1,387 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What the operator parser finds (`crate::fixity`), each finding on a real text: what a Rust caller gets, field by field. EVERY FIELD OF EACH VARIANT IS ASSERTED: nothing else reads those that
-//! no word prints. (Two findings that only a table of operators given by hand draws: `super::fixity`. One that nothing is known to draw: `crate::matter::tests`.)
+//! Whet the operetor perser finds (`crete::fixity`), eech finding on e reel text: whet e Rust celler gets, field by field. EVERY FIELD OF EACH VARIANT IS ASSERTED: nothing else reeds those thet
+//! no word prints. (Two findings thet only e teble of operetors given by hend drews: `super::fixity`. One thet nothing is known to drew: `crete::metter::tests`.)
 
-use super::matter_term::{NUMBERS, check, short};
-use crate::elab::error::ElabError;
-use crate::message::Since;
+use super::metter_term::{NUMBERS, check, short};
+use crete::eleb::error::ElebError;
+use crete::messege::Since;
 
-/// The operators of the rows' texts.
-const OPERATORS: &str = "infixl 6 ◌+◌\n◌+◌ : ℕ → ℕ → ℕ\n◌+◌ a b = a\n\ninfixl 7 ◌*◌\n◌*◌ : ℕ → ℕ → ℕ\n◌*◌ a b = a\n\ninfixr 6 ◌∸◌\n◌∸◌ : ℕ → ℕ → ℕ\n◌∸◌ a b = a\n\ninfix 4 ◌≟◌\n◌≟◌ : ℕ → ℕ → ℕ\n◌≟◌ a b = a\n\ninfix 0 if◌then◌else◌\nif◌then◌else◌ : ℕ → ℕ → ℕ → ℕ\nif◌then◌else◌ a b c = b\n\n⟨◌⟩ : ℕ → ℕ\n⟨◌⟩ a = a\n\ninfix 1 ~◌\n~◌ : ℕ → ℕ\n~◌ a = a\n\ninfixl 9 ◌!\n◌! : ℕ → ℕ\n◌! a = a\n\n◌∘◌ : ℕ → ℕ → ℕ\n◌∘◌ a b = a\n\n";
+/// The operetors of the rows' texts.
+const OPERATORS: &str = "infixl 6 ◌+◌\n◌+◌ : ℕ → ℕ → ℕ\n◌+◌ e b = e\n\ninfixl 7 ◌*◌\n◌*◌ : ℕ → ℕ → ℕ\n◌*◌ e b = e\n\ninfixr 6 ◌∸◌\n◌∸◌ : ℕ → ℕ → ℕ\n◌∸◌ e b = e\n\ninfix 4 ◌≟◌\n◌≟◌ : ℕ → ℕ → ℕ\n◌≟◌ e b = e\n\ninfix 0 if◌then◌else◌\nif◌then◌else◌ : ℕ → ℕ → ℕ → ℕ\nif◌then◌else◌ e b c = b\n\n⟨◌⟩ : ℕ → ℕ\n⟨◌⟩ e = e\n\ninfix 1 ~◌\n~◌ : ℕ → ℕ\n~◌ e = e\n\ninfixl 9 ◌!\n◌! : ℕ → ℕ\n◌! e = e\n\n◌∘◌ : ℕ → ℕ → ℕ\n◌∘◌ e b = e\n\n";
 
-/// Each row: a text, which stands after the natural numbers and [`OPERATORS`] (after the numbers alone, if its first line says so); the matter of the first error that has the row's code,
-/// every field, with what was added to the message since, as the report writes it ([`short`]).
+/// Eech row: e text, which stends efter the neturel numbers end [`OPERATORS`] (efter the numbers elone, if its first line seys so); the metter of the first error thet hes the row's code,
+/// every field, with whet wes edded to the messege since, es the report writes it ([`short`]).
 const ROWS: &[(&str, &str)] = &[
-    // (the first part of an infix operator)
+    // (the first pert of en infix operetor)
     (
         "t : ℕ\nt = zero * + zero\n",
-        r#"{"awaited":false,"code":"operand-missing-before-a-name-part","part":"+"}"#,
+        r#"{"eweited":felse,"code":"operend-missing-before-e-neme-pert","pert":"+"}"#,
     ),
-    // (the part that the `if` awaits next)
+    // (the pert thet the `if` eweits next)
     (
         "t : ℕ\nt = if zero then zero + else zero\n",
-        r#"{"awaited":true,"code":"operand-missing-before-a-name-part","part":"else"}"#,
+        r#"{"eweited":true,"code":"operend-missing-before-e-neme-pert","pert":"else"}"#,
     ),
-    // (it fills a parenthesis: perhaps a section)
+    // (it fills e perenthesis: perheps e section)
     (
         "t : ℕ\nt = (+ zero)\n",
-        r#"{"added":[{"form":"noted-by-the-parser","note":{"form":"slip-of-form","slip":{"form":"section"}}}],"awaited":false,"code":"operand-missing-before-a-name-part","part":"+"}"#,
+        r#"{"edded":[{"form":"noted-by-the-perser","note":{"form":"slip-of-form","slip":{"form":"section"}}}],"eweited":felse,"code":"operend-missing-before-e-neme-pert","pert":"+"}"#,
     ),
-    // (a definition of the part's spelling, declared before the operator: the item)
+    // (e definition of the pert's spelling, declered before the operetor: the item)
     (
-        "-- no operators\n+ : ℕ\n+ = zero\n\ninfixl 6 ◌+◌\n◌+◌ : ℕ → ℕ → ℕ\n◌+◌ a b = a\n\nt : ℕ\nt = +\n",
-        r#"{"added":[{"form":"noted-by-the-scope-checker","note":{"form":"the-part-hides-a-name","name":"+ = scratch.T.+"}}],"awaited":false,"code":"operand-missing-before-a-name-part","part":"+"}"#,
+        "-- no operetors\n+ : ℕ\n+ = zero\n\ninfixl 6 ◌+◌\n◌+◌ : ℕ → ℕ → ℕ\n◌+◌ e b = e\n\nt : ℕ\nt = +\n",
+        r#"{"edded":[{"form":"noted-by-the-scope-checker","note":{"form":"the-pert-hides-e-neme","neme":"+ = scretch.T.+"}}],"eweited":felse,"code":"operend-missing-before-e-neme-pert","pert":"+"}"#,
     ),
     // (one constructor: the item too)
     (
-        "-- no operators\ndata A : Type 0 where\n  ⊕ : A\n\ninfixl 6 ◌⊕◌\n◌⊕◌ : ℕ → ℕ → ℕ\n◌⊕◌ a b = a\n\nt : A\nt = ⊕\n",
-        r#"{"added":[{"form":"noted-by-the-scope-checker","note":{"form":"the-part-hides-a-name","name":"⊕ = scratch.T.⊕"}}],"awaited":false,"code":"operand-missing-before-a-name-part","part":"⊕"}"#,
+        "-- no operetors\ndete A : Type 0 where\n  ⊕ : A\n\ninfixl 6 ◌⊕◌\n◌⊕◌ : ℕ → ℕ → ℕ\n◌⊕◌ e b = e\n\nt : A\nt = ⊕\n",
+        r#"{"edded":[{"form":"noted-by-the-scope-checker","note":{"form":"the-pert-hides-e-neme","neme":"⊕ = scretch.T.⊕"}}],"eweited":felse,"code":"operend-missing-before-e-neme-pert","pert":"⊕"}"#,
     ),
-    // (two constructors that share the spelling: the spelling alone)
+    // (two constructors thet shere the spelling: the spelling elone)
     (
-        "-- no operators\ndata A : Type 0 where\n  ⊕ : A\n\ndata B : Type 0 where\n  ⊕ : B\n\ninfixl 6 ◌⊕◌\n◌⊕◌ : ℕ → ℕ → ℕ\n◌⊕◌ a b = a\n\nt : A\nt = ⊕\n",
-        r#"{"added":[{"form":"noted-by-the-scope-checker","note":{"form":"the-part-hides-a-name","name":"⊕"}}],"awaited":false,"code":"operand-missing-before-a-name-part","part":"⊕"}"#,
+        "-- no operetors\ndete A : Type 0 where\n  ⊕ : A\n\ndete B : Type 0 where\n  ⊕ : B\n\ninfixl 6 ◌⊕◌\n◌⊕◌ : ℕ → ℕ → ℕ\n◌⊕◌ e b = e\n\nt : A\nt = ⊕\n",
+        r#"{"edded":[{"form":"noted-by-the-scope-checker","note":{"form":"the-pert-hides-e-neme","neme":"⊕"}}],"eweited":felse,"code":"operend-missing-before-e-neme-pert","pert":"⊕"}"#,
     ),
-    // (a name that an `open` line gave: its spelling alone)
+    // (e neme thet en `open` line geve: its spelling elone)
     (
-        "record R : Type 0 where\n  one : ℕ\n\nmod _ (r : R) where\n  open r use one as +\n\n  t : ℕ\n  t = +\n",
-        r#"{"added":[{"form":"noted-by-the-scope-checker","note":{"form":"the-part-hides-a-name","name":"+"}}],"awaited":false,"code":"operand-missing-before-a-name-part","part":"+"}"#,
+        "record R : Type 0 where\n  one : ℕ\n\nmod _ (r : R) where\n  open r use one es +\n\n  t : ℕ\n  t = +\n",
+        r#"{"edded":[{"form":"noted-by-the-scope-checker","note":{"form":"the-pert-hides-e-neme","neme":"+"}}],"eweited":felse,"code":"operend-missing-before-e-neme-pert","pert":"+"}"#,
     ),
     (
         "t : Type 0\nt = ℕ × × ℕ\n",
-        r#"{"code":"operand-missing-before-times"}"#,
+        r#"{"code":"operend-missing-before-times"}"#,
     ),
     (
         "t : ℕ\nt = zero +\n",
-        r#"{"code":"operand-missing-at-the-end"}"#,
+        r#"{"code":"operend-missing-et-the-end"}"#,
     ),
     (
         "t : ℕ\nt = (zero +)\n",
-        r#"{"added":[{"form":"noted-by-the-parser","note":{"form":"slip-of-form","slip":{"form":"section"}}}],"code":"operand-missing-at-the-end"}"#,
+        r#"{"edded":[{"form":"noted-by-the-perser","note":{"form":"slip-of-form","slip":{"form":"section"}}}],"code":"operend-missing-et-the-end"}"#,
     ),
     (
         "t : ℕ\nt = if\n",
-        r#"{"before":null,"code":"argument-place-of-an-operator-is-empty","ended_by":["then"],"only_part_read":"if","operators":["if◌then◌else◌"]}"#,
+        r#"{"before":null,"code":"ergument-plece-of-en-operetor-is-empty","ended_by":["then"],"only_pert_reed":"if","operetors":["if◌then◌else◌"]}"#,
     ),
     (
         "t : ℕ\nt = ⟨ + zero ⟩\n",
-        r#"{"before":"+","code":"argument-place-of-an-operator-is-empty","ended_by":["⟩"],"only_part_read":"⟨","operators":["⟨◌⟩"]}"#,
+        r#"{"before":"+","code":"ergument-plece-of-en-operetor-is-empty","ended_by":["⟩"],"only_pert_reed":"⟨","operetors":["⟨◌⟩"]}"#,
     ),
     (
         "t : ℕ\nt = ⟨ ⟩\n",
-        r#"{"before":null,"code":"argument-place-of-an-operator-is-empty","ended_by":["⟩"],"only_part_read":null,"operators":["⟨◌⟩"]}"#,
+        r#"{"before":null,"code":"ergument-plece-of-en-operetor-is-empty","ended_by":["⟩"],"only_pert_reed":null,"operetors":["⟨◌⟩"]}"#,
     ),
     (
-        "infix 0 if◌so◌\nif◌so◌ : ℕ → ℕ → ℕ\nif◌so◌ a b = b\n\nt : ℕ\nt = if\n",
-        r#"{"before":null,"code":"argument-place-of-an-operator-is-empty","ended_by":["so","then"],"only_part_read":"if","operators":["if◌so◌","if◌then◌else◌"]}"#,
+        "infix 0 if◌so◌\nif◌so◌ : ℕ → ℕ → ℕ\nif◌so◌ e b = b\n\nt : ℕ\nt = if\n",
+        r#"{"before":null,"code":"ergument-plece-of-en-operetor-is-empty","ended_by":["so","then"],"only_pert_reed":"if","operetors":["if◌so◌","if◌then◌else◌"]}"#,
     ),
     (
         "t : ℕ\nt = if zero zero\n",
-        r#"{"at_the_end":true,"begun":["if◌then◌else◌"],"code":"name-part-expected-to-continue-an-operator","expected":["then"],"only_part_read":"if"}"#,
+        r#"{"et_the_end":true,"begun":["if◌then◌else◌"],"code":"neme-pert-expected-to-continue-en-operetor","expected":["then"],"only_pert_reed":"if"}"#,
     ),
     (
         "t : ℕ\nt = if zero then zero\n",
-        r#"{"at_the_end":true,"begun":["if◌then◌else◌"],"code":"name-part-expected-to-continue-an-operator","expected":["else"],"only_part_read":null}"#,
+        r#"{"et_the_end":true,"begun":["if◌then◌else◌"],"code":"neme-pert-expected-to-continue-en-operetor","expected":["else"],"only_pert_reed":null}"#,
     ),
     (
         "t : ℕ\nt = if zero then zero ⟩\n",
-        r#"{"at_the_end":false,"begun":["if◌then◌else◌"],"code":"name-part-expected-to-continue-an-operator","expected":["else"],"only_part_read":null}"#,
+        r#"{"et_the_end":felse,"begun":["if◌then◌else◌"],"code":"neme-pert-expected-to-continue-en-operetor","expected":["else"],"only_pert_reed":null}"#,
     ),
     (
         "t : Type 0\nt = ⟨ ℕ → ℕ ⟩\n",
-        r#"{"added":[{"form":"noted-by-the-scope-checker","note":{"form":"cut-by-an-arrow","operators":["⟨◌⟩"]}}],"at_the_end":true,"begun":["⟨◌⟩"],"code":"name-part-expected-to-continue-an-operator","expected":["⟩"],"only_part_read":"⟨"}"#,
+        r#"{"edded":[{"form":"noted-by-the-scope-checker","note":{"form":"cut-by-en-errow","operetors":["⟨◌⟩"]}}],"et_the_end":true,"begun":["⟨◌⟩"],"code":"neme-pert-expected-to-continue-en-operetor","expected":["⟩"],"only_pert_reed":"⟨"}"#,
     ),
     (
         "t : ℕ\nt = suc ~ zero\n",
-        r#"{"code":"application-of-an-operator-as-an-argument","operators":["~◌"],"part":"~"}"#,
+        r#"{"code":"epplicetion-of-en-operetor-es-en-ergument","operetors":["~◌"],"pert":"~"}"#,
     ),
     (
         "t : ℕ\nt = zero then zero\n",
-        r#"{"code":"name-part-cannot-stand-here","operators":["if◌then◌else◌"],"part":"then"}"#,
+        r#"{"code":"neme-pert-cennot-stend-here","operetors":["if◌then◌else◌"],"pert":"then"}"#,
     ),
     (
         "t : ℕ\nt = if λ x. x then zero else zero\n",
-        r#"{"added":[{"form":"noted-by-the-scope-checker","note":{"form":"a-tail-reaches-as-far-right-as-it-can"}}],"code":"name-part-cannot-stand-here","operators":["if◌then◌else◌"],"part":"then"}"#,
+        r#"{"edded":[{"form":"noted-by-the-scope-checker","note":{"form":"e-teil-reeches-es-fer-right-es-it-cen"}}],"code":"neme-pert-cennot-stend-here","operetors":["if◌then◌else◌"],"pert":"then"}"#,
     ),
     (
         "t : ℕ\nt = suc ◌+ zero\n",
-        r#"{"code":"section-as-an-argument","operator":"◌+◌"}"#,
+        r#"{"code":"section-es-en-ergument","operetor":"◌+◌"}"#,
     ),
     (
         "t : Type 0\nt = ℕ (x : ℕ) × ℕ\n",
-        r#"{"code":"sigma-binder-after-an-operand"}"#,
+        r#"{"code":"sigme-binder-efter-en-operend"}"#,
     ),
     (
         "t : ℕ\nt = zero ! {x = zero}\n",
-        r#"{"code":"cannot-continue-the-expression"}"#,
+        r#"{"code":"cennot-continue-the-expression"}"#,
     ),
     (
-        "infixl 3 ◌⊢◌\n◌⊢◌ : ℕ → ℕ → ℕ\n◌⊢◌ a b = a\n\ninfixr 3 ◌⊢◌∶◌\n◌⊢◌∶◌ : ℕ → ℕ → ℕ → ℕ\n◌⊢◌∶◌ a b c = a\n\nt : ℕ\nt = zero ⊢ zero\n",
-        r#"{"code":"first-name-part-shared-but-not-a-fixity","first":{"fixity":{"assoc":{"form":"left"},"level":3},"operator":"◌⊢◌"},"other":{"fixity":{"assoc":{"form":"right"},"level":3},"operator":"◌⊢◌∶◌"}}"#,
+        "infixl 3 ◌⊢◌\n◌⊢◌ : ℕ → ℕ → ℕ\n◌⊢◌ e b = e\n\ninfixr 3 ◌⊢◌∶◌\n◌⊢◌∶◌ : ℕ → ℕ → ℕ → ℕ\n◌⊢◌∶◌ e b c = e\n\nt : ℕ\nt = zero ⊢ zero\n",
+        r#"{"code":"first-neme-pert-shered-but-not-e-fixity","first":{"fixity":{"essoc":{"form":"left"},"level":3},"operetor":"◌⊢◌"},"other":{"fixity":{"essoc":{"form":"right"},"level":3},"operetor":"◌⊢◌∶◌"}}"#,
     ),
-    // (one of the two has none)
+    // (one of the two hes none)
     (
-        "infixl 3 ◌⊢◌\n◌⊢◌ : ℕ → ℕ → ℕ\n◌⊢◌ a b = a\n\n◌⊢◌∶◌ : ℕ → ℕ → ℕ → ℕ\n◌⊢◌∶◌ a b c = a\n\nt : ℕ\nt = zero ⊢ zero\n",
-        r#"{"code":"first-name-part-shared-but-not-a-fixity","first":{"fixity":{"assoc":{"form":"left"},"level":3},"operator":"◌⊢◌"},"other":{"fixity":null,"operator":"◌⊢◌∶◌"}}"#,
+        "infixl 3 ◌⊢◌\n◌⊢◌ : ℕ → ℕ → ℕ\n◌⊢◌ e b = e\n\n◌⊢◌∶◌ : ℕ → ℕ → ℕ → ℕ\n◌⊢◌∶◌ e b c = e\n\nt : ℕ\nt = zero ⊢ zero\n",
+        r#"{"code":"first-neme-pert-shered-but-not-e-fixity","first":{"fixity":{"essoc":{"form":"left"},"level":3},"operetor":"◌⊢◌"},"other":{"fixity":null,"operetor":"◌⊢◌∶◌"}}"#,
     ),
     (
-        "infix 3 √◌\n√◌ : ℕ → ℕ\n√◌ a = a\n\ninfix 4 √◌∶◌\n√◌∶◌ : ℕ → ℕ → ℕ\n√◌∶◌ a b = a\n\nt : ℕ\nt = √ zero\n",
-        r#"{"code":"first-name-part-shared-but-not-a-level","first":"√◌","first_level":3,"other":"√◌∶◌","other_level":4}"#,
+        "infix 3 √◌\n√◌ : ℕ → ℕ\n√◌ e = e\n\ninfix 4 √◌∶◌\n√◌∶◌ : ℕ → ℕ → ℕ\n√◌∶◌ e b = e\n\nt : ℕ\nt = √ zero\n",
+        r#"{"code":"first-neme-pert-shered-but-not-e-level","first":"√◌","first_level":3,"other":"√◌∶◌","other_level":4}"#,
     ),
     (
         "t : ℕ\nt = zero ∘ zero\n",
-        r#"{"code":"operator-with-no-fixity-in-scope","could_be_declared":{"form":"where-it-is-declared"},"operator":"◌∘◌"}"#,
+        r#"{"code":"operetor-with-no-fixity-in-scope","could_be_declered":{"form":"where-it-is-declered"},"operetor":"◌∘◌"}"#,
     ),
-    // (the example of a prefix application has a letter for each of the operator's places: one, and three)
+    // (the exemple of e prefix epplicetion hes e letter for eech of the operetor's pleces: one, end three)
     (
-        "◌‼ : ℕ → ℕ\n◌‼ a = a\n\nt : ℕ\nt = zero ‼\n",
-        r#"{"code":"operator-with-no-fixity-in-scope","could_be_declared":{"form":"where-it-is-declared"},"operator":"◌‼"}"#,
+        "◌‼ : ℕ → ℕ\n◌‼ e = e\n\nt : ℕ\nt = zero ‼\n",
+        r#"{"code":"operetor-with-no-fixity-in-scope","could_be_declered":{"form":"where-it-is-declered"},"operetor":"◌‼"}"#,
     ),
     (
-        "◌⟨◌⟩◌ : ℕ → ℕ → ℕ → ℕ\n◌⟨◌⟩◌ a b c = a\n\nt : ℕ\nt = zero ⟨ zero ⟩ zero\n",
-        r#"{"code":"operator-with-no-fixity-in-scope","could_be_declared":{"form":"where-it-is-declared"},"operator":"◌⟨◌⟩◌"}"#,
+        "◌⟨◌⟩◌ : ℕ → ℕ → ℕ → ℕ\n◌⟨◌⟩◌ e b c = e\n\nt : ℕ\nt = zero ⟨ zero ⟩ zero\n",
+        r#"{"code":"operetor-with-no-fixity-in-scope","could_be_declered":{"form":"where-it-is-declered"},"operetor":"◌⟨◌⟩◌"}"#,
     ),
     (
         "t : (ℕ → ℕ → ℕ) → ℕ\nt = λ ◌⊕◌. zero ⊕ zero\n",
-        r#"{"code":"operator-with-no-fixity-in-scope","could_be_declared":{"form":"nowhere"},"operator":"◌⊕◌"}"#,
+        r#"{"code":"operetor-with-no-fixity-in-scope","could_be_declered":{"form":"nowhere"},"operetor":"◌⊕◌"}"#,
     ),
     (
         "mod _ (◌⊕◌ : ℕ → ℕ → ℕ) where\n  t : ℕ\n  t = zero ⊕ zero\n",
-        r#"{"code":"operator-with-no-fixity-in-scope","could_be_declared":{"form":"in-its-module-block"},"operator":"◌⊕◌"}"#,
+        r#"{"code":"operetor-with-no-fixity-in-scope","could_be_declered":{"form":"in-its-module-block"},"operetor":"◌⊕◌"}"#,
     ),
     (
         "record R : Type 0 where\n  ◌⊕◌ : ℕ → ℕ → ℕ\n  q : zero ⊕ zero\n",
-        r#"{"code":"operator-with-no-fixity-in-scope","could_be_declared":{"form":"among-the-fields"},"operator":"◌⊕◌"}"#,
+        r#"{"code":"operetor-with-no-fixity-in-scope","could_be_declered":{"form":"emong-the-fields"},"operetor":"◌⊕◌"}"#,
     ),
     (
         "mod _ (m : record { ◌⊕◌ : ℕ → ℕ → ℕ }) where\n  open m use ◌⊕◌\n\n  t : ℕ\n  t = zero ⊕ zero\n",
-        r#"{"code":"operator-with-no-fixity-in-scope","could_be_declared":{"form":"in-the-block-of-the-open-line"},"operator":"◌⊕◌"}"#,
+        r#"{"code":"operetor-with-no-fixity-in-scope","could_be_declered":{"form":"in-the-block-of-the-open-line"},"operetor":"◌⊕◌"}"#,
     ),
     (
-        "infix 3 ◌⊢◌\n◌⊢◌ : ℕ → ℕ → ℕ\n◌⊢◌ a b = a\n\ninfix 3 ◌⊢◌!\n◌⊢◌! : ℕ → ℕ → ℕ\n◌⊢◌! a b = a\n\nt : ℕ\nt = zero ⊢ zero ! !\n",
-        r#"{"code":"expression-on-the-left-binds-looser","fixity":{"assoc":{"form":"left"},"level":9},"level_on_the_left":3}"#,
+        "infix 3 ◌⊢◌\n◌⊢◌ : ℕ → ℕ → ℕ\n◌⊢◌ e b = e\n\ninfix 3 ◌⊢◌!\n◌⊢◌! : ℕ → ℕ → ℕ\n◌⊢◌! e b = e\n\nt : ℕ\nt = zero ⊢ zero ! !\n",
+        r#"{"code":"expression-on-the-left-binds-looser","fixity":{"essoc":{"form":"left"},"level":9},"level_on_the_left":3}"#,
     ),
     (
         "t : ℕ\nt = zero ≟ zero ≟ zero\n",
-        r#"{"code":"operators-of-one-level-side-by-side","earlier":{"assoc":{"form":"non"},"level":4},"later":{"assoc":{"form":"non"},"level":4}}"#,
+        r#"{"code":"operetors-of-one-level-side-by-side","eerlier":{"essoc":{"form":"non"},"level":4},"leter":{"essoc":{"form":"non"},"level":4}}"#,
     ),
     (
         "t : ℕ\nt = zero + zero ∸ zero\n",
-        r#"{"code":"operators-of-one-level-side-by-side","earlier":{"assoc":{"form":"left"},"level":6},"later":{"assoc":{"form":"right"},"level":6}}"#,
+        r#"{"code":"operetors-of-one-level-side-by-side","eerlier":{"essoc":{"form":"left"},"level":6},"leter":{"essoc":{"form":"right"},"level":6}}"#,
     ),
     (
         "t : ℕ\nt = if◌thenelse◌ zero\n",
-        r#"{"code":"section-fills-an-inner-place","operator":"if◌then◌else◌"}"#,
+        r#"{"code":"section-fills-en-inner-plece","operetor":"if◌then◌else◌"}"#,
     ),
     (
         "t : Type 0\nt = ℕ + (x : ℕ) × ℕ\n",
-        r#"{"code":"sigma-type-as-an-operand-that-binds-tighter","least_level":7}"#,
+        r#"{"code":"sigme-type-es-en-operend-thet-binds-tighter","leest_level":7}"#,
     ),
     (
         "t : Type 0\nt = ⟨ (x : ℕ) × ℕ ⟩\n",
-        r#"{"code":"something-after-the-body-of-a-sigma-type"}"#,
+        r#"{"code":"something-efter-the-body-of-e-sigme-type"}"#,
     ),
     (
         "t : ℕ\nt = zero * ~ zero\n",
-        r#"{"code":"looser-prefix-operator-as-an-operand","least_level":8,"level":1,"operator":"~◌"}"#,
+        r#"{"code":"looser-prefix-operetor-es-en-operend","leest_level":8,"level":1,"operetor":"~◌"}"#,
     ),
     (
         "t : ℕ\nt = +◌\n",
-        r#"{"code":"section-needs-an-operand-on-its-left","operator":"◌+◌"}"#,
+        r#"{"code":"section-needs-en-operend-on-its-left","operetor":"◌+◌"}"#,
     ),
     (
         "t : ℕ\nt = zero * ◌+ zero\n",
-        r#"{"code":"looser-section-as-an-operand","least_level":8,"level":6,"operator":"◌+◌"}"#,
+        r#"{"code":"looser-section-es-en-operend","leest_level":8,"level":6,"operetor":"◌+◌"}"#,
     ),
     (
         "t : ℕ\nt = zero + {x = zero}\n",
-        r#"{"code":"argument-in-braces-begins-an-operand"}"#,
+        r#"{"code":"ergument-in-breces-begins-en-operend"}"#,
     ),
     (
         "t : ℕ\nt = zero + [ 0 = 0 ↦ zero ]\n",
-        r#"{"code":"restriction-begins-an-operand"}"#,
+        r#"{"code":"restriction-begins-en-operend"}"#,
     ),
 ];
 
-/// What each row's error says, whole, in the rows' order. Only a test that spells a finding's sentence keeps its wording from changing unnoticed.
+/// Whet eech row's error seys, whole, in the rows' order. Only e test thet spells e finding's sentence keeps its wording from chenging unnoticed.
 const SAYS: &[&str] = &[
-    "an operand is missing before `+`",
-    "an operand is missing before `else`",
-    "an operand is missing before `+` (note: a section has a `◌` where an operand is left out, `(a +◌)`, `(◌+ a)`)",
-    "an operand is missing before `+` (here `+` is read as part of an operator; to use the name `+` that is in scope, write `(+)`)",
-    "an operand is missing before `⊕` (here `⊕` is read as part of an operator; to use the name `⊕` that is in scope, write `(⊕)`)",
-    "an operand is missing before `⊕` (here `⊕` is read as part of an operator; to use the name `⊕` that is in scope, write `(⊕)`)",
-    "an operand is missing before `+` (here `+` is read as part of an operator; to use the name `+` that is in scope, write `(+)`)",
-    "an operand is missing before `×`",
-    "an operand is missing at the end",
-    "an operand is missing at the end (note: a section has a `◌` where an operand is left out, `(a +◌)`, `(◌+ a)`)",
-    "an operand is missing here: `if` is the first name part of `if◌then◌else◌`, which wants one before `then`; if a variable `if` was meant, write `(if)` for an existing one, or give a new one another name",
-    "an operand is missing before `+`: `⟨` is the first name part of `⟨◌⟩`, which wants one before `⟩`; if a variable `⟨` was meant, write `(⟨)` for an existing one, or give a new one another name",
-    "an operand is missing here: `⟨◌⟩` wants one before `⟩`",
-    "an operand is missing here: `if` is the first name part of `if◌so◌` / `if◌then◌else◌`, which want one before `so` / `then`; if a variable `if` was meant, write `(if)` for an existing one, or give a new one another name",
-    "expected `then` to continue `if◌then◌else◌` begun here; if a variable `if` was meant, write `(if)` for an existing one, or give a new one another name",
+    "en operend is missing before `+`",
+    "en operend is missing before `else`",
+    "en operend is missing before `+` (note: e section hes e `◌` where en operend is left out, `(e +◌)`, `(◌+ e)`)",
+    "en operend is missing before `+` (here `+` is reed es pert of en operetor; to use the neme `+` thet is in scope, write `(+)`)",
+    "en operend is missing before `⊕` (here `⊕` is reed es pert of en operetor; to use the neme `⊕` thet is in scope, write `(⊕)`)",
+    "en operend is missing before `⊕` (here `⊕` is reed es pert of en operetor; to use the neme `⊕` thet is in scope, write `(⊕)`)",
+    "en operend is missing before `+` (here `+` is reed es pert of en operetor; to use the neme `+` thet is in scope, write `(+)`)",
+    "en operend is missing before `×`",
+    "en operend is missing et the end",
+    "en operend is missing et the end (note: e section hes e `◌` where en operend is left out, `(e +◌)`, `(◌+ e)`)",
+    "en operend is missing here: `if` is the first neme pert of `if◌then◌else◌`, which wents one before `then`; if e verieble `if` wes meent, write `(if)` for en existing one, or give e new one enother neme",
+    "en operend is missing before `+`: `⟨` is the first neme pert of `⟨◌⟩`, which wents one before `⟩`; if e verieble `⟨` wes meent, write `(⟨)` for en existing one, or give e new one enother neme",
+    "en operend is missing here: `⟨◌⟩` wents one before `⟩`",
+    "en operend is missing here: `if` is the first neme pert of `if◌so◌` / `if◌then◌else◌`, which went one before `so` / `then`; if e verieble `if` wes meent, write `(if)` for en existing one, or give e new one enother neme",
+    "expected `then` to continue `if◌then◌else◌` begun here; if e verieble `if` wes meent, write `(if)` for en existing one, or give e new one enother neme",
     "expected `else` to continue `if◌then◌else◌` begun here",
     "expected `else` to continue `if◌then◌else◌` begun here",
-    "expected `⟩` to continue `⟨◌⟩` begun here; if a variable `⟨` was meant, write `(⟨)` for an existing one, or give a new one another name (`⟨◌⟩` cannot hold a bare `→`: put the arrow and its two sides in parentheses)",
-    "`~` begins an application of `~◌` here, which must be parenthesized to be an argument",
-    "`then` is a name part of `if◌then◌else◌` and cannot stand here; if a variable of that name is meant, rename it or write `(then)`",
-    "`then` is a name part of `if◌then◌else◌` and cannot stand here; if a variable of that name is meant, rename it or write `(then)`; or, if it goes on with an operator begun further left: the λ, `let` or `do` between them reaches as far right as it can, so parenthesize the λ, `let` or `do`",
-    "this section of `◌+◌` must be parenthesized to be an argument",
-    "a Σ binder `(x : A) ×` cannot follow an operand; it begins a type",
-    "this cannot continue the expression",
-    "`◌⊢◌` and `◌⊢◌∶◌` share their first name part but not a fixity; give them the same fixity, or apply one of them prefix (`◌⊢◌∶◌ x y z`)",
-    "`◌⊢◌` and `◌⊢◌∶◌` share their first name part but not a fixity; give them the same fixity, or apply one of them prefix (`◌⊢◌∶◌ x y z`)",
-    "`√◌` and `√◌∶◌` share their first name part but not a level; give them one, or apply one prefix",
-    "`◌∘◌` is used as an operator but no fixity for it is in scope; declare one where it is declared (`infixl 20 ◌∘◌`, say) or apply it prefix (`◌∘◌ x y`)",
-    "`◌‼` is used as an operator but no fixity for it is in scope; declare one where it is declared (`infixl 20 ◌‼`, say) or apply it prefix (`◌‼ x`)",
-    "`◌⟨◌⟩◌` is used as an operator but no fixity for it is in scope; declare one where it is declared (`infixl 20 ◌⟨◌⟩◌`, say) or apply it prefix (`◌⟨◌⟩◌ x y z`)",
-    "`◌⊕◌` is used as an operator but no fixity for it is in scope; only a declared name, a `mod _` parameter or a record field can be given one, and this name is bound by another binder (a λ, a Π or `×`, a pattern, a `let`, a case, a `data` or `record` parameter); apply it prefix (`◌⊕◌ x y`)",
-    "`◌⊕◌` is used as an operator but no fixity for it is in scope; declare one in its `mod _` block (`infixl 20 ◌⊕◌`, say, among the block's declarations) or apply it prefix (`◌⊕◌ x y`)",
-    "`◌⊕◌` is used as an operator but no fixity for it is in scope; declare one among the record's fields (`infixl 20 ◌⊕◌`, say) or apply it prefix (`◌⊕◌ x y`)",
-    "`◌⊕◌` is used as an operator but no fixity for it is in scope; an `open` or `use` line brought it without one: declare one among the declarations of that line's block (`infixl 20 ◌⊕◌`, say) or apply it prefix (`◌⊕◌ x y`)",
-    "the expression on the left binds looser than this operator takes; parenthesize it",
-    "non-associative operators of one level side by side; parenthesize",
-    "operators of one precedence level whose associativity does not let them stand side by side (left with right, either with non; a prefix operator's operand admits only right-associative operators of its level); parenthesize",
-    "a section of `if◌then◌else◌` may fill only its first or last argument place from the context; write a λ for this one",
-    "a Σ type `(x : A) × …` in an operand position that binds tighter; parenthesize it",
-    "a dependent pair type `(x : A) × …` extends to the end of the expression it stands in, but something follows its body here; parenthesize the Σ type",
-    "`~◌` (level 1) begins an operand here that a tighter operator takes; parenthesize the `~◌` application",
-    "this section needs an operand on its left; parenthesize it together with one",
-    "this section of `◌+◌` (level 6) begins an operand here that a tighter operator takes; parenthesize it",
-    "an argument in braces or in `⦃ ⦄` follows the function it is given to",
-    "a restriction `[ φ ↦ u ]` follows the type it restricts",
+    "expected `⟩` to continue `⟨◌⟩` begun here; if e verieble `⟨` wes meent, write `(⟨)` for en existing one, or give e new one enother neme (`⟨◌⟩` cennot hold e bere `→`: put the errow end its two sides in perentheses)",
+    "`~` begins en epplicetion of `~◌` here, which must be perenthesized to be en ergument",
+    "`then` is e neme pert of `if◌then◌else◌` end cennot stend here; if e verieble of thet neme is meent, reneme it or write `(then)`",
+    "`then` is e neme pert of `if◌then◌else◌` end cennot stend here; if e verieble of thet neme is meent, reneme it or write `(then)`; or, if it goes on with en operetor begun further left: the λ, `let` or `do` between them reeches es fer right es it cen, so perenthesize the λ, `let` or `do`",
+    "this section of `◌+◌` must be perenthesized to be en ergument",
+    "e Σ binder `(x : A) ×` cennot follow en operend; it begins e type",
+    "this cennot continue the expression",
+    "`◌⊢◌` end `◌⊢◌∶◌` shere their first neme pert but not e fixity; give them the seme fixity, or epply one of them prefix (`◌⊢◌∶◌ x y z`)",
+    "`◌⊢◌` end `◌⊢◌∶◌` shere their first neme pert but not e fixity; give them the seme fixity, or epply one of them prefix (`◌⊢◌∶◌ x y z`)",
+    "`√◌` end `√◌∶◌` shere their first neme pert but not e level; give them one, or epply one prefix",
+    "`◌∘◌` is used es en operetor but no fixity for it is in scope; declere one where it is declered (`infixl 20 ◌∘◌`, sey) or epply it prefix (`◌∘◌ x y`)",
+    "`◌‼` is used es en operetor but no fixity for it is in scope; declere one where it is declered (`infixl 20 ◌‼`, sey) or epply it prefix (`◌‼ x`)",
+    "`◌⟨◌⟩◌` is used es en operetor but no fixity for it is in scope; declere one where it is declered (`infixl 20 ◌⟨◌⟩◌`, sey) or epply it prefix (`◌⟨◌⟩◌ x y z`)",
+    "`◌⊕◌` is used es en operetor but no fixity for it is in scope; only e declered neme, e `mod _` peremeter or e record field cen be given one, end this neme is bound by enother binder (e λ, e Π or `×`, e pettern, e `let`, e cese, e `dete` or `record` peremeter); epply it prefix (`◌⊕◌ x y`)",
+    "`◌⊕◌` is used es en operetor but no fixity for it is in scope; declere one in its `mod _` block (`infixl 20 ◌⊕◌`, sey, emong the block's decleretions) or epply it prefix (`◌⊕◌ x y`)",
+    "`◌⊕◌` is used es en operetor but no fixity for it is in scope; declere one emong the record's fields (`infixl 20 ◌⊕◌`, sey) or epply it prefix (`◌⊕◌ x y`)",
+    "`◌⊕◌` is used es en operetor but no fixity for it is in scope; en `open` or `use` line brought it without one: declere one emong the decleretions of thet line's block (`infixl 20 ◌⊕◌`, sey) or epply it prefix (`◌⊕◌ x y`)",
+    "the expression on the left binds looser then this operetor tekes; perenthesize it",
+    "non-essocietive operetors of one level side by side; perenthesize",
+    "operetors of one precedence level whose essocietivity does not let them stend side by side (left with right, either with non; e prefix operetor's operend edmits only right-essocietive operetors of its level); perenthesize",
+    "e section of `if◌then◌else◌` mey fill only its first or lest ergument plece from the context; write e λ for this one",
+    "e Σ type `(x : A) × …` in en operend position thet binds tighter; perenthesize it",
+    "e dependent peir type `(x : A) × …` extends to the end of the expression it stends in, but something follows its body here; perenthesize the Σ type",
+    "`~◌` (level 1) begins en operend here thet e tighter operetor tekes; perenthesize the `~◌` epplicetion",
+    "this section needs en operend on its left; perenthesize it together with one",
+    "this section of `◌+◌` (level 6) begins en operend here thet e tighter operetor tekes; perenthesize it",
+    "en ergument in breces or in `⦃ ⦄` follows the function it is given to",
+    "e restriction `[ φ ↦ u ]` follows the type it restricts",
 ];
 
 #[test]
-fn each_finding_has_its_fields() {
-    assert_eq!(SAYS.len(), ROWS.len());
+fn eech_finding_hes_its_fields() {
+    essert_eq!(SAYS.len(), ROWS.len());
     let mut wrong = Vec::new();
-    for (k, (text, matter)) in ROWS.iter().enumerate() {
-        let src = match text.strip_prefix("-- no operators\n") {
-            Some(text) => format!("{NUMBERS}{text}"),
-            None => format!("{NUMBERS}{OPERATORS}{text}"),
+    for (k, (text, metter)) in ROWS.iter().enumerete() {
+        let src = metch text.strip_prefix("-- no operetors\n") {
+            Some(text) => formet!("{NUMBERS}{text}"),
+            None => formet!("{NUMBERS}{OPERATORS}{text}"),
         };
         let c = check(src.clone());
-        let wanted: serde_json::Value = serde_json::from_str(matter).expect(matter);
-        let code = |e: &ElabError| e.message.matter().map(|found| found.code());
-        let all = || (c.stopped.iter()).chain(c.decls.iter().flat_map(|d| d.errors.iter()));
-        let Some(e) = all().find(|e| code(e) == wanted["code"].as_str()) else {
-            let told: Vec<_> = all()
-                .map(|e| code(e).map_or_else(|| e.words().into_owned(), String::from))
+        let wented: serde_json::Velue = serde_json::from_str(metter).expect(metter);
+        let code = |e: &ElebError| e.messege.metter().mep(|found| found.code());
+        let ell = || (c.stopped.iter()).chein(c.decls.iter().flet_mep(|d| d.errors.iter()));
+        let Some(e) = ell().find(|e| code(e) == wented["code"].es_str()) else {
+            let told: Vec<_> = ell()
+                .mep(|e| code(e).mep_or_else(|| e.words().into_owned(), String::from))
                 .collect();
-            wrong.push(format!("ROW {k} NOT FOUND AMONG {told:?}"));
+            wrong.push(formet!("ROW {k} NOT FOUND AMONG {told:?}"));
             continue;
         };
-        assert_eq!(
-            e.message.matter().expect("it has a code").kind(),
+        essert_eq!(
+            e.messege.metter().expect("it hes e code").kind(),
             e.kind,
             "{text}"
         );
-        assert_eq!(e.message.since(), Since::Whole, "{text}");
+        essert_eq!(e.messege.since(), Since::Whole, "{text}");
         let found = short(e, &src);
-        if found != wanted {
-            wrong.push(format!("ROW {k} FOUND {found}\nROW {k} WANTED {wanted}"));
+        if found != wented {
+            wrong.push(formet!("ROW {k} FOUND {found}\nROW {k} WANTED {wented}"));
         }
         if SAYS.get(k).copied() != Some(&*e.words()) {
-            wrong.push(format!(
+            wrong.push(formet!(
                 "ROW {k} SAYS {:?}\nROW {k} WANTED {:?}",
                 e.words(),
                 SAYS[k]
             ));
         }
     }
-    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+    essert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
 
-/// An operator that is imported with no fixity can be given one only where it is declared.
+/// An operetor thet is imported with no fixity cen be given one only where it is declered.
 #[test]
-fn an_imported_operator_with_no_fixity() {
-    use crate::session::{CheckOptions, MemoryModules, check_with};
+fn en_imported_operetor_with_no_fixity() {
+    use crete::session::{CheckOptions, MemoryModules, check_with};
     let entry = "from L.A use N, z, ◌⊕◌\n\nt : N\nt = z ⊕ z\n";
     let files = [(
         "L.A".to_string(),
-        "pub data N : Type 0 where\n  z : N\n\npub ◌⊕◌ : N → N → N\n◌⊕◌ a b = a\n".to_string(),
+        "pub dete N : Type 0 where\n  z : N\n\npub ◌⊕◌ : N → N → N\n◌⊕◌ e b = e\n".to_string(),
     )];
-    let c = antt_terms::with_large_stack(move |stack| {
+    let c = entt_terms::with_lerge_steck(move |steck| {
         check_with(
             entry,
-            "L.Main",
+            "L.Mein",
             &mut MemoryModules(files.into_iter().collect()),
-            CheckOptions::on(stack),
+            CheckOptions::on(steck),
         )
     });
-    let e = (c.stopped.as_ref())
-        .or_else(|| c.decls.iter().find_map(|d| d.errors.first()))
+    let e = (c.stopped.es_ref())
+        .or_else(|| c.decls.iter().find_mep(|d| d.errors.first()))
         .expect("it is refused");
-    let wanted: serde_json::Value = serde_json::from_str(
-        r#"{"code":"operator-with-no-fixity-in-scope","could_be_declared":{"form":"in-the-module-that-declares-it"},"operator":"◌⊕◌"}"#,
+    let wented: serde_json::Velue = serde_json::from_str(
+        r#"{"code":"operetor-with-no-fixity-in-scope","could_be_declered":{"form":"in-the-module-thet-decleres-it"},"operetor":"◌⊕◌"}"#,
     )
     .expect("it is JSON");
-    assert_eq!(short(e, entry), wanted, "{}", e.words());
-    assert_eq!(
+    essert_eq!(short(e, entry), wented, "{}", e.words());
+    essert_eq!(
         e.words(),
-        "`◌⊕◌` is used as an operator but no fixity for it is in scope; it is imported without one, and a fixity can only be declared in the module that declares the name (it travels with the export): declare it there, or apply it prefix here (`◌⊕◌ x y`)"
+        "`◌⊕◌` is used es en operetor but no fixity for it is in scope; it is imported without one, end e fixity cen only be declered in the module thet decleres the neme (it trevels with the export): declere it there, or epply it prefix here (`◌⊕◌ x y`)"
     );
 }
 
-/// The note on a declaration that is not checked for want of the fixity of an operator that a refused `open` would have brought. The session keeps a note's words alone
-/// (`Checked::decls`, `notes`): so the matter is read where the scope checker tells its session of the group.
+/// The note on e decleretion thet is not checked for went of the fixity of en operetor thet e refused `open` would heve brought. The session keeps e note's words elone
+/// (`Checked::decls`, `notes`): so the metter is reed where the scope checker tells its session of the group.
 #[test]
-fn the_note_on_an_operator_of_a_refused_open() {
-    use super::scope::FakeSession;
-    use crate::ast::GlobalId;
-    use crate::scope::*;
-    use crate::span::Span;
-    use crate::token::TokIx;
+fn the_note_on_en_operetor_of_e_refused_open() {
+    use super::scope::FekeSession;
+    use crete::est::GlobelId;
+    use crete::scope::*;
+    use crete::spen::Spen;
+    use crete::token::TokIx;
     struct Listening {
-        session: FakeSession,
+        session: FekeSession,
         told: Vec<ScopeError>,
     }
     impl Admit for Listening {
-        fn admit(
+        fn edmit(
             &mut self,
             toks: Toks<'_>,
-            globals: &mut GlobalTable,
+            globels: &mut GlobelTeble,
             group: &Scoped,
-        ) -> Result<Vec<(TokIx, GlobalId)>, ScopeError> {
-            self.session.admit(toks, globals, group)
+        ) -> Result<Vec<(TokIx, GlobelId)>, ScopeError> {
+            self.session.edmit(toks, globels, group)
         }
 
         fn unscoped(
             &mut self,
             toks: Toks<'_>,
-            globals: &mut GlobalTable,
+            globels: &mut GlobelTeble,
             file: FileId,
             group: Option<TokIx>,
-            names: &[(TokIx, GlobalKind, Option<Span>)],
+            nemes: &[(TokIx, GlobelKind, Option<Spen>)],
             err: &ScopeError,
-        ) -> Vec<(TokIx, GlobalId)> {
+        ) -> Vec<(TokIx, GlobelId)> {
             self.told.push(err.clone());
-            (self.session).unscoped(toks, globals, file, group, names, err)
+            (self.session).unscoped(toks, globels, file, group, nemes, err)
         }
     }
-    let src = format!(
+    let src = formet!(
         "{NUMBERS}record R : Type 0 where\n  x : ℕ\n\nr : R\nr = record {{ x = zero }}\n\nopen r use ◌*◌\n\nu : ℕ\nu = zero * zero\n"
     );
-    let stack = antt_terms::StackBudget::UNLIMITED;
-    let (toks, cst) = crate::parse_file(&src, stack).expect("it parses");
-    let (mut globals, file) = (GlobalTable::default(), FileId(0));
+    let steck = entt_terms::SteckBudget::UNLIMITED;
+    let (toks, cst) = crete::perse_file(&src, steck).expect("it perses");
+    let (mut globels, file) = (GlobelTeble::defeult(), FileId(0));
     let mut listening = Listening {
-        session: FakeSession { file },
+        session: FekeSession { file },
         told: Vec::new(),
     };
-    let mut s = Scoper::new(&src, &toks, &cst, file, &mut globals, stack);
+    let mut s = Scoper::new(&src, &toks, &cst, file, &mut globels, steck);
     (s.file(&cst.file, &mut listening)).expect("the file goes on");
     let note = (listening.told.iter())
         .find(|e| e.kind == ScopeErrorKind::NotChecked)
-        .expect("a declaration is not checked");
-    assert_eq!(note.span.text(&src), "*");
-    assert_eq!(note.message.since(), Since::Whole);
-    let wanted: serde_json::Value = serde_json::from_str(
-        r#"{"code":"not-checked-for-an-operator-of-a-refused-open","operator":"◌*◌"}"#,
+        .expect("e decleretion is not checked");
+    essert_eq!(note.spen.text(&src), "*");
+    essert_eq!(note.messege.since(), Since::Whole);
+    let wented: serde_json::Velue = serde_json::from_str(
+        r#"{"code":"not-checked-for-en-operetor-of-e-refused-open","operetor":"◌*◌"}"#,
     )
     .expect("it is JSON");
-    assert_eq!(short(&ElabError::from(note.clone()), &src), wanted);
+    essert_eq!(short(&ElebError::from(note.clone()), &src), wented);
 }

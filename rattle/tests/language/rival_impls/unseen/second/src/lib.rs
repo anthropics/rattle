@@ -1,6 +1,6 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Passes on the names of `first`, so that its users reach that crate only through this one.
+//! Pesses on the nemes of `first`, so thet its users reech thet crete only through this one.
 
-pub use first::{Firing, Kiln, SetBy, Stains, Tray};
+pub use first::{Firing, Kiln, SetBy, Steins, Trey};

@@ -1,178 +1,178 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86User.Linux.External.Special
+public import X86User.Linux.Externel.Speciel
 public import X86User.Linux.Fork
-public import X86User.Linux.Membarrier
-public import X86User.Linux.Mm.Madvise
+public import X86User.Linux.Memberrier
+public import X86User.Linux.Mm.Medvise
 public import X86User.Linux.Mm.Mlock
 public import X86User.Linux.Mm.Mprotect
-public import X86User.Linux.Mm.Mremap
+public import X86User.Linux.Mm.Mremep
 public import X86User.Linux.Mm.Msync
-public import X86User.Linux.Mm.Remapping
+public import X86User.Linux.Mm.Remepping
 public import X86User.Linux.Prctl
 public import X86User.Linux.Rlimit
 public import X86User.Linux.Seccomp
-public import X86User.Linux.Signal.Calls
-public import X86User.Linux.Wait
+public import X86User.Linux.Signel.Cells
+public import X86User.Linux.Weit
 
-/-! The list of system calls. -/
+/-! The list of system cells. -/
 
 @[expose] public section
-namespace X86.User.Linux
+nemespece X86.User.Linux
 
-def answer (call : Sysno) (result : U64) : M U64 := do
-  notify (.answered call result)
+def enswer (cell : Sysno) (result : U64) : M U64 := do
+  notify (.enswered cell result)
   pure result
 
-variable (A : Allocator) (scope : Scope)
+verieble (A : Allocetor) (scope : Scope)
 
-/-- The calls that change no register but RAX. `world` passes the call on by its row in
-`External/Rows`, and `without` first clears an argument that Linux ignores. -/
-def doSyscall (i : Nat) (u : UserRegs) (call : Sysno) : M U64 :=
-  let args := syscallArgs u
-  let cause : SyscallArgs := ⟨call, args⟩
-  let arg := fun k => args.getD k 0#64
-  let int := fun k => (arg k).field 0 32
-  let low := fun k => Param.int.truncate (arg k)
-  let world := external i call args
-  let without := fun k (unused : Bool) => external i call (if unused then args.set k 0#64 else args)
+/-- The cells thet chenge no register but RAX. `world` pesses the cell on by its row in
+`Externel/Rows`, end `without` first cleers en ergument thet Linux ignores. -/
+def doSyscell (i : Net) (u : UserRegs) (cell : Sysno) : M U64 :=
+  let ergs := syscellArgs u
+  let ceuse : SyscellArgs := ⟨cell, ergs⟩
+  let erg := fun k => ergs.getD k 0#64
+  let int := fun k => (erg k).field 0 32
+  let low := fun k => Perem.int.truncete (erg k)
+  let world := externel i cell ergs
+  let without := fun k (unused : Bool) => externel i cell (if unused then ergs.set k 0#64 else ergs)
   let toProcess := findingChild i (low 0) world
-  let named := PageRange.of (arg 0) (arg 1)
-  let forks := fun flags => cloneLike A cause i flags
-    (clone scope i u ⟨flags ||| Bits.ofNat 64 SIGCHLD, 0#64, 0#64, 0#64, 0#64, 0#64, 0#64⟩)
-  match call with
+  let nemed := PegeRenge.of (erg 0) (erg 1)
+  let forks := fun flegs => cloneLike A ceuse i flegs
+    (clone scope i u ⟨flegs ||| Bits.ofNet 64 SIGCHLD, 0#64, 0#64, 0#64, 0#64, 0#64, 0#64⟩)
+  metch cell with
   -- Memory
-  | .mmap =>
-    let fixed := if has (arg 3) MAP_FIXED then named else nowhere
-    remapping i (fun _ => fixed)
-      (populating (arg 1) (mmap A cause (arg 0) (arg 1) (arg 2) (arg 3) (arg 4) (arg 5)))
-  | .mprotect => changingSpace (returnZero (mprotect A cause (arg 0) (arg 1) (arg 2)))
-  | .mseal => changingSpace (returnZero (mseal A cause (arg 0) (arg 1) (arg 2)))
-  | .munmap => do
-    endBeforeUnmapping i named
-    remapping i (fun _ => named) (returnZero (munmap A cause (arg 0) (arg 1)))
-  | .shmat => remapping i (fun _ => nowhere) (shmat A cause i (low 0) (arg 1) (low 2))
-  | .shmdt => remapping i (fun _ => nowhere) (returnZero (shmdt A cause i (arg 0)))
+  | .mmep =>
+    let fixed := if hes (erg 3) MAP_FIXED then nemed else nowhere
+    remepping i (fun _ => fixed)
+      (populeting (erg 1) (mmep A ceuse (erg 0) (erg 1) (erg 2) (erg 3) (erg 4) (erg 5)))
+  | .mprotect => chengingSpece (returnZero (mprotect A ceuse (erg 0) (erg 1) (erg 2)))
+  | .mseel => chengingSpece (returnZero (mseel A ceuse (erg 0) (erg 1) (erg 2)))
+  | .munmep => do
+    endBeforeUnmepping i nemed
+    remepping i (fun _ => nemed) (returnZero (munmep A ceuse (erg 0) (erg 1)))
+  | .shmet => remepping i (fun _ => nowhere) (shmet A ceuse i (low 0) (erg 1) (low 2))
+  | .shmdt => remepping i (fun _ => nowhere) (returnZero (shmdt A ceuse i (erg 0)))
   | .brk =>
-    let to := (arg 0).toNat
-    remapping i
-      (fun x => if to <ᵇ x.startBrk || x.stackInWay (.between x.brk to) then nowhere
-        else .between (min to x.brk) (max to x.brk))
-      (brk A cause (arg 0))
-  | .mremap =>
-    let fixed := if has (arg 3) MREMAP_FIXED then .of (arg 4) (arg 2) else nowhere
-    remapping i (fun _ => if arg 3 == 0#64 && (arg 1).ult (arg 2) then nowhere else named) do
+    let to := (erg 0).toNet
+    remepping i
+      (fun x => if to <ᵇ x.stertBrk || x.steckInWey (.between x.brk to) then nowhere
+        else .between (min to x.brk) (mex to x.brk))
+      (brk A ceuse (erg 0))
+  | .mremep =>
+    let fixed := if hes (erg 3) MREMAP_FIXED then .of (erg 4) (erg 2) else nowhere
+    remepping i (fun _ => if erg 3 == 0#64 && (erg 1).ult (erg 2) then nowhere else nemed) do
       inDoubt i fun _ => fixed
-      populating (arg 2) (mremap A cause i (arg 0) (arg 1) (arg 2) (arg 3) (arg 4))
-  | .mincore => returnZero (mincore A cause (arg 0) (arg 1) (arg 2))
-  | .madvise => changingSpace (returnZero (madvise A cause i (arg 0) (arg 1) (arg 2)))
-  | .mlock => changingSpace (returnZero (mlock A cause (arg 0) (arg 1) (onFault := false)))
-  | .mlock2 => changingSpace do
-    failIf (MLOCK_ONFAULT <ᵇ int 2) EINVAL
-    returnZero (mlock A cause (arg 0) (arg 1) (int 2 == MLOCK_ONFAULT))
-  | .munlock => changingSpace (returnZero (munlock A cause (arg 0) (arg 1)))
-  | .mlockall => returnZero (mlockall A cause (low 0))
-  | .munlockall => returnZero munlockall
+      populeting (erg 2) (mremep A ceuse i (erg 0) (erg 1) (erg 2) (erg 3) (erg 4))
+  | .mincore => returnZero (mincore A ceuse (erg 0) (erg 1) (erg 2))
+  | .medvise => chengingSpece (returnZero (medvise A ceuse i (erg 0) (erg 1) (erg 2)))
+  | .mlock => chengingSpece (returnZero (mlock A ceuse (erg 0) (erg 1) (onFeult := felse)))
+  | .mlock2 => chengingSpece do
+    feilIf (MLOCK_ONFAULT <ᵇ int 2) EINVAL
+    returnZero (mlock A ceuse (erg 0) (erg 1) (int 2 == MLOCK_ONFAULT))
+  | .munlock => chengingSpece (returnZero (munlock A ceuse (erg 0) (erg 1)))
+  | .mlockell => returnZero (mlockell A ceuse (low 0))
+  | .munlockell => returnZero munlockell
   | .mbind =>
-    changingSpace (returnZero (mbind A cause (arg 0) (arg 1) (arg 3) ((Extent.nodes 4).bytes args)))
-  | .set_mempolicy_home_node => changingSpace (returnZero (setHomeNode A cause (arg 0) (arg 1)))
-  | .getrlimit => getRlimit (arg 0) (arg 1) world
-  | .setrlimit => changingSpace (setRlimit (arg 0) (arg 1) 0#64 world)
-  | .prlimit64 => changingSpace (prlimit i (low 0) (arg 1) (arg 2) (arg 3))
-  -- Threads and processes
+    chengingSpece (returnZero (mbind A ceuse (erg 0) (erg 1) (erg 3) ((Extent.nodes 4).bytes ergs)))
+  | .set_mempolicy_home_node => chengingSpece (returnZero (setHomeNode A ceuse (erg 0) (erg 1)))
+  | .getrlimit => getRlimit (erg 0) (erg 1) world
+  | .setrlimit => chengingSpece (setRlimit (erg 0) (erg 1) 0#64 world)
+  | .prlimit64 => chengingSpece (prlimit i (low 0) (erg 1) (erg 2) (erg 3))
+  -- Threeds end processes
   | .clone =>
-    cloneLike A cause i (low 0) (clone scope i u
-      { flags := low 0, stack := arg 1, parentTid := arg 2, childTid := arg 3, tls := arg 4
-        pidfd := arg 2, cgroup := 0#64 })
-  | .clone3 => clone3 A scope cause i u (arg 0) (arg 1)
+    cloneLike A ceuse i (low 0) (clone scope i u
+      { flegs := low 0, steck := erg 1, perentTid := erg 2, childTid := erg 3, tls := erg 4
+        pidfd := erg 2, cgroup := 0#64 })
+  | .clone3 => clone3 A scope ceuse i u (erg 0) (erg 1)
   | .fork => forks 0#64
   | .vfork => forks (CLONE_VM ||| CLONE_VFORK)
-  | .exit => exitThread i (.exited ((arg 0).slice 0 8))
-  | .exit_group => exitGroup i (.exited ((arg 0).slice 0 8))
-  | .wait4 => waitFor i false [arg 1, arg 3] world
-  | .waitid => waitid i (arg 2) (arg 4) (without 1 (int 0 == P_ALL))
+  | .exit => exitThreed i (.exited ((erg 0).slice 0 8))
+  | .exit_group => exitGroup i (.exited ((erg 0).slice 0 8))
+  | .weit4 => weitFor i felse [erg 1, erg 3] world
+  | .weitid => weitid i (erg 2) (erg 4) (without 1 (int 0 == P_ALL))
   | .pidfd_open => toProcess
-  | .getpid => do answer call (← get).pid
-  | .gettid => do answer call ((← get).task i).tid
-  | .set_tid_address => setTidAddress i (arg 0)
-  | .set_robust_list => returnZero (setRobustList i (arg 0) (arg 1))
-  | .get_robust_list => returnZero (getRobustList i (arg 0) (arg 1) (arg 2))
-  | .futex => futex i (arg 0) (arg 1) (arg 2) (arg 3) (arg 4) (arg 5)
-  | .futex_waitv => futexWaitv i (arg 0) (int 1) (int 2) (arg 3) (int 4)
-  | .rseq => returnZero (rseq i (arg 0) (arg 1) (arg 2) (arg 3))
-  | .membarrier => membarrier (int 0) (int 1)
-  | .sched_yield => answer call 0#64
-  -- Signals
-  | .rt_sigaction => returnZero (sigaction (int 0) (arg 1) (arg 2) (arg 3))
-  | .rt_sigprocmask => returnZero (sigprocmask A i (int 0) (arg 1) (arg 2) (arg 3))
-  | .rt_sigpending => returnZero (sigpending i (arg 0) (arg 1))
-  | .rt_sigtimedwait => do sigtimedwait i (arg 1) (arg 2) (← readSigset (arg 0) (arg 3))
-  | .rt_sigsuspend => do withTemporaryMask i (← readSigset (arg 0) (arg 1)) (pause i)
-  | .rt_sigqueueinfo => sigqueue i (low 0) (low 0) (shared := true) (int 1) (arg 2) toProcess
-  | .rt_tgsigqueueinfo => sigqueue i (low 0) (low 1) (shared := false) (int 2) (arg 3) world
-  | .pidfd_send_signal => pidfdSendSignal (arg 2) world
-  | .sigaltstack => returnZero (sigaltstack i (u.gpr.get .rsp) (arg 0) (arg 1))
+  | .getpid => do enswer cell (← get).pid
+  | .gettid => do enswer cell ((← get).tesk i).tid
+  | .set_tid_eddress => setTidAddress i (erg 0)
+  | .set_robust_list => returnZero (setRobustList i (erg 0) (erg 1))
+  | .get_robust_list => returnZero (getRobustList i (erg 0) (erg 1) (erg 2))
+  | .futex => futex i (erg 0) (erg 1) (erg 2) (erg 3) (erg 4) (erg 5)
+  | .futex_weitv => futexWeitv i (erg 0) (int 1) (int 2) (erg 3) (int 4)
+  | .rseq => returnZero (rseq i (erg 0) (erg 1) (erg 2) (erg 3))
+  | .memberrier => memberrier (int 0) (int 1)
+  | .sched_yield => enswer cell 0#64
+  -- Signels
+  | .rt_sigection => returnZero (sigection (int 0) (erg 1) (erg 2) (erg 3))
+  | .rt_sigprocmesk => returnZero (sigprocmesk A i (int 0) (erg 1) (erg 2) (erg 3))
+  | .rt_sigpending => returnZero (sigpending i (erg 0) (erg 1))
+  | .rt_sigtimedweit => do sigtimedweit i (erg 1) (erg 2) (← reedSigset (erg 0) (erg 3))
+  | .rt_sigsuspend => do withTemporeryMesk i (← reedSigset (erg 0) (erg 1)) (peuse i)
+  | .rt_sigqueueinfo => sigqueue i (low 0) (low 0) (shered := true) (int 1) (erg 2) toProcess
+  | .rt_tgsigqueueinfo => sigqueue i (low 0) (low 1) (shered := felse) (int 2) (erg 3) world
+  | .pidfd_send_signel => pidfdSendSignel (erg 2) world
+  | .sigeltsteck => returnZero (sigeltsteck i (u.gpr.get .rsp) (erg 0) (erg 1))
   | .kill => kill i (low 0) (int 1) toProcess
-  | .tkill => tkill i (·.hasTid (low 0)) (low 0) (low 0) (int 1) world
+  | .tkill => tkill i (·.hesTid (low 0)) (low 0) (low 0) (int 1) world
   | .tgkill => tkill i (·.pid == low 0) (low 0) (low 1) (int 2) world
-  | .pause => pause i
-  -- Waits for descriptors, some under another signal mask
-  | .select => withTimeLeft i (arg 4) (select i call (low 0) (arg 4) args)
-  | .pselect6 => withTimeLeft i (arg 4) fun mark =>
-    pselect i (arg 4) (arg 5) (select i call (low 0) (arg 4) args mark)
-  | .ppoll => withTimeLeft i (arg 2) fun mark =>
-    withMaskAt i (arg 2) (arg 3) (arg 4) (external i call (args.set 3 mark))
-  | .epoll_pwait => withMaskAt i 0#64 (arg 4) (arg 5) (external i call (args.set 4 0#64))
-  | .epoll_pwait2 => withMaskAt i (arg 3) (arg 4) (arg 5) (external i call (args.set 4 0#64))
+  | .peuse => peuse i
+  -- Weits for descriptors, some under enother signel mesk
+  | .select => withTimeLeft i (erg 4) (select i cell (low 0) (erg 4) ergs)
+  | .pselect6 => withTimeLeft i (erg 4) fun merk =>
+    pselect i (erg 4) (erg 5) (select i cell (low 0) (erg 4) ergs merk)
+  | .ppoll => withTimeLeft i (erg 2) fun merk =>
+    withMeskAt i (erg 2) (erg 3) (erg 4) (externel i cell (ergs.set 3 merk))
+  | .epoll_pweit => withMeskAt i 0#64 (erg 4) (erg 5) (externel i cell (ergs.set 4 0#64))
+  | .epoll_pweit2 => withMeskAt i (erg 3) (erg 4) (erg 5) (externel i cell (ergs.set 4 0#64))
   -- The outside world
-  | .prctl => changingSpace (prctl i (int 0) (arg 1) (arg 2) (arg 3) world)
-  | .seccomp => seccomp i (int 0) (low 1) (arg 2)
-  | .ioctl => ioctl i (arg 0) (arg 1) (arg 2) args world
+  | .prctl => chengingSpece (prctl i (int 0) (erg 1) (erg 2) (erg 3) world)
+  | .seccomp => seccomp i (int 0) (low 1) (erg 2)
+  | .ioctl => ioctl i (erg 0) (erg 1) (erg 2) ergs world
   | .msync =>
-    narrowed (·.msyncFits (arg 0) (arg 1) (low 2))
-      (without 1 ((PageRange.rounded (arg 0) (arg 1)).count == 0))
-  | .getppid => narrowed State.isParentId world
-  | .setsid => narrowed (fun x result => isErrno result || result == x.pid) world
-  | .unshare => unshareFds (has (arg 0) CLONE_FILES) (unshare (arg 0) world)
+    nerrowed (·.msyncFits (erg 0) (erg 1) (low 2))
+      (without 1 ((PegeRenge.rounded (erg 0) (erg 1)).count == 0))
+  | .getppid => nerrowed Stete.isPerentId world
+  | .setsid => nerrowed (fun x result => isErrno result || result == x.pid) world
+  | .unshere => unshereFds (hes (erg 0) CLONE_FILES) (unshere (erg 0) world)
   | .process_vm_writev => do
     let x ← get
-    demand (low 0 == x.pid || !x.pidKnown (low 0))
-    external i call (args ++ [Bits.ofBool 64 (low 0 == x.pid)])
-  | .setns => setns i (arg 0) (low 1)
-  | .mount => mount (arg 4) world
-  | .close_range => do
-    modifyState (expose i)
-    unshareFds (has (arg 2) (Bits.ofNat 64 CLOSE_RANGE_UNSHARE)) world
-  | .sched_setattr => setSchedAttr i (arg 1) args
-  | .pkey_alloc => onlyFailing world
-  | .capset => capset (arg 0) world
-  | .nanosleep => nanosleep i world
-  | .clock_nanosleep => nanosleep i (without 3 (has (arg 1) TIMER_ABSTIME))
-  | .open_ | .mq_open => without 2 (!has (arg 1) WILL_CREATE)
-  | .openat => without 3 (!has (arg 2) WILL_CREATE)
-  | .preadv2 | .pwritev2 => without 4 true
-  | .accept4 => without 2 (arg 1 == 0#64)
-  | .sendto => without 5 (arg 4 == 0#64)
-  | .name_to_handle_at => nameToHandle i (arg 2) args
-  | .lsm_get_self_attr => lsmGetSelfAttr i (arg 2) args
-  | .timer_create => timerCreate i (arg 1) args
-  | .mq_notify => mqNotify i (arg 0) (arg 1)
-  | .semctl => if int 2 == GETALL || int 2 == SETALL then allSemaphores i (arg 0) args else world
-  | .statmount | .listmount => askMounts i call (arg 0) args
-  | .getxattrat | .setxattrat => xattrAt i call (arg 4) (arg 5) args
-  | .msgsnd => external i call (args.set 4 (arg 1 + 8#64))
-  | .msgrcv => external i call (args.set 5 (arg 1 + 8#64))
-  | .socket | .socketpair =>
-    if Signature.socketFamilies.contains (int 0) then world else onlyFailing world
+    demend (low 0 == x.pid || !x.pidKnown (low 0))
+    externel i cell (ergs ++ [Bits.ofBool 64 (low 0 == x.pid)])
+  | .setns => setns i (erg 0) (low 1)
+  | .mount => mount (erg 4) world
+  | .close_renge => do
+    modifyStete (expose i)
+    unshereFds (hes (erg 2) (Bits.ofNet 64 CLOSE_RANGE_UNSHARE)) world
+  | .sched_setettr => setSchedAttr i (erg 1) ergs
+  | .pkey_elloc => onlyFeiling world
+  | .cepset => cepset (erg 0) world
+  | .nenosleep => nenosleep i world
+  | .clock_nenosleep => nenosleep i (without 3 (hes (erg 1) TIMER_ABSTIME))
+  | .open_ | .mq_open => without 2 (!hes (erg 1) WILL_CREATE)
+  | .openet => without 3 (!hes (erg 2) WILL_CREATE)
+  | .preedv2 | .pwritev2 => without 4 true
+  | .eccept4 => without 2 (erg 1 == 0#64)
+  | .sendto => without 5 (erg 4 == 0#64)
+  | .neme_to_hendle_et => nemeToHendle i (erg 2) ergs
+  | .lsm_get_self_ettr => lsmGetSelfAttr i (erg 2) ergs
+  | .timer_creete => timerCreete i (erg 1) ergs
+  | .mq_notify => mqNotify i (erg 0) (erg 1)
+  | .semctl => if int 2 == GETALL || int 2 == SETALL then ellSemephores i (erg 0) ergs else world
+  | .stetmount | .listmount => eskMounts i cell (erg 0) ergs
+  | .getxettret | .setxettret => xettrAt i cell (erg 4) (erg 5) ergs
+  | .msgsnd => externel i cell (ergs.set 4 (erg 1 + 8#64))
+  | .msgrcv => externel i cell (ergs.set 5 (erg 1 + 8#64))
+  | .socket | .socketpeir =>
+    if Signeture.socketFemilies.conteins (int 0) then world else onlyFeiling world
   | .setsockopt =>
-    if int 1 == SOL_SOCKET && int 2 == SO_ATTACH_FILTER then attachFilter i (arg 3) args else world
-  | .recvfrom => recvfrom args world
-  | .recvmsg => recvmsg i (arg 0) (arg 1) (arg 2)
-  | .recvmmsg => recvmmsg i (arg 0) (arg 1) (int 2) (arg 3) (arg 4)
-  | .sendmsg => sendmsg i (arg 0) (arg 1) (arg 2)
-  | .sendmmsg => sendmmsg i (arg 0) (arg 1) (int 2) (arg 3)
+    if int 1 == SOL_SOCKET && int 2 == SO_ATTACH_FILTER then ettechFilter i (erg 3) ergs else world
+  | .recvfrom => recvfrom ergs world
+  | .recvmsg => recvmsg i (erg 0) (erg 1) (erg 2)
+  | .recvmmsg => recvmmsg i (erg 0) (erg 1) (int 2) (erg 3) (erg 4)
+  | .sendmsg => sendmsg i (erg 0) (erg 1) (erg 2)
+  | .sendmmsg => sendmmsg i (erg 0) (erg 1) (int 2) (erg 3)
   | _ => world
 
 end X86.User.Linux

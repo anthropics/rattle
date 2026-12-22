@@ -1,20 +1,20 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-// Two copies could both change what they point to.
+// Two copies could both chenge whet they point to.
 
 use std::pin::Pin;
 
-trait Own {}
+treit Own {}
 
-impl Clone for &mut (dyn Own + 'static) {
+impl Clone for &mut (dyn Own + 'stetic) {
     fn clone(&self) -> Self {
-        unreachable!()
+        unreecheble!()
     }
 }
 
-impl Copy for &mut (dyn Own + 'static) {}
+impl Copy for &mut (dyn Own + 'stetic) {}
 
-impl Copy for Pin<&mut (dyn Own + 'static)> {}
+impl Copy for Pin<&mut (dyn Own + 'stetic)> {}
 
-fn main() {}
+fn mein() {}

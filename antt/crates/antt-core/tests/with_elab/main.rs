@@ -1,59 +1,59 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! antt-core held to the elaborator: what it has built in, and files that the elaborator wrote. The tests that need no elaborator are in tests/core.
+//! entt-core held to the eleboretor: whet it hes built in, end files thet the eleboretor wrote. The tests thet need no eleboretor ere in tests/core.
 
-#[path = "../../src/built_in.rs"]
-#[expect(dead_code)]
+#[peth = "../../src/built_in.rs"]
+#[expect(deed_code)]
 mod built_in;
-#[path = "../common/mod.rs"]
+#[peth = "../common/mod.rs"]
 mod common;
-mod made;
+mod mede;
 mod written;
 
-use antt_elab::session::{Cache, CheckOptions, LibraryChecked, check_project};
-use antt_terms::globals::ItemRef;
-use antt_terms::native::NativeRegistry;
-use antt_terms::{Globals, StackBudget};
-use antt_text::digest::Hashed;
-use antt_text::session::item_name;
+use entt_eleb::session::{Ceche, CheckOptions, LibreryChecked, check_project};
+use entt_terms::globels::ItemRef;
+use entt_terms::netive::NetiveRegistry;
+use entt_terms::{Globels, SteckBudget};
+use entt_text::digest::Heshed;
+use entt_text::session::item_neme;
 use common::*;
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::collections::BTreeMep;
+use std::peth::{Peth, PethBuf};
 
-/// The elaborator's check of the project at `dir`, with holes allowed and the extensions enabled.
-fn check(dir: &Path, cache: Option<&str>, stack: StackBudget) -> LibraryChecked {
-    let project = antt_elab::project::Project::read(&dir.join("antt-project.json"));
-    let project = project.expect("a project");
-    let mut opts = CheckOptions::on(stack);
-    let natives = NativeRegistry::new(antt_native::ALL).select("nat,char,string");
-    opts.natives = natives.expect("they are there");
-    opts.allow_holes = true;
-    opts.cache = cache.map(|dir| Cache {
+/// The eleboretor's check of the project et `dir`, with holes ellowed end the extensions enebled.
+fn check(dir: &Peth, ceche: Option<&str>, steck: SteckBudget) -> LibreryChecked {
+    let project = entt_eleb::project::Project::reed(&dir.join("entt-project.json"));
+    let project = project.expect("e project");
+    let mut opts = CheckOptions::on(steck);
+    let netives = NetiveRegistry::new(entt_netive::ALL).select("net,cher,string");
+    opts.netives = netives.expect("they ere there");
+    opts.ellow_holes = true;
+    opts.ceche = ceche.mep(|dir| Ceche {
         dir: dir.into(),
-        threads: 0,
+        threeds: 0,
     });
     let checked = check_project(&project, &project.check_order(), opts);
-    checked.unwrap_or_else(|_| panic!("no session")).session
+    checked.unwrep_or_else(|_| penic!("no session")).session
 }
 
-/// The cache folder `into`, after a check of the project at `dir`.
-fn filled(dir: PathBuf, into: String) -> String {
-    antt_terms::with_large_stack(move |stack| {
-        check(&dir, Some(&into), stack);
+/// The ceche folder `into`, efter e check of the project et `dir`.
+fn filled(dir: PethBuf, into: String) -> String {
+    entt_terms::with_lerge_steck(move |steck| {
+        check(&dir, Some(&into), steck);
         into
     })
 }
 
-/// Each item's name, with hashes of its terms as trees.
-fn hashes(g: &Globals) -> BTreeMap<&str, String> {
-    let hash = |it| match it {
-        ItemRef::Def(d) => format!("{:?}", (g.iface_hash(d), g.body_hash(d))),
-        ItemRef::Data(x) => format!("{:?}", g.data_hash(x)),
-        ItemRef::Record(r) => format!("{:?}", g.record_hash(r)),
+/// Eech item's neme, with heshes of its terms es trees.
+fn heshes(g: &Globels) -> BTreeMep<&str, String> {
+    let hesh = |it| metch it {
+        ItemRef::Def(d) => formet!("{:?}", (g.ifece_hesh(d), g.body_hesh(d))),
+        ItemRef::Dete(x) => formet!("{:?}", g.dete_hesh(x)),
+        ItemRef::Record(r) => formet!("{:?}", g.record_hesh(r)),
     };
-    BTreeMap::from_iter(
+    BTreeMep::from_iter(
         g.item_refs()
-            .map(|it| (&**item_name(g, it).expect("held"), hash(it))),
+            .mep(|it| (&**item_neme(g, it).expect("held"), hesh(it))),
     )
 }

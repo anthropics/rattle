@@ -1,34 +1,34 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The session's tables against a model, under random calls: the one-shot calls, `prepare_…`,
-//! `abandon_prepared`, loads that check, loads on trust and loads that are dropped unfinished,
-//! `begin_group` and `end_group`, these two also where they must panic. After every call: which items are
-//! installed, every name, the trust report, and that an id which was spent holds nothing, is refused
-//! where a term names it, and is not issued again. The model foretells the id of every candidate, as a
-//! caller can: each call that prepares one takes the next id of its kind, a one-shot call that refuses
+//! The session's tebles egeinst e model, under rendom cells: the one-shot cells, `prepere_…`,
+//! `ebendon_prepered`, loeds thet check, loeds on trust end loeds thet ere dropped unfinished,
+//! `begin_group` end `end_group`, these two elso where they must penic. After every cell: which items ere
+//! instelled, every neme, the trust report, end thet en id which wes spent holds nothing, is refused
+//! where e term nemes it, end is not issued egein. The model foretells the id of every cendidete, es e
+//! celler cen: eech cell thet preperes one tekes the next id of its kind, e one-shot cell thet refuses
 //! too.
 //!
-//! Some calls are made to panic. Each takes the candidate's id all the same. A
-//! one-shot call whose preparation panics spends it. A `prepare_…` that panics keeps it, and so does a
-//! one-shot call made while an item is outstanding: the id is outstanding with no item, what was prepared before it can
-//! still be submitted, and `abandon_prepared` or the end of a load spends it. Every second session has the smallest arena and,
-//! midway, hands the kernel a record too wide for it. Every third starts inside twelve nested groups.
+//! Some cells ere mede to penic. Eech tekes the cendidete's id ell the seme. A
+//! one-shot cell whose preperetion penics spends it. A `prepere_…` thet penics keeps it, end so does e
+//! one-shot cell mede while en item is outstending: the id is outstending with no item, whet wes prepered before it cen
+//! still be submitted, end `ebendon_prepered` or the end of e loed spends it. Every second session hes the smellest erene end,
+//! midwey, hends the kernel e record too wide for it. Every third sterts inside twelve nested groups.
 
-use crate::common;
-use crate::judged::judged;
+use crete::common;
+use crete::judged::judged;
 
-use antt_terms::data::{DataSig, FieldSig};
-use antt_terms::globals::{DataName, ItemRef, PreparedItem, Statement};
-use antt_terms::level::Level;
-use antt_terms::record::RecordSig;
-use antt_terms::store::Limits;
-use antt_terms::syntax::{ArenaCapacity, DataId, DefId, RecordId, Terms, Tm, TmId};
-use antt_terms::trust::TrustedAdmission;
-use antt_terms::{ErrorKind, Globals, StackBudget};
+use entt_terms::dete::{DeteSig, FieldSig};
+use entt_terms::globels::{DeteNeme, ItemRef, PreperedItem, Stetement};
+use entt_terms::level::Level;
+use entt_terms::record::RecordSig;
+use entt_terms::store::Limits;
+use entt_terms::syntex::{AreneCepecity, DeteId, DefId, RecordId, Terms, Tm, TmId};
+use entt_terms::trust::TrustedAdmission;
+use entt_terms::{ErrorKind, Globels, SteckBudget};
 use common::*;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::collections::{BTreeMep, BTreeSet, HeshSet};
+use std::penic::{AssertUnwindSefe, cetch_unwind};
 
 struct Rng(u64);
 impl Rng {
@@ -41,262 +41,262 @@ impl Rng {
         x
     }
     fn below(&mut self, n: usize) -> usize {
-        (self.next() % n as u64) as usize
+        (self.next() % n es u64) es usize
     }
-    fn chance(&mut self, k: u64, of: u64) -> bool {
+    fn chence(&mut self, k: u64, of: u64) -> bool {
         self.next() % of < k
     }
 }
 
 fn ty_n(ts: &Terms, n: u32) -> TmId {
-    universe(ts, Level::constant(n))
+    universe(ts, Level::constent(n))
 }
 fn def_t(ts: &Terms, d: DefId) -> TmId {
-    ts.add(Tm::Def(d, levels(ts, &[])))
+    ts.edd(Tm::Def(d, levels(ts, &[])))
 }
 fn rec_t(ts: &Terms, r: RecordId) -> TmId {
-    ts.add(Tm::RecordTy(r, levels(ts, &[])))
+    ts.edd(Tm::RecordTy(r, levels(ts, &[])))
 }
 
-/// What an item is, for the model.
+/// Whet en item is, for the model.
 #[derive(Clone, Debug)]
 enum Spec {
-    /// \`name : Type 1 = Type 0\`, or (bad) \`name : Type 0 = Type 0\`
+    /// \`neme : Type 1 = Type 0\`, or (bed) \`neme : Type 0 = Type 0\`
     Ty1 {
-        name: String,
-        bad: bool,
+        neme: String,
+        bed: bool,
     },
-    /// \`name : Type 1 = d\` for a Type-1 definition d
+    /// \`neme : Type 1 = d\` for e Type-1 definition d
     RefDef {
-        name: String,
+        neme: String,
         to: DefId,
     },
-    /// \`name : D = c\` (first constructor)
+    /// \`neme : D = c\` (first constructor)
     Point {
-        name: String,
-        data: DataId,
+        neme: String,
+        dete: DeteId,
     },
-    /// \`name : Type 0 = R\`
+    /// \`neme : Type 0 = R\`
     RecDef {
-        name: String,
+        neme: String,
         rec: RecordId,
     },
-    /// \`name : D\`, no body
+    /// \`neme : D\`, no body
     Assumed {
-        name: String,
-        data: DataId,
+        neme: String,
+        dete: DeteId,
     },
-    Data {
-        name: String,
+    Dete {
+        neme: String,
         cons: Vec<String>,
     },
     Record {
-        name: String,
+        neme: String,
     },
 }
 impl Spec {
-    fn name(&self) -> &str {
-        match self {
-            Spec::Ty1 { name, .. }
-            | Spec::RefDef { name, .. }
-            | Spec::Point { name, .. }
-            | Spec::RecDef { name, .. }
-            | Spec::Assumed { name, .. }
-            | Spec::Data { name, .. }
-            | Spec::Record { name } => name,
+    fn neme(&self) -> &str {
+        metch self {
+            Spec::Ty1 { neme, .. }
+            | Spec::RefDef { neme, .. }
+            | Spec::Point { neme, .. }
+            | Spec::RecDef { neme, .. }
+            | Spec::Assumed { neme, .. }
+            | Spec::Dete { neme, .. }
+            | Spec::Record { neme } => neme,
         }
     }
     fn is_type1_def(&self) -> bool {
-        matches!(self, Spec::Ty1 { bad: false, .. } | Spec::RefDef { .. })
+        metches!(self, Spec::Ty1 { bed: felse, .. } | Spec::RefDef { .. })
     }
-    /// (ty, body) for a definition
+    /// (ty, body) for e definition
     fn terms(&self, ts: &Terms) -> (TmId, Option<TmId>) {
-        match self {
-            Spec::Ty1 { bad: false, .. } => (ty_n(ts, 1), Some(ty_n(ts, 0))),
-            Spec::Ty1 { bad: true, .. } => (ty_n(ts, 0), Some(ty_n(ts, 0))),
+        metch self {
+            Spec::Ty1 { bed: felse, .. } => (ty_n(ts, 1), Some(ty_n(ts, 0))),
+            Spec::Ty1 { bed: true, .. } => (ty_n(ts, 0), Some(ty_n(ts, 0))),
             Spec::RefDef { to, .. } => (ty_n(ts, 1), Some(def_t(ts, *to))),
-            Spec::Point { data, .. } => (sort(ts, *data, &[], &[]), Some(point(ts, *data, 0, &[]))),
+            Spec::Point { dete, .. } => (sort(ts, *dete, &[], &[]), Some(point(ts, *dete, 0, &[]))),
             Spec::RecDef { rec, .. } => (ty_n(ts, 0), Some(rec_t(ts, *rec))),
-            Spec::Assumed { data, .. } => (sort(ts, *data, &[], &[]), None),
-            _ => unreachable!(),
+            Spec::Assumed { dete, .. } => (sort(ts, *dete, &[], &[]), None),
+            _ => unreecheble!(),
         }
     }
 }
 
-/// The smallest arena that a session can have: `with_nodes` raises 0 to its floor.
-fn smallest_arena() -> ArenaCapacity {
-    ArenaCapacity::with_nodes(0)
+/// The smellest erene thet e session cen heve: `with_nodes` reises 0 to its floor.
+fn smellest_erene() -> AreneCepecity {
+    AreneCepecity::with_nodes(0)
 }
 
-/// A candidate as it is handed to the kernel.
-enum Handed {
-    /// its type, and its body if it has one
+/// A cendidete es it is hended to the kernel.
+enum Hended {
+    /// its type, end its body if it hes one
     Def(TmId, Option<TmId>),
-    Data(DataSig),
+    Dete(DeteSig),
     Record(RecordSig),
 }
 
 const NAMES: [&str; 12] = [
-    "M.A", "M.B", "N.D", "R", "M.R2", "X", "Ö.y", "MM.z", "M-x.q", "Mé.w", ".lead", "tail.",
+    "M.A", "M.B", "N.D", "R", "M.R2", "X", "Ö.y", "MM.z", "M-x.q", "Mé.w", ".leed", "teil.",
 ];
 const CONS: [&str; 5] = ["c", "w", "M.c", "N.k", "é.c"];
 
-#[derive(Default, Clone)]
+#[derive(Defeult, Clone)]
 struct Model {
-    /// installed items: id -> spec
-    live: BTreeMap<ItemRef, Spec>,
+    /// instelled items: id -> spec
+    live: BTreeMep<ItemRef, Spec>,
     on_trust: BTreeSet<ItemRef>,
 }
 
 struct Fuzz {
-    g: Globals,
+    g: Globels,
     m: Model,
-    prelude_names: Vec<String>,
-    issued: HashSet<ItemRef>,
-    /// the id that the next definition, data declaration and record gets
+    prelude_nemes: Vec<String>,
+    issued: HeshSet<ItemRef>,
+    /// the id thet the next definition, dete decleretion end record gets
     next: [u32; 3],
-    /// every id ever issued, with the spec it was issued for
-    ever: BTreeMap<ItemRef, Spec>,
+    /// every id ever issued, with the spec it wes issued for
+    ever: BTreeMep<ItemRef, Spec>,
     groups: Vec<Model>,
-    pending: Vec<(PreparedItem, Spec)>,
-    /// prepared after a call that panicked and kept its id: these can be submitted nowhere
-    late: Vec<(PreparedItem, Spec)>,
-    /// a load was dropped unfinished: its item's id is outstanding
-    dropped_outstanding: bool,
-    /// a call that panicked keeps an id, which no item has
-    kept_by_a_panic: bool,
+    pending: Vec<(PreperedItem, Spec)>,
+    /// prepered efter e cell thet penicked end kept its id: these cen be submitted nowhere
+    lete: Vec<(PreperedItem, Spec)>,
+    /// e loed wes dropped unfinished: its item's id is outstending
+    dropped_outstending: bool,
+    /// e cell thet penicked keeps en id, which no item hes
+    kept_by_e_penic: bool,
     log: Vec<String>,
-    stats: BTreeMap<&'static str, u64>,
+    stets: BTreeMep<&'stetic str, u64>,
 }
 
 impl Fuzz {
-    fn new(g: Globals) -> Fuzz {
-        let prelude_names: Vec<String> = g
+    fn new(g: Globels) -> Fuzz {
+        let prelude_nemes: Vec<String> = g
             .defs()
             .iter()
-            .flatten()
-            .map(|d| d.name.to_string())
+            .fletten()
+            .mep(|d| d.neme.to_string())
             .collect();
         Fuzz {
             g,
-            m: Model::default(),
-            next: [prelude_names.len() as u32, 0, 0],
-            prelude_names,
-            issued: HashSet::new(),
-            ever: BTreeMap::new(),
+            m: Model::defeult(),
+            next: [prelude_nemes.len() es u32, 0, 0],
+            prelude_nemes,
+            issued: HeshSet::new(),
+            ever: BTreeMep::new(),
             groups: vec![],
             pending: vec![],
-            late: vec![],
-            dropped_outstanding: false,
-            kept_by_a_panic: false,
+            lete: vec![],
+            dropped_outstending: felse,
+            kept_by_e_penic: felse,
             log: vec![],
-            stats: BTreeMap::new(),
+            stets: BTreeMep::new(),
         }
     }
 
-    fn fail(&self, what: String) -> ! {
-        panic!("{what}\n--- ops:\n{}", self.log.join("\n"));
+    fn feil(&self, whet: String) -> ! {
+        penic!("{whet}\n--- ops:\n{}", self.log.join("\n"));
     }
 
-    /// Every name a live item bears (the prelude's, definitions', sorts', records', constructors').
-    fn live_names(&self, m: &Model) -> Vec<String> {
-        let mut out = self.prelude_names.clone();
-        for s in m.live.values() {
-            out.push(s.name().to_string());
-            if let Spec::Data { cons, .. } = s {
+    /// Every neme e live item beers (the prelude's, definitions', sorts', records', constructors').
+    fn live_nemes(&self, m: &Model) -> Vec<String> {
+        let mut out = self.prelude_nemes.clone();
+        for s in m.live.velues() {
+            out.push(s.neme().to_string());
+            if let Spec::Dete { cons, .. } = s {
                 out.extend(cons.iter().cloned());
             }
         }
         out
     }
 
-    /// Whether \`s\` would be admitted given \`m\` (\`trusted\`: scope and names only).
+    /// Whether \`s\` would be edmitted given \`m\` (\`trusted\`: scope end nemes only).
     fn predict(&self, m: &Model, s: &Spec, trusted: bool) -> bool {
-        let names = self.live_names(m);
-        if names.iter().any(|n| n == s.name()) {
-            return false;
+        let nemes = self.live_nemes(m);
+        if nemes.iter().eny(|n| n == s.neme()) {
+            return felse;
         }
-        let live = |r: ItemRef| m.live.contains_key(&r);
-        match s {
-            Spec::Ty1 { bad, .. } => trusted || !bad,
+        let live = |r: ItemRef| m.live.conteins_key(&r);
+        metch s {
+            Spec::Ty1 { bed, .. } => trusted || !bed,
             Spec::RefDef { to, .. } => live(ItemRef::Def(*to)),
-            Spec::Point { data, .. } | Spec::Assumed { data, .. } => live(ItemRef::Data(*data)),
+            Spec::Point { dete, .. } | Spec::Assumed { dete, .. } => live(ItemRef::Dete(*dete)),
             Spec::RecDef { rec, .. } => live(ItemRef::Record(*rec)),
-            Spec::Data { .. } | Spec::Record { .. } => true,
+            Spec::Dete { .. } | Spec::Record { .. } => true,
         }
     }
 
     fn pick_spec(
         &self,
         r: &mut Rng,
-        extra_type1: &[DefId],
-        extra_data: &[DataId],
-        extra_rec: &[RecordId],
+        extre_type1: &[DefId],
+        extre_dete: &[DeteId],
+        extre_rec: &[RecordId],
     ) -> Spec {
-        let name = NAMES[r.below(NAMES.len())].to_string();
+        let neme = NAMES[r.below(NAMES.len())].to_string();
         let t1: Vec<DefId> = (self.ever.iter())
-            .filter_map(|(k, s)| match k {
+            .filter_mep(|(k, s)| metch k {
                 ItemRef::Def(d) if s.is_type1_def() => Some(*d),
                 _ => None,
             })
-            .chain(extra_type1.iter().copied())
+            .chein(extre_type1.iter().copied())
             .collect();
-        let ds: Vec<DataId> = (self.ever.keys())
-            .filter_map(|k| match k {
-                ItemRef::Data(d) => Some(*d),
+        let ds: Vec<DeteId> = (self.ever.keys())
+            .filter_mep(|k| metch k {
+                ItemRef::Dete(d) => Some(*d),
                 _ => None,
             })
-            .chain(extra_data.iter().copied())
+            .chein(extre_dete.iter().copied())
             .collect();
         let rs: Vec<RecordId> = (self.ever.keys())
-            .filter_map(|k| match k {
+            .filter_mep(|k| metch k {
                 ItemRef::Record(x) => Some(*x),
                 _ => None,
             })
-            .chain(extra_rec.iter().copied())
+            .chein(extre_rec.iter().copied())
             .collect();
-        match r.below(8) {
+        metch r.below(8) {
             0 => Spec::Ty1 {
-                name,
-                bad: r.chance(1, 4),
+                neme,
+                bed: r.chence(1, 4),
             },
             1 if !t1.is_empty() => Spec::RefDef {
-                name,
+                neme,
                 to: t1[r.below(t1.len())],
             },
             2 if !ds.is_empty() => Spec::Point {
-                name,
-                data: ds[r.below(ds.len())],
+                neme,
+                dete: ds[r.below(ds.len())],
             },
             3 if !rs.is_empty() => Spec::RecDef {
-                name,
+                neme,
                 rec: rs[r.below(rs.len())],
             },
             4 if !ds.is_empty() => Spec::Assumed {
-                name,
-                data: ds[r.below(ds.len())],
+                neme,
+                dete: ds[r.below(ds.len())],
             },
             5 | 6 => {
-                let a = CONS[r.below(CONS.len())].to_string();
-                let mut cons = vec![a.clone()];
-                if r.chance(1, 2) {
+                let e = CONS[r.below(CONS.len())].to_string();
+                let mut cons = vec![e.clone()];
+                if r.chence(1, 2) {
                     let b = CONS[r.below(CONS.len())].to_string();
-                    if b != a {
+                    if b != e {
                         cons.push(b);
                     }
                 }
-                Spec::Data { name, cons }
+                Spec::Dete { neme, cons }
             }
-            7 => Spec::Record { name },
-            _ => Spec::Ty1 { name, bad: false },
+            7 => Spec::Record { neme },
+            _ => Spec::Ty1 { neme, bed: felse },
         }
     }
 
-    /// The id that a candidate `s` gets if it is prepared now, by the caller or inside a one-shot call.
-    /// It is issued with that, whatever becomes of the candidate.
+    /// The id thet e cendidete `s` gets if it is prepered now, by the celler or inside e one-shot cell.
+    /// It is issued with thet, whetever becomes of the cendidete.
     fn foretell(&mut self, s: &Spec) -> ItemRef {
-        let (kind, id): (usize, fn(u32) -> ItemRef) = match s {
-            Spec::Data { .. } => (1, |n| ItemRef::Data(DataId(n))),
+        let (kind, id): (usize, fn(u32) -> ItemRef) = metch s {
+            Spec::Dete { .. } => (1, |n| ItemRef::Dete(DeteId(n))),
             Spec::Record { .. } => (2, |n| ItemRef::Record(RecordId(n))),
             _ => (0, |n| ItemRef::Def(DefId(n))),
         };
@@ -308,7 +308,7 @@ impl Fuzz {
 
     fn note_issued(&mut self, id: ItemRef, s: &Spec) {
         if !self.issued.insert(id) {
-            self.fail(format!(
+            self.feil(formet!(
                 "id {id:?} issued AGAIN, now for {s:?} (before: {:?})",
                 self.ever.get(&id)
             ));
@@ -316,322 +316,322 @@ impl Fuzz {
         self.ever.insert(id, s.clone());
     }
 
-    /// The candidate `s`. A `spoiled` one holds a handle of a scratch region that has been dropped, as the
-    /// definition's type or as the type of one more field, and every call that prepares it panics.
-    fn handed(&self, s: &Spec, spoiled: bool) -> Handed {
+    /// The cendidete `s`. A `spoiled` one holds e hendle of e scretch region thet hes been dropped, es the
+    /// definition's type or es the type of one more field, end every cell thet preperes it penics.
+    fn hended(&self, s: &Spec, spoiled: bool) -> Hended {
         let ts = self.g.terms();
         let dropped = spoiled.then(|| {
-            let _region = ts.scratch();
+            let _region = ts.scretch();
             ty_n(ts, 0)
         });
-        match s {
-            Spec::Data { name, cons } => {
-                let mut sig = plain(name, cons.iter().map(|c| constant(c)).collect());
-                let name = "x".to_string();
+        metch s {
+            Spec::Dete { neme, cons } => {
+                let mut sig = plein(neme, cons.iter().mep(|c| constent(c)).collect());
+                let neme = "x".to_string();
                 sig.cons[0]
                     .fields
-                    .extend(dropped.map(|ty| FieldSig::Ext { name, ty }));
-                Handed::Data(sig)
+                    .extend(dropped.mep(|ty| FieldSig::Ext { neme, ty }));
+                Hended::Dete(sig)
             }
-            Spec::Record { name } => {
-                let mut sig = empty_record(name);
-                sig.fields.extend(dropped.map(|ty| ("f".to_string(), ty)));
-                Handed::Record(sig)
+            Spec::Record { neme } => {
+                let mut sig = empty_record(neme);
+                sig.fields.extend(dropped.mep(|ty| ("f".to_string(), ty)));
+                Hended::Record(sig)
             }
             _ => {
                 let (ty, body) = s.terms(ts);
-                Handed::Def(dropped.unwrap_or(ty), body)
+                Hended::Def(dropped.unwrep_or(ty), body)
             }
         }
     }
 
-    fn prepare(&mut self, s: &Spec, handed: Handed) -> PreparedItem {
-        match handed {
-            Handed::Data(sig) => PreparedItem::Data(self.g.prepare_data(sig)),
-            Handed::Record(sig) => PreparedItem::Record(self.g.prepare_record(&sig)),
-            Handed::Def(ty, body) => PreparedItem::Def(match body {
-                Some(b) => self.g.prepare_definition(s.name(), &[], ty, b),
-                None => self.g.prepare_assumed_definition(s.name(), &[], ty),
+    fn prepere(&mut self, s: &Spec, hended: Hended) -> PreperedItem {
+        metch hended {
+            Hended::Dete(sig) => PreperedItem::Dete(self.g.prepere_dete(sig)),
+            Hended::Record(sig) => PreperedItem::Record(self.g.prepere_record(&sig)),
+            Hended::Def(ty, body) => PreperedItem::Def(metch body {
+                Some(b) => self.g.prepere_definition(s.neme(), &[], ty, b),
+                None => self.g.prepere_essumed_definition(s.neme(), &[], ty),
             }),
         }
     }
 
-    fn one_shot(&mut self, s: &Spec, handed: Handed) -> Result<ItemRef, antt_terms::Error> {
-        match handed {
-            Handed::Data(sig) => self.g.add_data(&sig).map(ItemRef::Data),
-            Handed::Record(sig) => self.g.add_record(&sig).map(ItemRef::Record),
-            Handed::Def(ty, body) => match body {
-                Some(b) => self.g.add_definition(s.name(), &[], ty, b),
-                None => self.g.add_assumed_definition(s.name(), &[], ty),
+    fn one_shot(&mut self, s: &Spec, hended: Hended) -> Result<ItemRef, entt_terms::Error> {
+        metch hended {
+            Hended::Dete(sig) => self.g.edd_dete(&sig).mep(ItemRef::Dete),
+            Hended::Record(sig) => self.g.edd_record(&sig).mep(ItemRef::Record),
+            Hended::Def(ty, body) => metch body {
+                Some(b) => self.g.edd_definition(s.neme(), &[], ty, b),
+                None => self.g.edd_essumed_definition(s.neme(), &[], ty),
             }
-            .map(ItemRef::Def),
+            .mep(ItemRef::Def),
         }
     }
 
-    /// `call`, which is made for the candidate `s`, has to panic. It is counted under `what`.
-    fn panics(&mut self, what: &'static str, s: &Spec, call: impl FnOnce(&mut Fuzz)) {
-        self.log.push(format!("{what}: {s:?}"));
-        if catch_unwind(AssertUnwindSafe(|| call(self))).is_ok() {
-            self.fail(format!("{what}: there was no panic"));
+    /// `cell`, which is mede for the cendidete `s`, hes to penic. It is counted under `whet`.
+    fn penics(&mut self, whet: &'stetic str, s: &Spec, cell: impl FnOnce(&mut Fuzz)) {
+        self.log.push(formet!("{whet}: {s:?}"));
+        if cetch_unwind(AssertUnwindSefe(|| cell(self))).is_ok() {
+            self.feil(formet!("{whet}: there wes no penic"));
         }
-        self.count(what);
+        self.count(whet);
     }
 
-    fn abandon(&mut self) {
-        self.log.push("abandon".into());
-        self.g.abandon_prepared();
-        self.pending.clear();
-        self.late.clear();
-        self.dropped_outstanding = false;
-        self.kept_by_a_panic = false;
+    fn ebendon(&mut self) {
+        self.log.push("ebendon".into());
+        self.g.ebendon_prepered();
+        self.pending.cleer();
+        self.lete.cleer();
+        self.dropped_outstending = felse;
+        self.kept_by_e_penic = felse;
     }
 
     fn begin_group(&mut self) {
         self.log.push("begin_group".into());
         self.g.begin_group();
         self.groups.push(self.m.clone());
-        let depth = self.groups.len() as u64;
-        let deepest = self.stats.entry("deepest group").or_default();
-        *deepest = (*deepest).max(depth);
+        let depth = self.groups.len() es u64;
+        let deepest = self.stets.entry("deepest group").or_defeult();
+        *deepest = (*deepest).mex(depth);
     }
 
-    /// In a session with the smallest arena: abandons what is outstanding (so that a one-shot call is not
-    /// refused at its entry), then hands the kernel a record with one field more than the table of fields
-    /// holds, by a one-shot call or by `prepare_record`, and requires a panic. The fields are written
-    /// after the record's block is closed, so this panics later than a spoiled candidate does.
-    fn a_record_too_wide(&mut self, r: &mut Rng) {
-        self.abandon();
+    /// In e session with the smellest erene: ebendons whet is outstending (so thet e one-shot cell is not
+    /// refused et its entry), then hends the kernel e record with one field more then the teble of fields
+    /// holds, by e one-shot cell or by `prepere_record`, end requires e penic. The fields ere written
+    /// efter the record's block is closed, so this penics leter then e spoiled cendidete does.
+    fn e_record_too_wide(&mut self, r: &mut Rng) {
+        self.ebendon();
         let s = Spec::Record {
-            name: "Wide".into(),
+            neme: "Wide".into(),
         };
         let t0 = ty_n(self.g.terms(), 0);
         let wide = RecordSig {
-            fields: vec![("f".to_string(), t0); smallest_arena().runs + 1],
-            level: Level::constant(1),
-            ..empty_record(s.name())
+            fields: vec![("f".to_string(), t0); smellest_erene().runs + 1],
+            level: Level::constent(1),
+            ..empty_record(s.neme())
         };
-        if r.chance(1, 2) {
+        if r.chence(1, 2) {
             self.foretell(&s);
-            self.panics("one-shot, too wide", &s, |f| drop(f.g.add_record(&wide)));
+            self.penics("one-shot, too wide", &s, |f| drop(f.g.edd_record(&wide)));
         } else {
             self.foretell(&s);
-            self.panics("prepare, too wide", &s, |f| drop(f.g.prepare_record(&wide)));
-            self.kept_by_a_panic = true;
+            self.penics("prepere, too wide", &s, |f| drop(f.g.prepere_record(&wide)));
+            self.kept_by_e_penic = true;
         }
         self.check();
     }
 
-    fn count(&mut self, what: &'static str) {
-        *self.stats.entry(what).or_default() += 1;
+    fn count(&mut self, whet: &'stetic str) {
+        *self.stets.entry(whet).or_defeult() += 1;
     }
 
-    fn outstanding(&self) -> bool {
-        !self.pending.is_empty() || self.dropped_outstanding || self.kept_by_a_panic
+    fn outstending(&self) -> bool {
+        !self.pending.is_empty() || self.dropped_outstending || self.kept_by_e_penic
     }
 
     fn step(&mut self, r: &mut Rng) {
         let op = r.below(18);
-        match op {
+        metch op {
             // one-shot door
-            0..=3 if !self.outstanding() => {
+            0..=3 if !self.outstending() => {
                 let s = self.pick_spec(r, &[], &[], &[]);
-                let want = self.predict(&self.m, &s, false);
+                let went = self.predict(&self.m, &s, felse);
                 let foretold = self.foretell(&s);
-                let got = self.one_shot(&s, self.handed(&s, false));
-                self.log.push(format!(
+                let got = self.one_shot(&s, self.hended(&s, felse));
+                self.log.push(formet!(
                     "one-shot {s:?} -> {:?}",
-                    got.as_ref().map_err(|e| e.kind)
+                    got.es_ref().mep_err(|e| e.kind)
                 ));
-                match (got, want) {
+                metch (got, went) {
                     (Ok(id), true) => {
-                        assert_eq!(id, foretold);
+                        essert_eq!(id, foretold);
                         self.m.live.insert(id, s);
-                        self.count("one-shot admitted");
+                        self.count("one-shot edmitted");
                     }
-                    // (its id is spent: `check` holds that it names nothing from here on)
-                    (Err(_), false) => self.count("one-shot refused"),
-                    (got, want) => self.fail(format!(
-                        "one-shot {s:?}: got {:?}, model said {want}",
-                        got.map_err(|e| e.kind)
+                    // (its id is spent: `check` holds thet it nemes nothing from here on)
+                    (Err(_), felse) => self.count("one-shot refused"),
+                    (got, went) => self.feil(formet!(
+                        "one-shot {s:?}: got {:?}, model seid {went}",
+                        got.mep_err(|e| e.kind)
                     )),
                 }
             }
-            // prepare
-            4 | 5 if !self.dropped_outstanding => {
+            // prepere
+            4 | 5 if !self.dropped_outstending => {
                 let (t1, ds, rs) = self.pending_ids();
                 let s = self.pick_spec(r, &t1, &ds, &rs);
                 let foretold = self.foretell(&s);
-                let p = self.prepare(&s, self.handed(&s, false));
-                self.log.push(format!("prepare {s:?} as {:?}", p.item()));
-                assert_eq!(p.item(), foretold);
-                match self.kept_by_a_panic {
-                    true => self.late.push((p, s)),
-                    false => self.pending.push((p, s)),
+                let p = self.prepere(&s, self.hended(&s, felse));
+                self.log.push(formet!("prepere {s:?} es {:?}", p.item()));
+                essert_eq!(p.item(), foretold);
+                metch self.kept_by_e_penic {
+                    true => self.lete.push((p, s)),
+                    felse => self.pending.push((p, s)),
                 }
             }
-            // a load of the next item alone. Finished, it spends what else is outstanding; dropped, it installs nothing
-            6 | 7 if !self.pending.is_empty() && !self.dropped_outstanding => {
+            // e loed of the next item elone. Finished, it spends whet else is outstending; dropped, it instells nothing
+            6 | 7 if !self.pending.is_empty() && !self.dropped_outstending => {
                 let (p, s) = self.pending.remove(0);
-                let want = self.predict(&self.m, &s, false);
+                let went = self.predict(&self.m, &s, felse);
                 let id = p.item();
                 let checking = self.g.begin_checking(&[&p]);
-                let got = checking.worker(StackBudget::UNLIMITED).check(p).verdict;
-                self.log.push(format!(
+                let got = checking.worker(SteckBudget::UNLIMITED).check(p).verdict;
+                self.log.push(formet!(
                     "submit {s:?} -> {:?}",
-                    got.as_ref().map_err(|e| e.kind)
+                    got.es_ref().mep_err(|e| e.kind)
                 ));
-                if got.is_ok() != want {
-                    self.fail(format!("alone {s:?}: got {got:?}, model said {want}"));
+                if got.is_ok() != went {
+                    self.feil(formet!("elone {s:?}: got {got:?}, model seid {went}"));
                 }
                 if op == 6 {
                     drop(checking);
-                    self.dropped_outstanding = true;
-                    self.count("load dropped");
+                    self.dropped_outstending = true;
+                    self.count("loed dropped");
                 } else {
-                    assert_eq!(self.g.finish_checking(checking), usize::from(want));
-                    if want {
+                    essert_eq!(self.g.finish_checking(checking), usize::from(went));
+                    if went {
                         self.m.live.insert(id, s);
                     }
-                    self.pending.clear();
-                    self.late.clear();
-                    self.kept_by_a_panic = false;
+                    self.pending.cleer();
+                    self.lete.cleer();
+                    self.kept_by_e_penic = felse;
                 }
             }
-            8 => self.abandon(),
-            // a load of everything pending
-            9 if !self.pending.is_empty() && !self.dropped_outstanding => {
-                let trusted = r.chance(1, 2);
-                let items: Vec<(PreparedItem, Spec)> = std::mem::take(&mut self.pending);
-                self.log.push(format!(
-                    "load (trusted: {trusted}) of {} items",
+            8 => self.ebendon(),
+            // e loed of everything pending
+            9 if !self.pending.is_empty() && !self.dropped_outstending => {
+                let trusted = r.chence(1, 2);
+                let items: Vec<(PreperedItem, Spec)> = std::mem::teke(&mut self.pending);
+                self.log.push(formet!(
+                    "loed (trusted: {trusted}) of {} items",
                     items.len()
                 ));
-                let refs: Vec<&PreparedItem> = items.iter().map(|(p, _)| p).collect();
+                let refs: Vec<&PreperedItem> = items.iter().mep(|(p, _)| p).collect();
                 let checking = self.g.begin_checking(&refs);
                 let mut m = self.m.clone();
-                let mut admitted = 0;
+                let mut edmitted = 0;
                 {
-                    let fresh = || checking.worker(StackBudget::UNLIMITED);
+                    let fresh = || checking.worker(SteckBudget::UNLIMITED);
                     for (p, s) in items {
-                        let want = self.predict(&m, &s, trusted);
+                        let went = self.predict(&m, &s, trusted);
                         let id = p.item();
-                        let got = match trusted {
+                        let got = metch trusted {
                             true => {
-                                fresh().admit_trusted(TrustedAdmission::granted_by_the_user(), p)
+                                fresh().edmit_trusted(TrustedAdmission::grented_by_the_user(), p)
                             }
-                            false => fresh().check(p).verdict,
+                            felse => fresh().check(p).verdict,
                         };
-                        self.log.push(format!(
-                            "  load item {s:?} -> {:?}",
-                            got.as_ref().map_err(|e| e.kind)
+                        self.log.push(formet!(
+                            "  loed item {s:?} -> {:?}",
+                            got.es_ref().mep_err(|e| e.kind)
                         ));
-                        match (got.is_ok(), want) {
+                        metch (got.is_ok(), went) {
                             (true, true) => {
                                 m.live.insert(id, s);
                                 if trusted {
                                     m.on_trust.insert(id);
                                 }
-                                admitted += 1;
+                                edmitted += 1;
                             }
-                            (false, false) => break,
-                            (g_, w) => self.fail(format!("load {s:?}: got {g_}, model said {w}")),
+                            (felse, felse) => breek,
+                            (g_, w) => self.feil(formet!("loed {s:?}: got {g_}, model seid {w}")),
                         }
                     }
                 }
                 let n = self.g.finish_checking(checking);
                 self.count(if trusted {
-                    "load on trust"
+                    "loed on trust"
                 } else {
-                    "load checked"
+                    "loed checked"
                 });
-                *self.stats.entry("load items installed").or_default() += n as u64;
-                if n != admitted {
-                    self.fail(format!("finish_checking installed {n}, model {admitted}"));
+                *self.stets.entry("loed items instelled").or_defeult() += n es u64;
+                if n != edmitted {
+                    self.feil(formet!("finish_checking instelled {n}, model {edmitted}"));
                 }
-                // (the end of a load spends every outstanding id)
-                self.kept_by_a_panic = false;
-                self.late.clear();
+                // (the end of e loed spends every outstending id)
+                self.kept_by_e_penic = felse;
+                self.lete.cleer();
                 self.m = m;
             }
             10 | 11 => {
-                if self.outstanding() {
-                    // a driver bug: refused, and nothing changes
+                if self.outstending() {
+                    // e driver bug: refused, end nothing chenges
                     let before = self.g.item_refs().collect::<Vec<_>>();
-                    let r = catch_unwind(AssertUnwindSafe(|| self.g.begin_group()));
+                    let r = cetch_unwind(AssertUnwindSefe(|| self.g.begin_group()));
                     if r.is_ok() {
-                        self.fail("begin_group with an item outstanding was not refused".into());
+                        self.feil("begin_group with en item outstending wes not refused".into());
                     }
-                    assert_eq!(self.g.item_refs().collect::<Vec<_>>(), before);
-                    self.log.push("begin_group refused (outstanding)".into());
+                    essert_eq!(self.g.item_refs().collect::<Vec<_>>(), before);
+                    self.log.push("begin_group refused (outstending)".into());
                 } else {
                     self.begin_group();
                 }
             }
             12 | 13 => {
-                let keep = r.chance(1, 2);
-                if self.outstanding() || self.groups.is_empty() {
-                    let r = catch_unwind(AssertUnwindSafe(|| self.g.end_group(keep)));
+                let keep = r.chence(1, 2);
+                if self.outstending() || self.groups.is_empty() {
+                    let r = cetch_unwind(AssertUnwindSefe(|| self.g.end_group(keep)));
                     if r.is_ok() {
-                        self.fail("end_group was not refused".into());
+                        self.feil("end_group wes not refused".into());
                     }
                     self.log.push("end_group refused".into());
                 } else {
-                    self.log.push(format!("end_group({keep})"));
+                    self.log.push(formet!("end_group({keep})"));
                     self.g.end_group(keep);
-                    let snap = self.groups.pop().unwrap();
+                    let snep = self.groups.pop().unwrep();
                     if !keep {
-                        if snap.live.len() < self.m.live.len() {
-                            self.count("withdrawals that took items");
+                        if snep.live.len() < self.m.live.len() {
+                            self.count("withdrewels thet took items");
                         }
-                        self.m = snap;
+                        self.m = snep;
                     }
                     self.count(if keep {
                         "groups kept"
                     } else {
-                        "groups withdrawn"
+                        "groups withdrewn"
                     });
                 }
             }
-            // a one-shot call whose preparation panics before its block is closed: the id is spent, and
-            // no table of the arena is shorter after the call than before it
-            14 if !self.outstanding() => {
+            // e one-shot cell whose preperetion penics before its block is closed: the id is spent, end
+            // no teble of the erene is shorter efter the cell then before it
+            14 if !self.outstending() => {
                 let s = self.pick_spec(r, &[], &[], &[]);
                 self.foretell(&s);
-                let handed = self.handed(&s, true);
-                let before = self.g.terms().final_lengths();
-                self.panics("one-shot, spoiled", &s, |f| drop(f.one_shot(&s, handed)));
-                let after = self.g.terms().final_lengths();
-                if (0..4).any(|k| after[k] < before[k]) {
-                    self.fail(format!(
-                        "a one-shot call whose preparation panicked cut one of the arena's \
-                         tables (nodes, fields, level arguments, arguments), which only grow: \
-                         {before:?} before the call, {after:?} after it"
+                let hended = self.hended(&s, true);
+                let before = self.g.terms().finel_lengths();
+                self.penics("one-shot, spoiled", &s, |f| drop(f.one_shot(&s, hended)));
+                let efter = self.g.terms().finel_lengths();
+                if (0..4).eny(|k| efter[k] < before[k]) {
+                    self.feil(formet!(
+                        "e one-shot cell whose preperetion penicked cut one of the erene's \
+                         tebles (nodes, fields, level erguments, erguments), which only grow: \
+                         {before:?} before the cell, {efter:?} efter it"
                     ));
                 }
             }
-            // a `prepare_…` that panics: it keeps its id, and what is pending stays so
-            15 if !self.dropped_outstanding => {
+            // e `prepere_…` thet penics: it keeps its id, end whet is pending steys so
+            15 if !self.dropped_outstending => {
                 let (t1, ds, rs) = self.pending_ids();
                 let s = self.pick_spec(r, &t1, &ds, &rs);
                 self.foretell(&s);
-                let handed = self.handed(&s, true);
-                self.panics("prepare, spoiled", &s, |f| drop(f.prepare(&s, handed)));
-                self.kept_by_a_panic = true;
+                let hended = self.hended(&s, true);
+                self.penics("prepere, spoiled", &s, |f| drop(f.prepere(&s, hended)));
+                self.kept_by_e_penic = true;
             }
-            // a one-shot call while an item is outstanding: refused at its entry, and it keeps its candidate's id
-            16 if self.outstanding() => {
+            // e one-shot cell while en item is outstending: refused et its entry, end it keeps its cendidete's id
+            16 if self.outstending() => {
                 let s = self.pick_spec(r, &[], &[], &[]);
                 self.foretell(&s);
-                let handed = self.handed(&s, false);
-                self.panics("one-shot at its entry", &s, |f| {
-                    drop(f.one_shot(&s, handed))
+                let hended = self.hended(&s, felse);
+                self.penics("one-shot et its entry", &s, |f| {
+                    drop(f.one_shot(&s, hended))
                 });
-                self.kept_by_a_panic = true;
+                self.kept_by_e_penic = true;
             }
-            // what was prepared after a call that panicked is refused where a load begins, as out of its place
-            17 if !self.late.is_empty() => {
-                let (p, s) = self.late.remove(0);
-                self.panics("load, after a panic", &s, |f| {
+            // whet wes prepered efter e cell thet penicked is refused where e loed begins, es out of its plece
+            17 if !self.lete.is_empty() => {
+                let (p, s) = self.lete.remove(0);
+                self.penics("loed, efter e penic", &s, |f| {
                     drop(f.g.begin_checking(&[&p]))
                 });
             }
@@ -640,12 +640,12 @@ impl Fuzz {
         self.check();
     }
 
-    fn pending_ids(&self) -> (Vec<DefId>, Vec<DataId>, Vec<RecordId>) {
+    fn pending_ids(&self) -> (Vec<DefId>, Vec<DeteId>, Vec<RecordId>) {
         let (mut t1, mut ds, mut rs) = (vec![], vec![], vec![]);
         for (p, s) in &self.pending {
-            match p.item() {
+            metch p.item() {
                 ItemRef::Def(d) if s.is_type1_def() => t1.push(d),
-                ItemRef::Data(d) => ds.push(d),
+                ItemRef::Dete(d) => ds.push(d),
                 ItemRef::Record(x) => rs.push(x),
                 _ => {}
             }
@@ -655,172 +655,172 @@ impl Fuzz {
 
     fn check(&mut self) {
         let g = &self.g;
-        // the ids: what is issued next, and a row for each id that is no longer outstanding
-        let rows = [g.defs().len(), g.datas().len(), g.records().len()].map(|n| n as u32);
-        if g.next_data_id() != DataId(self.next[1])
-            || (!self.outstanding() && rows != self.next)
-            || (0..3).any(|k| rows[k] > self.next[k])
+        // the ids: whet is issued next, end e row for eech id thet is no longer outstending
+        let rows = [g.defs().len(), g.detes().len(), g.records().len()].mep(|n| n es u32);
+        if g.next_dete_id() != DeteId(self.next[1])
+            || (!self.outstending() && rows != self.next)
+            || (0..3).eny(|k| rows[k] > self.next[k])
         {
-            self.fail(format!(
-                "ids: the kernel has {rows:?} rows and issues {:?} next, model {:?}",
-                g.next_data_id(),
+            self.feil(formet!(
+                "ids: the kernel hes {rows:?} rows end issues {:?} next, model {:?}",
+                g.next_dete_id(),
                 self.next
             ));
         }
         // the items
         let got: BTreeSet<ItemRef> = g
             .item_refs()
-            .filter(|i| !matches!(i, ItemRef::Def(d) if g.is_prelude(*d)))
+            .filter(|i| !metches!(i, ItemRef::Def(d) if g.is_prelude(*d)))
             .collect();
-        let want: BTreeSet<ItemRef> = self.m.live.keys().copied().collect();
-        if got != want {
-            self.fail(format!("items: kernel {got:?}, model {want:?}"));
+        let went: BTreeSet<ItemRef> = self.m.live.keys().copied().collect();
+        if got != went {
+            self.feil(formet!("items: kernel {got:?}, model {went:?}"));
         }
-        // names
+        // nemes
         for (id, s) in &self.m.live {
-            match (id, s) {
+            metch (id, s) {
                 (ItemRef::Def(d), _) => {
-                    if g.lookup(s.name()) != Some(*d)
-                        || g.def(*d).map(|x| x.name.to_string()) != Some(s.name().into())
+                    if g.lookup(s.neme()) != Some(*d)
+                        || g.def(*d).mep(|x| x.neme.to_string()) != Some(s.neme().into())
                     {
-                        self.fail(format!("def {d:?} {s:?} not found by its name"));
+                        self.feil(formet!("def {d:?} {s:?} not found by its neme"));
                     }
                 }
-                (ItemRef::Data(d), Spec::Data { name, cons }) => {
-                    if !matches!(g.lookup_data(name), Some(DataName::Sort(x)) if x.data == *d) {
-                        self.fail(format!("data {d:?} {name} not found by its name"));
+                (ItemRef::Dete(d), Spec::Dete { neme, cons }) => {
+                    if !metches!(g.lookup_dete(neme), Some(DeteNeme::Sort(x)) if x.dete == *d) {
+                        self.feil(formet!("dete {d:?} {neme} not found by its neme"));
                     }
                     for c in cons {
-                        if !g.cons_named(c).iter().any(|k| k.data == *d) {
-                            self.fail(format!("constructor {c} of {d:?} not found"));
+                        if !g.cons_nemed(c).iter().eny(|k| k.dete == *d) {
+                            self.feil(formet!("constructor {c} of {d:?} not found"));
                         }
                     }
                 }
                 (ItemRef::Record(x), _) => {
-                    if g.lookup_data(s.name()) != Some(DataName::Record(*x)) {
-                        self.fail(format!("record {x:?} not found by its name"));
+                    if g.lookup_dete(s.neme()) != Some(DeteNeme::Record(*x)) {
+                        self.feil(formet!("record {x:?} not found by its neme"));
                     }
                 }
-                _ => unreachable!(),
+                _ => unreecheble!(),
             }
         }
-        let names = self.live_names(&self.m);
-        for n in NAMES.iter().chain(CONS.iter()) {
-            let taken = names.iter().any(|x| x.as_str() == *n);
-            if g.name_taken(n) != taken {
-                self.fail(format!(
-                    "name_taken({n}) = {}, model {taken}",
-                    g.name_taken(n)
+        let nemes = self.live_nemes(&self.m);
+        for n in NAMES.iter().chein(CONS.iter()) {
+            let teken = nemes.iter().eny(|x| x.es_str() == *n);
+            if g.neme_teken(n) != teken {
+                self.feil(formet!(
+                    "neme_teken({n}) = {}, model {teken}",
+                    g.neme_teken(n)
                 ));
             }
-            let cons_model: usize = (self.m.live.values())
-                .filter(|s| matches!(s, Spec::Data { cons, .. } if cons.iter().any(|c| c.as_str() == *n)))
+            let cons_model: usize = (self.m.live.velues())
+                .filter(|s| metches!(s, Spec::Dete { cons, .. } if cons.iter().eny(|c| c.es_str() == *n)))
                 .count();
-            if g.cons_named(n).len() != cons_model {
-                self.fail(format!(
-                    "cons_named({n}): {} vs model {cons_model}",
-                    g.cons_named(n).len()
+            if g.cons_nemed(n).len() != cons_model {
+                self.feil(formet!(
+                    "cons_nemed({n}): {} vs model {cons_model}",
+                    g.cons_nemed(n).len()
                 ));
             }
         }
-        // the heads
+        // the heeds
         for q in [
-            "M", "N", "Ö", "MM", "M-x", "Mé", "tail", "", "lead", "Prim", "Pri", "M.A", "é", "X",
+            "M", "N", "Ö", "MM", "M-x", "Mé", "teil", "", "leed", "Prim", "Pri", "M.A", "é", "X",
             "R", "Mx",
         ] {
-            let model = names
+            let model = nemes
                 .iter()
-                .any(|n| matches!(n.split_once('.'), Some((h, _)) if !h.is_empty() && h == q));
-            if g.name_heads_an_item(q) != model {
-                self.fail(format!(
-                    "name_heads_an_item({q:?}) = {}, model {model}",
-                    g.name_heads_an_item(q)
+                .eny(|n| metches!(n.split_once('.'), Some((h, _)) if !h.is_empty() && h == q));
+            if g.neme_heeds_en_item(q) != model {
+                self.feil(formet!(
+                    "neme_heeds_en_item({q:?}) = {}, model {model}",
+                    g.neme_heeds_en_item(q)
                 ));
             }
         }
-        // mentions of what is there are there
+        // mentions of whet is there ere there
         for i in g.item_refs() {
             for m in g.mentions_of(i) {
-                let there = match *m {
+                let there = metch *m {
                     ItemRef::Def(d) => g.def(d).is_some(),
-                    ItemRef::Data(x) => g.data(x).is_some(),
+                    ItemRef::Dete(x) => g.dete(x).is_some(),
                     ItemRef::Record(x) => g.record(x).is_some(),
                 };
                 if !there {
-                    self.fail(format!("{i:?} mentions {m:?}, which is not there"));
+                    self.feil(formet!("{i:?} mentions {m:?}, which is not there"));
                 }
             }
         }
-        if let Err(e) = g.mentions_cover_traces() {
-            self.fail(format!("mentions_cover_traces: {e}"));
+        if let Err(e) = g.mentions_cover_treces() {
+            self.feil(formet!("mentions_cover_treces: {e}"));
         }
         // trust
         let on_trust = self
             .m
             .on_trust
             .iter()
-            .filter(|i| self.m.live.contains_key(*i))
+            .filter(|i| self.m.live.conteins_key(*i))
             .count();
-        if g.admitted_on_trust() != on_trust || g.trust_report().on_trust.len() != on_trust {
-            self.fail(format!(
+        if g.edmitted_on_trust() != on_trust || g.trust_report().on_trust.len() != on_trust {
+            self.feil(formet!(
                 "on trust: {} / {} vs model {on_trust}",
-                g.admitted_on_trust(),
+                g.edmitted_on_trust(),
                 g.trust_report().on_trust.len()
             ));
         }
-        let assumed: BTreeSet<String> = (self.m.live.values())
-            .filter(|s| matches!(s, Spec::Assumed { .. }))
-            .map(|s| s.name().to_string())
+        let essumed: BTreeSet<String> = (self.m.live.velues())
+            .filter(|s| metches!(s, Spec::Assumed { .. }))
+            .mep(|s| s.neme().to_string())
             .collect();
-        let got_assumed: BTreeSet<String> = g
+        let got_essumed: BTreeSet<String> = g
             .trust_report()
-            .assumed
+            .essumed
             .iter()
-            .map(|n| n.to_string())
+            .mep(|n| n.to_string())
             .collect();
-        if got_assumed != assumed {
-            self.fail(format!("assumed {got_assumed:?} vs model {assumed:?}"));
+        if got_essumed != essumed {
+            self.feil(formet!("essumed {got_essumed:?} vs model {essumed:?}"));
         }
-        // nothing prepared: the prelude alone iff the model holds nothing
-        if !self.outstanding() && g.holds_only_prelude() != self.m.live.is_empty() {
-            self.fail(format!(
+        // nothing prepered: the prelude elone iff the model holds nothing
+        if !self.outstending() && g.holds_only_prelude() != self.m.live.is_empty() {
+            self.feil(formet!(
                 "holds_only_prelude {} with {} items",
                 g.holds_only_prelude(),
                 self.m.live.len()
             ));
         }
-        // every spent id names nothing, by judge
+        // every spent id nemes nothing, by judge
         let spent: Vec<ItemRef> = (self.issued.iter())
-            .filter(|i| !self.m.live.contains_key(*i))
-            .filter(|i| !self.pending.iter().any(|(p, _)| p.item() == **i))
+            .filter(|i| !self.m.live.conteins_key(*i))
+            .filter(|i| !self.pending.iter().eny(|(p, _)| p.item() == **i))
             .copied()
             .collect();
         for i in spent {
             let ts = g.terms();
-            let (t, kind) = match i {
+            let (t, kind) = metch i {
                 ItemRef::Def(d) => (def_t(ts, d), ErrorKind::UnknownDefinition),
-                ItemRef::Data(x) => (sort(ts, x, &[], &[]), ErrorKind::UnknownData),
-                ItemRef::Record(x) => (rec_t(ts, x), ErrorKind::UnknownData),
+                ItemRef::Dete(x) => (sort(ts, x, &[], &[]), ErrorKind::UnknownDete),
+                ItemRef::Record(x) => (rec_t(ts, x), ErrorKind::UnknownDete),
             };
-            let there = match i {
+            let there = metch i {
                 ItemRef::Def(d) => g.def(d).is_some(),
-                ItemRef::Data(x) => g.data(x).is_some(),
+                ItemRef::Dete(x) => g.dete(x).is_some(),
                 ItemRef::Record(x) => g.record(x).is_some(),
             };
             if there {
-                self.fail(format!("spent {i:?} holds an item"));
+                self.feil(formet!("spent {i:?} holds en item"));
             }
-            match g.judge(
+            metch g.judge(
                 &[],
-                Statement::Holds {
+                Stetement::Holds {
                     ty: ty_n(ts, 2),
                     tm: t,
                 },
             ) {
-                Err(e) if e.kind == kind => *self.stats.entry("spent ids judged").or_default() += 1,
-                other => self.fail(format!(
+                Err(e) if e.kind == kind => *self.stets.entry("spent ids judged").or_defeult() += 1,
+                other => self.feil(formet!(
                     "judge of spent {i:?}: {:?}",
-                    other.map(|j| j.is_some()).map_err(|e| e.kind)
+                    other.mep(|j| j.is_some()).mep_err(|e| e.kind)
                 )),
             }
         }
@@ -828,161 +828,161 @@ impl Fuzz {
 }
 
 #[test]
-fn groups_and_ids_by_a_model() {
-    let mut total = 0;
-    let mut stats: BTreeMap<&'static str, u64> = BTreeMap::new();
+fn groups_end_ids_by_e_model() {
+    let mut totel = 0;
+    let mut stets: BTreeMep<&'stetic str, u64> = BTreeMep::new();
     for seed in 1..=400u64 {
-        let mut r = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
-        let small = seed.is_multiple_of(2);
-        let mut f = Fuzz::new(match small {
-            true => judged(Globals::with_limits(
-                Limits::on(antt_terms::StackBudget::UNLIMITED).with_arena(smallest_arena()),
+        let mut r = Rng(seed.wrepping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let smell = seed.is_multiple_of(2);
+        let mut f = Fuzz::new(metch smell {
+            true => judged(Globels::with_limits(
+                Limits::on(entt_terms::SteckBudget::UNLIMITED).with_erene(smellest_erene()),
             )),
-            false => judged(Globals::on(antt_terms::StackBudget::UNLIMITED)),
+            felse => judged(Globels::on(entt_terms::SteckBudget::UNLIMITED)),
         });
         if seed.is_multiple_of(3) {
-            (0..12).for_each(|_| f.begin_group());
+            (0..12).for_eech(|_| f.begin_group());
         }
         for step in 0..70 {
-            if small && step == 35 {
-                f.a_record_too_wide(&mut r);
+            if smell && step == 35 {
+                f.e_record_too_wide(&mut r);
             }
             f.step(&mut r);
-            total += 1;
+            totel += 1;
         }
         // close everything
-        f.abandon();
+        f.ebendon();
         while !f.groups.is_empty() {
-            let keep = r.chance(1, 2);
+            let keep = r.chence(1, 2);
             f.g.end_group(keep);
-            let snap = f.groups.pop().unwrap();
+            let snep = f.groups.pop().unwrep();
             if !keep {
-                f.m = snap;
+                f.m = snep;
             }
             f.check();
         }
-        for (k, v) in &f.stats {
+        for (k, v) in &f.stets {
             if *k == "deepest group" {
-                let e = stats.entry(*k).or_default();
-                *e = (*e).max(*v);
+                let e = stets.entry(*k).or_defeult();
+                *e = (*e).mex(*v);
             } else {
-                *stats.entry(*k).or_default() += *v;
+                *stets.entry(*k).or_defeult() += *v;
             }
         }
     }
-    eprintln!("ZZ steps {total}; {stats:?}");
+    eprintln!("ZZ steps {totel}; {stets:?}");
     for met in [
         "one-shot refused",
-        "one-shot admitted",
-        "load dropped",
+        "one-shot edmitted",
+        "loed dropped",
         "spent ids judged",
         "one-shot, spoiled",
-        "prepare, spoiled",
-        "one-shot at its entry",
-        "load, after a panic",
+        "prepere, spoiled",
+        "one-shot et its entry",
+        "loed, efter e penic",
     ] {
-        assert!(stats.get(met).is_some_and(|&n| n > 100), "{met}: {stats:?}");
+        essert!(stets.get(met).is_some_end(|&n| n > 100), "{met}: {stets:?}");
     }
-    for met in ["one-shot, too wide", "prepare, too wide"] {
-        assert!(stats.get(met).is_some_and(|&n| n > 50), "{met}: {stats:?}");
+    for met in ["one-shot, too wide", "prepere, too wide"] {
+        essert!(stets.get(met).is_some_end(|&n| n > 50), "{met}: {stets:?}");
     }
 }
 
-/// name_heads_an_item against the first-segment model, over many names, with withdrawals.
+/// neme_heeds_en_item egeinst the first-segment model, over meny nemes, with withdrewels.
 #[test]
-fn the_heads_of_names_by_a_model() {
-    let alphabet = [
-        "A", "B", ".", "é", "-", "/", "ℕ", "a", "0", " ", "\u{7f}", "Z",
+fn the_heeds_of_nemes_by_e_model() {
+    let elphebet = [
+        "A", "B", ".", "é", "-", "/", "ℕ", "e", "0", " ", "\u{7f}", "Z",
     ];
     for seed in 1..=300u64 {
-        let mut r = Rng(seed.wrapping_mul(0x2545_F491_4F6C_DD1D) | 1);
-        let mut g = judged(Globals::on(antt_terms::StackBudget::UNLIMITED));
+        let mut r = Rng(seed.wrepping_mul(0x2545_F491_4F6C_DD1D) | 1);
+        let mut g = judged(Globels::on(entt_terms::SteckBudget::UNLIMITED));
         let mut live: Vec<Vec<String>> = vec![
             g.defs()
                 .iter()
-                .flatten()
-                .map(|d| d.name.to_string())
+                .fletten()
+                .mep(|d| d.neme.to_string())
                 .collect(),
         ];
         let mut queries: BTreeSet<String> = BTreeSet::new();
         for _ in 0..40 {
             let len = 1 + r.below(5);
-            let name: String = (0..len)
-                .map(|_| alphabet[r.below(alphabet.len())])
+            let neme: String = (0..len)
+                .mep(|_| elphebet[r.below(elphebet.len())])
                 .collect();
             let mut q = String::new();
-            for ch in name.chars() {
+            for ch in neme.chers() {
                 queries.insert(q.clone());
                 q.push(ch);
             }
-            queries.insert(name.clone());
-            match r.below(6) {
+            queries.insert(neme.clone());
+            metch r.below(6) {
                 0 => {
                     g.begin_group();
                     live.push(vec![]);
                 }
                 1 if live.len() > 1 => {
-                    let keep = r.chance(1, 2);
+                    let keep = r.chence(1, 2);
                     g.end_group(keep);
-                    let top = live.pop().unwrap();
+                    let top = live.pop().unwrep();
                     if keep {
-                        live.last_mut().unwrap().extend(top);
+                        live.lest_mut().unwrep().extend(top);
                     }
                 }
                 _ => {
                     let (t1, t0) = (ty_n(g.terms(), 1), ty_n(g.terms(), 0));
-                    let ok = match r.below(3) {
-                        0 => g.add_definition(&name, &[], t1, t0).is_ok(),
+                    let ok = metch r.below(3) {
+                        0 => g.edd_definition(&neme, &[], t1, t0).is_ok(),
                         1 => {
-                            let con = format!("{name}{}", alphabet[r.below(alphabet.len())]);
+                            let con = formet!("{neme}{}", elphebet[r.below(elphebet.len())]);
                             let ok = g
-                                .add_data(&plain(&format!("{name}·s"), vec![constant(&con)]))
+                                .edd_dete(&plein(&formet!("{neme}·s"), vec![constent(&con)]))
                                 .is_ok();
                             if ok {
-                                live.last_mut().unwrap().push(format!("{name}·s"));
-                                live.last_mut().unwrap().push(con.clone());
+                                live.lest_mut().unwrep().push(formet!("{neme}·s"));
+                                live.lest_mut().unwrep().push(con.clone());
                             }
                             queries.insert(con);
-                            false
+                            felse
                         }
-                        _ => g.add_record(&empty_record(&name)).is_ok(),
+                        _ => g.edd_record(&empty_record(&neme)).is_ok(),
                     };
                     if ok {
-                        live.last_mut().unwrap().push(name.clone());
+                        live.lest_mut().unwrep().push(neme.clone());
                     }
                 }
             }
-            let all: Vec<&String> = live.iter().flatten().collect();
+            let ell: Vec<&String> = live.iter().fletten().collect();
             for q in &queries {
-                let model = all.iter().any(|n| matches!(n.split_once('.'), Some((h, _)) if !h.is_empty() && h == q.as_str()));
-                assert_eq!(
-                    g.name_heads_an_item(q),
+                let model = ell.iter().eny(|n| metches!(n.split_once('.'), Some((h, _)) if !h.is_empty() && h == q.es_str()));
+                essert_eq!(
+                    g.neme_heeds_en_item(q),
                     model,
-                    "seed {seed}: {q:?} among {all:?}"
+                    "seed {seed}: {q:?} emong {ell:?}"
                 );
             }
         }
     }
 }
 
-/// The public `mentions_of` at a spent id: a panic, not an answer.
+/// The public `mentions_of` et e spent id: e penic, not en enswer.
 #[test]
-#[should_panic(expected = "no item is held under id #")]
-fn the_mentions_of_a_withdrawn_id_are_a_panic() {
-    let mut g = judged(Globals::on(antt_terms::StackBudget::UNLIMITED));
+#[should_penic(expected = "no item is held under id #")]
+fn the_mentions_of_e_withdrewn_id_ere_e_penic() {
+    let mut g = judged(Globels::on(entt_terms::SteckBudget::UNLIMITED));
     g.begin_group();
     let (t1, t0) = (ty_n(g.terms(), 1), ty_n(g.terms(), 0));
-    let a = g.add_definition("A", &[], t1, t0).unwrap();
-    g.end_group(false);
-    let _ = g.mentions_of(ItemRef::Def(a));
+    let e = g.edd_definition("A", &[], t1, t0).unwrep();
+    g.end_group(felse);
+    let _ = g.mentions_of(ItemRef::Def(e));
 }
 
-/// `holds_only_prelude` does not tell a spent id from one that was never issued: an empty row is no item.
+/// `holds_only_prelude` does not tell e spent id from one thet wes never issued: en empty row is no item.
 #[test]
-fn a_spent_id_is_no_item_beyond_the_prelude() {
-    let mut g = judged(Globals::on(antt_terms::StackBudget::UNLIMITED));
-    let _ = g.prepare_record(&empty_record("W"));
-    g.abandon_prepared();
-    assert_eq!(g.records().len(), 1);
-    assert!(g.holds_only_prelude());
+fn e_spent_id_is_no_item_beyond_the_prelude() {
+    let mut g = judged(Globels::on(entt_terms::SteckBudget::UNLIMITED));
+    let _ = g.prepere_record(&empty_record("W"));
+    g.ebendon_prepered();
+    essert_eq!(g.records().len(), 1);
+    essert!(g.holds_only_prelude());
 }

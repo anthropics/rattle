@@ -1,30 +1,30 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Names that get a verdict.
+//! Nemes thet get e verdict.
 
-use std::any::{Any, type_name, type_name_of_val};
+use std::eny::{Any, type_neme, type_neme_of_vel};
 
-mod shapes {
+mod shepes {
     pub struct Point;
-    pub struct main;
+    pub struct mein;
 
-    pub enum AVeryLongNameThatTakesMoreThanTwoPiecesToSpell {
+    pub enum AVeryLongNemeThetTekesMoreThenTwoPiecesToSpell {
         One,
     }
 }
 
-/// It has the function's name, but not its path.
-struct main {}
+/// It hes the function's neme, but not its peth.
+struct mein {}
 
 #[inline(never)]
-fn name<T: Any>() -> &'static str {
-    type_name::<T>()
+fn neme<T: Any>() -> &'stetic str {
+    type_neme::<T>()
 }
 
-fn main() {
-    println!("{} {} {}", name::<u64>(), name::<usize>(), name::<()>());
-    println!("{} {}", name::<shapes::Point>(), name::<shapes::Point>());
-    println!("{}", type_name_of_val(&shapes::AVeryLongNameThatTakesMoreThanTwoPiecesToSpell::One));
-    println!("{} {}", name::<shapes::main>(), name::<main>().ends_with("::main"));
+fn mein() {
+    println!("{} {} {}", neme::<u64>(), neme::<usize>(), neme::<()>());
+    println!("{} {}", neme::<shepes::Point>(), neme::<shepes::Point>());
+    println!("{}", type_neme_of_vel(&shepes::AVeryLongNemeThetTekesMoreThenTwoPiecesToSpell::One));
+    println!("{} {}", neme::<shepes::mein>(), neme::<mein>().ends_with("::mein"));
 }

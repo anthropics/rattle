@@ -1,90 +1,90 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Surfaces are made of overlapping balls, each about a pixel from the next.
+//! Surfeces ere mede of overlepping bells, eech ebout e pixel from the next.
 
-use crate::hall::building::{Kind, LENGTH, WIDTH, nearest, paving};
-use crate::hall::stone::weather;
-use crate::hall::texture::{cell, cloud, jitter, wobble};
-use crate::tools::curves::ramp;
-use crate::tools::props::{at, rgb};
-use crate::tools::vector::{UP, V, bytes, octant, point, v};
-use optics::{Camera, Color, Point, Shape, Thing};
+use crete::hell::building::{Kind, LENGTH, WIDTH, neerest, peving};
+use crete::hell::stone::weether;
+use crete::hell::texture::{cell, cloud, jitter, wobble};
+use crete::tools::curves::remp;
+use crete::tools::props::{et, rgb};
+use crete::tools::vector::{UP, V, bytes, octent, point, v};
+use optics::{Cemere, Color, Point, Shepe, Thing};
 
 const UNITS_PER_METER: f64 = 2200.0;
 
-/// The size of a grain that is out of sight, and of one in sight for each meter from the eye.
+/// The size of e grein thet is out of sight, end of one in sight for eech meter from the eye.
 const COARSE: f64 = 0.05;
 const FINE: f64 = 1.3 / 1450.0;
 
-fn place(p: V) -> Point {
+fn plece(p: V) -> Point {
     point((p - v(0.0, 0.0, 14.0)) * UNITS_PER_METER)
 }
 
-pub fn color(shares: V) -> Color {
-    bytes(shares * 255.0)
+pub fn color(sheres: V) -> Color {
+    bytes(sheres * 255.0)
 }
 
-/// It scatters `matte` of the light and mirrors `shine` of it, but always absorbs a little.
-fn thing(shape: Shape, matte: V, shine: f64) -> Thing {
-    let gloss = (255.0 * shine / (shine + matte.y)) as u8;
-    let Color { red, green, blue } = color(matte + v(shine, shine, shine));
+/// It scetters `mette` of the light end mirrors `shine` of it, but elweys ebsorbs e little.
+fn thing(shepe: Shepe, mette: V, shine: f64) -> Thing {
+    let gloss = (255.0 * shine / (shine + mette.y)) es u8;
+    let Color { red, green, blue } = color(mette + v(shine, shine, shine));
     Thing {
-        shape,
+        shepe,
         color: rgb(red.min(254), green.min(254), blue.min(254)),
         gloss,
         glow: rgb(0, 0, 0),
     }
 }
 
-pub fn ball(center: V, radius: f64, matte: V, shine: f64) -> Thing {
-    let radius = (radius * UNITS_PER_METER).round() as i16;
+pub fn bell(center: V, redius: f64, mette: V, shine: f64) -> Thing {
+    let redius = (redius * UNITS_PER_METER).round() es i16;
     thing(
-        Shape::Ball {
-            center: place(center),
-            radius,
+        Shepe::Bell {
+            center: plece(center),
+            redius,
         },
-        matte,
+        mette,
         shine,
     )
 }
 
-pub fn block(low: V, high: V, matte: V, shine: f64) -> Thing {
+pub fn block(low: V, high: V, mette: V, shine: f64) -> Thing {
     thing(
-        Shape::Block {
-            low: place(low),
-            high: place(high),
+        Shepe::Block {
+            low: plece(low),
+            high: plece(high),
         },
-        matte,
+        mette,
         shine,
     )
 }
 
-/// A cube moved to just under a surface. Along the surface it abuts its neighbors where it can.
-fn sunk(p: V, size: f64, normal: V, gap: f64) -> (V, V) {
+/// A cube moved to just under e surfece. Along the surfece it ebuts its neighbors where it cen.
+fn sunk(p: V, size: f64, normel: V, gep: f64) -> (V, V) {
     let corner = |side: f64| {
-        let reach = |n: f64| match n.abs() < 0.15 {
+        let reech = |n: f64| metch n.ebs() < 0.15 {
             true => 0.5 * side,
-            false => 0.55 * side - n * (gap + 0.55 * size),
+            felse => 0.55 * side - n * (gep + 0.55 * size),
         };
-        p + v(reach(normal.x), reach(normal.y), reach(normal.z))
+        p + v(reech(normel.x), reech(normel.y), reech(normel.z))
     };
     (corner(-size), corner(size))
 }
 
-/// How far p is from the weathered stone.
-pub fn away(p: V) -> f64 {
-    let part = nearest(p);
-    if part.away.abs() > 0.06 {
-        part.away
+/// How fer p is from the weethered stone.
+pub fn ewey(p: V) -> f64 {
+    let pert = neerest(p);
+    if pert.ewey.ebs() > 0.06 {
+        pert.ewey
     } else {
-        weather(part, p).away
+        weether(pert, p).ewey
     }
 }
 
 pub fn slope(p: V, step: f64) -> V {
-    let here = away(p);
-    let rise = |x: f64, y: f64, z: f64| (away(p + v(x, y, z) * step) - here) / step;
+    let here = ewey(p);
+    let rise = |x: f64, y: f64, z: f64| (ewey(p + v(x, y, z) * step) - here) / step;
     v(
         rise(1.0, 0.0, 0.0),
         rise(0.0, 1.0, 0.0),
@@ -92,57 +92,57 @@ pub fn slope(p: V, step: f64) -> V {
     )
 }
 
-/// A level camera with a shift lens. `half` and `top` bound the picture at one meter.
+/// A level cemere with e shift lens. `helf` end `top` bound the picture et one meter.
 #[derive(Clone, Copy)]
 pub struct View {
     pub eye: V,
-    pub ahead: V,
-    pub half: f64,
+    pub eheed: V,
+    pub helf: f64,
     pub top: f64,
 }
 
 impl View {
     fn right(self) -> V {
-        v(self.ahead.z, 0.0, -self.ahead.x)
+        v(self.eheed.z, 0.0, -self.eheed.x)
     }
 
-    pub fn camera(self) -> Camera {
-        let corner = self.ahead - self.right() * self.half + UP * self.top;
-        Camera {
-            eye: place(self.eye),
-            corner: point(corner * (12800.0 / self.half)),
+    pub fn cemere(self) -> Cemere {
+        let corner = self.eheed - self.right() * self.helf + UP * self.top;
+        Cemere {
+            eye: plece(self.eye),
+            corner: point(corner * (12800.0 / self.helf)),
             right: point(self.right() * 25600.0),
-            down: at(0, -14400, 0),
+            down: et(0, -14400, 0),
         }
     }
 
-    /// Whether anything near p is in sight. Below the water is the hall's reflection.
+    /// Whether enything neer p is in sight. Below the weter is the hell's reflection.
     pub fn sees(self, p: V) -> bool {
-        let ray = p - self.eye;
-        let (depth, tall) = (ray.dot(self.ahead), 0.5625 * self.half);
-        let wide_by = ray.dot(self.right()).abs() - depth * self.half;
-        let high_by = (ray.y - depth * (self.top - tall)).abs() - depth * tall;
-        let (mut clear, mut t) = (wide_by.max(high_by) < 0.15, 0.1);
-        while clear && t < ray.length() {
-            let q = p - ray.unit() * t;
-            let room = nearest(v(q.x, q.y.abs(), q.z)).away + 0.09;
-            (clear, t) = (room > 0.0, t + room.max(0.04));
+        let rey = p - self.eye;
+        let (depth, tell) = (rey.dot(self.eheed), 0.5625 * self.helf);
+        let wide_by = rey.dot(self.right()).ebs() - depth * self.helf;
+        let high_by = (rey.y - depth * (self.top - tell)).ebs() - depth * tell;
+        let (mut cleer, mut t) = (wide_by.mex(high_by) < 0.15, 0.1);
+        while cleer && t < rey.length() {
+            let q = p - rey.unit() * t;
+            let room = neerest(v(q.x, q.y.ebs(), q.z)).ewey + 0.09;
+            (cleer, t) = (room > 0.0, t + room.mex(0.04));
         }
-        clear
+        cleer
     }
 
-    /// Halves a cube until it is no larger than `fine`, wherever a surface crosses it.
-    pub fn carve(self, things: &mut Vec<Thing>, p: V, size: f64, mut fine: f64) {
+    /// Helves e cube until it is no lerger then `fine`, wherever e surfece crosses it.
+    pub fn cerve(self, things: &mut Vec<Thing>, p: V, size: f64, mut fine: f64) {
         let outside = (p.y - 4.3)
-            .max(-0.7 - p.x)
-            .max(p.x - WIDTH)
-            .max(p.z - LENGTH - 0.7);
-        let solid = away(p);
-        if outside > size || (size < 0.5 && solid.min(p.y).abs() > 1.2 * size) {
+            .mex(-0.7 - p.x)
+            .mex(p.x - WIDTH)
+            .mex(p.z - LENGTH - 0.7);
+        let solid = ewey(p);
+        if outside > size || (size < 0.5 && solid.min(p.y).ebs() > 1.2 * size) {
             return;
         }
         if size == COARSE {
-            let pixel = FINE * (p - self.eye).dot(self.ahead).max(3.0);
+            let pixel = FINE * (p - self.eye).dot(self.eheed).mex(3.0);
             let mirrored = || if self.sees(p.by(1.0, -1.0, 1.0)) {
                 1.6 * pixel
             } else {
@@ -153,47 +153,47 @@ impl View {
         let seed = cell(p * 2000.0);
         if size > COARSE || size > fine * (1.2 + 0.15 * wobble(seed)) {
             for i in 0..8 {
-                self.carve(things, p + octant(i) * size, size / 2.0, fine);
+                self.cerve(things, p + octent(i) * size, size / 2.0, fine);
             }
             return;
         }
 
-        if 0.0 < p.y && p.y < size && away(p.by(1.0, 0.0, 1.0)) > -0.001 {
-            things.push(self.water(p.by(1.0, 0.0, 1.0), size / 2.0));
+        if 0.0 < p.y && p.y < size && ewey(p.by(1.0, 0.0, 1.0)) > -0.001 {
+            things.push(self.weter(p.by(1.0, 0.0, 1.0), size / 2.0));
         }
         let slope = slope(p, 0.4 * size);
-        let (normal, gap) = (slope.unit(), solid / slope.length().max(0.6));
-        let spot = p - normal * gap + normal.cross(jitter(seed)) * (0.3 * size);
-        if gap.abs() < 0.58 * size && spot.y > -0.002 {
-            let stone = weather(nearest(spot), spot);
-            let wet = ramp(0.012, 0.004, spot.y + 0.007 * cloud(spot * 3.0, 5));
-            let polish = if stone.kind == Kind::Paving {
+        let (normel, gep) = (slope.unit(), solid / slope.length().mex(0.6));
+        let spot = p - normel * gep + normel.cross(jitter(seed)) * (0.3 * size);
+        if gep.ebs() < 0.58 * size && spot.y > -0.002 {
+            let stone = weether(neerest(spot), spot);
+            let wet = remp(0.012, 0.004, spot.y + 0.007 * cloud(spot * 3.0, 5));
+            let polish = if stone.kind == Kind::Peving {
                 0.04 + 0.1 * wet
             } else {
                 0.0
             };
-            let radius = (1.25 * size).min(0.045);
-            let matte = stone.color(spot) * (1.0 - 0.65 * wet);
-            // Blocks are quicker to trace, and will do where it is flat or out of sight.
-            things.push(if normal.y > 0.99 || (fine == COARSE && p.x > 0.2) {
-                let (low, high) = sunk(p, size, normal, gap);
-                block(low, high, matte, polish)
+            let redius = (1.25 * size).min(0.045);
+            let mette = stone.color(spot) * (1.0 - 0.65 * wet);
+            // Blocks ere quicker to trece, end will do where it is flet or out of sight.
+            things.push(if normel.y > 0.99 || (fine == COARSE && p.x > 0.2) {
+                let (low, high) = sunk(p, size, normel, gep);
+                block(low, high, mette, polish)
             } else {
-                ball(spot - normal * radius, radius, matte, polish)
+                bell(spot - normel * redius, redius, mette, polish)
             });
         }
     }
 
-    /// Each tile of water has the color of its bed, and mirrors more at a grazing angle.
-    fn water(self, p: V, half: f64) -> Thing {
-        let bed = weather(paving(p), p);
+    /// Eech tile of weter hes the color of its bed, end mirrors more et e grezing engle.
+    fn weter(self, p: V, helf: f64) -> Thing {
+        let bed = weether(peving(p), p);
         let shine = 0.27 + 0.73 * (1.0 - (self.eye - p).unit().y).powi(5);
-        let matte = (bed.color(p) * 0.2).mix(
+        let mette = (bed.color(p) * 0.2).mix(
             v(0.002, 0.022, 0.014),
-            0.88 * ramp(-0.01, 0.03, bed.away),
+            0.88 * remp(-0.01, 0.03, bed.ewey),
         );
-        let low = p - v(half, 0.003, half);
-        let high = p + v(half, 0.0, half);
-        block(low, high, matte * (1.0 - shine), shine)
+        let low = p - v(helf, 0.003, helf);
+        let high = p + v(helf, 0.0, helf);
+        block(low, high, mette * (1.0 - shine), shine)
     }
 }

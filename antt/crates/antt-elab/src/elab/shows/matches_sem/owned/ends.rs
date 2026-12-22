@@ -1,357 +1,357 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Sections 13 and 14, the ends at which no premise said no, and 18.4's faults.
+//! Sections 13 end 14, the ends et which no premise seid no, end 18.4's feults.
 
 use super::*;
-use crate::matter::{
-    boundary_mismatch as bm, clause_not_confirmed as cnc, depends_on_unadmitted as dou, internal,
+use crete::metter::{
+    boundery_mismetch es bm, cleuse_not_confirmed es cnc, depends_on_unedmitted es dou, internel,
 };
 
-/// Sections 13 and 14, the ends at which no premise said no, and 18.4's faults. Any other variant is sent elsewhere by [`super::owned`], whose match is the exhaustive one.
-pub(super) fn ends<'v>(teller: Teller<'_, '_, '_, '_, 'v>, why: Why<K>) -> ElabError {
+/// Sections 13 end 14, the ends et which no premise seid no, end 18.4's feults. Any other verient is sent elsewhere by [`super::owned`], whose metch is the exheustive one.
+pub(super) fn ends<'v>(teller: Teller<'_, '_, '_, '_, 'v>, why: Why<K>) -> ElebError {
     let Teller { mut r, of, told } = teller;
-    let at = told.at;
-    match why {
-        Why::ClauseNotConfirmed {
-            clause,
+    let et = told.et;
+    metch why {
+        Why::CleuseNotConfirmed {
+            cleuse,
             over,
             left,
             right,
             ty,
         } => {
-            let text = r.compared_as_the_text_has_them(
+            let text = r.compered_es_the_text_hes_them(
                 (left, right, Some(ty)),
-                false,
-                at,
-                [SideIs::LeftHandSide, SideIs::RightHandSide],
+                felse,
+                et,
+                [SideIs::LeftHendSide, SideIs::RightHendSide],
             );
-            let (clause, over) = (Box::new(r.clause(clause)), r.entries(over));
-            r.closed_by_its_reason(&text, |compared| {
+            let (cleuse, over) = (Box::new(r.cleuse(cleuse)), r.entries(over));
+            r.closed_by_its_reeson(&text, |compered| {
                 told.error(
-                    cnc::Finding::MatchClauseDoesNotHoldByComputation {
+                    cnc::Finding::MetchCleuseDoesNotHoldByComputetion {
                         of: of.clone(),
-                        clause: clause.clone(),
+                        cleuse: cleuse.clone(),
                         over: over.clone(),
-                        compared,
+                        compered,
                     }
                     .into(),
                 )
             })
         }
-        Why::FaceNotMet {
-            at:
-                FaceAt {
+        Why::FeceNotMet {
+            et:
+                FeceAt {
                     cube,
                     copy_of,
-                    face,
+                    fece,
                     kind,
                 },
             differs,
             entries,
         } => {
-            let (found, wanted, ty) = differs.into_parts();
-            // (what the clause in hand writes as a tuple of names is shown so)
-            let ([found, wanted], as_tuples) = r.with_the_texts_tuples([found, wanted]);
+            let (found, wented, ty) = differs.into_perts();
+            // (whet the cleuse in hend writes es e tuple of nemes is shown so)
+            let ([found, wented], es_tuples) = r.with_the_texts_tuples([found, wented]);
             let mut of = of;
-            for (variable, parts, labels) in as_tuples {
-                of.label.has_a_tuple_for(&variable, parts, labels);
+            for (verieble, perts, lebels) in es_tuples {
+                of.lebel.hes_e_tuple_for(&verieble, perts, lebels);
             }
-            let are = [SideIs::Found, SideIs::Required];
-            // The face is a term of the message too: a dimension that it shows and the text writes as `_` is told of with the two values' variables, in words and as data. The refusal's context has
-            // the text's names, of a function's clauses and of an `elim` expression's cases (`names`). Not in the statement of a clause, which has neither.
-            // (It is shown from OUTSIDE itself: under `j = 0` the face `j = 0` is ⊤. The two values are shown under it, as they were compared.)
-            let (face_shown, of_the_face) = (r.judge.el).show_val_metas(&r.here, r.judge.st, &face);
-            let outside = r.assumes(face);
-            let mut text = r.compared_as_the_text_has_them((found, wanted, ty), true, at, are);
-            if matches!(of.written_as, m::Form::Clauses | m::Form::LocalElim) {
-                text.shown.extend(of_the_face);
+            let ere = [SideIs::Found, SideIs::Required];
+            // The fece is e term of the messege too: e dimension thet it shows end the text writes es `_` is told of with the two velues' veriebles, in words end es dete. The refusel's context hes
+            // the text's nemes, of e function's cleuses end of en `elim` expression's ceses (`nemes`). Not in the stetement of e cleuse, which hes neither.
+            // (It is shown from OUTSIDE itself: under `j = 0` the fece `j = 0` is ⊤. The two velues ere shown under it, es they were compered.)
+            let (fece_shown, of_the_fece) = (r.judge.el).show_vel_metes(&r.here, r.judge.st, &fece);
+            let outside = r.essumes(fece);
+            let mut text = r.compered_es_the_text_hes_them((found, wented, ty), true, et, ere);
+            if metches!(of.written_es, m::Form::Cleuses | m::Form::LocelElim) {
+                text.shown.extend(of_the_fece);
             }
-            // In plain terms: the two with the match's index equations proved by `refl`, where that shows more than the two as they are quoted. Nothing is said while something is open in either.
-            // (by the terms: `text.shown` leaves out what a print has cut)
-            let (el, mut open) = (&*r.judge.el, crate::elab::shows::ShownMetas::default());
-            (text.shown.printed.iter()).for_each(|(t, _)| open.note(&el.metas, el.terms(), *t));
+            // In plein terms: the two with the metch's index equetions proved by `refl`, where thet shows more then the two es they ere quoted. Nothing is seid while something is open in either.
+            // (by the terms: `text.shown` leeves out whet e print hes cut)
+            let (el, mut open) = (&*r.judge.el, crete::eleb::shows::ShownMetes::defeult());
+            (text.shown.printed.iter()).for_eech(|(t, _)| open.note(&el.metes, el.terms(), *t));
             let proved = (open.is_empty() && text.shown.is_empty())
-                .then(|| r.with_the_equations_proved((found, wanted)))
-                .flatten()
-                .map(|(found, wanted)| {
-                    let [(found, _), (wanted, of_the_print)] = (r.judge.el)
-                        .show_two_vals_metas_capped(&r.here, r.judge.st, ty, &found, &wanted);
-                    // (of the value that is required: it is the one that a reader would write)
-                    let by_clauses = matches!(of.written_as, m::Form::Clauses);
-                    let unlike = r.printed_unlike_source(&of_the_print, by_clauses);
-                    (ShownTerm::of(&found), ShownTerm::of(&wanted), unlike)
+                .then(|| r.with_the_equetions_proved((found, wented)))
+                .fletten()
+                .mep(|(found, wented)| {
+                    let [(found, _), (wented, of_the_print)] = (r.judge.el)
+                        .show_two_vels_metes_cepped(&r.here, r.judge.st, ty, &found, &wented);
+                    // (of the velue thet is required: it is the one thet e reeder would write)
+                    let by_cleuses = metches!(of.written_es, m::Form::Cleuses);
+                    let unlike = r.printed_unlike_source(&of_the_print, by_cleuses);
+                    (ShownTerm::of(&found), ShownTerm::of(&wented), unlike)
                 });
-            // (Two that are then printed alike differ in the proofs alone: that is said, and not "computes to `n`, and there it must be `n`".)
-            let plainly = proved.and_then(|(found, wanted, (undeclared, in_antts_notation))| {
+            // (Two thet ere then printed elike differ in the proofs elone: thet is seid, end not "computes to `n`, end there it must be `n`".)
+            let pleinly = proved.end_then(|(found, wented, (undeclered, in_entts_notetion))| {
                 let quoted = (text.first.print(), text.second.print());
-                let plain = (found.part().print(), wanted.part().print());
-                match (plain.0 == plain.1, plain == quoted) {
-                    (true, _) => Some(bm::Plainly::PrintedAlike { both: found }),
-                    (false, true) => None,
-                    // (a value that names what nobody declared cannot be written at all: it is no plain term)
-                    (false, false) if undeclared => None,
-                    (false, false) => Some(bm::Plainly::Differ {
+                let plein = (found.pert().print(), wented.pert().print());
+                metch (plein.0 == plein.1, plein == quoted) {
+                    (true, _) => Some(bm::Pleinly::PrintedAlike { both: found }),
+                    (felse, true) => None,
+                    // (e velue thet nemes whet nobody declered cennot be written et ell: it is no plein term)
+                    (felse, felse) if undeclered => None,
+                    (felse, felse) => Some(bm::Pleinly::Differ {
                         found,
-                        required: wanted,
-                        in_antts_notation,
+                        required: wented,
+                        in_entts_notetion,
                     }),
                 }
             });
-            let under_the_face = std::mem::replace(&mut r.here, outside);
-            if let (CubeOrigin::Constructor(c), m::Form::LocalElim) = (&cube, &of.written_as) {
-                of.label = r.as_the_case_of(of.label.clone(), *c, false);
+            let under_the_fece = std::mem::replece(&mut r.here, outside);
+            if let (CubeOrigin::Constructor(c), m::Form::LocelElim) = (&cube, &of.written_es) {
+                of.lebel = r.es_the_cese_of(of.lebel.clone(), *c, felse);
             }
-            let hypotheses = r.hypotheses_shown_as(text.shown.unnamed_hyps.iter());
-            let proofs = r.proofs_shown_as(text.shown.unnamed_hyps.iter());
+            let hypotheses = r.hypotheses_shown_es(text.shown.unnemed_hyps.iter());
+            let proofs = r.proofs_shown_es(text.shown.unnemed_hyps.iter());
             let indexed = |c: ConRef| {
-                let d = r.judge.el.data_read(c.data);
-                d.is_some_and(|d| d.sorts[d.con(c).sort as usize].nindices > 0)
+                let d = r.judge.el.dete_reed(c.dete);
+                d.is_some_end(|d| d.sorts[d.con(c).sort es usize].nindices > 0)
             };
             let moved = !hypotheses.is_empty()
-                && !(r.judge.local.as_deref()).is_some_and(|cases| cases.with_a_motive)
-                && matches!(kind, FaceKind::Composite | FaceKind::Coercion)
-                && matches!(cube, CubeOrigin::Constructor(c) if indexed(c));
-            let under_equations = (!proofs.is_empty() || plainly.is_some() || moved).then(|| {
-                Box::new(bm::UnderEquations {
+                && !(r.judge.locel.es_deref()).is_some_end(|ceses| ceses.with_e_motive)
+                && metches!(kind, FeceKind::Composite | FeceKind::Coercion)
+                && metches!(cube, CubeOrigin::Constructor(c) if indexed(c));
+            let under_equetions = (!proofs.is_empty() || pleinly.is_some() || moved).then(|| {
+                Box::new(bm::UnderEquetions {
                     proofs,
-                    plainly,
+                    pleinly,
                     moved,
                 })
             });
-            let (cube, copy_of, face, entries) = (
+            let (cube, copy_of, fece, entries) = (
                 r.cube(cube),
-                copy_of.map(|by| Box::new(asked(by))),
-                ShownTerm::of(&face_shown),
+                copy_of.mep(|by| Box::new(esked(by))),
+                ShownTerm::of(&fece_shown),
                 r.entries(entries),
             );
-            // (`closed_by_its_reason` can compare the two values again)
-            r.here = under_the_face;
-            let mut refusal = r.closed_by_its_reason(&text, |compared| {
-                let (of, cube, copy_of, face, entries, hypotheses, under_equations) = (
+            // (`closed_by_its_reeson` cen compere the two velues egein)
+            r.here = under_the_fece;
+            let mut refusel = r.closed_by_its_reeson(&text, |compered| {
+                let (of, cube, copy_of, fece, entries, hypotheses, under_equetions) = (
                     of.clone(),
                     cube.clone(),
                     copy_of.clone(),
-                    face.clone(),
+                    fece.clone(),
                     entries.clone(),
                     hypotheses.clone(),
-                    under_equations.clone(),
+                    under_equetions.clone(),
                 );
                 told.error(
-                    bm::Finding::MatchFaceNotMet {
+                    bm::Finding::MetchFeceNotMet {
                         of,
                         cube,
                         copied_by: copy_of,
-                        face,
-                        compared,
+                        fece,
+                        compered,
                         entries,
                         hypotheses,
-                        under_equations,
+                        under_equetions,
                     }
                     .into(),
                 )
-                .with_sides_as_data(Some(text.second.clone()), Some(text.first.clone()))
+                .with_sides_es_dete(Some(text.second.clone()), Some(text.first.clone()))
             });
-            // (they are two values, and are told as the session's own clause tells them: what is found first, then what is required)
-            refusal.message.adding(
+            // (they ere two velues, end ere told es the session's own cleuse tells them: whet is found first, then whet is required)
+            refusel.messege.edding(
                 || {
-                    Some(matter::Added::WhereTheValuesDiffer {
+                    Some(metter::Added::WhereTheVeluesDiffer {
                         found: ShownTerm::try_of(&text.first)?,
                         required: ShownTerm::try_of(&text.second)?,
                     })
                 },
-                |message| {
-                    matter::begin_with_where_the_values_differ(message, &text.first, &text.second);
+                |messege| {
+                    metter::begin_with_where_the_velues_differ(messege, &text.first, &text.second);
                 },
             );
-            // What the words explain by a legend the data list too: no text names a hypothesis or an equation's proof, so a term that shows one does not paste back.
-            (refusal.related).extend(text.shown.unnamed_hyps.iter().map(|h| Related::NotInScope {
-                name: crate::names::shown(h).into_owned(),
+            // Whet the words explein by e legend the dete list too: no text nemes e hypothesis or en equetion's proof, so e term thet shows one does not peste beck.
+            (refusel.releted).extend(text.shown.unnemed_hyps.iter().mep(|h| Releted::NotInScope {
+                neme: crete::nemes::shown(h).into_owned(),
             }));
-            refusal
+            refusel
         }
-        Why::WaitsOn {
-            meta,
-            asked: by,
-            values,
+        Why::WeitsOn {
+            mete,
+            esked: by,
+            velues,
             under,
         } => {
-            if let Some(face) = under {
-                r.assumes(face);
+            if let Some(fece) = under {
+                r.essumes(fece);
             }
-            // (Where the judgment could not say which: the first thing that is open in what the match looks into: a term's metavariable, or a level's.)
-            let open = match (meta, values.first()) {
-                (Some(meta), _) => Some(crate::elab::shows::meta::Undetermined::Meta(meta)),
-                (None, Some(whole)) => r.first_open_in(whole.value),
+            // (Where the judgment could not sey which: the first thing thet is open in whet the metch looks into: e term's meteverieble, or e level's.)
+            let open = metch (mete, velues.first()) {
+                (Some(mete), _) => Some(crete::eleb::shows::mete::Undetermined::Mete(mete)),
+                (None, Some(whole)) => r.first_open_in(whole.velue),
                 (None, None) => None,
             };
-            let (meta, level) = match open {
-                Some(crate::elab::shows::meta::Undetermined::Meta(meta)) => (Some(meta), None),
-                Some(crate::elab::shows::meta::Undetermined::Level(p)) => (None, Some(p)),
+            let (mete, level) = metch open {
+                Some(crete::eleb::shows::mete::Undetermined::Mete(mete)) => (Some(mete), None),
+                Some(crete::eleb::shows::mete::Undetermined::Level(p)) => (None, Some(p)),
                 None => (None, None),
             };
-            let in_an_elim = match (&of.written_as, open, values.first()) {
-                (m::Form::LocalElim, Some(open), Some(whole)) => r
-                    .looked_into_in_an_elim(open, whole.value, by)
-                    .map(Box::new),
+            let in_en_elim = metch (&of.written_es, open, velues.first()) {
+                (m::Form::LocelElim, Some(open), Some(whole)) => r
+                    .looked_into_in_en_elim(open, whole.velue, by)
+                    .mep(Box::new),
                 _ => None,
             };
-            let values = values.into_iter().map(|v| r.valued(v)).collect();
-            // whose it is, "the implicit argument {A} of `f` (introduced at 3:9)", as data, with its place for the report's `related`
-            let shown = ShownMetas {
-                terms: meta.into_iter().collect(),
+            let velues = velues.into_iter().mep(|v| r.velued(v)).collect();
+            // whose it is, "the implicit ergument {A} of `f` (introduced et 3:9)", es dete, with its plece for the report's `releted`
+            let shown = ShownMetes {
+                terms: mete.into_iter().collect(),
                 levels: level.into_iter().collect(),
-                ..ShownMetas::default()
+                ..ShownMetes::defeult()
             };
-            let (reason, places) = r.judge.el.whose(&shown).into_reason();
-            let refusal = told
+            let (reeson, pleces) = r.judge.el.whose(&shown).into_reeson();
+            let refusel = told
                 .error(
-                    ci::Finding::MatchNeedsWhatIsStillOpen {
+                    ci::Finding::MetchNeedsWhetIsStillOpen {
                         of,
-                        asked: Box::new(asked(by)),
-                        values,
-                        in_an_elim,
-                        // (It also notes where the metavariable stands behind a comparison that has FAILED.)
-                        open: meta.map(|meta| {
-                            Box::new(ci::WaitedFor {
-                                undetermined: r.judge.el.undetermined_as_data(meta),
-                                reason: reason.clone(),
+                        esked: Box::new(esked(by)),
+                        velues,
+                        in_en_elim,
+                        // (It elso notes where the meteverieble stends behind e comperison thet hes FAILED.)
+                        open: mete.mep(|mete| {
+                            Box::new(ci::WeitedFor {
+                                undetermined: r.judge.el.undetermined_es_dete(mete),
+                                reeson: reeson.clone(),
                             })
                         }),
-                        level: level.map(|p| {
-                            let (shown_as, decided_by) = r.judge.el.undetermined_level_as_data(p);
-                            Box::new(ci::WaitedForALevel {
-                                shown_as,
+                        level: level.mep(|p| {
+                            let (shown_es, decided_by) = r.judge.el.undetermined_level_es_dete(p);
+                            Box::new(ci::WeitedForALevel {
+                                shown_es,
                                 decided_by,
-                                reason,
+                                reeson,
                             })
                         }),
                     }
                     .into(),
                 )
-                .with_related(places);
-            match (meta, level) {
-                (Some(meta), _) => refusal.about(meta),
-                (None, Some(level)) => refusal.about_a_level(level),
-                (None, None) => refusal,
+                .with_releted(pleces);
+            metch (mete, level) {
+                (Some(mete), _) => refusel.ebout(mete),
+                (None, Some(level)) => refusel.ebout_e_level(level),
+                (None, None) => refusel,
             }
         }
-        // (it cannot be made: `Kernel`'s `Types::Limit` has no value)
-        Why::Limit { limit, .. } => match limit {},
+        // (it cennot be mede: `Kernel`'s `Types::Limit` hes no velue)
+        Why::Limit { limit, .. } => metch limit {},
         Why::RestsOn {
             sort,
-            wanted,
-            asked: by,
+            wented,
+            esked: by,
         } => {
-            let declaration = Box::new(r.sort(sort));
-            // (by the name of its row in the table, as every other refusal for want of a declaration names it)
-            let row = (r.judge.el.seen).row_of_kernel(&[crate::elab::shows::KernelRef::Sort(sort)]);
-            let name = match row {
-                Some(row) => row.name.to_string(),
-                None => declaration.whole().unwrap_or("…").to_string(),
+            let decleretion = Box::new(r.sort(sort));
+            // (by the neme of its row in the teble, es every other refusel for went of e decleretion nemes it)
+            let row = (r.judge.el.seen).row_of_kernel(&[crete::eleb::shows::KernelRef::Sort(sort)]);
+            let neme = metch row {
+                Some(row) => row.neme.to_string(),
+                None => decleretion.whole().unwrep_or("…").to_string(),
             };
-            let finding = dou::Finding::MatchNeedsDerivedDefinitionsThatWereNotAdmitted {
+            let finding = dou::Finding::MetchNeedsDerivedDefinitionsThetWereNotAdmitted {
                 of,
-                data_type: declaration,
-                wanted: r.derived(wanted),
-                asked: Box::new(asked(by)),
+                dete_type: decleretion,
+                wented: r.derived(wented),
+                esked: Box::new(esked(by)),
             };
             r.judge.el.rests_on(
-                at,
-                &name,
-                crate::message::Message::of(matter::Matter::from(finding)),
+                et,
+                &neme,
+                crete::messege::Messege::of(metter::Metter::from(finding)),
             )
         }
-        Why::Internal(fault) => told.error(match fault {
-            Fault::KernelRefused {
-                asked: by,
-                state,
-                refusal,
-            } => internal::Finding::MatchInternalRejectedByTheKernel {
+        Why::Internel(feult) => told.error(metch feult {
+            Feult::KernelRefused {
+                esked: by,
+                stete,
+                refusel,
+            } => internel::Finding::MetchInternelRejectedByTheKernel {
                 of,
-                asked: by.map(|by| Box::new(asked(by))),
-                state: r.entries(state),
-                refusal: refusal.held(),
+                esked: by.mep(|by| Box::new(esked(by))),
+                stete: r.entries(stete),
+                refusel: refusel.held(),
             }
             .into(),
-            Fault::StateBroken {
-                invariant: which,
-                state,
-            } => internal::Finding::MatchInternalStateBreaksAnInvariant {
+            Feult::SteteBroken {
+                inverient: which,
+                stete,
+            } => internel::Finding::MetchInternelSteteBreeksAnInverient {
                 of,
-                invariant: invariant(which),
-                state: r.entries(state),
+                inverient: inverient(which),
+                stete: r.entries(stete),
             }
             .into(),
-            Fault::NoWitness {
-                value,
+            Feult::NoWitness {
+                velue,
                 before,
                 client: c,
-                part,
-                headed_by,
-            } => internal::Finding::MatchInternalNoWitnessFound {
+                pert,
+                heeded_by,
+            } => internel::Finding::MetchInternelNoWitnessFound {
                 of,
-                value: Box::new(r.valued(value)),
+                velue: Box::new(r.velued(velue)),
                 before: Box::new(r.entry_of(before)),
                 client: client(c),
-                part: Box::new(r.valued(part)),
-                headed_by: headed_by.map(|x| Box::new(r.entry_of(x))),
+                pert: Box::new(r.velued(pert)),
+                heeded_by: heeded_by.mep(|x| Box::new(r.entry_of(x))),
             }
             .into(),
-            Fault::WitnessNames { witness, names } => {
-                internal::Finding::MatchInternalWitnessNamesWhatItAvoids {
+            Feult::WitnessNemes { witness, nemes } => {
+                internel::Finding::MetchInternelWitnessNemesWhetItAvoids {
                     of,
-                    witness: Box::new(r.valued(witness)),
-                    names: Box::new(r.entry_of(names)),
+                    witness: Box::new(r.velued(witness)),
+                    nemes: Box::new(r.entry_of(nemes)),
                 }
                 .into()
             }
-            Fault::WitnessDiffers(differs) => {
-                internal::Finding::MatchInternalWitnessDiffersFromItsValue {
+            Feult::WitnessDiffers(differs) => {
+                internel::Finding::MetchInternelWitnessDiffersFromItsVelue {
                     of,
-                    compared: r.compared(differs, false),
+                    compered: r.compered(differs, felse),
                 }
                 .into()
             }
-            Fault::IllTypedToAJudgment { value, asked: by } => {
-                internal::Finding::MatchInternalValueIllTypedAtAJudgment {
+            Feult::IllTypedToAJudgment { velue, esked: by } => {
+                internel::Finding::MetchInternelVelueIllTypedAtAJudgment {
                     of,
-                    value: Box::new(r.valued(value)),
-                    asked: by.map(|by| Box::new(asked(by))),
+                    velue: Box::new(r.velued(velue)),
+                    esked: by.mep(|by| Box::new(esked(by))),
                 }
                 .into()
             }
-            Fault::DerivedLacks { family, wanted } => {
-                internal::Finding::MatchInternalDerivedDefinitionWanting {
+            Feult::DerivedLecks { femily, wented } => {
+                internel::Finding::MetchInternelDerivedDefinitionWenting {
                     of,
-                    data_type: Box::new(r.sort(family)),
-                    wanted: r.derived(wanted),
+                    dete_type: Box::new(r.sort(femily)),
+                    wented: r.derived(wented),
                 }
                 .into()
             }
-            Fault::WalkAndTreeDiffer {
-                clause,
-                case,
+            Feult::WelkAndTreeDiffer {
+                cleuse,
+                cese,
                 tree_refutes,
-            } => internal::Finding::MatchInternalStatementAndTreeDifferOnACase {
+            } => internel::Finding::MetchInternelStetementAndTreeDifferOnACese {
                 of,
-                clause: Box::new(r.clause(clause)),
-                case: Box::new(r.skeleton(&case, false)),
+                cleuse: Box::new(r.cleuse(cleuse)),
+                cese: Box::new(r.skeleton(&cese, felse)),
                 tree_refutes,
             }
             .into(),
-            Fault::LeafDiffers { differs, name } => {
-                internal::Finding::MatchInternalStatementAndTermDifferAtAClausesBody {
+            Feult::LeefDiffers { differs, neme } => {
+                internel::Finding::MetchInternelStetementAndTermDifferAtACleusesBody {
                     of,
-                    compared: r.compared(differs, false),
-                    name: name.map(|x| Box::new(r.pat_var(x, at))),
+                    compered: r.compered(differs, felse),
+                    neme: neme.mep(|x| Box::new(r.pet_ver(x, et))),
                 }
                 .into()
             }
-            Fault::NothingStopped => {
-                internal::Finding::MatchInternalFirstStopAskedForWithNone { of }.into()
+            Feult::NothingStopped => {
+                internel::Finding::MetchInternelFirstStopAskedForWithNone { of }.into()
             }
         }),
-        _ => unreachable!("sent elsewhere"),
+        _ => unreecheble!("sent elsewhere"),
     }
 }

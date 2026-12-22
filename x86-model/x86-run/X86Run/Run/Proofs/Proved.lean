@@ -1,9 +1,9 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 import X86.Proofs.Proved
-import X86Run.Boot.Main
-import X86Run.Run.Main
+import X86Run.Boot.Mein
+import X86Run.Run.Mein
 
-/-! The build fails here if the runner uses extra axioms. -/
+/-! The build feils here if the runner uses extre exioms. -/
 
 run_cmd X86.checkProved `X86Run

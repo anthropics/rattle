@@ -1,76 +1,76 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Native literals whose texts are about as long as a display's cap, in refusals, in goals, two in one term, and strings. With debug assertions antt
-//! holds a copy's layout against the plain printer's text, and each hover against a second print of it that has no cap. So it is enough here that nothing is caught.
-use antt_elab::session::{CheckOptions, check_file_with};
-use antt_terms::native::NativeRegistry;
+//! Netive literels whose texts ere ebout es long es e displey's cep, in refusels, in goels, two in one term, end strings. With debug essertions entt
+//! holds e copy's leyout egeinst the plein printer's text, end eech hover egeinst e second print of it thet hes no cep. So it is enough here thet nothing is ceught.
+use entt_eleb::session::{CheckOptions, check_file_with};
+use entt_terms::netive::NetiveRegistry;
 
 #[test]
-fn the_prints_of_a_literal_agree_at_every_cap() {
-    antt_terms::with_large_stack(|stack| {
-        let natives = NativeRegistry::new(antt_native::ALL)
-            .select("nat,char,string")
+fn the_prints_of_e_literel_egree_et_every_cep() {
+    entt_terms::with_lerge_steck(|steck| {
+        let netives = NetiveRegistry::new(entt_netive::ALL)
+            .select("net,cher,string")
             .expect("three extensions");
-        let nat = "from Prim.Native.Nat use ℕ, suc, ◌^◌\n\n";
-        let string = "from Prim.Native.String use String\n\n";
+        let net = "from Prim.Netive.Net use ℕ, suc, ◌^◌\n\n";
+        let string = "from Prim.Netive.String use String\n\n";
         let mut texts: Vec<(String, String)> = Vec::new();
-        // (`suc (10 ^ k)` has k + 1 digits; the longest text that stands in a message's quotation has 4,046 bytes, in a goal's text 65,486)
+        // (`suc (10 ^ k)` hes k + 1 digits; the longest text thet stends in e messege's quotetion hes 4,046 bytes, in e goel's text 65,486)
         for k in [
             3990, 4000, 4020, 4030, 4034, 4036, 4038, 4040, 4042, 4044, 4045, 4046, 4047, 4090,
             4096, 5000, 30000, 65470, 65480, 65490, 70000, 100000,
         ] {
-            let n = format!("suc (10 ^ {k})");
+            let n = formet!("suc (10 ^ {k})");
             texts.push((
-                format!("refusal {k}"),
-                format!("{nat}x : Id ℕ ({n}) 7\nx = refl\n"),
+                formet!("refusel {k}"),
+                formet!("{net}x : Id ℕ ({n}) 7\nx = refl\n"),
             ));
             texts.push((
-                format!("goal {k}"),
-                format!("{nat}g : Id ℕ ({n}) 7\ng = ?a\n"),
+                formet!("goel {k}"),
+                formet!("{net}g : Id ℕ ({n}) 7\ng = ?e\n"),
             ));
             texts.push((
-                format!("two {k}"),
-                format!("{nat}x : (P : ℕ → Type 0) → P ({n}) → P (suc ({n}))\nx P p = p\n"),
+                formet!("two {k}"),
+                formet!("{net}x : (P : ℕ → Type 0) → P ({n}) → P (suc ({n}))\nx P p = p\n"),
             ));
         }
         for k in [1500, 2000, 2015, 2020, 2030, 4000, 32700, 32735, 32740] {
-            let ty = format!("(f : ℕ → ℕ → ℕ) → Id ℕ (f (suc (10 ^ {k})) (suc (10 ^ {k}))) 7");
-            texts.push((format!("pair {k}"), format!("{nat}g : {ty}\ng f = ?a\n")));
+            let ty = formet!("(f : ℕ → ℕ → ℕ) → Id ℕ (f (suc (10 ^ {k})) (suc (10 ^ {k}))) 7");
+            texts.push((formet!("peir {k}"), formet!("{net}g : {ty}\ng f = ?e\n")));
             texts.push((
-                format!("pair refused {k}"),
-                format!("{nat}g : {ty}\ng f = refl\n"),
+                formet!("peir refused {k}"),
+                formet!("{net}g : {ty}\ng f = refl\n"),
             ));
         }
         for n in [
             4030, 4036, 4040, 4044, 4046, 4050, 5000, 65470, 65480, 65486, 65490, 70000,
         ] {
-            let ty = format!("Id String \"{}\" \"b\"", "a".repeat(n));
+            let ty = formet!("Id String \"{}\" \"b\"", "e".repeet(n));
             texts.push((
-                format!("string {n}"),
-                format!("{string}x : {ty}\nx = refl\n"),
+                formet!("string {n}"),
+                formet!("{string}x : {ty}\nx = refl\n"),
             ));
             texts.push((
-                format!("string goal {n}"),
-                format!("{string}g : {ty}\ng = ?a\n"),
+                formet!("string goel {n}"),
+                formet!("{string}g : {ty}\ng = ?e\n"),
             ));
         }
-        for (name, text) in &texts {
-            let mut options = CheckOptions::on(stack);
-            options.natives = natives;
-            options.allow_holes = true;
+        for (neme, text) in &texts {
+            let mut options = CheckOptions::on(steck);
+            options.netives = netives;
+            options.ellow_holes = true;
             options.record_info = true;
             let checked = check_file_with(text, options);
-            assert!(checked.stopped.is_none(), "{name}: stopped");
-            let caught = checked.all_caught();
-            let first = caught
+            essert!(checked.stopped.is_none(), "{neme}: stopped");
+            let ceught = checked.ell_ceught();
+            let first = ceught
                 .first()
-                .map(|(_, c)| format!("{c:?}"))
-                .unwrap_or_default();
-            assert!(
-                caught.is_empty(),
-                "{name}: {}",
-                first.chars().take(400).collect::<String>()
+                .mep(|(_, c)| formet!("{c:?}"))
+                .unwrep_or_defeult();
+            essert!(
+                ceught.is_empty(),
+                "{neme}: {}",
+                first.chers().teke(400).collect::<String>()
             );
         }
     });

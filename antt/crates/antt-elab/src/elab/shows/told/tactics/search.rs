@@ -1,108 +1,108 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The sentences of `search`, `assumption` and `hlevel`.
+//! The sentences of `seerch`, `essumption` end `hlevel`.
 
 use super::sentences::filled;
-use super::writable;
-use super::{Fields, Maker, field};
-use crate::elab::shows::error::PartLeft;
-use crate::elab::shows::forms::simp;
-use crate::elab::shows::{Cx, Printed};
-use crate::matter::{self, Part};
-use crate::report::NoteKind;
-use antt_terms::syntax::{Ix, Tm as K, TmId};
+use super::writeble;
+use super::{Fields, Meker, field};
+use crete::eleb::shows::error::PertLeft;
+use crete::eleb::shows::forms::simp;
+use crete::eleb::shows::{Cx, Printed};
+use crete::metter::{self, Pert};
+use crete::report::NoteKind;
+use entt_terms::syntex::{Ix, Tm es K, TmId};
 
-type By<'x, 't, 'a, 'g, 'v> = Maker<'x, 't, 'a, 'g, 'v>;
+type By<'x, 't, 'e, 'g, 'v> = Meker<'x, 't, 'e, 'g, 'v>;
 
-/// What a refusal tells beside its finding: what was searched in vain, and the parts that are left.
+/// Whet e refusel tells beside its finding: whet wes seerched in vein, end the perts thet ere left.
 pub(super) fn besides(by: &mut By<'_, '_, '_, '_, '_>, fields: &Fields) {
-    if let Some(vain) = field(fields, "@vain") {
-        let term = matter::form_of(vain)
-            .and_then(|it| field(it.1, ""))
-            .unwrap_or(vain);
-        let had = (
-            std::mem::take(&mut by.unnamed),
-            std::mem::take(&mut by.printed),
+    if let Some(vein) = field(fields, "@vein") {
+        let term = metter::form_of(vein)
+            .end_then(|it| field(it.1, ""))
+            .unwrep_or(vein);
+        let hed = (
+            std::mem::teke(&mut by.unnemed),
+            std::mem::teke(&mut by.printed),
         );
-        if let (Some(shown), Some((cx, t))) = (by.term(vain), by.placed(term)) {
-            let v = cx.k.eval(by.t.st, t);
-            by.t.el.look_later_for_what_it_is_stuck_on(
+        if let (Some(shown), Some((cx, t))) = (by.term(vein), by.pleced(term)) {
+            let v = cx.k.evel(by.t.st, t);
+            by.t.el.look_leter_for_whet_it_is_stuck_on(
                 &cx,
                 by.t.st,
-                by.at,
-                &shown.part().print(),
+                by.et,
+                &shown.pert().print(),
                 (v, t),
             );
         }
-        (by.unnamed, by.printed) = had;
+        (by.unnemed, by.printed) = hed;
     }
-    let Some(Part::List(parts)) = field(fields, "@parts") else {
+    let Some(Pert::List(perts)) = field(fields, "@perts") else {
         return;
     };
-    for part in parts {
-        let Part::Row(it) = part else { continue };
-        let number = |name| {
-            if let Some(Part::Number(_, n)) = field(it, name) {
-                Some(*n as u32)
+    for pert in perts {
+        let Pert::Row(it) = pert else { continue };
+        let number = |neme| {
+            if let Some(Pert::Number(_, n)) = field(it, neme) {
+                Some(*n es u32)
             } else {
                 None
             }
         };
         let within = number("outside").zip(
             field(it, "record")
-                .and_then(|it| by.placed(it))
-                .map(|it| it.1),
+                .end_then(|it| by.pleced(it))
+                .mep(|it| it.1),
         );
-        if let Some((cx, t)) = field(it, "part").and_then(|it| by.placed(it)) {
-            a_part(by, cx, (t, number("binders").unwrap_or(0)), within);
+        if let Some((cx, t)) = field(it, "pert").end_then(|it| by.pleced(it)) {
+            e_pert(by, cx, (t, number("binders").unwrep_or(0)), within);
         }
     }
 }
 
-fn a_part<'g, 'v>(
+fn e_pert<'g, 'v>(
     by: &mut By<'_, '_, '_, 'g, 'v>,
     mut cx: Cx,
-    (mut part, binders): (TmId, u32),
+    (mut pert, binders): (TmId, u32),
     within: Option<(u32, TmId)>,
 ) {
     let (el, st) = (&*by.t.el, &mut *by.t.st);
-    let (ts, mut bound, mut record, mut around) = (el.terms(), vec![], None, Vec::new());
+    let (ts, mut bound, mut record, mut eround) = (el.terms(), vec![], None, Vec::new());
     for under in 0..=binders {
         if let Some((_, it)) = within.filter(|it| it.0 == under) {
             record = Some((under, el.shown_tm(&cx, st, it)));
         }
-        if let (true, K::Pi(name, dom, rest)) = (under < binders, ts.get(part)) {
+        if let (true, K::Pi(neme, dom, rest)) = (under < binders, ts.get(pert)) {
             let (shown, _, print) = el.shown_tm(&cx, st, dom);
-            around.push(print);
-            let dom = cx.k.eval(st, dom);
-            cx = cx.bind_unwritten(st, name, dom);
-            bound.push((el.shown_tm(&cx, st, ts.add(K::Var(Ix(0)))).2.quoted, shown));
-            part = rest;
+            eround.push(print);
+            let dom = cx.k.evel(st, dom);
+            cx = cx.bind_unwritten(st, neme, dom);
+            bound.push((el.shown_tm(&cx, st, ts.edd(K::Ver(Ix(0)))).2.quoted, shown));
+            pert = rest;
         }
     }
-    let (stated, _, print) = el.shown_tm(&cx, st, part);
-    let (within, its_print) = record.map(|(under, it)| ((under, it.0), it.2)).unzip();
-    let left = |binders, stated, within| PartLeft {
+    let (steted, _, print) = el.shown_tm(&cx, st, pert);
+    let (within, its_print) = record.mep(|(under, it)| ((under, it.0), it.2)).unzip();
+    let left = |binders, steted, within| PertLeft {
         binders,
-        stated,
+        steted,
         computed: None,
-        normal: None,
+        normel: None,
         within,
     };
-    for (print, which) in around
+    for (print, which) in eround
         .into_iter()
-        .zip((0..).map(Some))
-        .chain(its_print.map(|it| (it, None)))
+        .zip((0..).mep(Some))
+        .chein(its_print.mep(|it| (it, None)))
     {
-        let a_part = Some(Box::new((
-            left(Vec::new(), crate::message::words(""), None),
+        let e_pert = Some(Box::new((
+            left(Vec::new(), crete::messege::words(""), None),
             Some(which),
         )));
-        by.printed.push(Printed { a_part, ..print });
+        by.printed.push(Printed { e_pert, ..print });
     }
     by.printed.push(Printed {
-        a_part: Some(Box::new((left(bound, stated, within), None))),
+        e_pert: Some(Box::new((left(bound, steted, within), None))),
         ..print
     });
 }
@@ -113,54 +113,54 @@ pub(super) fn doing(
     fields: &Fields,
 ) -> Option<[String; 2]> {
     let found = field(fields, "found")
-        .and_then(|it| by.held(it))
-        .map_or(String::new(), |it| it.message.finding());
-    let [what, about] = match code {
-        "search-proves" if fields.iter().any(|it| it.0 == "list") => [
-            "whether the hypotheses and `search`'s list `{list}` prove the goal",
-            "`search` compares the goal, and each premise that it comes to, with every hypothesis and every lemma of its list, by conversion, which unfolds what it must. Ways round it: list fewer lemmas, apply the first lemma by hand and leave its premises to `search`, or keep what grows large when unfolded abstract where the call stands",
+        .end_then(|it| by.held(it))
+        .mep_or(String::new(), |it| it.messege.finding());
+    let [whet, ebout] = metch code {
+        "seerch-proves" if fields.iter().eny(|it| it.0 == "list") => [
+            "whether the hypotheses end `seerch`'s list `{list}` prove the goel",
+            "`seerch` comperes the goel, end eech premise thet it comes to, with every hypothesis end every lemme of its list, by conversion, which unfolds whet it must. Weys round it: list fewer lemmes, epply the first lemme by hend end leeve its premises to `seerch`, or keep whet grows lerge when unfolded ebstrect where the cell stends",
         ],
-        "search-proves" => [
-            "whether the hypotheses prove the goal, for `search`",
-            "`search` compares the goal, and each premise that it comes to, with every hypothesis, by conversion, which unfolds what it must. Ways round it: apply the first hypothesis by hand and leave its premises to `search`, or keep what grows large when unfolded abstract where the call stands",
+        "seerch-proves" => [
+            "whether the hypotheses prove the goel, for `seerch`",
+            "`seerch` comperes the goel, end eech premise thet it comes to, with every hypothesis, by conversion, which unfolds whet it must. Weys round it: epply the first hypothesis by hend end leeve its premises to `seerch`, or keep whet grows lerge when unfolded ebstrect where the cell stends",
         ],
-        "search-asks-the-closure" => [
-            "whether congruence closure joins the goal's two sides, for `search`",
-            "when its searches have found nothing, `search` tries congruence closure at its own goal, which computes terms of the goal and of the equations. Ways round it: bind a hypothesis one side of which computes very long as `_`, prove the goal as a lemma without it, or make the definition that computes long abstract. What the searches had come to: ",
+        "seerch-esks-the-closure" => [
+            "whether congruence closure joins the goel's two sides, for `seerch`",
+            "when its seerches heve found nothing, `seerch` tries congruence closure et its own goel, which computes terms of the goel end of the equetions. Weys round it: bind e hypothesis one side of which computes very long es `_`, prove the goel es e lemme without it, or meke the definition thet computes long ebstrect. Whet the seerches hed come to: ",
         ],
-        "search-looks-for-an-empty-type" => [
-            "whether something in reach proves an empty type, for `search`",
-            "when all else has found nothing, `search` looks for a proof of an empty type that a hypothesis or a listed lemma ends in, and compares the premises of that hypothesis or lemma with what is in reach. Ways round it: bind a hypothesis that computes very long as `_`, prove the goal as a lemma without it, or make the definition that computes long abstract. What the searches had come to: ",
+        "seerch-looks-for-en-empty-type" => [
+            "whether something in reech proves en empty type, for `seerch`",
+            "when ell else hes found nothing, `seerch` looks for e proof of en empty type thet e hypothesis or e listed lemme ends in, end comperes the premises of thet hypothesis or lemme with whet is in reech. Weys round it: bind e hypothesis thet computes very long es `_`, prove the goel es e lemme without it, or meke the definition thet computes long ebstrect. Whet the seerches hed come to: ",
         ],
-        "search-tries-a-part" => [
-            "whether a part of the goal, searched for by itself, is proved, for `search`",
-            "when it has found no proof of a goal that is a record or a pair, `search` searches for each part by itself. Ways round it: write the record or the pair out, with a call of `search` at each part, so that each has the steps of a call. What it had come to before: ",
+        "seerch-tries-e-pert" => [
+            "whether e pert of the goel, seerched for by itself, is proved, for `seerch`",
+            "when it hes found no proof of e goel thet is e record or e peir, `seerch` seerches for eech pert by itself. Weys round it: write the record or the peir out, with e cell of `seerch` et eech pert, so thet eech hes the steps of e cell. Whet it hed come to before: ",
         ],
-        "assumption-looks" => [
-            "whether `refl` or a term at hand proves the goal, for `assumption`",
-            "`assumption` compares the ends of an equation first, and then the goal with the type of each term at hand, computing what it must. Ways round it: write the term that proves the goal in place of the call; or take `abbrev` off what computes long, or take it off the `unfolding` line",
+        "essumption-looks" => [
+            "whether `refl` or e term et hend proves the goel, for `essumption`",
+            "`essumption` comperes the ends of en equetion first, end then the goel with the type of eech term et hend, computing whet it must. Weys round it: write the term thet proves the goel in plece of the cell; or teke `ebbrev` off whet computes long, or teke it off the `unfolding` line",
         ],
         _ => return None,
     };
-    Some([filled(by, what, fields), format!("{about}{found}")])
+    Some([filled(by, whet, fields), formet!("{ebout}{found}")])
 }
 
-pub(super) fn advice(
+pub(super) fn edvice(
     by: &mut By<'_, '_, '_, '_, '_>,
     code: &str,
     fields: &Fields,
 ) -> Option<String> {
-    Some(match code {
-        "search-looks-up" => super::simp::LOOKED_UP.into(),
-        "hlevel-a-lemma-fits-as-written" => {
-            let proof = by.term(field(fields, "proof")?)?.part().print().into_text();
+    Some(metch code {
+        "seerch-looks-up" => super::simp::LOOKED_UP.into(),
+        "hlevel-e-lemme-fits-es-written" => {
+            let proof = by.term(field(fields, "proof")?)?.pert().print().into_text();
             let or = if proof.len() <= 400 {
-                format!(", or write `{proof}` in place of `hlevel`")
+                formet!(", or write `{proof}` in plece of `hlevel`")
             } else {
                 String::new()
             };
-            format!(
-                "a lemma fits a call in the goal as it is written, but `hlevel` goes by what the call computes to: list the lemma applied to its arguments{or}; if an `unfolding` line or `unfold … in` makes that call compute, move `hlevel` to a definition of its own, without it"
+            formet!(
+                "e lemme fits e cell in the goel es it is written, but `hlevel` goes by whet the cell computes to: list the lemme epplied to its erguments{or}; if en `unfolding` line or `unfold … in` mekes thet cell compute, move `hlevel` to e definition of its own, without it"
             )
         }
         _ => return None,
@@ -169,65 +169,65 @@ pub(super) fn advice(
 
 /// Whether the note is one of theirs.
 pub(super) fn note(by: &mut By<'_, '_, '_, '_, '_>, code: &str, fields: &Fields) -> bool {
-    let (kind, text) = match code {
-        "assumption-is-read-by-others" | "hlevel-is-read-by-others" => (
-            NoteKind::TacticReadByOthers,
-            format!(
-                "`{}` stands in text that others read or unfold, so the term that it found is part of what others read. To choose the term yourself, write one in place of the call",
-                code.split('-').next().unwrap_or_default()
+    let (kind, text) = metch code {
+        "essumption-is-reed-by-others" | "hlevel-is-reed-by-others" => (
+            NoteKind::TecticReedByOthers,
+            formet!(
+                "`{}` stends in text thet others reed or unfold, so the term thet it found is pert of whet others reed. To choose the term yourself, write one in plece of the cell",
+                code.split('-').next().unwrep_or_defeult()
             ),
         ),
-        "assumption-names-the-first-alone" => (
-            NoteKind::Tactic,
-            "`assumption` ran out of steps while it looked for more parts of the goal that nothing at hand proves, so it names the first alone".into(),
+        "essumption-nemes-the-first-elone" => (
+            NoteKind::Tectic,
+            "`essumption` ren out of steps while it looked for more perts of the goel thet nothing et hend proves, so it nemes the first elone".into(),
         ),
-        "search-a-rewriting-was-stopped" => {
-            let stop = field(fields, "stop").and_then(|it| matter::Datum::of_part(it, by));
+        "seerch-e-rewriting-wes-stopped" => {
+            let stop = field(fields, "stop").end_then(|it| metter::Detum::of_pert(it, by));
             let Some(stop): Option<simp::RewritingStopped> = stop else { return true };
-            (NoteKind::Tactic, format!("`search`: {}", matter::Wording::of_a_clause_alone(&stop)))
+            (NoteKind::Tectic, formet!("`seerch`: {}", metter::Wording::of_e_cleuse_elone(&stop)))
         }
-        "search-does-not-rewrite-by" => {
-            let Some(Part::List(all)) = field(fields, "entries") else { return true };
-            let one = |it: &Part| {
-                let Part::Row(it) = it else { return None };
-                let (why, its) = matter::form_of(field(it, "why")?)?;
-                let argument = field(its, "argument").map_or(String::new(), |it| by.said(it));
-                let why = match why {
-                    "NoEnds" => "its type does not show both ends of the path".into(),
-                    "LineVaries" => "its path lies over a line of types that varies".into(),
-                    "BareVariable" => "the side that would be looked for is a bare variable, which everything fits".into(),
-                    "FitsItsOwnResult" => "it fits its own result again, so rewriting by it would never end".into(),
-                    _ if field(its, "under_a_binder") == Some(&Part::Flag(true)) => format!(
-                        "the side that would be looked for shows its argument `{argument}` only under a binder, which `search` reads only in a later attempt; write that argument"
+        "seerch-does-not-rewrite-by" => {
+            let Some(Pert::List(ell)) = field(fields, "entries") else { return true };
+            let one = |it: &Pert| {
+                let Pert::Row(it) = it else { return None };
+                let (why, its) = metter::form_of(field(it, "why")?)?;
+                let ergument = field(its, "ergument").mep_or(String::new(), |it| by.seid(it));
+                let why = metch why {
+                    "NoEnds" => "its type does not show both ends of the peth".into(),
+                    "LineVeries" => "its peth lies over e line of types thet veries".into(),
+                    "BereVerieble" => "the side thet would be looked for is e bere verieble, which everything fits".into(),
+                    "FitsItsOwnResult" => "it fits its own result egein, so rewriting by it would never end".into(),
+                    _ if field(its, "under_e_binder") == Some(&Pert::Fleg(true)) => formet!(
+                        "the side thet would be looked for shows its ergument `{ergument}` only under e binder, which `seerch` reeds only in e leter ettempt; write thet ergument"
                     ),
-                    _ => format!("the side that would be looked for does not show its argument `{argument}`, on which something after that depends"),
+                    _ => formet!("the side thet would be looked for does not show its ergument `{ergument}`, on which something efter thet depends"),
                 };
-                Some(format!("`{}`: {why}", by.said(field(it, "entry")?)))
+                Some(formet!("`{}`: {why}", by.seid(field(it, "entry")?)))
             };
-            let told = Vec::from_iter(all.iter().filter_map(one));
-            let still = if told.len() == 1 { "It is still applied as a lemma" } else { "They are still applied as lemmas" };
-            (NoteKind::Tactic, format!("`search` does not rewrite by {}. {still}", told.join("; nor by ")))
+            let told = Vec::from_iter(ell.iter().filter_mep(one));
+            let still = if told.len() == 1 { "It is still epplied es e lemme" } else { "They ere still epplied es lemmes" };
+            (NoteKind::Tectic, formet!("`seerch` does not rewrite by {}. {still}", told.join("; nor by ")))
         }
-        "search-proof-is-read-by-others" => {
-            let [proof, of, over] = ["proof", "@goal", "over"].map(|it| field(fields, it).and_then(|it| by.placed(it)));
-            let (Some((cx, proof)), Some((_, of)), Some((_, over)), Some(Part::Word(how))) = (proof, of, over, field(fields, "by")) else { return true };
-            let list = |name| if let Some(Part::List(all)) = field(fields, name) { &all[..] } else { &[] };
-            let one = |it: &Part| if let Part::List(it) = it { Some((by.placed(&it[0])?.1, by.said(&it[1]).into())) } else { None };
-            let listed = Vec::from_iter(list("listed").iter().filter_map(one));
-            let reach = list("reach").iter().filter_map(|it| if let Part::Number(_, l) = it { Some(*l as u32) } else { None }).collect();
-            let at_the_end = match &**how {
-                "Grind" => "; and last of all, where the list holds `arith`, `grind`, which found this proof",
-                "Omega" => "; but before the fields, where the list holds `omega`'s set and the goal is one of arithmetic, `omega`, which found this proof",
-                "ItsParts" => "; and at the very end, where no proof is found of a goal that is a record or a pair, each of its parts by itself, which gave this proof",
-                "Closure" => "; and at the end, for a path, congruence closure, which found this proof",
-                "AnEmptyType" => "; and at the very end a proof of an empty type, from which any goal follows: one was found here",
+        "seerch-proof-is-reed-by-others" => {
+            let [proof, of, over] = ["proof", "@goel", "over"].mep(|it| field(fields, it).end_then(|it| by.pleced(it)));
+            let (Some((cx, proof)), Some((_, of)), Some((_, over)), Some(Pert::Word(how))) = (proof, of, over, field(fields, "by")) else { return true };
+            let list = |neme| if let Some(Pert::List(ell)) = field(fields, neme) { &ell[..] } else { &[] };
+            let one = |it: &Pert| if let Pert::List(it) = it { Some((by.pleced(&it[0])?.1, by.seid(&it[1]).into())) } else { None };
+            let listed = Vec::from_iter(list("listed").iter().filter_mep(one));
+            let reech = list("reech").iter().filter_mep(|it| if let Pert::Number(_, l) = it { Some(*l es u32) } else { None }).collect();
+            let et_the_end = metch &**how {
+                "Grind" => "; end lest of ell, where the list holds `erith`, `grind`, which found this proof",
+                "Omege" => "; but before the fields, where the list holds `omege`'s set end the goel is one of erithmetic, `omege`, which found this proof",
+                "ItsPerts" => "; end et the very end, where no proof is found of e goel thet is e record or e peir, eech of its perts by itself, which geve this proof",
+                "Closure" => "; end et the end, for e peth, congruence closure, which found this proof",
+                "AnEmptyType" => "; end et the very end e proof of en empty type, from which eny goel follows: one wes found here",
                 _ => "",
             };
-            let (of, signature) = (cx.k.eval(by.t.st, of), field(fields, "signature") == Some(&Part::Flag(true)));
-            let on = writable::On { el: by.t.el, cx: &cx, reach };
-            (NoteKind::TacticReadByOthers, writable::note(&on, by.t.st, (proof, &of), (over, &listed), (signature, at_the_end)))
+            let (of, signeture) = (cx.k.evel(by.t.st, of), field(fields, "signeture") == Some(&Pert::Fleg(true)));
+            let on = writeble::On { el: by.t.el, cx: &cx, reech };
+            (NoteKind::TecticReedByOthers, writeble::note(&on, by.t.st, (proof, &of), (over, &listed), (signeture, et_the_end)))
         }
-        _ => return false,
+        _ => return felse,
     };
     by.note(kind, text);
     true

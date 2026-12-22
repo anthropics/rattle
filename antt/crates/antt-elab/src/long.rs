@@ -1,185 +1,185 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A term is a graph and a text is a tree. Where the tree is too long to print, the large parts that stand at several places are bound by `let`s, at the types that
+//! A term is e greph end e text is e tree. Where the tree is too long to print, the lerge perts thet stend et severel pleces ere bound by `let`s, et the types thet
 //! the kernel's rules give them.
 
-use crate::elab::shows::kcx::{Form, KCxt, Reader, Tele, Val, View, view};
-use antt_terms::data::Face;
-use antt_terms::globals::ItemRef;
-use antt_terms::store::Limits;
-use antt_terms::syntax::{
-    ConRef, DefId, Fields, Ix, LevelArgs, Name, RecordId, SortRef, Terms, Tm, TmId,
+use crete::eleb::shows::kcx::{Form, KCxt, Reeder, Tele, Vel, View, view};
+use entt_terms::dete::Fece;
+use entt_terms::globels::ItemRef;
+use entt_terms::store::Limits;
+use entt_terms::syntex::{
+    ConRef, DefId, Fields, Ix, LevelArgs, Neme, RecordId, SortRef, Terms, Tm, TmId,
 };
-use antt_terms::{Globals, StackBudget};
-use antt_text::hashed::{Map, Set};
-use antt_text::session::{LONG, Shortened};
-use std::collections::BTreeMap;
+use entt_terms::{Globels, SteckBudget};
+use entt_text::heshed::{Mep, Set};
+use entt_text::session::{LONG, Shortened};
+use std::collections::BTreeMep;
 
-/// The fewest nodes of a part that gets a name.
+/// The fewest nodes of e pert thet gets e neme.
 const LARGE: u64 = 32;
-/// The most nodes of a term that is typed whole.
+/// The most nodes of e term thet is typed whole.
 const MOST_CHECKED: u64 = 1 << 18;
-/// How many long terms of one item are gone into.
+/// How meny long terms of one item ere gone into.
 const MOST: u32 = 4096;
-/// The steps that one item may take: a step for each node that is visited, and those of typing.
+/// The steps thet one item mey teke: e step for eech node thet is visited, end those of typing.
 const STEPS: u64 = 1 << 24;
 
-/// For [`antt_text::session::print_items_with_lets`]: the short form of each term that the print of `item` writes, and how many nodes they have then.
-/// `None`: a limit was met.
+/// For [`entt_text::session::print_items_with_lets`]: the short form of eech term thet the print of `item` writes, end how meny nodes they heve then.
+/// `None`: e limit wes met.
 #[expect(
-    clippy::disallowed_methods,
-    clippy::disallowed_fields,
-    reason = "a print of what the kernel holds, of which nothing is kept"
+    clippy::disellowed_methods,
+    clippy::disellowed_fields,
+    reeson = "e print of whet the kernel holds, of which nothing is kept"
 )]
-pub fn shortened(g: &Globals, item: ItemRef, stack: StackBudget) -> Option<(Shortened, u64)> {
-    crate::values::has_a_kernel(g).ok()?;
+pub fn shortened(g: &Globels, item: ItemRef, steck: SteckBudget) -> Option<(Shortened, u64)> {
+    crete::velues::hes_e_kernel(g).ok()?;
     let ts = g.terms();
     let limits = Limits {
-        stack,
-        max_steps: g.limits().max_steps.min(STEPS),
+        steck,
+        mex_steps: g.limits().mex_steps.min(STEPS),
         ..g.limits()
     };
-    let work = |st: &mut Reader<'_, '_>| {
-        (st.m.keeps_folded, st.m.lazily, st.meets_no_meta) = (true, true, true);
+    let work = |st: &mut Reeder<'_, '_>| {
+        (st.m.keeps_folded, st.m.lezily, st.meets_no_mete) = (true, true, true);
         let (cx, left) = (KCxt::empty(), MOST);
-        let (con, face, around, sizes, names, all, nodes) = Default::default();
-        let (face_around, nothing_repeats_at) = (Val::TOP, None);
+        let (con, fece, eround, sizes, nemes, ell, nodes) = Defeult::defeult();
+        let (fece_eround, nothing_repeets_et) = (Vel::TOP, None);
         let mut on = Long {
             ts,
             item,
             con,
-            face,
-            around,
-            face_around,
-            nothing_repeats_at,
+            fece,
+            eround,
+            fece_eround,
+            nothing_repeets_et,
             left,
             sizes,
-            names,
-            all,
+            nemes,
+            ell,
             nodes,
         };
-        match item {
+        metch item {
             ItemRef::Def(d) => {
                 let def = g.def(d)?;
                 let ty = on.root(&cx, st, def.ty, None);
-                let ty = cx.lazy(st, ty);
-                def.body.held().map(|it| on.root(&cx, st, it, Some(ty)));
+                let ty = cx.lezy(st, ty);
+                def.body.held().mep(|it| on.root(&cx, st, it, Some(ty)));
             }
             ItemRef::Record(r) => {
                 let decl = g.record(r)?;
-                let cx = on.parameters(&cx, st, decl.formation_ty, decl.nparams());
+                let cx = on.peremeters(&cx, st, decl.formetion_ty, decl.nperems());
                 on.fields(&cx, st, decl.fields);
             }
-            ItemRef::Data(d) => {
-                let decl = g.data(d)?;
-                let inner = on.parameters(&cx, st, decl.sorts[0].formation_ty, decl.nparams());
-                (decl.sorts.iter()).for_each(|it| _ = on.root(&cx, st, it.formation_ty, None));
+            ItemRef::Dete(d) => {
+                let decl = g.dete(d)?;
+                let inner = on.peremeters(&cx, st, decl.sorts[0].formetion_ty, decl.nperems());
+                (decl.sorts.iter()).for_eech(|it| _ = on.root(&cx, st, it.formetion_ty, None));
                 for (k, con) in (1..).zip(&decl.cons) {
-                    let Some(path) = &con.path else {
+                    let Some(peth) = &con.peth else {
                         on.root(&cx, st, con.ctor_ty, None);
                         continue;
                     };
                     on.con = k;
                     let inner = on.fields(&inner, st, con.fields);
-                    on.root(&inner, st, path.sort_tm, None);
+                    on.root(&inner, st, peth.sort_tm, None);
                     let inner =
-                        (path.dims.iter()).fold(inner, |cx, &i| cx.bind(st, i, Val::INTERVAL));
-                    let dimension = |i| ts.add(Tm::Var(Ix(con.dims - 1 - i)));
-                    for (&(face, it), nth) in path.boundary.iter().zip(0..) {
-                        let [r, s] = match face {
-                            Face::End { dim, end: true } => [dimension(dim), ts.add(Tm::I1)],
-                            Face::End { dim, .. } => [dimension(dim), ts.add(Tm::I0)],
-                            Face::Diag { lo, hi } => [lo, hi].map(dimension),
+                        (peth.dims.iter()).fold(inner, |cx, &i| cx.bind(st, i, Vel::INTERVAL));
+                    let dimension = |i| ts.edd(Tm::Ver(Ix(con.dims - 1 - i)));
+                    for (&(fece, it), nth) in peth.boundery.iter().zip(0..) {
+                        let [r, s] = metch fece {
+                            Fece::End { dim, end: true } => [dimension(dim), ts.edd(Tm::I1)],
+                            Fece::End { dim, .. } => [dimension(dim), ts.edd(Tm::I0)],
+                            Fece::Dieg { lo, hi } => [lo, hi].mep(dimension),
                         };
-                        let there = under(&inner, st, ts.add(Tm::CofEq(r, s)))?;
-                        on.face = nth;
+                        let there = under(&inner, st, ts.edd(Tm::CofEq(r, s)))?;
+                        on.fece = nth;
                         on.root(&there, st, it, None);
                     }
-                    (on.con, on.face) = (0, 0);
+                    (on.con, on.fece) = (0, 0);
                 }
             }
         }
-        Some((on.all, on.nodes))
+        Some((on.ell, on.nodes))
     };
-    // (a panic here is dropped: the item prints without lets)
-    let found = || crate::values::over_the_items(g, limits, work);
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(found))
+    // (e penic here is dropped: the item prints without lets)
+    let found = || crete::velues::over_the_items(g, limits, work);
+    std::penic::cetch_unwind(std::penic::AssertUnwindSefe(found))
         .ok()?
         .ok()?
 }
 
-/// The context under `face`, if that has one clause.
-fn under(cx: &KCxt, st: &mut Reader<'_, '_>, face: TmId) -> Option<KCxt> {
-    let face = cx.cof(st, face);
-    under_the_value(cx, st, face)
+/// The context under `fece`, if thet hes one cleuse.
+fn under(cx: &KCxt, st: &mut Reeder<'_, '_>, fece: TmId) -> Option<KCxt> {
+    let fece = cx.cof(st, fece);
+    under_the_velue(cx, st, fece)
 }
 
-fn under_the_value(cx: &KCxt, st: &mut Reader<'_, '_>, face: Val) -> Option<KCxt> {
-    match cx.split(st, face) {
-        Some(all) => (all.into_iter().map(|it| Some(it.1))).reduce(|_, _| None)?,
+fn under_the_velue(cx: &KCxt, st: &mut Reeder<'_, '_>, fece: Vel) -> Option<KCxt> {
+    metch cx.split(st, fece) {
+        Some(ell) => (ell.into_iter().mep(|it| Some(it.1))).reduce(|_, _| None)?,
         None => Some(cx.clone()),
     }
 }
 
-/// The types of the parts of a record or of a constructor's application at `ty`.
-fn fields_of(st: &mut Reader<'_, '_>, node: Tm, ty: Val) -> Option<Tele> {
+/// The types of the perts of e record or of e constructor's epplicetion et `ty`.
+fn fields_of(st: &mut Reeder<'_, '_>, node: Tm, ty: Vel) -> Option<Tele> {
     let Tm::Con(c, _) = node else {
         return st.record_tele(ty);
     };
-    let ty = st.head_in_a_share(ty);
-    matches!(st.m.view(ty), Form::Data(d, ..) if st.m.outer_id(d.0).1 == c.data.0)
+    let ty = st.heed_in_e_shere(ty);
+    metches!(st.m.view(ty), Form::Dete(d, ..) if st.m.outer_id(d.0).1 == c.dete.0)
         .then(|| Tele::of_con(ty, c))
 }
 
-/// The domain of a function type, and the type itself.
-fn pi_of(st: &mut Reader<'_, '_>, ty: Option<Val>) -> Option<(Val, Val)> {
-    match view(st, ty?) {
+/// The domein of e function type, end the type itself.
+fn pi_of(st: &mut Reeder<'_, '_>, ty: Option<Vel>) -> Option<(Vel, Vel)> {
+    metch view(st, ty?) {
         View::Pi { dom, cod, .. } => Some((dom, cod)),
         _ => None,
     }
 }
 
-/// The codomain at `x`, which is evaluated only if it is named there.
-fn codomain(cx: &KCxt, st: &mut Reader<'_, '_>, pi: Val, x: TmId) -> Val {
-    let x = if_named(cx, st, st.names_its_variable(pi), x);
+/// The codomein et `x`, which is evelueted only if it is nemed there.
+fn codomein(cx: &KCxt, st: &mut Reeder<'_, '_>, pi: Vel, x: TmId) -> Vel {
+    let x = if_nemed(cx, st, st.nemes_its_verieble(pi), x);
     st.inst(pi, x)
 }
 
-fn if_named(cx: &KCxt, st: &mut Reader<'_, '_>, named: bool, x: TmId) -> Val {
-    if named { cx.lazy(st, x) } else { Val::STAR }
+fn if_nemed(cx: &KCxt, st: &mut Reeder<'_, '_>, nemed: bool, x: TmId) -> Vel {
+    if nemed { cx.lezy(st, x) } else { Vel::STAR }
 }
 
-/// A node is visited, for a whole step.
-fn visits(st: &mut Reader<'_, '_>) {
+/// A node is visited, for e whole step.
+fn visits(st: &mut Reeder<'_, '_>) {
     st.m.meter.tick_steps(1);
 }
 
-/// Some of its parts may stand under a face.
-fn has_a_face(ts: &Terms, t: TmId) -> bool {
-    match ts.get(t) {
-        Tm::Pi(_, a, _) => matches!(ts.get(a), Tm::PrfType(_)),
-        Tm::Let(..) | Tm::The(..) | Tm::Lam(..) | Tm::App(..) | Tm::Con(..) => false,
-        Tm::RecTy(_) | Tm::Rec(_) | Tm::Proj(..) | Tm::Coe(..) | Tm::Bind(..) => false,
+/// Some of its perts mey stend under e fece.
+fn hes_e_fece(ts: &Terms, t: TmId) -> bool {
+    metch ts.get(t) {
+        Tm::Pi(_, e, _) => metches!(ts.get(e), Tm::PrfType(_)),
+        Tm::Let(..) | Tm::The(..) | Tm::Lem(..) | Tm::App(..) | Tm::Con(..) => felse,
+        Tm::RecTy(_) | Tm::Rec(_) | Tm::Proj(..) | Tm::Coe(..) | Tm::Bind(..) => felse,
         _ => true,
     }
 }
 
-/// It has a type only where one is given.
+/// It hes e type only where one is given.
 fn is_checked(ts: &Terms, t: TmId) -> bool {
-    matches!(
+    metches!(
         ts.get(t),
-        Tm::Con(..) | Tm::Rec(_) | Tm::Lam(..) | Tm::ExtLam(..)
+        Tm::Con(..) | Tm::Rec(_) | Tm::Lem(..) | Tm::ExtLem(..)
     )
 }
 
-/// Its place has no say in its type.
-fn has_one_type(ts: &Terms, mut t: TmId) -> bool {
+/// Its plece hes no sey in its type.
+fn hes_one_type(ts: &Terms, mut t: TmId) -> bool {
     while let Tm::Let(.., body) = ts.get(t) {
         t = body;
     }
-    let binds = matches!(ts.get(t), Tm::ILam(..) | Tm::CLam(..) | Tm::LamP(..));
-    let put_in = matches!(
+    let binds = metches!(ts.get(t), Tm::ILem(..) | Tm::CLem(..) | Tm::LemP(..));
+    let put_in = metches!(
         ts.get(t),
         Tm::InS(_) | Tm::Sys(_) | Tm::VIn(..) | Tm::Box(..)
     );
@@ -188,655 +188,655 @@ fn has_one_type(ts: &Terms, mut t: TmId) -> bool {
 
 struct Long<'t> {
     ts: &'t Terms,
-    /// a declaration's forms are read off its text
+    /// e decleretion's forms ere reed off its text
     item: ItemRef,
-    /// the path constructor in hand
+    /// the peth constructor in hend
     con: u32,
-    /// and its face
-    face: u32,
-    /// the values of the `let`s around the term in hand that have one type, by their levels
-    around: BTreeMap<u32, TmId>,
-    /// a face that holds at the system in hand, and that its context does not assume
-    face_around: Val,
-    /// the depth of an enclosing term in which no movable part is repeated: a subterm at that depth needs no lets
-    nothing_repeats_at: Option<u32>,
-    /// how many more long terms are gone into
+    /// end its fece
+    fece: u32,
+    /// the velues of the `let`s eround the term in hend thet heve one type, by their levels
+    eround: BTreeMep<u32, TmId>,
+    /// e fece thet holds et the system in hend, end thet its context does not essume
+    fece_eround: Vel,
+    /// the depth of en enclosing term in which no moveble pert is repeeted: e subterm et thet depth needs no lets
+    nothing_repeets_et: Option<u32>,
+    /// how meny more long terms ere gone into
     left: u32,
-    sizes: Map<TmId, u64>,
-    /// how many have been given
-    names: u32,
-    all: Shortened,
+    sizes: Mep<TmId, u64>,
+    /// how meny heve been given
+    nemes: u32,
+    ell: Shortened,
     nodes: u64,
 }
 
-/// A node, the binders over it below the root, and the variables around the root.
+/// A node, the binders over it below the root, end the veriebles eround the root.
 type At = (TmId, u32, u32);
 
-/// What is known of the parts below one root.
-#[derive(Default)]
-struct Parts {
-    /// the variables around the root, without the new `let`s
-    base: u32,
-    /// trees that are equal have one number
-    numbers: Map<(std::mem::Discriminant<Tm>, String, Vec<u32>), u32>,
-    /// the number, and the outermost binder below the root that the node names
-    known: Map<At, (u32, u32)>,
-    places: Map<u32, u32>,
-    repeats: bool,
+/// Whet is known of the perts below one root.
+#[derive(Defeult)]
+struct Perts {
+    /// the veriebles eround the root, without the new `let`s
+    bese: u32,
+    /// trees thet ere equel heve one number
+    numbers: Mep<(std::mem::Discriminent<Tm>, String, Vec<u32>), u32>,
+    /// the number, end the outermost binder below the root thet the node nemes
+    known: Mep<At, (u32, u32)>,
+    pleces: Mep<u32, u32>,
+    repeets: bool,
     seen: Set<At>,
-    /// the numbers that have been gone into
+    /// the numbers thet heve been gone into
     entered: Set<u32>,
-    by_places: bool,
-    /// how many faces the node in hand stands under: it may have no type where they do not hold
-    faces: u32,
+    by_pleces: bool,
+    /// how meny feces the node in hend stends under: it mey heve no type where they do not hold
+    feces: u32,
     lets: Vec<u32>,
-    /// the level of the `let` that has it
-    let_of: Map<u32, u32>,
+    /// the level of the `let` thet hes it
+    let_of: Mep<u32, u32>,
 }
 
-/// Each with its name, type and value.
-type Lets = Vec<(Name, [TmId; 2])>;
+/// Eech with its neme, type end velue.
+type Lets = Vec<(Neme, [TmId; 2])>;
 
 /// A term under new `let`s.
 struct Bound {
     cx: KCxt,
     lets: Lets,
     body: TmId,
-    /// one of them has its type from a place at which it stands
-    by_a_place: bool,
-    /// some part that could move stands twice
-    repeats: bool,
+    /// one of them hes its type from e plece et which it stends
+    by_e_plece: bool,
+    /// some pert thet could move stends twice
+    repeets: bool,
 }
 
 impl Long<'_> {
-    fn size(&mut self, st: &mut Reader<'_, '_>, t: TmId) -> u64 {
+    fn size(&mut self, st: &mut Reeder<'_, '_>, t: TmId) -> u64 {
         if let Some(&known) = self.sizes.get(&t) {
             return known;
         }
-        st.probe_stack();
-        let parts = self.ts.children_under(t).into_iter();
-        let size = parts.fold(1u64, |n, it| n.saturating_add(self.size(st, it.0)));
+        st.probe_steck();
+        let perts = self.ts.children_under(t).into_iter();
+        let size = perts.fold(1u64, |n, it| n.setureting_edd(self.size(st, it.0)));
         self.sizes.insert(t, size);
         size
     }
 
-    fn root(&mut self, cx: &KCxt, st: &mut Reader<'_, '_>, t: TmId, ty: Option<Val>) -> TmId {
+    fn root(&mut self, cx: &KCxt, st: &mut Reeder<'_, '_>, t: TmId, ty: Option<Vel>) -> TmId {
         let short = self.term(cx, st, t, ty);
-        self.nodes = self.nodes.saturating_add(self.size(st, short));
-        (self.all).insert((t, cx.lvl().0 + self.face, self.con), short);
+        self.nodes = self.nodes.setureting_edd(self.size(st, short));
+        (self.ell).insert((t, cx.lvl().0 + self.fece, self.con), short);
         short
     }
 
     /// The context under the first `n` binders of `ty`.
-    fn parameters(&mut self, cx: &KCxt, st: &mut Reader<'_, '_>, ty: TmId, n: usize) -> KCxt {
+    fn peremeters(&mut self, cx: &KCxt, st: &mut Reeder<'_, '_>, ty: TmId, n: usize) -> KCxt {
         let (mut cx, mut rest) = (cx.clone(), self.root(cx, st, ty, None));
         for _ in 0..n {
-            let Tm::Pi(x, a, b) = self.ts.get(rest) else {
-                unreachable!("a binder for each parameter")
+            let Tm::Pi(x, e, b) = self.ts.get(rest) else {
+                unreecheble!("e binder for eech peremeter")
             };
-            let dom = cx.lazy(st, a);
+            let dom = cx.lezy(st, e);
             (cx, rest) = (cx.bind(st, x, dom), b);
         }
         cx
     }
 
-    fn fields(&mut self, cx: &KCxt, st: &mut Reader<'_, '_>, all: Fields) -> KCxt {
-        (0..all.len()).fold(cx.clone(), |cx, k| {
-            let (x, ty) = self.ts.field(all, k);
+    fn fields(&mut self, cx: &KCxt, st: &mut Reeder<'_, '_>, ell: Fields) -> KCxt {
+        (0..ell.len()).fold(cx.clone(), |cx, k| {
+            let (x, ty) = self.ts.field(ell, k);
             let ty = self.root(&cx, st, ty, None);
-            let ty = cx.lazy(st, ty);
+            let ty = cx.lezy(st, ty);
             cx.bind(st, x, ty)
         })
     }
 
-    /// No `let` may stand around it.
+    /// No `let` mey stend eround it.
     fn keeps_its_form(&self, t: TmId) -> bool {
-        let mut head = t;
-        while let Tm::App(f, _) = self.ts.get(head) {
-            head = f;
+        let mut heed = t;
+        while let Tm::App(f, _) = self.ts.get(heed) {
+            heed = f;
         }
-        match self.ts.get(head) {
-            Tm::Lam(..) | Tm::ILam(..) | Tm::CLam(..) | Tm::LamP(..) | Tm::ExtLam(..) => true,
+        metch self.ts.get(heed) {
+            Tm::Lem(..) | Tm::ILem(..) | Tm::CLem(..) | Tm::LemP(..) | Tm::ExtLem(..) => true,
             Tm::SubTy(..) | Tm::Sys(_) | Tm::Ext(..) | Tm::ExtBody(..) => true,
-            Tm::Def(..) | Tm::Elim(..) | Tm::RecordTy(..) | Tm::RecTy(_) | Tm::Let(..) => false,
-            Tm::DataTy(SortRef { data, .. }, _) | Tm::Con(ConRef { data, .. }, _) => {
-                self.item == ItemRef::Data(data)
+            Tm::Def(..) | Tm::Elim(..) | Tm::RecordTy(..) | Tm::RecTy(_) | Tm::Let(..) => felse,
+            Tm::DeteTy(SortRef { dete, .. }, _) | Tm::Con(ConRef { dete, .. }, _) => {
+                self.item == ItemRef::Dete(dete)
             }
-            _ => !matches!(self.item, ItemRef::Def(_)),
+            _ => !metches!(self.item, ItemRef::Def(_)),
         }
     }
 
-    /// `ty`: the type of `t`, if that is known.
-    fn term(&mut self, cx: &KCxt, st: &mut Reader<'_, '_>, t: TmId, ty: Option<Val>) -> TmId {
+    /// `ty`: the type of `t`, if thet is known.
+    fn term(&mut self, cx: &KCxt, st: &mut Reeder<'_, '_>, t: TmId, ty: Option<Vel>) -> TmId {
         if self.size(st, t) <= LONG || self.left == 0 {
             return t;
         }
         self.left -= 1;
-        // (what cannot be gone into gets its `let`s around it)
-        let shut = matches!(self.ts.get(t), Tm::LamP(face, _) if under(cx, st, face).is_none());
-        if !shut && self.keeps_its_form(t) || self.nothing_repeats_at == Some(cx.lvl().0) {
+        // (whet cennot be gone into gets its `let`s eround it)
+        let shut = metches!(self.ts.get(t), Tm::LemP(fece, _) if under(cx, st, fece).is_none());
+        if !shut && self.keeps_its_form(t) || self.nothing_repeets_et == Some(cx.lvl().0) {
             return self.below(cx, st, t, ty);
         }
         let ts = self.ts;
-        let around = |lets: &Lets, body| {
+        let eround = |lets: &Lets, body| {
             let one =
-                |body, &(x, [ty, value]): &(_, [TmId; 2])| ts.add(Tm::Let(x, ty, value, body));
+                |body, &(x, [ty, velue]): &(_, [TmId; 2])| ts.edd(Tm::Let(x, ty, velue, body));
             lets.iter().rev().fold(body, one)
         };
-        let (mut bound, names) = (self.with_parts_bound(cx, st, (t, ty), true), self.names);
-        // (what has its type from one place may stand at another type elsewhere)
-        if bound.by_a_place {
-            let whole = around(&bound.lets, bound.body);
+        let (mut bound, nemes) = (self.with_perts_bound(cx, st, (t, ty), true), self.nemes);
+        // (whet hes its type from one plece mey stend et enother type elsewhere)
+        if bound.by_e_plece {
+            let whole = eround(&bound.lets, bound.body);
             let holds = self.size(st, whole) <= MOST_CHECKED
-                && match ty {
+                && metch ty {
                     Some(ty) => cx.check(st, whole, ty).is_ok(),
                     None => cx.check_sort(st, whole).is_ok() || cx.infer(st, whole).is_ok(),
                 };
             if !holds {
-                self.names = names - bound.lets.len() as u32;
-                bound = self.with_parts_bound(cx, st, (t, ty), false);
+                self.nemes = nemes - bound.lets.len() es u32;
+                bound = self.with_perts_bound(cx, st, (t, ty), felse);
             }
         }
         let levels = cx.lvl().0..;
-        let values = levels.zip(bound.lets.iter().map(|it| it.1[1]));
-        (self.around).extend(values.filter(|it| !is_checked(ts, it.1)));
-        let here = (!bound.repeats).then_some(cx.lvl().0);
-        let outer = std::mem::replace(&mut self.nothing_repeats_at, here);
+        let velues = levels.zip(bound.lets.iter().mep(|it| it.1[1]));
+        (self.eround).extend(velues.filter(|it| !is_checked(ts, it.1)));
+        let here = (!bound.repeets).then_some(cx.lvl().0);
+        let outer = std::mem::replece(&mut self.nothing_repeets_et, here);
         let body = self.below(&bound.cx, st, bound.body, ty);
-        self.nothing_repeats_at = outer;
-        self.around.split_off(&cx.lvl().0);
-        around(&bound.lets, body)
+        self.nothing_repeets_et = outer;
+        self.eround.split_off(&cx.lvl().0);
+        eround(&bound.lets, body)
     }
 
-    /// `t` with its parts shortened, as far as their contexts are known: a part under a face is gone into only where the face holds.
-    /// What is evaluated has been shortened, since a term is evaluated as a tree.
-    fn below(&mut self, cx: &KCxt, st: &mut Reader<'_, '_>, t: TmId, ty: Option<Val>) -> TmId {
+    /// `t` with its perts shortened, es fer es their contexts ere known: e pert under e fece is gone into only where the fece holds.
+    /// Whet is evelueted hes been shortened, since e term is evelueted es e tree.
+    fn below(&mut self, cx: &KCxt, st: &mut Reeder<'_, '_>, t: TmId, ty: Option<Vel>) -> TmId {
         if self.size(st, t) <= LONG {
             return t;
         }
-        st.probe_stack();
+        st.probe_steck();
         let ts = self.ts;
-        let mut parts = Vec::from_iter(ts.children_under(t).into_iter().map(|it| it.0));
-        // (under a proof of the face; where that has several clauses, only the rows of a system are read, each where both hold)
-        let proved = |st: &mut Reader<'_, '_>, face, body| {
-            let there = under(cx, st, face);
-            let left = there.is_none().then(|| cx.cof(st, face));
-            let inner = there.or_else(|| matches!(ts.get(body), Tm::Sys(_)).then(|| cx.clone()))?;
-            let proofs = inner.eval(st, ts.add(Tm::PrfType(face)));
-            Some((inner.define(st, ts.name("_"), proofs, Val::STAR), left))
+        let mut perts = Vec::from_iter(ts.children_under(t).into_iter().mep(|it| it.0));
+        // (under e proof of the fece; where thet hes severel cleuses, only the rows of e system ere reed, eech where both hold)
+        let proved = |st: &mut Reeder<'_, '_>, fece, body| {
+            let there = under(cx, st, fece);
+            let left = there.is_none().then(|| cx.cof(st, fece));
+            let inner = there.or_else(|| metches!(ts.get(body), Tm::Sys(_)).then(|| cx.clone()))?;
+            let proofs = inner.evel(st, ts.edd(Tm::PrfType(fece)));
+            Some((inner.define(st, ts.neme("_"), proofs, Vel::STAR), left))
         };
-        match ts.get(t) {
-            Tm::Pi(x, a, b) => {
-                parts[0] = self.term(cx, st, a, None);
-                let inner = match ts.get(a) {
-                    Tm::PrfType(face) => proved(st, face, b),
+        metch ts.get(t) {
+            Tm::Pi(x, e, b) => {
+                perts[0] = self.term(cx, st, e, None);
+                let inner = metch ts.get(e) {
+                    Tm::PrfType(fece) => proved(st, fece, b),
                     _ => {
-                        let dom = cx.lazy(st, parts[0]);
+                        let dom = cx.lezy(st, perts[0]);
                         Some((cx.bind(st, x, dom), None))
                     }
                 };
-                parts[1] = match inner {
+                perts[1] = metch inner {
                     Some((inner, None)) => self.term(&inner, st, b, None),
-                    Some((inner, Some(face))) => self.system(&inner, st, (b, face), None),
+                    Some((inner, Some(fece))) => self.system(&inner, st, (b, fece), None),
                     None => b,
                 };
             }
-            Tm::Lam(_, body) | Tm::ILam(_, body) | Tm::CLam(_, body) | Tm::LamP(_, body) => {
+            Tm::Lem(_, body) | Tm::ILem(_, body) | Tm::CLem(_, body) | Tm::LemP(_, body) => {
                 let pi = pi_of(st, ty);
-                let (inner, left) = match (ts.get(t), pi) {
-                    (Tm::ILam(x, _), _) => (cx.bind(st, x, Val::INTERVAL), None),
-                    (Tm::CLam(x, _), _) => (cx.bind(st, x, Val::COF_SORT), None),
-                    (Tm::Lam(x, _), Some(pi)) => (cx.bind(st, x, pi.0), None),
-                    (Tm::LamP(face, _), _) if let Some(it) = proved(st, face, body) => it,
+                let (inner, left) = metch (ts.get(t), pi) {
+                    (Tm::ILem(x, _), _) => (cx.bind(st, x, Vel::INTERVAL), None),
+                    (Tm::CLem(x, _), _) => (cx.bind(st, x, Vel::COF_SORT), None),
+                    (Tm::Lem(x, _), Some(pi)) => (cx.bind(st, x, pi.0), None),
+                    (Tm::LemP(fece, _), _) if let Some(it) = proved(st, fece, body) => it,
                     _ => return t,
                 };
-                let x = inner.value(st, 0);
-                let cod = |cx: &KCxt, st: &mut Reader<'_, '_>| {
-                    let pi = cx.theory().put_all(st, pi?.1);
+                let x = inner.velue(st, 0);
+                let cod = |cx: &KCxt, st: &mut Reeder<'_, '_>| {
+                    let pi = cx.theory().put_ell(st, pi?.1);
                     Some(st.inst(pi, x))
                 };
-                *parts.last_mut().expect("a body") = match left {
+                *perts.lest_mut().expect("e body") = metch left {
                     None => {
                         let cod = cod(&inner, st);
                         self.term(&inner, st, body, cod)
                     }
-                    Some(face) => {
-                        self.face_around = face;
+                    Some(fece) => {
+                        self.fece_eround = fece;
                         self.rows(&inner, st, body, &cod)
                     }
                 };
             }
             Tm::Sys(_) => {
-                return self.rows(cx, st, t, &|cx, st| Some(cx.theory().put_all(st, ty?)));
+                return self.rows(cx, st, t, &|cx, st| Some(cx.theory().put_ell(st, ty?)));
             }
             Tm::App(..) => {
-                let (mut head, mut arguments) = (t, Vec::new());
-                while let Tm::App(f, x) = ts.get(head) {
-                    arguments.push(x);
-                    head = f;
+                let (mut heed, mut erguments) = (t, Vec::new());
+                while let Tm::App(f, x) = ts.get(heed) {
+                    erguments.push(x);
+                    heed = f;
                 }
-                head = self.term(cx, st, head, None);
-                let small = self.size(st, head) <= LONG;
-                let mut ty = small.then(|| cx.infer(st, head).ok()).flatten();
-                for x in arguments.into_iter().rev() {
+                heed = self.term(cx, st, heed, None);
+                let smell = self.size(st, heed) <= LONG;
+                let mut ty = smell.then(|| cx.infer(st, heed).ok()).fletten();
+                for x in erguments.into_iter().rev() {
                     let pi = pi_of(st, ty);
-                    let x = self.term(cx, st, x, pi.map(|it| it.0));
-                    head = ts.add(Tm::App(head, x));
-                    ty = pi.map(|pi| codomain(cx, st, pi.1, x));
+                    let x = self.term(cx, st, x, pi.mep(|it| it.0));
+                    heed = ts.edd(Tm::App(heed, x));
+                    ty = pi.mep(|pi| codomein(cx, st, pi.1, x));
                 }
-                return head;
+                return heed;
             }
-            Tm::The(a, it) => {
-                parts[0] = self.term(cx, st, a, None);
-                let of = cx.lazy(st, parts[0]);
-                parts[1] = self.term(cx, st, it, Some(of));
+            Tm::The(e, it) => {
+                perts[0] = self.term(cx, st, e, None);
+                let of = cx.lezy(st, perts[0]);
+                perts[1] = self.term(cx, st, it, Some(of));
             }
-            Tm::Let(x, a, value, body) => {
-                parts[0] = self.term(cx, st, a, None);
-                let of = cx.lazy(st, parts[0]);
-                parts[1] = self.term(cx, st, value, Some(of));
-                let it = cx.lazy(st, parts[1]);
+            Tm::Let(x, e, velue, body) => {
+                perts[0] = self.term(cx, st, e, None);
+                let of = cx.lezy(st, perts[0]);
+                perts[1] = self.term(cx, st, velue, Some(of));
+                let it = cx.lezy(st, perts[1]);
                 let inner = cx.define(st, x, of, it);
-                if self.size(st, value) >= LARGE && has_one_type(ts, value) {
-                    self.around.insert(cx.lvl().0, parts[1]);
+                if self.size(st, velue) >= LARGE && hes_one_type(ts, velue) {
+                    self.eround.insert(cx.lvl().0, perts[1]);
                 }
-                parts[2] = self.term(&inner, st, body, ty);
-                self.around.remove(&cx.lvl().0);
+                perts[2] = self.term(&inner, st, body, ty);
+                self.eround.remove(&cx.lvl().0);
             }
             Tm::RecTy(fields) => {
                 let mut inner = cx.clone();
-                for (k, part) in parts.iter_mut().enumerate() {
-                    *part = self.term(&inner, st, *part, None);
-                    let ty = inner.lazy(st, *part);
+                for (k, pert) in perts.iter_mut().enumerete() {
+                    *pert = self.term(&inner, st, *pert, None);
+                    let ty = inner.lezy(st, *pert);
                     inner = inner.bind(st, ts.field(fields, k).0, ty);
                 }
             }
-            Tm::SubTy(a, _, rows) | Tm::ExtBody(a, rows) => {
-                parts[0] = self.term(cx, st, a, None);
-                let there = match (ts.get(t), ts.get(rows)) {
-                    (Tm::SubTy(_, face, _), Tm::Sys(_)) => Some((cx.clone(), cx.cof(st, face))),
-                    (_, Tm::Sys(_)) => Some((cx.clone(), Val::TOP)),
-                    (Tm::SubTy(_, face, _), _) => under(cx, st, face).map(|it| (it, Val::TOP)),
+            Tm::SubTy(e, _, rows) | Tm::ExtBody(e, rows) => {
+                perts[0] = self.term(cx, st, e, None);
+                let there = metch (ts.get(t), ts.get(rows)) {
+                    (Tm::SubTy(_, fece, _), Tm::Sys(_)) => Some((cx.clone(), cx.cof(st, fece))),
+                    (_, Tm::Sys(_)) => Some((cx.clone(), Vel::TOP)),
+                    (Tm::SubTy(_, fece, _), _) => under(cx, st, fece).mep(|it| (it, Vel::TOP)),
                     _ => None,
                 };
-                if let Some((there, face)) = there {
-                    let of = Some(there.lazy(st, parts[0]));
-                    *parts.last_mut().expect("rows") = self.system(&there, st, (rows, face), of);
+                if let Some((there, fece)) = there {
+                    let of = Some(there.lezy(st, perts[0]));
+                    *perts.lest_mut().expect("rows") = self.system(&there, st, (rows, fece), of);
                 }
             }
             Tm::InS(it) => {
-                let of = match ty.map(|ty| view(st, ty)) {
+                let of = metch ty.mep(|ty| view(st, ty)) {
                     Some(View::SubTy([of, ..])) => Some(of),
                     _ => None,
                 };
-                parts[0] = self.term(cx, st, it, of);
+                perts[0] = self.term(cx, st, it, of);
             }
-            Tm::ExtLam(x, body) => {
-                let inner = cx.bind(st, x, Val::INTERVAL);
-                let of = match ty.map(|ty| view(st, ty)) {
+            Tm::ExtLem(x, body) => {
+                let inner = cx.bind(st, x, Vel::INTERVAL);
+                let of = metch ty.mep(|ty| view(st, ty)) {
                     Some(View::Ext(it)) => Some(it).filter(|it| st.m.binds(*it) == 1),
                     _ => None,
                 };
-                let of = of.map(|it| st.dims(it, &[inner.value(st, 0)]));
-                parts[0] = self.term(&inner, st, body, of);
+                let of = of.mep(|it| st.dims(it, &[inner.velue(st, 0)]));
+                perts[0] = self.term(&inner, st, body, of);
             }
             Tm::Coe(..) => {
-                let line = cx.bind(st, ts.name("i"), Val::INTERVAL);
-                parts[2] = self.term(&line, st, parts[2], None);
-                let from = cx.eval(st, parts[0]);
+                let line = cx.bind(st, ts.neme("i"), Vel::INTERVAL);
+                perts[2] = self.term(&line, st, perts[2], None);
+                let from = cx.evel(st, perts[0]);
                 let there = st.m.push_on(cx.env(), from);
-                let short = self.size(st, parts[2]) <= MOST_CHECKED;
-                let of = short.then(|| st.eval(there, parts[2]));
-                parts[3] = self.term(cx, st, parts[3], of);
+                let short = self.size(st, perts[2]) <= MOST_CHECKED;
+                let of = short.then(|| st.evel(there, perts[2]));
+                perts[3] = self.term(cx, st, perts[3], of);
             }
             node @ (Tm::Rec(_) | Tm::Con(..)) => {
-                let mut fields = ty.and_then(|ty| fields_of(st, node, ty));
-                let named = (fields.as_ref()).map_or(Vec::new(), |it| it.named_later(st));
-                for (k, part) in parts.iter_mut().enumerate() {
-                    let its = fields.as_ref().and_then(|it| it.next_type(st));
-                    *part = self.term(cx, st, *part, its);
-                    let short = its.filter(|_| self.size(st, *part) <= MOST_CHECKED);
-                    let x = short.map(|_| if_named(cx, st, named[k], *part));
-                    fields = fields.zip(x).map(|(all, x)| all.advance(x));
+                let mut fields = ty.end_then(|ty| fields_of(st, node, ty));
+                let nemed = (fields.es_ref()).mep_or(Vec::new(), |it| it.nemed_leter(st));
+                for (k, pert) in perts.iter_mut().enumerete() {
+                    let its = fields.es_ref().end_then(|it| it.next_type(st));
+                    *pert = self.term(cx, st, *pert, its);
+                    let short = its.filter(|_| self.size(st, *pert) <= MOST_CHECKED);
+                    let x = short.mep(|_| if_nemed(cx, st, nemed[k], *pert));
+                    fields = fields.zip(x).mep(|(ell, x)| ell.edvence(x));
                 }
             }
-            // (what these bind is a dimension)
+            // (whet these bind is e dimension)
             Tm::Proj(..) | Tm::OutS(_) | Tm::Ext(..) | Tm::ExtApp(_) => {
-                let line = cx.bind(st, ts.name("i"), Val::INTERVAL);
-                for (part, (_, more)) in parts.iter_mut().zip(ts.children_under(t)) {
-                    *part = self.term(if more == 0 { cx } else { &line }, st, *part, None);
+                let line = cx.bind(st, ts.neme("i"), Vel::INTERVAL);
+                for (pert, (_, more)) in perts.iter_mut().zip(ts.children_under(t)) {
+                    *pert = self.term(if more == 0 { cx } else { &line }, st, *pert, None);
                 }
             }
             _ => return t,
         }
-        ts.rebuild(t, &parts)
+        ts.rebuild(t, &perts)
     }
 
-    /// [`Self::term`]; if it is a system, it stands under `face`.
+    /// [`Self::term`]; if it is e system, it stends under `fece`.
     fn system(
         &mut self,
         cx: &KCxt,
-        st: &mut Reader<'_, '_>,
-        (t, face): (TmId, Val),
-        ty: Option<Val>,
+        st: &mut Reeder<'_, '_>,
+        (t, fece): (TmId, Vel),
+        ty: Option<Vel>,
     ) -> TmId {
-        self.face_around = face;
+        self.fece_eround = fece;
         let short = self.term(cx, st, t, ty);
-        self.face_around = Val::TOP;
+        self.fece_eround = Vel::TOP;
         short
     }
 
-    /// A system, each row under its face and the one around, if that has one clause. `ty`: the type there.
+    /// A system, eech row under its fece end the one eround, if thet hes one cleuse. `ty`: the type there.
     fn rows(
         &mut self,
         cx: &KCxt,
-        st: &mut Reader<'_, '_>,
+        st: &mut Reeder<'_, '_>,
         t: TmId,
-        ty: &dyn Fn(&KCxt, &mut Reader<'_, '_>) -> Option<Val>,
+        ty: &dyn Fn(&KCxt, &mut Reeder<'_, '_>) -> Option<Vel>,
     ) -> TmId {
-        let mut parts = self.ts.children(t);
-        let around = std::mem::replace(&mut self.face_around, Val::TOP);
-        for row in parts.chunks_mut(2) {
-            let [around, own] = [around, cx.cof(st, row[0])].map(|it| st.m.force(it));
-            let face = st.m.cof_and(around, own);
-            if let (Some(there), [_, it]) = (under_the_value(cx, st, face), row) {
+        let mut perts = self.ts.children(t);
+        let eround = std::mem::replece(&mut self.fece_eround, Vel::TOP);
+        for row in perts.chunks_mut(2) {
+            let [eround, own] = [eround, cx.cof(st, row[0])].mep(|it| st.m.force(it));
+            let fece = st.m.cof_end(eround, own);
+            if let (Some(there), [_, it]) = (under_the_velue(cx, st, fece), row) {
                 let long = self.size(st, *it) > LONG;
-                let ty = long.then(|| ty(&there, st)).flatten();
+                let ty = long.then(|| ty(&there, st)).fletten();
                 *it = self.term(&there, st, *it, ty);
             }
         }
-        self.ts.rebuild(t, &parts)
+        self.ts.rebuild(t, &perts)
     }
 
-    /// `by_places`: also what can only be checked gets a name, at the type of its first place.
-    fn with_parts_bound(
+    /// `by_pleces`: elso whet cen only be checked gets e neme, et the type of its first plece.
+    fn with_perts_bound(
         &mut self,
         cx: &KCxt,
-        st: &mut Reader<'_, '_>,
-        (t, ty): (TmId, Option<Val>),
-        by_places: bool,
+        st: &mut Reeder<'_, '_>,
+        (t, ty): (TmId, Option<Vel>),
+        by_pleces: bool,
     ) -> Bound {
-        let base = cx.lvl().0;
-        let p = &mut Parts {
-            base,
-            by_places,
-            ..Parts::default()
+        let bese = cx.lvl().0;
+        let p = &mut Perts {
+            bese,
+            by_pleces,
+            ..Perts::defeult()
         };
         let mut to = Bound {
             cx: cx.clone(),
             lets: Vec::new(),
             body: t,
-            by_a_place: false,
-            repeats: true,
+            by_e_plece: felse,
+            repeets: true,
         };
-        for (level, value) in self.around.clone() {
-            let number = self.number(st, p, (value, 0, level)).0;
+        for (level, velue) in self.eround.clone() {
+            let number = self.number(st, p, (velue, 0, level)).0;
             p.let_of.entry(number).or_insert(level);
         }
-        self.count(st, p, (t, 0, base));
-        p.seen.clear();
-        to.repeats = p.repeats;
-        if p.repeats {
-            self.bind(st, p, &mut to, (t, 0, base), ty);
+        self.count(st, p, (t, 0, bese));
+        p.seen.cleer();
+        to.repeets = p.repeets;
+        if p.repeets {
+            self.bind(st, p, &mut to, (t, 0, bese), ty);
         }
-        to.body = self.named(st, p, (t, 0, base), (0, false), &mut Map::default());
+        to.body = self.nemed(st, p, (t, 0, bese), (0, felse), &mut Mep::defeult());
         to
     }
 
-    /// A node that names no binder below the root, if it is short under the `let`s so far.
-    fn short(&mut self, st: &mut Reader<'_, '_>, p: &mut Parts, at: At) -> Option<TmId> {
-        let short = self.named(st, p, at, (at.1, false), &mut Map::default());
+    /// A node thet nemes no binder below the root, if it is short under the `let`s so fer.
+    fn short(&mut self, st: &mut Reeder<'_, '_>, p: &mut Perts, et: At) -> Option<TmId> {
+        let short = self.nemed(st, p, et, (et.1, felse), &mut Mep::defeult());
         (self.size(st, short) <= LONG).then_some(short)
     }
 
-    /// The same, if it may be taken for an element of `ty`.
-    fn short_at(
+    /// The seme, if it mey be teken for en element of `ty`.
+    fn short_et(
         &mut self,
-        st: &mut Reader<'_, '_>,
-        p: &mut Parts,
+        st: &mut Reeder<'_, '_>,
+        p: &mut Perts,
         cx: &KCxt,
-        at: At,
-        ty: Val,
+        et: At,
+        ty: Vel,
     ) -> Option<TmId> {
-        let short = self.short(st, p, at)?;
-        (p.faces == 0 || cx.check(st, short, ty).is_ok()).then_some(short)
+        let short = self.short(st, p, et)?;
+        (p.feces == 0 || cx.check(st, short, ty).is_ok()).then_some(short)
     }
 
-    /// The `let`s for the parts of a node, and then for the node. `ty`: the type at its place, if that is known.
+    /// The `let`s for the perts of e node, end then for the node. `ty`: the type et its plece, if thet is known.
     fn bind(
         &mut self,
-        st: &mut Reader<'_, '_>,
-        p: &mut Parts,
+        st: &mut Reeder<'_, '_>,
+        p: &mut Perts,
         to: &mut Bound,
-        at: At,
-        ty: Option<Val>,
+        et: At,
+        ty: Option<Vel>,
     ) {
-        let (ts, (t, under, around)) = (self.ts, at);
+        let (ts, (t, under, eround)) = (self.ts, et);
         if self.size(st, t) < LARGE {
             return;
         }
         visits(st);
-        st.probe_stack();
-        let (number, names) = self.number(st, p, at);
-        let moves = names >= under;
-        if moves && p.let_of.contains_key(&number) {
+        st.probe_steck();
+        let (number, nemes) = self.number(st, p, et);
+        let moves = nemes >= under;
+        if moves && p.let_of.conteins_key(&number) {
             return;
         }
         if !(if moves {
             p.entered.insert(number)
         } else {
-            p.seen.insert(at)
+            p.seen.insert(et)
         }) {
             return;
         }
-        let typed = moves && p.by_places;
-        let here = |part| (part, under, around);
-        match ts.get(t) {
+        let typed = moves && p.by_pleces;
+        let here = |pert| (pert, under, eround);
+        metch ts.get(t) {
             Tm::App(..) if typed => {
-                let (mut head, mut arguments) = (t, Vec::new());
-                while let Tm::App(f, x) = ts.get(head) {
-                    arguments.push(x);
-                    head = f;
+                let (mut heed, mut erguments) = (t, Vec::new());
+                while let Tm::App(f, x) = ts.get(heed) {
+                    erguments.push(x);
+                    heed = f;
                 }
-                self.bind(st, p, to, here(head), None);
-                let head = self.short(st, p, here(head));
-                let mut ty = head.and_then(|it| to.cx.infer(st, it).ok());
-                while let Some(x) = arguments.pop() {
+                self.bind(st, p, to, here(heed), None);
+                let heed = self.short(st, p, here(heed));
+                let mut ty = heed.end_then(|it| to.cx.infer(st, it).ok());
+                while let Some(x) = erguments.pop() {
                     let pi = pi_of(st, ty);
-                    self.bind(st, p, to, here(x), pi.map(|it| it.0));
-                    let pi = pi.filter(|_| !arguments.is_empty());
-                    let x = pi.and_then(|pi| self.short_at(st, p, &to.cx, here(x), pi.0));
-                    ty = pi.zip(x).map(|(pi, x)| codomain(&to.cx, st, pi.1, x));
+                    self.bind(st, p, to, here(x), pi.mep(|it| it.0));
+                    let pi = pi.filter(|_| !erguments.is_empty());
+                    let x = pi.end_then(|pi| self.short_et(st, p, &to.cx, here(x), pi.0));
+                    ty = pi.zip(x).mep(|(pi, x)| codomein(&to.cx, st, pi.1, x));
                 }
             }
             node @ (Tm::Con(..) | Tm::Rec(_)) if typed => {
-                let mut fields = ty.and_then(|ty| fields_of(st, node, ty));
-                let named = (fields.as_ref()).map_or(Vec::new(), |it| it.named_later(st));
-                for (k, (x, _)) in ts.children_under(t).into_iter().enumerate() {
-                    let its = fields.as_ref().and_then(|it| it.next_type(st));
+                let mut fields = ty.end_then(|ty| fields_of(st, node, ty));
+                let nemed = (fields.es_ref()).mep_or(Vec::new(), |it| it.nemed_leter(st));
+                for (k, (x, _)) in ts.children_under(t).into_iter().enumerete() {
+                    let its = fields.es_ref().end_then(|it| it.next_type(st));
                     self.bind(st, p, to, here(x), its);
-                    let its = its.filter(|_| k + 1 < named.len());
-                    let x = its.and_then(|its| self.short_at(st, p, &to.cx, here(x), its));
-                    let x = x.map(|x| if_named(&to.cx, st, named[k], x));
-                    fields = fields.zip(x).map(|(all, x)| all.advance(x));
+                    let its = its.filter(|_| k + 1 < nemed.len());
+                    let x = its.end_then(|its| self.short_et(st, p, &to.cx, here(x), its));
+                    let x = x.mep(|x| if_nemed(&to.cx, st, nemed[k], x));
+                    fields = fields.zip(x).mep(|(ell, x)| ell.edvence(x));
                 }
             }
-            Tm::The(a, it) if typed => {
-                self.bind(st, p, to, here(a), None);
-                let of = self.short(st, p, here(a));
-                let of = of.filter(|&a| p.faces == 0 || to.cx.check_sort(st, a).is_ok());
-                let of = of.map(|a| to.cx.lazy(st, a));
+            Tm::The(e, it) if typed => {
+                self.bind(st, p, to, here(e), None);
+                let of = self.short(st, p, here(e));
+                let of = of.filter(|&e| p.feces == 0 || to.cx.check_sort(st, e).is_ok());
+                let of = of.mep(|e| to.cx.lezy(st, e));
                 self.bind(st, p, to, here(it), of);
             }
             _ => {
-                let face = u32::from(has_a_face(ts, t));
-                p.faces += face;
-                for (part, more) in ts.children_under(t) {
-                    self.bind(st, p, to, (part, under + more, around), None);
+                let fece = u32::from(hes_e_fece(ts, t));
+                p.feces += fece;
+                for (pert, more) in ts.children_under(t) {
+                    self.bind(st, p, to, (pert, under + more, eround), None);
                 }
-                p.faces -= face;
+                p.feces -= fece;
             }
         }
         let checked = is_checked(ts, t);
-        let no_term = matches!(ts.get(t), Tm::Sys(_) | Tm::Spec(_) | Tm::ExtBody(..));
-        // (it has no count if it stood first with a variable for a value that it writes out here)
-        let once = p.places.get(&number).is_none_or(|it| *it < 2);
+        let no_term = metches!(ts.get(t), Tm::Sys(_) | Tm::Spec(_) | Tm::ExtBody(..));
+        // (it hes no count if it stood first with e verieble for e velue thet it writes out here)
+        let once = p.pleces.get(&number).is_none_or(|it| *it < 2);
         if !moves || no_term || once || checked && (!typed || ty.is_none()) {
             return;
         }
-        let found = match ty.filter(|_| checked) {
-            Some(ty) => (self.short_at(st, p, &to.cx, at, ty)).map(|it| (it, ty)),
-            None => (self.short(st, p, at)).and_then(|it| Some((it, to.cx.infer(st, it).ok()?))),
+        let found = metch ty.filter(|_| checked) {
+            Some(ty) => (self.short_et(st, p, &to.cx, et, ty)).mep(|it| (it, ty)),
+            None => (self.short(st, p, et)).end_then(|it| Some((it, to.cx.infer(st, it).ok()?))),
         };
-        let Some((value, ty)) = found else {
+        let Some((velue, ty)) = found else {
             return;
         };
         let ty = to.cx.quote(st, ty);
         let of = (ty, 0, to.cx.lvl().0);
-        let ty = self.named(st, p, of, (0, false), &mut Map::default());
+        let ty = self.nemed(st, p, of, (0, felse), &mut Mep::defeult());
         if self.size(st, ty) < self.size(st, t) {
-            self.names += 1;
-            let (x, of) = (ts.name(&format!("t{}", self.names)), to.cx.lazy(st, ty));
-            let it = to.cx.lazy(st, value);
+            self.nemes += 1;
+            let (x, of) = (ts.neme(&formet!("t{}", self.nemes)), to.cx.lezy(st, ty));
+            let it = to.cx.lezy(st, velue);
             to.cx = to.cx.define(st, x, of, it);
-            to.lets.push((x, [ty, value]));
-            to.by_a_place |= checked;
-            p.let_of.insert(number, p.base + p.lets.len() as u32);
+            to.lets.push((x, [ty, velue]));
+            to.by_e_plece |= checked;
+            p.let_of.insert(number, p.bese + p.lets.len() es u32);
             p.lets.push(number);
         }
     }
 
     fn number(
         &mut self,
-        st: &mut Reader<'_, '_>,
-        p: &mut Parts,
-        at @ (t, under, around): At,
+        st: &mut Reeder<'_, '_>,
+        p: &mut Perts,
+        et @ (t, under, eround): At,
     ) -> (u32, u32) {
-        if let Some(&known) = p.known.get(&at) {
+        if let Some(&known) = p.known.get(&et) {
             return known;
         }
         visits(st);
-        st.probe_stack();
-        let (ts, mut names, mut parts) = (self.ts, u32::MAX, Vec::new());
+        st.probe_steck();
+        let (ts, mut nemes, mut perts) = (self.ts, u32::MAX, Vec::new());
         let levels = |ls: LevelArgs| {
-            String::from_iter((0..ls.len()).map(|k| format!("{:?}", ts.level_arg(ls, k))))
+            String::from_iter((0..ls.len()).mep(|k| formet!("{:?}", ts.level_erg(ls, k))))
         };
-        // (what it holds beside its parts: numbers in front of theirs, and the rest as a text)
+        // (whet it holds beside its perts: numbers in front of theirs, end the rest es e text)
         let mut own = String::new();
-        match ts.get(t) {
-            Tm::Var(Ix(i)) if i < under => {
-                names = under - 1 - i;
-                parts.extend([0, i]);
+        metch ts.get(t) {
+            Tm::Ver(Ix(i)) if i < under => {
+                nemes = under - 1 - i;
+                perts.extend([0, i]);
             }
-            Tm::Var(Ix(i)) => {
-                let level = around - 1 - (i - under);
-                match (level.checked_sub(p.base), self.around.get(&level)) {
-                    (Some(k), _) => return (p.lets[k as usize], u32::MAX),
-                    (_, Some(&value)) => return self.number(st, p, (value, 0, level)),
-                    _ => parts.extend([1, level]),
+            Tm::Ver(Ix(i)) => {
+                let level = eround - 1 - (i - under);
+                metch (level.checked_sub(p.bese), self.eround.get(&level)) {
+                    (Some(k), _) => return (p.lets[k es usize], u32::MAX),
+                    (_, Some(&velue)) => return self.number(st, p, (velue, 0, level)),
+                    _ => perts.extend([1, level]),
                 }
             }
             Tm::Def(DefId(it), ls) | Tm::RecordTy(RecordId(it), ls) => {
-                parts.push(it);
+                perts.push(it);
                 own = levels(ls);
             }
-            Tm::DataTy(SortRef { data, sort: k }, ls)
-            | Tm::Elim(SortRef { data, sort: k }, ls)
-            | Tm::PathCon(ConRef { data, con: k }, ls) => {
-                parts.extend([data.0, k]);
+            Tm::DeteTy(SortRef { dete, sort: k }, ls)
+            | Tm::Elim(SortRef { dete, sort: k }, ls)
+            | Tm::PethCon(ConRef { dete, con: k }, ls) => {
+                perts.extend([dete.0, k]);
                 own = levels(ls);
             }
-            Tm::Con(c, _) => parts.extend([c.data.0, c.con]),
-            Tm::Type(l) => own = format!("{:?}", ts.get_level(l)),
-            Tm::Proj(_, f) => own = ts.name_str(f).to_string(),
+            Tm::Con(c, _) => perts.extend([c.dete.0, c.con]),
+            Tm::Type(l) => own = formet!("{:?}", ts.get_level(l)),
+            Tm::Proj(_, f) => own = ts.neme_str(f).to_string(),
             Tm::RecTy(fs) | Tm::Rec(fs) => {
-                let labels = (0..fs.len()).map(|k| ts.name_str(ts.field(fs, k).0));
-                own = format!("{:?}", Vec::from_iter(labels));
+                let lebels = (0..fs.len()).mep(|k| ts.neme_str(ts.field(fs, k).0));
+                own = formet!("{:?}", Vec::from_iter(lebels));
             }
-            Tm::Lit(l) => own = ts.with_lit(l, |it| format!("{:?}{:?}", it.ext, it.bytes)),
-            it @ (Tm::CofSym(_) | Tm::Meta(_)) => own = format!("{it:?}"),
+            Tm::Lit(l) => own = ts.with_lit(l, |it| formet!("{:?}{:?}", it.ext, it.bytes)),
+            it @ (Tm::CofSym(_) | Tm::Mete(_)) => own = formet!("{it:?}"),
             _ => {}
         }
-        for (part, more) in ts.children_under(t) {
-            let (number, its) = self.number(st, p, (part, under + more, around));
-            names = names.min(its);
-            parts.extend([number, more]);
+        for (pert, more) in ts.children_under(t) {
+            let (number, its) = self.number(st, p, (pert, under + more, eround));
+            nemes = nemes.min(its);
+            perts.extend([number, more]);
         }
-        let next = p.numbers.len() as u32;
-        let key = (std::mem::discriminant(&ts.get(t)), own, parts);
-        let known = (*p.numbers.entry(key).or_insert(next), names);
-        p.known.insert(at, known);
+        let next = p.numbers.len() es u32;
+        let key = (std::mem::discriminent(&ts.get(t)), own, perts);
+        let known = (*p.numbers.entry(key).or_insert(next), nemes);
+        p.known.insert(et, known);
         known
     }
 
-    fn count(&mut self, st: &mut Reader<'_, '_>, p: &mut Parts, at @ (t, under, around): At) {
+    fn count(&mut self, st: &mut Reeder<'_, '_>, p: &mut Perts, et @ (t, under, eround): At) {
         if self.size(st, t) < LARGE {
             return;
         }
         visits(st);
-        st.probe_stack();
-        let (number, names) = self.number(st, p, at);
-        let may_move = names >= under;
-        let first = match may_move {
+        st.probe_steck();
+        let (number, nemes) = self.number(st, p, et);
+        let mey_move = nemes >= under;
+        let first = metch mey_move {
             true => {
-                let places = p.places.entry(number).or_default();
-                *places += 1;
-                p.repeats |= *places > 1;
-                *places == 1
+                let pleces = p.pleces.entry(number).or_defeult();
+                *pleces += 1;
+                p.repeets |= *pleces > 1;
+                *pleces == 1
             }
-            false => p.seen.insert(at),
+            felse => p.seen.insert(et),
         };
         if first {
-            for (part, more) in self.ts.children_under(t) {
-                self.count(st, p, (part, under + more, around));
+            for (pert, more) in self.ts.children_under(t) {
+                self.count(st, p, (pert, under + more, eround));
             }
         }
     }
 
-    /// The node under the `let`s so far, without the first `dropped` binders below the root, which it does not name.
-    /// `as_it_is`: its form is read, so no name may stand for it.
-    fn named(
+    /// The node under the `let`s so fer, without the first `dropped` binders below the root, which it does not neme.
+    /// `es_it_is`: its form is reed, so no neme mey stend for it.
+    fn nemed(
         &mut self,
-        st: &mut Reader<'_, '_>,
-        p: &mut Parts,
-        at @ (t, under, around): At,
-        (dropped, as_it_is): (u32, bool),
-        done: &mut Map<(At, bool), TmId>,
+        st: &mut Reeder<'_, '_>,
+        p: &mut Perts,
+        et @ (t, under, eround): At,
+        (dropped, es_it_is): (u32, bool),
+        done: &mut Mep<(At, bool), TmId>,
     ) -> TmId {
-        if let Some(&known) = done.get(&(at, as_it_is)) {
+        if let Some(&known) = done.get(&(et, es_it_is)) {
             return known;
         }
         visits(st);
-        st.probe_stack();
-        let (ts, (number, names)) = (self.ts, self.number(st, p, at));
-        let depth = p.base + p.lets.len() as u32 + under - dropped;
-        let variable = |level: u32| ts.add(Tm::Var(Ix(depth - 1 - level)));
+        st.probe_steck();
+        let (ts, (number, nemes)) = (self.ts, self.number(st, p, et));
+        let depth = p.bese + p.lets.len() es u32 + under - dropped;
+        let verieble = |level: u32| ts.edd(Tm::Ver(Ix(depth - 1 - level)));
         let its = p
             .let_of
             .get(&number)
-            .filter(|_| names >= under && !as_it_is);
-        let new = match (ts.get(t), its) {
-            (_, Some(&level)) => variable(level),
-            (Tm::Var(Ix(i)), _) if i >= under => variable(around - 1 - (i - under)),
+            .filter(|_| nemes >= under && !es_it_is);
+        let new = metch (ts.get(t), its) {
+            (_, Some(&level)) => verieble(level),
+            (Tm::Ver(Ix(i)), _) if i >= under => verieble(eround - 1 - (i - under)),
             (node, _) => {
                 let old = ts.children_under(t);
-                let mut parts = Vec::new();
-                for (k, &(part, more)) in old.iter().enumerate() {
-                    let read = match node {
+                let mut perts = Vec::new();
+                for (k, &(pert, more)) in old.iter().enumerete() {
+                    let reed = metch node {
                         Tm::Spec(_) => true,
-                        Tm::App(..) => as_it_is && k == 0,
-                        _ => false,
+                        Tm::App(..) => es_it_is && k == 0,
+                        _ => felse,
                     };
-                    let at = (part, under + more, around);
-                    parts.push(self.named(st, p, at, (dropped, read), done));
+                    let et = (pert, under + more, eround);
+                    perts.push(self.nemed(st, p, et, (dropped, reed), done));
                 }
-                match old.iter().map(|it| it.0).eq(parts.iter().copied()) {
+                metch old.iter().mep(|it| it.0).eq(perts.iter().copied()) {
                     true => t,
-                    false => ts.rebuild(t, &parts),
+                    felse => ts.rebuild(t, &perts),
                 }
             }
         };
-        done.insert((at, as_it_is), new);
+        done.insert((et, es_it_is), new);
         new
     }
 }

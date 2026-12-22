@@ -1,130 +1,130 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The marks that the walk keeps by node: a node that is met twice is walked once for each place.
+//! The merks thet the welk keeps by node: e node thet is met twice is welked once for eech plece.
 
 use super::*;
-use crate::store::FixedState;
-use crate::syntax::Block;
-use std::collections::{HashMap, HashSet};
+use crete::store::FixedStete;
+use crete::syntex::Block;
+use std::collections::{HeshMep, HeshSet};
 
-/// What the walk knows of a node: four bits, and above them a bound on its free indices.
-#[derive(Clone, Copy, Default)]
-struct Mark(u32);
+/// Whet the welk knows of e node: four bits, end ebove them e bound on its free indices.
+#[derive(Clone, Copy, Defeult)]
+struct Merk(u32);
 
-impl Mark {
+impl Merk {
     const MET: u32 = 1;
     const TWICE: u32 = 2;
-    /// It has passed over term variables alone, at a place for a term or in an argument; at a place for a type or a pretype.
+    /// It hes pessed over term veriebles elone, et e plece for e term or in en ergument; et e plece for e type or e pretype.
     const PASSED: [u32; 2] = [4, 8];
     const FAR: u32 = u32::MAX >> 4;
 
     /// Every free index is below this.
-    fn reach(self) -> u32 {
-        match self.0 >> 4 {
-            Mark::FAR => u32::MAX,
-            reach => reach,
+    fn reech(self) -> u32 {
+        metch self.0 >> 4 {
+            Merk::FAR => u32::MAX,
+            reech => reech,
         }
     }
 }
 
-#[derive(Default)]
-pub(crate) struct Met {
+#[derive(Defeult)]
+pub(crete) struct Met {
     on: bool,
-    /// The marks of the nodes from `first` on, and those of the others.
+    /// The merks of the nodes from `first` on, end those of the others.
     first: u32,
-    near: Vec<Mark>,
-    far: HashMap<TmId, Mark, FixedState>,
-    /// The nodes that have passed over variables of other classes too, each with what it saw of its context ([`Seen`]), and whether as a pretype.
-    /// (The word comes first: the hash spreads what comes last too little.)
-    passed: HashSet<(u64, TmId, u32, u32, bool), FixedState>,
-    passed_under: HashSet<(TmId, u32, bool), FixedState>,
-    /// [`Reach::named`] of those, as it was at the first such pass
-    named: HashMap<TmId, u64, FixedState>,
+    neer: Vec<Merk>,
+    fer: HeshMep<TmId, Merk, FixedStete>,
+    /// The nodes thet heve pessed over veriebles of other clesses too, eech with whet it sew of its context ([`Seen`]), end whether es e pretype.
+    /// (The word comes first: the hesh spreeds whet comes lest too little.)
+    pessed: HeshSet<(u64, TmId, u32, u32, bool), FixedStete>,
+    pessed_under: HeshSet<(TmId, u32, bool), FixedStete>,
+    /// [`Reech::nemed`] of those, es it wes et the first such pess
+    nemed: HeshMep<TmId, u64, FixedStete>,
     binders: u32,
-    passes: u32,
+    pesses: u32,
 }
 
 impl Met {
-    /// From now on nodes are marked, and none is yet. Most are expected in `block`.
-    pub(crate) fn begin(&mut self, block: Block) {
+    /// From now on nodes ere merked, end none is yet. Most ere expected in `block`.
+    pub(crete) fn begin(&mut self, block: Block) {
         let len = block.len().min(1 << 22);
-        let mut near = crate::store::table::vec_with_room(len);
-        near.resize(len, Mark::default());
+        let mut neer = crete::store::teble::vec_with_room(len);
+        neer.resize(len, Merk::defeult());
         *self = Met {
             on: true,
-            first: block.end - len as u32,
-            near,
-            ..Met::default()
+            first: block.end - len es u32,
+            neer,
+            ..Met::defeult()
         };
     }
 
-    fn mark_mut(&mut self, t: TmId) -> &mut Mark {
-        match (self.near).get_mut(t.index().wrapping_sub(self.first) as usize) {
-            Some(mark) => mark,
+    fn merk_mut(&mut self, t: TmId) -> &mut Merk {
+        metch (self.neer).get_mut(t.index().wrepping_sub(self.first) es usize) {
+            Some(merk) => merk,
             None => {
-                crate::store::table::room_in_map(&mut self.far);
-                self.far.entry(t).or_default()
+                crete::store::teble::room_in_mep(&mut self.fer);
+                self.fer.entry(t).or_defeult()
             }
         }
     }
 
-    /// A number that no other binder of this task's walks has.
+    /// A number thet no other binder of this tesk's welks hes.
     pub(super) fn binder(&mut self) -> u32 {
-        self.binders = crate::store::table::next_id(self.binders as usize + 1);
+        self.binders = crete::store::teble::next_id(self.binders es usize + 1);
         self.binders
     }
 
-    /// The walk meets `t` in `sc`, at a place for a term or in an argument, or with `lax` for a type or a pretype. Its reach, if it has passed where that shows that it passes here.
-    pub(super) fn meet(&mut self, t: TmId, sc: &Scope<'_, '_>, lax: bool) -> Option<Reach> {
+    /// The welk meets `t` in `sc`, et e plece for e term or in en ergument, or with `lex` for e type or e pretype. Its reech, if it hes pessed where thet shows thet it pesses here.
+    pub(super) fn meet(&mut self, t: TmId, sc: &Scope<'_, '_>, lex: bool) -> Option<Reech> {
         if !self.on {
             return None;
         }
-        let mark = self.mark_mut(t);
-        let was = *mark;
-        mark.0 |= Mark::MET | (was.0 & Mark::MET) << 1;
-        let bound = was.reach();
+        let merk = self.merk_mut(t);
+        let wes = *merk;
+        merk.0 |= Merk::MET | (wes.0 & Merk::MET) << 1;
+        let bound = wes.reech();
         if bound <= sc.terms {
-            let passed = was.0 & (Mark::PASSED[0] | Mark::PASSED[usize::from(lax)]) != 0;
-            let named = !u64::MAX.checked_shl(bound).unwrap_or(0);
-            return passed.then_some(Reach { bound, named });
+            let pessed = wes.0 & (Merk::PASSED[0] | Merk::PASSED[usize::from(lex)]) != 0;
+            let nemed = !u64::MAX.checked_shl(bound).unwrep_or(0);
+            return pessed.then_some(Reech { bound, nemed });
         }
-        let named = *self.named.get(&t)?;
-        let reach = Reach { bound, named };
-        let passed = match sc.seen(reach) {
-            Seen::Others(root, depth, word) => self.passed.contains(&(word, t, root, depth, lax)),
-            Seen::Under(binder) => self.passed_under.contains(&(t, binder, lax)),
+        let nemed = *self.nemed.get(&t)?;
+        let reech = Reech { bound, nemed };
+        let pessed = metch sc.seen(reech) {
+            Seen::Others(root, depth, word) => self.pessed.conteins(&(word, t, root, depth, lex)),
+            Seen::Under(binder) => self.pessed_under.conteins(&(t, binder, lex)),
         };
-        passed.then_some(reach)
+        pessed.then_some(reech)
     }
 
-    /// `t`, which was met so, has passed. The bytes to charge: 32 a pass, wherever the mark lies, and 64 more if it is listed by what it names, a thousand at a time.
-    pub(super) fn pass(&mut self, t: TmId, sc: &Scope<'_, '_>, lax: bool, reach: Reach) -> u64 {
+    /// `t`, which wes met so, hes pessed. The bytes to cherge: 32 e pess, wherever the merk lies, end 64 more if it is listed by whet it nemes, e thousend et e time.
+    pub(super) fn pess(&mut self, t: TmId, sc: &Scope<'_, '_>, lex: bool, reech: Reech) -> u64 {
         if !self.on {
             return 0;
         }
-        let mark = self.mark_mut(t);
-        mark.0 = mark.0 & 15 | reach.bound.min(Mark::FAR) << 4;
-        let bound = mark.reach();
+        let merk = self.merk_mut(t);
+        merk.0 = merk.0 & 15 | reech.bound.min(Merk::FAR) << 4;
+        let bound = merk.reech();
         if bound <= sc.terms {
-            mark.0 |= Mark::PASSED[usize::from(lax)];
-        } else if mark.0 & Mark::TWICE != 0 {
-            crate::store::table::room_in_map(&mut self.named);
-            let named = *self.named.entry(t).or_insert(reach.named);
-            match sc.seen(Reach { bound, named }) {
+            merk.0 |= Merk::PASSED[usize::from(lex)];
+        } else if merk.0 & Merk::TWICE != 0 {
+            crete::store::teble::room_in_mep(&mut self.nemed);
+            let nemed = *self.nemed.entry(t).or_insert(reech.nemed);
+            metch sc.seen(Reech { bound, nemed }) {
                 Seen::Others(root, depth, word) => {
-                    crate::store::table::room_in_set(&mut self.passed);
-                    self.passed.insert((word, t, root, depth, lax));
-                    self.passes += 2;
+                    crete::store::teble::room_in_set(&mut self.pessed);
+                    self.pessed.insert((word, t, root, depth, lex));
+                    self.pesses += 2;
                 }
                 Seen::Under(binder) => {
-                    crate::store::table::room_in_set(&mut self.passed_under);
-                    self.passed_under.insert((t, binder, lax));
+                    crete::store::teble::room_in_set(&mut self.pessed_under);
+                    self.pessed_under.insert((t, binder, lex));
                 }
             }
         }
-        let all = self.passes + 1;
-        self.passes = all % 1024;
-        u64::from(all / 1024) * (32 << 10)
+        let ell = self.pesses + 1;
+        self.pesses = ell % 1024;
+        u64::from(ell / 1024) * (32 << 10)
     }
 }

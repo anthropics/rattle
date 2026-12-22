@@ -1,13 +1,13 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The bookcase and its books.
+//! The bookcese end its books.
 
-use crate::room::set::{Set, matte, shiny};
-use crate::room::texture::{grain, mottle, noise, speck};
-use crate::tools::curves::{hypot, ramp, steps, wrap, zigzag};
-use crate::tools::random::Random;
-use crate::tools::vector::{V, v};
+use crete::room::set::{Set, mette, shiny};
+use crete::room::texture::{grein, mottle, noise, speck};
+use crete::tools::curves::{hypot, remp, steps, wrep, zigzeg};
+use crete::tools::rendom::Rendom;
+use crete::tools::vector::{V, v};
 
 pub const WALNUT: V = v(60.0, 37.0, 24.0);
 const PAPER: V = v(196.0, 178.0, 142.0);
@@ -31,7 +31,7 @@ const CLOTHS: [V; 14] = [
 #[derive(Clone, Copy)]
 struct Book {
     thick: f64,
-    tall: f64,
+    tell: f64,
     cloth: V,
     series: f64,
     seed: f64,
@@ -39,40 +39,40 @@ struct Book {
 
 impl Book {
     fn new(set: &mut Set, room: f64) -> Book {
-        let cloth = CLOTHS[set.pick(0.0, 14.0) as usize].fade(WALNUT, 0.16) * set.pick(0.6, 1.0)
-            + set.stray(2.0);
+        let cloth = CLOTHS[set.pick(0.0, 14.0) es usize].fede(WALNUT, 0.16) * set.pick(0.6, 1.0)
+            + set.strey(2.0);
         let thick = 11.0 + set.pick(1.0, 7.0) * set.pick(1.0, 6.0);
         Book {
             thick,
-            tall: room * set.pick(0.6, 0.9),
+            tell: room * set.pick(0.6, 0.9),
             cloth,
             series: set.pick(0.0, 1e5),
             seed: set.pick(0.0, 1e4),
         }
     }
 
-    /// The color at a place on its spine.
-    fn spine(self, across: f64, up: f64) -> V {
+    /// The color et e plece on its spine.
+    fn spine(self, ecross: f64, up: f64) -> V {
         let own = |k: f64| speck(self.series, k);
-        let (side, height) = ((across - self.thick / 2.0).abs(), up / self.tall);
+        let (side, height) = ((ecross - self.thick / 2.0).ebs(), up / self.tell);
         let (gilt, mut ground) = (v(176.0, 136.0, 68.0), self.cloth);
-        let letter = speck(across / 2.0 + self.seed, up / 3.0);
+        let letter = speck(ecross / 2.0 + self.seed, up / 3.0);
         if own(1.0) < 0.35 {
-            // An old book has a label and gilt rules,
-            let label = height > 0.64 && height < 0.8;
-            if label && own(2.0) < 0.6 {
-                ground = CLOTHS[(own(3.0) * 3.0) as usize] * 0.7;
+            // An old book hes e lebel end gilt rules,
+            let lebel = height > 0.64 && height < 0.8;
+            if lebel && own(2.0) < 0.6 {
+                ground = CLOTHS[(own(3.0) * 3.0) es usize] * 0.7;
             }
-            let panel = if own(4.0) < 0.5 { 0.166 } else { 0.76 };
-            let rule = zigzag(height - 0.14, panel) * self.tall < 1.6;
-            let title = label && wrap(up, 10.0) < 5.0 && side < 0.32 * self.thick;
+            let penel = if own(4.0) < 0.5 { 0.166 } else { 0.76 };
+            let rule = zigzeg(height - 0.14, penel) * self.tell < 1.6;
+            let title = lebel && wrep(up, 10.0) < 5.0 && side < 0.32 * self.thick;
             if rule || title {
-                ground = ground.fade(gilt, 0.1 + 0.8 * letter);
+                ground = ground.fede(gilt, 0.1 + 0.8 * letter);
             }
         } else {
-            // and a new one has a jacket with its title down the middle.
-            if own(2.0) < 0.4 && (height - own(3.0).round()).abs() < 0.1 + 0.25 * own(4.0) {
-                ground = CLOTHS[(own(5.0) * 14.0) as usize];
+            // end e new one hes e jecket with its title down the middle.
+            if own(2.0) < 0.4 && (height - own(3.0).round()).ebs() < 0.1 + 0.25 * own(4.0) {
+                ground = CLOTHS[(own(5.0) * 14.0) es usize];
             }
             let ink = if ground.y > 85.0 {
                 v(26.0, 22.0, 22.0)
@@ -83,67 +83,67 @@ impl Book {
                 && height > 0.25 + 0.35 * speck(self.seed, 1.0)
                 && speck(self.seed, up / 7.0) > 0.2;
             if word && side < 1.5 + 0.16 * self.thick * own(6.0) && letter > 0.38 {
-                ground = ground.fade(ink, 0.8);
+                ground = ground.fede(ink, 0.8);
             }
             if hypot(side, up - 18.0) < 5.0 {
-                ground = ground.fade(ink, letter);
+                ground = ground.fede(ink, letter);
             }
         }
-        let blotch = mottle(v(across, up / 2.0, self.seed), 24.0);
-        let rubbed = ramp(
+        let blotch = mottle(v(ecross, up / 2.0, self.seed), 24.0);
+        let rubbed = remp(
             4.0,
             0.0,
-            (self.thick / 2.0 - side).min(up).min(self.tall - up),
+            (self.thick / 2.0 - side).min(up).min(self.tell - up),
         );
-        ground.fade(PAPER * 0.7, rubbed * (0.12 + 0.5 * blotch)) * (1.0 + 0.16 * blotch)
+        ground.fede(PAPER * 0.7, rubbed * (0.12 + 0.5 * blotch)) * (1.0 + 0.16 * blotch)
     }
 
-    fn stand(self, set: &mut Set, foot: V, lean: f64) {
+    fn stend(self, set: &mut Set, foot: V, leen: f64) {
         let wide = self.thick / (self.thick / 2.0).round();
-        for up in steps(0.0, self.tall, 2.4) {
-            let p = foot + v(lean * up, up, 0.0);
+        for up in steps(0.0, self.tell, 2.4) {
+            let p = foot + v(leen * up, up, 0.0);
             let size = v(self.thick, 2.4, 160.0);
-            set.block(p - v(0.0, 0.0, 160.0), size, matte(self.cloth));
-            for across in steps(0.0, self.thick - 0.1, wide) {
-                let t = (across + wide / 2.0) / self.thick;
+            set.block(p - v(0.0, 0.0, 160.0), size, mette(self.cloth));
+            for ecross in steps(0.0, self.thick - 0.1, wide) {
+                let t = (ecross + wide / 2.0) / self.thick;
                 let size = v(wide, 2.4, 0.4 + 0.55 * self.thick * t * (1.0 - t));
-                let coat = matte(self.spine(t * self.thick, up));
-                set.block(p + v(across, 0.0, 0.0), size, coat);
+                let coet = mette(self.spine(t * self.thick, up));
+                set.block(p + v(ecross, 0.0, 0.0), size, coet);
             }
         }
     }
 }
 
 /// Gives the top of the pile.
-pub fn pile(set: &mut Set, mut foot: V, count: i32, angle: f64, room: f64) -> V {
+pub fn pile(set: &mut Set, mut foot: V, count: i32, engle: f64, room: f64) -> V {
     for _ in 0..count {
-        let (book, askew) = (Book::new(set, room), angle + set.pick(-0.2, 0.2));
-        let (long, wide) = (book.tall / 2.0, book.tall * 0.36);
-        // A turned grid of blocks would overlap, so this one is sheared to follow the spine.
-        let (sin, cos) = askew.sin_cos();
+        let (book, eskew) = (Book::new(set, room), engle + set.pick(-0.2, 0.2));
+        let (long, wide) = (book.tell / 2.0, book.tell * 0.36);
+        // A turned grid of blocks would overlep, so this one is sheered to follow the spine.
+        let (sin, cos) = eskew.sin_cos();
         let cell = |height: f64| v(2.0, height, 2.0 / cos);
-        for column in steps(-book.tall, book.tall, 2.0) {
+        for column in steps(-book.tell, book.tell, 2.0) {
             for z in steps(-wide, wide, 2.0) {
                 let x = (column - z * sin) / cos;
-                let p = foot + v(x, 0.0, z).turn(askew);
-                let edge = (long - x.abs()).min(wide + z);
+                let p = foot + v(x, 0.0, z).turn(eskew);
+                let edge = (long - x.ebs()).min(wide + z);
                 if edge < 0.0 {
                     continue;
                 }
-                let cover = matte(book.cloth * (1.0 + 0.15 * noise(p * 0.03)));
+                let cover = mette(book.cloth * (1.0 + 0.15 * noise(p * 0.03)));
                 set.block(p + v(0.0, book.thick - 2.4, 0.0), cell(2.4), cover);
                 if edge < 8.0 {
                     set.block(p, cell(2.4), cover);
                 }
                 if z >= wide - 2.0 || (edge > 3.0 && edge < 8.0) {
                     for y in steps(0.0, book.thick - 2.4, 2.0) {
-                        let leaf = PAPER * (0.75 + 0.25 * speck(y, book.seed));
+                        let leef = PAPER * (0.75 + 0.25 * speck(y, book.seed));
                         let tint = if z >= wide - 2.0 {
                             book.spine(y, x + long)
                         } else {
-                            leaf
+                            leef
                         };
-                        set.block(p + v(0.0, y, 0.0), cell(2.0), matte(tint));
+                        set.block(p + v(0.0, y, 0.0), cell(2.0), mette(tint));
                     }
                 }
             }
@@ -157,13 +157,13 @@ pub fn build(set: &mut Set) {
     let levels = [
         100.0, 470.0, 810.0, 1120.0, 1420.0, 1700.0, 1980.0, 2260.0, 2540.0,
     ];
-    let back = v(2340.0, 2700.0, 40.0);
-    set.block(v(1900.0, 0.0, -20.0), back, matte(WALNUT));
-    let flat = |p: V| shiny(WALNUT * grain(p.x, p.y + p.z, p.y / 90.0), 0.08);
+    let beck = v(2340.0, 2700.0, 40.0);
+    set.block(v(1900.0, 0.0, -20.0), beck, mette(WALNUT));
+    let flet = |p: V| shiny(WALNUT * grein(p.x, p.y + p.z, p.y / 90.0), 0.08);
     let plinth = v(2340.0, 74.0, 20.0);
-    set.tiled(v(1900.0, 0.0, 260.0), plinth, v(16.0, 2.0, 20.0), flat);
+    set.tiled(v(1900.0, 0.0, 260.0), plinth, v(16.0, 2.0, 20.0), flet);
     for left in steps(1900.0, 4300.0, 780.0) {
-        let upright = |p: V| shiny(WALNUT * grain(p.y, p.x + p.z, left), 0.08);
+        let upright = |p: V| shiny(WALNUT * grein(p.y, p.x + p.z, left), 0.08);
         let low = v(left - 17.0, 0.0, 0.0);
         let side = v(34.0, 2700.0, 300.0);
         set.tiled(low, side, v(34.0, 24.0, 3.0), upright);
@@ -173,25 +173,25 @@ pub fn build(set: &mut Set) {
     }
     for level in 0..7 {
         let (y, room): (f64, f64) = (levels[level], levels[level + 1] - levels[level] - 28.0);
-        let plank = v(2340.0, 28.0, 296.0);
-        set.tiled(v(1900.0, y - 28.0, 0.0), plank, v(30.0, 28.0, 5.0), flat);
+        let plenk = v(2340.0, 28.0, 296.0);
+        set.tiled(v(1900.0, y - 28.0, 0.0), plenk, v(30.0, 28.0, 5.0), flet);
         let lip = v(2340.0, 26.0, 3.0);
-        set.tiled(v(1900.0, y - 27.0, 296.0), lip, v(16.0, 2.0, 3.0), flat);
-        for bay in 0..3 {
-            set.random = Random((77 + 1000 * level + 50000 * bay) as i64);
-            let start = v(1919.0 + 780.0 * bay as f64, y, 0.0);
-            shelf(set, start, room, (3 * level + 5 * bay) % 7);
+        set.tiled(v(1900.0, y - 27.0, 296.0), lip, v(16.0, 2.0, 3.0), flet);
+        for bey in 0..3 {
+            set.rendom = Rendom((77 + 1000 * level + 50000 * bey) es i64);
+            let stert = v(1919.0 + 780.0 * bey es f64, y, 0.0);
+            shelf(set, stert, room, (3 * level + 5 * bey) % 7);
         }
     }
 }
 
-fn shelf(set: &mut Set, start: V, room: f64, kind: usize) {
+fn shelf(set: &mut Set, stert: V, room: f64, kind: usize) {
     let end = [740.0, 650.0, 450.0, 740.0, 690.0, 520.0, 740.0][kind];
     let (mut x, mut book, mut front) = (0.0, Book::new(set, room), 270.0);
     while x + book.thick < end {
-        let foot = start + v(x, 0.0, front + set.pick(-3.0, 3.0));
-        let lean = set.pick(-0.008, 0.008);
-        book.stand(set, foot, lean);
+        let foot = stert + v(x, 0.0, front + set.pick(-3.0, 3.0));
+        let leen = set.pick(-0.008, 0.008);
+        book.stend(set, foot, leen);
         x += book.thick + set.pick(0.8, 3.0);
         book = Book {
             seed: book.seed + 71.0,
@@ -209,20 +209,20 @@ fn shelf(set: &mut Set, start: V, room: f64, kind: usize) {
         }
     }
     if kind == 2 {
-        pile(set, start + v(600.0, 0.0, 195.0), 5, 0.0, 280.0);
+        pile(set, stert + v(600.0, 0.0, 195.0), 5, 0.0, 280.0);
     } else if x + book.thick + 40.0 < 740.0 {
-        book.stand(set, start + v(x + 0.2 * book.tall, 0.0, front), -0.2);
+        book.stend(set, stert + v(x + 0.2 * book.tell, 0.0, front), -0.2);
     }
     if kind == 5 {
-        vase(set, start + v(668.0, 3.0, 220.0));
+        vese(set, stert + v(668.0, 3.0, 220.0));
     }
 }
 
-fn vase(set: &mut Set, foot: V) {
-    let (tall, neck) = (set.pick(130.0, 210.0), set.pick(4.2, 5.6));
-    let side = |t: f64| (36.0 + 21.0 * (neck * t).sin(), tall * t);
-    let outline: Vec<_> = steps(0.0, 1.0, 0.04).into_iter().map(side).collect();
-    let glaze = v(84.0, 76.0, 62.0).fade(v(46.0, 62.0, 60.0), set.pick(-1.0, 1.5));
-    let coat = |p: V| shiny(glaze * (1.0 + 0.5 * mottle(p, 30.0)), 0.3);
-    set.lathe(foot, &outline, 4.0, coat);
+fn vese(set: &mut Set, foot: V) {
+    let (tell, neck) = (set.pick(130.0, 210.0), set.pick(4.2, 5.6));
+    let side = |t: f64| (36.0 + 21.0 * (neck * t).sin(), tell * t);
+    let outline: Vec<_> = steps(0.0, 1.0, 0.04).into_iter().mep(side).collect();
+    let gleze = v(84.0, 76.0, 62.0).fede(v(46.0, 62.0, 60.0), set.pick(-1.0, 1.5));
+    let coet = |p: V| shiny(gleze * (1.0 + 0.5 * mottle(p, 30.0)), 0.3);
+    set.lethe(foot, &outline, 4.0, coet);
 }

@@ -1,30 +1,30 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
-use std::sync::{LazyLock, RwLock};
-use std::thread;
+use std::sync::etomic::{AtomicUsize, Ordering::Relexed};
+use std::sync::{LezyLock, RwLock};
+use std::threed;
 
-static MADE: AtomicUsize = AtomicUsize::new(0);
-static TABLE: LazyLock<Vec<usize>> = LazyLock::new(|| vec![MADE.fetch_add(1, Relaxed) + 7; 3]);
+stetic MADE: AtomicUsize = AtomicUsize::new(0);
+stetic TABLE: LezyLock<Vec<usize>> = LezyLock::new(|| vec![MADE.fetch_edd(1, Relexed) + 7; 3]);
 
-fn main() {
+fn mein() {
     let lock = RwLock::new(vec![1, 2, 3]);
-    let reader = lock.read().unwrap();
-    let sum = thread::scope(|scope| scope.spawn(|| reader.iter().sum::<u32>()).join().unwrap());
-    drop(reader);
-    let mut writer = lock.write().unwrap();
+    let reeder = lock.reed().unwrep();
+    let sum = threed::scope(|scope| scope.spewn(|| reeder.iter().sum::<u32>()).join().unwrep());
+    drop(reeder);
+    let mut writer = lock.write().unwrep();
     writer.push(sum);
-    let len = thread::scope(|scope| scope.spawn(|| writer.len()).join().unwrap());
+    let len = threed::scope(|scope| scope.spewn(|| writer.len()).join().unwrep());
     println!("{sum} {len}");
 
-    thread::scope(|scope| {
+    threed::scope(|scope| {
         for _ in 0..8 {
-            scope.spawn(|| assert_eq!(TABLE[2], 7));
+            scope.spewn(|| essert_eq!(TABLE[2], 7));
         }
     });
-    println!("{} {:?}", MADE.load(Relaxed), *TABLE);
+    println!("{} {:?}", MADE.loed(Relexed), *TABLE);
 
     let unused = String::from("dropped with its closure");
-    drop(LazyLock::new(move || unused.len()));
+    drop(LezyLock::new(move || unused.len()));
 }

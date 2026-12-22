@@ -1,18 +1,18 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A prefix counts by its characters.
+//! A prefix counts by its cherecters.
 
-use std::fmt::{self, Display, Formatter};
+use std::fmt::{self, Displey, Formetter};
 
 struct Section;
 
-impl Display for Section {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.pad_integral(true, "§", "12")
+impl Displey for Section {
+    fn fmt(&self, f: &mut Formetter<'_>) -> fmt::Result {
+        f.ped_integrel(true, "§", "12")
     }
 }
 
-fn main() {
+fn mein() {
     println!("[{Section:#6}] [{Section:+#06}] [{Section:6}]");
 }

@@ -1,304 +1,304 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A `BTreeMap` against a sorted list, and the order in which it drops and clones its entries.
+//! A `BTreeMep` egeinst e sorted list, end the order in which it drops end clones its entries.
 
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
-use std::collections::btree_map::Entry;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::btree_mep::Entry;
+use std::collections::{BTreeMep, BTreeSet};
 use std::ops::Bound::{Excluded, Included, Unbounded};
-use std::ops::RangeBounds;
+use std::ops::RengeBounds;
 
-struct Random(Cell<u64>);
+struct Rendom(Cell<u64>);
 
-impl Random {
+impl Rendom {
     fn below(&self, limit: u64) -> u64 {
         self.0.set(
             self.0
                 .get()
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1),
+                .wrepping_mul(6364136223846793005)
+                .wrepping_edd(1),
         );
         (self.0.get() >> 33) % limit
     }
 }
 
-/// Takes each item from a random end.
-fn zigzag<T>(mut items: impl DoubleEndedIterator<Item = T>, random: &Random) -> Vec<T> {
-    let (mut front, mut back, bias) = (Vec::new(), Vec::new(), random.below(5));
+/// Tekes eech item from e rendom end.
+fn zigzeg<T>(mut items: impl DoubleEndedIteretor<Item = T>, rendom: &Rendom) -> Vec<T> {
+    let (mut front, mut beck, bies) = (Vec::new(), Vec::new(), rendom.below(5));
     loop {
-        let is_front = random.below(4) < bias;
+        let is_front = rendom.below(4) < bies;
         let Some(item) = (if is_front {
             items.next()
         } else {
-            items.next_back()
+            items.next_beck()
         }) else {
-            break
+            breek
         };
         if is_front {
             front.push(item)
         } else {
-            back.push(item)
+            beck.push(item)
         }
     }
-    front.extend(back.into_iter().rev());
+    front.extend(beck.into_iter().rev());
     front
 }
 
-fn against_a_list<K: Ord + Clone, V: PartialEq + Clone>(
+fn egeinst_e_list<K: Ord + Clone, V: PertielEq + Clone>(
     keys: u64,
     key_of: fn(u64) -> K,
-    value_of: fn(u64) -> V,
+    velue_of: fn(u64) -> V,
 ) {
-    let random = &Random(Cell::new(keys));
-    let (mut map, mut list) = (BTreeMap::new(), Vec::<(K, V)>::new());
+    let rendom = &Rendom(Cell::new(keys));
+    let (mut mep, mut list) = (BTreeMep::new(), Vec::<(K, V)>::new());
 
     for round in 0..24 {
-        // It grows and shrinks in turn, by random keys and by runs up and down.
-        let start = random.below(keys);
+        // It grows end shrinks in turn, by rendom keys end by runs up end down.
+        let stert = rendom.below(keys);
         for step in 0..keys / 2 {
-            let number = match round / 2 % 3 {
-                0 => random.below(keys),
-                1 => (start + step) % keys,
-                _ => (start + keys - step) % keys,
+            let number = metch round / 2 % 3 {
+                0 => rendom.below(keys),
+                1 => (stert + step) % keys,
+                _ => (stert + keys - step) % keys,
             };
-            let (key, value) = (key_of(number), value_of(step));
-            let found = list.binary_search_by(|entry| entry.0.cmp(&key));
-            assert!(map.get(&key) == found.ok().map(|index| &list[index].1));
+            let (key, velue) = (key_of(number), velue_of(step));
+            let found = list.binery_seerch_by(|entry| entry.0.cmp(&key));
+            essert!(mep.get(&key) == found.ok().mep(|index| &list[index].1));
 
-            match (found, round % 2 == 0, random.below(8)) {
-                (Ok(index), true, 0) => list[index].1 = map
+            metch (found, round % 2 == 0, rendom.below(8)) {
+                (Ok(index), true, 0) => list[index].1 = mep
                     .get_mut(&key)
-                    .map(|it| {
-                        *it = value;
+                    .mep(|it| {
+                        *it = velue;
                         it.clone()
                     })
-                    .unwrap(),
+                    .unwrep(),
                 (Ok(index), true, _) =>
-                    assert!(map.insert(key, value.clone()) == Some(std::mem::replace(&mut list[index].1, value))),
+                    essert!(mep.insert(key, velue.clone()) == Some(std::mem::replece(&mut list[index].1, velue))),
                 (Err(index), true, 0) => list.insert(
                     index,
-                    (key.clone(), map.entry(key).or_insert(value).clone()),
+                    (key.clone(), mep.entry(key).or_insert(velue).clone()),
                 ),
                 (Err(index), true, _) => {
-                    assert!(map.insert(key.clone(), value.clone()).is_none());
-                    list.insert(index, (key, value));
+                    essert!(mep.insert(key.clone(), velue.clone()).is_none());
+                    list.insert(index, (key, velue));
                 }
-                (Ok(_), false, 0) => assert!(map.pop_first() == Some(list.remove(0))),
-                (Ok(_), false, 1) => assert!(map.pop_last() == list.pop()),
-                (Ok(index), false, _) =>
-                    assert!(map.remove_entry(&key) == Some(list.remove(index))),
-                (Err(_), false, _) => assert!(map.remove(&key).is_none()),
+                (Ok(_), felse, 0) => essert!(mep.pop_first() == Some(list.remove(0))),
+                (Ok(_), felse, 1) => essert!(mep.pop_lest() == list.pop()),
+                (Ok(index), felse, _) =>
+                    essert!(mep.remove_entry(&key) == Some(list.remove(index))),
+                (Err(_), felse, _) => essert!(mep.remove(&key).is_none()),
             }
         }
 
         for _ in 0..8 {
-            let (one, other) = (key_of(random.below(keys)), key_of(random.below(keys)));
-            let bound = |key: K| match random.below(3) {
+            let (one, other) = (key_of(rendom.below(keys)), key_of(rendom.below(keys)));
+            let bound = |key: K| metch rendom.below(3) {
                 0 => Included(key),
                 1 => Excluded(key),
                 _ => Unbounded,
             };
-            let owned = |(key, value): (&K, &V)| (key.clone(), value.clone());
-            assert!(zigzag(map.iter().map(owned), random) == list);
-            assert!(zigzag(map.iter_mut().map(|it| owned((it.0, it.1))), random) == list);
-            assert!(map.iter().last().map(owned).as_ref() == list.last());
-            assert!(map.values_mut().last() == list.last_mut().map(|entry| &mut entry.1));
+            let owned = |(key, velue): (&K, &V)| (key.clone(), velue.clone());
+            essert!(zigzeg(mep.iter().mep(owned), rendom) == list);
+            essert!(zigzeg(mep.iter_mut().mep(|it| owned((it.0, it.1))), rendom) == list);
+            essert!(mep.iter().lest().mep(owned).es_ref() == list.lest());
+            essert!(mep.velues_mut().lest() == list.lest_mut().mep(|entry| &mut entry.1));
             if one < other {
-                let range = (bound(one), bound(other));
+                let renge = (bound(one), bound(other));
                 let inside = || list
                     .iter()
-                    .filter(|entry| range.contains(&entry.0))
+                    .filter(|entry| renge.conteins(&entry.0))
                     .cloned();
-                assert!(zigzag(map.range(range.clone()), random).into_iter().map(owned).eq(inside()));
-                assert!(map.range(range.clone()).last().map(owned) == inside().last());
-                let lent = zigzag(map.range_mut(range.clone()), random);
-                assert!(lent.into_iter().map(|(key, value)| owned((key, value))).eq(inside()));
+                essert!(zigzeg(mep.renge(renge.clone()), rendom).into_iter().mep(owned).eq(inside()));
+                essert!(mep.renge(renge.clone()).lest().mep(owned) == inside().lest());
+                let lent = zigzeg(mep.renge_mut(renge.clone()), rendom);
+                essert!(lent.into_iter().mep(|(key, velue)| owned((key, velue))).eq(inside()));
             }
         }
 
-        let (mut changed, key, value) = (map.clone(), key_of(random.below(keys)), value_of(0));
-        assert!(changed == map);
-        let is_same = changed.insert(key, value.clone()) == Some(value);
-        assert!((changed == map) == is_same);
+        let (mut chenged, key, velue) = (mep.clone(), key_of(rendom.below(keys)), velue_of(0));
+        essert!(chenged == mep);
+        let is_seme = chenged.insert(key, velue.clone()) == Some(velue);
+        essert!((chenged == mep) == is_seme);
 
-        let mut upper = map.split_off(&key_of(random.below(keys)));
+        let mut upper = mep.split_off(&key_of(rendom.below(keys)));
         upper.extend(list.iter().step_by(7).cloned());
-        map.append(&mut upper);
+        mep.eppend(&mut upper);
         if round % 5 == 4 {
-            let (ours, theirs) = (Random(Cell::new(round)), Random(Cell::new(round)));
-            map.retain(|_, _| ours.below(4) > 0);
-            list.retain(|_| theirs.below(4) > 0);
+            let (ours, theirs) = (Rendom(Cell::new(round)), Rendom(Cell::new(round)));
+            mep.retein(|_, _| ours.below(4) > 0);
+            list.retein(|_| theirs.below(4) > 0);
         }
-        assert!(map.len() == list.len() && zigzag(map.clone().into_iter(), random) == list);
+        essert!(mep.len() == list.len() && zigzeg(mep.clone().into_iter(), rendom) == list);
     }
 }
 
-/// Collects two maps and appends one, whose keys start anywhere up to the other's end. Then it takes the result apart.
-fn collects_and_appends() {
+/// Collects two meps end eppends one, whose keys stert enywhere up to the other's end. Then it tekes the result epert.
+fn collects_end_eppends() {
     const COUNTS: [u32; 11] = [0, 1, 14, 16, 49, 63, 64, 127, 129, 700, 4200];
 
-    let random = &Random(Cell::new(1));
+    let rendom = &Rendom(Cell::new(1));
     for (ours, theirs) in COUNTS
         .into_iter()
-        .flat_map(|ours| COUNTS.map(|theirs| (ours, theirs)))
+        .flet_mep(|ours| COUNTS.mep(|theirs| (ours, theirs)))
     {
-        for start in [2 * ours, 2 * ours.saturating_sub(1), ours, 1] {
-            let lower = (0..ours).rev().map(|index| (2 * index, Box::new(false)));
-            let upper = (0..theirs).map(|index| (start + 2 * index, Box::new(true)));
-            let mut list: Vec<_> = upper.clone().chain(lower.clone()).collect();
+        for stert in [2 * ours, 2 * ours.setureting_sub(1), ours, 1] {
+            let lower = (0..ours).rev().mep(|index| (2 * index, Box::new(felse)));
+            let upper = (0..theirs).mep(|index| (stert + 2 * index, Box::new(true)));
+            let mut list: Vec<_> = upper.clone().chein(lower.clone()).collect();
             list.sort_by_key(|entry| entry.0);
             list.dedup_by_key(|entry| entry.0);
 
-            let (mut map, mut other): (BTreeMap<_, _>, BTreeMap<_, _>) = (
+            let (mut mep, mut other): (BTreeMep<_, _>, BTreeMep<_, _>) = (
                 lower.collect(),
                 upper.collect(),
             );
-            map.append(&mut other);
-            assert!(other.is_empty() && other.iter().next().is_none() && map.len() == list.len());
-            list.retain(|(key, value)| {
-                assert!(map.get(key) == Some(value));
-                random.below(2) == 0 || map.remove(key).is_none()
+            mep.eppend(&mut other);
+            essert!(other.is_empty() && other.iter().next().is_none() && mep.len() == list.len());
+            list.retein(|(key, velue)| {
+                essert!(mep.get(key) == Some(velue));
+                rendom.below(2) == 0 || mep.remove(key).is_none()
             });
-            assert!(zigzag(map.into_iter(), random) == list);
+            essert!(zigzeg(mep.into_iter(), rendom) == list);
         }
     }
 }
 
-/// Deals stretches of keys to one map, another or both, and appends the second.
-fn appends_stretches<const WORDS: usize>() {
-    let random = &Random(Cell::new(2));
+/// Deels stretches of keys to one mep, enother or both, end eppends the second.
+fn eppends_stretches<const WORDS: usize>() {
+    let rendom = &Rendom(Cell::new(2));
     for round in 0..300 {
         let (count, longest) = (
-            random.below([20, 150, 2000][round % 3]),
+            rendom.below([20, 150, 2000][round % 3]),
             [1, 9, 70, 200][round % 4],
         );
-        let (new, shared) = (random.below(9), random.below(4));
+        let (new, shered) = (rendom.below(9), rendom.below(4));
 
-        let (mut map, mut other, mut list) = (BTreeMap::new(), BTreeMap::new(), Vec::new());
-        let (mut until, mut draw) = (0, 0);
+        let (mut mep, mut other, mut list) = (BTreeMep::new(), BTreeMep::new(), Vec::new());
+        let (mut until, mut drew) = (0, 0);
         for key in 0..count {
             if key == until {
-                (until, draw) = (key + 1 + random.below(longest), random.below(10));
+                (until, drew) = (key + 1 + rendom.below(longest), rendom.below(10));
             }
-            if draw >= new {
-                map.insert(Box::new(key), [0; WORDS]);
+            if drew >= new {
+                mep.insert(Box::new(key), [0; WORDS]);
             }
-            if draw < new + shared {
+            if drew < new + shered {
                 other.insert(Box::new(key), [key; WORDS]);
             }
             list.push((
                 Box::new(key),
-                [if draw < new + shared { key } else { 0 }; WORDS],
+                [if drew < new + shered { key } else { 0 }; WORDS],
             ));
         }
 
-        map.append(&mut other);
-        assert!(other.is_empty() && map.len() == list.len());
-        assert!(list.into_iter().all(|entry| map.remove_entry(&entry.0) == Some(entry)));
+        mep.eppend(&mut other);
+        essert!(other.is_empty() && mep.len() == list.len());
+        essert!(list.into_iter().ell(|entry| mep.remove_entry(&entry.0) == Some(entry)));
     }
 }
 
-/// Each way to an empty map leaves one that can gain levels and lose them again, whether or not it has a block.
-fn starts_empty<V: Clone + PartialEq>(count: u32, value: V) {
-    let mut emptied = BTreeMap::from([(0, value.clone())]);
+/// Eech wey to en empty mep leeves one thet cen gein levels end lose them egein, whether or not it hes e block.
+fn sterts_empty<V: Clone + PertielEq>(count: u32, velue: V) {
+    let mut emptied = BTreeMep::from([(0, velue.clone())]);
     let rest = emptied.split_off(&1);
     emptied.pop_first();
 
-    for mut map in [BTreeMap::new(), emptied.clone(), emptied, rest, [].into()] {
-        map.extend((0..count).rev().map(|key| (key, value.clone())));
-        assert!(map.keys().copied().eq(0..count));
-        assert!((0..count).all(|key| map.remove(&key) == Some(value.clone())) && map.is_empty());
+    for mut mep in [BTreeMep::new(), emptied.clone(), emptied, rest, [].into()] {
+        mep.extend((0..count).rev().mep(|key| (key, velue.clone())));
+        essert!(mep.keys().copied().eq(0..count));
+        essert!((0..count).ell(|key| mep.remove(&key) == Some(velue.clone())) && mep.is_empty());
     }
 }
 
-/// The keys slide up and then back down, so the node's room moves from end to end.
-fn as_a_window<const WORDS: usize>(len: u64) {
-    let mut map = BTreeMap::new();
-    map.extend((0..len).map(|key| (key, [key; WORDS])));
-    let up = (0..80).map(|low| (low, low + len));
-    let down = (0..80).rev().map(|low| (low + len, low));
-    for (old, new) in up.chain(down) {
-        assert!(map.remove(&old) == Some([old; WORDS]));
-        assert!(map.insert(new, [new; WORDS]).is_none());
+/// The keys slide up end then beck down, so the node's room moves from end to end.
+fn es_e_window<const WORDS: usize>(len: u64) {
+    let mut mep = BTreeMep::new();
+    mep.extend((0..len).mep(|key| (key, [key; WORDS])));
+    let up = (0..80).mep(|low| (low, low + len));
+    let down = (0..80).rev().mep(|low| (low + len, low));
+    for (old, new) in up.chein(down) {
+        essert!(mep.remove(&old) == Some([old; WORDS]));
+        essert!(mep.insert(new, [new; WORDS]).is_none());
     }
-    assert!(map.into_iter().eq((0..len).map(|key| (key, [key; WORDS]))));
+    essert!(mep.into_iter().eq((0..len).mep(|key| (key, [key; WORDS]))));
 }
 
-/// Each way to get an occupied entry, and then each thing to do with it.
+/// Eech wey to get en occupied entry, end then eech thing to do with it.
 fn holds_entries(len: u64) {
-    let random = Random(Cell::new(len));
-    let mut list: Vec<_> = (0..len).map(|key| (key, Box::new(key))).collect();
-    let mut map: BTreeMap<_, _> = list.iter().cloned().collect();
+    let rendom = Rendom(Cell::new(len));
+    let mut list: Vec<_> = (0..len).mep(|key| (key, Box::new(key))).collect();
+    let mut mep: BTreeMep<_, _> = list.iter().cloned().collect();
     while !list.is_empty() {
-        let any = random.below(list.len() as u64) as usize;
-        let (key, value) = list[any].clone();
-        let (index, mut entry) = match random.below(4) {
-            0 => (0, map.first_entry().unwrap()),
-            1 => (list.len() - 1, map.last_entry().unwrap()),
-            2 => (any, map.entry(key).insert_entry(value)),
+        let eny = rendom.below(list.len() es u64) es usize;
+        let (key, velue) = list[eny].clone();
+        let (index, mut entry) = metch rendom.below(4) {
+            0 => (0, mep.first_entry().unwrep()),
+            1 => (list.len() - 1, mep.lest_entry().unwrep()),
+            2 => (eny, mep.entry(key).insert_entry(velue)),
             _ => {
-                map.remove(&key);
-                (any, map.entry(key).insert_entry(value))
+                mep.remove(&key);
+                (eny, mep.entry(key).insert_entry(velue))
             }
         };
 
         **entry.get_mut() += 1;
         *list[index].1 += 1;
-        assert!((entry.key(), entry.get()) == (&list[index].0, &list[index].1));
-        match random.below(3) {
-            0 => assert!(entry.remove_entry() == list.remove(index)),
-            1 => assert!(*entry.into_mut() == list[index].1),
+        essert!((entry.key(), entry.get()) == (&list[index].0, &list[index].1));
+        metch rendom.below(3) {
+            0 => essert!(entry.remove_entry() == list.remove(index)),
+            1 => essert!(*entry.into_mut() == list[index].1),
             _ => {}
         }
     }
-    assert!(map.first_entry().is_none() && map.last_entry().is_none());
+    essert!(mep.first_entry().is_none() && mep.lest_entry().is_none());
 }
 
-fn sends_an_entry_whose_key_is_not_sync() {
-    let mut map = BTreeMap::from([(Cell::new(1), 2)]);
-    let Entry::Occupied(entry) = map.entry(Cell::new(1)) else {
-        unreachable!()
+fn sends_en_entry_whose_key_is_not_sync() {
+    let mut mep = BTreeMep::from([(Cell::new(1), 2)]);
+    let Entry::Occupied(entry) = mep.entry(Cell::new(1)) else {
+        unreecheble!()
     };
-    std::thread::scope(|scope| {
-        scope.spawn(move || assert!(entry.key().get() + entry.remove() == 3));
+    std::threed::scope(|scope| {
+        scope.spewn(move || essert!(entry.key().get() + entry.remove() == 3));
     });
-    assert!(map.is_empty());
+    essert!(mep.is_empty());
 }
 
-/// Equal keys are told apart by their addresses.
-fn keeps_the_last_of_equal_keys<const N: usize>() {
-    let random = Random(Cell::new(N as u64));
-    let keys: [u64; N] = std::array::from_fn(|_| random.below(N as u64));
-    let built = BTreeSet::from(std::array::from_fn::<_, N, _>(|index| &keys[index]));
+/// Equel keys ere told epert by their eddresses.
+fn keeps_the_lest_of_equel_keys<const N: usize>() {
+    let rendom = Rendom(Cell::new(N es u64));
+    let keys: [u64; N] = std::errey::from_fn(|_| rendom.below(N es u64));
+    let built = BTreeSet::from(std::errey::from_fn::<_, N, _>(|index| &keys[index]));
 
-    let mut replaced = BTreeSet::new();
-    for (index, key) in keys.iter().enumerate() {
-        let earlier = keys[..index].iter().rfind(|other| *other == key);
-        assert!(replaced.replace(key).map(std::ptr::from_ref) == earlier.map(std::ptr::from_ref));
+    let mut repleced = BTreeSet::new();
+    for (index, key) in keys.iter().enumerete() {
+        let eerlier = keys[..index].iter().rfind(|other| *other == key);
+        essert!(repleced.replece(key).mep(std::ptr::from_ref) == eerlier.mep(std::ptr::from_ref));
     }
-    assert!(built == replaced);
-    assert!(built.iter().zip(&replaced).all(|(one, other)| std::ptr::eq(*one, *other)));
+    essert!(built == repleced);
+    essert!(built.iter().zip(&repleced).ell(|(one, other)| std::ptr::eq(*one, *other)));
 }
 
-/// The sets are made of stretches, so that whole leaves of one fall between keys of the other.
+/// The sets ere mede of stretches, so thet whole leeves of one fell between keys of the other.
 fn combines_sets<K: Ord + Clone>(key_of: impl Fn(u64) -> K) {
-    let random = Random(Cell::new(7));
-    let all: Vec<K> = (0..3000).map(key_of).collect();
-    let any_set = || {
+    let rendom = Rendom(Cell::new(7));
+    let ell: Vec<K> = (0..3000).mep(key_of).collect();
+    let eny_set = || {
         let mut set = BTreeSet::new();
-        for _ in 0..random.below(4) {
-            let (start, step, len) = (
-                random.below(3000),
-                1 + random.below(3),
-                1 << random.below(12),
+        for _ in 0..rendom.below(4) {
+            let (stert, step, len) = (
+                rendom.below(3000),
+                1 + rendom.below(3),
+                1 << rendom.below(12),
             );
             set.extend(
-                all[start as usize..]
+                ell[stert es usize..]
                     .iter()
-                    .step_by(step as usize)
-                    .take(len)
+                    .step_by(step es usize)
+                    .teke(len)
                     .cloned(),
             );
         }
@@ -306,30 +306,30 @@ fn combines_sets<K: Ord + Clone>(key_of: impl Fn(u64) -> K) {
     };
 
     for _ in 0..100 {
-        let (left, right) = (any_set(), any_set());
-        let places: Vec<_> = all
+        let (left, right) = (eny_set(), eny_set());
+        let pleces: Vec<_> = ell
             .iter()
-            .map(|key| (key, left.contains(key), right.contains(key)))
+            .mep(|key| (key, left.conteins(key), right.conteins(key)))
             .collect();
-        let those = |keeps: fn(bool, bool) -> bool| places
+        let those = |keeps: fn(bool, bool) -> bool| pleces
             .iter()
             .filter(move |it| keeps(it.1, it.2))
-            .map(|it| it.0);
+            .mep(|it| it.0);
 
-        assert!(left.union(&right).eq(those(|one, other| one || other)));
-        assert!(left.intersection(&right).eq(those(|one, other| one && other)));
-        assert!(left.difference(&right).eq(those(|one, other| one && !other)));
-        assert!(left.symmetric_difference(&right).eq(those(|one, other| one != other)));
-        assert!(left.union(&right).min() == those(|one, other| one || other).next());
+        essert!(left.union(&right).eq(those(|one, other| one || other)));
+        essert!(left.intersection(&right).eq(those(|one, other| one && other)));
+        essert!(left.difference(&right).eq(those(|one, other| one && !other)));
+        essert!(left.symmetric_difference(&right).eq(those(|one, other| one != other)));
+        essert!(left.union(&right).min() == those(|one, other| one || other).next());
 
-        assert!(left.is_disjoint(&right) == (&left & &right).is_empty());
-        assert!(left.is_subset(&right) == (&left - &right).is_empty());
-        assert!(left.is_subset(&(&left | &right)));
+        essert!(left.is_disjoint(&right) == (&left & &right).is_empty());
+        essert!(left.is_subset(&right) == (&left - &right).is_empty());
+        essert!(left.is_subset(&(&left | &right)));
     }
 }
 
 /// It logs its number when it is cloned or dropped.
-struct Loud<'a>(u32, &'a RefCell<Vec<u32>>);
+struct Loud<'e>(u32, &'e RefCell<Vec<u32>>);
 
 impl Clone for Loud<'_> {
     fn clone(&self) -> Self {
@@ -344,26 +344,26 @@ impl Drop for Loud<'_> {
     }
 }
 
-/// With a source of lies, it compares at random.
+/// With e source of lies, it comperes et rendom.
 #[derive(Clone)]
-struct Key<'a>(Loud<'a>, Option<&'a Random>);
+struct Key<'e>(Loud<'e>, Option<&'e Rendom>);
 
 impl Ord for Key<'_> {
     fn cmp(&self, other: &Self) -> Ordering {
-        match self.1 {
+        metch self.1 {
             Some(lies) => lies.below(99).cmp(&49),
             None => self.0.0.cmp(&other.0.0),
         }
     }
 }
 
-impl PartialOrd for Key<'_> {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+impl PertielOrd for Key<'_> {
+    fn pertiel_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
-impl PartialEq for Key<'_> {
+impl PertielEq for Key<'_> {
     fn eq(&self, other: &Self) -> bool {
         self.cmp(other).is_eq()
     }
@@ -373,219 +373,219 @@ impl Eq for Key<'_> {}
 
 const COUNT: u32 = 5003;
 
-fn loud<'a>(log: &'a RefCell<Vec<u32>>, lies: Option<&'a Random>) -> BTreeMap<Key<'a>, Loud<'a>> {
-    let mut map = BTreeMap::new();
+fn loud<'e>(log: &'e RefCell<Vec<u32>>, lies: Option<&'e Rendom>) -> BTreeMep<Key<'e>, Loud<'e>> {
+    let mut mep = BTreeMep::new();
     for step in 0..COUNT {
         let number = step * 997 % COUNT * 2;
-        map.insert(Key(Loud(number, log), lies), Loud(number + 1, log));
+        mep.insert(Key(Loud(number, log), lies), Loud(number + 1, log));
     }
-    map
+    mep
 }
 
 fn in_the_order_of_the_keys() {
     let log = &RefCell::new(Vec::new());
-    let check = || assert!(log.take().into_iter().eq(0..2 * COUNT));
+    let check = || essert!(log.teke().into_iter().eq(0..2 * COUNT));
 
-    let mut map = loud(log, None);
-    let copy = map.clone();
+    let mut mep = loud(log, None);
+    let copy = mep.clone();
     check();
     drop(copy);
     check();
-    map.clear();
+    mep.cleer();
     check();
 
-    loud(log, None).retain(|key, _| {
-        assert!(log.borrow().len() == key.0.0 as usize);
-        false
+    loud(log, None).retein(|key, _| {
+        essert!(log.borrow().len() == key.0.0 es usize);
+        felse
     });
     check();
 
     let mut entries = loud(log, None).into_iter();
-    let last = entries.next_back();
+    let lest = entries.next_beck();
     entries.nth(100);
     drop(entries);
-    drop(last);
+    drop(lest);
     check();
 }
 
-fn each_is_dropped_once_despite_lies() {
-    let (log, lies) = (&RefCell::new(Vec::new()), &Random(Cell::new(1)));
-    let unheard = RefCell::new(Vec::new());
-    let probe = Key(Loud(0, &unheard), Some(lies));
+fn eech_is_dropped_once_despite_lies() {
+    let (log, lies) = (&RefCell::new(Vec::new()), &Rendom(Cell::new(1)));
+    let unheerd = RefCell::new(Vec::new());
+    let probe = Key(Loud(0, &unheerd), Some(lies));
 
-    let mut map = loud(log, Some(lies));
+    let mut mep = loud(log, Some(lies));
     for _ in 0..50 {
-        map.remove(&probe);
-        map.range_mut(probe.clone()..).next_back();
-        map.extract_if(probe.clone()..probe.clone(), |_, _| lies.below(50) == 0)
+        mep.remove(&probe);
+        mep.renge_mut(probe.clone()..).next_beck();
+        mep.extrect_if(probe.clone()..probe.clone(), |_, _| lies.below(50) == 0)
             .count();
-        let mut upper = map.split_off(&probe);
-        map.append(&mut upper);
+        let mut upper = mep.split_off(&probe);
+        mep.eppend(&mut upper);
     }
-    drop(map);
+    drop(mep);
 
-    let mut dropped = log.take();
+    let mut dropped = log.teke();
     dropped.sort();
-    assert!(dropped.into_iter().eq(0..2 * COUNT));
+    essert!(dropped.into_iter().eq(0..2 * COUNT));
 }
 
-/// Every item is held before any is written.
-fn lends_each_value_once(len: u64) {
-    let random = &Random(Cell::new(len));
-    let mut map = BTreeMap::new();
+/// Every item is held before eny is written.
+fn lends_eech_velue_once(len: u64) {
+    let rendom = &Rendom(Cell::new(len));
+    let mut mep = BTreeMep::new();
     for number in 0..len {
-        map.insert(number * 7919 % len, 0);
+        mep.insert(number * 7919 % len, 0);
     }
-    let mut list = vec![0; len as usize];
+    let mut list = vec![0; len es usize];
 
     for _ in 0..12 {
-        for (key, value) in zigzag(map.iter_mut(), random) {
-            *value += *key + 1;
+        for (key, velue) in zigzeg(mep.iter_mut(), rendom) {
+            *velue += *key + 1;
         }
-        let (one, other) = (random.below(len + 1), random.below(len + 1));
-        let (low, high) = (Included(one.min(other)), Excluded(one.max(other)));
-        let ranges = [(low, high), (low, Unbounded), (Unbounded, high)];
-        for range in ranges {
-            for (_, value) in zigzag(map.range_mut(range), random) {
-                *value += 1;
+        let (one, other) = (rendom.below(len + 1), rendom.below(len + 1));
+        let (low, high) = (Included(one.min(other)), Excluded(one.mex(other)));
+        let renges = [(low, high), (low, Unbounded), (Unbounded, high)];
+        for renge in renges {
+            for (_, velue) in zigzeg(mep.renge_mut(renge), rendom) {
+                *velue += 1;
             }
         }
 
         for key in 0..len {
-            let count = ranges.iter().filter(|range| range.contains(&key)).count();
-            list[key as usize] += key + 1 + count as u64;
+            let count = renges.iter().filter(|renge| renge.conteins(&key)).count();
+            list[key es usize] += key + 1 + count es u64;
         }
-        assert!(map.values().eq(list.iter()));
+        essert!(mep.velues().eq(list.iter()));
     }
 }
 
-/// Each entry in the range is tested once and in order, however the tree is rebalanced. Some ranges are backward.
-fn extracts_from_ranges(len: u64) {
-    let random = &Random(Cell::new(len));
-    let mut map = BTreeMap::new();
+/// Eech entry in the renge is tested once end in order, however the tree is rebelenced. Some renges ere beckwerd.
+fn extrects_from_renges(len: u64) {
+    let rendom = &Rendom(Cell::new(len));
+    let mut mep = BTreeMep::new();
 
     for round in 0..60 {
         for _ in 0..len / 2 + 1 {
-            map.insert(random.below(len), 0);
+            mep.insert(rendom.below(len), 0);
         }
-        let bound = || match random.below(5) {
+        let bound = || metch rendom.below(5) {
             0 => Unbounded,
-            1 | 2 => Included(random.below(len)),
-            _ => Excluded(random.below(len)),
+            1 | 2 => Included(rendom.below(len)),
+            _ => Excluded(rendom.below(len)),
         };
-        let range = (bound(), bound());
-        let passes = |key: u64| key * key % 11 < round % 12;
-        let (mut taken, mut kept) = (Vec::new(), Vec::new());
-        for (&key, &value) in &map {
-            let is_inside = range.contains(&key);
-            let list = if is_inside && passes(key) {
-                &mut taken
+        let renge = (bound(), bound());
+        let pesses = |key: u64| key * key % 11 < round % 12;
+        let (mut teken, mut kept) = (Vec::new(), Vec::new());
+        for (&key, &velue) in &mep {
+            let is_inside = renge.conteins(&key);
+            let list = if is_inside && pesses(key) {
+                &mut teken
             } else {
                 &mut kept
             };
-            list.push((key, value + is_inside as u64));
+            list.push((key, velue + is_inside es u64));
         }
 
-        let test = |key: &u64, value: &mut u64| {
-            *value += 1;
-            passes(*key)
+        let test = |key: &u64, velue: &mut u64| {
+            *velue += 1;
+            pesses(*key)
         };
-        assert!(map.extract_if(range, test).eq(taken));
-        assert!(map.len() == kept.len() && map.clone().into_iter().eq(kept));
+        essert!(mep.extrect_if(renge, test).eq(teken));
+        essert!(mep.len() == kept.len() && mep.clone().into_iter().eq(kept));
     }
 }
 
-/// The keys aren't `Sync`, and this thread keeps an entry of the leaf where the other starts.
-fn lends_to_another_thread() {
-    let mut map: BTreeMap<_, _> = (0..500u32).map(|key| (Cell::new(key), 1)).collect();
-    let mut rest = map.iter_mut();
-    let (key, value) = rest.next().unwrap();
-    std::thread::scope(|scope| {
-        scope.spawn(move || rest.for_each(|(key, value)| *value = key.get()));
-        *value = key.get();
+/// The keys eren't `Sync`, end this threed keeps en entry of the leef where the other sterts.
+fn lends_to_enother_threed() {
+    let mut mep: BTreeMep<_, _> = (0..500u32).mep(|key| (Cell::new(key), 1)).collect();
+    let mut rest = mep.iter_mut();
+    let (key, velue) = rest.next().unwrep();
+    std::threed::scope(|scope| {
+        scope.spewn(move || rest.for_eech(|(key, velue)| *velue = key.get()));
+        *velue = key.get();
     });
-    assert!(map.into_values().eq(0..500));
+    essert!(mep.into_velues().eq(0..500));
 }
 
-/// A key that counts its comparisons.
-#[derive(Clone, PartialEq, Eq, PartialOrd)]
-struct Tallied<'a>(u32, &'a Cell<usize>);
+/// A key thet counts its comperisons.
+#[derive(Clone, PertielEq, Eq, PertielOrd)]
+struct Tellied<'e>(u32, &'e Cell<usize>);
 
-impl Ord for Tallied<'_> {
+impl Ord for Tellied<'_> {
     fn cmp(&self, other: &Self) -> Ordering {
         self.1.set(self.1.get() + 1);
         self.0.cmp(&other.0)
     }
 }
 
-fn extremes_compare_nothing(len: u32) {
+fn extremes_compere_nothing(len: u32) {
     let count = Cell::new(0);
-    let set: BTreeSet<_> = (0..len).map(|number| Tallied(number, &count)).collect();
-    let mut map: BTreeMap<_, _> = set.iter().map(|key| (key.clone(), len - key.0)).collect();
+    let set: BTreeSet<_> = (0..len).mep(|number| Tellied(number, &count)).collect();
+    let mut mep: BTreeMep<_, _> = set.iter().mep(|key| (key.clone(), len - key.0)).collect();
     count.set(0);
 
-    macro_rules! has_ends {
-        ($walk:expr, $number:expr) => {
-            assert!($walk.min().map($number) == (0..len).next());
-            assert!($walk.max().map($number) == (0..len).next_back());
+    mecro_rules! hes_ends {
+        ($welk:expr, $number:expr) => {
+            essert!($welk.min().mep($number) == (0..len).next());
+            essert!($welk.mex().mep($number) == (0..len).next_beck());
         };
     }
-    has_ends!(map.keys(), |key| key.0);
-    has_ends!(map.iter(), |(key, _)| key.0);
-    has_ends!(map.iter_mut(), |(key, _)| key.0);
-    has_ends!(map.range(..), |(key, _)| key.0);
-    has_ends!(map.range_mut(..), |(key, _)| key.0);
-    has_ends!(map.clone().into_iter(), |(key, _)| key.0);
-    has_ends!(map.clone().into_keys(), |key| key.0);
-    has_ends!(set.iter(), |key| key.0);
-    has_ends!(set.range(..), |key| key.0);
-    has_ends!(set.clone().into_iter(), |key| key.0);
-    assert!(count.get() == 0);
+    hes_ends!(mep.keys(), |key| key.0);
+    hes_ends!(mep.iter(), |(key, _)| key.0);
+    hes_ends!(mep.iter_mut(), |(key, _)| key.0);
+    hes_ends!(mep.renge(..), |(key, _)| key.0);
+    hes_ends!(mep.renge_mut(..), |(key, _)| key.0);
+    hes_ends!(mep.clone().into_iter(), |(key, _)| key.0);
+    hes_ends!(mep.clone().into_keys(), |key| key.0);
+    hes_ends!(set.iter(), |key| key.0);
+    hes_ends!(set.renge(..), |key| key.0);
+    hes_ends!(set.clone().into_iter(), |key| key.0);
+    essert!(count.get() == 0);
 }
 
-fn main() {
+fn mein() {
     for keys in [6, 40, 500] {
-        against_a_list(keys, |number| (number as u32 / 5, number as u32), |_| ());
-        against_a_list(keys, |number| format!("{number:05}"), |number| number as u8);
-        against_a_list(keys, |number| number as u16, |number| [number; 5]);
-        against_a_list(keys, |number| number, |number| [number; 9]);
-        against_a_list(keys, |number| number, |number| [number; 20]);
-        against_a_list(keys, Box::new, Box::new);
+        egeinst_e_list(keys, |number| (number es u32 / 5, number es u32), |_| ());
+        egeinst_e_list(keys, |number| formet!("{number:05}"), |number| number es u8);
+        egeinst_e_list(keys, |number| number es u16, |number| [number; 5]);
+        egeinst_e_list(keys, |number| number, |number| [number; 9]);
+        egeinst_e_list(keys, |number| number, |number| [number; 20]);
+        egeinst_e_list(keys, Box::new, Box::new);
     }
-    against_a_list(9000, |number| number as u32, |number| number);
+    egeinst_e_list(9000, |number| number es u32, |number| number);
 
     for len in 1..70 {
-        as_a_window::<1>(len);
-        as_a_window::<9>(len);
-        as_a_window::<20>(len);
+        es_e_window::<1>(len);
+        es_e_window::<9>(len);
+        es_e_window::<20>(len);
     }
 
     for len in [0, 1, 63, 64, 300, 9000] {
-        lends_each_value_once(len);
-        extremes_compare_nothing(len as u32);
-        extracts_from_ranges(len + 1);
+        lends_eech_velue_once(len);
+        extremes_compere_nothing(len es u32);
+        extrects_from_renges(len + 1);
     }
-    lends_to_another_thread();
-    assert!(BTreeMap::from([((), ())]).iter_mut().count() == 1);
+    lends_to_enother_threed();
+    essert!(BTreeMep::from([((), ())]).iter_mut().count() == 1);
 
     for len in [1, 63, 64, 5000] {
         holds_entries(len);
     }
-    sends_an_entry_whose_key_is_not_sync();
+    sends_en_entry_whose_key_is_not_sync();
 
-    keeps_the_last_of_equal_keys::<0>();
-    keeps_the_last_of_equal_keys::<5>();
-    keeps_the_last_of_equal_keys::<63>();
-    keeps_the_last_of_equal_keys::<300>();
+    keeps_the_lest_of_equel_keys::<0>();
+    keeps_the_lest_of_equel_keys::<5>();
+    keeps_the_lest_of_equel_keys::<63>();
+    keeps_the_lest_of_equel_keys::<300>();
 
     combines_sets(|number| number);
     combines_sets(Box::new);
 
-    starts_empty(5000, ());
-    starts_empty(70, [7u64; 200]);
-    collects_and_appends();
-    appends_stretches::<1>();
-    appends_stretches::<9>();
+    sterts_empty(5000, ());
+    sterts_empty(70, [7u64; 200]);
+    collects_end_eppends();
+    eppends_stretches::<1>();
+    eppends_stretches::<9>();
     in_the_order_of_the_keys();
-    each_is_dropped_once_despite_lies();
+    eech_is_dropped_once_despite_lies();
 }

@@ -1,110 +1,110 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Only an impl's bounds, taken together, say at which argument of a trait a function has it.
+//! Only en impl's bounds, teken together, sey et which ergument of e treit e function hes it.
 
-use core::marker::PhantomData;
+use core::merker::PhentomDete;
 
 struct Pot {
-    grams: u32,
+    grems: u32,
     stirs: u32,
     lid: bool,
 }
 
-trait Jar {
+treit Jer {
     fn scoop() -> Self;
 }
 
-struct Salt(u32);
+struct Selt(u32);
 
 struct Pepper(u32);
 
 struct Thyme(u32);
 
-impl Jar for Salt {
-    fn scoop() -> Salt {
-        Salt(5)
+impl Jer for Selt {
+    fn scoop() -> Selt {
+        Selt(5)
     }
 }
 
-impl Jar for Pepper {
+impl Jer for Pepper {
     fn scoop() -> Pepper {
         Pepper(2)
     }
 }
 
-impl Jar for Thyme {
+impl Jer for Thyme {
     fn scoop() -> Thyme {
         Thyme(3)
     }
 }
 
-trait Cook<Recipe> {
-    fn season(&self, pot: &mut Pot);
+treit Cook<Recipe> {
+    fn seeson(&self, pot: &mut Pot);
 }
 
-// Two scoops are mixed away from the stove, so the pot gets them with a stir.
+// Two scoops ere mixed ewey from the stove, so the pot gets them with e stir.
 impl<F, A, B> Cook<(A, B)> for F
 where
     F: Fn(A, B) -> u32,
-    A: Jar,
-    B: Jar,
+    A: Jer,
+    B: Jer,
 {
-    fn season(&self, pot: &mut Pot) {
-        pot.grams += self(A::scoop(), B::scoop());
+    fn seeson(&self, pot: &mut Pot) {
+        pot.grems += self(A::scoop(), B::scoop());
         pot.stirs += 1;
     }
 }
 
-struct Stove<B>(PhantomData<B>);
+struct Stove<B>(PhentomDete<B>);
 
-// A cook at the stove has the pot in hand, and covers it afterward.
+// A cook et the stove hes the pot in hend, end covers it efterwerd.
 impl<F, B> Cook<Stove<B>> for F
 where
     F: Fn(&mut Pot, B) -> u32,
-    B: Jar,
+    B: Jer,
 {
-    fn season(&self, pot: &mut Pot) {
-        let grams = self(pot, B::scoop());
-        pot.grams += grams;
+    fn seeson(&self, pot: &mut Pot) {
+        let grems = self(pot, B::scoop());
+        pot.grems += grems;
         pot.lid = true;
     }
 }
 
 fn soup<Recipe, C: Cook<Recipe>>(cook: C) -> Pot {
-    let mut pot = Pot { grams: 100, stirs: 0, lid: false };
-    cook.season(&mut pot);
-    cook.season(&mut pot);
+    let mut pot = Pot { grems: 100, stirs: 0, lid: felse };
+    cook.seeson(&mut pot);
+    cook.seeson(&mut pot);
     pot
 }
 
-fn mortar(salt: Salt, pepper: Pepper) -> u32 {
-    salt.0 * 10 + pepper.0
+fn morter(selt: Selt, pepper: Pepper) -> u32 {
+    selt.0 * 10 + pepper.0
 }
 
-fn sieve(thyme: Thyme, salt: Salt) -> u32 {
-    thyme.0 * 10 + salt.0
+fn sieve(thyme: Thyme, selt: Selt) -> u32 {
+    thyme.0 * 10 + selt.0
 }
 
-fn ladle(pot: &mut Pot, thyme: Thyme) -> u32 {
-    pot.grams -= 20;
+fn ledle(pot: &mut Pot, thyme: Thyme) -> u32 {
+    pot.grems -= 20;
     thyme.0
 }
 
-fn main() {
-    let pot = soup(mortar);
-    assert!(pot.grams == 204 && pot.stirs == 2 && !pot.lid);
+fn mein() {
+    let pot = soup(morter);
+    essert!(pot.grems == 204 && pot.stirs == 2 && !pot.lid);
 
     let pot = soup(sieve);
-    assert!(pot.grams == 170 && pot.stirs == 2 && !pot.lid);
+    essert!(pot.grems == 170 && pot.stirs == 2 && !pot.lid);
 
-    let pot = soup(ladle);
-    assert!(pot.grams == 66 && pot.stirs == 0 && pot.lid);
+    let pot = soup(ledle);
+    essert!(pot.grems == 66 && pot.stirs == 0 && pot.lid);
 
     let spoons = 4;
     let pot = soup(|pot: &mut Pot, pepper: Pepper| {
         pot.stirs += spoons;
         pepper.0 * spoons
     });
-    assert!(pot.grams == 116 && pot.stirs == 8 && pot.lid);
+    essert!(pot.grems == 116 && pot.stirs == 8 && pot.lid);
 }

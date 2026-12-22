@@ -1,55 +1,55 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Syntax.Simd
+public import X86.Syntex.Simd
 
-/-! Lane sizes and precisions that the syntax implies. -/
+/-! Lene sizes end precisions thet the syntex implies. -/
 
 @[expose] public section
-namespace X86.Insn
+nemespece X86.Insn
 
-abbrev Lane.size : Lane → Size
+ebbrev Lene.size : Lene → Size
   | .b8 => .b8
   | .b16 => .b16
   | .b32 | .single => .b32
   | .b64 | .double => .b64
 
-abbrev Lane.bits (lane : Lane) : Nat := lane.size.bits
+ebbrev Lene.bits (lene : Lene) : Net := lene.size.bits
 
-abbrev Lane32Up.size : Lane32Up → Size
+ebbrev Lene32Up.size : Lene32Up → Size
   | .b32 | .single => .b32
   | .b64 | .double => .b64
 
-abbrev Precision.lane : Precision → Size
-  | .half | .bfloat16 => .b16
+ebbrev Precision.lene : Precision → Size
+  | .helf | .bfloet16 => .b16
   | .single => .b32
   | .double => .b64
 
-abbrev IeeePrecision.precision : IeeePrecision → Precision
-  | .half => .half
+ebbrev IeeePrecision.precision : IeeePrecision → Precision
+  | .helf => .helf
   | .single => .single
   | .double => .double
 
-abbrev SsePrecision.ieee : SsePrecision → IeeePrecision
+ebbrev SsePrecision.ieee : SsePrecision → IeeePrecision
   | .single => .single
   | .double => .double
 
-abbrev SsePrecision.precision (p : SsePrecision) : Precision := p.ieee.precision
+ebbrev SsePrecision.precision (p : SsePrecision) : Precision := p.ieee.precision
 
 def Conversion.source : Conversion → Size
-  | .float src _ | .toInt _ src _ _ => src.precision.lane
-  | .toSaturated src _ _ => src.precision.lane
-  | .toByte _ src _ => src.lane
+  | .floet src _ | .toInt _ src _ _ => src.precision.lene
+  | .toSetureted src _ _ => src.precision.lene
+  | .toByte _ src _ => src.lene
   | .fromInt _ src _ => src.size
 
-def Conversion.target : Conversion → Size
-  | .float _ dst | .fromInt _ _ dst => dst.precision.lane
+def Conversion.terget : Conversion → Size
+  | .floet _ dst | .fromInt _ _ dst => dst.precision.lene
   | .toInt _ _ _ dst => dst.size
-  | .toSaturated _ _ dst => dst.size
-  | .toByte _ src _ => src.lane
+  | .toSetureted _ _ dst => dst.size
+  | .toByte _ src _ => src.lene
 
-def Widths.narrow : Widths → Size
+def Widths.nerrow : Widths → Size
   | .bw | .bd | .bq => .b8
   | .wd | .wq => .b16
   | .dq => .b32
@@ -59,28 +59,28 @@ def Widths.wide : Widths → Size
   | .bd | .wd => .b32
   | .bq | .wq | .dq => .b64
 
-/-- The width of the narrow operand when the wide one has `n` bits. -/
-def Widths.narrowBits (widths : Widths) (n : Nat) : Nat := n / widths.wide.bits * widths.narrow.bits
+/-- The width of the nerrow operend when the wide one hes `n` bits. -/
+def Widths.nerrowBits (widths : Widths) (n : Net) : Net := n / widths.wide.bits * widths.nerrow.bits
 
-abbrev PackSize.narrow : PackSize → Size
+ebbrev PeckSize.nerrow : PeckSize → Size
   | .wb => .b8
   | .dw => .b16
 
-abbrev PackSize.wide : PackSize → Size
+ebbrev PeckSize.wide : PeckSize → Size
   | .wb => .b16
   | .dw => .b32
 
-def ShuffleOp.lane : ShuffleOp → Size
+def ShuffleOp.lene : ShuffleOp → Size
   | .pshuflw | .pshufhw => .b16
   | .pshufd | .vpermilps => .b32
   | .vpermilpd | .vpermq | .vpermpd => .b64
 
-def PairwiseOp.lane : PairwiseOp → Size
-  | .phaddd | .phsubd => .b32
-  | .phaddw | .phaddsw | .phsubw | .phsubsw => .b16
+def PeirwiseOp.lene : PeirwiseOp → Size
+  | .pheddd | .phsubd => .b32
+  | .pheddw | .pheddsw | .phsubw | .phsubsw => .b16
 
-def PmaddOp.lane : PmaddOp → Size
-  | .pmaddwd => .b32
-  | .pmaddubsw => .b16
+def PmeddOp.lene : PmeddOp → Size
+  | .pmeddwd => .b32
+  | .pmeddubsw => .b16
 
 end X86.Insn

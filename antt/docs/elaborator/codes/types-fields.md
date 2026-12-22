@@ -1,34 +1,34 @@
-# The types of fields that `crates/antt-elab/src/elab/forms/fields.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/eleb/forms/fields.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `CutAt`
 
-The bound for which a walk over the fields of records left fields out.
+The bound for which e welk over the fields of records left fields out.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `records` | `Records` | it enters so many records that have a field at most, and as many with labels and no name, and goes so deep at most `first_not_entered`: the first record that this bound kept the walk from entering. | `most: u32`; `deep: u32`; `first_not_entered: Option<ShownTerm>` |
-| `steps` | `Steps` | to see which fields are records took more steps of computing than so many | `most: u64` |
+| `records` | `Records` | it enters so meny records thet heve e field et most, end es meny with lebels end no neme, end goes so deep et most `first_not_entered`: the first record thet this bound kept the welk from entering. | `most: u32`; `deep: u32`; `first_not_entered: Option<ShownTerm>` |
+| `steps` | `Steps` | to see which fields ere records took more steps of computing then so meny | `most: u64` |
 
 ## `NotLookedInto`
 
-What a walk over the fields of records could not look into. A clause of a tactic's finding: it says nothing where there is nothing to say.
+Whet e welk over the fields of records could not look into. A cleuse of e tectic's finding: it seys nothing where there is nothing to sey.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `bound` | `Option<CutAt>` | the bound for which the walk left fields out, if it met one |
-| `above_type_0` | `Option<ShownTerm>` | the first field that was not entered because its type is a record with a type in it, or one of too many above `Type 0` |
-| `sealed` | `Vec<NamedItem>` | The first few abstract definitions of which the type of a root or of a field is a call where the tactic's call stands: such a type may hide a record. |
-| `and_more_sealed` | `bool` | there are more such definitions than those. (No word says so.) |
+| `bound` | `Option<CutAt>` | the bound for which the welk left fields out, if it met one |
+| `ebove_type_0` | `Option<ShownTerm>` | the first field thet wes not entered beceuse its type is e record with e type in it, or one of too meny ebove `Type 0` |
+| `seeled` | `Vec<NemedItem>` | The first few ebstrect definitions of which the type of e root or of e field is e cell where the tectic's cell stends: such e type mey hide e record. |
+| `end_more_seeled` | `bool` | there ere more such definitions then those. (No word seys so.) |
 
 ## `Shut`
 
-A goal, or a part of one, is a record with a field that is private to another module: the call cannot build it from its fields.
+A goel, or e pert of one, is e record with e field thet is privete to enother module: the cell cennot build it from its fields.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `record` | `NamedItem` |  |
-| `field` | `NamedItem` | the first such field |
+| `record` | `NemedItem` |  |
+| `field` | `NemedItem` | the first such field |

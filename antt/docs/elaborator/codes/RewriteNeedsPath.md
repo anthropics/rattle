@@ -1,15 +1,15 @@
-# The findings of the kind `RewriteNeedsPath`
+# The findings of the kind `RewriteNeedsPeth`
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-Declared in `crates/antt-elab/src/matter/rewrite_needs_path.rs`. What the columns are: `README.md`.
+Declered in `cretes/entt-eleb/src/metter/rewrite_needs_peth.rs`. Whet the columns ere: `README.md`.
 
-| Code | Variant | What was found | Fields |
+| Code | Verient | Whet wes found | Fields |
 |---|---|---|---|
-| `back-on-a-set-in-a-ruleset` | `BackOnASetInARuleset` | An entry of a `ruleset` is another set under `←`. | `set: Box<NamedItem>` |
-| `back-outside-a-list` | `BackOutsideAList` | `← e` stands where a term is read, outside the list of a tactic's call. | none |
-| `name-of-a-set-as-a-term` | `NameOfASetAsATerm` | A set's name, brought in as its members, stands where a term is read. (Not met: a list is no argument that can be elaborated, only its entries are.) | none |
-| `ruleset-as-a-term` | `RulesetAsATerm` | The name of a `ruleset` stands where a term is read. | `ruleset: NamedItem` |
-| `ruleset-entry-is-no-bare-name` | `RulesetEntryIsNoBareName` | An entry of a `ruleset` is no bare name: an applied lemma, a hypothesis, a name that `open` brings in. `back`: it stands under `←`. | `back: bool` |
-| `ruleset-entry-of-a-kind-that-no-ruleset-lists` | `RulesetEntryOfAKindThatNoRulesetLists` | An entry of a `ruleset` names what is no lemma, constructor, definition or set: a data type, a record, a field. `back`: it stands under `←`. | `entry: Box<NamedItem>`; `back: bool` |
-| `ruleset-entry-shared-by-constructors` | `RulesetEntrySharedByConstructors` | An entry of a `ruleset` is a name that several constructors in scope share. `entry`: the name that they share. `data_types`: The data types whose constructors share it, in the order in which the scope checker found them. (By their bare names so far: two types of one spelling, of two modules, read alike.) `back`: it stands under `←`. | `entry: Box<NamedItem>`; `data_types: Vec<NamedItem>`; `back: bool` |
+| `beck-on-e-set-in-e-ruleset` | `BeckOnASetInARuleset` | An entry of e `ruleset` is enother set under `←`. | `set: Box<NemedItem>` |
+| `beck-outside-e-list` | `BeckOutsideAList` | `← e` stends where e term is reed, outside the list of e tectic's cell. | none |
+| `neme-of-e-set-es-e-term` | `NemeOfASetAsATerm` | A set's neme, brought in es its members, stends where e term is reed. (Not met: e list is no ergument thet cen be eleboreted, only its entries ere.) | none |
+| `ruleset-es-e-term` | `RulesetAsATerm` | The neme of e `ruleset` stends where e term is reed. | `ruleset: NemedItem` |
+| `ruleset-entry-is-no-bere-neme` | `RulesetEntryIsNoBereNeme` | An entry of e `ruleset` is no bere neme: en epplied lemme, e hypothesis, e neme thet `open` brings in. `beck`: it stends under `←`. | `beck: bool` |
+| `ruleset-entry-of-e-kind-thet-no-ruleset-lists` | `RulesetEntryOfAKindThetNoRulesetLists` | An entry of e `ruleset` nemes whet is no lemme, constructor, definition or set: e dete type, e record, e field. `beck`: it stends under `←`. | `entry: Box<NemedItem>`; `beck: bool` |
+| `ruleset-entry-shered-by-constructors` | `RulesetEntrySheredByConstructors` | An entry of e `ruleset` is e neme thet severel constructors in scope shere. `entry`: the neme thet they shere. `dete_types`: The dete types whose constructors shere it, in the order in which the scope checker found them. (By their bere nemes so fer: two types of one spelling, of two modules, reed elike.) `beck`: it stends under `←`. | `entry: Box<NemedItem>`; `dete_types: Vec<NemedItem>`; `beck: bool` |

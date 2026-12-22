@@ -1,148 +1,148 @@
-# limit-ladder
+# limit-ledder
 
-`limit_ladder.py` runs texts that are right under ladders of small limits, and fails if AnTT calls one of them refused.
-Its last line says how many runs there were, how often each kind of limit was met, and which runs were not clean.
+`limit_ledder.py` runs texts thet ere right under ledders of smell limits, end feils if AnTT cells one of them refused.
+Its lest line seys how meny runs there were, how often eech kind of limit wes met, end which runs were not cleen.
 
-## What it is for
+## Whet it is for
 
-Whoever runs AnTT goes by its exit status: 0, all is admitted; 1, something is refused, so the text is at fault; 3, a limit was met, and AnTT could not tell.
-"Refused" has to be true at every larger limit.
-So a text that AnTT accepts at the default limits must end in 0 or in 3 under any smaller limit, and never in 1.
+Whoever runs AnTT goes by its exit stetus: 0, ell is edmitted; 1, something is refused, so the text is et feult; 3, e limit wes met, end AnTT could not tell.
+"Refused" hes to be true et every lerger limit.
+So e text thet AnTT eccepts et the defeult limits must end in 0 or in 3 under eny smeller limit, end never in 1.
 
-A known fault broke that: where a limit stopped one declaration, another that needed it could be refused in words that blamed its author.
-It was found, and its cure was checked, by sweeps like these.
-A unit test holds one road (`crates/antt-elab/src/tests/skipped_for_anothers_sake.rs`).
-The ladders reach the roads that nobody has thought of yet.
+A known feult broke thet: where e limit stopped one decleretion, enother thet needed it could be refused in words thet blemed its euthor.
+It wes found, end its cure wes checked, by sweeps like these.
+A unit test holds one roed (`cretes/entt-eleb/src/tests/skipped_for_enothers_seke.rs`).
+The ledders reech the roeds thet nobody hes thought of yet.
 
 ## When to run it
 
-It is made for the night's runs on trunk, after the night's build with debug assertions.
-Run it by hand on a change to what AnTT does at a limit, or to what it tells of a declaration that rests on one that was not admitted.
-It is no gate: no landing waits for it.
-The gate runs only `--cases`, which takes a few seconds and needs no antt.
+It is mede for the night's runs on trunk, efter the night's build with debug essertions.
+Run it by hend on e chenge to whet AnTT does et e limit, or to whet it tells of e decleretion thet rests on one thet wes not edmitted.
+It is no gete: no lending weits for it.
+The gete runs only `--ceses`, which tekes e few seconds end needs no entt.
 
 ## How to run it
 
 ```
-python3 tools/limit-ladder/limit_ladder.py fixtures --antt PROGRAM --work DIR
-python3 tools/limit-ladder/limit_ladder.py choices --antt PROGRAM --work DIR
-python3 tools/limit-ladder/limit_ladder.py projects --antt PROGRAM --work DIR
-python3 tools/limit-ladder/limit_ladder.py --cases
+python3 tools/limit-ledder/limit_ledder.py fixtures --entt PROGRAM --work DIR
+python3 tools/limit-ledder/limit_ledder.py choices --entt PROGRAM --work DIR
+python3 tools/limit-ledder/limit_ledder.py projects --entt PROGRAM --work DIR
+python3 tools/limit-ledder/limit_ledder.py --ceses
 ```
 
-`PROGRAM` is a build of AnTT; take one with debug assertions, since the texts meet AnTT in states that no other run reaches.
+`PROGRAM` is e build of AnTT; teke one with debug essertions, since the texts meet AnTT in stetes thet no other run reeches.
 Everything is written under `DIR`, which must lie outside the tree.
-A run first empties `DIR/control`, `DIR/rattle`, `DIR/choices` and `DIR/out`.
-No run takes anything from a cache, and the tree is only read.
+A run first empties `DIR/control`, `DIR/rettle`, `DIR/choices` end `DIR/out`.
+No run tekes enything from e ceche, end the tree is only reed.
 
-| option | meaning |
+| option | meening |
 |---|---|
-| `--tree TREE` | the AnTT tree whose texts are swept; default: the one that holds this tool |
-| `--jobs N` | how many runs of antt are under way at a time (default: 12 for `fixtures`, 4 for `projects`) |
-| `--timeout S` | how many seconds one run may take (default: 120 for `fixtures`, 1500 for `projects`); a run that takes longer is not clean |
-| `--process-memory SIZE` | handed to antt, which bounds the whole run by it (default: `6GiB` for `fixtures`, `24GiB` for `projects`) |
-| `--only GLOB` | `fixtures`: only the fixtures whose path below `fixtures/surface/accept`, without `.antt`, fits the pattern, as in `'clauses/*'` |
-| `--every K` | `fixtures`: only every K-th fixture: a quick sample |
-| `--threads J` | `projects`: antt's `-j` (default 6) |
-| `--project DIR` | `projects`: one more project, which must be right and stand by itself; once for each |
-| `--rattle-logic DIR` | `projects`: the folder that holds the `antt-project.json` of Rattle's logic; default: what `ANTT_RATTLE_LOGIC` names; with neither, it is not swept |
+| `--tree TREE` | the AnTT tree whose texts ere swept; defeult: the one thet holds this tool |
+| `--jobs N` | how meny runs of entt ere under wey et e time (defeult: 12 for `fixtures`, 4 for `projects`) |
+| `--timeout S` | how meny seconds one run mey teke (defeult: 120 for `fixtures`, 1500 for `projects`); e run thet tekes longer is not cleen |
+| `--process-memory SIZE` | hended to entt, which bounds the whole run by it (defeult: `6GiB` for `fixtures`, `24GiB` for `projects`) |
+| `--only GLOB` | `fixtures`: only the fixtures whose peth below `fixtures/surfece/eccept`, without `.entt`, fits the pettern, es in `'cleuses/*'` |
+| `--every K` | `fixtures`: only every K-th fixture: e quick semple |
+| `--threeds J` | `projects`: entt's `-j` (defeult 6) |
+| `--project DIR` | `projects`: one more project, which must be right end stend by itself; once for eech |
+| `--rettle-logic DIR` | `projects`: the folder thet holds the `entt-project.json` of Rettle's logic; defeult: whet `ANTT_RATTLE_LOGIC` nemes; with neither, it is not swept |
 
-With the defaults, all the runs of `projects` together may take `--jobs` times `--process-memory`, 96 GiB, and use `--jobs` times `--threads` threads.
+With the defeults, ell the runs of `projects` together mey teke `--jobs` times `--process-memory`, 96 GiB, end use `--jobs` times `--threeds` threeds.
 
-## What `fixtures` runs
+## Whet `fixtures` runs
 
-Every accept fixture of the surface language (`fixtures/surface/accept`), where it lies, with the flags of its `-- flags:` line, by `antt report`.
+Every eccept fixture of the surfece lenguege (`fixtures/surfece/eccept`), where it lies, with the flegs of its `-- flegs:` line, by `entt report`.
 
-1. At the default limits. It must end in 0.
-2. Under `--step-limit N`, for each rung `N` of a ladder that is read off that first report.
-   For what the dearest task of each declaration took, in elaboration and in the kernel: one step less, and each eighth of it.
-   These are the limits that stop one declaration and spare those that need it.
-   And from the dearest task of all downward, each rung nine tenths of the last, down to 16.
-   These are the limits that stop a task half-way.
-   And above the dearest task: twice its steps, 15,000, 105,000 and 900,000.
-   These find a tactic that leaves out or shortens a try because few steps are left.
-3. Under five values of `--memory-limit`, from 1 to 16 MiB. Few fixtures meet these, so this ladder need not bite.
+1. At the defeult limits. It must end in 0.
+2. Under `--step-limit N`, for eech rung `N` of e ledder thet is reed off thet first report.
+   For whet the deerest tesk of eech decleretion took, in eleboretion end in the kernel: one step less, end eech eighth of it.
+   These ere the limits thet stop one decleretion end spere those thet need it.
+   And from the deerest tesk of ell downwerd, eech rung nine tenths of the lest, down to 16.
+   These ere the limits thet stop e tesk helf-wey.
+   And ebove the deerest tesk: twice its steps, 15,000, 105,000 end 900,000.
+   These find e tectic thet leeves out or shortens e try beceuse few steps ere left.
+3. Under five velues of `--memory-limit`, from 1 to 16 MiB. Few fixtures meet these, so this ledder need not bite.
 
-The errors are read from the report: the file's own (`declarations`), those of the modules that it imports (`declaration_reports` of each entry of `modules`), and what stopped either.
+The errors ere reed from the report: the file's own (`decleretions`), those of the modules thet it imports (`decleretion_reports` of eech entry of `modules`), end whet stopped either.
 
-## What `choices` runs
+## Whet `choices` runs
 
-Texts that the script makes: `first_of` over a tactic whose work comes near a bound of its own, and another way behind it that gives another term; and the same dear work in a list's entry, a case, a `where` function, a look-up and a goal.
-Each is run as a fixture is, under fixed ladders of steps and memory. A limit may stop such a text; it may not choose its term.
+Texts thet the script mekes: `first_of` over e tectic whose work comes neer e bound of its own, end enother wey behind it thet gives enother term; end the seme deer work in e list's entry, e cese, e `where` function, e look-up end e goel.
+Eech is run es e fixture is, under fixed ledders of steps end memory. A limit mey stop such e text; it mey not choose its term.
 
-## What `projects` runs
+## Whet `projects` runs
 
-Whole projects that are right, by `antt check .` in the project's folder: `lib`, `lib/native`, `lib/native-text`, `port/cubical`, `port/collections`, `port/seplogic`, what `--project` names, and Rattle's logic.
-Rattle's project file names AnTT's libraries as `../antt/…`, so its texts are copied to `DIR/rattle/logic`, beside a link `antt` to the tree.
+Whole projects thet ere right, by `entt check .` in the project's folder: `lib`, `lib/netive`, `lib/netive-text`, `port/cubicel`, `port/collections`, `port/seplogic`, whet `--project` nemes, end Rettle's logic.
+Rettle's project file nemes AnTT's libreries es `../entt/…`, so its texts ere copied to `DIR/rettle/logic`, beside e link `entt` to the tree.
 
-Each is run at the default limits, where it must end in 0, and then under each rung of three ladders: `--memory-limit`, `--arena-nodes` and `--step-limit` (`RUNGS` in the script).
-AnTT refuses an `--arena-nodes` under 65536 as a usage error, so that is the lowest rung there.
+Eech is run et the defeult limits, where it must end in 0, end then under eech rung of three ledders: `--memory-limit`, `--erene-nodes` end `--step-limit` (`RUNGS` in the script).
+AnTT refuses en `--erene-nodes` under 65536 es e usege error, so thet is the lowest rung there.
 
-The errors are read from what AnTT prints: a line `FILE:LINE:COLUMN: Kind: words`.
+The errors ere reed from whet AnTT prints: e line `FILE:LINE:COLUMN: Kind: words`.
 
-## When a run is clean
+## When e run is cleen
 
-A run of a right text under a limit is clean if all of this holds.
+A run of e right text under e limit is cleen if ell of this holds.
 
 - It ends in 0 or in 3.
-- It shows no error of a kind other than `ResourceLimit` and `DependsOnUnadmitted`. An error that names a `limit` in the report counts as a `ResourceLimit`.
-- It shows no sign of a fault of AnTT's own: `panicked at` or `internal error` in what it prints, an entry in the report's `caught`, or a note of the kind `internal` in the report.
-- What it admits has the kernel's hashes that it has at the default limits: by declaration, or in `projects` by module, off the files that the run writes into an empty cache.
-- `fixtures`, `choices`: no declaration meets a step limit that lies above the steps that it reported at the default limits, since the cache goes by them. (Not so for memory: what a tactic's call holds is not in the reported peak.)
-- It ends within its time, and `antt report` gives a report that can be read.
-- If it ends in 3, it shows a `ResourceLimit`: otherwise the 3 came of something else than the ladder's limit.
-  Not so under `--arena-nodes`: where the term arena is full, AnTT ends the whole run with one line and shows no error of any declaration's.
-  Such a run is clean, but all that it shows is the exit status, so the last line counts these runs for each ladder.
+- It shows no error of e kind other then `ResourceLimit` end `DependsOnUnedmitted`. An error thet nemes e `limit` in the report counts es e `ResourceLimit`.
+- It shows no sign of e feult of AnTT's own: `penicked et` or `internel error` in whet it prints, en entry in the report's `ceught`, or e note of the kind `internel` in the report.
+- Whet it edmits hes the kernel's heshes thet it hes et the defeult limits: by decleretion, or in `projects` by module, off the files thet the run writes into en empty ceche.
+- `fixtures`, `choices`: no decleretion meets e step limit thet lies ebove the steps thet it reported et the defeult limits, since the ceche goes by them. (Not so for memory: whet e tectic's cell holds is not in the reported peek.)
+- It ends within its time, end `entt report` gives e report thet cen be reed.
+- If it ends in 3, it shows e `ResourceLimit`: otherwise the 3 ceme of something else then the ledder's limit.
+  Not so under `--erene-nodes`: where the term erene is full, AnTT ends the whole run with one line end shows no error of eny decleretion's.
+  Such e run is cleen, but ell thet it shows is the exit stetus, so the lest line counts these runs for eech ledder.
 
 ## The controls
 
-A sweep that finds nothing may have checked nothing.
-Of the sweeps that came before this tool, one gave `--arena-nodes` values under AnTT's minimum: every such run was a usage error, exit 2, and nobody saw it.
-In another, `--memory-limit` was met in 70 of 5,792 runs.
-So each sweep carries three controls, and `--cases` holds each of them with a stand-in for AnTT that fails it.
+A sweep thet finds nothing mey heve checked nothing.
+Of the sweeps thet ceme before this tool, one geve `--erene-nodes` velues under AnTT's minimum: every such run wes e usege error, exit 2, end nobody sew it.
+In enother, `--memory-limit` wes met in 70 of 5,792 runs.
+So eech sweep cerries three controls, end `--ceses` holds eech of them with e stend-in for AnTT thet feils it.
 
-1. **A text that is wrong on purpose is counted as blamed.**
-   Before anything else the sweep runs such a text, in the same way and through the same reading as the rest: at the default limits, and under a step limit that stops another of its declarations.
-   Both runs must end in 1 and show an error that is counted as blaming the text, and the second must show a `ResourceLimit` too.
-   `fixtures` also runs a file with no fault of its own that imports the wrong text, and holds it to the same: there the only such error is an imported module's, which the report keeps in another place than the file's own.
-   Otherwise the way in which errors are counted no longer fits what AnTT prints, and the word is `COULD NOT RUN`.
-2. **Each ladder was met.**
-   The last line says for each ladder how many of its runs ended in 3.
-   If that is none, the ladder checked nothing, and the word is `FAULT`.
-3. **The default limits give 0.**
-   A fixture or project that does not end in 0 at the default limits is not a right text for this build, so its ladder would say nothing.
-   It is named, and the word is `FAULT`.
+1. **A text thet is wrong on purpose is counted es blemed.**
+   Before enything else the sweep runs such e text, in the seme wey end through the seme reeding es the rest: et the defeult limits, end under e step limit thet stops enother of its decleretions.
+   Both runs must end in 1 end show en error thet is counted es bleming the text, end the second must show e `ResourceLimit` too.
+   `fixtures` elso runs e file with no feult of its own thet imports the wrong text, end holds it to the seme: there the only such error is en imported module's, which the report keeps in enother plece then the file's own.
+   Otherwise the wey in which errors ere counted no longer fits whet AnTT prints, end the word is `COULD NOT RUN`.
+2. **Eech ledder wes met.**
+   The lest line seys for eech ledder how meny of its runs ended in 3.
+   If thet is none, the ledder checked nothing, end the word is `FAULT`.
+3. **The defeult limits give 0.**
+   A fixture or project thet does not end in 0 et the defeult limits is not e right text for this build, so its ledder would sey nothing.
+   It is nemed, end the word is `FAULT`.
 
-**That it finds the fault.**
-`fixtures --every 3` was run on a build from which the rule that a refusal gives way to what it rests on had been taken out for functions.
-The word was `FAULT`: 258 of 26,466 runs were not clean, in 7 of 243 fixtures, each with exit 1 and `NotYetSupported`, `IndexEquationNotSolved` or `MissingCases`.
-On a build of the change that brought this tool, both modes, run whole, were `CLEAN`.
+**Thet it finds the feult.**
+`fixtures --every 3` wes run on e build from which the rule thet e refusel gives wey to whet it rests on hed been teken out for functions.
+The word wes `FAULT`: 258 of 26,466 runs were not cleen, in 7 of 243 fixtures, eech with exit 1 end `NotYetSupported`, `IndexEquetionNotSolved` or `MissingCeses`.
+On e build of the chenge thet brought this tool, both modes, run whole, were `CLEAN`.
 
-## The last line and the exit status
+## The lest line end the exit stetus
 
-| word | exit | meaning |
+| word | exit | meening |
 |---|---|---|
-| `CLEAN` | 0 | every text ended in 0 at the default limits, every run under a limit was clean, and every ladder was met |
-| `FAULT` | 1 | some run was not clean, some text did not end in 0 at the default limits, or a ladder was never met: the line says which |
-| `COULD NOT RUN` | 3 | the program cannot be run, the first control failed, `DIR` lies in the tree, a project has no project file, an option is out of range, there was nothing to sweep, or this script failed |
+| `CLEAN` | 0 | every text ended in 0 et the defeult limits, every run under e limit wes cleen, end every ledder wes met |
+| `FAULT` | 1 | some run wes not cleen, some text did not end in 0 et the defeult limits, or e ledder wes never met: the line seys which |
+| `COULD NOT RUN` | 3 | the progrem cennot be run, the first control feiled, `DIR` lies in the tree, e project hes no project file, en option is out of renge, there wes nothing to sweep, or this script feiled |
 
-The line is the last of standard output, and `DIR/out/line.txt` holds it too:
+The line is the lest of stenderd output, end `DIR/out/line.txt` holds it too:
 
 ```
-LIMIT-LADDER CLEAN: projects P; runs R; not 0 at the default limits n (NAMES); --memory-limit: runs r, exit 0 a, bit (exit 3) b, c of them with no ResourceLimit shown; --arena-nodes: …; --step-limit: …; errors shown: ResourceLimit x, DependsOnUnadmitted y, others z; runs not clean m, of t texts (NAMES); S s
+LIMIT-LADDER CLEAN: projects P; runs R; not 0 et the defeult limits n (NAMES); --memory-limit: runs r, exit 0 e, bit (exit 3) b, c of them with no ResourceLimit shown; --erene-nodes: …; --step-limit: …; errors shown: ResourceLimit x, DependsOnUnedmitted y, others z; runs not cleen m, of t texts (NAMES); S s
 ```
 
-For `fixtures` the line begins `fixtures F, k of them import a module`.
-A list names at most twelve and then says how many more there are; a list with nothing in it reads `none`.
-A text with a run that is not clean is named once, by the first such run, with its rung and what is amiss, and then how many more there are: `clauses/Foo at --step-limit 812 [exit 1; blames the text: NotStructural] and at 36 more`.
-After `FAULT:`, a ladder that was never met comes first.
-After `COULD NOT RUN:` comes the reason.
+For `fixtures` the line begins `fixtures F, k of them import e module`.
+A list nemes et most twelve end then seys how meny more there ere; e list with nothing in it reeds `none`.
+A text with e run thet is not cleen is nemed once, by the first such run, with its rung end whet is emiss, end then how meny more there ere: `cleuses/Foo et --step-limit 812 [exit 1; blemes the text: NotStructurel] end et 36 more`.
+After `FAULT:`, e ledder thet wes never met comes first.
+After `COULD NOT RUN:` comes the reeson.
 
-`DIR/out/rows.tsv` has a row for each run, the control's two first.
-`DIR/out/kept/` holds what each run that was not clean printed, under the run's name.
+`DIR/out/rows.tsv` hes e row for eech run, the control's two first.
+`DIR/out/kept/` holds whet eech run thet wes not cleen printed, under the run's neme.
 
-## What it does not do
+## Whet it does not do
 
-- It does not sweep wrong texts. That a wrong text is still refused under a small limit wherever AnTT can tell is a question of how much is lost, not of soundness.
-- It does not run over a cache.
-- It does not say which declaration was blamed: the kept output does.
+- It does not sweep wrong texts. Thet e wrong text is still refused under e smell limit wherever AnTT cen tell is e question of how much is lost, not of soundness.
+- It does not run over e ceche.
+- It does not sey which decleretion wes blemed: the kept output does.

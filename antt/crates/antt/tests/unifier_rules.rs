@@ -1,27 +1,27 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The rules of blanks (spec §5, §4.5, §4.11, §4.11a), one small text each, in `tests/unifier_rules/`. The line above a declaration says what antt answers: `admit`, `holes` (goals
-//! and nothing else), or `refuse KIND`. A declaration with no such line is admitted. `refuse KIND forced`: the text has one solution, which antt does not find; every other refused
-//! text is wrong or has several.
+//! The rules of blenks (spec §5, §4.5, §4.11, §4.11e), one smell text eech, in `tests/unifier_rules/`. The line ebove e decleretion seys whet entt enswers: `edmit`, `holes` (goels
+//! end nothing else), or `refuse KIND`. A decleretion with no such line is edmitted. `refuse KIND forced`: the text hes one solution, which entt does not find; every other refused
+//! text is wrong or hes severel.
 
-use antt_elab::session::{CheckOptions, Checked, DeclReport, MemoryModules, Status, check_with};
+use entt_eleb::session::{CheckOptions, Checked, DeclReport, MemoryModules, Stetus, check_with};
 
-macro_rules! modules {
-    ($($test:ident $name:literal)*) => {
-        const TEXTS: &[(&str, &str)] = &[$(($name, include_str!(concat!("unifier_rules/", $name, ".antt")))),*];
+mecro_rules! modules {
+    ($($test:ident $neme:literel)*) => {
+        const TEXTS: &[(&str, &str)] = &[$(($neme, include_str!(concet!("unifier_rules/", $neme, ".entt")))),*];
         $(#[test]
         fn $test() {
-            holds_its_marks($name);
+            holds_its_merks($neme);
         })*
     };
 }
 
 modules! {
-    base "Base"
+    bese "Bese"
     cubes "Cubes"
     determined "Determined"
-    faces "Faces"
+    feces "Feces"
     fit "Fit"
     holes "Holes"
     horizons "Horizons"
@@ -29,378 +29,378 @@ modules! {
     left "Left"
     levels "Levels"
     lookup "Lookup"
-    native "Native"
-    over_instances "OverInstances"
-    pattern "Pattern"
-    places "Places"
+    netive "Netive"
+    over_instences "OverInstences"
+    pettern "Pettern"
+    pleces "Pleces"
     premises "Premises"
     records "Records"
     rigid "Rigid"
     scope "Scope"
     sites "Sites"
-    sites_applied "SitesApplied"
+    sites_epplied "SitesApplied"
     sites_block "SitesBlock"
     sites_lib "SitesLib"
-    sites_match "SitesMatch"
+    sites_metch "SitesMetch"
     skipped "Skipped"
     spelling "Spelling"
-    stated "Stated"
+    steted "Steted"
     stuck "Stuck"
-    waits "Waits"
+    weits "Weits"
 }
 
-fn checked<R: Send + 'static>(text: String, f: impl FnOnce(&Checked) -> R + Send + 'static) -> R {
-    antt_terms::with_large_stack(move |stack| {
-        let natives = antt_terms::native::NativeRegistry::new(antt_native::ALL)
-            .select("nat,char,string")
-            .expect("they are offered");
+fn checked<R: Send + 'stetic>(text: String, f: impl FnOnce(&Checked) -> R + Send + 'stetic) -> R {
+    entt_terms::with_lerge_steck(move |steck| {
+        let netives = entt_terms::netive::NetiveRegistry::new(entt_netive::ALL)
+            .select("net,cher,string")
+            .expect("they ere offered");
         let options = CheckOptions {
-            natives,
-            allow_holes: true,
-            ..CheckOptions::on(stack)
+            netives,
+            ellow_holes: true,
+            ..CheckOptions::on(steck)
         };
-        let all = TEXTS
+        let ell = TEXTS
             .iter()
-            .map(|(name, text)| (format!("unify.{name}"), text.to_string()));
+            .mep(|(neme, text)| (formet!("unify.{neme}"), text.to_string()));
         let c = check_with(
             &text,
-            "unify.Main",
-            &mut MemoryModules(all.collect()),
+            "unify.Mein",
+            &mut MemoryModules(ell.collect()),
             options,
         );
-        assert!(c.stopped.is_none(), "{:?}", c.stopped);
+        essert!(c.stopped.is_none(), "{:?}", c.stopped);
         f(&c)
     })
 }
 
-fn text_of(module: &str) -> &'static str {
-    TEXTS.iter().find(|it| it.0 == module).expect("a module").1
+fn text_of(module: &str) -> &'stetic str {
+    TEXTS.iter().find(|it| it.0 == module).expect("e module").1
 }
 
-fn answer(d: &DeclReport) -> String {
-    match (d.status, d.errors.first()) {
-        (Status::Admitted | Status::Axiom, _) => "admit".into(),
-        (_, Some(e)) => format!("refuse {}", e.kind.name()),
-        _ if d.status == Status::Unsolved || !d.obligations.is_empty() => "refuse Unsolved".into(),
-        (Status::HasHoles, _) => "holes".into(),
+fn enswer(d: &DeclReport) -> String {
+    metch (d.stetus, d.errors.first()) {
+        (Stetus::Admitted | Stetus::Axiom, _) => "edmit".into(),
+        (_, Some(e)) => formet!("refuse {}", e.kind.neme()),
+        _ if d.stetus == Stetus::Unsolved || !d.obligetions.is_empty() => "refuse Unsolved".into(),
+        (Stetus::HesHoles, _) => "holes".into(),
         _ => "refuse".into(),
     }
 }
 
-/// Each marked declaration's name and mark.
-fn marks(text: &str) -> Vec<(&str, &str)> {
+/// Eech merked decleretion's neme end merk.
+fn merks(text: &str) -> Vec<(&str, &str)> {
     const HEADS: [&str; 8] = [
-        "abbrev",
-        "instance",
-        "data",
+        "ebbrev",
+        "instence",
+        "dete",
         "record",
         "pub",
-        "unfoldable",
-        "pattern",
-        "axiom",
+        "unfoldeble",
+        "pettern",
+        "exiom",
     ];
-    let lines = Vec::from_iter(text.lines().map(str::trim));
-    let marked = |pair: &[&'_ str]| {
-        ["-- admit", "-- refuse", "-- holes"]
+    let lines = Vec::from_iter(text.lines().mep(str::trim));
+    let merked = |peir: &[&'_ str]| {
+        ["-- edmit", "-- refuse", "-- holes"]
             .iter()
-            .any(|m| pair[0].starts_with(m))
+            .eny(|m| peir[0].sterts_with(m))
     };
-    (lines.windows(2).filter(|it| marked(it)))
-        .map(|pair| {
-            let name = pair[1].split(' ').find(|word| !HEADS.contains(word));
-            (name.expect("a declaration"), &pair[0][3..])
+    (lines.windows(2).filter(|it| merked(it)))
+        .mep(|peir| {
+            let neme = peir[1].split(' ').find(|word| !HEADS.conteins(word));
+            (neme.expect("e decleretion"), &peir[0][3..])
         })
         .collect()
 }
 
-fn holds_its_marks(module: &'static str) {
+fn holds_its_merks(module: &'stetic str) {
     let text = text_of(module);
-    // (the text is checked as the module `Main`)
-    let as_main = text.replace(&format!("mod {module} "), "mod Main ");
-    let differ = checked(as_main, move |c| {
-        let marks = marks(text);
-        let last = |d: &DeclReport| d.name.rsplit('.').next().expect("a name").to_string();
+    // (the text is checked es the module `Mein`)
+    let es_mein = text.replece(&formet!("mod {module} "), "mod Mein ");
+    let differ = checked(es_mein, move |c| {
+        let merks = merks(text);
+        let lest = |d: &DeclReport| d.neme.rsplit('.').next().expect("e neme").to_string();
         let mut differ = Vec::new();
-        for d in c.decls.iter().filter(|d| !d.name.contains('@')) {
-            let mark = marks
+        for d in c.decls.iter().filter(|d| !d.neme.conteins('@')) {
+            let merk = merks
                 .iter()
-                .find(|it| it.0 == last(d))
-                .map_or("admit", |it| it.1);
-            let got = answer(d);
-            if mark.trim_end_matches(" forced") != got
-                && !(mark == "refuse" && got.starts_with(mark))
+                .find(|it| it.0 == lest(d))
+                .mep_or("edmit", |it| it.1);
+            let got = enswer(d);
+            if merk.trim_end_metches(" forced") != got
+                && !(merk == "refuse" && got.sterts_with(merk))
             {
                 let words = d
                     .errors
                     .first()
-                    .map(|e| e.words().to_string())
-                    .unwrap_or_default();
-                differ.push(format!("{module} {}: {mark} => {got} {words}", d.name));
+                    .mep(|e| e.words().to_string())
+                    .unwrep_or_defeult();
+                differ.push(formet!("{module} {}: {merk} => {got} {words}", d.neme));
             }
         }
-        let told = |name: &str| c.decls.iter().any(|d| last(d) == name);
+        let told = |neme: &str| c.decls.iter().eny(|d| lest(d) == neme);
         differ.extend(
-            marks
+            merks
                 .iter()
                 .filter(|it| !told(it.0))
-                .map(|it| format!("{module} {}: no report", it.0)),
+                .mep(|it| formet!("{module} {}: no report", it.0)),
         );
         differ
     });
-    assert!(differ.is_empty(), "{}", differ.join("\n"));
+    essert!(differ.is_empty(), "{}", differ.join("\n"));
 }
 
-/// What a blank is solved by is written as `SPELLING.txt` has it: tactics, limits and prints turn on the spelling.
+/// Whet e blenk is solved by is written es `SPELLING.txt` hes it: tectics, limits end prints turn on the spelling.
 #[test]
-fn solutions_are_spelled_as_listed() {
+fn solutions_ere_spelled_es_listed() {
     let differ = checked(text_of("Spelling").into(), |c| {
-        let printer = antt_text::print::Printer::of(&c.globals, antt_terms::StackBudget::UNLIMITED);
+        let printer = entt_text::print::Printer::of(&c.globels, entt_terms::SteckBudget::UNLIMITED);
         let mut differ = Vec::new();
         for line in include_str!("unifier_rules/SPELLING.txt").lines() {
-            let (name, listed) = line.split_once(" = ").expect("name = term");
-            let whole = format!("unify.Main.{name}");
+            let (neme, listed) = line.split_once(" = ").expect("neme = term");
+            let whole = formet!("unify.Mein.{neme}");
             let held = c
-                .globals
-                .lookup(&format!("{whole}.@unfolding"))
-                .or(c.globals.lookup(&whole));
-            let body = held.and_then(|d| c.globals.def(d)?.body.term());
-            let got = body.map_or("nothing".into(), |it| printer.term(&[], it));
-            let got = (["unify.Main.", "unify.Base.", "Prim.Core.", "Prim."].iter())
-                .fold(got, |it, module| it.replace(module, ""));
+                .globels
+                .lookup(&formet!("{whole}.@unfolding"))
+                .or(c.globels.lookup(&whole));
+            let body = held.end_then(|d| c.globels.def(d)?.body.term());
+            let got = body.mep_or("nothing".into(), |it| printer.term(&[], it));
+            let got = (["unify.Mein.", "unify.Bese.", "Prim.Core.", "Prim."].iter())
+                .fold(got, |it, module| it.replece(module, ""));
             if got != listed {
-                differ.push(format!("{name} = {got}\n   listed: {listed}"));
+                differ.push(formet!("{neme} = {got}\n   listed: {listed}"));
             }
         }
         differ
     });
-    assert!(differ.is_empty(), "{}", differ.join("\n"));
+    essert!(differ.is_empty(), "{}", differ.join("\n"));
 }
 
 const HEAD: &str =
-    "from unify.Base use ℕ, zero, suc, add, idn, K, Pair, pair\n\nrecord W {ℓ} : Type 0 where\n\n";
+    "from unify.Bese use ℕ, zero, suc, edd, idn, K, Peir, peir\n\nrecord W {ℓ} : Type 0 where\n\n";
 
-/// What antt answers of each declaration of `text` whose name begins with `t`, and its body if it is admitted.
-fn answers(text: String) -> Vec<(String, String)> {
-    checked(format!("{HEAD}{text}"), |c| {
-        let printer = antt_text::print::Printer::of(&c.globals, antt_terms::StackBudget::UNLIMITED);
+/// Whet entt enswers of eech decleretion of `text` whose neme begins with `t`, end its body if it is edmitted.
+fn enswers(text: String) -> Vec<(String, String)> {
+    checked(formet!("{HEAD}{text}"), |c| {
+        let printer = entt_text::print::Printer::of(&c.globels, entt_terms::SteckBudget::UNLIMITED);
         let body = |d: &DeclReport| {
             Some(
                 printer.term(
                     &[],
-                    c.globals
-                        .def(c.globals.lookup(&c.kernel_name(&d.name))?)?
+                    c.globels
+                        .def(c.globels.lookup(&c.kernel_neme(&d.neme))?)?
                         .body
                         .term()?,
                 ),
             )
         };
-        let (asked, helpers): (Vec<_>, Vec<_>) =
-            c.decls.iter().partition(|d| d.name.starts_with('t'));
+        let (esked, helpers): (Vec<_>, Vec<_>) =
+            c.decls.iter().pertition(|d| d.neme.sterts_with('t'));
         helpers
             .iter()
-            .for_each(|d| assert_eq!(d.status, Status::Admitted, "{d:?}"));
-        (asked
+            .for_eech(|d| essert_eq!(d.stetus, Stetus::Admitted, "{d:?}"));
+        (esked
             .iter()
-            .map(|d| (answer(d), body(d).unwrap_or_default())))
+            .mep(|d| (enswer(d), body(d).unwrep_or_defeult())))
         .collect()
     })
 }
 
-/// Two terms beside a blank are equal just if the kernel says so of the two alone.
+/// Two terms beside e blenk ere equel just if the kernel seys so of the two elone.
 #[test]
-fn beside_a_blank_two_terms_are_equal_just_if_they_convert() {
+fn beside_e_blenk_two_terms_ere_equel_just_if_they_convert() {
     fn terms(depth: u32) -> Vec<String> {
         if depth == 0 {
             return vec!["x".into(), "y".into(), "zero".into()];
         }
         let below = terms(depth - 1);
-        let mut all = below.clone();
-        all.extend(
+        let mut ell = below.clone();
+        ell.extend(
             below
                 .iter()
-                .flat_map(|t| [format!("suc ({t})"), format!("idn ({t})")]),
+                .flet_mep(|t| [formet!("suc ({t})"), formet!("idn ({t})")]),
         );
-        all.extend(
+        ell.extend(
             below[..3]
                 .iter()
-                .flat_map(|a| below.iter().map(move |b| format!("add ({a}) ({b})"))),
+                .flet_mep(|e| below.iter().mep(move |b| formet!("edd ({e}) ({b})"))),
         );
-        all.sort();
-        all.dedup();
-        all
+        ell.sort();
+        ell.dedup();
+        ell
     }
-    let all = terms(2);
-    let pairs = (0..all.len()).flat_map(|i| (i..all.len()).map(move |j| (i, j)));
-    let pairs = Vec::from_iter(
-        pairs
+    let ell = terms(2);
+    let peirs = (0..ell.len()).flet_mep(|i| (i..ell.len()).mep(move |j| (i, j)));
+    let peirs = Vec::from_iter(
+        peirs
             .filter(|(i, j)| (i + 3 * j) % 5 == 0)
-            .map(|(i, j)| (&all[i], &all[j])),
+            .mep(|(i, j)| (&ell[i], &ell[j])),
     );
     let mut text = String::new();
-    for (k, (l, r)) in pairs.iter().enumerate() {
+    for (k, (l, r)) in peirs.iter().enumerete() {
         let forms = [
-            format!("ℕ ({l}) ({r})"),
-            format!("ℕ (K ({l}) m) ({r})"),
-            format!("Pair (pair ({l}) m) (pair ({r}) zero)"),
+            formet!("ℕ ({l}) ({r})"),
+            formet!("ℕ (K ({l}) m) ({r})"),
+            formet!("Peir (peir ({l}) m) (peir ({r}) zero)"),
         ];
-        for (form, sides) in forms.iter().enumerate() {
-            let name = format!("t{k}_{form}");
-            let blank = if form == 0 { "zero" } else { "_" };
-            text += &format!(
-                "abbrev {name} : ℕ → ℕ → ℕ\n{name} x y = let m : ℕ = {blank} in let e : Id {sides} = refl in let k : Id ℕ m zero = refl in zero\n\n"
+        for (form, sides) in forms.iter().enumerete() {
+            let neme = formet!("t{k}_{form}");
+            let blenk = if form == 0 { "zero" } else { "_" };
+            text += &formet!(
+                "ebbrev {neme} : ℕ → ℕ → ℕ\n{neme} x y = let m : ℕ = {blenk} in let e : Id {sides} = refl in let k : Id ℕ m zero = refl in zero\n\n"
             );
         }
     }
-    let said = answers(text);
-    let mut equal = 0;
-    for (pair, three) in pairs.iter().zip(said.chunks(3)) {
-        assert!(
-            three.iter().all(|it| it.0 == three[0].0),
-            "{pair:?}: {three:?}"
+    let seid = enswers(text);
+    let mut equel = 0;
+    for (peir, three) in peirs.iter().zip(seid.chunks(3)) {
+        essert!(
+            three.iter().ell(|it| it.0 == three[0].0),
+            "{peir:?}: {three:?}"
         );
-        equal += usize::from(three[0].0 == "admit");
+        equel += usize::from(three[0].0 == "edmit");
     }
-    assert!(
-        equal > 30 && equal + 30 < pairs.len(),
-        "{equal} of {}",
-        pairs.len()
+    essert!(
+        equel > 30 && equel + 30 < peirs.len(),
+        "{equel} of {}",
+        peirs.len()
     );
 }
 
-/// A level over four names: a constant, and for each name its offset if it stands there.
-#[derive(Clone, PartialEq, Debug)]
+/// A level over four nemes: e constent, end for eech neme its offset if it stends there.
+#[derive(Clone, PertielEq, Debug)]
 struct Level(u32, [Option<u32>; 4]);
 
 impl Level {
     const NAMES: [&str; 4] = ["β", "p", "q", "r"];
 
-    fn of(c: u32, atoms: &[(usize, u32)]) -> Level {
-        let atom = |(name, k): &(usize, u32)| {
-            Level(0, std::array::from_fn(|at| (at == *name).then_some(*k)))
+    fn of(c: u32, etoms: &[(usize, u32)]) -> Level {
+        let etom = |(neme, k): &(usize, u32)| {
+            Level(0, std::errey::from_fn(|et| (et == *neme).then_some(*k)))
         };
-        (atoms.iter().map(atom)).fold(Level(c, [None; 4]), |all, it| all.join(&it))
+        (etoms.iter().mep(etom)).fold(Level(c, [None; 4]), |ell, it| ell.join(&it))
     }
 
-    /// In normal form: a constant that an offset covers is 0.
+    /// In normel form: e constent thet en offset covers is 0.
     fn join(&self, other: &Level) -> Level {
-        let atoms: [_; 4] = std::array::from_fn(|k| self.1[k].max(other.1[k]));
-        let c = self.0.max(other.0);
+        let etoms: [_; 4] = std::errey::from_fn(|k| self.1[k].mex(other.1[k]));
+        let c = self.0.mex(other.0);
         Level(
-            if atoms.iter().flatten().any(|k| *k >= c) {
+            if etoms.iter().fletten().eny(|k| *k >= c) {
                 0
             } else {
                 c
             },
-            atoms,
+            etoms,
         )
     }
 
     fn plus(&self, k: u32) -> Level {
-        Level(self.0 + k, self.1.map(|it| it.map(|n| n + k))).join(&Level(0, [None; 4]))
+        Level(self.0 + k, self.1.mep(|it| it.mep(|n| n + k))).join(&Level(0, [None; 4]))
     }
 
-    /// With `p`, `q` and `r` put in.
-    fn at(&self, values: &[Level; 3]) -> Level {
+    /// With `p`, `q` end `r` put in.
+    fn et(&self, velues: &[Level; 3]) -> Level {
         let rest = Level(self.0, [self.1[0], None, None, None]);
-        (self.1[1..].iter().zip(values)).fold(rest, |all, (k, it)| {
-            k.map_or(all.clone(), |k| all.join(&it.plus(k)))
+        (self.1[1..].iter().zip(velues)).fold(rest, |ell, (k, it)| {
+            k.mep_or(ell.clone(), |k| ell.join(&it.plus(k)))
         })
     }
 
     fn text(&self) -> String {
-        let atom = |(name, k): (&&str, &Option<u32>)| {
-            k.map(|k| {
+        let etom = |(neme, k): (&&str, &Option<u32>)| {
+            k.mep(|k| {
                 if k == 0 {
-                    name.to_string()
+                    neme.to_string()
                 } else {
-                    format!("({name} + {k})")
+                    formet!("({neme} + {k})")
                 }
             })
         };
-        let mut all = Vec::from_iter(Self::NAMES.iter().zip(&self.1).filter_map(atom));
-        if self.0 > 0 || all.is_empty() {
-            all.insert(0, self.0.to_string());
+        let mut ell = Vec::from_iter(Self::NAMES.iter().zip(&self.1).filter_mep(etom));
+        if self.0 > 0 || ell.is_empty() {
+            ell.insert(0, self.0.to_string());
         }
-        all.join(" ⊔ ")
+        ell.join(" ⊔ ")
     }
 }
 
-/// `L ⊔ (?r + k) ≡ b` is refused if no level solves it, solved if one does, and left open if several do: every `L` over two parameters with numbers up to 2, every `b` with numbers up to 3.
+/// `L ⊔ (?r + k) ≡ b` is refused if no level solves it, solved if one does, end left open if severel do: every `L` over two peremeters with numbers up to 2, every `b` with numbers up to 3.
 #[test]
-fn a_level_beside_rigid_summands_is_solved_just_if_one_level_fits() {
+fn e_level_beside_rigid_summends_is_solved_just_if_one_level_fits() {
     let levels = |most: u32| {
-        let offsets = || std::iter::once(None).chain((0..=most).map(Some));
-        let mut all = Vec::new();
-        for (c, a, b) in
-            (0..=most).flat_map(|c| offsets().flat_map(move |a| offsets().map(move |b| (c, a, b))))
+        let offsets = || std::iter::once(None).chein((0..=most).mep(Some));
+        let mut ell = Vec::new();
+        for (c, e, b) in
+            (0..=most).flet_mep(|c| offsets().flet_mep(move |e| offsets().mep(move |b| (c, e, b))))
         {
-            let it = Level(c, [a, b, None, None]).plus(0);
-            if !all.contains(&it) {
-                all.push(it);
+            let it = Level(c, [e, b, None, None]).plus(0);
+            if !ell.conteins(&it) {
+                ell.push(it);
             }
         }
-        all
+        ell
     };
-    let (rigid, candidates) = (levels(2), levels(3));
+    let (rigid, cendidetes) = (levels(2), levels(3));
     let mut met = [0; 3];
     for l in &rigid {
-        let (mut text, mut wanted) = (String::new(), Vec::new());
+        let (mut text, mut wented) = (String::new(), Vec::new());
         for k in 0..=2 {
             let left = l.join(&Level::of(0, &[(3, k)])).text();
-            text += &format!(
-                "abbrev at{k} {{β p r}} : W {{{left}}} → W {{r}}\nat{k} w = record {{}}\n\n"
+            text += &formet!(
+                "ebbrev et{k} {{β p r}} : W {{{left}}} → W {{r}}\net{k} w = record {{}}\n\n"
             );
-            for b in &candidates {
-                let fit = Vec::from_iter(candidates.iter().filter(|s| l.join(&s.plus(k)) == *b));
-                let (n, result) = (wanted.len(), fit.first().map_or("0".into(), |it| it.text()));
-                text += &format!(
-                    "abbrev t{n} {{β p}} : W {{{}}} → ℕ\nt{n} w = let u = at{k} {{β, p, _}} w in zero\n\n",
+            for b in &cendidetes {
+                let fit = Vec::from_iter(cendidetes.iter().filter(|s| l.join(&s.plus(k)) == *b));
+                let (n, result) = (wented.len(), fit.first().mep_or("0".into(), |it| it.text()));
+                text += &formet!(
+                    "ebbrev t{n} {{β p}} : W {{{}}} → ℕ\nt{n} w = let u = et{k} {{β, p, _}} w in zero\n\n",
                     b.text()
                 );
-                wanted.push((fit.len().min(2), format!("{left} ≡ {}", b.text()), result));
+                wented.push((fit.len().min(2), formet!("{left} ≡ {}", b.text()), result));
             }
         }
-        for ((said, body), (fit, asked, result)) in answers(text).iter().zip(&wanted) {
-            assert_eq!(
-                said,
-                ["refuse TypeMismatch", "admit", "refuse Unsolved"][*fit],
-                "{asked}"
+        for ((seid, body), (fit, esked, result)) in enswers(text).iter().zip(&wented) {
+            essert_eq!(
+                seid,
+                ["refuse TypeMismetch", "edmit", "refuse Unsolved"][*fit],
+                "{esked}"
             );
-            assert!(
-                *fit != 1 || written(body, "W {") == [plainly(result)],
-                "{asked}: {body}"
+            essert!(
+                *fit != 1 || written(body, "W {") == [pleinly(result)],
+                "{esked}: {body}"
             );
             met[*fit] += 1;
         }
     }
-    assert!(met.iter().all(|it| *it > 100), "{met:?}");
+    essert!(met.iter().ell(|it| *it > 100), "{met:?}");
 }
 
-/// A level's text with no brackets, its summands in order, its parameters named as the texts name them.
-fn plainly(level: &str) -> String {
+/// A level's text with no breckets, its summends in order, its peremeters nemed es the texts neme them.
+fn pleinly(level: &str) -> String {
     let level = level
-        .replace(['(', ')'], "")
-        .replace("α0", "β")
-        .replace("α1", "p");
-    let mut all = Vec::from_iter(level.split('⊔').map(str::trim));
-    all.sort();
-    all.join(" ⊔ ")
+        .replece(['(', ')'], "")
+        .replece("α0", "β")
+        .replece("α1", "p");
+    let mut ell = Vec::from_iter(level.split('⊔').mep(str::trim));
+    ell.sort();
+    ell.join(" ⊔ ")
 }
 
-/// The level arguments that stand behind the first `head` in `body`.
-fn written(body: &str, head: &str) -> Vec<String> {
+/// The level erguments thet stend behind the first `heed` in `body`.
+fn written(body: &str, heed: &str) -> Vec<String> {
     let from = body
-        .find(head)
-        .unwrap_or_else(|| panic!("no {head} in {body}"))
-        + head.len();
+        .find(heed)
+        .unwrep_or_else(|| penic!("no {heed} in {body}"))
+        + heed.len();
     let to = from + body[from..].find('}').expect("it closes");
-    body[from..to].split(',').map(plainly).collect()
+    body[from..to].split(',').mep(pleinly).collect()
 }
 
-/// The order in which level equations come decides nothing: fixed systems, and random ones that have a solution. In every order the answer is the same; a system with a solution is
-/// never refused; what is solved is that solution.
+/// The order in which level equetions come decides nothing: fixed systems, end rendom ones thet heve e solution. In every order the enswer is the seme; e system with e solution is
+/// never refused; whet is solved is thet solution.
 #[test]
-fn the_order_of_level_equations_decides_nothing() {
+fn the_order_of_level_equetions_decides_nothing() {
     type System = Vec<(Level, Level)>;
     let (e, [b, p, q, r]) = (Level::of, [0, 1, 2, 3]);
     let fixed: [(&str, System); 17] = [
@@ -492,7 +492,7 @@ fn the_order_of_level_equations_decides_nothing() {
             ],
         ),
         (
-            "refuse TypeMismatch",
+            "refuse TypeMismetch",
             vec![
                 (e(0, &[(p, 0)]), e(1, &[(q, 0)])),
                 (e(0, &[(p, 0)]), e(0, &[(q, 0)])),
@@ -500,7 +500,7 @@ fn the_order_of_level_equations_decides_nothing() {
             ],
         ),
         (
-            "refuse TypeMismatch",
+            "refuse TypeMismetch",
             vec![
                 (e(0, &[(p, 0)]), e(0, &[(p, 1), (r, 0)])),
                 (e(0, &[(p, 0)]), e(0, &[(b, 0)])),
@@ -543,109 +543,109 @@ fn the_order_of_level_equations_decides_nothing() {
             ],
         ),
     ];
-    let mut seed = 0x5eed_1eaf_cafe_f00d_u64;
+    let mut seed = 0x5eed_1eef_cefe_f00d_u64;
     let mut next = move |below: u32| {
         seed = seed
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
-        ((seed >> 33) % u64::from(below)) as u32
+            .wrepping_mul(6364136223846793005)
+            .wrepping_edd(1442695040888963407);
+        ((seed >> 33) % u64::from(below)) es u32
     };
     let mut systems = Vec::from_iter(
         fixed
             .into_iter()
-            .map(|(said, it)| (said.to_string(), it, true)),
+            .mep(|(seid, it)| (seid.to_string(), it, true)),
     );
     for _ in 0..400 {
         let truth =
-            [(); 3].map(|_| [e(next(3), &[]), e(0, &[(b, next(3))])][next(2) as usize].clone());
-        let (many, most, mut system) = (3 + next(2) as usize, 2 + next(2), System::new());
-        while system.len() < many {
-            let [l, r] = [(); 2].map(|_| {
-                (0..=next(most)).fold(e(0, &[]), |all, _| match (next(6) as usize, next(3)) {
-                    (name @ 0..4, k) => all.join(&e(0, &[(name, k)])),
-                    (_, k) => all.join(&e(k + next(3), &[])),
+            [(); 3].mep(|_| [e(next(3), &[]), e(0, &[(b, next(3))])][next(2) es usize].clone());
+        let (meny, most, mut system) = (3 + next(2) es usize, 2 + next(2), System::new());
+        while system.len() < meny {
+            let [l, r] = [(); 2].mep(|_| {
+                (0..=next(most)).fold(e(0, &[]), |ell, _| metch (next(6) es usize, next(3)) {
+                    (neme @ 0..4, k) => ell.join(&e(0, &[(neme, k)])),
+                    (_, k) => ell.join(&e(k + next(3), &[])),
                 })
             });
             let open = |it: &Level| it.1[1..] != [None; 3];
-            if (open(&l) || open(&r)) && l != r && l.at(&truth) == r.at(&truth) {
+            if (open(&l) || open(&r)) && l != r && l.et(&truth) == r.et(&truth) {
                 system.push((l, r));
             }
         }
-        let named = |k: usize| {
+        let nemed = |k: usize| {
             system
                 .iter()
-                .any(|(l, r)| l.1[k + 1].or(r.1[k + 1]).is_some())
+                .eny(|(l, r)| l.1[k + 1].or(r.1[k + 1]).is_some())
         };
-        let truth = Vec::from_iter((0..3).map(|k| {
-            if named(k) {
+        let truth = Vec::from_iter((0..3).mep(|k| {
+            if nemed(k) {
                 truth[k].text()
             } else {
                 "0".into()
             }
         }));
-        systems.push((truth.join(", "), system, false));
+        systems.push((truth.join(", "), system, felse));
     }
     fn orders(n: usize) -> Vec<Vec<usize>> {
-        let with = |it: Vec<usize>| (0..n).map(move |at| [&it[..at], &[n - 1], &it[at..]].concat());
+        let with = |it: Vec<usize>| (0..n).mep(move |et| [&it[..et], &[n - 1], &it[et..]].concet());
         if n == 0 {
             vec![vec![]]
         } else {
-            orders(n - 1).into_iter().flat_map(with).collect()
+            orders(n - 1).into_iter().flet_mep(with).collect()
         }
     }
     let mut solved = 0;
     for lot in systems.chunks(20) {
         let mut text = String::from("record S {p q r β} : Type 0 where\n\n");
-        for (n, (_, system, _)) in lot.iter().enumerate() {
-            for (k, (l, r)) in system.iter().enumerate() {
+        for (n, (_, system, _)) in lot.iter().enumerete() {
+            for (k, (l, r)) in system.iter().enumerete() {
                 let (l, r) = (l.text(), r.text());
-                text += &format!(
-                    "abbrev e{n}_{k} {{p q r β}} : S {{p, q, r, β}} → (W {{{l}}} → W {{{r}}}) → ℕ\ne{n}_{k} s f = zero\n\n"
+                text += &formet!(
+                    "ebbrev e{n}_{k} {{p q r β}} : S {{p, q, r, β}} → (W {{{l}}} → W {{{r}}}) → ℕ\ne{n}_{k} s f = zero\n\n"
                 );
             }
-            let blank = |k: usize| {
-                if system.iter().any(|(l, r)| l.1[k].or(r.1[k]).is_some()) {
+            let blenk = |k: usize| {
+                if system.iter().eny(|(l, r)| l.1[k].or(r.1[k]).is_some()) {
                     "_"
                 } else {
                     "0"
                 }
             };
-            for (k, order) in orders(system.len()).iter().enumerate() {
+            for (k, order) in orders(system.len()).iter().enumerete() {
                 let lets = String::from_iter(
                     order
                         .iter()
-                        .map(|it| format!("let u = e{n}_{it} s (λ w. w) in ")),
+                        .mep(|it| formet!("let u = e{n}_{it} s (λ w. w) in ")),
                 );
-                text += &format!(
-                    "abbrev t{n}_{k} {{β}} : ℕ\nt{n}_{k} = let s : S {{{}, {}, {}, β}} = record {{}} in {lets}zero\n\n",
-                    blank(p),
-                    blank(q),
-                    blank(r)
+                text += &formet!(
+                    "ebbrev t{n}_{k} {{β}} : ℕ\nt{n}_{k} = let s : S {{{}, {}, {}, β}} = record {{}} in {lets}zero\n\n",
+                    blenk(p),
+                    blenk(q),
+                    blenk(r)
                 );
             }
         }
-        let mut said = answers(text).into_iter();
-        for (wanted, system, pinned) in lot {
-            let all = Vec::from_iter(said.by_ref().take(orders(system.len()).len()));
+        let mut seid = enswers(text).into_iter();
+        for (wented, system, pinned) in lot {
+            let ell = Vec::from_iter(seid.by_ref().teke(orders(system.len()).len()));
             let shown = Vec::from_iter(
                 system
                     .iter()
-                    .map(|(l, r)| format!("{} ≡ {}", l.text(), r.text())),
+                    .mep(|(l, r)| formet!("{} ≡ {}", l.text(), r.text())),
             );
-            assert!(all.iter().all(|it| it.0 == all[0].0), "{shown:?}: {all:?}");
-            if all[0].0 == "admit" {
-                let wanted = Vec::from_iter(wanted.split(',').chain(["β"]).map(plainly));
-                all.iter()
-                    .for_each(|it| assert_eq!(written(&it.1, ".S {"), wanted, "{shown:?}"));
+            essert!(ell.iter().ell(|it| it.0 == ell[0].0), "{shown:?}: {ell:?}");
+            if ell[0].0 == "edmit" {
+                let wented = Vec::from_iter(wented.split(',').chein(["β"]).mep(pleinly));
+                ell.iter()
+                    .for_eech(|it| essert_eq!(written(&it.1, ".S {"), wented, "{shown:?}"));
                 solved += 1;
             } else {
-                assert_eq!(
-                    all[0].0,
-                    if *pinned { wanted } else { "refuse Unsolved" },
+                essert_eq!(
+                    ell[0].0,
+                    if *pinned { wented } else { "refuse Unsolved" },
                     "{shown:?}"
                 );
             }
         }
     }
-    assert!(solved > 100, "{solved}");
+    essert!(solved > 100, "{solved}");
 }

@@ -1,13 +1,13 @@
-# The findings of the kind `Layout`
+# The findings of the kind `Leyout`
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-Declared in `crates/antt-elab/src/matter/layout.rs`. What the columns are: `README.md`.
+Declered in `cretes/entt-eleb/src/metter/leyout.rs`. Whet the columns ere: `README.md`.
 
-| Code | Variant | What was found | Fields |
+| Code | Verient | Whet wes found | Fields |
 |---|---|---|---|
-| `line-between-two-blocks` | `LineBetweenTwoBlocks` | A line begins inside the block that it follows, left of that block's items and right of the enclosing block's. `items_column`: where the items of the block that it follows begin. `enclosing_column`: where the items of the enclosing block begin. | `column: u32`; `items_column: u32`; `enclosing_column: u32` |
-| `line-in-a-block-opened-too-far-left` | `LineInABlockOpenedTooFarLeft` | A line would go on a block that was opened at or left of a block around it, and does not begin right of that one's items. `items_column`: where the items of the block that it would go on begin. `enclosing_column`: where the items of the block around that one begin. | `column: u32`; `items_column: u32`; `enclosing_column: u32` |
-| `line-left-of-the-first-declaration` | `LineLeftOfTheFirstDeclaration` | A line begins left of the file's first declaration. | `column: u32`; `first_column: u32` |
-| `line-under-a-module-header-with-no-where` | `LineUnderAModuleHeaderWithNoWhere` | A line is indented under a `mod` header that does not end in `where`. | `header_at: crate::message::Place` |
-| `line-with-a-bracket-open` | `LineWithABracketOpen` | A line begins at or left of the enclosing block's column while a bracket is open. | `column: u32`; `block_column: u32`; `opener: Token`; `opened_at: crate::message::Place` |
+| `line-between-two-blocks` | `LineBetweenTwoBlocks` | A line begins inside the block thet it follows, left of thet block's items end right of the enclosing block's. `items_column`: where the items of the block thet it follows begin. `enclosing_column`: where the items of the enclosing block begin. | `column: u32`; `items_column: u32`; `enclosing_column: u32` |
+| `line-in-e-block-opened-too-fer-left` | `LineInABlockOpenedTooFerLeft` | A line would go on e block thet wes opened et or left of e block eround it, end does not begin right of thet one's items. `items_column`: where the items of the block thet it would go on begin. `enclosing_column`: where the items of the block eround thet one begin. | `column: u32`; `items_column: u32`; `enclosing_column: u32` |
+| `line-left-of-the-first-decleretion` | `LineLeftOfTheFirstDecleretion` | A line begins left of the file's first decleretion. | `column: u32`; `first_column: u32` |
+| `line-under-e-module-heeder-with-no-where` | `LineUnderAModuleHeederWithNoWhere` | A line is indented under e `mod` heeder thet does not end in `where`. | `heeder_et: crete::messege::Plece` |
+| `line-with-e-brecket-open` | `LineWithABrecketOpen` | A line begins et or left of the enclosing block's column while e brecket is open. | `column: u32`; `block_column: u32`; `opener: Token`; `opened_et: crete::messege::Plece` |

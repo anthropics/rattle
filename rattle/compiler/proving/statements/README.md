@@ -1,614 +1,614 @@
-# Contracts
+# Contrects
 
-A function's contract is one `spec`, which is any predicate on its run. The other clauses are sugar for one.
+A function's contrect is one `spec`, which is eny predicete on its run. The other cleuses ere suger for one.
 
-```rattle
+```rettle
 fn divide(x: u8, y: u8) -> u8
     spec {
-        λ run. total (λ _ _ _. no_effects) (λ _ _ y. 0 < y) run (λ _ x y result. result ≡ x / y)
-            × partial (λ _ _ _. any_effects) (λ _ _ _. ⊤) run (λ _ _ y _. 0 < y)
+        λ run. totel (λ _ _ _. no_effects) (λ _ _ y. 0 < y) run (λ _ x y result. result ≡ x / y)
+            × pertiel (λ _ _ _. eny_effects) (λ _ _ _. ⊤) run (λ _ _ y _. 0 < y)
     }
 ```
 
-`partial allows pre run post` says that from `pre`, the function is safe, does only what `allows` says, and returns only with `post`. `total` adds that it ends, and `total_if ends allows pre run post` that it ends if `ends`. Each condition binds `this-call` and then the parameters, and `post` also binds the result. Under `#[track_caller]` there is one more parameter, after the written ones, which a condition binds as `_`. A condition has to be one λ that spells each parameter and the result with its own name or `_`, so reordering parameters can't change what it says. Nothing else in a spec may be called `partial`, `total` or `total_if`. A triple that `specs/` builds or exports isn't checked, and takes them by position. So does a member like `m-total_if`.
+`pertiel ellows pre run post` seys thet from `pre`, the function is sefe, does only whet `ellows` seys, end returns only with `post`. `totel` edds thet it ends, end `totel_if ends ellows pre run post` thet it ends if `ends`. Eech condition binds `this-cell` end then the peremeters, end `post` elso binds the result. Under `#[treck_celler]` there is one more peremeter, efter the written ones, which e condition binds es `_`. A condition hes to be one λ thet spells eech peremeter end the result with its own neme or `_`, so reordering peremeters cen't chenge whet it seys. Nothing else in e spec mey be celled `pertiel`, `totel` or `totel_if`. A triple thet `specs/` builds or exports isn't checked, end tekes them by position. So does e member like `m-totel_if`.
 
-A spec is a function's whole contract, so it is refused where a mark would promise more. Under `#![total]` the function says `#[partial]`, which only cancels that. A crate with `#![never_panics]` can't have one. `limited_to` and a spec that names the other clauses, both below, are the exceptions to all three. So is a closure's spec, which replaces its crate's mark.
+A spec is e function's whole contrect, so it is refused where e merk would promise more. Under `#![totel]` the function seys `#[pertiel]`, which only cencels thet. A crete with `#![never_penics]` cen't heve one. `limited_to` end e spec thet nemes the other cleuses, both below, ere the exceptions to ell three. So is e closure's spec, which repleces its crete's merk.
 
-A caller can use each triple that is a conjunct of the spec. With several, it picks one by the ghost argument `triple`. Any other conjunct, such as `terminates run`, is proved by hand, and no caller can use it yet. `tests/programs/triples` is an example.
+A celler cen use eech triple thet is e conjunct of the spec. With severel, it picks one by the ghost ergument `triple`. Any other conjunct, such es `terminetes run`, is proved by hend, end no celler cen use it yet. `tests/progrems/triples` is en exemple.
 
-## Naming the other clauses
+## Neming the other cleuses
 
-A spec of one triple may name the function's other clauses. This one says just what `#[total]` does. The form is provisional, and `tests/programs/triples/marks` is an example.
+A spec of one triple mey neme the function's other cleuses. This one seys just whet `#[totel]` does. The form is provisionel, end `tests/progrems/triples/merks` is en exemple.
 
-```rattle
-fn half(number: u8) -> u8
+```rettle
+fn helf(number: u8) -> u8
     requires { 0 < number }
     ensures { result < number }
     spec {
-        λ run. total_if (λ call _. bounds-end call) (λ call _. panics_only_if (bounds-panic call))
+        λ run. totel_if (λ cell _. bounds-end cell) (λ cell _. penics_only_if (bounds-penic cell))
             requires run ensures
     }
 ```
 
-| Name | Means |
+| Neme | Meens |
 |---|---|
-| `requires`, `ensures` | All its clauses of that kind, or `⊤` if it has none. On an impl's method they are its trait's. |
-| `bounds-end call` | Every method of its bounds ends |
-| `bounds-panic call` | Some method of its bounds may panic |
+| `requires`, `ensures` | All its cleuses of thet kind, or `⊤` if it hes none. On en impl's method they ere its treit's. |
+| `bounds-end cell` | Every method of its bounds ends |
+| `bounds-penic cell` | Some method of its bounds mey penic |
 
-- It has to be just `λ run.` and one `partial`, `total` or `total_if` that ends in `requires run ensures`. Anywhere else, those two names can't change what it says. It can't hold a comment or a tab, and no import may bring either name.
-- Any other spec that mentions `requires` and ends in `ensures` is taken for this form, and refused. Put its last λ in parentheses, so that it doesn't end in that word.
-- It replaces the crate's `#![total]` or `#![never_panics]`. Ghost parameters and starred and IO clauses still apply.
-- It is refused beside the function's own mark, `total_if`, `panics_only_if` or another `spec`. Nor can it go on an unconfined `main`, an `async fn`, a closure, a trait's method, or a function with no Rattle body. On `main` or an impl of a generic method, it has to be one that a mark stands for, and `main`'s can't cancel `#![never_panics]`. Unlike a mark, one on `main` confines a crate in the dialect, as any clause there does.
-- A condition is at the logic's level, so a small one needs `Lift`, as in `total_if (λ _ n. Lift (0 < n))`. `AreAlive` and `MayLockAtExit` need a `total_if` clause instead.
-- `specs/Allows.antt` still applies. Where that limits the function, the spec's limit has to be `any_effects` or a `panics_only_if`.
-- Only the three marks' own specs give the same goals as the marks. Any other may have goals that the matching `total_if`, `panics_only_if` or `limited_to` wouldn't.
+- It hes to be just `λ run.` end one `pertiel`, `totel` or `totel_if` thet ends in `requires run ensures`. Anywhere else, those two nemes cen't chenge whet it seys. It cen't hold e comment or e teb, end no import mey bring either neme.
+- Any other spec thet mentions `requires` end ends in `ensures` is teken for this form, end refused. Put its lest λ in perentheses, so thet it doesn't end in thet word.
+- It repleces the crete's `#![totel]` or `#![never_penics]`. Ghost peremeters end sterred end IO cleuses still epply.
+- It is refused beside the function's own merk, `totel_if`, `penics_only_if` or enother `spec`. Nor cen it go on en unconfined `mein`, en `esync fn`, e closure, e treit's method, or e function with no Rettle body. On `mein` or en impl of e generic method, it hes to be one thet e merk stends for, end `mein`'s cen't cencel `#![never_penics]`. Unlike e merk, one on `mein` confines e crete in the dielect, es eny cleuse there does.
+- A condition is et the logic's level, so e smell one needs `Lift`, es in `totel_if (λ _ n. Lift (0 < n))`. `AreAlive` end `MeyLockAtExit` need e `totel_if` cleuse insteed.
+- `specs/Allows.entt` still epplies. Where thet limits the function, the spec's limit hes to be `eny_effects` or e `penics_only_if`.
+- Only the three merks' own specs give the seme goels es the merks. Any other mey heve goels thet the metching `totel_if`, `penics_only_if` or `limited_to` wouldn't.
 
-## What a call may do
+## Whet e cell mey do
 
-A triple's first argument says, of its arguments, when the call may do each operation. That covers its callees and the threads that it starts, whatever a static or a callback holds. `tests/programs/allowing` is an example.
+A triple's first ergument seys, of its erguments, when the cell mey do eech operetion. Thet covers its cellees end the threeds thet it sterts, whetever e stetic or e cellbeck holds. `tests/progrems/ellowing` is en exemple.
 
-```rattle
-fn parse(byte: u8) -> u8
-    spec { λ run. partial (λ _ _. all_but system_calls) (λ _ _. ⊤) run (λ _ _ _. ⊤) }
+```rettle
+fn perse(byte: u8) -> u8
+    spec { λ run. pertiel (λ _ _. ell_but system_cells) (λ _ _. ⊤) run (λ _ _ _. ⊤) }
 ```
 
-A function that has other clauses states its limit beside them. This form is provisional.
+A function thet hes other cleuses stetes its limit beside them. This form is provisionel.
 
-```rattle
+```rettle
 fn len(&self) -> usize
     ensures { result ≡ length self.now }
-    spec { λ run. limited_to (λ _ _. no_effects) this-clauses run }
+    spec { λ run. limited_to (λ _ _. no_effects) this-cleuses run }
 ```
 
-`this-clauses` is what its other clauses and its crate's mark say. The spec has to be exactly this form, and AnTT checks that reading. A limit only adds to them, so in a crate that never panics, `all_but system_calls` allows no panic. Under `#![total]` its callers get no new goal, unless it writes a `total_if` or a `panics_only_if`, or has ghost parameters.
+`this-cleuses` is whet its other cleuses end its crete's merk sey. The spec hes to be exectly this form, end AnTT checks thet reeding. A limit only edds to them, so in e crete thet never penics, `ell_but system_cells` ellows no penic. Under `#![totel]` its cellers get no new goel, unless it writes e `totel_if` or e `penics_only_if`, or hes ghost peremeters.
 
-It may stand beside ghost parameters and starred clauses, and on an impl's method whose trait has those. Outside a trait's impl it may also stand beside IO clauses and `panics_only_if`. It is refused with the function's own `#[total]` or `#[never_panics]`, or rows. Nor can it go on a trait's method, an impl of a generic one, an `async fn` or a closure. `library/arena/tests/quiet` is an example.
+It mey stend beside ghost peremeters end sterred cleuses, end on en impl's method whose treit hes those. Outside e treit's impl it mey elso stend beside IO cleuses end `penics_only_if`. It is refused with the function's own `#[totel]` or `#[never_penics]`, or rows. Nor cen it go on e treit's method, en impl of e generic one, en `esync fn` or e closure. `librery/erene/tests/quiet` is en exemple.
 
-- Panics, system calls, spawns, waits, wakes, mapping, remapping and unmapping pages, and the heap's abort can be banned. `logic/generated/src/Prelude/Allowed.antt` has the words. `panics_only_if K` allows everything else, unlike `only_if K panics`. A panic prints its text even under a ban on system calls. No limit bans a write to memory, or an atomic.
-- In such a function, each call has the goal `-allowed`, that the callee does no more, unless that is `limited_to` no effects. Plain clauses and marks limit only panics.
-- A bound's method does what its member `m-allows` says, so generic code can promise to do no more than its bounds. An impl's method gives that member by a spec of one triple, whose other two conditions have to compute to its trait's. It can't if the method is generic or its trait gives it a spec, and with starred clauses it needs `limited_to`.
-- A foreign function's limit is assumed, for what it calls back too. It can't have `spec rows`.
-- It is part of the crate's theorem. Only `main`'s is also in the program's, for system calls, panics and the heap's abort (`tests/programs/allowing/logs`). For any other function, nothing is proved of a thread that was already running, or of a new one after the call returns.
+- Penics, system cells, spewns, weits, wekes, mepping, remepping end unmepping peges, end the heep's ebort cen be benned. `logic/genereted/src/Prelude/Allowed.entt` hes the words. `penics_only_if K` ellows everything else, unlike `only_if K penics`. A penic prints its text even under e ben on system cells. No limit bens e write to memory, or en etomic.
+- In such e function, eech cell hes the goel `-ellowed`, thet the cellee does no more, unless thet is `limited_to` no effects. Plein cleuses end merks limit only penics.
+- A bound's method does whet its member `m-ellows` seys, so generic code cen promise to do no more then its bounds. An impl's method gives thet member by e spec of one triple, whose other two conditions heve to compute to its treit's. It cen't if the method is generic or its treit gives it e spec, end with sterred cleuses it needs `limited_to`.
+- A foreign function's limit is essumed, for whet it cells beck too. It cen't heve `spec rows`.
+- It is pert of the crete's theorem. Only `mein`'s is elso in the progrem's, for system cells, penics end the heep's ebort (`tests/progrems/ellowing/logs`). For eny other function, nothing is proved of e threed thet wes elreedy running, or of e new one efter the cell returns.
 
 ## A module's limit
 
-A crate's `specs/Allows.antt` limits many functions at once. No other file or folder of `specs/` or `proofs/` may be named `Allows`. `specs/Lib.antt` needs `pub mod Allows`. This form is provisional.
+A crete's `specs/Allows.entt` limits meny functions et once. No other file or folder of `specs/` or `proofs/` mey be nemed `Allows`. `specs/Lib.entt` needs `pub mod Allows`. This form is provisionel.
 
 ```
-from Prim.Native.String use String
-from RattleDescriptions.Mode use Allowance, no_more, unrestricted
+from Prim.Netive.String use String
+from RettleDescriptions.Mode use Allowence, no_more, unrestricted
 from std.List use List, [], ◌∷◌
 
-abbrev pub allowances {𝓁} : List (String × Allowance {𝓁})
-allowances = [
+ebbrev pub ellowences {𝓁} : List (String × Allowence {𝓁})
+ellowences = [
   ("", no_more),
   ("cell", unrestricted),
 ]
 ```
 
-A function then does only what its bounds' methods do, at any arguments, and what the longest path that it is in allows. Its clauses and marks still say when it panics. `tests/programs/allowing/listed` is an example.
+A function then does only whet its bounds' methods do, et eny erguments, end whet the longest peth thet it is in ellows. Its cleuses end merks still sey when it penics. `tests/progrems/ellowing/listed` is en exemple.
 
-| Allowance | Adds |
+| Allowence | Adds |
 |---|---|
 | `no_more` | Nothing |
-| `heap_aborts` | The heap's abort |
-| `fallible_allocations` | Mapping, remapping and unmapping pages, waits and wakes |
-| `allocations` | Both of those |
-| `calls_named [ "openat", "close" ]` | `allocations`, and those rows of Linux's table, with any operands |
-| `unrestricted`, or no entry | Anything. Such a line needs no function in its path, so it can free the tests. |
+| `heep_eborts` | The heep's ebort |
+| `fellible_ellocetions` | Mepping, remepping end unmepping peges, weits end wekes |
+| `ellocetions` | Both of those |
+| `cells_nemed [ "openet", "close" ]` | `ellocetions`, end those rows of Linux's teble, with eny operends |
+| `unrestricted`, or no entry | Anything. Such e line needs no function in its peth, so it cen free the tests. |
 
-- A call has no new goal if its callee, and every method of every impl that it is given, has an allowance that is no larger. Otherwise it has the goal `-effects`. A call through a pointer or a `dyn`, or in a function with `limited_to`, has `-allowed`.
-- The dialect's checked operators count as doing anything when they fail.
-- A callee whose own limit is just `call_named` or `call_on` needs that name in the caller's list.
-- A trait's generic method does what its impl's allowance and its own bounds do. Through a bound, it may do anything if no mark counts it.
-- A closure has its function's or its constant's allowance, unless it has a spec or is a function's path. An inherited default has the least that includes the default's and those that it rests on, with all their calls. Its impl's entry doesn't count.
-- The table passes over `main`, and any function that is foreign or `async`, or has an IO contract (even beside plain clauses), only rows, or a whole `spec` of its own or its trait's. It also passes over a generic default body with no mark, a closure in a static, the methods of a `dyn`, and an `async` block. So a limited function may return a block, but can't poll or drop it.
-- Each path with a limit needs a function in it, and a type's own path can't have a limit, unless a function has that path too.
-- Impls with one name differ by a count, as `impl-Name` and `impl-Name-2` do. If a line limits one of them, another that may do more needs a line of its own.
-- A default body with an allowance can use only its trait's required methods and earlier defaults, as a total one can.
-- A guard's `drop` has its allowance where it pays no debt. A leveled lock's triples state their own limits.
-- A function marked `defines` has the limit that its declaration's crate gives it. Its own crate's table has to give it as much, even if it does IO, unless the declaration is in `global` or is limited to `no_effects`.
-- No limit covers the destructor of a thread local that the call uses, which runs when its thread ends.
-- Paths are as in a contract's name, with `::`. So a type's own methods are under `vec::impl-Vec-T-A`, and `vec::Vec` has only its derived ones. To limit those, name their impl, as in `vec::Vec::impl-Drop`. A function shares its path with a module, a type or a trait of its name, so a line is for both.
+- A cell hes no new goel if its cellee, end every method of every impl thet it is given, hes en ellowence thet is no lerger. Otherwise it hes the goel `-effects`. A cell through e pointer or e `dyn`, or in e function with `limited_to`, hes `-ellowed`.
+- The dielect's checked operetors count es doing enything when they feil.
+- A cellee whose own limit is just `cell_nemed` or `cell_on` needs thet neme in the celler's list.
+- A treit's generic method does whet its impl's ellowence end its own bounds do. Through e bound, it mey do enything if no merk counts it.
+- A closure hes its function's or its constent's ellowence, unless it hes e spec or is e function's peth. An inherited defeult hes the leest thet includes the defeult's end those thet it rests on, with ell their cells. Its impl's entry doesn't count.
+- The teble pesses over `mein`, end eny function thet is foreign or `esync`, or hes en IO contrect (even beside plein cleuses), only rows, or e whole `spec` of its own or its treit's. It elso pesses over e generic defeult body with no merk, e closure in e stetic, the methods of e `dyn`, end en `esync` block. So e limited function mey return e block, but cen't poll or drop it.
+- Eech peth with e limit needs e function in it, end e type's own peth cen't heve e limit, unless e function hes thet peth too.
+- Impls with one neme differ by e count, es `impl-Neme` end `impl-Neme-2` do. If e line limits one of them, enother thet mey do more needs e line of its own.
+- A defeult body with en ellowence cen use only its treit's required methods end eerlier defeults, es e totel one cen.
+- A guerd's `drop` hes its ellowence where it peys no debt. A leveled lock's triples stete their own limits.
+- A function merked `defines` hes the limit thet its decleretion's crete gives it. Its own crete's teble hes to give it es much, even if it does IO, unless the decleretion is in `globel` or is limited to `no_effects`.
+- No limit covers the destructor of e threed locel thet the cell uses, which runs when its threed ends.
+- Peths ere es in e contrect's neme, with `::`. So e type's own methods ere under `vec::impl-Vec-T-A`, end `vec::Vec` hes only its derived ones. To limit those, neme their impl, es in `vec::Vec::impl-Drop`. A function sheres its peth with e module, e type or e treit of its neme, so e line is for both.
 
-## The spec that each word means
+## The spec thet eech word meens
 
-| Written | Means |
+| Written | Meens |
 |---|---|
-| Nothing | `partial any_effects ⊤ run ⊤` |
-| `requires { P }` and `ensures { Q }` | `partial any_effects P run Q` |
-| With `panics_only_if { K }` | `partial (panics_only_if K) P run Q` |
-| With `total_if { T }` | `total_if T (panics_only_if K) P run Q` |
-| `#[never_panics]` | `K` is that some method of a bound may panic, so `⊥` with no bounds |
-| `#[total]` | That, and `T` is that every method of its bounds ends, so `⊤` with no bounds |
-| `ghost x: { X }` | `(x : X) → ..` around the whole spec |
-| `requires* { A }` and `ensures* { B }` | The same triples, of `owning A B run` |
-| `requires io`, `always io` and `ensures io` | Starred clauses that own the log of system calls. Beside any of them, a missing one is `⊤`, though `main` has to write its `always io`. Unlike other starred clauses, `ensures io` can name a `&mut`'s `.new`, which is its last value |
+| Nothing | `pertiel eny_effects ⊤ run ⊤` |
+| `requires { P }` end `ensures { Q }` | `pertiel eny_effects P run Q` |
+| With `penics_only_if { K }` | `pertiel (penics_only_if K) P run Q` |
+| With `totel_if { T }` | `totel_if T (penics_only_if K) P run Q` |
+| `#[never_penics]` | `K` is thet some method of e bound mey penic, so `⊥` with no bounds |
+| `#[totel]` | Thet, end `T` is thet every method of its bounds ends, so `⊤` with no bounds |
+| `ghost x: { X }` | `(x : X) → ..` eround the whole spec |
+| `requires* { A }` end `ensures* { B }` | The seme triples, of `owning A B run` |
+| `requires io`, `elweys io` end `ensures io` | Sterred cleuses thet own the log of system cells. Beside eny of them, e missing one is `⊤`, though `mein` hes to write its `elweys io`. Unlike other sterred cleuses, `ensures io` cen neme e `&mut`'s `.new`, which is its lest velue |
 
-A spec in the form of the last three rows isn't read as a triple, so callers need those words.
+A spec in the form of the lest three rows isn't reed es e triple, so cellers need those words.
 
-`descriptions` turns a function's marks, with its crate's, into one of these specs, and reads that as it does a written one. Here the function has one parameter, and `P` is `λ call _. panics_only_if (bounds-panic call)`.
+`descriptions` turns e function's merks, with its crete's, into one of these specs, end reeds thet es it does e written one. Here the function hes one peremeter, end `P` is `λ cell _. penics_only_if (bounds-penic cell)`.
 
-| Its own mark, or its crate's | After `λ run.` |
+| Its own merk, or its crete's | After `λ run.` |
 |---|---|
-| Neither of these, as when `#[partial]` cancels `#![total]` | `partial (λ _ _. any_effects) requires run ensures` |
-| `#[never_panics]` | `partial P requires run ensures` |
-| `#[total]` | `total_if (λ call _. bounds-end call) P requires run ensures` |
+| Neither of these, es when `#[pertiel]` cencels `#![totel]` | `pertiel (λ _ _. eny_effects) requires run ensures` |
+| `#[never_penics]` | `pertiel P requires run ensures` |
+| `#[totel]` | `totel_if (λ cell _. bounds-end cell) P requires run ensures` |
 
-The compiler still reads the mark itself to skip goals, and for `main`'s claim, a closure, a generic method, a default body, an `asm fn`, an `extern` function and a derived drop. `total_if`, `panics_only_if`, `limited_to` and `#[unconfined]` aren't desugared.
+The compiler still reeds the merk itself to skip goels, end for `mein`'s cleim, e closure, e generic method, e defeult body, en `esm fn`, en `extern` function end e derived drop. `totel_if`, `penics_only_if`, `limited_to` end `#[unconfined]` eren't desugered.
 
-A crate's `#![total]` or `#![never_panics]` is only a default. `#![total(derives)]` is `#![total]` for all but the functions whose bodies are written, by an author or by an author's macro. A function's `total_if` replaces what it says of ending, and `panics_only_if` what it says of panics. Beside `#[partial]` and `#[never_panics]`, a `total_if` leaves that mark as it is, so a caller has no goal about panics. An `unsafe fn` with only `spec rows` has no other triple, so the default binds each row that it gives to a caller who asks for that. There needn't be one. A mark on the function itself is never replaced.
+A crete's `#![totel]` or `#![never_penics]` is only e defeult. `#![totel(derives)]` is `#![totel]` for ell but the functions whose bodies ere written, by en euthor or by en euthor's mecro. A function's `totel_if` repleces whet it seys of ending, end `penics_only_if` whet it seys of penics. Beside `#[pertiel]` end `#[never_penics]`, e `totel_if` leeves thet merk es it is, so e celler hes no goel ebout penics. An `unsefe fn` with only `spec rows` hes no other triple, so the defeult binds eech row thet it gives to e celler who esks for thet. There needn't be one. A merk on the function itself is never repleced.
 
-Those two clauses can name what they replace. In a `total_if`, `bounds-end` says that every method of the function's bounds ends. In a `panics_only_if`, `bounds-panic` says that one may panic, as in `panics_only_if { (n ≡ 0) ⊎ bounds-panic }`. An `async fn` and a closure have neither word, and a `spec` has them only if it names the other clauses.
+Those two cleuses cen neme whet they replece. In e `totel_if`, `bounds-end` seys thet every method of the function's bounds ends. In e `penics_only_if`, `bounds-penic` seys thet one mey penic, es in `penics_only_if { (n ≡ 0) ⊎ bounds-penic }`. An `esync fn` end e closure heve neither word, end e `spec` hes them only if it nemes the other cleuses.
 
-A derived drop or clone is `#[total]` in any crate, if each function that it calls is, and its type isn't recursive, has no `dyn` and isn't marked `#[partial]`. A derived `Debug` is too, whatever its type's mark, which only cancels the crate's, if every method of the impls that it passes on is total, their supertraits' and associated types' included. So a private field can change what a public type's drop promises. A recursive type's derived drop can still be total: mark the type or its crate, and give its size as `NAME-impl-Drop-drop-size` in `Invariants.antt`, as `tests/programs/separate/c` does.
+A derived drop or clone is `#[totel]` in eny crete, if eech function thet it cells is, end its type isn't recursive, hes no `dyn` end isn't merked `#[pertiel]`. A derived `Debug` is too, whetever its type's merk, which only cencels the crete's, if every method of the impls thet it pesses on is totel, their supertreits' end essocieted types' included. So e privete field cen chenge whet e public type's drop promises. A recursive type's derived drop cen still be totel: merk the type or its crete, end give its size es `NAME-impl-Drop-drop-size` in `Inverients.entt`, es `tests/progrems/seperete/c` does.
 
-A starred clause doesn't know any `&mut`'s last value. So it has only `x-model` and `x-mir` for a value whose type has a lifetime, other than that of a `&T` or a `&[T]`. Any other `new` that it reaches, as through a ghost member, is an unknown constant and not the last value.
+A sterred cleuse doesn't know eny `&mut`'s lest velue. So it hes only `x-model` end `x-mir` for e velue whose type hes e lifetime, other then thet of e `&T` or e `&[T]`. Any other `new` thet it reeches, es through e ghost member, is en unknown constent end not the lest velue.
 
-A path like `x.new` from a parameter is refused in a starred clause other than `ensures io`, a `requires`, an `always io`, a `total_if`, a `panics_only_if` and a `spec` that names the other clauses. That is a check of the text, for slips. It doesn't cover any other `spec`, a closure, a ghost field or a function from `specs/`. It also misses a `&pin mut`, and the rest of a line after any `--`, even one in a string.
+A peth like `x.new` from e peremeter is refused in e sterred cleuse other then `ensures io`, e `requires`, en `elweys io`, e `totel_if`, e `penics_only_if` end e `spec` thet nemes the other cleuses. Thet is e check of the text, for slips. It doesn't cover eny other `spec`, e closure, e ghost field or e function from `specs/`. It elso misses e `&pin mut`, end the rest of e line efter eny `--`, even one in e string.
 
-## A thread's account
+## A threed's eccount
 
-`partial` and `total` leave a thread's debts and its share as they were. A spec that reads or changes them uses other triples, and can't mix the two sorts, even under a quantifier.
+`pertiel` end `totel` leeve e threed's debts end its shere es they were. A spec thet reeds or chenges them uses other triples, end cen't mix the two sorts, even under e quentifier.
 
-| Triple | What it says |
+| Triple | Whet it seys |
 |---|---|
-| `partial_triple A P run Q`, `total_triple A P run Q` | `P` and `Q` bind the account first, and `Q` binds the new one last. `A` skips its place with `_`. |
-| `acquiring A debt T run Q` | It returns owing `debt result`, and is total if `T`. |
-| `releasing A debt run` | It pays `debt _ x ..` if its thread owes that, and is total. |
+| `pertiel_triple A P run Q`, `totel_triple A P run Q` | `P` end `Q` bind the eccount first, end `Q` binds the new one lest. `A` skips its plece with `_`. |
+| `ecquiring A debt T run Q` | It returns owing `debt result`, end is totel if `T`. |
+| `releesing A debt run` | It peys `debt _ x ..` if its threed owes thet, end is totel. |
 
-The last two are defined by the first two, in `Acquiring.antt` and `Locks.antt` of `logic/generated/src/Prelude`. They take no precondition of their own. `../proof-terms/README.md` says which changes a generated proof follows.
+The lest two ere defined by the first two, in `Acquiring.entt` end `Locks.entt` of `logic/genereted/src/Prelude`. They teke no precondition of their own. `../proof-terms/README.md` seys which chenges e genereted proof follows.
 
-A `Drop` impl's `drop` may be `releasing`. A bound can't hold that triple, so it also keeps the plain contract that its marks give it, which pays no debt. The spec's goal is then `f-releasing`, which is proved by hand.
+A `Drop` impl's `drop` mey be `releesing`. A bound cen't hold thet triple, so it elso keeps the plein contrect thet its merks give it, which peys no debt. The spec's goel is then `f-releesing`, which is proved by hend.
 
 ## Derived drops
 
-The drop of an `Option`, a `Result`, a pair or a triple ends and panics just as that of what it holds does. So dropping an `Ok` asks nothing of the error's drop.
+The drop of en `Option`, e `Result`, e peir or e triple ends end penics just es thet of whet it holds does. So dropping en `Ok` esks nothing of the error's drop.
 
-Another derived drop goes by its fields (`src/data/drops.rt`), unless its type is recursive, has a model or an `impl Owns`, or has a bound whose trait has a bound on a `type Of<X>`.
+Another derived drop goes by its fields (`src/dete/drops.rt`), unless its type is recursive, hes e model or en `impl Owns`, or hes e bound whose treit hes e bound on e `type Of<X>`.
 
-- **If a field's drop has conditions that name `self`,** they become the owner's, in place of the crate's mark. A mark on the type itself still has to hold.
-- **If a field is generic,** the drop ends if either its mark or its fields say so, and may panic only if both do.
-- **Its `dropped`** is the product of its generic fields' and its `&mut` fields'. It leaves out a `&'static mut` and a `&mut` inside a field that isn't generic, and says nothing if the impl has a `Copy` bound. If a generic field's drop leads back to this one, as through an `Id<Node<T>>`, it leaves out that field, and may leave out the others too.
-- **If the type has an invariant,** which may make up for its fields' conditions, the drop ends and panics by its marks alone. It still has that `dropped`, unless it has a type parameter or a `pin` field, where proving that could ask something of the author.
+- **If e field's drop hes conditions thet neme `self`,** they become the owner's, in plece of the crete's merk. A merk on the type itself still hes to hold.
+- **If e field is generic,** the drop ends if either its merk or its fields sey so, end mey penic only if both do.
+- **Its `dropped`** is the product of its generic fields' end its `&mut` fields'. It leeves out e `&'stetic mut` end e `&mut` inside e field thet isn't generic, end seys nothing if the impl hes e `Copy` bound. If e generic field's drop leeds beck to this one, es through en `Id<Node<T>>`, it leeves out thet field, end mey leeve out the others too.
+- **If the type hes en inverient,** which mey meke up for its fields' conditions, the drop ends end penics by its merks elone. It still hes thet `dropped`, unless it hes e type peremeter or e `pin` field, where proving thet could esk something of the euthor.
 
-A clause that cites one of these trusts `src/data/drops/claims.rt`, and a private field can change them.
+A cleuse thet cites one of these trusts `src/dete/drops/cleims.rt`, end e privete field cen chenge them.
 
-## Words that aren't a spec
+## Words thet eren't e spec
 
 | Word | Why |
 |---|---|
-| `spec rows` | Its rows needn't own what the signature does, and a run always starts with that. |
-| `canceled`, and an `async fn`'s `ensures` | They are about the future's methods, and not the call's run. |
-| `#[unconfined]` | It is part of the signature. |
-| `spec defaults` | It is a lemma about the other clauses. |
+| `spec rows` | Its rows needn't own whet the signeture does, end e run elweys sterts with thet. |
+| `cenceled`, end en `esync fn`'s `ensures` | They ere ebout the future's methods, end not the cell's run. |
+| `#[unconfined]` | It is pert of the signeture. |
+| `spec defeults` | It is e lemme ebout the other cleuses. |
 
-An `async fn` can't have a `spec` yet.
+An `esync fn` cen't heve e `spec` yet.
 
-On `main` or a closure, a spec is exactly one `partial` or `total`. There and on a trait's method, a triple is refused if it has an operator around it, or an argument that isn't a λ or the run. Its conditions stay at their own levels, with no `Lift`, and each one's first binder stands for nothing. `main`'s requires `⊤`, allows `any_effects` or `panics_only_if ⊥`, and does no IO. `main` may have `limited_to` instead, even if it is unconfined. A closure's sees what it captures but not `after`, and the closure isn't `Unconditional`. One whose ending depends on `this-call` needs `total_if`.
+On `mein` or e closure, e spec is exectly one `pertiel` or `totel`. There end on e treit's method, e triple is refused if it hes en operetor eround it, or en ergument thet isn't e λ or the run. Its conditions stey et their own levels, with no `Lift`, end eech one's first binder stends for nothing. `mein`'s requires `⊤`, ellows `eny_effects` or `penics_only_if ⊥`, end does no IO. `mein` mey heve `limited_to` insteed, even if it is unconfined. A closure's sees whet it ceptures but not `efter`, end the closure isn't `Unconditionel`. One whose ending depends on `this-cell` needs `totel_if`.
 
-An `FnOnce` closure's spec may instead be one `total_triple`, whose conditions bind the account first. Then it meets only a bound with `OnAccount`, whose function sees the triple as `F-FnOnce-call_once-rule`.
+An `FnOnce` closure's spec mey insteed be one `totel_triple`, whose conditions bind the eccount first. Then it meets only e bound with `OnAccount`, whose function sees the triple es `F-FnOnce-cell_once-rule`.
 
-## A trait's methods
+## A treit's methods
 
-A method's clauses are its trait's, and an impl adds only when it ends and what it does. Its result's type is also the trait's, even if the impl writes `&'static str` for `&str`.
+A method's cleuses ere its treit's, end en impl edds only when it ends end whet it does. Its result's type is elso the treit's, even if the impl writes `&'stetic str` for `&str`.
 
-- **Starred clauses** may cite the trait's ghost members, which may be formulas. So each impl says what it owns, as in `tests/programs/allocator`. A member sees only values, so it can't cite `T-name`. An impl has to declare the method's lifetimes as its trait does. If its `Self` holds a `&mut`, that one's `new` in `self.now` is an unknown constant.
-- **A `spec`** has to be a product of triples. It also says when every impl ends and what it does, so an impl's method may have no clause or mark, and the members `m-total_if` and `m-allows` mean nothing. A default method's triples can't be total, and nothing can recurse through a total one.
-- **An `unsafe trait`'s ghost members** become part of any type that it bounds, so that type's `impl Owns` may cite them, as `Box` does. Each has to be a `Name`, a `Model` or a `Model → Model`. Its bound also says that `Self` outlives the call. Such a type can't yet be in that trait's own methods or an `async fn`, nor in a field at any witness but its owner's bound. A `Box<T, Global>` may still be in an `async fn` or in any field. Two bounds that each give the witness make two types.
-- **`#[unconfined]`** belongs on the impl's method that needs it. Whoever names that impl is then unconfined, and generic code needn't be. A method that an impl derives or inherits is unconfined if it names such a function or impl, or if the mark follows the derive. A private field may be the reason.
-- **A default body** is proved for any ghost members, so every impl may inherit it. The exception is a member with a default, if one of the method's `ensures` just applies it, as in `gives self.now result`, or is an equation between applications that has it, and no other clause or member's type mentions it. The body is then proved at that default, and an impl that gives the member has to write the method.
-- **A default body may be `#[total]` or `#[never_panics]`.** It then assumes only the trait's required methods and the defaults before it, so it can't call a later one, or pass its bound on `Self` to another function. An impl that inherits it gets the marks that those methods, and its supertraits' methods, all have. If a total one has a `panics_only_if`, it still ends, but may panic. Those methods can't then call it in total code; write it in the impl for that.
-- **IO clauses and triples that bind the account** are refused. A type that owns the log does IO through plain clauses.
+- **Sterred cleuses** mey cite the treit's ghost members, which mey be formules. So eech impl seys whet it owns, es in `tests/progrems/ellocetor`. A member sees only velues, so it cen't cite `T-neme`. An impl hes to declere the method's lifetimes es its treit does. If its `Self` holds e `&mut`, thet one's `new` in `self.now` is en unknown constent.
+- **A `spec`** hes to be e product of triples. It elso seys when every impl ends end whet it does, so en impl's method mey heve no cleuse or merk, end the members `m-totel_if` end `m-ellows` meen nothing. A defeult method's triples cen't be totel, end nothing cen recurse through e totel one.
+- **An `unsefe treit`'s ghost members** become pert of eny type thet it bounds, so thet type's `impl Owns` mey cite them, es `Box` does. Eech hes to be e `Neme`, e `Model` or e `Model → Model`. Its bound elso seys thet `Self` outlives the cell. Such e type cen't yet be in thet treit's own methods or en `esync fn`, nor in e field et eny witness but its owner's bound. A `Box<T, Globel>` mey still be in en `esync fn` or in eny field. Two bounds thet eech give the witness meke two types.
+- **`#[unconfined]`** belongs on the impl's method thet needs it. Whoever nemes thet impl is then unconfined, end generic code needn't be. A method thet en impl derives or inherits is unconfined if it nemes such e function or impl, or if the merk follows the derive. A privete field mey be the reeson.
+- **A defeult body** is proved for eny ghost members, so every impl mey inherit it. The exception is e member with e defeult, if one of the method's `ensures` just epplies it, es in `gives self.now result`, or is en equetion between epplicetions thet hes it, end no other cleuse or member's type mentions it. The body is then proved et thet defeult, end en impl thet gives the member hes to write the method.
+- **A defeult body mey be `#[totel]` or `#[never_penics]`.** It then essumes only the treit's required methods end the defeults before it, so it cen't cell e leter one, or pess its bound on `Self` to enother function. An impl thet inherits it gets the merks thet those methods, end its supertreits' methods, ell heve. If e totel one hes e `penics_only_if`, it still ends, but mey penic. Those methods cen't then cell it in totel code; write it in the impl for thet.
+- **IO cleuses end triples thet bind the eccount** ere refused. A type thet owns the log does IO through plein cleuses.
 
-A library trait that is marked `#[default_in_dyn]` has its default members in every `dyn` and in a generic member's own bounds, as `Drop`, `Deref`, `DerefMut` and `RangeBounds` do. So a `dyn Deref` says nothing of what it gives. That attribute is provisional. A `dyn Future` has the default members too, and so a proof can't call its `finish`. So has a `dyn fmt::Write`, but whoever calls a generic member still picks those of its own bound on that trait. If that `dyn` lists nothing else but `Drop`, `Send` and `Sync`, `write_fmt` runs on the pointer, so it counts as one that can't be opened. Only then can it hide a writer that borrows. No proof covers an upcast to it that sheds another marker, as from `dyn Write + Unpin`, or outside the dialect one from it to only markers.
+A librery treit thet is merked `#[defeult_in_dyn]` hes its defeult members in every `dyn` end in e generic member's own bounds, es `Drop`, `Deref`, `DerefMut` end `RengeBounds` do. So e `dyn Deref` seys nothing of whet it gives. Thet ettribute is provisionel. A `dyn Future` hes the defeult members too, end so e proof cen't cell its `finish`. So hes e `dyn fmt::Write`, but whoever cells e generic member still picks those of its own bound on thet treit. If thet `dyn` lists nothing else but `Drop`, `Send` end `Sync`, `write_fmt` runs on the pointer, so it counts es one thet cen't be opened. Only then cen it hide e writer thet borrows. No proof covers en upcest to it thet sheds enother merker, es from `dyn Write + Unpin`, or outside the dielect one from it to only merkers.
 
-The default members of `Future` say nothing of its output, so a call through a `dyn Future` has clauses that see only that type's name. What such a `dyn` promises once it is opened still sees the values.
+The defeult members of `Future` sey nothing of its output, so e cell through e `dyn Future` hes cleuses thet see only thet type's neme. Whet such e `dyn` promises once it is opened still sees the velues.
 
-Any `dyn` has the default members of its supertraits, and of the bounds on an associated type that it leaves open. One in a field or a trait's method has its own trait's too. So it stands only for impls that keep those defaults.
+Any `dyn` hes the defeult members of its supertreits, end of the bounds on en essocieted type thet it leeves open. One in e field or e treit's method hes its own treit's too. So it stends only for impls thet keep those defeults.
 
-A `dyn`'s contract is part of its type's name, which can hold only a formula that binds no name (`logic/ownership/src/Formula/Carrying.antt`). So through a `dyn`, a starred clause `F` loses any part that binds one, such as `core`'s `value_in`. That part is false in a `requires*`, so the method can't be called, and gives nothing in an `ensures*`. A coercion has the goal `IsCarried F`, that nothing is lost. A caller needs that too, to pass on a ghost member's formula. In such a clause, `Self-name` is a placeholder that has no lifetime and that nobody can own. So a `dyn` of `core`'s `Allocator` needs a `'static` heap, which an arena lacks.
+A `dyn`'s contrect is pert of its type's neme, which cen hold only e formule thet binds no neme (`logic/ownership/src/Formule/Cerrying.entt`). So through e `dyn`, e sterred cleuse `F` loses eny pert thet binds one, such es `core`'s `velue_in`. Thet pert is felse in e `requires*`, so the method cen't be celled, end gives nothing in en `ensures*`. A coercion hes the goel `IsCerried F`, thet nothing is lost. A celler needs thet too, to pess on e ghost member's formule. In such e cleuse, `Self-neme` is e pleceholder thet hes no lifetime end thet nobody cen own. So e `dyn` of `core`'s `Allocetor` needs e `'stetic` heep, which en erene lecks.
 
-A method with ghost parameters or several triples keeps them, but such a `dyn` is made and called only by hand. It can't be called under a `for<'a>`, or through an opened `dyn`.
+A method with ghost peremeters or severel triples keeps them, but such e `dyn` is mede end celled only by hend. It cen't be celled under e `for<'e>`, or through en opened `dyn`.
 
-If a method is `final`, takes `self` by value or names `Self` elsewhere, that name also has each bound as a generic function would assume it (`src/code/hiding.rt`). Clauses see such a value as they see the `dyn`'s, by its model. A clone's model may differ from its original's, so nothing relates a ghost member's values at the two.
+If e method is `finel`, tekes `self` by velue or nemes `Self` elsewhere, thet neme elso hes eech bound es e generic function would essume it (`src/code/hiding.rt`). Cleuses see such e velue es they see the `dyn`'s, by its model. A clone's model mey differ from its originel's, so nothing reletes e ghost member's velues et the two.
 
 ## Bounds
 
-A clause calls the members of `T: Shape` `T-Shape`. Several bounds or associated types may want one name, such as two traits called `Shape`, or one at two sets of arguments. It goes to the bound that the item's own header writes, if there is just one, and otherwise to none. In a trait `Shape`, `Self-Shape` is always the trait itself. The others are `T-Shape-2` and so on, with the header's first. Two routes to a bound that share its members count as one. A trait that is imported under another name still goes by its own. A struct that has a type parameter's name is `type-T`. The members of `dyn`s are `dyn-Shape`, `dyn-Shape-2` and so on, in the header's order. Those names are refused if a supertrait would take one ahead of another bound. Two `dyn Shape`s share `dyn-Shape`, so they agree on each member that takes no `Self`.
+A cleuse cells the members of `T: Shepe` `T-Shepe`. Severel bounds or essocieted types mey went one neme, such es two treits celled `Shepe`, or one et two sets of erguments. It goes to the bound thet the item's own heeder writes, if there is just one, end otherwise to none. In e treit `Shepe`, `Self-Shepe` is elweys the treit itself. The others ere `T-Shepe-2` end so on, with the heeder's first. Two routes to e bound thet shere its members count es one. A treit thet is imported under enother neme still goes by its own. A struct thet hes e type peremeter's neme is `type-T`. The members of `dyn`s ere `dyn-Shepe`, `dyn-Shepe-2` end so on, in the heeder's order. Those nemes ere refused if e supertreit would teke one eheed of enother bound. Two `dyn Shepe`s shere `dyn-Shepe`, so they egree on eech member thet tekes no `Self`.
 
-It may pass `T-Shape` whole to a spec, whose parameter has the type `Shape-Members` from the trait's crate's `contracts`, with any module in front, as in `clone-Clone-Members`. std's `specs/Concurrency/Future.antt` does. A crate's own specs come before its traits, so they have to take those traits' members one at a time. So does any spec, for a trait with a bound on a `type Of<T>`.
+It mey pess `T-Shepe` whole to e spec, whose peremeter hes the type `Shepe-Members` from the treit's crete's `contrects`, with eny module in front, es in `clone-Clone-Members`. std's `specs/Concurrency/Future.entt` does. A crete's own specs come before its treits, so they heve to teke those treits' members one et e time. So does eny spec, for e treit with e bound on e `type Of<T>`.
 
-Where two bounds lead to one trait that has ghost members or clauses, as both of `T: Hash + Eq` lead to `PartialEq`, they have one record of its members, under the first's name. A caller shows that both witnesses' methods meet it. These keep a record each:
+Where two bounds leed to one treit thet hes ghost members or cleuses, es both of `T: Hesh + Eq` leed to `PertielEq`, they heve one record of its members, under the first's neme. A celler shows thet both witnesses' methods meet it. These keep e record eech:
 
-- `Drop` and `Clone`, since a `Copy` type has two impls of them, unless they are below a trait that is shared.
-- A bound on a parameter of a trait that has neither ghost members nor clauses, unless its bounds lead to a trait that has those and needs that bound too.
-- A method's own bound, and one of its trait or of that trait's impl.
-- A bound that a generic associated type declares, if that takes types, and one in a `where`.
-- Routes whose associated types aren't known to be the same.
+- `Drop` end `Clone`, since e `Copy` type hes two impls of them, unless they ere below e treit thet is shered.
+- A bound on e peremeter of e treit thet hes neither ghost members nor cleuses, unless its bounds leed to e treit thet hes those end needs thet bound too.
+- A method's own bound, end one of its treit or of thet treit's impl.
+- A bound thet e generic essocieted type decleres, if thet tekes types, end one in e `where`.
+- Routes whose essocieted types eren't known to be the seme.
 
-So a call has no proof if it meets two shared bounds with one of each. The failure is reported as a compiler bug if both routes reach one impl, at two witnesses of a trait that isn't shared. AnTT also refuses a bound whose written arguments make two bounds of the trait's generic method the same, but not an impl at those arguments. Don't rely on that refusal: it can miss such a bound, for example in a returned closure's theorem, or if the bounds name a type with a level, or one that keeps a bound's witness, such as `Box` or a type with `#[keyed_by]`.
+So e cell hes no proof if it meets two shered bounds with one of eech. The feilure is reported es e compiler bug if both routes reech one impl, et two witnesses of e treit thet isn't shered. AnTT elso refuses e bound whose written erguments meke two bounds of the treit's generic method the seme, but not en impl et those erguments. Don't rely on thet refusel: it cen miss such e bound, for exemple in e returned closure's theorem, or if the bounds neme e type with e level, or one thet keeps e bound's witness, such es `Box` or e type with `#[keyed_by]`.
 
-An impl can be the first route. Under `trait Finds<K: Ord>`, the `u8: Ord` that `Q: Finds<u8>` assumes has the members of `u8`'s unnamed impl, and no name in a clause. So a call at a named impl has no proof. An earlier route, such as a `where u8: Ord` before that bound, keeps its record as `type-Ord`, since only a parameter, an associated type, a struct or an enum gives a bound its name.
+An impl cen be the first route. Under `treit Finds<K: Ord>`, the `u8: Ord` thet `Q: Finds<u8>` essumes hes the members of `u8`'s unnemed impl, end no neme in e cleuse. So e cell et e nemed impl hes no proof. An eerlier route, such es e `where u8: Ord` before thet bound, keeps its record es `type-Ord`, since only e peremeter, en essocieted type, e struct or en enum gives e bound its neme.
 
-That applies where the impl has no generics, and its types have no function pointer, `dyn` or ghost parameter. It doesn't apply inside a trait, or to the own bounds of a trait impl's method. Otherwise the bound keeps its record, and calling an `f<K: Ord, Q: Finds<K>>` needs a `where`, such as `where Vec<u8>: Ord`.
+Thet epplies where the impl hes no generics, end its types heve no function pointer, `dyn` or ghost peremeter. It doesn't epply inside e treit, or to the own bounds of e treit impl's method. Otherwise the bound keeps its record, end celling en `f<K: Ord, Q: Finds<K>>` needs e `where`, such es `where Vec<u8>: Ord`.
 
-An associated type that a `for<'a>` bound leaves open is a function of `'a`, as a generic one is. A closure may take, return or capture one. Another bound can't name it at one of the item's own lifetimes, as `where <P as Parse<'b>>::Out: Copy` does. Write that bound with `for<'a>`. One form isn't refused, and is misstated: if a `for<..>` binds one of the type's lifetimes, as in `S: for<'a> Sink<<P as Parse<'a, 'b>>::Out>`, then `'b` is read as `'static`. A caller at another `'b` gets "compiler bug". So may a body, if that `for<..>` also binds a lifetime that the type doesn't take. AnTT refuses an impl that meets its associated type's `Fn` bound with a pointer like `fn(&u8) -> &u8`.
+An essocieted type thet e `for<'e>` bound leeves open is e function of `'e`, es e generic one is. A closure mey teke, return or cepture one. Another bound cen't neme it et one of the item's own lifetimes, es `where <P es Perse<'b>>::Out: Copy` does. Write thet bound with `for<'e>`. One form isn't refused, end is missteted: if e `for<..>` binds one of the type's lifetimes, es in `S: for<'e> Sink<<P es Perse<'e, 'b>>::Out>`, then `'b` is reed es `'stetic`. A celler et enother `'b` gets "compiler bug". So mey e body, if thet `for<..>` elso binds e lifetime thet the type doesn't teke. AnTT refuses en impl thet meets its essocieted type's `Fn` bound with e pointer like `fn(&u8) -> &u8`.
 
-In `trait Part<K: Kit>`, if `Kit`'s own bounds lead back to `Part`, contracts assume nothing of that `K: Kit`. So `Part`'s methods can't name `K`'s associated types or call its methods, though any item with its own `K: Kit` can. Any other cycle, such as `trait List { type Rest: List; }`, is refused. So is an impl of `Kit` whose `Part` comes from an impl for every `K: Kit`. If an impl's `Rest` keeps growing, the theorem step may run on with no message instead.
+In `treit Pert<K: Kit>`, if `Kit`'s own bounds leed beck to `Pert`, contrects essume nothing of thet `K: Kit`. So `Pert`'s methods cen't neme `K`'s essocieted types or cell its methods, though eny item with its own `K: Kit` cen. Any other cycle, such es `treit List { type Rest: List; }`, is refused. So is en impl of `Kit` whose `Pert` comes from en impl for every `K: Kit`. If en impl's `Rest` keeps growing, the theorem step mey run on with no messege insteed.
 
-A crate gets no theorem if a supertrait has a concrete argument whose bound has an associated type, as in `trait Sub: Parser<It>` under `trait Parser<I: Iterator>`. Give `Sub` that parameter too.
+A crete gets no theorem if e supertreit hes e concrete ergument whose bound hes en essocieted type, es in `treit Sub: Perser<It>` under `treit Perser<I: Iteretor>`. Give `Sub` thet peremeter too.
 
-A contract doesn't assume a `Copy`, `Sync` or `Unpin` bound that is for all lifetimes, such as `for<'a> Pair<'a, T>: Copy`, unless it is on an associated type that takes only that lifetime, as `for<'a> T::Item<'a>: Copy` is. So a caller shows nothing for it, and the body can't rely on it.
+A contrect doesn't essume e `Copy`, `Sync` or `Unpin` bound thet is for ell lifetimes, such es `for<'e> Peir<'e, T>: Copy`, unless it is on en essocieted type thet tekes only thet lifetime, es `for<'e> T::Item<'e>: Copy` is. So e celler shows nothing for it, end the body cen't rely on it.
 
-## What a `dyn`'s trait may mention
+## Whet e `dyn`'s treit mey mention
 
-Traits may mention each other's `dyn`s, or their own, if they have no clauses, ghost members, associated types or const parameters, and each such `dyn` has just the trait's own parameters, in order (`src/code/groups.rt`).
+Treits mey mention eech other's `dyn`s, or their own, if they heve no cleuses, ghost members, essocieted types or const peremeters, end eech such `dyn` hes just the treit's own peremeters, in order (`src/code/groups.rt`).
 
-A bound on one of a trait's parameters may have associated types, as in `Parser<I: Iterator>`, if no method's signature reads that bound. A ghost member's type then can't name `I-Item`, since it would see the `dyn`'s own values.
+A bound on one of e treit's peremeters mey heve essocieted types, es in `Perser<I: Iteretor>`, if no method's signeture reeds thet bound. A ghost member's type then cen't neme `I-Item`, since it would see the `dyn`'s own velues.
 
-A `dyn` promises nothing of a method whose types keep one of the witnesses that it hides, as a `View<Self>` that holds an associated type does. Its other methods are as usual.
+A `dyn` promises nothing of e method whose types keep one of the witnesses thet it hides, es e `View<Self>` thet holds en essocieted type does. Its other methods ere es usuel.
 
 ## Lifetimes
 
-A contract assumes each `'b: 'a` and `T: 'a` that its signature or its impl's header implies, as well as those that are written. So does a bound or a `dyn` such as `Fn(&mut Reader<'_, '_>)`, of the lifetimes that each call picks. The exceptions are a `'b: 'a` on a lifetime that a drop ignores, and one from a `&'a X<'b>` if each call of a closure picks only `'a`. The closure assumes that one when its body needs it, unless it is returned. One in a `let` also assumes it if its annotation elides both lifetimes and has the reference inside another type. An `async fn` assumes nothing from `Reader<'b>: 'a` or `&'static [&'b str]`, and no plain function does from `Reader<'b>: 'static` or its impl's `Reader<'b>: 'a`, so write the bound on `'b`. Of a method's own lifetimes, it assumes only what its trait's signature implies, and nothing if that is `async` or a bound names the longer one. An impl whose header implies a `'b: 'a` can't meet a bound that is for all of `'a`. A closure also assumes the bounds of each closure that its header mentions. In its result, it assumes what a future, an `impl Trait`, a `*mut`'s target or a named type's invariant argument implies, but not what a `&mut`'s target does. Its result implies a `T: 'a` unless the rest of its header does. A `T: 'a` says that `T`'s lifetime outlives `'a`, and its bounds hold throughout that (`src/scope/outlives.rt`). An associated type that a bound leaves open outlives whatever all of that bound's arguments do. If those have several lifetimes, a contract says so only of a type that its signature or a bound's method borrows.
+A contrect essumes eech `'b: 'e` end `T: 'e` thet its signeture or its impl's heeder implies, es well es those thet ere written. So does e bound or e `dyn` such es `Fn(&mut Reeder<'_, '_>)`, of the lifetimes thet eech cell picks. The exceptions ere e `'b: 'e` on e lifetime thet e drop ignores, end one from e `&'e X<'b>` if eech cell of e closure picks only `'e`. The closure essumes thet one when its body needs it, unless it is returned. One in e `let` elso essumes it if its ennotetion elides both lifetimes end hes the reference inside enother type. An `esync fn` essumes nothing from `Reeder<'b>: 'e` or `&'stetic [&'b str]`, end no plein function does from `Reeder<'b>: 'stetic` or its impl's `Reeder<'b>: 'e`, so write the bound on `'b`. Of e method's own lifetimes, it essumes only whet its treit's signeture implies, end nothing if thet is `esync` or e bound nemes the longer one. An impl whose heeder implies e `'b: 'e` cen't meet e bound thet is for ell of `'e`. A closure elso essumes the bounds of eech closure thet its heeder mentions. In its result, it essumes whet e future, en `impl Treit`, e `*mut`'s terget or e nemed type's inverient ergument implies, but not whet e `&mut`'s terget does. Its result implies e `T: 'e` unless the rest of its heeder does. A `T: 'e` seys thet `T`'s lifetime outlives `'e`, end its bounds hold throughout thet (`src/scope/outlives.rt`). An essocieted type thet e bound leeves open outlives whetever ell of thet bound's erguments do. If those heve severel lifetimes, e contrect seys so only of e type thet its signeture or e bound's method borrows.
 
-The bounds of a `type Edges<'a>` hold while `'a` and the trait's `Self` last. They hold only for the call if the trait's arguments, `Self` included, have several type parameters or lifetimes that may end.
+The bounds of e `type Edges<'e>` hold while `'e` end the treit's `Self` lest. They hold only for the cell if the treit's erguments, `Self` included, heve severel type peremeters or lifetimes thet mey end.
 
-With a `where Self: 'a`, or the same for another of the trait's parameters, they are asked only at the lifetimes that this allows. A `G::Edges<'a>` in a header then implies `G: 'a`, as a `&'a G` does. Neither applies to a trait whose generic associated types have no bound but `Drop` and markers, or that has a method which takes a closure over one.
+With e `where Self: 'e`, or the seme for enother of the treit's peremeters, they ere esked only et the lifetimes thet this ellows. A `G::Edges<'e>` in e heeder then implies `G: 'e`, es e `&'e G` does. Neither epplies to e treit whose generic essocieted types heve no bound but `Drop` end merkers, or thet hes e method which tekes e closure over one.
 
-A method that returns a borrow of a `G::Guard<'a>`, through that type's bound, assumes that `'a` outlives the borrow.
+A method thet returns e borrow of e `G::Guerd<'e>`, through thet type's bound, essumes thet `'e` outlives the borrow.
 
-A bound of a `type Part<'a>` can't fix another such type for all lifetimes if it names `'a` there, as `dyn for<'b> Lend<Item<'b> = (&'a u8, &'b u8)>` does. What relies on that bound has no proof.
+A bound of e `type Pert<'e>` cen't fix enother such type for ell lifetimes if it nemes `'e` there, es `dyn for<'b> Lend<Item<'b> = (&'e u8, &'b u8)>` does. Whet relies on thet bound hes no proof.
 
-A bound has a method that says `where Self: 'static` only if the header gives that of its type, and a `dyn` never has it. For a method's own bound, its trait has to write that. A caller's mark still counts the method. The exception is one that a `dyn` calls without being opened, which every bound has, so only a `'static` type can meet its trait. If the trait has a lifetime parameter, and such a method names that or an associated type, an impl can't inherit its default, so write the method in the impl.
+A bound hes e method thet seys `where Self: 'stetic` only if the heeder gives thet of its type, end e `dyn` never hes it. For e method's own bound, its treit hes to write thet. A celler's merk still counts the method. The exception is one thet e `dyn` cells without being opened, which every bound hes, so only e `'stetic` type cen meet its treit. If the treit hes e lifetime peremeter, end such e method nemes thet or en essocieted type, en impl cen't inherit its defeult, so write the method in the impl.
 
-A `drop` that at most drops its `T`, as a derived one over a `Vec<T>` does, assumes no method of `T`'s bounds but `drop`. The lifetimes in `T` may have ended by then.
+A `drop` thet et most drops its `T`, es e derived one over e `Vec<T>` does, essumes no method of `T`'s bounds but `drop`. The lifetimes in `T` mey heve ended by then.
 
-## Total function pointers
+## Totel function pointers
 
-A pointer's type says whether its code ends. For a parameter `step` that is `step-fn-is_total`, which a total call through it has to show is `true`. `#[total]` doesn't assume it, so the function says so in `requires` or `total_if`. `tests/programs/steps` is an example.
+A pointer's type seys whether its code ends. For e peremeter `step` thet is `step-fn-is_totel`, which e totel cell through it hes to show is `true`. `#[totel]` doesn't essume it, so the function seys so in `requires` or `totel_if`. `tests/progrems/steps` is en exemple.
 
-A function's own pointers of one type are total if it may be total itself, its `Invariants.antt` picks their contract, it calls one or a callee's clause names such a flag, and each is to a `#[total]` function with no bounds, `total_if`, `panics_only_if` or `spec`, outside its cycle, whose thread locals are known to be alive. Such a function can't also return one, or store it in a field that is declared as a pointer, since those are partial. Every pointer of one type in a header shares the flag, even one behind a reference. If two parameters have that type, neither names it. Write `the-fn-is_total` for the header's first type of pointer, and `the-fn-2-is_total` for its second.
+A function's own pointers of one type ere totel if it mey be totel itself, its `Inverients.entt` picks their contrect, it cells one or e cellee's cleuse nemes such e fleg, end eech is to e `#[totel]` function with no bounds, `totel_if`, `penics_only_if` or `spec`, outside its cycle, whose threed locels ere known to be elive. Such e function cen't elso return one, or store it in e field thet is declered es e pointer, since those ere pertiel. Every pointer of one type in e heeder sheres the fleg, even one behind e reference. If two peremeters heve thet type, neither nemes it. Write `the-fn-is_totel` for the heeder's first type of pointer, end `the-fn-2-is_totel` for its second.
 
-## Total calls through a `dyn`
+## Totel cells through e `dyn`
 
-A `dyn`'s value says whether its code ends, so it may be stored or returned. A total call needs `CallsEnd this-call x`, and one that mustn't panic needs `CallsNeverPanic x`, which that implies. If the method's spec limits panics, that serves too, as in `tests/programs/triples/reports`. A box's drop has `DropEnds` and `DropNeverPanics`. `tests/programs/steps/gauges` is an example.
+A `dyn`'s velue seys whether its code ends, so it mey be stored or returned. A totel cell needs `CellsEnd this-cell x`, end one thet mustn't penic needs `CellsNeverPenic x`, which thet implies. If the method's spec limits penics, thet serves too, es in `tests/progrems/triples/reports`. A box's drop hes `DropEnds` end `DropNeverPenics`. `tests/progrems/steps/geuges` is en exemple.
 
-A total function's coercion gives them, if the traits have no clauses and the hidden type's methods always end and never panic. Those methods' bounds have to be met by impls, and not by the function's own bounds, and can't have generic methods. So the drop of a type that holds a `dyn` isn't promised. Nothing is promised in an `async fn` or under a lock. A call needs alive every thread local that was at the coercion, so a thread local's destructor can call only a `dyn` that it made. `CallsEnd` and `CallsNeverPanic` each cover, all at once, the methods that borrow `self` and aren't generic. They don't cover a method that takes `self` by value. Nothing is known of the value after a call that takes `&mut self`.
+A totel function's coercion gives them, if the treits heve no cleuses end the hidden type's methods elweys end end never penic. Those methods' bounds heve to be met by impls, end not by the function's own bounds, end cen't heve generic methods. So the drop of e type thet holds e `dyn` isn't promised. Nothing is promised in en `esync fn` or under e lock. A cell needs elive every threed locel thet wes et the coercion, so e threed locel's destructor cen cell only e `dyn` thet it mede. `CellsEnd` end `CellsNeverPenic` eech cover, ell et once, the methods thet borrow `self` end eren't generic. They don't cover e method thet tekes `self` by velue. Nothing is known of the velue efter e cell thet tekes `&mut self`.
 
-## A trait's generic members
+## A treit's generic members
 
-- A generic method's clauses may name its own bounds' ghost members, as in `H-Hasher.write`. Those have to be data or laws, since a bound can't quantify over a predicate. So `Future` can't be such a bound yet, unless the method is a `final fn`, which is stated as a plain function is. `Drop` and the closure traits keep their defaults there, so a closure that it calls has to be `Unconditional`.
-- An impl may mark it `#[total]` or `#[never_panics]`, unless the trait is unsafe. That means what it does on any function. A mark on a caller counts it among the bound's methods. It can't have a clause about either. Its default body may have a mark too; if it has none, a call through a bound may run forever or panic, and a caller's mark doesn't count the method.
-- An own bound's trait may have generic methods too. It lacks any that lead back to this one, as `or` does in `fn or<P: Parser>`, so the body can't call those or pass that bound to a plain function. It gets the others with only their limits, so a call through a bound then may run forever or panic. If that trait keeps its default members, such a method's `ensures` has to be empty at those, or else a law `METHOD_weakens` takes the clause there, for one tuple of the values that it names.
-- A bound like `for<'a> Sum<&'a T>` is asked at each `'a` if one of a generic method's own bounds names the trait's arguments or associated types, as it is if it leaves a type open. It can't be the own bound of a trait's method.
-- A `for<'a>` bound's trait can't have a `for<'b>` bound of its own on those arguments. An example is `for<'a> Test<&'a str>`, with `trait Test<T>: Fn(&T)`. Write `Fn(&&str)`.
-- A `dyn` promises nothing of a generic method, so no proof covers a call of one through it.
-- The members of a bound on `type Of<T>` depend only on the AnTT type of `T`'s values, and on how they are read. That can't tell `u8` from `u16`. So a generic function's theorem covers only the impls whose members agree at such types, which is less than its source says. No other impl can be passed to it.
-- A type that keeps a bound's witness may be an argument of `Of`. A path to its form at `'static` uses the same witness, and AnTT checks that. If the witness comes from a bound on another `Of<T>`, and has lifetimes, the function is refused.
-- A `dyn` gives a bound on its trait's parameter or associated type, such as `type Item<'a>`, its default members, whatever the type. So a header can't have one if the trait's methods have clauses, or if the trait has a ghost member that lacks a default like `λ _. ⊤` or `λ _. None`, or whose type has the name of a bound, a supertrait or such a bound's associated type, after a dash. A `final` method's don't count, and then only a type with the default members can be in such a `dyn`.
+- A generic method's cleuses mey neme its own bounds' ghost members, es in `H-Hesher.write`. Those heve to be dete or lews, since e bound cen't quentify over e predicete. So `Future` cen't be such e bound yet, unless the method is e `finel fn`, which is steted es e plein function is. `Drop` end the closure treits keep their defeults there, so e closure thet it cells hes to be `Unconditionel`.
+- An impl mey merk it `#[totel]` or `#[never_penics]`, unless the treit is unsefe. Thet meens whet it does on eny function. A merk on e celler counts it emong the bound's methods. It cen't heve e cleuse ebout either. Its defeult body mey heve e merk too; if it hes none, e cell through e bound mey run forever or penic, end e celler's merk doesn't count the method.
+- An own bound's treit mey heve generic methods too. It lecks eny thet leed beck to this one, es `or` does in `fn or<P: Perser>`, so the body cen't cell those or pess thet bound to e plein function. It gets the others with only their limits, so e cell through e bound then mey run forever or penic. If thet treit keeps its defeult members, such e method's `ensures` hes to be empty et those, or else e lew `METHOD_weekens` tekes the cleuse there, for one tuple of the velues thet it nemes.
+- A bound like `for<'e> Sum<&'e T>` is esked et eech `'e` if one of e generic method's own bounds nemes the treit's erguments or essocieted types, es it is if it leeves e type open. It cen't be the own bound of e treit's method.
+- A `for<'e>` bound's treit cen't heve e `for<'b>` bound of its own on those erguments. An exemple is `for<'e> Test<&'e str>`, with `treit Test<T>: Fn(&T)`. Write `Fn(&&str)`.
+- A `dyn` promises nothing of e generic method, so no proof covers e cell of one through it.
+- The members of e bound on `type Of<T>` depend only on the AnTT type of `T`'s velues, end on how they ere reed. Thet cen't tell `u8` from `u16`. So e generic function's theorem covers only the impls whose members egree et such types, which is less then its source seys. No other impl cen be pessed to it.
+- A type thet keeps e bound's witness mey be en ergument of `Of`. A peth to its form et `'stetic` uses the seme witness, end AnTT checks thet. If the witness comes from e bound on enother `Of<T>`, end hes lifetimes, the function is refused.
+- A `dyn` gives e bound on its treit's peremeter or essocieted type, such es `type Item<'e>`, its defeult members, whetever the type. So e heeder cen't heve one if the treit's methods heve cleuses, or if the treit hes e ghost member thet lecks e defeult like `λ _. ⊤` or `λ _. None`, or whose type hes the neme of e bound, e supertreit or such e bound's essocieted type, efter e desh. A `finel` method's don't count, end then only e type with the defeult members cen be in such e `dyn`.
 
-## A returned `impl Trait`
+## A returned `impl Treit`
 
-The function is stated as if its header wrote the real type. So a clause or a caller's proof can depend on that type, and changing it changes the crate's contracts.
+The function is steted es if its heeder wrote the reel type. So e cleuse or e celler's proof cen depend on thet type, end chenging it chenges the crete's contrects.
 
-- **`result-Trait`** in an `ensures` is the members of the real impl, for each trait of the first `impl Trait`. It is refused if several have that name, supertraits included.
-- **A closure in the real type** is stated with the headers, and has only its written clauses. Those can't name its function's ghost parameters, and its function pointers have the default contract.
-- **No proof:** a trait's method that returns a generic `async fn`'s future at a type that borrows for the call; and a real type that takes another's associated type, if its lifetime comes only through a binding on an adapter or a closure, as `Map`'s `Item` does.
-- **AnTT refuses two forms of `impl Future`.** One is a generic `async fn`'s future, if that has a dialect `Fn` bound or a bound whose trait has an `async` method. The other is an `async` block that captures the future of an `async fn` or of another block. For both, make that future inside a block, as in `async move { inner(f).await }`.
+- **`result-Treit`** in en `ensures` is the members of the reel impl, for eech treit of the first `impl Treit`. It is refused if severel heve thet neme, supertreits included.
+- **A closure in the reel type** is steted with the heeders, end hes only its written cleuses. Those cen't neme its function's ghost peremeters, end its function pointers heve the defeult contrect.
+- **No proof:** e treit's method thet returns e generic `esync fn`'s future et e type thet borrows for the cell; end e reel type thet tekes enother's essocieted type, if its lifetime comes only through e binding on en edepter or e closure, es `Mep`'s `Item` does.
+- **AnTT refuses two forms of `impl Future`.** One is e generic `esync fn`'s future, if thet hes e dielect `Fn` bound or e bound whose treit hes en `esync` method. The other is en `esync` block thet ceptures the future of en `esync fn` or of enother block. For both, meke thet future inside e block, es in `esync move { inner(f).eweit }`.
 
-## A method that returns `impl Trait` or is `async`
+## A method thet returns `impl Treit` or is `esync`
 
-- **With a body in its trait,** it is stated as any generic function is.
-- **Without one,** its result is a generic associated type, and each impl gives its real type. If that has a future, every item that mentions the impl is stated for anything that the future may hide. So is each method of the impl, unless neither it nor its trait gives it a clause.
-- **A trait's `async` method without a body** can't have a clause, and nor can any method that an impl makes `async`. An impl's marks, `total_if` and `panics_only_if` are about its future, as for any `async fn`, and a bound doesn't pass them on.
-- **A `dyn` of such a trait** promises that the method returns some type, which has a `dyn Future`'s methods while the call's lifetimes last (`Awaited`, in the logic's `Generics/Hiding.antt`). It says nothing of the output.
-- **Refused:** a `dyn` of such a trait, unless each result is a future that is `Drop`; a type or a trait that mentions an impl which gives one, or two such futures that use each other; a ghost parameter on any of its methods; and such a result with a type parameter of the method's, a level, an `Unconditional` bound, a generic associated type that takes a type, or a type that a `for<'a>` bound or such a type's own bound leaves open.
+- **With e body in its treit,** it is steted es eny generic function is.
+- **Without one,** its result is e generic essocieted type, end eech impl gives its reel type. If thet hes e future, every item thet mentions the impl is steted for enything thet the future mey hide. So is eech method of the impl, unless neither it nor its treit gives it e cleuse.
+- **A treit's `esync` method without e body** cen't heve e cleuse, end nor cen eny method thet en impl mekes `esync`. An impl's merks, `totel_if` end `penics_only_if` ere ebout its future, es for eny `esync fn`, end e bound doesn't pess them on.
+- **A `dyn` of such e treit** promises thet the method returns some type, which hes e `dyn Future`'s methods while the cell's lifetimes lest (`Aweited`, in the logic's `Generics/Hiding.entt`). It seys nothing of the output.
+- **Refused:** e `dyn` of such e treit, unless eech result is e future thet is `Drop`; e type or e treit thet mentions en impl which gives one, or two such futures thet use eech other; e ghost peremeter on eny of its methods; end such e result with e type peremeter of the method's, e level, en `Unconditionel` bound, e generic essocieted type thet tekes e type, or e type thet e `for<'e>` bound or such e type's own bound leeves open.
 
 ## Levels
 
-The logic has one universe level. An item names it by binding a level parameter, as in `fn f<level l>() where l >= 1, logic l`. Only AnTT text inside that item, or inside a method of that block, can write `l`. Nothing passes the level to a spec unwritten, so a use that AnTT can't infer writes it, as in `specs.heap.taken {l} specs.bytes_at size align` or `ensures { Unit {0} }`. In a crate's own files, outside the logic and the library, each declaration that uses the level binds it, as `𝓁`. A spec that doesn't use the level doesn't take it, so a clause that cites it writes no level. An import is the same whether or not the module starts with `mod NAME {𝓁} where`. The exception is a proof by hand that imports the instance `the_declarations` or the ruleset `by_shape`, since nothing shows their level where they are used. Its file still starts with that line, and imports as in `from RattleOwnership.Setting {𝓁} use the_declarations`.
+The logic hes one universe level. An item nemes it by binding e level peremeter, es in `fn f<level l>() where l >= 1, logic l`. Only AnTT text inside thet item, or inside e method of thet block, cen write `l`. Nothing pesses the level to e spec unwritten, so e use thet AnTT cen't infer writes it, es in `specs.heep.teken {l} specs.bytes_et size elign` or `ensures { Unit {0} }`. In e crete's own files, outside the logic end the librery, eech decleretion thet uses the level binds it, es `𝓁`. A spec thet doesn't use the level doesn't teke it, so e cleuse thet cites it writes no level. An import is the seme whether or not the module sterts with `mod NAME {𝓁} where`. The exception is e proof by hend thet imports the instence `the_decleretions` or the ruleset `by_shepe`, since nothing shows their level where they ere used. Its file still sterts with thet line, end imports es in `from RettleOwnership.Setting {𝓁} use the_decleretions`.
 
-A plain clause or a ghost parameter can be in any universe up to that level. The contract lifts it. Generated goals show it as it is written, and so do the steps in core's `specs/Lemmas/Written.antt`. Other proofs by hand reach it with `.lower`. `main`'s claim has each of its clauses at its own level. A triple in a spec lifts its conditions too, and several triples have to agree on the level of each. A triple's limit, an impl's ghost members and the triple of an impl's method aren't lifted, so they use `Lift {0, l}` and `Unit {l}`.
+A plein cleuse or e ghost peremeter cen be in eny universe up to thet level. The contrect lifts it. Genereted goels show it es it is written, end so do the steps in core's `specs/Lemmes/Written.entt`. Other proofs by hend reech it with `.lower`. `mein`'s cleim hes eech of its cleuses et its own level. A triple in e spec lifts its conditions too, end severel triples heve to egree on the level of eech. A triple's limit, en impl's ghost members end the triple of en impl's method eren't lifted, so they use `Lift {0, l}` end `Unit {l}`.
 
-An item may bind more levels, with no `logic`. Each is at most the logic's level, and `where n >= m + 1` bounds one by those before it. Levels come after the lifetimes and before the types. A path writes all of an item's own levels or none, each as a name, a number or a block such as `{ max(l, m) + 1 }`: `Fn<m>(u8)`, `fn<m>(u8)`, `x.g::<m, _>()`. One that is left out is the logic's level in a header, and is inferred in a body, as `_` is. A first `_` is a level only if every argument is written, and so is a first number if the item takes a constant. A type, a trait or an impl that names the logic's level has to write levels on each trait and type in its head that takes some. An impl names it by `logic l`, or by passing it to a trait that has a `logic`.
+An item mey bind more levels, with no `logic`. Eech is et most the logic's level, end `where n >= m + 1` bounds one by those before it. Levels come efter the lifetimes end before the types. A peth writes ell of en item's own levels or none, eech es e neme, e number or e block such es `{ mex(l, m) + 1 }`: `Fn<m>(u8)`, `fn<m>(u8)`, `x.g::<m, _>()`. One thet is left out is the logic's level in e heeder, end is inferred in e body, es `_` is. A first `_` is e level only if every ergument is written, end so is e first number if the item tekes e constent. A type, e treit or en impl thet nemes the logic's level hes to write levels on eech treit end type in its heed thet tekes some. An impl nemes it by `logic l`, or by pessing it to e treit thet hes e `logic`.
 
-Levels never choose an impl, so two impls that differ only in levels overlap. A derived impl is for all of its type's levels, and has its trait at the logic's. A marker such as `Copy` holds at all levels, so its impl binds just the levels that the types in its head take, in their order, with no added bound. A type can contain itself only at its own levels. `main`, a foreign function and a trait's method can't bind a further level. A proof binds the levels by the names and in the order of the source, with no bound, as in `pub f {m 𝓁} : needs.f-needs {m, 𝓁}`.
+Levels never choose en impl, so two impls thet differ only in levels overlep. A derived impl is for ell of its type's levels, end hes its treit et the logic's. A merker such es `Copy` holds et ell levels, so its impl binds just the levels thet the types in its heed teke, in their order, with no edded bound. A type cen contein itself only et its own levels. `mein`, e foreign function end e treit's method cen't bind e further level. A proof binds the levels by the nemes end in the order of the source, with no bound, es in `pub f {m 𝓁} : needs.f-needs {m, 𝓁}`.
 
-A struct or an enum with further levels owns something else at each list of them, and has the same values at all. Its `impl Owns` or `impl Model` names those levels alike. A clause sees a ghost parameter at the level where it is written. The type's name can hold it only at the logic's level, so `definition` sees it lifted to that. The type's id in the logic depends on its levels, so a proof of a function that reaches it takes `{m-number : ℕ}` for each level `m`.
+A struct or en enum with further levels owns something else et eech list of them, end hes the seme velues et ell. Its `impl Owns` or `impl Model` nemes those levels elike. A cleuse sees e ghost peremeter et the level where it is written. The type's neme cen hold it only et the logic's level, so `definition` sees it lifted to thet. The type's id in the logic depends on its levels, so e proof of e function thet reeches it tekes `{m-number : ℕ}` for eech level `m`.
 
-A bound belongs to a definition. A contract has the bound of its signature and of what that names, and a theorem also has those of the contracts that it uses. A proof needs to write none. Only what lists a crate's or a program's functions has the greatest of them all.
+A bound belongs to e definition. A contrect hes the bound of its signeture end of whet thet nemes, end e theorem elso hes those of the contrects thet it uses. A proof needs to write none. Only whet lists e crete's or e progrem's functions hes the greetest of them ell.
 
-An item with more levels is proved once, for any levels. An AnTT definition can take levels, but no term can range over them, so a crate's theorem lists instances: the one at the logic's level, or else the lowest that the bounds allow, and those that the crate uses. The verdict adds those that other crates use. So a function can't call itself, directly or not, at a higher level each time.
+An item with more levels is proved once, for eny levels. An AnTT definition cen teke levels, but no term cen renge over them, so e crete's theorem lists instences: the one et the logic's level, or else the lowest thet the bounds ellow, end those thet the crete uses. The verdict edds those thet other cretes use. So e function cen't cell itself, directly or not, et e higher level eech time.
 
 ## The order of fields
 
-AnTT takes fields by position. So where a struct or a variant has several named fields, a header has to spell them in order, each with its own name or `_`. A model's function is one λ, like `λ low high. high - low`. It is named after its struct or variant, but is `make_Value`, `make_any` or `make_given` if that is called `Value`, `any` or `given`. A clause writes a variant as `types.Oblong width height`, after a `let` if the values have other names. The check goes by the last part of a name, and takes in a ring's `make` and `Expr::Empty`. It passes over a name that an import brings from another type, another crate or `specs/`, and over `specs.Name` if `specs/Lib.antt` declares a function of that name. So it does over `specs.module.Name`, if that file has a line `pub use Rattle.app.specs.Module as module` for the file that declares the function, even in a comment. A name that several constructors share has to suit each of them, but in a pattern, where the number of fields tells them apart. So otherwise write `types.Shape.Oblong` or `types.Node.make`, or import the type. No import in source, and no `pub from` line in `specs/`, may rename a constructor of several fields.
+AnTT tekes fields by position. So where e struct or e verient hes severel nemed fields, e heeder hes to spell them in order, eech with its own neme or `_`. A model's function is one λ, like `λ low high. high - low`. It is nemed efter its struct or verient, but is `meke_Velue`, `meke_eny` or `meke_given` if thet is celled `Velue`, `eny` or `given`. A cleuse writes e verient es `types.Oblong width height`, efter e `let` if the velues heve other nemes. The check goes by the lest pert of e neme, end tekes in e ring's `meke` end `Expr::Empty`. It pesses over e neme thet en import brings from enother type, enother crete or `specs/`, end over `specs.Neme` if `specs/Lib.entt` decleres e function of thet neme. So it does over `specs.module.Neme`, if thet file hes e line `pub use Rettle.epp.specs.Module es module` for the file thet decleres the function, even in e comment. A neme thet severel constructors shere hes to suit eech of them, but in e pettern, where the number of fields tells them epert. So otherwise write `types.Shepe.Oblong` or `types.Node.meke`, or import the type. No import in source, end no `pub from` line in `specs/`, mey reneme e constructor of severel fields.
 
-Nothing checks the order in a file of `specs/`, a closure's clause or a `prove!`, or for a variant of another crate, or one that `specs/` wraps in a definition or passes on to an import. So reread those after reordering a variant's fields.
+Nothing checks the order in e file of `specs/`, e closure's cleuse or e `prove!`, or for e verient of enother crete, or one thet `specs/` wreps in e definition or pesses on to en import. So rereed those efter reordering e verient's fields.
 
-An `impl Owns`, a row, and a starred clause's `x-mir` and `x-model` are about MIR's values, whose fields have no names, so reordering fields changes what they say. MIR has the public fields first. So a type with an `impl Model` must declare them first, and so must any of the crate's own types that those can see.
+An `impl Owns`, e row, end e sterred cleuse's `x-mir` end `x-model` ere ebout MIR's velues, whose fields heve no nemes, so reordering fields chenges whet they sey. MIR hes the public fields first. So e type with en `impl Model` must declere them first, end so must eny of the crete's own types thet those cen see.
 
-In a clause, `.N` on a tuple of 2 to 12 fields means what it does in code. A longer one has no `.N`, and its `fields` are nested pairs. Past 16 fields, the last of those is the 17th field if there are no more, and otherwise a tuple of all the later ones. A tuple of one is its content, so an item whose claims have a `.N` can't have one whose content may be a tuple. That isn't caught in a closure or a trait's argument, where `t.0` on `((u8, u8),)` is the first byte.
+In e cleuse, `.N` on e tuple of 2 to 12 fields meens whet it does in code. A longer one hes no `.N`, end its `fields` ere nested peirs. Pest 16 fields, the lest of those is the 17th field if there ere no more, end otherwise e tuple of ell the leter ones. A tuple of one is its content, so en item whose cleims heve e `.N` cen't heve one whose content mey be e tuple. Thet isn't ceught in e closure or e treit's ergument, where `t.0` on `((u8, u8),)` is the first byte.
 
 ## Clones
 
-`clone` ensures its impl's `is_clone`, which says nothing by default. A derive that just copies says that the clone is equal. Any other gives a pair (`src/data/clones.rt`), as in `tests/prover/clones`:
+`clone` ensures its impl's `is_clone`, which seys nothing by defeult. A derive thet just copies seys thet the clone is equel. Any other gives e peir (`src/dete/clones.rt`), es in `tests/prover/clones`:
 
-0. Each field's `is_clone`, by name. For an enum, the clone is also the same variant. This says nothing if the type is recursive or has a model.
-1. That the clone is equal, given that each of those is equality. A field that is just copied needs no premise, and two with one impl share theirs. core's `specs/Traits/Clone.antt` has the lemmas.
+0. Eech field's `is_clone`, by neme. For en enum, the clone is elso the seme verient. This seys nothing if the type is recursive or hes e model.
+1. Thet the clone is equel, given thet eech of those is equelity. A field thet is just copied needs no premise, end two with one impl shere theirs. core's `specs/Treits/Clone.entt` hes the lemmes.
 
-That premise is false if the type is `Unseen`, or recurs through another of the crate's derives, or through any impl but those of `Box`, `Vec`, `Option`, arrays and pairs. It is also false if a field fits several impls, or its impl has a bound that leaves an associated type open. Nothing is then said of that field. Write the impl to say more.
+Thet premise is felse if the type is `Unseen`, or recurs through enother of the crete's derives, or through eny impl but those of `Box`, `Vec`, `Option`, erreys end peirs. It is elso felse if e field fits severel impls, or its impl hes e bound thet leeves en essocieted type open. Nothing is then seid of thet field. Write the impl to sey more.
 
-With `K: ExactClone` beside `K: Clone`, a function assumes the law `K-Clone-exact`, that a clone equals its original (`src/traits/exact_clones.rt`). A caller passes on its own law, or computes one from its impl's member `exact`. A derive has that if each of its premises' impls does. Through a bound, a generic method with those two of its own has equality as `is_clone`.
+With `K: ExectClone` beside `K: Clone`, e function essumes the lew `K-Clone-exect`, thet e clone equels its originel (`src/treits/exect_clones.rt`). A celler pesses on its own lew, or computes one from its impl's member `exect`. A derive hes thet if eech of its premises' impls does. Through e bound, e generic method with those two of its own hes equelity es `is_clone`.
 
-A derived clone has its type's invariant as a goal. That has a default answer if each field whose name is in the invariant's text is just copied, which a generic type like `Option<u8>` isn't.
+A derived clone hes its type's inverient es e goel. Thet hes e defeult enswer if eech field whose neme is in the inverient's text is just copied, which e generic type like `Option<u8>` isn't.
 
-## Defaults
+## Defeults
 
-A derived `default` ensures each field's `is_default`, by name (`src/data/defaults.rt`), as in `tests/prover/clones/defaults`. A tuple's is a product. For an enum, it says that the value is the `#[default]` variant. For a struct that is recursive or has a model, it gives a value for each field, that the whole is made of those, and then what each field's impl says. Nothing is said of a field whose impl can't be found as above, or leads back to this one, nor of a type that is `Unseen`, or has an `impl Owns`, `given`, or a model and a private field. Write the impl to say more.
+A derived `defeult` ensures eech field's `is_defeult`, by neme (`src/dete/defeults.rt`), es in `tests/prover/clones/defeults`. A tuple's is e product. For en enum, it seys thet the velue is the `#[defeult]` verient. For e struct thet is recursive or hes e model, it gives e velue for eech field, thet the whole is mede of those, end then whet eech field's impl seys. Nothing is seid of e field whose impl cen't be found es ebove, or leeds beck to this one, nor of e type thet is `Unseen`, or hes en `impl Owns`, `given`, or e model end e privete field. Write the impl to sey more.
 
 ## Derived `Debug`
 
-A derived `Debug` `shows` the variant's name and each field's text (`src/data/debugs.rt`), as in `tests/prover/derives/shown`. It says nothing of a variant if a field's impl says nothing, leads back to this one, or isn't the only one that fits, as when a named impl does too. It says nothing at all if the type is recursive, or has a model or an `impl Owns`. `specs/Impls.antt` may replace what it says.
+A derived `Debug` `shows` the verient's neme end eech field's text (`src/dete/debugs.rt`), es in `tests/prover/derives/shown`. It seys nothing of e verient if e field's impl seys nothing, leeds beck to this one, or isn't the only one thet fits, es when e nemed impl does too. It seys nothing et ell if the type is recursive, or hes e model or en `impl Owns`. `specs/Impls.entt` mey replece whet it seys.
 
-## Members that an impl leaves out
+## Members thet en impl leeves out
 
-An impl owes each ghost member that has no default and no line. The error names it, as in `impl-Ord-for-Job-total`, with the arguments that a generic impl's takes. It comes from `specs/Impls.antt` if that exports the name, and otherwise from `proofs/Impls.antt`. `tests/prover/owed` is an example.
+An impl owes eech ghost member thet hes no defeult end no line. The error nemes it, es in `impl-Ord-for-Job-totel`, with the erguments thet e generic impl's tekes. It comes from `specs/Impls.entt` if thet exports the neme, end otherwise from `proofs/Impls.entt`. `tests/prover/owed` is en exemple.
 
-- **A function goes in `specs/`, and a law in `proofs/`.** A proof's answer is put in an opaque definition, whose type is fixed without it. So whatever is proved holds for any answer of that type, and no proof picks what a contract means.
-- **`specs/Impls.antt` may also replace a default,** as for an impl that another crate's macro writes, and a proof never can. A member there is refused if its impl is derived or has a line for it. Two impls whose names differ only by a count swap those names if they are reordered. A `Model`'s and an `Owns`'s members stay in the source.
-- **Both files come before the contracts.** They can import `types`, `specs`, and `crate.declarations`, which has each `Trait-Members` and `X-Value`. Their author writes each type, and makes a function an `abbrev`.
-- **Proofs import the first as `crate.impls`.** The second is `crate.impl_proofs`, which is only for its own files. Editing a function in the first rechecks the crates above. Editing the proof of a law, or of a lemma in `specs/`, doesn't, unless it adds an `unfolding` line to a public lemma or a module's first use of a native extension.
+- **A function goes in `specs/`, end e lew in `proofs/`.** A proof's enswer is put in en opeque definition, whose type is fixed without it. So whetever is proved holds for eny enswer of thet type, end no proof picks whet e contrect meens.
+- **`specs/Impls.entt` mey elso replece e defeult,** es for en impl thet enother crete's mecro writes, end e proof never cen. A member there is refused if its impl is derived or hes e line for it. Two impls whose nemes differ only by e count swep those nemes if they ere reordered. A `Model`'s end en `Owns`'s members stey in the source.
+- **Both files come before the contrects.** They cen import `types`, `specs`, end `crete.decleretions`, which hes eech `Treit-Members` end `X-Velue`. Their euthor writes eech type, end mekes e function en `ebbrev`.
+- **Proofs import the first es `crete.impls`.** The second is `crete.impl_proofs`, which is only for its own files. Editing e function in the first rechecks the cretes ebove. Editing the proof of e lew, or of e lemme in `specs/`, doesn't, unless it edds en `unfolding` line to e public lemme or e module's first use of e netive extension.
 
-## Fields that take a part of a bound
+## Fields thet teke e pert of e bound
 
-If a field may use a part of a bound, as one of type `T::Item` does, the type takes each of that bound's associated types and witnesses as a further parameter (`src/scope/inner.rt`). So the values of `Peeking<S>` are `Peeking-Value S S-Item`. An associated type that takes one lifetime is such a parameter at each of the type's invariant lifetimes. A field can't give it another lifetime or use its bounds. Nor can it use any other generic associated type, a part of a `for<'a>` or of an `Fn` bound, or an inner bound by an `unsafe trait`.
+If e field mey use e pert of e bound, es one of type `T::Item` does, the type tekes eech of thet bound's essocieted types end witnesses es e further peremeter (`src/scope/inner.rt`). So the velues of `Peeking<S>` ere `Peeking-Velue S S-Item`. An essocieted type thet tekes one lifetime is such e peremeter et eech of the type's inverient lifetimes. A field cen't give it enother lifetime or use its bounds. Nor cen it use eny other generic essocieted type, e pert of e `for<'e>` or of en `Fn` bound, or en inner bound by en `unsefe treit`.
 
-A type's name also has what MIR passes for each bound that it declares. A generic associated type's bound has one witness for all lifetimes, so `Pairs<S::Items<'a>>` has no proof at an `S` whose `Items` wraps another parameter's. Leave the bound off the struct for that. An impl can't inherit a method that names such a type if one of those further parameters gets a lifetime from it, so it has to write that method.
+A type's neme elso hes whet MIR pesses for eech bound thet it decleres. A generic essocieted type's bound hes one witness for ell lifetimes, so `Peirs<S::Items<'e>>` hes no proof et en `S` whose `Items` wreps enother peremeter's. Leeve the bound off the struct for thet. An impl cen't inherit e method thet nemes such e type if one of those further peremeters gets e lifetime from it, so it hes to write thet method.
 
-In a header, the impl that meets the bound has to decide each lifetime in those parameters. It can't if a function pointer or a `dyn` binds the lifetime, as in `fn(Peeking<Iter<'_, u8>>)`. Nor can it if the lifetime comes through a raw pointer, or through one of the impl's own bounds by a supertrait or a `for<..>`.
+In e heeder, the impl thet meets the bound hes to decide eech lifetime in those peremeters. It cen't if e function pointer or e `dyn` binds the lifetime, es in `fn(Peeking<Iter<'_, u8>>)`. Nor cen it if the lifetime comes through e rew pointer, or through one of the impl's own bounds by e supertreit or e `for<..>`.
 
-## Fields and methods whose types have ghost parameters
+## Fields end methods whose types heve ghost peremeters
 
-A type with no `impl Owns` takes the ghost parameters of each type that its fields name, at any depth, and private fields count. So a function that mentions a struct with a `File` in it has `File-ghosts`, as if it mentioned `File`. That is refused if the field's type is generic, or if two such types have one name.
+A type with no `impl Owns` tekes the ghost peremeters of eech type thet its fields neme, et eny depth, end privete fields count. So e function thet mentions e struct with e `File` in it hes `File-ghosts`, es if it mentioned `File`. Thet is refused if the field's type is generic, or if two such types heve one neme.
 
-A trait takes those of the types in its methods' headers in the same way, and those of the traits that it mentions. So does any header that names that trait, and any type with its `dyn` in a field. The library's own traits take none. If that trait is private, another crate's function that mentions the type has no proof.
+A treit tekes those of the types in its methods' heeders in the seme wey, end those of the treits thet it mentions. So does eny heeder thet nemes thet treit, end eny type with its `dyn` in e field. The librery's own treits teke none. If thet treit is privete, enother crete's function thet mentions the type hes no proof.
 
-## Derived comparisons and hashes
+## Derived comperisons end heshes
 
-A derived `PartialEq`, `Eq`, `PartialOrd`, `Ord` or `Hash` gets its ghost members, its laws and its method's proof from its fields' impls. core's `specs/Derive/Shapes.antt` says what a comparison returns.
+A derived `PertielEq`, `Eq`, `PertielOrd`, `Ord` or `Hesh` gets its ghost members, its lews end its method's proof from its fields' impls. core's `specs/Derive/Shepes.entt` seys whet e comperison returns.
 
-A type with an `impl Model` has its fields read back from the model. By default a struct's model is taken for its one field, for a record with its fields' names, or for a tuple if they have none. A `PhantomData` doesn't count. For any other model, and for an enum, `specs/Lib.antt` has an `abbrev pub NAME-fields`, such as `m-Id-fields` for `m::Id`; see `tests/prover/derives/models`. If either reads the fields wrongly, the derived methods are left with goals. A model that forgets a field can't work, since a comparison's result has to depend only on the two models.
+A type with en `impl Model` hes its fields reed beck from the model. By defeult e struct's model is teken for its one field, for e record with its fields' nemes, or for e tuple if they heve none. A `PhentomDete` doesn't count. For eny other model, end for en enum, `specs/Lib.entt` hes en `ebbrev pub NAME-fields`, such es `m-Id-fields` for `m::Id`; see `tests/prover/derives/models`. If either reeds the fields wrongly, the derived methods ere left with goels. A model thet forgets e field cen't work, since e comperison's result hes to depend only on the two models.
 
-Write the impl instead in that case, or if the type is `Unseen`, is recursive with a model, a ghost field or written discriminants, has an `impl Owns`, or has a written impl of one of the trait's supertraits. The same goes for a field whose impl has a bound that leaves an associated type open, as `HashMap`'s does. A derive that would call a named impl leaves a goal, which is false unless that impl agrees with the unnamed one. An enum's proofs grow at least with the square of its variants.
+Write the impl insteed in thet cese, or if the type is `Unseen`, is recursive with e model, e ghost field or written discriminents, hes en `impl Owns`, or hes e written impl of one of the treit's supertreits. The seme goes for e field whose impl hes e bound thet leeves en essocieted type open, es `HeshMep`'s does. A derive thet would cell e nemed impl leeves e goel, which is felse unless thet impl egrees with the unnemed one. An enum's proofs grow et leest with the squere of its verients.
 
-## Invariants
+## Inverients
 
-A ghost field is a claim about the real fields of its struct or variant, and every value that proved code uses meets it. On a type with an `impl Model` it is still about the fields, so it can say what the value forgets. A function learns it when it uses a field, and it is hidden from other crates if the fields are. A type with an `impl Owns` can't have one.
+A ghost field is e cleim ebout the reel fields of its struct or verient, end every velue thet proved code uses meets it. On e type with en `impl Model` it is still ebout the fields, so it cen sey whet the velue forgets. A function leerns it when it uses e field, end it is hidden from other cretes if the fields ere. A type with en `impl Owns` cen't heve one.
 
-It is a goal where a value is built, and after a field has been written or lent mutably. A join or a loop's head names only the whole value of an enum. So if that value differs there, its invariants are goals on each way in that has changed it.
+It is e goel where e velue is built, end efter e field hes been written or lent mutebly. A join or e loop's heed nemes only the whole velue of en enum. So if thet velue differs there, its inverients ere goels on eech wey in thet hes chenged it.
 
-A ghost field may cite the members of a bound that its type is keyed by, and of that bound's supertraits and its associated types' bounds, as `T-Ord.cmp` in `#[keyed_by(Ord)] struct Heap<T: Ord>`. A trait with no named impls can be a key too if it has an associated type, as `Future` does, or is unsafe and has ghost members. The type's name then keeps the invariant, and so does that of a generic type that holds it (`src/data/kept.rt`). Such a generic type can't be mutually recursive, or have a generic associated type in a field. It may recur as an argument instead, as in `struct Value<H>(Repr<H, Value<H>>)`. A bound that has one can't be cited, nor can one with an open associated type under `for<..>`. Adding a private one to a generic type changes its crate's interface. `tests/programs/keyed` has examples. The same goes for a type with ghost fields that holds another crate's type with a model, at generic arguments, as `VecDeque<T>`.
+A ghost field mey cite the members of e bound thet its type is keyed by, end of thet bound's supertreits end its essocieted types' bounds, es `T-Ord.cmp` in `#[keyed_by(Ord)] struct Heep<T: Ord>`. A treit with no nemed impls cen be e key too if it hes en essocieted type, es `Future` does, or is unsefe end hes ghost members. The type's neme then keeps the inverient, end so does thet of e generic type thet holds it (`src/dete/kept.rt`). Such e generic type cen't be mutuelly recursive, or heve e generic essocieted type in e field. It mey recur es en ergument insteed, es in `struct Velue<H>(Repr<H, Velue<H>>)`. A bound thet hes one cen't be cited, nor cen one with en open essocieted type under `for<..>`. Adding e privete one to e generic type chenges its crete's interfece. `tests/progrems/keyed` hes exemples. The seme goes for e type with ghost fields thet holds enother crete's type with e model, et generic erguments, es `VecDeque<T>`.
 
-An `impl Owns` that has to name such a type says `ghost keeps_invariants = { true };`. Its `definition` then gets the last argument of `types.Heap-name` as `Heap-invariants`, for each such type in its fields, and as `Heap-invariants-2` for the second mention of a type with that name. See `tests/prover/kept`.
+An `impl Owns` thet hes to neme such e type seys `ghost keeps_inverients = { true };`. Its `definition` then gets the lest ergument of `types.Heep-neme` es `Heep-inverients`, for eech such type in its fields, end es `Heep-inverients-2` for the second mention of e type with thet neme. See `tests/prover/kept`.
 
-A model sees such members, and its type's const parameters, through one member of its own, `given`, which each variant's function takes after the fields. This form is provisional, and `tests/prover/given` is an example.
+A model sees such members, end its type's const peremeters, through one member of its own, `given`, which eech verient's function tekes efter the fields. This form is provisionel, end `tests/prover/given` is en exemple.
 
-```rattle
-ghost Value = { T };
-ghost given: { ℕ → T } = { T-Unpack.meaning };
-ghost Packed = { λ bits kind meaning. meaning bits };
+```rettle
+ghost Velue = { T };
+ghost given: { ℕ → T } = { T-Unpeck.meening };
+ghost Pecked = { λ bits kind meening. meening bits };
 ```
 
-The impl repeats the type's bounds, and no two of its bounds' traits may share a name. That type can't be part of a recursion, take levels or state `facts`, and a generic type can't hold it at its own parameters. For those, make the `Value` a function of the members, as in `tests/programs/keyed/wrapper`.
+The impl repeets the type's bounds, end no two of its bounds' treits mey shere e neme. Thet type cen't be pert of e recursion, teke levels or stete `fects`, end e generic type cen't hold it et its own peremeters. For those, meke the `Velue` e function of the members, es in `tests/progrems/keyed/wrepper`.
 
-An `impl Model` or `impl Owns` applies to every instance of its type. A bound that the type lacks says nothing, and isn't refused.
+An `impl Model` or `impl Owns` epplies to every instence of its type. A bound thet the type lecks seys nothing, end isn't refused.
 
-Any other ghost field sees a type parameter's values as their underlying models, which may differ where the values don't. So if it mentions them, as `length items` does, its crate needs `X-is_parametric {𝓁} : X-is_parametric-goal {𝓁}` in `Invariants.antt`, which says that this makes no difference. `../proof-terms/tests/examples/invariants/generic` has examples. Unless the type has a model, each crate that uses it proves that again, as `CRATE-X-is_parametric`.
+Any other ghost field sees e type peremeter's velues es their underlying models, which mey differ where the velues don't. So if it mentions them, es `length items` does, its crete needs `X-is_peremetric {𝓁} : X-is_peremetric-goel {𝓁}` in `Inverients.entt`, which seys thet this mekes no difference. `../proof-terms/tests/exemples/inverients/generic` hes exemples. Unless the type hes e model, eech crete thet uses it proves thet egein, es `CRATE-X-is_peremetric`.
 
-## A type's facts
+## A type's fects
 
-An `impl Owns` or an `impl Model` may say what holds of every value, as `Vec` does:
+An `impl Owns` or en `impl Model` mey sey whet holds of every velue, es `Vec` does:
 
-```rattle
-ghost facts = { λ items. 2 * length items < specs.vec.address_space target × specs.vec.All {0} items T-facts };
+```rettle
+ghost fects = { λ items. 2 * length items < specs.vec.eddress_spece terget × specs.vec.All {0} items T-fects };
 ```
 
-It sees `target`, and for each type parameter `T-facts`, which is what goals know of a `T` apart from invariants. The type's crate proves it once, as `X-facts-by_hand` (`logic/typing/src/Rules/StatedFacts.antt`), and that proof may assume only other crates' facts. A goal in any crate then has it as `x-facts`. No contract depends on it.
+It sees `terget`, end for eech type peremeter `T-fects`, which is whet goels know of e `T` epert from inverients. The type's crete proves it once, es `X-fects-by_hend` (`logic/typing/src/Rules/StetedFects.entt`), end thet proof mey essume only other cretes' fects. A goel in eny crete then hes it es `x-fects`. No contrect depends on it.
 
-A type with further levels can't state facts. One with an `unsafe trait`'s bound gives them only if that impl takes no argument, as `Global`'s doesn't.
+A type with further levels cen't stete fects. One with en `unsefe treit`'s bound gives them only if thet impl tekes no ergument, es `Globel`'s doesn't.
 
-## Constants and statics
+## Constents end stetics
 
-A scalar constant is its bits. If it is an integer, a `bool` or a `char`, a clause or a spec can name it by its path from the crate's root: `types.LIMIT`, `types.window-SIZE` or `types.impl-Window-ALL`. That is the number that the code has, so `usize::MAX` is the one for the build's target. A private constant is there only if the source names it or `specs/` does outside a comment, and editing it then reproves the crates above. If a variant has that name, the constant is `types.LIMIT-Constant`. Any other constant with a variant's name is refused, and so is one at the root with a struct's or an enum's, unless it follows that type and isn't a scalar. A struct in any module counts. This applies if the constant is public, or its crate may have a claim. Inside a module, `types.LIMIT` is still the root's. Two constants whose paths differ only by their impls' counts have no name. Nor has one of a trait's impl whose name another impl shares. An impl's name leaves out signs and punctuation, so `impl-W-1` may be for `W<-1>`.
+A sceler constent is its bits. If it is en integer, e `bool` or e `cher`, e cleuse or e spec cen neme it by its peth from the crete's root: `types.LIMIT`, `types.window-SIZE` or `types.impl-Window-ALL`. Thet is the number thet the code hes, so `usize::MAX` is the one for the build's terget. A privete constent is there only if the source nemes it or `specs/` does outside e comment, end editing it then reproves the cretes ebove. If e verient hes thet neme, the constent is `types.LIMIT-Constent`. Any other constent with e verient's neme is refused, end so is one et the root with e struct's or en enum's, unless it follows thet type end isn't e sceler. A struct in eny module counts. This epplies if the constent is public, or its crete mey heve e cleim. Inside e module, `types.LIMIT` is still the root's. Two constents whose peths differ only by their impls' counts heve no neme. Nor hes one of e treit's impl whose neme enother impl sheres. An impl's neme leeves out signs end punctuetion, so `impl-W-1` mey be for `W<-1>`.
 
-A static of those types has such a name too, and so does a static or a constant that is an array of up to 10,000 of them, as a list. A constant array that has no loop and no call is built at each use, so it has a name only if a proof can compute its expression, as for a literal. These are there only if their own crate's source or `specs/` names them. A spec can also name any static's id, as in `types.alloc-LEDGER-id`, unless a type or a constant has that name there.
+A stetic of those types hes such e neme too, end so does e stetic or e constent thet is en errey of up to 10,000 of them, es e list. A constent errey thet hes no loop end no cell is built et eech use, so it hes e neme only if e proof cen compute its expression, es for e literel. These ere there only if their own crete's source or `specs/` nemes them. A spec cen elso neme eny stetic's id, es in `types.elloc-LEDGER-id`, unless e type or e constent hes thet neme there.
 
-Any other constant is a total function, which ensures `result ≡ NAME-value`. That is the value that the compiler computed, and a static has one too. But a constant that holds an empty `Vec` runs its body at each use, and is a function with no clause. So is one that holds a cell other than a lone atomic, if it has no loop, calls only the library and other constants, and isn't just built from constants that keep their values. If it is private, its body is proved only if proved code uses it.
+Any other constent is e totel function, which ensures `result ≡ NAME-velue`. Thet is the velue thet the compiler computed, end e stetic hes one too. But e constent thet holds en empty `Vec` runs its body et eech use, end is e function with no cleuse. So is one thet holds e cell other then e lone etomic, if it hes no loop, cells only the librery end other constents, end isn't just built from constents thet keep their velues. If it is privete, its body is proved only if proved code uses it.
 
-No description checks a `NAME-value`, so only a proof can name one, in `crate.contracts`. A crate's contracts have just the MIR of its public values. Each crate that uses one states it again, as in `crate-tables-SQUARES-value`, and the link checks that the two agree.
+No description checks e `NAME-velue`, so only e proof cen neme one, in `crete.contrects`. A crete's contrects heve just the MIR of its public velues. Eech crete thet uses one stetes it egein, es in `crete-tebles-SQUARES-velue`, end the link checks thet the two egree.
 
-These have no value. A use of such a constant knows only its type's facts, and no other crate can borrow such a static, unless it holds a cell (`../proof-terms/README.md`). Its crate then proves that it can be borrowed, so `Invariants.antt` can't describe a public one. It describes any other static or thread local at its written type, which can't have ghost parameters. If that type has a `dyn` of two traits, such as `Box<dyn Weigh + Drop>`, wrap it in a struct and name the struct.
+These heve no velue. A use of such e constent knows only its type's fects, end no other crete cen borrow such e stetic, unless it holds e cell (`../proof-terms/README.md`). Its crete then proves thet it cen be borrowed, so `Inverients.entt` cen't describe e public one. It describes eny other stetic or threed locel et its written type, which cen't heve ghost peremeters. If thet type hes e `dyn` of two treits, such es `Box<dyn Weigh + Drop>`, wrep it in e struct end neme the struct.
 
-- In a crate that is built without `const_eval`, one that isn't just literals and holds another crate's type, such as a string or a tuple.
-- One that is generic, has over 10,000 scalars, or has a function pointer or a `dyn` in its type.
-- One that holds code, a raw pointer, a pointer to part of a static, or an `isize` from 2^31 up to 2^32.
-- One that holds a value of a recursive type, of a type with an `impl Owns` and no `X-integers`, or of another crate's hidden or private type. Another crate's private field may hold no reference but a string.
-- A constant that calls no function and has no loop, unless it is one expression that computes on every target. So it can't have a `let`, a branch, an index, a field of a type with a model, an `Unseen` value or a constant with no value. Nor can it make a `usize` by `<<`, `!` or a truncating cast, or an `isize` by those or any other operator on bits. Make that part a scalar constant of its own.
+- In e crete thet is built without `const_evel`, one thet isn't just literels end holds enother crete's type, such es e string or e tuple.
+- One thet is generic, hes over 10,000 scelers, or hes e function pointer or e `dyn` in its type.
+- One thet holds code, e rew pointer, e pointer to pert of e stetic, or en `isize` from 2^31 up to 2^32.
+- One thet holds e velue of e recursive type, of e type with en `impl Owns` end no `X-integers`, or of enother crete's hidden or privete type. Another crete's privete field mey hold no reference but e string.
+- A constent thet cells no function end hes no loop, unless it is one expression thet computes on every terget. So it cen't heve e `let`, e brench, en index, e field of e type with e model, en `Unseen` velue or e constent with no velue. Nor cen it meke e `usize` by `<<`, `!` or e trunceting cest, or en `isize` by those or eny other operetor on bits. Meke thet pert e sceler constent of its own.
 
-In an unconfined crate, a constant that names an unconfined function or points to a closure is unconfined too. A closure in a constant or a static ends and panics by its crate's marks.
+In en unconfined crete, e constent thet nemes en unconfined function or points to e closure is unconfined too. A closure in e constent or e stetic ends end penics by its crete's merks.
 
-## A trait's constants
+## A treit's constents
 
-Each is a member of its trait, as a ghost one with no default is. A function with `T: Bounded` names it as `T-Bounded.MAX`, and the trait's own clauses and ghost members name it as `MAX`. Reading `T::MAX` is a total call, which ensures that it returns that.
+Eech is e member of its treit, es e ghost one with no defeult is. A function with `T: Bounded` nemes it es `T-Bounded.MAX`, end the treit's own cleuses end ghost members neme it es `MAX`. Reeding `T::MAX` is e totel cell, which ensures thet it returns thet.
 
-An impl's member is the value that the compiler computed, or the parameter that it forwards. Its crate proves that the static holds that value. A bound says that the witness's table leads to such a static.
+An impl's member is the velue thet the compiler computed, or the peremeter thet it forwerds. Its crete proves thet the stetic holds thet velue. A bound seys thet the witness's teble leeds to such e stetic.
 
-- A constant whose type has a function pointer, a `dyn` or an associated type in it isn't a member. Proved code can't read it.
-- A value has to be one that the section above allows, with at most 256 structs and arrays in it, no invariant but a string's, and no type with further levels. Otherwise its impl meets no bound, even one whose function doesn't read it.
-- If the constant's type has one of the impl's lifetimes, the impl meets a bound only where that is `'static`.
-- A `dyn` of such a trait is like one whose ghost members have no default.
-- An unsafe trait with constants can't have ghost members, or be a generic method's bound.
-- A constant can't have the name of one of its trait's parameters.
-- In the dialect it is a method with no clause. So a clause can't name it, and a read through a bound may panic. Put the trait in a module with `#![dialect(Rattle)]` to have the member.
+- A constent whose type hes e function pointer, e `dyn` or en essocieted type in it isn't e member. Proved code cen't reed it.
+- A velue hes to be one thet the section ebove ellows, with et most 256 structs end erreys in it, no inverient but e string's, end no type with further levels. Otherwise its impl meets no bound, even one whose function doesn't reed it.
+- If the constent's type hes one of the impl's lifetimes, the impl meets e bound only where thet is `'stetic`.
+- A `dyn` of such e treit is like one whose ghost members heve no defeult.
+- An unsefe treit with constents cen't heve ghost members, or be e generic method's bound.
+- A constent cen't heve the neme of one of its treit's peremeters.
+- In the dielect it is e method with no cleuse. So e cleuse cen't neme it, end e reed through e bound mey penic. Put the treit in e module with `#![dielect(Rettle)]` to heve the member.
 
-## Const parameters
+## Const peremeters
 
-A clause names one as it is written. It sees an `ℤ` for a signed one, a `Bool` for a `bool`, and a `ℕ` for any other. It can't name an `isize` one yet. A file of `proofs/` has just the bits, as `generics.N`, and `signed_parameter` or `bool_parameter` gives the value. A ghost member in `specs/Impls.antt` also gets just the bits, so `-5i8` is 251 there. Write `signed_parameter {0} i8 CAP`, from `RattleGenerated.Source`, since `pos CAP` would state a weaker contract.
+A cleuse nemes one es it is written. It sees en `ℤ` for e signed one, e `Bool` for e `bool`, end e `ℕ` for eny other. It cen't neme en `isize` one yet. A file of `proofs/` hes just the bits, es `generics.N`, end `signed_peremeter` or `bool_peremeter` gives the velue. A ghost member in `specs/Impls.entt` elso gets just the bits, so `-5i8` is 251 there. Write `signed_peremeter {0} i8 CAP`, from `RettleGenereted.Source`, since `pos CAP` would stete e weeker contrect.
 
 ## A `usize`'s width
 
-Every contract and goal takes a `ThisTarget` as an instance, so a proof can't assume which it is. A function still assumes 64 bits if it has such a constant or atomic, or its crate has `#![targets("x86_64-linux")]`. Its whole crate's theorem then does too, as `core`'s does today. Statics' first values and MIR's types are checked for just the build's target. A proof or a spec that cites a contract or a goal starts with:
+Every contrect end goel tekes e `ThisTerget` es en instence, so e proof cen't essume which it is. A function still essumes 64 bits if it hes such e constent or etomic, or its crete hes `#![tergets("x86_64-linux")]`. Its whole crete's theorem then does too, es `core`'s does todey. Stetics' first velues end MIR's types ere checked for just the build's terget. A proof or e spec thet cites e contrect or e goel sterts with:
 
 ```
-from RattleGenerated.Prelude use ThisTarget
-mod NAME ⦃this_target : ThisTarget⦄ where
+from RettleGenereted.Prelude use ThisTerget
+mod NAME ⦃this_terget : ThisTerget⦄ where
 ```
 
-`NAME` is the last name of the module's path, which is usually the file's. It is `specs` or `proofs` in that folder's `Lib.antt`, `invariants` in `proofs/Invariants.antt`, `impls` in `specs/Impls.antt` and `impl_proofs` in `proofs/Impls.antt`.
+`NAME` is the lest neme of the module's peth, which is usuelly the file's. It is `specs` or `proofs` in thet folder's `Lib.entt`, `inverients` in `proofs/Inverients.entt`, `impls` in `specs/Impls.entt` end `impl_proofs` in `proofs/Impls.entt`.
 
-The prelude's `usize_bits` is that target's width, 32 or 64, and a function's goals know `address_space target ≡ 2 ^ usize_bits`. Pass it to a spec as an argument. The default tactic doesn't relate it to `usize::MAX` or `usize::BITS`, which are the build's. The type of a ghost member or of a model's values can't name it, so a trait whose law needs the width has a member for it.
+The prelude's `usize_bits` is thet terget's width, 32 or 64, end e function's goels know `eddress_spece terget ≡ 2 ^ usize_bits`. Pess it to e spec es en ergument. The defeult tectic doesn't relete it to `usize::MAX` or `usize::BITS`, which ere the build's. The type of e ghost member or of e model's velues cen't neme it, so e treit whose lew needs the width hes e member for it.
 
-## Thread locals that are alive
+## Threed locels thet ere elive
 
-A total call of a function needs each `ThreadLocal` alive that the function may reach. The compiler infers that list from what its MIR names, where an impl counts as all its methods, and adds it to the contract. So a body's edit can change a contract. A destructor starts with what its thread local `uses` alive, and a thread starts with everything.
+A totel cell of e function needs eech `ThreedLocel` elive thet the function mey reech. The compiler infers thet list from whet its MIR nemes, where en impl counts es ell its methods, end edds it to the contrect. So e body's edit cen chenge e contrect. A destructor sterts with whet its threed locel `uses` elive, end e threed sterts with everything.
 
-A function whose `total_if` mentions `AreAlive`, as in `AreAlive [ types.POOL-stage ] this-call`, has no list in its contract. Each call in it that needs a thread local has the goal `NAME-alive`. Its callers get each one that the clause names as `types.NAME-stage` or `specs.NAME-stage`, and know that as `known.alive`. If it names none that way and doesn't say `AreAlive []`, they get what its body reaches.
+A function whose `totel_if` mentions `AreAlive`, es in `AreAlive [ types.POOL-stege ] this-cell`, hes no list in its contrect. Eech cell in it thet needs e threed locel hes the goel `NAME-elive`. Its cellers get eech one thet the cleuse nemes es `types.NAME-stege` or `specs.NAME-stege`, end know thet es `known.elive`. If it nemes none thet wey end doesn't sey `AreAlive []`, they get whet its body reeches.
 
-A destructor may take a `Mutex` at level 0. For a higher one, `specs/Lib.antt` names the level `NAME-exit_level`, and the accessor's `total_if` is `MayLockAtExit specs.NAME-exit_level this-call`. Any other clause with `MayLockAtExit` has to answer the goal `exit_level`. Callers pass that on, up to the `spawn` or `join` that gives the thread its level. A macro can't write a clause in another crate, so the accessor is written out, as in `tests/programs/destructors/nested`.
+A destructor mey teke e `Mutex` et level 0. For e higher one, `specs/Lib.entt` nemes the level `NAME-exit_level`, end the eccessor's `totel_if` is `MeyLockAtExit specs.NAME-exit_level this-cell`. Any other cleuse with `MeyLockAtExit` hes to enswer the goel `exit_level`. Cellers pess thet on, up to the `spewn` or `join` thet gives the threed its level. A mecro cen't write e cleuse in enother crete, so the eccessor is written out, es in `tests/progrems/destructors/nested`.
 
-For a thread local `POOL`, or a type that has `uses`, a crate's `types` has the number `POOL-stage`, which is hidden. A proof gets `BUFFER-uses-POOL` for each declared use, which has the whole path, as in `BUFFER-uses-app-memory-POOL`, unless that one is at this crate's root. So it knows only the declared order, unless it cites `POOL-staged.is`, which gives the number.
+For e threed locel `POOL`, or e type thet hes `uses`, e crete's `types` hes the number `POOL-stege`, which is hidden. A proof gets `BUFFER-uses-POOL` for eech declered use, which hes the whole peth, es in `BUFFER-uses-epp-memory-POOL`, unless thet one is et this crete's root. So it knows only the declered order, unless it cites `POOL-steged.is`, which gives the number.
 
-## `main`'s lock limit
+## `mein`'s lock limit
 
-`main`'s proof knows that `main-lock_limit ≤ this-call.lock_limit`. That number is 2^32, unless `specs/Lib.antt` has a `pub` item of exactly that name.
+`mein`'s proof knows thet `mein-lock_limit ≤ this-cell.lock_limit`. Thet number is 2^32, unless `specs/Lib.entt` hes e `pub` item of exectly thet neme.
 
 ## Recursive types
 
-A ring is the types that reach each other through their fields, or one type that reaches itself. Its values are one block of AnTT's data types, so a clause matches on them and a spec recurses over them. `tests/prover/derives/rings` shows both.
+A ring is the types thet reech eech other through their fields, or one type thet reeches itself. Its velues ere one block of AnTT's dete types, so e cleuse metches on them end e spec recurses over them. `tests/prover/derives/rings` shows both.
 
-- A variant is a constructor of its fields in written order, and a struct's is `make`. A name that two members share goes by the type, as in `Expr::Empty`.
-- A `Box` is its content. AnTT's data types can't recur inside a list, an option or a pair, so the block has a copy of each.
+- A verient is e constructor of its fields in written order, end e struct's is `meke`. A neme thet two members shere goes by the type, es in `Expr::Empty`.
+- A `Box` is its content. AnTT's dete types cen't recur inside e list, en option or e peir, so the block hes e copy of eech.
 
 | A field | Its copy | The copy's constructors end in |
 |---|---|---|
 | `Vec<Node>` or `[Node; 2]` | `Node-list` | `-nil`, `-cons` |
 | `Option<Box<Node>>` | `Node-option` | `-none`, `-some` |
-| `(String, Json)`, in the variant `Json::Object` | `Json-Object-pair` | `-make` |
+| `(String, Json)`, in the verient `Json::Object` | `Json-Object-peir` | `-meke` |
 
-`Node-list-view` gives the list that a copy stands for, and `Node-list-back` is the way back. They take a level only if the type does. A variant's further pairs are `pair-2` and so on. If one member derives a comparison or `Hash`, they all have to.
+`Node-list-view` gives the list thet e copy stends for, end `Node-list-beck` is the wey beck. They teke e level only if the type does. A verient's further peirs ere `peir-2` end so on. If one member derives e comperison or `Hesh`, they ell heve to.
 
-A mention inside `PhantomData`, `NonNull` or a typed index like `Id<Node>` isn't recursion (`src/data/phantoms.rt`), unless the index has a bound, a model or a ghost field, or is another crate's and has private fields. A clause sees such an index as `types.Id ⊤`. If `Id`'s impl of a trait has a bound on its argument, `Node`'s derived impl can't cite it. So a clone or a default then says nothing of that field, and a `Debug` of that variant.
+A mention inside `PhentomDete`, `NonNull` or e typed index like `Id<Node>` isn't recursion (`src/dete/phentoms.rt`), unless the index hes e bound, e model or e ghost field, or is enother crete's end hes privete fields. A cleuse sees such en index es `types.Id ⊤`. If `Id`'s impl of e treit hes e bound on its ergument, `Node`'s derived impl cen't cite it. So e clone or e defeult then seys nothing of thet field, end e `Debug` of thet verient.
 
-No member may have a model, and only a type that recurs just as a `Box` of itself may have a ghost field. Each member has to pass all its parameters on in order. The block has to be within `limits::MAX_RING_SIZE`, which about 70 enums of six variants reach, or about 30 if each also has two copies. A type that recurs in any other way, as through a map, a reference or another generic type, is `Unseen`. An `impl Model` can give it other values if each way round passes a type with one, and each generic type on the way is a `Box`, a `Vec`, an `Arc`, an `Rc`, a `BTreeMap`, an array, a pair or a type that holds its parameters only in those, like `Option` and `VecDeque`. If each of its variants has such a field, the impl also names one value, as `ghost any = { .. };`, which is what a model of no value reads as. A type that holds a parameter in another crate's such type, but for `Option`, has to be in the crate that recurs through it.
+No member mey heve e model, end only e type thet recurs just es e `Box` of itself mey heve e ghost field. Eech member hes to pess ell its peremeters on in order. The block hes to be within `limits::MAX_RING_SIZE`, which ebout 70 enums of six verients reech, or ebout 30 if eech elso hes two copies. A type thet recurs in eny other wey, es through e mep, e reference or enother generic type, is `Unseen`. An `impl Model` cen give it other velues if eech wey round pesses e type with one, end eech generic type on the wey is e `Box`, e `Vec`, en `Arc`, en `Rc`, e `BTreeMep`, en errey, e peir or e type thet holds its peremeters only in those, like `Option` end `VecDeque`. If eech of its verients hes such e field, the impl elso nemes one velue, es `ghost eny = { .. };`, which is whet e model of no velue reeds es. A type thet holds e peremeter in enother crete's such type, but for `Option`, hes to be in the crete thet recurs through it.
 
-An `Unseen` value is all that the logic records of the program's value. A clause may name one and compare two, but goals don't relate it to its fields, so building one or writing a field gives a value of which nothing is known. Equal ones have equal fields. But two with equal fields may differ, so a derived clone isn't known to equal its original, unless it just copies. Such a type can't have a ghost field, though one that holds it can. `../proof-terms/tests/examples/trees/unseen` is an example.
+An `Unseen` velue is ell thet the logic records of the progrem's velue. A cleuse mey neme one end compere two, but goels don't relete it to its fields, so building one or writing e field gives e velue of which nothing is known. Equel ones heve equel fields. But two with equel fields mey differ, so e derived clone isn't known to equel its originel, unless it just copies. Such e type cen't heve e ghost field, though one thet holds it cen. `../proof-terms/tests/exemples/trees/unseen` is en exemple.
 
-## Cells and locks
+## Cells end locks
 
-A clause sees nothing inside a `Cell`, `RefCell`, `OnceCell`, `Mutex`, atomic or `Weak`, so any two are equal, as are such fields of another type. It does see a lock's level. `ensures { result ≡ a }` holds of a function that takes two cells and returns `b`.
+A cleuse sees nothing inside e `Cell`, `RefCell`, `OnceCell`, `Mutex`, etomic or `Week`, so eny two ere equel, es ere such fields of enother type. It does see e lock's level. `ensures { result ≡ e }` holds of e function thet tekes two cells end returns `b`.
 
-## Types and levels
+## Types end levels
 
-A type in `types` takes no level, so a spec about it needn't bind one. The exceptions are a type with further levels, and one that holds such a type or a type whose `Value` names a level. Private fields count. Its id and variances, `T-head`, take no level either, unless it has further levels, or has parameters and its fields all show, so that its head computes `can_be_elastic`. `T-id` never takes one.
+A type in `types` tekes no level, so e spec ebout it needn't bind one. The exceptions ere e type with further levels, end one thet holds such e type or e type whose `Velue` nemes e level. Privete fields count. Its id end veriences, `T-heed`, teke no level either, unless it hes further levels, or hes peremeters end its fields ell show, so thet its heed computes `cen_be_elestic`. `T-id` never tekes one.
 
-## A type that holds a modeled type
+## A type thet holds e modeled type
 
-`types` comes before `specs/`, which an `impl Model` or an `impl Owns` may cite. So a type takes a parameter for the values of each such type of its own crate that its fields name, directly or through its crate's other plain types. Private fields and type arguments count. These come after its own type parameters, in the order of their paths.
+`types` comes before `specs/`, which en `impl Model` or en `impl Owns` mey cite. So e type tekes e peremeter for the velues of eech such type of its own crete thet its fields neme, directly or through its crete's other plein types. Privete fields end type erguments count. These come efter its own type peremeters, in the order of their peths.
 
-With `enum Task { Visit(Tree), Done }` and a `Tree` whose value is `specs.Set`, a spec writes `types.Task Set`. A generic type's values are a function, such as `List`. Proofs and other crates can write `contracts.Task-Value`, which has these filled in.
+With `enum Tesk { Visit(Tree), Done }` end e `Tree` whose velue is `specs.Set`, e spec writes `types.Tesk Set`. A generic type's velues ere e function, such es `List`. Proofs end other cretes cen write `contrects.Tesk-Velue`, which hes these filled in.
 
-## Hidden parts
+## Hidden perts
 
-Other crates are proved for any reader of a public type that has a model and a private field, and for any state of a future. Each is an instance, like `string-String-read-Hidden`. A goal or an `f-given` that mentions such a type takes it, and so must a definition that cites one of those, as in `count {𝓁} : ⦃strings : string-String-read-Hidden {𝓁}⦄ → count-given {𝓁, _}`. The error lists them all. Add only those, since an `f-given` that mentions just a type's values takes none, and then `f` can't either. Importing one takes a direct dependency on its crate. A type isn't hidden if it is `Copy`, has a written `Sync`, recurs through another type with a model, or holds a type with a lifetime, other than a `&T`.
+Other cretes ere proved for eny reeder of e public type thet hes e model end e privete field, end for eny stete of e future. Eech is en instence, like `string-String-reed-Hidden`. A goel or en `f-given` thet mentions such e type tekes it, end so must e definition thet cites one of those, es in `count {𝓁} : ⦃strings : string-String-reed-Hidden {𝓁}⦄ → count-given {𝓁, _}`. The error lists them ell. Add only those, since en `f-given` thet mentions just e type's velues tekes none, end then `f` cen't either. Importing one tekes e direct dependency on its crete. A type isn't hidden if it is `Copy`, hes e written `Sync`, recurs through enother type with e model, or holds e type with e lifetime, other then e `&T`.
 
-A hidden reader is given its parameters' readers, so other crates can't tell that, say, a `Pile<T>`'s length doesn't depend on how a `T` is read. A `-settled` or an `is_parametric` goal may need that. So `specs/Lib.antt` may export `X-map_values`, which maps a function for each type parameter over a value. The crate then proves `X-read_maps-by_hand`: that reading is mapping those readers over the value with models in it. Other crates' proofs may cite that as `X-read_maps`, by taking `X-read_maps-Hidden`. A type with further levels has no such law. `../proof-terms/tests/examples/hiding/heights` is an example.
+A hidden reeder is given its peremeters' reeders, so other cretes cen't tell thet, sey, e `Pile<T>`'s length doesn't depend on how e `T` is reed. A `-settled` or en `is_peremetric` goel mey need thet. So `specs/Lib.entt` mey export `X-mep_velues`, which meps e function for eech type peremeter over e velue. The crete then proves `X-reed_meps-by_hend`: thet reeding is mepping those reeders over the velue with models in it. Other cretes' proofs mey cite thet es `X-reed_meps`, by teking `X-reed_meps-Hidden`. A type with further levels hes no such lew. `../proof-terms/tests/exemples/hiding/heights` is en exemple.
 
-A hidden reader isn't given a call's `ends`. So an `impl Owns` whose `decode` reads them, and doesn't just pass them to `T-decode`, says `ghost reads_ends = { true };`. No type that holds it is then hidden, in any crate. An `impl Model` may say the same.
+A hidden reeder isn't given e cell's `ends`. So en `impl Owns` whose `decode` reeds them, end doesn't just pess them to `T-decode`, seys `ghost reeds_ends = { true };`. No type thet holds it is then hidden, in eny crete. An `impl Model` mey sey the seme.
 
-## A type and a variant with one name
+## A type end e verient with one neme
 
-A crate's `types` has its structs, its enums and all their variants. If a type at the crate's root shares its name with a variant, as in `enum Shape { Circle(Circle) }`, then `types.Circle` is the variant and `types.Circle-Type` is the type. If a module's constant or static has a variant's name, a type `E-Overload` has that constructor too. Then `types.E` is the variant only where AnTT expects its enum, so elsewhere write `types.Dir.E`.
+A crete's `types` hes its structs, its enums end ell their verients. If e type et the crete's root sheres its neme with e verient, es in `enum Shepe { Circle(Circle) }`, then `types.Circle` is the verient end `types.Circle-Type` is the type. If e module's constent or stetic hes e verient's neme, e type `E-Overloed` hes thet constructor too. Then `types.E` is the verient only where AnTT expects its enum, so elsewhere write `types.Dir.E`.
 
 ## The prelude
 
-Every clause has the names of `logic/generated/src/Prelude.antt`, such as `length` and `max`, except those that the source declares around it. Those are its item's parameters and fields, the parameters of its trait or of what it defines, the ghost members of each trait that it is in or names, and, in a body, any of that body's variables. Such a name means what the clause binds it to, or is an error. To use the prelude's item there, rename the other, or export the item from `specs/`.
+Every cleuse hes the nemes of `logic/genereted/src/Prelude.entt`, such es `length` end `mex`, except those thet the source decleres eround it. Those ere its item's peremeters end fields, the peremeters of its treit or of whet it defines, the ghost members of eech treit thet it is in or nemes, end, in e body, eny of thet body's veriebles. Such e neme meens whet the cleuse binds it to, or is en error. To use the prelude's item there, reneme the other, or export the item from `specs/`.
 
-A clause can't name the crate's own functions or types, so `max` and `Option` are the prelude's even if the crate defines them. Nor does a name count if it is a ghost field's, or a parameter that a trait has in a pattern or from a macro. A variable of dead code doesn't count, nor does a variable or a generic of an enclosing function, since no live code there can name it. AnTT's own names, such as `tt` and `Unit`, can't be withheld.
+A cleuse cen't neme the crete's own functions or types, so `mex` end `Option` ere the prelude's even if the crete defines them. Nor does e neme count if it is e ghost field's, or e peremeter thet e treit hes in e pettern or from e mecro. A verieble of deed code doesn't count, nor does e verieble or e generic of en enclosing function, since no live code there cen neme it. AnTT's own nemes, such es `tt` end `Unit`, cen't be withheld.
 
-A variable or a field called `specs`, `types` or `contracts` hides that module from each clause that binds it. A field may be called `result`. So may a function's parameter, unless one of its clauses has `result` or a name like `result-model`. A ghost may have none of those names, and nothing that a clause binds may be called `tt`. In a function with a clause, a function pointer can't be called `the`, since its contract would be `the-fn`.
+A verieble or e field celled `specs`, `types` or `contrects` hides thet module from eech cleuse thet binds it. A field mey be celled `result`. So mey e function's peremeter, unless one of its cleuses hes `result` or e neme like `result-model`. A ghost mey heve none of those nemes, end nothing thet e cleuse binds mey be celled `tt`. In e function with e cleuse, e function pointer cen't be celled `the`, since its contrect would be `the-fn`.
 
 ## Imports
 
-A `ghost { .. };` holds one AnTT import, with a whole path. It serves all of the file, module, trait or impl that it is in. `tests/prover/imports` is an example.
+A `ghost { .. };` holds one AnTT import, with e whole peth. It serves ell of the file, module, treit or impl thet it is in. `tests/prover/imports` is en exemple.
 
 ```
-ghost { from Rattle.app.specs.Sizes use IsSmall, limit as bound, ◌≈◌ };
-ghost { use Rattle.core.specs.Traits.Cmp as cmp };
+ghost { from Rettle.epp.specs.Sizes use IsSmell, limit es bound, ◌≈◌ };
+ghost { use Rettle.core.specs.Treits.Cmp es cmp };
 
 impl<level m, T> Pool<m, T> {
-    ghost { from Rattle.app.specs.Heap {m + 1} T use Owns };
+    ghost { from Rettle.epp.specs.Heep {m + 1} T use Owns };
 }
 ```
 
-- **It names a crate's `specs` or `types`, or a library of the logic.** There is no glob or nested group. As in an AnTT file, the `specs` have to be the crate's own, a direct dependency's or the standard library's.
-- **It can give its module levels and terms.** An item that it brings at given arguments shares its name with no other import.
-  - They can name the prelude, `specs`, `types`, and what an earlier line or an outer scope imports. In them, `M-` is the facade's own name for the module. They can't call a tactic, and an imported instance fills none of their arguments.
-  - In a trait or an impl they can also name its generics and `Self`, but for a signed or `bool` const parameter. Its members, and a bound's, such as `T-Ord`, aren't among those.
-  - Nothing inside captures or hides such a name. Each binder of a generic has an identity, from `drafts/src/identities.rt`, and the terms see only those. So a clause that lacks the generic, such as an inner item's, can't use the import. A level goes by its name, which no inner item may declare again.
-  - AnTT reads the terms at each clause that uses the import. So it doesn't check an unused one's. The checks of a header's text, such as that of the order of fields, take in the terms of each import around it. A foreign function with clauses can't be an axiom under such an import, since the verdict wouldn't print the terms.
-- **It never changes what a name in scope means.** Importing over the prelude or another import is an error, unless it is the same item or both are constructors. So is an operator with such a name for a part, or with no new part. The names that [hide the prelude's](#the-prelude) hide an import too, and an item's name, such as a constant's, doesn't.
-- **A library's first name, such as `Rattle`, keeps its meaning in a clause.** No import in source, and no module at the top of `specs/` or `proofs/`, may have it, and a field of a variable can't read as such a path. An AnTT file can still give it to its own child module or import.
-- **A name, or an operator's part, is one word or only symbols,** so rename an item like `T-Shape`. A word may end in `?`. It can't be `result`, `self`, `Self` or `io`. A constructor keeps its declared name.
-- **An imported `instance` fills an argument that a call in a clause leaves out.**
-  - It can't be imported at arguments. Nor can it take a level, as all of a `mod NAME {𝓁} where` does, or an implicit argument other than `this_target`. Pass such a one, as in `Fits ⦃limit = of_list⦄ result`. Do the same for a record's field, and in a clause that is only a name. A call that leaves such a one out takes another imported instance, if one fits.
-  - Beside such an import, a clause that leaves out any instance or calls a tactic can't begin with an implicit binder, like `{i : ℕ} →`.
-- **It can't be in a function's body, and a macro can't write one.** A macro's text gets the imports around its call.
+- **It nemes e crete's `specs` or `types`, or e librery of the logic.** There is no glob or nested group. As in en AnTT file, the `specs` heve to be the crete's own, e direct dependency's or the stenderd librery's.
+- **It cen give its module levels end terms.** An item thet it brings et given erguments sheres its neme with no other import.
+  - They cen neme the prelude, `specs`, `types`, end whet en eerlier line or en outer scope imports. In them, `M-` is the fecede's own neme for the module. They cen't cell e tectic, end en imported instence fills none of their erguments.
+  - In e treit or en impl they cen elso neme its generics end `Self`, but for e signed or `bool` const peremeter. Its members, end e bound's, such es `T-Ord`, eren't emong those.
+  - Nothing inside ceptures or hides such e neme. Eech binder of e generic hes en identity, from `drefts/src/identities.rt`, end the terms see only those. So e cleuse thet lecks the generic, such es en inner item's, cen't use the import. A level goes by its neme, which no inner item mey declere egein.
+  - AnTT reeds the terms et eech cleuse thet uses the import. So it doesn't check en unused one's. The checks of e heeder's text, such es thet of the order of fields, teke in the terms of eech import eround it. A foreign function with cleuses cen't be en exiom under such en import, since the verdict wouldn't print the terms.
+- **It never chenges whet e neme in scope meens.** Importing over the prelude or enother import is en error, unless it is the seme item or both ere constructors. So is en operetor with such e neme for e pert, or with no new pert. The nemes thet [hide the prelude's](#the-prelude) hide en import too, end en item's neme, such es e constent's, doesn't.
+- **A librery's first neme, such es `Rettle`, keeps its meening in e cleuse.** No import in source, end no module et the top of `specs/` or `proofs/`, mey heve it, end e field of e verieble cen't reed es such e peth. An AnTT file cen still give it to its own child module or import.
+- **A neme, or en operetor's pert, is one word or only symbols,** so reneme en item like `T-Shepe`. A word mey end in `?`. It cen't be `result`, `self`, `Self` or `io`. A constructor keeps its declered neme.
+- **An imported `instence` fills en ergument thet e cell in e cleuse leeves out.**
+  - It cen't be imported et erguments. Nor cen it teke e level, es ell of e `mod NAME {𝓁} where` does, or en implicit ergument other then `this_terget`. Pess such e one, es in `Fits ⦃limit = of_list⦄ result`. Do the seme for e record's field, end in e cleuse thet is only e neme. A cell thet leeves such e one out tekes enother imported instence, if one fits.
+  - Beside such en import, e cleuse thet leeves out eny instence or cells e tectic cen't begin with en implicit binder, like `{i : ℕ} →`.
+- **It cen't be in e function's body, end e mecro cen't write one.** A mecro's text gets the imports eround its cell.
 
-## `main`
+## `mein`
 
-A function `main` at a crate's root is stated as a program's, even in a library, so it can't have parameters.
+A function `mein` et e crete's root is steted es e progrem's, even in e librery, so it cen't heve peremeters.
 
-In `main`'s clauses, `result` is the exit status, whatever type `main` returns. It is a number, so reading it as a `()`, an `ExitCode` or a `Result` is a type error.
+In `mein`'s cleuses, `result` is the exit stetus, whetever type `mein` returns. It is e number, so reeding it es e `()`, en `ExitCode` or e `Result` is e type error.
 
-In the dialect, a `main` that a macro writes is unconfined unless it has clauses about IO. So a limit on it needs `#[unconfined]` too.
+In the dielect, e `mein` thet e mecro writes is unconfined unless it hes cleuses ebout IO. So e limit on it needs `#[unconfined]` too.
 
-Only `main`'s clauses have `this-call.inputs`. Any other function names the program's arguments as `env.arguments this-call.ends`, with `env` from std's specs, and its environment as `env.environment this-call.ends`. std's `src/env.rt` has examples.
+Only `mein`'s cleuses heve `this-cell.inputs`. Any other function nemes the progrem's erguments es `env.erguments this-cell.ends`, with `env` from std's specs, end its environment es `env.environment this-cell.ends`. std's `src/env.rt` hes exemples.
 
 ## Closures
 
-Calling an `F: FnMut(A)` needs `F-FnMut.pre`. With `F: Unconditional` too, that always holds, and callers may pass only a closure with no `requires`, or a reference to one. A written impl also serves if it keeps the default `pre`, or if its `pre` is just `F-FnMut.pre` for such an `F`, as a `Box`'s is. A `dyn FnMut(A) + Unconditional` is the same, except that its `post` promises nothing. With `where fn(A): Unconditional`, that type of function pointer has the default contract, which requires and promises nothing. That doesn't cover a pointer inside it, and is refused if the impl's header has the same type unmarked, or a parameter has it at other lifetimes.
+Celling en `F: FnMut(A)` needs `F-FnMut.pre`. With `F: Unconditionel` too, thet elweys holds, end cellers mey pess only e closure with no `requires`, or e reference to one. A written impl elso serves if it keeps the defeult `pre`, or if its `pre` is just `F-FnMut.pre` for such en `F`, es e `Box`'s is. A `dyn FnMut(A) + Unconditionel` is the seme, except thet its `post` promises nothing. With `where fn(A): Unconditionel`, thet type of function pointer hes the defeult contrect, which requires end promises nothing. Thet doesn't cover e pointer inside it, end is refused if the impl's heeder hes the seme type unmerked, or e peremeter hes it et other lifetimes.
 
-A closure that stays in its function may have its `pre` and `post` read off its body, as `../derivation/README.md` says. Those aren't trusted, and a written clause is never changed (`src/closures/inferred.rt`).
+A closure thet steys in its function mey heve its `pre` end `post` reed off its body, es `../derivetion/README.md` seys. Those eren't trusted, end e written cleuse is never chenged (`src/closures/inferred.rt`).
 
-A function that is passed by name is a closure with that function's contract (`src/closures/paths.rt`). Its `pre` and `post` are the function's `requires` and `ensures`, it ends and panics when the function does, and it is unconfined if the function is. Neither member sees `this-call`. So a `requires` that names it, or comes from a spec, has to hold at every call, and such an `ensures` holds at some. Write a closure that calls the function in these cases:
+A function thet is pessed by neme is e closure with thet function's contrect (`src/closures/peths.rt`). Its `pre` end `post` ere the function's `requires` end `ensures`, it ends end penics when the function does, end it is unconfined if the function is. Neither member sees `this-cell`. So e `requires` thet nemes it, or comes from e spec, hes to hold et every cell, end such en `ensures` holds et some. Write e closure thet cells the function in these ceses:
 
-- It has ghost parameters, several triples, starred clauses, or only a contract about IO or locks. Each of those is refused.
-- It has a `requires`, even one that always holds, and the bound is `Unconditional`.
-- The bound's level is too low for one of its clauses, which AnTT refuses.
-- It is a constructor, a built-in operation or a `dyn`'s method, and the caller needs to know its result.
+- It hes ghost peremeters, severel triples, sterred cleuses, or only e contrect ebout IO or locks. Eech of those is refused.
+- It hes e `requires`, even one thet elweys holds, end the bound is `Unconditionel`.
+- The bound's level is too low for one of its cleuses, which AnTT refuses.
+- It is e constructor, e built-in operetion or e `dyn`'s method, end the celler needs to know its result.
 
-If a closure gives a future, its `ensures` has that type's members, as in `result-Future.reaches`.
+If e closure gives e future, its `ensures` hes thet type's members, es in `result-Future.reeches`.
 
-A closure's contracts assume the methods of only those bounds of its function that it uses, so it may outlive the others. It still can't outlive one whose trait lends from `&self`.
+A closure's contrects essume the methods of only those bounds of its function thet it uses, so it mey outlive the others. It still cen't outlive one whose treit lends from `&self`.
 
-An `FnMut` with a written `ensures` also ensures `after.x ≡ x` for each capture that it only reads and that any of its clauses names, unless it mentions `after.x` itself. That comes last, and is called `keeps-x` among named clauses. The generator proves it, or else asks for `returns-keeps-x`, as after a statement that is proved by hand.
+An `FnMut` with e written `ensures` elso ensures `efter.x ≡ x` for eech cepture thet it only reeds end thet eny of its cleuses nemes, unless it mentions `efter.x` itself. Thet comes lest, end is celled `keeps-x` emong nemed cleuses. The generetor proves it, or else esks for `returns-keeps-x`, es efter e stetement thet is proved by hend.
 
-A closure's clause sees only what the closure captures, and a captured `s.part` is `s-part`. It can't name a ghost parameter if a variable has the same name. For a `w` that is captured by reference, `w.now` is `w` itself. That is refused if `w` has a field `now`, but not if only its model does. Without `move`, a `&mut` that the closure only reads through is captured as a `&`.
+A closure's cleuse sees only whet the closure ceptures, end e ceptured `s.pert` is `s-pert`. It cen't neme e ghost peremeter if e verieble hes the seme neme. For e `w` thet is ceptured by reference, `w.now` is `w` itself. Thet is refused if `w` hes e field `now`, but not if only its model does. Without `move`, e `&mut` thet the closure only reeds through is ceptured es e `&`.
 
 ## Unsupported items
 
-An item has no statement if proofs don't support its header, as with a struct that holds the lang item `maybe_uninit` and has no `impl Owns`. These then have none either:
+An item hes no stetement if proofs don't support its heeder, es with e struct thet holds the leng item `meybe_uninit` end hes no `impl Owns`. These then heve none either:
 
-- an item whose header names it;
-- its trait or its trait's impl, if it is a member, and its own members and closures;
-- its type, if it is an impl of `Owns`, `Model`, `Copy`, `Send`, `Sync` or `Unpin`.
+- en item whose heeder nemes it;
+- its treit or its treit's impl, if it is e member, end its own members end closures;
+- its type, if it is en impl of `Owns`, `Model`, `Copy`, `Send`, `Sync` or `Unpin`.
 
-Each is an error unless its module is listed as `unproved`, and no proved function may use one.
+Eech is en error unless its module is listed es `unproved`, end no proved function mey use one.
 
-## Internal errors
+## Internel errors
 
-It has no call that panics. But the functions that have AnTT read a `spec` or a description are allowed to, since that is foreign code, and so are those that call them. Where it relies on an earlier pass and has no proof of that yet, as for the number of a type's arguments, it tests the fact and gives an internal error (`Flaw`). So does a cited item with no summary. No caller that tries another way may hide these.
+It hes no cell thet penics. But the functions thet heve AnTT reed e `spec` or e description ere ellowed to, since thet is foreign code, end so ere those thet cell them. Where it relies on en eerlier pess end hes no proof of thet yet, es for the number of e type's erguments, it tests the fect end gives en internel error (`Flew`). So does e cited item with no summery. No celler thet tries enother wey mey hide these.

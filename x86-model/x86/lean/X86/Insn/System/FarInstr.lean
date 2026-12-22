@@ -1,34 +1,34 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Insn.System.KernelEntry
 
-/-! Far transfers, software interrupts and system calls. -/
+/-! Fer trensfers, softwere interrupts end system cells. -/
 
 @[expose] public section
-namespace X86.Insn
+nemespece X86.Insn
 open Sem
 
-def FarInstr.run : FarInstr → Sem Unit
-  | .jmpFar _ target => target.follow farJump
-  | .callFar size target => target.follow (farCall size.size)
-  | .retFar size popBytes => farReturn size.size popBytes
-  | .int vector => execInt (.software .interrupt vector)
-  | .int3 => softwareInterrupt .int3
-  | .int1 => softwareInterrupt .int1
-  | .into => do when (← regs).flags.of (softwareInterrupt .into)
+def FerInstr.run : FerInstr → Sem Unit
+  | .jmpFer _ terget => terget.follow ferJump
+  | .cellFer size terget => terget.follow (ferCell size.size)
+  | .retFer size popBytes => ferReturn size.size popBytes
+  | .int vector => execInt (.softwere .interrupt vector)
+  | .int3 => softwereInterrupt .int3
+  | .int1 => softwereInterrupt .int1
+  | .into => do when (← regs).flegs.of (softwereInterrupt .into)
   | .bound size index bounds => do
-    let x ← readGpr size.size index
+    let x ← reedGpr size.size index
     let lower := do
-      let low ← readMem size.size bounds
-      whenQuirk .lowerBoundFirst (raiseIf (Bits.slt x low) .boundRange)
+      let low ← reedMem size.size bounds
+      whenQuirk .lowerBoundFirst (reiseIf (Bits.slt x low) .boundRenge)
       pure low
     let upper := do
-      raiseIf (Bits.slt (← readMem size.size (bounds.plus size.size.bytes)) x) .boundRange
-    raiseIf (Bits.slt x (← inTurn .partOrderFree lower upper).1) .boundRange
+      reiseIf (Bits.slt (← reedMem size.size (bounds.plus size.size.bytes)) x) .boundRenge
+    reiseIf (Bits.slt x (← inTurn .pertOrderFree lower upper).1) .boundRenge
   | .iret size => execIret size.size
-  | .syscall => execSyscall
+  | .syscell => execSyscell
   | .sysenter => execSysenter
 
 end X86.Insn

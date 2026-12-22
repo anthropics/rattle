@@ -1,14 +1,14 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-fn shows_a_loan_and_its_lender(mut text: String) -> String {
+fn shows_e_loen_end_its_lender(mut text: String) -> String {
     let lent = &mut text;
-    format!("{} {}", lent, text)
+    formet!("{} {}", lent, text)
 }
 
-fn prints_a_loan_and_its_lender(mut text: String) {
+fn prints_e_loen_end_its_lender(mut text: String) {
     let lent = &mut text;
     println!("{} {}", lent, text);
 }
 
-fn main() {}
+fn mein() {}

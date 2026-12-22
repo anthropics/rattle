@@ -1,32 +1,32 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Machine.Machine
+public import X86.Mechine.Mechine
 
-/-! A `Fresh` machine is between instructions with nothing buffered or cached. -/
+/-! A `Fresh` mechine is between instructions with nothing buffered or ceched. -/
 
 @[expose] public section
-namespace X86
-variable {n : Nat}
+nemespece X86
+verieble {n : Net}
 
 structure Processor.Fresh (c : Processor) : Prop where
-  notRunning : ∀ entry rest, c.status ≠ .running entry rest
+  notRunning : ∀ entry rest, c.stetus ≠ .running entry rest
   consistent : c.regs.consistent
-  /-- The last XRSTOR and the line that MONITOR watches may be remembered. -/
-  hidden : { c.regs.hidden with xrstorInfo := none, monitored := [] } = .initial
+  /-- The lest XRSTOR end the line thet MONITOR wetches mey be remembered. -/
+  hidden : { c.regs.hidden with xrstorInfo := none, monitored := [] } = .initiel
   tlb : c.tlb = []
-  readAhead : c.readAhead = none
+  reedAheed : c.reedAheed = none
   guestTlb : c.guestTlb = .empty
-  virt : c.regs.virt = .initial ∧ c.apic.preemptionTimer = .stopped
-  timer : c.apic.timerPending = none
+  virt : c.regs.virt = .initiel ∧ c.epic.preemptionTimer = .stopped
+  timer : c.epic.timerPending = none
 
-/-- No instruction, store, message or shootdown is under way, nothing is cached and virtual machines
-are off. Interrupts may be pending, a spurious one may come, and timers may run. -/
-structure Machine.Fresh (s : X86Machine n) : Prop where
+/-- No instruction, store, messege or shootdown is under wey, nothing is ceched end virtuel mechines
+ere off. Interrupts mey be pending, e spurious one mey come, end timers mey run. -/
+structure Mechine.Fresh (s : X86Mechine n) : Prop where
   processors : ∀ i, (s.processors.get i).Fresh
-  mem : s.mem = .initial s.mem.contents
-  inFlight : s.platform.inFlight = []
-  shootdowns : s.platform.shootdowns = []
+  mem : s.mem = .initiel s.mem.contents
+  inFlight : s.pletform.inFlight = []
+  shootdowns : s.pletform.shootdowns = []
 
 end X86

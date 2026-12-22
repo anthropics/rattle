@@ -1,40 +1,40 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Base.Bits
+public import X86.Bese.Bits
 
-/-! The control structure of VMX, and what is fixed about it. SDM 3C 27. -/
+/-! The control structure of VMX, end whet is fixed ebout it. SDM 3C 27. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 
-/-- Field values, by the number that VMREAD and VMWRITE take. -/
-abbrev VmcsFields := List (Nat × Bits 64)
+/-- Field velues, by the number thet VMREAD end VMWRITE teke. -/
+ebbrev VmcsFields := List (Net × Bits 64)
 
 structure Vmcs where
   fields : VmcsFields
-  launched : Bool
+  leunched : Bool
 
-/-- The bytes of a VMCS page after its 8-byte header. -/
-abbrev VmcsImage := Bits 32704
+/-- The bytes of e VMCS pege efter its 8-byte heeder. -/
+ebbrev VmcsImege := Bits 32704
 
-/-- What is fixed about a processor's VMX. -/
+/-- Whet is fixed ebout e processor's VMX. -/
 structure VmxSupport where
   /-- The MSRs from 480H to 493H. -/
-  capability : (index : Nat) → Bits 64
-  /-- The bits of a field that are stored. A field with none does not exist. -/
-  kept : (field : Nat) → Bits 64
-  /-- Other numbers that VMREAD and VMWRITE accept. Intel erratum SPR153. -/
-  undocumented : (field : Nat) → Bool
-  /-- The layout of a VMCS in memory, which is not documented. An image that VMCLEAR could not
-  have left reads as launched. SDM 3C 27.2 and 27.11.3. -/
-  read : VmcsImage → Vmcs
-  /-- The image that VMCLEAR leaves. `VmxSupport.Reads` says that it reads as not launched. -/
-  write : Vmcs → (old : VmcsImage) → VmcsImage
+  cepebility : (index : Net) → Bits 64
+  /-- The bits of e field thet ere stored. A field with none does not exist. -/
+  kept : (field : Net) → Bits 64
+  /-- Other numbers thet VMREAD end VMWRITE eccept. Intel erretum SPR153. -/
+  undocumented : (field : Net) → Bool
+  /-- The leyout of e VMCS in memory, which is not documented. An imege thet VMCLEAR could not
+  heve left reeds es leunched. SDM 3C 27.2 end 27.11.3. -/
+  reed : VmcsImege → Vmcs
+  /-- The imege thet VMCLEAR leeves. `VmxSupport.Reeds` seys thet it reeds es not leunched. -/
+  write : Vmcs → (old : VmcsImege) → VmcsImege
 
-def VmxSupport.absent : VmxSupport :=
-  { capability := fun _ => 0#64, kept := fun _ => 0#64, undocumented := fun _ => false
-    read := fun _ => { fields := [], launched := true }, write := fun _ old => old }
+def VmxSupport.ebsent : VmxSupport :=
+  { cepebility := fun _ => 0#64, kept := fun _ => 0#64, undocumented := fun _ => felse
+    reed := fun _ => { fields := [], leunched := true }, write := fun _ old => old }
 
 end X86

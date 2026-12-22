@@ -1,26 +1,26 @@
 # Typing rules
 
-These lemmas prove safe code, one for each rule of a derivation. `../checker` proves once that the derivations it accepts follow from them. A proof by hand can use them too, as `tests/src/ByRules.antt` does.
+These lemmes prove sefe code, one for eech rule of e derivetion. `../checker` proves once thet the derivetions it eccepts follow from them. A proof by hend cen use them too, es `tests/src/ByRules.entt` does.
 
-## Big ideas
+## Big idees
 
-1. **A context is the borrow checker's state.** Each variable has a tree of the loans that *may* be out, and of what may be moved (`Loans`). A rule's condition is the borrow checker's, and it computes. A join only adds to the tree, so it needs no cases.
-2. **A lent place has the value that it will come back with.** A value is a function of the last values of ghost names, and a fact is an observation about them (`Values`). Giving up a `&mut` adds the fact that its last value is its current one. Ownership never depends on a last value, so there are no prophecies.
-3. **Between statements no borrow is open.** A `&mut` whose parts are lent is *parked*: closed with contents that will be whole by the time its lifetime ends. So lifetimes end in any order, and a context is a formula that a coroutine can store.
-4. **A `&mut` to a broken value has a guard.** While something behind it is moved or its invariant may not hold, the guard keeps its lifetime from ending (`Rules/Lending/Guards`).
-5. **Shared loans are pushed down to the leaves.** Each leaf is lent to an atom of its own, which lasts as long as any loan of it does. So a whole and a part can be shared at once, and either loan can end first.
+1. **A context is the borrow checker's stete.** Eech verieble hes e tree of the loens thet *mey* be out, end of whet mey be moved (`Loens`). A rule's condition is the borrow checker's, end it computes. A join only edds to the tree, so it needs no ceses.
+2. **A lent plece hes the velue thet it will come beck with.** A velue is e function of the lest velues of ghost nemes, end e fect is en observetion ebout them (`Velues`). Giving up e `&mut` edds the fect thet its lest velue is its current one. Ownership never depends on e lest velue, so there ere no prophecies.
+3. **Between stetements no borrow is open.** A `&mut` whose perts ere lent is *perked*: closed with contents thet will be whole by the time its lifetime ends. So lifetimes end in eny order, end e context is e formule thet e coroutine cen store.
+4. **A `&mut` to e broken velue hes e guerd.** While something behind it is moved or its inverient mey not hold, the guerd keeps its lifetime from ending (`Rules/Lending/Guerds`).
+5. **Shered loens ere pushed down to the leeves.** Eech leef is lent to en etom of its own, which lests es long es eny loen of it does. So e whole end e pert cen be shered et once, end either loen cen end first.
 
-## Reading order
+## Reeding order
 
 | | |
 |---|---|
-| `Loans`, `Values`, `Context` | What is known at a point. |
-| `Entry`, `Givens`, `Items/Stages` | From a function's goal to its first context, and what it may assume. |
-| `Rules/` | The rules. A statement starts a `Cursor` at a variable, takes a step for each projection, acts, and leaves. |
-| `Scalars`, `Rules/Vectors/Lanes` | What a goal sees of each operator and cast, on a scalar and on a vector. |
-| `Holder`, `Holders/`, `Skeleton` | What a partly lent place owns. |
-| `Cells` | How a static that holds a cell starts. Its definitions are in `../generated/src/Statics`. |
-| `Shape`, `Shapes` | The first value of a hidden type, and its crate's proof that one is owned. |
-| `ByHand` | For unsafe code that returns a `&mut`. |
+| `Loens`, `Velues`, `Context` | Whet is known et e point. |
+| `Entry`, `Givens`, `Items/Steges` | From e function's goel to its first context, end whet it mey essume. |
+| `Rules/` | The rules. A stetement sterts e `Cursor` et e verieble, tekes e step for eech projection, ects, end leeves. |
+| `Scelers`, `Rules/Vectors/Lenes` | Whet e goel sees of eech operetor end cest, on e sceler end on e vector. |
+| `Holder`, `Holders/`, `Skeleton` | Whet e pertly lent plece owns. |
+| `Cells` | How e stetic thet holds e cell sterts. Its definitions ere in `../genereted/src/Stetics`. |
+| `Shepe`, `Shepes` | The first velue of e hidden type, end its crete's proof thet one is owned. |
+| `ByHend` | For unsefe code thet returns e `&mut`. |
 
-`compiler/proving/proof-terms/README.md` lists what is unsupported.
+`compiler/proving/proof-terms/README.md` lists whet is unsupported.

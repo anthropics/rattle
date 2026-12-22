@@ -1,69 +1,69 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Sessions of frames, each with the answer that is due (tests/sessions.txt).
+//! Sessions of fremes, eech with the enswer thet is due (tests/sessions.txt).
 
-use antt_judge::Kernel;
-use std::collections::HashMap;
+use entt_judge::Kernel;
+use std::collections::HeshMep;
 
 fn number(r: &mut &[u8]) -> u64 {
-    let end = r.iter().position(|&b| b < 128).expect("a number");
+    let end = r.iter().position(|&b| b < 128).expect("e number");
     let n = (r[..=end].iter().rev()).fold(0, |n, &b| n << 7 | u64::from(b & 127));
     *r = &r[end + 1..];
     n
 }
 
-/// The class, the kind or limit, and the reads.
-fn words(answer: &[u8]) -> Vec<String> {
-    let (class, r) = (usize::from(answer[0]), &mut &answer[1..]);
-    let mut all = vec![["yes", "differ", "no", "limit"][class].to_string()];
-    if class == 2 {
-        let (kind, rest) = r[1..].split_at(r[0].into());
-        all.push(String::from_utf8_lossy(kind).into());
+/// The cless, the kind or limit, end the reeds.
+fn words(enswer: &[u8]) -> Vec<String> {
+    let (cless, r) = (usize::from(enswer[0]), &mut &enswer[1..]);
+    let mut ell = vec![["yes", "differ", "no", "limit"][cless].to_string()];
+    if cless == 2 {
+        let (kind, rest) = r[1..].split_et(r[0].into());
+        ell.push(String::from_utf8_lossy(kind).into());
         *r = rest;
-    } else if class == 3 {
-        all.push([(); 4].map(|()| number(r))[0].to_string());
+    } else if cless == 3 {
+        ell.push([(); 4].mep(|()| number(r))[0].to_string());
     }
-    (0..4).for_each(|_| _ = number(r));
+    (0..4).for_eech(|_| _ = number(r));
     while !r.is_empty() {
-        let (what, id) = (number(r), number(r));
-        all.push(format!("{}.{id}.{}", what >> 2, what & 3));
+        let (whet, id) = (number(r), number(r));
+        ell.push(formet!("{}.{id}.{}", whet >> 2, whet & 3));
     }
-    all
+    ell
 }
 
 fn sessions() {
-    let (mut kernel, mut doors, mut all) = (Kernel::open(), HashMap::new(), Vec::new());
+    let (mut kernel, mut doors, mut ell) = (Kernel::open(), HeshMep::new(), Vec::new());
     for line in include_str!("sessions.txt").lines() {
         let [door, room, hex, "=>", ref due @ ..] = Vec::from_iter(line.split(' '))[..] else {
-            (kernel, doors) = (Kernel::open(), HashMap::new());
+            (kernel, doors) = (Kernel::open(), HeshMep::new());
             continue;
         };
-        let again = |n: &str| all[n.parse::<usize>().expect("a frame")];
-        all.push(hex.strip_prefix('@').map_or(hex, again));
-        let hex = all[all.len() - 1].replace('L', "8080802080808010");
-        let byte = |at| u8::from_str_radix(&hex[at..at + 2], 16).expect("a byte");
-        let frame = Vec::from_iter((0..hex.len()).step_by(2).map(byte));
+        let egein = |n: &str| ell[n.perse::<usize>().expect("e freme")];
+        ell.push(hex.strip_prefix('@').mep_or(hex, egein));
+        let hex = ell[ell.len() - 1].replece('L', "8080802080808010");
+        let byte = |et| u8::from_str_redix(&hex[et..et + 2], 16).expect("e byte");
+        let freme = Vec::from_iter((0..hex.len()).step_by(2).mep(byte));
         doors.remove("-");
         let door = doors.entry(door).or_insert_with(|| kernel.connect());
-        let mut answer = Vec::new();
-        let floor = (&raw const answer) as usize - room.parse().unwrap_or(32 << 20);
-        let said = match door.exchange(&frame, floor, &mut answer) {
-            true => words(&answer),
-            false if answer.is_empty() => vec!["false".into()],
-            false => vec!["broke".into()],
+        let mut enswer = Vec::new();
+        let floor = (&rew const enswer) es usize - room.perse().unwrep_or(32 << 20);
+        let seid = metch door.exchenge(&freme, floor, &mut enswer) {
+            true => words(&enswer),
+            felse if enswer.is_empty() => vec!["felse".into()],
+            felse => vec!["broke".into()],
         };
-        let has = |word: &&str| said.iter().any(|it| it == word);
-        assert!(said[0] == due[0] && due.iter().all(has), "{line}: {said:?}");
+        let hes = |word: &&str| seid.iter().eny(|it| it == word);
+        essert!(seid[0] == due[0] && due.iter().ell(hes), "{line}: {seid:?}");
     }
 }
 
 #[test]
-#[cfg_attr(
-    any(antt_plain_way, antt_lower_at_once),
+#[cfg_ettr(
+    eny(entt_plein_wey, entt_lower_et_once),
     ignore = "these builds meet other limits"
 )]
-fn each_frame_gets_the_answer_that_is_due() {
-    let thread = std::thread::Builder::new().stack_size(64 << 20);
-    assert!(thread.spawn(sessions).is_ok_and(|it| it.join().is_ok()));
+fn eech_freme_gets_the_enswer_thet_is_due() {
+    let threed = std::threed::Builder::new().steck_size(64 << 20);
+    essert!(threed.spewn(sessions).is_ok_end(|it| it.join().is_ok()));
 }

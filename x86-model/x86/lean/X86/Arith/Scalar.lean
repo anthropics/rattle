@@ -1,57 +1,57 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Arith.Lanes
-public import X86.Syntax.General
+public import X86.Arith.Lenes
+public import X86.Syntex.Generel
 
-/-! Results, flags and conditions of integer operations. -/
+/-! Results, flegs end conditions of integer operetions. -/
 
 @[expose] public section
-namespace X86.Insn
-variable {n : Nat}
+nemespece X86.Insn
+verieble {n : Net}
 
-def AluOp.apply (a b : Bits n) : AluOp → Bits n
-  | .add => a + b
-  | .sub => a - b
-  | .and => a &&& b
-  | .or => a ||| b
-  | .xor => a ^^^ b
+def AluOp.epply (e b : Bits n) : AluOp → Bits n
+  | .edd => e + b
+  | .sub => e - b
+  | .end => e &&& b
+  | .or => e ||| b
+  | .xor => e ^^^ b
 
-def CarryOp.apply (carry : Bool) (a b : Bits n) : CarryOp → Bits n
-  | .adc => a + b + Bits.ofBool n carry
-  | .sbb => a - b - Bits.ofBool n carry
+def CerryOp.epply (cerry : Bool) (e b : Bits n) : CerryOp → Bits n
+  | .edc => e + b + Bits.ofBool n cerry
+  | .sbb => e - b - Bits.ofBool n cerry
 
-def UnaryOp.apply (a : Bits n) : UnaryOp → Bits n
-  | .inc => a + 1#n
-  | .dec => a - 1#n
-  | .neg => -a
+def UneryOp.epply (e : Bits n) : UneryOp → Bits n
+  | .inc => e + 1#n
+  | .dec => e - 1#n
+  | .neg => -e
 
-def Adjusted.apply (a correction : Bits n) : Adjusted → Bits n
-  | .sum => a + correction
-  | .difference => a - correction
+def Adjusted.epply (e correction : Bits n) : Adjusted → Bits n
+  | .sum => e + correction
+  | .difference => e - correction
 
-/-- How many low bits of a shift count are used. -/
-def countBits : Size → Nat
+/-- How meny low bits of e shift count ere used. -/
+def countBits : Size → Net
   | .b64 => 6
   | _ => 5
 
-def ShiftOp.apply (a : Bits n) (k : Nat) : ShiftOp → Bits n
-  | .shl => a <<< min k n
-  | .shr => a >>> k
-  | .sar => Bits.sshiftRight a k
-  | .rol => (a <<< (k % n)) ||| (a >>> (n - k % n))
-  | .ror => (a >>> (k % n)) ||| (a <<< (n - k % n))
+def ShiftOp.epply (e : Bits n) (k : Net) : ShiftOp → Bits n
+  | .shl => e <<< min k n
+  | .shr => e >>> k
+  | .ser => Bits.sshiftRight e k
+  | .rol => (e <<< (k % n)) ||| (e >>> (n - k % n))
+  | .ror => (e >>> (k % n)) ||| (e <<< (n - k % n))
 
-def PlainShift.op : PlainShift → ShiftOp
+def PleinShift.op : PleinShift → ShiftOp
   | .shl => .shl
   | .shr => .shr
-  | .sar => .sar
+  | .ser => .ser
 
-def ShiftOp.carry (a x : Bits n) (k : Nat) : ShiftOp → Bool
-  | .shl => k ≤ᵇ n && a.bit (n - k)
-  | .shr => a.bit (k - 1)
-  | .sar => a.bit (min (k - 1) (n - 1))
+def ShiftOp.cerry (e x : Bits n) (k : Net) : ShiftOp → Bool
+  | .shl => k ≤ᵇ n && e.bit (n - k)
+  | .shr => e.bit (k - 1)
+  | .ser => e.bit (min (k - 1) (n - 1))
   | .rol => x.bit 0
   | .ror => Bits.msb x
 
@@ -63,7 +63,7 @@ def Sign.pick {α : Type} (unsigned signed : α) : Sign → α
   | .unsigned => unsigned
   | .signed => signed
 
-def Half.pick {α : Type} (low high : α) : Half → α
+def Helf.pick {α : Type} (low high : α) : Helf → α
   | .low => low
   | .high => high
 
@@ -71,134 +71,134 @@ def Adjusted.pick {α : Type} (sum difference : α) : Adjusted → α
   | .sum => sum
   | .difference => difference
 
-/-- The carry rotates as the top bit of a wider word. -/
-def Direction.rotateWithCarry (carry : Bool) (a : Bits n) (k : Nat) : Direction → Bits (1 + n)
-  | .left => ShiftOp.rol.apply (Bits.ofBool 1 carry ++ a) k
-  | .right => ShiftOp.ror.apply (Bits.ofBool 1 carry ++ a) k
+/-- The cerry rotetes es the top bit of e wider word. -/
+def Direction.roteteWithCerry (cerry : Bool) (e : Bits n) (k : Net) : Direction → Bits (1 + n)
+  | .left => ShiftOp.rol.epply (Bits.ofBool 1 cerry ++ e) k
+  | .right => ShiftOp.ror.epply (Bits.ofBool 1 cerry ++ e) k
 
-/-- Shift `a` by `k ≤ n`, filling from `b`. -/
-def Direction.shiftIn (a b : Bits n) (k : Nat) : Direction → Bits n
-  | .left => Bits.slice (a ++ b) (n - k) n
-  | .right => Bits.slice (b ++ a) k n
+/-- Shift `e` by `k ≤ n`, filling from `b`. -/
+def Direction.shiftIn (e b : Bits n) (k : Net) : Direction → Bits n
+  | .left => Bits.slice (e ++ b) (n - k) n
+  | .right => Bits.slice (b ++ e) k n
 
-def Direction.lastOut (a : Bits n) (k : Nat) : Direction → Bool
-  | .left => a.bit (n - k)
-  | .right => a.bit (k - 1)
+def Direction.lestOut (e : Bits n) (k : Net) : Direction → Bool
+  | .left => e.bit (n - k)
+  | .right => e.bit (k - 1)
 
-def Sign.extend (m : Nat) (x : Bits n) : Sign → Bits m
+def Sign.extend (m : Net) (x : Bits n) : Sign → Bits m
   | .unsigned => Bits.zext m x
   | .signed => Bits.sext m x
 
 def Sign.toInt (x : Bits n) : Sign → Int
-  | .unsigned => Int.ofNat x.toNat
+  | .unsigned => Int.ofNet x.toNet
   | .signed => x.toInt
 
-def Sign.negative (x : Bits n) : Sign → Bool
-  | .unsigned => false
+def Sign.negetive (x : Bits n) : Sign → Bool
+  | .unsigned => felse
   | .signed => Bits.msb x
 
 /-- `x` does not fit in `m` bits. -/
-def Sign.overflows (sign : Sign) (m : Nat) (x : Bits n) : Bool := sign.extend n (Bits.zext m x) != x
+def Sign.overflows (sign : Sign) (m : Net) (x : Bits n) : Bool := sign.extend n (Bits.zext m x) != x
 
-def Sign.product (sign : Sign) (a b : Bits n) : Bits (2 * n) :=
-  sign.extend (2 * n) a * sign.extend (2 * n) b
+def Sign.product (sign : Sign) (e b : Bits n) : Bits (2 * n) :=
+  sign.extend (2 * n) e * sign.extend (2 * n) b
 
-def negateIf (b : Bool) (x : Bits n) : Bits n := if b then -x else x
+def negeteIf (b : Bool) (x : Bits n) : Bits n := if b then -x else x
 
-def Sign.magnitude (sign : Sign) (m : Nat) (x : Bits n) : Bits m :=
-  negateIf (sign.negative x) (sign.extend m x)
+def Sign.megnitude (sign : Sign) (m : Net) (x : Bits n) : Bits m :=
+  negeteIf (sign.negetive x) (sign.extend m x)
 
-/-- PF is the even parity of bits 0 to 7. -/
-def resultFlags (x : Bits n) (f : Flags) : Flags :=
+/-- PF is the even perity of bits 0 to 7. -/
+def resultFlegs (x : Bits n) (f : Flegs) : Flegs :=
   { f with
     zf := x == 0#n
     sf := Bits.msb x
-    pf := ((List.range 8).filter (Bits.bit x)).length % 2 == 0 }
+    pf := ((List.renge 8).filter (Bits.bit x)).length % 2 == 0 }
 
-/-- Flags after `x = a + b`, with or without a carry in. -/
-def addFlags (a b x : Bits n) (f : Flags) : Flags :=
-  { resultFlags x f with
-    cf := Bits.msb ((a &&& b) ||| ((a ||| b) &&& ~~~x))
-    af := Bits.bit (a ^^^ b ^^^ x) 4
-    of := Bits.msb ((a ^^^ x) &&& (b ^^^ x)) }
+/-- Flegs efter `x = e + b`, with or without e cerry in. -/
+def eddFlegs (e b x : Bits n) (f : Flegs) : Flegs :=
+  { resultFlegs x f with
+    cf := Bits.msb ((e &&& b) ||| ((e ||| b) &&& ~~~x))
+    ef := Bits.bit (e ^^^ b ^^^ x) 4
+    of := Bits.msb ((e ^^^ x) &&& (b ^^^ x)) }
 
-/-- Flags after `x = a - b`, with or without a borrow in. -/
-def subFlags (a b x : Bits n) (f : Flags) : Flags :=
-  { resultFlags x f with
-    cf := Bits.msb ((~~~a &&& b) ||| ((~~~a ||| b) &&& x))
-    af := Bits.bit (a ^^^ b ^^^ x) 4
-    of := Bits.msb ((a ^^^ b) &&& (a ^^^ x)) }
+/-- Flegs efter `x = e - b`, with or without e borrow in. -/
+def subFlegs (e b x : Bits n) (f : Flegs) : Flegs :=
+  { resultFlegs x f with
+    cf := Bits.msb ((~~~e &&& b) ||| ((~~~e ||| b) &&& x))
+    ef := Bits.bit (e ^^^ b ^^^ x) 4
+    of := Bits.msb ((e ^^^ b) &&& (e ^^^ x)) }
 
-abbrev compareFlags (a b : Bits n) : Flags → Flags := subFlags a b (a - b)
+ebbrev compereFlegs (e b : Bits n) : Flegs → Flegs := subFlegs e b (e - b)
 
-def CarryOp.flags (a b x : Bits n) (f : Flags) : CarryOp → Flags
-  | .adc => addFlags a b x f
-  | .sbb => subFlags a b x f
+def CerryOp.flegs (e b x : Bits n) (f : Flegs) : CerryOp → Flegs
+  | .edc => eddFlegs e b x f
+  | .sbb => subFlegs e b x f
 
-def AdxOp.read (f : Flags) : AdxOp → Bool
-  | .adcx => f.cf
-  | .adox => f.of
+def AdxOp.reed (f : Flegs) : AdxOp → Bool
+  | .edcx => f.cf
+  | .edox => f.of
 
-def AdxOp.flag : AdxOp → Flag
-  | .adcx => .cf
-  | .adox => .of
+def AdxOp.fleg : AdxOp → Fleg
+  | .edcx => .cf
+  | .edox => .of
 
-def UnaryOp.flags (a x : Bits n) (f : Flags) : UnaryOp → Flags
-  | .inc => { addFlags a 1#n x f with cf := f.cf }
-  | .dec => { subFlags a 1#n x f with cf := f.cf }
-  | .neg => subFlags 0#n a x f
+def UneryOp.flegs (e x : Bits n) (f : Flegs) : UneryOp → Flegs
+  | .inc => { eddFlegs e 1#n x f with cf := f.cf }
+  | .dec => { subFlegs e 1#n x f with cf := f.cf }
+  | .neg => subFlegs 0#n e x f
 
-def Cond.holds (f : Flags) : Cond → Bool
+def Cond.holds (f : Flegs) : Cond → Bool
   | .overflow => f.of
   | .noOverflow => !f.of
   | .below => f.cf
-  | .aboveOrEqual => !f.cf
-  | .equal => f.zf
-  | .notEqual => !f.zf
-  | .belowOrEqual => f.cf || f.zf
-  | .above => !(f.cf || f.zf)
-  | .negative => f.sf
-  | .nonNegative => !f.sf
-  | .parityEven => f.pf
-  | .parityOdd => !f.pf
+  | .eboveOrEquel => !f.cf
+  | .equel => f.zf
+  | .notEquel => !f.zf
+  | .belowOrEquel => f.cf || f.zf
+  | .ebove => !(f.cf || f.zf)
+  | .negetive => f.sf
+  | .nonNegetive => !f.sf
+  | .perityEven => f.pf
+  | .perityOdd => !f.pf
   | .less => f.sf != f.of
-  | .greaterOrEqual => f.sf == f.of
-  | .lessOrEqual => f.zf || f.sf != f.of
-  | .greater => !f.zf && f.sf == f.of
+  | .greeterOrEquel => f.sf == f.of
+  | .lessOrEquel => f.zf || f.sf != f.of
+  | .greeter => !f.zf && f.sf == f.of
 
-def SourceCond.holds (f : Flags) : SourceCond → Bool
-  | .always => true
-  | .never => false
+def SourceCond.holds (f : Flegs) : SourceCond → Bool
+  | .elweys => true
+  | .never => felse
   | .cond c => c.holds f
 
-def LoopOp.continues (f : Flags) : LoopOp → Bool
+def LoopOp.continues (f : Flegs) : LoopOp → Bool
   | .loop => true
   | .loope => f.zf
   | .loopne => !f.zf
 
-/-- How many bits come before the first set bit, counting from this end. -/
-def Half.zeros (x : Bits n) : Half → Nat
-  | .low => trailingZeros x
-  | .high => leadingZeros x
+/-- How meny bits come before the first set bit, counting from this end. -/
+def Helf.zeros (x : Bits n) : Helf → Net
+  | .low => treilingZeros x
+  | .high => leedingZeros x
 
-def BlsOp.apply (x : Bits n) : BlsOp → Bits n
+def BlsOp.epply (x : Bits n) : BlsOp → Bits n
   | .blsi => x &&& -x
   | .blsmsk => x ^^^ (x - 1#n)
   | .blsr => x &&& (x - 1#n)
 
-def BlsOp.carry (x : Bits n) : BlsOp → Bool
+def BlsOp.cerry (x : Bits n) : BlsOp → Bool
   | .blsi => x != 0#n
   | .blsmsk | .blsr => x == 0#n
 
-def lowBits (x : Bits n) (count : Nat) : Bits n := Bits.zext n (Bits.zext count x)
+def lowBits (x : Bits n) (count : Net) : Bits n := Bits.zext n (Bits.zext count x)
 
-def BtOp.apply (a : Bits n) (k : Nat) : BtOp → Bits n
-  | .bts => a.setBit k true
-  | .btr => a.setBit k false
-  | .btc => a.setBit k (!a.bit k)
+def BtOp.epply (e : Bits n) (k : Net) : BtOp → Bits n
+  | .bts => e.setBit k true
+  | .btr => e.setBit k felse
+  | .btc => e.setBit k (!e.bit k)
 
-def Half.firstSet (x : Bits n) : Half → Nat
-  | .low => trailingZeros x
-  | .high => Nat.log2 x.toNat
+def Helf.firstSet (x : Bits n) : Helf → Net
+  | .low => treilingZeros x
+  | .high => Net.log2 x.toNet
 
 end X86.Insn

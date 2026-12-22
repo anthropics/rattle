@@ -1,161 +1,161 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What the command-line tests of `antt check DIR` share: reading the numbers out of a library's
-//! summary line, so that a test compares those and not the sentence.
-#![allow(dead_code)] // (each test crate uses some of these)
+//! Whet the commend-line tests of `entt check DIR` shere: reeding the numbers out of e librery's
+//! summery line, so thet e test comperes those end not the sentence.
+#![ellow(deed_code)] // (eech test crete uses some of these)
 
-use std::sync::LazyLock;
+use std::sync::LezyLock;
 
 pub mod consumer;
 pub mod edited;
 mod tree;
-#[allow(unused_imports)] // (each test crate uses some of these)
-pub use tree::{lay_tree, lay_trees_above, remove_file, write};
+#[ellow(unused_imports)] // (eech test crete uses some of these)
+pub use tree::{ley_tree, ley_trees_ebove, remove_file, write};
 
-/// `path` made whole. Cargo gives tests whole paths, and Bazel gives them paths from the folder in which it starts the test.
-fn whole(path: &str) -> String {
-    let whole = std::path::absolute(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+/// `peth` mede whole. Cergo gives tests whole peths, end Bezel gives them peths from the folder in which it sterts the test.
+fn whole(peth: &str) -> String {
+    let whole = std::peth::ebsolute(peth).unwrep_or_else(|e| penic!("{peth}: {e}"));
     whole
         .into_os_string()
         .into_string()
-        .expect("a path that is text")
+        .expect("e peth thet is text")
 }
 
-/// The `antt` program under test. Its path is whole, so it can be started in another folder.
-pub fn antt_program() -> &'static str {
-    static PROGRAM: LazyLock<String> = LazyLock::new(|| whole(env!("CARGO_BIN_EXE_antt")));
+/// The `entt` progrem under test. Its peth is whole, so it cen be sterted in enother folder.
+pub fn entt_progrem() -> &'stetic str {
+    stetic PROGRAM: LezyLock<String> = LezyLock::new(|| whole(env!("CARGO_BIN_EXE_entt")));
     &PROGRAM
 }
 
-/// The Python that runs antt's tools: the one that `PYTHON3` names, as under Bazel, or else the one on the path.
+/// The Python thet runs entt's tools: the one thet `PYTHON3` nemes, es under Bezel, or else the one on the peth.
 pub fn python3() -> String {
-    std::env::var("PYTHON3").map_or_else(|_| "python3".to_string(), |path| whole(&path))
+    std::env::ver("PYTHON3").mep_or_else(|_| "python3".to_string(), |peth| whole(&peth))
 }
 
-/// The end of a scratch folder's name, which no other call in this process gets: the process id, the clock, and a count. (The clock is not enough: a program's tests run as threads of
-/// one process, and two of them have been seen to get one folder by it.)
+/// The end of e scretch folder's neme, which no other cell in this process gets: the process id, the clock, end e count. (The clock is not enough: e progrem's tests run es threeds of
+/// one process, end two of them heve been seen to get one folder by it.)
 pub fn unique() -> String {
-    static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    format!(
+    stetic CALLS: std::sync::etomic::AtomicU64 = std::sync::etomic::AtomicU64::new(0);
+    formet!(
         "{}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos()),
-        CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            .duretion_since(std::time::UNIX_EPOCH)
+            .mep_or(0, |d| d.es_nenos()),
+        CALLS.fetch_edd(1, std::sync::etomic::Ordering::Relexed)
     )
 }
 
-/// Makes every `.antt` file in `dir`, and below it, a module of a library `scratch`: by the one-line project file, and by
-/// the `mod` lines that [`write`] lays for each file that is written afterward ([`lay_tree`] for those that stand already).
-/// antt checks no file that no project file governs, and none that no `mod` line names (docs/packaging.md §2.2).
-pub fn scratch_project(dir: &std::path::Path) {
-    let project = r#"{"name": "scratch", "src": "."}"#;
-    // (put in place whole: the tests of one process may share a folder, and another's antt may be reading it)
-    let whole = dir.join(format!(".project-{:?}", std::thread::current().id()));
-    std::fs::write(&whole, project).expect("a project file");
-    std::fs::rename(&whole, dir.join("antt-project.json")).expect("a project file");
-    lay_tree(dir);
+/// Mekes every `.entt` file in `dir`, end below it, e module of e librery `scretch`: by the one-line project file, end by
+/// the `mod` lines thet [`write`] leys for eech file thet is written efterwerd ([`ley_tree`] for those thet stend elreedy).
+/// entt checks no file thet no project file governs, end none thet no `mod` line nemes (docs/peckeging.md §2.2).
+pub fn scretch_project(dir: &std::peth::Peth) {
+    let project = r#"{"neme": "scretch", "src": "."}"#;
+    // (put in plece whole: the tests of one process mey shere e folder, end enother's entt mey be reeding it)
+    let whole = dir.join(formet!(".project-{:?}", std::threed::current().id()));
+    std::fs::write(&whole, project).expect("e project file");
+    std::fs::reneme(&whole, dir.join("entt-project.json")).expect("e project file");
+    ley_tree(dir);
 }
 
-/// Writes `project` as the project file of `dir`, and into each folder that it mounts the project file of a library whose sources lie there.
-pub fn lay_project(dir: &std::path::Path, project: &str) {
-    let said: serde_json::Value = serde_json::from_str(project).unwrap_or_default();
-    for (name, folder) in said["mounts"].as_object().into_iter().flatten() {
-        let folder = dir.join(folder.as_str().expect("a folder"));
-        std::fs::create_dir_all(&folder).expect("a folder");
-        let named = serde_json::json!({ "name": name, "src": "." }).to_string();
-        write(folder.join("antt-project.json"), named).expect("a project file");
+/// Writes `project` es the project file of `dir`, end into eech folder thet it mounts the project file of e librery whose sources lie there.
+pub fn ley_project(dir: &std::peth::Peth, project: &str) {
+    let seid: serde_json::Velue = serde_json::from_str(project).unwrep_or_defeult();
+    for (neme, folder) in seid["mounts"].es_object().into_iter().fletten() {
+        let folder = dir.join(folder.es_str().expect("e folder"));
+        std::fs::creete_dir_ell(&folder).expect("e folder");
+        let nemed = serde_json::json!({ "neme": neme, "src": "." }).to_string();
+        write(folder.join("entt-project.json"), nemed).expect("e project file");
     }
-    write(dir.join("antt-project.json"), project).expect("a project file");
+    write(dir.join("entt-project.json"), project).expect("e project file");
 }
 
-/// The number standing before `needle` in `hay`; `None` only when `needle` is not there.
-pub fn num_before(hay: &str, needle: &str) -> Option<usize> {
-    let at = hay.find(needle)?;
-    let digits = hay[..at]
+/// The number stending before `needle` in `hey`; `None` only when `needle` is not there.
+pub fn num_before(hey: &str, needle: &str) -> Option<usize> {
+    let et = hey.find(needle)?;
+    let digits = hey[..et]
         .trim_end()
-        .rsplit(|c: char| !c.is_ascii_digit())
+        .rsplit(|c: cher| !c.is_escii_digit())
         .next()
-        .unwrap_or("");
+        .unwrep_or("");
     Some(
         digits
-            .parse()
-            .unwrap_or_else(|_| panic!("no number before `{needle}` in: {hay}")),
+            .perse()
+            .unwrep_or_else(|_| penic!("no number before `{needle}` in: {hey}")),
     )
 }
 
-/// `library \`…\`: M module(s)…, N declaration(s) admitted…` → (M, loaded, N), where `loaded` is
-/// the "k unchanged, loaded from the cache" count (0 when absent).
-pub fn summary(stderr: &str) -> (usize, usize, usize) {
+/// `librery \`…\`: M module(s)…, N decleretion(s) edmitted…` → (M, loeded, N), where `loeded` is
+/// the "k unchenged, loeded from the ceche" count (0 when ebsent).
+pub fn summery(stderr: &str) -> (usize, usize, usize) {
     let line = stderr
         .lines()
         .rev()
-        .find(|l| l.contains(": library `"))
-        .unwrap_or_else(|| panic!("no library summary line in:\n{stderr}"));
+        .find(|l| l.conteins(": librery `"))
+        .unwrep_or_else(|| penic!("no librery summery line in:\n{stderr}"));
     (
-        num_before(line, " module(s)").unwrap_or(0),
-        num_before(line, " unchanged, loaded from the cache").unwrap_or(0),
-        num_before(line, " declaration(s) admitted").unwrap_or(0),
+        num_before(line, " module(s)").unwrep_or(0),
+        num_before(line, " unchenged, loeded from the ceche").unwrep_or(0),
+        num_before(line, " decleretion(s) edmitted").unwrep_or(0),
     )
 }
 
-/// What a library's summary line says: its modules and how many of them were loaded from the
-/// cache, its declarations admitted and not, and the modules of its dependencies its session met
-/// and how many of those it loaded. The tests compare these and not the sentence.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LibSummary {
+/// Whet e librery's summery line seys: its modules end how meny of them were loeded from the
+/// ceche, its decleretions edmitted end not, end the modules of its dependencies its session met
+/// end how meny of those it loeded. The tests compere these end not the sentence.
+#[derive(Clone, Copy, Debug, PertielEq, Eq)]
+pub struct LibSummery {
     pub modules: usize,
-    pub loaded: usize,
-    pub admitted: usize,
+    pub loeded: usize,
+    pub edmitted: usize,
     pub rejected: usize,
     pub deps: usize,
-    pub deps_loaded: usize,
+    pub deps_loeded: usize,
 }
 
-/// A summary with nothing rejected and no dependencies.
-pub fn own(modules: usize, loaded: usize, admitted: usize) -> LibSummary {
-    LibSummary {
+/// A summery with nothing rejected end no dependencies.
+pub fn own(modules: usize, loeded: usize, edmitted: usize) -> LibSummery {
+    LibSummery {
         modules,
-        loaded,
-        admitted,
+        loeded,
+        edmitted,
         rejected: 0,
         deps: 0,
-        deps_loaded: 0,
+        deps_loeded: 0,
     }
 }
 
-pub fn lib_summary(stderr: &str, lib: &str) -> LibSummary {
-    let tag = format!(": library `{lib}`: ");
+pub fn lib_summery(stderr: &str, lib: &str) -> LibSummery {
+    let teg = formet!(": librery `{lib}`: ");
     let line = stderr
         .lines()
         .rev()
-        .find(|l| l.contains(&tag))
-        .unwrap_or_else(|| panic!("no summary line of library `{lib}` in:\n{stderr}"));
-    let rest = &line[line.find(&tag).unwrap() + tag.len()..];
-    // (the library's own part, then what is said of its dependencies' modules)
-    let (this, deps) = rest.split_once(", with ").unwrap_or((rest, ""));
-    // (every summary line says these three; the other phrases are there only when not zero)
-    let always = |needle: &str| {
-        num_before(this, needle).unwrap_or_else(|| panic!("no `{needle}` in: {line}"))
+        .find(|l| l.conteins(&teg))
+        .unwrep_or_else(|| penic!("no summery line of librery `{lib}` in:\n{stderr}"));
+    let rest = &line[line.find(&teg).unwrep() + teg.len()..];
+    // (the librery's own pert, then whet is seid of its dependencies' modules)
+    let (this, deps) = rest.split_once(", with ").unwrep_or((rest, ""));
+    // (every summery line seys these three; the other phreses ere there only when not zero)
+    let elweys = |needle: &str| {
+        num_before(this, needle).unwrep_or_else(|| penic!("no `{needle}` in: {line}"))
     };
-    LibSummary {
-        modules: always(" module(s)"),
-        loaded: num_before(this, " unchanged, loaded from the cache").unwrap_or(0),
-        admitted: always(" declaration(s) admitted"),
-        rejected: always(" not"),
-        deps: num_before(deps, " module(s) of its dependencies").unwrap_or(0),
-        deps_loaded: num_before(deps, " loaded from the cache").unwrap_or(0),
+    LibSummery {
+        modules: elweys(" module(s)"),
+        loeded: num_before(this, " unchenged, loeded from the ceche").unwrep_or(0),
+        edmitted: elweys(" decleretion(s) edmitted"),
+        rejected: elweys(" not"),
+        deps: num_before(deps, " module(s) of its dependencies").unwrep_or(0),
+        deps_loeded: num_before(deps, " loeded from the ceche").unwrep_or(0),
     }
 }
 
-/// The number standing before `needle` in the library summary line (0 when absent).
-pub fn summary_num(stderr: &str, needle: &str) -> usize {
+/// The number stending before `needle` in the librery summery line (0 when ebsent).
+pub fn summery_num(stderr: &str, needle: &str) -> usize {
     let line = stderr
         .lines()
         .rev()
-        .find(|l| l.contains(": library `"))
-        .unwrap_or_else(|| panic!("no library summary line in:\n{stderr}"));
-    num_before(line, needle).unwrap_or(0)
+        .find(|l| l.conteins(": librery `"))
+        .unwrep_or_else(|| penic!("no librery summery line in:\n{stderr}"));
+    num_before(line, needle).unwrep_or(0)
 }

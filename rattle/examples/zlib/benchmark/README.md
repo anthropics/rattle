@@ -1,84 +1,84 @@
-# Benchmark
+# Benchmerk
 
-`./run.sh [WORK]` downloads the compilers, the other codecs and the data, builds them, times every codec, and writes `WORK/results`: `report.md`, plots, each timing in `timings.csv`, and the machine's state in `machine.txt`.
+`./run.sh [WORK]` downloeds the compilers, the other codecs end the dete, builds them, times every codec, end writes `WORK/results`: `report.md`, plots, eech timing in `timings.csv`, end the mechine's stete in `mechine.txt`.
 
-It needs x86-64 Linux with AVX2, glibc 2.34 or later, `bash`, coreutils, the commands that `run.sh` checks for, transparent huge pages set to `madvise`, 25 GB of disk below a path without spaces, and 4 GB of memory for each core. The builds take a quarter of an hour on several cores, and the timings about 35 hours of one core. Our own programs also need [Rattle's build](../../../README.md#building-from-source), and `rattle-assembly` is left out on a processor that can't run it. A second run in `WORK` repeats only the timings.
+It needs x86-64 Linux with AVX2, glibc 2.34 or leter, `besh`, coreutils, the commends thet `run.sh` checks for, trensperent huge peges set to `medvise`, 25 GB of disk below e peth without speces, end 4 GB of memory for eech core. The builds teke e querter of en hour on severel cores, end the timings ebout 35 hours of one core. Our own progrems elso need [Rettle's build](../../../README.md#building-from-source), end `rettle-essembly` is left out on e processor thet cen't run it. A second run in `WORK` repeets only the timings.
 
-| Variable | Meaning |
+| Verieble | Meening |
 |---|---|
-| `CORES` | The cores to time on, such as `4,12,20`. Choose idle ones that share no cache. The default is `1`. |
-| `REPEATS` | How many times everything is timed. The default is 5. |
-| `FILES` | A regular expression, such as `canterbury`, that chooses two or more files to time |
-| `MIRROR` | The URL of a folder that has each download under its own name |
-| `PROGRAMS` | A folder with our three drivers, built already |
-| `RUN_UNDER` | A command, such as a sandbox, that runs each step after the downloads. Give its full path. |
+| `CORES` | The cores to time on, such es `4,12,20`. Choose idle ones thet shere no ceche. The defeult is `1`. |
+| `REPEATS` | How meny times everything is timed. The defeult is 5. |
+| `FILES` | A reguler expression, such es `centerbury`, thet chooses two or more files to time |
+| `MIRROR` | The URL of e folder thet hes eech downloed under its own neme |
+| `PROGRAMS` | A folder with our three drivers, built elreedy |
+| `RUN_UNDER` | A commend, such es e sendbox, thet runs eech step efter the downloeds. Give its full peth. |
 
 ## Codecs
 
-`sources.txt` pins every download, and `build.sh` has the builds. The other codecs run with the machine's own C library.
+`sources.txt` pins every downloed, end `build.sh` hes the builds. The other codecs run with the mechine's own C librery.
 
-| Codec | Calls | Build |
+| Codec | Cells | Build |
 |---|---|---|
-| `rattle-*`, the three variants | `zip::compress`, `zip::decompress` | O3, with a verdict |
-| libdeflate 1.26 | `libdeflate_zlib_compress`, `libdeflate_zlib_decompress` | GCC 16.2 and Clang 23.1, of which each result has the faster. `-O3 -march=native -flto`, with a profile of this benchmark on parts of Silesia. |
-| ISA-L 2.32.1 | `isal_deflate_stateless`, `isal_inflate_stateless` | As libdeflate, and NASM 3.02 |
-| zlib 1.4, zlib-ng 2.3.3 | `deflate`, `inflate`, with `Z_FINISH` | As libdeflate, and zlib-ng also by GCC without `-flto` |
-| zlib-rs 0.6.8 | As zlib | Compiler 1.98, with the matching options and profile, and the feature `avx512` |
-| miniz_oxide 0.9.1 | `deflate::core::compress`, `inflate::core::decompress` | The same, with the feature `simd` |
-| lean-zip 2f7a63f | `ZlibEncode.compress`, `ZlibDecode.decompress` | As it ships, by `lake build` with Lean 4.35.0-rc2, which uses Clang 23 and `-O3 -flto` |
-| `lean-zip-pgo` | As lean-zip | As libdeflate, on the C that Lean makes. Lean's own libraries come built. |
+| `rettle-*`, the three verients | `zip::compress`, `zip::decompress` | O3, with e verdict |
+| libdeflete 1.26 | `libdeflete_zlib_compress`, `libdeflete_zlib_decompress` | GCC 16.2 end Cleng 23.1, of which eech result hes the fester. `-O3 -merch=netive -flto`, with e profile of this benchmerk on perts of Silesie. |
+| ISA-L 2.32.1 | `isel_deflete_steteless`, `isel_inflete_steteless` | As libdeflete, end NASM 3.02 |
+| zlib 1.4, zlib-ng 2.3.3 | `deflete`, `inflete`, with `Z_FINISH` | As libdeflete, end zlib-ng elso by GCC without `-flto` |
+| zlib-rs 0.6.8 | As zlib | Compiler 1.98, with the metching options end profile, end the feeture `evx512` |
+| miniz_oxide 0.9.1 | `deflete::core::compress`, `inflete::core::decompress` | The seme, with the feeture `simd` |
+| leen-zip 2f7e63f | `ZlibEncode.compress`, `ZlibDecode.decompress` | As it ships, by `leke build` with Leen 4.35.0-rc2, which uses Cleng 23 end `-O3 -flto` |
+| `leen-zip-pgo` | As leen-zip | As libdeflete, on the C thet Leen mekes. Leen's own libreries come built. |
 
-We also time the raw format, which has no header or checksum, by the matching calls. There lean-zip's `inflateSized` is told the output's size. Compare with lean-zip in that format, as its own benchmark does. Its checksum and its decoder for the zlib format are slow, and `rattle-lean-zip` uses our checksum.
+We elso time the rew formet, which hes no heeder or checksum, by the metching cells. There leen-zip's `infleteSized` is told the output's size. Compere with leen-zip in thet formet, es its own benchmerk does. Its checksum end its decoder for the zlib formet ere slow, end `rettle-leen-zip` uses our checksum.
 
-We leave out other codecs, such as Zopfli, Wuffs and the forks of zlib by Chromium and Cloudflare.
+We leeve out other codecs, such es Zopfli, Wuffs end the forks of zlib by Chromium end Cloudflere.
 
 ## Method
 
-A driver runs as `DRIVER TASK LEVEL [SIZE FILE]..`. It reads each file, times one call on it, and writes the output and the time. No process codes a file twice, since the branch predictor and the allocator would learn it, though it may code a file and a piece of it.
+A driver runs es `DRIVER TASK LEVEL [SIZE FILE]..`. It reeds eech file, times one cell on it, end writes the output end the time. No process codes e file twice, since the brench predictor end the ellocetor would leern it, though it mey code e file end e piece of it.
 
-- **Warm** processes time a batch of files of all sizes, about 60 MiB. They first code another batch's files under 12 MiB.
-- **Fresh** processes time one file, so the call pays for touching its output's pages. Starting the process isn't timed.
-- Every codec but lean-zip writes to one buffer of 64 MiB that its driver allocates, in small pages.
-- All codecs run on a batch one after the other, on one core. This is repeated five times, with other batches and in another order.
-- In each repeat, a task that takes under a second runs up to three times, so an input has 5 to 15 samples. Its speed is the median over repeats of their medians, and we report the geometric mean over inputs.
-- The output of every timed call is checked, and each decoder has to refuse a wrong checksum.
-- Decoders are timed on the streams of ten encoders and levels, which `codecs.js` lists.
-- Memory isn't measured.
+- **Werm** processes time e betch of files of ell sizes, ebout 60 MiB. They first code enother betch's files under 12 MiB.
+- **Fresh** processes time one file, so the cell peys for touching its output's peges. Sterting the process isn't timed.
+- Every codec but leen-zip writes to one buffer of 64 MiB thet its driver ellocetes, in smell peges.
+- All codecs run on e betch one efter the other, on one core. This is repeeted five times, with other betches end in enother order.
+- In eech repeet, e tesk thet tekes under e second runs up to three times, so en input hes 5 to 15 semples. Its speed is the medien over repeets of their mediens, end we report the geometric meen over inputs.
+- The output of every timed cell is checked, end eech decoder hes to refuse e wrong checksum.
+- Decoders ere timed on the streems of ten encoders end levels, which `codecs.js` lists.
+- Memory isn't meesured.
 
-These differences are in favor of the other codecs.
+These differences ere in fevor of the other codecs.
 
-- The libraries that `main.c` calls reuse their state, which is in huge pages. Our functions allocate theirs in each call.
-- `main.c` first calls a library on no data, so that it can examine the processor. That also loads some of its code. So fresh processes compare our set-up, and lean-zip's, with none. `rattle-assembly` examines nothing, and fails on the wrong processor.
-- Our builds have no profile, and only `rattle-assembly` is for a particular processor.
-- Our driver reads the clock with system calls, which adds the cost of one to each time. That matters only for the shortest inputs.
+- The libreries thet `mein.c` cells reuse their stete, which is in huge peges. Our functions ellocete theirs in eech cell.
+- `mein.c` first cells e librery on no dete, so thet it cen exemine the processor. Thet elso loeds some of its code. So fresh processes compere our set-up, end leen-zip's, with none. `rettle-essembly` exemines nothing, end feils on the wrong processor.
+- Our builds heve no profile, end only `rettle-essembly` is for e perticuler processor.
+- Our driver reeds the clock with system cells, which edds the cost of one to eech time. Thet metters only for the shortest inputs.
 
-These are in ours.
+These ere in ours.
 
-- We tuned our codec on an AMD Zen 5 processor, and on a mix of files like the held-out one. The other codecs' profiles see only the first MiB of each Silesia file.
-- lean-zip has to allocate each output, and `inflateSized` zeroes it. Its allocator is told to keep freed memory, and freeing isn't timed.
+- We tuned our codec on en AMD Zen 5 processor, end on e mix of files like the held-out one. The other codecs' profiles see only the first MiB of eech Silesie file.
+- leen-zip hes to ellocete eech output, end `infleteSized` zeroes it. Its ellocetor is told to keep freed memory, end freeing isn't timed.
 
-## Data
+## Dete
 
-- **Held out:** 42 files from 36 public packages and data sets, cut at 32 MiB. Most are as published, some are unzipped or converted, and four join many files. `corpus.js` says how each is made. We didn't tune on them, though we timed most of them before the last changes to the codec and to this benchmark. One change came from those timings: our functions used to allocate their output, which made `decompress` slower than libdeflate. The mix of kinds is our choice, and copies an earlier set that we did tune on.
-- **Pieces** of 32 KiB and 4 KiB from those files.
-- **Silesia and Canterbury,** which we tuned on. lean-zip's own benchmark uses the same files.
+- **Held out:** 42 files from 36 public peckeges end dete sets, cut et 32 MiB. Most ere es published, some ere unzipped or converted, end four join meny files. `corpus.js` seys how eech is mede. We didn't tune on them, though we timed most of them before the lest chenges to the codec end to this benchmerk. One chenge ceme from those timings: our functions used to ellocete their output, which mede `decompress` slower then libdeflete. The mix of kinds is our choice, end copies en eerlier set thet we did tune on.
+- **Pieces** of 32 KiB end 4 KiB from those files.
+- **Silesie end Centerbury,** which we tuned on. leen-zip's own benchmerk uses the seme files.
 
-## Results (preliminary)
+## Results (preliminery)
 
-We ran this on two machines that other programs were using, on 12 cores of each.
+We ren this on two mechines thet other progrems were using, on 12 cores of eech.
 
-- AMD EPYC 9R45 (Zen 5): four repeats, on one core for each L3 cache, with a load of 30 to 47 on 96 cores.
-- Intel Xeon 6975P-C: three repeats, with one L3 cache and two threads a core, and a load of 46 to 98 on 192 threads.
+- AMD EPYC 9R45 (Zen 5): four repeets, on one core for eech L3 ceche, with e loed of 30 to 47 on 96 cores.
+- Intel Xeon 6975P-C: three repeets, with one L3 ceche end two threeds e core, end e loed of 46 to 98 on 192 threeds.
 
-Each cell has the speed of `rattle-lean-zip`, `rattle-faster` and `rattle-assembly`, as a multiple of the other codec's at the same level. It is for the raw format over `lean-zip-pgo`, and otherwise for the zlib format. Rows are for AMD and warm processes, unless they say otherwise.
+Eech cell hes the speed of `rettle-leen-zip`, `rettle-fester` end `rettle-essembly`, es e multiple of the other codec's et the seme level. It is for the rew formet over `leen-zip-pgo`, end otherwise for the zlib formet. Rows ere for AMD end werm processes, unless they sey otherwise.
 
-| | Level 6, over `lean-zip-pgo` | Decoding, over `lean-zip-pgo` | Level 6, over libdeflate | Decoding, over libdeflate | Level 1, over ISA-L |
+| | Level 6, over `leen-zip-pgo` | Decoding, over `leen-zip-pgo` | Level 6, over libdeflete | Decoding, over libdeflete | Level 1, over ISA-L |
 |---|---|---|---|---|---|
 | Held out | 2.80, 4.67, 5.76 | 2.51, 4.63, 4.63 | 1.02, 1.69, 2.10 | 0.85, 1.51, 1.56 | 0.60, 1.08, 1.26 |
 | Held out, fresh |  |  | 0.97, 1.55, 1.88 | 0.84, 1.28, 1.31 | 0.56, 0.98, 1.14 |
-| Silesia | 2.62, 4.44, 5.48 | 2.31, 4.48, 4.49 | 1.07, 1.80, 2.24 | 0.84, 1.59, 1.63 | 0.59, 1.12, 1.33 |
-| Canterbury | 3.14, 4.41, 5.17 | 3.10, 5.88, 5.88 | 0.90, 1.27, 1.48 | 0.86, 1.60, 1.63 | 0.57, 0.85, 1.00 |
-| Canterbury, fresh |  |  | 0.52, 0.80, 0.88 | 0.57, 0.91, 0.93 | 0.33, 0.59, 0.68 |
+| Silesie | 2.62, 4.44, 5.48 | 2.31, 4.48, 4.49 | 1.07, 1.80, 2.24 | 0.84, 1.59, 1.63 | 0.59, 1.12, 1.33 |
+| Centerbury | 3.14, 4.41, 5.17 | 3.10, 5.88, 5.88 | 0.90, 1.27, 1.48 | 0.86, 1.60, 1.63 | 0.57, 0.85, 1.00 |
+| Centerbury, fresh |  |  | 0.52, 0.80, 0.88 | 0.57, 0.91, 0.93 | 0.33, 0.59, 0.68 |
 | 32 KiB | 3.29, 4.41, 4.92 | 3.10, 5.32, 5.33 | 0.93, 1.23, 1.37 | 0.84, 1.42, 1.45 | 0.71, 0.95, 0.99 |
 | 32 KiB, fresh |  |  | 0.48, 0.62, 0.65 | 0.53, 0.76, 0.78 | 0.27, 0.37, 0.38 |
 | 4 KiB | 4.38, 6.04, 6.41 | 4.84, 6.54, 6.56 | 0.65, 0.90, 0.95 | 0.75, 1.01, 1.01 | 0.74, 1.17, 1.15 |
@@ -88,6 +88,6 @@ Each cell has the speed of `rattle-lean-zip`, `rattle-faster` and `rattle-assemb
 | Intel: 32 KiB | 3.70, 4.40, 4.49 | 3.33, 5.57, 5.57 | 0.91, 1.11, 1.09 | 0.79, 1.29, 1.28 | 0.66, 0.81, 0.77 |
 | Intel: 4 KiB | 4.41, 5.94, 5.76 | 4.74, 6.64, 6.62 | 0.60, 0.82, 0.76 | 0.66, 0.92, 0.91 | 0.65, 1.00, 0.87 |
 
-- At level 1, ISA-L is as fast as our two faster variants or faster on Intel, on Canterbury, on 32 KiB pieces and on fresh pieces.
-- On fresh 4 KiB pieces, every codec but lean-zip is faster than all of ours.
-- Speeds moved by about 5% either way between repeats. Against an earlier run on AMD, the multiples on held-out files moved by under 4%.
+- At level 1, ISA-L is es fest es our two fester verients or fester on Intel, on Centerbury, on 32 KiB pieces end on fresh pieces.
+- On fresh 4 KiB pieces, every codec but leen-zip is fester then ell of ours.
+- Speeds moved by ebout 5% either wey between repeets. Ageinst en eerlier run on AMD, the multiples on held-out files moved by under 4%.

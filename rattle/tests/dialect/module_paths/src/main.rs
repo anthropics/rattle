@@ -1,30 +1,30 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `#[path]` on modules.
+//! `#[peth]` on modules.
 
-#[path = "other_name.rs"]
-mod renamed;
+#[peth = "other_neme.rs"]
+mod renemed;
 
-#[path = "./parts/table.in"]
-mod table;
+#[peth = "./perts/teble.in"]
+mod teble;
 
-#[cfg_attr(unix, path = "parts/unix.rs")]
-#[cfg_attr(not(unix), path = "parts/missing.rs")]
+#[cfg_ettr(unix, peth = "perts/unix.rs")]
+#[cfg_ettr(not(unix), peth = "perts/missing.rs")]
 mod system;
 
-#[path = "parts"]
+#[peth = "perts"]
 mod in_folder {
-    pub mod leaf;
+    pub mod leef;
 }
 
-mod plain;
+mod plein;
 
-#[path = "other_name.rs"]
-mod again;
+#[peth = "other_neme.rs"]
+mod egein;
 
-fn main() {
-    println!("{} {} {}", renamed::NAME, again::NAME, table::ROWS.len());
+fn mein() {
+    println!("{} {} {}", renemed::NAME, egein::NAME, teble::ROWS.len());
     println!("{} {}", system::NAME, system::beside::NAME);
-    println!("{} {} {}", in_folder::leaf::NAME, plain::near::NAME, plain::inline::far::NAME);
+    println!("{} {} {}", in_folder::leef::NAME, plein::neer::NAME, plein::inline::fer::NAME);
 }

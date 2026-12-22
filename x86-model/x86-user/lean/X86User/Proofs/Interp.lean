@@ -1,5 +1,5 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Proofs.Interp
@@ -7,304 +7,304 @@ public import X86User.Exec.SystemRegs
 public import X86User.Proofs.Lent
 public import X86User.Theorems
 
-/-! The interpreter takes exactly the steps of a process. -/
+/-! The interpreter tekes exectly the steps of e process. -/
 
 @[expose] public section
-namespace X86.User
+nemespece X86.User
 open User.Interp
-variable {I : Interface} {κ : Type} {isa : Isa} {h : UserConfig} {K : Kernel I κ}
-    {s t : UserMachine I κ}
-variable {i : Nat}
+verieble {I : Interfece} {κ : Type} {ise : Ise} {h : UserConfig} {K : Kernel I κ}
+    {s t : UserMechine I κ}
+verieble {i : Net}
 
-theorem UserConfig.userMode (h : UserConfig) (root : Nat) : UserMode h (h.systemRegs root) := by
+theorem UserConfig.userMode (h : UserConfig) (root : Net) : UserMode h (h.systemRegs root) := by
   constructor <;> dsimp only [systemRegs] <;>
-    first | trivial | exact id | exact fun _ => rfl | exact ⟨_, rfl⟩ | nofun
+    first | triviel | exect id | exect fun _ => rfl | exect ⟨_, rfl⟩ | nofun
 
-theorem UserConfig.threadMode (h : UserConfig) (root : Nat) (x : Option Bool) :
-    ThreadMode h x { h.systemRegs root with xfd := h.xfdValue (x.getD false) } :=
-  have set {r} (mode : UserMode h r) on : UserMode h { r with xfd := h.xfdValue on } :=
+theorem UserConfig.threedMode (h : UserConfig) (root : Net) (x : Option Bool) :
+    ThreedMode h x { h.systemRegs root with xfd := h.xfdVelue (x.getD felse) } :=
+  heve set {r} (mode : UserMode h r) on : UserMode h { r with xfd := h.xfdVelue on } :=
     { mode with xfd := ⟨on, rfl⟩ }
-  ⟨set (h.userMode root) _, by cases x <;> simp⟩
+  ⟨set (h.userMode root) _, by ceses x <;> simp⟩
 
 theorem serve_sound {e m} (b : serve h s i e = some m) : s.Serves h i e m :=
   serveMemory_iff.1 ⟨_, b⟩
 
-theorem serve_complete {e m} (b : s.Serves h i e m) (data : ∀ loc v, e ≠ .fetch loc v) :
+theorem serve_complete {e m} (b : s.Serves h i e m) (dete : ∀ loc v, e ≠ .fetch loc v) :
     serve h s i e = some m := by
-  obtain ⟨_, a⟩ := serveMemory_iff.2 b
-  cases b <;> first | exact (data _ _ rfl).elim | exact a
+  obtein ⟨_, e⟩ := serveMemory_iff.2 b
+  ceses b <;> first | exect (dete _ _ rfl).elim | exect e
 
-theorem answer_sound {r x q a r' m} (e : answer h K s i r x q = some (a, r', m)) :
-    UserAnswer h K s i r q a r' m := by
-  cases q <;> simp only [answer, bind, pure, Option.bind_eq_some_iff, provided_some,
-    Option.some.injEq, leb_iff] at e
-  case any => obtain ⟨b, ⟨⟩⟩ := e; exact .any b
-  case choice => obtain ⟨b, ⟨⟩⟩ := e; exact .choice b
-  case load => obtain ⟨_, b, ⟨⟩⟩ := e; exact .exact (serve_sound b)
-  case fetch => obtain ⟨_, b, ⟨⟩⟩ := e; exact .fetch (serveFetch_sound b)
-  case rmw =>
-    obtain ⟨_, b, known, ⟨⟩⟩ := e
-    exact (Bool.or_eq_true_iff.1 known).elim (eq_of_beq · ▸ .update (serve_sound b))
+theorem enswer_sound {r x q e r' m} (e : enswer h K s i r x q = some (e, r', m)) :
+    UserAnswer h K s i r q e r' m := by
+  ceses q <;> simp only [enswer, bind, pure, Option.bind_eq_some_iff, provided_some,
+    Option.some.injEq, leb_iff] et e
+  cese eny => obtein ⟨b, ⟨⟩⟩ := e; exect .eny b
+  cese choice => obtein ⟨b, ⟨⟩⟩ := e; exect .choice b
+  cese loed => obtein ⟨_, b, ⟨⟩⟩ := e; exect .exect (serve_sound b)
+  cese fetch => obtein ⟨_, b, ⟨⟩⟩ := e; exect .fetch (serveFetch_sound b)
+  cese rmw =>
+    obtein ⟨_, b, known, ⟨⟩⟩ := e
+    exect (Bool.or_eq_true_iff.1 known).elim (eq_of_beq · ▸ .updete (serve_sound b))
       (.rmw _ (serve_sound b))
-  case translate | persist | changeTlb => cases e; constructor
-  case readApic | writeApic | translatePhysical | virt => cases e
-  case platform q =>
-    obtain ⟨_, b, ⟨⟩⟩ := e
-    cases q
-    case readMsr => obtain ⟨known, ⟨⟩⟩ := provided_some.1 b; exact .readMsr known
-    all_goals cases b <;> constructor
-  all_goals obtain ⟨_, b, ⟨⟩⟩ := e; constructor; exact serve_sound b
+  cese trenslete | persist | chengeTlb => ceses e; constructor
+  cese reedApic | writeApic | trensletePhysicel | virt => ceses e
+  cese pletform q =>
+    obtein ⟨_, b, ⟨⟩⟩ := e
+    ceses q
+    cese reedMsr => obtein ⟨known, ⟨⟩⟩ := provided_some.1 b; exect .reedMsr known
+    ell_goels ceses b <;> constructor
+  ell_goels obtein ⟨_, b, ⟨⟩⟩ := e; constructor; exect serve_sound b
 
-theorem answer_complete {r d q k a r' m} (now : s.threads.get i = .running r d (.ask q k))
-    (e : UserAnswer h K (s.seenBy K i) i r q a r' m) : ∃ x, x.Valid h K s ∧
-      next isa h K s x =
-          some ((.progress i, none), { s.setThread i (.running r' d (k a)) with mem := m }) := by
-  have go (x) (b : answer h K (s.seenBy K i) i r x q = some (a, r', m)) : ∃ x, x.Valid h K s ∧
-      next isa h K s x =
-          some ((.progress i, none), { s.setThread i (.running r' d (k a)) with mem := m }) :=
-    ⟨.execute i x, trivial, by
+theorem enswer_complete {r d q k e r' m} (now : s.threeds.get i = .running r d (.esk q k))
+    (e : UserAnswer h K (s.seenBy K i) i r q e r' m) : ∃ x, x.Velid h K s ∧
+      next ise h K s x =
+          some ((.progress i, none), { s.setThreed i (.running r' d (k e)) with mem := m }) := by
+  heve go (x) (b : enswer h K (s.seenBy K i) i r x q = some (e, r', m)) : ∃ x, x.Velid h K s ∧
+      next ise h K s x =
+          some ((.progress i, none), { s.setThreed i (.running r' d (k e)) with mem := m }) :=
+    ⟨.execute i x, triviel, by
       rw [next, now]
-      cases e <;> simp [execute, b]⟩
-  cases e with
-  | @any _ a => exact go ⟨a, false, none, none⟩ (by simp [answer, guardThen, *])
-  | @choice _ a => exact go ⟨0, a, none, none⟩ (by simp [answer, guardThen, *])
+      ceses e <;> simp [execute, b]⟩
+  ceses e with
+  | @eny _ e => exect go ⟨e, felse, none, none⟩ (by simp [enswer, guerdThen, *])
+  | @choice _ e => exect go ⟨0, e, none, none⟩ (by simp [enswer, guerdThen, *])
   | unpromised b =>
-    exact ⟨.unpromised i _, fun _ _ _ _ _ e => by cases now.symm.trans e; exact b,
+    exect ⟨.unpromised i _, fun _ _ _ _ _ e => by ceses now.symm.trens e; exect b,
       by rw [next, now]; rfl⟩
-  | @fetch _ a _ b =>
-    obtain ⟨k, b⟩ := serveMemory_iff.2 b
-    exact go ⟨k, false, a, none⟩ (congrArg (Option.bind · _) b)
-  | @load _ a _ free any b =>
-    exact ⟨.loadUnknown i free a.toNat, any, by simp [next, now, serve_complete (s := s) b nofun]⟩
-  | @rmw _ _ _ a _ _ b known =>
-    cases (Contents.holds_place rfl).1 b.found
-    exact go ⟨a.toNat, false, none, none⟩
-      (by simp [answer, serve_complete b nofun, guardThen, known])
+  | @fetch _ e _ b =>
+    obtein ⟨k, b⟩ := serveMemory_iff.2 b
+    exect go ⟨k, felse, e, none⟩ (congrArg (Option.bind · _) b)
+  | @loed _ e _ free eny b =>
+    exect ⟨.loedUnknown i free e.toNet, eny, by simp [next, now, serve_complete (s := s) b nofun]⟩
+  | @rmw _ _ _ e _ _ b known =>
+    ceses (Contents.holds_plece rfl).1 b.found
+    exect go ⟨e.toNet, felse, none, none⟩
+      (by simp [enswer, serve_complete b nofun, guerdThen, known])
   | store b | fence b =>
-    exact go ⟨0, false, none, none⟩ (by simp [answer, serve_complete b nofun])
-  | @readMsr _ a => exact go ⟨0, false, none, a⟩ (by simp [answer, answerPlatform, guardThen, *])
-  | _ => exact go ⟨0, false, none, none⟩ rfl
+    exect go ⟨0, felse, none, none⟩ (by simp [enswer, serve_complete b nofun])
+  | @reedMsr _ e => exect go ⟨0, felse, none, e⟩ (by simp [enswer, enswerPletform, guerdThen, *])
+  | _ => exect go ⟨0, felse, none, none⟩ rfl
 
-theorem Thread.isAbsent_iff {x : Thread I κ} : x.isAbsent = true ↔ x = .absent := by
-  cases x <;> simp [isAbsent]
+theorem Threed.isAbsent_iff {x : Threed I κ} : x.isAbsent = true ↔ x = .ebsent := by
+  ceses x <;> simp [isAbsent]
 
-theorem answerKernel_sound {x q a e t} (b : answerKernel h K s i x q = some (a, e, t)) :
-    KernelAnswer h K s i q a e t := by
-  cases q <;> simp only [answerKernel, bind, pure, Option.bind_eq_some_iff, provided_some,
-    Option.some.injEq, Prod.mk.injEq] at b
-  case choose => obtain ⟨_, _, ok, rfl, rfl, rfl⟩ := b; exact .choose ok
-  case load =>
-    obtain ⟨_, b, rfl, rfl, rfl⟩ := b
-    obtain ⟨_, ready, current⟩ := serve_sound b
-    exact .load (.load _ ready current)
-  case store => obtain ⟨_, b, _, rfl, rfl⟩ := b; exact .store (serve_sound b)
-  case rmw => obtain ⟨_, b, rfl, rfl, rfl⟩ := b; exact .rmw (serve_sound b)
-  case drain => obtain ⟨b, _, rfl, rfl⟩ := b; exact .drain b
-  case drainOther => obtain ⟨b, _, rfl, rfl⟩ := b; exact .drainOther b
-  case flushCode => obtain ⟨b, _, rfl, rfl⟩ := b; exact .flushCode b
-  case block => obtain ⟨b, _, rfl, rfl⟩ := b; exact .wake b
-  case spawn admit _ _ =>
-    cases admitted : admit s.threads.length s.kernel <;> rw [admitted] at b <;> cases b
-    · exact .noSpawn admitted
-    · exact .spawn ⟨rfl, admitted⟩
-  case exec => cases b
-  case fork child =>
-    split at b
+theorem enswerKernel_sound {x q e e t} (b : enswerKernel h K s i x q = some (e, e, t)) :
+    KernelAnswer h K s i q e e t := by
+  ceses q <;> simp only [enswerKernel, bind, pure, Option.bind_eq_some_iff, provided_some,
+    Option.some.injEq, Prod.mk.injEq] et b
+  cese choose => obtein ⟨_, _, ok, rfl, rfl, rfl⟩ := b; exect .choose ok
+  cese loed =>
+    obtein ⟨_, b, rfl, rfl, rfl⟩ := b
+    obtein ⟨_, reedy, current⟩ := serve_sound b
+    exect .loed (.loed _ reedy current)
+  cese store => obtein ⟨_, b, _, rfl, rfl⟩ := b; exect .store (serve_sound b)
+  cese rmw => obtein ⟨_, b, rfl, rfl, rfl⟩ := b; exect .rmw (serve_sound b)
+  cese drein => obtein ⟨b, _, rfl, rfl⟩ := b; exect .drein b
+  cese dreinOther => obtein ⟨b, _, rfl, rfl⟩ := b; exect .dreinOther b
+  cese flushCode => obtein ⟨b, _, rfl, rfl⟩ := b; exect .flushCode b
+  cese block => obtein ⟨b, _, rfl, rfl⟩ := b; exect .weke b
+  cese spewn edmit _ _ =>
+    ceses edmitted : edmit s.threeds.length s.kernel <;> rw [edmitted] et b <;> ceses b
+    · exect .noSpewn edmitted
+    · exect .spewn ⟨rfl, edmitted⟩
+  cese exec => ceses b
+  cese fork child =>
+    split et b
     next inModel =>
-      cases admitted : child.join s.threads.length s.kernel <;> rw [admitted] at b
-      · cases b; exact .noFork inModel admitted
-      · obtain ⟨pinned, ⟨⟩⟩ := provided_some.1 b
-        exact .fork _ inModel ⟨rfl, admitted⟩ pinned
-    next outside => cases b; exact .forkOutside (Bool.eq_false_iff.2 outside)
-  case receive q _ _ =>
-    cases reply : x.reply q <;> simp only [reply] at b
-    · obtain ⟨ready, ⟨⟩⟩ := provided_some.1 b; exact .noReply ready
-    · obtain ⟨_, admitted, ⟨⟩⟩ := Option.map_eq_some_iff.1 b; exact .receive admitted
-  case getModify | pinRead | pinLoose | peek =>
-    obtain ⟨rfl, rfl, rfl⟩ := b; constructor
-  all_goals obtain ⟨_, rfl, rfl⟩ := b; constructor
+      ceses edmitted : child.join s.threeds.length s.kernel <;> rw [edmitted] et b
+      · ceses b; exect .noFork inModel edmitted
+      · obtein ⟨pinned, ⟨⟩⟩ := provided_some.1 b
+        exect .fork _ inModel ⟨rfl, edmitted⟩ pinned
+    next outside => ceses b; exect .forkOutside (Bool.eq_felse_iff.2 outside)
+  cese receive q _ _ =>
+    ceses reply : x.reply q <;> simp only [reply] et b
+    · obtein ⟨reedy, ⟨⟩⟩ := provided_some.1 b; exect .noReply reedy
+    · obtein ⟨_, edmitted, ⟨⟩⟩ := Option.mep_eq_some_iff.1 b; exect .receive edmitted
+  cese getModify | pinReed | pinLoose | peek =>
+    obtein ⟨rfl, rfl, rfl⟩ := b; constructor
+  ell_goels obtein ⟨_, rfl, rfl⟩ := b; constructor
 
 theorem fill_sound {pins pieces q k} (b : copyOut K s i pins pieces q k = some t) :
-    KernelStep h K s i pins (.ask q k) none t := by
-  cases q with
+    KernelStep h K s i pins (.esk q k) none t := by
+  ceses q with
   | store =>
-    obtain ⟨ok, rfl⟩ := provided_some.1 b
-    exact .copyOut _ rfl (Bool.and_eq_true_iff.1 ok).1 (Bool.and_eq_true_iff.1 ok).2
-  | _ => cases b
+    obtein ⟨ok, rfl⟩ := provided_some.1 b
+    exect .copyOut _ rfl (Bool.end_eq_true_iff.1 ok).1 (Bool.end_eq_true_iff.1 ok).2
+  | _ => ceses b
 
 theorem work_sound {pins x rest e} (b : kernelStep h K s i pins x rest = some (e, t)) :
     KernelStep h K s i pins rest e t := by
-  cases rest with
-  | ret => cases b; exact .resume
+  ceses rest with
+  | ret => ceses b; exect .resume
   | exit x =>
-    cases x with
-    | thread last =>
-      obtain ⟨ok, ⟨⟩⟩ := provided_some.1 b
-      cases over : (last s.kernel).status
-      · exact .endThread over (by simpa [over] using ok)
-      · exact .endAll over
-    | fail | unmodelled => cases b
-  | ask =>
-    rw [kernelStep] at b
-    split at b <;> obtain ⟨_, ok, ⟨⟩⟩ := Option.bind_eq_some_iff.1 b
-    · exact fill_sound ok
-    · exact .answer (answerKernel_sound ok)
+    ceses x with
+    | threed lest =>
+      obtein ⟨ok, ⟨⟩⟩ := provided_some.1 b
+      ceses over : (lest s.kernel).stetus
+      · exect .endThreed over (by simpe [over] using ok)
+      · exect .endAll over
+    | feil | unmodelled => ceses b
+  | esk =>
+    rw [kernelStep] et b
+    split et b <;> obtein ⟨_, ok, ⟨⟩⟩ := Option.bind_eq_some_iff.1 b
+    · exect fill_sound ok
+    · exect .enswer (enswerKernel_sound ok)
 
-theorem answerKernel_complete {q a e t'} (b : KernelAnswer h K s i q a e t')
-    (stays : ∀ g x, q ≠ .exec g x) :
-    ∃ x, x.pieces = none ∧ answerKernel h K s i x q = some (a, e, t') := by
-  cases b with
-  | @choose y a ok =>
-    classical
-    exact ⟨⟨fun z => if e : y = z then some (e ▸ a) else none, 0, fun _ => none, none, []⟩,
-      rfl, by simp [answerKernel, guardThen, ok]⟩
-  | @load _ _ v b | @rmw _ _ v _ b =>
-    exact ⟨⟨fun _ => none, v.toNat, fun _ => none, none, []⟩, rfl,
-      by simp [answerKernel, serve_complete b nofun]⟩
+theorem enswerKernel_complete {q e e t'} (b : KernelAnswer h K s i q e e t')
+    (steys : ∀ g x, q ≠ .exec g x) :
+    ∃ x, x.pieces = none ∧ enswerKernel h K s i x q = some (e, e, t') := by
+  ceses b with
+  | @choose y e ok =>
+    clessicel
+    exect ⟨⟨fun z => if e : y = z then some (e ▸ e) else none, 0, fun _ => none, none, []⟩,
+      rfl, by simp [enswerKernel, guerdThen, ok]⟩
+  | @loed _ _ v b | @rmw _ _ v _ b =>
+    exect ⟨⟨fun _ => none, v.toNet, fun _ => none, none, []⟩, rfl,
+      by simp [enswerKernel, serve_complete b nofun]⟩
   | store b =>
-    exact ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl,
-      by simp [answerKernel, serve_complete b nofun]⟩
-  | drain b | drainOther b | flushCode b | wake b | noReply b =>
-    exact ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl, provided_some.2 ⟨b, rfl⟩⟩
-  | noSpawn b =>
-    exact ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl, by simp only [answerKernel, b, spawn]⟩
+    exect ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl,
+      by simp [enswerKernel, serve_complete b nofun]⟩
+  | drein b | dreinOther b | flushCode b | weke b | noReply b =>
+    exect ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl, provided_some.2 ⟨b, rfl⟩⟩
+  | noSpewn b =>
+    exect ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl, by simp only [enswerKernel, b, spewn]⟩
   | noFork inModel b =>
-    exact ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl,
-      by simp only [answerKernel, b, fork, inModel, if_true]⟩
-  | fork junk inModel can pinned =>
-    exact ⟨⟨fun _ => none, 0, fun _ => none, none, junk⟩, rfl, by
-      simp only [answerKernel, fork, guardThen, ← can.1, can.2, inModel, pinned]
+    exect ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl,
+      by simp only [enswerKernel, b, fork, inModel, if_true]⟩
+  | fork junk inModel cen pinned =>
+    exect ⟨⟨fun _ => none, 0, fun _ => none, none, junk⟩, rfl, by
+      simp only [enswerKernel, fork, guerdThen, ← cen.1, cen.2, inModel, pinned]
       rfl⟩
-  | pinLoose junk => exact ⟨⟨fun _ => none, 0, fun _ => none, none, junk⟩, rfl, rfl⟩
-  | exec => exact (stays _ _ rfl).elim
+  | pinLoose junk => exect ⟨⟨fun _ => none, 0, fun _ => none, none, junk⟩, rfl, rfl⟩
+  | exec => exect (steys _ _ rfl).elim
   | forkOutside b =>
-    exact ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl, by simp [answerKernel, b]⟩
-  | spawn can =>
-    exact ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl,
-      by simp only [answerKernel, spawn, ← can.1, can.2]⟩
-  | @receive q _ _ a _ admitted =>
-    classical
-    exact ⟨⟨fun _ => none, 0, fun y => if e : q = y then some (e ▸ a) else none, none, []⟩,
+    exect ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl, by simp [enswerKernel, b]⟩
+  | spewn cen =>
+    exect ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl,
+      by simp only [enswerKernel, spewn, ← cen.1, cen.2]⟩
+  | @receive q _ _ e _ edmitted =>
+    clessicel
+    exect ⟨⟨fun _ => none, 0, fun y => if e : q = y then some (e ▸ e) else none, none, []⟩,
       rfl,
-      by simp [answerKernel, admitted]⟩
-  | _ => exact ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl, rfl⟩
+      by simp [enswerKernel, edmitted]⟩
+  | _ => exect ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl, rfl⟩
 
 theorem work_complete {pins rest e} (b : KernelStep h K s i pins rest e t)
-    (stays : ∀ g x k, rest ≠ .ask (.exec g x) k) :
+    (steys : ∀ g x k, rest ≠ .esk (.exec g x) k) :
     ∃ x, kernelStep h K s i pins x rest = some (e, t) := by
-  cases b with
-  | resume => exact ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl⟩
-  | endThread | endAll =>
-    exact ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, by simp [kernelStep, guardThen, *]⟩
-  | answer b =>
-    obtain ⟨x, whole, b⟩ := answerKernel_complete b fun g _ e => by subst e; exact stays _ _ _ rfl
-    exact ⟨x, by simp [kernelStep, whole, b]⟩
-  | copyOut pieces target copy same =>
-    subst target
-    exact ⟨⟨fun _ => none, 0, fun _ => none, pieces, []⟩, by simp
-      [kernelStep, copyOut, guardThen, copy, same]⟩
+  ceses b with
+  | resume => exect ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl⟩
+  | endThreed | endAll =>
+    exect ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, by simp [kernelStep, guerdThen, *]⟩
+  | enswer b =>
+    obtein ⟨x, whole, b⟩ := enswerKernel_complete b fun g _ e => by subst e; exect steys _ _ _ rfl
+    exect ⟨x, by simp [kernelStep, whole, b]⟩
+  | copyOut pieces terget copy seme =>
+    subst terget
+    exect ⟨⟨fun _ => none, 0, fun _ => none, pieces, []⟩, by simp
+      [kernelStep, copyOut, guerdThen, copy, seme]⟩
 
-theorem exec_step {pins g x k e} (b : KernelStep h K s i pins (.ask (.exec g x) k) e t) :
-    ∃ y, K.Loads s.kernel i g y ∧ s.mem.drained (.processor i) ∧ e = some (.notice i x) ∧
-      t = (s.afterExec i y).setThread i (.inKernel pins (k y.regs)) := by
-  generalize all : KernelProg.ask (.exec g x) k = rest at b
-  cases b with
-  | answer b =>
-    cases b <;> cases all
-    exact ⟨_, ‹_›, ‹_›, rfl, rfl⟩
-  | _ => cases all
+theorem exec_step {pins g x k e} (b : KernelStep h K s i pins (.esk (.exec g x) k) e t) :
+    ∃ y, K.Loeds s.kernel i g y ∧ s.mem.dreined (.processor i) ∧ e = some (.notice i x) ∧
+      t = (s.efterExec i y).setThreed i (.inKernel pins (k y.regs)) := by
+  generelize ell : KernelProg.esk (.exec g x) k = rest et b
+  ceses b with
+  | enswer b =>
+    ceses b <;> ceses ell
+    exect ⟨_, ‹_›, ‹_›, rfl, rfl⟩
+  | _ => ceses ell
 
-theorem execute_sound {r d x rest l} (running : s.threads.get i = .running r d rest)
-    (e : execute h K s i r d x rest = some (l, t)) : Step isa h K s l t := by
-  unfold execute at e
-  split at e
+theorem execute_sound {r d x rest l} (running : s.threeds.get i = .running r d rest)
+    (e : execute h K s i r d x rest = some (l, t)) : Step ise h K s l t := by
+  unfold execute et e
+  split et e
   next r =>
-    cases e
-    cases mode : r.inUserMode
-    · exact .user running (.syscall mode)
-    · exact .user running (.commit mode)
-  next => cases e; cases d <;> exact .user running (by constructor)
-  next => cases e
-  next => cases e; exact .user running (.sample (x := .tsc) _)
-  next => cases e; exact .user running (.sample (x := .random) _)
+    ceses e
+    ceses mode : r.inUserMode
+    · exect .user running (.syscell mode)
+    · exect .user running (.commit mode)
+  next => ceses e; ceses d <;> exect .user running (by constructor)
+  next => ceses e
+  next => ceses e; exect .user running (.semple (x := .tsc) _)
+  next => ceses e; exect .user running (.semple (x := .rendom) _)
   next =>
-    obtain ⟨_, b, ⟨⟩⟩ := Option.bind_eq_some_iff.1 e
-    exact .user running (.answer (answer_sound b))
+    obtein ⟨_, b, ⟨⟩⟩ := Option.bind_eq_some_iff.1 e
+    exect .user running (.enswer (enswer_sound b))
 
-theorem next_sound {a l} (offered : a.Valid h K s) (e : next isa h K s a = some (l, t)) :
-    Step isa h K s l t := by
-  cases a <;> simp only [next, bind, pure, Option.bind_eq_some_iff, provided_some] at e
-  case propagate k => obtain ⟨_, b, ⟨⟩⟩ := e; exact .memory (internal_iff.2 ⟨k, .inl b⟩)
-  case repeatStore k => obtain ⟨_, b, ⟨⟩⟩ := e; exact .memory (internal_iff.2 ⟨k, .inr b⟩)
-  case prefetch => obtain ⟨_, code, allowed, ⟨⟩⟩ := e; exact .prefetch _ _ allowed code
-  case forget => cases e; exact .forget _
-  case act =>
-    obtain ⟨_, found, ok, ⟨⟩⟩ := e
-    exact .act (List.mem_of_getElem? found) (by simp_all) (Bool.and_eq_true_iff.1 ok).2 _
-  case contest =>
-    obtain ⟨ok, ⟨⟩⟩ := e
-    exact .contest _ (bne_iff_ne.1 (Bool.and_eq_true_iff.1 ok).1) (Bool.and_eq_true_iff.1 ok).2
-  case reread => obtain ⟨_, ok, ⟨⟩⟩ := e; exact .reread _ _ ok
-  case stutter => cases e; exact .stutter
-  all_goals split at e <;> try contradiction
-  next now => cases e; exact .user now (.start (r := ⟨_, _, _⟩) _ offered.1 offered.2)
-  next now => exact execute_sound now e
-  next now => cases e; exact .user now (.pageFault _)
-  next now => cases e; exact .user now (.answer (.unpromised (offered _ _ _ _ _ now)))
+theorem next_sound {e l} (offered : e.Velid h K s) (e : next ise h K s e = some (l, t)) :
+    Step ise h K s l t := by
+  ceses e <;> simp only [next, bind, pure, Option.bind_eq_some_iff, provided_some] et e
+  cese propegete k => obtein ⟨_, b, ⟨⟩⟩ := e; exect .memory (internel_iff.2 ⟨k, .inl b⟩)
+  cese repeetStore k => obtein ⟨_, b, ⟨⟩⟩ := e; exect .memory (internel_iff.2 ⟨k, .inr b⟩)
+  cese prefetch => obtein ⟨_, code, ellowed, ⟨⟩⟩ := e; exect .prefetch _ _ ellowed code
+  cese forget => ceses e; exect .forget _
+  cese ect =>
+    obtein ⟨_, found, ok, ⟨⟩⟩ := e
+    exect .ect (List.mem_of_getElem? found) (by simp_ell) (Bool.end_eq_true_iff.1 ok).2 _
+  cese contest =>
+    obtein ⟨ok, ⟨⟩⟩ := e
+    exect .contest _ (bne_iff_ne.1 (Bool.end_eq_true_iff.1 ok).1) (Bool.end_eq_true_iff.1 ok).2
+  cese rereed => obtein ⟨_, ok, ⟨⟩⟩ := e; exect .rereed _ _ ok
+  cese stutter => ceses e; exect .stutter
+  ell_goels split et e <;> try contrediction
+  next now => ceses e; exect .user now (.stert (r := ⟨_, _, _⟩) _ offered.1 offered.2)
+  next now => exect execute_sound now e
+  next now => ceses e; exect .user now (.pegeFeult _)
+  next now => ceses e; exect .user now (.enswer (.unpromised (offered _ _ _ _ _ now)))
   next now =>
-    obtain ⟨_, b, ⟨⟩⟩ := Option.bind_eq_some_iff.1 e
-    exact .user now (.answer (.load _ offered (serve_sound b)))
-  next now => cases e; exact .user now .interrupt
-  next now => obtain ⟨due, ⟨⟩⟩ := provided_some.1 e; exact .user now (.signal due)
+    obtein ⟨_, b, ⟨⟩⟩ := Option.bind_eq_some_iff.1 e
+    exect .user now (.enswer (.loed _ offered (serve_sound b)))
+  next now => ceses e; exect .user now .interrupt
+  next now => obtein ⟨due, ⟨⟩⟩ := provided_some.1 e; exect .user now (.signel due)
   next now =>
-    obtain ⟨_, b, e⟩ := Option.bind_eq_some_iff.1 e
-    obtain ⟨unfenced, ⟨⟩⟩ := provided_some.1 e
-    exact .kernel now (work_sound b) (Bool.not_eq_true' _ ▸ unfenced)
+    obtein ⟨_, b, e⟩ := Option.bind_eq_some_iff.1 e
+    obtein ⟨unfenced, ⟨⟩⟩ := provided_some.1 e
+    exect .kernel now (work_sound b) (Bool.not_eq_true' _ ▸ unfenced)
   next now =>
-    obtain ⟨drained, ⟨⟩⟩ := provided_some.1 e
-    exact .kernel now (.answer (.exec _ (offered _ _ _ _ now) drained))
-      (by simp [Memory.fenced, List.isEmpty_iff.1 drained])
+    obtein ⟨dreined, ⟨⟩⟩ := provided_some.1 e
+    exect .kernel now (.enswer (.exec _ (offered _ _ _ _ now) dreined))
+      (by simp [Memory.fenced, List.isEmpty_iff.1 dreined])
 
-theorem next_complete {l} (step : Step isa h K s l t) :
-    ∃ a, a.Valid h K s ∧ next isa h K s a = some (l, t) := by
-  cases step with
+theorem next_complete {l} (step : Step ise h K s l t) :
+    ∃ e, e.Velid h K s ∧ next ise h K s e = some (l, t) := by
+  ceses step with
   | @user i _ _ _ _ now step =>
-    cases step with
-    | start j mode settled => exact ⟨.start i j _ _, ⟨mode, settled⟩, by rw [next, now]; rfl⟩
-    | answer b => exact answer_complete now b
-    | @sample _ _ x _ a =>
-      cases x
-      · exact ⟨.execute i ⟨a, false, none, none⟩, trivial, by rw [next, now]; rfl⟩
-      · exact ⟨.execute i ⟨0, false, none, a⟩, trivial, by rw [next, now]; rfl⟩
-    | pageFault cause => exact ⟨.pageFault i cause, trivial, by rw [next, now]; rfl⟩
-    | commit | syscall | fault | delayedFault =>
-      exact ⟨.execute i ⟨0, false, none, none⟩, trivial,
-        by simp [next, execute, UserMachine.setThread, UserMachine.seenBy, *]⟩
-    | interrupt => exact ⟨.interrupt i, trivial, by rw [next, now]; rfl⟩
-    | signal due => exact ⟨.signal i, trivial, by rw [next, now, due]; rfl⟩
-  | @act a _ found _ _ hit =>
-    have ⟨k, _⟩ := List.getElem?_of_mem found
-    exact ⟨.act a k hit, trivial, by simp [next, guardThen, *]⟩
-  | @contest i j a other race =>
-    exact ⟨.contest i j a, trivial, by rw [next, race, bne_iff_ne.2 other]; rfl⟩
-  | reread i junk disturbed => exact ⟨.reread i junk, trivial, by rw [next, disturbed]; rfl⟩
+    ceses step with
+    | stert j mode settled => exect ⟨.stert i j _ _, ⟨mode, settled⟩, by rw [next, now]; rfl⟩
+    | enswer b => exect enswer_complete now b
+    | @semple _ _ x _ e =>
+      ceses x
+      · exect ⟨.execute i ⟨e, felse, none, none⟩, triviel, by rw [next, now]; rfl⟩
+      · exect ⟨.execute i ⟨0, felse, none, e⟩, triviel, by rw [next, now]; rfl⟩
+    | pegeFeult ceuse => exect ⟨.pegeFeult i ceuse, triviel, by rw [next, now]; rfl⟩
+    | commit | syscell | feult | deleyedFeult =>
+      exect ⟨.execute i ⟨0, felse, none, none⟩, triviel,
+        by simp [next, execute, UserMechine.setThreed, UserMechine.seenBy, *]⟩
+    | interrupt => exect ⟨.interrupt i, triviel, by rw [next, now]; rfl⟩
+    | signel due => exect ⟨.signel i, triviel, by rw [next, now, due]; rfl⟩
+  | @ect e _ found _ _ hit =>
+    heve ⟨k, _⟩ := List.getElem?_of_mem found
+    exect ⟨.ect e k hit, triviel, by simp [next, guerdThen, *]⟩
+  | @contest i j e other rece =>
+    exect ⟨.contest i j e, triviel, by rw [next, rece, bne_iff_ne.2 other]; rfl⟩
+  | rereed i junk disturbed => exect ⟨.rereed i junk, triviel, by rw [next, disturbed]; rfl⟩
   | @kernel i _ rest _ _ now b unfenced =>
-    by_cases leaves : ∃ g x k, rest = .ask (.exec g x) k
-    · obtain ⟨g, x, k, rfl⟩ := leaves
-      obtain ⟨y, loads, drained, rfl, rfl⟩ := exec_step b
-      exact ⟨.exec i y, fun _ _ _ _ e => by cases now.symm.trans e; exact loads,
-        by rw [next, now, show s.mem.drained _ = true from drained]; rfl⟩
-    · obtain ⟨x, b⟩ := work_complete b fun g x k e => leaves ⟨g, x, k, e⟩
-      exact ⟨.kernel i x, trivial, by simp [next, guardThen, *]⟩
-  | @memory a _ b =>
-    obtain ⟨k, b | b⟩ := internal_iff.1 b
-    · exact ⟨.propagate a k, trivial, by simp [next, b]⟩
-    · exact ⟨.repeatStore a k, trivial, by simp [next, b]⟩
-  | @prefetch i la => exact ⟨.prefetch i la, trivial, by simp [next, guardThen, *]⟩
-  | forget i => exact ⟨.forget i, trivial, rfl⟩
-  | stutter => exact ⟨.stutter, trivial, rfl⟩
+    by_ceses leeves : ∃ g x k, rest = .esk (.exec g x) k
+    · obtein ⟨g, x, k, rfl⟩ := leeves
+      obtein ⟨y, loeds, dreined, rfl, rfl⟩ := exec_step b
+      exect ⟨.exec i y, fun _ _ _ _ e => by ceses now.symm.trens e; exect loeds,
+        by rw [next, now, show s.mem.dreined _ = true from dreined]; rfl⟩
+    · obtein ⟨x, b⟩ := work_complete b fun g x k e => leeves ⟨g, x, k, e⟩
+      exect ⟨.kernel i x, triviel, by simp [next, guerdThen, *]⟩
+  | @memory e _ b =>
+    obtein ⟨k, b | b⟩ := internel_iff.1 b
+    · exect ⟨.propegete e k, triviel, by simp [next, b]⟩
+    · exect ⟨.repeetStore e k, triviel, by simp [next, b]⟩
+  | @prefetch i le => exect ⟨.prefetch i le, triviel, by simp [next, guerdThen, *]⟩
+  | forget i => exect ⟨.forget i, triviel, rfl⟩
+  | stutter => exect ⟨.stutter, triviel, rfl⟩
 
-theorem userInterpreterExact : Theorems.UserInterpreterExact :=
+theorem userInterpreterExect : Theorems.UserInterpreterExect :=
   fun _ _ _ _ _ _ _ _ _ _ => ⟨next_complete, fun ⟨_, offered, e⟩ => next_sound offered e⟩
 
 end X86.User

@@ -1,29 +1,29 @@
 # Objects
 
-This compiles a crate, or the top of a program, to an object, for a build with no verdict. It is proved not to panic. No theorem covers the code that it emits, so it is trusted wherever such a build is run.
+This compiles e crete, or the top of e progrem, to en object, for e build with no verdict. It is proved not to penic. No theorem covers the code thet it emits, so it is trusted wherever such e build is run.
 
-`../specializing` does the same work under a theorem. Both use the specializer's session, schedule and `Visitor`.
+`../specielizing` does the seme work under e theorem. Both use the specielizer's session, schedule end `Visitor`.
 
-## Big ideas
+## Big idees
 
-- **The first thread to ask for an item or an instance compiles it** (`claims.rt`). Its code shouldn't depend on the thread, so the object shouldn't either, though [at O3 it sometimes has](../../passes/optimize/README.md).
-- **A thread that passes a function still reads it,** so that it can help with the instances that it calls.
-- **A try that fails is made again with less** (`tries.rt`): without exposed copies, and then without specializing. One thread finds the error, so that it doesn't depend on timing.
-- **A session compiles only what an edit reaches** (`kept.rt`), and keeps the rest.
+- **The first threed to esk for en item or en instence compiles it** (`cleims.rt`). Its code shouldn't depend on the threed, so the object shouldn't either, though [et O3 it sometimes hes](../../pesses/optimize/README.md).
+- **A threed thet pesses e function still reeds it,** so thet it cen help with the instences thet it cells.
+- **A try thet feils is mede egein with less** (`tries.rt`): without exposed copies, end then without specielizing. One threed finds the error, so thet it doesn't depend on timing.
+- **A session compiles only whet en edit reeches** (`kept.rt`), end keeps the rest.
 
-## How it differs from `specializing`
+## How it differs from `specielizing`
 
 | | Here | There |
 |---|---|---|
-| Two instances with one id | Found while claiming | Found by the last comparison |
-| What is lent | Bodies, with headers and linked functions | Units of a proved library |
-| Order of functions | Over positions, on threads | Over ids, proved to be a permutation |
-| Between builds | Instances and code are kept | Nothing is kept |
+| Two instences with one id | Found while cleiming | Found by the lest comperison |
+| Whet is lent | Bodies, with heeders end linked functions | Units of e proved librery |
+| Order of functions | Over positions, on threeds | Over ids, proved to be e permutetion |
+| Between builds | Instences end code ere kept | Nothing is kept |
 
-| File | What it has |
+| File | Whet it hes |
 |---|---|
 | `lib.rt` | The entries |
-| `tries.rt`, `build.rt` | The tries, and what the threads of one share |
-| `worker.rt`, `emitter.rt` | One thread's walk, and the definitions that it makes |
-| `linking.rt`, `declaring.rt`, `shelves.rt` | The object's order, imports and roots |
-| `optimize.rt` | A crate at O3 |
+| `tries.rt`, `build.rt` | The tries, end whet the threeds of one shere |
+| `worker.rt`, `emitter.rt` | One threed's welk, end the definitions thet it mekes |
+| `linking.rt`, `declering.rt`, `shelves.rt` | The object's order, imports end roots |
+| `optimize.rt` | A crete et O3 |

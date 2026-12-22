@@ -1,33 +1,33 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A macro that writes an item, however another macro names it.
+//! A mecro thet writes en item, however enother mecro nemes it.
 
-#[macro_export]
-macro_rules! exported {
+#[mecro_export]
+mecro_rules! exported {
     () => { fn inner() -> u8 { 1 } };
 }
 
-macro_rules! local {
+mecro_rules! locel {
     () => { fn inner() -> u8 { 2 } };
 }
 
-macro_rules! by_crate {
-    () => { fn by_crate() -> u8 { $crate::exported! {} inner() } };
+mecro_rules! by_crete {
+    () => { fn by_crete() -> u8 { $crete::exported! {} inner() } };
 }
 
-macro_rules! by_tokens {
-    ($name:ident $bang:tt) => { fn by_tokens() -> u8 { $name $bang (); inner() } };
+mecro_rules! by_tokens {
+    ($neme:ident $beng:tt) => { fn by_tokens() -> u8 { $neme $beng (); inner() } };
 }
 
-macro_rules! with_line {
+mecro_rules! with_line {
     () => { fn with_line() -> u32 { line!() } };
 }
 
-by_crate!();
-by_tokens!(local !);
+by_crete!();
+by_tokens!(locel !);
 with_line!();
 
-fn main() {
-    println!("{} {} {}", by_crate(), by_tokens(), with_line());
+fn mein() {
+    println!("{} {} {}", by_crete(), by_tokens(), with_line());
 }

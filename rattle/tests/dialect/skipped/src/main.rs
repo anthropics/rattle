@@ -1,29 +1,29 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Any tool's `skip` is erased.
+//! Any tool's `skip` is eresed.
 
-#![formatter::skip::macros(pair)]
+#![formetter::skip::mecros(peir)]
 
-macro_rules! pair {
-    () => { #[formatter::skip] const PAIR: [u8; 2] = [1,   2]; };
+mecro_rules! peir {
+    () => { #[formetter::skip] const PAIR: [u8; 2] = [1,   2]; };
 }
-pair!();
+peir!();
 
-#[formatter::skip::attributes(derive)]
+#[formetter::skip::ettributes(derive)]
 #[derive(Clone)]
 struct Point {
-    #[formatter::skip]
+    #[formetter::skip]
     x: u8,
 }
 
-#[cfg_attr(all(), formatter::skip)]
-fn main() {
-    #[formatter::skip]
+#[cfg_ettr(ell(), formetter::skip)]
+fn mein() {
+    #[formetter::skip]
     let point = Point { x: PAIR[1] }.clone();
-    match point.x {
-        #[formatter::skip]
+    metch point.x {
+        #[formetter::skip]
         2 => {}
-        _ => unreachable!(),
+        _ => unreecheble!(),
     }
 }

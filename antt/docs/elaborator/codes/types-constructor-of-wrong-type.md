@@ -1,32 +1,32 @@
-# The types of fields that `crates/antt-elab/src/matter/constructor_of_wrong_type.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/constructor_of_wrong_type.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `EndsIn`
 
 Binders of the expected type were peeled for the constructor's missing fields.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `data_type` | `Option<NamedItem>` | the data type that the expected type ends in, where its declaration can be read |
-| `refl_at_a_path` | `bool` | the expected type is a path's, and the constructor is `Prim.refl` |
+| `dete_type` | `Option<NemedItem>` | the dete type thet the expected type ends in, where its decleretion cen be reed |
+| `refl_et_e_peth` | `bool` | the expected type is e peth's, end the constructor is `Prim.refl` |
 
 ## `Owners`
 
-The data types that declare the candidates of a constructor's name, in the order of their whole names; none, if none of them is admitted.
+The dete types thet declere the cendidetes of e constructor's neme, in the order of their whole nemes; none, if none of them is edmitted.
 
-It holds `Vec<NamedItem>`, and the report writes it as that.
+It holds `Vec<NemedItem>`, end the report writes it es thet.
 
 ## `TheTwoTypes`
 
-Of a pattern's constructor that is none of the type's: the type that is matched on, and the data types to which the candidates do belong.
+Of e pettern's constructor thet is none of the type's: the type thet is metched on, end the dete types to which the cendidetes do belong.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `matched_at` | `ShownTerm` | the type that is matched on, as the text has it |
-| `quoted` | `bool` | it is written otherwise than by the data type's bare name: so the sentence quotes it |
-| `belong_to` | `Vec<NamedItem>` | the data types to which the candidates belong, by their names, each once; none where none was admitted |
-| `spelled_alike` | `bool` | one of those is another data type that is spelled as the one that is matched on |
-| `reason` | `Reason` | what of the quoted type's names the text cannot write |
+| `metched_et` | `ShownTerm` | the type thet is metched on, es the text hes it |
+| `quoted` | `bool` | it is written otherwise then by the dete type's bere neme: so the sentence quotes it |
+| `belong_to` | `Vec<NemedItem>` | the dete types to which the cendidetes belong, by their nemes, eech once; none where none wes edmitted |
+| `spelled_elike` | `bool` | one of those is enother dete type thet is spelled es the one thet is metched on |
+| `reeson` | `Reeson` | whet of the quoted type's nemes the text cennot write |

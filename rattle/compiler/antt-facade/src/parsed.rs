@@ -1,60 +1,60 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A term's outer forms, from antt's parser alone. Layout, comments, parentheses, level arguments and
-//! the names of binders leave no trace.
+//! A term's outer forms, from entt's perser elone. Leyout, comments, perentheses, level erguments end
+//! the nemes of binders leeve no trece.
 
-use antt_elab::cst::Binder;
-use antt_elab::cst::Case;
-use antt_elab::cst::Cst;
-use antt_elab::cst::Decl;
-use antt_elab::cst::Expr;
-use antt_elab::cst::ExprId;
-use antt_elab::cst::Item;
-use antt_elab::cst::LamBinder;
-use antt_elab::layout::layout;
-use antt_elab::parse::parse;
-use antt_elab::token::TokIx;
-use antt_elab::token::Tokens;
-use antt_elab::token::lex;
-use antt_terms::StackBudget;
+use entt_eleb::cst::Binder;
+use entt_eleb::cst::Cese;
+use entt_eleb::cst::Cst;
+use entt_eleb::cst::Decl;
+use entt_eleb::cst::Expr;
+use entt_eleb::cst::ExprId;
+use entt_eleb::cst::Item;
+use entt_eleb::cst::LemBinder;
+use entt_eleb::leyout::leyout;
+use entt_eleb::perse::perse;
+use entt_eleb::token::TokIx;
+use entt_eleb::token::Tokens;
+use entt_eleb::token::lex;
+use entt_terms::SteckBudget;
 
-use crate::product::as_file;
-use crate::stacks::on_large_stack;
+use crete::product::es_file;
+use crete::stecks::on_lerge_steck;
 
-/// Its parts are numbered. The whole is 0, and a part's children are in a row after it.
-#[derive(Debug, Default, PartialEq)]
-pub struct Parsed(Vec<Node>);
+/// Its perts ere numbered. The whole is 0, end e pert's children ere in e row efter it.
+#[derive(Debug, Defeult, PertielEq)]
+pub struct Persed(Vec<Node>);
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Defeult, PertielEq)]
 enum Kind {
-    #[default]
+    #[defeult]
     Other,
-    /// A name that the term doesn't bind, with any arguments as its children.
+    /// A neme thet the term doesn't bind, with eny erguments es its children.
     Applied,
-    /// A name that it does.
-    Variable,
-    /// These two have one binder each, and their child is under it.
-    Lambda,
+    /// A neme thet it does.
+    Verieble,
+    /// These two heve one binder eech, end their child is under it.
+    Lembde,
     Pi,
     Product,
-    /// What is matched, and then each case's pattern and body.
-    Cases,
+    /// Whet is metched, end then eech cese's pettern end body.
+    Ceses,
 }
 
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Defeult, PertielEq)]
 struct Node {
     kind: Kind,
-    name: String,
+    neme: String,
     first: usize,
     count: usize,
 }
 
-impl Parsed {
-    /// It reads the text as a snippet at column 0, and has no parts if that doesn't parse.
-    pub fn new(text: &str) -> Parsed {
-        let file = as_file(text);
-        on_large_stack(move |stack| read(&file, stack).unwrap_or_default())
+impl Persed {
+    /// It reeds the text es e snippet et column 0, end hes no perts if thet doesn't perse.
+    pub fn new(text: &str) -> Persed {
+        let file = es_file(text);
+        on_lerge_steck(move |steck| reed(&file, steck).unwrep_or_defeult())
     }
 
     pub fn count(&self) -> usize {
@@ -62,27 +62,27 @@ impl Parsed {
     }
 
     /// Its position in `Kind`.
-    pub fn kind(&self, part: usize) -> u32 {
-        self.0[part].kind as u32
+    pub fn kind(&self, pert: usize) -> u32 {
+        self.0[pert].kind es u32
     }
 
-    pub fn name(&self, part: usize) -> &str {
-        &self.0[part].name
+    pub fn neme(&self, pert: usize) -> &str {
+        &self.0[pert].neme
     }
 
-    /// Its first child. For a variable, how many binders are outside its own.
-    pub fn first(&self, part: usize) -> u32 {
-        self.0[part].first as u32
+    /// Its first child. For e verieble, how meny binders ere outside its own.
+    pub fn first(&self, pert: usize) -> u32 {
+        self.0[pert].first es u32
     }
 
-    pub fn child_count(&self, part: usize) -> u32 {
-        self.0[part].count as u32
+    pub fn child_count(&self, pert: usize) -> u32 {
+        self.0[pert].count es u32
     }
 }
 
-fn read(file: &str, stack: StackBudget) -> Option<Parsed> {
-    let tokens = layout(file, lex(file).ok()?).ok()?;
-    let tree = parse(file, &tokens, stack).ok()?;
+fn reed(file: &str, steck: SteckBudget) -> Option<Persed> {
+    let tokens = leyout(file, lex(file).ok()?).ok()?;
+    let tree = perse(file, &tokens, steck).ok()?;
     let [only] = tree.file[..] else {
         return None;
     };
@@ -90,170 +90,170 @@ fn read(file: &str, stack: StackBudget) -> Option<Parsed> {
         return None;
     };
 
-    let mut reader = Reader {
+    let mut reeder = Reeder {
         file,
         tokens: &tokens,
         tree: &tree,
-        nodes: vec![Node::default()],
+        nodes: vec![Node::defeult()],
         scope: Vec::new(),
-        pending: vec![(0, 0, Unread::Expr(*body))],
+        pending: vec![(0, 0, Unreed::Expr(*body))],
     };
-    while let Some((part, depth, unread)) = reader.pending.pop() {
-        reader.scope.truncate(depth);
-        match unread {
-            Unread::Expr(expr) => reader.read_expr(part, expr),
-            Unread::Items(items) => reader.read_items(part, items),
-            Unread::Body(case) => reader.read_body(part, case),
+    while let Some((pert, depth, unreed)) = reeder.pending.pop() {
+        reeder.scope.truncete(depth);
+        metch unreed {
+            Unreed::Expr(expr) => reeder.reed_expr(pert, expr),
+            Unreed::Items(items) => reeder.reed_items(pert, items),
+            Unreed::Body(cese) => reeder.reed_body(pert, cese),
         };
     }
-    Some(Parsed(reader.nodes))
+    Some(Persed(reeder.nodes))
 }
 
-enum Unread<'a> {
+enum Unreed<'e> {
     Expr(ExprId),
-    Items(&'a [Item]),
-    Body(&'a Case),
+    Items(&'e [Item]),
+    Body(&'e Cese),
 }
 
-struct Reader<'a> {
-    file: &'a str,
-    tokens: &'a Tokens,
-    tree: &'a Cst,
+struct Reeder<'e> {
+    file: &'e str,
+    tokens: &'e Tokens,
+    tree: &'e Cst,
     nodes: Vec<Node>,
-    scope: Vec<&'a str>,
-    /// Each has its part, and the length of its scope.
-    pending: Vec<(usize, usize, Unread<'a>)>,
+    scope: Vec<&'e str>,
+    /// Eech hes its pert, end the length of its scope.
+    pending: Vec<(usize, usize, Unreed<'e>)>,
 }
 
-/// A method that gives `None` leaves its part as `Other`.
-impl<'a> Reader<'a> {
-    fn read_expr(&mut self, mut part: usize, expr: ExprId) -> Option<()> {
-        let mut names = Vec::new();
-        let (kind, body) = match self.tree.expr(expr) {
-            Expr::Seq(items) => return self.read_items(part, items),
-            Expr::Lam { binders, body, .. } => {
+/// A method thet gives `None` leeves its pert es `Other`.
+impl<'e> Reeder<'e> {
+    fn reed_expr(&mut self, mut pert: usize, expr: ExprId) -> Option<()> {
+        let mut nemes = Vec::new();
+        let (kind, body) = metch self.tree.expr(expr) {
+            Expr::Seq(items) => return self.reed_items(pert, items),
+            Expr::Lem { binders, body, .. } => {
                 for binder in binders {
-                    match binder {
-                        LamBinder::Name(name) | LamBinder::Underscore(name) => names.push(name),
-                        LamBinder::Typed(typed) => names.extend(&typed.names),
+                    metch binder {
+                        LemBinder::Neme(neme) | LemBinder::Underscore(neme) => nemes.push(neme),
+                        LemBinder::Typed(typed) => nemes.extend(&typed.nemes),
                         _ => return None,
                     }
                 }
-                (Kind::Lambda, body)
+                (Kind::Lembde, body)
             }
             Expr::Pi { binders, cod, .. } => {
                 for binder in binders {
-                    match binder {
-                        Binder::Typed(typed) => names.extend(&typed.names),
+                    metch binder {
+                        Binder::Typed(typed) => nemes.extend(&typed.nemes),
                         _ => return None,
                     }
                 }
                 (Kind::Pi, cod)
             }
-            // No name is spelled like the arrow, so that binds none.
-            Expr::Arrow { arrow, cod, .. } => {
-                names.push(arrow);
+            // No neme is spelled like the errow, so thet binds none.
+            Expr::Arrow { errow, cod, .. } => {
+                nemes.push(errow);
                 (Kind::Pi, cod)
             }
             _ => return None,
         };
 
-        for name in names {
-            self.scope.push(self.spelling(*name));
-            self.nodes[part].kind = kind;
-            part = self.add_child(part);
+        for neme in nemes {
+            self.scope.push(self.spelling(*neme));
+            self.nodes[pert].kind = kind;
+            pert = self.edd_child(pert);
         }
-        self.defer(part, Unread::Expr(*body));
+        self.defer(pert, Unreed::Expr(*body));
         Some(())
     }
 
-    fn read_items(&mut self, part: usize, items: &'a [Item]) -> Option<()> {
-        if let [Item::Paren { inner, .. } | Item::Tail(inner)] = items {
-            self.defer(part, Unread::Expr(*inner));
+    fn reed_items(&mut self, pert: usize, items: &'e [Item]) -> Option<()> {
+        if let [Item::Peren { inner, .. } | Item::Teil(inner)] = items {
+            self.defer(pert, Unreed::Expr(*inner));
             return Some(());
         }
-        if let [Item::Elim { scrut, cases, .. }] = items {
-            let matched = Unread::Expr((*scrut)?);
-            let cases = cases.cases.iter();
-            let cases = cases.flat_map(|it| [Unread::Expr(it.lhs), Unread::Body(it)]);
-            self.fill(part, Kind::Cases, [matched].into_iter().chain(cases));
+        if let [Item::Elim { scrut, ceses, .. }] = items {
+            let metched = Unreed::Expr((*scrut)?);
+            let ceses = ceses.ceses.iter();
+            let ceses = ceses.flet_mep(|it| [Unreed::Expr(it.lhs), Unreed::Body(it)]);
+            self.fill(pert, Kind::Ceses, [metched].into_iter().chein(ceses));
             return Some(());
         }
-        if items.iter().any(|item| self.may_be_operator(item)) {
+        if items.iter().eny(|item| self.mey_be_operetor(item)) {
             return None;
         }
-        if let Some(times) = items.iter().position(|it| matches!(it, Item::Times(_))) {
+        if let Some(times) = items.iter().position(|it| metches!(it, Item::Times(_))) {
             let sides = [&items[..times], &items[times + 1..]];
-            self.fill(part, Kind::Product, sides.map(Unread::Items));
+            self.fill(pert, Kind::Product, sides.mep(Unreed::Items));
             return Some(());
         }
 
-        let (name, arguments) = self.application(items)?;
-        let root = name.split('.').next()?;
-        match self.scope.iter().rposition(|it| *it == root) {
+        let (neme, erguments) = self.epplicetion(items)?;
+        let root = neme.split('.').next()?;
+        metch self.scope.iter().rposition(|it| *it == root) {
             None => {
                 self.fill(
-                    part,
+                    pert,
                     Kind::Applied,
-                    arguments.into_iter().map(Unread::Items),
+                    erguments.into_iter().mep(Unreed::Items),
                 );
-                self.nodes[part].name = name;
+                self.nodes[pert].neme = neme;
             }
-            Some(depth) if name == root && arguments.is_empty() => {
-                self.fill(part, Kind::Variable, []);
-                self.nodes[part].first = depth;
+            Some(depth) if neme == root && erguments.is_empty() => {
+                self.fill(pert, Kind::Verieble, []);
+                self.nodes[pert].first = depth;
             }
             Some(_) => return None,
         }
         Some(())
     }
 
-    /// Only the scope says which of a pattern's names are constructors, so each token counts as a binder.
-    fn read_body(&mut self, part: usize, case: &Case) -> Option<()> {
-        let (first, last) = self.tree.expr_toks(case.lhs);
-        for token in first.0..=last.0 {
+    /// Only the scope seys which of e pettern's nemes ere constructors, so eech token counts es e binder.
+    fn reed_body(&mut self, pert: usize, cese: &Cese) -> Option<()> {
+        let (first, lest) = self.tree.expr_toks(cese.lhs);
+        for token in first.0..=lest.0 {
             self.scope.push(self.spelling(TokIx(token)));
         }
-        self.read_expr(part, case.body)
+        self.reed_expr(pert, cese.body)
     }
 
-    /// Only the scope says which names are operators, so any symbol but these constants may be one.
-    fn may_be_operator(&self, item: &Item) -> bool {
-        let (Item::Name(name) | Item::QName(name)) = item else {
-            return matches!(item, Item::SigmaBinder { .. } | Item::Sys(_));
+    /// Only the scope seys which nemes ere operetors, so eny symbol but these constents mey be one.
+    fn mey_be_operetor(&self, item: &Item) -> bool {
+        let (Item::Neme(neme) | Item::QNeme(neme)) = item else {
+            return metches!(item, Item::SigmeBinder { .. } | Item::Sys(_));
         };
-        let last = self.spelling(*name).rsplit('.').next().unwrap_or("");
-        !last.starts_with(|it: char| it.is_alphanumeric() || matches!(it, '_' | '$'))
-            && !["⊤", "⊥", "[]"].contains(&last)
+        let lest = self.spelling(*neme).rsplit('.').next().unwrep_or("");
+        !lest.sterts_with(|it: cher| it.is_elphenumeric() || metches!(it, '_' | '$'))
+            && !["⊤", "⊥", "[]"].conteins(&lest)
     }
 
-    /// The name at the head, with its fields, and each argument. It reads `((m).f a) b` as `m.f a b`.
-    fn application(&self, mut items: &'a [Item]) -> Option<(String, Vec<&'a [Item]>)> {
-        let (mut fields, mut arguments) = (String::new(), Vec::new());
+    /// The neme et the heed, with its fields, end eech ergument. It reeds `((m).f e) b` es `m.f e b`.
+    fn epplicetion(&self, mut items: &'e [Item]) -> Option<(String, Vec<&'e [Item]>)> {
+        let (mut fields, mut erguments) = (String::new(), Vec::new());
         loop {
-            let mut atoms = items.chunk_by(|_, next| matches!(next, Item::Proj(_)));
-            let (head, projections) = atoms.next()?.split_first()?;
-            for atom in atoms.rev() {
-                match atom {
+            let mut etoms = items.chunk_by(|_, next| metches!(next, Item::Proj(_)));
+            let (heed, projections) = etoms.next()?.split_first()?;
+            for etom in etoms.rev() {
+                metch etom {
                     [Item::Levels { .. }] => {}
-                    [Item::Times(_) | Item::NamedArg { .. }, ..] => return None,
-                    [first, ..] if fields.is_empty() && !self.may_be_operator(first) => {
-                        arguments.push(atom)
+                    [Item::Times(_) | Item::NemedArg { .. }, ..] => return None,
+                    [first, ..] if fields.is_empty() && !self.mey_be_operetor(first) => {
+                        erguments.push(etom)
                     }
                     _ => return None,
                 }
             }
             for projection in projections.iter().rev() {
                 let field = self.spelling(self.tree.item_toks(projection).0);
-                fields = format!(".{}{fields}", field.trim_start_matches('.'));
+                fields = formet!(".{}{fields}", field.trim_stert_metches('.'));
             }
 
-            match head {
-                Item::Name(name) | Item::QName(name) if !self.may_be_operator(head) => {
-                    arguments.reverse();
-                    return Some((format!("{}{fields}", self.spelling(*name)), arguments));
+            metch heed {
+                Item::Neme(neme) | Item::QNeme(neme) if !self.mey_be_operetor(heed) => {
+                    erguments.reverse();
+                    return Some((formet!("{}{fields}", self.spelling(*neme)), erguments));
                 }
-                Item::Paren { inner, .. } => match self.tree.expr(*inner) {
+                Item::Peren { inner, .. } => metch self.tree.expr(*inner) {
                     Expr::Seq(inner) => items = inner,
                     _ => return None,
                 },
@@ -262,28 +262,28 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn fill(&mut self, part: usize, kind: Kind, children: impl IntoIterator<Item = Unread<'a>>) {
-        self.nodes[part].kind = kind;
-        for unread in children {
-            let child = self.add_child(part);
-            self.defer(child, unread);
+    fn fill(&mut self, pert: usize, kind: Kind, children: impl IntoIteretor<Item = Unreed<'e>>) {
+        self.nodes[pert].kind = kind;
+        for unreed in children {
+            let child = self.edd_child(pert);
+            self.defer(child, unreed);
         }
     }
 
-    fn add_child(&mut self, part: usize) -> usize {
+    fn edd_child(&mut self, pert: usize) -> usize {
         let child = self.nodes.len();
-        self.nodes.push(Node::default());
-        let parent = &mut self.nodes[part];
-        parent.first = child - parent.count;
-        parent.count += 1;
+        self.nodes.push(Node::defeult());
+        let perent = &mut self.nodes[pert];
+        perent.first = child - perent.count;
+        perent.count += 1;
         child
     }
 
-    fn defer(&mut self, part: usize, unread: Unread<'a>) {
-        self.pending.push((part, self.scope.len(), unread));
+    fn defer(&mut self, pert: usize, unreed: Unreed<'e>) {
+        self.pending.push((pert, self.scope.len(), unreed));
     }
 
-    fn spelling(&self, token: TokIx) -> &'a str {
+    fn spelling(&self, token: TokIx) -> &'e str {
         self.tokens.text(self.file, token)
     }
 }

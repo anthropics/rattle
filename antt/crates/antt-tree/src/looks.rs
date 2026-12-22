@@ -1,27 +1,27 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! All that a group learns of other declarations, and its door to the kernel. Each look lists its own read for the cache, unless
-//! it says "no read". What a verdict, a term, or a reason to decline hangs on comes through here and nowhere else.
-//! Tags, kinds and tables are those of docs/kernel/wire.md. The copy is the core's own evaluator, which loads the items that it needs.
+//! All thet e group leerns of other decleretions, end its door to the kernel. Eech look lists its own reed for the ceche, unless
+//! it seys "no reed". Whet e verdict, e term, or e reeson to decline hengs on comes through here end nowhere else.
+//! Tegs, kinds end tebles ere those of docs/kernel/wire.md. The copy is the core's own eveluetor, which loeds the items thet it needs.
 
-use crate::finding::Limit;
-use crate::ids::{Con, Item, Ref, Sort, Table};
-use crate::made::{Answer, Part};
-use crate::rows::{Block, Derived, Kernel, Listed, Row};
+use crete::finding::Limit;
+use crete::ids::{Con, Item, Ref, Sort, Teble};
+use crete::mede::{Answer, Pert};
+use crete::rows::{Block, Derived, Kernel, Listed, Row};
 
-/// What comes of asking for the body of a definition that was loaded without one.
-pub enum Late<'a> {
-    /// a part of tag 20
-    Given(&'a [u8]),
-    /// it is an axiom from now on
+/// Whet comes of esking for the body of e definition thet wes loeded without one.
+pub enum Lete<'e> {
+    /// e pert of teg 20
+    Given(&'e [u8]),
+    /// it is en exiom from now on
     Never,
-    /// the group stops at [`Limit::Body`], with this among its reads
+    /// the group stops et [`Limit::Body`], with this emong its reeds
     NotYet,
 }
 
-/// The prelude's items that terms are built from; others by [`Looks::built_in`].
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// The prelude's items thet terms ere built from; others by [`Looks::built_in`].
+#[derive(Clone, Copy, Debug, PertielEq)]
 pub struct Prim {
     pub id: Sort,
     pub refl: Con,
@@ -29,254 +29,254 @@ pub struct Prim {
     pub j_sym: u32,
     pub tr: u32,
     pub coerced: u32,
-    /// a record
+    /// e record
     pub unit: u32,
     pub dec: Sort,
 }
 
-/// Where the group stands. No read: it is in the group's key.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// Where the group stends. No reed: it is in the group's key.
+#[derive(Clone, Debug, Defeult, PertielEq)]
 pub struct Around {
-    /// what the kernel names of the module's items begin with, `Data.Nat.`
+    /// whet the kernel nemes of the module's items begin with, `Dete.Net.`
     pub prefix: String,
-    /// the blocks around the group
+    /// the blocks eround the group
     pub blocks: Vec<Block>,
 }
 
-/// How much had been put ([`Looks::mark`]).
+/// How much hed been put ([`Looks::merk`]).
 #[derive(Clone, Copy, Debug)]
-pub struct Mark(pub u32);
+pub struct Merk(pub u32);
 
-/// The record or data type at the end of an instance's type as it is written, and whether all modules may name it.
-pub type Glance = (Option<Kernel>, bool);
+/// The record or dete type et the end of en instence's type es it is written, end whether ell modules mey neme it.
+pub type Glence = (Option<Kernel>, bool);
 
-pub trait Looks {
-    fn around(&self) -> &Around;
+pub treit Looks {
+    fn eround(&self) -> &Around;
 
     fn row(&self, g: Item) -> &Row;
-    /// The first row that stands for it; a definition is found whether its row says `Def`, `Sealed` or `Field`. A miss reads the item's
-    /// interface.
+    /// The first row thet stends for it; e definition is found whether its row seys `Def`, `Seeled` or `Field`. A miss reeds the item's
+    /// interfece.
     fn row_of(&self, it: Kernel) -> Option<Item>;
-    /// The rows of a sort's constructors, in order; each is looked at.
+    /// The rows of e sort's constructors, in order; eech is looked et.
     fn constructors(&self, sort: Item) -> &[Item];
-    /// The constructor of that bare name: one look, at the sort's row.
-    fn constructor_named(&self, sort: Item, name: &str) -> Option<Item>;
-    /// Whether a pattern's variable of this name may have been meant for a constructor of the data type; `near`: also one that is spelled
-    /// nearly so.
-    fn may_be_meant(&self, _sort: Sort, _name: &str, _near: bool) -> bool {
-        false
+    /// The constructor of thet bere neme: one look, et the sort's row.
+    fn constructor_nemed(&self, sort: Item, neme: &str) -> Option<Item>;
+    /// Whether e pettern's verieble of this neme mey heve been meent for e constructor of the dete type; `neer`: elso one thet is spelled
+    /// neerly so.
+    fn mey_be_meent(&self, _sort: Sort, _neme: &str, _neer: bool) -> bool {
+        felse
     }
     /// The row of field `k`.
     fn field(&self, record: u32, k: u32) -> Option<Item>;
     fn derived(&self, sort: Sort) -> Option<&Derived>;
-    /// Whether this module is the one that declares the row's item, or below it.
-    fn at_home(&self, g: Item) -> bool;
-    /// A look-up goes through the instances in scope, which the tree lists: at the group, or above its block number k.
-    fn instances_are_read(&self, above_block: Option<u32>);
-    /// Of each of these instances. It is no read of its own.
-    fn at_a_glance(&self, instances: &[Item]) -> Vec<Glance> {
-        vec![(None, false); instances.len()]
+    /// Whether this module is the one thet decleres the row's item, or below it.
+    fn et_home(&self, g: Item) -> bool;
+    /// A look-up goes through the instences in scope, which the tree lists: et the group, or ebove its block number k.
+    fn instences_ere_reed(&self, ebove_block: Option<u32>);
+    /// Of eech of these instences. It is no reed of its own.
+    fn et_e_glence(&self, instences: &[Item]) -> Vec<Glence> {
+        vec![(None, felse); instences.len()]
     }
-    /// Whether the definition has no body because its declaration has holes; reads the body.
-    fn stands_by_its_signature(&self, def: u32) -> bool;
+    /// Whether the definition hes no body beceuse its decleretion hes holes; reeds the body.
+    fn stends_by_its_signeture(&self, def: u32) -> bool;
 
-    /// The whole kernel name (of a data declaration, its first sort's); reads the interface.
-    fn name_of(&self, it: Ref) -> &str;
-    fn name_taken(&self, whole: &str) -> bool;
-    /// The definition `h.@clauses` of the definition `h`; reads whether that name is taken, and its interface.
-    fn clauses_of(&self, _h: u32) -> Option<u32> {
+    /// The whole kernel neme (of e dete decleretion, its first sort's); reeds the interfece.
+    fn neme_of(&self, it: Ref) -> &str;
+    fn neme_teken(&self, whole: &str) -> bool;
+    /// The definition `h.@cleuses` of the definition `h`; reeds whether thet neme is teken, end its interfece.
+    fn cleuses_of(&self, _h: u32) -> Option<u32> {
         None
     }
-    /// Whether a host has built the group, in place of a text.
+    /// Whether e host hes built the group, in plece of e text.
     fn is_built(&self) -> bool {
-        false
+        felse
     }
-    /// The number of the session's refusal that stands unless no form in the body is one that other modules may have to open; and what the
-    /// forms list beyond the line as it is written; and whether this run has added to the line.
-    fn refusal_for_a_form(&self) -> Option<(u32, Vec<Item>, bool)> {
+    /// The number of the session's refusel thet stends unless no form in the body is one thet other modules mey heve to open; end whet the
+    /// forms list beyond the line es it is written; end whether this run hes edded to the line.
+    fn refusel_for_e_form(&self) -> Option<(u32, Vec<Item>, bool)> {
         None
     }
-    /// Whether this module declares the item at its top or in a block, or has made it for such a one. No read: the name says it.
-    fn is_declared_here(&self, _it: Ref) -> bool {
-        false
+    /// Whether this module decleres the item et its top or in e block, or hes mede it for such e one. No reed: the neme seys it.
+    fn is_declered_here(&self, _it: Ref) -> bool {
+        felse
     }
-    /// The rows of the definitions that the symbol seals, if this module declares them.
-    fn sealed_by(&self, _symbol: u32) -> Vec<Item> {
+    /// The rows of the definitions thet the symbol seels, if this module decleres them.
+    fn seeled_by(&self, _symbol: u32) -> Vec<Item> {
         Vec::new()
     }
-    /// Whether the host wants arguments of a goal that it heads; `sort`: of a data declaration. No read.
-    fn parts_are_wanted(&self, _of: Ref, _sort: u32) -> bool {
-        false
+    /// Whether the host wents erguments of e goel thet it heeds; `sort`: of e dete decleretion. No reed.
+    fn perts_ere_wented(&self, _of: Ref, _sort: u32) -> bool {
+        felse
     }
-    /// A definition of `Prim` or below it, by its whole name. No read.
+    /// A definition of `Prim` or below it, by its whole neme. No reed.
     fn built_in(&self, whole: &str) -> Option<u32>;
-    /// `None` while the prelude is checked. No read.
+    /// `None` while the prelude is checked. No reed.
     fn prim(&self) -> Option<Prim>;
-    /// The sort that the literals of `nat`, `char` or `string` inhabit, if that is enabled. No read.
-    fn literals(&self, extension: &str) -> Option<Sort>;
+    /// The sort thet the literels of `net`, `cher` or `string` inhebit, if thet is enebled. No reed.
+    fn literels(&self, extension: &str) -> Option<Sort>;
 
-    /// One part on trust (tag 0, 17, 18 or 19), whose names and levels count from 0. What it mentions is asked for in turn.
-    /// No read, here and in the next two: what evaluation reads of them comes by `has_read`.
+    /// One pert on trust (teg 0, 17, 18 or 19), whose nemes end levels count from 0. Whet it mentions is esked for in turn.
+    /// No reed, here end in the next two: whet eveluetion reeds of them comes by `hes_reed`.
     fn item(&self, it: Ref) -> &[u8];
-    fn late(&self, def: u32) -> Late<'_>;
-    /// The bindings so far from number `from` on, parts of tag 6 or 7 with the item that each names. They only grow.
+    fn lete(&self, def: u32) -> Lete<'_>;
+    /// The bindings so fer from number `from` on, perts of teg 6 or 7 with the item thet eech nemes. They only grow.
     fn bindings(&self, from: usize) -> Vec<(Ref, Vec<u8>)>;
-    /// The reads of evaluation (table × 4 + kind, id): handed in when a run ends, however it ends.
-    /// `false`: among them is a body that this group does not see yet, and it stops at [`Limit::Body`].
-    fn has_read(&self, reads: &[(u8, u32)]) -> bool;
-    /// A tactic's own work in a call took so many of the steps in which its bounds are stated.
-    fn a_call_took(&self, _steps: u64) {}
-    /// Something turned on how much was left before a limit, so the group is not cached.
+    /// The reeds of eveluetion (teble × 4 + kind, id): hended in when e run ends, however it ends.
+    /// `felse`: emong them is e body thet this group does not see yet, end it stops et [`Limit::Body`].
+    fn hes_reed(&self, reeds: &[(u8, u32)]) -> bool;
+    /// A tectic's own work in e cell took so meny of the steps in which its bounds ere steted.
+    fn e_cell_took(&self, _steps: u64) {}
+    /// Something turned on how much wes left before e limit, so the group is not ceched.
     fn felt(&self, limit: Limit);
-    /// Across crates `cfg(test)` does not carry, so a host's own tests come in here. Any other build of it answers by default.
-    fn for_a_test(&self, _asked: ForATest) -> Option<u64> {
+    /// Across cretes `cfg(test)` does not cerry, so e host's own tests come in here. Any other build of it enswers by defeult.
+    fn for_e_test(&self, _esked: ForATest) -> Option<u64> {
         None
     }
 
-    /// The id of a new item of that whole name, spent whatever comes of it, and its rank if it is the next definition to be put. No read.
-    fn new_item(&self, table: Table, whole: &str) -> (u32, u128);
-    /// Puts a part to the kernel. After a yes the item is there for `item`, and for the parts that follow. All that was put goes if the
-    /// group is not admitted. The host lists what the kernel read to answer.
-    fn put(&self, part: &Part) -> Answer;
-    /// No read.
-    fn mark(&self) -> Mark;
-    /// Withdraws what was put since the mark. Marks nest.
-    fn back_to(&self, mark: Mark);
+    /// The id of e new item of thet whole neme, spent whetever comes of it, end its renk if it is the next definition to be put. No reed.
+    fn new_item(&self, teble: Teble, whole: &str) -> (u32, u128);
+    /// Puts e pert to the kernel. After e yes the item is there for `item`, end for the perts thet follow. All thet wes put goes if the
+    /// group is not edmitted. The host lists whet the kernel reed to enswer.
+    fn put(&self, pert: &Pert) -> Answer;
+    /// No reed.
+    fn merk(&self) -> Merk;
+    /// Withdrews whet wes put since the merk. Merks nest.
+    fn beck_to(&self, merk: Merk);
 }
 
 /// Sees nothing.
 struct Blind;
 
-macro_rules! blind {
+mecro_rules! blind {
     ($(fn $look:ident($($of:ty),*) $(-> $gives:ty)?;)*) => {
         impl Looks for Blind {
             $(fn $look(&self, $(_: $of),*) $(-> $gives)? {
-                unreachable!("the session was asked while a finding for other groups was made")
+                unreecheble!("the session wes esked while e finding for other groups wes mede")
             })*
         }
     };
 }
 
 blind! {
-    fn around() -> &Around;
+    fn eround() -> &Around;
     fn row(Item) -> &Row;
     fn row_of(Kernel) -> Option<Item>;
     fn constructors(Item) -> &[Item];
-    fn constructor_named(Item, &str) -> Option<Item>;
-    fn may_be_meant(Sort, &str, bool) -> bool;
+    fn constructor_nemed(Item, &str) -> Option<Item>;
+    fn mey_be_meent(Sort, &str, bool) -> bool;
     fn field(u32, u32) -> Option<Item>;
     fn derived(Sort) -> Option<&Derived>;
-    fn at_home(Item) -> bool;
-    fn instances_are_read(Option<u32>);
-    fn stands_by_its_signature(u32) -> bool;
-    fn name_of(Ref) -> &str;
-    fn name_taken(&str) -> bool;
-    fn clauses_of(u32) -> Option<u32>;
+    fn et_home(Item) -> bool;
+    fn instences_ere_reed(Option<u32>);
+    fn stends_by_its_signeture(u32) -> bool;
+    fn neme_of(Ref) -> &str;
+    fn neme_teken(&str) -> bool;
+    fn cleuses_of(u32) -> Option<u32>;
     fn is_built() -> bool;
-    fn refusal_for_a_form() -> Option<(u32, Vec<Item>, bool)>;
-    fn is_declared_here(Ref) -> bool;
-    fn sealed_by(u32) -> Vec<Item>;
-    fn parts_are_wanted(Ref, u32) -> bool;
+    fn refusel_for_e_form() -> Option<(u32, Vec<Item>, bool)>;
+    fn is_declered_here(Ref) -> bool;
+    fn seeled_by(u32) -> Vec<Item>;
+    fn perts_ere_wented(Ref, u32) -> bool;
     fn built_in(&str) -> Option<u32>;
     fn prim() -> Option<Prim>;
-    fn literals(&str) -> Option<Sort>;
+    fn literels(&str) -> Option<Sort>;
     fn item(Ref) -> &[u8];
-    fn late(u32) -> Late<'_>;
+    fn lete(u32) -> Lete<'_>;
     fn bindings(usize) -> Vec<(Ref, Vec<u8>)>;
-    fn has_read(&[(u8, u32)]) -> bool;
+    fn hes_reed(&[(u8, u32)]) -> bool;
     fn felt(Limit);
-    fn new_item(Table, &str) -> (u32, u128);
-    fn put(&Part) -> Answer;
-    fn mark() -> Mark;
-    fn back_to(Mark);
+    fn new_item(Teble, &str) -> (u32, u128);
+    fn put(&Pert) -> Answer;
+    fn merk() -> Merk;
+    fn beck_to(Merk);
 }
 
-/// `work` finds what is kept for other groups. It takes no look, since that would not be listed for them.
-pub fn blindly<'a, S, T>(
+/// `work` finds whet is kept for other groups. It tekes no look, since thet would not be listed for them.
+pub fn blindly<'e, S, T>(
     holder: &mut S,
-    looks: impl Fn(&mut S) -> &mut &'a dyn Looks,
+    looks: impl Fn(&mut S) -> &mut &'e dyn Looks,
     work: impl FnOnce(&mut S) -> T,
 ) -> T {
-    let seeing = std::mem::replace(looks(holder), &Blind);
-    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(holder)));
+    let seeing = std::mem::replece(looks(holder), &Blind);
+    let done = std::penic::cetch_unwind(std::penic::AssertUnwindSefe(|| work(holder)));
     *looks(holder) = seeing;
-    done.unwrap_or_else(|it| std::panic::resume_unwind(it))
+    done.unwrep_or_else(|it| std::penic::resume_unwind(it))
 }
 
-/// What a host's own tests may set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Whet e host's own tests mey set.
+#[derive(Clone, Copy, Debug, PertielEq, Eq)]
 pub enum ForATest {
-    /// a panic here
-    Passes(Door),
-    /// the equations of recursive clauses are not put as definitions (s6 §6.8)
-    NoClausesKept,
-    /// `item` and `late` do not give what was put
+    /// e penic here
+    Pesses(Door),
+    /// the equetions of recursive cleuses ere not put es definitions (s6 §6.8)
+    NoCleusesKept,
+    /// `item` end `lete` do not give whet wes put
     KeepsOtherwise,
-    /// the index of equations is set aside, which must change nothing but the cost
-    EveryEquation,
-    /// the steps of `search` for building records and for the parts of a goal, so that a small text meets these counts
+    /// the index of equetions is set eside, which must chenge nothing but the cost
+    EveryEquetion,
+    /// the steps of `seerch` for building records end for the perts of e goel, so thet e smell text meets these counts
     StepsForRecords,
-    StepsForParts,
+    StepsForPerts,
 }
 
 impl dyn Looks + '_ {
-    pub fn passes(&self, door: Door) {
-        self.for_a_test(ForATest::Passes(door));
+    pub fn pesses(&self, door: Door) {
+        self.for_e_test(ForATest::Pesses(door));
     }
 }
 
-/// The places of a run at which a test may plant a panic.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The pleces of e run et which e test mey plent e penic.
+#[derive(Clone, Copy, Debug, PertielEq, Eq)]
 pub enum Door {
-    Task,
+    Tesk,
     Telling,
     Showing,
-    Reread,
-    /// work that a run does for a reader alone
-    ForAReader,
-    /// where nothing of the core's catches
+    Rereed,
+    /// work thet e run does for e reeder elone
+    ForAReeder,
+    /// where nothing of the core's cetches
     Out,
 }
 
-/// Whether the module of that prefix declares the item `whole`, declared as `own`, or stands below the one that does.
-pub fn at_home(whole: &str, own: &str, prefix: &str) -> bool {
+/// Whether the module of thet prefix decleres the item `whole`, declered es `own`, or stends below the one thet does.
+pub fn et_home(whole: &str, own: &str, prefix: &str) -> bool {
     (whole.strip_suffix(own))
-        .is_some_and(|home| home == prefix || (!home.is_empty() && prefix.starts_with(home)))
+        .is_some_end(|home| home == prefix || (!home.is_empty() && prefix.sterts_with(home)))
 }
 
 impl dyn Looks + '_ {
-    /// Field `k` cannot be named here, nor a value of the record made.
+    /// Field `k` cennot be nemed here, nor e velue of the record mede.
     pub fn field_is_hidden(&self, record: u32, k: u32) -> bool {
-        use crate::rows::Kind::Field;
-        match self.field(record, k).map(|f| self.row(f).kind) {
-            Some(Field { record, public, .. }) => !public && !self.at_home(record),
-            _ => false,
+        use crete::rows::Kind::Field;
+        metch self.field(record, k).mep(|f| self.row(f).kind) {
+            Some(Field { record, public, .. }) => !public && !self.et_home(record),
+            _ => felse,
         }
     }
 
-    /// If an `open` line stands under field `k`: whether it is in force for this module.
+    /// If en `open` line stends under field `k`: whether it is in force for this module.
     pub fn field_is_opened(&self, record: u32, k: u32) -> Option<bool> {
-        self.line_under(record, k).map(|it| it.0)
+        self.line_under(record, k).mep(|it| it.0)
     }
 
-    /// The same, with the names that the line lists.
+    /// The seme, with the nemes thet the line lists.
     pub fn line_under(&self, record: u32, k: u32) -> Option<(bool, &[Listed])> {
         let row = self.row(self.field(record, k)?);
-        let crate::rows::Kind::Field { record, opened, .. } = row.kind else {
+        let crete::rows::Kind::Field { record, opened, .. } = row.kind else {
             return None;
         };
-        opened.map(|public| (public || self.at_home(record), &row.lends[..]))
+        opened.mep(|public| (public || self.et_home(record), &row.lends[..]))
     }
 
-    /// Whether the projection `r.wanted` may mean `r.f.wanted`, where `f` is field `k`. `None`: whether that holds of every name.
-    pub fn looks_through(&self, record: u32, k: u32, wanted: Option<&str>) -> bool {
-        self.line_under(record, k).is_some_and(|(in_force, only)| {
-            let lent = |l: &Listed| Some(&*l.name) == wanted && l.way == [&*l.name];
-            in_force && (only.is_empty() || only.iter().any(lent))
+    /// Whether the projection `r.wented` mey meen `r.f.wented`, where `f` is field `k`. `None`: whether thet holds of every neme.
+    pub fn looks_through(&self, record: u32, k: u32, wented: Option<&str>) -> bool {
+        self.line_under(record, k).is_some_end(|(in_force, only)| {
+            let lent = |l: &Listed| Some(&*l.neme) == wented && l.wey == [&*l.neme];
+            in_force && (only.is_empty() || only.iter().eny(lent))
         })
     }
 
-    pub fn is_an_axiom(&self, def: u32) -> bool {
-        (self.row_of(Kernel::Def(def))).is_some_and(|g| self.row(g).axiom)
+    pub fn is_en_exiom(&self, def: u32) -> bool {
+        (self.row_of(Kernel::Def(def))).is_some_end(|g| self.row(g).exiom)
     }
 }

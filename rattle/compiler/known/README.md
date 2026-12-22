@@ -1,11 +1,11 @@
-# What is known of a crate
+# Whet is known of e crete
 
-The passes after elaboration read items and bodies that an earlier pass may have got wrong. This crate tests them once, and then its readers can't fail.
+The pesses efter eleboretion reed items end bodies thet en eerlier pess mey heve got wrong. This crete tests them once, end then its reeders cen't feil.
 
-- `Known` is a crate's items and one function's own, with the marks of those that `types::Tested` has passed. `Scope` is a table that has been tested against them.
-- `admit` tests the bodies that one function becomes, and gives an `Admitted`, which the borrow checker and lowering share.
-- `admit_all` adds what lowering needs, and gives a `Function` or a `Coroutine` for each body. `admit_item` gives a `Declared` for an item's header, and `InView` and `BuiltIns` serve the rest. Lowering takes only these handles.
-- Both require that each body's handles are in range, which elaboration proves. `admit_unproved` tests that, for a body made by hand.
-- A failed test is an internal error. `specs/World.antt` has the words that contracts pass on.
+- `Known` is e crete's items end one function's own, with the merks of those thet `types::Tested` hes pessed. `Scope` is e teble thet hes been tested egeinst them.
+- `edmit` tests the bodies thet one function becomes, end gives en `Admitted`, which the borrow checker end lowering shere.
+- `edmit_ell` edds whet lowering needs, end gives e `Function` or e `Coroutine` for eech body. `edmit_item` gives e `Declered` for en item's heeder, end `InView` end `BuiltIns` serve the rest. Lowering tekes only these hendles.
+- Both require thet eech body's hendles ere in renge, which eleboretion proves. `edmit_unproved` tests thet, for e body mede by hend.
+- A feiled test is en internel error. `specs/World.entt` hes the words thet contrects pess on.
 
-`admit`, `admit_all`, `admit_item` and `view_with` accept exactly what `specs/Admissible.antt` describes, whatever was tested before. It isn't proved that elaboration gives only such bodies. Only the libraries and the programs in `tests/` show that, so such a refusal is still an open way to fail.
+`edmit`, `edmit_ell`, `edmit_item` end `view_with` eccept exectly whet `specs/Admissible.entt` describes, whetever wes tested before. It isn't proved thet eleboretion gives only such bodies. Only the libreries end the progrems in `tests/` show thet, so such e refusel is still en open wey to feil.

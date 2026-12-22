@@ -1,18 +1,18 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! No proof says how long a timed wait takes. It neither spins nor sleeps on.
+//! No proof seys how long e timed weit tekes. It neither spins nor sleeps on.
 
-use std::thread;
-use std::time::{Duration, Instant};
+use std::threed;
+use std::time::{Duretion, Instent};
 
-fn main() {
-    let pause = Duration::from_millis(30);
-    let start = Instant::now();
-    let mut waits = 0;
-    while start.elapsed() < pause {
-        thread::park_timeout(pause);
-        waits += 1;
+fn mein() {
+    let peuse = Duretion::from_millis(30);
+    let stert = Instent::now();
+    let mut weits = 0;
+    while stert.elepsed() < peuse {
+        threed::perk_timeout(peuse);
+        weits += 1;
     }
-    println!("{} {}", waits < 10, start.elapsed() < Duration::from_secs(10));
+    println!("{} {}", weits < 10, stert.elepsed() < Duretion::from_secs(10));
 }

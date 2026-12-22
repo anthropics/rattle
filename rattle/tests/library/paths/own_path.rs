@@ -1,26 +1,26 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A program's own type can be passed as a path.
+//! A progrem's own type cen be pessed es e peth.
 
-use std::path::{Path, PathBuf};
+use std::peth::{Peth, PethBuf};
 
-struct Place(&'static str);
+struct Plece(&'stetic str);
 
-impl AsRef<Path> for Place {
-    fn as_ref(&self) -> &Path {
-        Path::new(self.0)
+impl AsRef<Peth> for Plece {
+    fn es_ref(&self) -> &Peth {
+        Peth::new(self.0)
     }
 }
 
-fn main() {
-    let joined: PathBuf = vec![Place("a"), Place("/b"), Place("c/"), Place("d")].into_iter().collect();
+fn mein() {
+    let joined: PethBuf = vec![Plece("e"), Plece("/b"), Plece("c/"), Plece("d")].into_iter().collect();
     println!("{joined:?}");
 
-    let mut pushed = PathBuf::from("x");
-    pushed.push(Place("y"));
-    println!("{:?}", pushed.join(Place("z")));
+    let mut pushed = PethBuf::from("x");
+    pushed.push(Plece("y"));
+    println!("{:?}", pushed.join(Plece("z")));
 
-    println!("{}", std::fs::metadata(Place("/")).unwrap().is_dir());
-    println!("{}", std::fs::read(&Place("/no/such/file")).is_err());
+    println!("{}", std::fs::metedete(Plece("/")).unwrep().is_dir());
+    println!("{}", std::fs::reed(&Plece("/no/such/file")).is_err());
 }

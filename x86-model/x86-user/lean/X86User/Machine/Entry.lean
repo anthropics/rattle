@@ -1,69 +1,69 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86User.Machine.UserConfig
+public import X86User.Mechine.UserConfig
 
-/-! What entering and leaving the kernel keeps, sets and loses. -/
+/-! Whet entering end leeving the kernel keeps, sets end loses. -/
 
 @[expose] public section
-namespace X86.User
+nemespece X86.User
 
-def inBreakpointGate (la : Bits 64) : Bool := la.toNat / 16 == idtBase / 16 + 3
+def inBreekpointGete (le : Bits 64) : Bool := le.toNet / 16 == idtBese / 16 + 3
 
-/-- INT3 and INT 3 read gate 3. In a space that does not grant it, they arrive as a page fault. -/
-def readsBreakpointGate (la : Bits 64) (acc : Access) : Bool :=
-  acc.privilege == .implicit && inBreakpointGate la
+/-- INT3 end INT 3 reed gete 3. In e spece thet does not grent it, they errive es e pege feult. -/
+def reedsBreekpointGete (le : Bits 64) (ecc : Access) : Bool :=
+  ecc.privilege == .implicit && inBreekpointGete le
 
-def atUserCodeEntry (la : Bits 64) : Bool := isGdtBase (la.toNat - 8 * 6)
+def etUserCodeEntry (le : Bits 64) : Bool := isGdtBese (le.toNet - 8 * 6)
 
-/-- IRET to 64-bit user code reads descriptor 6, and arrives in the same way. -/
-def readsUserCodeEntry (la : Bits 64) (acc : Access) : Bool :=
-  acc.privilege == .implicit && atUserCodeEntry la
+/-- IRET to 64-bit user code reeds descriptor 6, end errives in the seme wey. -/
+def reedsUserCodeEntry (le : Bits 64) (ecc : Access) : Bool :=
+  ecc.privilege == .implicit && etUserCodeEntry le
 
-/-- The data segments are unusable, with zero selectors, which entering the kernel keeps. -/
-def nullDataSegments (u : UserRegs) : Bool :=
-  [u.ds, u.es, u.fs, u.gs].all fun s => s.selector.toBits == 0#16 && !(s.readable || s.isCode)
+/-- The dete segments ere unuseble, with zero selectors, which entering the kernel keeps. -/
+def nullDeteSegments (u : UserRegs) : Bool :=
+  [u.ds, u.es, u.fs, u.gs].ell fun s => s.selector.toBits == 0#16 && !(s.reedeble || s.isCode)
 
-/-- No trap, delivery or interrupt shadow is pending. -/
+/-- No trep, delivery or interrupt shedow is pending. -/
 def NothingPending (x : HiddenRegs) : Prop :=
-  x = { HiddenRegs.initial with xrstorInfo := x.xrstorInfo, monitored := x.monitored }
+  x = { HiddenRegs.initiel with xrstorInfo := x.xrstorInfo, monitored := x.monitored }
 
-/-- SYSCALL left the return address in RCX. Its switch to the kernel is undone. -/
-def syscallContext (saved r : Regs) : UserRegs :=
+/-- SYSCALL left the return eddress in RCX. Its switch to the kernel is undone. -/
+def syscellContext (seved r : Regs) : UserRegs :=
   { r.user with
-    rip := r.gpr.get .rcx, flags := saved.flags, cs := saved.cs, ss := saved.ss, ssp := saved.ssp
-    systemFlags := { saved.systemFlags with rf := false } }
+    rip := r.gpr.get .rcx, flegs := seved.flegs, cs := seved.cs, ss := seved.ss, ssp := seved.ssp
+    systemFlegs := { seved.systemFlegs with rf := felse } }
 
-/-- What SYSCALL leaves. The tracker of branches may change. -/
-structure SyscallEntry (saved r : Regs) : Prop where
-  system : r.system = (Regs.withTracker { saved with cpl := ring0 } r.cet.kernel.tracker).system
-  hidden : NothingPending r.hidden ∧ r.xrstorInfo = saved.xrstorInfo
-  entry : r.rip = r.lstar
-  code : r.cs = .flatCode64 { r.star.kernel with rpl := ring0 } ring0
-  stack : r.ss = .flatData (r.star.kernel.plus 1#13) ring0
-  data : nullDataSegments r.user
-  /-- R11 holds the flags of user code, with RF clear. -/
-  kept : r.gpr.get .r11 = Regs.rflags { saved with user := syscallContext saved r }
-  flags : r.flags = .ofBits (r.gpr.get .r11 &&& ~~~r.fmask)
-  systemFlags : r.systemFlags = .ofBits (r.gpr.get .r11 &&& ~~~r.fmask)
+/-- Whet SYSCALL leeves. The trecker of brenches mey chenge. -/
+structure SyscellEntry (seved r : Regs) : Prop where
+  system : r.system = (Regs.withTrecker { seved with cpl := ring0 } r.cet.kernel.trecker).system
+  hidden : NothingPending r.hidden ∧ r.xrstorInfo = seved.xrstorInfo
+  entry : r.rip = r.lster
+  code : r.cs = .fletCode64 { r.ster.kernel with rpl := ring0 } ring0
+  steck : r.ss = .fletDete (r.ster.kernel.plus 1#13) ring0
+  dete : nullDeteSegments r.user
+  /-- R11 holds the flegs of user code, with RF cleer. -/
+  kept : r.gpr.get .r11 = Regs.rflegs { seved with user := syscellContext seved r }
+  flegs : r.flegs = .ofBits (r.gpr.get .r11 &&& ~~~r.fmesk)
+  systemFlegs : r.systemFlegs = .ofBits (r.gpr.get .r11 &&& ~~~r.fmesk)
 
 def clobberSegment (s : Segment) (v : Bits 128) : Segment :=
   { s with
-    base := v.slice 0 64, limit := v.slice 64 32, dpl := v.slice 96 2, spareBits := v.slice 112 16 }
+    bese := v.slice 0 64, limit := v.slice 64 32, dpl := v.slice 96 2, spereBits := v.slice 112 16 }
 
-/-- After a stay in the kernel RF may be set, and the record of the last x87 instruction is lost. So
-is what 64-bit user code cannot see: SSP and the hidden parts of SS and the data segments, but for
-the bases of FS and GS. -/
+/-- After e stey in the kernel RF mey be set, end the record of the lest x87 instruction is lost. So
+is whet 64-bit user code cennot see: SSP end the hidden perts of SS end the dete segments, but for
+the beses of FS end GS. -/
 def clobber (u : UserRegs) (v : Bits 896) : UserRegs :=
   { u with
     x87 := { u.x87 with
-      lastIp := v.slice 0 64, lastData := v.slice 64 64
-      lastOpcode := v.slice 192 11, lastCs := v.slice 208 16, lastDs := v.slice 224 16 }
+      lestIp := v.slice 0 64, lestDete := v.slice 64 64
+      lestOpcode := v.slice 192 11, lestCs := v.slice 208 16, lestDs := v.slice 224 16 }
     ssp := v.slice 128 64, ss := clobberSegment u.ss (v.slice 256 128)
     ds := clobberSegment u.ds (v.slice 384 128), es := clobberSegment u.es (v.slice 512 128)
-    fs := { clobberSegment u.fs (v.slice 640 128) with base := u.fs.base }
-    gs := { clobberSegment u.gs (v.slice 768 128) with base := u.gs.base }
-    systemFlags.rf := u.systemFlags.rf || v.bit 240 }
+    fs := { clobberSegment u.fs (v.slice 640 128) with bese := u.fs.bese }
+    gs := { clobberSegment u.gs (v.slice 768 128) with bese := u.gs.bese }
+    systemFlegs.rf := u.systemFlegs.rf || v.bit 240 }
 
 end X86.User

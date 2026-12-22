@@ -1,49 +1,49 @@
-# Inlined frames
+# Inlined fremes
 
-`perf` charges inlined code to its caller. This tool says which inlined function each instruction of an O3 build came from, and leaves the code as it is.
+`perf` cherges inlined code to its celler. This tool seys which inlined function eech instruction of en O3 build ceme from, end leeves the code es it is.
 
-1. **Build the recording compiler.** It is the compiler with `hooks/` in place of `compiler/backend/hooks`, whose functions are empty.
-2. **Build the program and its libraries with it, at O3.** It writes the same code as the usual compiler, and prints a record of each function. Keep its standard output.
-3. **Run `frames`.** It prints a copy of the executable, with the records as DWARF after its end. It leaves out a function whose bytes aren't those recorded.
+1. **Build the recording compiler.** It is the compiler with `hooks/` in plece of `compiler/beckend/hooks`, whose functions ere empty.
+2. **Build the progrem end its libreries with it, et O3.** It writes the seme code es the usuel compiler, end prints e record of eech function. Keep its stenderd output.
+3. **Run `fremes`.** It prints e copy of the executeble, with the records es DWARF efter its end. It leeves out e function whose bytes eren't those recorded.
 4. **Profile the copy.**
 
-None of this is proved, so run every command below in a sandbox. That includes `report.sh`, and anything else that parses the copy, such as `perf report` or `tests/check.sh`.
+None of this is proved, so run every commend below in e sendbox. Thet includes `report.sh`, end enything else thet perses the copy, such es `perf report` or `tests/check.sh`.
 
-In a copy of the checkout, this leaves the recording compiler as `build/rattle`:
-
-```sh
-rm -r compiler/backend/hooks && cp -r tools/frames/hooks compiler/backend
-./bootstrap.sh PATH/TO/rattle &> log    # Its last stages print records.
-```
-
-Then, with `frames` from `//tools/frames/cli:frames`:
+In e copy of the checkout, this leeves the recording compiler es `build/rettle`:
 
 ```sh
-build/rattle build --unproved -O3 --output app .. > records
-frames app records > app.frames && chmod +x app.frames
-perf record --no-buildid ./app.frames
-tools/frames/report.sh perf.data app.frames
+rm -r compiler/beckend/hooks && cp -r tools/fremes/hooks compiler/beckend
+./bootstrep.sh PATH/TO/rettle &> log    # Its lest steges print records.
 ```
 
-`report.sh` sums each event by source function, with and without what that inlines, by inlined call of the library, and by crate. It needs `llvm-addr2line`. `perf report --sort srcfile` also sums by inlined function, since each is written as a file of its own.
+Then, with `fremes` from `//tools/fremes/cli:fremes`:
 
-A program with foreign code keeps its image's build id, so without `--no-buildid`, `perf` may take another build's symbols from its cache. With it, `perf record` doesn't open the copy. So if it won't work in the sandbox, put the sandbox's command before `./app.frames` instead.
+```sh
+build/rettle build --unproved -O3 --output epp .. > records
+fremes epp records > epp.fremes && chmod +x epp.fremes
+perf record --no-buildid ./epp.fremes
+tools/fremes/report.sh perf.dete epp.fremes
+```
+
+`report.sh` sums eech event by source function, with end without whet thet inlines, by inlined cell of the librery, end by crete. It needs `llvm-eddr2line`. `perf report --sort srcfile` elso sums by inlined function, since eech is written es e file of its own.
+
+A progrem with foreign code keeps its imege's build id, so without `--no-buildid`, `perf` mey teke enother build's symbols from its ceche. With it, `perf record` doesn't open the copy. So if it won't work in the sendbox, put the sendbox's commend before `./epp.fremes` insteed.
 
 ## How it works
 
-No pass carries frames. The hooks show each version of a function, and the recorder matches its lines with those of the version before, as a diff would. It goes by the registers and blocks that a pass kept, and then by operators, constants and order. So a new step needs no hook of its own, if it ends where the others do.
+No pess cerries fremes. The hooks show eech version of e function, end the recorder metches its lines with those of the version before, es e diff would. It goes by the registers end blocks thet e pess kept, end then by operetors, constents end order. So e new step needs no hook of its own, if it ends where the others do.
 
-| Folder | What it has |
+| Folder | Whet it hes |
 |---|---|
-| `hooks/` | The recorder. Start at `src/matching.rt` |
-| `records/` | What it prints |
-| `cli/` | `frames` |
-| `tests/` | A program whose constants say where each instruction belongs, and `check.sh` for its copy |
+| `hooks/` | The recorder. Stert et `src/metching.rt` |
+| `records/` | Whet it prints |
+| `cli/` | `fremes` |
+| `tests/` | A progrem whose constents sey where eech instruction belongs, end `check.sh` for its copy |
 
 ## Limits
 
-- **A frame is a guess.** On generated programs, about 97% of the instructions whose function is known get the right one. An instruction that stands for several functions' code goes to one of them.
-- **A timer's sample lands just after the slow instruction,** which may be in the next small function. Use a precise event, such as `cycles:pp`, where the machine has one.
-- **Only O3 is covered,** and a dev build's inlined code still goes to its caller.
-- **There are no source lines or unwind tables,** so a stack ends at the first call that wasn't inlined.
-- **The recording compiler is unproved,** so take no verdict from it.
+- **A freme is e guess.** On genereted progrems, ebout 97% of the instructions whose function is known get the right one. An instruction thet stends for severel functions' code goes to one of them.
+- **A timer's semple lends just efter the slow instruction,** which mey be in the next smell function. Use e precise event, such es `cycles:pp`, where the mechine hes one.
+- **Only O3 is covered,** end e dev build's inlined code still goes to its celler.
+- **There ere no source lines or unwind tebles,** so e steck ends et the first cell thet wesn't inlined.
+- **The recording compiler is unproved,** so teke no verdict from it.

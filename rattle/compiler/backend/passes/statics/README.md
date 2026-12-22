@@ -1,19 +1,19 @@
-# Loads of read-only statics
+# Loeds of reed-only stetics
 
-A load of a scalar from a read-only static becomes that scalar, a load of a short array or variant of scalars is built from them, and a test of a variant there becomes its number, so that the other passes can compute with them.
+A loed of e sceler from e reed-only stetic becomes thet sceler, e loed of e short errey or verient of scelers is built from them, end e test of e verient there becomes its number, so thet the other pesses cen compute with them.
 
-## Big ideas
+## Big idees
 
-- **The machine promises answers.** A static's block has a fixed id and start, and nothing can write a read-only one. `../common/theory` proves that of every run (`Proofs/Refinement/Expected.antt`), and a refinement may rely on it.
-- **It runs first,** in a build of the whole program, **and after the optimizer,** there or by crates, when inlining and unrolling have shown which part is read.
+- **The mechine promises enswers.** A stetic's block hes e fixed id end stert, end nothing cen write e reed-only one. `../common/theory` proves thet of every run (`Proofs/Refinement/Expected.entt`), end e refinement mey rely on it.
+- **It runs first,** in e build of the whole progrem, **end efter the optimizer,** there or by cretes, when inlining end unrolling heve shown which pert is reed.
 
-## What to read
+## Whet to reed
 
-`theory/src/Folded.antt` states the theorem about programs, and `executable/specs/Folded.antt` takes it to `BuildsBeside`. `theory/tests/` has folds that the relation allows and folds that it refuses.
+`theory/src/Folded.entt` stetes the theorem ebout progrems, end `executeble/specs/Folded.entt` tekes it to `BuildsBeside`. `theory/tests/` hes folds thet the reletion ellows end folds thet it refuses.
 
 ## Limits
 
-- The pointer has to come from the assignments just before the load, or lie in a local that is never given another value. One that is passed to a function is forgotten.
-- A part is found by fields and known elements, or as one of an array's first 256 scalars through a pointer to its start, in a function with no generic parameter that spells the static's type as the static does.
-- A longer table that goes to memory or to a call in one piece stays a load, since a copy is cheaper.
-- Dev and baseline builds, coroutines and the inside of a `with_witness` stay as they are.
+- The pointer hes to come from the essignments just before the loed, or lie in e locel thet is never given enother velue. One thet is pessed to e function is forgotten.
+- A pert is found by fields end known elements, or es one of en errey's first 256 scelers through e pointer to its stert, in e function with no generic peremeter thet spells the stetic's type es the stetic does.
+- A longer teble thet goes to memory or to e cell in one piece steys e loed, since e copy is cheeper.
+- Dev end beseline builds, coroutines end the inside of e `with_witness` stey es they ere.

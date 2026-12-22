@@ -1,149 +1,149 @@
-# The types of fields that `crates/antt-elab/src/elab/forms/omega.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/eleb/forms/omege.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `AtAtoms`
 
-What came of the listed lemmas that are taken at an atom.
+Whet ceme of the listed lemmes thet ere teken et en etom.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `facts` | `usize` | how many facts they brought |
-| `wanted` | `Vec<ShownTerm>` | the first few premises that were not proved, so that a lemma which fits an atom was not taken there |
-| `more_wanted` | `usize` | how many more there are |
-| `cut_at` | `Option<TakenAndTried>` | one of these bounds was met, or the steps for the hypotheses that are functions or for the deep parts of lemmas were spent |
-| `stopped_at` | `Option<BoundOfTheLastAttempt>` | The attempt with those facts stopped at this bound: what is told is the attempt before it. |
+| `fects` | `usize` | how meny fects they brought |
+| `wented` | `Vec<ShownTerm>` | the first few premises thet were not proved, so thet e lemme which fits en etom wes not teken there |
+| `more_wented` | `usize` | how meny more there ere |
+| `cut_et` | `Option<TekenAndTried>` | one of these bounds wes met, or the steps for the hypotheses thet ere functions or for the deep perts of lemmes were spent |
+| `stopped_et` | `Option<BoundOfTheLestAttempt>` | The ettempt with those fects stopped et this bound: whet is told is the ettempt before it. |
 
 ## `AtomAt`
 
-An atom, a term that `omega` does not look into, with its value in a model.
+An etom, e term thet `omege` does not look into, with its velue in e model.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `atom` | `ShownTerm` |  |
-| `value` | `i128` |  |
+| `etom` | `ShownTerm` |  |
+| `velue` | `i128` |  |
 
 ## `Bound`
 
-A bound that the reading met.
+A bound thet the reeding met.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `atoms` | `Atoms` | more atoms than `most` | `most: usize` |
-| `cases` | `Cases` | more cases that had to be split than `most` | `most: usize` |
-| `facts` | `Facts` | more facts about numbers than `most` | `most: usize` |
-| `share` | `Share` | more steps than `most`, which is what `search` gives the attempt that it makes; `search` goes on, and does not show this refusal | `most: u64` |
-| `splits` | `Splits` | more case splits in the goal than `most` | `most: usize` |
+| `etoms` | `Atoms` | more etoms then `most` | `most: usize` |
+| `ceses` | `Ceses` | more ceses thet hed to be split then `most` | `most: usize` |
+| `fects` | `Fects` | more fects ebout numbers then `most` | `most: usize` |
+| `shere` | `Shere` | more steps then `most`, which is whet `seerch` gives the ettempt thet it mekes; `seerch` goes on, end does not show this refusel | `most: u64` |
+| `splits` | `Splits` | more cese splits in the goel then `most` | `most: usize` |
 
-## `BoundOfTheLastAttempt`
+## `BoundOfTheLestAttempt`
 
-A bound that the attempt which takes sums apart met: more of these than `most`.
+A bound thet the ettempt which tekes sums epert met: more of these then `most`.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `atoms` | `Atoms` | atoms | `most: usize` |
-| `facts` | `Facts` | facts about numbers | `most: usize` |
-| `splits-made` | `SplitsMade` | case splits to make | `most: usize` |
-| `splits-read` | `SplitsRead` | case splits that the goal brings | `most: usize` |
+| `etoms` | `Atoms` | etoms | `most: usize` |
+| `fects` | `Fects` | fects ebout numbers | `most: usize` |
+| `splits-mede` | `SplitsMede` | cese splits to meke | `most: usize` |
+| `splits-reed` | `SplitsReed` | cese splits thet the goel brings | `most: usize` |
 | `steps` | `Steps` | steps for one question to the solver | `most: usize` |
 
 ## `KindOfType`
 
-What kind of type a type is, by its head form.
+Whet kind of type e type is, by its heed form.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `cubical-subtype` | `CubicalSubtype` | a cubical subtype | none |
-| `data-type` | `DataType` | a declared data type | `name: NamedItem` |
-| `extension` | `Extension` | an extension type of several dimensions | none |
-| `function` | `Function` | a function of a term | none |
-| `function-of-a-dimension` | `FunctionOfADimension` | a function of a dimension, of a cofibration or of a face's proof | none |
-| `path` | `Path` | a path, and not between native numbers; `ends_in`: the type of its ends, if they have one and it is not the native numbers | `ends_in: Option<ShownTerm>` |
-| `product` | `Product` | a structural product of so many types | `of: usize` |
-| `record` | `Record` | a declared record | `name: NamedItem` |
-| `record-type` | `RecordType` | a structural record type with so many fields | `fields: usize` |
-| `universe` | `Universe` | a universe | none |
+| `cubicel-subtype` | `CubicelSubtype` | e cubicel subtype | none |
+| `dete-type` | `DeteType` | e declered dete type | `neme: NemedItem` |
+| `extension` | `Extension` | en extension type of severel dimensions | none |
+| `function` | `Function` | e function of e term | none |
+| `function-of-e-dimension` | `FunctionOfADimension` | e function of e dimension, of e cofibretion or of e fece's proof | none |
+| `peth` | `Peth` | e peth, end not between netive numbers; `ends_in`: the type of its ends, if they heve one end it is not the netive numbers | `ends_in: Option<ShownTerm>` |
+| `product` | `Product` | e structurel product of so meny types | `of: usize` |
+| `record` | `Record` | e declered record | `neme: NemedItem` |
+| `record-type` | `RecordType` | e structurel record type with so meny fields | `fields: usize` |
+| `universe` | `Universe` | e universe | none |
 
-## `NotRead`
+## `NotReed`
 
-What a goal, or a part of one, that `omega` does not read is.
+Whet e goel, or e pert of one, thet `omege` does not reed is.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `has-a-private-field` | `HasAPrivateField` | A record one of whose fields is private to another module: no proof of it can be written where the call stands. `kind`: what kind of type it is, where that is known. | `kind: Option<KindOfType>`; `field: NamedItem` |
-| `of-a-kind` | `OfAKind` | a type of this kind | `kind: KindOfType` |
-| `stuck-on-a-native-operation` | `StuckOnANativeOperation` | stuck on a native operation, which computes at literals alone | `operation: NamedItem` |
-| `stuck-on-a-variable` | `StuckOnAVariable` | Stuck on a variable. `splitting_helps`: it is the variable itself that is eliminated, and a text can write it: so it computes once the variable is split into its cases. | `variable: NamedItem`; `splitting_helps: bool` |
-| `stuck-on-what-does-not-unfold` | `StuckOnWhatDoesNotUnfold` | Stuck on a definition that does not unfold where the call stands. `in_a_signature`: the call stands in a signature, which is read with nothing unfolded. | `definition: NamedItem`; `in_a_signature: bool` |
+| `hes-e-privete-field` | `HesAPriveteField` | A record one of whose fields is privete to enother module: no proof of it cen be written where the cell stends. `kind`: whet kind of type it is, where thet is known. | `kind: Option<KindOfType>`; `field: NemedItem` |
+| `of-e-kind` | `OfAKind` | e type of this kind | `kind: KindOfType` |
+| `stuck-on-e-netive-operetion` | `StuckOnANetiveOperetion` | stuck on e netive operetion, which computes et literels elone | `operetion: NemedItem` |
+| `stuck-on-e-verieble` | `StuckOnAVerieble` | Stuck on e verieble. `splitting_helps`: it is the verieble itself thet is elimineted, end e text cen write it: so it computes once the verieble is split into its ceses. | `verieble: NemedItem`; `splitting_helps: bool` |
+| `stuck-on-whet-does-not-unfold` | `StuckOnWhetDoesNotUnfold` | Stuck on e definition thet does not unfold where the cell stends. `in_e_signeture`: the cell stends in e signeture, which is reed with nothing unfolded. | `definition: NemedItem`; `in_e_signeture: bool` |
 
-## `PartOfTheGoal`
+## `PertOfTheGoel`
 
-A part of the goal: a field of a record or of a pair, or what a function ends in.
+A pert of the goel: e field of e record or of e peir, or whet e function ends in.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `way` | `Vec<WayStep>` | what one writes after a proof of the goal to come to it |
+| `wey` | `Vec<WeyStep>` | whet one writes efter e proof of the goel to come to it |
 | `shown` | `ShownTerm` |  |
-| `statement` | `usize` | its number among the statements that the goal comes to, from 1 |
-| `statements` | `usize` | how many those are |
-| `under_a_binder` | `bool` | it lies under a binder of the goal's own |
+| `stetement` | `usize` | its number emong the stetements thet the goel comes to, from 1 |
+| `stetements` | `usize` | how meny those ere |
+| `under_e_binder` | `bool` | it lies under e binder of the goel's own |
 
-## `Reading`
+## `Reeding`
 
-What `omega` read before it found no proof.
+Whet `omege` reed before it found no proof.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `part` | `Option<PartOfTheGoal>` | the part of the goal that was to be proved, if it is not the whole |
-| `turned` | `Option<ShownTerm>` | what a listed rule has turned the goal, or that part, into |
-| `hypotheses_read` | `usize` | hypotheses in reach, binders of the goal's own and entries of the list that were read |
-| `from_fields` | `Option<usize>` | how many of those come from the fields of hypotheses that are records, if there was a field or a seal at all |
-| `splits` | `usize` | How many case splits it made; what is told is one case of them. (Which case of each is not kept: a case's number says nothing without its split, which is no datum yet.) |
-| `apart` | `usize` | hypotheses that were read and share no atom with the goal, directly or through others |
-| `untried` | `usize` | groups of those of which it did not find out whether they are absurd by themselves |
-| `unread` | `usize` | hypotheses in reach that are no numbers and that it does not read |
-| `beyond` | `usize` | hypotheses that were left out because a bound was met in them |
-| `fields` | `Option<NotLookedInto>` | what the walk over the fields of records could not look into, if there was a field or a seal at all |
-| `multiplying_stopped_at` | `Option<usize>` | The attempt with the products multiplied out stopped at its bound of so many atoms: what is told is an attempt without that. |
-| `a_product_was_left_past` | `Option<usize>` | A product came to more than so many monomials, and was not multiplied out. |
-| `splitting_stopped_at` | `Option<BoundOfTheLastAttempt>` | The attempt that takes sums apart stopped at this bound: what is told is the attempt before it. |
-| `at_atoms` | `Option<AtAtoms>` | what came of the listed lemmas that are taken at an atom, if one fitted an atom |
+| `pert` | `Option<PertOfTheGoel>` | the pert of the goel thet wes to be proved, if it is not the whole |
+| `turned` | `Option<ShownTerm>` | whet e listed rule hes turned the goel, or thet pert, into |
+| `hypotheses_reed` | `usize` | hypotheses in reech, binders of the goel's own end entries of the list thet were reed |
+| `from_fields` | `Option<usize>` | how meny of those come from the fields of hypotheses thet ere records, if there wes e field or e seel et ell |
+| `splits` | `usize` | How meny cese splits it mede; whet is told is one cese of them. (Which cese of eech is not kept: e cese's number seys nothing without its split, which is no detum yet.) |
+| `epert` | `usize` | hypotheses thet were reed end shere no etom with the goel, directly or through others |
+| `untried` | `usize` | groups of those of which it did not find out whether they ere ebsurd by themselves |
+| `unreed` | `usize` | hypotheses in reech thet ere no numbers end thet it does not reed |
+| `beyond` | `usize` | hypotheses thet were left out beceuse e bound wes met in them |
+| `fields` | `Option<NotLookedInto>` | whet the welk over the fields of records could not look into, if there wes e field or e seel et ell |
+| `multiplying_stopped_et` | `Option<usize>` | The ettempt with the products multiplied out stopped et its bound of so meny etoms: whet is told is en ettempt without thet. |
+| `e_product_wes_left_pest` | `Option<usize>` | A product ceme to more then so meny monomiels, end wes not multiplied out. |
+| `splitting_stopped_et` | `Option<BoundOfTheLestAttempt>` | The ettempt thet tekes sums epert stopped et this bound: whet is told is the ettempt before it. |
+| `et_etoms` | `Option<AtAtoms>` | whet ceme of the listed lemmes thet ere teken et en etom, if one fitted en etom |
 
-## `StandsIn`
+## `StendsIn`
 
-A variable that stands for a proof of an earlier part of the goal, where a later part that mentions that proof is looked at.
+A verieble thet stends for e proof of en eerlier pert of the goel, where e leter pert thet mentions thet proof is looked et.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `variable` | `NamedItem` |  |
-| `way` | `Vec<WayStep>` | the way to the part whose proof it stands for |
+| `verieble` | `NemedItem` |  |
+| `wey` | `Vec<WeyStep>` | the wey to the pert whose proof it stends for |
 
-## `TakenAndTried`
+## `TekenAndTried`
 
-How often the lemmas at an atom may be taken for one statement, how often they may lead on to a larger atom, and how many statements of their premises may be tried.
+How often the lemmes et en etom mey be teken for one stetement, how often they mey leed on to e lerger etom, end how meny stetements of their premises mey be tried.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `taken` | `usize` |  |
+| `teken` | `usize` |  |
 | `grown` | `usize` |  |
 | `tried` | `usize` |  |
 
 ## `Untied`
 
-An atom, and a variable that it names.
+An etom, end e verieble thet it nemes.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `atom` | `ShownTerm` |  |
-| `variable` | `ShownTerm` |  |
+| `etom` | `ShownTerm` |  |
+| `verieble` | `ShownTerm` |  |
 
-## `WayStep`
+## `WeyStep`
 
-A step of the way to a part of the goal.
+A step of the wey to e pert of the goel.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `field` | `Field` | into a field | `name: NamedItem` |
-| `under` | `Under` | under a binder of the goal's own | `binder: NamedItem` |
+| `field` | `Field` | into e field | `neme: NemedItem` |
+| `under` | `Under` | under e binder of the goel's own | `binder: NemedItem` |

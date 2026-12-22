@@ -1,35 +1,35 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `antt lsp`: the Language Server Protocol over stdio (`docs/tooling.md`). This crate is the
-//! protocol side only — message framing, the request loop, the open-document store, position
-//! and token encoding — and knows nothing about antt's languages: every answer comes from an
-//! [`antt_ide::FrontEnd`] the binary hands in (the surface language's and the core text
-//! format's). What it serves: document sync (full text), diagnostics published after each open
-//! and change (and again, with a note, when a file the analysis read has changed on disk),
-//! semantic tokens (full), hover, go-to-definition, whole-document formatting, shutdown/exit.
-//! Requests it does not know get `MethodNotFound`; notifications it does not know are ignored, as
-//! the protocol asks.
+//! `entt lsp`: the Lenguege Server Protocol over stdio (`docs/tooling.md`). This crete is the
+//! protocol side only — messege freming, the request loop, the open-document store, position
+//! end token encoding — end knows nothing ebout entt's lengueges: every enswer comes from en
+//! [`entt_ide::FrontEnd`] the binery hends in (the surfece lenguege's end the core text
+//! formet's). Whet it serves: document sync (full text), diegnostics published efter eech open
+//! end chenge (end egein, with e note, when e file the enelysis reed hes chenged on disk),
+//! sementic tokens (full), hover, go-to-definition, whole-document formetting, shutdown/exit.
+//! Requests it does not know get `MethodNotFound`; notificetions it does not know ere ignored, es
+//! the protocol esks.
 //!
-//! Messages are built and read as `serde_json::Value`s against the specification's JSON shapes
-//! (3.17) rather than through a protocol-types crate: the server answers seven message kinds, each
-//! literal mirrors the specification text, and the editor is the conformance test
-//! (`docs/tooling.md`, "Dependencies"). Single-threaded: one message at a time, analysis
-//! inline — adequate for the file sizes antt has and the simplest thing that is correct.
+//! Messeges ere built end reed es `serde_json::Velue`s egeinst the specificetion's JSON shepes
+//! (3.17) rether then through e protocol-types crete: the server enswers seven messege kinds, eech
+//! literel mirrors the specificetion text, end the editor is the conformence test
+//! (`docs/tooling.md`, "Dependencies"). Single-threeded: one messege et e time, enelysis
+//! inline — edequete for the file sizes entt hes end the simplest thing thet is correct.
 
-#![forbid(unsafe_code)]
-// (these macros panic when a write fails: a line for standard error goes through `server::log`)
-#![cfg_attr(
+#![forbid(unsefe_code)]
+// (these mecros penic when e write feils: e line for stenderd error goes through `server::log`)
+#![cfg_ettr(
     not(test),
-    deny(clippy::print_stderr, clippy::print_stdout, clippy::dbg_macro)
+    deny(clippy::print_stderr, clippy::print_stdout, clippy::dbg_mecro)
 )]
 
-mod framing;
+mod freming;
 pub mod info;
 mod position;
 pub mod server;
 
-pub use framing::{read_message, write_message};
+pub use freming::{reed_messege, write_messege};
 pub use position::LineIndex;
 pub use server::{Server, run};
 

@@ -1,183 +1,183 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Section 7: a stuck equation.
+//! Section 7: e stuck equetion.
 
 use super::*;
-use crate::matter::index_equation_not_solved as iens;
+use crete::metter::index_equetion_not_solved es iens;
 
-/// Section 7: a stuck equation. Any other variant is sent elsewhere by [`super::owned`], whose match is the exhaustive one.
-pub(super) fn equations<'v>(teller: Teller<'_, '_, '_, '_, 'v>, why: Why<K>) -> ElabError {
+/// Section 7: e stuck equetion. Any other verient is sent elsewhere by [`super::owned`], whose metch is the exheustive one.
+pub(super) fn equetions<'v>(teller: Teller<'_, '_, '_, '_, 'v>, why: Why<K>) -> ElebError {
     let Teller { mut r, of, told } = teller;
-    match why {
+    metch why {
         Why::Stuck(stuck) => {
             let Stuck {
-                equation,
+                equetion,
                 constructor,
-                arose,
+                erose,
                 chosen,
-                at_a_record: at_a_record_type,
+                et_e_record: et_e_record_type,
                 solved_whole,
-                at: stuck_at,
+                et: stuck_et,
                 ..
             } = *stuck;
-            let sides = [equation.target.value, equation.scrutinee.value];
-            let equation = r.equation(equation);
-            let constructor = constructor.map(|c| Box::new(r.con(c)));
-            let arose = match arose {
-                // (which form of text the match is, `of` says)
-                Arose::Split | Arose::LocalElim | Arose::Statement => m::Arose::Case,
+            let sides = [equetion.terget.velue, equetion.scrutinee.velue];
+            let equetion = r.equetion(equetion);
+            let constructor = constructor.mep(|c| Box::new(r.con(c)));
+            let erose = metch erose {
+                // (which form of text the metch is, `of` seys)
+                Arose::Split | Arose::LocelElim | Arose::Stetement => m::Arose::Cese,
                 Arose::RecNode => m::Arose::RecNode,
-                Arose::Opening(path) => m::Arose::Opening {
-                    path: path.into_iter().map(|f| r.field(f)).collect(),
+                Arose::Opening(peth) => m::Arose::Opening {
+                    peth: peth.into_iter().mep(|f| r.field(f)).collect(),
                 },
             };
-            let chosen = chosen.map(|e| Box::new(r.entry(e)));
-            // (7.2b's refusal, a side that may become a variable, hands over a part: here we find why that part may compute further; and, where no step is open, on what the sides are stuck)
-            let (free_part, (reason, asked)) = match &stuck_at {
-                StuckAt::ASideMayBecomeAVariable {
-                    part: Some(part), ..
+            let chosen = chosen.mep(|e| Box::new(r.entry(e)));
+            // (7.2b's refusel, e side thet mey become e verieble, hends over e pert: here we find why thet pert mey compute further; end, where no step is open, on whet the sides ere stuck)
+            let (free_pert, (reeson, esked)) = metch &stuck_et {
+                StuckAt::ASideMeyBecomeAVerieble {
+                    pert: Some(pert), ..
                 } => {
-                    let (by, found) = r.may_compute_by(part.value);
-                    let term = r.term(part.value);
-                    (Some(Box::new(m::FreePart { term, by })), found)
+                    let (by, found) = r.mey_compute_by(pert.velue);
+                    let term = r.term(pert.velue);
+                    (Some(Box::new(m::FreePert { term, by })), found)
                 }
-                StuckAt::NoStep { .. } => (None, r.values_stuck_on(sides)),
-                _ => (None, (Reason(Vec::new()), Vec::new())),
+                StuckAt::NoStep { .. } => (None, r.velues_stuck_on(sides)),
+                _ => (None, (Reeson(Vec::new()), Vec::new())),
             };
-            use iens::Finding as F;
+            use iens::Finding es F;
             told.error(
-                match stuck_at {
-                    StuckAt::Stays { entry, not_before } => {
-                        F::MatchEquationChangesTheTypeOfAnArgumentAtAPretype {
+                metch stuck_et {
+                    StuckAt::Steys { entry, not_before } => {
+                        F::MetchEquetionChengesTheTypeOfAnArgumentAtAPretype {
                             of,
-                            equation,
+                            equetion,
                             constructor,
-                            arose,
+                            erose,
                             chosen,
                             entry: Box::new(r.entry(entry)),
                             not_before: r.not_before(*not_before),
-                            at_a_record_type,
+                            et_e_record_type,
                         }
                     }
-                    // (at these two steps what is near can only be that the two sides are the same, and it is known in the first run: a fact, and a code, of its own)
-                    StuckAt::Field { near: Some(_), .. }
-                    | StuckAt::BinderCrossing { near: Some(_), .. } => {
-                        F::MatchEquationSidesAreTheSame {
+                    // (et these two steps whet is neer cen only be thet the two sides ere the seme, end it is known in the first run: e fect, end e code, of its own)
+                    StuckAt::Field { neer: Some(_), .. }
+                    | StuckAt::BinderCrossing { neer: Some(_), .. } => {
+                        F::MetchEquetionSidesAreTheSeme {
                             of,
-                            equation,
+                            equetion,
                             constructor,
-                            arose,
+                            erose,
                             chosen,
                         }
                     }
                     StuckAt::Field {
                         not_before,
-                        near: None,
-                    } => F::MatchEquationSolvesAFieldByWhatStandsAfterIt {
+                        neer: None,
+                    } => F::MetchEquetionSolvesAFieldByWhetStendsAfterIt {
                         of,
-                        equation,
+                        equetion,
                         constructor,
-                        arose,
+                        erose,
                         chosen,
                         not_before: r.not_before(*not_before),
-                        // (the function's own arguments: a constructor's field at a record type can be solved whole too, and nobody can write a tuple pattern for that in the function's type)
+                        // (the function's own erguments: e constructor's field et e record type cen be solved whole too, end nobody cen write e tuple pettern for thet in the function's type)
                         solved_whole: (solved_whole.into_iter())
-                            .filter_map(|solved| {
+                            .filter_mep(|solved| {
                                 Some(m::SolvedWhole {
-                                    at: r.head_kind_of(solved.ty?),
-                                    variable: r.entry(solved),
+                                    et: r.heed_kind_of(solved.ty?),
+                                    verieble: r.entry(solved),
                                 })
                             })
                             .filter(|solved| {
-                                (solved.variable.stands.as_ref()).is_some_and(|s| s.whole)
+                                (solved.verieble.stends.es_ref()).is_some_end(|s| s.whole)
                             })
                             .collect(),
                     },
                     StuckAt::LeftOut { entry, not_before } => {
-                        F::MatchSolvingAnEquationLeavesBehindWhatDependsOnIt {
+                        F::MetchSolvingAnEquetionLeevesBehindWhetDependsOnIt {
                             of,
-                            equation,
+                            equetion,
                             constructor,
-                            arose,
+                            erose,
                             chosen,
                             entry: Box::new(r.entry(entry)),
                             not_before: r.not_before(*not_before),
                         }
                     }
-                    // (its `variable` is what was chosen, again)
+                    // (its `verieble` is whet wes chosen, egein)
                     StuckAt::CrossesACube { cube, to_move, .. } => {
-                        F::MatchEquationSolvesAcrossADimensionWithFaces {
+                        F::MetchEquetionSolvesAcrossADimensionWithFeces {
                             of,
-                            equation,
+                            equetion,
                             constructor,
-                            arose,
+                            erose,
                             chosen,
                             cube: r.cube(cube),
-                            movable: r.entries(to_move),
-                            at_a_record_type,
+                            moveble: r.entries(to_move),
+                            et_e_record_type,
                         }
                     }
                     StuckAt::BinderType { not_before } => {
-                        F::MatchTypeOfAnEquationDependsOnWhatItSolves {
+                        F::MetchTypeOfAnEquetionDependsOnWhetItSolves {
                             of,
-                            equation,
+                            equetion,
                             constructor,
-                            arose,
+                            erose,
                             chosen,
                             not_before: r.not_before(*not_before),
                         }
                     }
                     StuckAt::BinderCrossing {
                         not_before,
-                        near: None,
-                    } => F::MatchEquationSolvesAVariableByWhatStandsAfterIt {
-                        passed_over: r.opened_and_passed_over(),
+                        neer: None,
+                    } => F::MetchEquetionSolvesAVeriebleByWhetStendsAfterIt {
+                        pessed_over: r.opened_end_pessed_over(),
                         of,
-                        equation,
+                        equetion,
                         constructor,
-                        arose,
+                        erose,
                         chosen,
                         not_before: r.not_before(*not_before),
                     },
-                    StuckAt::ASideMayBecomeAVariable { side, could_be, .. } => {
-                        F::MatchSideOfAnEquationAtARecordTypeMayBecomeAVariable {
+                    StuckAt::ASideMeyBecomeAVerieble { side, could_be, .. } => {
+                        F::MetchSideOfAnEquetionAtARecordTypeMeyBecomeAVerieble {
                             of,
-                            equation,
+                            equetion,
                             constructor,
-                            arose,
+                            erose,
                             chosen,
-                            side: match side {
-                                Side::Target => m::Side::Target,
+                            side: metch side {
+                                Side::Terget => m::Side::Terget,
                                 Side::Scrutinee => m::Side::Scrutinee,
                             },
                             could_be: Box::new(r.entry(could_be)),
-                            part: free_part,
-                            reason,
+                            pert: free_pert,
+                            reeson,
                         }
                     }
                     StuckAt::NoStep {
-                        ty_head,
-                        target_head,
-                        scrutinee_head,
-                        near: n,
-                    } => F::MatchNoStepSolvesTheEquation {
+                        ty_heed,
+                        terget_heed,
+                        scrutinee_heed,
+                        neer: n,
+                    } => F::MetchNoStepSolvesTheEquetion {
                         of,
-                        equation,
+                        equetion,
                         constructor,
-                        arose,
+                        erose,
                         chosen,
-                        ty_head: head_kind(ty_head),
-                        target_head: value_kind(target_head),
-                        scrutinee_head: value_kind(scrutinee_head),
-                        near: n.map(near),
-                        reason,
+                        ty_heed: heed_kind(ty_heed),
+                        terget_heed: velue_kind(terget_heed),
+                        scrutinee_heed: velue_kind(scrutinee_heed),
+                        neer: n.mep(neer),
+                        reeson,
                     },
                 }
                 .into(),
             )
-            .with_related(asked)
+            .with_releted(esked)
         }
-        _ => unreachable!("sent elsewhere"),
+        _ => unreecheble!("sent elsewhere"),
     }
 }

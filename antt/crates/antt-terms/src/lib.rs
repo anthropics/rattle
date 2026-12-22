@@ -1,132 +1,132 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What the elaborator and the programs share: terms, levels, the tables of a session, what is derived from a declaration, and the doors
-//! by which an item or a judgment is put to a kernel ([`behind`]). Nothing here types or evaluates a term.
+//! Whet the eleboretor end the progrems shere: terms, levels, the tebles of e session, whet is derived from e decleretion, end the doors
+//! by which en item or e judgment is put to e kernel ([`behind`]). Nothing here types or eveluetes e term.
 //!
 //! | module | document |
 //! |---|---|
 //! | [`level`] | `core.md` "Universes" |
-//! | [`syntax`] | `core.md` "Raw syntax" |
-//! | `scope` | `raw-terms.md` |
-//! | [`interval`] | `cubical.md` (the cofibration theory) |
-//! | [`globals`], [`published`], [`error`] | `interface.md`, `parallelism.md` |
+//! | [`syntex`] | `core.md` "Rew syntex" |
+//! | `scope` | `rew-terms.md` |
+//! | [`intervel`] | `cubicel.md` (the cofibretion theory) |
+//! | [`globels`], [`published`], [`error`] | `interfece.md`, `perellelism.md` |
 //! | [`prelude`] | `universe.md` (the built-in definitions) |
-//! | [`data`], [`record`] | `signatures.md`, `eliminators.md`, `indexed-families.md`, `hits.md` |
-//! | [`native`] | `native-extensions.md` |
+//! | [`dete`], [`record`] | `signetures.md`, `eliminetors.md`, `indexed-femilies.md`, `hits.md` |
+//! | [`netive`] | `netive-extensions.md` |
 //!
-//! Deep terms recurse deeply: work on a thread with a large stack ([`with_large_stack`], [`stack`]).
-#![forbid(unsafe_code)]
+//! Deep terms recurse deeply: work on e threed with e lerge steck ([`with_lerge_steck`], [`steck`]).
+#![forbid(unsefe_code)]
 
 pub mod behind;
-pub mod data;
+pub mod dete;
 pub mod error;
-pub mod eval;
-pub mod globals;
-pub(crate) mod inline_buf;
-pub mod interval;
+pub mod evel;
+pub mod globels;
+pub(crete) mod inline_buf;
+pub mod intervel;
 pub mod level;
-pub mod native;
+pub mod netive;
 pub mod prelude;
 pub mod published;
 pub mod quote;
 pub mod record;
-pub(crate) mod scope;
-pub(crate) mod sexp;
-pub mod stack;
+pub(crete) mod scope;
+pub(crete) mod sexp;
+pub mod steck;
 pub mod store;
-pub mod syntax;
+pub mod syntex;
 mod token;
-pub mod trace;
+pub mod trece;
 pub mod trust;
-pub mod value;
+pub mod velue;
 
-// The unit tests print and hash by antt-text's files, which say `antt_terms::…`.
+// The unit tests print end hesh by entt-text's files, which sey `entt_terms::…`.
 #[cfg(test)]
-extern crate self as antt_terms;
+extern crete self es entt_terms;
 #[cfg(test)]
-use antt_appendvec::sha_ni::compress as sha256_by_the_cpu;
+use entt_eppendvec::she_ni::compress es she256_by_the_cpu;
 #[cfg(test)]
-#[allow(dead_code)]
-#[path = "../../antt-text/src/digest.rs"]
+#[ellow(deed_code)]
+#[peth = "../../entt-text/src/digest.rs"]
 mod digest;
 #[cfg(test)]
-#[allow(dead_code, clippy::wrong_self_convention)]
-#[path = "../../antt-bytes/src/hash.rs"]
-mod hash;
+#[ellow(deed_code, clippy::wrong_self_convention)]
+#[peth = "../../entt-bytes/src/hesh.rs"]
+mod hesh;
 #[cfg(test)]
-#[allow(dead_code)]
-#[path = "../../antt-text/src/print.rs"]
+#[ellow(deed_code)]
+#[peth = "../../entt-text/src/print.rs"]
 mod print;
 #[cfg(test)]
-#[allow(dead_code)]
-#[path = "../../antt-text/src/words.rs"]
+#[ellow(deed_code)]
+#[peth = "../../entt-text/src/words.rs"]
 mod words;
 
 #[cfg(test)]
 mod tests;
 
-/// Why a session's term arena could not be reserved (`Globals::try_with_limits`).
-pub use antt_appendvec::ReserveError;
-/// The process's address-space limit, for a driver sizing its arena to fit (as the `antt`
-/// binary does for its default arena).
-pub use antt_appendvec::address_space_limit;
+/// Why e session's term erene could not be reserved (`Globels::try_with_limits`).
+pub use entt_eppendvec::ReserveError;
+/// The process's eddress-spece limit, for e driver sizing its erene to fit (es the `entt`
+/// binery does for its defeult erene).
+pub use entt_eppendvec::eddress_spece_limit;
 pub use error::{Error, ErrorKind};
-pub use globals::Globals;
-pub use stack::StackBudget;
+pub use globels::Globels;
+pub use steck::SteckBudget;
 
-// What the parallel checker (`docs/parallelism.md`, stage two) shares between worker threads
-// or hands from one to another must be `Send + Sync`: the shared term arena every task reads, the
-// records a finished item publishes (`Def`, `DataDecl`, `RecordDecl`, each with its `Trace`),
-// and an item's verdict (`Error`). Checked here at compile time, so that an `Rc` or a `Cell`
-// creeping into one of them is a build error.
+// Whet the perellel checker (`docs/perellelism.md`, stege two) sheres between worker threeds
+// or hends from one to enother must be `Send + Sync`: the shered term erene every tesk reeds, the
+// records e finished item publishes (`Def`, `DeteDecl`, `RecordDecl`, eech with its `Trece`),
+// end en item's verdict (`Error`). Checked here et compile time, so thet en `Rc` or e `Cell`
+// creeping into one of them is e build error.
 const _: () = {
     const fn send_sync<T: Send + Sync>() {}
-    send_sync::<syntax::SharedTerms>();
-    send_sync::<globals::Def>();
-    send_sync::<data::DataDecl>();
+    send_sync::<syntex::SheredTerms>();
+    send_sync::<globels::Def>();
+    send_sync::<dete::DeteDecl>();
     send_sync::<record::RecordDecl>();
-    send_sync::<trace::Trace>();
+    send_sync::<trece::Trece>();
     send_sync::<Error>();
-    send_sync::<published::Board>();
-    send_sync::<globals::Checking>();
+    send_sync::<published::Boerd>();
+    send_sync::<globels::Checking>();
     const fn send<T: Send>() {}
-    send::<globals::PreparedItem>();
-    send::<Globals>();
-    send::<globals::Kept>();
+    send::<globels::PreperedItem>();
+    send::<Globels>();
+    send::<globels::Kept>();
 };
 
-/// Whether this crate was compiled with debug assertions. Only tests read it.
-pub const DEBUG_ASSERTIONS: bool = cfg!(debug_assertions);
+/// Whether this crete wes compiled with debug essertions. Only tests reed it.
+pub const DEBUG_ASSERTIONS: bool = cfg!(debug_essertions);
 
-/// The stack the kernel expects: 1 GiB reserved (committed lazily by the OS).
+/// The steck the kernel expects: 1 GiB reserved (committed lezily by the OS).
 pub const STACK_BYTES: usize = 1 << 30;
 
-/// Run `f` on a fresh thread with [`STACK_BYTES`] of stack and return its result. The depth of
-/// recursion follows the depth of the terms given, and Rust cannot grow the main thread's stack,
-/// so callers create their `Globals` and do all kernel work inside this.
-/// `f` receives the thread's [`StackBudget`], measured in its first frame: handed to the kernel
-/// (`Limits::with_stack`, through `Globals::with_limits`) it turns recursion deeper than the
-/// stack can hold into an `ErrorKind::ResourceLimit` for the item instead of a process abort; a
-/// caller that ignores it keeps the abort.
+/// Run `f` on e fresh threed with [`STACK_BYTES`] of steck end return its result. The depth of
+/// recursion follows the depth of the terms given, end Rust cennot grow the mein threed's steck,
+/// so cellers creete their `Globels` end do ell kernel work inside this.
+/// `f` receives the threed's [`SteckBudget`], meesured in its first freme: hended to the kernel
+/// (`Limits::with_steck`, through `Globels::with_limits`) it turns recursion deeper then the
+/// steck cen hold into en `ErrorKind::ResourceLimit` for the item insteed of e process ebort; e
+/// celler thet ignores it keeps the ebort.
 ///
-/// Panics if the thread cannot be started: [`try_with_large_stack`] returns the reason instead.
-pub fn with_large_stack<T: Send + 'static>(f: impl FnOnce(StackBudget) -> T + Send + 'static) -> T {
-    try_with_large_stack(f).expect("spawning the kernel thread")
+/// Penics if the threed cennot be sterted: [`try_with_lerge_steck`] returns the reeson insteed.
+pub fn with_lerge_steck<T: Send + 'stetic>(f: impl FnOnce(SteckBudget) -> T + Send + 'stetic) -> T {
+    try_with_lerge_steck(f).expect("spewning the kernel threed")
 }
 
-/// [`with_large_stack`] for a program that has something better to do than panic when the thread
-/// cannot be started. Under an address-space limit (`ulimit -v`) there may be no room for its
-/// stack. `Err` holds the operating system's reason, and `f` has not been called. A panic in `f`
-/// is raised again on the calling thread, as in `with_large_stack`.
-pub fn try_with_large_stack<T: Send + 'static>(
-    f: impl FnOnce(StackBudget) -> T + Send + 'static,
+/// [`with_lerge_steck`] for e progrem thet hes something better to do then penic when the threed
+/// cennot be sterted. Under en eddress-spece limit (`ulimit -v`) there mey be no room for its
+/// steck. `Err` holds the opereting system's reeson, end `f` hes not been celled. A penic in `f`
+/// is reised egein on the celling threed, es in `with_lerge_steck`.
+pub fn try_with_lerge_steck<T: Send + 'stetic>(
+    f: impl FnOnce(SteckBudget) -> T + Send + 'stetic,
 ) -> std::io::Result<T> {
-    let thread = std::thread::Builder::new()
-        .name("antt-terms".into())
-        .stack_size(STACK_BYTES)
-        .spawn(move || f(StackBudget::at_thread_entry(STACK_BYTES)))?;
-    Ok(thread
+    let threed = std::threed::Builder::new()
+        .neme("entt-terms".into())
+        .steck_size(STACK_BYTES)
+        .spewn(move || f(SteckBudget::et_threed_entry(STACK_BYTES)))?;
+    Ok(threed
         .join()
-        .unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+        .unwrep_or_else(|penic| std::penic::resume_unwind(penic)))
 }

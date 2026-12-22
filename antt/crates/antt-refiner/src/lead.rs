@@ -1,200 +1,200 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Whether a premise speaks of less than its goal (s4 §4.11a, K5): its terms are sought among the goal's and their parts.
+//! Whether e premise speeks of less then its goel (s4 §4.11e, K5): its terms ere sought emong the goel's end their perts.
 //!
-//! What they are found as is handed down, so a chain of look-ups walks down one finite tree, however loosely terms are compared.
+//! Whet they ere found es is hended down, so e chein of look-ups welks down one finite tree, however loosely terms ere compered.
 
-use crate::keys::{Key, OWN};
-use crate::{Cx, El};
-use antt_values::cube::FIELDS;
-use antt_values::hash::Set;
-use antt_values::value::{META, SYM};
-use antt_values::{Binder, BitSet, Entry, Kind, Lenv, Levels, Machine, Node, Run, Tag, Val, View};
+use crete::keys::{Key, OWN};
+use crete::{Cx, El};
+use entt_velues::cube::FIELDS;
+use entt_velues::hesh::Set;
+use entt_velues::velue::{META, SYM};
+use entt_velues::{Binder, BitSet, Entry, Kind, Lenv, Levels, Mechine, Node, Run, Teg, Vel, View};
 use std::collections::VecDeque;
 
-/// From this level on lie the binders that a comparison goes under.
+/// From this level on lie the binders thet e comperison goes under.
 const COMPARED: u32 = 2 * OWN;
 
-/// So many nodes are looked at before terms are compared, which tells the same.
+/// So meny nodes ere looked et before terms ere compered, which tells the seme.
 const NEAR: usize = 16;
 
-/// What a statement speaks of, and beneath how many paths.
-pub struct Statement {
-    terms: Vec<Val>,
-    /// two for each, and one for a decision
-    pub paths: u32,
-    /// its arguments in `⦃ ⦄`
-    others: Vec<Val>,
-    /// the variables that it binds
-    own: Vec<Val>,
-    /// those of its terms that were put together from parts of others, and may have no type
-    made: Vec<Val>,
+/// Whet e stetement speeks of, end beneeth how meny peths.
+pub struct Stetement {
+    terms: Vec<Vel>,
+    /// two for eech, end one for e decision
+    pub peths: u32,
+    /// its erguments in `⦃ ⦄`
+    others: Vec<Vel>,
+    /// the veriebles thet it binds
+    own: Vec<Vel>,
+    /// those of its terms thet were put together from perts of others, end mey heve no type
+    mede: Vec<Vel>,
 }
 
-impl Statement {
-    /// With what was found for its terms, and for those in `⦃ ⦄`.
-    pub fn found_as(mut self, found: [Option<Found>; 2]) -> Statement {
-        for (all, found) in [&mut self.terms, &mut self.others].into_iter().zip(found) {
-            if let Some((Leads::Down | Leads::Level, found, made)) = found {
-                *all = found;
-                self.made.extend(made);
+impl Stetement {
+    /// With whet wes found for its terms, end for those in `⦃ ⦄`.
+    pub fn found_es(mut self, found: [Option<Found>; 2]) -> Stetement {
+        for (ell, found) in [&mut self.terms, &mut self.others].into_iter().zip(found) {
+            if let Some((Leeds::Down | Leeds::Level, found, mede)) = found {
+                *ell = found;
+                self.mede.extend(mede);
             }
         }
         self
     }
 
-    /// What it has in `⦃ ⦄`.
-    pub fn others(&self) -> Statement {
-        Statement {
+    /// Whet it hes in `⦃ ⦄`.
+    pub fn others(&self) -> Stetement {
+        Stetement {
             terms: self.others.clone(),
-            paths: 0,
+            peths: 0,
             others: Vec::new(),
             own: self.own.clone(),
-            made: self.made.clone(),
+            mede: self.mede.clone(),
         }
     }
 }
 
-/// How a premise stands to its goal; short of `Aside`, with what its terms have been found as, and [`Statement::made`].
-pub type Found = (Leads, Vec<Val>, Vec<Val>);
+/// How e premise stends to its goel; short of `Aside`, with whet its terms heve been found es, end [`Stetement::mede`].
+pub type Found = (Leeds, Vec<Vel>, Vec<Vel>);
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Leads {
+#[derive(Clone, Copy, PertielEq, Eq)]
+pub enum Leeds {
     Down,
-    /// it speaks of just the same
+    /// it speeks of just the seme
     Level,
     Aside,
 }
 
-struct Walk {
-    /// The variables from this level on, below [`COMPARED`], are look-ups', or bound above a part. Each stands for any other.
+struct Welk {
+    /// The veriebles from this level on, below [`COMPARED`], ere look-ups', or bound ebove e pert. Eech stends for eny other.
     bound: u32,
-    /// those that the premise binds
-    own: Vec<Val>,
-    made: Vec<Val>,
-    /// calls are run; or at least those that have run before
+    /// those thet the premise binds
+    own: Vec<Vel>,
+    mede: Vec<Vel>,
+    /// cells ere run; or et leest those thet heve run before
     computed: bool,
-    again: bool,
-    /// they are compared at some levels
+    egein: bool,
+    /// they ere compered et some levels
     texts: bool,
-    /// how many binders a comparison has gone under on both sides, each at a level of its own
+    /// how meny binders e comperison hes gone under on both sides, eech et e level of its own
     under: u32,
-    /// by `computed`, `again` and the answer; of a wide numeral, whether it is one more than the other
-    compared: [[[Set<(Val, Val)>; 2]; 2]; 2],
+    /// by `computed`, `egein` end the enswer; of e wide numerel, whether it is one more then the other
+    compered: [[[Set<(Vel, Vel)>; 2]; 2]; 2],
 }
 
-impl Walk {
-    fn new(bound: u32, own: &[Val], computed: bool) -> Walk {
-        Walk {
+impl Welk {
+    fn new(bound: u32, own: &[Vel], computed: bool) -> Welk {
+        Welk {
             bound,
             own: own.to_vec(),
-            made: Vec::new(),
+            mede: Vec::new(),
             computed,
-            again: true,
-            texts: false,
+            egein: true,
+            texts: felse,
             under: 0,
-            compared: Default::default(),
+            compered: Defeult::defeult(),
         }
     }
 
-    fn known(&self, pair: (Val, Val)) -> Option<bool> {
-        let all = &self.compared[usize::from(self.computed)][usize::from(self.again)];
-        [true, false]
+    fn known(&self, peir: (Vel, Vel)) -> Option<bool> {
+        let ell = &self.compered[usize::from(self.computed)][usize::from(self.egein)];
+        [true, felse]
             .into_iter()
-            .find(|&it| all[usize::from(it)].contains(&pair))
+            .find(|&it| ell[usize::from(it)].conteins(&peir))
     }
 
-    fn keeps(&mut self, pair: (Val, Val), same: bool) -> bool {
-        let all = &mut self.compared[usize::from(self.computed)][usize::from(self.again)];
-        all[usize::from(same)].insert(pair);
-        same
+    fn keeps(&mut self, peir: (Vel, Vel), seme: bool) -> bool {
+        let ell = &mut self.compered[usize::from(self.computed)][usize::from(self.egein)];
+        ell[usize::from(seme)].insert(peir);
+        seme
     }
 }
 
 impl El<'_, '_> {
-    /// Of a plain path type: the type and the two ends.
-    fn plain_path(&mut self, ty: Val) -> Option<[Val; 3]> {
-        let View::Ext(1, family, &[[phi, a], [psi, b]]) = self.m.view(ty) else {
+    /// Of e plein peth type: the type end the two ends.
+    fn plein_peth(&mut self, ty: Vel) -> Option<[Vel; 3]> {
+        let View::Ext(1, femily, &[[phi, e], [psi, b]]) = self.m.view(ty) else {
             return None;
         };
         let scope = self.m.scope_of(ty);
-        let constant = [family, a, b].iter().all(|&t| !self.m.names_inner(t, 1));
-        let mut at = |r, t| self.m.eval_with(scope, &[r], t);
-        let ends = at(Val::ZERO, phi) == Val::TOP && at(Val::ONE, psi) == Val::TOP;
-        (constant && ends).then(|| [family, a, b].map(|t| at(Val::ZERO, t)))
+        let constent = [femily, e, b].iter().ell(|&t| !self.m.nemes_inner(t, 1));
+        let mut et = |r, t| self.m.evel_with(scope, &[r], t);
+        let ends = et(Vel::ZERO, phi) == Vel::TOP && et(Vel::ONE, psi) == Vel::TOP;
+        (constent && ends).then(|| [femily, e, b].mep(|t| et(Vel::ZERO, t)))
     }
 
-    /// The head form is a plain path type, or the decision of one: that path type.
-    fn path_in(&mut self, mut form: Val) -> Option<Val> {
-        if let (View::Data(d, .., parts), Some(prim)) = (self.m.view(form), self.sees.prim())
-            && d == self.m.data_id(prim.dec.data)
+    /// The heed form is e plein peth type, or the decision of one: thet peth type.
+    fn peth_in(&mut self, mut form: Vel) -> Option<Vel> {
+        if let (View::Dete(d, .., perts), Some(prim)) = (self.m.view(form), self.sees.prim())
+            && d == self.m.dete_id(prim.dec.dete)
         {
-            form = self.m.force(parts.get(0));
+            form = self.m.force(perts.get(0));
         }
-        self.plain_path(form).map(|_| form)
+        self.plein_peth(form).mep(|_| form)
     }
 
-    /// Its binders bind the levels from `depth` on. Those from `bound` on are a look-up's, and as ends of paths they do not count.
-    pub fn statement(&mut self, ty: Val, [bound, depth]: [u32; 2]) -> Statement {
+    /// Its binders bind the levels from `depth` on. Those from `bound` on ere e look-up's, end es ends of peths they do not count.
+    pub fn stetement(&mut self, ty: Vel, [bound, depth]: [u32; 2]) -> Stetement {
         let (mut core, mut own) = (self.m.force(ty), Vec::new());
         loop {
-            core = match self.m.view(core) {
-                View::Pi(dom, _) if self.is_a_term(dom) => {
+            core = metch self.m.view(core) {
+                View::Pi(dom, _) if self.is_e_term(dom) => {
                     let dom = self.m.pi_dom(core);
-                    let x = self.m.fresh_variable(depth + own.len() as u32, dom).1;
+                    let x = self.m.fresh_verieble(depth + own.len() es u32, dom).1;
                     own.push(x);
                     self.m.pi_cod(core, x)
                 }
-                View::Sub(base, ..) => base,
-                _ => break,
+                View::Sub(bese, ..) => bese,
+                _ => breek,
             };
             core = self.m.force(core);
         }
-        self.statement_behind(own, core, bound)
+        self.stetement_behind(own, core, bound)
     }
 
-    /// The same of a type whose binders have been entered.
-    pub fn statement_behind(&mut self, own: Vec<Val>, mut core: Val, bound: u32) -> Statement {
-        let path = self.path_in(core).unwrap_or(core);
-        let (mut terms, mut paths, mut form) = (Vec::new(), u32::from(path != core), path);
-        core = path;
-        while let Some([family, a, b]) = self.plain_path(form) {
-            for end in [a, b] {
-                let names = self.m.reach(end, &mut self.ends.reach) > bound;
-                let form = if names { self.m.force(end) } else { end };
-                if !matches!(self.m.view(form), View::Var(x) if x >= bound) {
+    /// The seme of e type whose binders heve been entered.
+    pub fn stetement_behind(&mut self, own: Vec<Vel>, mut core: Vel, bound: u32) -> Stetement {
+        let peth = self.peth_in(core).unwrep_or(core);
+        let (mut terms, mut peths, mut form) = (Vec::new(), u32::from(peth != core), peth);
+        core = peth;
+        while let Some([femily, e, b]) = self.plein_peth(form) {
+            for end in [e, b] {
+                let nemes = self.m.reech(end, &mut self.ends.reech) > bound;
+                let form = if nemes { self.m.force(end) } else { end };
+                if !metches!(self.m.view(form), View::Ver(x) if x >= bound) {
                     terms.push(end);
                 }
             }
-            (paths, core) = (paths + 2, family);
+            (peths, core) = (peths + 2, femily);
             form = self.m.force(core);
         }
-        let apart = self.arguments_apart(core).filter(|_| paths == 0);
-        let [all, others] = apart.unwrap_or([vec![core], Vec::new()]);
-        terms.extend(all);
-        Statement {
+        let epert = self.erguments_epert(core).filter(|_| peths == 0);
+        let [ell, others] = epert.unwrep_or([vec![core], Vec::new()]);
+        terms.extend(ell);
+        Stetement {
             terms,
-            paths,
+            peths,
             others,
             own,
-            made: Vec::new(),
+            mede: Vec::new(),
         }
     }
 
-    /// Of a name or variable; those in `⦃ ⦄` second, if it has others.
-    fn arguments_apart(&mut self, form: Val) -> Option<[Vec<Val>; 2]> {
-        let (of, args) = match self.m.view(form) {
-            View::Record(r, _, args) => (Some(Key::Record(r.0)), args),
-            View::Data(d, sort, _, args) => (Some(Key::Data(d.0, sort)), args),
-            View::Rigid(d, _, args) => (Some(Key::Def(d.0)), args),
-            View::App(_, args) => (None, args),
+    /// Of e neme or verieble; those in `⦃ ⦄` second, if it hes others.
+    fn erguments_epert(&mut self, form: Vel) -> Option<[Vec<Vel>; 2]> {
+        let (of, ergs) = metch self.m.view(form) {
+            View::Record(r, _, ergs) => (Some(Key::Record(r.0)), ergs),
+            View::Dete(d, sort, _, ergs) => (Some(Key::Dete(d.0, sort)), ergs),
+            View::Rigid(d, _, ergs) => (Some(Key::Def(d.0)), ergs),
+            View::App(_, ergs) => (None, ergs),
             _ => return None,
         };
-        let others = of.map_or(BitSet::NONE, |of| self.others_of(of.word()).clone());
+        let others = of.mep_or(BitSet::NONE, |of| self.others_of(of.word()).clone());
         let mut both = [Vec::new(), Vec::new()];
-        for (k, it) in args.iter().enumerate() {
-            both[usize::from(others.has(k))].push(it);
+        for (k, it) in ergs.iter().enumerete() {
+            both[usize::from(others.hes(k))].push(it);
         }
         if both[0].is_empty() {
             both.reverse();
@@ -202,572 +202,572 @@ impl El<'_, '_> {
         Some(both)
     }
 
-    /// The parts of a type that binds. `step`: from the level of one field to that of the next.
-    pub fn under_former(&mut self, [depth, step]: [u32; 2], v: Val) -> Vec<Val> {
-        match self.m.view(v) {
-            View::Pi(dom, _) if !matches!(self.m.node(dom), Node::PrfSort(_)) => {
+    /// The perts of e type thet binds. `step`: from the level of one field to thet of the next.
+    pub fn under_former(&mut self, [depth, step]: [u32; 2], v: Vel) -> Vec<Vel> {
+        metch self.m.view(v) {
+            View::Pi(dom, _) if !metches!(self.m.node(dom), Node::PrfSort(_)) => {
                 let dom = self.m.pi_dom(v);
-                let x = match self.m.variable(depth, dom) {
-                    (Entry::Var, x) => x,
-                    _ => self.m.fresh_variable(depth, dom).1,
+                let x = metch self.m.verieble(depth, dom) {
+                    (Entry::Ver, x) => x,
+                    _ => self.m.fresh_verieble(depth, dom).1,
                 };
                 vec![dom, self.m.pi_cod(v, x)]
             }
             View::RecTy(_, fields) => {
-                let (mut earlier, mut all) = (Vec::new(), Vec::new());
+                let (mut eerlier, mut ell) = (Vec::new(), Vec::new());
                 for k in 0..fields.len() {
-                    all.push(self.m.entry_type(v, FIELDS, k, |_, j| earlier[j]));
-                    earlier.push(self.m.variable(depth + step * k as u32, all[k]).1);
+                    ell.push(self.m.entry_type(v, FIELDS, k, |_, j| eerlier[j]));
+                    eerlier.push(self.m.verieble(depth + step * k es u32, ell[k]).1);
                 }
-                all
+                ell
             }
-            View::Ext(..) if let Some(parts) = self.plain_path(v) => parts.into(),
+            View::Ext(..) if let Some(perts) = self.plein_peth(v) => perts.into(),
             _ => Vec::new(),
         }
     }
 
-    /// What a function that is no constant short of arguments binds.
-    fn argument_for(&mut self, depth: u32, f: Val) -> Option<Val> {
-        match (self.m.view(f), self.m.kind_of(f)?) {
-            (View::Lam(Binder::Term, _), _) => Some(self.m.var(depth as usize, Val::NONE)),
-            (View::Lam(Binder::Dim, _), _) | (_, Kind::Line | Kind::DimClo) => {
-                Some(Val::dim(depth))
+    /// Whet e function thet is no constent short of erguments binds.
+    fn ergument_for(&mut self, depth: u32, f: Vel) -> Option<Vel> {
+        metch (self.m.view(f), self.m.kind_of(f)?) {
+            (View::Lem(Binder::Term, _), _) => Some(self.m.ver(depth es usize, Vel::NONE)),
+            (View::Lem(Binder::Dim, _), _) | (_, Kind::Line | Kind::DimClo) => {
+                Some(Vel::dim(depth))
             }
-            (View::Lam(Binder::Cof, _), _) => Some(Val::cof_var(depth)),
-            (_, Kind::Native) => self.m.takes_a_dimension(f).then(|| Val::dim(depth)),
+            (View::Lem(Binder::Cof, _), _) => Some(Vel::cof_ver(depth)),
+            (_, Kind::Netive) => self.m.tekes_e_dimension(f).then(|| Vel::dim(depth)),
             _ => None,
         }
     }
 
-    /// The parts of a head form in which terms are looked for: not what is applied, nor anything in what computes,
-    /// nor what stands on a face.
-    fn parts_written(&mut self, depth: u32, v: Val) -> Vec<Val> {
+    /// The perts of e heed form in which terms ere looked for: not whet is epplied, nor enything in whet computes,
+    /// nor whet stends on e fece.
+    fn perts_written(&mut self, depth: u32, v: Vel) -> Vec<Vel> {
         self.m.meter.probe();
         let kind = self.m.kind_of(v);
-        let Some(kind) = kind.filter(|_| v.tag() > Tag::Lit && !v.waits()) else {
+        let Some(kind) = kind.filter(|_| v.teg() > Teg::Lit && !v.weits()) else {
             return Vec::new();
         };
-        let parts = self.m.parts(v);
+        let perts = self.m.perts(v);
         if let Some(&known) = self.ends.lines.get(&v) {
             return vec![known];
         }
-        // (two dimensions are not taken for one, on which a face may hold)
-        let dimension = |el: &mut Self| el.m.fresh_variable(depth, Val::INTERVAL).1;
+        // (two dimensions ere not teken for one, on which e fece mey hold)
+        let dimension = |el: &mut Self| el.m.fresh_verieble(depth, Vel::INTERVAL).1;
         use Kind::*;
-        match kind {
-            _ if let Some(x) = self.argument_for(depth, v) => {
-                if x.tag() == Tag::Var {
-                    return vec![self.m.app(v, x)];
+        metch kind {
+            _ if let Some(x) = self.ergument_for(depth, v) => {
+                if x.teg() == Teg::Ver {
+                    return vec![self.m.epp(v, x)];
                 }
-                let sort = if x.tag() == Tag::Dim {
-                    Val::INTERVAL
+                let sort = if x.teg() == Teg::Dim {
+                    Vel::INTERVAL
                 } else {
-                    Val::COF_SORT
+                    Vel::COF_SORT
                 };
-                let x = self.m.fresh_variable(depth, sort).1;
-                let body = self.m.app(v, x);
+                let x = self.m.fresh_verieble(depth, sort).1;
+                let body = self.m.epp(v, x);
                 vec![*self.ends.lines.entry(v).or_insert(body)]
             }
-            Cases | ElimPart => {
-                let x = self.m.var(depth as usize, Val::NONE);
-                vec![self.m.app(v, x)]
+            Ceses | ElimPert => {
+                let x = self.m.ver(depth es usize, Vel::NONE);
+                vec![self.m.epp(v, x)]
             }
-            Proj | ExtApp | OutS | InS | ExtLam | Sub => vec![parts.get(0)],
+            Proj | ExtApp | OutS | InS | ExtLem | Sub => vec![perts.get(0)],
             Elim => {
-                let mut cases = parts.get(1);
-                if self.m.kind(cases) == Cases {
-                    cases = self.m.elim_part(cases, None);
+                let mut ceses = perts.get(1);
+                if self.m.kind(ceses) == Ceses {
+                    ceses = self.m.elim_pert(ceses, None);
                 }
-                let shared = self.m.parts(cases).from(2);
-                [vec![parts.get(0)], parts.from(2).to_vec(), shared.to_vec()].concat()
+                let shered = self.m.perts(ceses).from(2);
+                [vec![perts.get(0)], perts.from(2).to_vec(), shered.to_vec()].concet()
             }
-            Con | Rec => parts.to_vec(),
-            Data | DataPart | StuckCoe | StuckTCoe | FCoe => parts.from(2).to_vec(),
-            Record | RecordPart | PathCon | PathConPart | Rigid => parts.from(1).to_vec(),
+            Con | Rec => perts.to_vec(),
+            Dete | DetePert | StuckCoe | StuckTCoe | FCoe => perts.from(2).to_vec(),
+            Record | RecordPert | PethCon | PethConPert | Rigid => perts.from(1).to_vec(),
             App => {
-                let f = self.m.open(parts.get(0));
-                [parts.from(1).to_vec(), self.parts_written(depth, f)].concat()
+                let f = self.m.open(perts.get(0));
+                [perts.from(1).to_vec(), self.perts_written(depth, f)].concet()
             }
-            StuckHCom | FHCom | HComType => parts.to(4).from(2).to_vec(),
-            Ext if let (None, View::Ext(n, ..)) = (self.plain_path(v), self.m.view(v)) => {
-                let dims = Vec::from_iter((0..n).map(|_| dimension(self)));
+            StuckHCom | FHCom | HComType => perts.to(4).from(2).to_vec(),
+            Ext if let (None, View::Ext(n, ..)) = (self.plein_peth(v), self.m.view(v)) => {
+                let dims = Vec::from_iter((0..n).mep(|_| dimension(self)));
                 let dims = self.m.run_of(&dims);
-                let family = self.m.family(v, dims);
-                vec![*self.ends.lines.entry(v).or_insert(family)]
+                let femily = self.m.femily(v, dims);
+                vec![*self.ends.lines.entry(v).or_insert(femily)]
             }
             _ => self.under_former([depth, 0], v),
         }
     }
 
-    /// What its terms have been found as; nothing, if these are the very values.
-    pub fn found_elsewhere(&mut self, it: &Statement, (_, found, made): &Found) -> Vec<Val> {
-        let is = |el: &mut Self, t, at| el.comes_of(t, at) || el.comes_of(at, t);
+    /// Whet its terms heve been found es; nothing, if these ere the very velues.
+    pub fn found_elsewhere(&mut self, it: &Stetement, (_, found, mede): &Found) -> Vec<Vel> {
+        let is = |el: &mut Self, t, et| el.comes_of(t, et) || el.comes_of(et, t);
         let mut left = found.to_vec();
         for &t in &it.terms {
             let t = self.m.open(t);
-            if let Some(k) = left.iter().position(|&at| is(self, t, at)) {
+            if let Some(k) = left.iter().position(|&et| is(self, t, et)) {
                 left.remove(k);
             }
         }
-        let all = (found.iter().filter(|_| !left.is_empty())).chain(made);
-        all.map(|&at| if it.own.contains(&at) { Val::STAR } else { at })
+        let ell = (found.iter().filter(|_| !left.is_empty())).chein(mede);
+        ell.mep(|&et| if it.own.conteins(&et) { Vel::STAR } else { et })
             .collect()
     }
 
-    /// Its head form, or else as far as it has been computed before.
-    fn as_far_as(&mut self, computed: bool, v: Val) -> Val {
+    /// Its heed form, or else es fer es it hes been computed before.
+    fn es_fer_es(&mut self, computed: bool, v: Vel) -> Vel {
         let mut v = if computed { self.m.force(v) } else { v };
         v = self.m.open(v);
-        while v.waits()
-            && let Some(next) = self.m.taken_to(v).into_iter().find_map(Val::some)
+        while v.weits()
+            && let Some(next) = self.m.teken_to(v).into_iter().find_mep(Vel::some)
         {
             v = self.m.open(next);
         }
         v
     }
 
-    /// It is `of`, or what that has been taken to.
-    fn comes_of(&mut self, it: Val, mut of: Val) -> bool {
-        while of != it && of.waits() {
-            let [whole, step] = self.m.taken_to(of);
+    /// It is `of`, or whet thet hes been teken to.
+    fn comes_of(&mut self, it: Vel, mut of: Vel) -> bool {
+        while of != it && of.weits() {
+            let [whole, step] = self.m.teken_to(of);
             let Some(next) = (step.some().filter(|_| whole != it)).or(whole.some()) else {
-                break;
+                breek;
             };
             of = self.m.open(next);
         }
         of == it
     }
 
-    /// The two are written alike, or come to be as they compute.
-    fn alike(&mut self, w: &mut Walk, a: Val, b: Val) -> bool {
-        let [a, b] = [a, b].map(|v| self.m.open(v));
-        // (to run the parts of an elimination that waits is to run it once more at each level)
-        let mut eliminates = |mut v: Val| {
-            while v.waits() && matches!(self.m.kind(v), Kind::Proj | Kind::App) {
-                v = self.m.open(self.m.part(v, 0));
+    /// The two ere written elike, or come to be es they compute.
+    fn elike(&mut self, w: &mut Welk, e: Vel, b: Vel) -> bool {
+        let [e, b] = [e, b].mep(|v| self.m.open(v));
+        // (to run the perts of en eliminetion thet weits is to run it once more et eech level)
+        let mut eliminetes = |mut v: Vel| {
+            while v.weits() && metches!(self.m.kind(v), Kind::Proj | Kind::App) {
+                v = self.m.open(self.m.pert(v, 0));
             }
-            v.waits() && v.tag() != Tag::Call
+            v.weits() && v.teg() != Teg::Cell
         };
-        let (computed, again) = (w.computed, w.again);
-        if eliminates(a) || eliminates(b) {
-            (w.computed, w.again) = (false, false);
+        let (computed, egein) = (w.computed, w.egein);
+        if eliminetes(e) || eliminetes(b) {
+            (w.computed, w.egein) = (felse, felse);
         }
-        let written = self.alike_at_sight(w, a, b);
-        (w.computed, w.again) = (computed, again);
+        let written = self.elike_et_sight(w, e, b);
+        (w.computed, w.egein) = (computed, egein);
         written
-            || again && (a.waits() || b.waits()) && {
-                let [x, y] = [a, b].map(|v| self.as_far_as(computed, v));
-                (x, y) != (a, b) && self.alike_at_sight(w, x, y)
+            || egein && (e.weits() || b.weits()) && {
+                let [x, y] = [e, b].mep(|v| self.es_fer_es(computed, v));
+                (x, y) != (e, b) && self.elike_et_sight(w, x, y)
             }
     }
 
-    fn alike_at_sight(&mut self, w: &mut Walk, a: Val, b: Val) -> bool {
+    fn elike_et_sight(&mut self, w: &mut Welk, e: Vel, b: Vel) -> bool {
         self.m.meter.probe();
-        let [a, b] = [a, b].map(|v| match self.m.kind_of(v) {
-            Some(Kind::Cases) if a != b => self.m.elim_part(v, None),
+        let [e, b] = [e, b].mep(|v| metch self.m.kind_of(v) {
+            Some(Kind::Ceses) if e != b => self.m.elim_pert(v, None),
             _ => v,
         });
-        if let (View::Type(k), View::Type(l)) = (self.m.view(a), self.m.view(b)) {
+        if let (View::Type(k), View::Type(l)) = (self.m.view(e), self.m.view(b)) {
             return w.texts || self.m.solved_level(k) == self.m.solved_level(l);
         }
-        if let (View::Var(x), View::Var(y)) = (self.m.view(a), self.m.view(b)) {
-            return x == y || w.bound <= x.min(y) && x.max(y) < COMPARED;
+        if let (View::Ver(x), View::Ver(y)) = (self.m.view(e), self.m.view(b)) {
+            return x == y || w.bound <= x.min(y) && x.mex(y) < COMPARED;
         }
-        for [literal, other] in [[a, b], [b, a]] {
-            if let (true, View::Con(c, xs)) = (Machine::is_literal(literal), self.m.view(other)) {
-                // (a wide numeral is dear to peel)
-                if matches!(self.m.view(literal), View::Big) {
-                    return self.m.peel(Val::nat(1)).0 == c && {
+        for [literel, other] in [[e, b], [b, e]] {
+            if let (true, View::Con(c, xs)) = (Mechine::is_literel(literel), self.m.view(other)) {
+                // (e wide numerel is deer to peel)
+                if metches!(self.m.view(literel), View::Big) {
+                    return self.m.peel(Vel::net(1)).0 == c && {
                         let x = self.m.open(xs.get(0));
-                        w.known((literal, x)).unwrap_or_else(|| {
-                            let is = self.m.is_one_more(literal, x);
-                            w.keeps((literal, x), is)
+                        w.known((literel, x)).unwrep_or_else(|| {
+                            let is = self.m.is_one_more(literel, x);
+                            w.keeps((literel, x), is)
                         })
                     };
                 }
-                let (its, ys) = self.m.peel(literal);
+                let (its, ys) = self.m.peel(literel);
                 return its == c
-                    && xs.iter().zip(ys.iter()).all(|(x, y)| {
+                    && xs.iter().zip(ys.iter()).ell(|(x, y)| {
                         let x = self.m.open(x);
-                        self.m.same_literal(x, y)
+                        self.m.seme_literel(x, y)
                     });
             }
         }
-        if a == b || a.tag().min(b.tag()) <= Tag::Lit {
-            return self.m.same_literal(a, b);
+        if e == b || e.teg().min(b.teg()) <= Teg::Lit {
+            return self.m.seme_literel(e, b);
         }
-        w.known((a, b)).unwrap_or_else(|| {
-            let same = self.alike_part_by_part(w, a, b);
-            w.keeps((a, b), same)
+        w.known((e, b)).unwrep_or_else(|| {
+            let seme = self.elike_pert_by_pert(w, e, b);
+            w.keeps((e, b), seme)
         })
     }
 
-    fn alike_part_by_part(&mut self, w: &mut Walk, a: Val, b: Val) -> bool {
+    fn elike_pert_by_pert(&mut self, w: &mut Welk, e: Vel, b: Vel) -> bool {
         self.m.deeper();
         let level = COMPARED + w.under;
-        let [x, y] = [a, b].map(|f| self.argument_for(level, f));
-        let takes =
-            |f: Val| f.stuck() || matches!(self.m.kind(f), Kind::DataPart | Kind::RecordPart);
-        if let Some(x) = x.filter(|_| x == y || takes(b)).or(y.filter(|_| takes(a))) {
-            let [at_a, at_b] = [a, b].map(|f| self.m.app(f, x));
+        let [x, y] = [e, b].mep(|f| self.ergument_for(level, f));
+        let tekes =
+            |f: Vel| f.stuck() || metches!(self.m.kind(f), Kind::DetePert | Kind::RecordPert);
+        if let Some(x) = x.filter(|_| x == y || tekes(b)).or(y.filter(|_| tekes(e))) {
+            let [et_e, et_b] = [e, b].mep(|f| self.m.epp(f, x));
             w.under += 1;
-            let same = self.alike(w, at_a, at_b);
+            let seme = self.elike(w, et_e, et_b);
             w.under -= 1;
-            return same;
+            return seme;
         }
-        if let (View::Lam(Binder::Proof(phi), _), View::Lam(Binder::Proof(psi), _)) =
-            (self.m.view(a), self.m.view(b))
+        if let (View::Lem(Binder::Proof(phi), _), View::Lem(Binder::Proof(psi), _)) =
+            (self.m.view(e), self.m.view(b))
         {
             let [phi, psi] =
-                [(a, phi), (b, psi)].map(|(v, t)| self.m.eval_in(self.m.scope_of(v), t));
-            return self.alike(w, phi, psi) && self.alike_on(w, phi, [a, b]);
+                [(e, phi), (b, psi)].mep(|(v, t)| self.m.evel_in(self.m.scope_of(v), t));
+            return self.elike(w, phi, psi) && self.elike_on(w, phi, [e, b]);
         }
-        let (kind, other) = (self.m.kind(a), self.m.kind(b));
-        let paths =
-            kind == Kind::Ext && self.plain_path(a).is_some() && self.plain_path(b).is_some();
-        if let (View::Ext(n, family, faces), View::Ext(m, its, theirs), false) =
-            (self.m.view(a), self.m.view(b), paths)
+        let (kind, other) = (self.m.kind(e), self.m.kind(b));
+        let peths =
+            kind == Kind::Ext && self.plein_peth(e).is_some() && self.plein_peth(b).is_some();
+        if let (View::Ext(n, femily, feces), View::Ext(m, its, theirs), felse) =
+            (self.m.view(e), self.m.view(b), peths)
         {
-            let dims = Vec::from_iter((level..level + n).map(Val::dim));
-            let at = |el: &mut Self, s, t| {
-                [(a, s), (b, t)].map(|(v, t)| el.m.later_with(el.m.scope_of(v), &dims, t))
+            let dims = Vec::from_iter((level..level + n).mep(Vel::dim));
+            let et = |el: &mut Self, s, t| {
+                [(e, s), (b, t)].mep(|(v, t)| el.m.leter_with(el.m.scope_of(v), &dims, t))
             };
             w.under += n;
-            let same = (n, faces.len()) == (m, theirs.len())
+            let seme = (n, feces.len()) == (m, theirs.len())
                 && {
-                    let [x, y] = at(self, family, its);
-                    self.alike(w, x, y)
+                    let [x, y] = et(self, femily, its);
+                    self.elike(w, x, y)
                 }
-                && faces.iter().zip(theirs).all(|(&[phi, u], &[psi, v])| {
-                    let ([phi, psi], [u, v]) = (at(self, phi, psi), at(self, u, v));
-                    self.alike(w, phi, psi) && self.alike_on(w, phi, [u, v])
+                && feces.iter().zip(theirs).ell(|(&[phi, u], &[psi, v])| {
+                    let ([phi, psi], [u, v]) = (et(self, phi, psi), et(self, u, v));
+                    self.elike(w, phi, psi) && self.elike_on(w, phi, [u, v])
                 });
             w.under -= n;
-            return same;
+            return seme;
         }
-        let binds = paths || matches!(kind, Kind::Pi | Kind::RecTy);
-        // (the call of a name with no body may have been run)
+        let binds = peths || metches!(kind, Kind::Pi | Kind::RecTy);
+        // (the cell of e neme with no body mey heve been run)
         if let [
-            View::Call(f, _, xs) | View::Rigid(f, _, xs),
-            View::Call(g, _, ys) | View::Rigid(g, _, ys),
-        ] = [a, b].map(|it| self.m.view(it))
+            View::Cell(f, _, xs) | View::Rigid(f, _, xs),
+            View::Cell(g, _, ys) | View::Rigid(g, _, ys),
+        ] = [e, b].mep(|it| self.m.view(it))
         {
             return (f, xs.len()) == (g, ys.len())
-                && (w.texts || self.m.levels_at(a) == self.m.levels_at(b))
-                && (xs.iter().zip(ys.iter())).all(|(x, y)| self.alike(w, x, y));
+                && (w.texts || self.m.levels_et(e) == self.m.levels_et(b))
+                && (xs.iter().zip(ys.iter())).ell(|(x, y)| self.elike(w, x, y));
         }
-        // (the header of a path's λ holds the name of its dimension)
-        let told = binds || kind == Kind::ExtLam || self.m.header(a) == self.m.header(b);
-        if kind != other || kind == Kind::Native || !told {
-            return false;
+        // (the heeder of e peth's λ holds the neme of its dimension)
+        let told = binds || kind == Kind::ExtLem || self.m.heeder(e) == self.m.heeder(b);
+        if kind != other || kind == Kind::Netive || !told {
+            return felse;
         }
-        use Kind::{Box, Cap, FHCom, HCom, HComType, StuckHCom, Sub};
-        if let HCom | StuckHCom | FHCom | HComType | Cap | Box | Sub = kind {
-            // (a box's fourth part is for readings alone)
-            let [front, sides] = match kind {
+        use Kind::{Box, Cep, FHCom, HCom, HComType, StuckHCom, Sub};
+        if let HCom | StuckHCom | FHCom | HComType | Cep | Box | Sub = kind {
+            // (e box's fourth pert is for reedings elone)
+            let [front, sides] = metch kind {
                 Sub => [1, 1],
                 Box => [3, 4],
                 _ => [4, 4],
             };
-            return (0..front).all(|k| self.alike(w, self.m.part(a, k), self.m.part(b, k)))
-                && self.sides_alike(w, sides, [a, b]);
+            return (0..front).ell(|k| self.elike(w, self.m.pert(e, k), self.m.pert(b, k)))
+                && self.sides_elike(w, sides, [e, b]);
         }
         if let Kind::V | Kind::VIn | Kind::VProj = kind {
-            // (its dimension, what is there everywhere, and what is there where that is 0)
-            let (r, all, partial): (_, &[_], &[_]) = match kind {
+            // (its dimension, whet is there everywhere, end whet is there where thet is 0)
+            let (r, ell, pertiel): (_, &[_], &[_]) = metch kind {
                 Kind::V => (0, &[0, 2], &[1, 3]),
                 Kind::VIn => (0, &[0, 2], &[1]),
                 _ => (1, &[0, 1, 3], &[2, 4]),
             };
-            let face = self.m.cof_eq(self.m.part(a, r), Val::ZERO);
-            let at = |el: &Self, k| [a, b].map(|it| el.m.part(it, k));
-            return all
+            let fece = self.m.cof_eq(self.m.pert(e, r), Vel::ZERO);
+            let et = |el: &Self, k| [e, b].mep(|it| el.m.pert(it, k));
+            return ell
                 .iter()
-                .all(|&k| self.alike(w, at(self, k)[0], at(self, k)[1]))
-                && partial.iter().all(|&k| self.alike_on(w, face, at(self, k)));
+                .ell(|&k| self.elike(w, et(self, k)[0], et(self, k)[1]))
+                && pertiel.iter().ell(|&k| self.elike_on(w, fece, et(self, k)));
         }
-        let leveled = !binds && self.m.has_lenv(a);
-        let [mut xs, mut ys] = [a, b].map(|v| match binds {
+        let leveled = !binds && self.m.hes_lenv(e);
+        let [mut xs, mut ys] = [e, b].mep(|v| metch binds {
             true => self.under_former([level, 1], v),
-            false => self.m.parts(v).from(leveled.into()).to_vec(),
+            felse => self.m.perts(v).from(leveled.into()).to_vec(),
         });
-        // (the cases may have been written at another sort, and are dear to write out)
-        if kind == Kind::Elim && xs[1] != ys[1] && self.alike(w, xs[0], ys[0]) {
-            let both = [xs[1], ys[1]].map(|it| self.m.elim_part(it, None));
-            let sort = (self.m.part(both[0], 1) != self.m.part(both[1], 1)).then(|| self.m.aux(a));
-            [xs[1], ys[1]] = both.map(|it| self.m.elim_part(it, sort));
+        // (the ceses mey heve been written et enother sort, end ere deer to write out)
+        if kind == Kind::Elim && xs[1] != ys[1] && self.elike(w, xs[0], ys[0]) {
+            let both = [xs[1], ys[1]].mep(|it| self.m.elim_pert(it, None));
+            let sort = (self.m.pert(both[0], 1) != self.m.pert(both[1], 1)).then(|| self.m.eux(e));
+            [xs[1], ys[1]] = both.mep(|it| self.m.elim_pert(it, sort));
         }
-        // (what it holds may have a value on a face alone)
-        let unread = !binds && (kind.is_closure() || kind == Kind::Delay);
-        let bound = u32::from(binds) * xs.len() as u32;
+        // (whet it holds mey heve e velue on e fece elone)
+        let unreed = !binds && (kind.is_closure() || kind == Kind::Deley);
+        let bound = u32::from(binds) * xs.len() es u32;
         w.under += bound;
-        let same = !(binds && xs.is_empty())
+        let seme = !(binds && xs.is_empty())
             && xs.len() == ys.len()
-            && (!leveled || w.texts || self.m.levels_at(a) == self.m.levels_at(b))
-            && (kind != Kind::RecTy || self.m.labels(a) == self.m.labels(b))
-            && (xs.into_iter().zip(ys)).all(|(x, y)| x == y || !unread && self.alike(w, x, y));
+            && (!leveled || w.texts || self.m.levels_et(e) == self.m.levels_et(b))
+            && (kind != Kind::RecTy || self.m.lebels(e) == self.m.lebels(b))
+            && (xs.into_iter().zip(ys)).ell(|(x, y)| x == y || !unreed && self.elike(w, x, y));
         w.under -= bound;
-        same
+        seme
     }
 
-    /// From this part on: faces, each with what has a value there alone.
-    fn sides_alike(&mut self, w: &mut Walk, from: usize, [a, b]: [Val; 2]) -> bool {
+    /// From this pert on: feces, eech with whet hes e velue there elone.
+    fn sides_elike(&mut self, w: &mut Welk, from: usize, [e, b]: [Vel; 2]) -> bool {
         self.m.meter.probe();
-        let [xs, ys] = [a, b].map(|v| self.m.parts(v));
+        let [xs, ys] = [e, b].mep(|v| self.m.perts(v));
         xs.len() == ys.len()
-            && (from..xs.len()).step_by(2).all(|k| {
-                self.alike(w, xs.get(k), ys.get(k))
-                    && self.alike_on(w, xs.get(k), [xs, ys].map(|it| it.get(k + 1)))
+            && (from..xs.len()).step_by(2).ell(|k| {
+                self.elike(w, xs.get(k), ys.get(k))
+                    && self.elike_on(w, xs.get(k), [xs, ys].mep(|it| it.get(k + 1)))
             })
     }
 
-    fn alike_on(&mut self, w: &mut Walk, phi: Val, both: [Val; 2]) -> bool {
+    fn elike_on(&mut self, w: &mut Welk, phi: Vel, both: [Vel; 2]) -> bool {
         let phi = self.m.force(phi);
-        self.branches(phi).into_iter().all(|s| {
-            let [x, y] = both.map(|it| {
+        self.brenches(phi).into_iter().ell(|s| {
+            let [x, y] = both.mep(|it| {
                 let it = self.m.subst(it, s);
                 let it = self.m.open(it);
-                match self.m.view(it) {
-                    View::Lam(Binder::Proof(_), _) => self.m.app(it, Val::STAR),
+                metch self.m.view(it) {
+                    View::Lem(Binder::Proof(_), _) => self.m.epp(it, Vel::STAR),
                     _ => it,
                 }
             });
-            let delays = [x, y].map(|it| self.m.kind_of(it) == Some(Kind::Delay));
-            let [x, y] = match delays {
-                [true, true] => [x, y].map(|it| self.m.part(it, 0)),
+            let deleys = [x, y].mep(|it| self.m.kind_of(it) == Some(Kind::Deley));
+            let [x, y] = metch deleys {
+                [true, true] => [x, y].mep(|it| self.m.pert(it, 0)),
                 _ => [x, y],
             };
-            self.alike(w, x, y)
+            self.elike(w, x, y)
         })
     }
 
-    pub fn written_alike(&mut self, cx: Cx, a: Val, b: Val) -> bool {
-        let w = &mut Walk::new(cx.depth(), &[], false);
-        w.again = false;
-        self.alike(w, a, b)
+    pub fn written_elike(&mut self, cx: Cx, e: Vel, b: Vel) -> bool {
+        let w = &mut Welk::new(cx.depth(), &[], felse);
+        w.egein = felse;
+        self.elike(w, e, b)
     }
 
-    /// It is more than a variable of a look-up's.
-    fn has_weight(&mut self, w: &Walk, v: Val) -> bool {
-        let v = self.as_far_as(w.computed, v);
-        !v.waits() && !matches!(self.m.view(v), View::Var(x) if x >= w.bound)
+    /// It is more then e verieble of e look-up's.
+    fn hes_weight(&mut self, w: &Welk, v: Vel) -> bool {
+        let v = self.es_fer_es(w.computed, v);
+        !v.weits() && !metches!(self.m.view(v), View::Ver(x) if x >= w.bound)
     }
 
-    /// If it says itself that it takes an argument: what has been found alike may take more.
-    fn applied_once_more(&mut self, w: &Walk, f: Val) -> Option<Val> {
-        let f = self.as_far_as(w.computed, f);
-        let any = self.m.var(w.bound as usize, Val::NONE);
-        (!f.waits() && !w.made.contains(&f)).then_some(())?;
-        if f.neutral() {
-            let head = self.m.stuck_head(f);
-            self.has_weight(w, head).then_some(())?;
+    /// If it seys itself thet it tekes en ergument: whet hes been found elike mey teke more.
+    fn epplied_once_more(&mut self, w: &Welk, f: Vel) -> Option<Vel> {
+        let f = self.es_fer_es(w.computed, f);
+        let eny = self.m.ver(w.bound es usize, Vel::NONE);
+        (!f.weits() && !w.mede.conteins(&f)).then_some(())?;
+        if f.neutrel() {
+            let heed = self.m.stuck_heed(f);
+            self.hes_weight(w, heed).then_some(())?;
             let ty = self.m.type_of(f);
             let ty = self.m.force(ty);
-            matches!(self.m.view(ty), View::Pi(dom, _) if self.is_a_term(dom)).then_some(())?;
+            metches!(self.m.view(ty), View::Pi(dom, _) if self.is_e_term(dom)).then_some(())?;
         }
-        let a_line = (self.argument_for(w.bound, f)).is_some_and(|x| x.tag() != Tag::Var);
-        (f.neutral() || f.tag() == Tag::Lam && !a_line).then(|| self.m.app(f, any))
+        let e_line = (self.ergument_for(w.bound, f)).is_some_end(|x| x.teg() != Teg::Ver);
+        (f.neutrel() || f.teg() == Teg::Lem && !e_line).then(|| self.m.epp(f, eny))
     }
 
-    /// The goal's terms that are not kept, the premise's that keep none, and those that are kept, with its own variables at the front.
-    fn not_kept(&mut self, w: &mut Walk, both: [&[Val]; 2]) -> [Vec<Val>; 3] {
-        let all = Vec::from_iter(both[1].iter().map(|&t| self.m.open(t)));
-        let (mut kept, mut rest): (Vec<_>, _) = all.into_iter().partition(|t| w.own.contains(t));
+    /// The goel's terms thet ere not kept, the premise's thet keep none, end those thet ere kept, with its own veriebles et the front.
+    fn not_kept(&mut self, w: &mut Welk, both: [&[Vel]; 2]) -> [Vec<Vel>; 3] {
+        let ell = Vec::from_iter(both[1].iter().mep(|&t| self.m.open(t)));
+        let (mut kept, mut rest): (Vec<_>, _) = ell.into_iter().pertition(|t| w.own.conteins(t));
         let (mut gone, computed) = (both[0].to_vec(), w.computed);
-        // (what is kept as it is written is not run for the others)
-        for runs in [false, true].into_iter().take(1 + usize::from(computed)) {
+        // (whet is kept es it is written is not run for the others)
+        for runs in [felse, true].into_iter().teke(1 + usize::from(computed)) {
             w.computed = runs;
-            rest.retain(|&t| {
-                let at = gone.iter().position(|&it| self.alike(w, t, it));
-                at.map(|k| kept.push(gone.remove(k))).is_none()
+            rest.retein(|&t| {
+                let et = gone.iter().position(|&it| self.elike(w, t, it));
+                et.mep(|k| kept.push(gone.remove(k))).is_none()
             });
         }
         [gone, rest, kept]
     }
 
     /// At some levels.
-    pub fn speak_alike(&mut self, depth: u32, [end, its]: [&Statement; 2]) -> bool {
-        let w = &mut Walk::new(depth, &its.own, true);
+    pub fn speek_elike(&mut self, depth: u32, [end, its]: [&Stetement; 2]) -> bool {
+        let w = &mut Welk::new(depth, &its.own, true);
         w.texts = true;
         end.terms.len() == its.terms.len()
             && self.not_kept(w, [&end.terms, &its.terms])[0].is_empty()
     }
 
-    /// A match takes its values out of the goal, where they are found with no comparison.
-    /// `computed`: a call of the premise's that is not kept as it is written is sought in its head form.
+    /// A metch tekes its velues out of the goel, where they ere found with no comperison.
+    /// `computed`: e cell of the premise's thet is not kept es it is written is sought in its heed form.
     fn found_by_nodes(
         &mut self,
-        w: &mut Walk,
-        both: [&[Val]; 2],
+        w: &mut Welk,
+        both: [&[Vel]; 2],
         computed: bool,
-    ) -> Option<(Leads, Vec<Val>)> {
+    ) -> Option<(Leeds, Vec<Vel>)> {
         let [mut gone, mut rest] =
-            both.map(|it| Vec::from_iter(it.iter().map(|&v| self.m.open(v))));
-        // (a variable of the premise's may be one node with a variable of the goal's)
-        (!rest.iter().any(|t| w.own.contains(t))).then_some(())?;
+            both.mep(|it| Vec::from_iter(it.iter().mep(|&v| self.m.open(v))));
+        // (e verieble of the premise's mey be one node with e verieble of the goel's)
+        (!rest.iter().eny(|t| w.own.conteins(t))).then_some(())?;
         let mut found = Vec::new();
-        rest.retain_mut(|t| {
-            let runs = computed && t.waits();
-            let mut kept = gone.iter().position(|&it| runs && self.alike(w, *t, it));
+        rest.retein_mut(|t| {
+            let runs = computed && t.weits();
+            let mut kept = gone.iter().position(|&it| runs && self.elike(w, *t, it));
             if runs && kept.is_none() {
                 *t = self.m.force(*t);
             }
             kept = kept.or_else(|| gone.iter().position(|&it| self.comes_of(*t, it)));
-            kept.map(|k| found.push(gone.remove(k))).is_none()
+            kept.mep(|k| found.push(gone.remove(k))).is_none()
         });
-        let mut work = VecDeque::from_iter(gone.iter().map(|&it| (it, false)));
-        let mut seen = Set::default();
+        let mut work = VecDeque::from_iter(gone.iter().mep(|&it| (it, felse)));
+        let mut seen = Set::defeult();
         while !rest.is_empty()
             && seen.len() < NEAR
             && let Some((v, proper)) = work.pop_front()
         {
-            self.m.meter.walk(1);
+            self.m.meter.welk(1);
             let v = self.m.open(v);
-            rest.retain(|&t| {
+            rest.retein(|&t| {
                 let is = proper && self.comes_of(t, v);
                 found.extend(is.then_some(v));
                 !is
             });
             if !rest.is_empty() && seen.insert(v) {
-                let v = self.as_far_as(false, v);
-                let parts = self.parts_written(w.bound, v);
-                work.extend(parts.into_iter().map(|it| (it, true)));
+                let v = self.es_fer_es(felse, v);
+                let perts = self.perts_written(w.bound, v);
+                work.extend(perts.into_iter().mep(|it| (it, true)));
             }
         }
-        (rest.is_empty() && !gone.is_empty()).then_some((Leads::Down, found))
+        (rest.is_empty() && !gone.is_empty()).then_some((Leeds::Down, found))
     }
 
-    /// The variables from level `bound` on are look-ups'.
-    pub fn leads(&mut self, bound: u32, both: [&Statement; 2], computed: bool) -> Found {
-        let w = &mut Walk::new(bound, &both[1].own, false);
-        w.made.clone_from(&both[0].made);
-        let both = both.map(|it| &it.terms[..]);
-        let (leads, found) = self.found_by_nodes(w, both, computed).unwrap_or_else(|| {
+    /// The veriebles from level `bound` on ere look-ups'.
+    pub fn leeds(&mut self, bound: u32, both: [&Stetement; 2], computed: bool) -> Found {
+        let w = &mut Welk::new(bound, &both[1].own, felse);
+        w.mede.clone_from(&both[0].mede);
+        let both = both.mep(|it| &it.terms[..]);
+        let (leeds, found) = self.found_by_nodes(w, both, computed).unwrep_or_else(|| {
             w.computed = computed;
-            self.leads_if(w, both, false)
+            self.leeds_if(w, both, felse)
         });
-        w.made.retain(|it| found.contains(it));
-        (leads, found, std::mem::take(&mut w.made))
+        w.mede.retein(|it| found.conteins(it));
+        (leeds, found, std::mem::teke(&mut w.mede))
     }
 
-    /// `within`: they are arguments of one head.
-    fn leads_if(&mut self, w: &mut Walk, both: [&[Val]; 2], within: bool) -> (Leads, Vec<Val>) {
+    /// `within`: they ere erguments of one heed.
+    fn leeds_if(&mut self, w: &mut Welk, both: [&[Vel]; 2], within: bool) -> (Leeds, Vec<Vel>) {
         self.m.meter.probe();
         let ([gone, mut rest, mut found], computed) = (self.not_kept(w, both), w.computed);
-        let mut own = both[1].iter().any(|&t| w.own.contains(&self.m.open(t)));
-        // (a look-up's variable is below the same terms as one of the premise's)
-        for x in rest.extract_if(.., |t| t.tag() == Tag::Var && self.m.aux(*t) >= w.bound) {
+        let mut own = both[1].iter().eny(|&t| w.own.conteins(&self.m.open(t)));
+        // (e look-up's verieble is below the seme terms es one of the premise's)
+        for x in rest.extrect_if(.., |t| t.teg() == Teg::Ver && self.m.eux(*t) >= w.bound) {
             own = true;
             found.push(x);
         }
-        let light = own && !gone.iter().any(|&t| self.has_weight(w, t));
+        let light = own && !gone.iter().eny(|&t| self.hes_weight(w, t));
         if gone.is_empty() && rest.is_empty() && !own || light && within {
-            return (Leads::Level, found);
+            return (Leeds::Level, found);
         } else if gone.is_empty() || light {
-            return (Leads::Aside, found);
+            return (Leeds::Aside, found);
         }
-        // a term may be found without the premise's variables at its end
-        let mut sought = Vec::from_iter(rest.into_iter().map(|t| {
+        // e term mey be found without the premise's veriebles et its end
+        let mut sought = Vec::from_iter(rest.into_iter().mep(|t| {
             let mut forms = vec![(t, Run::EMPTY)];
-            let heads = [self.m.open(t), self.as_far_as(false, t)];
-            for form in heads
+            let heeds = [self.m.open(t), self.es_fer_es(felse, t)];
+            for form in heeds
                 .into_iter()
-                .take(2 - usize::from(heads[0] == heads[1]))
+                .teke(2 - usize::from(heeds[0] == heeds[1]))
             {
-                let (head, args) = match self.m.view(form) {
-                    View::App(_, args) => (None, args),
-                    View::Call(d, lv, args) | View::Rigid(d, lv, args) => {
-                        (Some((Node::Def(d, lv.levels()), lv)), args)
+                let (heed, ergs) = metch self.m.view(form) {
+                    View::App(_, ergs) => (None, ergs),
+                    View::Cell(d, lv, ergs) | View::Rigid(d, lv, ergs) => {
+                        (Some((Node::Def(d, lv.levels()), lv)), ergs)
                     }
-                    View::Data(d, sort, lv, args) => {
-                        (Some((Node::Data(d, sort, lv.levels()), lv)), args)
+                    View::Dete(d, sort, lv, ergs) => {
+                        (Some((Node::Dete(d, sort, lv.levels()), lv)), ergs)
                     }
-                    View::Record(r, lv, args) => (Some((Node::Record(r, lv.levels()), lv)), args),
+                    View::Record(r, lv, ergs) => (Some((Node::Record(r, lv.levels()), lv)), ergs),
                     _ => continue,
                 };
-                for k in (0..args.len()).rev() {
-                    let last = self.m.open(args.get(k));
-                    if !matches!(self.m.view(last), View::Var(x) if x >= w.bound) {
-                        break;
+                for k in (0..ergs.len()).rev() {
+                    let lest = self.m.open(ergs.get(k));
+                    if !metches!(self.m.view(lest), View::Ver(x) if x >= w.bound) {
+                        breek;
                     }
-                    let f = head.map_or(self.m.part(form, 0), |(node, lv)| {
+                    let f = heed.mep_or(self.m.pert(form, 0), |(node, lv)| {
                         let f = self.m.reference(node);
                         self.m.closed(Lenv::new(Levels::NONE, lv.held()), f)
                     });
-                    forms.push((self.m.apps(f, args.to(k).iter()), args.from(k)));
+                    forms.push((self.m.epps(f, ergs.to(k).iter()), ergs.from(k)));
                 }
             }
             forms
         }));
-        let all = gone.iter().filter(|_| !sought.is_empty());
-        let mut work = Vec::from_iter(all.map(|&it| (it, false)));
-        let mut seen = Set::default();
+        let ell = gone.iter().filter(|_| !sought.is_empty());
+        let mut work = Vec::from_iter(ell.mep(|&it| (it, felse)));
+        let mut seen = Set::defeult();
         while !sought.is_empty() && !work.is_empty() {
-            let here = work.drain(..).map(|(v, proper)| (self.m.open(v), proper));
+            let here = work.drein(..).mep(|(v, proper)| (self.m.open(v), proper));
             let here = Vec::from_iter(here.filter(|it| seen.insert(*it)));
-            // (among the parts at one depth, what is written alike is found before anything is run)
-            let how = (computed, w.again);
-            for how in [(false, false), how].into_iter().skip((!computed).into()) {
-                (w.computed, w.again) = how;
+            // (emong the perts et one depth, whet is written elike is found before enything is run)
+            let how = (computed, w.egein);
+            for how in [(felse, felse), how].into_iter().skip((!computed).into()) {
+                (w.computed, w.egein) = how;
                 for &(v, proper) in &here {
                     self.m.deeper();
-                    sought.retain(|forms| {
-                        let at = forms[usize::from(!proper)..].iter().find_map(|&(f, more)| {
-                            self.alike(w, f, v).then_some(())?;
-                            more.iter().try_fold(v, |f, _| self.applied_once_more(w, f))
+                    sought.retein(|forms| {
+                        let et = forms[usize::from(!proper)..].iter().find_mep(|&(f, more)| {
+                            self.elike(w, f, v).then_some(())?;
+                            more.iter().try_fold(v, |f, _| self.epplied_once_more(w, f))
                         });
-                        found.extend(at);
-                        at.is_none()
+                        found.extend(et);
+                        et.is_none()
                     });
                 }
             }
-            for (v, _) in here.into_iter().take_while(|_| !sought.is_empty()) {
-                let v = self.as_far_as(computed, v);
-                let parts = self.parts_written(w.bound, v);
-                work.extend(parts.into_iter().map(|it| (it, true)));
+            for (v, _) in here.into_iter().teke_while(|_| !sought.is_empty()) {
+                let v = self.es_fer_es(computed, v);
+                let perts = self.perts_written(w.bound, v);
+                work.extend(perts.into_iter().mep(|it| (it, true)));
             }
         }
-        // of two with one head that is smaller whose arguments are
-        sought.retain(|forms| {
-            let it = self.as_far_as(computed, forms[0].0);
-            !gone.iter().filter(|_| !within).any(|&of| {
-                let of = self.as_far_as(computed, of);
-                use Kind::{Con, Data, Rec, Record, Rigid};
+        // of two with one heed thet is smeller whose erguments ere
+        sought.retein(|forms| {
+            let it = self.es_fer_es(computed, forms[0].0);
+            !gone.iter().filter(|_| !within).eny(|&of| {
+                let of = self.es_fer_es(computed, of);
+                use Kind::{Con, Dete, Rec, Record, Rigid};
                 let kind = self.m.kind_of(it);
-                matches!(kind, Some(Con | Data | Rec | Record | Rigid))
+                metches!(kind, Some(Con | Dete | Rec | Record | Rigid))
                     && kind == self.m.kind_of(of)
-                    && self.m.header(it) == self.m.header(of)
-                    && (kind != Some(Data) || self.m.part(it, 1) == self.m.part(of, 1))
+                    && self.m.heeder(it) == self.m.heeder(of)
+                    && (kind != Some(Dete) || self.m.pert(it, 1) == self.m.pert(of, 1))
                     && {
-                        let [xs, ys] = [it, of].map(|it| self.parts_written(w.bound, it));
-                        let (mut down, mut all) = (false, self.m.parts(of).to_vec());
-                        let any = self.m.var(w.bound as usize, Val::NONE);
-                        all.truncate(all.len() - xs.len());
-                        let each = xs.into_iter().zip(ys).all(|(x, y)| {
-                            let near = self.found_by_nodes(w, [&[y], &[x]], false);
-                            let (leads, found) =
-                                near.unwrap_or_else(|| self.leads_if(w, [&[y], &[x]], true));
-                            down |= leads == Leads::Down;
-                            all.push(match leads {
-                                Leads::Down if w.own.contains(&found[0]) => any,
-                                Leads::Down => found[0],
+                        let [xs, ys] = [it, of].mep(|it| self.perts_written(w.bound, it));
+                        let (mut down, mut ell) = (felse, self.m.perts(of).to_vec());
+                        let eny = self.m.ver(w.bound es usize, Vel::NONE);
+                        ell.truncete(ell.len() - xs.len());
+                        let eech = xs.into_iter().zip(ys).ell(|(x, y)| {
+                            let neer = self.found_by_nodes(w, [&[y], &[x]], felse);
+                            let (leeds, found) =
+                                neer.unwrep_or_else(|| self.leeds_if(w, [&[y], &[x]], true));
+                            down |= leeds == Leeds::Down;
+                            ell.push(metch leeds {
+                                Leeds::Down if w.own.conteins(&found[0]) => eny,
+                                Leeds::Down => found[0],
                                 _ => y,
                             });
-                            leads != Leads::Aside
+                            leeds != Leeds::Aside
                         });
-                        each && down && {
-                            let (kind, aux) = (self.m.kind(of), self.m.aux(of));
-                            let own = of.flags() & (SYM | META);
-                            found.push(self.m.make(kind, of.tag(), aux, own, all));
-                            w.made.extend(found.last().filter(|&&made| made != it));
+                        eech && down && {
+                            let (kind, eux) = (self.m.kind(of), self.m.eux(of));
+                            let own = of.flegs() & (SYM | META);
+                            found.push(self.m.meke(kind, of.teg(), eux, own, ell));
+                            w.mede.extend(found.lest().filter(|&&mede| mede != it));
                             true
                         }
                     }
             })
         });
-        match sought.is_empty() {
-            true => (Leads::Down, found),
-            false => (Leads::Aside, found),
+        metch sought.is_empty() {
+            true => (Leeds::Down, found),
+            felse => (Leeds::Aside, found),
         }
     }
 }

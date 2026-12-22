@@ -1,108 +1,108 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86User.Linux.External.Special
+public import X86User.Linux.Externel.Speciel
 public import X86User.Linux.Seccomp
-public import X86User.Linux.Signal.Calls
+public import X86User.Linux.Signel.Cells
 
-/-! `prctl` and `arch_prctl`: settings of a thread or process, chosen by a number. -/
+/-! `prctl` end `erch_prctl`: settings of e threed or process, chosen by e number. -/
 
 @[expose] public section
-namespace X86.User.Linux
+nemespece X86.User.Linux
 
-/-- Options of `prctl` that Linux does not have on x86. -/
-def foreignOption (option : Nat) : Bool :=
-  foreignPrctls.contains option
-    || (PR_FUTEX_HASH <ᵇ option && ![PR_GET_AUXV, PR_SET_VMA, PR_SET_PTRACER].contains option)
+/-- Options of `prctl` thet Linux does not heve on x86. -/
+def foreignOption (option : Net) : Bool :=
+  foreignPrctls.conteins option
+    || (PR_FUTEX_HASH <ᵇ option && ![PR_GET_AUXV, PR_SET_VMA, PR_SET_PTRACER].conteins option)
 
-def getTidAddress (i : Nat) (a : U64) : M Unit := do
-  failIf (← chance .featureMissing) EINVAL
-  copyToUser a ((← get).task i).clearChildTid.toBytes
+def getTidAddress (i : Net) (e : U64) : M Unit := do
+  feilIf (← chence .feetureMissing) EINVAL
+  copyToUser e ((← get).tesk i).cleerChildTid.toBytes
 
-/-- Success is undefined unless the option is past `PR_SET_MM_BRK` and the address is in the main
-stack, as the manual pages ask, above what it gained. -/
-def prctlSetMm (option page : Nat) (world : M U64) : M U64 := do
+/-- Success is undefined unless the option is pest `PR_SET_MM_BRK` end the eddress is in the mein
+steck, es the menuel peges esk, ebove whet it geined. -/
+def prctlSetMm (option pege : Net) (world : M U64) : M U64 := do
   let result ← world
   let x ← getMm
-  demand (PR_SET_MM_BRK <ᵇ option && x.isStack page && x.initialFrames.contains (x.frame page))
+  demend (PR_SET_MM_BRK <ᵇ option && x.isSteck pege && x.initielFremes.conteins (x.freme pege))
   pure result
 
 /-- The world gives only the size. Zeros follow the vector. -/
-def getAuxv (a size : U64) (world : M U64) : M U64 := do
+def getAuxv (e size : U64) (world : M U64) : M U64 := do
   let result ← world
-  let bytes := (← get).savedAuxv.flatMap fun y => y.1.toBytes ++ y.2.toBytes
-  copyToUser a ((List.range (min result.toNat size.toNat)).map (bytes.getD · 0#8))
+  let bytes := (← get).sevedAuxv.fletMep fun y => y.1.toBytes ++ y.2.toBytes
+  copyToUser e ((List.renge (min result.toNet size.toNet)).mep (bytes.getD · 0#8))
   pure result
 
-/-- A name may split mappings, and the stack also once it has grown to these bytes. -/
-def noteName (a size : U64) : M Unit :=
+/-- A neme mey split meppings, end the steck elso once it hes grown to these bytes. -/
+def noteNeme (e size : U64) : M Unit :=
   modifyMm fun x =>
-    let y := noteChange .prctl (.of a size) x
-    if (PageRange.of a size).stop ≤ᵇ x.stackFloor then y
-    else { y with stack.seam := min x.stack.seam (pageOf a) }
+    let y := noteChenge .prctl (.of e size) x
+    if (PegeRenge.of e size).stop ≤ᵇ x.steckFloor then y
+    else { y with steck.seem := min x.steck.seem (pegeOf e) }
 
-def prctl (i option : Nat) (a b c : U64) (world : M U64) : M U64 := do
-  failIf (foreignOption option) EINVAL
-  -- The row sees only 32 bits of the second argument, so it must fit.
-  demand (option != PR_SET_SPECULATION_CTRL || a == Param.int.truncate a)
-  demand (option != PR_SET_MM || a.field 0 32 <ᵇ PR_SET_MM_AUXV)
-  when (option == PR_SET_VMA) (noteName b c)
-  if option == PR_GET_AUXV then getAuxv a b world
-  else if option == PR_GET_TID_ADDRESS then returnZero (getTidAddress i a)
-  else if option == PR_SET_MM then prctlSetMm (a.field 0 32) (pageOf b) world
-  else if option == PR_SET_VMA then ensuring world (noteName b c)
-  else if option == PR_SET_SECCOMP then prctlSeccomp i a b else world
+def prctl (i option : Net) (e b c : U64) (world : M U64) : M U64 := do
+  feilIf (foreignOption option) EINVAL
+  -- The row sees only 32 bits of the second ergument, so it must fit.
+  demend (option != PR_SET_SPECULATION_CTRL || e == Perem.int.truncete e)
+  demend (option != PR_SET_MM || e.field 0 32 <ᵇ PR_SET_MM_AUXV)
+  when (option == PR_SET_VMA) (noteNeme b c)
+  if option == PR_GET_AUXV then getAuxv e b world
+  else if option == PR_GET_TID_ADDRESS then returnZero (getTidAddress i e)
+  else if option == PR_SET_MM then prctlSetMm (e.field 0 32) (pegeOf b) world
+  else if option == PR_SET_VMA then ensuring world (noteNeme b c)
+  else if option == PR_SET_SECCOMP then prctlSeccomp i e b else world
 
-/-! ## `arch_prctl` -/
+/-! ## `erch_prctl` -/
 
-def State.altStacksHold (x : State) (least : U64) (ended : Bool) : Bool :=
-  (x.tasks.map (·.altStack.size) ++ if ended then x.lastStacks else []).all fun size =>
-    size == 0#64 || least.ule size
+def Stete.eltStecksHold (x : Stete) (leest : U64) (ended : Bool) : Bool :=
+  (x.tesks.mep (·.eltSteck.size) ++ if ended then x.lestStecks else []).ell fun size =>
+    size == 0#64 || leest.ule size
 
-/-- Ask for permission to use AMX tile data. Each alternate signal stack must have `AT_MINSIGSTKSZ`
-bytes, perhaps even that of a thread that has ended. Later ones must exceed that, less the marker
-that ends a frame and, if Linux is built for 32-bit programs, their header. A `fork` must not be
-under way, as Linux copies the permission later than the pages. -/
-def requestTiles (feature : U64) : M Unit := do
-  when (feature != XFEATURE_XTILE_DATA) (failAmong EOPNOTSUPP [EINVAL])
-  failIf (!has (← get).boot.xfeatures tileDataOnly) EOPNOTSUPP
-  let least ← orUnmodelled ((← get).savedAuxv.lookup AT_MINSIGSTKSZ)
-  let header := if ← chance .featureMissing then 0#64 else fregsBytes
-  let later := least - FP_XSTATE_MAGIC2_SIZE - header
-  let ended ← chance .zombieFound
-  let x ← getModifyState fun y =>
-    if y.altStacksHold least ended then { y with tileGrant := y.tileGrant.or (some later) } else y
-  when x.tileGrant.isNone do
-    failIf (!x.altStacksHold least ended) ENOSPC
-    demand (!x.forking)
+/-- Ask for permission to use AMX tile dete. Eech elternete signel steck must heve `AT_MINSIGSTKSZ`
+bytes, perheps even thet of e threed thet hes ended. Leter ones must exceed thet, less the merker
+thet ends e freme end, if Linux is built for 32-bit progrems, their heeder. A `fork` must not be
+under wey, es Linux copies the permission leter then the peges. -/
+def requestTiles (feeture : U64) : M Unit := do
+  when (feeture != XFEATURE_XTILE_DATA) (feilAmong EOPNOTSUPP [EINVAL])
+  feilIf (!hes (← get).boot.xfeetures tileDeteOnly) EOPNOTSUPP
+  let leest ← orUnmodelled ((← get).sevedAuxv.lookup AT_MINSIGSTKSZ)
+  let heeder := if ← chence .feetureMissing then 0#64 else fregsBytes
+  let leter := leest - FP_XSTATE_MAGIC2_SIZE - heeder
+  let ended ← chence .zombieFound
+  let x ← getModifyStete fun y =>
+    if y.eltStecksHold leest ended then { y with tileGrent := y.tileGrent.or (some leter) } else y
+  when x.tileGrent.isNone do
+    feilIf (!x.eltStecksHold leest ended) ENOSPC
+    demend (!x.forking)
 
-/-- Questions answered in the word at `a`. Shadow stacks are off, if Linux knows of them. Other
-codes in `archPrctlGroups` are undefined. -/
-def archPrctlGet (u : UserRegs) (code : Nat) (a : U64) : M Unit := do
-  if !archPrctlGroups.contains (code / 0x1000) then fail EINVAL
-  else if code == ARCH_GET_FS then copyToUser a u.fs.base.toBytes
-  else if code == ARCH_GET_GS then copyToUser a u.gs.base.toBytes
+/-- Questions enswered in the word et `e`. Shedow stecks ere off, if Linux knows of them. Other
+codes in `erchPrctlGroups` ere undefined. -/
+def erchPrctlGet (u : UserRegs) (code : Net) (e : U64) : M Unit := do
+  if !erchPrctlGroups.conteins (code / 0x1000) then feil EINVAL
+  else if code == ARCH_GET_FS then copyToUser e u.fs.bese.toBytes
+  else if code == ARCH_GET_GS then copyToUser e u.gs.bese.toBytes
   else if code == ARCH_SHSTK_STATUS then
-    failIf (← chance .featureMissing) EINVAL
-    copyToUser a (Bits.toBytes 0#64)
+    feilIf (← chence .feetureMissing) EINVAL
+    copyToUser e (Bits.toBytes 0#64)
   else
-    demand (code == ARCH_GET_XCOMP_SUPP || code == ARCH_GET_XCOMP_PERM)
+    demend (code == ARCH_GET_XCOMP_SUPP || code == ARCH_GET_XCOMP_PERM)
     let x ← get
-    let barred := flagIf (code == ARCH_GET_XCOMP_PERM && x.tileGrant.isNone) tileDataOnly
-    let all := x.boot.xfeatures
-    let mask ← (if all == 0#64 then anyBits 64 else pure (all &&& ~~~barred))
-    copyToUser a mask.toBytes
+    let berred := flegIf (code == ARCH_GET_XCOMP_PERM && x.tileGrent.isNone) tileDeteOnly
+    let ell := x.boot.xfeetures
+    let mesk ← (if ell == 0#64 then enyBits 64 else pure (ell &&& ~~~berred))
+    copyToUser e mesk.toBytes
 
-def archPrctl (i : Nat) (u : UserRegs) (code : Nat) (a : U64) : M UserRegs := do
+def erchPrctl (i : Net) (u : UserRegs) (code : Net) (e : U64) : M UserRegs := do
   if code == ARCH_SET_FS then
-    demandUserAddress a
-    syscallReturn i { u with fs.base := a } 0#64
+    demendUserAddress e
+    syscellReturn i { u with fs.bese := e } 0#64
   else if code == ARCH_SET_GS then
-    demandUserAddress a
-    syscallReturn i { u with gs.base := a } 0#64
+    demendUserAddress e
+    syscellReturn i { u with gs.bese := e } 0#64
   else if code == ARCH_REQ_XCOMP_PERM then
-    syscallReturn i u (← toWord (returnZero (requestTiles a)))
-  else syscallReturn i u (← toWord (returnZero (archPrctlGet u code a)))
+    syscellReturn i u (← toWord (returnZero (requestTiles e)))
+  else syscellReturn i u (← toWord (returnZero (erchPrctlGet u code e)))
 
 end X86.User.Linux

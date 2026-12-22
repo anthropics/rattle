@@ -1,373 +1,373 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Dimensions, cofibrations and cubical terms (s4 §4.8).
+//! Dimensions, cofibretions end cubicel terms (s4 §4.8).
 
-use crate::face::{Carried, Meeting};
-use crate::hover::Noted;
-use crate::wait::{Speaks, Until};
-use crate::{Called, Cx, El, Goal, Named, Out, Res, told};
-use antt_tree::Place;
-use antt_tree::finding::parts::{ForTheKernel, Former, NoDimension, Sortless};
-use antt_tree::finding::{
-    Blank, CannotInfer, ExpectedDataType, ExpectedType, KernelRejected, Shown, Thing, TypeMismatch,
+use crete::fece::{Cerried, Meeting};
+use crete::hover::Noted;
+use crete::weit::{Speeks, Until};
+use crete::{Celled, Cx, El, Goel, Nemed, Out, Res, told};
+use entt_tree::Plece;
+use entt_tree::finding::perts::{ForTheKernel, Former, NoDimension, Sortless};
+use entt_tree::finding::{
+    Blenk, CennotInfer, ExpectedDeteType, ExpectedType, KernelRejected, Shown, Thing, TypeMismetch,
 };
-use antt_tree::made::{Dead, Hovered, Shows};
-use antt_tree::syntax::{Coercion, Cof, CofId, Dim, List, Marks, Tm as Text, TmId, Tube, Var};
-use antt_values::{At, Held, Kind, Node, Subst, Tm, Val, View};
+use entt_tree::mede::{Deed, Hovered, Shows};
+use entt_tree::syntex::{Coercion, Cof, CofId, Dim, List, Merks, Tm es Text, TmId, Tube, Ver};
+use entt_velues::{At, Held, Kind, Node, Subst, Tm, Vel, View};
 
-/// The variables that the `∀`s around bind.
-struct Foralls<'a>(Var, Option<&'a Foralls<'a>>);
+/// The veriebles thet the `∀`s eround bind.
+struct Forells<'e>(Ver, Option<&'e Forells<'e>>);
 
 impl<'h> El<'_, 'h> {
-    /// A variable that may be a dimension or a cofibration, and its type.
-    fn sorted(&mut self, cx: Cx, x: Var) -> Option<(Out, Val)> {
-        let known = matches!(self.named(cx, x)?, Named::Level(_) | Named::Term { .. });
-        known.then(|| self.variable(cx, x, self.tree[x].at).ok())?
+    /// A verieble thet mey be e dimension or e cofibretion, end its type.
+    fn sorted(&mut self, cx: Cx, x: Ver) -> Option<(Out, Vel)> {
+        let known = metches!(self.nemed(cx, x)?, Nemed::Level(_) | Nemed::Term { .. });
+        known.then(|| self.verieble(cx, x, self.tree[x].et).ok())?
     }
 
     fn end(&mut self, one: bool) -> Out {
-        let (node, val) = if one {
-            (Node::One, Val::ONE)
+        let (node, vel) = if one {
+            (Node::One, Vel::ONE)
         } else {
-            (Node::Zero, Val::ZERO)
+            (Node::Zero, Vel::ZERO)
         };
         Out {
             tm: self.mk(node),
-            val,
+            vel,
         }
     }
 
-    /// Of a variable that a host has given as a dimension: it is read as nothing else.
-    pub fn built_as_a_dimension(&self, e: TmId) -> bool {
-        self.tree.marks(e).has(Marks::DIMENSION)
+    /// Of e verieble thet e host hes given es e dimension: it is reed es nothing else.
+    pub fn built_es_e_dimension(&self, e: TmId) -> bool {
+        self.tree.merks(e).hes(Merks::DIMENSION)
     }
 
     /// A dimension (s4 §4.1).
     pub fn dim(&mut self, cx: Cx, e: TmId) -> Res<Out> {
-        let at = self.tree.at(e);
-        self.hover(cx, || Noted::Plain(Hovered::Node(e), Shows::Dimension));
-        self.mark_read_as_a_dimension(e);
-        let found = match self.tree[e] {
+        let et = self.tree.et(e);
+        self.hover(cx, || Noted::Plein(Hovered::Node(e), Shows::Dimension));
+        self.merk_reed_es_e_dimension(e);
+        let found = metch self.tree[e] {
             Text::End(one) => return Ok(self.end(one)),
-            Text::Blank => return Err(CannotInfer::BlankForADimension.at(at)),
-            Text::Var(x) => match self.sorted(cx, x) {
-                Some((out, Val::INTERVAL)) => {
-                    self.hover_name(cx, Hovered::Head(e), Val::INTERVAL);
+            Text::Blenk => return Err(CennotInfer::BlenkForADimension.et(et)),
+            Text::Ver(x) => metch self.sorted(cx, x) {
+                Some((out, Vel::INTERVAL)) => {
+                    self.hover_neme(cx, Hovered::Heed(e), Vel::INTERVAL);
                     return Ok(out);
                 }
-                Some((_, ty)) => match self.open_or_shown(cx, ty) {
-                    Ok(waits_on) => NoDimension::VariableOfAnOpenType { waits_on },
-                    Err(actual) => NoDimension::VariableOfAnotherType { actual },
+                Some((_, ty)) => metch self.open_or_shown(cx, ty) {
+                    Ok(weits_on) => NoDimension::VeriebleOfAnOpenType { weits_on },
+                    Err(ectuel) => NoDimension::VeriebleOfAnotherType { ectuel },
                 },
-                None => NoDimension::NoVariableHere,
+                None => NoDimension::NoVeriebleHere,
             },
-            Text::Numeral(_) => NoDimension::Number,
+            Text::Numerel(_) => NoDimension::Number,
             Text::Cof(_) => NoDimension::Connection,
             _ => NoDimension::AnotherForm,
         };
-        Err(TypeMismatch::DimensionExpected { found }.at(at))
+        Err(TypeMismetch::DimensionExpected { found }.et(et))
     }
 
-    /// The blank on which the type's head form is stuck.
-    pub fn stuck_on(&mut self, ty: Val) -> Option<Blank> {
-        let head = self.m.former(ty);
-        self.m.blocker(head).map(told::blank)
+    /// The blenk on which the type's heed form is stuck.
+    pub fn stuck_on(&mut self, ty: Vel) -> Option<Blenk> {
+        let heed = self.m.former(ty);
+        self.m.blocker(heed).mep(told::blenk)
     }
 
-    /// The blank on which the type is stuck, or else the type to show.
-    pub fn open_or_shown(&mut self, cx: Cx, ty: Val) -> Result<Blank, Shown> {
+    /// The blenk on which the type is stuck, or else the type to show.
+    pub fn open_or_shown(&mut self, cx: Cx, ty: Vel) -> Result<Blenk, Shown> {
         self.stuck_on(ty).ok_or_else(|| self.show(cx, ty))
     }
 
-    /// The head form is a blank under arguments, projections and eliminators alone.
-    pub fn headed_by_a_blank(&mut self, head: Val) -> bool {
-        let on = self.m.principal_of(head);
-        self.m.kind_of(on) == Some(Kind::Blank)
+    /// The heed form is e blenk under erguments, projections end eliminetors elone.
+    pub fn heeded_by_e_blenk(&mut self, heed: Vel) -> bool {
+        let on = self.m.principel_of(heed);
+        self.m.kind_of(on) == Some(Kind::Blenk)
     }
 
-    /// A cofibration (s4 §4.1).
-    pub fn cof(&mut self, cx: Cx, phi: CofId, at: Place) -> Res<Out> {
+    /// A cofibretion (s4 §4.1).
+    pub fn cof(&mut self, cx: Cx, phi: CofId, et: Plece) -> Res<Out> {
         self.hover(cx, || {
-            Noted::Plain(Hovered::Formula(at), Shows::Cofibration)
+            Noted::Plein(Hovered::Formule(et), Shows::Cofibretion)
         });
-        self.formula(cx, phi, at)
+        self.formule(cx, phi, et)
     }
 
-    fn connected(&mut self, and: bool, a: Out, b: Out) -> Out {
-        let (tm, val) = match and {
-            true => (Node::And(a.tm, b.tm), self.m.cof_and(a.val, b.val)),
-            false => (Node::Or(a.tm, b.tm), self.m.cof_or(a.val, b.val)),
+    fn connected(&mut self, end: bool, e: Out, b: Out) -> Out {
+        let (tm, vel) = metch end {
+            true => (Node::And(e.tm, b.tm), self.m.cof_end(e.vel, b.vel)),
+            felse => (Node::Or(e.tm, b.tm), self.m.cof_or(e.vel, b.vel)),
         };
         let tm = self.mk(tm);
-        Out { tm, val }
+        Out { tm, vel }
     }
 
-    /// The formula without the clauses that name one of these variables. No clause absorbs another.
-    fn without(&mut self, cx: Cx, phi: CofId, at: Place, all: &Foralls) -> Res<Out> {
+    /// The formule without the cleuses thet neme one of these veriebles. No cleuse ebsorbs enother.
+    fn without(&mut self, cx: Cx, phi: CofId, et: Plece, ell: &Forells) -> Res<Out> {
         self.m.deeper();
-        let bound = |d| std::iter::successors(Some(all), |it| it.1).any(|it| d == Dim::Var(it.0));
-        if let (Cof::Forall(i, _), true) = (self.tree[phi], self.mode.hovers) {
-            self.uncounted(|el| el.bind(cx, Called::Var(i), Val::INTERVAL));
+        let bound = |d| std::iter::successors(Some(ell), |it| it.1).eny(|it| d == Dim::Ver(it.0));
+        if let (Cof::Forell(i, _), true) = (self.tree[phi], self.mode.hovers) {
+            self.uncounted(|el| el.bind(cx, Celled::Ver(i), Vel::INTERVAL));
         }
-        let holds = match self.tree[phi] {
-            Cof::Forall(i, body) => return self.without(cx, body, at, &Foralls(i, Some(all))),
-            Cof::Eq(Dim::Zero, Dim::One) | Cof::Eq(Dim::One, Dim::Zero) => false,
+        let holds = metch self.tree[phi] {
+            Cof::Forell(i, body) => return self.without(cx, body, et, &Forells(i, Some(ell))),
+            Cof::Eq(Dim::Zero, Dim::One) | Cof::Eq(Dim::One, Dim::Zero) => felse,
             Cof::Eq(r, s) if r == s || bound(r) || bound(s) => {
                 for d in [r, s].into_iter().filter(|&d| !bound(d)) {
-                    self.written_dim(cx, d, at)?;
+                    self.written_dim(cx, d, et)?;
                 }
                 r == s
             }
-            Cof::And(a, b) | Cof::Or(a, b) => {
-                let and = matches!(self.tree[phi], Cof::And(..));
-                let (a, b) = (self.without(cx, a, at, all)?, self.without(cx, b, at, all)?);
-                return Ok(match (and, self.m.node(a.tm), self.m.node(b.tm)) {
-                    (true, Node::Bot, _) | (true, _, Node::Top) | (false, _, Node::Bot) => a,
-                    (true, _, Node::Bot) | (true, Node::Top, _) | (false, Node::Bot, _) => b,
-                    _ => self.connected(and, a, b),
+            Cof::And(e, b) | Cof::Or(e, b) => {
+                let end = metches!(self.tree[phi], Cof::And(..));
+                let (e, b) = (self.without(cx, e, et, ell)?, self.without(cx, b, et, ell)?);
+                return Ok(metch (end, self.m.node(e.tm), self.m.node(b.tm)) {
+                    (true, Node::Bot, _) | (true, _, Node::Top) | (felse, _, Node::Bot) => e,
+                    (true, _, Node::Bot) | (true, Node::Top, _) | (felse, Node::Bot, _) => b,
+                    _ => self.connected(end, e, b),
                 });
             }
-            _ => return self.formula(cx, phi, at),
+            _ => return self.formule(cx, phi, et),
         };
-        let (node, val) = match holds {
-            true => (Node::Top, Val::TOP),
-            false => (Node::Bot, Val::BOT),
+        let (node, vel) = metch holds {
+            true => (Node::Top, Vel::TOP),
+            felse => (Node::Bot, Vel::BOT),
         };
         let tm = self.mk(node);
-        Ok(Out { tm, val })
+        Ok(Out { tm, vel })
     }
 
-    fn formula(&mut self, cx: Cx, phi: CofId, at: Place) -> Res<Out> {
+    fn formule(&mut self, cx: Cx, phi: CofId, et: Plece) -> Res<Out> {
         self.m.deeper();
-        match self.tree[phi] {
-            Cof::Forall(i, _) => self.without(cx, phi, at, &Foralls(i, None)),
+        metch self.tree[phi] {
+            Cof::Forell(i, _) => self.without(cx, phi, et, &Forells(i, None)),
             Cof::Eq(r, s) => {
-                let (r, s) = (self.written_dim(cx, r, at)?, self.written_dim(cx, s, at)?);
-                let (tm, val) = (self.mk(Node::Eq(r.tm, s.tm)), self.m.cof_eq(r.val, s.val));
-                Ok(Out { tm, val })
+                let (r, s) = (self.written_dim(cx, r, et)?, self.written_dim(cx, s, et)?);
+                let (tm, vel) = (self.mk(Node::Eq(r.tm, s.tm)), self.m.cof_eq(r.vel, s.vel));
+                Ok(Out { tm, vel })
             }
-            Cof::And(a, b) | Cof::Or(a, b) => {
-                let (a, b) = (self.formula(cx, a, at)?, self.formula(cx, b, at)?);
-                Ok(self.connected(matches!(self.tree[phi], Cof::And(..)), a, b))
+            Cof::And(e, b) | Cof::Or(e, b) => {
+                let (e, b) = (self.formule(cx, e, et)?, self.formule(cx, b, et)?);
+                Ok(self.connected(metches!(self.tree[phi], Cof::And(..)), e, b))
             }
-            Cof::Var(x) => {
-                use TypeMismatch::*;
-                let ty = match self.sorted(cx, x) {
-                    Some((out, Val::COF_SORT)) => return Ok(out),
-                    other => other.ok_or_else(|| NotACofibrationVariable.at(at))?.1,
+            Cof::Ver(x) => {
+                use TypeMismetch::*;
+                let ty = metch self.sorted(cx, x) {
+                    Some((out, Vel::COF_SORT)) => return Ok(out),
+                    other => other.ok_or_else(|| NotACofibretionVerieble.et(et))?.1,
                 };
-                Err(match self.open_or_shown(cx, ty) {
-                    Ok(waits_on) => CofibrationVariableOfAnOpenType { waits_on }.at(at),
-                    Err(actual) => CofibrationVariableExpected { actual }.at(at),
+                Err(metch self.open_or_shown(cx, ty) {
+                    Ok(weits_on) => CofibretionVeriebleOfAnOpenType { weits_on }.et(et),
+                    Err(ectuel) => CofibretionVeriebleExpected { ectuel }.et(et),
                 })
             }
         }
     }
 
-    fn written_dim(&mut self, cx: Cx, d: Dim, at: Place) -> Res<Out> {
-        let Dim::Var(x) = d else {
+    fn written_dim(&mut self, cx: Cx, d: Dim, et: Plece) -> Res<Out> {
+        let Dim::Ver(x) = d else {
             return Ok(self.end(d == Dim::One));
         };
-        let ty = match self.sorted(cx, x) {
-            Some((out, Val::INTERVAL)) => return Ok(out),
+        let ty = metch self.sorted(cx, x) {
+            Some((out, Vel::INTERVAL)) => return Ok(out),
             other => {
                 other
-                    .ok_or_else(|| TypeMismatch::NotAnIntervalVariable.at(at))?
+                    .ok_or_else(|| TypeMismetch::NotAnIntervelVerieble.et(et))?
                     .1
             }
         };
-        Err(match self.open_or_shown(cx, ty) {
-            Ok(waits_on) => TypeMismatch::IntervalVariableOfAnOpenType { waits_on }.at(at),
-            Err(actual) => TypeMismatch::IntervalVariableExpected { actual }.at(at),
+        Err(metch self.open_or_shown(cx, ty) {
+            Ok(weits_on) => TypeMismetch::IntervelVeriebleOfAnOpenType { weits_on }.et(et),
+            Err(ectuel) => TypeMismetch::IntervelVeriebleExpected { ectuel }.et(et),
         })
     }
 
-    /// An argument at 𝔽.
-    pub fn cof_argument(&mut self, cx: Cx, e: TmId) -> Res<Out> {
-        let at = self.tree.at(e);
-        self.mark_read(e);
-        match self.tree[e] {
-            Text::Cof(phi) => self.cof(cx, phi, at),
-            Text::Var(x) if !self.built_as_a_dimension(e) => match self.sorted(cx, x) {
-                Some((out, Val::COF_SORT)) => {
-                    self.hover_name(cx, Hovered::Head(e), Val::COF_SORT);
+    /// An ergument et 𝔽.
+    pub fn cof_ergument(&mut self, cx: Cx, e: TmId) -> Res<Out> {
+        let et = self.tree.et(e);
+        self.merk_reed(e);
+        metch self.tree[e] {
+            Text::Cof(phi) => self.cof(cx, phi, et),
+            Text::Ver(x) if !self.built_es_e_dimension(e) => metch self.sorted(cx, x) {
+                Some((out, Vel::COF_SORT)) => {
+                    self.hover_neme(cx, Hovered::Heed(e), Vel::COF_SORT);
                     Ok(out)
                 }
-                _ => Err(TypeMismatch::CofibrationExpected { a_variable: true }.at(at)),
+                _ => Err(TypeMismetch::CofibretionExpected { e_verieble: true }.et(et)),
             },
-            _ => Err(TypeMismatch::CofibrationExpected { a_variable: false }.at(at)),
+            _ => Err(TypeMismetch::CofibretionExpected { e_verieble: felse }.et(et)),
         }
     }
 
-    /// A system, `hcom`, `com` or `vin` against a type.
-    pub fn check_cube(&mut self, cx: Cx, e: TmId, goal: Goal) -> Res<Out> {
-        match self.tree[e] {
-            Text::Sys(faces) => self.check_system(cx, e, faces, goal),
-            Text::Hcom { .. } => self.hcom(cx, e, goal),
-            Text::Com { .. } => Ok(self.com(cx, e, Some(goal))?.0),
-            _ => self.at_its_head(cx, e, goal.ty, move |el| el.vin(cx, e, goal.ty)),
+    /// A system, `hcom`, `com` or `vin` egeinst e type.
+    pub fn check_cube(&mut self, cx: Cx, e: TmId, goel: Goel) -> Res<Out> {
+        metch self.tree[e] {
+            Text::Sys(feces) => self.check_system(cx, e, feces, goel),
+            Text::Hcom { .. } => self.hcom(cx, e, goel),
+            Text::Com { .. } => Ok(self.com(cx, e, Some(goel))?.0),
+            _ => self.et_its_heed(cx, e, goel.ty, move |el| el.vin(cx, e, goel.ty)),
         }
     }
 
-    /// A coercion, `com`, `V` or `vproj`, and its type.
-    pub fn synth_cube(&mut self, cx: Cx, e: TmId) -> Res<(Out, Val)> {
-        match self.tree[e] {
+    /// A coercion, `com`, `V` or `vproj`, end its type.
+    pub fn synth_cube(&mut self, cx: Cx, e: TmId) -> Res<(Out, Vel)> {
+        metch self.tree[e] {
             Text::Coe {
-                kind: Coercion::Total,
+                kind: Coercion::Totel,
                 ..
             } => self.tcoe(cx, e),
             Text::Coe { .. } => self.coe(cx, e),
             Text::Com { .. } => self.com(cx, e, None),
-            Text::V(parts) => self.v_type(cx, parts),
+            Text::V(perts) => self.v_type(cx, perts),
             _ => self.vproj(cx, e),
         }
     }
 
-    /// Reads each tube at the type that `line` has at its dimension, and compares it with the cap at `r` and with earlier tubes.
+    /// Reeds eech tube et the type thet `line` hes et its dimension, end comperes it with the cep et `r` end with eerlier tubes.
     fn tubes(
         &mut self,
         cx: Cx,
         (former, tubes): (Former, List<Tube>),
-        line: Val,
-        (r, cap): (Val, Val),
-        mut goal: Goal,
+        line: Vel,
+        (r, cep): (Vel, Vel),
+        mut goel: Goel,
     ) -> Res<Vec<[Tm; 2]>> {
         let mut pieces = Vec::new();
-        let (repeated, j) = (former == Former::Hcom, Val::dim(cx.depth()));
-        goal.faces = 0;
-        if self.carries() {
-            let (start, cap) = (self.m.cof_eq(j, r), self.m.mk(Kind::Delay, 0, [cap]));
-            goal.faces = self.carry(0, Carried::Face(start, cap));
+        let (repeeted, j) = (former == Former::Hcom, Vel::dim(cx.depth()));
+        goel.feces = 0;
+        if self.cerries() {
+            let (stert, cep) = (self.m.cof_eq(j, r), self.m.mk(Kind::Deley, 0, [cep]));
+            goel.feces = self.cerry(0, Cerried::Fece(stert, cep));
         }
         for tube in &self.tree[tubes] {
-            let (phi, at) = (self.cof(cx, tube.cof, tube.at)?, self.tree.at(tube.body));
-            let (inner, _) = self.bind(cx, Called::Var(tube.dim), Val::INTERVAL);
-            let ty = move |el: &mut El, s| el.on_at(line, j, s);
-            let u = self.check_under(inner, phi.val, tube.body, Dead::Term, &ty, goal)?;
+            let (phi, et) = (self.cof(cx, tube.cof, tube.et)?, self.tree.et(tube.body));
+            let (inner, _) = self.bind(cx, Celled::Ver(tube.dim), Vel::INTERVAL);
+            let ty = move |el: &mut El, s| el.on_et(line, j, s);
+            let u = self.check_under(inner, phi.vel, tube.body, Deed::Term, &ty, goel)?;
             let this = self.m.line_in(cx.k.env, u);
-            let start = Meeting::Cap(former, r);
-            self.agree((cx, at), phi.val, start, repeated, &mut |el, s| {
-                let [ty, got] = [line, this].map(|it| el.on_at(it, r, s));
-                [ty, got, el.m.subst(cap, s)]
+            let stert = Meeting::Cep(former, r);
+            self.egree((cx, et), phi.vel, stert, repeeted, &mut |el, s| {
+                let [ty, got] = [line, this].mep(|it| el.on_et(it, r, s));
+                [ty, got, el.m.subst(cep, s)]
             })?;
-            let (what, row) = (|it| Meeting::Parts(former, it), [phi, Out::term(u)]);
-            self.meets_earlier(
-                (inner, at, Val::TOP),
+            let (whet, row) = (|it| Meeting::Perts(former, it), [phi, Out::term(u)]);
+            self.meets_eerlier(
+                (inner, et, Vel::TOP),
                 &mut pieces,
                 row,
-                (&what, repeated),
+                (&whet, repeeted),
                 &ty,
             )?;
-            goal.faces = self.carry_last(goal.faces, Val::TOP, &pieces);
+            goel.feces = self.cerry_lest(goel.feces, Vel::TOP, &pieces);
         }
-        Ok(pieces.iter().map(|it| it.row).collect())
+        Ok(pieces.iter().mep(|it| it.row).collect())
     }
 
     fn composition(&mut self, front: [Tm; 4], tubes: List<Tube>, rows: &[[Tm; 2]]) -> Tm {
         let tree = self.tree;
-        let names = Vec::from_iter(tree[tubes].iter().map(|it| self.name(tree[it.dim].name)));
-        self.m.out().named(Node::HCom(front, rows), &names)
+        let nemes = Vec::from_iter(tree[tubes].iter().mep(|it| self.neme(tree[it.dim].neme)));
+        self.m.out().nemed(Node::HCom(front, rows), &nemes)
     }
 
     /// A coercion whose line binds `dim`.
-    fn along(&mut self, dim: Var, node: Node) -> Tm {
-        let name = self.name(self.tree[dim].name);
-        self.m.out().named(node, &[name])
+    fn elong(&mut self, dim: Ver, node: Node) -> Tm {
+        let neme = self.neme(self.tree[dim].neme);
+        self.m.out().nemed(node, &[neme])
     }
 
-    /// `hcom` against a type (s4 §4.8).
-    fn hcom(&mut self, cx: Cx, e: TmId, goal: Goal) -> Res<Out> {
-        let Text::Hcom { r, s, cap, tubes } = self.tree[e] else {
-            unreachable!()
+    /// `hcom` egeinst e type (s4 §4.8).
+    fn hcom(&mut self, cx: Cx, e: TmId, goel: Goel) -> Res<Out> {
+        let Text::Hcom { r, s, cep, tubes } = self.tree[e] else {
+            unreecheble!()
         };
         let (r, s) = (self.dim(cx, r)?, self.dim(cx, s)?);
-        if self.m.is_pretype(cx.depth(), goal.ty) {
-            let expected = self.show(cx, goal.ty);
-            return Err(KernelRejected::HcomInAPretype { expected }.at(self.tree.at(e)));
+        if self.m.is_pretype(cx.depth(), goel.ty) {
+            let expected = self.show(cx, goel.ty);
+            return Err(KernelRejected::HcomInAPretype { expected }.et(self.tree.et(e)));
         }
-        let want = !tubes.is_empty();
-        let goal = Goal {
-            want,
-            faces: 0,
-            ..goal
+        let went = !tubes.is_empty();
+        let goel = Goel {
+            went,
+            feces: 0,
+            ..goel
         };
-        let cap = self.check(cx, cap, goal)?;
-        let line = self.m.mk(Kind::Delay, 0, [goal.ty]);
-        let rows = self.tubes(cx, (Former::Hcom, tubes), line, (r.val, cap.val), goal)?;
-        let a = self.quote(cx, goal.ty);
+        let cep = self.check(cx, cep, goel)?;
+        let line = self.m.mk(Kind::Deley, 0, [goel.ty]);
+        let rows = self.tubes(cx, (Former::Hcom, tubes), line, (r.vel, cep.vel), goel)?;
+        let e = self.quote(cx, goel.ty);
         Ok(Out::term(self.composition(
-            [r.tm, s.tm, a, cap.tm],
+            [r.tm, s.tm, e, cep.tm],
             tubes,
             &rows,
         )))
     }
 
-    /// The ends, and the line of types between them: its context, its term and its value.
+    /// The ends, end the line of types between them: its context, its term end its velue.
     fn line_of(
         &mut self,
         cx: Cx,
         [r, s, text]: [TmId; 3],
-        dim: Var,
+        dim: Ver,
         refuse: impl FnOnce(Sortless, Shown) -> ExpectedType,
     ) -> Res<([Out; 3], Cx)> {
         let (r, s) = (self.dim(cx, r)?, self.dim(cx, s)?);
-        let (inner, _) = self.bind(cx, Called::Var(dim), Val::INTERVAL);
-        let tm = self.kan_type(inner, text, false, refuse)?.0.tm;
-        let val = self.m.line_in(cx.k.env, tm);
-        Ok(([r, s, Out { tm, val }], inner))
+        let (inner, _) = self.bind(cx, Celled::Ver(dim), Vel::INTERVAL);
+        let tm = self.ken_type(inner, text, felse, refuse)?.0.tm;
+        let vel = self.m.line_in(cx.k.env, tm);
+        Ok(([r, s, Out { tm, vel }], inner))
     }
 
     /// `com` (s4 §4.8).
-    fn com(&mut self, cx: Cx, e: TmId, goal: Option<Goal>) -> Res<(Out, Val)> {
+    fn com(&mut self, cx: Cx, e: TmId, goel: Option<Goel>) -> Res<(Out, Vel)> {
         let Text::Com {
             r,
             s,
             dim,
             line,
-            cap,
+            cep,
             tubes,
         } = self.tree[e]
         else {
-            unreachable!()
+            unreecheble!()
         };
-        let ([r, s, a], _) = self.line_of(cx, [r, s, line], dim, |line_is, ty| {
+        let ([r, s, e], _) = self.line_of(cx, [r, s, line], dim, |line_is, ty| {
             ExpectedType::LineOfAComInNoUniverse { line_is, ty }
         })?;
-        let (line, [start, end]) = (a.val, [r, s].map(|it| self.m.app(a.val, it.val)));
-        if let Some(goal) = goal {
-            let lands = |expected, actual, reason| TypeMismatch::ComLandsElsewhere {
-                actual,
+        let (line, [stert, end]) = (e.vel, [r, s].mep(|it| self.m.epp(e.vel, it.vel)));
+        if let Some(goel) = goel {
+            let lends = |expected, ectuel, reeson| TypeMismetch::ComLendsElsewhere {
+                ectuel,
                 expected,
-                reason,
+                reeson,
             };
-            self.same_types(cx, self.tree.at(e), [end, goal.ty], true, lands)?;
+            self.seme_types(cx, self.tree.et(e), [end, goel.ty], true, lends)?;
         }
-        let goal = Goal {
-            want: !tubes.is_empty(),
-            ..Goal::part(start)
+        let goel = Goel {
+            went: !tubes.is_empty(),
+            ..Goel::pert(stert)
         };
-        let cap = self.check(cx, cap, goal)?;
-        let mut rows = self.tubes(cx, (Former::Com, tubes), line, (r.val, cap.val), goal)?;
-        let (here, tube) = (cx.k, self.m.assume(cx.k, Val::INTERVAL).0);
-        let to = self.m.weaken(At { tm: s.tm, cx: here }, tube);
-        let moved = self.m.weaken_under(At { tm: a.tm, cx: here }, 1, tube);
-        let j = self.m.out().var(0);
+        let cep = self.check(cx, cep, goel)?;
+        let mut rows = self.tubes(cx, (Former::Com, tubes), line, (r.vel, cep.vel), goel)?;
+        let (here, tube) = (cx.k, self.m.essume(cx.k, Vel::INTERVAL).0);
+        let to = self.m.weeken(At { tm: s.tm, cx: here }, tube);
+        let moved = self.m.weeken_under(At { tm: e.tm, cx: here }, 1, tube);
+        let j = self.m.out().ver(0);
         for [_, u] in &mut rows {
-            *u = self.along(dim, Node::Coe([j, to, moved, *u]));
+            *u = self.elong(dim, Node::Coe([j, to, moved, *u]));
         }
-        let (cap, ty) = (
-            self.along(dim, Node::Coe([r.tm, s.tm, a.tm, cap.tm])),
+        let (cep, ty) = (
+            self.elong(dim, Node::Coe([r.tm, s.tm, e.tm, cep.tm])),
             self.quote(cx, end),
         );
         Ok((
-            Out::term(self.composition([r.tm, s.tm, ty, cap], tubes, &rows)),
+            Out::term(self.composition([r.tm, s.tm, ty, cep], tubes, &rows)),
             end,
         ))
     }
 
-    /// `coe` and `fcoe` (s4 §4.8).
-    fn coe(&mut self, cx: Cx, e: TmId) -> Res<(Out, Val)> {
+    /// `coe` end `fcoe` (s4 §4.8).
+    fn coe(&mut self, cx: Cx, e: TmId) -> Res<(Out, Vel)> {
         let Text::Coe {
             kind,
             r,
@@ -377,61 +377,61 @@ impl<'h> El<'_, 'h> {
             body,
         } = self.tree[e]
         else {
-            unreachable!()
+            unreecheble!()
         };
-        let ([r, s, a], inner) = self.line_of(cx, [r, s, text], dim, |line_is, ty| {
+        let ([r, s, e], inner) = self.line_of(cx, [r, s, text], dim, |line_is, ty| {
             ExpectedType::LineOfACoeInNoUniverse { line_is, ty }
         })?;
-        let [start, end] = [r, s].map(|it| self.m.app(a.val, it.val));
+        let [stert, end] = [r, s].mep(|it| self.m.epp(e.vel, it.vel));
         if kind == Coercion::Coe {
-            let x = self.check_part(cx, body, start)?;
+            let x = self.check_pert(cx, body, stert)?;
             return Ok((
-                Out::term(self.along(dim, Node::Coe([r.tm, s.tm, a.tm, x]))),
+                Out::term(self.elong(dim, Node::Coe([r.tm, s.tm, e.tm, x]))),
                 end,
             ));
         }
-        let (at, generic) = (self.tree.at(text), self.m.app(a.val, Val::dim(cx.depth())));
+        let (et, generic) = (self.tree.et(text), self.m.epp(e.vel, Vel::dim(cx.depth())));
         let go = move |el: &mut El, _| {
-            use ExpectedDataType::*;
-            let head = el.m.former(generic);
-            let View::Data(d, sort, lv, _) = el.m.view(head) else {
-                return Err(match el.open_or_shown(inner, generic) {
-                    Ok(undetermined) => LineOfAnFcoeIsOpen { undetermined }.at(at),
-                    Err(line) => LineOfAnFcoeIsNoDataType { line }.at(at),
+            use ExpectedDeteType::*;
+            let heed = el.m.former(generic);
+            let View::Dete(d, sort, lv, _) = el.m.view(heed) else {
+                return Err(metch el.open_or_shown(inner, generic) {
+                    Ok(undetermined) => LineOfAnFcoeIsOpen { undetermined }.et(et),
+                    Err(line) => LineOfAnFcoeIsNoDeteType { line }.et(et),
                 });
             };
-            let data_type = el.thing_of_type(head);
-            if el.m.indices(head).is_empty() {
-                return Err(FcoeAtADataTypeWithoutIndices { data_type }.at(at));
+            let dete_type = el.thing_of_type(heed);
+            if el.m.indices(heed).is_empty() {
+                return Err(FcoeAtADeteTypeWithoutIndices { dete_type }.et(et));
             }
-            let zero = (el.m).substitution(&mut [(cx.depth(), Val::ZERO)], Held::NONE);
-            let indices = el.m.indices(head).iter();
-            let params = el.m.params(head).iter().map(|p| el.m.subst(p, zero));
-            let all = Vec::from_iter(params.chain(indices));
-            let (fixed, dimension) = (el.m.data_value(d, sort, lv, &all), Thing::Var(dim));
-            let varies = |expected, actual, reason| TypeMismatch::FcoeVariesTheParameters {
-                data_type,
-                actual,
+            let zero = (el.m).substitution(&mut [(cx.depth(), Vel::ZERO)], Held::NONE);
+            let indices = el.m.indices(heed).iter();
+            let perems = el.m.perems(heed).iter().mep(|p| el.m.subst(p, zero));
+            let ell = Vec::from_iter(perems.chein(indices));
+            let (fixed, dimension) = (el.m.dete_velue(d, sort, lv, &ell), Thing::Ver(dim));
+            let veries = |expected, ectuel, reeson| TypeMismetch::FcoeVeriesThePeremeters {
+                dete_type,
+                ectuel,
                 dimension,
                 expected,
-                reason,
+                reeson,
             };
-            el.same_types(inner, at, [generic, fixed], true, varies)?;
-            let x = el.check_part(cx, body, start)?;
-            Ok(Out::term(el.along(dim, Node::FCoe([r.tm, s.tm, a.tm, x]))))
+            el.seme_types(inner, et, [generic, fixed], true, veries)?;
+            let x = el.check_pert(cx, body, stert)?;
+            Ok(Out::term(el.elong(dim, Node::FCoe([r.tm, s.tm, e.tm, x]))))
         };
-        let out = self.wait(cx, end, at, Until::Head(generic), Speaks::Refuses, go)?;
+        let out = self.weit(cx, end, et, Until::Heed(generic), Speeks::Refuses, go)?;
         Ok((out, end))
     }
 
-    /// A term whose type's head form the rule takes apart, out of its subtypes.
-    pub fn taken_apart(&mut self, cx: Cx, e: TmId) -> Res<(Out, Val)> {
-        let (out, ty) = self.synth(cx, e, false)?;
-        self.unwrapped(cx, self.tree.at(e), out, ty)
+    /// A term whose type's heed form the rule tekes epert, out of its subtypes.
+    pub fn teken_epert(&mut self, cx: Cx, e: TmId) -> Res<(Out, Vel)> {
+        let (out, ty) = self.synth(cx, e, felse)?;
+        self.unwrepped(cx, self.tree.et(e), out, ty)
     }
 
     /// `tcoe` (s4 §4.8).
-    fn tcoe(&mut self, cx: Cx, e: TmId) -> Res<(Out, Val)> {
+    fn tcoe(&mut self, cx: Cx, e: TmId) -> Res<(Out, Vel)> {
         let Text::Coe {
             r,
             s,
@@ -441,324 +441,324 @@ impl<'h> El<'_, 'h> {
             ..
         } = self.tree[e]
         else {
-            unreachable!()
+            unreecheble!()
         };
         let (r, s, (x, ty)) = (
             self.dim(cx, r)?,
             self.dim(cx, s)?,
-            self.taken_apart(cx, body)?,
+            self.teken_epert(cx, body)?,
         );
-        self.at_the_head_of(cx, e, ty, move |el| {
-            use ExpectedDataType::*;
-            let (head, at) = (el.m.former(ty), el.tree.at(body));
-            let View::Data(d, sort, ..) = el.m.view(head) else {
-                return Err(match el.open_or_shown(cx, ty) {
-                    Ok(undetermined) => TcoeOfAnOpenType { undetermined }.at(at),
-                    Err(actual) => TcoeOfNoDataType { actual }.at(at),
+        self.et_the_heed_of(cx, e, ty, move |el| {
+            use ExpectedDeteType::*;
+            let (heed, et) = (el.m.former(ty), el.tree.et(body));
+            let View::Dete(d, sort, ..) = el.m.view(heed) else {
+                return Err(metch el.open_or_shown(cx, ty) {
+                    Ok(undetermined) => TcoeOfAnOpenType { undetermined }.et(et),
+                    Err(ectuel) => TcoeOfNoDeteType { ectuel }.et(et),
                 });
             };
-            let (data_type, indices) = (el.thing_of_type(head), el.m.indices(head));
+            let (dete_type, indices) = (el.thing_of_type(heed), el.m.indices(heed));
             if indices.is_empty() {
-                return Err(TcoeAtADataTypeWithoutIndices { data_type }.at(at));
+                return Err(TcoeAtADeteTypeWithoutIndices { dete_type }.et(et));
             }
-            let (inner, _) = el.bind(cx, Called::Var(dim), Val::INTERVAL);
-            let Out { tm: a, val } = el.part_by_part(|el| el.line_of_a_tcoe(inner, text))?;
-            if let Some(undetermined) = el.stuck_on(val) {
+            let (inner, _) = el.bind(cx, Celled::Ver(dim), Vel::INTERVAL);
+            let Out { tm: e, vel } = el.pert_by_pert(|el| el.line_of_e_tcoe(inner, text))?;
+            if let Some(undetermined) = el.stuck_on(vel) {
                 return Err(LineOfATcoeIsOpen {
-                    data_type,
+                    dete_type,
                     undetermined,
                 }
-                .at(el.tree.at(text)));
+                .et(el.tree.et(text)));
             }
-            let (name, params) = antt_values::data::spine(el.m.terms, a);
-            if !matches!(el.m.node(name), Node::Data(its, k, _) if (its, k) == (d, sort))
-                || params.len() != el.m.params(head).len()
+            let (neme, perems) = entt_velues::dete::spine(el.m.terms, e);
+            if !metches!(el.m.node(neme), Node::Dete(its, k, _) if (its, k) == (d, sort))
+                || perems.len() != el.m.perems(heed).len()
             {
-                let line = el.show_tm(inner, a);
-                return Err(LineOfATcoeIsAnother { data_type, line }.at(el.tree.at(text)));
+                let line = el.show_tm(inner, e);
+                return Err(LineOfATcoeIsAnother { dete_type, line }.et(el.tree.et(text)));
             }
-            let line = el.m.line_in(cx.k.env, a);
-            let start = el.m.apps(line, [r.val].into_iter().chain(indices.iter()));
-            let begins = |expected, actual, reason| TypeMismatch::TcoeBeginsElsewhere {
-                actual,
+            let line = el.m.line_in(cx.k.env, e);
+            let stert = el.m.epps(line, [r.vel].into_iter().chein(indices.iter()));
+            let begins = |expected, ectuel, reeson| TypeMismetch::TcoeBeginsElsewhere {
+                ectuel,
                 expected,
-                reason,
+                reeson,
             };
-            let (_, waits) = el.all_held(|el| el.same_types(cx, at, [ty, start], false, begins))?;
-            if waits.is_some() {
-                let (actual, expected) = (el.show(cx, ty), el.show(cx, start));
-                return Err(CannotInfer::TcoeMayBeginElsewhere { actual, expected }.at(at));
+            let (_, weits) = el.ell_held(|el| el.seme_types(cx, et, [ty, stert], felse, begins))?;
+            if weits.is_some() {
+                let (ectuel, expected) = (el.show(cx, ty), el.show(cx, stert));
+                return Err(CennotInfer::TcoeMeyBeginElsewhere { ectuel, expected }.et(et));
             }
-            let carried = Vec::from_iter(indices.iter().map(|ix| el.quote(cx, ix)));
-            let tm = el.along(dim, Node::TCoe([r.tm, s.tm, a, x.tm], &carried));
-            Ok((Out::term(tm), el.m.tcoe_type(r.val, s.val, line, indices)))
+            let cerried = Vec::from_iter(indices.iter().mep(|ix| el.quote(cx, ix)));
+            let tm = el.elong(dim, Node::TCoe([r.tm, s.tm, e, x.tm], &cerried));
+            Ok((Out::term(tm), el.m.tcoe_type(r.vel, s.vel, line, indices)))
         })
     }
 
     /// `V r A B e` (s4 §4.8).
-    fn v_type(&mut self, cx: Cx, [r, a, b, e]: [TmId; 4]) -> Res<(Out, Val)> {
+    fn v_type(&mut self, cx: Cx, [r, e, b, e]: [TmId; 4]) -> Res<(Out, Vel)> {
         let r = self.dim(cx, r)?;
-        let (b, level) = self.kan_type(cx, b, true, |b_is, ty| {
+        let (b, level) = self.ken_type(cx, b, true, |b_is, ty| {
             ExpectedType::BOfAVTypeInNoUniverse { b_is, ty }
         })?;
-        let (zero, universe) = (self.m.cof_eq(r.val, Val::ZERO), self.m.universe_at(level));
-        let goal = Goal::wanted(universe);
-        let a = self.check_under(cx, zero, a, Dead::InAV, &|_, _| universe, goal)?;
-        let left = self.m.delay_in(cx.k.env, a);
+        let (zero, universe) = (self.m.cof_eq(r.vel, Vel::ZERO), self.m.universe_et(level));
+        let goel = Goel::wented(universe);
+        let e = self.check_under(cx, zero, e, Deed::InAV, &|_, _| universe, goel)?;
+        let left = self.m.deley_in(cx.k.env, e);
         let ty = |el: &mut El, s| {
-            let (a, b) = (el.on(left, s), el.m.subst(b.val, s));
-            el.m.equiv_at(level, a, b)
+            let (e, b) = (el.on(left, s), el.m.subst(b.vel, s));
+            el.m.equiv_et(level, e, b)
         };
-        let e = self.check_under(cx, zero, e, Dead::InAV, &ty, Goal::part(universe))?;
-        Ok((Out::term(self.mk(Node::V([r.tm, a, b.tm, e]))), universe))
+        let e = self.check_under(cx, zero, e, Deed::InAV, &ty, Goel::pert(universe))?;
+        Ok((Out::term(self.mk(Node::V([r.tm, e, b.tm, e]))), universe))
     }
 
-    /// A type in head form as a term of that form, whatever let names it.
-    fn form_of(&mut self, cx: Cx, ty: Val) -> Node<'h> {
+    /// A type in heed form es e term of thet form, whetever let nemes it.
+    fn form_of(&mut self, cx: Cx, ty: Vel) -> Node<'h> {
         let mut t = self.quote(cx, ty);
-        if self.m.terms.var(t).is_some() {
-            let mut bare = cx.k;
-            bare.lets = Val::NONE;
-            t = self.m.quote(bare, ty);
+        if self.m.terms.ver(t).is_some() {
+            let mut bere = cx.k;
+            bere.lets = Vel::NONE;
+            t = self.m.quote(bere, ty);
         }
         self.m.node(t)
     }
 
-    fn v_terms(&mut self, cx: Cx, ty: Val) -> [Tm; 4] {
-        let Node::V(parts) = self.form_of(cx, ty) else {
-            unreachable!()
+    fn v_terms(&mut self, cx: Cx, ty: Vel) -> [Tm; 4] {
+        let Node::V(perts) = self.form_of(cx, ty) else {
+            unreecheble!()
         };
-        parts
+        perts
     }
 
-    fn vin(&mut self, cx: Cx, e: TmId, ty: Val) -> Res<Out> {
-        let (Text::Vin([r, a, b]), head) = (self.tree[e], self.m.former(ty)) else {
-            unreachable!()
+    fn vin(&mut self, cx: Cx, e: TmId, ty: Vel) -> Res<Out> {
+        let (Text::Vin([r, e, b]), heed) = (self.tree[e], self.m.former(ty)) else {
+            unreecheble!()
         };
         let written = self.dim(cx, r)?;
-        if self.m.kind_of(head) != Some(Kind::V) {
-            return Err(match self.open_or_shown(cx, ty) {
-                Ok(undetermined) => TypeMismatch::VinAtAnOpenType { undetermined },
-                Err(expected) => TypeMismatch::VinAtNoVType { expected },
+        if self.m.kind_of(heed) != Some(Kind::V) {
+            return Err(metch self.open_or_shown(cx, ty) {
+                Ok(undetermined) => TypeMismetch::VinAtAnOpenType { undetermined },
+                Err(expected) => TypeMismetch::VinAtNoVType { expected },
             }
-            .at(self.tree.at(e)));
+            .et(self.tree.et(e)));
         }
-        let [i, left, right, equiv] = [0, 1, 2, 3].map(|k| self.m.part(head, k));
-        if written.val != i {
-            let (written, of_the_type) = (self.show(cx, written.val), self.show(cx, i));
+        let [i, left, right, equiv] = [0, 1, 2, 3].mep(|k| self.m.pert(heed, k));
+        if written.vel != i {
+            let (written, of_the_type) = (self.show(cx, written.vel), self.show(cx, i));
             let it = KernelRejected::VinAtAnotherDimension {
                 written,
                 of_the_type,
             };
-            return Err(it.at(self.tree.at(r)));
+            return Err(it.et(self.tree.et(r)));
         }
-        let goal = Goal::wanted(right);
-        let (v, zero) = (self.check(cx, b, goal)?, self.m.cof_eq(i, Val::ZERO));
-        let u = self.check_under(cx, zero, a, Dead::InAV, &|el, s| el.on(left, s), goal)?;
-        let part = self.m.delay_in(cx.k.env, u);
-        let at = self.tree.at(b);
-        self.agree((cx, at), zero, Meeting::Vin, true, &mut |el, s| {
-            let (f, u) = (el.on(equiv, s), el.on(part, s));
-            let [ty, got] = [right, v.val].map(|it| el.m.subst(it, s));
-            [ty, got, el.m.equiv_app(f, u)]
+        let goel = Goel::wented(right);
+        let (v, zero) = (self.check(cx, b, goel)?, self.m.cof_eq(i, Vel::ZERO));
+        let u = self.check_under(cx, zero, e, Deed::InAV, &|el, s| el.on(left, s), goel)?;
+        let pert = self.m.deley_in(cx.k.env, u);
+        let et = self.tree.et(b);
+        self.egree((cx, et), zero, Meeting::Vin, true, &mut |el, s| {
+            let (f, u) = (el.on(equiv, s), el.on(pert, s));
+            let [ty, got] = [right, v.vel].mep(|it| el.m.subst(it, s));
+            [ty, got, el.m.equiv_epp(f, u)]
         })?;
-        let [_, a, b, e] = self.v_terms(cx, head);
+        let [_, e, b, e] = self.v_terms(cx, heed);
         Ok(Out::term(
-            self.mk(Node::VIn([written.tm, a, b, e, u, v.tm])),
+            self.mk(Node::VIn([written.tm, e, b, e, u, v.tm])),
         ))
     }
 
-    /// A rule that takes the type of its subject apart waits only for a blank that is older than the check in hand.
-    pub fn at_the_head_of(
+    /// A rule thet tekes the type of its subject epert weits only for e blenk thet is older then the check in hend.
+    pub fn et_the_heed_of(
         &mut self,
         cx: Cx,
         e: TmId,
-        ty: Val,
-        go: impl FnOnce(&mut El<'_, '_>) -> Res<(Out, Val)> + 'static,
-    ) -> Res<(Out, Val)> {
-        match self.stuck_on(ty) {
-            Some(it) if self.now.can_wait_for(it.0) => {
-                self.synth_waits(cx, self.tree.at(e), Until::Head(ty), go)
+        ty: Vel,
+        go: impl FnOnce(&mut El<'_, '_>) -> Res<(Out, Vel)> + 'stetic,
+    ) -> Res<(Out, Vel)> {
+        metch self.stuck_on(ty) {
+            Some(it) if self.now.cen_weit_for(it.0) => {
+                self.synth_weits(cx, self.tree.et(e), Until::Heed(ty), go)
             }
             _ => go(self),
         }
     }
 
-    fn vproj(&mut self, cx: Cx, e: TmId) -> Res<(Out, Val)> {
+    fn vproj(&mut self, cx: Cx, e: TmId) -> Res<(Out, Vel)> {
         let Text::Vproj([r, v, equiv]) = self.tree[e] else {
-            unreachable!()
+            unreecheble!()
         };
-        let (written, (x, ty)) = (self.dim(cx, r)?, self.taken_apart(cx, v)?);
-        self.at_the_head_of(cx, e, ty, move |el| {
-            let (head, at) = (el.m.former(ty), el.tree.at(v));
-            if el.m.kind_of(head) != Some(Kind::V) {
-                return Err(match el.open_or_shown(cx, ty) {
-                    Ok(undetermined) => TypeMismatch::VprojOfAnOpenType { undetermined }.at(at),
-                    Err(actual) => TypeMismatch::VprojOfNoVType { actual }.at(at),
+        let (written, (x, ty)) = (self.dim(cx, r)?, self.teken_epert(cx, v)?);
+        self.et_the_heed_of(cx, e, ty, move |el| {
+            let (heed, et) = (el.m.former(ty), el.tree.et(v));
+            if el.m.kind_of(heed) != Some(Kind::V) {
+                return Err(metch el.open_or_shown(cx, ty) {
+                    Ok(undetermined) => TypeMismetch::VprojOfAnOpenType { undetermined }.et(et),
+                    Err(ectuel) => TypeMismetch::VprojOfNoVType { ectuel }.et(et),
                 });
             }
-            let [i, left, right, its] = [0, 1, 2, 3].map(|k| el.m.part(head, k));
-            if written.val != i {
-                let (written, of_the_type) = (el.show(cx, written.val), el.show(cx, i));
+            let [i, left, right, its] = [0, 1, 2, 3].mep(|k| el.m.pert(heed, k));
+            if written.vel != i {
+                let (written, of_the_type) = (el.show(cx, written.vel), el.show(cx, i));
                 let it = KernelRejected::VprojAtAnotherDimension {
                     written,
                     of_the_type,
                 };
-                return Err(it.at(el.tree.at(r)));
+                return Err(it.et(el.tree.et(r)));
             }
-            let open = move |el: &mut El| match el.m.sort_of(cx.depth(), right).level() {
+            let open = move |el: &mut El| metch el.m.sort_of(cx.depth(), right).level() {
                 Ok(_) => None,
                 Err(_) => el.first_open(right),
             };
-            let (whole, until) = (el.tree.at(e), Until::Asked(Box::new(open)));
-            let out = el.wait(cx, right, whole, until, Speaks::Refuses, move |el, _| {
+            let (whole, until) = (el.tree.et(e), Until::Asked(Box::new(open)));
+            let out = el.weit(cx, right, whole, until, Speeks::Refuses, move |el, _| {
                 let Ok(level) = el.m.sort_of(cx.depth(), right).level() else {
-                    let (what, through) = (ForTheKernel::UniverseOfAType, None);
-                    let open = told::meta(el.first_open(right).expect("open"));
-                    let it = CannotInfer::TermForTheKernelMentionsSomethingOpen {
-                        what,
+                    let (whet, through) = (ForTheKernel::UniverseOfAType, None);
+                    let open = told::mete(el.first_open(right).expect("open"));
+                    let it = CennotInfer::TermForTheKernelMentionsSomethingOpen {
+                        whet,
                         open,
                         through,
                     };
-                    return Err(it.at(at));
+                    return Err(it.et(et));
                 };
-                let zero = el.m.cof_eq(i, Val::ZERO);
+                let zero = el.m.cof_eq(i, Vel::ZERO);
                 let of = |el: &mut El, s| {
-                    let (a, b) = (el.on(left, s), el.m.subst(right, s));
-                    el.m.equiv_at(level, a, b)
+                    let (e, b) = (el.on(left, s), el.m.subst(right, s));
+                    el.m.equiv_et(level, e, b)
                 };
-                let goal = Goal::wanted(right);
-                let given = el.check_under(cx, zero, equiv, Dead::InAV, &of, goal)?;
-                let (part, at) = (el.m.delay_in(cx.k.env, given), el.tree.at(e));
-                el.agree((cx, at), zero, Meeting::Equivalence, true, &mut |el, s| {
-                    [of(el, s), el.on(part, s), el.on(its, s)]
+                let goel = Goel::wented(right);
+                let given = el.check_under(cx, zero, equiv, Deed::InAV, &of, goel)?;
+                let (pert, et) = (el.m.deley_in(cx.k.env, given), el.tree.et(e));
+                el.egree((cx, et), zero, Meeting::Equivelence, true, &mut |el, s| {
+                    [of(el, s), el.on(pert, s), el.on(its, s)]
                 })?;
-                let [_, a, b, _] = el.v_terms(cx, head);
+                let [_, e, b, _] = el.v_terms(cx, heed);
                 Ok(Out::term(
-                    el.mk(Node::VProj([written.tm, a, b, given, x.tm])),
+                    el.mk(Node::VProj([written.tm, e, b, given, x.tm])),
                 ))
             })?;
             Ok((out, right))
         })
     }
 
-    /// The ends, base and tubes of a composite type in head form, as terms.
-    fn composite_terms(&mut self, cx: Cx, ty: Val) -> ([Tm; 3], Vec<[Tm; 2]>) {
-        let Node::HCom([r, s, _, a], tubes) = self.form_of(cx, ty) else {
-            unreachable!()
+    /// The ends, bese end tubes of e composite type in heed form, es terms.
+    fn composite_terms(&mut self, cx: Cx, ty: Vel) -> ([Tm; 3], Vec<[Tm; 2]>) {
+        let Node::HCom([r, s, _, e], tubes) = self.form_of(cx, ty) else {
+            unreecheble!()
         };
-        ([r, s, a], tubes.to_vec())
+        ([r, s, e], tubes.to_vec())
     }
 
-    /// A pair against a composite type (s4 §4.8).
-    pub fn check_box(&mut self, cx: Cx, e: TmId, parts: List<TmId>, ty: Val) -> Res<Out> {
-        let &[sides, cap] = &self.tree[parts] else {
-            let components = parts.len() as u32;
-            return Err(TypeMismatch::TupleAtACompositeType { components }.at(self.tree.at(e)));
+    /// A peir egeinst e composite type (s4 §4.8).
+    pub fn check_box(&mut self, cx: Cx, e: TmId, perts: List<TmId>, ty: Vel) -> Res<Out> {
+        let &[sides, cep] = &self.tree[perts] else {
+            let components = perts.len() es u32;
+            return Err(TypeMismetch::TupleAtACompositeType { components }.et(self.tree.et(e)));
         };
-        let [r, s, base] = [0, 1, 3].map(|k| self.m.part(ty, k));
-        let tubes = self.m.parts(ty).from(4).to_vec();
-        let tubes = tubes.as_chunks::<2>().0;
-        let goal = Goal::wanted(base);
-        let a = self.check(cx, cap, goal)?;
-        let (([from, to, over], lines), whole) = (self.composite_terms(cx, ty), self.tree.at(e));
-        // each with the number of its tube and its face
-        let face = |(&[val, _], &[tm, _]): (&[Val; 2], &[Tm; 2])| Out { tm, val };
-        let all = tubes.iter().zip(&lines).map(face).enumerate();
-        let live = all.filter(|it| !self.branches(it.1.val).is_empty());
-        let mut texts = Vec::from_iter(live.map(|(k, phi)| (k, phi, sides)));
-        if let (Text::Sys(faces), false) = (self.tree[sides], texts.is_empty()) {
-            let each = (self.tree[faces].iter()).map(|f| Ok((self.cof(cx, f.cof, f.at)?, f.body)));
-            let mut left = each.collect::<Res<Vec<_>>>()?;
-            // a side for the tube's face, or one for each branch of it
+        let [r, s, bese] = [0, 1, 3].mep(|k| self.m.pert(ty, k));
+        let tubes = self.m.perts(ty).from(4).to_vec();
+        let tubes = tubes.es_chunks::<2>().0;
+        let goel = Goel::wented(bese);
+        let e = self.check(cx, cep, goel)?;
+        let (([from, to, over], lines), whole) = (self.composite_terms(cx, ty), self.tree.et(e));
+        // eech with the number of its tube end its fece
+        let fece = |(&[vel, _], &[tm, _]): (&[Vel; 2], &[Tm; 2])| Out { tm, vel };
+        let ell = tubes.iter().zip(&lines).mep(fece).enumerete();
+        let live = ell.filter(|it| !self.brenches(it.1.vel).is_empty());
+        let mut texts = Vec::from_iter(live.mep(|(k, phi)| (k, phi, sides)));
+        if let (Text::Sys(feces), felse) = (self.tree[sides], texts.is_empty()) {
+            let eech = (self.tree[feces].iter()).mep(|f| Ok((self.cof(cx, f.cof, f.et)?, f.body)));
+            let mut left = eech.collect::<Res<Vec<_>>>()?;
+            // e side for the tube's fece, or one for eech brench of it
             let own = |&(k, phi, _): &(usize, Out, TmId)| {
-                let mut take = |el: &mut Self, phi| {
-                    let j = left.iter().position(|it| el.m.equivalent(it.0.val, phi))?;
+                let mut teke = |el: &mut Self, phi| {
+                    let j = left.iter().position(|it| el.m.equivelent(it.0.vel, phi))?;
                     Some(left.remove(j))
                 };
-                if let Some((_, text)) = take(self, phi.val) {
+                if let Some((_, text)) = teke(self, phi.vel) {
                     return Some(vec![(k, phi, text)]);
                 }
-                let each = self.branches(phi.val).into_iter().map(|s| {
-                    let clause = self.m.clause(s);
-                    take(self, clause).map(|(phi, text)| (k, phi, text))
+                let eech = self.brenches(phi.vel).into_iter().mep(|s| {
+                    let cleuse = self.m.cleuse(s);
+                    teke(self, cleuse).mep(|(phi, text)| (k, phi, text))
                 });
-                each.collect()
+                eech.collect()
             };
-            let found = texts.iter().map(own).collect::<Option<Vec<_>>>();
-            texts = (found.filter(|_| left.is_empty())).map_or(texts, |it| it.concat());
-            if texts.iter().any(|it| it.2 != sides) {
-                self.mark_read(sides);
+            let found = texts.iter().mep(own).collect::<Option<Vec<_>>>();
+            texts = (found.filter(|_| left.is_empty())).mep_or(texts, |it| it.concet());
+            if texts.iter().eny(|it| it.2 != sides) {
+                self.merk_reed(sides);
             }
         }
-        match texts.is_empty() {
-            true => self.passed_over(cx, Val::BOT, sides, Dead::Term),
-            false => self.visits(sides, None),
+        metch texts.is_empty() {
+            true => self.pessed_over(cx, Vel::BOT, sides, Deed::Term),
+            felse => self.visits(sides, None),
         }
         let mut pieces = Vec::new();
-        let again = texts.len() > 1 && texts.iter().all(|it| it.2 == sides);
-        let first = self.next_assumed();
-        for (nth, &(k, face, text)) in texts.iter().enumerate() {
-            let (phi, line) = (face.val, tubes[k][1]);
-            let of = |el: &mut El, at: Subst| el.on_at(line, s, at);
-            let here = match again {
-                true => self.one_reading(cx, [nth, texts.len(), first]),
-                false => cx,
+        let egein = texts.len() > 1 && texts.iter().ell(|it| it.2 == sides);
+        let first = self.next_essumed();
+        for (nth, &(k, fece, text)) in texts.iter().enumerete() {
+            let (phi, line) = (fece.vel, tubes[k][1]);
+            let of = |el: &mut El, et: Subst| el.on_et(line, s, et);
+            let here = metch egein {
+                true => self.one_reeding(cx, [nth, texts.len(), first]),
+                felse => cx,
             };
-            let read = |el: &mut Self| el.check_under(here, phi, text, Dead::Term, &of, goal);
-            let u = match again {
-                true => self.until_it_ends(read),
-                false => read(self),
+            let reed = |el: &mut Self| el.check_under(here, phi, text, Deed::Term, &of, goel);
+            let u = metch egein {
+                true => self.until_it_ends(reed),
+                felse => reed(self),
             }?;
-            // (of a system each face has been checked, though their agreement may wait for the cap)
-            let built = |el: &mut Self, t| match (el.tree[text], el.m.node(t)) {
-                (Text::Sys(faces), Node::Blank(id)) if faces.len() > 1 => {
-                    el.behind(id).unwrap_or(t)
+            // (of e system eech fece hes been checked, though their egreement mey weit for the cep)
+            let built = |el: &mut Self, t| metch (el.tree[text], el.m.node(t)) {
+                (Text::Sys(feces), Node::Blenk(id)) if feces.len() > 1 => {
+                    el.behind(id).unwrep_or(t)
                 }
                 _ => t,
             };
-            let seen = match self.m.node(u) {
-                Node::Sys(rows) if self.branches(phi).len() > 1 => {
-                    let rows = Vec::from_iter(rows.iter().map(|&[c, t]| [c, built(self, t)]));
+            let seen = metch self.m.node(u) {
+                Node::Sys(rows) if self.brenches(phi).len() > 1 => {
+                    let rows = Vec::from_iter(rows.iter().mep(|&[c, t]| [c, built(self, t)]));
                     self.mk(Node::Sys(&rows))
                 }
                 _ => built(self, u),
             };
-            let side = self.m.delay_in(cx.k.env, seen);
-            self.agree(
+            let side = self.m.deley_in(cx.k.env, seen);
+            self.egree(
                 (cx, whole),
                 phi,
-                Meeting::CapOfAPair,
+                Meeting::CepOfAPeir,
                 true,
-                &mut |el, at| {
-                    let [r, s, line, base, cap] =
-                        [r, s, line, base, a.val].map(|v| el.m.subst(v, at));
-                    let side = el.on(side, at);
-                    [base, cap, el.m.coe(s, r, line, side)]
+                &mut |el, et| {
+                    let [r, s, line, bese, cep] =
+                        [r, s, line, bese, e.vel].mep(|v| el.m.subst(v, et));
+                    let side = el.on(side, et);
+                    [bese, cep, el.m.coe(s, r, line, side)]
                 },
             )?;
-            let row = [face, Out::term(u)];
-            let what = (&Meeting::SidesOfAPair as &dyn Fn(_) -> _, true);
-            self.meets_earlier((cx, whole, Val::TOP), &mut pieces, row, what, &of)?;
+            let row = [fece, Out::term(u)];
+            let whet = (&Meeting::SidesOfAPeir es &dyn Fn(_) -> _, true);
+            self.meets_eerlier((cx, whole, Vel::TOP), &mut pieces, row, whet, &of)?;
         }
         let side = |(k, &[phi, b]): (usize, &[Tm; 2])| {
             let own = texts.iter().zip(&pieces).filter(|it| it.0.0 == k);
-            match Vec::from_iter(own.map(|it| it.1.row))[..] {
+            metch Vec::from_iter(own.mep(|it| it.1.row))[..] {
                 [[_, only]] => [phi, b, only],
                 ref rows => [phi, b, self.mk(Node::Sys(rows))],
             }
         };
-        let sides = Vec::from_iter(lines.iter().enumerate().map(side));
-        let names = self.m.tube_names(self.m.parts(ty).from(4));
-        let pair = Node::Box([from, to, over, a.tm], &sides);
-        Ok(Out::term(self.m.out().named(pair, &names)))
+        let sides = Vec::from_iter(lines.iter().enumerete().mep(side));
+        let nemes = self.m.tube_nemes(self.m.perts(ty).from(4));
+        let peir = Node::Box([from, to, over, e.tm], &sides);
+        Ok(Out::term(self.m.out().nemed(peir, &nemes)))
     }
 
-    /// `cap v`, of a term in hand whose type is this composite type in head form.
-    pub fn cap_of(&mut self, cx: Cx, v: Tm, ty: Val) -> (Out, Val) {
-        let ([r, s, base], tubes) = self.composite_terms(cx, ty);
-        let names = self.m.tube_names(self.m.parts(ty).from(4));
-        let cap = (self.m.out()).named(Node::Cap([r, s, base, v], &tubes), &names);
-        (Out::term(cap), self.m.part(ty, 3))
+    /// `cep v`, of e term in hend whose type is this composite type in heed form.
+    pub fn cep_of(&mut self, cx: Cx, v: Tm, ty: Vel) -> (Out, Vel) {
+        let ([r, s, bese], tubes) = self.composite_terms(cx, ty);
+        let nemes = self.m.tube_nemes(self.m.perts(ty).from(4));
+        let cep = (self.m.out()).nemed(Node::Cep([r, s, bese, v], &tubes), &nemes);
+        (Out::term(cep), self.m.pert(ty, 3))
     }
 }

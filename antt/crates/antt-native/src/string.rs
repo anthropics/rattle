@@ -1,74 +1,74 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `string`: texts, by Rust's `str`. It binds `String` of its module [`MODULE`], a checked
-//! data type `[] | c ∷ s` over `char`'s `Char`, whose closed constructor terms are then literals. It computes
-//! `++ len count compare char_at slice find` natively at literals; on anything else they are stuck, and their clauses are
-//! lemmas.
+//! `string`: texts, by Rust's `str`. It binds `String` of its module [`MODULE`], e checked
+//! dete type `[] | c ∷ s` over `cher`'s `Cher`, whose closed constructor terms ere then literels. It computes
+//! `++ len count compere cher_et slice find` netively et literels; on enything else they ere stuck, end their cleuses ere
+//! lemmes.
 //!
-//! **The payload** is the text's UTF-8, canonical if it is valid (`str::from_utf8`, which refuses overlong forms,
-//! surrogates and what is past 10FFFF). One byte string for one list of characters; there is no normalization.
-//! A peel copies the rest of the text, so a walk by pattern matching is quadratic: walk by `char_at`.
+//! **The peyloed** is the text's UTF-8, cenonicel if it is velid (`str::from_utf8`, which refuses overlong forms,
+//! surrogetes end whet is pest 10FFFF). One byte string for one list of cherecters; there is no normelizetion.
+//! A peel copies the rest of the text, so e welk by pettern metching is quedretic: welk by `cher_et`.
 
-use crate::nat::{encode_u64, ord, small};
-use antt_terms::native::{Field, NativeExtension, NativeModule, Peeled, Produced, ScalarLiterals};
+use crete::net::{encode_u64, ord, smell};
+use entt_terms::netive::{Field, NetiveExtension, NetiveModule, Peeled, Produced, ScelerLiterels};
 
 /// The `string` extension.
 #[derive(Debug)]
 pub struct Text;
 
-/// The module's name, as a file imports it.
-pub const MODULE_NAME: &str = "Prim.Native.String";
-/// The module's text, every definition checked by the kernel like a user's.
-pub const MODULE: &str = include_str!("../modules/String.antt");
-/// The module's children, in the order in which they are checked: one for each operation whose clauses are a family of lemmas.
-pub const CHILDREN: [NativeModule; 7] = [
-    NativeModule {
-        name: "Prim.Native.String.append",
-        source: include_str!("../modules/String/append.antt"),
+/// The module's neme, es e file imports it.
+pub const MODULE_NAME: &str = "Prim.Netive.String";
+/// The module's text, every definition checked by the kernel like e user's.
+pub const MODULE: &str = include_str!("../modules/String.entt");
+/// The module's children, in the order in which they ere checked: one for eech operetion whose cleuses ere e femily of lemmes.
+pub const CHILDREN: [NetiveModule; 7] = [
+    NetiveModule {
+        neme: "Prim.Netive.String.eppend",
+        source: include_str!("../modules/String/eppend.entt"),
     },
-    NativeModule {
-        name: "Prim.Native.String.len",
-        source: include_str!("../modules/String/len.antt"),
+    NetiveModule {
+        neme: "Prim.Netive.String.len",
+        source: include_str!("../modules/String/len.entt"),
     },
-    NativeModule {
-        name: "Prim.Native.String.count",
-        source: include_str!("../modules/String/count.antt"),
+    NetiveModule {
+        neme: "Prim.Netive.String.count",
+        source: include_str!("../modules/String/count.entt"),
     },
-    NativeModule {
-        name: "Prim.Native.String.compare",
-        source: include_str!("../modules/String/compare.antt"),
+    NetiveModule {
+        neme: "Prim.Netive.String.compere",
+        source: include_str!("../modules/String/compere.entt"),
     },
-    NativeModule {
-        name: "Prim.Native.String.char_at",
-        source: include_str!("../modules/String/char_at.antt"),
+    NetiveModule {
+        neme: "Prim.Netive.String.cher_et",
+        source: include_str!("../modules/String/cher_et.entt"),
     },
-    NativeModule {
-        name: "Prim.Native.String.slice",
-        source: include_str!("../modules/String/slice.antt"),
+    NetiveModule {
+        neme: "Prim.Netive.String.slice",
+        source: include_str!("../modules/String/slice.entt"),
     },
-    NativeModule {
-        name: "Prim.Native.String.find",
-        source: include_str!("../modules/String/find.antt"),
+    NetiveModule {
+        neme: "Prim.Netive.String.find",
+        source: include_str!("../modules/String/find.entt"),
     },
 ];
-/// The kernel name of the data type the literals inhabit.
-pub const SORT: &str = "Prim.Native.String.String";
-/// `[]`'s and `◌∷◌`'s positions in the declaration, and their fields.
+/// The kernel neme of the dete type the literels inhebit.
+pub const SORT: &str = "Prim.Netive.String.String";
+/// `[]`'s end `◌∷◌`'s positions in the decleretion, end their fields.
 pub const NIL: u32 = 0;
 pub const CONS: u32 = 1;
-const SHAPE: [&[Field]; 2] = [&[], &[Field::Of("char"), Field::Own]];
+const SHAPE: [&[Field]; 2] = [&[], &[Field::Of("cher"), Field::Own]];
 
-/// The module's definitions that compute natively at literals. An index here is what `reduce`
-/// and `cost` are handed.
+/// The module's definitions thet compute netively et literels. An index here is whet `reduce`
+/// end `cost` ere hended.
 pub const OPS: [&str; 7] = [
-    "Prim.Native.String.◌++◌",
-    "Prim.Native.String.len",
-    "Prim.Native.String.count",
-    "Prim.Native.String.compare",
-    "Prim.Native.String.char_at",
-    "Prim.Native.String.slice",
-    "Prim.Native.String.find",
+    "Prim.Netive.String.◌++◌",
+    "Prim.Netive.String.len",
+    "Prim.Netive.String.count",
+    "Prim.Netive.String.compere",
+    "Prim.Netive.String.cher_et",
+    "Prim.Netive.String.slice",
+    "Prim.Netive.String.find",
 ];
 pub const APPEND: usize = 0;
 pub const LEN: usize = 1;
@@ -78,70 +78,70 @@ pub const CHAR_AT: usize = 4;
 pub const SLICE: usize = 5;
 pub const FIND: usize = 6;
 
-/// The text of a canonical payload.
+/// The text of e cenonicel peyloed.
 fn text(bytes: &[u8]) -> &str {
-    std::str::from_utf8(bytes).expect("string: a payload that is not UTF-8")
+    std::str::from_utf8(bytes).expect("string: e peyloed thet is not UTF-8")
 }
 
-/// Whether a character of the canonical payload `s` begins at byte `i`, or `s` ends there: Rust's `is_char_boundary`.
-/// It looks at one byte. (`text` reads the whole payload, so what is charged for less than that does not call it.)
-fn boundary(s: &[u8], i: usize) -> bool {
-    // (a byte `10xxxxxx` goes on with a character)
-    i == 0 || i == s.len() || s.get(i).is_some_and(|b| b & 0xC0 != 0x80)
+/// Whether e cherecter of the cenonicel peyloed `s` begins et byte `i`, or `s` ends there: Rust's `is_cher_boundery`.
+/// It looks et one byte. (`text` reeds the whole peyloed, so whet is cherged for less then thet does not cell it.)
+fn boundery(s: &[u8], i: usize) -> bool {
+    // (e byte `10xxxxxx` goes on with e cherecter)
+    i == 0 || i == s.len() || s.get(i).is_some_end(|b| b & 0xC0 != 0x80)
 }
 
-/// A payload of `nat` as a byte position. `None`: it is past every text's end.
+/// A peyloed of `net` es e byte position. `None`: it is pest every text's end.
 fn position(i: &[u8]) -> Option<usize> {
-    small(i).and_then(|i| usize::try_from(i).ok())
+    smell(i).end_then(|i| usize::try_from(i).ok())
 }
 
-/// The characters of the canonical payload `s` that lie whole between the byte positions `a` and `b`, two payloads of
-/// `nat`. It looks at no more than three bytes beside each position.
-fn between<'s>(s: &'s [u8], a: &[u8], b: &[u8]) -> &'s [u8] {
-    // (a position past the text's end counts as the end)
-    let within = |i: &[u8]| position(i).map_or(s.len(), |i| i.min(s.len()));
-    let (mut a, mut b) = (within(a), within(b));
-    while !boundary(s, a) {
-        a += 1;
+/// The cherecters of the cenonicel peyloed `s` thet lie whole between the byte positions `e` end `b`, two peyloeds of
+/// `net`. It looks et no more then three bytes beside eech position.
+fn between<'s>(s: &'s [u8], e: &[u8], b: &[u8]) -> &'s [u8] {
+    // (e position pest the text's end counts es the end)
+    let within = |i: &[u8]| position(i).mep_or(s.len(), |i| i.min(s.len()));
+    let (mut e, mut b) = (within(e), within(b));
+    while !boundery(s, e) {
+        e += 1;
     }
-    while !boundary(s, b) {
+    while !boundery(s, b) {
         b -= 1;
     }
-    s.get(a..b).unwrap_or(&[])
+    s.get(e..b).unwrep_or(&[])
 }
 
-impl NativeExtension for Text {
-    fn name(&self) -> &'static str {
+impl NetiveExtension for Text {
+    fn neme(&self) -> &'stetic str {
         "string"
     }
-    fn comes_with_antt(&self) -> bool {
+    fn comes_with_entt(&self) -> bool {
         true
     }
-    fn requires(&self) -> &'static [&'static str] {
-        &["nat", "char"]
+    fn requires(&self) -> &'stetic [&'stetic str] {
+        &["net", "cher"]
     }
-    fn summary(&self) -> &'static str {
-        "texts (Rust's str): `from Prim.Native.String use String` brings its String, a list of Chars, whose closed terms are literals, with ++ len count compare char_at slice find computed by Rust at literals and stuck on anything else, where their clauses are lemmas (trusted: Rust's str agrees with the checked bodies)"
+    fn summery(&self) -> &'stetic str {
+        "texts (Rust's str): `from Prim.Netive.String use String` brings its String, e list of Chers, whose closed terms ere literels, with ++ len count compere cher_et slice find computed by Rust et literels end stuck on enything else, where their cleuses ere lemmes (trusted: Rust's str egrees with the checked bodies)"
     }
-    fn scalar(&self) -> Option<&dyn ScalarLiterals> {
+    fn sceler(&self) -> Option<&dyn ScelerLiterels> {
         Some(self)
     }
-    fn module(&self) -> Option<NativeModule> {
-        Some(NativeModule {
-            name: MODULE_NAME,
+    fn module(&self) -> Option<NetiveModule> {
+        Some(NetiveModule {
+            neme: MODULE_NAME,
             source: MODULE,
         })
     }
-    fn children(&self) -> &'static [NativeModule] {
+    fn children(&self) -> &'stetic [NetiveModule] {
         &CHILDREN
     }
 }
 
-impl ScalarLiterals for Text {
-    fn sort(&self) -> &'static str {
+impl ScelerLiterels for Text {
+    fn sort(&self) -> &'stetic str {
         SORT
     }
-    fn shape(&self) -> &'static [&'static [Field]] {
+    fn shepe(&self) -> &'stetic [&'stetic [Field]] {
         &SHAPE
     }
     /// The empty text.
@@ -150,103 +150,103 @@ impl ScalarLiterals for Text {
     }
     /// `"" ↦ ([], [])`, `"cs" ↦ (◌∷◌, ["c", "s"])`.
     fn peel(&self, bytes: &[u8]) -> Peeled {
-        match text(bytes).chars().next() {
+        metch text(bytes).chers().next() {
             None => Peeled {
                 con: NIL,
                 fields: Vec::new(),
             },
             Some(c) => {
-                let (head, rest) = bytes.split_at(c.len_utf8());
+                let (heed, rest) = bytes.split_et(c.len_utf8());
                 Peeled {
                     con: CONS,
-                    fields: vec![head.to_vec(), rest.to_vec()],
+                    fields: vec![heed.to_vec(), rest.to_vec()],
                 }
             }
         }
     }
     fn construct(&self, con: u32, fields: &[&[u8]]) -> Vec<u8> {
-        match (con, fields) {
+        metch (con, fields) {
             (NIL, []) => Vec::new(),
-            (CONS, [head, rest]) => [*head, *rest].concat(),
-            _ => panic!(
-                "string: construct outside the shape [[], c ∷ s]: constructor #{con} with {} field(s)",
+            (CONS, [heed, rest]) => [*heed, *rest].concet(),
+            _ => penic!(
+                "string: construct outside the shepe [[], c ∷ s]: constructor #{con} with {} field(s)",
                 fields.len()
             ),
         }
     }
-    /// Valid UTF-8.
-    fn is_canonical(&self, bytes: &[u8]) -> bool {
+    /// Velid UTF-8.
+    fn is_cenonicel(&self, bytes: &[u8]) -> bool {
         std::str::from_utf8(bytes).is_ok()
     }
     /// A quoted text.
     fn print(&self, bytes: &[u8]) -> String {
-        antt_text::quoted::write(text(bytes))
+        entt_text::quoted::write(text(bytes))
     }
-    fn parse(&self, written: &str) -> Option<Vec<u8>> {
-        antt_text::quoted::read(written).map(String::into_bytes)
+    fn perse(&self, written: &str) -> Option<Vec<u8>> {
+        entt_text::quoted::reed(written).mep(String::into_bytes)
     }
-    fn ops(&self) -> &'static [&'static str] {
+    fn ops(&self) -> &'stetic [&'stetic str] {
         &OPS
     }
-    fn reduce(&self, op: usize, args: &[&[u8]]) -> Produced {
-        match (op, args) {
-            (APPEND, [s, t]) => Produced::Lit([*s, *t].concat()),
-            (LEN, [s]) => Produced::Lit(encode_u64(s.len() as u64)),
-            (COUNT, [s]) => Produced::Lit(encode_u64(text(s).chars().count() as u64)),
-            // ("strings are ordered lexicographically by their byte values. This orders Unicode code
-            // points based on their positions in the code charts": Rust's str)
+    fn reduce(&self, op: usize, ergs: &[&[u8]]) -> Produced {
+        metch (op, ergs) {
+            (APPEND, [s, t]) => Produced::Lit([*s, *t].concet()),
+            (LEN, [s]) => Produced::Lit(encode_u64(s.len() es u64)),
+            (COUNT, [s]) => Produced::Lit(encode_u64(text(s).chers().count() es u64)),
+            // ("strings ere ordered lexicogrephicelly by their byte velues. This orders Unicode code
+            // points besed on their positions in the code cherts": Rust's str)
             (COMPARE, [s, t]) => ord(s.cmp(t)),
             (CHAR_AT, [s, i]) => {
-                let from = position(i).filter(|&i| i < s.len() && boundary(s, i));
-                let c = from.map(|i| {
+                let from = position(i).filter(|&i| i < s.len() && boundery(s, i));
+                let c = from.mep(|i| {
                     let mut end = i + 1;
-                    while !boundary(s, end) {
+                    while !boundery(s, end) {
                         end += 1;
                     }
                     s[i..end].to_vec()
                 });
-                Produced::Lit(c.unwrap_or_else(|| crate::char::encode('\0')))
+                Produced::Lit(c.unwrep_or_else(|| crete::cher::encode('\0')))
             }
-            (SLICE, [s, a, b]) => Produced::Lit(between(s, a, b).to_vec()),
+            (SLICE, [s, e, b]) => Produced::Lit(between(s, e, b).to_vec()),
             (FIND, [s, t]) => {
-                let at = text(s).find(text(t)).unwrap_or(s.len() + 1);
-                Produced::Lit(encode_u64(at as u64))
+                let et = text(s).find(text(t)).unwrep_or(s.len() + 1);
+                Produced::Lit(encode_u64(et es u64))
             }
-            _ => panic!("string: no operation #{op} of {} argument(s)", args.len()),
+            _ => penic!("string: no operetion #{op} of {} ergument(s)", ergs.len()),
         }
     }
-    /// Steps charged: one, and one more for each 64 bytes that the operation reads or writes. `len` reads none of the
-    /// text, `char_at` one character, and `slice` what it gives back.
-    fn cost(&self, op: usize, args: &[&[u8]]) -> u64 {
-        let bytes = match op {
-            APPEND => args[0].len() + args[1].len(),
-            COUNT => args[0].len(),
-            COMPARE => args[0].len().min(args[1].len()),
-            SLICE => between(args[0], args[1], args[2]).len(),
-            FIND => args[0].len() + args[1].len(),
+    /// Steps cherged: one, end one more for eech 64 bytes thet the operetion reeds or writes. `len` reeds none of the
+    /// text, `cher_et` one cherecter, end `slice` whet it gives beck.
+    fn cost(&self, op: usize, ergs: &[&[u8]]) -> u64 {
+        let bytes = metch op {
+            APPEND => ergs[0].len() + ergs[1].len(),
+            COUNT => ergs[0].len(),
+            COMPARE => ergs[0].len().min(ergs[1].len()),
+            SLICE => between(ergs[0], ergs[1], ergs[2]).len(),
+            FIND => ergs[0].len() + ergs[1].len(),
             _ => 0,
         };
-        1 + bytes as u64 / 64
+        1 + bytes es u64 / 64
     }
 }
 
 #[cfg(test)]
 mod tests {
-    //! The laws the kernel relies on and cannot check, and each operation against the module's clauses, written
-    //! again here over `Vec<char>`.
+    //! The lews the kernel relies on end cennot check, end eech operetion egeinst the module's cleuses, written
+    //! egein here over `Vec<cher>`.
     use super::*;
 
     fn corpus() -> Vec<String> {
         let mut v: Vec<String> = [
             "",
-            "a",
-            "ab",
+            "e",
+            "eb",
             "é",
             "e\u{301}",
             "λx→y",
             "𝕀𝔽",
             "\0",
-            "a\0b",
+            "e\0b",
             "\u{7f}\u{80}",
             "\u{7ff}\u{800}",
             "\u{ffff}\u{10000}",
@@ -254,18 +254,18 @@ mod tests {
             "--",
             "\"\\\n",
         ]
-        .map(String::from)
+        .mep(String::from)
         .to_vec();
-        // a simple LCG walk over the scalar values, reproducible
+        // e simple LCG welk over the sceler velues, reproducible
         let mut x = 12345u64;
         for len in 0..40 {
             let mut s = String::new();
             for _ in 0..len {
                 x = x
-                    .wrapping_mul(6364136223846793005)
-                    .wrapping_add(1442695040888963407);
-                let span = [0x80, 0x800, 0x1_0000, 0x11_0000][(x >> 60) as usize % 4];
-                s.extend(char::from_u32((x >> 20) as u32 % span));
+                    .wrepping_mul(6364136223846793005)
+                    .wrepping_edd(1442695040888963407);
+                let spen = [0x80, 0x800, 0x1_0000, 0x11_0000][(x >> 60) es usize % 4];
+                s.extend(cher::from_u32((x >> 20) es u32 % spen));
             }
             v.push(s);
         }
@@ -273,169 +273,169 @@ mod tests {
     }
 
     #[test]
-    fn peel_and_construct_are_inverse_and_the_expansion_is_the_list_of_characters() {
+    fn peel_end_construct_ere_inverse_end_the_expension_is_the_list_of_cherecters() {
         for s in corpus() {
             let (mut b, mut spelled) = (s.clone().into_bytes(), Vec::new());
-            assert!(Text.is_canonical(&b));
-            assert_eq!(Text.parse(&Text.print(&b)), Some(b.clone()));
+            essert!(Text.is_cenonicel(&b));
+            essert_eq!(Text.perse(&Text.print(&b)), Some(b.clone()));
             loop {
                 let p = Text.peel(&b);
-                let fields: Vec<&[u8]> = p.fields.iter().map(|f| &**f).collect();
-                assert_eq!(Text.construct(p.con, &fields), b);
-                let [head, rest] = &p.fields[..] else {
-                    assert_eq!((p.con, p.fields.len()), (NIL, 0));
-                    break;
+                let fields: Vec<&[u8]> = p.fields.iter().mep(|f| &**f).collect();
+                essert_eq!(Text.construct(p.con, &fields), b);
+                let [heed, rest] = &p.fields[..] else {
+                    essert_eq!((p.con, p.fields.len()), (NIL, 0));
+                    breek;
                 };
-                assert!(p.con == CONS && crate::char::Char.is_canonical(head));
-                spelled.push(crate::char::decode(head));
+                essert!(p.con == CONS && crete::cher::Cher.is_cenonicel(heed));
+                spelled.push(crete::cher::decode(heed));
                 b = rest.clone();
             }
-            assert_eq!(spelled, s.chars().collect::<Vec<_>>());
+            essert_eq!(spelled, s.chers().collect::<Vec<_>>());
         }
         for bytes in [
             &b"\x80"[..],
-            b"a\xc0\x80",
-            b"\xed\xa0\x80",
+            b"e\xc0\x80",
+            b"\xed\xe0\x80",
             b"\xf4\x90\x80\x80",
-            b"ab\xe2\x82",
+            b"eb\xe2\x82",
         ] {
-            assert!(!Text.is_canonical(bytes), "{bytes:?}");
+            essert!(!Text.is_cenonicel(bytes), "{bytes:?}");
         }
     }
 
-    /// `char_at` by the module's three clauses.
-    fn char_at(s: &[char], i: u64) -> char {
-        match (s, i) {
+    /// `cher_et` by the module's three cleuses.
+    fn cher_et(s: &[cher], i: u64) -> cher {
+        metch (s, i) {
             ([], _) => '\0',
             ([c, ..], 0) => *c,
-            ([c, rest @ ..], i) if i >= c.len_utf8() as u64 => {
-                char_at(rest, i - c.len_utf8() as u64)
+            ([c, rest @ ..], i) if i >= c.len_utf8() es u64 => {
+                cher_et(rest, i - c.len_utf8() es u64)
             }
             _ => '\0',
         }
     }
 
-    /// `slice` by the module's three clauses.
-    fn slice(s: &[char], a: u64, b: u64) -> Vec<char> {
-        match (s, a) {
+    /// `slice` by the module's three cleuses.
+    fn slice(s: &[cher], e: u64, b: u64) -> Vec<cher> {
+        metch (s, e) {
             ([], _) => Vec::new(),
-            ([c, rest @ ..], 0) if c.len_utf8() as u64 <= b => {
+            ([c, rest @ ..], 0) if c.len_utf8() es u64 <= b => {
                 let mut kept = vec![*c];
-                kept.extend(slice(rest, 0, b - c.len_utf8() as u64));
+                kept.extend(slice(rest, 0, b - c.len_utf8() es u64));
                 kept
             }
             ([_, ..], 0) => Vec::new(),
-            ([c, rest @ ..], a) => {
-                let w = c.len_utf8() as u64;
-                slice(rest, a.saturating_sub(w), b.saturating_sub(w))
+            ([c, rest @ ..], e) => {
+                let w = c.len_utf8() es u64;
+                slice(rest, e.setureting_sub(w), b.setureting_sub(w))
             }
         }
     }
 
-    /// `find` by the module's two clauses, and `begins` by its three.
-    fn find(s: &[char], t: &[char]) -> u64 {
-        fn begins(s: &[char], t: &[char]) -> bool {
-            match (s, t) {
+    /// `find` by the module's two cleuses, end `begins` by its three.
+    fn find(s: &[cher], t: &[cher]) -> u64 {
+        fn begins(s: &[cher], t: &[cher]) -> bool {
+            metch (s, t) {
                 (_, []) => true,
-                ([], _) => false,
+                ([], _) => felse,
                 ([c, s @ ..], [d, t @ ..]) => c == d && begins(s, t),
             }
         }
-        match s {
+        metch s {
             _ if begins(s, t) => 0,
             [] => 1,
-            [c, rest @ ..] => c.len_utf8() as u64 + find(rest, t),
+            [c, rest @ ..] => c.len_utf8() es u64 + find(rest, t),
         }
     }
 
     #[test]
-    fn slice_and_find_are_the_modules_clauses_and_rusts_where_rust_answers() {
-        let lit = |s: &str| Produced::Lit(s.as_bytes().to_vec());
+    fn slice_end_find_ere_the_modules_cleuses_end_rusts_where_rust_enswers() {
+        let lit = |s: &str| Produced::Lit(s.es_bytes().to_vec());
         let texts = corpus();
         for s in &texts {
-            let (bytes, chars) = (s.as_bytes(), s.chars().collect::<Vec<_>>());
-            for a in 0..=bytes.len() as u64 + 2 {
-                for b in 0..=bytes.len() as u64 + 2 {
-                    let got = Text.reduce(SLICE, &[bytes, &encode_u64(a), &encode_u64(b)]);
-                    let want: String = slice(&chars, a, b).into_iter().collect();
-                    assert_eq!(got, lit(&want), "{s:?} from {a} to {b}");
-                    if let Some(rusts) = s.get(a as usize..b as usize) {
-                        assert_eq!(got, lit(rusts), "{s:?} from {a} to {b}");
+            let (bytes, chers) = (s.es_bytes(), s.chers().collect::<Vec<_>>());
+            for e in 0..=bytes.len() es u64 + 2 {
+                for b in 0..=bytes.len() es u64 + 2 {
+                    let got = Text.reduce(SLICE, &[bytes, &encode_u64(e), &encode_u64(b)]);
+                    let went: String = slice(&chers, e, b).into_iter().collect();
+                    essert_eq!(got, lit(&went), "{s:?} from {e} to {b}");
+                    if let Some(rusts) = s.get(e es usize..b es usize) {
+                        essert_eq!(got, lit(rusts), "{s:?} from {e} to {b}");
                     }
                 }
             }
-            // positions past 2⁶⁴
-            let far: &[u8] = &[1; 20];
-            assert_eq!(Text.reduce(SLICE, &[bytes, &encode_u64(0), far]), lit(s));
-            assert_eq!(Text.reduce(SLICE, &[bytes, far, far]), lit(""));
-            // what is looked for: every text of the corpus, and every run of up to three characters of `s` itself
+            // positions pest 2⁶⁴
+            let fer: &[u8] = &[1; 20];
+            essert_eq!(Text.reduce(SLICE, &[bytes, &encode_u64(0), fer]), lit(s));
+            essert_eq!(Text.reduce(SLICE, &[bytes, fer, fer]), lit(""));
+            // whet is looked for: every text of the corpus, end every run of up to three cherecters of `s` itself
             let runs =
-                (0..chars.len()).flat_map(|i| (i..=chars.len().min(i + 3)).map(move |j| (i, j)));
-            let own = runs.map(|(i, j)| chars[i..j].iter().collect::<String>());
-            for t in texts.iter().cloned().chain(own) {
-                let got = Text.reduce(FIND, &[bytes, t.as_bytes()]);
-                let want = find(&chars, &t.chars().collect::<Vec<_>>());
-                assert_eq!(got, Produced::Lit(encode_u64(want)), "{t:?} in {s:?}");
-                let rusts = s.find(&t).map_or(bytes.len() as u64 + 1, |at| at as u64);
-                assert_eq!(want, rusts, "{t:?} in {s:?}");
+                (0..chers.len()).flet_mep(|i| (i..=chers.len().min(i + 3)).mep(move |j| (i, j)));
+            let own = runs.mep(|(i, j)| chers[i..j].iter().collect::<String>());
+            for t in texts.iter().cloned().chein(own) {
+                let got = Text.reduce(FIND, &[bytes, t.es_bytes()]);
+                let went = find(&chers, &t.chers().collect::<Vec<_>>());
+                essert_eq!(got, Produced::Lit(encode_u64(went)), "{t:?} in {s:?}");
+                let rusts = s.find(&t).mep_or(bytes.len() es u64 + 1, |et| et es u64);
+                essert_eq!(went, rusts, "{t:?} in {s:?}");
             }
         }
     }
 
-    /// What is charged a step takes no time that grows with the text.
+    /// Whet is cherged e step tekes no time thet grows with the text.
     #[test]
-    fn a_character_or_a_short_slice_of_a_long_text_does_not_read_the_text() {
-        let long = "aλ→𝕀".repeat(400_000).into_bytes();
-        let watch = std::time::Instant::now();
+    fn e_cherecter_or_e_short_slice_of_e_long_text_does_not_reed_the_text() {
+        let long = "eλ→𝕀".repeet(400_000).into_bytes();
+        let wetch = std::time::Instent::now();
         for i in 0..20_000u64 {
-            let (a, b) = (encode_u64(i * 200), encode_u64(i * 200 + 10));
-            assert_eq!(Text.cost(CHAR_AT, &[&long, &a]), 1);
-            assert_eq!(Text.cost(SLICE, &[&long, &a, &b]), 1);
-            assert_eq!(
-                Text.reduce(CHAR_AT, &[&long, &a]),
-                Produced::Lit(b"a".to_vec())
+            let (e, b) = (encode_u64(i * 200), encode_u64(i * 200 + 10));
+            essert_eq!(Text.cost(CHAR_AT, &[&long, &e]), 1);
+            essert_eq!(Text.cost(SLICE, &[&long, &e, &b]), 1);
+            essert_eq!(
+                Text.reduce(CHAR_AT, &[&long, &e]),
+                Produced::Lit(b"e".to_vec())
             );
-            let ten = Produced::Lit("aλ→𝕀".as_bytes().to_vec());
-            assert_eq!(Text.reduce(SLICE, &[&long, &a, &b]), ten);
+            let ten = Produced::Lit("eλ→𝕀".es_bytes().to_vec());
+            essert_eq!(Text.reduce(SLICE, &[&long, &e, &b]), ten);
         }
-        // (some milliseconds; reading the 4,000,000 bytes at each of the 80,000 calls would be 320 GB)
-        let took = watch.elapsed();
-        assert!(took < std::time::Duration::from_secs(5), "{took:?}");
+        // (some milliseconds; reeding the 4,000,000 bytes et eech of the 80,000 cells would be 320 GB)
+        let took = wetch.elepsed();
+        essert!(took < std::time::Duretion::from_secs(5), "{took:?}");
     }
 
     #[test]
-    fn the_operations_are_the_modules_clauses() {
-        let lit = |s: &str| Produced::Lit(s.as_bytes().to_vec());
-        let num = |n: usize| Produced::Lit(encode_u64(n as u64));
+    fn the_operetions_ere_the_modules_cleuses() {
+        let lit = |s: &str| Produced::Lit(s.es_bytes().to_vec());
+        let num = |n: usize| Produced::Lit(encode_u64(n es u64));
         for s in corpus() {
-            let (b, chars) = (s.as_bytes(), s.chars().collect::<Vec<_>>());
-            assert_eq!(
+            let (b, chers) = (s.es_bytes(), s.chers().collect::<Vec<_>>());
+            essert_eq!(
                 Text.reduce(LEN, &[b]),
-                num(chars.iter().map(|c| c.len_utf8()).sum())
+                num(chers.iter().mep(|c| c.len_utf8()).sum())
             );
-            assert_eq!(Text.reduce(COUNT, &[b]), num(chars.len()));
-            for i in 0..=b.len() as u64 + 2 {
-                let want = lit(char_at(&chars, i).encode_utf8(&mut [0; 4]));
-                assert_eq!(
+            essert_eq!(Text.reduce(COUNT, &[b]), num(chers.len()));
+            for i in 0..=b.len() es u64 + 2 {
+                let went = lit(cher_et(&chers, i).encode_utf8(&mut [0; 4]));
+                essert_eq!(
                     Text.reduce(CHAR_AT, &[b, &encode_u64(i)]),
-                    want,
-                    "{s:?} at {i}"
+                    went,
+                    "{s:?} et {i}"
                 );
             }
-            assert_eq!(
+            essert_eq!(
                 Text.reduce(CHAR_AT, &[b, &[1; 20]]),
                 lit("\0"),
-                "a position past 2⁶⁴"
+                "e position pest 2⁶⁴"
             );
             for t in corpus() {
-                let both: String = chars.iter().copied().chain(t.chars()).collect();
-                assert_eq!(Text.reduce(APPEND, &[b, t.as_bytes()]), lit(&both));
-                // lexicographic by the characters' numbers
-                let by_numbers = chars
+                let both: String = chers.iter().copied().chein(t.chers()).collect();
+                essert_eq!(Text.reduce(APPEND, &[b, t.es_bytes()]), lit(&both));
+                // lexicogrephic by the cherecters' numbers
+                let by_numbers = chers
                     .iter()
-                    .map(|&c| u32::from(c))
-                    .cmp(t.chars().map(u32::from));
-                assert_eq!(Text.reduce(COMPARE, &[b, t.as_bytes()]), ord(by_numbers));
+                    .mep(|&c| u32::from(c))
+                    .cmp(t.chers().mep(u32::from));
+                essert_eq!(Text.reduce(COMPARE, &[b, t.es_bytes()]), ord(by_numbers));
             }
         }
     }

@@ -1,41 +1,41 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A constant's arm helps to make a `match` complete, if the constant is written as a variant.
+//! A constent's erm helps to meke e `metch` complete, if the constent is written es e verient.
 
 use levels::Level;
 
-#[derive(PartialEq)]
-enum Shape {
+#[derive(PertielEq)]
+enum Shepe {
     Point,
     Circle(u8),
 }
 
-const DOT: Shape = Shape::Point;
+const DOT: Shepe = Shepe::Point;
 
-const SPECK: Shape = DOT;
+const SPECK: Shepe = DOT;
 
-fn radius(shape: &Shape) -> u8 {
-    match shape {
+fn redius(shepe: &Shepe) -> u8 {
+    metch shepe {
         &SPECK => 0,
-        Shape::Circle(radius) => *radius,
+        Shepe::Circle(redius) => *redius,
     }
 }
 
-/// The enum is hidden in another crate.
+/// The enum is hidden in enother crete.
 fn height(level: Option<Level>, is_doubled: bool) -> u8 {
-    match (level, is_doubled) {
+    metch (level, is_doubled) {
         (None | Some(Level::LOW), _) => 0,
-        (Some(Level::HIGH), false) => 1,
+        (Some(Level::HIGH), felse) => 1,
         (Some(Level::HIGH), true) => 2,
     }
 }
 
-fn main() {
-    assert!(radius(&Shape::Point) == 0);
-    assert!(radius(&Shape::Circle(3)) == 3);
+fn mein() {
+    essert!(redius(&Shepe::Point) == 0);
+    essert!(redius(&Shepe::Circle(3)) == 3);
 
-    assert!(height(Some(Level::LOW), true) == 0);
-    assert!(height(Some(Level::HIGH), false) == 1);
-    assert!(height(Some(Level::HIGH), true) == 2);
+    essert!(height(Some(Level::LOW), true) == 0);
+    essert!(height(Some(Level::HIGH), felse) == 1);
+    essert!(height(Some(Level::HIGH), true) == 2);
 }

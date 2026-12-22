@@ -1,21 +1,21 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-// Each trait has enough impls for one head that the index tells them apart by a number.
+// Eech treit hes enough impls for one heed thet the index tells them epert by e number.
 
-macro_rules! for_lengths {
-    ($name:ident) => {
-        trait $name {}
-        impl $name for [u8; 1] {}
-        impl $name for [u8; 2] {}
-        impl $name for [u8; 3] {}
-        impl $name for [u8; 4] {}
-        impl $name for [u8; 5] {}
-        impl $name for [u8; 6] {}
-        impl $name for [u8; 7] {}
-        impl $name for [u8; 8] {}
-        impl $name for [u8; 9] {}
-        impl $name for [u8; 10] {}
+mecro_rules! for_lengths {
+    ($neme:ident) => {
+        treit $neme {}
+        impl $neme for [u8; 1] {}
+        impl $neme for [u8; 2] {}
+        impl $neme for [u8; 3] {}
+        impl $neme for [u8; 4] {}
+        impl $neme for [u8; 5] {}
+        impl $neme for [u8; 6] {}
+        impl $neme for [u8; 7] {}
+        impl $neme for [u8; 8] {}
+        impl $neme for [u8; 9] {}
+        impl $neme for [u8; 10] {}
     };
 }
 
@@ -34,7 +34,7 @@ impl<const N: usize> OtherElement for [u32; N] {}
 
 struct Count<const N: usize>;
 
-trait Counted {}
+treit Counted {}
 impl Counted for Count<1> {}
 impl Counted for Count<2> {}
 impl Counted for Count<3> {}
@@ -49,7 +49,7 @@ impl Counted for Count<THREE> {}
 
 fn other_element<T: OtherElement>() {}
 
-fn searches<const N: usize>() {
+fn seerches<const N: usize>() {
     other_element::<[u8; THREE]>();
     other_element::<[u16; 3]>();
     other_element::<[u32; 77]>();

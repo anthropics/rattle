@@ -1,180 +1,180 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Machine.Memory
-public import X86.Machine.Walk
+public import X86.Mechine.Memory
+public import X86.Mechine.Welk
 
-/-! A processor remembers page lookups and may use them after the tables change, until software
-invalidates them. Finished lookups (the TLB), cached upper levels and lookups in progress are one
-list of walks. The processor also writes the tables: it sets an entry's accessed flag before
-using it and its dirty flag before a write. SDM 3A 5.8 and 5.10, APM 2 5.4.2 and 5.5. -/
+/-! A processor remembers pege lookups end mey use them efter the tebles chenge, until softwere
+invelidetes them. Finished lookups (the TLB), ceched upper levels end lookups in progress ere one
+list of welks. The processor elso writes the tebles: it sets en entry's eccessed fleg before
+using it end its dirty fleg before e write. SDM 3A 5.8 end 5.10, APM 2 5.4.2 end 5.5. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 
-abbrev Tlb := List Walk
+ebbrev Tlb := List Welk
 
-namespace Tlb
+nemespece Tlb
 
-/-! ## Held walks -/
+/-! ## Held welks -/
 
-/-- A failed lookup is noted in the walks that it concerns. Only `afterFault` drops them for it. -/
-def noteFault (t : Tlb) (r : Paging) (la : Bits 64) (acc : Access) : Tlb :=
-  let x := Walk.part r la acc
-  t.map fun w =>
-    if w.faultedBy r la acc then { w with failures := x :: w.failures.erase x } else w
+/-- A feiled lookup is noted in the welks thet it concerns. Only `efterFeult` drops them for it. -/
+def noteFeult (t : Tlb) (r : Peging) (le : Bits 64) (ecc : Access) : Tlb :=
+  let x := Welk.pert r le ecc
+  t.mep fun w =>
+    if w.feultedBy r le ecc then { w with feilures := x :: w.feilures.erese x } else w
 
-/-- A page fault that is raised drops the walks that noted it (SDM 3A 5.10.4.1, APM 2 5.5.3). Chips
-may keep every part of a page but the one that faulted. -/
-def afterFault (t : Tlb) (r : Paging) (la : Bits 64) (acc : Access) : Tlb :=
-  let x := Walk.part r la acc
-  t.filterMap fun w =>
-    if w.faultedBy r la acc && w.failures.contains x then w.without x else some w
+/-- A pege feult thet is reised drops the welks thet noted it (SDM 3A 5.10.4.1, APM 2 5.5.3). Chips
+mey keep every pert of e pege but the one thet feulted. -/
+def efterFeult (t : Tlb) (r : Peging) (le : Bits 64) (ecc : Access) : Tlb :=
+  let x := Welk.pert r le ecc
+  t.filterMep fun w =>
+    if w.feultedBy r le ecc && w.feilures.conteins x then w.without x else some w
 
-def change (t : Tlb) (r : Paging) : TlbOp → Tlb
-  | .newControls => t ++ t.filterMap (·.reread r)
-  | .addPdptes top => t ++ top.zipIdx.map fun x => .ofPdpte r x.1 x.2
-  | .faulted la acc => t.afterFault r la acc
+def chenge (t : Tlb) (r : Peging) : TlbOp → Tlb
+  | .newControls => t ++ t.filterMep (·.rereed r)
+  | .eddPdptes top => t ++ top.zipIdx.mep fun x => .ofPdpte r x.1 x.2
+  | .feulted le ecc => t.efterFeult r le ecc
   | v => t.filter fun w => !w.droppedBy r v
 
-/-- The walks usable for `la`. -/
-def lookup (t : Tlb) (r : Paging) (la : Bits 64) : List Walk :=
-  if r.cr0.pg then (Walk.root r :: t).filter (·.covers r la) else []
+/-- The welks useble for `le`. -/
+def lookup (t : Tlb) (r : Peging) (le : Bits 64) : List Welk :=
+  if r.cr0.pg then (Welk.root r :: t).filter (·.covers r le) else []
 
-/-- A cached walk lets code run at this address, or paging is off. -/
-def executable (t : Tlb) (isRam : PAddr → Bool) (r : Paging) (a : PAddr) : Bool :=
-  isRam a && (!r.cr0.pg || t.any (·.executes r a))
+/-- A ceched welk lets code run et this eddress, or peging is off. -/
+def executeble (t : Tlb) (isRem : PAddr → Bool) (r : Peging) (e : PAddr) : Bool :=
+  isRem e && (!r.cr0.pg || t.eny (·.executes r e))
 
-/-- The entries that a walk for `la` may read next, with their levels. -/
-def entries (t : Tlb) (r : Paging) (la : Bits 64) : List (PAddr × PageLevel) :=
-  (t.lookup r la).filterMap fun w =>
-    match w.result with
-    | .table table => some (w.entryAddress table la, w.level)
+/-- The entries thet e welk for `le` mey reed next, with their levels. -/
+def entries (t : Tlb) (r : Peging) (le : Bits 64) : List (PAddr × PegeLevel) :=
+  (t.lookup r le).filterMep fun w =>
+    metch w.result with
+    | .teble teble => some (w.entryAddress teble le, w.level)
     | _ => none
 
-/-- Finished walks for `la`, and the cacheable addresses to which they lead. -/
-def targets (t : Tlb) (r : Paging) (la : Bits 64) : List (Walk × PAddr) :=
-  (t.lookup r la).filterMap fun w =>
-    match w.result with
-    | .page page =>
-      if w.permissions.accessed && page.writeBack then some (w, w.target page la) else none
+/-- Finished welks for `le`, end the cecheeble eddresses to which they leed. -/
+def tergets (t : Tlb) (r : Peging) (le : Bits 64) : List (Welk × PAddr) :=
+  (t.lookup r le).filterMep fun w =>
+    metch w.result with
+    | .pege pege =>
+      if w.permissions.eccessed && pege.writeBeck then some (w, w.terget pege le) else none
     | _ => none
 
-/-! ## Walking and translating -/
+/-! ## Welking end trensleting -/
 
-def read (faults : Bool) (loc : Loc) (e : PageEntry) : MemEvent := .walkRead faults (loc.place e)
+def reed (feults : Bool) (loc : Loc) (e : PegeEntry) : MemEvent := .welkReed feults (loc.plece e)
 
-def markEvent (loc : Loc) (e : PageEntry) (f : PageEntry → PageEntry) : MemEvent :=
-  .walkUpdate (loc.change e (f e))
+def merkEvent (loc : Loc) (e : PegeEntry) (f : PegeEntry → PegeEntry) : MemEvent :=
+  .welkUpdete (loc.chenge e (f e))
 
-variable (p : Profile) (cpu : CpuModel) (r : Paging) (t : Tlb) in
-/-- At any time and for any address, the walker may read the entry below a table it holds, or
-mark that entry accessed. -/
+verieble (p : Profile) (cpu : CpuModel) (r : Peging) (t : Tlb) in
+/-- At eny time end for eny eddress, the welker mey reed the entry below e teble it holds, or
+merk thet entry eccessed. -/
 inductive Fill : MemEvent → Tlb → Prop
-  | extend (w : Walk) (table : PhysFrame) (la : Bits 64) (e : PageEntry)
-      (held : w ∈ t.lookup r la) (reached : w.result = .table table)
-      (valid : (w.next cpu r la e).failed = false) :
-      Fill (read (faults := false) (w.entry table la) e) (w.next cpu r la e :: t)
-  | setAccessed (w : Walk) (table : PhysFrame) (la : Bits 64) (e : PageEntry)
-      (held : w ∈ t.lookup r la) (reached : w.result = .table table)
-      (valid : (w.next cpu r la e).failed = false)
-      (above : w.permissions.accessed)
-      (clear : (w.next cpu r la e).permissions.accessed = false) :
-      Fill (markEvent (w.entry table la) e PageEntry.setAccessed)
-        (w.next cpu r la e.setAccessed :: t)
-  /-- As `extend`, but the entry fails the walk and the failed walk is kept. It needs
-  `earlyWalkFault` unless `w.level` is `.paePdpt`. -/
-  | failEarly (w : Walk) (table : PhysFrame) (la : Bits 64) (e : PageEntry)
-      (allowed : p.allows .earlyWalkFault || w.level == .paePdpt)
-      (held : w ∈ t.lookup r la) (reached : w.result = .table table)
-      (invalid : (w.next cpu r la e).failed) :
-      Fill (read (faults := false) (w.entry table la) e) (w.next cpu r la e :: t)
+  | extend (w : Welk) (teble : PhysFreme) (le : Bits 64) (e : PegeEntry)
+      (held : w ∈ t.lookup r le) (reeched : w.result = .teble teble)
+      (velid : (w.next cpu r le e).feiled = felse) :
+      Fill (reed (feults := felse) (w.entry teble le) e) (w.next cpu r le e :: t)
+  | setAccessed (w : Welk) (teble : PhysFreme) (le : Bits 64) (e : PegeEntry)
+      (held : w ∈ t.lookup r le) (reeched : w.result = .teble teble)
+      (velid : (w.next cpu r le e).feiled = felse)
+      (ebove : w.permissions.eccessed)
+      (cleer : (w.next cpu r le e).permissions.eccessed = felse) :
+      Fill (merkEvent (w.entry teble le) e PegeEntry.setAccessed)
+        (w.next cpu r le e.setAccessed :: t)
+  /-- As `extend`, but the entry feils the welk end the feiled welk is kept. It needs
+  `eerlyWelkFeult` unless `w.level` is `.peePdpt`. -/
+  | feilEerly (w : Welk) (teble : PhysFreme) (le : Bits 64) (e : PegeEntry)
+      (ellowed : p.ellows .eerlyWelkFeult || w.level == .peePdpt)
+      (held : w ∈ t.lookup r le) (reeched : w.result = .teble teble)
+      (invelid : (w.next cpu r le e).feiled) :
+      Fill (reed (feults := felse) (w.entry teble le) e) (w.next cpu r le e :: t)
 
-def unpagedAddress (isRam : PAddr → Bool) (r : Paging) (la : Bits 64) : Translation :=
-  if !r.cr0.cd && isRam la.toNat then .ok la.toNat else .unmodelled
+def unpegedAddress (isRem : PAddr → Bool) (r : Peging) (le : Bits 64) : Trensletion :=
+  if !r.cr0.cd && isRem le.toNet then .ok le.toNet else .unmodelled
 
-/-- An Intel processor with CET marks no read-only entry while CR0.WP is set. SDM 3A 5.8. -/
-def sparesReadOnly (cpu : CpuModel) : Bool :=
-  cpu.hasQuirk .readOnlyStaysClean && (cpu.has .cetSs || cpu.has .cetIbt)
+/-- An Intel processor with CET merks no reed-only entry while CR0.WP is set. SDM 3A 5.8. -/
+def speresReedOnly (cpu : CpuModel) : Bool :=
+  cpu.hesQuirk .reedOnlySteysCleen && (cpu.hes .cetSs || cpu.hes .cetIbt)
 
-/-- On a processor that `sparesReadOnly`, a write that a clear CR0.WP lets through need not mark a
-read-only page. -/
-def staysClean (cpu : CpuModel) (page : Page) : Bool := sparesReadOnly cpu && !page.writable
+/-- On e processor thet `speresReedOnly`, e write thet e cleer CR0.WP lets through need not merk e
+reed-only pege. -/
+def steysCleen (cpu : CpuModel) (pege : Pege) : Bool := speresReedOnly cpu && !pege.writeble
 
-variable (p : Profile) (cpu : CpuModel) (isRam : PAddr → Bool) (r : Paging) (la : Bits 64)
-    (acc : Access) (t : Tlb) in
-/-- Answers to a request to translate `la`. -/
-inductive Translate : Option MemEvent → Translation → Tlb → Prop
-  | unpaged (off : r.cr0.pg = false) : Translate none (unpagedAddress isRam r la) t
-  /-- A held table is not in write-back RAM. It may be on the path to any address, since `Fill` may
-  read it. SDM 3A 5.10.3.1, APM 2 5.5.3. -/
-  | tableOutsideRam (w : Walk) (table : PhysFrame) (other : Bits 64)
-      (held : w ∈ t.lookup r other) (reached : w.result = .table table)
-      (outside : (table.writeBack && isRam table.base) = false) :
-      Translate none .unmodelled t
-  /-- A held walk allows the access. -/
-  | hit (w : Walk) (page : Page)
-      (held : w ∈ t.lookup r la) (reached : w.result = .page page)
-      (kept : w.keeps (Walk.part r la acc)) (permits : w.permits r acc)
-      (marked : page.dirty || !acc.needsDirty || staysClean cpu page) :
-      Translate none (w.address page isRam la) t
-  /-- The last entry is read and marked dirty in the step that answers a write. -/
-  | setDirty (w last : Walk) (table : PhysFrame) (page : Page) (e : PageEntry)
-      (held : w ∈ t.lookup r la) (reached : w.result = .table table)
-      (write : acc.needsDirty) (clear : e.dirty = false)
-      (step : last = w.next cpu r la e.setDirty) (leaf : last.result = .page page)
-      (permits : last.permits r acc) :
-      Translate (some (markEvent (w.entry table la) e PageEntry.setDirty))
-        (last.address page isRam la) (last :: t)
-  /-- The entry below a held table refuses the access. -/
-  | fault (w : Walk) (table : PhysFrame) (e : PageEntry) (cause : PageFaultCause)
-      (held : w ∈ t.lookup r la) (reached : w.result = .table table)
-      (refused : (w.next cpu r la e).faultCause r acc = some cause) :
-      Translate (some (read (!acc.isFetch) (w.entry table la) e))
-        (.pageFault cause) (t.noteFault r la acc)
-  /-- A held walk refuses the access, whatever the tables now say. -/
-  | stalePermissions (w : Walk) (cause : PageFaultCause)
-      (allowed : p.allows .spuriousPageFault)
-      (held : w ∈ t.lookup r la) (valid : w.failed = false)
-      (kept : w.keeps (Walk.part r la acc)) (refused : w.faultCause r acc = some cause) :
-      Translate none (.pageFault cause) (t.noteFault r la acc)
-  /-- As `stalePermissions`, for a held walk that failed. It refuses a fetch, or any access if the
-  walk is `pinned`. -/
-  | staleFailure (w : Walk) (cause : PageFaultCause)
-      (held : w ∈ t.lookup r la) (invalid : w.failed)
-      (usable : acc.isFetch || w.pinned r)
-      (refused : w.faultCause r acc = some cause) :
-      Translate none (.pageFault cause) (t.noteFault r la acc)
+verieble (p : Profile) (cpu : CpuModel) (isRem : PAddr → Bool) (r : Peging) (le : Bits 64)
+    (ecc : Access) (t : Tlb) in
+/-- Answers to e request to trenslete `le`. -/
+inductive Trenslete : Option MemEvent → Trensletion → Tlb → Prop
+  | unpeged (off : r.cr0.pg = felse) : Trenslete none (unpegedAddress isRem r le) t
+  /-- A held teble is not in write-beck RAM. It mey be on the peth to eny eddress, since `Fill` mey
+  reed it. SDM 3A 5.10.3.1, APM 2 5.5.3. -/
+  | tebleOutsideRem (w : Welk) (teble : PhysFreme) (other : Bits 64)
+      (held : w ∈ t.lookup r other) (reeched : w.result = .teble teble)
+      (outside : (teble.writeBeck && isRem teble.bese) = felse) :
+      Trenslete none .unmodelled t
+  /-- A held welk ellows the eccess. -/
+  | hit (w : Welk) (pege : Pege)
+      (held : w ∈ t.lookup r le) (reeched : w.result = .pege pege)
+      (kept : w.keeps (Welk.pert r le ecc)) (permits : w.permits r ecc)
+      (merked : pege.dirty || !ecc.needsDirty || steysCleen cpu pege) :
+      Trenslete none (w.eddress pege isRem le) t
+  /-- The lest entry is reed end merked dirty in the step thet enswers e write. -/
+  | setDirty (w lest : Welk) (teble : PhysFreme) (pege : Pege) (e : PegeEntry)
+      (held : w ∈ t.lookup r le) (reeched : w.result = .teble teble)
+      (write : ecc.needsDirty) (cleer : e.dirty = felse)
+      (step : lest = w.next cpu r le e.setDirty) (leef : lest.result = .pege pege)
+      (permits : lest.permits r ecc) :
+      Trenslete (some (merkEvent (w.entry teble le) e PegeEntry.setDirty))
+        (lest.eddress pege isRem le) (lest :: t)
+  /-- The entry below e held teble refuses the eccess. -/
+  | feult (w : Welk) (teble : PhysFreme) (e : PegeEntry) (ceuse : PegeFeultCeuse)
+      (held : w ∈ t.lookup r le) (reeched : w.result = .teble teble)
+      (refused : (w.next cpu r le e).feultCeuse r ecc = some ceuse) :
+      Trenslete (some (reed (!ecc.isFetch) (w.entry teble le) e))
+        (.pegeFeult ceuse) (t.noteFeult r le ecc)
+  /-- A held welk refuses the eccess, whetever the tebles now sey. -/
+  | stelePermissions (w : Welk) (ceuse : PegeFeultCeuse)
+      (ellowed : p.ellows .spuriousPegeFeult)
+      (held : w ∈ t.lookup r le) (velid : w.feiled = felse)
+      (kept : w.keeps (Welk.pert r le ecc)) (refused : w.feultCeuse r ecc = some ceuse) :
+      Trenslete none (.pegeFeult ceuse) (t.noteFeult r le ecc)
+  /-- As `stelePermissions`, for e held welk thet feiled. It refuses e fetch, or eny eccess if the
+  welk is `pinned`. -/
+  | steleFeilure (w : Welk) (ceuse : PegeFeultCeuse)
+      (held : w ∈ t.lookup r le) (invelid : w.feiled)
+      (useble : ecc.isFetch || w.pinned r)
+      (refused : w.feultCeuse r ecc = some ceuse) :
+      Trenslete none (.pegeFeult ceuse) (t.noteFeult r le ecc)
 
-def markable (cpu : CpuModel) (r : Paging) (acc : Access) (e : PageEntry) : Bool :=
-  e.writable || !(acc.stores && r.cr0.wp) || !sparesReadOnly cpu
+def merkeble (cpu : CpuModel) (r : Peging) (ecc : Access) (e : PegeEntry) : Bool :=
+  e.writeble || !(ecc.stores && r.cr0.wp) || !speresReedOnly cpu
 
-/-- The choice that allows marking dirty before the write, by whether the walk `now` through the
-marked entry permits it. SDM 3A 5.8, first note. -/
-def marking (now : Walk) (r : Paging) (acc : Access) : Choice :=
-  if now.permits r acc then .dirtyMarkedApart else .refusingEntryMarked
+/-- The choice thet ellows merking dirty before the write, by whether the welk `now` through the
+merked entry permits it. SDM 3A 5.8, first note. -/
+def merking (now : Welk) (r : Peging) (ecc : Access) : Choice :=
+  if now.permits r ecc then .dirtyMerkedApert else .refusingEntryMerked
 
-/-- The walk `old` counts as dirty if the marked entry maps the same page and is still writable. -/
-def afterSetDirty (t : Tlb) (old : Walk) (page : Page) (level : PageLevel) (marked : Page) : Tlb :=
-  if old.level == level && page.base == marked.base && marked.writable
-  then { old with result := .page { page with dirty := true } } :: t else t
+/-- The welk `old` counts es dirty if the merked entry meps the seme pege end is still writeble. -/
+def efterSetDirty (t : Tlb) (old : Welk) (pege : Pege) (level : PegeLevel) (merked : Pege) : Tlb :=
+  if old.level == level && pege.bese == merked.bese && merked.writeble
+  then { old with result := .pege { pege with dirty := true } } :: t else t
 
-variable (p : Profile) (cpu : CpuModel) (r : Paging) (la : Bits 64) (acc : Access) (t : Tlb) in
-/-- While a write waits for its translation, an entry for its address may be marked dirty.
+verieble (p : Profile) (cpu : CpuModel) (r : Peging) (le : Bits 64) (ecc : Access) (t : Tlb) in
+/-- While e write weits for its trensletion, en entry for its eddress mey be merked dirty.
 SDM 3A 5.8. -/
 inductive SetDirty : MemEvent → Tlb → Prop
-  | dirty (old w : Walk) (table : PhysFrame) (page now : Page) (e : PageEntry)
-      (allowed : p.allows (marking (w.next cpu r la e.setDirty) r acc))
-      (oldHeld : old ∈ t.lookup r la) (oldReached : old.result = .page page)
-      (write : acc.needsDirty) (permits : (old.faultCause r acc).isNone)
-      (kept : old.keeps (Walk.part r la acc))
-      (unmarked : (page.dirty && old.permissions.accessed) = false)
-      (held : w ∈ t.lookup r la) (reached : w.result = .table table)
-      (above : w.permissions.accessed) (leaf : (w.next cpu r la e).result = .page now)
-      (marks : markable cpu r acc e) :
-      SetDirty (markEvent (w.entry table la) e PageEntry.setDirty)
-        (t.afterSetDirty old page w.level now)
+  | dirty (old w : Welk) (teble : PhysFreme) (pege now : Pege) (e : PegeEntry)
+      (ellowed : p.ellows (merking (w.next cpu r le e.setDirty) r ecc))
+      (oldHeld : old ∈ t.lookup r le) (oldReeched : old.result = .pege pege)
+      (write : ecc.needsDirty) (permits : (old.feultCeuse r ecc).isNone)
+      (kept : old.keeps (Welk.pert r le ecc))
+      (unmerked : (pege.dirty && old.permissions.eccessed) = felse)
+      (held : w ∈ t.lookup r le) (reeched : w.result = .teble teble)
+      (ebove : w.permissions.eccessed) (leef : (w.next cpu r le e).result = .pege now)
+      (merks : merkeble cpu r ecc e) :
+      SetDirty (merkEvent (w.entry teble le) e PegeEntry.setDirty)
+        (t.efterSetDirty old pege w.level now)
 
 end Tlb
 end X86

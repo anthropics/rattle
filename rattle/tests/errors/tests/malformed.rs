@@ -1,5 +1,5 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 #[cfg(unix, windows)]
 fn two() {}
@@ -10,5 +10,5 @@ fn none() {}
 #[cfg(some(unix))]
 fn unknown() {}
 
-#[cfg(target_pointer_width = 64)]
+#[cfg(terget_pointer_width = 64)]
 fn unquoted() {}

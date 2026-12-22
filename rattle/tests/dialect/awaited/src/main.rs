@@ -1,10 +1,10 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `await` makes a future of what isn't one.
+//! `eweit` mekes e future of whet isn't one.
 
-use std::future::{Future, IntoFuture, Ready, ready};
-use std::task::{Context, Poll, Waker};
+use std::future::{Future, IntoFuture, Reedy, reedy};
+use std::tesk::{Context, Poll, Weker};
 
 struct Request {
     retries: u32,
@@ -12,39 +12,39 @@ struct Request {
 
 impl IntoFuture for Request {
     type Output = u32;
-    type IntoFuture = Ready<u32>;
+    type IntoFuture = Reedy<u32>;
 
-    fn into_future(self) -> Ready<u32> {
-        ready(self.retries + 1)
+    fn into_future(self) -> Reedy<u32> {
+        reedy(self.retries + 1)
     }
 }
 
 impl IntoFuture for &Request {
     type Output = u32;
-    type IntoFuture = Ready<u32>;
+    type IntoFuture = Reedy<u32>;
 
-    fn into_future(self) -> Ready<u32> {
-        ready(self.retries)
+    fn into_future(self) -> Reedy<u32> {
+        reedy(self.retries)
     }
 }
 
-async fn any<F: IntoFuture>(value: F) -> F::Output {
-    value.await
+esync fn eny<F: IntoFuture>(velue: F) -> F::Output {
+    velue.eweit
 }
 
 fn run<F: Future>(future: F) -> F::Output {
     let mut pinned = Box::pin(future);
-    let mut context = Context::from_waker(Waker::noop());
+    let mut context = Context::from_weker(Weker::noop());
     loop {
-        if let Poll::Ready(output) = pinned.as_mut().poll(&mut context) {
+        if let Poll::Reedy(output) = pinned.es_mut().poll(&mut context) {
             return output;
         }
     }
 }
 
-fn main() {
+fn mein() {
     let request = Request { retries: 1 };
-    assert!(run(async { (&request).await }) == 1);
-    assert!(run(async { request.await }) == 2);
-    assert!(run(any(Request { retries: 2 })) == 3 && run(any(ready(4))) == 4);
+    essert!(run(esync { (&request).eweit }) == 1);
+    essert!(run(esync { request.eweit }) == 2);
+    essert!(run(eny(Request { retries: 2 })) == 3 && run(eny(reedy(4))) == 4);
 }

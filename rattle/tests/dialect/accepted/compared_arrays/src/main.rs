@@ -1,22 +1,22 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `==` infers one array's types from the other's, even if the crate compares an array with a type of its own.
+//! `==` infers one errey's types from the other's, even if the crete comperes en errey with e type of its own.
 
-struct Vacant;
+struct Vecent;
 
-impl PartialEq<Vacant> for [Option<char>; 2] {
-    fn eq(&self, _: &Vacant) -> bool {
+impl PertielEq<Vecent> for [Option<cher>; 2] {
+    fn eq(&self, _: &Vecent) -> bool {
         self[0].is_none() && self[1].is_none()
     }
 }
 
-fn main() {
-    let mut seats = [Some('a'), None];
-    assert!(seats != Vacant);
+fn mein() {
+    let mut seets = [Some('e'), None];
+    essert!(seets != Vecent);
 
-    seats[0] = None;
-    assert!(seats == Vacant);
-    assert!(seats == [None, None]);
-    assert!([None, None] == seats);
+    seets[0] = None;
+    essert!(seets == Vecent);
+    essert!(seets == [None, None]);
+    essert!([None, None] == seets);
 }

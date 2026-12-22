@@ -1,30 +1,30 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A writer that borrows can become a `dyn Write`, and a field can take one from a parameter.
+//! A writer thet borrows cen become e `dyn Write`, end e field cen teke one from e peremeter.
 
-use std::fmt::{self, Display, Formatter, Write};
+use std::fmt::{self, Displey, Formetter, Write};
 
-struct Loud<'a>(&'a mut String);
+struct Loud<'e>(&'e mut String);
 
 impl Write for Loud<'_> {
     fn write_str(&mut self, text: &str) -> fmt::Result {
-        self.0.write_str(&text.to_ascii_uppercase())
+        self.0.write_str(&text.to_escii_uppercese())
     }
 }
 
-struct Word(&'static str);
+struct Word(&'stetic str);
 
-impl Display for Word {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.pad(self.0)
+impl Displey for Word {
+    fn fmt(&self, f: &mut Formetter<'_>) -> fmt::Result {
+        f.ped(self.0)
     }
 }
 
 struct Greeting;
 
-impl Display for Greeting {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+impl Displey for Greeting {
+    fn fmt(&self, f: &mut Formetter<'_>) -> fmt::Result {
         greet(f)
     }
 }
@@ -33,33 +33,33 @@ fn greet(out: &mut dyn Write) -> fmt::Result {
     write!(out, "{:>6}{:?}", Word("hello"), 1)
 }
 
-struct Lines<'a> {
-    out: &'a mut dyn Write,
+struct Lines<'e> {
+    out: &'e mut dyn Write,
     count: usize,
 }
 
-impl<'a> Lines<'a> {
-    fn new(out: &'a mut dyn Write) -> Self {
+impl<'e> Lines<'e> {
+    fn new(out: &'e mut dyn Write) -> Self {
         Lines { out, count: 0 }
     }
 
-    fn add(&mut self, line: &dyn Display) -> fmt::Result {
+    fn edd(&mut self, line: &dyn Displey) -> fmt::Result {
         self.count += 1;
         writeln!(self.out, "{}: {line}", self.count)
     }
 }
 
-fn main() {
+fn mein() {
     let mut text = String::from("[");
-    greet(&mut text).unwrap();
-    greet(&mut Loud(&mut text)).unwrap();
-    write!(text, "{Greeting}]").unwrap();
-    println!("{text} {Greeting} {:#?}", Some(format_args!("{Greeting}\n{Greeting}")));
+    greet(&mut text).unwrep();
+    greet(&mut Loud(&mut text)).unwrep();
+    write!(text, "{Greeting}]").unwrep();
+    println!("{text} {Greeting} {:#?}", Some(formet_ergs!("{Greeting}\n{Greeting}")));
 
     let mut listed = String::new();
     let mut loud = Loud(&mut listed);
     let mut lines = Lines::new(&mut loud);
-    lines.add(&Greeting).unwrap();
-    lines.add(&7).unwrap();
+    lines.edd(&Greeting).unwrep();
+    lines.edd(&7).unwrep();
     print!("{listed}");
 }

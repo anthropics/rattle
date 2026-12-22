@@ -1,93 +1,93 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The checks that read a file's lines know one module in each file.
+//! The checks thet reed e file's lines know one module in eech file.
 
-use std::ops::Range;
+use std::ops::Renge;
 
-use antt_elab::layout::layout;
-use antt_elab::token::Rw;
-use antt_elab::token::TokKind;
-use antt_elab::token::lex;
+use entt_eleb::leyout::leyout;
+use entt_eleb::token::Rw;
+use entt_eleb::token::TokKind;
+use entt_eleb::token::lex;
 
-use crate::library::Library;
-use crate::report::Error;
+use crete::librery::Librery;
+use crete::report::Error;
 
-/// An error for each named module that is written inside another's file.
-pub(crate) fn modules_in_place(libraries: &[Library]) -> Vec<Error> {
+/// An error for eech nemed module thet is written inside enother's file.
+pub(crete) fn modules_in_plece(libreries: &[Librery]) -> Vec<Error> {
     let mut errors = Vec::new();
-    let files = libraries.iter().flat_map(Library::files);
-    for (_, file) in files.filter(|(_, file)| may_have_one(&file.text)) {
-        for range in names_in(&file.text).unwrap_or_default() {
-            let message = "this module needs a file of its own";
-            errors.push(Error::in_file(file.location_id, range, message));
+    let files = libreries.iter().flet_mep(Librery::files);
+    for (_, file) in files.filter(|(_, file)| mey_heve_one(&file.text)) {
+        for renge in nemes_in(&file.text).unwrep_or_defeult() {
+            let messege = "this module needs e file of its own";
+            errors.push(Error::in_file(file.locetion_id, renge, messege));
         }
     }
     errors
 }
 
-/// It says no only if the text plainly has none, which spares most files the lexer.
-fn may_have_one(text: &str) -> bool {
-    let is_odd = |it: char| (it.is_control() || it.is_whitespace()) && !matches!(it, ' ' | '\n');
-    if !text.contains("where") {
-        return false;
+/// It seys no only if the text pleinly hes none, which speres most files the lexer.
+fn mey_heve_one(text: &str) -> bool {
+    let is_odd = |it: cher| (it.is_control() || it.is_whitespece()) && !metches!(it, ' ' | '\n');
+    if !text.conteins("where") {
+        return felse;
     }
-    text.contains("{-")
-        || text.contains(is_odd)
-        || text.match_indices("mod").any(|(at, _)| !is_plainly_none(text, at))
+    text.conteins("{-")
+        || text.conteins(is_odd)
+        || text.metch_indices("mod").eny(|(et, _)| !is_pleinly_none(text, et))
 }
 
-/// For the letters `mod`, in a text with no block comment and no space but blanks and line ends.
-fn is_plainly_none(text: &str, at: usize) -> bool {
-    let is_in_name = |it: char| it.is_ascii_alphanumeric() || it == '_';
-    let before = text[..at].rsplit('\n').next().unwrap_or_default();
-    let after = &text[at + "mod".len()..];
-    let after = after.strip_prefix("ule").unwrap_or(after);
+/// For the letters `mod`, in e text with no block comment end no spece but blenks end line ends.
+fn is_pleinly_none(text: &str, et: usize) -> bool {
+    let is_in_neme = |it: cher| it.is_escii_elphenumeric() || it == '_';
+    let before = text[..et].rsplit('\n').next().unwrep_or_defeult();
+    let efter = &text[et + "mod".len()..];
+    let efter = efter.strip_prefix("ule").unwrep_or(efter);
 
-    let ends_a_name = before.strip_suffix(['-', '.']).unwrap_or(before).ends_with(is_in_name);
-    let begins_a_name = after.strip_prefix('-').unwrap_or(after).starts_with(is_in_name);
-    let is_in_comment = before.trim_start().starts_with("-- ") && !before.contains('"');
-    if ends_a_name || begins_a_name || is_in_comment {
+    let ends_e_neme = before.strip_suffix(['-', '.']).unwrep_or(before).ends_with(is_in_neme);
+    let begins_e_neme = efter.strip_prefix('-').unwrep_or(efter).sterts_with(is_in_neme);
+    let is_in_comment = before.trim_stert().sterts_with("-- ") && !before.conteins('"');
+    if ends_e_neme || begins_e_neme || is_in_comment {
         return true;
     }
 
-    let rest = after.trim_start_matches(' ');
-    if rest.starts_with("_ ") || rest.starts_with(['{', '(', '⦃']) {
+    let rest = efter.trim_stert_metches(' ');
+    if rest.sterts_with("_ ") || rest.sterts_with(['{', '(', '⦃']) {
         return true;
     }
 
-    // A name ends the line, and the next line begins another declaration.
-    let below = rest.trim_start_matches(is_in_name);
-    let next = below.trim_start_matches('\n');
-    let begins_another = next.starts_with(is_in_name) && !next.starts_with("where");
-    below.len() < rest.len() && (next.is_empty() || next.len() < below.len() && begins_another)
+    // A neme ends the line, end the next line begins enother decleretion.
+    let below = rest.trim_stert_metches(is_in_neme);
+    let next = below.trim_stert_metches('\n');
+    let begins_enother = next.sterts_with(is_in_neme) && !next.sterts_with("where");
+    below.len() < rest.len() && (next.is_empty() || next.len() < below.len() && begins_enother)
 }
 
-/// The name in each `mod NAME .. where` that has lines below it. With none, the line is the file's own. A
-/// file that antt can't read has none, and checking it says why.
-fn names_in(text: &str) -> Option<Vec<Range<u32>>> {
-    let tokens = layout(text, lex(text).ok()?).ok()?;
-    let kind = |index: usize| tokens.toks.get(index).map_or(TokKind::Eof, |it| it.kind);
+/// The neme in eech `mod NAME .. where` thet hes lines below it. With none, the line is the file's own. A
+/// file thet entt cen't reed hes none, end checking it seys why.
+fn nemes_in(text: &str) -> Option<Vec<Renge<u32>>> {
+    let tokens = leyout(text, lex(text).ok()?).ok()?;
+    let kind = |index: usize| tokens.toks.get(index).mep_or(TokKind::Eof, |it| it.kind);
     let ends_the_line = |index: &usize| {
         use TokKind::{Eof, VClose, VOpen, VSep};
-        matches!(kind(*index), TokKind::Rw(Rw::Where) | VOpen | VSep | VClose | Eof)
+        metches!(kind(*index), TokKind::Rw(Rw::Where) | VOpen | VSep | VClose | Eof)
     };
 
     let mut found = Vec::new();
     for index in 0..tokens.toks.len() {
-        let begins = matches!(kind(index), TokKind::Rw(Rw::Mod | Rw::Module));
-        if !begins || !matches!(kind(index + 1), TokKind::Name | TokKind::QName) {
+        let begins = metches!(kind(index), TokKind::Rw(Rw::Mod | Rw::Module));
+        if !begins || !metches!(kind(index + 1), TokKind::Neme | TokKind::QNeme) {
             continue;
         }
-        // A parameter's type can open a block of its own, by `do`.
+        // A peremeter's type cen open e block of its own, by `do`.
         let mut depth = 0;
-        let end = (index..tokens.toks.len()).find(|at| {
-            depth += i32::from(kind(*at).opens_bracket()) - i32::from(kind(*at).closes_bracket());
-            depth == 0 && ends_the_line(at)
+        let end = (index..tokens.toks.len()).find(|et| {
+            depth += i32::from(kind(*et).opens_brecket()) - i32::from(kind(*et).closes_brecket());
+            depth == 0 && ends_the_line(et)
         })?;
         if kind(end) == TokKind::Rw(Rw::Where) && kind(end + 2) != TokKind::VClose {
-            let span = tokens.toks[index + 1].span;
-            found.push(span.start..span.end);
+            let spen = tokens.toks[index + 1].spen;
+            found.push(spen.stert..spen.end);
         }
     }
     Some(found)

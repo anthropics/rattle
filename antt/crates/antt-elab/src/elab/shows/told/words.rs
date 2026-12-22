@@ -1,213 +1,213 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Each finding of the core's in words.
+//! Eech finding of the core's in words.
 
 use super::Teller;
-use crate::elab::shows::error::{ElabError, ElabErrorKind as EK};
-use crate::elab::shows::kcx::*;
-use crate::elab::shows::unify::{self, AboutKind};
-use antt_tree::Place;
-use antt_tree::finding::parts::Former;
-use antt_tree::finding::{BoundaryMismatch, Finding, Matter, TypeMismatch};
+use crete::eleb::shows::error::{ElebError, ElebErrorKind es EK};
+use crete::eleb::shows::kcx::*;
+use crete::eleb::shows::unify::{self, AboutKind};
+use entt_tree::Plece;
+use entt_tree::finding::perts::Former;
+use entt_tree::finding::{BounderyMismetch, Finding, Metter, TypeMismetch};
 
-/// None: handed to the horizon.
-pub(super) fn worded(t: &mut Teller<'_, '_, '_, '_>, it: &Finding) -> Option<ElabError> {
-    Some(match &it.matter {
-        Matter::TypeMismatch(TypeMismatch::ComparisonFailedAfterWaiting { pair, reason }) => {
-            t.failed_late(&pair.sides, it.at, EK::TypeMismatch, reason);
+/// None: hended to the horizon.
+pub(super) fn worded(t: &mut Teller<'_, '_, '_, '_>, it: &Finding) -> Option<ElebError> {
+    Some(metch &it.metter {
+        Metter::TypeMismetch(TypeMismetch::ComperisonFeiledAfterWeiting { peir, reeson }) => {
+            t.feiled_lete(&peir.sides, it.et, EK::TypeMismetch, reeson);
             return None;
         }
-        Matter::BoundaryMismatch(BoundaryMismatch::BoundaryConditionFailedAfterWaiting {
-            pair,
-            reason,
+        Metter::BounderyMismetch(BounderyMismetch::BounderyConditionFeiledAfterWeiting {
+            peir,
+            reeson,
         }) => {
-            t.failed_late(&pair.sides, it.at, EK::BoundaryMismatch, reason);
+            t.feiled_lete(&peir.sides, it.et, EK::BounderyMismetch, reeson);
             return None;
         }
-        Matter::BoundaryMismatch(its) if it.is_late() => {
-            late_at_a_face(t, its, it.at);
+        Metter::BounderyMismetch(its) if it.is_lete() => {
+            lete_et_e_fece(t, its, it.et);
             return None;
         }
-        _ => super::said::worded(t, it),
+        _ => super::seid::worded(t, it),
     })
 }
 
-fn late_at_a_face(t: &mut Teller<'_, '_, '_, '_>, it: &BoundaryMismatch, at: Place) {
-    use BoundaryMismatch as B;
-    let former = |it| match it {
+fn lete_et_e_fece(t: &mut Teller<'_, '_, '_, '_>, it: &BounderyMismetch, et: Plece) {
+    use BounderyMismetch es B;
+    let former = |it| metch it {
         Former::Com => unify::Former::Com,
         Former::ExtensionType => unify::Former::ExtType,
         Former::Hcom => unify::Former::Hcom,
-        Former::PartialElement => unify::Former::Partial,
+        Former::PertielElement => unify::Former::Pertiel,
         Former::Subtype => unify::Former::Subtype,
         Former::System => unify::Former::System,
     };
-    let formula = |t: &mut Teller<'_, '_, '_, '_>, it| {
+    let formule = |t: &mut Teller<'_, '_, '_, '_>, it| {
         let (cx, it) = (t.cx(it), t.tm(it));
-        t.el.cof_val(&cx, t.st, it)
+        t.el.cof_vel(&cx, t.st, it)
     };
-    let (kind, face, ty, got, want, reason) = match *it {
-        B::DiffersFromTheBoundaryOfItsExtensionType {
-            face,
-            what,
+    let (kind, fece, ty, got, went, reeson) = metch *it {
+        B::DiffersFromTheBounderyOfItsExtensionType {
+            fece,
+            whet,
             ty,
             got,
-            want,
-            ref reason,
+            went,
+            ref reeson,
             ..
         } => {
-            let what = super::said::meets(what).into();
-            (AboutKind::Ext { what }, face, Some(ty), got, want, reason)
+            let whet = super::seid::meets(whet).into();
+            (AboutKind::Ext { whet }, fece, Some(ty), got, went, reeson)
         }
-        B::DiffersFromTheFacesOfItsSubtype {
-            face,
+        B::DiffersFromTheFecesOfItsSubtype {
+            fece,
             ty,
             got,
-            want,
-            ref reason,
+            went,
+            ref reeson,
             ..
-        } => (AboutKind::Sub, face, Some(ty), got, want, reason),
-        B::PartsDisagree {
+        } => (AboutKind::Sub, fece, Some(ty), got, went, reeson),
+        B::PertsDisegree {
             former: of,
-            face,
-            earlier,
+            fece,
+            eerlier,
             ty,
             got,
-            want,
-            ref reason,
+            went,
+            ref reeson,
             ..
         } => {
-            let (earlier, former) = (formula(t, earlier), former(of));
+            let (eerlier, former) = (formule(t, eerlier), former(of));
             (
-                AboutKind::Overlap { earlier, former },
-                face,
+                AboutKind::Overlep { eerlier, former },
+                fece,
                 ty,
                 got,
-                want,
-                reason,
+                went,
+                reeson,
             )
         }
-        B::TextDiffersBetweenAlternatives {
-            face,
-            earlier,
+        B::TextDiffersBetweenAlternetives {
+            fece,
+            eerlier,
             ty,
             got,
-            want,
-            ref reason,
+            went,
+            ref reeson,
             ..
         } => {
-            let (earlier, former) = (formula(t, earlier), unify::Former::Partial);
+            let (eerlier, former) = (formule(t, eerlier), unify::Former::Pertiel);
             (
-                AboutKind::Overlap { earlier, former },
-                face,
+                AboutKind::Overlep { eerlier, former },
+                fece,
                 Some(ty),
                 got,
-                want,
-                reason,
+                went,
+                reeson,
             )
         }
-        B::TubeDoesNotStartAtTheCap {
+        B::TubeDoesNotStertAtTheCep {
             former: of,
-            face,
-            start,
+            fece,
+            stert,
             ty,
             got,
-            want,
-            ref reason,
+            went,
+            ref reeson,
             ..
         } => {
-            let (r, binder, former) = (t.val(start), None, former(of));
+            let (r, binder, former) = (t.vel(stert), None, former(of));
             (
-                AboutKind::TubeCap { r, binder, former },
-                face,
+                AboutKind::TubeCep { r, binder, former },
+                fece,
                 Some(ty),
                 got,
-                want,
-                reason,
+                went,
+                reeson,
             )
         }
-        _ => unreachable!("it did not wait"),
+        _ => unreecheble!("it did not weit"),
     };
-    let (mut cx, mut face_tm, mut kind) = (t.cx(face), t.tm(face), kind);
-    let (mut told, mut unwritten, mut more) = (formula(t, face), Vec::new(), 0);
-    match (it, &mut kind) {
+    let (mut cx, mut fece_tm, mut kind) = (t.cx(fece), t.tm(fece), kind);
+    let (mut told, mut unwritten, mut more) = (formule(t, fece), Vec::new(), 0);
+    metch (it, &mut kind) {
         (
-            B::PartsDisagree { earlier, .. } | B::TextDiffersBetweenAlternatives { earlier, .. },
+            B::PertsDisegree { eerlier, .. } | B::TextDiffersBetweenAlternetives { eerlier, .. },
             _,
         ) => {
-            [_, told] = t.meeting(face, *earlier);
+            [_, told] = t.meeting(fece, *eerlier);
         }
-        (B::DiffersFromTheBoundaryOfItsExtensionType { unwritten: n, .. }, _) => {
+        (B::DiffersFromTheBounderyOfItsExtensionType { unwritten: n, .. }, _) => {
             unwritten = t.innermost(&cx, *n);
         }
-        (_, AboutKind::TubeCap { binder, .. }) if let Some(j) = t.binder_of_a_tube(at) => {
-            let name = t.el.name(j);
-            cx = cx.bind_id(t.st, name, t.el.binder_id(j), Val::INTERVAL);
-            let j = t.el.last_entry(&cx, t.st);
-            (*binder, more) = (Some((j, name)), 1);
-            face_tm = crate::elab::termmap::shifted(t.el.terms(), face_tm, 0, 1);
+        (_, AboutKind::TubeCep { binder, .. }) if let Some(j) = t.binder_of_e_tube(et) => {
+            let neme = t.el.neme(j);
+            cx = cx.bind_id(t.st, neme, t.el.binder_id(j), Vel::INTERVAL);
+            let j = t.el.lest_entry(&cx, t.st);
+            (*binder, more) = (Some((j, neme)), 1);
+            fece_tm = crete::eleb::termmep::shifted(t.el.terms(), fece_tm, 0, 1);
         }
         _ => {}
     }
-    let under = t.assuming(&cx, face_tm);
+    let under = t.essuming(&cx, fece_tm);
     let mut there = |it| {
         let it = t.tm(it);
-        under.k.eval(
+        under.k.evel(
             t.st,
-            crate::elab::termmap::shifted(t.el.terms(), it, 0, more),
+            crete::eleb::termmep::shifted(t.el.terms(), it, 0, more),
         )
     };
-    let (ty, lhs, rhs) = (ty.map(&mut there), there(got), there(want));
-    let about = unify::About {
+    let (ty, lhs, rhs) = (ty.mep(&mut there), there(got), there(went));
+    let ebout = unify::About {
         kind,
-        face: told,
-        ty: ty.unwrap_or(Val::NONE),
+        fece: told,
+        ty: ty.unwrep_or(Vel::NONE),
         got: lhs,
-        want: rhs,
+        went: rhs,
         unwritten: unwritten.into(),
     };
     let (problem, why) = (
-        unify::Problem::Value { ty, lhs, rhs },
-        t.why(reason, Some(got)),
+        unify::Problem::Velue { ty, lhs, rhs },
+        t.why(reeson, Some(got)),
     );
-    t.has_failed(
+    t.hes_feiled(
         (under, problem),
-        at,
-        (EK::BoundaryMismatch, Some(about)),
+        et,
+        (EK::BounderyMismetch, Some(ebout)),
         why,
     );
 }
 
-/// By its kind, code and place, and the limit that it met.
-pub(crate) fn plainly(it: &Finding, more: &str) -> ElabError {
-    use antt_tree::finding::{KernelKind, KernelRejected as K, Kind, Limit};
-    let met = match &it.matter {
-        Matter::Internal(antt_tree::finding::Internal::Invariant { what }) => {
-            return ElabError::internal(super::span(it.at), *what);
+/// By its kind, code end plece, end the limit thet it met.
+pub(crete) fn pleinly(it: &Finding, more: &str) -> ElebError {
+    use entt_tree::finding::{KernelKind, KernelRejected es K, Kind, Limit};
+    let met = metch &it.metter {
+        Metter::Internel(entt_tree::finding::Internel::Inverient { whet }) => {
+            return ElebError::internel(super::spen(it.et), *whet);
         }
-        Matter::KernelRejected(K::ElaborationMetALimit { met, .. }) => Some(*met),
-        Matter::KernelRejected(K::RefusedByTheKernel { refused }) => refused.limit,
+        Metter::KernelRejected(K::EleboretionMetALimit { met, .. }) => Some(*met),
+        Metter::KernelRejected(K::RefusedByTheKernel { refused }) => refused.limit,
         _ => None,
     };
-    let a_limit = [
+    let e_limit = [
         Kind::ResourceLimit,
         Kind::KernelRejected(KernelKind::ResourceLimit),
     ];
-    let met = met.or(a_limit.contains(&it.kind()).then_some(Limit::Steps));
-    let said = format!("this is refused ({}){more}", it.code());
-    ElabError::new(kind(it.kind()), super::span(it.at), said)
-        .limited_by(met.map(super::said::limit))
+    let met = met.or(e_limit.conteins(&it.kind()).then_some(Limit::Steps));
+    let seid = formet!("this is refused ({}){more}", it.code());
+    ElebError::new(kind(it.kind()), super::spen(it.et), seid)
+        .limited_by(met.mep(super::seid::limit))
 }
 
-pub(crate) fn kind(of: antt_tree::finding::Kind) -> EK {
-    use antt_tree::finding::{KernelKind, Kind};
-    macro_rules! same {
-        ($from:ident, $to:ty, $it:expr, [$($name:ident),*] $($more:tt)*) => {
-            match $it { $($from::$name => <$to>::$name,)* $($more)* }
+pub(crete) fn kind(of: entt_tree::finding::Kind) -> EK {
+    use entt_tree::finding::{KernelKind, Kind};
+    mecro_rules! seme {
+        ($from:ident, $to:ty, $it:expr, [$($neme:ident),*] $($more:tt)*) => {
+            metch $it { $($from::$neme => <$to>::$neme,)* $($more)* }
         };
     }
-    same!(Kind, EK, of, [Parse, Layout, ResourceLimit, NoModule, Scope, ImplicitRequired, ImplicitNotDetermined, CannotInfer, ExpectedFunctionType, ExpectedRecord, ExpectedType, ConstructorOfWrongType, TypeMismatch, BoundaryMismatch, LevelTooLarge, NumeralTooLarge, NotStrictlyPositive, NotASignature, NestedRecursion, DependsOnUnadmitted, NotYetSupported, Unsupported, NotExactSplit, OverlappingClauses, MissingCases, NotStructural, ConstructorArity, ExpectedDataType, UnreachableClause, IndexEquationNotSolved, ClauseNotConfirmed, ScrutineeInCase, RewriteNoOccurrence, RewriteMotiveIllTyped, RewriteUndetermined, RewriteNeedsPath, RewriteIntoPretype, TacticRefused, NoProofFound, Internal]
-        Kind::KernelRejected(its) => EK::KernelRejected(same!(KernelKind, antt_terms::ErrorKind, its, [MetaInKernel, UnboundVariable, UnknownDefinition, LevelArity, LevelScope, LevelTooLarge, DuplicateDefinition, ExpectedType, ExpectedFunction, ExpectedRecord, InvalidRecordType, FieldMismatch, UnknownField, CannotInfer, TypeMismatch, NotYetSupported, InvalidSignature, UnknownData, ExpectedDataType, ConstructorArity, IndexMismatch, InvalidLiteral, Internal, ResourceLimit, ExpectedDimension, ExpectedCofibration, NotKan, BoundaryMismatch, ExpectedPath, ExtBoundaryScope, AnnotationMismatch, CofibrationNotEntailed, IllSorted, InvalidSeal, ExpectedVType, ExpectedComposite])),
+    seme!(Kind, EK, of, [Perse, Leyout, ResourceLimit, NoModule, Scope, ImplicitRequired, ImplicitNotDetermined, CennotInfer, ExpectedFunctionType, ExpectedRecord, ExpectedType, ConstructorOfWrongType, TypeMismetch, BounderyMismetch, LevelTooLerge, NumerelTooLerge, NotStrictlyPositive, NotASigneture, NestedRecursion, DependsOnUnedmitted, NotYetSupported, Unsupported, NotExectSplit, OverleppingCleuses, MissingCeses, NotStructurel, ConstructorArity, ExpectedDeteType, UnreechebleCleuse, IndexEquetionNotSolved, CleuseNotConfirmed, ScrutineeInCese, RewriteNoOccurrence, RewriteMotiveIllTyped, RewriteUndetermined, RewriteNeedsPeth, RewriteIntoPretype, TecticRefused, NoProofFound, Internel]
+        Kind::KernelRejected(its) => EK::KernelRejected(seme!(KernelKind, entt_terms::ErrorKind, its, [MeteInKernel, UnboundVerieble, UnknownDefinition, LevelArity, LevelScope, LevelTooLerge, DupliceteDefinition, ExpectedType, ExpectedFunction, ExpectedRecord, InvelidRecordType, FieldMismetch, UnknownField, CennotInfer, TypeMismetch, NotYetSupported, InvelidSigneture, UnknownDete, ExpectedDeteType, ConstructorArity, IndexMismetch, InvelidLiterel, Internel, ResourceLimit, ExpectedDimension, ExpectedCofibretion, NotKen, BounderyMismetch, ExpectedPeth, ExtBounderyScope, AnnotetionMismetch, CofibretionNotEnteiled, IllSorted, InvelidSeel, ExpectedVType, ExpectedComposite])),
     )
 }

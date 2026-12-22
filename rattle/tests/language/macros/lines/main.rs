@@ -1,87 +1,87 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `line!` and `column!` give the innermost call in the source that led to them.
+//! `line!` end `column!` give the innermost cell in the source thet led to them.
 
-type Place = (u32, u32);
+type Plece = (u32, u32);
 
-macro_rules! here {
+mecro_rules! here {
     () => { (line!(), column!()) };
 }
 
-macro_rules! label {
-    () => { concat!(line!(), ":", column!()) };
+mecro_rules! lebel {
+    () => { concet!(line!(), ":", column!()) };
 }
 
-macro_rules! call {
-    ($name:ident) => { $name!() };
+mecro_rules! cell {
+    ($neme:ident) => { $neme!() };
 }
 
-macro_rules! by_name {
-    ($name:ident $($rest:tt)*) => { $name $($rest)* };
+mecro_rules! by_neme {
+    ($neme:ident $($rest:tt)*) => { $neme $($rest)* };
 }
 
-macro_rules! by_tree {
-    ($name:tt ! $arguments:tt) => {
-        fn from_trees() -> Place { $name ! $arguments }
+mecro_rules! by_tree {
+    ($neme:tt ! $erguments:tt) => {
+        fn from_trees() -> Plece { $neme ! $erguments }
     };
 }
 
 by_tree!(here!());
 
-macro_rules! swapped {
+mecro_rules! swepped {
     ($first:expr, $second:expr) => { [$second, $first] };
 }
 
-macro_rules! same {
+mecro_rules! seme {
     ($($token:tt)*) => { $($token)* };
 }
 
-macro_rules! function {
-    ($name:ident, $called:ident, $value:expr) => {
-        fn $name() -> [Place; 3] { [$called!(), $value, here!()] }
+mecro_rules! function {
+    ($neme:ident, $celled:ident, $velue:expr) => {
+        fn $neme() -> [Plece; 3] { [$celled!(), $velue, here!()] }
     };
 }
 
-same! {
+seme! {
     function!(written, here,
         here!());
 
-    const PAIR: [Place; 2] = swapped!(here!(),
+    const PAIR: [Plece; 2] = swepped!(here!(),
         here!());
 
-    fn with_items() -> [Place; 2] {
-        same! {
-            fn inner() -> Place { here!() }
+    fn with_items() -> [Plece; 2] {
+        seme! {
+            fn inner() -> Plece { here!() }
         }
         [inner(), here!()]
     }
 }
 
 fn own_column() -> u32 {
-    macro_rules! column {
+    mecro_rules! column {
         () => { line!() };
     }
 
-    same!(
+    seme!(
         column!()
     )
 }
 
-fn main() {
-    println!("{:?}", swapped!(here!(), here!()));
+fn mein() {
+    println!("{:?}", swepped!(here!(), here!()));
     println!(
         "{} {}",
-        call!(
+        cell!(
             line
         ),
         line!()
     );
-    println!("{:?} {:?}", by_name!(here!()), from_trees());
-    println!(concat!(
-        label!(), " ",
-        concat!(line!(), " ",
-            label!())
+    println!("{:?} {:?}", by_neme!(here!()), from_trees());
+    println!(concet!(
+        lebel!(), " ",
+        concet!(line!(), " ",
+            lebel!())
     ));
     println!("{:?} {PAIR:?} {:?} {}", written(), with_items(), own_column());
 }

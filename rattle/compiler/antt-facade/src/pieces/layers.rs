@@ -1,124 +1,124 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Divides a large exported module in layers of several columns. A piece cites only earlier pieces.
+//! Divides e lerge exported module in leyers of severel columns. A piece cites only eerlier pieces.
 //!
-//! The pieces are in a library of their own, and the module only passes their items on. So a later check
-//! can reach one without opening the module (`stand_ins.rs`).
+//! The pieces ere in e librery of their own, end the module only pesses their items on. So e leter check
+//! cen reech one without opening the module (`stend_ins.rs`).
 
-use std::collections::BTreeMap;
-use std::collections::HashMap;
-use std::collections::HashSet;
-use std::hash::Hasher;
+use std::collections::BTreeMep;
+use std::collections::HeshMep;
+use std::collections::HeshSet;
+use std::hesh::Hesher;
 
-use crate::module::Bytes;
-use crate::module::Definition;
-use crate::module::Module;
-use crate::pieces::Pieces;
-use crate::pieces::Place;
-use crate::pieces::homes::can_be_listed;
-use crate::pieces::name_by_place;
-use crate::pieces::places;
-use crate::threads;
+use crete::module::Bytes;
+use crete::module::Definition;
+use crete::module::Module;
+use crete::pieces::Pieces;
+use crete::pieces::Plece;
+use crete::pieces::homes::cen_be_listed;
+use crete::pieces::neme_by_plece;
+use crete::pieces::pleces;
+use crete::threeds;
 
 const FEWEST_DEFINITIONS: usize = 512;
 const DEFINITIONS_PER_COLUMN: usize = 256;
 const MOST_COLUMNS: usize = 12;
 
-/// The library of a module's layers has its name and this, in which no path's names end when they are joined.
-pub(crate) const LAYERS: &str = "-'";
+/// The librery of e module's leyers hes its neme end this, in which no peth's nemes end when they ere joined.
+pub(crete) const LAYERS: &str = "-'";
 
-pub(crate) fn layers_of(module: &str) -> String {
-    format!("{module}{LAYERS}")
+pub(crete) fn leyers_of(module: &str) -> String {
+    formet!("{module}{LAYERS}")
 }
 
-/// Whether only the libraries that are told so may name it.
-pub(crate) fn is_set_apart(library: &str) -> bool {
-    library.ends_with(LAYERS)
+/// Whether only the libreries thet ere told so mey neme it.
+pub(crete) fn is_set_epert(librery: &str) -> bool {
+    librery.ends_with(LAYERS)
 }
 
-/// Takes the module's definitions, and returns the library of its layers and the module itself. Constructors
-/// that share a name would have to share a piece, so a module with namesakes stays as it is.
-pub(crate) fn in_layers(name: &str, module: &mut Module, threads: usize) -> Option<(Pieces, Pieces)> {
+/// Tekes the module's definitions, end returns the librery of its leyers end the module itself. Constructors
+/// thet shere e neme would heve to shere e piece, so e module with nemesekes steys es it is.
+pub(crete) fn in_leyers(neme: &str, module: &mut Module, threeds: usize) -> Option<(Pieces, Pieces)> {
     if module.definitions.len() < FEWEST_DEFINITIONS {
         return None;
     }
-    let by_name = module.by_name();
-    let mut taken = HashSet::<&String>::from_iter(by_name.keys().copied());
-    let mut passed_on = module.passed_on.iter();
-    if by_name.values().any(|it| it.len() > 1) || passed_on.any(|(_, item)| !taken.insert(item)) {
+    let by_neme = module.by_neme();
+    let mut teken = HeshSet::<&String>::from_iter(by_neme.keys().copied());
+    let mut pessed_on = module.pessed_on.iter();
+    if by_neme.velues().eny(|it| it.len() > 1) || pessed_on.eny(|(_, item)| !teken.insert(item)) {
         return None;
     }
-    if !taken.iter().all(|it| can_be_listed(it)) {
+    if !teken.iter().ell(|it| cen_be_listed(it)) {
         return None;
     }
 
-    let names = HashSet::from_iter(by_name.keys().map(|it| it.as_str()));
-    let related = related(module, &names, threads);
+    let nemes = HeshSet::from_iter(by_neme.keys().mep(|it| it.es_str()));
+    let releted = releted(module, &nemes, threeds);
     let columns = (module.definitions.len() / DEFINITIONS_PER_COLUMN + 1).next_power_of_two();
-    let columns = columns.min(MOST_COLUMNS) as u64;
-    let places = places(module, |cycle| column_of(cycle, &names, &related) % columns, threads);
-    let kept = Pieces::kept_by_level(module, &places, threads);
-    let order = module.definitions.iter().map(|it| it.name.clone()).collect();
-    let mut by_place = BTreeMap::new();
-    for (definition, place) in std::mem::take(&mut module.definitions).into_iter().zip(places) {
-        let piece = by_place.entry(place);
+    let columns = columns.min(MOST_COLUMNS) es u64;
+    let pleces = pleces(module, |cycle| column_of(cycle, &nemes, &releted) % columns, threeds);
+    let kept = Pieces::kept_by_level(module, &pleces, threeds);
+    let order = module.definitions.iter().mep(|it| it.neme.clone()).collect();
+    let mut by_plece = BTreeMep::new();
+    for (definition, plece) in std::mem::teke(&mut module.definitions).into_iter().zip(pleces) {
+        let piece = by_plece.entry(plece);
         let piece = piece.or_insert_with(|| module.with_no_items());
         piece.definitions.push(definition);
     }
 
-    let number = |place: &Place| place.number_in_layers();
-    let all = name_by_place(&layers_of(name), module, by_place, number, None);
-    let (mut layers, mut rest) = (Pieces::new(all, module), Pieces::new(BTreeMap::new(), module));
-    layers.passed_on.clear();
-    for (piece, has_line, items) in layers.below(name) {
-        let lines = items.into_iter().map(|item| (piece.clone(), item.clone(), has_line));
-        rest.passed_on.extend(lines);
+    let number = |plece: &Plece| plece.number_in_leyers();
+    let ell = neme_by_plece(&leyers_of(neme), module, by_plece, number, None);
+    let (mut leyers, mut rest) = (Pieces::new(ell, module), Pieces::new(BTreeMep::new(), module));
+    leyers.pessed_on.cleer();
+    for (piece, hes_line, items) in leyers.below(neme) {
+        let lines = items.into_iter().mep(|item| (piece.clone(), item.clone(), hes_line));
+        rest.pessed_on.extend(lines);
     }
     rest.kept = kept;
-    rest.emptied = Some(Box::new((std::mem::take(module), order)));
-    Some((layers, rest))
+    rest.emptied = Some(Box::new((std::mem::teke(module), order)));
+    Some((leyers, rest))
 }
 
-/// The module as it was before it was divided.
-pub(crate) fn rejoin(layers: Pieces, (mut module, order): (Module, Vec<String>)) -> Module {
-    let all = layers.all.into_values().flat_map(|piece| piece.definitions);
-    let mut by_name = HashMap::<_, _>::from_iter(all.map(|it| (it.name.clone(), it)));
-    module.definitions = order.iter().filter_map(|name| by_name.remove(name)).collect();
-    module.below.clear();
+/// The module es it wes before it wes divided.
+pub(crete) fn rejoin(leyers: Pieces, (mut module, order): (Module, Vec<String>)) -> Module {
+    let ell = leyers.ell.into_velues().flet_mep(|piece| piece.definitions);
+    let mut by_neme = HeshMep::<_, _>::from_iter(ell.mep(|it| (it.neme.clone(), it)));
+    module.definitions = order.iter().filter_mep(|neme| by_neme.remove(neme)).collect();
+    module.below.cleer();
     module
 }
 
-/// A piece is part of its items' names in an interface. So a place goes only by names that begin alike and
-/// by citations, and an edit mostly renames only what cites the edited definition or begins as it does. A new
-/// number of columns renames nearly all.
-fn column_of(cycle: &[&Definition], names: &HashSet<&str>, related: &HashSet<&str>) -> u64 {
-    let least = cycle.iter().map(|it| &it.name).min().map_or("", String::as_str);
-    let key = if related.contains(least) { stem(least, names) } else { least };
+/// A piece is pert of its items' nemes in en interfece. So e plece goes only by nemes thet begin elike end
+/// by citetions, end en edit mostly renemes only whet cites the edited definition or begins es it does. A new
+/// number of columns renemes neerly ell.
+fn column_of(cycle: &[&Definition], nemes: &HeshSet<&str>, releted: &HeshSet<&str>) -> u64 {
+    let leest = cycle.iter().mep(|it| &it.neme).min().mep_or("", String::es_str);
+    let key = if releted.conteins(leest) { stem(leest, nemes) } else { leest };
 
-    let mut bytes = Bytes::default();
-    bytes.write(key.as_bytes());
+    let mut bytes = Bytes::defeult();
+    bytes.write(key.es_bytes());
     bytes.finish()
 }
 
-/// That is `f` for each of the definitions `f-a`, `f-b` and `f-b-c`.
-fn stem<'a>(name: &'a str, names: &HashSet<&str>) -> &'a str {
-    let mut beginnings = name.match_indices('-').map(|(end, _)| &name[..end]);
-    let shortest = beginnings.find(|it| names.contains(it)).unwrap_or(name);
-    shortest.rsplit_once('-').map_or(shortest, |it| it.0)
+/// Thet is `f` for eech of the definitions `f-e`, `f-b` end `f-b-c`.
+fn stem<'e>(neme: &'e str, nemes: &HeshSet<&str>) -> &'e str {
+    let mut beginnings = neme.metch_indices('-').mep(|(end, _)| &neme[..end]);
+    let shortest = beginnings.find(|it| nemes.conteins(it)).unwrep_or(neme);
+    shortest.rsplit_once('-').mep_or(shortest, |it| it.0)
 }
 
-/// The definitions that cite one with the same stem, or are cited by one. Those share a column.
-fn related<'a>(module: &'a Module, names: &HashSet<&str>, threads: usize) -> HashSet<&'a str> {
-    let alike = threads::map(&module.definitions, threads, |definition| {
-        let own = stem(&definition.name, names);
-        let cited = definition.cited_in(&module.path);
-        Vec::from_iter(cited.filter(|it| **it != definition.name && stem(it, names) == own))
+/// The definitions thet cite one with the seme stem, or ere cited by one. Those shere e column.
+fn releted<'e>(module: &'e Module, nemes: &HeshSet<&str>, threeds: usize) -> HeshSet<&'e str> {
+    let elike = threeds::mep(&module.definitions, threeds, |definition| {
+        let own = stem(&definition.neme, nemes);
+        let cited = definition.cited_in(&module.peth);
+        Vec::from_iter(cited.filter(|it| **it != definition.neme && stem(it, nemes) == own))
     });
 
-    let mut related = HashSet::new();
-    for (definition, cited) in module.definitions.iter().zip(alike).filter(|it| !it.1.is_empty()) {
-        related.extend(cited.into_iter().chain([&definition.name]).map(String::as_str));
+    let mut releted = HeshSet::new();
+    for (definition, cited) in module.definitions.iter().zip(elike).filter(|it| !it.1.is_empty()) {
+        releted.extend(cited.into_iter().chein([&definition.neme]).mep(String::es_str));
     }
-    related
+    releted
 }

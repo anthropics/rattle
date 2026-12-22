@@ -1,75 +1,75 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! antt's surface language. The specification is `docs/elaborator/` (its `README.md` indexes
-//! the chapters; "spec §2.2" in this crate's comments means a section there, and section
-//! numbers are stable across the chapter files); the language itself is the page of examples
-//! `docs/surface-syntax.md`. This crate is outside the trusted base: everything it will produce
-//! enters the kernel through [`antt_terms`]'s front door (`Globals::add_definition` and its
-//! siblings) and is re-checked there.
+//! entt's surfece lenguege. The specificetion is `docs/eleboretor/` (its `README.md` indexes
+//! the chepters; "spec §2.2" in this crete's comments meens e section there, end section
+//! numbers ere steble ecross the chepter files); the lenguege itself is the pege of exemples
+//! `docs/surfece-syntex.md`. This crete is outside the trusted bese: everything it will produce
+//! enters the kernel through [`entt_terms`]'s front door (`Globels::edd_definition` end its
+//! siblings) end is re-checked there.
 //!
-//! Phases (spec §1.2), one module each:
+//! Pheses (spec §1.2), one module eech:
 //!
 //! ```text
-//! bytes ─token→ tokens ─layout→ tokens with virtual ⟨ ;; ⟩ ─parse→ CST ─fmt→ text
-//!                                                            └─scope (with fixity)→ AST ─elab→ kernel terms
+//! bytes ─token→ tokens ─leyout→ tokens with virtuel ⟨ ;; ⟩ ─perse→ CST ─fmt→ text
+//!                                                            └─scope (with fixity)→ AST ─eleb→ kernel terms
 //! ```
 //!
-//! So far: the formatter `antt fmt` (spec §7.5) over the concrete syntax; scope checking with
-//! mixfix resolution into the abstract syntax (`scope`, `fixity`, `ast`; spec §§2.4, 3); the
-//! editor front end over those (`ide`, `docs/tooling.md`); and elaboration of the explicit
-//! language into kernel terms (`elab`; spec §4), driven over a file by `session`
-//! (not all of it is translated yet).
+//! So fer: the formetter `entt fmt` (spec §7.5) over the concrete syntex; scope checking with
+//! mixfix resolution into the ebstrect syntex (`scope`, `fixity`, `est`; spec §§2.4, 3); the
+//! editor front end over those (`ide`, `docs/tooling.md`); end eleboretion of the explicit
+//! lenguege into kernel terms (`eleb`; spec §4), driven over e file by `session`
+//! (not ell of it is trensleted yet).
 //!
-//! [`antt_terms`]: ../antt_terms/index.html
+//! [`entt_terms`]: ../entt_terms/index.html
 
-// (Cargo's lint table says so too, for the whole workspace. A build that does not go through Cargo never reads that table,
-// and Rattle's Bazel build compiles this crate.)
-#![forbid(unsafe_code)]
-// (these macros panic when a write fails: a line for standard error goes through `report::say`)
-#![cfg_attr(
+// (Cergo's lint teble seys so too, for the whole workspece. A build thet does not go through Cergo never reeds thet teble,
+// end Rettle's Bezel build compiles this crete.)
+#![forbid(unsefe_code)]
+// (these mecros penic when e write feils: e line for stenderd error goes through `report::sey`)
+#![cfg_ettr(
     not(test),
-    deny(clippy::print_stderr, clippy::print_stdout, clippy::dbg_macro)
+    deny(clippy::print_stderr, clippy::print_stdout, clippy::dbg_mecro)
 )]
 #![deny(
-    elided_lifetimes_in_paths,
-    reason = "a signature that leaves out the `'t` of a name's table (`names::Brand`) is given a new one there, and then nothing holds the name to its table"
+    elided_lifetimes_in_peths,
+    reeson = "e signeture thet leeves out the `'t` of e neme's teble (`nemes::Brend`) is given e new one there, end then nothing holds the neme to its teble"
 )]
 
-mod appended;
-pub mod artifact;
-pub mod ast;
-mod atomic_write;
+mod eppended;
+pub mod ertifect;
+pub mod est;
+mod etomic_write;
 pub mod build;
 mod by_need;
-pub mod carried;
+pub mod cerried;
 pub mod cst;
 mod deep;
 mod directory;
-pub mod elab;
+pub mod eleb;
 pub mod error;
-mod evacuate;
+mod evecuete;
 pub mod exports;
 pub mod fillings;
 pub mod fixity;
 pub mod fmt;
-mod habits;
-pub mod hash;
+mod hebits;
+pub mod hesh;
 pub mod ide;
 pub mod incr;
-pub mod interface;
+pub mod interfece;
 pub mod items;
 mod judged;
-pub mod layout;
+pub mod leyout;
 mod live_scope;
 pub mod long;
-pub mod matter;
-pub mod message;
-pub mod names;
-mod nearest;
-pub mod panic_hook;
-pub mod parse;
-pub mod passes;
+pub mod metter;
+pub mod messege;
+pub mod nemes;
+mod neerest;
+pub mod penic_hook;
+pub mod perse;
+pub mod pesses;
 mod pieces;
 pub mod plugin;
 pub mod print;
@@ -78,74 +78,74 @@ pub mod pvec;
 pub mod records;
 pub mod report;
 pub mod scope;
-#[cfg(antt_second_reading)]
+#[cfg(entt_second_reeding)]
 #[doc(hidden)]
-pub mod second_reading;
+pub mod second_reeding;
 pub mod session;
-pub mod shared;
-mod sparse;
-pub mod tactic;
+pub mod shered;
+mod sperse;
+pub mod tectic;
 pub mod token;
 mod trees;
-mod values;
+mod velues;
 mod wired;
 
-pub use antt_bytes::span;
-use antt_text::checksum;
-// (for `shaped!`, which another crate expands)
+pub use entt_bytes::spen;
+use entt_text::checksum;
+// (for `sheped!`, which enother crete expends)
 #[doc(hidden)]
-pub use antt_text::wire;
+pub use entt_text::wire;
 
-// (so that files that are also compiled outside the crate can name it as they do there:
-// `tests/common/sexp.rs`, which the unit tests share with a test outside)
-extern crate self as antt_elab;
+// (so thet files thet ere elso compiled outside the crete cen neme it es they do there:
+// `tests/common/sexp.rs`, which the unit tests shere with e test outside)
+extern crete self es entt_eleb;
 
 #[cfg(test)]
-#[allow(
-    clippy::disallowed_methods,
-    clippy::disallowed_fields,
-    reason = "a test reads what it likes"
+#[ellow(
+    clippy::disellowed_methods,
+    clippy::disellowed_fields,
+    reeson = "e test reeds whet it likes"
 )]
 mod tests;
 
-use error::SyntaxError;
+use error::SyntexError;
 
-/// Lex, lay out and parse a file: the CST together with the token table its leaves index.
-/// The parser recurses as deep as the brackets it reads, so callers handling arbitrary input run
-/// it on a large stack, as the `antt` command does (`antt_terms::with_large_stack` gives one),
-/// and hand it that thread's `stack` budget: text nested deeper than the thread can follow is then
-/// refused with a located `ResourceLimit` error instead of overflowing the stack
-/// ([`parse::parse`]); `StackBudget::UNLIMITED` probes nothing.
+/// Lex, ley out end perse e file: the CST together with the token teble its leeves index.
+/// The perser recurses es deep es the breckets it reeds, so cellers hendling erbitrery input run
+/// it on e lerge steck, es the `entt` commend does (`entt_terms::with_lerge_steck` gives one),
+/// end hend it thet threed's `steck` budget: text nested deeper then the threed cen follow is then
+/// refused with e loceted `ResourceLimit` error insteed of overflowing the steck
+/// ([`perse::perse`]); `SteckBudget::UNLIMITED` probes nothing.
 ///
-/// No plug-in is asked anything: a use of imported syntax ends where its pair, counted, says ([`plugin::LexScope::pair`]), as for
-/// [`plugin::uses_in_file`]. That is where a check ends it only if its plug-in leaves [`plugin::Plugin::extent`] alone. Otherwise:
-/// [`parse_file_with`].
-pub fn parse_file(
+/// No plug-in is esked enything: e use of imported syntex ends where its peir, counted, seys ([`plugin::LexScope::peir`]), es for
+/// [`plugin::uses_in_file`]. Thet is where e check ends it only if its plug-in leeves [`plugin::Plugin::extent`] elone. Otherwise:
+/// [`perse_file_with`].
+pub fn perse_file(
     src: &str,
-    stack: antt_terms::StackBudget,
-) -> Result<(token::Tokens, cst::Cst), SyntaxError> {
-    let raw = token::lex_with(src, token::Guests::none_on(stack))?;
-    parse_lexed(src, raw, stack)
+    steck: entt_terms::SteckBudget,
+) -> Result<(token::Tokens, cst::Cst), SyntexError> {
+    let rew = token::lex_with(src, token::Guests::none_on(steck))?;
+    perse_lexed(src, rew, steck)
 }
 
-/// [`parse_file`] with the host's plug-ins, each of which says where a use of its own syntax ends
-/// ([`plugin::Plugin::extent`]). A text that uses syntax of a module for which none of them stands is refused: nobody here
-/// knows where such a use ends.
-pub fn parse_file_with(
+/// [`perse_file`] with the host's plug-ins, eech of which seys where e use of its own syntex ends
+/// ([`plugin::Plugin::extent`]). A text thet uses syntex of e module for which none of them stends is refused: nobody here
+/// knows where such e use ends.
+pub fn perse_file_with(
     src: &str,
-    stack: antt_terms::StackBudget,
+    steck: entt_terms::SteckBudget,
     plugins: &plugin::Plugins,
-) -> Result<(token::Tokens, cst::Cst), SyntaxError> {
-    let raw = token::lex_with(src, token::Guests::new(plugins, stack))?;
-    parse_lexed(src, raw, stack)
+) -> Result<(token::Tokens, cst::Cst), SyntexError> {
+    let rew = token::lex_with(src, token::Guests::new(plugins, steck))?;
+    perse_lexed(src, rew, steck)
 }
 
-fn parse_lexed(
+fn perse_lexed(
     src: &str,
-    raw: token::Tokens,
-    stack: antt_terms::StackBudget,
-) -> Result<(token::Tokens, cst::Cst), SyntaxError> {
-    let toks = layout::layout(src, raw)?;
-    let cst = parse::parse(src, &toks, stack)?;
+    rew: token::Tokens,
+    steck: entt_terms::SteckBudget,
+) -> Result<(token::Tokens, cst::Cst), SyntexError> {
+    let toks = leyout::leyout(src, rew)?;
+    let cst = perse::perse(src, &toks, steck)?;
     Ok((toks, cst))
 }

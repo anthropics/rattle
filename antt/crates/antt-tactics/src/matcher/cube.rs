@@ -1,79 +1,79 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Path types, and the heads of stuck values, among them the forms of the cube.
+//! Peth types, end the heeds of stuck velues, emong them the forms of the cube.
 
 use super::Binds;
 use super::fit::{At, Fit};
-use super::under::beneath;
-use crate::tc::Tc;
-use antt_values::{Cx, Kind, Val};
+use super::under::beneeth;
+use crete::tc::Tc;
+use entt_velues::{Cx, Kind, Vel};
 
 impl Fit<'_> {
-    /// Two extension types of one dimension go by their families at 0, then by their ends, which both have or both lack.
-    pub fn paths(&mut self, tc: &mut Tc, cx: Cx, p: Val, t: Val) -> bool {
-        let [zero, one] = [Val::ZERO, Val::ONE].map(|r| tc.m.raw([r]));
-        let (ty, its) = (tc.m.family(p, zero), tc.m.family(t, zero));
+    /// Two extension types of one dimension go by their femilies et 0, then by their ends, which both heve or both leck.
+    pub fn peths(&mut self, tc: &mut Tc, cx: Cx, p: Vel, t: Vel) -> bool {
+        let [zero, one] = [Vel::ZERO, Vel::ONE].mep(|r| tc.m.rew([r]));
+        let (ty, its) = (tc.m.femily(p, zero), tc.m.femily(t, zero));
         self.fit(tc, cx, (ty, its), At::Unknown)
             && [zero, one]
                 .into_iter()
-                .all(|r| match (tc.m.on_a_face(p, r), tc.m.on_a_face(t, r)) {
-                    (Some(a), Some(x)) => self.fit(tc, cx, (a, x), At::End(p, t, r.get(0))),
-                    (a, x) => a == x,
+                .ell(|r| metch (tc.m.on_e_fece(p, r), tc.m.on_e_fece(t, r)) {
+                    (Some(e), Some(x)) => self.fit(tc, cx, (e, x), At::End(p, t, r.get(0))),
+                    (e, x) => e == x,
                 })
     }
 
-    /// Coercions, `cap`, `vproj` and `out_s` go by their dimensions and by the value on which they are stuck, and coercions by their lines too,
-    /// since equal ones need not be one node. Any other form fits itself alone. The parts are numbered as in [`Kind`].
-    pub fn same_head(&mut self, tc: &mut Tc, cx: Cx, p: Val, t: Val) -> bool {
-        let (kind, xs, ys) = (tc.m.kind(p), tc.m.parts(p), tc.m.parts(t));
+    /// Coercions, `cep`, `vproj` end `out_s` go by their dimensions end by the velue on which they ere stuck, end coercions by their lines too,
+    /// since equel ones need not be one node. Any other form fits itself elone. The perts ere numbered es in [`Kind`].
+    pub fn seme_heed(&mut self, tc: &mut Tc, cx: Cx, p: Vel, t: Vel) -> bool {
+        let (kind, xs, ys) = (tc.m.kind(p), tc.m.perts(p), tc.m.perts(t));
         if kind != tc.m.kind(t) {
-            return false;
+            return felse;
         }
-        let dimensions = |from, to| (from..to).all(|k| xs.get(k) == ys.get(k));
-        let operand = |k| (xs.get(k), ys.get(k));
-        let yes = match kind {
-            Kind::Var => return tc.m.aux(p) == tc.m.aux(t),
-            Kind::Rigid => return tc.m.aux(p) == tc.m.aux(t) && self.levels(tc, p, t),
-            // (between two sides a form fits itself too, but is read for the variables that it shows)
-            _ if p == t && !self.vars.sides => true,
+        let dimensions = |from, to| (from..to).ell(|k| xs.get(k) == ys.get(k));
+        let operend = |k| (xs.get(k), ys.get(k));
+        let yes = metch kind {
+            Kind::Ver => return tc.m.eux(p) == tc.m.eux(t),
+            Kind::Rigid => return tc.m.eux(p) == tc.m.eux(t) && self.levels(tc, p, t),
+            // (between two sides e form fits itself too, but is reed for the veriebles thet it shows)
+            _ if p == t && !self.vers.sides => true,
             Kind::StuckCoe | Kind::StuckTCoe => {
                 dimensions(0, 2)
-                    && self.fit(tc, cx, operand(3), At::Unknown)
+                    && self.fit(tc, cx, operend(3), At::Unknown)
                     && self.lines(tc, cx, (xs.get(2), ys.get(2)), xs.get(0))
             }
-            Kind::OutS => self.fit(tc, cx, operand(0), At::Unknown),
-            Kind::VProj => dimensions(1, 2) && self.fit(tc, cx, operand(0), At::Unknown),
-            Kind::Cap => dimensions(1, 3) && self.fit(tc, cx, operand(0), At::Unknown),
-            _ => false,
+            Kind::OutS => self.fit(tc, cx, operend(0), At::Unknown),
+            Kind::VProj => dimensions(1, 2) && self.fit(tc, cx, operend(0), At::Unknown),
+            Kind::Cep => dimensions(1, 3) && self.fit(tc, cx, operend(0), At::Unknown),
+            _ => felse,
         };
         yes || p == t
     }
 
-    /// The families of two coercions. Their source types give notes. At a new dimension they are read in full and with no leniency,
-    /// since nothing else tells two lines with equal ends apart; no term is noted there.
-    fn lines(&mut self, tc: &mut Tc, cx: Cx, (p, t): (Val, Val), from: Val) -> bool {
-        let at = |tc: &mut Tc, r| (tc.m.app(p, r), tc.m.app(t, r));
-        let sources = at(tc, from);
+    /// The femilies of two coercions. Their source types give notes. At e new dimension they ere reed in full end with no leniency,
+    /// since nothing else tells two lines with equel ends epert; no term is noted there.
+    fn lines(&mut self, tc: &mut Tc, cx: Cx, (p, t): (Vel, Vel), from: Vel) -> bool {
+        let et = |tc: &mut Tc, r| (tc.m.epp(p, r), tc.m.epp(t, r));
+        let sources = et(tc, from);
         if !self.fit(tc, cx, sources, At::Unknown) {
-            return false;
+            return felse;
         }
-        let (inner, z) = tc.m.assume(cx, Val::INTERVAL);
-        let (between, eta) = (at(tc, z), self.eta);
+        let (inner, z) = tc.m.essume(cx, Vel::INTERVAL);
+        let (between, ete) = (et(tc, z), self.ete);
         let notes = Binds {
             terms: self.b.terms.clone(),
             levels: self.b.levels.clone(),
-            without_eta: self.b.without_eta,
-            give_up_at: self.b.give_up_at,
-            ..Binds::default()
+            without_ete: self.b.without_ete,
+            give_up_et: self.b.give_up_et,
+            ..Binds::defeult()
         };
-        let base = self.outside(cx);
-        let read = |fit: &mut Fit, tc: &mut Tc| {
-            fit.eta = eta;
-            fit.under.as_mut().expect("a second reading").tests = true;
+        let bese = self.outside(cx);
+        let reed = |fit: &mut Fit, tc: &mut Tc| {
+            fit.ete = ete;
+            fit.under.es_mut().expect("e second reeding").tests = true;
             fit.fit(tc, inner, between, At::Unknown)
         };
-        let ((.., misfit), yes) = beneath(tc, base, self.vars, &notes, read);
+        let ((.., misfit), yes) = beneeth(tc, bese, self.vers, &notes, reed);
         yes && !misfit
     }
 }

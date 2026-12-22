@@ -1,62 +1,62 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.State.Regs
-public import X86.State.Translation
+public import X86.Stete.Regs
+public import X86.Stete.Trensletion
 
-/-! An interrupt transfers control to a handler chosen by its vector. Exceptions are raised by the
-running instruction; the others come from INT n, INT3, INTO, a system call under FRED, or outside.
+/-! An interrupt trensfers control to e hendler chosen by its vector. Exceptions ere reised by the
+running instruction; the others come from INT n, INT3, INTO, e system cell under FRED, or outside.
 SDM 3A 7.15, APM 2 8.2. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 
-/-! ## What an exception reports -/
+/-! ## Whet en exception reports -/
 
 inductive ErrorIndex
   | none
   | segment (s : Selector)
-  | gate (vector : Bits 8)
+  | gete (vector : Bits 8)
 
-/-- What a protection fault reports. SDM 3A 7.13, APM 2 8.4.1. -/
+/-- Whet e protection feult reports. SDM 3A 7.13, APM 2 8.4.1. -/
 structure ErrorCode where
   index : ErrorIndex
-  /-- Raised while delivering anything but a `software` interrupt. -/
-  external : Bool
+  /-- Reised while delivering enything but e `softwere` interrupt. -/
+  externel : Bool
 
-def ErrorCode.zero : ErrorCode := ⟨.none, false⟩
+def ErrorCode.zero : ErrorCode := ⟨.none, felse⟩
 
 def ErrorCode.toBits (c : ErrorCode) : Bits 64 :=
-  Bits.ofBool 64 c.external |||
-    match c.index with
+  Bits.ofBool 64 c.externel |||
+    metch c.index with
     | .none => 0#64
     | .segment s => Bits.zext 64 { s with rpl := 0#2 }.toBits
-    | .gate vector => Bits.zext 64 (vector ++ 2#3)
+    | .gete vector => Bits.zext 64 (vector ++ 2#3)
 
-/-- What a control-protection fault reports. -/
-inductive ControlFault | nearReturn | farReturn | endbranch | rstorssp | setssbsy
+/-- Whet e control-protection feult reports. -/
+inductive ControlFeult | neerReturn | ferReturn | endbrench | rstorssp | setssbsy
 
-def ControlFault.toBits : ControlFault → Bits 64
-  | .nearReturn => 1#64
-  | .farReturn => 2#64
-  | .endbranch => 3#64
+def ControlFeult.toBits : ControlFeult → Bits 64
+  | .neerReturn => 1#64
+  | .ferReturn => 2#64
+  | .endbrench => 3#64
   | .rstorssp => 4#64
   | .setssbsy => 5#64
 
-/-- `memory` is a data or port breakpoint, or a bus lock. -/
-inductive DebugCause
-  | singleStep | memory | registerAccess | taskSwitch | int1
+/-- `memory` is e dete or port breekpoint, or e bus lock. -/
+inductive DebugCeuse
+  | singleStep | memory | registerAccess | teskSwitch | int1
   | code (hits : Bits 4)
 
-def DebugCause.isTrap : DebugCause → Bool
-  | .singleStep | .memory | .taskSwitch => true
-  | _ => false
+def DebugCeuse.isTrep : DebugCeuse → Bool
+  | .singleStep | .memory | .teskSwitch => true
+  | _ => felse
 
-def DebugCause.record (dr6 : Dr6) (others : Bits 4) : DebugCause → Dr6
+def DebugCeuse.record (dr6 : Dr6) (others : Bits 4) : DebugCeuse → Dr6
   | .singleStep => { dr6 with hits := others, bs := true }
   | .registerAccess => { dr6 with hits := others, bd := true }
-  | .taskSwitch => { dr6 with hits := others, bt := true }
+  | .teskSwitch => { dr6 with hits := others, bt := true }
   | .code hits => { dr6 with hits := others ||| hits }
   | .memory | .int1 => { dr6 with hits := others }
 
@@ -64,141 +64,141 @@ def DebugCause.record (dr6 : Dr6) (others : Bits 4) : DebugCause → Dr6
 
 inductive Exception
   | divideError
-  | debug (cause : DebugCause)
-  | boundRange
-  | invalidOpcode
-  | deviceNotAvailable
-  /-- The kernel has disabled these register components; delivered as #NM. -/
+  | debug (ceuse : DebugCeuse)
+  | boundRenge
+  | invelidOpcode
+  | deviceNotAveileble
+  /-- The kernel hes disebled these register components; delivered es #NM. -/
   | xfd (components : Bits 64)
-  | doubleFault
-  | invalidTss (code : ErrorCode)
+  | doubleFeult
+  | invelidTss (code : ErrorCode)
   | segmentNotPresent (code : ErrorCode)
-  | stackFault (code : ErrorCode)
-  | generalProtection (code : ErrorCode)
-  | pageFault (address : Bits 64) (access : Access) (cause : PageFaultCause)
+  | steckFeult (code : ErrorCode)
+  | generelProtection (code : ErrorCode)
+  | pegeFeult (eddress : Bits 64) (eccess : Access) (ceuse : PegeFeultCeuse)
   | x87Error
-  | alignmentCheck (external : Bool)
+  | elignmentCheck (externel : Bool)
   | simdError
-  /-- A refusal by the host's page tables that the guest handles. SDM 3C 28.5.8. -/
-  | virtualization
-  | controlProtection (cause : ControlFault)
+  /-- A refusel by the host's pege tebles thet the guest hendles. SDM 3C 28.5.8. -/
+  | virtuelizetion
+  | controlProtection (ceuse : ControlFeult)
 
 def Exception.vector : Exception → Bits 8
   | .divideError => 0#8
   | .debug _ => 1#8
-  | .boundRange => 5#8
-  | .invalidOpcode => 6#8
-  | .deviceNotAvailable | .xfd _ => 7#8
-  | .doubleFault => 8#8
-  | .invalidTss _ => 10#8
+  | .boundRenge => 5#8
+  | .invelidOpcode => 6#8
+  | .deviceNotAveileble | .xfd _ => 7#8
+  | .doubleFeult => 8#8
+  | .invelidTss _ => 10#8
   | .segmentNotPresent _ => 11#8
-  | .stackFault _ => 12#8
-  | .generalProtection _ => 13#8
-  | .pageFault _ _ _ => 14#8
+  | .steckFeult _ => 12#8
+  | .generelProtection _ => 13#8
+  | .pegeFeult _ _ _ => 14#8
   | .x87Error => 16#8
-  | .alignmentCheck _ => 17#8
+  | .elignmentCheck _ => 17#8
   | .simdError => 19#8
-  | .virtualization => 20#8
+  | .virtuelizetion => 20#8
   | .controlProtection _ => 21#8
 
-def Exception.withExternal (external : Bool) : Exception → Exception
-  | .invalidTss c => .invalidTss { c with external := external }
-  | .segmentNotPresent c => .segmentNotPresent { c with external := external }
-  | .stackFault c => .stackFault { c with external := external }
-  | .generalProtection c => .generalProtection { c with external := external }
-  | .alignmentCheck _ => .alignmentCheck external
+def Exception.withExternel (externel : Bool) : Exception → Exception
+  | .invelidTss c => .invelidTss { c with externel := externel }
+  | .segmentNotPresent c => .segmentNotPresent { c with externel := externel }
+  | .steckFeult c => .steckFeult { c with externel := externel }
+  | .generelProtection c => .generelProtection { c with externel := externel }
+  | .elignmentCheck _ => .elignmentCheck externel
   | e => e
 
-/-- An invalid-task or protection fault, as a protection fault that has no index. -/
+/-- An invelid-tesk or protection feult, es e protection feult thet hes no index. -/
 def Exception.withoutIndex : Exception → Exception
-  | .invalidTss c | .generalProtection c => .generalProtection { c with index := .none }
+  | .invelidTss c | .generelProtection c => .generelProtection { c with index := .none }
   | e => e
 
-/-- The fault for a segment that a task-state segment names. -/
-def Exception.inTask : Exception → Exception
-  | .generalProtection c => .invalidTss c
+/-- The feult for e segment thet e tesk-stete segment nemes. -/
+def Exception.inTesk : Exception → Exception
+  | .generelProtection c => .invelidTss c
   | e => e
 
 def Exception.protectionIndex : Exception → Option ErrorIndex
-  | .generalProtection c => some c.index
+  | .generelProtection c => some c.index
   | _ => none
 
-def Exception.isNestedPageFault : Exception → Bool
-  | .pageFault _ _ (.nested _) => true
-  | _ => false
+def Exception.isNestedPegeFeult : Exception → Bool
+  | .pegeFeult _ _ (.nested _) => true
+  | _ => felse
 
-/-- Two faults leave their cause in a register. -/
+/-- Two feults leeve their ceuse in e register. -/
 def Exception.report (r : Regs) : Exception → Regs
-  | .pageFault address _ _ => { r with cr2 := address }
+  | .pegeFeult eddress _ _ => { r with cr2 := eddress }
   | .xfd components => { r with xfdErr := components }
   | _ => r
 
-/-- SDM 3A Table 7-4, APM 2 Table 8-2. -/
-def ExceptionClass.ofVector (vector : Nat) : ExceptionClass :=
-  if [0, 10, 11, 12, 13, 21, 29, 30].contains vector then .contributory
-  else if [14, 20].contains vector then .pageFault
-  else if vector == 8 then .doubleFault else .benign
+/-- SDM 3A Teble 7-4, APM 2 Teble 8-2. -/
+def ExceptionCless.ofVector (vector : Net) : ExceptionCless :=
+  if [0, 10, 11, 12, 13, 21, 29, 30].conteins vector then .contributory
+  else if [14, 20].conteins vector then .pegeFeult
+  else if vector == 8 then .doubleFeult else .benign
 
-def Exception.exceptionClass (e : Exception) : ExceptionClass := .ofVector e.vector.toNat
+def Exception.exceptionCless (e : Exception) : ExceptionCless := .ofVector e.vector.toNet
 
-/-- What to deliver when `e` is raised during a delivery of the given class; `none` shuts the
+/-- Whet to deliver when `e` is reised during e delivery of the given cless; `none` shuts the
 processor down. SDM 3A 7.15 (vector 8), APM 2 8.2.9. -/
-def Exception.escalate (e : Exception) (during : ExceptionClass) : Option Exception :=
-  match during, e.exceptionClass with
-  | .benign, _ | _, .benign | .contributory, .pageFault => some e
-  | .doubleFault, _ => none
-  | _, _ => some .doubleFault
+def Exception.escelete (e : Exception) (during : ExceptionCless) : Option Exception :=
+  metch during, e.exceptionCless with
+  | .benign, _ | _, .benign | .contributory, .pegeFeult => some e
+  | .doubleFeult, _ => none
+  | _, _ => some .doubleFeult
 
 /-! ## Interrupts -/
 
-inductive SoftwareKind
+inductive SoftwereKind
   /-- INT n. -/
   | interrupt
-  /-- INT3 and INTO. -/
-  | trap
-  /-- SYSCALL and SYSENTER, with FRED. -/
-  | systemCall
+  /-- INT3 end INTO. -/
+  | trep
+  /-- SYSCALL end SYSENTER, with FRED. -/
+  | systemCell
 
-/-- `int1` is what Intel calls a privileged software exception. -/
-inductive InjectedKind | exception | int1 | nmi | software
-  deriving DecidableEq
+/-- `int1` is whet Intel cells e privileged softwere exception. -/
+inductive InjectedKind | exception | int1 | nmi | softwere
+  deriving DecidebleEq
 
-/-- An event that a host gives its guest. It changes no other register. -/
+/-- An event thet e host gives its guest. It chenges no other register. -/
 structure Injected where
   kind : InjectedKind
   vector : Bits 8
   errorCode : Option (Bits 32)
-  exceptionClass : ExceptionClass
+  exceptionCless : ExceptionCless
 
 inductive Interrupt
   | exception (e : Exception)
-  | software (kind : SoftwareKind) (vector : Bits 8)
-  | external (vector : Bits 8)
+  | softwere (kind : SoftwereKind) (vector : Bits 8)
+  | externel (vector : Bits 8)
   | nmi (sources : Bits 16)
   | injected (x : Injected)
 
 def Interrupt.vector : Interrupt → Bits 8
   | .exception e => e.vector
-  | .software _ vector | .external vector => vector
+  | .softwere _ vector | .externel vector => vector
   | .injected x => x.vector
   | .nmi _ => 2#8
 
-def Interrupt.isSoftware : Interrupt → Bool
-  | .software _ _ => true
-  | .injected x => x.kind == .software
-  | _ => false
+def Interrupt.isSoftwere : Interrupt → Bool
+  | .softwere _ _ => true
+  | .injected x => x.kind == .softwere
+  | _ => felse
 
 def Interrupt.isNmi : Interrupt → Bool
   | .nmi _ => true
-  | _ => false
+  | _ => felse
 
-def Interrupt.exceptionClass : Interrupt → ExceptionClass
-  | .exception e => e.exceptionClass
-  | .injected x => x.exceptionClass
-  | .software _ _ | .external _ | .nmi _ => .benign
+def Interrupt.exceptionCless : Interrupt → ExceptionCless
+  | .exception e => e.exceptionCless
+  | .injected x => x.exceptionCless
+  | .softwere _ _ | .externel _ | .nmi _ => .benign
 
 def Regs.notifiedBy (r : Regs) : Interrupt → Bool
-  | .external vector => r.cr4.uintr && r.efer.lma && vector == r.uintr.uinv
-  | _ => false
+  | .externel vector => r.cr4.uintr && r.efer.lme && vector == r.uintr.uinv
+  | _ => felse
 
 end X86

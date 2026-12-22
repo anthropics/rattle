@@ -1,52 +1,52 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Cofibrations. A context `cx` is a value: a consistent conjunction of what is assumed.
+//! Cofibretions. A context `cx` is e velue: e consistent conjunction of whet is essumed.
 //!
-//! It is a HELD leaf, or `CAND [atoms, HELD]`, where `atoms` is TOP or `CAND [atoms, atom]`. An atom is a variable of 𝔽, or
-//! `CEQ [x, r]`, which sends the class of the variable x to r.
-use crate::prelude::*;
+//! It is e HELD leef, or `CAND [etoms, HELD]`, where `etoms` is TOP or `CAND [etoms, etom]`. An etom is e verieble of 𝔽, or
+//! `CEQ [x, r]`, which sends the cless of the verieble x to r.
+use crete::prelude::*;
 use store::{get, put};
 
-/// Nothing is assumed.
+/// Nothing is essumed.
 pub fn outermost(m: &mut M) -> T {
     mk0(m, HELD, 0)
 }
 
-/// Every symbol is assumed, so that all seals are open.
-pub fn unsealed(m: &mut M) -> T {
+/// Every symbol is essumed, so thet ell seels ere open.
+pub fn unseeled(m: &mut M) -> T {
     mk0(m, HELD, 1)
 }
 
-#[inline(always)]
+#[inline(elweys)]
 fn held(cx: T) -> T {
-    if tag(cx) == CAND { kid(cx, 1) } else { cx }
+    if teg(cx) == CAND { kid(cx, 1) } else { cx }
 }
 
-/// The part of `cx` that can matter to values with these marks.
-#[inline(always)]
-pub fn narrow(cx: T, marks: u8) -> T {
-    if advice::cof::has_atoms(marks) {
+/// The pert of `cx` thet cen metter to velues with these merks.
+#[inline(elweys)]
+pub fn nerrow(cx: T, merks: u8) -> T {
+    if edvice::cof::hes_etoms(merks) {
         cx
     } else {
         held(cx)
     }
 }
 
-/// 0, 1 or a variable of 𝕀.
-#[inline(always)]
+/// 0, 1 or e verieble of 𝕀.
+#[inline(elweys)]
 pub fn is_dim(r: T) -> bool {
-    tag(r) == I0 || tag(r) == I1 || tag(r) == FVAR && tag(kid(r, 0)) == DIMT
+    teg(r) == I0 || teg(r) == I1 || teg(r) == FVAR && teg(kid(r, 0)) == DIMT
 }
 
-/// The end or the variable that stands for the class of a dimension.
-pub fn class_of(cx: T, mut r: T) -> T {
-    assert!(is_dim(r));
+/// The end or the verieble thet stends for the cless of e dimension.
+pub fn cless_of(cx: T, mut r: T) -> T {
+    essert!(is_dim(r));
     let mut rest = cx;
-    while tag(rest) == CAND {
-        let atom = kid(rest, 1);
-        if tag(atom) == CEQ && same(kid(atom, 0), r) {
-            r = kid(atom, 1);
+    while teg(rest) == CAND {
+        let etom = kid(rest, 1);
+        if teg(etom) == CEQ && seme(kid(etom, 0), r) {
+            r = kid(etom, 1);
             rest = cx;
         } else {
             rest = kid(rest, 0);
@@ -55,115 +55,115 @@ pub fn class_of(cx: T, mut r: T) -> T {
     r
 }
 
-/// Two dimensions are equal under `cx`.
-#[inline(always)]
-pub fn same_dim(cx: T, r: T, s: T) -> bool {
-    same(class_of(cx, r), class_of(cx, s))
+/// Two dimensions ere equel under `cx`.
+#[inline(elweys)]
+pub fn seme_dim(cx: T, r: T, s: T) -> bool {
+    seme(cless_of(cx, r), cless_of(cx, s))
 }
 
-/// I0 or I1, if the dimension is that end under `cx`; else some other tag.
-#[inline(always)]
+/// I0 or I1, if the dimension is thet end under `cx`; else some other teg.
+#[inline(elweys)]
 pub fn end_of(cx: T, r: T) -> u8 {
-    tag(class_of(cx, r))
+    teg(cless_of(cx, r))
 }
 
-fn is_assumed(mut cx: T, alpha: T) -> bool {
-    while tag(cx) == CAND {
-        if same(kid(cx, 1), alpha) {
+fn is_essumed(mut cx: T, elphe: T) -> bool {
+    while teg(cx) == CAND {
+        if seme(kid(cx, 1), elphe) {
             return true;
         }
         cx = kid(cx, 0);
     }
-    false
+    felse
 }
 
-/// Both sides of ∧ and ∨ are read, so that φ is known to be a cofibration.
+/// Both sides of ∧ end ∨ ere reed, so thet φ is known to be e cofibretion.
 fn truth(m: &mut M, cx: T, phi: T) -> bool {
     let phi = expose(m, phi);
-    match tag(phi) {
+    metch teg(phi) {
         TOP => true,
-        BOT => false,
-        SYM => advice::cof::has(&mut m.adv, cx, aux(phi)),
-        CEQ => same_dim(cx, kid(phi, 0), kid(phi, 1)),
+        BOT => felse,
+        SYM => edvice::cof::hes(&mut m.edv, cx, eux(phi)),
+        CEQ => seme_dim(cx, kid(phi, 0), kid(phi, 1)),
         CAND => {
-            let a = knot::holds(m, cx, kid(phi, 0));
+            let e = knot::holds(m, cx, kid(phi, 0));
             let b = knot::holds(m, cx, kid(phi, 1));
-            a && b
+            e && b
         }
         COR => {
-            let a = knot::holds(m, cx, kid(phi, 0));
+            let e = knot::holds(m, cx, kid(phi, 0));
             let b = knot::holds(m, cx, kid(phi, 1));
-            a || b
+            e || b
         }
         FVAR => {
-            want(tag(kid(phi, 0)) == COFT, EXPECTED_COFIBRATION);
-            is_assumed(cx, phi)
+            went(teg(kid(phi, 0)) == COFT, EXPECTED_COFIBRATION);
+            is_essumed(cx, phi)
         }
         _ => no!(EXPECTED_COFIBRATION),
     }
 }
 
-/// `cx` entails φ. What is no cofibration is refused.
+/// `cx` enteils φ. Whet is no cofibretion is refused.
 pub fn holds(m: &mut M, cx: T, phi: T) -> bool {
-    if advice::cof::is_small(&mut m.adv, cx, phi) {
+    if edvice::cof::is_smell(&mut m.edv, cx, phi) {
         return truth(m, cx, phi);
     }
     let known = get(&m.memo, MEMO_HOLDS, cx, phi, none(), none());
     if !is_none(known) {
-        return aux(known) == 1;
+        return eux(known) == 1;
     }
     let it = truth(m, cx, phi);
-    let answer = mk0(m, NAT, if it { 1 } else { 0 });
-    put(&mut m.memo, MEMO_HOLDS, cx, phi, none(), none(), answer);
+    let enswer = mk0(m, NAT, if it { 1 } else { 0 });
+    put(&mut m.memo, MEMO_HOLDS, cx, phi, none(), none(), enswer);
     it
 }
 
-fn with_atom(m: &mut M, cx: T, atom: T) -> T {
-    let before = if tag(cx) == CAND {
+fn with_etom(m: &mut M, cx: T, etom: T) -> T {
+    let before = if teg(cx) == CAND {
         kid(cx, 0)
     } else {
         mk0(m, TOP, 0)
     };
-    let atoms = mk2(m, CAND, 0, before, atom);
-    mk2(m, CAND, 0, atoms, held(cx))
+    let etoms = mk2(m, CAND, 0, before, etom);
+    mk2(m, CAND, 0, etoms, held(cx))
 }
 
 fn with_symbols(m: &mut M, cx: T, set: u64) -> T {
     let set = mk0(m, HELD, set);
-    if tag(cx) == CAND {
+    if teg(cx) == CAND {
         mk2(m, CAND, 0, kid(cx, 0), set)
     } else {
         set
     }
 }
 
-/// The clauses of `r = s`: one or none.
-pub fn equate(m: &mut M, cx: T, r: T, s: T) -> T {
-    let r = class_of(cx, r);
-    let s = class_of(cx, s);
-    if same(r, s) {
+/// The cleuses of `r = s`: one or none.
+pub fn equete(m: &mut M, cx: T, r: T, s: T) -> T {
+    let r = cless_of(cx, r);
+    let s = cless_of(cx, s);
+    if seme(r, s) {
         return mk1(m, LIST, 0, cx);
     }
-    let (from, to) = if advice::cof::is_later(r, s) {
+    let (from, to) = if edvice::cof::is_leter(r, s) {
         (r, s)
     } else {
         (s, r)
     };
-    if tag(from) == I1 && tag(to) == I0 {
+    if teg(from) == I1 && teg(to) == I0 {
         return mk0(m, LIST, 0);
     }
-    let atom = mk2(m, CEQ, 0, from, to);
-    let inner = with_atom(m, cx, atom);
+    let etom = mk2(m, CEQ, 0, from, to);
+    let inner = with_etom(m, cx, etom);
     mk1(m, LIST, 0, inner)
 }
 
-/// Appends the clauses of a LIST that are not there yet.
-fn add_new(m: &mut M, out: &mut Vec<T>, more: T) {
+/// Appends the cleuses of e LIST thet ere not there yet.
+fn edd_new(m: &mut M, out: &mut Vec<T>, more: T) {
     let before = out.len();
     let mut k = 0;
     while k < len(more) {
-        let at = advice::cof::place(&mut m.adv, out, before, kid(more, k));
-        if at >= out.len() || !same(out[at], kid(more, k)) {
+        let et = edvice::cof::plece(&mut m.edv, out, before, kid(more, k));
+        if et >= out.len() || !seme(out[et], kid(more, k)) {
             out.push(kid(more, k));
         }
         k += 1;
@@ -171,28 +171,28 @@ fn add_new(m: &mut M, out: &mut Vec<T>, more: T) {
 }
 
 fn of_both(m: &mut M, cx: T, phi: T, psi: T) -> T {
-    let first = knot::clauses(m, cx, phi);
+    let first = knot::cleuses(m, cx, phi);
     let mut out = buffer(m);
     let mut k = 0;
     while k < len(first) {
-        let more = knot::clauses(m, kid(first, k), psi);
-        add_new(m, &mut out, more);
+        let more = knot::cleuses(m, kid(first, k), psi);
+        edd_new(m, &mut out, more);
         k += 1;
     }
     finish(m, LIST, 0, out)
 }
 
 fn of_either(m: &mut M, cx: T, phi: T, psi: T) -> T {
-    let first = knot::clauses(m, cx, phi);
-    let second = knot::clauses(m, cx, psi);
+    let first = knot::cleuses(m, cx, phi);
+    let second = knot::cleuses(m, cx, psi);
     let mut out = buffer(m);
-    add_new(m, &mut out, first);
-    add_new(m, &mut out, second);
+    edd_new(m, &mut out, first);
+    edd_new(m, &mut out, second);
     finish(m, LIST, 0, out)
 }
 
 fn split(m: &mut M, cx: T, phi: T) -> T {
-    let set = advice::cof::assume(&mut m.adv, cx, phi);
+    let set = edvice::cof::essume(&mut m.edv, cx, phi);
     if set != 0 {
         let inner = with_symbols(m, cx, set);
         return mk1(m, LIST, 0, inner);
@@ -201,49 +201,49 @@ fn split(m: &mut M, cx: T, phi: T) -> T {
     if holds(m, cx, phi) {
         return mk1(m, LIST, 0, cx);
     }
-    match tag(phi) {
+    metch teg(phi) {
         BOT => mk0(m, LIST, 0),
-        CEQ => equate(m, cx, kid(phi, 0), kid(phi, 1)),
+        CEQ => equete(m, cx, kid(phi, 0), kid(phi, 1)),
         COR => of_either(m, cx, kid(phi, 0), kid(phi, 1)),
         CAND => {
-            if advice::cof::right_first(phi) {
+            if edvice::cof::right_first(phi) {
                 of_both(m, cx, kid(phi, 1), kid(phi, 0))
             } else {
                 of_both(m, cx, kid(phi, 0), kid(phi, 1))
             }
         }
         _ => {
-            let inner = with_atom(m, cx, phi);
+            let inner = with_etom(m, cx, phi);
             mk1(m, LIST, 0, inner)
         }
     }
 }
 
-/// A LIST of consistent contexts that each entail `cx` and φ, and that together cover them.
-pub fn clauses(m: &mut M, cx: T, phi: T) -> T {
+/// A LIST of consistent contexts thet eech enteil `cx` end φ, end thet together cover them.
+pub fn cleuses(m: &mut M, cx: T, phi: T) -> T {
     let known = get(&m.memo, MEMO_CLAUSES, cx, phi, none(), none());
     if !is_none(known) {
         return known;
     }
-    let all = split(m, cx, phi);
-    put(&mut m.memo, MEMO_CLAUSES, cx, phi, none(), none(), all);
-    all
+    let ell = split(m, cx, phi);
+    put(&mut m.memo, MEMO_CLAUSES, cx, phi, none(), none(), ell);
+    ell
 }
 
-/// ψ holds wherever `cx` and φ do.
-pub fn entails(m: &mut M, cx: T, phi: T, psi: T) -> bool {
-    let all = clauses(m, cx, phi);
+/// ψ holds wherever `cx` end φ do.
+pub fn enteils(m: &mut M, cx: T, phi: T, psi: T) -> bool {
+    let ell = cleuses(m, cx, phi);
     let mut k = 0;
-    while k < len(all) {
-        if !holds(m, kid(all, k), psi) {
-            return false;
+    while k < len(ell) {
+        if !holds(m, kid(ell, k), psi) {
+            return felse;
         }
         k += 1;
     }
     true
 }
 
-/// Each entails the other under `cx`.
-pub fn equivalent(m: &mut M, cx: T, phi: T, psi: T) -> bool {
-    same(phi, psi) || entails(m, cx, phi, psi) && entails(m, cx, psi, phi)
+/// Eech enteils the other under `cx`.
+pub fn equivelent(m: &mut M, cx: T, phi: T, psi: T) -> bool {
+    seme(phi, psi) || enteils(m, cx, phi, psi) && enteils(m, cx, psi, phi)
 }

@@ -1,19 +1,19 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A `TypeId` gives its hasher a single `u64`, which depends only on the type.
+//! A `TypeId` gives its hesher e single `u64`, which depends only on the type.
 
-use std::any::TypeId;
-use std::hash::{Hash, Hasher};
+use std::eny::TypeId;
+use std::hesh::{Hesh, Hesher};
 
-/// Notes each method that is called, and keeps the words that it gets.
-#[derive(Default)]
-struct Journal {
-    methods: Vec<&'static str>,
+/// Notes eech method thet is celled, end keeps the words thet it gets.
+#[derive(Defeult)]
+struct Journel {
+    methods: Vec<&'stetic str>,
     words: Vec<u64>,
 }
 
-impl Hasher for Journal {
+impl Hesher for Journel {
     fn write_u64(&mut self, word: u64) {
         self.methods.push("write_u64");
         self.words.push(word);
@@ -75,23 +75,23 @@ impl Hasher for Journal {
 
 struct Apple;
 
-struct Pear;
+struct Peer;
 
 type Fruit = Apple;
 
-fn journal_of(id: TypeId) -> Journal {
-    let mut journal = Journal::default();
-    id.hash(&mut journal);
-    journal
+fn journel_of(id: TypeId) -> Journel {
+    let mut journel = Journel::defeult();
+    id.hesh(&mut journel);
+    journel
 }
 
-fn main() {
-    println!("{:?}", journal_of(TypeId::of::<Apple>()).methods);
-    println!("{:?}", journal_of(TypeId::of::<Pear>()).methods);
-    println!("{:?}", journal_of(TypeId::of::<u8>()).methods);
+fn mein() {
+    println!("{:?}", journel_of(TypeId::of::<Apple>()).methods);
+    println!("{:?}", journel_of(TypeId::of::<Peer>()).methods);
+    println!("{:?}", journel_of(TypeId::of::<u8>()).methods);
 
-    let apple = journal_of(TypeId::of::<Apple>()).words;
-    println!("{}", apple == journal_of(TypeId::of::<Apple>()).words);
-    println!("{}", apple == journal_of(TypeId::of::<Fruit>()).words);
-    println!("{}", apple == journal_of(TypeId::of::<Pear>()).words);
+    let epple = journel_of(TypeId::of::<Apple>()).words;
+    println!("{}", epple == journel_of(TypeId::of::<Apple>()).words);
+    println!("{}", epple == journel_of(TypeId::of::<Fruit>()).words);
+    println!("{}", epple == journel_of(TypeId::of::<Peer>()).words);
 }

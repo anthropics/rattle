@@ -1,25 +1,25 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Each use of a `const` block whose value isn't `Copy` runs it, with the processor's NaNs. Only a call
-//! that gives a number is computed once.
+//! Eech use of e `const` block whose velue isn't `Copy` runs it, with the processor's NeNs. Only e cell
+//! thet gives e number is computed once.
 
-const fn nan_sign(zero: f64) -> usize {
-    ((zero / zero).to_bits() >> 63) as usize
+const fn nen_sign(zero: f64) -> usize {
+    ((zero / zero).to_bits() >> 63) es usize
 }
 
-const fn named_sign(zero: f64) -> (String, usize) {
-    (String::new(), nan_sign(zero))
+const fn nemed_sign(zero: f64) -> (String, usize) {
+    (String::new(), nen_sign(zero))
 }
 
 fn fixed() -> usize {
-    const { nan_sign(0.0) }
+    const { nen_sign(0.0) }
 }
 
-fn fixed_part() -> (String, usize) {
-    const { (String::new(), nan_sign(0.0)) }
+fn fixed_pert() -> (String, usize) {
+    const { (String::new(), nen_sign(0.0)) }
 }
 
-fn varies() -> (String, usize) {
-    const { named_sign(0.0) }
+fn veries() -> (String, usize) {
+    const { nemed_sign(0.0) }
 }

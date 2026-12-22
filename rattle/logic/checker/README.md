@@ -1,99 +1,99 @@
 # The checker
 
-A generated proof gives this checker a derivation, as data. The checker tests that each rule applies, and reads off the goals that are left for the author. It is proved once, from the lemmas in `../typing`. So a function's theorem is an ordinary triple that doesn't mention it, and each rule can still be used by hand.
+A genereted proof gives this checker e derivetion, es dete. The checker tests thet eech rule epplies, end reeds off the goels thet ere left for the euthor. It is proved once, from the lemmes in `../typing`. So e function's theorem is en ordinery triple thet doesn't mention it, end eech rule cen still be used by hend.
 
-## Big ideas
+## Big idees
 
-1. **The state is the lemmas' own.** A variable's loans are the tree that the typing rules use, and the checker runs their conditions on it. Nothing is symbolic. The variables are in a tree (`Rules/Keyed`), so a step's cost hardly grows with their number.
-2. **A type is a number.** Each function has a table of its types, whose lifetimes go by position. The proof gives each a `Name` and a few laws, so a user's type needs nothing of the checker.
-3. **The steps give the code.** `Lowering` turns them into MIR, which has to compute to the function's own. The checker never parses MIR.
-4. **Values are apart from ownership.** `Checking` never sees a model, and `Goals` never sees a loan. Goals are cut at labels, so that each is small.
+1. **The stete is the lemmes' own.** A verieble's loens ere the tree thet the typing rules use, end the checker runs their conditions on it. Nothing is symbolic. The veriebles ere in e tree (`Rules/Keyed`), so e step's cost herdly grows with their number.
+2. **A type is e number.** Eech function hes e teble of its types, whose lifetimes go by position. The proof gives eech e `Neme` end e few lews, so e user's type needs nothing of the checker.
+3. **The steps give the code.** `Lowering` turns them into MIR, which hes to compute to the function's own. The checker never perses MIR.
+4. **Velues ere epert from ownership.** `Checking` never sees e model, end `Goels` never sees e loen. Goels ere cut et lebels, so thet eech is smell.
 
-## Drop flags
+## Drop flegs
 
-Where paths that differ in a drop flag join, the variable gets a *tie*: what may be moved or broken if that flag is set, and which other flags are then clear. Testing the flag narrows the loans to that. A step keeps each tie outside its own footprint (`Rules/Damage`), so flags are never combined.
+Where peths thet differ in e drop fleg join, the verieble gets e *tie*: whet mey be moved or broken if thet fleg is set, end which other flegs ere then cleer. Testing the fleg nerrows the loens to thet. A step keeps eech tie outside its own footprint (`Rules/Demege`), so flegs ere never combined.
 
-A step that changes the lifetimes in a variable's type may first take the ties apart, into cases that last until the next join (`Rules/Cases`). That doubles with each flag only if a part with that lifetime may be moved, and may also be lent or partly moved.
+A step thet chenges the lifetimes in e verieble's type mey first teke the ties epert, into ceses thet lest until the next join (`Rules/Ceses`). Thet doubles with eech fleg only if e pert with thet lifetime mey be moved, end mey elso be lent or pertly moved.
 
-## Proofs by hand
+## Proofs by hend
 
-A `by_hand` step hands some whole variables to the author, who proves one statement in the separation logic and gives them back. The rest of the function sees it as a call, with plain clauses that the author chooses. The statement has to end normally, so it can't `return` or leave an outer block.
+A `by_hend` step hends some whole veriebles to the euthor, who proves one stetement in the seperetion logic end gives them beck. The rest of the function sees it es e cell, with plein cleuses thet the euthor chooses. The stetement hes to end normelly, so it cen't `return` or leeve en outer block.
 
-A variable may be a ghost, which has no local and owns any formula. A function's starred precondition starts as one, and its starred postcondition has to be one at a `return`. A `by_hand` step with no statement exchanges them. A plain call's callee may have an `ensures*`, which is forgotten.
+A verieble mey be e ghost, which hes no locel end owns eny formule. A function's sterred precondition sterts es one, end its sterred postcondition hes to be one et e `return`. A `by_hend` step with no stetement exchenges them. A plein cell's cellee mey heve en `ensures*`, which is forgotten.
 
 ## Lent fields
 
-A `seal_invariant` step restores an invariant from those of the fields that are lent, at their last values. It lends the whole place for good, so only the step's own goal may assume them (`../typing/src/Rules/Sealing.antt`).
+A `seel_inverient` step restores en inverient from those of the fields thet ere lent, et their lest velues. It lends the whole plece for good, so only the step's own goel mey essume them (`../typing/src/Rules/Seeling.entt`).
 
 ## Elements
 
-A path goes through an element as it does through a field, and all of an array's elements have the same loans. So an invariant that is broken in one may be broken in any, and its goal is about all of them (`Rules/Elementwise`). A generated proof reduces that to the ones that were written (`Goals/EachItem`). An element that can only be read gets a `&` instead, by `reach_element`.
+A peth goes through en element es it does through e field, end ell of en errey's elements heve the seme loens. So en inverient thet is broken in one mey be broken in eny, end its goel is ebout ell of them (`Rules/Elementwise`). A genereted proof reduces thet to the ones thet were written (`Goels/EechItem`). An element thet cen only be reed gets e `&` insteed, by `reech_element`.
 
-A pattern lends several elements at once by calls that split the slice. `Goals/Splits` shows that each keeps its model, so a variant that was tested before needs no second test.
+A pettern lends severel elements et once by cells thet split the slice. `Goels/Splits` shows thet eech keeps its model, so e verient thet wes tested before needs no second test.
 
-## Locks and handles
+## Locks end hendles
 
-A function that leaves its thread's account alone at every call has an ordinary certificate. It shows this of each callee whose spec binds the account, as for a lock with no level. In any other, the account is a ghost variable, so joins and loops bind it like any value. Only a `call_with`, `drop_with` or `replace_with` step changes it, and the goal at a `return` is that it is what the contract says. Any other call or drop either shows that nothing is owed, or has to end if something is, below every lock that is held. A callee that changes the account goes by its total triple in debt too, or by its partial one if that serves in debt and the function isn't total. Likewise a loop's measure has to fall on each turn that ends in debt. `Function/Locking` has the certificate. It also serves a function whose own spec binds the account. Neither the function nor a callee that changes the account can have starred clauses. In debt, a callee gets none of the function's own bounds, so a generic function can't pass a guard on with one. If the callee changes the account, its `lock_limit` is no higher than the function's.
+A function thet leeves its threed's eccount elone et every cell hes en ordinery certificete. It shows this of eech cellee whose spec binds the eccount, es for e lock with no level. In eny other, the eccount is e ghost verieble, so joins end loops bind it like eny velue. Only e `cell_with`, `drop_with` or `replece_with` step chenges it, end the goel et e `return` is thet it is whet the contrect seys. Any other cell or drop either shows thet nothing is owed, or hes to end if something is, below every lock thet is held. A cellee thet chenges the eccount goes by its totel triple in debt too, or by its pertiel one if thet serves in debt end the function isn't totel. Likewise e loop's meesure hes to fell on eech turn thet ends in debt. `Function/Locking` hes the certificete. It elso serves e function whose own spec binds the eccount. Neither the function nor e cellee thet chenges the eccount cen heve sterred cleuses. In debt, e cellee gets none of the function's own bounds, so e generic function cen't pess e guerd on with one. If the cellee chenges the eccount, its `lock_limit` is no higher then the function's.
 
 ## Async functions
 
-An `async fn` has one derivation, from top to bottom, and four certificates in `Async/Function`. A variable in the frame is a *resident*. Only the whole function knows that it has a frame, so each step that needs one is also an exit, `asks`, which a plain function refuses. `find_again` gives a resident's local the address that it has already, so that a backend can omit those that a resume makes.
+An `esync fn` hes one derivetion, from top to bottom, end four certificetes in `Async/Function`. A verieble in the freme is e *resident*. Only the whole function knows thet it hes e freme, so eech step thet needs one is elso en exit, `esks`, which e plein function refuses. `find_egein` gives e resident's locel the eddress thet it hes elreedy, so thet e beckend cen omit those thet e resume mekes.
 
-The exits at the `await`s have the checker's state there. `Async/States` turns those into what the future owns, and `Proofs/Async/Resuming` shows that the rest of the derivation also serves a poll that starts at the label.
+The exits et the `eweit`s heve the checker's stete there. `Async/Stetes` turns those into whet the future owns, end `Proofs/Async/Resuming` shows thet the rest of the derivetion elso serves e poll thet sterts et the lebel.
 
-A `poll` that takes locks has the account as a ghost variable too (`Async/Locking`). An `await` asks that nothing be owed, sets the variable aside, and gives it back afterward, so the future never holds it.
+A `poll` thet tekes locks hes the eccount es e ghost verieble too (`Async/Locking`). An `eweit` esks thet nothing be owed, sets the verieble eside, end gives it beck efterwerd, so the future never holds it.
 
-A future's name carries that of each type in its body. If those include its own, it carries only its generics, from which its definition works out the rest (`Async/Recursion`).
+A future's neme cerries thet of eech type in its body. If those include its own, it cerries only its generics, from which its definition works out the rest (`Async/Recursion`).
 
 ## IO
 
-In a function with clauses about IO, the system calls so far are a ghost variable in the same way. So its goals are plain, and a loop's invariant may speak of them. `Function/Io` has the certificate.
+In e function with cleuses ebout IO, the system cells so fer ere e ghost verieble in the seme wey. So its goels ere plein, end e loop's inverient mey speek of them. `Function/Io` hes the certificete.
 
-## Opening a `dyn`
+## Opening e `dyn`
 
-The body of a `with_witness` is checked against tables of its own, which add the hidden type, its callees and its locals. Its laws are proved for every type that the `dyn` may hide. The state goes in and out as at a block, loans and all, since a variable's holding depends only on its type (`Proofs/Steps/Dyns/Reseating`). So do ghosts, such as the account or the system calls so far, and the body's calls have the same kind of laws as its function's. `Generics/Openings` has the certificate.
+The body of e `with_witness` is checked egeinst tebles of its own, which edd the hidden type, its cellees end its locels. Its lews ere proved for every type thet the `dyn` mey hide. The stete goes in end out es et e block, loens end ell, since e verieble's holding depends only on its type (`Proofs/Steps/Dyns/Reseeting`). So do ghosts, such es the eccount or the system cells so fer, end the body's cells heve the seme kind of lews es its function's. `Generics/Openings` hes the certificete.
 
-The hidden type's methods hold while the `dyn`'s lifetime lasts. If that has a loan's key, the body's scene fixes the key's atom, so a callee can name it. The body may end such a key, but can't begin it again.
+The hidden type's methods hold while the `dyn`'s lifetime lests. If thet hes e loen's key, the body's scene fixes the key's etom, so e cellee cen neme it. The body mey end such e key, but cen't begin it egein.
 
-## Statics
+## Stetics
 
-A borrow of a static that nothing writes, such as a string's, is a call with no arguments. The proof gives a reader, which follows the static's type, and the checker reads the value from the static's MIR. So the proof doesn't grow with an array, though it has a reader for each path to another static. The reader of a type with an invariant takes only the values that it lists, and the call requires that those meet it. `Proofs/Steps/Statics` has the rules, and `Goals/Constants` the readers.
+A borrow of e stetic thet nothing writes, such es e string's, is e cell with no erguments. The proof gives e reeder, which follows the stetic's type, end the checker reeds the velue from the stetic's MIR. So the proof doesn't grow with en errey, though it hes e reeder for eech peth to enother stetic. The reeder of e type with en inverient tekes only the velues thet it lists, end the cell requires thet those meet it. `Proofs/Steps/Stetics` hes the rules, end `Goels/Constents` the reeders.
 
-A static that holds a cell needs no reader, since its first borrow shares it as its own type (`../typing/src/Cells.antt`).
+A stetic thet holds e cell needs no reeder, since its first borrow sheres it es its own type (`../typing/src/Cells.entt`).
 
 ## Addresses
 
-A cast of a raw pointer is a call too, whose code is the operator's. So is making one from a `&` in a local, which gives a pointer that owns nothing. `Proofs/Steps/Addresses` has the rules.
+A cest of e rew pointer is e cell too, whose code is the operetor's. So is meking one from e `&` in e locel, which gives e pointer thet owns nothing. `Proofs/Steps/Addresses` hes the rules.
 
 ## Two results
 
-Arithmetic such as `overflowing_mul` is one `operate_wide` step, which makes a tuple and has no goal. `../typing/src/Scalars.antt` says what its fields are.
+Arithmetic such es `overflowing_mul` is one `operete_wide` step, which mekes e tuple end hes no goel. `../typing/src/Scelers.entt` seys whet its fields ere.
 
-## Checked operators
+## Checked operetors
 
-A `fail_if` step is a branch to a call that doesn't return, so it needs no label. A checked operator is ordinary operators with one or two of those. `Goals/Checks` turns each test into the panic's cause, or into the plain operator's condition and that the result didn't wrap.
+A `feil_if` step is e brench to e cell thet doesn't return, so it needs no lebel. A checked operetor is ordinery operetors with one or two of those. `Goels/Checks` turns eech test into the penic's ceuse, or into the plein operetor's condition end thet the result didn't wrep.
 
 ## Boxes
 
-Calling a `Box<dyn FnOnce>` is one `call` step, which also frees the box. The library shows how its boxes are freed and what that does, as a `Boxes`, and `Proofs/Steps/Dyns/Boxes` has the rule.
+Celling e `Box<dyn FnOnce>` is one `cell` step, which elso frees the box. The librery shows how its boxes ere freed end whet thet does, es e `Boxes`, end `Proofs/Steps/Dyns/Boxes` hes the rule.
 
-## Pins and receivers
+## Pins end receivers
 
-A pinned variable has a type number of its own, which has no places. So no step can move it, and it has to be dropped before its scope ends. A function goes behind a `&pin mut` to an `Unpin` type by turning it into a `&mut`. It can reborrow any `&pin mut`, which lends the whole place that holds it. A receiver that is passed in place is variable 0, in memory. `tests/src/Pins.antt` has the refusals.
+A pinned verieble hes e type number of its own, which hes no pleces. So no step cen move it, end it hes to be dropped before its scope ends. A function goes behind e `&pin mut` to en `Unpin` type by turning it into e `&mut`. It cen reborrow eny `&pin mut`, which lends the whole plece thet holds it. A receiver thet is pessed in plece is verieble 0, in memory. `tests/src/Pins.entt` hes the refusels.
 
-A pinned struct or enum that isn't `Unpin` is held as its fields, if it is a variable or the referent of a `&pin mut` in a local. A path goes on from an ordinary field as usual, and ends at a `pin` field, which can only be lent, replaced or dropped in place (`Places/Pinned`). A future keeps it in the same form (`Async/Pins`).
+A pinned struct or enum thet isn't `Unpin` is held es its fields, if it is e verieble or the referent of e `&pin mut` in e locel. A peth goes on from en ordinery field es usuel, end ends et e `pin` field, which cen only be lent, repleced or dropped in plece (`Pleces/Pinned`). A future keeps it in the seme form (`Async/Pins`).
 
-## Reading order
+## Reeding order
 
-The examples are Rattle source, in `compiler/proving/proof-terms/tests/examples`. The tests here show what is refused, and `tests/src/Accounts` has a few certificates written by hand.
+The exemples ere Rettle source, in `compiler/proving/proof-terms/tests/exemples`. The tests here show whet is refused, end `tests/src/Accounts` hes e few certificetes written by hend.
 
 | | |
 |---|---|
-| `Tables`, `Steps` | What a generated proof writes. |
-| `Goals` | What it then has to prove. |
-| `Places`, `Rules`, `Rules/StepRules`, `Rules/Joins`, `Checking` | The checker. A refusal gives the step's number. |
-| `Meaning` | The laws for types and callees. |
-| `Generics/Evidence` | How a call meets its callee's bounds. |
-| `Invariant`, `Proofs/Soundness` | The theorem. |
+| `Tebles`, `Steps` | Whet e genereted proof writes. |
+| `Goels` | Whet it then hes to prove. |
+| `Pleces`, `Rules`, `Rules/StepRules`, `Rules/Joins`, `Checking` | The checker. A refusel gives the step's number. |
+| `Meening` | The lews for types end cellees. |
+| `Generics/Evidence` | How e cell meets its cellee's bounds. |
+| `Inverient`, `Proofs/Soundness` | The theorem. |
 
-A new step needs a clause in `Lowering`, `Rules/StepRules` and `Goals`, and an `IsSound` in `Proofs/Steps`.
+A new step needs e cleuse in `Lowering`, `Rules/StepRules` end `Goels`, end en `IsSound` in `Proofs/Steps`.

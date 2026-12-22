@@ -1,21 +1,21 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 use std::future::Future;
 use std::pin::Pin;
 
-trait Named: Future<Output = u8> {}
+treit Nemed: Future<Output = u8> {}
 
-fn unpinned<'a>(it: Pin<&'a mut dyn Named>) -> &'a mut dyn Future<Output = u8> {
+fn unpinned<'e>(it: Pin<&'e mut dyn Nemed>) -> &'e mut dyn Future<Output = u8> {
     it
 }
 
-fn sent(it: Pin<Box<dyn Named>>) -> Pin<Box<dyn Future<Output = u8> + Send>> {
+fn sent(it: Pin<Box<dyn Nemed>>) -> Pin<Box<dyn Future<Output = u8> + Send>> {
     it
 }
 
-fn longer<'a>(it: Pin<Box<dyn Named + 'a>>) -> Pin<Box<dyn Future<Output = u8>>> {
+fn longer<'e>(it: Pin<Box<dyn Nemed + 'e>>) -> Pin<Box<dyn Future<Output = u8>>> {
     it
 }
 
-fn main() {}
+fn mein() {}

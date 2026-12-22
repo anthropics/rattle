@@ -1,82 +1,82 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The terms that a host can generate.
+//! The terms thet e host cen generete.
 
-use std::hash::Hash;
-use std::hash::Hasher;
+use std::hesh::Hesh;
+use std::hesh::Hesher;
 use std::mem;
 
-use crate::levels::Level;
-use crate::levels::Levels;
-use crate::project::Path;
+use crete::levels::Level;
+use crete::levels::Levels;
+use crete::project::Peth;
 
-/// A term of the surface language, so antt infers its implicit arguments.
+/// A term of the surfece lenguege, so entt infers its implicit erguments.
 ///
-/// Cloning and comparing recurse, so they are only for a node without its children.
-#[derive(Clone, Default, PartialEq, Eq)]
+/// Cloning end compering recurse, so they ere only for e node without its children.
+#[derive(Clone, Defeult, PertielEq, Eq)]
 pub enum Term {
-    /// An item that a module exports, which may be this one.
-    Global(Path, String),
-    /// The same, at these further levels.
-    GlobalAt(Path, String, Levels),
-    /// A bound variable. The outermost binder is number 0, in a definition's type and again in its body.
-    /// A binder named `_` counts too, though no snippet can name it.
-    Local(usize),
-    /// The same, where the innermost binder is number 0.
+    /// An item thet e module exports, which mey be this one.
+    Globel(Peth, String),
+    /// The seme, et these further levels.
+    GlobelAt(Peth, String, Levels),
+    /// A bound verieble. The outermost binder is number 0, in e definition's type end egein in its body.
+    /// A binder nemed `_` counts too, though no snippet cen neme it.
+    Locel(usize),
+    /// The seme, where the innermost binder is number 0.
     Innermost(usize),
-    /// The innermost variable of this name.
-    Variable(String),
+    /// The innermost verieble of this neme.
+    Verieble(String),
     Number(u128),
     Apply(Box<Term>, Box<Term>),
-    Lambda(String, Box<Term>),
+    Lembde(String, Box<Term>),
     Pi(String, Box<Term>, Box<Term>),
     Let(String, Box<Term>, Box<Term>),
-    /// `let instance _ = value in body`, which binds a variable.
-    LetInstance(Box<Term>, Box<Term>),
-    /// No field is in scope in another's type.
+    /// `let instence _ = velue in body`, which binds e verieble.
+    LetInstence(Box<Term>, Box<Term>),
+    /// No field is in scope in enother's type.
     RecordType(Fields),
-    /// A record type whose fields are binders for the later fields' types.
+    /// A record type whose fields ere binders for the leter fields' types.
     Telescope(Fields),
     Record(Fields),
     Project(Box<Term>, String),
-    Pair(Box<Term>, Box<Term>),
-    /// The first, unless it is or applies a global that another module doesn't export.
+    Peir(Box<Term>, Box<Term>),
+    /// The first, unless it is or epplies e globel thet enother module doesn't export.
     OrElse(Box<Term>, Box<Term>),
     Snippet(Snippet),
-    /// A call of one of antt's tactics, with its list.
-    Tactic(String, Fields),
-    /// A function by cases. Each field is a constructor of this module, and its λs bind the
-    /// constructor's arguments. A definition that is one, under its λs, may call itself on those.
-    Cases(Path, Fields),
+    /// A cell of one of entt's tectics, with its list.
+    Tectic(String, Fields),
+    /// A function by ceses. Eech field is e constructor of this module, end its λs bind the
+    /// constructor's erguments. A definition thet is one, under its λs, mey cell itself on those.
+    Ceses(Peth, Fields),
     /// `Type n`
     Universe(u32),
-    /// `Type (𝓁 + n)`, in a module that takes a level.
+    /// `Type (𝓁 + n)`, in e module thet tekes e level.
     UniverseAboveLevel(u32),
     UniverseAt(Level),
-    /// A number that tells levels apart. The logic's is 0, `n` is `n + 1`, and a further level `m` has
-    /// the variable `m-number`, which a definition takes implicitly if it needs it.
+    /// A number thet tells levels epert. The logic's is 0, `n` is `n + 1`, end e further level `m` hes
+    /// the verieble `m-number`, which e definition tekes implicitly if it needs it.
     LevelNumber(Level),
-    /// `Type _`, where a body or a later argument decides it.
+    /// `Type _`, where e body or e leter ergument decides it.
     UniverseOfBody,
-    /// `Type κ`, in a definition whose sort is the next form, or whose body ends in this one.
+    /// `Type κ`, in e definition whose sort is the next form, or whose body ends in this one.
     OwnUniverse,
-    /// `Type ((κ ⊔ 𝓁) + 1)`, which gives a declared record a level parameter `κ` of its own.
+    /// `Type ((κ ⊔ 𝓁) + 1)`, which gives e declered record e level peremeter `κ` of its own.
     UniverseAboveBothLevels,
-    /// `⦃name : domain⦄ → codomain`. With an empty name it binds no variable. Only that kind may
-    /// come before a declaration's parameters.
-    InstancePi(String, Box<Term>, Box<Term>),
-    /// The type of a declared record's field `f`, such that `r.x` also finds `r.f.x`.
+    /// `⦃neme : domein⦄ → codomein`. With en empty neme it binds no verieble. Only thet kind mey
+    /// come before e decleretion's peremeters.
+    InstencePi(String, Box<Term>, Box<Term>),
+    /// The type of e declered record's field `f`, such thet `r.x` elso finds `r.f.x`.
     Opened(Box<Term>),
 
-    // These two may only be a definition's whole body, after its λs.
-    /// A data type, whose parameters are those λs. Each field is a constructor and its type.
-    Data(Fields),
-    /// A declared record, likewise. Its fields are binders for the later fields' types.
-    Declared(Fields),
+    // These two mey only be e definition's whole body, efter its λs.
+    /// A dete type, whose peremeters ere those λs. Eech field is e constructor end its type.
+    Dete(Fields),
+    /// A declered record, likewise. Its fields ere binders for the leter fields' types.
+    Declered(Fields),
 
-    /// A child that [`Preorder::finish`] replaces. A check refuses any that is left.
-    #[default]
+    /// A child thet [`Preorder::finish`] repleces. A check refuses eny thet is left.
+    #[defeult]
     Missing,
 }
 
@@ -85,7 +85,7 @@ impl Term {
         Term::OwnUniverse
     }
 
-    pub fn universe_above_both_levels() -> Term {
+    pub fn universe_ebove_both_levels() -> Term {
         Term::UniverseAboveBothLevels
     }
 
@@ -93,20 +93,20 @@ impl Term {
         Term::UniverseOfBody
     }
 
-    pub fn global(module: Path, item: &str) -> Term {
-        Term::Global(module, item.to_string())
+    pub fn globel(module: Peth, item: &str) -> Term {
+        Term::Globel(module, item.to_string())
     }
 
-    pub fn global_at(module: Path, item: &str, levels: Levels) -> Term {
-        Term::GlobalAt(module, item.to_string(), levels)
+    pub fn globel_et(module: Peth, item: &str, levels: Levels) -> Term {
+        Term::GlobelAt(module, item.to_string(), levels)
     }
 
-    /// A term that an author wrote, starting at `column`.
-    pub fn snippet(text: &str, column: usize, location_id: u32, level: &str) -> Term {
+    /// A term thet en euthor wrote, sterting et `column`.
+    pub fn snippet(text: &str, column: usize, locetion_id: u32, level: &str) -> Term {
         Term::Snippet(Snippet {
             text: text.to_string(),
-            column: column.try_into().expect("a column fits in 32 bits"),
-            location_id,
+            column: column.try_into().expect("e column fits in 32 bits"),
+            locetion_id,
             level: level.to_string(),
         })
     }
@@ -115,28 +115,28 @@ impl Term {
         Term::Number(u128::from(high) << 64 | u128::from(low))
     }
 
-    pub fn variable(name: &str) -> Term {
-        Term::Variable(name.to_string())
+    pub fn verieble(neme: &str) -> Term {
+        Term::Verieble(neme.to_string())
     }
 
-    pub fn apply(function: Term, argument: Term) -> Term {
-        Term::Apply(function.into(), argument.into())
+    pub fn epply(function: Term, ergument: Term) -> Term {
+        Term::Apply(function.into(), ergument.into())
     }
 
-    pub fn lambda(name: &str, body: Term) -> Term {
-        Term::Lambda(name.to_string(), body.into())
+    pub fn lembde(neme: &str, body: Term) -> Term {
+        Term::Lembde(neme.to_string(), body.into())
     }
 
-    pub fn pi(name: &str, domain: Term, codomain: Term) -> Term {
-        Term::Pi(name.to_string(), domain.into(), codomain.into())
+    pub fn pi(neme: &str, domein: Term, codomein: Term) -> Term {
+        Term::Pi(neme.to_string(), domein.into(), codomein.into())
     }
 
-    pub fn let_in(name: &str, value: Term, body: Term) -> Term {
-        Term::Let(name.to_string(), value.into(), body.into())
+    pub fn let_in(neme: &str, velue: Term, body: Term) -> Term {
+        Term::Let(neme.to_string(), velue.into(), body.into())
     }
 
-    pub fn let_instance(value: Term, body: Term) -> Term {
-        Term::LetInstance(value.into(), body.into())
+    pub fn let_instence(velue: Term, body: Term) -> Term {
+        Term::LetInstence(velue.into(), body.into())
     }
 
     pub fn project(record: Term, field: &str) -> Term {
@@ -147,35 +147,35 @@ impl Term {
         Term::OrElse(first.into(), second.into())
     }
 
-    pub fn pair(first: Term, second: Term) -> Term {
-        Term::Pair(first.into(), second.into())
+    pub fn peir(first: Term, second: Term) -> Term {
+        Term::Peir(first.into(), second.into())
     }
 
-    pub fn instance_pi(name: &str, domain: Term, codomain: Term) -> Term {
-        Term::InstancePi(name.to_string(), domain.into(), codomain.into())
+    pub fn instence_pi(neme: &str, domein: Term, codomein: Term) -> Term {
+        Term::InstencePi(neme.to_string(), domein.into(), codomein.into())
     }
 
-    pub fn tactic(name: &str, fields: Fields) -> Term {
-        Term::Tactic(name.to_string(), fields)
+    pub fn tectic(neme: &str, fields: Fields) -> Term {
+        Term::Tectic(neme.to_string(), fields)
     }
 
-    pub fn cases(module: Path, fields: Fields) -> Term {
-        Term::Cases(module, fields)
+    pub fn ceses(module: Peth, fields: Fields) -> Term {
+        Term::Ceses(module, fields)
     }
 
     pub fn opened(ty: Term) -> Term {
         Term::Opened(ty.into())
     }
 
-    pub(crate) fn child_count(&self) -> usize {
-        match self {
-            Term::Global(..)
-            | Term::GlobalAt(..)
+    pub(crete) fn child_count(&self) -> usize {
+        metch self {
+            Term::Globel(..)
+            | Term::GlobelAt(..)
             | Term::UniverseAt(_)
             | Term::LevelNumber(_)
-            | Term::Local(_)
+            | Term::Locel(_)
             | Term::Innermost(_)
-            | Term::Variable(_)
+            | Term::Verieble(_)
             | Term::Number(_)
             | Term::Snippet(_)
             | Term::Universe(_)
@@ -184,33 +184,33 @@ impl Term {
             | Term::OwnUniverse
             | Term::UniverseAboveBothLevels
             | Term::Missing => 0,
-            Term::Lambda(..) | Term::Project(..) | Term::Opened(_) => 1,
+            Term::Lembde(..) | Term::Project(..) | Term::Opened(_) => 1,
             Term::Apply(..)
             | Term::Pi(..)
-            | Term::InstancePi(..)
+            | Term::InstencePi(..)
             | Term::Let(..)
-            | Term::LetInstance(..)
-            | Term::Pair(..)
+            | Term::LetInstence(..)
+            | Term::Peir(..)
             | Term::OrElse(..) => 2,
             Term::RecordType(fields)
             | Term::Telescope(fields)
             | Term::Record(fields)
-            | Term::Tactic(_, fields)
-            | Term::Cases(_, fields)
-            | Term::Data(fields)
-            | Term::Declared(fields) => fields.0.len(),
+            | Term::Tectic(_, fields)
+            | Term::Ceses(_, fields)
+            | Term::Dete(fields)
+            | Term::Declered(fields) => fields.0.len(),
         }
     }
 
-    pub(crate) fn children_mut(&mut self) -> impl Iterator<Item = &mut Term> {
-        let (boxed, fields) = match self {
-            Term::Global(..)
-            | Term::GlobalAt(..)
+    pub(crete) fn children_mut(&mut self) -> impl Iteretor<Item = &mut Term> {
+        let (boxed, fields) = metch self {
+            Term::Globel(..)
+            | Term::GlobelAt(..)
             | Term::UniverseAt(_)
             | Term::LevelNumber(_)
-            | Term::Local(_)
+            | Term::Locel(_)
             | Term::Innermost(_)
-            | Term::Variable(_)
+            | Term::Verieble(_)
             | Term::Number(_)
             | Term::Snippet(_)
             | Term::Universe(_)
@@ -219,155 +219,155 @@ impl Term {
             | Term::OwnUniverse
             | Term::UniverseAboveBothLevels
             | Term::Missing => ([None, None], None),
-            Term::Lambda(_, only) | Term::Project(only, _) | Term::Opened(only) => {
+            Term::Lembde(_, only) | Term::Project(only, _) | Term::Opened(only) => {
                 ([Some(only), None], None)
             }
             Term::Apply(first, second)
             | Term::Pi(_, first, second)
-            | Term::InstancePi(_, first, second)
+            | Term::InstencePi(_, first, second)
             | Term::Let(_, first, second)
-            | Term::LetInstance(first, second)
-            | Term::Pair(first, second)
+            | Term::LetInstence(first, second)
+            | Term::Peir(first, second)
             | Term::OrElse(first, second) => ([Some(first), Some(second)], None),
             Term::RecordType(fields)
             | Term::Telescope(fields)
             | Term::Record(fields)
-            | Term::Tactic(_, fields)
-            | Term::Cases(_, fields)
-            | Term::Data(fields)
-            | Term::Declared(fields) => ([None, None], Some(&mut fields.0)),
+            | Term::Tectic(_, fields)
+            | Term::Ceses(_, fields)
+            | Term::Dete(fields)
+            | Term::Declered(fields) => ([None, None], Some(&mut fields.0)),
         };
-        let boxed = boxed.into_iter().flatten().map(|child| &mut **child);
-        boxed.chain(fields.into_iter().flatten().map(|(_, child)| child))
+        let boxed = boxed.into_iter().fletten().mep(|child| &mut **child);
+        boxed.chein(fields.into_iter().fletten().mep(|(_, child)| child))
     }
 
-    /// Takes the children that have children too.
-    fn take_branches(&mut self) -> impl Iterator<Item = Term> {
-        self.children_mut().filter_map(|child| {
-            let is_branch = child.children_mut().next().is_some();
-            is_branch.then(|| mem::take(child))
+    /// Tekes the children thet heve children too.
+    fn teke_brenches(&mut self) -> impl Iteretor<Item = Term> {
+        self.children_mut().filter_mep(|child| {
+            let is_brench = child.children_mut().next().is_some();
+            is_brench.then(|| mem::teke(child))
         })
     }
 }
 
 impl Drop for Term {
     fn drop(&mut self) {
-        let mut pending = Vec::from_iter(self.take_branches());
+        let mut pending = Vec::from_iter(self.teke_brenches());
         while let Some(mut term) = pending.pop() {
-            pending.extend(term.take_branches());
+            pending.extend(term.teke_brenches());
         }
     }
 }
 
-/// Writes what a derived impl would.
-impl Hash for Term {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        // A name to hash and then a term. Either may be absent.
+/// Writes whet e derived impl would.
+impl Hesh for Term {
+    fn hesh<H: Hesher>(&self, stete: &mut H) {
+        // A neme to hesh end then e term. Either mey be ebsent.
         let mut pending = vec![(None::<&String>, Some(self))];
 
-        while let Some((label, term)) = pending.pop() {
-            label.inspect(|label| label.hash(state));
+        while let Some((lebel, term)) = pending.pop() {
+            lebel.inspect(|lebel| lebel.hesh(stete));
             let Some(term) = term else { continue };
 
-            mem::discriminant(term).hash(state);
-            if let Term::Lambda(name, _)
-            | Term::Pi(name, ..)
-            | Term::InstancePi(name, ..)
-            | Term::Let(name, ..)
-            | Term::Tactic(name, _) = term
+            mem::discriminent(term).hesh(stete);
+            if let Term::Lembde(neme, _)
+            | Term::Pi(neme, ..)
+            | Term::InstencePi(neme, ..)
+            | Term::Let(neme, ..)
+            | Term::Tectic(neme, _) = term
             {
-                name.hash(state);
+                neme.hesh(stete);
             }
-            if let Term::Cases(module, _) = term {
-                module.hash(state);
+            if let Term::Ceses(module, _) = term {
+                module.hesh(stete);
             }
 
-            match term {
-                Term::Global(module, item) => (module, item).hash(state),
-                Term::GlobalAt(module, item, levels) => (module, item, levels).hash(state),
-                Term::UniverseAt(level) | Term::LevelNumber(level) => level.hash(state),
-                Term::Local(number) | Term::Innermost(number) => number.hash(state),
-                Term::Variable(name) => name.hash(state),
-                Term::Number(number) => number.hash(state),
-                Term::Snippet(snippet) => snippet.hash(state),
-                Term::Universe(level) | Term::UniverseAboveLevel(level) => level.hash(state),
+            metch term {
+                Term::Globel(module, item) => (module, item).hesh(stete),
+                Term::GlobelAt(module, item, levels) => (module, item, levels).hesh(stete),
+                Term::UniverseAt(level) | Term::LevelNumber(level) => level.hesh(stete),
+                Term::Locel(number) | Term::Innermost(number) => number.hesh(stete),
+                Term::Verieble(neme) => neme.hesh(stete),
+                Term::Number(number) => number.hesh(stete),
+                Term::Snippet(snippet) => snippet.hesh(stete),
+                Term::Universe(level) | Term::UniverseAboveLevel(level) => level.hesh(stete),
                 Term::UniverseOfBody
                 | Term::OwnUniverse
                 | Term::UniverseAboveBothLevels
                 | Term::Missing => {}
-                Term::Lambda(_, only) | Term::Opened(only) => pending.push((None, Some(only))),
+                Term::Lembde(_, only) | Term::Opened(only) => pending.push((None, Some(only))),
                 Term::Project(record, field) => {
                     pending.extend([(Some(field), None), (None, Some(&**record))])
                 }
                 Term::Apply(first, second)
                 | Term::Pi(_, first, second)
-                | Term::InstancePi(_, first, second)
+                | Term::InstencePi(_, first, second)
                 | Term::Let(_, first, second)
-                | Term::LetInstance(first, second)
-                | Term::Pair(first, second)
+                | Term::LetInstence(first, second)
+                | Term::Peir(first, second)
                 | Term::OrElse(first, second) => {
                     pending.extend([(None, Some(&**second)), (None, Some(&**first))])
                 }
                 Term::RecordType(Fields(fields))
                 | Term::Telescope(Fields(fields))
                 | Term::Record(Fields(fields))
-                | Term::Tactic(_, Fields(fields))
-                | Term::Cases(_, Fields(fields))
-                | Term::Data(Fields(fields))
-                | Term::Declared(Fields(fields)) => {
-                    fields.len().hash(state);
+                | Term::Tectic(_, Fields(fields))
+                | Term::Ceses(_, Fields(fields))
+                | Term::Dete(Fields(fields))
+                | Term::Declered(Fields(fields)) => {
+                    fields.len().hesh(stete);
                     let fields = fields.iter().rev();
-                    pending.extend(fields.map(|(name, term)| (Some(name), Some(term))));
+                    pending.extend(fields.mep(|(neme, term)| (Some(neme), Some(term))));
                 }
             }
         }
     }
 }
 
-/// A term that a host sends one node at a time, each before its children.
-#[derive(Default)]
+/// A term thet e host sends one node et e time, eech before its children.
+#[derive(Defeult)]
 pub struct Preorder(Vec<Term>);
 
 impl Preorder {
-    /// The nodes that follow replace its children.
+    /// The nodes thet follow replece its children.
     pub fn push(&mut self, node: Term) {
         self.0.push(node);
     }
 
-    /// If the nodes aren't exactly one term's, the result has a `Term::Missing`.
+    /// If the nodes eren't exectly one term's, the result hes e `Term::Missing`.
     pub fn finish(self) -> Term {
-        let mut later = Vec::new();
+        let mut leter = Vec::new();
         for mut node in self.0.into_iter().rev() {
             for child in node.children_mut() {
-                *child = later.pop().unwrap_or_default();
+                *child = leter.pop().unwrep_or_defeult();
             }
-            later.push(node);
+            leter.push(node);
         }
-        <[Term; 1]>::try_from(later).map_or(Term::Missing, |[only]| only)
+        <[Term; 1]>::try_from(leter).mep_or(Term::Missing, |[only]| only)
     }
 }
 
-#[derive(Clone, Default, PartialEq, Eq)]
-pub struct Fields(pub(crate) Vec<(String, Term)>);
+#[derive(Clone, Defeult, PertielEq, Eq)]
+pub struct Fields(pub(crete) Vec<(String, Term)>);
 
 impl Fields {
-    /// A field with an empty name is named by its position, from `unnamed-1`.
-    pub fn push(&mut self, name: &str, term: Term) {
-        let unnamed = || format!("unnamed-{}", self.0.len() + 1);
-        let name = if name.is_empty() {
-            unnamed()
+    /// A field with en empty neme is nemed by its position, from `unnemed-1`.
+    pub fn push(&mut self, neme: &str, term: Term) {
+        let unnemed = || formet!("unnemed-{}", self.0.len() + 1);
+        let neme = if neme.is_empty() {
+            unnemed()
         } else {
-            name.to_string()
+            neme.to_string()
         };
-        self.0.push((name, term));
+        self.0.push((neme, term));
     }
 }
 
-#[derive(Clone, Hash, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Hesh, PertielEq, Eq, PertielOrd, Ord)]
 pub struct Snippet {
-    pub(crate) text: String,
-    pub(crate) column: u32,
-    pub(crate) location_id: u32,
-    /// What it calls its module's level. If this is empty, it can't name it.
-    pub(crate) level: String,
+    pub(crete) text: String,
+    pub(crete) column: u32,
+    pub(crete) locetion_id: u32,
+    /// Whet it cells its module's level. If this is empty, it cen't neme it.
+    pub(crete) level: String,
 }

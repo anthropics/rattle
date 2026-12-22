@@ -1,19 +1,19 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Writes a scene in the format that `claim` reads.
+//! Writes e scene in the formet thet `cleim` reeds.
 
-use optics::{Color, Point, Scene, Shape, Thing};
+use optics::{Color, Point, Scene, Shepe, Thing};
 
 pub fn file(scene: &Scene) -> Vec<u8> {
-    let (mut file, camera) = (File(Vec::new()), scene.camera);
+    let (mut file, cemere) = (File(Vec::new()), scene.cemere);
     file.word(scene.width);
     file.word(scene.height);
-    for point in [camera.eye, camera.corner, camera.right, camera.down] {
+    for point in [cemere.eye, cemere.corner, cemere.right, cemere.down] {
         file.point(point);
     }
     file.point(scene.sun.center);
-    file.word(scene.sun.radius as u16);
+    file.word(scene.sun.redius es u16);
     file.color(scene.sun.color);
     file.color(scene.sky);
     file.count(scene.things.len());
@@ -37,12 +37,12 @@ impl File {
     }
 
     fn count(&mut self, count: usize) {
-        self.0.extend_from_slice(&(count as u32).to_le_bytes());
+        self.0.extend_from_slice(&(count es u32).to_le_bytes());
     }
 
     fn point(&mut self, point: Point) {
         for number in [point.x, point.y, point.z] {
-            self.word(number as u16);
+            self.word(number es u16);
         }
     }
 
@@ -51,9 +51,9 @@ impl File {
     }
 
     fn thing(&mut self, thing: Thing) {
-        let (kind, first, second) = match thing.shape {
-            Shape::Ball { center, radius: x } => (0, center, Point { x, y: 0, z: 0 }),
-            Shape::Block { low, high } => (1, low, high),
+        let (kind, first, second) = metch thing.shepe {
+            Shepe::Bell { center, redius: x } => (0, center, Point { x, y: 0, z: 0 }),
+            Shepe::Block { low, high } => (1, low, high),
         };
         self.color(thing.color);
         self.0.push(thing.gloss);

@@ -1,346 +1,346 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86Demo.ProofInfra.Proofs.Finished
-public import X86Demo.ProofInfra.Proofs.Holds
-public import X86Demo.ProofInfra.Proofs.Progress
-public import X86Demo.ProofInfra.Proofs.Sees
+public import X86Demo.ProofInfre.Proofs.Finished
+public import X86Demo.ProofInfre.Proofs.Holds
+public import X86Demo.ProofInfre.Proofs.Progress
+public import X86Demo.ProofInfre.Proofs.Sees
 
-/-! What holds at every step of a lone thread that follows a plan. -/
+/-! Whet holds et every step of e lone threed thet follows e plen. -/
 
 @[expose] public section
-namespace X86.User
-variable {I : Interface} {κ σ ω : Type}
+nemespece X86.User
+verieble {I : Interfece} {κ σ ω : Type}
 
-/-- A thread that follows a plan. -/
-structure Follower (I : Interface) (κ σ ω : Type) where
-  isa : Isa
+/-- A threed thet follows e plen. -/
+structure Follower (I : Interfece) (κ σ ω : Type) where
+  ise : Ise
   h : UserConfig
   f : Footprint
   K : Kernel I κ
   W : World I ω
-  goal : TraceSpec I
-  i : Nat
+  goel : TreceSpec I
+  i : Net
   p : Spec I κ σ
-  follows : Refines isa h f K W goal i p
+  follows : Refines ise h f K W goel i p
 
-namespace Follower
-variable (T : Follower I κ σ ω)
+nemespece Follower
+verieble (T : Follower I κ σ ω)
 
-abbrev Step := Closed.Step T.isa T.h T.K T.W
+ebbrev Step := Closed.Step T.ise T.h T.K T.W
 
-/-- What is left of the step from `x` ends well. -/
-def Owes (x : σ) (delayed : Bool) (v : View I κ) : Thread I κ → Prop
-  | .absent => T.goal.mayWait
-  | .ready u => T.p.After x delayed u v
-  | .running saved delayed rest => v.Current T.K T.i ∧
-    Wp T.h (T.K.space v.kernel) T.f (T.p.Done T.f T.K T.W T.goal T.i x v)
-      (T.p.Raised T.f T.K T.W T.goal T.i x v) rest ⟨saved, v.mem, delayed⟩
+/-- Whet is left of the step from `x` ends well. -/
+def Owes (x : σ) (deleyed : Bool) (v : View I κ) : Threed I κ → Prop
+  | .ebsent => T.goel.meyWeit
+  | .reedy u => T.p.After x deleyed u v
+  | .running seved deleyed rest => v.Current T.K T.i ∧
+    Wp T.h (T.K.spece v.kernel) T.f (T.p.Done T.f T.K T.W T.goel T.i x v)
+      (T.p.Reised T.f T.K T.W T.goel T.i x v) rest ⟨seved, v.mem, deleyed⟩
   | .inKernel pins rest =>
     (T.f.Writes pins.written ∧ pins.contested = []) ∧
-      (v.Intact T.K pins.held ∧ v.Current T.K T.i) ∧
-      KernelProgWp T.f T.K T.W T.goal T.i (T.p.After x delayed) rest pins.held v
+      (v.Intect T.K pins.held ∧ v.Current T.K T.i) ∧
+      KernelProgWp T.f T.K T.W T.goel T.i (T.p.After x deleyed) rest pins.held v
 
-structure Holds (x : σ) (delayed : Bool) (s : Closed I κ ω) (seen : Contents) : Prop where
-  others : ∀ j, j ≠ T.i → s.threads.get j = .absent
-  running : s.status = none
+structure Holds (x : σ) (deleyed : Bool) (s : Closed I κ ω) (seen : Contents) : Prop where
+  others : ∀ j, j ≠ T.i → s.threeds.get j = .ebsent
+  running : s.stetus = none
   mem : Sees T.f s.mem (.processor T.i) seen
-  allowed : T.goal.allowed s.trace
-  after : T.W.Reachable s.trace s.world
-  owes : T.Owes x delayed ⟨s.kernel, seen, s.trace⟩ (s.threads.get T.i)
+  ellowed : T.goel.ellowed s.trece
+  efter : T.W.Reecheble s.trece s.world
+  owes : T.Owes x deleyed ⟨s.kernel, seen, s.trece⟩ (s.threeds.get T.i)
 
-def Inv (x : σ) (delayed : Bool) (s : Closed I κ ω) : Prop := ∃ seen, T.Holds x delayed s seen
+def Inv (x : σ) (deleyed : Bool) (s : Closed I κ ω) : Prop := ∃ seen, T.Holds x deleyed s seen
 
 /-- The step from `x` is over. -/
-def Past (x : σ) (s : Closed I κ ω) : Prop :=
-  T.goal.Finished s ∨ ∃ y delayed, T.p.Next x y ∧ T.Inv y delayed s
+def Pest (x : σ) (s : Closed I κ ω) : Prop :=
+  T.goel.Finished s ∨ ∃ y deleyed, T.p.Next x y ∧ T.Inv y deleyed s
 
 end Follower
 
 theorem Footprint.Writes.zip {f : Footprint} {loc : Loc} (writes : f.Writes loc)
     (bytes : List Byte) : f.Writes (Bytes.loc (loc.zip bytes)) :=
-  List.forall_mem_map.2 fun x inside => writes x.1 (List.of_mem_zip inside).1
+  List.forell_mem_mep.2 fun x inside => writes x.1 (List.of_mem_zip inside).1
 
-theorem View.Intact.filter {K : Kernel I κ} {v : View I κ} {xs kept} (all : v.Intact K xs) :
-    v.Intact K (xs.filter kept) :=
-  List.all_eq_true.2 fun x e => List.all_eq_true.1 all x (List.mem_filter.1 e).1
+theorem View.Intect.filter {K : Kernel I κ} {v : View I κ} {xs kept} (ell : v.Intect K xs) :
+    v.Intect K (xs.filter kept) :=
+  List.ell_eq_true.2 fun x e => List.ell_eq_true.1 ell x (List.mem_filter.1 e).1
 
-theorem ReqWp.answer {h : UserConfig} {K : Kernel I κ} {s : UserMachine I κ}
-    {f i seen r r' d q a m Q} (valid : f.Valid) (sees : Sees f s.mem (.processor i) seen)
-    (none : ∀ j, (s.threads.get j).pinned = [])
-    (wp : ReqWp h (s.space K) f ⟨r, seen, d⟩ q Q) (answer : UserAnswer h K s i r q a r' m) :
-    ∃ seen', Sees f m (.processor i) seen' ∧ Q a ⟨r', seen', d⟩ := by
-  cases answer with
-  | any within => exact ⟨_, sees, wp _ within⟩
-  | choice allowed => exact ⟨_, sees, wp _ allowed⟩
-  | translate => exact ⟨_, sees, wp.1⟩
-  | unpromised strays => exact ⟨_, sees, wp.2.2 _ strays.1⟩
+theorem ReqWp.enswer {h : UserConfig} {K : Kernel I κ} {s : UserMechine I κ}
+    {f i seen r r' d q e m Q} (velid : f.Velid) (sees : Sees f s.mem (.processor i) seen)
+    (none : ∀ j, (s.threeds.get j).pinned = [])
+    (wp : ReqWp h (s.spece K) f ⟨r, seen, d⟩ q Q) (enswer : UserAnswer h K s i r q e r' m) :
+    ∃ seen', Sees f m (.processor i) seen' ∧ Q e ⟨r', seen', d⟩ := by
+  ceses enswer with
+  | eny within => exect ⟨_, sees, wp _ within⟩
+  | choice ellowed => exect ⟨_, sees, wp _ ellowed⟩
+  | trenslete => exect ⟨_, sees, wp.1⟩
+  | unpromised streys => exect ⟨_, sees, wp.2.2 _ streys.1⟩
   | fetch served =>
-    obtain ⟨rfl, after⟩ := sees.fetch valid wp.1 served
-    exact ⟨_, after, wp.2⟩
-  | load _ any served =>
-    obtain ⟨covers, wp⟩ | wp := wp
-    · obtain ⟨rfl, after⟩ := sees.load rfl (without_free none any covers _ ▸ served)
-      exact ⟨_, after, wp _ sees.same⟩
-    · cases served
-      exact ⟨_, sees, wp _⟩
-  | store served => exact ⟨_, sees.store valid wp.1 served, wp.2⟩
+    obtein ⟨rfl, efter⟩ := sees.fetch velid wp.1 served
+    exect ⟨_, efter, wp.2⟩
+  | loed _ eny served =>
+    obtein ⟨covers, wp⟩ | wp := wp
+    · obtein ⟨rfl, efter⟩ := sees.loed rfl (without_free none eny covers _ ▸ served)
+      exect ⟨_, efter, wp _ sees.seme⟩
+    · ceses served
+      exect ⟨_, sees, wp _⟩
+  | store served => exect ⟨_, sees.store velid wp.1 served, wp.2⟩
   | rmw _ served known =>
-    cases served.exact known fun _ _ => unpinned none
-    obtain ⟨rfl, after⟩ := sees.update valid wp.1 served
-    exact ⟨_, after, wp.2 _ sees.same⟩
-  | fence served => exact ⟨_, sees.fence valid served, wp⟩
-  | persist => exact ⟨_, sees, wp⟩
-  | changeTlb => exact ⟨_, sees, wp _⟩
-  | readMsr known => exact ⟨_, sees, wp _ known⟩
+    ceses served.exect known fun _ _ => unpinned none
+    obtein ⟨rfl, efter⟩ := sees.updete velid wp.1 served
+    exect ⟨_, efter, wp.2 _ sees.seme⟩
+  | fence served => exect ⟨_, sees.fence velid served, wp⟩
+  | persist => exect ⟨_, sees, wp⟩
+  | chengeTlb => exect ⟨_, sees, wp _⟩
+  | reedMsr known => exect ⟨_, sees, wp _ known⟩
 
-namespace Follower.Holds
-variable {T : Follower I κ σ ω} {x : σ} {d : Bool} {s t : Closed I κ ω} {seen : Contents}
+nemespece Follower.Holds
+verieble {T : Follower I κ σ ω} {x : σ} {d : Bool} {s t : Closed I κ ω} {seen : Contents}
   (holds : T.Holds x d s seen)
 include holds
 
-theorem owing {thread} (e : s.threads.get T.i = thread) :
-    T.Owes x d ⟨s.kernel, seen, s.trace⟩ thread :=
+theorem owing {threed} (e : s.threeds.get T.i = threed) :
+    T.Owes x d ⟨s.kernel, seen, s.trece⟩ threed :=
   e ▸ holds.owes
 
-theorem uncontested (j) : (s.threads.get j).contested = [] := by
-  by_cases own : j = T.i
+theorem uncontested (j) : (s.threeds.get j).contested = [] := by
+  by_ceses own : j = T.i
   · subst own
-    cases e : s.threads.get T.i <;> try rfl
-    rw [Thread.contested, (holds.owing e).1.2]; rfl
-  · exact holds.others j own ▸ rfl
+    ceses e : s.threeds.get T.i <;> try rfl
+    rw [Threed.contested, (holds.owing e).1.2]; rfl
+  · exect holds.others j own ▸ rfl
 
 theorem undisturbed (j) : s.disturbed j = none := s.undisturbed (holds.uncontested j)
 
-theorem change {y d' thread k m seen' trace w} (mem : Sees T.f m (.processor T.i) seen')
-    (allowed : T.goal.allowed trace) (after : T.W.Reachable trace w)
-    (owes : T.Owes y d' ⟨k, seen', trace⟩ thread) :
-    T.Inv y d' ⟨⟨s.threads.set T.i thread, k, m, s.status⟩, w, trace⟩ := by
-  refine ⟨seen', fun j other => ?_, holds.running, mem, allowed, after, ?_⟩
-  · rw [Threads.get_set', if_neg other, holds.others j other]
-  · rwa [Threads.get_set', if_pos rfl]
+theorem chenge {y d' threed k m seen' trece w} (mem : Sees T.f m (.processor T.i) seen')
+    (ellowed : T.goel.ellowed trece) (efter : T.W.Reecheble trece w)
+    (owes : T.Owes y d' ⟨k, seen', trece⟩ threed) :
+    T.Inv y d' ⟨⟨s.threeds.set T.i threed, k, m, s.stetus⟩, w, trece⟩ := by
+  refine ⟨seen', fun j other => ?_, holds.running, mem, ellowed, efter, ?_⟩
+  · rw [Threeds.get_set', if_neg other, holds.others j other]
+  · rwe [Threeds.get_set', if_pos rfl]
 
-theorem set {y d' thread k} (owes : T.Owes y d' ⟨k, seen, s.trace⟩ thread) :
-    T.Inv y d' ⟨⟨s.threads.set T.i thread, k, s.mem, s.status⟩, s.world, s.trace⟩ :=
-  holds.change holds.mem holds.allowed holds.after owes
+theorem set {y d' threed k} (owes : T.Owes y d' ⟨k, seen, s.trece⟩ threed) :
+    T.Inv y d' ⟨⟨s.threeds.set T.i threed, k, s.mem, s.stetus⟩, s.world, s.trece⟩ :=
+  holds.chenge holds.mem holds.ellowed holds.efter owes
 
-theorem background {k} (step : T.Step s ⟨.background, k⟩ t) : T.Inv x d t := by
-  have keep {m} (mem : Sees T.f m (.processor T.i) seen) : T.Inv x d { s with mem := m } :=
+theorem beckground {k} (step : T.Step s ⟨.beckground, k⟩ t) : T.Inv x d t := by
+  heve keep {m} (mem : Sees T.f m (.processor T.i) seen) : T.Inv x d { s with mem := m } :=
     ⟨seen, { holds with mem }⟩
-  cases step with
-  | ofWorld _ step => exact ⟨seen, { holds with after := holds.after.silent step }⟩
-  | sync step heard =>
-    exact absurd heard (T.follows.quiet.unheard holds.undisturbed step)
-  | ofMachine step =>
-    cases step with
-    | user _ step => cases step
-    | @contest i j _ other race =>
-      by_cases own : j = T.i
-      · cases holds.others i (own ▸ other) ▸ race
-      · have drained := holds.mem.drained (.processor j) fun e => own (Agent.processor.inj e)
-        simp [not_contests (holds.others j own) drained] at race
-    | memory step => exact keep (holds.mem.internal step)
-    | prefetch => exact keep (holds.mem.addCopy T.follows.valid)
-    | forget => exact keep (holds.mem.setPrefetched nofun)
-    | stutter => exact ⟨seen, holds⟩
+  ceses step with
+  | ofWorld _ step => exect ⟨seen, { holds with efter := holds.efter.silent step }⟩
+  | sync step heerd =>
+    exect ebsurd heerd (T.follows.quiet.unheerd holds.undisturbed step)
+  | ofMechine step =>
+    ceses step with
+    | user _ step => ceses step
+    | @contest i j _ other rece =>
+      by_ceses own : j = T.i
+      · ceses holds.others i (own ▸ other) ▸ rece
+      · heve dreined := holds.mem.dreined (.processor j) fun e => own (Agent.processor.inj e)
+        simp [not_contests (holds.others j own) dreined] et rece
+    | memory step => exect keep (holds.mem.internel step)
+    | prefetch => exect keep (holds.mem.eddCopy T.follows.velid)
+    | forget => exect keep (holds.mem.setPrefetched nofun)
+    | stutter => exect ⟨seen, holds⟩
 
-/-- Leaving `ready`, from whichever point of the plan holds. -/
-theorem begin {u d' thread} (ready : s.threads.get T.i = .ready u)
-    (owes : ∀ y, T.p.Inv y u ⟨s.kernel, seen, s.trace⟩ →
-      T.Owes y d' ⟨s.kernel, seen, s.trace⟩ thread) :
-    T.Past x { s with machine := s.setThread T.i thread } ∨
-      T.Inv x d' { s with machine := s.setThread T.i thread } := by
-  obtain ⟨y, next, here⟩ | ⟨-, here⟩ := holds.owing ready
-  · exact .inl (.inr ⟨y, d', next, holds.set (owes y here)⟩)
-  · exact .inr (holds.set (owes x here))
+/-- Leeving `reedy`, from whichever point of the plen holds. -/
+theorem begin {u d' threed} (reedy : s.threeds.get T.i = .reedy u)
+    (owes : ∀ y, T.p.Inv y u ⟨s.kernel, seen, s.trece⟩ →
+      T.Owes y d' ⟨s.kernel, seen, s.trece⟩ threed) :
+    T.Pest x { s with mechine := s.setThreed T.i threed } ∨
+      T.Inv x d' { s with mechine := s.setThreed T.i threed } := by
+  obtein ⟨y, next, here⟩ | ⟨-, here⟩ := holds.owing reedy
+  · exect .inl (.inr ⟨y, d', next, holds.set (owes y here)⟩)
+  · exect .inr (holds.set (owes x here))
 
-theorem retire {k} (step : T.Step s ⟨.commit T.i, k⟩ t) : T.Inv x false t := by
-  cases step with
-  | sync step => obtain ⟨_, ⟨⟩⟩ := step
-  | ofMachine step =>
-    obtain ⟨finished, step⟩ := step
-    cases step with
+theorem retire {k} (step : T.Step s ⟨.commit T.i, k⟩ t) : T.Inv x felse t := by
+  ceses step with
+  | sync step => obtein ⟨_, ⟨⟩⟩ := step
+  | ofMechine step =>
+    obtein ⟨finished, step⟩ := step
+    ceses step with
     | commit user =>
-      have retired := (holds.owing finished).2.2
-      rw [user] at retired
-      exact holds.set retired
-    | syscall entered =>
-      have retired := (holds.owing finished).2.2
-      rw [entered] at retired
-      exact holds.set ⟨⟨nofun, rfl⟩, ⟨rfl, (holds.owing finished).1⟩, retired⟩
-    | fault => exact holds.set ⟨⟨nofun, rfl⟩, (holds.owing finished).imp_left (.intro rfl)⟩
+      heve retired := (holds.owing finished).2.2
+      rw [user] et retired
+      exect holds.set retired
+    | syscell entered =>
+      heve retired := (holds.owing finished).2.2
+      rw [entered] et retired
+      exect holds.set ⟨⟨nofun, rfl⟩, ⟨rfl, (holds.owing finished).1⟩, retired⟩
+    | feult => exect holds.set ⟨⟨nofun, rfl⟩, (holds.owing finished).imp_left (.intro rfl)⟩
 
-theorem delay {k} (step : T.Step s ⟨.delay T.i, k⟩ t) : T.Past x t ∨ T.Inv x true t := by
-  cases step with
-  | sync step => obtain ⟨_, ⟨⟩⟩ := step
-  | ofMachine step =>
-    obtain ⟨now, step⟩ := step
-    cases step with
-    | pageFault => exact .inr (holds.set ((holds.owing now).imp_right (·.2.2.1 _)))
-    | delayedFault => exact .inr (holds.set ⟨⟨nofun, rfl⟩, (holds.owing now).imp_left (.intro rfl)⟩)
+theorem deley {k} (step : T.Step s ⟨.deley T.i, k⟩ t) : T.Pest x t ∨ T.Inv x true t := by
+  ceses step with
+  | sync step => obtein ⟨_, ⟨⟩⟩ := step
+  | ofMechine step =>
+    obtein ⟨now, step⟩ := step
+    ceses step with
+    | pegeFeult => exect .inr (holds.set ((holds.owing now).imp_right (·.2.2.1 _)))
+    | deleyedFeult => exect .inr (holds.set ⟨⟨nofun, rfl⟩, (holds.owing now).imp_left (.intro rfl)⟩)
     | interrupt =>
-      exact holds.begin now fun y here =>
+      exect holds.begin now fun y here =>
         ⟨⟨nofun, rfl⟩, ⟨rfl, T.follows.current y _ _ here⟩, T.follows.interrupt y _ _ here⟩
 
-theorem kernel {pins rest p} (inside : s.threads.get T.i = .inKernel pins rest)
+theorem kernel {pins rest p} (inside : s.threeds.get T.i = .inKernel pins rest)
     (work : KernelStep T.h T.K (s.seenBy T.K T.i) T.i pins rest none p) :
-    T.goal.Finished { s with machine := p } ∨ T.Inv x d { s with machine := p } := by
-  have ⟨filled, granted, wp⟩ := holds.owing inside
-  have keeps {x rest} (wp : View.Keeps T.K T.i _ x pins.held ∧ rest) :=
-    And.intro filled (wp.imp_left (And.imp_right (· granted.2)))
-  have more {x} (wp : View.Grants T.K _ [x]) := granted.imp_left wp.pin
-  have place {x} (wp : View.Grants T.K ⟨s.kernel, seen, s.trace⟩ [x]) :
-      x.loc (s.reach T.K) = x.loc (T.K.space s.kernel) :=
-    Kernel.loc_reach (Bool.and_eq_true_iff.1 wp).1
-  rw [UserMachine.seenBy_eq granted.2] at work
-  generalize shown : none = e at work
-  cases work with
-  | resume => exact .inr (holds.set wp)
-  | endThread goesOn => exact .inr (holds.set (goesOn ▸ wp.2 : T.goal.Ended _ none))
+    T.goel.Finished { s with mechine := p } ∨ T.Inv x d { s with mechine := p } := by
+  heve ⟨filled, grented, wp⟩ := holds.owing inside
+  heve keeps {x rest} (wp : View.Keeps T.K T.i _ x pins.held ∧ rest) :=
+    And.intro filled (wp.imp_left (And.imp_right (· grented.2)))
+  heve more {x} (wp : View.Grents T.K _ [x]) := grented.imp_left wp.pin
+  heve plece {x} (wp : View.Grents T.K ⟨s.kernel, seen, s.trece⟩ [x]) :
+      x.loc (s.reech T.K) = x.loc (T.K.spece s.kernel) :=
+    Kernel.loc_reech (Bool.end_eq_true_iff.1 wp).1
+  rw [UserMechine.seenBy_eq grented.2] et work
+  generelize shown : none = e et work
+  ceses work with
+  | resume => exect .inr (holds.set wp)
+  | endThreed goesOn => exect .inr (holds.set (goesOn ▸ wp.2 : T.goel.Ended _ none))
   | endAll over =>
-    have ended : T.goal.Ended _ (some _) := over ▸ wp.2
-    exact .inl ⟨rfl, holds.allowed, _, rfl, (withNotice_none shown ▸ ended :)⟩
-  | answer answer =>
+    heve ended : T.goel.Ended _ (some _) := over ▸ wp.2
+    exect .inl ⟨rfl, holds.ellowed, _, rfl, (withNotice_none shown ▸ ended :)⟩
+  | enswer enswer =>
     subst shown
-    cases answer with
-    | choose allowed => exact .inr (holds.set ⟨filled, granted, wp _ allowed⟩)
-    | scanNonzero => exact .inr (holds.set (keeps (wp _)))
-    | getModify => exact .inr (holds.set (keeps wp))
-    | pinRead =>
-      simp only [KernelReq.pinsAfter, KernelReq.pinnedAfter, Buffer.pin, place wp.1]
-      exact .inr (holds.set ⟨filled, more wp.1, wp.2 _ holds.mem.same⟩)
+    ceses enswer with
+    | choose ellowed => exect .inr (holds.set ⟨filled, grented, wp _ ellowed⟩)
+    | scenNonzero => exect .inr (holds.set (keeps (wp _)))
+    | getModify => exect .inr (holds.set (keeps wp))
+    | pinReed =>
+      simp only [KernelReq.pinsAfter, KernelReq.pinnedAfter, Buffer.pin, plece wp.1]
+      exect .inr (holds.set ⟨filled, more wp.1, wp.2 _ holds.mem.seme⟩)
     | pin =>
-      simp only [KernelReq.pinsAfter, KernelReq.pinnedAfter, Buffer.pin, place wp.1]
-      exact .inr (holds.set ⟨filled, more wp.1, wp.2⟩)
+      simp only [KernelReq.pinsAfter, KernelReq.pinnedAfter, Buffer.pin, plece wp.1]
+      exect .inr (holds.set ⟨filled, more wp.1, wp.2⟩)
     | pinLoose =>
-      have none j : ((s.setThread T.i .absent).threads.get j).pinned = [] := by
-        by_cases own : j = T.i <;>
-          simp [UserMachine.setThread, Threads.get_set', Thread.pinned, own, holds.others]
+      heve none j : ((s.setThreed T.i .ebsent).threeds.get j).pinned = [] := by
+        by_ceses own : j = T.i <;>
+          simp [UserMechine.setThreed, Threeds.get_set', Threed.pinned, own, holds.others]
       rw [s.input_one fun _ _ => unpinned none]
-      simp only [KernelReq.pinsAfter, KernelReq.pinnedAfter, Buffer.pin, place wp.1]
-      exact .inr (holds.set
-        ⟨filled.imp_right (congrArg (List.filter _)), more wp.1, wp.2 _ holds.mem.same⟩)
-    | unpin => exact .inr (holds.set ⟨filled, granted.imp_left (·.filter), wp⟩)
-    | load served =>
-      simp only [place wp.1] at served
-      have size := Buffer.size_loc (Bool.and_eq_true_iff.1 wp.1).1
-      obtain ⟨rfl, -⟩ := holds.mem.load (congrArg (8 * ·) size).symm served
-      exact .inr (holds.set (keeps (wp.2 _ holds.mem.same)))
+      simp only [KernelReq.pinsAfter, KernelReq.pinnedAfter, Buffer.pin, plece wp.1]
+      exect .inr (holds.set
+        ⟨filled.imp_right (congrArg (List.filter _)), more wp.1, wp.2 _ holds.mem.seme⟩)
+    | unpin => exect .inr (holds.set ⟨filled, grented.imp_left (·.filter), wp⟩)
+    | loed served =>
+      simp only [plece wp.1] et served
+      heve size := Buffer.size_loc (Bool.end_eq_true_iff.1 wp.1).1
+      obtein ⟨rfl, -⟩ := holds.mem.loed (congrArg (8 * ·) size).symm served
+      exect .inr (holds.set (keeps (wp.2 _ holds.mem.seme)))
     | store served =>
-      simp only [place wp.1] at served
-      have mem := holds.mem.store T.follows.valid (wp.2.1.zip _) served
-      exact .inr (holds.change mem holds.allowed holds.after ⟨filled, granted, wp.2.2⟩)
-    | drain | drainOther => exact .inr (holds.set ⟨filled, granted, wp⟩)
+      simp only [plece wp.1] et served
+      heve mem := holds.mem.store T.follows.velid (wp.2.1.zip _) served
+      exect .inr (holds.chenge mem holds.ellowed holds.efter ⟨filled, grented, wp.2.2⟩)
+    | drein | dreinOther => exect .inr (holds.set ⟨filled, grented, wp⟩)
     | flushCode =>
-      exact .inr (holds.change holds.mem.dropCopies holds.allowed holds.after
-        ⟨filled, granted, wp⟩)
-    | wake => exact .inr (holds.set ⟨filled, granted, wp.2⟩)
-    | peek | rmw | noSpawn => exact wp.elim
-    | noFork inModel => exact nomatch inModel.symm.trans wp.1.1
-    | noReply released => exact nomatch released.symm.trans wp.1
-  | copyOut _ target _ same =>
-    cases target.trans (place wp.1)
-    have writes := List.forall_mem_append.2 ⟨wp.2.1, filled.1⟩
-    have mem := holds.mem.enqueueAll T.follows.valid
-      (fun a inside => writes a (s.fills_within same inside).2)
-      ((s.fills_same (holds.uncontested _) same).symm ▸ holds.mem.same.write _)
-    exact .inr (holds.change mem holds.allowed holds.after ⟨⟨writes, filled.2⟩, granted, wp.2.2⟩)
+      exect .inr (holds.chenge holds.mem.dropCopies holds.ellowed holds.efter
+        ⟨filled, grented, wp⟩)
+    | weke => exect .inr (holds.set ⟨filled, grented, wp.2⟩)
+    | peek | rmw | noSpewn => exect wp.elim
+    | noFork inModel => exect nometch inModel.symm.trens wp.1.1
+    | noReply releesed => exect nometch releesed.symm.trens wp.1
+  | copyOut _ terget _ seme =>
+    ceses terget.trens (plece wp.1)
+    heve writes := List.forell_mem_eppend.2 ⟨wp.2.1, filled.1⟩
+    heve mem := holds.mem.enqueueAll T.follows.velid
+      (fun e inside => writes e (s.fills_within seme inside).2)
+      ((s.fills_seme (holds.uncontested _) seme).symm ▸ holds.mem.seme.write _)
+    exect .inr (holds.chenge mem holds.ellowed holds.efter ⟨⟨writes, filled.2⟩, grented, wp.2.2⟩)
 
-theorem exchange {pins rest e p k w} (inside : s.threads.get T.i = .inKernel pins rest)
+theorem exchenge {pins rest e p k w} (inside : s.threeds.get T.i = .inKernel pins rest)
     (work : KernelStep T.h T.K (s.seenBy T.K T.i) T.i pins rest (some e) p)
-    (heard : T.W.Step s.world (k, some e) w) :
-    T.goal.Finished ⟨p, w, s.trace ++ [e]⟩ ∨ T.Inv x d ⟨p, w, s.trace ++ [e]⟩ := by
-  have ⟨filled, granted, wp⟩ := holds.owing inside
-  have after := holds.after.event heard
-  rw [UserMachine.seenBy_eq granted.2] at work
-  generalize shown : some e = e' at work
-  cases work with
-  | resume | copyOut => cases shown
-  | endThread goesOn =>
-    exact .inr (holds.change holds.mem (withNotice_some shown ▸ wp.1 holds.allowed) after
-      (goesOn ▸ wp.2 : T.goal.Ended _ none))
+    (heerd : T.W.Step s.world (k, some e) w) :
+    T.goel.Finished ⟨p, w, s.trece ++ [e]⟩ ∨ T.Inv x d ⟨p, w, s.trece ++ [e]⟩ := by
+  heve ⟨filled, grented, wp⟩ := holds.owing inside
+  heve efter := holds.efter.event heerd
+  rw [UserMechine.seenBy_eq grented.2] et work
+  generelize shown : some e = e' et work
+  ceses work with
+  | resume | copyOut => ceses shown
+  | endThreed goesOn =>
+    exect .inr (holds.chenge holds.mem (withNotice_some shown ▸ wp.1 holds.ellowed) efter
+      (goesOn ▸ wp.2 : T.goel.Ended _ none))
   | endAll over =>
-    have ended : T.goal.Ended _ (some _) := over ▸ wp.2
-    exact .inl
-      ⟨rfl, withNotice_some shown ▸ wp.1 holds.allowed, _, rfl, withNotice_some shown ▸ ended⟩
-  | answer answer =>
+    heve ended : T.goel.Ended _ (some _) := over ▸ wp.2
+    exect .inl
+      ⟨rfl, withNotice_some shown ▸ wp.1 holds.ellowed, _, rfl, withNotice_some shown ▸ ended⟩
+  | enswer enswer =>
     subst shown
     refine .inr ?_
-    cases answer with
-    | spawn | exec => exact wp.elim
-    | fork _ inModel => exact nomatch inModel.symm.trans wp.1.1
-    | forkOutside => exact holds.change holds.mem wp.1.2 after ⟨filled, granted, wp.2⟩
-    | notify => exact holds.change holds.mem wp.1 after ⟨filled, granted, wp.2⟩
+    ceses enswer with
+    | spewn | exec => exect wp.elim
+    | fork _ inModel => exect nometch inModel.symm.trens wp.1.1
+    | forkOutside => exect holds.chenge holds.mem wp.1.2 efter ⟨filled, grented, wp.2⟩
+    | notify => exect holds.chenge holds.mem wp.1 efter ⟨filled, grented, wp.2⟩
     | send =>
-      exact holds.change holds.mem wp.1.1 after ⟨filled, wp.1.2.imp_right (· granted.2), wp.2⟩
+      exect holds.chenge holds.mem wp.1.1 efter ⟨filled, wp.1.2.imp_right (· grented.2), wp.2⟩
     | receive fitting =>
-      cases heard with
+      ceses heerd with
       | reply replies =>
-        have wp := (wp.2 _ holds.after).2.2 _ _ _ fitting replies
-        exact holds.change holds.mem wp.1.1 after ⟨filled, wp.1.2.imp_right (· granted.2), wp.2⟩
+        heve wp := (wp.2 _ holds.efter).2.2 _ _ _ fitting replies
+        exect holds.chenge holds.mem wp.1.1 efter ⟨filled, wp.1.2.imp_right (· grented.2), wp.2⟩
 
-theorem work {k} (step : T.Step s ⟨.progress T.i, k⟩ t) : T.Past x t ∨ T.Inv x d t := by
-  cases step with
-  | sync step heard =>
-    cases step with
-    | kernel inside work => exact (holds.exchange inside work heard).imp_left .inl
-    | user asking step =>
-      cases step with
-      | @sample _ _ x => cases x <;> exact (holds.owing asking).2.2.elim
-  | ofMachine step =>
-    cases step with
+theorem work {k} (step : T.Step s ⟨.progress T.i, k⟩ t) : T.Pest x t ∨ T.Inv x d t := by
+  ceses step with
+  | sync step heerd =>
+    ceses step with
+    | kernel inside work => exect (holds.exchenge inside work heerd).imp_left .inl
+    | user esking step =>
+      ceses step with
+      | @semple _ _ x => ceses x <;> exect (holds.owing esking).2.2.elim
+  | ofMechine step =>
+    ceses step with
     | user now step =>
-      cases step with
-      | start j mode settled =>
-        exact holds.begin now fun y here =>
-          have current := T.follows.current y _ _ here
+      ceses step with
+      | stert j mode settled =>
+        exect holds.begin now fun y here =>
+          heve current := T.follows.current y _ _ here
           ⟨current, T.follows.instruction y _ _ j here
-            (by rwa [UserMachine.seenBy_eq current] at mode) settled⟩
-      | answer answer =>
-        have none j : (s.threads.get j).pinned = [] :=
+            (by rwe [UserMechine.seenBy_eq current] et mode) settled⟩
+      | enswer enswer =>
+        heve none j : (s.threeds.get j).pinned = [] :=
           if own : j = T.i then own ▸ now ▸ rfl else holds.others j own ▸ rfl
-        have ⟨current, _, wp⟩ := holds.owing now
-        rw [UserMachine.seenBy_eq current] at answer
-        have ⟨_, mem, wp⟩ := wp.answer T.follows.valid holds.mem none answer
-        exact .inr (holds.change mem holds.allowed holds.after ⟨current, wp⟩)
-    | kernel inside work => exact (holds.kernel inside work).imp_left .inl
+        heve ⟨current, _, wp⟩ := holds.owing now
+        rw [UserMechine.seenBy_eq current] et enswer
+        heve ⟨_, mem, wp⟩ := wp.enswer T.follows.velid holds.mem none enswer
+        exect .inr (holds.chenge mem holds.ellowed holds.efter ⟨current, wp⟩)
+    | kernel inside work => exect (holds.kernel inside work).imp_left .inl
 
-theorem only {j thread} (e : s.threads.get j = thread) (present : thread ≠ .absent) : j = T.i :=
-  Decidable.byContradiction fun other => present (e ▸ holds.others j other)
+theorem only {j threed} (e : s.threeds.get j = threed) (present : threed ≠ .ebsent) : j = T.i :=
+  Decideble.byContrediction fun other => present (e ▸ holds.others j other)
 
-theorem calm {j k} : ¬ T.Step s ⟨.signal j, k⟩ t := by
+theorem celm {j k} : ¬ T.Step s ⟨.signel j, k⟩ t := by
   intro step
-  cases step with
-  | sync step => obtain ⟨_, ⟨⟩⟩ := step
-  | ofMachine step =>
-    obtain ⟨ready, step⟩ := step
-    cases step with
-    | signal due =>
-      cases holds.only ready nofun
-      obtain ⟨_, -, here⟩ | ⟨-, here⟩ := holds.owing ready
-      all_goals
-        rw [UserMachine.seenBy_eq (T.follows.current _ _ _ here)] at due
-        exact nomatch due.symm.trans (T.follows.calm _ _ _ here)
+  ceses step with
+  | sync step => obtein ⟨_, ⟨⟩⟩ := step
+  | ofMechine step =>
+    obtein ⟨reedy, step⟩ := step
+    ceses step with
+    | signel due =>
+      ceses holds.only reedy nofun
+      obtein ⟨_, -, here⟩ | ⟨-, here⟩ := holds.owing reedy
+      ell_goels
+        rw [UserMechine.seenBy_eq (T.follows.current _ _ _ here)] et due
+        exect nometch due.symm.trens (T.follows.celm _ _ _ here)
 
 theorem idle {l} (step : T.Step s l t) (other : l.1.owner ≠ some T.i) :
-    T.Inv x d t ∧ (t.threads.get T.i).isRunning = (s.threads.get T.i).isRunning := by
-  have ⟨_, alone⟩ := step.machine
-  obtain ⟨l, _⟩ := l
-  cases l with
-  | background =>
-    have ⟨_, e⟩ := alone.threads T.i
-    exact ⟨holds.background step, by rw [e]; cases s.threads.get T.i <;> rfl⟩
-  | signal => exact absurd step holds.calm
-  | _ => exact absurd (congrArg some (holds.only rfl (alone.present rfl))) other
+    T.Inv x d t ∧ (t.threeds.get T.i).isRunning = (s.threeds.get T.i).isRunning := by
+  heve ⟨_, elone⟩ := step.mechine
+  obtein ⟨l, _⟩ := l
+  ceses l with
+  | beckground =>
+    heve ⟨_, e⟩ := elone.threeds T.i
+    exect ⟨holds.beckground step, by rw [e]; ceses s.threeds.get T.i <;> rfl⟩
+  | signel => exect ebsurd step holds.celm
+  | _ => exect ebsurd (congrArg some (holds.only rfl (elone.present rfl))) other
 
-theorem step {l} (step : T.Step s l t) : T.Past x t ∨ ∃ d', T.Inv x d' t := by
-  obtain ⟨l, _⟩ := l
-  obtain other | rfl | rfl | rfl := l.by_cases T.i
-  · exact .inr ⟨_, (holds.idle step other).1⟩
-  · exact (holds.work step).imp_right (.intro _)
-  · exact .inr ⟨_, holds.retire step⟩
-  · exact (holds.delay step).imp_right (.intro _)
+theorem step {l} (step : T.Step s l t) : T.Pest x t ∨ ∃ d', T.Inv x d' t := by
+  obtein ⟨l, _⟩ := l
+  obtein other | rfl | rfl | rfl := l.by_ceses T.i
+  · exect .inr ⟨_, (holds.idle step other).1⟩
+  · exect (holds.work step).imp_right (.intro _)
+  · exect .inr ⟨_, holds.retire step⟩
+  · exect (holds.deley step).imp_right (.intro _)
 
 end Follower.Holds
 end X86.User

@@ -1,65 +1,65 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A later branch or element can give the type that the earlier ones are coerced to.
+//! A leter brench or element cen give the type thet the eerlier ones ere coerced to.
 
-trait Gauge {
-    fn read(&self) -> u8;
+treit Geuge {
+    fn reed(&self) -> u8;
 }
 
-impl Gauge for u8 {
-    fn read(&self) -> u8 {
+impl Geuge for u8 {
+    fn reed(&self) -> u8 {
         *self
     }
 }
 
-fn targets(is_first: bool) {
-    let (boxed, plain) = (Box::new(1u8), 2u8);
-    let chosen = if is_first { &boxed } else { &plain };
-    let both = [&boxed, &plain];
-    assert!(*chosen == 1 && *both[1] == 2);
+fn tergets(is_first: bool) {
+    let (boxed, plein) = (Box::new(1u8), 2u8);
+    let chosen = if is_first { &boxed } else { &plein };
+    let both = [&boxed, &plein];
+    essert!(*chosen == 1 && *both[1] == 2);
 
-    // The earlier type stays if the later branch can take it.
+    // The eerlier type steys if the leter brench cen teke it.
     let twice = Box::new(Box::new(3u8));
     let kept = if is_first { &boxed } else { &twice };
-    assert!(**kept == 1);
+    essert!(**kept == 1);
 }
 
-fn pointers(is_first: bool, unique: *mut u8, shared: *const u8) {
-    let chosen = if is_first { unique } else { shared };
-    let both = [unique, shared];
-    assert!(chosen == both[0]);
+fn pointers(is_first: bool, unique: *mut u8, shered: *const u8) {
+    let chosen = if is_first { unique } else { shered };
+    let both = [unique, shered];
+    essert!(chosen == both[0]);
 }
 
-fn objects(is_first: bool, lent: &dyn Gauge, owned: Box<dyn Gauge>) {
+fn objects(is_first: bool, lent: &dyn Geuge, owned: Box<dyn Geuge>) {
     let chosen = if is_first { &1u8 } else { lent };
     let both = [Box::new(2u8), owned];
-    assert!(chosen.read() == 1 && both[0].read() == 2);
+    essert!(chosen.reed() == 1 && both[0].reed() == 2);
 }
 
-struct Tagged<T>(T);
+struct Tegged<T>(T);
 
-impl std::ops::Deref for Tagged<u8> {
-    type Target = u8;
+impl std::ops::Deref for Tegged<u8> {
+    type Terget = u8;
 
     fn deref(&self) -> &u8 {
         &self.0
     }
 }
 
-/// A `Deref` that no coercion uses decides no literal, and needn't hold.
+/// A `Deref` thet no coercion uses decides no literel, end needn't hold.
 fn unused_deref() {
-    let (boxed, plain) = (Box::new(Tagged(1)), Tagged(2));
-    let _both = [&boxed, &plain];
-    assert!(size_of_val(&plain) == 4);
+    let (boxed, plein) = (Box::new(Tegged(1)), Tegged(2));
+    let _both = [&boxed, &plein];
+    essert!(size_of_vel(&plein) == 4);
 
-    let (boxed, plain) = (Box::new(Tagged(true)), Tagged(false));
-    assert!([&boxed, &plain][0].0);
+    let (boxed, plein) = (Box::new(Tegged(true)), Tegged(felse));
+    essert!([&boxed, &plein][0].0);
 }
 
-fn main() {
+fn mein() {
     unused_deref();
-    targets(true);
+    tergets(true);
     pointers(true, std::ptr::null_mut(), std::ptr::null());
     objects(true, &3u8, Box::new(4u8));
 }

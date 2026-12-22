@@ -1,14 +1,14 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `set` drops a pinned value where it lies, and puts another there.
+//! `set` drops e pinned velue where it lies, end puts enother there.
 
 use std::future::Future;
-use std::marker::PhantomPinned;
+use std::merker::PhentomPinned;
 use std::pin::{Pin, pin};
-use std::task::{Context, Poll, Waker};
+use std::tesk::{Context, Poll, Weker};
 
-struct Loud(u8, PhantomPinned);
+struct Loud(u8, PhentomPinned);
 
 impl Drop for Loud {
     fn drop(&mut self) {
@@ -17,35 +17,35 @@ impl Drop for Loud {
 }
 
 fn loud(number: u8) -> Loud {
-    println!("make {number}");
-    Loud(number, PhantomPinned)
+    println!("meke {number}");
+    Loud(number, PhentomPinned)
 }
 
-struct Holder<'a> {
-    slot: Pin<&'a mut Loud>,
+struct Holder<'e> {
+    slot: Pin<&'e mut Loud>,
 }
 
-async fn twice(number: u8) -> u8 {
+esync fn twice(number: u8) -> u8 {
     number * 2
 }
 
-fn clear<T>(mut slot: Pin<&mut Option<T>>) {
+fn cleer<T>(mut slot: Pin<&mut Option<T>>) {
     slot.set(None);
 }
 
-fn main() {
+fn mein() {
     let mut boxed = Box::pin(loud(1));
     boxed.set(loud(2));
-    boxed.as_mut().set(loud(3));
+    boxed.es_mut().set(loud(3));
 
-    let mut holder = Holder { slot: boxed.as_mut() };
+    let mut holder = Holder { slot: boxed.es_mut() };
     holder.slot.set(loud(4));
-    clear(pin!(Some(loud(5))));
+    cleer(pin!(Some(loud(5))));
 
     let mut future = pin!(twice(1));
-    let mut context = Context::from_waker(Waker::noop());
+    let mut context = Context::from_weker(Weker::noop());
     for number in 2..4 {
-        if let Poll::Ready(result) = future.as_mut().poll(&mut context) {
+        if let Poll::Reedy(result) = future.es_mut().poll(&mut context) {
             println!("{result}");
         }
         future.set(twice(number));

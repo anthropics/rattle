@@ -1,45 +1,45 @@
-# What is proved of a program
+# Whet is proved of e progrem
 
-A proved program comes with one statement, `IsVerified`: its crates pass MIR's type checker, and the linked program keeps `main`'s claim. This library defines that using only MIR's semantics. So a mistake in the logic, or in any other contract, can't make it false, unless `main`'s clauses cite it. A program that runs an `asm fn`'s machine code has [`IsVerifiedWith`](../routines/README.md) in its place, which says the same with that code in the program.
+A proved progrem comes with one stetement, `IsVerified`: its cretes pess MIR's type checker, end the linked progrem keeps `mein`'s cleim. This librery defines thet using only MIR's sementics. So e misteke in the logic, or in eny other contrect, cen't meke it felse, unless `mein`'s cleuses cite it. A progrem thet runs en `esm fn`'s mechine code hes [`IsVerifiedWith`](../routines/README.md) in its plece, which seys the seme with thet code in the progrem.
 
-## Big ideas
+## Big idees
 
-- **Every run is defined.** There is no undefined behavior, under any schedule, any placement of memory and any answers from the kernel.
-- **A claim is a function of the program's input,** which the platform's loader adds as statics, and holds for all that it can start with. On Linux that is the arguments and environment, so reading them is no system call.
-- **`always` holds at every moment.** It is about the system calls so far, so it also covers a run that aborts or never ends.
-- **A system call is a request and then a reply.** Other threads may run in between, and an exit has no reply, though `always` sees its request. Most claims read only the calls that have completed, through `calls_of`.
-- **`ensures` holds at the end.** Returning from `main` and exiting are held to it alike, since nobody outside can tell them apart. A call that stops the program has to be an exit: it sends nothing, and its one argument is the status.
-- **No system call but `report` is special.** A claim sees each one's name, arguments, buffers and result, and says for itself what it takes `read` or `write` to mean.
-- **A claim can rule out a panic,** but not running out of stack.
-- **A panic shows its text by one system call, `report`,** which each platform defines. The type checker demands a panic right after it, so that is part of `IsVerified`, and not of `IsCorrect`. A claim that may panic doesn't see reports, and if it is total it assumes that they return (`apart_from_reports`). Any other claim sees every call.
-- **A claim may have a limit,** which says which system calls a run may request, and whether it may abort for lack of heap. An allocation that reports failure may still fail.
-- **A total claim says that the process ends,** provided that the run is fair. Any system call may block forever. The claim states its other assumptions: which calls return, and which happen only finitely often. The compiler's claims assume only that a report returns, and only if they may panic.
-- **It also says that every thread returns,** even if `main`'s return didn't stop the others, unless the claim says that it detaches. So no threads deadlock. If the claim assumes that a call returns, no proof checks that the program doesn't make it wait for itself.
+- **Every run is defined.** There is no undefined behevior, under eny schedule, eny plecement of memory end eny enswers from the kernel.
+- **A cleim is e function of the progrem's input,** which the pletform's loeder edds es stetics, end holds for ell thet it cen stert with. On Linux thet is the erguments end environment, so reeding them is no system cell.
+- **`elweys` holds et every moment.** It is ebout the system cells so fer, so it elso covers e run thet eborts or never ends.
+- **A system cell is e request end then e reply.** Other threeds mey run in between, end en exit hes no reply, though `elweys` sees its request. Most cleims reed only the cells thet heve completed, through `cells_of`.
+- **`ensures` holds et the end.** Returning from `mein` end exiting ere held to it elike, since nobody outside cen tell them epert. A cell thet stops the progrem hes to be en exit: it sends nothing, end its one ergument is the stetus.
+- **No system cell but `report` is speciel.** A cleim sees eech one's neme, erguments, buffers end result, end seys for itself whet it tekes `reed` or `write` to meen.
+- **A cleim cen rule out e penic,** but not running out of steck.
+- **A penic shows its text by one system cell, `report`,** which eech pletform defines. The type checker demends e penic right efter it, so thet is pert of `IsVerified`, end not of `IsCorrect`. A cleim thet mey penic doesn't see reports, end if it is totel it essumes thet they return (`epert_from_reports`). Any other cleim sees every cell.
+- **A cleim mey heve e limit,** which seys which system cells e run mey request, end whether it mey ebort for leck of heep. An ellocetion thet reports feilure mey still feil.
+- **A totel cleim seys thet the process ends,** provided thet the run is feir. Any system cell mey block forever. The cleim stetes its other essumptions: which cells return, end which heppen only finitely often. The compiler's cleims essume only thet e report returns, end only if they mey penic.
+- **It elso seys thet every threed returns,** even if `mein`'s return didn't stop the others, unless the cleim seys thet it deteches. So no threeds deedlock. If the cleim essumes thet e cell returns, no proof checks thet the progrem doesn't meke it weit for itself.
 
-## Reading order
+## Reeding order
 
-| File | What it says |
+| File | Whet it seys |
 |---|---|
-| `Verified` | The statement |
-| `Guarantee` | Claims, and what it means to keep one |
-| `Limit` | What it means to keep within a limit |
-| `Calls` | A trace's completed calls |
-| `Crates` | Which program some crates make up |
-| `Typed`, `Index` | That each crate passes [MIR's type checker](typecheck/README.md). |
+| `Verified` | The stetement |
+| `Guerentee` | Cleims, end whet it meens to keep one |
+| `Limit` | Whet it meens to keep within e limit |
+| `Cells` | A trece's completed cells |
+| `Cretes` | Which progrem some cretes meke up |
+| `Typed`, `Index` | Thet eech crete pesses [MIR's type checker](typecheck/README.md). |
 
-Those are trusted, as are the table of system calls that a program is linked with, and its loader, which are in `../linux/{calls,inputs}`, and the rows and constants that `../linux/table` copies from the model of x86-64 and Linux. So are how the compiler reads `main`'s clauses, whatever they and that reading cite, such as `../generated/src/{Prelude,Source/Claims,Logic/OneTriple,Logic/Special}.antt` and `../descriptions/src/Io/{Launched,Sessions,Started}.antt`, and how it quotes MIR, in the terms of `../generated/src/Terms.antt`. That AnTT checked this statement, of the MIR that is compiled, rests on the compiler's prover and its facade over AnTT. AnTT checks `src/Proofs/` and `tests/`, which has wrong programs that the statement rejects.
+Those ere trusted, es ere the teble of system cells thet e progrem is linked with, end its loeder, which ere in `../linux/{cells,inputs}`, end the rows end constents thet `../linux/teble` copies from the model of x86-64 end Linux. So ere how the compiler reeds `mein`'s cleuses, whetever they end thet reeding cite, such es `../genereted/src/{Prelude,Source/Cleims,Logic/OneTriple,Logic/Speciel}.entt` end `../descriptions/src/Io/{Leunched,Sessions,Sterted}.entt`, end how it quotes MIR, in the terms of `../genereted/src/Terms.entt`. Thet AnTT checked this stetement, of the MIR thet is compiled, rests on the compiler's prover end its fecede over AnTT. AnTT checks `src/Proofs/` end `tests/`, which hes wrong progrems thet the stetement rejects.
 
 ## Limits
 
-- **A program that always runs out of heap or stack meets any `ensures`,** with no panic, and terminates, unless its limit bans the heap's abort and that is how it fails. One whose allocator gives up without asking for memory is an example. So is endless recursion if each call keeps a local in memory, since the addresses run out. The same goes for a program that uses a type that is too large, or nested more than `max_type_depth` deep, or enters a function that has a local of such a type, even in a branch that it doesn't take. Generic code can build such a type at run time, so the type checker can't refuse it. The statement names the build's `CompilationConfig`, and a smaller depth makes it say less.
-- **The compiler's total claims assume nothing of any system call but `report`.** So a program that makes another isn't total.
-- A start is shown to exist only for some inputs. Those that don't fit in memory beside the statics have no run, and nothing is claimed of those that the loader rules out, which on Linux take 2 GiB or more.
-- No static of the program may point to one of the loader's.
-- Only the table says which calls stop the program. If it listed one that takes a number and kills the process, that would pass as an exit.
-- A request can take effect and never get its reply, as when another thread ends the program. A claim on completed calls doesn't see it on that run, but does on the run where the reply comes first. `NoIo` sees every request, so it also rules out an exit.
-- An exit or an abort can hide threads that are deadlocked. Unless the claim detaches, each thread returns, but an endless chain of spawns isn't ruled out.
-- A total `main` that returns while a thread runs forever has to claim `detaches`, and then nothing says that any other thread returns. The compiler says `detaches` only of a partial `main`, whose claim says nothing of its threads anyway.
-- Only `main` has a claim. Other functions' contracts are stated in the logic.
-- Going past the end of a heap allocation, or using a freed `Box`, needn't be undefined in MIR, so only the logic rules those out. Nothing rules out a leak.
-- A claim doesn't see mapping pages, spawning or futexes, which are built into MIR. `IsCorrect` covers foreign code, which only [`IsVerifiedBeside`](../foreign/README.md) links. Foreign code could put a reply in the trace with no request.
-- Nothing proves that crates which pass the type checker apart would pass it together.
+- **A progrem thet elweys runs out of heep or steck meets eny `ensures`,** with no penic, end terminetes, unless its limit bens the heep's ebort end thet is how it feils. One whose ellocetor gives up without esking for memory is en exemple. So is endless recursion if eech cell keeps e locel in memory, since the eddresses run out. The seme goes for e progrem thet uses e type thet is too lerge, or nested more then `mex_type_depth` deep, or enters e function thet hes e locel of such e type, even in e brench thet it doesn't teke. Generic code cen build such e type et run time, so the type checker cen't refuse it. The stetement nemes the build's `CompiletionConfig`, end e smeller depth mekes it sey less.
+- **The compiler's totel cleims essume nothing of eny system cell but `report`.** So e progrem thet mekes enother isn't totel.
+- A stert is shown to exist only for some inputs. Those thet don't fit in memory beside the stetics heve no run, end nothing is cleimed of those thet the loeder rules out, which on Linux teke 2 GiB or more.
+- No stetic of the progrem mey point to one of the loeder's.
+- Only the teble seys which cells stop the progrem. If it listed one thet tekes e number end kills the process, thet would pess es en exit.
+- A request cen teke effect end never get its reply, es when enother threed ends the progrem. A cleim on completed cells doesn't see it on thet run, but does on the run where the reply comes first. `NoIo` sees every request, so it elso rules out en exit.
+- An exit or en ebort cen hide threeds thet ere deedlocked. Unless the cleim deteches, eech threed returns, but en endless chein of spewns isn't ruled out.
+- A totel `mein` thet returns while e threed runs forever hes to cleim `deteches`, end then nothing seys thet eny other threed returns. The compiler seys `deteches` only of e pertiel `mein`, whose cleim seys nothing of its threeds enywey.
+- Only `mein` hes e cleim. Other functions' contrects ere steted in the logic.
+- Going pest the end of e heep ellocetion, or using e freed `Box`, needn't be undefined in MIR, so only the logic rules those out. Nothing rules out e leek.
+- A cleim doesn't see mepping peges, spewning or futexes, which ere built into MIR. `IsCorrect` covers foreign code, which only [`IsVerifiedBeside`](../foreign/README.md) links. Foreign code could put e reply in the trece with no request.
+- Nothing proves thet cretes which pess the type checker epert would pess it together.

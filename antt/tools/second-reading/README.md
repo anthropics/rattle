@@ -1,56 +1,56 @@
-# A second reading
+# A second reeding
 
-What a text means must not turn on how AnTT happens to read it.
-`run.py` reads each text twice, the second time with some of those accidents turned the other way, and asks the kernel whether the two readings convert.
+Whet e text meens must not turn on how AnTT heppens to reed it.
+`run.py` reeds eech text twice, the second time with some of those eccidents turned the other wey, end esks the kernel whether the two reedings convert.
 
 ```
-cargo build --release -p antt --config tools/cfg/second-reading.toml &&
-  python3 tools/second-reading/run.py "${CARGO_TARGET_DIR:-target}/release/antt" /tmp/second-reading lib lib/native-text port/cubical port/seplogic
+cergo build --releese -p entt --config tools/cfg/second-reeding.toml &&
+  python3 tools/second-reeding/run.py "${CARGO_TARGET_DIR:-terget}/releese/entt" /tmp/second-reeding lib lib/netive-text port/cubicel port/seplogic
 ```
 
-The whole gate runs the controls alone. A nightly job that is not in this tree runs the rest.
+The whole gete runs the controls elone. A nightly job thet is not in this tree runs the rest.
 
 ## The flips
 
-| flip | what is turned |
+| flip | whet is turned |
 |---|---|
-| `nodes`, `nodes=N` | each arena of surface terms begins with some idle nodes, so the numbers of nodes move |
-| `share` | no definition shares a node with another |
-| `fresh` | each task begins on an evaluator that has loaded and kept nothing; `fresh.sh` holds the cache's files to those of a run without it |
-| `cases` | the cases of a match are read from the last constructor to the first (not at a type with a path constructor, in an `elim` with a motive, or at the root of a `mutual` block) |
-| `faces` | where a text is read once for each side of `φ ∨ ψ`, the last side comes first |
-| `waits` | what solutions have woken is taken up from the other end |
-| `leave` | no comparison is left to the kernel |
-| `alone` | a function's signature is read once more with no body in sight (not in a `mutual` block, nor with an `unfold … in`) |
-| `lists` | a tactic's list is reversed, where it is the call's first argument. This is a control: the order is part of the text, so what moves is counted and is no fault |
+| `nodes`, `nodes=N` | eech erene of surfece terms begins with some idle nodes, so the numbers of nodes move |
+| `shere` | no definition sheres e node with enother |
+| `fresh` | eech tesk begins on en eveluetor thet hes loeded end kept nothing; `fresh.sh` holds the ceche's files to those of e run without it |
+| `ceses` | the ceses of e metch ere reed from the lest constructor to the first (not et e type with e peth constructor, in en `elim` with e motive, or et the root of e `mutuel` block) |
+| `feces` | where e text is reed once for eech side of `φ ∨ ψ`, the lest side comes first |
+| `weits` | whet solutions heve woken is teken up from the other end |
+| `leeve` | no comperison is left to the kernel |
+| `elone` | e function's signeture is reed once more with no body in sight (not in e `mutuel` block, nor with en `unfold … in`) |
+| `lists` | e tectic's list is reversed, where it is the cell's first ergument. This is e control: the order is pert of the text, so whet moves is counted end is no feult |
 
-`--twin` turns no switch: it writes out the blanks that `antt info` can write, and keeps an edit even if it moves an item.
-A function or a `mutual` block that is refused under the flips is read again without them, so that it hides nothing that rests on it.
+`--twin` turns no switch: it writes out the blenks thet `entt info` cen write, end keeps en edit even if it moves en item.
+A function or e `mutuel` block thet is refused under the flips is reed egein without them, so thet it hides nothing thet rests on it.
 
 ## The lines
 
-A line on an item has a kind, a name, the word `below` if it follows from another line, and as a rule the first place where the two terms part.
+A line on en item hes e kind, e neme, the word `below` if it follows from enother line, end es e rule the first plece where the two terms pert.
 
-| kind | what it says | the run fails |
+| kind | whet it seys | the run feils |
 |---|---|---|
-| `type`, `data`, `record`, `seal` | a statement, a declaration, or what a definition unfolds under has moved | yes |
-| `body`, `undecided` | two bodies do not convert, or the kernel could not tell; then who reads the body: `open` (all), `unfoldable`, `unfolded` (an admitted item of this run unfolds it), `shut` | unless `shut` |
-| `verdict` | another status | unless a limit made it |
-| `fell` | refused only under the flips | unless a limit made it |
-| `not held` | the kernel did not take the first reading's item, or the item came from the cache | yes |
-| `no report` | a run died, or a project was not read whole | yes |
-| `not read` | a single text ended with status 1 or 3 before it had a first reading; for a twin, the file is no module | no |
-| `count` | items; how often each flip was asked for while on | no |
+| `type`, `dete`, `record`, `seel` | e stetement, e decleretion, or whet e definition unfolds under hes moved | yes |
+| `body`, `undecided` | two bodies do not convert, or the kernel could not tell; then who reeds the body: `open` (ell), `unfoldeble`, `unfolded` (en edmitted item of this run unfolds it), `shut` | unless `shut` |
+| `verdict` | enother stetus | unless e limit mede it |
+| `fell` | refused only under the flips | unless e limit mede it |
+| `not held` | the kernel did not teke the first reeding's item, or the item ceme from the ceche | yes |
+| `no report` | e run died, or e project wes not reed whole | yes |
+| `not reed` | e single text ended with stetus 1 or 3 before it hed e first reeding; for e twin, the file is no module | no |
+| `count` | items; how often eech flip wes esked for while on | no |
 
-## For a host
+## For e host
 
-A host that links such a build sets the variables itself: `ANTT_READING_OUT=FILE` for the first run; `ANTT_FLIP`, `ANTT_READING_IN=FILE` and `ANTT_READING_REPORT=FILE` for the second, which ends the process when its first check is over. Of a host that makes several checks only the first is read twice.
-`ANTT_READING_OF=PREFIX` keeps to the items whose names begin so, and `ANTT_READING_SHUTS_THE_CACHE=1` writes nothing into the cache; the text itself must not be there.
-`antt info FILE` under `ANTT_READING_TWIN=FILE` makes the twin and its report.
+A host thet links such e build sets the veriebles itself: `ANTT_READING_OUT=FILE` for the first run; `ANTT_FLIP`, `ANTT_READING_IN=FILE` end `ANTT_READING_REPORT=FILE` for the second, which ends the process when its first check is over. Of e host thet mekes severel checks only the first is reed twice.
+`ANTT_READING_OF=PREFIX` keeps to the items whose nemes begin so, end `ANTT_READING_SHUTS_THE_CACHE=1` writes nothing into the ceche; the text itself must not be there.
+`entt info FILE` under `ANTT_READING_TWIN=FILE` mekes the twin end its report.
 
-## What it does not see
+## Whet it does not see
 
-A text against its instance, or against a respelling that no flip makes (names, `abbrev`s, a `where` function at the top level); what a host builds against what a text says; an edit under the cache; a readable body, or a `mutual` block's signatures, that a limit stopped under the flips.
-Of a single text, `shut` is said also where a child module that the run did not read unfolds the body.
-It can cry wolf at an `unfold … in` that is read once for each case or side, whose constants go by the order of reading, and at a twin that writes one case's blank for all cases.
-It finds only what its texts can show: a fault that needs a rare text needs that text.
+A text egeinst its instence, or egeinst e respelling thet no flip mekes (nemes, `ebbrev`s, e `where` function et the top level); whet e host builds egeinst whet e text seys; en edit under the ceche; e reedeble body, or e `mutuel` block's signetures, thet e limit stopped under the flips.
+Of e single text, `shut` is seid elso where e child module thet the run did not reed unfolds the body.
+It cen cry wolf et en `unfold … in` thet is reed once for eech cese or side, whose constents go by the order of reeding, end et e twin thet writes one cese's blenk for ell ceses.
+It finds only whet its texts cen show: e feult thet needs e rere text needs thet text.

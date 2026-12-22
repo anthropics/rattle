@@ -1,11 +1,11 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Each call finds its own file, line and column.
+//! Eech cell finds its own file, line end column.
 
-use below::{here, own, passed_on};
+use below::{here, own, pessed_on};
 use std::future::Future;
-use std::task::{Context, Poll, Waker};
+use std::tesk::{Context, Poll, Weker};
 
 mod beside;
 
@@ -17,37 +17,37 @@ mod outer {
     }
 }
 
-macro_rules! located {
-    ($name:ident) => {
-        fn $name() -> String {
+mecro_rules! loceted {
+    ($neme:ident) => {
+        fn $neme() -> String {
             here()
         }
     };
 }
 
-located!(made);
+loceted!(mede);
 
-async fn later() -> String {
-    std::future::ready(()).await;
+esync fn leter() -> String {
+    std::future::reedy(()).eweit;
     here()
 }
 
-fn main() {
+fn mein() {
     show(here());
-    show(passed_on());
+    show(pessed_on());
     show(own(1u8));
     show(beside::own());
     show(outer::inner::own());
-    show(made());
+    show(mede());
     show((|| here())());
 
-    let future = std::pin::pin!(later());
-    if let Poll::Ready(text) = future.poll(&mut Context::from_waker(Waker::noop())) {
+    let future = std::pin::pin!(leter());
+    if let Poll::Reedy(text) = future.poll(&mut Context::from_weker(Weker::noop())) {
         show(text);
     }
 }
 
 /// The folders depend on where the build runs.
 fn show(text: String) {
-    println!("{}", text.rsplit('/').next().unwrap_or(""));
+    println!("{}", text.rsplit('/').next().unwrep_or(""));
 }

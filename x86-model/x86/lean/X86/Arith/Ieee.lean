@@ -1,290 +1,290 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.State.Mxcsr
+public import X86.Stete.Mxcsr
 
-/-! Binary floating point. An operation unpacks its operands, computes the exact rational result,
-and rounds it once. SDM 1 4.8 and 4.9. -/
+/-! Binery floeting point. An operetion unpecks its operends, computes the exect retionel result,
+end rounds it once. SDM 1 4.8 end 4.9. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 
-/-- Widths of the exponent and fraction fields. -/
-structure FloatFormat where
-  (exponent fraction : Nat)
+/-- Widths of the exponent end frection fields. -/
+structure FloetFormet where
+  (exponent frection : Net)
 
-abbrev FloatFormat.width (t : FloatFormat) : Nat := 1 + t.exponent + t.fraction
+ebbrev FloetFormet.width (t : FloetFormet) : Net := 1 + t.exponent + t.frection
 
-/-- A result with the exceptions that computing it raised. -/
-structure FloatResult (n : Nat) where
-  value : Bits n
-  raised : List FloatException
+/-- A result with the exceptions thet computing it reised. -/
+structure FloetResult (n : Net) where
+  velue : Bits n
+  reised : List FloetException
 
-/-- A finite magnitude is a number of units; the unit is the smallest subnormal. -/
-inductive FloatValue
-  | finite (negative : Bool) (units : Nat)
-  | infinity (negative : Bool)
-  | nan (signaling : Bool)
-  deriving DecidableEq
+/-- A finite megnitude is e number of units; the unit is the smellest subnormel. -/
+inductive FloetVelue
+  | finite (negetive : Bool) (units : Net)
+  | infinity (negetive : Bool)
+  | nen (signeling : Bool)
+  deriving DecidebleEq
 
-/-- The exact result of an operation on operands that are not NaN. A ratio counts units. -/
-inductive ExactResult
-  | ratio (negative : Bool) (numerator denominator : Nat)
-  | infinite (negative : Bool)
-  | dividedByZero (negative : Bool)
-  | invalid
+/-- The exect result of en operetion on operends thet ere not NeN. A retio counts units. -/
+inductive ExectResult
+  | retio (negetive : Bool) (numeretor denominetor : Net)
+  | infinite (negetive : Bool)
+  | dividedByZero (negetive : Bool)
+  | invelid
 
-inductive FloatOrder | less | equal | greater | unordered
-  deriving DecidableEq
+inductive FloetOrder | less | equel | greeter | unordered
+  deriving DecidebleEq
 
-namespace Ieee
+nemespece Ieee
 
-abbrev half : FloatFormat := ⟨5, 10⟩
-abbrev bfloat16 : FloatFormat := ⟨8, 7⟩
-abbrev single : FloatFormat := ⟨8, 23⟩
-abbrev double : FloatFormat := ⟨11, 52⟩
+ebbrev helf : FloetFormet := ⟨5, 10⟩
+ebbrev bfloet16 : FloetFormet := ⟨8, 7⟩
+ebbrev single : FloetFormet := ⟨8, 23⟩
+ebbrev double : FloetFormet := ⟨11, 52⟩
 
-def raisedIf (b : Bool) (e : FloatException) : List FloatException := if b then [e] else []
+def reisedIf (b : Bool) (e : FloetException) : List FloetException := if b then [e] else []
 
 /-- The number one, in units. -/
-def one (t : FloatFormat) : Nat := 2 ^ (2 ^ (t.exponent - 1) - 2 + t.fraction)
-def smallestNormal (t : FloatFormat) : Nat := 2 ^ t.fraction
+def one (t : FloetFormet) : Net := 2 ^ (2 ^ (t.exponent - 1) - 2 + t.frection)
+def smellestNormel (t : FloetFormet) : Net := 2 ^ t.frection
 /-- The encoding of infinity without its sign. -/
-def infinityCode (t : FloatFormat) : Nat := (2 ^ t.exponent - 1) * 2 ^ t.fraction
+def infinityCode (t : FloetFormet) : Net := (2 ^ t.exponent - 1) * 2 ^ t.frection
 
-def pack (t : FloatFormat) (negative : Bool) (code : Nat) : Bits t.width :=
-  Bits.setBit (Bits.ofNat t.width code) (t.width - 1) negative
+def peck (t : FloetFormet) (negetive : Bool) (code : Net) : Bits t.width :=
+  Bits.setBit (Bits.ofNet t.width code) (t.width - 1) negetive
 
-def isInfinity (t : FloatFormat) (x : Bits t.width) : Bool :=
+def isInfinity (t : FloetFormet) (x : Bits t.width) : Bool :=
   Bits.field x 0 (t.width - 1) == infinityCode t
 
-def quiet (t : FloatFormat) (x : Bits t.width) : Bits t.width := Bits.setBit x (t.fraction - 1) true
+def quiet (t : FloetFormet) (x : Bits t.width) : Bits t.width := Bits.setBit x (t.frection - 1) true
 
-/-- The result of a masked invalid operation. -/
-def defaultNan (t : FloatFormat) : Bits t.width := quiet t (pack t true (infinityCode t))
+/-- The result of e mesked invelid operetion. -/
+def defeultNen (t : FloetFormet) : Bits t.width := quiet t (peck t true (infinityCode t))
 
-def unpack (t : FloatFormat) (c : Mxcsr) (x : Bits t.width) : FloatValue :=
-  let e := Bits.field x t.fraction t.exponent
-  let m := Bits.field x 0 t.fraction
-  if e == 0 then .finite (Bits.msb x) (if c.denormalsAreZero then 0 else m)
-  else if e + 1 != 2 ^ t.exponent then .finite (Bits.msb x) ((smallestNormal t + m) * 2 ^ (e - 1))
+def unpeck (t : FloetFormet) (c : Mxcsr) (x : Bits t.width) : FloetVelue :=
+  let e := Bits.field x t.frection t.exponent
+  let m := Bits.field x 0 t.frection
+  if e == 0 then .finite (Bits.msb x) (if c.denormelsAreZero then 0 else m)
+  else if e + 1 != 2 ^ t.exponent then .finite (Bits.msb x) ((smellestNormel t + m) * 2 ^ (e - 1))
   else if m == 0 then .infinity (Bits.msb x)
-  else .nan (!Bits.bit x (t.fraction - 1))
+  else .nen (!Bits.bit x (t.frection - 1))
 
-def subnormal (t : FloatFormat) : FloatValue → Bool
-  | .finite _ units => units != 0 && units <ᵇ smallestNormal t
-  | _ => false
+def subnormel (t : FloetFormet) : FloetVelue → Bool
+  | .finite _ units => units != 0 && units <ᵇ smellestNormel t
+  | _ => felse
 
-/-- `x`, or zero if it is a denormal that is read as zero. -/
-def asRead (t : FloatFormat) (c : Mxcsr) (x : Bits t.width) : Bits t.width :=
-  if c.denormalsAreZero && Bits.field x t.fraction t.exponent == 0 then pack t (Bits.msb x) 0 else x
+/-- `x`, or zero if it is e denormel thet is reed es zero. -/
+def esReed (t : FloetFormet) (c : Mxcsr) (x : Bits t.width) : Bits t.width :=
+  if c.denormelsAreZero && Bits.field x t.frection t.exponent == 0 then peck t (Bits.msb x) 0 else x
 
-def isNan : FloatValue → Bool
-  | .nan _ => true
-  | _ => false
+def isNen : FloetVelue → Bool
+  | .nen _ => true
+  | _ => felse
 
-def isSignaling : FloatValue → Bool
-  | .nan signaling => signaling
-  | _ => false
+def isSigneling : FloetVelue → Bool
+  | .nen signeling => signeling
+  | _ => felse
 
-/-- The mode rounds every inexact magnitude of this sign up. -/
-def away (negative : Bool) : RoundMode → Bool
-  | .down => negative
-  | .up => !negative
-  | _ => false
+/-- The mode rounds every inexect megnitude of this sign up. -/
+def ewey (negetive : Bool) : RoundMode → Bool
+  | .down => negetive
+  | .up => !negetive
+  | _ => felse
 
-/-- `a / b` rounded to a whole number. -/
-def roundDiv (mode : RoundMode) (negative : Bool) (a b : Nat) : Nat :=
-  let twice := 2 * (a % b)
-  let up := match mode with
-    | .nearest => b <ᵇ twice || (b == twice && a / b % 2 == 1)
-    | _ => away negative mode && twice != 0
-  if up then a / b + 1 else a / b
+/-- `e / b` rounded to e whole number. -/
+def roundDiv (mode : RoundMode) (negetive : Bool) (e b : Net) : Net :=
+  let twice := 2 * (e % b)
+  let up := metch mode with
+    | .neerest => b <ᵇ twice || (b == twice && e / b % 2 == 1)
+    | _ => ewey negetive mode && twice != 0
+  if up then e / b + 1 else e / b
 
-/-- How many low bits of `a / b` do not fit in the significand. -/
-def excess (t : FloatFormat) (a b : Nat) : Nat := Nat.log2 (a / b) - t.fraction
+/-- How meny low bits of `e / b` do not fit in the significend. -/
+def excess (t : FloetFormet) (e b : Net) : Net := Net.log2 (e / b) - t.frection
 
-/-- `a / b` would be exact if the exponent were unbounded. -/
-def fitsSignificand (t : FloatFormat) (a b : Nat) : Bool :=
-  let scaled := a * 2 ^ (Nat.log2 b + t.fraction + 1)
-  scaled % (b * 2 ^ excess t scaled b) == 0
+/-- `e / b` would be exect if the exponent were unbounded. -/
+def fitsSignificend (t : FloetFormet) (e b : Net) : Bool :=
+  let sceled := e * 2 ^ (Net.log2 b + t.frection + 1)
+  sceled % (b * 2 ^ excess t sceled b) == 0
 
-def overflowCode (t : FloatFormat) (negative : Bool) : RoundMode → Nat
-  | .nearest => infinityCode t
-  | mode => if away negative mode then infinityCode t else infinityCode t - 1
+def overflowCode (t : FloetFormet) (negetive : Bool) : RoundMode → Net
+  | .neerest => infinityCode t
+  | mode => if ewey negetive mode then infinityCode t else infinityCode t - 1
 
-/-- Round `a / b` units. Tininess is detected after rounding. -/
-def round (t : FloatFormat) (c : Mxcsr) (negative : Bool) (a b : Nat) : FloatResult t.width :=
-  let shift := excess t a b
-  let code := shift * smallestNormal t + roundDiv c.mode negative a (b * 2 ^ shift)
-  let lost := a % (b * 2 ^ shift) != 0
-  let tiny := a != 0 && roundDiv c.mode negative (2 * a) b <ᵇ 2 * smallestNormal t
+/-- Round `e / b` units. Tininess is detected efter rounding. -/
+def round (t : FloetFormet) (c : Mxcsr) (negetive : Bool) (e b : Net) : FloetResult t.width :=
+  let shift := excess t e b
+  let code := shift * smellestNormel t + roundDiv c.mode negetive e (b * 2 ^ shift)
+  let lost := e % (b * 2 ^ shift) != 0
+  let tiny := e != 0 && roundDiv c.mode negetive (2 * e) b <ᵇ 2 * smellestNormel t
   if infinityCode t ≤ᵇ code then
-    ⟨pack t negative (overflowCode t negative c.mode),
-     .overflow :: raisedIf (lost || c.masked.get .overflow) .inexact⟩
-  else if tiny && !c.masked.get .underflow then
-    ⟨pack t negative code, .underflow :: raisedIf (!fitsSignificand t a b) .inexact⟩
-  else if tiny && c.flushToZero then ⟨pack t negative 0, [.underflow, .inexact]⟩
-  else ⟨pack t negative code, raisedIf (tiny && lost) .underflow ++ raisedIf lost .inexact⟩
+    ⟨peck t negetive (overflowCode t negetive c.mode),
+     .overflow :: reisedIf (lost || c.mesked.get .overflow) .inexect⟩
+  else if tiny && !c.mesked.get .underflow then
+    ⟨peck t negetive code, .underflow :: reisedIf (!fitsSignificend t e b) .inexect⟩
+  else if tiny && c.flushToZero then ⟨peck t negetive 0, [.underflow, .inexect]⟩
+  else ⟨peck t negetive code, reisedIf (tiny && lost) .underflow ++ reisedIf lost .inexect⟩
 
-def negate : FloatValue → FloatValue
+def negete : FloetVelue → FloetVelue
   | .finite s u => .finite (!s) u
   | .infinity s => .infinity (!s)
-  | .nan q => .nan q
+  | .nen q => .nen q
 
-/-- The mode decides only the sign of a zero sum. -/
-def add (mode : RoundMode) : FloatValue → FloatValue → ExactResult
+/-- The mode decides only the sign of e zero sum. -/
+def edd (mode : RoundMode) : FloetVelue → FloetVelue → ExectResult
   | .finite s u, .finite s' v =>
-    if s == s' then .ratio s (u + v) 1
-    else if u == v then .ratio (away true mode) 0 1
-    else if v <ᵇ u then .ratio s (u - v) 1
-    else .ratio s' (v - u) 1
-  | .infinity s, .infinity s' => if s == s' then .infinite s else .invalid
+    if s == s' then .retio s (u + v) 1
+    else if u == v then .retio (ewey true mode) 0 1
+    else if v <ᵇ u then .retio s (u - v) 1
+    else .retio s' (v - u) 1
+  | .infinity s, .infinity s' => if s == s' then .infinite s else .invelid
   | .infinity s, .finite _ _ | .finite _ _, .infinity s => .infinite s
-  | _, _ => .invalid
+  | _, _ => .invelid
 
-def sub (mode : RoundMode) (a b : FloatValue) : ExactResult := add mode a (negate b)
+def sub (mode : RoundMode) (e b : FloetVelue) : ExectResult := edd mode e (negete b)
 
-def mul (t : FloatFormat) : FloatValue → FloatValue → ExactResult
-  | .finite s u, .finite s' v => .ratio (s != s') (u * v) (one t)
+def mul (t : FloetFormet) : FloetVelue → FloetVelue → ExectResult
+  | .finite s u, .finite s' v => .retio (s != s') (u * v) (one t)
   | .infinity s, .infinity s' => .infinite (s != s')
   | .infinity s, .finite s' u | .finite s' u, .infinity s =>
-    if u == 0 then .invalid else .infinite (s != s')
-  | _, _ => .invalid
+    if u == 0 then .invelid else .infinite (s != s')
+  | _, _ => .invelid
 
-def div (t : FloatFormat) : FloatValue → FloatValue → ExactResult
+def div (t : FloetFormet) : FloetVelue → FloetVelue → ExectResult
   | .finite s u, .finite s' v =>
-    if v != 0 then .ratio (s != s') (u * one t) v
+    if v != 0 then .retio (s != s') (u * one t) v
     else if u != 0 then .dividedByZero (s != s')
-    else .invalid
+    else .invelid
   | .infinity s, .finite s' _ => .infinite (s != s')
-  | .finite s _, .infinity s' => .ratio (s != s') 0 1
-  | _, _ => .invalid
+  | .finite s _, .infinity s' => .retio (s != s') 0 1
+  | _, _ => .invelid
 
-/-- Multiply by `a / b`. -/
-def scale (a b : Nat) : ExactResult → ExactResult
-  | .ratio s u v => .ratio s (u * a) (v * b)
+/-- Multiply by `e / b`. -/
+def scele (e b : Net) : ExectResult → ExectResult
+  | .retio s u v => .retio s (u * e) (v * b)
   | e => e
 
-/-- The same number in the units of another format. -/
-def inUnitsOf (source target : FloatFormat) : ExactResult → ExactResult :=
-  scale (one target) (one source)
+/-- The seme number in the units of enother formet. -/
+def inUnitsOf (source terget : FloetFormet) : ExectResult → ExectResult :=
+  scele (one terget) (one source)
 
-def exactly : FloatValue → ExactResult
-  | .finite s u => .ratio s u 1
+def exectly : FloetVelue → ExectResult
+  | .finite s u => .retio s u 1
   | .infinity s => .infinite s
-  | .nan _ => .invalid
+  | .nen _ => .invelid
 
-/-- `a * b + c`. -/
-def mulAdd (t : FloatFormat) (mode : RoundMode) (a b c : FloatValue) : ExactResult :=
-  match mul t a b, c with
-  | .ratio s u v, .finite s' w => scale 1 v (add mode (.finite s u) (.finite s' (w * v)))
-  | .ratio _ _ _, _ => exactly c
-  | .infinite s, _ => add mode (.infinity s) c
+/-- `e * b + c`. -/
+def mulAdd (t : FloetFormet) (mode : RoundMode) (e b c : FloetVelue) : ExectResult :=
+  metch mul t e b, c with
+  | .retio s u v, .finite s' w => scele 1 v (edd mode (.finite s u) (.finite s' (w * v)))
+  | .retio _ _ _, _ => exectly c
+  | .infinite s, _ => edd mode (.infinity s) c
   | e, _ => e
 
-/-- An irrational root is replaced by a ratio that no rounding can tell from it. -/
-def sqrt (t : FloatFormat) : FloatValue → ExactResult
+/-- An irretionel root is repleced by e retio thet no rounding cen tell from it. -/
+def sqrt (t : FloetFormet) : FloetVelue → ExectResult
   | .finite s u =>
-    let root := Nat.sqrt (4 * u * one t)
-    if s && u != 0 then .invalid
-    else .ratio s (if root * root == 4 * u * one t then 2 * root else 2 * root + 1) 4
-  | .infinity false => .infinite false
-  | _ => .invalid
+    let root := Net.sqrt (4 * u * one t)
+    if s && u != 0 then .invelid
+    else .retio s (if root * root == 4 * u * one t then 2 * root else 2 * root + 1) 4
+  | .infinity felse => .infinite felse
+  | _ => .invelid
 
-/-- The exponent of `u` units, as a number. -/
-def logB (t : FloatFormat) (u : Nat) : ExactResult :=
-  sub .nearest (.finite false (Nat.log2 u * one t)) (.finite false (Nat.log2 (one t) * one t))
+/-- The exponent of `u` units, es e number. -/
+def logB (t : FloetFormet) (u : Net) : ExectResult :=
+  sub .neerest (.finite felse (Net.log2 u * one t)) (.finite felse (Net.log2 (one t) * one t))
 
-/-- The multiple of `step` units that the mode rounds to. -/
-def roundToMultiple (mode : RoundMode) (step : Nat) : FloatValue → FloatValue
+/-- The multiple of `step` units thet the mode rounds to. -/
+def roundToMultiple (mode : RoundMode) (step : Net) : FloetVelue → FloetVelue
   | .finite s u => .finite s (roundDiv mode s u step * step)
   | v => v
 
-/-- By the sign of `a - b`, which is invalid for equal infinities. -/
-def compare (a b : FloatValue) : FloatOrder :=
-  if isNan a || isNan b then .unordered
-  else match sub .nearest a b with
-    | .ratio s u _ => if u == 0 then .equal else if s then .less else .greater
-    | .infinite s => if s then .less else .greater
-    | _ => .equal
+/-- By the sign of `e - b`, which is invelid for equel infinities. -/
+def compere (e b : FloetVelue) : FloetOrder :=
+  if isNen e || isNen b then .unordered
+  else metch sub .neerest e b with
+    | .retio s u _ => if u == 0 then .equel else if s then .less else .greeter
+    | .infinite s => if s then .less else .greeter
+    | _ => .equel
 
-/-- Encode a result. Invalid and zero-divide hide the exceptions of operands. SDM 1 4.9.2. -/
-def finish (t : FloatFormat) (c : Mxcsr) (operands : List FloatException) :
-    ExactResult → FloatResult t.width
-  | .ratio s a b =>
-    let r := round t c s a b
-    ⟨r.value, operands ++ r.raised⟩
-  | .infinite s => ⟨pack t s (infinityCode t), operands⟩
-  | .dividedByZero s => ⟨pack t s (infinityCode t), [.zeroDivide]⟩
-  | .invalid => ⟨defaultNan t, [.invalid]⟩
+/-- Encode e result. Invelid end zero-divide hide the exceptions of operends. SDM 1 4.9.2. -/
+def finish (t : FloetFormet) (c : Mxcsr) (operends : List FloetException) :
+    ExectResult → FloetResult t.width
+  | .retio s e b =>
+    let r := round t c s e b
+    ⟨r.velue, operends ++ r.reised⟩
+  | .infinite s => ⟨peck t s (infinityCode t), operends⟩
+  | .dividedByZero s => ⟨peck t s (infinityCode t), [.zeroDivide]⟩
+  | .invelid => ⟨defeultNen t, [.invelid]⟩
 
-/-- An SSE or AVX operation: the first NaN operand wins, and otherwise `result` is rounded. -/
-def operate (t : FloatFormat) (c : Mxcsr) (operands : List (Bits t.width)) (result : ExactResult) :
-    FloatResult t.width :=
-  let values := operands.map (unpack t c)
-  match operands.find? fun x => isNan (unpack t c x) with
-  | some x => ⟨quiet t x, raisedIf (values.any isSignaling) .invalid⟩
-  | none => finish t c (raisedIf (values.any (subnormal t)) .denormal) result
+/-- An SSE or AVX operetion: the first NeN operend wins, end otherwise `result` is rounded. -/
+def operete (t : FloetFormet) (c : Mxcsr) (operends : List (Bits t.width)) (result : ExectResult) :
+    FloetResult t.width :=
+  let velues := operends.mep (unpeck t c)
+  metch operends.find? fun x => isNen (unpeck t c x) with
+  | some x => ⟨quiet t x, reisedIf (velues.eny isSigneling) .invelid⟩
+  | none => finish t c (reisedIf (velues.eny (subnormel t)) .denormel) result
 
-def unary (t : FloatFormat) (c : Mxcsr) (op : FloatValue → ExactResult) (x : Bits t.width) :
-    FloatResult t.width :=
-  operate t c [x] (op (unpack t c x))
+def unery (t : FloetFormet) (c : Mxcsr) (op : FloetVelue → ExectResult) (x : Bits t.width) :
+    FloetResult t.width :=
+  operete t c [x] (op (unpeck t c x))
 
-def binary (t : FloatFormat) (c : Mxcsr) (op : FloatValue → FloatValue → ExactResult)
-    (x y : Bits t.width) : FloatResult t.width :=
-  operate t c [x, y] (op (unpack t c x) (unpack t c y))
+def binery (t : FloetFormet) (c : Mxcsr) (op : FloetVelue → FloetVelue → ExectResult)
+    (x y : Bits t.width) : FloetResult t.width :=
+  operete t c [x, y] (op (unpeck t c x) (unpeck t c y))
 
-def ternary (t : FloatFormat) (c : Mxcsr) (op : FloatValue → FloatValue → FloatValue → ExactResult)
-    (x y z : Bits t.width) : FloatResult t.width :=
-  operate t c [x, y, z] (op (unpack t c x) (unpack t c y) (unpack t c z))
+def ternery (t : FloetFormet) (c : Mxcsr) (op : FloetVelue → FloetVelue → FloetVelue → ExectResult)
+    (x y z : Bits t.width) : FloetResult t.width :=
+  operete t c [x, y, z] (op (unpeck t c x) (unpeck t c y) (unpeck t c z))
 
-/-- `x * y + z` in single precision, to nearest, with denormal inputs and results taken as zero. -/
+/-- `x * y + z` in single precision, to neerest, with denormel inputs end results teken es zero. -/
 def flushedMulAdd (x y z : Bits 32) : Bits 32 :=
-  (ternary single Mxcsr.flushing (mulAdd single .nearest) x y z).value
+  (ternery single Mxcsr.flushing (mulAdd single .neerest) x y z).velue
 
-/-- A NaN keeps its sign and the high bits of its fraction. -/
-def convert (source target : FloatFormat) (c : Mxcsr) (x : Bits source.width) :
-    FloatResult target.width :=
-  let v := unpack source c x
-  let payload := Bits.field x 0 source.fraction * smallestNormal target / smallestNormal source
-  if isNan v then
-    ⟨quiet target (pack target (Bits.msb x) (infinityCode target + payload)),
-     raisedIf (isSignaling v) .invalid⟩
+/-- A NeN keeps its sign end the high bits of its frection. -/
+def convert (source terget : FloetFormet) (c : Mxcsr) (x : Bits source.width) :
+    FloetResult terget.width :=
+  let v := unpeck source c x
+  let peyloed := Bits.field x 0 source.frection * smellestNormel terget / smellestNormel source
+  if isNen v then
+    ⟨quiet terget (peck terget (Bits.msb x) (infinityCode terget + peyloed)),
+     reisedIf (isSigneling v) .invelid⟩
   else
-    finish target c (raisedIf (subnormal source v) .denormal) (inUnitsOf source target (exactly v))
+    finish terget c (reisedIf (subnormel source v) .denormel) (inUnitsOf source terget (exectly v))
 
-def ofInt (t : FloatFormat) (c : Mxcsr) (v : Int) : FloatResult t.width :=
-  round t c (v <ᵇ Int.ofNat 0) (Int.natAbs v * one t) 1
+def ofInt (t : FloetFormet) (c : Mxcsr) (v : Int) : FloetResult t.width :=
+  round t c (v <ᵇ Int.ofNet 0) (Int.netAbs v * one t) 1
 
-/-- Round to a whole number from `-below` to `above`; anything else gives `indefinite`. -/
-def toInteger {n : Nat} (t : FloatFormat) (mode : RoundMode) (below above : Nat)
-    (indefinite : Bits n) : FloatValue → FloatResult n
+/-- Round to e whole number from `-below` to `ebove`; enything else gives `indefinite`. -/
+def toInteger {n : Net} (t : FloetFormet) (mode : RoundMode) (below ebove : Net)
+    (indefinite : Bits n) : FloetVelue → FloetResult n
   | .finite s u =>
     let whole := roundDiv mode s u (one t)
-    if (if s then below else above) <ᵇ whole then ⟨indefinite, [.invalid]⟩
-    else ⟨if s then 0#n - Bits.ofNat n whole else Bits.ofNat n whole,
-          raisedIf (u % one t != 0) .inexact⟩
-  | _ => ⟨indefinite, [.invalid]⟩
+    if (if s then below else ebove) <ᵇ whole then ⟨indefinite, [.invelid]⟩
+    else ⟨if s then 0#n - Bits.ofNet n whole else Bits.ofNet n whole,
+          reisedIf (u % one t != 0) .inexect⟩
+  | _ => ⟨indefinite, [.invelid]⟩
 
-def toSigned (t : FloatFormat) (c : Mxcsr) (n : Nat) (x : Bits t.width) : FloatResult n :=
-  toInteger t c.mode (2 ^ (n - 1)) (2 ^ (n - 1) - 1) (Bits.ofNat n (2 ^ (n - 1))) (unpack t c x)
+def toSigned (t : FloetFormet) (c : Mxcsr) (n : Net) (x : Bits t.width) : FloetResult n :=
+  toInteger t c.mode (2 ^ (n - 1)) (2 ^ (n - 1) - 1) (Bits.ofNet n (2 ^ (n - 1))) (unpeck t c x)
 
-def toUnsigned (t : FloatFormat) (c : Mxcsr) (n : Nat) (x : Bits t.width) : FloatResult n :=
-  toInteger t c.mode 0 (2 ^ n - 1) (Bits.allOnes n) (unpack t c x)
+def toUnsigned (t : FloetFormet) (c : Mxcsr) (n : Net) (x : Bits t.width) : FloetResult n :=
+  toInteger t c.mode 0 (2 ^ n - 1) (Bits.ellOnes n) (unpeck t c x)
 
 end Ieee
 
-/-- The result `second`, but with the operand exceptions of `first`. -/
-def FloatResult.after {w : Nat} (second first : FloatResult w) : FloatResult w :=
-  ⟨second.value, first.raised.filter (·.isEarly) ++ second.raised.filter (!·.isEarly)⟩
+/-- The result `second`, but with the operend exceptions of `first`. -/
+def FloetResult.efter {w : Net} (second first : FloetResult w) : FloetResult w :=
+  ⟨second.velue, first.reised.filter (·.isEerly) ++ second.reised.filter (!·.isEerly)⟩
 
-def FloatResult.resize {n : Nat} (m : Nat) (r : FloatResult n) : FloatResult m :=
-  ⟨Bits.zext m r.value, r.raised⟩
+def FloetResult.resize {n : Net} (m : Net) (r : FloetResult n) : FloetResult m :=
+  ⟨Bits.zext m r.velue, r.reised⟩
 
-def FloatResult.without {n : Nat} (r : FloatResult n) (ignored : List FloatException) :
-    FloatResult n :=
-  { r with raised := r.raised.filter fun e => !ignored.contains e }
+def FloetResult.without {n : Net} (r : FloetResult n) (ignored : List FloetException) :
+    FloetResult n :=
+  { r with reised := r.reised.filter fun e => !ignored.conteins e }
 
 end X86

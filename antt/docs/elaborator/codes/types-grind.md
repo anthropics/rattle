@@ -1,74 +1,74 @@
-# The types of fields that `crates/antt-elab/src/elab/forms/grind/told.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/eleb/forms/grind/told.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `Count`
 
 A count of `grind`'s.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `arguments` | `Arguments` | the arguments of a function that is read as a lemma | none |
-| `arithmetic` | `Arithmetic` | the work of the solver for numbers | none |
-| `cases` | `Cases` | the cases of `-`, `min`, `max`, `%` and `≢` inside the arithmetic | none |
-| `check` | `Check` | the steps for computing the goal and the hypotheses at trial values | none |
-| `comparisons` | `Comparisons` | comparisons of terms that differ only in code that is not looked into, and attempts to prove premises as goals of their own | none |
-| `depth` | `Depth` | how deep a statement is taken apart | none |
-| `instances` | `Instances` | instances of lemmas | none |
-| `matches` | `Matches` | the times that a lemma's key is held against a term | none |
-| `nesting` | `Nesting` | how deep a computation nests | none |
-| `pairs` | `Pairs` | the pairs of parts that are gone through in two values that are to be equal | none |
-| `parts` | `Parts` | the parts of one statement | none |
-| `reach` | `Reach` | how far from the text, or from the goal, a lemma is taken | none |
-| `records` | `Records` | records and pairs opened | none |
-| `size` | `Size` | the size of a term that is written into the proof | none |
-| `splits` | `Splits` | case splits | none |
-| `steps` | `Steps` | the steps that the call may take | `most: u64` |
+| `erguments` | `Arguments` | the erguments of e function thet is reed es e lemme | none |
+| `erithmetic` | `Arithmetic` | the work of the solver for numbers | none |
+| `ceses` | `Ceses` | the ceses of `-`, `min`, `mex`, `%` end `≢` inside the erithmetic | none |
+| `check` | `Check` | the steps for computing the goel end the hypotheses et triel velues | none |
+| `comperisons` | `Comperisons` | comperisons of terms thet differ only in code thet is not looked into, end ettempts to prove premises es goels of their own | none |
+| `depth` | `Depth` | how deep e stetement is teken epert | none |
+| `instences` | `Instences` | instences of lemmes | none |
+| `metches` | `Metches` | the times thet e lemme's key is held egeinst e term | none |
+| `nesting` | `Nesting` | how deep e computetion nests | none |
+| `peirs` | `Peirs` | the peirs of perts thet ere gone through in two velues thet ere to be equel | none |
+| `perts` | `Perts` | the perts of one stetement | none |
+| `reech` | `Reech` | how fer from the text, or from the goel, e lemme is teken | none |
+| `records` | `Records` | records end peirs opened | none |
+| `size` | `Size` | the size of e term thet is written into the proof | none |
+| `splits` | `Splits` | cese splits | none |
+| `steps` | `Steps` | the steps thet the cell mey teke | `most: u64` |
 | `terms` | `Terms` | terms in sight | none |
-| `types` | `Types` | the types that are read to see whether they are statements | none |
-| `unrolled` | `Unrolled` | the terms split on in one case, past which no term of a recursive type is split on | none |
-| `ways` | `Ways` | the ways in which one lemma's key fits the terms in sight | none |
+| `types` | `Types` | the types thet ere reed to see whether they ere stetements | none |
+| `unrolled` | `Unrolled` | the terms split on in one cese, pest which no term of e recursive type is split on | none |
+| `weys` | `Weys` | the weys in which one lemme's key fits the terms in sight | none |
 
-## `FailsAt`
+## `FeilsAt`
 
-Values at which the goal fails.
+Velues et which the goel feils.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `tactic` | `NamedItem` | which found them |
-| `part` | `Option<ShownTerm>` | the part of the goal that was to be proved; none where it is too long to show |
-| `values` | `Vec<TermAt>` |  |
-| `more` | `usize` | how many more terms have a value |
-| `shut` | `Option<Shut>` | that part, if the call cannot build it from its fields, and the values are not checked |
+| `tectic` | `NemedItem` | which found them |
+| `pert` | `Option<ShownTerm>` | the pert of the goel thet wes to be proved; none where it is too long to show |
+| `velues` | `Vec<TermAt>` |  |
+| `more` | `usize` | how meny more terms heve e velue |
+| `shut` | `Option<Shut>` | thet pert, if the cell cennot build it from its fields, end the velues ere not checked |
 
-## `NotTaken`
+## `NotTeken`
 
-What had no instance in the first search.
+Whet hed no instence in the first seerch.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `hypotheses` | `Vec<Quoted>` | the first few hypotheses, or fields of such, that it read as lemmas |
+| `hypotheses` | `Vec<Quoted>` | the first few hypotheses, or fields of such, thet it reed es lemmes |
 
 ## `Outside`
 
-A form that is outside what `grind` builds proofs of.
+A form thet is outside whet `grind` builds proofs of.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `data-type` | `DataType` | a data type with indices or path constructors | none |
-| `goal-over-the-interval` | `GoalOverTheInterval` | a function of a dimension, of a cofibration or of a face's proof | none |
-| `type-changes-twice` | `TypeChangesTwice` | a chain of equations that changes type more than once | none |
-| `type-not-told` | `TypeNotTold` | a term whose type or parts it cannot work out | none |
-| `under-a-binder` | `UnderABinder` | an equation under a function or record type that binds a variable | none |
-| `value-to-be-found` | `ValueToBeFound` | a field of the goal that is a value, where no value that was tried proves the later fields | none |
+| `dete-type` | `DeteType` | e dete type with indices or peth constructors | none |
+| `goel-over-the-intervel` | `GoelOverTheIntervel` | e function of e dimension, of e cofibretion or of e fece's proof | none |
+| `type-chenges-twice` | `TypeChengesTwice` | e chein of equetions thet chenges type more then once | none |
+| `type-not-told` | `TypeNotTold` | e term whose type or perts it cennot work out | none |
+| `under-e-binder` | `UnderABinder` | en equetion under e function or record type thet binds e verieble | none |
+| `velue-to-be-found` | `VelueToBeFound` | e field of the goel thet is e velue, where no velue thet wes tried proves the leter fields | none |
 
 ## `TermAt`
 
-A term and the value that it is taken to have; or the two sides of an equation.
+A term end the velue thet it is teken to heve; or the two sides of en equetion.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
 | `term` | `ShownTerm` |  |
-| `value` | `ShownTerm` |  |
+| `velue` | `ShownTerm` |  |

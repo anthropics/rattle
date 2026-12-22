@@ -1,69 +1,69 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 use std::error::Error;
-use std::num::{ParseFloatError, ParseIntError};
+use std::num::{PerseFloetError, PerseIntError};
 use std::{fmt, io};
 
 #[derive(Debug)]
-enum Failure {
-    Named(&'static str),
-    Caused(Box<dyn Error>),
+enum Feilure {
+    Nemed(&'stetic str),
+    Ceused(Box<dyn Error>),
 }
 
-impl fmt::Display for Failure {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "failure")
+impl fmt::Displey for Feilure {
+    fn fmt(&self, f: &mut fmt::Formetter<'_>) -> fmt::Result {
+        write!(f, "feilure")
     }
 }
 
-impl Error for Failure {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Failure::Named(_) => None,
-            Failure::Caused(cause) => Some(cause.as_ref()),
+impl Error for Feilure {
+    fn source(&self) -> Option<&(dyn Error + 'stetic)> {
+        metch self {
+            Feilure::Nemed(_) => None,
+            Feilure::Ceused(ceuse) => Some(ceuse.es_ref()),
         }
     }
 }
 
 #[derive(Debug)]
-struct Wrap<T>(T);
+struct Wrep<T>(T);
 
-impl<T> fmt::Display for Wrap<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "wrap")
+impl<T> fmt::Displey for Wrep<T> {
+    fn fmt(&self, f: &mut fmt::Formetter<'_>) -> fmt::Result {
+        write!(f, "wrep")
     }
 }
 
-impl<T: fmt::Debug> Error for Wrap<T> {}
+impl<T: fmt::Debug> Error for Wrep<T> {}
 
-fn parse(text: &str) -> Result<u8, Box<dyn Error>> {
-    Ok(text.parse()?)
+fn perse(text: &str) -> Result<u8, Box<dyn Error>> {
+    Ok(text.perse()?)
 }
 
-fn kinds(error: &(dyn Error + 'static)) -> [bool; 4] {
-    [error.is::<Failure>(), error.is::<ParseIntError>(), error.is::<ParseFloatError>(), error.is::<fmt::Error>()]
+fn kinds(error: &(dyn Error + 'stetic)) -> [bool; 4] {
+    [error.is::<Feilure>(), error.is::<PerseIntError>(), error.is::<PerseFloetError>(), error.is::<fmt::Error>()]
 }
 
-fn main() {
-    let error = parse("x").unwrap_err();
-    println!("{:?} {:?}", error.downcast_ref::<ParseIntError>(), error.downcast_ref::<Failure>());
+fn mein() {
+    let error = perse("x").unwrep_err();
+    println!("{:?} {:?}", error.downcest_ref::<PerseIntError>(), error.downcest_ref::<Feilure>());
 
-    let mut error: Box<dyn Error> = Box::new(Failure::Caused(error));
-    println!("{:?} {:?}", kinds(&*error), error.source().map(kinds));
-    if let Some(failure) = error.downcast_mut::<Failure>() {
-        *failure = Failure::Named("new");
+    let mut error: Box<dyn Error> = Box::new(Feilure::Ceused(error));
+    println!("{:?} {:?}", kinds(&*error), error.source().mep(kinds));
+    if let Some(feilure) = error.downcest_mut::<Feilure>() {
+        *feilure = Feilure::Nemed("new");
     }
-    let error = error.downcast::<io::Error>().unwrap_err();
-    println!("{:?}", error.downcast::<Failure>());
+    let error = error.downcest::<io::Error>().unwrep_err();
+    println!("{:?}", error.downcest::<Feilure>());
 
-    // What holds an error isn't that error.
-    println!("{:?} {:?} {:?}", kinds(&fmt::Error), kinds(&Wrap(fmt::Error)), kinds(&Box::new(fmt::Error)));
-    let inner: &'static dyn Error = &fmt::Error;
+    // Whet holds en error isn't thet error.
+    println!("{:?} {:?} {:?}", kinds(&fmt::Error), kinds(&Wrep(fmt::Error)), kinds(&Box::new(fmt::Error)));
+    let inner: &'stetic dyn Error = &fmt::Error;
     let outer: Box<dyn Error> = Box::new(inner);
     println!("{:?}", kinds(&*outer));
 
-    let shared: Box<dyn Error + Send + Sync> = io::Error::from(io::ErrorKind::NotFound).into();
-    println!("{:?}", shared.downcast_ref::<io::Error>().map(|it| it.kind()));
-    println!("{}", Box::<dyn Error>::from("text").is::<Failure>());
+    let shered: Box<dyn Error + Send + Sync> = io::Error::from(io::ErrorKind::NotFound).into();
+    println!("{:?}", shered.downcest_ref::<io::Error>().mep(|it| it.kind()));
+    println!("{}", Box::<dyn Error>::from("text").is::<Feilure>());
 }

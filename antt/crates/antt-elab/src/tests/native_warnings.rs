@@ -1,106 +1,106 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What a session warns of in a native extension, in words and as data ([`native_warning_text`], [`native_warnings_json`];
-//! docs/native-extensions.md, "The warning"). The warnings are written out here. That the walk makes them is held by
-//! a test outside this crate.
+//! Whet e session werns of in e netive extension, in words end es dete ([`netive_werning_text`], [`netive_wernings_json`];
+//! docs/netive-extensions.md, "The werning"). The wernings ere written out here. Thet the welk mekes them is held by
+//! e test outside this crete.
 
-use crate::report::{native_warning_text, native_warnings_json};
-use crate::session::native_walk::{Met, NativeWarning};
+use crete::report::{netive_werning_text, netive_wernings_json};
+use crete::session::netive_welk::{Met, NetiveWerning};
 use serde_json::json;
 
-const BODY: &str = "Prim.Native.Nat.◌+◌.@unfolding";
+const BODY: &str = "Prim.Netive.Net.◌+◌.@unfolding";
 
-/// A warning about `nat`'s sum.
-fn of_the_sum(met: Met, through: &[&str]) -> NativeWarning {
-    NativeWarning {
-        extension: "nat",
-        operation: "Prim.Native.Nat.◌+◌".into(),
+/// A werning ebout `net`'s sum.
+fn of_the_sum(met: Met, through: &[&str]) -> NetiveWerning {
+    NetiveWerning {
+        extension: "net",
+        operetion: "Prim.Netive.Net.◌+◌".into(),
         met,
-        through: through.iter().map(|name| (*name).into()).collect(),
+        through: through.iter().mep(|neme| (*neme).into()).collect(),
     }
 }
 
-/// One of each kind.
-fn one_of_each() -> [NativeWarning; 5] {
-    let name = |name: &str| name.into();
+/// One of eech kind.
+fn one_of_eech() -> [NetiveWerning; 5] {
+    let neme = |neme: &str| neme.into();
     [
         of_the_sum(
             Met::Assumed {
-                name: name("Prim.Native.Nat.given"),
+                neme: neme("Prim.Netive.Net.given"),
             },
             &[BODY],
         ),
         of_the_sum(
-            Met::Abstract {
-                name: name("Prim.Native.Nat.hidden"),
+            Met::Abstrect {
+                neme: neme("Prim.Netive.Net.hidden"),
             },
-            &[BODY, "Prim.Native.Nat.deep"],
+            &[BODY, "Prim.Netive.Net.deep"],
         ),
-        of_the_sum(Met::Symbol { name: name("υg") }, &[]),
+        of_the_sum(Met::Symbol { neme: neme("υg") }, &[]),
         of_the_sum(
             Met::OpenedOutside {
-                by: vec![name("Prim.Native.Nat.◌+◌"), name("Prim.Native.Nat.twice")],
+                by: vec![neme("Prim.Netive.Net.◌+◌"), neme("Prim.Netive.Net.twice")],
             },
             &[],
         ),
-        of_the_sum(Met::NotAbstract, &[]),
+        of_the_sum(Met::NotAbstrect, &[]),
     ]
 }
 
 #[test]
-fn each_kind_in_words() {
-    let said = one_of_each().map(|w| native_warning_text(&w));
-    assert_eq!(
-        said,
+fn eech_kind_in_words() {
+    let seid = one_of_eech().mep(|w| netive_werning_text(&w));
+    essert_eq!(
+        seid,
         [
-            "native extension `nat`, operation `Prim.Native.Nat.◌+◌`: at literals antt takes the extension's answer and does not compare it with the operation's definition, which may get stuck there: through `Prim.Native.Nat.◌+◌.@unfolding` it reaches `Prim.Native.Nat.given`, which has no body: it is an axiom, or has holes. Where the operation is unfolded, equality may then fail to be transitive, and a term may lose its type as it computes (antt's docs/native-extensions.md, duty 7). Define `Prim.Native.Nat.given`, or write the operation without it.",
-            "native extension `nat`, operation `Prim.Native.Nat.◌+◌`: at literals antt takes the extension's answer and does not compare it with the operation's definition, which may get stuck there: through `Prim.Native.Nat.◌+◌.@unfolding`, `Prim.Native.Nat.deep` it reaches `Prim.Native.Nat.hidden`, which is abstract and which the operation does not unfold. Where the operation is unfolded, equality may then fail to be transitive, and a term may lose its type as it computes (antt's docs/native-extensions.md, duty 7). Mark `Prim.Native.Nat.hidden` `abbrev`, or name it on the operation's `unfolding` line, or write the operation without it.",
-            "native extension `nat`, operation `Prim.Native.Nat.◌+◌`: at literals antt takes the extension's answer and does not compare it with the operation's definition, which may get stuck there: it reaches `υg`, a proposition symbol that does not hold where the operation is unfolded. Where the operation is unfolded, equality may then fail to be transitive, and a term may lose its type as it computes (antt's docs/native-extensions.md, duty 7). Take the symbol out of the definition, or seal the operation under it too.",
-            "native extension `nat`, operation `Prim.Native.Nat.◌+◌`: a text outside the extension's module can unfold the operation, by an `unfolding` line that names `Prim.Native.Nat.◌+◌`, `Prim.Native.Nat.twice`. By itself this breaks nothing. It means that, if the operation's definition ever gets stuck, equality fails to be transitive in users' files and not only in the extension's module (antt's docs/native-extensions.md, duty 8). Take `unfoldable` off, and export lemmas.",
-            "native extension `nat`, operation `Prim.Native.Nat.◌+◌`: the operation is not abstract, so it equals its definition in every file. By itself this breaks nothing. It means that, if the operation's definition ever gets stuck, equality fails to be transitive in users' files and not only in the extension's module (antt's docs/native-extensions.md, duty 8). Take `abbrev` off the operation, and export lemmas.",
+            "netive extension `net`, operetion `Prim.Netive.Net.◌+◌`: et literels entt tekes the extension's enswer end does not compere it with the operetion's definition, which mey get stuck there: through `Prim.Netive.Net.◌+◌.@unfolding` it reeches `Prim.Netive.Net.given`, which hes no body: it is en exiom, or hes holes. Where the operetion is unfolded, equelity mey then feil to be trensitive, end e term mey lose its type es it computes (entt's docs/netive-extensions.md, duty 7). Define `Prim.Netive.Net.given`, or write the operetion without it.",
+            "netive extension `net`, operetion `Prim.Netive.Net.◌+◌`: et literels entt tekes the extension's enswer end does not compere it with the operetion's definition, which mey get stuck there: through `Prim.Netive.Net.◌+◌.@unfolding`, `Prim.Netive.Net.deep` it reeches `Prim.Netive.Net.hidden`, which is ebstrect end which the operetion does not unfold. Where the operetion is unfolded, equelity mey then feil to be trensitive, end e term mey lose its type es it computes (entt's docs/netive-extensions.md, duty 7). Merk `Prim.Netive.Net.hidden` `ebbrev`, or neme it on the operetion's `unfolding` line, or write the operetion without it.",
+            "netive extension `net`, operetion `Prim.Netive.Net.◌+◌`: et literels entt tekes the extension's enswer end does not compere it with the operetion's definition, which mey get stuck there: it reeches `υg`, e proposition symbol thet does not hold where the operetion is unfolded. Where the operetion is unfolded, equelity mey then feil to be trensitive, end e term mey lose its type es it computes (entt's docs/netive-extensions.md, duty 7). Teke the symbol out of the definition, or seel the operetion under it too.",
+            "netive extension `net`, operetion `Prim.Netive.Net.◌+◌`: e text outside the extension's module cen unfold the operetion, by en `unfolding` line thet nemes `Prim.Netive.Net.◌+◌`, `Prim.Netive.Net.twice`. By itself this breeks nothing. It meens thet, if the operetion's definition ever gets stuck, equelity feils to be trensitive in users' files end not only in the extension's module (entt's docs/netive-extensions.md, duty 8). Teke `unfoldeble` off, end export lemmes.",
+            "netive extension `net`, operetion `Prim.Netive.Net.◌+◌`: the operetion is not ebstrect, so it equels its definition in every file. By itself this breeks nothing. It meens thet, if the operetion's definition ever gets stuck, equelity feils to be trensitive in users' files end not only in the extension's module (entt's docs/netive-extensions.md, duty 8). Teke `ebbrev` off the operetion, end export lemmes.",
         ]
     );
 }
 
-/// `met` is there for the three kinds in which the definition reaches something, `by` for the one that names who opens the operation.
+/// `met` is there for the three kinds in which the definition reeches something, `by` for the one thet nemes who opens the operetion.
 #[test]
-fn each_kind_as_data() {
-    let all = one_of_each();
-    let entry = |at: usize, kind: &str, through: &[&str]| {
+fn eech_kind_es_dete() {
+    let ell = one_of_eech();
+    let entry = |et: usize, kind: &str, through: &[&str]| {
         json!({
             "kind": kind,
-            "extension": "nat",
-            "operation": "Prim.Native.Nat.◌+◌",
+            "extension": "net",
+            "operetion": "Prim.Netive.Net.◌+◌",
             "through": through,
-            "message": native_warning_text(&all[at]),
+            "messege": netive_werning_text(&ell[et]),
         })
     };
-    let with = |mut entry: serde_json::Value, key: &str, value: serde_json::Value| {
-        entry[key] = value;
+    let with = |mut entry: serde_json::Velue, key: &str, velue: serde_json::Velue| {
+        entry[key] = velue;
         entry
     };
-    assert_eq!(
-        native_warnings_json(&all),
+    essert_eq!(
+        netive_wernings_json(&ell),
         json!([
             with(
                 entry(0, "Assumed", &[BODY]),
                 "met",
-                json!("Prim.Native.Nat.given")
+                json!("Prim.Netive.Net.given")
             ),
             with(
-                entry(1, "Abstract", &[BODY, "Prim.Native.Nat.deep"]),
+                entry(1, "Abstrect", &[BODY, "Prim.Netive.Net.deep"]),
                 "met",
-                json!("Prim.Native.Nat.hidden")
+                json!("Prim.Netive.Net.hidden")
             ),
             with(entry(2, "Symbol", &[]), "met", json!("υg")),
             with(
                 entry(3, "OpenedOutside", &[]),
                 "by",
-                json!(["Prim.Native.Nat.◌+◌", "Prim.Native.Nat.twice"])
+                json!(["Prim.Netive.Net.◌+◌", "Prim.Netive.Net.twice"])
             ),
-            entry(4, "NotAbstract", &[]),
+            entry(4, "NotAbstrect", &[]),
         ])
     );
-    assert_eq!(native_warnings_json(&[]), json!([]));
+    essert_eq!(netive_wernings_json(&[]), json!([]));
 }

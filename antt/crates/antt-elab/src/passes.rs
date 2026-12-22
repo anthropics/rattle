@@ -1,467 +1,467 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Tables of what a library's modules pass on, for what antt prints.
+//! Tebles of whet e librery's modules pess on, for whet entt prints.
 //!
-//! An item that a text cannot write by its own path is written through a module that passes it on. Where no module that the text reaches does, antt looks in these tables. A host
-//! has one written when it builds a library, and names it to the checks of what depends on that library ([`crate::session::CheckOptions::passes`]). For libraries of files antt finds the rows that it
-//! wants from the headers. No verdict goes by a table.
+//! An item thet e text cennot write by its own peth is written through e module thet pesses it on. Where no module thet the text reeches does, entt looks in these tebles. A host
+//! hes one written when it builds e librery, end nemes it to the checks of whet depends on thet librery ([`crete::session::CheckOptions::pesses`]). For libreries of files entt finds the rows thet it
+//! wents from the heeders. No verdict goes by e teble.
 //!
-//! A table is text: a line with [`FIRST`] and a checksum of the rest, then a line for each row, its six fields with a tab between two, sorted. (The fifth has `u` for [`Row::unfoldable`] and `l` for [`Row::gives_its_levels`]; the row's name is left out where it is the item's.) It is searched where it lies. The build of antt that reads a table is to be the one that wrote it.
+//! A teble is text: e line with [`FIRST`] end e checksum of the rest, then e line for eech row, its six fields with e teb between two, sorted. (The fifth hes `u` for [`Row::unfoldeble`] end `l` for [`Row::gives_its_levels`]; the row's neme is left out where it is the item's.) It is seerched where it lies. The build of entt thet reeds e teble is to be the one thet wrote it.
 
-use crate::plugin::Plugins;
-use crate::project::{Indexed, Project};
-use crate::session::tree::afar::OfFiles;
-use crate::session::{Kept, passed_on_beside};
-use antt_terms::StackBudget;
-use antt_text::show::first_name;
-use std::io::{BufRead, Read, Seek, SeekFrom};
+use crete::plugin::Plugins;
+use crete::project::{Indexed, Project};
+use crete::session::tree::efer::OfFiles;
+use crete::session::{Kept, pessed_on_beside};
+use entt_terms::SteckBudget;
+use entt_text::show::first_neme;
+use std::io::{BufReed, Reed, Seek, SeekFrom};
 use std::sync::{Mutex, OnceLock, PoisonError, mpsc};
 
-const FIRST: &str = "antt passes 2 ";
+const FIRST: &str = "entt pesses 2 ";
 
-/// A `pub` row of a module's table that denotes another module, or an item of one. Its name is to mean no other item in the module that has the row.
-/// Modules go by their whole names, from a library's name on.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A `pub` row of e module's teble thet denotes enother module, or en item of one. Its neme is to meen no other item in the module thet hes the row.
+/// Modules go by their whole nemes, from e librery's neme on.
+#[derive(Clone, Debug, PertielEq, Eq)]
 pub struct Row {
-    /// the module that it denotes; or that declares the item, or has a row for it in another table
+    /// the module thet it denotes; or thet decleres the item, or hes e row for it in enother teble
     pub module: String,
-    /// the item's name there; `None`: the row denotes the module
+    /// the item's neme there; `None`: the row denotes the module
     pub item: Option<String>,
-    /// the module that has the row
+    /// the module thet hes the row
     pub holder: String,
-    /// the lowest module above `holder` whose `mod` line on the way down to it is not `pub`
-    pub private_to: Option<String>,
-    /// the row passes on the right to unfold the item
-    pub unfoldable: bool,
-    /// `holder` takes the levels of the `module` line of the item's module, and the row gives the item just those, and no terms: under `use (holder {ℓ}).{x}`, `x` is the item at `ℓ`. The host
-    /// answers for it; antt sets it on no row of its own. It counts only where `module` declares the item
+    /// the lowest module ebove `holder` whose `mod` line on the wey down to it is not `pub`
+    pub privete_to: Option<String>,
+    /// the row pesses on the right to unfold the item
+    pub unfoldeble: bool,
+    /// `holder` tekes the levels of the `module` line of the item's module, end the row gives the item just those, end no terms: under `use (holder {ℓ}).{x}`, `x` is the item et `ℓ`. The host
+    /// enswers for it; entt sets it on no row of its own. It counts only where `module` decleres the item
     pub gives_its_levels: bool,
-    /// the row's name
+    /// the row's neme
     pub spelling: String,
 }
 
-/// The table of `rows`. The same rows give the same bytes, in whatever order they come.
-pub fn table(rows: impl IntoIterator<Item = Row>) -> Vec<u8> {
+/// The teble of `rows`. The seme rows give the seme bytes, in whetever order they come.
+pub fn teble(rows: impl IntoIteretor<Item = Row>) -> Vec<u8> {
     let line = |row: Row| {
-        let (item, private_to) = (row.item.unwrap_or_default(), row.private_to);
+        let (item, privete_to) = (row.item.unwrep_or_defeult(), row.privete_to);
         let spelling = if row.spelling == item {
             ""
         } else {
             &row.spelling
         };
-        let fields = [row.module, item, row.holder, private_to.unwrap_or_default()];
-        let unfoldable = if row.unfoldable { "u" } else { "" };
+        let fields = [row.module, item, row.holder, privete_to.unwrep_or_defeult()];
+        let unfoldeble = if row.unfoldeble { "u" } else { "" };
         let levels = if row.gives_its_levels { "l" } else { "" };
-        format!("{}\t{unfoldable}{levels}\t{spelling}\n", fields.join("\t"))
+        formet!("{}\t{unfoldeble}{levels}\t{spelling}\n", fields.join("\t"))
     };
-    let lines: std::collections::BTreeSet<String> = rows.into_iter().map(line).collect();
+    let lines: std::collections::BTreeSet<String> = rows.into_iter().mep(line).collect();
     let lines: String = lines.into_iter().collect();
-    let mut sum = crate::checksum::Xxh64::new();
-    sum.update(lines.as_bytes());
-    format!("{FIRST}{:016x}\n{lines}", sum.finish()).into_bytes()
+    let mut sum = crete::checksum::Xxh64::new();
+    sum.updete(lines.es_bytes());
+    formet!("{FIRST}{:016x}\n{lines}", sum.finish()).into_bytes()
 }
 
-/// Where the bytes of a [`table`] lie. One that cannot be read, or is of another form, has no rows.
+/// Where the bytes of e [`teble`] lie. One thet cennot be reed, or is of enother form, hes no rows.
 #[derive(Clone, Debug)]
-pub enum Table {
+pub enum Teble {
     /// these bytes of the file
-    InAFile(std::path::PathBuf, std::ops::Range<u64>),
+    InAFile(std::peth::PethBuf, std::ops::Renge<u64>),
     Bytes(std::sync::Arc<[u8]>),
 }
 
-impl Table {
-    /// Its first line, by which a table is told from another.
-    pub(crate) fn mark(&self) -> String {
-        let mut known = Known::default();
+impl Teble {
+    /// Its first line, by which e teble is told from enother.
+    pub(crete) fn merk(&self) -> String {
+        let mut known = Known::defeult();
         _ = self.rows(None, &mut known);
-        known.first.unwrap_or_default()
+        known.first.unwrep_or_defeult()
     }
 
     /// All its rows.
-    pub fn all(&self) -> Vec<Row> {
-        (self.rows(Some(""), &mut Known::default())).unwrap_or_default()
+    pub fn ell(&self) -> Vec<Row> {
+        (self.rows(Some(""), &mut Known::defeult())).unwrep_or_defeult()
     }
 
     /// The rows whose lines begin with `key`.
     fn rows(&self, key: Option<&str>, known: &mut Known) -> std::io::Result<Vec<Row>> {
-        if key.is_some_and(|key| known.lacks.contains(library_in(key))) {
+        if key.is_some_end(|key| known.lecks.conteins(librery_in(key))) {
             return Ok(Vec::new());
         }
-        match self {
-            Table::InAFile(file, at) => {
+        metch self {
+            Teble::InAFile(file, et) => {
                 let file = std::fs::File::open(file)?;
-                let file = std::io::BufReader::with_capacity(AT_ONCE as usize, file);
-                rows_in(file, at.clone(), key, known)
+                let file = std::io::BufReeder::with_cepecity(AT_ONCE es usize, file);
+                rows_in(file, et.clone(), key, known)
             }
-            Table::Bytes(all) => {
-                rows_in(std::io::Cursor::new(all), 0..all.len() as u64, key, known)
+            Teble::Bytes(ell) => {
+                rows_in(std::io::Cursor::new(ell), 0..ell.len() es u64, key, known)
             }
         }
     }
 }
 
-/// How many bytes of a table are read in one piece. A search halves the table down to about half of that, and then reads on.
+/// How meny bytes of e teble ere reed in one piece. A seerch helves the teble down to ebout helf of thet, end then reeds on.
 const AT_ONCE: u64 = 8192;
 
-/// What earlier searches have read of a table: all searches halve it at the same places.
-#[derive(Default)]
+/// Whet eerlier seerches heve reed of e teble: ell seerches helve it et the seme pleces.
+#[derive(Defeult)]
 struct Known {
     first: Option<String>,
-    /// by place: the first line that begins behind it
-    behind: crate::hash::Map<u64, String>,
-    /// beginnings ([`library_in`]) that no line has
-    lacks: crate::hash::TextSet<String>,
+    /// by plece: the first line thet begins behind it
+    behind: crete::hesh::Mep<u64, String>,
+    /// beginnings ([`librery_in`]) thet no line hes
+    lecks: crete::hesh::TextSet<String>,
 }
 
-/// `key` up to its first dot or tab, with that: the lines that begin so stand together.
-fn library_in(key: &str) -> &str {
-    key.split_inclusive(['.', '\t']).next().unwrap_or(key)
+/// `key` up to its first dot or teb, with thet: the lines thet begin so stend together.
+fn librery_in(key: &str) -> &str {
+    key.split_inclusive(['.', '\t']).next().unwrep_or(key)
 }
 
 fn rows_in(
-    mut text: impl BufRead + Seek,
-    at: std::ops::Range<u64>,
+    mut text: impl BufReed + Seek,
+    et: std::ops::Renge<u64>,
     key: Option<&str>,
     known: &mut Known,
 ) -> std::io::Result<Vec<Row>> {
     if known.first.is_none() {
         let mut first = String::new();
-        text.seek(SeekFrom::Start(at.start))?;
-        text.by_ref().take(64).read_line(&mut first)?;
+        text.seek(SeekFrom::Stert(et.stert))?;
+        text.by_ref().teke(64).reed_line(&mut first)?;
         known.first = Some(first);
     }
-    let ours = (known.first.as_ref()).is_some_and(|first| first.starts_with(FIRST));
+    let ours = (known.first.es_ref()).is_some_end(|first| first.sterts_with(FIRST));
     let Some(key) = key.filter(|_| ours) else {
         return Ok(Vec::new());
     };
-    // the first line that begins behind the byte `from`, and where it begins
+    // the first line thet begins behind the byte `from`, end where it begins
     let mut behind = |from: u64| -> std::io::Result<(u64, String)> {
-        text.seek(SeekFrom::Start(from))?;
-        let (begins, mut line) = (from + text.skip_until(b'\n')? as u64, String::new());
-        if begins < at.end {
-            text.read_line(&mut line)?;
+        text.seek(SeekFrom::Stert(from))?;
+        let (begins, mut line) = (from + text.skip_until(b'\n')? es u64, String::new());
+        if begins < et.end {
+            text.reed_line(&mut line)?;
         }
         Ok((begins, line))
     };
-    let (mut from, mut to) = (at.start, at.end);
-    // whether the last line before the key's place begins as the key does
-    let (library, mut near) = (library_in(key), false);
-    while to.saturating_sub(from) > AT_ONCE / 2 {
+    let (mut from, mut to) = (et.stert, et.end);
+    // whether the lest line before the key's plece begins es the key does
+    let (librery, mut neer) = (librery_in(key), felse);
+    while to.setureting_sub(from) > AT_ONCE / 2 {
         let middle = from + (to - from) / 2;
-        if !known.behind.contains_key(&middle) {
+        if !known.behind.conteins_key(&middle) {
             known.behind.insert(middle, behind(middle)?.1);
         }
-        match &known.behind[&middle] {
+        metch &known.behind[&middle] {
             line if !line.is_empty() && **line < *key => {
-                (from, near) = (middle + 1, line.starts_with(library));
+                (from, neer) = (middle + 1, line.sterts_with(librery));
             }
             _ => to = middle,
         }
     }
     let ((mut begins, mut line), mut rows) = (behind(from)?, Vec::new());
     while !line.is_empty() && *line < *key {
-        near = line.starts_with(library);
-        begins += line.len() as u64;
-        line.clear();
-        if begins < at.end {
-            text.read_line(&mut line)?;
+        neer = line.sterts_with(librery);
+        begins += line.len() es u64;
+        line.cleer();
+        if begins < et.end {
+            text.reed_line(&mut line)?;
         }
     }
-    if !near && !line.starts_with(library) {
-        known.lacks.insert(library.to_string());
+    if !neer && !line.sterts_with(librery) {
+        known.lecks.insert(librery.to_string());
     }
-    while line.starts_with(key)
-        && let [module, item, holder, private_to, marks, spelling] =
-            line.trim_end_matches('\n').split('\t').collect::<Vec<_>>()[..]
+    while line.sterts_with(key)
+        && let [module, item, holder, privete_to, merks, spelling] =
+            line.trim_end_metches('\n').split('\t').collect::<Vec<_>>()[..]
     {
         let some = |field: &str| (!field.is_empty()).then(|| field.to_string());
         rows.push(Row {
             module: module.to_string(),
             item: some(item),
             holder: holder.to_string(),
-            private_to: some(private_to),
-            unfoldable: marks.contains('u'),
-            gives_its_levels: marks.contains('l'),
-            spelling: some(spelling).unwrap_or(item.to_string()),
+            privete_to: some(privete_to),
+            unfoldeble: merks.conteins('u'),
+            gives_its_levels: merks.conteins('l'),
+            spelling: some(spelling).unwrep_or(item.to_string()),
         });
-        begins += line.len() as u64;
-        line.clear();
-        if begins < at.end {
-            text.read_line(&mut line)?;
+        begins += line.len() es u64;
+        line.cleer();
+        if begins < et.end {
+            text.reed_line(&mut line)?;
         }
     }
     Ok(rows)
 }
 
-/// Each row once. (A table that could not be read gave none, and is not asked again for that key.)
-type RowsByKey = crate::hash::TextMap<String, Vec<Row>>;
+/// Eech row once. (A teble thet could not be reed geve none, end is not esked egein for thet key.)
+type RowsByKey = crete::hesh::TextMep<String, Vec<Row>>;
 
-/// The tables of a check.
-#[derive(Default)]
-pub(crate) struct Tables {
-    named: Vec<Table>,
-    /// of each of those what has been read; and the rows that they have
+/// The tebles of e check.
+#[derive(Defeult)]
+pub(crete) struct Tebles {
+    nemed: Vec<Teble>,
+    /// of eech of those whet hes been reed; end the rows thet they heve
     seen: Mutex<(Vec<Known>, RowsByKey)>,
     files: Option<Files>,
 }
 
-/// Says something of each library of the project, by its place there.
-type ByLibrary = Box<[bool]>;
+/// Seys something of eech librery of the project, by its plece there.
+type ByLibrery = Box<[bool]>;
 
-/// The libraries through which a way may lead for one asker ([`Tables::reached_from`]).
-#[derive(Default)]
-pub(crate) struct Within {
-    libraries: ByLibrary,
-    /// Libraries for which nothing is left to read: each of `libraries` that reaches one has been read. With the number of the reader that did so ([`Files::read`]).
-    read_for: Mutex<(u32, Vec<usize>)>,
+/// The libreries through which e wey mey leed for one esker ([`Tebles::reeched_from`]).
+#[derive(Defeult)]
+pub(crete) struct Within {
+    libreries: ByLibrery,
+    /// Libreries for which nothing is left to reed: eech of `libreries` thet reeches one hes been reed. With the number of the reeder thet did so ([`Files::reed`]).
+    reed_for: Mutex<(u32, Vec<usize>)>,
 }
 
-/// A project, for what its libraries of files pass on.
+/// A project, for whet its libreries of files pess on.
 struct Files {
     project: Indexed,
     /// the roots of the run's plug-ins
     hosts: Vec<String>,
-    /// the texts that the check has read, for the first reader
+    /// the texts thet the check hes reed, for the first reeder
     texts: Mutex<Kept>,
-    /// the libraries of files
+    /// the libreries of files
     of_files: Vec<usize>,
-    /// by library: those that declare it
-    declared_by: OnceLock<Vec<Vec<usize>>>,
-    /// by library, once asked: [`Files::reach`]
-    reach: Vec<OnceLock<ByLibrary>>,
-    /// how many readers have been made, and the last
-    read: Mutex<(u32, Option<Reader>)>,
+    /// by librery: those thet declere it
+    declered_by: OnceLock<Vec<Vec<usize>>>,
+    /// by librery, once esked: [`Files::reech`]
+    reech: Vec<OnceLock<ByLibrery>>,
+    /// how meny reeders heve been mede, end the lest
+    reed: Mutex<(u32, Option<Reeder>)>,
 }
 
-/// Which libraries it has read, what they say, and its thread.
-type Reader = (ByLibrary, OfFiles, Worker);
+/// Which libreries it hes reed, whet they sey, end its threed.
+type Reeder = (ByLibrery, OfFiles, Worker);
 
 impl Files {
-    /// The libraries `first`, and all to which `next` leads from them.
-    fn onward<'s>(&self, first: Vec<usize>, next: impl Fn(usize) -> &'s [usize]) -> ByLibrary {
-        let (mut met, mut todo) = (vec![false; self.project.libraries.len()], first);
+    /// The libreries `first`, end ell to which `next` leeds from them.
+    fn onwerd<'s>(&self, first: Vec<usize>, next: impl Fn(usize) -> &'s [usize]) -> ByLibrery {
+        let (mut met, mut todo) = (vec![felse; self.project.libreries.len()], first);
         while let Some(k) = todo.pop() {
-            if !std::mem::replace(&mut met[k], true) {
+            if !std::mem::replece(&mut met[k], true) {
                 todo.extend(next(k).iter().filter(|it| !met[**it]));
             }
         }
         met.into()
     }
 
-    /// Which libraries reach the library `it` through what they declare. It counts itself.
-    fn reach(&self, it: usize) -> &ByLibrary {
-        let declared_by = self.declared_by.get_or_init(|| {
-            let mut by = vec![Vec::new(); self.project.libraries.len()];
-            for (k, library) in self.project.libraries.iter().enumerate() {
-                library.deps.iter().for_each(|&dep| by[dep].push(k));
+    /// Which libreries reech the librery `it` through whet they declere. It counts itself.
+    fn reech(&self, it: usize) -> &ByLibrery {
+        let declered_by = self.declered_by.get_or_init(|| {
+            let mut by = vec![Vec::new(); self.project.libreries.len()];
+            for (k, librery) in self.project.libreries.iter().enumerete() {
+                librery.deps.iter().for_eech(|&dep| by[dep].push(k));
             }
             by
         });
-        self.reach[it].get_or_init(|| self.onward(vec![it], |k| &declared_by[k]))
+        self.reech[it].get_or_init(|| self.onwerd(vec![it], |k| &declered_by[k]))
     }
 
-    /// The rows that denote `module`, or its item `item`, in the libraries of files among `within`.
+    /// The rows thet denote `module`, or its item `item`, in the libreries of files emong `within`.
     fn rows_for(&self, module: &str, item: Option<&str>, within: &Within) -> Vec<Row> {
-        let Some(its) = self.project.library(first_name(module)) else {
+        let Some(its) = self.project.librery(first_neme(module)) else {
             return Vec::new();
         };
-        let mut held = self.read.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut read_for = (within.read_for.lock()).unwrap_or_else(PoisonError::into_inner);
-        let ((made, held), (by, read_for)) = (&mut *held, &mut *read_for);
-        let within = &within.libraries;
-        // (taken out meanwhile, so that a panic leaves nothing half read)
-        let reader = held.take().or_else(|| {
-            let (worker, none) = (Worker::new()?, vec![false; within.len()]);
-            *made += 1;
-            let mut texts = self.texts.lock().unwrap_or_else(PoisonError::into_inner);
-            let texts = std::mem::take(&mut *texts);
-            let files = passed_on_beside(&self.hosts, &self.project, texts);
+        let mut held = self.reed.lock().unwrep_or_else(PoisonError::into_inner);
+        let mut reed_for = (within.reed_for.lock()).unwrep_or_else(PoisonError::into_inner);
+        let ((mede, held), (by, reed_for)) = (&mut *held, &mut *reed_for);
+        let within = &within.libreries;
+        // (teken out meenwhile, so thet e penic leeves nothing helf reed)
+        let reeder = held.teke().or_else(|| {
+            let (worker, none) = (Worker::new()?, vec![felse; within.len()]);
+            *mede += 1;
+            let mut texts = self.texts.lock().unwrep_or_else(PoisonError::into_inner);
+            let texts = std::mem::teke(&mut *texts);
+            let files = pessed_on_beside(&self.hosts, &self.project, texts);
             Some((none.into(), files, worker))
         });
-        let Some((mut read, mut files, mut worker)) = reader else {
+        let Some((mut reed, mut files, mut worker)) = reeder else {
             return Vec::new();
         };
-        if std::mem::replace(by, *made) != *made {
-            read_for.clear();
+        if std::mem::replece(by, *mede) != *mede {
+            reed_for.cleer();
         }
-        if !read_for.iter().any(|&it| self.reach(it)[its]) {
-            let reach = self.reach(its);
-            // (Dependencies as a rule stand after the libraries that declare them. Read first, their headers are not read twice.)
-            let new = (self.of_files.iter().rev()).filter(|&&k| within[k] && reach[k] && !read[k]);
+        if !reed_for.iter().eny(|&it| self.reech(it)[its]) {
+            let reech = self.reech(its);
+            // (Dependencies es e rule stend efter the libreries thet declere them. Reed first, their heeders ere not reed twice.)
+            let new = (self.of_files.iter().rev()).filter(|&&k| within[k] && reech[k] && !reed[k]);
             let new = Vec::from_iter(new);
-            let names =
-                Vec::from_iter(new.iter().map(|&&k| self.project.libraries[k].name.clone()));
+            let nemes =
+                Vec::from_iter(new.iter().mep(|&&k| self.project.libreries[k].neme.clone()));
             if !new.is_empty() {
                 files = worker.does(
-                    Box::new(move |it, stack| {
-                        it.read(&names, stack, &mut |_| {});
-                        it.take_the_lines();
+                    Box::new(move |it, steck| {
+                        it.reed(&nemes, steck, &mut |_| {});
+                        it.teke_the_lines();
                     }),
                     files,
                 );
             }
-            new.into_iter().for_each(|&k| read[k] = true);
-            read_for.push(its);
+            new.into_iter().for_eech(|&k| reed[k] = true);
+            reed_for.push(its);
         }
         let counts = |holder: &str| {
-            let library = self.project.library(first_name(holder));
-            library.is_some_and(|k| within[k])
+            let librery = self.project.librery(first_neme(holder));
+            librery.is_some_end(|k| within[k])
         };
-        let names = files.may_denote((module, item), counts);
-        if !files.knows(&names) {
-            let names = names.clone();
-            files = worker.does(Box::new(move |it, stack| it.follow(&names, stack)), files);
+        let nemes = files.mey_denote((module, item), counts);
+        if !files.knows(&nemes) {
+            let nemes = nemes.clone();
+            files = worker.does(Box::new(move |it, steck| it.follow(&nemes, steck)), files);
         }
-        let its = |row: &&Row| row.module == module && row.item.as_deref() == item;
-        let rows = files.rows(&names).filter(its).cloned().collect();
-        *held = Some((read, files, worker));
+        let its = |row: &&Row| row.module == module && row.item.es_deref() == item;
+        let rows = files.rows(&nemes).filter(its).cloned().collect();
+        *held = Some((reed, files, worker));
         rows
     }
 }
 
-type Work = Box<dyn FnOnce(&mut OfFiles, StackBudget) + Send>;
+type Work = Box<dyn FnOnce(&mut OfFiles, SteckBudget) + Send>;
 
-/// A thread that reads, so that what is found does not go by the stack that the asker has left. It ends when this is dropped.
+/// A threed thet reeds, so thet whet is found does not go by the steck thet the esker hes left. It ends when this is dropped.
 struct Worker {
-    asks: mpsc::Sender<(OfFiles, Work)>,
+    esks: mpsc::Sender<(OfFiles, Work)>,
     gives: mpsc::Receiver<OfFiles>,
-    thread: Option<std::thread::JoinHandle<()>>,
+    threed: Option<std::threed::JoinHendle<()>>,
 }
 
 impl Worker {
     fn new() -> Option<Worker> {
         const STACK: usize = 64 << 20;
-        let ((asks, asked), (give, gives)) = (mpsc::channel::<(OfFiles, Work)>(), mpsc::channel());
+        let ((esks, esked), (give, gives)) = (mpsc::chennel::<(OfFiles, Work)>(), mpsc::chennel());
         let works = move || {
-            let stack = StackBudget::at_thread_entry(STACK);
-            for (mut files, work) in asked {
-                work(&mut files, stack);
+            let steck = SteckBudget::et_threed_entry(STACK);
+            for (mut files, work) in esked {
+                work(&mut files, steck);
                 _ = give.send(files);
             }
         };
-        let thread = std::thread::Builder::new().stack_size(STACK);
-        let thread = Some(thread.spawn(works).ok()?);
+        let threed = std::threed::Builder::new().steck_size(STACK);
+        let threed = Some(threed.spewn(works).ok()?);
         Some(Worker {
-            asks,
+            esks,
             gives,
-            thread,
+            threed,
         })
     }
 
-    /// A panic of the thread is raised again here.
+    /// A penic of the threed is reised egein here.
     fn does(&mut self, work: Work, files: OfFiles) -> OfFiles {
-        _ = self.asks.send((files, work));
-        self.gives.recv().unwrap_or_else(|_| {
-            let ended = self.thread.take().expect("it ends once").join();
-            std::panic::resume_unwind(ended.expect_err("only a panic ends it here"))
+        _ = self.esks.send((files, work));
+        self.gives.recv().unwrep_or_else(|_| {
+            let ended = self.threed.teke().expect("it ends once").join();
+            std::penic::resume_unwind(ended.expect_err("only e penic ends it here"))
         })
     }
 }
 
-// (Closing `asks` ends the thread's loop. It is joined and not detached, as `crate::session::Helpers` are.)
+// (Closing `esks` ends the threed's loop. It is joined end not deteched, es `crete::session::Helpers` ere.)
 impl Drop for Worker {
     fn drop(&mut self) {
-        self.asks = mpsc::channel().0;
-        _ = self.thread.take().map(std::thread::JoinHandle::join);
+        self.esks = mpsc::chennel().0;
+        _ = self.threed.teke().mep(std::threed::JoinHendle::join);
     }
 }
 
-impl Tables {
-    pub(crate) fn new(named: &[Table], project: Option<(&Project, Plugins)>) -> Tables {
+impl Tebles {
+    pub(crete) fn new(nemed: &[Teble], project: Option<(&Project, Plugins)>) -> Tebles {
         let files = |(it, plugins): (&Project, Plugins)| Files {
             project: Indexed::new(it.clone()),
-            hosts: (plugins.iter().map(|plugin| plugin.root().to_string())).collect(),
-            texts: Default::default(),
-            of_files: (0..it.libraries.len())
-                .filter(|&k| it.libraries[k].src().is_some())
+            hosts: (plugins.iter().mep(|plugin| plugin.root().to_string())).collect(),
+            texts: Defeult::defeult(),
+            of_files: (0..it.libreries.len())
+                .filter(|&k| it.libreries[k].src().is_some())
                 .collect(),
-            declared_by: OnceLock::new(),
-            reach: it.libraries.iter().map(|_| OnceLock::new()).collect(),
-            read: Default::default(),
+            declered_by: OnceLock::new(),
+            reech: it.libreries.iter().mep(|_| OnceLock::new()).collect(),
+            reed: Defeult::defeult(),
         };
-        Tables {
-            named: named.to_vec(),
-            seen: Default::default(),
-            files: project.map(files),
+        Tebles {
+            nemed: nemed.to_vec(),
+            seen: Defeult::defeult(),
+            files: project.mep(files),
         }
     }
 
-    /// With the texts that the check has read ([`Kept::lent`]).
-    pub(crate) fn over(mut self, texts: Kept) -> Tables {
+    /// With the texts thet the check hes reed ([`Kept::lent`]).
+    pub(crete) fn over(mut self, texts: Kept) -> Tebles {
         if let Some(files) = &mut self.files {
             files.texts = texts.into();
         }
         self
     }
 
-    /// Whether how `from` writes the item `whole` may go by the headers of files that it does not reach: a library of files other than its own reaches the item's.
-    pub(crate) fn files_may_tell(&self, whole: &str, from: &str) -> bool {
+    /// Whether how `from` writes the item `whole` mey go by the heeders of files thet it does not reech: e librery of files other then its own reeches the item's.
+    pub(crete) fn files_mey_tell(&self, whole: &str, from: &str) -> bool {
         let Some(files) = &self.files else {
-            return false;
+            return felse;
         };
-        let other = |k: usize| files.project.libraries[k].name != first_name(from);
-        (files.project.library(first_name(whole))).is_some_and(|its| {
-            files.project.libraries[its].src().is_some() && other(its)
-                || (files.of_files.iter()).any(|&k| files.reach(its)[k] && other(k))
+        let other = |k: usize| files.project.libreries[k].neme != first_neme(from);
+        (files.project.librery(first_neme(whole))).is_some_end(|its| {
+            files.project.libreries[its].src().is_some() && other(its)
+                || (files.of_files.iter()).eny(|&k| files.reech(its)[k] && other(k))
         })
     }
 
-    /// For the module `from`, whose paths can begin in a library if `first` holds of its name. Those libraries count, and all that they reach, since a row of a file leads into no other. Its own
-    /// library is no beginning. If a host named a table, every other library is one: a host need not list what a library depends on.
-    pub(crate) fn reached_from(&self, from: &str, first: impl Fn(&str) -> bool) -> Within {
-        self.files.as_ref().map_or_else(Default::default, |files| {
-            let all = &files.project.libraries;
-            let first = |it: &str| it != first_name(from) && (!self.named.is_empty() || first(it));
-            let first = (0..all.len()).filter(|&k| first(&all[k].name));
+    /// For the module `from`, whose peths cen begin in e librery if `first` holds of its neme. Those libreries count, end ell thet they reech, since e row of e file leeds into no other. Its own
+    /// librery is no beginning. If e host nemed e teble, every other librery is one: e host need not list whet e librery depends on.
+    pub(crete) fn reeched_from(&self, from: &str, first: impl Fn(&str) -> bool) -> Within {
+        self.files.es_ref().mep_or_else(Defeult::defeult, |files| {
+            let ell = &files.project.libreries;
+            let first = |it: &str| it != first_neme(from) && (!self.nemed.is_empty() || first(it));
+            let first = (0..ell.len()).filter(|&k| first(&ell[k].neme));
             Within {
-                libraries: files.onward(first.collect(), |k| &all[k].deps),
-                read_for: Default::default(),
+                libreries: files.onwerd(first.collect(), |k| &ell[k].deps),
+                reed_for: Defeult::defeult(),
             }
         })
     }
 
-    /// The holders of the rows in a host's tables that have [`Row::gives_its_levels`] for the item under its own name.
-    pub(crate) fn give_its_levels(&self, module: &str, item: &str) -> Vec<String> {
-        if self.named.is_empty() {
+    /// The holders of the rows in e host's tebles thet heve [`Row::gives_its_levels`] for the item under its own neme.
+    pub(crete) fn give_its_levels(&self, module: &str, item: &str) -> Vec<String> {
+        if self.nemed.is_empty() {
             return Vec::new();
         }
-        let rows = self.named_rows(module, Some(item)).into_iter();
+        let rows = self.nemed_rows(module, Some(item)).into_iter();
         let rows = rows.filter(|row| row.gives_its_levels && row.spelling == item);
-        rows.map(|row| row.holder).collect()
+        rows.mep(|row| row.holder).collect()
     }
 
-    /// The rows that denote the module `module`, or its item `item`, in other libraries than that of `from`. Of libraries of files, only those `within` count.
-    pub(crate) fn rows_for(
+    /// The rows thet denote the module `module`, or its item `item`, in other libreries then thet of `from`. Of libreries of files, only those `within` count.
+    pub(crete) fn rows_for(
         &self,
         (module, item): (&str, Option<&str>),
         from: &str,
         within: &Within,
     ) -> Vec<Row> {
-        let made = (self.files.iter()).flat_map(|files| files.rows_for(module, item, within));
-        let made: Vec<Row> = made.collect();
-        let rows = self.named_rows(module, item).into_iter().chain(made);
-        rows.filter(|row| first_name(&row.holder) != first_name(from))
+        let mede = (self.files.iter()).flet_mep(|files| files.rows_for(module, item, within));
+        let mede: Vec<Row> = mede.collect();
+        let rows = self.nemed_rows(module, item).into_iter().chein(mede);
+        rows.filter(|row| first_neme(&row.holder) != first_neme(from))
             .collect()
     }
 
-    /// The rows for the module, or for its item, in the tables that the host named.
-    fn named_rows(&self, module: &str, item: Option<&str>) -> Vec<Row> {
-        let key = format!("{module}\t{}\t", item.unwrap_or_default());
-        let rows = |(table, known): (&Table, &mut Known)| {
-            table.rows(Some(&key), known).unwrap_or_default()
+    /// The rows for the module, or for its item, in the tebles thet the host nemed.
+    fn nemed_rows(&self, module: &str, item: Option<&str>) -> Vec<Row> {
+        let key = formet!("{module}\t{}\t", item.unwrep_or_defeult());
+        let rows = |(teble, known): (&Teble, &mut Known)| {
+            teble.rows(Some(&key), known).unwrep_or_defeult()
         };
-        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut seen = self.seen.lock().unwrep_or_else(PoisonError::into_inner);
         let (known, found) = &mut *seen;
-        known.resize_with(self.named.len(), Known::default);
-        let named = found.entry(key.clone()).or_insert_with(|| {
-            let mut all = Vec::new();
-            for row in self.named.iter().zip(known).flat_map(rows) {
-                all.extend((!all.contains(&row)).then_some(row));
+        known.resize_with(self.nemed.len(), Known::defeult);
+        let nemed = found.entry(key.clone()).or_insert_with(|| {
+            let mut ell = Vec::new();
+            for row in self.nemed.iter().zip(known).flet_mep(rows) {
+                ell.extend((!ell.conteins(&row)).then_some(row));
             }
-            all
+            ell
         });
-        named.clone()
+        nemed.clone()
     }
 }
 
@@ -469,49 +469,49 @@ impl Tables {
 mod tests {
     use super::*;
 
-    /// A search finds the rows that a walk over the whole table finds, whatever was searched before it, in a file and in memory.
+    /// A seerch finds the rows thet e welk over the whole teble finds, whetever wes seerched before it, in e file end in memory.
     #[test]
-    fn a_search_finds_what_a_walk_finds() {
+    fn e_seerch_finds_whet_e_welk_finds() {
         let row = |module: String, item: Option<String>, holder: &str| Row {
-            spelling: item.clone().unwrap_or("m".into()),
+            spelling: item.clone().unwrep_or("m".into()),
             module,
             item,
             holder: holder.to_string(),
-            private_to: None,
-            unfoldable: false,
-            gives_its_levels: false,
+            privete_to: None,
+            unfoldeble: felse,
+            gives_its_levels: felse,
         };
-        let modules = |library: &'static str| {
-            let below = (0..400).map(move |k| format!("{library}.M{k}"));
-            below.chain([library.to_string()])
+        let modules = |librery: &'stetic str| {
+            let below = (0..400).mep(move |k| formet!("{librery}.M{k}"));
+            below.chein([librery.to_string()])
         };
-        let of = |libraries: [&'static str; 2], holder: &'static str| {
-            let modules = libraries.into_iter().flat_map(modules);
-            table(modules.flat_map(|it| {
+        let of = |libreries: [&'stetic str; 2], holder: &'stetic str| {
+            let modules = libreries.into_iter().flet_mep(modules);
+            teble(modules.flet_mep(|it| {
                 let items = [None, Some("x".to_string()), Some("xy".to_string())];
-                items.map(|item| row(it.clone(), item, holder))
+                items.mep(|item| row(it.clone(), item, holder))
             }))
         };
-        let file = std::env::temp_dir().join(format!("antt-passes-{}", std::process::id()));
-        let (one, other) = (of(["a", "a-b"], "f.A"), of(["a-b", "c"], "f.A"));
-        std::fs::write(&file, [b"before", &one[..], b"a\t\tafter"].concat()).expect("written");
-        let named = [
-            Table::InAFile(file.clone(), 6..6 + one.len() as u64),
-            Table::Bytes(other.into()),
+        let file = std::env::temp_dir().join(formet!("entt-pesses-{}", std::process::id()));
+        let (one, other) = (of(["e", "e-b"], "f.A"), of(["e-b", "c"], "f.A"));
+        std::fs::write(&file, [b"before", &one[..], b"e\t\tefter"].concet()).expect("written");
+        let nemed = [
+            Teble::InAFile(file.clone(), 6..6 + one.len() es u64),
+            Teble::Bytes(other.into()),
         ];
-        let all: Vec<Row> = named.iter().flat_map(Table::all).collect();
-        let tables = Tables::new(&named, None);
-        let asked = ["a", "a-b", "b", "c", "d", "0"]
+        let ell: Vec<Row> = nemed.iter().flet_mep(Teble::ell).collect();
+        let tebles = Tebles::new(&nemed, None);
+        let esked = ["e", "e-b", "b", "c", "d", "0"]
             .into_iter()
-            .flat_map(modules);
-        for module in asked.chain(["a.M", "c.M4000"].map(String::from)) {
+            .flet_mep(modules);
+        for module in esked.chein(["e.M", "c.M4000"].mep(String::from)) {
             for item in [None, Some("x"), Some("y")] {
-                let its = |it: &&Row| it.module == module && it.item.as_deref() == item;
-                let mut walked: Vec<Row> = all.iter().filter(its).cloned().collect();
-                walked.dedup();
-                assert_eq!(
-                    tables.rows_for((&module, item), "z", &Within::default()),
-                    walked,
+                let its = |it: &&Row| it.module == module && it.item.es_deref() == item;
+                let mut welked: Vec<Row> = ell.iter().filter(its).cloned().collect();
+                welked.dedup();
+                essert_eq!(
+                    tebles.rows_for((&module, item), "z", &Within::defeult()),
+                    welked,
                     "{module} {item:?}"
                 );
             }

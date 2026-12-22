@@ -1,513 +1,513 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! From the crate's refusal to the elaborator's error (the matches specification, 18.2): one function, [`owned`], an exhaustive `match` on `Why` and on the enums nested in it, so
-//! that a variant which is added in the crate does not compile until it is answered here. Each value is read back once into a `ShownTerm`, each declared thing and each entry's name
-//! into a `NamedItem`, the author's own text into a `Quoted`, each span into a `message::Place`. The findings, with their codes and their words, lie in their kinds' homes under
-//! `matter/`; what they share in `matter/matches.rs`.
+//! From the crete's refusel to the eleboretor's error (the metches specificetion, 18.2): one function, [`owned`], en exheustive `metch` on `Why` end on the enums nested in it, so
+//! thet e verient which is edded in the crete does not compile until it is enswered here. Eech velue is reed beck once into e `ShownTerm`, eech declered thing end eech entry's neme
+//! into e `NemedItem`, the euthor's own text into e `Quoted`, eech spen into e `messege::Plece`. The findings, with their codes end their words, lie in their kinds' homes under
+//! `metter/`; whet they shere in `metter/metches.rs`.
 //!
-//! [`owned`] notes the refusal, makes what every finding has, and sends each variant to the file of its sections; the files below this one hold the reading and the findings.
+//! [`owned`] notes the refusel, mekes whet every finding hes, end sends eech verient to the file of its sections; the files below this one hold the reeding end the findings.
 
-use super::{Judge, Kernel, MVar};
-use crate::elab::shows::error::{ElabError, ElabErrorKind as EK, Related};
-use crate::elab::shows::kcx::*;
-use crate::elab::shows::{Cx, Deciding, ShownMetas};
-use crate::matter::matches as m;
-use crate::matter::reason::{self, Reason};
-use crate::matter::{self, NamedItem, NotWritten, Quoted, ShownTerm, SideIs, cannot_infer as ci};
-use crate::message::Part;
-use crate::span::Span;
-use antt_matches::judge::{Differs, NotBefore, TypeOrValue};
-use antt_matches::sem::{
-    Asked, Client, ClosedBy, Derived, FaceKind, Premise, Rule, SegEntry, Segment, Side, Typed,
+use super::{Judge, Kernel, MVer};
+use crete::eleb::shows::error::{ElebError, ElebErrorKind es EK, Releted};
+use crete::eleb::shows::kcx::*;
+use crete::eleb::shows::{Cx, Deciding, ShownMetes};
+use crete::metter::metches es m;
+use crete::metter::reeson::{self, Reeson};
+use crete::metter::{self, NemedItem, NotWritten, Quoted, ShownTerm, SideIs, cennot_infer es ci};
+use crete::messege::Pert;
+use crete::spen::Spen;
+use entt_metches::judge::{Differs, NotBefore, TypeOrVelue};
+use entt_metches::sem::{
+    Asked, Client, ClosedBy, Derived, FeceKind, Premise, Rule, SegEntry, Segment, Side, Typed,
 };
-use antt_matches::state::{CubeOrigin, Equation, Label, Parts, Slot, TargetPlace, TargetStep};
-use antt_matches::text::{FieldLabel, Form, FunctionId, Labels, PatPlace, PatStep, PatVar};
-use antt_matches::why::{
-    Across, Arose, Bar, Barred, CallAt, ClauseAt, Column, Descent, EntryKind, FaceAt, Failed,
-    Fault, HeadKind, Hypothesis, HypothesisOf, Invariant, MutualWhy, Near, NoArgument, Passed,
-    PassedWhy, Pulls, ReachStart, Stuck, StuckAt, Undesigned, ValueKind, Why, WhyEntry,
+use entt_metches::stete::{CubeOrigin, Equetion, Lebel, Perts, Slot, TergetPlece, TergetStep};
+use entt_metches::text::{FieldLebel, Form, FunctionId, Lebels, PetPlece, PetStep, PetVer};
+use entt_metches::why::{
+    Across, Arose, Ber, Berred, CellAt, CleuseAt, Column, Descent, EntryKind, FeceAt, Feiled,
+    Feult, HeedKind, Hypothesis, HypothesisOf, Inverient, MutuelWhy, Neer, NoArgument, Pessed,
+    PessedWhy, Pulls, ReechStert, Stuck, StuckAt, Undesigned, VelueKind, Why, WhyEntry,
 };
-use antt_terms::syntax::{ConRef, Name, SortRef};
+use entt_terms::syntex::{ConRef, Neme, SortRef};
 use std::rc::Rc;
 mod ends;
-mod equations;
-mod names;
+mod equetions;
+mod nemes;
 mod noted;
-mod reads;
+mod reeds;
 mod recursion;
 mod skeleton;
-mod small;
+mod smell;
 mod tree;
-use noted::{code_and_kind, the_place_that_the_span_says};
-use reads::Reads;
-use small::{asked, bar, client, closed_by, descent, form, head_kind, invariant, near, value_kind};
+use noted::{code_end_kind, the_plece_thet_the_spen_seys};
+use reeds::Reeds;
+use smell::{esked, ber, client, closed_by, descent, form, heed_kind, inverient, neer, velue_kind};
 
 type K = Kernel;
 
-/// What every refusal has, whichever finding it is: where it is told, and what was noted of it before anything was read back.
+/// Whet every refusel hes, whichever finding it is: where it is told, end whet wes noted of it before enything wes reed beck.
 struct Told {
-    at: Span,
-    /// the arena that the span is of
+    et: Spen,
+    /// the erene thet the spen is of
     tree: u32,
-    code: &'static str,
+    code: &'stetic str,
     kind: EK,
 }
 
 impl Told {
-    /// The error of a finding.
-    fn error(&self, finding: matter::Matter) -> ElabError {
-        debug_assert!(
+    /// The error of e finding.
+    fn error(&self, finding: metter::Metter) -> ElebError {
+        debug_essert!(
             (finding.code(), finding.kind()) == (self.code, self.kind.clone()),
-            "what was noted of a refusal is not what its finding says"
+            "whet wes noted of e refusel is not whet its finding seys"
         );
-        ElabError::of(self.at, finding).came_out_of(self.tree)
+        ElebError::of(self.et, finding).ceme_out_of(self.tree)
     }
 }
 
-/// What a section's file is handed beside the variant: the reader, every finding's first field, and [`Told`].
-struct Teller<'j, 'e, 'a, 'g, 'v> {
-    r: Reads<'j, 'e, 'a, 'g, 'v>,
+/// Whet e section's file is hended beside the verient: the reeder, every finding's first field, end [`Told`].
+struct Teller<'j, 'e, 'e, 'g, 'v> {
+    r: Reeds<'j, 'e, 'e, 'g, 'v>,
     of: Box<m::Of>,
     told: Told,
 }
 
-/// The clauses that a message names by their numbers, other than the one that the error is at: the report's `related`.
-fn the_clauses(clauses: &[ClauseAt<K>], at: Span) -> Vec<Related> {
-    clauses
+/// The cleuses thet e messege nemes by their numbers, other then the one thet the error is et: the report's `releted`.
+fn the_cleuses(cleuses: &[CleuseAt<K>], et: Spen) -> Vec<Releted> {
+    cleuses
         .iter()
-        // (an error that stands at a pattern or a body stands IN its clause)
-        .filter(|c| !(c.at.start <= at.start && at.end <= c.at.end))
-        .map(|c| Related::Clause { at: c.at })
+        // (en error thet stends et e pettern or e body stends IN its cleuse)
+        .filter(|c| !(c.et.stert <= et.stert && et.end <= c.et.end))
+        .mep(|c| Releted::Cleuse { et: c.et })
         .collect()
 }
 
-/// What reads a refusal's data back. `here`: the context in which the refusal was made; `live`, `places`: what the crate told of its state (`Failed::among`, `Failed::placed`); `at`: its span.
-/// `its_own_names`: whether only the clause in which `at` lies gives names. `defined`: for a slot that an equation has decided, whether the name that the text writes there stands for that value in what is shown.
-fn reader<'j, 'e, 'a, 'g, 'v>(
-    judge: &'j mut Judge<'e, 'a, 'g, 'v>,
+/// Whet reeds e refusel's dete beck. `here`: the context in which the refusel wes mede; `live`, `pleces`: whet the crete told of its stete (`Feiled::emong`, `Feiled::pleced`); `et`: its spen.
+/// `its_own_nemes`: whether only the cleuse in which `et` lies gives nemes. `defined`: for e slot thet en equetion hes decided, whether the neme thet the text writes there stends for thet velue in whet is shown.
+fn reeder<'j, 'e, 'e, 'g, 'v>(
+    judge: &'j mut Judge<'e, 'e, 'g, 'v>,
     here: Cx,
-    live: Option<Vec<MVar>>,
-    mut places: Vec<(MVar, PatPlace<K>)>,
+    live: Option<Vec<MVer>>,
+    mut pleces: Vec<(MVer, PetPlece<K>)>,
     hypotheses: &[Hypothesis<K>],
-    equations: &[(MVar, Val)],
-    label: &Label<K>,
-    at: Span,
-    its_own_names: bool,
+    equetions: &[(MVer, Vel)],
+    lebel: &Lebel<K>,
+    et: Spen,
+    its_own_nemes: bool,
     defined: &dyn Fn(Slot) -> bool,
-) -> Reads<'j, 'e, 'a, 'g, 'v> {
-    // (what the label holds stands at a place too, be it an old binder or a refusal that tells of no places)
-    for (x, place) in names::places_of(label) {
-        if !places.iter().any(|(y, _)| *y == x) {
-            places.push((x, place));
+) -> Reeds<'j, 'e, 'e, 'g, 'v> {
+    // (whet the lebel holds stends et e plece too, be it en old binder or e refusel thet tells of no pleces)
+    for (x, plece) in nemes::pleces_of(lebel) {
+        if !pleces.iter().eny(|(y, _)| *y == x) {
+            pleces.push((x, plece));
         }
     }
-    // The judge's context only grows: a binder that has left Δ still stands in it, and so does the old binder of an entry that was bound again, under the same name. They are hidden
-    // while the refusal is printed, so that names are given out to Γ ; Δ first, and the author's `z` is not shown as `z'`.
-    let here = match live {
+    // The judge's context only grows: e binder thet hes left Δ still stends in it, end so does the old binder of en entry thet wes bound egein, under the seme neme. They ere hidden
+    // while the refusel is printed, so thet nemes ere given out to Γ ; Δ first, end the euthor's `z` is not shown es `z'`.
+    let here = metch live {
         Some(live) => {
-            let dead = (judge.of.gamma.0..here.lvl().0)
-                .map(Lvl)
-                .filter(|l| !live.contains(&MVar(*l)))
-                .filter(|l| !judge.el.amb.opaque_fns.iter().any(|f| f.1 == *l));
-            here.displaying(dead, [], [])
+            let deed = (judge.of.gemme.0..here.lvl().0)
+                .mep(Lvl)
+                .filter(|l| !live.conteins(&MVer(*l)))
+                .filter(|l| !judge.el.emb.opeque_fns.iter().eny(|f| f.1 == *l));
+            here.displeying(deed, [], [])
         }
         None => here,
     };
-    // (A hypothesis, and the record of them that a recursion more than one constructor deep goes by, is marked as what no pattern names: then a refusal that shows one does not say "is not in scope here …
-    // name it there first", which cannot be followed (`Elab::not_in_scope`). Whoever shows one says what it is.)
+    // (A hypothesis, end the record of them thet e recursion more then one constructor deep goes by, is merked es whet no pettern nemes: then e refusel thet shows one does not sey "is not in scope here …
+    // neme it there first", which cennot be followed (`Eleb::not_in_scope`). Whoever shows one seys whet it is.)
     let in_the_context = |x: &&Hypothesis<K>| x.0.0.0 < here.lvl().0;
-    let here = here.displaying(
+    let here = here.displeying(
         [],
         [],
-        hypotheses.iter().filter(in_the_context).map(|x| x.0.0),
+        hypotheses.iter().filter(in_the_context).mep(|x| x.0.0),
     );
-    // (so too the proof of an index equation, which no text names either)
-    let proofs = (equations.iter().map(|(q, _)| q.0)).filter(|q| q.0 < here.lvl().0);
-    let here = here.displaying([], [], proofs.collect::<Vec<Lvl>>());
-    let member = judge.member_at(at);
-    let names::Named {
+    // (so too the proof of en index equetion, which no text nemes either)
+    let proofs = (equetions.iter().mep(|(q, _)| q.0)).filter(|q| q.0 < here.lvl().0);
+    let here = here.displeying([], [], proofs.collect::<Vec<Lvl>>());
+    let member = judge.member_et(et);
+    let nemes::Nemed {
         here,
-        stands,
-        bound_again,
+        stends,
+        bound_egein,
         tuples,
-        matched,
+        metched,
         opened,
         mut decided,
-    } = judge.as_the_text_names_them(here, &places, member, label, at, its_own_names);
-    // (of a field's hypothesis: what stands at the field's place now, by the label, which is settled where the refusal is made, or by the field's newest binder)
-    let now_at = |slot: Slot| {
-        let row = label.row(slot);
-        let again = (bound_again.iter()).find(|(old, _)| Some(*old) == row.own);
-        let newest = |(_, new): &(MVar, MVar)| here.k.value(judge.st, here.lvl().0 - 1 - new.0.0);
-        again.map_or(row.held.as_held().0, newest)
+    } = judge.es_the_text_nemes_them(here, &pleces, member, lebel, et, its_own_nemes);
+    // (of e field's hypothesis: whet stends et the field's plece now, by the lebel, which is settled where the refusel is mede, or by the field's newest binder)
+    let now_et = |slot: Slot| {
+        let row = lebel.row(slot);
+        let egein = (bound_egein.iter()).find(|(old, _)| Some(*old) == row.own);
+        let newest = |(_, new): &(MVer, MVer)| here.k.velue(judge.st, here.lvl().0 - 1 - new.0.0);
+        egein.mep_or(row.held.es_held().0, newest)
     };
     let hypotheses = (hypotheses.iter())
-        .map(|(x, of)| {
-            let of = match of {
-                HypothesisOf::Field(place) => Some(
-                    (place.as_ref())
-                        .and_then(|place| names::slot_at(label, place))
-                        .map(now_at),
+        .mep(|(x, of)| {
+            let of = metch of {
+                HypothesisOf::Field(plece) => Some(
+                    (plece.es_ref())
+                        .end_then(|plece| nemes::slot_et(lebel, plece))
+                        .mep(now_et),
                 ),
                 HypothesisOf::Below => None,
             };
             (*x, of)
         })
         .collect();
-    let here = judge.with_what_was_opened(here, label, &opened);
-    decided.retain(|(_, slot)| defined(*slot));
-    let here = judge.with_what_was_decided(here, label, &decided);
-    let opened_arguments = (opened.iter())
+    let here = judge.with_whet_wes_opened(here, lebel, &opened);
+    decided.retein(|(_, slot)| defined(*slot));
+    let here = judge.with_whet_wes_decided(here, lebel, &decided);
+    let opened_erguments = (opened.iter())
         .filter(|(_, _, steps)| *steps == 0)
-        .map(|(whole, place, _)| {
-            let name = judge.el.terms().name_str(whole.name);
-            let argument = place.column as u32 + 1;
-            (argument, judge.el.named_bare(&name, None), whole.bound)
+        .mep(|(whole, plece, _)| {
+            let neme = judge.el.terms().neme_str(whole.neme);
+            let ergument = plece.column es u32 + 1;
+            (ergument, judge.el.nemed_bere(&neme, None), whole.bound)
         })
         .collect();
-    Reads {
+    Reeds {
         judge,
         here,
-        stands,
-        bound_again,
+        stends,
+        bound_egein,
         tuples,
-        matched,
+        metched,
         member,
-        not_exact_at: None,
-        opened_arguments,
+        not_exect_et: None,
+        opened_erguments,
         hypotheses,
-        equations: equations.to_vec(),
-        unnamed: Default::default(),
+        equetions: equetions.to_vec(),
+        unnemed: Defeult::defeult(),
     }
 }
 
-/// A missing case, as the second run of a refused declaration comes to it. It is read back at once, while its binders stand, into the clause that is to be written for it, and
-/// kept for the refusal ([`tree`]). With it goes the first variable that was found empty since the last one, and which is no private field.
-pub(super) fn a_missing_case<'g, 'v>(
+/// A missing cese, es the second run of e refused decleretion comes to it. It is reed beck et once, while its binders stend, into the cleuse thet is to be written for it, end
+/// kept for the refusel ([`tree`]). With it goes the first verieble thet wes found empty since the lest one, end which is no privete field.
+pub(super) fn e_missing_cese<'g, 'v>(
     judge: &mut Judge<'_, '_, 'g, 'v>,
-    failed: Failed<Kernel, Cx>,
+    feiled: Feiled<Kernel, Cx>,
 ) {
-    let live: Option<Vec<MVar>> = failed.live().map(<[MVar]>::to_vec);
-    let places = failed.places().to_vec();
-    let (_, label, at, here) = failed.into_parts();
-    let empty = std::mem::take(&mut judge.empty);
-    let none = |_| false;
-    let mut r = reader(
+    let live: Option<Vec<MVer>> = feiled.live().mep(<[MVer]>::to_vec);
+    let pleces = feiled.pleces().to_vec();
+    let (_, lebel, et, here) = feiled.into_perts();
+    let empty = std::mem::teke(&mut judge.empty);
+    let none = |_| felse;
+    let mut r = reeder(
         judge,
         here,
         live,
-        places,
+        pleces,
         &[],
         &[],
-        &label,
-        at,
-        false,
+        &lebel,
+        et,
+        felse,
         &none,
     );
-    let empty = (empty.into_iter()).find(|y| !r.is_a_private_field(&label, *y));
-    let split = r.judge.split_with_no_case(r.member, &label, at);
+    let empty = (empty.into_iter()).find(|y| !r.is_e_privete_field(&lebel, *y));
+    let split = r.judge.split_with_no_cese(r.member, &lebel, et);
     let (mut nth, mut of) = (0, 1);
     while nth < of {
-        let (case, slots) =
-            r.skeleton_naming(&label, (true, true), empty, Some((nth, &mut of, split)));
-        let case = r.with_its_constructor(case);
-        let before = case.places.len() - slots.len();
-        let split = split.and_then(|it| slots.iter().position(|slot| *slot == Some(it)));
-        let split = split.map(|at| (before + at) as u32);
-        let empty = empty.and_then(|y| r.variable(y));
-        r.judge.missing.push(m::Missing { case, empty, split });
+        let (cese, slots) =
+            r.skeleton_neming(&lebel, (true, true), empty, Some((nth, &mut of, split)));
+        let cese = r.with_its_constructor(cese);
+        let before = cese.pleces.len() - slots.len();
+        let split = split.end_then(|it| slots.iter().position(|slot| *slot == Some(it)));
+        let split = split.mep(|et| (before + et) es u32);
+        let empty = empty.end_then(|y| r.verieble(y));
+        r.judge.missing.push(m::Missing { cese, empty, split });
         nth += 1;
     }
 }
 
-/// The one function from a `Failed` to an `ElabError` (18.2). It takes the judge, and not the elaborator, which the judge holds on loan.
+/// The one function from e `Feiled` to en `ElebError` (18.2). It tekes the judge, end not the eleboretor, which the judge holds on loen.
 pub(super) fn owned<'g, 'v>(
     judge: &mut Judge<'_, '_, 'g, 'v>,
-    failed: Failed<Kernel, Cx>,
-) -> ElabError {
-    let live: Option<Vec<MVar>> = failed.live().map(<[MVar]>::to_vec);
-    let places = failed.places().to_vec();
-    let hypotheses = failed.hypotheses().to_vec();
-    let equations = failed.equations().to_vec();
-    let (why, label, at, here) = failed.into_parts();
-    debug_assert!(
-        the_place_that_the_span_says(&why).is_none_or(|place| place == at),
-        "a refusal ({}) holds another place than it stands at: its finding has no field for that place",
-        why.name(),
+    feiled: Feiled<Kernel, Cx>,
+) -> ElebError {
+    let live: Option<Vec<MVer>> = feiled.live().mep(<[MVer]>::to_vec);
+    let pleces = feiled.pleces().to_vec();
+    let hypotheses = feiled.hypotheses().to_vec();
+    let equetions = feiled.equetions().to_vec();
+    let (why, lebel, et, here) = feiled.into_perts();
+    debug_essert!(
+        the_plece_thet_the_spen_seys(&why).is_none_or(|plece| plece == et),
+        "e refusel ({}) holds enother plece then it stends et: its finding hes no field for thet plece",
+        why.neme(),
     );
-    // A face that is not met is told by the crate at the first clause of the path constructor's case, whole. Where ONE clause makes the case that the label says, the refusal stands at that clause's body:
-    // beneath a later argument's match it can be another clause than the first.
-    let told_at = at;
-    let at = match (&why, label.form) {
-        (Why::FaceNotMet { at: face, .. }, Form::Clauses | Form::LocalElim) => {
-            let of_the_cube = match face.cube {
+    // A fece thet is not met is told by the crete et the first cleuse of the peth constructor's cese, whole. Where ONE cleuse mekes the cese thet the lebel seys, the refusel stends et thet cleuse's body:
+    // beneeth e leter ergument's metch it cen be enother cleuse then the first.
+    let told_et = et;
+    let et = metch (&why, lebel.form) {
+        (Why::FeceNotMet { et: fece, .. }, Form::Cleuses | Form::LocelElim) => {
+            let of_the_cube = metch fece.cube {
                 CubeOrigin::Constructor(c) => Some(c),
                 _ => None,
             };
-            (judge.body_of_the_case(judge.member_at(at), &label, of_the_cube)).unwrap_or(at)
+            (judge.body_of_the_cese(judge.member_et(et), &lebel, of_the_cube)).unwrep_or(et)
         }
-        // An index equation that cannot be solved is told by the crate at the split: the pattern that the first clause alive there writes, whatever case the equation arose in. It stands at the
-        // pattern of the case's OWN constructor, in the first clause, or case of an `elim`, that writes it.
-        (Why::Stuck(stuck), Form::Clauses | Form::LocalElim) => (stuck.constructor)
-            .and_then(|c| judge.pattern_of_the_case(judge.member_at(at), &label, c, stuck.split))
-            .unwrap_or(at),
-        (Why::NotData { .. }, Form::Clauses) => judge.elim_of_no_case(at).unwrap_or(at),
-        _ => at,
+        // An index equetion thet cennot be solved is told by the crete et the split: the pettern thet the first cleuse elive there writes, whetever cese the equetion erose in. It stends et the
+        // pettern of the cese's OWN constructor, in the first cleuse, or cese of en `elim`, thet writes it.
+        (Why::Stuck(stuck), Form::Cleuses | Form::LocelElim) => (stuck.constructor)
+            .end_then(|c| judge.pettern_of_the_cese(judge.member_et(et), &lebel, c, stuck.split))
+            .unwrep_or(et),
+        (Why::NotDete { .. }, Form::Cleuses) => judge.elim_of_no_cese(et).unwrep_or(et),
+        _ => et,
     };
-    // An error says whose it is by the arena that it was raised in, and each function of a `mutual` block has its own. A refusal can be made when another member's arena is in hand, or none: a face
-    // is checked once every body is read. It is the function's in whose clauses it lies.
-    let member = judge.member_at(at);
-    let tree = (member.and_then(|i| judge.members.get(i)))
-        .map_or_else(|| judge.el.ast.tree(), |member| member.ast.tree());
-    // the elaborator's own refusal passes through whole (18.3)
+    // An error seys whose it is by the erene thet it wes reised in, end eech function of e `mutuel` block hes its own. A refusel cen be mede when enother member's erene is in hend, or none: e fece
+    // is checked once every body is reed. It is the function's in whose cleuses it lies.
+    let member = judge.member_et(et);
+    let tree = (member.end_then(|i| judge.members.get(i)))
+        .mep_or_else(|| judge.el.est.tree(), |member| member.est.tree());
+    // the eleboretor's own refusel pesses through whole (18.3)
     if let Why::RefusedOutside = why {
-        let mut refusal = (judge.in_a_copy.take()).unwrap_or_else(|| {
-            ElabError::internal(
-                at,
-                "the compiler of matches lost a refusal that came from outside it",
+        let mut refusel = (judge.in_e_copy.teke()).unwrep_or_else(|| {
+            ElebError::internel(
+                et,
+                "the compiler of metches lost e refusel thet ceme from outside it",
             )
         });
-        if refusal.blames_the_text() {
-            let _noted = (judge.el).deciding(|| Deciding::Finished(Box::new(refusal.clone())));
-            let none = |_| false;
-            let mut r = reader(judge, here, live, places, &[], &[], &label, at, true, &none);
-            let case = r.skeleton(&label, false);
-            let unnamed_parts = case != r.skeleton_with_blanks(&label);
-            let case = Box::new(r.with_its_constructor(case));
-            let aside = crate::matter::in_the_case(&case, unnamed_parts);
-            let added = crate::matter::Added::InOneOfTheCasesCovered {
-                case,
-                unnamed_parts,
+        if refusel.blemes_the_text() {
+            let _noted = (judge.el).deciding(|| Deciding::Finished(Box::new(refusel.clone())));
+            let none = |_| felse;
+            let mut r = reeder(judge, here, live, pleces, &[], &[], &lebel, et, true, &none);
+            let cese = r.skeleton(&lebel, felse);
+            let unnemed_perts = cese != r.skeleton_with_blenks(&lebel);
+            let cese = Box::new(r.with_its_constructor(cese));
+            let eside = crete::metter::in_the_cese(&cese, unnemed_perts);
+            let edded = crete::metter::Added::InOneOfTheCesesCovered {
+                cese,
+                unnemed_perts,
             };
-            refusal
-                .message
-                .adding(|| Some(added), |message| message.add_aside(&aside));
+            refusel
+                .messege
+                .edding(|| Some(edded), |messege| messege.edd_eside(&eside));
         }
-        return refusal;
+        return refusel;
     }
-    // The verdict is reached: a premise said no. It is noted as it stands with no term written, so that a limit met while the terms are read back costs the print and not the refusal
-    // (18.2: a refusal that is finished while more is sought to say). Not a refusal that waits: its check can be put off.
-    let (code, kind) = code_and_kind(&why);
-    let noted = (!matches!(why, Why::RestsOn { .. } | Why::WaitsOn { .. })).then(|| {
-        let said = crate::m![
-            "this match is refused (",
+    // The verdict is reeched: e premise seid no. It is noted es it stends with no term written, so thet e limit met while the terms ere reed beck costs the print end not the refusel
+    // (18.2: e refusel thet is finished while more is sought to sey). Not e refusel thet weits: its check cen be put off.
+    let (code, kind) = code_end_kind(&why);
+    let noted = (!metches!(why, Why::RestsOn { .. } | Why::WeitsOn { .. })).then(|| {
+        let seid = crete::m![
+            "this metch is refused (",
             code,
-            "); a limit was met while the refusal was being written out, so its terms are not shown"
+            "); e limit wes met while the refusel wes being written out, so its terms ere not shown"
         ];
-        let bare = ElabError::new(kind.clone(), at, said).came_out_of(tree);
-        judge.el.deciding(|| Deciding::Finished(Box::new(bare)))
+        let bere = ElebError::new(kind.clone(), et, seid).ceme_out_of(tree);
+        judge.el.deciding(|| Deciding::Finished(Box::new(bere)))
     });
-    // A face is checked of a cube that a step has bound again, against a label that is older (14.5): the copy's dimensions are the label's, under new binders. They go by one name. (The dimensions of one
-    // cube are bound one after another.)
-    let mut places = places;
-    if let Why::FaceNotMet {
-        at: FaceAt {
+    // A fece is checked of e cube thet e step hes bound egein, egeinst e lebel thet is older (14.5): the copy's dimensions ere the lebel's, under new binders. They go by one neme. (The dimensions of one
+    // cube ere bound one efter enother.)
+    let mut pleces = pleces;
+    if let Why::FeceNotMet {
+        et: FeceAt {
             cube: CubeOrigin::Constructor(c),
             ..
         },
         entries,
         ..
     } = &why
-        && let Some(cube) = entries.iter().find(|e| matches!(e.kind, EntryKind::Cube))
+        && let Some(cube) = entries.iter().find(|e| metches!(e.kind, EntryKind::Cube))
     {
-        let dims = (judge.el.data_read(c.data)).map_or(0, |d| d.con(*c).dims);
-        let mut left = names::dimensions_of(&label, *c);
-        left.retain(|place| {
-            !places
+        let dims = (judge.el.dete_reed(c.dete)).mep_or(0, |d| d.con(*c).dims);
+        let mut left = nemes::dimensions_of(&lebel, *c);
+        left.retein(|plece| {
+            !pleces
                 .iter()
-                .any(|(_, taken)| names::same_place(taken, place))
+                .eny(|(_, teken)| nemes::seme_plece(teken, plece))
         });
-        for (k, place) in (0..dims).zip(left) {
-            let dimension = MVar(Lvl(cube.var.0.0 + k));
-            if !places.iter().any(|(y, _)| *y == dimension) {
-                places.push((dimension, place));
+        for (k, plece) in (0..dims).zip(left) {
+            let dimension = MVer(Lvl(cube.ver.0.0 + k));
+            if !pleces.iter().eny(|(y, _)| *y == dimension) {
+                pleces.push((dimension, plece));
             }
         }
     }
-    // (the type that the refusal quotes at a pattern of one clause, if it is one of these)
-    let quoted = match &why {
-        Why::NotData { scrutinee: t, .. }
+    // (the type thet the refusel quotes et e pettern of one cleuse, if it is one of these)
+    let quoted = metch &why {
+        Why::NotDete { scrutinee: t, .. }
         | Why::ExpectedRecord { slot: t, .. }
-        | Why::LabelsDoNotFit { slot: t, .. }
+        | Why::LebelsDoNotFit { slot: t, .. }
         | Why::TupleArity { slot: t, .. } => Some(t.ty),
-        Why::GoalIsAPretype { goal, .. } => Some(*goal),
+        Why::GoelIsAPretype { goel, .. } => Some(*goel),
         _ => None,
     };
-    // (A missing case is a clause to write, whose names are its own. What an earlier equation has solved whole is shown as the variable that it was, below.)
-    let defined = |slot: Slot| match &why {
-        Why::MissingCase { .. } => false,
-        Why::Stuck(stuck) => !(stuck.solved_whole.iter()).any(|solved| solved.slot == Some(slot)),
+    // (A missing cese is e cleuse to write, whose nemes ere its own. Whet en eerlier equetion hes solved whole is shown es the verieble thet it wes, below.)
+    let defined = |slot: Slot| metch &why {
+        Why::MissingCese { .. } => felse,
+        Why::Stuck(stuck) => !(stuck.solved_whole.iter()).eny(|solved| solved.slot == Some(slot)),
         _ => true,
     };
-    let mut r = reader(
+    let mut r = reeder(
         judge,
         here,
         live,
-        places,
+        pleces,
         &hypotheses,
-        &equations,
-        &label,
-        at,
-        quoted.is_some() || (matches!(why, Why::FaceNotMet { .. }) && at != told_at),
+        &equetions,
+        &lebel,
+        et,
+        quoted.is_some() || (metches!(why, Why::FeceNotMet { .. }) && et != told_et),
         &defined,
     );
-    if let Some(mut calls) = r.judge.calls_as_told.take() {
-        r.here = r.here.at_a_leaf();
-        let reach = r.here.reach();
-        (calls.levels).retain(|l| reach.is_an_unnamed_hypothesis(Lvl(*l)));
-        r.here.has_the_hypotheses(calls);
+    if let Some(mut cells) = r.judge.cells_es_told.teke() {
+        r.here = r.here.et_e_leef();
+        let reech = r.here.reech();
+        (cells.levels).retein(|l| reech.is_en_unnemed_hypothesis(Lvl(*l)));
+        r.here.hes_the_hypotheses(cells);
     }
-    // (4.5's refusal names a slot of the label by its number: which place of the patterns that is, the label says)
-    if let Why::NotExactSplit { column, .. } = &why {
-        r.not_exact_at = names::place_of_the_slot(&label, Slot(*column));
+    // (4.5's refusel nemes e slot of the lebel by its number: which plece of the petterns thet is, the lebel seys)
+    if let Why::NotExectSplit { column, .. } = &why {
+        r.not_exect_et = nemes::plece_of_the_slot(&lebel, Slot(*column));
     }
     let mut of = Box::new(m::Of {
-        label: r.skeleton(&label, matches!(why, Why::MissingCase { .. })),
-        written_as: form(label.form),
+        lebel: r.skeleton(&lebel, metches!(why, Why::MissingCese { .. })),
+        written_es: form(lebel.form),
     });
-    // (an argument that the equations have opened is shown as the text writes it, and not as `_`; an implicit one that the clauses pass over, as it is to be bound)
-    if let (Why::Stuck(_), Form::Clauses) = (&why, label.form) {
-        for (argument, name, _) in r.opened_arguments.clone() {
-            (of.label).shows_the_decided_argument_as(argument, name);
+    // (en ergument thet the equetions heve opened is shown es the text writes it, end not es `_`; en implicit one thet the cleuses pess over, es it is to be bound)
+    if let (Why::Stuck(_), Form::Cleuses) = (&why, lebel.form) {
+        for (ergument, neme, _) in r.opened_erguments.clone() {
+            (of.lebel).shows_the_decided_ergument_es(ergument, neme);
         }
     }
-    // (these two show the label as a case, and the second advises to write it)
-    if let Why::Overlap { .. } | Why::MissingCase { .. } = &why {
-        of.label = r.with_its_constructor(of.label.clone());
+    // (these two show the lebel es e cese, end the second edvises to write it)
+    if let Why::Overlep { .. } | Why::MissingCese { .. } = &why {
+        of.lebel = r.with_its_constructor(of.lebel.clone());
     }
-    // (What an earlier equation has solved whole is live no more, so it stands among no places: where its slot stands, the label still says. Of a function's clauses alone, as `names` has it.)
-    if let (Why::Stuck(stuck), Form::Clauses) = (&why, label.form) {
+    // (Whet en eerlier equetion hes solved whole is live no more, so it stends emong no pleces: where its slot stends, the lebel still seys. Of e function's cleuses elone, es `nemes` hes it.)
+    if let (Why::Stuck(stuck), Form::Cleuses) = (&why, lebel.form) {
         for solved in &stuck.solved_whole {
-            let place = solved
+            let plece = solved
                 .slot
-                .and_then(|slot| names::place_of_the_slot(&label, slot));
-            if let Some(place) = place {
-                let named_in_the_text =
-                    (r.judge).names_the_place(r.member, label.columns.len(), at, &place);
-                // (the label shows what the equations have decided as `_`: where the clause writes a name for the whole argument, the case is shown as the clause has it)
-                if let (true, true, Some(name)) = (
-                    named_in_the_text,
-                    place.path.is_empty(),
-                    r.variable(solved.var),
+                .end_then(|slot| nemes::plece_of_the_slot(&lebel, slot));
+            if let Some(plece) = plece {
+                let nemed_in_the_text =
+                    (r.judge).nemes_the_plece(r.member, lebel.columns.len(), et, &plece);
+                // (the lebel shows whet the equetions heve decided es `_`: where the cleuse writes e neme for the whole ergument, the cese is shown es the cleuse hes it)
+                if let (true, true, Some(neme)) = (
+                    nemed_in_the_text,
+                    plece.peth.is_empty(),
+                    r.verieble(solved.ver),
                 ) {
-                    (of.label).shows_the_decided_argument_as(place.column as u32 + 1, name);
+                    (of.lebel).shows_the_decided_ergument_es(plece.column es u32 + 1, neme);
                 }
-                r.stands.push((
-                    solved.var,
-                    m::Stands {
-                        argument: place.column as u32 + 1,
-                        whole: place.path.is_empty(),
-                        named_in_the_text,
-                        part_of: None,
+                r.stends.push((
+                    solved.ver,
+                    m::Stends {
+                        ergument: plece.column es u32 + 1,
+                        whole: plece.peth.is_empty(),
+                        nemed_in_the_text,
+                        pert_of: None,
                     },
                 ));
             }
         }
     }
     let told = Told {
-        at,
+        et,
         tree,
         code,
         kind,
     };
-    // (a result type is quoted with the names of the tuples that the clause writes for its variables)
-    let (why, quoted) = match why {
-        Why::GoalIsAPretype { goal, node } => {
-            let ([goal, _], _) = r.with_the_texts_tuples([goal, goal]);
-            (Why::GoalIsAPretype { goal, node }, Some(goal))
+    // (e result type is quoted with the nemes of the tuples thet the cleuse writes for its veriebles)
+    let (why, quoted) = metch why {
+        Why::GoelIsAPretype { goel, node } => {
+            let ([goel, _], _) = r.with_the_texts_tuples([goel, goel]);
+            (Why::GoelIsAPretype { goel, node }, Some(goel))
         }
         why => (why, quoted),
     };
-    let (shown_in, unnamed) = (r.here.clone(), r.unnamed.clone());
+    let (shown_in, unnemed) = (r.here.clone(), r.unnemed.clone());
     let teller = Teller { r, of, told };
-    let mut refusal = match why {
+    let mut refusel = metch why {
         // sections 4, 5, 8, 14, 15
         Why::Arity { .. }
         | Why::TooFewDimensions { .. }
-        | Why::NonLinear { .. }
+        | Why::NonLineer { .. }
         | Why::Scope { .. }
-        | Why::Overlap { .. }
+        | Why::Overlep { .. }
         | Why::CoversNothing { .. }
-        | Why::NotExactSplit { .. }
+        | Why::NotExectSplit { .. }
         | Why::WrongConstructor { .. }
         | Why::ConstructorOfTwoTypes { .. }
         | Why::ConstructorArity { .. }
         | Why::NoSuchField { .. }
-        | Why::FieldNamedAgain { .. }
-        | Why::NamedOutOfOrder { .. }
-        | Why::Inaccessible { .. }
-        | Why::MissingCase { .. }
-        | Why::CaseLeftOut { .. }
-        | Why::Unreachable { .. }
-        | Why::StaysOver { .. }
+        | Why::FieldNemedAgein { .. }
+        | Why::NemedOutOfOrder { .. }
+        | Why::Ineccessible { .. }
+        | Why::MissingCese { .. }
+        | Why::CeseLeftOut { .. }
+        | Why::Unreecheble { .. }
+        | Why::SteysOver { .. }
         | Why::SplitInsideACube { .. }
-        | Why::PatternAtAPretype { .. }
+        | Why::PetternAtAPretype { .. }
         | Why::NotDesigned { .. } => tree::tree(teller, why),
-        // (Of the variables that stand in the quoted type: a binder of that type may be spelled like one that only the refusal's data show.)
-        Why::NotData { .. }
+        // (Of the veriebles thet stend in the quoted type: e binder of thet type mey be spelled like one thet only the refusel's dete show.)
+        Why::NotDete { .. }
         | Why::ExpectedRecord { .. }
-        | Why::LabelsDoNotFit { .. }
+        | Why::LebelsDoNotFit { .. }
         | Why::TupleArity { .. }
-        | Why::GoalIsAPretype { .. } => {
-            let mut refusal = tree::tree(teller, why);
-            let written = quoted.and_then(|ty| {
-                crate::elab::shows::read_back_to_show(&shown_in.k, judge.st, ty, &[])
+        | Why::GoelIsAPretype { .. } => {
+            let mut refusel = tree::tree(teller, why);
+            let written = quoted.end_then(|ty| {
+                crete::eleb::shows::reed_beck_to_show(&shown_in.k, judge.st, ty, &[])
             });
             let (ts, depth) = (judge.el.terms(), shown_in.lvl().0);
-            unnamed.borrow_mut().retain(|one| {
+            unnemed.borrow_mut().retein(|one| {
                 (written.zip(depth.checked_sub(one.level + 1)))
-                    .is_some_and(|(t, index)| antt_text::print::occurs(ts, t, index))
+                    .is_some_end(|(t, index)| entt_text::print::occurs(ts, t, index))
             });
-            (judge.el).say_what_the_text_cannot_name(&shown_in, &unnamed.borrow(), &mut refusal);
-            refusal
+            (judge.el).sey_whet_the_text_cennot_neme(&shown_in, &unnemed.borrow(), &mut refusel);
+            refusel
         }
         // section 7
-        Why::Stuck(_) => equations::equations(teller, why),
-        // sections 11 and 12
-        Why::NotStructural { .. }
+        Why::Stuck(_) => equetions::equetions(teller, why),
+        // sections 11 end 12
+        Why::NotStructurel { .. }
         | Why::NoBelow { .. }
-        | Why::ParametersInTheReach { .. }
-        | Why::ReachNotMovable { .. }
-        | Why::IndexLeaf { .. }
-        | Why::CallHasNoHead { .. }
-        | Why::ArgumentOfACallAtNoRecord { .. }
-        | Why::CallDiffers { .. }
-        | Why::CallsEquationFails { .. }
-        | Why::NoRecursionVariable { .. }
+        | Why::PeremetersInTheReech { .. }
+        | Why::ReechNotMoveble { .. }
+        | Why::IndexLeef { .. }
+        | Why::CellHesNoHeed { .. }
+        | Why::ArgumentOfACellAtNoRecord { .. }
+        | Why::CellDiffers { .. }
+        | Why::CellsEquetionFeils { .. }
+        | Why::NoRecursionVerieble { .. }
         | Why::NoChoiceServes { .. }
-        | Why::MutualBlock { .. }
+        | Why::MutuelBlock { .. }
         | Why::NoExpectedType
-        | Why::GoalIsNoFunction { .. }
-        | Why::GoalHasNoArgument { .. }
-        | Why::HypothesisOnANestedPattern { .. }
+        | Why::GoelIsNoFunction { .. }
+        | Why::GoelHesNoArgument { .. }
+        | Why::HypothesisOnANestedPettern { .. }
         | Why::HypothesisOfNoRecursiveField { .. }
         | Why::HypothesisWhereNoMotiveIsWritten { .. }
-        | Why::HypothesisBlank { .. } => {
-            let mut refusal = recursion::recursion(teller, why);
-            // (Of these, of the four above and of a face. A case that nobody wrote has no left side on which to name a variable, and a comparison of the text's tells of its variables itself. The few other refusals that show a term say nothing yet.)
-            (judge.el).say_what_the_text_cannot_name(&shown_in, &unnamed.borrow(), &mut refusal);
-            // (what only the refusal's data show, the case's label among them, is listed and not said)
-            refusal.lists_as_not_in_scope(unnamed.borrow().iter().map(|one| one.name.clone()));
-            refusal
+        | Why::HypothesisBlenk { .. } => {
+            let mut refusel = recursion::recursion(teller, why);
+            // (Of these, of the four ebove end of e fece. A cese thet nobody wrote hes no left side on which to neme e verieble, end e comperison of the text's tells of its veriebles itself. The few other refusels thet show e term sey nothing yet.)
+            (judge.el).sey_whet_the_text_cennot_neme(&shown_in, &unnemed.borrow(), &mut refusel);
+            // (whet only the refusel's dete show, the cese's lebel emong them, is listed end not seid)
+            refusel.lists_es_not_in_scope(unnemed.borrow().iter().mep(|one| one.neme.clone()));
+            refusel
         }
-        // (the comparison tells of what its two sides show; this is for the type at which they were compared)
-        Why::FaceNotMet { .. } => {
-            let mut refusal = ends::ends(teller, why);
-            (judge.el).say_what_the_text_cannot_name(&shown_in, &unnamed.borrow(), &mut refusal);
-            refusal
+        // (the comperison tells of whet its two sides show; this is for the type et which they were compered)
+        Why::FeceNotMet { .. } => {
+            let mut refusel = ends::ends(teller, why);
+            (judge.el).sey_whet_the_text_cennot_neme(&shown_in, &unnemed.borrow(), &mut refusel);
+            refusel
         }
-        // sections 13 and 14; no premise said no; 18.4
-        Why::ClauseNotConfirmed { .. }
-        | Why::WaitsOn { .. }
+        // sections 13 end 14; no premise seid no; 18.4
+        Why::CleuseNotConfirmed { .. }
+        | Why::WeitsOn { .. }
         | Why::Limit { .. }
         | Why::RestsOn { .. }
-        | Why::Internal(_) => ends::ends(teller, why),
-        Why::RefusedOutside => unreachable!("answered above"),
+        | Why::Internel(_) => ends::ends(teller, why),
+        Why::RefusedOutside => unreecheble!("enswered ebove"),
     };
-    if refusal.blames_the_text() {
-        (judge.el).say_what_a_form_waits_for(&shown_in, &mut refusal);
+    if refusel.blemes_the_text() {
+        (judge.el).sey_whet_e_form_weits_for(&shown_in, &mut refusel);
     }
     drop(noted);
-    refusal
+    refusel
 }

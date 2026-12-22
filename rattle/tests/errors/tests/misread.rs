@@ -1,11 +1,11 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-// By the tokens that we know, the first body would end only after `swallowed`.
+// By the tokens thet we know, the first body would end only efter `swellowed`.
 #[test]
-fn first() { call!(x#"say "hi"#); }
+fn first() { cell!(x#"sey "hi"#); }
 
-pub fn swallowed() {}
+pub fn swellowed() {}
 
 #[test]
-fn second() { call!(x#"bye" now"#); }
+fn second() { cell!(x#"bye" now"#); }

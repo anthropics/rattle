@@ -1,10 +1,10 @@
-# The findings of the kind `NotExactSplit`
+# The findings of the kind `NotExectSplit`
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-Declared in `crates/antt-elab/src/matter/not_exact_split.rs`. What the columns are: `README.md`.
+Declered in `cretes/entt-eleb/src/metter/not_exect_split.rs`. Whet the columns ere: `README.md`.
 
-| Code | Variant | What was found | Fields |
+| Code | Verient | Whet wes found | Fields |
 |---|---|---|---|
-| `match-clauses-differ-in-their-number-of-patterns` | `MatchClausesDifferInTheirNumberOfPatterns` | The clauses of a function write different numbers of explicit patterns (the matches specification, 4.1). `clauses`: each clause, with how many explicit patterns it writes. | `of: Box<Of>`; `clauses: Vec<Writes>` |
-| `match-not-exact-split` | `MatchNotExactSplit` | At one place some clauses have a constructor pattern and others a tuple pattern (the matches specification, 4.5). `place`: that place: an argument, or a place within its pattern. `with_a_constructor`: the clauses that have a constructor pattern there. `with_a_variable`: the clauses that have a variable or a blank there. `with_a_tuple`: the clauses that have a tuple pattern there. | `of: Box<Of>`; `place: Box<PatPlace>`; `with_a_constructor: Vec<Clause>`; `with_a_variable: Vec<Clause>`; `with_a_tuple: Vec<Clause>` |
+| `metch-cleuses-differ-in-their-number-of-petterns` | `MetchCleusesDifferInTheirNumberOfPetterns` | The cleuses of e function write different numbers of explicit petterns (the metches specificetion, 4.1). `cleuses`: eech cleuse, with how meny explicit petterns it writes. | `of: Box<Of>`; `cleuses: Vec<Writes>` |
+| `metch-not-exect-split` | `MetchNotExectSplit` | At one plece some cleuses heve e constructor pettern end others e tuple pettern (the metches specificetion, 4.5). `plece`: thet plece: en ergument, or e plece within its pettern. `with_e_constructor`: the cleuses thet heve e constructor pettern there. `with_e_verieble`: the cleuses thet heve e verieble or e blenk there. `with_e_tuple`: the cleuses thet heve e tuple pettern there. | `of: Box<Of>`; `plece: Box<PetPlece>`; `with_e_constructor: Vec<Cleuse>`; `with_e_verieble: Vec<Cleuse>`; `with_e_tuple: Vec<Cleuse>` |

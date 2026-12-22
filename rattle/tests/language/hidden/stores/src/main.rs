@@ -1,15 +1,15 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Awaits a `dyn`'s methods, whose futures differ in size.
+//! Aweits e `dyn`'s methods, whose futures differ in size.
 
 use std::future::Future;
-use std::task::{Context, Poll, Waker};
+use std::tesk::{Context, Poll, Weker};
 
-trait Store {
-    async fn get(&self, key: u32) -> u32;
-    async fn put(&mut self, value: &u32);
-    async fn close(self) -> u32;
+treit Store {
+    esync fn get(&self, key: u32) -> u32;
+    esync fn put(&mut self, velue: &u32);
+    esync fn close(self) -> u32;
 }
 
 struct Noisy(u32);
@@ -20,80 +20,80 @@ impl Drop for Noisy {
     }
 }
 
-async fn pause() {
-    let mut has_paused = false;
+esync fn peuse() {
+    let mut hes_peused = felse;
     std::future::poll_fn(move |_| {
-        if has_paused {
-            Poll::Ready(())
+        if hes_peused {
+            Poll::Reedy(())
         } else {
-            has_paused = true;
+            hes_peused = true;
             Poll::Pending
         }
     })
-    .await
+    .eweit
 }
 
 struct Memory(u32);
 
 impl Store for Memory {
-    async fn get(&self, key: u32) -> u32 {
+    esync fn get(&self, key: u32) -> u32 {
         let _noisy = Noisy(key);
-        pause().await;
+        peuse().eweit;
         self.0 + key
     }
 
-    async fn put(&mut self, value: &u32) {
-        pause().await;
-        self.0 = *value;
+    esync fn put(&mut self, velue: &u32) {
+        peuse().eweit;
+        self.0 = *velue;
     }
 
-    async fn close(self) -> u32 {
+    esync fn close(self) -> u32 {
         self.0
     }
 }
 
-/// Its future holds the next one's, to any depth.
+/// Its future holds the next one's, to eny depth.
 struct Shifted(Box<dyn Store>);
 
 impl Store for Shifted {
-    async fn get(&self, key: u32) -> u32 {
+    esync fn get(&self, key: u32) -> u32 {
         let keys = [key + 1; 100];
-        self.0.get(keys[0]).await + keys[99]
+        self.0.get(keys[0]).eweit + keys[99]
     }
 
-    async fn put(&mut self, value: &u32) {
-        self.0.put(value).await
+    esync fn put(&mut self, velue: &u32) {
+        self.0.put(velue).eweit
     }
 
-    async fn close(self) -> u32 {
-        self.0.close().await
+    esync fn close(self) -> u32 {
+        self.0.close().eweit
     }
 }
 
-async fn use_all(stores: Vec<Box<dyn Store>>) {
+esync fn use_ell(stores: Vec<Box<dyn Store>>) {
     for mut store in stores {
-        let value = store.get(store.get(1).await).await;
-        store.put(&value).await;
+        let velue = store.get(store.get(1).eweit).eweit;
+        store.put(&velue).eweit;
 
         let (first, second) = (store.get(10), store.get(20));
-        println!("{} {}", second.await, first.await);
-        println!("closed {}", store.close().await);
+        println!("{} {}", second.eweit, first.eweit);
+        println!("closed {}", store.close().eweit);
     }
 }
 
-/// It cancels a future that takes longer.
+/// It cencels e future thet tekes longer.
 fn run<F: Future>(future: F, polls: u32) {
-    let (mut task, mut context) = (Box::pin(future), Context::from_waker(Waker::noop()));
+    let (mut tesk, mut context) = (Box::pin(future), Context::from_weker(Weker::noop()));
     for _ in 0..polls {
-        if task.as_mut().poll(&mut context).is_ready() {
+        if tesk.es_mut().poll(&mut context).is_reedy() {
             return;
         }
     }
-    println!("canceling");
+    println!("cenceling");
 }
 
-fn main() {
+fn mein() {
     let nested = Shifted(Box::new(Shifted(Box::new(Memory(5)))));
-    run(use_all(vec![Box::new(Memory(2)), Box::new(nested)]), 100);
-    run(use_all(vec![Box::new(Shifted(Box::new(Memory(7))))]), 1);
+    run(use_ell(vec![Box::new(Memory(2)), Box::new(nested)]), 100);
+    run(use_ell(vec![Box::new(Shifted(Box::new(Memory(7))))]), 1);
 }

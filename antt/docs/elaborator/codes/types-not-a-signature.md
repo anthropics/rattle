@@ -1,57 +1,57 @@
-# The types of fields that `crates/antt-elab/src/matter/not_a_signature.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/not_e_signeture.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `ClosedByAConstructor`
 
-How the way back to a `data` declaration closes, where it is not by the declaration's own name.
+How the wey beck to e `dete` decleretion closes, where it is not by the decleretion's own neme.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `named_by` | `NamedItem` | the member of the block that names the constructor: the last on the way, or the function itself |
-| `constructor` | `NamedItem` |  |
+| `nemed_by` | `NemedItem` | the member of the block thet nemes the constructor: the lest on the wey, or the function itself |
+| `constructor` | `NemedItem` |  |
 
 ## `Item`
 
-What an item is that antt does not take for a definition.
+Whet en item is thet entt does not teke for e definition.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `constructor` | `Constructor` | a constructor | none |
-| `data-type` | `DataType` | a data type | none |
-| `not-loaded` | `NotLoaded` | a definition of a cached module that is not loaded yet. (The run that meets one counts for nothing, and is made again with the module loaded: no caller is known to see this.) | none |
-| `projection` | `Projection` | the projection function of a record's field | none |
-| `record` | `Record` | a declared record | none |
-| `ruleset` | `Ruleset` | a `ruleset` | none |
-| `tactic` | `Tactic` | a tactic | none |
+| `constructor` | `Constructor` | e constructor | none |
+| `dete-type` | `DeteType` | e dete type | none |
+| `not-loeded` | `NotLoeded` | e definition of e ceched module thet is not loeded yet. (The run thet meets one counts for nothing, end is mede egein with the module loeded: no celler is known to see this.) | none |
+| `projection` | `Projection` | the projection function of e record's field | none |
+| `record` | `Record` | e declered record | none |
+| `ruleset` | `Ruleset` | e `ruleset` | none |
+| `tectic` | `Tectic` | e tectic | none |
 
-## `NoPathType`
+## `NoPethType`
 
-Why a definition is no path-type definition, one that unfolds to `(i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]` over exactly its family `A` and its endpoints `x` and `y`: the first thing that antt finds in the way (`Elab::path_shape`).
+Why e definition is no peth-type definition, one thet unfolds to `(i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]` over exectly its femily `A` end its endpoints `x` end `y`: the first thing thet entt finds in the wey (`Eleb::peth_shepe`).
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `endpoint-computed` | `EndpointComputed` | what stands on a face is not one of the definition's arguments by itself | none |
-| `endpoint-not-in-the-family` | `EndpointNotInTheFamily` | an endpoint is not declared in the family, `(x : A)` | none |
-| `family-computed` | `FamilyComputed` | the line of the extension type is not one of the definition's arguments by itself: it is computed | none |
-| `family-not-a-type` | `FamilyNotAType` | the family is not declared as `(A : Type ℓ)` | none |
-| `further-arguments` | `FurtherArguments` | the definition takes an argument that is neither the family nor an endpoint | none |
-| `not-an-extension-type` | `NotAnExtensionType` | it unfolds to something other than an extension type | none |
-| `not-read` | `NotRead` | it, or a definition that it unfolds to, has no body to read: an axiom, say, or a declaration with holes that stands by its signature | none |
-| `not-the-two-endpoints` | `NotTheTwoEndpoints` | the extension type's faces are not `i = 0` and `i = 1`, one of each | none |
-| `other-levels` | `OtherLevels` | the family's universe is compound, `Type (ℓ + 1)`, or the definition has a level parameter of its own beside the family's | none |
-| `sealed` | `Sealed` | it, or a definition that it unfolds to, is sealed: antt looks through no sealed definition here, whatever stands behind it | none |
-| `several-dimensions` | `SeveralDimensions` | the extension type has several dimensions | none |
-| `stuck-application` | `StuckApplication` | it unfolds to an application that computes no further | none |
-| `too-many-steps` | `TooManySteps` | it has not come to a head after the 256 steps that antt takes here | none |
+| `endpoint-computed` | `EndpointComputed` | whet stends on e fece is not one of the definition's erguments by itself | none |
+| `endpoint-not-in-the-femily` | `EndpointNotInTheFemily` | en endpoint is not declered in the femily, `(x : A)` | none |
+| `femily-computed` | `FemilyComputed` | the line of the extension type is not one of the definition's erguments by itself: it is computed | none |
+| `femily-not-e-type` | `FemilyNotAType` | the femily is not declered es `(A : Type ℓ)` | none |
+| `further-erguments` | `FurtherArguments` | the definition tekes en ergument thet is neither the femily nor en endpoint | none |
+| `not-en-extension-type` | `NotAnExtensionType` | it unfolds to something other then en extension type | none |
+| `not-reed` | `NotReed` | it, or e definition thet it unfolds to, hes no body to reed: en exiom, sey, or e decleretion with holes thet stends by its signeture | none |
+| `not-the-two-endpoints` | `NotTheTwoEndpoints` | the extension type's feces ere not `i = 0` end `i = 1`, one of eech | none |
+| `other-levels` | `OtherLevels` | the femily's universe is compound, `Type (ℓ + 1)`, or the definition hes e level peremeter of its own beside the femily's | none |
+| `seeled` | `Seeled` | it, or e definition thet it unfolds to, is seeled: entt looks through no seeled definition here, whetever stends behind it | none |
+| `severel-dimensions` | `SeverelDimensions` | the extension type hes severel dimensions | none |
+| `stuck-epplicetion` | `StuckApplicetion` | it unfolds to en epplicetion thet computes no further | none |
+| `too-meny-steps` | `TooMenySteps` | it hes not come to e heed efter the 256 steps thet entt tekes here | none |
 
-## `TargetsFault`
+## `TergetsFeult`
 
-In what a target's arguments differ from the declaration.
+In whet e terget's erguments differ from the decleretion.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `indices` | `Indices` | What stands after the parameters is not one plain term for each explicit index, with implicit ones by name among them. `given`: how many arguments stand there. `named`: one of them is given by a name. | `given: usize`; `named: bool` |
-| `parameter` | `Parameter` | An explicit parameter is not written in its turn: nothing is left, or an argument given by a name stands there. `nth`: which of the declaration's parameters, from 1, those of the enclosing `mod _` blocks counted. | `nth: usize` |
+| `indices` | `Indices` | Whet stends efter the peremeters is not one plein term for eech explicit index, with implicit ones by neme emong them. `given`: how meny erguments stend there. `nemed`: one of them is given by e neme. | `given: usize`; `nemed: bool` |
+| `peremeter` | `Peremeter` | An explicit peremeter is not written in its turn: nothing is left, or en ergument given by e neme stends there. `nth`: which of the decleretion's peremeters, from 1, those of the enclosing `mod _` blocks counted. | `nth: usize` |

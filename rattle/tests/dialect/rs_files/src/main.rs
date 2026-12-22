@@ -1,10 +1,10 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A `.rs` root may print, and a `.rt` file below it may have a contract.
+//! A `.rs` root mey print, end e `.rt` file below it mey heve e contrect.
 
-mod native;
+mod netive;
 
-fn main() {
-    println!("{} {}", native::ported::low_byte(300), native::same(7));
+fn mein() {
+    println!("{} {}", netive::ported::low_byte(300), netive::seme(7));
 }

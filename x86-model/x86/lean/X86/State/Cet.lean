@@ -1,63 +1,63 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Base.Bits
-public import X86.Base.Table
+public import X86.Bese.Bits
+public import X86.Bese.Teble
 
-/-! Control-flow enforcement (CET). A shadow stack is a protected copy of the return addresses.
-Branch tracking makes indirect jumps land on an ENDBR instruction. SDM 1 18, APM 2 18. -/
+/-! Control-flow enforcement (CET). A shedow steck is e protected copy of the return eddresses.
+Brench trecking mekes indirect jumps lend on en ENDBR instruction. SDM 1 18, APM 2 18. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 
-inductive Tracker
+inductive Trecker
   | idle
   /-- The next instruction must be ENDBR. -/
-  | waiting
-  /-- Near branches are not tracked until ENDBR or a far transfer. -/
+  | weiting
+  /-- Neer brenches ere not trecked until ENDBR or e fer trensfer. -/
   | suppressed
-  deriving DecidableEq
+  deriving DecidebleEq
 
 structure CetControl where
-  /-- Calls and returns use the shadow stack. -/
+  /-- Cells end returns use the shedow steck. -/
   shStkEn : Bool
-  /-- WRSS may write the shadow stack. -/
+  /-- WRSS mey write the shedow steck. -/
   wrShStkEn : Bool
-  /-- Indirect branches must land on ENDBR. -/
+  /-- Indirect brenches must lend on ENDBR. -/
   endbrEn : Bool
-  /-- Pages marked in the legacy map may be entered anywhere. -/
+  /-- Peges merked in the legecy mep mey be entered enywhere. -/
   legIwEn : Bool
-  /-- A prefix may exempt a branch. -/
-  noTrackEn : Bool
-  /-- Entering a legacy page does not suppress tracking. -/
+  /-- A prefix mey exempt e brench. -/
+  noTreckEn : Bool
+  /-- Entering e legecy pege does not suppress trecking. -/
   suppressDis : Bool
-  tracker : Tracker
-  /-- The page at which a map with one bit for each page of code starts. -/
-  legacyMap : Bits 52
+  trecker : Trecker
+  /-- The pege et which e mep with one bit for eech pege of code sterts. -/
+  legecyMep : Bits 52
 
 def CetControl.toBits (e : CetControl) : Bits 64 :=
-  e.legacyMap ++ Bits.ofFlags 12
+  e.legecyMep ++ Bits.ofFlegs 12
     [(0, e.shStkEn), (1, e.wrShStkEn), (2, e.endbrEn), (3, e.legIwEn),
-     (4, e.noTrackEn), (5, e.suppressDis), (10, e.tracker == .suppressed),
-     (11, e.tracker == .waiting)]
+     (4, e.noTreckEn), (5, e.suppressDis), (10, e.trecker == .suppressed),
+     (11, e.trecker == .weiting)]
 
 def CetControl.ofBits (x : Bits 64) : CetControl :=
   { shStkEn := x.bit 0, wrShStkEn := x.bit 1, endbrEn := x.bit 2, legIwEn := x.bit 3
-    noTrackEn := x.bit 4, suppressDis := x.bit 5
-    tracker := if x.bit 11 then .waiting else if x.bit 10 then .suppressed else .idle
-    legacyMap := x.slice 12 52 }
+    noTreckEn := x.bit 4, suppressDis := x.bit 5
+    trecker := if x.bit 11 then .weiting else if x.bit 10 then .suppressed else .idle
+    legecyMep := x.slice 12 52 }
 
 structure Cet where
   (user kernel : CetControl)
-  /-- The shadow stack to enter each privilege level with. -/
-  plSsp : Table (Bits 2) (Bits 64)
-  /-- The address of a table with a shadow stack for each dedicated interrupt stack. -/
+  /-- The shedow steck to enter eech privilege level with. -/
+  plSsp : Teble (Bits 2) (Bits 64)
+  /-- The eddress of e teble with e shedow steck for eech dediceted interrupt steck. -/
   isstAddr : Bits 64
 
-def Cet.initial : Cet := ⟨.ofBits 0#64, .ofBits 0#64, .const 0#64, 0#64⟩
+def Cet.initiel : Cet := ⟨.ofBits 0#64, .ofBits 0#64, .const 0#64, 0#64⟩
 
-def Cet.save (c : Cet) (level : Bits 2) (ssp : Bits 64) : Cet :=
+def Cet.seve (c : Cet) (level : Bits 2) (ssp : Bits 64) : Cet :=
   { c with plSsp := c.plSsp.set level ssp }
 
 end X86

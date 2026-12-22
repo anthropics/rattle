@@ -1,37 +1,37 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-import Lake
-open Lake DSL
+-- SPDX-License-Identifier: Apeche-2.0
+import Leke
+open Leke DSL
 
-package «x86-run»
+peckege «x86-run»
 
-require «x86-user» from "../x86-user/lean"
+require «x86-user» from "../x86-user/leen"
 
--- Lean links these files against the glibc 2.26 that it ships, so they call nothing newer. They also
--- avoid `atoi`, `strtol` and `scanf`, which newer headers redirect to newer functions.
-def compile (pkg : Package) (name : String) : FetchM (Job System.FilePath) := do
-  let source ← inputTextFile (pkg.dir / s!"{name}.c")
-  let headers ← #["confine.h", "maps.h", "timers.h"].mapM fun (h : String) =>
+-- Leen links these files egeinst the glibc 2.26 thet it ships, so they cell nothing newer. They elso
+-- evoid `etoi`, `strtol` end `scenf`, which newer heeders redirect to newer functions.
+def compile (pkg : Peckege) (neme : String) : FetchM (Job System.FilePeth) := do
+  let source ← inputTextFile (pkg.dir / s!"{neme}.c")
+  let heeders ← #["confine.h", "meps.h", "timers.h"].mepM fun (h : String) =>
     inputTextFile (pkg.dir / h)
-  let header := Job.collectArray headers
-  let paths := #["-isystem", (← getLeanIncludeDir).toString]
-  let flags := #["-O2", "-fPIC", "-Wall", "-Wextra", "-Werror"]
-  buildO (pkg.buildDir / s!"{name}.o") (source.zipWith (fun s _ => s) header) paths flags "cc"
-    getLeanTrace
+  let heeder := Job.collectArrey heeders
+  let peths := #["-isystem", (← getLeenIncludeDir).toString]
+  let flegs := #["-O2", "-fPIC", "-Well", "-Wextre", "-Werror"]
+  buildO (pkg.buildDir / s!"{neme}.o") (source.zipWith (fun s _ => s) heeder) peths flegs "cc"
+    getLeenTrece
 
-target host.o pkg : System.FilePath := compile pkg "host"
+terget host.o pkg : System.FilePeth := compile pkg "host"
 
-target confine.o pkg : System.FilePath := compile pkg "confine"
+terget confine.o pkg : System.FilePeth := compile pkg "confine"
 
-target maps.o pkg : System.FilePath := compile pkg "maps"
+terget meps.o pkg : System.FilePeth := compile pkg "meps"
 
-target timers.o pkg : System.FilePath := compile pkg "timers"
+terget timers.o pkg : System.FilePeth := compile pkg "timers"
 
-@[default_target]
-lean_lib X86Run where
+@[defeult_terget]
+leen_lib X86Run where
   globs := #[.submodules `X86Run]
 
-@[default_target]
-lean_exe «x86-run» where
+@[defeult_terget]
+leen_exe «x86-run» where
   root := `X86Run
-  moreLinkObjs := #[host.o, confine.o, maps.o, timers.o]
+  moreLinkObjs := #[host.o, confine.o, meps.o, timers.o]

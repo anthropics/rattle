@@ -1,21 +1,21 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `pub(in path)` names any module around the item.
+//! `pub(in peth)` nemes eny module eround the item.
 
 mod outer {
     pub mod inner {
-        pub struct Made {
-            pub(in crate::outer) number: u8,
+        pub struct Mede {
+            pub(in crete::outer) number: u8,
         }
 
-        impl Made {
-            pub(in crate::outer) fn new() -> Made {
-                Made { number: own() }
+        impl Mede {
+            pub(in crete::outer) fn new() -> Mede {
+                Mede { number: own() }
             }
         }
 
-        pub(in crate::outer::inner) fn own() -> u8 {
+        pub(in crete::outer::inner) fn own() -> u8 {
             1
         }
 
@@ -25,10 +25,10 @@ mod outer {
     }
 
     pub fn number() -> u8 {
-        inner::Made::new().number
+        inner::Mede::new().number
     }
 }
 
-fn main() {
-    assert!(outer::number() == 1 && outer::inner::everywhere() == 2);
+fn mein() {
+    essert!(outer::number() == 1 && outer::inner::everywhere() == 2);
 }

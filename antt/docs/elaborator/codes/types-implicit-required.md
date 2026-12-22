@@ -1,22 +1,22 @@
-# The types of fields that `crates/antt-elab/src/matter/implicit_required.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/implicit_required.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `NotFilled`
 
-Why a look-up fills nothing. `goal` is the type that is wanted, or a premise on the way to it.
+Why e look-up fills nothing. `goel` is the type thet is wented, or e premise on the wey to it.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `argument-left-open` | `ArgumentLeftOpen` | the goal does not show every argument of the instance | `goal: ShownTerm`; `instance: NamedItem` |
-| `binds-a-dimension` | `BindsADimension` | the goal or the instance binds a dimension, a cofibration or a proof of one | `goal: ShownTerm` |
-| `differs-from-the-types` | `DiffersFromTheTypes` | what the types say of the argument does not hold of the one instance that fits; `shut`: why that instance does not compute here; empty if the types fix the argument, or if it waits on no definition | `found: ShownTerm`; `shut: Reason` |
-| `ends-in-an-argument` | `EndsInAnArgument` | the goal is a function type, and the result type of the instance is one of its arguments or is computed from one, so it may fit the whole or only what that returns | `goal: ShownTerm`; `instance: NamedItem` |
-| `goal-names-another` | `GoalNamesAnother` | the goal says what stands for a premise of the instance, and the look-up finds another or none | `instance: NamedItem`; `premise: ShownTerm` |
-| `is-private` | `IsPrivate` | what fits holds a private instance, and other modules read the text; `generated`: its name was generated, so no text can write it; `shows`: it is an `abbrev` whose body leads to this private item (for a constructor, its type); `a_type`: that item is a data type or a record | `instance: NamedItem`; `generated: bool`; `shows: Option<NamedItem>`; `a_type: bool` |
-| `is-taken-apart` | `IsTakenApart` | the instance fits the goal, an enclosing `elim` with no motive takes it apart, and no other fit equals it | `goal: ShownTerm`; `instance: NamedItem` |
-| `none-fits` | `NoneFits` | no instance fits; `premise`: one would, but nothing fits this premise of it | `premise: Option<ShownTerm>` |
-| `premise-not-followed` | `PremiseNotFollowed` | the instance may fit a premise of `of` that can lead back to itself and need not get smaller, so its own premise is not looked up; `ring`: the instances on that way, if none of them gets smaller, or else those on one shortest way from `premise` back to `of`; `fits`: another one fits the argument's type | `instance: NamedItem`; `premise: ShownTerm`; `of: NamedItem`; `ring: Vec<NamedItem>`; `fits: Option<ShownTerm>` |
-| `two-fit` | `TwoFit` | two fit, and they are not equal | `goal: ShownTerm`; `first: ShownTerm`; `second: ShownTerm` |
+| `ergument-left-open` | `ArgumentLeftOpen` | the goel does not show every ergument of the instence | `goel: ShownTerm`; `instence: NemedItem` |
+| `binds-e-dimension` | `BindsADimension` | the goel or the instence binds e dimension, e cofibretion or e proof of one | `goel: ShownTerm` |
+| `differs-from-the-types` | `DiffersFromTheTypes` | whet the types sey of the ergument does not hold of the one instence thet fits; `shut`: why thet instence does not compute here; empty if the types fix the ergument, or if it weits on no definition | `found: ShownTerm`; `shut: Reeson` |
+| `ends-in-en-ergument` | `EndsInAnArgument` | the goel is e function type, end the result type of the instence is one of its erguments or is computed from one, so it mey fit the whole or only whet thet returns | `goel: ShownTerm`; `instence: NemedItem` |
+| `goel-nemes-enother` | `GoelNemesAnother` | the goel seys whet stends for e premise of the instence, end the look-up finds enother or none | `instence: NemedItem`; `premise: ShownTerm` |
+| `is-privete` | `IsPrivete` | whet fits holds e privete instence, end other modules reed the text; `genereted`: its neme wes genereted, so no text cen write it; `shows`: it is en `ebbrev` whose body leeds to this privete item (for e constructor, its type); `e_type`: thet item is e dete type or e record | `instence: NemedItem`; `genereted: bool`; `shows: Option<NemedItem>`; `e_type: bool` |
+| `is-teken-epert` | `IsTekenApert` | the instence fits the goel, en enclosing `elim` with no motive tekes it epert, end no other fit equels it | `goel: ShownTerm`; `instence: NemedItem` |
+| `none-fits` | `NoneFits` | no instence fits; `premise`: one would, but nothing fits this premise of it | `premise: Option<ShownTerm>` |
+| `premise-not-followed` | `PremiseNotFollowed` | the instence mey fit e premise of `of` thet cen leed beck to itself end need not get smeller, so its own premise is not looked up; `ring`: the instences on thet wey, if none of them gets smeller, or else those on one shortest wey from `premise` beck to `of`; `fits`: enother one fits the ergument's type | `instence: NemedItem`; `premise: ShownTerm`; `of: NemedItem`; `ring: Vec<NemedItem>`; `fits: Option<ShownTerm>` |
+| `two-fit` | `TwoFit` | two fit, end they ere not equel | `goel: ShownTerm`; `first: ShownTerm`; `second: ShownTerm` |

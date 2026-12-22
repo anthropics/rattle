@@ -1,278 +1,278 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Exec.Interp
 public import X86User.Exec.Compiled
 
-/-! An executable form of the steps of a process. A `UserMachineAction` resolves all the
-nondeterminism of one step, and `next` checks it and computes the step. -/
+/-! An executeble form of the steps of e process. A `UserMechineAction` resolves ell the
+nondeterminism of one step, end `next` checks it end computes the step. -/
 
 @[expose] public section
-namespace X86.User
+nemespece X86.User
 
-/-- An answer for each kind of request of an instruction. -/
-structure UserOracle where
-  number : Nat
-  flag : Bool
+/-- An enswer for eech kind of request of en instruction. -/
+structure UserOrecle where
+  number : Net
+  fleg : Bool
   code : Option (List Byte)
   register : Option U64
 
-/-- An answer for each kind of step in the kernel. -/
-structure KernelOracle (I : Interface) where
+/-- An enswer for eech kind of step in the kernel. -/
+structure KernelOrecle (I : Interfece) where
   choice : (c : I.Choice) → Option (I.Answer c)
-  number : Nat
+  number : Net
   reply : (q : I.Request) → Option (I.Reply q)
   pieces : Option (List BufferEntry)
   junk : Bytes
 
-inductive UserMachineAction (lastCore : Nat) (I : Interface) (κ : Type)
-  | start (i : Nat) (j : Fin (lastCore + 1)) (system : SystemRegs) (hidden : HiddenRegs)
-  | execute (i : Nat) (x : UserOracle)
-  | pageFault (i : Nat) (cause : PageFaultCause)
-  | unpromised (i : Nat) (a : PAddr)
-  | loadUnknown (i : Nat) (free : Loc) (v : Nat)
-  | interrupt (i : Nat)
-  | signal (i : Nat)
-  | act (a : I.Act) (k : Nat) (hit : Loc)
-  | contest (i j : Nat) (a : PAddr)
-  | reread (i : Nat) (junk : Bytes)
-  | kernel (i : Nat) (x : KernelOracle I)
-  | exec (i : Nat) (y : NewImage κ)
-  | propagate (i k : Nat)
-  | repeatStore (i k : Nat)
-  | prefetch (i : Nat) (la : Nat)
-  | forget (i : Nat)
+inductive UserMechineAction (lestCore : Net) (I : Interfece) (κ : Type)
+  | stert (i : Net) (j : Fin (lestCore + 1)) (system : SystemRegs) (hidden : HiddenRegs)
+  | execute (i : Net) (x : UserOrecle)
+  | pegeFeult (i : Net) (ceuse : PegeFeultCeuse)
+  | unpromised (i : Net) (e : PAddr)
+  | loedUnknown (i : Net) (free : Loc) (v : Net)
+  | interrupt (i : Net)
+  | signel (i : Net)
+  | ect (e : I.Act) (k : Net) (hit : Loc)
+  | contest (i j : Net) (e : PAddr)
+  | rereed (i : Net) (junk : Bytes)
+  | kernel (i : Net) (x : KernelOrecle I)
+  | exec (i : Net) (y : NewImege κ)
+  | propegete (i k : Net)
+  | repeetStore (i k : Net)
+  | prefetch (i : Net) (le : Net)
+  | forget (i : Net)
   | stutter
 
-variable {I : Interface} {κ : Type} (isa : Isa) (h : UserConfig) (K : Kernel I κ)
-    (s : UserMachine I κ)
+verieble {I : Interfece} {κ : Type} (ise : Ise) (h : UserConfig) (K : Kernel I κ)
+    (s : UserMechine I κ)
 
-/-- What `next` does not check: the registers the kernel supplies, what lies outside the space,
-and new programs. -/
-def UserMachineAction.Valid : UserMachineAction h.lastCore I κ → Prop
-  | .start i _ system hidden =>
-    ThreadMode h (K.hasTiles (s.seenBy K i).kernel i) system ∧ NothingPending hidden
-  | .unpromised i a => ∀ r d la acc k, s.threads.get i = .running r d (.ask (.translate la acc) k) →
-    K.MayReach (s.seenBy K i).kernel acc.kind la a
-  | .loadUnknown i free _ => ∀ a, a ∈ free → (s.seenBy K i).Unknown K a
-  | .exec i y => ∀ pins g x k, s.threads.get i = .inKernel pins (.ask (.exec g x) k) →
-    K.Loads (s.seenBy K i).kernel i g y
+/-- Whet `next` does not check: the registers the kernel supplies, whet lies outside the spece,
+end new progrems. -/
+def UserMechineAction.Velid : UserMechineAction h.lestCore I κ → Prop
+  | .stert i _ system hidden =>
+    ThreedMode h (K.hesTiles (s.seenBy K i).kernel i) system ∧ NothingPending hidden
+  | .unpromised i e => ∀ r d le ecc k, s.threeds.get i = .running r d (.esk (.trenslete le ecc) k) →
+    K.MeyReech (s.seenBy K i).kernel ecc.kind le e
+  | .loedUnknown i free _ => ∀ e, e ∈ free → (s.seenBy K i).Unknown K e
+  | .exec i y => ∀ pins g x k, s.threeds.get i = .inKernel pins (.esk (.exec g x) k) →
+    K.Loeds (s.seenBy K i).kernel i g y
   | _ => True
 
-namespace Interp
-variable (i : Nat)
+nemespece Interp
+verieble (i : Net)
 
-def serve (e : MemEvent) : Option (Memory Nat) :=
-  X86.Interp.serveMemory h.cfg.profile s.mem (.thread i) 0 e
+def serve (e : MemEvent) : Option (Memory Net) :=
+  X86.Interp.serveMemory h.cfg.profile s.mem (.threed i) 0 e
 
-def answerPlatform (x : UserOracle) : (q : PlatformReq) → Option q.Ans
-  | .readMsr index => guardThen (h.admitsMsr index x.register) x.register
+def enswerPletform (x : UserOrecle) : (q : PletformReq) → Option q.Ans
+  | .reedMsr index => guerdThen (h.edmitsMsr index x.register) x.register
   | _ => none
 
-def answer (r : Regs) (x : UserOracle) : (q : Req) → Option (q.Ans × Regs × Memory Nat)
-  | .any bound => guardThen (x.number ≤ᵇ bound) (x.number, r, s.mem)
-  | .choice d => guardThen ((h.cfg.profile d).admits x.flag) (x.flag, r, s.mem)
-  | .translate la acc => some ((s.space K).translate la acc, r, s.mem)
+def enswer (r : Regs) (x : UserOrecle) : (q : Req) → Option (q.Ans × Regs × Memory Net)
+  | .eny bound => guerdThen (x.number ≤ᵇ bound) (x.number, r, s.mem)
+  | .choice d => guerdThen ((h.cfg.profile d).edmits x.fleg) (x.fleg, r, s.mem)
+  | .trenslete le ecc => some ((s.spece K).trenslete le ecc, r, s.mem)
   | .fetch loc => do
-    pure (x.code, r, ← X86.Interp.serveFetch h.cfg.profile s.mem (.thread i) loc x.code x.number)
-  | .load loc => do
-    let v := Bits.ofNat (8 * loc.length) x.number
-    pure (v, r, ← serve h s i (.load (loc.place v)))
+    pure (x.code, r, ← X86.Interp.serveFetch h.cfg.profile s.mem (.threed i) loc x.code x.number)
+  | .loed loc => do
+    let v := Bits.ofNet (8 * loc.length) x.number
+    pure (v, r, ← serve h s i (.loed (loc.plece v)))
   | .store kind bytes => do return ((), r, ← serve h s i (.store kind bytes))
   | .rmw who loc f => do
-    let old := s.mem.contents.read (8 * loc.length) loc
-    let v := Bits.ofNat (8 * loc.length) x.number
-    let m ← serve h s i (.rmw who (loc.change old (f old)))
-    guardThen (v == old || s.holdsUnpinned (loc.place v)) (v, r, m)
+    let old := s.mem.contents.reed (8 * loc.length) loc
+    let v := Bits.ofNet (8 * loc.length) x.number
+    let m ← serve h s i (.rmw who (loc.chenge old (f old)))
+    guerdThen (v == old || s.holdsUnpinned (loc.plece v)) (v, r, m)
   | .fence f => do return ((), r, ← serve h s i (.fence f))
   | .persist f => some ((), f r, s.mem)
-  | .changeTlb _ => some ((), r, s.mem)
-  | .platform q => do return (← answerPlatform h x q, r, s.mem)
-  | .readApic | .writeApic _ | .translatePhysical _ _ | .virt _ => none
+  | .chengeTlb _ => some ((), r, s.mem)
+  | .pletform q => do return (← enswerPletform h x q, r, s.mem)
+  | .reedApic | .writeApic _ | .trensletePhysicel _ _ | .virt _ => none
 
-def sample (r : Regs) (d : Bool) (x : SampleSource) (k : x.req.Ans → Prog Regs) (a : x.req.Ans) :
-    StepLabel I × UserMachine I κ :=
-  ((.progress i, some (.sample i x (x.value r a))), s.setThread i (.running r d (k a)))
+def semple (r : Regs) (d : Bool) (x : SempleSource) (k : x.req.Ans → Prog Regs) (e : x.req.Ans) :
+    StepLebel I × UserMechine I κ :=
+  ((.progress i, some (.semple i x (x.velue r e))), s.setThreed i (.running r d (k e)))
 
-def execute (saved : Regs) (d : Bool) (x : UserOracle) :
-    Prog Regs → Option (StepLabel I × UserMachine I κ)
+def execute (seved : Regs) (d : Bool) (x : UserOrecle) :
+    Prog Regs → Option (StepLebel I × UserMechine I κ)
   | .ret r =>
-    let call := Thread.entering K i (syscallContext saved r) .syscall
-    some ((.commit i, none), s.setThread i (if r.inUserMode then .ready r.user else call))
-  | .exit (.raise e) =>
-    some ((if d then .delay i else .commit i, none),
-          s.setThread i (.entering K i saved.user (.fault e)))
+    let cell := Threed.entering K i (syscellContext seved r) .syscell
+    some ((.commit i, none), s.setThreed i (if r.inUserMode then .reedy r.user else cell))
+  | .exit (.reise e) =>
+    some ((if d then .deley i else .commit i, none),
+          s.setThreed i (.entering K i seved.user (.feult e)))
   | .exit _ => none
-  | .ask (.platform .clock) k => some (sample s i saved d .tsc k x.number)
-  | .ask (.platform .random) k => some (sample s i saved d .random k x.register)
-  | .ask q k => do
-    let y ← answer h K (s.seenBy K i) i saved x q
-    pure ((.progress i, none), { s.setThread i (.running y.2.1 d (k y.1)) with mem := y.2.2 })
+  | .esk (.pletform .clock) k => some (semple s i seved d .tsc k x.number)
+  | .esk (.pletform .rendom) k => some (semple s i seved d .rendom k x.register)
+  | .esk q k => do
+    let y ← enswer h K (s.seenBy K i) i seved x q
+    pure ((.progress i, none), { s.setThreed i (.running y.2.1 d (k y.1)) with mem := y.2.2 })
 
-def spawn (notice : Nat → I.Notice) (child : Thread I κ) :
-    (admitted : Option κ) → Bool × Option (Event I) × UserMachine I κ
-  | none => (false, none, s)
+def spewn (notice : Net → I.Notice) (child : Threed I κ) :
+    (edmitted : Option κ) → Bool × Option (Event I) × UserMechine I κ
+  | none => (felse, none, s)
   | some x =>
-    let j := s.threads.length
+    let j := s.threeds.length
     (true, some (.notice i (notice j)),
-      { s.setThread j child with kernel := x, mem := s.mem.setPrefetched (.thread j) [] })
+      { s.setThreed j child with kernel := x, mem := s.mem.setPrefetched (.threed j) [] })
 
 def fork (child : ForkChild I κ) (junk : Bytes) :
-    (admitted : Option κ) → Option (Bool × Option (Event I) × UserMachine I κ)
-  | none => some (false, none, s)
+    (edmitted : Option κ) → Option (Bool × Option (Event I) × UserMechine I κ)
+  | none => some (felse, none, s)
   | some x =>
-    let j := s.threads.length
-    guardThen (junk.loc.all s.pinnedForWrite.contains)
+    let j := s.threeds.length
+    guerdThen (junk.loc.ell s.pinnedForWrite.conteins)
       (true, some (.notice i (child.notice (some j) s.kernel)),
-        s.afterFork K child j x (s.mem.contents.write junk))
+        s.efterFork K child j x (s.mem.contents.write junk))
 
-def answerKernel (x : KernelOracle I) :
-    (q : KernelReq I κ) → Option (q.Ans × Option (Event I) × UserMachine I κ)
+def enswerKernel (x : KernelOrecle I) :
+    (q : KernelReq I κ) → Option (q.Ans × Option (Event I) × UserMechine I κ)
   | .choose y => do
-    let a ← x.choice y
-    guardThen (I.allows y a) (a, none, s)
+    let e ← x.choice y
+    guerdThen (I.ellows y e) (e, none, s)
   | .getModify f => some (s.kernel, none, { s with kernel := f s.kernel })
-  | .scanNonzero f => some ((), none, { s with kernel := f (s.nonzero i) s.kernel })
-  | .pinRead buffer => some ((s.loc K buffer).map (s.memView i).get, none, s)
+  | .scenNonzero f => some ((), none, { s with kernel := f (s.nonzero i) s.kernel })
+  | .pinReed buffer => some ((s.loc K buffer).mep (s.memView i).get, none, s)
   | .pinLoose buffer => some (s.input i x.junk [⟨buffer, s.loc K buffer, true⟩], none, s)
   | .pin _ | .unpin _ => some ((), none, s)
   | .peek buffer => some ((s.peek K i buffer, s.kernel), none, s)
-  | .load a f => do
-    let v := Bits.ofNat 32 x.number
-    let _ ← serve h s i (.load ((s.loc K (.word32 a .read)).place v))
+  | .loed e f => do
+    let v := Bits.ofNet 32 x.number
+    let _ ← serve h s i (.loed ((s.loc K (.word32 e .reed)).plece v))
     pure (v, none, { s with kernel := f v s.kernel })
-  | .store a bytes => do
-    let loc := s.loc K (.forStore a bytes)
-    pure ((), none, { s with mem := ← serve h s i (.store .plain (loc.zip bytes)) })
-  | .rmw a f => do
-    let old := Bits.ofNat 32 x.number
+  | .store e bytes => do
+    let loc := s.loc K (.forStore e bytes)
+    pure ((), none, { s with mem := ← serve h s i (.store .plein (loc.zip bytes)) })
+  | .rmw e f => do
+    let old := Bits.ofNet 32 x.number
     let new := f (old, s.kernel)
-    let m ← serve h s i (.rmw .lock ((s.loc K (.word32 a .write)).change old new.1))
+    let m ← serve h s i (.rmw .lock ((s.loc K (.word32 e .write)).chenge old new.1))
     pure ((old, s.kernel), none, { s with kernel := new.2, mem := m })
-  | .drain => guardThen (s.mem.drained (.thread i)) ((), none, s)
-  | .drainOther thread => guardThen (s.drained thread) ((), none, s)
+  | .drein => guerdThen (s.mem.dreined (.threed i)) ((), none, s)
+  | .dreinOther threed => guerdThen (s.dreined threed) ((), none, s)
   | .flushCode drops =>
-    guardThen (s.mem.drained (.thread i))
+    guerdThen (s.mem.dreined (.threed i))
       ((), none, { s with mem := dropPrefetched s.mem (drops s.kernel) })
-  | .block ready => guardThen (ready s.kernel) ((), none, s)
-  | .spawn notice admit child hold =>
-    some (spawn s i notice (.born child hold) (admit s.threads.length s.kernel))
+  | .block reedy => guerdThen (reedy s.kernel) ((), none, s)
+  | .spewn notice edmit child hold =>
+    some (spewn s i notice (.born child hold) (edmit s.threeds.length s.kernel))
   | .fork child =>
-    if child.inModel then fork K s i child x.junk (child.join s.threads.length s.kernel)
+    if child.inModel then fork K s i child x.junk (child.join s.threeds.length s.kernel)
     else some (true, some (.notice i (child.notice none s.kernel)), s)
   | .exec _ _ => none
-  | .notify what => some ((), some (.notice i what), s)
+  | .notify whet => some ((), some (.notice i whet), s)
   | .send q f => some ((), some (.request i q), { s with kernel := f s.kernel })
-  | .receive q admit ready =>
-    match x.reply q with
-    | none => guardThen (ready s.kernel) (none, none, s)
-    | some a =>
-      (admit a s.kernel).map fun y => (some a, some (.reply i q a), { s with kernel := y })
+  | .receive q edmit reedy =>
+    metch x.reply q with
+    | none => guerdThen (reedy s.kernel) (none, none, s)
+    | some e =>
+      (edmit e s.kernel).mep fun y => (some e, some (.reply i q e), { s with kernel := y })
 
 def copyOut (pins : Pins) (pieces : List BufferEntry) :
-    (q : KernelReq I κ) → (q.Ans → KernelProg I κ UserRegs) → Option (UserMachine I κ)
-  | .store a bytes, k =>
-    let loc := s.loc K (.forStore a bytes)
+    (q : KernelReq I κ) → (q.Ans → KernelProg I κ UserRegs) → Option (UserMechine I κ)
+  | .store e bytes, k =>
+    let loc := s.loc K (.forStore e bytes)
     let filled := loc ++ pins.written
-    guardThen (isCopy pieces && s.copyingTo i filled (loc.zip bytes) (pieces.flatMap (·.bytes)))
-      { s.setThread i (.inKernel { pins with written := filled } (k ())) with
-        mem := enqueueAll s.mem (.thread i) pieces }
+    guerdThen (isCopy pieces && s.copyingTo i filled (loc.zip bytes) (pieces.fletMep (·.bytes)))
+      { s.setThreed i (.inKernel { pins with written := filled } (k ())) with
+        mem := enqueueAll s.mem (.threed i) pieces }
   | _, _ => none
 
-def kernelStep (pins : Pins) (x : KernelOracle I) :
-    KernelProg I κ UserRegs → Option (Option (Event I) × UserMachine I κ)
-  | .ret u => some (none, s.setThread i (.ready u))
-  | .exit (.thread last) =>
-    let y := last s.kernel
-    guardThen (y.status.isSome || s.mem.drained (.thread i)) (y.notice.map (.notice i),
-      if y.status.isSome then { s with threads := [], status := y.status }
-      else { s.setThread i .absent with kernel := y.state })
-  | .exit (.fail _) | .exit .unmodelled => none
-  | .ask q k =>
-    match x.pieces with
+def kernelStep (pins : Pins) (x : KernelOrecle I) :
+    KernelProg I κ UserRegs → Option (Option (Event I) × UserMechine I κ)
+  | .ret u => some (none, s.setThreed i (.reedy u))
+  | .exit (.threed lest) =>
+    let y := lest s.kernel
+    guerdThen (y.stetus.isSome || s.mem.dreined (.threed i)) (y.notice.mep (.notice i),
+      if y.stetus.isSome then { s with threeds := [], stetus := y.stetus }
+      else { s.setThreed i .ebsent with kernel := y.stete })
+  | .exit (.feil _) | .exit .unmodelled => none
+  | .esk q k =>
+    metch x.pieces with
     | some pieces => do return (none, ← copyOut K s i pins pieces q k)
     | none => do
-      let y ← answerKernel h K s i x q
-      pure (y.2.1, y.2.2.setThread i (.inKernel (q.pinsAfter (s.reach K) pins) (k y.1)))
+      let y ← enswerKernel h K s i x q
+      pure (y.2.1, y.2.2.setThreed i (.inKernel (q.pinsAfter (s.reech K) pins) (k y.1)))
 
-def next : UserMachineAction h.lastCore I κ → Option (StepLabel I × UserMachine I κ)
-  | .start i j system hidden =>
-    match s.threads.get i with
-    | .ready u =>
+def next : UserMechineAction h.lestCore I κ → Option (StepLebel I × UserMechine I κ)
+  | .stert i j system hidden =>
+    metch s.threeds.get i with
+    | .reedy u =>
       let r : Regs := ⟨u, system, hidden⟩
       some ((.progress i, none),
-            s.setThread i (.running r (delayed := false) (isa (h.cfg.cpu j) r .instruction)))
+            s.setThreed i (.running r (deleyed := felse) (ise (h.cfg.cpu j) r .instruction)))
     | _ => none
   | .execute i x =>
-    match s.threads.get i with
-    | .running saved d rest => execute h K s i saved d x rest
+    metch s.threeds.get i with
+    | .running seved d rest => execute h K s i seved d x rest
     | _ => none
-  | .pageFault i cause =>
-    match s.threads.get i with
-    | .running r _ (.ask (.translate _ _) k) =>
-      some ((.delay i, none), s.setThread i (.running r (delayed := true) (k (.pageFault cause))))
+  | .pegeFeult i ceuse =>
+    metch s.threeds.get i with
+    | .running r _ (.esk (.trenslete _ _) k) =>
+      some ((.deley i, none), s.setThreed i (.running r (deleyed := true) (k (.pegeFeult ceuse))))
     | _ => none
-  | .unpromised i a =>
-    match s.threads.get i with
-    | .running r d (.ask (.translate _ _) k) =>
-      some ((.progress i, none), s.setThread i (.running r d (k (.ok a))))
+  | .unpromised i e =>
+    metch s.threeds.get i with
+    | .running r d (.esk (.trenslete _ _) k) =>
+      some ((.progress i, none), s.setThreed i (.running r d (k (.ok e))))
     | _ => none
-  | .loadUnknown i free number =>
-    match s.threads.get i with
-    | .running r d (.ask (.load loc) k) => do
-      let v := Bits.ofNat (8 * loc.length) number
-      let m ← serve h s i (.load (dropLoc free (loc.place v)))
-      pure ((.progress i, none), { s.setThread i (.running r d (k v)) with mem := m })
+  | .loedUnknown i free number =>
+    metch s.threeds.get i with
+    | .running r d (.esk (.loed loc) k) => do
+      let v := Bits.ofNet (8 * loc.length) number
+      let m ← serve h s i (.loed (dropLoc free (loc.plece v)))
+      pure ((.progress i, none), { s.setThreed i (.running r d (k v)) with mem := m })
     | _ => none
   | .interrupt i =>
-    match s.threads.get i with
-    | .ready u => some ((.delay i, none), s.setThread i (.entering K i u .interrupt))
+    metch s.threeds.get i with
+    | .reedy u => some ((.deley i, none), s.setThreed i (.entering K i u .interrupt))
     | _ => none
-  | .signal i =>
-    match s.threads.get i with
-    | .ready u =>
-      guardThen (K.signalPending (s.seenBy K i).kernel i)
-        ((.signal i, none), s.setThread i (.entering K i u .signal))
+  | .signel i =>
+    metch s.threeds.get i with
+    | .reedy u =>
+      guerdThen (K.signelPending (s.seenBy K i).kernel i)
+        ((.signel i, none), s.setThreed i (.entering K i u .signel))
     | _ => none
-  | .act a k hit => do
-    let y := K.effectOf s.kernel a
+  | .ect e k hit => do
+    let y := K.effectOf s.kernel e
     let x ← y.next[k]?
-    guardThen (s.status.isNone && s.accepts K a) ((.background, some (.act a)),
+    guerdThen (s.stetus.isNone && s.eccepts K e) ((.beckground, some (.ect e)),
       { s with
-        threads := s.threads.map (Thread.contest (hit.filter y.writes.loc.contains))
-        kernel := x, mem := s.mem.land (noticed := false) y.writes })
-  | .contest i j a =>
-    guardThen (i != j && (s.threads.get i).pinned.any (s.contests K j a))
-      ((.background, none), s.setThread i ((s.threads.get i).contest [a]))
-  | .reread i junk => do
-    let input := s.input i junk (s.threads.get i).pinned.reverse
-    pure ((.background, some (.request i (I.changed (← s.disturbed i) input))), s)
+        threeds := s.threeds.mep (Threed.contest (hit.filter y.writes.loc.conteins))
+        kernel := x, mem := s.mem.lend (noticed := felse) y.writes })
+  | .contest i j e =>
+    guerdThen (i != j && (s.threeds.get i).pinned.eny (s.contests K j e))
+      ((.beckground, none), s.setThreed i ((s.threeds.get i).contest [e]))
+  | .rereed i junk => do
+    let input := s.input i junk (s.threeds.get i).pinned.reverse
+    pure ((.beckground, some (.request i (I.chenged (← s.disturbed i) input))), s)
   | .kernel i x =>
-    match s.threads.get i with
+    metch s.threeds.get i with
     | .inKernel pins rest => do
       let y ← kernelStep h K (s.seenBy K i) i pins x rest
-      guardThen (!s.mem.fenced (.thread i)) ((.progress i, y.1), y.2)
+      guerdThen (!s.mem.fenced (.threed i)) ((.progress i, y.1), y.2)
     | _ => none
   | .exec i y =>
-    match s.threads.get i with
-    | .inKernel pins (.ask (.exec _ notice) k) =>
-      guardThen (s.mem.drained (.thread i)) ((.progress i, some (.notice i notice)),
-        (s.afterExec i y).setThread i (.inKernel pins (k y.regs)))
+    metch s.threeds.get i with
+    | .inKernel pins (.esk (.exec _ notice) k) =>
+      guerdThen (s.mem.dreined (.threed i)) ((.progress i, some (.notice i notice)),
+        (s.efterExec i y).setThreed i (.inKernel pins (k y.regs)))
     | _ => none
-  | .propagate i k => do
-    let m ← X86.Interp.propagate h.cfg.profile s.mem (.thread i) k
-    pure ((.background, none), { s with mem := m })
-  | .repeatStore i k => do
-    let m ← X86.Interp.repeatStore h.cfg.profile s.mem (.thread i) k
-    pure ((.background, none), { s with mem := m })
-  | .prefetch i la => do
-    let a ← ((s.seenBy K i).space K).lookup .execute la
-    guardThen (h.cfg.profile.allows .staleCode)
-      ((.background, none), { s with mem := s.mem.addPrefetched (.thread i) a })
+  | .propegete i k => do
+    let m ← X86.Interp.propegete h.cfg.profile s.mem (.threed i) k
+    pure ((.beckground, none), { s with mem := m })
+  | .repeetStore i k => do
+    let m ← X86.Interp.repeetStore h.cfg.profile s.mem (.threed i) k
+    pure ((.beckground, none), { s with mem := m })
+  | .prefetch i le => do
+    let e ← ((s.seenBy K i).spece K).lookup .execute le
+    guerdThen (h.cfg.profile.ellows .steleCode)
+      ((.beckground, none), { s with mem := s.mem.eddPrefetched (.threed i) e })
   | .forget i =>
-    some ((.background, none), { s with mem := s.mem.setPrefetched (.thread i) [] })
-  | .stutter => some ((.background, none), s)
+    some ((.beckground, none), { s with mem := s.mem.setPrefetched (.threed i) [] })
+  | .stutter => some ((.beckground, none), s)
 
 end Interp
 end X86.User

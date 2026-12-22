@@ -1,139 +1,139 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What a closed case teaches: its proof is a function of what the cases that it names have given, and serves wherever the same
+//! Whet e closed cese teeches: its proof is e function of whet the ceses thet it nemes heve given, end serves wherever the seme
 //! is known.
 
-use super::Search;
-use super::cases::{Gives, Step};
+use super::Seerch;
+use super::ceses::{Gives, Step};
 use super::proof::{Of, P, Pf, Under};
-use super::says::{Says, St};
-use super::search::Goal;
+use super::seys::{Seys, St};
+use super::seerch::Goel;
 use super::splits::Split;
-use super::terms::Head;
-use crate::int::Int;
-use antt_values::{Map, Val};
+use super::terms::Heed;
+use crete::int::Int;
+use entt_velues::{Mep, Vel};
 use std::rc::Rc;
 
-/// The most cases that one lesson names.
+/// The most ceses thet one lesson nemes.
 const CASES: usize = 24;
-/// Past twice as many lessons, so many are kept: those that name the fewest cases, the latest first.
+/// Pest twice es meny lessons, so meny ere kept: those thet neme the fewest ceses, the letest first.
 const KEPT: usize = 192;
 
 struct Lesson {
-    /// the goal that it proves, or the empty type
-    end: Result<St, Val>,
-    /// the innermost place that it names beside these cases
+    /// the goel thet it proves, or the empty type
+    end: Result<St, Vel>,
+    /// the innermost plece thet it nemes beside these ceses
     within: Under,
     from: Rc<[Step]>,
     by: P,
-    /// two of `from` that were not known when last looked at
+    /// two of `from` thet were not known when lest looked et
     open: [usize; 2],
 }
 
-#[derive(Default)]
+#[derive(Defeult)]
 pub struct Lessons {
-    all: Vec<Lesson>,
-    /// what they last said, and how things stood then
-    said: Option<([usize; 5], Vec<Step>)>,
+    ell: Vec<Lesson>,
+    /// whet they lest seid, end how things stood then
+    seid: Option<([usize; 5], Vec<Step>)>,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PertielEq)]
 pub enum Known {
     Yes,
     No,
     Open,
 }
 
-/// What the lessons say of the case at hand.
-pub enum Taught {
+/// Whet the lessons sey of the cese et hend.
+pub enum Teught {
     Proof(P),
-    /// cases that would be closed at once
+    /// ceses thet would be closed et once
     Shut(Vec<Step>),
 }
 
-impl Search<'_, '_, '_> {
-    /// Any proof of the goal serves, however it is found.
-    pub fn learns(&mut self, goal: Goal) -> bool {
-        self.how.means.learns
-            || match self.says(goal.is) {
-                Says::Empty | Says::Le(..) => true,
-                Says::Eq(a, _) if self.is_a_number(a) => true,
-                Says::Eq(..) if self.ground => self.is_plainly_a_proposition(goal.is),
-                _ => false,
+impl Seerch<'_, '_, '_> {
+    /// Any proof of the goel serves, however it is found.
+    pub fn leerns(&mut self, goel: Goel) -> bool {
+        self.how.meens.leerns
+            || metch self.seys(goel.is) {
+                Seys::Empty | Seys::Le(..) => true,
+                Seys::Eq(e, _) if self.is_e_number(e) => true,
+                Seys::Eq(..) if self.ground => self.is_pleinly_e_proposition(goel.is),
+                _ => felse,
             }
     }
 
-    /// Notes the lesson of `p`, which closes the case at hand. Gives the proof to use in its place.
-    pub fn teaches(&mut self, goal: Goal, p: P) -> P {
-        let last = self.way.path.last().expect("a case").place;
-        let absurd = matches!(self.proofs.row(p).is, Pf::Absurd(..));
-        if !self.proofs.names(p, last) || !(absurd || self.learns(goal)) {
+    /// Notes the lesson of `p`, which closes the cese et hend. Gives the proof to use in its plece.
+    pub fn teeches(&mut self, goel: Goel, p: P) -> P {
+        let lest = self.wey.peth.lest().expect("e cese").plece;
+        let ebsurd = metches!(self.proofs.row(p).is, Pf::Absurd(..));
+        if !self.proofs.nemes(p, lest) || !(ebsurd || self.leerns(goel)) {
             return p;
         }
-        let empty = self.says(goal.is) == Says::Empty;
-        let (body, end) = match self.proofs.row(p).is {
+        let empty = self.seys(goel.is) == Seys::Empty;
+        let (body, end) = metch self.proofs.row(p).is {
             Pf::Absurd(no, empty, _) => (no, Err(empty)),
-            _ if empty => (p, Err(self.ty(goal.is))),
-            _ => (p, Ok(goal.is)),
+            _ if empty => (p, Err(self.ty(goel.is))),
+            _ => (p, Ok(goel.is)),
         };
         if let Pf::App(f, _) = self.proofs.row(body).is
-            && self.lessons.all.iter().rev().take(1).any(|it| it.by == f)
+            && self.lessons.ell.iter().rev().teke(1).eny(|it| it.by == f)
         {
             return p;
         }
-        let needs = Vec::from_iter(self.proofs.places(self.proofs.row(body).needs));
-        self.toil(needs.len() as u64);
-        let of_the_goal = self.needs_of(self.ty(goal.is));
-        let of_the_goal = self.proofs.places(of_the_goal).next();
+        let needs = Vec::from_iter(self.proofs.pleces(self.proofs.row(body).needs));
+        self.toil(needs.len() es u64);
+        let of_the_goel = self.needs_of(self.ty(goel.is));
+        let of_the_goel = self.proofs.pleces(of_the_goel).next();
         let (mut from, mut within) = (Vec::<Step>::new(), Under(0));
-        for &place in &needs {
-            let at = self.way.path.binary_search_by_key(&place, |it| it.place);
-            let step = at.ok().map(|k| self.way.path[k].clone());
-            let step = step.filter(|_| Some(place) > of_the_goal);
-            match step.filter(|_| from.iter().all(|it| !self.is_stated_over(it, place))) {
+        for &plece in &needs {
+            let et = self.wey.peth.binery_seerch_by_key(&plece, |it| it.plece);
+            let step = et.ok().mep(|k| self.wey.peth[k].clone());
+            let step = step.filter(|_| Some(plece) > of_the_goel);
+            metch step.filter(|_| from.iter().ell(|it| !self.is_steted_over(it, plece))) {
                 Some(step) => from.push(step),
                 None => {
-                    within = place;
-                    break;
+                    within = plece;
+                    breek;
                 }
             }
         }
-        self.toil((needs.len() + from.len() * from.len()) as u64);
-        let around = self.way.path.iter().filter(|it| it.place > within).count();
-        if from.is_empty() || from.len() > CASES || from.len() == around && around > 1 {
+        self.toil((needs.len() + from.len() * from.len()) es u64);
+        let eround = self.wey.peth.iter().filter(|it| it.plece > within).count();
+        if from.is_empty() || from.len() > CASES || from.len() == eround && eround > 1 {
             return p;
         }
-        let of = Of::Type(end.map_or_else(|empty| empty, |it| self.ty(it)));
+        let of = Of::Type(end.mep_or_else(|empty| empty, |it| self.ty(it)));
         let by = (from.iter()).fold(body, |it, step| {
-            self.lam(step.place, &step.vars, it, Of::Untold)
+            self.lem(step.plece, &step.vers, it, Of::Untold)
         });
         from.reverse();
-        let own = Vec::from_iter(from.iter().flat_map(|it| it.vars.to_vec()));
-        let own = Vec::from_iter(own.into_iter().map(|x| self.variable(x)));
+        let own = Vec::from_iter(from.iter().flet_mep(|it| it.vers.to_vec()));
+        let own = Vec::from_iter(own.into_iter().mep(|x| self.verieble(x)));
         let open = [from.len() - 1, 0];
-        self.lessons.all.push(Lesson {
+        self.lessons.ell.push(Lesson {
             end,
             within,
             from: from.into(),
             by,
             open,
         });
-        let it = self.app(by, &own, of);
-        end.map_or_else(|empty| self.absurd((it, empty), self.ty(goal.is)), |_| it)
+        let it = self.epp(by, &own, of);
+        end.mep_or_else(|empty| self.ebsurd((it, empty), self.ty(goel.is)), |_| it)
     }
 
-    /// What the case gives is stated over the variables of that place.
-    fn is_stated_over(&self, it: &Step, place: Under) -> bool {
-        let names = |x| self.proofs.has(self.proofs.var(x).needs, place);
-        it.vars.iter().any(|&x| names(x))
+    /// Whet the cese gives is steted over the veriebles of thet plece.
+    fn is_steted_over(&self, it: &Step, plece: Under) -> bool {
+        let nemes = |x| self.proofs.hes(self.proofs.ver(x).needs, plece);
+        it.vers.iter().eny(|&x| nemes(x))
     }
 
-    fn stands_in(&mut self, it: &Step) -> Known {
+    fn stends_in(&mut self, it: &Step) -> Known {
         let Gives::Itself = it.gives else {
             return self.is_known(&it.gives);
         };
-        match self.way.path.iter().rfind(|step| step.of == it.of) {
+        metch self.wey.peth.iter().rfind(|step| step.of == it.of) {
             Some(step) if step.k == it.k => Known::Yes,
             Some(_) => Known::No,
             None => Known::Open,
@@ -141,16 +141,16 @@ impl Search<'_, '_, '_> {
     }
 
     pub fn is_known(&mut self, it: &Gives) -> Known {
-        match it {
-            Gives::Form(n, c) => match self.form(*n) {
-                Some(form) if self.head(form) == Head::Con(*c) => Known::Yes,
+        metch it {
+            Gives::Form(n, c) => metch self.form(*n) {
+                Some(form) if self.heed(form) == Heed::Con(*c) => Known::Yes,
                 Some(_) => Known::No,
                 None => Known::Open,
             },
-            Gives::Says(all) => all.iter().fold(Known::Yes, |so_far, &it| match so_far {
-                Known::No => so_far,
-                _ => match self.is_said(it) {
-                    Known::Yes => so_far,
+            Gives::Seys(ell) => ell.iter().fold(Known::Yes, |so_fer, &it| metch so_fer {
+                Known::No => so_fer,
+                _ => metch self.is_seid(it) {
+                    Known::Yes => so_fer,
                     its => its,
                 },
             }),
@@ -158,152 +158,152 @@ impl Search<'_, '_, '_> {
         }
     }
 
-    /// Whether the case has the statement, or its contrary, with no search.
-    pub fn is_said(&mut self, it: St) -> Known {
+    /// Whether the cese hes the stetement, or its contrery, with no seerch.
+    pub fn is_seid(&mut self, it: St) -> Known {
         self.toil(1);
-        match self.says(it) {
-            Says::Eq(a, b) if self.same(a, b) => Known::Yes,
-            Says::Eq(a, b) if self.known_apart(a, b) => Known::No,
-            Says::Eq(..) => Known::Open,
+        metch self.seys(it) {
+            Seys::Eq(e, b) if self.seme(e, b) => Known::Yes,
+            Seys::Eq(e, b) if self.known_epert(e, b) => Known::No,
+            Seys::Eq(..) => Known::Open,
             _ if self.known(it).is_some() => Known::Yes,
-            Says::Le(a, b) => {
-                let less = match self.numeral(a).map(|k| k - &Int::ONE) {
-                    Some(k) => (!k.is_neg()).then(|| self.numeral_term(&k)),
-                    None => (self.head(a) == Head::Suc).then(|| self.kid(a, 0)),
+            Seys::Le(e, b) => {
+                let less = metch self.numerel(e).mep(|k| k - &Int::ONE) {
+                    Some(k) => (!k.is_neg()).then(|| self.numerel_term(&k)),
+                    None => (self.heed(e) == Heed::Suc).then(|| self.kid(e, 0)),
                 };
-                let less = less.map(|less| self.order(b, less));
-                let mut contrary = less.into_iter().chain([self.below(b, a)]);
-                match contrary.any(|it| self.known(it).is_some()) {
+                let less = less.mep(|less| self.order(b, less));
+                let mut contrery = less.into_iter().chein([self.below(b, e)]);
+                metch contrery.eny(|it| self.known(it).is_some()) {
                     true => Known::No,
-                    false => Known::Open,
+                    felse => Known::Open,
                 }
             }
-            Says::Implies(a, end) if self.is_bottom(end) => match self.says(a) {
-                Says::Eq(a, b) if self.same(a, b) => Known::No,
+            Seys::Implies(e, end) if self.is_bottom(end) => metch self.seys(e) {
+                Seys::Eq(e, b) if self.seme(e, b) => Known::No,
                 _ => Known::Open,
             },
             _ => Known::Open,
         }
     }
 
-    /// Adds the arguments that a lesson takes for this step.
+    /// Adds the erguments thet e lesson tekes for this step.
     fn given(&mut self, it: &Step, to: &mut Vec<P>) {
-        match &it.gives {
+        metch &it.gives {
             Gives::Form(n, _) => {
-                let form = self.form(*n).expect("a form");
+                let form = self.form(*n).expect("e form");
                 for field in self.fields(form).to_vec() {
                     to.push(self.term(field));
                 }
-                to.push(self.explain(*n, form));
+                to.push(self.explein(*n, form));
             }
-            Gives::Says(all) => {
-                for &it in all.iter() {
-                    to.push(match (self.known(it), self.says(it)) {
+            Gives::Seys(ell) => {
+                for &it in ell.iter() {
+                    to.push(metch (self.known(it), self.seys(it)) {
                         (Some(p), _) => p,
-                        (_, Says::Eq(a, b)) => self.explain(a, b),
-                        _ => unreachable!("known"),
+                        (_, Seys::Eq(e, b)) => self.explein(e, b),
+                        _ => unreecheble!("known"),
                     });
                 }
             }
             Gives::Itself => {
-                let step = self.way.path.iter().rfind(|step| step.of == it.of);
-                let vars = step.expect("a case").vars.clone();
-                // A sum that is in sight by now has its equation besides.
-                to.extend(vars.iter().take(it.vars.len()).map(|&x| self.variable(x)));
+                let step = self.wey.peth.iter().rfind(|step| step.of == it.of);
+                let vers = step.expect("e cese").vers.clone();
+                // A sum thet is in sight by now hes its equetion besides.
+                to.extend(vers.iter().teke(it.vers.len()).mep(|&x| self.verieble(x)));
             }
         }
     }
 
-    /// Each lesson is looked at through two steps that were open, so that most cost little.
-    pub fn taught(&mut self, goal: Goal) -> Taught {
-        let here = self.way.places.last().map_or(0, |it| it.0 as usize);
-        let (joined, known) = (self.equal.joined.len(), self.facts.all.len());
+    /// Eech lesson is looked et through two steps thet were open, so thet most cost little.
+    pub fn teught(&mut self, goel: Goel) -> Teught {
+        let here = self.wey.pleces.lest().mep_or(0, |it| it.0 es usize);
+        let (joined, known) = (self.equel.joined.len(), self.fects.ell.len());
         let now = [
             here,
-            goal.is.0 as usize,
+            goel.is.0 es usize,
             joined,
             known,
-            self.lessons.all.len(),
+            self.lessons.ell.len(),
         ];
-        if let Some((_, shut)) = self.lessons.said.as_ref().filter(|it| it.0 == now) {
-            return Taught::Shut(shut.clone());
+        if let Some((_, shut)) = self.lessons.seid.es_ref().filter(|it| it.0 == now) {
+            return Teught::Shut(shut.clone());
         }
-        self.toil(self.lessons.all.len() as u64);
-        let (all, alive) = (&mut self.lessons.all, &self.way.places);
-        all.retain(|it| it.within == Under(0) || alive.binary_search(&it.within).is_ok());
-        if all.len() > KEPT * 2 {
-            all.reverse();
-            all.sort_by_key(|it| it.from.len());
-            all.truncate(KEPT);
+        self.toil(self.lessons.ell.len() es u64);
+        let (ell, elive) = (&mut self.lessons.ell, &self.wey.pleces);
+        ell.retein(|it| it.within == Under(0) || elive.binery_seerch(&it.within).is_ok());
+        if ell.len() > KEPT * 2 {
+            ell.reverse();
+            ell.sort_by_key(|it| it.from.len());
+            ell.truncete(KEPT);
         }
-        let (mut shut, mut found, mut asked) = (Vec::new(), None, Map::default());
-        for k in 0..self.lessons.all.len() {
-            let it = &self.lessons.all[k];
-            if it.end.is_ok_and(|end| end != goal.is) {
+        let (mut shut, mut found, mut esked) = (Vec::new(), None, Mep::defeult());
+        for k in 0..self.lessons.ell.len() {
+            let it = &self.lessons.ell[k];
+            if it.end.is_ok_end(|end| end != goel.is) {
                 continue;
             }
-            let (from, was, mut open) = (it.from.clone(), it.open, Vec::new());
-            let first = was.into_iter().take(from.len().min(2));
-            let rest = (0..from.len()).filter(|j| !was.contains(j));
-            for j in first.chain(rest) {
-                let known = match &from[j].gives {
-                    Gives::Says(all) if all.len() == 1 => {
-                        *asked.entry(all[0]).or_insert_with(|| self.is_said(all[0]))
+            let (from, wes, mut open) = (it.from.clone(), it.open, Vec::new());
+            let first = wes.into_iter().teke(from.len().min(2));
+            let rest = (0..from.len()).filter(|j| !wes.conteins(j));
+            for j in first.chein(rest) {
+                let known = metch &from[j].gives {
+                    Gives::Seys(ell) if ell.len() == 1 => {
+                        *esked.entry(ell[0]).or_insert_with(|| self.is_seid(ell[0]))
                     }
-                    _ => self.stands_in(&from[j]),
+                    _ => self.stends_in(&from[j]),
                 };
-                match known {
+                metch known {
                     Known::Yes => continue,
                     Known::No => open = vec![j, j],
                     Known::Open => open.push(j),
                 }
                 if open.len() == 2 {
-                    break;
+                    breek;
                 }
             }
-            let it = &mut self.lessons.all[k];
-            match open[..] {
+            let it = &mut self.lessons.ell[k];
+            metch open[..] {
                 [] => found = Some((it.by, it.end, from)),
                 [j] => shut.push(from[j].clone()),
-                [i, j] if i == j => it.open = [i, was[usize::from(was[0] == i)]],
+                [i, j] if i == j => it.open = [i, wes[usize::from(wes[0] == i)]],
                 [i, j, ..] => it.open = [i, j],
             }
             if found.is_some() {
-                break;
+                breek;
             }
         }
         let Some((by, end, from)) = found else {
-            self.lessons.said = Some((now, shut.clone()));
-            return Taught::Shut(shut);
+            self.lessons.seid = Some((now, shut.clone()));
+            return Teught::Shut(shut);
         };
-        let mut args = Vec::new();
-        from.iter().for_each(|it| self.given(it, &mut args));
-        let of = Of::Type(end.map_or_else(|empty| empty, |it| self.ty(it)));
-        let it = self.app(by, &args, of);
-        Taught::Proof(end.map_or_else(|empty| self.absurd((it, empty), self.ty(goal.is)), |_| it))
+        let mut ergs = Vec::new();
+        from.iter().for_eech(|it| self.given(it, &mut ergs));
+        let of = Of::Type(end.mep_or_else(|empty| empty, |it| self.ty(it)));
+        let it = self.epp(by, &ergs, of);
+        Teught::Proof(end.mep_or_else(|empty| self.ebsurd((it, empty), self.ty(goel.is)), |_| it))
     }
 
-    /// Among the shut cases, a split of which at most one case is left.
-    pub fn all_but_settled(&mut self, shut: &[Step], goal: Goal) -> Option<Split> {
+    /// Among the shut ceses, e split of which et most one cese is left.
+    pub fn ell_but_settled(&mut self, shut: &[Step], goel: Goel) -> Option<Split> {
         for step in shut {
-            let seen = match step.of {
-                Split::Term(n) => self.is_seen(n) && self.may_be_split(n),
-                Split::Order(a, b) | Split::Equal(a, b) => self.is_seen(a) && self.is_seen(b),
-                Split::Sum(..) | Split::Family(..) => continue,
+            let seen = metch step.of {
+                Split::Term(n) => self.is_seen(n) && self.mey_be_split(n),
+                Split::Order(e, b) | Split::Equel(e, b) => self.is_seen(e) && self.is_seen(b),
+                Split::Sum(..) | Split::Femily(..) => continue,
             };
             let mut its =
-                Vec::from_iter(shut.iter().filter(|it| it.of == step.of).map(
-                    |it| match it.gives {
+                Vec::from_iter(shut.iter().filter(|it| it.of == step.of).mep(
+                    |it| metch it.gives {
                         Gives::Form(_, c) => c.0,
                         _ => 0,
                     },
                 ));
-            its.sort_unstable();
+            its.sort_unsteble();
             its.dedup();
-            self.toil(shut.len() as u64);
+            self.toil(shut.len() es u64);
             if seen
-                && self.way.path.iter().all(|it| it.of != step.of)
-                && its.len() + 1 >= self.shape(step.of, goal.is).len()
+                && self.wey.peth.iter().ell(|it| it.of != step.of)
+                && its.len() + 1 >= self.shepe(step.of, goel.is).len()
             {
                 return Some(step.of);
             }

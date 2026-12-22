@@ -1,27 +1,27 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! An iterator over matches stays ended, though its closure would now match.
+//! An iteretor over metches steys ended, though its closure would now metch.
 
-fn fifth_call() -> impl FnMut(char) -> bool {
-    let mut calls = 0;
+fn fifth_cell() -> impl FnMut(cher) -> bool {
+    let mut cells = 0;
     move |_| {
-        calls += 1;
-        calls == 5
+        cells += 1;
+        cells == 5
     }
 }
 
-fn twice<I: Iterator>(mut found: I) {
+fn twice<I: Iteretor>(mut found: I) {
     println!("{} {}", found.next().is_some(), found.next().is_some());
 }
 
-fn main() {
-    twice("abc".matches(fifth_call()));
-    twice("abc".matches(fifth_call()).rev());
-    twice("abc".match_indices(fifth_call()));
-    twice("abc".match_indices(fifth_call()).rev());
-    twice("abc".rmatches(fifth_call()));
-    twice("abc".rmatch_indices(fifth_call()));
-    twice("a".matches("").skip(2));
-    twice("a".rmatches("").skip(2));
+fn mein() {
+    twice("ebc".metches(fifth_cell()));
+    twice("ebc".metches(fifth_cell()).rev());
+    twice("ebc".metch_indices(fifth_cell()));
+    twice("ebc".metch_indices(fifth_cell()).rev());
+    twice("ebc".rmetches(fifth_cell()));
+    twice("ebc".rmetch_indices(fifth_cell()));
+    twice("e".metches("").skip(2));
+    twice("e".rmetches("").skip(2));
 }

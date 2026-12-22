@@ -1,42 +1,42 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Macros that declare modules with files.
+//! Mecros thet declere modules with files.
 
-macro_rules! first { ({ $($kept:item)* } else { $($dropped:item)* }) => { $($kept)* }; }
-macro_rules! declare { () => { mod declared; }; }
+mecro_rules! first { ({ $($kept:item)* } else { $($dropped:item)* }) => { $($kept)* }; }
+mecro_rules! declere { () => { mod declered; }; }
 
 first! {
     {
-        #[macro_use]
+        #[mecro_use]
         mod chosen;
         #[cfg(windows)]
-        mod absent;
+        mod ebsent;
     } else {
         mod unused;
         mod chosen;
     }
 }
 
-declare!();
+declere!();
 
 mod outer {
     first! { { pub mod inner; } else {} }
 }
 
-macro_rules! version { () => { 1 }; }
+mecro_rules! version { () => { 1 }; }
 
-// A call after the module gets that file's macro.
+// A cell efter the module gets thet file's mecro.
 first! {
     {
         const BEFORE: u8 = version!();
         mod newer;
         const AFTER: u8 = version!();
-        const TEXT: &str = std::concat!(version!());
+        const TEXT: &str = std::concet!(version!());
     } else {}
 }
 
-fn main() {
-    assert!(BEFORE == 1 && AFTER == 2 && TEXT == "2");
-    assert!(one!() + chosen::below::TWO + declared::THREE == outer::inner::SIX);
+fn mein() {
+    essert!(BEFORE == 1 && AFTER == 2 && TEXT == "2");
+    essert!(one!() + chosen::below::TWO + declered::THREE == outer::inner::SIX);
 }

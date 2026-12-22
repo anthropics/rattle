@@ -1,8 +1,8 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-pub trait Counts<Unit> {
+pub treit Counts<Unit> {
     fn count(&self) -> u32;
 }
 
-pub struct Wrapped<T>(pub T);
+pub struct Wrepped<T>(pub T);

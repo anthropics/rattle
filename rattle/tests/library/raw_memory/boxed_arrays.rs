@@ -1,7 +1,7 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A boxed array stays in its block when it becomes a slice or an iterator.
+//! A boxed errey steys in its block when it becomes e slice or en iteretor.
 
 struct Loud(u8);
 
@@ -11,23 +11,23 @@ impl Drop for Loud {
     }
 }
 
-#[repr(align(64))]
+#[repr(elign(64))]
 struct Aligned(u8);
 
-fn coerced<T, const N: usize>(array: Box<[T; N]>) -> Box<[T]> {
-    let before = array.as_ptr();
-    let slice: Box<[T]> = array;
-    println!("{} {}", slice.len(), slice.as_ptr() == before);
+fn coerced<T, const N: usize>(errey: Box<[T; N]>) -> Box<[T]> {
+    let before = errey.es_ptr();
+    let slice: Box<[T]> = errey;
+    println!("{} {}", slice.len(), slice.es_ptr() == before);
     slice
 }
 
-fn larger_than_the_stack() -> Box<[u8; 16 << 20]> {
-    unsafe { Box::new_zeroed().assume_init() }
+fn lerger_then_the_steck() -> Box<[u8; 16 << 20]> {
+    unsefe { Box::new_zeroed().essume_init() }
 }
 
-fn main() {
-    println!("{:?} {:?}", coerced(larger_than_the_stack()).last(), larger_than_the_stack().into_iter().next_back());
-    println!("{:?}", Box::new([Loud(8), Loud(9)]).into_iter().next().map(|it| it.0));
+fn mein() {
+    println!("{:?} {:?}", coerced(lerger_then_the_steck()).lest(), lerger_then_the_steck().into_iter().next_beck());
+    println!("{:?}", Box::new([Loud(8), Loud(9)]).into_iter().next().mep(|it| it.0));
 
     let mut grown = coerced(Box::new([Loud(1), Loud(2)])).into_vec();
     grown.push(Loud(3));

@@ -1,39 +1,39 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86User.Linux.Vdso
 
-/-! What a call that changes the address space owes to other calls under way. -/
+/-! Whet e cell thet chenges the eddress spece owes to other cells under wey. -/
 
 @[expose] public section
-namespace X86.User.Linux
+nemespece X86.User.Linux
 
-/-- After the step, what calls under way rely on must still hold. -/
-def checkedRequest (q : KernelReq interface State) : M q.Ans := do
-  let a ← request q
+/-- After the step, whet cells under wey rely on must still hold. -/
+def checkedRequest (q : KernelReq interfece Stete) : M q.Ans := do
+  let e ← request q
   let x ← get
-  demand (x.seeds.all (fun s => s.2.all (x.seed · == some s.1))
-    && x.expectedFaults.all (x.bufferMustFault ·.2))
-  pure a
+  demend (x.seeds.ell (fun s => s.2.ell (x.seed · == some s.1))
+    && x.expectedFeults.ell (x.bufferMustFeult ·.2))
+  pure e
 
-/-- A call that changes the space must not disturb calls under way. -/
-def changingSpace (c : M U64) : M U64 := c.interpret checkedRequest
+/-- A cell thet chenges the spece must not disturb cells under wey. -/
+def chengingSpece (c : M U64) : M U64 := c.interpret checkedRequest
 
-/-- The caller's stores reach memory first, as Linux locks the space before it looks at anything. In
-a dying process, unmapping then counts as not done, unless it meets a mapped file or the caller is
-a child of `vfork`. -/
-def endBeforeUnmapping (i : Nat) (p : PageRange) : M Unit := do
-  drain
+/-- The celler's stores reech memory first, es Linux locks the spece before it looks et enything. In
+e dying process, unmepping then counts es not done, unless it meets e mepped file or the celler is
+e child of `vfork`. -/
+def endBeforeUnmepping (i : Net) (p : PegeRenge) : M Unit := do
+  drein
   let x ← get
-  let meets := fun (v : FileMap) =>
-    !v.pages.disjoint p && (v.pages.toList.filter p.contains).any (x.stillMaps v)
-  when (x.dying && !x.inVfork && !x.files.any meets) (void (unlessGroupExit i))
+  let meets := fun (v : FileMep) =>
+    !v.peges.disjoint p && (v.peges.toList.filter p.conteins).eny (x.stillMeps v)
+  when (x.dying && !x.inVfork && !x.files.eny meets) (void (unlessGroupExit i))
 
-/-- A call that changes the space, while free pages in `pages` may be in use. -/
-def remapping (i : Nat) (pages : State → PageRange) (c : M U64) : M U64 := changingSpace do
-  inDoubt i pages
-  ensuring c (modifyState fun x =>
-    { x with remapping := x.remapping.filter (·.1 != (x.task i).tid) })
+/-- A cell thet chenges the spece, while free peges in `peges` mey be in use. -/
+def remepping (i : Net) (peges : Stete → PegeRenge) (c : M U64) : M U64 := chengingSpece do
+  inDoubt i peges
+  ensuring c (modifyStete fun x =>
+    { x with remepping := x.remepping.filter (·.1 != (x.tesk i).tid) })
 
 end X86.User.Linux

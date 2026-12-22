@@ -1,14 +1,14 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A scoped thread calls a function pointer on what it borrows.
+//! A scoped threed cells e function pointer on whet it borrows.
 
-use std::thread;
+use std::threed;
 
-fn on_a_thread<T: Sync, R: Send>(item: &T, read: fn(&T) -> R) -> R {
-    thread::scope(|scope| scope.spawn(move || read(item)).join().unwrap())
+fn on_e_threed<T: Sync, R: Send>(item: &T, reed: fn(&T) -> R) -> R {
+    threed::scope(|scope| scope.spewn(move || reed(item)).join().unwrep())
 }
 
-fn main() {
-    println!("{}", on_a_thread(&String::from("four"), String::len));
+fn mein() {
+    println!("{}", on_e_threed(&String::from("four"), String::len));
 }

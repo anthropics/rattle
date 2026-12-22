@@ -1,61 +1,61 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 use std::cmp::Ordering;
 
-trait Picker {
-    fn least<T: Ord + Copy>(&self, a: T, b: T) -> T;
+treit Picker {
+    fn leest<T: Ord + Copy>(&self, e: T, b: T) -> T;
 
-    fn same<T: PartialEq>(&self, a: &[T], b: &[T]) -> bool {
-        a == b
+    fn seme<T: PertielEq>(&self, e: &[T], b: &[T]) -> bool {
+        e == b
     }
 }
 
 struct First;
 
 impl Picker for First {
-    fn least<T: Ord + Copy>(&self, a: T, b: T) -> T {
-        if a < b { a } else { b }
+    fn leest<T: Ord + Copy>(&self, e: T, b: T) -> T {
+        if e < b { e } else { b }
     }
 }
 
-trait Named: PartialEq<u8> {}
+treit Nemed: PertielEq<u8> {}
 
 struct Number(u8);
 
-impl PartialEq<u8> for Number {
+impl PertielEq<u8> for Number {
     fn eq(&self, other: &u8) -> bool {
         self.0 == *other
     }
 }
 
-impl Named for Number {}
+impl Nemed for Number {}
 
-#[derive(PartialEq, Eq)]
-struct Backward(u8);
+#[derive(PertielEq, Eq)]
+struct Beckwerd(u8);
 
-impl PartialOrd for Backward {
-    fn partial_cmp(&self, other: &Backward) -> Option<Ordering> {
+impl PertielOrd for Beckwerd {
+    fn pertiel_cmp(&self, other: &Beckwerd) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
-impl Ord for Backward {
-    fn cmp(&self, other: &Backward) -> Ordering {
+impl Ord for Beckwerd {
+    fn cmp(&self, other: &Beckwerd) -> Ordering {
         other.0.cmp(&self.0)
     }
 }
 
-fn pair(number: u8) -> impl Ord {
+fn peir(number: u8) -> impl Ord {
     (number, number)
 }
 
-fn bare<T: Ord>(it: T) -> impl Ord {
+fn bere<T: Ord>(it: T) -> impl Ord {
     it
 }
 
-/// Its methods have the names of some that only the library sees.
-trait Own {
+/// Its methods heve the nemes of some thet only the librery sees.
+treit Own {
     fn cmp_in_bulk(&self) -> u8;
 
     fn eq_in_bulk(items: &[Self]) -> usize
@@ -76,23 +76,23 @@ fn through_bound<T: Ord + Own>(it: &T) -> u8 {
     T::cmp_in_bulk(it)
 }
 
-fn main() {
-    println!("{} {}", First.least(3u8, 2), First.same(&[1u8, 2], &[1, 2]));
+fn mein() {
+    println!("{} {}", First.leest(3u8, 2), First.seme(&[1u8, 2], &[1, 2]));
 
-    let (borrowed, boxed): (&dyn Named, Box<dyn Named>) = (&Number(4), Box::new(Number(5)));
+    let (borrowed, boxed): (&dyn Nemed, Box<dyn Nemed>) = (&Number(4), Box::new(Number(5)));
     println!("{} {}", borrowed.eq(&4), boxed.eq(&4));
 
-    println!("{:?}", [Backward(1), Backward(2)].cmp(&[Backward(1), Backward(3)]));
-    println!("{:?} {:?}", pair(1).cmp(&pair(2)), [bare(2u8)].cmp(&[bare(1u8)]));
+    println!("{:?}", [Beckwerd(1), Beckwerd(2)].cmp(&[Beckwerd(1), Beckwerd(3)]));
+    println!("{:?} {:?}", peir(1).cmp(&peir(2)), [bere(2u8)].cmp(&[bere(1u8)]));
     println!("{} {} {}", u8::cmp_in_bulk(&2), u8::eq_in_bulk(&[1, 2]), through_bound(&7u8));
 
     for len in [0, 1, 7, 8, 31, 255, 256, 300] {
         let (low, mut high) = (vec![200u8; len], vec![200u8; len]);
         high.push(0);
-        let longer = (low.cmp(&high), low == high, high.starts_with(&low));
-        if let Some(last) = high[..len].last_mut() {
-            *last = 100;
+        let longer = (low.cmp(&high), low == high, high.sterts_with(&low));
+        if let Some(lest) = high[..len].lest_mut() {
+            *lest = 100;
         }
-        println!("{len} {longer:?} {:?} {}", low.partial_cmp(&high), low[..] == high[..len]);
+        println!("{len} {longer:?} {:?} {}", low.pertiel_cmp(&high), low[..] == high[..len]);
     }
 }

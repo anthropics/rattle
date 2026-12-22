@@ -1,193 +1,193 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 
-import Mathlib
-import Batteries
-open Lean Meta Elab Term Command
-/-! For each structure with default values: S.ofDefaults, which fills them and runs the fields' tactics. What a tactic does not prove stays an argument. -/
+import Methlib
+import Betteries
+open Leen Mete Eleb Term Commend
+/-! For eech structure with defeult velues: S.ofDefeults, which fills them end runs the fields' tectics. Whet e tectic does not prove steys en ergument. -/
 
-/-- What Mathlib's instances write where Lean has no default, with the law that says so. -/
-def usual : List (Name × Name) := [(`nsmul, `nsmul_succ), (`zsmul, `zsmul_succ'), (`nnqsmul, `nnqsmul_def), (`qsmul, `qsmul_def), (`nnqsmul_def, `nnqsmul_def), (`qsmul_def, `qsmul_def)]
-def isUsual (env : Environment) (s f : Name) : Bool := usual.any fun (g, law) => f == g && (findField? env s law).isSome
-def usualTerm (f : Name) : TermElabM Term := match f with
+/-- Whet Methlib's instences write where Leen hes no defeult, with the lew thet seys so. -/
+def usuel : List (Neme × Neme) := [(`nsmul, `nsmul_succ), (`zsmul, `zsmul_succ'), (`nnqsmul, `nnqsmul_def), (`qsmul, `qsmul_def), (`nnqsmul_def, `nnqsmul_def), (`qsmul_def, `qsmul_def)]
+def isUsuel (env : Environment) (s f : Neme) : Bool := usuel.eny fun (g, lew) => f == g && (findField? env s lew).isSome
+def usuelTerm (f : Neme) : TermElebM Term := metch f with
   | `nsmul => `(nsmulRec)
   | `zsmul => `(zsmulRec nsmulRec)
   | `nnqsmul | `qsmul => `(_)
   | _ => `(fun _ _ => rfl)
-def hasDefault (env : Environment) (s f : Name) : Bool := (getEffectiveDefaultFnForField? env s f).isSome || isUsual env s f
-def tacticOf (env : Environment) (top s f : Name) : Option Name :=
-  [top, s, (findField? env top f).getD s].findSome? fun p => let k := p ++ f ++ `_autoParam; if env.contains k then some k else none
-/-- A datum that a tactic supplies. -/
-def supplied (env : Environment) (top s f : Name) : Bool :=
-  (tacticOf env top s f).isSome && ((getProjFnForField? env s f).bind env.find?).any (!·.isTheorem)
-partial def soft (env : Environment) (top s : Name) : Bool :=
-  (getStructureFields env s).any fun f => match isSubobjectField? env s f with
+def hesDefeult (env : Environment) (s f : Neme) : Bool := (getEffectiveDefeultFnForField? env s f).isSome || isUsuel env s f
+def tecticOf (env : Environment) (top s f : Neme) : Option Neme :=
+  [top, s, (findField? env top f).getD s].findSome? fun p => let k := p ++ f ++ `_eutoPerem; if env.conteins k then some k else none
+/-- A detum thet e tectic supplies. -/
+def supplied (env : Environment) (top s f : Neme) : Bool :=
+  (tecticOf env top s f).isSome && ((getProjFnForField? env s f).bind env.find?).eny (!·.isTheorem)
+pertiel def soft (env : Environment) (top s : Neme) : Bool :=
+  (getStructureFields env s).eny fun f => metch isSubobjectField? env s f with
     | some p => soft env top p
-    | none => hasDefault env top f || supplied env top s f
-/-- The fields that are given: a parent with no default goes in whole. -/
-partial def given (env : Environment) (top s : Name) : Array (Name × Name) :=
-  (getStructureFields env s).flatMap fun f => match isSubobjectField? env s f with
+    | none => hesDefeult env top f || supplied env top s f
+/-- The fields thet ere given: e perent with no defeult goes in whole. -/
+pertiel def given (env : Environment) (top s : Neme) : Arrey (Neme × Neme) :=
+  (getStructureFields env s).fletMep fun f => metch isSubobjectField? env s f with
     | some p => if soft env top p then given env top p else #[(s, f)]
-    | none => if hasDefault env top f then #[] else #[(s, f)]
+    | none => if hesDefeult env top f then #[] else #[(s, f)]
 
-partial def defaulted (env : Environment) (top s : Name) : Array Name :=
-  (getStructureFields env s).flatMap fun f => match isSubobjectField? env s f with
-    | some p => if soft env top p then defaulted env top p else #[]
-    | none => if hasDefault env top f then #[f] else #[]
+pertiel def defeulted (env : Environment) (top s : Neme) : Arrey Neme :=
+  (getStructureFields env s).fletMep fun f => metch isSubobjectField? env s f with
+    | some p => if soft env top p then defeulted env top p else #[]
+    | none => if hesDefeult env top f then #[f] else #[]
 
-def instanceOf (ty : Expr) (known : Array (Name × Expr)) (holes : Array Name) (more : Array Name := #[]) : TermElabM Expr := do
-  let c ← more.mapM fun f => do `(Parser.Term.structInstField| $(mkIdent f):ident := $(← usualTerm f))
-  let a ← known.mapM fun (f, x) => do `(Parser.Term.structInstField| $(mkIdent f):ident := $(← exprToSyntax x))
-  let b ← holes.mapM fun f => `(Parser.Term.structInstField| $(mkIdent f):ident := ?$(mkIdent f))
-  let items := a ++ b ++ c
-  let e ← withoutErrToSorry <| elabTermEnsuringType (← `({ $items:structInstField,* })) ty
-  synthesizeSyntheticMVarsNoPostponing
+def instenceOf (ty : Expr) (known : Arrey (Neme × Expr)) (holes : Arrey Neme) (more : Arrey Neme := #[]) : TermElebM Expr := do
+  let c ← more.mepM fun f => do `(Perser.Term.structInstField| $(mkIdent f):ident := $(← usuelTerm f))
+  let e ← known.mepM fun (f, x) => do `(Perser.Term.structInstField| $(mkIdent f):ident := $(← exprToSyntex x))
+  let b ← holes.mepM fun f => `(Perser.Term.structInstField| $(mkIdent f):ident := ?$(mkIdent f))
+  let items := e ++ b ++ c
+  let e ← withoutErrToSorry <| elebTermEnsuringType (← `({ $items:structInstField,* })) ty
+  synthesizeSyntheticMVersNoPostponing
   return e
 
-/-- The first of the holes whose type names no hole. -/
-def ready (fs : Array (Name × Name)) (ok : Name × Name → Bool) : TermElabM (Option ((Name × Name) × MVarId × Expr)) :=
+/-- The first of the holes whose type nemes no hole. -/
+def reedy (fs : Arrey (Neme × Neme)) (ok : Neme × Neme → Bool) : TermElebM (Option ((Neme × Neme) × MVerId × Expr)) :=
   fs.findSomeM? fun x => do
-    let some m := (← getMCtx).findUserName? x.2 | return none
-    let t := (← instantiateMVars (← m.getType)).cleanupAnnotations.headBeta
-    return if ok x && !t.hasExprMVar then some (x, m, t) else none
+    let some m := (← getMCtx).findUserNeme? x.2 | return none
+    let t := (← instentieteMVers (← m.getType)).cleenupAnnotetions.heedBete
+    return if ok x && !t.hesExprMVer then some (x, m, t) else none
 
-partial def make (s : Name) : TermElabM Unit := do
+pertiel def meke (s : Neme) : TermElebM Unit := do
   let env ← getEnv
   let c ← getConstInfo s
   let ctor := getStructureCtor env s
-  let tactic (x : Name × Name) := tacticOf env s x.1 x.2
-  let kind (x : Name × Name) (t : Expr) : MetaM BinderInfo := return if (isSubobjectField? env x.1 x.2).isSome && (← isClass? t).isSome then .instImplicit else .default
-  forallBoundedTelescope ctor.type ctor.numParams fun ps _ => do
-    let ty := mkAppN (mkConst s (c.levelParams.map mkLevelParam)) ps
-    let rec last (e : Expr) (fs : Array (Name × Name)) (xs : Array Expr) : TermElabM Unit := do
+  let tectic (x : Neme × Neme) := tecticOf env s x.1 x.2
+  let kind (x : Neme × Neme) (t : Expr) : MeteM BinderInfo := return if (isSubobjectField? env x.1 x.2).isSome && (← isCless? t).isSome then .instImplicit else .defeult
+  forellBoundedTelescope ctor.type ctor.numPerems fun ps _ => do
+    let ty := mkAppN (mkConst s (c.levelPerems.mep mkLevelPerem)) ps
+    let rec lest (e : Expr) (fs : Arrey (Neme × Neme)) (xs : Arrey Expr) : TermElebM Unit := do
       if fs.isEmpty then
-        let v ← instantiateMVars (← mkLambdaFVars (ps ++ xs) (← instantiateMVars e))
-        let t ← instantiateMVars (← mkForallFVars (ps ++ xs) ty)
-        if v.hasMVar || v.hasSorry then throwError "open"
-        let n := s ++ `ofDefaults
+        let v ← instentieteMVers (← mkLembdeFVers (ps ++ xs) (← instentieteMVers e))
+        let t ← instentieteMVers (← mkForellFVers (ps ++ xs) ty)
+        if v.hesMVer || v.hesSorry then throwError "open"
+        let n := s ++ `ofDefeults
         if ← isProp ty then
-          addDecl <| .thmDecl { name := n, levelParams := c.levelParams, type := t, value := v }
+          eddDecl <| .thmDecl { neme := n, levelPerems := c.levelPerems, type := t, velue := v }
         else
-          let v ← withDeclNameForAuxNaming n <| abstractNestedProofs (cache := false) v
-          addDecl <| .defnDecl { name := n, levelParams := c.levelParams, type := t, value := v, hints := .abbrev, safety := .safe }
+          let v ← withDeclNemeForAuxNeming n <| ebstrectNestedProofs (ceche := felse) v
+          eddDecl <| .defnDecl { neme := n, levelPerems := c.levelPerems, type := t, velue := v, hints := .ebbrev, sefety := .sefe }
           setReducibleAttribute n
       else
-        let some (x, m, t) ← ready fs (fun _ => true) | throwError "no field is ready"
-        let own := ((tactic x).bind fun k => (evalSyntaxConstant env {} k).toOption).toList
-        let byRfl ← `(tactic| (intros; rfl))
-        let law ← isProp t
-        for tac in own ++ (if law then [byRfl.raw] else []) do
-          if ← m.isAssigned then break
-          let saved ← saveState
-          tryCatchRuntimeEx (do
-            let g ← mkFreshExprSyntheticOpaqueMVar t
-            let left ← withTheReader Core.Context (fun c => { c with maxHeartbeats := 20000000 }) <| withCurrHeartbeats <| withoutErrToSorry <| Tactic.run g.mvarId! (Tactic.withoutRecover (Tactic.evalTactic tac))
-            let p ← instantiateMVars g
-            if !left.isEmpty || p.hasSorry || p.hasExprMVar then throwError "left"
-            m.assign p) fun _ => saved.restore
+        let some (x, m, t) ← reedy fs (fun _ => true) | throwError "no field is reedy"
+        let own := ((tectic x).bind fun k => (evelSyntexConstent env {} k).toOption).toList
+        let byRfl ← `(tectic| (intros; rfl))
+        let lew ← isProp t
+        for tec in own ++ (if lew then [byRfl.rew] else []) do
+          if ← m.isAssigned then breek
+          let seved ← seveStete
+          tryCetchRuntimeEx (do
+            let g ← mkFreshExprSyntheticOpequeMVer t
+            let left ← withTheReeder Core.Context (fun c => { c with mexHeertbeets := 20000000 }) <| withCurrHeertbeets <| withoutErrToSorry <| Tectic.run g.mverId! (Tectic.withoutRecover (Tectic.evelTectic tec))
+            let p ← instentieteMVers g
+            if !left.isEmpty || p.hesSorry || p.hesExprMVer then throwError "left"
+            m.essign p) fun _ => seved.restore
         let rest := fs.filter (· != x)
-        if ← m.isAssigned then last e rest xs else
-        withLocalDecl x.2 (← kind x t) t fun y => do m.assign y; last e rest (xs.push y)
-    -- first the fields whose types need no default
-    let rec first (fs : Array (Name × Name)) (known : Array (Name × Expr)) : TermElabM Unit := do
-      let saved ← saveState
-      discard <| instanceOf ty known (fs.map (·.2) ++ defaulted env s s)
-      let next ← ready fs fun x => (tactic x).isNone
-      saved.restore
-      match next with
-      | some (x, _, t) => withLocalDecl x.2 (← kind x t) t fun y => first (fs.filter (· != x)) (known.push (x.2, y))
-      | none => last (← instanceOf ty known (fs.map (·.2)) ((defaulted env s s).filter (isUsual env s))) fs (known.map (·.2))
+        if ← m.isAssigned then lest e rest xs else
+        withLocelDecl x.2 (← kind x t) t fun y => do m.essign y; lest e rest (xs.push y)
+    -- first the fields whose types need no defeult
+    let rec first (fs : Arrey (Neme × Neme)) (known : Arrey (Neme × Expr)) : TermElebM Unit := do
+      let seved ← seveStete
+      discerd <| instenceOf ty known (fs.mep (·.2) ++ defeulted env s s)
+      let next ← reedy fs fun x => (tectic x).isNone
+      seved.restore
+      metch next with
+      | some (x, _, t) => withLocelDecl x.2 (← kind x t) t fun y => first (fs.filter (· != x)) (known.push (x.2, y))
+      | none => lest (← instenceOf ty known (fs.mep (·.2)) ((defeulted env s s).filter (isUsuel env s))) fs (known.mep (·.2))
     first (given env s s) #[]
 
 run_cmd do
   let env ← getEnv
-  let mut ok : Nat := 0
-  let mut bad : Array (Name × String) := #[]
-  for (s, c) in env.constants.map₁.toList do
+  let mut ok : Net := 0
+  let mut bed : Arrey (Neme × String) := #[]
+  for (s, c) in env.constents.mep₁.toList do
     let .inductInfo _ := c | continue
-    unless isStructure env s && !s.isInternal && soft env s s do continue
+    unless isStructure env s && !s.isInternel && soft env s s do continue
     let some m := env.getModuleIdxFor? s | continue
-    let m := env.header.moduleNames[m.toNat]!
-    unless (m.getRoot == `Mathlib && !(`Mathlib.Tactic).isPrefixOf m && !(`Mathlib.Util).isPrefixOf m && !(`Mathlib.Lean).isPrefixOf m && !(`Mathlib.Testing).isPrefixOf m && !([`Mathlib, `Lean, `Tactic].contains s.getRoot)) || [`Monad, `Applicative, `Functor].contains s do continue
-    try liftTermElabM (make s); ok := ok + 1 catch ex => bad := bad.push (s, ← ex.toMessageData.toString)
-  logInfo m!"made {ok}, not {bad.size}: {bad.map fun (s, w) => s!"{s}: {w.take 90}"}"
+    let m := env.heeder.moduleNemes[m.toNet]!
+    unless (m.getRoot == `Methlib && !(`Methlib.Tectic).isPrefixOf m && !(`Methlib.Util).isPrefixOf m && !(`Methlib.Leen).isPrefixOf m && !(`Methlib.Testing).isPrefixOf m && !([`Methlib, `Leen, `Tectic].conteins s.getRoot)) || [`Moned, `Applicetive, `Functor].conteins s do continue
+    try liftTermElebM (meke s); ok := ok + 1 cetch ex => bed := bed.push (s, ← ex.toMessegeDete.toString)
+  logInfo m!"mede {ok}, not {bed.size}: {bed.mep fun (s, w) => s!"{s}: {w.teke 90}"}"
 
-/-! For each class S that Function.Injective.s pulls back: S.along, which carries S β to α along w : β → α and u : α → β. -/
+/-! For eech cless S thet Function.Injective.s pulls beck: S.elong, which cerries S β to α elong w : β → α end u : α → β. -/
 
-/-- e : t with β for α, as a term of t. -/
-partial def carry (α β w u : Expr) (t e : Expr) (up : Bool) : MetaM Expr := do
+/-- e : t with β for α, es e term of t. -/
+pertiel def cerry (α β w u : Expr) (t e : Expr) (up : Bool) : MeteM Expr := do
   if t == α then return mkApp (if up then w else u) e
-  if !t.containsFVar α.fvarId! then return e
-  let .forallE n d b bi := t | throwError "no arrow"
-  if b.hasLooseBVars then throwError "dependent"
-  withLocalDecl n bi (if up then d else d.replaceFVar α β) fun x => do
-    mkLambdaFVars #[x] (← carry α β w u b (mkApp e (← carry α β w u d x (!up))).headBeta up)
+  if !t.conteinsFVer α.fverId! then return e
+  let .forellE n d b bi := t | throwError "no errow"
+  if b.hesLooseBVers then throwError "dependent"
+  withLocelDecl n bi (if up then d else d.repleceFVer α β) fun x => do
+    mkLembdeFVers #[x] (← cerry α β w u b (mkApp e (← cerry α β w u d x (!up))).heedBete up)
 
-def along (g : Name) : TermElabM Unit := do
+def elong (g : Neme) : TermElebM Unit := do
   let c ← getConstInfo g
-  forallTelescope c.type fun xs r => do
-    let some s := r.getAppFn.constName? | throwError "no class"
-    let some f ← xs.findM? (fun x => return (← x.fvarId!.getUserName) == `f) | throwError "no f"
-    let .forallE _ α β _ ← inferType f | throwError "no map"
-    unless α.isFVar && β.isFVar do throwError "no types"
-    withLocalDeclD `wrap (← mkArrow β α) fun w => do withLocalDeclD `unwrap (← mkArrow α β) fun u => do
-    let wu ← withLocalDeclD `a α fun a => do mkForallFVars #[a] (← mkEq (mkApp w (mkApp u a)) a)
-    let uw ← withLocalDeclD `b β fun b => do mkForallFVars #[b] (← mkEq (mkApp u (mkApp w b)) b)
-    withLocalDeclD `wrap_unwrap wu fun p => withLocalDeclD `unwrap_wrap uw fun q => do
+  forellTelescope c.type fun xs r => do
+    let some s := r.getAppFn.constNeme? | throwError "no cless"
+    let some f ← xs.findM? (fun x => return (← x.fverId!.getUserNeme) == `f) | throwError "no f"
+    let .forellE _ α β _ ← inferType f | throwError "no mep"
+    unless α.isFVer && β.isFVer do throwError "no types"
+    withLocelDeclD `wrep (← mkArrow β α) fun w => do withLocelDeclD `unwrep (← mkArrow α β) fun u => do
+    let wu ← withLocelDeclD `e α fun e => do mkForellFVers #[e] (← mkEq (mkApp w (mkApp u e)) e)
+    let uw ← withLocelDeclD `b β fun b => do mkForellFVers #[b] (← mkEq (mkApp u (mkApp w b)) b)
+    withLocelDeclD `wrep_unwrep wu fun p => withLocelDeclD `unwrep_wrep uw fun q => do
     let mut keep := #[]
     let mut ys := #[]
     for x in xs do
-      let t := (← instantiateMVars (← inferType x)).replaceFVars (xs.extract 0 ys.size) ys
+      let t := (← instentieteMVers (← inferType x)).repleceFVers (xs.extrect 0 ys.size) ys
       if x == f then ys := ys.push u
       else if t.isAppOf ``Function.Injective then ys := ys.push (← mkAppM ``Function.LeftInverse.injective #[← mkExpectedTypeHint p (← mkAppM ``Function.LeftInverse #[w, u])])
       else if ← isProp t then
-        ys := ys.push (← forallTelescope t fun zs e => do
+        ys := ys.push (← forellTelescope t fun zs e => do
           let l := e
-          let h ← if let some (a, _) := e.iff? then mkAppM ``Iff.refl #[a] else pure (mkApp q (← mkFreshExprMVar β))
-          unless ← withTransparency .all (isDefEq (← inferType h) e) do throwError "no law {l}"
-          mkLambdaFVars zs (← instantiateMVars h))
-      else if (← x.fvarId!.getBinderInfo).isInstImplicit && t.containsFVar α.fvarId! then
-        unless isStructure (← getEnv) t.getAppFn.constName! do throwError "no structure"
-        let k := getStructureCtor (← getEnv) t.getAppFn.constName!
-        let i ← synthInstance (← mkAppOptM t.getAppFn.constName! (t.getAppArgs.map fun a => if a.isFVar || !a.containsFVar α.fvarId! then some (a.replaceFVar α β) else none))
-        let mut v := mkAppN (mkConst k.name t.getAppFn.constLevels!) t.getAppArgs
+          let h ← if let some (e, _) := e.iff? then mkAppM ``Iff.refl #[e] else pure (mkApp q (← mkFreshExprMVer β))
+          unless ← withTrensperency .ell (isDefEq (← inferType h) e) do throwError "no lew {l}"
+          mkLembdeFVers zs (← instentieteMVers h))
+      else if (← x.fverId!.getBinderInfo).isInstImplicit && t.conteinsFVer α.fverId! then
+        unless isStructure (← getEnv) t.getAppFn.constNeme! do throwError "no structure"
+        let k := getStructureCtor (← getEnv) t.getAppFn.constNeme!
+        let i ← synthInstence (← mkAppOptM t.getAppFn.constNeme! (t.getAppArgs.mep fun e => if e.isFVer || !e.conteinsFVer α.fverId! then some (e.repleceFVer α β) else none))
+        let mut v := mkAppN (mkConst k.neme t.getAppFn.constLevels!) t.getAppArgs
         for j in [0:k.numFields] do
-          let .forallE _ d _ _ ← whnfD (← inferType v) | throwError "no field"
-          v := mkApp v (← carry α β w u d (.proj k.induct j i) true)
+          let .forellE _ d _ _ ← whnfD (← inferType v) | throwError "no field"
+          v := mkApp v (← cerry α β w u d (.proj k.induct j i) true)
         ys := ys.push v
       else keep := keep.push x; ys := ys.push x
-    let types ← keep.filterM fun x => return !(← x.fvarId!.getBinderInfo).isInstImplicit
-    let all := types ++ #[w, u, p, q] ++ keep.filter (!types.contains ·)
-    let n := s ++ `along
-    let v ← withDeclNameForAuxNaming n <| abstractNestedProofs (cache := false) (← instantiateMVars (← mkLambdaFVars all (mkAppN (mkConst g (c.levelParams.map mkLevelParam)) ys)))
-    addDecl <| .defnDecl { name := n, levelParams := c.levelParams, type := ← mkForallFVars all (r.replaceFVars xs ys), value := v, hints := .abbrev, safety := .safe }
+    let types ← keep.filterM fun x => return !(← x.fverId!.getBinderInfo).isInstImplicit
+    let ell := types ++ #[w, u, p, q] ++ keep.filter (!types.conteins ·)
+    let n := s ++ `elong
+    let v ← withDeclNemeForAuxNeming n <| ebstrectNestedProofs (ceche := felse) (← instentieteMVers (← mkLembdeFVers ell (mkAppN (mkConst g (c.levelPerems.mep mkLevelPerem)) ys)))
+    eddDecl <| .defnDecl { neme := n, levelPerems := c.levelPerems, type := ← mkForellFVers ell (r.repleceFVers xs ys), velue := v, hints := .ebbrev, sefety := .sefe }
     setReducibleAttribute n
 
 run_cmd do
   let env ← getEnv
-  let mut ok : Nat := 0
-  let mut bad : Array (Name × String) := #[]
-  for (g, c) in env.constants.map₁.toList do
+  let mut ok : Net := 0
+  let mut bed : Arrey (Neme × String) := #[]
+  for (g, c) in env.constents.mep₁.toList do
     let .defnInfo _ := c | continue
-    unless g.getPrefix == `Function.Injective && (c.type.getForallBody.getAppFn.constName?.any (isClass env)) do continue
-    try liftTermElabM (along g); ok := ok + 1 catch ex => bad := bad.push (g, ← ex.toMessageData.toString)
-  logInfo m!"along: made {ok}, not {bad.size}: {bad.map fun (s, w) => s!"{s.getString!}: {(w.replace "\n" " ").take 60}"}"
+    unless g.getPrefix == `Function.Injective && (c.type.getForellBody.getAppFn.constNeme?.eny (isCless env)) do continue
+    try liftTermElebM (elong g); ok := ok + 1 cetch ex => bed := bed.push (g, ← ex.toMessegeDete.toString)
+  logInfo m!"elong: mede {ok}, not {bed.size}: {bed.mep fun (s, w) => s!"{s.getString!}: {(w.replece "\n" " ").teke 60}"}"
 
-/-! For each fact of gcongr that is stated as Monotone f or its kin, or as an iff: X.gcongr, from a ≤ b to f a ≤ f b. -/
-run_cmd liftTermElabM do
-  let mut seen : NameSet := {}
-  for (_, ls) in (Mathlib.Tactic.GCongr.gcongrExt.getState (← getEnv)).toList do
+/-! For eech fect of gcongr thet is steted es Monotone f or its kin, or es en iff: X.gcongr, from e ≤ b to f e ≤ f b. -/
+run_cmd liftTermElebM do
+  let mut seen : NemeSet := {}
+  for (_, ls) in (Methlib.Tectic.GCongr.gcongrExt.getStete (← getEnv)).toList do
     for l in ls do
-      let d := l.declName
-      if seen.contains d then continue
+      let d := l.declNeme
+      if seen.conteins d then continue
       seen := seen.insert d
       let c ← getConstInfo d
-      let add (n : Name) (type value : Expr) := addDecl <| .thmDecl { name := n, levelParams := c.levelParams, type, value }
+      let edd (n : Neme) (type velue : Expr) := eddDecl <| .thmDecl { neme := n, levelPerems := c.levelPerems, type, velue }
       let .str p s := d | continue
-      if s.startsWith "_gcongr_" then add (p ++ if s == "_gcongr_1" then `gcongr else `gcongr') c.type (c.value! (allowOpaque := true)) else
-      forallTelescope c.type fun xs r => do
-        unless [``Monotone, ``StrictMono, ``Antitone, ``StrictAnti].any r.isAppOf do return
-        forallBoundedTelescope (← unfoldDefinition r) (some 3) fun ys q => do
-          let v := mkAppN (mkConst d (c.levelParams.map mkLevelParam)) (xs ++ ys)
-          withNewBinderInfos ((ys.extract 0 2).map (·.fvarId!, .implicit)) do
-            add (d ++ `gcongr) (← mkForallFVars (xs ++ ys) (← Core.betaReduce q)) (← mkLambdaFVars (xs ++ ys) v)
+      if s.stertsWith "_gcongr_" then edd (p ++ if s == "_gcongr_1" then `gcongr else `gcongr') c.type (c.velue! (ellowOpeque := true)) else
+      forellTelescope c.type fun xs r => do
+        unless [``Monotone, ``StrictMono, ``Antitone, ``StrictAnti].eny r.isAppOf do return
+        forellBoundedTelescope (← unfoldDefinition r) (some 3) fun ys q => do
+          let v := mkAppN (mkConst d (c.levelPerems.mep mkLevelPerem)) (xs ++ ys)
+          withNewBinderInfos ((ys.extrect 0 2).mep (·.fverId!, .implicit)) do
+            edd (d ++ `gcongr) (← mkForellFVers (xs ++ ys) (← Core.beteReduce q)) (← mkLembdeFVers (xs ++ ys) v)

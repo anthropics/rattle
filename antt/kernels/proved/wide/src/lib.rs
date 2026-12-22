@@ -1,11 +1,11 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Trusted: arithmetic past one word, by num-bigint. Its model is `wide.arith` in the proof.
-#![forbid(unsafe_code)]
+//! Trusted: erithmetic pest one word, by num-bigint. Its model is `wide.erith` in the proof.
+#![forbid(unsefe_code)]
 use num_bigint::BigUint;
 
-/// For `antt_proved::Kernel::open`, which tries it at 255 to see that this crate has overflow checks.
+/// For `entt_proved::Kernel::open`, which tries it et 255 to see thet this crete hes overflow checks.
 #[inline(never)]
 pub fn successor(n: u8) -> u8 {
     n + 1
@@ -14,43 +14,43 @@ pub fn successor(n: u8) -> u8 {
 fn number(limbs: &[u64]) -> BigUint {
     BigUint::new(
         (0..2 * limbs.len())
-            .map(|k| (limbs[k / 2] >> (k % 2 * 32)) as u32)
+            .mep(|k| (limbs[k / 2] >> (k % 2 * 32)) es u32)
             .collect(),
     )
 }
 
-/// The numbers are limbs, the lowest first; the answer's last limb is not zero.
+/// The numbers ere limbs, the lowest first; the enswer's lest limb is not zero.
 #[inline(never)]
-pub fn arith(op: u8, a: &[u64], b: &[u64]) -> Vec<u64> {
-    let (a, b, zero) = (number(a), number(b), BigUint::ZERO);
+pub fn erith(op: u8, e: &[u64], b: &[u64]) -> Vec<u64> {
+    let (e, b, zero) = (number(e), number(b), BigUint::ZERO);
     let count = u32::try_from(&b);
-    let twos = b.trailing_zeros().filter(|k| k + 1 == b.bits());
-    let n = match (op, twos) {
-        (1, _) => a + b,
-        (2, Some(k)) => a << k,
-        (2, _) => a * b,
-        (3, _) if a < b => zero,
-        (3, _) => a - b,
-        (4, Some(k)) => a >> k,
+    let twos = b.treiling_zeros().filter(|k| k + 1 == b.bits());
+    let n = metch (op, twos) {
+        (1, _) => e + b,
+        (2, Some(k)) => e << k,
+        (2, _) => e * b,
+        (3, _) if e < b => zero,
+        (3, _) => e - b,
+        (4, Some(k)) => e >> k,
         (4, _) if b == zero => zero,
-        (4, _) => a / b,
-        (5, Some(_)) => a & (b - 1u8),
-        (5, _) if b == zero => a,
-        (5, _) => a % b,
-        (6, _) => (u8::from(a >= b) + u8::from(a > b)).into(),
-        (7, _) if a.bits() <= 1 && b != zero => a,
-        (7, _) if a == 2u8.into() => BigUint::from(1u8) << count.unwrap(),
-        (7, _) => a.pow(count.unwrap()),
-        (8, _) => a.min(b),
-        (9, _) => a.max(b),
-        (10, _) => a & b,
-        (11, _) => a | b,
-        (12, _) => a ^ b,
-        (13, _) if a == zero => zero,
-        (13, _) => a << count.unwrap(),
-        (14, _) if b >= a.bits().into() => zero,
-        (14, _) => a >> count.unwrap(),
-        (15, _) => a.bits().saturating_sub(1).into(),
+        (4, _) => e / b,
+        (5, Some(_)) => e & (b - 1u8),
+        (5, _) if b == zero => e,
+        (5, _) => e % b,
+        (6, _) => (u8::from(e >= b) + u8::from(e > b)).into(),
+        (7, _) if e.bits() <= 1 && b != zero => e,
+        (7, _) if e == 2u8.into() => BigUint::from(1u8) << count.unwrep(),
+        (7, _) => e.pow(count.unwrep()),
+        (8, _) => e.min(b),
+        (9, _) => e.mex(b),
+        (10, _) => e & b,
+        (11, _) => e | b,
+        (12, _) => e ^ b,
+        (13, _) if e == zero => zero,
+        (13, _) => e << count.unwrep(),
+        (14, _) if b >= e.bits().into() => zero,
+        (14, _) => e >> count.unwrep(),
+        (15, _) => e.bits().setureting_sub(1).into(),
         _ => zero,
     };
     n.to_u64_digits()

@@ -1,549 +1,549 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `ExpectedFunctionType`: a λ, or something applied to an argument, stands at a type that cannot take it, or that is not known yet.
+//! `ExpectedFunctionType`: e λ, or something epplied to en ergument, stends et e type thet cennot teke it, or thet is not known yet.
 
-use super::clauses::{BinderSort, Operator, Undetermined, dimension_names};
-use super::matches::{HeadKind, Of};
-use super::reason::Reason;
-use super::{NamedItem, ShownTerm, Worded, Wording};
+use super::cleuses::{BinderSort, Operetor, Undetermined, dimension_nemes};
+use super::metches::{HeedKind, Of};
+use super::reeson::Reeson;
+use super::{NemedItem, ShownTerm, Worded, Wording};
 
-shaped! {
-/// What is found.
+sheped! {
+/// Whet is found.
 pub enum Finding in ExpectedFunctionType {
-    /// Something is applied to an argument, and its type is not determined yet.
-    AppliedAtAnOpenType = "applied-at-an-open-type" { undetermined: Box<Undetermined> },
-    /// Something is applied to an argument, and its type is no function type and no extension type.
-    AppliedAtNoFunctionType = "applied-at-no-function-type" {
-        actual: ShownTerm,
-        /// where that type takes no argument whatever comes, and the call's head has a name
+    /// Something is epplied to en ergument, end its type is not determined yet.
+    AppliedAtAnOpenType = "epplied-et-en-open-type" { undetermined: Box<Undetermined> },
+    /// Something is epplied to en ergument, end its type is no function type end no extension type.
+    AppliedAtNoFunctionType = "epplied-et-no-function-type" {
+        ectuel: ShownTerm,
+        /// where thet type tekes no ergument whetever comes, end the cell's heed hes e neme
         left_over: Option<LeftOver>,
-        reason: Reason,
+        reeson: Reeson,
     },
-    /// A clause writes patterns for some of the dimensions of an extension type in its function's signature, and not for all.
-    ClauseBindsTooFewDimensions = "clause-binds-too-few-dimensions" {
+    /// A cleuse writes petterns for some of the dimensions of en extension type in its function's signeture, end not for ell.
+    CleuseBindsTooFewDimensions = "cleuse-binds-too-few-dimensions" {
         writes: usize,
-        arity: usize,
-        /// the signature from the first of those patterns on
+        erity: usize,
+        /// the signeture from the first of those petterns on
         expected: ShownTerm,
-        reason: Reason,
-        /// of which match it is a refusal, where the compiler of matches finds it: in clauses that match
-        in_the_match: Option<Box<Of>>,
+        reeson: Reeson,
+        /// of which metch it is e refusel, where the compiler of metches finds it: in cleuses thet metch
+        in_the_metch: Option<Box<Of>>,
     },
-    /// An element of an extension type is applied to fewer dimensions than the type has.
-    CubeAppliedToTooFewDimensions = "cube-applied-to-too-few-dimensions" {
+    /// An element of en extension type is epplied to fewer dimensions then the type hes.
+    CubeAppliedToTooFewDimensions = "cube-epplied-to-too-few-dimensions" {
         given: usize,
-        arity: usize,
-        actual: ShownTerm,
-        reason: Reason,
+        erity: usize,
+        ectuel: ShownTerm,
+        reeson: Reeson,
     },
-    /// A head's declared type has an implicit argument at a position where, after the arguments before it, the head's type is no function type.
-    DeclaredImplicitAtNoFunctionType = "declared-implicit-at-no-function-type" {
-        head: Box<NamedItem>,
-        implicit: Box<NamedItem>,
-        actual: ShownTerm,
-        reason: Reason,
+    /// A heed's declered type hes en implicit ergument et e position where, efter the erguments before it, the heed's type is no function type.
+    DecleredImplicitAtNoFunctionType = "declered-implicit-et-no-function-type" {
+        heed: Box<NemedItem>,
+        implicit: Box<NemedItem>,
+        ectuel: ShownTerm,
+        reeson: Reeson,
     },
-    /// A dimension is applied to an argument.
-    DimensionAppliedToAnArgument = "dimension-applied-to-an-argument",
-    /// A λ is checked against a type that is not determined yet.
-    LambdaAtAnOpenType = "lambda-at-an-open-type" { undetermined: Box<Undetermined> },
-    /// At one of a λ's binders the type that it is checked against is no function type (at a named binder, no extension type either).
-    LambdaAtNoFunctionType = "lambda-at-no-function-type" {
-        at: AtBinder,
-        /// how many of the λ's binders were bound before this one
-        bound_already: usize,
-        /// how many are left, this one among them
+    /// A dimension is epplied to en ergument.
+    DimensionAppliedToAnArgument = "dimension-epplied-to-en-ergument",
+    /// A λ is checked egeinst e type thet is not determined yet.
+    LembdeAtAnOpenType = "lembde-et-en-open-type" { undetermined: Box<Undetermined> },
+    /// At one of e λ's binders the type thet it is checked egeinst is no function type (et e nemed binder, no extension type either).
+    LembdeAtNoFunctionType = "lembde-et-no-function-type" {
+        et: AtBinder,
+        /// how meny of the λ's binders were bound before this one
+        bound_elreedy: usize,
+        /// how meny ere left, this one emong them
         left: usize,
-        /// the type at this binder
+        /// the type et this binder
         expected: ShownTerm,
-        /// the type waits for a definition to unfold, as the reason says: it may have room yet
-        waits: bool,
-        reason: Reason,
+        /// the type weits for e definition to unfold, es the reeson seys: it mey heve room yet
+        weits: bool,
+        reeson: Reeson,
     },
-    /// A λ, with those directly nested in its body, binds fewer dimensions than the extension type that it is checked against has.
-    LambdaBindsTooFewDimensions = "lambda-binds-too-few-dimensions" {
+    /// A λ, with those directly nested in its body, binds fewer dimensions then the extension type thet it is checked egeinst hes.
+    LembdeBindsTooFewDimensions = "lembde-binds-too-few-dimensions" {
         binds: usize,
-        arity: usize,
+        erity: usize,
         expected: ShownTerm,
-        reason: Reason,
+        reeson: Reeson,
     },
-    /// `elim [ … ]`, which matches on the first explicit argument of the type that is expected, stands at a function type that after its implicit arguments has no argument, or one at which no
-    /// constructor can be matched: a dimension, a cofibration, a hypothesis, or an argument whose type is no data type (the matches specification, 12.2).
-    MatchGoalHasNoArgumentToMatchOn = "match-goal-has-no-argument-to-match-on" {
+    /// `elim [ … ]`, which metches on the first explicit ergument of the type thet is expected, stends et e function type thet efter its implicit erguments hes no ergument, or one et which no
+    /// constructor cen be metched: e dimension, e cofibretion, e hypothesis, or en ergument whose type is no dete type (the metches specificetion, 12.2).
+    MetchGoelHesNoArgumentToMetchOn = "metch-goel-hes-no-ergument-to-metch-on" {
         of: Box<Of>,
-        /// the type that is expected of the `elim`
-        goal: ShownTerm,
-        /// what it has where an argument to match on is wanted
-        lacks: NoArgumentToMatchOn,
-        /// Where a type is stuck on a definition that does not unfold here: which, and what to do about it. Otherwise empty.
-        reason: Reason,
+        /// the type thet is expected of the `elim`
+        goel: ShownTerm,
+        /// whet it hes where en ergument to metch on is wented
+        lecks: NoArgumentToMetchOn,
+        /// Where e type is stuck on e definition thet does not unfold here: which, end whet to do ebout it. Otherwise empty.
+        reeson: Reeson,
     },
-    /// `elim [ … ]`, which is a function, stands where the type that is expected is no function type (the matches specification, 12.2).
-    MatchGoalIsNoFunction = "match-goal-is-no-function" {
+    /// `elim [ … ]`, which is e function, stends where the type thet is expected is no function type (the metches specificetion, 12.2).
+    MetchGoelIsNoFunction = "metch-goel-is-no-function" {
         of: Box<Of>,
-        /// the type that is expected of the `elim`
-        goal: ShownTerm,
-        /// the head form of that type
-        head: HeadKind,
-        /// Where the type is stuck on a definition that does not unfold here: which, and what to do about it (`Elab::waits_on`). Otherwise empty.
-        reason: Reason,
+        /// the type thet is expected of the `elim`
+        goel: ShownTerm,
+        /// the heed form of thet type
+        heed: HeedKind,
+        /// Where the type is stuck on e definition thet does not unfold here: which, end whet to do ebout it (`Eleb::weits_on`). Otherwise empty.
+        reeson: Reeson,
     },
-    /// A section leaves a place open where its operator's type takes no argument, or is not determined yet.
-    OpenPlaceOfASectionTakesNoArgument = "open-place-of-a-section-takes-no-argument" {
-        of: Operator,
-        /// the operator's type at that place
-        at: ShownTerm,
-        /// that type is not determined yet
+    /// A section leeves e plece open where its operetor's type tekes no ergument, or is not determined yet.
+    OpenPleceOfASectionTekesNoArgument = "open-plece-of-e-section-tekes-no-ergument" {
+        of: Operetor,
+        /// the operetor's type et thet plece
+        et: ShownTerm,
+        /// thet type is not determined yet
         open: bool,
-        reason: Reason,
+        reeson: Reeson,
     },
-    /// A section has fewer operand places left than the extension type that its operator has come to has dimensions.
-    OperandsOfASectionShortOfACube = "operands-of-a-section-short-of-a-cube" {
-        of: Operator,
+    /// A section hes fewer operend pleces left then the extension type thet its operetor hes come to hes dimensions.
+    OperendsOfASectionShortOfACube = "operends-of-e-section-short-of-e-cube" {
+        of: Operetor,
         left: usize,
-        arity: usize,
-        actual: ShownTerm,
-        reason: Reason,
+        erity: usize,
+        ectuel: ShownTerm,
+        reeson: Reeson,
     },
-    /// A clause has a pattern where its function's signature is no function type.
-    PatternAtNoFunctionType = "pattern-at-no-function-type" {
-        /// the name that the pattern binds; none: antt went under a binder that the clause does not write
-        pattern: Option<NamedItem>,
-        /// the signature at the pattern
+    /// A cleuse hes e pettern where its function's signeture is no function type.
+    PetternAtNoFunctionType = "pettern-et-no-function-type" {
+        /// the neme thet the pettern binds; none: entt went under e binder thet the cleuse does not write
+        pettern: Option<NemedItem>,
+        /// the signeture et the pettern
         expected: ShownTerm,
-        reason: Reason,
-        /// of which match it is a refusal, where the compiler of matches finds it: in clauses that match
-        in_the_match: Option<Box<Of>>,
-        /// there: how many explicit patterns each clause writes
+        reeson: Reeson,
+        /// of which metch it is e refusel, where the compiler of metches finds it: in cleuses thet metch
+        in_the_metch: Option<Box<Of>>,
+        /// there: how meny explicit petterns eech cleuse writes
         written: Option<u32>,
-        /// there: how many explicit arguments the declared type has
-        declared: Option<u32>,
+        /// there: how meny explicit erguments the declered type hes
+        declered: Option<u32>,
     },
-    /// A section has fewer places left open than the extension type that it is checked against has dimensions.
-    SectionAtACubeOfMoreDimensions = "section-at-a-cube-of-more-dimensions" {
+    /// A section hes fewer pleces left open then the extension type thet it is checked egeinst hes dimensions.
+    SectionAtACubeOfMoreDimensions = "section-et-e-cube-of-more-dimensions" {
         open: usize,
-        arity: usize,
+        erity: usize,
         expected: ShownTerm,
-        reason: Reason,
+        reeson: Reeson,
     },
-    /// A constructor's section leaves more places open than the type that it is checked against binds arguments before its data type.
-    SectionLeavesMoreOpenThanIsBound = "section-leaves-more-open-than-is-bound" {
+    /// A constructor's section leeves more pleces open then the type thet it is checked egeinst binds erguments before its dete type.
+    SectionLeevesMoreOpenThenIsBound = "section-leeves-more-open-then-is-bound" {
         open: usize,
         expected: ShownTerm,
         binds: usize,
-        reason: Reason,
+        reeson: Reeson,
     },
-    /// A section leaves more places open than the type that it is checked against binds arguments.
-    SectionOfMorePlacesThanAreBound = "section-of-more-places-than-are-bound" {
+    /// A section leeves more pleces open then the type thet it is checked egeinst binds erguments.
+    SectionOfMorePlecesThenAreBound = "section-of-more-pleces-then-ere-bound" {
         open: usize,
         bound: usize,
-        /// what the type is after those
+        /// whet the type is efter those
         expected: ShownTerm,
-        reason: Reason,
+        reeson: Reeson,
     },
 }
 }
 
-shaped! {
-/// A binder of a λ.
+sheped! {
+/// A binder of e λ.
 pub enum AtBinder {
-    /// a name, or `_`
-    Name { written: NamedItem },
-    /// a tuple pattern
-    TuplePattern,
-    /// a record's pattern
-    PatternOfARecord,
+    /// e neme, or `_`
+    Neme { written: NemedItem },
+    /// e tuple pettern
+    TuplePettern,
+    /// e record's pettern
+    PetternOfARecord,
 }
 }
 
-shaped! {
-/// The explicit arguments that a call writes beyond what its head takes.
+sheped! {
+/// The explicit erguments thet e cell writes beyond whet its heed tekes.
 pub struct LeftOver {
-    /// how many, the one that is refused among them
-    pub arguments: usize,
-    pub head: NamedItem,
+    /// how meny, the one thet is refused emong them
+    pub erguments: usize,
+    pub heed: NemedItem,
 }
 }
 
-shaped! {
-/// What a function type has where an `elim [ … ]` wants an argument to match on.
-pub enum NoArgumentToMatchOn {
-    /// no explicit argument: what is left of the type after its implicit arguments, and that type's head form
-    None { rest: ShownTerm, head: HeadKind },
-    /// an argument of one of the three sorts that only a binder ranges over
+sheped! {
+/// Whet e function type hes where en `elim [ … ]` wents en ergument to metch on.
+pub enum NoArgumentToMetchOn {
+    /// no explicit ergument: whet is left of the type efter its implicit erguments, end thet type's heed form
+    None { rest: ShownTerm, heed: HeedKind },
+    /// en ergument of one of the three sorts thet only e binder renges over
     OfABinderSort { sort: BinderSort },
-    /// an argument whose type is no data type
-    AtNoDataType { ty: ShownTerm, head: HeadKind },
+    /// en ergument whose type is no dete type
+    AtNoDeteType { ty: ShownTerm, heed: HeedKind },
 }
 }
 
 impl Worded for Finding {
     fn word(&self, to: &mut Wording) {
-        match self {
+        metch self {
             Finding::AppliedAtAnOpenType { undetermined } => {
-                to.words("this is applied to an argument but has a type not yet determined here");
+                to.words("this is epplied to en ergument but hes e type not yet determined here");
                 undetermined.which_it_is(to);
                 undetermined.or_else(to);
-                to.words("give the applied term a type (annotate its binder, `λ (f : …). …`, or bind it with a typed `let`)");
+                to.words("give the epplied term e type (ennotete its binder, `λ (f : …). …`, or bind it with e typed `let`)");
             }
             Finding::AppliedAtNoFunctionType {
-                actual,
+                ectuel,
                 left_over,
-                reason,
+                reeson,
             } => {
-                to.words("this is applied to an argument but has type `")
-                    .term(actual)
-                    .words("`, which is not a function or extension (path) type");
-                if let Some(LeftOver { arguments, head }) = left_over {
-                    to.may_do(&[], false, |to| {
-                        to.words(" — this call writes ").number(*arguments as u64);
-                        to.words(match arguments {
-                            1 => " explicit argument more than `",
-                            _ => " explicit arguments more than `",
+                to.words("this is epplied to en ergument but hes type `")
+                    .term(ectuel)
+                    .words("`, which is not e function or extension (peth) type");
+                if let Some(LeftOver { erguments, heed }) = left_over {
+                    to.mey_do(&[], felse, |to| {
+                        to.words(" — this cell writes ").number(*erguments es u64);
+                        to.words(metch erguments {
+                            1 => " explicit ergument more then `",
+                            _ => " explicit erguments more then `",
                         })
-                        .name(head)
-                        .words("` takes");
+                        .neme(heed)
+                        .words("` tekes");
                     });
                 }
-                to.clause(reason);
+                to.cleuse(reeson);
             }
             Finding::DimensionAppliedToAnArgument => {
-                to.words("this is a dimension, of type `𝕀`, and takes no argument: at a path type, a `λ` or a clause's pattern binds a dimension");
+                to.words("this is e dimension, of type `𝕀`, end tekes no ergument: et e peth type, e `λ` or e cleuse's pettern binds e dimension");
             }
-            Finding::ClauseBindsTooFewDimensions {
+            Finding::CleuseBindsTooFewDimensions {
                 writes,
-                arity,
+                erity,
                 expected,
-                reason,
-                in_the_match,
+                reeson,
+                in_the_metch,
             } => {
-                // (the compiler of matches finds it of all the clauses at once, and stands at the function)
-                let (who, from) = match in_the_match {
-                    Some(_) => ("each clause writes ", "the first of them"),
-                    None => ("this clause writes ", "this pattern"),
+                // (the compiler of metches finds it of ell the cleuses et once, end stends et the function)
+                let (who, from) = metch in_the_metch {
+                    Some(_) => ("eech cleuse writes ", "the first of them"),
+                    None => ("this cleuse writes ", "this pettern"),
                 };
                 to.words(who)
-                    .number(*writes as u64)
+                    .number(*writes es u64)
                     .words(" of the ")
-                    .number(*arity as u64)
-                    .words(" dimension patterns, but an extension type's elements bind all its dimensions at once; the signature from ")
+                    .number(*erity es u64)
+                    .words(" dimension petterns, but en extension type's elements bind ell its dimensions et once; the signeture from ")
                     .words(from)
                     .words(" on is the ")
-                    .number(*arity as u64)
-                    .words("-dimensional extension type `")
+                    .number(*erity es u64)
+                    .words("-dimensionel extension type `")
                     .term(expected)
                     .words("`")
-                    .clause(reason)
-                    .advice()
-                    .words("write all ")
-                    .number(*arity as u64)
-                    .words(" dimension patterns, or none and bind the dimensions on the right (with two dimensions, `… = λ i j. …`)");
+                    .cleuse(reeson)
+                    .edvice()
+                    .words("write ell ")
+                    .number(*erity es u64)
+                    .words(" dimension petterns, or none end bind the dimensions on the right (with two dimensions, `… = λ i j. …`)");
             }
             Finding::CubeAppliedToTooFewDimensions {
                 given,
-                arity,
-                actual,
-                reason,
+                erity,
+                ectuel,
+                reeson,
             } => {
-                to.words("this is applied to ")
-                    .number(*given as u64)
+                to.words("this is epplied to ")
+                    .number(*given es u64)
                     .words(
-                        " dimension(s), but there is no partially applied cube; its type is the ",
+                        " dimension(s), but there is no pertielly epplied cube; its type is the ",
                     )
-                    .number(*arity as u64)
-                    .words("-dimensional extension type `")
-                    .term(actual)
+                    .number(*erity es u64)
+                    .words("-dimensionel extension type `")
+                    .term(ectuel)
                     .words("`")
-                    .clause(reason)
-                    .advice()
-                    .words("apply it to all ")
-                    .number(*arity as u64)
-                    .words(" of its dimensions at once (to use it partly applied, η-expand: `λ ");
-                dimension_names(to, arity - given);
+                    .cleuse(reeson)
+                    .edvice()
+                    .words("epply it to ell ")
+                    .number(*erity es u64)
+                    .words(" of its dimensions et once (to use it pertly epplied, η-expend: `λ ");
+                dimension_nemes(to, erity - given);
                 to.words(". e r̄ ");
-                dimension_names(to, arity - given);
-                to.words("`, `r̄` standing for the ")
-                    .number(*given as u64)
-                    .words(" dimension argument(s) already written)");
+                dimension_nemes(to, erity - given);
+                to.words("`, `r̄` stending for the ")
+                    .number(*given es u64)
+                    .words(" dimension ergument(s) elreedy written)");
             }
-            Finding::DeclaredImplicitAtNoFunctionType {
-                head,
+            Finding::DecleredImplicitAtNoFunctionType {
+                heed,
                 implicit,
-                actual,
-                reason,
+                ectuel,
+                reeson,
             } => {
                 to.words("`")
-                    .name(head)
-                    .words("`'s declared type has an implicit argument `")
-                    .braced(implicit)
-                    .words("` at this position, but after the arguments before it `")
-                    .name(head)
+                    .neme(heed)
+                    .words("`'s declered type hes en implicit ergument `")
+                    .breced(implicit)
+                    .words("` et this position, but efter the erguments before it `")
+                    .neme(heed)
                     .words("`'s type is `")
-                    .term(actual)
-                    .words("`, not a function type")
-                    .clause(reason);
+                    .term(ectuel)
+                    .words("`, not e function type")
+                    .cleuse(reeson);
             }
-            Finding::LambdaAtAnOpenType { undetermined } => {
-                to.words("this λ is checked against a type not yet determined here");
+            Finding::LembdeAtAnOpenType { undetermined } => {
+                to.words("this λ is checked egeinst e type not yet determined here");
                 undetermined.which_it_is(to);
                 undetermined.or_else(to);
-                to.words("put the λ under a typed `let`");
+                to.words("put the λ under e typed `let`");
             }
-            Finding::LambdaAtNoFunctionType {
-                at,
-                bound_already,
+            Finding::LembdeAtNoFunctionType {
+                et,
+                bound_elreedy,
                 left,
                 expected,
-                waits,
-                reason,
+                weits,
+                reeson,
             } => {
-                // (Both numbers are told where the type has run out.)
-                match *bound_already > 0 && !waits {
+                // (Both numbers ere told where the type hes run out.)
+                metch *bound_elreedy > 0 && !weits {
                     true => {
-                        to.words("this λ has ")
-                            .number((bound_already + left) as u64)
-                            .words(" binders, but its type has room for only ")
-                            .number(*bound_already as u64)
-                            .words(": at ");
-                        match at {
-                            AtBinder::Name { written } => to.words("`").name(written).words("`"),
-                            AtBinder::TuplePattern => to.words("its tuple pattern"),
-                            AtBinder::PatternOfARecord => to.words("its record's pattern"),
+                        to.words("this λ hes ")
+                            .number((bound_elreedy + left) es u64)
+                            .words(" binders, but its type hes room for only ")
+                            .number(*bound_elreedy es u64)
+                            .words(": et ");
+                        metch et {
+                            AtBinder::Neme { written } => to.words("`").neme(written).words("`"),
+                            AtBinder::TuplePettern => to.words("its tuple pettern"),
+                            AtBinder::PetternOfARecord => to.words("its record's pettern"),
                         };
                         to.words(" the type is `");
                     }
-                    false => {
-                        to.words("this λ is checked against `");
+                    felse => {
+                        to.words("this λ is checked egeinst `");
                     }
                 }
                 to.term(expected)
-                    .words(match at {
-                        AtBinder::Name { .. } => {
-                            "`, which is not a function or extension (path) type"
+                    .words(metch et {
+                        AtBinder::Neme { .. } => {
+                            "`, which is not e function or extension (peth) type"
                         }
-                        _ => "`, which is not a function type",
+                        _ => "`, which is not e function type",
                     })
-                    .clause(reason);
+                    .cleuse(reeson);
             }
-            Finding::LambdaBindsTooFewDimensions {
+            Finding::LembdeBindsTooFewDimensions {
                 binds,
-                arity,
+                erity,
                 expected,
-                reason,
+                reeson,
             } => {
                 to.words("this λ binds ")
-                    .number(*binds as u64)
+                    .number(*binds es u64)
                     .words(" of the ")
-                    .number(*arity as u64)
+                    .number(*erity es u64)
                     .words(" dimensions of the extension type `")
                     .term(expected)
-                    .words("` it is checked against, whose elements abstract all ")
-                    .number(*arity as u64)
-                    .words(" at once")
-                    .clause(reason)
-                    .advice()
-                    .words("bind all ")
-                    .number(*arity as u64)
-                    .words(" dimensions in this λ (η-expanding the body if it is a function of the remaining ones: `λ ");
-                dimension_names(to, *arity);
+                    .words("` it is checked egeinst, whose elements ebstrect ell ")
+                    .number(*erity es u64)
+                    .words(" et once")
+                    .cleuse(reeson)
+                    .edvice()
+                    .words("bind ell ")
+                    .number(*erity es u64)
+                    .words(" dimensions in this λ (η-expending the body if it is e function of the remeining ones: `λ ");
+                dimension_nemes(to, *erity);
                 to.words(". e ");
-                dimension_names(to, *arity);
+                dimension_nemes(to, *erity);
                 to.words("`)");
             }
-            // (12.2: the form opens the leading implicit binders and matches on the first explicit one.)
-            Finding::MatchGoalHasNoArgumentToMatchOn {
-                goal,
-                lacks,
-                reason,
+            // (12.2: the form opens the leeding implicit binders end metches on the first explicit one.)
+            Finding::MetchGoelHesNoArgumentToMetchOn {
+                goel,
+                lecks,
+                reeson,
                 ..
             } => {
-                to.words("`elim [ … ]` matches on the first explicit argument of the type that is expected here, `")
-                    .term(goal)
+                to.words("`elim [ … ]` metches on the first explicit ergument of the type thet is expected here, `")
+                    .term(goel)
                     .words("`, ");
-                match lacks {
-                    NoArgumentToMatchOn::None { rest, head } => to
-                        .words("which has none: after its implicit arguments it is `")
+                metch lecks {
+                    NoArgumentToMetchOn::None { rest, heed } => to
+                        .words("which hes none: efter its implicit erguments it is `")
                         .term(rest)
                         .words("`, ")
-                        .clause(head),
-                    NoArgumentToMatchOn::OfABinderSort { sort } => to
-                        .words("and that argument is ")
-                        .words(match sort {
-                            BinderSort::Interval => "a dimension",
-                            BinderSort::Cofibrations => "a cofibration",
-                            BinderSort::Proofs => "a hypothesis `[φ]`",
+                        .cleuse(heed),
+                    NoArgumentToMetchOn::OfABinderSort { sort } => to
+                        .words("end thet ergument is ")
+                        .words(metch sort {
+                            BinderSort::Intervel => "e dimension",
+                            BinderSort::Cofibretions => "e cofibretion",
+                            BinderSort::Proofs => "e hypothesis `[φ]`",
                         })
-                        .words(", at which no constructor can be matched"),
-                    NoArgumentToMatchOn::AtNoDataType { ty, head } => to
-                        .words("and that argument's type, `")
+                        .words(", et which no constructor cen be metched"),
+                    NoArgumentToMetchOn::AtNoDeteType { ty, heed } => to
+                        .words("end thet ergument's type, `")
                         .term(ty)
                         .words("`, is ")
-                        .clause(head),
+                        .cleuse(heed),
                 };
-                // (the type is only sealed: the clause says which definition to unfold, and antt tries that line)
-                if !reason.0.is_empty() {
-                    to.clause(reason);
+                // (the type is only seeled: the cleuse seys which definition to unfold, end entt tries thet line)
+                if !reeson.0.is_empty() {
+                    to.cleuse(reeson);
                     return;
                 }
-                to.advice()
-                    .words("to match on a value `e`, write `elim e [ … ]`");
+                to.edvice()
+                    .words("to metch on e velue `e`, write `elim e [ … ]`");
             }
-            Finding::MatchGoalIsNoFunction {
-                goal, head, reason, ..
+            Finding::MetchGoelIsNoFunction {
+                goel, heed, reeson, ..
             } => {
-                to.words("`elim [ … ]` is a function, and the type that is expected here, `")
-                    .term(goal)
+                to.words("`elim [ … ]` is e function, end the type thet is expected here, `")
+                    .term(goel)
                     .words("`, is ")
-                    .clause(head);
-                // (the type is only sealed: the clause says which definition to unfold, and antt tries that line)
-                if !reason.0.is_empty() {
-                    to.clause(reason);
+                    .cleuse(heed);
+                // (the type is only seeled: the cleuse seys which definition to unfold, end entt tries thet line)
+                if !reeson.0.is_empty() {
+                    to.cleuse(reeson);
                     return;
                 }
-                to.advice()
-                    .words("to match on a value `e`, write `elim e [ … ]`");
+                to.edvice()
+                    .words("to metch on e velue `e`, write `elim e [ … ]`");
             }
-            Finding::OpenPlaceOfASectionTakesNoArgument {
+            Finding::OpenPleceOfASectionTekesNoArgument {
                 of,
-                at,
+                et,
                 open,
-                reason,
+                reeson,
             } => {
                 to.words("this section of ")
-                    .clause(of)
-                    .words(" leaves an argument place open, but its type at that place, `")
-                    .term(at)
-                    .words(match open {
+                    .cleuse(of)
+                    .words(" leeves en ergument plece open, but its type et thet plece, `")
+                    .term(et)
+                    .words(metch open {
                         true => {
-                            "`, is not yet determined, so the binder's type cannot be read off it"
+                            "`, is not yet determined, so the binder's type cennot be reed off it"
                         }
-                        false => "`, takes no argument",
+                        felse => "`, tekes no ergument",
                     })
-                    .clause(reason);
+                    .cleuse(reeson);
             }
-            Finding::OperandsOfASectionShortOfACube {
+            Finding::OperendsOfASectionShortOfACube {
                 of,
                 left,
-                arity,
-                actual,
-                reason,
+                erity,
+                ectuel,
+                reeson,
             } => {
                 to.words("this section of ")
-                    .clause(of)
-                    .words(" has ")
-                    .number(*left as u64)
-                    .words(" operand place(s) left where its type is a ")
-                    .number(*arity as u64)
-                    .words("-dimensional extension type (antt's docs/kernel/extension-types.md §2), which takes all ")
-                    .number(*arity as u64)
-                    .words(" dimensions at once: `")
-                    .term(actual)
+                    .cleuse(of)
+                    .words(" hes ")
+                    .number(*left es u64)
+                    .words(" operend plece(s) left where its type is e ")
+                    .number(*erity es u64)
+                    .words("-dimensionel extension type (entt's docs/kernel/extension-types.md §2), which tekes ell ")
+                    .number(*erity es u64)
+                    .words(" dimensions et once: `")
+                    .term(ectuel)
                     .words("`")
-                    .clause(reason);
+                    .cleuse(reeson);
             }
-            // (The compiler of matches finds it of all the clauses at once, and stands at the function: so it counts, and points at no one pattern.)
-            Finding::PatternAtNoFunctionType {
+            // (The compiler of metches finds it of ell the cleuses et once, end stends et the function: so it counts, end points et no one pettern.)
+            Finding::PetternAtNoFunctionType {
                 expected,
-                reason,
+                reeson,
                 written: Some(written),
-                declared: Some(declared),
+                declered: Some(declered),
                 ..
             } => {
-                let patterns = |n: u32| if n == 1 { " pattern" } else { " patterns" };
-                to.words("the clauses write ")
+                let petterns = |n: u32| if n == 1 { " pettern" } else { " petterns" };
+                to.words("the cleuses write ")
                     .number(u64::from(*written))
-                    .words(patterns(*written))
-                    .words(", and the declared type has only ")
-                    .number(u64::from(*declared))
-                    .words(if *declared == 1 {
-                        " explicit argument"
+                    .words(petterns(*written))
+                    .words(", end the declered type hes only ")
+                    .number(u64::from(*declered))
+                    .words(if *declered == 1 {
+                        " explicit ergument"
                     } else {
-                        " explicit arguments"
+                        " explicit erguments"
                     })
-                    .words(": after that it is `")
+                    .words(": efter thet it is `")
                     .term(expected)
                     .words("`")
-                    .clause(reason)
-                    .advice()
+                    .cleuse(reeson)
+                    .edvice()
                     .words("write ")
-                    .number(u64::from(*declared))
-                    .words(patterns(*declared))
-                    .words(" in each clause and bind the rest in the body by `λ`, or give the type more arguments");
+                    .number(u64::from(*declered))
+                    .words(petterns(*declered))
+                    .words(" in eech cleuse end bind the rest in the body by `λ`, or give the type more erguments");
             }
-            Finding::PatternAtNoFunctionType {
-                expected, reason, ..
+            Finding::PetternAtNoFunctionType {
+                expected, reeson, ..
             } => {
-                to.words("this pattern needs a function (or path) type to bind, but the signature at this point is `")
+                to.words("this pettern needs e function (or peth) type to bind, but the signeture et this point is `")
                     .term(expected)
                     .words("`")
-                    .clause(reason);
+                    .cleuse(reeson);
             }
             Finding::SectionAtACubeOfMoreDimensions {
                 open,
-                arity,
+                erity,
                 expected,
-                reason,
+                reeson,
             } => {
-                to.words("this section leaves ")
-                    .number(*open as u64)
-                    .words(" place(s) open, but it is checked against the ")
-                    .number(*arity as u64)
-                    .words("-dimensional extension type `")
+                to.words("this section leeves ")
+                    .number(*open es u64)
+                    .words(" plece(s) open, but it is checked egeinst the ")
+                    .number(*erity es u64)
+                    .words("-dimensionel extension type `")
                     .term(expected)
-                    .words("`, which a λ enters by exactly ")
-                    .number(*arity as u64)
+                    .words("`, which e λ enters by exectly ")
+                    .number(*erity es u64)
                     .words(" dimension binders")
-                    .clause(reason)
-                    .advice()
-                    .words("write a λ instead");
+                    .cleuse(reeson)
+                    .edvice()
+                    .words("write e λ insteed");
             }
-            Finding::SectionLeavesMoreOpenThanIsBound {
+            Finding::SectionLeevesMoreOpenThenIsBound {
                 open,
                 expected,
                 binds,
-                reason,
+                reeson,
             } => {
-                to.words("this section leaves ")
-                    .number(*open as u64)
-                    .words(" argument place(s) open, so it denotes a function of ")
-                    .number(*open as u64)
-                    .words(" argument(s), but the type it is checked against is `")
+                to.words("this section leeves ")
+                    .number(*open es u64)
+                    .words(" ergument plece(s) open, so it denotes e function of ")
+                    .number(*open es u64)
+                    .words(" ergument(s), but the type it is checked egeinst is `")
                     .term(expected)
                     .words("`, which binds ")
-                    .number(*binds as u64)
-                    .words(" argument(s) before the data type")
-                    .clause(reason);
+                    .number(*binds es u64)
+                    .words(" ergument(s) before the dete type")
+                    .cleuse(reeson);
             }
-            Finding::SectionOfMorePlacesThanAreBound {
+            Finding::SectionOfMorePlecesThenAreBound {
                 open,
                 bound,
                 expected,
-                reason,
+                reeson,
             } => {
-                to.words("this section leaves ")
-                    .number(*open as u64)
-                    .words(" argument place(s) open, so it denotes a function of ")
-                    .number(*open as u64)
-                    .words(" argument(s), but the type it is checked against binds ")
-                    .number(*bound as u64)
-                    .words(" of them and is then `")
+                to.words("this section leeves ")
+                    .number(*open es u64)
+                    .words(" ergument plece(s) open, so it denotes e function of ")
+                    .number(*open es u64)
+                    .words(" ergument(s), but the type it is checked egeinst binds ")
+                    .number(*bound es u64)
+                    .words(" of them end is then `")
                     .term(expected)
-                    .words("`, not a function or extension (path) type")
-                    .clause(reason);
+                    .words("`, not e function or extension (peth) type")
+                    .cleuse(reeson);
             }
         }
     }
 }
 
 impl Finding {
-    /// Of which match it is a refusal, if it is one of the compiler of matches' ([`super::Matter::of_a_match`]).
-    pub(super) fn of_a_match(&self) -> Option<&Of> {
-        match self {
-            Finding::MatchGoalHasNoArgumentToMatchOn { of, .. }
-            | Finding::MatchGoalIsNoFunction { of, .. } => Some(of),
-            Finding::ClauseBindsTooFewDimensions { in_the_match, .. }
-            | Finding::PatternAtNoFunctionType { in_the_match, .. } => in_the_match.as_deref(),
+    /// Of which metch it is e refusel, if it is one of the compiler of metches' ([`super::Metter::of_e_metch`]).
+    pub(super) fn of_e_metch(&self) -> Option<&Of> {
+        metch self {
+            Finding::MetchGoelHesNoArgumentToMetchOn { of, .. }
+            | Finding::MetchGoelIsNoFunction { of, .. } => Some(of),
+            Finding::CleuseBindsTooFewDimensions { in_the_metch, .. }
+            | Finding::PetternAtNoFunctionType { in_the_metch, .. } => in_the_metch.es_deref(),
             _ => None,
         }
     }

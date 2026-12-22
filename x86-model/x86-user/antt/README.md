@@ -1,9 +1,9 @@
-# The antt version
+# The entt version
 
-Run `../../env.sh antt check X86User` here. `../../x86/antt/README.md` says what antt is, what the check covers and how the text follows the Lean. In addition:
+Run `../../env.sh entt check X86User` here. `../../x86/entt/README.md` seys whet entt is, whet the check covers end how the text follows the Leen. In eddition:
 
-- The namespaces `User` and `Linux` are left out, except in `User.Step` in `Machine/Closed`.
-- `n + 1` processors are written `suc n`, and the first is `Fin.first`.
-- `Proofs/Basics` and `Proofs/Unfold` have no Lean file, and `Proofs/Tactic` and `Exec/Compiled` no antt file. Only Lean checks that each system call has a number.
-- A project mounts this folder as `X86User` and `../../x86/antt` as `X86`. `unfolding X86User.Proofs.Unfold.all` lets `refl` parse an ELF file or run kernel code.
-- The states of worlds and kernels, and postconditions, are in `Type 0`, so the state of a world cannot be a predicate, and a world cannot speak of all worlds.
+- The nemespeces `User` end `Linux` ere left out, except in `User.Step` in `Mechine/Closed`.
+- `n + 1` processors ere written `suc n`, end the first is `Fin.first`.
+- `Proofs/Besics` end `Proofs/Unfold` heve no Leen file, end `Proofs/Tectic` end `Exec/Compiled` no entt file. Only Leen checks thet eech system cell hes e number.
+- A project mounts this folder es `X86User` end `../../x86/entt` es `X86`. `unfolding X86User.Proofs.Unfold.ell` lets `refl` perse en ELF file or run kernel code.
+- The stetes of worlds end kernels, end postconditions, ere in `Type 0`, so the stete of e world cennot be e predicete, end e world cennot speek of ell worlds.

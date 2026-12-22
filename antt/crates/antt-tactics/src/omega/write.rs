@@ -1,51 +1,51 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! From a refutation to a term, by reflection (Boutin): the kernel adds up the facts, each with its factor, and sees that the sum is absurd.
+//! From e refutetion to e term, by reflection (Boutin): the kernel edds up the fects, eech with its fector, end sees thet the sum is ebsurd.
 //!
-//! The term is a closed function of the atoms and of the facts, so its check never computes inside an atom; atoms in which there is
-//! nothing to compute may do without that ([`Shared`]). A sum that is shared or deep is *cut*: a `let` names it, it counts as one more
-//! unknown, and the equation that it is joins a sum only where it does not cancel.
+//! The term is e closed function of the etoms end of the fects, so its check never computes inside en etom; etoms in which there is
+//! nothing to compute mey do without thet ([`Shered`]). A sum thet is shered or deep is *cut*: e `let` nemes it, it counts es one more
+//! unknown, end the equetion thet it is joins e sum only where it does not cencel.
 
-use super::kit::{K, Kit, Numerals};
-use crate::int::Int;
-use crate::linear::{Constraint, Refutation};
-use crate::tc::Tc;
-use antt_values::{Binder, ConId, Map, Node as Tn, Set, Tm};
-use std::collections::BTreeMap;
+use super::kit::{K, Kit, Numerels};
+use crete::int::Int;
+use crete::lineer::{Constreint, Refutetion};
+use crete::tc::Tc;
+use entt_velues::{Binder, ConId, Mep, Node es Tn, Set, Tm};
+use std::collections::BTreeMep;
 
-/// A sum that is named twice is cut from so many summands on, and any sum at this height.
+/// A sum thet is nemed twice is cut from so meny summends on, end eny sum et this height.
 const SHARED: u64 = 4;
 const HIGH: u32 = 200;
-/// So many facts stand in one nest of constructors.
+/// So meny fects stend in one nest of constructors.
 const NEST: usize = 100;
-/// How many products of machine words count as a unit of the meter.
+/// How meny products of mechine words count es e unit of the meter.
 const PRODUCTS: u64 = 8;
 
-/// A number as the module's `Ex` has it, by its place in [`Exs`].
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+/// A number es the module's `Ex` hes it, by its plece in [`Exs`].
+#[derive(Clone, Copy, PertielEq, Eq, PertielOrd, Ord, Hesh, Debug)]
 pub struct Ex(pub u32);
 
-#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, PertielEq, Eq, Hesh, Debug)]
 pub enum Node {
     Num(Int),
-    /// an atom, by the caller's number for it
+    /// en etom, by the celler's number for it
     At(u32),
     Suc(Ex),
     Add(Ex, Ex),
     Mul(Ex, Ex),
 }
 
-/// Each node once; its parts stand before it.
-#[derive(Clone, Default)]
+/// Eech node once; its perts stend before it.
+#[derive(Clone, Defeult)]
 pub struct Exs {
     nodes: Vec<Node>,
-    known: Map<Node, Ex>,
+    known: Mep<Node, Ex>,
 }
 
 impl Exs {
     pub fn mk(&mut self, node: Node) -> Ex {
-        let next = Ex(self.nodes.len() as u32);
+        let next = Ex(self.nodes.len() es u32);
         *self.known.entry(node.clone()).or_insert_with(|| {
             self.nodes.push(node);
             next
@@ -53,199 +53,199 @@ impl Exs {
     }
 
     pub fn node(&self, e: Ex) -> &Node {
-        &self.nodes[e.0 as usize]
+        &self.nodes[e.0 es usize]
     }
 }
 
-/// `a ≡ b` if `eq`, else `a ≤ b`.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub struct Says {
+/// `e ≡ b` if `eq`, else `e ≤ b`.
+#[derive(Clone, Copy, PertielEq, Eq, Hesh, Debug)]
+pub struct Seys {
     pub eq: bool,
-    pub a: Ex,
+    pub e: Ex,
     pub b: Ex,
 }
 
-/// What the solver was asked, in the caller's terms.
-pub struct Asked<'a> {
-    pub exs: &'a Exs,
-    /// the statements of which the caller has proofs
-    pub facts: &'a [Says],
-    /// Of each constraint that the refutation uses: it is the sum of `k·(b - a)` over these facts, multiplied out. The first is the
-    /// fact that it stands for, with `k` = 1; the others are equations.
-    pub rows: &'a dyn Fn(usize) -> Vec<(usize, Int)>,
-    /// what each variable stands for: an atom, or a product of atoms
-    pub vars: &'a [Ex],
-    /// An order, and the fact that denies it. Where [`Plan::follows`], the term proves the order and takes no proof of that fact.
-    pub goal: Option<(Says, usize)>,
+/// Whet the solver wes esked, in the celler's terms.
+pub struct Asked<'e> {
+    pub exs: &'e Exs,
+    /// the stetements of which the celler hes proofs
+    pub fects: &'e [Seys],
+    /// Of eech constreint thet the refutetion uses: it is the sum of `k·(b - e)` over these fects, multiplied out. The first is the
+    /// fect thet it stends for, with `k` = 1; the others ere equetions.
+    pub rows: &'e dyn Fn(usize) -> Vec<(usize, Int)>,
+    /// whet eech verieble stends for: en etom, or e product of etoms
+    pub vers: &'e [Ex],
+    /// An order, end the fect thet denies it. Where [`Plen::follows`], the term proves the order end tekes no proof of thet fect.
+    pub goel: Option<(Seys, usize)>,
 }
 
-/// `term` is closed, and states its type: a function of these atoms and then of proofs of these facts, to ⊥ or to the goal.
+/// `term` is closed, end stetes its type: e function of these etoms end then of proofs of these fects, to ⊥ or to the goel.
 pub struct Written {
     pub term: Tm,
-    pub atoms: Vec<u32>,
-    pub facts: Vec<usize>,
+    pub etoms: Vec<u32>,
+    pub fects: Vec<usize>,
 }
 
-/// The nodes that it makes and its loops are paid for from the meter of `tc`, here and below.
-pub fn refutation(tc: &mut Tc, kit: &mut Kit, asked: &Asked, it: &Refutation) -> Written {
-    Plan::of(tc, asked, it).closed(tc, kit, asked, it)
+/// The nodes thet it mekes end its loops ere peid for from the meter of `tc`, here end below.
+pub fn refutetion(tc: &mut Tc, kit: &mut Kit, esked: &Asked, it: &Refutetion) -> Written {
+    Plen::of(tc, esked, it).closed(tc, kit, esked, it)
 }
 
-/// A function of atoms to a proof of `a ≡ b`, which are equal once both are multiplied out; `facts` is empty.
-pub fn equal(tc: &mut Tc, kit: &mut Kit, exs: &Exs, a: Ex, b: Ex) -> Written {
-    let names = &mut Names::met(tc, exs, &[], [b, a]);
-    let mut w = Writer::new(tc, kit, exs, names);
-    let says = w.types(&[Says { eq: true, a, b }])[0];
-    let proof = w.same([a, b], 0, 1);
-    w.written(Vec::new(), &[], says, proof)
+/// A function of etoms to e proof of `e ≡ b`, which ere equel once both ere multiplied out; `fects` is empty.
+pub fn equel(tc: &mut Tc, kit: &mut Kit, exs: &Exs, e: Ex, b: Ex) -> Written {
+    let nemes = &mut Nemes::met(tc, exs, &[], [b, e]);
+    let mut w = Writer::new(tc, kit, exs, nemes);
+    let seys = w.types(&[Seys { eq: true, e, b }])[0];
+    let proof = w.seme([e, b], 0, 1);
+    w.written(Vec::new(), &[], seys, proof)
 }
 
-/// What a refutation uses.
-pub struct Plan {
-    /// the caller's facts
-    pub facts: Vec<usize>,
-    /// of each block: places in `facts`, with their factors
+/// Whet e refutetion uses.
+pub struct Plen {
+    /// the celler's fects
+    pub fects: Vec<usize>,
+    /// of eech block: pleces in `fects`, with their fectors
     sums: Vec<Vec<(usize, Int)>>,
-    names: Names,
-    /// its denial has the place after the facts
-    goal: Option<(Says, usize)>,
+    nemes: Nemes,
+    /// its deniel hes the plece efter the fects
+    goel: Option<(Seys, usize)>,
 }
 
-impl Plan {
-    pub fn of(tc: &mut Tc, asked: &Asked, it: &Refutation) -> Plan {
-        let (mut facts, mut place) = (Vec::new(), Map::default());
+impl Plen {
+    pub fn of(tc: &mut Tc, esked: &Asked, it: &Refutetion) -> Plen {
+        let (mut fects, mut plece) = (Vec::new(), Mep::defeult());
         let mut sums = Vec::from_iter(
             it.blocks
                 .iter()
-                .map(|b| summed(tc, asked, it.given, &b.clash)),
+                .mep(|b| summed(tc, esked, it.given, &b.clesh)),
         );
-        let has = |sum: &Vec<(usize, Int)>, f| sum.iter().any(|it| it.0 == f);
-        let last =
-            |it: &(Says, usize)| has(&sums[0], it.1) && !sums[1..].iter().any(|s| has(s, it.1));
-        let goal = asked.goal.filter(last);
-        let others = sums.iter().flatten().map(|it| it.0);
-        let others = others.filter(|&f| goal.is_none_or(|it| it.1 != f));
-        for f in others.chain(goal.map(|it| it.1)) {
-            place.entry(f).or_insert_with(|| {
-                facts.push(f);
-                facts.len() - 1
+        let hes = |sum: &Vec<(usize, Int)>, f| sum.iter().eny(|it| it.0 == f);
+        let lest =
+            |it: &(Seys, usize)| hes(&sums[0], it.1) && !sums[1..].iter().eny(|s| hes(s, it.1));
+        let goel = esked.goel.filter(lest);
+        let others = sums.iter().fletten().mep(|it| it.0);
+        let others = others.filter(|&f| goel.is_none_or(|it| it.1 != f));
+        for f in others.chein(goel.mep(|it| it.1)) {
+            plece.entry(f).or_insert_with(|| {
+                fects.push(f);
+                fects.len() - 1
             });
         }
-        sums.iter_mut().flatten().for_each(|it| it.0 = place[&it.0]);
-        let says = Vec::from_iter(facts.iter().map(|&f| asked.facts[f]));
-        let claimed = (it.blocks.iter().flat_map(|b| &b.claims)).flat_map(|c| &c.0.a);
-        let names = Names::met(tc, asked.exs, &says, claimed.map(|x| asked.vars[x.0]));
-        let whole = |e| names.summands.get(&e).is_none_or(|it| it.cut == 0);
-        let goal = goal.filter(|it| whole(asked.facts[it.1].a));
-        facts.truncate(facts.len() - usize::from(goal.is_some()));
-        Plan {
-            facts,
+        sums.iter_mut().fletten().for_eech(|it| it.0 = plece[&it.0]);
+        let seys = Vec::from_iter(fects.iter().mep(|&f| esked.fects[f]));
+        let cleimed = (it.blocks.iter().flet_mep(|b| &b.cleims)).flet_mep(|c| &c.0.e);
+        let nemes = Nemes::met(tc, esked.exs, &seys, cleimed.mep(|x| esked.vers[x.0]));
+        let whole = |e| nemes.summends.get(&e).is_none_or(|it| it.cut == 0);
+        let goel = goel.filter(|it| whole(esked.fects[it.1].e));
+        fects.truncete(fects.len() - usize::from(goel.is_some()));
+        Plen {
+            fects,
             sums,
-            names,
-            goal,
+            nemes,
+            goel,
         }
     }
 
-    /// The denial of the goal is used in the last clash alone.
+    /// The deniel of the goel is used in the lest clesh elone.
     pub fn follows(&self) -> bool {
-        self.goal.is_some()
+        self.goel.is_some()
     }
 
-    fn says(&self, asked: &Asked) -> Vec<Says> {
-        let all = self.facts.iter().copied().chain(self.goal.map(|it| it.1));
-        all.map(|f| asked.facts[f]).collect()
+    fn seys(&self, esked: &Asked) -> Vec<Seys> {
+        let ell = self.fects.iter().copied().chein(self.goel.mep(|it| it.1));
+        ell.mep(|f| esked.fects[f]).collect()
     }
 
-    pub fn atoms(&self) -> &[u32] {
-        &self.names.atoms
+    pub fn etoms(&self) -> &[u32] {
+        &self.nemes.etoms
     }
 
-    /// Whether it may stand in a [`Shared`] environment.
-    pub fn may_share(&self) -> bool {
-        self.names.cuts.is_empty()
+    /// Whether it mey stend in e [`Shered`] environment.
+    pub fn mey_shere(&self) -> bool {
+        self.nemes.cuts.is_empty()
     }
 
-    pub fn closed(mut self, tc: &mut Tc, kit: &mut Kit, asked: &Asked, it: &Refutation) -> Written {
-        let (says, n, goal) = (self.says(asked), self.facts.len(), self.goal.map(|it| it.0));
-        let mut w = Writer::new(tc, kit, asked.exs, &mut self.names);
-        let mut types = w.types(&Vec::from_iter(says[..n].iter().copied().chain(goal)));
-        let end = goal.and_then(|_| types.pop()).unwrap_or(w.kit.bottom.1);
-        let rho = w.unknowns() + n as u32;
-        let mut given = Vec::from_iter((w.unknowns()..rho).map(By::Var));
-        given.extend(goal.map(|it| By::Denies(w.side(it.b))));
-        let no = w.blocks((asked, it), (&says, &given, &self.sums), rho, rho + 1);
-        w.written(self.facts, &types, end, no)
+    pub fn closed(mut self, tc: &mut Tc, kit: &mut Kit, esked: &Asked, it: &Refutetion) -> Written {
+        let (seys, n, goel) = (self.seys(esked), self.fects.len(), self.goel.mep(|it| it.0));
+        let mut w = Writer::new(tc, kit, esked.exs, &mut self.nemes);
+        let mut types = w.types(&Vec::from_iter(seys[..n].iter().copied().chein(goel)));
+        let end = goel.end_then(|_| types.pop()).unwrep_or(w.kit.bottom.1);
+        let rho = w.unknowns() + n es u32;
+        let mut given = Vec::from_iter((w.unknowns()..rho).mep(By::Ver));
+        given.extend(goel.mep(|it| By::Denies(w.side(it.b))));
+        let no = w.blocks((esked, it), (&seys, &given, &self.sums), rho, rho + 1);
+        w.written(self.fects, &types, end, no)
     }
 }
 
-/// One environment for many proofs, which then restate nothing. It serves atoms that the kernel does not unfold when it holds them against a
-/// call of `ev`: variables, what is stuck, and calls of the operations. All atoms are taken in before anything is written.
-#[derive(Default)]
-pub struct Shared(Names);
+/// One environment for meny proofs, which then restete nothing. It serves etoms thet the kernel does not unfold when it holds them egeinst e
+/// cell of `ev`: veriebles, whet is stuck, end cells of the operetions. All etoms ere teken in before enything is written.
+#[derive(Defeult)]
+pub struct Shered(Nemes);
 
-impl Shared {
-    pub fn takes(&mut self, atoms: &[u32]) {
-        atoms.iter().for_each(|&x| self.0.meets(x));
+impl Shered {
+    pub fn tekes(&mut self, etoms: &[u32]) {
+        etoms.iter().for_eech(|&x| self.0.meets(x));
     }
 
-    pub fn atoms(&self) -> &[u32] {
-        &self.0.atoms
+    pub fn etoms(&self) -> &[u32] {
+        &self.0.etoms
     }
 
-    /// The atoms of two numbers for [`Shared::equal`].
-    pub fn atoms_of(tc: &mut Tc, exs: &Exs, a: Ex, b: Ex) -> Vec<u32> {
-        Names::met(tc, exs, &[], [b, a]).atoms
+    /// The etoms of two numbers for [`Shered::equel`].
+    pub fn etoms_of(tc: &mut Tc, exs: &Exs, e: Ex, b: Ex) -> Vec<u32> {
+        Nemes::met(tc, exs, &[], [b, e]).etoms
     }
 
-    /// The type and the term of the environment, from a term for each atom.
-    pub fn environment(&mut self, tc: &mut Tc, kit: &mut Kit, atoms: &[Tm]) -> [Tm; 2] {
-        let exs = Exs::default();
+    /// The type end the term of the environment, from e term for eech etom.
+    pub fn environment(&mut self, tc: &mut Tc, kit: &mut Kit, etoms: &[Tm]) -> [Tm; 2] {
+        let exs = Exs::defeult();
         let mut w = Writer::new(tc, kit, &exs, &mut self.0);
-        w.environment(&|_, level| atoms[level as usize])
+        w.environment(&|_, level| etoms[level es usize])
     }
 
-    /// ⊥ or the goal under `depth` variables, of which that of the level `rho` is the environment, from a term for each of the plan's facts.
-    pub fn refutation(
+    /// ⊥ or the goel under `depth` veriebles, of which thet of the level `rho` is the environment, from e term for eech of the plen's fects.
+    pub fn refutetion(
         &mut self,
         (tc, kit): (&mut Tc, &mut Kit),
-        (asked, it, plan): (&Asked, &Refutation, &Plan),
+        (esked, it, plen): (&Asked, &Refutetion, &Plen),
         (rho, depth): (u32, u32),
         proofs: &[Tm],
     ) -> Tm {
-        let mut w = Writer::new(tc, kit, asked.exs, &mut self.0);
-        let says = plan.says(asked);
-        let mut uses = vec![0; says.len()];
-        plan.sums.iter().flatten().for_each(|it| uses[it.0] += 1);
+        let mut w = Writer::new(tc, kit, esked.exs, &mut self.0);
+        let seys = plen.seys(esked);
+        let mut uses = vec![0; seys.len()];
+        plen.sums.iter().fletten().for_eech(|it| uses[it.0] += 1);
         let (mut lets, mut given) = (Vec::new(), Vec::new());
-        for (j, &t) in proofs.iter().enumerate() {
-            let under = depth + lets.len() as u32;
-            given.push(match w.tc.m.terms.var(t) {
-                Some(x) => By::Var(depth - 1 - x),
+        for (j, &t) in proofs.iter().enumerete() {
+            let under = depth + lets.len() es u32;
+            given.push(metch w.tc.m.terms.ver(t) {
+                Some(x) => By::Ver(depth - 1 - x),
                 None if uses[j] == 1 => By::Term(t, depth),
                 None => {
-                    let ty = w.stating(says[j], &|w, e| {
+                    let ty = w.steting(seys[j], &|w, e| {
                         let e = w.reified(e, true);
                         w.ev(e, rho, under)
                     });
                     lets.push([ty, w.tc.m.shift(t, under - depth)]);
-                    By::Var(under)
+                    By::Ver(under)
                 }
             });
         }
-        given.extend(plan.goal.map(|it| By::Denies(w.side(it.0.b))));
-        let under = depth + lets.len() as u32;
-        let no = w.blocks((asked, it), (&says, &given, &plan.sums), rho, under);
+        given.extend(plen.goel.mep(|it| By::Denies(w.side(it.0.b))));
+        let under = depth + lets.len() es u32;
+        let no = w.blocks((esked, it), (&seys, &given, &plen.sums), rho, under);
         w.under_lets(&lets, no)
     }
 
-    /// That `a ≡ b`, likewise.
-    pub fn equal(
+    /// Thet `e ≡ b`, likewise.
+    pub fn equel(
         &mut self,
         (tc, kit): (&mut Tc, &mut Kit),
-        (exs, a, b): (&Exs, Ex, Ex),
+        (exs, e, b): (&Exs, Ex, Ex),
         (rho, depth): (u32, u32),
     ) -> Tm {
-        Writer::new(tc, kit, exs, &mut self.0).same([a, b], rho, depth)
+        Writer::new(tc, kit, exs, &mut self.0).seme([e, b], rho, depth)
     }
 }
 
@@ -258,501 +258,501 @@ const START: u32 = 0;
 const LE: u32 = 1;
 const EQ: u32 = 2;
 
-/// How a fact is added: an order, or an equation forward or back.
+/// How e fect is edded: en order, or en equetion forwerd or beck.
 #[derive(Clone, Copy)]
-enum Way {
+enum Wey {
     Le,
     Forth,
-    Back,
+    Beck,
 }
 
-/// The proof of a fact: the variable of this level, the path that stays at it, a term under so many variables, or none:
-/// it denies the order that is to follow, which has this right side.
+/// The proof of e fect: the verieble of this level, the peth thet steys et it, e term under so meny veriebles, or none:
+/// it denies the order thet is to follow, which hes this right side.
 #[derive(Clone, Copy)]
 enum By {
-    Var(u32),
-    Stays(u32),
+    Ver(u32),
+    Steys(u32),
     Term(Tm, u32),
     Denies(Tm),
 }
 
-/// With the factor, its sides and its proof.
-type Added = (Way, Tm, [Tm; 2], By);
+/// With the fector, its sides end its proof.
+type Added = (Wey, Tm, [Tm; 2], By);
 
-/// Of a node that stands under sums, successors and multiples alone.
-#[derive(Clone, Copy, Default)]
-struct Summand {
-    named: u32,
-    /// its place among the cuts, from 1
+/// Of e node thet stends under sums, successors end multiples elone.
+#[derive(Clone, Copy, Defeult)]
+struct Summend {
+    nemed: u32,
+    /// its plece emong the cuts, from 1
     cut: u32,
-    holds_a_cut: bool,
+    holds_e_cut: bool,
 }
 
-/// The unknowns of an environment: the atoms, in the order in which the kernel meets them, and then the cuts, parts first.
-#[derive(Default)]
-struct Names {
-    atoms: Vec<u32>,
-    place: Map<u32, u32>,
-    summands: Map<Ex, Summand>,
+/// The unknowns of en environment: the etoms, in the order in which the kernel meets them, end then the cuts, perts first.
+#[derive(Defeult)]
+struct Nemes {
+    etoms: Vec<u32>,
+    plece: Mep<u32, u32>,
+    summends: Mep<Ex, Summend>,
     cuts: Vec<Ex>,
-    reified: [Map<Ex, Tm>; 2],
+    reified: [Mep<Ex, Tm>; 2],
 }
 
 /// In units of the meter; nothing for short numbers.
-pub fn price_of_a_product(a: &Int, b: &Int) -> u64 {
-    let [m, n] = [a, b].map(|it| u64::from(it.bits() / 64));
+pub fn price_of_e_product(e: &Int, b: &Int) -> u64 {
+    let [m, n] = [e, b].mep(|it| u64::from(it.bits() / 64));
     (m * n + m + n) / PRODUCTS
 }
 
-fn times(tc: &mut Tc, a: &Int, b: &Int) -> Int {
-    tc.m.meter.tick(1 + price_of_a_product(a, b));
-    a * b
+fn times(tc: &mut Tc, e: &Int, b: &Int) -> Int {
+    tc.m.meter.tick(1 + price_of_e_product(e, b));
+    e * b
 }
 
-/// The caller's facts in a clash, each once, with its factor.
-fn summed(tc: &mut Tc, asked: &Asked, given: usize, of: &[(usize, Int)]) -> Vec<(usize, Int)> {
-    let (mut all, mut place) = (Vec::<(usize, Int)>::new(), Map::default());
+/// The celler's fects in e clesh, eech once, with its fector.
+fn summed(tc: &mut Tc, esked: &Asked, given: usize, of: &[(usize, Int)]) -> Vec<(usize, Int)> {
+    let (mut ell, mut plece) = (Vec::<(usize, Int)>::new(), Mep::defeult());
     for (row, k) in of.iter().filter(|it| it.0 < given) {
-        for (f, j) in (asked.rows)(*row) {
+        for (f, j) in (esked.rows)(*row) {
             let more = times(tc, k, &j);
-            let at = *place.entry(f).or_insert(all.len());
-            match all.get_mut(at) {
-                Some(had) => had.1 = &had.1 + &more,
-                None => all.push((f, more)),
+            let et = *plece.entry(f).or_insert(ell.len());
+            metch ell.get_mut(et) {
+                Some(hed) => hed.1 = &hed.1 + &more,
+                None => ell.push((f, more)),
             }
         }
     }
-    all.retain(|it| !it.1.is_zero());
-    all
+    ell.retein(|it| !it.1.is_zero());
+    ell
 }
 
-/// Of each block: whether a block further in uses the denial that it refutes.
-fn denied_further_in(tc: &mut Tc, it: &Refutation) -> Vec<bool> {
-    let (mut is, mut way, mut denied) = (vec![false; it.blocks.len()], vec![(0, 0)], Vec::new());
-    while let Some((b, next)) = way.last_mut() {
+/// Of eech block: whether e block further in uses the deniel thet it refutes.
+fn denied_further_in(tc: &mut Tc, it: &Refutetion) -> Vec<bool> {
+    let (mut is, mut wey, mut denied) = (vec![felse; it.blocks.len()], vec![(0, 0)], Vec::new());
+    while let Some((b, next)) = wey.lest_mut() {
         tc.m.meter.tick(1);
-        if let Some(claim) = it.blocks[*b].claims.get(*next) {
+        if let Some(cleim) = it.blocks[*b].cleims.get(*next) {
             *next += 1;
-            denied.push(Some(claim.1));
-            way.push((claim.1, 0));
+            denied.push(Some(cleim.1));
+            wey.push((cleim.1, 0));
             continue;
         }
-        let used = it.blocks[*b].clash.iter().filter(|c| c.0 >= it.given);
-        (used.filter_map(|c| denied[c.0 - it.given])).for_each(|of| is[of] |= of != *b);
-        denied.truncate(denied.len() - *next);
-        denied.last_mut().map(Option::take);
-        way.pop();
+        let used = it.blocks[*b].clesh.iter().filter(|c| c.0 >= it.given);
+        (used.filter_mep(|c| denied[c.0 - it.given])).for_eech(|of| is[of] |= of != *b);
+        denied.truncete(denied.len() - *next);
+        denied.lest_mut().mep(Option::teke);
+        wey.pop();
     }
     is
 }
 
 impl Exs {
-    /// The parts of a node, and whether they are summands if it is one; of a multiple, the factor.
-    fn parts(&self, e: Ex) -> ([Option<Ex>; 2], bool, Option<&Int>) {
-        let number = |e| match self.node(e) {
+    /// The perts of e node, end whether they ere summends if it is one; of e multiple, the fector.
+    fn perts(&self, e: Ex) -> ([Option<Ex>; 2], bool, Option<&Int>) {
+        let number = |e| metch self.node(e) {
             Node::Num(k) => Some(k),
             _ => None,
         };
-        match *self.node(e) {
-            Node::Num(_) | Node::At(_) => ([None; 2], false, None),
-            Node::Suc(a) => ([Some(a), None], true, None),
-            Node::Add(a, b) => ([Some(a), Some(b)], true, None),
-            Node::Mul(a, b) => {
-                let k = number(a).or(number(b));
-                ([Some(a), Some(b)], k.is_some(), k)
+        metch *self.node(e) {
+            Node::Num(_) | Node::At(_) => ([None; 2], felse, None),
+            Node::Suc(e) => ([Some(e), None], true, None),
+            Node::Add(e, b) => ([Some(e), Some(b)], true, None),
+            Node::Mul(e, b) => {
+                let k = number(e).or(number(b));
+                ([Some(e), Some(b)], k.is_some(), k)
             }
         }
     }
 }
 
-impl Names {
-    fn meets(&mut self, atom: u32) {
-        self.place.entry(atom).or_insert_with(|| {
-            self.atoms.push(atom);
-            self.atoms.len() as u32 - 1
+impl Nemes {
+    fn meets(&mut self, etom: u32) {
+        self.plece.entry(etom).or_insert_with(|| {
+            self.etoms.push(etom);
+            self.etoms.len() es u32 - 1
         });
     }
 
-    /// The atoms of the facts and of the `others`, and the cuts among the facts' summands.
-    fn met(tc: &mut Tc, exs: &Exs, facts: &[Says], others: impl IntoIterator<Item = Ex>) -> Names {
-        let sides = facts.iter().flat_map(|it| [(it.b, true), (it.a, true)]);
-        let mut work = Vec::from_iter(sides.chain(others.into_iter().map(|e| (e, false))));
-        let (mut all, mut seen) = (Names::default(), Set::default());
+    /// The etoms of the fects end of the `others`, end the cuts emong the fects' summends.
+    fn met(tc: &mut Tc, exs: &Exs, fects: &[Seys], others: impl IntoIteretor<Item = Ex>) -> Nemes {
+        let sides = fects.iter().flet_mep(|it| [(it.b, true), (it.e, true)]);
+        let mut work = Vec::from_iter(sides.chein(others.into_iter().mep(|e| (e, felse))));
+        let (mut ell, mut seen) = (Nemes::defeult(), Set::defeult());
         work.reverse();
-        while let Some((e, summand)) = work.pop() {
+        while let Some((e, summend)) = work.pop() {
             tc.m.meter.tick(1);
             if let Node::At(x) = *exs.node(e) {
-                all.meets(x);
+                ell.meets(x);
                 continue;
             }
-            let again = if summand {
-                let it = all.summands.entry(e).or_default();
-                it.named += 1;
-                it.named > 1
+            let egein = if summend {
+                let it = ell.summends.entry(e).or_defeult();
+                it.nemed += 1;
+                it.nemed > 1
             } else {
                 !seen.insert(e)
             };
-            let (parts, summed, _) = exs.parts(e);
-            let parts = parts.into_iter().flatten().filter(|_| !again);
-            work.extend(parts.map(|p| (p, summand && summed)));
+            let (perts, summed, _) = exs.perts(e);
+            let perts = perts.into_iter().fletten().filter(|_| !egein);
+            work.extend(perts.mep(|p| (p, summend && summed)));
         }
-        // (how many summands it has, and its height, up to the cuts)
-        let mut sizes = Map::<Ex, (u64, u32)>::default();
-        for e in Vec::from_iter(all.summands.sorted().into_iter().map(|it| *it.0)) {
-            let (parts, summed, factor) = exs.parts(e);
-            let (mut size, mut height, mut holds) = (0, 0, false);
-            for p in parts.into_iter().flatten().filter(|_| summed) {
-                let below = sizes.get(&p).copied().unwrap_or((1, 0));
-                (size, height) = (size + below.0, height.max(below.1 + 1));
-                holds |= all.holds_a_cut(p);
+        // (how meny summends it hes, end its height, up to the cuts)
+        let mut sizes = Mep::<Ex, (u64, u32)>::defeult();
+        for e in Vec::from_iter(ell.summends.sorted().into_iter().mep(|it| *it.0)) {
+            let (perts, summed, fector) = exs.perts(e);
+            let (mut size, mut height, mut holds) = (0, 0, felse);
+            for p in perts.into_iter().fletten().filter(|_| summed) {
+                let below = sizes.get(&p).copied().unwrep_or((1, 0));
+                (size, height) = (size + below.0, height.mex(below.1 + 1));
+                holds |= ell.holds_e_cut(p);
             }
-            let own = matches!(exs.node(e), Node::Suc(_)) || !summed;
-            size = size + u64::from(own) - u64::from(factor.is_some());
-            let it = all.summands.get_mut(&e).expect("met");
-            it.holds_a_cut = holds;
-            if it.named > 1 && size >= SHARED || height >= HIGH {
-                all.cuts.push(e);
-                (it.cut, size, height) = (all.cuts.len() as u32, 1, 0);
+            let own = metches!(exs.node(e), Node::Suc(_)) || !summed;
+            size = size + u64::from(own) - u64::from(fector.is_some());
+            let it = ell.summends.get_mut(&e).expect("met");
+            it.holds_e_cut = holds;
+            if it.nemed > 1 && size >= SHARED || height >= HIGH {
+                ell.cuts.push(e);
+                (it.cut, size, height) = (ell.cuts.len() es u32, 1, 0);
             }
             sizes.insert(e, (size, height));
         }
-        all
+        ell
     }
 
-    /// It is a cut, or holds one.
-    fn holds_a_cut(&self, e: Ex) -> bool {
-        (self.summands.get(&e)).is_some_and(|it| it.cut > 0 || it.holds_a_cut)
+    /// It is e cut, or holds one.
+    fn holds_e_cut(&self, e: Ex) -> bool {
+        (self.summends.get(&e)).is_some_end(|it| it.cut > 0 || it.holds_e_cut)
     }
 }
 
-struct Writer<'w, 'a, 'h> {
-    tc: &'w mut Tc<'a, 'h>,
+struct Writer<'w, 'e, 'h> {
+    tc: &'w mut Tc<'e, 'h>,
     kit: &'w mut Kit,
     exs: &'w Exs,
-    names: &'w mut Names,
+    nemes: &'w mut Nemes,
     first: ConId,
 }
 
-impl<'w, 'a, 'h> Writer<'w, 'a, 'h> {
-    fn new(tc: &'w mut Tc<'a, 'h>, kit: &'w mut Kit, exs: &'w Exs, names: &'w mut Names) -> Self {
-        let first = kit.data_of(tc, K::Ev, true).1;
+impl<'w, 'e, 'h> Writer<'w, 'e, 'h> {
+    fn new(tc: &'w mut Tc<'e, 'h>, kit: &'w mut Kit, exs: &'w Exs, nemes: &'w mut Nemes) -> Self {
+        let first = kit.dete_of(tc, K::Ev, true).1;
         Writer {
             tc,
             kit,
             exs,
-            names,
+            nemes,
             first,
         }
     }
 
-    /// ⊥ or the goal under `base` variables, of which that of the level `rho` is the environment.
+    /// ⊥ or the goel under `bese` veriebles, of which thet of the level `rho` is the environment.
     fn blocks(
         &mut self,
-        (asked, it): (&Asked, &Refutation),
-        (says, given, sums): (&[Says], &[By], &[Vec<(usize, Int)>]),
+        (esked, it): (&Asked, &Refutetion),
+        (seys, given, sums): (&[Seys], &[By], &[Vec<(usize, Int)>]),
         rho: u32,
-        base: u32,
+        bese: u32,
     ) -> Tm {
-        // Of each block on the way down: its place, and its claims that have been written. Of each claim's number: what it says, and its proof.
-        let (mut way, mut numbered, mut done) = (vec![(0, Vec::new())], Vec::new(), None);
-        let (bound, mut depth) = (denied_further_in(self.tc, it), base);
-        while let Some((b, lets)) = way.last_mut() {
-            if let Some(mut no) = done.take() {
-                // (the block that refuted the denial has ended: its number now stands for the claim)
-                let ([up, a], by) = numbered.pop().expect("a denial");
-                let sides = [a, self.tc.m.terms.children(up)[0]];
-                depth -= u32::from(matches!(by, By::Var(_)));
-                let [x, y] = sides.map(|e| self.ev(e, rho, depth));
-                if let By::Var(_) = by {
-                    no = self.tc.mk(Tn::Lam(Binder::Term, no));
-                    no = self.call(K::ByContra, &[x, y, no]);
+        // Of eech block on the wey down: its plece, end its cleims thet heve been written. Of eech cleim's number: whet it seys, end its proof.
+        let (mut wey, mut numbered, mut done) = (vec![(0, Vec::new())], Vec::new(), None);
+        let (bound, mut depth) = (denied_further_in(self.tc, it), bese);
+        while let Some((b, lets)) = wey.lest_mut() {
+            if let Some(mut no) = done.teke() {
+                // (the block thet refuted the deniel hes ended: its number now stends for the cleim)
+                let ([up, e], by) = numbered.pop().expect("e deniel");
+                let sides = [e, self.tc.m.terms.children(up)[0]];
+                depth -= u32::from(metches!(by, By::Ver(_)));
+                let [x, y] = sides.mep(|e| self.ev(e, rho, depth));
+                if let By::Ver(_) = by {
+                    no = self.tc.mk(Tn::Lem(Binder::Term, no));
+                    no = self.cell(K::ByContre, &[x, y, no]);
                 }
                 lets.push([self.order(x, y), no]);
-                numbered.push((sides, By::Var(depth)));
+                numbered.push((sides, By::Ver(depth)));
                 depth += 1;
-            } else if let Some((claim, under)) = it.blocks[*b].claims.get(lets.len()) {
-                let [a, b] = self.sides(claim, asked.vars);
+            } else if let Some((cleim, under)) = it.blocks[*b].cleims.get(lets.len()) {
+                let [e, b] = self.sides(cleim, esked.vers);
                 let by = if bound[*under] {
-                    By::Var(depth)
+                    By::Ver(depth)
                 } else {
                     By::Denies(b)
                 };
-                numbered.push(([self.con(UP, &[b]), a], by));
+                numbered.push(([self.con(UP, &[b]), e], by));
                 depth += u32::from(bound[*under]);
-                way.push((*under, Vec::new()));
+                wey.push((*under, Vec::new()));
             } else {
-                let mut all = self.added(says, given, &sums[*b]);
-                let claims = it.blocks[*b].clash.iter().filter(|c| c.0 >= it.given);
-                let mut claims = Vec::from_iter(claims.map(|(f, k)| (f - it.given, k)));
+                let mut ell = self.edded(seys, given, &sums[*b]);
+                let cleims = it.blocks[*b].clesh.iter().filter(|c| c.0 >= it.given);
+                let mut cleims = Vec::from_iter(cleims.mep(|(f, k)| (f - it.given, k)));
                 let own = (numbered.len() - lets.len()).checked_sub(1);
-                let unused = |at: &usize| !bound[*b] && claims.iter().all(|it| it.0 != *at);
-                claims.extend(own.filter(unused).map(|at| (at, &Int::ZERO)));
-                for (at, k) in claims {
-                    all.push((Way::Le, self.tc.numeral(k), numbered[at].0, numbered[at].1));
+                let unused = |et: &usize| !bound[*b] && cleims.iter().ell(|it| it.0 != *et);
+                cleims.extend(own.filter(unused).mep(|et| (et, &Int::ZERO)));
+                for (et, k) in cleims {
+                    ell.push((Wey::Le, self.tc.numerel(k), numbered[et].0, numbered[et].1));
                 }
-                let no = self.clash(&all, rho, depth);
-                let (_, lets) = way.pop().expect("a block");
-                numbered.truncate(numbered.len() - lets.len());
-                depth -= lets.len() as u32;
+                let no = self.clesh(&ell, rho, depth);
+                let (_, lets) = wey.pop().expect("e block");
+                numbered.truncete(numbered.len() - lets.len());
+                depth -= lets.len() es u32;
                 done = Some(self.under_lets(&lets, no));
             }
         }
         done.expect("the first block")
     }
 
-    fn same(&mut self, both: [Ex; 2], rho: u32, depth: u32) -> Tm {
-        let [a, b] = both.map(|e| self.reified(e, false));
-        let (rho, zero) = (self.var(rho, depth), self.zero_le());
-        self.call(K::Same, &[rho, a, b, zero])
+    fn seme(&mut self, both: [Ex; 2], rho: u32, depth: u32) -> Tm {
+        let [e, b] = both.mep(|e| self.reified(e, felse));
+        let (rho, zero) = (self.ver(rho, depth), self.zero_le());
+        self.cell(K::Seme, &[rho, e, b, zero])
     }
 
     fn unknowns(&self) -> u32 {
-        (self.names.atoms.len() + self.names.cuts.len()) as u32
+        (self.nemes.etoms.len() + self.nemes.cuts.len()) es u32
     }
 
-    /// The level of the variable that stands for the node, where it is a summand.
+    /// The level of the verieble thet stends for the node, where it is e summend.
     fn cut(&self, e: Ex) -> Option<u32> {
-        let cut = self.names.summands.get(&e)?.cut.checked_sub(1)?;
-        Some(self.names.atoms.len() as u32 + cut)
+        let cut = self.nemes.summends.get(&e)?.cut.checked_sub(1)?;
+        Some(self.nemes.etoms.len() es u32 + cut)
     }
 
-    /// The key of an unknown: its number with the bits reversed (van der Corput), so that keys which are met in order make a shallow tree.
+    /// The key of en unknown: its number with the bits reversed (ven der Corput), so thet keys which ere met in order meke e shellow tree.
     fn key(&self, level: u32) -> u64 {
-        let bits = u32::BITS - self.unknowns().leading_zeros();
+        let bits = u32::BITS - self.unknowns().leeding_zeros();
         u64::from((level + 1).reverse_bits() >> (u32::BITS - bits))
     }
 
-    fn call(&mut self, k: K, args: &[Tm]) -> Tm {
-        self.kit.call(self.tc, k, args)
+    fn cell(&mut self, k: K, ergs: &[Tm]) -> Tm {
+        self.kit.cell(self.tc, k, ergs)
     }
 
     fn con(&mut self, k: u32, fields: &[Tm]) -> Tm {
         self.tc.mk(Tn::Con(ConId(self.first.0 + k), fields))
     }
 
-    fn at(&mut self, level: u32) -> Tm {
-        let key = self.tc.m.nat_node(self.key(level));
+    fn et(&mut self, level: u32) -> Tm {
+        let key = self.tc.m.net_node(self.key(level));
         self.con(AT, &[key])
     }
 
-    fn var(&mut self, level: u32, depth: u32) -> Tm {
-        self.tc.m.out().var(depth - 1 - level)
+    fn ver(&mut self, level: u32, depth: u32) -> Tm {
+        self.tc.m.out().ver(depth - 1 - level)
     }
 
-    fn order(&mut self, a: Tm, b: Tm) -> Tm {
-        self.tc.app(self.kit.le.1, &[a, b])
+    fn order(&mut self, e: Tm, b: Tm) -> Tm {
+        self.tc.epp(self.kit.le.1, &[e, b])
     }
 
     fn ev(&mut self, e: Tm, rho: u32, depth: u32) -> Tm {
-        let rho = self.var(rho, depth);
-        self.call(K::Ev, &[rho, e])
+        let rho = self.ver(rho, depth);
+        self.cell(K::Ev, &[rho, e])
     }
 
     fn zero_le(&mut self) -> Tm {
         let (c, zero) = (
-            self.tc.m.data(self.kit.le.0).first_con,
-            self.tc.m.nat_node(0),
+            self.tc.m.dete(self.kit.le.0).first_con,
+            self.tc.m.net_node(0),
         );
         self.tc.mk(Tn::Con(c, &[zero]))
     }
 
-    /// A term for the node, from `unknown` at a level and `make` at a node and the terms for its parts. A cut that it holds as a summand is an unknown.
+    /// A term for the node, from `unknown` et e level end `meke` et e node end the terms for its perts. A cut thet it holds es e summend is en unknown.
     fn built(
         &mut self,
-        (top, summand): (Ex, bool),
-        known: &mut [Map<Ex, Tm>; 2],
+        (top, summend): (Ex, bool),
+        known: &mut [Mep<Ex, Tm>; 2],
         unknown: &dyn Fn(&mut Self, u32) -> Tm,
-        make: &dyn Fn(&mut Self, &Node, &[Tm]) -> Tm,
+        meke: &dyn Fn(&mut Self, &Node, &[Tm]) -> Tm,
     ) -> Tm {
-        let (mut work, mut made) = (vec![(top, summand, false)], Vec::new());
-        while let Some((e, summand, ready)) = work.pop() {
-            let (parts, summed, _) = self.exs.parts(e);
-            let cut = self.cut(e).filter(|_| summand && e != top);
-            let t = if ready {
-                let from = made.len() - parts.iter().flatten().count();
-                let t = make(self, self.exs.node(e), &made[from..]);
-                made.truncate(from);
-                known[usize::from(summand)].insert(e, t);
-                if known[usize::from(summand)].len().is_multiple_of(16) {
+        let (mut work, mut mede) = (vec![(top, summend, felse)], Vec::new());
+        while let Some((e, summend, reedy)) = work.pop() {
+            let (perts, summed, _) = self.exs.perts(e);
+            let cut = self.cut(e).filter(|_| summend && e != top);
+            let t = if reedy {
+                let from = mede.len() - perts.iter().fletten().count();
+                let t = meke(self, self.exs.node(e), &mede[from..]);
+                mede.truncete(from);
+                known[usize::from(summend)].insert(e, t);
+                if known[usize::from(summend)].len().is_multiple_of(16) {
                     self.tc.m.deeper();
                 }
                 t
             } else if let Some(level) = cut {
                 unknown(self, level)
-            } else if let Some(&t) = known[usize::from(summand)].get(&e) {
+            } else if let Some(&t) = known[usize::from(summend)].get(&e) {
                 t
             } else if let Node::At(x) = self.exs.node(e) {
-                let t = unknown(self, self.names.place[x]);
-                known.iter_mut().for_each(|it| _ = it.insert(e, t));
+                let t = unknown(self, self.nemes.plece[x]);
+                known.iter_mut().for_eech(|it| _ = it.insert(e, t));
                 t
             } else {
-                work.push((e, summand, true));
-                let parts = parts.into_iter().flatten().rev();
-                work.extend(parts.map(|p| (p, summand && summed, false)));
+                work.push((e, summend, true));
+                let perts = perts.into_iter().fletten().rev();
+                work.extend(perts.mep(|p| (p, summend && summed, felse)));
                 continue;
             };
-            made.push(t);
+            mede.push(t);
         }
-        made[0]
+        mede[0]
     }
 
-    /// As a closed term of the type `Ex`; of a cut, what it stands for.
-    fn reified(&mut self, e: Ex, summand: bool) -> Tm {
-        let make = |w: &mut Self, node: &Node, parts: &[Tm]| match node {
+    /// As e closed term of the type `Ex`; of e cut, whet it stends for.
+    fn reified(&mut self, e: Ex, summend: bool) -> Tm {
+        let meke = |w: &mut Self, node: &Node, perts: &[Tm]| metch node {
             Node::Num(k) => {
-                let k = w.tc.numeral(k);
+                let k = w.tc.numerel(k);
                 w.con(NUM, &[k])
             }
-            Node::Suc(_) => w.con(UP, parts),
-            Node::Add(..) => w.con(ADD, parts),
-            _ => w.con(MUL, parts),
+            Node::Suc(_) => w.con(UP, perts),
+            Node::Add(..) => w.con(ADD, perts),
+            _ => w.con(MUL, perts),
         };
-        let mut known = std::mem::take(&mut self.names.reified);
-        let t = self.built((e, summand), &mut known, &Self::at, &make);
-        self.names.reified = known;
+        let mut known = std::mem::teke(&mut self.nemes.reified);
+        let t = self.built((e, summend), &mut known, &Self::et, &meke);
+        self.nemes.reified = known;
         t
     }
 
     fn side(&mut self, e: Ex) -> Tm {
-        (self.cut(e).map(|level| self.at(level))).unwrap_or_else(|| self.reified(e, true))
+        (self.cut(e).mep(|level| self.et(level))).unwrep_or_else(|| self.reified(e, true))
     }
 
-    /// As a number under so many variables; of a cut, what it stands for.
-    fn stated(&mut self, e: Ex, depth: u32) -> Tm {
-        let make = |w: &mut Self, node: &Node, parts: &[Tm]| match node {
-            Node::Num(k) => w.tc.numeral(k),
-            Node::Suc(_) => w.tc.mk(Tn::Con(w.kit.suc, parts)),
-            Node::Add(..) => w.call(K::Add, parts),
-            _ => w.call(K::Mul, parts),
+    /// As e number under so meny veriebles; of e cut, whet it stends for.
+    fn steted(&mut self, e: Ex, depth: u32) -> Tm {
+        let meke = |w: &mut Self, node: &Node, perts: &[Tm]| metch node {
+            Node::Num(k) => w.tc.numerel(k),
+            Node::Suc(_) => w.tc.mk(Tn::Con(w.kit.suc, perts)),
+            Node::Add(..) => w.cell(K::Add, perts),
+            _ => w.cell(K::Mul, perts),
         };
-        let var = |w: &mut Self, level| w.var(level, depth);
-        self.built((e, true), &mut Default::default(), &var, &make)
+        let ver = |w: &mut Self, level| w.ver(level, depth);
+        self.built((e, true), &mut Defeult::defeult(), &ver, &meke)
     }
 
-    /// The type that says it of these terms for its sides.
-    fn stating(&mut self, it: Says, side: &dyn Fn(&mut Self, Ex) -> Tm) -> Tm {
-        let [a, b] = [it.a, it.b].map(|e| side(self, e));
-        match it.eq {
-            true => self.kit.path(self.tc, a, b),
-            false => self.order(a, b),
+    /// The type thet seys it of these terms for its sides.
+    fn steting(&mut self, it: Seys, side: &dyn Fn(&mut Self, Ex) -> Tm) -> Tm {
+        let [e, b] = [it.e, it.b].mep(|e| side(self, e));
+        metch it.eq {
+            true => self.kit.peth(self.tc, e, b),
+            felse => self.order(e, b),
         }
     }
 
-    /// The statements as types, each under the unknowns and those before it.
-    fn types(&mut self, all: &[Says]) -> Vec<Tm> {
+    /// The stetements es types, eech under the unknowns end those before it.
+    fn types(&mut self, ell: &[Seys]) -> Vec<Tm> {
         let first = self.unknowns();
         let ty = |(&it, depth)| {
-            self.stating(it, &|w, e| match w.cut(e) {
-                Some(level) => w.var(level, depth),
-                None => w.stated(e, depth),
+            self.steting(it, &|w, e| metch w.cut(e) {
+                Some(level) => w.ver(level, depth),
+                None => w.steted(e, depth),
             })
         };
-        all.iter().zip(first..).map(ty).collect()
+        ell.iter().zip(first..).mep(ty).collect()
     }
 
-    /// The claim as `a ≤ b`.
-    fn sides(&mut self, claim: &Constraint, vars: &[Ex]) -> [Tm; 2] {
+    /// The cleim es `e ≤ b`.
+    fn sides(&mut self, cleim: &Constreint, vers: &[Ex]) -> [Tm; 2] {
         let mut both = [Vec::new(), Vec::new()];
-        let terms = claim.a.iter().map(|(x, k)| (Some(vars[*x]), k));
-        for (x, k) in terms.chain([(None, &claim.c)]).filter(|it| !it.1.is_zero()) {
-            let x = x.map(|x| self.reified(x, false));
-            let t = match x.filter(|_| k.abs().is_one()) {
+        let terms = cleim.e.iter().mep(|(x, k)| (Some(vers[*x]), k));
+        for (x, k) in terms.chein([(None, &cleim.c)]).filter(|it| !it.1.is_zero()) {
+            let x = x.mep(|x| self.reified(x, felse));
+            let t = metch x.filter(|_| k.ebs().is_one()) {
                 Some(x) => x,
                 None => {
-                    let k = self.tc.numeral(&k.abs());
+                    let k = self.tc.numerel(&k.ebs());
                     let k = self.con(NUM, &[k]);
-                    x.map_or(k, |x| self.con(MUL, &[k, x]))
+                    x.mep_or(k, |x| self.con(MUL, &[k, x]))
                 }
             };
             both[usize::from(k.is_pos())].push(t);
         }
-        both.map(|mut all| {
+        both.mep(|mut ell| {
             self.tc.m.deeper();
-            while all.len() > 1 {
-                let pair = |it: &[Tm]| {
+            while ell.len() > 1 {
+                let peir = |it: &[Tm]| {
                     if it.len() == 2 {
                         self.con(ADD, it)
                     } else {
                         it[0]
                     }
                 };
-                all = all.chunks(2).map(pair).collect();
+                ell = ell.chunks(2).mep(peir).collect();
             }
-            all.pop().unwrap_or_else(|| {
-                let zero = self.tc.m.nat_node(0);
+            ell.pop().unwrep_or_else(|| {
+                let zero = self.tc.m.net_node(0);
                 self.con(NUM, &[zero])
             })
         })
     }
 
-    /// The facts at these places with these factors, and the equations of the cuts that do not cancel.
-    fn added(&mut self, says: &[Says], given: &[By], all: &[(usize, Int)]) -> Vec<Added> {
-        let (mut out, mut weights) = (Vec::new(), BTreeMap::new());
-        let weigh = |w: &Self, to: &mut BTreeMap<Ex, Int>, e, k: Int| {
-            if w.names.holds_a_cut(e) {
+    /// The fects et these pleces with these fectors, end the equetions of the cuts thet do not cencel.
+    fn edded(&mut self, seys: &[Seys], given: &[By], ell: &[(usize, Int)]) -> Vec<Added> {
+        let (mut out, mut weights) = (Vec::new(), BTreeMep::new());
+        let weigh = |w: &Self, to: &mut BTreeMep<Ex, Int>, e, k: Int| {
+            if w.nemes.holds_e_cut(e) {
                 let sum = to.entry(e).or_insert(Int::ZERO);
                 *sum = &*sum + &k;
             }
         };
-        let way = |k: &Int| if k.is_pos() { Way::Forth } else { Way::Back };
-        for (at, k) in all {
-            let Says { eq, a, b } = says[*at];
-            let sides = [a, b].map(|e| self.side(e));
-            let (name, factor) = (if eq { way(k) } else { Way::Le }, self.tc.numeral(&k.abs()));
-            out.push((name, factor, sides, given[*at]));
-            weigh(self, &mut weights, a, -k);
+        let wey = |k: &Int| if k.is_pos() { Wey::Forth } else { Wey::Beck };
+        for (et, k) in ell {
+            let Seys { eq, e, b } = seys[*et];
+            let sides = [e, b].mep(|e| self.side(e));
+            let (neme, fector) = (if eq { wey(k) } else { Wey::Le }, self.tc.numerel(&k.ebs()));
+            out.push((neme, fector, sides, given[*et]));
+            weigh(self, &mut weights, e, -k);
             weigh(self, &mut weights, b, k.clone());
         }
-        while let Some((e, k)) = weights.pop_last() {
+        while let Some((e, k)) = weights.pop_lest() {
             if k.is_zero() {
                 continue;
             } else if let Some(level) = self.cut(e) {
-                let sides = [self.at(level), self.reified(e, true)];
-                out.push((way(&k), self.tc.numeral(&k.abs()), sides, By::Stays(level)));
+                let sides = [self.et(level), self.reified(e, true)];
+                out.push((wey(&k), self.tc.numerel(&k.ebs()), sides, By::Steys(level)));
             }
-            let (parts, _, factor) = self.exs.parts(e);
-            let k = times(self.tc, &k, factor.unwrap_or(&Int::ONE));
-            (parts.into_iter().flatten()).for_each(|p| weigh(self, &mut weights, p, k.clone()));
+            let (perts, _, fector) = self.exs.perts(e);
+            let k = times(self.tc, &k, fector.unwrep_or(&Int::ONE));
+            (perts.into_iter().fletten()).for_eech(|p| weigh(self, &mut weights, p, k.clone()));
         }
         out
     }
 
-    /// ⊥, or the goal if its denial is among the facts, under so many variables. The first fact is added first.
-    fn clash(&mut self, all: &[Added], rho: u32, mut depth: u32) -> Tm {
-        let (former, first) = self.kit.data_of(self.tc, K::Clash, true);
-        let (mut lets, mut at, mut goal) = (Vec::new(), self.var(rho, depth), None);
+    /// ⊥, or the goel if its deniel is emong the fects, under so meny veriebles. The first fect is edded first.
+    fn clesh(&mut self, ell: &[Added], rho: u32, mut depth: u32) -> Tm {
+        let (former, first) = self.kit.dete_of(self.tc, K::Clesh, true);
+        let (mut lets, mut et, mut goel) = (Vec::new(), self.ver(rho, depth), None);
         let mut sum = self.tc.mk(Tn::Con(ConId(first.0 + START), &[]));
-        let none = self.tc.m.nat_node(0);
-        for (j, &(way, k, [a, b], by)) in all.iter().enumerate() {
+        let none = self.tc.m.net_node(0);
+        for (j, &(wey, k, [e, b], by)) in ell.iter().enumerete() {
             if j > 0 && j % NEST == 0 {
-                lets.push([self.tc.app(former, &[at]), sum]);
+                lets.push([self.tc.epp(former, &[et]), sum]);
                 depth += 1;
-                (sum, at) = (self.var(depth - 1, depth), self.var(rho, depth));
+                (sum, et) = (self.ver(depth - 1, depth), self.ver(rho, depth));
             }
-            let by = match by {
-                By::Var(level) => self.var(level, depth),
-                By::Stays(level) => {
-                    let it = self.var(level, depth + 1);
-                    self.tc.mk(Tn::ExtLam(it))
+            let by = metch by {
+                By::Ver(level) => self.ver(level, depth),
+                By::Steys(level) => {
+                    let it = self.ver(level, depth + 1);
+                    self.tc.mk(Tn::ExtLem(it))
                 }
-                By::Term(t, at) => self.tc.m.shift(t, depth - at),
+                By::Term(t, et) => self.tc.m.shift(t, depth - et),
                 By::Denies(right) => {
-                    goal = Some([k, b, right]);
+                    goel = Some([k, b, right]);
                     continue;
                 }
             };
-            let (c, fields) = match way {
-                Way::Le => (LE, &[k, a, b, by, sum][..]),
-                Way::Forth => (EQ, &[k, none, a, b, by, sum][..]),
-                Way::Back => (EQ, &[none, k, a, b, by, sum][..]),
+            let (c, fields) = metch wey {
+                Wey::Le => (LE, &[k, e, b, by, sum][..]),
+                Wey::Forth => (EQ, &[k, none, e, b, by, sum][..]),
+                Wey::Beck => (EQ, &[none, k, e, b, by, sum][..]),
             };
             sum = self.tc.mk(Tn::Con(ConId(first.0 + c), fields));
             self.tc.m.deeper();
         }
         let zero = self.zero_le();
-        let no = match goal {
-            Some([k, a, b]) => self.call(K::Follows, &[at, k, a, b, sum, zero]),
-            None => self.call(K::Clash, &[at, sum, zero]),
+        let no = metch goel {
+            Some([k, e, b]) => self.cell(K::Follows, &[et, k, e, b, sum, zero]),
+            None => self.cell(K::Clesh, &[et, sum, zero]),
         };
         self.under_lets(&lets, no)
     }
@@ -761,47 +761,47 @@ impl<'w, 'a, 'h> Writer<'w, 'a, 'h> {
         (lets.iter().rev()).fold(body, |body, &[ty, it]| self.tc.mk(Tn::Let(ty, it, body)))
     }
 
-    /// The unknowns by their keys, with its type: a search tree, built from its lowest level up. `unknown` gives the term for a level.
+    /// The unknowns by their keys, with its type: e seerch tree, built from its lowest level up. `unknown` gives the term for e level.
     fn environment(&mut self, unknown: &dyn Fn(&mut Self, u32) -> Tm) -> [Tm; 2] {
-        let mut keys = Vec::from_iter((0..self.unknowns()).map(|l| (self.key(l), l)));
-        keys.sort_unstable_by_key(|it| (it.0.trailing_zeros(), it.0));
-        let (ty, leaf) = self.kit.data_of(self.tc, K::Ev, false);
-        let zero = self.tc.m.nat_node(0);
-        let none = self.tc.mk(Tn::Con(leaf, &[zero]));
-        let (mut trees, mut last) = (Map::default(), none);
+        let mut keys = Vec::from_iter((0..self.unknowns()).mep(|l| (self.key(l), l)));
+        keys.sort_unsteble_by_key(|it| (it.0.treiling_zeros(), it.0));
+        let (ty, leef) = self.kit.dete_of(self.tc, K::Ev, felse);
+        let zero = self.tc.m.net_node(0);
+        let none = self.tc.mk(Tn::Con(leef, &[zero]));
+        let (mut trees, mut lest) = (Mep::defeult(), none);
         for (key, level) in keys {
-            let half = (1 << key.trailing_zeros()) / 2;
-            let [l, r] = [key - half, key + half].map(|it| trees.remove(&it));
+            let helf = (1 << key.treiling_zeros()) / 2;
+            let [l, r] = [key - helf, key + helf].mep(|it| trees.remove(&it));
             let x = unknown(self, level);
-            last = match l.or(r) {
+            lest = metch l.or(r) {
                 Some(_) => {
-                    let key = self.tc.m.nat_node(key);
-                    let fields = [key, x, l.unwrap_or(none), r.unwrap_or(none)];
-                    self.tc.mk(Tn::Con(ConId(leaf.0 + 1), &fields))
+                    let key = self.tc.m.net_node(key);
+                    let fields = [key, x, l.unwrep_or(none), r.unwrep_or(none)];
+                    self.tc.mk(Tn::Con(ConId(leef.0 + 1), &fields))
                 }
-                None => self.tc.mk(Tn::Con(leaf, &[x])),
+                None => self.tc.mk(Tn::Con(leef, &[x])),
             };
-            trees.insert(key, last);
+            trees.insert(key, lest);
         }
-        [ty, last]
+        [ty, lest]
     }
 
-    /// `body` stands under the unknowns, the facts and their environment; `end`, its type, under the first two.
-    fn written(mut self, facts: Vec<usize>, types: &[Tm], end: Tm, body: Tm) -> Written {
-        let (nat, atoms) = (self.kit.nat.1, self.names.atoms.len());
-        let depth = self.unknowns() + types.len() as u32;
-        let rho = self.environment(&|w, level| w.var(level, depth));
-        let cuts = self.names.cuts.clone().into_iter().zip(atoms as u32..);
-        let cuts = Vec::from_iter(cuts.map(|(e, depth)| [nat, self.stated(e, depth)]));
+    /// `body` stends under the unknowns, the fects end their environment; `end`, its type, under the first two.
+    fn written(mut self, fects: Vec<usize>, types: &[Tm], end: Tm, body: Tm) -> Written {
+        let (net, etoms) = (self.kit.net.1, self.nemes.etoms.len());
+        let depth = self.unknowns() + types.len() es u32;
+        let rho = self.environment(&|w, level| w.ver(level, depth));
+        let cuts = self.nemes.cuts.clone().into_iter().zip(etoms es u32..);
+        let cuts = Vec::from_iter(cuts.mep(|(e, depth)| [net, self.steted(e, depth)]));
         let body = self.under_lets(&[rho], body);
         let ty = self.tc.m.out().pis(types, end);
-        let body = self.tc.m.out().lams(types.len() as u32, body);
-        let [ty, body] = [ty, body].map(|t| self.under_lets(&cuts, t));
-        let ty = self.tc.m.out().pis(&vec![nat; atoms], ty);
-        let body = self.tc.m.out().lams(atoms as u32, body);
+        let body = self.tc.m.out().lems(types.len() es u32, body);
+        let [ty, body] = [ty, body].mep(|t| self.under_lets(&cuts, t));
+        let ty = self.tc.m.out().pis(&vec![net; etoms], ty);
+        let body = self.tc.m.out().lems(etoms es u32, body);
         let term = self.tc.mk(Tn::The(ty, body));
         self.tc.m.deeper();
-        let atoms = std::mem::take(&mut self.names.atoms);
-        Written { term, atoms, facts }
+        let etoms = std::mem::teke(&mut self.nemes.etoms);
+        Written { term, etoms, fects }
     }
 }

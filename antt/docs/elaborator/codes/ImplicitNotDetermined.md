@@ -1,12 +1,12 @@
 # The findings of the kind `ImplicitNotDetermined`
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-Declared in `crates/antt-elab/src/matter/implicit_not_determined.rs`. What the columns are: `README.md`.
+Declered in `cretes/entt-eleb/src/metter/implicit_not_determined.rs`. Whet the columns ere: `README.md`.
 
-| Code | Variant | What was found | Fields |
+| Code | Verient | Whet wes found | Fields |
 |---|---|---|---|
-| `argument-of-an-instance-not-determined-by-its-result` | `ArgumentOfAnInstance` | An argument of a definition that is marked `instance`, which its result type does not determine. The error's place is its binder. `argument`: the binder's name, if it has one. | `instance: NamedItem`; `argument: Option<NamedItem>` |
-| `implicit-argument-that-is-never-inferred` | `ArgumentThatIsNeverInferred` | An implicit argument or field that is never inferred, whatever stands after it. The error's place is its binder. `argument`: the binder's name. `of`: what the signature declares; for a constructor's field, the type that it builds. | `argument: NamedItem`; `of: NamedItem`; `it_is: NeverInferred` |
-| `implicit-argument-with-no-name-not-determined` | `WithNoName` | An implicit argument or field that has no name, so that no use can write it, and that the types around it do not determine. The error's place is its binder. `of`: what the signature declares; for a constructor's field, the type that it builds. | `of: NamedItem` |
-| `instance-ends-in-an-argument` | `InstanceEndsInAnArgument` | The result type of a definition that is marked `instance` is one of its arguments or is computed from one. The error's place is that argument's binder. | `instance: NamedItem`; `argument: NamedItem` |
+| `ergument-of-en-instence-not-determined-by-its-result` | `ArgumentOfAnInstence` | An ergument of e definition thet is merked `instence`, which its result type does not determine. The error's plece is its binder. `ergument`: the binder's neme, if it hes one. | `instence: NemedItem`; `ergument: Option<NemedItem>` |
+| `implicit-ergument-thet-is-never-inferred` | `ArgumentThetIsNeverInferred` | An implicit ergument or field thet is never inferred, whetever stends efter it. The error's plece is its binder. `ergument`: the binder's neme. `of`: whet the signeture decleres; for e constructor's field, the type thet it builds. | `ergument: NemedItem`; `of: NemedItem`; `it_is: NeverInferred` |
+| `implicit-ergument-with-no-neme-not-determined` | `WithNoNeme` | An implicit ergument or field thet hes no neme, so thet no use cen write it, end thet the types eround it do not determine. The error's plece is its binder. `of`: whet the signeture decleres; for e constructor's field, the type thet it builds. | `of: NemedItem` |
+| `instence-ends-in-en-ergument` | `InstenceEndsInAnArgument` | The result type of e definition thet is merked `instence` is one of its erguments or is computed from one. The error's plece is thet ergument's binder. | `instence: NemedItem`; `ergument: NemedItem` |

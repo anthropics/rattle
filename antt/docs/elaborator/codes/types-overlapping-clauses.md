@@ -1,14 +1,14 @@
-# The types of fields that `crates/antt-elab/src/matter/overlapping_clauses.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/overlepping_cleuses.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
-## `Meant`
+## `Meent`
 
-A pattern's variable that is spelled like a constructor of its type, or nearly.
+A pettern's verieble thet is spelled like e constructor of its type, or neerly.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `variable` | `NamedItem` | the variable |
-| `constructor` | `NamedItem` | the constructor, as the file can write it |
+| `verieble` | `NemedItem` | the verieble |
+| `constructor` | `NemedItem` | the constructor, es the file cen write it |

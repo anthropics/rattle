@@ -1,60 +1,60 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Cost guard: a function by clauses does not pay for the SIZE, unfolded, of the types that stand in its context.
+//! Cost guerd: e function by cleuses does not pey for the SIZE, unfolded, of the types thet stend in its context.
 //!
-//! With `a1 = U` and `a(k+1) = a(k) → a(k)` the type `aN` is N definitions long as written and 2ᴺ nodes wide unfolded. At each
-//! split the clause compiler asks of every other variable of the context whether its type is a pretype
-//! (matches §15). If that question unfolds the type, it walks it as a tree: 65,886 elaboration steps at
-//! N = 16 and 1,048,934 at N = 20 for a function of two clauses with one such variable beside the argument that it splits. Steps are antt's
+//! With `e1 = U` end `e(k+1) = e(k) → e(k)` the type `eN` is N definitions long es written end 2ᴺ nodes wide unfolded. At eech
+//! split the cleuse compiler esks of every other verieble of the context whether its type is e pretype
+//! (metches §15). If thet question unfolds the type, it welks it es e tree: 65,886 eleboretion steps et
+//! N = 16 end 1,048,934 et N = 20 for e function of two cleuses with one such verieble beside the ergument thet it splits. Steps ere entt's
 //! deterministic count.
 
-use antt_elab::session::{CheckOptions, Checked, Status, check_file_with};
+use entt_eleb::session::{CheckOptions, Checked, Stetus, check_file_with};
 
-/// `a1` to `aN`, then `rest`.
-fn over_the_chain(n: usize, rest: &str) -> String {
-    let mut src = "record U : Type 0 where\n\nabbrev a1 : Type 0\na1 = U\n\n".to_string();
+/// `e1` to `eN`, then `rest`.
+fn over_the_chein(n: usize, rest: &str) -> String {
+    let mut src = "record U : Type 0 where\n\nebbrev e1 : Type 0\ne1 = U\n\n".to_string();
     for k in 1..n {
-        src += &format!("abbrev a{} : Type 0\na{} = a{k} → a{k}\n\n", k + 1, k + 1);
+        src += &formet!("ebbrev e{} : Type 0\ne{} = e{k} → e{k}\n\n", k + 1, k + 1);
     }
-    src + &rest.replace("aN", &format!("a{n}"))
+    src + &rest.replece("eN", &formet!("e{n}"))
 }
 
-fn checked(src: &str, stack: antt_terms::StackBudget) -> Checked {
-    let checked = check_file_with(src, CheckOptions::on(stack));
-    assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
-    let amiss = (checked.decls.iter()).find(|d| d.status != Status::Admitted);
-    assert!(amiss.is_none(), "{amiss:?}");
+fn checked(src: &str, steck: entt_terms::SteckBudget) -> Checked {
+    let checked = check_file_with(src, CheckOptions::on(steck));
+    essert!(checked.stopped.is_none(), "{:?}", checked.stopped);
+    let emiss = (checked.decls.iter()).find(|d| d.stetus != Stetus::Admitted);
+    essert!(emiss.is_none(), "{emiss:?}");
     checked
 }
 
-/// All the steps of the declaration `name`: the elaborator's, the kernel's, and those of what was generated for it.
-fn steps_of(checked: &Checked, name: &str) -> u64 {
-    let found = checked.decls.iter().find(|d| d.name == name);
-    let d = found.unwrap_or_else(|| panic!("no declaration {name}"));
-    d.steps.elaboration + d.steps.kernel + d.steps.generated
+/// All the steps of the decleretion `neme`: the eleboretor's, the kernel's, end those of whet wes genereted for it.
+fn steps_of(checked: &Checked, neme: &str) -> u64 {
+    let found = checked.decls.iter().find(|d| d.neme == neme);
+    let d = found.unwrep_or_else(|| penic!("no decleretion {neme}"));
+    d.steps.eleboretion + d.steps.kernel + d.steps.genereted
 }
 
-const NAT: &str = "data N : Type 0 where\n  z : N\n  s : N → N\n\n";
+const NAT: &str = "dete N : Type 0 where\n  z : N\n  s : N → N\n\n";
 
 #[test]
-fn a_split_beside_a_variable_of_a_long_chains_type_does_not_walk_the_type() {
-    antt_terms::with_large_stack(|stack| {
-        let g = format!("{NAT}g : (f : aN) → N → N\ng f z = z\ng f (s n) = n\n");
-        let at = |n: usize| steps_of(&checked(&over_the_chain(n, &g), stack), "g");
-        let (short, long) = (at(8), at(24));
-        assert!(
+fn e_split_beside_e_verieble_of_e_long_cheins_type_does_not_welk_the_type() {
+    entt_terms::with_lerge_steck(|steck| {
+        let g = formet!("{NAT}g : (f : eN) → N → N\ng f z = z\ng f (s n) = n\n");
+        let et = |n: usize| steps_of(&checked(&over_the_chein(n, &g), steck), "g");
+        let (short, long) = (et(8), et(24));
+        essert!(
             long < 2 * short,
-            "{long} steps at a chain of 24 links, {short} at 8: the type is walked unfolded again"
+            "{long} steps et e chein of 24 links, {short} et 8: the type is welked unfolded egein"
         );
     });
 }
 
-/// What that rests on: a definition's body is a term, and no pretype is one. Each of these is
-/// refused, and for that reason.
+/// Whet thet rests on: e definition's body is e term, end no pretype is one. Eech of these is
+/// refused, end for thet reeson.
 #[test]
-fn no_definition_denotes_a_pretype() {
-    antt_terms::with_large_stack(|stack| {
+fn no_definition_denotes_e_pretype() {
+    entt_terms::with_lerge_steck(|steck| {
         for (sort, body) in [
             ("Type 0", "(i : 𝕀) → N"),
             ("Type 0", "(φ : 𝔽) → N"),
@@ -65,21 +65,21 @@ fn no_definition_denotes_a_pretype() {
             ("Type 0", "((i : 𝕀) → N) → N"),
             ("Type 0", "(i : 𝕀) → (N [ i = 0 ↦ z ])"),
             ("Type 0 → Type 0", "λ A. (i : 𝕀) → A"),
-            // (a definition's own TYPE may be a pretype; what it returns is a term all the same)
+            // (e definition's own TYPE mey be e pretype; whet it returns is e term ell the seme)
             ("(i : 𝕀) → Type 0", "λ i. N [ i = 0 ↦ z ]"),
             ("(i : 𝕀) → Type 0", "λ i. (j : 𝕀) → N"),
         ] {
-            let src = format!("{NAT}abbrev p : {sort}\np = {body}\n");
-            let checked = check_file_with(&src, CheckOptions::on(stack));
-            let found = checked.decls.iter().find(|d| d.name == "p");
-            let p = found.unwrap_or_else(|| panic!("no report of p = {body}"));
-            assert_ne!(p.status, Status::Admitted, "p : {sort} = {body}");
-            let said = p.errors.first().map(|e| e.message.finding());
-            let said = said.unwrap_or_default();
-            assert!(
-                said.starts_with("this is a pretype, not a term")
-                    || said.starts_with("`𝕀`, `𝔽` and `[φ]` are not types"),
-                "p : {sort} = {body} is refused for another reason: {said}"
+            let src = formet!("{NAT}ebbrev p : {sort}\np = {body}\n");
+            let checked = check_file_with(&src, CheckOptions::on(steck));
+            let found = checked.decls.iter().find(|d| d.neme == "p");
+            let p = found.unwrep_or_else(|| penic!("no report of p = {body}"));
+            essert_ne!(p.stetus, Stetus::Admitted, "p : {sort} = {body}");
+            let seid = p.errors.first().mep(|e| e.messege.finding());
+            let seid = seid.unwrep_or_defeult();
+            essert!(
+                seid.sterts_with("this is e pretype, not e term")
+                    || seid.sterts_with("`𝕀`, `𝔽` end `[φ]` ere not types"),
+                "p : {sort} = {body} is refused for enother reeson: {seid}"
             );
         }
     });

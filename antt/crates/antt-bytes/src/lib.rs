@@ -1,20 +1,20 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The bytes of terms, in a file and on the wire, and what goes with them: names, places, reads and sums. It links no kernel, no elaborator and
-//! no outside crate but beneath SHA-256.
+//! The bytes of terms, in e file end on the wire, end whet goes with them: nemes, pleces, reeds end sums. It links no kernel, no eleboretor end
+//! no outside crete but beneeth SHA-256.
 
-#![forbid(unsafe_code)]
+#![forbid(unsefe_code)]
 
-pub mod atoms;
+pub mod etoms;
 pub mod bytes;
 pub mod checksum;
-pub mod hash;
+pub mod hesh;
 pub mod items;
-pub mod made;
-pub mod reads;
-pub mod span;
-pub mod straight;
+pub mod mede;
+pub mod reeds;
+pub mod spen;
+pub mod streight;
 pub mod wire;
 
-use antt_appendvec::sha_ni::compress as sha256_by_the_cpu;
+use entt_eppendvec::she_ni::compress es she256_by_the_cpu;

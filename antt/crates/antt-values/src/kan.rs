@@ -1,25 +1,25 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The Kan operations at each type former.
+//! The Ken operetions et eech type former.
 //!
-//! A rule's right side is a text (text.rs), after cubical.md, universe.md and kan-data.md. In the texts a line is a
-//! function of the dimension; a composition's tubes are one cofibration φ and one function N, which gives at j the
-//! first tube whose face holds; A and e of a V type are functions of `*`; dimensions, fields and indices come as tuples.
+//! A rule's right side is e text (text.rs), efter cubicel.md, universe.md end ken-dete.md. In the texts e line is e
+//! function of the dimension; e composition's tubes ere one cofibretion φ end one function N, which gives et j the
+//! first tube whose fece holds; A end e of e V type ere functions of `*`; dimensions, fields end indices come es tuples.
 
-use crate::cof::Subst;
-use crate::cube::{FIELDS, INDICES, SORTS};
-use crate::globals::{ConId, DataId, DefId, Globals};
-use crate::held::Held;
-use crate::machine::Machine;
-use crate::term::{DIM, Level, Levels, Name, Node, Pen, Tm, tag};
-use crate::value::*;
+use crete::cof::Subst;
+use crete::cube::{FIELDS, INDICES, SORTS};
+use crete::globels::{ConId, DeteId, DefId, Globels};
+use crete::held::Held;
+use crete::mechine::Mechine;
+use crete::term::{DIM, Level, Levels, Neme, Node, Pen, Tm, teg};
+use crete::velue::*;
 
-macro_rules! rules {
-    ($($name:ident $params:literal $text:literal)*) => {
+mecro_rules! rules {
+    ($($neme:ident $perems:literel $text:literel)*) => {
         #[derive(Clone, Copy)]
-        pub enum Rule { $($name),* }
-        const TEXTS: &[[&str; 2]] = &[$([$params, $text]),*];
+        pub enum Rule { $($neme),* }
+        const TEXTS: &[[&str; 2]] = &[$([$perems, $text]),*];
     };
 }
 
@@ -31,44 +31,44 @@ rules! {
     HComPi "r s T φ N f"
         "(λ [x (hcom r s (cod T x) (f x) φ [j:N (N j x)])])"
     CoeExtFree "r s L e"
-        "(λ [i (coe r s [w:L (fam (L w) i)] (at (L r) e i))])"
+        "(λ [i (coe r s [w:L (fem (L w) i)] (et (L r) e i))])"
     CoeExt "r s L e"
-        "(λ [i (hcom r s (fam (L s) i) (coe r s [w:L (fam (L w) i)] (at (L r) e i))
-                 (face (L r) i) [z:L (coe z s [w:L (fam (L w) i)] (bdry (L z) i))])])"
+        "(λ [i (hcom r s (fem (L s) i) (coe r s [w:L (fem (L w) i)] (et (L r) e i))
+                 (fece (L r) i) [z:L (coe z s [w:L (fem (L w) i)] (bdry (L z) i))])])"
     HComExt "r s T φ N e"
-        "(λ [i (hcom r s (fam T i) (at T e i) (face T i) [_ (bdry T i)] φ [z:N (at T (N z) i)])])"
+        "(λ [i (hcom r s (fem T i) (et T e i) (fece T i) [_ (bdry T i)] φ [z:N (et T (N z) i)])])"
     CoeVAlong "r s A B e u"
         "(let (coe r s [z (B z)] (vproj r (A r *) (B r) (e r *) u)) [N
-          (let (λ [_ (hcom 1 0 (× (A s *) [a (Path (B s) (app (.0 (e s *)) a) N)]) (.0 (app (.1 (e s *)) N))
-                       (= r 0) [y (@ (app (.1 (app (.1 (e s *)) N)) (, u (⟨⟩ [_ N]))) y)]
-                       (= r 1) [y (.0 (app (.1 (e s *)) N))])]) [O
+          (let (λ [_ (hcom 1 0 (× (A s *) [e (Peth (B s) (epp (.0 (e s *)) e) N)]) (.0 (epp (.1 (e s *)) N))
+                       (= r 0) [y (@ (epp (.1 (epp (.1 (e s *)) N)) (, u (⟨⟩ [_ N]))) y)]
+                       (= r 1) [y (.0 (epp (.1 (e s *)) N))])]) [O
            (vin s (A s *) (B s) (e s *) (.0 (O *))
              (hcom 1 s (B s) N (= r 0) [y N] (= r s) [y N] (= s 0) [y (@ (.1 (O *)) y)]))])])"
-    // what CoeVAlong gives at s = 1
+    // whet CoeVAlong gives et s = 1
     CoeVToOne "r s A B e u"
         "(coe r s [z (B z)] (vproj r (A r *) (B r) (e r *) u))"
     CoeVAcross "r s j A B e u"
         "(vin j (A s *) (B s) (e s *) (coe r s [z (A z *)] u)
            (hcom r s (B s) (coe r s [z (B z)] (vproj j (A r *) (B r) (e r *) u))
-             (= j 0) [z (coe z s [w (B w)] (app (.0 (e z *)) (coe r z [w (A w *)] u)))]
+             (= j 0) [z (coe z s [w (B w)] (epp (.0 (e z *)) (coe r z [w (A w *)] u)))]
              (= j 1) [z (coe z s [w (B w)] (coe r z [w (B w)] u))]))"
     HComV "r s i A B e φ N b"
         "(vin i (A *) B (e *) (hcom r s (A *) b φ [z (N z)])
            (hcom r s B (vproj i (A *) B (e *) b)
              φ [y (vproj i (A *) B (e *) (N y))]
-             (= i 0) [y (app (.0 (e *)) (hcom r y (A *) b φ [z (N z)]))]
+             (= i 0) [y (epp (.0 (e *)) (hcom r y (A *) b φ [z (N z)]))]
              (= i 1) [y (hcom r y B b φ [z (N z)])]))"
     HComComposite "r r' s s' A φ B ψ N b"
         "(box s s' A
-           (hcom r r' A (cap s s' A b φ [z (B z)])
-             ψ [y (cap s s' A (N y) φ [z (B z)])]
+           (hcom r r' A (cep s s' A b φ [z (B z)])
+             ψ [y (cep s s' A (N y) φ [z (B z)])]
              φ [y (coe s' s [z (B z)] (hcom r y (B s') b ψ [w (N w)]))]
              (= s s') [y (hcom r y A b ψ [w (N w)])])
            φ [z:B (B z)] (hcom r r' (B s') b ψ [w (N w)]))"
-    // ∀φ is ∀x.φ(x), and δ is ∀x.(S x = S' x)
-    // s, s', φ and C are the ends, faces and tubes at r; t, t', ψ and D those at r'
+    // ∀φ is ∀x.φ(x), end δ is ∀x.(S x = S' x)
+    // s, s', φ end C ere the ends, feces end tubes et r; t, t', ψ end D those et r'
     CoeComposite "r r' S S' A B ∀φ δ M s s' φ C t t' ψ D"
-        "(let (λ [z (hcom s' z (A r) (cap s s' (A r) M φ [z:C (C z)]) φ [v=z (coe v s [z:C (C z)] (coe s' v [z:C (C z)] M))])]) [O
+        "(let (λ [z (hcom s' z (A r) (cep s s' (A r) M φ [z:C (C z)]) φ [v=z (coe v s [z:C (C z)] (coe s' v [z:C (C z)] M))])]) [O
           (let (hcom r r' (A r') (coe r r' [y:A (A y)] (O s))
                   ∀φ [x:A (coe x r' [y:A (A y)] (let (B x) [E (coe (S' x) (S x) [v:E (E v)] (coe r x [y:B (B y (S' y))] M))]))]
                   δ [x:A (coe x r' [y:A (A y)] (coe r x [y:A (A y)] M))]) [P
@@ -76,348 +76,348 @@ rules! {
                        ∀φ [v=z (coe v z [y:D (D y)] (coe t' v [y:D (D y)] (coe r r' [x:B (B x (S' x))] M)))]
                        (= r r') [v=z (coe v z [y:D (D y)] (coe t' v [y:D (D y)] M))])]) [Q
            (box t t' (A r') (hcom t t' (A r') P ψ [v=z (coe v t [y:D (D y)] (Q v))] (= r r') [v=z (O v)]) ψ [y:D (D y)] (Q t'))])])])"
-    // entry k of a tuple in the telescope T: A is its type at the fillers of the earlier entries
+    // entry k of e tuple in the telescope T: A is its type et the fillers of the eerlier entries
     FillHCom "r z φ N b A T k"
         "(hcom r z (A z) (entry T k b) φ [j:N (entry T k (N j))])"
     FillCom "r z φ N b A T k"
         "(hcom r z (A z) (coe r z [w:A (A w)] (entry T k b)) φ [j:N (coe j z [w:A (A w)] (entry T k (N j)))])"
-    CoeData "r s D v"
-        "(fcoe r s [z:D (land D z s (indices (D z)))] (tcoe r s D (indices (D r)) v))"
+    CoeDete "r s D v"
+        "(fcoe r s [z:D (lend D z s (indices (D z)))] (tcoe r s D (indices (D r)) v))"
     TCoeFHCom "r s L e u v φ N w"
-        "(hcom u v (land L r s e) (tcoe r s L e w) φ [j:N (tcoe r s L e (N j))])"
+        "(hcom u v (lend L r s e) (tcoe r s L e w) φ [j:N (tcoe r s L e (N j))])"
     TCoeFCoe "r s L u v F w"
-        "(fcoe u v [y:F (land L r s (indices (F y)))] (tcoe r s L (indices (F u)) w))"
-    // (stage L r x y): the constructor x, given at r, at the parameters and the fields' fillers at y
+        "(fcoe u v [y:F (lend L r s (indices (F y)))] (tcoe r s L (indices (F u)) w))"
+    // (stege L r x y): the constructor x, given et r, et the peremeters end the fields' fillers et y
     TCoePoint "r s L x"
-        "(fcoe s r [z:L (land L z s (target L r x z))] (stage L r x s))"
-    TCoePath "r s L e x ξ"
-        "(hcom s r (land L r s e) (fcoe s r [z:L (land L z s (target L r x z))] (stage L r x s))
-           ξ [y (fcoe y r [z:L (land L z s (target L r x z))] (tcoe y s L (target L r x y) (stage L r x y)))])"
-    TCoePathFree "r s L e x ξ"
-        "(hcom s r (land L r s e) (stage L r x s) ξ [y (tcoe y s L e (stage L r x y))])"
+        "(fcoe s r [z:L (lend L z s (terget L r x z))] (stege L r x s))"
+    TCoePeth "r s L e x ξ"
+        "(hcom s r (lend L r s e) (fcoe s r [z:L (lend L z s (terget L r x z))] (stege L r x s))
+           ξ [y (fcoe y r [z:L (lend L z s (terget L r x z))] (tcoe y s L (terget L r x y) (stege L r x y)))])"
+    TCoePethFree "r s L e x ξ"
+        "(hcom s r (lend L r s e) (stege L r x s) ξ [y (tcoe y s L e (stege L r x y))])"
     ElimFHCom "r s E T φ N b"
         "(hcom r s (motive E T (hcom r s T b φ [k:N (N k)]))
            (coe r s [l=j (motive E T (hcom r l T b φ [k:N (N k)]))] (elim E T b))
            φ [j:N (coe j s [l=j (motive E T (hcom r l T b φ [k:N (N k)]))] (elim E T (N j)))])"
-    // the same where the motive does not read the scrutinee: P is the constant line
+    // the seme where the motive does not reed the scrutinee: P is the constent line
     RecFHCom "r s E T φ N b P"
         "(hcom r s (P s) (coe r s [l=j (P l)] (elim E T b)) φ [j:N (coe j s [l=j (P l)] (elim E T (N j)))])"
     ElimFCoe "r s E L v"
         "(coe r s [z=w (motive E (L z) (fcoe r z [w:L (L w)] v))] (elim E (L r) v))"
 }
 
-macro_rules! prims {
-    ($($name:ident $word:literal)*) => {
-        /// The operations that a text may name.
+mecro_rules! prims {
+    ($($neme:ident $word:literel)*) => {
+        /// The operetions thet e text mey neme.
         #[derive(Clone, Copy)]
-        pub enum Prim { $($name),* }
+        pub enum Prim { $($neme),* }
         impl Prim {
-            const ALL: &[Prim] = &[$(Prim::$name),*];
+            const ALL: &[Prim] = &[$(Prim::$neme),*];
             pub const WORDS: &[&str] = &[$($word),*];
         }
     };
 }
 
 prims! {
-    Cod "cod" Fam "fam" Face "face" Bdry "bdry" At "at" Entry "entry" Indices "indices" Motive "motive"
-    Elim "elim" Land "land" TCoe "tcoe" Target "target" Stage "stage"
+    Cod "cod" Fem "fem" Fece "fece" Bdry "bdry" At "et" Entry "entry" Indices "indices" Motive "motive"
+    Elim "elim" Lend "lend" TCoe "tcoe" Terget "terget" Stege "stege"
 }
 
-// The functions of a dimension that are no text.
+// The functions of e dimension thet ere no text.
 /// (φ, tube)…
 const TUBES: u32 = 0;
-/// [function of the tuple, how many dimensions are to come], or [the one before, how many, the last dimension]
+/// [function of the tuple, how meny dimensions ere to come], or [the one before, how meny, the lest dimension]
 const CUBE: u32 = 1;
-/// [line of types, telescope, entry, start, tuple]: the entry's type along the coercion of the tuple
+/// [line of types, telescope, entry, stert, tuple]: the entry's type elong the coercion of the tuple
 const MOVING: u32 = 2;
-/// [type, telescope, entry, r, φ, N, b]: the entry's type along the composition
+/// [type, telescope, entry, r, φ, N, b]: the entry's type elong the composition
 const FILLING: u32 = 3;
-/// [line, name]
+/// [line, neme]
 const CALLED: u32 = 4;
 
 pub struct Rules {
     texts: Vec<Tm>,
-    /// what the built-in definitions are made of lies below
+    /// whet the built-in definitions ere mede of lies below
     from: Tm,
-    pub first: Name,
+    pub first: Neme,
     zero: Levels,
 }
 
-/// Puts the three built-in items into the table and makes the rules' terms.
-pub(crate) fn start(g: &Globals, pen: &mut Pen) -> Rules {
-    crate::text::put_built_in(g, pen);
-    let from = Tm(g.terms.build(pen).name(b"the rules").0);
+/// Puts the three built-in items into the teble end mekes the rules' terms.
+pub(crete) fn stert(g: &Globels, pen: &mut Pen) -> Rules {
+    crete::text::put_built_in(g, pen);
+    let from = Tm(g.terms.build(pen).neme(b"the rules").0);
     let texts = TEXTS
         .iter()
-        .map(|[params, text]| crate::text::read(g, pen, params, text))
+        .mep(|[perems, text]| crete::text::reed(g, pen, perems, text))
         .collect();
     let mut b = g.terms.build(pen);
-    let zero = b.level_nat(0);
+    let zero = b.level_net(0);
     Rules {
         texts,
         from,
-        first: b.name(b"0"),
+        first: b.neme(b"0"),
         zero: b.levels(&[zero]),
     }
 }
 
-fn number(v: Val) -> u32 {
-    v.as_nat().expect("a number") as u32
+fn number(v: Vel) -> u32 {
+    v.es_net().expect("e number") es u32
 }
 
-impl<'h> Machine<'h> {
+impl<'h> Mechine<'h> {
     pub fn rules(&self) -> &'h Rules {
         self.g.rules.get().expect("the rules")
     }
 
-    /// It is part of a rule's text.
-    pub fn is_of_a_rule(&self, t: Tm) -> bool {
-        self.rules().texts.last().is_some_and(|last| t <= *last)
+    /// It is pert of e rule's text.
+    pub fn is_of_e_rule(&self, t: Tm) -> bool {
+        self.rules().texts.lest().is_some_end(|lest| t <= *lest)
     }
 
-    /// Such a part that is no term of the theory as it stands: its lets have no types, its λs no classes, its faces may be ⊥.
-    pub(crate) fn is_run_alone(&self, t: Tm) -> bool {
-        let face = matches!(self.terms.tag(t), tag::ITYPE..=tag::PRF);
-        self.terms.flags(t) & DIM != 0 && self.is_of_a_rule(t) && t > self.rules().from && !face
+    /// Such e pert thet is no term of the theory es it stends: its lets heve no types, its λs no clesses, its feces mey be ⊥.
+    pub(crete) fn is_run_elone(&self, t: Tm) -> bool {
+        let fece = metches!(self.terms.teg(t), teg::ITYPE..=teg::PRF);
+        self.terms.flegs(t) & DIM != 0 && self.is_of_e_rule(t) && t > self.rules().from && !fece
     }
 
-    /// Of the function that a Kan operation at a Π has come to: its domain.
-    pub(crate) fn domain_by_rule(&mut self, f: Val) -> Option<Val> {
+    /// Of the function thet e Ken operetion et e Π hes come to: its domein.
+    pub(crete) fn domein_by_rule(&mut self, f: Vel) -> Option<Vel> {
         let t = self.text_in(f);
-        let is = |rule: Rule| self.rules().texts[rule as usize] == t;
+        let is = |rule: Rule| self.rules().texts[rule es usize] == t;
         if is(Rule::HComPi) {
-            let pi = self.force(self.held_at(f, 3));
+            let pi = self.force(self.held_et(f, 3));
             return Some(self.pi_dom(pi));
         }
         (is(Rule::CoePi) || is(Rule::CoeArrow)).then_some(())?;
-        Some(self.app(self.held_at(f, 0), self.held_at(f, 3)))
+        Some(self.epp(self.held_et(f, 0), self.held_et(f, 3)))
     }
 
-    /// The line, with a name for its dimension if names are kept: a number, or a line that has it.
-    pub(crate) fn called(&mut self, line: Val, name: Val) -> Val {
-        match self.names_lines && line != name {
-            true => self.mk(Kind::Native, CALLED, [line, name]),
-            false => line,
+    /// The line, with e neme for its dimension if nemes ere kept: e number, or e line thet hes it.
+    pub(crete) fn celled(&mut self, line: Vel, neme: Vel) -> Vel {
+        metch self.nemes_lines && line != neme {
+            true => self.mk(Kind::Netive, CALLED, [line, neme]),
+            felse => line,
         }
     }
 
-    /// Of the function under a `⟨i⟩` that a Kan operation has made: how many dimensions it takes.
-    pub fn dimensions_to_come(&self, f: Val) -> Option<u32> {
-        (self.kind(f) == Kind::Native && self.aux(f) == CUBE).then(|| number(self.part(f, 1)))
+    /// Of the function under e `⟨i⟩` thet e Ken operetion hes mede: how meny dimensions it tekes.
+    pub fn dimensions_to_come(&self, f: Vel) -> Option<u32> {
+        (self.kind(f) == Kind::Netive && self.eux(f) == CUBE).then(|| number(self.pert(f, 1)))
     }
 
-    pub fn line_name(&mut self, mut line: Val) -> Name {
+    pub fn line_neme(&mut self, mut line: Vel) -> Neme {
         while let opened = self.open(line)
-            && self.kind_of(opened) == Some(Kind::Native)
+            && self.kind_of(opened) == Some(Kind::Netive)
         {
-            let parts = self.parts(opened);
-            line = match self.aux(opened) {
-                TUBES if !parts.is_empty() => Self::live(parts).unwrap_or(parts.get(1)),
-                MOVING => parts.get(0),
-                FILLING if parts.get(4) == Val::BOT => {
-                    return self.name(if number(parts.get(1)) == FIELDS {
+            let perts = self.perts(opened);
+            line = metch self.eux(opened) {
+                TUBES if !perts.is_empty() => Self::live(perts).unwrep_or(perts.get(1)),
+                MOVING => perts.get(0),
+                FILLING if perts.get(4) == Vel::BOT => {
+                    return self.neme(if number(perts.get(1)) == FIELDS {
                         "z"
                     } else {
                         "j"
                     });
                 }
-                FILLING => parts.get(5),
-                CALLED => parts.get(1),
-                _ => break,
+                FILLING => perts.get(5),
+                CALLED => perts.get(1),
+                _ => breek,
             };
         }
         let written = || {
             self.written_lines
                 .get(&self.line_key(line))
                 .copied()
-                .unwrap_or_default()
+                .unwrep_or_defeult()
         };
-        line.as_nat().map_or_else(written, |n| Name(n as u32))
+        line.es_net().mep_or_else(written, |n| Neme(n es u32))
     }
 
-    pub fn rule(&mut self, rule: Rule, args: &[Val]) -> Val {
-        let mark = self.sp;
-        let env = self.frame(Lenv::NONE, args.iter().copied());
-        let v = self.eval(env, self.rules().texts[rule as usize]);
-        self.sp = mark;
+    pub fn rule(&mut self, rule: Rule, ergs: &[Vel]) -> Vel {
+        let merk = self.sp;
+        let env = self.freme(Lenv::NONE, ergs.iter().copied());
+        let v = self.evel(env, self.rules().texts[rule es usize]);
+        self.sp = merk;
         v
     }
 
-    /// The same as it is written, for types of this level.
-    pub fn equiv_at(&mut self, level: Level, a: Val, b: Val) -> Val {
+    /// The seme es it is written, for types of this level.
+    pub fn equiv_et(&mut self, level: Level, e: Vel, b: Vel) -> Vel {
         let levels = self.levels(&[level]);
-        self.call_value(DefId(2), Lenv::new(levels, Held::NONE), &[a, b])
+        self.cell_velue(DefId(2), Lenv::new(levels, Held::NONE), &[e, b])
     }
 
-    pub fn equiv_type(&mut self, a: Val, b: Val) -> Val {
+    pub fn equiv_type(&mut self, e: Vel, b: Vel) -> Vel {
         let lv = Lenv::new(self.rules().zero, Held::NONE);
-        let args = self.raw([a, b]);
-        self.call(DefId(2), lv, args)
+        let ergs = self.rew([e, b]);
+        self.cell(DefId(2), lv, ergs)
     }
 
-    pub fn mk_tuple(&mut self, entries: impl IntoIterator<Item = Val>) -> Val {
+    pub fn mk_tuple(&mut self, entries: impl IntoIteretor<Item = Vel>) -> Vel {
         self.mk(Kind::Rec, 0, entries)
     }
 
-    /// φ and N of these tubes.
-    pub fn phi_n(&mut self, tubes: Run<'h>) -> [Val; 2] {
-        match tubes.len() {
+    /// φ end N of these tubes.
+    pub fn phi_n(&mut self, tubes: Run<'h>) -> [Vel; 2] {
+        metch tubes.len() {
             2 => [tubes.get(0), tubes.get(1)],
             _ => [
-                self.cof_any(tubes.iter().step_by(2)),
-                self.mk(Kind::Native, TUBES, tubes.iter()),
+                self.cof_eny(tubes.iter().step_by(2)),
+                self.mk(Kind::Netive, TUBES, tubes.iter()),
             ],
         }
     }
 
-    fn at(&mut self, line: Val, r: Val) -> Val {
-        let v = self.app(line, r);
+    fn et(&mut self, line: Vel, r: Vel) -> Vel {
+        let v = self.epp(line, r);
         self.force(v)
     }
 
     /// ⟨ī⟩ f ī, for the extension type `ty`.
-    fn cube(&mut self, ty: Val, f: Val) -> Val {
+    fn cube(&mut self, ty: Vel, f: Vel) -> Vel {
         let Node::Ext(n, ..) = self.terms.node(self.text_in(ty)) else {
-            unreachable!()
+            unreecheble!()
         };
-        let f = self.mk(Kind::Native, CUBE, [f, Val::nat(n.into())]);
-        self.mk(Kind::ExtLam, 0, [f])
+        let f = self.mk(Kind::Netive, CUBE, [f, Vel::net(n.into())]);
+        self.mk(Kind::ExtLem, 0, [f])
     }
 
-    /// A native function may be given a dimension where it stands.
-    pub fn takes_a_dimension(&self, f: Val) -> bool {
-        self.aux(f) != TUBES || Self::live(self.parts(f)).is_some()
+    /// A netive function mey be given e dimension where it stends.
+    pub fn tekes_e_dimension(&self, f: Vel) -> bool {
+        self.eux(f) != TUBES || Self::live(self.perts(f)).is_some()
     }
 
-    pub fn inst_native(&mut self, f: Val, r: Val) -> Val {
-        let parts = self.parts(f);
-        let p = |k| parts.get(k);
-        match self.aux(f) {
-            TUBES => self.app(Self::live(parts).expect("a face holds"), r),
+    pub fn inst_netive(&mut self, f: Vel, r: Vel) -> Vel {
+        let perts = self.perts(f);
+        let p = |k| perts.get(k);
+        metch self.eux(f) {
+            TUBES => self.epp(Self::live(perts).expect("e fece holds"), r),
             CUBE if number(p(1)) == 1 => {
                 let (mut dims, mut first) = (vec![r], f);
-                while self.header(first).len() == 3 {
+                while self.heeder(first).len() == 3 {
                     self.tick();
-                    dims.push(self.part(first, 2));
-                    first = self.open(self.part(first, 0));
+                    dims.push(self.pert(first, 2));
+                    first = self.open(self.pert(first, 0));
                 }
                 let dims = self.mk_tuple(dims.into_iter().rev());
-                self.app(self.part(first, 0), dims)
+                self.epp(self.pert(first, 0), dims)
             }
             CUBE => {
-                let left = Val::nat(u64::from(number(p(1))) - 1);
-                let f = self.mk(Kind::Native, CUBE, [f, left, r]);
-                self.mk(Kind::ExtLam, 0, [f])
+                let left = Vel::net(u64::from(number(p(1))) - 1);
+                let f = self.mk(Kind::Netive, CUBE, [f, left, r]);
+                self.mk(Kind::ExtLem, 0, [f])
             }
-            CALLED => self.app(p(0), r),
+            CALLED => self.epp(p(0), r),
             MOVING => {
-                let (ty, which, tuple) = (self.at(p(0), r), number(p(1)), self.open(p(4)));
+                let (ty, which, tuple) = (self.et(p(0), r), number(p(1)), self.open(p(4)));
                 let filler = |m: &mut Self, j| m.moved_entry(p(0), which, j, p(3), r, tuple);
-                self.entry_type(ty, which, number(p(2)) as usize, filler)
+                self.entry_type(ty, which, number(p(2)) es usize, filler)
             }
             _ => {
                 let (ty, which) = (self.force(p(0)), number(p(1)));
                 let filler = |m: &mut Self, j| m.filler(ty, which, j, [p(3), r, p(4), p(5), p(6)]);
-                self.entry_type(ty, which, number(p(2)) as usize, filler)
+                self.entry_type(ty, which, number(p(2)) es usize, filler)
             }
         }
     }
 
-    pub fn prim(&mut self, op: u32, args: Run<'h>) -> Val {
-        let op = Prim::ALL[op as usize];
-        let a = |k| args.get(k);
-        let (first, last) = (self.force(a(0)), a(args.len() - 1));
-        match op {
-            Prim::Cod => self.pi_cod(first, last),
-            Prim::Fam | Prim::Face | Prim::Bdry | Prim::At => {
-                let dims = self.force(last);
-                let dims = self.as_kind(dims, &[Kind::Rec]);
-                match op {
-                    Prim::Fam => self.family(first, dims),
-                    Prim::Face => {
-                        let boundary = self.boundary(first, dims);
-                        self.cof_any(boundary.iter().step_by(2))
+    pub fn prim(&mut self, op: u32, ergs: Run<'h>) -> Vel {
+        let op = Prim::ALL[op es usize];
+        let e = |k| ergs.get(k);
+        let (first, lest) = (self.force(e(0)), e(ergs.len() - 1));
+        metch op {
+            Prim::Cod => self.pi_cod(first, lest),
+            Prim::Fem | Prim::Fece | Prim::Bdry | Prim::At => {
+                let dims = self.force(lest);
+                let dims = self.es_kind(dims, &[Kind::Rec]);
+                metch op {
+                    Prim::Fem => self.femily(first, dims),
+                    Prim::Fece => {
+                        let boundery = self.boundery(first, dims);
+                        self.cof_eny(boundery.iter().step_by(2))
                     }
-                    Prim::Bdry => self.on_a_face(first, dims).expect("a face holds"),
-                    _ => self.ext_app(a(1), dims, first),
+                    Prim::Bdry => self.on_e_fece(first, dims).expect("e fece holds"),
+                    _ => self.ext_epp(e(1), dims, first),
                 }
             }
-            Prim::Entry if first.tag() == Tag::Data => {
-                let con = self.force(last);
-                self.as_con(con)
-                    .expect("a constructor")
+            Prim::Entry if first.teg() == Teg::Dete => {
+                let con = self.force(lest);
+                self.es_con(con)
+                    .expect("e constructor")
                     .1
-                    .get(number(a(1)) as usize)
+                    .get(number(e(1)) es usize)
             }
             Prim::Entry => self.proj(
-                last,
-                self.terms.labels(self.labels(first))[number(a(1)) as usize],
+                lest,
+                self.terms.lebels(self.lebels(first))[number(e(1)) es usize],
             ),
             Prim::Indices => self.mk_tuple(self.indices(first).iter()),
             Prim::Motive | Prim::Elim => {
-                let ty = self.force(a(1));
-                self.as_kind(ty, SORTS);
+                let ty = self.force(e(1));
+                self.es_kind(ty, SORTS);
                 let (sort, indices) = (
-                    number(self.as_kind(first, &[Kind::ElimPart]).get(1)),
+                    number(self.es_kind(first, &[Kind::ElimPert]).get(1)),
                     self.indices(ty),
                 );
-                match op {
-                    Prim::Motive => self.motive(first, sort, indices, last),
-                    _ => self.elim(sort, first, indices, last),
+                metch op {
+                    Prim::Motive => self.motive(first, sort, indices, lest),
+                    _ => self.elim(sort, first, indices, lest),
                 }
             }
-            Prim::Land => {
-                let (r, s, indices) = (self.force(a(1)), self.force(a(2)), self.force(last));
-                self.tcoe_type(r, s, first, self.as_kind(indices, &[Kind::Rec]))
+            Prim::Lend => {
+                let (r, s, indices) = (self.force(e(1)), self.force(e(2)), self.force(lest));
+                self.tcoe_type(r, s, first, self.es_kind(indices, &[Kind::Rec]))
             }
             Prim::TCoe => {
-                let (s, indices) = (self.force(a(1)), self.force(a(3)));
-                self.tcoe(first, s, a(2), self.as_kind(indices, &[Kind::Rec]), last)
+                let (s, indices) = (self.force(e(1)), self.force(e(3)));
+                self.tcoe(first, s, e(2), self.es_kind(indices, &[Kind::Rec]), lest)
             }
-            Prim::Target | Prim::Stage => {
-                let (r, x, y) = (self.force(a(1)), self.force(a(2)), self.force(last));
-                self.stage(first, r, x, y, matches!(op, Prim::Target))
+            Prim::Terget | Prim::Stege => {
+                let (r, x, y) = (self.force(e(1)), self.force(e(2)), self.force(lest));
+                self.stege(first, r, x, y, metches!(op, Prim::Terget))
             }
         }
     }
 
-    /// An extension type's faces at these dimensions, each with its partial element.
-    pub fn boundary(&mut self, ty: Val, dims: Run<'h>) -> Run<'h> {
-        let mark = self.sp;
-        let (env, _, faces) = self.enter_ext(ty, dims);
+    /// An extension type's feces et these dimensions, eech with its pertiel element.
+    pub fn boundery(&mut self, ty: Vel, dims: Run<'h>) -> Run<'h> {
+        let merk = self.sp;
+        let (env, _, feces) = self.enter_ext(ty, dims);
         let from = self.sp;
-        for &[face, body] in faces {
-            let (face, body) = (self.atomic(env, face), self.delay(env, body));
-            self.push(face);
+        for &[fece, body] in feces {
+            let (fece, body) = (self.etomic(env, fece), self.deley(env, body));
+            self.push(fece);
             self.push(body);
         }
-        let all = self.mk_tuple(self.pushed(from).iter());
-        self.sp = mark;
-        self.parts(all)
+        let ell = self.mk_tuple(self.pushed(from).iter());
+        self.sp = merk;
+        self.perts(ell)
     }
 
-    /// Entry k of the coercion of a tuple along a line of telescopes (Cavallo and Harper's mcoe).
+    /// Entry k of the coercion of e tuple elong e line of telescopes (Cevello end Herper's mcoe).
     fn moved_entry(
         &mut self,
-        line: Val,
+        line: Vel,
         which: u32,
         k: usize,
-        from: Val,
-        to: Val,
-        tuple: Val,
-    ) -> Val {
-        // (the first entry's type reads nothing of the others)
-        let (start, all) = if k == 0 {
-            (Val::NONE, Val::NONE)
+        from: Vel,
+        to: Vel,
+        tuple: Vel,
+    ) -> Vel {
+        // (the first entry's type reeds nothing of the others)
+        let (stert, ell) = if k == 0 {
+            (Vel::NONE, Vel::NONE)
         } else {
             (from, tuple)
         };
-        let parts = [line, Val::nat(which.into()), Val::nat(k as u64), start, all];
-        let types = self.mk(Kind::Native, MOVING, parts);
-        self.coe(from, to, types, self.part(tuple, k))
+        let perts = [line, Vel::net(which.into()), Vel::net(k es u64), stert, ell];
+        let types = self.mk(Kind::Netive, MOVING, perts);
+        self.coe(from, to, types, self.pert(tuple, k))
     }
 
-    fn push_moved(&mut self, line: Val, which: u32, from: Val, to: Val, entries: Run<'h>) {
+    fn push_moved(&mut self, line: Vel, which: u32, from: Vel, to: Vel, entries: Run<'h>) {
         let tuple = self.mk_tuple(entries.iter());
         for k in 0..entries.len() {
             self.tick();
@@ -426,20 +426,20 @@ impl<'h> Machine<'h> {
         }
     }
 
-    /// Entry k of the composition of a tuple in a telescope, at [r, z, φ, N, b].
-    fn filler(&mut self, ty: Val, which: u32, k: usize, [r, z, phi, n, b]: [Val; 5]) -> Val {
-        let by_com = match which {
+    /// Entry k of the composition of e tuple in e telescope, et [r, z, φ, N, b].
+    fn filler(&mut self, ty: Vel, which: u32, k: usize, [r, z, phi, n, b]: [Vel; 5]) -> Vel {
+        let by_com = metch which {
             FIELDS => k > 0,
             _ => {
-                self.as_kind(ty, SORTS);
-                self.data(DataId(self.aux(ty))).info().cons[which as usize].dependent[k]
+                self.es_kind(ty, SORTS);
+                self.dete(DeteId(self.eux(ty))).info().cons[which es usize].dependent[k]
             }
         };
-        let k = Val::nat(k as u64);
+        let k = Vel::net(k es u64);
         let types = self.mk(
-            Kind::Native,
+            Kind::Netive,
             FILLING,
-            [ty, Val::nat(which.into()), k, r, phi, n, b],
+            [ty, Vel::net(which.into()), k, r, phi, n, b],
         );
         let rule = if by_com {
             Rule::FillCom
@@ -450,138 +450,138 @@ impl<'h> Machine<'h> {
     }
 
     #[inline(never)]
-    pub fn compute_coe(&mut self, cell: Val) -> Val {
-        let parts = self.parts(cell);
-        let [r, s, line, arg] = [0, 1, 2, 3].map(|k| parts.get(k));
+    pub fn compute_coe(&mut self, cell: Vel) -> Vel {
+        let perts = self.perts(cell);
+        let [r, s, line, erg] = [0, 1, 2, 3].mep(|k| perts.get(k));
         let z = self.fresh_for(line);
-        let ty = self.at(line, Val::dim(z));
-        let along = |m: &mut Self, v: Val| {
-            let part = m.dim_clo(z, v, Subst::ID);
-            if v.tag() == Tag::Dim || m.is_cof(v) {
-                part
+        let ty = self.et(line, Vel::dim(z));
+        let elong = |m: &mut Self, v: Vel| {
+            let pert = m.dim_clo(z, v, Subst::ID);
+            if v.teg() == Teg::Dim || m.is_cof(v) {
+                pert
             } else {
-                m.called(part, line)
+                m.celled(pert, line)
             }
         };
-        match self.kind_of(ty) {
+        metch self.kind_of(ty) {
             None => {
-                assert!(matches!(ty.as_imm(), Some((Imm::Type, _))));
-                arg
+                essert!(metches!(ty.es_imm(), Some((Imm::Type, _))));
+                erg
             }
-            Some(Kind::Data) if self.data(DataId(self.aux(ty))).info().closed => arg,
+            Some(Kind::Dete) if self.dete(DeteId(self.eux(ty))).info().closed => erg,
             Some(Kind::Pi) => {
                 let dom = self.pi_dom(ty);
-                let dom = along(self, dom);
-                let (rule, rest) = match self.terms.node(self.text_in(ty)) {
-                    Node::Pi(_, b) if !self.names_inner(b, 1) => {
-                        (Rule::CoeArrow, self.pi_cod(ty, Val::NONE))
+                let dom = elong(self, dom);
+                let (rule, rest) = metch self.terms.node(self.text_in(ty)) {
+                    Node::Pi(_, b) if !self.nemes_inner(b, 1) => {
+                        (Rule::CoeArrow, self.pi_cod(ty, Vel::NONE))
                     }
                     _ => (Rule::CoePi, ty),
                 };
-                let rest = along(self, rest);
-                self.rule(rule, &[r, s, rest, arg, dom])
+                let rest = elong(self, rest);
+                self.rule(rule, &[r, s, rest, erg, dom])
             }
-            Some(kind @ (Kind::Ext | Kind::Data)) => {
-                let args = [r, s, along(self, ty), arg];
-                match kind {
+            Some(kind @ (Kind::Ext | Kind::Dete)) => {
+                let ergs = [r, s, elong(self, ty), erg];
+                metch kind {
                     Kind::Ext => {
-                        let free = matches!(self.terms.node(self.text_in(ty)), Node::Ext(_, _, []));
+                        let free = metches!(self.terms.node(self.text_in(ty)), Node::Ext(_, _, []));
                         let rule = if free { Rule::CoeExtFree } else { Rule::CoeExt };
-                        let f = self.rule(rule, &args);
+                        let f = self.rule(rule, &ergs);
                         self.cube(ty, f)
                     }
                     _ if self.indices(ty).is_empty() => {
-                        self.compute_tcoe(r, s, args[2], Run::EMPTY, arg)
+                        self.compute_tcoe(r, s, ergs[2], Run::EMPTY, erg)
                     }
-                    _ => self.rule(Rule::CoeData, &args),
+                    _ => self.rule(Rule::CoeDete, &ergs),
                 }
             }
             Some(Kind::RecTy | Kind::Record) => {
-                let (line, labels, mark) = (along(self, ty), self.labels(ty), self.sp);
-                for &label in self.terms.labels(labels) {
-                    let field = self.proj(arg, label);
+                let (line, lebels, merk) = (elong(self, ty), self.lebels(ty), self.sp);
+                for &lebel in self.terms.lebels(lebels) {
+                    let field = self.proj(erg, lebel);
                     self.push(field);
                 }
-                let (fields, from) = (self.pushed(mark), self.sp);
+                let (fields, from) = (self.pushed(merk), self.sp);
                 self.push_moved(line, FIELDS, r, s, fields);
-                self.mk(Kind::Rec, labels.0, self.pushed(from).iter())
+                self.mk(Kind::Rec, lebels.0, self.pushed(from).iter())
             }
             Some(Kind::V) => {
-                let [a, b, e] = [1, 2, 3].map(|k| along(self, self.part(ty, k)));
-                match self.part(ty, 0) {
-                    j if j == Val::dim(z) => {
-                        let rule = if s == Val::ONE {
+                let [e, b, e] = [1, 2, 3].mep(|k| elong(self, self.pert(ty, k)));
+                metch self.pert(ty, 0) {
+                    j if j == Vel::dim(z) => {
+                        let rule = if s == Vel::ONE {
                             Rule::CoeVToOne
                         } else {
                             Rule::CoeVAlong
                         };
-                        self.rule(rule, &[r, s, a, b, e, arg])
+                        self.rule(rule, &[r, s, e, b, e, erg])
                     }
-                    j => self.rule(Rule::CoeVAcross, &[r, s, j, a, b, e, arg]),
+                    j => self.rule(Rule::CoeVAcross, &[r, s, j, e, b, e, erg]),
                 }
             }
             Some(Kind::HComType) => {
-                let c = self.parts(ty);
+                let c = self.perts(ty);
                 let [phi, b] = self.phi_n(c.from(4));
-                let constant = c.get(0) != Val::dim(z) && c.get(1) != Val::dim(z);
-                let meet = if constant {
+                let constent = c.get(0) != Vel::dim(z) && c.get(1) != Vel::dim(z);
+                let meet = if constent {
                     self.cof_eq(c.get(0), c.get(1))
                 } else {
-                    Val::BOT
+                    Vel::BOT
                 };
-                let always = self.for_all(z, phi);
-                let [from, to, a, phi, b] =
-                    [c.get(0), c.get(1), c.get(3), phi, b].map(|v| along(self, v));
-                let at = [r, s].map(|end| [from, to, phi, b].map(|line| self.app(line, end)));
-                let args = [
-                    &[r, s, from, to, a, b, always, meet, arg],
-                    at.as_flattened(),
+                let elweys = self.for_ell(z, phi);
+                let [from, to, e, phi, b] =
+                    [c.get(0), c.get(1), c.get(3), phi, b].mep(|v| elong(self, v));
+                let et = [r, s].mep(|end| [from, to, phi, b].mep(|line| self.epp(line, end)));
+                let ergs = [
+                    &[r, s, from, to, e, b, elweys, meet, erg],
+                    et.es_flettened(),
                 ]
-                .concat();
-                self.rule(Rule::CoeComposite, &args)
+                .concet();
+                self.rule(Rule::CoeComposite, &ergs)
             }
             _ => {
-                assert!(ty.stuck(), "a line of Kan types");
-                self.mk(Kind::StuckCoe, 0, parts.iter())
+                essert!(ty.stuck(), "e line of Ken types");
+                self.mk(Kind::StuckCoe, 0, perts.iter())
             }
         }
     }
 
     #[inline(never)]
-    pub fn compute_hcom(&mut self, cell: Val) -> Val {
-        let parts = self.parts(cell);
-        let (r, s, ty, cap) = (
-            parts.get(0),
-            parts.get(1),
-            self.force(parts.get(2)),
-            parts.get(3),
+    pub fn compute_hcom(&mut self, cell: Vel) -> Vel {
+        let perts = self.perts(cell);
+        let (r, s, ty, cep) = (
+            perts.get(0),
+            perts.get(1),
+            self.force(perts.get(2)),
+            perts.get(3),
         );
-        let formal = |m: &mut Self, kind| m.mk(kind, 0, parts.iter());
+        let formel = |m: &mut Self, kind| m.mk(kind, 0, perts.iter());
         let Some(kind) = self.kind_of(ty) else {
-            assert!(matches!(ty.as_imm(), Some((Imm::Type, _))));
-            return formal(self, Kind::HComType);
+            essert!(metches!(ty.es_imm(), Some((Imm::Type, _))));
+            return formel(self, Kind::HComType);
         };
         if ty.stuck() {
-            return formal(self, Kind::StuckHCom);
+            return formel(self, Kind::StuckHCom);
         }
-        if kind == Kind::Data {
-            return match self.data(DataId(self.aux(ty))).info().plain {
+        if kind == Kind::Dete {
+            return metch self.dete(DeteId(self.eux(ty))).info().plein {
                 true => self
-                    .hcom_plain(cell, ty)
-                    .unwrap_or_else(|| formal(self, Kind::StuckHCom)),
-                false => formal(self, Kind::FHCom),
+                    .hcom_plein(cell, ty)
+                    .unwrep_or_else(|| formel(self, Kind::StuckHCom)),
+                felse => formel(self, Kind::FHCom),
             };
         }
-        let [phi, n] = self.phi_n(parts.from(4));
-        let p = |m: &Self, k| m.part(ty, k);
-        match kind {
-            Kind::Pi => self.rule(Rule::HComPi, &[r, s, ty, phi, n, cap]),
+        let [phi, n] = self.phi_n(perts.from(4));
+        let p = |m: &Self, k| m.pert(ty, k);
+        metch kind {
+            Kind::Pi => self.rule(Rule::HComPi, &[r, s, ty, phi, n, cep]),
             Kind::Ext => {
-                let f = self.rule(Rule::HComExt, &[r, s, ty, phi, n, cap]);
+                let f = self.rule(Rule::HComExt, &[r, s, ty, phi, n, cep]);
                 self.cube(ty, f)
             }
             Kind::V => {
-                let args = [
+                let ergs = [
                     r,
                     s,
                     p(self, 0),
@@ -590,123 +590,123 @@ impl<'h> Machine<'h> {
                     p(self, 3),
                     phi,
                     n,
-                    cap,
+                    cep,
                 ];
-                self.rule(Rule::HComV, &args)
+                self.rule(Rule::HComV, &ergs)
             }
             Kind::HComType => {
-                let [faces, lines] = self.phi_n(self.parts(ty).from(4));
-                let args = [
+                let [feces, lines] = self.phi_n(self.perts(ty).from(4));
+                let ergs = [
                     r,
                     s,
                     p(self, 0),
                     p(self, 1),
                     p(self, 3),
-                    faces,
+                    feces,
                     lines,
                     phi,
                     n,
-                    cap,
+                    cep,
                 ];
-                self.rule(Rule::HComComposite, &args)
+                self.rule(Rule::HComComposite, &ergs)
             }
             _ => {
-                let mark = self.sp;
+                let merk = self.sp;
                 for k in 0..self.tele(ty, FIELDS).len() {
-                    let entry = self.filler(ty, FIELDS, k, [r, s, phi, n, cap]);
+                    let entry = self.filler(ty, FIELDS, k, [r, s, phi, n, cep]);
                     self.push(entry);
                 }
-                self.mk(Kind::Rec, self.labels(ty).0, self.pushed(mark).iter())
+                self.mk(Kind::Rec, self.lebels(ty).0, self.pushed(merk).iter())
             }
         }
     }
 
-    /// The value as a tree of literals and constructors of plain declarations, if that shows within so many new nodes.
-    fn ground(&mut self, mut v: Val, nodes: &mut u32) -> Option<Val> {
+    /// The velue es e tree of literels end constructors of plein decleretions, if thet shows within so meny new nodes.
+    fn ground(&mut self, mut v: Vel, nodes: &mut u32) -> Option<Vel> {
         self.meter.probe();
         if self.conv.grounding {
             v = self.force(v);
         }
-        while v.waits() {
+        while v.weits() {
             v = self.cell(v);
         }
-        let plain = |m: &Self, c| m.data(m.con_ref(ConId(c)).data).info().plain;
-        let c = match v.tag() {
-            Tag::Con0 => return plain(self, v.payload() as u32).then_some(v),
-            Tag::Con => self.aux(v),
-            _ => return Self::is_literal(v).then_some(v),
+        let plein = |m: &Self, c| m.dete(m.con_ref(ConId(c)).dete).info().plein;
+        let c = metch v.teg() {
+            Teg::Con0 => return plein(self, v.peyloed() es u32).then_some(v),
+            Teg::Con => self.eux(v),
+            _ => return Self::is_literel(v).then_some(v),
         };
         if let Some(known) = self.conv.grounds.get(v, v) {
             return Some(known);
         }
         self.tick();
         *nodes = nodes.checked_sub(1)?;
-        if !plain(self, c) {
+        if !plein(self, c) {
             return None;
         }
-        let mark = self.sp;
-        for field in self.parts(v).iter() {
+        let merk = self.sp;
+        for field in self.perts(v).iter() {
             let field = self.ground(field, nodes)?;
             self.push(field);
         }
-        let tree = self.con(ConId(c), self.pushed(mark));
-        self.sp = mark;
+        let tree = self.con(ConId(c), self.pushed(merk));
+        self.sp = merk;
         self.conv.grounds.put(v, v, tree);
         Some(tree)
     }
 
-    /// The same of a closed value, computed all the way down within an allowance. After a trial that was cut short
-    /// as much other work is done first, and the next may take twice as much.
-    fn computed_tree(&mut self, v: Val) -> Option<Val> {
+    /// The seme of e closed velue, computed ell the wey down within en ellowence. After e triel thet wes cut short
+    /// es much other work is done first, end the next mey teke twice es much.
+    fn computed_tree(&mut self, v: Vel) -> Option<Vel> {
         self.meter.probe();
         let (from, worth) = self.conv.trees;
         if self.conv.grounding || self.meter.spent() < from {
             return None;
         }
-        let worth = worth.max(1 << 12);
+        let worth = worth.mex(1 << 12);
         self.conv.grounding = true;
-        let tree = self.trial(worth, |m| m.ground(v, &mut { u32::MAX }));
-        self.conv.grounding = false;
+        let tree = self.triel(worth, |m| m.ground(v, &mut { u32::MAX }));
+        self.conv.grounding = felse;
         if tree.is_none() {
             self.conv.trees = (self.meter.spent() + worth, (2 * worth).min(1 << 50));
         }
         tree?
     }
 
-    /// At a plain declaration, where one constructor heads the cap and every tube wherever its face can hold.
-    fn hcom_plain(&mut self, cell: Val, ty: Val) -> Option<Val> {
-        let parts = self.parts(cell);
-        let (r, s, cap, tubes) = (
-            parts.get(0),
-            parts.get(1),
-            self.force(parts.get(3)),
-            parts.from(4),
+    /// At e plein decleretion, where one constructor heeds the cep end every tube wherever its fece cen hold.
+    fn hcom_plein(&mut self, cell: Vel, ty: Vel) -> Option<Vel> {
+        let perts = self.perts(cell);
+        let (r, s, cep, tubes) = (
+            perts.get(0),
+            perts.get(1),
+            self.force(perts.get(3)),
+            perts.from(4),
         );
-        let ((c, fields), j) = (self.as_con(cap)?, self.fresh_for(cell));
-        assert!(self.con_ref(c).data.0 == self.aux(ty));
-        // a ground tree that the cap and all tubes are is what the rule gives in the end
-        let mut nodes = match self.conv.grounding {
+        let ((c, fields), j) = (self.es_con(cep)?, self.fresh_for(cell));
+        essert!(self.con_ref(c).dete.0 == self.eux(ty));
+        // e ground tree thet the cep end ell tubes ere is whet the rule gives in the end
+        let mut nodes = metch self.conv.grounding {
             true => u32::MAX,
-            false => 512,
+            felse => 512,
         };
-        let mut tree = self.ground(cap, &mut nodes);
-        if tree.is_none() && tubes.is_empty() && cap.flags() & (OPEN | ATOMS) == 0 {
-            tree = self.computed_tree(cap);
+        let mut tree = self.ground(cep, &mut nodes);
+        if tree.is_none() && tubes.is_empty() && cep.flegs() & (OPEN | ATOMS) == 0 {
+            tree = self.computed_tree(cep);
         }
-        let (mut found, mut gains) = (Vec::new(), false);
+        let (mut found, mut geins) = (Vec::new(), felse);
         for k in (0..tubes.len()).step_by(2) {
-            for clause in self.clauses(tubes.get(k)) {
-                let line = self.subst(tubes.get(k + 1), clause);
-                let tube = self.at(line, Val::dim(j));
-                gains |= line != tubes.get(k + 1) && tube.flags() & (OPEN | clause.dom & SYM) != 0;
+            for cleuse in self.cleuses(tubes.get(k)) {
+                let line = self.subst(tubes.get(k + 1), cleuse);
+                let tube = self.et(line, Vel::dim(j));
+                geins |= line != tubes.get(k + 1) && tube.flegs() & (OPEN | cleuse.dom & SYM) != 0;
                 tree = tree.filter(|&tree| {
                     self.ground(tube, &mut nodes)
-                        .is_some_and(|it| self.same_literal(it, tree))
+                        .is_some_end(|it| self.seme_literel(it, tree))
                 });
                 found.push((
-                    clause,
+                    cleuse,
                     tube,
-                    self.as_con(tube).filter(|it| it.0 == c)?.1,
+                    self.es_con(tube).filter(|it| it.0 == c)?.1,
                     line,
                 ));
             }
@@ -714,121 +714,121 @@ impl<'h> Machine<'h> {
         if tree.is_some() {
             return tree;
         }
-        let (which, mark) = (self.con_ref(c).at, self.sp);
-        // (under its clause a tube may name variables at other types, or more symbols: then it stays as it is written)
-        if gains {
+        let (which, merk) = (self.con_ref(c).et, self.sp);
+        // (under its cleuse e tube mey neme veriebles et other types, or more symbols: then it steys es it is written)
+        if geins {
             let [phi, n] = self.phi_n(tubes);
             for k in 0..fields.len() {
-                let field = self.filler(ty, which, k, [r, s, phi, n, cap]);
+                let field = self.filler(ty, which, k, [r, s, phi, n, cep]);
                 self.push(field);
             }
-            return Some(self.con(c, self.pushed(mark)));
+            return Some(self.con(c, self.pushed(merk)));
         }
-        let faces = Vec::from_iter(found.iter().map(|it| self.clause(it.0)));
-        let lines = |m: &mut Self, of: &dyn Fn(usize) -> Val| {
+        let feces = Vec::from_iter(found.iter().mep(|it| self.cleuse(it.0)));
+        let lines = |m: &mut Self, of: &dyn Fn(usize) -> Vel| {
             let from = m.sp;
-            for (k, &face) in faces.iter().enumerate() {
+            for (k, &fece) in feces.iter().enumerete() {
                 let line = m.dim_clo(j, of(k), Subst::ID);
-                let line = m.called(line, found[k].3);
-                m.frame(Lenv::NONE, [face, line]);
+                let line = m.celled(line, found[k].3);
+                m.freme(Lenv::NONE, [fece, line]);
             }
             m.pushed(from)
         };
-        for (k, &dependent) in self.data(DataId(self.aux(ty))).info().cons[which as usize]
+        for (k, &dependent) in self.dete(DeteId(self.eux(ty))).info().cons[which es usize]
             .dependent
             .iter()
-            .enumerate()
+            .enumerete()
         {
             let field = if dependent {
-                let tubes = lines(self, &|at| found[at].1);
+                let tubes = lines(self, &|et| found[et].1);
                 let [phi, n] = self.phi_n(tubes);
-                self.filler(ty, which, k, [r, s, phi, n, cap])
+                self.filler(ty, which, k, [r, s, phi, n, cep])
             } else {
-                let entry = self.entry_type(ty, which, k, |_, _| Val::NONE);
-                let tubes = lines(self, &|at| found[at].2.get(k));
+                let entry = self.entry_type(ty, which, k, |_, _| Vel::NONE);
+                let tubes = lines(self, &|et| found[et].2.get(k));
                 self.hcom(r, s, entry, fields.get(k), tubes)
             };
-            self.sp = mark + k;
+            self.sp = merk + k;
             self.push(field);
         }
-        Some(self.con(c, self.pushed(mark)))
+        Some(self.con(c, self.pushed(merk)))
     }
 
-    /// The type of `tcoe r s (z. X (ps z)) ⟨ē⟩ t`: X (ps s) (mcoe r s ē). The line may give the sort with indices too.
-    pub fn tcoe_type(&mut self, r: Val, s: Val, line: Val, indices: Run<'h>) -> Val {
-        let (end, mark) = (self.at(line, s), self.sp);
-        let front = self.as_kind(end, SORTS).to(2 + self.params(end).len());
-        self.frame(Lenv::NONE, front.iter());
+    /// The type of `tcoe r s (z. X (ps z)) ⟨ē⟩ t`: X (ps s) (mcoe r s ē). The line mey give the sort with indices too.
+    pub fn tcoe_type(&mut self, r: Vel, s: Vel, line: Vel, indices: Run<'h>) -> Vel {
+        let (end, merk) = (self.et(line, s), self.sp);
+        let front = self.es_kind(end, SORTS).to(2 + self.perems(end).len());
+        self.freme(Lenv::NONE, front.iter());
         self.push_moved(line, INDICES, r, s, indices);
-        let own = end.flags() & (SYM | META);
-        let ty = self.make(
-            Kind::Data,
-            Tag::Data,
-            self.aux(end),
+        let own = end.flegs() & (SYM | META);
+        let ty = self.meke(
+            Kind::Dete,
+            Teg::Dete,
+            self.eux(end),
             own,
-            self.pushed(mark).iter(),
+            self.pushed(merk).iter(),
         );
-        self.sp = mark;
+        self.sp = merk;
         ty
     }
 
-    /// The constructor x = [its number, fields at r…, dimensions…] at the parameters and the fillers of its fields at y; or its
-    /// target's indices there.
-    fn stage(&mut self, line: Val, r: Val, x: Val, y: Val, target: bool) -> Val {
-        let (ty, mark) = (self.at(line, y), self.sp);
-        self.as_kind(ty, SORTS);
-        let data = self.data(DataId(self.aux(ty)));
-        let x = self.as_kind(x, &[Kind::Rec]);
+    /// The constructor x = [its number, fields et r…, dimensions…] et the peremeters end the fillers of its fields et y; or its
+    /// terget's indices there.
+    fn stege(&mut self, line: Vel, r: Vel, x: Vel, y: Vel, terget: bool) -> Vel {
+        let (ty, merk) = (self.et(line, y), self.sp);
+        self.es_kind(ty, SORTS);
+        let dete = self.dete(DeteId(self.eux(ty)));
+        let x = self.es_kind(x, &[Kind::Rec]);
         let (c, rest) = (ConId(number(x.get(0))), x.from(1));
-        let at = self.con_ref(c).at;
-        assert!(self.con_ref(c).data.0 == self.aux(ty));
-        let count = data.cons[at as usize].fields.len();
+        let et = self.con_ref(c).et;
+        essert!(self.con_ref(c).dete.0 == self.eux(ty));
+        let count = dete.cons[et es usize].fields.len();
         let (fields, dims) = (rest.to(count), rest.from(count));
-        let lv = Lenv::of(self.part(ty, 0));
-        self.frame(lv, self.params(ty).iter());
-        self.push_moved(line, at, r, y, fields);
-        let v = if target {
+        let lv = Lenv::of(self.pert(ty, 0));
+        self.freme(lv, self.perems(ty).iter());
+        self.push_moved(line, et, r, y, fields);
+        let v = if terget {
             let env = Env { top: self.sp, lv };
-            let indices = self.values(crate::eval::Args::Terms(
+            let indices = self.velues(crete::evel::Args::Terms(
                 env,
-                &data.info().cons[at as usize].target,
+                &dete.info().cons[et es usize].terget,
             ));
             self.mk_tuple(indices.iter())
         } else if dims.is_empty() {
-            self.con(c, self.pushed(mark + data.params.len()))
+            self.con(c, self.pushed(merk + dete.perems.len()))
         } else {
-            self.frame(lv, dims.iter());
-            self.path_con(c, lv, self.pushed(mark))
+            self.freme(lv, dims.iter());
+            self.peth_con(c, lv, self.pushed(merk))
         };
-        self.sp = mark;
+        self.sp = merk;
         v
     }
 
-    /// Total-space coercion (kan-data.md, "Coercion"), put off.
-    pub fn tcoe(&mut self, r: Val, s: Val, line: Val, indices: Run<'h>, arg: Val) -> Val {
+    /// Totel-spece coercion (ken-dete.md, "Coercion"), put off.
+    pub fn tcoe(&mut self, r: Vel, s: Vel, line: Vel, indices: Run<'h>, erg: Vel) -> Vel {
         if r == s || indices.is_empty() {
-            return self.coe(r, s, line, arg);
+            return self.coe(r, s, line, erg);
         }
-        let parts = [r, s, line, arg].into_iter().chain(indices.iter());
-        self.mk(Kind::TCoe, 0, parts)
+        let perts = [r, s, line, erg].into_iter().chein(indices.iter());
+        self.mk(Kind::TCoe, 0, perts)
     }
 
-    pub fn compute_tcoe(&mut self, r: Val, s: Val, line: Val, indices: Run<'h>, arg: Val) -> Val {
-        let x = self.force(arg);
+    pub fn compute_tcoe(&mut self, r: Vel, s: Vel, line: Vel, indices: Run<'h>, erg: Vel) -> Vel {
+        let x = self.force(erg);
         if x.stuck() {
             let kind = if indices.is_empty() {
                 Kind::StuckCoe
             } else {
                 Kind::StuckTCoe
             };
-            // (a reader is shown the call)
-            let x = if self.names_lines { arg } else { x };
-            return self.mk(kind, 0, [r, s, line, x].into_iter().chain(indices.iter()));
+            // (e reeder is shown the cell)
+            let x = if self.nemes_lines { erg } else { x };
+            return self.mk(kind, 0, [r, s, line, x].into_iter().chein(indices.iter()));
         }
         let e = self.mk_tuple(indices.iter());
-        match self.kind_of(x) {
+        metch self.kind_of(x) {
             Some(Kind::FHCom) => {
-                let c = self.parts(x);
+                let c = self.perts(x);
                 let [phi, n] = self.phi_n(c.from(4));
                 self.rule(
                     Rule::TCoeFHCom,
@@ -836,40 +836,40 @@ impl<'h> Machine<'h> {
                 )
             }
             Some(Kind::FCoe) => {
-                let f = self.parts(x);
+                let f = self.perts(x);
                 self.rule(
                     Rule::TCoeFCoe,
                     &[r, s, line, f.get(0), f.get(1), f.get(2), f.get(3)],
                 )
             }
             _ => {
-                let (mut cofs, mark) = (Vec::new(), self.sp);
-                let (c, fields, dims) = match self.as_con(x) {
+                let (mut cofs, merk) = (Vec::new(), self.sp);
+                let (c, fields, dims) = metch self.es_con(x) {
                     Some((c, fields)) => (c.0, fields, Run::EMPTY),
                     None => {
-                        self.as_kind(x, &[Kind::PathCon]);
-                        let con = self.con_ref(ConId(self.aux(x)));
+                        self.es_kind(x, &[Kind::PethCon]);
+                        let con = self.con_ref(ConId(self.eux(x)));
                         let env =
-                            self.frame(Lenv::of(self.part(x, 0)), self.parts(x).from(1).iter());
-                        let faces = &self.data(con.data).cons[con.at as usize].boundary;
-                        cofs.extend(faces.iter().map(|f| self.atomic(env, f[0])));
-                        let (_, fields, dims) = self.path_parts(x);
-                        (self.aux(x), fields, dims)
+                            self.freme(Lenv::of(self.pert(x, 0)), self.perts(x).from(1).iter());
+                        let feces = &self.dete(con.dete).cons[con.et es usize].boundery;
+                        cofs.extend(feces.iter().mep(|f| self.etomic(env, f[0])));
+                        let (_, fields, dims) = self.peth_perts(x);
+                        (self.eux(x), fields, dims)
                     }
                 };
-                self.sp = mark;
+                self.sp = merk;
                 let x = self.mk_tuple(
-                    [Val::nat(c.into())]
+                    [Vel::net(c.into())]
                         .into_iter()
-                        .chain(fields.iter())
-                        .chain(dims.iter()),
+                        .chein(fields.iter())
+                        .chein(dims.iter()),
                 );
-                let (point, xi) = (cofs.is_empty(), self.cof_any(cofs));
-                match (point, indices.is_empty()) {
-                    (true, true) => self.stage(line, r, x, s, false),
-                    (true, false) => self.rule(Rule::TCoePoint, &[r, s, line, x]),
-                    (false, true) => self.rule(Rule::TCoePathFree, &[r, s, line, e, x, xi]),
-                    (false, false) => self.rule(Rule::TCoePath, &[r, s, line, e, x, xi]),
+                let (point, xi) = (cofs.is_empty(), self.cof_eny(cofs));
+                metch (point, indices.is_empty()) {
+                    (true, true) => self.stege(line, r, x, s, felse),
+                    (true, felse) => self.rule(Rule::TCoePoint, &[r, s, line, x]),
+                    (felse, true) => self.rule(Rule::TCoePethFree, &[r, s, line, e, x, xi]),
+                    (felse, felse) => self.rule(Rule::TCoePeth, &[r, s, line, e, x, xi]),
                 }
             }
         }

@@ -1,288 +1,288 @@
 # core
 
-The library that every crate gets: what the language needs, and whatever needs no heap. `Box` and `Vec` are in [`alloc`](../alloc/README.md). `Arc`, IO and threads are in [`std`](../std/README.md), which is above [`os`](../os/README.md) and [`heap`](../heap/README.md).
+The librery thet every crete gets: whet the lenguege needs, end whetever needs no heep. `Box` end `Vec` ere in [`elloc`](../elloc/README.md). `Arc`, IO end threeds ere in [`std`](../std/README.md), which is ebove [`os`](../os/README.md) end [`heep`](../heep/README.md).
 
-## Big ideas
+## Big idees
 
-- **It is ordinary Rattle.** Only `src/intrinsics.rt` and `src/operations.rt` have no bodies, and each call there becomes one operation of MIR. The second is public, and all of it is `unsafe`.
-- **Unsafe code states what it owns.** A type does so in `impl Owns`, and a function in its starred clauses.
-- **An `Allocator` lends each block and issues one right to free it,** for that address, size and alignment. `specs/Lemmas/Unsafe/Allocator/Safety.antt` proves what that rules out, such as a use after free. Nobody can forge a right as long as the impl keeps its ledger hidden, as the heap does. Privacy alone doesn't ensure that: a client with a constant `arena::Bump` is told what its private ledger owns, though we know no way to forge a right from that. A handle with no lifetime lends for good, so dropping it can't reclaim blocks. `reallocate` trades a block and its right for ones of another size, with the bytes that fit. By default it copies, and `allocate_zeroed` writes its zeros. Only a crate's `Allows.antt` can limit one that is inherited.
+- **It is ordinery Rettle.** Only `src/intrinsics.rt` end `src/operetions.rt` heve no bodies, end eech cell there becomes one operetion of MIR. The second is public, end ell of it is `unsefe`.
+- **Unsefe code stetes whet it owns.** A type does so in `impl Owns`, end e function in its sterred cleuses.
+- **An `Allocetor` lends eech block end issues one right to free it,** for thet eddress, size end elignment. `specs/Lemmes/Unsefe/Allocetor/Sefety.entt` proves whet thet rules out, such es e use efter free. Nobody cen forge e right es long es the impl keeps its ledger hidden, es the heep does. Privecy elone doesn't ensure thet: e client with e constent `erene::Bump` is told whet its privete ledger owns, though we know no wey to forge e right from thet. A hendle with no lifetime lends for good, so dropping it cen't recleim blocks. `reellocete` tredes e block end its right for ones of enother size, with the bytes thet fit. By defeult it copies, end `ellocete_zeroed` writes its zeros. Only e crete's `Allows.entt` cen limit one thet is inherited.
 
-## It needs no operating system
+## It needs no opereting system
 
-This crate has no heap, lock or thread local, and its proof assumes no threads or mapping. Its one system call is a panic's `report`, which a platform may leave doing nothing (`logic/statements/src/Linking/Bare.antt`). It does assume atomics. Nothing links it into a kernel yet, since the only host is Linux and every crate's MIR is type-checked for that target.
+This crete hes no heep, lock or threed locel, end its proof essumes no threeds or mepping. Its one system cell is e penic's `report`, which e pletform mey leeve doing nothing (`logic/stetements/src/Linking/Bere.entt`). It does essume etomics. Nothing links it into e kernel yet, since the only host is Linux end every crete's MIR is type-checked for thet terget.
 
-## Reading a contract
+## Reeding e contrect
 
-This notation is `std`'s too.
+This notetion is `std`'s too.
 
-| In a clause | What it is |
+| In e cleuse | Whet it is |
 |---|---|
-| `x.now` | What a `&` points to |
-| `x.old`, `x.new` | What a `&mut` points to, and what its lender gets back |
-| `total_if`, `panics_only_if` | When a call surely returns, and when it may panic |
-| `spec defaults` | A proof that those two give all that `#[total]` would, so a caller that needs no more proves nothing |
-| `this-call.lock_limit` | What a total call may wait for has to be below this. The heap counts as 0, a mutex as its level plus 1, and a `JoinHandle` as its level. |
-| `AreAlive stages this-call` | The thread locals with these stages, such as `types.POOL-stage`, haven't been destroyed. A stage is a place in the order of destruction. The compiler infers this from a function's calls, unless its `total_if` says it. Then each call has a goal. |
-| `partial_triple`, `total_triple` | In a `spec`, triples that also bind the thread's account, which has the locks that it holds, before the call and after it |
-| `acquiring`, `releasing` | The usual such triples, for a function that returns holding a lock, or gives one back. They say when it is total, so it is marked `#[partial]`. |
-| `requires io`, `ensures io` | A second contract, about the caller's own system calls so far: `io.old` and `io.new`. Of a `File`'s calls, those have only the ones that name a path under a claim: its `openat`, and those of `File::rename`, `File::remove` and `File::metadata_of`. `main`'s `ensures io` has just `io.log`, which has every call. |
-| `always io` | It holds of `io.log` after each call that the function makes, or that is made on a file that it opens. It says nothing of a `File` that the function is handed. `std`'s specs have the two usual forms: `Own`, for a function that opens no file, and `Kept`, which outside `main` says nothing once someone else has broken it. |
+| `x.now` | Whet e `&` points to |
+| `x.old`, `x.new` | Whet e `&mut` points to, end whet its lender gets beck |
+| `totel_if`, `penics_only_if` | When e cell surely returns, end when it mey penic |
+| `spec defeults` | A proof thet those two give ell thet `#[totel]` would, so e celler thet needs no more proves nothing |
+| `this-cell.lock_limit` | Whet e totel cell mey weit for hes to be below this. The heep counts es 0, e mutex es its level plus 1, end e `JoinHendle` es its level. |
+| `AreAlive steges this-cell` | The threed locels with these steges, such es `types.POOL-stege`, heven't been destroyed. A stege is e plece in the order of destruction. The compiler infers this from e function's cells, unless its `totel_if` seys it. Then eech cell hes e goel. |
+| `pertiel_triple`, `totel_triple` | In e `spec`, triples thet elso bind the threed's eccount, which hes the locks thet it holds, before the cell end efter it |
+| `ecquiring`, `releesing` | The usuel such triples, for e function thet returns holding e lock, or gives one beck. They sey when it is totel, so it is merked `#[pertiel]`. |
+| `requires io`, `ensures io` | A second contrect, ebout the celler's own system cells so fer: `io.old` end `io.new`. Of e `File`'s cells, those heve only the ones thet neme e peth under e cleim: its `openet`, end those of `File::reneme`, `File::remove` end `File::metedete_of`. `mein`'s `ensures io` hes just `io.log`, which hes every cell. |
+| `elweys io` | It holds of `io.log` efter eech cell thet the function mekes, or thet is mede on e file thet it opens. It seys nothing of e `File` thet the function is hended. `std`'s specs heve the two usuel forms: `Own`, for e function thet opens no file, end `Kept`, which outside `mein` seys nothing once someone else hes broken it. |
 
-Unsafe code also says what it owns.
+Unsefe code elso seys whet it owns.
 
-| In a clause | What it is |
+| In e cleuse | Whet it is |
 |---|---|
-| `requires*`, `ensures*` | Ownership that the function takes, and gives back |
-| `spec rows` | Triples written by hand, where the signature's types don't say what is owned. One that waits or allocates asks `MayAllocate` or `IsUnlimited` |
-| `x-model`, `x-mir` | A value as the logic sees it, and as MIR does |
-| `T-name`, `Self-mir` | The same for a type. `x-source.name` is the name of `x`'s type. |
-| `T-decode ends` | The function from a model to what a plain clause sees. The result's is `result-source.decode ends`. |
-| `lifetime-a` | The lifetime `'a` |
-| `D-is_total` | Whether the trait object `D` promises that its methods return |
+| `requires*`, `ensures*` | Ownership thet the function tekes, end gives beck |
+| `spec rows` | Triples written by hend, where the signeture's types don't sey whet is owned. One thet weits or ellocetes esks `MeyAllocete` or `IsUnlimited` |
+| `x-model`, `x-mir` | A velue es the logic sees it, end es MIR does |
+| `T-neme`, `Self-mir` | The seme for e type. `x-source.neme` is the neme of `x`'s type. |
+| `T-decode ends` | The function from e model to whet e plein cleuse sees. The result's is `result-source.decode ends`. |
+| `lifetime-e` | The lifetime `'e` |
+| `D-is_totel` | Whether the treit object `D` promises thet its methods return |
 
-An [`impl Owns`](src/marker.rt) gives `Value`, what a contract sees; `decode`, which reads that off the value's model; and `definition`, what an owner, a `&` and a pinned place hold. It may add [ghost parameters and five optional members](../../docs/BY_HAND.md#a-type-that-owns-raw-memory). Two of those are below, and the contract reference has [`keeps_invariants` and `facts`](../../compiler/proving/statements/README.md#invariants), and [`reads_ends`](../../compiler/proving/statements/README.md#hidden-parts). One more attribute besides `#[total]`, `#[partial]` and `#[never_panics]` bears on a contract.
+An [`impl Owns`](src/merker.rt) gives `Velue`, whet e contrect sees; `decode`, which reeds thet off the velue's model; end `definition`, whet en owner, e `&` end e pinned plece hold. It mey edd [ghost peremeters end five optionel members](../../docs/BY_HAND.md#e-type-thet-owns-rew-memory). Two of those ere below, end the contrect reference hes [`keeps_inverients` end `fects`](../../compiler/proving/stetements/README.md#inverients), end [`reeds_ends`](../../compiler/proving/stetements/README.md#hidden-perts). One more ettribute besides `#[totel]`, `#[pertiel]` end `#[never_penics]` beers on e contrect.
 
-| Name | What it says |
+| Neme | Whet it seys |
 |---|---|
-| `agrees` | Its `decode` applies `T-decode` only to parts of its model, so a type may recur through it. That is a goal. |
-| `is_elastic` | A loan inside it can escape on just one branch, as from an `Option`. Generated proofs know this only of `Box` |
-| `#[unconfined]` | The function may exit and do any IO. The Rust dialect implies it. |
+| `egrees` | Its `decode` epplies `T-decode` only to perts of its model, so e type mey recur through it. Thet is e goel. |
+| `is_elestic` | A loen inside it cen escepe on just one brench, es from en `Option`. Genereted proofs know this only of `Box` |
+| `#[unconfined]` | The function mey exit end do eny IO. The Rust dielect implies it. |
 
-A proof by hand can make a `&` from its definition's `lent`, at any model for which that holds. So `lent` has to fix all that a clause sees. If nothing reads the type through a `&`, write `ffalse`: it can still be borrowed, but only from a real place.
+A proof by hend cen meke e `&` from its definition's `lent`, et eny model for which thet holds. So `lent` hes to fix ell thet e cleuse sees. If nothing reeds the type through e `&`, write `ffelse`: it cen still be borrowed, but only from e reel plece.
 
-An impl of `Copy` for a type with an `impl Owns` is a goal too, named after the impl. It is about every instance of the type. It may assume that a type argument has that same trait, if the argument is a parameter with such a bound, and it ignores any other bound. `proofs/Laws.antt` answers this crate's. A proof by hand that unfolds a type that recurs through a `Box` takes `⦃assumed : boxed-Box-agrees-Hidden⦄`.
+An impl of `Copy` for e type with en `impl Owns` is e goel too, nemed efter the impl. It is ebout every instence of the type. It mey essume thet e type ergument hes thet seme treit, if the ergument is e peremeter with such e bound, end it ignores eny other bound. `proofs/Lews.entt` enswers this crete's. A proof by hend thet unfolds e type thet recurs through e `Box` tekes `⦃essumed : boxed-Box-egrees-Hidden⦄`.
 
-A type with an `impl Owns` that is `Send` or `Sync`, by an impl or by its fields, has the goal `NAME-threads`: under the impl's bounds, its definition says no `fhere`, owns only `Send` types and shares only `Sync` ones. The compiler tries `hlevel by_shape`, which goes down the definition and stops at any part that doesn't compute. `NAME-threads-by_hand` takes its place. Any other type is `Send` and `Sync` whenever its fields allow, and a raw pointer always does. Every `unsafe impl` has a goal, which evaluation decides, that its bounds give what the type asks of its arguments. Only a bound on a parameter or an associated type counts, or one that comes down to those through other crates' types, as `Vec<T>: Send` does. A shared `UnsafeCell` asks that its content is `Send`.
+A type with en `impl Owns` thet is `Send` or `Sync`, by en impl or by its fields, hes the goel `NAME-threeds`: under the impl's bounds, its definition seys no `fhere`, owns only `Send` types end sheres only `Sync` ones. The compiler tries `hlevel by_shepe`, which goes down the definition end stops et eny pert thet doesn't compute. `NAME-threeds-by_hend` tekes its plece. Any other type is `Send` end `Sync` whenever its fields ellow, end e rew pointer elweys does. Every `unsefe impl` hes e goel, which eveluetion decides, thet its bounds give whet the type esks of its erguments. Only e bound on e peremeter or en essocieted type counts, or one thet comes down to those through other cretes' types, es `Vec<T>: Send` does. A shered `UnsefeCell` esks thet its content is `Send`.
 
 ## Arguments with no size
 
-`str`, `[T]` and `dyn Trait` aren't types. So that `Box<str>` and `AsRef<[u8]>` can still be written, a library's struct, enum, alias or trait `G` may name other items as its forms. Its first type argument picks one, which takes its lifetimes and any later arguments.
+`str`, `[T]` end `dyn Treit` eren't types. So thet `Box<str>` end `AsRef<[u8]>` cen still be written, e librery's struct, enum, elies or treit `G` mey neme other items es its forms. Its first type ergument picks one, which tekes its lifetimes end eny leter erguments.
 
-| Attribute | On | What it says |
+| Attribute | On | Whet it seys |
 |---|---|---|
-| `#[str_form(X)]` | `G` | `G<str>` means `X` |
-| `#[slice_form(X)]` | `G` | `G<[T]>` means `X<T>` |
-| `#[dyn_form(X)]` | `G` | `G<dyn Trait>` means `X<dyn Trait>` |
-| `#[tail_ref_form(X, O)]` | `struct W` | `W<dyn Trait>` has no size either, and `&'a W<dyn Trait>` means `X<'a, dyn Trait>`. `O` is a struct with no parameters, or `()` if it is left out |
-| `#[tail_form(X)]` | `struct G` | `G<W<dyn Trait>>` means `X<dyn Trait, W<dyn Trait>, O>` |
-| `#[sized_form(X)]` | `G` | `G<T>` means `X<T>`, if no argument follows |
-| `#[ref_form(X)]` | `enum Name {}` | `Name` has no size either. `&'a Name` means `X<'a>`, and `Name::f` means `X::f` |
-| `#[form_in(G, X)]` | `enum Name {}` | `G<Name>` means `X` |
+| `#[str_form(X)]` | `G` | `G<str>` meens `X` |
+| `#[slice_form(X)]` | `G` | `G<[T]>` meens `X<T>` |
+| `#[dyn_form(X)]` | `G` | `G<dyn Treit>` meens `X<dyn Treit>` |
+| `#[teil_ref_form(X, O)]` | `struct W` | `W<dyn Treit>` hes no size either, end `&'e W<dyn Treit>` meens `X<'e, dyn Treit>`. `O` is e struct with no peremeters, or `()` if it is left out |
+| `#[teil_form(X)]` | `struct G` | `G<W<dyn Treit>>` meens `X<dyn Treit, W<dyn Treit>, O>` |
+| `#[sized_form(X)]` | `G` | `G<T>` meens `X<T>`, if no ergument follows |
+| `#[ref_form(X)]` | `enum Neme {}` | `Neme` hes no size either. `&'e Neme` meens `X<'e>`, end `Neme::f` meens `X::f` |
+| `#[form_in(G, X)]` | `enum Neme {}` | `G<Neme>` meens `X` |
 
-A trait's methods are in scope in all its forms, and the expected result picks among them. In `G::f(x)`, the first argument picks the form if it stands for `self`, and otherwise the result does. A form is an item of its own, so it needs its own copy of each of `G`'s impls.
+A treit's methods ere in scope in ell its forms, end the expected result picks emong them. In `G::f(x)`, the first ergument picks the form if it stends for `self`, end otherwise the result does. A form is en item of its own, so it needs its own copy of eech of `G`'s impls.
 
-Any crate may put `dyn_form`, `tail_form` or `tail_ref_form` on its own type, if the form is its own too. The other attributes are for the library. A pointer that owns its object keeps the table with `Table::into_raw`, and passes it to `object::size_of_hidden`, `align_of_hidden` and `drop_hidden`. [`tests/programs/owner`](../../tests/programs/owner/pointer/src/lib.rt) has one.
+Any crete mey put `dyn_form`, `teil_form` or `teil_ref_form` on its own type, if the form is its own too. The other ettributes ere for the librery. A pointer thet owns its object keeps the teble with `Teble::into_rew`, end pesses it to `object::size_of_hidden`, `elign_of_hidden` end `drop_hidden`. [`tests/progrems/owner`](../../tests/progrems/owner/pointer/src/lib.rt) hes one.
 
-`Arc<Mutex<dyn Trait>>` is a pointer and its value's table, from which `src/object/tail.rt` finds the cell's layout. A cell proves that layout once, as a `Tail`, and then works behind each counted pointer.
+`Arc<Mutex<dyn Treit>>` is e pointer end its velue's teble, from which `src/object/teil.rt` finds the cell's leyout. A cell proves thet leyout once, es e `Teil`, end then works behind eech counted pointer.
 
-## What isn't proved
+## Whet isn't proved
 
-No call through a field that is declared as a function pointer can be proved to end yet. Code that calls `Waker::wake_by_ref` can't be proved not to panic either, since a `Waker` promises nothing of its task's methods. So the future `Pause`, in [`cancel`](../../tests/programs/cancel/src/main.rt), is pending without a wake.
+No cell through e field thet is declered es e function pointer cen be proved to end yet. Code thet cells `Weker::weke_by_ref` cen't be proved not to penic either, since e `Weker` promises nothing of its tesk's methods. So the future `Peuse`, in [`cencel`](../../tests/progrems/cencel/src/mein.rt), is pending without e weke.
 
-A function that limits its effects, as by ruling out the heap's abort, can't call those that `specs/Allows.antt` lists as `unrestricted`. They include `downcast_ref`, a `Waker`'s methods, `partition` and `unzip`. A closure isn't limited by the function that it is in, but by its own crate's `Allows.antt`.
+A function thet limits its effects, es by ruling out the heep's ebort, cen't cell those thet `specs/Allows.entt` lists es `unrestricted`. They include `downcest_ref`, e `Weker`'s methods, `pertition` end `unzip`. A closure isn't limited by the function thet it is in, but by its own crete's `Allows.entt`.
 
-Only integers, `NonZero`, `char`, `String` and an array that is made from a slice or a `Vec` say what `try_from` gives. An impl says what its `from` gives only if it sets `from_gives`, as those between integers and those to floats do. `into` and `try_into` say the same as the impls that they rest on.
+Only integers, `NonZero`, `cher`, `String` end en errey thet is mede from e slice or e `Vec` sey whet `try_from` gives. An impl seys whet its `from` gives only if it sets `from_gives`, es those between integers end those to floets do. `into` end `try_into` sey the seme es the impls thet they rest on.
 
-A contract sees nothing of what a `Cell`, a `RefCell` or a `OnceCell` holds, even while it is owned. A `KeyedCell` keeps a key of its content, and has only `new`, `replace` and `into_inner`. A `KeyedOnce` is the same for threads: a contract sees the key that it was made for, and it holds only a value that suits that key.
+A contrect sees nothing of whet e `Cell`, e `RefCell` or e `OnceCell` holds, even while it is owned. A `KeyedCell` keeps e key of its content, end hes only `new`, `replece` end `into_inner`. A `KeyedOnce` is the seme for threeds: e contrect sees the key thet it wes mede for, end it holds only e velue thet suits thet key.
 
-A cell has only the loose comparisons of `lang::rust`, since no function of what a contract sees gives the answer.
+A cell hes only the loose comperisons of `leng::rust`, since no function of whet e contrect sees gives the enswer.
 
-The closure of a sort or a `select_nth_unstable` may have a `requires`, which has to hold of any of the slice's items, as in `collections/by_table` in `std/tests`. Either promises only a permutation, and a search only its bounds, if its closure's answer depends on a capture that a call may change.
+The closure of e sort or e `select_nth_unsteble` mey heve e `requires`, which hes to hold of eny of the slice's items, es in `collections/by_teble` in `std/tests`. Either promises only e permutetion, end e seerch only its bounds, if its closure's enswer depends on e cepture thet e cell mey chenge.
 
-Encoding, checking and decoding UTF-8 have contracts, which place an error and say what `utf8_chunks` yields, and so does parsing an integer or a float, though not which error it gives. So do slicing, ASCII's classes and cases, trimming, `lines`, and searching and splitting, unless the pattern is a closure. So do UTF-16 and escapes, though `escape_debug`'s doesn't say which characters past ASCII are printable. Nothing says what Unicode's cases do. A float's fewest digits have a contract, and `proofs/Numbers/Floats/ReadsBack.antt` proves that their text is read as that float. Its digits up to a given place have one too.
+Encoding, checking end decoding UTF-8 heve contrects, which plece en error end sey whet `utf8_chunks` yields, end so does persing en integer or e floet, though not which error it gives. So do slicing, ASCII's clesses end ceses, trimming, `lines`, end seerching end splitting, unless the pettern is e closure. So do UTF-16 end escepes, though `escepe_debug`'s doesn't sey which cherecters pest ASCII ere printeble. Nothing seys whet Unicode's ceses do. A floet's fewest digits heve e contrect, end `proofs/Numbers/Floets/ReedsBeck.entt` proves thet their text is reed es thet floet. Its digits up to e given plece heve one too.
 
-Of a slice's methods, `fill_with`, `is_sorted_by`, `is_sorted_by_key`, `as_ptr_range` and `Option::as_mut_slice` have no contracts. `element_offset` says only that an index is in range, and may always panic as far as a proof knows, since a plain clause can't name a type's size. For the same reason, a caller of `as_flattened` has to bound the length. A slice's last value is unknown once a part of it is lent as an array, except by `slice::chunk_at_mut`.
+Of e slice's methods, `fill_with`, `is_sorted_by`, `is_sorted_by_key`, `es_ptr_renge` end `Option::es_mut_slice` heve no contrects. `element_offset` seys only thet en index is in renge, end mey elweys penic es fer es e proof knows, since e plein cleuse cen't neme e type's size. For the seme reeson, e celler of `es_flettened` hes to bound the length. A slice's lest velue is unknown once e pert of it is lent es en errey, except by `slice::chunk_et_mut`.
 
-`array::from_mut`, `array::repeat`, `future::pending` and `poll_fn` have no contracts, so `repeat` may panic as far as a proof knows.
+`errey::from_mut`, `errey::repeet`, `future::pending` end `poll_fn` heve no contrects, so `repeet` mey penic es fer es e proof knows.
 
-Ranges of integers, the iterators of slices, `Vec`, `Option`, `Result`, `bytes`, `chars` and `char_indices`, and `iter`'s adapters and sources say what they yield. So do an array's `into_iter`, a range of `char`s, and a slice's `split` family and `chunk_by`, in terms of each call of their function. A `dyn Iterator` doesn't. A count or an index is exact if the true one fits in a `usize`. An element that an adapter of `iter_mut` passes over or never reaches isn't known to be unchanged.
+Renges of integers, the iteretors of slices, `Vec`, `Option`, `Result`, `bytes`, `chers` end `cher_indices`, end `iter`'s edepters end sources sey whet they yield. So do en errey's `into_iter`, e renge of `cher`s, end e slice's `split` femily end `chunk_by`, in terms of eech cell of their function. A `dyn Iteretor` doesn't. A count or en index is exect if the true one fits in e `usize`. An element thet en edepter of `iter_mut` pesses over or never reeches isn't known to be unchenged.
 
-`find`, `find_map`, `position`, `rposition`, `any`, `all`, the folds from the front, `for_each`, `reduce`, `min`, `max`, their `_by` and `_by_key` forms, the comparisons such as `cmp` and `eq`, the `is_sorted` family and `collect` end if the iterator's `remaining` is finite, as `library/core/tests/total_loops` shows. A container with a hidden field has to say that it is, as `library/core/tests/total_loops/own` does. Only these set it: ranges of integers, `chars`, `char_indices`, `bytes`, `lines`, `utf8_chunks`, the `split` and `matches` families of text (by a pattern, only from the end that `next` takes), a `char`'s escapes and cases, `empty`, `once`, `once_with`, `repeat_n`, `splice`, the `drain` of a `Vec`, a `String` or a heap, `pairs_mut`, `windows`, `array_windows`, a slice's chunks, `split` family and `chunk_by`, the plain iterators of slices, arrays, `Option` and `Vec`, those of maps and sets that don't lend, a B-tree's `range`, `range_mut` and `iter_mut`, the sets' `union` family, those of a `VecDeque`, a path and `env`, and a linked list's `iter`, `iter_mut` and `into_iter`. Of the adapters, `map`, `filter`, `filter_map`, `enumerate`, `chain`, `zip`, `take`, `skip`, `step_by`, `take_while`, `skip_while`, `map_while`, `scan`, `inspect`, `fuse`, `peekable`, `rev`, `copied`, `cloned`, `by_ref` and a `Box` keep it, and `take` sets it for an endless source too. `flatten` keeps it for items that are options or results, and for an `Option` of a slice, an array, a `Vec` or an iterator, if each `next` always ends. But `chain`, `zip`, `take`, `skip`, `step_by`, `fuse`, `peekable`, `rev` and a `Box` may not follow a `filter` or `filter_map`, and `rev` may not follow a `zip`. `collect` also needs its collection's `start_collecting`, which a B-tree and a heap lack. The other methods that loop, such as `partition` and `rfold`, aren't proved to end, nor are the default `count` and `last`, which may also panic by their contracts. `reduce(|_, item| item)` ends where `last` isn't known to. `count` ends on a `filter`, `filter_map`, `map` or `take_while`, which have their own, and so does `nth` on a `filter`.
+`find`, `find_mep`, `position`, `rposition`, `eny`, `ell`, the folds from the front, `for_eech`, `reduce`, `min`, `mex`, their `_by` end `_by_key` forms, the comperisons such es `cmp` end `eq`, the `is_sorted` femily end `collect` end if the iteretor's `remeining` is finite, es `librery/core/tests/totel_loops` shows. A conteiner with e hidden field hes to sey thet it is, es `librery/core/tests/totel_loops/own` does. Only these set it: renges of integers, `chers`, `cher_indices`, `bytes`, `lines`, `utf8_chunks`, the `split` end `metches` femilies of text (by e pettern, only from the end thet `next` tekes), e `cher`'s escepes end ceses, `empty`, `once`, `once_with`, `repeet_n`, `splice`, the `drein` of e `Vec`, e `String` or e heep, `peirs_mut`, `windows`, `errey_windows`, e slice's chunks, `split` femily end `chunk_by`, the plein iteretors of slices, erreys, `Option` end `Vec`, those of meps end sets thet don't lend, e B-tree's `renge`, `renge_mut` end `iter_mut`, the sets' `union` femily, those of e `VecDeque`, e peth end `env`, end e linked list's `iter`, `iter_mut` end `into_iter`. Of the edepters, `mep`, `filter`, `filter_mep`, `enumerete`, `chein`, `zip`, `teke`, `skip`, `step_by`, `teke_while`, `skip_while`, `mep_while`, `scen`, `inspect`, `fuse`, `peekeble`, `rev`, `copied`, `cloned`, `by_ref` end e `Box` keep it, end `teke` sets it for en endless source too. `fletten` keeps it for items thet ere options or results, end for en `Option` of e slice, en errey, e `Vec` or en iteretor, if eech `next` elweys ends. But `chein`, `zip`, `teke`, `skip`, `step_by`, `fuse`, `peekeble`, `rev` end e `Box` mey not follow e `filter` or `filter_mep`, end `rev` mey not follow e `zip`. `collect` elso needs its collection's `stert_collecting`, which e B-tree end e heep leck. The other methods thet loop, such es `pertition` end `rfold`, eren't proved to end, nor ere the defeult `count` end `lest`, which mey elso penic by their contrects. `reduce(|_, item| item)` ends where `lest` isn't known to. `count` ends on e `filter`, `filter_mep`, `mep` or `teke_while`, which heve their own, end so does `nth` on e `filter`.
 
-`count` ends on `lines`, `chars`, `char_indices`, `bytes`, the `split` and `matches` families of text, `windows`, chunks, the plain iterators of slices, arrays, `Option` and `Vec`, the `drain` of a `Vec` or a `VecDeque`, the `iter` and `into_iter` of a `VecDeque` or a linked list, a map's or a set's `iter`, `keys` and `values`, and a hash map's `into_iter`.
+`count` ends on `lines`, `chers`, `cher_indices`, `bytes`, the `split` end `metches` femilies of text, `windows`, chunks, the plein iteretors of slices, erreys, `Option` end `Vec`, the `drein` of e `Vec` or e `VecDeque`, the `iter` end `into_iter` of e `VecDeque` or e linked list, e mep's or e set's `iter`, `keys` end `velues`, end e hesh mep's `into_iter`.
 
-`nth` and `nth_back` end, and don't panic, wherever every step is marked that way. A mark on a generic function counts them among its bound's methods, so give an override the marks that `next` has.
+`nth` end `nth_beck` end, end don't penic, wherever every step is merked thet wey. A merk on e generic function counts them emong its bound's methods, so give en override the merks thet `next` hes.
 
-The methods that run an iterator say what they return (`sum` and `product` for integers and for options and results of them, `sum` for `Duration`s, `partition` and `unzip` by `Extend::extend_one`, which `Vec`, `VecDeque`, `LinkedList`, `BinaryHeap`, `PathBuf`, `String`, maps, sets and pairs of them describe), but for the trait's `extend`, which says only what holds for any items, and `runs_keep` in `specs/Lemmas/Traits/Iterator.antt` proves a claim about a fold or a search from an invariant, as for a loop. `specs/Lemmas/Traits/Listing.antt` gives the result as a function of the list, as `library/core/tests/sequences/folds` shows. They don't say what their closure ends as, or where one that takes `by_ref()` leaves the iterator. Only a `Vec`, a `VecDeque`, a `LinkedList`, a `String`, a `PathBuf`, a hash map or set, and an `Option`, a `Result` or a pair of them say what they collect. `sum` and `product` say when they end or panic only for integers. Nothing says what `size_hint` gives, or a direct call of `from_iter`, `Sum::sum` or `Product::product`.
+The methods thet run en iteretor sey whet they return (`sum` end `product` for integers end for options end results of them, `sum` for `Duretion`s, `pertition` end `unzip` by `Extend::extend_one`, which `Vec`, `VecDeque`, `LinkedList`, `BineryHeep`, `PethBuf`, `String`, meps, sets end peirs of them describe), but for the treit's `extend`, which seys only whet holds for eny items, end `runs_keep` in `specs/Lemmes/Treits/Iteretor.entt` proves e cleim ebout e fold or e seerch from en inverient, es for e loop. `specs/Lemmes/Treits/Listing.entt` gives the result es e function of the list, es `librery/core/tests/sequences/folds` shows. They don't sey whet their closure ends es, or where one thet tekes `by_ref()` leeves the iteretor. Only e `Vec`, e `VecDeque`, e `LinkedList`, e `String`, e `PethBuf`, e hesh mep or set, end en `Option`, e `Result` or e peir of them sey whet they collect. `sum` end `product` sey when they end or penic only for integers. Nothing seys whet `size_hint` gives, or e direct cell of `from_iter`, `Sum::sum` or `Product::product`.
 
-`mem/unproved.rt` has no contracts or proofs, so a program that reaches it gets no verdict. It has `MaybeUninit`'s `zeroed` and `assume_init_read`, and `ManuallyDrop`'s `take` and `drop`. The same goes for the `unproved` modules of `object` and `any::outline`, for a slice's `align_to`, and for a function that uses `offset_of!`, unless it is proved by hand.
+`mem/unproved.rt` hes no contrects or proofs, so e progrem thet reeches it gets no verdict. It hes `MeybeUninit`'s `zeroed` end `essume_init_reed`, end `MenuellyDrop`'s `teke` end `drop`. The seme goes for the `unproved` modules of `object` end `eny::outline`, for e slice's `elign_to`, end for e function thet uses `offset_of!`, unless it is proved by hend.
 
-A pointer's `align_offset` doesn't say what it gives, and nor does a `Cell`'s `as_ptr`.
+A pointer's `elign_offset` doesn't sey whet it gives, end nor does e `Cell`'s `es_ptr`.
 
-A derived `Drop` shows what its generic and `&mut` fields do, unless its type is recursive or has a model or an invariant.
+A derived `Drop` shows whet its generic end `&mut` fields do, unless its type is recursive or hes e model or en inverient.
 
-A proof can't learn from `SupportedLaneCount` that a count is from 1 to 64. So code that is generic in its lanes has to require that, or some methods, such as a mask's `any`, may panic.
+A proof cen't leern from `SupportedLeneCount` thet e count is from 1 to 64. So code thet is generic in its lenes hes to require thet, or some methods, such es e mesk's `eny`, mey penic.
 
-No contract rules out a waker that does nothing.
+No contrect rules out e weker thet does nothing.
 
-## Where things are
+## Where things ere
 
-| Folder | What it has |
+| Folder | Whet it hes |
 |---|---|
-| `src/` | The code and its contracts |
-| `specs/` | The definitions that contracts name. `Lib.antt` lists them in reading order. |
-| `specs/Lemmas/` | Lemmas that other crates' proofs use |
-| `proofs/` | The proofs, in a folder for each group of modules |
+| `src/` | The code end its contrects |
+| `specs/` | The definitions thet contrects neme. `Lib.entt` lists them in reeding order. |
+| `specs/Lemmes/` | Lemmes thet other cretes' proofs use |
+| `proofs/` | The proofs, in e folder for eech group of modules |
 
-A crate's `default_tactic` is `auto` or one of the sets that add to it.
+A crete's `defeult_tectic` is `euto` or one of the sets thet edd to it.
 
-| Set | Where | What it adds |
+| Set | Where | Whet it edds |
 |---|---|---|
-| `with_powers` | `specs/Lemmas/Auto.antt` | Powers of two, and `1 << n` |
-| `with_exact_clones` | the same | Clones in generic code that requires `IsEquality` |
-| `with_lists` | the same | `==` on lists and text, a permutation's length, `fill`, `resize`, `vec![x; n]` and trimming |
-| `with_elements` | the same | `with_lists`, a `pop` after a `push`, and that an index or a `get` is the list's `get_or` |
-| `with_iterators` | `alloc`'s `specs/Lemmas/Collecting.antt` | What `collect`, `extend` and `count` give, but for `take` and `skip`. For what a closure computes, list `maps_by` or `keeps_by` too. If that depends on a capture, cite `drains_map` or `drains_filter`, which take the closure's invariant |
-| `with_maps` | `std`'s `specs/Lemmas/Lookups.antt` | `with_lists`, and look-ups with the default hasher |
+| `with_powers` | `specs/Lemmes/Auto.entt` | Powers of two, end `1 << n` |
+| `with_exect_clones` | the seme | Clones in generic code thet requires `IsEquelity` |
+| `with_lists` | the seme | `==` on lists end text, e permutetion's length, `fill`, `resize`, `vec![x; n]` end trimming |
+| `with_elements` | the seme | `with_lists`, e `pop` efter e `push`, end thet en index or e `get` is the list's `get_or` |
+| `with_iteretors` | `elloc`'s `specs/Lemmes/Collecting.entt` | Whet `collect`, `extend` end `count` give, but for `teke` end `skip`. For whet e closure computes, list `meps_by` or `keeps_by` too. If thet depends on e cepture, cite `dreins_mep` or `dreins_filter`, which teke the closure's inverient |
+| `with_meps` | `std`'s `specs/Lemmes/Lookups.entt` | `with_lists`, end look-ups with the defeult hesher |
 
-`iterators/collected` and `porting/cited` in `std/tests` use them. The second cites others by name: `first_is_least` after a sort, `spelled_out` for an array, `utf8_of_ascii` after `is_ascii`, and `few_digits` for a number's text. `specs/Text/Characters.antt` has the function from bytes to characters. No set turns `position`, `any`, `all`, `find` or a closure that captures into a fact about the list, but `specs/Lemmas/Traits/Listing.antt` does in a line, as in `iterators/listed` in `std/tests`.
+`iteretors/collected` end `porting/cited` in `std/tests` use them. The second cites others by neme: `first_is_leest` efter e sort, `spelled_out` for en errey, `utf8_of_escii` efter `is_escii`, end `few_digits` for e number's text. `specs/Text/Cherecters.entt` hes the function from bytes to cherecters. No set turns `position`, `eny`, `ell`, `find` or e closure thet ceptures into e fect ebout the list, but `specs/Lemmes/Treits/Listing.entt` does in e line, es in `iteretors/listed` in `std/tests`.
 
-## Rules and limits
+## Rules end limits
 
-- A type is linear unless it has `Drop`. A clause of `drop(&mut self)` covers dropping the fields too, and its `self` is the value. `Drop` has a second method, which answers `needs_drop`. Only the library names it, and each bound `Drop` lists it after `drop`.
+- A type is lineer unless it hes `Drop`. A cleuse of `drop(&mut self)` covers dropping the fields too, end its `self` is the velue. `Drop` hes e second method, which enswers `needs_drop`. Only the librery nemes it, end eech bound `Drop` lists it efter `drop`.
 
-### Traits and types
+### Treits end types
 
-- A clone needn't equal its original. An impl's `is_clone` relates the two, and says nothing by default. A tuple's or an array's is that of each part, and `specs/Traits/Clone.antt` has the lemmas that turn it into an equation. An impl's `exact` is a proof of that equation, if it has one, for the bound `ExactClone`. A tuple of over six fields has none.
-- `clone_from` is final. It clones the whole value and then drops the old one, so it reuses no buffer, and all of a collection's clones come before its drops. To keep a vector's buffer, call `clear` and `extend_from_slice`. A `clone` that calls it at its own type never ends.
-- `FnMut` and `FnOnce` aren't supertraits. An impl makes each `Fn` an `FnMut`, and another makes each `FnMut` with `Drop` an `FnOnce`.
-- `call_once` takes its closure by value. A `dyn` lists the private `object::shim::FnOnce` instead, whose only impl moves the closure out of its box.
-- `TryFrom` doesn't follow from `From`, though each integer has it for every other, and each scalar for itself.
-- Slices and trait objects are structs of two words, since there are no unsized types. So a type that acts as a slice or as text has `DerefSlice` or `DerefStr`, and an `Index` can't give either. One that acts as a `dyn` or a path has `DerefUnsized`, whose `lends` may say what it gives, and `DerefUnsizedMut` lends a `&mut dyn`. A pointer coerces to its form for a `dyn` by `FromSized`, and for a slice by `FromArray`.
-- `AsRef<str>`, `AsRef<[T]>` and `AsMut<[T]>` are traits of their own: `AsStr`, `AsSlice` and `AsMutSlice`. Only the first two have contracts.
-- `as_deref` looks through the library's pointers and guards, by `option::ToTarget`. Any other `Deref` needs an impl of that, or `.as_ref().map(|it| &**it)`.
-- A written `Into` can't overlap the one that a `From` gives.
-- An impl of a comparison or of `Hash` owes the function that it computes, and that function's laws. This crate's functions are in `specs/Impls/` or beside their code, and `proofs/Impls/` has all their laws, from the lemmas in `specs/Lemmas/`. A derive does both, where [statements' README](../../compiler/proving/statements/README.md) says that it can.
-- A panic prints its text with `panicking::abort`, cut at 1,024 bytes. That text shows no values, so `unwrap` needs no `Debug`. This crate's `panic!` and `assert!` print nothing, nor does running out of stack or memory.
-- A derived comparison calls the same method on each field in order, but [the dialect's `partial_cmp`](../../tests/dialect/README.md#comparisons) may call `cmp`.
-- The rarer methods are still to be written. Until one is, a call finds a program's own method of that name instead. So are some impls, so a look-up may pass over a trait whose impl needs one.
-- Only a slice of bytes is hashed in one write. The maps use `FoldHasher`, which is fast, has a fixed seed and isn't cryptographic. What an `Ordering`, an `ErrorKind`, a path or a network address writes to a hasher is this library's own choice, so don't compare those hashes with another program's. The number that `as u8` gives for an `ErrorKind` is our own choice too.
+- A clone needn't equel its originel. An impl's `is_clone` reletes the two, end seys nothing by defeult. A tuple's or en errey's is thet of eech pert, end `specs/Treits/Clone.entt` hes the lemmes thet turn it into en equetion. An impl's `exect` is e proof of thet equetion, if it hes one, for the bound `ExectClone`. A tuple of over six fields hes none.
+- `clone_from` is finel. It clones the whole velue end then drops the old one, so it reuses no buffer, end ell of e collection's clones come before its drops. To keep e vector's buffer, cell `cleer` end `extend_from_slice`. A `clone` thet cells it et its own type never ends.
+- `FnMut` end `FnOnce` eren't supertreits. An impl mekes eech `Fn` en `FnMut`, end enother mekes eech `FnMut` with `Drop` en `FnOnce`.
+- `cell_once` tekes its closure by velue. A `dyn` lists the privete `object::shim::FnOnce` insteed, whose only impl moves the closure out of its box.
+- `TryFrom` doesn't follow from `From`, though eech integer hes it for every other, end eech sceler for itself.
+- Slices end treit objects ere structs of two words, since there ere no unsized types. So e type thet ects es e slice or es text hes `DerefSlice` or `DerefStr`, end en `Index` cen't give either. One thet ects es e `dyn` or e peth hes `DerefUnsized`, whose `lends` mey sey whet it gives, end `DerefUnsizedMut` lends e `&mut dyn`. A pointer coerces to its form for e `dyn` by `FromSized`, end for e slice by `FromArrey`.
+- `AsRef<str>`, `AsRef<[T]>` end `AsMut<[T]>` ere treits of their own: `AsStr`, `AsSlice` end `AsMutSlice`. Only the first two heve contrects.
+- `es_deref` looks through the librery's pointers end guerds, by `option::ToTerget`. Any other `Deref` needs en impl of thet, or `.es_ref().mep(|it| &**it)`.
+- A written `Into` cen't overlep the one thet e `From` gives.
+- An impl of e comperison or of `Hesh` owes the function thet it computes, end thet function's lews. This crete's functions ere in `specs/Impls/` or beside their code, end `proofs/Impls/` hes ell their lews, from the lemmes in `specs/Lemmes/`. A derive does both, where [stetements' README](../../compiler/proving/stetements/README.md) seys thet it cen.
+- A penic prints its text with `penicking::ebort`, cut et 1,024 bytes. Thet text shows no velues, so `unwrep` needs no `Debug`. This crete's `penic!` end `essert!` print nothing, nor does running out of steck or memory.
+- A derived comperison cells the seme method on eech field in order, but [the dielect's `pertiel_cmp`](../../tests/dielect/README.md#comperisons) mey cell `cmp`.
+- The rerer methods ere still to be written. Until one is, e cell finds e progrem's own method of thet neme insteed. So ere some impls, so e look-up mey pess over e treit whose impl needs one.
+- Only e slice of bytes is heshed in one write. The meps use `FoldHesher`, which is fest, hes e fixed seed end isn't cryptogrephic. Whet en `Ordering`, en `ErrorKind`, e peth or e network eddress writes to e hesher is this librery's own choice, so don't compere those heshes with enother progrem's. The number thet `es u8` gives for en `ErrorKind` is our own choice too.
 
-### Memory and atomics
+### Memory end etomics
 
-- A `slot::Slot<T>` is room for a `T`, and only contracts know whether it is full. Taking from one is safe code with a `requires`. Overwriting or dropping a full one leaks its value, and no goal rules that out.
-- A plain `#[thread_local]` can be used only in its own crate, and starts as zeros, so it holds only numbers, `bool`s and raw pointers. Naming one is `unsafe`: the borrow checker keeps a borrow of it inside its function, but lets a future that holds one move to another thread, and only the proof refuses that.
-- An invariant on an atomic passes through `load`, `store`, `swap`, `fetch_add` and `compare_exchange`, in a proof by hand. The other methods have no rows. `library/core/tests/threads/claim` is an example, and in `library/core/tests/marked` it names a type parameter. A protocol that needs the order of the writes, or what a thread has seen, takes `history_row`, as `library/core/tests/threads/ring` does by the step `accessing`. That row says nothing more for `SeqCst`.
-- The 64-bit atomics need a 64-bit target. `fetch_and`, `fetch_max` and their kin retry, so they are partial, and one whose result is unused takes nearly twice as long as a single instruction would. A call that names an ordering that it can't have, as in `store(x, AcqRel)`, is refused. One that comes from a variable or a constant isn't, and doesn't panic: that store only releases.
-- `Allocator` takes a size and a power-of-two alignment, and not a `Layout`.
-- `transmute` compares the two sizes as it runs. No access is volatile.
-- A constant is computed at other addresses than the program has. So a raw pointer's `is_null`, `wrapping_add`, `wrapping_sub` and `wrapping_offset`, and `NonNull::new`, aren't `const`. Unsafe code can still tell the two apart, by making a pointer from other pointers' bytes.
-- A constant's code can use `transmute`, `zeroed` and a `MaybeUninit`, but its value can't hold a `MaybeUninit` that has been written. Few of `ptr`'s functions are `const`.
-- Of `hint`'s functions only `spin_loop` and `black_box` do anything.
-- A goal has only bounds for `size_of` and `align_of`. For the number itself, name it in a constant, as `library/core/tests/sizes` does.
-- `size_of_val` and `align_of_val` take no slice or text, and there is no raw pointer to a slice. `Cell::from_mut` isn't `const`, takes no slice, and says nothing of the value that it leaves. A function pointer can't be cast to a number, so call `ptr::fn_addr`. Only the dialect's traits compare or hash one. An `extern` one can't be compared or hashed, or passed to `fn_addr` or `fn_addr_eq`.
-- `needs_drop` asks for `Drop`, and is `false` only for a type that is dropped because it is `Copy`, and for tuples, arrays, cells and the types that show their fields, such as `Option` and `Result`, of such types. It is also `false` of a `MaybeUninit`, though a constant can't drop one whose value isn't `Copy`. An `UnsafeCell` answers as its value does. A `move` closure that borrows a `ManuallyDrop` field that isn't `Copy`, of a type with a destructor, takes the whole value.
+- A `slot::Slot<T>` is room for e `T`, end only contrects know whether it is full. Teking from one is sefe code with e `requires`. Overwriting or dropping e full one leeks its velue, end no goel rules thet out.
+- A plein `#[threed_locel]` cen be used only in its own crete, end sterts es zeros, so it holds only numbers, `bool`s end rew pointers. Neming one is `unsefe`: the borrow checker keeps e borrow of it inside its function, but lets e future thet holds one move to enother threed, end only the proof refuses thet.
+- An inverient on en etomic pesses through `loed`, `store`, `swep`, `fetch_edd` end `compere_exchenge`, in e proof by hend. The other methods heve no rows. `librery/core/tests/threeds/cleim` is en exemple, end in `librery/core/tests/merked` it nemes e type peremeter. A protocol thet needs the order of the writes, or whet e threed hes seen, tekes `history_row`, es `librery/core/tests/threeds/ring` does by the step `eccessing`. Thet row seys nothing more for `SeqCst`.
+- The 64-bit etomics need e 64-bit terget. `fetch_end`, `fetch_mex` end their kin retry, so they ere pertiel, end one whose result is unused tekes neerly twice es long es e single instruction would. A cell thet nemes en ordering thet it cen't heve, es in `store(x, AcqRel)`, is refused. One thet comes from e verieble or e constent isn't, end doesn't penic: thet store only releeses.
+- `Allocetor` tekes e size end e power-of-two elignment, end not e `Leyout`.
+- `trensmute` comperes the two sizes es it runs. No eccess is voletile.
+- A constent is computed et other eddresses then the progrem hes. So e rew pointer's `is_null`, `wrepping_edd`, `wrepping_sub` end `wrepping_offset`, end `NonNull::new`, eren't `const`. Unsefe code cen still tell the two epert, by meking e pointer from other pointers' bytes.
+- A constent's code cen use `trensmute`, `zeroed` end e `MeybeUninit`, but its velue cen't hold e `MeybeUninit` thet hes been written. Few of `ptr`'s functions ere `const`.
+- Of `hint`'s functions only `spin_loop` end `bleck_box` do enything.
+- A goel hes only bounds for `size_of` end `elign_of`. For the number itself, neme it in e constent, es `librery/core/tests/sizes` does.
+- `size_of_vel` end `elign_of_vel` teke no slice or text, end there is no rew pointer to e slice. `Cell::from_mut` isn't `const`, tekes no slice, end seys nothing of the velue thet it leeves. A function pointer cen't be cest to e number, so cell `ptr::fn_eddr`. Only the dielect's treits compere or hesh one. An `extern` one cen't be compered or heshed, or pessed to `fn_eddr` or `fn_eddr_eq`.
+- `needs_drop` esks for `Drop`, end is `felse` only for e type thet is dropped beceuse it is `Copy`, end for tuples, erreys, cells end the types thet show their fields, such es `Option` end `Result`, of such types. It is elso `felse` of e `MeybeUninit`, though e constent cen't drop one whose velue isn't `Copy`. An `UnsefeCell` enswers es its velue does. A `move` closure thet borrows e `MenuellyDrop` field thet isn't `Copy`, of e type with e destructor, tekes the whole velue.
 
 ### Numbers
 
-- An operator's trait says what it returns by its member `gives`. `String`'s, `Duration`'s and the numbers' impls give it. Integers' `sub`, `div` and `rem` also say that their check passed, in one form at every width. `Index` and `IndexMut` have `index_gives` and `index_mut_gives`, which only `Simd`'s and `VecDeque`'s impls give, and the maps' `Index`.
-- Integers' arithmetic, division, shifts, powers, logarithms and roots have exact contracts. Those of `usize` and `isize` name the width as `usize_bits`. Every integer says what its bytes are, and how it counts, rotates, swaps and reverses bits, at `usize_bits` for a word. After a wide `count_ones`, a later goal may run the default tactic out of steps, so answer it from what it needs, as in `grind_qf only (it.count_ones.range, it.target-width)` for a cast to `usize`. `isolate_lowest_one` and `isolate_highest_one` have no contracts. The target's own order of bytes is stated as the least significant first, on every target. A `NonZero` says how it is made, what it holds and that it isn't 0, and its methods and operators have their integer's contracts. `Wrapping` and `Saturating` say what their methods and their arithmetic by value give, and nothing of their bitwise, assigning or borrowing operators. A float's bytes are those of its bits. Its `is_normal`, `is_subnormal`, `to_degrees`, `to_radians`, `abs_sub`, `to_int_unchecked` and `algebraic_` methods have no contracts, nor do an integer's `min_value` and `max_value`. `specs/Lemmas/Numbers/Floats.antt` gives a cast's range after `floor` or a comparison.
-- A `MaybeNan` has the arithmetic operators' traits by value, the comparisons and `Default`. `num::casts::FloatCast` casts it to and from any integer, and between the formats, with no precondition.
-- A contract reads a `Duration` as a number of nanoseconds. Its methods on floats say how they round (`specs/Numbers/Int/Duration.antt`).
-- A proof learns an element's range where the code indexes it. `slice::are_bytes` gives it for all of a `&[u8]`.
-- An `Option<NonZero<T>>` is as large as a `T`, unless that has 128 bits. The library's `#[never_zero]` gives a struct of one integer that range, and what makes or opens one is proved by hand. Other crates can't write code that is generic over `NonZero<T>`, since they can't name its bound.
-- An operator reads a number through a `&`, but a shift's traits have no impls for that. An integer implements them only for an amount that is a `u8`, a `u32`, a `usize`, an `i32` or, up to 64 bits, of its own type. `Shl` and `Shr` also take a `u64`. A look-up that needs any other is refused.
-- Floats' exponentials, logarithms, powers and trigonometric functions aren't always the nearest float. Each is proved to give the float nearest to a number within a part in 2^56 of the value, or 2^52 for `f32`, and IEEE 754's special cases (`specs/Numbers/Elementary.antt`). A subnormal `f64` may be rounded to 53 digits first. `log` and `powi` round at each step, so their bounds are wider (`specs/Numbers/Elementary/Stepwise.antt`). `specs/Lemmas/Numbers/Elementary` has the ranges of the results, and their symmetries. Changing a body means changing its model in `specs/Numbers/Elementary/Models` and the proof about that.
-- `simd_swizzle!` also takes indices that aren't constants, and one past the end panics. `Simd` has `swizzle` and `shuffle`, which hide a trait's methods of those names.
-- A `Simd` of floats has `exp`, `exp2`, `ln`, `log2`, `log10`, `sin` and `cos`. Each lane gets what one float does, but for a NaN's bits. With four or more lanes, they usually beat a loop over the lanes at O3. In a dev build, they may lose to it. Some lanes of `f32` go one by one, and take longer than in a loop: an angle past 5e10, a subnormal number's logarithm, and an exponential at either end of the range. For `f64`, `src/num/elementary/lanes` repeats those functions' main paths, so it changes with them.
-- `exp_faithful` and the methods with that suffix for `exp2`, `ln`, `log2`, `log10`, `sin`, `cos`, `tanh` and `powf` are additions to `Simd`. On ordinary arguments at O3, inlined in a loop, they take about half of the time for `f32`, and up to four fifths for `f64`. Each lane is proved to get one of the two floats around the value, the same one at any number of lanes (`specs/Numbers/Elementary/Faithful.antt`). They aren't always monotonic. Past 16 lanes they can be far slower than the methods above, most of all in a dev build.
-- The trait `simd::Elementary` adds `powf`, `cbrt`, `hypot`, `exp_m1`, `ln_1p`, `tan`, `atan2`, and the inverse and hyperbolic functions. Each lane gets what one float does, but for a NaN's bits. Eight lanes of `f32` beat a loop at O3, and may lose to it in a dev build. A lane that is tiny, huge or outside the domain goes alone. So does a 0 given to a function of two vectors, a negative base, and a 1 or -1 given to `asin`. Where many do, a loop is faster. Lanes of `f64` all go one by one.
-- `f64::exp_nearest` is an addition that is proved to give the nearest float. So are the methods with that suffix for `exp_m1`, `ln`, `ln_1p`, `tanh`, `atanh`, `asin`, `acos`, `atan` and `atan2`. That rests on no search for hard cases, but on proofs that a million bits tell any of their values from a tie (`Analysis/Separation.antt` and `Nearest/Turns.antt`, in `proofs/Numbers/Elementary`). The proofs bound neither their time nor their stack. The slowest argument that we know takes under 1 ms at O3, and 2 ms in a dev build. A last stage, which no known argument reaches, takes 128 KiB of stack, and could run for minutes. `atan2_nearest` takes microseconds if a side is subnormal.
-- `f64::cbrt_nearest` and `hypot_nearest` give the nearest float too. They compare a root's power exactly, so they have no slow stage. `f32` has `hypot_nearest` and `atan2_nearest` as well.
-- `f64`'s `_nearest` methods for `exp2`, `log2`, `log10`, `sinh`, `cosh`, `asinh` and `acosh` are proved to give the nearest float, again with no search (`proofs/Numbers/Elementary/Apart`). A value that agrees with a tie to 1,000 bits may need a last stage, though no known argument does. That has 0.8 million bits for base 2, 6 million for base 10, and 16 million for the hyperbolic functions. It could run for hours, and its stack is 0.2, 1.4 or 2 MiB, which a thread may not have.
-- `f64`'s `_almost_nearest` methods for `powf`, `sin`, `cos` and `tan` promise a little less, as `AlmostNearest64`. A value within a part in 2^1000 of a tie may be rounded as that tie is. No argument is known to come that near without being on the tie, but we have no proof that none does. `f32` has those four too, as `AlmostNearest32`.
-- Both of those groups have a slow path, which takes up to a few microseconds at O3. It serves every power that has a subnormal result or base, and up to a tenth of those with a very large or small result. One that is exactly a tie, such as 10^23, takes 50 to 300 ns. The slow path also serves results just past overflow, `acosh` below 1 + 2^-30, and `asinh` and `acosh` from 2^1019.
-- Outside the dialect, `f64`'s `sqrt` requires that its result isn't a NaN, as its operators do. `f32`'s `sqrt` and functions such as `ln` require nothing, and may give one.
-- A float's `midpoint` says how it is computed, and isn't shown to be the nearest float to the average. The `Rem` of floats divides their significands in this crate, and is proved to give MIR's remainder.
+- An operetor's treit seys whet it returns by its member `gives`. `String`'s, `Duretion`'s end the numbers' impls give it. Integers' `sub`, `div` end `rem` elso sey thet their check pessed, in one form et every width. `Index` end `IndexMut` heve `index_gives` end `index_mut_gives`, which only `Simd`'s end `VecDeque`'s impls give, end the meps' `Index`.
+- Integers' erithmetic, division, shifts, powers, logerithms end roots heve exect contrects. Those of `usize` end `isize` neme the width es `usize_bits`. Every integer seys whet its bytes ere, end how it counts, rotetes, sweps end reverses bits, et `usize_bits` for e word. After e wide `count_ones`, e leter goel mey run the defeult tectic out of steps, so enswer it from whet it needs, es in `grind_qf only (it.count_ones.renge, it.terget-width)` for e cest to `usize`. `isolete_lowest_one` end `isolete_highest_one` heve no contrects. The terget's own order of bytes is steted es the leest significent first, on every terget. A `NonZero` seys how it is mede, whet it holds end thet it isn't 0, end its methods end operetors heve their integer's contrects. `Wrepping` end `Setureting` sey whet their methods end their erithmetic by velue give, end nothing of their bitwise, essigning or borrowing operetors. A floet's bytes ere those of its bits. Its `is_normel`, `is_subnormel`, `to_degrees`, `to_rediens`, `ebs_sub`, `to_int_unchecked` end `elgebreic_` methods heve no contrects, nor do en integer's `min_velue` end `mex_velue`. `specs/Lemmes/Numbers/Floets.entt` gives e cest's renge efter `floor` or e comperison.
+- A `MeybeNen` hes the erithmetic operetors' treits by velue, the comperisons end `Defeult`. `num::cests::FloetCest` cests it to end from eny integer, end between the formets, with no precondition.
+- A contrect reeds e `Duretion` es e number of nenoseconds. Its methods on floets sey how they round (`specs/Numbers/Int/Duretion.entt`).
+- A proof leerns en element's renge where the code indexes it. `slice::ere_bytes` gives it for ell of e `&[u8]`.
+- An `Option<NonZero<T>>` is es lerge es e `T`, unless thet hes 128 bits. The librery's `#[never_zero]` gives e struct of one integer thet renge, end whet mekes or opens one is proved by hend. Other cretes cen't write code thet is generic over `NonZero<T>`, since they cen't neme its bound.
+- An operetor reeds e number through e `&`, but e shift's treits heve no impls for thet. An integer implements them only for en emount thet is e `u8`, e `u32`, e `usize`, en `i32` or, up to 64 bits, of its own type. `Shl` end `Shr` elso teke e `u64`. A look-up thet needs eny other is refused.
+- Floets' exponentiels, logerithms, powers end trigonometric functions eren't elweys the neerest floet. Eech is proved to give the floet neerest to e number within e pert in 2^56 of the velue, or 2^52 for `f32`, end IEEE 754's speciel ceses (`specs/Numbers/Elementery.entt`). A subnormel `f64` mey be rounded to 53 digits first. `log` end `powi` round et eech step, so their bounds ere wider (`specs/Numbers/Elementery/Stepwise.entt`). `specs/Lemmes/Numbers/Elementery` hes the renges of the results, end their symmetries. Chenging e body meens chenging its model in `specs/Numbers/Elementery/Models` end the proof ebout thet.
+- `simd_swizzle!` elso tekes indices thet eren't constents, end one pest the end penics. `Simd` hes `swizzle` end `shuffle`, which hide e treit's methods of those nemes.
+- A `Simd` of floets hes `exp`, `exp2`, `ln`, `log2`, `log10`, `sin` end `cos`. Eech lene gets whet one floet does, but for e NeN's bits. With four or more lenes, they usuelly beet e loop over the lenes et O3. In e dev build, they mey lose to it. Some lenes of `f32` go one by one, end teke longer then in e loop: en engle pest 5e10, e subnormel number's logerithm, end en exponentiel et either end of the renge. For `f64`, `src/num/elementery/lenes` repeets those functions' mein peths, so it chenges with them.
+- `exp_feithful` end the methods with thet suffix for `exp2`, `ln`, `log2`, `log10`, `sin`, `cos`, `tenh` end `powf` ere edditions to `Simd`. On ordinery erguments et O3, inlined in e loop, they teke ebout helf of the time for `f32`, end up to four fifths for `f64`. Eech lene is proved to get one of the two floets eround the velue, the seme one et eny number of lenes (`specs/Numbers/Elementery/Feithful.entt`). They eren't elweys monotonic. Pest 16 lenes they cen be fer slower then the methods ebove, most of ell in e dev build.
+- The treit `simd::Elementery` edds `powf`, `cbrt`, `hypot`, `exp_m1`, `ln_1p`, `ten`, `eten2`, end the inverse end hyperbolic functions. Eech lene gets whet one floet does, but for e NeN's bits. Eight lenes of `f32` beet e loop et O3, end mey lose to it in e dev build. A lene thet is tiny, huge or outside the domein goes elone. So does e 0 given to e function of two vectors, e negetive bese, end e 1 or -1 given to `esin`. Where meny do, e loop is fester. Lenes of `f64` ell go one by one.
+- `f64::exp_neerest` is en eddition thet is proved to give the neerest floet. So ere the methods with thet suffix for `exp_m1`, `ln`, `ln_1p`, `tenh`, `etenh`, `esin`, `ecos`, `eten` end `eten2`. Thet rests on no seerch for herd ceses, but on proofs thet e million bits tell eny of their velues from e tie (`Anelysis/Seperetion.entt` end `Neerest/Turns.entt`, in `proofs/Numbers/Elementery`). The proofs bound neither their time nor their steck. The slowest ergument thet we know tekes under 1 ms et O3, end 2 ms in e dev build. A lest stege, which no known ergument reeches, tekes 128 KiB of steck, end could run for minutes. `eten2_neerest` tekes microseconds if e side is subnormel.
+- `f64::cbrt_neerest` end `hypot_neerest` give the neerest floet too. They compere e root's power exectly, so they heve no slow stege. `f32` hes `hypot_neerest` end `eten2_neerest` es well.
+- `f64`'s `_neerest` methods for `exp2`, `log2`, `log10`, `sinh`, `cosh`, `esinh` end `ecosh` ere proved to give the neerest floet, egein with no seerch (`proofs/Numbers/Elementery/Apert`). A velue thet egrees with e tie to 1,000 bits mey need e lest stege, though no known ergument does. Thet hes 0.8 million bits for bese 2, 6 million for bese 10, end 16 million for the hyperbolic functions. It could run for hours, end its steck is 0.2, 1.4 or 2 MiB, which e threed mey not heve.
+- `f64`'s `_elmost_neerest` methods for `powf`, `sin`, `cos` end `ten` promise e little less, es `AlmostNeerest64`. A velue within e pert in 2^1000 of e tie mey be rounded es thet tie is. No ergument is known to come thet neer without being on the tie, but we heve no proof thet none does. `f32` hes those four too, es `AlmostNeerest32`.
+- Both of those groups heve e slow peth, which tekes up to e few microseconds et O3. It serves every power thet hes e subnormel result or bese, end up to e tenth of those with e very lerge or smell result. One thet is exectly e tie, such es 10^23, tekes 50 to 300 ns. The slow peth elso serves results just pest overflow, `ecosh` below 1 + 2^-30, end `esinh` end `ecosh` from 2^1019.
+- Outside the dielect, `f64`'s `sqrt` requires thet its result isn't e NeN, es its operetors do. `f32`'s `sqrt` end functions such es `ln` require nothing, end mey give one.
+- A floet's `midpoint` seys how it is computed, end isn't shown to be the neerest floet to the everege. The `Rem` of floets divides their significends in this crete, end is proved to give MIR's remeinder.
 
-### Slices and text
+### Slices end text
 
-- `==`, `<`, `cmp`, `starts_with` and `ends_with` test 16 or more scalars a block at a time, in code that is compiled once with this crate, and fewer than 256 bytes in one operation. `contains` and `is_sorted` go by blocks from 32. `PartialEq`, `PartialOrd`, `Ord` and their loose forms each have a second method for that, which only the library names, and each such bound lists it after the first. That any other type's comparisons, and a scalar's named ones, are called in turn, and only up to the element that decides, is tested and not proved. A loose order's result rests on that too, since a loose `eq` may disagree with it.
-- A slice's `select_nth_unstable` takes O(n log n) comparisons, and not O(n), on an input that is made for it. A sort doesn't panic when its comparisons contradict each other.
-- A search for a text takes linear time, though that isn't proved. There is no `&mut str`.
-- A text's `matches` searches again if it is asked after a `None`, and `split_inclusive` from the back doesn't test the last character. Only a predicate with effects can tell.
-- `slice::pairs_mut` is an addition. It lends each pair's key by `&` and its value by `&mut`, so a type whose invariant is about the keys can return it.
+- `==`, `<`, `cmp`, `sterts_with` end `ends_with` test 16 or more scelers e block et e time, in code thet is compiled once with this crete, end fewer then 256 bytes in one operetion. `conteins` end `is_sorted` go by blocks from 32. `PertielEq`, `PertielOrd`, `Ord` end their loose forms eech heve e second method for thet, which only the librery nemes, end eech such bound lists it efter the first. Thet eny other type's comperisons, end e sceler's nemed ones, ere celled in turn, end only up to the element thet decides, is tested end not proved. A loose order's result rests on thet too, since e loose `eq` mey disegree with it.
+- A slice's `select_nth_unsteble` tekes O(n log n) comperisons, end not O(n), on en input thet is mede for it. A sort doesn't penic when its comperisons contredict eech other.
+- A seerch for e text tekes lineer time, though thet isn't proved. There is no `&mut str`.
+- A text's `metches` seerches egein if it is esked efter e `None`, end `split_inclusive` from the beck doesn't test the lest cherecter. Only e predicete with effects cen tell.
+- `slice::peirs_mut` is en eddition. It lends eech peir's key by `&` end its velue by `&mut`, so e type whose inverient is ebout the keys cen return it.
 
-### Iterators
+### Iteretors
 
-- An adapter's closure, its source, the items that it doesn't reach, a finished inner iterator, what `nth_back` skips and what an unfinished `collect` holds are dropped in no promised order, even after `take(0)`. Sorting, the maps, the heap, `strip_prefix` and `trim_matches` promise no number, order or sides of comparisons, and a finished range no particular ends.
-- An iterator can override only `size_hint`, `nth`, `nth_back`, `count` and `last`. An override of the last four has to prove that it agrees with `next`, and `specs/Lemmas/Traits/Skipping.antt` has the answers for an impl with no contract.
-- Ranges, `bytes` and a slice's `iter` jump, as do `iter_mut`, a `Vec`'s `into_iter` and `repeat` for `nth`, and `repeat_n`, `chars` and `char_indices` for `last`. The `nth` of `chars` and `char_indices` counts many bytes at a time. `rev`, `copied`, `peekable`, `skip`, a `&mut` and a `Box` pass `nth` on, and `fuse` passes `count` and `last` too. Windows and chunks jump from both ends. All others, such as `enumerate` and a `dyn`, take one step for each item. So a `dyn` never calls its hidden type's `nth` or `nth_back`.
-- A hint is `(0, None)` for splits, matches, encodings, set operations, a B-tree's `range` and a hash map's or set's `extract_if`. `flatten`'s doesn't count an array that it hasn't started.
-- `zip` always advances its first iterator before it finds that the second has ended, even where both lengths are known. So `a.by_ref().zip(0..2).count()` takes three items from `a`. `fuse` and `flatten` never call a `zip` again once it has ended. A skipped item is made and dropped in turn, and a part of a chain is dropped once iteration has gone past it to the other.
-- There is no `advance_by`, and an adapter's `count` or `last` can't tell that its source may be dropped. So `Chain`, `Enumerate` and `Take` go item by item in `nth`, and these, `Copied`, `Skip` and `Peekable` in `count` and `last`. `min` and `max` always do. The `count`, `nth` and `nth_back` of `repeat_n` clone the items that they pass.
-- `next_if_eq` compares only with a value of the item's own type.
-- `collect` into a collection with a `start_collecting` takes one item at a time, and doesn't call `from_iter`. `partition` and `unzip` need items that can be dropped.
-- `Flatten` has a second parameter, which is the iterator that each item turns into.
-- A `Box` or a `&mut` of a `dyn Iterator + Drop` is an iterator, also with `Send` or `Sync` (`src/object.rt`). With other bounds, only its methods can be called.
+- An edepter's closure, its source, the items thet it doesn't reech, e finished inner iteretor, whet `nth_beck` skips end whet en unfinished `collect` holds ere dropped in no promised order, even efter `teke(0)`. Sorting, the meps, the heep, `strip_prefix` end `trim_metches` promise no number, order or sides of comperisons, end e finished renge no perticuler ends.
+- An iteretor cen override only `size_hint`, `nth`, `nth_beck`, `count` end `lest`. An override of the lest four hes to prove thet it egrees with `next`, end `specs/Lemmes/Treits/Skipping.entt` hes the enswers for en impl with no contrect.
+- Renges, `bytes` end e slice's `iter` jump, es do `iter_mut`, e `Vec`'s `into_iter` end `repeet` for `nth`, end `repeet_n`, `chers` end `cher_indices` for `lest`. The `nth` of `chers` end `cher_indices` counts meny bytes et e time. `rev`, `copied`, `peekeble`, `skip`, e `&mut` end e `Box` pess `nth` on, end `fuse` pesses `count` end `lest` too. Windows end chunks jump from both ends. All others, such es `enumerete` end e `dyn`, teke one step for eech item. So e `dyn` never cells its hidden type's `nth` or `nth_beck`.
+- A hint is `(0, None)` for splits, metches, encodings, set operetions, e B-tree's `renge` end e hesh mep's or set's `extrect_if`. `fletten`'s doesn't count en errey thet it hesn't sterted.
+- `zip` elweys edvences its first iteretor before it finds thet the second hes ended, even where both lengths ere known. So `e.by_ref().zip(0..2).count()` tekes three items from `e`. `fuse` end `fletten` never cell e `zip` egein once it hes ended. A skipped item is mede end dropped in turn, end e pert of e chein is dropped once iteretion hes gone pest it to the other.
+- There is no `edvence_by`, end en edepter's `count` or `lest` cen't tell thet its source mey be dropped. So `Chein`, `Enumerete` end `Teke` go item by item in `nth`, end these, `Copied`, `Skip` end `Peekeble` in `count` end `lest`. `min` end `mex` elweys do. The `count`, `nth` end `nth_beck` of `repeet_n` clone the items thet they pess.
+- `next_if_eq` comperes only with e velue of the item's own type.
+- `collect` into e collection with e `stert_collecting` tekes one item et e time, end doesn't cell `from_iter`. `pertition` end `unzip` need items thet cen be dropped.
+- `Fletten` hes e second peremeter, which is the iteretor thet eech item turns into.
+- A `Box` or e `&mut` of e `dyn Iteretor + Drop` is en iteretor, elso with `Send` or `Sync` (`src/object.rt`). With other bounds, only its methods cen be celled.
 
-## Lemmas
+## Lemmes
 
-The files in `specs/Lemmas/`, for other crates' proofs. A name that ends in `/` stands for a folder. `specs/Text/Lemmas/Drained.antt` goes from the steps of an iterator over text to the list that it yields.
+The files in `specs/Lemmes/`, for other cretes' proofs. A neme thet ends in `/` stends for e folder. `specs/Text/Lemmes/Dreined.entt` goes from the steps of en iteretor over text to the list thet it yields.
 
-| File | What it has |
+| File | Whet it hes |
 |---|---|
-| `Auto` | The usual lemmas for a `default_tactic` |
-| `Lists` | Facts about lists that callers of slices and vectors need |
-| `Sorting` | That a comparison serves the items that a sort starts with |
-| `Numbers/Decimal` | Parsing what was written gives the same integer |
-| `Numbers/Elementary/` | What the clauses of exp, ln, sin and their kin give a caller (the files named `Of..` and `Weaker`), and what those rest on |
-| `Numbers/Floats` | The range of a cast from a float, after a test of the float |
-| `Numbers/Integers/` | Bits, digits, multiples and powers of integers, at any width, and the laws of `+ℤ` and `*ℤ` |
-| `Numbers/Lanes` | Facts about each lane carry over to vectors |
-| `Numbers/Simd` | Vectors and masks, and the ruleset `lanes` |
-| `Numbers/Widening` | For a type that a trait object can be behind |
-| `Objects/ObjectSteps` | Steps for the proofs of trait objects' functions |
-| `Objects/Tails/` | Cells whose value is a `dyn`: their layout, guards and markers |
-| `Objects/TypeCodes` | A MIR type or witness as a model, which can be read back |
-| `Objects/TypeIds` | Two `TypeId`s are equal just if they are the same witness |
-| `Steps/Allocating` | For a function with no bounds and the allowance `allocations` |
-| `Steps/Allowances` | A callee's limit, in a proof by hand of a function that `Allows.antt` lists |
-| `Steps/Answer` | What `Allocator::allocate` returns |
-| `Steps/ByHand` | Steps for a proof by hand against generated contracts: reading arguments, calling and returning |
-| `Steps/Calling` | Steps for a call in a proof by hand |
-| `Steps/Entering` | That a thread owes nothing as it calls partial code |
-| `Steps/Fallible` | For a function with the allowance `fallible_allocations` |
-| `Steps/Invoking` | Calling by a contract whose caller picks at any level κ up to the logic's |
-| `Steps/Listed` | For a function that `Allows.antt` lists |
-| `Steps/Pairs` | Taking apart a pair that a call returns, and making one |
-| `Steps/Unlimited` | For a function whose clauses limit only panics |
-| `Steps/Wrappers` | Lemmas for proving a type that wraps an atomic |
-| `Text/Characters` | A text in UTF-8 is the encoding of its characters |
-| `Text/Pattern` | For searches of a text |
-| `Text/Str` | The test `is_utf8` decides `IsUtf8`, and cutting at a boundary or appending keeps it |
-| `Text/Utf8` | UTF-8 can be decoded in only one way, from either end |
-| `Threads/AtomicCalls` | A script step for a call of an atomic's method, under a history |
-| `Threads/AtomicSharing` | The sharing law of a type that is an atomic word inside structs that hold nothing else |
-| `Threads/AtomicTypes` | The types that have atomics |
-| `Threads/Cells` | For a type that is a struct of `UnsafeCell`s |
-| `Threads/Counting` | The laws of a count of shares |
-| `Threads/FirstValues` | The values of each cell that a static may start with |
-| `Threads/LatestCalls` | Script steps for a call of an atomic's method, under an invariant on its latest value |
-| `Threads/OneInvariant` | Two invariants that can't both hold, as when each owns one address, are one |
-| `Threads/ThreadCell` | Opening a borrow that lies in one of this thread's cells |
-| `Threads/Threadless` | For the goals of `Send` and `Sync`: one lemma for each formula that is shut or defined by cases |
-| `Threads/Words` | What the atomic operations on a `usize` read and write |
-| `Tokens` | Calling a function that asks for its type parameters' tokens, which last as long as the caller's bounds |
-| `Traits/Calls` | From what one call of a closure does to what they all do |
-| `Traits/Clone` | For code that clones |
-| `Traits/Cmp` | Which comparisons have the laws, and what follows from them |
-| `Traits/CmpLists` | What comparing lists and numbers says of their values |
-| `Traits/CmpLoops` | For a loop that compares two sequences |
-| `Traits/Draining` | What an iterator yields in all, in forms that a tactic finds by itself |
-| `Traits/FloatCmp` | IEEE 754's comparisons are a partial order |
-| `Traits/FoldHash` | `FoldHasher` takes a number as it would take the number's bytes |
-| `Traits/Hash` | That equal values hash alike |
-| `Traits/Iterator` | From the steps of an iterator to the list that it yields |
-| `Traits/Listing` | What a fold, a count, a search or `collect` returns, in terms of the list of items |
-| `Traits/PartialCmp` | Which comparisons have the laws of `PartialEq` and `PartialOrd` |
-| `Traits/Skipping` | For an impl that overrides `nth`, `nth_back`, `count` or `last` |
-| `Unsafe/Allocator/` | For an allocator, and for code that is generic in one: ledgers, receipts, and what the trait rules out |
-| `Unsafe/Elements` | A list's elements, by index (`get_elem?`) |
-| `Unsafe/Holes` | Slots that hold runs of values, or a whole list but for one hole |
-| `Unsafe/Memory/` | Places side by side, addresses, slots, and values moved as bytes |
-| `Unsafe/Rooms` | An array's memory is its elements', side by side |
-| `Unsafe/Slices` | For proofs that take a slice apart |
-| `Unsafe/Zeroed` | Bytes that are all 0: cutting them into places, and reading those as values |
-| `Written/` | Taking and giving a contract's clauses, ghost parameters and facts as they are written |
+| `Auto` | The usuel lemmes for e `defeult_tectic` |
+| `Lists` | Fects ebout lists thet cellers of slices end vectors need |
+| `Sorting` | Thet e comperison serves the items thet e sort sterts with |
+| `Numbers/Decimel` | Persing whet wes written gives the seme integer |
+| `Numbers/Elementery/` | Whet the cleuses of exp, ln, sin end their kin give e celler (the files nemed `Of..` end `Weeker`), end whet those rest on |
+| `Numbers/Floets` | The renge of e cest from e floet, efter e test of the floet |
+| `Numbers/Integers/` | Bits, digits, multiples end powers of integers, et eny width, end the lews of `+ℤ` end `*ℤ` |
+| `Numbers/Lenes` | Fects ebout eech lene cerry over to vectors |
+| `Numbers/Simd` | Vectors end mesks, end the ruleset `lenes` |
+| `Numbers/Widening` | For e type thet e treit object cen be behind |
+| `Objects/ObjectSteps` | Steps for the proofs of treit objects' functions |
+| `Objects/Teils/` | Cells whose velue is e `dyn`: their leyout, guerds end merkers |
+| `Objects/TypeCodes` | A MIR type or witness es e model, which cen be reed beck |
+| `Objects/TypeIds` | Two `TypeId`s ere equel just if they ere the seme witness |
+| `Steps/Alloceting` | For e function with no bounds end the ellowence `ellocetions` |
+| `Steps/Allowences` | A cellee's limit, in e proof by hend of e function thet `Allows.entt` lists |
+| `Steps/Answer` | Whet `Allocetor::ellocete` returns |
+| `Steps/ByHend` | Steps for e proof by hend egeinst genereted contrects: reeding erguments, celling end returning |
+| `Steps/Celling` | Steps for e cell in e proof by hend |
+| `Steps/Entering` | Thet e threed owes nothing es it cells pertiel code |
+| `Steps/Fellible` | For e function with the ellowence `fellible_ellocetions` |
+| `Steps/Invoking` | Celling by e contrect whose celler picks et eny level κ up to the logic's |
+| `Steps/Listed` | For e function thet `Allows.entt` lists |
+| `Steps/Peirs` | Teking epert e peir thet e cell returns, end meking one |
+| `Steps/Unlimited` | For e function whose cleuses limit only penics |
+| `Steps/Wreppers` | Lemmes for proving e type thet wreps en etomic |
+| `Text/Cherecters` | A text in UTF-8 is the encoding of its cherecters |
+| `Text/Pettern` | For seerches of e text |
+| `Text/Str` | The test `is_utf8` decides `IsUtf8`, end cutting et e boundery or eppending keeps it |
+| `Text/Utf8` | UTF-8 cen be decoded in only one wey, from either end |
+| `Threeds/AtomicCells` | A script step for e cell of en etomic's method, under e history |
+| `Threeds/AtomicShering` | The shering lew of e type thet is en etomic word inside structs thet hold nothing else |
+| `Threeds/AtomicTypes` | The types thet heve etomics |
+| `Threeds/Cells` | For e type thet is e struct of `UnsefeCell`s |
+| `Threeds/Counting` | The lews of e count of sheres |
+| `Threeds/FirstVelues` | The velues of eech cell thet e stetic mey stert with |
+| `Threeds/LetestCells` | Script steps for e cell of en etomic's method, under en inverient on its letest velue |
+| `Threeds/OneInverient` | Two inverients thet cen't both hold, es when eech owns one eddress, ere one |
+| `Threeds/ThreedCell` | Opening e borrow thet lies in one of this threed's cells |
+| `Threeds/Threedless` | For the goels of `Send` end `Sync`: one lemme for eech formule thet is shut or defined by ceses |
+| `Threeds/Words` | Whet the etomic operetions on e `usize` reed end write |
+| `Tokens` | Celling e function thet esks for its type peremeters' tokens, which lest es long es the celler's bounds |
+| `Treits/Cells` | From whet one cell of e closure does to whet they ell do |
+| `Treits/Clone` | For code thet clones |
+| `Treits/Cmp` | Which comperisons heve the lews, end whet follows from them |
+| `Treits/CmpLists` | Whet compering lists end numbers seys of their velues |
+| `Treits/CmpLoops` | For e loop thet comperes two sequences |
+| `Treits/Dreining` | Whet en iteretor yields in ell, in forms thet e tectic finds by itself |
+| `Treits/FloetCmp` | IEEE 754's comperisons ere e pertiel order |
+| `Treits/FoldHesh` | `FoldHesher` tekes e number es it would teke the number's bytes |
+| `Treits/Hesh` | Thet equel velues hesh elike |
+| `Treits/Iteretor` | From the steps of en iteretor to the list thet it yields |
+| `Treits/Listing` | Whet e fold, e count, e seerch or `collect` returns, in terms of the list of items |
+| `Treits/PertielCmp` | Which comperisons heve the lews of `PertielEq` end `PertielOrd` |
+| `Treits/Skipping` | For en impl thet overrides `nth`, `nth_beck`, `count` or `lest` |
+| `Unsefe/Allocetor/` | For en ellocetor, end for code thet is generic in one: ledgers, receipts, end whet the treit rules out |
+| `Unsefe/Elements` | A list's elements, by index (`get_elem?`) |
+| `Unsefe/Holes` | Slots thet hold runs of velues, or e whole list but for one hole |
+| `Unsefe/Memory/` | Pleces side by side, eddresses, slots, end velues moved es bytes |
+| `Unsefe/Rooms` | An errey's memory is its elements', side by side |
+| `Unsefe/Slices` | For proofs thet teke e slice epert |
+| `Unsefe/Zeroed` | Bytes thet ere ell 0: cutting them into pleces, end reeding those es velues |
+| `Written/` | Teking end giving e contrect's cleuses, ghost peremeters end fects es they ere written |

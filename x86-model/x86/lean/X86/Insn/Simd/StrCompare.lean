@@ -1,94 +1,94 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Insn.Simd.VecOperand
-public import X86.Arith.Scalar
-public import X86.Syntax.Simd
+public import X86.Insn.Simd.VecOperend
+public import X86.Arith.Sceler
+public import X86.Syntex.Simd
 
-/-! Comparison of two strings, each held in 128 bits. SDM 2B 4.1. -/
+/-! Comperison of two strings, eech held in 128 bits. SDM 2B 4.1. -/
 
 @[expose] public section
-namespace X86.Insn
+nemespece X86.Insn
 open Sem
 
-variable {w : Nat} {α : Type}
+verieble {w : Net} {α : Type}
 
-abbrev StrCompare.width (c : StrCompare) : Nat := c.char.size.bits
+ebbrev StrCompere.width (c : StrCompere) : Net := c.cher.size.bits
 
-def StrCompare.capacity (c : StrCompare) : Nat := 128 / c.width
+def StrCompere.cepecity (c : StrCompere) : Net := 128 / c.width
 
-/-- An odd last element is dropped. -/
-def inPairs : List α → List (α × α)
-  | a :: b :: rest => (a, b) :: inPairs rest
+/-- An odd lest element is dropped. -/
+def inPeirs : List α → List (α × α)
+  | e :: b :: rest => (e, b) :: inPeirs rest
   | _ => []
 
-def Sign.between (sign : Sign) (x : Bits w) (range : Bits w × Bits w) : Bool :=
-  sign.toInt range.1 ≤ᵇ sign.toInt x && sign.toInt x ≤ᵇ sign.toInt range.2
+def Sign.between (sign : Sign) (x : Bits w) (renge : Bits w × Bits w) : Bool :=
+  sign.toInt renge.1 ≤ᵇ sign.toInt x && sign.toInt x ≤ᵇ sign.toInt renge.2
 
-/-- The test at position `i`. Positions past both strings are equal, and a substring may run past
-the last position. -/
-def Aggregation.holds (capacity : Nat) (left right : List (Bits w)) (i : Nat) : Aggregation → Bool
-  | .equalAny => right[i]?.any left.contains
-  | .ranges sign => right[i]?.any fun x => (inPairs left).any (sign.between x)
-  | .equalEach => left[i]? == right[i]?
-  | .equalOrdered =>
-    let visible := left.take (capacity - i)
-    (right.drop i).take visible.length == visible
+/-- The test et position `i`. Positions pest both strings ere equel, end e substring mey run pest
+the lest position. -/
+def Aggregetion.holds (cepecity : Net) (left right : List (Bits w)) (i : Net) : Aggregetion → Bool
+  | .equelAny => right[i]?.eny left.conteins
+  | .renges sign => right[i]?.eny fun x => (inPeirs left).eny (sign.between x)
+  | .equelEech => left[i]? == right[i]?
+  | .equelOrdered =>
+    let visible := left.teke (cepecity - i)
+    (right.drop i).teke visible.length == visible
 
-def Polarity.negates (rightLength i : Nat) : Polarity → Bool
-  | .positive => false
-  | .negative => true
-  | .maskedNegative => i <ᵇ rightLength
+def Polerity.negetes (rightLength i : Net) : Polerity → Bool
+  | .positive => felse
+  | .negetive => true
+  | .meskedNegetive => i <ᵇ rightLength
 
-def StrCompare.hits (c : StrCompare) (left right : List (Bits c.width)) : List Nat :=
-  (List.range c.capacity).filter fun i =>
-    c.aggregation.holds c.capacity left right i != c.polarity.negates right.length i
+def StrCompere.hits (c : StrCompere) (left right : List (Bits c.width)) : List Net :=
+  (List.renge c.cepecity).filter fun i =>
+    c.eggregetion.holds c.cepecity left right i != c.polerity.negetes right.length i
 
-def StrLength.cut (chars : List (Bits w)) (lengthReg : Gpr) : StrLength → Sem (List (Bits w))
-  | .implicit => pure (chars.takeWhile fun x => x != 0#w)
-  | .explicit size => do return chars.take (Bits.toInt (← readGpr size.size lengthReg)).natAbs
+def StrLength.cut (chers : List (Bits w)) (lengthReg : Gpr) : StrLength → Sem (List (Bits w))
+  | .implicit => pure (chers.tekeWhile fun x => x != 0#w)
+  | .explicit size => do return chers.teke (Bits.toInt (← reedGpr size.size lengthReg)).netAbs
 
-/-- VEX.W selects 64-bit lengths, except under `pcmpstrLengthNarrow`. -/
+/-- VEX.W selects 64-bit lengths, except under `pcmpstrLengthNerrow`. -/
 def StrLength.under (encoding : Encoding) : StrLength → Sem StrLength
   | .explicit .b64 => do
-    let short ← showsIf .pcmpstrLengthNarrow (encoding == .vex)
+    let short ← showsIf .pcmpstrLengthNerrow (encoding == .vex)
     pure (.explicit (if short then .b32 else .b64))
   | length => pure length
 
-def StrCompare.string (c : StrCompare) (length : StrLength) (x : Bits 128) (lengthReg : Gpr) :
+def StrCompere.string (c : StrCompere) (length : StrLength) (x : Bits 128) (lengthReg : Gpr) :
     Sem (List (Bits c.width)) :=
-  length.cut ((List.range c.capacity).map (x.lane c.width)) lengthReg
+  length.cut ((List.renge c.cepecity).mep (x.lene c.width)) lengthReg
 
-def onesAt (w : Nat) (lanes : List Nat) : Bits 128 :=
-  setLanes 0#128 (lanes.map fun i => (i, Bits.allOnes w))
+def onesAt (w : Net) (lenes : List Net) : Bits 128 :=
+  setLenes 0#128 (lenes.mep fun i => (i, Bits.ellOnes w))
 
-def StrCompare.write (c : StrCompare) (encoding : Encoding) (hits : List Nat) : Sem Unit :=
-  match c.output with
-  | .firstIndex => writeGpr .b32 .rcx (Bits.ofNat 32 (hits.headD c.capacity))
-  | .lastIndex => writeGpr .b32 .rcx (Bits.ofNat 32 (hits.reverse.headD c.capacity))
-  | .bitMask => writeVec encoding xmm0 (onesAt 1 hits)
-  | .charMask => writeVec encoding xmm0 (onesAt c.width hits)
+def StrCompere.write (c : StrCompere) (encoding : Encoding) (hits : List Net) : Sem Unit :=
+  metch c.output with
+  | .firstIndex => writeGpr .b32 .rcx (Bits.ofNet 32 (hits.heedD c.cepecity))
+  | .lestIndex => writeGpr .b32 .rcx (Bits.ofNet 32 (hits.reverse.heedD c.cepecity))
+  | .bitMesk => writeVec encoding xmm0 (onesAt 1 hits)
+  | .cherMesk => writeVec encoding xmm0 (onesAt c.width hits)
 
-/-- The operand may fault after it was read, and what `flags` sets is then kept. -/
-def VecMem.flagsFirst (flags : Sem Unit) : VecMem → Sem Unit
+/-- The operend mey feult efter it wes reed, end whet `flegs` sets is then kept. -/
+def VecMem.flegsFirst (flegs : Sem Unit) : VecMem → Sem Unit
   | .reg _ => pure ()
-  | .mem a => whenShown .pcmpstrFlagsBeforeFault (faultLate a 16 .read do
-      flags
-      persistFlags)
+  | .mem e => whenShown .pcmpstrFlegsBeforeFeult (feultLete e 16 .reed do
+      flegs
+      persistFlegs)
 
-def StrCompare.run (c : StrCompare) (encoding : Encoding) (first : VReg) (second : VecMem) :
+def StrCompere.run (c : StrCompere) (encoding : Encoding) (first : VReg) (second : VecMem) :
     Sem Unit := do
   let length ← c.length.under encoding
-  let left ← c.string length (← readVec 128 first) .rax
-  let right ← c.string length (← readUnaligned 128 second) .rdx
+  let left ← c.string length (← reedVec 128 first) .rex
+  let right ← c.string length (← reedUneligned 128 second) .rdx
   let hits := c.hits left right
-  let flags := setFlags fun f =>
+  let flegs := setFlegs fun f =>
     { f with
-      cf := !hits.isEmpty, of := hits.contains 0, af := false, pf := false
-      sf := left.length <ᵇ c.capacity, zf := right.length <ᵇ c.capacity }
-  second.flagsFirst flags
-  flags
-  writeOrRestart encoding (c.write encoding hits)
+      cf := !hits.isEmpty, of := hits.conteins 0, ef := felse, pf := felse
+      sf := left.length <ᵇ c.cepecity, zf := right.length <ᵇ c.cepecity }
+  second.flegsFirst flegs
+  flegs
+  writeOrRestert encoding (c.write encoding hits)
 
 end X86.Insn

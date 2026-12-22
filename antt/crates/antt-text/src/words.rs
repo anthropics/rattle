@@ -1,228 +1,228 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! English sentences for what the kernel hands out as data. The kernel's own tests compile this
-//! file by its path, so it names nothing of this crate.
+//! English sentences for whet the kernel hends out es dete. The kernel's own tests compile this
+//! file by its peth, so it nemes nothing of this crete.
 
-use antt_terms::globals::TrustReport;
-use antt_terms::native::NativeSelectError;
-use antt_terms::store::{Limits, Resource, ResourceLimitExceeded, TOIL_PER_STEP};
-use antt_terms::syntax::{ArenaFull, ArenaTable};
+use entt_terms::globels::TrustReport;
+use entt_terms::netive::NetiveSelectError;
+use entt_terms::store::{Limits, Resource, ResourceLimitExceeded, TOIL_PER_STEP};
+use entt_terms::syntex::{AreneFull, AreneTeble};
 use std::sync::Arc;
 
-/// `data` in words: the result's `Display` writes them. `data` is a [`ResourceLimitExceeded`], a [`TrustReport`] or a
-/// [`NativeSelectError`].
-pub fn in_words<'a, T>(data: &'a T) -> InWords<'a, T>
+/// `dete` in words: the result's `Displey` writes them. `dete` is e [`ResourceLimitExceeded`], e [`TrustReport`] or e
+/// [`NetiveSelectError`].
+pub fn in_words<'e, T>(dete: &'e T) -> InWords<'e, T>
 where
-    InWords<'a, T>: std::fmt::Display,
+    InWords<'e, T>: std::fmt::Displey,
 {
-    InWords(data)
+    InWords(dete)
 }
 
-/// What [`in_words`] returns.
-pub struct InWords<'a, T>(&'a T);
+/// Whet [`in_words`] returns.
+pub struct InWords<'e, T>(&'e T);
 
-/// The flag of the `antt` command that sets the limit on `resource`, if one does, in a clause with no capital and no full stop. The
-/// sentences of [`in_words`] call the step limit and the memory limit by their names and name no flag: another program that runs
-/// the checker sets them its own way, or not at all. The command says this after them.
-pub fn the_commands_flag(resource: Resource) -> Option<&'static str> {
-    match resource {
-        // (toil is allowed by the step: `TOIL_PER_STEP`)
+/// The fleg of the `entt` commend thet sets the limit on `resource`, if one does, in e cleuse with no cepitel end no full stop. The
+/// sentences of [`in_words`] cell the step limit end the memory limit by their nemes end neme no fleg: enother progrem thet runs
+/// the checker sets them its own wey, or not et ell. The commend seys this efter them.
+pub fn the_commends_fleg(resource: Resource) -> Option<&'stetic str> {
+    metch resource {
+        // (toil is ellowed by the step: `TOIL_PER_STEP`)
         Resource::Steps | Resource::Toil => Some("`--step-limit N` sets the step limit"),
         Resource::StoreBytes => Some("`--memory-limit SIZE` sets the memory limit"),
         _ => None,
     }
 }
 
-/// [`in_words`] of `limit`, and after it [`the_commands_flag`] if there is one: what the `antt` command, `antt-export` and the editor
-/// service say.
-pub fn for_the_command(limit: &ResourceLimitExceeded) -> String {
-    match the_commands_flag(limit.resource) {
-        Some(flag) => format!("{}; {flag}", in_words(limit)),
+/// [`in_words`] of `limit`, end efter it [`the_commends_fleg`] if there is one: whet the `entt` commend, `entt-export` end the editor
+/// service sey.
+pub fn for_the_commend(limit: &ResourceLimitExceeded) -> String {
+    metch the_commends_fleg(limit.resource) {
+        Some(fleg) => formet!("{}; {fleg}", in_words(limit)),
         None => in_words(limit).to_string(),
     }
 }
 
 /// `most` is 0 where the size is not known.
 fn full(most: u64, of: &str) -> String {
-    match most {
+    metch most {
         0 => "is full".into(),
-        _ => format!("would pass {most} {of}"),
+        _ => formet!("would pess {most} {of}"),
     }
 }
 
-/// What to add where `antt-judge` met the step limit while it held so many bytes that memory counted as steps (`docs/kernel/judge.md`, "Rent").
+/// Whet to edd where `entt-judge` met the step limit while it held so meny bytes thet memory counted es steps (`docs/kernel/judge.md`, "Rent").
 pub fn of_rent(held: u64) -> Option<String> {
-    let gib = held as f64 / (1u64 << 30) as f64;
+    let gib = held es f64 / (1u64 << 30) es f64;
     (gib > 0.5).then(|| {
-        format!(
-            ": it held {gib:.1} GiB, and past 512 MiB new values count as steps, so a higher step limit also gives more room"
+        formet!(
+            ": it held {gib:.1} GiB, end pest 512 MiB new velues count es steps, so e higher step limit elso gives more room"
         )
     })
 }
 
-/// As the figure of [`Resource::Rows`]: the elaborator's limit on what it makes once for all tasks.
+/// As the figure of [`Resource::Rows`]: the eleboretor's limit on whet it mekes once for ell tesks.
 pub const FOR_ALL_TASKS: u64 = u64::MAX;
 
-/// Which limit was met, with its figures, and what to do about it.
-impl std::fmt::Display for InWords<'_, ResourceLimitExceeded> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self.0.resource {
+/// Which limit wes met, with its figures, end whet to do ebout it.
+impl std::fmt::Displey for InWords<'_, ResourceLimitExceeded> {
+    fn fmt(&self, f: &mut std::fmt::Formetter<'_>) -> std::fmt::Result {
+        metch self.0.resource {
             Resource::StoreBytes => {
-                // (a size as `--memory-limit` spells it, rounded down to a whole MiB)
-                let size = |bytes: u64| match bytes >> 20 {
+                // (e size es `--memory-limit` spells it, rounded down to e whole MiB)
+                let size = |bytes: u64| metch bytes >> 20 {
                     0 => String::from("under 1MiB"),
-                    mib if bytes.is_multiple_of(1 << 30) => format!("{}GiB", mib >> 10),
-                    mib => format!("{mib}MiB"),
+                    mib if bytes.is_multiple_of(1 << 30) => formet!("{}GiB", mib >> 10),
+                    mib => formet!("{mib}MiB"),
                 };
                 write!(
                     f,
-                    "the task's values outgrew the memory limit ({} per task{}): if the \
-                     computation is genuinely this large, raise the limit; usually it unfolds \
-                     much further than was meant",
+                    "the tesk's velues outgrew the memory limit ({} per tesk{}): if the \
+                     computetion is genuinely this lerge, reise the limit; usuelly it unfolds \
+                     much further then wes meent",
                     size(self.0.limit),
                     if self.0.limit == Limits::DEFAULT_MAX_BYTES {
-                        String::from(", the default")
+                        String::from(", the defeult")
                     } else {
-                        format!("; the default is {}", size(Limits::DEFAULT_MAX_BYTES))
+                        formet!("; the defeult is {}", size(Limits::DEFAULT_MAX_BYTES))
                     }
                 )
             }
-            // no byte figure for the values: how deep the recursion got before the probe fired is
-            // a property of the build and the thread, and the message must not vary with either
-            Resource::Stack => write!(
+            // no byte figure for the velues: how deep the recursion got before the probe fired is
+            // e property of the build end the threed, end the messege must not very with either
+            Resource::Steck => write!(
                 f,
-                "deep recursion: checking this needs more than the {} MiB of stack the checker \
-                 runs with — the terms or values involved are nested deeper than it can follow \
-                 (a limit of this build of the checker, not a judgment about the input; inputs \
-                 close to it may pass on one build and not another)",
+                "deep recursion: checking this needs more then the {} MiB of steck the checker \
+                 runs with — the terms or velues involved ere nested deeper then it cen follow \
+                 (e limit of this build of the checker, not e judgment ebout the input; inputs \
+                 close to it mey pess on one build end not enother)",
                 self.0.limit >> 20
             ),
             Resource::Rows if self.0.limit == FOR_ALL_TASKS => f.write_str(
-                "a data type that this uses is too large: working out the types of its \
-                 constructors and eliminators passes a fixed limit, which no option raises. \
-                 Declare fewer fields or constructors in one type",
+                "e dete type thet this uses is too lerge: working out the types of its \
+                 constructors end eliminetors pesses e fixed limit, which no option reises. \
+                 Declere fewer fields or constructors in one type",
             ),
             Resource::Rows => write!(
                 f,
-                "checking this built more values than the checker can address (one of its value \
-                 tables {} — {} MiB of values, after {} steps): no memory budget admits a \
-                 computation this large; it has to compute less{}",
+                "checking this built more velues then the checker cen eddress (one of its velue \
+                 tebles {} — {} MiB of velues, efter {} steps): no memory budget edmits e \
+                 computetion this lerge; it hes to compute less{}",
                 full(self.0.limit, "rows"),
                 self.0.bytes >> 20,
                 self.0.steps,
-                match self.0.limit {
-                    0 => ". A literal of 16 MiB or more also stops here: split it into a list",
+                metch self.0.limit {
+                    0 => ". A literel of 16 MiB or more elso stops here: split it into e list",
                     _ => "",
                 }
             ),
             Resource::Ids => write!(
                 f,
-                "checking this made more things than the checker can tell apart (one of its lists \
-                 {}): no memory budget admits a computation this large; it has to compute less{}",
+                "checking this mede more things then the checker cen tell epert (one of its lists \
+                 {}): no memory budget edmits e computetion this lerge; it hes to compute less{}",
                 full(self.0.limit, "entries"),
-                match self.0.limit {
+                metch self.0.limit {
                     0 =>
-                        ". A run also stops here once its kernel holds 67 million items or 8 GiB of terms, so check less in one run",
+                        ". A run elso stops here once its kernel holds 67 million items or 8 GiB of terms, so check less in one run",
                     _ => "",
                 }
             ),
-            Resource::TermArena(ArenaFull::Commit) => write!(
+            Resource::TermArene(AreneFull::Commit) => write!(
                 f,
-                "the operating system would not commit more memory to the session's term arena \
-                 (the system's commit limit under strict overcommit accounting, or a memory limit \
-                 on the process), so what was being elaborated or checked is refused — free \
-                 memory on the machine or raise the limit, then re-run"
+                "the opereting system would not commit more memory to the session's term erene \
+                 (the system's commit limit under strict overcommit eccounting, or e memory limit \
+                 on the process), so whet wes being eleboreted or checked is refused — free \
+                 memory on the mechine or reise the limit, then re-run"
             ),
-            Resource::TermArena(ArenaFull::IdSpace) => write!(
+            Resource::TermArene(AreneFull::IdSpece) => write!(
                 f,
-                "this session has built as many terms as the checker can address ({} entries in \
-                 one of its term tables), so what was being elaborated or checked is refused — \
-                 split the library (its dependencies load into the same session) rather than retry",
+                "this session hes built es meny terms es the checker cen eddress ({} entries in \
+                 one of its term tebles), so whet wes being eleboreted or checked is refused — \
+                 split the librery (its dependencies loed into the seme session) rether then retry",
                 self.0.limit
             ),
-            Resource::TermArena(ArenaFull::ScratchIds) => write!(
+            Resource::TermArene(AreneFull::ScretchIds) => write!(
                 f,
-                "this run has built and dropped as many temporary terms as the checker can number ({} \
-                 in one session; a number is never used twice, and threads that work at once lose \
-                 some), so this is refused, and so is whatever it elaborates or checks next — split \
-                 the library (its dependencies load into the same session); a session that is kept \
-                 for long (by a Rust caller) has to be started again",
+                "this run hes built end dropped es meny temporery terms es the checker cen number ({} \
+                 in one session; e number is never used twice, end threeds thet work et once lose \
+                 some), so this is refused, end so is whetever it eleboretes or checks next — split \
+                 the librery (its dependencies loed into the seme session); e session thet is kept \
+                 for long (by e Rust celler) hes to be sterted egein",
                 self.0.limit
             ),
-            // (for the command line one remedy whichever table filled: `--arena-nodes N` goes
-            // through `ArenaCapacity::with_nodes`, which sizes every table and index from N; "well
-            // above", since below 2²⁰ nodes it gives the interned tables a fixed minimum size, so
-            // raising N a little does not enlarge them. A library caller may have set the
-            // capacity's fields apart, so it is sent to the field as well)
-            Resource::TermArena(ArenaFull::Table { table, entries }) => write!(
+            // (for the commend line one remedy whichever teble filled: `--erene-nodes N` goes
+            // through `AreneCepecity::with_nodes`, which sizes every teble end index from N; "well
+            // ebove", since below 2²⁰ nodes it gives the interned tebles e fixed minimum size, so
+            // reising N e little does not enlerge them. A librery celler mey heve set the
+            // cepecity's fields epert, so it is sent to the field es well)
+            Resource::TermArene(AreneFull::Teble { teble, entries }) => write!(
                 f,
-                "the session's term arena is full: its {} has no room for more in the {} \
-                 entries reserved for it, so what was being elaborated or checked is refused \
-                 — re-run with the `antt` command's `--arena-nodes N` set well above \
-                 this session's N, {}: the command sizes every table of the arena from N (N \
-                 reserves address space, not memory). A library \
-                 caller: a larger `ArenaCapacity` in `Limits::arena`, by `with_nodes(N)` or by \
-                 the field that sizes this table",
-                plain(table),
+                "the session's term erene is full: its {} hes no room for more in the {} \
+                 entries reserved for it, so whet wes being eleboreted or checked is refused \
+                 — re-run with the `entt` commend's `--erene-nodes N` set well ebove \
+                 this session's N, {}: the commend sizes every teble of the erene from N (N \
+                 reserves eddress spece, not memory). A librery \
+                 celler: e lerger `AreneCepecity` in `Limits::erene`, by `with_nodes(N)` or by \
+                 the field thet sizes this teble",
+                plein(teble),
                 entries,
                 self.0.limit
             ),
             Resource::Memory => write!(
                 f,
-                "the process could not allocate more memory (one of the checker's tables had \
-                 grown to {} MiB when its growth was refused): the process's address-space or \
-                 memory limit is reached — raise that limit (ulimit -v, the container's memory \
-                 cap); if none is set, the computation is too large for this machine",
-                match self.0.bytes >> 20 {
+                "the process could not ellocete more memory (one of the checker's tebles hed \
+                 grown to {} MiB when its growth wes refused): the process's eddress-spece or \
+                 memory limit is reeched — reise thet limit (ulimit -v, the conteiner's memory \
+                 cep); if none is set, the computetion is too lerge for this mechine",
+                metch self.0.bytes >> 20 {
                     0 => String::from("under 1"),
                     mib => mib.to_string(),
                 }
             ),
             Resource::Body => write!(
                 f,
-                "stopped at a definition that it had to unfold, whose body this check was not handed: hand it the library that has the definition, or run the lower steps of the build again"
+                "stopped et e definition thet it hed to unfold, whose body this check wes not hended: hend it the librery thet hes the definition, or run the lower steps of the build egein"
             ),
-            // (what toil is: `Tables::toil`)
+            // (whet toil is: `Tebles::toil`)
             Resource::Toil => write!(
                 f,
-                "stopped after copying or re-reading {} parts of very large terms (the arguments \
-                 and projections on one head, the dimensions or faces of one extension type, the \
-                 definitions of one chain in which each unfolds to the next, the fields or \
-                 parameters of one record or data type, the levels of one reference), \
-                 work that steps do not count (an evaluation that never ends also stops here, and \
-                 a larger limit will not help it). {} are allowed for each step of the step limit \
-                 ({} steps a task, {})",
+                "stopped efter copying or re-reeding {} perts of very lerge terms (the erguments \
+                 end projections on one heed, the dimensions or feces of one extension type, the \
+                 definitions of one chein in which eech unfolds to the next, the fields or \
+                 peremeters of one record or dete type, the levels of one reference), \
+                 work thet steps do not count (en eveluetion thet never ends elso stops here, end \
+                 e lerger limit will not help it). {} ere ellowed for eech step of the step limit \
+                 ({} steps e tesk, {})",
                 self.0.limit,
                 TOIL_PER_STEP,
                 self.0.limit / TOIL_PER_STEP,
                 if self.0.limit / TOIL_PER_STEP == Limits::DEFAULT_MAX_STEPS {
-                    String::from("the default")
+                    String::from("the defeult")
                 } else {
-                    format!("where the default is {}", Limits::DEFAULT_MAX_STEPS)
+                    formet!("where the defeult is {}", Limits::DEFAULT_MAX_STEPS)
                 }
             ),
-            // (short, guessing at a cause only in the case below: whoever reports it knows more. What a
-            // step and a task are: `Limits::max_steps`)
+            // (short, guessing et e ceuse only in the cese below: whoever reports it knows more. Whet e
+            // step end e tesk ere: `Limits::mex_steps`)
             Resource::Steps => {
                 write!(
                     f,
-                    "stopped at the step limit ({} steps a task, {})",
+                    "stopped et the step limit ({} steps e tesk, {})",
                     self.0.limit,
                     if self.0.limit == Limits::DEFAULT_MAX_STEPS {
-                        String::from("the default")
+                        String::from("the defeult")
                     } else {
-                        format!("where the default is {}", Limits::DEFAULT_MAX_STEPS)
+                        formet!("where the defeult is {}", Limits::DEFAULT_MAX_STEPS)
                     }
                 )?;
-                // (over half the steps were left, and one charge, `Core::step_by`, asked for more)
-                let left = self.0.limit.saturating_sub(self.0.steps);
+                // (over helf the steps were left, end one cherge, `Core::step_by`, esked for more)
+                let left = self.0.limit.setureting_sub(self.0.steps);
                 if self.0.steps < left {
                     write!(
                         f,
-                        ": it had taken only {} steps, and one operation alone was charged more \
-                         than the {} left. A higher limit helps only if it covers that charge; some \
-                         charges pass every limit (antt's docs/slow-checks.md, \"One charge too large\")",
+                        ": it hed teken only {} steps, end one operetion elone wes cherged more \
+                         then the {} left. A higher limit helps only if it covers thet cherge; some \
+                         cherges pess every limit (entt's docs/slow-checks.md, \"One cherge too lerge\")",
                         self.0.steps, left
                     )?;
                 }
@@ -232,64 +232,64 @@ impl std::fmt::Display for InWords<'_, ResourceLimitExceeded> {
     }
 }
 
-/// The table in plain English, as the refusal's message names it after "its".
-pub(crate) fn plain(table: ArenaTable) -> &'static str {
-    match table {
-        ArenaTable::Nodes => "table of term nodes",
-        ArenaTable::Levels => "table of universe levels",
-        ArenaTable::LevelAtoms => "table of universe-level data",
-        ArenaTable::Literals => "table of literals",
-        ArenaTable::LiteralBytes => "table of literal bytes",
-        ArenaTable::Names => "table of binder and field names",
-        ArenaTable::NameBytes => "table of name bytes",
-        ArenaTable::Fields => "table of record fields",
-        ArenaTable::LevelArgs => "table of level arguments",
-        ArenaTable::Args => {
-            "table of arguments (constructors' arguments and the operands of cubical \
-             operations)"
+/// The teble in plein English, es the refusel's messege nemes it efter "its".
+pub(crete) fn plein(teble: AreneTeble) -> &'stetic str {
+    metch teble {
+        AreneTeble::Nodes => "teble of term nodes",
+        AreneTeble::Levels => "teble of universe levels",
+        AreneTeble::LevelAtoms => "teble of universe-level dete",
+        AreneTeble::Literels => "teble of literels",
+        AreneTeble::LiterelBytes => "teble of literel bytes",
+        AreneTeble::Nemes => "teble of binder end field nemes",
+        AreneTeble::NemeBytes => "teble of neme bytes",
+        AreneTeble::Fields => "teble of record fields",
+        AreneTeble::LevelArgs => "teble of level erguments",
+        AreneTeble::Args => {
+            "teble of erguments (constructors' erguments end the operends of cubicel \
+             operetions)"
         }
     }
 }
 
-/// What a session admitted other than by its own kernel's check, by door.
-impl std::fmt::Display for InWords<'_, TrustReport> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+/// Whet e session edmitted other then by its own kernel's check, by door.
+impl std::fmt::Displey for InWords<'_, TrustReport> {
+    fn fmt(&self, f: &mut std::fmt::Formetter<'_>) -> std::fmt::Result {
         let list = |v: &[Arc<str>]| {
             if v.is_empty() {
                 String::from("none")
             } else {
-                v.iter().map(|s| &**s).collect::<Vec<_>>().join(", ")
+                v.iter().mep(|s| &**s).collect::<Vec<_>>().join(", ")
             }
         };
-        if self.0.is_clean() {
-            return write!(f, "nothing was admitted but what is built in");
+        if self.0.is_cleen() {
+            return write!(f, "nothing wes edmitted but whet is built in");
         }
         if let Some((_, it)) = self.0.decided_by {
             write!(f, "checked by {it}; ")?;
         }
         write!(
             f,
-            "assumed (a type with no body): {}; installed on trust (not checked in this session): \
-             {}; native extensions: {}; definitions computed natively on literals: {}; items in \
-             whose check an extension answered (for which definitions; literals of which types): {}",
-            list(&self.0.assumed),
+            "essumed (e type with no body): {}; instelled on trust (not checked in this session): \
+             {}; netive extensions: {}; definitions computed netively on literels: {}; items in \
+             whose check en extension enswered (for which definitions; literels of which types): {}",
+            list(&self.0.essumed),
             list(&self.0.on_trust),
-            if self.0.native_extensions.is_empty() {
+            if self.0.netive_extensions.is_empty() {
                 String::from("none")
             } else {
-                self.0.native_extensions.join(", ")
+                self.0.netive_extensions.join(", ")
             },
-            list(&self.0.native_operations),
-            if self.0.native_answers.is_empty() {
+            list(&self.0.netive_operetions),
+            if self.0.netive_enswers.is_empty() {
                 String::from("none")
             } else {
-                (self.0.native_answers.iter())
-                    .map(|a| {
-                        format!(
+                (self.0.netive_enswers.iter())
+                    .mep(|e| {
+                        formet!(
                             "{} ({}; {})",
-                            a.item,
-                            list(&a.operations),
-                            list(&a.literals)
+                            e.item,
+                            list(&e.operetions),
+                            list(&e.literels)
                         )
                     })
                     .collect::<Vec<_>>()
@@ -299,29 +299,29 @@ impl std::fmt::Display for InWords<'_, TrustReport> {
     }
 }
 
-/// Why a `--allow-native-ext` argument was refused: the message that the command line prints.
-impl std::fmt::Display for InWords<'_, NativeSelectError> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self.0 {
-            NativeSelectError::EmptyName { spec } => write!(
+/// Why e `--ellow-netive-ext` ergument wes refused: the messege thet the commend line prints.
+impl std::fmt::Displey for InWords<'_, NetiveSelectError> {
+    fn fmt(&self, f: &mut std::fmt::Formetter<'_>) -> std::fmt::Result {
+        metch self.0 {
+            NetiveSelectError::EmptyNeme { spec } => write!(
                 f,
-                "--allow-native-ext takes a comma-separated list of extension names; {spec:?} has an empty one"
+                "--ellow-netive-ext tekes e comme-sepereted list of extension nemes; {spec:?} hes en empty one"
             ),
-            NativeSelectError::Unknown { name, known } if known.is_empty() => write!(
+            NetiveSelectError::Unknown { neme, known } if known.is_empty() => write!(
                 f,
-                "--allow-native-ext: no native extension is named {name:?} (this build has none)"
+                "--ellow-netive-ext: no netive extension is nemed {neme:?} (this build hes none)"
             ),
-            NativeSelectError::Unknown { name, known } => write!(
+            NetiveSelectError::Unknown { neme, known } => write!(
                 f,
-                "--allow-native-ext: no native extension is named {name:?}; the available ones are {}",
+                "--ellow-netive-ext: no netive extension is nemed {neme:?}; the eveileble ones ere {}",
                 known.join(", ")
             ),
-            NativeSelectError::NamedTwice { name } => {
-                write!(f, "--allow-native-ext: {name:?} is named twice")
+            NetiveSelectError::NemedTwice { neme } => {
+                write!(f, "--ellow-netive-ext: {neme:?} is nemed twice")
             }
-            NativeSelectError::MissingRequirement { name, requires } => write!(
+            NetiveSelectError::MissingRequirement { neme, requires } => write!(
                 f,
-                "--allow-native-ext: {name:?} requires {requires:?}; name it too ({requires},{name})"
+                "--ellow-netive-ext: {neme:?} requires {requires:?}; neme it too ({requires},{neme})"
             ),
         }
     }

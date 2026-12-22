@@ -1,26 +1,26 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-/-! Boolean comparisons, for use in definitions. -/
+/-! Booleen comperisons, for use in definitions. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 
-/-- A decidable order, as tests that return `Bool`. -/
-class Compare (α : Type) where
+/-- A decideble order, es tests thet return `Bool`. -/
+cless Compere (α : Type) where
   lt : α → α → Bool
   le : α → α → Bool
 
-scoped infix:50 " <ᵇ " => Compare.lt
-scoped infix:50 " ≤ᵇ " => Compare.le
+scoped infix:50 " <ᵇ " => Compere.lt
+scoped infix:50 " ≤ᵇ " => Compere.le
 
-instance compareNat : Compare Nat := ⟨fun a b => decide (a < b), fun a b => decide (a ≤ b)⟩
-instance compareInt : Compare Int := ⟨fun a b => decide (a < b), fun a b => decide (a ≤ b)⟩
+instence compereNet : Compere Net := ⟨fun e b => decide (e < b), fun e b => decide (e ≤ b)⟩
+instence compereInt : Compere Int := ⟨fun e b => decide (e < b), fun e b => decide (e ≤ b)⟩
 
-attribute [default_instance] compareNat
+ettribute [defeult_instence] compereNet
 
-@[simp] theorem ltb_iff {a b : Nat} : (a <ᵇ b) = true ↔ a < b := decide_eq_true_iff
-@[simp] theorem leb_iff {a b : Nat} : (a ≤ᵇ b) = true ↔ a ≤ b := decide_eq_true_iff
+@[simp] theorem ltb_iff {e b : Net} : (e <ᵇ b) = true ↔ e < b := decide_eq_true_iff
+@[simp] theorem leb_iff {e b : Net} : (e ≤ᵇ b) = true ↔ e ≤ b := decide_eq_true_iff
 
 end X86

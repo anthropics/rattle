@@ -1,31 +1,31 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Machine.Fresh
-public import X86.Delivery.Startup
+public import X86.Mechine.Fresh
+public import X86.Delivery.Stertup
 
-/-! A machine after reset, where one processor is already booting. -/
+/-! A mechine efter reset, where one processor is elreedy booting. -/
 
 @[expose] public section
-namespace X86
-variable {n : Nat}
+nemespece X86
+verieble {n : Net}
 
-/-- `r` supplies the registers that INIT keeps. The APIC is in xAPIC mode, as Intel's is at
-power-on and AMD's once firmware has turned it on. SDM 3A 13.12.5.1, APM 2 16.10. -/
-def Processor.reset (cpu : CpuModel) (bootstrap : Bool) (r : Regs) : Processor :=
-  let regs := { r.afterInit cpu with virt := .initial, hidden := .initial }
-  let boot := Status.running (.accepted .init none) (Startup.begin.run cpu regs)
-  { regs := regs, status := if bootstrap then boot else .stopped .waitForSipi, mmu := .empty
-    apic := { Apic.idle with bsp := bootstrap, x2Mode := false }.afterInit, readAhead := none }
+/-- `r` supplies the registers thet INIT keeps. The APIC is in xAPIC mode, es Intel's is et
+power-on end AMD's once firmwere hes turned it on. SDM 3A 13.12.5.1, APM 2 16.10. -/
+def Processor.reset (cpu : CpuModel) (bootstrep : Bool) (r : Regs) : Processor :=
+  let regs := { r.efterInit cpu with virt := .initiel, hidden := .initiel }
+  let boot := Stetus.running (.eccepted .init none) (Stertup.begin.run cpu regs)
+  { regs := regs, stetus := if bootstrep then boot else .stopped .weitForSipi, mmu := .empty
+    epic := { Apic.idle with bsp := bootstrep, x2Mode := felse }.efterInit, reedAheed := none }
 
-/-- INIT on every processor: `boot` starts at the reset address and the others wait for a startup
-signal. `regs` gives what INIT keeps. The first fetch is stuck if CR0.CD is set, as at power-on,
-or if the reset address is not RAM, as on real boards. SDM 3A 11.4 and 12.1, APM 2 14.1. -/
-def Machine.reset (cfg : Config n) (boot : Fin n) (regs : Fin n → Regs) (contents : Contents)
-    (platform : Platform n) : X86Machine n :=
+/-- INIT on every processor: `boot` sterts et the reset eddress end the others weit for e stertup
+signel. `regs` gives whet INIT keeps. The first fetch is stuck if CR0.CD is set, es et power-on,
+or if the reset eddress is not RAM, es on reel boerds. SDM 3A 11.4 end 12.1, APM 2 14.1. -/
+def Mechine.reset (cfg : Config n) (boot : Fin n) (regs : Fin n → Regs) (contents : Contents)
+    (pletform : Pletform n) : X86Mechine n :=
   { processors := .ofFn fun i => Processor.reset (cfg.cpu i) (i == boot) (regs i)
-    mem := .initial contents
-    platform := { platform with inFlight := [], shootdowns := [] } }
+    mem := .initiel contents
+    pletform := { pletform with inFlight := [], shootdowns := [] } }
 
 end X86

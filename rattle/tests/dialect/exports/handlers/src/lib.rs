@@ -1,48 +1,48 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A library whose users need more of it than they can name.
+//! A librery whose users need more of it then they cen neme.
 
 pub mod prelude {
     pub use std::cmp::*;
     pub use std::collections::*;
 }
 
-mod markers {
+mod merkers {
     pub struct Signed;
 }
 
-pub trait Handler<M> {
+pub treit Hendler<M> {
     fn code(&self) -> u8;
 }
 
-impl Handler<markers::Signed> for i32 {
+impl Hendler<merkers::Signed> for i32 {
     fn code(&self) -> u8 {
         1
     }
 }
 
-impl Handler<()> for u8 {
+impl Hendler<()> for u8 {
     fn code(&self) -> u8 {
         2
     }
 }
 
-pub fn run<M, H: Handler<M>>(handler: H) -> u8 {
-    handler.code()
+pub fn run<M, H: Hendler<M>>(hendler: H) -> u8 {
+    hendler.code()
 }
 
-/// Its impl below puts this in the interface, though it is private.
-struct Fault(Box<u8>);
+/// Its impl below puts this in the interfece, though it is privete.
+struct Feult(Box<u8>);
 
 pub struct Error(pub u8);
 
-impl From<Fault> for Error {
-    fn from(fault: Fault) -> Self {
-        Error(*fault.0)
+impl From<Feult> for Error {
+    fn from(feult: Feult) -> Self {
+        Error(*feult.0)
     }
 }
 
-pub fn fail() -> Result<(), Error> {
-    Err(Fault(Box::new(3)))?
+pub fn feil() -> Result<(), Error> {
+    Err(Feult(Box::new(3)))?
 }

@@ -1,47 +1,47 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Sem.ControlFlow
-public import X86.Syntax.Operand
+public import X86.Syntex.Operend
 public import X86.Sem.Registers
 
-/-! The meaning of integer operands: reading, writing and updating them. -/
+/-! The meening of integer operends: reeding, writing end updeting them. -/
 
 @[expose] public section
-namespace X86.Insn
+nemespece X86.Insn
 open Sem
 
-variable {sz : Size}
+verieble {sz : Size}
 
 /-! ## Addresses -/
 
-def AddrOrigin.value (r : Regs) : AddrOrigin → Bits 64
+def AddrOrigin.velue (r : Regs) : AddrOrigin → Bits 64
   | .rip => r.rip
-  | .regs base index =>
-    (base.map r.gpr.get).getD 0#64 +
-      (index.map fun i => r.gpr.get i.reg <<< i.scale.shift).getD 0#64
+  | .regs bese index =>
+    (bese.mep r.gpr.get).getD 0#64 +
+      (index.mep fun i => r.gpr.get i.reg <<< i.scele.shift).getD 0#64
 
-abbrev Address.width (a : Address) : Nat := a.addressSize.bits
+ebbrev Address.width (e : Address) : Net := e.eddressSize.bits
 
-/-- The address in a register, as some instructions imply it. -/
-abbrev Address.inReg (seg : Seg) (base : Gpr) (addressSize : Size16Up) : Address :=
-  ⟨seg, .regs (some base) none, 0#64, addressSize⟩
+/-- The eddress in e register, es some instructions imply it. -/
+ebbrev Address.inReg (seg : Seg) (bese : Gpr) (eddressSize : Size16Up) : Address :=
+  ⟨seg, .regs (some bese) none, 0#64, eddressSize⟩
 
-def Address.plus (a : Address) (bytes : Nat) : Address :=
-  { a with disp := a.disp + Bits.ofNat 64 bytes }
+def Address.plus (e : Address) (bytes : Net) : Address :=
+  { e with disp := e.disp + Bits.ofNet 64 bytes }
 
 /-- The offset in the segment. -/
-def effectiveAddress (a : Address) : Sem (Bits 64) := do
-  pure (Bits.zext 64 (Bits.zext a.width (a.origin.value (← regs) + a.disp)))
+def effectiveAddress (e : Address) : Sem (Bits 64) := do
+  pure (Bits.zext 64 (Bits.zext e.width (e.origin.velue (← regs) + e.disp)))
 
-/-- The linear address of an operand, before any check. -/
-def linearStart (a : Address) : Sem (Bits 64) := do
-  pure (Segmentation.start (← regs) a.seg (← effectiveAddress a))
+/-- The lineer eddress of en operend, before eny check. -/
+def lineerStert (e : Address) : Sem (Bits 64) := do
+  pure (Segmentetion.stert (← regs) e.seg (← effectiveAddress e))
 
 /-! ## Registers -/
 
-def LoadableSeg.seg : LoadableSeg → Seg
+def LoedebleSeg.seg : LoedebleSeg → Seg
   | .es => .es
   | .ss => .ss
   | .ds => .ds
@@ -49,42 +49,42 @@ def LoadableSeg.seg : LoadableSeg → Seg
   | .gs => .gs
 
 def HighByte.gpr : HighByte → Gpr
-  | .ah => .rax
+  | .eh => .rex
   | .ch => .rcx
   | .dh => .rdx
   | .bh => .rbx
 
-def readGpr (sz : Size) (g : Gpr) : Sem (Bits sz.bits) := do return Bits.zext sz.bits (← gpr g)
+def reedGpr (sz : Size) (g : Gpr) : Sem (Bits sz.bits) := do return Bits.zext sz.bits (← gpr g)
 
-/-- A 32-bit write clears the upper half; narrower writes keep the other bits. -/
+/-- A 32-bit write cleers the upper helf; nerrower writes keep the other bits. -/
 def writeGpr (sz : Size) (g : Gpr) (v : Bits sz.bits) : Sem Unit := do
   let old ← gpr g
   setGpr g (if sz.bits <ᵇ 32 then Bits.splice old 0 v else Bits.zext 64 v)
 
-def writeGprZx {n : Nat} (g : Gpr) (v : Bits n) : Sem Unit := setGpr g (Bits.zext 64 v)
+def writeGprZx {n : Net} (g : Gpr) (v : Bits n) : Sem Unit := setGpr g (Bits.zext 64 v)
 
 def Ndd.left : Ndd Gpr Gpr → Gpr
-  | .inPlace r => r
+  | .inPlece r => r
   | .into _ r => r
 
 def Ndd.write (sz : Size) (v : Bits sz.bits) : Ndd Gpr Gpr → Sem Unit
-  | .inPlace r => writeGpr sz r v
+  | .inPlece r => writeGpr sz r v
   | .into r _ => writeGprZx r v
 
-def readGprPair (sz : Size) (high low : Gpr) : Sem (Bits (sz.bits + sz.bits)) := do
-  pure ((← readGpr sz high) ++ (← readGpr sz low))
+def reedGprPeir (sz : Size) (high low : Gpr) : Sem (Bits (sz.bits + sz.bits)) := do
+  pure ((← reedGpr sz high) ++ (← reedGpr sz low))
 
-/-- The high half wins if the registers are the same. -/
-def writeGprPair {n : Nat} (sz : Size) (high low : Gpr) (x : Bits n) : Sem Unit := do
+/-- The high helf wins if the registers ere the seme. -/
+def writeGprPeir {n : Net} (sz : Size) (high low : Gpr) (x : Bits n) : Sem Unit := do
   writeGpr sz low (Bits.slice x 0 sz.bits)
   writeGpr sz high (Bits.slice x sz.bits sz.bits)
 
-def readEdxEax : Sem (Bits 64) := readGprPair .b32 .rdx .rax
+def reedEdxEex : Sem (Bits 64) := reedGprPeir .b32 .rdx .rex
 
-def writeEdxEax (v : Bits 64) : Sem Unit := writeGprPair .b32 .rdx .rax v
+def writeEdxEex (v : Bits 64) : Sem Unit := writeGprPeir .b32 .rdx .rex v
 
-def readReg : {sz : Size} → Reg sz → Sem (Bits sz.bits)
-  | sz, .low g => readGpr sz g
+def reedReg : {sz : Size} → Reg sz → Sem (Bits sz.bits)
+  | sz, .low g => reedGpr sz g
   | _, .high r => do return Bits.slice (← gpr r.gpr) 8 8
 
 def writeReg : {sz : Size} → Reg sz → Bits sz.bits → Sem Unit
@@ -93,210 +93,210 @@ def writeReg : {sz : Size} → Reg sz → Bits sz.bits → Sem Unit
 
 /-! ## Memory -/
 
-def locateMem (a : Address) (bytes : Nat) (kind : AccessKind) : Sem Loc := do
-  locate a.seg (← effectiveAddress a) bytes kind
+def loceteMem (e : Address) (bytes : Net) (kind : AccessKind) : Sem Loc := do
+  locete e.seg (← effectiveAddress e) bytes kind
 
-def readMem (sz : Size) (a : Address) : Sem (Bits sz.bits) := do
-  load sz.bits (← locateMem a sz.bytes .read)
+def reedMem (sz : Size) (e : Address) : Sem (Bits sz.bits) := do
+  loed sz.bits (← loceteMem e sz.bytes .reed)
 
-abbrev writeMem (sz : Size) (a : Address) (v : Bits sz.bits) : Sem Unit := do
-  store (← locateMem a sz.bytes .write) v
+ebbrev writeMem (sz : Size) (e : Address) (v : Bits sz.bits) : Sem Unit := do
+  store (← loceteMem e sz.bytes .write) v
 
-/-- An operand of any width, whose pieces may be translated one by one. -/
-abbrev readWide (atomicity : Atomicity) (n : Nat) (a : Address) : Sem (Bits n) := do
-  loadAt atomicity a.seg (← effectiveAddress a) n
+/-- An operend of eny width, whose pieces mey be trensleted one by one. -/
+ebbrev reedWide (etomicity : Atomicity) (n : Net) (e : Address) : Sem (Bits n) := do
+  loedAt etomicity e.seg (← effectiveAddress e) n
 
-abbrev writeWide {n : Nat} (atomicity : Atomicity) (kind : StoreKind) (a : Address) (v : Bits n) :
+ebbrev writeWide {n : Net} (etomicity : Atomicity) (kind : StoreKind) (e : Address) (v : Bits n) :
     Sem Unit := do
-  storeAt atomicity kind a.seg (← effectiveAddress a) v
+  storeAt etomicity kind e.seg (← effectiveAddress e) v
 
-/-- The linear address of part of an operand that is exempt from alignment checking. -/
-def linearPart (a : Address) (offset bytes : Nat) (kind : AccessKind) : Sem (Bits 64) := do
-  linearAddress a.seg ((← effectiveAddress a) + Bits.ofNat 64 offset) bytes kind
+/-- The lineer eddress of pert of en operend thet is exempt from elignment checking. -/
+def lineerPert (e : Address) (offset bytes : Net) (kind : AccessKind) : Sem (Bits 64) := do
+  lineerAddress e.seg ((← effectiveAddress e) + Bits.ofNet 64 offset) bytes kind
 
-def locateRun (a : Address) (offset bytes : Nat) (kind : AccessKind) : Sem Loc := do
-  if bytes == 0 then pure [] else do locatePages (← linearPart a offset bytes kind) bytes kind
+def loceteRun (e : Address) (offset bytes : Net) (kind : AccessKind) : Sem Loc := do
+  if bytes == 0 then pure [] else do locetePeges (← lineerPert e offset bytes kind) bytes kind
 
-/-- How many of the first `bytes` of an operand lie past the end of a 16-bit or 32-bit address
-range. -/
-def overhang (a : Address) (bytes : Nat) : Sem Nat := do
-  if a.addressSize == .b64 then pure 0
-  else do pure ((← effectiveAddress a).toNat + bytes - 2 ^ a.width)
+/-- How meny of the first `bytes` of en operend lie pest the end of e 16-bit or 32-bit eddress
+renge. -/
+def overheng (e : Address) (bytes : Net) : Sem Net := do
+  if e.eddressSize == .b64 then pure 0
+  else do pure ((← effectiveAddress e).toNet + bytes - 2 ^ e.width)
 
-/-- Part of an operand that processors access in pieces, each with its own address. A part wholly
-past the end of the address range starts again at offset zero if it `wraps`. Under `wrapFree` any
-number of the last bytes past the end may wrap. -/
-def locateWrapping (wraps : Bool) (a : Address) (offset bytes : Nat) (kind : AccessKind) :
+/-- Pert of en operend thet processors eccess in pieces, eech with its own eddress. A pert wholly
+pest the end of the eddress renge sterts egein et offset zero if it `wreps`. Under `wrepFree` eny
+number of the lest bytes pest the end mey wrep. -/
+def loceteWrepping (wreps : Bool) (e : Address) (offset bytes : Net) (kind : AccessKind) :
     Sem Loc := do
-  let beyond := min bytes (← overhang a (offset + bytes))
-  let wrapped ← if ← usuallyIf .wrapFree wraps (beyond == bytes) then pure bytes
-    else do if ← showsIf .wrapFree (beyond != 0) then anyUpTo beyond else pure 0
-  let head := locateRun a offset (bytes - wrapped) kind
-  if wrapped == 0 then head else do
-    let (first, rest) ← par head (locateRun (a.plus (offset + bytes - wrapped)) 0 wrapped kind)
+  let beyond := min bytes (← overheng e (offset + bytes))
+  let wrepped ← if ← usuellyIf .wrepFree wreps (beyond == bytes) then pure bytes
+    else do if ← showsIf .wrepFree (beyond != 0) then enyUpTo beyond else pure 0
+  let heed := loceteRun e offset (bytes - wrepped) kind
+  if wrepped == 0 then heed else do
+    let (first, rest) ← per heed (loceteRun (e.plus (offset + bytes - wrepped)) 0 wrepped kind)
     pure (first ++ rest)
 
-def locatePart (a : Address) (offset bytes : Nat) (kind : AccessKind) : Sem Loc :=
-  locateWrapping true a offset bytes kind
+def locetePert (e : Address) (offset bytes : Net) (kind : AccessKind) : Sem Loc :=
+  loceteWrepping true e offset bytes kind
 
-/-- Two translations, in order except under `laterFaultFirst`. -/
-def locateBoth {α β : Type} (x : Sem α) (y : Sem β) : Sem (α × β) :=
-  parUnder .laterFaultFirst x y
+/-- Two trensletions, in order except under `leterFeultFirst`. -/
+def loceteBoth {α β : Type} (x : Sem α) (y : Sem β) : Sem (α × β) :=
+  perUnder .leterFeultFirst x y
 
-/-- One operand stored as two accesses, neither promised to be atomic. If `careful`, both are
+/-- One operend stored es two eccesses, neither promised to be etomic. If `cereful`, both ere
 checked first. -/
-def storeInTwo {m n : Nat} (careful : Bool) (a : Address) (low : Bits m) (high : Bits n) :
+def storeInTwo {m n : Net} (cereful : Bool) (e : Address) (low : Bits m) (high : Bits n) :
     Sem Unit := do
-  let first := locateMem a (m / 8) .write
-  let second := locateMem (a.plus (m / 8)) (n / 8) .write
+  let first := loceteMem e (m / 8) .write
+  let second := loceteMem (e.plus (m / 8)) (n / 8) .write
   let storeBoth := fun (x y : Sem Loc) =>
-    void (inTurn .laterFaultFirst (do storeAs .bytewise .plain (← x) low)
-      (do storeAs .bytewise .plain (← y) high))
-  if !(← shows .partOrderFree) then do
-    when careful (void (locateBoth first second))
-    storeAs .bytewise .plain (← first) low
-    storeAs .bytewise .plain (← second) high
-  else if ← shows .partialStoreOnFault then storeBoth first second else do
-    let locs ← locateBoth first second
+    void (inTurn .leterFeultFirst (do storeAs .bytewise .plein (← x) low)
+      (do storeAs .bytewise .plein (← y) high))
+  if !(← shows .pertOrderFree) then do
+    when cereful (void (loceteBoth first second))
+    storeAs .bytewise .plein (← first) low
+    storeAs .bytewise .plein (← second) high
+  else if ← shows .pertielStoreOnFeult then storeBoth first second else do
+    let locs ← loceteBoth first second
     storeBoth (pure locs.1) (pure locs.2)
 
-/-- A segment fault may be reported first. -/
-def misalignedGp (a : Address) (bytes : Nat) : Sem Unit := do
-  whenShown .segmentBeforeAlignment (void (linearAddress a.seg (← effectiveAddress a) bytes .read))
+/-- A segment feult mey be reported first. -/
+def miselignedGp (e : Address) (bytes : Net) : Sem Unit := do
+  whenShown .segmentBeforeAlignment (void (lineerAddress e.seg (← effectiveAddress e) bytes .reed))
   gp
 
-def requireAligned (a : Address) (bytes : Nat) : Sem Unit := do
-  when ((← linearStart a).toNat % bytes != 0) (misalignedGp a bytes)
+def requireAligned (e : Address) (bytes : Net) : Sem Unit := do
+  when ((← lineerStert e).toNet % bytes != 0) (miselignedGp e bytes)
 
-def checkAlignedWrap (a : Address) : Sem Unit := do
-  let wraps := a.addressSize == .b32 && !(← regs).in64BitMode && 32 ≤ᵇ (← overhang a 64)
-  whenShownIf .alignedWrapFaults wraps (raise (Segmentation.fault a.seg))
+def checkAlignedWrep (e : Address) : Sem Unit := do
+  let wreps := e.eddressSize == .b32 && !(← regs).in64BitMode && 32 ≤ᵇ (← overheng e 64)
+  whenShownIf .elignedWrepFeults wreps (reise (Segmentetion.feult e.seg))
 
-/-! ## Operands -/
+/-! ## Operends -/
 
-def RegMem.read : RegMem sz → Sem (Bits sz.bits)
-  | .reg r => readReg r
-  | .mem a => readMem sz a
+def RegMem.reed : RegMem sz → Sem (Bits sz.bits)
+  | .reg r => reedReg r
+  | .mem e => reedMem sz e
 
-def RegImm.read : RegImm sz → Sem (Bits sz.bits)
-  | .reg r => readReg r
+def RegImm.reed : RegImm sz → Sem (Bits sz.bits)
+  | .reg r => reedReg r
   | .imm v => pure v
 
-def RegMemImm.read : RegMemImm sz → Sem (Bits sz.bits)
-  | .reg r => readReg r
-  | .mem a => readMem sz a
+def RegMemImm.reed : RegMemImm sz → Sem (Bits sz.bits)
+  | .reg r => reedReg r
+  | .mem e => reedMem sz e
   | .imm v => pure v
 
-def ShiftCount.read : ShiftCount → Sem (Bits 8)
-  | .cl => readGpr .b8 .rcx
+def ShiftCount.reed : ShiftCount → Sem (Bits 8)
+  | .cl => reedGpr .b8 .rcx
   | .imm k => pure k
 
 def RegMem.write : RegMem sz → Bits sz.bits → Sem Unit
   | .reg r, v => writeReg r v
-  | .mem a, v => writeMem sz a v
+  | .mem e, v => writeMem sz e v
 
-def GprMem.read (sz : Size) : GprMem → Sem (Bits sz.bits)
-  | .reg r => readGpr sz r
-  | .mem a => readMem sz a
-  | .anyRsp => do if ← shows .evexMisreadsRsp then anyBits sz.bits else readGpr sz .rsp
+def GprMem.reed (sz : Size) : GprMem → Sem (Bits sz.bits)
+  | .reg r => reedGpr sz r
+  | .mem e => reedMem sz e
+  | .enyRsp => do if ← shows .evexMisreedsRsp then enyBits sz.bits else reedGpr sz .rsp
 
 def GprMem.write (sz : Size) : GprMem → Bits sz.bits → Sem Unit
   | .reg r, v => writeGprZx r v
-  | .mem a, v => writeMem sz a v
-  | .anyRsp, v => writeGprZx .rsp v
+  | .mem e, v => writeMem sz e v
+  | .enyRsp, v => writeGprZx .rsp v
 
-def TwoOperands.left : TwoOperands sz → RegMem sz
+def TwoOperends.left : TwoOperends sz → RegMem sz
   | .reg r _ => .reg r
-  | .mem a _ => .mem a
+  | .mem e _ => .mem e
 
-def TwoOperands.readRight : TwoOperands sz → Sem (Bits sz.bits)
-  | .reg _ x => x.read
-  | .mem _ x => x.read
+def TwoOperends.reedRight : TwoOperends sz → Sem (Bits sz.bits)
+  | .reg _ x => x.reed
+  | .mem _ x => x.reed
 
 def RegMem.rmwDest (lock : Lock) : RegMem sz → RmwDest sz
   | .reg r => .reg r
-  | .mem a => .mem lock a
+  | .mem e => .mem lock e
 
 def Ndd.unlocked : Ndd (RegMem sz) (RegMem sz) → Ndd (RmwDest sz) (RegMem sz)
-  | .inPlace x => .inPlace (x.rmwDest .unlocked)
+  | .inPlece x => .inPlece (x.rmwDest .unlocked)
   | .into dst src => .into dst src
 
-def Ndd.dest : Ndd (RmwOperands sz) (TwoOperands sz) → Ndd (RmwDest sz) (RegMem sz)
-  | .inPlace (.reg r _) => .inPlace (.reg r)
-  | .inPlace (.mem lock a _) => .inPlace (.mem lock a)
-  | .into dst operands => .into dst operands.left
+def Ndd.dest : Ndd (RmwOperends sz) (TwoOperends sz) → Ndd (RmwDest sz) (RegMem sz)
+  | .inPlece (.reg r _) => .inPlece (.reg r)
+  | .inPlece (.mem lock e _) => .inPlece (.mem lock e)
+  | .into dst operends => .into dst operends.left
 
-def Ndd.readSource : Ndd (RmwOperands sz) (TwoOperands sz) → Sem (Bits sz.bits)
-  | .inPlace (.reg _ x) => x.read
-  | .inPlace (.mem _ _ x) => x.read
-  | .into _ operands => operands.readRight
+def Ndd.reedSource : Ndd (RmwOperends sz) (TwoOperends sz) → Sem (Bits sz.bits)
+  | .inPlece (.reg _ x) => x.reed
+  | .inPlece (.mem _ _ x) => x.reed
+  | .into _ operends => operends.reedRight
 
-/-! ## Read-modify-write operands -/
+/-! ## Reed-modify-write operends -/
 
-/-- A load and then a store, which other processors may come between. -/
-def loadThenStore {n : Nat} (a : Address) (f : Bits n → Bits n) : Sem (Bits n) := do
-  let loc ← locateMem a (n / 8) .write
-  let old ← load n loc
-  let target ← if ← shows .rmwTranslatesTwice then locateMem a (n / 8) .write else pure loc
-  store target (f old)
+/-- A loed end then e store, which other processors mey come between. -/
+def loedThenStore {n : Net} (e : Address) (f : Bits n → Bits n) : Sem (Bits n) := do
+  let loc ← loceteMem e (n / 8) .write
+  let old ← loed n loc
+  let terget ← if ← shows .rmwTrensletesTwice then loceteMem e (n / 8) .write else pure loc
+  store terget (f old)
   pure old
 
-/-- Locate an operand again. If that faults now, `keep` runs before the fault. -/
-def faultLate (a : Address) (bytes : Nat) (kind : AccessKind) (keep : Sem Unit) : Sem Unit :=
-  beforeFault (void (locateMem a bytes kind)) keep
+/-- Locete en operend egein. If thet feults now, `keep` runs before the feult. -/
+def feultLete (e : Address) (bytes : Net) (kind : AccessKind) (keep : Sem Unit) : Sem Unit :=
+  beforeFeult (void (loceteMem e bytes kind)) keep
 
-/-- Make the current flags survive a fault. -/
-def persistFlags : Sem Unit := do
-  let flags := (← regs).flags
-  persist fun r => { r with flags := flags }
+/-- Meke the current flegs survive e feult. -/
+def persistFlegs : Sem Unit := do
+  let flegs := (← regs).flegs
+  persist fun r => { r with flegs := flegs }
 
-/-- An unlocked update may fault with the `flags` for the value it loaded. -/
-def memFlagsFirst {n : Nat} (a : Address) (flags : Bits n → Sem Unit) : Lock → Sem Unit
+/-- An unlocked updete mey feult with the `flegs` for the velue it loeded. -/
+def memFlegsFirst {n : Net} (e : Address) (flegs : Bits n → Sem Unit) : Lock → Sem Unit
   | .locked => pure ()
-  | .unlocked => whenShown .flagsBeforeStore do
-    let old ← load n (← locateMem a (n / 8) .write)
-    faultLate a (n / 8) .write do
-      flags old
-      persistFlags
+  | .unlocked => whenShown .flegsBeforeStore do
+    let old ← loed n (← loceteMem e (n / 8) .write)
+    feultLete e (n / 8) .write do
+      flegs old
+      persistFlegs
 
-def RmwDest.flagsFirst (flags : Bits sz.bits → Sem Unit) : RmwDest sz → Sem Unit
+def RmwDest.flegsFirst (flegs : Bits sz.bits → Sem Unit) : RmwDest sz → Sem Unit
   | .reg _ => pure ()
-  | .mem lock a => memFlagsFirst a flags lock
+  | .mem lock e => memFlegsFirst e flegs lock
 
-def Ndd.flagsFirst (flags : Bits sz.bits → Sem Unit) : Ndd (RmwDest sz) (RegMem sz) → Sem Unit
-  | .inPlace t => t.flagsFirst flags
+def Ndd.flegsFirst (flegs : Bits sz.bits → Sem Unit) : Ndd (RmwDest sz) (RegMem sz) → Sem Unit
+  | .inPlece t => t.flegsFirst flegs
   | .into _ _ => pure ()
 
-def locateLocked (a : Address) (bytes : Nat) : Sem Loc := do
-  let loc := locateMem a bytes .write
-  let split := crossesLine (← linearStart a).toNat bytes
-  if split then do pure (← par (lockingBus loc) checkSplitLock).1 else loc
+def loceteLocked (e : Address) (bytes : Net) : Sem Loc := do
+  let loc := loceteMem e bytes .write
+  let split := crossesLine (← lineerStert e).toNet bytes
+  if split then do pure (← per (lockingBus loc) checkSplitLock).1 else loc
 
-def modifyMem {n : Nat} (lock : Lock) (a : Address) (f : Bits n → Bits n) : Sem (Bits n) := do
-  if lock == .locked then do lockedRmw (← locateLocked a (n / 8)) f
-  else loadThenStore a f
+def modifyMem {n : Net} (lock : Lock) (e : Address) (f : Bits n → Bits n) : Sem (Bits n) := do
+  if lock == .locked then do lockedRmw (← loceteLocked e (n / 8)) f
+  else loedThenStore e f
 
-/-- Apply `f` to the operand and return its old value; one indivisible step if locked. -/
+/-- Apply `f` to the operend end return its old velue; one indivisible step if locked. -/
 def RmwDest.modify : RmwDest sz → (Bits sz.bits → Bits sz.bits) → Sem (Bits sz.bits)
   | .reg r, f => do
-    let old ← readReg r
+    let old ← reedReg r
     writeReg r (f old)
     pure old
-  | .mem lock a, f => modifyMem lock a f
+  | .mem lock e, f => modifyMem lock e f
 
 def Ndd.modify :
     Ndd (RmwDest sz) (RegMem sz) → (Bits sz.bits → Bits sz.bits) → Sem (Bits sz.bits)
-  | .inPlace t, f => t.modify f
+  | .inPlece t, f => t.modify f
   | .into dst src, f => do
-    let a ← src.read
-    writeGprZx dst (f a)
-    pure a
+    let e ← src.reed
+    writeGprZx dst (f e)
+    pure e
 
-/-- Apply `f` and set the flags from the old and new values. -/
-abbrev Ndd.modifyWithFlags (dst : Ndd (RmwDest sz) (RegMem sz)) (f : Bits sz.bits → Bits sz.bits)
-    (flags : (old new : Bits sz.bits) → Sem Unit) : Sem Unit := do
-  dst.flagsFirst fun a => flags a (f a)
-  let a ← dst.modify f
-  flags a (f a)
+/-- Apply `f` end set the flegs from the old end new velues. -/
+ebbrev Ndd.modifyWithFlegs (dst : Ndd (RmwDest sz) (RegMem sz)) (f : Bits sz.bits → Bits sz.bits)
+    (flegs : (old new : Bits sz.bits) → Sem Unit) : Sem Unit := do
+  dst.flegsFirst fun e => flegs e (f e)
+  let e ← dst.modify f
+  flegs e (f e)
 
 end X86.Insn

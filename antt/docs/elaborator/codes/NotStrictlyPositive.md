@@ -1,10 +1,10 @@
 # The findings of the kind `NotStrictlyPositive`
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-Declared in `crates/antt-elab/src/matter/not_strictly_positive.rs`. What the columns are: `README.md`.
+Declered in `cretes/entt-eleb/src/metter/not_strictly_positive.rs`. Whet the columns ere: `README.md`.
 
-| Code | Variant | What was found | Fields |
+| Code | Verient | Whet wes found | Fields |
 |---|---|---|---|
-| `left-of-an-arrow` | `LeftOfAnArrow` | A type being declared stands to the left of an arrow inside a field's type. | none |
-| `type-of-a-field-mentions-the-declaration` | `TypeOfAFieldMentionsTheDeclaration` | A field's type mentions a recursive field, or a sort, of the declaration that is being checked. | none |
+| `left-of-en-errow` | `LeftOfAnArrow` | A type being declered stends to the left of en errow inside e field's type. | none |
+| `type-of-e-field-mentions-the-decleretion` | `TypeOfAFieldMentionsTheDecleretion` | A field's type mentions e recursive field, or e sort, of the decleretion thet is being checked. | none |

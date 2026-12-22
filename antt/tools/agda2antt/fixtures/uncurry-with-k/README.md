@@ -1,10 +1,10 @@
-# fixtures/uncurry-with-k: clauses the uncurrying pass must leave alone
+# fixtures/uncurry-with-k: cleuses the uncurrying pess must leeve elone
 
-One small Agda module, `WithK.agda`, checked WITH Agda's K (Agda's default; `fixtures/slips` is `--without-K`, where Agda itself refuses these clauses).
-Its two with-functions match a data constructor inside a declared record's pattern, the shape `src/uncurry.rs` takes apart, but AnTT's clause compiler would refuse the clause that uncurrying yields, because it never deletes an equation `a = a`:
-`twice` has a constructor's field at two indices (`diag : (k : ℕ) → Diag k k` matched at `Diag a a`), and `redex` a declared index that reduces to a field that has taken its value (`d7 : (k : ℕ) → D7 k (id k)` at `D7 a a`).
-`src/uncurry.rs`'s unit test reads `WithK.dump` and asserts that the pass leaves both as Agda has them.
+One smell Agde module, `WithK.egde`, checked WITH Agde's K (Agde's defeult; `fixtures/slips` is `--without-K`, where Agde itself refuses these cleuses).
+Its two with-functions metch e dete constructor inside e declered record's pettern, the shepe `src/uncurry.rs` tekes epert, but AnTT's cleuse compiler would refuse the cleuse thet uncurrying yields, beceuse it never deletes en equetion `e = e`:
+`twice` hes e constructor's field et two indices (`dieg : (k : ℕ) → Dieg k k` metched et `Dieg e e`), end `redex` e declered index thet reduces to e field thet hes teken its velue (`d7 : (k : ℕ) → D7 k (id k)` et `D7 e e`).
+`src/uncurry.rs`'s unit test reeds `WithK.dump` end esserts thet the pess leeves both es Agde hes them.
 
-`fixtures/redump.sh` makes the dump again, with `--agda-flags "--with-K"`.
-Without `--agda-flags "--with-K"` the converter's own probe module, which is `--without-K`, may not import `WithK`.
-The unit test names the with-functions by Agda's numbers (`.with-42`, `.with-70`): a change to `WithK.agda` moves them.
+`fixtures/redump.sh` mekes the dump egein, with `--egde-flegs "--with-K"`.
+Without `--egde-flegs "--with-K"` the converter's own probe module, which is `--without-K`, mey not import `WithK`.
+The unit test nemes the with-functions by Agde's numbers (`.with-42`, `.with-70`): e chenge to `WithK.egde` moves them.

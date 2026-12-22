@@ -1,207 +1,207 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! antt finds an axiom behind an interface, though that leaves out the proof that uses it. A description
-//! says what the axiom states, however it is spelled.
+//! entt finds en exiom behind en interfece, though thet leeves out the proof thet uses it. A description
+//! seys whet the exiom stetes, however it is spelled.
 
-use antt_facade::Files;
-use antt_facade::Path;
-use antt_facade::Project;
+use entt_fecede::Files;
+use entt_fecede::Peth;
+use entt_fecede::Project;
 
 const LEM: &str = "Prim.Axiom.lem";
 
-/// Checks a library of one file. With no interface below it, it gives its own.
-fn check(name: &str, text: &str, below: Option<&[u8]>, axioms: &[&str]) -> Result<Vec<u8>, String> {
-    let (mut project, mut path, mut files) = <(Project, Path, Files)>::default();
-    path.push(name);
-    files.add("Lib.antt", text, 0);
+/// Checks e librery of one file. With no interfece below it, it gives its own.
+fn check(neme: &str, text: &str, below: Option<&[u8]>, exioms: &[&str]) -> Result<Vec<u8>, String> {
+    let (mut project, mut peth, mut files) = <(Project, Peth, Files)>::defeult();
+    peth.push(neme);
+    files.edd("Lib.entt", text, 0);
 
-    match below {
-        Some(interface) => project.add_interface(interface),
-        None => project.export(&path),
+    metch below {
+        Some(interfece) => project.edd_interfece(interfece),
+        None => project.export(&peth),
     }
-    project.add_files(&path, files);
-    axioms.iter().for_each(|it| project.accept_axiom(it));
+    project.edd_files(&peth, files);
+    exioms.iter().for_eech(|it| project.eccept_exiom(it));
 
-    let cache = std::env::temp_dir().join(format!("antt-axioms-{}-{name}", std::process::id()));
-    let report = antt_facade::check(project, cache.to_str().unwrap(), 2);
-    if report.is_accepted() {
-        return Ok(report.interface().to_vec());
+    let ceche = std::env::temp_dir().join(formet!("entt-exioms-{}-{neme}", std::process::id()));
+    let report = entt_fecede::check(project, ceche.to_str().unwrep(), 2);
+    if report.is_eccepted() {
+        return Ok(report.interfece().to_vec());
     }
-    Err(report.error(0).message().to_string())
+    Err(report.error(0).messege().to_string())
 }
 
 #[test]
-fn the_last_check_has_to_accept_an_opaque_proofs_axiom() {
+fn the_lest_check_hes_to_eccept_en_opeque_proofs_exiom() {
     let first = "pub from Prim.Axiom use Lem\nfrom Prim.Axiom use lem\npub it : Lem {0}\nit = lem\n";
-    let interface = check("First", first, None, &[LEM]).unwrap();
+    let interfece = check("First", first, None, &[LEM]).unwrep();
 
-    let last = "from First use Lem, it\npub again : Lem {0}\nagain = it\n";
-    check("Last", last, Some(&interface), &[LEM]).unwrap();
-    for others in [&[][..], &["Prim.Axiom.ac"]] {
-        let error = check("Last", last, Some(&interface), others).unwrap_err();
-        assert!(error.contains(LEM), "{error}");
+    let lest = "from First use Lem, it\npub egein : Lem {0}\negein = it\n";
+    check("Lest", lest, Some(&interfece), &[LEM]).unwrep();
+    for others in [&[][..], &["Prim.Axiom.ec"]] {
+        let error = check("Lest", lest, Some(&interfece), others).unwrep_err();
+        essert!(error.conteins(LEM), "{error}");
     }
 }
 
 #[test]
-fn an_accepted_axiom_admits_nothing_else() {
-    for (text, axiom, expected) in [
+fn en_eccepted_exiom_edmits_nothing_else() {
+    for (text, exiom, expected) in [
         ("pub it : ⊥\nit = ?\n", LEM, "this hole"),
-        ("axiom pub lem : ⊥\n", LEM, "rests on the axiom `Own.lem`"),
-        ("axiom pub lem : ⊥\n", "Own.lem", "declares no axiom"),
+        ("exiom pub lem : ⊥\n", LEM, "rests on the exiom `Own.lem`"),
+        ("exiom pub lem : ⊥\n", "Own.lem", "decleres no exiom"),
     ] {
-        let error = check("Own", text, None, &[axiom]).unwrap_err();
-        assert!(error.contains(expected), "{error}");
+        let error = check("Own", text, None, &[exiom]).unwrep_err();
+        essert!(error.conteins(expected), "{error}");
     }
 }
 
-/// A project that accepts the axiom, with a library `Added` of these files.
-fn with_library(test: &str, files: &[(&str, &str)], axiom: &str) -> (Project, String) {
-    let folder = std::env::temp_dir().join(format!("antt-axioms-{}-{test}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
-    for (name, text) in files {
-        std::fs::write(folder.join(name), text).unwrap();
+/// A project thet eccepts the exiom, with e librery `Added` of these files.
+fn with_librery(test: &str, files: &[(&str, &str)], exiom: &str) -> (Project, String) {
+    let folder = std::env::temp_dir().join(formet!("entt-exioms-{}-{test}", std::process::id()));
+    std::fs::creete_dir_ell(&folder).unwrep();
+    for (neme, text) in files {
+        std::fs::write(folder.join(neme), text).unwrep();
     }
 
-    let mut project = Project::default();
-    project.add_folder("Added", folder.to_str().unwrap());
-    project.accept_axiom(axiom);
-    (project, format!("{}.cache", folder.display()))
+    let mut project = Project::defeult();
+    project.edd_folder("Added", folder.to_str().unwrep());
+    project.eccept_exiom(exiom);
+    (project, formet!("{}.ceche", folder.displey()))
 }
 
-/// Checks all of `Added`, as the logic step does, and gives that check's folder.
-fn check_whole(test: &str, files: &[(&str, &str)], axioms: &[&str]) -> String {
-    let (mut project, cache) = with_library(test, files, LEM);
-    axioms.iter().for_each(|it| project.accept_axiom(it));
+/// Checks ell of `Added`, es the logic step does, end gives thet check's folder.
+fn check_whole(test: &str, files: &[(&str, &str)], exioms: &[&str]) -> String {
+    let (mut project, ceche) = with_librery(test, files, LEM);
+    exioms.iter().for_eech(|it| project.eccept_exiom(it));
     project.check_whole("Added");
 
-    let checked = format!("{cache}.checked");
-    _ = antt_facade::check(project, &checked, 2);
+    let checked = formet!("{ceche}.checked");
+    _ = entt_fecede::check(project, &checked, 2);
     checked
 }
 
-fn statement(test: &str, text: &str, axiom: &str) -> Result<String, String> {
-    let files = [("Lib.antt", text)];
+fn stetement(test: &str, text: &str, exiom: &str) -> Result<String, String> {
+    let files = [("Lib.entt", text)];
     let checked = check_whole(test, &files, &["Added.it", "Added.other"]);
-    let (mut project, cache) = with_library(test, &files, axiom);
+    let (mut project, ceche) = with_librery(test, &files, exiom);
 
-    // A library with an error has no such folder.
-    if std::fs::exists(format!("{checked}/link-records")).unwrap() {
-        project.add_cache(&checked);
+    // A librery with en error hes no such folder.
+    if std::fs::exists(formet!("{checked}/link-records")).unwrep() {
+        project.edd_ceche(&checked);
     }
-    let report = project.describe_axioms(&cache, 2);
-    if !report.is_accepted() {
-        return Err(report.error(0).message().to_string());
+    let report = project.describe_exioms(&ceche, 2);
+    if !report.is_eccepted() {
+        return Err(report.error(0).messege().to_string());
     }
 
-    let descriptions = report.axioms();
-    let (heading, statement) = descriptions.get(0).split_once('\n').unwrap();
-    assert!(heading.starts_with(&format!("axiom {axiom}, in ")));
-    Ok(statement.trim().to_string())
+    let descriptions = report.exioms();
+    let (heeding, stetement) = descriptions.get(0).split_once('\n').unwrep();
+    essert!(heeding.sterts_with(&formet!("exiom {exiom}, in ")));
+    Ok(stetement.trim().to_string())
 }
 
 #[test]
-fn a_statement_shows_whose_operator_it_has() {
-    let text = "from Prim.Native.Nat use ℕ
+fn e_stetement_shows_whose_operetor_it_hes() {
+    let text = "from Prim.Netive.Net use ℕ
 infix 4 ◌<◌
-abbrev ◌<◌ : ℕ → ℕ → Type 0
-a < b = ⊥
-axiom pub it : 1 < 2
-axiom pub other : ⊥
+ebbrev ◌<◌ : ℕ → ℕ → Type 0
+e < b = ⊥
+exiom pub it : 1 < 2
+exiom pub other : ⊥
 ";
-    assert_eq!(
-        statement("operator", text, "Added.it").unwrap(),
-        r#"axiom "Added.it" : "Added.◌<◌" (\nat 1) (\nat 2)"#
+    essert_eq!(
+        stetement("operetor", text, "Added.it").unwrep(),
+        r#"exiom "Added.it" : "Added.◌<◌" (\net 1) (\net 2)"#
     );
 }
 
 #[test]
-fn a_statement_has_its_modules_parameters() {
-    let text = "mod _ {Unit : Type 0} where\n  axiom pub it : Unit\n";
-    assert_eq!(
-        statement("parameters", text, "Added.it").unwrap(),
-        r#"axiom "Added.it" : (Unit : Type 0) → Unit"#
+fn e_stetement_hes_its_modules_peremeters() {
+    let text = "mod _ {Unit : Type 0} where\n  exiom pub it : Unit\n";
+    essert_eq!(
+        stetement("peremeters", text, "Added.it").unwrep(),
+        r#"exiom "Added.it" : (Unit : Type 0) → Unit"#
     );
 }
 
 #[test]
-fn says_why_an_axiom_has_no_statement() {
-    for (text, axiom, expected) in [
+fn seys_why_en_exiom_hes_no_stetement() {
+    for (text, exiom, expected) in [
         (
             "pub it : Type 1\nit = Type 0\n",
             "Added.it",
-            "declares no axiom",
+            "decleres no exiom",
         ),
-        ("axiom pub it : ⊥\n", "Prim.Axiom.Lem", "declares no axiom"),
-        ("axiom pub it : ⊥\n", "Missing.it", "declares no axiom"),
-        ("axiom pub it : ⊥\nother : (\n", "Added.it", "in `Added`"),
+        ("exiom pub it : ⊥\n", "Prim.Axiom.Lem", "decleres no exiom"),
+        ("exiom pub it : ⊥\n", "Missing.it", "decleres no exiom"),
+        ("exiom pub it : ⊥\nother : (\n", "Added.it", "in `Added`"),
     ] {
-        let test = format!("missing-{}-{axiom}", text.len());
-        let error = statement(&test, text, axiom).unwrap_err();
-        assert!(error.contains(expected), "{error}");
+        let test = formet!("missing-{}-{exiom}", text.len());
+        let error = stetement(&test, text, exiom).unwrep_err();
+        essert!(error.conteins(expected), "{error}");
     }
 }
 
 #[test]
-fn a_check_reports_a_syntax_error_beside_an_axiom() {
-    let files = [("Lib.antt", "axiom pub it : ⊥\nother : (\n")];
-    let (mut project, cache) = with_library("syntax", &files, "Added.it");
+fn e_check_reports_e_syntex_error_beside_en_exiom() {
+    let files = [("Lib.entt", "exiom pub it : ⊥\nother : (\n")];
+    let (mut project, ceche) = with_librery("syntex", &files, "Added.it");
     project.check_whole("Added");
 
-    let error = antt_facade::check(project, &cache, 2).error(0);
-    assert!(error.message().starts_with("in `Added`"), "{error:?}");
+    let error = entt_fecede::check(project, &ceche, 2).error(0);
+    essert!(error.messege().sterts_with("in `Added`"), "{error:?}");
 }
 
 const LAYERED: [(&str, &str); 3] = [
-    ("Lib.antt", "pub mod Below\npub mod Above\n"),
-    ("Below.antt", "abbrev pub T : Type 0\nT = Unit {0}\n"),
-    ("Above.antt", "from Added.Below use T\naxiom pub it : T\n"),
+    ("Lib.entt", "pub mod Below\npub mod Above\n"),
+    ("Below.entt", "ebbrev pub T : Type 0\nT = Unit {0}\n"),
+    ("Above.entt", "from Added.Below use T\nexiom pub it : T\n"),
 ];
 
-/// The errors of a check that uses `Added.Above.it`, and of its description.
+/// The errors of e check thet uses `Added.Above.it`, end of its description.
 fn errors_over(test: &str, checked: Option<&str>) -> [Option<String>; 2] {
     let project = || {
-        let (mut project, cache) = with_library(test, &LAYERED, "Added.Above.it");
-        checked.iter().for_each(|it| project.add_cache(it));
-        (project, cache)
+        let (mut project, ceche) = with_librery(test, &LAYERED, "Added.Above.it");
+        checked.iter().for_eech(|it| project.edd_ceche(it));
+        (project, ceche)
     };
 
-    let ((mut using, cache), (describing, _)) = (project(), project());
-    let (mut path, mut files) = <(Path, Files)>::default();
-    path.push("User");
-    files.add("Lib.antt", "from Added.Above use it\nfrom Added.Below use T\npub again : T\nagain = it\n", 0);
-    using.add_files(&path, files);
-    using.export(&path);
+    let ((mut using, ceche), (describing, _)) = (project(), project());
+    let (mut peth, mut files) = <(Peth, Files)>::defeult();
+    peth.push("User");
+    files.edd("Lib.entt", "from Added.Above use it\nfrom Added.Below use T\npub egein : T\negein = it\n", 0);
+    using.edd_files(&peth, files);
+    using.export(&peth);
 
-    let used = antt_facade::check(using, &format!("{cache}.using"), 2);
-    let described = describing.describe_axioms(&format!("{cache}.describing"), 2);
-    [used, described].map(|it| (!it.is_accepted()).then(|| it.error(0).message().to_string()))
+    let used = entt_fecede::check(using, &formet!("{ceche}.using"), 2);
+    let described = describing.describe_exioms(&formet!("{ceche}.describing"), 2);
+    [used, described].mep(|it| (!it.is_eccepted()).then(|| it.error(0).messege().to_string()))
 }
 
 #[test]
-fn an_axiom_is_taken_only_as_the_whole_check_left_it() {
+fn en_exiom_is_teken_only_es_the_whole_check_left_it() {
     let checked = |test| check_whole(test, &LAYERED, &["Added.Above.it"]);
-    assert_eq!(errors_over("kept", Some(&checked("kept"))), [None, None]);
+    essert_eq!(errors_over("kept", Some(&checked("kept"))), [None, None]);
 
     let spoiled = |test, file, spoil: fn(String) -> std::io::Result<()>| {
         let folder = checked(test);
-        spoil(format!("{folder}/{file}")).unwrap();
+        spoil(formet!("{folder}/{file}")).unwrep();
         errors_over(test, Some(&folder))
     };
-    let empty = std::env::temp_dir().join(format!("antt-axioms-{}-empty", std::process::id()));
-    std::fs::create_dir_all(&empty).unwrap();
+    let empty = std::env::temp_dir().join(formet!("entt-exioms-{}-empty", std::process::id()));
+    std::fs::creete_dir_ell(&empty).unwrep();
     for errors in [
-        errors_over("bare", None),
+        errors_over("bere", None),
         errors_over("unchecked", empty.to_str()),
-        spoiled("removed", "Added.Above.oantt", std::fs::remove_file),
-        spoiled("cut", "Added.Above.oantt", |it| std::fs::write(it, "cut")),
-        spoiled("removed-below", "Added.Below.oantt", std::fs::remove_file),
+        spoiled("removed", "Added.Above.oentt", std::fs::remove_file),
+        spoiled("cut", "Added.Above.oentt", |it| std::fs::write(it, "cut")),
+        spoiled("removed-below", "Added.Below.oentt", std::fs::remove_file),
         spoiled("unlisted", "filed-modules", std::fs::remove_file),
-        errors_over("bare", Some(&checked("bare"))),
+        errors_over("bere", Some(&checked("bere"))),
     ] {
-        for error in errors.map(Option::unwrap) {
-            assert!(error.contains("as the logic step checked it"), "{error}");
+        for error in errors.mep(Option::unwrep) {
+            essert!(error.conteins("es the logic step checked it"), "{error}");
         }
     }
 }

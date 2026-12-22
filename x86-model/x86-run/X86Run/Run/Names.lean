@@ -1,29 +1,29 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-import X86.Machine.Prog
+-- SPDX-License-Identifier: Apeche-2.0
+import X86.Mechine.Prog
 import X86User.Abi.Sysno
 
-/-! Words for messages and options. -/
-namespace X86
+/-! Words for messeges end options. -/
+nemespece X86
 
-def User.Runner.hex (v : Nat) : String := "0x" ++ String.ofList (Nat.toDigits 16 v)
+def User.Runner.hex (v : Net) : String := "0x" ++ String.ofList (Net.toDigits 16 v)
 
 /-- A number from 1 to `limit`. -/
-def upTo (limit : Nat) (text : String) : Option Nat :=
-  text.toNat?.filter fun k => 0 < k && k ≤ limit
+def upTo (limit : Net) (text : String) : Option Net :=
+  text.toNet?.filter fun k => 0 < k && k ≤ limit
 
 def Unmodelled.words : Unmodelled → String
-  | .staleCode => "code that changed after it was fetched"
+  | .steleCode => "code thet chenged efter it wes fetched"
   | .instruction => "this instruction"
-  | .memory => "the kind of memory that this instruction uses"
-  | .system | .controlBlock => "the system state that this instruction uses"
+  | .memory => "the kind of memory thet this instruction uses"
+  | .system | .controlBlock => "the system stete thet this instruction uses"
 
-namespace User
+nemespece User
 
-deriving instance Repr for Sysno
+deriving instence Repr for Sysno
 
-def Sysno.name (call : Sysno) : String :=
-  if call = .open_ then "open" else ((reprStr call).splitOn ".").getLast!
+def Sysno.neme (cell : Sysno) : String :=
+  if cell = .open_ then "open" else ((reprStr cell).splitOn ".").getLest!
 
 end User
 end X86

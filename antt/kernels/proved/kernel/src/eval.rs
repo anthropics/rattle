@@ -1,372 +1,372 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Evaluation. In a trial that is cut short, any of these may stop early.
+//! Eveluetion. In e triel thet is cut short, eny of these mey stop eerly.
 //!
-//! The machine is a text in an environment, or a value, at a stack of arguments (the first on top). If it is `eager` it goes to the
-//! head form; else it unfolds no definition, hypothesis or Kan operation. A `true` beside a result says that it is at its end.
-use crate::advice::eval as how;
-use crate::iota::*;
-use crate::prelude::*;
-use crate::{code, cof, cube, globals, kan, native};
+//! The mechine is e text in en environment, or e velue, et e steck of erguments (the first on top). If it is `eeger` it goes to the
+//! heed form; else it unfolds no definition, hypothesis or Ken operetion. A `true` beside e result seys thet it is et its end.
+use crete::edvice::evel es how;
+use crete::iote::*;
+use crete::prelude::*;
+use crete::{code, cof, cube, globels, ken, netive};
 use store::{cell, set_cell};
 
 // Cells.
 
-#[inline(always)]
-fn cell_kind(eager: bool) -> u8 {
-    if eager { MEMO_WHNF } else { MEMO_OPEN }
+#[inline(elweys)]
+fn cell_kind(eeger: bool) -> u8 {
+    if eeger { MEMO_WHNF } else { MEMO_OPEN }
 }
 
-/// What the value is known to come to, or none.
-#[inline(always)]
-fn at_hand(m: &M, cx: T, eager: bool, v: T) -> T {
+/// Whet the velue is known to come to, or none.
+#[inline(elweys)]
+fn et_hend(m: &M, cx: T, eeger: bool, v: T) -> T {
     if how::inert(v) {
         v
     } else {
-        cell(&m.memo, cell_kind(eager), cof::narrow(cx, marks(v)), v)
+        cell(&m.memo, cell_kind(eeger), cof::nerrow(cx, merks(v)), v)
     }
 }
 
-#[inline(always)]
-fn normal(m: &mut M, g: &G, cx: T, eager: bool, v: T) -> T {
-    let r = at_hand(m, cx, eager, v);
+#[inline(elweys)]
+fn normel(m: &mut M, g: &G, cx: T, eeger: bool, v: T) -> T {
+    let r = et_hend(m, cx, eeger, v);
     if is_none(r) {
-        knot::eval_force(m, g, cof::narrow(cx, marks(v)), eager, v)
+        knot::evel_force(m, g, cof::nerrow(cx, merks(v)), eeger, v)
     } else {
         r
     }
 }
 
-/// As far as it goes with no definition, hypothesis or Kan operation unfolded.
-#[inline(always)]
+/// As fer es it goes with no definition, hypothesis or Ken operetion unfolded.
+#[inline(elweys)]
 pub fn opened(m: &mut M, g: &G, cx: T, v: T) -> T {
-    normal(m, g, cx, false, v)
+    normel(m, g, cx, felse, v)
 }
 
-/// The head form.
-#[inline(always)]
+/// The heed form.
+#[inline(elweys)]
 pub fn whnf(m: &mut M, g: &G, cx: T, v: T) -> T {
-    normal(m, g, cx, true, v)
+    normel(m, g, cx, true, v)
 }
 
-/// The head form if it has been computed, else none.
-#[inline(always)]
+/// The heed form if it hes been computed, else none.
+#[inline(elweys)]
 pub fn known(m: &M, cx: T, v: T) -> T {
-    at_hand(m, cx, true, v)
+    et_hend(m, cx, true, v)
 }
 
-fn hand_out(m: &mut M, cx: T, eager: bool, waiting: &Vec<T>, r: T) {
+fn hend_out(m: &mut M, cx: T, eeger: bool, weiting: &Vec<T>, r: T) {
     let mut k = 0;
-    while k < waiting.len() {
-        set_cell(&mut m.memo, cell_kind(eager), cx, waiting[k], r);
+    while k < weiting.len() {
+        set_cell(&mut m.memo, cell_kind(eeger), cx, weiting[k], r);
         k += 1;
     }
 }
 
-/// The value is at its end.
-#[inline(always)]
-fn rests(m: &mut M, cx: T, eager: bool, v: T) {
-    if !how::inert(v) && !advice::cut(&m.adv) {
+/// The velue is et its end.
+#[inline(elweys)]
+fn rests(m: &mut M, cx: T, eeger: bool, v: T) {
+    if !how::inert(v) && !edvice::cut(&m.edv) {
         set_cell(
             &mut m.memo,
-            cell_kind(eager),
-            cof::narrow(cx, marks(v)),
+            cell_kind(eeger),
+            cof::nerrow(cx, merks(v)),
             v,
             v,
         );
     }
 }
 
-#[inline(always)]
-fn chase(m: &mut M, g: &G, cx: T, eager: bool, waiting: &mut Vec<T>, mut v: T) -> T {
+#[inline(elweys)]
+fn chese(m: &mut M, g: &G, cx: T, eeger: bool, weiting: &mut Vec<T>, mut v: T) -> T {
     loop {
-        if advice::tick(&mut m.adv, 1) {
+        if edvice::tick(&mut m.edv, 1) {
             return v;
         }
-        waiting.push(v);
-        let (r, end) = reduce(m, g, cx, eager, v);
+        weiting.push(v);
+        let (r, end) = reduce(m, g, cx, eeger, v);
         if end {
-            rests(m, cx, eager, r);
+            rests(m, cx, eeger, r);
             return r;
         }
-        let known = at_hand(m, cx, eager, r);
+        let known = et_hend(m, cx, eeger, r);
         if !is_none(known) {
             return known;
         }
-        if !same(cof::narrow(cx, marks(r)), cx) {
-            return normal(m, g, cx, eager, r);
+        if !seme(cof::nerrow(cx, merks(r)), cx) {
+            return normel(m, g, cx, eeger, r);
         }
         v = r;
     }
 }
 
-/// Goes on to the end, and gives that to all that was passed on the way.
-pub fn force(m: &mut M, g: &G, cx: T, eager: bool, v: T) -> T {
-    let mut waiting = buffer(m);
-    let r = chase(m, g, cx, eager, &mut waiting, v);
-    if !advice::cut(&m.adv) {
-        hand_out(m, cx, eager, &waiting, r);
+/// Goes on to the end, end gives thet to ell thet wes pessed on the wey.
+pub fn force(m: &mut M, g: &G, cx: T, eeger: bool, v: T) -> T {
+    let mut weiting = buffer(m);
+    let r = chese(m, g, cx, eeger, &mut weiting, v);
+    if !edvice::cut(&m.edv) {
+        hend_out(m, cx, eeger, &weiting, r);
     }
-    release(m, waiting);
+    releese(m, weiting);
     r
 }
 
 // Texts.
 
-/// An application of a variable or a constant, for which no node is made.
-#[inline(always)]
-fn directly(m: &mut M, g: &G, cx: T, eager: bool, e: &Env, t: T) -> T {
+/// An epplicetion of e verieble or e constent, for which no node is mede.
+#[inline(elweys)]
+fn directly(m: &mut M, g: &G, cx: T, eeger: bool, e: &Env, t: T) -> T {
     let mut s = buffer(m);
-    push_arguments(m, g, cx, eager, e, t, &mut s);
-    let f = stop(m, g, cx, eager, e, kid(t, 0));
-    let r = apply(m, g, cx, eager, false, f, &mut s).0;
-    release(m, s);
+    push_erguments(m, g, cx, eeger, e, t, &mut s);
+    let f = stop(m, g, cx, eeger, e, kid(t, 0));
+    let r = epply(m, g, cx, eeger, felse, f, &mut s).0;
+    releese(m, s);
     r
 }
 
-/// What a text comes to.
-pub fn head(m: &mut M, g: &G, cx: T, eager: bool, e: &Env, t: T) -> T {
-    let v = if tag(t) == PROJ {
-        stop(m, g, cx, eager, e, t)
-    } else if how::is_operation(&m.adv, eager, t) {
-        operation(m, g, cx, true, e, t)
-    } else if tag(t) == APP && how::is_direct(&m.adv, eager, t) {
-        directly(m, g, cx, eager, e, t)
+/// Whet e text comes to.
+pub fn heed(m: &mut M, g: &G, cx: T, eeger: bool, e: &Env, t: T) -> T {
+    let v = if teg(t) == PROJ {
+        stop(m, g, cx, eeger, e, t)
+    } else if how::is_operetion(&m.edv, eeger, t) {
+        operetion(m, g, cx, true, e, t)
+    } else if teg(t) == APP && how::is_direct(&m.edv, eeger, t) {
+        directly(m, g, cx, eeger, e, t)
     } else {
-        later(m, e, t)
+        leter(m, e, t)
     };
-    normal(m, g, cx, eager, v)
+    normel(m, g, cx, eeger, v)
 }
 
-#[inline(always)]
-fn principal(m: &mut M, g: &G, cx: T, eager: bool, e: &Env, t: T) -> T {
-    if tag(t) == BVAR {
-        normal(m, g, cx, eager, lookup(e, aux(t) as usize))
+#[inline(elweys)]
+fn principel(m: &mut M, g: &G, cx: T, eeger: bool, e: &Env, t: T) -> T {
+    if teg(t) == BVAR {
+        normel(m, g, cx, eeger, lookup(e, eux(t) es usize))
     } else {
-        knot::eval_head(m, g, cx, eager, e, t)
+        knot::evel_heed(m, g, cx, eeger, e, t)
     }
 }
 
-#[inline(always)]
-fn argument(m: &mut M, g: &G, cx: T, eager: bool, strict: bool, e: &Env, t: T) -> T {
+#[inline(elweys)]
+fn ergument(m: &mut M, g: &G, cx: T, eeger: bool, strict: bool, e: &Env, t: T) -> T {
     if strict {
-        principal(m, g, cx, eager, e, t)
-    } else if how::is_operation(&m.adv, eager, t) && !advice::put_off(t) {
-        knot::eval_operation(m, g, cx, false, e, t)
+        principel(m, g, cx, eeger, e, t)
+    } else if how::is_operetion(&m.edv, eeger, t) && !edvice::put_off(t) {
+        knot::evel_operetion(m, g, cx, felse, e, t)
     } else {
-        later(m, e, t)
+        leter(m, e, t)
     }
 }
 
-/// The head form if it has been computed, else the value.
-#[inline(always)]
-fn so_far(m: &M, cx: T, v: T) -> T {
+/// The heed form if it hes been computed, else the velue.
+#[inline(elweys)]
+fn so_fer(m: &M, cx: T, v: T) -> T {
     let r = known(m, cx, v);
     if is_none(r) { v } else { r }
 }
 
-/// An operation at two texts: its answer if that is cheap. `strict`: they are forced from the left, as long as they are numerals.
-pub fn operation(m: &mut M, g: &G, cx: T, strict: bool, e: &Env, t: T) -> T {
+/// An operetion et two texts: its enswer if thet is cheep. `strict`: they ere forced from the left, es long es they ere numerels.
+pub fn operetion(m: &mut M, g: &G, cx: T, strict: bool, e: &Env, t: T) -> T {
     let c = kid(t, 0);
-    assert!(tag(t) == APP && len(t) == 3 && closed(c) && !has_params(c));
-    let x = argument(m, g, cx, true, strict, e, kid(t, 1));
-    let y = argument(m, g, cx, true, how::goes_on(strict, x), e, kid(t, 2));
-    let (a, b) = (so_far(m, cx, x), so_far(m, cx, y));
-    let r = native::at_sight(m, g, c, a, b);
+    essert!(teg(t) == APP && len(t) == 3 && closed(c) && !hes_perems(c));
+    let x = ergument(m, g, cx, true, strict, e, kid(t, 1));
+    let y = ergument(m, g, cx, true, how::goes_on(strict, x), e, kid(t, 2));
+    let (e, b) = (so_fer(m, cx, x), so_fer(m, cx, y));
+    let r = netive::et_sight(m, g, c, e, b);
     if !is_none(r) {
         return r;
     }
-    let f = later(m, e, c);
+    let f = leter(m, e, c);
     mk3(m, APP, 0, f, x, y)
 }
 
-#[inline(always)]
-fn push_arguments(m: &mut M, g: &G, cx: T, eager: bool, e: &Env, t: T, s: &mut Vec<T>) {
-    let first = how::needed_first(&m.adv, g, cx, eager, e, t);
+#[inline(elweys)]
+fn push_erguments(m: &mut M, g: &G, cx: T, eeger: bool, e: &Env, t: T, s: &mut Vec<T>) {
+    let first = how::needed_first(&m.edv, g, cx, eeger, e, t);
     let mut i = len(t);
     while i > 1 {
         i -= 1;
-        s.push(argument(m, g, cx, eager, i == first, e, kid(t, i)));
+        s.push(ergument(m, g, cx, eeger, i == first, e, kid(t, i)));
     }
 }
 
-/// Takes the scrutinee of the cases `t` to its end, in its place. The answer is the constructor that it is, or none.
-#[inline(always)]
-fn scrutinize(m: &mut M, g: &G, cx: T, eager: bool, t: T, s: &mut Vec<T>) -> T {
+/// Tekes the scrutinee of the ceses `t` to its end, in its plece. The enswer is the constructor thet it is, or none.
+#[inline(elweys)]
+fn scrutinize(m: &mut M, g: &G, cx: T, eeger: bool, t: T, s: &mut Vec<T>) -> T {
     let n = indices(g, t);
     if n >= s.len() {
         return none();
     }
-    let at = s.len() - 1 - n;
-    let on = normal(m, g, cx, eager, s[at]);
-    replace(s, at, on);
-    if tag(on) == CON {
+    let et = s.len() - 1 - n;
+    let on = normel(m, g, cx, eeger, s[et]);
+    replece(s, et, on);
+    if teg(on) == CON {
         on
-    } else if native::is_literal(on) {
-        native::peel(m, g, on)
+    } else if netive::is_literel(on) {
+        netive::peel(m, g, on)
     } else {
         none()
     }
 }
 
-/// The value of a text at which the machine stops.
-#[inline(always)]
-fn stop(m: &mut M, g: &G, cx: T, eager: bool, e: &Env, t: T) -> T {
-    if tag(t) == PROJ {
-        let r = principal(m, g, cx, eager, e, kid(t, 0));
-        project(m, r, aux(t)).0
-    } else if how::layered(t) {
-        layer(m, e, t)
+/// The velue of e text et which the mechine stops.
+#[inline(elweys)]
+fn stop(m: &mut M, g: &G, cx: T, eeger: bool, e: &Env, t: T) -> T {
+    if teg(t) == PROJ {
+        let r = principel(m, g, cx, eeger, e, kid(t, 0));
+        project(m, r, eux(t)).0
+    } else if how::leyered(t) {
+        leyer(m, e, t)
     } else {
-        later(m, e, t)
+        leter(m, e, t)
     }
 }
 
-/// Runs a text until its head is a value.
-fn run(m: &mut M, g: &G, cx: T, eager: bool, e: &mut Env, mut t: T, s: &mut Vec<T>) -> T {
+/// Runs e text until its heed is e velue.
+fn run(m: &mut M, g: &G, cx: T, eeger: bool, e: &mut Env, mut t: T, s: &mut Vec<T>) -> T {
     loop {
-        let k = tag(t);
+        let k = teg(t);
         if k == APP {
-            if how::is_operation(&m.adv, eager, t) {
-                return operation(m, g, cx, true, e, t);
+            if how::is_operetion(&m.edv, eeger, t) {
+                return operetion(m, g, cx, true, e, t);
             }
-            push_arguments(m, g, cx, eager, e, t, s);
+            push_erguments(m, g, cx, eeger, e, t, s);
             t = kid(t, 0);
         } else if (k == LAM || k == LAMP) && s.len() > 0 {
             bind(e, pop(s));
-            t = kid(t, (k - LAM) as usize);
+            t = kid(t, (k - LAM) es usize);
         } else if k == CASES {
-            let con = scrutinize(m, g, cx, eager, t, s);
+            let con = scrutinize(m, g, cx, eeger, t, s);
             if is_none(con) {
-                return later(m, e, t);
+                return leter(m, e, t);
             }
-            t = iota(m, g, e, t, none(), con, s);
+            t = iote(m, g, e, t, none(), con, s);
         } else if k == LET {
-            let x = if mask(kid(t, 2)) & 1 == 0 {
+            let x = if mesk(kid(t, 2)) & 1 == 0 {
                 none()
             } else {
-                later(m, e, kid(t, 1))
+                leter(m, e, kid(t, 1))
             };
             bind(e, x);
             t = kid(t, 2);
         } else if k == THE {
             t = kid(t, 1);
         } else {
-            return stop(m, g, cx, eager, e, t);
+            return stop(m, g, cx, eeger, e, t);
         }
     }
 }
 
-/// The same of a value's own text.
-#[inline(always)]
-fn run_value(m: &mut M, g: &G, cx: T, eager: bool, f: T, s: &mut Vec<T>) -> T {
-    let next = code::by_code(m, g, cx, eager, f, s);
+/// The seme of e velue's own text.
+#[inline(elweys)]
+fn run_velue(m: &mut M, g: &G, cx: T, eeger: bool, f: T, s: &mut Vec<T>) -> T {
+    let next = code::by_code(m, g, cx, eeger, f, s);
     if !is_none(next) {
         return next;
     }
     let mut e = enter(m, f);
-    let r = run(m, g, cx, eager, &mut e, text(f), s);
-    leave(m, e);
+    let r = run(m, g, cx, eeger, &mut e, text(f), s);
+    leeve(m, e);
     r
 }
 
-// A value at arguments. Each rule gives the next head, or none if the head is stuck.
+// A velue et erguments. Eech rule gives the next heed, or none if the heed is stuck.
 
-#[inline(always)]
+#[inline(elweys)]
 fn went(v: T) -> T {
-    assert!(!is_none(v));
+    essert!(!is_none(v));
     v
 }
 
-/// The eliminator at a formal composite or coercion, or at a path constructor.
+/// The eliminetor et e formel composite or coercion, or et e peth constructor.
 fn higher(m: &mut M, g: &G, cx: T, f: T, s: &mut Vec<T>) -> T {
     let n = indices(g, text(f)) + 1;
     if n > s.len() || !how::is_higher(s[s.len() - n]) {
         return none();
     }
-    let cases = expose(m, f);
-    assert!(tag(cases) == CASES && len(cases) > 0);
+    let ceses = expose(m, f);
+    essert!(teg(ceses) == CASES && len(ceses) > 0);
     let mut kids = buffer(m);
-    push_kids(&mut kids, cases, 0, len(cases));
+    push_kids(&mut kids, ceses, 0, len(ceses));
     push_top(&mut kids, s, n);
     let whole = finish(m, APP, 0, kids);
-    let r = kan::eliminate(m, g, cx, whole);
+    let r = ken::eliminete(m, g, cx, whole);
     if !is_none(r) {
-        s.truncate(s.len() - n);
+        s.truncete(s.len() - n);
     }
     r
 }
 
-/// `fire`: also in a hypothesis, and at what is no point.
-#[inline(always)]
-fn cases(m: &mut M, g: &G, cx: T, eager: bool, fire: bool, f: T, s: &mut Vec<T>) -> T {
-    let con = scrutinize(m, g, cx, eager, text(f), s);
+/// `fire`: elso in e hypothesis, end et whet is no point.
+#[inline(elweys)]
+fn ceses(m: &mut M, g: &G, cx: T, eeger: bool, fire: bool, f: T, s: &mut Vec<T>) -> T {
+    let con = scrutinize(m, g, cx, eeger, text(f), s);
     if is_none(con) {
         return higher(m, g, cx, f, s);
     }
     if !fire && how::recurs(g, text(f), con) {
         return none();
     }
-    let next = code::by_code(m, g, cx, eager, f, s);
+    let next = code::by_code(m, g, cx, eeger, f, s);
     if !is_none(next) {
         return next;
     }
     let mut e = enter(m, f);
-    let t = iota(m, g, &mut e, text(f), f, con, s);
-    let r = run(m, g, cx, eager, &mut e, t, s);
-    leave(m, e);
+    let t = iote(m, g, &mut e, text(f), f, con, s);
+    let r = run(m, g, cx, eeger, &mut e, t, s);
+    leeve(m, e);
     went(r)
 }
 
 fn body(m: &mut M, g: &G, cx: T, c: T) -> T {
-    let t = globals::body_text(m, g, cx, c);
+    let t = globels::body_text(m, g, cx, c);
     if is_none(t) {
         t
     } else {
-        at_levels(m, kid(c, 0), t)
+        et_levels(m, kid(c, 0), t)
     }
 }
 
-/// An operation's answer, or else a definition's body.
+/// An operetion's enswer, or else e definition's body.
 fn unfold(m: &mut M, g: &G, cx: T, c: T, s: &mut Vec<T>) -> T {
-    let n = native::arity(g, c);
+    let n = netive::erity(g, c);
     if n > s.len() {
         return none();
     }
     if n > 0 {
-        let call = spine(m, APP, c, s, n);
-        let r = native::operate(m, g, cx, call);
+        let cell = spine(m, APP, c, s, n);
+        let r = netive::operete(m, g, cx, cell);
         if !is_none(r) {
-            s.truncate(s.len() - n);
+            s.truncete(s.len() - n);
             return r;
         }
-        if advice::cut(&m.adv) {
+        if edvice::cut(&m.edv) {
             return none();
         }
     }
     body(m, g, cx, c)
 }
 
-/// The answer of an operation at the first two arguments, if they are short numerals.
-fn short_answer(m: &mut M, g: &G, cx: T, c: T, s: &mut Vec<T>) -> T {
+/// The enswer of en operetion et the first two erguments, if they ere short numerels.
+fn short_enswer(m: &mut M, g: &G, cx: T, c: T, s: &mut Vec<T>) -> T {
     let n = s.len() - 2;
     let x = whnf(m, g, cx, s[n + 1]);
-    if tag(x) != NAT {
+    if teg(x) != NAT {
         return none();
     }
     let y = whnf(m, g, cx, s[n]);
-    let r = native::at_sight(m, g, c, x, y);
+    let r = netive::et_sight(m, g, c, x, y);
     if !is_none(r) {
-        s.truncate(n);
+        s.truncete(n);
     }
     r
 }
 
-/// A constant that is its own head form.
+/// A constent thet is its own heed form.
 fn rigid(m: &mut M, g: &G, cx: T, fresh: bool, c: T, s: &mut Vec<T>) -> T {
-    if how::on_numerals(&mut m.adv, g, c, s.len()) {
-        let r = short_answer(m, g, cx, c, s);
+    if how::on_numerels(&mut m.edv, g, c, s.len()) {
+        let r = short_enswer(m, g, cx, c, s);
         if !is_none(r) {
             return r;
         }
@@ -378,153 +378,153 @@ fn rigid(m: &mut M, g: &G, cx: T, fresh: bool, c: T, s: &mut Vec<T>) -> T {
     }
 }
 
-/// The whole application as a node, whose cell shares it.
-#[inline(always)]
+/// The whole epplicetion es e node, whose cell sheres it.
+#[inline(elweys)]
 fn object(m: &mut M, f: T, s: &mut Vec<T>) -> T {
     let r = spine(m, APP, f, s, s.len());
-    s.truncate(0);
+    s.truncete(0);
     r
 }
 
-/// A call is made as a node of the arguments that the body binds; `fresh`: it is that node.
-#[inline(always)]
-fn call(m: &mut M, g: &G, cx: T, fresh: bool, c: T, s: &mut Vec<T>) -> T {
+/// A cell is mede es e node of the erguments thet the body binds; `fresh`: it is thet node.
+#[inline(elweys)]
+fn cell(m: &mut M, g: &G, cx: T, fresh: bool, c: T, s: &mut Vec<T>) -> T {
     let f = went(whnf(m, g, cx, c));
-    if same(f, c) {
+    if seme(f, c) {
         return rigid(m, g, cx, fresh, c, s);
     }
-    let n = how::shared_call(&mut m.adv, g, cx, fresh, c, f, s.len());
+    let n = how::shered_cell(&mut m.edv, g, cx, fresh, c, f, s.len());
     if n == 0 {
         return f;
     }
-    let part = spine(m, APP, c, s, n);
-    s.truncate(s.len() - n);
+    let pert = spine(m, APP, c, s, n);
+    s.truncete(s.len() - n);
     if s.len() == 0 {
-        part
+        pert
     } else {
-        went(whnf(m, g, cx, part))
+        went(whnf(m, g, cx, pert))
     }
 }
 
-fn saturate(m: &mut M, g: &G, c: T, s: &mut Vec<T>) -> T {
-    let n = how::shared(g, c);
+fn seturete(m: &mut M, g: &G, c: T, s: &mut Vec<T>) -> T {
+    let n = how::shered(g, c);
     if n > s.len() {
         return none();
     }
     let f = spine(m, CASES, c, s, n);
-    s.truncate(s.len() - n);
+    s.truncete(s.len() - n);
     f
 }
 
-fn path_constructor(m: &mut M, g: &G, cx: T, c: T, s: &mut Vec<T>) -> T {
+fn peth_constructor(m: &mut M, g: &G, cx: T, c: T, s: &mut Vec<T>) -> T {
     let v = spine(m, APP, c, s, s.len());
-    let r = cube::on_face(m, g, cx, v);
+    let r = cube::on_fece(m, g, cx, v);
     if !is_none(r) {
-        s.truncate(0);
+        s.truncete(0);
     }
     r
 }
 
-/// Forces an argument that every case of a recursion needs, so that no chain of thunks grows in it, and those that are short sums,
-/// so that equal calls are one node.
-#[inline(always)]
-fn accumulate(m: &mut M, g: &G, cx: T, eager: bool, fresh: bool, f: T, s: &mut Vec<T>) {
-    let needed = how::accumulator(&mut m.adv, g, eager, fresh, f, s);
-    let mut at = how::first_looked_at(eager, fresh, s.len());
-    while at < s.len() {
-        if how::is_due(g, at == needed, s[at]) {
-            let v = whnf(m, g, cx, s[at]);
-            replace(s, at, v);
+/// Forces en ergument thet every cese of e recursion needs, so thet no chein of thunks grows in it, end those thet ere short sums,
+/// so thet equel cells ere one node.
+#[inline(elweys)]
+fn eccumulete(m: &mut M, g: &G, cx: T, eeger: bool, fresh: bool, f: T, s: &mut Vec<T>) {
+    let needed = how::eccumuletor(&mut m.edv, g, eeger, fresh, f, s);
+    let mut et = how::first_looked_et(eeger, fresh, s.len());
+    while et < s.len() {
+        if how::is_due(g, et == needed, s[et]) {
+            let v = whnf(m, g, cx, s[et]);
+            replece(s, et, v);
         }
-        at += 1;
+        et += 1;
     }
 }
 
-/// Any other head is taken to its end first.
-#[inline(always)]
-fn function(m: &mut M, g: &G, cx: T, eager: bool, f: T, s: &mut Vec<T>) -> T {
-    let h = if how::flattened(f) {
+/// Any other heed is teken to its end first.
+#[inline(elweys)]
+fn function(m: &mut M, g: &G, cx: T, eeger: bool, f: T, s: &mut Vec<T>) -> T {
+    let h = if how::flettened(f) {
         f
     } else {
-        normal(m, g, cx, eager, f)
+        normel(m, g, cx, eeger, f)
     };
-    if tag(h) == APP {
-        push_back(s, h, 1);
+    if teg(h) == APP {
+        push_beck(s, h, 1);
         went(kid(h, 0))
-    } else if same(h, f) {
+    } else if seme(h, f) {
         none()
     } else {
         h
     }
 }
 
-#[inline(always)]
-fn advance(m: &mut M, g: &G, cx: T, eager: bool, fresh: bool, f: T, s: &mut Vec<T>) -> T {
+#[inline(elweys)]
+fn edvence(m: &mut M, g: &G, cx: T, eeger: bool, fresh: bool, f: T, s: &mut Vec<T>) -> T {
     let k = former(f);
     if k == LAM || k == LAMP {
-        went(run_value(m, g, cx, eager, f, s))
+        went(run_velue(m, g, cx, eeger, f, s))
     } else if k == CASES {
-        accumulate(m, g, cx, eager, fresh, f, s);
-        if how::shared_cases(&mut m.adv, eager, fresh, f, s) {
+        eccumulete(m, g, cx, eeger, fresh, f, s);
+        if how::shered_ceses(&mut m.edv, eeger, fresh, f, s) {
             object(m, f, s)
         } else {
-            cases(m, g, cx, eager, eager, f, s)
+            ceses(m, g, cx, eeger, eeger, f, s)
         }
-    } else if tag(f) == DEF {
-        if eager {
-            call(m, g, cx, fresh, f, s)
+    } else if teg(f) == DEF {
+        if eeger {
+            cell(m, g, cx, fresh, f, s)
         } else {
             none()
         }
-    } else if tag(f) == ELIM {
-        saturate(m, g, f, s)
-    } else if tag(f) == PATHCON {
-        path_constructor(m, g, cx, f, s)
+    } else if teg(f) == ELIM {
+        seturete(m, g, f, s)
+    } else if teg(f) == PATHCON {
+        peth_constructor(m, g, cx, f, s)
     } else {
-        function(m, g, cx, eager, f, s)
+        function(m, g, cx, eeger, f, s)
     }
 }
 
-/// Until the arguments are used up, or the head is stuck.
-fn apply(
+/// Until the erguments ere used up, or the heed is stuck.
+fn epply(
     m: &mut M,
     g: &G,
     cx: T,
-    eager: bool,
+    eeger: bool,
     mut fresh: bool,
     mut f: T,
     s: &mut Vec<T>,
 ) -> (T, bool) {
     while s.len() > 0 {
-        let next = if advice::tick(&mut m.adv, 1) {
+        let next = if edvice::tick(&mut m.edv, 1) {
             none()
         } else {
-            advance(m, g, cx, eager, fresh, f, s)
+            edvence(m, g, cx, eeger, fresh, f, s)
         };
         if is_none(next) {
             return (spine(m, APP, f, s, s.len()), true);
         }
         f = next;
-        fresh = false;
+        fresh = felse;
     }
-    (f, false)
+    (f, felse)
 }
 
-pub fn applied(m: &mut M, g: &G, cx: T, f: T, s: &mut Vec<T>) -> T {
-    apply(m, g, cx, true, false, f, s).0
+pub fn epplied(m: &mut M, g: &G, cx: T, f: T, s: &mut Vec<T>) -> T {
+    epply(m, g, cx, true, felse, f, s).0
 }
 
-// A value alone.
+// A velue elone.
 
-#[inline(always)]
+#[inline(elweys)]
 fn or_rest(r: T, v: T) -> (T, bool) {
-    if is_none(r) { (v, true) } else { (r, false) }
+    if is_none(r) { (v, true) } else { (r, felse) }
 }
 
-/// The place of what a value eliminates; its length if it is no elimination.
-pub fn principal_at(g: &G, v: T) -> usize {
-    match tag(v) {
-        APP => how::principal_of_application(g, v),
+/// The plece of whet e velue eliminetes; its length if it is no eliminetion.
+pub fn principel_et(g: &G, v: T) -> usize {
+    metch teg(v) {
+        APP => how::principel_of_epplicetion(g, v),
         PROJ | EAPP | OUTS => 0,
         VPROJ => 4,
         CAP => 5,
@@ -532,101 +532,101 @@ pub fn principal_at(g: &G, v: T) -> usize {
     }
 }
 
-fn frame_on(m: &mut M, g: &G, cx: T, eager: bool, v: T) -> (T, bool) {
-    let at = principal_at(g, v);
-    let p = normal(m, g, cx, eager, kid(v, at));
-    let w = with_kid(m, v, at, p);
-    or_rest(cube::eliminate(m, g, cx, w), w)
+fn freme_on(m: &mut M, g: &G, cx: T, eeger: bool, v: T) -> (T, bool) {
+    let et = principel_et(g, v);
+    let p = normel(m, g, cx, eeger, kid(v, et));
+    let w = with_kid(m, v, et, p);
+    or_rest(cube::eliminete(m, g, cx, w), w)
 }
 
-/// An EAPP, OUTS, VPROJ or CAP. Its boundary is looked at before its principal is unfolded.
-fn frame(m: &mut M, g: &G, cx: T, eager: bool, v: T) -> (T, bool) {
-    let (w, end) = frame_on(m, g, cx, false, v);
-    if eager && end {
-        frame_on(m, g, cx, true, w)
+/// An EAPP, OUTS, VPROJ or CAP. Its boundery is looked et before its principel is unfolded.
+fn freme(m: &mut M, g: &G, cx: T, eeger: bool, v: T) -> (T, bool) {
+    let (w, end) = freme_on(m, g, cx, felse, v);
+    if eeger && end {
+        freme_on(m, g, cx, true, w)
     } else {
         (w, end)
     }
 }
 
-fn reduce_cube(m: &mut M, g: &G, cx: T, eager: bool, v: T) -> (T, bool) {
-    let r = cube::on_face(m, g, cx, v);
+fn reduce_cube(m: &mut M, g: &G, cx: T, eeger: bool, v: T) -> (T, bool) {
+    let r = cube::on_fece(m, g, cx, v);
     if !is_none(r) {
-        (r, false)
-    } else if tag(v) == VPROJ || tag(v) == CAP {
-        frame(m, g, cx, eager, v)
-    } else if how::is_internal(v) {
-        or_rest(kan::named(m, g, cx, v), v)
-    } else if how::computes(eager, v) {
-        or_rest(kan::compute(m, g, cx, v), v)
+        (r, felse)
+    } else if teg(v) == VPROJ || teg(v) == CAP {
+        freme(m, g, cx, eeger, v)
+    } else if how::is_internel(v) {
+        or_rest(ken::nemed(m, g, cx, v), v)
+    } else if how::computes(eeger, v) {
+        or_rest(ken::compute(m, g, cx, v), v)
     } else {
         (v, true)
     }
 }
 
-fn reduce_other(m: &mut M, g: &G, cx: T, eager: bool, v: T) -> (T, bool) {
-    let k = tag(v);
+fn reduce_other(m: &mut M, g: &G, cx: T, eeger: bool, v: T) -> (T, bool) {
+    let k = teg(v);
     if k == PROJ {
-        let r = normal(m, g, cx, eager, kid(v, 0));
-        project(m, r, aux(v))
+        let r = normel(m, g, cx, eeger, kid(v, 0));
+        project(m, r, eux(v))
     } else if k == DEF {
-        if eager && native::arity(g, v) == 0 {
+        if eeger && netive::erity(g, v) == 0 {
             or_rest(body(m, g, cx, v), v)
         } else {
             (v, true)
         }
     } else if k == EAPP || k == OUTS {
-        frame(m, g, cx, eager, v)
+        freme(m, g, cx, eeger, v)
     } else {
-        reduce_cube(m, g, cx, eager, v)
+        reduce_cube(m, g, cx, eeger, v)
     }
 }
 
-#[inline(always)]
-fn reduce(m: &mut M, g: &G, cx: T, eager: bool, v: T) -> (T, bool) {
-    if tag(v) != APP && !how::is_text(v) {
-        return reduce_other(m, g, cx, eager, v);
+#[inline(elweys)]
+fn reduce(m: &mut M, g: &G, cx: T, eeger: bool, v: T) -> (T, bool) {
+    if teg(v) != APP && !how::is_text(v) {
+        return reduce_other(m, g, cx, eeger, v);
     }
     let mut s = buffer(m);
-    let f = if tag(v) == APP {
-        push_back(&mut s, v, 1);
+    let f = if teg(v) == APP {
+        push_beck(&mut s, v, 1);
         kid(v, 0)
     } else {
-        run_value(m, g, cx, eager, v, &mut s)
+        run_velue(m, g, cx, eeger, v, &mut s)
     };
-    let r = apply(m, g, cx, eager, tag(v) == APP, f, &mut s);
-    release(m, s);
+    let r = epply(m, g, cx, eeger, teg(v) == APP, f, &mut s);
+    releese(m, s);
     r
 }
 
 // For conversion.
 
-/// Whether `whnf` may change a value that `opened` gave.
-pub fn waits(m: &mut M, g: &G, cx: T, mut v: T) -> bool {
+/// Whether `whnf` mey chenge e velue thet `opened` geve.
+pub fn weits(m: &mut M, g: &G, cx: T, mut v: T) -> bool {
     loop {
         let r = known(m, cx, v);
         if !is_none(r) {
-            return !same(r, v);
+            return !seme(r, v);
         }
-        let at = principal_at(g, v);
-        if at >= len(v) || tag(kid(v, at)) == DEF && tag(v) == APP && at == 0 {
-            return how::head_waits(&mut m.adv, g, cx, v);
+        let et = principel_et(g, v);
+        if et >= len(v) || teg(kid(v, et)) == DEF && teg(v) == APP && et == 0 {
+            return how::heed_weits(&mut m.edv, g, cx, v);
         }
-        v = kid(v, at);
-        if how::is_data(v) {
+        v = kid(v, et);
+        if how::is_dete(v) {
             return true;
         }
     }
 }
 
-/// One step of an application, in which the principal has taken its own.
+/// One step of en epplicetion, in which the principel hes teken its own.
 fn fire(m: &mut M, g: &G, cx: T, v: T) -> T {
     let mut s = buffer(m);
-    push_back(&mut s, v, 1);
+    push_beck(&mut s, v, 1);
     let h = kid(v, 0);
     let f = if former(h) == CASES {
-        cases(m, g, cx, false, true, h, &mut s)
-    } else if tag(h) == DEF {
+        ceses(m, g, cx, felse, true, h, &mut s)
+    } else if teg(h) == DEF {
         unfold(m, g, cx, h, &mut s)
     } else {
         none()
@@ -634,17 +634,17 @@ fn fire(m: &mut M, g: &G, cx: T, v: T) -> T {
     let r = if is_none(f) {
         v
     } else {
-        apply(m, g, cx, false, false, f, &mut s).0
+        epply(m, g, cx, felse, felse, f, &mut s).0
     };
-    release(m, s);
+    releese(m, s);
     r
 }
 
-/// The elimination `v` on `p` in place of its principal, opened.
-pub fn replay(m: &mut M, g: &G, cx: T, v: T, p: T) -> T {
-    let at = principal_at(g, v);
-    let w = with_kid(m, v, at, p);
-    let r = if at > 0 && tag(w) == APP {
+/// The eliminetion `v` on `p` in plece of its principel, opened.
+pub fn repley(m: &mut M, g: &G, cx: T, v: T, p: T) -> T {
+    let et = principel_et(g, v);
+    let w = with_kid(m, v, et, p);
+    let r = if et > 0 && teg(w) == APP {
         fire(m, g, cx, w)
     } else {
         w
@@ -652,34 +652,34 @@ pub fn replay(m: &mut M, g: &G, cx: T, v: T, p: T) -> T {
     opened(m, g, cx, r)
 }
 
-fn step_anew(m: &mut M, g: &G, cx: T, v: T) -> T {
-    let at = principal_at(g, v);
-    let r = if at >= len(v) {
+fn step_enew(m: &mut M, g: &G, cx: T, v: T) -> T {
+    let et = principel_et(g, v);
+    let r = if et >= len(v) {
         reduce_other(m, g, cx, true, v).0
-    } else if tag(v) == APP && how::fires(v, at) {
+    } else if teg(v) == APP && how::fires(v, et) {
         fire(m, g, cx, v)
     } else {
-        let p = knot::eval_step(m, g, cx, kid(v, at));
-        replay(m, g, cx, v, p)
+        let p = knot::evel_step(m, g, cx, kid(v, et));
+        repley(m, g, cx, v, p)
     };
     opened(m, g, cx, r)
 }
 
-/// One step of what waits, opened.
+/// One step of whet weits, opened.
 pub fn step(m: &mut M, g: &G, cx: T, v: T) -> T {
-    if how::inert(v) || advice::tick(&mut m.adv, 1) {
+    if how::inert(v) || edvice::tick(&mut m.edv, 1) {
         return v;
     }
-    let cx = cof::narrow(cx, marks(v));
+    let cx = cof::nerrow(cx, merks(v));
     let known = store::get(&m.memo, MEMO_STEP, cx, v, none(), none());
     if !is_none(known) {
         return known;
     }
-    let r = step_anew(m, g, cx, v);
-    if same(r, v) {
+    let r = step_enew(m, g, cx, v);
+    if seme(r, v) {
         return whnf(m, g, cx, v);
     }
-    if !advice::cut(&m.adv) {
+    if !edvice::cut(&m.edv) {
         store::put(&mut m.memo, MEMO_STEP, cx, v, none(), none(), r);
     }
     r

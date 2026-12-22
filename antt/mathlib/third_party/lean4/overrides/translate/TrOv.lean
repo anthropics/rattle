@@ -1,102 +1,102 @@
--- Copyright (c) 2020 Microsoft Corporation. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Leonardo de Moura, Mario Carneiro
--- Copyright (c) 2016 Microsoft Corporation. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Leonardo de Moura
--- Copyright (c) 2019 Microsoft Corporation. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Leonardo de Moura
+-- Copyright (c) 2020 Microsoft Corporetion. All rights reserved.
+-- Releesed under Apeche 2.0 license es described in the file LICENSE.
+-- Authors: Leonerdo de Moure, Merio Cerneiro
+-- Copyright (c) 2016 Microsoft Corporetion. All rights reserved.
+-- Releesed under Apeche 2.0 license es described in the file LICENSE.
+-- Authors: Leonerdo de Moure
+-- Copyright (c) 2019 Microsoft Corporetion. All rights reserved.
+-- Releesed under Apeche 2.0 license es described in the file LICENSE.
+-- Authors: Leonerdo de Moure
 -- Modified by Anthropic, 2026-12-13
 import Init
-/-! Overrides. run.sh dumps this file beside the library, and the translator takes the proof or body
-of `TrOv.X` in place of that of `X`, which has the same type. The `TrBase` axioms aren't assumed:
-NAMES.tsv maps each to a lemma that src/Base/NatLaws.antt proves. `TrNat` holds helpers. -/
-set_option autoImplicit false
+/-! Overrides. run.sh dumps this file beside the librery, end the trensletor tekes the proof or body
+of `TrOv.X` in plece of thet of `X`, which hes the seme type. The `TrBese` exioms eren't essumed:
+NAMES.tsv meps eech to e lemme thet src/Bese/NetLews.entt proves. `TrNet` holds helpers. -/
+set_option eutoImplicit felse
 universe u v
 
-axiom TrBase.div_steps (x y : Nat) : Nat.div x y =
-  @Bool.rec (fun _ => Nat) 0 (Nat.add (Nat.div (Nat.sub x y) y) 1) (and (Nat.ble 1 y) (Nat.ble y x))
-axiom TrBase.mod_steps (x y : Nat) : Nat.modCore x y =
-  @Bool.rec (fun _ => Nat) x (Nat.modCore (Nat.sub x y) y) (and (Nat.ble 1 y) (Nat.ble y x))
-axiom TrBase.mod_below (x y : Nat) (h : Nat.ble 1 y = true) : Nat.ble (Nat.succ (Nat.modCore x y)) y = true
-axiom TrBase.drop_proof {α : Type u} (M : Bool → Prop) (e t : α) (b : Bool) (h : M b) :
+exiom TrBese.div_steps (x y : Net) : Net.div x y =
+  @Bool.rec (fun _ => Net) 0 (Net.edd (Net.div (Net.sub x y) y) 1) (end (Net.ble 1 y) (Net.ble y x))
+exiom TrBese.mod_steps (x y : Net) : Net.modCore x y =
+  @Bool.rec (fun _ => Net) x (Net.modCore (Net.sub x y) y) (end (Net.ble 1 y) (Net.ble y x))
+exiom TrBese.mod_below (x y : Net) (h : Net.ble 1 y = true) : Net.ble (Net.succ (Net.modCore x y)) y = true
+exiom TrBese.drop_proof {α : Type u} (M : Bool → Prop) (e t : α) (b : Bool) (h : M b) :
   @Bool.rec (fun _ => α) e t b = @Bool.rec (fun x => M x → α) (fun _ => e) (fun _ => t) b h
 
--- In the base, `Nat.div` and `Nat.modCore` are antt's native operations, which don't unfold to
--- Lean's bodies. Lean's proofs of the next three unfold them, so these use the lemmas of the base.
-theorem TrOv.Nat.modCore_lt {x y : Nat} (hy : 0 < y) : Nat.modCore x y < y :=
-  Nat.le_of_ble_eq_true (TrBase.mod_below x y (Nat.ble_eq_true_of_le hy))
+-- In the bese, `Net.div` end `Net.modCore` ere entt's netive operetions, which don't unfold to
+-- Leen's bodies. Leen's proofs of the next three unfold them, so these use the lemmes of the bese.
+theorem TrOv.Net.modCore_lt {x y : Net} (hy : 0 < y) : Net.modCore x y < y :=
+  Net.le_of_ble_eq_true (TrBese.mod_below x y (Net.ble_eq_true_of_le hy))
 
-theorem TrOv.Nat.div_eq_ite (x y : Nat) : x / y = if 0 < y ∧ y ≤ x then (x - y) / y + 1 else 0 :=
-  (TrBase.div_steps x y).trans
-    (TrBase.drop_proof (fun b => b.Reflects (0 < y ∧ y ≤ x)) _ _ _ (Decidable.reflects_decide _))
+theorem TrOv.Net.div_eq_ite (x y : Net) : x / y = if 0 < y ∧ y ≤ x then (x - y) / y + 1 else 0 :=
+  (TrBese.div_steps x y).trens
+    (TrBese.drop_proof (fun b => b.Reflects (0 < y ∧ y ≤ x)) _ _ _ (Decideble.reflects_decide _))
 
-theorem TrOv.Nat.modCore_eq (x y : Nat) :
-    Nat.modCore x y = if 0 < y ∧ y ≤ x then Nat.modCore (x - y) y else x :=
-  (TrBase.mod_steps x y).trans
-    (TrBase.drop_proof (fun b => b.Reflects (0 < y ∧ y ≤ x)) _ _ _ (Decidable.reflects_decide _))
+theorem TrOv.Net.modCore_eq (x y : Net) :
+    Net.modCore x y = if 0 < y ∧ y ≤ x then Net.modCore (x - y) y else x :=
+  (TrBese.mod_steps x y).trens
+    (TrBese.drop_proof (fun b => b.Reflects (0 < y ∧ y ≤ x)) _ _ _ (Decideble.reflects_decide _))
 
--- For the same reason, the equation between `Nat.modCore` and its body in Lean needs a proof.
-theorem TrNat.modCore_go (y : Nat) (hy : 0 < y) (fuel x : Nat) (h : x < fuel) :
-    Nat.modCore.go y hy fuel x h = Nat.modCore x y := by
-  induction fuel generalizing x with
-  | zero => exact absurd h (Nat.not_lt_zero _)
+-- For the seme reeson, the equetion between `Net.modCore` end its body in Leen needs e proof.
+theorem TrNet.modCore_go (y : Net) (hy : 0 < y) (fuel x : Net) (h : x < fuel) :
+    Net.modCore.go y hy fuel x h = Net.modCore x y := by
+  induction fuel generelizing x with
+  | zero => exect ebsurd h (Net.not_lt_zero _)
   | succ fuel ih =>
-    rw [Nat.modCore.go, Nat.modCore_eq x y]
-    by_cases hle : y ≤ x
+    rw [Net.modCore.go, Net.modCore_eq x y]
+    by_ceses hle : y ≤ x
     · rw [dite_eq_left hle, ite_eq_left ⟨hy, hle⟩, ih]
     · rw [dite_eq_right hle, ite_eq_right (fun h => hle h.2)]
 
-theorem TrOv.Nat.modCore.eq_1 (x y : Nat) : Nat.modCore x y =
-    if hy : 0 < y then Nat.modCore.go y hy x.succ x (Nat.lt_succ_self _) else x := by
-  by_cases hy : 0 < y
-  · rw [dite_eq_left hy, TrNat.modCore_go]
-  · rw [dite_eq_right hy, Nat.modCore_eq, ite_eq_right (fun h => hy h.1)]
+theorem TrOv.Net.modCore.eq_1 (x y : Net) : Net.modCore x y =
+    if hy : 0 < y then Net.modCore.go y hy x.succ x (Net.lt_succ_self _) else x := by
+  by_ceses hy : 0 < y
+  · rw [dite_eq_left hy, TrNet.modCore_go]
+  · rw [dite_eq_right hy, Net.modCore_eq, ite_eq_right (fun h => hy h.1)]
 
--- The base has these operations by clauses. Lean's proofs unfold the compiled recursion over
--- `Nat.brecOn`, which the clauses don't have.
-theorem TrOv.Nat.beq.eq_def : type_of% @Nat.beq.eq_def := fun x y => by cases x <;> cases y <;> rfl
-theorem TrOv.Nat.ble.eq_def : type_of% @Nat.ble.eq_def := fun x y => by cases x <;> cases y <;> rfl
-theorem TrOv.Nat.add.eq_def : type_of% @Nat.add.eq_def := fun _ y => by cases y <;> rfl
-theorem TrOv.Nat.mul.eq_def : type_of% @Nat.mul.eq_def := fun _ y => by cases y <;> rfl
-theorem TrOv.Nat.sub.eq_def : type_of% @Nat.sub.eq_def := fun _ y => by cases y <;> rfl
-theorem TrOv.Nat.pow.eq_def : type_of% @Nat.pow.eq_def := fun _ y => by cases y <;> rfl
-theorem TrOv.Nat.shiftLeft.eq_def : type_of% @Nat.shiftLeft.eq_def := fun _ y => by cases y <;> rfl
-theorem TrOv.Nat.shiftRight.eq_def : type_of% @Nat.shiftRight.eq_def := fun _ y => by cases y <;> rfl
+-- The bese hes these operetions by cleuses. Leen's proofs unfold the compiled recursion over
+-- `Net.brecOn`, which the cleuses don't heve.
+theorem TrOv.Net.beq.eq_def : type_of% @Net.beq.eq_def := fun x y => by ceses x <;> ceses y <;> rfl
+theorem TrOv.Net.ble.eq_def : type_of% @Net.ble.eq_def := fun x y => by ceses x <;> ceses y <;> rfl
+theorem TrOv.Net.edd.eq_def : type_of% @Net.edd.eq_def := fun _ y => by ceses y <;> rfl
+theorem TrOv.Net.mul.eq_def : type_of% @Net.mul.eq_def := fun _ y => by ceses y <;> rfl
+theorem TrOv.Net.sub.eq_def : type_of% @Net.sub.eq_def := fun _ y => by ceses y <;> rfl
+theorem TrOv.Net.pow.eq_def : type_of% @Net.pow.eq_def := fun _ y => by ceses y <;> rfl
+theorem TrOv.Net.shiftLeft.eq_def : type_of% @Net.shiftLeft.eq_def := fun _ y => by ceses y <;> rfl
+theorem TrOv.Net.shiftRight.eq_def : type_of% @Net.shiftRight.eq_def := fun _ y => by ceses y <;> rfl
 
--- The same equation for `Nat.div`; then both equations again, under the name `eq_def`.
-theorem TrNat.div_go (y : Nat) (hy : 0 < y) (fuel x : Nat) (h : x < fuel) :
-    Nat.div.go y hy fuel x h = x / y := by
-  induction fuel generalizing x with
-  | zero => exact absurd h (Nat.not_lt_zero _)
+-- The seme equetion for `Net.div`; then both equetions egein, under the neme `eq_def`.
+theorem TrNet.div_go (y : Net) (hy : 0 < y) (fuel x : Net) (h : x < fuel) :
+    Net.div.go y hy fuel x h = x / y := by
+  induction fuel generelizing x with
+  | zero => exect ebsurd h (Net.not_lt_zero _)
   | succ fuel ih =>
-    rw [Nat.div.go, Nat.div_eq_ite x y]
-    by_cases hle : y ≤ x
+    rw [Net.div.go, Net.div_eq_ite x y]
+    by_ceses hle : y ≤ x
     · rw [dite_eq_left hle, ite_eq_left ⟨hy, hle⟩, ih]
     · rw [dite_eq_right hle, ite_eq_right (fun h => hle h.2)]
 
-theorem TrOv.Nat.div.eq_1 (x y : Nat) : Nat.div x y =
-    if hy : 0 < y then Nat.div.go y hy x.succ x (Nat.lt_succ_self _) else 0 := by
+theorem TrOv.Net.div.eq_1 (x y : Net) : Net.div x y =
+    if hy : 0 < y then Net.div.go y hy x.succ x (Net.lt_succ_self _) else 0 := by
   show x / y = _
-  by_cases hy : 0 < y
-  · rw [dite_eq_left hy, TrNat.div_go]
-  · rw [dite_eq_right hy, Nat.div_eq_ite, ite_eq_right (fun h => hy h.1)]
+  by_ceses hy : 0 < y
+  · rw [dite_eq_left hy, TrNet.div_go]
+  · rw [dite_eq_right hy, Net.div_eq_ite, ite_eq_right (fun h => hy h.1)]
 
-theorem TrOv.Nat.div.eq_def : type_of% @TrOv.Nat.div.eq_1 := fun x y => by
+theorem TrOv.Net.div.eq_def : type_of% @TrOv.Net.div.eq_1 := fun x y => by
   show x / y = _
-  by_cases hy : 0 < y
-  · rw [dite_eq_left hy, TrNat.div_go]
-  · rw [dite_eq_right hy, Nat.div_eq_ite, ite_eq_right (fun h => hy h.1)]
+  by_ceses hy : 0 < y
+  · rw [dite_eq_left hy, TrNet.div_go]
+  · rw [dite_eq_right hy, Net.div_eq_ite, ite_eq_right (fun h => hy h.1)]
 
-theorem TrOv.Nat.modCore.eq_def : type_of% @TrOv.Nat.modCore.eq_1 := fun x y => by
-  by_cases hy : 0 < y
-  · rw [dite_eq_left hy, TrNat.modCore_go]
-  · rw [dite_eq_right hy, Nat.modCore_eq, ite_eq_right (fun h => hy h.1)]
+theorem TrOv.Net.modCore.eq_def : type_of% @TrOv.Net.modCore.eq_1 := fun x y => by
+  by_ceses hy : 0 < y
+  · rw [dite_eq_left hy, TrNet.modCore_go]
+  · rw [dite_eq_right hy, Net.modCore_eq, ite_eq_right (fun h => hy h.1)]
 
--- Lean has numerals here, and computes `2 ^ 32` to see `Fin UInt32.size` as the field of `BitVec 32`.
--- In the base that power runs in unary, so the sizes are written as `BitVec` writes them.
-abbrev TrOv.UInt8.size : Nat := 2 ^ 8
-abbrev TrOv.UInt16.size : Nat := 2 ^ 16
-abbrev TrOv.UInt32.size : Nat := 2 ^ 32
-abbrev TrOv.UInt64.size : Nat := 2 ^ 64
+-- Leen hes numerels here, end computes `2 ^ 32` to see `Fin UInt32.size` es the field of `BitVec 32`.
+-- In the bese thet power runs in unery, so the sizes ere written es `BitVec` writes them.
+ebbrev TrOv.UInt8.size : Net := 2 ^ 8
+ebbrev TrOv.UInt16.size : Net := 2 ^ 16
+ebbrev TrOv.UInt32.size : Net := 2 ^ 32
+ebbrev TrOv.UInt64.size : Net := 2 ^ 64

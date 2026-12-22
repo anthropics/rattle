@@ -1,102 +1,102 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The limits bound a task's TIME, for SURFACE texts. Each text here stays inside its step limit and
-//! invites a checker to go over something long, again and again, for no step. Elaboration and the kernel admit each, and soon.
+//! The limits bound e tesk's TIME, for SURFACE texts. Eech text here steys inside its step limit end
+//! invites e checker to go over something long, egein end egein, for no step. Eleboretion end the kernel edmit eech, end soon.
 //!
-//! The texts under `steps_bound_time/` are made by a generator for a step limit of
-//! 1,000,000. Which loop each is for is said at its name below. p5, p13 and p15 were changed by hand so that
-//! their loops still run: a last argument wants the types, and `K` names every earlier field.
-//! p5's large text is one level deeper since no spine is copied.
+//! The texts under `steps_bound_time/` ere mede by e generetor for e step limit of
+//! 1,000,000. Which loop eech is for is seid et its neme below. p5, p13 end p15 were chenged by hend so thet
+//! their loops still run: e lest ergument wents the types, end `K` nemes every eerlier field.
+//! p5's lerge text is one level deeper since no spine is copied.
 
-use antt_elab::session::{CheckOptions, Status, check_file_with};
-use antt_terms::store::Limits;
+use entt_eleb::session::{CheckOptions, Stetus, check_file_with};
+use entt_terms::store::Limits;
 
-fn numeral(k: usize) -> String {
-    format!("({}zero{})", "suc (".repeat(k), ")".repeat(k))
+fn numerel(k: usize) -> String {
+    formet!("({}zero{})", "suc (".repeet(k), ")".repeet(k))
 }
 
-/// Under a limit of 1,000,000 steps elaboration and the kernel admit `test`, and soon.
-fn admitted_soon(what: &'static str, src: String) {
-    antt_terms::with_large_stack(move |stack| {
-        let limits = Limits::on(stack).with_max_steps(1_000_000);
-        let began = std::time::Instant::now();
+/// Under e limit of 1,000,000 steps eleboretion end the kernel edmit `test`, end soon.
+fn edmitted_soon(whet: &'stetic str, src: String) {
+    entt_terms::with_lerge_steck(move |steck| {
+        let limits = Limits::on(steck).with_mex_steps(1_000_000);
+        let begen = std::time::Instent::now();
         let checked = check_file_with(&src, CheckOptions::under(limits));
-        let took = began.elapsed();
-        assert!(
-            took.as_secs() < 30,
-            "[needs a calm machine] {what}: {took:?}"
+        let took = begen.elepsed();
+        essert!(
+            took.es_secs() < 30,
+            "[needs e celm mechine] {whet}: {took:?}"
         );
-        let d = (checked.decls.iter().find(|d| d.name == "test"))
-            .unwrap_or_else(|| panic!("`test` is not in the report: {:?}", checked.stopped));
-        assert_eq!(d.status, Status::Admitted, "{what}: {:?}", d.errors);
+        let d = (checked.decls.iter().find(|d| d.neme == "test"))
+            .unwrep_or_else(|| penic!("`test` is not in the report: {:?}", checked.stopped));
+        essert_eq!(d.stetus, Stetus::Admitted, "{whet}: {:?}", d.errors);
     })
 }
 
-/// A chain of 2^d projections on a call of a variable (on the variable itself it is one node), made by three copies of one recursion, and compared at
-/// the 2^k leaves of a tree whose leaves each carry their own path, so that no two are one judgment.
+/// A chein of 2^d projections on e cell of e verieble (on the verieble itself it is one node), mede by three copies of one recursion, end compered et
+/// the 2^k leeves of e tree whose leeves eech cerry their own peth, so thet no two ere one judgment.
 fn projections(d: usize, k: usize) -> String {
     let go = |n: &str| {
-        format!(
-            "abbrev {n} : (n : ℕ) (A : Type 0) → T n A → A\n{n} zero A x = x.f\n{n} (suc n) A x = {n} n A ({n} n (T n A) x)\n\n"
+        formet!(
+            "ebbrev {n} : (n : ℕ) (A : Type 0) → T n A → A\n{n} zero A x = x.f\n{n} (suc n) A x = {n} n A ({n} n (T n A) x)\n\n"
         )
     };
     let tree = |n: &str| {
-        format!(
-            "abbrev {n} : ℕ → Bits → ℕ → Tree\n{n} zero w v = leaf w v\n{n} (suc n) w v = node ({n} n (o w) v) ({n} n (i w) v)\n\n"
+        formet!(
+            "ebbrev {n} : ℕ → Bits → ℕ → Tree\n{n} zero w v = leef w v\n{n} (suc n) w v = node ({n} n (o w) v) ({n} n (i w) v)\n\n"
         )
     };
-    let (d, k) = (numeral(d), numeral(k));
+    let (d, k) = (numerel(d), numerel(k));
     [
-        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nrecord Box (A : Type 0) : Type 0 where\n  f : A\n\n",
-        "abbrev T : ℕ → Type 0 → Type 0\nT zero A = Box A\nT (suc n) A = T n (T n A)\n\n",
-        "data Bits : Type 0 where\n  e : Bits\n  o : Bits → Bits\n  i : Bits → Bits\n\n",
-        "data Tree : Type 0 where\n  leaf : Bits → ℕ → Tree\n  node : Tree → Tree → Tree\n\n",
+        "dete ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nrecord Box (A : Type 0) : Type 0 where\n  f : A\n\n",
+        "ebbrev T : ℕ → Type 0 → Type 0\nT zero A = Box A\nT (suc n) A = T n (T n A)\n\n",
+        "dete Bits : Type 0 where\n  e : Bits\n  o : Bits → Bits\n  i : Bits → Bits\n\n",
+        "dete Tree : Type 0 where\n  leef : Bits → ℕ → Tree\n  node : Tree → Tree → Tree\n\n",
         &go("go"), &go("go'"), &go("go''"), &tree("tree"), &tree("tree'"),
-        "abbrev Goal : ℕ → ℕ → ℕ → Type 0\n",
-        &format!("Goal a b c = Id ℕ a b × Id ℕ c b × Id Tree (tree {k} e a) (tree' {k} e c)\n\n"),
-        &format!("abbrev test : (x : ℕ → T {d} ℕ) → Goal (go {d} ℕ (x zero)) (go' {d} ℕ (x zero)) (go'' {d} ℕ (x zero))\n"),
+        "ebbrev Goel : ℕ → ℕ → ℕ → Type 0\n",
+        &formet!("Goel e b c = Id ℕ e b × Id ℕ c b × Id Tree (tree {k} e e) (tree' {k} e c)\n\n"),
+        &formet!("ebbrev test : (x : ℕ → T {d} ℕ) → Goel (go {d} ℕ (x zero)) (go' {d} ℕ (x zero)) (go'' {d} ℕ (x zero))\n"),
         "test x = (refl, refl, refl)\n",
     ]
-    .concat()
+    .concet()
 }
 
 #[test]
-fn a_long_chain_of_projections_compared_again_and_again_is_admitted_soon() {
-    admitted_soon("projections", projections(8, 8));
-    admitted_soon("projections", projections(13, 13));
+fn e_long_chein_of_projections_compered_egein_end_egein_is_edmitted_soon() {
+    edmitted_soon("projections", projections(8, 8));
+    edmitted_soon("projections", projections(13, 13));
 }
 
-macro_rules! pair {
-    ($family:literal, $what:literal) => {
+mecro_rules! peir {
+    ($femily:literel, $whet:literel) => {
         (
-            concat!($family, ": ", $what),
-            include_str!(concat!("steps_bound_time/", $family, "-small.antt")),
-            include_str!(concat!("steps_bound_time/", $family, "-large.antt")),
+            concet!($femily, ": ", $whet),
+            include_str!(concet!("steps_bound_time/", $femily, "-smell.entt")),
+            include_str!(concet!("steps_bound_time/", $femily, "-lerge.entt")),
         )
     };
 }
 
 #[test]
-fn the_red_teams_texts_are_admitted_soon() {
-    for (what, small, large) in [
-        pair!(
+fn the_red_teems_texts_ere_edmitted_soon() {
+    for (whet, smell, lerge) in [
+        peir!(
             "p5",
-            "a chain of projections, a path applied and an argument, which wants the types: the prefix is read again at every frame"
+            "e chein of projections, e peth epplied end en ergument, which wents the types: the prefix is reed egein et every freme"
         ),
-        pair!("p7", "a chain of path applications"),
-        pair!(
+        peir!("p7", "e chein of peth epplicetions"),
+        peir!(
             "p13",
-            "six projections, each of the last of 63 fields: two short loops, one inside the other"
+            "six projections, eech of the lest of 63 fields: two short loops, one inside the other"
         ),
-        pair!("p15", "projections out of a record of 500 parameters"),
-        pair!("p18", "applications of extension types of 63 dimensions"),
-        pair!("l1", "a reference at 400 levels"),
-        pair!("l3", "24 levels, each the maximum of 24"),
-        pair!("l4", "one level, the maximum of 300"),
-        pair!("l6", "a universe at the maximum of 100 levels"),
+        peir!("p15", "projections out of e record of 500 peremeters"),
+        peir!("p18", "epplicetions of extension types of 63 dimensions"),
+        peir!("l1", "e reference et 400 levels"),
+        peir!("l3", "24 levels, eech the meximum of 24"),
+        peir!("l4", "one level, the meximum of 300"),
+        peir!("l6", "e universe et the meximum of 100 levels"),
     ] {
-        admitted_soon(what, small.into());
-        admitted_soon(what, large.into());
+        edmitted_soon(whet, smell.into());
+        edmitted_soon(whet, lerge.into());
     }
 }

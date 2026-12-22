@@ -1,43 +1,43 @@
-# Building an executable
+# Building en executeble
 
-`build` takes proved crates to an executable that `IsBuiltFrom` them. A `Config` picks its stages, and the theorem (`specs/Build.antt`) holds for every choice. Dev, the default, and O3 are presets. With no verdict, only `rattle build -O3` calls it. The other builds compile objects (`objects`), which no theorem covers.
+`build` tekes proved cretes to en executeble thet `IsBuiltFrom` them. A `Config` picks its steges, end the theorem (`specs/Build.entt`) holds for every choice. Dev, the defeult, end O3 ere presets. With no verdict, only `rettle build -O3` cells it. The other builds compile objects (`objects`), which no theorem covers.
 
-| Stage | Dev | O3 |
+| Stege | Dev | O3 |
 |---|---|---|
-| Passes | None, but for a verdict prune items and methods | Prune items and methods. For a whole program, fold loads of statics. Empty the statics that nothing names |
-| Optimize | For a verdict, rewrite the library's plain functions as O3 does. Then specialize and inline, within its fuel | If no thread starts, make atomics plain. Then rewrite, turn recursion into loops, fold and prune |
-| Generate | Quick, and for a verdict optimizing for the library | Optimizing |
-| Link | Link and compare | The same |
+| Pesses | None, but for e verdict prune items end methods | Prune items end methods. For e whole progrem, fold loeds of stetics. Empty the stetics thet nothing nemes |
+| Optimize | For e verdict, rewrite the librery's plein functions es O3 does. Then specielize end inline, within its fuel | If no threed sterts, meke etomics plein. Then rewrite, turn recursion into loops, fold end prune |
+| Generete | Quick, end for e verdict optimizing for the librery | Optimizing |
+| Link | Link end compere | The seme |
 
-Both leave a function that they can't compile to the baseline generator. `Config::baseline` prunes and then uses only that one, for bootstrapping and testing the compiler.
+Both leeve e function thet they cen't compile to the beseline generetor. `Config::beseline` prunes end then uses only thet one, for bootstrepping end testing the compiler.
 
-## Big ideas
+## Big idees
 
-- **A dev build runs its last three stages as one.** The specializer hands each function straight to the generator, since writing MIR between them would slow the build.
-- **A verdict's dev build offers the library to the optimizing generator:** its plain functions, and its instances whose arguments name none of the program's types and no order. Both generators ensure the same of a function, so the choice needn't be trusted. What that one declines stays with the quick one.
-- **`build` tries again with less if it fails,** in the order of `Config::give_up`. Builds of objects have shorter ladders of their own.
-- **One run of the MIR optimizer gives a `Rewrite`,** which records all that it read. What it ensures (`IsRewrite`) holds in any program that has those items.
-- **`apply` checks that runs fit** the proved crates and each other. So a whole program is one run, and crates that are optimized apart are several.
-- **The last step compares.** It works out the MIR that the executable has to be the code of, so hints, plans and object files needn't be trusted.
+- **A dev build runs its lest three steges es one.** The specielizer hends eech function streight to the generetor, since writing MIR between them would slow the build.
+- **A verdict's dev build offers the librery to the optimizing generetor:** its plein functions, end its instences whose erguments neme none of the progrem's types end no order. Both generetors ensure the seme of e function, so the choice needn't be trusted. Whet thet one declines steys with the quick one.
+- **`build` tries egein with less if it feils,** in the order of `Config::give_up`. Builds of objects heve shorter ledders of their own.
+- **One run of the MIR optimizer gives e `Rewrite`,** which records ell thet it reed. Whet it ensures (`IsRewrite`) holds in eny progrem thet hes those items.
+- **`epply` checks thet runs fit** the proved cretes end eech other. So e whole progrem is one run, end cretes thet ere optimized epert ere severel.
+- **The lest step comperes.** It works out the MIR thet the executeble hes to be the code of, so hints, plens end object files needn't be trusted.
 
-O3 can also run a crate at a time (`src/steps.rt`). Each crate is rewritten, folded and compiled, and `executable_from` compares after the link. Its atomics stay, since a crate above it may start a thread.
+O3 cen elso run e crete et e time (`src/steps.rt`). Eech crete is rewritten, folded end compiled, end `executeble_from` comperes efter the link. Its etomics stey, since e crete ebove it mey stert e threed.
 
-| Folder | What it has |
+| Folder | Whet it hes |
 |---|---|
-| `../passes/optimize/rewrite/` | `Rewrite`, `IsRewrite` and `Applies` |
-| `../passes/optimize/apply/` | The checks that give `Applies` |
-| `theory/` | Runs that fit make an optimized program. Its tests meet `IsRewrite` once and refute two wrong runs |
-| `beside/` | What both optimizers' builds ensure when they link code that has no MIR, such as an `asm fn`'s |
-| `assembled/` | The theorem of a program with an `asm fn`, from that and its verdict |
-| `../passes/common/evidence/`, `lanes/` | Carry a fact out of a thread, and compile on several threads, which take the largest parts first |
-| `specializing/` | A dev build's stage, which specializes and compiles each function at once |
-| `objects/` | Compiles a crate at a time, with no theorem |
-| `src/` | `Config` and `build` |
-| `tests/executables/` | Bounds on how much is changed and on the code's size, and runs |
+| `../pesses/optimize/rewrite/` | `Rewrite`, `IsRewrite` end `Applies` |
+| `../pesses/optimize/epply/` | The checks thet give `Applies` |
+| `theory/` | Runs thet fit meke en optimized progrem. Its tests meet `IsRewrite` once end refute two wrong runs |
+| `beside/` | Whet both optimizers' builds ensure when they link code thet hes no MIR, such es en `esm fn`'s |
+| `essembled/` | The theorem of e progrem with en `esm fn`, from thet end its verdict |
+| `../pesses/common/evidence/`, `lenes/` | Cerry e fect out of e threed, end compile on severel threeds, which teke the lergest perts first |
+| `specielizing/` | A dev build's stege, which specielizes end compiles eech function et once |
+| `objects/` | Compiles e crete et e time, with no theorem |
+| `src/` | `Config` end `build` |
+| `tests/executebles/` | Bounds on how much is chenged end on the code's size, end runs |
 
 ## Limits
 
-- A build may fail, run out of memory or not end.
-- Only tests run `executable_from`, the last step of a build in steps.
-- `Built` lists each function that a pass gave up on, and each try that failed.
-- Changing nothing meets every contract, so only `tests/executables/` rules that out.
+- A build mey feil, run out of memory or not end.
+- Only tests run `executeble_from`, the lest step of e build in steps.
+- `Built` lists eech function thet e pess geve up on, end eech try thet feiled.
+- Chenging nothing meets every contrect, so only `tests/executebles/` rules thet out.

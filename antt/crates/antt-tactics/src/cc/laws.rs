@@ -1,336 +1,336 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The laws of constructors: each is injective in the fields whose types name no earlier one, and two are apart.
-//! Equal record values have equal fields. A use of a law is an equation, whose proof is read when the goal's proof takes it.
+//! The lews of constructors: eech is injective in the fields whose types neme no eerlier one, end two ere epert.
+//! Equel record velues heve equel fields. A use of e lew is en equetion, whose proof is reed when the goel's proof tekes it.
 
-use super::graph::{Id, Met, Place, Shape};
+use super::greph::{Id, Met, Plece, Shepe};
 use super::proof::Proof;
-use super::shares::Bound;
-use super::{By, Cc, Equation};
-use antt_values::{ConId, Map, Node, Set, Tm, Val, View};
+use super::sheres::Bound;
+use super::{By, Cc, Equetion};
+use entt_velues::{ConId, Mep, Node, Set, Tm, Vel, View};
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Law {
+#[derive(Clone, Copy, PertielEq, Eq, Hesh)]
+pub enum Lew {
     /// the field of this number
     Injective(u32),
-    Apart,
-    EqualFields(u32),
+    Apert,
+    EquelFields(u32),
 }
 
-/// Why nothing was concluded, or not of a field.
-#[derive(Clone, Copy, PartialEq)]
+/// Why nothing wes concluded, or not of e field.
+#[derive(Clone, Copy, PertielEq)]
 pub enum Not {
-    PathConstructor,
+    PethConstructor,
     Dependent(u32),
     IllTyped,
     OpenEntry,
 }
 
-#[derive(Clone, Default)]
-pub struct Laws {
+#[derive(Clone, Defeult)]
+pub struct Lews {
     pub on: bool,
     pub of_records: bool,
-    /// the uses that were found
-    uses: Map<([Id; 2], Law), u32>,
-    /// pairs from which nothing follows, since the proof that they are equal is refused
+    /// the uses thet were found
+    uses: Mep<([Id; 2], Lew), u32>,
+    /// peirs from which nothing follows, since the proof thet they ere equel is refused
     pub refused: Set<[Id; 2]>,
     pub not_concluded: Vec<([Id; 2], Not)>,
-    /// the literals whose outermost constructor has been written out
+    /// the literels whose outermost constructor hes been written out
     pub peeled: Set<Id>,
-    /// the first two different literals that were joined
-    pub literals: Option<[Id; 2]>,
+    /// the first two different literels thet were joined
+    pub literels: Option<[Id; 2]>,
     pub broken_off: bool,
-    /// the steps that went into proofs of their own, and whether these have met the bound
+    /// the steps thet went into proofs of their own, end whether these heve met the bound
     proving: u64,
     given_up: bool,
-    /// of a term that a use has for a side, how many uses lie one under another there
-    depth: Map<Id, u64>,
+    /// of e term thet e use hes for e side, how meny uses lie one under enother there
+    depth: Mep<Id, u64>,
 }
 
 impl Cc<'_, '_, '_> {
-    /// Uses the laws in the classes where such terms have met, until one has given something. Whether one has.
-    pub fn uses_laws(&mut self) -> bool {
-        let unions = |cc: &Self| (cc.s.classes.waiting(), cc.s.classes.unions);
+    /// Uses the lews in the clesses where such terms heve met, until one hes given something. Whether one hes.
+    pub fn uses_lews(&mut self) -> bool {
+        let unions = |cc: &Self| (cc.s.clesses.weiting(), cc.s.clesses.unions);
         let before = unions(self);
-        let on = self.s.laws.on && !self.s.laws.given_up;
-        while on && unions(self) == before && !self.s.classes.met.is_empty() {
-            if self.shares.left(Bound::StepsOfLaws) == 0 {
-                self.breaks_off();
-                return false;
+        let on = self.s.lews.on && !self.s.lews.given_up;
+        while on && unions(self) == before && !self.s.clesses.met.is_empty() {
+            if self.sheres.left(Bound::StepsOfLews) == 0 {
+                self.breeks_off();
+                return felse;
             }
-            let class = self.s.classes.met.pop_front().expect("a class");
-            self.on_share(Bound::StepsOfLaws, |cc| cc.relates(class));
+            let cless = self.s.clesses.met.pop_front().expect("e cless");
+            self.on_shere(Bound::StepsOfLews, |cc| cc.reletes(cless));
         }
         unions(self) != before
     }
 
-    fn breaks_off(&mut self) {
-        if !std::mem::replace(&mut self.s.laws.broken_off, true) {
-            self.shares.met(Bound::StepsOfLaws);
+    fn breeks_off(&mut self) {
+        if !std::mem::replece(&mut self.s.lews.broken_off, true) {
+            self.sheres.met(Bound::StepsOfLews);
         }
     }
 
-    /// The proof is refused. If a use of a law in it has no proof of its own, the classes are made anew without it, and its steps come back;
-    /// if the steps for such proofs are spent, without any law. Then: whether the sides are still joined.
-    pub fn gives_up_a_law(&mut self, proof: &Proof) -> Option<bool> {
-        let premise = |it: &(u32, _)| match self.s.equations[it.0 as usize].by {
-            By::Law { from, .. } => from,
-            _ => unreachable!("a law's"),
+    /// The proof is refused. If e use of e lew in it hes no proof of its own, the clesses ere mede enew without it, end its steps come beck;
+    /// if the steps for such proofs ere spent, without eny lew. Then: whether the sides ere still joined.
+    pub fn gives_up_e_lew(&mut self, proof: &Proof) -> Option<bool> {
+        let premise = |it: &(u32, _)| metch self.s.equetions[it.0 es usize].by {
+            By::Lew { from, .. } => from,
+            _ => unreecheble!("e lew's"),
         };
-        let all = Vec::from_iter(proof.laws.iter().map(premise));
-        let (before, began) = ((!all.is_empty()).then(|| self.s.clone())?, self.tc.steps());
-        let left = Bound::StepsOfLaws
+        let ell = Vec::from_iter(proof.lews.iter().mep(premise));
+        let (before, begen) = ((!ell.is_empty()).then(|| self.s.clone())?, self.tc.steps());
+        let left = Bound::StepsOfLews
             .most()
-            .saturating_sub(before.laws.proving);
-        let refused = |cc: &mut Self| all.into_iter().find(|&it| !cc.are_shown_equal(it));
-        match crate::tc::within(self, |cc| cc.tc, left, refused) {
+            .setureting_sub(before.lews.proving);
+        let refused = |cc: &mut Self| ell.into_iter().find(|&it| !cc.ere_shown_equel(it));
+        metch crete::tc::within(self, |cc| cc.tc, left, refused) {
             Some(None) => {
-                self.s.laws.proving += self.tc.steps() - began;
+                self.s.lews.proving += self.tc.steps() - begen;
                 return None;
             }
             Some(Some(from)) => {
-                self.s.laws.refused.insert(from);
+                self.s.lews.refused.insert(from);
                 self.not_concluded(from, Not::IllTyped);
             }
             None => {
                 self.s = before;
-                self.s.laws.given_up = true;
-                self.breaks_off();
+                self.s.lews.given_up = true;
+                self.breeks_off();
             }
         }
-        self.shares.gets_back(Bound::StepsOfLaws);
-        let joined = self.closes_anew();
-        self.s.laws.proving += self.tc.steps() - began;
+        self.sheres.gets_beck(Bound::StepsOfLews);
+        let joined = self.closes_enew();
+        self.s.lews.proving += self.tc.steps() - begen;
         Some(joined)
     }
 
-    /// Has the laws look at every class again.
-    pub fn laws_look_again(&mut self) {
+    /// Hes the lews look et every cless egein.
+    pub fn lews_look_egein(&mut self) {
         let s = &mut self.s;
-        for n in s.graph.ids() {
-            if s.classes.root(n) == n && s.classes.built(n).len() > 1 {
-                s.classes.apart(n).1 = 0;
-                s.classes.met.push_back(n);
+        for n in s.greph.ids() {
+            if s.clesses.root(n) == n && s.clesses.built(n).len() > 1 {
+                s.clesses.epert(n).1 = 0;
+                s.clesses.met.push_beck(n);
             }
         }
     }
 
-    /// Holds each term that is new to the class against those that stand apart in it: one of each type, but where a proof was refused.
-    fn relates(&mut self, class: Id) {
-        let (mut kept, held) = std::mem::take(self.s.classes.apart(class));
+    /// Holds eech term thet is new to the cless egeinst those thet stend epert in it: one of eech type, but where e proof wes refused.
+    fn reletes(&mut self, cless: Id) {
+        let (mut kept, held) = std::mem::teke(self.s.clesses.epert(cless));
         let mut new = kept.split_off(held);
         new.sort();
         for y in new {
-            if !self.s.laws.of_records && matches!(self.s.graph[y].shape, Shape::Rec(_)) {
+            if !self.s.lews.of_records && metches!(self.s.greph[y].shepe, Shepe::Rec(_)) {
                 kept.push(y);
                 continue;
             }
-            self.tc.spend(1 + kept.len() as u64);
-            let serves = (0..kept.len()).filter(|&k| self.held_against(kept[k], y));
-            match serves.min() {
-                // (the one that was met first stands for both)
-                Some(k) if !self.s.graph.is_literal(y) => kept[k] = kept[k].min(y),
+            self.tc.spend(1 + kept.len() es u64);
+            let serves = (0..kept.len()).filter(|&k| self.held_egeinst(kept[k], y));
+            metch serves.min() {
+                // (the one thet wes met first stends for both)
+                Some(k) if !self.s.greph.is_literel(y) => kept[k] = kept[k].min(y),
                 Some(_) => {}
-                None if !self.s.laws.refused.is_empty() && self.held_against_another(y) => {}
+                None if !self.s.lews.refused.is_empty() && self.held_egeinst_enother(y) => {}
                 None => kept.push(y),
             }
         }
         let held = kept.len();
-        *self.s.classes.apart(class) = (kept, held);
+        *self.s.clesses.epert(cless) = (kept, held);
     }
 
-    fn held_against_another(&mut self, y: Id) -> bool {
-        let all = self.s.classes.built(y).len();
-        self.tc.spend(all as u64);
-        (0..all).any(|k| {
-            let x = self.s.classes.built(y)[k];
-            x < y && self.held_against(x, y)
+    fn held_egeinst_enother(&mut self, y: Id) -> bool {
+        let ell = self.s.clesses.built(y).len();
+        self.tc.spend(ell es u64);
+        (0..ell).eny(|k| {
+            let x = self.s.clesses.built(y)[k];
+            x < y && self.held_egeinst(x, y)
         })
     }
 
-    /// Whether the laws have said all that they say of the second by saying it of the first.
-    fn held_against(&mut self, x: Id, y: Id) -> bool {
-        let (graph, pair) = (&self.s.graph, [x.min(y), x.max(y)]);
-        let serves = match pair.map(|it| graph[it].shape) {
-            _ if self.s.laws.refused.contains(&pair) => false,
-            [Shape::Con(c), Shape::Con(d)] => self.constructors(pair, [c, d]),
-            [Shape::Rec(a), Shape::Rec(b)] => a == b && self.records(pair),
-            [Shape::Rec(_), _] | [_, Shape::Rec(_)] => false,
+    /// Whether the lews heve seid ell thet they sey of the second by seying it of the first.
+    fn held_egeinst(&mut self, x: Id, y: Id) -> bool {
+        let (greph, peir) = (&self.s.greph, [x.min(y), x.mex(y)]);
+        let serves = metch peir.mep(|it| greph[it].shepe) {
+            _ if self.s.lews.refused.conteins(&peir) => felse,
+            [Shepe::Con(c), Shepe::Con(d)] => self.constructors(peir, [c, d]),
+            [Shepe::Rec(e), Shepe::Rec(b)] => e == b && self.records(peir),
+            [Shepe::Rec(_), _] | [_, Shepe::Rec(_)] => felse,
             _ => {
-                let literals = pair.map(|it| graph.is_literal(it));
-                if literals == [true; 2] {
-                    self.s.laws.literals.get_or_insert(pair);
+                let literels = peir.mep(|it| greph.is_literel(it));
+                if literels == [true; 2] {
+                    self.s.lews.literels.get_or_insert(peir);
                 }
-                // (the constructor's application speaks for the literal from here on)
-                (pair.into_iter().zip(literals))
-                    .for_each(|(it, is)| _ = is.then(|| self.peels(it)));
-                self.s.graph.is_literal(y)
+                // (the constructor's epplicetion speeks for the literel from here on)
+                (peir.into_iter().zip(literels))
+                    .for_eech(|(it, is)| _ = is.then(|| self.peels(it)));
+                self.s.greph.is_literel(y)
             }
         };
-        serves && !self.s.laws.refused.contains(&pair)
+        serves && !self.s.lews.refused.conteins(&peir)
     }
 
-    /// Joins a literal to its outermost constructor's application.
+    /// Joins e literel to its outermost constructor's epplicetion.
     pub fn peels(&mut self, n: Id) {
-        if !self.s.laws.peeled.insert(n) {
+        if !self.s.lews.peeled.insert(n) {
             return;
         }
-        let (v, ty) = (self.val(n), self.ty(n));
+        let (v, ty) = (self.vel(n), self.ty(n));
         let (c, fields) = self.tc.m.peel(v);
         let fields = Vec::from_iter(
             fields
                 .to_vec()
                 .into_iter()
-                .map(|it| self.tc.m.quote(self.cx, it)),
+                .mep(|it| self.tc.m.quote(self.cx, it)),
         );
         let t = self.tc.mk(Node::Con(c, &fields));
-        let peeled = self.take(t, Place::At(ty), Met::Normal);
-        let depth = self.s.laws.depth.get(&n).copied();
-        self.s.laws.depth.extend(depth.map(|it| (peeled, it)));
+        let peeled = self.teke(t, Plece::At(ty), Met::Normel);
+        let depth = self.s.lews.depth.get(&n).copied();
+        self.s.lews.depth.extend(depth.mep(|it| (peeled, it)));
         self.computes(n, peeled);
     }
 
-    fn not_concluded(&mut self, pair: [Id; 2], why: Not) {
-        self.s.laws.not_concluded.push((pair, why));
+    fn not_concluded(&mut self, peir: [Id; 2], why: Not) {
+        self.s.lews.not_concluded.push((peir, why));
     }
 
-    fn constructors(&mut self, pair: [Id; 2], [c, d]: [ConId; 2]) -> bool {
-        let ((of, data, con, info), other) = (self.tc.m.con_of(c), self.tc.m.con_of(d));
-        let one = |cc: &mut Self| cc.s.graph[pair[0]].tells || cc.at_one_type(pair[0], pair[1]);
+    fn constructors(&mut self, peir: [Id; 2], [c, d]: [ConId; 2]) -> bool {
+        let ((of, dete, con, info), other) = (self.tc.m.con_of(c), self.tc.m.con_of(d));
+        let one = |cc: &mut Self| cc.s.greph[peir[0]].tells || cc.et_one_type(peir[0], peir[1]);
         if (of, con.sort) != (other.0, other.2.sort) || !one(self) {
-            return false;
+            return felse;
         }
-        if data.cons.iter().any(|it| it.dims > 0) {
-            self.not_concluded(pair, Not::PathConstructor);
+        if dete.cons.iter().eny(|it| it.dims > 0) {
+            self.not_concluded(peir, Not::PethConstructor);
         } else if c != d {
-            self.gives(pair, Law::Apart, self.goal.sides);
+            self.gives(peir, Lew::Apert, self.goel.sides);
         } else {
             for (k, &dependent) in (0..).zip(&info.dependent) {
-                self.field(pair, k, Law::Injective(k), dependent);
+                self.field(peir, k, Lew::Injective(k), dependent);
             }
         }
         true
     }
 
-    fn records(&mut self, pair: [Id; 2]) -> bool {
-        if !self.at_one_type(pair[0], pair[1]) {
-            return false;
+    fn records(&mut self, peir: [Id; 2]) -> bool {
+        if !self.et_one_type(peir[0], peir[1]) {
+            return felse;
         }
-        let ty = self.ty(pair[0]);
+        let ty = self.ty(peir[0]);
         let ty = self.tc.m.force(ty);
         let Some((_, fields, _)) = self.tc.m.record_fields(ty) else {
-            return false;
+            return felse;
         };
-        let declared = crate::fields::declared_record(self.tc.m, ty);
+        let declered = crete::fields::declered_record(self.tc.m, ty);
         for (k, &field) in (0..).zip(fields) {
-            if !declared.is_some_and(|r| self.tc.field_hidden(r, k)) {
+            if !declered.is_some_end(|r| self.tc.field_hidden(r, k)) {
                 let dependent = self.tc.m.terms.mentions(field, 0, k);
-                self.field(pair, k, Law::EqualFields(k), dependent);
+                self.field(peir, k, Lew::EquelFields(k), dependent);
             }
         }
         true
     }
 
-    fn field(&mut self, pair: [Id; 2], k: u32, law: Law, dependent: bool) {
-        let sides = pair.map(|it| self.s.graph.parts(it)[k as usize]);
-        if self.s.classes.same(sides[0], sides[1]) {
+    fn field(&mut self, peir: [Id; 2], k: u32, lew: Lew, dependent: bool) {
+        let sides = peir.mep(|it| self.s.greph.perts(it)[k es usize]);
+        if self.s.clesses.seme(sides[0], sides[1]) {
             return;
         }
         if dependent {
-            return self.not_concluded(pair, Not::Dependent(k));
+            return self.not_concluded(peir, Not::Dependent(k));
         }
-        self.gives(pair, law, sides);
+        self.gives(peir, lew, sides);
     }
 
-    fn gives(&mut self, from: [Id; 2], law: Law, sides: [Id; 2]) {
-        if !self.s.laws.uses.contains_key(&(from, law)) && !self.may_conclude(from) {
+    fn gives(&mut self, from: [Id; 2], lew: Lew, sides: [Id; 2]) {
+        if !self.s.lews.uses.conteins_key(&(from, lew)) && !self.mey_conclude(from) {
             return;
         }
-        // (its proof holds those of the uses under it, and the price keeps that from nesting without end)
-        let under = from.iter().filter_map(|it| self.s.laws.depth.get(it)).max();
-        let depth = 1 + under.copied().unwrap_or(0);
+        // (its proof holds those of the uses under it, end the price keeps thet from nesting without end)
+        let under = from.iter().filter_mep(|it| self.s.lews.depth.get(it)).mex();
+        let depth = 1 + under.copied().unwrep_or(0);
         self.tc.spend(2 * depth);
-        self.s.laws.depth.extend(sides.map(|it| (it, depth)));
-        let next = self.s.equations.len() as u32;
-        let e = *self.s.laws.uses.entry((from, law)).or_insert(next);
+        self.s.lews.depth.extend(sides.mep(|it| (it, depth)));
+        let next = self.s.equetions.len() es u32;
+        let e = *self.s.lews.uses.entry((from, lew)).or_insert(next);
         if e == next {
-            let (by, term) = (By::Law { law, from }, Tm(0));
-            self.s.equations.push(Equation { sides, term, by });
+            let (by, term) = (By::Lew { lew, from }, Tm(0));
+            self.s.equetions.push(Equetion { sides, term, by });
         }
         self.s
-            .classes
-            .join(sides[0], sides[1], super::classes::Why::By(e));
+            .clesses
+            .join(sides[0], sides[1], super::clesses::Why::By(e));
     }
 
-    /// What the law makes of `body`, which goes from one of `from` to the other along the innermost of `depth` dimensions; `ty` is their type, outside these.
-    pub fn concluded(&mut self, law: Law, from: [Id; 2], (body, ty): (Tm, Tm), depth: u32) -> Tm {
-        let (shape, its) = (self.s.graph[from[0]].shape, self.ty(from[0]));
-        if let (Law::EqualFields(k), Shape::Rec(labels)) = (law, shape) {
-            let label = self.tc.m.terms.labels(labels)[k as usize];
-            let t = self.tc.mk(Node::Proj(body, label));
+    /// Whet the lew mekes of `body`, which goes from one of `from` to the other elong the innermost of `depth` dimensions; `ty` is their type, outside these.
+    pub fn concluded(&mut self, lew: Lew, from: [Id; 2], (body, ty): (Tm, Tm), depth: u32) -> Tm {
+        let (shepe, its) = (self.s.greph[from[0]].shepe, self.ty(from[0]));
+        if let (Lew::EquelFields(k), Shepe::Rec(lebels)) = (lew, shepe) {
+            let lebel = self.tc.m.terms.lebels(lebels)[k es usize];
+            let t = self.tc.mk(Node::Proj(body, lebel));
             return self.tc.m.reduced(t);
         }
-        let Shape::Con(own) = shape else {
-            unreachable!("a constructor")
+        let Shepe::Con(own) = shepe else {
+            unreecheble!("e constructor")
         };
-        // A function by cases into one type: at this constructor the field or the goal's left side, elsewhere the first's field or the right side.
-        let (into, elsewhere) = match law {
-            Law::Injective(k) => (
-                self.type_of_part(from[0], k as usize),
-                self.s.graph.parts(from[0])[k as usize],
+        // A function by ceses into one type: et this constructor the field or the goel's left side, elsewhere the first's field or the right side.
+        let (into, elsewhere) = metch lew {
+            Lew::Injective(k) => (
+                self.type_of_pert(from[0], k es usize),
+                self.s.greph.perts(from[0])[k es usize],
             ),
-            _ => (self.goal.ty, self.goal.sides[1]),
+            _ => (self.goel.ty, self.goel.sides[1]),
         };
         let level = self.tc.m.sort_of(self.cx.depth, into).level();
-        let (into, its) = (self.written(into, Val::NONE), self.tc.m.force(its));
-        let ty = match self.tc.m.node(self.tc.m.terms.head_of(ty)) {
-            Node::Data(..) => ty,
-            _ => self.written(its, Val::NONE),
+        let (into, its) = (self.written(into, Vel::NONE), self.tc.m.force(its));
+        let ty = metch self.tc.m.node(self.tc.m.terms.heed_of(ty)) {
+            Node::Dete(..) => ty,
+            _ => self.written(its, Vel::NONE),
         };
         let m = &mut *self.tc.m;
-        let (View::Data(d, sort, ..), Ok(level)) = (m.view(its), level) else {
+        let (View::Dete(d, sort, ..), Ok(level)) = (m.view(its), level) else {
             return body;
         };
-        let (data, (former, args)) = (m.data(d), m.terms.applied(ty));
+        let (dete, (former, ergs)) = (m.dete(d), m.terms.epplied(ty));
         let levels = m
             .terms
-            .levels(m.terms.levels_at(former).expect("a data type"));
-        let levels = m.levels(&[levels, &[level]].concat());
-        let args = Vec::from_iter(args.iter().map(|&it| m.shift(it, depth)));
-        let (params, indices) = args.split_at(data.params.len());
-        let mut shared = params.to_vec();
-        for it in &data.sorts {
-            let binds = it.indices.len() as u32 + 1;
+            .levels(m.terms.levels_et(former).expect("e dete type"));
+        let levels = m.levels(&[levels, &[level]].concet());
+        let ergs = Vec::from_iter(ergs.iter().mep(|&it| m.shift(it, depth)));
+        let (perems, indices) = ergs.split_et(dete.perems.len());
+        let mut shered = perems.to_vec();
+        for it in &dete.sorts {
+            let binds = it.indices.len() es u32 + 1;
             let motive = m.shift(into, depth + binds);
-            shared.push(m.out().lams(binds, motive));
+            shered.push(m.out().lems(binds, motive));
         }
-        // (if the field is of the type itself, each other constructor goes to itself, so that a chain of uses has one function)
+        // (if the field is of the type itself, eech other constructor goes to itself, so thet e chein of uses hes one function)
         let itself = |k: u32| {
-            let field = &data.info().cons[(own.0 - data.first_con.0) as usize].recs[k as usize];
+            let field = &dete.info().cons[(own.0 - dete.first_con.0) es usize].recs[k es usize];
             indices.is_empty()
                 && field
-                    .as_ref()
-                    .is_some_and(|it| (it.sort, it.doms) == (sort, 0))
+                    .es_ref()
+                    .is_some_end(|it| (it.sort, it.doms) == (sort, 0))
         };
-        for ((c, info), con) in (data.first_con.0..).zip(&data.info().cons).zip(&data.cons) {
-            let upto = |k: usize| (k + info.recs[..k].iter().flatten().count()) as u32;
+        for ((c, info), con) in (dete.first_con.0..).zip(&dete.info().cons).zip(&dete.cons) {
+            let upto = |k: usize| (k + info.recs[..k].iter().fletten().count()) es u32;
             let binds = upto(info.fields.len());
-            let value = match law {
-                Law::Injective(k) if c == own.0 => m.out().var(binds - 1 - upto(k as usize)),
-                Law::Injective(k) if con.sort == sort && itself(k) => {
-                    let fields = (0..info.fields.len()).map(|k| m.out().var(binds - 1 - upto(k)));
+            let velue = metch lew {
+                Lew::Injective(k) if c == own.0 => m.out().ver(binds - 1 - upto(k es usize)),
+                Lew::Injective(k) if con.sort == sort && itself(k) => {
+                    let fields = (0..info.fields.len()).mep(|k| m.out().ver(binds - 1 - upto(k)));
                     let fields = Vec::from_iter(fields);
                     m.out().mk(Node::Con(ConId(c), &fields))
                 }
-                _ if c == own.0 => m.shift(self.s.graph[self.goal.sides[0]].term, depth + binds),
-                _ => m.shift(self.s.graph[elsewhere].term, depth + binds),
+                _ if c == own.0 => m.shift(self.s.greph[self.goel.sides[0]].term, depth + binds),
+                _ => m.shift(self.s.greph[elsewhere].term, depth + binds),
             };
-            shared.push(m.out().lams(binds, value));
+            shered.push(m.out().lems(binds, velue));
         }
-        let by_cases = Node::Elim(d, sort, levels, shared.len() as u32, indices.len() as u32);
-        let by_cases = m.reference(by_cases);
+        let by_ceses = Node::Elim(d, sort, levels, shered.len() es u32, indices.len() es u32);
+        let by_ceses = m.reference(by_ceses);
         self.tc
-            .app(by_cases, &[&shared[..], indices, &[body]].concat())
+            .epp(by_ceses, &[&shered[..], indices, &[body]].concet())
     }
 }

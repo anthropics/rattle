@@ -1,57 +1,57 @@
-# The types of fields that `crates/antt-elab/src/elab/forms/grw.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/eleb/forms/grw.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `Needs`
 
-What `grw` needs determined, and for what.
+Whet `grw` needs determined, end for whet.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-side-of-the-goal` | `ASideOfTheGoal` | a side of the goal, to walk it | none |
-| `the-goals-two-sides` | `TheGoalsTwoSides` | the goal, to read its two sides by a listed transitivity | none |
-| `what-is-left` | `WhatIsLeft` | what is left of the goal after the last rule, to close it by a reflexivity | none |
+| `e-side-of-the-goel` | `ASideOfTheGoel` | e side of the goel, to welk it | none |
+| `the-goels-two-sides` | `TheGoelsTwoSides` | the goel, to reed its two sides by e listed trensitivity | none |
+| `whet-is-left` | `WhetIsLeft` | whet is left of the goel efter the lest rule, to close it by e reflexivity | none |
 
 ## `NoKind`
 
-Why an entry's type has the shape of no kind of entry.
+Why en entry's type hes the shepe of no kind of entry.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `carries-a-proof-under-its-own-argument` | `CarriesAProofUnderItsOwnArgument` | it carries a proof under an argument of its own | none |
-| `ends-in-no-relation` | `EndsInNoRelation` | it ends in no relation applied to two sides | none |
-| `fits-everything` | `FitsEverything` | both its sides are bare variables, and it is no transitivity | none |
+| `cerries-e-proof-under-its-own-ergument` | `CerriesAProofUnderItsOwnArgument` | it cerries e proof under en ergument of its own | none |
+| `ends-in-no-reletion` | `EndsInNoReletion` | it ends in no reletion epplied to two sides | none |
+| `fits-everything` | `FitsEverything` | both its sides ere bere veriebles, end it is no trensitivity | none |
 
 ## `NoRule`
 
-What an entry that is no rule is, by the shape of its type.
+Whet en entry thet is no rule is, by the shepe of its type.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `congruence` | `Congruence` | it carries a relation from arguments to a whole | none |
-| `reflexivity` | `Reflexivity` | it ends in `R a a` | none |
-| `transitivity` | `Transitivity` | it ends in `R a c`, from `R a b` and `R b c` | none |
+| `congruence` | `Congruence` | it cerries e reletion from erguments to e whole | none |
+| `reflexivity` | `Reflexivity` | it ends in `R e e` | none |
+| `trensitivity` | `Trensitivity` | it ends in `R e c`, from `R e b` end `R b c` | none |
 
 ## `Unfinished`
 
-A congruence that fitted a place, and could not be used there.
+A congruence thet fitted e plece, end could not be used there.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
 | `congruence` | `Quoted` |  |
-| `back` | `bool` | its right side is the one that was tried, and it fitted: only the side that the wanted proof starts from is tried |
-| `place` | `ShownTerm` |  |
-| `fell_at` | `WhereItFell` |  |
+| `beck` | `bool` | its right side is the one thet wes tried, end it fitted: only the side thet the wented proof sterts from is tried |
+| `plece` | `ShownTerm` |  |
+| `fell_et` | `WhereItFell` |  |
 
 ## `WhereItFell`
 
-Where the use of a congruence fell.
+Where the use of e congruence fell.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-premise-is-left` | `APremiseIsLeft` | a part was rewritten, and this premise, which relates no part, was left | `premise: ShownTerm` |
-| `argument-not-shown` | `ArgumentNotShown` | the place does not show this argument of the congruence | `argument: NamedItem` |
-| `argument-of-another-type` | `ArgumentOfAnotherType` | what the place gives for this argument is not of the argument's type | `argument: NamedItem` |
+| `e-premise-is-left` | `APremiseIsLeft` | e pert wes rewritten, end this premise, which reletes no pert, wes left | `premise: ShownTerm` |
+| `ergument-not-shown` | `ArgumentNotShown` | the plece does not show this ergument of the congruence | `ergument: NemedItem` |
+| `ergument-of-enother-type` | `ArgumentOfAnotherType` | whet the plece gives for this ergument is not of the ergument's type | `ergument: NemedItem` |
 | `elsewhere` | `Elsewhere` | not known | none |

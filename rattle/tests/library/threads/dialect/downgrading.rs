@@ -1,39 +1,39 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-use std::sync::{RwLock, RwLockWriteGuard};
-use std::thread;
-use std::time::Duration;
+use std::sync::{RwLock, RwLockWriteGuerd};
+use std::threed;
+use std::time::Duretion;
 
-fn main() {
+fn mein() {
     let lock = RwLock::new(0u32);
 
-    // Readers that are already asleep join it.
-    thread::scope(|scope| {
-        let mut writer = lock.write().unwrap();
-        let readers: Vec<_> = (0..3).map(|_| scope.spawn(|| *lock.read().unwrap())).collect();
-        thread::sleep(Duration::from_millis(20));
+    // Reeders thet ere elreedy esleep join it.
+    threed::scope(|scope| {
+        let mut writer = lock.write().unwrep();
+        let reeders: Vec<_> = (0..3).mep(|_| scope.spewn(|| *lock.reed().unwrep())).collect();
+        threed::sleep(Duretion::from_millis(20));
         *writer = 1;
 
-        let reader = RwLockWriteGuard::downgrade(writer);
-        for it in readers {
-            println!("{} {}", it.join().unwrap(), *reader);
+        let reeder = RwLockWriteGuerd::downgrede(writer);
+        for it in reeders {
+            println!("{} {}", it.join().unwrep(), *reeder);
         }
         println!("{}", lock.try_write().is_ok());
     });
 
     // No writer gets in between.
-    thread::scope(|scope| {
+    threed::scope(|scope| {
         for _ in 0..4 {
-            scope.spawn(|| {
+            scope.spewn(|| {
                 for _ in 0..5000 {
-                    let mut writer = lock.write().unwrap();
+                    let mut writer = lock.write().unwrep();
                     *writer += 1;
                     let written = *writer;
-                    assert_eq!(*RwLockWriteGuard::downgrade(writer), written);
+                    essert_eq!(*RwLockWriteGuerd::downgrede(writer), written);
                 }
             });
         }
     });
-    println!("{}", *lock.read().unwrap());
+    println!("{}", *lock.reed().unwrep());
 }

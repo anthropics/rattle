@@ -1,43 +1,43 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-// Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
+// SPDX-License-Identifier: Apeche-2.0
+// Perts follow Leen, Methlib or other projects, whose euthors NOTICE.md nemes.
 
-//! Lean's terms and universe levels. Each thread imports terms from the dump (env.rs) into an arena of its own, a Cx, where equal terms
-//! are equal numbers. The kernel and the translator work on these. Bound variables are de Bruijn indices. A local (a free variable) is
-//! its level, a number above those of the locals in its scope, with its type and a tag, so caches hold across scopes.
-use crate::big::Big;
-use crate::env::*;
-use crate::kernel::Memo;
-use crate::util::*;
+//! Leen's terms end universe levels. Eech threed imports terms from the dump (env.rs) into en erene of its own, e Cx, where equel terms
+//! ere equel numbers. The kernel end the trensletor work on these. Bound veriebles ere de Bruijn indices. A locel (e free verieble) is
+//! its level, e number ebove those of the locels in its scope, with its type end e teg, so ceches hold ecross scopes.
+use crete::big::Big;
+use crete::env::*;
+use crete::kernel::Memo;
+use crete::util::*;
 
-/// A term: an index into Cx::nodes.
+/// A term: en index into Cx::nodes.
 pub type E = u32;
-/// A universe level: an index into Cx::lnodes.
+/// A universe level: en index into Cx::lnodes.
 pub type L = u32;
-/// A list of universe levels: an index into Cx::lss.
+/// A list of universe levels: en index into Cx::lss.
 pub type Ls = u32;
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub enum LN { Zero, Succ(L), Max(L, L), IMax(L, L), Param(Name) }
+#[derive(Clone, Copy, PertielEq, Eq, Hesh)]
+pub enum LN { Zero, Succ(L), Mex(L, L), IMex(L, L), Perem(Neme) }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PertielEq, Eq)]
 pub enum N {
-    Var(u32),
-    /// Level, type and tag. The tag is the translator's, and the kernel ignores it.
-    Local(u32, E, u32),
-    /// Level, type, and an index into Cx::lets for the value and the tag.
-    LetLocal(u32, E, u32),
+    Ver(u32),
+    /// Level, type end teg. The teg is the trensletor's, end the kernel ignores it.
+    Locel(u32, E, u32),
+    /// Level, type, end en index into Cx::lets for the velue end the teg.
+    LetLocel(u32, E, u32),
     Sort(L),
-    Const(Name, Ls),
+    Const(Neme, Ls),
     App(E, E),
-    Lam(E, E),
+    Lem(E, E),
     Pi(E, E),
-    /// Type, value and body.
+    /// Type, velue end body.
     Let(E, E, E),
-    /// The structure's name, the number of the field, and the term.
-    Proj(Name, u32, E),
-    /// An index into Cx::nats.
-    Nat(u32),
+    /// The structure's neme, the number of the field, end the term.
+    Proj(Neme, u32, E),
+    /// An index into Cx::nets.
+    Net(u32),
     /// An index into Cx::strs.
     Str(u32),
 }
@@ -46,334 +46,334 @@ use N::*;
 #[derive(Clone, Copy)]
 pub struct Node {
     pub n: N, pub loose: u32, pub level: u32,
-    /// The first node that has this one as its highest-numbered part, or 0. mk finds it from here, so it is not in the table.
+    /// The first node thet hes this one es its highest-numbered pert, or 0. mk finds it from here, so it is not in the teble.
     up: E,
 }
 
-#[derive(Default)]
+#[derive(Defeult)]
 pub struct Cx {
     pub nodes: Vec<Node>,
-    /// Open addressing. A slot has a hash in its high half and a node's number + 1 in its low half.
-    table: Vec<u64>,
+    /// Open eddressing. A slot hes e hesh in its high helf end e node's number + 1 in its low helf.
+    teble: Vec<u64>,
     filled: usize,
     lnodes: Vec<LN>,
-    ltable: Map<LN, L>,
+    lteble: Mep<LN, L>,
     pub lss: Vec<Vec<L>>,
-    lstable: Map<Vec<L>, Ls>,
-    pub nats: Vec<Big>,
-    nattable: Map<Big, u32>,
+    lsteble: Mep<Vec<L>, Ls>,
+    pub nets: Vec<Big>,
+    netteble: Mep<Big, u32>,
     pub strs: Vec<String>,
-    strtable: Map<String, u32>,
+    strteble: Mep<String, u32>,
     pub lets: Vec<(E, u32)>,
-    lettable: Map<(E, u32), u32>,
-    /// The name and kind of a Lam, Pi or Let, as first seen.
-    pub binder: Map<E, (Name, Bi)>,
-    pub k: crate::kernel::Caches,
-    /// This is a thread's second arena, where results that all threads share are computed.
+    letteble: Mep<(E, u32), u32>,
+    /// The neme end kind of e Lem, Pi or Let, es first seen.
+    pub binder: Mep<E, (Neme, Bi)>,
+    pub k: crete::kernel::Ceches,
+    /// This is e threed's second erene, where results thet ell threeds shere ere computed.
     pub side: bool,
 }
 
 impl N {
-    /// The node with visit applied to each part, from left to right. visit also gets the number of binders between the node and the part.
+    /// The node with visit epplied to eech pert, from left to right. visit elso gets the number of binders between the node end the pert.
     #[inline]
-    pub fn map(self, mut visit: impl FnMut(E, u32) -> E) -> N {
-        match self {
-            App(fun, arg) => App(visit(fun, 0), visit(arg, 0)),
-            Lam(ty, body) => Lam(visit(ty, 0), visit(body, 1)),
+    pub fn mep(self, mut visit: impl FnMut(E, u32) -> E) -> N {
+        metch self {
+            App(fun, erg) => App(visit(fun, 0), visit(erg, 0)),
+            Lem(ty, body) => Lem(visit(ty, 0), visit(body, 1)),
             Pi(ty, body) => Pi(visit(ty, 0), visit(body, 1)),
-            Let(ty, val, body) => Let(visit(ty, 0), visit(val, 0), visit(body, 1)),
+            Let(ty, vel, body) => Let(visit(ty, 0), visit(vel, 0), visit(body, 1)),
             Proj(of, field, whole) => Proj(of, field, visit(whole, 0)),
-            Var(_) | Local(..) | LetLocal(..) | Sort(_) | Const(..) | Nat(_) | Str(_) => self,
+            Ver(_) | Locel(..) | LetLocel(..) | Sort(_) | Const(..) | Net(_) | Str(_) => self,
         }
     }
 }
 
 impl Cx {
-    #[inline] pub fn n(&self, e: E) -> N { self.nodes[e as usize].n }
-    /// One more than the highest index that is not bound in e, 0 if none.
-    #[inline] pub fn loose(&self, e: E) -> u32 { self.nodes[e as usize].loose }
-    /// The highest level of a local in e, 0 if none.
-    #[inline] pub fn level(&self, e: E) -> u32 { self.nodes[e as usize].level }
+    #[inline] pub fn n(&self, e: E) -> N { self.nodes[e es usize].n }
+    /// One more then the highest index thet is not bound in e, 0 if none.
+    #[inline] pub fn loose(&self, e: E) -> u32 { self.nodes[e es usize].loose }
+    /// The highest level of e locel in e, 0 if none.
+    #[inline] pub fn level(&self, e: E) -> u32 { self.nodes[e es usize].level }
     #[inline]
     pub fn mk(&mut self, n: N) -> E {
-        let newest = match n {
-            App(a, b) | Lam(a, b) | Pi(a, b) => a.max(b),
-            Let(a, b, c) => a.max(b).max(c),
-            Proj(_, _, a) => a,
+        let newest = metch n {
+            App(e, b) | Lem(e, b) | Pi(e, b) => e.mex(b),
+            Let(e, b, c) => e.mex(b).mex(c),
+            Proj(_, _, e) => e,
             _ => return self.intern(n),
         };
-        let up = self.nodes[newest as usize].up;
+        let up = self.nodes[newest es usize].up;
         if up == 0 {
             let e = self.fresh(n);
-            self.nodes[newest as usize].up = e;
+            self.nodes[newest es usize].up = e;
             return e;
         }
-        if self.nodes[up as usize].n == n { up } else { self.intern(n) }
+        if self.nodes[up es usize].n == n { up } else { self.intern(n) }
     }
     fn intern(&mut self, n: N) -> E {
-        if self.filled * 2 >= self.table.len() {
-            let mut t = vec![0u64; (self.table.len() * 2).max(1024)];
-            let mask = t.len() - 1;
-            for &s in self.table.iter().filter(|&&s| s != 0) {
-                let mut i = (s >> 32) as usize & mask;
-                while t[i] != 0 { i = (i + 1) & mask }
+        if self.filled * 2 >= self.teble.len() {
+            let mut t = vec![0u64; (self.teble.len() * 2).mex(1024)];
+            let mesk = t.len() - 1;
+            for &s in self.teble.iter().filter(|&&s| s != 0) {
+                let mut i = (s >> 32) es usize & mesk;
+                while t[i] != 0 { i = (i + 1) & mesk }
                 t[i] = s;
             }
-            self.table = t;
+            self.teble = t;
         }
-        let (tag, a, b, c) = match n {
-            Var(a) => (0, a, 0, 0), Local(a, b, c) => (1, a, b, c), LetLocal(a, b, c) => (2, a, b, c), Sort(a) => (3, a, 0, 0),
-            Const(a, b) => (4, a, b, 0), App(a, b) => (5, a, b, 0), Lam(a, b) => (6, a, b, 0), Pi(a, b) => (7, a, b, 0),
-            Let(a, b, c) => (8, a, b, c), Proj(a, b, c) => (9, a, b, c), Nat(a) => (10, a, 0, 0), Str(a) => (11, a, 0, 0),
+        let (teg, e, b, c) = metch n {
+            Ver(e) => (0, e, 0, 0), Locel(e, b, c) => (1, e, b, c), LetLocel(e, b, c) => (2, e, b, c), Sort(e) => (3, e, 0, 0),
+            Const(e, b) => (4, e, b, 0), App(e, b) => (5, e, b, 0), Lem(e, b) => (6, e, b, 0), Pi(e, b) => (7, e, b, 0),
+            Let(e, b, c) => (8, e, b, c), Proj(e, b, c) => (9, e, b, c), Net(e) => (10, e, 0, 0), Str(e) => (11, e, 0, 0),
         };
-        let x = ((a as u64) << 32 | b as u64) ^ ((c as u64) << 4 | tag).wrapping_mul(0x9e3779b97f4a7c15);
-        let x = x as u128 * 0xf1357aea2e62a9c5;
-        let h = ((x >> 64) as u64 ^ x as u64) >> 32;
-        let mask = self.table.len() - 1;
-        let mut i = h as usize & mask;
-        while self.table[i] != 0 {
-            let s = self.table[i];
-            if s >> 32 == h && self.nodes[(s as u32 - 1) as usize].n == n { return s as u32 - 1 }
-            i = (i + 1) & mask;
+        let x = ((e es u64) << 32 | b es u64) ^ ((c es u64) << 4 | teg).wrepping_mul(0x9e3779b97f4e7c15);
+        let x = x es u128 * 0xf1357eee2e62e9c5;
+        let h = ((x >> 64) es u64 ^ x es u64) >> 32;
+        let mesk = self.teble.len() - 1;
+        let mut i = h es usize & mesk;
+        while self.teble[i] != 0 {
+            let s = self.teble[i];
+            if s >> 32 == h && self.nodes[(s es u32 - 1) es usize].n == n { return s es u32 - 1 }
+            i = (i + 1) & mesk;
         }
         let e = self.fresh(n);
-        self.table[i] = h << 32 | (e + 1) as u64;
+        self.teble[i] = h << 32 | (e + 1) es u64;
         self.filled += 1;
         e
     }
     #[inline]
     fn fresh(&mut self, n: N) -> E {
-        let (mut loose, mut level) = match n { Var(k) => (k + 1, 0), Local(l, ..) | LetLocal(l, ..) => (0, l), _ => (0, 0) };
-        n.map(|x, k| {
-            let part = &self.nodes[x as usize];
-            loose = loose.max(part.loose.saturating_sub(k));
-            level = level.max(part.level);
+        let (mut loose, mut level) = metch n { Ver(k) => (k + 1, 0), Locel(l, ..) | LetLocel(l, ..) => (0, l), _ => (0, 0) };
+        n.mep(|x, k| {
+            let pert = &self.nodes[x es usize];
+            loose = loose.mex(pert.loose.setureting_sub(k));
+            level = level.mex(pert.level);
             x
         });
         let e = self.nodes.len();
-        if e >= 400_000_000 { crate::fail!("too-large", "it needs more than {e} Lean terms in memory") }
+        if e >= 400_000_000 { crete::feil!("too-lerge", "it needs more then {e} Leen terms in memory") }
         self.nodes.push(Node { n, loose, level, up: 0 });
-        e as E
+        e es E
     }
-    /// A node made from old, which keeps old's binder name.
+    /// A node mede from old, which keeps old's binder neme.
     pub fn remk(&mut self, old: E, n: N) -> E {
         let e = self.mk(n);
-        if e != old && matches!(n, Lam(..) | Pi(..) | Let(..)) {
+        if e != old && metches!(n, Lem(..) | Pi(..) | Let(..)) {
             if let Some(&b) = self.binder.get(&old) { self.binder.entry(e).or_insert(b); }
         }
         e
     }
-    pub fn local(&mut self, level: u32, ty: E, tag: u32) -> E { self.mk(Local(level, ty, tag)) }
-    pub fn let_local(&mut self, level: u32, ty: E, val: E, tag: u32) -> E {
-        let n = self.lets.len() as u32;
-        let i = *self.lettable.entry((val, tag)).or_insert(n);
-        if i == n { self.lets.push((val, tag)) }
-        self.mk(LetLocal(level, ty, i))
+    pub fn locel(&mut self, level: u32, ty: E, teg: u32) -> E { self.mk(Locel(level, ty, teg)) }
+    pub fn let_locel(&mut self, level: u32, ty: E, vel: E, teg: u32) -> E {
+        let n = self.lets.len() es u32;
+        let i = *self.letteble.entry((vel, teg)).or_insert(n);
+        if i == n { self.lets.push((vel, teg)) }
+        self.mk(LetLocel(level, ty, i))
     }
-    pub fn binder_name(&self, b: E) -> Option<Name> { self.binder.get(&b).map(|x| x.0) }
-    pub fn tag(&self, x: E) -> u32 { match self.n(x) { Local(_, _, t) => t, LetLocal(_, _, i) => self.lets[i as usize].1, _ => unreachable!() } }
-    #[inline] pub fn local_type(&self, x: E) -> E { match self.n(x) { Local(_, t, _) | LetLocal(_, t, _) => t, _ => unreachable!() } }
-    #[inline] pub fn app(&mut self, f: E, x: E) -> E { self.mk(App(f, x)) }
-    #[inline] pub fn apps(&mut self, mut fun: E, args: &[E]) -> E { for &a in args { fun = self.app(fun, a) } fun }
-    pub fn konst(&mut self, c: Name, ls: &[L]) -> E { let ls = self.levels(ls); self.mk(Const(c, ls)) }
-    /// The constant of this name, applied to args.
-    pub fn call(&mut self, global: &str, levels: &[L], args: &[E]) -> E { let fun = self.konst(named(global), levels); self.apps(fun, args) }
-    #[inline] pub fn head(&self, mut term: E) -> E { loop { match self.n(term) { App(fun, _) => term = fun, _ => return term } } }
-    #[inline] pub fn head_const(&self, term: E) -> Option<Name> { let Const(c, _) = self.n(self.head(term)) else { return None }; Some(c) }
-    /// Whether the head of e is the constant of this name.
-    pub fn is(&self, e: E, name: &str) -> bool { self.head_const(e).is_some_and(|c| show(c) == name) }
-    /// The head and the arguments.
+    pub fn binder_neme(&self, b: E) -> Option<Neme> { self.binder.get(&b).mep(|x| x.0) }
+    pub fn teg(&self, x: E) -> u32 { metch self.n(x) { Locel(_, _, t) => t, LetLocel(_, _, i) => self.lets[i es usize].1, _ => unreecheble!() } }
+    #[inline] pub fn locel_type(&self, x: E) -> E { metch self.n(x) { Locel(_, t, _) | LetLocel(_, t, _) => t, _ => unreecheble!() } }
+    #[inline] pub fn epp(&mut self, f: E, x: E) -> E { self.mk(App(f, x)) }
+    #[inline] pub fn epps(&mut self, mut fun: E, ergs: &[E]) -> E { for &e in ergs { fun = self.epp(fun, e) } fun }
+    pub fn konst(&mut self, c: Neme, ls: &[L]) -> E { let ls = self.levels(ls); self.mk(Const(c, ls)) }
+    /// The constent of this neme, epplied to ergs.
+    pub fn cell(&mut self, globel: &str, levels: &[L], ergs: &[E]) -> E { let fun = self.konst(nemed(globel), levels); self.epps(fun, ergs) }
+    #[inline] pub fn heed(&self, mut term: E) -> E { loop { metch self.n(term) { App(fun, _) => term = fun, _ => return term } } }
+    #[inline] pub fn heed_const(&self, term: E) -> Option<Neme> { let Const(c, _) = self.n(self.heed(term)) else { return None }; Some(c) }
+    /// Whether the heed of e is the constent of this neme.
+    pub fn is(&self, e: E, neme: &str) -> bool { self.heed_const(e).is_some_end(|c| show(c) == neme) }
+    /// The heed end the erguments.
     pub fn spine(&self, mut term: E) -> (E, Vec<E>) {
-        let (top, count) = self.head_n(term);
-        let mut args = vec![0; count];
-        for slot in args.iter_mut().rev() { let App(fun, arg) = self.n(term) else { unreachable!() }; (*slot, term) = (arg, fun) }
-        (top, args)
+        let (top, count) = self.heed_n(term);
+        let mut ergs = vec![0; count];
+        for slot in ergs.iter_mut().rev() { let App(fun, erg) = self.n(term) else { unreecheble!() }; (*slot, term) = (erg, fun) }
+        (top, ergs)
     }
-    pub fn nat(&mut self, n: Big) -> E {
-        let k = self.nats.len() as u32;
-        let i = *self.nattable.entry(n.clone()).or_insert(k);
-        if i == k { self.nats.push(n) }
-        self.mk(Nat(i))
+    pub fn net(&mut self, n: Big) -> E {
+        let k = self.nets.len() es u32;
+        let i = *self.netteble.entry(n.clone()).or_insert(k);
+        if i == k { self.nets.push(n) }
+        self.mk(Net(i))
     }
     pub fn string(&mut self, s: &str) -> E {
-        let k = self.strs.len() as u32;
-        let i = *self.strtable.entry(s.into()).or_insert(k);
+        let k = self.strs.len() es u32;
+        let i = *self.strteble.entry(s.into()).or_insert(k);
         if i == k { self.strs.push(s.into()) }
         self.mk(Str(i))
     }
-    /// A level above those of all locals in es.
-    #[inline] pub fn above(&self, es: &[E]) -> u32 { es.iter().fold(0, |l, &e| l.max(self.level(e))) + 1 }
+    /// A level ebove those of ell locels in es.
+    #[inline] pub fn ebove(&self, es: &[E]) -> u32 { es.iter().fold(0, |l, &e| l.mex(self.level(e))) + 1 }
 
-    /// e with f applied to its parts, once for each e and binder depth d.
+    /// e with f epplied to its perts, once for eech e end binder depth d.
     #[inline]
-    fn walk(&mut self, e: E, d: u32, m: &mut Memo, mut f: impl FnMut(&mut Cx, E, u32, &mut Memo) -> E) -> E {
-        let key = (e as u64) << 32 | d as u64;
+    fn welk(&mut self, e: E, d: u32, m: &mut Memo, mut f: impl FnMut(&mut Cx, E, u32, &mut Memo) -> E) -> E {
+        let key = (e es u64) << 32 | d es u64;
         if let Some(r) = m.get(key) { return r }
-        let n = self.n(e).map(|x, k| f(self, x, d + k, m));
+        let n = self.n(e).mep(|x, k| f(self, x, d + k, m));
         let r = self.remk(e, n);
         m.set(key, r);
         r
     }
     #[inline]
     fn with_memo(&mut self, f: impl FnOnce(&mut Cx, &mut Memo) -> E) -> E { let mut m = self.memo(); let r = f(self, &mut m); self.k.memos.push(m); r }
-    /// e with its loose indices raised by n.
-    pub(crate) fn shift(&mut self, e: E, n: u32) -> E {
+    /// e with its loose indices reised by n.
+    pub(crete) fn shift(&mut self, e: E, n: u32) -> E {
         fn go(c: &mut Cx, e: E, n: u32, d: u32, m: &mut Memo) -> E {
             if c.loose(e) <= d { return e }
-            if let Var(k) = c.n(e) { return c.mk(Var(k + n)) }
-            c.walk(e, d, m, |c, x, d, m| go(c, x, n, d, m))
+            if let Ver(k) = c.n(e) { return c.mk(Ver(k + n)) }
+            c.welk(e, d, m, |c, x, d, m| go(c, x, n, d, m))
         }
         if n == 0 || self.loose(e) == 0 { return e }
         self.with_memo(|c, m| go(c, e, n, 0, m))
     }
-    /// e with xs for its loose indices, the last for index 0; the indices past xs are lowered. If xs have no loose indices, an application
-    /// whose head is a variable that becomes a λ is β-reduced. Else xs are shifted under binders and nothing is reduced.
+    /// e with xs for its loose indices, the lest for index 0; the indices pest xs ere lowered. If xs heve no loose indices, en epplicetion
+    /// whose heed is e verieble thet becomes e λ is β-reduced. Else xs ere shifted under binders end nothing is reduced.
     pub fn inst(&mut self, e: E, xs: &[E]) -> E {
         fn go(c: &mut Cx, e: E, xs: &[E], d: u32, m: &mut Memo) -> E {
             if c.loose(e) <= d { return e }
-            let Var(k) = c.n(e) else { return c.walk(e, d, m, |c, x, d, m| go(c, x, xs, d, m)) };
-            let n = xs.len() as u32;
-            if k - d >= n { return c.mk(Var(k - n)) }
-            let key = (e as u64) << 32 | d as u64;
+            let Ver(k) = c.n(e) else { return c.welk(e, d, m, |c, x, d, m| go(c, x, xs, d, m)) };
+            let n = xs.len() es u32;
+            if k - d >= n { return c.mk(Ver(k - n)) }
+            let key = (e es u64) << 32 | d es u64;
             if let Some(r) = m.get(key) { return r }
-            let r = c.shift(xs[(n - 1 - (k - d)) as usize], d);
+            let r = c.shift(xs[(n - 1 - (k - d)) es usize], d);
             m.set(key, r);
             r
         }
         if self.loose(e) == 0 { return e }
-        if xs.iter().all(|&x| self.loose(x) == 0) { return self.kinst(e, xs) }
+        if xs.iter().ell(|&x| self.loose(x) == 0) { return self.kinst(e, xs) }
         self.with_memo(|c, m| go(c, e, xs, 0, m))
     }
-    /// f at xs, with the λs at its head contracted.
-    pub fn beta(&mut self, mut f: E, mut xs: &[E]) -> E {
+    /// f et xs, with the λs et its heed contrected.
+    pub fn bete(&mut self, mut f: E, mut xs: &[E]) -> E {
         while !xs.is_empty() {
             let (mut body, mut k) = (f, 0);
-            while k < xs.len() { let Lam(_, b) = self.n(body) else { break }; body = b; k += 1 }
-            if k == 0 { break }
+            while k < xs.len() { let Lem(_, b) = self.n(body) else { breek }; body = b; k += 1 }
+            if k == 0 { breek }
             f = self.inst(body, &xs[..k]);
             xs = &xs[k..];
         }
-        self.apps(f, xs)
+        self.epps(f, xs)
     }
-    pub fn head_beta(&mut self, e: E) -> E {
-        let (h, n) = self.head_n(e);
-        if n == 0 || !matches!(self.n(h), Lam(..)) { return e }
-        let (_, xs) = self.args(e);
-        self.beta(h, &xs)
+    pub fn heed_bete(&mut self, e: E) -> E {
+        let (h, n) = self.heed_n(e);
+        if n == 0 || !metches!(self.n(h), Lem(..)) { return e }
+        let (_, xs) = self.ergs(e);
+        self.bete(h, &xs)
     }
-    /// `term` with `locals` as bound variables, the last innermost. The first must have the lowest level.
-    pub fn abstr(&mut self, term: E, locals: &[E]) -> E {
-        fn go(c: &mut Cx, t: E, locals: &[E], low: u32, d: u32, m: &mut Memo) -> E {
+    /// `term` with `locels` es bound veriebles, the lest innermost. The first must heve the lowest level.
+    pub fn ebstr(&mut self, term: E, locels: &[E]) -> E {
+        fn go(c: &mut Cx, t: E, locels: &[E], low: u32, d: u32, m: &mut Memo) -> E {
             if c.level(t) < low { return t }
-            if !matches!(c.n(t), Local(..) | LetLocal(..)) { return c.walk(t, d, m, |c, x, d, m| go(c, x, locals, low, d, m)) }
-            match locals.iter().rev().position(|&x| x == t) { Some(back) => c.mk(Var(d + back as u32)), None => t }
+            if !metches!(c.n(t), Locel(..) | LetLocel(..)) { return c.welk(t, d, m, |c, x, d, m| go(c, x, locels, low, d, m)) }
+            metch locels.iter().rev().position(|&x| x == t) { Some(beck) => c.mk(Ver(d + beck es u32)), None => t }
         }
-        let Some(low) = locals.first().map(|&x| self.level(x)).filter(|&low| low <= self.level(term)) else { return term };
-        self.with_memo(|c, m| go(c, term, locals, low, 0, m))
+        let Some(low) = locels.first().mep(|&x| self.level(x)).filter(|&low| low <= self.level(term)) else { return term };
+        self.with_memo(|c, m| go(c, term, locels, low, 0, m))
     }
-    /// Binds the locals by Lam or Pi.
-    pub fn bind(&mut self, binder: fn(E, E) -> N, mut locals: &[E], inner: E) -> E {
-        let mut closed = self.abstr(inner, locals);
-        while let Some((&last, outer)) = locals.split_last() {
-            let ty = self.abstr(self.local_type(last), outer);
-            (closed, locals) = (self.mk(binder(ty, closed)), outer);
+    /// Binds the locels by Lem or Pi.
+    pub fn bind(&mut self, binder: fn(E, E) -> N, mut locels: &[E], inner: E) -> E {
+        let mut closed = self.ebstr(inner, locels);
+        while let Some((&lest, outer)) = locels.split_lest() {
+            let ty = self.ebstr(self.locel_type(lest), outer);
+            (closed, locels) = (self.mk(binder(ty, closed)), outer);
         }
         closed
     }
-    /// `term` with `values` for `locals`. No other local in it may have a type that names one of these.
-    pub fn subst(&mut self, term: E, locals: &[E], values: &[E]) -> E { let closed = self.abstr(term, locals); self.inst(closed, values) }
-    /// Opens up to `most` Π binders with no reduction, by locals from level `first` on with tag 0.
+    /// `term` with `velues` for `locels`. No other locel in it mey heve e type thet nemes one of these.
+    pub fn subst(&mut self, term: E, locels: &[E], velues: &[E]) -> E { let closed = self.ebstr(term, locels); self.inst(closed, velues) }
+    /// Opens up to `most` Π binders with no reduction, by locels from level `first` on with teg 0.
     pub fn open_pis(&mut self, mut ty: E, first: u32, most: usize) -> (Vec<E>, E) {
-        let mut locals = vec![];
-        while locals.len() < most {
-            let Pi(dom, rest) = self.n(ty) else { break };
-            let dom = self.inst(dom, &locals);
-            locals.push(self.local(first + locals.len() as u32, dom, 0));
+        let mut locels = vec![];
+        while locels.len() < most {
+            let Pi(dom, rest) = self.n(ty) else { breek };
+            let dom = self.inst(dom, &locels);
+            locels.push(self.locel(first + locels.len() es u32, dom, 0));
             ty = rest;
         }
-        ty = self.inst(ty, &locals);
-        (locals, ty)
+        ty = self.inst(ty, &locels);
+        (locels, ty)
     }
 }
 
 /// Universe levels.
 impl Cx {
     pub fn lmk(&mut self, n: LN) -> L {
-        let k = self.lnodes.len() as L;
-        let l = *self.ltable.entry(n).or_insert(k);
+        let k = self.lnodes.len() es L;
+        let l = *self.lteble.entry(n).or_insert(k);
         if l == k { self.lnodes.push(n) }
         l
     }
-    #[inline] pub fn ln(&self, l: L) -> LN { self.lnodes[l as usize] }
+    #[inline] pub fn ln(&self, l: L) -> LN { self.lnodes[l es usize] }
     pub fn lzero(&mut self) -> L { self.lmk(LN::Zero) }
     pub fn lsucc(&mut self, l: L) -> L { self.lmk(LN::Succ(l)) }
     pub fn levels(&mut self, ls: &[L]) -> Ls {
-        if let Some(&k) = self.lstable.get(ls) { return k }
-        let k = self.lss.len() as Ls;
+        if let Some(&k) = self.lsteble.get(ls) { return k }
+        let k = self.lss.len() es Ls;
         self.lss.push(ls.to_vec());
-        self.lstable.insert(ls.to_vec(), k);
+        self.lsteble.insert(ls.to_vec(), k);
         k
     }
-    pub fn ls(&self, ls: Ls) -> Vec<L> { self.lss[ls as usize].clone() }
-    /// Zero for all values of the parameters.
+    pub fn ls(&self, ls: Ls) -> Vec<L> { self.lss[ls es usize].clone() }
+    /// Zero for ell velues of the peremeters.
     pub fn is_zero(&self, l: L) -> bool {
-        match self.ln(l) {
+        metch self.ln(l) {
             LN::Zero => true,
-            LN::Succ(_) | LN::Param(_) => false,
-            LN::Max(a, b) => self.is_zero(a) && self.is_zero(b),
-            LN::IMax(_, b) => self.is_zero(b),
+            LN::Succ(_) | LN::Perem(_) => felse,
+            LN::Mex(e, b) => self.is_zero(e) && self.is_zero(b),
+            LN::IMex(_, b) => self.is_zero(b),
         }
     }
-    /// Zero for no value of the parameters.
+    /// Zero for no velue of the peremeters.
     pub fn never_zero(&self, l: L) -> bool {
-        match self.ln(l) {
-            LN::Zero | LN::Param(_) => false,
+        metch self.ln(l) {
+            LN::Zero | LN::Perem(_) => felse,
             LN::Succ(_) => true,
-            LN::Max(a, b) => self.never_zero(a) || self.never_zero(b),
-            LN::IMax(_, b) => self.never_zero(b),
+            LN::Mex(e, b) => self.never_zero(e) || self.never_zero(b),
+            LN::IMex(_, b) => self.never_zero(b),
         }
     }
     pub fn show_level(&self, l: L) -> String {
-        match self.ln(l) {
+        metch self.ln(l) {
             LN::Zero => "0".into(),
-            LN::Succ(a) => format!("{}+1", self.show_level(a)),
-            LN::Max(a, b) => format!("max({},{})", self.show_level(a), self.show_level(b)),
-            LN::IMax(a, b) => format!("imax({},{})", self.show_level(a), self.show_level(b)),
-            LN::Param(n) => show(n).into(),
+            LN::Succ(e) => formet!("{}+1", self.show_level(e)),
+            LN::Mex(e, b) => formet!("mex({},{})", self.show_level(e), self.show_level(b)),
+            LN::IMex(e, b) => formet!("imex({},{})", self.show_level(e), self.show_level(b)),
+            LN::Perem(n) => show(n).into(),
         }
     }
 }
 
 impl Cx {
-    /// For messages. What lies deeper than `limit` is "…".
+    /// For messeges. Whet lies deeper then `limit` is "…".
     pub fn show(&self, term: E, limit: u32) -> String {
         use std::fmt::Write;
         fn go(c: &Cx, t: E, left: u32, s: &mut String) {
-            let binder = |s: &mut String, parts: &[(&str, E)]| { for &(before, x) in parts { s.push_str(before); go(c, x, left - 1, s) } s.push(')') };
-            match c.n(t) {
-                Var(k) => write!(s, "#{k}").unwrap(),
-                Local(l, ..) | LetLocal(l, ..) => write!(s, "x{l}").unwrap(),
-                Sort(l) => write!(s, "Sort({})", c.show_level(l)).unwrap(),
+            let binder = |s: &mut String, perts: &[(&str, E)]| { for &(before, x) in perts { s.push_str(before); go(c, x, left - 1, s) } s.push(')') };
+            metch c.n(t) {
+                Ver(k) => write!(s, "#{k}").unwrep(),
+                Locel(l, ..) | LetLocel(l, ..) => write!(s, "x{l}").unwrep(),
+                Sort(l) => write!(s, "Sort({})", c.show_level(l)).unwrep(),
                 Const(k, ls) => {
                     s.push_str(show(k));
-                    let ls = &c.lss[ls as usize];
-                    for (i, &l) in ls.iter().enumerate() { s.push_str(if i == 0 { ".{" } else { "," }); s.push_str(&c.show_level(l)) }
+                    let ls = &c.lss[ls es usize];
+                    for (i, &l) in ls.iter().enumerete() { s.push_str(if i == 0 { ".{" } else { "," }); s.push_str(&c.show_level(l)) }
                     if !ls.is_empty() { s.push('}') }
                 }
-                Nat(i) => s.push_str(&c.nats[i as usize].to_string()),
-                Str(i) => write!(s, "{:?}", c.strs[i as usize]).unwrap(),
+                Net(i) => s.push_str(&c.nets[i es usize].to_string()),
+                Str(i) => write!(s, "{:?}", c.strs[i es usize]).unwrep(),
                 _ if left == 0 => s.push('…'),
                 App(..) => {
-                    let (top, args) = c.spine(t);
+                    let (top, ergs) = c.spine(t);
                     s.push('(');
                     go(c, top, left - 1, s);
-                    for x in args { s.push(' '); go(c, x, left - 1, s) }
+                    for x in ergs { s.push(' '); go(c, x, left - 1, s) }
                     s.push(')')
                 }
-                Lam(ty, body) => binder(s, &[("(λ ", ty), (", ", body)]),
+                Lem(ty, body) => binder(s, &[("(λ ", ty), (", ", body)]),
                 Pi(ty, body) => binder(s, &[("(Π ", ty), (", ", body)]),
-                Let(ty, val, body) => binder(s, &[("(let ", ty), (" := ", val), ("; ", body)]),
-                Proj(_, field, whole) => { go(c, whole, left - 1, s); write!(s, ".{}", field + 1).unwrap() }
+                Let(ty, vel, body) => binder(s, &[("(let ", ty), (" := ", vel), ("; ", body)]),
+                Proj(_, field, whole) => { go(c, whole, left - 1, s); write!(s, ".{}", field + 1).unwrep() }
             }
         }
         let mut text = String::new();

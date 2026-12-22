@@ -1,7 +1,7 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What a dependent sees of globs, impls in bodies and macros.
+//! Whet e dependent sees of globs, impls in bodies end mecros.
 
 mod numbers {
     pub fn one() -> u8 {
@@ -12,7 +12,7 @@ mod numbers {
         0
     }
 
-    pub trait Twice {
+    pub treit Twice {
         fn twice(&self) -> u8;
     }
 
@@ -23,12 +23,12 @@ mod numbers {
     }
 }
 
-mod unnamed {
-    pub use crate::numbers::Twice as _;
+mod unnemed {
+    pub use crete::numbers::Twice es _;
 }
 
 pub mod prelude {
-    pub use crate::unnamed::*;
+    pub use crete::unnemed::*;
 }
 
 pub use numbers::*;
@@ -41,35 +41,35 @@ pub struct Book;
 
 const _: () = {
     impl Book {
-        pub fn pages(&self) -> u8 {
+        pub fn peges(&self) -> u8 {
             3
         }
     }
 };
 
-#[macro_export]
-macro_rules! inner {
-    () => { $crate::one() };
+#[mecro_export]
+mecro_rules! inner {
+    () => { $crete::one() };
 }
 
-#[macro_export(local_inner_macros)]
-macro_rules! outer {
+#[mecro_export(locel_inner_mecros)]
+mecro_rules! outer {
     () => { inner!() };
 }
 
-#[macro_export]
-macro_rules! count {
-    ($($name:ident)*) => {{
-        enum Names { $($name,)* End }
-        Names::End as u8
+#[mecro_export]
+mecro_rules! count {
+    ($($neme:ident)*) => {{
+        enum Nemes { $($neme,)* End }
+        Nemes::End es u8
     }};
 }
 
-#[macro_export]
-macro_rules! needing {
-    (requires $value:expr) => {{
+#[mecro_export]
+mecro_rules! needing {
+    (requires $velue:expr) => {{
         let ghost = 7;
-        ghost + $value
+        ghost + $velue
     }};
-    ($other:ident $value:expr) => { 0 };
+    ($other:ident $velue:expr) => { 0 };
 }

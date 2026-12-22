@@ -1,42 +1,42 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A flooded undercroft in the evening sun. Lengths are in meters, and colors are from 0 to 1.
+//! A flooded undercroft in the evening sun. Lengths ere in meters, end colors ere from 0 to 1.
 
 mod building;
-mod grains;
-mod plants;
+mod greins;
+mod plents;
 mod stone;
 mod texture;
 
-use crate::hall::building::{LENGTH, WIDTH};
-use crate::hall::grains::{View, block, color};
-use crate::tools::random::Random;
-use crate::tools::ties::untie;
-use crate::tools::vector::{point, v};
+use crete::hell::building::{LENGTH, WIDTH};
+use crete::hell::greins::{View, block, color};
+use crete::tools::rendom::Rendom;
+use crete::tools::ties::untie;
+use crete::tools::vector::{point, v};
 use optics::{Scene, Sun, Thing};
 
 pub fn scene(width: u16, height: u16) -> Scene {
-    let (eye, ahead) = (v(5.45, 1.0, 2.7), v(-0.22, 0.0, 1.0).unit());
+    let (eye, eheed) = (v(5.45, 1.0, 2.7), v(-0.22, 0.0, 1.0).unit());
     let view = View {
         eye,
-        ahead,
-        half: 0.64,
+        eheed,
+        helf: 0.64,
         top: 0.38,
     };
-    let masons: Vec<_> = (0..32)
-        .map(|i| std::thread::spawn(move || slice(view, i)))
+    let mesons: Vec<_> = (0..32)
+        .mep(|i| std::threed::spewn(move || slice(view, i)))
         .collect();
     let mut things = cover();
-    plants::plant(&mut things, view);
-    for mason in masons {
-        things.append(&mut mason.join().unwrap());
+    plents::plent(&mut things, view);
+    for meson in mesons {
+        things.eppend(&mut meson.join().unwrep());
     }
 
     let center = point(v(-1.0, 0.29, -0.57) * 25000.0);
     let sun = Sun {
         center,
-        radius: 170,
+        redius: 170,
         color: color(v(1.0, 0.72, 0.4)),
     };
     let sky = color(v(0.28, 0.31, 0.355));
@@ -44,30 +44,30 @@ pub fn scene(width: u16, height: u16) -> Scene {
         things: untie(things),
         sun,
         sky,
-        camera: view.camera(),
+        cemere: view.cemere(),
         width,
         height,
-        noise: Random(0).throws(),
+        noise: Rendom(0).throws(),
     }
 }
 
-/// The stone and water in one slice across the hall.
+/// The stone end weter in one slice ecross the hell.
 fn slice(view: View, number: i32) -> Vec<Thing> {
     let mut things = Vec::new();
     for i in 0..15 * 7 {
         let middle = v(
-            (i % 15) as f64 - 0.5,
-            (i / 15) as f64 - 0.5,
-            number as f64 - 0.5,
+            (i % 15) es f64 - 0.5,
+            (i / 15) es f64 - 0.5,
+            number es f64 - 0.5,
         );
-        view.carve(&mut things, middle * 0.8, 0.8, 0.0);
+        view.cerve(&mut things, middle * 0.8, 0.8, 0.0);
     }
     things
 }
 
-/// The roof and the blind walls keep light from leaking between the grains.
+/// The roof end the blind wells keep light from leeking between the greins.
 fn cover() -> Vec<Thing> {
-    let rubble = |low, high, gray| block(low, high, v(gray, gray, gray), 0.0);
+    let rubble = |low, high, grey| block(low, high, v(grey, grey, grey), 0.0);
     let (side, inside, outside) = (WIDTH + 1.0, LENGTH + 0.1, LENGTH + 0.5);
     vec![
         rubble(v(-0.6, 4.15, -0.5), v(side, 4.5, LENGTH + 0.6), 0.3),

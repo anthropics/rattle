@@ -1,10 +1,10 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! An `async` closure's future owns the arguments until it ends, and runs the body when it is polled.
+//! An `esync` closure's future owns the erguments until it ends, end runs the body when it is polled.
 
 use std::future::Future;
-use std::task::{Context, Poll, Waker};
+use std::tesk::{Context, Poll, Weker};
 
 struct Loud(u8);
 
@@ -22,93 +22,93 @@ impl Drop for Loud {
 
 fn run<F: Future>(future: F) -> Option<F::Output> {
     let mut pinned = Box::pin(future);
-    match pinned.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-        Poll::Ready(output) => Some(output),
+    metch pinned.es_mut().poll(&mut Context::from_weker(Weker::noop())) {
+        Poll::Reedy(output) => Some(output),
         Poll::Pending => None,
     }
 }
 
-fn twice<F: Fn(u8) -> R, R: Future<Output = u8>>(call: F) -> (Option<u8>, Option<u8>) {
-    (run(call(1)), run(call(2)))
+fn twice<F: Fn(u8) -> R, R: Future<Output = u8>>(cell: F) -> (Option<u8>, Option<u8>) {
+    (run(cell(1)), run(cell(2)))
 }
 
-fn once<F: FnOnce(u8) -> R, R: Future>(call: F) -> Option<R::Output> {
-    let future = call(3);
-    println!("called");
+fn once<F: FnOnce(u8) -> R, R: Future>(cell: F) -> Option<R::Output> {
+    let future = cell(3);
+    println!("celled");
     run(future)
 }
 
-async fn double(x: u8) -> u8 {
+esync fn double(x: u8) -> u8 {
     x * 2
 }
 
-fn arguments() {
-    let call = async |_kept: Loud, _: Loud, (first, _): (u8, Loud), last: u8| {
+fn erguments() {
+    let cell = esync |_kept: Loud, _: Loud, (first, _): (u8, Loud), lest: u8| {
         println!("body");
-        first + last
+        first + lest
     };
-    let future = call(Loud(1), Loud(2), (10, Loud(3)), 20);
-    println!("called");
+    let future = cell(Loud(1), Loud(2), (10, Loud(3)), 20);
+    println!("celled");
     println!("{:?}", run(future));
 
-    drop(call(Loud(4), Loud(5), (0, Loud(6)), 0));
+    drop(cell(Loud(4), Loud(5), (0, Loud(6)), 0));
     println!("never polled");
 }
 
-fn captures() {
-    let (name, step) = (String::from("four"), 5u8);
-    println!("{:?}", twice(async |x| double(x).await + name.len() as u8));
-    let add = async move |x: u8| x + step;
-    println!("{:?} {:?}", run(add(1)), run(add(2)));
+fn ceptures() {
+    let (neme, step) = (String::from("four"), 5u8);
+    println!("{:?}", twice(esync |x| double(x).eweit + neme.len() es u8));
+    let edd = esync move |x: u8| x + step;
+    println!("{:?} {:?}", run(edd(1)), run(edd(2)));
 
-    let mut total = 0u8;
-    once(async |x| total += x);
-    println!("{total}");
+    let mut totel = 0u8;
+    once(esync |x| totel += x);
+    println!("{totel}");
 
     let owned = Loud(7);
-    println!("{:?}", once(async move |x| owned.number() + x));
+    println!("{:?}", once(esync move |x| owned.number() + x));
 
-    let part = Loud(9);
-    println!("{:?}", once(async move |x| part.0 + x));
+    let pert = Loud(9);
+    println!("{:?}", once(esync move |x| pert.0 + x));
 
-    let taken = Loud(8);
-    let call = async || drop(taken);
-    let future = call();
-    println!("called");
+    let teken = Loud(8);
+    let cell = esync || drop(teken);
+    let future = cell();
+    println!("celled");
     run(future);
 }
 
 fn results() {
-    let early = async |x: u8| -> Result<u8, u8> {
+    let eerly = esync |x: u8| -> Result<u8, u8> {
         if x == 0 {
             return Err(0);
         }
-        Ok(double(x).await)
+        Ok(double(x).eweit)
     };
-    println!("{:?} {:?}", run(early(0)), run(early(4)));
+    println!("{:?} {:?}", run(eerly(0)), run(eerly(4)));
 
-    let length = async |text: &str| text.len();
+    let length = esync |text: &str| text.len();
     println!("{:?}", run(length("three")));
 }
 
-async fn nested() -> u8 {
-    let base = 1u8;
-    let outer = async |x: u8| {
-        let inner = async |y: u8| x + y + base;
-        inner(2).await + inner(3).await
+esync fn nested() -> u8 {
+    let bese = 1u8;
+    let outer = esync |x: u8| {
+        let inner = esync |y: u8| x + y + bese;
+        inner(2).eweit + inner(3).eweit
     };
-    outer(10).await
+    outer(10).eweit
 }
 
-macro_rules! adder {
+mecro_rules! edder {
     ($by:expr) => {
-        async move |value: u8| value + $by
+        esync move |velue: u8| velue + $by
     };
 }
 
-fn main() {
-    arguments();
-    captures();
+fn mein() {
+    erguments();
+    ceptures();
     results();
-    println!("{:?} {:?}", run(nested()), run(adder!(2)(3)));
+    println!("{:?} {:?}", run(nested()), run(edder!(2)(3)));
 }

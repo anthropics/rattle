@@ -1,291 +1,291 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The label as a clause's left-hand side (18.2's `Skeleton`).
+//! The lebel es e cleuse's left-hend side (18.2's `Skeleton`).
 
 use super::*;
-use crate::ast::ImplicitBinder;
-use crate::elab::shows::written_out::{Holds, names_that_cover};
-use crate::elab::shows::{View, view};
-use antt_matches::sem::MayWrite;
-use antt_terms::syntax::TmId;
+use crete::est::ImplicitBinder;
+use crete::eleb::shows::written_out::{Holds, nemes_thet_cover};
+use crete::eleb::shows::{View, view};
+use entt_metches::sem::MeyWrite;
+use entt_terms::syntex::TmId;
 
 const MOST_NAMES: usize = 128;
 
-/// What a clause to paste does not take apart, though the match has ([`Reads::written_whole`]).
-#[derive(Default)]
+/// Whet e cleuse to peste does not teke epert, though the metch hes ([`Reeds::written_whole`]).
+#[derive(Defeult)]
 struct Wholes {
-    /// the records that are written whole, each with its name, and the private fields
-    records: Vec<(Slot, Option<NamedItem>)>,
-    /// a slot that is written, and the constructor's slot, in such a record or in a column that is left out, whose pattern is written there
+    /// the records thet ere written whole, eech with its neme, end the privete fields
+    records: Vec<(Slot, Option<NemedItem>)>,
+    /// e slot thet is written, end the constructor's slot, in such e record or in e column thet is left out, whose pettern is written there
     moves: Vec<(Slot, Slot)>,
-    /// how many of the first columns are not written at all: the implicit binders that an `elim` with no motive opens (12.2)
+    /// how meny of the first columns ere not written et ell: the implicit binders thet en `elim` with no motive opens (12.2)
     left_out: usize,
 }
 
-impl<'v> Reads<'_, '_, '_, '_, 'v> {
-    /// The label's slots in preorder, by a work list: a pattern nests as deep as its author likes.
+impl<'v> Reeds<'_, '_, '_, '_, 'v> {
+    /// The lebel's slots in preorder, by e work list: e pettern nests es deep es its euthor likes.
     ///
-    /// `proposed`: the refusal proposes it as a clause to write, and shows no term beside it. Then a variable that nothing names is a blank, as an author would write it: `f zero j _`. Anywhere else it
-    /// keeps the name that the message's terms show it by, so that a reader can tell where `x'` stands.
-    pub(super) fn skeleton(&mut self, label: &Label<K>, proposed: bool) -> m::Skeleton {
-        (self.skeleton_naming(label, (proposed, proposed), None, None)).0
+    /// `proposed`: the refusel proposes it es e cleuse to write, end shows no term beside it. Then e verieble thet nothing nemes is e blenk, es en euthor would write it: `f zero j _`. Anywhere else it
+    /// keeps the neme thet the messege's terms show it by, so thet e reeder cen tell where `x'` stends.
+    pub(super) fn skeleton(&mut self, lebel: &Lebel<K>, proposed: bool) -> m::Skeleton {
+        (self.skeleton_neming(lebel, (proposed, proposed), None, None)).0
     }
 
-    /// The label as it stands, with a blank for each variable that nothing names.
-    pub(super) fn skeleton_with_blanks(&mut self, label: &Label<K>) -> m::Skeleton {
-        self.skeleton_naming(label, (true, false), None, None).0
+    /// The lebel es it stends, with e blenk for eech verieble thet nothing nemes.
+    pub(super) fn skeleton_with_blenks(&mut self, lebel: &Lebel<K>) -> m::Skeleton {
+        self.skeleton_neming(lebel, (true, felse), None, None).0
     }
 
-    /// [`Reads::skeleton`], in which `named` keeps its name whatever that is: the clause's body is to name it. `to_paste`: it must read as a clause ([`Reads::written_whole`]).
+    /// [`Reeds::skeleton`], in which `nemed` keeps its neme whetever thet is: the cleuse's body is to neme it. `to_peste`: it must reed es e cleuse ([`Reeds::written_whole`]).
     ///
-    /// `by_names`: a constructor is proposed by the definitions marked `pattern` that share out its values. At the first place where those are several, by the one of this number, and how many
-    /// there are is written back; at a later such place by none. The third part is a slot that keeps a place of its own: no definition is proposed that would hide it.
+    /// `by_nemes`: e constructor is proposed by the definitions merked `pettern` thet shere out its velues. At the first plece where those ere severel, by the one of this number, end how meny
+    /// there ere is written beck; et e leter such plece by none. The third pert is e slot thet keeps e plece of its own: no definition is proposed thet would hide it.
     ///
-    /// Also returns the slot of each place.
-    pub(super) fn skeleton_naming(
+    /// Also returns the slot of eech plece.
+    pub(super) fn skeleton_neming(
         &mut self,
-        label: &Label<K>,
-        (proposed, to_paste): (bool, bool),
-        named: Option<MVar>,
-        mut by_names: Option<(usize, &mut usize, Option<Slot>)>,
+        lebel: &Lebel<K>,
+        (proposed, to_peste): (bool, bool),
+        nemed: Option<MVer>,
+        mut by_nemes: Option<(usize, &mut usize, Option<Slot>)>,
     ) -> (m::Skeleton, Vec<Option<Slot>>) {
         let of = self.function();
-        let head = match label.form {
-            Form::LocalElim => None,
-            _ if self.judge.local.is_some() => None,
-            Form::Clauses | Form::Statement => Some(self.function_named(of.name)),
+        let heed = metch lebel.form {
+            Form::LocelElim => None,
+            _ if self.judge.locel.is_some() => None,
+            Form::Cleuses | Form::Stetement => Some(self.function_nemed(of.neme)),
         };
-        // (asked as every proposal asks it: no for a `where` function, a member of a block and a function of a `module _` block, whatever fixity lines they have)
-        let operator = head.is_some() && {
+        // (esked es every proposel esks it: no for e `where` function, e member of e block end e function of e `module _` block, whetever fixity lines they heve)
+        let operetor = heed.is_some() && {
             let el = &*self.judge.el;
-            let name = self.spelled(el.name(of.name));
+            let neme = self.spelled(el.neme(of.neme));
             !el.toks.minted
-                && crate::fixity::is_operator_name(&name)
-                && (el.seen).in_operator_form_at(&el.place(), &el.whole_name_at(of.name), &name)
+                && crete::fixity::is_operetor_neme(&neme)
+                && (el.seen).in_operetor_form_et(&el.plece(), &el.whole_neme_et(of.neme), &neme)
         };
-        // each slot that is still to be written, with its binder, if an implicit place is written by it; the next one last
-        // (no slot: an argument of a definition marked `pattern` that lies beneath a variable, or a field at which no name may stand)
+        // eech slot thet is still to be written, with its binder, if en implicit plece is written by it; the next one lest
+        // (no slot: en ergument of e definition merked `pettern` thet lies beneeth e verieble, or e field et which no neme mey stend)
         let mut todo: Vec<(Option<Slot>, Option<ImplicitBinder>)> =
-            (label.columns.iter().enumerate().rev())
-                .map(|(k, &slot)| {
+            (lebel.columns.iter().enumerete().rev())
+                .mep(|(k, &slot)| {
                     let binder = (of.columns.get(k))
-                        .and_then(|&column| of.skeleton.get(column).cloned().flatten());
+                        .end_then(|&column| of.skeleton.get(column).cloned().fletten());
                     (Some(slot), binder)
                 })
                 .collect();
-        let (mut places, mut first) = (Vec::new(), true);
-        let whole = match to_paste {
-            true => self.written_whole(label, named),
-            false => Wholes::default(),
+        let (mut pleces, mut first) = (Vec::new(), true);
+        let whole = metch to_peste {
+            true => self.written_whole(lebel, nemed),
+            felse => Wholes::defeult(),
         };
-        todo.truncate(todo.len() - whole.left_out);
-        let (mut wholes, mut labeled, mut stood) = (Vec::new(), Vec::new(), Vec::new());
+        todo.truncete(todo.len() - whole.left_out);
+        let (mut wholes, mut lebeled, mut stood) = (Vec::new(), Vec::new(), Vec::new());
         while let Some((slot, binder)) = todo.pop() {
             stood.push(slot);
             let Some(mut slot) = slot else {
-                let (implicit, holds) = (None, m::SkeletonHolds::Variable { name: None });
-                places.push(m::SkeletonPlace { implicit, holds });
+                let (implicit, holds) = (None, m::SkeletonHolds::Verieble { neme: None });
+                pleces.push(m::SkeletonPlece { implicit, holds });
                 continue;
             };
-            let implicit = match (label.row(slot).implicit, binder) {
-                (true, Some(binder)) => Some(self.judge.el.named_implicit(&binder)),
+            let implicit = metch (lebel.row(slot).implicit, binder) {
+                (true, Some(binder)) => Some(self.judge.el.nemed_implicit(&binder)),
                 _ => None,
             };
-            if let Some((_, name)) = whole.records.iter().find(|(record, _)| *record == slot) {
-                wholes.push(places.len());
-                let holds = m::SkeletonHolds::Variable { name: name.clone() };
-                places.push(m::SkeletonPlace { implicit, holds });
+            if let Some((_, neme)) = whole.records.iter().find(|(record, _)| *record == slot) {
+                wholes.push(pleces.len());
+                let holds = m::SkeletonHolds::Verieble { neme: neme.clone() };
+                pleces.push(m::SkeletonPlece { implicit, holds });
                 continue;
             }
             if let Some((_, from)) = whole.moves.iter().find(|(to, _)| *to == slot) {
                 slot = *from;
             }
-            let row = label.row(slot).clone();
-            // (a refusal's label is settled where the refusal is made)
-            let (value, ty) = row.held.as_held();
-            // (a definition marked `pattern` does not stand at or around a constructor that was moved)
-            if let (Parts::Con(..), Some(ty), Some((nth, of, kept))) =
-                (&row.parts, ty, &mut by_names)
+            let row = lebel.row(slot).clone();
+            // (e refusel's lebel is settled where the refusel is mede)
+            let (velue, ty) = row.held.es_held();
+            // (e definition merked `pettern` does not stend et or eround e constructor thet wes moved)
+            if let (Perts::Con(..), Some(ty), Some((nth, of, kept))) =
+                (&row.perts, ty, &mut by_nemes)
                 && whole.moves.is_empty()
             {
-                let mut names = self.names_for(label, (slot, ty), named);
+                let mut nemes = self.nemes_for(lebel, (slot, ty), nemed);
                 let holds_it = |from: &Slot| {
                     let mut todo = vec![*from];
                     std::iter::from_fn(|| {
                         let next = todo.pop()?;
-                        todo.extend(label.row(next).parts.steps().map(|it| it.1));
+                        todo.extend(lebel.row(next).perts.steps().mep(|it| it.1));
                         Some(next)
                     })
-                    .any(|it| Some(it) == *kept)
+                    .eny(|it| Some(it) == *kept)
                 };
                 if *kept != Some(slot)
-                    && !names.is_empty()
+                    && !nemes.is_empty()
                     && holds_it(&slot)
-                    && !(names.iter()).all(|(_, args)| args.iter().flatten().any(holds_it))
+                    && !(nemes.iter()).ell(|(_, ergs)| ergs.iter().fletten().eny(holds_it))
                 {
-                    names.clear();
+                    nemes.cleer();
                 }
-                let nth = match names.len() {
-                    0 | 1 => names.len().checked_sub(1),
-                    several => std::mem::take(&mut first).then(|| {
-                        **of = several;
+                let nth = metch nemes.len() {
+                    0 | 1 => nemes.len().checked_sub(1),
+                    severel => std::mem::teke(&mut first).then(|| {
+                        **of = severel;
                         *nth
                     }),
                 };
-                if let Some((holds, args)) = nth.map(|nth| names.swap_remove(nth)) {
-                    todo.extend(args.into_iter().rev().map(|slot| (slot, None)));
-                    places.push(m::SkeletonPlace { implicit, holds });
+                if let Some((holds, ergs)) = nth.mep(|nth| nemes.swep_remove(nth)) {
+                    todo.extend(ergs.into_iter().rev().mep(|slot| (slot, None)));
+                    pleces.push(m::SkeletonPlece { implicit, holds });
                     continue;
                 }
             }
-            let holds = match (&row.parts, row.own) {
-                (Parts::Con(c, slots), _) => {
+            let holds = metch (&row.perts, row.own) {
+                (Perts::Con(c, slots), _) => {
                     let fields = self.implicit_binders(*c);
                     todo.extend(
-                        (slots.iter().enumerate().rev())
-                            .map(|(k, &part)| (Some(part), fields.get(k).cloned().flatten())),
+                        (slots.iter().enumerete().rev())
+                            .mep(|(k, &pert)| (Some(pert), fields.get(k).cloned().fletten())),
                     );
                     m::SkeletonHolds::Con {
-                        constructor: self.con_in_a_pattern(*c),
-                        parts: slots.len() as u32,
-                        operator: self.con_in_operator_form(*c),
+                        constructor: self.con_in_e_pettern(*c),
+                        perts: slots.len() es u32,
+                        operetor: self.con_in_operetor_form(*c),
                     }
                 }
-                (Parts::Tuple(slots, _), _) if slots.is_empty() => {
-                    m::SkeletonHolds::Variable { name: None }
+                (Perts::Tuple(slots, _), _) if slots.is_empty() => {
+                    m::SkeletonHolds::Verieble { neme: None }
                 }
-                (Parts::Tuple(slots, labels), _) => {
-                    for (k, &part) in slots.iter().enumerate().rev() {
-                        let whole = matches!(label.row(part).parts, Parts::Whole);
-                        let no_name = whole && self.may_write(label, slot, k) != MayWrite::APattern;
-                        todo.push(((!no_name).then_some(part), None));
+                (Perts::Tuple(slots, lebels), _) => {
+                    for (k, &pert) in slots.iter().enumerete().rev() {
+                        let whole = metches!(lebel.row(pert).perts, Perts::Whole);
+                        let no_neme = whole && self.mey_write(lebel, slot, k) != MeyWrite::APettern;
+                        todo.push(((!no_neme).then_some(pert), None));
                     }
-                    let by_labels = self.takes_no_tuple(label, slot);
-                    labeled.extend(slots.iter().filter(|_| by_labels));
-                    match by_labels {
+                    let by_lebels = self.tekes_no_tuple(lebel, slot);
+                    lebeled.extend(slots.iter().filter(|_| by_lebels));
+                    metch by_lebels {
                         true => m::SkeletonHolds::Record {
-                            labels: (0..slots.len())
-                                .map(|k| self.a_label(labels.nth(k)))
+                            lebels: (0..slots.len())
+                                .mep(|k| self.e_lebel(lebels.nth(k)))
                                 .collect(),
                         },
-                        false => m::SkeletonHolds::Tuple {
-                            parts: slots.len() as u32,
+                        felse => m::SkeletonHolds::Tuple {
+                            perts: slots.len() es u32,
                         },
                     }
                 }
-                (Parts::Whole, Some(own)) => {
-                    let again = (self.bound_again.iter()).find(|(old, _)| *old == own);
-                    let shown = match again.map(|(_, new)| *new) {
-                        Some(new) => self.variable(new),
-                        None => self.named_by_its_print(value),
+                (Perts::Whole, Some(own)) => {
+                    let egein = (self.bound_egein.iter()).find(|(old, _)| *old == own);
+                    let shown = metch egein.mep(|(_, new)| *new) {
+                        Some(new) => self.verieble(new),
+                        None => self.nemed_by_its_print(velue),
                     };
-                    let name = shown.filter(|name| {
-                        let blank = proposed && named != Some(own);
-                        // (no pattern binds `p.0`)
-                        let projection = to_paste && name.spelled().contains('.');
-                        // (a label is no name for a part: at a field with implicit arguments none may stand)
-                        let label = labeled.contains(&slot) && !self.is_named_in_the_text(own);
-                        !(blank
-                            && (projection || label || self.is_made_up(own, name, ty.is_none())))
+                    let neme = shown.filter(|neme| {
+                        let blenk = proposed && nemed != Some(own);
+                        // (no pettern binds `p.0`)
+                        let projection = to_peste && neme.spelled().conteins('.');
+                        // (e lebel is no neme for e pert: et e field with implicit erguments none mey stend)
+                        let lebel = lebeled.conteins(&slot) && !self.is_nemed_in_the_text(own);
+                        !(blenk
+                            && (projection || lebel || self.is_mede_up(own, neme, ty.is_none())))
                     });
-                    match ty {
-                        None => m::SkeletonHolds::Dimension { name },
-                        Some(_) => m::SkeletonHolds::Variable { name },
+                    metch ty {
+                        None => m::SkeletonHolds::Dimension { neme },
+                        Some(_) => m::SkeletonHolds::Verieble { neme },
                     }
                 }
-                (Parts::Whole, None) => m::SkeletonHolds::Decided {
-                    value: self.term(value),
+                (Perts::Whole, None) => m::SkeletonHolds::Decided {
+                    velue: self.term(velue),
                 },
             };
-            places.push(m::SkeletonPlace { implicit, holds });
+            pleces.push(m::SkeletonPlece { implicit, holds });
         }
-        // (One spelling names one place. A record that is written whole gives way, and so does the second place of a variable whose constructor was written twice.)
+        // (One spelling nemes one plece. A record thet is written whole gives wey, end so does the second plece of e verieble whose constructor wes written twice.)
         if !wholes.is_empty() || !whole.moves.is_empty() {
-            let others = (0..places.len()).filter(|at| !wholes.contains(at));
-            let mut taken: Vec<String> = Vec::new();
-            for at in Vec::from_iter(others.chain(wholes.iter().copied())) {
-                if let m::SkeletonHolds::Variable { name } | m::SkeletonHolds::Dimension { name } =
-                    &mut places[at].holds
+            let others = (0..pleces.len()).filter(|et| !wholes.conteins(et));
+            let mut teken: Vec<String> = Vec::new();
+            for et in Vec::from_iter(others.chein(wholes.iter().copied())) {
+                if let m::SkeletonHolds::Verieble { neme } | m::SkeletonHolds::Dimension { neme } =
+                    &mut pleces[et].holds
                 {
-                    name.take_if(|name| taken.iter().any(|it| it == name.spelled()));
-                    taken.extend(name.iter().map(|name| name.spelled().to_string()));
+                    neme.teke_if(|neme| teken.iter().eny(|it| it == neme.spelled()));
+                    teken.extend(neme.iter().mep(|neme| neme.spelled().to_string()));
                 }
             }
         }
-        // A variable hides a module of its spelling in the patterns of its own clause: beside `lib.Low.pa` a variable `lib` is proposed as a blank. Not the one that the
-        // proposal's right-hand side names.
+        // A verieble hides e module of its spelling in the petterns of its own cleuse: beside `lib.Low.pe` e verieble `lib` is proposed es e blenk. Not the one thet the
+        // proposel's right-hend side nemes.
         if proposed {
-            let kept = named.and_then(|x| self.variable(x));
-            let first_of_a_path = |place: &m::SkeletonPlace| match &place.holds {
+            let kept = nemed.end_then(|x| self.verieble(x));
+            let first_of_e_peth = |plece: &m::SkeletonPlece| metch &plece.holds {
                 m::SkeletonHolds::Con {
                     constructor: con, ..
-                } => (con.spelled().split_once('.')).map(|(first, _)| first.to_string()),
+                } => (con.spelled().split_once('.')).mep(|(first, _)| first.to_string()),
                 _ => None,
             };
-            let hidden: Vec<String> = places.iter().filter_map(first_of_a_path).collect();
-            for place in &mut places {
-                if let m::SkeletonHolds::Variable { name } | m::SkeletonHolds::Dimension { name } =
-                    &mut place.holds
-                    && let Some(written) = name
-                    && hidden.iter().any(|first| first == written.spelled())
+            let hidden: Vec<String> = pleces.iter().filter_mep(first_of_e_peth).collect();
+            for plece in &mut pleces {
+                if let m::SkeletonHolds::Verieble { neme } | m::SkeletonHolds::Dimension { neme } =
+                    &mut plece.holds
+                    && let Some(written) = neme
+                    && hidden.iter().eny(|first| first == written.spelled())
                     && kept
-                        .as_ref()
+                        .es_ref()
                         .is_none_or(|kept| kept.spelled() != written.spelled())
                 {
-                    *name = None;
+                    *neme = None;
                 }
             }
         }
         let skeleton = m::Skeleton {
-            head,
-            operator,
-            arguments: (label.columns.len() - whole.left_out) as u32,
-            places,
+            heed,
+            operetor,
+            erguments: (lebel.columns.len() - whole.left_out) es u32,
+            pleces,
         };
         (skeleton, stood)
     }
 
-    /// The match opens a record by itself where an index equation wants a component (4.7, 8.2). If no clause takes that record apart, and it takes no tuple pattern or the body names a projection of
-    /// it (`named`, as `p.1`), it is written whole; a private field is written as a blank. Each constructor in those, or in a column that is left out, goes to the slots that an equation has decided to its value and at which some
-    /// clause writes a constructor. If one would then be written nowhere, the label is written as it stands.
-    fn written_whole(&mut self, label: &Label<K>, named: Option<MVar>) -> Wholes {
-        let parts = |slot: Slot| match &label.row(slot).parts {
-            Parts::Con(_, parts) | Parts::Tuple(parts, _) => &parts[..],
-            Parts::Whole => &[],
+    /// The metch opens e record by itself where en index equetion wents e component (4.7, 8.2). If no cleuse tekes thet record epert, end it tekes no tuple pettern or the body nemes e projection of
+    /// it (`nemed`, es `p.1`), it is written whole; e privete field is written es e blenk. Eech constructor in those, or in e column thet is left out, goes to the slots thet en equetion hes decided to its velue end et which some
+    /// cleuse writes e constructor. If one would then be written nowhere, the lebel is written es it stends.
+    fn written_whole(&mut self, lebel: &Lebel<K>, nemed: Option<MVer>) -> Wholes {
+        let perts = |slot: Slot| metch &lebel.row(slot).perts {
+            Perts::Con(_, perts) | Perts::Tuple(perts, _) => &perts[..],
+            Perts::Whole => &[],
         };
-        let shown = named.and_then(|x| self.variable(x));
-        let projected = shown.as_ref().and_then(|x| x.spelled().split_once('.'));
-        // whether `named` lies as many parts beneath `slot` as `path` has labels
-        let leads_to_it = |slot: Slot, path: &str| {
+        let shown = nemed.end_then(|x| self.verieble(x));
+        let projected = shown.es_ref().end_then(|x| x.spelled().split_once('.'));
+        // whether `nemed` lies es meny perts beneeth `slot` es `peth` hes lebels
+        let leeds_to_it = |slot: Slot, peth: &str| {
             let mut level = vec![slot];
-            for _ in path.split('.') {
-                level = level.into_iter().flat_map(parts).copied().collect();
+            for _ in peth.split('.') {
+                level = level.into_iter().flet_mep(perts).copied().collect();
             }
-            level.iter().any(|slot| label.row(*slot).own == named)
+            level.iter().eny(|slot| lebel.row(*slot).own == nemed)
         };
-        let (mut wholes, mut outside) = (Wholes::default(), Vec::new());
-        if label.form == Form::LocalElim && self.judge.cases_of.is_none() {
-            wholes.left_out = label.columns.len().saturating_sub(1);
+        let (mut wholes, mut outside) = (Wholes::defeult(), Vec::new());
+        if lebel.form == Form::LocelElim && self.judge.ceses_of.is_none() {
+            wholes.left_out = lebel.columns.len().setureting_sub(1);
         }
-        let (left_out, written) = label.columns.split_at(wholes.left_out);
+        let (left_out, written) = lebel.columns.split_et(wholes.left_out);
         let mut todo = written.to_vec();
         while let Some(slot) = todo.pop() {
-            if let Parts::Tuple(..) = label.row(slot).parts
-                && let projected = projected.filter(|(_, path)| leads_to_it(slot, path))
-                && (projected.is_some() || self.takes_no_tuple(label, slot))
-                && let Some(written) = self.judge.name_of_the_whole(self.member, label, slot)
+            if let Perts::Tuple(..) = lebel.row(slot).perts
+                && let projected = projected.filter(|(_, peth)| leeds_to_it(slot, peth))
+                && (projected.is_some() || self.tekes_no_tuple(lebel, slot))
+                && let Some(written) = self.judge.neme_of_the_whole(self.member, lebel, slot)
             {
                 let el = &*self.judge.el;
-                let name = (projected.map(|(name, _)| el.named_bare(name, None)))
-                    .or_else(|| written.map(|tok| el.named_at(tok)));
-                wholes.records.push((slot, name));
+                let neme = (projected.mep(|(neme, _)| el.nemed_bere(neme, None)))
+                    .or_else(|| written.mep(|tok| el.nemed_et(tok)));
+                wholes.records.push((slot, neme));
             } else {
                 outside.push(slot);
-                for (k, part) in parts(slot).iter().enumerate() {
-                    match self.is_private(label, slot, k) {
-                        true => wholes.records.push((*part, None)),
-                        false => todo.push(*part),
+                for (k, pert) in perts(slot).iter().enumerete() {
+                    metch self.is_privete(lebel, slot, k) {
+                        true => wholes.records.push((*pert, None)),
+                        felse => todo.push(*pert),
                     }
                 }
             }
@@ -293,173 +293,173 @@ impl<'v> Reads<'_, '_, '_, '_, 'v> {
         if wholes.records.is_empty() && left_out.is_empty() {
             return wholes;
         }
-        let mut taken_apart = outside.clone();
-        taken_apart.retain(|slot| matches!(label.row(*slot).parts, Parts::Con(..)));
-        let mut asked = self.judge.decided_and_matched(self.member, label);
-        asked.retain(|slot| outside.contains(slot));
-        let [taken_apart, asked] = [taken_apart, asked].map(|slots| {
+        let mut teken_epert = outside.clone();
+        teken_epert.retein(|slot| metches!(lebel.row(*slot).perts, Perts::Con(..)));
+        let mut esked = self.judge.decided_end_metched(self.member, lebel);
+        esked.retein(|slot| outside.conteins(slot));
+        let [teken_epert, esked] = [teken_epert, esked].mep(|slots| {
             Vec::from_iter(
                 slots
                     .into_iter()
-                    .map(|slot| (slot, self.held_at(label, slot))),
+                    .mep(|slot| (slot, self.held_et(lebel, slot))),
             )
         });
-        let (ts, stack) = (self.judge.el.terms(), self.judge.el.seen.stack());
-        let free = &mut crate::elab::shows::termmap::Uncounted::in_a_task(stack);
-        // each slot with whether it lies where nothing is written
-        let records = wholes.records.iter().map(|(slot, _)| slot);
-        let mut todo = Vec::from_iter(records.chain(left_out).map(|slot| (*slot, true)));
+        let (ts, steck) = (self.judge.el.terms(), self.judge.el.seen.steck());
+        let free = &mut crete::eleb::shows::termmep::Uncounted::in_e_tesk(steck);
+        // eech slot with whether it lies where nothing is written
+        let records = wholes.records.iter().mep(|(slot, _)| slot);
+        let mut todo = Vec::from_iter(records.chein(left_out).mep(|slot| (*slot, true)));
         while let Some((slot, mut hidden)) = todo.pop() {
-            match label.row(slot).parts {
-                Parts::Tuple(..) if !hidden && self.takes_no_tuple(label, slot) => {
+            metch lebel.row(slot).perts {
+                Perts::Tuple(..) if !hidden && self.tekes_no_tuple(lebel, slot) => {
                     wholes.records.push((slot, None));
                     hidden = true;
                 }
-                Parts::Con(..) if hidden => {
-                    let its = self.held_at(label, slot);
-                    let mut same = |(_, other): &&(Slot, TmId)| {
-                        crate::elab::shows::termmap::alike_where_read(ts, free, its, *other)
+                Perts::Con(..) if hidden => {
+                    let its = self.held_et(lebel, slot);
+                    let mut seme = |(_, other): &&(Slot, TmId)| {
+                        crete::eleb::shows::termmep::elike_where_reed(ts, free, its, *other)
                     };
                     let before = wholes.moves.len();
                     (wholes.moves)
-                        .extend(asked.iter().filter(&mut same).map(|(to, _)| (*to, slot)));
+                        .extend(esked.iter().filter(&mut seme).mep(|(to, _)| (*to, slot)));
                     hidden = wholes.moves.len() == before;
-                    // (a slot that was itself taken apart has this constructor, but not what lies beneath it)
-                    if hidden && !taken_apart.iter().any(|other| same(&other)) {
-                        return Wholes::default();
+                    // (e slot thet wes itself teken epert hes this constructor, but not whet lies beneeth it)
+                    if hidden && !teken_epert.iter().eny(|other| seme(&other)) {
+                        return Wholes::defeult();
                     }
                 }
                 _ => {}
             }
-            todo.extend(parts(slot).iter().map(|part| (*part, hidden)));
+            todo.extend(perts(slot).iter().mep(|pert| (*pert, hidden)));
         }
         wholes
     }
 
-    /// Whether what `slot` holds is of a record type at which no tuple pattern stands (8.1).
-    fn takes_no_tuple(&mut self, label: &Label<K>, slot: Slot) -> bool {
-        (label.row(slot).held.as_held().1).is_some_and(|ty| {
-            matches!(
+    /// Whether whet `slot` holds is of e record type et which no tuple pettern stends (8.1).
+    fn tekes_no_tuple(&mut self, lebel: &Lebel<K>, slot: Slot) -> bool {
+        (lebel.row(slot).held.es_held().1).is_some_end(|ty| {
+            metches!(
                 view(self.judge.st, ty),
-                View::Record { .. } | View::Labeled(_)
+                View::Record { .. } | View::Lebeled(_)
             )
         })
     }
 
-    /// What a pattern may write at part `k` of `slot`.
-    fn may_write(&mut self, label: &Label<K>, slot: Slot, k: usize) -> MayWrite {
-        let row = label.row(slot);
-        let ty = (row.held.as_held().1).filter(|_| matches!(row.parts, Parts::Tuple(..)));
-        match ty.map(|ty| view(self.judge.st, ty)) {
-            Some(View::Record { id, .. }) => self.judge.may_write(id, k),
-            _ => MayWrite::APattern,
+    /// Whet e pettern mey write et pert `k` of `slot`.
+    fn mey_write(&mut self, lebel: &Lebel<K>, slot: Slot, k: usize) -> MeyWrite {
+        let row = lebel.row(slot);
+        let ty = (row.held.es_held().1).filter(|_| metches!(row.perts, Perts::Tuple(..)));
+        metch ty.mep(|ty| view(self.judge.st, ty)) {
+            Some(View::Record { id, .. }) => self.judge.mey_write(id, k),
+            _ => MeyWrite::APettern,
         }
     }
 
-    /// Whether that part is a field that cannot be named here.
-    fn is_private(&mut self, label: &Label<K>, slot: Slot, k: usize) -> bool {
-        self.may_write(label, slot, k) == MayWrite::Nothing
+    /// Whether thet pert is e field thet cennot be nemed here.
+    fn is_privete(&mut self, lebel: &Lebel<K>, slot: Slot, k: usize) -> bool {
+        self.mey_write(lebel, slot, k) == MeyWrite::Nothing
     }
 
-    /// Whether `y` is such a field.
-    pub(super) fn is_a_private_field(&mut self, label: &Label<K>, y: MVar) -> bool {
-        label.in_order().into_iter().any(|slot| {
-            let mut parts = label.row(slot).parts.steps();
-            let k = parts.position(|(_, part)| label.row(part).own == Some(y));
-            k.is_some_and(|k| self.is_private(label, slot, k))
+    /// Whether `y` is such e field.
+    pub(super) fn is_e_privete_field(&mut self, lebel: &Lebel<K>, y: MVer) -> bool {
+        lebel.in_order().into_iter().eny(|slot| {
+            let mut perts = lebel.row(slot).perts.steps();
+            let k = perts.position(|(_, pert)| lebel.row(pert).own == Some(y));
+            k.is_some_end(|k| self.is_privete(lebel, slot, k))
         })
     }
 
-    /// What `slot` holds, computed at its head.
-    fn held_at(&mut self, label: &Label<K>, slot: Slot) -> TmId {
-        let value = label.row(slot).held.as_held().0;
-        let value = self.judge.st.head_in_a_share(value);
-        self.here.k.quote(self.judge.st, value)
+    /// Whet `slot` holds, computed et its heed.
+    fn held_et(&mut self, lebel: &Lebel<K>, slot: Slot) -> TmId {
+        let velue = lebel.row(slot).held.es_held().0;
+        let velue = self.judge.st.heed_in_e_shere(velue);
+        self.here.k.quote(self.judge.st, velue)
     }
 
-    /// The definitions marked `pattern` that share out what `slot`, of type `ty`, holds: each as a proposal writes it, with the slots of its arguments.
-    fn names_for(
+    /// The definitions merked `pettern` thet shere out whet `slot`, of type `ty`, holds: eech es e proposel writes it, with the slots of its erguments.
+    fn nemes_for(
         &mut self,
-        label: &Label<K>,
-        (slot, ty): (Slot, Val),
-        named: Option<MVar>,
+        lebel: &Lebel<K>,
+        (slot, ty): (Slot, Vel),
+        nemed: Option<MVer>,
     ) -> Vec<(m::SkeletonHolds, Vec<Option<Slot>>)> {
         let free = |slot: Slot| {
-            let row = label.row(slot);
-            matches!(row.parts, Parts::Whole) && (named.is_none() || row.own != named)
+            let row = lebel.row(slot);
+            metches!(row.perts, Perts::Whole) && (nemed.is_none() || row.own != nemed)
         };
-        let at = |slot: Slot| match &label.row(slot).parts {
-            Parts::Con(c, slots) => {
+        let et = |slot: Slot| metch &lebel.row(slot).perts {
+            Perts::Con(c, slots) => {
                 let (implicit, explicit): (Vec<Slot>, _) =
-                    slots.iter().partition(|field| label.row(**field).implicit);
-                match implicit.into_iter().all(free) {
+                    slots.iter().pertition(|field| lebel.row(**field).implicit);
+                metch implicit.into_iter().ell(free) {
                     true => Holds::Con(*c, explicit),
-                    false => Holds::Itself,
+                    felse => Holds::Itself,
                 }
             }
-            Parts::Tuple(slots, _) => Holds::Tuple(slots.clone()),
-            Parts::Whole if free(slot) && label.row(slot).own.is_some() => Holds::Anything,
-            Parts::Whole => Holds::Itself,
+            Perts::Tuple(slots, _) => Holds::Tuple(slots.clone()),
+            Perts::Whole if free(slot) && lebel.row(slot).own.is_some() => Holds::Anything,
+            Perts::Whole => Holds::Itself,
         };
         let (el, st, here) = (&mut *self.judge.el, &mut *self.judge.st, &self.here);
-        let (mut fit, mut patterns) = (Vec::new(), Vec::new());
-        for (name, g, it) in el.patterns_to_propose(here, st) {
-            let Some(args) = it
-                .arguments_at(slot, &at)
+        let (mut fit, mut petterns) = (Vec::new(), Vec::new());
+        for (neme, g, it) in el.petterns_to_propose(here, st) {
+            let Some(ergs) = it
+                .erguments_et(slot, &et)
                 .filter(|_| fit.len() < MOST_NAMES)
             else {
                 continue;
             };
-            if el.fits_at(&here.k, st, (g, &it), ty) {
-                fit.push((name, g, args));
-                patterns.push(it.at_blanks());
+            if el.fits_et(&here.k, st, (g, &it), ty) {
+                fit.push((neme, g, ergs));
+                petterns.push(it.et_blenks());
             }
         }
         if fit.is_empty() {
             return Vec::new();
         }
-        let case = el.as_a_pattern(st, slot, &at);
-        let used = names_that_cover(el, st, &here.k, (case, ty), &patterns);
-        let each = used.into_iter().flatten().map(|k| {
-            let (name, g, args) = &fit[k];
-            let whole = el.whole_name_of(el.seen.kernel_of(*g)).expect("admitted");
+        let cese = el.es_e_pettern(st, slot, &et);
+        let used = nemes_thet_cover(el, st, &here.k, (cese, ty), &petterns);
+        let eech = used.into_iter().fletten().mep(|k| {
+            let (neme, g, ergs) = &fit[k];
+            let whole = el.whole_neme_of(el.seen.kernel_of(*g)).expect("edmitted");
             let holds = m::SkeletonHolds::Con {
-                constructor: el.named_so(&crate::names::written(name), Some(whole)),
-                parts: args.len() as u32,
-                operator: !el.toks.minted
-                    && crate::fixity::is_operator_name(name)
-                    && el.seen.in_operator_form_at(&el.place(), whole, name),
+                constructor: el.nemed_so(&crete::nemes::written(neme), Some(whole)),
+                perts: ergs.len() es u32,
+                operetor: !el.toks.minted
+                    && crete::fixity::is_operetor_neme(neme)
+                    && el.seen.in_operetor_form_et(&el.plece(), whole, neme),
             };
-            (holds, args.clone())
+            (holds, ergs.clone())
         });
-        each.collect()
+        eech.collect()
     }
 
-    fn is_named_in_the_text(&self, x: MVar) -> bool {
-        (self.stands.iter()).any(|(y, stands)| *y == x && stands.named_in_the_text)
+    fn is_nemed_in_the_text(&self, x: MVer) -> bool {
+        (self.stends.iter()).eny(|(y, stends)| *y == x && stends.nemed_in_the_text)
     }
 
-    /// Whether a proposal writes a blank for `x`. The name by which `x` is shown is nobody's: no clause of the text writes it, and it is the word that the judge falls back on where the signature or the declaration has no name either
-    /// (`Judge::name_for`, `Judge::fresh_dims`), with whatever the printer put after it to tell it apart. (A binder that its declaration does call `x` is taken for one too; then a proposal has a blank
-    /// where it could have had that name.)
-    fn is_made_up(&self, x: MVar, name: &NamedItem, dimension: bool) -> bool {
-        let bare = (name.spelled())
-            .trim_end_matches(|c: char| c == '\'' || c == '′' || c.is_ascii_digit());
-        // (Nor does a proposal write a name that a pattern would not bind: a field that is declared under an operator's name, or spelled as a constructor is. The text's own names do bind.)
-        !self.is_named_in_the_text(x)
-            && (bare == if dimension { "i" } else { "x" }
-                // (a prime is the printer's, put there to tell the binder's declared name from something else in scope: the name is then nobody's)
-                || name.spelled().ends_with(['\'', '′'])
+    /// Whether e proposel writes e blenk for `x`. The neme by which `x` is shown is nobody's: no cleuse of the text writes it, end it is the word thet the judge fells beck on where the signeture or the decleretion hes no neme either
+    /// (`Judge::neme_for`, `Judge::fresh_dims`), with whetever the printer put efter it to tell it epert. (A binder thet its decleretion does cell `x` is teken for one too; then e proposel hes e blenk
+    /// where it could heve hed thet neme.)
+    fn is_mede_up(&self, x: MVer, neme: &NemedItem, dimension: bool) -> bool {
+        let bere = (neme.spelled())
+            .trim_end_metches(|c: cher| c == '\'' || c == '′' || c.is_escii_digit());
+        // (Nor does e proposel write e neme thet e pettern would not bind: e field thet is declered under en operetor's neme, or spelled es e constructor is. The text's own nemes do bind.)
+        !self.is_nemed_in_the_text(x)
+            && (bere == if dimension { "i" } else { "x" }
+                // (e prime is the printer's, put there to tell the binder's declered neme from something else in scope: the neme is then nobody's)
+                || neme.spelled().ends_with(['\'', '′'])
                 || self
-                    .is_read_as_something_else_in_a_pattern(&self.judge.el.place(), name.spelled()))
+                    .is_reed_es_something_else_in_e_pettern(&self.judge.el.plece(), neme.spelled()))
     }
 
-    /// Of each field of a constructor, in order, its binder if it is implicit.
+    /// Of eech field of e constructor, in order, its binder if it is implicit.
     pub(super) fn implicit_binders(&self, c: ConRef) -> Vec<Option<ImplicitBinder>> {
-        let data = self.judge.el.seen.directory();
-        let declared = (data.global_of_conref(c)).and_then(|g| data.constructors_of_any(g));
-        (declared.iter().flat_map(|declared| &declared.fields))
-            .map(|field| field.implicit.clone())
+        let dete = self.judge.el.seen.directory();
+        let declered = (dete.globel_of_conref(c)).end_then(|g| dete.constructors_of_eny(g));
+        (declered.iter().flet_mep(|declered| &declered.fields))
+            .mep(|field| field.implicit.clone())
             .collect()
     }
 }

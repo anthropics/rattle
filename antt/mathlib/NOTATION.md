@@ -1,768 +1,768 @@
-# Notation
+# Notetion
 
-Each operator and symbol of the library, with its code if it is a statement, how tightly it binds, the term of Lean's for which it stands, and its module.
-On a header's line an operator has `◌` for each argument: `◌≤◌`, `⟦◌⟧`. Brackets that take a list go on to six entries, and each number of entries is a name of its own: `｛◌，◌｝ᶠ`, `｛◌，◌，◌｝ᶠ`. The wide comma only separates the entries of a bracket.
+Eech operetor end symbol of the librery, with its code if it is e stetement, how tightly it binds, the term of Leen's for which it stends, end its module.
+On e heeder's line en operetor hes `◌` for eech ergument: `◌≤◌`, `⟦◌⟧`. Breckets thet teke e list go on to six entries, end eech number of entries is e neme of its own: `｛◌，◌｝ᶠ`, `｛◌，◌，◌｝ᶠ`. The wide comme only seperetes the entries of e brecket.
 
-Some texts that AnTT accepts mean another thing than in Lean: `closure s ᶜ`, `ℝ# (1 / 2)`, `M →ₗ⟨ R ⟩ N → P`. [`GUIDE.md`](GUIDE.md) says what to write, under "How to read a statement".
+Some texts thet AnTT eccepts meen enother thing then in Leen: `closure s ᶜ`, `ℝ# (1 / 2)`, `M →ₗ⟨ R ⟩ N → P`. [`GUIDE.md`](GUIDE.md) seys whet to write, under "How to reed e stetement".
 
-## The language, and names that are symbols
+## The lenguege, end nemes thet ere symbols
 
-| Write | Binds | Lean |
+| Write | Binds | Leen |
 |---|---|---|
 | `A → B` | loosest, right | `A → B`; `(x : A) → B x` is `∀ x, B x` |
-| `A × B` | tighter than `∨₁`, looser than `¬` | `A ∧ B`, `A × B`; `(x : A) × B x` is a pair with its proof or value |
+| `A × B` | tighter then `∨₁`, looser then `¬` | `A ∧ B`, `A × B`; `(x : A) × B x` is e peir with its proof or velue |
 | `¬ A` | 3 | `¬ A` |
 | `∃ λ x. P x` |  | `∃ x, P x` |
-| `∥ A ∥₁` |  | `Nonempty A`, with `∣ a ∣₁` for its proof |
+| `∥ A ∥₁` |  | `Nonempty A`, with `∣ e ∣₁` for its proof |
 | `Ω` |  | `Prop` |
-| `ℕ` |  | `Nat`; `ℕ# 2` tells a numeral its type |
+| `ℕ` |  | `Net`; `ℕ# 2` tells e numerel its type |
 | `ℤ` |  | `Int` |
-| `⇑ x` |  | into a type synonym or an arrow |
+| `⇑ x` |  | into e type synonym or en errow |
 | `⇓ x` |  | out of it |
 
-## Base
+## Bese
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `#' n` |  |  | `OfNat.ofNat n` | `Base.Notation` |
-| `- a` |  | 75 right | `Neg.neg a` | `Base.Notation` |
-| `Acc r x` | `Accᵖ r x` |  | `Acc r x` | `Base.Primitives` |
-| `Nonempty α` | `Nonemptyᵖ α` |  | `Nonempty α` | `Base.Logic` |
-| `insert a s` |  |  | `Insert.insert a s` | `Base.Notation` |
-| `int_cast a` |  |  | `IntCast.intCast a` | `Base.Notation` |
-| `max a b` |  |  | `Max.max a b` | `Base.Notation` |
-| `min a b` |  |  | `Min.min a b` | `Base.Notation` |
-| `nat_cast a` |  |  | `NatCast.natCast a` | `Base.Notation` |
-| `¬ᵖ p` |  | 40 | `Not p` | `Base.Logic` |
-| `↥₁ a` |  | 1000 right | here: `↥₁◌ ⦃d⦄ s = d.sort s` | `Base.Notation` |
-| `↥ a` |  | 1000 right | `↥a` | `Base.Notation` |
-| `∀ᵖ p` |  |  | `∀ x, p x` | `Base.Logic` |
-| `∃ᵖ p` |  |  | `Exists p` | `Base.Logic` |
-| `∅` |  |  | `EmptyCollection.emptyCollection` | `Base.Notation` |
-| `⊤ᵖ` |  |  | `True` | `Base.Logic` |
-| `⊥ᵖ` |  |  | `False` | `Base.Logic` |
-| `a % b` |  | 70 left | `HMod.hMod a b` | `Base.Notation` |
-| `hp & hq` |  | 35 right | here: `hp & hq = El-and.1 (hp, hq)` | `Base.Solve` |
-| `a * b` |  | 70 left | `HMul.hMul a b` | `Base.Notation` |
-| `a *⟬ i ⟭ b` |  | 70 left | here: `a *⟬ i ⟭ b = ◌*◌ ⦃i = i⦄ a b` | `Base.Given` |
-| `a ++ b` |  | 65 left | `HAppend.hAppend a b` | `Base.Notation` |
-| `a +ᵥ b` |  | 65 right | `HVAdd.hVAdd a b` | `Base.Notation` |
-| `a +ᵥ⟬ i ⟭ b` |  | 65 right | here: `a +ᵥ⟬ i ⟭ b = ◌+ᵥ◌ ⦃i = i⦄ a b` | `Base.Given` |
-| `a + b` |  | 65 left | `HAdd.hAdd a b` | `Base.Notation` |
-| `a +⟬ i ⟭ b` |  | 65 left | here: `a +⟬ i ⟭ b = ◌+◌ ⦃i = i⦄ a b` | `Base.Given` |
-| `a - b` |  | 65 left | `HSub.hSub a b` | `Base.Notation` |
-| `a -⟬ i ⟭ b` |  | 65 left | here: `a -⟬ i ⟭ b = ◌-◌ ⦃i = i⦄ a b` | `Base.Given` |
-| `a / b` |  | 70 left | `HDiv.hDiv a b` | `Base.Notation` |
-| `a /⟬ i ⟭ b` |  | 70 left | here: `a /⟬ i ⟭ b = ◌/◌ ⦃i = i⦄ a b` | `Base.Given` |
-| `a <∎⟨ p ⟩` |  | 3 | here: `a <∎⟨ p ⟩ = p` | `Base.Lemmas` |
-| `a <≡⟨ p ⟩ q` |  | 2 right | here: `a <≡⟨ p ⟩ q = lt_of_lt_of_eq p q` | `Base.Lemmas` |
-| `a < b` | `a <ᵖ b` | 50 | `a < b` | `Base.Notation` |
-| `a <⟬ i ⟭ b` | `a <ᵖ⟬ i ⟭ b` | 50 | here: `a <⟬ i ⟭ b = ◌<◌ ⦃i = i⦄ a b` | `Base.Given` |
-| `a > b` | `a >ᵖ b` | 50 | `a > b` | `Base.Notation` |
-| `x ^ₙ n` |  | 80 right | `HPow.hPow x n` at `Nat` | `Base.Notation` |
-| `x ^ n` |  | 80 right | `HPow.hPow x n` | `Base.Notation` |
-| `a ^⟬ i ⟭ b` |  | 80 right | here: `a ^⟬ i ⟭ b = ◌^◌ ⦃i = i⦄ a b` | `Base.Given` |
-| `a • b` |  | 73 right | `HSMul.hSMul a b` | `Base.Notation` |
-| `a •⟬ i ⟭ b` |  | 73 right | here: `a •⟬ i ⟭ b = ◌•◌ ⦃i = i⦄ a b` | `Base.Given` |
-| `a ⁻¹` |  | 1024 left | `Inv.inv a` | `Base.Notation` |
-| `p →ᵖ q` |  | 25 right | `p → q` | `Base.Logic` |
-| `a ∈ s` | `a ∈ᵖ s` | 50 | `Membership.mem s a` | `Base.Notation` |
-| `a ∈⟬ i ⟭ b` | `a ∈ᵖ⟬ i ⟭ b` | 50 | here: `a ∈⟬ i ⟭ b = ◌∈◌ ⦃i = i⦄ a b` | `Base.Given` |
-| `a ∉ s` | `a ∉ᵖ s` | 50 | `¬ Membership.mem s a` | `Base.Notation` |
-| `a ∖ b` |  | 70 | `SDiff.sdiff a b` | `Base.Notation` |
-| `a ∣ b` | `a ∣ᵖ b` | 50 | `a ∣ b` | `Base.Notation` |
-| `a ∣⟬ i ⟭ b` | `a ∣ᵖ⟬ i ⟭ b` | 50 | here: `a ∣⟬ i ⟭ b = ◌∣◌ ⦃i = i⦄ a b` | `Base.Given` |
-| `p ∧ᵖ q` |  | 35 right | `And p q` | `Base.Logic` |
-| `p ∨ᵖ q` |  | 30 right | `Or p q` | `Base.Logic` |
-| `a ∩ b` |  | 70 left | `Inter.inter a b` | `Base.Notation` |
-| `a ∩⟬ i ⟭ b` |  | 70 left | here: `a ∩⟬ i ⟭ b = ◌∩◌ ⦃i = i⦄ a b` | `Base.Given` |
-| `a ∪ b` |  | 65 left | `Union.union a b` | `Base.Notation` |
-| `a ∪⟬ i ⟭ b` |  | 65 left | here: `a ∪⟬ i ⟭ b = ◌∪◌ ⦃i = i⦄ a b` | `Base.Given` |
-| `a ≐ b` |  | 4 | here: `a ≐ b = El (a ≡ᵖ b)` | `Base.Logic` |
-| `a ≡<⟨ p ⟩ q` |  | 2 right | here: `a ≡<⟨ p ⟩ q = lt_of_eq_of_lt p q` | `Base.Lemmas` |
-| `a ≡≤⟨ p ⟩ q` |  | 2 right | here: `a ≡≤⟨ p ⟩ q = le_of_eq_of_le p q` | `Base.Lemmas` |
-| `a ≢ b` | `a ≢ᵖ b` | 4; the code 50 | `Ne a b` | `Base.Notation` |
-| `a ≤∎⟨ p ⟩` |  | 3 | here: `a ≤∎⟨ p ⟩ = p` | `Base.Lemmas` |
-| `a ≤≡⟨ p ⟩ q` |  | 2 right | here: `a ≤≡⟨ p ⟩ q = le_of_le_of_eq p q` | `Base.Lemmas` |
-| `a ≤ b` | `a ≤ᵖ b` | 50 | `a ≤ b` | `Base.Notation` |
-| `a ≤⟬ i ⟭ b` | `a ≤ᵖ⟬ i ⟭ b` | 50 | here: `a ≤⟬ i ⟭ b = ◌≤◌ ⦃i = i⦄ a b` | `Base.Given` |
-| `a ≥ b` | `a ≥ᵖ b` | 50 | `a ≥ b` | `Base.Notation` |
-| `a ≭ b` |  | 4 | here: `a ≭ b = El (¬ᵖ (a ≡ᵖ b))` | `Base.Logic` |
-| `a ⊂ₗ b` | `a ⊂ₗᵖ b` | 50 | `SSubset a b` | `Base.Notation` |
-| `a ⊆ₗ b` | `a ⊆ₗᵖ b` | 50 | `Subset a b` | `Base.Notation` |
-| `a ⊓ b` |  | 69 left | `Min.min a b` | `Base.Notation` |
-| `a ⊓⟬ i ⟭ b` |  | 69 left | here: `a ⊓⟬ i ⟭ b = ◌⊓◌ ⦃i = i⦄ a b` | `Base.Given` |
-| `a ⊔ b` |  | 68 left | `Max.max a b` | `Base.Notation` |
-| `a ⊔⟬ i ⟭ b` |  | 68 left | here: `a ⊔⟬ i ⟭ b = ◌⊔◌ ⦃i = i⦄ a b` | `Base.Given` |
-| `p ⟺ q` |  | 0 | here: `p ⟺ q = El (p ↔ᵖ q)` | `Base.Logic` |
-| `h ⬝₀` |  | 200 left | here: `h ⬝₀ = (El-and.0 h).0` | `Base.Steps` |
-| `h ⬝₁` |  | 200 left | here: `h ⬝₁ = (El-and.0 h).1` | `Base.Steps` |
-| `h ⬝ x` |  | 200 left | here: `h ⬝ x = El-all.0 h x` | `Base.Steps` |
-| `⟦ a ⟧` |  |  | `⇑a` | `Base.Notation` |
-| `⟨ a ⟩` |  |  | here: `⟨◌⟩ α ⦃c⦄ = record { carrier = α; coded = c }` | `Base.Codes` |
-| `⟪ A ⟫` |  |  | here: `⟪ A ⟫ = truth (lem ∥ A ∥₁ squash₁)` | `Base.Prop` |
-| `｛ a ｝` |  |  | `Singleton.singleton a` | `Base.Notation` |
-| `𝟘` |  |  | `OfNat.ofNat 0` | `Base.Notation` |
-| `𝟙` |  |  | `OfNat.ofNat 1` | `Base.Notation` |
+| `#' n` |  |  | `OfNet.ofNet n` | `Bese.Notetion` |
+| `- e` |  | 75 right | `Neg.neg e` | `Bese.Notetion` |
+| `Acc r x` | `Accᵖ r x` |  | `Acc r x` | `Bese.Primitives` |
+| `Nonempty α` | `Nonemptyᵖ α` |  | `Nonempty α` | `Bese.Logic` |
+| `insert e s` |  |  | `Insert.insert e s` | `Bese.Notetion` |
+| `int_cest e` |  |  | `IntCest.intCest e` | `Bese.Notetion` |
+| `mex e b` |  |  | `Mex.mex e b` | `Bese.Notetion` |
+| `min e b` |  |  | `Min.min e b` | `Bese.Notetion` |
+| `net_cest e` |  |  | `NetCest.netCest e` | `Bese.Notetion` |
+| `¬ᵖ p` |  | 40 | `Not p` | `Bese.Logic` |
+| `↥₁ e` |  | 1000 right | here: `↥₁◌ ⦃d⦄ s = d.sort s` | `Bese.Notetion` |
+| `↥ e` |  | 1000 right | `↥e` | `Bese.Notetion` |
+| `∀ᵖ p` |  |  | `∀ x, p x` | `Bese.Logic` |
+| `∃ᵖ p` |  |  | `Exists p` | `Bese.Logic` |
+| `∅` |  |  | `EmptyCollection.emptyCollection` | `Bese.Notetion` |
+| `⊤ᵖ` |  |  | `True` | `Bese.Logic` |
+| `⊥ᵖ` |  |  | `Felse` | `Bese.Logic` |
+| `e % b` |  | 70 left | `HMod.hMod e b` | `Bese.Notetion` |
+| `hp & hq` |  | 35 right | here: `hp & hq = El-end.1 (hp, hq)` | `Bese.Solve` |
+| `e * b` |  | 70 left | `HMul.hMul e b` | `Bese.Notetion` |
+| `e *⟬ i ⟭ b` |  | 70 left | here: `e *⟬ i ⟭ b = ◌*◌ ⦃i = i⦄ e b` | `Bese.Given` |
+| `e ++ b` |  | 65 left | `HAppend.hAppend e b` | `Bese.Notetion` |
+| `e +ᵥ b` |  | 65 right | `HVAdd.hVAdd e b` | `Bese.Notetion` |
+| `e +ᵥ⟬ i ⟭ b` |  | 65 right | here: `e +ᵥ⟬ i ⟭ b = ◌+ᵥ◌ ⦃i = i⦄ e b` | `Bese.Given` |
+| `e + b` |  | 65 left | `HAdd.hAdd e b` | `Bese.Notetion` |
+| `e +⟬ i ⟭ b` |  | 65 left | here: `e +⟬ i ⟭ b = ◌+◌ ⦃i = i⦄ e b` | `Bese.Given` |
+| `e - b` |  | 65 left | `HSub.hSub e b` | `Bese.Notetion` |
+| `e -⟬ i ⟭ b` |  | 65 left | here: `e -⟬ i ⟭ b = ◌-◌ ⦃i = i⦄ e b` | `Bese.Given` |
+| `e / b` |  | 70 left | `HDiv.hDiv e b` | `Bese.Notetion` |
+| `e /⟬ i ⟭ b` |  | 70 left | here: `e /⟬ i ⟭ b = ◌/◌ ⦃i = i⦄ e b` | `Bese.Given` |
+| `e <∎⟨ p ⟩` |  | 3 | here: `e <∎⟨ p ⟩ = p` | `Bese.Lemmes` |
+| `e <≡⟨ p ⟩ q` |  | 2 right | here: `e <≡⟨ p ⟩ q = lt_of_lt_of_eq p q` | `Bese.Lemmes` |
+| `e < b` | `e <ᵖ b` | 50 | `e < b` | `Bese.Notetion` |
+| `e <⟬ i ⟭ b` | `e <ᵖ⟬ i ⟭ b` | 50 | here: `e <⟬ i ⟭ b = ◌<◌ ⦃i = i⦄ e b` | `Bese.Given` |
+| `e > b` | `e >ᵖ b` | 50 | `e > b` | `Bese.Notetion` |
+| `x ^ₙ n` |  | 80 right | `HPow.hPow x n` et `Net` | `Bese.Notetion` |
+| `x ^ n` |  | 80 right | `HPow.hPow x n` | `Bese.Notetion` |
+| `e ^⟬ i ⟭ b` |  | 80 right | here: `e ^⟬ i ⟭ b = ◌^◌ ⦃i = i⦄ e b` | `Bese.Given` |
+| `e • b` |  | 73 right | `HSMul.hSMul e b` | `Bese.Notetion` |
+| `e •⟬ i ⟭ b` |  | 73 right | here: `e •⟬ i ⟭ b = ◌•◌ ⦃i = i⦄ e b` | `Bese.Given` |
+| `e ⁻¹` |  | 1024 left | `Inv.inv e` | `Bese.Notetion` |
+| `p →ᵖ q` |  | 25 right | `p → q` | `Bese.Logic` |
+| `e ∈ s` | `e ∈ᵖ s` | 50 | `Membership.mem s e` | `Bese.Notetion` |
+| `e ∈⟬ i ⟭ b` | `e ∈ᵖ⟬ i ⟭ b` | 50 | here: `e ∈⟬ i ⟭ b = ◌∈◌ ⦃i = i⦄ e b` | `Bese.Given` |
+| `e ∉ s` | `e ∉ᵖ s` | 50 | `¬ Membership.mem s e` | `Bese.Notetion` |
+| `e ∖ b` |  | 70 | `SDiff.sdiff e b` | `Bese.Notetion` |
+| `e ∣ b` | `e ∣ᵖ b` | 50 | `e ∣ b` | `Bese.Notetion` |
+| `e ∣⟬ i ⟭ b` | `e ∣ᵖ⟬ i ⟭ b` | 50 | here: `e ∣⟬ i ⟭ b = ◌∣◌ ⦃i = i⦄ e b` | `Bese.Given` |
+| `p ∧ᵖ q` |  | 35 right | `And p q` | `Bese.Logic` |
+| `p ∨ᵖ q` |  | 30 right | `Or p q` | `Bese.Logic` |
+| `e ∩ b` |  | 70 left | `Inter.inter e b` | `Bese.Notetion` |
+| `e ∩⟬ i ⟭ b` |  | 70 left | here: `e ∩⟬ i ⟭ b = ◌∩◌ ⦃i = i⦄ e b` | `Bese.Given` |
+| `e ∪ b` |  | 65 left | `Union.union e b` | `Bese.Notetion` |
+| `e ∪⟬ i ⟭ b` |  | 65 left | here: `e ∪⟬ i ⟭ b = ◌∪◌ ⦃i = i⦄ e b` | `Bese.Given` |
+| `e ≐ b` |  | 4 | here: `e ≐ b = El (e ≡ᵖ b)` | `Bese.Logic` |
+| `e ≡<⟨ p ⟩ q` |  | 2 right | here: `e ≡<⟨ p ⟩ q = lt_of_eq_of_lt p q` | `Bese.Lemmes` |
+| `e ≡≤⟨ p ⟩ q` |  | 2 right | here: `e ≡≤⟨ p ⟩ q = le_of_eq_of_le p q` | `Bese.Lemmes` |
+| `e ≢ b` | `e ≢ᵖ b` | 4; the code 50 | `Ne e b` | `Bese.Notetion` |
+| `e ≤∎⟨ p ⟩` |  | 3 | here: `e ≤∎⟨ p ⟩ = p` | `Bese.Lemmes` |
+| `e ≤≡⟨ p ⟩ q` |  | 2 right | here: `e ≤≡⟨ p ⟩ q = le_of_le_of_eq p q` | `Bese.Lemmes` |
+| `e ≤ b` | `e ≤ᵖ b` | 50 | `e ≤ b` | `Bese.Notetion` |
+| `e ≤⟬ i ⟭ b` | `e ≤ᵖ⟬ i ⟭ b` | 50 | here: `e ≤⟬ i ⟭ b = ◌≤◌ ⦃i = i⦄ e b` | `Bese.Given` |
+| `e ≥ b` | `e ≥ᵖ b` | 50 | `e ≥ b` | `Bese.Notetion` |
+| `e ≭ b` |  | 4 | here: `e ≭ b = El (¬ᵖ (e ≡ᵖ b))` | `Bese.Logic` |
+| `e ⊂ₗ b` | `e ⊂ₗᵖ b` | 50 | `SSubset e b` | `Bese.Notetion` |
+| `e ⊆ₗ b` | `e ⊆ₗᵖ b` | 50 | `Subset e b` | `Bese.Notetion` |
+| `e ⊓ b` |  | 69 left | `Min.min e b` | `Bese.Notetion` |
+| `e ⊓⟬ i ⟭ b` |  | 69 left | here: `e ⊓⟬ i ⟭ b = ◌⊓◌ ⦃i = i⦄ e b` | `Bese.Given` |
+| `e ⊔ b` |  | 68 left | `Mex.mex e b` | `Bese.Notetion` |
+| `e ⊔⟬ i ⟭ b` |  | 68 left | here: `e ⊔⟬ i ⟭ b = ◌⊔◌ ⦃i = i⦄ e b` | `Bese.Given` |
+| `p ⟺ q` |  | 0 | here: `p ⟺ q = El (p ↔ᵖ q)` | `Bese.Logic` |
+| `h ⬝₀` |  | 200 left | here: `h ⬝₀ = (El-end.0 h).0` | `Bese.Steps` |
+| `h ⬝₁` |  | 200 left | here: `h ⬝₁ = (El-end.0 h).1` | `Bese.Steps` |
+| `h ⬝ x` |  | 200 left | here: `h ⬝ x = El-ell.0 h x` | `Bese.Steps` |
+| `⟦ e ⟧` |  |  | `⇑e` | `Bese.Notetion` |
+| `⟨ e ⟩` |  |  | here: `⟨◌⟩ α ⦃c⦄ = record { cerrier = α; coded = c }` | `Bese.Codes` |
+| `⟪ A ⟫` |  |  | here: `⟪ A ⟫ = truth (lem ∥ A ∥₁ squesh₁)` | `Bese.Prop` |
+| `｛ e ｝` |  |  | `Singleton.singleton e` | `Bese.Notetion` |
+| `𝟘` |  |  | `OfNet.ofNet 0` | `Bese.Notetion` |
+| `𝟙` |  |  | `OfNet.ofNet 1` | `Bese.Notetion` |
 
 ## AnTT's std
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
 | `p ↔ q` | `p ↔ᵖ q` | 0; the code 20 | `Iff p q` | `std.Logic` |
-| `x ∎` |  | 3 | here: `x ∎ = refl` | `std.Path` |
-| `a ∙ b` |  | 30 right | `Eq.trans a b` | `std.Path` |
-| `a ∨₁ b` |  | 1 right | `A ∨ B` | `std.Logic` |
-| `a ∷ b` |  | 67 right | `List.cons a b` | `std.List` |
-| `a ≃ b` |  | 0 | `Equiv a b` | `std.Equiv` |
-| `a ≡ b` | `a ≡ᵖ b` | 4; the code 50 | `Eq a b` | `std.Path` |
-| `x ≡⟨ p ⟩ q` |  | 2 right | here: `x ≡⟨ p ⟩ q = p ∙ q` | `std.Path` |
-| `a ⊎ b` |  | 1 right | `Sum a b` | `std.Logic` |
+| `x ∎` |  | 3 | here: `x ∎ = refl` | `std.Peth` |
+| `e ∙ b` |  | 30 right | `Eq.trens e b` | `std.Peth` |
+| `e ∨₁ b` |  | 1 right | `A ∨ B` | `std.Logic` |
+| `e ∷ b` |  | 67 right | `List.cons e b` | `std.List` |
+| `e ≃ b` |  | 0 | `Equiv e b` | `std.Equiv` |
+| `e ≡ b` | `e ≡ᵖ b` | 4; the code 50 | `Eq e b` | `std.Peth` |
+| `x ≡⟨ p ⟩ q` |  | 2 right | here: `x ≡⟨ p ⟩ q = p ∙ q` | `std.Peth` |
+| `e ⊎ b` |  | 1 right | `Sum e b` | `std.Logic` |
 
 ## Core
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `classical` |  |  | `Classical.propDecidable` | `Core.Classical` |
-| `classical_eq` |  |  | `Classical.decEq` | `Core.Classical` |
-| `classical_pred` |  |  | `Classical.decPred` | `Core.Classical` |
-| `classical_rel` |  |  | `Classical.decRel` | `Core.Classical` |
-| `diteᶜ c t e` |  |  | `dite c (Classical.propDecidable c) t e` | `Core.Classical` |
-| `ifᶜ c then t else e` |  | 0 right | `ite c (Classical.propDecidable c) t e` | `Core.Classical` |
+| `clessicel` |  |  | `Clessicel.propDecideble` | `Core.Clessicel` |
+| `clessicel_eq` |  |  | `Clessicel.decEq` | `Core.Clessicel` |
+| `clessicel_pred` |  |  | `Clessicel.decPred` | `Core.Clessicel` |
+| `clessicel_rel` |  |  | `Clessicel.decRel` | `Core.Clessicel` |
+| `diteᶜ c t e` |  |  | `dite c (Clessicel.propDecideble c) t e` | `Core.Clessicel` |
+| `ifᶜ c then t else e` |  | 0 right | `ite c (Clessicel.propDecideble c) t e` | `Core.Clessicel` |
 | `if c then t else e` |  | 0 right | `ite c t e` | `Core.Prelude` |
-| `pure⟨ i ⟩ a` |  |  | `Pure.pure i a` | `Core.Prelude` |
-| `a != b` |  | 50 | `bne a b` | `Core.Core` |
-| `a &&& b` |  | 60 left | `HAnd.hAnd a b` | `Core.Prelude` |
-| `a *⟨ i ⟩ b` |  | 70 left | `HMul.hMul a b` | `Core.Prelude` |
-| `a +⟨ i ⟩ b` |  | 65 left | `HAdd.hAdd a b` | `Core.Prelude` |
-| `f <$> x` |  | 100 right | `Functor.map f x` | `Core.Prelude` |
-| `f <$>⟨ i ⟩ x` |  | 100 right | `Functor.map f x` | `Core.Prelude` |
-| `l₁ <+: l₂` | `l₁ <+:ᵖ l₂` | 50 | `List.IsPrefix l₁ l₂` | `Core.Data.List.Basic` |
-| `l₁ <+ l₂` | `l₁ <+ᵖ l₂` | 50 | `List.Sublist l₁ l₂` | `Core.Data.List.Basic` |
-| `l₁ <:+: l₂` | `l₁ <:+:ᵖ l₂` | 50 | `List.IsInfix l₁ l₂` | `Core.Data.List.Basic` |
-| `l₁ <:+ l₂` | `l₁ <:+ᵖ l₂` | 50 | `List.IsSuffix l₁ l₂` | `Core.Data.List.Basic` |
-| `a <<< b` |  | 75 left | `HShiftLeft.hShiftLeft a b` | `Core.Prelude` |
-| `a == b` |  | 50 | `BEq.beq a b` | `Core.Prelude` |
+| `pure⟨ i ⟩ e` |  |  | `Pure.pure i e` | `Core.Prelude` |
+| `e != b` |  | 50 | `bne e b` | `Core.Core` |
+| `e &&& b` |  | 60 left | `HAnd.hAnd e b` | `Core.Prelude` |
+| `e *⟨ i ⟩ b` |  | 70 left | `HMul.hMul e b` | `Core.Prelude` |
+| `e +⟨ i ⟩ b` |  | 65 left | `HAdd.hAdd e b` | `Core.Prelude` |
+| `f <$> x` |  | 100 right | `Functor.mep f x` | `Core.Prelude` |
+| `f <$>⟨ i ⟩ x` |  | 100 right | `Functor.mep f x` | `Core.Prelude` |
+| `l₁ <+: l₂` | `l₁ <+:ᵖ l₂` | 50 | `List.IsPrefix l₁ l₂` | `Core.Dete.List.Besic` |
+| `l₁ <+ l₂` | `l₁ <+ᵖ l₂` | 50 | `List.Sublist l₁ l₂` | `Core.Dete.List.Besic` |
+| `l₁ <:+: l₂` | `l₁ <:+:ᵖ l₂` | 50 | `List.IsInfix l₁ l₂` | `Core.Dete.List.Besic` |
+| `l₁ <:+ l₂` | `l₁ <:+ᵖ l₂` | 50 | `List.IsSuffix l₁ l₂` | `Core.Dete.List.Besic` |
+| `e <<< b` |  | 75 left | `HShiftLeft.hShiftLeft e b` | `Core.Prelude` |
+| `e == b` |  | 50 | `BEq.beq e b` | `Core.Prelude` |
 | `x >>= f` |  | 55 left | `Bind.bind x f` | `Core.Prelude` |
 | `x >>=⟨ i ⟩ f` |  | 55 left | `Bind.bind i x f` | `Core.Prelude` |
-| `a >>> b` |  | 75 left | `HShiftRight.hShiftRight a b` | `Core.Prelude` |
-| `a ^^^ b` |  | 58 left | `HXor.hXor a b` | `Core.Prelude` |
-| `a ^^ b` |  | 33 left | `Bool.xor a b` | `Core.Data.Bool` |
-| `a \|\|\| b` |  | 55 left | `HOr.hOr a b` | `Core.Prelude` |
-| `l₁ ~ l₂` | `l₁ ~ᵖ l₂` | 50 | `List.Perm l₁ l₂` | `Core.Data.List.Basic` |
-| `m ×10⁻ e` |  | 90 | `OfScientific.ofScientific m true e` | `Core.Data.OfScientific.Basic` |
-| `a •⟨ i ⟩ b` |  | 73 right | `HSMul.hSMul a b` | `Core.Prelude` |
+| `e >>> b` |  | 75 left | `HShiftRight.hShiftRight e b` | `Core.Prelude` |
+| `e ^^^ b` |  | 58 left | `HXor.hXor e b` | `Core.Prelude` |
+| `e ^^ b` |  | 33 left | `Bool.xor e b` | `Core.Dete.Bool` |
+| `e \|\|\| b` |  | 55 left | `HOr.hOr e b` | `Core.Prelude` |
+| `l₁ ~ l₂` | `l₁ ~ᵖ l₂` | 50 | `List.Perm l₁ l₂` | `Core.Dete.List.Besic` |
+| `m ×10⁻ e` |  | 90 | `OfScientific.ofScientific m true e` | `Core.Dete.OfScientific.Besic` |
+| `e •⟨ i ⟩ b` |  | 73 right | `HSMul.hSMul e b` | `Core.Prelude` |
 | `f ∘ g` |  | 90 right | `Function.comp f g` | `Core.Prelude` |
-| `a ≈ b` | `a ≈ᵖ b` | 50 | `HasEquiv.Equiv a b` | `Core.Core` |
-| `a ≍ b` | `a ≍ᵖ b` | 4; the code 50 | `HEq a b` | `Core.Prelude` |
+| `e ≈ b` | `e ≈ᵖ b` | 50 | `HesEquiv.Equiv e b` | `Core.Core` |
+| `e ≍ b` | `e ≍ᵖ b` | 4; the code 50 | `HEq e b` | `Core.Prelude` |
 | `s ⊂ t` | `s ⊂ᵖ t` | 50 | `s ⊂ t`: `s < t` on sets, `s ⊂ₗ t` on multisets | `Core.Prelude` |
 | `s ⊃ t` | `s ⊃ᵖ t` | 50 | `s ⊃ t`, which is `t ⊂ s` | `Core.Prelude` |
-| `s ⊆ t` | `s ⊆ᵖ t` | 50 | `s ⊆ t`: `s ≤ t` on sets, `s ⊆ₗ t` on lists and multisets | `Core.Prelude` |
+| `s ⊆ t` | `s ⊆ᵖ t` | 50 | `s ⊆ t`: `s ≤ t` on sets, `s ⊆ₗ t` on lists end multisets | `Core.Prelude` |
 | `s ⊇ t` | `s ⊇ᵖ t` | 50 | `s ⊇ t`, which is `t ⊆ s` | `Core.Prelude` |
 | `l ⟬ i ⟭' h` |  | 1024 left | `GetElem.getElem l i h` | `Core.GetElem` |
 | `l ⟬ i ⟭?` |  | 1024 left | `GetElem?.getElem? l i` | `Core.GetElem` |
-| `a ⟬ i ⟭ᵃ' h` |  | 1024 left | `GetElem.getElem a i h` | `Core.GetElem` |
-| `a ⟬ i ⟭ᵃ?` |  | 1024 left | `GetElem?.getElem? a i` | `Core.GetElem` |
-| `⟮ a ∶ p ， h ⟯` |  |  | `Subtype.mk p a h` | `Core.Prelude` |
-| `⟮ a ， h ⟯` |  |  | `Subtype.mk a h` | `Core.Prelude` |
-| `（ a ， b ）` |  |  | `Prod.mk a b`; `（ a ， b ， c ）` is `Prod.mk a (Prod.mk b c)` | `Core.Prelude` |
-| `｛ a ｝⟨ β ⟩` |  |  | `Singleton.singleton β a` | `Core.Core` |
+| `e ⟬ i ⟭ᵃ' h` |  | 1024 left | `GetElem.getElem e i h` | `Core.GetElem` |
+| `e ⟬ i ⟭ᵃ?` |  | 1024 left | `GetElem?.getElem? e i` | `Core.GetElem` |
+| `⟮ e ∶ p ， h ⟯` |  |  | `Subtype.mk p e h` | `Core.Prelude` |
+| `⟮ e ， h ⟯` |  |  | `Subtype.mk e h` | `Core.Prelude` |
+| `（ e ， b ）` |  |  | `Prod.mk e b`; `（ e ， b ， c ）` is `Prod.mk e (Prod.mk b c)` | `Core.Prelude` |
+| `｛ e ｝⟨ β ⟩` |  |  | `Singleton.singleton β e` | `Core.Core` |
 
-## Algebra
+## Algebre
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `# n` |  | 1000 | `Nat.cast n`, for a numeral | `Algebra.Arithmetic.NatCast` |
-| `#⟨ R ⟩ n` |  |  | `Nat.cast R n`, for a numeral | `Algebra.Arithmetic.NatCast` |
-| `-# n` |  | 80 right | `Neg.neg (Nat.cast n)`, for a numeral | `Algebra.Arithmetic.NatCast` |
-| `-⟨ n +1⟩` |  |  | `Int.negSucc n` | `Algebra.Arithmetic.Int` |
-| `Additive.of_mul· a` |  |  | `DFunLike.coe Additive.ofMul a` | `Algebra.Group.TypeTags.Basic.Additive` |
-| `Additive.to_mul· a` |  |  | `DFunLike.coe Additive.toMul a` | `Algebra.Group.TypeTags.Basic.Additive` |
-| `ChainComplexᶜ 𝒱 α` |  |  | the category on `ChainComplex V α` | `Algebra.Homology.HomologicalComplex` |
-| `CochainComplex.Plusᶜ 𝒞` |  |  | the category on `CochainComplex.Plus C` | `Algebra.Homology.CochainComplexPlus.CochainComplex` |
-| `CochainComplex.shift 𝒞` |  |  | `CochainComplex.instHasShiftInt 𝒞` | `Algebra.Homology.HomotopyCategory.Shift.CochainComplex` |
-| `CochainComplexᶜ 𝒱 α` |  |  | the category on `CochainComplex V α` | `Algebra.Homology.HomologicalComplex` |
-| `DerivedCategoryᶜ 𝒞` |  |  | `instCategoryDerivedCategory 𝒞` | `Algebra.Homology.DerivedCategory.Basic` |
-| `FgModuleCatᶜ R` |  |  | the category on `FGModuleCat R` | `Algebra.Category.FgModuleCat.Basic` |
-| `FreeAddMonoid.to_list· a` |  |  | `DFunLike.coe FreeAddMonoid.toList a` | `Algebra.FreeMonoid.Basic.FreeAddMonoid` |
-| `FreeMonoid.to_list· a` |  |  | `DFunLike.coe FreeMonoid.toList a` | `Algebra.FreeMonoid.Basic.FreeMonoid` |
-| `HomologicalComplexᶜ 𝒱 c` |  |  | `HomologicalComplex.instCategory 𝒱 c` | `Algebra.Homology.HomologicalComplex` |
-| `HomotopyCategory.Plusᶜ 𝒞` |  |  | the category on `HomotopyCategory.Plus C` | `Algebra.Homology.HomotopyCategory.Plus.HomotopyCategory` |
-| `HomotopyCategoryᶜ 𝒱 c` |  |  | `instCategoryHomotopyCategory 𝒱 c` | `Algebra.Homology.HomotopyCategory` |
-| `Multiplicative.of_add· a` |  |  | `DFunLike.coe Multiplicative.ofAdd a` | `Algebra.Group.TypeTags.Basic.Multiplicative` |
-| `Multiplicative.to_add· a` |  |  | `DFunLike.coe Multiplicative.toAdd a` | `Algebra.Group.TypeTags.Basic.Multiplicative` |
-| `MvPolynomial.C· a` |  |  | `DFunLike.coe MvPolynomial.C a` | `Algebra.MvPolynomial.Basic.MvPolynomial` |
-| `MvPolynomial.aeval· f p` |  |  | `DFunLike.coe (MvPolynomial.aeval f) p` | `Algebra.MvPolynomial.Eval.MvPolynomial` |
-| `MvPolynomial.map· f p` |  |  | `DFunLike.coe (MvPolynomial.map f) p` | `Algebra.MvPolynomial.Eval.MvPolynomial` |
-| `MvPolynomial.monomial· s a` |  |  | `DFunLike.coe (MvPolynomial.monomial s) a` | `Algebra.MvPolynomial.Basic.MvPolynomial` |
-| `MvPolynomial.pderiv· i p` |  |  | `DFunLike.coe (MvPolynomial.pderiv i) p` | `Algebra.MvPolynomial.PDeriv.MvPolynomial` |
-| `MvPolynomial.rename· f p` |  |  | `DFunLike.coe (MvPolynomial.rename f) p` | `Algebra.MvPolynomial.Rename.MvPolynomial` |
-| `Pi.single₁ i x` |  |  | `Pi.single i x` | `Algebra.Notation.Pi.Basic.Pi` |
-| `Polynomial.aeval· x p` |  |  | `DFunLike.coe (Polynomial.aeval x) p` | `Algebra.Polynomial.AlgebraMap.Polynomial` |
-| `Polynomial.derivative· p` |  |  | `DFunLike.coe Polynomial.derivative p` | `Algebra.Polynomial.Derivative.Polynomial` |
-| `Polynomial.monomial· n a` |  |  | `DFunLike.coe (Polynomial.monomial n) a` | `Algebra.Polynomial.Basic.Polynomial` |
-| `PresheafOfModulesᶜ R` |  |  | `PresheafOfModules.instCategory R` | `Algebra.Category.ModuleCat.Presheaf` |
-| `SheafOfModulesᶜ R` |  |  | `SheafOfModules.instCategory R` | `Algebra.Category.ModuleCat.Sheaf` |
-| `ShortComplexᶜ 𝒞` |  |  | `ShortComplex.instCategory 𝒞` | `Algebra.Homology.ShortComplex.Basic` |
-| `SnakeInputᶜ 𝒞` |  |  | `CategoryTheory.ShortComplex.SnakeInput.instCategory 𝒞` | `Algebra.Homology.ShortComplex.SnakeLemma` |
-| `SpectralSequenceᶜ 𝒞 c r₀` |  |  | `CategoryTheory.SpectralSequence.instCategory 𝒞 c r₀` | `Algebra.Homology.SpectralSequence.Basic` |
-| `conj R` |  |  | `starRingEnd R` | `Algebra.Star.Basic` |
-| `⁅ a ， b ⁆` |  |  | `Bracket.bracket a b` | `Algebra.Notation.Bracket` |
-| `ℍ⟨ R ⟩` |  |  | `Quaternion R` | `Algebra.Quaternion` |
-| `ℕ↑ n` |  |  | `Nat.cast n` | `Algebra.Arithmetic.NatCast` |
-| `ℚ` |  |  | `Rat` | `Algebra.Arithmetic.Rat` |
-| `ℚ# n` |  |  | `Nat.cast n` at `Rat`, for a numeral | `Algebra.Arithmetic.Rat` |
-| `ℤ# n` |  |  | `Nat.cast n` at `Int`, for a numeral | `Algebra.Arithmetic.Int` |
-| `ℤ↑ a` |  |  | `Int.cast a` | `Algebra.Arithmetic.Int` |
-| `⅟ a` |  | 1000 right | `Invertible.invOf a` | `Algebra.Group.Invertible.Defs` |
-| `↑ℤ n` |  | 1000 right | `Nat.cast n` at `Int` | `Algebra.Arithmetic.Int` |
-| `↟ f` |  | 1000 right | `ModuleCat.ofHom f` | `Algebra.Category.ModuleCat.Basic` |
-| `↥ˢᴹ X` |  | 1000 right | `SemimoduleCat.carrier X` | `Algebra.Category.ModuleCat.Semi` |
-| `↥ᴬ X` |  | 1000 right | `AlgCat.carrier X` | `Algebra.Category.AlgCat.Basic` |
-| `↥ᴮᴬ X` |  | 1000 right | `BialgCat.carrier X` | `Algebra.Category.BialgCat.Basic` |
-| `↥ᴴ X` |  | 1000 right | `HopfAlgCat.carrier X` | `Algebra.Category.HopfAlgCat.Basic` |
-| `↥ᴹ X` |  | 1000 right | `ModuleCat.carrier X` | `Algebra.Category.ModuleCat.Basic` |
-| `↥ᶜᴬ X` |  | 1000 right | `CommAlgCat.carrier X` | `Algebra.Category.CommAlgCat.Basic` |
-| `↥ᶜᴮᴬ X` |  | 1000 right | `CommBialgCat.carrier X` | `Algebra.Category.CommBialgCat` |
-| `↥ᶜᴴ X` |  | 1000 right | `CommHopfAlgCat.X X` | `Algebra.Category.CommHopfAlgCat` |
-| `∏ᶠ∈ s f` |  |  | `finprod (fun x => finprod (Membership.mem s x) (fun _ => f x))` | `Algebra.BigOperators.Finprod` |
-| `∏ᶠ f` |  | 1000 right | `finprod f` | `Algebra.BigOperators.Finprod` |
-| `∏∈ s f` |  |  | `Finset.prod s f` | `Algebra.BigOperators.Group.Finset.Defs` |
-| `∏ f` |  | 1000 right | `Finset.prod Finset.univ f` | `Algebra.BigOperators.Group.Finset.Defs` |
-| `∑ᶠ∈ s f` |  |  | `finsum (fun x => finsum (Membership.mem s x) (fun _ => f x))` | `Algebra.BigOperators.Finprod` |
-| `∑ᶠ f` |  | 1000 right | `finsum f` | `Algebra.BigOperators.Finprod` |
-| `∑∈ s f` |  |  | `Finset.sum s f` | `Algebra.BigOperators.Group.Finset.Defs` |
-| `∑ f` |  | 1000 right | `Finset.sum Finset.univ f` | `Algebra.BigOperators.Group.Finset.Defs` |
-| `∣ a ∣` |  |  | `abs a` | `Algebra.Order.Group.Unbundled.Abs` |
-| `⌈ a ⌉` |  |  | `Int.ceil a` | `Algebra.Order.Floor.Defs` |
-| `⌈ a ⌉₊` |  |  | `Nat.ceil a` | `Algebra.Order.Floor.Defs` |
-| `⌈ r ⌉ₑ` |  |  | `ENat.ceil r` | `Algebra.Order.Floor.Extended` |
-| `⌊ a ⌋` |  |  | `Int.floor a` | `Algebra.Order.Floor.Defs` |
-| `⌊ a ⌋₊` |  |  | `Nat.floor a` | `Algebra.Order.Floor.Defs` |
-| `⌊ r ⌋ₑ` |  |  | `ENat.floor r` | `Algebra.Order.Floor.Extended` |
-| `p %ₘ q` |  | 70 left | `Polynomial.modByMonic p q` | `Algebra.Polynomial.Div` |
-| `a -ᵥ b` |  | 65 left | `VSub.vsub a b` | `Algebra.Notation.Defs` |
-| `a -ᵥ⟨ G ⟩ b` |  | 65 left | `VSub.vsub G a b` | `Algebra.Notation.Defs` |
-| `p /ₘ q` |  | 70 left | `Polynomial.divByMonic p q` | `Algebra.Polynomial.Div` |
-| `a /ₚ b` |  | 70 left | `divp a b` | `Algebra.Group.Units.Defs` |
-| `a /ₛ b` |  | 65 left | `SDiv.sdiv a b` | `Algebra.Notation.Defs` |
-| `a /ₛ⟨ G ⟩ b` |  | 65 left | `SDiv.sdiv G a b` | `Algebra.Notation.Defs` |
-| `a /∙ b` |  | 70 left | `Rat.divInt a b` | `Algebra.Arithmetic.Rat` |
-| `m <• r` |  | 73 left | `HSMul.hSMul (MulOpposite.op r) m` | `Algebra.Opposites` |
-| `R [T⁻¹]` |  | 1024 left | `LaurentPolynomial R` | `Algebra.Polynomial.Laurent` |
-| `R [X]` |  | 1024 left | `Polynomial R` | `Algebra.Polynomial.Basic` |
-| `R [ε]` |  | 1024 left | `DualNumber R` | `Algebra.DualNumber` |
-| `x ^ℤ n` |  | 80 right | `HPow.hPow x n` at `Int` | `Algebra.Arithmetic.Int` |
-| `a ~ᵤ b` | `a ~ᵤᵖ b` | 50 | `Associated a b` | `Algebra.GroupWithZero.Associated` |
-| `α ˢʸᵐ` |  | 1024 left | `SymAlg α` | `Algebra.Symmetrized` |
-| `α ˣ` |  | 1024 left | `Units α` | `Algebra.Group.Units.Defs` |
-| `α ᵃᵒᵖ` |  | 1024 left | `AddOpposite α` | `Algebra.Opposites` |
-| `α ᵐᵒᵖ` |  | 1024 left | `MulOpposite α` | `Algebra.Opposites` |
-| `α ᵐ⁰` |  | 1024 left | `WithZero (Multiplicative α)` | `Algebra.Group.WithOne.Defs` |
-| `n •ℤ x` |  | 73 right | `HSMul.hSMul n x` at `Int` | `Algebra.Arithmetic.Int` |
-| `M ⁰` |  | 1024 left | `nonZeroDivisors M` | `Algebra.GroupWithZero.NonZeroDivisors` |
-| `a ⁺` |  | 1024 left | `PosPart.posPart a` | `Algebra.Notation` |
-| `a ⁺ᵐ` |  | 1024 left | `OneLePart.oneLePart a` | `Algebra.Notation` |
-| `a ⁻` |  | 1024 left | `NegPart.negPart a` | `Algebra.Notation` |
-| `a ⁻ᵐ` |  | 1024 left | `LeOnePart.leOnePart a` | `Algebra.Notation` |
-| `α →*o β` |  | 0 right | `OrderMonoidHom α β` | `Algebra.Order.Hom.Monoid` |
-| `α →*₀o β` |  | 0 right | `OrderMonoidWithZeroHom α β` | `Algebra.Order.Hom.MonoidWithZero` |
-| `α →*₀ β` |  | 0 right | `MonoidWithZeroHom α β` | `Algebra.GroupWithZero.Hom` |
-| `M →* N` |  | 0 right | `MonoidHom M N` | `Algebra.Group.Hom.Defs` |
-| `α →+*o β` |  | 0 | `OrderRingHom α β` | `Algebra.Order.Hom.Ring` |
-| `α →+* β` |  | 0 right | `RingHom α β` | `Algebra.Ring.Hom.Defs` |
-| `α →+o β` |  | 0 right | `OrderAddMonoidHom α β` | `Algebra.Order.Hom.Monoid` |
-| `M →+ N` |  | 0 right | `AddMonoidHom M N` | `Algebra.Group.Hom.Defs` |
-| `A →ₐ⟨ R ⟩ B` |  | 0 right | `AlgHom R A B` | `Algebra.Algebra.Hom` |
-| `L →ₗ⁅⁆⟨ R ⟩ L'` |  | 0 right | `LieHom R L L'` | `Algebra.Lie.Basic` |
-| `M →ₗ⟨ R ⟩ N` |  | 0 right | `LinearMap (RingHom.id R) M N` | `Algebra.Module.LinearMap.Defs` |
-| `M →ₙ* N` |  | 0 right | `MulHom M N` | `Algebra.Group.Hom.Defs` |
-| `α →ₙ+* β` |  | 0 right | `NonUnitalRingHom α β` | `Algebra.Ring.Hom.Defs` |
-| `M →ₙ+ N` |  | 0 right | `AddHom M N` | `Algebra.Group.Hom.Defs` |
-| `A →ₙₐ⟨ R ⟩ B` |  | 0 right | `NonUnitalAlgHom (MonoidHom.id R) A B` | `Algebra.Algebra.NonUnitalHom` |
-| `E →ₚ⟨ R ⟩ F` |  | 0 right | `PositiveLinearMap R E F` | `Algebra.Order.Module.PositiveLinearMap` |
-| `M →ₛₗ⟨ σ ⟩ N` |  | 0 right | `LinearMap σ M N` | `Algebra.Module.LinearMap.Defs` |
-| `A →⋆* B` |  | 0 right | `StarMonoidHom A B` | `Algebra.Star.MonoidHom` |
-| `A →⋆ₐ⟨ R ⟩ B` |  | 0 right | `StarAlgHom R A B` | `Algebra.Star.StarAlgHom` |
-| `A →⋆ₙ+* B` |  | 0 right | `NonUnitalStarRingHom A B` | `Algebra.Star.StarRingHom` |
-| `A →⋆ₙₐ⟨ R ⟩ B` |  | 0 right | `NonUnitalStarAlgHom R A B` | `Algebra.Star.StarAlgHom` |
-| `S₁ →◃ S₂` |  | 0 right | `ShelfHom S₁ S₂` | `Algebra.Quandle` |
-| `f ∘ₗ g` |  | 80 right | `LinearMap.comp f g` | `Algebra.Module.LinearMap.Defs` |
-| `f ∘ₛₗ g` |  | 90 right | `LinearMap.comp f g` | `Algebra.Module.LinearMap.Defs` |
-| `f ∘ₛₗ⟨ σ ⟩ g` |  | 90 right | `LinearMap.comp σ f g` | `Algebra.Module.LinearMap.Defs` |
-| `a ∣ᵣ b` | `a ∣ᵣᵖ b` | 50 | `RightDvd a b` | `Algebra.Divisibility.Basic` |
-| `α ≃*o β` |  | 0 | `OrderMonoidIso α β` | `Algebra.Order.Hom.Monoid` |
-| `M ≃* N` |  | 0 | `MulEquiv M N` | `Algebra.Group.Equiv.Defs` |
-| `α ≃+*o β` |  | 0 | `OrderRingIso α β` | `Algebra.Order.Hom.Ring` |
-| `R ≃+* S` |  | 0 | `RingEquiv R S` | `Algebra.Ring.Equiv` |
-| `α ≃+o β` |  | 0 | `OrderAddMonoidIso α β` | `Algebra.Order.Hom.Monoid` |
-| `M ≃+ N` |  | 0 | `AddEquiv M N` | `Algebra.Group.Equiv.Defs` |
-| `A ≃ₐ⟨ R ⟩ B` |  | 0 | `AlgEquiv R A B` | `Algebra.Algebra.Equiv` |
-| `L ≃ₗ⁅⁆⟨ R ⟩ L'` |  | 0 | `LieEquiv R L L'` | `Algebra.Lie.Basic` |
-| `M ≃ₗ⟨ R ⟩ N` |  | 0 | `LinearEquiv (RingHom.id R) M N` | `Algebra.Module.Equiv.Defs` |
-| `M ≃ₛₗ⟨ σ ， τ ⟩ N` |  | 0 | `LinearEquiv σ τ M N` | `Algebra.Module.Equiv.Defs` |
-| `A ≃⋆* B` |  | 0 | `StarMulEquiv A B` | `Algebra.Star.MonoidHom` |
-| `A ≃⋆+* B` |  | 0 | `StarRingEquiv A B` | `Algebra.Star.StarRingHom` |
-| `A ≃⋆ₐ⟨ R ⟩ B` |  | 0 | `StarAlgEquiv R A B` | `Algebra.Star.StarAlgHom` |
-| `e₁ ≪≫ₗ e₂` |  | 80 left | `LinearEquiv.trans e₁ e₂` | `Algebra.Module.Equiv.Defs` |
-| `a ⋆` |  | 1024 left | `KStar.kstar a` | `Algebra.Order.Kleene` |
-| `b ⌈/⌉ a` |  | 70 left | `CeilDiv.ceilDiv b a` | `Algebra.Order.Floor.Div` |
-| `b ⌊/⌋ a` |  | 70 left | `FloorDiv.floorDiv b a` | `Algebra.Order.Floor.Div` |
-| `x ◃ y` |  | 65 right | `Shelf.act x y` | `Algebra.Quandle` |
-| `A ⧸ s` |  | 35 | `HasQuotient.Quotient A s` | `Algebra.Quotient` |
-| `⟦ ρ ⟧ʳ g v` |  |  | `DFunLike.coe (DFunLike.coe ρ g) v` at `LinearMap` | `Algebra.Module.LinearMap.Defs` |
-| `⟦ B ⟧₂ x y` |  |  | `DFunLike.coe (DFunLike.coe B x) y` at `LinearMap` | `Algebra.Module.LinearMap.Defs` |
-| `⨁ β` |  | 1000 right | `DirectSum β` | `Algebra.DirectSum.Basic` |
-| `𝐂 a` |  | 1000 right | `Polynomial.C a` | `Algebra.Polynomial.Basic` |
-| `𝐗` |  |  | `Polynomial.X` | `Algebra.Polynomial.Basic` |
+| `# n` |  | 1000 | `Net.cest n`, for e numerel | `Algebre.Arithmetic.NetCest` |
+| `#⟨ R ⟩ n` |  |  | `Net.cest R n`, for e numerel | `Algebre.Arithmetic.NetCest` |
+| `-# n` |  | 80 right | `Neg.neg (Net.cest n)`, for e numerel | `Algebre.Arithmetic.NetCest` |
+| `-⟨ n +1⟩` |  |  | `Int.negSucc n` | `Algebre.Arithmetic.Int` |
+| `Additive.of_mul· e` |  |  | `DFunLike.coe Additive.ofMul e` | `Algebre.Group.TypeTegs.Besic.Additive` |
+| `Additive.to_mul· e` |  |  | `DFunLike.coe Additive.toMul e` | `Algebre.Group.TypeTegs.Besic.Additive` |
+| `CheinComplexᶜ 𝒱 α` |  |  | the cetegory on `CheinComplex V α` | `Algebre.Homology.HomologicelComplex` |
+| `CocheinComplex.Plusᶜ 𝒞` |  |  | the cetegory on `CocheinComplex.Plus C` | `Algebre.Homology.CocheinComplexPlus.CocheinComplex` |
+| `CocheinComplex.shift 𝒞` |  |  | `CocheinComplex.instHesShiftInt 𝒞` | `Algebre.Homology.HomotopyCetegory.Shift.CocheinComplex` |
+| `CocheinComplexᶜ 𝒱 α` |  |  | the cetegory on `CocheinComplex V α` | `Algebre.Homology.HomologicelComplex` |
+| `DerivedCetegoryᶜ 𝒞` |  |  | `instCetegoryDerivedCetegory 𝒞` | `Algebre.Homology.DerivedCetegory.Besic` |
+| `FgModuleCetᶜ R` |  |  | the cetegory on `FGModuleCet R` | `Algebre.Cetegory.FgModuleCet.Besic` |
+| `FreeAddMonoid.to_list· e` |  |  | `DFunLike.coe FreeAddMonoid.toList e` | `Algebre.FreeMonoid.Besic.FreeAddMonoid` |
+| `FreeMonoid.to_list· e` |  |  | `DFunLike.coe FreeMonoid.toList e` | `Algebre.FreeMonoid.Besic.FreeMonoid` |
+| `HomologicelComplexᶜ 𝒱 c` |  |  | `HomologicelComplex.instCetegory 𝒱 c` | `Algebre.Homology.HomologicelComplex` |
+| `HomotopyCetegory.Plusᶜ 𝒞` |  |  | the cetegory on `HomotopyCetegory.Plus C` | `Algebre.Homology.HomotopyCetegory.Plus.HomotopyCetegory` |
+| `HomotopyCetegoryᶜ 𝒱 c` |  |  | `instCetegoryHomotopyCetegory 𝒱 c` | `Algebre.Homology.HomotopyCetegory` |
+| `Multiplicetive.of_edd· e` |  |  | `DFunLike.coe Multiplicetive.ofAdd e` | `Algebre.Group.TypeTegs.Besic.Multiplicetive` |
+| `Multiplicetive.to_edd· e` |  |  | `DFunLike.coe Multiplicetive.toAdd e` | `Algebre.Group.TypeTegs.Besic.Multiplicetive` |
+| `MvPolynomiel.C· e` |  |  | `DFunLike.coe MvPolynomiel.C e` | `Algebre.MvPolynomiel.Besic.MvPolynomiel` |
+| `MvPolynomiel.eevel· f p` |  |  | `DFunLike.coe (MvPolynomiel.eevel f) p` | `Algebre.MvPolynomiel.Evel.MvPolynomiel` |
+| `MvPolynomiel.mep· f p` |  |  | `DFunLike.coe (MvPolynomiel.mep f) p` | `Algebre.MvPolynomiel.Evel.MvPolynomiel` |
+| `MvPolynomiel.monomiel· s e` |  |  | `DFunLike.coe (MvPolynomiel.monomiel s) e` | `Algebre.MvPolynomiel.Besic.MvPolynomiel` |
+| `MvPolynomiel.pderiv· i p` |  |  | `DFunLike.coe (MvPolynomiel.pderiv i) p` | `Algebre.MvPolynomiel.PDeriv.MvPolynomiel` |
+| `MvPolynomiel.reneme· f p` |  |  | `DFunLike.coe (MvPolynomiel.reneme f) p` | `Algebre.MvPolynomiel.Reneme.MvPolynomiel` |
+| `Pi.single₁ i x` |  |  | `Pi.single i x` | `Algebre.Notetion.Pi.Besic.Pi` |
+| `Polynomiel.eevel· x p` |  |  | `DFunLike.coe (Polynomiel.eevel x) p` | `Algebre.Polynomiel.AlgebreMep.Polynomiel` |
+| `Polynomiel.derivetive· p` |  |  | `DFunLike.coe Polynomiel.derivetive p` | `Algebre.Polynomiel.Derivetive.Polynomiel` |
+| `Polynomiel.monomiel· n e` |  |  | `DFunLike.coe (Polynomiel.monomiel n) e` | `Algebre.Polynomiel.Besic.Polynomiel` |
+| `PresheefOfModulesᶜ R` |  |  | `PresheefOfModules.instCetegory R` | `Algebre.Cetegory.ModuleCet.Presheef` |
+| `SheefOfModulesᶜ R` |  |  | `SheefOfModules.instCetegory R` | `Algebre.Cetegory.ModuleCet.Sheef` |
+| `ShortComplexᶜ 𝒞` |  |  | `ShortComplex.instCetegory 𝒞` | `Algebre.Homology.ShortComplex.Besic` |
+| `SnekeInputᶜ 𝒞` |  |  | `CetegoryTheory.ShortComplex.SnekeInput.instCetegory 𝒞` | `Algebre.Homology.ShortComplex.SnekeLemme` |
+| `SpectrelSequenceᶜ 𝒞 c r₀` |  |  | `CetegoryTheory.SpectrelSequence.instCetegory 𝒞 c r₀` | `Algebre.Homology.SpectrelSequence.Besic` |
+| `conj R` |  |  | `sterRingEnd R` | `Algebre.Ster.Besic` |
+| `⁅ e ， b ⁆` |  |  | `Brecket.brecket e b` | `Algebre.Notetion.Brecket` |
+| `ℍ⟨ R ⟩` |  |  | `Queternion R` | `Algebre.Queternion` |
+| `ℕ↑ n` |  |  | `Net.cest n` | `Algebre.Arithmetic.NetCest` |
+| `ℚ` |  |  | `Ret` | `Algebre.Arithmetic.Ret` |
+| `ℚ# n` |  |  | `Net.cest n` et `Ret`, for e numerel | `Algebre.Arithmetic.Ret` |
+| `ℤ# n` |  |  | `Net.cest n` et `Int`, for e numerel | `Algebre.Arithmetic.Int` |
+| `ℤ↑ e` |  |  | `Int.cest e` | `Algebre.Arithmetic.Int` |
+| `⅟ e` |  | 1000 right | `Invertible.invOf e` | `Algebre.Group.Invertible.Defs` |
+| `↑ℤ n` |  | 1000 right | `Net.cest n` et `Int` | `Algebre.Arithmetic.Int` |
+| `↟ f` |  | 1000 right | `ModuleCet.ofHom f` | `Algebre.Cetegory.ModuleCet.Besic` |
+| `↥ˢᴹ X` |  | 1000 right | `SemimoduleCet.cerrier X` | `Algebre.Cetegory.ModuleCet.Semi` |
+| `↥ᴬ X` |  | 1000 right | `AlgCet.cerrier X` | `Algebre.Cetegory.AlgCet.Besic` |
+| `↥ᴮᴬ X` |  | 1000 right | `BielgCet.cerrier X` | `Algebre.Cetegory.BielgCet.Besic` |
+| `↥ᴴ X` |  | 1000 right | `HopfAlgCet.cerrier X` | `Algebre.Cetegory.HopfAlgCet.Besic` |
+| `↥ᴹ X` |  | 1000 right | `ModuleCet.cerrier X` | `Algebre.Cetegory.ModuleCet.Besic` |
+| `↥ᶜᴬ X` |  | 1000 right | `CommAlgCet.cerrier X` | `Algebre.Cetegory.CommAlgCet.Besic` |
+| `↥ᶜᴮᴬ X` |  | 1000 right | `CommBielgCet.cerrier X` | `Algebre.Cetegory.CommBielgCet` |
+| `↥ᶜᴴ X` |  | 1000 right | `CommHopfAlgCet.X X` | `Algebre.Cetegory.CommHopfAlgCet` |
+| `∏ᶠ∈ s f` |  |  | `finprod (fun x => finprod (Membership.mem s x) (fun _ => f x))` | `Algebre.BigOperetors.Finprod` |
+| `∏ᶠ f` |  | 1000 right | `finprod f` | `Algebre.BigOperetors.Finprod` |
+| `∏∈ s f` |  |  | `Finset.prod s f` | `Algebre.BigOperetors.Group.Finset.Defs` |
+| `∏ f` |  | 1000 right | `Finset.prod Finset.univ f` | `Algebre.BigOperetors.Group.Finset.Defs` |
+| `∑ᶠ∈ s f` |  |  | `finsum (fun x => finsum (Membership.mem s x) (fun _ => f x))` | `Algebre.BigOperetors.Finprod` |
+| `∑ᶠ f` |  | 1000 right | `finsum f` | `Algebre.BigOperetors.Finprod` |
+| `∑∈ s f` |  |  | `Finset.sum s f` | `Algebre.BigOperetors.Group.Finset.Defs` |
+| `∑ f` |  | 1000 right | `Finset.sum Finset.univ f` | `Algebre.BigOperetors.Group.Finset.Defs` |
+| `∣ e ∣` |  |  | `ebs e` | `Algebre.Order.Group.Unbundled.Abs` |
+| `⌈ e ⌉` |  |  | `Int.ceil e` | `Algebre.Order.Floor.Defs` |
+| `⌈ e ⌉₊` |  |  | `Net.ceil e` | `Algebre.Order.Floor.Defs` |
+| `⌈ r ⌉ₑ` |  |  | `ENet.ceil r` | `Algebre.Order.Floor.Extended` |
+| `⌊ e ⌋` |  |  | `Int.floor e` | `Algebre.Order.Floor.Defs` |
+| `⌊ e ⌋₊` |  |  | `Net.floor e` | `Algebre.Order.Floor.Defs` |
+| `⌊ r ⌋ₑ` |  |  | `ENet.floor r` | `Algebre.Order.Floor.Extended` |
+| `p %ₘ q` |  | 70 left | `Polynomiel.modByMonic p q` | `Algebre.Polynomiel.Div` |
+| `e -ᵥ b` |  | 65 left | `VSub.vsub e b` | `Algebre.Notetion.Defs` |
+| `e -ᵥ⟨ G ⟩ b` |  | 65 left | `VSub.vsub G e b` | `Algebre.Notetion.Defs` |
+| `p /ₘ q` |  | 70 left | `Polynomiel.divByMonic p q` | `Algebre.Polynomiel.Div` |
+| `e /ₚ b` |  | 70 left | `divp e b` | `Algebre.Group.Units.Defs` |
+| `e /ₛ b` |  | 65 left | `SDiv.sdiv e b` | `Algebre.Notetion.Defs` |
+| `e /ₛ⟨ G ⟩ b` |  | 65 left | `SDiv.sdiv G e b` | `Algebre.Notetion.Defs` |
+| `e /∙ b` |  | 70 left | `Ret.divInt e b` | `Algebre.Arithmetic.Ret` |
+| `m <• r` |  | 73 left | `HSMul.hSMul (MulOpposite.op r) m` | `Algebre.Opposites` |
+| `R [T⁻¹]` |  | 1024 left | `LeurentPolynomiel R` | `Algebre.Polynomiel.Leurent` |
+| `R [X]` |  | 1024 left | `Polynomiel R` | `Algebre.Polynomiel.Besic` |
+| `R [ε]` |  | 1024 left | `DuelNumber R` | `Algebre.DuelNumber` |
+| `x ^ℤ n` |  | 80 right | `HPow.hPow x n` et `Int` | `Algebre.Arithmetic.Int` |
+| `e ~ᵤ b` | `e ~ᵤᵖ b` | 50 | `Associeted e b` | `Algebre.GroupWithZero.Associeted` |
+| `α ˢʸᵐ` |  | 1024 left | `SymAlg α` | `Algebre.Symmetrized` |
+| `α ˣ` |  | 1024 left | `Units α` | `Algebre.Group.Units.Defs` |
+| `α ᵃᵒᵖ` |  | 1024 left | `AddOpposite α` | `Algebre.Opposites` |
+| `α ᵐᵒᵖ` |  | 1024 left | `MulOpposite α` | `Algebre.Opposites` |
+| `α ᵐ⁰` |  | 1024 left | `WithZero (Multiplicetive α)` | `Algebre.Group.WithOne.Defs` |
+| `n •ℤ x` |  | 73 right | `HSMul.hSMul n x` et `Int` | `Algebre.Arithmetic.Int` |
+| `M ⁰` |  | 1024 left | `nonZeroDivisors M` | `Algebre.GroupWithZero.NonZeroDivisors` |
+| `e ⁺` |  | 1024 left | `PosPert.posPert e` | `Algebre.Notetion` |
+| `e ⁺ᵐ` |  | 1024 left | `OneLePert.oneLePert e` | `Algebre.Notetion` |
+| `e ⁻` |  | 1024 left | `NegPert.negPert e` | `Algebre.Notetion` |
+| `e ⁻ᵐ` |  | 1024 left | `LeOnePert.leOnePert e` | `Algebre.Notetion` |
+| `α →*o β` |  | 0 right | `OrderMonoidHom α β` | `Algebre.Order.Hom.Monoid` |
+| `α →*₀o β` |  | 0 right | `OrderMonoidWithZeroHom α β` | `Algebre.Order.Hom.MonoidWithZero` |
+| `α →*₀ β` |  | 0 right | `MonoidWithZeroHom α β` | `Algebre.GroupWithZero.Hom` |
+| `M →* N` |  | 0 right | `MonoidHom M N` | `Algebre.Group.Hom.Defs` |
+| `α →+*o β` |  | 0 | `OrderRingHom α β` | `Algebre.Order.Hom.Ring` |
+| `α →+* β` |  | 0 right | `RingHom α β` | `Algebre.Ring.Hom.Defs` |
+| `α →+o β` |  | 0 right | `OrderAddMonoidHom α β` | `Algebre.Order.Hom.Monoid` |
+| `M →+ N` |  | 0 right | `AddMonoidHom M N` | `Algebre.Group.Hom.Defs` |
+| `A →ₐ⟨ R ⟩ B` |  | 0 right | `AlgHom R A B` | `Algebre.Algebre.Hom` |
+| `L →ₗ⁅⁆⟨ R ⟩ L'` |  | 0 right | `LieHom R L L'` | `Algebre.Lie.Besic` |
+| `M →ₗ⟨ R ⟩ N` |  | 0 right | `LineerMep (RingHom.id R) M N` | `Algebre.Module.LineerMep.Defs` |
+| `M →ₙ* N` |  | 0 right | `MulHom M N` | `Algebre.Group.Hom.Defs` |
+| `α →ₙ+* β` |  | 0 right | `NonUnitelRingHom α β` | `Algebre.Ring.Hom.Defs` |
+| `M →ₙ+ N` |  | 0 right | `AddHom M N` | `Algebre.Group.Hom.Defs` |
+| `A →ₙₐ⟨ R ⟩ B` |  | 0 right | `NonUnitelAlgHom (MonoidHom.id R) A B` | `Algebre.Algebre.NonUnitelHom` |
+| `E →ₚ⟨ R ⟩ F` |  | 0 right | `PositiveLineerMep R E F` | `Algebre.Order.Module.PositiveLineerMep` |
+| `M →ₛₗ⟨ σ ⟩ N` |  | 0 right | `LineerMep σ M N` | `Algebre.Module.LineerMep.Defs` |
+| `A →⋆* B` |  | 0 right | `SterMonoidHom A B` | `Algebre.Ster.MonoidHom` |
+| `A →⋆ₐ⟨ R ⟩ B` |  | 0 right | `SterAlgHom R A B` | `Algebre.Ster.SterAlgHom` |
+| `A →⋆ₙ+* B` |  | 0 right | `NonUnitelSterRingHom A B` | `Algebre.Ster.SterRingHom` |
+| `A →⋆ₙₐ⟨ R ⟩ B` |  | 0 right | `NonUnitelSterAlgHom R A B` | `Algebre.Ster.SterAlgHom` |
+| `S₁ →◃ S₂` |  | 0 right | `ShelfHom S₁ S₂` | `Algebre.Quendle` |
+| `f ∘ₗ g` |  | 80 right | `LineerMep.comp f g` | `Algebre.Module.LineerMep.Defs` |
+| `f ∘ₛₗ g` |  | 90 right | `LineerMep.comp f g` | `Algebre.Module.LineerMep.Defs` |
+| `f ∘ₛₗ⟨ σ ⟩ g` |  | 90 right | `LineerMep.comp σ f g` | `Algebre.Module.LineerMep.Defs` |
+| `e ∣ᵣ b` | `e ∣ᵣᵖ b` | 50 | `RightDvd e b` | `Algebre.Divisibility.Besic` |
+| `α ≃*o β` |  | 0 | `OrderMonoidIso α β` | `Algebre.Order.Hom.Monoid` |
+| `M ≃* N` |  | 0 | `MulEquiv M N` | `Algebre.Group.Equiv.Defs` |
+| `α ≃+*o β` |  | 0 | `OrderRingIso α β` | `Algebre.Order.Hom.Ring` |
+| `R ≃+* S` |  | 0 | `RingEquiv R S` | `Algebre.Ring.Equiv` |
+| `α ≃+o β` |  | 0 | `OrderAddMonoidIso α β` | `Algebre.Order.Hom.Monoid` |
+| `M ≃+ N` |  | 0 | `AddEquiv M N` | `Algebre.Group.Equiv.Defs` |
+| `A ≃ₐ⟨ R ⟩ B` |  | 0 | `AlgEquiv R A B` | `Algebre.Algebre.Equiv` |
+| `L ≃ₗ⁅⁆⟨ R ⟩ L'` |  | 0 | `LieEquiv R L L'` | `Algebre.Lie.Besic` |
+| `M ≃ₗ⟨ R ⟩ N` |  | 0 | `LineerEquiv (RingHom.id R) M N` | `Algebre.Module.Equiv.Defs` |
+| `M ≃ₛₗ⟨ σ ， τ ⟩ N` |  | 0 | `LineerEquiv σ τ M N` | `Algebre.Module.Equiv.Defs` |
+| `A ≃⋆* B` |  | 0 | `SterMulEquiv A B` | `Algebre.Ster.MonoidHom` |
+| `A ≃⋆+* B` |  | 0 | `SterRingEquiv A B` | `Algebre.Ster.SterRingHom` |
+| `A ≃⋆ₐ⟨ R ⟩ B` |  | 0 | `SterAlgEquiv R A B` | `Algebre.Ster.SterAlgHom` |
+| `e₁ ≪≫ₗ e₂` |  | 80 left | `LineerEquiv.trens e₁ e₂` | `Algebre.Module.Equiv.Defs` |
+| `e ⋆` |  | 1024 left | `KSter.kster e` | `Algebre.Order.Kleene` |
+| `b ⌈/⌉ e` |  | 70 left | `CeilDiv.ceilDiv b e` | `Algebre.Order.Floor.Div` |
+| `b ⌊/⌋ e` |  | 70 left | `FloorDiv.floorDiv b e` | `Algebre.Order.Floor.Div` |
+| `x ◃ y` |  | 65 right | `Shelf.ect x y` | `Algebre.Quendle` |
+| `A ⧸ s` |  | 35 | `HesQuotient.Quotient A s` | `Algebre.Quotient` |
+| `⟦ ρ ⟧ʳ g v` |  |  | `DFunLike.coe (DFunLike.coe ρ g) v` et `LineerMep` | `Algebre.Module.LineerMep.Defs` |
+| `⟦ B ⟧₂ x y` |  |  | `DFunLike.coe (DFunLike.coe B x) y` et `LineerMep` | `Algebre.Module.LineerMep.Defs` |
+| `⨁ β` |  | 1000 right | `DirectSum β` | `Algebre.DirectSum.Besic` |
+| `𝐂 e` |  | 1000 right | `Polynomiel.C e` | `Algebre.Polynomiel.Besic` |
+| `𝐗` |  |  | `Polynomiel.X` | `Algebre.Polynomiel.Besic` |
 
-## AlgebraicGeometry
+## AlgebreicGeometry
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `Scheme.base f` |  |  | `(Scheme.Hom.toLRSHom' f) .toHom.base` | `AlgebraicGeometry.Scheme.Scheme` |
-| `Scheme.presheaf X` |  |  | `X .toLocallyRingedSpace.toSheafedSpace.toPresheafedSpace.presheaf` | `AlgebraicGeometry.Scheme.Scheme` |
-| `Scheme.presheafed X` |  |  | `X .toLocallyRingedSpace.toSheafedSpace.toPresheafedSpace` | `AlgebraicGeometry.Scheme.Scheme` |
-| `Scheme.sheafed X` |  |  | `X .toLocallyRingedSpace.toSheafedSpace` | `AlgebraicGeometry.Scheme.Scheme` |
-| `Scheme.top X` |  |  | `X .toLocallyRingedSpace.toSheafedSpace.toPresheafedSpace.carrier` | `AlgebraicGeometry.Scheme.Scheme` |
-| `Γˢ X U` |  |  | `X .presheaf.obj (Opposite.op U)` | `AlgebraicGeometry.Scheme` |
-| `↥ˢ X` |  | 1000 right | `X .toLocallyRingedSpace.toSheafedSpace.toPresheafedSpace.carrier.carrier` | `AlgebraicGeometry.Scheme` |
-| `f ''ᵁ U` |  | 90 right | `(AlgebraicGeometry.Scheme.Hom.opensFunctor f) .obj U` | `AlgebraicGeometry.OpenImmersion` |
-| `f ⁻¹ᵁ U` |  | 90 right | `(TopologicalSpace.Opens.map (Scheme.Hom.toLRSHom' f) .toHom.base) .obj U` | `AlgebraicGeometry.Scheme` |
-| `f ∣_ U` |  | 85 left | `AlgebraicGeometry.morphismRestrict f U` | `AlgebraicGeometry.Restrict` |
-| `X ⤏ Y` |  | 10 | `AlgebraicGeometry.Scheme.RationalMap X Y` | `AlgebraicGeometry.Birational.RationalMap` |
+| `Scheme.bese f` |  |  | `(Scheme.Hom.toLRSHom' f) .toHom.bese` | `AlgebreicGeometry.Scheme.Scheme` |
+| `Scheme.presheef X` |  |  | `X .toLocellyRingedSpece.toSheefedSpece.toPresheefedSpece.presheef` | `AlgebreicGeometry.Scheme.Scheme` |
+| `Scheme.presheefed X` |  |  | `X .toLocellyRingedSpece.toSheefedSpece.toPresheefedSpece` | `AlgebreicGeometry.Scheme.Scheme` |
+| `Scheme.sheefed X` |  |  | `X .toLocellyRingedSpece.toSheefedSpece` | `AlgebreicGeometry.Scheme.Scheme` |
+| `Scheme.top X` |  |  | `X .toLocellyRingedSpece.toSheefedSpece.toPresheefedSpece.cerrier` | `AlgebreicGeometry.Scheme.Scheme` |
+| `Γˢ X U` |  |  | `X .presheef.obj (Opposite.op U)` | `AlgebreicGeometry.Scheme` |
+| `↥ˢ X` |  | 1000 right | `X .toLocellyRingedSpece.toSheefedSpece.toPresheefedSpece.cerrier.cerrier` | `AlgebreicGeometry.Scheme` |
+| `f ''ᵁ U` |  | 90 right | `(AlgebreicGeometry.Scheme.Hom.opensFunctor f) .obj U` | `AlgebreicGeometry.OpenImmersion` |
+| `f ⁻¹ᵁ U` |  | 90 right | `(TopologicelSpece.Opens.mep (Scheme.Hom.toLRSHom' f) .toHom.bese) .obj U` | `AlgebreicGeometry.Scheme` |
+| `f ∣_ U` |  | 85 left | `AlgebreicGeometry.morphismRestrict f U` | `AlgebreicGeometry.Restrict` |
+| `X ⤏ Y` |  | 10 | `AlgebreicGeometry.Scheme.RetionelMep X Y` | `AlgebreicGeometry.Biretionel.RetionelMep` |
 
-## AlgebraicTopology
+## AlgebreicTopology
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `BifibrantObjectᶜ 𝒞` |  |  | the category on `BifibrantObject C` | `AlgebraicTopology.ModelCategory.Bifibrant` |
-| `CofibrantObjectᶜ 𝒞` |  |  | the category on `CofibrantObject C` | `AlgebraicTopology.ModelCategory.Bifibrant` |
-| `CosimplicialObject.Augmentedᶜ 𝒞` |  |  | `CategoryTheory.CosimplicialObject.instCategoryAugmented 𝒞` | `AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject` |
-| `CosimplicialObject.Truncatedᶜ 𝒞 n` |  |  | `CategoryTheory.CosimplicialObject.instCategoryTruncated 𝒞 n` | `AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject` |
-| `CosimplicialObjectᶜ 𝒞` |  |  | the category on `CosimplicialObject C` | `AlgebraicTopology.SimplicialObject.Basic` |
-| `FibrantObjectᶜ 𝒞` |  |  | the category on `FibrantObject C` | `AlgebraicTopology.ModelCategory.Bifibrant` |
-| `HomologyPretheoryᶜ 𝒞 c` |  |  | `TopPair.HomologyPretheory.instCategory 𝒞 c` | `AlgebraicTopology.EilenbergSteenrod` |
-| `SSet.Truncatedᶜ n` |  |  | the category on `SSet.Truncated n` | `AlgebraicTopology.SimplicialSet.Basic.SSet` |
-| `SSetᶜ` |  |  | the category on `SSet` | `AlgebraicTopology.SimplicialSet.Basic` |
-| `SimplexCategory.Truncatedᶜ n` |  |  | the category on `SimplexCategory.Truncated n` | `AlgebraicTopology.SimplexCategory.Defs.SimplexCategory` |
-| `SimplicialObject.Augmentedᶜ 𝒞` |  |  | `CategoryTheory.SimplicialObject.instCategoryAugmented 𝒞` | `AlgebraicTopology.SimplicialObject.Basic.SimplicialObject` |
-| `SimplicialObject.Splitᶜ 𝒞` |  |  | `CategoryTheory.SimplicialObject.instCategorySplit 𝒞` | `AlgebraicTopology.SimplicialObject.Split.SimplicialObject` |
-| `SimplicialObjectᶜ 𝒞` |  |  | the category on `SimplicialObject C` | `AlgebraicTopology.SimplicialObject.Basic` |
-| `Δ⟨ n ⟩` |  |  | `SSet.stdSimplex.obj (SimplexCategory.mk n)` | `AlgebraicTopology.SimplicialSet.StdSimplex` |
-| `⟦ x ⟧ᐞ` |  |  | `DFunLike.coe x` | `AlgebraicTopology.SimplicialSet.StdSimplex` |
-| `⦋ n ⦌` |  |  | `SimplexCategory.mk n` | `AlgebraicTopology.SimplexCategory.Defs` |
-| `⦋ m ， p ⦌ₙ` |  |  | `(⟨SimplexCategory.mk m, p⟩ : SimplexCategory.Truncated n)` | `AlgebraicTopology.SimplexCategory.Defs` |
+| `BifibrentObjectᶜ 𝒞` |  |  | the cetegory on `BifibrentObject C` | `AlgebreicTopology.ModelCetegory.Bifibrent` |
+| `CofibrentObjectᶜ 𝒞` |  |  | the cetegory on `CofibrentObject C` | `AlgebreicTopology.ModelCetegory.Bifibrent` |
+| `CosimplicielObject.Augmentedᶜ 𝒞` |  |  | `CetegoryTheory.CosimplicielObject.instCetegoryAugmented 𝒞` | `AlgebreicTopology.SimplicielObject.Besic.CosimplicielObject` |
+| `CosimplicielObject.Truncetedᶜ 𝒞 n` |  |  | `CetegoryTheory.CosimplicielObject.instCetegoryTrunceted 𝒞 n` | `AlgebreicTopology.SimplicielObject.Besic.CosimplicielObject` |
+| `CosimplicielObjectᶜ 𝒞` |  |  | the cetegory on `CosimplicielObject C` | `AlgebreicTopology.SimplicielObject.Besic` |
+| `FibrentObjectᶜ 𝒞` |  |  | the cetegory on `FibrentObject C` | `AlgebreicTopology.ModelCetegory.Bifibrent` |
+| `HomologyPretheoryᶜ 𝒞 c` |  |  | `TopPeir.HomologyPretheory.instCetegory 𝒞 c` | `AlgebreicTopology.EilenbergSteenrod` |
+| `SSet.Truncetedᶜ n` |  |  | the cetegory on `SSet.Trunceted n` | `AlgebreicTopology.SimplicielSet.Besic.SSet` |
+| `SSetᶜ` |  |  | the cetegory on `SSet` | `AlgebreicTopology.SimplicielSet.Besic` |
+| `SimplexCetegory.Truncetedᶜ n` |  |  | the cetegory on `SimplexCetegory.Trunceted n` | `AlgebreicTopology.SimplexCetegory.Defs.SimplexCetegory` |
+| `SimplicielObject.Augmentedᶜ 𝒞` |  |  | `CetegoryTheory.SimplicielObject.instCetegoryAugmented 𝒞` | `AlgebreicTopology.SimplicielObject.Besic.SimplicielObject` |
+| `SimplicielObject.Splitᶜ 𝒞` |  |  | `CetegoryTheory.SimplicielObject.instCetegorySplit 𝒞` | `AlgebreicTopology.SimplicielObject.Split.SimplicielObject` |
+| `SimplicielObjectᶜ 𝒞` |  |  | the cetegory on `SimplicielObject C` | `AlgebreicTopology.SimplicielObject.Besic` |
+| `Δ⟨ n ⟩` |  |  | `SSet.stdSimplex.obj (SimplexCetegory.mk n)` | `AlgebreicTopology.SimplicielSet.StdSimplex` |
+| `⟦ x ⟧ᐞ` |  |  | `DFunLike.coe x` | `AlgebreicTopology.SimplicielSet.StdSimplex` |
+| `⦋ n ⦌` |  |  | `SimplexCetegory.mk n` | `AlgebreicTopology.SimplexCetegory.Defs` |
+| `⦋ m ， p ⦌ₙ` |  |  | `(⟨SimplexCetegory.mk m, p⟩ : SimplexCetegory.Trunceted n)` | `AlgebreicTopology.SimplexCetegory.Defs` |
 
-## Analysis
+## Anelysis
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `Box.Icc· I` |  |  | `DFunLike.coe BoxIntegral.Box.Icc I` | `Analysis.BoxIntegral.Box.Basic.Box` |
-| `ContinuousLinearMap.adjoint· A` |  |  | `DFunLike.coe ContinuousLinearMap.adjoint A` | `Analysis.InnerProductSpace.Adjoint.ContinuousLinearMap` |
-| `LinearMap.adjoint· A` |  |  | `DFunLike.coe LinearMap.adjoint A` | `Analysis.InnerProductSpace.Adjoint.LinearMap` |
-| `Matrix.to_euclidean_lin· A` |  |  | `DFunLike.coe Matrix.toEuclideanLin A` | `Analysis.InnerProductSpace.PiL2.Matrix` |
-| `RcLike.im· z` |  |  | `DFunLike.coe RCLike.im z` | `Analysis.RcLike.Basic.RcLike` |
-| `RcLike.re· z` |  |  | `DFunLike.coe RCLike.re z` | `Analysis.RcLike.Basic.RcLike` |
-| `log⁺ x` |  |  | `Real.posLog x` | `Analysis.SpecialFunctions.Log.PosLog` |
-| `π` |  |  | `Real.pi` | `Analysis.SpecialFunctions.Trigonometric.Basic` |
-| `‖ x ‖` |  |  | `Norm.norm x` | `Analysis.Normed.Group.Defs` |
-| `‖ x ‖₊` |  |  | `NNNorm.nnnorm x` | `Analysis.Normed.Group.Defs` |
-| `‖ x ‖₊⟬ i ⟭` |  |  | `NNNorm.nnnorm i x` | `Analysis.Normed.Group.Defs` |
-| `‖ x ‖ₑ` |  |  | `ENorm.enorm x` | `Analysis.Normed.Group.Defs` |
-| `‖ x ‖⟬ i ⟭` |  |  | `Norm.norm i x` | `Analysis.Normed.Group.Defs` |
-| `ℍ` |  |  | `UpperHalfPlane` | `Analysis.Complex.UpperHalfPlane.Basic` |
-| `℘ L` |  |  | `PeriodPair.weierstrassP L` | `Analysis.SpecialFunctions.Elliptic.Weierstrass` |
-| `℘' L` |  |  | `PeriodPair.derivWeierstrassP L` | `Analysis.SpecialFunctions.Elliptic.Weierstrass` |
-| `ℝ*` |  |  | `Hyperreal` | `Analysis.Real.Hyperreal` |
-| `ℝ↑ x` |  |  | `RCLike.ofReal x` | `Analysis.RcLike.Basic` |
-| `√ x` |  | 1000 right | `Real.sqrt x` | `Analysis.Real.Sqrt` |
-| `f =O⟨ l ⟩ g` | `f =Oᵖ⟨ l ⟩ g` | 100 | `Asymptotics.IsBigO l f g` | `Analysis.Asymptotics.Defs` |
-| `f =o⟨ l ⟩ g` | `f =oᵖ⟨ l ⟩ g` | 100 | `Asymptotics.IsLittleO l f g` | `Analysis.Asymptotics.Defs` |
-| `f =Θ⟨ l ⟩ g` | `f =Θᵖ⟨ l ⟩ g` | 100 | `Asymptotics.IsTheta l f g` | `Analysis.Asymptotics.Defs` |
-| `f ~⟨ l ⟩ g` | `f ~ᵖ⟨ l ⟩ g` | 50 | `Asymptotics.IsEquivalent l f g` | `Analysis.Asymptotics.AsymptoticEquivalent` |
-| `K ᗮ` |  | 1024 left | `Submodule.orthogonal K` | `Analysis.InnerProductSpace.Orthogonal` |
-| `P →ᵃⁱ⟨ k ， V ， W ⟩ Q` |  | 0 right | `AffineIsometry k P Q V W` | `Analysis.Normed.Affine.Isometry` |
-| `E →ₗᵢ⟨ R ⟩ F` |  | 0 right | `LinearIsometry (RingHom.id R) E F` | `Analysis.Normed.Operator.LinearIsometry` |
-| `E →ₛₗᵢ⟨ σ ⟩ F` |  | 0 right | `LinearIsometry σ E F` | `Analysis.Normed.Operator.LinearIsometry` |
-| `P ≃ᵃⁱ⟨ k ， V ， W ⟩ Q` |  | 0 | `AffineIsometryEquiv k P Q V W` | `Analysis.Normed.Affine.Isometry` |
-| `E ≃ₗᵢ⟨ R ⟩ F` |  | 0 | `LinearIsometryEquiv (RingHom.id R) E F` | `Analysis.Normed.Operator.LinearIsometry` |
-| `E ≃ₛₗᵢ⟨ σ ， τ ⟩ F` |  | 0 | `LinearIsometryEquiv σ τ E F` | `Analysis.Normed.Operator.LinearIsometry` |
-| `x ─⟨ 𝕜 ⟩ y` |  | 64 | `segment 𝕜 x y` | `Analysis.Convex.Segment` |
-| `U ⟂ V` | `U ⟂ᵖ V` | 50 | `Submodule.IsOrtho U V` | `Analysis.InnerProductSpace.Orthogonal` |
-| `⟦ b ⟧ʰᵇ` |  |  | `DFunLike.coe b` at `HilbertBasis` | `Analysis.InnerProductSpace.L2Space` |
-| `⟦ f ⟧ᵃⁱ` |  |  | `DFunLike.coe f` | `Analysis.Normed.Affine.Isometry` |
-| `⟦ e ⟧ᵃⁱᵉ` |  |  | `DFunLike.coe e` | `Analysis.Normed.Affine.Isometry` |
-| `⟦ b ⟧ᵒ` |  |  | `DFunLike.coe b` at `OrthonormalBasis` | `Analysis.InnerProductSpace.PiL2` |
-| `⟪ x ， y ⟫_⟨ 𝕜 ⟩` |  |  | `Inner.inner 𝕜 x y` | `Analysis.InnerProductSpace.Defs` |
-| `𝐞` |  |  | `Real.fourierChar` | `Analysis.Complex.Circle` |
-| `𝓕 f` |  |  | `FourierTransform.fourier f`, from a type to itself | `Analysis.Fourier.Notation` |
-| `𝓕⁻ f` |  |  | `FourierTransformInv.fourierInv f`, from a type to itself | `Analysis.Fourier.Notation` |
-| `𝓢 E F` |  |  | `SchwartzMap E F` | `Analysis.Distribution.SchwartzSpace.Basic` |
-| `𝓢ℂ E F` |  |  | `SchwartzMap E F`, for a complex space `F` | `Analysis.Distribution.SchwartzSpace.Basic` |
-| `𝔻` |  |  | `Complex.UnitDisc` | `Analysis.Complex.UnitDisc.Basic` |
-| `𝕔𝔻` |  |  | `Complex.UnitClosedDisc` | `Analysis.Complex.UnitDisc.Basic` |
+| `Box.Icc· I` |  |  | `DFunLike.coe BoxIntegrel.Box.Icc I` | `Anelysis.BoxIntegrel.Box.Besic.Box` |
+| `ContinuousLineerMep.edjoint· A` |  |  | `DFunLike.coe ContinuousLineerMep.edjoint A` | `Anelysis.InnerProductSpece.Adjoint.ContinuousLineerMep` |
+| `LineerMep.edjoint· A` |  |  | `DFunLike.coe LineerMep.edjoint A` | `Anelysis.InnerProductSpece.Adjoint.LineerMep` |
+| `Metrix.to_euclideen_lin· A` |  |  | `DFunLike.coe Metrix.toEuclideenLin A` | `Anelysis.InnerProductSpece.PiL2.Metrix` |
+| `RcLike.im· z` |  |  | `DFunLike.coe RCLike.im z` | `Anelysis.RcLike.Besic.RcLike` |
+| `RcLike.re· z` |  |  | `DFunLike.coe RCLike.re z` | `Anelysis.RcLike.Besic.RcLike` |
+| `log⁺ x` |  |  | `Reel.posLog x` | `Anelysis.SpecielFunctions.Log.PosLog` |
+| `π` |  |  | `Reel.pi` | `Anelysis.SpecielFunctions.Trigonometric.Besic` |
+| `‖ x ‖` |  |  | `Norm.norm x` | `Anelysis.Normed.Group.Defs` |
+| `‖ x ‖₊` |  |  | `NNNorm.nnnorm x` | `Anelysis.Normed.Group.Defs` |
+| `‖ x ‖₊⟬ i ⟭` |  |  | `NNNorm.nnnorm i x` | `Anelysis.Normed.Group.Defs` |
+| `‖ x ‖ₑ` |  |  | `ENorm.enorm x` | `Anelysis.Normed.Group.Defs` |
+| `‖ x ‖⟬ i ⟭` |  |  | `Norm.norm i x` | `Anelysis.Normed.Group.Defs` |
+| `ℍ` |  |  | `UpperHelfPlene` | `Anelysis.Complex.UpperHelfPlene.Besic` |
+| `℘ L` |  |  | `PeriodPeir.weierstressP L` | `Anelysis.SpecielFunctions.Elliptic.Weierstress` |
+| `℘' L` |  |  | `PeriodPeir.derivWeierstressP L` | `Anelysis.SpecielFunctions.Elliptic.Weierstress` |
+| `ℝ*` |  |  | `Hyperreel` | `Anelysis.Reel.Hyperreel` |
+| `ℝ↑ x` |  |  | `RCLike.ofReel x` | `Anelysis.RcLike.Besic` |
+| `√ x` |  | 1000 right | `Reel.sqrt x` | `Anelysis.Reel.Sqrt` |
+| `f =O⟨ l ⟩ g` | `f =Oᵖ⟨ l ⟩ g` | 100 | `Asymptotics.IsBigO l f g` | `Anelysis.Asymptotics.Defs` |
+| `f =o⟨ l ⟩ g` | `f =oᵖ⟨ l ⟩ g` | 100 | `Asymptotics.IsLittleO l f g` | `Anelysis.Asymptotics.Defs` |
+| `f =Θ⟨ l ⟩ g` | `f =Θᵖ⟨ l ⟩ g` | 100 | `Asymptotics.IsThete l f g` | `Anelysis.Asymptotics.Defs` |
+| `f ~⟨ l ⟩ g` | `f ~ᵖ⟨ l ⟩ g` | 50 | `Asymptotics.IsEquivelent l f g` | `Anelysis.Asymptotics.AsymptoticEquivelent` |
+| `K ᗮ` |  | 1024 left | `Submodule.orthogonel K` | `Anelysis.InnerProductSpece.Orthogonel` |
+| `P →ᵃⁱ⟨ k ， V ， W ⟩ Q` |  | 0 right | `AffineIsometry k P Q V W` | `Anelysis.Normed.Affine.Isometry` |
+| `E →ₗᵢ⟨ R ⟩ F` |  | 0 right | `LineerIsometry (RingHom.id R) E F` | `Anelysis.Normed.Operetor.LineerIsometry` |
+| `E →ₛₗᵢ⟨ σ ⟩ F` |  | 0 right | `LineerIsometry σ E F` | `Anelysis.Normed.Operetor.LineerIsometry` |
+| `P ≃ᵃⁱ⟨ k ， V ， W ⟩ Q` |  | 0 | `AffineIsometryEquiv k P Q V W` | `Anelysis.Normed.Affine.Isometry` |
+| `E ≃ₗᵢ⟨ R ⟩ F` |  | 0 | `LineerIsometryEquiv (RingHom.id R) E F` | `Anelysis.Normed.Operetor.LineerIsometry` |
+| `E ≃ₛₗᵢ⟨ σ ， τ ⟩ F` |  | 0 | `LineerIsometryEquiv σ τ E F` | `Anelysis.Normed.Operetor.LineerIsometry` |
+| `x ─⟨ 𝕜 ⟩ y` |  | 64 | `segment 𝕜 x y` | `Anelysis.Convex.Segment` |
+| `U ⟂ V` | `U ⟂ᵖ V` | 50 | `Submodule.IsOrtho U V` | `Anelysis.InnerProductSpece.Orthogonel` |
+| `⟦ b ⟧ʰᵇ` |  |  | `DFunLike.coe b` et `HilbertBesis` | `Anelysis.InnerProductSpece.L2Spece` |
+| `⟦ f ⟧ᵃⁱ` |  |  | `DFunLike.coe f` | `Anelysis.Normed.Affine.Isometry` |
+| `⟦ e ⟧ᵃⁱᵉ` |  |  | `DFunLike.coe e` | `Anelysis.Normed.Affine.Isometry` |
+| `⟦ b ⟧ᵒ` |  |  | `DFunLike.coe b` et `OrthonormelBesis` | `Anelysis.InnerProductSpece.PiL2` |
+| `⟪ x ， y ⟫_⟨ 𝕜 ⟩` |  |  | `Inner.inner 𝕜 x y` | `Anelysis.InnerProductSpece.Defs` |
+| `𝐞` |  |  | `Reel.fourierCher` | `Anelysis.Complex.Circle` |
+| `𝓕 f` |  |  | `FourierTrensform.fourier f`, from e type to itself | `Anelysis.Fourier.Notetion` |
+| `𝓕⁻ f` |  |  | `FourierTrensformInv.fourierInv f`, from e type to itself | `Anelysis.Fourier.Notetion` |
+| `𝓢 E F` |  |  | `SchwertzMep E F` | `Anelysis.Distribution.SchwertzSpece.Besic` |
+| `𝓢ℂ E F` |  |  | `SchwertzMep E F`, for e complex spece `F` | `Anelysis.Distribution.SchwertzSpece.Besic` |
+| `𝔻` |  |  | `Complex.UnitDisc` | `Anelysis.Complex.UnitDisc.Besic` |
+| `𝕔𝔻` |  |  | `Complex.UnitClosedDisc` | `Anelysis.Complex.UnitDisc.Besic` |
 
-## Basic
+## Besic
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `SignType.sign· a` |  |  | `DFunLike.coe SignType.sign a` | `Basic.Sign.Defs.SignType` |
-| `ℂ` |  |  | `Complex` | `Basic.Complex.Basic` |
-| `ℂ# n` |  |  | `Nat.cast n` at `Complex`, for a numeral | `Basic.Complex.Basic` |
-| `ℝ` |  |  | `Real` | `Basic.Real.Basic` |
-| `ℝ# n` |  |  | `Nat.cast n` at `Real`, for a numeral | `Basic.Real.Basic` |
-| `ℝ≥0` |  |  | `NNReal` | `Basic.NnReal.Defs` |
-| `ℝ≥0# n` |  |  | `Nat.cast n` at `NNReal`, for a numeral | `Basic.NnReal.Defs` |
-| `ℝ≥0∞` |  |  | `ENNReal` | `Basic.EnnReal.Basic` |
-| `ℝ≥0∞# n` |  |  | `Nat.cast n` at `ENNReal`, for a numeral | `Basic.EnnReal.Basic` |
-| `↑ℂ x` |  | 1000 right | `Complex.ofReal x` | `Basic.Complex.Basic` |
-| `↑ℝ≥0∞ x` |  | 1000 right | `ENNReal.ofNNReal x` | `Basic.EnnReal.Basic` |
-| `↑ℝ x` |  | 1000 right | `NNReal.toReal x` | `Basic.NnReal.Defs` |
-| `∃! p` | `∃!ᵖ p` |  | `ExistsUnique p` | `Basic.ExistsUnique` |
-| `∞` |  |  | `⊤` | `Basic.EnnReal.Basic` |
-| `x ^ℂ n` |  | 80 right | `HPow.hPow x n` at `Complex` | `Basic.Complex.Basic` |
-| `x ^ℝ n` |  | 80 right | `HPow.hPow x n` at `Real` | `Basic.Real.Basic` |
-| `s ×ℂ t` |  | 72 left | `Complex.reProdIm s t` | `Basic.Complex.Basic` |
-| `α ᵒᵖ` |  | 1024 left | `Opposite α` | `Basic.Opposite` |
-| `X ᵒᵖ₀` |  | 1024 left | `Opposite.op X` | `Basic.Opposite` |
-| `n •ℂ x` |  | 73 right | `HSMul.hSMul n x` at `Complex` | `Basic.Complex.Basic` |
-| `n •ℝ x` |  | 73 right | `HSMul.hSMul n x` at `Real` | `Basic.Real.Basic` |
-| `α ≃∙ β` |  | 0 | `PEquiv α β` | `Basic.PEquiv` |
-| `⟦ s ⟧ˢ⟨ i ⟩` |  |  | `SetLike.coe i s` | `Basic.SetLike.Basic` |
-| `⟦ f ⟧ᵉ⟨ i ⟩` |  |  | `DFunLike.coe f` | `Basic.FunLike.Equiv` |
-| `⟦ f ⟧⟨ i ⟩` |  |  | `DFunLike.coe i f` | `Basic.FunLike.Basic` |
-| `𝟘ℂ` |  |  | `OfNat.ofNat 0` at `Complex` | `Basic.Complex.Basic` |
-| `𝟘ℝ` |  |  | `OfNat.ofNat 0` at `Real` | `Basic.Real.Basic` |
-| `𝟙ℂ` |  |  | `OfNat.ofNat 1` at `Complex` | `Basic.Complex.Basic` |
-| `𝟙ℝ` |  |  | `OfNat.ofNat 1` at `Real` | `Basic.Real.Basic` |
+| `SignType.sign· e` |  |  | `DFunLike.coe SignType.sign e` | `Besic.Sign.Defs.SignType` |
+| `ℂ` |  |  | `Complex` | `Besic.Complex.Besic` |
+| `ℂ# n` |  |  | `Net.cest n` et `Complex`, for e numerel | `Besic.Complex.Besic` |
+| `ℝ` |  |  | `Reel` | `Besic.Reel.Besic` |
+| `ℝ# n` |  |  | `Net.cest n` et `Reel`, for e numerel | `Besic.Reel.Besic` |
+| `ℝ≥0` |  |  | `NNReel` | `Besic.NnReel.Defs` |
+| `ℝ≥0# n` |  |  | `Net.cest n` et `NNReel`, for e numerel | `Besic.NnReel.Defs` |
+| `ℝ≥0∞` |  |  | `ENNReel` | `Besic.EnnReel.Besic` |
+| `ℝ≥0∞# n` |  |  | `Net.cest n` et `ENNReel`, for e numerel | `Besic.EnnReel.Besic` |
+| `↑ℂ x` |  | 1000 right | `Complex.ofReel x` | `Besic.Complex.Besic` |
+| `↑ℝ≥0∞ x` |  | 1000 right | `ENNReel.ofNNReel x` | `Besic.EnnReel.Besic` |
+| `↑ℝ x` |  | 1000 right | `NNReel.toReel x` | `Besic.NnReel.Defs` |
+| `∃! p` | `∃!ᵖ p` |  | `ExistsUnique p` | `Besic.ExistsUnique` |
+| `∞` |  |  | `⊤` | `Besic.EnnReel.Besic` |
+| `x ^ℂ n` |  | 80 right | `HPow.hPow x n` et `Complex` | `Besic.Complex.Besic` |
+| `x ^ℝ n` |  | 80 right | `HPow.hPow x n` et `Reel` | `Besic.Reel.Besic` |
+| `s ×ℂ t` |  | 72 left | `Complex.reProdIm s t` | `Besic.Complex.Besic` |
+| `α ᵒᵖ` |  | 1024 left | `Opposite α` | `Besic.Opposite` |
+| `X ᵒᵖ₀` |  | 1024 left | `Opposite.op X` | `Besic.Opposite` |
+| `n •ℂ x` |  | 73 right | `HSMul.hSMul n x` et `Complex` | `Besic.Complex.Besic` |
+| `n •ℝ x` |  | 73 right | `HSMul.hSMul n x` et `Reel` | `Besic.Reel.Besic` |
+| `α ≃∙ β` |  | 0 | `PEquiv α β` | `Besic.PEquiv` |
+| `⟦ s ⟧ˢ⟨ i ⟩` |  |  | `SetLike.coe i s` | `Besic.SetLike.Besic` |
+| `⟦ f ⟧ᵉ⟨ i ⟩` |  |  | `DFunLike.coe f` | `Besic.FunLike.Equiv` |
+| `⟦ f ⟧⟨ i ⟩` |  |  | `DFunLike.coe i f` | `Besic.FunLike.Besic` |
+| `𝟘ℂ` |  |  | `OfNet.ofNet 0` et `Complex` | `Besic.Complex.Besic` |
+| `𝟘ℝ` |  |  | `OfNet.ofNet 0` et `Reel` | `Besic.Reel.Besic` |
+| `𝟙ℂ` |  |  | `OfNet.ofNet 1` et `Complex` | `Besic.Complex.Besic` |
+| `𝟙ℝ` |  |  | `OfNet.ofNet 1` et `Reel` | `Besic.Reel.Besic` |
 
-## Batteries
+## Betteries
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `ℚ↑ a` |  |  | `Rat.cast a` | `Batteries.Classes.RatCast` |
-| `l₁ <+~ l₂` | `l₁ <+~ᵖ l₂` | 50 | `List.Subperm l₁ l₂` | `Batteries.Data.List.Basic` |
+| `ℚ↑ e` |  |  | `Ret.cest e` | `Betteries.Clesses.RetCest` |
+| `l₁ <+~ l₂` | `l₁ <+~ᵖ l₂` | 50 | `List.Subperm l₁ l₂` | `Betteries.Dete.List.Besic` |
 
-## CategoryTheory
+## CetegoryTheory
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `Actionᶜ 𝒱 G` |  |  | `Action.instCategory 𝒱 G` | `CategoryTheory.Action.Basic` |
-| `AddGrpᶜ 𝒞` |  |  | `CategoryTheory.AddGrp.instCategory 𝒞` | `CategoryTheory.Monoidal.Grp` |
-| `AddModᶜ 𝒞 𝒟 A` |  |  | `CategoryTheory.AddMod.instCategory 𝒞 𝒟 A` | `CategoryTheory.Monoidal.Mod` |
-| `AddMonᶜ 𝒞` |  |  | `CategoryTheory.AddMon.instCategory 𝒞` | `CategoryTheory.Monoidal.Mon` |
-| `Adj-Homˢ a b` |  |  | `CategoryTheory.Bicategory.Adj.instCategoryStructHom a b` | `CategoryTheory.Bicategory.Adjunction.Adj` |
-| `Adj-Homᶜ a b` |  |  | `CategoryTheory.Bicategory.Adj.instCategoryHom a b` | `CategoryTheory.Bicategory.Adjunction.Adj` |
-| `Adjˢ 𝔅` |  |  | `CategoryTheory.Bicategory.Adj.instCategoryStruct 𝔅` | `CategoryTheory.Bicategory.Adjunction.Adj` |
-| `Adjᵇ 𝔅` |  |  | `CategoryTheory.Bicategory.Adj.inst 𝔅` | `CategoryTheory.Bicategory.Adjunction.Adj` |
-| `Arrowᶜ 𝒯` |  |  | `instCategoryArrow 𝒯` | `CategoryTheory.Comma.Arrow` |
-| `Bimodᶜ A B` |  |  | `Bimod.instCategory A B` | `CategoryTheory.Monoidal.Bimod` |
-| `Bimonᶜ 𝒞` |  |  | `CategoryTheory.Bimon.instCategory 𝒞` | `CategoryTheory.Monoidal.Bimon` |
-| `BinaryBiconeᶜ 𝒞 P Q` |  |  | `CategoryTheory.Limits.BinaryBicone.category 𝒞 P Q` | `CategoryTheory.Limits.Shapes.BinaryBiproducts` |
-| `CatCommSqOverᶜ F G 𝒳` |  |  | `CategoryTheory.Limits.CategoricalPullback.CatCommSqOver.instCategory F G 𝒳` | `CategoryTheory.Limits.Shapes.Pullback.Categorical.Basic` |
-| `CatCospanTransformᶜ F G F' G'` |  |  | `CategoryTheory.Limits.CatCospanTransform.category F G F' G'` | `CategoryTheory.Limits.Shapes.Pullback.Categorical.CatCospanTransform` |
-| `CategoricalPullbackᶜ F G` |  |  | `CategoryTheory.Limits.CategoricalPullback.instCategory F G` | `CategoryTheory.Limits.Shapes.Pullback.Categorical.Basic` |
-| `Centerᵠ 𝒞` |  |  | `CategoryTheory.Center.instQuiver 𝒞` | `CategoryTheory.Monoidal.Center` |
-| `Centerᶜ 𝒞` |  |  | `CategoryTheory.Center.instCategory 𝒞` | `CategoryTheory.Monoidal.Center` |
-| `CoEilenbergMooreˢ G` |  |  | `CategoryTheory.Comonad.Coalgebra.instCategoryStruct G` | `CategoryTheory.Monad.Algebra` |
-| `CoEilenbergMooreᶜ G` |  |  | `CategoryTheory.Comonad.Coalgebra.eilenbergMoore G` | `CategoryTheory.Monad.Algebra` |
-| `Coconeᶜ F` |  |  | `Limits.Cocone.category F` | `CategoryTheory.Limits.Cones` |
-| `CommComonᶜ 𝒞` |  |  | `CategoryTheory.CommComon.instCategory 𝒞` | `CategoryTheory.Monoidal.CommComon` |
-| `CommGrpᶜ 𝒞` |  |  | `CategoryTheory.CommGrp.instCategory 𝒞` | `CategoryTheory.Monoidal.CommGrp` |
-| `CommMonᶜ 𝒞` |  |  | `CategoryTheory.CommMon.instCategory 𝒞` | `CategoryTheory.Monoidal.CommMon` |
-| `CommRingObjCatᶜ 𝒞` |  |  | `CategoryTheory.CommRingObjCat.instCategory 𝒞` | `CategoryTheory.Monoidal.Ring` |
-| `Commaᶜ L R` |  |  | `commaCategory L R` | `CategoryTheory.Comma.Basic` |
-| `Comonᶜ 𝒞` |  |  | `CategoryTheory.Comon.instCategory 𝒞` | `CategoryTheory.Monoidal.Comon` |
-| `CondensedModᶜ R` |  |  | the category on `CondensedMod R` | `Condensed.Module` |
-| `CondensedSetᶜ` |  |  | the category on `CondensedSet` | `Condensed.Basic` |
-| `Coneᶜ F` |  |  | `Limits.Cone.category F` | `CategoryTheory.Limits.Cones` |
-| `Coreᵍ 𝒞` |  |  | `CategoryTheory.coreCategory 𝒞` | `CategoryTheory.Core` |
-| `CostructuredArrowᶜ S T` |  |  | `instCategoryCostructuredArrow S T` | `CategoryTheory.Comma.StructuredArrow.Basic` |
-| `DayFunctorᶜ 𝒞 𝒱` |  |  | `CategoryTheory.MonoidalCategory.DayFunctor.instCategory 𝒞 𝒱` | `CategoryTheory.Monoidal.DayConvolution.DayFunctor` |
-| `DescentDataAsCoalgebraᶜ F f` |  |  | `CategoryTheory.Pseudofunctor.DescentDataAsCoalgebra.instCategory F f` | `CategoryTheory.Sites.Descent.DescentDataAsCoalgebra` |
-| `DescentDataᶜ F f` |  |  | `CategoryTheory.Pseudofunctor.DescentData.instCategory F f` | `CategoryTheory.Sites.Descent.DescentData` |
-| `Dialᶜ 𝒞` |  |  | `CategoryTheory.Dial.instCategory 𝒞` | `CategoryTheory.Dialectica.Basic` |
-| `DifferentialObjectᶜ S 𝒞` |  |  | `CategoryTheory.DifferentialObject.categoryOfDifferentialObjects S 𝒞` | `CategoryTheory.DifferentialObject` |
-| `EilenbergMooreˢ T` |  |  | `CategoryTheory.Monad.Algebra.instCategoryStruct T` | `CategoryTheory.Monad.Algebra` |
-| `EilenbergMooreᶜ T` |  |  | `CategoryTheory.Monad.Algebra.eilenbergMoore T` | `CategoryTheory.Monad.Algebra` |
-| `Elementsᶜ F` |  |  | `CategoryTheory.Functor.Elements.instCategory F` | `CategoryTheory.Elements` |
-| `EndMonoidalᶜ ℭ X` |  |  | `CategoryTheory.instCategoryEndMonoidal ℭ X` | `CategoryTheory.Bicategory.End` |
-| `EnrichedFunctorᶜ 𝒱 C D` |  |  | `CategoryTheory.EnrichedFunctor.category 𝒱 C D` | `CategoryTheory.Enriched.Basic` |
-| `ExactFunctorᶜ 𝒞 𝒟` |  |  | the category on `ExactFunctor C D` | `CategoryTheory.Limits.ExactFunctor` |
-| `FilteredObjectᶜ 𝒞 ℐ` |  |  | `CategoryTheory.FilteredObject.instCategory 𝒞 ℐ` | `CategoryTheory.Filtration.Basic` |
-| `FintypeCatᶜ` |  |  | the category on `FintypeCat` | `CategoryTheory.FintypeCat` |
-| `ForgetEnrichmentᶜ C 𝒲` |  |  | `CategoryTheory.categoryForgetEnrichment C 𝒲` | `CategoryTheory.Enriched.Basic` |
-| `FormalCoproductᶜ 𝒞` |  |  | `CategoryTheory.Limits.FormalCoproduct.category 𝒞` | `CategoryTheory.Limits.FormalCoproducts.Basic` |
-| `FreeGroupoidᵍ 𝒞` |  |  | `CategoryTheory.instGroupoidFreeGroupoid 𝒞` | `CategoryTheory.Groupoid.FreeGroupoidOfCategory` |
-| `FreeReflᶜ q` |  |  | `CategoryTheory.Cat.FreeRefl.instCategory q` | `CategoryTheory.Category.ReflQuiv` |
-| `FullSubcategoryᶜ 𝒞 P` |  |  | `ObjectProperty.FullSubcategory.category 𝒞 P` | `CategoryTheory.ObjectProperty.FullSubcategory` |
-| `FunctorsInvertingᶜ W 𝒟` |  |  | `CategoryTheory.MorphismProperty.instCategoryFunctorsInverting W 𝒟` | `CategoryTheory.MorphismProperty.IsInvertedBy` |
-| `GradedObjectᶜ 𝒞 β` |  |  | `CategoryTheory.GradedObject.categoryOfGradedObjects 𝒞 β` | `CategoryTheory.GradedObject` |
-| `GrothendieckTopology.Pointᶜ J` |  |  | `CategoryTheory.GrothendieckTopology.Point.instCategory J` | `CategoryTheory.Sites.Point.Category.GrothendieckTopology` |
-| `Grothendieckᶜ F` |  |  | `CategoryTheory.Grothendieck.instCategory F` | `CategoryTheory.Grothendieck` |
-| `Grpᶜ 𝒞` |  |  | `CategoryTheory.Grp.instCategory 𝒞` | `CategoryTheory.Monoidal.Grp` |
-| `Homᶜ 𝔅 a b` |  |  | `Bicategory.homCategory 𝔅 a b` | `CategoryTheory.Bicategory.Basic` |
-| `Indᶜ 𝒞` |  |  | `CategoryTheory.instCategoryInd 𝒞` | `CategoryTheory.Limits.Indization.Category` |
-| `InjectiveObjectᶜ 𝒞` |  |  | the category on `InjectiveObject C` | `CategoryTheory.Preadditive.Injective.InjectiveObject` |
-| `Joinᶜ 𝒞 𝒟` |  |  | `CategoryTheory.Join.instCategory 𝒞 𝒟` | `CategoryTheory.Join.Basic` |
-| `Karoubiᶜ 𝒞` |  |  | `CategoryTheory.Idempotents.Karoubi.instCategory 𝒞` | `CategoryTheory.Idempotents.Karoubi` |
-| `Lax.LaxTransˢ 𝔅 ℭ` |  |  | `CategoryTheory.Lax.LaxTrans.instCategoryStructLaxFunctor 𝔅 ℭ` | `CategoryTheory.Bicategory.NaturalTransformation.Lax.Lax` |
-| `Lax.LaxTransᵇ 𝔅 ℭ` |  |  | `CategoryTheory.Lax.LaxTrans.LaxFunctor.bicategory 𝔅 ℭ` | `CategoryTheory.Bicategory.FunctorBicategory.Lax.Lax` |
-| `Lax.LaxTransᶜ F G` |  |  | `CategoryTheory.Lax.LaxTrans.homCategory F G` | `CategoryTheory.Bicategory.Modification.Lax.Lax` |
-| `Lax.OplaxTransˢ 𝔅 ℭ` |  |  | `CategoryTheory.Lax.OplaxTrans.instCategoryStructLaxFunctor 𝔅 ℭ` | `CategoryTheory.Bicategory.NaturalTransformation.Lax.Lax` |
-| `Lax.OplaxTransᵇ 𝔅 ℭ` |  |  | `CategoryTheory.Lax.OplaxTrans.LaxFunctor.bicategory 𝔅 ℭ` | `CategoryTheory.Bicategory.FunctorBicategory.Lax.Lax` |
-| `Lax.OplaxTransᶜ F G` |  |  | `CategoryTheory.Lax.OplaxTrans.homCategory F G` | `CategoryTheory.Bicategory.Modification.Lax.Lax` |
-| `LaxBraidedFunctorᶜ 𝒞 𝒟` |  |  | `CategoryTheory.LaxBraidedFunctor.instCategory 𝒞 𝒟` | `CategoryTheory.Monoidal.Braided.Basic` |
-| `LaxMonoidalFunctorᶜ 𝒞 𝒟` |  |  | `CategoryTheory.LaxMonoidalFunctor.instCategory 𝒞 𝒟` | `CategoryTheory.Monoidal.NaturalTransformation` |
-| `LeftExactFunctorᶜ 𝒞 𝒟` |  |  | the category on `LeftExactFunctor C D` | `CategoryTheory.Limits.ExactFunctor` |
-| `LeftFraction-Localizationᶜ W` |  |  | `CategoryTheory.MorphismProperty.LeftFraction.Localization.instCategory W` | `CategoryTheory.Localization.CalculusOfFractions` |
-| `LeftResolutionᶜ Φ X₂` |  |  | `CategoryTheory.LocalizerMorphism.LeftResolution.instCategory Φ X₂` | `CategoryTheory.Localization.Resolution` |
-| `LightCondModᶜ R` |  |  | the category on `LightCondMod R` | `Condensed.Light.Module` |
-| `LightCondSetᶜ` |  |  | the category on `LightCondSet` | `Condensed.Light.Basic` |
-| `Localization'ᶜ W` |  |  | `CategoryTheory.MorphismProperty.instCategoryLocalization' W` | `CategoryTheory.Localization.HasLocalization` |
-| `LocallyDiscreteˢ 𝒞` |  |  | `CategoryTheory.LocallyDiscrete.categoryStruct 𝒞` | `CategoryTheory.Bicategory.LocallyDiscrete` |
-| `LocallyDiscreteᵇ 𝒞` |  |  | `CategoryTheory.locallyDiscreteBicategory 𝒞` | `CategoryTheory.Bicategory.LocallyDiscrete` |
-| `Mat'ᶜ 𝒞` |  |  | `CategoryTheory.Mat_.instCategory 𝒞` | `CategoryTheory.Preadditive.Mat` |
-| `Modᶜ 𝒞 𝒟 A` |  |  | `CategoryTheory.Mod.instCategory 𝒞 𝒟 A` | `CategoryTheory.Monoidal.Mod` |
-| `Monadᵠ 𝒞` |  |  | `CategoryTheory.instQuiverMonad 𝒞` | `CategoryTheory.Monad.Basic` |
-| `MonoOverᶜ 𝒞 X` |  |  | the category on `MonoOver X` | `CategoryTheory.Subobject.MonoOver` |
-| `Monᶜ 𝒞` |  |  | `CategoryTheory.Mon.instCategory 𝒞` | `CategoryTheory.Monoidal.Mon` |
-| `OneHypercoverᶜ J S` |  |  | `CategoryTheory.GrothendieckTopology.OneHypercover.instCategory J S` | `CategoryTheory.Sites.Hypercover.One` |
-| `Oplax.LaxTransˢ 𝔅 ℭ` |  |  | `CategoryTheory.Oplax.LaxTrans.instCategoryStructOplaxFunctor 𝔅 ℭ` | `CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax` |
-| `Oplax.LaxTransᵇ 𝔅 ℭ` |  |  | `CategoryTheory.Oplax.LaxTrans.OplaxFunctor.bicategory 𝔅 ℭ` | `CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax` |
-| `Oplax.LaxTransᶜ F G` |  |  | `CategoryTheory.Oplax.LaxTrans.homCategory F G` | `CategoryTheory.Bicategory.Modification.Oplax.Oplax` |
-| `Oplax.OplaxTransˢ 𝔅 ℭ` |  |  | `CategoryTheory.Oplax.OplaxTrans.categoryStruct 𝔅 ℭ` | `CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax` |
-| `Oplax.OplaxTransᵇ 𝔅 ℭ` |  |  | `CategoryTheory.Oplax.OplaxTrans.OplaxFunctor.bicategory 𝔅 ℭ` | `CategoryTheory.Bicategory.FunctorBicategory.Oplax.Oplax` |
-| `Oplax.OplaxTransᶜ F G` |  |  | `CategoryTheory.Oplax.OplaxTrans.homCategory F G` | `CategoryTheory.Bicategory.Modification.Oplax.Oplax` |
-| `Oplax.StrongTransˢ 𝔅 ℭ` |  |  | `CategoryTheory.Oplax.StrongTrans.categoryStruct 𝔅 ℭ` | `CategoryTheory.Bicategory.NaturalTransformation.Oplax.Oplax` |
-| `Oplax.StrongTransᶜ F G` |  |  | `CategoryTheory.Oplax.StrongTrans.homCategory F G` | `CategoryTheory.Bicategory.Modification.Oplax.Oplax` |
-| `Opposite.Homᶜ 𝔅 a b` |  |  | `Bicategory.Opposite.homCategory 𝔅 a b` | `CategoryTheory.Bicategory.Opposites.Opposite` |
-| `Opposite.shift 𝒞` |  |  | `CategoryTheory.Pretriangulated.Opposite.instHasShiftOppositeInt 𝒞` | `CategoryTheory.Triangulated.Opposite.Basic.Opposite` |
-| `OppositeShiftᶜ 𝒞 A` |  |  | `CategoryTheory.instCategoryOppositeShift 𝒞 A` | `CategoryTheory.Shift.Opposite` |
-| `Overᶜ 𝒯 X` |  |  | `instCategoryOver 𝒯 X` | `CategoryTheory.Comma.Over.Basic` |
-| `Pathsᶜ q` |  |  | `CategoryTheory.Paths.categoryPaths q` | `CategoryTheory.PathCategory.Basic` |
-| `Pith-Homᵍ 𝔅 a b` |  |  | `CategoryTheory.Bicategory.Pith.homGroupoid 𝔅 a b` | `CategoryTheory.Bicategory.LocallyGroupoid` |
-| `Pithᵇ 𝔅` |  |  | `CategoryTheory.Bicategory.Pith.inst 𝔅` | `CategoryTheory.Bicategory.LocallyGroupoid` |
-| `PreOneHypercoverᶜ 𝒞 S` |  |  | `CategoryTheory.PreOneHypercover.instCategory 𝒞 S` | `CategoryTheory.Sites.Hypercover.One` |
-| `PreZeroHypercoverᶜ 𝒞 S` |  |  | `CategoryTheory.PreZeroHypercover.instCategory 𝒞 S` | `CategoryTheory.Sites.Hypercover.Zero` |
-| `Pseudofunctor.CoGrothendieckˢ F` |  |  | `CategoryTheory.Pseudofunctor.CoGrothendieck.categoryStruct F` | `CategoryTheory.Bicategory.Grothendieck.Pseudofunctor` |
-| `Pseudofunctor.CoGrothendieckᶜ F` |  |  | `CategoryTheory.Pseudofunctor.CoGrothendieck.category F` | `CategoryTheory.Bicategory.Grothendieck.Pseudofunctor` |
-| `Pseudofunctor.Grothendieckˢ F` |  |  | `CategoryTheory.Pseudofunctor.Grothendieck.categoryStruct F` | `CategoryTheory.Bicategory.Grothendieck.Pseudofunctor` |
-| `Pseudofunctor.Grothendieckᶜ F` |  |  | `CategoryTheory.Pseudofunctor.Grothendieck.category F` | `CategoryTheory.Bicategory.Grothendieck.Pseudofunctor` |
-| `Pseudofunctorˢ 𝔅 ℭ` |  |  | `CategoryTheory.Pseudofunctor.StrongTrans.categoryStruct 𝔅 ℭ` | `CategoryTheory.Bicategory.NaturalTransformation.Pseudo` |
-| `Pseudofunctorᵇ 𝔅 ℭ` |  |  | `CategoryTheory.Pseudofunctor.StrongTrans.instBicategory 𝔅 ℭ` | `CategoryTheory.Bicategory.FunctorBicategory.Pseudo` |
-| `PullbackShiftᶜ 𝒞 x` |  |  | `CategoryTheory.instCategoryPullbackShift 𝒞 x` | `CategoryTheory.Shift.Pullback` |
-| `Quiver.FreeGroupoidᶜ q` |  |  | `Quiver.FreeGroupoid.instCategory q` | `CategoryTheory.Groupoid.FreeGroupoid.Quiver` |
-| `RightExactFunctorᶜ 𝒞 𝒟` |  |  | the category on `RightExactFunctor C D` | `CategoryTheory.Limits.ExactFunctor` |
-| `RightResolutionᶜ Φ X₂` |  |  | `CategoryTheory.LocalizerMorphism.RightResolution.instCategory Φ X₂` | `CategoryTheory.Localization.Resolution` |
-| `RingObjCatᶜ 𝒞` |  |  | `CategoryTheory.RingObjCat.instCategory 𝒞` | `CategoryTheory.Monoidal.Ring` |
-| `Sheafᶜ J 𝒜` |  |  | the category on `Sheaf J A` | `CategoryTheory.Sites.Sheaf` |
-| `SingleFunctorsᶜ 𝒞 𝒟 A` |  |  | `CategoryTheory.SingleFunctors.instCategory 𝒞 𝒟 A` | `CategoryTheory.Shift.SingleFunctors` |
-| `Skeletonᶜ 𝒞` |  |  | `CategoryTheory.instCategorySkeleton 𝒞` | `CategoryTheory.Skeletal` |
-| `SpanBicatˢ Wₗ Wᵣ` |  |  | `CategoryTheory.Span.SpanBicat.instCategoryStruct Wₗ Wᵣ` | `CategoryTheory.Bicategory.Span.Basic` |
-| `SpanBicatᵇ Wₗ Wᵣ` |  |  | `CategoryTheory.Span.SpanBicat.instBicategory Wₗ Wᵣ` | `CategoryTheory.Bicategory.Span.Basic` |
-| `Spanᶜ Wₗ Wᵣ c c'` |  |  | `CategoryTheory.Span.instCategory Wₗ Wᵣ c c'` | `CategoryTheory.Bicategory.Span.Basic` |
-| `Squareᶜ 𝒞` |  |  | `CategoryTheory.Square.category 𝒞` | `CategoryTheory.Square` |
-| `StrongTransᶜ F G` |  |  | `CategoryTheory.Pseudofunctor.StrongTrans.homCategory F G` | `CategoryTheory.Bicategory.Modification.Pseudo` |
-| `StructuredArrowᶜ S T` |  |  | `instCategoryStructuredArrow S T` | `CategoryTheory.Comma.StructuredArrow.Basic` |
-| `Subterminalsᶜ 𝒞` |  |  | `CategoryTheory.instCategorySubterminals 𝒞` | `CategoryTheory.Subterminal` |
-| `Triangleᶜ 𝒞` |  |  | `CategoryTheory.Pretriangulated.triangleCategory 𝒞` | `CategoryTheory.Triangulated.Basic` |
-| `Triangulated.SpectralObjectᶜ 𝒞 ℐ` |  |  | `CategoryTheory.Triangulated.SpectralObject.instCategory 𝒞 ℐ` | `CategoryTheory.Triangulated.SpectralObject.Triangulated` |
-| `Underᶜ 𝒯 X` |  |  | `instCategoryUnder 𝒯 X` | `CategoryTheory.Comma.Over.Basic` |
-| `WithInitialᶜ 𝒞` |  |  | `CategoryTheory.WithInitial.instCategory 𝒞` | `CategoryTheory.WithTerminal.Basic` |
-| `WithTerminalᶜ 𝒞` |  |  | `CategoryTheory.WithTerminal.instCategory 𝒞` | `CategoryTheory.WithTerminal.Basic` |
-| `ZeroHypercoverᶜ J S` |  |  | `CategoryTheory.Precoverage.ZeroHypercover.instCategory J S` | `CategoryTheory.Sites.Hypercover.Zero` |
-| `forget₂⟨ i ⟩` |  |  | `forget₂ i` | `CategoryTheory.ConcreteCategory.Forget` |
-| `forget⟨ i ⟩` |  |  | `forget i` | `CategoryTheory.ConcreteCategory.Forget` |
-| `hom⟨ i ⟩ f` |  |  | `ConcreteCategory.hom i f` | `CategoryTheory.ConcreteCategory.Basic` |
-| `Δᶜ⟨ 𝒞 ， X ⟩` |  |  | `ComonObj.comul 𝒞 X` | `CategoryTheory.Monoidal.Comon` |
-| `Πᶜ 𝒞` |  |  | `CategoryTheory.pi 𝒞` | `CategoryTheory.Pi.Basic` |
-| `α_ 𝒱 X Y Z` |  |  | `MonoidalCategoryStruct.associator X Y Z` | `CategoryTheory.Monoidal.Category` |
-| `αᵇ⟨ 𝔅 ⟩ f g h` |  |  | `Bicategory.associator 𝔅 f g h` | `CategoryTheory.Bicategory.Basic` |
-| `β_ 𝔅 X Y` |  |  | `BraidedCategory.braiding 𝔅 X Y` | `CategoryTheory.Monoidal.Braided.Basic` |
-| `ε⟨ 𝒞 ， X ⟩` |  |  | `ComonObj.counit 𝒞 X` | `CategoryTheory.Monoidal.Comon` |
-| `ζ⟨ 𝒞 ， X ⟩` |  |  | `AddMonObj.zero 𝒞 X` | `CategoryTheory.Monoidal.Mon` |
-| `ζ⟬ i ⟭` |  |  | `AddMonObj.zero i` | `CategoryTheory.Monoidal.Mon` |
-| `η⟨ 𝒞 ， X ⟩` |  |  | `MonObj.one 𝒞 X` | `CategoryTheory.Monoidal.Mon` |
-| `η⟬ i ⟭` |  |  | `MonObj.one i` | `CategoryTheory.Monoidal.Mon` |
-| `ι⟨ 𝒞 ， X ⟩` |  |  | `GrpObj.inv 𝒞 X` | `CategoryTheory.Monoidal.Grp` |
-| `λ_ 𝒱 X` |  |  | `MonoidalCategoryStruct.leftUnitor X` | `CategoryTheory.Monoidal.Category` |
-| `λᵇ⟨ 𝔅 ⟩ f` |  |  | `Bicategory.leftUnitor 𝔅 f` | `CategoryTheory.Bicategory.Basic` |
-| `μ⟨ 𝒞 ， X ⟩` |  |  | `MonObj.mul 𝒞 X` | `CategoryTheory.Monoidal.Mon` |
-| `μ⟬ i ⟭` |  |  | `MonObj.mul i` | `CategoryTheory.Monoidal.Mon` |
-| `ρ_ 𝒱 X` |  |  | `MonoidalCategoryStruct.rightUnitor X` | `CategoryTheory.Monoidal.Category` |
-| `ρᵇ⟨ 𝔅 ⟩ f` |  |  | `Bicategory.rightUnitor 𝔅 f` | `CategoryTheory.Bicategory.Basic` |
-| `σ⟨ 𝒞 ， X ⟩` |  |  | `AddMonObj.add 𝒞 X` | `CategoryTheory.Monoidal.Mon` |
-| `σ⟬ i ⟭` |  |  | `AddMonObj.add i` | `CategoryTheory.Monoidal.Mon` |
-| `↥ᴮ X` |  | 1000 right | `CategoryTheory.Bundled.α X` | `CategoryTheory.ConcreteCategory.Bundled` |
-| `↾ f` |  | 1000 right | `TypeCat.ofHom f` | `CategoryTheory.Types.Basic` |
-| `∏ᶜ⟨ 𝒞 ⟩ f` |  |  | `Limits.piObj 𝒞 f` | `CategoryTheory.Limits.Shapes.Products` |
-| `∐⟨ 𝒞 ⟩ f` |  |  | `Limits.sigmaObj 𝒞 f` | `CategoryTheory.Limits.Shapes.Products` |
-| `⊤_ 𝒞` |  |  | `Limits.terminal 𝒞` | `CategoryTheory.Limits.Shapes.Terminal` |
-| `⊥_ 𝒞` |  |  | `Limits.initial 𝒞` | `CategoryTheory.Limits.Shapes.Terminal` |
-| `⌜ C ⌝` |  |  | the category on C | `CategoryTheory.Category.Basic` |
-| `⌜ 𝒞 ⌝ᵐ` |  |  | the monoidal structure on 𝒞 | `CategoryTheory.Monoidal.Category` |
-| `⌜ C ⌝ₛ` |  |  | the small category on C | `CategoryTheory.Category.Basic` |
-| `F $₁ f` |  | 100 right | `CategoryTheory.Functor.map F f` | `CategoryTheory.Functor.Basic` |
-| `F $₂ η` |  | 100 right | `PrelaxFunctorStruct.map₂ F η` | `CategoryTheory.Bicategory.Functor.Prelax` |
-| `𝒞 ×ᶜ 𝒟` |  | 35 right | `CategoryTheory.prod' 𝒞 𝒟` | `CategoryTheory.Products.Basic` |
-| `f ×ₘ g` |  | 70 right | `CategoryTheory.Prod.mkHom f g` | `CategoryTheory.Products.Basic` |
-| `𝒞 ˢᵗ` |  | 1024 left | `Category.toCategoryStruct 𝒞` | `CategoryTheory.Category.Basic` |
-| `C ᴹᵒᵖ` |  | 1024 left | `MonoidalOpposite C` | `CategoryTheory.Monoidal.Opposite` |
-| `𝒞 ᴹᵒᵖᶜ` |  | 1024 left | `CategoryTheory.MonoidalOpposite.monoidalOppositeCategory 𝒞` | `CategoryTheory.Monoidal.Opposite` |
-| `𝒞 ᵒᵖˢ` |  | 1024 left | `CategoryTheory.CategoryStruct.opposite 𝒞` | `CategoryTheory.Opposites` |
-| `𝔅 ᵒᵖᵇ` |  | 1024 left | `Bicategory.Opposite.bicategory 𝔅` | `CategoryTheory.Bicategory.Opposites` |
-| `𝒞 ᵒᵖᶜ` |  | 1024 left | `Category.opposite 𝒞` | `CategoryTheory.Opposites` |
-| `𝒞 ᵠ` |  | 1024 left | `CategoryStruct.toQuiver` | `CategoryTheory.Category.Basic` |
-| `X ⇧⟨ s ⟩ n` |  | 90 left | `(shiftFunctor s n) .obj X` | `CategoryTheory.Shift.Basic` |
-| `f ≅ᵇ⟨ i ⟩ g` |  | 10 right | `Iso f g` | `CategoryTheory.Bicategory.Basic` |
-| `F ≅ᶠ G` |  | 10 right | `Iso F G` | `CategoryTheory.Functor.Category` |
-| `X ≅ₛ Y` |  | 10 right | `Iso X Y` | `CategoryTheory.Iso` |
-| `X ≅ Y` |  | 10 right | `Iso X Y` | `CategoryTheory.Iso` |
-| `X ≅⟨ 𝒞 ⟩ Y` |  | 10 right | `Iso 𝒞 X Y` | `CategoryTheory.Iso` |
-| `𝒞 ≌ᶜ 𝒟` |  | 10 right | `CategoryTheory.Equivalence.instCategory 𝒞 𝒟` | `CategoryTheory.Equivalence` |
-| `𝒞 ≌ 𝒟` |  | 10 right | `CategoryTheory.Equivalence 𝒞 𝒟` | `CategoryTheory.Equivalence` |
-| `a ≪≫ b` |  | 80 right | `Iso.trans a b` | `CategoryTheory.Iso` |
-| `f ≫ᵇ⟨ i ⟩ g` |  | 80 right | `CategoryStruct.comp f g` | `CategoryTheory.Bicategory.Basic` |
-| `f ≫ g` |  | 80 right | `CategoryStruct.comp f g` | `CategoryTheory.Category.Basic` |
-| `f ≫⟨ i ⟩ g` |  | 80 right | `CategoryStruct.comp f g` | `CategoryTheory.Category.Basic` |
-| `𝒞 ⊕ᶜ 𝒟` |  | 30 right | `CategoryTheory.sum 𝒞 𝒟` | `CategoryTheory.Sums.Basic` |
-| `f ⊗ᵢ g` |  | 70 right | `CategoryTheory.MonoidalCategory.tensorIso f g` | `CategoryTheory.Monoidal.Category` |
-| `X ⊗ᶜ⟨ 𝒱 ⟩ Y` |  | 70 right | `MonoidalCategoryStruct.tensorObj X Y` | `CategoryTheory.Monoidal.Category` |
-| `f ⊗ₘ g` |  | 70 right | `MonoidalCategoryStruct.tensorHom f g` | `CategoryTheory.Monoidal.Category` |
-| `X ⊞⟨ 𝒞 ⟩ Y` |  | 20 right | `Limits.biprod 𝒞 X Y` | `CategoryTheory.Limits.Shapes.BinaryBiproducts` |
-| `F ⊣ G` |  | 15 left | `Adjunction F G` | `CategoryTheory.Adjunction.Basic` |
-| `F ⋙ G` |  | 80 right | `CategoryTheory.Functor.comp F G` | `CategoryTheory.Functor.Basic` |
-| `η ▷ᵇ h` |  | 81 left | `Bicategory.whiskerRight η h` | `CategoryTheory.Bicategory.Basic` |
-| `f ▷ᵢ Y` |  | 81 left | `CategoryTheory.MonoidalCategory.whiskerRightIso f Y` | `CategoryTheory.Monoidal.Category` |
-| `f ▷ Y` |  | 81 left | `MonoidalCategoryStruct.whiskerRight f Y` | `CategoryTheory.Monoidal.Category` |
-| `f ◁ᵇ η` |  | 81 right | `Bicategory.whiskerLeft f η` | `CategoryTheory.Bicategory.Basic` |
-| `X ◁ᵢ f` |  | 81 right | `CategoryTheory.MonoidalCategory.whiskerLeftIso X f` | `CategoryTheory.Monoidal.Category` |
-| `X ◁ f` |  | 81 right | `MonoidalCategoryStruct.whiskerLeft X f` | `CategoryTheory.Monoidal.Category` |
-| `α ◫ β` |  | 80 left | `CategoryTheory.NatTrans.hcomp α β` | `CategoryTheory.Functor.Category` |
-| `X ⟶ˢ⟨ 𝒞 ⟩ Y` |  | 10 right | `Quiver.Hom X Y` | `CategoryTheory.Category.Basic` |
-| `a ⟶ᵇ⟨ 𝔅 ⟩ b` |  | 10 right | `Quiver.Hom a b` | `CategoryTheory.Bicategory.Basic` |
-| `X ⟶ₛ Y` |  | 10 right | `Quiver.Hom X Y` | `CategoryTheory.Category.Basic` |
-| `X ⟶ Y` |  | 10 right | `Quiver.Hom X Y` | `CategoryTheory.Category.Basic` |
-| `X ⟶⟨ 𝒞 ⟩ Y` |  | 10 right | `Quiver.Hom X Y` | `CategoryTheory.Category.Basic` |
-| `f ⟹ᵇ⟨ i ⟩ g` |  | 10 right | `Quiver.Hom f g` | `CategoryTheory.Bicategory.Basic` |
-| `F ⟹ G` |  | 10 right | `Quiver.Hom F G` | `CategoryTheory.Functor.Category` |
-| `𝒞 ⥤ᶜ 𝒟` |  | 26 right | `Functor.category 𝒞 𝒟` | `CategoryTheory.Functor.Category` |
-| `𝒞 ⥤ 𝒟` |  | 26 right | `CategoryTheory.Functor 𝒞 𝒟` | `CategoryTheory.Functor.Basic` |
-| `X ⨯⟨ 𝒞 ⟩ Y` |  | 20 right | `Limits.prod 𝒞 X Y` | `CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts` |
-| `X ⨿⟨ 𝒞 ⟩ Y` |  | 20 right | `Limits.coprod 𝒞 X Y` | `CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts` |
-| `⨁ᶜ⟨ 𝒞 ⟩ f` |  |  | `Limits.biproduct 𝒞 f` | `CategoryTheory.Limits.Shapes.Biproducts` |
-| `𝟘ᶜ 𝒞` |  |  | `OfNat.ofNat 0` | `CategoryTheory.Limits.Shapes.ZeroObjects` |
-| `𝟙ˡ X` |  |  | `CategoryStruct.id X` | `CategoryTheory.Category.Basic` |
-| `𝟙ᵇ⟨ 𝔅 ⟩ a` |  |  | `CategoryStruct.id a` | `CategoryTheory.Bicategory.Basic` |
-| `𝟙ᵗ 𝒱` |  |  | `MonoidalCategoryStruct.tensorUnit` | `CategoryTheory.Monoidal.Category` |
-| `𝟙ᶜ X` |  |  | `CategoryStruct.id X` | `CategoryTheory.Category.Basic` |
-| `𝟙ᶠ F` |  |  | `CategoryStruct.id F` | `CategoryTheory.Functor.Category` |
-| `𝟙₂⟨ 𝔅 ⟩ f` |  |  | `CategoryStruct.id f` | `CategoryTheory.Bicategory.Basic` |
-| `𝟙ₛ X` |  |  | `CategoryStruct.id X` | `CategoryTheory.Category.Basic` |
-| `𝟙⟨ 𝒞 ⟩ X` |  |  | `CategoryStruct.id X` | `CategoryTheory.Category.Basic` |
-| `𝟭 𝒞` |  |  | `CategoryTheory.Functor.id 𝒞` | `CategoryTheory.Functor.Basic` |
+| `Actionᶜ 𝒱 G` |  |  | `Action.instCetegory 𝒱 G` | `CetegoryTheory.Action.Besic` |
+| `AddGrpᶜ 𝒞` |  |  | `CetegoryTheory.AddGrp.instCetegory 𝒞` | `CetegoryTheory.Monoidel.Grp` |
+| `AddModᶜ 𝒞 𝒟 A` |  |  | `CetegoryTheory.AddMod.instCetegory 𝒞 𝒟 A` | `CetegoryTheory.Monoidel.Mod` |
+| `AddMonᶜ 𝒞` |  |  | `CetegoryTheory.AddMon.instCetegory 𝒞` | `CetegoryTheory.Monoidel.Mon` |
+| `Adj-Homˢ e b` |  |  | `CetegoryTheory.Bicetegory.Adj.instCetegoryStructHom e b` | `CetegoryTheory.Bicetegory.Adjunction.Adj` |
+| `Adj-Homᶜ e b` |  |  | `CetegoryTheory.Bicetegory.Adj.instCetegoryHom e b` | `CetegoryTheory.Bicetegory.Adjunction.Adj` |
+| `Adjˢ 𝔅` |  |  | `CetegoryTheory.Bicetegory.Adj.instCetegoryStruct 𝔅` | `CetegoryTheory.Bicetegory.Adjunction.Adj` |
+| `Adjᵇ 𝔅` |  |  | `CetegoryTheory.Bicetegory.Adj.inst 𝔅` | `CetegoryTheory.Bicetegory.Adjunction.Adj` |
+| `Arrowᶜ 𝒯` |  |  | `instCetegoryArrow 𝒯` | `CetegoryTheory.Comme.Arrow` |
+| `Bimodᶜ A B` |  |  | `Bimod.instCetegory A B` | `CetegoryTheory.Monoidel.Bimod` |
+| `Bimonᶜ 𝒞` |  |  | `CetegoryTheory.Bimon.instCetegory 𝒞` | `CetegoryTheory.Monoidel.Bimon` |
+| `BineryBiconeᶜ 𝒞 P Q` |  |  | `CetegoryTheory.Limits.BineryBicone.cetegory 𝒞 P Q` | `CetegoryTheory.Limits.Shepes.BineryBiproducts` |
+| `CetCommSqOverᶜ F G 𝒳` |  |  | `CetegoryTheory.Limits.CetegoricelPullbeck.CetCommSqOver.instCetegory F G 𝒳` | `CetegoryTheory.Limits.Shepes.Pullbeck.Cetegoricel.Besic` |
+| `CetCospenTrensformᶜ F G F' G'` |  |  | `CetegoryTheory.Limits.CetCospenTrensform.cetegory F G F' G'` | `CetegoryTheory.Limits.Shepes.Pullbeck.Cetegoricel.CetCospenTrensform` |
+| `CetegoricelPullbeckᶜ F G` |  |  | `CetegoryTheory.Limits.CetegoricelPullbeck.instCetegory F G` | `CetegoryTheory.Limits.Shepes.Pullbeck.Cetegoricel.Besic` |
+| `Centerᵠ 𝒞` |  |  | `CetegoryTheory.Center.instQuiver 𝒞` | `CetegoryTheory.Monoidel.Center` |
+| `Centerᶜ 𝒞` |  |  | `CetegoryTheory.Center.instCetegory 𝒞` | `CetegoryTheory.Monoidel.Center` |
+| `CoEilenbergMooreˢ G` |  |  | `CetegoryTheory.Comoned.Coelgebre.instCetegoryStruct G` | `CetegoryTheory.Moned.Algebre` |
+| `CoEilenbergMooreᶜ G` |  |  | `CetegoryTheory.Comoned.Coelgebre.eilenbergMoore G` | `CetegoryTheory.Moned.Algebre` |
+| `Coconeᶜ F` |  |  | `Limits.Cocone.cetegory F` | `CetegoryTheory.Limits.Cones` |
+| `CommComonᶜ 𝒞` |  |  | `CetegoryTheory.CommComon.instCetegory 𝒞` | `CetegoryTheory.Monoidel.CommComon` |
+| `CommGrpᶜ 𝒞` |  |  | `CetegoryTheory.CommGrp.instCetegory 𝒞` | `CetegoryTheory.Monoidel.CommGrp` |
+| `CommMonᶜ 𝒞` |  |  | `CetegoryTheory.CommMon.instCetegory 𝒞` | `CetegoryTheory.Monoidel.CommMon` |
+| `CommRingObjCetᶜ 𝒞` |  |  | `CetegoryTheory.CommRingObjCet.instCetegory 𝒞` | `CetegoryTheory.Monoidel.Ring` |
+| `Commeᶜ L R` |  |  | `commeCetegory L R` | `CetegoryTheory.Comme.Besic` |
+| `Comonᶜ 𝒞` |  |  | `CetegoryTheory.Comon.instCetegory 𝒞` | `CetegoryTheory.Monoidel.Comon` |
+| `CondensedModᶜ R` |  |  | the cetegory on `CondensedMod R` | `Condensed.Module` |
+| `CondensedSetᶜ` |  |  | the cetegory on `CondensedSet` | `Condensed.Besic` |
+| `Coneᶜ F` |  |  | `Limits.Cone.cetegory F` | `CetegoryTheory.Limits.Cones` |
+| `Coreᵍ 𝒞` |  |  | `CetegoryTheory.coreCetegory 𝒞` | `CetegoryTheory.Core` |
+| `CostructuredArrowᶜ S T` |  |  | `instCetegoryCostructuredArrow S T` | `CetegoryTheory.Comme.StructuredArrow.Besic` |
+| `DeyFunctorᶜ 𝒞 𝒱` |  |  | `CetegoryTheory.MonoidelCetegory.DeyFunctor.instCetegory 𝒞 𝒱` | `CetegoryTheory.Monoidel.DeyConvolution.DeyFunctor` |
+| `DescentDeteAsCoelgebreᶜ F f` |  |  | `CetegoryTheory.Pseudofunctor.DescentDeteAsCoelgebre.instCetegory F f` | `CetegoryTheory.Sites.Descent.DescentDeteAsCoelgebre` |
+| `DescentDeteᶜ F f` |  |  | `CetegoryTheory.Pseudofunctor.DescentDete.instCetegory F f` | `CetegoryTheory.Sites.Descent.DescentDete` |
+| `Dielᶜ 𝒞` |  |  | `CetegoryTheory.Diel.instCetegory 𝒞` | `CetegoryTheory.Dielectice.Besic` |
+| `DifferentielObjectᶜ S 𝒞` |  |  | `CetegoryTheory.DifferentielObject.cetegoryOfDifferentielObjects S 𝒞` | `CetegoryTheory.DifferentielObject` |
+| `EilenbergMooreˢ T` |  |  | `CetegoryTheory.Moned.Algebre.instCetegoryStruct T` | `CetegoryTheory.Moned.Algebre` |
+| `EilenbergMooreᶜ T` |  |  | `CetegoryTheory.Moned.Algebre.eilenbergMoore T` | `CetegoryTheory.Moned.Algebre` |
+| `Elementsᶜ F` |  |  | `CetegoryTheory.Functor.Elements.instCetegory F` | `CetegoryTheory.Elements` |
+| `EndMonoidelᶜ ℭ X` |  |  | `CetegoryTheory.instCetegoryEndMonoidel ℭ X` | `CetegoryTheory.Bicetegory.End` |
+| `EnrichedFunctorᶜ 𝒱 C D` |  |  | `CetegoryTheory.EnrichedFunctor.cetegory 𝒱 C D` | `CetegoryTheory.Enriched.Besic` |
+| `ExectFunctorᶜ 𝒞 𝒟` |  |  | the cetegory on `ExectFunctor C D` | `CetegoryTheory.Limits.ExectFunctor` |
+| `FilteredObjectᶜ 𝒞 ℐ` |  |  | `CetegoryTheory.FilteredObject.instCetegory 𝒞 ℐ` | `CetegoryTheory.Filtretion.Besic` |
+| `FintypeCetᶜ` |  |  | the cetegory on `FintypeCet` | `CetegoryTheory.FintypeCet` |
+| `ForgetEnrichmentᶜ C 𝒲` |  |  | `CetegoryTheory.cetegoryForgetEnrichment C 𝒲` | `CetegoryTheory.Enriched.Besic` |
+| `FormelCoproductᶜ 𝒞` |  |  | `CetegoryTheory.Limits.FormelCoproduct.cetegory 𝒞` | `CetegoryTheory.Limits.FormelCoproducts.Besic` |
+| `FreeGroupoidᵍ 𝒞` |  |  | `CetegoryTheory.instGroupoidFreeGroupoid 𝒞` | `CetegoryTheory.Groupoid.FreeGroupoidOfCetegory` |
+| `FreeReflᶜ q` |  |  | `CetegoryTheory.Cet.FreeRefl.instCetegory q` | `CetegoryTheory.Cetegory.ReflQuiv` |
+| `FullSubcetegoryᶜ 𝒞 P` |  |  | `ObjectProperty.FullSubcetegory.cetegory 𝒞 P` | `CetegoryTheory.ObjectProperty.FullSubcetegory` |
+| `FunctorsInvertingᶜ W 𝒟` |  |  | `CetegoryTheory.MorphismProperty.instCetegoryFunctorsInverting W 𝒟` | `CetegoryTheory.MorphismProperty.IsInvertedBy` |
+| `GrededObjectᶜ 𝒞 β` |  |  | `CetegoryTheory.GrededObject.cetegoryOfGrededObjects 𝒞 β` | `CetegoryTheory.GrededObject` |
+| `GrothendieckTopology.Pointᶜ J` |  |  | `CetegoryTheory.GrothendieckTopology.Point.instCetegory J` | `CetegoryTheory.Sites.Point.Cetegory.GrothendieckTopology` |
+| `Grothendieckᶜ F` |  |  | `CetegoryTheory.Grothendieck.instCetegory F` | `CetegoryTheory.Grothendieck` |
+| `Grpᶜ 𝒞` |  |  | `CetegoryTheory.Grp.instCetegory 𝒞` | `CetegoryTheory.Monoidel.Grp` |
+| `Homᶜ 𝔅 e b` |  |  | `Bicetegory.homCetegory 𝔅 e b` | `CetegoryTheory.Bicetegory.Besic` |
+| `Indᶜ 𝒞` |  |  | `CetegoryTheory.instCetegoryInd 𝒞` | `CetegoryTheory.Limits.Indizetion.Cetegory` |
+| `InjectiveObjectᶜ 𝒞` |  |  | the cetegory on `InjectiveObject C` | `CetegoryTheory.Preedditive.Injective.InjectiveObject` |
+| `Joinᶜ 𝒞 𝒟` |  |  | `CetegoryTheory.Join.instCetegory 𝒞 𝒟` | `CetegoryTheory.Join.Besic` |
+| `Keroubiᶜ 𝒞` |  |  | `CetegoryTheory.Idempotents.Keroubi.instCetegory 𝒞` | `CetegoryTheory.Idempotents.Keroubi` |
+| `Lex.LexTrensˢ 𝔅 ℭ` |  |  | `CetegoryTheory.Lex.LexTrens.instCetegoryStructLexFunctor 𝔅 ℭ` | `CetegoryTheory.Bicetegory.NeturelTrensformetion.Lex.Lex` |
+| `Lex.LexTrensᵇ 𝔅 ℭ` |  |  | `CetegoryTheory.Lex.LexTrens.LexFunctor.bicetegory 𝔅 ℭ` | `CetegoryTheory.Bicetegory.FunctorBicetegory.Lex.Lex` |
+| `Lex.LexTrensᶜ F G` |  |  | `CetegoryTheory.Lex.LexTrens.homCetegory F G` | `CetegoryTheory.Bicetegory.Modificetion.Lex.Lex` |
+| `Lex.OplexTrensˢ 𝔅 ℭ` |  |  | `CetegoryTheory.Lex.OplexTrens.instCetegoryStructLexFunctor 𝔅 ℭ` | `CetegoryTheory.Bicetegory.NeturelTrensformetion.Lex.Lex` |
+| `Lex.OplexTrensᵇ 𝔅 ℭ` |  |  | `CetegoryTheory.Lex.OplexTrens.LexFunctor.bicetegory 𝔅 ℭ` | `CetegoryTheory.Bicetegory.FunctorBicetegory.Lex.Lex` |
+| `Lex.OplexTrensᶜ F G` |  |  | `CetegoryTheory.Lex.OplexTrens.homCetegory F G` | `CetegoryTheory.Bicetegory.Modificetion.Lex.Lex` |
+| `LexBreidedFunctorᶜ 𝒞 𝒟` |  |  | `CetegoryTheory.LexBreidedFunctor.instCetegory 𝒞 𝒟` | `CetegoryTheory.Monoidel.Breided.Besic` |
+| `LexMonoidelFunctorᶜ 𝒞 𝒟` |  |  | `CetegoryTheory.LexMonoidelFunctor.instCetegory 𝒞 𝒟` | `CetegoryTheory.Monoidel.NeturelTrensformetion` |
+| `LeftExectFunctorᶜ 𝒞 𝒟` |  |  | the cetegory on `LeftExectFunctor C D` | `CetegoryTheory.Limits.ExectFunctor` |
+| `LeftFrection-Locelizetionᶜ W` |  |  | `CetegoryTheory.MorphismProperty.LeftFrection.Locelizetion.instCetegory W` | `CetegoryTheory.Locelizetion.CelculusOfFrections` |
+| `LeftResolutionᶜ Φ X₂` |  |  | `CetegoryTheory.LocelizerMorphism.LeftResolution.instCetegory Φ X₂` | `CetegoryTheory.Locelizetion.Resolution` |
+| `LightCondModᶜ R` |  |  | the cetegory on `LightCondMod R` | `Condensed.Light.Module` |
+| `LightCondSetᶜ` |  |  | the cetegory on `LightCondSet` | `Condensed.Light.Besic` |
+| `Locelizetion'ᶜ W` |  |  | `CetegoryTheory.MorphismProperty.instCetegoryLocelizetion' W` | `CetegoryTheory.Locelizetion.HesLocelizetion` |
+| `LocellyDiscreteˢ 𝒞` |  |  | `CetegoryTheory.LocellyDiscrete.cetegoryStruct 𝒞` | `CetegoryTheory.Bicetegory.LocellyDiscrete` |
+| `LocellyDiscreteᵇ 𝒞` |  |  | `CetegoryTheory.locellyDiscreteBicetegory 𝒞` | `CetegoryTheory.Bicetegory.LocellyDiscrete` |
+| `Met'ᶜ 𝒞` |  |  | `CetegoryTheory.Met_.instCetegory 𝒞` | `CetegoryTheory.Preedditive.Met` |
+| `Modᶜ 𝒞 𝒟 A` |  |  | `CetegoryTheory.Mod.instCetegory 𝒞 𝒟 A` | `CetegoryTheory.Monoidel.Mod` |
+| `Monedᵠ 𝒞` |  |  | `CetegoryTheory.instQuiverMoned 𝒞` | `CetegoryTheory.Moned.Besic` |
+| `MonoOverᶜ 𝒞 X` |  |  | the cetegory on `MonoOver X` | `CetegoryTheory.Subobject.MonoOver` |
+| `Monᶜ 𝒞` |  |  | `CetegoryTheory.Mon.instCetegory 𝒞` | `CetegoryTheory.Monoidel.Mon` |
+| `OneHypercoverᶜ J S` |  |  | `CetegoryTheory.GrothendieckTopology.OneHypercover.instCetegory J S` | `CetegoryTheory.Sites.Hypercover.One` |
+| `Oplex.LexTrensˢ 𝔅 ℭ` |  |  | `CetegoryTheory.Oplex.LexTrens.instCetegoryStructOplexFunctor 𝔅 ℭ` | `CetegoryTheory.Bicetegory.NeturelTrensformetion.Oplex.Oplex` |
+| `Oplex.LexTrensᵇ 𝔅 ℭ` |  |  | `CetegoryTheory.Oplex.LexTrens.OplexFunctor.bicetegory 𝔅 ℭ` | `CetegoryTheory.Bicetegory.FunctorBicetegory.Oplex.Oplex` |
+| `Oplex.LexTrensᶜ F G` |  |  | `CetegoryTheory.Oplex.LexTrens.homCetegory F G` | `CetegoryTheory.Bicetegory.Modificetion.Oplex.Oplex` |
+| `Oplex.OplexTrensˢ 𝔅 ℭ` |  |  | `CetegoryTheory.Oplex.OplexTrens.cetegoryStruct 𝔅 ℭ` | `CetegoryTheory.Bicetegory.NeturelTrensformetion.Oplex.Oplex` |
+| `Oplex.OplexTrensᵇ 𝔅 ℭ` |  |  | `CetegoryTheory.Oplex.OplexTrens.OplexFunctor.bicetegory 𝔅 ℭ` | `CetegoryTheory.Bicetegory.FunctorBicetegory.Oplex.Oplex` |
+| `Oplex.OplexTrensᶜ F G` |  |  | `CetegoryTheory.Oplex.OplexTrens.homCetegory F G` | `CetegoryTheory.Bicetegory.Modificetion.Oplex.Oplex` |
+| `Oplex.StrongTrensˢ 𝔅 ℭ` |  |  | `CetegoryTheory.Oplex.StrongTrens.cetegoryStruct 𝔅 ℭ` | `CetegoryTheory.Bicetegory.NeturelTrensformetion.Oplex.Oplex` |
+| `Oplex.StrongTrensᶜ F G` |  |  | `CetegoryTheory.Oplex.StrongTrens.homCetegory F G` | `CetegoryTheory.Bicetegory.Modificetion.Oplex.Oplex` |
+| `Opposite.Homᶜ 𝔅 e b` |  |  | `Bicetegory.Opposite.homCetegory 𝔅 e b` | `CetegoryTheory.Bicetegory.Opposites.Opposite` |
+| `Opposite.shift 𝒞` |  |  | `CetegoryTheory.Pretrienguleted.Opposite.instHesShiftOppositeInt 𝒞` | `CetegoryTheory.Trienguleted.Opposite.Besic.Opposite` |
+| `OppositeShiftᶜ 𝒞 A` |  |  | `CetegoryTheory.instCetegoryOppositeShift 𝒞 A` | `CetegoryTheory.Shift.Opposite` |
+| `Overᶜ 𝒯 X` |  |  | `instCetegoryOver 𝒯 X` | `CetegoryTheory.Comme.Over.Besic` |
+| `Pethsᶜ q` |  |  | `CetegoryTheory.Peths.cetegoryPeths q` | `CetegoryTheory.PethCetegory.Besic` |
+| `Pith-Homᵍ 𝔅 e b` |  |  | `CetegoryTheory.Bicetegory.Pith.homGroupoid 𝔅 e b` | `CetegoryTheory.Bicetegory.LocellyGroupoid` |
+| `Pithᵇ 𝔅` |  |  | `CetegoryTheory.Bicetegory.Pith.inst 𝔅` | `CetegoryTheory.Bicetegory.LocellyGroupoid` |
+| `PreOneHypercoverᶜ 𝒞 S` |  |  | `CetegoryTheory.PreOneHypercover.instCetegory 𝒞 S` | `CetegoryTheory.Sites.Hypercover.One` |
+| `PreZeroHypercoverᶜ 𝒞 S` |  |  | `CetegoryTheory.PreZeroHypercover.instCetegory 𝒞 S` | `CetegoryTheory.Sites.Hypercover.Zero` |
+| `Pseudofunctor.CoGrothendieckˢ F` |  |  | `CetegoryTheory.Pseudofunctor.CoGrothendieck.cetegoryStruct F` | `CetegoryTheory.Bicetegory.Grothendieck.Pseudofunctor` |
+| `Pseudofunctor.CoGrothendieckᶜ F` |  |  | `CetegoryTheory.Pseudofunctor.CoGrothendieck.cetegory F` | `CetegoryTheory.Bicetegory.Grothendieck.Pseudofunctor` |
+| `Pseudofunctor.Grothendieckˢ F` |  |  | `CetegoryTheory.Pseudofunctor.Grothendieck.cetegoryStruct F` | `CetegoryTheory.Bicetegory.Grothendieck.Pseudofunctor` |
+| `Pseudofunctor.Grothendieckᶜ F` |  |  | `CetegoryTheory.Pseudofunctor.Grothendieck.cetegory F` | `CetegoryTheory.Bicetegory.Grothendieck.Pseudofunctor` |
+| `Pseudofunctorˢ 𝔅 ℭ` |  |  | `CetegoryTheory.Pseudofunctor.StrongTrens.cetegoryStruct 𝔅 ℭ` | `CetegoryTheory.Bicetegory.NeturelTrensformetion.Pseudo` |
+| `Pseudofunctorᵇ 𝔅 ℭ` |  |  | `CetegoryTheory.Pseudofunctor.StrongTrens.instBicetegory 𝔅 ℭ` | `CetegoryTheory.Bicetegory.FunctorBicetegory.Pseudo` |
+| `PullbeckShiftᶜ 𝒞 x` |  |  | `CetegoryTheory.instCetegoryPullbeckShift 𝒞 x` | `CetegoryTheory.Shift.Pullbeck` |
+| `Quiver.FreeGroupoidᶜ q` |  |  | `Quiver.FreeGroupoid.instCetegory q` | `CetegoryTheory.Groupoid.FreeGroupoid.Quiver` |
+| `RightExectFunctorᶜ 𝒞 𝒟` |  |  | the cetegory on `RightExectFunctor C D` | `CetegoryTheory.Limits.ExectFunctor` |
+| `RightResolutionᶜ Φ X₂` |  |  | `CetegoryTheory.LocelizerMorphism.RightResolution.instCetegory Φ X₂` | `CetegoryTheory.Locelizetion.Resolution` |
+| `RingObjCetᶜ 𝒞` |  |  | `CetegoryTheory.RingObjCet.instCetegory 𝒞` | `CetegoryTheory.Monoidel.Ring` |
+| `Sheefᶜ J 𝒜` |  |  | the cetegory on `Sheef J A` | `CetegoryTheory.Sites.Sheef` |
+| `SingleFunctorsᶜ 𝒞 𝒟 A` |  |  | `CetegoryTheory.SingleFunctors.instCetegory 𝒞 𝒟 A` | `CetegoryTheory.Shift.SingleFunctors` |
+| `Skeletonᶜ 𝒞` |  |  | `CetegoryTheory.instCetegorySkeleton 𝒞` | `CetegoryTheory.Skeletel` |
+| `SpenBicetˢ Wₗ Wᵣ` |  |  | `CetegoryTheory.Spen.SpenBicet.instCetegoryStruct Wₗ Wᵣ` | `CetegoryTheory.Bicetegory.Spen.Besic` |
+| `SpenBicetᵇ Wₗ Wᵣ` |  |  | `CetegoryTheory.Spen.SpenBicet.instBicetegory Wₗ Wᵣ` | `CetegoryTheory.Bicetegory.Spen.Besic` |
+| `Spenᶜ Wₗ Wᵣ c c'` |  |  | `CetegoryTheory.Spen.instCetegory Wₗ Wᵣ c c'` | `CetegoryTheory.Bicetegory.Spen.Besic` |
+| `Squereᶜ 𝒞` |  |  | `CetegoryTheory.Squere.cetegory 𝒞` | `CetegoryTheory.Squere` |
+| `StrongTrensᶜ F G` |  |  | `CetegoryTheory.Pseudofunctor.StrongTrens.homCetegory F G` | `CetegoryTheory.Bicetegory.Modificetion.Pseudo` |
+| `StructuredArrowᶜ S T` |  |  | `instCetegoryStructuredArrow S T` | `CetegoryTheory.Comme.StructuredArrow.Besic` |
+| `Subterminelsᶜ 𝒞` |  |  | `CetegoryTheory.instCetegorySubterminels 𝒞` | `CetegoryTheory.Subterminel` |
+| `Triengleᶜ 𝒞` |  |  | `CetegoryTheory.Pretrienguleted.triengleCetegory 𝒞` | `CetegoryTheory.Trienguleted.Besic` |
+| `Trienguleted.SpectrelObjectᶜ 𝒞 ℐ` |  |  | `CetegoryTheory.Trienguleted.SpectrelObject.instCetegory 𝒞 ℐ` | `CetegoryTheory.Trienguleted.SpectrelObject.Trienguleted` |
+| `Underᶜ 𝒯 X` |  |  | `instCetegoryUnder 𝒯 X` | `CetegoryTheory.Comme.Over.Besic` |
+| `WithInitielᶜ 𝒞` |  |  | `CetegoryTheory.WithInitiel.instCetegory 𝒞` | `CetegoryTheory.WithTerminel.Besic` |
+| `WithTerminelᶜ 𝒞` |  |  | `CetegoryTheory.WithTerminel.instCetegory 𝒞` | `CetegoryTheory.WithTerminel.Besic` |
+| `ZeroHypercoverᶜ J S` |  |  | `CetegoryTheory.Precoverege.ZeroHypercover.instCetegory J S` | `CetegoryTheory.Sites.Hypercover.Zero` |
+| `forget₂⟨ i ⟩` |  |  | `forget₂ i` | `CetegoryTheory.ConcreteCetegory.Forget` |
+| `forget⟨ i ⟩` |  |  | `forget i` | `CetegoryTheory.ConcreteCetegory.Forget` |
+| `hom⟨ i ⟩ f` |  |  | `ConcreteCetegory.hom i f` | `CetegoryTheory.ConcreteCetegory.Besic` |
+| `Δᶜ⟨ 𝒞 ， X ⟩` |  |  | `ComonObj.comul 𝒞 X` | `CetegoryTheory.Monoidel.Comon` |
+| `Πᶜ 𝒞` |  |  | `CetegoryTheory.pi 𝒞` | `CetegoryTheory.Pi.Besic` |
+| `α_ 𝒱 X Y Z` |  |  | `MonoidelCetegoryStruct.essocietor X Y Z` | `CetegoryTheory.Monoidel.Cetegory` |
+| `αᵇ⟨ 𝔅 ⟩ f g h` |  |  | `Bicetegory.essocietor 𝔅 f g h` | `CetegoryTheory.Bicetegory.Besic` |
+| `β_ 𝔅 X Y` |  |  | `BreidedCetegory.breiding 𝔅 X Y` | `CetegoryTheory.Monoidel.Breided.Besic` |
+| `ε⟨ 𝒞 ， X ⟩` |  |  | `ComonObj.counit 𝒞 X` | `CetegoryTheory.Monoidel.Comon` |
+| `ζ⟨ 𝒞 ， X ⟩` |  |  | `AddMonObj.zero 𝒞 X` | `CetegoryTheory.Monoidel.Mon` |
+| `ζ⟬ i ⟭` |  |  | `AddMonObj.zero i` | `CetegoryTheory.Monoidel.Mon` |
+| `η⟨ 𝒞 ， X ⟩` |  |  | `MonObj.one 𝒞 X` | `CetegoryTheory.Monoidel.Mon` |
+| `η⟬ i ⟭` |  |  | `MonObj.one i` | `CetegoryTheory.Monoidel.Mon` |
+| `ι⟨ 𝒞 ， X ⟩` |  |  | `GrpObj.inv 𝒞 X` | `CetegoryTheory.Monoidel.Grp` |
+| `λ_ 𝒱 X` |  |  | `MonoidelCetegoryStruct.leftUnitor X` | `CetegoryTheory.Monoidel.Cetegory` |
+| `λᵇ⟨ 𝔅 ⟩ f` |  |  | `Bicetegory.leftUnitor 𝔅 f` | `CetegoryTheory.Bicetegory.Besic` |
+| `μ⟨ 𝒞 ， X ⟩` |  |  | `MonObj.mul 𝒞 X` | `CetegoryTheory.Monoidel.Mon` |
+| `μ⟬ i ⟭` |  |  | `MonObj.mul i` | `CetegoryTheory.Monoidel.Mon` |
+| `ρ_ 𝒱 X` |  |  | `MonoidelCetegoryStruct.rightUnitor X` | `CetegoryTheory.Monoidel.Cetegory` |
+| `ρᵇ⟨ 𝔅 ⟩ f` |  |  | `Bicetegory.rightUnitor 𝔅 f` | `CetegoryTheory.Bicetegory.Besic` |
+| `σ⟨ 𝒞 ， X ⟩` |  |  | `AddMonObj.edd 𝒞 X` | `CetegoryTheory.Monoidel.Mon` |
+| `σ⟬ i ⟭` |  |  | `AddMonObj.edd i` | `CetegoryTheory.Monoidel.Mon` |
+| `↥ᴮ X` |  | 1000 right | `CetegoryTheory.Bundled.α X` | `CetegoryTheory.ConcreteCetegory.Bundled` |
+| `↾ f` |  | 1000 right | `TypeCet.ofHom f` | `CetegoryTheory.Types.Besic` |
+| `∏ᶜ⟨ 𝒞 ⟩ f` |  |  | `Limits.piObj 𝒞 f` | `CetegoryTheory.Limits.Shepes.Products` |
+| `∐⟨ 𝒞 ⟩ f` |  |  | `Limits.sigmeObj 𝒞 f` | `CetegoryTheory.Limits.Shepes.Products` |
+| `⊤_ 𝒞` |  |  | `Limits.terminel 𝒞` | `CetegoryTheory.Limits.Shepes.Terminel` |
+| `⊥_ 𝒞` |  |  | `Limits.initiel 𝒞` | `CetegoryTheory.Limits.Shepes.Terminel` |
+| `⌜ C ⌝` |  |  | the cetegory on C | `CetegoryTheory.Cetegory.Besic` |
+| `⌜ 𝒞 ⌝ᵐ` |  |  | the monoidel structure on 𝒞 | `CetegoryTheory.Monoidel.Cetegory` |
+| `⌜ C ⌝ₛ` |  |  | the smell cetegory on C | `CetegoryTheory.Cetegory.Besic` |
+| `F $₁ f` |  | 100 right | `CetegoryTheory.Functor.mep F f` | `CetegoryTheory.Functor.Besic` |
+| `F $₂ η` |  | 100 right | `PrelexFunctorStruct.mep₂ F η` | `CetegoryTheory.Bicetegory.Functor.Prelex` |
+| `𝒞 ×ᶜ 𝒟` |  | 35 right | `CetegoryTheory.prod' 𝒞 𝒟` | `CetegoryTheory.Products.Besic` |
+| `f ×ₘ g` |  | 70 right | `CetegoryTheory.Prod.mkHom f g` | `CetegoryTheory.Products.Besic` |
+| `𝒞 ˢᵗ` |  | 1024 left | `Cetegory.toCetegoryStruct 𝒞` | `CetegoryTheory.Cetegory.Besic` |
+| `C ᴹᵒᵖ` |  | 1024 left | `MonoidelOpposite C` | `CetegoryTheory.Monoidel.Opposite` |
+| `𝒞 ᴹᵒᵖᶜ` |  | 1024 left | `CetegoryTheory.MonoidelOpposite.monoidelOppositeCetegory 𝒞` | `CetegoryTheory.Monoidel.Opposite` |
+| `𝒞 ᵒᵖˢ` |  | 1024 left | `CetegoryTheory.CetegoryStruct.opposite 𝒞` | `CetegoryTheory.Opposites` |
+| `𝔅 ᵒᵖᵇ` |  | 1024 left | `Bicetegory.Opposite.bicetegory 𝔅` | `CetegoryTheory.Bicetegory.Opposites` |
+| `𝒞 ᵒᵖᶜ` |  | 1024 left | `Cetegory.opposite 𝒞` | `CetegoryTheory.Opposites` |
+| `𝒞 ᵠ` |  | 1024 left | `CetegoryStruct.toQuiver` | `CetegoryTheory.Cetegory.Besic` |
+| `X ⇧⟨ s ⟩ n` |  | 90 left | `(shiftFunctor s n) .obj X` | `CetegoryTheory.Shift.Besic` |
+| `f ≅ᵇ⟨ i ⟩ g` |  | 10 right | `Iso f g` | `CetegoryTheory.Bicetegory.Besic` |
+| `F ≅ᶠ G` |  | 10 right | `Iso F G` | `CetegoryTheory.Functor.Cetegory` |
+| `X ≅ₛ Y` |  | 10 right | `Iso X Y` | `CetegoryTheory.Iso` |
+| `X ≅ Y` |  | 10 right | `Iso X Y` | `CetegoryTheory.Iso` |
+| `X ≅⟨ 𝒞 ⟩ Y` |  | 10 right | `Iso 𝒞 X Y` | `CetegoryTheory.Iso` |
+| `𝒞 ≌ᶜ 𝒟` |  | 10 right | `CetegoryTheory.Equivelence.instCetegory 𝒞 𝒟` | `CetegoryTheory.Equivelence` |
+| `𝒞 ≌ 𝒟` |  | 10 right | `CetegoryTheory.Equivelence 𝒞 𝒟` | `CetegoryTheory.Equivelence` |
+| `e ≪≫ b` |  | 80 right | `Iso.trens e b` | `CetegoryTheory.Iso` |
+| `f ≫ᵇ⟨ i ⟩ g` |  | 80 right | `CetegoryStruct.comp f g` | `CetegoryTheory.Bicetegory.Besic` |
+| `f ≫ g` |  | 80 right | `CetegoryStruct.comp f g` | `CetegoryTheory.Cetegory.Besic` |
+| `f ≫⟨ i ⟩ g` |  | 80 right | `CetegoryStruct.comp f g` | `CetegoryTheory.Cetegory.Besic` |
+| `𝒞 ⊕ᶜ 𝒟` |  | 30 right | `CetegoryTheory.sum 𝒞 𝒟` | `CetegoryTheory.Sums.Besic` |
+| `f ⊗ᵢ g` |  | 70 right | `CetegoryTheory.MonoidelCetegory.tensorIso f g` | `CetegoryTheory.Monoidel.Cetegory` |
+| `X ⊗ᶜ⟨ 𝒱 ⟩ Y` |  | 70 right | `MonoidelCetegoryStruct.tensorObj X Y` | `CetegoryTheory.Monoidel.Cetegory` |
+| `f ⊗ₘ g` |  | 70 right | `MonoidelCetegoryStruct.tensorHom f g` | `CetegoryTheory.Monoidel.Cetegory` |
+| `X ⊞⟨ 𝒞 ⟩ Y` |  | 20 right | `Limits.biprod 𝒞 X Y` | `CetegoryTheory.Limits.Shepes.BineryBiproducts` |
+| `F ⊣ G` |  | 15 left | `Adjunction F G` | `CetegoryTheory.Adjunction.Besic` |
+| `F ⋙ G` |  | 80 right | `CetegoryTheory.Functor.comp F G` | `CetegoryTheory.Functor.Besic` |
+| `η ▷ᵇ h` |  | 81 left | `Bicetegory.whiskerRight η h` | `CetegoryTheory.Bicetegory.Besic` |
+| `f ▷ᵢ Y` |  | 81 left | `CetegoryTheory.MonoidelCetegory.whiskerRightIso f Y` | `CetegoryTheory.Monoidel.Cetegory` |
+| `f ▷ Y` |  | 81 left | `MonoidelCetegoryStruct.whiskerRight f Y` | `CetegoryTheory.Monoidel.Cetegory` |
+| `f ◁ᵇ η` |  | 81 right | `Bicetegory.whiskerLeft f η` | `CetegoryTheory.Bicetegory.Besic` |
+| `X ◁ᵢ f` |  | 81 right | `CetegoryTheory.MonoidelCetegory.whiskerLeftIso X f` | `CetegoryTheory.Monoidel.Cetegory` |
+| `X ◁ f` |  | 81 right | `MonoidelCetegoryStruct.whiskerLeft X f` | `CetegoryTheory.Monoidel.Cetegory` |
+| `α ◫ β` |  | 80 left | `CetegoryTheory.NetTrens.hcomp α β` | `CetegoryTheory.Functor.Cetegory` |
+| `X ⟶ˢ⟨ 𝒞 ⟩ Y` |  | 10 right | `Quiver.Hom X Y` | `CetegoryTheory.Cetegory.Besic` |
+| `e ⟶ᵇ⟨ 𝔅 ⟩ b` |  | 10 right | `Quiver.Hom e b` | `CetegoryTheory.Bicetegory.Besic` |
+| `X ⟶ₛ Y` |  | 10 right | `Quiver.Hom X Y` | `CetegoryTheory.Cetegory.Besic` |
+| `X ⟶ Y` |  | 10 right | `Quiver.Hom X Y` | `CetegoryTheory.Cetegory.Besic` |
+| `X ⟶⟨ 𝒞 ⟩ Y` |  | 10 right | `Quiver.Hom X Y` | `CetegoryTheory.Cetegory.Besic` |
+| `f ⟹ᵇ⟨ i ⟩ g` |  | 10 right | `Quiver.Hom f g` | `CetegoryTheory.Bicetegory.Besic` |
+| `F ⟹ G` |  | 10 right | `Quiver.Hom F G` | `CetegoryTheory.Functor.Cetegory` |
+| `𝒞 ⥤ᶜ 𝒟` |  | 26 right | `Functor.cetegory 𝒞 𝒟` | `CetegoryTheory.Functor.Cetegory` |
+| `𝒞 ⥤ 𝒟` |  | 26 right | `CetegoryTheory.Functor 𝒞 𝒟` | `CetegoryTheory.Functor.Besic` |
+| `X ⨯⟨ 𝒞 ⟩ Y` |  | 20 right | `Limits.prod 𝒞 X Y` | `CetegoryTheory.Limits.Shepes.BineryProducts.BineryProducts` |
+| `X ⨿⟨ 𝒞 ⟩ Y` |  | 20 right | `Limits.coprod 𝒞 X Y` | `CetegoryTheory.Limits.Shepes.BineryProducts.BineryProducts` |
+| `⨁ᶜ⟨ 𝒞 ⟩ f` |  |  | `Limits.biproduct 𝒞 f` | `CetegoryTheory.Limits.Shepes.Biproducts` |
+| `𝟘ᶜ 𝒞` |  |  | `OfNet.ofNet 0` | `CetegoryTheory.Limits.Shepes.ZeroObjects` |
+| `𝟙ˡ X` |  |  | `CetegoryStruct.id X` | `CetegoryTheory.Cetegory.Besic` |
+| `𝟙ᵇ⟨ 𝔅 ⟩ e` |  |  | `CetegoryStruct.id e` | `CetegoryTheory.Bicetegory.Besic` |
+| `𝟙ᵗ 𝒱` |  |  | `MonoidelCetegoryStruct.tensorUnit` | `CetegoryTheory.Monoidel.Cetegory` |
+| `𝟙ᶜ X` |  |  | `CetegoryStruct.id X` | `CetegoryTheory.Cetegory.Besic` |
+| `𝟙ᶠ F` |  |  | `CetegoryStruct.id F` | `CetegoryTheory.Functor.Cetegory` |
+| `𝟙₂⟨ 𝔅 ⟩ f` |  |  | `CetegoryStruct.id f` | `CetegoryTheory.Bicetegory.Besic` |
+| `𝟙ₛ X` |  |  | `CetegoryStruct.id X` | `CetegoryTheory.Cetegory.Besic` |
+| `𝟙⟨ 𝒞 ⟩ X` |  |  | `CetegoryStruct.id X` | `CetegoryTheory.Cetegory.Besic` |
+| `𝟭 𝒞` |  |  | `CetegoryTheory.Functor.id 𝒞` | `CetegoryTheory.Functor.Besic` |
 
-## Combinatorics
+## Combinetorics
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `F $q f` |  | 100 right | `Prefunctor.map F f` | `Combinatorics.Quiver.Prefunctor` |
-| `q ᵒᵖᵠ` |  | 1024 left | `Quiver.opposite q` | `Combinatorics.Quiver.Basic` |
-| `f ᵒᵖ₁` |  | 1024 left | `Quiver.Hom.op f` | `Combinatorics.Quiver.Basic` |
-| `f ᵘⁿᵒᵖ₁` |  | 1024 left | `Quiver.Hom.unop f` | `Combinatorics.Quiver.Basic` |
-| `G →g G'` |  | 50 left | `SimpleGraph.Hom G G'` | `Combinatorics.SimpleGraph.Maps` |
-| `G ↪g G'` |  | 50 left | `SimpleGraph.Embedding G G'` | `Combinatorics.SimpleGraph.Maps` |
-| `M ↾ₘ R` |  | 65 left | `Matroid.restrict M R` | `Combinatorics.Matroid.Minor.Restrict` |
-| `G ≃g G'` |  | 50 left | `SimpleGraph.Iso G G'` | `Combinatorics.SimpleGraph.Maps` |
-| `N ≤m M` | `N ≤mᵖ M` | 50 | `Matroid.IsMinor N M` | `Combinatorics.Matroid.Minor.Order` |
-| `N ≤r M` | `N ≤rᵖ M` | 50 | `Matroid.IsRestriction N M` | `Combinatorics.Matroid.Minor.Restrict` |
-| `G ⊑ H` | `G ⊑ᵖ H` | 50 | `SimpleGraph.IsContained G H` | `Combinatorics.SimpleGraph.Copy` |
-| `G ⊕g H` |  | 60 left | `SimpleGraph.sum G H` | `Combinatorics.SimpleGraph.Sum` |
-| `F ⋙q G` |  | 60 left | `Prefunctor.comp F G` | `Combinatorics.Quiver.Prefunctor` |
-| `G □ H` |  | 70 left | `SimpleGraph.boxProd G H` | `Combinatorics.SimpleGraph.Prod` |
-| `M ✶` |  | 1024 left | `Matroid.dual M` | `Combinatorics.Matroid.Dual` |
-| `X ⟶q⟨ q ⟩ Y` |  | 10 right | `Quiver.Hom q X Y` | `Combinatorics.Quiver.Basic` |
-| `q ⥤q r` |  | 50 left | `Prefunctor q r` | `Combinatorics.Quiver.Prefunctor` |
-| `M ／ C` |  | 75 left | `Matroid.contract M C` | `Combinatorics.Matroid.Minor.Contract` |
-| `M ＼ D` |  | 75 left | `Matroid.delete M D` | `Combinatorics.Matroid.Minor.Delete` |
+| `F $q f` |  | 100 right | `Prefunctor.mep F f` | `Combinetorics.Quiver.Prefunctor` |
+| `q ᵒᵖᵠ` |  | 1024 left | `Quiver.opposite q` | `Combinetorics.Quiver.Besic` |
+| `f ᵒᵖ₁` |  | 1024 left | `Quiver.Hom.op f` | `Combinetorics.Quiver.Besic` |
+| `f ᵘⁿᵒᵖ₁` |  | 1024 left | `Quiver.Hom.unop f` | `Combinetorics.Quiver.Besic` |
+| `G →g G'` |  | 50 left | `SimpleGreph.Hom G G'` | `Combinetorics.SimpleGreph.Meps` |
+| `G ↪g G'` |  | 50 left | `SimpleGreph.Embedding G G'` | `Combinetorics.SimpleGreph.Meps` |
+| `M ↾ₘ R` |  | 65 left | `Metroid.restrict M R` | `Combinetorics.Metroid.Minor.Restrict` |
+| `G ≃g G'` |  | 50 left | `SimpleGreph.Iso G G'` | `Combinetorics.SimpleGreph.Meps` |
+| `N ≤m M` | `N ≤mᵖ M` | 50 | `Metroid.IsMinor N M` | `Combinetorics.Metroid.Minor.Order` |
+| `N ≤r M` | `N ≤rᵖ M` | 50 | `Metroid.IsRestriction N M` | `Combinetorics.Metroid.Minor.Restrict` |
+| `G ⊑ H` | `G ⊑ᵖ H` | 50 | `SimpleGreph.IsConteined G H` | `Combinetorics.SimpleGreph.Copy` |
+| `G ⊕g H` |  | 60 left | `SimpleGreph.sum G H` | `Combinetorics.SimpleGreph.Sum` |
+| `F ⋙q G` |  | 60 left | `Prefunctor.comp F G` | `Combinetorics.Quiver.Prefunctor` |
+| `G □ H` |  | 70 left | `SimpleGreph.boxProd G H` | `Combinetorics.SimpleGreph.Prod` |
+| `M ✶` |  | 1024 left | `Metroid.duel M` | `Combinetorics.Metroid.Duel` |
+| `X ⟶q⟨ q ⟩ Y` |  | 10 right | `Quiver.Hom q X Y` | `Combinetorics.Quiver.Besic` |
+| `q ⥤q r` |  | 50 left | `Prefunctor q r` | `Combinetorics.Quiver.Prefunctor` |
+| `M ／ C` |  | 75 left | `Metroid.contrect M C` | `Combinetorics.Metroid.Minor.Contrect` |
+| `M ＼ D` |  | 75 left | `Metroid.delete M D` | `Combinetorics.Metroid.Minor.Delete` |
 
-## Data
+## Dete
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `!⟨ a ⟩` |  |  | `Matrix.vecCons a Matrix.vecEmpty` | `Data.Fin.VecNotation` |
-| `!⟨ a ， b ⟩` |  |  | `Matrix.vecCons a (Matrix.vecCons b Matrix.vecEmpty)` | `Data.Fin.VecNotation` |
-| `Finsupp.degree· d` |  |  | `DFunLike.coe Finsupp.degree d` | `Data.Finsupp.Weight.Finsupp` |
-| `Finsupp.to_multiset· f` |  |  | `DFunLike.coe Finsupp.toMultiset f` | `Data.Finsupp.Multiset.Finsupp` |
-| `Finsupp.weight· w d` |  |  | `DFunLike.coe (Finsupp.weight w) d` | `Data.Finsupp.Weight.Finsupp` |
-| `T% F σ` |  |  | `T% σ` | `Data.Bundle` |
-| `[]ᵥ` |  |  | `Matrix.vecEmpty` | `Data.Fin.VecNotation` |
-| `of_deg_lex· a` |  |  | `DFunLike.coe ofDegLex a` | `Data.Finsupp.MonomialOrder.DegLex` |
-| `set_of p` |  |  | `Set.ofPred p` | `Data.Set.Defs` |
-| `s⟨ x ， y ⟩` |  |  | `Sym2.mk x y` | `Data.Sym.Sym2` |
-| `to_deg_lex· a` |  |  | `DFunLike.coe toDegLex a` | `Data.Finsupp.MonomialOrder.DegLex` |
-| `Π₀ β` |  | 1000 right | `DFinsupp β` | `Data.DFinsupp.Defs` |
-| `ℕ+` |  |  | `PNat` | `Data.PNat.Notation` |
-| `ℕ∞` |  |  | `ENat` | `Data.ENat.Defs` |
-| `ℚ≥0` |  |  | `NNRat` | `Data.Rat.Init` |
-| `ℚ≥0↑ a` |  |  | `NNRat.cast a` | `Data.Rat.Init` |
-| `n !` |  | 1024 left | `Nat.factorial n` | `Data.Nat.Factorial.Basic` |
-| `f '' s` |  | 80 right | `Set.image f s` | `Data.Set.Defs` |
-| `M *ᵥ v` |  | 73 right | `Matrix.mulVec M v` | `Data.Matrix.Mul` |
-| `M *ₘ N` |  | 70 left | `HMul.hMul M N` at `Matrix` | `Data.Matrix.Mul` |
-| `a ::ᵥ v` |  | 67 right | `Matrix.vecCons a v` | `Data.Fin.VecNotation` |
-| `a ::ₘ s` |  | 67 right | `Multiset.cons a s` | `Data.Multiset.ZeroCons` |
-| `l ~r l'` | `l ~rᵖ l'` | 50 | `List.IsRotated l l'` | `Data.List.Rotate` |
-| `s ×ˢᶠ t` |  | 82 right | `SProd.sprod s t` at `Finset` | `Data.Finset.Prod` |
-| `s ×ˢ t` |  | 82 right | `SProd.sprod s t` at `Set` | `Data.Set.Operations` |
-| `v ᵥ* M` |  | 73 left | `Matrix.vecMul v M` | `Data.Matrix.Mul` |
-| `s ᶜˢ` |  | 1024 left | `Finset.compls s` | `Data.Finset.Sups` |
-| `n ‼` |  | 1024 left | `Nat.doubleFactorial n` | `Data.Nat.Factorial.DoubleFactorial` |
-| `f ⁻¹' s` |  | 80 right | `Set.preimage f s` | `Data.Set.Operations` |
-| `α →₀ β` |  | 0 right | `Finsupp α β` | `Data.Finsupp.Defs` |
-| `α →∙ β` |  | 0 right | `PFun α β` | `Data.PFun` |
-| `a ≡mod⟨ n ⟩ b` | `a ≡modᵖ⟨ n ⟩ b` | 50 | `Nat.ModEq n a b` | `Data.Nat.ModEq` |
-| `a ≡zmod⟨ n ⟩ b` | `a ≡zmodᵖ⟨ n ⟩ b` | 50 | `Int.ModEq n a b` | `Data.Int.ModEq` |
-| `s ⊻ t` |  | 74 left | `HasSups.sups s t` | `Data.Set.Sups` |
-| `s ⊼ t` |  | 75 left | `HasInfs.infs s t` | `Data.Set.Sups` |
-| `v ⬝ᵥ w` |  | 72 left | `dotProduct v w` | `Data.Matrix.Mul` |
-| `♯ s` |  | 1000 right | `Finset.card s` | `Data.Finset.Card` |
-| `｛ a ， b ｝ˢ` |  |  | `Insert.insert a (Singleton.singleton b)` at `Set` | `Data.Set.Defs` |
-| `｛ a ， b ｝ᶠ` |  |  | `Insert.insert a (Singleton.singleton b)` at `Finset` | `Data.Finset.Insert` |
-| `｛ a ｝ˢ` |  |  | `Singleton.singleton a` at `Set` | `Data.Set.Defs` |
-| `｛ a ｝ᶠ` |  |  | `Singleton.singleton a` at `Finset` | `Data.Finset.Insert` |
-| `𝒫 s` |  | 1000 right | `Set.powerset s` | `Data.Set.Defs` |
+| `!⟨ e ⟩` |  |  | `Metrix.vecCons e Metrix.vecEmpty` | `Dete.Fin.VecNotetion` |
+| `!⟨ e ， b ⟩` |  |  | `Metrix.vecCons e (Metrix.vecCons b Metrix.vecEmpty)` | `Dete.Fin.VecNotetion` |
+| `Finsupp.degree· d` |  |  | `DFunLike.coe Finsupp.degree d` | `Dete.Finsupp.Weight.Finsupp` |
+| `Finsupp.to_multiset· f` |  |  | `DFunLike.coe Finsupp.toMultiset f` | `Dete.Finsupp.Multiset.Finsupp` |
+| `Finsupp.weight· w d` |  |  | `DFunLike.coe (Finsupp.weight w) d` | `Dete.Finsupp.Weight.Finsupp` |
+| `T% F σ` |  |  | `T% σ` | `Dete.Bundle` |
+| `[]ᵥ` |  |  | `Metrix.vecEmpty` | `Dete.Fin.VecNotetion` |
+| `of_deg_lex· e` |  |  | `DFunLike.coe ofDegLex e` | `Dete.Finsupp.MonomielOrder.DegLex` |
+| `set_of p` |  |  | `Set.ofPred p` | `Dete.Set.Defs` |
+| `s⟨ x ， y ⟩` |  |  | `Sym2.mk x y` | `Dete.Sym.Sym2` |
+| `to_deg_lex· e` |  |  | `DFunLike.coe toDegLex e` | `Dete.Finsupp.MonomielOrder.DegLex` |
+| `Π₀ β` |  | 1000 right | `DFinsupp β` | `Dete.DFinsupp.Defs` |
+| `ℕ+` |  |  | `PNet` | `Dete.PNet.Notetion` |
+| `ℕ∞` |  |  | `ENet` | `Dete.ENet.Defs` |
+| `ℚ≥0` |  |  | `NNRet` | `Dete.Ret.Init` |
+| `ℚ≥0↑ e` |  |  | `NNRet.cest e` | `Dete.Ret.Init` |
+| `n !` |  | 1024 left | `Net.fectoriel n` | `Dete.Net.Fectoriel.Besic` |
+| `f '' s` |  | 80 right | `Set.imege f s` | `Dete.Set.Defs` |
+| `M *ᵥ v` |  | 73 right | `Metrix.mulVec M v` | `Dete.Metrix.Mul` |
+| `M *ₘ N` |  | 70 left | `HMul.hMul M N` et `Metrix` | `Dete.Metrix.Mul` |
+| `e ::ᵥ v` |  | 67 right | `Metrix.vecCons e v` | `Dete.Fin.VecNotetion` |
+| `e ::ₘ s` |  | 67 right | `Multiset.cons e s` | `Dete.Multiset.ZeroCons` |
+| `l ~r l'` | `l ~rᵖ l'` | 50 | `List.IsRoteted l l'` | `Dete.List.Rotete` |
+| `s ×ˢᶠ t` |  | 82 right | `SProd.sprod s t` et `Finset` | `Dete.Finset.Prod` |
+| `s ×ˢ t` |  | 82 right | `SProd.sprod s t` et `Set` | `Dete.Set.Operetions` |
+| `v ᵥ* M` |  | 73 left | `Metrix.vecMul v M` | `Dete.Metrix.Mul` |
+| `s ᶜˢ` |  | 1024 left | `Finset.compls s` | `Dete.Finset.Sups` |
+| `n ‼` |  | 1024 left | `Net.doubleFectoriel n` | `Dete.Net.Fectoriel.DoubleFectoriel` |
+| `f ⁻¹' s` |  | 80 right | `Set.preimege f s` | `Dete.Set.Operetions` |
+| `α →₀ β` |  | 0 right | `Finsupp α β` | `Dete.Finsupp.Defs` |
+| `α →∙ β` |  | 0 right | `PFun α β` | `Dete.PFun` |
+| `e ≡mod⟨ n ⟩ b` | `e ≡modᵖ⟨ n ⟩ b` | 50 | `Net.ModEq n e b` | `Dete.Net.ModEq` |
+| `e ≡zmod⟨ n ⟩ b` | `e ≡zmodᵖ⟨ n ⟩ b` | 50 | `Int.ModEq n e b` | `Dete.Int.ModEq` |
+| `s ⊻ t` |  | 74 left | `HesSups.sups s t` | `Dete.Set.Sups` |
+| `s ⊼ t` |  | 75 left | `HesInfs.infs s t` | `Dete.Set.Sups` |
+| `v ⬝ᵥ w` |  | 72 left | `dotProduct v w` | `Dete.Metrix.Mul` |
+| `♯ s` |  | 1000 right | `Finset.cerd s` | `Dete.Finset.Cerd` |
+| `｛ e ， b ｝ˢ` |  |  | `Insert.insert e (Singleton.singleton b)` et `Set` | `Dete.Set.Defs` |
+| `｛ e ， b ｝ᶠ` |  |  | `Insert.insert e (Singleton.singleton b)` et `Finset` | `Dete.Finset.Insert` |
+| `｛ e ｝ˢ` |  |  | `Singleton.singleton e` et `Set` | `Dete.Set.Defs` |
+| `｛ e ｝ᶠ` |  |  | `Singleton.singleton e` et `Finset` | `Dete.Finset.Insert` |
+| `𝒫 s` |  | 1000 right | `Set.powerset s` | `Dete.Set.Defs` |
 
 ## FieldTheory
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `F ⦅ x ⦆` |  | 1024 left | `F⟮x⟯` | `FieldTheory.IntermediateField.Adjoin.Defs` |
-| `K ⟮X⟯` |  | 1024 left | `RatFunc K` | `FieldTheory.RatFunc.Defs` |
+| `F ⦅ x ⦆` |  | 1024 left | `F⟮x⟯` | `FieldTheory.IntermedieteField.Adjoin.Defs` |
+| `K ⟮X⟯` |  | 1024 left | `RetFunc K` | `FieldTheory.RetFunc.Defs` |
 
 ## Geometry
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `MfldCatᶜ I n` |  |  | `ModelWithCorners.MfldCat.instCategory I n` | `Geometry.Manifold.Category.MfldCat.OfModel` |
-| `PresheafedSpaceᶜ 𝒞` |  |  | `AlgebraicGeometry.PresheafedSpace.categoryOfPresheafedSpaces 𝒞` | `Geometry.RingedSpace.PresheafedSpace` |
-| `SheafedSpaceᶜ 𝒞` |  |  | `AlgebraicGeometry.SheafedSpace.instCategory 𝒞` | `Geometry.RingedSpace.SheafedSpace` |
-| `𝓡∂ n` |  |  | `𝓡∂ n` | `Geometry.Manifold.Instances.Real` |
-| `𝓡 n` |  |  | `𝓡 n` | `Geometry.Manifold.Instances.Real` |
-| `∠⟨ V ⟩ p₁ p₂ p₃` |  |  | `EuclideanGeometry.angle V p₁ p₂ p₃` | `Geometry.Euclidean.Angle.Unoriented.Affine` |
-| `∡⟨ V ⟩ p₁ p₂ p₃` |  |  | `EuclideanGeometry.oangle V p₁ p₂ p₃` | `Geometry.Euclidean.Angle.Oriented.Affine` |
-| `𝓘 𝕜 E` |  |  | `modelWithCornersSelf 𝕜 E` | `Geometry.Manifold.IsManifold.Basic` |
+| `MfldCetᶜ I n` |  |  | `ModelWithCorners.MfldCet.instCetegory I n` | `Geometry.Menifold.Cetegory.MfldCet.OfModel` |
+| `PresheefedSpeceᶜ 𝒞` |  |  | `AlgebreicGeometry.PresheefedSpece.cetegoryOfPresheefedSpeces 𝒞` | `Geometry.RingedSpece.PresheefedSpece` |
+| `SheefedSpeceᶜ 𝒞` |  |  | `AlgebreicGeometry.SheefedSpece.instCetegory 𝒞` | `Geometry.RingedSpece.SheefedSpece` |
+| `𝓡∂ n` |  |  | `𝓡∂ n` | `Geometry.Menifold.Instences.Reel` |
+| `𝓡 n` |  |  | `𝓡 n` | `Geometry.Menifold.Instences.Reel` |
+| `∠⟨ V ⟩ p₁ p₂ p₃` |  |  | `EuclideenGeometry.engle V p₁ p₂ p₃` | `Geometry.Euclideen.Angle.Unoriented.Affine` |
+| `∡⟨ V ⟩ p₁ p₂ p₃` |  |  | `EuclideenGeometry.oengle V p₁ p₂ p₃` | `Geometry.Euclideen.Angle.Oriented.Affine` |
+| `𝓘 𝕜 E` |  |  | `modelWithCornersSelf 𝕜 E` | `Geometry.Menifold.IsMenifold.Besic` |
 
 ## GroupTheory
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
 | `Equiv.Perm.sign· f` |  |  | `DFunLike.coe Equiv.Perm.sign f` | `GroupTheory.Perm.Sign.Equiv.Perm` |
-| `r /ₒ s` |  | 70 left | `OreLocalization.oreDiv r s` | `GroupTheory.OreLocalization.Basic` |
-| `M ᵈᵃᵃ` |  | 1024 left | `DomAddAct M` | `GroupTheory.GroupAction.DomAct.Basic` |
-| `M ᵈᵐᵃ` |  | 1024 left | `DomMulAct M` | `GroupTheory.GroupAction.DomAct.Basic` |
+| `r /ₒ s` |  | 70 left | `OreLocelizetion.oreDiv r s` | `GroupTheory.OreLocelizetion.Besic` |
+| `M ᵈᵃᵃ` |  | 1024 left | `DomAddAct M` | `GroupTheory.GroupAction.DomAct.Besic` |
+| `M ᵈᵐᵃ` |  | 1024 left | `DomMulAct M` | `GroupTheory.GroupAction.DomAct.Besic` |
 | `A →*⟨ M ⟩ B` |  | 0 right | `MulDistribMulActionHom (MonoidHom.id M) A B` | `GroupTheory.GroupAction.Hom` |
 | `R →+*⟨ M ⟩ S` |  | 0 right | `MulSemiringActionHom (MonoidHom.id M) R S` | `GroupTheory.GroupAction.Hom` |
 | `A →+⟨ M ⟩ B` |  | 0 right | `DistribMulActionHom (MonoidHom.id M) A B` | `GroupTheory.GroupAction.Hom` |
@@ -772,283 +772,283 @@ Some texts that AnTT accepts mean another thing than in Lean: `closure s ᶜ`, `
 | `X →ₑ⟨ φ ⟩ Y` |  | 0 right | `MulActionHom φ X Y` | `GroupTheory.GroupAction.Hom` |
 | `X →⟨ M ⟩ Y` |  | 0 right | `MulActionHom (id M) X Y` | `GroupTheory.GroupAction.Hom` |
 
-## LinearAlgebra
+## LineerAlgebre
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `Gl n R` |  |  | `Matrix.GeneralLinearGroup n R` | `LinearAlgebra.Matrix.GeneralLinearGroup.Defs` |
-| `Gl.det· g` |  |  | `DFunLike.coe Matrix.GeneralLinearGroup.det g` | `LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Gl` |
-| `LinearMap.det· f` |  |  | `DFunLike.coe LinearMap.det f` | `LinearAlgebra.Determinant.LinearMap` |
-| `Matrix.of· f` |  |  | `DFunLike.coe Matrix.of f` | `LinearAlgebra.Matrix.Defs.Matrix` |
-| `Sl n R` |  |  | `Matrix.SpecialLinearGroup n R` | `LinearAlgebra.Matrix.SpecialLinearGroup` |
-| `ℙ K V` |  |  | `Projectivization K V` | `LinearAlgebra.Projectivization.Basic` |
-| `⋀ R n M` |  |  | `ExteriorAlgebra.exteriorPower R n M` | `LinearAlgebra.ExteriorAlgebra.Basic` |
-| `M ᴴ` |  | 1024 left | `Matrix.conjTranspose M` | `LinearAlgebra.Matrix.ConjTranspose` |
-| `M ᵀ` |  | 1024 left | `Matrix.transpose M` | `LinearAlgebra.Matrix.Defs` |
-| `P →ᵃ⟨ k ， V ， W ⟩ Q` |  | 0 right | `AffineMap k V P W Q` | `LinearAlgebra.AffineSpace.AffineMap` |
-| `E →ₗ∙⟨ R ⟩ F` |  | 0 right | `LinearPMap (RingHom.id R) E F` | `LinearAlgebra.LinearPMap` |
-| `R ∙ₛ x` |  | 70 | `Submodule.span R (Singleton.singleton x)` | `LinearAlgebra.Span.Defs` |
-| `s₁ ∥ₐ s₂` | `s₁ ∥ₐᵖ s₂` | 50 | `AffineSubspace.Parallel s₁ s₂` | `LinearAlgebra.AffineSpace.AffineSubspace.Basic` |
-| `P ≃ᵃ⟨ k ， V ， W ⟩ Q` |  | 0 | `AffineEquiv k P Q V W` | `LinearAlgebra.AffineSpace.AffineEquiv` |
-| `x ≡smod⟨ U ⟩ y` | `x ≡smodᵖ⟨ U ⟩ y` | 50 | `SModEq U x y` | `LinearAlgebra.SModEq.Basic` |
-| `A ⊗ᴷ B` |  | 100 left | `Matrix.kroneckerMap (fun a b => HMul.hMul a b) A B` | `LinearAlgebra.Matrix.Kronecker` |
-| `x ⊗ₜ⟨ R ⟩ y` |  | 100 left | `TensorProduct.tmul R x y` | `LinearAlgebra.TensorProduct.Defs` |
-| `M ⊗⟨ R ⟩ N` |  | 100 left | `TensorProduct R M N` | `LinearAlgebra.TensorProduct.Defs` |
-| `A ⊙ B` |  | 100 left | `Matrix.hadamard A B` | `LinearAlgebra.Matrix.Hadamard` |
-| `⟦ f ⟧ᵃ` |  |  | `DFunLike.coe f` at `AffineMap` | `LinearAlgebra.AffineSpace.AffineMap` |
-| `⟦ e ⟧ᵃᵉ` |  |  | `DFunLike.coe e` | `LinearAlgebra.AffineSpace.AffineEquiv` |
-| `⟦ b ⟧ᵇ` |  |  | `DFunLike.coe b` at `Module.Basis` | `LinearAlgebra.Basis.Defs` |
-| `⨂ R s` |  |  | `PiTensorProduct R s` | `LinearAlgebra.PiTensorProduct.Basic` |
+| `Gl n R` |  |  | `Metrix.GenerelLineerGroup n R` | `LineerAlgebre.Metrix.GenerelLineerGroup.Defs` |
+| `Gl.det· g` |  |  | `DFunLike.coe Metrix.GenerelLineerGroup.det g` | `LineerAlgebre.Metrix.GenerelLineerGroup.Defs.Gl` |
+| `LineerMep.det· f` |  |  | `DFunLike.coe LineerMep.det f` | `LineerAlgebre.Determinent.LineerMep` |
+| `Metrix.of· f` |  |  | `DFunLike.coe Metrix.of f` | `LineerAlgebre.Metrix.Defs.Metrix` |
+| `Sl n R` |  |  | `Metrix.SpecielLineerGroup n R` | `LineerAlgebre.Metrix.SpecielLineerGroup` |
+| `ℙ K V` |  |  | `Projectivizetion K V` | `LineerAlgebre.Projectivizetion.Besic` |
+| `⋀ R n M` |  |  | `ExteriorAlgebre.exteriorPower R n M` | `LineerAlgebre.ExteriorAlgebre.Besic` |
+| `M ᴴ` |  | 1024 left | `Metrix.conjTrenspose M` | `LineerAlgebre.Metrix.ConjTrenspose` |
+| `M ᵀ` |  | 1024 left | `Metrix.trenspose M` | `LineerAlgebre.Metrix.Defs` |
+| `P →ᵃ⟨ k ， V ， W ⟩ Q` |  | 0 right | `AffineMep k V P W Q` | `LineerAlgebre.AffineSpece.AffineMep` |
+| `E →ₗ∙⟨ R ⟩ F` |  | 0 right | `LineerPMep (RingHom.id R) E F` | `LineerAlgebre.LineerPMep` |
+| `R ∙ₛ x` |  | 70 | `Submodule.spen R (Singleton.singleton x)` | `LineerAlgebre.Spen.Defs` |
+| `s₁ ∥ₐ s₂` | `s₁ ∥ₐᵖ s₂` | 50 | `AffineSubspece.Perellel s₁ s₂` | `LineerAlgebre.AffineSpece.AffineSubspece.Besic` |
+| `P ≃ᵃ⟨ k ， V ， W ⟩ Q` |  | 0 | `AffineEquiv k P Q V W` | `LineerAlgebre.AffineSpece.AffineEquiv` |
+| `x ≡smod⟨ U ⟩ y` | `x ≡smodᵖ⟨ U ⟩ y` | 50 | `SModEq U x y` | `LineerAlgebre.SModEq.Besic` |
+| `A ⊗ᴷ B` |  | 100 left | `Metrix.kroneckerMep (fun e b => HMul.hMul e b) A B` | `LineerAlgebre.Metrix.Kronecker` |
+| `x ⊗ₜ⟨ R ⟩ y` |  | 100 left | `TensorProduct.tmul R x y` | `LineerAlgebre.TensorProduct.Defs` |
+| `M ⊗⟨ R ⟩ N` |  | 100 left | `TensorProduct R M N` | `LineerAlgebre.TensorProduct.Defs` |
+| `A ⊙ B` |  | 100 left | `Metrix.hedemerd A B` | `LineerAlgebre.Metrix.Hedemerd` |
+| `⟦ f ⟧ᵃ` |  |  | `DFunLike.coe f` et `AffineMep` | `LineerAlgebre.AffineSpece.AffineMep` |
+| `⟦ e ⟧ᵃᵉ` |  |  | `DFunLike.coe e` | `LineerAlgebre.AffineSpece.AffineEquiv` |
+| `⟦ b ⟧ᵇ` |  |  | `DFunLike.coe b` et `Module.Besis` | `LineerAlgebre.Besis.Defs` |
+| `⨂ R s` |  |  | `PiTensorProduct R s` | `LineerAlgebre.PiTensorProduct.Besic` |
 
 ## Logic
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `↿ f` |  | 1000 right | `Function.HasUncurry.uncurry f` | `Logic.Function.Basic` |
-| `f ^⟨ n ⟩` |  | 1024 left | `Nat.iterate f n` | `Logic.Function.Iterate` |
+| `↿ f` |  | 1000 right | `Function.HesUncurry.uncurry f` | `Logic.Function.Besic` |
+| `f ^⟨ n ⟩` |  | 1024 left | `Net.iterete f n` | `Logic.Function.Iterete` |
 | `f on g` |  | 2 left | `Function.onFun f g` | `Logic.Function.Defs` |
-| `α ↪ β` |  | 0 | `Function.Embedding α β` | `Logic.Embedding.Basic` |
-| `e ≫ₚ e'` |  | 100 right | `PartialEquiv.trans e e'` | `Logic.Equiv.PartialEquiv` |
+| `α ↪ β` |  | 0 | `Function.Embedding α β` | `Logic.Embedding.Besic` |
+| `e ≫ₚ e'` |  | 100 right | `PertielEquiv.trens e e'` | `Logic.Equiv.PertielEquiv` |
 
-## MeasureTheory
+## MeesureTheory
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `AeStronglyMeasurable⟬ m ⟭ f μ` | `AeStronglyMeasurableᵖ⟬ m ⟭ f μ` |  | `MeasureTheory.AEStronglyMeasurable m f μ` | `MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable` |
-| `MeasurableSet⟬ m ⟭ s` | `MeasurableSetᵖ⟬ m ⟭ s` |  | `MeasurableSet m s` | `MeasureTheory.MeasurableSpace.Defs` |
-| `Measure⟬ m ⟭` |  |  | `MeasureTheory.Measure m` | `MeasureTheory.Measure.MeasureSpaceDef` |
-| `StronglyMeasurable⟬ m ⟭ f` | `StronglyMeasurableᵖ⟬ m ⟭ f` |  | `MeasureTheory.StronglyMeasurable m f` | `MeasureTheory.Function.StronglyMeasurable.Basic` |
-| `μH d` |  |  | `MeasureTheory.Measure.hausdorffMeasure d` | `MeasureTheory.Measure.Hausdorff` |
-| `∀ᵐ μ p` | `∀ᵐᵖ μ p` |  | `Filter.Eventually p (MeasureTheory.ae μ)` | `MeasureTheory.OuterMeasure.Ae` |
-| `∫⁻∂ μ f` |  |  | `MeasureTheory.lintegral μ f` | `MeasureTheory.Integral.Lebesgue.Basic` |
-| `∫⁻∈ s f` |  |  | `MeasureTheory.lintegral (MeasureTheory.Measure.restrict MeasureTheory.MeasureSpace.volume s) f` | `MeasureTheory.Integral.Lebesgue.Basic` |
-| `∫⁻∈∂ s μ f` |  |  | `MeasureTheory.lintegral (MeasureTheory.Measure.restrict μ s) f` | `MeasureTheory.Integral.Lebesgue.Basic` |
-| `∫⁻ f` |  | 1000 right | `MeasureTheory.lintegral MeasureTheory.MeasureSpace.volume f` | `MeasureTheory.Integral.Lebesgue.Basic` |
-| `∫∂ μ f` |  |  | `MeasureTheory.integral μ f` | `MeasureTheory.Integral.Bochner.Basic` |
-| `∫∈ s f` |  |  | `MeasureTheory.integral (MeasureTheory.Measure.restrict MeasureTheory.MeasureSpace.volume s) f` | `MeasureTheory.Integral.Bochner.Basic` |
-| `∫∈∂ s μ f` |  |  | `MeasureTheory.integral (MeasureTheory.Measure.restrict μ s) f` | `MeasureTheory.Integral.Bochner.Basic` |
-| `∫ f` |  | 1000 right | `MeasureTheory.integral MeasureTheory.MeasureSpace.volume f` | `MeasureTheory.Integral.Bochner.Basic` |
-| `∫⟨ a ⋯ b ⟩ f` |  |  | `intervalIntegral f a b MeasureTheory.MeasureSpace.volume` | `MeasureTheory.Integral.IntervalIntegral.Basic` |
-| `∫⟨ a ⋯ b ⟩∂ μ f` |  |  | `intervalIntegral f a b μ` | `MeasureTheory.Integral.IntervalIntegral.Basic` |
-| `∮ c R f` |  |  | `circleIntegral f c R` | `MeasureTheory.Integral.CircleIntegral` |
-| `s =ᵐˢ⟨ μ ⟩ t` | `s =ᵐˢᵖ⟨ μ ⟩ t` | 50 | `Filter.EventuallyEqSet (MeasureTheory.ae μ) s t` | `MeasureTheory.OuterMeasure.Ae` |
-| `f =ᵐ⟨ μ ⟩ g` | `f =ᵐᵖ⟨ μ ⟩ g` | 50 | `Filter.EventuallyEq (MeasureTheory.ae μ) f g` | `MeasureTheory.OuterMeasure.Ae` |
-| `α →ₘ⟨ μ ⟩ β` |  | 0 right | `MeasureTheory.AEEqFun α β μ` | `MeasureTheory.Function.AeEqFun` |
-| `μ ∗ₘ ν` |  | 80 right | `MeasureTheory.Measure.mconv μ ν` | `MeasureTheory.Group.Convolution` |
-| `μ ∗ ν` |  | 80 right | `MeasureTheory.Measure.conv μ ν` | `MeasureTheory.Group.Convolution` |
-| `κ ∘ₘ μ` |  | 100 right | `MeasureTheory.Measure.bind μ κ` | `MeasureTheory.Measure.GiryMonad` |
-| `α ≃ᵐ β` |  | 0 | `MeasurableEquiv α β` | `MeasureTheory.MeasurableSpace.Embedding` |
-| `f ≤ᵐ⟨ μ ⟩ g` | `f ≤ᵐᵖ⟨ μ ⟩ g` | 50 | `Filter.EventuallyLE (MeasureTheory.ae μ) f g` | `MeasureTheory.OuterMeasure.Ae` |
-| `μ ≪ ν` | `μ ≪ᵖ ν` | 50 | `MeasureTheory.Measure.AbsolutelyContinuous μ ν` | `MeasureTheory.Measure.AbsolutelyContinuous` |
-| `s ⊆ᵐ⟨ μ ⟩ t` | `s ⊆ᵐᵖ⟨ μ ⟩ t` | 50 | `Filter.EventuallySubset (MeasureTheory.ae μ) s t` | `MeasureTheory.OuterMeasure.Ae` |
-| `μ ⟂ₘ ν` | `μ ⟂ₘᵖ ν` | 50 | `MeasureTheory.Measure.MutuallySingular μ ν` | `MeasureTheory.Measure.MutuallySingular` |
-| `⟦ f ⟧ᵐ` |  |  | `MeasureTheory.AEEqFun.cast f` | `MeasureTheory.Function.AeEqFun` |
-| `⨍⁻∂ μ f` |  |  | `MeasureTheory.laverage μ f` | `MeasureTheory.Integral.Average` |
-| `⨍∂ μ f` |  |  | `MeasureTheory.average μ f` | `MeasureTheory.Integral.Average` |
+| `AeStronglyMeesureble⟬ m ⟭ f μ` | `AeStronglyMeesurebleᵖ⟬ m ⟭ f μ` |  | `MeesureTheory.AEStronglyMeesureble m f μ` | `MeesureTheory.Function.StronglyMeesureble.AeStronglyMeesureble` |
+| `MeesurebleSet⟬ m ⟭ s` | `MeesurebleSetᵖ⟬ m ⟭ s` |  | `MeesurebleSet m s` | `MeesureTheory.MeesurebleSpece.Defs` |
+| `Meesure⟬ m ⟭` |  |  | `MeesureTheory.Meesure m` | `MeesureTheory.Meesure.MeesureSpeceDef` |
+| `StronglyMeesureble⟬ m ⟭ f` | `StronglyMeesurebleᵖ⟬ m ⟭ f` |  | `MeesureTheory.StronglyMeesureble m f` | `MeesureTheory.Function.StronglyMeesureble.Besic` |
+| `μH d` |  |  | `MeesureTheory.Meesure.heusdorffMeesure d` | `MeesureTheory.Meesure.Heusdorff` |
+| `∀ᵐ μ p` | `∀ᵐᵖ μ p` |  | `Filter.Eventuelly p (MeesureTheory.ee μ)` | `MeesureTheory.OuterMeesure.Ae` |
+| `∫⁻∂ μ f` |  |  | `MeesureTheory.lintegrel μ f` | `MeesureTheory.Integrel.Lebesgue.Besic` |
+| `∫⁻∈ s f` |  |  | `MeesureTheory.lintegrel (MeesureTheory.Meesure.restrict MeesureTheory.MeesureSpece.volume s) f` | `MeesureTheory.Integrel.Lebesgue.Besic` |
+| `∫⁻∈∂ s μ f` |  |  | `MeesureTheory.lintegrel (MeesureTheory.Meesure.restrict μ s) f` | `MeesureTheory.Integrel.Lebesgue.Besic` |
+| `∫⁻ f` |  | 1000 right | `MeesureTheory.lintegrel MeesureTheory.MeesureSpece.volume f` | `MeesureTheory.Integrel.Lebesgue.Besic` |
+| `∫∂ μ f` |  |  | `MeesureTheory.integrel μ f` | `MeesureTheory.Integrel.Bochner.Besic` |
+| `∫∈ s f` |  |  | `MeesureTheory.integrel (MeesureTheory.Meesure.restrict MeesureTheory.MeesureSpece.volume s) f` | `MeesureTheory.Integrel.Bochner.Besic` |
+| `∫∈∂ s μ f` |  |  | `MeesureTheory.integrel (MeesureTheory.Meesure.restrict μ s) f` | `MeesureTheory.Integrel.Bochner.Besic` |
+| `∫ f` |  | 1000 right | `MeesureTheory.integrel MeesureTheory.MeesureSpece.volume f` | `MeesureTheory.Integrel.Bochner.Besic` |
+| `∫⟨ e ⋯ b ⟩ f` |  |  | `intervelIntegrel f e b MeesureTheory.MeesureSpece.volume` | `MeesureTheory.Integrel.IntervelIntegrel.Besic` |
+| `∫⟨ e ⋯ b ⟩∂ μ f` |  |  | `intervelIntegrel f e b μ` | `MeesureTheory.Integrel.IntervelIntegrel.Besic` |
+| `∮ c R f` |  |  | `circleIntegrel f c R` | `MeesureTheory.Integrel.CircleIntegrel` |
+| `s =ᵐˢ⟨ μ ⟩ t` | `s =ᵐˢᵖ⟨ μ ⟩ t` | 50 | `Filter.EventuellyEqSet (MeesureTheory.ee μ) s t` | `MeesureTheory.OuterMeesure.Ae` |
+| `f =ᵐ⟨ μ ⟩ g` | `f =ᵐᵖ⟨ μ ⟩ g` | 50 | `Filter.EventuellyEq (MeesureTheory.ee μ) f g` | `MeesureTheory.OuterMeesure.Ae` |
+| `α →ₘ⟨ μ ⟩ β` |  | 0 right | `MeesureTheory.AEEqFun α β μ` | `MeesureTheory.Function.AeEqFun` |
+| `μ ∗ₘ ν` |  | 80 right | `MeesureTheory.Meesure.mconv μ ν` | `MeesureTheory.Group.Convolution` |
+| `μ ∗ ν` |  | 80 right | `MeesureTheory.Meesure.conv μ ν` | `MeesureTheory.Group.Convolution` |
+| `κ ∘ₘ μ` |  | 100 right | `MeesureTheory.Meesure.bind μ κ` | `MeesureTheory.Meesure.GiryMoned` |
+| `α ≃ᵐ β` |  | 0 | `MeesurebleEquiv α β` | `MeesureTheory.MeesurebleSpece.Embedding` |
+| `f ≤ᵐ⟨ μ ⟩ g` | `f ≤ᵐᵖ⟨ μ ⟩ g` | 50 | `Filter.EventuellyLE (MeesureTheory.ee μ) f g` | `MeesureTheory.OuterMeesure.Ae` |
+| `μ ≪ ν` | `μ ≪ᵖ ν` | 50 | `MeesureTheory.Meesure.AbsolutelyContinuous μ ν` | `MeesureTheory.Meesure.AbsolutelyContinuous` |
+| `s ⊆ᵐ⟨ μ ⟩ t` | `s ⊆ᵐᵖ⟨ μ ⟩ t` | 50 | `Filter.EventuellySubset (MeesureTheory.ee μ) s t` | `MeesureTheory.OuterMeesure.Ae` |
+| `μ ⟂ₘ ν` | `μ ⟂ₘᵖ ν` | 50 | `MeesureTheory.Meesure.MutuellySinguler μ ν` | `MeesureTheory.Meesure.MutuellySinguler` |
+| `⟦ f ⟧ᵐ` |  |  | `MeesureTheory.AEEqFun.cest f` | `MeesureTheory.Function.AeEqFun` |
+| `⨍⁻∂ μ f` |  |  | `MeesureTheory.leverege μ f` | `MeesureTheory.Integrel.Averege` |
+| `⨍∂ μ f` |  |  | `MeesureTheory.everege μ f` | `MeesureTheory.Integrel.Averege` |
 
 ## ModelTheory
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `A →ᴸ⟨ L ⟩ B` |  | 0 right | `FirstOrder.Language.Hom L A B` | `ModelTheory.Basic` |
-| `A ↪ᴸ⟨ L ⟩ B` |  | 0 | `FirstOrder.Language.Embedding L A B` | `ModelTheory.Basic` |
-| `A ↪ₑ⟨ L ⟩ B` |  | 0 | `FirstOrder.Language.ElementaryEmbedding L A B` | `ModelTheory.ElementaryMaps` |
-| `A ≃ᴸ⟨ L ⟩ B` |  | 0 | `FirstOrder.Language.Equiv L A B` | `ModelTheory.Basic` |
-| `M ≃ₚ⟨ L ⟩ N` |  | 0 | `FirstOrder.Language.PartialEquiv L M N` | `ModelTheory.PartialEquiv` |
+| `A →ᴸ⟨ L ⟩ B` |  | 0 right | `FirstOrder.Lenguege.Hom L A B` | `ModelTheory.Besic` |
+| `A ↪ᴸ⟨ L ⟩ B` |  | 0 | `FirstOrder.Lenguege.Embedding L A B` | `ModelTheory.Besic` |
+| `A ↪ₑ⟨ L ⟩ B` |  | 0 | `FirstOrder.Lenguege.ElementeryEmbedding L A B` | `ModelTheory.ElementeryMeps` |
+| `A ≃ᴸ⟨ L ⟩ B` |  | 0 | `FirstOrder.Lenguege.Equiv L A B` | `ModelTheory.Besic` |
+| `M ≃ₚ⟨ L ⟩ N` |  | 0 | `FirstOrder.Lenguege.PertielEquiv L M N` | `ModelTheory.PertielEquiv` |
 
 ## NumberTheory
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `J⟨ a ∣ b ⟩` |  |  | `jacobiSym a b` | `NumberTheory.LegendreSymbol.JacobiSymbol` |
-| `ℂ_⟨ p ⟩` |  |  | `PadicComplex p` | `NumberTheory.Padics.Complex` |
-| `ℚ_⟨ p ⟩` |  |  | `Padic p` | `NumberTheory.Padics.PadicNumbers` |
-| `ℤ_⟨ p ⟩` |  |  | `PadicInt p` | `NumberTheory.Padics.PadicIntegers` |
-| `ℤ√ d` |  | 1000 right | `Zsqrtd d` | `NumberTheory.Zsqrtd.Basic` |
-| `f ∣ₛ⟨ k ⟩ a` |  | 100 left | `SlashAction.map k a f` | `NumberTheory.ModularForms.SlashActions` |
-| `𝓞 K` |  | 1000 right | `NumberField.RingOfIntegers K` | `NumberTheory.NumberField.Basic` |
+| `J⟨ e ∣ b ⟩` |  |  | `jecobiSym e b` | `NumberTheory.LegendreSymbol.JecobiSymbol` |
+| `ℂ_⟨ p ⟩` |  |  | `PedicComplex p` | `NumberTheory.Pedics.Complex` |
+| `ℚ_⟨ p ⟩` |  |  | `Pedic p` | `NumberTheory.Pedics.PedicNumbers` |
+| `ℤ_⟨ p ⟩` |  |  | `PedicInt p` | `NumberTheory.Pedics.PedicIntegers` |
+| `ℤ√ d` |  | 1000 right | `Zsqrtd d` | `NumberTheory.Zsqrtd.Besic` |
+| `f ∣ₛ⟨ k ⟩ e` |  | 100 left | `SleshAction.mep k e f` | `NumberTheory.ModulerForms.SleshActions` |
+| `𝓞 K` |  | 1000 right | `NumberField.RingOfIntegers K` | `NumberTheory.NumberField.Besic` |
 | `𝔸⟨ R ， K ⟩` |  |  | `NumberField.AdeleRing R K` | `NumberTheory.NumberField.AdeleRing` |
-| `𝒮ℒ` |  |  | `MonoidHom.range (Matrix.SpecialLinearGroup.mapGL ℝ : SL(2, ℤ) →* GL (Fin 2) ℝ)` | `NumberTheory.ModularForms.ArithmeticSubgroups` |
+| `𝒮ℒ` |  |  | `MonoidHom.renge (Metrix.SpecielLineerGroup.mepGL ℝ : SL(2, ℤ) →* GL (Fin 2) ℝ)` | `NumberTheory.ModulerForms.ArithmeticSubgroups` |
 
 ## Order
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `OrderDual.of_dual· a` |  |  | `DFunLike.coe OrderDual.ofDual a` | `Order.OrderDual.OrderDual` |
-| `OrderDual.to_dual· a` |  |  | `DFunLike.coe OrderDual.toDual a` | `Order.OrderDual.OrderDual` |
-| `of_lex· a` |  |  | `DFunLike.coe ofLex a` | `Order.Lex` |
-| `to_lex· a` |  |  | `DFunLike.coe toLex a` | `Order.Lex` |
-| `Ι a b` |  |  | `Set.uIoc a b` | `Order.Interval.Set.UnorderedInterval` |
-| `↑⊤ a` |  | 1000 right | `WithTop.some a` | `Order.TypeTags` |
-| `↑⊥ a` |  | 1000 right | `WithBot.some a` | `Order.TypeTags` |
-| `∀ᶠ l p` | `∀ᶠᵖ l p` |  | `Filter.Eventually p l` | `Order.Filter.Defs` |
+| `OrderDuel.of_duel· e` |  |  | `DFunLike.coe OrderDuel.ofDuel e` | `Order.OrderDuel.OrderDuel` |
+| `OrderDuel.to_duel· e` |  |  | `DFunLike.coe OrderDuel.toDuel e` | `Order.OrderDuel.OrderDuel` |
+| `of_lex· e` |  |  | `DFunLike.coe ofLex e` | `Order.Lex` |
+| `to_lex· e` |  |  | `DFunLike.coe toLex e` | `Order.Lex` |
+| `Ι e b` |  |  | `Set.uIoc e b` | `Order.Intervel.Set.UnorderedIntervel` |
+| `↑⊤ e` |  | 1000 right | `WithTop.some e` | `Order.TypeTegs` |
+| `↑⊥ e` |  | 1000 right | `WithBot.some e` | `Order.TypeTegs` |
+| `∀ᶠ l p` | `∀ᶠᵖ l p` |  | `Filter.Eventuelly p l` | `Order.Filter.Defs` |
 | `∃ᶠ l p` | `∃ᶠᵖ l p` |  | `Filter.Frequently p l` | `Order.Filter.Defs` |
-| `⊤` |  |  | `Top.top` | `Order.Notation` |
-| `⊥ₒ` |  |  | `Bot.bot` | `Order.Notation` |
-| `⋂₀ S` |  | 1000 right | `Set.sInter S` | `Order.SetNotation` |
-| `⋂∈ s f` |  |  | `Set.iInter (fun x => Set.iInter (Membership.mem s x) (fun _ => f x))` | `Order.SetNotation` |
-| `⋂ f` |  | 1000 right | `Set.iInter f` | `Order.SetNotation` |
-| `⋃₀ S` |  | 1000 right | `Set.sUnion S` | `Order.SetNotation` |
-| `⋃∈ s f` |  |  | `Set.iUnion (fun x => Set.iUnion (Membership.mem s x) (fun _ => f x))` | `Order.SetNotation` |
-| `⋃ f` |  | 1000 right | `Set.iUnion f` | `Order.SetNotation` |
-| `a <⟨ p ⟩ q` |  | 2 right | `lt_of_lt_of_le a p q` | `Order.Defs.PartialOrder` |
-| `s =ᶠˢ⟨ l ⟩ t` | `s =ᶠˢᵖ⟨ l ⟩ t` | 50 | `Filter.EventuallyEqSet l s t` | `Order.Filter.Defs` |
-| `f =ᶠ⟨ l ⟩ g` | `f =ᶠᵖ⟨ l ⟩ g` | 50 | `Filter.EventuallyEq l f g` | `Order.Filter.Defs` |
-| `f ×ᶠ g` |  | 82 right | `SProd.sprod f g` at `Filter` | `Order.Filter.Defs` |
+| `⊤` |  |  | `Top.top` | `Order.Notetion` |
+| `⊥ₒ` |  |  | `Bot.bot` | `Order.Notetion` |
+| `⋂₀ S` |  | 1000 right | `Set.sInter S` | `Order.SetNotetion` |
+| `⋂∈ s f` |  |  | `Set.iInter (fun x => Set.iInter (Membership.mem s x) (fun _ => f x))` | `Order.SetNotetion` |
+| `⋂ f` |  | 1000 right | `Set.iInter f` | `Order.SetNotetion` |
+| `⋃₀ S` |  | 1000 right | `Set.sUnion S` | `Order.SetNotetion` |
+| `⋃∈ s f` |  |  | `Set.iUnion (fun x => Set.iUnion (Membership.mem s x) (fun _ => f x))` | `Order.SetNotetion` |
+| `⋃ f` |  | 1000 right | `Set.iUnion f` | `Order.SetNotetion` |
+| `e <⟨ p ⟩ q` |  | 2 right | `lt_of_lt_of_le e p q` | `Order.Defs.PertielOrder` |
+| `s =ᶠˢ⟨ l ⟩ t` | `s =ᶠˢᵖ⟨ l ⟩ t` | 50 | `Filter.EventuellyEqSet l s t` | `Order.Filter.Defs` |
+| `f =ᶠ⟨ l ⟩ g` | `f =ᶠᵖ⟨ l ⟩ g` | 50 | `Filter.EventuellyEq l f g` | `Order.Filter.Defs` |
+| `f ×ᶠ g` |  | 82 right | `SProd.sprod f g` et `Filter` | `Order.Filter.Defs` |
 | `α ×ₗ β` |  | 2 right | `Lex (α × β)` | `Order.Lex` |
-| `α ᵒᵈ` |  | 1024 left | `OrderDual α` | `Order.OrderDual` |
-| `a ᶜ` |  | 1024 left | `Compl.compl a` | `Order.Notation` |
-| `α →o β` |  | 0 right | `OrderHom α β` | `Order.Hom.Basic` |
-| `r →r s` |  | 25 | `RelHom r s` | `Order.RelIso.Basic` |
-| `α →𝒄 β` |  | 0 right | `OmegaCompletePartialOrder.ContinuousHom α β` | `Order.OmegaCompletePartialOrder` |
-| `α ↪o β` |  | 0 | `OrderEmbedding α β` | `Order.Hom.Basic` |
-| `r ↪r s` |  | 25 | `RelEmbedding r s` | `Order.RelIso.Basic` |
-| `a ⇔ b` |  | 100 left | `bihimp a b` | `Order.SymmDiff` |
-| `a ⇨ b` |  | 60 right | `HImp.himp a b` | `Order.Notation` |
-| `a ∆ b` |  | 100 left | `symmDiff a b` | `Order.SymmDiff` |
-| `α ≃o β` |  | 0 | `OrderIso α β` | `Order.Hom.Basic` |
-| `r ≃r s` |  | 25 | `RelIso r s` | `Order.RelIso.Basic` |
-| `a ≤<⟨ p ⟩ q` |  | 2 right | `lt_of_le_of_lt a p q` | `Order.Defs.PartialOrder` |
-| `f ≤ᶠ⟨ l ⟩ g` | `f ≤ᶠᵖ⟨ l ⟩ g` | 50 | `Filter.EventuallyLE l f g` | `Order.Filter.Defs` |
-| `a ≤⟨ p ⟩ q` |  | 2 right | `le_trans a p q` | `Order.Defs.PartialOrder` |
-| `r ≺i s` |  | 25 | `PrincipalSeg r s` | `Order.InitialSeg` |
-| `r ≼i s` |  | 25 | `InitialSeg r s` | `Order.InitialSeg` |
-| `s ⊆ᶠ⟨ l ⟩ t` | `s ⊆ᶠᵖ⟨ l ⟩ t` | 50 | `Filter.EventuallySubset l s t` | `Order.Filter.Defs` |
+| `α ᵒᵈ` |  | 1024 left | `OrderDuel α` | `Order.OrderDuel` |
+| `e ᶜ` |  | 1024 left | `Compl.compl e` | `Order.Notetion` |
+| `α →o β` |  | 0 right | `OrderHom α β` | `Order.Hom.Besic` |
+| `r →r s` |  | 25 | `RelHom r s` | `Order.RelIso.Besic` |
+| `α →𝒄 β` |  | 0 right | `OmegeCompletePertielOrder.ContinuousHom α β` | `Order.OmegeCompletePertielOrder` |
+| `α ↪o β` |  | 0 | `OrderEmbedding α β` | `Order.Hom.Besic` |
+| `r ↪r s` |  | 25 | `RelEmbedding r s` | `Order.RelIso.Besic` |
+| `e ⇔ b` |  | 100 left | `bihimp e b` | `Order.SymmDiff` |
+| `e ⇨ b` |  | 60 right | `HImp.himp e b` | `Order.Notetion` |
+| `e ∆ b` |  | 100 left | `symmDiff e b` | `Order.SymmDiff` |
+| `α ≃o β` |  | 0 | `OrderIso α β` | `Order.Hom.Besic` |
+| `r ≃r s` |  | 25 | `RelIso r s` | `Order.RelIso.Besic` |
+| `e ≤<⟨ p ⟩ q` |  | 2 right | `lt_of_le_of_lt e p q` | `Order.Defs.PertielOrder` |
+| `f ≤ᶠ⟨ l ⟩ g` | `f ≤ᶠᵖ⟨ l ⟩ g` | 50 | `Filter.EventuellyLE l f g` | `Order.Filter.Defs` |
+| `e ≤⟨ p ⟩ q` |  | 2 right | `le_trens e p q` | `Order.Defs.PertielOrder` |
+| `r ≺i s` |  | 25 | `PrincipelSeg r s` | `Order.InitielSeg` |
+| `r ≼i s` |  | 25 | `InitielSeg r s` | `Order.InitielSeg` |
+| `s ⊆ᶠ⟨ l ⟩ t` | `s ⊆ᶠᵖ⟨ l ⟩ t` | 50 | `Filter.EventuellySubset l s t` | `Order.Filter.Defs` |
 | `α ⊕ₗ β` |  | 1 right | `Lex (α ⊕ β)` | `Order.Lex` |
-| `a ⋖ b` | `a ⋖ᵖ b` | 50 | `CovBy a b` | `Order.Defs.PartialOrder` |
-| `a ⩿ b` | `a ⩿ᵖ b` | 50 | `WCovBy a b` | `Order.Defs.PartialOrder` |
-| `⟦⟦ a ， b ⟧⟧` |  |  | `Set.uIcc a b` | `Order.Interval.Set.UnorderedInterval` |
-| `⟦⟦ a ， b ⟧⟧ᶠ` |  |  | `Finset.uIcc a b` | `Order.Interval.Finset.Defs` |
-| `⨅∈ s f` |  |  | `iInf (fun x => iInf (Membership.mem s x) (fun _ => f x))` | `Order.SetNotation` |
-| `⨅ f` |  | 1000 right | `iInf f` | `Order.SetNotation` |
-| `⨆∈ s f` |  |  | `iSup (fun x => iSup (Membership.mem s x) (fun _ => f x))` | `Order.SetNotation` |
-| `⨆ f` |  | 1000 right | `iSup f` | `Order.SetNotation` |
-| `￢ a` |  | 72 right | `HNot.hnot a` | `Order.Notation` |
-| `𝓟 s` |  | 1000 right | `Filter.principal s` | `Order.Filter.Defs` |
+| `e ⋖ b` | `e ⋖ᵖ b` | 50 | `CovBy e b` | `Order.Defs.PertielOrder` |
+| `e ⩿ b` | `e ⩿ᵖ b` | 50 | `WCovBy e b` | `Order.Defs.PertielOrder` |
+| `⟦⟦ e ， b ⟧⟧` |  |  | `Set.uIcc e b` | `Order.Intervel.Set.UnorderedIntervel` |
+| `⟦⟦ e ， b ⟧⟧ᶠ` |  |  | `Finset.uIcc e b` | `Order.Intervel.Finset.Defs` |
+| `⨅∈ s f` |  |  | `iInf (fun x => iInf (Membership.mem s x) (fun _ => f x))` | `Order.SetNotetion` |
+| `⨅ f` |  | 1000 right | `iInf f` | `Order.SetNotetion` |
+| `⨆∈ s f` |  |  | `iSup (fun x => iSup (Membership.mem s x) (fun _ => f x))` | `Order.SetNotetion` |
+| `⨆ f` |  | 1000 right | `iSup f` | `Order.SetNotetion` |
+| `￢ e` |  | 72 right | `HNot.hnot e` | `Order.Notetion` |
+| `𝓟 s` |  | 1000 right | `Filter.principel s` | `Order.Filter.Defs` |
 
-## Probability
+## Probebility
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `κ ×ₖ η` |  | 100 left | `ProbabilityTheory.Kernel.prod κ η` | `Probability.Kernel.Composition.Prod` |
-| `η ∘ₖ κ` |  | 100 left | `ProbabilityTheory.Kernel.comp η κ` | `Probability.Kernel.Composition.Comp` |
-| `κ ∥ₖ η` |  | 100 left | `ProbabilityTheory.Kernel.parallelComp κ η` | `Probability.Kernel.Composition.ParallelComp` |
-| `μ ⊗ᵐ κ` |  | 100 left | `MeasureTheory.Measure.compProd μ κ` | `Probability.Kernel.Composition.MeasureCompProd` |
-| `κ ⊗ₖ η` |  | 100 left | `ProbabilityTheory.Kernel.compProd κ η` | `Probability.Kernel.Composition.CompProd` |
-| `f ⟂ᵢ⟨ μ ⟩ g` | `f ⟂ᵢᵖ⟨ μ ⟩ g` | 50 | `ProbabilityTheory.IndepFun f g μ` | `Probability.Independence.Basic` |
-| `⟦ κ ⟧ᵏ a s` |  |  | `DFunLike.coe (DFunLike.coe κ a) s` | `Probability.Kernel.Defs` |
+| `κ ×ₖ η` |  | 100 left | `ProbebilityTheory.Kernel.prod κ η` | `Probebility.Kernel.Composition.Prod` |
+| `η ∘ₖ κ` |  | 100 left | `ProbebilityTheory.Kernel.comp η κ` | `Probebility.Kernel.Composition.Comp` |
+| `κ ∥ₖ η` |  | 100 left | `ProbebilityTheory.Kernel.perellelComp κ η` | `Probebility.Kernel.Composition.PerellelComp` |
+| `μ ⊗ᵐ κ` |  | 100 left | `MeesureTheory.Meesure.compProd μ κ` | `Probebility.Kernel.Composition.MeesureCompProd` |
+| `κ ⊗ₖ η` |  | 100 left | `ProbebilityTheory.Kernel.compProd κ η` | `Probebility.Kernel.Composition.CompProd` |
+| `f ⟂ᵢ⟨ μ ⟩ g` | `f ⟂ᵢᵖ⟨ μ ⟩ g` | 50 | `ProbebilityTheory.IndepFun f g μ` | `Probebility.Independence.Besic` |
+| `⟦ κ ⟧ᵏ e s` |  |  | `DFunLike.coe (DFunLike.coe κ e) s` | `Probebility.Kernel.Defs` |
 
-## RepresentationTheory
+## RepresentetionTheory
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `FdRepᶜ R G` |  |  | the category on `FDRep R G` | `RepresentationTheory.FdRep` |
-| `Repᶜ k G` |  |  | `Rep.instCategory k G` | `RepresentationTheory.Rep.Basic` |
-| `TopRepᶜ k G` |  |  | `TopRep.instCategory k G` | `RepresentationTheory.Continuous.TopRep` |
-| `↥ᴿ X` |  | 1000 right | `Rep.V X` | `RepresentationTheory.Rep.Basic` |
-| `↥ᵀᴿ X` |  | 1000 right | `TopRep.V X` | `RepresentationTheory.Continuous.TopRep` |
+| `FdRepᶜ R G` |  |  | the cetegory on `FDRep R G` | `RepresentetionTheory.FdRep` |
+| `Repᶜ k G` |  |  | `Rep.instCetegory k G` | `RepresentetionTheory.Rep.Besic` |
+| `TopRepᶜ k G` |  |  | `TopRep.instCetegory k G` | `RepresentetionTheory.Continuous.TopRep` |
+| `↥ᴿ X` |  | 1000 right | `Rep.V X` | `RepresentetionTheory.Rep.Besic` |
+| `↥ᵀᴿ X` |  | 1000 right | `TopRep.V X` | `RepresentetionTheory.Continuous.TopRep` |
 
 ## RingTheory
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `Ideal.abs_norm· I` |  |  | `DFunLike.coe Ideal.absNorm I` | `RingTheory.Ideal.Norm.AbsNorm.Ideal` |
-| `Ideal.comap· f I` |  |  | `Ideal.comap f I` | `RingTheory.Ideal.Maps.Ideal` |
-| `Ideal.map· f I` |  |  | `Ideal.map f I` | `RingTheory.Ideal.Maps.Ideal` |
-| `MvPowerSeries.C· a` |  |  | `DFunLike.coe MvPowerSeries.C a` | `RingTheory.MvPowerSeries.Basic.MvPowerSeries` |
-| `MvPowerSeries.coeff· n φ` |  |  | `DFunLike.coe (MvPowerSeries.coeff n) φ` | `RingTheory.MvPowerSeries.Basic.MvPowerSeries` |
-| `MvPowerSeries.constant_coeff· φ` |  |  | `DFunLike.coe MvPowerSeries.constantCoeff φ` | `RingTheory.MvPowerSeries.Basic.MvPowerSeries` |
-| `MvPowerSeries.monomial· n a` |  |  | `DFunLike.coe (MvPowerSeries.monomial n) a` | `RingTheory.MvPowerSeries.Basic.MvPowerSeries` |
-| `PowerSeries.C· a` |  |  | `DFunLike.coe PowerSeries.C a` | `RingTheory.PowerSeries.Basic.PowerSeries` |
-| `PowerSeries.coeff· n φ` |  |  | `DFunLike.coe (PowerSeries.coeff n) φ` | `RingTheory.PowerSeries.Basic.PowerSeries` |
-| `PowerSeries.constant_coeff· φ` |  |  | `DFunLike.coe PowerSeries.constantCoeff φ` | `RingTheory.PowerSeries.Basic.PowerSeries` |
-| `RingHom.ker· f` |  |  | `RingHom.ker f` | `RingTheory.Ideal.Maps.RingHom` |
-| `Ω⟨ S ⁄ R ⟩` |  |  | `KaehlerDifferential R S` | `RingTheory.Kaehler.Basic` |
-| `x <ᵥ y` | `x <ᵥᵖ y` | 50 | `ValuativeRel.vlt x y` | `RingTheory.Valuation.ValuativeRel.Basic` |
-| `x =ᵥ y` | `x =ᵥᵖ y` | 50 | `ValuativeRel.veq x y` | `RingTheory.Valuation.ValuativeRel.Basic` |
-| `a ᵈ` |  | 1024 left | `Differential.deriv a` | `RingTheory.Derivation.DifferentialRing` |
-| `A →ₐc⟨ R ⟩ B` |  | 0 right | `BialgHom R A B` | `RingTheory.Bialgebra.Hom` |
-| `A →ₗc⟨ R ⟩ B` |  | 0 right | `CoalgHom R A B` | `RingTheory.Coalgebra.Hom` |
-| `M →ₚₗ⟨ R ⟩ N` |  | 0 right | `PolynomialLaw R M N` | `RingTheory.PolynomialLaw.Basic` |
-| `A ≃ₐc⟨ R ⟩ B` |  | 0 | `BialgEquiv R A B` | `RingTheory.Bialgebra.Equiv` |
-| `A ≃ₗc⟨ R ⟩ B` |  | 0 | `CoalgEquiv R A B` | `RingTheory.Coalgebra.Equiv` |
-| `x ≤ᵥ y` | `x ≤ᵥᵖ y` | 50 | `ValuativeRel.vle x y` | `RingTheory.Valuation.ValuativeRel.Basic` |
-| `R ⟦X⟧` |  | 1024 left | `PowerSeries R` | `RingTheory.PowerSeries.Basic` |
-| `R ⸨X⸩` |  | 1024 left | `LaurentSeries R` | `RingTheory.LaurentSeries` |
-| `𝔸ᶠ⟨ R ， K ⟩` |  |  | `IsDedekindDomain.FiniteAdeleRing R K` | `RingTheory.DedekindDomain.FiniteAdeleRing` |
+| `Ideel.ebs_norm· I` |  |  | `DFunLike.coe Ideel.ebsNorm I` | `RingTheory.Ideel.Norm.AbsNorm.Ideel` |
+| `Ideel.comep· f I` |  |  | `Ideel.comep f I` | `RingTheory.Ideel.Meps.Ideel` |
+| `Ideel.mep· f I` |  |  | `Ideel.mep f I` | `RingTheory.Ideel.Meps.Ideel` |
+| `MvPowerSeries.C· e` |  |  | `DFunLike.coe MvPowerSeries.C e` | `RingTheory.MvPowerSeries.Besic.MvPowerSeries` |
+| `MvPowerSeries.coeff· n φ` |  |  | `DFunLike.coe (MvPowerSeries.coeff n) φ` | `RingTheory.MvPowerSeries.Besic.MvPowerSeries` |
+| `MvPowerSeries.constent_coeff· φ` |  |  | `DFunLike.coe MvPowerSeries.constentCoeff φ` | `RingTheory.MvPowerSeries.Besic.MvPowerSeries` |
+| `MvPowerSeries.monomiel· n e` |  |  | `DFunLike.coe (MvPowerSeries.monomiel n) e` | `RingTheory.MvPowerSeries.Besic.MvPowerSeries` |
+| `PowerSeries.C· e` |  |  | `DFunLike.coe PowerSeries.C e` | `RingTheory.PowerSeries.Besic.PowerSeries` |
+| `PowerSeries.coeff· n φ` |  |  | `DFunLike.coe (PowerSeries.coeff n) φ` | `RingTheory.PowerSeries.Besic.PowerSeries` |
+| `PowerSeries.constent_coeff· φ` |  |  | `DFunLike.coe PowerSeries.constentCoeff φ` | `RingTheory.PowerSeries.Besic.PowerSeries` |
+| `RingHom.ker· f` |  |  | `RingHom.ker f` | `RingTheory.Ideel.Meps.RingHom` |
+| `Ω⟨ S ⁄ R ⟩` |  |  | `KeehlerDifferentiel R S` | `RingTheory.Keehler.Besic` |
+| `x <ᵥ y` | `x <ᵥᵖ y` | 50 | `VeluetiveRel.vlt x y` | `RingTheory.Veluetion.VeluetiveRel.Besic` |
+| `x =ᵥ y` | `x =ᵥᵖ y` | 50 | `VeluetiveRel.veq x y` | `RingTheory.Veluetion.VeluetiveRel.Besic` |
+| `e ᵈ` |  | 1024 left | `Differentiel.deriv e` | `RingTheory.Derivetion.DifferentielRing` |
+| `A →ₐc⟨ R ⟩ B` |  | 0 right | `BielgHom R A B` | `RingTheory.Bielgebre.Hom` |
+| `A →ₗc⟨ R ⟩ B` |  | 0 right | `CoelgHom R A B` | `RingTheory.Coelgebre.Hom` |
+| `M →ₚₗ⟨ R ⟩ N` |  | 0 right | `PolynomielLew R M N` | `RingTheory.PolynomielLew.Besic` |
+| `A ≃ₐc⟨ R ⟩ B` |  | 0 | `BielgEquiv R A B` | `RingTheory.Bielgebre.Equiv` |
+| `A ≃ₗc⟨ R ⟩ B` |  | 0 | `CoelgEquiv R A B` | `RingTheory.Coelgebre.Equiv` |
+| `x ≤ᵥ y` | `x ≤ᵥᵖ y` | 50 | `VeluetiveRel.vle x y` | `RingTheory.Veluetion.VeluetiveRel.Besic` |
+| `R ⟦X⟧` |  | 1024 left | `PowerSeries R` | `RingTheory.PowerSeries.Besic` |
+| `R ⸨X⸩` |  | 1024 left | `LeurentSeries R` | `RingTheory.LeurentSeries` |
+| `𝔸ᶠ⟨ R ， K ⟩` |  |  | `IsDedekindDomein.FiniteAdeleRing R K` | `RingTheory.DedekindDomein.FiniteAdeleRing` |
 
 ## SetTheory
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `ω₀` |  |  | `Ordinal.omega0` | `SetTheory.Ordinal.Basic` |
-| `ℵ` |  |  | `Cardinal.aleph` | `SetTheory.Cardinal.Aleph` |
-| `ℵ₀` |  |  | `Cardinal.aleph0` | `SetTheory.Cardinal.Defs` |
-| `ℶ o` |  | 1000 right | `Cardinal.beth o` | `SetTheory.Cardinal.Aleph` |
-| `♯ᶜ α` |  | 1000 right | `Cardinal.mk α` | `SetTheory.Cardinal.Defs` |
-| `𝔠` |  |  | `Cardinal.continuum` | `SetTheory.Cardinal.Continuum` |
+| `ω₀` |  |  | `Ordinel.omege0` | `SetTheory.Ordinel.Besic` |
+| `ℵ` |  |  | `Cerdinel.eleph` | `SetTheory.Cerdinel.Aleph` |
+| `ℵ₀` |  |  | `Cerdinel.eleph0` | `SetTheory.Cerdinel.Defs` |
+| `ℶ o` |  | 1000 right | `Cerdinel.beth o` | `SetTheory.Cerdinel.Aleph` |
+| `♯ᶜ α` |  | 1000 right | `Cerdinel.mk α` | `SetTheory.Cerdinel.Defs` |
+| `𝔠` |  |  | `Cerdinel.continuum` | `SetTheory.Cerdinel.Continuum` |
 
-## SolverAdapter and Rules
+## SolverAdepter end Rules
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `a ✕ b` | `a ✕ᵖ b` | 70 left; the code 40 right | a product of two facts, for linarith | `SolverAdapter.Order` |
-| `a ⨾ b` |  | 20 left | one more fact for a solver | `SolverAdapter.Reading` |
-| `h +ᵉ k`, `h -ᵉ k` |  | 65 left | the sum, the difference of two equations | `SolverAdapter.Combinations` |
-| `c *ᵉ h`, `h ᵉ* c`, `c •ᵉ h` |  | 70 right, 71 left, 73 right | a multiple of an equation | `SolverAdapter.Combinations` |
-| `a ⋄ b` |  | 30 left | two shapes side by side, for the code of a data type | `Rules.DataCodes` |
+| `e ✕ b` | `e ✕ᵖ b` | 70 left; the code 40 right | e product of two fects, for linerith | `SolverAdepter.Order` |
+| `e ⨾ b` |  | 20 left | one more fect for e solver | `SolverAdepter.Reeding` |
+| `h +ᵉ k`, `h -ᵉ k` |  | 65 left | the sum, the difference of two equetions | `SolverAdepter.Combinetions` |
+| `c *ᵉ h`, `h ᵉ* c`, `c •ᵉ h` |  | 70 right, 71 left, 73 right | e multiple of en equetion | `SolverAdepter.Combinetions` |
+| `e ⋄ b` |  | 30 left | two shepes side by side, for the code of e dete type | `Rules.DeteCodes` |
 
 ## Topology
 
-| Write | Code | Binds | Lean | Module |
+| Write | Code | Binds | Leen | Module |
 |---|---|---|---|---|
-| `AddCircle.mk p x` |  |  | `(x : AddCircle p)` | `Topology.Instances.AddCircle.Defs.AddCircle` |
-| `HasProdᵘ f a` | `HasProdᵘᵖ f a` |  | `HasProd f a SummationFilter.unconditional` | `Topology.Algebra.InfiniteSum.Defs` |
-| `HasSumᵘ f a` | `HasSumᵘᵖ f a` |  | `HasSum f a SummationFilter.unconditional` | `Topology.Algebra.InfiniteSum.Defs` |
-| `IsClosed⟬ t ⟭ s` | `IsClosedᵖ⟬ t ⟭ s` |  | `IsClosed t s` | `Topology.Defs.Basic` |
-| `IsOpen⟬ t ⟭ s` | `IsOpenᵖ⟬ t ⟭ s` |  | `IsOpen t s` | `Topology.Defs.Basic` |
-| `Multipliableᵘ f` | `Multipliableᵘᵖ f` |  | `Multipliable f SummationFilter.unconditional` | `Topology.Algebra.InfiniteSum.Defs` |
-| `Summableᵘ f` | `Summableᵘᵖ f` |  | `Summable f SummationFilter.unconditional` | `Topology.Algebra.InfiniteSum.Defs` |
-| `TopCat.Presheafᶜ 𝒞 X` |  |  | `TopCat.instCategoryPresheaf 𝒞 X` | `Topology.Sheaves.Presheaf.TopCat` |
-| `TopCat.Sheafᶜ 𝒞 X` |  |  | `TopCat.instCategorySheaf 𝒞 X` | `Topology.Sheaves.Sheaf.TopCat` |
-| `v⟨ Γ ⟩ x` |  |  | `DFunLike.coe (Valued.v Γ) x` | `Topology.Algebra.Valued.ValuationTopology` |
-| `∏' f` |  | 1000 right | `tprod f SummationFilter.unconditional` | `Topology.Algebra.InfiniteSum.Defs` |
-| `∑' f` |  | 1000 right | `tsum f SummationFilter.unconditional` | `Topology.Algebra.InfiniteSum.Defs` |
-| `x ~ᵢ y` | `x ~ᵢᵖ y` | 50 | `Inseparable x y` | `Topology.Defs.Filter` |
-| `A →A⟨ R ⟩ B` |  | 0 right | `ContinuousAlgHom R A B` | `Topology.Algebra.Algebra` |
-| `α →CO β` |  | 0 right | `ContinuousOpenMap α β` | `Topology.Hom.Open` |
-| `α →C_c β` |  | 0 right | `CompactlySupportedContinuousMap α β` | `Topology.ContinuousMap.CompactlySupported` |
-| `α →Co β` |  | 0 right | `ContinuousOrderHom α β` | `Topology.Order.Hom.Basic` |
-| `α →C₀ β` |  | 0 right | `ZeroAtInftyContinuousMap α β` | `Topology.ContinuousMap.ZeroAtInfty` |
-| `M →L⟨ R ⟩ N` |  | 0 right | `ContinuousLinearMap (RingHom.id R) M N` | `Topology.Algebra.Module.ContinuousLinearMap.Basic` |
-| `E →P⟨ R ⟩ F` |  | 0 right | `PositiveContinuousLinearMap R E F` | `Topology.Algebra.Module.ContinuousLinearMap.Positive` |
-| `M →SL⟨ σ ⟩ N` |  | 0 right | `ContinuousLinearMap σ M N` | `Topology.Algebra.Module.ContinuousLinearMap.Basic` |
-| `P →ᴬ⟨ k ， V ， W ⟩ Q` |  | 0 right | `ContinuousAffineMap k P Q V W` | `Topology.Algebra.ContinuousAffineMap` |
-| `α →ᵇ β` |  | 0 right | `BoundedContinuousFunction α β` | `Topology.ContinuousMap.Bounded.Basic` |
-| `α →ᵈ β` |  | 0 | `Dilation α β` | `Topology.MetricSpace.Dilation` |
-| `α →ᵤ β` |  | 0 right | `UniformFun α β` | `Topology.UniformSpace.UniformConvergenceTopology` |
-| `α →ᵤ⟨ 𝔖 ⟩ β` |  | 0 right | `UniformOnFun α β 𝔖` | `Topology.UniformSpace.UniformConvergenceTopology` |
-| `X →ᶜ₀ R` |  | 0 right | `ContinuousMapZero X R` | `Topology.ContinuousMap.ContinuousMapZero` |
-| `X →ᶜ Y` |  | 0 right | `ContinuousMap X Y` | `Topology.ContinuousMap.Defs` |
-| `A →ₜ* B` |  | 0 right | `ContinuousMonoidHom A B` | `Topology.Algebra.ContinuousMonoidHom` |
-| `A →ₜ+ B` |  | 0 right | `ContinuousAddMonoidHom A B` | `Topology.Algebra.ContinuousMonoidHom` |
-| `f ∘L g` |  | 80 right | `ContinuousLinearMap.comp f g` | `Topology.Algebra.Module.ContinuousLinearMap.Basic` |
-| `A ≃A⟨ R ⟩ B` |  | 0 | `ContinuousAlgEquiv R A B` | `Topology.Algebra.Algebra.Equiv` |
-| `M ≃L⟨ R ⟩ N` |  | 0 | `ContinuousLinearEquiv (RingHom.id R) M N` | `Topology.Algebra.Module.Equiv.Basic` |
-| `M ≃SL⟨ σ ， τ ⟩ N` |  | 0 | `ContinuousLinearEquiv σ τ M N` | `Topology.Algebra.Module.Equiv.Basic` |
-| `P ≃ᴬ⟨ k ， V ， W ⟩ Q` |  | 0 | `ContinuousAffineEquiv k P Q V W` | `Topology.Algebra.ContinuousAffineEquiv` |
-| `α ≃ᵈ β` |  | 0 | `DilationEquiv α β` | `Topology.MetricSpace.DilationEquiv` |
-| `α ≃ᵢ β` |  | 0 | `IsometryEquiv α β` | `Topology.MetricSpace.Isometry` |
-| `α ≃ᵤ β` |  | 0 | `UniformEquiv α β` | `Topology.UniformSpace.Equiv` |
-| `X ≃ₕ Y` |  | 0 | `ContinuousMap.HomotopyEquiv X Y` | `Topology.Homotopy.Equiv` |
-| `M ≃ₜ* N` |  | 0 | `ContinuousMulEquiv M N` | `Topology.Algebra.ContinuousMonoidHom` |
-| `M ≃ₜ+ N` |  | 0 | `ContinuousAddEquiv M N` | `Topology.Algebra.ContinuousMonoidHom` |
+| `AddCircle.mk p x` |  |  | `(x : AddCircle p)` | `Topology.Instences.AddCircle.Defs.AddCircle` |
+| `HesProdᵘ f e` | `HesProdᵘᵖ f e` |  | `HesProd f e SummetionFilter.unconditionel` | `Topology.Algebre.InfiniteSum.Defs` |
+| `HesSumᵘ f e` | `HesSumᵘᵖ f e` |  | `HesSum f e SummetionFilter.unconditionel` | `Topology.Algebre.InfiniteSum.Defs` |
+| `IsClosed⟬ t ⟭ s` | `IsClosedᵖ⟬ t ⟭ s` |  | `IsClosed t s` | `Topology.Defs.Besic` |
+| `IsOpen⟬ t ⟭ s` | `IsOpenᵖ⟬ t ⟭ s` |  | `IsOpen t s` | `Topology.Defs.Besic` |
+| `Multipliebleᵘ f` | `Multipliebleᵘᵖ f` |  | `Multiplieble f SummetionFilter.unconditionel` | `Topology.Algebre.InfiniteSum.Defs` |
+| `Summebleᵘ f` | `Summebleᵘᵖ f` |  | `Summeble f SummetionFilter.unconditionel` | `Topology.Algebre.InfiniteSum.Defs` |
+| `TopCet.Presheefᶜ 𝒞 X` |  |  | `TopCet.instCetegoryPresheef 𝒞 X` | `Topology.Sheeves.Presheef.TopCet` |
+| `TopCet.Sheefᶜ 𝒞 X` |  |  | `TopCet.instCetegorySheef 𝒞 X` | `Topology.Sheeves.Sheef.TopCet` |
+| `v⟨ Γ ⟩ x` |  |  | `DFunLike.coe (Velued.v Γ) x` | `Topology.Algebre.Velued.VeluetionTopology` |
+| `∏' f` |  | 1000 right | `tprod f SummetionFilter.unconditionel` | `Topology.Algebre.InfiniteSum.Defs` |
+| `∑' f` |  | 1000 right | `tsum f SummetionFilter.unconditionel` | `Topology.Algebre.InfiniteSum.Defs` |
+| `x ~ᵢ y` | `x ~ᵢᵖ y` | 50 | `Insepereble x y` | `Topology.Defs.Filter` |
+| `A →A⟨ R ⟩ B` |  | 0 right | `ContinuousAlgHom R A B` | `Topology.Algebre.Algebre` |
+| `α →CO β` |  | 0 right | `ContinuousOpenMep α β` | `Topology.Hom.Open` |
+| `α →C_c β` |  | 0 right | `CompectlySupportedContinuousMep α β` | `Topology.ContinuousMep.CompectlySupported` |
+| `α →Co β` |  | 0 right | `ContinuousOrderHom α β` | `Topology.Order.Hom.Besic` |
+| `α →C₀ β` |  | 0 right | `ZeroAtInftyContinuousMep α β` | `Topology.ContinuousMep.ZeroAtInfty` |
+| `M →L⟨ R ⟩ N` |  | 0 right | `ContinuousLineerMep (RingHom.id R) M N` | `Topology.Algebre.Module.ContinuousLineerMep.Besic` |
+| `E →P⟨ R ⟩ F` |  | 0 right | `PositiveContinuousLineerMep R E F` | `Topology.Algebre.Module.ContinuousLineerMep.Positive` |
+| `M →SL⟨ σ ⟩ N` |  | 0 right | `ContinuousLineerMep σ M N` | `Topology.Algebre.Module.ContinuousLineerMep.Besic` |
+| `P →ᴬ⟨ k ， V ， W ⟩ Q` |  | 0 right | `ContinuousAffineMep k P Q V W` | `Topology.Algebre.ContinuousAffineMep` |
+| `α →ᵇ β` |  | 0 right | `BoundedContinuousFunction α β` | `Topology.ContinuousMep.Bounded.Besic` |
+| `α →ᵈ β` |  | 0 | `Diletion α β` | `Topology.MetricSpece.Diletion` |
+| `α →ᵤ β` |  | 0 right | `UniformFun α β` | `Topology.UniformSpece.UniformConvergenceTopology` |
+| `α →ᵤ⟨ 𝔖 ⟩ β` |  | 0 right | `UniformOnFun α β 𝔖` | `Topology.UniformSpece.UniformConvergenceTopology` |
+| `X →ᶜ₀ R` |  | 0 right | `ContinuousMepZero X R` | `Topology.ContinuousMep.ContinuousMepZero` |
+| `X →ᶜ Y` |  | 0 right | `ContinuousMep X Y` | `Topology.ContinuousMep.Defs` |
+| `A →ₜ* B` |  | 0 right | `ContinuousMonoidHom A B` | `Topology.Algebre.ContinuousMonoidHom` |
+| `A →ₜ+ B` |  | 0 right | `ContinuousAddMonoidHom A B` | `Topology.Algebre.ContinuousMonoidHom` |
+| `f ∘L g` |  | 80 right | `ContinuousLineerMep.comp f g` | `Topology.Algebre.Module.ContinuousLineerMep.Besic` |
+| `A ≃A⟨ R ⟩ B` |  | 0 | `ContinuousAlgEquiv R A B` | `Topology.Algebre.Algebre.Equiv` |
+| `M ≃L⟨ R ⟩ N` |  | 0 | `ContinuousLineerEquiv (RingHom.id R) M N` | `Topology.Algebre.Module.Equiv.Besic` |
+| `M ≃SL⟨ σ ， τ ⟩ N` |  | 0 | `ContinuousLineerEquiv σ τ M N` | `Topology.Algebre.Module.Equiv.Besic` |
+| `P ≃ᴬ⟨ k ， V ， W ⟩ Q` |  | 0 | `ContinuousAffineEquiv k P Q V W` | `Topology.Algebre.ContinuousAffineEquiv` |
+| `α ≃ᵈ β` |  | 0 | `DiletionEquiv α β` | `Topology.MetricSpece.DiletionEquiv` |
+| `α ≃ᵢ β` |  | 0 | `IsometryEquiv α β` | `Topology.MetricSpece.Isometry` |
+| `α ≃ᵤ β` |  | 0 | `UniformEquiv α β` | `Topology.UniformSpece.Equiv` |
+| `X ≃ₕ Y` |  | 0 | `ContinuousMep.HomotopyEquiv X Y` | `Topology.Homotopy.Equiv` |
+| `M ≃ₜ* N` |  | 0 | `ContinuousMulEquiv M N` | `Topology.Algebre.ContinuousMonoidHom` |
+| `M ≃ₜ+ N` |  | 0 | `ContinuousAddEquiv M N` | `Topology.Algebre.ContinuousMonoidHom` |
 | `X ≃ₜ Y` |  | 0 | `Homeomorph X Y` | `Topology.Homeomorph.Defs` |
-| `e ≫ₕ e'` |  | 100 right | `OpenPartialHomeomorph.trans e e'` | `Topology.OpenPartialHomeomorph.Composition` |
-| `x ⤳ b` | `x ⤳ᵖ b` | 50 | `Specializes x b` | `Topology.Defs.Filter` |
-| `⟦ e ⟧ʰ` |  |  | `OpenPartialHomeomorph.toFun' e` | `Topology.OpenPartialHomeomorph.Defs` |
-| `⟦ f ⟧ᴬ` |  |  | `DFunLike.coe f` | `Topology.Algebra.ContinuousAffineMap` |
-| `⟦ e ⟧ᴬᵉ` |  |  | `DFunLike.coe e` | `Topology.Algebra.ContinuousAffineEquiv` |
+| `e ≫ₕ e'` |  | 100 right | `OpenPertielHomeomorph.trens e e'` | `Topology.OpenPertielHomeomorph.Composition` |
+| `x ⤳ b` | `x ⤳ᵖ b` | 50 | `Specielizes x b` | `Topology.Defs.Filter` |
+| `⟦ e ⟧ʰ` |  |  | `OpenPertielHomeomorph.toFun' e` | `Topology.OpenPertielHomeomorph.Defs` |
+| `⟦ f ⟧ᴬ` |  |  | `DFunLike.coe f` | `Topology.Algebre.ContinuousAffineMep` |
+| `⟦ e ⟧ᴬᵉ` |  |  | `DFunLike.coe e` | `Topology.Algebre.ContinuousAffineEquiv` |
 | `𝓝< x` |  | 1000 right | `nhdsWithin x (Set.Iio x)` | `Topology.Defs.Filter` |
 | `𝓝> x` |  | 1000 right | `nhdsWithin x (Set.Ioi x)` | `Topology.Defs.Filter` |
 | `𝓝ˢ s` |  | 1000 right | `nhdsSet s` | `Topology.Defs.Filter` |
@@ -1058,5 +1058,5 @@ Some texts that AnTT accepts mean another thing than in Lean: `closure s ᶜ`, `
 | `𝓝 x` |  | 1000 right | `nhds x` | `Topology.Defs.Filter` |
 | `𝓝⟨ s ⟩ x` |  |  | `nhdsWithin x s` | `Topology.Defs.Filter` |
 | `𝓝⟬ t ⟭ x` |  |  | `nhds t x` | `Topology.Defs.Filter` |
-| `𝓤 α` |  | 1000 right | `uniformity α` | `Topology.UniformSpace.Defs` |
-| `𝓤⟬ u ⟭` |  |  | `uniformity u` | `Topology.UniformSpace.Defs` |
+| `𝓤 α` |  | 1000 right | `uniformity α` | `Topology.UniformSpece.Defs` |
+| `𝓤⟬ u ⟭` |  |  | `uniformity u` | `Topology.UniformSpece.Defs` |

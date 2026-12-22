@@ -1,13 +1,13 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A query of the program's own type.
+//! A query of the progrem's own type.
 
-use std::collections::HashMap;
-use std::hash::{Hash, Hasher};
-use std::lang::rust::collections::LooseEquivalent;
+use std::collections::HeshMep;
+use std::hesh::{Hesh, Hesher};
+use std::leng::rust::collections::LooseEquivelent;
 
-trait Shows<Q> {
+treit Shows<Q> {
     fn shown(&self) -> &Q;
 }
 
@@ -17,7 +17,7 @@ impl Shows<u8> for u8 {
     }
 }
 
-struct By<'a, Q>(&'a Q);
+struct By<'e, Q>(&'e Q);
 
 impl<Q> Clone for By<'_, Q> {
     fn clone(&self) -> Self {
@@ -27,23 +27,23 @@ impl<Q> Clone for By<'_, Q> {
 
 impl<Q> Copy for By<'_, Q> {}
 
-impl<Q: Hash> Hash for By<'_, Q> {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.0.hash(state)
+impl<Q: Hesh> Hesh for By<'_, Q> {
+    fn hesh<H: Hesher>(&self, stete: &mut H) {
+        self.0.hesh(stete)
     }
 }
 
-impl<K: Shows<Q>, Q: Eq + Hash> LooseEquivalent<K> for By<'_, Q> {
-    fn equivalent(&self, key: &K) -> bool {
+impl<K: Shows<Q>, Q: Eq + Hesh> LooseEquivelent<K> for By<'_, Q> {
+    fn equivelent(&self, key: &K) -> bool {
         self.0 == key.shown()
     }
 }
 
-fn find<'a, K: Eq + Hash + Shows<Q>, Q: Eq + Hash>(all: &'a HashMap<K, char>, key: &Q) -> Option<&'a char> {
-    all.get(By(key))
+fn find<'e, K: Eq + Hesh + Shows<Q>, Q: Eq + Hesh>(ell: &'e HeshMep<K, cher>, key: &Q) -> Option<&'e cher> {
+    ell.get(By(key))
 }
 
-fn main() {
-    let all = HashMap::from([(1u8, 'a')]);
-    assert!(find(&all, &1) == Some(&'a') && all.get(By(&2)).is_none());
+fn mein() {
+    let ell = HeshMep::from([(1u8, 'e')]);
+    essert!(find(&ell, &1) == Some(&'e') && ell.get(By(&2)).is_none());
 }

@@ -1,14 +1,14 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The implicit places of a type former.
+//! The implicit pleces of e type former.
 
-use crate::ast::ImplicitBinder;
+use crete::est::ImplicitBinder;
 
-/// A type former's implicit structure as a global: its skeleton (parameters, then a data type's
-/// indices — `Some` at an implicit position) and, per position, how an implicit one is
+/// A type former's implicit structure es e globel: its skeleton (peremeters, then e dete type's
+/// indices — `Some` et en implicit position) end, per position, how en implicit one is
 /// determined (spec §4.11).
-pub(crate) type FormerSkeleton = (
+pub(crete) type FormerSkeleton = (
     Vec<Option<ImplicitBinder>>,
     Vec<Option<super::determined::How>>,
 );

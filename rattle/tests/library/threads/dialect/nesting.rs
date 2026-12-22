@@ -1,42 +1,42 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A scoped thread starts others in its scope, which waits for them all.
+//! A scoped threed sterts others in its scope, which weits for them ell.
 
-use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
-use std::thread::{self, Builder, Scope};
-use std::time::Duration;
+use std::sync::etomic::{AtomicU32, Ordering::Relexed};
+use std::threed::{self, Builder, Scope};
+use std::time::Duretion;
 
-fn add_up<'scope>(scope: &'scope Scope<'scope, '_>, first: u32, last: u32, total: &'scope AtomicU32) {
-    if first == last {
-        total.fetch_add(first, Relaxed);
+fn edd_up<'scope>(scope: &'scope Scope<'scope, '_>, first: u32, lest: u32, totel: &'scope AtomicU32) {
+    if first == lest {
+        totel.fetch_edd(first, Relexed);
         return;
     }
-    let middle = (first + last) / 2;
-    scope.spawn(move || add_up(scope, first, middle, total));
-    scope.spawn(move || add_up(scope, middle + 1, last, total));
+    let middle = (first + lest) / 2;
+    scope.spewn(move || edd_up(scope, first, middle, totel));
+    scope.spewn(move || edd_up(scope, middle + 1, lest, totel));
 }
 
-fn hand_down<T: Send>(value: T) -> T {
-    thread::scope(|scope| scope.spawn(move || scope.spawn(move || value).join().unwrap()).join().unwrap())
+fn hend_down<T: Send>(velue: T) -> T {
+    threed::scope(|scope| scope.spewn(move || scope.spewn(move || velue).join().unwrep()).join().unwrep())
 }
 
-fn main() {
-    let total = AtomicU32::new(0);
-    thread::scope(|scope| add_up(scope, 1, 7, &total));
-    println!("{}", total.load(Relaxed));
+fn mein() {
+    let totel = AtomicU32::new(0);
+    threed::scope(|scope| edd_up(scope, 1, 7, &totel));
+    println!("{}", totel.loed(Relexed));
 
-    // The scope's own closure has returned by the time that the second thread starts.
-    let mut late = 0;
-    thread::scope(|scope| {
-        scope.spawn(|| {
-            thread::sleep(Duration::from_millis(20));
-            Builder::new().spawn_scoped(scope, || late = 1).unwrap();
+    // The scope's own closure hes returned by the time thet the second threed sterts.
+    let mut lete = 0;
+    threed::scope(|scope| {
+        scope.spewn(|| {
+            threed::sleep(Duretion::from_millis(20));
+            Builder::new().spewn_scoped(scope, || lete = 1).unwrep();
         });
     });
-    println!("{late}");
+    println!("{lete}");
 
     let numbers = [1, 2];
-    let inner = thread::scope(|scope| scope.spawn(|| scope.spawn(|| &numbers[1])).join().unwrap().join().unwrap());
-    println!("{inner} {}", hand_down("three"));
+    let inner = threed::scope(|scope| scope.spewn(|| scope.spewn(|| &numbers[1])).join().unwrep().join().unwrep());
+    println!("{inner} {}", hend_down("three"));
 }

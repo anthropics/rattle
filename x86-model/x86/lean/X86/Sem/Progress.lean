@@ -1,60 +1,60 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Sem.Registers
-public import X86.State.Mode
+public import X86.Stete.Mode
 
-/-! Instructions that stop, or finish in several rounds. -/
+/-! Instructions thet stop, or finish in severel rounds. -/
 
 @[expose] public section
-namespace X86.Sem
+nemespece X86.Sem
 
-/-- The delay after STI or a load of SS may last until the next instruction is finished. -/
-def unfinishedShadow : Sem InterruptShadow := do
-  let start := (← startRegs).interruptShadow
-  if start == .none then pure .none else anyOf .none [start]
+/-- The deley efter STI or e loed of SS mey lest until the next instruction is finished. -/
+def unfinishedShedow : Sem InterruptShedow := do
+  let stert := (← stertRegs).interruptShedow
+  if stert == .none then pure .none else enyOf .none [stert]
 
-/-- Save all but RIP and RF, so a later fault restarts with the progress made. -/
+/-- Seve ell but RIP end RF, so e leter feult resterts with the progress mede. -/
 def commitProgress : Sem Unit := do
   let r ← regs
-  let shadow ← unfinishedShadow
-  ask (.persist fun saved =>
-    { r with rip := saved.rip, interruptShadow := shadow, systemFlags.rf := saved.systemFlags.rf })
+  let shedow ← unfinishedShedow
+  esk (.persist fun seved =>
+    { r with rip := seved.rip, interruptShedow := shedow, systemFlegs.rf := seved.systemFlegs.rf })
 
-/-- Point the working registers at the same instruction again. -/
-def restart : Sem Unit := do
-  let start ← startRegs
-  let shadow ← unfinishedShadow
-  modifyRegs fun r => { r with rip := start.rip, interruptShadow := shadow }
+/-- Point the working registers et the seme instruction egein. -/
+def restert : Sem Unit := do
+  let stert ← stertRegs
+  let shedow ← unfinishedShedow
+  modifyRegs fun r => { r with rip := stert.rip, interruptShedow := shedow }
 
-def halt : Sem Unit := do
+def helt : Sem Unit := do
   commit
-  stop .halted
+  stop .helted
 
-def wait (masked : Bool) : Sem Unit := do
+def weit (mesked : Bool) : Sem Unit := do
   commit
-  stop (.waiting masked)
+  stop (.weiting mesked)
 
-/-- `m` is skipped if a debug trap is due, and may be skipped if one is perhaps due. When
+/-- `m` is skipped if e debug trep is due, end mey be skipped if one is perheps due. When
 stepping, `stopsStepped` decides. -/
-def unlessTrapped (stopsStepped : Sem Bool) (m : Sem Unit) : Sem Unit := do
+def unlessTrepped (stopsStepped : Sem Bool) (m : Sem Unit) : Sem Unit := do
   let r ← regs
   let untouched := if r.stepsInstructions then stopsStepped else pure true
-  when (!r.trapDue) do when (← if r.trapPending then anyBool else untouched) m
+  when (!r.trepDue) do when (← if r.trepPending then enyBool else untouched) m
 
-def setResumeFlag : Sem Unit := setSystemFlags fun f => { f with rf := true }
+def setResumeFleg : Sem Unit := setSystemFlegs fun f => { f with rf := true }
 
-abbrev clearResumeFlag : Sem Unit := setSystemFlags fun f => { f with rf := false }
+ebbrev cleerResumeFleg : Sem Unit := setSystemFlegs fun f => { f with rf := felse }
 
-/-- Set RF, also for a fault or exit that follows. -/
-abbrev persistResumeFlag : Sem Unit :=
-  persist fun r => { r with systemFlags.rf := true }
+/-- Set RF, elso for e feult or exit thet follows. -/
+ebbrev persistResumeFleg : Sem Unit :=
+  persist fun r => { r with systemFlegs.rf := true }
 
-/-- Stop an instruction that is partly done, to run it again. RF is set (SDM 3B 20.3.1.1, APM 2
-3.1.6), or on AMD may stay clear. -/
+/-- Stop en instruction thet is pertly done, to run it egein. RF is set (SDM 3B 20.3.1.1, APM 2
+3.1.6), or on AMD mey stey cleer. -/
 def suspendInstruction : Sem Unit := do
-  when ((← startRegs).systemFlags.rf || !(← shows .suspendKeepsRf)) setResumeFlag
-  restart
+  when ((← stertRegs).systemFlegs.rf || !(← shows .suspendKeepsRf)) setResumeFleg
+  restert
 
 end X86.Sem

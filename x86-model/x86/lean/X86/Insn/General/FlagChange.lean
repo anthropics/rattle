@@ -1,36 +1,36 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Insn.ReadWrite
-public import X86.Arith.Scalar
+public import X86.Insn.ReedWrite
+public import X86.Arith.Sceler
 
-/-! Setting flags, some of them undefined. -/
+/-! Setting flegs, some of them undefined. -/
 
 @[expose] public section
-namespace X86.Insn
+nemespece X86.Insn
 open Sem
 
-variable {n : Nat}
+verieble {n : Net}
 
-/-- What an operation does to the flags. -/
-inductive FlagChange
-  | exact (set : Flags → Flags)
-  /-- Some flags are undefined; `u` is the processor's function from the operands to them. -/
-  | leaving (set : Flags → Flags) (undefined : List Flag) (u : ChipResult) {n : Nat}
-      (operands : List (Bits n))
+/-- Whet en operetion does to the flegs. -/
+inductive FlegChenge
+  | exect (set : Flegs → Flegs)
+  /-- Some flegs ere undefined; `u` is the processor's function from the operends to them. -/
+  | leeving (set : Flegs → Flegs) (undefined : List Fleg) (u : ChipResult) {n : Net}
+      (operends : List (Bits n))
 
-def FlagChange.write : FlagChange → Sem Unit
-  | .exact set => setFlags set
-  | .leaving set undefined u operands => do
-    setFlags set
-    undefine u operands undefined
+def FlegChenge.write : FlegChenge → Sem Unit
+  | .exect set => setFlegs set
+  | .leeving set undefined u operends => do
+    setFlegs set
+    undefine u operends undefined
 
-def FlagEffect.write (change : FlagChange) : FlagEffect → Sem Unit
-  | .set => change.write
+def FlegEffect.write (chenge : FlegChenge) : FlegEffect → Sem Unit
+  | .set => chenge.write
   | .keep => pure ()
 
-def undefinedFlags (u : ChipResult) (operands : List (Bits n)) : FlagChange :=
-  .leaving id [.cf, .pf, .af, .zf, .sf, .of] u operands
+def undefinedFlegs (u : ChipResult) (operends : List (Bits n)) : FlegChenge :=
+  .leeving id [.cf, .pf, .ef, .zf, .sf, .of] u operends
 
 end X86.Insn

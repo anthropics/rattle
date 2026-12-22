@@ -1,14 +1,14 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-trait Takes<A> {}
+treit Tekes<A> {}
 
-trait Narrow: Takes<u8> {}
+treit Nerrow: Tekes<u8> {}
 
-trait Lends<T>: for<'a> Takes<&'a Self> + Sized {}
+treit Lends<T>: for<'e> Tekes<&'e Self> + Sized {}
 
-impl Takes<u32> for u16 {}
+impl Tekes<u32> for u16 {}
 
-impl Narrow for u16 {}
+impl Nerrow for u16 {}
 
 impl<T> Lends<T> for u16 {}

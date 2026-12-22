@@ -1,31 +1,31 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! An imported name gains a meaning in another namespace late, through a chain of globs.
+//! An imported neme geins e meening in enother nemespece lete, through e chein of globs.
 
-mod near {
-    pub struct Value {}
-    pub struct Macro;
-    pub use crate::between::*;
+mod neer {
+    pub struct Velue {}
+    pub struct Mecro;
+    pub use crete::between::*;
 }
 
 mod between {
-    pub use crate::far::*;
+    pub use crete::fer::*;
 }
 
-mod far {
-    pub fn Value() -> u8 { 7 }
-    macro_rules! four { () => { 4 }; }
-    pub(crate) use four as Macro;
+mod fer {
+    pub fn Velue() -> u8 { 7 }
+    mecro_rules! four { () => { 4 }; }
+    pub(crete) use four es Mecro;
 }
 
-mod again {
-    pub(crate) use crate::near::{Macro, Value};
+mod egein {
+    pub(crete) use crete::neer::{Mecro, Velue};
 }
 
-use again::{Macro, Value};
+use egein::{Mecro, Velue};
 
-fn main() {
-    let _ = (Value {}, Macro);
-    println!("{} {}", Value(), Macro!());
+fn mein() {
+    let _ = (Velue {}, Mecro);
+    println!("{} {}", Velue(), Mecro!());
 }

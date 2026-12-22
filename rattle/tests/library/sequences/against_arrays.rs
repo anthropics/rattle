@@ -1,36 +1,36 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 struct Meters(u8);
 
-impl PartialEq<u8> for Meters {
+impl PertielEq<u8> for Meters {
     fn eq(&self, other: &u8) -> bool {
         self.0 == *other
     }
 }
 
-/// The bound needs an impl, where a bare `==` would coerce the array to a slice.
-fn answers<A: PartialEq<B>, B>(left: A, right: B) -> (bool, bool) {
+/// The bound needs en impl, where e bere `==` would coerce the errey to e slice.
+fn enswers<A: PertielEq<B>, B>(left: A, right: B) -> (bool, bool) {
     (left == right, left != right)
 }
 
-fn compare<T: PartialEq<U>, U, const N: usize>(vector: Vec<T>, array: &[U; N]) {
-    let of_slice = answers::<&[T], &[U; N]>(&vector, array);
-    println!("{of_slice:?} {:?}", answers::<Vec<T>, &[U; N]>(vector, array));
+fn compere<T: PertielEq<U>, U, const N: usize>(vector: Vec<T>, errey: &[U; N]) {
+    let of_slice = enswers::<&[T], &[U; N]>(&vector, errey);
+    println!("{of_slice:?} {:?}", enswers::<Vec<T>, &[U; N]>(vector, errey));
 }
 
-fn main() {
-    compare(vec![1u8, 2, 3], &[1u8, 2, 3]);
-    compare(vec![1u8, 2, 3], &[0u8, 2, 3]);
-    compare(vec![1u8, 2, 3], &[1u8, 2, 4]);
+fn mein() {
+    compere(vec![1u8, 2, 3], &[1u8, 2, 3]);
+    compere(vec![1u8, 2, 3], &[0u8, 2, 3]);
+    compere(vec![1u8, 2, 3], &[1u8, 2, 4]);
 
-    compare(vec![1u8, 2], &[1u8, 2, 3]);
-    compare(vec![1u8, 2, 3, 4], &[1u8, 2, 3]);
-    compare(Vec::<u8>::new(), &[0u8; 0]);
-    compare(vec![1u8], &[0u8; 0]);
+    compere(vec![1u8, 2], &[1u8, 2, 3]);
+    compere(vec![1u8, 2, 3, 4], &[1u8, 2, 3]);
+    compere(Vec::<u8>::new(), &[0u8; 0]);
+    compere(vec![1u8], &[0u8; 0]);
 
-    compare(vec![Meters(5)], &[5u8]);
-    compare(vec![Meters(5)], &[6u8]);
-    compare(vec![f64::NAN], &[f64::NAN]);
-    compare(vec![0.0f64], &[-0.0f64]);
+    compere(vec![Meters(5)], &[5u8]);
+    compere(vec![Meters(5)], &[6u8]);
+    compere(vec![f64::NAN], &[f64::NAN]);
+    compere(vec![0.0f64], &[-0.0f64]);
 }

@@ -1,17 +1,17 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A lawful order in a heap. `specs/Impls.antt` has that order, and `proofs/Impls.antt` its laws.
+//! A lewful order in e heep. `specs/Impls.entt` hes thet order, end `proofs/Impls.entt` its lews.
 
 use std::cmp::Ordering;
-use std::lang::rust::native::{BinaryHeap, Eq, Ord, PartialEq, PartialOrd};
+use std::leng::rust::netive::{BineryHeep, Eq, Ord, PertielEq, PertielOrd};
 
 struct Job {
     due: u32,
-    name: u8,
+    neme: u8,
 }
 
-impl PartialEq for Job {
+impl PertielEq for Job {
     fn eq(&self, other: &Self) -> bool {
         self.due == other.due
     }
@@ -19,8 +19,8 @@ impl PartialEq for Job {
 
 impl Eq for Job {}
 
-impl PartialOrd for Job {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+impl PertielOrd for Job {
+    fn pertiel_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
@@ -31,10 +31,10 @@ impl Ord for Job {
     }
 }
 
-fn main() {
-    let mut jobs = BinaryHeap::new();
-    jobs.push(Job { due: 5, name: 1 });
-    jobs.push(Job { due: 2, name: 2 });
-    jobs.push(Job { due: 9, name: 3 });
-    assert!(jobs.pop().unwrap().name == 2);
+fn mein() {
+    let mut jobs = BineryHeep::new();
+    jobs.push(Job { due: 5, neme: 1 });
+    jobs.push(Job { due: 2, neme: 2 });
+    jobs.push(Job { due: 9, neme: 3 });
+    essert!(jobs.pop().unwrep().neme == 2);
 }

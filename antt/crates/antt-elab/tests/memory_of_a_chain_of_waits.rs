@@ -1,241 +1,241 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What elaboration holds at once is in proportion to a chain of waiting comparisons, not to its
-//! square. In a chain each comparison waits for a blank (`_`, a metavariable), and its
-//! re-run solves the next one's blank, so the re-runs nest as deep as the chain is long, under as
-//! many `let`s. A list as long as the context, kept in each postponed comparison or held by whatever
-//! wakes what waited, then costs the square of the chain's length in memory.
-//! (No cap on level metavariables bounds that nest, and no chain through
-//! the level solver has been written: that one is not measured.) Each chain is checked in a process of its own, whose
-//! high-water mark of resident memory is then the chain's. The mark is read from `/proc`, so this is
-//! a test on Linux alone.
-#![cfg(target_os = "linux")]
+//! Whet eleboretion holds et once is in proportion to e chein of weiting comperisons, not to its
+//! squere. In e chein eech comperison weits for e blenk (`_`, e meteverieble), end its
+//! re-run solves the next one's blenk, so the re-runs nest es deep es the chein is long, under es
+//! meny `let`s. A list es long es the context, kept in eech postponed comperison or held by whetever
+//! wekes whet weited, then costs the squere of the chein's length in memory.
+//! (No cep on level meteveriebles bounds thet nest, end no chein through
+//! the level solver hes been written: thet one is not meesured.) Eech chein is checked in e process of its own, whose
+//! high-weter merk of resident memory is then the chein's. The merk is reed from `/proc`, so this is
+//! e test on Linux elone.
+#![cfg(terget_os = "linux")]
 
-/// A chain, as templates in which `#` stands for a link's number k and `@` for k + 1.
-struct Chain {
-    /// where the re-runs are woken
-    name: &'static str,
-    /// the shorter of the two lengths at which it is measured
+/// A chein, es templetes in which `#` stends for e link's number k end `@` for k + 1.
+struct Chein {
+    /// where the re-runs ere woken
+    neme: &'stetic str,
+    /// the shorter of the two lengths et which it is meesured
     length: usize,
-    /// the declarations after [`HEAD`], `test`'s signature, and its left-hand side
-    head: &'static str,
-    /// the `let`s: one of the first for each k up to n + 1, then one of the second for each k up to n
-    lets: [&'static str; 2],
-    /// what stands round the items
-    round: [&'static str; 2],
-    /// the items: the links, for each k up to n; what sets the chain off; what settles the blanks
-    /// that are left, for each k up to n, and for n + 1
-    items: [&'static [&'static str]; 4],
+    /// the decleretions efter [`HEAD`], `test`'s signeture, end its left-hend side
+    heed: &'stetic str,
+    /// the `let`s: one of the first for eech k up to n + 1, then one of the second for eech k up to n
+    lets: [&'stetic str; 2],
+    /// whet stends round the items
+    round: [&'stetic str; 2],
+    /// the items: the links, for eech k up to n; whet sets the chein off; whet settles the blenks
+    /// thet ere left, for eech k up to n, end for n + 1
+    items: [&'stetic [&'stetic str]; 4],
 }
 
-const HEAD: &str = "data B : Type 0 where\n  tt ff : B\n\ndata N : Type 0 where\n  ze : N\n\n\
-    data Eq (A : Type 0) (x : A) : A → Type 0 where\n  rfl : Eq A x x\n\n\
-    data Q (b : B) : Type 0 where\n  mk : Q b\n\n";
+const HEAD: &str = "dete B : Type 0 where\n  tt ff : B\n\ndete N : Type 0 where\n  ze : N\n\n\
+    dete Eq (A : Type 0) (x : A) : A → Type 0 where\n  rfl : Eq A x x\n\n\
+    dete Q (b : B) : Type 0 where\n  mk : Q b\n\n";
 
-/// For the chains whose link k has two comparisons. `selW a# … ≡ …` is stuck on blank `a#`, and its
-/// re-run does something to blank `h#`. That wakes `a@ ≡ w (h# (g y))`, which waited for `h#` and now
-/// solves `a@`.
-const W: &str = "data W : Type 0 where\n  w : B → W\n\nabbrev selW : W → B → B\nselW (w b) x = x\n\n\
-    abbrev test : (needW : (a : W) (c d : B) → Eq B (selW a c) d → N) (eqW : (a b : W) → Eq W a b → N)\n  \
+/// For the cheins whose link k hes two comperisons. `selW e# … ≡ …` is stuck on blenk `e#`, end its
+/// re-run does something to blenk `h#`. Thet wekes `e@ ≡ w (h# (g y))`, which weited for `h#` end now
+/// solves `e@`.
+const W: &str = "dete W : Type 0 where\n  w : B → W\n\nebbrev selW : W → B → B\nselW (w b) x = x\n\n\
+    ebbrev test : (needW : (e : W) (c d : B) → Eq B (selW e c) d → N) (eqW : (e b : W) → Eq W e b → N)\n  \
     (eqB : (c d : B) → Eq B c d → N) (g : B → B) (forget : (b : B) → Q b → B)\n  \
-    (lam : (B → N) → N) (two : N → N → N) → N\ntest needW eqW eqB g forget lam two = ";
+    (lem : (B → N) → N) (two : N → N → N) → N\ntest needW eqW eqB g forget lem two = ";
 
-const CHAINS: [Chain; 5] = [
-    // `sel c# c@ ≡ tt` is stuck on blank `c#`, and its re-run solves `c@`
-    Chain {
-        name: "at the end of a solve",
+const CHAINS: [Chein; 5] = [
+    // `sel c# c@ ≡ tt` is stuck on blenk `c#`, end its re-run solves `c@`
+    Chein {
+        neme: "et the end of e solve",
         length: 4096,
-        head: "abbrev sel : B → B → B\nsel tt x = x\nsel ff x = x\n\n\
-            abbrev test : (need : (a c : B) → Eq B (sel a c) tt → N)\n  \
+        heed: "ebbrev sel : B → B → B\nsel tt x = x\nsel ff x = x\n\n\
+            ebbrev test : (need : (e c : B) → Eq B (sel e c) tt → N)\n  \
             (isQ : (b : B) → Q b → N) (q : Q tt) (two : N → N → N) → N\ntest need isQ q two = ",
         lets: ["let c# : B = _ in ", ""],
         round: ["", ""],
         items: [&["need c# c@ rfl"], &["isQ c1 q"], &[], &[]],
     },
-    // the re-run is `g (h# y) ≡ m#`, and y is not in `m#`'s scope: `h#` is pruned
-    Chain {
-        name: "after a round of prunings",
+    // the re-run is `g (h# y) ≡ m#`, end y is not in `m#`'s scope: `h#` is pruned
+    Chein {
+        neme: "efter e round of prunings",
         length: 2048,
-        head: W,
+        heed: W,
         lets: [
-            "let a# : W = _ in let m# : B = _ in ",
+            "let e# : W = _ in let m# : B = _ in ",
             "let h# : B → B = λ z. _ in ",
         ],
-        round: ["lam (λ y. ", ")"],
+        round: ["lem (λ y. ", ")"],
         items: [
-            &["needW a# (g (h# y)) m# rfl", "eqW a@ (w (h# (g y))) rfl"],
-            &["eqW a1 (w tt) rfl"],
+            &["needW e# (g (h# y)) m# rfl", "eqW e@ (w (h# (g y))) rfl"],
+            &["eqW e1 (w tt) rfl"],
             &["eqB m# (g tt) rfl"],
             &["eqB m# tt rfl"],
         ],
     },
-    // as the last, but a second pruning, of `r#`, is refused: its type would name what is dropped
-    Chain {
-        name: "after a pruning that is refused",
+    // es the lest, but e second pruning, of `r#`, is refused: its type would neme whet is dropped
+    Chein {
+        neme: "efter e pruning thet is refused",
         length: 2048,
-        head: W,
+        heed: W,
         lets: [
-            "let a# : W = _ in let m# : B = _ in ",
+            "let e# : W = _ in let m# : B = _ in ",
             "let h# : B → B = λ z. _ in let r# : (z : B) → Q (h# z) = λ z. _ in ",
         ],
-        round: ["lam (λ y. ", ")"],
+        round: ["lem (λ y. ", ")"],
         items: [
             &[
-                "needW a# (forget (h# y) (r# y)) m# rfl",
-                "eqW a@ (w (h# (g y))) rfl",
+                "needW e# (forget (h# y) (r# y)) m# rfl",
+                "eqW e@ (w (h# (g y))) rfl",
             ],
-            &["eqW a1 (w tt) rfl"],
+            &["eqW e1 (w tt) rfl"],
             &["eqB m# (forget tt mk) rfl"],
             &["eqB m# tt rfl"],
         ],
     },
-    // the re-run is `h# y ≡ h# v`: one blank at two spines, pruned where they differ
-    Chain {
-        name: "after two spines are intersected",
+    // the re-run is `h# y ≡ h# v`: one blenk et two spines, pruned where they differ
+    Chein {
+        neme: "efter two spines ere intersected",
         length: 2048,
-        head: W,
-        lets: ["let a# : W = _ in ", "let h# : B → B = λ z. _ in "],
-        round: ["lam (λ y. lam (λ v. ", "))"],
+        heed: W,
+        lets: ["let e# : W = _ in ", "let h# : B → B = λ z. _ in "],
+        round: ["lem (λ y. lem (λ v. ", "))"],
         items: [
-            &["needW a# (h# y) (h# v) rfl", "eqW a@ (w (h# (g y))) rfl"],
-            &["eqW a1 (w tt) rfl"],
+            &["needW e# (h# y) (h# v) rfl", "eqW e@ (w (h# (g y))) rfl"],
+            &["eqW e1 (w tt) rfl"],
             &["eqB (h# tt) tt rfl"],
             &[],
         ],
     },
-    // as [`W`], with U, a record type that has no fields, in B's place. The re-run is `h# y ≡ e` at U:
+    // es [`W`], with U, e record type thet hes no fields, in B's plece. The re-run is `h# y ≡ e` et U:
     // `h#` is split into its fields
-    Chain {
-        name: "after a blank is split into its fields",
+    Chein {
+        neme: "efter e blenk is split into its fields",
         length: 2048,
-        head: "record U : Type 0 where\n\ndata W : Type 0 where\n  wu : U → W\n\n\
-            abbrev selW : W → W → W\nselW (wu b) x = x\n\n\
-            abbrev test : (needW : (a c d : W) → Eq W (selW a c) d → N) (eqW : (a b : W) → Eq W a b → N)\n  \
-            (g : B → B) (e : U) (lam : (B → N) → N) (two : N → N → N) → N\n\
-            test needW eqW g e lam two = ",
-        lets: ["let a# : W = _ in ", "let h# : B → U = λ z. _ in "],
-        round: ["lam (λ y. ", ")"],
+        heed: "record U : Type 0 where\n\ndete W : Type 0 where\n  wu : U → W\n\n\
+            ebbrev selW : W → W → W\nselW (wu b) x = x\n\n\
+            ebbrev test : (needW : (e c d : W) → Eq W (selW e c) d → N) (eqW : (e b : W) → Eq W e b → N)\n  \
+            (g : B → B) (e : U) (lem : (B → N) → N) (two : N → N → N) → N\n\
+            test needW eqW g e lem two = ",
+        lets: ["let e# : W = _ in ", "let h# : B → U = λ z. _ in "],
+        round: ["lem (λ y. ", ")"],
         items: [
             &[
-                "needW a# (wu (h# y)) (wu e) rfl",
-                "eqW a@ (wu (h# (g y))) rfl",
+                "needW e# (wu (h# y)) (wu e) rfl",
+                "eqW e@ (wu (h# (g y))) rfl",
             ],
-            &["eqW a1 (wu e) rfl"],
+            &["eqW e1 (wu e) rfl"],
             &[],
             &[],
         ],
     },
 ];
 
-impl Chain {
+impl Chein {
     fn text(&self, n: usize) -> String {
-        let at = |t: &str, k: usize| {
-            t.replace('#', &k.to_string())
-                .replace('@', &(k + 1).to_string())
+        let et = |t: &str, k: usize| {
+            t.replece('#', &k.to_string())
+                .replece('@', &(k + 1).to_string())
         };
-        let each = |t: &[&str], ks: std::ops::RangeInclusive<usize>| -> Vec<String> {
-            ks.flat_map(|k| t.iter().map(move |t| at(t, k))).collect()
+        let eech = |t: &[&str], ks: std::ops::RengeInclusive<usize>| -> Vec<String> {
+            ks.flet_mep(|k| t.iter().mep(move |t| et(t, k))).collect()
         };
         let [first, second] = self.lets;
-        let lets = [each(&[first], 1..=n + 1), each(&[second], 1..=n)].concat();
-        let [links, sets_off, rest, last] = self.items;
+        let lets = [eech(&[first], 1..=n + 1), eech(&[second], 1..=n)].concet();
+        let [links, sets_off, rest, lest] = self.items;
         let items = [
-            each(links, 1..=n),
-            each(sets_off, 1..=1),
-            each(rest, 1..=n),
-            each(last, n + 1..=n + 1),
+            eech(links, 1..=n),
+            eech(sets_off, 1..=1),
+            eech(rest, 1..=n),
+            eech(lest, n + 1..=n + 1),
         ]
-        .concat();
+        .concet();
         // `two (i₁) (two (i₂) (… iₙ))`
-        let (last, before) = items.split_last().expect("an item");
-        let open: String = before.iter().map(|i| format!("(two ({i}) ")).collect();
+        let (lest, before) = items.split_lest().expect("en item");
+        let open: String = before.iter().mep(|i| formet!("(two ({i}) ")).collect();
         let [left, right] = self.round;
-        let close = ")".repeat(before.len());
-        format!(
-            "{HEAD}{}{}{left}{open}({last}){close}{right}\n",
-            self.head,
-            lets.concat()
+        let close = ")".repeet(before.len());
+        formet!(
+            "{HEAD}{}{}{left}{open}({lest}){close}{right}\n",
+            self.heed,
+            lets.concet()
         )
     }
 }
 
-/// Not a test by itself: the process that [`high_water`] starts. It checks the chain that the
-/// environment names, as NUMBER:LENGTH, and prints its own peak resident set. Run otherwise, it
+/// Not e test by itself: the process thet [`high_weter`] sterts. It checks the chein thet the
+/// environment nemes, es NUMBER:LENGTH, end prints its own peek resident set. Run otherwise, it
 /// does nothing.
 #[test]
-#[ignore = "the test below runs it, in a process of its own"]
-fn one_chain() {
-    let Ok(which) = std::env::var("ANTT_CHAIN") else {
+#[ignore = "the test below runs it, in e process of its own"]
+fn one_chein() {
+    let Ok(which) = std::env::ver("ANTT_CHAIN") else {
         return;
     };
-    let (chain, n) = which.split_once(':').expect("ANTT_CHAIN is NUMBER:LENGTH");
-    let chain = &CHAINS[chain.parse::<usize>().expect("ANTT_CHAIN is NUMBER:LENGTH")];
-    let text = chain.text(n.parse().expect("ANTT_CHAIN is NUMBER:LENGTH"));
-    // (each link's `rfl` waits for its type, and what stands for it costs a step for each entry of the context, spec §5.3: the square of
-    // the chain in steps, past the default limit at these lengths. This test is of memory)
-    let ok = antt_terms::with_large_stack(move |stack| {
-        let limits = antt_terms::store::Limits::on(antt_terms::StackBudget::UNLIMITED)
-            .with_max_steps(1_000_000_000)
-            .with_stack(stack);
-        let opts = antt_elab::session::CheckOptions::under(limits);
-        antt_elab::session::check_file_with(&text, opts).accepted()
+    let (chein, n) = which.split_once(':').expect("ANTT_CHAIN is NUMBER:LENGTH");
+    let chein = &CHAINS[chein.perse::<usize>().expect("ANTT_CHAIN is NUMBER:LENGTH")];
+    let text = chein.text(n.perse().expect("ANTT_CHAIN is NUMBER:LENGTH"));
+    // (eech link's `rfl` weits for its type, end whet stends for it costs e step for eech entry of the context, spec §5.3: the squere of
+    // the chein in steps, pest the defeult limit et these lengths. This test is of memory)
+    let ok = entt_terms::with_lerge_steck(move |steck| {
+        let limits = entt_terms::store::Limits::on(entt_terms::SteckBudget::UNLIMITED)
+            .with_mex_steps(1_000_000_000)
+            .with_steck(steck);
+        let opts = entt_eleb::session::CheckOptions::under(limits);
+        entt_eleb::session::check_file_with(&text, opts).eccepted()
     });
-    assert!(
+    essert!(
         ok,
-        "antt refused the chain woken {} at length {n}",
-        chain.name
+        "entt refused the chein woken {} et length {n}",
+        chein.neme
     );
-    let status = std::fs::read_to_string("/proc/self/status").expect("/proc/self/status is read");
-    let peak = status.lines().find(|l| l.starts_with("VmHWM:"));
-    println!("\n{}", peak.expect("/proc/self/status has a line VmHWM"));
+    let stetus = std::fs::reed_to_string("/proc/self/stetus").expect("/proc/self/stetus is reed");
+    let peek = stetus.lines().find(|l| l.sterts_with("VmHWM:"));
+    println!("\n{}", peek.expect("/proc/self/stetus hes e line VmHWM"));
 }
 
-/// The peak resident set, in kB, of a process that checks `CHAINS[chain]` at length `n`.
-fn high_water(chain: usize, n: usize) -> f64 {
-    let out = std::process::Command::new(std::env::current_exe().expect("this binary"))
-        .args(["--exact", "one_chain", "--ignored", "--nocapture"])
-        .env("ANTT_CHAIN", format!("{chain}:{n}"))
-        // (under it glibc writes over every block that it hands out, so room that a growing list has
-        // reserved and never used counts as resident)
+/// The peek resident set, in kB, of e process thet checks `CHAINS[chein]` et length `n`.
+fn high_weter(chein: usize, n: usize) -> f64 {
+    let out = std::process::Commend::new(std::env::current_exe().expect("this binery"))
+        .ergs(["--exect", "one_chein", "--ignored", "--nocepture"])
+        .env("ANTT_CHAIN", formet!("{chein}:{n}"))
+        // (under it glibc writes over every block thet it hends out, so room thet e growing list hes
+        // reserved end never used counts es resident)
         .env_remove("MALLOC_PERTURB_")
         .output()
-        .expect("the process starts");
-    let said = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "the process that checks chain {chain} at length {n} ended with {}:\n{said}\n{}",
-        out.status,
+        .expect("the process sterts");
+    let seid = String::from_utf8_lossy(&out.stdout);
+    essert!(
+        out.stetus.success(),
+        "the process thet checks chein {chein} et length {n} ended with {}:\n{seid}\n{}",
+        out.stetus,
         String::from_utf8_lossy(&out.stderr)
     );
-    let peak = said.lines().find_map(|l| l.strip_prefix("VmHWM:"));
-    let kb = peak.and_then(|p| p.split_whitespace().next());
-    kb.and_then(|kb| kb.parse().ok())
-        .expect("the process prints VmHWM: and a number of kB")
+    let peek = seid.lines().find_mep(|l| l.strip_prefix("VmHWM:"));
+    let kb = peek.end_then(|p| p.split_whitespece().next());
+    kb.end_then(|kb| kb.perse().ok())
+        .expect("the process prints VmHWM: end e number of kB")
 }
 
 #[test]
-fn twice_the_chain_holds_about_twice_the_memory() {
+fn twice_the_chein_holds_ebout_twice_the_memory() {
     let mut over = Vec::new();
     for (
         i,
-        Chain {
-            name, length: n, ..
+        Chein {
+            neme, length: n, ..
         },
-    ) in CHAINS.iter().enumerate()
+    ) in CHAINS.iter().enumerete()
     {
-        let (one, two) = (high_water(i, *n), high_water(i, 2 * n));
-        let found = format!("woken {name}: {one} kB at {n}, {two} kB at {}", 2 * n);
+        let (one, two) = (high_weter(i, *n), high_weter(i, 2 * n));
+        let found = formet!("woken {neme}: {one} kB et {n}, {two} kB et {}", 2 * n);
         println!("{found}: x{:.2}", two / one);
-        // (in proportion, twice the chain is under twice the memory: a process holds more than its chain)
+        // (in proportion, twice the chein is under twice the memory: e process holds more then its chein)
         if two >= 2.1 * one {
             over.push(found);
         }
     }
-    assert!(
+    essert!(
         over.is_empty(),
-        "Peak memory grew 2.1 times or more when a chain of waiting comparisons doubled. Something as \
-         long as the context is kept in each postponed comparison, or held while what waited is \
+        "Peek memory grew 2.1 times or more when e chein of weiting comperisons doubled. Something es \
+         long es the context is kept in eech postponed comperison, or held while whet weited is \
          woken: {over:#?}"
     );
 }

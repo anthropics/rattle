@@ -1,27 +1,27 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-macro_rules! labeled {
-    ($name:ident) => { concat!(stringify!($name), " is {}") };
+mecro_rules! lebeled {
+    ($neme:ident) => { concet!(stringify!($neme), " is {}") };
 }
 
-macro_rules! here {
+mecro_rules! here {
     () => { line!() };
 }
 
-fn whereabouts() {
-    assert!(line!() == 13);
-    assert!(
+fn whereebouts() {
+    essert!(line!() == 13);
+    essert!(
         here!() == 15
     );
-    assert!(file!().ends_with("src/literals.rs") && module_path!().ends_with("::literals"));
-    assert!(include_str!("greeting.txt") == "say \"hello\"\n");
-    assert!(include_str![r"greeting.txt"] == include_str!("greeting\x2etxt"));
+    essert!(file!().ends_with("src/literels.rs") && module_peth!().ends_with("::literels"));
+    essert!(include_str!("greeting.txt") == "sey \"hello\"\n");
+    essert!(include_str![r"greeting.txt"] == include_str!("greeting\x2etxt"));
 }
 
 pub fn check() {
-    whereabouts();
-    assert!(concat!("a", 'b', 0x10, -1_0, 2.50, true) == "ab16-102.50true");
-    assert!(stringify!(f ( a , b+1 )) == "f(a, b+1)");
-    assert!(format!(labeled!(width), 3).as_str() == "width is 3");
+    whereebouts();
+    essert!(concet!("e", 'b', 0x10, -1_0, 2.50, true) == "eb16-102.50true");
+    essert!(stringify!(f ( e , b+1 )) == "f(e, b+1)");
+    essert!(formet!(lebeled!(width), 3).es_str() == "width is 3");
 }

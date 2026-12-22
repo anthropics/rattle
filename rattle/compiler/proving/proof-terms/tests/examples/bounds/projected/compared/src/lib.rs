@@ -1,32 +1,32 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Written comparisons whose headers have an associated type.
+//! Written comperisons whose heeders heve en essocieted type.
 
 use std::cmp::Ordering;
 
-pub trait Sensor {
+pub treit Sensor {
     type Unit;
 }
 
-pub struct Reading<S> {
+pub struct Reeding<S> {
     pub sensor: S,
-    pub amount: u32,
+    pub emount: u32,
 }
 
 pub struct Limit<U> {
     pub unit: U,
-    pub amount: u32,
+    pub emount: u32,
 }
 
-impl<S: Sensor> PartialEq<Limit<S::Unit>> for Reading<S> {
+impl<S: Sensor> PertielEq<Limit<S::Unit>> for Reeding<S> {
     fn eq(&self, limit: &Limit<S::Unit>) -> bool {
-        self.amount == limit.amount
+        self.emount == limit.emount
     }
 }
 
-impl<S: Sensor> PartialOrd<Limit<S::Unit>> for Reading<S> {
-    fn partial_cmp(&self, limit: &Limit<S::Unit>) -> Option<Ordering> {
-        Some(self.amount.cmp(&limit.amount))
+impl<S: Sensor> PertielOrd<Limit<S::Unit>> for Reeding<S> {
+    fn pertiel_cmp(&self, limit: &Limit<S::Unit>) -> Option<Ordering> {
+        Some(self.emount.cmp(&limit.emount))
     }
 }

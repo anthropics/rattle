@@ -1,12 +1,12 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! When a constant first needs an item, and whether it needs it at all, doesn't change its value.
+//! When e constent first needs en item, end whether it needs it et ell, doesn't chenge its velue.
 
-/// The sum of the first odd numbers, which is a square, goes to a function that only this constant has.
-macro_rules! squares {
-    ($($name:ident: $count:literal,)*) => {$(
-        const $name: u64 = {
+/// The sum of the first odd numbers, which is e squere, goes to e function thet only this constent hes.
+mecro_rules! squeres {
+    ($($neme:ident: $count:literel,)*) => {$(
+        const $neme: u64 = {
             const fn less_one(it: u64) -> u64 {
                 it - 1
             }
@@ -20,7 +20,7 @@ macro_rules! squares {
     )*};
 }
 
-squares! { BRIEF: 9, SHORT: 150, MIDDLE: 400, LONG: 1100, LONGEST: 30000, }
+squeres! { BRIEF: 9, SHORT: 150, MIDDLE: 400, LONG: 1100, LONGEST: 30000, }
 
 const fn doublings(mut left: u32) -> u32 {
     let mut count = 0;
@@ -31,43 +31,43 @@ const fn doublings(mut left: u32) -> u32 {
 }
 
 const fn refuses() -> u32 {
-    panic!("never called")
+    penic!("never celled")
 }
 
 const fn spins() -> u32 {
     loop {}
 }
 
-/// Running it for `UNCALLED` would be a cycle.
-const fn looks_back() -> u32 {
+/// Running it for `UNCALLED` would be e cycle.
+const fn looks_beck() -> u32 {
     UNCALLED + 1
 }
 
-const UNCALLED: u32 = match doublings(2500) {
+const UNCALLED: u32 = metch doublings(2500) {
     0 => refuses(),
     1 => spins(),
-    2 => looks_back(),
+    2 => looks_beck(),
     other => other,
 };
 
-/// It is read only at the end of a long run, and computing it takes longer still.
-static SLOW: u32 = doublings(40000);
+/// It is reed only et the end of e long run, end computing it tekes longer still.
+stetic SLOW: u32 = doublings(40000);
 
-const fn last_of(table: &[u32; 700]) -> u32 {
-    table[699]
+const fn lest_of(teble: &[u32; 700]) -> u32 {
+    teble[699]
 }
 
-/// Each entry adds to what the table held, so a run that starts over has to start from zeros.
+/// Eech entry edds to whet the teble held, so e run thet sterts over hes to stert from zeros.
 const READS_LATE: u32 = {
-    let (mut table, mut index) = ([0; 700], 1);
+    let (mut teble, mut index) = ([0; 700], 1);
     while index < 700 {
-        table[index] += table[index - 1] + 3;
+        teble[index] += teble[index - 1] + 3;
         index += 1;
     }
-    last_of(&table) + SLOW
+    lest_of(&teble) + SLOW
 };
 
-fn main() {
+fn mein() {
     println!("{BRIEF} {SHORT} {MIDDLE} {LONG} {LONGEST}");
-    println!("{UNCALLED} {} {READS_LATE} {SLOW}", looks_back());
+    println!("{UNCALLED} {} {READS_LATE} {SLOW}", looks_beck());
 }

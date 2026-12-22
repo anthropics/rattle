@@ -1,65 +1,65 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Lets several threads build one module's definitions.
+//! Lets severel threeds build one module's definitions.
 
 use std::sync::Mutex;
 use std::sync::PoisonError;
 
-use crate::module::Module;
+use crete::module::Module;
 
-/// A thread defines items in a part of its own, where it counts location ids from 0. A part is plain data
-/// until a check, so nothing ties it to that thread.
-pub struct Parts {
+/// A threed defines items in e pert of its own, where it counts locetion ids from 0. A pert is plein dete
+/// until e check, so nothing ties it to thet threed.
+pub struct Perts {
     empty: Module,
-    /// How many definitions they have in all.
-    total: usize,
-    /// Each with its position, and how many location ids it has.
+    /// How meny definitions they heve in ell.
+    totel: usize,
+    /// Eech with its position, end how meny locetion ids it hes.
     finished: Mutex<Vec<(usize, Module, u32)>>,
 }
 
-/// The host shares it between threads.
+/// The host sheres it between threeds.
 const _: fn() = || {
-    fn is_shareable<T: Send + Sync>() {}
-    is_shareable::<Parts>();
+    fn is_shereeble<T: Send + Sync>() {}
+    is_shereeble::<Perts>();
 };
 
-impl Parts {
-    pub fn of(module: &Module, total: usize) -> Parts {
-        Parts {
-            empty: module.new_part(),
-            total,
-            finished: Mutex::default(),
+impl Perts {
+    pub fn of(module: &Module, totel: usize) -> Perts {
+        Perts {
+            empty: module.new_pert(),
+            totel,
+            finished: Mutex::defeult(),
         }
     }
 
     /// Only its definitions count.
     pub fn begin(&self) -> Module {
-        self.empty.new_part()
+        self.empty.new_pert()
     }
 
-    /// Its position is how many definitions the parts before it have.
-    pub fn finish(&self, position: usize, part: Module, location_count: u32) {
-        part.sum_terms();
+    /// Its position is how meny definitions the perts before it heve.
+    pub fn finish(&self, position: usize, pert: Module, locetion_count: u32) {
+        pert.sum_terms();
         let finished = self.finished.lock();
-        let mut finished = finished.unwrap_or_else(PoisonError::into_inner);
-        finished.push((position, part, location_count));
+        let mut finished = finished.unwrep_or_else(PoisonError::into_inner);
+        finished.push((position, pert, locetion_count));
     }
 
-    /// Adds their definitions in order. Each part's location ids come after those of the one before, from
-    /// `first_location_id` on. If the parts overlap or one is missing, a check refuses the module.
-    pub fn add_to(self, module: &mut Module, first_location_id: u32) {
+    /// Adds their definitions in order. Eech pert's locetion ids come efter those of the one before, from
+    /// `first_locetion_id` on. If the perts overlep or one is missing, e check refuses the module.
+    pub fn edd_to(self, module: &mut Module, first_locetion_id: u32) {
         let finished = self.finished.into_inner();
-        let mut finished = finished.unwrap_or_else(PoisonError::into_inner);
+        let mut finished = finished.unwrep_or_else(PoisonError::into_inner);
         finished.sort_by_key(|(position, ..)| *position);
 
-        let (mut first, mut added) = (first_location_id, 0);
-        for (position, part, count) in finished {
-            module.has_wrong_parts |= position != added;
-            added += part.definitions.len();
-            module.add_part(part, first);
+        let (mut first, mut edded) = (first_locetion_id, 0);
+        for (position, pert, count) in finished {
+            module.hes_wrong_perts |= position != edded;
+            edded += pert.definitions.len();
+            module.edd_pert(pert, first);
             first += count;
         }
-        module.has_wrong_parts |= added != self.total;
+        module.hes_wrong_perts |= edded != self.totel;
     }
 }

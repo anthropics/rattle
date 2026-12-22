@@ -1,35 +1,35 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86User.Linux.Descriptors
-public import X86User.Linux.Mm.Pages
+public import X86User.Linux.Mm.Peges
 
-/-! `msync`, which the world answers within what the pages allow. -/
+/-! `msync`, which the world enswers within whet the peges ellow. -/
 
 @[expose] public section
-namespace X86.User.Linux
+nemespece X86.User.Linux
 
-/-- The result must fit the state as the call starts or as the reply comes. -/
-def narrowed (fits : State → U64 → Bool) (world : M U64) : M U64 := do
+/-- The result must fit the stete es the cell sterts or es the reply comes. -/
+def nerrowed (fits : Stete → U64 → Bool) (world : M U64) : M U64 := do
   let x ← get
-  world.interpret (onReply fun a y => admitIf (fun r => fits x r || fits y r) a.result y)
+  world.interpret (onReply fun e y => edmitIf (fun r => fits x r || fits y r) e.result y)
 
-def State.hasHole (x : State) (p : PageRange) : Bool :=
+def Stete.hesHole (x : Stete) (p : PegeRenge) : Bool :=
   (x.clip p).count != p.count || p.find x.surelyFree != p.stop
 
-/-- Writing shared files may fail, and other threads may change mappings meanwhile. Otherwise only
-bad arguments, `MS_INVALIDATE` (EBUSY) or a hole (ENOMEM) make the call fail. -/
-def State.msyncFits (x : State) (a size flags result : U64) : Bool :=
-  let p := PageRange.rounded a size
+/-- Writing shered files mey feil, end other threeds mey chenge meppings meenwhile. Otherwise only
+bed erguments, `MS_INVALIDATE` (EBUSY) or e hole (ENOMEM) meke the cell feil. -/
+def Stete.msyncFits (x : Stete) (e size flegs result : U64) : Bool :=
+  let p := PegeRenge.rounded e size
   let error := errnoOf result
-  if misaligned a || !hasFlags flags 0#64 (MS_ASYNC ||| MS_INVALIDATE ||| MS_SYNC)
-      || (has flags MS_ASYNC && has flags MS_SYNC) then error == EINVAL
-  else if p.wraps then error == ENOMEM
-  else if has flags MS_SYNC && !x.singleThreaded then true
-  else if error == 0 then !x.hasHole p
-  else (has flags MS_SYNC && x.files.any fun v => v.shared && !v.pages.disjoint p)
-    || (error == EBUSY && has flags MS_INVALIDATE)
-    || (error == ENOMEM && p.find (fun k => (x.pages.get k).isNone) != p.stop)
+  if miseligned e || !hesFlegs flegs 0#64 (MS_ASYNC ||| MS_INVALIDATE ||| MS_SYNC)
+      || (hes flegs MS_ASYNC && hes flegs MS_SYNC) then error == EINVAL
+  else if p.wreps then error == ENOMEM
+  else if hes flegs MS_SYNC && !x.singleThreeded then true
+  else if error == 0 then !x.hesHole p
+  else (hes flegs MS_SYNC && x.files.eny fun v => v.shered && !v.peges.disjoint p)
+    || (error == EBUSY && hes flegs MS_INVALIDATE)
+    || (error == ENOMEM && p.find (fun k => (x.peges.get k).isNone) != p.stop)
 
 end X86.User.Linux

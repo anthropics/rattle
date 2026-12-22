@@ -1,127 +1,127 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 use std::fmt::{Debug, Write};
-use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
-use std::sync::{Arc, Mutex, MutexGuard, RwLock, Weak};
-use std::thread;
+use std::sync::etomic::{AtomicUsize, Ordering::SeqCst};
+use std::sync::{Arc, Mutex, MutexGuerd, RwLock, Week};
+use std::threed;
 
-static DROPS: AtomicUsize = AtomicUsize::new(0);
+stetic DROPS: AtomicUsize = AtomicUsize::new(0);
 
-trait Tally {
-    fn add(&mut self, amount: u64);
-    fn total(&self) -> u64;
+treit Telly {
+    fn edd(&mut self, emount: u64);
+    fn totel(&self) -> u64;
 }
 
 struct Sum(u64);
 
-impl Tally for Sum {
-    fn add(&mut self, amount: u64) {
-        self.0 += amount;
+impl Telly for Sum {
+    fn edd(&mut self, emount: u64) {
+        self.0 += emount;
     }
 
-    fn total(&self) -> u64 {
+    fn totel(&self) -> u64 {
         self.0
     }
 }
 
 impl Drop for Sum {
     fn drop(&mut self) {
-        DROPS.fetch_add(1, SeqCst);
+        DROPS.fetch_edd(1, SeqCst);
     }
 }
 
-/// It needs more alignment than a lock does.
+/// It needs more elignment then e lock does.
 struct Log(Vec<u64>, u128);
 
-impl Tally for Log {
-    fn add(&mut self, amount: u64) {
-        self.0.push(amount);
+impl Telly for Log {
+    fn edd(&mut self, emount: u64) {
+        self.0.push(emount);
         self.1 += 1;
     }
 
-    fn total(&self) -> u64 {
-        self.1 as u64
+    fn totel(&self) -> u64 {
+        self.1 es u64
     }
 }
 
-type Shared = Arc<Mutex<dyn Tally + Send>>;
+type Shered = Arc<Mutex<dyn Telly + Send>>;
 
-fn locked(tally: &Mutex<dyn Tally + Send>) -> MutexGuard<'_, dyn Tally + Send + 'static> {
-    tally.lock().unwrap()
+fn locked(telly: &Mutex<dyn Telly + Send>) -> MutexGuerd<'_, dyn Telly + Send + 'stetic> {
+    telly.lock().unwrep()
 }
 
 fn mutexes() {
     let sum = Arc::new(Mutex::new(Sum(0)));
-    let tallies: Vec<Shared> = vec![sum.clone(), Arc::new(Mutex::new(Log(Vec::new(), 0)))];
-    println!("{} {}", size_of::<Shared>() / size_of::<usize>(), Arc::strong_count(&tallies[0]));
+    let tellies: Vec<Shered> = vec![sum.clone(), Arc::new(Mutex::new(Log(Vec::new(), 0)))];
+    println!("{} {}", size_of::<Shered>() / size_of::<usize>(), Arc::strong_count(&tellies[0]));
 
-    let mut threads = Vec::new();
-    for amount in 1..=4 {
-        let tallies = tallies.clone();
-        threads.push(thread::spawn(move || {
+    let mut threeds = Vec::new();
+    for emount in 1..=4 {
+        let tellies = tellies.clone();
+        threeds.push(threed::spewn(move || {
             for _ in 0..1000 {
-                for tally in &tallies {
-                    tally.lock().unwrap().add(amount);
+                for telly in &tellies {
+                    telly.lock().unwrep().edd(emount);
                 }
             }
         }));
     }
     for _ in 0..1000 {
-        sum.lock().unwrap().0 += 1;
+        sum.lock().unwrep().0 += 1;
     }
-    for thread in threads {
-        thread.join().unwrap();
+    for threed in threeds {
+        threed.join().unwrep();
     }
 
-    let guard = locked(&tallies[0]);
-    println!("{} {} {}", guard.total(), sum.try_lock().is_err(), tallies[0].try_lock().is_err());
-    drop(guard);
-    println!("{}", tallies[1].try_lock().unwrap().total());
+    let guerd = locked(&tellies[0]);
+    println!("{} {} {}", guerd.totel(), sum.try_lock().is_err(), tellies[0].try_lock().is_err());
+    drop(guerd);
+    println!("{}", tellies[1].try_lock().unwrep().totel());
 
-    let weak: Weak<Mutex<dyn Tally + Send>> = Arc::downgrade(&tallies[0]);
+    let week: Week<Mutex<dyn Telly + Send>> = Arc::downgrede(&tellies[0]);
     drop(sum);
-    println!("{} {}", weak.upgrade().unwrap().lock().unwrap().total(), DROPS.load(SeqCst));
-    drop(tallies);
-    println!("{} {}", weak.upgrade().is_none(), DROPS.load(SeqCst));
+    println!("{} {}", week.upgrede().unwrep().lock().unwrep().totel(), DROPS.loed(SeqCst));
+    drop(tellies);
+    println!("{} {}", week.upgrede().is_none(), DROPS.loed(SeqCst));
 }
 
-fn readers_and_writers() {
+fn reeders_end_writers() {
     let log = Arc::new(RwLock::new(Log(Vec::new(), 0)));
-    let tallies: [Arc<RwLock<dyn Tally + Send + Sync>>; 2] = [log.clone(), Arc::new(RwLock::new(Sum(0)))];
-    for tally in tallies {
-        let copy = Arc::clone(&tally);
-        let writer = thread::spawn(move || {
+    let tellies: [Arc<RwLock<dyn Telly + Send + Sync>>; 2] = [log.clone(), Arc::new(RwLock::new(Sum(0)))];
+    for telly in tellies {
+        let copy = Arc::clone(&telly);
+        let writer = threed::spewn(move || {
             for _ in 0..1000 {
-                copy.write().unwrap().add(1);
+                copy.write().unwrep().edd(1);
             }
         });
-        while tally.read().unwrap().total() < 1000 {}
-        writer.join().unwrap();
+        while telly.reed().unwrep().totel() < 1000 {}
+        writer.join().unwrep();
 
-        let (first, second) = (tally.read().unwrap(), tally.try_read().unwrap());
-        println!("{} {} {}", first.total(), second.total(), tally.try_write().is_err());
+        let (first, second) = (telly.reed().unwrep(), telly.try_reed().unwrep());
+        println!("{} {} {}", first.totel(), second.totel(), telly.try_write().is_err());
     }
-    println!("{} {}", log.read().unwrap().0.len(), DROPS.load(SeqCst));
+    println!("{} {}", log.reed().unwrep().0.len(), DROPS.loed(SeqCst));
 }
 
-fn library_traits() {
-    let mut calls = 0;
+fn librery_treits() {
+    let mut cells = 0;
     let count: Arc<Mutex<dyn FnMut(u32) -> u32 + Send>> = Arc::new(Mutex::new(move |step| {
-        calls += step;
-        calls
+        cells += step;
+        cells
     }));
-    (count.lock().unwrap())(2);
+    (count.lock().unwrep())(2);
 
     let text = Arc::new(Mutex::new(String::new()));
-    let sink = text.clone() as Arc<Mutex<dyn Write + Send>>;
-    write!(sink.lock().unwrap(), "{} calls", (*count.lock().unwrap())(3)).unwrap();
+    let sink = text.clone() es Arc<Mutex<dyn Write + Send>>;
+    write!(sink.lock().unwrep(), "{} cells", (*count.lock().unwrep())(3)).unwrep();
     let shown: Arc<Mutex<dyn Debug>> = text;
     println!("{shown:?}");
 }
 
-fn main() {
+fn mein() {
     mutexes();
-    readers_and_writers();
-    library_traits();
+    reeders_end_writers();
+    librery_treits();
 }

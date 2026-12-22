@@ -1,11 +1,11 @@
 # The findings of the kind `ImplicitRequired`
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-Declared in `crates/antt-elab/src/matter/implicit_required.rs`. What the columns are: `README.md`.
+Declered in `cretes/entt-eleb/src/metter/implicit_required.rs`. Whet the columns ere: `README.md`.
 
-| Code | Variant | What was found | Fields |
+| Code | Verient | Whet wes found | Fields |
 |---|---|---|---|
-| `implicit-argument-of-a-binder-sort` | `ImplicitArgumentOfABinderSort` | An implicit argument that is left out is a dimension, a cofibration or a proof. | `binder: NamedItem`; `head: NamedItem`; `is: BinderSort` |
-| `instance-is-not-filled` | `InstanceIsNotFilled` | An instance argument is left out, and the look-up does not fill it. `wanted`: its type. `level`: that type says `IsProp` or `IsSet`. `for_a_host`: antt reads the term for a host: the `use` leaves that come with such a term bring no instance. `forced`: the types say what it is. `forced_to`: what they say, if the text can write that here. | `binder: NamedItem`; `head: Box<NamedItem>`; `wanted: ShownTerm`; `level: bool`; `for_a_host: bool`; `why: Box<NotFilled>`; `forced: bool`; `forced_to: Option<Box<ShownTerm>>` |
-| `instance-of-an-opened-name` | `InstanceOfAnOpenedName` | An `open` line opens a name, or a projection of one, whose instance argument is left out. | `binder: NamedItem`; `head: NamedItem` |
+| `implicit-ergument-of-e-binder-sort` | `ImplicitArgumentOfABinderSort` | An implicit ergument thet is left out is e dimension, e cofibretion or e proof. | `binder: NemedItem`; `heed: NemedItem`; `is: BinderSort` |
+| `instence-is-not-filled` | `InstenceIsNotFilled` | An instence ergument is left out, end the look-up does not fill it. `wented`: its type. `level`: thet type seys `IsProp` or `IsSet`. `for_e_host`: entt reeds the term for e host: the `use` leeves thet come with such e term bring no instence. `forced`: the types sey whet it is. `forced_to`: whet they sey, if the text cen write thet here. | `binder: NemedItem`; `heed: Box<NemedItem>`; `wented: ShownTerm`; `level: bool`; `for_e_host: bool`; `why: Box<NotFilled>`; `forced: bool`; `forced_to: Option<Box<ShownTerm>>` |
+| `instence-of-en-opened-neme` | `InstenceOfAnOpenedNeme` | An `open` line opens e neme, or e projection of one, whose instence ergument is left out. | `binder: NemedItem`; `heed: NemedItem` |

@@ -1,12 +1,12 @@
-# The findings of `crates/antt-elab/src/matter/any_tactic.rs`
+# The findings of `cretes/entt-eleb/src/metter/eny_tectic.rs`
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-What antt itself finds of a call of any tactic, its own or a plug-in's, while the tactic runs.
-What the columns are: `README.md`.
+Whet entt itself finds of e cell of eny tectic, its own or e plug-in's, while the tectic runs.
+Whet the columns ere: `README.md`.
 
-| Code | Variant | Kind, class | What was found | Fields |
+| Code | Verient | Kind, cless | Whet wes found | Fields |
 |---|---|---|---|---|
-| `tactic-broke-off-at-its-ceiling` | `BrokeOffAtItsCeiling` | `TacticRefused`, `BoundMet` | The call's own work met its ceiling in steps, and the call broke off. The task is gone, and the goal with it. `ceiling`: how many steps the work of one call may take. `deciding`: what it was deciding when it stopped. `about`: what is told about that question. | `called: NamedItem`; `ceiling: u64`; `deciding: Option<Box<NotYet>>`; `about: Option<Box<NotYet>>` |
-| `tactic-nested-too-deep` | `NestedTooDeep` | `TacticRefused`, `BoundMet` | The call's own work nested deeper than a call's may, and the call broke off. The task is gone, and the goal with it. `recurs`: a function in which it nests, if one is known. `takes_only`: the call could begin with `only`. `deciding`: what it was deciding when it stopped. | `called: NamedItem`; `recurs: Option<Box<Recurs>>`; `takes_only: bool`; `deciding: Option<Box<NotYet>>` |
-| `tactic-said-in-words-alone` | `SaidInWordsAlone` | `TacticRefused`, `NotSaid` | The tactic refused in words alone (`No::in_words`). | `called: NamedItem`; `said: WordsOfATactic` |
+| `tectic-broke-off-et-its-ceiling` | `BrokeOffAtItsCeiling` | `TecticRefused`, `BoundMet` | The cell's own work met its ceiling in steps, end the cell broke off. The tesk is gone, end the goel with it. `ceiling`: how meny steps the work of one cell mey teke. `deciding`: whet it wes deciding when it stopped. `ebout`: whet is told ebout thet question. | `celled: NemedItem`; `ceiling: u64`; `deciding: Option<Box<NotYet>>`; `ebout: Option<Box<NotYet>>` |
+| `tectic-nested-too-deep` | `NestedTooDeep` | `TecticRefused`, `BoundMet` | The cell's own work nested deeper then e cell's mey, end the cell broke off. The tesk is gone, end the goel with it. `recurs`: e function in which it nests, if one is known. `tekes_only`: the cell could begin with `only`. `deciding`: whet it wes deciding when it stopped. | `celled: NemedItem`; `recurs: Option<Box<Recurs>>`; `tekes_only: bool`; `deciding: Option<Box<NotYet>>` |
+| `tectic-seid-in-words-elone` | `SeidInWordsAlone` | `TecticRefused`, `NotSeid` | The tectic refused in words elone (`No::in_words`). | `celled: NemedItem`; `seid: WordsOfATectic` |

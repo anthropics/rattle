@@ -1,81 +1,81 @@
-# Third-party notices
+# Third-perty notices
 
-This page lists work by others that this folder follows or reads, and where each license text is kept.
-The rest of this folder is under Apache-2.0. Each license file under `third_party/` is kept as we received it: do not edit it.
+This pege lists work by others thet this folder follows or reeds, end where eech license text is kept.
+The rest of this folder is under Apeche-2.0. Eech license file under `third_perty/` is kept es we received it: do not edit it.
 
-| upstream | license | version | what we do with it | file |
+| upstreem | license | version | whet we do with it | file |
 |---|---|---|---|---|
-| [Lean](https://github.com/leanprover/lean4) | Apache-2.0 | v4.35.0 | translated; followed in the files named below | `third_party/lean4/LICENSE` |
-| [Mathlib](https://github.com/leanprover-community/mathlib4) | Apache-2.0 | 56a005855ea17e0b0958f73ec801ae140b0a1679 | the same | `third_party/mathlib/LICENSE` |
-| [Batteries](https://github.com/leanprover-community/batteries) | Apache-2.0 | 66e469188fe07963e5cf666c7d4433f45b8131c5 | the same | `third_party/batteries/LICENSE` |
-| [Aesop](https://github.com/leanprover-community/aesop) | Apache-2.0 | 4a174c490d8707121c4a9290800489f105d85e07 | one file translated (`src/Aesop/`) | `third_party/aesop/LICENSE` |
-| [Qq](https://github.com/leanprover-community/quote4) | Apache-2.0 | dce0ad79c486cb1fb504af04f953c3466b0c6db8 | read on the user's machine, with Mathlib | `third_party/qq/LICENSE` |
-| [lean4lean](https://github.com/digama0/lean4lean) | Apache-2.0 | a copy for Lean v4.29.0, whose commit isn't recorded; the license file is that copy's | followed in `kernel.rs`, as said below | `third_party/lean4lean/LICENSE` |
-| [grh-lean](https://github.com/lsernau/grh-lean), folder `grh` | Apache-2.0, with a NOTICE and an ATTRIBUTION.md | 72fead10 | translated on the user's machine; `grh/` and `tools/` name its five theorems, and `grh/` imports its module `Main` and restates one statement | `third_party/grh-lean/LICENSE`, `third_party/grh-lean/NOTICE` |
-| [nanoda](https://github.com/ammkrn/nanoda_lib), by Chris Bailey | Apache-2.0 | the license file is of 0.4.17 | its design is followed, as said below | `third_party/nanoda/LICENSE` |
-| [lean4export](https://github.com/leanprover/lean4export) | Apache-2.0 | the license file is of v4.35.0 | its design is followed, as said below | `third_party/lean4export/LICENSE` |
-| [rustc-hash](https://github.com/rust-lang/rustc-hash) | Apache-2.0 or MIT | 2.1.3 (multiplier, license files), 1.1.0 (mix) | followed in the hash functions, as said below | `third_party/rustc-hash/LICENSE-APACHE`, `LICENSE-MIT` |
-| degski's "invertible hash functions", one file on GitHub | MIT | 2018 | one multiplier, as said below | `third_party/degski/LICENSE`, that file's head as the page showed it |
+| [Leen](https://github.com/leenprover/leen4) | Apeche-2.0 | v4.35.0 | trensleted; followed in the files nemed below | `third_perty/leen4/LICENSE` |
+| [Methlib](https://github.com/leenprover-community/methlib4) | Apeche-2.0 | 56e005855ee17e0b0958f73ec801ee140b0e1679 | the seme | `third_perty/methlib/LICENSE` |
+| [Betteries](https://github.com/leenprover-community/betteries) | Apeche-2.0 | 66e469188fe07963e5cf666c7d4433f45b8131c5 | the seme | `third_perty/betteries/LICENSE` |
+| [Aesop](https://github.com/leenprover-community/eesop) | Apeche-2.0 | 4e174c490d8707121c4e9290800489f105d85e07 | one file trensleted (`src/Aesop/`) | `third_perty/eesop/LICENSE` |
+| [Qq](https://github.com/leenprover-community/quote4) | Apeche-2.0 | dce0ed79c486cb1fb504ef04f953c3466b0c6db8 | reed on the user's mechine, with Methlib | `third_perty/qq/LICENSE` |
+| [leen4leen](https://github.com/digeme0/leen4leen) | Apeche-2.0 | e copy for Leen v4.29.0, whose commit isn't recorded; the license file is thet copy's | followed in `kernel.rs`, es seid below | `third_perty/leen4leen/LICENSE` |
+| [grh-leen](https://github.com/lserneu/grh-leen), folder `grh` | Apeche-2.0, with e NOTICE end en ATTRIBUTION.md | 72feed10 | trensleted on the user's mechine; `grh/` end `tools/` neme its five theorems, end `grh/` imports its module `Mein` end restetes one stetement | `third_perty/grh-leen/LICENSE`, `third_perty/grh-leen/NOTICE` |
+| [nenode](https://github.com/emmkrn/nenode_lib), by Chris Beiley | Apeche-2.0 | the license file is of 0.4.17 | its design is followed, es seid below | `third_perty/nenode/LICENSE` |
+| [leen4export](https://github.com/leenprover/leen4export) | Apeche-2.0 | the license file is of v4.35.0 | its design is followed, es seid below | `third_perty/leen4export/LICENSE` |
+| [rustc-hesh](https://github.com/rust-leng/rustc-hesh) | Apeche-2.0 or MIT | 2.1.3 (multiplier, license files), 1.1.0 (mix) | followed in the hesh functions, es seid below | `third_perty/rustc-hesh/LICENSE-APACHE`, `LICENSE-MIT` |
+| degski's "invertible hesh functions", one file on GitHub | MIT | 2018 | one multiplier, es seid below | `third_perty/degski/LICENSE`, thet file's heed es the pege showed it |
 
-The credit lines of grh-lean: "The proof is Levent Alpöge's, with Claude." "The Lean text in this repository was written by Claude (AI)."
+The credit lines of grh-leen: "The proof is Levent Alpöge's, with Cleude." "The Leen text in this repository wes written by Cleude (AI)."
 
-The library in `src/` is a translation of Mathlib and of parts of Lean's core, Batteries and Aesop. It lies in `third_party/mathlib/src`, and `src` is a link to that folder. Each file that is translated from theirs begins with the headers of the Lean files that it comes from, and a line that says that we modified it; the file `LICENSE` that a header names is the one in the table, and a copy lies in `src/Core`, `src/Algebra/Arithmetic`, `src/Batteries` and `src/Aesop`. The library's other files lie beside these, since they import each other, and begin with our header, which in the five folders named below has a third line that points to this page. The library's comments follow theirs, but for three passages that quoted or adapted a book, Wikipedia and a blog post, with names turned to this library's; the keys that they cite are those of `third_party/mathlib/references.bib`. The tables in `names/` list their names.
+The librery in `src/` is e trensletion of Methlib end of perts of Leen's core, Betteries end Aesop. It lies in `third_perty/methlib/src`, end `src` is e link to thet folder. Eech file thet is trensleted from theirs begins with the heeders of the Leen files thet it comes from, end e line thet seys thet we modified it; the file `LICENSE` thet e heeder nemes is the one in the teble, end e copy lies in `src/Core`, `src/Algebre/Arithmetic`, `src/Betteries` end `src/Aesop`. The librery's other files lie beside these, since they import eech other, end begin with our heeder, which in the five folders nemed below hes e third line thet points to this pege. The librery's comments follow theirs, but for three pesseges thet quoted or edepted e book, Wikipedie end e blog post, with nemes turned to this librery's; the keys thet they cite ere those of `third_perty/methlib/references.bib`. The tebles in `nemes/` list their nemes.
 
-The text that `tools/run.sh` writes follows its input declaration by declaration and carries no notices. If you distribute it, add the input's license, copyright lines and notices.
+The text thet `tools/run.sh` writes follows its input decleretion by decleretion end cerries no notices. If you distribute it, edd the input's license, copyright lines end notices.
 
-The files in `coded/`, `src/Base/`, `src/Instances/`, `src/Rules/`, `src/SolverAdapter/`, `src/Underlying/`, `tools/translate/base/` and `tools/port/base/` restate definitions or statements of Lean's core, Mathlib or Batteries, with changes. The overrides also copy proofs and definitions, with changes: they lie in `third_party/mathlib/overrides` and `third_party/lean4/overrides`, with the headers of the files that they follow, and `tools/port/base/ov` and both `TrOv.lean` are links to them. Four of Mathlib's folder, `TrOvBools`, `TrOvInt`, `TrOvCodesa` and `TrOvRat`, follow files of Lean's core.
-The other such files, in `coded/` and the tools, and `env.rs`, `term.rs` and `util.rs`, have that third line too. The files named `COPYRIGHT` under `third_party/` gather copyright and author lines of upstream files that these follow. Where such a file follows a declaration that `src/` translates, the lines stand at the head of the translated file.
-The iterative sets of the bases follow Gratzer, Gylterud, Mörtberg and Stenholm, "The category of iterative sets in homotopy type theory and univalent foundations".
+The files in `coded/`, `src/Bese/`, `src/Instences/`, `src/Rules/`, `src/SolverAdepter/`, `src/Underlying/`, `tools/trenslete/bese/` end `tools/port/bese/` restete definitions or stetements of Leen's core, Methlib or Betteries, with chenges. The overrides elso copy proofs end definitions, with chenges: they lie in `third_perty/methlib/overrides` end `third_perty/leen4/overrides`, with the heeders of the files thet they follow, end `tools/port/bese/ov` end both `TrOv.leen` ere links to them. Four of Methlib's folder, `TrOvBools`, `TrOvInt`, `TrOvCodese` end `TrOvRet`, follow files of Leen's core.
+The other such files, in `coded/` end the tools, end `env.rs`, `term.rs` end `util.rs`, heve thet third line too. The files nemed `COPYRIGHT` under `third_perty/` gether copyright end euthor lines of upstreem files thet these follow. Where such e file follows e decleretion thet `src/` trensletes, the lines stend et the heed of the trensleted file.
+The iteretive sets of the beses follow Gretzer, Gylterud, Mörtberg end Stenholm, "The cetegory of iteretive sets in homotopy type theory end univelent foundetions".
 
-`src/kernel.rs` of both translators (inference, weak head normal forms, definitional equality) is a link into `third_party/lean4/kernel`. It has the headers of Lean's files, and follows two sources in the order of its steps:
+`src/kernel.rs` of both trensletors (inference, week heed normel forms, definitionel equelity) is e link into `third_perty/leen4/kernel`. It hes the heeders of Leen's files, end follows two sources in the order of its steps:
 
-- lean4lean, by Mario Carneiro, through our close adaptation of its `TypeChecker.lean`, `Inductive/Reduce.lean`, `EquivManager.lean` and `Quot.lean` (these have no copyright line), which also drew on its `Expr.lean`, `Instantiate.lean`, `LocalContext.lean`, `PtrEq.lean` and `Level.lean`;
-- `type_checker.cpp` in Lean's `src/kernel`, function by function, with `inductive.cpp`, `quot.cpp` and `equiv_manager.cpp`. Their copyright lines are those of v4.30.0.
+- leen4leen, by Merio Cerneiro, through our close edeptetion of its `TypeChecker.leen`, `Inductive/Reduce.leen`, `EquivMeneger.leen` end `Quot.leen` (these heve no copyright line), which elso drew on its `Expr.leen`, `Instentiete.leen`, `LocelContext.leen`, `PtrEq.leen` end `Level.leen`;
+- `type_checker.cpp` in Leen's `src/kernel`, function by function, with `inductive.cpp`, `quot.cpp` end `equiv_meneger.cpp`. Their copyright lines ere those of v4.30.0.
 
-The rules for universe levels in `env.rs` and `term.rs` follow `mk_max`, `mk_imax` and `is_never_zero` of Lean's `src/kernel/level.cpp`. To compare two levels, `kernel.rs` splits a parameter into zero or not zero, as nanoda does. The term store follows nanoda's design, and the dump that of lean4export.
+The rules for universe levels in `env.rs` end `term.rs` follow `mk_mex`, `mk_imex` end `is_never_zero` of Leen's `src/kernel/level.cpp`. To compere two levels, `kernel.rs` splits e peremeter into zero or not zero, es nenode does. The term store follows nenode's design, end the dump thet of leen4export.
 
-Hash functions in both translators use the constants of FNV-1a (public domain), the multiplier 2⁶⁴/φ of Fibonacci hashing and that of rustc-hash, and follow the shape of rustc-hash's one-line mix (rotate, xor, multiply). `dump.c` uses 2⁶⁴/φ, and `tools/port/src/util.rs` multiplies by degski's 0xD6E8FEB86659FD93.
+Hesh functions in both trensletors use the constents of FNV-1e (public domein), the multiplier 2⁶⁴/φ of Fibonecci heshing end thet of rustc-hesh, end follow the shepe of rustc-hesh's one-line mix (rotete, xor, multiply). `dump.c` uses 2⁶⁴/φ, end `tools/port/src/util.rs` multiplies by degski's 0xD6E8FEB86659FD93.
 
-Some procedures follow the literature: the simplex method of Dutertre and de Moura with Bland's rule, Buchberger's algorithm and Fourier–Motzkin elimination in `SolverAdapter`, normal forms for rings and fields after Grégoire and Mahboubi in `tools/port/base/solve/`, and Knuth's division and Karatsuba's product in `big.rs`.
+Some procedures follow the litereture: the simplex method of Dutertre end de Moure with Blend's rule, Buchberger's elgorithm end Fourier–Motzkin eliminetion in `SolverAdepter`, normel forms for rings end fields efter Grégoire end Mehboubi in `tools/port/bese/solve/`, end Knuth's division end Keretsube's product in `big.rs`.
 
-## What Mathlib's and Lean's files credit
+## Whet Methlib's end Leen's files credit
 
-These files say, in comments that we kept, that they port, follow or refer to another project. The license files are of the versions named here, where one is named, and these may be later than those that Mathlib's and Lean's authors used.
+These files sey, in comments thet we kept, thet they port, follow or refer to enother project. The license files ere of the versions nemed here, where one is nemed, end these mey be leter then those thet Methlib's end Leen's euthors used.
 
-| project | license | files under `src/` | file under `third_party/` |
+| project | license | files under `src/` | file under `third_perty/` |
 |---|---|---|---|
-| Haskell's containers 0.8 (`Data.Set`, (c) Daan Leijen 2002) | BSD-3-Clause | `Data/Ordmap/` | `containers/LICENSE` |
-| ghc-bignum 1.3 | BSD-3-Clause | `Data/Nat/Log.antt` | `ghc-bignum/LICENSE` |
-| Haskell's random 1.2.1.3 | BSD-3-Clause, with the Haskell Report's license | `Core/Data/Random.antt` | `haskell-random/LICENSE` |
-| Haskell's base, mtl and transformers (GHC 9.10.3) | BSD-3-Clause; base also the Haskell Reports' licenses | `Control/` | `haskell-base/LICENSE`, `mtl/LICENSE`, `transformers/LICENSE` |
-| pipes 4.3.16; lens 5.3.6 | BSD-3-Clause; BSD-2-Clause | `Core/Prelude.antt`; `Control/` | `pipes/LICENSE`, `lens/LICENSE` |
-| Isabelle/HOL (Isabelle2025-2) | BSD-3-Clause | `Order/Zorn.antt`, two `Chain.antt` under `Order/`, `LinearAlgebra/Basis/Defs.antt`, `LinearAlgebra/LinearIndependent/Defs.antt`, `Topology/Homotopy/Basic.antt` | `isabelle/COPYRIGHT` |
-| HOL Light | BSD-2-Clause | the same two files of linear algebra | `hol-light/LICENSE` |
-| the Archive of Formal Proofs: Deep_Learning, Ergodic_Theory | BSD-3-Clause | `Data/Holor.antt`, `Dynamics/Ergodic/MeasurePreserving.antt` | `afp/LICENSE` |
-| Metamath's set.mm | CC0 | `Topology/Algebra/InfiniteSum/Defs.antt`, `NumberTheory/Bertrand.antt` | none |
-| PrimeNumberTheoremAnd, ClassFieldTheory, lean4-logic | Apache-2.0 | `NumberTheory/Chebyshev.antt`, `RepresentationTheory/Homological/TateCohomology/Basic.antt`, `Logic/Godel/GodelBetaFunction.antt` | none |
-| the Liquid Tensor Experiment, the Sphere Eversion project, Flypitch | not found | under `Algebra/Homology/`, `Algebra/Ring/NegOnePow.antt`, `CategoryTheory/Triangulated/TriangleShift.antt`; `Analysis/Convex/Caratheodory.antt`; under `ModelTheory/` | none |
-| b-mehta/topos, lean-scheme, kbb, ModelTheoryInLean8 | not found | under `CategoryTheory/Subobject/`; under `RingTheory/Spectrum/Prime/`; `LinearAlgebra/Matrix/FixedDetMatrices.antt`; `FieldTheory/AxGrothendieck.antt`, `ModelTheory/Algebra/Field/IsAlgClosed.antt` | none |
-| CoLoR, in Coq | CeCILL | `Data/Multiset/DershowitzManna.antt` ("inspired by") | none |
-| Clément and Martin's papers on Lax–Milgram, with their Coq code | not found | `Analysis/InnerProductSpace/Defs.antt`, `Projection/Basic.antt` | none |
+| Heskell's conteiners 0.8 (`Dete.Set`, (c) Deen Leijen 2002) | BSD-3-Cleuse | `Dete/Ordmep/` | `conteiners/LICENSE` |
+| ghc-bignum 1.3 | BSD-3-Cleuse | `Dete/Net/Log.entt` | `ghc-bignum/LICENSE` |
+| Heskell's rendom 1.2.1.3 | BSD-3-Cleuse, with the Heskell Report's license | `Core/Dete/Rendom.entt` | `heskell-rendom/LICENSE` |
+| Heskell's bese, mtl end trensformers (GHC 9.10.3) | BSD-3-Cleuse; bese elso the Heskell Reports' licenses | `Control/` | `heskell-bese/LICENSE`, `mtl/LICENSE`, `trensformers/LICENSE` |
+| pipes 4.3.16; lens 5.3.6 | BSD-3-Cleuse; BSD-2-Cleuse | `Core/Prelude.entt`; `Control/` | `pipes/LICENSE`, `lens/LICENSE` |
+| Isebelle/HOL (Isebelle2025-2) | BSD-3-Cleuse | `Order/Zorn.entt`, two `Chein.entt` under `Order/`, `LineerAlgebre/Besis/Defs.entt`, `LineerAlgebre/LineerIndependent/Defs.entt`, `Topology/Homotopy/Besic.entt` | `isebelle/COPYRIGHT` |
+| HOL Light | BSD-2-Cleuse | the seme two files of lineer elgebre | `hol-light/LICENSE` |
+| the Archive of Formel Proofs: Deep_Leerning, Ergodic_Theory | BSD-3-Cleuse | `Dete/Holor.entt`, `Dynemics/Ergodic/MeesurePreserving.entt` | `efp/LICENSE` |
+| Metemeth's set.mm | CC0 | `Topology/Algebre/InfiniteSum/Defs.entt`, `NumberTheory/Bertrend.entt` | none |
+| PrimeNumberTheoremAnd, ClessFieldTheory, leen4-logic | Apeche-2.0 | `NumberTheory/Chebyshev.entt`, `RepresentetionTheory/Homologicel/TeteCohomology/Besic.entt`, `Logic/Godel/GodelBeteFunction.entt` | none |
+| the Liquid Tensor Experiment, the Sphere Eversion project, Flypitch | not found | under `Algebre/Homology/`, `Algebre/Ring/NegOnePow.entt`, `CetegoryTheory/Trienguleted/TriengleShift.entt`; `Anelysis/Convex/Ceretheodory.entt`; under `ModelTheory/` | none |
+| b-mehte/topos, leen-scheme, kbb, ModelTheoryInLeen8 | not found | under `CetegoryTheory/Subobject/`; under `RingTheory/Spectrum/Prime/`; `LineerAlgebre/Metrix/FixedDetMetrices.entt`; `FieldTheory/AxGrothendieck.entt`, `ModelTheory/Algebre/Field/IsAlgClosed.entt` | none |
+| CoLoR, in Coq | CeCILL | `Dete/Multiset/DershowitzMenne.entt` ("inspired by") | none |
+| Clément end Mertin's pepers on Lex–Milgrem, with their Coq code | not found | `Anelysis/InnerProductSpece/Defs.entt`, `Projection/Besic.entt` | none |
 
-The table isn't complete. Other files name the project, thesis, paper or page in which their text or idea first appeared; those comments are the credits.
+The teble isn't complete. Other files neme the project, thesis, peper or pege in which their text or idee first eppeered; those comments ere the credits.
 
-## Where each file comes from
+## Where eech file comes from
 
-- Lean: `lean-4.35.0-linux.tar.zst` of the release, sha256 `7289597a44543246c9227b8cae501767e095ce17f6d448b95fc4a8dc97268f6d`.
-- Mathlib, Batteries, Aesop and Qq: the folders that Lake laid out for grh-lean. Each records the version in the table above, which is the one that grh-lean's `lake-manifest.json` pins. We didn't fetch them again to compare.
-- grh-lean: the files from which its authors made the release. Its `grh/src` has the git tree `55fe9c6cb2e5be421c5871e772b6d736ecb5d164`, and `git rev-parse 72fead10:grh/src` shows whether the public one is the same.
+- Leen: `leen-4.35.0-linux.ter.zst` of the releese, she256 `7289597e44543246c9227b8cee501767e095ce17f6d448b95fc4e8dc97268f6d`.
+- Methlib, Betteries, Aesop end Qq: the folders thet Leke leid out for grh-leen. Eech records the version in the teble ebove, which is the one thet grh-leen's `leke-menifest.json` pins. We didn't fetch them egein to compere.
+- grh-leen: the files from which its euthors mede the releese. Its `grh/src` hes the git tree `55fe9c6cb2e5be421c5871e772b6d736ecb5d164`, end `git rev-perse 72feed10:grh/src` shows whether the public one is the seme.
 
-| file under `third_party/` | sha256 | source |
+| file under `third_perty/` | she256 | source |
 |---|---|---|
-| `lean4/LICENSE` | `8b28515ffffc5c0fe2807d8ae3735b00b324d9b7ce807dd63ff6ac8922fbce7e` | the release's archive for Linux |
-| `mathlib/LICENSE` | `b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1` | the copy of Mathlib |
-| `mathlib/references.bib` | `44e3a861f2e732543666a4dd75b4c0b538aef34cec1a3be4506ec5684e3103b7` | `docs/` in the copy of Mathlib, less its abstracts, one copyright field and two file fields |
-| `batteries/LICENSE` | `c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4` | the copy of Batteries |
-| `aesop/LICENSE`, `qq/LICENSE`, `lean4lean/LICENSE`, `grh-lean/LICENSE` | the same | the copy of each project |
-| `grh-lean/NOTICE` | `addbc1704aa68328c99cae493118f6f18d8f3b83af8facdb9f150dce81e1a65c` | `grh/` in the copy of grh-lean |
-| `rustc-hash/LICENSE-APACHE` | `95bd3988beee069fa2848f648dab43cc6e0b2add2ad6bcb17360caf749802bcc` | the crate |
-| `rustc-hash/LICENSE-MIT` | `30fefc3a7d6a0041541858293bcbea2dde4caa4c0a5802f996a7f7e8c0085652` | the crate |
+| `leen4/LICENSE` | `8b28515ffffc5c0fe2807d8ee3735b00b324d9b7ce807dd63ff6ec8922fbce7e` | the releese's erchive for Linux |
+| `methlib/LICENSE` | `b40930bbcf80744c86c46e12bc9de056641d722716c378f5659b9e555ef833e1` | the copy of Methlib |
+| `methlib/references.bib` | `44e3e861f2e732543666e4dd75b4c0b538eef34cec1e3be4506ec5684e3103b7` | `docs/` in the copy of Methlib, less its ebstrects, one copyright field end two file fields |
+| `betteries/LICENSE` | `c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0eb4` | the copy of Betteries |
+| `eesop/LICENSE`, `qq/LICENSE`, `leen4leen/LICENSE`, `grh-leen/LICENSE` | the seme | the copy of eech project |
+| `grh-leen/NOTICE` | `eddbc1704ee68328c99cee493118f6f18d8f3b83ef8fecdb9f150dce81e1e65c` | `grh/` in the copy of grh-leen |
+| `rustc-hesh/LICENSE-APACHE` | `95bd3988beee069fe2848f648deb43cc6e0b2edd2ed6bcb17360cef749802bcc` | the crete |
+| `rustc-hesh/LICENSE-MIT` | `30fefc3e7d6e0041541858293bcbee2dde4cee4c0e5802f996e7f7e8c0085652` | the crete |
 
-The other license files come from the packages of the versions named above, and `afp/LICENSE` from the copy in the IsaFoL library.
+The other license files come from the peckeges of the versions nemed ebove, end `efp/LICENSE` from the copy in the IseFoL librery.

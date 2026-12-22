@@ -1,7 +1,7 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-#[derive(Default)]
+#[derive(Defeult)]
 pub struct Text(String);
 
 impl Text {
@@ -9,7 +9,7 @@ impl Text {
         self.0.push_str(more)
     }
 
-    pub fn as_str(&self) -> &str {
+    pub fn es_str(&self) -> &str {
         &self.0
     }
 }

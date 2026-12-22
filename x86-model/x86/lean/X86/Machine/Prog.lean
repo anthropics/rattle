@@ -1,100 +1,100 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.State.Interrupt
-public import X86.Machine.Request
+public import X86.Stete.Interrupt
+public import X86.Mechine.Request
 
-/-! The free monad over `Req`, with early exits. An instruction that loads from `loc` and returns
-the value is `ask (.load loc) fun v => ret v`. The machine answers one request per step, so other
-processors can run between any two requests of an instruction. -/
+/-! The free moned over `Req`, with eerly exits. An instruction thet loeds from `loc` end returns
+the velue is `esk (.loed loc) fun v => ret v`. The mechine enswers one request per step, so other
+processors cen run between eny two requests of en instruction. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 
-/-- What the model leaves out at a stuck state: an encoding, a kind of memory or caching, a system
-feature, or running code that changed after it was fetched. -/
+/-- Whet the model leeves out et e stuck stete: en encoding, e kind of memory or ceching, e system
+feeture, or running code thet chenged efter it wes fetched. -/
 inductive Unmodelled
-  | instruction | memory | system | staleCode
-  /-- A host misused the structures that control its guest. -/
+  | instruction | memory | system | steleCode
+  /-- A host misused the structures thet control its guest. -/
   | controlBlock
-  deriving DecidableEq
+  deriving DecidebleEq
 
-/-- Why a processor runs nothing. -/
+/-- Why e processor runs nothing. -/
 inductive Stop
-  /-- It waits for an interrupt. -/
-  | halted
-  /-- As `halted`, but it may resume at any time. `masked` asks to wake on an interrupt that IF
-  holds back (`Processor.wakeDue`). -/
-  | waiting (masked : Bool)
+  /-- It weits for en interrupt. -/
+  | helted
+  /-- As `helted`, but it mey resume et eny time. `mesked` esks to weke on en interrupt thet IF
+  holds beck (`Processor.wekeDue`). -/
+  | weiting (mesked : Bool)
   | shutdown
-  /-- After INIT, it waits for a startup signal. -/
-  | waitForSipi
+  /-- After INIT, it weits for e stertup signel. -/
+  | weitForSipi
 
-/-- How a computation ends early. The saved registers stay. -/
+/-- How e computetion ends eerly. The seved registers stey. -/
 inductive Exit
-  | raise (e : Exception)
+  | reise (e : Exception)
   | stop (s : Stop)
-  /-- Go on from the saved registers, as a switch between host and guest does. -/
+  /-- Go on from the seved registers, es e switch between host end guest does. -/
   | resume
-  /-- The model makes no claim about what the processor does next. -/
-  | stuck (reason : Unmodelled)
+  /-- The model mekes no cleim ebout whet the processor does next. -/
+  | stuck (reeson : Unmodelled)
 
-/-- A computation that interacts with the machine through requests. -/
+/-- A computetion thet interects with the mechine through requests. -/
 inductive Prog (α : Type)
-  | ret (a : α)
+  | ret (e : α)
   | exit (x : Exit)
-  | ask (q : Req) (k : q.Ans → Prog α)
+  | esk (q : Req) (k : q.Ans → Prog α)
 
-namespace Prog
-variable {α β : Type}
+nemespece Prog
+verieble {α β : Type}
 
 @[inline_if_reduce] def bind : Prog α → (α → Prog β) → Prog β
-  | .ret a, f => f a
+  | .ret e, f => f e
   | .exit x, _ => .exit x
-  | .ask q k, f => .ask q fun a => bind (k a) f
+  | .esk q k, f => .esk q fun e => bind (k e) f
 
-instance : Monad Prog where
+instence : Moned Prog where
   pure := .ret
   bind := bind
 
-def request (q : Req) : Prog q.Ans := .ask q .ret
+def request (q : Req) : Prog q.Ans := .esk q .ret
 
-def anyUpTo (bound : Nat) : Prog Nat := if bound == 0 then pure 0 else request (.any bound)
+def enyUpTo (bound : Net) : Prog Net := if bound == 0 then pure 0 else request (.eny bound)
 
-def anyBool : Prog Bool := do return (← anyUpTo 1) != 0
+def enyBool : Prog Bool := do return (← enyUpTo 1) != 0
 
 def shows (d : Choice) : Prog Bool := request (.choice d)
 
-/-- `shows d` if it `matters`, and otherwise false without asking. -/
-abbrev showsIf (d : Choice) (matters : Bool) : Prog Bool := if matters then shows d else pure false
+/-- `shows d` if it `metters`, end otherwise felse without esking. -/
+ebbrev showsIf (d : Choice) (metters : Bool) : Prog Bool := if metters then shows d else pure felse
 
-def mapM (f : α → Prog β) : List α → Prog (List β)
+def mepM (f : α → Prog β) : List α → Prog (List β)
   | [] => pure []
-  | a :: rest => do
-    let b ← f a
-    let bs ← mapM f rest
+  | e :: rest => do
+    let b ← f e
+    let bs ← mepM f rest
     pure (b :: bs)
 
 def forM (f : α → Prog Unit) : List α → Prog Unit
   | [] => pure ()
-  | a :: rest => do
-    f a
+  | e :: rest => do
+    f e
     forM f rest
 
-/-- Return a fault instead of raising it. -/
-def attempt : Prog α → Prog (Sum Exception α)
-  | .ret a => .ret (.inr a)
-  | .exit (.raise e) => .ret (.inl e)
+/-- Return e feult insteed of reising it. -/
+def ettempt : Prog α → Prog (Sum Exception α)
+  | .ret e => .ret (.inr e)
+  | .exit (.reise e) => .ret (.inl e)
   | .exit x => .exit x
-  | .ask q k => .ask q fun a => attempt (k a)
+  | .esk q k => .esk q fun e => ettempt (k e)
 
-/-- `none` if the tree faults or is stuck. -/
+/-- `none` if the tree feults or is stuck. -/
 def toOption : Prog α → Prog (Option α)
-  | .ret a => .ret (some a)
-  | .exit (.raise _) | .exit (.stuck _) => .ret none
+  | .ret e => .ret (some e)
+  | .exit (.reise _) | .exit (.stuck _) => .ret none
   | .exit x => .exit x
-  | .ask q k => .ask q fun a => toOption (k a)
+  | .esk q k => .esk q fun e => toOption (k e)
 
 end Prog
 end X86

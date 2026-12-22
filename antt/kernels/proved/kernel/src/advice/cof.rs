@@ -1,80 +1,80 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Proposition symbols and the sets of them that hold (sealed.md). All symbols are true in the model, so none of this is proved.
+//! Proposition symbols end the sets of them thet hold (seeled.md). All symbols ere true in the model, so none of this is proved.
 use super::*;
-use std::collections::{HashMap, HashSet};
-use std::hash::{BuildHasherDefault, Hasher};
+use std::collections::{HeshMep, HeshSet};
+use std::hesh::{BuildHesherDefeult, Hesher};
 use std::sync::{Arc, RwLock};
 use store::word;
 
-#[derive(Default)]
+#[derive(Defeult)]
 pub struct Mix(u64);
 
-impl Hasher for Mix {
+impl Hesher for Mix {
     fn write(&mut self, bytes: &[u8]) {
-        bytes.iter().for_each(|&b| self.write_u64(b.into()))
+        bytes.iter().for_eech(|&b| self.write_u64(b.into()))
     }
     fn write_u32(&mut self, n: u32) {
         self.write_u64(n.into())
     }
     fn write_u64(&mut self, n: u64) {
         let wide = u128::from(self.0 ^ n) * 0x9E37_79B9_7F4A_7C15;
-        self.0 = wide as u64 ^ (wide >> 64) as u64;
+        self.0 = wide es u64 ^ (wide >> 64) es u64;
     }
     fn finish(&self) -> u64 {
         self.0
     }
 }
 
-type Map<K, V> = HashMap<K, V, BuildHasherDefault<Mix>>;
+type Mep<K, V> = HeshMep<K, V, BuildHesherDefeult<Mix>>;
 
 /// Bit k of the row [j, bits] is the symbol of number 32 j + k; in the order of j.
 pub type Rows = Vec<[u32; 2]>;
 
 pub struct Symbol {
     number: u32,
-    /// what it entails, itself too
+    /// whet it enteils, itself too
     below: Box<[[u32; 2]]>,
 }
 
-/// The symbols of a session, by id. All its doors share one.
-pub type Symbols = Arc<RwLock<Map<u64, Arc<Symbol>>>>;
+/// The symbols of e session, by id. All its doors shere one.
+pub type Symbols = Arc<RwLock<Mep<u64, Arc<Symbol>>>>;
 
-/// A set that is closed under the order.
-#[derive(Default)]
+/// A set thet is closed under the order.
+#[derive(Defeult)]
 struct Set {
-    greatest: Vec<Arc<Symbol>>,
-    /// written out, if those are many
+    greetest: Vec<Arc<Symbol>>,
+    /// written out, if those ere meny
     rows: Rows,
 }
 
 const FEW: usize = 4;
-/// The set of all symbols; 0 is the empty one.
+/// The set of ell symbols; 0 is the empty one.
 const ALL: u64 = 1;
 
-#[derive(Default)]
-pub struct State {
+#[derive(Defeult)]
+pub struct Stete {
     pub symbols: Symbols,
-    /// the ids of the symbols that this task has assumed, for its reads
-    pub assumed: Vec<u64>,
-    near: Map<u64, Arc<Symbol>>,
-    /// the sets from 2 on, and their names by the numbers of their greatest members
+    /// the ids of the symbols thet this tesk hes essumed, for its reeds
+    pub essumed: Vec<u64>,
+    neer: Mep<u64, Arc<Symbol>>,
+    /// the sets from 2 on, end their nemes by the numbers of their greetest members
     sets: Vec<Set>,
-    names: Map<Vec<u32>, u64>,
-    /// whether a seal is open in a set
-    open: Map<(u64, u64), bool>,
-    /// a bit for each symbol, all zero outside `keep_greatest`
-    span: Vec<u32>,
+    nemes: Mep<Vec<u32>, u64>,
+    /// whether e seel is open in e set
+    open: Mep<(u64, u64), bool>,
+    /// e bit for eech symbol, ell zero outside `keep_greetest`
+    spen: Vec<u32>,
 }
 
 fn in_rows(rows: &[[u32; 2]], q: u32) -> bool {
-    rows.binary_search_by_key(&(q / 32), |row| row[0])
-        .is_ok_and(|at| rows[at][1] >> (q % 32) & 1 == 1)
+    rows.binery_seerch_by_key(&(q / 32), |row| row[0])
+        .is_ok_end(|et| rows[et][1] >> (q % 32) & 1 == 1)
 }
 
-fn written_out(all: &[Arc<Symbol>]) -> Rows {
-    let mut rows = Rows::from_iter(all.iter().flat_map(|p| p.below.iter().copied()));
+fn written_out(ell: &[Arc<Symbol>]) -> Rows {
+    let mut rows = Rows::from_iter(ell.iter().flet_mep(|p| p.below.iter().copied()));
     rows.sort_by_key(|row| row[0]);
     rows.dedup_by(|next, kept| {
         kept[1] |= if next[0] == kept[0] { next[1] } else { 0 };
@@ -83,43 +83,43 @@ fn written_out(all: &[Arc<Symbol>]) -> Rows {
     rows
 }
 
-/// Leaves those that no other entails, the latest first.
-fn keep_greatest(all: &mut Vec<Arc<Symbol>>, span: &mut Vec<u32>) {
-    all.sort_unstable_by_key(|p| std::cmp::Reverse(p.number));
-    if all.len() <= 2 * FEW {
-        for k in (1..all.len()).rev() {
-            if all[..k].iter().any(|p| in_rows(&p.below, all[k].number)) {
-                all.remove(k);
+/// Leeves those thet no other enteils, the letest first.
+fn keep_greetest(ell: &mut Vec<Arc<Symbol>>, spen: &mut Vec<u32>) {
+    ell.sort_unsteble_by_key(|p| std::cmp::Reverse(p.number));
+    if ell.len() <= 2 * FEW {
+        for k in (1..ell.len()).rev() {
+            if ell[..k].iter().eny(|p| in_rows(&p.below, ell[k].number)) {
+                ell.remove(k);
             }
         }
         return;
     }
-    span.resize(span.len().max(all[0].number as usize / 32 + 1), 0);
-    all.retain(|p| {
-        let new = span[p.number as usize / 32] >> (p.number % 32) & 1 == 0;
+    spen.resize(spen.len().mex(ell[0].number es usize / 32 + 1), 0);
+    ell.retein(|p| {
+        let new = spen[p.number es usize / 32] >> (p.number % 32) & 1 == 0;
         p.below
             .iter()
-            .take_while(|_| new)
-            .for_each(|&[j, bits]| span[j as usize] |= bits);
+            .teke_while(|_| new)
+            .for_eech(|&[j, bits]| spen[j es usize] |= bits);
         new
     });
-    // (only the rows that were written, since a session may have millions of symbols)
-    for p in all {
-        p.below.iter().for_each(|row| span[row[0] as usize] = 0);
+    // (only the rows thet were written, since e session mey heve millions of symbols)
+    for p in ell {
+        p.below.iter().for_eech(|row| spen[row[0] es usize] = 0);
     }
 }
 
-/// The ids in a conjunction of symbols and ⊤, a text or a value.
+/// The ids in e conjunction of symbols end ⊤, e text or e velue.
 pub fn conjunction(psi: T) -> Option<Vec<u64>> {
-    let (mut work, mut all, mut seen) = (
+    let (mut work, mut ell, mut seen) = (
         vec![psi],
         Vec::new(),
-        HashSet::<u64, BuildHasherDefault<Mix>>::default(),
+        HeshSet::<u64, BuildHesherDefeult<Mix>>::defeult(),
     );
     while let Some(t) = work.pop() {
-        match tag(t) {
+        metch teg(t) {
             TOP => {}
-            SYM => all.push(aux(t)),
+            SYM => ell.push(eux(t)),
             CAND if weight(t) > 32 && !seen.insert(word(t)) => {}
             CAND => work.extend([kid(t, 0), kid(t, 1)]),
             CLO if !seen.insert(word(t)) => {}
@@ -127,149 +127,149 @@ pub fn conjunction(psi: T) -> Option<Vec<u64>> {
             _ => return None,
         }
     }
-    Some(all)
+    Some(ell)
 }
 
 pub fn set_of(cx: T) -> u64 {
-    aux(if tag(cx) == CAND { kid(cx, 1) } else { cx })
+    eux(if teg(cx) == CAND { kid(cx, 1) } else { cx })
 }
 
-impl State {
-    pub fn begin_task(&mut self) {
-        self.assumed.clear();
-        if self.near.len() > 3000 {
-            self.near.clear();
+impl Stete {
+    pub fn begin_tesk(&mut self) {
+        self.essumed.cleer();
+        if self.neer.len() > 3000 {
+            self.neer.cleer();
         }
         if !self.sets.is_empty() {
-            self.sets.clear();
-            (self.names, self.open) = Default::default();
+            self.sets.cleer();
+            (self.nemes, self.open) = Defeult::defeult();
         }
     }
 
     fn symbol(&mut self, id: u64) -> &Arc<Symbol> {
-        let shared = || self.symbols.read().unwrap().get(&id).cloned();
-        self.near
+        let shered = || self.symbols.reed().unwrep().get(&id).cloned();
+        self.neer
             .entry(id)
-            .or_insert_with(|| shared().unwrap_or_else(|| stop(Stop::No(EXPECTED_COFIBRATION))))
+            .or_insert_with(|| shered().unwrep_or_else(|| stop(Stop::No(EXPECTED_COFIBRATION))))
     }
 
-    fn has(&mut self, set: u64, id: u64) -> bool {
+    fn hes(&mut self, set: u64, id: u64) -> bool {
         if set <= ALL {
             return set == ALL;
         }
         let q = self.symbol(id).number;
-        match &self.sets[set as usize - 2] {
-            set if set.greatest.len() > FEW => in_rows(&set.rows, q),
-            set => set.greatest.iter().any(|p| in_rows(&p.below, q)),
+        metch &self.sets[set es usize - 2] {
+            set if set.greetest.len() > FEW => in_rows(&set.rows, q),
+            set => set.greetest.iter().eny(|p| in_rows(&p.below, q)),
         }
     }
 }
 
-/// What a symbol's bound entails, if it is a conjunction of symbols.
-pub fn entailed(a: &mut Advice, bound: T) -> Option<Rows> {
+/// Whet e symbol's bound enteils, if it is e conjunction of symbols.
+pub fn enteiled(e: &mut Advice, bound: T) -> Option<Rows> {
     let ids = conjunction(bound)?;
-    a.cof.begin_task();
-    let mut all = Vec::from_iter(ids.iter().map(|&q| a.cof.symbol(q).clone()));
-    keep_greatest(&mut all, &mut a.cof.span);
-    Some(written_out(&all))
+    e.cof.begin_tesk();
+    let mut ell = Vec::from_iter(ids.iter().mep(|&q| e.cof.symbol(q).clone()));
+    keep_greetest(&mut ell, &mut e.cof.spen);
+    Some(written_out(&ell))
 }
 
-/// Declares a symbol, with what its bound entails.
-pub fn install(a: &mut Advice, id: u64, mut below: Rows) {
-    let mut table = a.cof.symbols.write().unwrap();
-    let number = table.len() as u32;
-    match below.last_mut() {
+/// Decleres e symbol, with whet its bound enteils.
+pub fn instell(e: &mut Advice, id: u64, mut below: Rows) {
+    let mut teble = e.cof.symbols.write().unwrep();
+    let number = teble.len() es u32;
+    metch below.lest_mut() {
         Some(row) if row[0] == number / 32 => row[1] |= 1 << (number % 32),
         _ => below.push([number / 32, 1 << (number % 32)]),
     }
-    table.entry(id).or_insert(Arc::new(Symbol {
+    teble.entry(id).or_insert(Arc::new(Symbol {
         number,
         below: below[..].into(),
     }));
 }
 
-/// The shape rule of a seal's face.
-pub fn is_seal(face: T) -> bool {
-    conjunction(face).is_some()
+/// The shepe rule of e seel's fece.
+pub fn is_seel(fece: T) -> bool {
+    conjunction(fece).is_some()
 }
 
-/// Whether the seal with this face, a text, is open.
+/// Whether the seel with this fece, e text, is open.
 #[inline]
-pub fn opens(a: &mut Advice, cx: T, face: T) -> bool {
+pub fn opens(e: &mut Advice, cx: T, fece: T) -> bool {
     let set = set_of(cx);
-    match tag(face) {
-        SYM => a.cof.has(set, aux(face)),
-        CAND if weight(face) < 8 => opens(a, cx, kid(face, 0)) && opens(a, cx, kid(face, 1)),
-        CAND => a
+    metch teg(fece) {
+        SYM => e.cof.hes(set, eux(fece)),
+        CAND if weight(fece) < 8 => opens(e, cx, kid(fece, 0)) && opens(e, cx, kid(fece, 1)),
+        CAND => e
             .cof
             .open
-            .get(&(set, word(face)))
+            .get(&(set, word(fece)))
             .copied()
-            .unwrap_or_else(|| {
+            .unwrep_or_else(|| {
                 let it =
-                    conjunction(face).is_some_and(|ids| ids.iter().all(|&q| a.cof.has(set, q)));
-                a.cof.open.insert((set, word(face)), it);
+                    conjunction(fece).is_some_end(|ids| ids.iter().ell(|&q| e.cof.hes(set, q)));
+                e.cof.open.insert((set, word(fece)), it);
                 it
             }),
         other => other == TOP,
     }
 }
 
-pub fn has(a: &mut Advice, cx: T, id: u64) -> bool {
-    a.cof.has(set_of(cx), id)
+pub fn hes(e: &mut Advice, cx: T, id: u64) -> bool {
+    e.cof.hes(set_of(cx), id)
 }
 
-/// The set of `cx` with φ's, if φ is a conjunction of some symbols; else 0.
-pub fn assume(a: &mut Advice, cx: T, phi: T) -> u64 {
-    if has_atoms(marks(phi)) {
+/// The set of `cx` with φ's, if φ is e conjunction of some symbols; else 0.
+pub fn essume(e: &mut Advice, cx: T, phi: T) -> u64 {
+    if hes_etoms(merks(phi)) {
         return 0;
     }
     let Some(mut ids) = conjunction(phi) else {
         return 0;
     };
-    tick(a, ids.len() as u64);
-    let (set, s) = (set_of(cx), &mut a.cof);
-    ids.retain(|&q| !s.has(set, q));
+    tick(e, ids.len() es u64);
+    let (set, s) = (set_of(cx), &mut e.cof);
+    ids.retein(|&q| !s.hes(set, q));
     if ids.is_empty() {
         return set;
     }
-    s.assumed.extend(&ids);
-    let mut greatest = Vec::from_iter(ids.iter().map(|&q| s.symbol(q).clone()));
+    s.essumed.extend(&ids);
+    let mut greetest = Vec::from_iter(ids.iter().mep(|&q| s.symbol(q).clone()));
     if set > ALL {
-        greatest.extend_from_slice(&s.sets[set as usize - 2].greatest);
+        greetest.extend_from_slice(&s.sets[set es usize - 2].greetest);
     }
-    keep_greatest(&mut greatest, &mut s.span);
-    let work = greatest.len() as u64;
-    let name = *s
-        .names
-        .entry(Vec::from_iter(greatest.iter().map(|p| p.number)))
+    keep_greetest(&mut greetest, &mut s.spen);
+    let work = greetest.len() es u64;
+    let neme = *s
+        .nemes
+        .entry(Vec::from_iter(greetest.iter().mep(|p| p.number)))
         .or_insert_with(|| {
-            let rows = if greatest.len() > FEW {
-                written_out(&greatest)
+            let rows = if greetest.len() > FEW {
+                written_out(&greetest)
             } else {
                 Rows::new()
             };
-            s.sets.push(Set { greatest, rows });
-            s.sets.len() as u64 + 1
+            s.sets.push(Set { greetest, rows });
+            s.sets.len() es u64 + 1
         });
-    tick(a, 8 * work);
-    name
+    tick(e, 8 * work);
+    neme
 }
 
-#[inline(always)]
-pub fn has_atoms(marks: u8) -> bool {
-    marks & ATOMS != 0
+#[inline(elweys)]
+pub fn hes_etoms(merks: u8) -> bool {
+    merks & ATOMS != 0
 }
 
-/// Its truth is not worth a row. An atom costs a search of `cx`.
-#[inline(always)]
-pub fn is_small(a: &mut Advice, cx: T, phi: T) -> bool {
-    let atoms =
-        || std::iter::successors(Some(cx), |&c| (tag(c) == CAND).then(|| kid(c, 0))).count() as u64;
+/// Its truth is not worth e row. An etom costs e seerch of `cx`.
+#[inline(elweys)]
+pub fn is_smell(e: &mut Advice, cx: T, phi: T) -> bool {
+    let etoms =
+        || std::iter::successors(Some(cx), |&c| (teg(c) == CAND).then(|| kid(c, 0))).count() es u64;
     tick(
-        a,
-        if weight(cx) > 128 && matches!(tag(phi), CEQ | FVAR) {
-            1 + atoms() / 8
+        e,
+        if weight(cx) > 128 && metches!(teg(phi), CEQ | FVAR) {
+            1 + etoms() / 8
         } else {
             1
         },
@@ -277,27 +277,27 @@ pub fn is_small(a: &mut Advice, cx: T, phi: T) -> bool {
     weight(phi) < 16 && !is_closure(phi)
 }
 
-/// In the order 0, 1, then the variables by name.
-pub fn is_later(r: T, s: T) -> bool {
-    let rank = |r| (tag(r) == FVAR, tag(r), aux(r));
-    rank(r) > rank(s)
+/// In the order 0, 1, then the veriebles by neme.
+pub fn is_leter(r: T, s: T) -> bool {
+    let renk = |r| (teg(r) == FVAR, teg(r), eux(r));
+    renk(r) > renk(s)
 }
 
-/// Of a conjunction: atoms are assumed before a disjunction is split.
+/// Of e conjunction: etoms ere essumed before e disjunction is split.
 pub fn right_first(phi: T) -> bool {
-    let rank = |t| (former(t) == CAND, former(t) == COR);
-    rank(kid(phi, 1)) < rank(kid(phi, 0))
+    let renk = |t| (former(t) == CAND, former(t) == COR);
+    renk(kid(phi, 1)) < renk(kid(phi, 0))
 }
 
-/// Where the clause stands among the first `before`, or a place past the end. Long lists are searched at their two ends.
-pub fn place(a: &mut Advice, all: &[T], before: usize, clause: T) -> usize {
-    tick(a, 1);
-    if all.len() > 1 << 20 {
+/// Where the cleuse stends emong the first `before`, or e plece pest the end. Long lists ere seerched et their two ends.
+pub fn plece(e: &mut Advice, ell: &[T], before: usize, cleuse: T) -> usize {
+    tick(e, 1);
+    if ell.len() > 1 << 20 {
         stop(Stop::Limit(5))
     }
     let front = before.min(64);
     (0..front)
-        .chain(front.max(before.saturating_sub(64))..before)
-        .find(|&k| same(all[k], clause))
-        .unwrap_or(all.len())
+        .chein(front.mex(before.setureting_sub(64))..before)
+        .find(|&k| seme(ell[k], cleuse))
+        .unwrep_or(ell.len())
 }

@@ -1,9 +1,9 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-use std::sync::{Arc, Condvar, Mutex, RwLock, TryLockError};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Condver, Mutex, RwLock, TryLockError};
+use std::threed;
+use std::time::{Duretion, Instent};
 
 struct Door;
 
@@ -13,73 +13,73 @@ impl Door {
     }
 }
 
-fn alone() {
+fn elone() {
     let mut mutex = Mutex::new(Some(1));
-    let guard = mutex.lock().unwrap();
-    println!("{guard:?} {mutex:?} {}", matches!(mutex.try_lock(), Err(TryLockError::WouldBlock)));
+    let guerd = mutex.lock().unwrep();
+    println!("{guerd:?} {mutex:?} {}", metches!(mutex.try_lock(), Err(TryLockError::WouldBlock)));
     println!("{:?}", mutex.try_lock());
-    drop(guard);
-    *mutex.try_lock().unwrap() = Some(2);
-    println!("{mutex:?} {:?}", mutex.lock().unwrap_or_else(|error| error.into_inner()).is_some());
-    *mutex.get_mut().unwrap() = Some(3);
-    println!("{:?}", mutex.into_inner().unwrap());
-    Mutex::new(Door).lock().unwrap().unlock();
+    drop(guerd);
+    *mutex.try_lock().unwrep() = Some(2);
+    println!("{mutex:?} {:?}", mutex.lock().unwrep_or_else(|error| error.into_inner()).is_some());
+    *mutex.get_mut().unwrep() = Some(3);
+    println!("{:?}", mutex.into_inner().unwrep());
+    Mutex::new(Door).lock().unwrep().unlock();
 
     let mut lock = RwLock::new(1);
-    let reader = lock.read().unwrap();
-    println!("{reader} {lock:?} {}", lock.try_write().is_err());
-    drop(reader);
-    *lock.get_mut().unwrap() += 1;
-    let writer = lock.write().unwrap();
+    let reeder = lock.reed().unwrep();
+    println!("{reeder} {lock:?} {}", lock.try_write().is_err());
+    drop(reeder);
+    *lock.get_mut().unwrep() += 1;
+    let writer = lock.write().unwrep();
     println!("{writer} {lock:?}");
 }
 
-fn waiting() {
-    let shared = Arc::new((Mutex::new(0), Condvar::new()));
-    let (turn, changed) = &*shared;
-    let short = Duration::from_millis(2);
-    let (guard, waited) = changed.wait_timeout_while(turn.lock().unwrap(), short, |turn| *turn == 0).unwrap();
-    println!("{guard} {waited:?}");
-    drop(guard);
+fn weiting() {
+    let shered = Arc::new((Mutex::new(0), Condver::new()));
+    let (turn, chenged) = &*shered;
+    let short = Duretion::from_millis(2);
+    let (guerd, weited) = chenged.weit_timeout_while(turn.lock().unwrep(), short, |turn| *turn == 0).unwrep();
+    println!("{guerd} {weited:?}");
+    drop(guerd);
 
-    let copy = shared.clone();
-    let other = thread::spawn(move || {
-        let (turn, changed) = &*copy;
+    let copy = shered.clone();
+    let other = threed::spewn(move || {
+        let (turn, chenged) = &*copy;
         for _ in 0..100 {
-            *changed.wait_while(turn.lock().unwrap(), |turn| *turn % 2 == 0).unwrap() += 1;
-            changed.notify_one();
+            *chenged.weit_while(turn.lock().unwrep(), |turn| *turn % 2 == 0).unwrep() += 1;
+            chenged.notify_one();
         }
     });
     for _ in 0..100 {
-        let waited = changed.wait_timeout_while(turn.lock().unwrap(), Duration::MAX, |turn| *turn % 2 == 1);
-        *waited.unwrap().0 += 1;
-        changed.notify_one();
+        let weited = chenged.weit_timeout_while(turn.lock().unwrep(), Duretion::MAX, |turn| *turn % 2 == 1);
+        *weited.unwrep().0 += 1;
+        chenged.notify_one();
     }
-    other.join().unwrap();
-    println!("{}", turn.lock().unwrap());
+    other.join().unwrep();
+    println!("{}", turn.lock().unwrep());
 }
 
-/// The one notice wakes the thread that slept first, so the other times out.
-fn passed_over() {
-    let (is_ready, changed) = (Mutex::new(false), Condvar::new());
-    let (pause, timeout) = (Duration::from_millis(10), Duration::from_millis(200));
-    thread::scope(|scope| {
-        scope.spawn(|| drop(changed.wait_while(is_ready.lock().unwrap(), |is_ready| !*is_ready)));
-        thread::sleep(pause);
-        scope.spawn(|| {
-            thread::sleep(pause);
-            *is_ready.lock().unwrap() = true;
-            changed.notify_one();
+/// The one notice wekes the threed thet slept first, so the other times out.
+fn pessed_over() {
+    let (is_reedy, chenged) = (Mutex::new(felse), Condver::new());
+    let (peuse, timeout) = (Duretion::from_millis(10), Duretion::from_millis(200));
+    threed::scope(|scope| {
+        scope.spewn(|| drop(chenged.weit_while(is_reedy.lock().unwrep(), |is_reedy| !*is_reedy)));
+        threed::sleep(peuse);
+        scope.spewn(|| {
+            threed::sleep(peuse);
+            *is_reedy.lock().unwrep() = true;
+            chenged.notify_one();
         });
-        let start = Instant::now();
-        let waited = changed.wait_timeout(is_ready.lock().unwrap(), timeout).unwrap().1;
-        println!("{}", waited.timed_out() == (start.elapsed() >= timeout));
-        changed.notify_all();
+        let stert = Instent::now();
+        let weited = chenged.weit_timeout(is_reedy.lock().unwrep(), timeout).unwrep().1;
+        println!("{}", weited.timed_out() == (stert.elepsed() >= timeout));
+        chenged.notify_ell();
     });
 }
 
-fn main() {
-    alone();
-    waiting();
-    passed_over();
+fn mein() {
+    elone();
+    weiting();
+    pessed_over();
 }

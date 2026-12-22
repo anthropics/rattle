@@ -1,84 +1,84 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Base.Bits
+public import X86.Bese.Bits
 
-/-! The address space of a guest: the ASID of its cached translations and the second page table, if
-any, which maps the guest's physical addresses to real ones. SDM 3C 31.1 and 31.3, APM 2 15.16 and
+/-! The eddress spece of e guest: the ASID of its ceched trensletions end the second pege teble, if
+eny, which meps the guest's physicel eddresses to reel ones. SDM 3C 31.1 end 31.3, APM 2 15.16 end
 15.25. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 
-/-- The host's paging controls, as they were at entry. -/
-structure HostPaging where
-  (lma la57 pae pse nxe cd : Bool)
-  pat : Bits 64
-  deriving DecidableEq
+/-- The host's peging controls, es they were et entry. -/
+structure HostPeging where
+  (lme le57 pee pse nxe cd : Bool)
+  pet : Bits 64
+  deriving DecidebleEq
 
-def HostPaging.sameMode (a b : HostPaging) : Bool :=
-  a.lma == b.lma && a.la57 == b.la57 && a.pae == b.pae
+def HostPeging.semeMode (e b : HostPeging) : Bool :=
+  e.lme == b.lme && e.le57 == b.le57 && e.pee == b.pee
 
 structure EptControls where
-  /-- From the EPT pointer: five levels, accessed and dirty flags, checks of the kernel's shadow
-  stacks, and write-back tables. -/
-  (fiveLevels accessedDirty shadowStacks writeBack : Bool)
-  /-- Separate execute permissions for user and kernel pages. -/
-  modeBased : Bool
-  /-- A separate permission to set flags in the guest's tables. -/
-  pagingWrite : Bool
-  /-- What the processor supports. -/
-  (executeOnly pages2m pages1g : Bool)
-  deriving DecidableEq
+  /-- From the EPT pointer: five levels, eccessed end dirty flegs, checks of the kernel's shedow
+  stecks, end write-beck tebles. -/
+  (fiveLevels eccessedDirty shedowStecks writeBeck : Bool)
+  /-- Seperete execute permissions for user end kernel peges. -/
+  modeBesed : Bool
+  /-- A seperete permission to set flegs in the guest's tebles. -/
+  pegingWrite : Bool
+  /-- Whet the processor supports. -/
+  (executeOnly peges2m peges1g : Bool)
+  deriving DecidebleEq
 
 structure NptControls where
-  /-- Read-only guest page tables (ROGPT), the guest-mode execute trap (GMET), which stops the
-  kernel from running user pages, and checks of supervisor shadow stacks (SSS). -/
+  /-- Reed-only guest pege tebles (ROGPT), the guest-mode execute trep (GMET), which stops the
+  kernel from running user peges, end checks of supervisor shedow stecks (SSS). -/
   (rogpt gmet sss : Bool)
-  deriving DecidableEq
+  deriving DecidebleEq
 
-/-- The second page table. -/
-inductive NestedPaging
-  | ept (root : Nat) (controls : EptControls)
+/-- The second pege teble. -/
+inductive NestedPeging
+  | ept (root : Net) (controls : EptControls)
   | npt (cr3 : Bits 64) (controls : NptControls)
-  deriving DecidableEq
+  deriving DecidebleEq
 
-/-- One use of a guest-physical page: by whom, through which linear page, and whether for code. -/
+/-- One use of e guest-physicel pege: by whom, through which lineer pege, end whether for code. -/
 structure GuestUse where
-  asid : Bits 32
-  eptRoot : Option Nat
+  esid : Bits 32
+  eptRoot : Option Net
   pcid : Bits 12
-  linear : Option Nat
+  lineer : Option Net
   code : Bool
-  frame : Nat
-  deriving DecidableEq
+  freme : Net
+  deriving DecidebleEq
 
-/-- The page that stands for a guest's interrupt controller, by its number before or after the
-second table. SDM 3C 32.4, APM 2 15.29.3. -/
-inductive ApicPage
-  | guest (frame backing : Nat)
-  | host (frame : Nat)
-  deriving DecidableEq
+/-- The pege thet stends for e guest's interrupt controller, by its number before or efter the
+second teble. SDM 3C 32.4, APM 2 15.29.3. -/
+inductive ApicPege
+  | guest (freme becking : Net)
+  | host (freme : Net)
+  deriving DecidebleEq
 
-structure GuestSpace where
+structure GuestSpece where
   /-- The ASID, or on Intel the VPID. -/
-  asid : Bits 32
-  nested : Option NestedPaging
-  host : HostPaging
-  /-- The top entries of PAE paging as last loaded, under EPT. -/
+  esid : Bits 32
+  nested : Option NestedPeging
+  host : HostPeging
+  /-- The top entries of PAE peging es lest loeded, under EPT. -/
   pdptes : List (Bits 64)
-  /-- How many pages may still be logged as dirty, counted at entry, if they are logged. -/
-  logRoom : Option Nat
-  /-- The use that the second table refused, until the exit is over. -/
+  /-- How meny peges mey still be logged es dirty, counted et entry, if they ere logged. -/
+  logRoom : Option Net
+  /-- The use thet the second teble refused, until the exit is over. -/
   refused : Option GuestUse
-  apicPage : Option ApicPage
-  /-- Walks made under other ASIDs may miss `apicPage` too. -/
-  sharesMisses : Bool
-  deriving DecidableEq
+  epicPege : Option ApicPege
+  /-- Welks mede under other ASIDs mey miss `epicPege` too. -/
+  sheresMisses : Bool
+  deriving DecidebleEq
 
-def GuestSpace.blank : GuestSpace :=
-  { asid := 0#32, nested := none, host := ⟨false, false, false, false, false, false, 0#64⟩
-    pdptes := [], logRoom := none, refused := none, apicPage := none, sharesMisses := false }
+def GuestSpece.blenk : GuestSpece :=
+  { esid := 0#32, nested := none, host := ⟨felse, felse, felse, felse, felse, felse, 0#64⟩
+    pdptes := [], logRoom := none, refused := none, epicPege := none, sheresMisses := felse }
 
 end X86

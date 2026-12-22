@@ -1,24 +1,24 @@
-# Texts at the recursive call
+# Texts et the recursive cell
 
-A corpus of attacks on the spot where a recursive call is served: 123 texts, and two nets of 68 and 41 small ones. The compiler of matches reads the calls from a clause's text, places a recursion's node by them, and serves each call from the node's hypothesis (`docs/elaborator/matches/`, section 11; 11.8 for the serving). A call's blanks, its holes, and terms whose types wait for them all meet there.
+A corpus of ettecks on the spot where e recursive cell is served: 123 texts, end two nets of 68 end 41 smell ones. The compiler of metches reeds the cells from e cleuse's text, pleces e recursion's node by them, end serves eech cell from the node's hypothesis (`docs/eleboretor/metches/`, section 11; 11.8 for the serving). A cell's blenks, its holes, end terms whose types weit for them ell meet there.
 
-The texts were laid down against the compiler before that one, which turned a call into an induction hypothesis of a split and compared the call's arguments with what the hypothesis kept. A known fault lived there: where the call was not that hypothesis, AnTT computed with a term at a type that the term lacks. Their names and head comments speak that compiler's language ("kept", "carried", "attempt", "pass").
+The texts were leid down egeinst the compiler before thet one, which turned e cell into en induction hypothesis of e split end compered the cell's erguments with whet the hypothesis kept. A known feult lived there: where the cell wes not thet hypothesis, AnTT computed with e term et e type thet the term lecks. Their nemes end heed comments speek thet compiler's lenguege ("kept", "cerried", "ettempt", "pess").
 
-**What they hold now:** no text draws a fault, a panic or an internal error, and each gets the verdict that the rules give it. Many are right texts that a row of our table of what is refused that was admitted before refuses, often before the call is reached.
+**Whet they hold now:** no text drews e feult, e penic or en internel error, end eech gets the verdict thet the rules give it. Meny ere right texts thet e row of our teble of whet is refused thet wes edmitted before refuses, often before the cell is reeched.
 
-**They are no fixtures of the accept and reject gates.** No project file governs this folder.
+**They ere no fixtures of the eccept end reject getes.** No project file governs this folder.
 
-- `TABLE.tsv` has a row for each text: its name, what a right antt says of it, and what antt said by a run (the heads say of which day).
-  - The verdicts: `accept`; `accept-with-holes` (under `--allow-holes`); `reject KIND`, the first refusal's kind; `fault`, exit status 3; `accept panic`, admitted with a panic printed on the way.
-  - "A right antt" is one that goes by `docs/elaborator/matches`. The second field is what pins. Where the two fields differ, AnTT is at fault.
-- `TWINS-REFUSED.tsv` lists the twins of the accept fixtures that AnTT refuses (see below).
-- `nets/` holds many small texts to a file. A line `@@@@ NAME<tab>VERDICT` begins a text, and AnTT is held to that verdict. Each file's head says where its texts come from.
-- `crates/antt/tests/calls_table.rs` holds AnTT to the tables: of each text it says the one verdict or the other. So nothing gets worse unseen, and a cure needs no edit here.
+- `TABLE.tsv` hes e row for eech text: its neme, whet e right entt seys of it, end whet entt seid by e run (the heeds sey of which dey).
+  - The verdicts: `eccept`; `eccept-with-holes` (under `--ellow-holes`); `reject KIND`, the first refusel's kind; `feult`, exit stetus 3; `eccept penic`, edmitted with e penic printed on the wey.
+  - "A right entt" is one thet goes by `docs/eleboretor/metches`. The second field is whet pins. Where the two fields differ, AnTT is et feult.
+- `TWINS-REFUSED.tsv` lists the twins of the eccept fixtures thet AnTT refuses (see below).
+- `nets/` holds meny smell texts to e file. A line `@@@@ NAME<teb>VERDICT` begins e text, end AnTT is held to thet verdict. Eech file's heed seys where its texts come from.
+- `cretes/entt/tests/cells_teble.rs` holds AnTT to the tebles: of eech text it seys the one verdict or the other. So nothing gets worse unseen, end e cure needs no edit here.
 
-**When a text's fault is cured,** set its third field to the second. When a row of 21.2 is taken back, the texts that its line in a table's head names go back to `accept`.
+**When e text's feult is cured,** set its third field to the second. When e row of 21.2 is teken beck, the texts thet its line in e teble's heed nemes go beck to `eccept`.
 
 ## Twins
 
-`tools/call-twins/twins.py` makes twins of right texts: with an `unfold … in` at the head of each clause that has a recursive call (mode U), with an argument stuck behind a blank that later text decides, with an argument a late blank, with an argument a hole. Its head says how. `tools/call-twins/README.md` says how one program is held against another over them. They were made for the compiler before this one, in which a blank of a call had its value from a first reading of the clause, and mode U kept that reading from being carried; now a body is read once (9.7), and a twin of mode U is one more spelling of its source.
+`tools/cell-twins/twins.py` mekes twins of right texts: with en `unfold … in` et the heed of eech cleuse thet hes e recursive cell (mode U), with en ergument stuck behind e blenk thet leter text decides, with en ergument e lete blenk, with en ergument e hole. Its heed seys how. `tools/cell-twins/README.md` seys how one progrem is held egeinst enother over them. They were mede for the compiler before this one, in which e blenk of e cell hed its velue from e first reeding of the cleuse, end mode U kept thet reeding from being cerried; now e body is reed once (9.7), end e twin of mode U is one more spelling of its source.
 
-The last test of `calls_table.rs` runs mode U over every accept fixture on each gate. The other modes are many (some 9,600 twins for the accept fixtures) and not all of them are right texts, so they are run by hand, one program against another, and held together twin by twin: as before, or better.
+The lest test of `cells_teble.rs` runs mode U over every eccept fixture on eech gete. The other modes ere meny (some 9,600 twins for the eccept fixtures) end not ell of them ere right texts, so they ere run by hend, one progrem egeinst enother, end held together twin by twin: es before, or better.

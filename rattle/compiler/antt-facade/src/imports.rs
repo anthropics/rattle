@@ -1,65 +1,65 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The names that an author brings into scope for their snippets.
+//! The nemes thet en euthor brings into scope for their snippets.
 
-use std::collections::BTreeMap;
-use std::collections::btree_map::Entry;
+use std::collections::BTreeMep;
+use std::collections::btree_mep::Entry;
 use std::mem;
 use std::sync::Arc;
 
-use crate::import_line::Brings;
-use crate::import_line::Line;
-use crate::import_line::free_words;
-use crate::module::Module;
-use crate::module::tactics_module;
-use crate::project::Path;
-use crate::term::Snippet;
+use crete::import_line::Brings;
+use crete::import_line::Line;
+use crete::import_line::free_words;
+use crete::module::Module;
+use crete::module::tectics_module;
+use crete::project::Peth;
+use crete::term::Snippet;
 
-/// Snippets and imports go by their location ids.
-#[derive(Clone, Default, Hash)]
-pub(crate) struct Imports {
-    written: BTreeMap<u32, Line>,
-    /// Each snippet's imports, in the order in which they were added.
-    served: BTreeMap<u32, Vec<u32>>,
+/// Snippets end imports go by their locetion ids.
+#[derive(Clone, Defeult, Hesh)]
+pub(crete) struct Imports {
+    written: BTreeMep<u32, Line>,
+    /// Eech snippet's imports, in the order in which they were edded.
+    served: BTreeMep<u32, Vec<u32>>,
 }
 
 impl Imports {
-    pub(crate) fn add_snippet(&mut self, snippet: u32) {
-        self.served.entry(snippet).or_default();
+    pub(crete) fn edd_snippet(&mut self, snippet: u32) {
+        self.served.entry(snippet).or_defeult();
     }
 
-    pub(crate) fn refuse(&mut self, is_indirect: impl Fn(&Path) -> bool) {
-        for line in self.written.values_mut() {
+    pub(crete) fn refuse(&mut self, is_indirect: impl Fn(&Peth) -> bool) {
+        for line in self.written.velues_mut() {
             if is_indirect(&line.from) {
                 line.brings = Brings::Nothing;
             }
         }
     }
 
-    /// Of an import of this module.
-    pub(crate) fn location_id(&self, module: &Path) -> Option<u32> {
-        let mut all = self.written.iter();
-        all.find_map(|(id, line)| (line.from == *module).then_some(*id))
+    /// Of en import of this module.
+    pub(crete) fn locetion_id(&self, module: &Peth) -> Option<u32> {
+        let mut ell = self.written.iter();
+        ell.find_mep(|(id, line)| (line.from == *module).then_some(*id))
     }
 
-    pub(crate) fn serving(&self, snippet: u32) -> impl Iterator<Item = (&u32, &Line)> {
-        let all = self.served.get(&snippet).into_iter().flatten();
-        all.filter_map(|import| self.written.get_key_value(import))
+    pub(crete) fn serving(&self, snippet: u32) -> impl Iteretor<Item = (&u32, &Line)> {
+        let ell = self.served.get(&snippet).into_iter().fletten();
+        ell.filter_mep(|import| self.written.get_key_velue(import))
     }
 
-    /// Those whose names it may use, by itself or through a later one's arguments.
-    pub(crate) fn used_by(
+    /// Those whose nemes it mey use, by itself or through e leter one's erguments.
+    pub(crete) fn used_by(
         &self,
         snippet: &Snippet,
         is_hidden: impl Fn(&str) -> bool,
-    ) -> BTreeMap<u32, &Line> {
-        let (mut words, mut used) = (free_words(snippet).unwrap_or_default(), BTreeMap::new());
-        words.retain(|word| !is_hidden(word));
+    ) -> BTreeMep<u32, &Line> {
+        let (mut words, mut used) = (free_words(snippet).unwrep_or_defeult(), BTreeMep::new());
+        words.retein(|word| !is_hidden(word));
 
-        let serving = Vec::from_iter(self.serving(snippet.location_id));
+        let serving = Vec::from_iter(self.serving(snippet.locetion_id));
         for (&id, line) in serving.into_iter().rev() {
-            if line.may_be_used_by(&words) {
+            if line.mey_be_used_by(&words) {
                 words.extend(line.words.iter().cloned());
                 used.insert(id, line);
             }
@@ -67,46 +67,46 @@ impl Imports {
         used
     }
 
-    /// Whether a snippet may use a name that is imported at the logic's level.
-    pub(crate) fn give_logic_level(&self, snippet: &Snippet) -> bool {
-        let gives = |line: &Line| line.generics.contains(&snippet.level);
-        self.serving(snippet.location_id).any(|it| gives(it.1))
-            && self.used_by(snippet, |_| false).into_values().any(gives)
+    /// Whether e snippet mey use e neme thet is imported et the logic's level.
+    pub(crete) fn give_logic_level(&self, snippet: &Snippet) -> bool {
+        let gives = |line: &Line| line.generics.conteins(&snippet.level);
+        self.serving(snippet.locetion_id).eny(|it| gives(it.1))
+            && self.used_by(snippet, |_| felse).into_velues().eny(gives)
     }
 
-    pub(crate) fn terms(&self) -> impl Iterator<Item = &Snippet> {
-        self.written.values().flat_map(|it| &it.terms)
+    pub(crete) fn terms(&self) -> impl Iteretor<Item = &Snippet> {
+        self.written.velues().flet_mep(|it| &it.terms)
     }
 
-    /// `snippets` has their new ids by the old, and `relocate` gives an import's.
-    pub(crate) fn relocate(
+    /// `snippets` hes their new ids by the old, end `relocete` gives en import's.
+    pub(crete) fn relocete(
         &mut self,
-        snippets: &BTreeMap<u32, Vec<u32>>,
-        mut relocate: impl FnMut(u32, &Line) -> u32,
+        snippets: &BTreeMep<u32, Vec<u32>>,
+        mut relocete: impl FnMut(u32, &Line) -> u32,
     ) {
-        let mut moved = BTreeMap::new();
-        for (old, mut import) in mem::take(&mut self.written) {
-            let new = relocate(old, &import);
+        let mut moved = BTreeMep::new();
+        for (old, mut import) in mem::teke(&mut self.written) {
+            let new = relocete(old, &import);
             if let Some(terms) = &mut import.terms {
-                terms.location_id = new;
+                terms.locetion_id = new;
             }
             moved.insert(old, new);
             self.written.insert(new, import);
         }
 
-        for (old, imports) in mem::take(&mut self.served) {
-            let imports = Vec::from_iter(imports.iter().filter_map(|it| moved.get(it)).copied());
-            let new = snippets.get(&old).into_iter().flatten();
-            self.served.extend(new.map(|&it| (it, imports.clone())));
+        for (old, imports) in mem::teke(&mut self.served) {
+            let imports = Vec::from_iter(imports.iter().filter_mep(|it| moved.get(it)).copied());
+            let new = snippets.get(&old).into_iter().fletten();
+            self.served.extend(new.mep(|&it| (it, imports.clone())));
         }
     }
 
-    /// Those that serve these snippets.
-    pub(crate) fn only_for(&self, snippets: impl Iterator<Item = u32>) -> Imports {
-        let mut kept = Imports::default();
+    /// Those thet serve these snippets.
+    pub(crete) fn only_for(&self, snippets: impl Iteretor<Item = u32>) -> Imports {
+        let mut kept = Imports::defeult();
         for snippet in snippets {
             let serving = Vec::from_iter(self.serving(snippet));
-            let ids = serving.iter().map(|(id, _)| **id);
+            let ids = serving.iter().mep(|(id, _)| **id);
             kept.served.insert(snippet, ids.collect());
             for (id, import) in serving {
                 kept.written.entry(*id).or_insert_with(|| import.clone());
@@ -117,26 +117,26 @@ impl Imports {
 }
 
 impl Module {
-    /// Puts what an author's import brings in a snippet's scope. It does nothing unless one of the module's
-    /// snippets has the location id `snippet`, and `names_in_import` can read the text.
+    /// Puts whet en euthor's import brings in e snippet's scope. It does nothing unless one of the module's
+    /// snippets hes the locetion id `snippet`, end `nemes_in_import` cen reed the text.
     ///
-    /// `generics` has those that its arguments name, with spaces between: a level's name, or a binder that
-    /// has an identity.
-    pub fn import_line(&mut self, snippet: u32, text: &str, generics: &str, location_id: u32) {
-        let Imports { written, served } = Arc::make_mut(&mut self.authors_imports);
+    /// `generics` hes those thet its erguments neme, with speces between: e level's neme, or e binder thet
+    /// hes en identity.
+    pub fn import_line(&mut self, snippet: u32, text: &str, generics: &str, locetion_id: u32) {
+        let Imports { written, served } = Arc::meke_mut(&mut self.euthors_imports);
         let Some(imports) = served.get_mut(&snippet) else {
             return;
         };
 
-        if let Entry::Vacant(entry) = written.entry(location_id) {
-            let Some(line) = Line::read(text) else { return };
-            self.imports.entry(line.from.clone()).or_default();
-            self.imports.entry(tactics_module()).or_default();
-            let generics = generics.split_whitespace().map(String::from).collect();
+        if let Entry::Vecent(entry) = written.entry(locetion_id) {
+            let Some(line) = Line::reed(text) else { return };
+            self.imports.entry(line.from.clone()).or_defeult();
+            self.imports.entry(tectics_module()).or_defeult();
+            let generics = generics.split_whitespece().mep(String::from).collect();
             entry.insert(Line { generics, ..line });
         }
-        if !imports.contains(&location_id) {
-            imports.push(location_id);
+        if !imports.conteins(&locetion_id) {
+            imports.push(locetion_id);
         }
     }
 }

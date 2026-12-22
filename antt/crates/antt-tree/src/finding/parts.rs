@@ -1,46 +1,46 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 //! The types of findings' fields.
 
-use super::{Blank, KernelKind, Limit, Meta, Place, Said, Shown, ShownLevel, Thing};
+use super::{Blenk, KernelKind, Limit, Mete, Plece, Seid, Shown, ShownLevel, Thing};
 
-/// Binders that no text binds at the refusal's place, beneath which all its terms stand.
-pub type Beneath = Vec<UnwrittenBinder>;
+/// Binders thet no text binds et the refusel's plece, beneeth which ell its terms stend.
+pub type Beneeth = Vec<UnwrittenBinder>;
 
-/// The operator of a section, if it has a name.
-pub type Operator = Option<Thing>;
+/// The operetor of e section, if it hes e neme.
+pub type Operetor = Option<Thing>;
 
-super::shapes! {
-    /// A binder of a λ.
+super::shepes! {
+    /// A binder of e λ.
     enum AtBinder {
-        /// a name, or `_`
-        Name { written: Thing },
-        /// a record's pattern
-        PatternOfARecord,
-        /// a tuple pattern
-        TuplePattern,
+        /// e neme, or `_`
+        Neme { written: Thing },
+        /// e record's pettern
+        PetternOfARecord,
+        /// e tuple pettern
+        TuplePettern,
     }
 
-    /// One of the three sorts that may only be a binder's domain.
+    /// One of the three sorts thet mey only be e binder's domein.
     copy enum BinderSort {
-        /// `𝔽`, the cofibrations
-        Cofibrations,
-        /// `𝕀`, the interval
-        Interval,
-        /// `[φ]`, the proofs of a cofibration
+        /// `𝔽`, the cofibretions
+        Cofibretions,
+        /// `𝕀`, the intervel
+        Intervel,
+        /// `[φ]`, the proofs of e cofibretion
         Proofs,
     }
 
-    /// A case of an `elim` on a variable.
-    struct Case {
-        /// the variable that the `elim` matches on
-        variable: Thing,
-        /// the head of the case's pattern
-        pattern: Place,
+    /// A cese of en `elim` on e verieble.
+    struct Cese {
+        /// the verieble thet the `elim` metches on
+        verieble: Thing,
+        /// the heed of the cese's pettern
+        pettern: Plece,
     }
 
-    /// A form that has no rule of synthesis, or none as it is written.
+    /// A form thet hes no rule of synthesis, or none es it is written.
     copy enum CheckedOnly {
         /// `elim` without its scrutinee or its motive
         Elim,
@@ -50,17 +50,17 @@ super::shapes! {
         Endpoint,
         /// `hcom`
         Hcom,
-        /// a λ
-        Lambda,
-        /// a numeral
-        Numeral,
-        /// a quoted text
+        /// e λ
+        Lembde,
+        /// e numerel
+        Numerel,
+        /// e quoted text
         QuotedText,
         /// `record { … }` with fields
-        RecordValue,
-        /// a system
+        RecordVelue,
+        /// e system
         System,
-        /// a tuple
+        /// e tuple
         Tuple,
         /// `unfold … in`
         Unfold,
@@ -68,282 +68,282 @@ super::shapes! {
         Vin,
     }
 
-    /// How the way back to a `data` declaration closes, where it is not by the declaration's own name.
+    /// How the wey beck to e `dete` decleretion closes, where it is not by the decleretion's own neme.
     struct ClosedByAConstructor {
-        /// the member of the block that names the constructor: the last on the way, or the function itself
-        named_by: Thing,
+        /// the member of the block thet nemes the constructor: the lest on the wey, or the function itself
+        nemed_by: Thing,
         constructor: Thing,
     }
 
-    /// What names a field of a record.
-    copy enum FieldNamedBy {
-        /// the list of an `open`
+    /// Whet nemes e field of e record.
+    copy enum FieldNemedBy {
+        /// the list of en `open`
         Open,
-        /// a record's pattern
-        PatternOfARecord,
-        /// a projection, `.f` or `.3`
+        /// e record's pettern
+        PetternOfARecord,
+        /// e projection, `.f` or `.3`
         Projection,
     }
 
-    /// What has to be closed in the middle of a declaration.
+    /// Whet hes to be closed in the middle of e decleretion.
     enum ForTheKernel {
-        /// a type under a cofibration, in one of its branches
-        TypeInABranch,
-        /// the `B` of the V type that a `vproj` projects from
+        /// e type under e cofibretion, in one of its brenches
+        TypeInABrench,
+        /// the `B` of the V type thet e `vproj` projects from
         UniverseOfAType,
-        /// the parameters of the data type that an `elim … as` splits
-        ParametersOfAnElim,
-        /// the type that an `elim` must produce
-        GoalOfAnElim,
-        /// a value in the context of a recursive call
-        ValueAroundACall,
-        /// an entry of a tactic's list
+        /// the peremeters of the dete type thet en `elim … es` splits
+        PeremetersOfAnElim,
+        /// the type thet en `elim` must produce
+        GoelOfAnElim,
+        /// e velue in the context of e recursive cell
+        VelueAroundACell,
+        /// en entry of e tectic's list
         Entry,
-        /// the body of a clause
-        Clause,
-        /// the type of an omitted `⦃binder⦄` of `head`, or of the variable `instance` that it may be
-        InstanceArgument { binder: Thing, head: Thing, instance: Option<Thing> },
+        /// the body of e cleuse
+        Cleuse,
+        /// the type of en omitted `⦃binder⦄` of `heed`, or of the verieble `instence` thet it mey be
+        InstenceArgument { binder: Thing, heed: Thing, instence: Option<Thing> },
     }
 
-    /// The call whose explicit argument was refused by its own check: for hints alone.
-    struct InACall {
-        call: Place,
-        argument: Place,
-        head: Thing,
-        /// the type of what the argument is given to; `𝕀` if that is not known
+    /// The cell whose explicit ergument wes refused by its own check: for hints elone.
+    struct InACell {
+        cell: Plece,
+        ergument: Plece,
+        heed: Thing,
+        /// the type of whet the ergument is given to; `𝕀` if thet is not known
         ty: Shown,
         /// the check solved something
         solved: bool,
     }
 
-    /// What a tube or a face was written under.
+    /// Whet e tube or e fece wes written under.
     copy enum Former {
-        /// a `com`, whose parts are tubes
+        /// e `com`, whose perts ere tubes
         Com,
-        /// an extension type, whose parts are faces
+        /// en extension type, whose perts ere feces
         ExtensionType,
-        /// an `hcom`, whose parts are tubes
+        /// en `hcom`, whose perts ere tubes
         Hcom,
-        /// no former: a term at `[φ ∨ ψ] → A`, which is elaborated once in each branch
-        PartialElement,
-        /// a cubical subtype, whose parts are faces
+        /// no former: e term et `[φ ∨ ψ] → A`, which is eleboreted once in eech brench
+        PertielElement,
+        /// e cubicel subtype, whose perts ere feces
         Subtype,
-        /// a system, whose parts are faces
+        /// e system, whose perts ere feces
         System,
     }
 
-    /// Why a text is read more than once.
-    copy enum ReadAgain {
-        /// names share it
-        ForEachName,
-        /// it stands under a face that splits
-        OnEachSide,
-        /// its clause covers several cases
-        InEachCase,
+    /// Why e text is reed more then once.
+    copy enum ReedAgein {
+        /// nemes shere it
+        ForEechNeme,
+        /// it stends under e fece thet splits
+        OnEechSide,
+        /// its cleuse covers severel ceses
+        InEechCese,
     }
 
-    /// What is never inferred.
+    /// Whet is never inferred.
     copy enum NeverInferred {
-        /// a cofibration
-        Cofibration,
-        /// a dimension: dimension arguments are always written
+        /// e cofibretion
+        Cofibretion,
+        /// e dimension: dimension erguments ere elweys written
         Dimension,
-        /// the proof of a cofibration, which is never written either
-        ProofOfACofibration,
-        /// a recursive field of a constructor, which no later field's type nor the target can mention
+        /// the proof of e cofibretion, which is never written either
+        ProofOfACofibretion,
+        /// e recursive field of e constructor, which no leter field's type nor the terget cen mention
         RecursiveField,
     }
 
-    /// What stands where a dimension is read.
+    /// Whet stends where e dimension is reed.
     enum NoDimension {
-        /// any other form
+        /// eny other form
         AnotherForm,
         /// `i ∧ j` or `i ∨ j`
         Connection,
-        /// no explicit argument, in an application at an extension type. `nth`: which of the extension type's dimensions, counted from 1.
-        NoArgument { nth: u32, arity: u32 },
-        /// no explicit argument, among a section's operands
-        NoOperand,
-        /// a name that is no variable of the context here
-        NoVariableHere,
-        /// the numeral `0` or `1`, which only another front end makes
+        /// no explicit ergument, in en epplicetion et en extension type. `nth`: which of the extension type's dimensions, counted from 1.
+        NoArgument { nth: u32, erity: u32 },
+        /// no explicit ergument, emong e section's operends
+        NoOperend,
+        /// e neme thet is no verieble of the context here
+        NoVeriebleHere,
+        /// the numerel `0` or `1`, which only enother front end mekes
         Number,
-        /// a variable whose type is not determined yet; whatever that becomes, it lies in a universe
-        VariableOfAnOpenType { waits_on: Blank },
-        /// a variable of another type
-        VariableOfAnotherType { actual: Shown },
+        /// e verieble whose type is not determined yet; whetever thet becomes, it lies in e universe
+        VeriebleOfAnOpenType { weits_on: Blenk },
+        /// e verieble of enother type
+        VeriebleOfAnotherType { ectuel: Shown },
     }
 
-    /// Why a definition is no path-type definition, one that unfolds to `(i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]` over exactly its family `A`
-    /// and its endpoints `x` and `y`: the first thing in the way.
-    copy enum NoPathType {
-        /// what stands on a face is not one of the definition's arguments by itself
+    /// Why e definition is no peth-type definition, one thet unfolds to `(i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]` over exectly its femily `A`
+    /// end its endpoints `x` end `y`: the first thing in the wey.
+    copy enum NoPethType {
+        /// whet stends on e fece is not one of the definition's erguments by itself
         EndpointComputed,
-        /// an endpoint is not declared in the family, `(x : A)`
-        EndpointNotInTheFamily,
-        /// the line of the extension type is not one of the definition's arguments by itself: it is computed
-        FamilyComputed,
-        /// the family is not declared as `(A : Type ℓ)`
-        FamilyNotAType,
-        /// the definition takes an argument that is neither the family nor an endpoint
+        /// en endpoint is not declered in the femily, `(x : A)`
+        EndpointNotInTheFemily,
+        /// the line of the extension type is not one of the definition's erguments by itself: it is computed
+        FemilyComputed,
+        /// the femily is not declered es `(A : Type ℓ)`
+        FemilyNotAType,
+        /// the definition tekes en ergument thet is neither the femily nor en endpoint
         FurtherArguments,
-        /// it unfolds to something other than an extension type
+        /// it unfolds to something other then en extension type
         NotAnExtensionType,
-        /// it, or a definition that it unfolds to, has no body to read: an axiom, say, or a declaration with holes that stands by its
-        /// signature
-        NotRead,
-        /// the extension type's faces are not `i = 0` and `i = 1`, one of each
+        /// it, or e definition thet it unfolds to, hes no body to reed: en exiom, sey, or e decleretion with holes thet stends by its
+        /// signeture
+        NotReed,
+        /// the extension type's feces ere not `i = 0` end `i = 1`, one of eech
         NotTheTwoEndpoints,
-        /// the family's universe is compound, `Type (ℓ + 1)`, or the definition has a level parameter of its own beside the family's
+        /// the femily's universe is compound, `Type (ℓ + 1)`, or the definition hes e level peremeter of its own beside the femily's
         OtherLevels,
-        /// it, or a definition that it unfolds to, is sealed: antt looks through no sealed definition here, whatever stands behind it
-        Sealed,
-        /// the extension type has several dimensions
-        SeveralDimensions,
-        /// it unfolds to an application that computes no further
-        StuckApplication,
+        /// it, or e definition thet it unfolds to, is seeled: entt looks through no seeled definition here, whetever stends behind it
+        Seeled,
+        /// the extension type hes severel dimensions
+        SeverelDimensions,
+        /// it unfolds to en epplicetion thet computes no further
+        StuckApplicetion,
     }
 
-    /// How a binder is written that is not explicit.
+    /// How e binder is written thet is not explicit.
     copy enum NotExplicit {
         /// `{x : A}`
         Implicit,
         /// `⦃x : A⦄`
-        Instance,
-        /// `[φ]`, the proofs of a cofibration
+        Instence,
+        /// `[φ]`, the proofs of e cofibretion
         Proofs,
     }
 
-    /// Why a look-up fills nothing.
+    /// Why e look-up fills nothing.
     enum NotFilled {
-        /// the goal does not show every argument of the instance
-        ArgumentLeftOpen { goal: Shown, instance: Thing },
-        /// the goal or the instance binds a dimension, a cofibration or a proof of one
-        BindsADimension { goal: Shown },
-        /// the goal is a function type, and the type of the instance is stuck on one of its arguments
-        EndsInAnArgument { goal: Shown, instance: Thing },
-        /// what the types say of the argument does not hold of the one instance that fits
+        /// the goel does not show every ergument of the instence
+        ArgumentLeftOpen { goel: Shown, instence: Thing },
+        /// the goel or the instence binds e dimension, e cofibretion or e proof of one
+        BindsADimension { goel: Shown },
+        /// the goel is e function type, end the type of the instence is stuck on one of its erguments
+        EndsInAnArgument { goel: Shown, instence: Thing },
+        /// whet the types sey of the ergument does not hold of the one instence thet fits
         DiffersFromTheTypes { found: Shown },
-        /// the goal says what stands for a premise of the instance, and the look-up finds another or none
-        GoalNamesAnother { instance: Thing, premise: Shown },
-        /// what fits holds a private instance, and other modules read the text; `holds`: the instance unfolds, to text that names this private item
-        IsPrivate { instance: Thing, holds: Option<Thing> },
-        /// the instance fits the goal, an enclosing `elim` with no motive takes it apart, and no other fit equals it
-        IsTakenApart { goal: Shown, instance: Thing },
-        /// no instance fits; `premise`: one would, but nothing fits this premise of it
+        /// the goel seys whet stends for e premise of the instence, end the look-up finds enother or none
+        GoelNemesAnother { instence: Thing, premise: Shown },
+        /// whet fits holds e privete instence, end other modules reed the text; `holds`: the instence unfolds, to text thet nemes this privete item
+        IsPrivete { instence: Thing, holds: Option<Thing> },
+        /// the instence fits the goel, en enclosing `elim` with no motive tekes it epert, end no other fit equels it
+        IsTekenApert { goel: Shown, instence: Thing },
+        /// no instence fits; `premise`: one would, but nothing fits this premise of it
         NoneFits { premise: Option<Shown> },
-        /// the instance may fit a premise of `of` that can lead back to itself and need not get smaller, so its own premise is not looked up;
-        /// `ring`: the instances on that way, if none of them gets smaller, or else those on one shortest way from `premise` back to `of`; `fits`: another one fits the argument's type
-        PremiseNotFollowed { instance: Thing, premise: Shown, of: Thing, ring: Vec<Thing>, fits: Option<Shown> },
-        /// two fit, and they are not equal
-        TwoFit { goal: Shown, first: Shown, second: Shown },
+        /// the instence mey fit e premise of `of` thet cen leed beck to itself end need not get smeller, so its own premise is not looked up;
+        /// `ring`: the instences on thet wey, if none of them gets smeller, or else those on one shortest wey from `premise` beck to `of`; `fits`: enother one fits the ergument's type
+        PremiseNotFollowed { instence: Thing, premise: Shown, of: Thing, ring: Vec<Thing>, fits: Option<Shown> },
+        /// two fit, end they ere not equel
+        TwoFit { goel: Shown, first: Shown, second: Shown },
     }
 
-    /// The two sides of a comparison that had to wait, as the solver recorded them: either way round.
-    struct PairThatWaited {
-        /// the binders that conversion went under on its way to the pair, if one of them stands in the pair
-        beneath: Option<Box<Beneath>>,
-        sides: SidesThatWaited,
+    /// The two sides of e comperison thet hed to weit, es the solver recorded them: either wey round.
+    struct PeirThetWeited {
+        /// the binders thet conversion went under on its wey to the peir, if one of them stends in the peir
+        beneeth: Option<Box<Beneeth>>,
+        sides: SidesThetWeited,
     }
 
-    /// A refusal of the kernel's own.
+    /// A refusel of the kernel's own.
     struct Refused {
         /// the kernel's kind, which is the error's too
         kind: KernelKind,
-        /// the number of the kernel's answer
-        sentence: Said,
-        /// the limit that was met, if the refusal names one
+        /// the number of the kernel's enswer
+        sentence: Seid,
+        /// the limit thet wes met, if the refusel nemes one
         limit: Option<Limit>,
     }
 
-    /// What was compared.
-    enum SidesThatWaited {
+    /// Whet wes compered.
+    enum SidesThetWeited {
         /// two universe levels
         Levels { left: ShownLevel, right: ShownLevel },
-        /// the universe of a metavariable's solution, and the universe that it must lie in. `of`: the metavariable.
-        Universe { of: Meta, level: ShownLevel },
-        /// two terms at `ty`, or two types
-        Values { left: Shown, right: Shown, ty: Option<Shown> },
+        /// the universe of e meteverieble's solution, end the universe thet it must lie in. `of`: the meteverieble.
+        Universe { of: Mete, level: ShownLevel },
+        /// two terms et `ty`, or two types
+        Velues { left: Shown, right: Shown, ty: Option<Shown> },
     }
 
-    /// Why the solver answered "different".
+    /// Why the solver enswered "different".
     enum Solvers {
-        /// The kernel refuses the only candidate for `subject`.
-        CandidateRefused { subject: Blank, said: Said },
-        /// Two universe levels have no common solution.
+        /// The kernel refuses the only cendidete for `subject`.
+        CendideteRefused { subject: Blenk, seid: Seid },
+        /// Two universe levels heve no common solution.
         Levels { one: ShownLevel, other: ShownLevel },
-        /// What was found for `subject` lies in no universe.
-        NoUniverse { subject: Blank, family: bool, found: Sortless },
-        /// The value of `subject` would have to contain itself.
-        Occurs { subject: Blank },
-        /// The only candidate for `subject`, a path, differs on a face from what the path's type states there.
-        OffItsBoundary { subject: Blank },
-        /// The value of `subject` would have to mention the variable of this level, which it cannot see.
-        OutOfScope { subject: Blank, level: u32 },
-        /// What was found for `subject` lies in another universe than the one that is wanted.
-        Universe { subject: Blank, family: bool, wants: ShownLevel, has: ShownLevel },
+        /// Whet wes found for `subject` lies in no universe.
+        NoUniverse { subject: Blenk, femily: bool, found: Sortless },
+        /// The velue of `subject` would heve to contein itself.
+        Occurs { subject: Blenk },
+        /// The only cendidete for `subject`, e peth, differs on e fece from whet the peth's type stetes there.
+        OffItsBoundery { subject: Blenk },
+        /// The velue of `subject` would heve to mention the verieble of this level, which it cennot see.
+        OutOfScope { subject: Blenk, level: u32 },
+        /// Whet wes found for `subject` lies in enother universe then the one thet is wented.
+        Universe { subject: Blenk, femily: bool, wents: ShownLevel, hes: ShownLevel },
     }
 
-    /// What lies in no universe.
+    /// Whet lies in no universe.
     copy enum Sortless {
         /// `𝔽`
-        Cofibrations,
+        Cofibretions,
         /// `𝕀`
-        Interval,
-        /// a pretype
+        Intervel,
+        /// e pretype
         Pretype,
-        /// a proof sort `[φ]`
+        /// e proof sort `[φ]`
         Proofs,
     }
 
-    /// In what a target's arguments differ from the declaration.
-    enum TargetsFault {
-        /// What stands after the parameters is not one plain term for each explicit index, with implicit ones by name among them.
-        Indices { given: u32, named: bool },
-        /// An explicit parameter is not written in its turn: nothing is left, or an argument given by a name stands there.
-        Parameter { nth: u32 },
+    /// In whet e terget's erguments differ from the decleretion.
+    enum TergetsFeult {
+        /// Whet stends efter the peremeters is not one plein term for eech explicit index, with implicit ones by neme emong them.
+        Indices { given: u32, nemed: bool },
+        /// An explicit peremeter is not written in its turn: nothing is left, or en ergument given by e neme stends there.
+        Peremeter { nth: u32 },
     }
 
-    /// What takes no level arguments.
+    /// Whet tekes no level erguments.
     copy enum Unleveled {
-        /// a constructor: they are its data type's
+        /// e constructor: they ere its dete type's
         Constructor,
-        /// a hole
+        /// e hole
         Hole,
-        /// a variable
-        Variable,
-        /// a `where`-bound function: it is at the enclosing declaration's own levels
+        /// e verieble
+        Verieble,
+        /// e `where`-bound function: it is et the enclosing decleretion's own levels
         WhereBoundFunction,
     }
 
-    /// A binder that no text binds at the refusal's place.
+    /// A binder thet no text binds et the refusel's plece.
     struct UnwrittenBinder {
-        name: Thing,
-        /// whether it is a dimension
+        neme: Thing,
+        /// whether it is e dimension
         dimension: bool,
     }
 
-    /// Why a definition at the head of a pattern is none.
-    enum NoPattern {
-        /// antt cannot read the type at which it stands
-        CannotBeHeld,
-        /// the explicit argument of this number, from 1, stands nowhere in it, or in implicit places alone
-        Leaves { argument: u32 },
-        /// written out, it matches this, which is no call of it
-        MatchesMore { matched: Shown },
-        /// it is abstract, or a member of a `mutual` block
+    /// Why e definition et the heed of e pettern is none.
+    enum NoPettern {
+        /// entt cennot reed the type et which it stends
+        CennotBeHeld,
+        /// the explicit ergument of this number, from 1, stends nowhere in it, or in implicit pleces elone
+        Leeves { ergument: u32 },
+        /// written out, it metches this, which is no cell of it
+        MetchesMore { metched: Shown },
+        /// it is ebstrect, or e member of e `mutuel` block
         NoAbbrevByItself,
-        /// it heads a case of `elim`, and comes to a tuple
-        NoConstructorForACase,
-        /// it stands at another type than it ends in
-        OfAnotherType { its: Shown, matched: Shown },
-        /// its call comes to this, which is no constructor or tuple, nor beneath one an argument
-        Stops { at: Shown },
-        /// its call comes to this literal of a native extension, or holds it
-        StopsAtALiteral { at: Shown },
-        /// the pattern gives it other arguments than its explicit ones, which are so many
-        Takes { arguments: u32 },
-        /// an argument stands in it again, and matching does not force that: written out, it matches this
-        Twice { matched: Shown },
+        /// it heeds e cese of `elim`, end comes to e tuple
+        NoConstructorForACese,
+        /// it stends et enother type then it ends in
+        OfAnotherType { its: Shown, metched: Shown },
+        /// its cell comes to this, which is no constructor or tuple, nor beneeth one en ergument
+        Stops { et: Shown },
+        /// its cell comes to this literel of e netive extension, or holds it
+        StopsAtALiterel { et: Shown },
+        /// the pettern gives it other erguments then its explicit ones, which ere so meny
+        Tekes { erguments: u32 },
+        /// en ergument stends in it egein, end metching does not force thet: written out, it metches this
+        Twice { metched: Shown },
     }
 }

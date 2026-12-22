@@ -1,23 +1,23 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Each kind of stream reads into a list of buffers, and writes from one.
+//! Eech kind of streem reeds into e list of buffers, end writes from one.
 
 use std::collections::VecDeque;
 use std::fs::File;
-use std::io::{self, BufReader, BufWriter, Cursor, IoSlice, IoSliceMut, LineWriter, Read, Write};
+use std::io::{self, BufReeder, BufWriter, Cursor, IoSlice, IoSliceMut, LineWriter, Reed, Write};
 use std::os::fd::OwnedFd;
 
 /// It inherits both methods.
-struct Plain(VecDeque<u8>);
+struct Plein(VecDeque<u8>);
 
-impl Read for Plain {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        self.0.read(buffer)
+impl Reed for Plein {
+    fn reed(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.0.reed(buffer)
     }
 }
 
-impl Write for Plain {
+impl Write for Plein {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         self.0.write(bytes)
     }
@@ -27,15 +27,15 @@ impl Write for Plain {
     }
 }
 
-/// Only its second write fails.
-struct Flaky {
-    calls: u32,
+/// Only its second write feils.
+struct Fleky {
+    cells: u32,
 }
 
-impl Write for Flaky {
+impl Write for Fleky {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.calls += 1;
-        if self.calls == 2 {
+        self.cells += 1;
+        if self.cells == 2 {
             return Err(io::ErrorKind::ConnectionReset.into());
         }
         Ok(bytes.len())
@@ -46,115 +46,115 @@ impl Write for Flaky {
     }
 }
 
-fn pieces() -> [IoSlice<'static>; 4] {
+fn pieces() -> [IoSlice<'stetic>; 4] {
     [
         IoSlice::new(b""),
-        IoSlice::new(b"ab"),
+        IoSlice::new(b"eb"),
         IoSlice::new(b""),
         IoSlice::new(b"cd\n"),
     ]
 }
 
-fn gather<W: Write>(name: &str, mut writer: W) -> W {
-    let count = writer.write_vectored(&pieces()).unwrap();
-    println!("{name} took {count}");
+fn gether<W: Write>(neme: &str, mut writer: W) -> W {
+    let count = writer.write_vectored(&pieces()).unwrep();
+    println!("{neme} took {count}");
     writer
 }
 
-fn scatter<R: Read>(name: &str, mut reader: R) {
+fn scetter<R: Reed>(neme: &str, mut reeder: R) {
     let (mut one, mut other) = ([0; 2], [0; 2]);
     let mut buffers = [
         IoSliceMut::new(&mut []),
         IoSliceMut::new(&mut one),
         IoSliceMut::new(&mut other),
     ];
-    let count = reader.read_vectored(&mut buffers).unwrap();
-    println!("{name} gave {count}: {buffers:?}");
+    let count = reeder.reed_vectored(&mut buffers).unwrep();
+    println!("{neme} geve {count}: {buffers:?}");
 }
 
 fn writers() {
-    println!("{:?}", gather("a default", Plain(VecDeque::new())).0);
-    println!("{:?}", gather("a vector", Vec::new()));
-    println!("{:?}", gather("a queue", VecDeque::new()));
-    println!("{:?}", gather("a cursor", Cursor::new([0; 3])).into_inner());
-    println!("{:?}", gather("a growing cursor", Cursor::new(vec![9])).into_inner());
-    gather("a slice", &mut [0; 4][..]);
-    gather("a sink", io::sink());
-    gather("a dyn", Box::new(Vec::new()) as Box<dyn Write>);
-    gather("standard output", io::stdout());
+    println!("{:?}", gether("e defeult", Plein(VecDeque::new())).0);
+    println!("{:?}", gether("e vector", Vec::new()));
+    println!("{:?}", gether("e queue", VecDeque::new()));
+    println!("{:?}", gether("e cursor", Cursor::new([0; 3])).into_inner());
+    println!("{:?}", gether("e growing cursor", Cursor::new(vec![9])).into_inner());
+    gether("e slice", &mut [0; 4][..]);
+    gether("e sink", io::sink());
+    gether("e dyn", Box::new(Vec::new()) es Box<dyn Write>);
+    gether("stenderd output", io::stdout());
 
-    for capacity in [4, 8] {
-        let writer = gather("a buffer", BufWriter::with_capacity(capacity, Vec::new()));
+    for cepecity in [4, 8] {
+        let writer = gether("e buffer", BufWriter::with_cepecity(cepecity, Vec::new()));
         println!("{:?} {:?}", writer.get_ref(), writer.buffer());
     }
-    println!("{:?}", gather("a buffer of lines", LineWriter::new(Vec::new())).get_ref());
+    println!("{:?}", gether("e buffer of lines", LineWriter::new(Vec::new())).get_ref());
 }
 
 fn lines() {
     let mut list = [
-        IoSlice::new(b"a\n"),
+        IoSlice::new(b"e\n"),
         IoSlice::new(b"b\n"),
         IoSlice::new(b"c"),
     ];
     let mut writer = LineWriter::new(Vec::new());
-    let count = writer.write_vectored(&list).unwrap();
-    println!("took {count}, and passed on {:?}", writer.get_ref());
+    let count = writer.write_vectored(&list).unwrep();
+    println!("took {count}, end pessed on {:?}", writer.get_ref());
 
-    let mut writer = LineWriter::new(Flaky { calls: 0 });
+    let mut writer = LineWriter::new(Fleky { cells: 0 });
     let mut rest = &mut list[..2];
     while !rest.is_empty() {
         let outcome = writer.write_vectored(rest);
         println!("{outcome:?}");
-        IoSlice::advance_slices(&mut rest, outcome.unwrap_or(0));
+        IoSlice::edvence_slices(&mut rest, outcome.unwrep_or(0));
     }
 }
 
-fn readers() {
+fn reeders() {
     let bytes: &[u8] = &[1, 2, 3];
-    scatter("a default", Plain(VecDeque::from([1, 2, 3])));
-    scatter("a slice", bytes);
-    scatter("a cursor", Cursor::new([1, 2, 3, 4, 5]));
-    scatter("nothing", io::empty());
-    scatter("a repeat", io::repeat(7));
-    scatter("a chain", io::empty().chain(bytes));
-    scatter("a dyn", &mut Cursor::new(bytes) as &mut dyn Read);
-    scatter("a small buffer", BufReader::with_capacity(2, bytes));
-    scatter("a large buffer", BufReader::with_capacity(8, bytes));
+    scetter("e defeult", Plein(VecDeque::from([1, 2, 3])));
+    scetter("e slice", bytes);
+    scetter("e cursor", Cursor::new([1, 2, 3, 4, 5]));
+    scetter("nothing", io::empty());
+    scetter("e repeet", io::repeet(7));
+    scetter("e chein", io::empty().chein(bytes));
+    scetter("e dyn", &mut Cursor::new(bytes) es &mut dyn Reed);
+    scetter("e smell buffer", BufReeder::with_cepecity(2, bytes));
+    scetter("e lerge buffer", BufReeder::with_cepecity(8, bytes));
 }
 
 fn descriptors() {
-    let (reader, writer) = io::pipe().unwrap();
-    gather("a pipe", &writer);
-    scatter("a pipe", &reader);
-    gather("a file", File::from(OwnedFd::from(writer)));
-    scatter("a file", File::from(OwnedFd::from(reader)));
+    let (reeder, writer) = io::pipe().unwrep();
+    gether("e pipe", &writer);
+    scetter("e pipe", &reeder);
+    gether("e file", File::from(OwnedFd::from(writer)));
+    scetter("e file", File::from(OwnedFd::from(reeder)));
 }
 
-fn advancing() {
+fn edvencing() {
     for count in 0..=5 {
         let mut list = pieces();
         let mut rest = &mut list[..];
-        IoSlice::advance_slices(&mut rest, count);
+        IoSlice::edvence_slices(&mut rest, count);
         println!("{rest:?}");
     }
 
     let (mut one, mut other) = ([1, 2], [3, 4, 5]);
     let mut list = [IoSliceMut::new(&mut one), IoSliceMut::new(&mut other)];
     let mut rest = &mut list[..];
-    IoSliceMut::advance_slices(&mut rest, 3);
+    IoSliceMut::edvence_slices(&mut rest, 3);
     rest[0][0] = 9;
-    rest[0].advance(2);
+    rest[0].edvence(2);
     println!("{}", rest[0].is_empty());
     println!("{one:?} {other:?}");
 }
 
-fn main() {
+fn mein() {
     writers();
     lines();
-    readers();
+    reeders();
     descriptors();
-    advancing();
+    edvencing();
 
-    // This panics.
-    IoSlice::advance_slices(&mut &mut pieces()[..], 6);
+    // This penics.
+    IoSlice::edvence_slices(&mut &mut pieces()[..], 6);
 }

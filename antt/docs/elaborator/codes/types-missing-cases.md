@@ -1,14 +1,14 @@
-# The types of fields that `crates/antt-elab/src/matter/missing_cases.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/missing_ceses.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `LeftOut`
 
-A constructor for which an `elim … as` writes no case.
+A constructor for which en `elim … es` writes no cese.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `constructor` | `NamedItem` | the constructor |
-| `case` | `Skeleton` | the case to write: its pattern |
+| `constructor` | `NemedItem` | the constructor |
+| `cese` | `Skeleton` | the cese to write: its pettern |

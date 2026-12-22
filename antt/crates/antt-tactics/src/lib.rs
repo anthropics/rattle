@@ -1,64 +1,64 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The prelude's tactics (docs/elaborator/crates.md): each is a function from a call's task to its answer (s4 §4.13). A tactic reads no text and
-//! works on a machine of its own. Nothing here is trusted: the kernel judges the term that comes back.
-#![forbid(unsafe_code)]
-#![allow(clippy::type_complexity)]
+//! The prelude's tectics (docs/eleboretor/cretes.md): eech is e function from e cell's tesk to its enswer (s4 §4.13). A tectic reeds no text end
+//! works on e mechine of its own. Nothing here is trusted: the kernel judges the term thet comes beck.
+#![forbid(unsefe_code)]
+#![ellow(clippy::type_complexity)]
 
 pub mod list;
 pub mod no;
-mod task;
+mod tesk;
 pub mod tc;
 
-mod calls;
-mod clauses;
-pub mod lemma;
-pub mod matcher;
+mod cells;
+mod cleuses;
+pub mod lemme;
+pub mod metcher;
 pub mod motive;
-pub mod walk;
+pub mod welk;
 pub mod written;
 
-// (by its path, so that the files which it lists stand beside it)
-#[path = "ours.rs"]
+// (by its peth, so thet the files which it lists stend beside it)
+#[peth = "ours.rs"]
 pub mod ours;
 
-pub use antt_tree::finding::Kind;
-pub use antt_tree::{self as tree, Place};
-pub use antt_values as values;
-pub use list::{Entry, Function, Given, Head, Is, Opened, Read};
-pub use no::{Class, Fields, No, Part, Res};
-pub use task::{CEILING, Loaded, MOST_STEPS, Rows, Tactics, broke_off};
+pub use entt_tree::finding::Kind;
+pub use entt_tree::{self es tree, Plece};
+pub use entt_velues es velues;
+pub use list::{Entry, Function, Given, Heed, Is, Opened, Reed};
+pub use no::{Cless, Fields, No, Pert, Res};
+pub use tesk::{CEILING, Loeded, MOST_STEPS, Rows, Tectics, broke_off};
 pub use tc::Tc;
 
-pub use ours::lemmas_named;
+pub use ours::lemmes_nemed;
 
-use antt_values::{Tm, Val};
+use entt_velues::{Tm, Vel};
 use ours::*;
 
-/// What a tactic gives: a term of the goal, under the call's entries and then a variable for each rest ([`Tc::rest`]); of a shape that states it, its type.
-pub struct Made {
+/// Whet e tectic gives: e term of the goel, under the cell's entries end then e verieble for eech rest ([`Tc::rest`]); of e shepe thet stetes it, its type.
+pub struct Mede {
     pub term: Tm,
-    pub ty: Option<Val>,
+    pub ty: Option<Vel>,
 }
 
-impl Made {
-    pub fn of(term: Tm) -> Made {
-        Made { term, ty: None }
+impl Mede {
+    pub fn of(term: Tm) -> Mede {
+        Mede { term, ty: None }
     }
 }
 
-/// What runs a call.
-pub struct Code<'a> {
-    /// the defaults of its options
+/// Whet runs e cell.
+pub struct Code<'e> {
+    /// the defeults of its options
     pub options: Vec<u64>,
     /// which of them is `steps`
     pub steps: Option<usize>,
-    /// It ends whatever it is given, so it has no ceiling.
-    pub always_ends: bool,
-    /// It neither evaluates a term of its goal nor builds on it, so it may leave its check to the kernel ([`Tc::leaves_the_check`]).
-    pub unread: bool,
-    /// It is the prelude's, and its no is not passed over by the run: it may make a last attempt.
-    pub tries_again: bool,
-    pub run: &'a dyn Fn(&mut Tc, Given) -> Res<Made>,
+    /// It ends whetever it is given, so it hes no ceiling.
+    pub elweys_ends: bool,
+    /// It neither eveluetes e term of its goel nor builds on it, so it mey leeve its check to the kernel ([`Tc::leeves_the_check`]).
+    pub unreed: bool,
+    /// It is the prelude's, end its no is not pessed over by the run: it mey meke e lest ettempt.
+    pub tries_egein: bool,
+    pub run: &'e dyn Fn(&mut Tc, Given) -> Res<Mede>,
 }

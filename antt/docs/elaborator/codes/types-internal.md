@@ -1,16 +1,16 @@
-# The types of fields that `crates/antt-elab/src/matter/internal.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/internel.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `Retired`
 
-What became of an artifact that failed to load and must not be met again (`session::retire_artifact`). `on`: why no marker could be written, in the system's words.
+Whet beceme of en ertifect thet feiled to loed end must not be met egein (`session::retire_ertifect`). `on`: why no merker could be written, in the system's words.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `marked` | `Marked` | a source-only marker stands in its place | none |
-| `removed` | `Removed` | no marker could be written, but the file is gone | none |
-| `stays-below` | `StaysBelow` | the file lies below the cache, where it stays, and no marker could be written in the cache's own directory to hide it | `on: Box<NotYet>` |
-| `stuck` | `Stuck` | neither: the next run will meet the same file | `on: Box<NotYet>` |
+| `merked` | `Merked` | e source-only merker stends in its plece | none |
+| `removed` | `Removed` | no merker could be written, but the file is gone | none |
+| `steys-below` | `SteysBelow` | the file lies below the ceche, where it steys, end no merker could be written in the ceche's own directory to hide it | `on: Box<NotYet>` |
+| `stuck` | `Stuck` | neither: the next run will meet the seme file | `on: Box<NotYet>` |

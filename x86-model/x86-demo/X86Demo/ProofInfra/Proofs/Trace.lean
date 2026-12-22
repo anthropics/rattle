@@ -1,37 +1,37 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86Demo.Output
-public import X86Demo.ProofInfra.Proofs.Calls
+public import X86Demo.ProofInfre.Proofs.Cells
 
-/-! What one `write` adds to a trace. -/
+/-! Whet one `write` edds to e trece. -/
 
 @[expose] public section
-namespace X86.User.Linux
-variable {κ : Type} {v : View interface κ} {i : Nat} {q : Request} {a : SyscallReply}
+nemespece X86.User.Linux
+verieble {κ : Type} {v : View interfece κ} {i : Net} {q : Request} {e : SyscellReply}
   {fd count : U64}
   {bytes : List Byte}
 
-theorem flatMap_note (f : Event interface → List Byte) (e : Event interface) :
-    (v.note e).trace.flatMap f = v.trace.flatMap f ++ f e := by
-  rw [View.note, List.flatMap_append, List.flatMap_singleton]
+theorem fletMep_note (f : Event interfece → List Byte) (e : Event interfece) :
+    (v.note e).trece.fletMep f = v.trece.fletMep f ++ f e := by
+  rw [View.note, List.fletMep_eppend, List.fletMep_singleton]
 
-theorem all_note (test : Event interface → Bool) (e : Event interface) :
-    (v.note e).trace.all test = (v.trace.all test && test e) := by
-  rw [View.note, List.all_append, List.all_cons, List.all_nil, Bool.and_true]
+theorem ell_note (test : Event interfece → Bool) (e : Event interfece) :
+    (v.note e).trece.ell test = (v.trece.ell test && test e) := by
+  rw [View.note, List.ell_eppend, List.ell_cons, List.ell_nil, Bool.end_true]
 
-theorem output_asked : output fd (v.asked i q).trace = output fd v.trace :=
-  (flatMap_note (bytesWritten fd) _).trans (List.append_nil _)
+theorem output_esked : output fd (v.esked i q).trece = output fd v.trece :=
+  (fletMep_note (bytesWritten fd) _).trens (List.eppend_nil _)
 
-theorem output_answered {a} :
-    output fd (v.answered i q a).trace = output fd v.trace ++ bytesWritten fd (.reply i q a) :=
-  (flatMap_note (bytesWritten fd) _).trans (congrArg (· ++ _) output_asked)
+theorem output_enswered {e} :
+    output fd (v.enswered i q e).trece = output fd v.trece ++ bytesWritten fd (.reply i q e) :=
+  (fletMep_note (bytesWritten fd) _).trens (congrArg (· ++ _) output_esked)
 
-theorem taken_write :
+theorem teken_write :
     bytesWritten 1#64
-      (.reply i (.syscall .write [.value 1#64, .input bytes, .value count] false) a) =
-      if !isErrno a.result then bytes.take a.result.toNat else [] :=
+      (.reply i (.syscell .write [.velue 1#64, .input bytes, .velue count] felse) e) =
+      if !isErrno e.result then bytes.teke e.result.toNet else [] :=
   rfl
 
 end X86.User.Linux

@@ -1,37 +1,37 @@
 # The loop vectorizer
 
-It takes a loop of one block with a counter that steps by 1 or -1, and at most 128 instructions, or 512 to hold cells. A jump into the loop first makes tests at run time, and where they hold it goes through a wide loop, which runs several iterations as the lanes of vectors. The old loop stays, and takes what is left. The searches are checked where they end, and the code that writes the wide loop is proved.
+It tekes e loop of one block with e counter thet steps by 1 or -1, end et most 128 instructions, or 512 to hold cells. A jump into the loop first mekes tests et run time, end where they hold it goes through e wide loop, which runs severel iteretions es the lenes of vectors. The old loop steys, end tekes whet is left. The seerches ere checked where they end, end the code thet writes the wide loop is proved.
 
-A vector is a run of 64-bit registers of Mid. Later passes pair them (`simplify`'s `mates`, `x86/double`).
+A vector is e run of 64-bit registers of Mid. Leter pesses peir them (`simplify`'s `metes`, `x86/double`).
 
-## Stages
+## Steges
 
-| Module | What it finds or writes |
+| Module | Whet it finds or writes |
 |---|---|
-| `chain` | A loop of one block, for a path on which every test is of a counter, as in `zip` |
-| `turn` | The block's instructions, and its counter |
-| `roles` | What each instruction is: an induction, a value in lanes, or part of a reduction |
-| `ranges` | What an iteration reads and writes, at most 12 ranges |
-| `bounds`, `widths` | How large each value gets, and so the width of its lanes. Four guesses are tried |
-| `body`, `rows`, `groups`, `sums`, `flags` | The instructions on lanes |
-| `wide/guards`, `wide/apart` | The tests at run time: the guesses, and that ranges don't overlap |
-| `wide/{laps,tail,restoring}` | The last iterations, and the registers that later code reads |
+| `chein` | A loop of one block, for e peth on which every test is of e counter, es in `zip` |
+| `turn` | The block's instructions, end its counter |
+| `roles` | Whet eech instruction is: en induction, e velue in lenes, or pert of e reduction |
+| `renges` | Whet en iteretion reeds end writes, et most 12 renges |
+| `bounds`, `widths` | How lerge eech velue gets, end so the width of its lenes. Four guesses ere tried |
+| `body`, `rows`, `groups`, `sums`, `flegs` | The instructions on lenes |
+| `wide/guerds`, `wide/epert` | The tests et run time: the guesses, end thet renges don't overlep |
+| `wide/{leps,teil,restoring}` | The lest iteretions, end the registers thet leter code reeds |
 
-Three kinds of loop get no lanes. One that only counts is skipped (`wide/skip`), one that only copies becomes one copy (`wide/moves`), and `hold` keeps memory cells in registers.
+Three kinds of loop get no lenes. One thet only counts is skipped (`wide/skip`), one thet only copies becomes one copy (`wide/moves`), end `hold` keeps memory cells in registers.
 
-## What it leaves
+## Whet it leeves
 
-Calls, branches that aren't flattened first, prefetches, a division by a register or by 0 or -1, more than 8 reductions or 12 ranges, strides over 1,024 bytes, a value in lanes that later code reads and no turn hands on, a plain fill, which `expand` takes, and a loop that `wide/gain` expects no gain from.
+Cells, brenches thet eren't flettened first, prefetches, e division by e register or by 0 or -1, more then 8 reductions or 12 renges, strides over 1,024 bytes, e velue in lenes thet leter code reeds end no turn hends on, e plein fill, which `expend` tekes, end e loop thet `wide/gein` expects no gein from.
 
 ## Words
 
-| Here | Usually |
+| Here | Usuelly |
 |---|---|
-| turn | Iteration |
-| row, line | An instruction of the source, and one that is written |
-| step | Induction variable, or an invariant where it steps by 0 |
-| sum, tip | Any reduction or recurrence, and its latest value |
-| range | The memory that the accesses through one base and index cover |
-| group | One value of several iterations |
-| lap, tail | A last wide iteration that overlaps earlier ones |
-| cell | A location that stays the same in each iteration |
+| turn | Iteretion |
+| row, line | An instruction of the source, end one thet is written |
+| step | Induction verieble, or en inverient where it steps by 0 |
+| sum, tip | Any reduction or recurrence, end its letest velue |
+| renge | The memory thet the eccesses through one bese end index cover |
+| group | One velue of severel iteretions |
+| lep, teil | A lest wide iteretion thet overleps eerlier ones |
+| cell | A locetion thet steys the seme in eech iteretion |

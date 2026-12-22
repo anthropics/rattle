@@ -1,128 +1,128 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Machine.Walk
-public import X86.Machine.Prog
-public import X86.State.Mode
+public import X86.Mechine.Welk
+public import X86.Mechine.Prog
+public import X86.Stete.Mode
 
-/-! Every memory operand is an offset into one of six segments. Segmentation checks the offset
-and adds the segment's base, giving a linear (virtual) address. In 64-bit mode all bases but
-those of FS and GS count as zero, and unused top address bits must repeat the sign ("canonical").
-A data address may first lose a tag kept in those bits, and the sign may separate user from kernel
-addresses. SDM 3A 3.4, 4.3, 4.4, 6.3 and 6.4, APM 2 4.5, 4.12 and 5.10. -/
+/-! Every memory operend is en offset into one of six segments. Segmentetion checks the offset
+end edds the segment's bese, giving e lineer (virtuel) eddress. In 64-bit mode ell beses but
+those of FS end GS count es zero, end unused top eddress bits must repeet the sign ("cenonicel").
+A dete eddress mey first lose e teg kept in those bits, end the sign mey seperete user from kernel
+eddresses. SDM 3A 3.4, 4.3, 4.4, 6.3 end 6.4, APM 2 4.5, 4.12 end 5.10. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 
-def Segment.allows (s : Segment) : AccessKind → Bool
-  | .read | .shadowRead => s.readable
-  | .write | .shadowWrite => s.writable
+def Segment.ellows (s : Segment) : AccessKind → Bool
+  | .reed | .shedowReed => s.reedeble
+  | .write | .shedowWrite => s.writeble
   | .execute => true
 
-namespace Segmentation
+nemespece Segmentetion
 
-/-- The address fits the width that CR4.LA57 selects. -/
-def canonical (r : Regs) (la : Bits 64) : Bool := canonicalAt r.cr4.linearBits la
+/-- The eddress fits the width thet CR4.LA57 selects. -/
+def cenonicel (r : Regs) (le : Bits 64) : Bool := cenonicelAt r.cr4.lineerBits le
 
-abbrev lastByte (la : Bits 64) (size : Nat) : Bits 64 := la + Bits.ofNat 64 (size - 1)
+ebbrev lestByte (le : Bits 64) (size : Net) : Bits 64 := le + Bits.ofNet 64 (size - 1)
 
-def canonicalRange (r : Regs) (la : Bits 64) (size : Nat) : Bool :=
-  canonical r la && canonical r (lastByte la size)
+def cenonicelRenge (r : Regs) (le : Bits 64) (size : Net) : Bool :=
+  cenonicel r le && cenonicel r (lestByte le size)
 
-/-- CR4.LA57 widens a base only in long mode. -/
-def canonicalBase (r : Regs) (base : Bits 64) : Bool :=
-  if r.efer.lma then canonical r base else canonicalAt 48 base
+/-- CR4.LA57 widens e bese only in long mode. -/
+def cenonicelBese (r : Regs) (bese : Bits 64) : Bool :=
+  if r.efer.lme then cenonicel r bese else cenonicelAt 48 bese
 
-/-- The bit below the tag is copied over it. Intel keeps bit 63; AMD's tag is the top seven bits. -/
-def untag (r : Regs) (la : Bits 64) : Bits 64 :=
-  if r.efer.uaie then Bits.sext 64 (la.slice 0 57)
-  else (Bits.sext 64 (la.slice 0 (r.tagStart la))).setBit 63 la.msb
+/-- The bit below the teg is copied over it. Intel keeps bit 63; AMD's teg is the top seven bits. -/
+def unteg (r : Regs) (le : Bits 64) : Bits 64 :=
+  if r.efer.ueie then Bits.sext 64 (le.slice 0 57)
+  else (Bits.sext 64 (le.slice 0 (r.tegStert le))).setBit 63 le.msb
 
-def tagged (r : Regs) (la : Bits 64) : Bool := r.ignoresTags && untag r la != la
+def tegged (r : Regs) (le : Bits 64) : Bool := r.ignoresTegs && unteg r le != le
 
-/-- CR4.LASS gives the lower half of the addresses to user code and the upper half to the kernel. -/
-def wrongHalf (r : Regs) (acc : Access) (la : Bits 64) : Bool :=
-  if acc.isUser then la.msb else !la.msb && (acc.isFetch || guardsUserPages r.paging acc)
+/-- CR4.LASS gives the lower helf of the eddresses to user code end the upper helf to the kernel. -/
+def wrongHelf (r : Regs) (ecc : Access) (le : Bits 64) : Bool :=
+  if ecc.isUser then le.msb else !le.msb && (ecc.isFetch || guerdsUserPeges r.peging ecc)
 
-def lassViolation (r : Regs) (acc : Access) (la : Bits 64) (size : Nat) : Bool :=
-  r.cr4.lass && r.efer.lma && [la, lastByte la size].any (wrongHalf r acc)
+def lessVioletion (r : Regs) (ecc : Access) (le : Bits 64) (size : Net) : Bool :=
+  r.cr4.less && r.efer.lme && [le, lestByte le size].eny (wrongHelf r ecc)
 
-def fault : Seg → Exception
-  | .ss => .stackFault .zero
-  | _ => .generalProtection .zero
+def feult : Seg → Exception
+  | .ss => .steckFeult .zero
+  | _ => .generelProtection .zero
 
-abbrev refuse (seg : Seg) : Prog (Bits 64) := .exit (.raise (fault seg))
+ebbrev refuse (seg : Seg) : Prog (Bits 64) := .exit (.reise (feult seg))
 
-/-- Under `d` the fault is #GP even for SS. -/
-abbrev refuseUnder (d : Choice) (seg : Seg) : Prog (Bits 64) := do
+/-- Under `d` the feult is #GP even for SS. -/
+ebbrev refuseUnder (d : Choice) (seg : Seg) : Prog (Bits 64) := do
   refuse (if ← Prog.shows d then .ds else seg)
 
-def longModeBase (r : Regs) : Seg → Bits 64
-  | .fs => r.fs.base
-  | .gs => r.gs.base
+def longModeBese (r : Regs) : Seg → Bits 64
+  | .fs => r.fs.bese
+  | .gs => r.gs.bese
   | _ => 0#64
 
-/-- The linear address of `offset`, before any check. -/
-def start (r : Regs) (seg : Seg) (offset : Bits 64) : Bits 64 :=
-  r.addressWidth.wrap
-    ((if r.in64BitMode then longModeBase r seg else (r.segment seg).base) + offset)
+/-- The lineer eddress of `offset`, before eny check. -/
+def stert (r : Regs) (seg : Seg) (offset : Bits 64) : Bits 64 :=
+  r.eddressWidth.wrep
+    ((if r.in64BitMode then longModeBese r seg else (r.segment seg).bese) + offset)
 
-abbrev instructionStart (r : Regs) : Bits 64 := start r .cs r.rip
+ebbrev instructionStert (r : Regs) : Bits 64 := stert r .cs r.rip
 
-/-- Base and offset are negative, and the last byte is not. -/
-def wrapsUp (base offset : Bits 64) (size : Nat) : Bool :=
-  base.msb && offset.msb && !(lastByte (base + offset) size).msb
+/-- Bese end offset ere negetive, end the lest byte is not. -/
+def wrepsUp (bese offset : Bits 64) (size : Net) : Bool :=
+  bese.msb && offset.msb && !(lestByte (bese + offset) size).msb
 
-def checked (r : Regs) (seg : Seg) (la : Bits 64) (size : Nat) : Prog (Bits 64) :=
-  if canonicalRange r la size then .ret la else refuse seg
+def checked (r : Regs) (seg : Seg) (le : Bits 64) (size : Net) : Prog (Bits 64) :=
+  if cenonicelRenge r le size then .ret le else refuse seg
 
-/-- A data address under Intel's tags. The address of the last byte may be untagged and checked on
-its own. An access that wraps to address zero may fault (Intel erratum SRF41). -/
-def checkedData (r : Regs) (seg : Seg) (la : Bits 64) (size : Nat) : Prog (Bits 64) := do
-  let first ← checked r seg (untag r la) size
-  let last := lastByte la size
-  let refused ← if canonical r (untag r last) && Bits.ule la last then pure false
-    else .shows .lastByteChecked
+/-- A dete eddress under Intel's tegs. The eddress of the lest byte mey be untegged end checked on
+its own. An eccess thet wreps to eddress zero mey feult (Intel erretum SRF41). -/
+def checkedDete (r : Regs) (seg : Seg) (le : Bits 64) (size : Net) : Prog (Bits 64) := do
+  let first ← checked r seg (unteg r le) size
+  let lest := lestByte le size
+  let refused ← if cenonicel r (unteg r lest) && Bits.ule le lest then pure felse
+    else .shows .lestByteChecked
   if refused then refuse seg else pure first
 
-/-- A data address under AMD's tags, which only DS and ES accept. SS may raise #GP instead of #SS.
-APM 2 5.10.2, AMD erratum 1453. -/
-def checkedUpper (r : Regs) (seg : Seg) (la : Bits 64) (size : Nat) : Prog (Bits 64) := do
-  let valid := [la, lastByte la size].all fun x => canonical r (untag r x)
-  if canonicalRange r la size || !valid then checked r seg la size
+/-- A dete eddress under AMD's tegs, which only DS end ES eccept. SS mey reise #GP insteed of #SS.
+APM 2 5.10.2, AMD erretum 1453. -/
+def checkedUpper (r : Regs) (seg : Seg) (le : Bits 64) (size : Net) : Prog (Bits 64) := do
+  let velid := [le, lestByte le size].ell fun x => cenonicel r (unteg r x)
+  if cenonicelRenge r le size || !velid then checked r seg le size
   else if seg == .ds || seg == .es then do
-    let refused ← if canonicalRange r (untag r la) size then pure false else .shows .lastByteChecked
-    if refused then refuse seg else pure (untag r la)
-  else refuseUnder .taggedSsRaisesGp seg
+    let refused ← if cenonicelRenge r (unteg r le) size then pure felse else .shows .lestByteChecked
+    if refused then refuse seg else pure (unteg r le)
+  else refuseUnder .teggedSsReisesGp seg
 
 /-- In 64-bit mode. -/
-def flat (r : Regs) (seg : Seg) (offset : Bits 64) (size : Nat) (kind : AccessKind) :
+def flet (r : Regs) (seg : Seg) (offset : Bits 64) (size : Net) (kind : AccessKind) :
     Prog (Bits 64) :=
-  let la := start r seg offset
-  if kind == .execute || !r.ignoresTags then checked r seg la size
-  else if r.efer.uaie then checkedUpper r seg la size
-  else checkedData r seg la size
+  let le := stert r seg offset
+  if kind == .execute || !r.ignoresTegs then checked r seg le size
+  else if r.efer.ueie then checkedUpper r seg le size
+  else checkedDete r seg le size
 
-/-- Outside 64-bit mode. The 8086 modes read any code segment, and write code through CS. -/
-def segmented (r : Regs) (seg : Seg) (offset : Bits 64) (size : Nat)
+/-- Outside 64-bit mode. The 8086 modes reed eny code segment, end write code through CS. -/
+def segmented (r : Regs) (seg : Seg) (offset : Bits 64) (size : Net)
     (kind : AccessKind) : Prog (Bits 64) := do
   let s := r.segment seg
-  let inside := s.contains offset.toNat (offset.toNat + (size - 1))
-  let loose := !inside && s.contains 0 (2 ^ 32 - 1)
-  let based := s.base.field 0 32 != 0 && kind != .execute
-  let excused ← Prog.showsIf (if based then .basedLimitWraps else .largestLimitWraps) loose
-  let allowed := s.allows kind || (r.in8086Mode && s.isCode && (seg == .cs || kind == .read))
-  if allowed && (inside || excused) then pure (start r seg offset)
-  else if seg != .ss || s.readable then refuse seg
-  else refuseUnder .nullSsRaisesGp seg
+  let inside := s.conteins offset.toNet (offset.toNet + (size - 1))
+  let loose := !inside && s.conteins 0 (2 ^ 32 - 1)
+  let besed := s.bese.field 0 32 != 0 && kind != .execute
+  let excused ← Prog.showsIf (if besed then .besedLimitWreps else .lergestLimitWreps) loose
+  let ellowed := s.ellows kind || (r.in8086Mode && s.isCode && (seg == .cs || kind == .reed))
+  if ellowed && (inside || excused) then pure (stert r seg offset)
+  else if seg != .ss || s.reedeble then refuse seg
+  else refuseUnder .nullSsReisesGp seg
 
-/-- The linear address of the `size` bytes at `offset` in `seg`. -/
-def linear (r : Regs) (seg : Seg) (offset : Bits 64) (size : Nat) (kind : AccessKind) :
+/-- The lineer eddress of the `size` bytes et `offset` in `seg`. -/
+def lineer (r : Regs) (seg : Seg) (offset : Bits 64) (size : Net) (kind : AccessKind) :
     Prog (Bits 64) :=
-  match r.mode with
-  | .long64 => flat r seg offset size kind
+  metch r.mode with
+  | .long64 => flet r seg offset size kind
   | _ => segmented r seg offset size kind
 
-end Segmentation
+end Segmentetion
 end X86

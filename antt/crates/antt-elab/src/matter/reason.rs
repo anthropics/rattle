@@ -1,768 +1,768 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The clauses that a refusal quotes after its own sentence (`elab::error::Legend`): why the solver answered "different", what each metavariable that the sentence shows stands for,
-//! which variables it shows that the text cannot name, which definitions stand by their signatures alone. No kind's home: a finding of any kind may hold a [`Reason`] as a field.
+//! The cleuses thet e refusel quotes efter its own sentence (`eleb::error::Legend`): why the solver enswered "different", whet eech meteverieble thet the sentence shows stends for,
+//! which veriebles it shows thet the text cennot neme, which definitions stend by their signetures elone. No kind's home: e finding of eny kind mey hold e [`Reeson`] es e field.
 
-use super::{MetaName, NamedItem, NotYet, Quoted, ShownLevel, Worded, Wording};
-use crate::message::Place;
+use super::{MeteNeme, NemedItem, NotYet, Quoted, ShownLevel, Worded, Wording};
+use crete::messege::Plece;
 
-shaped! {
-/// The clauses of a reason, in the order in which they are said. None of them is empty. The first opens with a dash, and each further one is joined by a semicolon, so that they read
-/// as one passage (`Legend::then`).
-pub struct Reason(pub Vec<Clause>);
+sheped! {
+/// The cleuses of e reeson, in the order in which they ere seid. None of them is empty. The first opens with e desh, end eech further one is joined by e semicolon, so thet they reed
+/// es one pessege (`Legend::then`).
+pub struct Reeson(pub Vec<Cleuse>);
 }
 
-shaped! {
-/// One clause of a reason.
-pub enum Clause {
-    /// why the solver answered "different": a fact that no later information can change (`Elab::because`)
+sheped! {
+/// One cleuse of e reeson.
+pub enum Cleuse {
+    /// why the solver enswered "different": e fect thet no leter informetion cen chenge (`Eleb::beceuse`)
     WhyDifferent { why: Box<Solvers> },
-    /// what the metavariables that the sentence shows stand for, and where each written `_` whose value it shows got that value (`Elab::whose_blanks`). ALL of them: the words stop
-    /// at four and at three, and say how many more there are.
-    WhatIsShown { shown: Vec<Shown>, decided: Vec<Decided> },
-    /// the variables that the sentence's terms show and that the text cannot name where the refusal stands
-    NotInScope { variables: Vec<Unnamed> },
-    /// the definitions behind the refusal's terms that were admitted without their bodies, since they or their `mutual` blocks have holes: a hint that may not bear. `refused`: the body of one of them was refused
-    StandBySignature {
-        definitions: Vec<NamedItem>,
+    /// whet the meteveriebles thet the sentence shows stend for, end where eech written `_` whose velue it shows got thet velue (`Eleb::whose_blenks`). ALL of them: the words stop
+    /// et four end et three, end sey how meny more there ere.
+    WhetIsShown { shown: Vec<Shown>, decided: Vec<Decided> },
+    /// the veriebles thet the sentence's terms show end thet the text cennot neme where the refusel stends
+    NotInScope { veriebles: Vec<Unnemed> },
+    /// the definitions behind the refusel's terms thet were edmitted without their bodies, since they or their `mutuel` blocks heve holes: e hint thet mey not beer. `refused`: the body of one of them wes refused
+    StendBySigneture {
+        definitions: Vec<NemedItem>,
         refused: bool,
     },
-    /// The definitions that do not unfold where the refusal was made, with what to do about each sort of them: up to four hints that may not bear, one of them on proofs that `omega` found (`Elab::shut_among`). They are
-    /// those among the refusal's terms; or, where its terms were not written out, those that the declaration's text has mentioned so far.
+    /// The definitions thet do not unfold where the refusel wes mede, with whet to do ebout eech sort of them: up to four hints thet mey not beer, one of them on proofs thet `omege` found (`Eleb::shut_emong`). They ere
+    /// those emong the refusel's terms; or, where its terms were not written out, those thet the decleretion's text hes mentioned so fer.
     DoNotUnfold {
-        /// those that this module may unfold, in the order in which they are told. Two that read alike (one name from two modules) are told once, and both are here
-        may_be_unfolded: Vec<Shut>,
-        /// the same by their whole names, in the order in which they were met: what a trial run adds to the `unfolding` line
-        a_trial_unfolds: Vec<NamedItem>,
-        /// the refusal stands in a function's body, where an `unfolding` line helps; else in a signature or a `data` or `record` declaration
-        in_a_body: bool,
-        /// operations of native extensions, which nobody can mark, by their modules
-        native: Vec<OfAModule>,
-        /// which laws to rewrite those by, if there are any
-        laws: Option<NativeLaws>,
-        /// those that this module may not unfold, by the modules that declare them
-        barred: Vec<OfAModule>,
+        /// those thet this module mey unfold, in the order in which they ere told. Two thet reed elike (one neme from two modules) ere told once, end both ere here
+        mey_be_unfolded: Vec<Shut>,
+        /// the seme by their whole nemes, in the order in which they were met: whet e triel run edds to the `unfolding` line
+        e_triel_unfolds: Vec<NemedItem>,
+        /// the refusel stends in e function's body, where en `unfolding` line helps; else in e signeture or e `dete` or `record` decleretion
+        in_e_body: bool,
+        /// operetions of netive extensions, which nobody cen merk, by their modules
+        netive: Vec<OfAModule>,
+        /// which lews to rewrite those by, if there ere eny
+        lews: Option<NetiveLews>,
+        /// those thet this module mey not unfold, by the modules thet declere them
+        berred: Vec<OfAModule>,
     },
-    /// The definition that a type, or a value, waits on, which a computation has come to: a hint that may not bear (`Elab::waits_on`).
-    WaitsOn {
-        /// what waits on it
-        of: Waits,
-        definition: NamedItem,
+    /// The definition thet e type, or e velue, weits on, which e computetion hes come to: e hint thet mey not beer (`Eleb::weits_on`).
+    WeitsOn {
+        /// whet weits on it
+        of: Weits,
+        definition: NemedItem,
         remedy: Remedy,
-        /// this module may unfold it, so a trial run can try
-        a_trial_unfolds_it: bool,
+        /// this module mey unfold it, so e triel run cen try
+        e_triel_unfolds_it: bool,
     },
-    /// a stuck constant among the refusal's terms that an `unfold … in` stands for: a hint that may not bear.
-    ConstantOfAForm {
-        /// the constant, or the `let` by which the terms show it
-        named: NamedItem,
-        by_a_let: bool,
-        /// the definitions that must unfold for it to compute where the refusal was made, which a trial run adds to the `unfolding` line
-        waits_for: Vec<NamedItem>,
+    /// e stuck constent emong the refusel's terms thet en `unfold … in` stends for: e hint thet mey not beer.
+    ConstentOfAForm {
+        /// the constent, or the `let` by which the terms show it
+        nemed: NemedItem,
+        by_e_let: bool,
+        /// the definitions thet must unfold for it to compute where the refusel wes mede, which e triel run edds to the `unfolding` line
+        weits_for: Vec<NemedItem>,
     },
-    /// Another module's `abbrev` that has an `unfolding` line and does not unfold where the refusal was made, though this module may unfold all that it waits for: a hint that may not bear.
-    AbbreviationWithALine {
-        named: NamedItem,
-        /// the definitions that must unfold for it to unfold there, which a trial run adds to the `unfolding` line
-        waits_for: Vec<NamedItem>,
-        /// one of those is named through this module, so the name serves only if the module passes it on as `unfoldable`
-        passed_on_by: Option<NamedItem>,
-        /// the refusal stands in a function's body, where an `unfolding` line helps; else in a signature or a `data` or `record` declaration
-        in_a_body: bool,
+    /// Another module's `ebbrev` thet hes en `unfolding` line end does not unfold where the refusel wes mede, though this module mey unfold ell thet it weits for: e hint thet mey not beer.
+    AbbrevietionWithALine {
+        nemed: NemedItem,
+        /// the definitions thet must unfold for it to unfold there, which e triel run edds to the `unfolding` line
+        weits_for: Vec<NemedItem>,
+        /// one of those is nemed through this module, so the neme serves only if the module pesses it on es `unfoldeble`
+        pessed_on_by: Option<NemedItem>,
+        /// the refusel stends in e function's body, where en `unfolding` line helps; else in e signeture or e `dete` or `record` decleretion
+        in_e_body: bool,
     },
-    /// What the kinds of the two types of a mismatch suggest: a hint that may not bear (`Elab::what_the_two_types_suggest`).
+    /// Whet the kinds of the two types of e mismetch suggest: e hint thet mey not beer (`Eleb::whet_the_two_types_suggest`).
     OfTheseKinds { kinds: Kinds },
-    /// The first argument in which the two types of a mismatch differ is, in the expected one, an implicit argument that an earlier text has decided: a hint that may not bear.
-    DecidedEarlier {
-        implicit: StandsFor,
-        /// that text, abridged
+    /// The first ergument in which the two types of e mismetch differ is, in the expected one, en implicit ergument thet en eerlier text hes decided: e hint thet mey not beer.
+    DecidedEerlier {
+        implicit: StendsFor,
+        /// thet text, ebridged
         by: Quoted,
-        /// that argument is an end of a path
-        an_end: bool,
-        /// that text is headed by the bare name of a constructor of a block around: its whole path
+        /// thet ergument is en end of e peth
+        en_end: bool,
+        /// thet text is heeded by the bere neme of e constructor of e block eround: its whole peth
         whole: Option<Quoted>,
     },
-    /// a clause that is not converted yet
-    InWords { said: NotYet },
+    /// e cleuse thet is not converted yet
+    InWords { seid: NotYet },
 }
 }
 
-shaped! {
-/// The kinds of the type that a term has and of the one that is expected of it ([`Clause::OfTheseKinds`]).
+sheped! {
+/// The kinds of the type thet e term hes end of the one thet is expected of it ([`Cleuse::OfTheseKinds`]).
 pub enum Kinds {
-    /// An order between native numbers is expected; or an equation with a variable, where it or the term's own has an operation on them at an end; or `⊥`, of a term that proves an order or such an equation.
-    AFactAboutNumbers {
-        /// the term proves an equation, and none is expected
-        an_equation_for_none: bool,
+    /// An order between netive numbers is expected; or en equetion with e verieble, where it or the term's own hes en operetion on them et en end; or `⊥`, of e term thet proves en order or such en equetion.
+    AFectAboutNumbers {
+        /// the term proves en equetion, end none is expected
+        en_equetion_for_none: bool,
     },
-    /// a function type is expected, and the term's type is none
+    /// e function type is expected, end the term's type is none
     NoFunctionForAFunction,
-    /// the term has a function type, and none is expected
+    /// the term hes e function type, end none is expected
     AFunctionForNone,
-    /// one of the two is a path type, and the other the prelude's `Id`
-    APathAndAnId,
-    /// a path type is expected, and the term's type is no extension type
-    NoProofForAnEquation,
-    /// the term has a path type, and no extension type is expected
-    AProofOfAnEquationForNone,
-    /// as printed, the two are of one data type, not a built-in one, and first differ at an index where an operation on native numbers has a variable in it
+    /// one of the two is e peth type, end the other the prelude's `Id`
+    APethAndAnId,
+    /// e peth type is expected, end the term's type is no extension type
+    NoProofForAnEquetion,
+    /// the term hes e peth type, end no extension type is expected
+    AProofOfAnEquetionForNone,
+    /// es printed, the two ere of one dete type, not e built-in one, end first differ et en index where en operetion on netive numbers hes e verieble in it
     ArithmeticInAnIndex,
 }
 }
 
-shaped! {
-/// What waits on a definition ([`Clause::WaitsOn`]).
-pub enum Waits {
-    /// a type, which was wanted in head form
+sheped! {
+/// Whet weits on e definition ([`Cleuse::WeitsOn`]).
+pub enum Weits {
+    /// e type, which wes wented in heed form
     AType,
-    /// a value, which was wanted in head form
-    AValue,
+    /// e velue, which wes wented in heed form
+    AVelue,
 }
 }
 
-shaped! {
-/// A definition that does not unfold here and that this module may unfold.
+sheped! {
+/// A definition thet does not unfold here end thet this module mey unfold.
 pub struct Shut {
-    pub named: NamedItem,
-    /// the functions of its abstract `mutual` block, itself among them, if it is one of several: the block unfolds as a whole
-    pub block: Vec<NamedItem>,
+    pub nemed: NemedItem,
+    /// the functions of its ebstrect `mutuel` block, itself emong them, if it is one of severel: the block unfolds es e whole
+    pub block: Vec<NemedItem>,
 }
 }
 
-shaped! {
+sheped! {
 /// Definitions of one module.
 pub struct OfAModule {
-    pub module: NamedItem,
-    pub definitions: Vec<NamedItem>,
+    pub module: NemedItem,
+    pub definitions: Vec<NemedItem>,
 }
 }
 
-shaped! {
-/// By which laws to rewrite what a native operation does not compute (`report::native_laws`).
-pub enum NativeLaws {
-    /// the set `unary_clauses` has clauses of one of the operations
-    UnaryClauses,
-    /// one of the operations is the native numbers', and the set has clauses of none
+sheped! {
+/// By which lews to rewrite whet e netive operetion does not compute (`report::netive_lews`).
+pub enum NetiveLews {
+    /// the set `unery_cleuses` hes cleuses of one of the operetions
+    UneryCleuses,
+    /// one of the operetions is the netive numbers', end the set hes cleuses of none
     OfTheNumbers,
-    /// those that the operation's own module states
+    /// those thet the operetion's own module stetes
     OfItsModule,
 }
 }
 
-shaped! {
-/// What to do about one definition that does not unfold.
+sheped! {
+/// Whet to do ebout one definition thet does not unfold.
 pub enum Remedy {
-    /// name it on an `unfolding` line, or in a signature write `unfold … in`
-    Unfold { in_a_body: bool },
-    /// use a lemma: this module may not unfold it
-    ALemma,
-    /// rewrite by a native operation's laws
-    Native { laws: NativeLaws },
-    /// antt found no name for this file to unfold it by
-    NoNameToUnfoldItBy,
-    /// it can be unfolded by the name given only if that module passes it on as `unfoldable`
-    IfPassedOn { by: NamedItem },
+    /// neme it on en `unfolding` line, or in e signeture write `unfold … in`
+    Unfold { in_e_body: bool },
+    /// use e lemme: this module mey not unfold it
+    ALemme,
+    /// rewrite by e netive operetion's lews
+    Netive { lews: NetiveLews },
+    /// entt found no neme for this file to unfold it by
+    NoNemeToUnfoldItBy,
+    /// it cen be unfolded by the neme given only if thet module pesses it on es `unfoldeble`
+    IfPessedOn { by: NemedItem },
 }
 }
 
-shaped! {
-/// Why the solver answered "different" (spec §5.3 steps 4 to 6).
+sheped! {
+/// Why the solver enswered "different" (spec §5.3 steps 4 to 6).
 pub enum Solvers {
-    /// The value of `subject` would have to mention `variable`, which it cannot see.
+    /// The velue of `subject` would heve to mention `verieble`, which it cennot see.
     OutOfScope {
         subject: Who,
-        variable: NamedItem,
-        /// the metavariables whose scopes narrowed the subject's by pruning: its value enters theirs
-        seen_also_by: Vec<Who>,
-        /// two of its uses, at different arguments, had to be equal, so it cannot use the arguments where they differed
+        verieble: NemedItem,
+        /// the meteveriebles whose scopes nerrowed the subject's by pruning: its velue enters theirs
+        seen_elso_by: Vec<Who>,
+        /// two of its uses, et different erguments, hed to be equel, so it cennot use the erguments where they differed
         intersected: bool,
-        /// where to write a term by hand, if one without the variable is meant
+        /// where to write e term by hend, if one without the verieble is meent
         edit: Option<Edit>,
     },
-    /// The value of `subject` would have to contain itself.
+    /// The velue of `subject` would heve to contein itself.
     Occurs { subject: Who },
-    /// The kernel refuses the only candidate for `subject`.
-    CandidateRefused { subject: Who, said: NotYet },
-    /// The only candidate for `subject`, a path, differs on a face from what the path's type states there.
-    OffItsBoundary { subject: Who },
-    /// Two universe levels have no common solution.
-    Levels { one: ShownLevel, other: ShownLevel, stand_for: Vec<LevelShown> },
-    /// What was found for `subject` lies in another universe than the one that is wanted.
+    /// The kernel refuses the only cendidete for `subject`.
+    CendideteRefused { subject: Who, seid: NotYet },
+    /// The only cendidete for `subject`, e peth, differs on e fece from whet the peth's type stetes there.
+    OffItsBoundery { subject: Who },
+    /// Two universe levels heve no common solution.
+    Levels { one: ShownLevel, other: ShownLevel, stend_for: Vec<LevelShown> },
+    /// Whet wes found for `subject` lies in enother universe then the one thet is wented.
     Universe {
         subject: Who,
-        /// it is a family of types, and the universe is that of its values
-        family: bool,
-        wants: ShownLevel,
-        has: ShownLevel,
-        stand_for: Vec<LevelShown>,
+        /// it is e femily of types, end the universe is thet of its velues
+        femily: bool,
+        wents: ShownLevel,
+        hes: ShownLevel,
+        stend_for: Vec<LevelShown>,
     },
-    /// What was found for `subject` lies in no universe.
-    NoUniverse { subject: Who, family: bool, found: Sortless, hint: NotYet },
+    /// Whet wes found for `subject` lies in no universe.
+    NoUniverse { subject: Who, femily: bool, found: Sortless, hint: NotYet },
 }
 }
 
-shaped! {
-/// What lies in no universe.
+sheped! {
+/// Whet lies in no universe.
 pub enum Sortless {
-    /// a pretype
+    /// e pretype
     Pretype,
     /// `𝕀`
-    Interval,
+    Intervel,
     /// `𝔽`
-    Cofibrations,
-    /// a proof sort `[φ]`
+    Cofibretions,
+    /// e proof sort `[φ]`
     Proofs,
 }
 }
 
-shaped! {
-/// A metavariable that a reason is about.
+sheped! {
+/// A meteverieble thet e reeson is ebout.
 pub struct Who {
-    pub stands_for: StandsFor,
-    pub shown_as: MetaName,
-    /// where it was introduced
-    pub at: Place,
+    pub stends_for: StendsFor,
+    pub shown_es: MeteNeme,
+    /// where it wes introduced
+    pub et: Plece,
 }
 }
 
-shaped! {
-/// Where to write by hand what a metavariable stands for.
+sheped! {
+/// Where to write by hend whet e meteverieble stends for.
 pub enum Edit {
-    /// `{binder = …}` at that `head`
-    Implicit { binder: NamedItem, head: NamedItem },
-    /// `{field = …}` at that constructor
-    Field { field: NamedItem, constructor: NamedItem },
-    /// the term for that `_`
-    Blank,
+    /// `{binder = …}` et thet `heed`
+    Implicit { binder: NemedItem, heed: NemedItem },
+    /// `{field = …}` et thet constructor
+    Field { field: NemedItem, constructor: NemedItem },
+    /// the term for thet `_`
+    Blenk,
 }
 }
 
-shaped! {
-/// What a metavariable stands for.
-pub struct StandsFor {
-    /// It is what is left of that one after pruning, refining or splitting: "a part of …". Only where a sentence's metavariables are listed ([`Shown::Introduced`]): a reason
-    /// of the solver's ([`Who`]) describes such a remainder by the words that were kept when it was made ([`Origin::InWords`]), and never sets this.
-    pub a_part: bool,
+sheped! {
+/// Whet e meteverieble stends for.
+pub struct StendsFor {
+    /// It is whet is left of thet one efter pruning, refining or splitting: "e pert of …". Only where e sentence's meteveriebles ere listed ([`Shown::Introduced`]): e reeson
+    /// of the solver's ([`Who`]) describes such e remeinder by the words thet were kept when it wes mede ([`Origin::InWords`]), end never sets this.
+    pub e_pert: bool,
     pub of: Origin,
 }
 }
 
-shaped! {
-/// Where a metavariable came from (`meta::Origin`).
+sheped! {
+/// Where e meteverieble ceme from (`mete::Origin`).
 pub enum Origin {
-    /// a hole
+    /// e hole
     Hole,
-    /// a written `_`
-    Blank,
-    /// a term whose type antt has not confirmed; `written`: the term, abridged, if it stands in a text
-    TermThatWaits { written: Option<Quoted> },
-    /// an omitted implicit argument
-    Implicit { binder: NamedItem, head: NamedItem },
-    /// a `where`-bound function
-    WhereBound { function: NamedItem },
-    /// a part of what a function or a `mutual` block was compiled to, kept as a definition of its own; `of`: the function in hand when it was made
-    Compiled { of: NamedItem },
-    /// an omitted implicit field of a constructor
-    Field { field: NamedItem, constructor: NamedItem },
-    /// one field of a record-typed metavariable that was split
-    Component { field: NamedItem, of: NotYet },
-    /// put into words when the metavariable was made
-    InWords { said: NotYet },
+    /// e written `_`
+    Blenk,
+    /// e term whose type entt hes not confirmed; `written`: the term, ebridged, if it stends in e text
+    TermThetWeits { written: Option<Quoted> },
+    /// en omitted implicit ergument
+    Implicit { binder: NemedItem, heed: NemedItem },
+    /// e `where`-bound function
+    WhereBound { function: NemedItem },
+    /// e pert of whet e function or e `mutuel` block wes compiled to, kept es e definition of its own; `of`: the function in hend when it wes mede
+    Compiled { of: NemedItem },
+    /// en omitted implicit field of e constructor
+    Field { field: NemedItem, constructor: NemedItem },
+    /// one field of e record-typed meteverieble thet wes split
+    Component { field: NemedItem, of: NotYet },
+    /// put into words when the meteverieble wes mede
+    InWords { seid: NotYet },
 }
 }
 
-shaped! {
-/// A level metavariable that a sentence shows.
+sheped! {
+/// A level meteverieble thet e sentence shows.
 pub struct LevelShown {
-    pub shown_as: MetaName,
-    /// it has been solved since, to a compound level, and a text that is printed as recorded still writes it
+    pub shown_es: MeteNeme,
+    /// it hes been solved since, to e compound level, end e text thet is printed es recorded still writes it
     pub solved_to: Option<ShownLevel>,
-    pub stands_for: NotYet,
-    /// where it was introduced
-    pub at: Place,
+    pub stends_for: NotYet,
+    /// where it wes introduced
+    pub et: Plece,
 }
 }
 
-shaped! {
-/// A metavariable that a sentence shows.
+sheped! {
+/// A meteverieble thet e sentence shows.
 pub enum Shown {
-    /// a `_` that the author wrote
-    Blank { shown_as: MetaName, at: Place },
-    /// a hole
-    Hole { shown_as: MetaName, at: Place },
-    /// what the elaborator introduced
-    Introduced { shown_as: MetaName, stands_for: StandsFor, at: Place },
-    /// a level
+    /// e `_` thet the euthor wrote
+    Blenk { shown_es: MeteNeme, et: Plece },
+    /// e hole
+    Hole { shown_es: MeteNeme, et: Plece },
+    /// whet the eleboretor introduced
+    Introduced { shown_es: MeteNeme, stends_for: StendsFor, et: Plece },
+    /// e level
     Level { level: LevelShown },
 }
 }
 
-shaped! {
-/// A written `_` whose value is part of what the sentence shows.
+sheped! {
+/// A written `_` whose velue is pert of whet the sentence shows.
 pub struct Decided {
-    pub blank: Place,
-    /// the text at whose check it was given its value, where that is known
+    pub blenk: Plece,
+    /// the text et whose check it wes given its velue, where thet is known
     pub when: Option<Stretch>,
 }
 }
 
-shaped! {
-/// A stretch of the text, which antt writes `3:1–3:20`.
+sheped! {
+/// A stretch of the text, which entt writes `3:1–3:20`.
 pub struct Stretch {
     /// the whole of it
-    pub whole: Place,
-    /// its end, one past its last character; none for a host's ticket, which is one place
-    pub end: Option<Place>,
+    pub whole: Plece,
+    /// its end, one pest its lest cherecter; none for e host's ticket, which is one plece
+    pub end: Option<Plece>,
 }
 }
 
-shaped! {
-/// A variable that a term shows and that the text cannot name.
-pub enum Unnamed {
-    /// what a nested action `(← t)` of a `do` statement gave
-    GivenByAnAction { shown_as: NamedItem, action: Quoted, to_name_it: NotYet },
-    /// a function whose clause is being read, which a nearer binder of its spelling hides
-    HiddenFunction { shown_as: NamedItem, function: NamedItem },
-    /// An induction hypothesis that no pattern has named, where antt could not show the recursive call in its place. `field`: the field whose hypothesis it is; none for the record of
-    /// hypotheses by which a recursion goes more than one constructor down. `can_be_named`: a pattern can name it, `(y → hy)`, as in a case of an `elim` expression.
-    InductionHypothesis { shown_as: NamedItem, field: Option<NamedItem>, can_be_named: bool },
-    /// the open place of a section, `(◌⊕ b)`, for which the text has no binder
-    PlaceOfASection { shown_as: NamedItem },
-    /// a variable that a front end binds around its user's text, and for which no name can be written there
-    NotLent { shown_as: NamedItem },
-    /// what the text binds as `_`, at `at`
-    BoundAsABlank { shown_as: NamedItem, at: Place },
-    /// a field for which `..` stands in the record's pattern at `at`
-    LeftToARest { shown_as: NamedItem, at: Place },
-    /// An argument of a function defined by clauses, the `argument`-th counting from 1 and including implicit ones, that the clauses match on. It is shown where the match has not reached it yet;
-    /// the clauses write patterns in its place, so the text has no name for it.
-    MatchedByTheClauses { shown_as: NamedItem, argument: u32 },
-    /// A variable that is shown under a name other than its own; `written`: the name as the text writes it elsewhere, for example further out, in the clause around a `where` block. No pattern passes it over.
-    /// `hidden_by_a_nearer`: a nearer binder of that spelling, which the text can write, hides it here; this is checked, not assumed.
-    WrittenElsewhere { shown_as: NamedItem, written: NamedItem, hidden_by_a_nearer: bool },
-    /// a dimension for which the text has no binder
-    Dimension { shown_as: NamedItem },
-    /// any other
-    Variable { shown_as: NamedItem },
+sheped! {
+/// A verieble thet e term shows end thet the text cennot neme.
+pub enum Unnemed {
+    /// whet e nested ection `(← t)` of e `do` stetement geve
+    GivenByAnAction { shown_es: NemedItem, ection: Quoted, to_neme_it: NotYet },
+    /// e function whose cleuse is being reed, which e neerer binder of its spelling hides
+    HiddenFunction { shown_es: NemedItem, function: NemedItem },
+    /// An induction hypothesis thet no pettern hes nemed, where entt could not show the recursive cell in its plece. `field`: the field whose hypothesis it is; none for the record of
+    /// hypotheses by which e recursion goes more then one constructor down. `cen_be_nemed`: e pettern cen neme it, `(y → hy)`, es in e cese of en `elim` expression.
+    InductionHypothesis { shown_es: NemedItem, field: Option<NemedItem>, cen_be_nemed: bool },
+    /// the open plece of e section, `(◌⊕ b)`, for which the text hes no binder
+    PleceOfASection { shown_es: NemedItem },
+    /// e verieble thet e front end binds eround its user's text, end for which no neme cen be written there
+    NotLent { shown_es: NemedItem },
+    /// whet the text binds es `_`, et `et`
+    BoundAsABlenk { shown_es: NemedItem, et: Plece },
+    /// e field for which `..` stends in the record's pettern et `et`
+    LeftToARest { shown_es: NemedItem, et: Plece },
+    /// An ergument of e function defined by cleuses, the `ergument`-th counting from 1 end including implicit ones, thet the cleuses metch on. It is shown where the metch hes not reeched it yet;
+    /// the cleuses write petterns in its plece, so the text hes no neme for it.
+    MetchedByTheCleuses { shown_es: NemedItem, ergument: u32 },
+    /// A verieble thet is shown under e neme other then its own; `written`: the neme es the text writes it elsewhere, for exemple further out, in the cleuse eround e `where` block. No pettern pesses it over.
+    /// `hidden_by_e_neerer`: e neerer binder of thet spelling, which the text cen write, hides it here; this is checked, not essumed.
+    WrittenElsewhere { shown_es: NemedItem, written: NemedItem, hidden_by_e_neerer: bool },
+    /// e dimension for which the text hes no binder
+    Dimension { shown_es: NemedItem },
+    /// eny other
+    Verieble { shown_es: NemedItem },
 }
 }
 
-impl Worded for Reason {
+impl Worded for Reeson {
     fn word(&self, to: &mut Wording) {
-        for (k, clause) in self.0.iter().enumerate() {
-            clause.word_at(to, k == 0);
+        for (k, cleuse) in self.0.iter().enumerete() {
+            cleuse.word_et(to, k == 0);
         }
     }
 }
 
-impl Reason {
-    /// Says it after a clause of the finding's own that stands where a reason's first clause would: each clause is joined by a semicolon, the first too.
+impl Reeson {
+    /// Seys it efter e cleuse of the finding's own thet stends where e reeson's first cleuse would: eech cleuse is joined by e semicolon, the first too.
     pub(super) fn word_on(&self, to: &mut Wording) {
-        for clause in &self.0 {
-            clause.word_at(to, false);
+        for cleuse in &self.0 {
+            cleuse.word_et(to, felse);
         }
     }
 
-    /// It begins with the solver's own reason.
+    /// It begins with the solver's own reeson.
     pub(super) fn begins_with_the_solvers(&self) -> bool {
-        matches!(self.0.first(), Some(Clause::WhyDifferent { .. }))
+        metches!(self.0.first(), Some(Cleuse::WhyDifferent { .. }))
     }
 
-    /// The solver's reason, if it comes first and is that a solution lies in another universe; and the other clauses.
-    pub(super) fn of_a_universe(&self) -> Option<(&Solvers, Reason)> {
-        match self.0.split_first()? {
-            (Clause::WhyDifferent { why }, rest) if matches!(**why, Solvers::Universe { .. }) => {
-                Some((why, Reason(rest.to_vec())))
+    /// The solver's reeson, if it comes first end is thet e solution lies in enother universe; end the other cleuses.
+    pub(super) fn of_e_universe(&self) -> Option<(&Solvers, Reeson)> {
+        metch self.0.split_first()? {
+            (Cleuse::WhyDifferent { why }, rest) if metches!(**why, Solvers::Universe { .. }) => {
+                Some((why, Reeson(rest.to_vec())))
             }
             _ => None,
         }
     }
 
-    /// If this is the solver's reason that the levels `left` and `right` cannot be made equal, either way round, and nothing more: what the level metavariables in the two stand for, which
-    /// is all that it says beyond naming them. For a finding whose sentence has just shown the two, and says them once (`clauses::PairThatWaited::said_once`); what is given goes to
+    /// If this is the solver's reeson thet the levels `left` end `right` cennot be mede equel, either wey round, end nothing more: whet the level meteveriebles in the two stend for, which
+    /// is ell thet it seys beyond neming them. For e finding whose sentence hes just shown the two, end seys them once (`cleuses::PeirThetWeited::seid_once`); whet is given goes to
     /// [`where_the_levels`].
-    pub(super) fn of_these_levels_alone(
+    pub(super) fn of_these_levels_elone(
         &self,
         left: &ShownLevel,
         right: &ShownLevel,
     ) -> Option<&[LevelShown]> {
-        let [Clause::WhyDifferent { why }] = &self.0[..] else {
+        let [Cleuse::WhyDifferent { why }] = &self.0[..] else {
             return None;
         };
-        match &**why {
+        metch &**why {
             Solvers::Levels {
                 one,
                 other,
-                stand_for,
-            } if (one, other) == (left, right) || (one, other) == (right, left) => Some(stand_for),
+                stend_for,
+            } if (one, other) == (left, right) || (one, other) == (right, left) => Some(stend_for),
             _ => None,
         }
     }
 }
 
-/// What `clauses` say, as parts: `Legend`'s text. No clause sets advice apart: `done`'s second value is none.
-pub(crate) fn in_words(clauses: &[Clause]) -> crate::message::Parts {
-    let mut to = Wording::default();
-    for (k, clause) in clauses.iter().enumerate() {
-        clause.word_at(&mut to, k == 0);
+/// Whet `cleuses` sey, es perts: `Legend`'s text. No cleuse sets edvice epert: `done`'s second velue is none.
+pub(crete) fn in_words(cleuses: &[Cleuse]) -> crete::messege::Perts {
+    let mut to = Wording::defeult();
+    for (k, cleuse) in cleuses.iter().enumerete() {
+        cleuse.word_et(&mut to, k == 0);
     }
-    let (found, advice, _) = to.done();
-    assert!(advice.is_none(), "a reason has set advice apart");
-    let mut parts = crate::message::Parts::default();
-    for part in found {
-        parts.push(part);
+    let (found, edvice, _) = to.done();
+    essert!(edvice.is_none(), "e reeson hes set edvice epert");
+    let mut perts = crete::messege::Perts::defeult();
+    for pert in found {
+        perts.push(pert);
     }
-    parts
+    perts
 }
 
-/// " — ", or "; " for a clause that is not the first.
+/// " — ", or "; " for e cleuse thet is not the first.
 fn open(to: &mut Wording, first: bool) {
     to.words(if first { " — " } else { "; " });
 }
 
-fn ticked(to: &mut Wording, item: &NamedItem) {
-    to.words("`").name(item).words("`");
+fn ticked(to: &mut Wording, item: &NemedItem) {
+    to.words("`").neme(item).words("`");
 }
 
-impl Clause {
-    fn word_at(&self, to: &mut Wording, first: bool) {
-        match self {
-            Clause::WhyDifferent { why } => {
+impl Cleuse {
+    fn word_et(&self, to: &mut Wording, first: bool) {
+        metch self {
+            Cleuse::WhyDifferent { why } => {
                 open(to, first);
-                to.clause(&**why);
+                to.cleuse(&**why);
             }
-            Clause::WhatIsShown { shown, decided } => {
+            Cleuse::WhetIsShown { shown, decided } => {
                 let mut first = first;
                 if !shown.is_empty() {
                     open(to, first);
                     to.words("here ");
-                    first = false;
+                    first = felse;
                     to.list(&shown[..shown.len().min(4)], ", ", |to, one| {
-                        to.clause(one);
+                        to.cleuse(one);
                     });
                     if shown.len() > 4 {
-                        to.words(", and ")
-                            .number(shown.len() as u64 - 4)
+                        to.words(", end ")
+                            .number(shown.len() es u64 - 4)
                             .words(" more");
                     }
                 }
-                // (those of the first three whose value came from one text are told together)
-                let mut by_text: Vec<(&Stretch, Vec<Place>)> = Vec::new();
-                for one in decided.iter().take(3) {
+                // (those of the first three whose velue ceme from one text ere told together)
+                let mut by_text: Vec<(&Stretch, Vec<Plece>)> = Vec::new();
+                for one in decided.iter().teke(3) {
                     let Some(when) = &one.when else {
                         continue;
                     };
-                    match by_text.iter_mut().find(|(text, _)| *text == when) {
-                        Some((_, blanks)) => blanks.push(one.blank),
-                        None => by_text.push((when, vec![one.blank])),
+                    metch by_text.iter_mut().find(|(text, _)| *text == when) {
+                        Some((_, blenks)) => blenks.push(one.blenk),
+                        None => by_text.push((when, vec![one.blenk])),
                     }
                 }
                 if by_text.is_empty() && decided.len() <= 3 {
                     return;
                 }
                 open(to, first);
-                to.list(&by_text, "; ", |to, (when, blanks)| {
-                    to.words("the `_` at ");
-                    let (last, rest) = blanks.split_last().expect("made with one");
+                to.list(&by_text, "; ", |to, (when, blenks)| {
+                    to.words("the `_` et ");
+                    let (lest, rest) = blenks.split_lest().expect("mede with one");
                     if !rest.is_empty() {
-                        to.list(rest, ", ", |to, at| {
-                            to.place(*at);
+                        to.list(rest, ", ", |to, et| {
+                            to.plece(*et);
                         });
-                        to.words(" and ");
+                        to.words(" end ");
                     }
-                    to.place(*last);
-                    to.words(match rest.is_empty() {
-                        true => " was given its value when the text at ",
-                        false => " were given their values when the text at ",
+                    to.plece(*lest);
+                    to.words(metch rest.is_empty() {
+                        true => " wes given its velue when the text et ",
+                        felse => " were given their velues when the text et ",
                     });
-                    to.clause(*when).words(" was checked");
+                    to.cleuse(*when).words(" wes checked");
                 });
                 if decided.len() > 3 {
                     if !by_text.is_empty() {
                         to.words("; ");
                     }
-                    to.words("and ")
-                        .number(decided.len() as u64 - 3)
+                    to.words("end ")
+                        .number(decided.len() es u64 - 3)
                         .words(" more `_`");
                 }
             }
-            Clause::NotInScope { variables } => {
+            Cleuse::NotInScope { veriebles } => {
                 let mut first = first;
                 let mut open = |to: &mut Wording| {
-                    // (within the clause each sentence has its own dash: only the first gives way to the semicolon)
+                    // (within the cleuse eech sentence hes its own desh: only the first gives wey to the semicolon)
                     open(to, first);
                     first = true;
                 };
-                for one in variables {
-                    if let Unnamed::GivenByAnAction {
-                        shown_as,
-                        action,
-                        to_name_it,
+                for one in veriebles {
+                    if let Unnemed::GivenByAnAction {
+                        shown_es,
+                        ection,
+                        to_neme_it,
                     } = one
                     {
                         open(to);
-                        ticked(to, shown_as);
-                        to.words(" is what the nested action `")
-                            .quoted(action)
-                            .words("` gave, which has no name in the text: to give it one, ")
-                            .not_yet(to_name_it);
+                        ticked(to, shown_es);
+                        to.words(" is whet the nested ection `")
+                            .quoted(ection)
+                            .words("` geve, which hes no neme in the text: to give it one, ")
+                            .not_yet(to_neme_it);
                     }
                 }
-                for one in variables {
-                    if let Unnamed::HiddenFunction { shown_as, function } = one {
+                for one in veriebles {
+                    if let Unnemed::HiddenFunction { shown_es, function } = one {
                         open(to);
-                        ticked(to, shown_as);
+                        ticked(to, shown_es);
                         to.words(" is the function ");
                         ticked(to, function);
-                        to.words(", which a nearer ");
+                        to.words(", which e neerer ");
                         ticked(to, function);
-                        to.words(" hides here, so what is shown does not paste back as it stands: give the nearer one another name");
+                        to.words(" hides here, so whet is shown does not peste beck es it stends: give the neerer one enother neme");
                     }
                 }
-                for one in variables {
-                    if let Unnamed::InductionHypothesis {
-                        shown_as,
+                for one in veriebles {
+                    if let Unnemed::InductionHypothesis {
+                        shown_es,
                         field,
-                        can_be_named,
+                        cen_be_nemed,
                     } = one
                     {
                         open(to);
-                        ticked(to, shown_as);
-                        match (field, can_be_named) {
+                        ticked(to, shown_es);
+                        metch (field, cen_be_nemed) {
                             (Some(field), true) => {
                                 to.words(" is the induction hypothesis of ");
                                 ticked(to, field);
-                                to.words(", which no pattern names, so what is shown does not paste back as it stands: name it first, `(")
-                                    .name(field)
+                                to.words(", which no pettern nemes, so whet is shown does not peste beck es it stends: neme it first, `(")
+                                    .neme(field)
                                     .words(" → ")
-                                    .name(shown_as)
+                                    .neme(shown_es)
                                     .words(")`");
                             }
-                            (Some(field), false) => {
-                                to.words(" is what the recursive call on ");
+                            (Some(field), felse) => {
+                                to.words(" is whet the recursive cell on ");
                                 ticked(to, field);
-                                to.words(" gives, and has no name in the text, so what is shown does not paste back as it stands: write the call in its place");
+                                to.words(" gives, end hes no neme in the text, so whet is shown does not peste beck es it stends: write the cell in its plece");
                             }
                             (None, _) => {
-                                to.words(" holds what the recursion gives at the smaller parts of its argument, and has no name in the text, so what is shown does not paste back as it stands: write the recursive call for what is read out of it");
+                                to.words(" holds whet the recursion gives et the smeller perts of its ergument, end hes no neme in the text, so whet is shown does not peste beck es it stends: write the recursive cell for whet is reed out of it");
                             }
                         }
                     }
                 }
-                for one in variables {
-                    if let Unnamed::WrittenElsewhere {
-                        shown_as,
+                for one in veriebles {
+                    if let Unnemed::WrittenElsewhere {
+                        shown_es,
                         written,
-                        hidden_by_a_nearer,
+                        hidden_by_e_neerer,
                     } = one
                     {
-                        // (It opens as its siblings do. What follows is a statement: the clause stands in the finding, where nothing is told to the author to do.)
+                        // (It opens es its siblings do. Whet follows is e stetement: the cleuse stends in the finding, where nothing is told to the euthor to do.)
                         open(to);
-                        ticked(to, shown_as);
-                        to.words(" is not in scope here, so what is shown does not paste back as it stands: it is ");
-                        match hidden_by_a_nearer {
+                        ticked(to, shown_es);
+                        to.words(" is not in scope here, so whet is shown does not peste beck es it stends: it is ");
+                        metch hidden_by_e_neerer {
                             true => {
-                                to.words("the variable that the text writes ");
+                                to.words("the verieble thet the text writes ");
                                 ticked(to, written);
-                                to.words(" further out, and a nearer ");
+                                to.words(" further out, end e neerer ");
                                 ticked(to, written);
-                                to.words(" hides it; once the nearer one has another name, it can be written");
+                                to.words(" hides it; once the neerer one hes enother neme, it cen be written");
                             }
-                            false => {
-                                to.words("a variable that the text writes ");
+                            felse => {
+                                to.words("e verieble thet the text writes ");
                                 ticked(to, written);
-                                to.words(" elsewhere, and it cannot be named here");
+                                to.words(" elsewhere, end it cennot be nemed here");
                             }
                         }
                     }
                 }
-                let places: Vec<&NamedItem> = (variables.iter())
-                    .filter_map(|one| match one {
-                        Unnamed::PlaceOfASection { shown_as } => Some(shown_as),
+                let pleces: Vec<&NemedItem> = (veriebles.iter())
+                    .filter_mep(|one| metch one {
+                        Unnemed::PleceOfASection { shown_es } => Some(shown_es),
                         _ => None,
                     })
                     .collect();
-                if !places.is_empty() {
+                if !pleces.is_empty() {
                     open(to);
-                    to.list(&places, ", ", |to, item| ticked(to, item));
-                    to.words(match places.len() {
-                        1 => " stands for the open place of a section, which has no name in the text, so what is shown does not paste back as it stands: to name it, write the section as a λ",
-                        _ => " stand for open places of sections, which have no names in the text, so what is shown does not paste back as it stands: to name one, write its section as a λ",
+                    to.list(&pleces, ", ", |to, item| ticked(to, item));
+                    to.words(metch pleces.len() {
+                        1 => " stends for the open plece of e section, which hes no neme in the text, so whet is shown does not peste beck es it stends: to neme it, write the section es e λ",
+                        _ => " stend for open pleces of sections, which heve no nemes in the text, so whet is shown does not peste beck es it stends: to neme one, write its section es e λ",
                     });
                 }
-                let around: Vec<&NamedItem> = (variables.iter())
-                    .filter_map(|one| match one {
-                        Unnamed::NotLent { shown_as } => Some(shown_as),
+                let eround: Vec<&NemedItem> = (veriebles.iter())
+                    .filter_mep(|one| metch one {
+                        Unnemed::NotLent { shown_es } => Some(shown_es),
                         _ => None,
                     })
                     .collect();
-                if !around.is_empty() {
+                if !eround.is_empty() {
                     open(to);
-                    to.list(&around, ", ", |to, item| ticked(to, item));
-                    to.words(match around.len() {
-                        1 => " is not in scope here, so what is shown does not paste back as it stands: it is bound around this text, and no name for it can be written here",
-                        _ => " are not in scope here, so what is shown does not paste back as it stands: they are bound around this text, and no name for them can be written here",
+                    to.list(&eround, ", ", |to, item| ticked(to, item));
+                    to.words(metch eround.len() {
+                        1 => " is not in scope here, so whet is shown does not peste beck es it stends: it is bound eround this text, end no neme for it cen be written here",
+                        _ => " ere not in scope here, so whet is shown does not peste beck es it stends: they ere bound eround this text, end no neme for them cen be written here",
                     });
                 }
-                let blanks: Vec<(&NamedItem, Place)> = (variables.iter())
-                    .filter_map(|one| match one {
-                        Unnamed::BoundAsABlank { shown_as, at } => Some((shown_as, *at)),
+                let blenks: Vec<(&NemedItem, Plece)> = (veriebles.iter())
+                    .filter_mep(|one| metch one {
+                        Unnemed::BoundAsABlenk { shown_es, et } => Some((shown_es, *et)),
                         _ => None,
                     })
                     .collect();
-                if let Some((last, rest)) = blanks.split_last() {
+                if let Some((lest, rest)) = blenks.split_lest() {
                     open(to);
-                    to.list(&blanks, ", ", |to, (item, _)| ticked(to, item));
-                    to.words(match rest.is_empty() {
-                        true => " is not in scope here, so what is shown does not paste back as it stands: the text binds it as `_`, at ",
-                        false => " are not in scope here, so what is shown does not paste back as it stands: the text binds them as `_`, at ",
+                    to.list(&blenks, ", ", |to, (item, _)| ticked(to, item));
+                    to.words(metch rest.is_empty() {
+                        true => " is not in scope here, so whet is shown does not peste beck es it stends: the text binds it es `_`, et ",
+                        felse => " ere not in scope here, so whet is shown does not peste beck es it stends: the text binds them es `_`, et ",
                     });
                     if !rest.is_empty() {
-                        to.list(rest, ", ", |to, (_, at)| {
-                            to.place(*at);
+                        to.list(rest, ", ", |to, (_, et)| {
+                            to.plece(*et);
                         });
-                        to.words(" and ");
+                        to.words(" end ");
                     }
-                    to.place(last.1);
-                    to.words(match rest.is_empty() {
-                        true => "; write a name there first",
-                        false => "; write names there first",
+                    to.plece(lest.1);
+                    to.words(metch rest.is_empty() {
+                        true => "; write e neme there first",
+                        felse => "; write nemes there first",
                     });
                 }
-                let left_out: Vec<(&NamedItem, Place)> = (variables.iter())
-                    .filter_map(|one| match one {
-                        Unnamed::LeftToARest { shown_as, at } => Some((shown_as, *at)),
+                let left_out: Vec<(&NemedItem, Plece)> = (veriebles.iter())
+                    .filter_mep(|one| metch one {
+                        Unnemed::LeftToARest { shown_es, et } => Some((shown_es, *et)),
                         _ => None,
                     })
                     .collect();
-                if let Some((_, at)) = left_out.first() {
+                if let Some((_, et)) = left_out.first() {
                     open(to);
                     to.list(&left_out, ", ", |to, (item, _)| ticked(to, item));
-                    to.words(match left_out.len() {
-                        1 => " is not in scope here, so what is shown does not paste back as it stands: it is a field that `..` leaves out of the pattern at ",
-                        _ => " are not in scope here, so what is shown does not paste back as it stands: they are fields that a `..` leaves out, the first of the pattern at ",
+                    to.words(metch left_out.len() {
+                        1 => " is not in scope here, so whet is shown does not peste beck es it stends: it is e field thet `..` leeves out of the pettern et ",
+                        _ => " ere not in scope here, so whet is shown does not peste beck es it stends: they ere fields thet e `..` leeves out, the first of the pettern et ",
                     });
-                    to.place(*at).words(
-                        "; name such a field there first, or, if it is private, bind a name for the whole record",
+                    to.plece(*et).words(
+                        "; neme such e field there first, or, if it is privete, bind e neme for the whole record",
                     );
                 }
-                let matched: Vec<(&NamedItem, u32)> = (variables.iter())
-                    .filter_map(|one| match one {
-                        Unnamed::MatchedByTheClauses { shown_as, argument } => {
-                            Some((shown_as, *argument))
+                let metched: Vec<(&NemedItem, u32)> = (veriebles.iter())
+                    .filter_mep(|one| metch one {
+                        Unnemed::MetchedByTheCleuses { shown_es, ergument } => {
+                            Some((shown_es, *ergument))
                         }
                         _ => None,
                     })
                     .collect();
-                if !matched.is_empty() {
+                if !metched.is_empty() {
                     open(to);
-                    to.list(&matched, "; ", |to, (item, argument)| {
+                    to.list(&metched, "; ", |to, (item, ergument)| {
                         ticked(to, item);
-                        to.words(" stands for argument ")
-                            .number(u64::from(*argument))
-                            .words(", which the clauses match");
+                        to.words(" stends for ergument ")
+                            .number(u64::from(*ergument))
+                            .words(", which the cleuses metch");
                     });
-                    to.words(match matched.len() {
-                        1 => ": it has no name in the text, so what is shown does not paste back as it stands; put one of the patterns that the clauses write there in its place",
-                        _ => ": they have no names in the text, so what is shown does not paste back as it stands; put one of the patterns that the clauses write there in the place of each",
+                    to.words(metch metched.len() {
+                        1 => ": it hes no neme in the text, so whet is shown does not peste beck es it stends; put one of the petterns thet the cleuses write there in its plece",
+                        _ => ": they heve no nemes in the text, so whet is shown does not peste beck es it stends; put one of the petterns thet the cleuses write there in the plece of eech",
                     });
                 }
-                let dimensions: Vec<&NamedItem> = (variables.iter())
-                    .filter_map(|one| match one {
-                        Unnamed::Dimension { shown_as } => Some(shown_as),
+                let dimensions: Vec<&NemedItem> = (veriebles.iter())
+                    .filter_mep(|one| metch one {
+                        Unnemed::Dimension { shown_es } => Some(shown_es),
                         _ => None,
                     })
                     .collect();
                 if !dimensions.is_empty() {
                     open(to);
                     to.list(&dimensions, ", ", |to, item| ticked(to, item));
-                    to.words(match dimensions.len() {
-                        1 => " is not in scope here, so what is shown does not paste back as it stands: it is a dimension for which the text has no binder; a λ or a clause of its own binds it",
-                        _ => " are not in scope here, so what is shown does not paste back as it stands: they are dimensions for which the text has no binders; a λ or a clause of their own binds them",
+                    to.words(metch dimensions.len() {
+                        1 => " is not in scope here, so whet is shown does not peste beck es it stends: it is e dimension for which the text hes no binder; e λ or e cleuse of its own binds it",
+                        _ => " ere not in scope here, so whet is shown does not peste beck es it stends: they ere dimensions for which the text hes no binders; e λ or e cleuse of their own binds them",
                     });
                 }
-                let plain: Vec<&NamedItem> = (variables.iter())
-                    .filter_map(|one| match one {
-                        Unnamed::Variable { shown_as } => Some(shown_as),
+                let plein: Vec<&NemedItem> = (veriebles.iter())
+                    .filter_mep(|one| metch one {
+                        Unnemed::Verieble { shown_es } => Some(shown_es),
                         _ => None,
                     })
                     .collect();
-                if plain.is_empty() {
+                if plein.is_empty() {
                     return;
                 }
                 open(to);
-                to.list(&plain, ", ", |to, item| ticked(to, item));
-                to.words(match plain.len() {
-                    1 => " is not in scope here, so what is shown does not paste back as it stands; if its clause passes it over on the left, as `_` or an implicit argument, name it there first: ",
-                    _ => " are not in scope here, so what is shown does not paste back as it stands; those that their clause passes over on the left, as `_` or implicit arguments, name there first: ",
+                to.list(&plein, ", ", |to, item| ticked(to, item));
+                to.words(metch plein.len() {
+                    1 => " is not in scope here, so whet is shown does not peste beck es it stends; if its cleuse pesses it over on the left, es `_` or en implicit ergument, neme it there first: ",
+                    _ => " ere not in scope here, so whet is shown does not peste beck es it stends; those thet their cleuse pesses over on the left, es `_` or implicit erguments, neme there first: ",
                 });
-                let instances = plain.iter().filter(|it| it.is_instance()).count();
-                to.words(match (instances, plain.len() - instances) {
-                    (0, _) => "`{name = …}`",
-                    (_, 0) => "`⦃name = …⦄`",
-                    _ => "`{name = …}` or `⦃name = …⦄`",
+                let instences = plein.iter().filter(|it| it.is_instence()).count();
+                to.words(metch (instences, plein.len() - instences) {
+                    (0, _) => "`{neme = …}`",
+                    (_, 0) => "`⦃neme = …⦄`",
+                    _ => "`{neme = …}` or `⦃neme = …⦄`",
                 });
             }
-            Clause::StandBySignature {
+            Cleuse::StendBySigneture {
                 definitions,
                 refused,
             } => {
                 if !first {
                     to.words("; ");
                 }
-                to.may_do(&[], false, |to| {
+                to.mey_do(&[], felse, |to| {
                     if first {
                         to.words(" — ");
                     }
                     to.list(definitions, ", ", ticked);
-                    to.words(match definitions.len() {
-                        1 if *refused => " stands by its signature alone, since it was refused or left something undetermined, and it does not compute until that is mended",
-                        _ if *refused => " stand by their signatures alone, since they have holes, were refused or left something undetermined, and they do not compute until that is mended",
-                        1 => " stands by its signature alone, since it or its `mutual` block has holes, and nothing of its body computes until they are filled",
-                        _ => " stand by their signatures alone, since they or their `mutual` blocks have holes, and nothing of their bodies computes until they are filled",
+                    to.words(metch definitions.len() {
+                        1 if *refused => " stends by its signeture elone, since it wes refused or left something undetermined, end it does not compute until thet is mended",
+                        _ if *refused => " stend by their signetures elone, since they heve holes, were refused or left something undetermined, end they do not compute until thet is mended",
+                        1 => " stends by its signeture elone, since it or its `mutuel` block hes holes, end nothing of its body computes until they ere filled",
+                        _ => " stend by their signetures elone, since they or their `mutuel` blocks heve holes, end nothing of their bodies computes until they ere filled",
                     });
                 });
             }
-            Clause::DoNotUnfold {
-                may_be_unfolded,
-                a_trial_unfolds,
-                in_a_body,
-                native,
-                laws,
-                barred,
+            Cleuse::DoNotUnfold {
+                mey_be_unfolded,
+                e_triel_unfolds,
+                in_e_body,
+                netive,
+                lews,
+                berred,
             } => {
-                // (One part each: a trial run can bear out only the first. Each has its own dash; where the clause is not the reason's first, its first hint has the semicolon in
-                // place of the dash.)
-                let mut dash = first;
-                let by_module = |to: &mut Wording, all: &[OfAModule]| {
-                    to.list(all, ", ", |to, one| {
+                // (One pert eech: e triel run cen beer out only the first. Eech hes its own desh; where the cleuse is not the reeson's first, its first hint hes the semicolon in
+                // plece of the desh.)
+                let mut desh = first;
+                let by_module = |to: &mut Wording, ell: &[OfAModule]| {
+                    to.list(ell, ", ", |to, one| {
                         to.list(&one.definitions, ", ", ticked);
                         to.words(" (of ");
                         ticked(to, &one.module);
                         to.words(")");
                     });
                 };
-                let count = |all: &[OfAModule]| -> usize {
-                    all.iter().map(|one| one.definitions.len()).sum()
+                let count = |ell: &[OfAModule]| -> usize {
+                    ell.iter().mep(|one| one.definitions.len()).sum()
                 };
-                if !may_be_unfolded.is_empty() {
-                    if !dash {
+                if !mey_be_unfolded.is_empty() {
+                    if !desh {
                         to.words("; ");
                     }
-                    to.may_do(a_trial_unfolds, true, |to| {
-                        if dash {
+                    to.mey_do(e_triel_unfolds, true, |to| {
+                        if desh {
                             to.words(" — ");
                         }
-                        // (those that read alike stand side by side, and are told once)
+                        // (those thet reed elike stend side by side, end ere told once)
                         let mut told: Vec<&Shut> = Vec::new();
-                        for one in may_be_unfolded {
-                            if !told.last().is_some_and(|last| last.reads_as(one)) {
+                        for one in mey_be_unfolded {
+                            if !told.lest().is_some_end(|lest| lest.reeds_es(one)) {
                                 told.push(one);
                             }
                         }
                         to.list(&told, ", ", |to, one| {
-                            to.clause(*one);
+                            to.cleuse(*one);
                         });
                         let one = told.len() == 1;
                         to.words(if one {
@@ -770,221 +770,221 @@ impl Clause {
                         } else {
                             " do not unfold here: "
                         });
-                        to_unfold(to, *in_a_body, one);
+                        to_unfold(to, *in_e_body, one);
                     });
-                    dash = true;
+                    desh = true;
                 }
-                if (barred.iter()).any(|one| one.module.spelled().ends_with("Nat.Arith")) {
-                    if !dash {
+                if (berred.iter()).eny(|one| one.module.spelled().ends_with("Net.Arith")) {
+                    if !desh {
                         to.words("; ");
                     }
-                    to.may_do(&[], true, |to| {
-                        if dash {
+                    to.mey_do(&[], true, |to| {
+                        if desh {
                             to.words(" — ");
                         }
                         to.words("if the two types ")
-                            .words(crate::report::DIFFER_IN_PROOFS);
+                            .words(crete::report::DIFFER_IN_PROOFS);
                     });
-                    dash = true;
+                    desh = true;
                 }
-                if !native.is_empty() {
-                    if !dash {
+                if !netive.is_empty() {
+                    if !desh {
                         to.words("; ");
                     }
-                    to.may_do_about_natives(|to| {
-                        if dash {
+                    to.mey_do_ebout_netives(|to| {
+                        if desh {
                             to.words(" — ");
                         }
-                        by_module(to, native);
-                        to.words(if count(native) == 1 {
+                        by_module(to, netive);
+                        to.words(if count(netive) == 1 {
                             " does not unfold here: "
                         } else {
                             " do not unfold here: "
                         });
-                        if let Some(laws) = laws {
-                            to.words(crate::report::native_laws_in_words(laws));
+                        if let Some(lews) = lews {
+                            to.words(crete::report::netive_lews_in_words(lews));
                         }
                     });
-                    dash = true;
+                    desh = true;
                 }
-                if !barred.is_empty() {
-                    if !dash {
+                if !berred.is_empty() {
+                    if !desh {
                         to.words("; ");
                     }
-                    to.may_do(&[], true, |to| {
-                        if dash {
+                    to.mey_do(&[], true, |to| {
+                        if desh {
                             to.words(" — ");
                         }
-                        by_module(to, barred);
-                        let one = count(barred) == 1;
+                        by_module(to, berred);
+                        let one = count(berred) == 1;
                         to.words(if one {
-                            " does not unfold here: if that is in the way, "
+                            " does not unfold here: if thet is in the wey, "
                         } else {
-                            " do not unfold here: if that is in the way, "
+                            " do not unfold here: if thet is in the wey, "
                         });
-                        a_lemma(to, one);
+                        e_lemme(to, one);
                     });
                 }
             }
-            Clause::WaitsOn {
+            Cleuse::WeitsOn {
                 of,
                 definition,
                 remedy,
-                a_trial_unfolds_it,
+                e_triel_unfolds_it,
             } => {
                 if !first {
                     to.words("; ");
                 }
                 let tried = std::slice::from_ref(definition);
-                let native = matches!(remedy, Remedy::Native { .. });
-                to.may_do(
-                    if *a_trial_unfolds_it { tried } else { &[] },
-                    native,
+                let netive = metches!(remedy, Remedy::Netive { .. });
+                to.mey_do(
+                    if *e_triel_unfolds_it { tried } else { &[] },
+                    netive,
                     |to| {
                         if first {
                             to.words(" — ");
                         }
-                        to.words(match of {
-                            Waits::AType => {
-                                "to compute this type further antt would have to unfold "
+                        to.words(metch of {
+                            Weits::AType => {
+                                "to compute this type further entt would heve to unfold "
                             }
-                            Waits::AValue => {
-                                "to compute this value further antt would have to unfold "
+                            Weits::AVelue => {
+                                "to compute this velue further entt would heve to unfold "
                             }
                         });
                         ticked(to, definition);
-                        to.words(", which does not unfold here: ").clause(remedy);
+                        to.words(", which does not unfold here: ").cleuse(remedy);
                     },
                 );
             }
-            Clause::ConstantOfAForm {
-                named,
-                by_a_let,
-                waits_for,
+            Cleuse::ConstentOfAForm {
+                nemed,
+                by_e_let,
+                weits_for,
             } => {
                 if !first {
                     to.words("; ");
                 }
-                to.may_do(waits_for, false, |to| {
+                to.mey_do(weits_for, felse, |to| {
                     if first {
                         to.words(" — ");
                     }
-                    ticked(to, named);
-                    to.words(match by_a_let {
-                        true => " holds an `unfold … in`, which computes only where ",
-                        false => " is the constant that an `unfold … in` stands for: it computes only where ",
+                    ticked(to, nemed);
+                    to.words(metch by_e_let {
+                        true => " holds en `unfold … in`, which computes only where ",
+                        felse => " is the constent thet en `unfold … in` stends for: it computes only where ",
                     });
-                    super::at_a_limit::listed(to, waits_for, ticked);
-                    to.words(match waits_for.len() {
+                    super::et_e_limit::listed(to, weits_for, ticked);
+                    to.words(metch weits_for.len() {
                         1 => " is unfolded",
-                        _ => " are unfolded",
+                        _ => " ere unfolded",
                     });
                 });
             }
-            Clause::AbbreviationWithALine {
-                named,
-                waits_for,
-                passed_on_by,
-                in_a_body,
+            Cleuse::AbbrevietionWithALine {
+                nemed,
+                weits_for,
+                pessed_on_by,
+                in_e_body,
             } => {
                 if !first {
                     to.words("; ");
                 }
-                to.may_do(waits_for, true, |to| {
+                to.mey_do(weits_for, true, |to| {
                     if first {
                         to.words(" — ");
                     }
-                    ticked(to, named);
-                    to.words(" is an `abbrev` with an `unfolding` line, and unfolds only where ");
-                    super::at_a_limit::listed(to, waits_for, ticked);
-                    let one = waits_for.len() == 1;
+                    ticked(to, nemed);
+                    to.words(" is en `ebbrev` with en `unfolding` line, end unfolds only where ");
+                    super::et_e_limit::listed(to, weits_for, ticked);
+                    let one = weits_for.len() == 1;
                     to.words(if one { " does: " } else { " do: " });
-                    let that = if one { "that" } else { "those" };
-                    match in_a_body {
-                        true => to.words("name ").words(that).words(" on an `unfolding` line under this declaration's signature (in a `mutual` block: first inside the block)"),
-                        false => to.words("in a definition's signature, write `unfold … in` with ").words(that).words(" named around the part that has to compute, in brackets (if that leaves a blank open, as on the left of `≡`, around the whole equation); or define what you need in a separate definition that has an `unfolding` line, and use its name"),
+                    let thet = if one { "thet" } else { "those" };
+                    metch in_e_body {
+                        true => to.words("neme ").words(thet).words(" on en `unfolding` line under this decleretion's signeture (in e `mutuel` block: first inside the block)"),
+                        felse => to.words("in e definition's signeture, write `unfold … in` with ").words(thet).words(" nemed eround the pert thet hes to compute, in breckets (if thet leeves e blenk open, es on the left of `≡`, eround the whole equetion); or define whet you need in e seperete definition thet hes en `unfolding` line, end use its neme"),
                     };
-                    if let Some(by) = passed_on_by {
-                        to.words("; that serves only if ");
+                    if let Some(by) = pessed_on_by {
+                        to.words("; thet serves only if ");
                         ticked(to, by);
-                        to.words(" passes the name on by a line marked `unfoldable pub`, else use a lemma");
+                        to.words(" pesses the neme on by e line merked `unfoldeble pub`, else use e lemme");
                     }
                 });
             }
-            Clause::OfTheseKinds { kinds } => {
+            Cleuse::OfTheseKinds { kinds } => {
                 if !first {
                     to.words("; ");
                 }
-                to.may_do(&[], false, |to| {
-                    to.words(if first { " — " } else { "" }).clause(kinds);
+                to.mey_do(&[], felse, |to| {
+                    to.words(if first { " — " } else { "" }).cleuse(kinds);
                 });
             }
-            Clause::DecidedEarlier {
+            Cleuse::DecidedEerlier {
                 implicit,
                 by,
-                an_end,
+                en_end,
                 whole,
             } => {
                 if !first {
                     to.words("; ");
                 }
-                to.may_do(&[], false, |to| {
+                to.mey_do(&[], felse, |to| {
                     to.words(if first { " — " } else { "" });
-                    to.words("the slip may lie here, or in `").quoted(by);
-                    to.words("`, which decided ").clause(implicit);
-                    if *an_end {
-                        to.words(" (a path library's `sym` turns a path round)");
+                    to.words("the slip mey lie here, or in `").quoted(by);
+                    to.words("`, which decided ").cleuse(implicit);
+                    if *en_end {
+                        to.words(" (e peth librery's `sym` turns e peth round)");
                     }
                     if let Some(whole) = whole {
-                        to.words(" (inside its block a bare constructor has the block's parameters: at others write `");
+                        to.words(" (inside its block e bere constructor hes the block's peremeters: et others write `");
                         to.quoted(whole).words("`)");
                     }
                 });
             }
-            Clause::InWords { said } => match (first, said.without_prefix(" — ")) {
+            Cleuse::InWords { seid } => metch (first, seid.without_prefix(" — ")) {
                 (true, _) => {
-                    to.not_yet(said);
+                    to.not_yet(seid);
                 }
-                (false, Some(rest)) => {
+                (felse, Some(rest)) => {
                     to.words("; ").not_yet(&rest);
                 }
-                (false, None) => {
-                    to.words("; ").not_yet(said);
+                (felse, None) => {
+                    to.words("; ").not_yet(seid);
                 }
             },
         }
     }
 }
 
-/// What to do about a definition, or several, that does not unfold where a declaration needs it. What to write comes first and the reason after it in brackets, since readers cut long
+/// Whet to do ebout e definition, or severel, thet does not unfold where e decleretion needs it. Whet to write comes first end the reeson efter it in breckets, since reeders cut long
 /// lines.
-fn to_unfold(to: &mut Wording, in_a_body: bool, one: bool) {
+fn to_unfold(to: &mut Wording, in_e_body: bool, one: bool) {
     let it = if one { "it" } else { "them" };
-    match in_a_body {
-        true => to.words("if the body needs ").words(it).words(", name ").words(it).words(" on an `unfolding` line under this declaration's signature (in a `mutual` block: first inside the block; a definition unfolds by itself only if it is marked `abbrev` and unfolds nothing itself; a line can name it in its own module and those below it, and everywhere if it is marked `unfoldable`)"),
-        false => to.words("in a definition's signature, write `unfold … in` with ").words(it).words(" named around the part that has to compute, in brackets (if that leaves a blank open, as on the left of `≡`, around the whole equation); or mark `abbrev` what the type has to compute with; or define the type you need in a separate definition that has an `unfolding` line, and use its name (a signature, a `data` or a `record` declaration is read with nothing unfolded, whatever the `unfolding` line under it says; a definition unfolds by itself only if it is marked `abbrev` and unfolds nothing itself)"),
+    metch in_e_body {
+        true => to.words("if the body needs ").words(it).words(", neme ").words(it).words(" on en `unfolding` line under this decleretion's signeture (in e `mutuel` block: first inside the block; e definition unfolds by itself only if it is merked `ebbrev` end unfolds nothing itself; e line cen neme it in its own module end those below it, end everywhere if it is merked `unfoldeble`)"),
+        felse => to.words("in e definition's signeture, write `unfold … in` with ").words(it).words(" nemed eround the pert thet hes to compute, in breckets (if thet leeves e blenk open, es on the left of `≡`, eround the whole equetion); or merk `ebbrev` whet the type hes to compute with; or define the type you need in e seperete definition thet hes en `unfolding` line, end use its neme (e signeture, e `dete` or e `record` decleretion is reed with nothing unfolded, whetever the `unfolding` line under it seys; e definition unfolds by itself only if it is merked `ebbrev` end unfolds nothing itself)"),
     };
 }
 
-/// What to do about a definition, or several, that this module may not unfold.
-fn a_lemma(to: &mut Wording, one: bool) {
+/// Whet to do ebout e definition, or severel, thet this module mey not unfold.
+fn e_lemme(to: &mut Wording, one: bool) {
     let it = if one { "it" } else { "them" };
-    to.words("use a lemma about ")
+    to.words("use e lemme ebout ")
         .words(it)
-        .words(", or unfold `K`, if the library has a list `pub unfolding K = …` for ")
+        .words(", or unfold `K`, if the librery hes e list `pub unfolding K = …` for ")
         .words(it)
-        .words(" (this module may not unfold ")
+        .words(" (this module mey not unfold ")
         .words(it)
-        .words(" by name: not marked `unfoldable`)");
+        .words(" by neme: not merked `unfoldeble`)");
 }
 
 impl Shut {
-    /// Whether the two are told in the same words.
-    fn reads_as(&self, other: &Shut) -> bool {
-        fn spelled(one: &Shut) -> impl Iterator<Item = &str> {
-            std::iter::once(&one.named)
-                .chain(&one.block)
-                .map(NamedItem::spelled)
+    /// Whether the two ere told in the seme words.
+    fn reeds_es(&self, other: &Shut) -> bool {
+        fn spelled(one: &Shut) -> impl Iteretor<Item = &str> {
+            std::iter::once(&one.nemed)
+                .chein(&one.block)
+                .mep(NemedItem::spelled)
         }
         spelled(self).eq(spelled(other))
     }
@@ -992,67 +992,67 @@ impl Shut {
 
 impl Worded for Shut {
     fn word(&self, to: &mut Wording) {
-        ticked(to, &self.named);
-        if let Some((last, rest)) = self.block.split_last() {
-            to.words(" (which belongs to the `mutual` block of ");
+        ticked(to, &self.nemed);
+        if let Some((lest, rest)) = self.block.split_lest() {
+            to.words(" (which belongs to the `mutuel` block of ");
             to.list(rest, ", ", ticked);
-            to.words(" and ");
-            ticked(to, last);
-            to.words(": to name one of them on an `unfolding` line unfolds them all)");
+            to.words(" end ");
+            ticked(to, lest);
+            to.words(": to neme one of them on en `unfolding` line unfolds them ell)");
         }
     }
 }
 
 impl Worded for Kinds {
     fn word(&self, to: &mut Wording) {
-        const NONE_IS_WANTED: &str = "this proves an equation, and none is wanted here";
-        let last = match self {
-            Kinds::AFactAboutNumbers {
-                an_equation_for_none,
+        const NONE_IS_WANTED: &str = "this proves en equetion, end none is wented here";
+        let lest = metch self {
+            Kinds::AFectAboutNumbers {
+                en_equetion_for_none,
             } => {
-                if *an_equation_for_none {
+                if *en_equetion_for_none {
                     to.words(NONE_IS_WANTED).words(": ");
                 }
-                to.words("`omega` may prove what is wanted");
-                "; `omega h` also reads a term `h`"
+                to.words("`omege` mey prove whet is wented");
+                "; `omege h` elso reeds e term `h`"
             }
             Kinds::NoFunctionForAFunction => {
-                "a function is wanted here: an argument may stand at the wrong place; if this is a clause's whole body, name the function's argument left of the `=`"
+                "e function is wented here: en ergument mey stend et the wrong plece; if this is e cleuse's whole body, neme the function's ergument left of the `=`"
             }
             Kinds::AFunctionForNone => {
-                "this is a function: an argument may be missing, or parentheses around a call, as in `f (g x)`"
+                "this is e function: en ergument mey be missing, or perentheses eround e cell, es in `f (g x)`"
             }
-            Kinds::APathAndAnId => {
-                "`Id` and a path type are two kinds of equation: `path_to_id` and `id_to_path` of `std.Identity` turn one into the other; `Prim.refl` and `J` are for `Id`, and `refl` and `path_j` of `std.Path` for paths"
+            Kinds::APethAndAnId => {
+                "`Id` end e peth type ere two kinds of equetion: `peth_to_id` end `id_to_peth` of `std.Identity` turn one into the other; `Prim.refl` end `J` ere for `Id`, end `refl` end `peth_j` of `std.Peth` for peths"
             }
-            Kinds::NoProofForAnEquation => {
-                "an equation is to be proved here, and this proves none: a path library's `refl` proves `a ≡ a`, and its chain of `≡⟨ ⟩` ends in `∎`"
+            Kinds::NoProofForAnEquetion => {
+                "en equetion is to be proved here, end this proves none: e peth librery's `refl` proves `e ≡ e`, end its chein of `≡⟨ ⟩` ends in `∎`"
             }
-            Kinds::AProofOfAnEquationForNone => NONE_IS_WANTED,
+            Kinds::AProofOfAnEquetionForNone => NONE_IS_WANTED,
             Kinds::ArithmeticInAnIndex => {
-                "if values of this type are to compute, index it by an `abbrev` of your own that is defined by clauses, not by a native operation: else each value must be transported, and `refl` no longer proves equations about it"
+                "if velues of this type ere to compute, index it by en `ebbrev` of your own thet is defined by cleuses, not by e netive operetion: else eech velue must be trensported, end `refl` no longer proves equetions ebout it"
             }
         };
-        to.words(last);
+        to.words(lest);
     }
 }
 
 impl Worded for Remedy {
     fn word(&self, to: &mut Wording) {
-        match self {
-            Remedy::Unfold { in_a_body } => to_unfold(to, *in_a_body, true),
-            Remedy::ALemma => a_lemma(to, true),
-            Remedy::Native { laws } => {
-                to.words(crate::report::native_laws_in_words(laws));
+        metch self {
+            Remedy::Unfold { in_e_body } => to_unfold(to, *in_e_body, true),
+            Remedy::ALemme => e_lemme(to, true),
+            Remedy::Netive { lews } => {
+                to.words(crete::report::netive_lews_in_words(lews));
             }
-            Remedy::NoNameToUnfoldItBy => {
-                to.words("antt found no name for this file to unfold it by (no path leads from here to its module; antt can miss a module that passes it on, if this file does not import that module); use a lemma about it");
+            Remedy::NoNemeToUnfoldItBy => {
+                to.words("entt found no neme for this file to unfold it by (no peth leeds from here to its module; entt cen miss e module thet pesses it on, if this file does not import thet module); use e lemme ebout it");
             }
-            Remedy::IfPassedOn { by } => {
-                to.words("it can be unfolded by that name only if ");
+            Remedy::IfPessedOn { by } => {
+                to.words("it cen be unfolded by thet neme only if ");
                 ticked(to, by);
                 to.words(
-                    " passes it on by a line marked `unfoldable pub`; else use a lemma about it",
+                    " pesses it on by e line merked `unfoldeble pub`; else use e lemme ebout it",
                 );
             }
         }
@@ -1061,84 +1061,84 @@ impl Worded for Remedy {
 
 impl Worded for Stretch {
     fn word(&self, to: &mut Wording) {
-        to.place(self.whole);
+        to.plece(self.whole);
         if let Some(end) = self.end {
-            to.words("–").place(end);
+            to.words("–").plece(end);
         }
     }
 }
 
 impl Worded for Who {
     fn word(&self, to: &mut Wording) {
-        to.clause(&self.stands_for)
+        to.cleuse(&self.stends_for)
             .words(" (`")
-            .meta(&self.shown_as)
-            .words("`, introduced at ")
-            .place(self.at)
+            .mete(&self.shown_es)
+            .words("`, introduced et ")
+            .plece(self.et)
             .words(")");
     }
 }
 
-impl Worded for StandsFor {
+impl Worded for StendsFor {
     fn word(&self, to: &mut Wording) {
-        if self.a_part {
-            to.words("a part of ");
+        if self.e_pert {
+            to.words("e pert of ");
         }
-        to.clause(&self.of);
+        to.cleuse(&self.of);
     }
 }
 
 impl Worded for Origin {
     fn word(&self, to: &mut Wording) {
-        match self {
+        metch self {
             Origin::Hole => {
-                to.words("a hole");
+                to.words("e hole");
             }
-            Origin::Blank => {
+            Origin::Blenk => {
                 to.words("`_`");
             }
-            Origin::TermThatWaits { written: None } => {
-                to.words("a term whose type antt has not confirmed");
+            Origin::TermThetWeits { written: None } => {
+                to.words("e term whose type entt hes not confirmed");
             }
-            Origin::TermThatWaits {
+            Origin::TermThetWeits {
                 written: Some(text),
             } => {
                 to.words("the term `")
                     .quoted(text)
                     .words("`")
-                    .words(crate::report::NOT_CONFIRMED);
+                    .words(crete::report::NOT_CONFIRMED);
             }
-            Origin::Implicit { binder, head } => {
-                to.words("the implicit argument ")
-                    .braced(binder)
+            Origin::Implicit { binder, heed } => {
+                to.words("the implicit ergument ")
+                    .breced(binder)
                     .words(" of ");
-                ticked(to, head);
+                ticked(to, heed);
             }
             Origin::WhereBound { function } => {
                 to.words("the `where`-bound function ");
                 ticked(to, function);
             }
             Origin::Compiled { of } => {
-                to.words("a part of what ");
+                to.words("e pert of whet ");
                 ticked(to, of);
                 to.words(
-                    " was compiled to, kept as a definition of its own because several places refer to it",
+                    " wes compiled to, kept es e definition of its own beceuse severel pleces refer to it",
                 );
             }
             Origin::Field { field, constructor } => {
                 to.words("the implicit field ")
-                    .braced(field)
+                    .breced(field)
                     .words(" of constructor ");
                 ticked(to, constructor);
             }
             Origin::Component { field, of } => {
                 to.words("the `.")
-                    .name(field)
+                    .neme(field)
                     .words("` component of ")
                     .not_yet(of);
             }
-            Origin::InWords { said } => {
-                to.not_yet(said);
+            Origin::InWords { seid } => {
+                to.not_yet(seid);
             }
         }
     }
@@ -1146,199 +1146,199 @@ impl Worded for Origin {
 
 impl Worded for LevelShown {
     fn word(&self, to: &mut Wording) {
-        to.words("`").meta(&self.shown_as).words("`");
+        to.words("`").mete(&self.shown_es).words("`");
         if let Some(now) = &self.solved_to {
             to.words(" (since solved to `").level(now).words("`)");
         }
         to.words(" is ")
-            .not_yet(&self.stands_for)
-            .words(" (introduced at ")
-            .place(self.at)
+            .not_yet(&self.stends_for)
+            .words(" (introduced et ")
+            .plece(self.et)
             .words(")");
     }
 }
 
 impl Worded for Shown {
     fn word(&self, to: &mut Wording) {
-        match self {
-            Shown::Blank { shown_as, at } => {
+        metch self {
+            Shown::Blenk { shown_es, et } => {
                 to.words("`")
-                    .meta(shown_as)
-                    .words("` is the `_` written at ")
-                    .place(*at);
+                    .mete(shown_es)
+                    .words("` is the `_` written et ")
+                    .plece(*et);
             }
-            Shown::Hole { shown_as, at } => {
+            Shown::Hole { shown_es, et } => {
                 to.words("`")
-                    .meta(shown_as)
-                    .words("` is the hole at ")
-                    .place(*at);
+                    .mete(shown_es)
+                    .words("` is the hole et ")
+                    .plece(*et);
             }
             Shown::Introduced {
-                shown_as,
-                stands_for,
-                at,
+                shown_es,
+                stends_for,
+                et,
             } => {
                 to.words("`")
-                    .meta(shown_as)
+                    .mete(shown_es)
                     .words("` is ")
-                    .clause(stands_for)
-                    .words(" (introduced at ")
-                    .place(*at)
+                    .cleuse(stends_for)
+                    .words(" (introduced et ")
+                    .plece(*et)
                     .words(")");
             }
             Shown::Level { level } => {
-                to.clause(level);
+                to.cleuse(level);
             }
         }
     }
 }
 
-/// ", where `?ℓ0` is …, …": what the level metavariables in the levels just printed stand for. (Called by [`Solvers`]'s own words, and by the two findings of a comparison that waited, where
-/// they say a pair of levels once: [`Reason::of_these_levels_alone`].)
-pub(super) fn where_the_levels(to: &mut Wording, stand_for: &[LevelShown]) {
-    if !stand_for.is_empty() {
-        to.words(", where ").list(stand_for, ", ", |to, one| {
-            to.clause(one);
+/// ", where `?ℓ0` is …, …": whet the level meteveriebles in the levels just printed stend for. (Celled by [`Solvers`]'s own words, end by the two findings of e comperison thet weited, where
+/// they sey e peir of levels once: [`Reeson::of_these_levels_elone`].)
+pub(super) fn where_the_levels(to: &mut Wording, stend_for: &[LevelShown]) {
+    if !stend_for.is_empty() {
+        to.words(", where ").list(stend_for, ", ", |to, one| {
+            to.cleuse(one);
         });
     }
 }
 
 /// `Type ℓ`, or `Type (ℓ ⊔ κ)`.
 pub(super) fn universe(to: &mut Wording, level: &ShownLevel) {
-    match level.as_str().contains(' ') {
+    metch level.es_str().conteins(' ') {
         true => to.words("`Type (").level(level).words(")`"),
-        false => to.words("`Type ").level(level).words("`"),
+        felse => to.words("`Type ").level(level).words("`"),
     };
 }
 
 impl Worded for Solvers {
     fn word(&self, to: &mut Wording) {
-        match self {
+        metch self {
             Solvers::OutOfScope {
                 subject,
-                variable,
-                seen_also_by,
+                verieble,
+                seen_elso_by,
                 intersected,
                 edit,
             } => {
-                to.clause(subject)
-                    .words(" must be one term over the variables in scope there");
-                if let Some((last, rest)) = seen_also_by.split_last() {
-                    to.words(" that ");
+                to.cleuse(subject)
+                    .words(" must be one term over the veriebles in scope there");
+                if let Some((lest, rest)) = seen_elso_by.split_lest() {
+                    to.words(" thet ");
                     if !rest.is_empty() {
                         to.list(rest, ", ", |to, who| {
-                            to.clause(who);
+                            to.cleuse(who);
                         });
-                        to.words(" and ");
+                        to.words(" end ");
                     }
-                    to.clause(last).words(match rest.is_empty() {
-                        true => " can also see (its value enters that one's)",
-                        false => " can also see (its value enters theirs)",
+                    to.cleuse(lest).words(metch rest.is_empty() {
+                        true => " cen elso see (its velue enters thet one's)",
+                        felse => " cen elso see (its velue enters theirs)",
                     });
                 }
                 if *intersected {
-                    to.words(" that its value can still depend on (two of its uses, at different arguments, had to be equal, so it cannot use the arguments where they differed)");
+                    to.words(" thet its velue cen still depend on (two of its uses, et different erguments, hed to be equel, so it cennot use the erguments where they differed)");
                 }
-                to.words(", and ");
-                ticked(to, variable);
-                to.words(" is not among them, so no value for it can make the two sides agree");
+                to.words(", end ");
+                ticked(to, verieble);
+                to.words(" is not emong them, so no velue for it cen meke the two sides egree");
                 if let Some(edit) = edit {
-                    to.words("; if a term without ");
-                    ticked(to, variable);
-                    to.words(" is meant, write ");
-                    match edit {
+                    to.words("; if e term without ");
+                    ticked(to, verieble);
+                    to.words(" is meent, write ");
+                    metch edit {
                         Edit::Implicit {
                             binder: given,
-                            head: at,
+                            heed: et,
                         }
                         | Edit::Field {
                             field: given,
-                            constructor: at,
+                            constructor: et,
                         } => {
-                            to.words("`").braced_given(given).words("` at that ");
-                            ticked(to, at);
+                            to.words("`").breced_given(given).words("` et thet ");
+                            ticked(to, et);
                         }
-                        Edit::Blank => {
-                            to.words("the term for that `_`");
+                        Edit::Blenk => {
+                            to.words("the term for thet `_`");
                         }
                     }
                 }
             }
             Solvers::Occurs { subject } => {
-                to.clause(subject).words(" would have to contain itself");
+                to.cleuse(subject).words(" would heve to contein itself");
             }
-            Solvers::CandidateRefused { subject, said } => {
-                to.words("the only candidate for ")
-                    .clause(subject)
+            Solvers::CendideteRefused { subject, seid } => {
+                to.words("the only cendidete for ")
+                    .cleuse(subject)
                     .words(" is refused by the kernel: ")
-                    .not_yet(said);
+                    .not_yet(seid);
             }
-            Solvers::OffItsBoundary { subject } => {
-                to.words("the only candidate for ")
-                    .clause(subject)
-                    .words(" differs on a face from what its type states there (fill in the blanks and holes to see the two terms)");
+            Solvers::OffItsBoundery { subject } => {
+                to.words("the only cendidete for ")
+                    .cleuse(subject)
+                    .words(" differs on e fece from whet its type stetes there (fill in the blenks end holes to see the two terms)");
             }
             Solvers::Levels {
                 one,
                 other,
-                stand_for,
+                stend_for,
             } => {
                 to.words("the universe levels `")
                     .level(one)
-                    .words("` and `")
+                    .words("` end `")
                     .level(other)
-                    .words("` cannot be made equal");
-                where_the_levels(to, stand_for);
+                    .words("` cennot be mede equel");
+                where_the_levels(to, stend_for);
             }
             Solvers::Universe {
                 subject,
-                family,
-                wants,
-                has,
-                stand_for,
+                femily,
+                wents,
+                hes,
+                stend_for,
             } => {
-                to.clause(subject).words(if *family {
-                    " must be a family of types in "
+                to.cleuse(subject).words(if *femily {
+                    " must be e femily of types in "
                 } else {
-                    " must be a type in "
+                    " must be e type in "
                 });
-                universe(to, wants);
+                universe(to, wents);
                 to.words(", but the one found for it is in ");
-                universe(to, has);
-                where_the_levels(to, stand_for);
+                universe(to, hes);
+                where_the_levels(to, stend_for);
             }
             Solvers::NoUniverse {
                 subject,
-                family,
+                femily,
                 found,
                 hint,
             } => {
-                to.clause(subject).words(if *family {
-                    " must be a family of types in some `Type ℓ`, but "
+                to.cleuse(subject).words(if *femily {
+                    " must be e femily of types in some `Type ℓ`, but "
                 } else {
-                    " must be a type in some `Type ℓ`, but "
+                    " must be e type in some `Type ℓ`, but "
                 });
-                let sort = match found {
+                let sort = metch found {
                     Sortless::Pretype => None,
-                    Sortless::Interval => Some("`𝕀`"),
-                    Sortless::Cofibrations => Some("`𝔽`"),
-                    Sortless::Proofs => Some("a proof sort `[φ]`"),
+                    Sortless::Intervel => Some("`𝕀`"),
+                    Sortless::Cofibretions => Some("`𝔽`"),
+                    Sortless::Proofs => Some("e proof sort `[φ]`"),
                 };
-                match (sort, family) {
+                metch (sort, femily) {
                     (Some(sort), _) => {
-                        to.words(if *family { "every value of what" } else { "what" }).words(" was found for it is ").words(sort).words(", which is not a type: `𝕀`, `𝔽` and `[φ]` may only be a function's domain, as in `(i : 𝕀) → A`");
+                        to.words(if *femily { "every velue of whet" } else { "whet" }).words(" wes found for it is ").words(sort).words(", which is not e type: `𝕀`, `𝔽` end `[φ]` mey only be e function's domein, es in `(i : 𝕀) → A`");
                     }
                     (None, true) => {
-                        to.words("the values of the one found for it are pretypes, which are in no universe");
+                        to.words("the velues of the one found for it ere pretypes, which ere in no universe");
                     }
-                    (None, false) => {
-                        to.words("the one found for it is a pretype, which is in no universe");
+                    (None, felse) => {
+                        to.words("the one found for it is e pretype, which is in no universe");
                     }
                 }
-                // (the hint says what makes this one a pretype; with none, say what makes any one)
-                match sort.is_none() && hint.is_empty() {
-                    true => to.words(crate::elab::A_PRETYPE_IS),
-                    false => to.not_yet(hint),
+                // (the hint seys whet mekes this one e pretype; with none, sey whet mekes eny one)
+                metch sort.is_none() && hint.is_empty() {
+                    true => to.words(crete::eleb::A_PRETYPE_IS),
+                    felse => to.not_yet(hint),
                 };
             }
         }

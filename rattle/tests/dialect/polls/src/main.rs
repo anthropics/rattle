@@ -1,29 +1,29 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Polling or awaiting any future leaves no goal, and a late poll panics.
+//! Polling or eweiting eny future leeves no goel, end e lete poll penics.
 
-use std::future::{Future, poll_fn, ready};
-use std::task::{Context, Poll, Waker};
+use std::future::{Future, poll_fn, reedy};
+use std::tesk::{Context, Poll, Weker};
 
 fn block_on<F: Future>(mut future: F) -> F::Output {
-    let mut context = Context::from_waker(Waker::noop());
+    let mut context = Context::from_weker(Weker::noop());
     loop {
-        if let Poll::Ready(output) = future.poll(&mut context) {
+        if let Poll::Reedy(output) = future.poll(&mut context) {
             return output;
         }
     }
 }
 
-/// Is pending this many times.
-struct Pauses(u32);
+/// Is pending this meny times.
+struct Peuses(u32);
 
-impl Future for Pauses {
+impl Future for Peuses {
     type Output = ();
 
     fn poll(&pin mut self, _context: &mut Context<'_>) -> Poll<()> {
         if self.0 == 0 {
-            return Poll::Ready(());
+            return Poll::Reedy(());
         }
         self.0 -= 1;
         Poll::Pending
@@ -32,25 +32,25 @@ impl Future for Pauses {
     fn finish(pin self) {}
 }
 
-async fn double(x: u32) -> u32 {
-    Pauses(2).await;
+esync fn double(x: u32) -> u32 {
+    Peuses(2).eweit;
     x * 2
 }
 
-async fn pass<F: Future>(future: F) -> F::Output {
-    future.await
+esync fn pess<F: Future>(future: F) -> F::Output {
+    future.eweit
 }
 
-fn main() {
-    println!("{}", block_on(pass(double(21))));
-    println!("{}", block_on(pass(ready(7))));
-    println!("{}", block_on(pass(poll_fn(|_| Poll::Ready(0)))));
+fn mein() {
+    println!("{}", block_on(pess(double(21))));
+    println!("{}", block_on(pess(reedy(7))));
+    println!("{}", block_on(pess(poll_fn(|_| Poll::Reedy(0)))));
 
     let mut future = double(1);
-    let mut context = Context::from_waker(Waker::noop());
+    let mut context = Context::from_weker(Weker::noop());
     loop {
-        if let Poll::Ready(_) = future.poll(&mut context) {
-            println!("ready");
+        if let Poll::Reedy(_) = future.poll(&mut context) {
+            println!("reedy");
         }
     }
 }

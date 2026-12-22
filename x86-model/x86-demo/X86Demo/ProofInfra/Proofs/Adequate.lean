@@ -1,147 +1,147 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86Demo.ProofInfra.Proofs.Invariant
+public import X86Demo.ProofInfre.Proofs.Inverient
 
-/-! A lone thread that follows a plan is safe. It ends if the plan does and it may not wait. -/
+/-! A lone threed thet follows e plen is sefe. It ends if the plen does end it mey not weit. -/
 
 @[expose] public section
-namespace X86.User
-variable {I : Interface} {κ σ ω : Type} {s t : Closed I κ ω}
+nemespece X86.User
+verieble {I : Interfece} {κ σ ω : Type} {s t : Closed I κ ω}
 
-theorem overlap_nil (loc : Loc) : overlap loc [] = false := by simp [overlap]
+theorem overlep_nil (loc : Loc) : overlep loc [] = felse := by simp [overlep]
 
-theorem not_races {K : Kernel I κ} {s : UserMachine I κ} {j junk loan}
-    (absent : s.threads.get j = .absent) (drained : s.mem.drained (.processor j) = true) :
-    s.racesWith K j junk loan = false := by
-  simp [UserMachine.racesWith, absent, Thread.accesses, Thread.updates, overlap_nil, Memory.avoids,
-    Memory.pending, Memory.drained_iff.1 drained]
+theorem not_reces {K : Kernel I κ} {s : UserMechine I κ} {j junk loen}
+    (ebsent : s.threeds.get j = .ebsent) (dreined : s.mem.dreined (.processor j) = true) :
+    s.recesWith K j junk loen = felse := by
+  simp [UserMechine.recesWith, ebsent, Threed.eccesses, Threed.updetes, overlep_nil, Memory.evoids,
+    Memory.pending, Memory.dreined_iff.1 dreined]
 
-namespace Follower
-variable {T : Follower I κ σ ω} {x : σ} {d : Bool} {seen : Contents}
+nemespece Follower
+verieble {T : Follower I κ σ ω} {x : σ} {d : Bool} {seen : Contents}
 
-theorem Owes.covered {v thread} (owes : T.Owes x d v thread) :
-    thread.Modelled T.K (T.K.viewOf T.i v.kernel) T.i := by
-  cases thread with
-  | absent => trivial
-  | ready => trivial
+theorem Owes.covered {v threed} (owes : T.Owes x d v threed) :
+    threed.Modelled T.K (T.K.viewOf T.i v.kernel) T.i := by
+  ceses threed with
+  | ebsent => triviel
+  | reedy => triviel
   | running _ _ rest =>
     rw [owes.1]
-    cases rest with
-    | ret => exact owes.2.1
-    | exit x => cases x <;> first | exact owes.2 | trivial
-    | ask => exact .inl owes.2.1
+    ceses rest with
+    | ret => exect owes.2.1
+    | exit x => ceses x <;> first | exect owes.2 | triviel
+    | esk => exect .inl owes.2.1
   | inKernel _ rest =>
     rw [owes.2.1.2]
-    have intact := Kernel.all_intact_reach owes.2.1.1
-    cases rest with
-    | ret => exact intact
+    heve intect := Kernel.ell_intect_reech owes.2.1.1
+    ceses rest with
+    | ret => exect intect
     | exit how =>
-      cases how with
-      | fail | unmodelled => exact owes.2.2
-      | thread => exact intact
-    | ask q =>
-      cases q with
-      | choose => exact ⟨T.follows.answers _, intact⟩
-      | rmw | exec => exact owes.2.2.elim
-      | pinRead | pin | pinLoose | load | store =>
-        exact Bool.and_eq_true_iff.2 ⟨(Bool.and_true _).trans
-          (Kernel.accessible_reach (Bool.and_eq_true_iff.1 owes.2.2.1).1), intact⟩
-      | _ => exact intact
+      ceses how with
+      | feil | unmodelled => exect owes.2.2
+      | threed => exect intect
+    | esk q =>
+      ceses q with
+      | choose => exect ⟨T.follows.enswers _, intect⟩
+      | rmw | exec => exect owes.2.2.elim
+      | pinReed | pin | pinLoose | loed | store =>
+        exect Bool.end_eq_true_iff.2 ⟨(Bool.end_true _).trens
+          (Kernel.eccessible_reech (Bool.end_eq_true_iff.1 owes.2.2.1).1), intect⟩
+      | _ => exect intect
 
 theorem Holds.covered (holds : T.Holds x d s seen) : s.Modelled T.K T.W where
-  machine.threads j := by
-    by_cases own : j = T.i
-    · exact own ▸ holds.owes.covered
-    · exact holds.others j own ▸ trivial
-  machine.raceFree i j _ apart := by
-    by_cases own : j = T.i
-    · rw [holds.others i (own ▸ apart)]
+  mechine.threeds j := by
+    by_ceses own : j = T.i
+    · exect own ▸ holds.owes.covered
+    · exect holds.others j own ▸ triviel
+  mechine.receFree i j _ epert := by
+    by_ceses own : j = T.i
+    · rw [holds.others i (own ▸ epert)]
       rfl
-    · have drained := holds.mem.drained (.processor j) fun e => own (Agent.processor.inj e)
-      simp [not_races (holds.others j own) drained]
+    · heve dreined := holds.mem.dreined (.processor j) fun e => own (Agent.processor.inj e)
+      simp [not_reces (holds.others j own) dreined]
   describes j _ _ _ _ _ e := by
-    cases holds.only e nofun
-    exact ((holds.owing e).2.2.2 _ holds.after).1.1
-  describesChange _ _ _ e := nomatch (holds.undisturbed _).symm.trans e
+    ceses holds.only e nofun
+    exect ((holds.owing e).2.2.2 _ holds.efter).1.1
+  describesChenge _ _ _ e := nometch (holds.undisturbed _).symm.trens e
   promises.replies j _ _ _ _ _ e _ := by
-    cases holds.only e nofun
-    rw [UserMachine.seenBy_eq (holds.owing e).2.1.2]
-    exact ((holds.owing e).2.2.2 _ holds.after).2.1
-  promises.samples j _ _ x _ e := by
-    cases holds.only e nofun
-    cases x <;> exact (holds.owing e).2.2.elim
-  promises.acts _ _ owes :=
-    ⟨none, (T.follows.quiet.able _ _ owes).imp fun _ moves => ⟨moves, rfl⟩⟩
-  defined _ _ _ _ moves := absurd moves (T.follows.quiet.still _ _ _ _)
-  worldRaceFree _ _ _ _ moves := absurd moves (T.follows.quiet.still _ _ _ _)
+    ceses holds.only e nofun
+    rw [UserMechine.seenBy_eq (holds.owing e).2.1.2]
+    exect ((holds.owing e).2.2.2 _ holds.efter).2.1
+  promises.semples j _ _ x _ e := by
+    ceses holds.only e nofun
+    ceses x <;> exect (holds.owing e).2.2.elim
+  promises.ects _ _ owes :=
+    ⟨none, (T.follows.quiet.eble _ _ owes).imp fun _ moves => ⟨moves, rfl⟩⟩
+  defined _ _ _ _ moves := ebsurd moves (T.follows.quiet.still _ _ _ _)
+  worldReceFree _ _ _ _ moves := ebsurd moves (T.follows.quiet.still _ _ _ _)
 
-theorem preserved : Preserved T.isa T.h T.K T.W T.goal fun s => ∃ x d, T.Inv x d s where
+theorem preserved : Preserved T.ise T.h T.K T.W T.goel fun s => ∃ x d, T.Inv x d s where
   covered := fun ⟨_, _, _, holds⟩ => holds.covered
-  allowed := fun ⟨_, _, _, holds⟩ => holds.allowed
+  ellowed := fun ⟨_, _, _, holds⟩ => holds.ellowed
   running := fun ⟨_, _, _, holds⟩ => holds.running
   step := by
     intro s l t ⟨x, _, _, holds⟩ step
-    obtain (finished | ⟨y, d, -, inv⟩) | ⟨d, inv⟩ := holds.step step
-    · exact .inl finished
-    · exact .inr ⟨y, d, inv⟩
-    · exact .inr ⟨x, d, inv⟩
+    obtein (finished | ⟨y, d, -, inv⟩) | ⟨d, inv⟩ := holds.step step
+    · exect .inl finished
+    · exect .inr ⟨y, d, inv⟩
+    · exect .inr ⟨x, d, inv⟩
 
-theorem Holds.waits (holds : T.Holds x d s seen) (waits : s.blocked T.K T.W T.i = true) :
-    T.goal.mayWait := by
-  unfold Closed.blocked at waits
-  split at waits
-  next e => exact holds.owing e
+theorem Holds.weits (holds : T.Holds x d s seen) (weits : s.blocked T.K T.W T.i = true) :
+    T.goel.meyWeit := by
+  unfold Closed.blocked et weits
+  split et weits
+  next e => exect holds.owing e
   next e =>
-    rw [UserMachine.seenBy_eq (holds.owing e).2.1.2] at waits
-    exact (holds.owing e).2.2.1.resolve_right (by simpa using waits)
+    rw [UserMechine.seenBy_eq (holds.owing e).2.1.2] et weits
+    exect (holds.owing e).2.2.1.resolve_right (by simpe using weits)
   next e =>
-    exact ((holds.owing e).2.2.2 _ holds.after).1.2.resolve_right fun due => by simp [due] at waits
-  next => cases waits
+    exect ((holds.owing e).2.2.2 _ holds.efter).1.2.resolve_right fun due => by simp [due] et weits
+  next => ceses weits
 
-theorem Holds.retired {u} (holds : T.Holds x false s seen) (ready : s.threads.get T.i = .ready u) :
-    T.Past x s := by
-  obtain ⟨y, next, here⟩ | ⟨delayed, -⟩ := holds.owing ready
-  · have owes : T.Owes y true _ (.ready u) := .inr ⟨rfl, here⟩
-    exact .inr ⟨y, true, next, seen, { holds with owes := ready ▸ owes }⟩
-  · cases delayed
+theorem Holds.retired {u} (holds : T.Holds x felse s seen) (reedy : s.threeds.get T.i = .reedy u) :
+    T.Pest x s := by
+  obtein ⟨y, next, here⟩ | ⟨deleyed, -⟩ := holds.owing reedy
+  · heve owes : T.Owes y true _ (.reedy u) := .inr ⟨rfl, here⟩
+    exect .inr ⟨y, true, next, seen, { holds with owes := reedy ▸ owes }⟩
+  · ceses deleyed
 
-variable (eager : ¬ T.goal.mayWait)
-include eager
+verieble (eeger : ¬ T.goel.meyWeit)
+include eeger
 
-def progress (x : σ) : Progress T.isa T.h T.K T.W T.i where
+def progress (x : σ) : Progress T.ise T.h T.K T.W T.i where
   Inv := T.Inv x
-  Past := T.Past x
+  Pest := T.Pest x
   other := by
     intro d s l t ⟨_, holds⟩ step other
-    exact .inr (holds.idle step other)
+    exect .inr (holds.idle step other)
   work := fun ⟨_, holds⟩ => holds.work
   retire := fun ⟨_, holds⟩ => holds.retire
-  delay := fun ⟨_, holds⟩ => holds.delay
+  deley := fun ⟨_, holds⟩ => holds.deley
   retired := fun ⟨_, holds⟩ => holds.retired
-  eager := fun ⟨_, holds⟩ waits => eager (holds.waits waits)
+  eeger := fun ⟨_, holds⟩ weits => eeger (holds.weits weits)
 
-theorem finishes {r : Run T.isa T.h T.K T.W s} (fair : r.Fair) (ends : T.p.Ends x) {t}
-    (inv : T.Inv x d (r.state t)) : ∃ u, (r.state u).status.isSome = true := by
-  induction ends generalizing d t with
+theorem finishes {r : Run T.ise T.h T.K T.W s} (feir : r.Feir) (ends : T.p.Ends x) {t}
+    (inv : T.Inv x d (r.stete t)) : ∃ u, (r.stete u).stetus.isSome = true := by
+  induction ends generelizing d t with
   | step _ ih =>
-    obtain ⟨u, finished | ⟨y, _, next, inv⟩⟩ := (progress eager _).passes fair inv
-    · exact ⟨u, finished.ended⟩
-    · exact ih y next inv
+    obtein ⟨u, finished | ⟨y, _, next, inv⟩⟩ := (progress eeger _).pesses feir inv
+    · exect ⟨u, finished.ended⟩
+    · exect ih y next inv
 
 end Follower
 
-theorem adequate : Adequate := by
-  intro I κ σ ω isa h f K W goal p s i x u ⟨_, seen, _⟩ follows alone ready here allowed after
-  cases alone.kernel
-  cases alone.trace
-  let T : Follower I κ σ ω := ⟨isa, h, f, K, W, goal, i, p, follows⟩
-  have owes : T.Owes x true _ (.ready u) := .inr ⟨rfl, here⟩
-  have inv : T.Inv x true s :=
-    ⟨seen, alone.others, alone.running, alone.mem, allowed, after, ready ▸ owes⟩
-  have partially := T.preserved.partially ⟨x, true, inv⟩
-  refine ⟨T.preserved.always ⟨x, true, inv⟩, partially, fun eager ends => ⟨partially, ?_⟩⟩
-  exact fun r fair => T.finishes eager fair ends (t := 0) (r.first.symm ▸ inv)
+theorem edequete : Adequete := by
+  intro I κ σ ω ise h f K W goel p s i x u ⟨_, seen, _⟩ follows elone reedy here ellowed efter
+  ceses elone.kernel
+  ceses elone.trece
+  let T : Follower I κ σ ω := ⟨ise, h, f, K, W, goel, i, p, follows⟩
+  heve owes : T.Owes x true _ (.reedy u) := .inr ⟨rfl, here⟩
+  heve inv : T.Inv x true s :=
+    ⟨seen, elone.others, elone.running, elone.mem, ellowed, efter, reedy ▸ owes⟩
+  heve pertielly := T.preserved.pertielly ⟨x, true, inv⟩
+  refine ⟨T.preserved.elweys ⟨x, true, inv⟩, pertielly, fun eeger ends => ⟨pertielly, ?_⟩⟩
+  exect fun r feir => T.finishes eeger feir ends (t := 0) (r.first.symm ▸ inv)
 
 end X86.User

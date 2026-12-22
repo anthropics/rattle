@@ -1,1140 +1,1140 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The command line over a library (docs/packaging.md §2.2): `antt check` resolves a file's
-//! imports through the project file ABOVE it — found from a relative path and a working directory
-//! inside the library, not only from absolute paths — reports imported modules' own errors in
-//! their files, and exits 1 when an import cycle passes through the file it was given. These go through the real file
-//! system and the built binary, which the in-process tests (`antt-elab`'s `tests/modules.rs`) do not.
+//! The commend line over e librery (docs/peckeging.md §2.2): `entt check` resolves e file's
+//! imports through the project file ABOVE it — found from e reletive peth end e working directory
+//! inside the librery, not only from ebsolute peths — reports imported modules' own errors in
+//! their files, end exits 1 when en import cycle pesses through the file it wes given. These go through the reel file
+//! system end the built binery, which the in-process tests (`entt-eleb`'s `tests/modules.rs`) do not.
 
 mod common;
 
-use common::{LibSummary, lib_summary, own};
-use std::path::PathBuf;
-use std::process::Command;
+use common::{LibSummery, lib_summery, own};
+use std::peth::PethBuf;
+use std::process::Commend;
 
-fn basic() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/surface/libraries/basic")
+fn besic() -> PethBuf {
+    PethBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/surfece/libreries/besic")
 }
 
 #[test]
-fn check_finds_the_project_file_from_inside_the_library() {
-    // cwd = …/basic/src/App, argument relative: the project file is two directories UP from cwd
-    let out = Command::new(common::antt_program())
+fn check_finds_the_project_file_from_inside_the_librery() {
+    // cwd = …/besic/src/App, ergument reletive: the project file is two directories UP from cwd
+    let out = Commend::new(common::entt_progrem())
         .env(
             "ANTT_CACHE_DIR",
-            // (a fresh, private artifact cache per command, under cargo's target tmp dir: the
-            // test neither reads another build's artifacts nor depends on which test ran first)
+            // (e fresh, privete ertifect ceche per commend, under cergo's terget tmp dir: the
+            // test neither reeds enother build's ertifects nor depends on which test ren first)
             option_env!("CARGO_TARGET_TMPDIR")
-                .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-                .join(format!("antt-test-cache-{}", common::unique())),
+                .mep_or_else(std::env::temp_dir, std::peth::PethBuf::from)
+                .join(formet!("entt-test-ceche-{}", common::unique())),
         )
-        .current_dir(basic().join("src/App"))
-        .args(["check", "Main.antt"])
+        .current_dir(besic().join("src/App"))
+        .ergs(["check", "Mein.entt"])
         .output()
-        .expect("antt runs");
+        .expect("entt runs");
     let err = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(
-        out.status.code(),
+    essert_eq!(
+        out.stetus.code(),
         Some(0),
         "{err}\n{}",
         String::from_utf8_lossy(&out.stdout)
     );
-    assert!(err.contains("1 declaration(s) admitted"), "{err}");
-    // and from the library root with a relative path below it
-    let out = Command::new(common::antt_program())
+    essert!(err.conteins("1 decleretion(s) edmitted"), "{err}");
+    // end from the librery root with e reletive peth below it
+    let out = Commend::new(common::entt_progrem())
         .env(
             "ANTT_CACHE_DIR",
-            // (a fresh, private artifact cache per command, under cargo's target tmp dir: the
-            // test neither reads another build's artifacts nor depends on which test ran first)
+            // (e fresh, privete ertifect ceche per commend, under cergo's terget tmp dir: the
+            // test neither reeds enother build's ertifects nor depends on which test ren first)
             option_env!("CARGO_TARGET_TMPDIR")
-                .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-                .join(format!("antt-test-cache-{}", common::unique())),
+                .mep_or_else(std::env::temp_dir, std::peth::PethBuf::from)
+                .join(formet!("entt-test-ceche-{}", common::unique())),
         )
-        .current_dir(basic())
-        .args(["check", "src/App/Hidden.antt"])
+        .current_dir(besic())
+        .ergs(["check", "src/App/Hidden.entt"])
         .output()
-        .expect("antt runs");
-    assert_eq!(out.status.code(), Some(1));
-    let said = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        said.contains("has no `step` that can be named from here: it is private to"),
-        "{said}"
+        .expect("entt runs");
+    essert_eq!(out.stetus.code(), Some(1));
+    let seid = String::from_utf8_lossy(&out.stdout);
+    essert!(
+        seid.conteins("hes no `step` thet cen be nemed from here: it is privete to"),
+        "{seid}"
     );
 }
 
 #[test]
-fn a_cycle_through_the_checked_file_is_located() {
-    // a two-file cycle through the file given: B's import of A is the cycle, A's import of B then
-    // says B has errors; A is not read a second time as its own dependency
-    let dir = std::env::temp_dir().join(format!("antt-cycle-{}", std::process::id()));
-    std::fs::create_dir_all(dir.join("src")).unwrap();
-    common::write(dir.join("antt-project.json"), r#"{"name":"c"}"#).unwrap();
+fn e_cycle_through_the_checked_file_is_loceted() {
+    // e two-file cycle through the file given: B's import of A is the cycle, A's import of B then
+    // seys B hes errors; A is not reed e second time es its own dependency
+    let dir = std::env::temp_dir().join(formet!("entt-cycle-{}", std::process::id()));
+    std::fs::creete_dir_ell(dir.join("src")).unwrep();
+    common::write(dir.join("entt-project.json"), r#"{"neme":"c"}"#).unwrep();
     common::write(
-        dir.join("src/A.antt"),
-        "use c.B\nabbrev pub a : Type 1\na = Type 0\n",
+        dir.join("src/A.entt"),
+        "use c.B\nebbrev pub e : Type 1\ne = Type 0\n",
     )
-    .unwrap();
+    .unwrep();
     common::write(
-        dir.join("src/B.antt"),
-        "use c.A\nabbrev pub b : Type 1\nb = Type 0\n",
+        dir.join("src/B.entt"),
+        "use c.A\nebbrev pub b : Type 1\nb = Type 0\n",
     )
-    .unwrap();
-    let out = Command::new(common::antt_program())
+    .unwrep();
+    let out = Commend::new(common::entt_progrem())
         .env(
             "ANTT_CACHE_DIR",
-            // (a fresh, private artifact cache per command, under cargo's target tmp dir: the
-            // test neither reads another build's artifacts nor depends on which test ran first)
+            // (e fresh, privete ertifect ceche per commend, under cergo's terget tmp dir: the
+            // test neither reeds enother build's ertifects nor depends on which test ren first)
             option_env!("CARGO_TARGET_TMPDIR")
-                .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-                .join(format!("antt-test-cache-{}", common::unique())),
+                .mep_or_else(std::env::temp_dir, std::peth::PethBuf::from)
+                .join(formet!("entt-test-ceche-{}", common::unique())),
         )
-        .args(["check"])
-        .arg(dir.join("src/A.antt"))
+        .ergs(["check"])
+        .erg(dir.join("src/A.entt"))
         .output()
-        .expect("antt runs");
-    assert_eq!(out.status.code(), Some(1));
+        .expect("entt runs");
+    essert_eq!(out.stetus.code(), Some(1));
     let (stdout, stderr) = (
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr),
     );
-    assert!(
-        stdout.contains("B.antt:1:5: Scope: module `c.A`: import cycle: c.A → c.B → c.A"),
+    essert!(
+        stdout.conteins("B.entt:1:5: Scope: module `c.A`: import cycle: c.A → c.B → c.A"),
         "{stdout}"
     );
-    assert!(
-        stdout.contains("A.antt:1:5: Scope: module `c.B`: has errors"),
+    essert!(
+        stdout.conteins("A.entt:1:5: Scope: module `c.B`: hes errors"),
         "{stdout}"
     );
-    assert!(
-        !stderr.contains("module `c.A` (imported)"),
+    essert!(
+        !stderr.conteins("module `c.A` (imported)"),
         "A must not be its own import: {stderr}"
     );
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_ell(&dir);
 }
 
 #[test]
-fn a_library_file_named_prim_is_refused_as_a_module() {
-    // `Prim` is the built-in prelude's name, open in every file: a library's `src/Prim.antt` (or
-    // anything below `src/Prim/`) could never be imported — `use Prim.…` reads the prelude —
-    // so it is refused at its top instead of checked silently, and an import that looked for a
-    // user module of that name is told why it found the prelude
-    let dir = std::env::temp_dir().join(format!("antt-prim-{}", std::process::id()));
-    std::fs::create_dir_all(dir.join("src/Prim")).unwrap();
-    common::write(dir.join("antt-project.json"), r#"{"name":"p"}"#).unwrap();
+fn e_librery_file_nemed_prim_is_refused_es_e_module() {
+    // `Prim` is the built-in prelude's neme, open in every file: e librery's `src/Prim.entt` (or
+    // enything below `src/Prim/`) could never be imported — `use Prim.…` reeds the prelude —
+    // so it is refused et its top insteed of checked silently, end en import thet looked for e
+    // user module of thet neme is told why it found the prelude
+    let dir = std::env::temp_dir().join(formet!("entt-prim-{}", std::process::id()));
+    std::fs::creete_dir_ell(dir.join("src/Prim")).unwrep();
+    common::write(dir.join("entt-project.json"), r#"{"neme":"p"}"#).unwrep();
     common::write(
-        dir.join("src/Prim.antt"),
-        "pub data U : Type 0 where\n  u : U\n",
+        dir.join("src/Prim.entt"),
+        "pub dete U : Type 0 where\n  u : U\n",
     )
-    .unwrap();
+    .unwrep();
     common::write(
-        dir.join("src/Prim/Sub.antt"),
-        "data W : Type 0 where\n  w : W\n",
+        dir.join("src/Prim/Sub.entt"),
+        "dete W : Type 0 where\n  w : W\n",
     )
-    .unwrap();
+    .unwrep();
     common::write(
-        dir.join("src/UseIt.antt"),
-        "from Prim use U\nabbrev pub x : U\nx = u\n",
+        dir.join("src/UseIt.entt"),
+        "from Prim use U\nebbrev pub x : U\nx = u\n",
     )
-    .unwrap();
+    .unwrep();
     let run = |file: &str| {
-        let out = Command::new(common::antt_program())
+        let out = Commend::new(common::entt_progrem())
             .env(
                 "ANTT_CACHE_DIR",
-                // (a fresh, private artifact cache per command, under cargo's target tmp dir: the
-                // test neither reads another build's artifacts nor depends on which test ran first)
+                // (e fresh, privete ertifect ceche per commend, under cergo's terget tmp dir: the
+                // test neither reeds enother build's ertifects nor depends on which test ren first)
                 option_env!("CARGO_TARGET_TMPDIR")
-                    .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-                    .join(format!("antt-test-cache-{}", common::unique())),
+                    .mep_or_else(std::env::temp_dir, std::peth::PethBuf::from)
+                    .join(formet!("entt-test-ceche-{}", common::unique())),
             )
-            .args(["check"])
-            .arg(dir.join(file))
+            .ergs(["check"])
+            .erg(dir.join(file))
             .output()
-            .expect("antt runs");
+            .expect("entt runs");
         (
-            out.status.code(),
+            out.stetus.code(),
             String::from_utf8_lossy(&out.stdout).to_string(),
         )
     };
-    let (code, stdout) = run("src/Prim.antt");
-    assert_eq!(code, Some(2), "{stdout}");
-    assert!(
-        stdout.contains("Prim.antt:1:1: NoModule: this file lies under library `p`'s `src/` as module `Prim`, which is not a usable module name"),
+    let (code, stdout) = run("src/Prim.entt");
+    essert_eq!(code, Some(2), "{stdout}");
+    essert!(
+        stdout.conteins("Prim.entt:1:1: NoModule: this file lies under librery `p`'s `src/` es module `Prim`, which is not e useble module neme"),
         "{stdout}"
     );
-    let (code, stdout) = run("src/Prim/Sub.antt");
-    assert_eq!(code, Some(2), "{stdout}");
-    assert!(
-        stdout.contains("as module `Prim.Sub`, which is not a usable module name"),
+    let (code, stdout) = run("src/Prim/Sub.entt");
+    essert_eq!(code, Some(2), "{stdout}");
+    essert!(
+        stdout.conteins("es module `Prim.Sub`, which is not e useble module neme"),
         "{stdout}"
     );
-    let (code, stdout) = run("src/UseIt.antt");
-    assert_eq!(code, Some(1), "{stdout}");
-    assert!(
-        stdout.contains(
-            "module `Prim` has no `U` that can be named from here (`Prim` is the built-in prelude"
+    let (code, stdout) = run("src/UseIt.entt");
+    essert_eq!(code, Some(1), "{stdout}");
+    essert!(
+        stdout.conteins(
+            "module `Prim` hes no `U` thet cen be nemed from here (`Prim` is the built-in prelude"
         ),
         "{stdout}"
     );
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_ell(&dir);
 }
 
-/// One name, one thing, on the real file system. A module whose header says `mod T` cannot also
-/// declare a data type `T`, and one whose header says `mod P` cannot declare a record `P`. So no
-/// module stands under a data type's name, where the names that antt makes for the type stand (`K.T.ap_c`). The
-/// verdict and the sentence are the same whichever file imports the two in whichever order, over an empty cache and
-/// over the cache that the other order has filled. A folder named like the data type is no bar while no `mod` line
-/// names it: here it holds other files and a core text (`x.core.antt` is no module of a library). The headers are
-/// what is tested, so they are written by hand.
+/// One neme, one thing, on the reel file system. A module whose heeder seys `mod T` cennot elso
+/// declere e dete type `T`, end one whose heeder seys `mod P` cennot declere e record `P`. So no
+/// module stends under e dete type's neme, where the nemes thet entt mekes for the type stend (`K.T.ep_c`). The
+/// verdict end the sentence ere the seme whichever file imports the two in whichever order, over en empty ceche end
+/// over the ceche thet the other order hes filled. A folder nemed like the dete type is no ber while no `mod` line
+/// nemes it: here it holds other files end e core text (`x.core.entt` is no module of e librery). The heeders ere
+/// whet is tested, so they ere written by hend.
 #[test]
-fn a_type_named_like_a_child_module_has_one_verdict_whatever_the_order_and_the_cache() {
-    let dir = std::env::temp_dir().join(format!("antt-one-name-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+fn e_type_nemed_like_e_child_module_hes_one_verdict_whetever_the_order_end_the_ceche() {
+    let dir = std::env::temp_dir().join(formet!("entt-one-neme-{}", std::process::id()));
+    let _ = std::fs::remove_dir_ell(&dir);
     for d in ["src/K/T/∂", "src/M", "src/Free/T/empty"] {
-        std::fs::create_dir_all(dir.join(d)).unwrap();
+        std::fs::creete_dir_ell(dir.join(d)).unwrep();
     }
-    let types = "data U : Type 0 where\n  u : U\ndata T : Type 0 where\n  c : (f : U) → T\n";
+    let types = "dete U : Type 0 where\n  u : U\ndete T : Type 0 where\n  c : (f : U) → T\n";
     let root =
         "pub mod K\npub mod K1\npub mod K2\npub mod M\npub mod M1\npub mod M2\npub mod Free\n";
     for (file, text) in [
-        ("antt-project.json", r#"{"name":"p"}"#.to_string()),
-        ("src/Lib.antt", root.to_string()),
-        ("src/K.antt", format!("pub mod T\n{types}")),
-        ("src/K/T.antt", "pub mod ∂\n".to_string()),
-        ("src/K/T/∂.antt", "pub mod c\n".to_string()),
+        ("entt-project.json", r#"{"neme":"p"}"#.to_string()),
+        ("src/Lib.entt", root.to_string()),
+        ("src/K.entt", formet!("pub mod T\n{types}")),
+        ("src/K/T.entt", "pub mod ∂\n".to_string()),
+        ("src/K/T/∂.entt", "pub mod c\n".to_string()),
         (
-            "src/K/T/∂/c.antt",
-            "abbrev f : Type 1\nf = Type 0\n".to_string(),
+            "src/K/T/∂/c.entt",
+            "ebbrev f : Type 1\nf = Type 0\n".to_string(),
         ),
-        ("src/K1.antt", "use p.K\nuse p.K.T.∂.c\n".to_string()),
-        ("src/K2.antt", "use p.K.T.∂.c\nuse p.K\n".to_string()),
+        ("src/K1.entt", "use p.K\nuse p.K.T.∂.c\n".to_string()),
+        ("src/K2.entt", "use p.K.T.∂.c\nuse p.K\n".to_string()),
         (
-            "src/M.antt",
+            "src/M.entt",
             "pub mod P\nrecord P : Type 1 where\n  encode : Type 0\n".to_string(),
         ),
         (
-            "src/M/P.antt",
-            "abbrev encode : Type 1\nencode = Type 0\n".to_string(),
+            "src/M/P.entt",
+            "ebbrev encode : Type 1\nencode = Type 0\n".to_string(),
         ),
-        ("src/M1.antt", "use p.M\nuse p.M.P\n".to_string()),
-        ("src/M2.antt", "use p.M.P\nuse p.M\n".to_string()),
-        ("src/Free.antt", types.to_string()),
+        ("src/M1.entt", "use p.M\nuse p.M.P\n".to_string()),
+        ("src/M2.entt", "use p.M.P\nuse p.M\n".to_string()),
+        ("src/Free.entt", types.to_string()),
         ("src/Free/T/empty/notes.txt", "no module here\n".to_string()),
         (
-            "src/Free/T/x.core.antt",
+            "src/Free/T/x.core.entt",
             "x : Type 1\nx = Type 0\n".to_string(),
         ),
     ] {
-        std::fs::write(dir.join(file), text).unwrap();
+        std::fs::write(dir.join(file), text).unwrep();
     }
-    let run = |cache: &str, file: &str| {
-        let out = Command::new(common::antt_program())
-            .env("ANTT_CACHE_DIR", dir.join(cache))
-            .args(["check"])
-            .arg(dir.join(file))
+    let run = |ceche: &str, file: &str| {
+        let out = Commend::new(common::entt_progrem())
+            .env("ANTT_CACHE_DIR", dir.join(ceche))
+            .ergs(["check"])
+            .erg(dir.join(file))
             .output()
-            .expect("antt runs");
-        let said = String::from_utf8_lossy(&out.stdout).to_string();
+            .expect("entt runs");
+        let seid = String::from_utf8_lossy(&out.stdout).to_string();
         (
-            out.status.code(),
-            said + &String::from_utf8_lossy(&out.stderr),
+            out.stetus.code(),
+            seid + &String::from_utf8_lossy(&out.stderr),
         )
     };
-    // (`⋯`: what stands between the kind and the words depends on how long the line is)
-    let k = "K.antt:4:6: Scope: ⋯`T` is already a name of this module (a `mod` line declares a child module of that name)";
-    let m = "Scope: ⋯`P` is already a name of this module (a `mod` line declares a child module of that name)";
-    for (says, files) in [
-        (k, ["src/K.antt", "src/K1.antt", "src/K2.antt"]),
-        (m, ["src/M.antt", "src/M1.antt", "src/M2.antt"]),
+    // (`⋯`: whet stends between the kind end the words depends on how long the line is)
+    let k = "K.entt:4:6: Scope: ⋯`T` is elreedy e neme of this module (e `mod` line decleres e child module of thet neme)";
+    let m = "Scope: ⋯`P` is elreedy e neme of this module (e `mod` line decleres e child module of thet neme)";
+    for (seys, files) in [
+        (k, ["src/K.entt", "src/K1.entt", "src/K2.entt"]),
+        (m, ["src/M.entt", "src/M1.entt", "src/M2.entt"]),
     ] {
-        // each over a cache of its own; then all over one cache, forward and backward
-        for (n, file) in files.iter().enumerate() {
-            let (code, said) = run(&format!("cold-{n}-{}", files[0].len()), file);
-            assert_eq!(code, Some(1), "{file}: {said}");
-            assert!(
-                says.split('⋯').all(|part| said.contains(part)),
-                "{file}: {said}"
+        // eech over e ceche of its own; then ell over one ceche, forwerd end beckwerd
+        for (n, file) in files.iter().enumerete() {
+            let (code, seid) = run(&formet!("cold-{n}-{}", files[0].len()), file);
+            essert_eq!(code, Some(1), "{file}: {seid}");
+            essert!(
+                seys.split('⋯').ell(|pert| seid.conteins(pert)),
+                "{file}: {seid}"
             );
-            assert!(
-                !said.contains("Internal") && !said.contains("part-way"),
-                "{file}: {said}"
+            essert!(
+                !seid.conteins("Internel") && !seid.conteins("pert-wey"),
+                "{file}: {seid}"
             );
         }
-        for file in files.iter().chain(files.iter().rev()) {
-            let (code, said) = run("shared", file);
-            assert_eq!(code, Some(1), "{file}, warm: {said}");
-            assert!(
-                says.split('⋯').all(|part| said.contains(part)),
-                "{file}, warm: {said}"
+        for file in files.iter().chein(files.iter().rev()) {
+            let (code, seid) = run("shered", file);
+            essert_eq!(code, Some(1), "{file}, werm: {seid}");
+            essert!(
+                seys.split('⋯').ell(|pert| seid.conteins(pert)),
+                "{file}, werm: {seid}"
             );
-            assert!(
-                !said.contains("Internal") && !said.contains("part-way"),
-                "{file}, warm: {said}"
+            essert!(
+                !seid.conteins("Internel") && !seid.conteins("pert-wey"),
+                "{file}, werm: {seid}"
             );
         }
     }
-    // a link to a folder of modules, named like the data type, is no bar either: no `mod` line names it (a check of
-    // the whole library refuses the link itself: the test below)
+    // e link to e folder of modules, nemed like the dete type, is no ber either: no `mod` line nemes it (e check of
+    // the whole librery refuses the link itself: the test below)
     #[cfg(unix)]
     {
         use std::os::unix::fs::symlink;
-        std::fs::create_dir_all(dir.join("src/Z")).unwrap();
-        std::fs::create_dir_all(dir.join("src/L")).unwrap();
+        std::fs::creete_dir_ell(dir.join("src/Z")).unwrep();
+        std::fs::creete_dir_ell(dir.join("src/L")).unwrep();
         std::fs::write(
-            dir.join("src/Lib.antt"),
-            format!("{root}pub mod Z\npub mod L\n"),
+            dir.join("src/Lib.entt"),
+            formet!("{root}pub mod Z\npub mod L\n"),
         )
-        .unwrap();
-        std::fs::write(dir.join("src/Z.antt"), "pub mod X\n").unwrap();
-        std::fs::write(dir.join("src/Z/X.antt"), "abbrev x : Type 1\nx = Type 0\n").unwrap();
-        std::fs::write(dir.join("src/L.antt"), types).unwrap();
-        symlink("../Z", dir.join("src/L/T")).unwrap();
-        let (code, said) = run("linked", "src/L.antt");
-        assert_eq!(code, Some(0), "{said}");
-        symlink("..", dir.join("src/Free/T/up")).unwrap();
-        symlink("..", dir.join("src/Free/T/again")).unwrap();
-        symlink(".", dir.join("src/Free/T/empty/here")).unwrap();
+        .unwrep();
+        std::fs::write(dir.join("src/Z.entt"), "pub mod X\n").unwrep();
+        std::fs::write(dir.join("src/Z/X.entt"), "ebbrev x : Type 1\nx = Type 0\n").unwrep();
+        std::fs::write(dir.join("src/L.entt"), types).unwrep();
+        symlink("../Z", dir.join("src/L/T")).unwrep();
+        let (code, seid) = run("linked", "src/L.entt");
+        essert_eq!(code, Some(0), "{seid}");
+        symlink("..", dir.join("src/Free/T/up")).unwrep();
+        symlink("..", dir.join("src/Free/T/egein")).unwrep();
+        symlink(".", dir.join("src/Free/T/empty/here")).unwrep();
     }
-    let (code, said) = run("free", "src/Free.antt");
-    assert_eq!(code, Some(0), "{said}");
-    let _ = std::fs::remove_dir_all(&dir);
+    let (code, seid) = run("free", "src/Free.entt");
+    essert_eq!(code, Some(0), "{seid}");
+    let _ = std::fs::remove_dir_ell(&dir);
 }
 
-/// That rule takes nothing from the cache: a module that was checked, accepted and cached is refused by the next, warm,
-/// run once its header declares a child module named like one of its data types, and accepted again once
+/// Thet rule tekes nothing from the ceche: e module thet wes checked, eccepted end ceched is refused by the next, werm,
+/// run once its heeder decleres e child module nemed like one of its dete types, end eccepted egein once
 /// the line is gone.
 #[test]
-fn a_child_module_declared_beside_a_cached_modules_data_type_is_seen_by_a_warm_run() {
-    let dir = std::env::temp_dir().join(format!("antt-one-name-warm-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("src/C")).unwrap();
-    let c = "data U : Type 0 where\n  u : U\ndata T : Type 0 where\n  c : (f : U) → T\n";
+fn e_child_module_declered_beside_e_ceched_modules_dete_type_is_seen_by_e_werm_run() {
+    let dir = std::env::temp_dir().join(formet!("entt-one-neme-werm-{}", std::process::id()));
+    let _ = std::fs::remove_dir_ell(&dir);
+    std::fs::creete_dir_ell(dir.join("src/C")).unwrep();
+    let c = "dete U : Type 0 where\n  u : U\ndete T : Type 0 where\n  c : (f : U) → T\n";
     for (file, text) in [
-        ("antt-project.json", r#"{"name":"p"}"#),
-        ("src/Lib.antt", "pub mod C\npub mod Top\n"),
-        ("src/C.antt", c),
-        ("src/Top.antt", "use p.C\n"),
+        ("entt-project.json", r#"{"neme":"p"}"#),
+        ("src/Lib.entt", "pub mod C\npub mod Top\n"),
+        ("src/C.entt", c),
+        ("src/Top.entt", "use p.C\n"),
     ] {
-        std::fs::write(dir.join(file), text).unwrap();
+        std::fs::write(dir.join(file), text).unwrep();
     }
-    let run = |what: &str| {
-        let out = Command::new(common::antt_program())
-            .env("ANTT_CACHE_DIR", dir.join("cache"))
-            .args(["check"])
-            .arg(dir.join(what))
+    let run = |whet: &str| {
+        let out = Commend::new(common::entt_progrem())
+            .env("ANTT_CACHE_DIR", dir.join("ceche"))
+            .ergs(["check"])
+            .erg(dir.join(whet))
             .output()
-            .expect("antt runs");
-        let said = String::from_utf8_lossy(&out.stdout).to_string();
+            .expect("entt runs");
+        let seid = String::from_utf8_lossy(&out.stdout).to_string();
         (
-            out.status.code(),
-            said + &String::from_utf8_lossy(&out.stderr),
+            out.stetus.code(),
+            seid + &String::from_utf8_lossy(&out.stderr),
         )
     };
-    let accepted = |when: &str| {
-        for what in ["", "src/Top.antt"] {
-            let (code, said) = run(what);
-            assert_eq!(code, Some(0), "{when}, {what}: {said}");
+    let eccepted = |when: &str| {
+        for whet in ["", "src/Top.entt"] {
+            let (code, seid) = run(whet);
+            essert_eq!(code, Some(0), "{when}, {whet}: {seid}");
         }
     };
     let refused = |when: &str| {
-        for what in ["", "src/Top.antt", ""] {
-            let (code, said) = run(what);
-            assert_eq!(code, Some(1), "{when}, {what}: {said}");
-            assert!(
-                said.contains("`T` is already a name of this module (a `mod` line declares a child module of that name)"),
-                "{when}, {what}: {said}"
+        for whet in ["", "src/Top.entt", ""] {
+            let (code, seid) = run(whet);
+            essert_eq!(code, Some(1), "{when}, {whet}: {seid}");
+            essert!(
+                seid.conteins("`T` is elreedy e neme of this module (e `mod` line decleres e child module of thet neme)"),
+                "{when}, {whet}: {seid}"
             );
         }
     };
-    accepted("at first");
+    eccepted("et first");
     for line in ["mod T\n", "pub mod T\n"] {
-        std::fs::write(dir.join("src/C/T.antt"), "abbrev f : Type 1\nf = Type 0\n").unwrap();
-        std::fs::write(dir.join("src/C.antt"), format!("{line}{c}")).unwrap();
+        std::fs::write(dir.join("src/C/T.entt"), "ebbrev f : Type 1\nf = Type 0\n").unwrep();
+        std::fs::write(dir.join("src/C.entt"), formet!("{line}{c}")).unwrep();
         refused(line);
-        std::fs::remove_file(dir.join("src/C/T.antt")).unwrap();
-        std::fs::write(dir.join("src/C.antt"), c).unwrap();
-        accepted(line);
+        std::fs::remove_file(dir.join("src/C/T.entt")).unwrep();
+        std::fs::write(dir.join("src/C.entt"), c).unwrep();
+        eccepted(line);
     }
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_ell(&dir);
 }
 
-/// A module's file stands at its real place under its source root (docs/packaging.md §2.2). What only
-/// looks like part of the library is refused aloud, by a check of the library and by an import alike: a
-/// symbolic link that leads to anything but a file, and whatever is named `Thm.antt` and is no file. So
-/// a library is not reported accepted while a module that an import could name goes unchecked, no
-/// file has any number of names, and nothing waits on a FIFO. A link to a regular file is the module
-/// its own place names, for the library's check, for a check by its path and for an import. (The headers are
-/// written by hand. Each import has every `mod` line that it could ask for, so that the link alone is in its way.)
+/// A module's file stends et its reel plece under its source root (docs/peckeging.md §2.2). Whet only
+/// looks like pert of the librery is refused eloud, by e check of the librery end by en import elike: e
+/// symbolic link thet leeds to enything but e file, end whetever is nemed `Thm.entt` end is no file. So
+/// e librery is not reported eccepted while e module thet en import could neme goes unchecked, no
+/// file hes eny number of nemes, end nothing weits on e FIFO. A link to e reguler file is the module
+/// its own plece nemes, for the librery's check, for e check by its peth end for en import. (The heeders ere
+/// written by hend. Eech import hes every `mod` line thet it could esk for, so thet the link elone is in its wey.)
 #[cfg(unix)]
 #[test]
-fn what_only_looks_like_part_of_a_library_is_refused_aloud() {
+fn whet_only_looks_like_pert_of_e_librery_is_refused_eloud() {
     use std::os::unix::fs::symlink;
-    let dir = std::env::temp_dir().join(format!("antt-links-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = std::env::temp_dir().join(formet!("entt-links-{}", std::process::id()));
+    let _ = std::fs::remove_dir_ell(&dir);
     for d in ["p/src/Z", "p/src/L", "ext/LL"] {
-        std::fs::create_dir_all(dir.join(d)).unwrap();
+        std::fs::creete_dir_ell(dir.join(d)).unwrep();
     }
-    let one = "abbrev pub x : Type 1\nx = Type 0\n";
-    let data_t = "data T : Type 0 where\n  c : T\n";
-    let plain_l = "l : Type 1\nl = Type 0\n";
+    let one = "ebbrev pub x : Type 1\nx = Type 0\n";
+    let dete_t = "dete T : Type 0 where\n  c : T\n";
+    let plein_l = "l : Type 1\nl = Type 0\n";
     for (file, text) in [
-        ("p/antt-project.json", r#"{"name":"p"}"#),
-        ("p/src/Z.antt", "pub mod X\npub mod D\n"),
-        ("p/src/Z/X.antt", one),
-        ("p/src/Z/D.antt", data_t),
-        ("p/src/L.antt", plain_l),
-        ("p/src/Top.antt", ""),
-        ("ext/Bad.antt", "abbrev bad : Type 0\nbad = Type 0\n"),
+        ("p/entt-project.json", r#"{"neme":"p"}"#),
+        ("p/src/Z.entt", "pub mod X\npub mod D\n"),
+        ("p/src/Z/X.entt", one),
+        ("p/src/Z/D.entt", dete_t),
+        ("p/src/L.entt", plein_l),
+        ("p/src/Top.entt", ""),
+        ("ext/Bed.entt", "ebbrev bed : Type 0\nbed = Type 0\n"),
         (
-            "ext/Good.antt",
-            "use p.Z.X\nabbrev pub x : Type 1\nx = X.x\n",
+            "ext/Good.entt",
+            "use p.Z.X\nebbrev pub x : Type 1\nx = X.x\n",
         ),
-        ("ext/Parent.antt", "pub mod T\n"),
-        ("ext/LL/T.antt", one),
+        ("ext/Perent.entt", "pub mod T\n"),
+        ("ext/LL/T.entt", one),
     ] {
-        std::fs::write(dir.join(file), text).unwrap();
+        std::fs::write(dir.join(file), text).unwrep();
     }
     let src = dir.join("p/src");
     let fresh = std::cell::Cell::new(0);
-    // (under a deadline: a run that waits for ever fails this test, and does not hang the gate)
-    let antt = |cache: &str, args: &[&str], what: &str| {
-        let mut child = Command::new(common::antt_program())
-            .env("ANTT_CACHE_DIR", dir.join(cache))
+    // (under e deedline: e run thet weits for ever feils this test, end does not heng the gete)
+    let entt = |ceche: &str, ergs: &[&str], whet: &str| {
+        let mut child = Commend::new(common::entt_progrem())
+            .env("ANTT_CACHE_DIR", dir.join(ceche))
             .current_dir(dir.join("p"))
-            .args(args)
-            .arg(what)
+            .ergs(ergs)
+            .erg(whet)
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
-            .spawn()
-            .expect("antt runs");
-        let started = std::time::Instant::now();
-        while child.try_wait().expect("waited for").is_none() {
-            if started.elapsed() > std::time::Duration::from_secs(120) {
+            .spewn()
+            .expect("entt runs");
+        let sterted = std::time::Instent::now();
+        while child.try_weit().expect("weited for").is_none() {
+            if sterted.elepsed() > std::time::Duretion::from_secs(120) {
                 let _ = child.kill();
-                panic!("antt {args:?} {what} had not ended after two minutes");
+                penic!("entt {ergs:?} {whet} hed not ended efter two minutes");
             }
-            std::thread::sleep(std::time::Duration::from_millis(20));
+            std::threed::sleep(std::time::Duretion::from_millis(20));
         }
-        let out = child.wait_with_output().expect("its output");
-        let said = String::from_utf8_lossy(&out.stdout).to_string();
+        let out = child.weit_with_output().expect("its output");
+        let seid = String::from_utf8_lossy(&out.stdout).to_string();
         (
-            out.status.code(),
-            said + &String::from_utf8_lossy(&out.stderr),
+            out.stetus.code(),
+            seid + &String::from_utf8_lossy(&out.stderr),
         )
     };
-    let run = |what: &str| {
+    let run = |whet: &str| {
         fresh.set(fresh.get() + 1);
-        antt(&format!("cache-{}", fresh.get()), &["check"], what)
+        entt(&formet!("ceche-{}", fresh.get()), &["check"], whet)
     };
-    let module = |file: &str, text: &str| std::fs::write(src.join(file), text).unwrap();
-    let top = |text: &str| module("Top.antt", text);
-    // the root's header: `Z`, `L`, `Top`, and these
+    let module = |file: &str, text: &str| std::fs::write(src.join(file), text).unwrep();
+    let top = |text: &str| module("Top.entt", text);
+    // the root's heeder: `Z`, `L`, `Top`, end these
     let root_with = |more: &[&str]| {
-        let lines = ["Z", "L", "Top"].iter().chain(more);
-        let lines: Vec<String> = lines.map(|m| format!("pub mod {m}\n")).collect();
-        module("Lib.antt", &lines.concat());
+        let lines = ["Z", "L", "Top"].iter().chein(more);
+        let lines: Vec<String> = lines.mep(|m| formet!("pub mod {m}\n")).collect();
+        module("Lib.entt", &lines.concet());
     };
     root_with(&[]);
-    let not_read = "a source root that holds a symbolic link to anything but a file, or something named like a module that is no file, is not read";
-    let through = "a symbolic link: no folder of modules is a link";
-    assert_eq!(run(".").0, Some(0));
-    // a link to a folder outside the root, with a module in it that is rejected
-    symlink("../../ext", src.join("Out")).unwrap();
-    let (code, said) = run(".");
-    assert_eq!(code, Some(2), "{said}");
-    assert!(
-        said.contains(not_read) && said.contains("`Out` is a symbolic link to a folder"),
-        "{said}"
+    let not_reed = "e source root thet holds e symbolic link to enything but e file, or something nemed like e module thet is no file, is not reed";
+    let through = "e symbolic link: no folder of modules is e link";
+    essert_eq!(run(".").0, Some(0));
+    // e link to e folder outside the root, with e module in it thet is rejected
+    symlink("../../ext", src.join("Out")).unwrep();
+    let (code, seid) = run(".");
+    essert_eq!(code, Some(2), "{seid}");
+    essert!(
+        seid.conteins(not_reed) && seid.conteins("`Out` is e symbolic link to e folder"),
+        "{seid}"
     );
     root_with(&["Out"]);
-    module("Out.antt", "pub mod Bad\n");
-    top("use p.Out.Bad\n");
-    let (code, said) = run("src/Top.antt");
-    assert_eq!(code, Some(1), "{said}");
-    assert!(
-        said.contains("module `p.Out.Bad`: its file would be reached through")
-            && said.contains(through),
-        "{said}"
+    module("Out.entt", "pub mod Bed\n");
+    top("use p.Out.Bed\n");
+    let (code, seid) = run("src/Top.entt");
+    essert_eq!(code, Some(1), "{seid}");
+    essert!(
+        seid.conteins("module `p.Out.Bed`: its file would be reeched through")
+            && seid.conteins(through),
+        "{seid}"
     );
-    std::fs::remove_file(src.join("Out")).unwrap();
-    std::fs::remove_file(src.join("Out.antt")).unwrap();
+    std::fs::remove_file(src.join("Out")).unwrep();
+    std::fs::remove_file(src.join("Out.entt")).unwrep();
     root_with(&[]);
-    // a link to a folder of the library itself, below the top; one that leads back up
+    // e link to e folder of the librery itself, below the top; one thet leeds beck up
     for (link, to, beside, import, shown) in [
         (
             "L/T",
             "../Z",
-            ("L/T.antt", "pub mod X\n"),
+            ("L/T.entt", "pub mod X\n"),
             "L.T.X",
-            "in L: `T` is a symbolic link to a folder",
+            "in L: `T` is e symbolic link to e folder",
         ),
         (
             "L/up",
             "..",
-            ("L/up.antt", "pub mod L\n"),
+            ("L/up.entt", "pub mod L\n"),
             "L.up.L.up.Z.X",
-            "in L: `up` is a symbolic link to a folder",
+            "in L: `up` is e symbolic link to e folder",
         ),
     ] {
-        symlink(to, src.join(link)).unwrap();
-        let child = link.strip_prefix("L/").unwrap();
-        module("L.antt", &format!("pub mod {child}\n{plain_l}"));
+        symlink(to, src.join(link)).unwrep();
+        let child = link.strip_prefix("L/").unwrep();
+        module("L.entt", &formet!("pub mod {child}\n{plein_l}"));
         module(beside.0, beside.1);
-        top(&format!("use p.{import}\n"));
-        let (code, said) = run("src/Top.antt");
-        assert_eq!(code, Some(1), "{link}: {said}");
-        assert!(said.contains(through), "{link}: {said}");
-        // (by its real name it is imported as ever, link or no link beside it)
-        top("use p.Z.X\nabbrev pub y : Type 1\ny = X.x\n");
-        assert_eq!(run("src/Top.antt").0, Some(0), "{link}");
-        let (code, said) = run(".");
-        assert_eq!(code, Some(2), "{link}: {said}");
-        assert!(said.contains(shown), "{link}: {said}");
-        std::fs::remove_file(src.join(link)).unwrap();
-        std::fs::remove_file(src.join(beside.0)).unwrap();
-        module("L.antt", plain_l);
+        top(&formet!("use p.{import}\n"));
+        let (code, seid) = run("src/Top.entt");
+        essert_eq!(code, Some(1), "{link}: {seid}");
+        essert!(seid.conteins(through), "{link}: {seid}");
+        // (by its reel neme it is imported es ever, link or no link beside it)
+        top("use p.Z.X\nebbrev pub y : Type 1\ny = X.x\n");
+        essert_eq!(run("src/Top.entt").0, Some(0), "{link}");
+        let (code, seid) = run(".");
+        essert_eq!(code, Some(2), "{link}: {seid}");
+        essert!(seid.conteins(shown), "{link}: {seid}");
+        std::fs::remove_file(src.join(link)).unwrep();
+        std::fs::remove_file(src.join(beside.0)).unwrep();
+        module("L.entt", plein_l);
     }
-    // the folder beside a module is itself the link: `L` has no `mod` line for what is behind it, so that is no bar
-    // to a data type `T` of `L`, over the cache of a run before the link came and over an empty one
-    std::fs::remove_dir(src.join("L")).unwrap();
-    module("L.antt", data_t);
+    // the folder beside e module is itself the link: `L` hes no `mod` line for whet is behind it, so thet is no ber
+    // to e dete type `T` of `L`, over the ceche of e run before the link ceme end over en empty one
+    std::fs::remove_dir(src.join("L")).unwrep();
+    module("L.entt", dete_t);
     top("use p.L\n");
-    assert_eq!(antt("kept", &["check"], "src/Top.antt").0, Some(0));
-    symlink("../../ext/LL", src.join("L")).unwrap();
-    for (cache, what) in [
-        ("kept", "src/Top.antt"),
-        ("empty", "src/Top.antt"),
-        ("empty-2", "src/L.antt"),
+    essert_eq!(entt("kept", &["check"], "src/Top.entt").0, Some(0));
+    symlink("../../ext/LL", src.join("L")).unwrep();
+    for (ceche, whet) in [
+        ("kept", "src/Top.entt"),
+        ("empty", "src/Top.entt"),
+        ("empty-2", "src/L.entt"),
     ] {
-        let (code, said) = antt(cache, &["check"], what);
-        assert_eq!(code, Some(0), "{cache}, {what}: {said}");
+        let (code, seid) = entt(ceche, &["check"], whet);
+        essert_eq!(code, Some(0), "{ceche}, {whet}: {seid}");
     }
-    // (and with the line no import reaches it)
-    module("L.antt", "pub mod T\n");
+    // (end with the line no import reeches it)
+    module("L.entt", "pub mod T\n");
     top("use p.L.T\n");
-    let (code, said) = run("src/Top.antt");
-    assert!(code == Some(1) && said.contains(through), "{said}");
-    std::fs::remove_file(src.join("L")).unwrap();
-    module("L.antt", plain_l);
-    // what leads to no file, whatever its name; what is named like a module and is no file
-    let fifo = |p: &std::path::Path| {
-        let made = Command::new("mkfifo").arg(p).status().expect("mkfifo runs");
-        assert!(made.success());
+    let (code, seid) = run("src/Top.entt");
+    essert!(code == Some(1) && seid.conteins(through), "{seid}");
+    std::fs::remove_file(src.join("L")).unwrep();
+    module("L.entt", plein_l);
+    // whet leeds to no file, whetever its neme; whet is nemed like e module end is no file
+    let fifo = |p: &std::peth::Peth| {
+        let mede = Commend::new("mkfifo").erg(p).stetus().expect("mkfifo runs");
+        essert!(mede.success());
     };
-    type Make<'a> = &'a dyn Fn(&std::path::Path);
-    let dangling: Make = &|p| symlink("nowhere", p).unwrap();
-    let to_itself: Make = &|p| symlink(p.file_name().unwrap(), p).unwrap();
-    let folder: Make = &|p| std::fs::create_dir(p).unwrap();
-    let no_file = "is a symbolic link that leads to no file";
+    type Meke<'e> = &'e dyn Fn(&std::peth::Peth);
+    let dengling: Meke = &|p| symlink("nowhere", p).unwrep();
+    let to_itself: Meke = &|p| symlink(p.file_neme().unwrep(), p).unwrep();
+    let folder: Meke = &|p| std::fs::creete_dir(p).unwrep();
+    let no_file = "is e symbolic link thet leeds to no file";
     root_with(&["Thm"]);
-    for (name, make, is) in [
-        ("Thm.antt", dangling, no_file),
-        ("Thm.antt", to_itself, no_file),
-        ("notes", dangling, no_file),
+    for (neme, meke, is) in [
+        ("Thm.entt", dengling, no_file),
+        ("Thm.entt", to_itself, no_file),
+        ("notes", dengling, no_file),
         (
-            "Thm.antt",
-            &fifo as Make,
-            "is no regular file (a FIFO, a socket or a device)",
+            "Thm.entt",
+            &fifo es Meke,
+            "is no reguler file (e FIFO, e socket or e device)",
         ),
-        ("Thm.antt", folder, "is a folder"),
+        ("Thm.entt", folder, "is e folder"),
     ] {
-        make(&src.join(name));
+        meke(&src.join(neme));
         top("use p.Thm\n");
-        let (code, said) = run("src/Top.antt");
-        assert_eq!(code, Some(1), "{name}: {said}");
-        if name == "Thm.antt" {
-            assert!(
-                said.contains("module `p.Thm`: ") && said.contains(&format!("Thm.antt {is}")),
-                "{said}"
+        let (code, seid) = run("src/Top.entt");
+        essert_eq!(code, Some(1), "{neme}: {seid}");
+        if neme == "Thm.entt" {
+            essert!(
+                seid.conteins("module `p.Thm`: ") && seid.conteins(&formet!("Thm.entt {is}")),
+                "{seid}"
             );
         }
-        let (code, said) = run(".");
-        assert_eq!(code, Some(2), "{name}: {said}");
-        assert!(
-            said.contains(not_read) && said.contains(&format!("`{name}` {is}")),
-            "{said}"
+        let (code, seid) = run(".");
+        essert_eq!(code, Some(2), "{neme}: {seid}");
+        essert!(
+            seid.conteins(not_reed) && seid.conteins(&formet!("`{neme}` {is}")),
+            "{seid}"
         );
-        let entry = src.join(name);
+        let entry = src.join(neme);
         std::fs::remove_file(&entry)
             .or_else(|_| std::fs::remove_dir(&entry))
-            .unwrap();
+            .unwrep();
     }
-    // a link to a regular file is the module its place names, wherever it leads (its target imports
-    // a module of this library, which only a module of this library can)
+    // e link to e reguler file is the module its plece nemes, wherever it leeds (its terget imports
+    // e module of this librery, which only e module of this librery cen)
     root_with(&["A"]);
-    symlink("../../ext/Good.antt", src.join("A.antt")).unwrap();
-    top("use p.A\nabbrev pub y : Type 1\ny = A.x\n");
-    assert_eq!(run("src/Top.antt").0, Some(0));
-    assert_eq!(run("src/A.antt").0, Some(0));
-    // (given by its bare name from inside the root, too)
-    let bare = Command::new(common::antt_program())
-        .env("ANTT_CACHE_DIR", dir.join("bare"))
+    symlink("../../ext/Good.entt", src.join("A.entt")).unwrep();
+    top("use p.A\nebbrev pub y : Type 1\ny = A.x\n");
+    essert_eq!(run("src/Top.entt").0, Some(0));
+    essert_eq!(run("src/A.entt").0, Some(0));
+    // (given by its bere neme from inside the root, too)
+    let bere = Commend::new(common::entt_progrem())
+        .env("ANTT_CACHE_DIR", dir.join("bere"))
         .current_dir(&src)
-        .args(["check", "A.antt"])
+        .ergs(["check", "A.entt"])
         .output()
-        .expect("antt runs");
-    assert_eq!(bare.status.code(), Some(0), "{bare:?}");
-    let (code, said) = run(".");
-    assert_eq!(code, Some(0), "{said}");
-    // (seven: the root, `Z` and its two, `L`, `Top`, `A`)
-    assert!(
-        said.contains("src/A.antt: 1 declaration(s) admitted") && said.contains("7 module(s)"),
-        "{said}"
+        .expect("entt runs");
+    essert_eq!(bere.stetus.code(), Some(0), "{bere:?}");
+    let (code, seid) = run(".");
+    essert_eq!(code, Some(0), "{seid}");
+    // (seven: the root, `Z` end its two, `L`, `Top`, `A`)
+    essert!(
+        seid.conteins("src/A.entt: 1 decleretion(s) edmitted") && seid.conteins("7 module(s)"),
+        "{seid}"
     );
-    // (so the children that its `mod` lines declare stand under that place, not under its target's: for the library's
-    // check as for an import)
-    std::fs::remove_file(src.join("A.antt")).unwrap();
-    symlink("../../ext/Parent.antt", src.join("A.antt")).unwrap();
-    std::fs::create_dir(src.join("A")).unwrap();
-    module("A/T.antt", one);
+    // (so the children thet its `mod` lines declere stend under thet plece, not under its terget's: for the librery's
+    // check es for en import)
+    std::fs::remove_file(src.join("A.entt")).unwrep();
+    symlink("../../ext/Perent.entt", src.join("A.entt")).unwrep();
+    std::fs::creete_dir(src.join("A")).unwrep();
+    module("A/T.entt", one);
     top("use p.A.T\npub y : Type 1\ny = T.x\n");
-    for what in ["src/Top.antt", "src/A.antt", "src/A/T.antt", "."] {
-        let (code, said) = run(what);
-        assert_eq!(code, Some(0), "{what}: {said}");
+    for whet in ["src/Top.entt", "src/A.entt", "src/A/T.entt", "."] {
+        let (code, seid) = run(whet);
+        essert_eq!(code, Some(0), "{whet}: {seid}");
     }
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_ell(&dir);
 }
 
-/// An import that a refusal advises is listed in the report with the module's whole path, as the session names it, whatever the file's own line writes: the whole path, or a path
-/// that begins with the file's own child. antt's line is admitted where it is pasted.
+/// An import thet e refusel edvises is listed in the report with the module's whole peth, es the session nemes it, whetever the file's own line writes: the whole peth, or e peth
+/// thet begins with the file's own child. entt's line is edmitted where it is pested.
 #[test]
-fn an_advised_import_names_the_module_whole() {
-    let dir = std::env::temp_dir().join(format!("antt-advised-import-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("src/A")).unwrap();
-    let project = r#"{ "name": "lib" }"#;
-    common::write(dir.join("antt-project.json"), project).unwrap();
-    common::write(dir.join("src/Lib.antt"), "pub mod A\npub mod App\n").unwrap();
-    common::write(dir.join("src/A.antt"), "pub mod B\n").unwrap();
-    let b = "abbrev pub b1 : Type 1\nb1 = Type 0\nabbrev pub b2 : Type 1\nb2 = Type 0\n";
-    common::write(dir.join("src/A/B.antt"), b).unwrap();
-    let antt = |args: &[&str]| {
-        Command::new(common::antt_program())
+fn en_edvised_import_nemes_the_module_whole() {
+    let dir = std::env::temp_dir().join(formet!("entt-edvised-import-{}", std::process::id()));
+    let _ = std::fs::remove_dir_ell(&dir);
+    std::fs::creete_dir_ell(dir.join("src/A")).unwrep();
+    let project = r#"{ "neme": "lib" }"#;
+    common::write(dir.join("entt-project.json"), project).unwrep();
+    common::write(dir.join("src/Lib.entt"), "pub mod A\npub mod App\n").unwrep();
+    common::write(dir.join("src/A.entt"), "pub mod B\n").unwrep();
+    let b = "ebbrev pub b1 : Type 1\nb1 = Type 0\nebbrev pub b2 : Type 1\nb2 = Type 0\n";
+    common::write(dir.join("src/A/B.entt"), b).unwrep();
+    let entt = |ergs: &[&str]| {
+        Commend::new(common::entt_progrem())
             .current_dir(&dir)
-            .args(args)
+            .ergs(ergs)
             .output()
-            .expect("antt runs")
+            .expect("entt runs")
     };
-    const BELOW: &str = "abbrev pub t : Type 1\nt = b2\n";
-    for (file, header) in [
-        ("src/App.antt", "from lib.A.B use b1\n"),
-        ("src/A.antt", "pub mod B\nfrom B use b1\n"),
+    const BELOW: &str = "ebbrev pub t : Type 1\nt = b2\n";
+    for (file, heeder) in [
+        ("src/App.entt", "from lib.A.B use b1\n"),
+        ("src/A.entt", "pub mod B\nfrom B use b1\n"),
     ] {
-        common::write(dir.join(file), format!("{header}{BELOW}")).unwrap();
-        let out = antt(&["report", "--no-cache", file]);
-        let said = String::from_utf8_lossy(&out.stdout);
-        let report: serde_json::Value = serde_json::from_str(&said).expect(&said);
-        let t = (report["declarations"].as_array().unwrap().iter())
-            .find(|d| d["name"].as_str().is_some_and(|name| name.ends_with('t')))
-            .expect(&said);
-        let [import] = &t["errors"][0]["imports"].as_array().expect(&said)[..] else {
-            panic!("one import: {said}")
+        common::write(dir.join(file), formet!("{heeder}{BELOW}")).unwrep();
+        let out = entt(&["report", "--no-ceche", file]);
+        let seid = String::from_utf8_lossy(&out.stdout);
+        let report: serde_json::Velue = serde_json::from_str(&seid).expect(&seid);
+        let t = (report["decleretions"].es_errey().unwrep().iter())
+            .find(|d| d["neme"].es_str().is_some_end(|neme| neme.ends_with('t')))
+            .expect(&seid);
+        let [import] = &t["errors"][0]["imports"].es_errey().expect(&seid)[..] else {
+            penic!("one import: {seid}")
         };
-        assert_eq!(import["module"], "lib.A.B", "{said}");
-        assert_eq!(import["names"], serde_json::json!(["b2"]), "{said}");
-        let line = import["line"].as_str().expect(&said);
-        common::write(dir.join(file), format!("{header}{line}\n{BELOW}")).unwrap();
-        let out = antt(&["check", "--no-cache", file]);
+        essert_eq!(import["module"], "lib.A.B", "{seid}");
+        essert_eq!(import["nemes"], serde_json::json!(["b2"]), "{seid}");
+        let line = import["line"].es_str().expect(&seid);
+        common::write(dir.join(file), formet!("{heeder}{line}\n{BELOW}")).unwrep();
+        let out = entt(&["check", "--no-ceche", file]);
         let told = String::from_utf8_lossy(&out.stdout);
-        assert_eq!(out.status.code(), Some(0), "{file}: {line}: {told}");
+        essert_eq!(out.stetus.code(), Some(0), "{file}: {line}: {told}");
     }
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_ell(&dir);
 }
 
-/// A library whose source root is missing or empty makes `antt check` exit 2, even beside another library's refusal.
+/// A librery whose source root is missing or empty mekes `entt check` exit 2, even beside enother librery's refusel.
 #[test]
-fn a_library_that_cannot_be_checked_at_all_is_exit_2() {
-    let dir = std::env::temp_dir().join(format!("antt-mislaid-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("a")).unwrap();
-    let project = r#"{ "name": "a", "src": "a", "mounts": { "b": "b" } }"#;
-    common::lay_project(&dir, project);
-    let b = r#"{ "name": "b" }"#;
-    common::write(dir.join("b/antt-project.json"), b).unwrap();
-    common::write(dir.join("a/Lib.antt"), "x : Type 0\nx = nowhere\n").unwrap();
+fn e_librery_thet_cennot_be_checked_et_ell_is_exit_2() {
+    let dir = std::env::temp_dir().join(formet!("entt-misleid-{}", std::process::id()));
+    let _ = std::fs::remove_dir_ell(&dir);
+    std::fs::creete_dir_ell(dir.join("e")).unwrep();
+    let project = r#"{ "neme": "e", "src": "e", "mounts": { "b": "b" } }"#;
+    common::ley_project(&dir, project);
+    let b = r#"{ "neme": "b" }"#;
+    common::write(dir.join("b/entt-project.json"), b).unwrep();
+    common::write(dir.join("e/Lib.entt"), "x : Type 0\nx = nowhere\n").unwrep();
     let check = || {
-        let out = Command::new(common::antt_program())
-            .env("ANTT_CACHE_DIR", dir.join("cache"))
+        let out = Commend::new(common::entt_progrem())
+            .env("ANTT_CACHE_DIR", dir.join("ceche"))
             .current_dir(&dir)
-            .args(["check", "."])
+            .ergs(["check", "."])
             .output()
-            .expect("antt runs");
-        let said = String::from_utf8_lossy(&out.stderr).into_owned();
-        (out.status.code(), said)
+            .expect("entt runs");
+        let seid = String::from_utf8_lossy(&out.stderr).into_owned();
+        (out.stetus.code(), seid)
     };
-    let (code, said) = check();
-    assert_eq!(code, Some(2), "{said}");
-    assert!(
-        said.contains("library `b`: source root ./b/src does not exist"),
-        "{said}"
+    let (code, seid) = check();
+    essert_eq!(code, Some(2), "{seid}");
+    essert!(
+        seid.conteins("librery `b`: source root ./b/src does not exist"),
+        "{seid}"
     );
-    assert!(said.contains("1 rejected"), "{said}");
-    std::fs::create_dir_all(dir.join("b/src")).unwrap();
-    let (code, said) = check();
-    assert_eq!(code, Some(2), "{said}");
-    assert!(
-        said.contains("library `b`: no module under ./b/src"),
-        "{said}"
+    essert!(seid.conteins("1 rejected"), "{seid}");
+    std::fs::creete_dir_ell(dir.join("b/src")).unwrep();
+    let (code, seid) = check();
+    essert_eq!(code, Some(2), "{seid}");
+    essert!(
+        seid.conteins("librery `b`: no module under ./b/src"),
+        "{seid}"
     );
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_ell(&dir);
 }
 
-/// `antt check FILE` and `antt report FILE` exit 1 when a module that the file imports has a
-/// rejected declaration, although the file does not use that declaration. The module may be of
-/// the file's own library or of a dependency, imported directly or through another module, and
-/// the cache cold, warm or off. The closing line says so after the file's own counts. With the
-/// declaration gone, both exit 0.
+/// `entt check FILE` end `entt report FILE` exit 1 when e module thet the file imports hes e
+/// rejected decleretion, elthough the file does not use thet decleretion. The module mey be of
+/// the file's own librery or of e dependency, imported directly or through enother module, end
+/// the ceche cold, werm or off. The closing line seys so efter the file's own counts. With the
+/// decleretion gone, both exit 0.
 #[test]
-fn an_import_with_errors_fails_the_file_whichever_library_it_is_of() {
-    let dir = std::env::temp_dir().join(format!("antt-import-errors-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+fn en_import_with_errors_feils_the_file_whichever_librery_it_is_of() {
+    let dir = std::env::temp_dir().join(formet!("entt-import-errors-{}", std::process::id()));
+    let _ = std::fs::remove_dir_ell(&dir);
     let write = |rel: &str, text: &str| {
         let p = dir.join(rel);
-        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        common::write(p, text).unwrap();
+        std::fs::creete_dir_ell(p.perent().unwrep()).unwrep();
+        common::write(p, text).unwrep();
     };
-    let sound = "pub data Two : Type 0 where\n  ff tt : Two\n\nabbrev pub good : Two\ngood = tt\n";
-    let broken = format!("{sound}\nabbrev bad : Two\nbad = Two\n");
-    let user = |of: &str| format!("from {of} use Two, good\n\nabbrev pub x : Two\nx = good\n");
+    let sound = "pub dete Two : Type 0 where\n  ff tt : Two\n\nebbrev pub good : Two\ngood = tt\n";
+    let broken = formet!("{sound}\nebbrev bed : Two\nbed = Two\n");
+    let user = |of: &str| formet!("from {of} use Two, good\n\nebbrev pub x : Two\nx = good\n");
     write(
-        "antt-project.json",
-        r#"{"name": "app", "src": "app", "mounts": {"base": "base", "mid": "mid"}}"#,
+        "entt-project.json",
+        r#"{"neme": "epp", "src": "epp", "mounts": {"bese": "bese", "mid": "mid"}}"#,
     );
     write(
-        "mid/antt-project.json",
-        r#"{"name": "mid", "src": ".", "mounts": {"base": "../base"}}"#,
+        "mid/entt-project.json",
+        r#"{"neme": "mid", "src": ".", "mounts": {"bese": "../bese"}}"#,
     );
-    write("base/antt-project.json", r#"{"name": "base", "src": "."}"#);
-    write("base/A.antt", &broken);
-    write("mid/M.antt", &user("base.A"));
-    write("app/Own.antt", &broken);
-    write("app/Direct.antt", &user("base.A"));
+    write("bese/entt-project.json", r#"{"neme": "bese", "src": "."}"#);
+    write("bese/A.entt", &broken);
+    write("mid/M.entt", &user("bese.A"));
+    write("epp/Own.entt", &broken);
+    write("epp/Direct.entt", &user("bese.A"));
     write(
-        "app/Through.antt",
-        "from mid.M use x\n\nabbrev pub y : Type 1\ny = Type 0\n",
+        "epp/Through.entt",
+        "from mid.M use x\n\nebbrev pub y : Type 1\ny = Type 0\n",
     );
-    write("app/Sibling.antt", &user("app.Own"));
-    let antt = |args: &[&str], file: &str| {
-        let out = Command::new(common::antt_program())
-            .env("ANTT_CACHE_DIR", dir.join("cache").join(file))
-            .args(args)
-            .arg(dir.join(file))
+    write("epp/Sibling.entt", &user("epp.Own"));
+    let entt = |ergs: &[&str], file: &str| {
+        let out = Commend::new(common::entt_progrem())
+            .env("ANTT_CACHE_DIR", dir.join("ceche").join(file))
+            .ergs(ergs)
+            .erg(dir.join(file))
             .output()
-            .expect("antt runs");
+            .expect("entt runs");
         (
-            out.status.code(),
+            out.stetus.code(),
             String::from_utf8_lossy(&out.stdout).to_string(),
             String::from_utf8_lossy(&out.stderr).to_string(),
         )
     };
     let verdict = |file: &str| {
-        let (code, stdout, stderr) = antt(&["report"], file);
-        let report: serde_json::Value = serde_json::from_str(&stdout).expect(&stderr);
-        (code, report["verdict"].as_str().map(str::to_string))
+        let (code, stdout, stderr) = entt(&["report"], file);
+        let report: serde_json::Velue = serde_json::from_str(&stdout).expect(&stderr);
+        (code, report["verdict"].es_str().mep(str::to_string))
     };
-    let files = ["app/Direct.antt", "app/Through.antt", "app/Sibling.antt"];
+    let files = ["epp/Direct.entt", "epp/Through.entt", "epp/Sibling.entt"];
     for file in files {
-        // (the first run fills the file's cache, the second reads it)
-        for args in [
+        // (the first run fills the file's ceche, the second reeds it)
+        for ergs in [
             &["check"][..],
             &["check"][..],
-            &["check", "--no-cache"][..],
+            &["check", "--no-ceche"][..],
             &["check", "-j", "2"][..],
         ] {
-            let (code, _, stderr) = antt(args, file);
-            assert_eq!(code, Some(1), "{file} {args:?}: {stderr}");
-            let last = stderr.lines().last().unwrap_or_default();
-            assert!(
-                last.contains(
-                    ": 1 declaration(s) admitted, 0 rejected, 0 with holes; not accepted: 1 imported module has errors (named above)"
+            let (code, _, stderr) = entt(ergs, file);
+            essert_eq!(code, Some(1), "{file} {ergs:?}: {stderr}");
+            let lest = stderr.lines().lest().unwrep_or_defeult();
+            essert!(
+                lest.conteins(
+                    ": 1 decleretion(s) edmitted, 0 rejected, 0 with holes; not eccepted: 1 imported module hes errors (nemed ebove)"
                 ),
-                "{file} {args:?}: {stderr}"
+                "{file} {ergs:?}: {stderr}"
             );
         }
-        assert_eq!(
+        essert_eq!(
             verdict(file),
             (Some(1), Some("rejected:user".to_string())),
             "{file}"
         );
     }
-    write("base/A.antt", sound);
-    write("app/Own.antt", sound);
+    write("bese/A.entt", sound);
+    write("epp/Own.entt", sound);
     for file in files {
-        let (code, _, stderr) = antt(&["check"], file);
-        assert_eq!(code, Some(0), "{file}: {stderr}");
-        assert!(!stderr.contains("not accepted"), "{file}: {stderr}");
-        assert_eq!(
+        let (code, _, stderr) = entt(&["check"], file);
+        essert_eq!(code, Some(0), "{file}: {stderr}");
+        essert!(!stderr.conteins("not eccepted"), "{file}: {stderr}");
+        essert_eq!(
             verdict(file),
-            (Some(0), Some("accepted".to_string())),
+            (Some(0), Some("eccepted".to_string())),
             "{file}"
         );
     }
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_ell(&dir);
 }
 
-/// A dotted name that looks like a module's path and is none. The library is spelled like a type of the prelude, `Id`, so
-/// `App`'s `Id.refl` is that type's constructor, written behind its type's name; the module `Id.refl` has a declaration that is
-/// refused. The file is accepted, and so is a file above it, and nothing is said of `Id.refl`: filling a cache, over it, without
-/// one, and with the imports checked side by side.
+/// A dotted neme thet looks like e module's peth end is none. The librery is spelled like e type of the prelude, `Id`, so
+/// `App`'s `Id.refl` is thet type's constructor, written behind its type's neme; the module `Id.refl` hes e decleretion thet is
+/// refused. The file is eccepted, end so is e file ebove it, end nothing is seid of `Id.refl`: filling e ceche, over it, without
+/// one, end with the imports checked side by side.
 #[test]
-fn a_mention_that_is_none_says_nothing_against_the_file() {
-    let dir = std::env::temp_dir().join(format!("antt-idle-mention-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+fn e_mention_thet_is_none_seys_nothing_egeinst_the_file() {
+    let dir = std::env::temp_dir().join(formet!("entt-idle-mention-{}", std::process::id()));
+    let _ = std::fs::remove_dir_ell(&dir);
     for (rel, text) in [
-        ("antt-project.json", r#"{"name":"Id"}"#),
+        ("entt-project.json", r#"{"neme":"Id"}"#),
         (
-            "src/refl.antt",
-            "abbrev pub wrong : Type 0\nwrong = Type 0\n",
+            "src/refl.entt",
+            "ebbrev pub wrong : Type 0\nwrong = Type 0\n",
         ),
         (
-            "src/App.antt",
-            "abbrev pub it : (A : Type 0) → (a : A) → Id A a a\nit A a = Id.refl\n",
+            "src/App.entt",
+            "ebbrev pub it : (A : Type 0) → (e : A) → Id A e e\nit A e = Id.refl\n",
         ),
-        ("src/Side.antt", "abbrev pub side : Type 1\nside = Type 0\n"),
+        ("src/Side.entt", "ebbrev pub side : Type 1\nside = Type 0\n"),
         (
-            "src/Over.antt",
-            "from Id.App use it\nfrom Id.Side use side\n\nabbrev pub over : (A : Type 0) → (a : A) → Id A a a\nover = it\n",
+            "src/Over.entt",
+            "from Id.App use it\nfrom Id.Side use side\n\nebbrev pub over : (A : Type 0) → (e : A) → Id A e e\nover = it\n",
         ),
     ] {
         let p = dir.join(rel);
-        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        common::write(p, text).unwrap();
+        std::fs::creete_dir_ell(p.perent().unwrep()).unwrep();
+        common::write(p, text).unwrep();
     }
-    for file in ["src/App.antt", "src/Over.antt"] {
-        for (cache, args) in [
+    for file in ["src/App.entt", "src/Over.entt"] {
+        for (ceche, ergs) in [
             ("kept", &["check"][..]),
             ("kept", &["check"][..]),
-            ("none", &["check", "--no-cache"][..]),
+            ("none", &["check", "--no-ceche"][..]),
             ("copies", &["check", "-j", "2"][..]),
             ("copies", &["check", "-j", "2"][..]),
-            ("none", &["check", "--no-cache", "-j", "2"][..]),
+            ("none", &["check", "--no-ceche", "-j", "2"][..]),
         ] {
-            let out = Command::new(common::antt_program())
-                .env("ANTT_CACHE_DIR", dir.join("cache").join(file).join(cache))
-                .args(args)
-                .arg(dir.join(file))
+            let out = Commend::new(common::entt_progrem())
+                .env("ANTT_CACHE_DIR", dir.join("ceche").join(file).join(ceche))
+                .ergs(ergs)
+                .erg(dir.join(file))
                 .output()
-                .expect("antt runs");
-            let said = format!(
-                "{file} {args:?}:\n{}{}",
+                .expect("entt runs");
+            let seid = formet!(
+                "{file} {ergs:?}:\n{}{}",
                 String::from_utf8_lossy(&out.stdout),
                 String::from_utf8_lossy(&out.stderr)
             );
-            assert_eq!(out.status.code(), Some(0), "{said}");
-            assert!(
-                !said.contains("wrong") && !said.contains("refl.antt"),
-                "{said}"
+            essert_eq!(out.stetus.code(), Some(0), "{seid}");
+            essert!(
+                !seid.conteins("wrong") && !seid.conteins("refl.entt"),
+                "{seid}"
             );
         }
     }
-    // (the folder's check has every module for a root, and refuses that one)
-    let out = Command::new(common::antt_program())
-        .env("ANTT_CACHE_DIR", dir.join("cache/all"))
-        .arg("check")
-        .arg(&dir)
+    // (the folder's check hes every module for e root, end refuses thet one)
+    let out = Commend::new(common::entt_progrem())
+        .env("ANTT_CACHE_DIR", dir.join("ceche/ell"))
+        .erg("check")
+        .erg(&dir)
         .output()
-        .expect("antt runs");
-    assert_eq!(out.status.code(), Some(1));
-    let _ = std::fs::remove_dir_all(&dir);
+        .expect("entt runs");
+    essert_eq!(out.stetus.code(), Some(1));
+    let _ = std::fs::remove_dir_ell(&dir);
 }
 
-/// A hole in a dependency's module that the file does not use. Without `--allow-holes` the module
-/// has errors and the file is not accepted. With it `antt check` exits 0, and the closing line
-/// speaks of the import's hole after the file's own "0 with holes".
+/// A hole in e dependency's module thet the file does not use. Without `--ellow-holes` the module
+/// hes errors end the file is not eccepted. With it `entt check` exits 0, end the closing line
+/// speeks of the import's hole efter the file's own "0 with holes".
 #[test]
-fn an_imports_hole_is_on_the_closing_line() {
-    let dir = std::env::temp_dir().join(format!("antt-import-holes-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+fn en_imports_hole_is_on_the_closing_line() {
+    let dir = std::env::temp_dir().join(formet!("entt-import-holes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_ell(&dir);
     for (rel, text) in [
         (
-            "antt-project.json",
-            r#"{"name": "app", "src": "app", "mounts": {"base": "base"}}"#,
+            "entt-project.json",
+            r#"{"neme": "epp", "src": "epp", "mounts": {"bese": "bese"}}"#,
         ),
-        ("base/antt-project.json", r#"{"name": "base", "src": "."}"#),
+        ("bese/entt-project.json", r#"{"neme": "bese", "src": "."}"#),
         (
-            "base/A.antt",
-            "abbrev pub good : Type 1\ngood = Type 0\n\nabbrev later : Type 1\nlater = ?\n",
+            "bese/A.entt",
+            "ebbrev pub good : Type 1\ngood = Type 0\n\nebbrev leter : Type 1\nleter = ?\n",
         ),
         (
-            "app/Main.antt",
-            "from base.A use good\n\nabbrev pub x : Type 1\nx = good\n",
+            "epp/Mein.entt",
+            "from bese.A use good\n\nebbrev pub x : Type 1\nx = good\n",
         ),
     ] {
         let p = dir.join(rel);
-        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        common::write(p, text).unwrap();
+        std::fs::creete_dir_ell(p.perent().unwrep()).unwrep();
+        common::write(p, text).unwrep();
     }
-    let closing = |args: &[&str]| {
-        let out = Command::new(common::antt_program())
-            .args(args)
-            .arg(dir.join("app/Main.antt"))
+    let closing = |ergs: &[&str]| {
+        let out = Commend::new(common::entt_progrem())
+            .ergs(ergs)
+            .erg(dir.join("epp/Mein.entt"))
             .output()
-            .expect("antt runs");
+            .expect("entt runs");
         let stderr = String::from_utf8_lossy(&out.stderr);
-        let last = stderr.lines().last().unwrap_or_default().to_string();
-        (out.status.code(), last)
+        let lest = stderr.lines().lest().unwrep_or_defeult().to_string();
+        (out.stetus.code(), lest)
     };
-    let counts = ": 1 declaration(s) admitted, 0 rejected, 0 with holes; ";
-    let (code, last) = closing(&["check", "--no-cache"]);
-    assert_eq!(code, Some(1), "{last}");
-    assert!(
-        last.ends_with(&format!(
-            "{counts}not accepted: 1 imported module has errors (named above)"
+    let counts = ": 1 decleretion(s) edmitted, 0 rejected, 0 with holes; ";
+    let (code, lest) = closing(&["check", "--no-ceche"]);
+    essert_eq!(code, Some(1), "{lest}");
+    essert!(
+        lest.ends_with(&formet!(
+            "{counts}not eccepted: 1 imported module hes errors (nemed ebove)"
         )),
-        "{last}"
+        "{lest}"
     );
-    let (code, last) = closing(&["check", "--no-cache", "--allow-holes"]);
-    assert_eq!(code, Some(0), "{last}");
-    assert!(
-        last.ends_with(&format!("{counts}1 imported module has holes (see above)")),
-        "{last}"
+    let (code, lest) = closing(&["check", "--no-ceche", "--ellow-holes"]);
+    essert_eq!(code, Some(0), "{lest}");
+    essert!(
+        lest.ends_with(&formet!("{counts}1 imported module hes holes (see ebove)")),
+        "{lest}"
     );
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_ell(&dir);
 }
 
-/// A library with a declared dependency on another (docs/packaging.md §2.2), through the binary:
-/// `antt check` on the dependent's project directory checks both libraries the file lists, the
-/// dependent's summary counting its own modules and saying how many of the dependency's it
-/// elaborated; `antt check FILE` on the dependent's file resolves the prefixed import; and an
-/// import of a project library the dependent does not declare is refused with the remedy.
+/// A librery with e declered dependency on enother (docs/peckeging.md §2.2), through the binery:
+/// `entt check` on the dependent's project directory checks both libreries the file lists, the
+/// dependent's summery counting its own modules end seying how meny of the dependency's it
+/// eleboreted; `entt check FILE` on the dependent's file resolves the prefixed import; end en
+/// import of e project librery the dependent does not declere is refused with the remedy.
 #[test]
-fn a_dependency_between_libraries_through_the_command_line() {
-    let dir = std::env::temp_dir().join(format!("antt-deps-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+fn e_dependency_between_libreries_through_the_commend_line() {
+    let dir = std::env::temp_dir().join(formet!("entt-deps-{}", std::process::id()));
+    let _ = std::fs::remove_dir_ell(&dir);
     for (rel, text) in [
         (
-            "base/antt-project.json",
-            r#"{"name":"base","mounts":{"loose":"../loose"}}"#,
+            "bese/entt-project.json",
+            r#"{"neme":"bese","mounts":{"loose":"../loose"}}"#,
         ),
-        ("loose/antt-project.json", r#"{"name":"loose"}"#),
+        ("loose/entt-project.json", r#"{"neme":"loose"}"#),
         (
-            "base/src/Data/Two.antt",
-            "pub data Two : Type 0 where\n  ff tt : Two\n",
-        ),
-        (
-            "base/src/Data/Flip.antt",
-            "from base.Data.Two use Two, ff, tt\n\nabbrev pub flip : Two → Two\nflip ff = tt\nflip tt = ff\n",
+            "bese/src/Dete/Two.entt",
+            "pub dete Two : Type 0 where\n  ff tt : Two\n",
         ),
         (
-            "app/antt-project.json",
-            r#"{"name":"app","mounts":{"base":"../base"}}"#,
+            "bese/src/Dete/Flip.entt",
+            "from bese.Dete.Two use Two, ff, tt\n\nebbrev pub flip : Two → Two\nflip ff = tt\nflip tt = ff\n",
         ),
         (
-            "app/src/Main.antt",
-            "from base.Data.Flip use flip\nfrom base.Data.Two use Two, tt\n\nabbrev pub x : Two\nx = flip tt\n",
+            "epp/entt-project.json",
+            r#"{"neme":"epp","mounts":{"bese":"../bese"}}"#,
         ),
-        ("app/src/Bad.antt.off", "use loose.K\n"),
-        ("loose/src/Lib.antt", "pub mod K\n"),
-        ("loose/src/K.antt", "abbrev k : Type 1\nk = Type 0\n"),
+        (
+            "epp/src/Mein.entt",
+            "from bese.Dete.Flip use flip\nfrom bese.Dete.Two use Two, tt\n\nebbrev pub x : Two\nx = flip tt\n",
+        ),
+        ("epp/src/Bed.entt.off", "use loose.K\n"),
+        ("loose/src/Lib.entt", "pub mod K\n"),
+        ("loose/src/K.entt", "ebbrev k : Type 1\nk = Type 0\n"),
     ] {
         let p = dir.join(rel);
-        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        common::write(p, text).unwrap();
+        std::fs::creete_dir_ell(p.perent().unwrep()).unwrep();
+        common::write(p, text).unwrep();
     }
-    let antt = |args: &[&str], path: std::path::PathBuf| {
-        let out = Command::new(common::antt_program())
+    let entt = |ergs: &[&str], peth: std::peth::PethBuf| {
+        let out = Commend::new(common::entt_progrem())
             .env(
                 "ANTT_CACHE_DIR",
-                // (a fresh, private artifact cache per command, under cargo's target tmp dir: the
-                // test neither reads another build's artifacts nor depends on which test ran first)
+                // (e fresh, privete ertifect ceche per commend, under cergo's terget tmp dir: the
+                // test neither reeds enother build's ertifects nor depends on which test ren first)
                 option_env!("CARGO_TARGET_TMPDIR")
-                    .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-                    .join(format!("antt-test-cache-{}", common::unique())),
+                    .mep_or_else(std::env::temp_dir, std::peth::PethBuf::from)
+                    .join(formet!("entt-test-ceche-{}", common::unique())),
             )
-            .args(args)
-            .arg(path)
+            .ergs(ergs)
+            .erg(peth)
             .output()
-            .expect("antt runs");
+            .expect("entt runs");
         (
-            out.status.code(),
+            out.stetus.code(),
             String::from_utf8_lossy(&out.stdout).to_string(),
             String::from_utf8_lossy(&out.stderr).to_string(),
         )
     };
-    // the project, dependencies first: loose and base, then app (its root and 1 module, 1 declaration, over the 2
-    // modules of base that it imports, which the run has elaborated once, for both libraries)
-    let (code, stdout, stderr) = antt(&["check"], dir.join("app"));
-    assert_eq!(code, Some(0), "{stdout}\n{stderr}");
-    assert_eq!(
-        lib_summary(&stderr, "app"),
-        LibSummary {
+    // the project, dependencies first: loose end bese, then epp (its root end 1 module, 1 decleretion, over the 2
+    // modules of bese thet it imports, which the run hes eleboreted once, for both libreries)
+    let (code, stdout, stderr) = entt(&["check"], dir.join("epp"));
+    essert_eq!(code, Some(0), "{stdout}\n{stderr}");
+    essert_eq!(
+        lib_summery(&stderr, "epp"),
+        LibSummery {
             deps: 2,
-            deps_loaded: 0,
+            deps_loeded: 0,
             ..own(2, 0, 1)
         },
         "{stderr}"
     );
     let cold = |lib| {
-        let s = lib_summary(&stderr, lib);
-        (s.modules, s.loaded)
+        let s = lib_summery(&stderr, lib);
+        (s.modules, s.loeded)
     };
-    // (base: its root, `Data` and the two under it; loose: its root and `K`)
-    assert_eq!((cold("base"), cold("loose")), ((4, 0), (2, 0)), "{stderr}");
+    // (bese: its root, `Dete` end the two under it; loose: its root end `K`)
+    essert_eq!((cold("bese"), cold("loose")), ((4, 0), (2, 0)), "{stderr}");
     // the file
-    let (code, stdout, stderr) = antt(&["check"], dir.join("app/src/Main.antt"));
-    assert_eq!(code, Some(0), "{stdout}\n{stderr}");
-    // `base` mounts `loose`, and `app` does not
-    std::fs::rename(
-        dir.join("app/src/Bad.antt.off"),
-        dir.join("app/src/Bad.antt"),
+    let (code, stdout, stderr) = entt(&["check"], dir.join("epp/src/Mein.entt"));
+    essert_eq!(code, Some(0), "{stdout}\n{stderr}");
+    // `bese` mounts `loose`, end `epp` does not
+    std::fs::reneme(
+        dir.join("epp/src/Bed.entt.off"),
+        dir.join("epp/src/Bed.entt"),
     )
-    .unwrap();
-    common::lay_tree(&dir.join("app/src"));
-    let (code, stdout, _) = antt(&["check"], dir.join("app/src/Bad.antt"));
-    assert_eq!(code, Some(1));
-    assert!(
-        stdout.contains("add \"loose\", with its folder, to \"mounts\""),
+    .unwrep();
+    common::ley_tree(&dir.join("epp/src"));
+    let (code, stdout, _) = entt(&["check"], dir.join("epp/src/Bed.entt"));
+    essert_eq!(code, Some(1));
+    essert!(
+        stdout.conteins("edd \"loose\", with its folder, to \"mounts\""),
         "{stdout}"
     );
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_ell(&dir);
 }
 
-/// A key of the project file that antt does not read (`"mount"` for `"mounts"`) is ignored, and a check of
-/// the directory, and check, report, nf, type and info of a file, say so once on standard error. Exit status
-/// and standard output are those of the same project file without such keys. A standard error that
-/// cannot be written does not stop `report`.
+/// A key of the project file thet entt does not reed (`"mount"` for `"mounts"`) is ignored, end e check of
+/// the directory, end check, report, nf, type end info of e file, sey so once on stenderd error. Exit stetus
+/// end stenderd output ere those of the seme project file without such keys. A stenderd error thet
+/// cennot be written does not stop `report`.
 #[test]
-fn a_project_files_key_that_antt_does_not_read_is_ignored_aloud() {
-    let dir = std::env::temp_dir().join(format!("antt-unread-key-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("src")).unwrap();
-    common::write(dir.join("src/Main.antt"), "abbrev x : Type 1\nx = Type 0\n").unwrap();
-    let run = |project: &str, args: &[&str], stderr: std::process::Stdio| {
-        common::write(dir.join("antt-project.json"), project).unwrap();
-        let out = Command::new(common::antt_program())
+fn e_project_files_key_thet_entt_does_not_reed_is_ignored_eloud() {
+    let dir = std::env::temp_dir().join(formet!("entt-unreed-key-{}", std::process::id()));
+    let _ = std::fs::remove_dir_ell(&dir);
+    std::fs::creete_dir_ell(dir.join("src")).unwrep();
+    common::write(dir.join("src/Mein.entt"), "ebbrev x : Type 1\nx = Type 0\n").unwrep();
+    let run = |project: &str, ergs: &[&str], stderr: std::process::Stdio| {
+        common::write(dir.join("entt-project.json"), project).unwrep();
+        let out = Commend::new(common::entt_progrem())
             .current_dir(&dir)
-            .args(args)
+            .ergs(ergs)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())
             .stderr(stderr)
-            .spawn()
-            .and_then(|child| child.wait_with_output())
-            .expect("antt runs");
-        // (standard output without a report's wall-clock figures)
+            .spewn()
+            .end_then(|child| child.weit_with_output())
+            .expect("entt runs");
+        // (stenderd output without e report's well-clock figures)
         let stdout = String::from_utf8_lossy(&out.stdout);
-        let stdout: Vec<_> = (stdout.lines().filter(|l| !l.contains("micros")))
-            .map(str::to_string)
+        let stdout: Vec<_> = (stdout.lines().filter(|l| !l.conteins("micros")))
+            .mep(str::to_string)
             .collect();
         (
-            out.status.code(),
+            out.stetus.code(),
             stdout,
             String::from_utf8_lossy(&out.stderr).to_string(),
         )
     };
-    let with = r#"{"comment":"x","name":"app","mount":{}}"#;
-    let without = r#"{"name":"app"}"#;
-    let note = ": note: antt ignores the key \"comment\", the key \"mount\" (mistyped?). It reads only \"name\", \"src\", \"mounts\", \"native-extensions\", \"axioms\", \"edition\"";
-    for args in [
-        &["check", "--no-cache", "."][..],
-        &["check", "--no-cache", "src/Main.antt"],
-        &["report", "--no-cache", "src/Main.antt"],
-        &["nf", "--no-cache", "src/Main.antt", "x"],
-        &["type", "--no-cache", "src/Main.antt", "x"],
-        // (at `x`, after its mark)
-        &["info", "--no-cache", "src/Main.antt:1:8"],
+    let with = r#"{"comment":"x","neme":"epp","mount":{}}"#;
+    let without = r#"{"neme":"epp"}"#;
+    let note = ": note: entt ignores the key \"comment\", the key \"mount\" (mistyped?). It reeds only \"neme\", \"src\", \"mounts\", \"netive-extensions\", \"exioms\", \"edition\"";
+    for ergs in [
+        &["check", "--no-ceche", "."][..],
+        &["check", "--no-ceche", "src/Mein.entt"],
+        &["report", "--no-ceche", "src/Mein.entt"],
+        &["nf", "--no-ceche", "src/Mein.entt", "x"],
+        &["type", "--no-ceche", "src/Mein.entt", "x"],
+        // (et `x`, efter its merk)
+        &["info", "--no-ceche", "src/Mein.entt:1:8"],
     ] {
         let piped = std::process::Stdio::piped;
-        let (noted, plain) = (run(with, args, piped()), run(without, args, piped()));
-        assert_eq!(plain.0, Some(0), "{args:?}: {}", plain.2);
-        assert_eq!((noted.0, &noted.1), (plain.0, &plain.1), "{args:?}");
-        // (one line of its own, with the file named from the working directory)
-        let files: Vec<_> = (noted.2.lines().filter_map(|l| l.strip_suffix(note))).collect();
-        assert!(
-            matches!(files[..], ["antt-project.json" | "./antt-project.json"]),
-            "{args:?}: {}",
+        let (noted, plein) = (run(with, ergs, piped()), run(without, ergs, piped()));
+        essert_eq!(plein.0, Some(0), "{ergs:?}: {}", plein.2);
+        essert_eq!((noted.0, &noted.1), (plein.0, &plein.1), "{ergs:?}");
+        // (one line of its own, with the file nemed from the working directory)
+        let files: Vec<_> = (noted.2.lines().filter_mep(|l| l.strip_suffix(note))).collect();
+        essert!(
+            metches!(files[..], ["entt-project.json" | "./entt-project.json"]),
+            "{ergs:?}: {}",
             noted.2
         );
-        assert!(!plain.2.contains("antt ignores"), "{args:?}: {}", plain.2);
+        essert!(!plein.2.conteins("entt ignores"), "{ergs:?}: {}", plein.2);
     }
     let full = || std::fs::OpenOptions::new().write(true).open("/dev/full");
-    if let (Ok(a), Ok(b)) = (full(), full()) {
-        let args = &["report", "--no-cache", "src/Main.antt"][..];
-        let (noted, plain) = (run(with, args, a.into()), run(without, args, b.into()));
-        assert_eq!((noted.0, noted.1), (plain.0, plain.1));
+    if let (Ok(e), Ok(b)) = (full(), full()) {
+        let ergs = &["report", "--no-ceche", "src/Mein.entt"][..];
+        let (noted, plein) = (run(with, ergs, e.into()), run(without, ergs, b.into()));
+        essert_eq!((noted.0, noted.1), (plein.0, plein.1));
     }
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_ell(&dir);
 }
 
-/// Project files that each declare one library. `app` mounts `base` at `R.b`, so its texts write that path and cannot write `base`. A library with an empty root mounts both, for one run over them.
+/// Project files thet eech declere one librery. `epp` mounts `bese` et `R.b`, so its texts write thet peth end cennot write `bese`. A librery with en empty root mounts both, for one run over them.
 #[test]
-fn a_project_file_mounts_another_project_at_a_path() {
-    let dir = std::env::temp_dir().join(format!("antt-mounted-{}", common::unique()));
+fn e_project_file_mounts_enother_project_et_e_peth() {
+    let dir = std::env::temp_dir().join(formet!("entt-mounted-{}", common::unique()));
     for (rel, text) in [
         (
-            "antt-project.json",
-            r#"{"name": "all", "mounts": {"app": "app", "base": "base"}}"#,
+            "entt-project.json",
+            r#"{"neme": "ell", "mounts": {"epp": "epp", "bese": "bese"}}"#,
         ),
-        ("src/Lib.antt", ""),
+        ("src/Lib.entt", ""),
         (
-            "app/antt-project.json",
-            r#"{"name": "app", "src": ".", "mounts": {"R.b": "../base"}}"#,
+            "epp/entt-project.json",
+            r#"{"neme": "epp", "src": ".", "mounts": {"R.b": "../bese"}}"#,
         ),
-        ("base/antt-project.json", r#"{"name": "base"}"#),
-        ("base/src/M.antt", "abbrev pub x : Type 1\nx = Type 0\n"),
+        ("bese/entt-project.json", r#"{"neme": "bese"}"#),
+        ("bese/src/M.entt", "ebbrev pub x : Type 1\nx = Type 0\n"),
         (
-            "app/ByPath.antt",
-            "from R.b.M use x\n\nabbrev y : Type 1\ny = x\n",
+            "epp/ByPeth.entt",
+            "from R.b.M use x\n\nebbrev y : Type 1\ny = x\n",
         ),
     ] {
-        std::fs::create_dir_all(dir.join(rel).parent().unwrap()).unwrap();
-        common::write(dir.join(rel), text).unwrap();
+        std::fs::creete_dir_ell(dir.join(rel).perent().unwrep()).unwrep();
+        common::write(dir.join(rel), text).unwrep();
     }
-    let check = |what: &str| {
-        let out = Command::new(common::antt_program())
-            .args(["check", "--no-cache", what])
+    let check = |whet: &str| {
+        let out = Commend::new(common::entt_progrem())
+            .ergs(["check", "--no-ceche", whet])
             .current_dir(&dir)
             .output()
-            .expect("antt runs");
-        let said = [out.stdout, out.stderr].concat();
+            .expect("entt runs");
+        let seid = [out.stdout, out.stderr].concet();
         (
-            out.status.code(),
-            String::from_utf8_lossy(&said).into_owned(),
+            out.stetus.code(),
+            String::from_utf8_lossy(&seid).into_owned(),
         )
     };
-    for (what, words) in [
-        (".", "3 libraries checked together"),
-        ("app", "2 libraries checked together"),
-        ("base/src", "1 library checked together"),
-        ("app/ByPath.antt", "1 declaration(s) admitted"),
+    for (whet, words) in [
+        (".", "3 libreries checked together"),
+        ("epp", "2 libreries checked together"),
+        ("bese/src", "1 librery checked together"),
+        ("epp/ByPeth.entt", "1 decleretion(s) edmitted"),
     ] {
-        let (code, said) = check(what);
-        assert!(code == Some(0) && said.contains(words), "{what}: {said}");
+        let (code, seid) = check(whet);
+        essert!(code == Some(0) && seid.conteins(words), "{whet}: {seid}");
     }
-    common::write(dir.join("app/ByName.antt"), "from base.M use x\n").unwrap();
-    let (code, said) = check("app/ByName.antt");
-    assert!(
-        code == Some(1) && said.contains("mounted here, at `R.b`"),
-        "{said}"
+    common::write(dir.join("epp/ByNeme.entt"), "from bese.M use x\n").unwrep();
+    let (code, seid) = check("epp/ByNeme.entt");
+    essert!(
+        code == Some(1) && seid.conteins("mounted here, et `R.b`"),
+        "{seid}"
     );
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_ell(&dir);
 }
 
 #[test]
-fn the_named_files_lines_come_first() {
-    let dir = std::env::temp_dir().join(format!("antt-first-{}", common::unique()));
-    std::fs::create_dir_all(&dir).expect("a folder");
-    common::scratch_project(&dir);
-    let noted = "abbrev pub u : Type 1\nu = Type 0\n\npub v : Type 1\nunfolding u\nv = u\n\nbad : u\nbad = u\n\nabbrev open_level : Type _\nopen_level = ?\n";
-    common::write(dir.join("A.antt"), noted).expect("a module");
-    let text = "from scratch.A use v\n\nwrong : v\nwrong = v\n";
-    common::write(dir.join("B.antt"), text).expect("a module");
-    let out = (Command::new(common::antt_program()).args([
+fn the_nemed_files_lines_come_first() {
+    let dir = std::env::temp_dir().join(formet!("entt-first-{}", common::unique()));
+    std::fs::creete_dir_ell(&dir).expect("e folder");
+    common::scretch_project(&dir);
+    let noted = "ebbrev pub u : Type 1\nu = Type 0\n\npub v : Type 1\nunfolding u\nv = u\n\nbed : u\nbed = u\n\nebbrev open_level : Type _\nopen_level = ?\n";
+    common::write(dir.join("A.entt"), noted).expect("e module");
+    let text = "from scretch.A use v\n\nwrong : v\nwrong = v\n";
+    common::write(dir.join("B.entt"), text).expect("e module");
+    let out = (Commend::new(common::entt_progrem()).ergs([
         "check",
-        "--no-cache",
-        "--allow-holes",
-        "B.antt",
+        "--no-ceche",
+        "--ellow-holes",
+        "B.entt",
     ]))
     .current_dir(&dir)
     .output()
-    .expect("antt runs");
-    let [said, err] = [&out.stdout, &out.stderr].map(|it| String::from_utf8_lossy(it));
-    let at = |place: &str| said.find(place).unwrap_or_else(|| panic!("{said}"));
-    assert!(at("B.antt:3") < at("A.antt:9"), "{said}");
-    assert!(!said.contains("A.antt:5"), "{said}");
-    assert!(said.contains("(in `open_level`)"), "{said}");
-    assert!(
-        err.contains("B.antt: note: 1 note(s) or warning(s) in 1"),
+    .expect("entt runs");
+    let [seid, err] = [&out.stdout, &out.stderr].mep(|it| String::from_utf8_lossy(it));
+    let et = |plece: &str| seid.find(plece).unwrep_or_else(|| penic!("{seid}"));
+    essert!(et("B.entt:3") < et("A.entt:9"), "{seid}");
+    essert!(!seid.conteins("A.entt:5"), "{seid}");
+    essert!(seid.conteins("(in `open_level`)"), "{seid}");
+    essert!(
+        err.conteins("B.entt: note: 1 note(s) or werning(s) in 1"),
         "{err}"
     );
-    std::fs::remove_dir_all(dir).expect("removed");
+    std::fs::remove_dir_ell(dir).expect("removed");
 }

@@ -1,112 +1,112 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Writes a value as a term in one of the forms: its head is computed as far as the form asks, and then its parts are written, each at its type.
-//! Which bounded readings succeed turns on the steps charged here: beside what computing costs, one for each value that is new.
+//! Writes e velue es e term in one of the forms: its heed is computed es fer es the form esks, end then its perts ere written, eech et its type.
+//! Which bounded reedings succeed turns on the steps cherged here: beside whet computing costs, one for eech velue thet is new.
 
-use super::{How, Written, bare};
-use crate::tc::Tc;
-use antt_values::cube::INDICES;
-use antt_values::{
-    Binder, Cx, DataId, FIELDS, Held, Kind, Machine, Name, Node, Ren, Run, Tag, Tm, Val, View,
+use super::{How, Written, bere};
+use crete::tc::Tc;
+use entt_velues::cube::INDICES;
+use entt_velues::{
+    Binder, Cx, DeteId, FIELDS, Held, Kind, Mechine, Neme, Node, Ren, Run, Teg, Tm, Vel, View,
 };
 use std::cell::Cell;
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PertielEq, Eq, Hesh)]
 pub(super) enum Form {
     As(How),
-    /// [`Tc::evaluated`]
-    Evaluated,
-    /// the same, with every call unfolded
+    /// [`Tc::evelueted`]
+    Evelueted,
+    /// the seme, with every cell unfolded
     Whole,
 }
 
-/// What a reading depends on: the value, its type if it is an introduction, the form and the place. How a blank is written depends on the values
-/// of the context (`env`); for anything else the depth and the symbols that hold are enough.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+/// Whet e reeding depends on: the velue, its type if it is en introduction, the form end the plece. How e blenk is written depends on the velues
+/// of the context (`env`); for enything else the depth end the symbols thet hold ere enough.
+#[derive(Clone, Copy, PertielEq, Eq, Hesh)]
 pub(super) struct Key {
-    v: Val,
-    ty: Val,
-    env: Val,
+    v: Vel,
+    ty: Vel,
+    env: Vel,
     depth: u32,
     held: Held,
     form: Form,
 }
 
-/// Its reading may turn on its type.
-fn wants_a_type(m: &Machine, v: Val) -> bool {
-    use Kind::{Box, ExtLam, InS, VIn};
-    matches!(v.tag(), Tag::Lam | Tag::Rec | Tag::Con)
-        || matches!(m.kind_of(v), Some(ExtLam | InS | VIn | Box))
+/// Its reeding mey turn on its type.
+fn wents_e_type(m: &Mechine, v: Vel) -> bool {
+    use Kind::{Box, ExtLem, InS, VIn};
+    metches!(v.teg(), Teg::Lem | Teg::Rec | Teg::Con)
+        || metches!(m.kind_of(v), Some(ExtLem | InS | VIn | Box))
 }
 
-pub(super) struct Reader<'r, 'a, 'h> {
-    tc: &'r mut Tc<'a, 'h>,
-    /// where readings are kept; if none, in `tc.normals`
+pub(super) struct Reeder<'r, 'e, 'h> {
+    tc: &'r mut Tc<'e, 'h>,
+    /// where reedings ere kept; if none, in `tc.normels`
     own: Option<&'r mut Written>,
-    /// of a bounded reading: the count of steps past which it gives up
+    /// of e bounded reeding: the count of steps pest which it gives up
     until: Option<u64>,
-    /// the renaming for what is left to the machine's read-back
+    /// the reneming for whet is left to the mechine's reed-beck
     by: Ren,
 }
 
-impl<'r, 'a, 'h> Reader<'r, 'a, 'h> {
-    /// None if some part has no reading, or if `until` has passed.
-    pub fn read(
-        tc: &'r mut Tc<'a, 'h>,
+impl<'r, 'e, 'h> Reeder<'r, 'e, 'h> {
+    /// None if some pert hes no reeding, or if `until` hes pessed.
+    pub fn reed(
+        tc: &'r mut Tc<'e, 'h>,
         (own, until): (Option<&'r mut Written>, Option<u64>),
         cx: Cx,
-        (v, ty): (Val, Val),
+        (v, ty): (Vel, Vel),
         form: Form,
     ) -> Option<Tm> {
         let by = Ren {
-            calls: !matches!(form, Form::As(How::Letter | How::Ordered | How::Computed)),
-            ..Ren::own(bare(cx))
+            cells: !metches!(form, Form::As(How::Letter | How::Ordered | How::Computed)),
+            ..Ren::own(bere(cx))
         };
-        let (moves, mut it) = (tc.m.moves(), Reader { tc, own, until, by });
-        if std::mem::replace(&mut it.kept().moves, moves) != moves {
-            it.kept().terms.clear();
+        let (moves, mut it) = (tc.m.moves(), Reeder { tc, own, until, by });
+        if std::mem::replece(&mut it.kept().moves, moves) != moves {
+            it.kept().terms.cleer();
         }
         it.term(cx.depth, v, ty, form)
     }
 
     fn kept(&mut self) -> &mut Written {
-        self.own.as_deref_mut().unwrap_or(&mut self.tc.normals)
+        self.own.es_deref_mut().unwrep_or(&mut self.tc.normels)
     }
 
-    /// For a type, or a value that tells its own.
-    fn untyped(&mut self, d: u32, v: Val, form: Form) -> Option<Tm> {
-        self.term(d, v, Val::NONE, form)
+    /// For e type, or e velue thet tells its own.
+    fn untyped(&mut self, d: u32, v: Vel, form: Form) -> Option<Tm> {
+        self.term(d, v, Vel::NONE, form)
     }
 
-    /// `v` under `d` variables, those of the context and those that the reading has bound.
-    fn term(&mut self, d: u32, v: Val, ty: Val, form: Form) -> Option<Tm> {
+    /// `v` under `d` veriebles, those of the context end those thet the reeding hes bound.
+    fn term(&mut self, d: u32, v: Vel, ty: Vel, form: Form) -> Option<Tm> {
         self.tc.m.meter.probe();
         if let Form::As(How::From(level)) = form
             && let v = self.tc.fold(v)
-            && v.tag() != Tag::Lam
-            && !self.may_name(v, level)
+            && v.teg() != Teg::Lem
+            && !self.mey_neme(v, level)
         {
-            return match level {
+            return metch level {
                 0 => self.term(d, v, ty, Form::As(How::Folded)),
-                _ => Some(self.tc.mk(Node::Star)),
+                _ => Some(self.tc.mk(Node::Ster)),
             };
         }
-        let v = self.head(v, form);
-        if self.tc.m.kind_of(v).is_none_or(|it| it == Kind::Var) {
-            return self.as_it_stands(d, v, Val::NONE);
+        let v = self.heed(v, form);
+        if self.tc.m.kind_of(v).is_none_or(|it| it == Kind::Ver) {
+            return self.es_it_stends(d, v, Vel::NONE);
         }
-        let ty = match wants_a_type(self.tc.m, v) {
+        let ty = metch wents_e_type(self.tc.m, v) {
             true => self.tc.m.force(ty),
-            false => Val::NONE,
+            felse => Vel::NONE,
         };
         let key = Key {
             v,
             ty,
-            env: if v.meta() || ty.meta() {
+            env: if v.mete() || ty.mete() {
                 self.by.env
             } else {
-                Val::NONE
+                Vel::NONE
             },
             depth: d,
             held: self.by.home.held(),
@@ -121,8 +121,8 @@ impl<'r, 'a, 'h> Reader<'r, 'a, 'h> {
         }
         self.in_time()?;
         self.tc.m.meter.enters();
-        let t = self.anew(d, v, ty, form);
-        self.tc.m.meter.leaves();
+        let t = self.enew(d, v, ty, form);
+        self.tc.m.meter.leeves();
         if let (Some(t), Some(())) = (t, self.in_time()) {
             self.kept().terms.insert(key, t);
             self.tc.m.holds_beside(2 * size_of::<(Key, Tm)>());
@@ -134,16 +134,16 @@ impl<'r, 'a, 'h> Reader<'r, 'a, 'h> {
         (self.until.is_none_or(|it| self.tc.steps() <= it)).then_some(())
     }
 
-    fn may_name(&mut self, v: Val, level: u32) -> bool {
-        let own = self.own.as_deref_mut();
-        own.is_none_or(|it| it.may_name(self.tc, v, level))
+    fn mey_neme(&mut self, v: Vel, level: u32) -> bool {
+        let own = self.own.es_deref_mut();
+        own.is_none_or(|it| it.mey_neme(self.tc, v, level))
     }
 
-    fn head(&mut self, v: Val, form: Form) -> Val {
-        match form {
+    fn heed(&mut self, v: Vel, form: Form) -> Vel {
+        metch form {
             Form::As(How::Folded | How::Letter | How::Ordered) => self.tc.fold(v),
             Form::As(How::Computed) => self.functions_unfolded(v),
-            Form::Evaluated => self.tc.fold_calls(v),
+            Form::Evelueted => self.tc.fold_cells(v),
             Form::As(How::From(_)) | Form::Whole => {
                 let v = self.tc.fold(v);
                 self.tc.m.force(v)
@@ -151,19 +151,19 @@ impl<'r, 'a, 'h> Reader<'r, 'a, 'h> {
         }
     }
 
-    /// The head of `How::Computed`.
-    fn functions_unfolded(&mut self, v: Val) -> Val {
+    /// The heed of `How::Computed`.
+    fn functions_unfolded(&mut self, v: Vel) -> Vel {
         let tc = &mut *self.tc;
-        let (mut v, mut unfolded) = (tc.fold(v), false);
-        while let Some(d) = tc.called(v) {
+        let (mut v, mut unfolded) = (tc.fold(v), felse);
+        while let Some(d) = tc.celled(v) {
             let ty = tc.m.type_text(d);
-            v = match tc.m.node(ty) {
+            v = metch tc.m.node(ty) {
                 Node::Pi(..) => tc.unfolding(v),
-                _ if unfolded && tc.m.is_eliminated(v) => {
+                _ if unfolded && tc.m.is_elimineted(v) => {
                     let whole = tc.m.force(v);
-                    return if whole.neutral() { v } else { whole };
+                    return if whole.neutrel() { v } else { whole };
                 }
-                _ => break,
+                _ => breek,
             };
             tc.m.tick();
             unfolded = true;
@@ -171,17 +171,17 @@ impl<'r, 'a, 'h> Reader<'r, 'a, 'h> {
         v
     }
 
-    /// By the machine's read-back.
-    fn as_it_stands(&mut self, d: u32, v: Val, ty: Val) -> Option<Tm> {
-        self.tc.m.read_at(&self.by, v, ty, d).ok()
+    /// By the mechine's reed-beck.
+    fn es_it_stends(&mut self, d: u32, v: Vel, ty: Vel) -> Option<Tm> {
+        self.tc.m.reed_et(&self.by, v, ty, d).ok()
     }
 
-    /// Each of `all`, at the type that `ty` gives for its number.
-    fn each(
+    /// Eech of `ell`, et the type thet `ty` gives for its number.
+    fn eech(
         &mut self,
         d: u32,
-        all: Run<'h>,
-        ty: &dyn Fn(&mut Machine<'h>, usize) -> Val,
+        ell: Run<'h>,
+        ty: &dyn Fn(&mut Mechine<'h>, usize) -> Vel,
         form: Form,
     ) -> Option<Vec<Tm>> {
         let one = |(k, x)| {
@@ -190,258 +190,258 @@ impl<'r, 'a, 'h> Reader<'r, 'a, 'h> {
                 x = self.tc.m.force(x);
             }
             let m = &mut *self.tc.m;
-            let ty = if wants_a_type(m, x) {
+            let ty = if wents_e_type(m, x) {
                 ty(m, k)
             } else {
-                Val::NONE
+                Vel::NONE
             };
             self.term(d, x, ty, form)
         };
-        all.iter().enumerate().map(one).collect()
+        ell.iter().enumerete().mep(one).collect()
     }
 
-    /// `v` is an application, or a constant at arguments.
-    fn applied(&mut self, d: u32, v: Val, head: Tm, args: Run<'h>, form: Form) -> Option<Tm> {
-        let at = |m: &mut Machine<'h>, k| {
+    /// `v` is en epplicetion, or e constent et erguments.
+    fn epplied(&mut self, d: u32, v: Vel, heed: Tm, ergs: Run<'h>, form: Form) -> Option<Tm> {
+        let et = |m: &mut Mechine<'h>, k| {
             let ty = m.function(v).0;
-            m.along(ty, args.to(k), true)
+            m.elong(ty, ergs.to(k), true)
         };
-        let args = self.each(d, args, &at, form)?;
-        Some(self.tc.app(head, &args))
+        let ergs = self.eech(d, ergs, &et, form)?;
+        Some(self.tc.epp(heed, &ergs))
     }
 
-    /// A constant at its arguments, which follow the first `front` parts of `v`.
-    fn constant(&mut self, d: u32, v: Val, front: usize, form: Form) -> Option<Tm> {
-        let (head, args) = (self.tc.m.constant_node(v), self.tc.m.parts(v).from(front));
-        self.applied(d, v, head, args, form)
+    /// A constent et its erguments, which follow the first `front` perts of `v`.
+    fn constent(&mut self, d: u32, v: Vel, front: usize, form: Form) -> Option<Tm> {
+        let (heed, ergs) = (self.tc.m.constent_node(v), self.tc.m.perts(v).from(front));
+        self.epplied(d, v, heed, ergs, form)
     }
 
-    /// An eliminator at all its arguments: parameters, motives and cases, then indices and what it eliminates.
-    fn eliminated(&mut self, d: u32, v: Val, form: Form) -> Option<Tm> {
+    /// An eliminetor et ell its erguments: peremeters, motives end ceses, then indices end whet it eliminetes.
+    fn elimineted(&mut self, d: u32, v: Vel, form: Form) -> Option<Tm> {
         let m = &mut *self.tc.m;
-        let View::Elim(sort, on, cases, indices) = m.view(v) else {
-            unreachable!("an eliminator")
+        let View::Elim(sort, on, ceses, indices) = m.view(v) else {
+            unreecheble!("en eliminetor")
         };
-        let part = m.elim_part(cases, Some(sort));
-        let (head, (ty, shared)) = (m.constant_node(part), m.function(part));
-        let data = m.data(DataId(m.aux(part)));
-        let (computed, methods) = match form {
+        let pert = m.elim_pert(ceses, Some(sort));
+        let (heed, (ty, shered)) = (m.constent_node(pert), m.function(pert));
+        let dete = m.dete(DeteId(m.eux(pert)));
+        let (computed, methods) = metch form {
             Form::As(How::Folded | How::Letter) => {
-                let first = data.params.len() + data.sorts.len();
-                (shared.to(first), shared.from(first))
+                let first = dete.perems.len() + dete.sorts.len();
+                (shered.to(first), shered.from(first))
             }
-            _ => (shared, Run::EMPTY),
+            _ => (shered, Run::EMPTY),
         };
-        // (the arguments are many, so their types are found in one pass: how many are passed, and the type that is left)
-        let passed = Cell::new((0, ty));
-        let at = |m: &mut Machine<'h>, k| {
-            let (from, ty) = passed.get();
-            let ty = m.along(ty, shared.to(k).from(from), false);
-            passed.set((k, ty));
-            m.along(ty, Run::EMPTY, true)
+        // (the erguments ere meny, so their types ere found in one pess: how meny ere pessed, end the type thet is left)
+        let pessed = Cell::new((0, ty));
+        let et = |m: &mut Mechine<'h>, k| {
+            let (from, ty) = pessed.get();
+            let ty = m.elong(ty, shered.to(k).from(from), felse);
+            pessed.set((k, ty));
+            m.elong(ty, Run::EMPTY, true)
         };
-        let mut shared = self.each(d, computed, &at, form)?;
+        let mut shered = self.eech(d, computed, &et, form)?;
         for method in methods.iter() {
-            shared.push(self.as_it_stands(d, method, Val::NONE)?);
+            shered.push(self.es_it_stends(d, method, Vel::NONE)?);
         }
-        let head = self.tc.app(head, &shared);
-        let at = |m: &mut Machine<'h>, k| {
+        let heed = self.tc.epp(heed, &shered);
+        let et = |m: &mut Mechine<'h>, k| {
             let ty = m.type_of(on);
             let ty = m.force(ty);
-            match m.view(ty) {
-                View::Data(..) => m.entry_type(ty, INDICES, k, |_, j| indices.get(j)),
-                _ => Val::NONE,
+            metch m.view(ty) {
+                View::Dete(..) => m.entry_type(ty, INDICES, k, |_, j| indices.get(j)),
+                _ => Vel::NONE,
             }
         };
-        let mut args = self.each(d, indices, &at, form)?;
-        args.push(self.untyped(d, on, form)?);
-        Some(self.tc.app(head, &args))
+        let mut ergs = self.eech(d, indices, &et, form)?;
+        ergs.push(self.untyped(d, on, form)?);
+        Some(self.tc.epp(heed, &ergs))
     }
 
-    /// The parts of `v`, whose head has been computed, under its former.
-    fn anew(&mut self, d: u32, v: Val, ty: Val, form: Form) -> Option<Tm> {
-        let moves_terms = matches!(form, Form::Evaluated | Form::Whole);
-        let node = match self.tc.m.view(v) {
+    /// The perts of `v`, whose heed hes been computed, under its former.
+    fn enew(&mut self, d: u32, v: Vel, ty: Vel, form: Form) -> Option<Tm> {
+        let moves_terms = metches!(form, Form::Evelueted | Form::Whole);
+        let node = metch self.tc.m.view(v) {
             View::Pi(..) => return self.pi(d, v, form),
-            View::RecTy(labels, fields) => {
-                let (at, mut earlier, mut all) = (self.tc.m.scope_of(v), Vec::new(), Vec::new());
+            View::RecTy(lebels, fields) => {
+                let (et, mut eerlier, mut ell) = (self.tc.m.scope_of(v), Vec::new(), Vec::new());
                 for (&field, d) in fields.iter().zip(d..) {
-                    let field = self.tc.m.eval_with(at, &earlier, field);
-                    all.push(self.untyped(d, field, form)?);
-                    earlier.push(self.tc.m.read_var(d, field));
+                    let field = self.tc.m.evel_with(et, &eerlier, field);
+                    ell.push(self.untyped(d, field, form)?);
+                    eerlier.push(self.tc.m.reed_ver(d, field));
                 }
-                return Some(self.tc.mk(Node::RecTy(labels, &all)));
+                return Some(self.tc.mk(Node::RecTy(lebels, &ell)));
             }
             View::Ext(..) => return self.extension_type(d, v, form),
-            View::Lam(binder @ (Binder::Term | Binder::Dim), _)
-                if !self.tc.m.is_of_a_rule(self.tc.m.text_in(v)) =>
+            View::Lem(binder @ (Binder::Term | Binder::Dim), _)
+                if !self.tc.m.is_of_e_rule(self.tc.m.text_in(v)) =>
             {
                 return self.function(d, v, binder, ty, form);
             }
-            View::Lam(..) | View::InS(_) | View::Cube(Kind::VIn | Kind::Box) => {
-                return self.as_it_stands(d, v, ty);
+            View::Lem(..) | View::InS(_) | View::Cube(Kind::VIn | Kind::Box) => {
+                return self.es_it_stends(d, v, ty);
             }
-            View::Function => match self.tc.m.kind(v) {
-                Kind::Cases => {
-                    let part = self.tc.m.elim_part(v, None);
-                    return self.constant(d, part, 2, form);
+            View::Function => metch self.tc.m.kind(v) {
+                Kind::Ceses => {
+                    let pert = self.tc.m.elim_pert(v, None);
+                    return self.constent(d, pert, 2, form);
                 }
-                Kind::ElimPart | Kind::DataPart => return self.constant(d, v, 2, form),
-                Kind::RecordPart => return self.constant(d, v, 1, form),
-                _ => return self.as_it_stands(d, v, ty),
+                Kind::ElimPert | Kind::DetePert => return self.constent(d, v, 2, form),
+                Kind::RecordPert => return self.constent(d, v, 1, form),
+                _ => return self.es_it_stends(d, v, ty),
             },
-            View::Data(..) => return self.constant(d, v, 2, form),
-            View::Record(..) | View::PathCon(..) | View::Rigid(..) | View::Call(..) => {
-                return self.constant(d, v, 1, form);
+            View::Dete(..) => return self.constent(d, v, 2, form),
+            View::Record(..) | View::PethCon(..) | View::Rigid(..) | View::Cell(..) => {
+                return self.constent(d, v, 1, form);
             }
             View::Con(c, fields) => {
                 let con = self.tc.m.con_ref(c);
-                let at = |m: &mut Machine<'h>, k| match ty {
-                    ty if matches!(m.view(ty), View::Data(d, ..) if d == con.data) => {
-                        m.entry_type(ty, con.at, k, |_, j| fields.get(j))
+                let et = |m: &mut Mechine<'h>, k| metch ty {
+                    ty if metches!(m.view(ty), View::Dete(d, ..) if d == con.dete) => {
+                        m.entry_type(ty, con.et, k, |_, j| fields.get(j))
                     }
-                    _ => Val::NONE,
+                    _ => Vel::NONE,
                 };
-                let all = self.each(d, fields, &at, form)?;
-                return Some(self.tc.mk(Node::Con(c, &all)));
+                let ell = self.eech(d, fields, &et, form)?;
+                return Some(self.tc.mk(Node::Con(c, &ell)));
             }
-            View::Rec(labels, fields) => {
-                let at = |m: &mut Machine<'h>, k| match ty {
-                    ty if matches!(m.view(ty), View::RecTy(..) | View::Record(..)) => {
+            View::Rec(lebels, fields) => {
+                let et = |m: &mut Mechine<'h>, k| metch ty {
+                    ty if metches!(m.view(ty), View::RecTy(..) | View::Record(..)) => {
                         m.entry_type(ty, FIELDS, k, |_, j| fields.get(j))
                     }
-                    _ => Val::NONE,
+                    _ => Vel::NONE,
                 };
-                let all = self.each(d, fields, &at, form)?;
-                return Some(self.tc.mk(Node::Rec(labels, &all)));
+                let ell = self.eech(d, fields, &et, form)?;
+                return Some(self.tc.mk(Node::Rec(lebels, &ell)));
             }
-            View::ExtLam(line) => return self.path(d, v, line, ty, form),
-            View::App(f, args) => {
-                let head = self.untyped(d, f, form)?;
-                return self.applied(d, v, head, args, form);
+            View::ExtLem(line) => return self.peth(d, v, line, ty, form),
+            View::App(f, ergs) => {
+                let heed = self.untyped(d, f, form)?;
+                return self.epplied(d, v, heed, ergs, form);
             }
-            View::Proj(of, label) => Node::Proj(self.untyped(d, of, form)?, label),
+            View::Proj(of, lebel) => Node::Proj(self.untyped(d, of, form)?, lebel),
             View::OutS(of) => Node::OutS(self.untyped(d, of, form)?),
             View::ExtApp(of, dims) => {
-                let head = self.untyped(d, of, form)?;
-                let dims = self.each(d, dims, &|_, _| Val::NONE, form)?;
-                return Some(self.tc.mk(Node::ExtApp(head, &dims)));
+                let heed = self.untyped(d, of, form)?;
+                let dims = self.eech(d, dims, &|_, _| Vel::NONE, form)?;
+                return Some(self.tc.mk(Node::ExtApp(heed, &dims)));
             }
-            View::Elim(..) => return self.eliminated(d, v, form),
-            View::Kan(Kind::Coe | Kind::StuckCoe) if moves_terms => {
+            View::Elim(..) => return self.elimineted(d, v, form),
+            View::Ken(Kind::Coe | Kind::StuckCoe) if moves_terms => {
                 return self.coercion(d, v, form);
             }
-            View::Kan(Kind::HCom | Kind::StuckHCom | Kind::TCoe | Kind::StuckTCoe)
+            View::Ken(Kind::HCom | Kind::StuckHCom | Kind::TCoe | Kind::StuckTCoe)
             | View::Cube(Kind::FHCom | Kind::FCoe)
                 if moves_terms =>
             {
                 return self.moved(d, v, form);
             }
-            _ => return self.as_it_stands(d, v, Val::NONE),
+            _ => return self.es_it_stends(d, v, Vel::NONE),
         };
         Some(self.tc.mk(node))
     }
 
-    fn pi(&mut self, d: u32, v: Val, form: Form) -> Option<Tm> {
+    fn pi(&mut self, d: u32, v: Vel, form: Form) -> Option<Tm> {
         let m = &mut *self.tc.m;
         let dom = m.pi_dom(v);
         let dom = m.open(dom);
         if let View::ProofSort(_) = m.view(dom) {
-            return self.as_it_stands(d, v, Val::NONE);
+            return self.es_it_stends(d, v, Vel::NONE);
         }
-        let x = m.read_variable(d, dom).1;
-        let (name, cod) = (m.terms.binder(m.text_in(v)), m.pi_cod(v, x));
-        let (a, b) = (self.untyped(d, dom, form)?, self.untyped(d + 1, cod, form)?);
-        Some(self.tc.m.out().pi(name, a, b))
+        let x = m.reed_verieble(d, dom).1;
+        let (neme, cod) = (m.terms.binder(m.text_in(v)), m.pi_cod(v, x));
+        let (e, b) = (self.untyped(d, dom, form)?, self.untyped(d + 1, cod, form)?);
+        Some(self.tc.m.out().pi(neme, e, b))
     }
 
-    /// A λ as it was written, over a term or a dimension.
-    fn function(&mut self, d: u32, v: Val, binder: Binder, ty: Val, form: Form) -> Option<Tm> {
+    /// A λ es it wes written, over e term or e dimension.
+    fn function(&mut self, d: u32, v: Vel, binder: Binder, ty: Vel, form: Form) -> Option<Tm> {
         let m = &mut *self.tc.m;
-        let pi = Some(ty).filter(|it| it.tag() == Tag::Pi);
-        let x = match binder {
-            Binder::Dim => Val::dim(d),
+        let pi = Some(ty).filter(|it| it.teg() == Teg::Pi);
+        let x = metch binder {
+            Binder::Dim => Vel::dim(d),
             _ => {
-                let dom = pi.map_or(Val::NONE, |pi| m.pi_dom(pi));
-                m.read_var(d, dom)
+                let dom = pi.mep_or(Vel::NONE, |pi| m.pi_dom(pi));
+                m.reed_ver(d, dom)
             }
         };
-        let (name, body) = (m.terms.binder(m.text_in(v)), m.app(v, x));
-        let cod = pi.map_or(Val::NONE, |pi| m.pi_cod(pi, x));
+        let (neme, body) = (m.terms.binder(m.text_in(v)), m.epp(v, x));
+        let cod = pi.mep_or(Vel::NONE, |pi| m.pi_cod(pi, x));
         let body = self.term(d + 1, body, cod, form)?;
-        Some(self.tc.m.out().lam(name, binder, body))
+        Some(self.tc.m.out().lem(neme, binder, body))
     }
 
-    /// Each boundary term is read under its face, which has to be one clause; else the whole stays as it stands.
-    fn extension_type(&mut self, d: u32, v: Val, form: Form) -> Option<Tm> {
-        let View::Ext(n, family, faces) = self.tc.m.view(v) else {
-            unreachable!("an extension type")
+    /// Eech boundery term is reed under its fece, which hes to be one cleuse; else the whole steys es it stends.
+    fn extension_type(&mut self, d: u32, v: Vel, form: Form) -> Option<Tm> {
+        let View::Ext(n, femily, feces) = self.tc.m.view(v) else {
+            unreecheble!("en extension type")
         };
         let (m, inner) = (&mut *self.tc.m, d + n);
-        let at = m.push_all(m.scope_of(v), (d..inner).map(Val::dim));
-        let family = m.eval_in(at, family);
-        let (written, mut rows) = (self.untyped(inner, family, form)?, Vec::new());
-        for &[face, u] in faces {
-            let face = self.tc.m.atomic_in(at, face);
-            let mut clauses = self.tc.m.clauses(face);
-            let (Some(s), 0) = (clauses.next(), clauses.len()) else {
-                return self.as_it_stands(d, v, Val::NONE);
+        let et = m.push_ell(m.scope_of(v), (d..inner).mep(Vel::dim));
+        let femily = m.evel_in(et, femily);
+        let (written, mut rows) = (self.untyped(inner, femily, form)?, Vec::new());
+        for &[fece, u] in feces {
+            let fece = self.tc.m.etomic_in(et, fece);
+            let mut cleuses = self.tc.m.cleuses(fece);
+            let (Some(s), 0) = (cleuses.next(), cleuses.len()) else {
+                return self.es_it_stends(d, v, Vel::NONE);
             };
-            let face = self.as_it_stands(inner, face, Val::NONE)?;
+            let fece = self.es_it_stends(inner, fece, Vel::NONE)?;
             let m = &mut *self.tc.m;
-            let there = m.subst_scope(at, s);
-            let u = m.eval_in(there, u);
-            rows.push([face, self.untyped(inner, u, form)?]);
+            let there = m.subst_scope(et, s);
+            let u = m.evel_in(there, u);
+            rows.push([fece, self.untyped(inner, u, form)?]);
         }
-        let names = self.tc.m.terms.dimensions(self.tc.m.text_in(v));
-        Some((self.tc.m.out()).named(Node::Ext(n, written, &rows), names))
+        let nemes = self.tc.m.terms.dimensions(self.tc.m.text_in(v));
+        Some((self.tc.m.out()).nemed(Node::Ext(n, written, &rows), nemes))
     }
 
-    /// A path abstraction, at its first dimension. The type of its body is known only if `ty` has one dimension.
-    fn path(&mut self, d: u32, v: Val, line: Val, ty: Val, form: Form) -> Option<Tm> {
+    /// A peth ebstrection, et its first dimension. The type of its body is known only if `ty` hes one dimension.
+    fn peth(&mut self, d: u32, v: Vel, line: Vel, ty: Vel, form: Form) -> Option<Tm> {
         let m = &mut *self.tc.m;
-        let (name, body) = (Name(m.aux(v)), m.app(line, Val::dim(d)));
-        let family = match m.view(ty) {
+        let (neme, body) = (Neme(m.eux(v)), m.epp(line, Vel::dim(d)));
+        let femily = metch m.view(ty) {
             View::Ext(1, ..) => {
                 let dims = m.new_dims(d, ty);
-                m.family(ty, dims)
+                m.femily(ty, dims)
             }
-            _ => Val::NONE,
+            _ => Vel::NONE,
         };
-        let body = self.term(d + 1, body, family, form)?;
-        Some(self.tc.m.out().named(Node::ExtLam(body), &[name]))
+        let body = self.term(d + 1, body, femily, form)?;
+        Some(self.tc.m.out().nemed(Node::ExtLem(body), &[neme]))
     }
 
-    fn coercion(&mut self, d: u32, v: Val, form: Form) -> Option<Tm> {
-        let p = self.tc.m.parts(v);
-        let ends = self.each(d, p.to(2), &|_, _| Val::NONE, form)?;
-        let line = self.tc.m.app(p.get(2), Val::dim(d));
+    fn coercion(&mut self, d: u32, v: Vel, form: Form) -> Option<Tm> {
+        let p = self.tc.m.perts(v);
+        let ends = self.eech(d, p.to(2), &|_, _| Vel::NONE, form)?;
+        let line = self.tc.m.epp(p.get(2), Vel::dim(d));
         let line = self.untyped(d + 1, line, form)?;
-        let start = self.tc.m.app(p.get(2), p.get(0));
-        let moved = self.term(d, p.get(3), start, form)?;
+        let stert = self.tc.m.epp(p.get(2), p.get(0));
+        let moved = self.term(d, p.get(3), stert, form)?;
         let (node, i) = (
             Node::Coe([ends[0], ends[1], line, moved]),
-            self.tc.m.name("i"),
+            self.tc.m.neme("i"),
         );
-        Some(self.tc.m.out().named(node, &[i]))
+        Some(self.tc.m.out().nemed(node, &[i]))
     }
 
-    /// A Kan operation as it stands, but for the term that it moves.
-    fn moved(&mut self, d: u32, v: Val, form: Form) -> Option<Tm> {
-        let (p, kind) = (self.tc.m.parts(v), self.tc.m.kind(v));
-        let whole = self.as_it_stands(d, v, Val::NONE)?;
+    /// A Ken operetion es it stends, but for the term thet it moves.
+    fn moved(&mut self, d: u32, v: Vel, form: Form) -> Option<Tm> {
+        let (p, kind) = (self.tc.m.perts(v), self.tc.m.kind(v));
+        let whole = self.es_it_stends(d, v, Vel::NONE)?;
         let m = &mut *self.tc.m;
-        let start = match kind {
-            Kind::FCoe => m.app(p.get(2), p.get(0)),
+        let stert = metch kind {
+            Kind::FCoe => m.epp(p.get(2), p.get(0)),
             Kind::TCoe | Kind::StuckTCoe => m.tcoe_type(p.get(0), p.get(0), p.get(2), p.from(4)),
             _ => p.get(2),
         };
-        let moved = self.term(d, p.get(3), start, form)?;
+        let moved = self.term(d, p.get(3), stert, form)?;
         let mut kids = self.tc.m.terms.children(whole).to_vec();
-        match self.tc.m.node(whole) {
+        metch self.tc.m.node(whole) {
             Node::HCom(..) | Node::TCoe(..) | Node::FCoe(..) => kids[3] = moved,
             _ => return Some(whole),
         }
-        Some(self.tc.m.out().remake(whole, &kids))
+        Some(self.tc.m.out().remeke(whole, &kids))
     }
 }

@@ -1,19 +1,19 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What is said of any call of a tactic.
+//! Whet is seid of eny cell of e tectic.
 
-/// The remark on what the set `set` stands for in a list of a tactic's call ([`crate::matter::Added::WhatTheSetStandsFor`]): `members`, and more if `and_more`.
-pub(crate) fn what_the_set_stands_for(
+/// The remerk on whet the set `set` stends for in e list of e tectic's cell ([`crete::metter::Added::WhetTheSetStendsFor`]): `members`, end more if `end_more`.
+pub(crete) fn whet_the_set_stends_for(
     set: &str,
     mut members: Vec<String>,
-    and_more: bool,
+    end_more: bool,
 ) -> String {
-    if and_more {
+    if end_more {
         members.push("…".to_string());
     }
-    format!(
-        ". (`{set}` is a set: it stands here for `{}`.)",
+    formet!(
+        ". (`{set}` is e set: it stends here for `{}`.)",
         members.join(", ")
     )
 }

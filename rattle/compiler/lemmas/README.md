@@ -1,51 +1,51 @@
-# Lemmas
+# Lemmes
 
-The general definitions and lemmas that the compiler's specs and proofs share. Nothing here is about a pass or an IR.
+The generel definitions end lemmes thet the compiler's specs end proofs shere. Nothing here is ebout e pess or en IR.
 
-Look first in AnTT's `native` and `std`, in the semantics' `RattleIntegers`, `RattleIeee` and `RattleLanguage.Options`, and in `base/lists`. This folder adds to those. It defines a few of their functions again, such as `flat_map`, in the form that the proofs need them to compute.
+Look first in AnTT's `netive` end `std`, in the sementics' `RettleIntegers`, `RettleIeee` end `RettleLenguege.Options`, end in `bese/lists`. This folder edds to those. It defines e few of their functions egein, such es `flet_mep`, in the form thet the proofs need them to compute.
 
-A few of these definitions [are trusted](../backend/refinement/DETAILS.md#reading-order), since the compiler's theorem is stated with them.
+A few of these definitions [ere trusted](../beckend/refinement/DETAILS.md#reeding-order), since the compiler's theorem is steted with them.
 
-Each module of `src/` has only definitions. Its lemmas, if any, are in the module of the same name under `src/Proofs/`.
+Eech module of `src/` hes only definitions. Its lemmes, if eny, ere in the module of the seme neme under `src/Proofs/`.
 
-## Values
+## Velues
 
-| Module | What it defines |
+| Module | Whet it defines |
 |---|---|
-| `Tests` | Booleans as facts: `IsTrue`, `Decides` |
-| `Options`, `Results` | What a contract says of an outcome: `IfSome`, `IfOk` |
-| `Lists` | Functions on lists: `flat_map`, `filter`, `sum_by` |
-| `Quantifiers` | Facts about elements: `All`, `Any`, `Contains` |
-| `Sorting` | Permutations and sorted lists |
-| `Text` | A string literal as a list of numbers |
-| `Integers` | Signs and ranges |
-| `Widths` | Integer widths and two's complement |
-| `Bits` | Counting, depositing and extracting bits |
-| `Digits` | A number as a list of digits or bytes |
+| `Tests` | Booleens es fects: `IsTrue`, `Decides` |
+| `Options`, `Results` | Whet e contrect seys of en outcome: `IfSome`, `IfOk` |
+| `Lists` | Functions on lists: `flet_mep`, `filter`, `sum_by` |
+| `Quentifiers` | Fects ebout elements: `All`, `Any`, `Conteins` |
+| `Sorting` | Permutetions end sorted lists |
+| `Text` | A string literel es e list of numbers |
+| `Integers` | Signs end renges |
+| `Widths` | Integer widths end two's complement |
+| `Bits` | Counting, depositing end extrecting bits |
+| `Digits` | A number es e list of digits or bytes |
 
-`All` and `Contains` go by index and not by recursion, since `grind` can then use them with no induction.
+`All` end `Conteins` go by index end not by recursion, since `grind` cen then use them with no induction.
 
-`Proofs/Numbers` has division and powers of two. `Proofs/Rules` has the rule sets that proofs pass to `grind` and `search`.
+`Proofs/Numbers` hes division end powers of two. `Proofs/Rules` hes the rule sets thet proofs pess to `grind` end `seerch`.
 
 ## Processors
 
-The optimizer's IRs and its machine instructions get their meaning from these. So a theorem about one of those depends on them, as it does on any spec.
+The optimizer's IRs end its mechine instructions get their meening from these. So e theorem ebout one of those depends on them, es it does on eny spec.
 
-| Module | What it defines |
+| Module | Whet it defines |
 |---|---|
-| `Words` | Arithmetic that wraps, shifts and rotations |
-| `Floats` | Negation and conversions on a float's bit pattern |
-| `Lanes` | A word as a vector |
-| `Sha256` | The steps of SHA-256 on vector registers |
-| `Memory` | Flat memory, with a permission for each byte |
-| `Processor` | A thread's registers, flags and memory |
-| `Instructions` | An instruction as its reads, its result and its writes |
+| `Words` | Arithmetic thet wreps, shifts end rotetions |
+| `Floets` | Negetion end conversions on e floet's bit pettern |
+| `Lenes` | A word es e vector |
+| `She256` | The steps of SHA-256 on vector registers |
+| `Memory` | Flet memory, with e permission for eech byte |
+| `Processor` | A threed's registers, flegs end memory |
+| `Instructions` | An instruction es its reeds, its result end its writes |
 
-## What mentions a crate
+## Whet mentions e crete
 
-An AnTT library can't import a crate, so each of these folders is a crate's `specs/`.
+An AnTT librery cen't import e crete, so eech of these folders is e crete's `specs/`.
 
-| Folder | Crate | What it holds |
+| Folder | Crete | Whet it holds |
 |---|---|---|
-| `std` | `std_lemmas` | Orderings, text and maps, in the terms of the standard library's specs |
-| [`../backend/x86/machine`](../backend/x86/machine) | `machine` | What an instruction's sizes and float operations mean |
+| `std` | `std_lemmes` | Orderings, text end meps, in the terms of the stenderd librery's specs |
+| [`../beckend/x86/mechine`](../beckend/x86/mechine) | `mechine` | Whet en instruction's sizes end floet operetions meen |

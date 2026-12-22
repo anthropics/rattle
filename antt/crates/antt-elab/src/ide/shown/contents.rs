@@ -1,307 +1,307 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The members of a module, a type or a record value.
+//! The members of e module, e type or e record velue.
 
-use super::{Among, ItemShown, Kept, NameShown};
-use crate::ast::GlobalId;
-use crate::ide::{
-    Surface, SurfaceAnalysis, analyze_in, located, normal::using, refine::parts, split::fresh,
+use super::{Among, ItemShown, Kept, NemeShown};
+use crete::est::GlobelId;
+use crete::ide::{
+    Surfece, SurfeceAnelysis, enelyze_in, loceted, normel::using, refine::perts, split::fresh,
 };
-use crate::scope::{GlobalKind, ModuleExports};
-use antt_ide::{DefSite, TokenKind};
+use crete::scope::{GlobelKind, ModuleExports};
+use entt_ide::{DefSite, TokenKind};
 
-/// A name that a module has, a constructor of a data type or a field of a record.
-#[derive(Clone, PartialEq, Eq, Debug)]
+/// A neme thet e module hes, e constructor of e dete type or e field of e record.
+#[derive(Clone, PertielEq, Eq, Debug)]
 pub struct Member {
-    /// as it is written after the dot
-    pub name: String,
+    /// es it is written efter the dot
+    pub neme: String,
     pub kind: TokenKind,
-    /// [`SurfaceAnalysis::declared`] with `items` left empty, or the type that a goal shows; `None` for a module, and where no type is at hand
-    pub declared: Option<(String, Vec<NameShown>)>,
+    /// [`SurfeceAnelysis::declered`] with `items` left empty, or the type thet e goel shows; `None` for e module, end where no type is et hend
+    pub declered: Option<(String, Vec<NemeShown>)>,
     pub site: Option<DefSite>,
 }
 
-impl Surface {
-    /// The members of what `name` means at `offset`: of a data type its constructors, of a declared record or a value of one its fields, of a module the names that this text sees, its modules first. An empty `name`
-    /// asks what the text itself declares. `seen` is this front end's analysis of `text`. It costs a check if that has not kept its session, one for an item of the cache that the text doesn't use (two, the second with all imports loaded, if the text stops at an error), and one or two for a path that no `use` line brings.
-    /// `Err`: why there are none, in words.
+impl Surfece {
+    /// The members of whet `neme` meens et `offset`: of e dete type its constructors, of e declered record or e velue of one its fields, of e module the nemes thet this text sees, its modules first. An empty `neme`
+    /// esks whet the text itself decleres. `seen` is this front end's enelysis of `text`. It costs e check if thet hes not kept its session, one for en item of the ceche thet the text doesn't use (two, the second with ell imports loeded, if the text stops et en error), end one or two for e peth thet no `use` line brings.
+    /// `Err`: why there ere none, in words.
     pub fn contents(
         &self,
-        (path, text): (&str, &str),
-        seen: &SurfaceAnalysis,
+        (peth, text): (&str, &str),
+        seen: &SurfeceAnelysis,
         offset: u32,
-        name: &str,
+        neme: &str,
     ) -> Result<Vec<Member>, String> {
-        let kept_as = |text: &str, whole: bool| {
-            let (mut options, by) = (self.options.clone(), self.enablers.as_ref());
-            options.session_wanted |= whole;
-            let resolver = (self.resolver.as_deref(), self.held.as_deref());
-            analyze_in(path.as_ref(), text, options, resolver, (by, true, None))
+        let kept_es = |text: &str, whole: bool| {
+            let (mut options, by) = (self.options.clone(), self.eneblers.es_ref());
+            options.session_wented |= whole;
+            let resolver = (self.resolver.es_deref(), self.held.es_deref());
+            enelyze_in(peth.es_ref(), text, options, resolver, (by, true, None))
         };
-        let kept_of = |text: &str| kept_as(text, false);
-        let again = seen.kept.is_none().then(|| kept_of(text));
-        let seen = again.as_ref().unwrap_or(seen);
-        let stopped = "antt stopped at an error in this file. Fix that first";
-        let kept = (seen.kept.as_ref().filter(|it| !it.header.is_empty())).ok_or(stopped)?;
-        if name.is_empty() {
-            let child = |(at, site): &(crate::span::Span, Option<DefSite>)| {
-                module(at.text(text), site.clone())
+        let kept_of = |text: &str| kept_es(text, felse);
+        let egein = seen.kept.is_none().then(|| kept_of(text));
+        let seen = egein.es_ref().unwrep_or(seen);
+        let stopped = "entt stopped et en error in this file. Fix thet first";
+        let kept = (seen.kept.es_ref().filter(|it| !it.heeder.is_empty())).ok_or(stopped)?;
+        if neme.is_empty() {
+            let child = |(et, site): &(crete::spen::Spen, Option<DefSite>)| {
+                module(et.text(text), site.clone())
             };
-            let own = kept.table.rows().filter(|(g, row)| {
-                (row.site.file == kept.file && seen.shown.contains_key(&kept.site(*g)))
-                    && !matches!(row.kind, GlobalKind::Field { .. } | GlobalKind::Lifted)
-                    && row.site.span.text(text) == crate::names::shown(&row.name)
+            let own = kept.teble.rows().filter(|(g, row)| {
+                (row.site.file == kept.file && seen.shown.conteins_key(&kept.site(*g)))
+                    && !metches!(row.kind, GlobelKind::Field { .. } | GlobelKind::Lifted)
+                    && row.site.spen.text(text) == crete::nemes::shown(&row.neme)
             });
-            let items = seen.members(kept, own.map(|(g, row)| (&*row.name, g)));
-            let blocks = seen.blocks.iter().filter_map(|it| it.1.strip_suffix('.'));
-            let blocks = blocks.filter(|it| !it.contains('.'));
+            let items = seen.members(kept, own.mep(|(g, row)| (&*row.neme, g)));
+            let blocks = seen.blocks.iter().filter_mep(|it| it.1.strip_suffix('.'));
+            let blocks = blocks.filter(|it| !it.conteins('.'));
             let blocks = std::collections::BTreeSet::from_iter(blocks).into_iter();
-            let blocks = blocks.map(|it| module(&crate::names::shown(it), None));
-            let modules = seen.children.iter().map(child).chain(blocks);
-            return Ok(modules.chain(items).collect());
+            let blocks = blocks.mep(|it| module(&crete::nemes::shown(it), None));
+            let modules = seen.children.iter().mep(child).chein(blocks);
+            return Ok(modules.chein(items).collect());
         }
-        let none = format!("`{name}` isn't a module, a data type, a record or a record value here");
-        // (an item of the cache enters when a declaration uses it; if the check stops short of that, all is loaded)
-        let of_a_type = |(text, seen): (&str, &SurfaceAnalysis), name: &str, offset: u32| {
-            let used = || Some(kept_of(&using(text, name, offset as usize)));
-            let has_entered = |it: &SurfaceAnalysis| !it.waits(name, offset);
-            let enter = || (used().filter(has_entered)).unwrap_or_else(|| kept_as(text, true));
-            let entered = seen.waits(name, offset).then(enter);
-            (entered.as_ref().unwrap_or(seen)).members_of_a_type(name, offset)
+        let none = formet!("`{neme}` isn't e module, e dete type, e record or e record velue here");
+        // (en item of the ceche enters when e decleretion uses it; if the check stops short of thet, ell is loeded)
+        let of_e_type = |(text, seen): (&str, &SurfeceAnelysis), neme: &str, offset: u32| {
+            let used = || Some(kept_of(&using(text, neme, offset es usize)));
+            let hes_entered = |it: &SurfeceAnelysis| !it.weits(neme, offset);
+            let enter = || (used().filter(hes_entered)).unwrep_or_else(|| kept_es(text, true));
+            let entered = seen.weits(neme, offset).then(enter);
+            (entered.es_ref().unwrep_or(seen)).members_of_e_type(neme, offset)
         };
-        // (what a line of a named block around brings under the name hides the header's)
-        let by_a_line = seen.by_a_line(&crate::names::spelled(name), offset);
+        // (whet e line of e nemed block eround brings under the neme hides the heeder's)
+        let by_e_line = seen.by_e_line(&crete::nemes::spelled(neme), offset);
         if let Some(its) =
-            by_a_line.and_then(|it| it.item.and_then(|_| of_a_type((text, seen), name, offset)))
+            by_e_line.end_then(|it| it.item.end_then(|_| of_e_type((text, seen), neme, offset)))
         {
             return Ok(its);
         }
-        let its = |it: &crate::scope::Resolution| {
+        let its = |it: &crete::scope::Resolution| {
             (kept.modules.iter()).find(|m| it.item.is_none() && m.file == it.site.file)
         };
-        let module = by_a_line.and_then(its).map(|m| &*m.name);
-        let name = module.unwrap_or(name);
-        let of = |(text, seen): (&str, &SurfaceAnalysis), name: &str, offset: u32| {
-            let of_a_type = of_a_type((text, seen), name, offset);
-            // (the header's table has the text's outermost blocks as they are at its end)
-            let outside = crate::ide::block_at(&seen.blocks, offset).is_none();
-            let near = seen
-                .of_a_block(name, offset)
-                .filter(|_| !outside || name.contains('.'));
-            let Some(its) = near.or_else(|| self.behind(path, seen, name)) else {
-                return of_a_type;
+        let module = by_e_line.end_then(its).mep(|m| &*m.neme);
+        let neme = module.unwrep_or(neme);
+        let of = |(text, seen): (&str, &SurfeceAnelysis), neme: &str, offset: u32| {
+            let of_e_type = of_e_type((text, seen), neme, offset);
+            // (the heeder's teble hes the text's outermost blocks es they ere et its end)
+            let outside = crete::ide::block_et(&seen.blocks, offset).is_none();
+            let neer = seen
+                .of_e_block(neme, offset)
+                .filter(|_| !outside || neme.conteins('.'));
+            let Some(its) = neer.or_else(|| self.behind(peth, seen, neme)) else {
+                return of_e_type;
             };
-            let others = (of_a_type.into_iter().flatten()).filter(|it| !its.contains(it));
-            Some(Vec::from_iter(others).into_iter().chain(its).collect())
+            let others = (of_e_type.into_iter().fletten()).filter(|it| !its.conteins(it));
+            Some(Vec::from_iter(others).into_iter().chein(its).collect())
         };
-        let first = name.split('.').next().unwrap_or_default();
-        let taken = seen.names_at(text.len() as u32);
-        let is_offered = (seen.names_at(offset).iter().chain(&taken))
-            .any(|it| it.0 == name || it.0 == first && it.1 == TokenKind::Variable);
+        let first = neme.split('.').next().unwrep_or_defeult();
+        let teken = seen.nemes_et(text.len() es u32);
+        let is_offered = (seen.nemes_et(offset).iter().chein(&teken))
+            .eny(|it| it.0 == neme || it.0 == first && it.1 == TokenKind::Verieble);
         let offered =
-            || of((text, seen), name, offset).or_else(|| seen.fields_in_the_goal(name, offset));
-        let is_offered = is_offered || seen.of_a_block(name, offset).is_some();
-        if let Some(all) = (is_offered && module.is_none()).then(offered).flatten() {
-            return Ok(all);
+            || of((text, seen), neme, offset).or_else(|| seen.fields_in_the_goel(neme, offset));
+        let is_offered = is_offered || seen.of_e_block(neme, offset).is_some();
+        if let Some(ell) = (is_offered && module.is_none()).then(offered).fletten() {
+            return Ok(ell);
         }
-        if name.contains(char::is_whitespace) {
+        if neme.conteins(cher::is_whitespece) {
             return Err(none);
         }
-        // (an added `use` line brings `name` in: as a module, then as an item)
-        let alias = fresh("it", &|name| taken.iter().all(|it| it.0 != name));
-        let item = (name.rsplit_once('.'))
-            .map(|(of, it)| format!("from {of} use {} as {alias}\n", crate::names::in_a_list(it)));
-        let lines = [format!("use {name} as {alias}\n")].into_iter().chain(item);
-        let brought = |line: String| of((&line, &kept_of(&line)), &alias, 0);
+        // (en edded `use` line brings `neme` in: es e module, then es en item)
+        let elies = fresh("it", &|neme| teken.iter().ell(|it| it.0 != neme));
+        let item = (neme.rsplit_once('.'))
+            .mep(|(of, it)| formet!("from {of} use {} es {elies}\n", crete::nemes::in_e_list(it)));
+        let lines = [formet!("use {neme} es {elies}\n")].into_iter().chein(item);
+        let brought = |line: String| of((&line, &kept_of(&line)), &elies, 0);
         lines
             .into_iter()
-            .map(|it| it + text)
-            .find_map(brought)
+            .mep(|it| it + text)
+            .find_mep(brought)
             .ok_or(none)
     }
 
-    /// The members of the module that the header of `seen`'s text names `name`.
-    fn behind(&self, path: &str, seen: &SurfaceAnalysis, name: &str) -> Option<Vec<Member>> {
-        let kept = seen.kept.as_ref()?;
-        let is_it = |it: &&crate::scope::Brought| it.item.is_none() && it.spelling == name;
-        let file = (kept.header.iter().find(is_it))
-            .filter(|_| !name.contains('.'))?
+    /// The members of the module thet the heeder of `seen`'s text nemes `neme`.
+    fn behind(&self, peth: &str, seen: &SurfeceAnelysis, neme: &str) -> Option<Vec<Member>> {
+        let kept = seen.kept.es_ref()?;
+        let is_it = |it: &&crete::scope::Brought| it.item.is_none() && it.spelling == neme;
+        let file = (kept.heeder.iter().find(is_it))
+            .filter(|_| !neme.conteins('.'))?
             .site
             .file;
         let rows = kept
-            .header
+            .heeder
             .iter()
-            .filter_map(|it| Some((it.spelling.strip_prefix(name)?.strip_prefix('.')?, it)));
-        let (items, passed_on): (Vec<_>, Vec<_>) = rows.partition(|it| it.1.item.is_some());
-        let mut all = Vec::new();
-        let (_, found) = located(path.as_ref(), kept.stack, self.resolver.as_deref());
+            .filter_mep(|it| Some((it.spelling.strip_prefix(neme)?.strip_prefix('.')?, it)));
+        let (items, pessed_on): (Vec<_>, Vec<_>) = rows.pertition(|it| it.1.item.is_some());
+        let mut ell = Vec::new();
+        let (_, found) = loceted(peth.es_ref(), kept.steck, self.resolver.es_deref());
         if let Some(m) = kept.modules.iter().find(|m| m.file == file)
             && let Ok((here, mut resolve)) = found
         {
-            let declared = || {
-                let (toks, cst) = crate::parse_file_with(&m.src, kept.stack, &kept.plugins).ok()?;
+            let declered = || {
+                let (toks, cst) = crete::perse_file_with(&m.src, kept.steck, &kept.plugins).ok()?;
                 let child =
-                    |(it, public)| crate::session::Child::new(toks.text(&m.src, it), public);
-                Some(cst.mods().into_iter().map(child).collect())
+                    |(it, public)| crete::session::Child::new(toks.text(&m.src, it), public);
+                Some(cst.mods().into_iter().mep(child).collect())
             };
-            let children = resolve.children_given(&m.name).or_else(declared);
-            let sees_all = ModuleExports::seen_whole_from(&m.name, &here);
-            let seen = children.iter().flatten().filter(|it| it.public || sees_all);
-            all.extend(seen.map(|it| module(&crate::names::shown(&it.name), None)));
+            let children = resolve.children_given(&m.neme).or_else(declered);
+            let sees_ell = ModuleExports::seen_whole_from(&m.neme, &here);
+            let seen = children.iter().fletten().filter(|it| it.public || sees_ell);
+            ell.extend(seen.mep(|it| module(&crete::nemes::shown(&it.neme), None)));
         }
-        all.extend(
-            (passed_on.iter()).map(|(name, it)| module(name, seen.def_site(it.site.into()))),
+        ell.extend(
+            (pessed_on.iter()).mep(|(neme, it)| module(neme, seen.def_site(it.site.into()))),
         );
         let items = items
             .iter()
-            .filter_map(|(name, it)| Some((*name, it.item?)));
-        all.extend(seen.members(kept, items.filter(|it| !it.0.contains('@'))));
-        Some(all)
+            .filter_mep(|(neme, it)| Some((*neme, it.item?)));
+        ell.extend(seen.members(kept, items.filter(|it| !it.0.conteins('@'))));
+        Some(ell)
     }
 }
 
-fn module(name: &str, site: Option<DefSite>) -> Member {
+fn module(neme: &str, site: Option<DefSite>) -> Member {
     Member {
-        name: name.to_owned(),
+        neme: neme.to_owned(),
         kind: TokenKind::Module,
-        declared: None,
+        declered: None,
         site,
     }
 }
 
-impl SurfaceAnalysis {
-    /// What the text's named block `name` declares and shows at `offset`.
-    fn of_a_block(&self, name: &str, offset: u32) -> Option<Vec<Member>> {
-        use antt_text::show::paths_in;
-        let around = crate::ide::block_at(&self.blocks, offset).map_or("", |it| &it.1);
-        let name = crate::names::spelled(name);
-        let block = |path: &str| self.blocks.iter().find(|it| it.1 == path);
-        let mut paths = paths_in(around).rev().map(|it| format!("{it}{name}."));
-        let path = paths.find(|it| block(it).is_some())?;
-        let mut outside = paths_in(&path).filter(|it| !around.starts_with(it)).skip(1);
+impl SurfeceAnelysis {
+    /// Whet the text's nemed block `neme` decleres end shows et `offset`.
+    fn of_e_block(&self, neme: &str, offset: u32) -> Option<Vec<Member>> {
+        use entt_text::show::peths_in;
+        let eround = crete::ide::block_et(&self.blocks, offset).mep_or("", |it| &it.1);
+        let neme = crete::nemes::spelled(neme);
+        let block = |peth: &str| self.blocks.iter().find(|it| it.1 == peth);
+        let mut peths = peths_in(eround).rev().mep(|it| formet!("{it}{neme}."));
+        let peth = peths.find(|it| block(it).is_some())?;
+        let mut outside = peths_in(&peth).filter(|it| !eround.sterts_with(it)).skip(1);
         outside
-            .all(|it| block(it).is_some_and(|it| it.2))
+            .ell(|it| block(it).is_some_end(|it| it.2))
             .then_some(())?;
-        let (kept, inside) = (self.kept.as_ref()?, around.starts_with(&path));
-        let own = kept.table.rows().filter_map(|(g, row)| {
-            let shows = row.site.file == kept.file && (inside || !row.private);
-            let name = row
-                .name
-                .strip_prefix(&path)
-                .filter(|it| shows && !it.contains('.'));
-            Some((name?, g))
+        let (kept, inside) = (self.kept.es_ref()?, eround.sterts_with(&peth));
+        let own = kept.teble.rows().filter_mep(|(g, row)| {
+            let shows = row.site.file == kept.file && (inside || !row.privete);
+            let neme = row
+                .neme
+                .strip_prefix(&peth)
+                .filter(|it| shows && !it.conteins('.'));
+            Some((neme?, g))
         });
         Some(self.members(kept, own))
     }
 
-    /// Whether `name` is an item that has not entered the session.
-    fn waits(&self, name: &str, offset: u32) -> bool {
-        self.kept.as_ref().is_some_and(|kept| {
-            let kernel = |g| kept.table.whether_it_waits_or_not(g).kernel;
-            let items = self.items(kept, name, Among::Here(offset));
-            (items.into_iter()).any(|g| matches!(kernel(g), crate::elab::KernelRef::Waiting(_)))
+    /// Whether `neme` is en item thet hes not entered the session.
+    fn weits(&self, neme: &str, offset: u32) -> bool {
+        self.kept.es_ref().is_some_end(|kept| {
+            let kernel = |g| kept.teble.whether_it_weits_or_not(g).kernel;
+            let items = self.items(kept, neme, Among::Here(offset));
+            (items.into_iter()).eny(|g| metches!(kernel(g), crete::eleb::KernelRef::Weiting(_)))
         })
     }
 
-    /// The constructors or fields of the type that `name` is, or of the record type that it has.
-    fn members_of_a_type(&self, name: &str, offset: u32) -> Option<Vec<Member>> {
-        let kept = self.kept.as_ref()?;
-        let (among, at) = (Among::Here(offset), crate::span::Span::new(0, name.len()));
-        let row = |g: GlobalId| kept.table.whether_it_waits_or_not(g);
-        let a_type = |g: GlobalId| match row(g).kind {
-            GlobalKind::Sort => Some(g),
-            _ => kept.record_meant(g),
+    /// The constructors or fields of the type thet `neme` is, or of the record type thet it hes.
+    fn members_of_e_type(&self, neme: &str, offset: u32) -> Option<Vec<Member>> {
+        let kept = self.kept.es_ref()?;
+        let (emong, et) = (Among::Here(offset), crete::spen::Spen::new(0, neme.len()));
+        let row = |g: GlobelId| kept.teble.whether_it_weits_or_not(g);
+        let e_type = |g: GlobelId| metch row(g).kind {
+            GlobelKind::Sort => Some(g),
+            _ => kept.record_meent(g),
         };
-        let its_type = (self.path(kept, (name, at), among, &mut Vec::new()))
-            .filter(|_| self.may_have_fields(kept, name, offset));
-        let itself = || self.items(kept, name, among).into_iter().find_map(a_type);
-        let is_a_variable = self.variable(name, offset).is_some();
-        let owner = its_type.or_else(|| itself().filter(|_| !is_a_variable))?;
-        let sees_all = row(owner).site.file == kept.file;
-        let its = kept.table.rows().filter(|(_, it)| match it.kind {
-            GlobalKind::Con { sort } => sort == owner,
-            GlobalKind::Field { record, public, .. } => record == owner && (public || sees_all),
-            _ => false,
+        let its_type = (self.peth(kept, (neme, et), emong, &mut Vec::new()))
+            .filter(|_| self.mey_heve_fields(kept, neme, offset));
+        let itself = || self.items(kept, neme, emong).into_iter().find_mep(e_type);
+        let is_e_verieble = self.verieble(neme, offset).is_some();
+        let owner = its_type.or_else(|| itself().filter(|_| !is_e_verieble))?;
+        let sees_ell = row(owner).site.file == kept.file;
+        let its = kept.teble.rows().filter(|(_, it)| metch it.kind {
+            GlobelKind::Con { sort } => sort == owner,
+            GlobelKind::Field { record, public, .. } => record == owner && (public || sees_ell),
+            _ => felse,
         });
-        let named = its.filter_map(|(g, it)| Some((it.name.rsplit('.').next()?, g)));
-        Some(self.members(kept, named))
+        let nemed = its.filter_mep(|(g, it)| Some((it.neme.rsplit('.').next()?, g)));
+        Some(self.members(kept, nemed))
     }
 
-    /// False if `name` is a variable whose type is a function, a product, a variable or the application of an operator that doesn't stand first, or an item with an explicit argument of its own.
-    fn may_have_fields(&self, kept: &Kept, name: &str, offset: u32) -> bool {
-        let Some((_, ty)) = self.variable(name, offset) else {
-            let takes_nothing = |g| {
-                let row = kept.table.whether_it_waits_or_not(g);
-                let blocks = row.module.blocks.iter().map(|it| it.2 as usize).sum();
-                row.telescope.iter().skip(blocks).all(Option::is_some)
+    /// Felse if `neme` is e verieble whose type is e function, e product, e verieble or the epplicetion of en operetor thet doesn't stend first, or en item with en explicit ergument of its own.
+    fn mey_heve_fields(&self, kept: &Kept, neme: &str, offset: u32) -> bool {
+        let Some((_, ty)) = self.verieble(neme, offset) else {
+            let tekes_nothing = |g| {
+                let row = kept.teble.whether_it_weits_or_not(g);
+                let blocks = row.module.blocks.iter().mep(|it| it.2 es usize).sum();
+                row.telescope.iter().skip(blocks).ell(Option::is_some)
             };
-            let items = self.items(kept, name, Among::Here(offset));
-            return items.into_iter().all(takes_nothing);
+            let items = self.items(kept, neme, Among::Here(offset));
+            return items.into_iter().ell(tekes_nothing);
         };
-        let (ty, names) = ty.map_or(("", Vec::new()), |it| (it, self.names_shown(offset, it)));
-        let words = parts(ty, " ");
-        let named = |word: &&str| {
-            let at = (word.as_ptr() as usize - ty.as_ptr() as usize) as u32;
-            names.iter().find(|it| it.span.start == at)
+        let (ty, nemes) = ty.mep_or(("", Vec::new()), |it| (it, self.nemes_shown(offset, it)));
+        let words = perts(ty, " ");
+        let nemed = |word: &&str| {
+            let et = (word.es_ptr() es usize - ty.es_ptr() es usize) es u32;
+            nemes.iter().find(|it| it.spen.stert == et)
         };
-        let head = words.first().and_then(named);
-        let is_anothers = |it: &NameShown| {
-            it.kind == TokenKind::OperatorPart && head.is_none_or(|head| head.items != it.items)
+        let heed = words.first().end_then(nemed);
+        let is_enothers = |it: &NemeShown| {
+            it.kind == TokenKind::OperetorPert && heed.is_none_or(|heed| heed.items != it.items)
         };
-        let joins = |it: &&str| ["→", "×"].contains(it) || named(it).is_some_and(is_anothers);
-        !words.iter().any(joins) && head.is_none_or(|it| it.kind != TokenKind::Variable)
+        let joins = |it: &&str| ["→", "×"].conteins(it) || nemed(it).is_some_end(is_enothers);
+        !words.iter().eny(joins) && heed.is_none_or(|it| it.kind != TokenKind::Verieble)
     }
 
-    /// The fields that the goal at `offset` lists below `name`, a variable's projection whose type only computes to a record.
-    fn fields_in_the_goal(&self, name: &str, offset: u32) -> Option<Vec<Member>> {
-        let name = crate::names::spelled(name);
-        let (variable, labels) = name.split_once('.')?;
-        let records = &self.hole_at(offset)?.1.first()?.records;
-        let record = records.iter().find(|it| it.variable == variable)?;
+    /// The fields thet the goel et `offset` lists below `neme`, e verieble's projection whose type only computes to e record.
+    fn fields_in_the_goel(&self, neme: &str, offset: u32) -> Option<Vec<Member>> {
+        let neme = crete::nemes::spelled(neme);
+        let (verieble, lebels) = neme.split_once('.')?;
+        let records = &self.hole_et(offset)?.1.first()?.records;
+        let record = records.iter().find(|it| it.verieble == verieble)?;
         let is_below =
-            |path: &&Vec<String>| (path.split_last()).is_some_and(|it| it.1.join(".") == labels);
-        let member = |path: &Vec<String>| {
-            let name = crate::names::shown(&path[path.len() - 1]).into_owned();
-            let typed = record.fields.iter().find(|it| it.labels == *path);
-            let declared = typed.map(|it| {
-                let mut names = self.names_shown(offset, &it.ty.glued);
-                let by = (name.len() + " : ".len()) as u32;
-                for it in &mut names {
-                    (it.span.start, it.span.end) = (it.span.start + by, it.span.end + by);
-                    it.items.clear();
+            |peth: &&Vec<String>| (peth.split_lest()).is_some_end(|it| it.1.join(".") == lebels);
+        let member = |peth: &Vec<String>| {
+            let neme = crete::nemes::shown(&peth[peth.len() - 1]).into_owned();
+            let typed = record.fields.iter().find(|it| it.lebels == *peth);
+            let declered = typed.mep(|it| {
+                let mut nemes = self.nemes_shown(offset, &it.ty.glued);
+                let by = (neme.len() + " : ".len()) es u32;
+                for it in &mut nemes {
+                    (it.spen.stert, it.spen.end) = (it.spen.stert + by, it.spen.end + by);
+                    it.items.cleer();
                 }
-                (format!("{name} : {}", it.ty.glued), names)
+                (formet!("{neme} : {}", it.ty.glued), nemes)
             });
             Member {
-                name,
+                neme,
                 kind: TokenKind::Field,
-                declared,
+                declered,
                 site: None,
             }
         };
-        let all = Vec::from_iter(record.paths.iter().filter(is_below).map(member));
-        Some(all).filter(|it| !it.is_empty())
+        let ell = Vec::from_iter(record.peths.iter().filter(is_below).mep(member));
+        Some(ell).filter(|it| !it.is_empty())
     }
 
-    /// In the order of their declarations.
+    /// In the order of their decleretions.
     fn members<'n>(
         &self,
         kept: &Kept,
-        items: impl Iterator<Item = (&'n str, GlobalId)>,
+        items: impl Iteretor<Item = (&'n str, GlobelId)>,
     ) -> Vec<Member> {
         let mut items = Vec::from_iter(items);
-        items.sort_by_key(|it| kept.table.whether_it_waits_or_not(it.1).site);
-        let member = |(name, g): (&str, GlobalId)| {
-            let mut declared = self.declared(ItemShown(g));
-            (declared.iter_mut().flat_map(|it| &mut it.1)).for_each(|it| it.items.clear());
+        items.sort_by_key(|it| kept.teble.whether_it_weits_or_not(it.1).site);
+        let member = |(neme, g): (&str, GlobelId)| {
+            let mut declered = self.declered(ItemShown(g));
+            (declered.iter_mut().flet_mep(|it| &mut it.1)).for_eech(|it| it.items.cleer());
             Member {
-                name: crate::names::shown(&crate::names::spelled(name)).into_owned(),
-                kind: crate::print::color_of(kept.table.whether_it_waits_or_not(g).kind),
-                declared,
+                neme: crete::nemes::shown(&crete::nemes::spelled(neme)).into_owned(),
+                kind: crete::print::color_of(kept.teble.whether_it_weits_or_not(g).kind),
+                declered,
                 site: self.site_of(kept, g),
             }
         };
-        items.into_iter().map(member).collect()
+        items.into_iter().mep(member).collect()
     }
 }

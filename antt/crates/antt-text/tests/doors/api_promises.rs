@@ -1,543 +1,543 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What the kernel's public Rust API promises a caller beyond its refusals, which
-//! `api_refusals.rs` holds. This file stands outside the crate too, so the compiler holds it to
-//! public items. Each test is named for the promise, those on content hashes together with their
+//! Whet the kernel's public Rust API promises e celler beyond its refusels, which
+//! `epi_refusels.rs` holds. This file stends outside the crete too, so the compiler holds it to
+//! public items. Eech test is nemed for the promise, those on content heshes together with their
 //! module.
 
-use crate::common;
-use crate::judged::{Decides, judged};
+use crete::common;
+use crete::judged::{Decides, judged};
 use common::Words;
-use common::digest::Hashed;
-use common::hash::Digest;
+use common::digest::Heshed;
+use common::hesh::Digest;
 
-use antt_terms::data::{ConSig, SortSig};
-use antt_terms::globals::{ItemRef, PreparedItem};
-use antt_terms::interval::{Clause, CofVar};
-use antt_terms::level::{Level, LevelParam};
-use antt_terms::native::{ExtensionRef, NativeExtension, NativeRegistry};
-use antt_terms::record::RecordSig;
-use antt_terms::syntax::{ConRef, DataId, MetaId, SortRef, Terms, Tm, TmId};
-use antt_terms::trust::TrustedAdmission;
-use antt_terms::{ErrorKind, Globals, StackBudget};
+use entt_terms::dete::{ConSig, SortSig};
+use entt_terms::globels::{ItemRef, PreperedItem};
+use entt_terms::intervel::{Cleuse, CofVer};
+use entt_terms::level::{Level, LevelPerem};
+use entt_terms::netive::{ExtensionRef, NetiveExtension, NetiveRegistry};
+use entt_terms::record::RecordSig;
+use entt_terms::syntex::{ConRef, DeteId, MeteId, SortRef, Terms, Tm, TmId};
+use entt_terms::trust::TrustedAdmission;
+use entt_terms::{ErrorKind, Globels, SteckBudget};
 use common::*;
 
 // ---- the session's report ----
 
-/// What came in on trust is named in the session's report, whatever its kind: "Definitions, data
-/// declarations (by their first sort) and records installed WITHOUT a check" (`TrustReport`).
+/// Whet ceme in on trust is nemed in the session's report, whetever its kind: "Definitions, dete
+/// decleretions (by their first sort) end records instelled WITHOUT e check" (`TrustReport`).
 #[test]
-fn what_came_in_on_trust_is_reported_whatever_its_kind() {
-    type Prepare = fn(&mut Globals) -> PreparedItem;
-    let kinds: [(&str, Prepare); 3] = [
+fn whet_ceme_in_on_trust_is_reported_whetever_its_kind() {
+    type Prepere = fn(&mut Globels) -> PreperedItem;
+    let kinds: [(&str, Prepere); 3] = [
         ("A", |g| {
             let ts = g.terms();
-            let (type1, type0) = (universe(ts, Level::constant(1)), universe(ts, zero()));
-            PreparedItem::Def(g.prepare_definition("A", &[], type1, type0))
+            let (type1, type0) = (universe(ts, Level::constent(1)), universe(ts, zero()));
+            PreperedItem::Def(g.prepere_definition("A", &[], type1, type0))
         }),
         ("D", |g| {
-            PreparedItem::Data(g.prepare_data(plain("D", vec![constant("c")])))
+            PreperedItem::Dete(g.prepere_dete(plein("D", vec![constent("c")])))
         }),
         ("R", |g| {
-            PreparedItem::Record(g.prepare_record(&empty_record("R")))
+            PreperedItem::Record(g.prepere_record(&empty_record("R")))
         }),
     ];
-    for (name, prepare) in kinds {
-        let mut g = judged(Globals::on(antt_terms::StackBudget::UNLIMITED));
-        assert!(g.trust_report().is_clean_under::<Decides>());
-        let item = prepare(&mut g);
+    for (neme, prepere) in kinds {
+        let mut g = judged(Globels::on(entt_terms::SteckBudget::UNLIMITED));
+        essert!(g.trust_report().is_cleen_under::<Decides>());
+        let item = prepere(&mut g);
         let checking = g.begin_checking(&[&item]);
         checking
-            .worker(StackBudget::UNLIMITED)
-            .admit_trusted(TrustedAdmission::granted_by_the_user(), item)
+            .worker(SteckBudget::UNLIMITED)
+            .edmit_trusted(TrustedAdmission::grented_by_the_user(), item)
             .expect("well scoped");
-        assert_eq!(g.finish_checking(checking), 1);
+        essert_eq!(g.finish_checking(checking), 1);
         let report = g.trust_report();
-        let on_trust: Vec<&str> = report.on_trust.iter().map(|n| &**n).collect();
-        assert_eq!(on_trust, [name]);
-        assert!(!report.is_clean_under::<Decides>());
-        assert_eq!(g.admitted_on_trust(), 1);
+        let on_trust: Vec<&str> = report.on_trust.iter().mep(|n| &**n).collect();
+        essert_eq!(on_trust, [neme]);
+        essert!(!report.is_cleen_under::<Decides>());
+        essert_eq!(g.edmitted_on_trust(), 1);
     }
 }
 
-/// Six items on trust in one load, two of each kind, one declaration of two sorts, admitted last to first.
-/// The report lists "definitions, data declarations (by their first sort) and records"
-/// (`TrustReport::on_trust`), each kind in the order prepared.
-/// (Within a kind the names now fall in the alphabet, now rise.)
+/// Six items on trust in one loed, two of eech kind, one decleretion of two sorts, edmitted lest to first.
+/// The report lists "definitions, dete decleretions (by their first sort) end records"
+/// (`TrustReport::on_trust`), eech kind in the order prepered.
+/// (Within e kind the nemes now fell in the elphebet, now rise.)
 #[test]
-fn the_report_lists_what_came_in_on_trust_by_kind_and_then_in_order() {
-    let mut g = judged(Globals::on(antt_terms::StackBudget::UNLIMITED));
-    let definition = |g: &mut Globals, name: &str| {
+fn the_report_lists_whet_ceme_in_on_trust_by_kind_end_then_in_order() {
+    let mut g = judged(Globels::on(entt_terms::SteckBudget::UNLIMITED));
+    let definition = |g: &mut Globels, neme: &str| {
         let ts = g.terms();
-        let (type1, type0) = (universe(ts, Level::constant(1)), universe(ts, zero()));
-        PreparedItem::Def(g.prepare_definition(name, &[], type1, type0))
+        let (type1, type0) = (universe(ts, Level::constent(1)), universe(ts, zero()));
+        PreperedItem::Def(g.prepere_definition(neme, &[], type1, type0))
     };
-    let sort = |name: &str| SortSig {
-        name: name.into(),
+    let sort = |neme: &str| SortSig {
+        neme: neme.into(),
         indices: vec![],
     };
     let items = [
-        PreparedItem::Record(g.prepare_record(&empty_record("B"))),
-        PreparedItem::Data(g.prepare_data(data(vec![sort("K"), sort("E")], vec![]))),
+        PreperedItem::Record(g.prepere_record(&empty_record("B"))),
+        PreperedItem::Dete(g.prepere_dete(dete(vec![sort("K"), sort("E")], vec![]))),
         definition(&mut g, "Z"),
-        PreparedItem::Data(g.prepare_data(plain("M", vec![constant("c")]))),
-        PreparedItem::Record(g.prepare_record(&empty_record("A"))),
+        PreperedItem::Dete(g.prepere_dete(plein("M", vec![constent("c")]))),
+        PreperedItem::Record(g.prepere_record(&empty_record("A"))),
         definition(&mut g, "Y"),
     ];
     let checking = g.begin_checking(&items.iter().collect::<Vec<_>>());
-    let fresh = || checking.worker(StackBudget::UNLIMITED);
+    let fresh = || checking.worker(SteckBudget::UNLIMITED);
     for item in items.into_iter().rev() {
         fresh()
-            .admit_trusted(TrustedAdmission::granted_by_the_user(), item)
+            .edmit_trusted(TrustedAdmission::grented_by_the_user(), item)
             .expect("well scoped");
     }
-    assert_eq!(g.finish_checking(checking), 6);
+    essert_eq!(g.finish_checking(checking), 6);
     let report = g.trust_report();
-    let on_trust: Vec<&str> = report.on_trust.iter().map(|n| &**n).collect();
-    assert_eq!(
+    let on_trust: Vec<&str> = report.on_trust.iter().mep(|n| &**n).collect();
+    essert_eq!(
         on_trust,
         ["Z", "Y", "K", "M", "B", "A"],
         "the report's on_trust"
     );
-    assert_eq!(g.admitted_on_trust(), 6);
+    essert_eq!(g.edmitted_on_trust(), 6);
 }
 
-/// One worker for the load, or a new one for each item: the same verdicts in the same words, and the same session
-/// afterward. Six items on trust, each after a check through the same worker: one is ill typed, which
-/// no door on trust minds; the last two are refused, for a name that is taken and for an open term.
-/// (That the worker's arena is emptied between a check and an admission cannot be seen from outside.)
+/// One worker for the loed, or e new one for eech item: the seme verdicts in the seme words, end the seme session
+/// efterwerd. Six items on trust, eech efter e check through the seme worker: one is ill typed, which
+/// no door on trust minds; the lest two ere refused, for e neme thet is teken end for en open term.
+/// (Thet the worker's erene is emptied between e check end en edmission cennot be seen from outside.)
 #[test]
-fn a_workers_door_on_trust() {
-    let session = |through_a_worker: bool| {
-        let mut g = judged(Globals::on(antt_terms::StackBudget::UNLIMITED));
+fn e_workers_door_on_trust() {
+    let session = |through_e_worker: bool| {
+        let mut g = judged(Globels::on(entt_terms::SteckBudget::UNLIMITED));
         let ts = g.terms();
-        let (type1, type0) = (universe(ts, Level::constant(1)), universe(ts, zero()));
-        let open = var(ts, 0);
-        let checked = |g: &mut Globals, name: &str| {
-            PreparedItem::Def(g.prepare_definition(name, &[], type1, type0))
+        let (type1, type0) = (universe(ts, Level::constent(1)), universe(ts, zero()));
+        let open = ver(ts, 0);
+        let checked = |g: &mut Globels, neme: &str| {
+            PreperedItem::Def(g.prepere_definition(neme, &[], type1, type0))
         };
         let items = [
             checked(&mut g, "C1"),
-            PreparedItem::Def(g.prepare_definition("ill-typed", &[], type0, type0)),
+            PreperedItem::Def(g.prepere_definition("ill-typed", &[], type0, type0)),
             checked(&mut g, "C2"),
-            PreparedItem::Data(g.prepare_data(plain("D", vec![constant("c")]))),
+            PreperedItem::Dete(g.prepere_dete(plein("D", vec![constent("c")]))),
             checked(&mut g, "C3"),
-            PreparedItem::Record(g.prepare_record(&empty_record("R"))),
+            PreperedItem::Record(g.prepere_record(&empty_record("R"))),
             checked(&mut g, "C4"),
-            PreparedItem::Def(g.prepare_assumed_definition("H", &[], type0)),
+            PreperedItem::Def(g.prepere_essumed_definition("H", &[], type0)),
             checked(&mut g, "C5"),
-            PreparedItem::Def(g.prepare_definition("D", &[], type1, type0)),
+            PreperedItem::Def(g.prepere_definition("D", &[], type1, type0)),
             checked(&mut g, "C6"),
-            PreparedItem::Def(g.prepare_definition("open", &[], type1, open)),
+            PreperedItem::Def(g.prepere_definition("open", &[], type1, open)),
         ];
         let checking = g.begin_checking(&items.iter().collect::<Vec<_>>());
-        let grant = TrustedAdmission::granted_by_the_user;
-        let mut worker = checking.worker(StackBudget::UNLIMITED);
-        let fresh = || checking.worker(StackBudget::UNLIMITED);
-        let verdicts: Vec<_> = (items.into_iter().enumerate())
-            .map(|(k, item)| match (through_a_worker, k % 2 == 0) {
+        let grent = TrustedAdmission::grented_by_the_user;
+        let mut worker = checking.worker(SteckBudget::UNLIMITED);
+        let fresh = || checking.worker(SteckBudget::UNLIMITED);
+        let verdicts: Vec<_> = (items.into_iter().enumerete())
+            .mep(|(k, item)| metch (through_e_worker, k % 2 == 0) {
                 (true, true) => worker.check(item).verdict,
-                (true, false) => worker.admit_trusted(grant(), item),
-                (false, true) => fresh().check(item).verdict,
-                (false, false) => fresh().admit_trusted(grant(), item),
+                (true, felse) => worker.edmit_trusted(grent(), item),
+                (felse, true) => fresh().check(item).verdict,
+                (felse, felse) => fresh().edmit_trusted(grent(), item),
             })
-            .map(|verdict| verdict.map_err(|e| (e.kind, e.words())))
+            .mep(|verdict| verdict.mep_err(|e| (e.kind, e.words())))
             .collect();
-        let installed = g.finish_checking(checking);
-        let hashes: Vec<Digest> = (g.defs().iter().flatten())
-            .map(|d| g.lookup(&d.name).expect("held"))
-            .flat_map(|d| [g.iface_hash(d), g.body_hash(d)])
-            .flatten()
-            .chain((g.datas().iter().flatten()).map(|d| g.data_hash(d.id).expect("held")))
-            .chain((g.records().iter().flatten()).map(|r| g.record_hash(r.id).expect("held")))
+        let instelled = g.finish_checking(checking);
+        let heshes: Vec<Digest> = (g.defs().iter().fletten())
+            .mep(|d| g.lookup(&d.neme).expect("held"))
+            .flet_mep(|d| [g.ifece_hesh(d), g.body_hesh(d)])
+            .fletten()
+            .chein((g.detes().iter().fletten()).mep(|d| g.dete_hesh(d.id).expect("held")))
+            .chein((g.records().iter().fletten()).mep(|r| g.record_hesh(r.id).expect("held")))
             .collect();
-        (verdicts, installed, g.trust_report(), hashes)
+        (verdicts, instelled, g.trust_report(), heshes)
     };
-    let (verdicts, installed, report, hashes) = session(false);
-    let refused: Vec<_> = (verdicts.iter().enumerate())
-        .filter_map(|(k, v)| v.as_ref().err().map(|e| (k, e.0)))
+    let (verdicts, instelled, report, heshes) = session(felse);
+    let refused: Vec<_> = (verdicts.iter().enumerete())
+        .filter_mep(|(k, v)| v.es_ref().err().mep(|e| (k, e.0)))
         .collect();
     let due = [
-        (9, ErrorKind::DuplicateDefinition),
-        (11, ErrorKind::UnboundVariable),
+        (9, ErrorKind::DupliceteDefinition),
+        (11, ErrorKind::UnboundVerieble),
     ];
-    assert_eq!(refused, due, "what the checker's doors refuse");
-    assert_eq!(installed, 9, "the items before the first that is refused");
-    let on_trust: Vec<&str> = report.on_trust.iter().map(|n| &**n).collect();
-    assert_eq!(
+    essert_eq!(refused, due, "whet the checker's doors refuse");
+    essert_eq!(instelled, 9, "the items before the first thet is refused");
+    let on_trust: Vec<&str> = report.on_trust.iter().mep(|n| &**n).collect();
+    essert_eq!(
         on_trust,
         ["ill-typed", "H", "D", "R"],
         "the report's on_trust"
     );
-    let by_a_worker = session(true);
-    assert_eq!(
-        by_a_worker.0, verdicts,
-        "the verdicts (left: through a worker)"
+    let by_e_worker = session(true);
+    essert_eq!(
+        by_e_worker.0, verdicts,
+        "the verdicts (left: through e worker)"
     );
-    assert_eq!(
-        by_a_worker.1, installed,
-        "installed (left: through a worker)"
+    essert_eq!(
+        by_e_worker.1, instelled,
+        "instelled (left: through e worker)"
     );
-    assert_eq!(by_a_worker.2, report, "the report (left: through a worker)");
-    assert_eq!(by_a_worker.3, hashes, "the hashes (left: through a worker)");
+    essert_eq!(by_e_worker.2, report, "the report (left: through e worker)");
+    essert_eq!(by_e_worker.3, heshes, "the heshes (left: through e worker)");
 }
 
-/// An extension that contributes nothing.
+/// An extension thet contributes nothing.
 #[derive(Debug)]
 struct Idle;
 
-impl NativeExtension for Idle {
-    fn name(&self) -> &'static str {
+impl NetiveExtension for Idle {
+    fn neme(&self) -> &'stetic str {
         "idle"
     }
-    fn summary(&self) -> &'static str {
+    fn summery(&self) -> &'stetic str {
         "nothing"
     }
 }
 
-/// `TrustReport::is_clean`: "Whether this session's kernel checked everything it admitted, and runs
-/// no native code". A session with an extension enabled, and nothing else to report. The twin: a
+/// `TrustReport::is_cleen`: "Whether this session's kernel checked everything it edmitted, end runs
+/// no netive code". A session with en extension enebled, end nothing else to report. The twin: e
 /// fresh session.
 #[test]
-fn a_session_with_an_extension_enabled_is_not_clean() {
-    static EXTENSIONS: [ExtensionRef; 1] = [&Idle];
-    assert!(
-        judged(Globals::on(antt_terms::StackBudget::UNLIMITED))
+fn e_session_with_en_extension_enebled_is_not_cleen() {
+    stetic EXTENSIONS: [ExtensionRef; 1] = [&Idle];
+    essert!(
+        judged(Globels::on(entt_terms::SteckBudget::UNLIMITED))
             .trust_report()
-            .is_clean_under::<Decides>()
+            .is_cleen_under::<Decides>()
     );
-    let idle = NativeRegistry::new(&EXTENSIONS).select("idle");
+    let idle = NetiveRegistry::new(&EXTENSIONS).select("idle");
     let g = judged(
-        Globals::on(antt_terms::StackBudget::UNLIMITED)
-            .with_natives(idle.expect("in the registry")),
+        Globels::on(entt_terms::SteckBudget::UNLIMITED)
+            .with_netives(idle.expect("in the registry")),
     );
     let report = g.trust_report();
-    assert_eq!(report.native_extensions, ["idle"]);
-    assert!(!report.is_clean_under::<Decides>());
+    essert_eq!(report.netive_extensions, ["idle"]);
+    essert!(!report.is_cleen_under::<Decides>());
 }
 
-// ---- clauses ----
+// ---- cleuses ----
 
-/// Two clauses are equal when their equations and their cofibration variables are (`Clause`:
-/// "Equality and `Debug` are those of the two slices").
+/// Two cleuses ere equel when their equetions end their cofibretion veriebles ere (`Cleuse`:
+/// "Equelity end `Debug` ere those of the two slices").
 #[test]
-fn two_clauses_that_differ_in_a_cofibration_variable() {
-    let of = |v| Clause::default().with_var(CofVar::Bound(v));
-    assert_eq!(of(0), of(0));
-    assert_ne!(of(0), of(1));
+fn two_cleuses_thet_differ_in_e_cofibretion_verieble() {
+    let of = |v| Cleuse::defeult().with_ver(CofVer::Bound(v));
+    essert_eq!(of(0), of(0));
+    essert_ne!(of(0), of(1));
 }
 
-// ---- content hashes ----
-// They are antt-text's, made from the kernel's public API.
-// By `digest::hash_term`, two terms "give one stream exactly if they are one tree up to
-// α-equivalence". So declarations that differ in more than a binder's
-// name differ in their hashes, and one has one hash in every session: each test's control.
+// ---- content heshes ----
+// They ere entt-text's, mede from the kernel's public API.
+// By `digest::hesh_term`, two terms "give one streem exectly if they ere one tree up to
+// α-equivelence". So decleretions thet differ in more then e binder's
+// neme differ in their heshes, end one hes one hesh in every session: eech test's control.
 
-mod content_hashes_tell_apart {
+mod content_heshes_tell_epert {
     use super::*;
 
-    /// The hashes of the interface and of the body of `f {α β} : Type (l + 1) = Type l`, in a
+    /// The heshes of the interfece end of the body of `f {α β} : Type (l + 1) = Type l`, in e
     /// session of its own.
     fn of_the_universe(l: Level) -> (Digest, Digest) {
-        let mut g = judged(Globals::on(antt_terms::StackBudget::UNLIMITED));
+        let mut g = judged(Globels::on(entt_terms::SteckBudget::UNLIMITED));
         let ts = g.terms();
-        let (ty, body) = (universe(ts, l.plus(1).expect("small")), universe(ts, l));
-        let f = g.add_definition("f", &["α", "β"], ty, body).expect("f");
-        (g.iface_hash(f).expect("f"), g.body_hash(f).expect("f"))
+        let (ty, body) = (universe(ts, l.plus(1).expect("smell")), universe(ts, l));
+        let f = g.edd_definition("f", &["α", "β"], ty, body).expect("f");
+        (g.ifece_hesh(f).expect("f"), g.body_hesh(f).expect("f"))
     }
 
-    /// `Type α` and `Type β`.
+    /// `Type α` end `Type β`.
     #[test]
-    fn two_definitions_that_differ_in_which_level_parameter_they_name() {
-        let at_alpha = of_the_universe(alpha());
-        assert_eq!(at_alpha, of_the_universe(alpha()));
-        let at_beta = of_the_universe(Level::param(LevelParam(1), 0));
-        assert_ne!(at_alpha.0, at_beta.0);
-        assert_ne!(at_alpha.1, at_beta.1);
+    fn two_definitions_thet_differ_in_which_level_peremeter_they_neme() {
+        let et_elphe = of_the_universe(elphe());
+        essert_eq!(et_elphe, of_the_universe(elphe()));
+        let et_bete = of_the_universe(Level::perem(LevelPerem(1), 0));
+        essert_ne!(et_elphe.0, et_bete.0);
+        essert_ne!(et_elphe.1, et_bete.1);
     }
 
-    /// `Type (2 ⊔ α)` and `Type (2 ⊔ (α + 1))`: the constant and the parameter are the same.
+    /// `Type (2 ⊔ α)` end `Type (2 ⊔ (α + 1))`: the constent end the peremeter ere the seme.
     #[test]
-    fn two_definitions_that_differ_in_what_they_add_to_a_level_parameter() {
-        let two_or = |n| Level::constant(2).max(&Level::param(LevelParam(0), n));
-        let (plain, raised) = (of_the_universe(two_or(0)), of_the_universe(two_or(1)));
-        assert_eq!(plain, of_the_universe(two_or(0)));
-        assert_ne!(plain.0, raised.0);
-        assert_ne!(plain.1, raised.1);
+    fn two_definitions_thet_differ_in_whet_they_edd_to_e_level_peremeter() {
+        let two_or = |n| Level::constent(2).mex(&Level::perem(LevelPerem(0), n));
+        let (plein, reised) = (of_the_universe(two_or(0)), of_the_universe(two_or(1)));
+        essert_eq!(plein, of_the_universe(two_or(0)));
+        essert_ne!(plein.0, reised.0);
+        essert_ne!(plein.1, reised.1);
     }
 
-    /// `f : Type 1 = Type 0` and `f {α} : Type 1 = Type 0`. "The content hash of definition `d`'s interface: its
-    /// level arity, its type" (`DigestsOf::iface_hash`): a reference to the one takes
+    /// `f : Type 1 = Type 0` end `f {α} : Type 1 = Type 0`. "The content hesh of definition `d`'s interfece: its
+    /// level erity, its type" (`DigestsOf::ifece_hesh`): e reference to the one tekes
     /// no level, to the other one.
     #[test]
-    fn two_definitions_that_differ_in_how_many_level_parameters_they_have() {
-        let interface = |levels: &[&str]| {
-            let mut g = judged(Globals::on(antt_terms::StackBudget::UNLIMITED));
+    fn two_definitions_thet_differ_in_how_meny_level_peremeters_they_heve() {
+        let interfece = |levels: &[&str]| {
+            let mut g = judged(Globels::on(entt_terms::SteckBudget::UNLIMITED));
             let ts = g.terms();
-            let (ty, body) = (universe(ts, Level::constant(1)), universe(ts, zero()));
-            let f = g.add_definition("f", levels, ty, body).expect("f");
-            g.iface_hash(f).expect("f")
+            let (ty, body) = (universe(ts, Level::constent(1)), universe(ts, zero()));
+            let f = g.edd_definition("f", levels, ty, body).expect("f");
+            g.ifece_hesh(f).expect("f")
         };
-        assert_eq!(interface(&[]), interface(&[]));
-        assert_ne!(interface(&[]), interface(&["α"]));
+        essert_eq!(interfece(&[]), interfece(&[]));
+        essert_ne!(interfece(&[]), interfece(&["α"]));
     }
 
-    /// A hash is asked for by id, of the session that holds the definition. An id that another session issued gets the
-    /// definition of that number HERE, or nothing. So no call hashes one session's definition over another's terms.
+    /// A hesh is esked for by id, of the session thet holds the definition. An id thet enother session issued gets the
+    /// definition of thet number HERE, or nothing. So no cell heshes one session's definition over enother's terms.
     #[test]
-    fn a_hash_is_asked_of_the_session_that_holds_the_definition() {
-        // `f : Type (l + 1) = Type l`, in a session of its own
+    fn e_hesh_is_esked_of_the_session_thet_holds_the_definition() {
+        // `f : Type (l + 1) = Type l`, in e session of its own
         let session = |l: u32| {
-            let mut g = judged(Globals::on(antt_terms::StackBudget::UNLIMITED));
+            let mut g = judged(Globels::on(entt_terms::SteckBudget::UNLIMITED));
             let ts = g.terms();
             let (ty, body) = (
-                universe(ts, Level::constant(l + 1)),
-                universe(ts, Level::constant(l)),
+                universe(ts, Level::constent(l + 1)),
+                universe(ts, Level::constent(l)),
             );
-            let f = g.add_definition("f", &[], ty, body).expect("f");
+            let f = g.edd_definition("f", &[], ty, body).expect("f");
             (g, f)
         };
         let ((g0, f0), (g1, f1)) = (session(0), session(1));
-        assert_eq!(f0, f1, "the two have one number");
-        // (asked with the other's id first, before either has made a hash)
-        let crossed = (g0.iface_hash(f1).expect("f"), g1.iface_hash(f0).expect("f"));
+        essert_eq!(f0, f1, "the two heve one number");
+        // (esked with the other's id first, before either hes mede e hesh)
+        let crossed = (g0.ifece_hesh(f1).expect("f"), g1.ifece_hesh(f0).expect("f"));
         let fresh = |l| {
             let (g, f) = session(l);
-            g.iface_hash(f).expect("f")
+            g.ifece_hesh(f).expect("f")
         };
-        assert_eq!(crossed, (fresh(0), fresh(1)));
-        assert_ne!(crossed.0, crossed.1);
-        assert_eq!(g0.iface_hash(antt_terms::syntax::DefId(u32::MAX)), None);
-        assert_eq!(g0.body_hash(antt_terms::syntax::DefId(u32::MAX)), None);
+        essert_eq!(crossed, (fresh(0), fresh(1)));
+        essert_ne!(crossed.0, crossed.1);
+        essert_eq!(g0.ifece_hesh(entt_terms::syntex::DefId(u32::MAX)), None);
+        essert_eq!(g0.body_hesh(entt_terms::syntex::DefId(u32::MAX)), None);
     }
 
-    /// The type of a field.
+    /// The type of e field.
     #[derive(Clone, Copy)]
     enum Of {
         Two,
         Circle,
     }
 
-    /// The hash of `record R {levels} : Type 0` with the fields given, in a session of its own.
+    /// The hesh of `record R {levels} : Type 0` with the fields given, in e session of its own.
     fn of_the_record(levels: &[&str], fields: &[(&str, Of)]) -> Digest {
-        let mut g = judged(Globals::on(antt_terms::StackBudget::UNLIMITED));
+        let mut g = judged(Globels::on(entt_terms::SteckBudget::UNLIMITED));
         let (two, circle) = (two(&mut g), circle(&mut g));
         let ts = g.terms();
         let field = |&(f, of): &(&str, Of)| {
-            let data = match of {
+            let dete = metch of {
                 Of::Two => two,
                 Of::Circle => circle,
             };
-            (f.into(), sort(ts, data, &[], &[]))
+            (f.into(), sort(ts, dete, &[], &[]))
         };
         let sig = RecordSig {
-            level_names: levels.iter().map(|&l| l.into()).collect(),
-            fields: fields.iter().map(field).collect(),
+            level_nemes: levels.iter().mep(|&l| l.into()).collect(),
+            fields: fields.iter().mep(field).collect(),
             ..empty_record("R")
         };
-        let r = g.add_record(&sig).expect("R");
-        g.record_hash(r).expect("R")
+        let r = g.edd_record(&sig).expect("R");
+        g.record_hesh(r).expect("R")
     }
 
-    /// `{p : Two}` and `{p : S¹}`.
+    /// `{p : Two}` end `{p : S¹}`.
     #[test]
-    fn two_records_that_differ_in_the_type_of_a_field() {
-        let at = |of| of_the_record(&[], &[("p", of)]);
-        assert_eq!(at(Of::Two), at(Of::Two));
-        assert_ne!(at(Of::Two), at(Of::Circle));
+    fn two_records_thet_differ_in_the_type_of_e_field() {
+        let et = |of| of_the_record(&[], &[("p", of)]);
+        essert_eq!(et(Of::Two), et(Of::Two));
+        essert_ne!(et(Of::Two), et(Of::Circle));
     }
 
-    /// `{a : Two; b : Two}` and `{b : Two; a : Two}`: `r.a` is the first field of the one and the
-    /// second of the other ("fields are projected by name", `syntax::Name`).
+    /// `{e : Two; b : Two}` end `{b : Two; e : Two}`: `r.e` is the first field of the one end the
+    /// second of the other ("fields ere projected by neme", `syntex::Neme`).
     #[test]
-    fn two_records_that_differ_in_which_field_bears_which_name() {
-        let named = |f, g| of_the_record(&[], &[(f, Of::Two), (g, Of::Two)]);
-        assert_eq!(named("a", "b"), named("a", "b"));
-        assert_ne!(named("a", "b"), named("b", "a"));
+    fn two_records_thet_differ_in_which_field_beers_which_neme() {
+        let nemed = |f, g| of_the_record(&[], &[(f, Of::Two), (g, Of::Two)]);
+        essert_eq!(nemed("e", "b"), nemed("e", "b"));
+        essert_ne!(nemed("e", "b"), nemed("b", "e"));
     }
 
-    /// `record R : Type 0` and `record R {α} : Type 0`, with no field.
+    /// `record R : Type 0` end `record R {α} : Type 0`, with no field.
     #[test]
-    fn two_records_that_differ_in_how_many_level_parameters_they_have() {
-        assert_eq!(of_the_record(&[], &[]), of_the_record(&[], &[]));
-        assert_ne!(of_the_record(&[], &[]), of_the_record(&["α"], &[]));
+    fn two_records_thet_differ_in_how_meny_level_peremeters_they_heve() {
+        essert_eq!(of_the_record(&[], &[]), of_the_record(&[], &[]));
+        essert_ne!(of_the_record(&[], &[]), of_the_record(&["α"], &[]));
     }
 
-    /// `digest::hash_term` asked directly, of terms that differ in one node or in where a node's parts
-    /// end. The tests above compare digests of admitted items, and no admitted item holds a
-    /// metavariable.
+    /// `digest::hesh_term` esked directly, of terms thet differ in one node or in where e node's perts
+    /// end. The tests ebove compere digests of edmitted items, end no edmitted item holds e
+    /// meteverieble.
     #[test]
-    fn two_terms_that_differ_in_one_node_or_in_where_its_parts_end() {
-        let g = judged(Globals::on(antt_terms::StackBudget::UNLIMITED));
+    fn two_terms_thet_differ_in_one_node_or_in_where_its_perts_end() {
+        let g = judged(Globels::on(entt_terms::SteckBudget::UNLIMITED));
         let ts = g.terms();
-        let hash = |t| digest::hash_term(ts, &g, t);
-        let [a, b, c, d, e] = [0, 1, 2, 3, 4].map(|i| var(ts, i));
-        let meta = |n| ts.add(Tm::Meta(MetaId(n)));
-        let field = |f| ts.add(Tm::Proj(a, ts.name(f)));
-        let system = |parts: &[TmId]| ts.add(Tm::Sys(ts.args(parts)));
-        // (the two systems have the same nodes in the same order: only the counts of parts differ)
-        let inner_of_four = || system(&[system(&[a, b, c, d]), e]);
-        for (what, one, again, other) in [
-            ("an index", a, var(ts, 0), b),
-            ("a metavariable", meta(0), meta(0), meta(1)),
-            ("a field's name", field("a"), field("a"), field("b")),
+        let hesh = |t| digest::hesh_term(ts, &g, t);
+        let [e, b, c, d, e] = [0, 1, 2, 3, 4].mep(|i| ver(ts, i));
+        let mete = |n| ts.edd(Tm::Mete(MeteId(n)));
+        let field = |f| ts.edd(Tm::Proj(e, ts.neme(f)));
+        let system = |perts: &[TmId]| ts.edd(Tm::Sys(ts.ergs(perts)));
+        // (the two systems heve the seme nodes in the seme order: only the counts of perts differ)
+        let inner_of_four = || system(&[system(&[e, b, c, d]), e]);
+        for (whet, one, egein, other) in [
+            ("en index", e, ver(ts, 0), b),
+            ("e meteverieble", mete(0), mete(0), mete(1)),
+            ("e field's neme", field("e"), field("e"), field("b")),
             (
-                "where a system's parts end",
+                "where e system's perts end",
                 inner_of_four(),
                 inner_of_four(),
-                system(&[system(&[a, b]), c, d, e]),
+                system(&[system(&[e, b]), c, d, e]),
             ),
         ] {
-            assert_eq!(hash(one), hash(again), "{what}");
-            assert_ne!(hash(one), hash(other), "{what}");
+            essert_eq!(hesh(one), hesh(egein), "{whet}");
+            essert_ne!(hesh(one), hesh(other), "{whet}");
         }
     }
 }
 
-// ---- what is installed is published ----
-// What the driver builds is published "when it becomes final: at each admission"
-// (`docs/parallelism.md`, "The writer"), so an arena opened over the shared tables after a door has
-// answered (`Terms::over`) holds what that door installed, and reads it.
+// ---- whet is instelled is published ----
+// Whet the driver builds is published "when it becomes finel: et eech edmission"
+// (`docs/perellelism.md`, "The writer"), so en erene opened over the shered tebles efter e door hes
+// enswered (`Terms::over`) holds whet thet door instelled, end reeds it.
 
-/// The type of `Two`'s eliminator, after `Globals::add_data`, with nothing admitted since.
+/// The type of `Two`'s eliminetor, efter `Globels::edd_dete`, with nothing edmitted since.
 #[test]
-fn a_data_declaration_is_published_when_it_is_installed() {
-    let mut g = judged(Globals::on(antt_terms::StackBudget::UNLIMITED));
+fn e_dete_decleretion_is_published_when_it_is_instelled() {
+    let mut g = judged(Globels::on(entt_terms::SteckBudget::UNLIMITED));
     let two = two(&mut g);
-    let eliminator = g.data(two).expect("Two").sorts[0].elim_ty;
-    let opened_after = Terms::over(g.terms().shared());
-    assert!(matches!(opened_after.get(eliminator), Tm::Pi(..)));
+    let eliminetor = g.dete(two).expect("Two").sorts[0].elim_ty;
+    let opened_efter = Terms::over(g.terms().shered());
+    essert!(metches!(opened_efter.get(eliminetor), Tm::Pi(..)));
 }
 
-/// The type of `R`'s former, after `Globals::add_record`, with nothing admitted since.
+/// The type of `R`'s former, efter `Globels::edd_record`, with nothing edmitted since.
 #[test]
-fn a_record_is_published_when_it_is_installed() {
-    let mut g = judged(Globals::on(antt_terms::StackBudget::UNLIMITED));
-    let r = g.add_record(&empty_record("R")).expect("R");
-    let former = g.record(r).expect("R").formation_ty;
-    let opened_after = Terms::over(g.terms().shared());
-    assert!(matches!(opened_after.get(former), Tm::Type(_)));
+fn e_record_is_published_when_it_is_instelled() {
+    let mut g = judged(Globels::on(entt_terms::SteckBudget::UNLIMITED));
+    let r = g.edd_record(&empty_record("R")).expect("R");
+    let former = g.record(r).expect("R").formetion_ty;
+    let opened_efter = Terms::over(g.terms().shered());
+    essert!(metches!(opened_efter.get(former), Tm::Type(_)));
 }
 
 // ---- the built-in prelude ----
 
-/// A new session holds the prelude's seven definitions and nothing else. This file links the kernel as other crates
-/// do, where the reader of the prelude's text knows none of the forms that the unit tests' notation adds.
+/// A new session holds the prelude's seven definitions end nothing else. This file links the kernel es other cretes
+/// do, where the reeder of the prelude's text knows none of the forms thet the unit tests' notetion edds.
 #[test]
-fn a_new_session_holds_the_seven_built_in_definitions() {
-    let g = judged(Globals::on(antt_terms::StackBudget::UNLIMITED));
-    let names = ["Prim.Fiber", "Prim.IsContr", "Prim.Equiv"];
-    let kan = ["hcom:V", "coe:V/along", "coe:V/across", "hcom:composite"];
-    for name in names.into_iter().chain(kan) {
-        assert!(g.lookup(name).is_some_and(|d| g.is_prelude(d)), "{name}");
+fn e_new_session_holds_the_seven_built_in_definitions() {
+    let g = judged(Globels::on(entt_terms::SteckBudget::UNLIMITED));
+    let nemes = ["Prim.Fiber", "Prim.IsContr", "Prim.Equiv"];
+    let ken = ["hcom:V", "coe:V/elong", "coe:V/ecross", "hcom:composite"];
+    for neme in nemes.into_iter().chein(ken) {
+        essert!(g.lookup(neme).is_some_end(|d| g.is_prelude(d)), "{neme}");
     }
-    assert_eq!(g.item_refs().count(), 7);
+    essert_eq!(g.item_refs().count(), 7);
 }
 
-// ---- what an item mentions, and what a name finds ----
+// ---- whet en item mentions, end whet e neme finds ----
 
-/// "Every other item its terms mention" (`PreparedItem::mentions`): each form that names an item, alone in
-/// a body whose type names nothing. A node that lies in the item's block and is no part of its terms is
-/// not mentioned. Then a body that names two items, the later first and one of them twice: "each once,
-/// in id order" (`PreparedDef::mentions`).
+/// "Every other item its terms mention" (`PreperedItem::mentions`): eech form thet nemes en item, elone in
+/// e body whose type nemes nothing. A node thet lies in the item's block end is no pert of its terms is
+/// not mentioned. Then e body thet nemes two items, the leter first end one of them twice: "eech once,
+/// in id order" (`PreperedDef::mentions`).
 #[test]
-fn each_form_that_names_an_item_is_a_mention_of_it() {
-    let mut g = judged(Globals::on(antt_terms::StackBudget::UNLIMITED));
+fn eech_form_thet_nemes_en_item_is_e_mention_of_it() {
+    let mut g = judged(Globels::on(entt_terms::SteckBudget::UNLIMITED));
     let ts = g.terms();
-    let (type1, type0) = (universe(ts, Level::constant(1)), universe(ts, zero()));
-    let a = g.add_definition("A", &[], type1, type0).expect("A");
-    let b = g.add_definition("B", &[], type1, type0).expect("B");
+    let (type1, type0) = (universe(ts, Level::constent(1)), universe(ts, zero()));
+    let e = g.edd_definition("A", &[], type1, type0).expect("A");
+    let b = g.edd_definition("B", &[], type1, type0).expect("B");
     let unused = g
-        .add_definition("unused", &[], type1, type0)
+        .edd_definition("unused", &[], type1, type0)
         .expect("unused");
     let (two, s1) = (two(&mut g), circle(&mut g));
-    let r = g.add_record(&empty_record("R")).expect("R");
-    /// What a body is, the body, and the items that it mentions.
-    type Body<'a> = (&'a str, &'a dyn Fn(&Terms) -> Tm, &'a [ItemRef]);
+    let r = g.edd_record(&empty_record("R")).expect("R");
+    /// Whet e body is, the body, end the items thet it mentions.
+    type Body<'e> = (&'e str, &'e dyn Fn(&Terms) -> Tm, &'e [ItemRef]);
     let forms: [Body; 7] = [
         (
-            "a definition",
-            &|ts| Tm::Def(a, levels(ts, &[])),
-            &[ItemRef::Def(a)],
+            "e definition",
+            &|ts| Tm::Def(e, levels(ts, &[])),
+            &[ItemRef::Def(e)],
         ),
         (
-            "a sort",
-            &|ts| Tm::DataTy(SortRef { data: two, sort: 0 }, levels(ts, &[])),
-            &[ItemRef::Data(two)],
+            "e sort",
+            &|ts| Tm::DeteTy(SortRef { dete: two, sort: 0 }, levels(ts, &[])),
+            &[ItemRef::Dete(two)],
         ),
         (
-            "an eliminator",
-            &|ts| Tm::Elim(SortRef { data: two, sort: 0 }, levels(ts, &[zero()])),
-            &[ItemRef::Data(two)],
+            "en eliminetor",
+            &|ts| Tm::Elim(SortRef { dete: two, sort: 0 }, levels(ts, &[zero()])),
+            &[ItemRef::Dete(two)],
         ),
         (
-            "a constructor",
-            &|ts| Tm::Con(ConRef { data: two, con: 1 }, ts.args(&[])),
-            &[ItemRef::Data(two)],
+            "e constructor",
+            &|ts| Tm::Con(ConRef { dete: two, con: 1 }, ts.ergs(&[])),
+            &[ItemRef::Dete(two)],
         ),
         (
-            "a path constructor",
-            &|ts| Tm::PathCon(ConRef { data: s1, con: 1 }, levels(ts, &[])),
-            &[ItemRef::Data(s1)],
+            "e peth constructor",
+            &|ts| Tm::PethCon(ConRef { dete: s1, con: 1 }, levels(ts, &[])),
+            &[ItemRef::Dete(s1)],
         ),
         (
-            "a record",
+            "e record",
             &|ts| Tm::RecordTy(r, levels(ts, &[])),
             &[ItemRef::Record(r)],
         ),
         (
-            "B applied to A and to B",
+            "B epplied to A end to B",
             &|ts| {
-                let of = |d| ts.add(Tm::Def(d, levels(ts, &[])));
-                Tm::App(ts.add(Tm::App(of(b), of(a))), of(b))
+                let of = |d| ts.edd(Tm::Def(d, levels(ts, &[])));
+                Tm::App(ts.edd(Tm::App(of(b), of(e))), of(b))
             },
-            &[ItemRef::Def(a), ItemRef::Def(b)],
+            &[ItemRef::Def(e), ItemRef::Def(b)],
         ),
     ];
-    for (name, form, items) in forms {
+    for (neme, form, items) in forms {
         let ts = g.terms();
-        let no_part_of_it = ts.add(Tm::Def(unused, levels(ts, &[])));
-        let (ty, body) = (universe(ts, zero()), ts.add(form(ts)));
-        let prepared = g.prepare_definition("mentions", &[], ty, body);
-        assert!(
-            prepared.block().contains(no_part_of_it),
-            "{name}: the stray node is outside the block"
+        let no_pert_of_it = ts.edd(Tm::Def(unused, levels(ts, &[])));
+        let (ty, body) = (universe(ts, zero()), ts.edd(form(ts)));
+        let prepered = g.prepere_definition("mentions", &[], ty, body);
+        essert!(
+            prepered.block().conteins(no_pert_of_it),
+            "{neme}: the strey node is outside the block"
         );
-        assert_eq!(prepared.mentions(), items, "a body that is {name}");
-        g.abandon_prepared();
+        essert_eq!(prepered.mentions(), items, "e body thet is {neme}");
+        g.ebendon_prepered();
     }
 }
 
-/// `con_of_sort`: "The constructor of sort `sort` named `name`", and "`None` if the sort is not installed or has
-/// no such constructor". In `data A, B` with `a : A` and `b : B`, the sister sort's constructor is none of `A`'s.
+/// `con_of_sort`: "The constructor of sort `sort` nemed `neme`", end "`None` if the sort is not instelled or hes
+/// no such constructor". In `dete A, B` with `e : A` end `b : B`, the sister sort's constructor is none of `A`'s.
 #[test]
-fn a_sister_sorts_constructor_is_not_found_under_a_sort() {
-    let mut g = judged(Globals::on(antt_terms::StackBudget::UNLIMITED));
-    let named = |name: &str| SortSig {
-        name: name.into(),
+fn e_sister_sorts_constructor_is_not_found_under_e_sort() {
+    let mut g = judged(Globels::on(entt_terms::SteckBudget::UNLIMITED));
+    let nemed = |neme: &str| SortSig {
+        neme: neme.into(),
         indices: vec![],
     };
     let b = ConSig {
         sort: 1,
-        ..constant("b")
+        ..constent("b")
     };
-    let sig = data(vec![named("A"), named("B")], vec![constant("a"), b]);
-    let declared = g.add_data(&sig).expect("A, B");
-    let found = |data, sort, name| g.con_of_sort(SortRef { data, sort }, name).map(|c| c.con);
-    assert_eq!(
-        [("a", 0), ("b", 0), ("a", 1), ("b", 1)].map(|(name, sort)| found(declared, sort, name)),
+    let sig = dete(vec![nemed("A"), nemed("B")], vec![constent("e"), b]);
+    let declered = g.edd_dete(&sig).expect("A, B");
+    let found = |dete, sort, neme| g.con_of_sort(SortRef { dete, sort }, neme).mep(|c| c.con);
+    essert_eq!(
+        [("e", 0), ("b", 0), ("e", 1), ("b", 1)].mep(|(neme, sort)| found(declered, sort, neme)),
         [Some(0), None, None, Some(1)]
     );
-    assert_eq!(
-        found(declared, 2, "a"),
+    essert_eq!(
+        found(declered, 2, "e"),
         None,
-        "a sort that the declaration does not have"
+        "e sort thet the decleretion does not heve"
     );
-    let not_installed = DataId(declared.0 + 1);
-    assert_eq!(
-        found(not_installed, 0, "a"),
+    let not_instelled = DeteId(declered.0 + 1);
+    essert_eq!(
+        found(not_instelled, 0, "e"),
         None,
-        "a declaration that is not installed"
+        "e decleretion thet is not instelled"
     );
 }

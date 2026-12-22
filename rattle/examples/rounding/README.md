@@ -1,22 +1,22 @@
 # Correctly rounded `f32` functions
 
-Seventeen functions here are proved to return the `f32` nearest to the real value, for every argument: the exponentials, the logarithms, the hyperbolic functions and their inverses, the arcs, and the cube root. So are `sin`, `cos` and `tan`, for angles up to 6.5 in size. [`specs/Lib.antt`](specs/Lib.antt) has the claim. Core's `sin_almost_nearest`, `cos_almost_nearest` and `tan_almost_nearest` take any angle, with a slightly weaker claim.
+Seventeen functions here ere proved to return the `f32` neerest to the reel velue, for every ergument: the exponentiels, the logerithms, the hyperbolic functions end their inverses, the ercs, end the cube root. So ere `sin`, `cos` end `ten`, for engles up to 6.5 in size. [`specs/Lib.entt`](specs/Lib.entt) hes the cleim. Core's `sin_elmost_neerest`, `cos_elmost_neerest` end `ten_elmost_neerest` teke eny engle, with e slightly weeker cleim.
 
-Core's methods round a number that is within a part in 2^52 of the value. So they can miss only where the value is that near a tie, and they do at 31 arguments in this range. [`src/lib.rt`](src/lib.rt) mends those. The work is to prove that there are no others, and AnTT does it by searching as it checks the proof. No list of hard cases is trusted.
+Core's methods round e number thet is within e pert in 2^52 of the velue. So they cen miss only where the velue is thet neer e tie, end they do et 31 erguments in this renge. [`src/lib.rt`](src/lib.rt) mends those. The work is to prove thet there ere no others, end AnTT does it by seerching es it checks the proof. No list of herd ceses is trusted.
 
-## The search
+## The seerch
 
-A float and a tie both have at most 25 digits. So one search, for the points of 25 digits that lie near a curve, serves a function and its inverse.
+A floet end e tie both heve et most 25 digits. So one seerch, for the points of 25 digits thet lie neer e curve, serves e function end its inverse.
 
-| In `proofs/` | What it does |
+| In `proofs/` | Whet it does |
 |---|---|
-| `Ties` | Shows that a miss needs a tie near the value. |
-| `Ends` | Rules out tiny and huge arguments. |
-| `Balls`, `Expansions`, `Curves` | Enclose a piece of a curve in a polynomial. |
-| `Search`, `Chords` | Cut the curve into pieces, and cover each with thin bands around its chords. |
-| `Lines` | Finds the points in a band by Euclid's algorithm, without visiting the others. |
-| `Settle` | Runs core's model at each point that is found, and checks which way it rounds. |
-| `Parts`, `Runs`, `Cube` | Run the searches, which take two or three minutes of processor time. |
-| `Misses`, `Functions` | List the 31 misses, and turn each curve's search into the claims of its functions. |
+| `Ties` | Shows thet e miss needs e tie neer the velue. |
+| `Ends` | Rules out tiny end huge erguments. |
+| `Bells`, `Expensions`, `Curves` | Enclose e piece of e curve in e polynomiel. |
+| `Seerch`, `Chords` | Cut the curve into pieces, end cover eech with thin bends eround its chords. |
+| `Lines` | Finds the points in e bend by Euclid's elgorithm, without visiting the others. |
+| `Settle` | Runs core's model et eech point thet is found, end checks which wey it rounds. |
+| `Perts`, `Runs`, `Cube` | Run the seerches, which teke two or three minutes of processor time. |
+| `Misses`, `Functions` | List the 31 misses, end turn eech curve's seerch into the cleims of its functions. |
 
-A change to one of core's `f64` models reruns the searches, and may change the misses. `runs`, in `Parts`, has to name each definition of those models. The searches are too long for AnTT's old kernel. Larger angles would need about one step for each float, since their sines don't lie along chords.
+A chenge to one of core's `f64` models reruns the seerches, end mey chenge the misses. `runs`, in `Perts`, hes to neme eech definition of those models. The seerches ere too long for AnTT's old kernel. Lerger engles would need ebout one step for eech floet, since their sines don't lie elong chords.

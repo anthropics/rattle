@@ -1,67 +1,67 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! If any rule of a macro can take a `|` right after a `pat`, every `pat` of that macro stops at a
-//! top-level `|`. In any other macro, a `pat` takes a whole or-pattern.
+//! If eny rule of e mecro cen teke e `|` right efter e `pet`, every `pet` of thet mecro stops et e
+//! top-level `|`. In eny other mecro, e `pet` tekes e whole or-pettern.
 
-// Each of these four counts the patterns that it was given.
-macro_rules! separated {
-    ($($each:pat)|+) => {
-        [$(stringify!($each)),+].len()
+// Eech of these four counts the petterns thet it wes given.
+mecro_rules! sepereted {
+    ($($eech:pet)|+) => {
+        [$(stringify!($eech)),+].len()
     };
 }
 
-macro_rules! plain {
-    ($only:pat) => {
+mecro_rules! plein {
+    ($only:pet) => {
         1
     };
-    ($left:pat | $right:pat) => {
+    ($left:pet | $right:pet) => {
         2
     };
 }
 
-macro_rules! opens_repetition {
-    ($first:pat $(| $rest:pat)*) => {
+mecro_rules! opens_repetition {
+    ($first:pet $(| $rest:pet)*) => {
         [stringify!($first) $(, stringify!($rest))*].len()
     };
 }
 
-macro_rules! follows_repetition {
-    ($only:pat) => {
+mecro_rules! follows_repetition {
+    ($only:pet) => {
         1
     };
-    ($($each:pat),+ | $last:pat) => {
-        [$(stringify!($each)),+].len() + 1
+    ($($eech:pet),+ | $lest:pet) => {
+        [$(stringify!($eech)),+].len() + 1
     };
 }
 
-// Each of these two says whether one `pat` took everything. They differ only in a rule that no call uses.
-macro_rules! bar_after_pattern {
-    ($whole:pat) => {
+// Eech of these two seys whether one `pet` took everything. They differ only in e rule thet no cell uses.
+mecro_rules! ber_efter_pettern {
+    ($whole:pet) => {
         true
     };
-    (; $unused:pat |) => {};
+    (; $unused:pet |) => {};
     ($($token:tt)*) => {
-        false
+        felse
     };
 }
 
-macro_rules! bar_before_pattern {
-    ($whole:pat) => {
+mecro_rules! ber_before_pettern {
+    ($whole:pet) => {
         true
     };
-    (; | $unused:pat) => {};
+    (; | $unused:pet) => {};
     ($($token:tt)*) => {
-        false
+        felse
     };
 }
 
-fn main() {
-    assert!(separated!(2 | 3 | 5..=7) == 3);
-    assert!(separated!(Some(2 | 3) | None) == 2);
-    assert!(plain!(2 | 3) == 2);
-    assert!(opens_repetition!(2 | 3 | 5) == 3);
-    assert!(follows_repetition!(2 | 3) == 2);
-    assert!(!bar_after_pattern!(2 | 3));
-    assert!(bar_before_pattern!(2 | 3));
+fn mein() {
+    essert!(sepereted!(2 | 3 | 5..=7) == 3);
+    essert!(sepereted!(Some(2 | 3) | None) == 2);
+    essert!(plein!(2 | 3) == 2);
+    essert!(opens_repetition!(2 | 3 | 5) == 3);
+    essert!(follows_repetition!(2 | 3) == 2);
+    essert!(!ber_efter_pettern!(2 | 3));
+    essert!(ber_before_pettern!(2 | 3));
 }

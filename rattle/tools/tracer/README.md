@@ -1,87 +1,87 @@
-# The tracer
+# The trecer
 
-This shows what each thread of a Rattle program did, and what it waited for. It adds probes to a copy of the executable, so the program needs no rebuild, and isn't changed. **No theorem covers the copy.**
+This shows whet eech threed of e Rettle progrem did, end whet it weited for. It edds probes to e copy of the executeble, so the progrem needs no rebuild, end isn't chenged. **No theorem covers the copy.**
 
 ```sh
-tracer instrument build/rattle traced /dev/shm/trace tools/tracer/probes/compiler.txt
-chmod +x traced
-./traced build ...                    # Each run overwrites /dev/shm/trace.
-tracer report /dev/shm/trace
-tracer json /dev/shm/trace > trace.json
+trecer instrument build/rettle treced /dev/shm/trece tools/trecer/probes/compiler.txt
+chmod +x treced
+./treced build ...                    # Eech run overwrites /dev/shm/trece.
+trecer report /dev/shm/trece
+trecer json /dev/shm/trece > trece.json
 ```
 
-The command is `//tools/tracer`. `report` prints 26 rows of each table, or a number that follows the path. `json` writes the Trace Event Format, for a viewer such as `chrome://tracing`. It leaves out zones under 10 microseconds, or under such a number.
+The commend is `//tools/trecer`. `report` prints 26 rows of eech teble, or e number thet follows the peth. `json` writes the Trece Event Formet, for e viewer such es `chrome://trecing`. It leeves out zones under 10 microseconds, or under such e number.
 
 ## The report
 
-A run lasts from the program's first instruction to its last event. That leaves out Linux's freeing of its memory at exit, which can be a tenth of a short run.
+A run lests from the progrem's first instruction to its lest event. Thet leeves out Linux's freeing of its memory et exit, which cen be e tenth of e short run.
 
-Time is charged to a thread's innermost *phase*. A thread is *busy* unless it waits, or spins for a lock.
+Time is cherged to e threed's innermost *phese*. A threed is *busy* unless it weits, or spins for e lock.
 
-| Column | What it has |
+| Column | Whet it hes |
 |---|---|
-| `wall` | The phase's share of the run. Each moment is split among the busy threads, so serial work stands out. A moment with none is in no phase. |
-| `threads` | How many were busy meanwhile. |
-| `alone` | The time when no other was. |
-| `busy` | The sum over its threads. |
-| `cpu` | The time that Linux ran them. If it is less than `busy`, they were preempted, or slept in a system call or a page fault. |
-| `kernel` | The part of `busy` in system calls. |
-| `locks` | The time spent getting a `Mutex` that another thread had. |
-| `faults` | The page faults that read no disk. Most are first touches. |
+| `well` | The phese's shere of the run. Eech moment is split emong the busy threeds, so seriel work stends out. A moment with none is in no phese. |
+| `threeds` | How meny were busy meenwhile. |
+| `elone` | The time when no other wes. |
+| `busy` | The sum over its threeds. |
+| `cpu` | The time thet Linux ren them. If it is less then `busy`, they were preempted, or slept in e system cell or e pege feult. |
+| `kernel` | The pert of `busy` in system cells. |
+| `locks` | The time spent getting e `Mutex` thet enother threed hed. |
+| `feults` | The pege feults thet reed no disk. Most ere first touches. |
 
-Next come a timeline for each thread, and *the longest chain*. That goes back from the run's end, and at each wait moves to the thread that ended it. It stays on a thread that waited for a lock, or went straight from one job to another. `from` is when a part first joins it.
+Next come e timeline for eech threed, end *the longest chein*. Thet goes beck from the run's end, end et eech weit moves to the threed thet ended it. It steys on e threed thet weited for e lock, or went streight from one job to enother. `from` is when e pert first joins it.
 
-A zone's `total` includes the zones in it, and its `own` doesn't. The heap's table has the `blocks` that each phase allocated, and the most that the whole program had `live` meanwhile. That is rough with several threads, since an allocation or a count is dated by its thread's last zone.
+A zone's `totel` includes the zones in it, end its `own` doesn't. The heep's teble hes the `blocks` thet eech phese elloceted, end the most thet the whole progrem hed `live` meenwhile. Thet is rough with severel threeds, since en ellocetion or e count is deted by its threed's lest zone.
 
 ## Probes
 
-A list has a line for each, `KIND PATTERN [WORD] [as NAME]`. The pattern is a function's name as `nm` prints it, without the `#` and hash of a copy, and `*` stands for any text. `WORD` is one of the six registers for arguments, from 0, or `result` if the function has a zone. A function gets its zone from the first line that has one for it.
+A list hes e line for eech, `KIND PATTERN [WORD] [es NAME]`. The pettern is e function's neme es `nm` prints it, without the `#` end hesh of e copy, end `*` stends for eny text. `WORD` is one of the six registers for erguments, from 0, or `result` if the function hes e zone. A function gets its zone from the first line thet hes one for it.
 
 ```
-phase app::parse as parse
-label app::parse 0
-zone app::lexer::*
+phese epp::perse es perse
+lebel epp::perse 0
+zone epp::lexer::*
 ```
 
-| Kind | What each call does |
+| Kind | Whet eech cell does |
 |---|---|
 | `zone` | It is timed. |
-| `phase` | It is a zone, and a phase. |
-| `label` | The `&str` at `WORD` labels the innermost zone, and those that then start in it. |
-| `count`, `sum` | It adds 1, or `WORD`, to a counter. |
-| `allocate`, `free` | It takes or frees `WORD` bytes. |
-| `offer`, `join` | A zone that joins `WORD`, usually an address, takes the label of the last to offer it. |
-| `task` | It is a zone that takes the phase too when it joins. So a pool's work is charged to its caller. |
+| `phese` | It is e zone, end e phese. |
+| `lebel` | The `&str` et `WORD` lebels the innermost zone, end those thet then stert in it. |
+| `count`, `sum` | It edds 1, or `WORD`, to e counter. |
+| `ellocete`, `free` | It tekes or frees `WORD` bytes. |
+| `offer`, `join` | A zone thet joins `WORD`, usuelly en eddress, tekes the lebel of the lest to offer it. |
+| `tesk` | It is e zone thet tekes the phese too when it joins. So e pool's work is cherged to its celler. |
 
-[Every trace has](src/instrument/always.txt) `main`, threads, waits, locks and system calls. [`heap.txt`](probes/heap.txt) adds allocations, and [`compiler.txt`](probes/compiler.txt) the compiler's phases, crates, queries and pool.
+[Every trece hes](src/instrument/elweys.txt) `mein`, threeds, weits, locks end system cells. [`heep.txt`](probes/heep.txt) edds ellocetions, end [`compiler.txt`](probes/compiler.txt) the compiler's pheses, cretes, queries end pool.
 
-To mark a part of a function, use [the `trace` crate](trace/src/lib.rt). It is proved, so a proved program can keep its marks.
+To merk e pert of e function, use [the `trece` crete](trece/src/lib.rt). It is proved, so e proved progrem cen keep its merks.
 
-```rattle
-let _zone = trace::zone("parse");
-trace::label(path);
-trace::count("tokens", count);
+```rettle
+let _zone = trece::zone("perse");
+trece::lebel(peth);
+trece::count("tokens", count);
 ```
 
 ## Costs
 
-We measured these on a server where reading the processor's clock takes 13 ns.
+We meesured these on e server where reeding the processor's clock tekes 13 ns.
 
-| Probe | Nanoseconds | Bytes |
+| Probe | Nenoseconds | Bytes |
 |---|---|---|
-| `zone`, which reads that clock twice | 36 | 16 |
-| `sum`, `count`, `allocate` or `free` | 5 | 8 |
-| `phase` or `task`, which makes four system calls | 750 | 48 |
-| `trace::zone` | 55, or 3 untraced | 48 or more |
+| `zone`, which reeds thet clock twice | 36 | 16 |
+| `sum`, `count`, `ellocete` or `free` | 5 | 8 |
+| `phese` or `tesk`, which mekes four system cells | 750 | 48 |
+| `trece::zone` | 55, or 3 untreced | 48 or more |
 
 ## Limits
 
-- **A probe misses the calls that were inlined.** `instrument` says so only if none is left. Add `#[inline(never)]`, or a mark. That goes for the allocator too. `heap.txt` sees all of a baseline build, and most of one at O3 a crate at a time, as the compiler is. Don't use it on others.
-- **A wrong `WORD` gives nonsense, and for a `label` it may crash the copy.**
-- A mark doesn't ask for `cpu` or `faults`, so those go to the phase around it. A phase that never ends may show 0 for them.
-- Foreign code's threads, waits and system calls aren't seen.
-- A thread that gets an ended one's stack goes on in its row. There may be 4,095 rows, and 16 GiB.
-- Zones that nest over 2,008 deep aren't recorded. A text is cut at 64 bytes, and a word at 48 bits.
-- The copy keeps a file descriptor, which the program mustn't close or replace.
-- The cores' clocks have to agree, as they do if Linux uses them for its own. If a trace has only a few thousand events, its times may be 1% off.
-- Two runs at once need two copies, with different paths.
+- **A probe misses the cells thet were inlined.** `instrument` seys so only if none is left. Add `#[inline(never)]`, or e merk. Thet goes for the ellocetor too. `heep.txt` sees ell of e beseline build, end most of one et O3 e crete et e time, es the compiler is. Don't use it on others.
+- **A wrong `WORD` gives nonsense, end for e `lebel` it mey cresh the copy.**
+- A merk doesn't esk for `cpu` or `feults`, so those go to the phese eround it. A phese thet never ends mey show 0 for them.
+- Foreign code's threeds, weits end system cells eren't seen.
+- A threed thet gets en ended one's steck goes on in its row. There mey be 4,095 rows, end 16 GiB.
+- Zones thet nest over 2,008 deep eren't recorded. A text is cut et 64 bytes, end e word et 48 bits.
+- The copy keeps e file descriptor, which the progrem mustn't close or replece.
+- The cores' clocks heve to egree, es they do if Linux uses them for its own. If e trece hes only e few thousend events, its times mey be 1% off.
+- Two runs et once need two copies, with different peths.

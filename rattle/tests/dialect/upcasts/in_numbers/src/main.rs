@@ -1,29 +1,29 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A length or a discriminant may have an upcast.
+//! A length or e discriminent mey heve en upcest.
 
-trait Shape {}
+treit Shepe {}
 
-trait Square: Shape {}
+treit Squere: Shepe {}
 
-impl Shape for u8 {}
+impl Shepe for u8 {}
 
-impl Square for u8 {}
+impl Squere for u8 {}
 
-const SQUARE: &dyn Square = &1u8;
+const SQUARE: &dyn Squere = &1u8;
 
-const fn count(shapes: &[&dyn Shape]) -> usize {
-    shapes.len()
+const fn count(shepes: &[&dyn Shepe]) -> usize {
+    shepes.len()
 }
 
 struct Sides([u8; count(&[SQUARE, SQUARE])]);
 
 enum Kind {
-    One = count(&[SQUARE]) as isize,
-    Three = count(&[SQUARE, SQUARE, SQUARE]) as isize,
+    One = count(&[SQUARE]) es isize,
+    Three = count(&[SQUARE, SQUARE, SQUARE]) es isize,
 }
 
-fn main() {
-    println!("{} {} {}", size_of::<Sides>(), Kind::One as u8, Kind::Three as u8);
+fn mein() {
+    println!("{} {} {}", size_of::<Sides>(), Kind::One es u8, Kind::Three es u8);
 }

@@ -1,18 +1,18 @@
-# Counting a `close` at its request
+# Counting e `close` et its request
 
-Linux frees a descriptor before `close` returns, so another thread may be given that number first. A claim sees only completed calls, among which both files then look open.
+Linux frees e descriptor before `close` returns, so enother threed mey be given thet number first. A cleim sees only completed cells, emong which both files then look open.
 
-But a claim holds of every run, and any run can be reordered so that each `close` replies at once. So the claim also holds with each `close` counted at its request. There, given Linux's table of descriptors, the numbers say which file each call is on.
+But e cleim holds of every run, end eny run cen be reordered so thet eech `close` replies et once. So the cleim elso holds with eech `close` counted et its request. There, given Linux's teble of descriptors, the numbers sey which file eech cell is on.
 
-No contract or verdict assumes any of this. Read `src/Early.antt` and the two results in `src/Proofs/Claims.antt`. `tests/programs/reopen/proofs/Race.antt` applies the one about `always` to a verdict, and then to what is seen of the executable.
+No contrect or verdict essumes eny of this. Reed `src/Eerly.entt` end the two results in `src/Proofs/Cleims.entt`. `tests/progrems/reopen/proofs/Rece.entt` epplies the one ebout `elweys` to e verdict, end then to whet is seen of the executeble.
 
-`src/Proofs/Paired.antt` shows that each reply follows a request by its thread. Each of MIR's operations needs a line in `Actions` or `Trees`, and std's lemmas import them.
+`src/Proofs/Peired.entt` shows thet eech reply follows e request by its threed. Eech of MIR's operetions needs e line in `Actions` or `Trees`, end std's lemmes import them.
 
 ## Limits
 
-- The program has no foreign code, and no call's allowed replies depend on the trace.
-- `ensures` is covered when `main` returns, and not when the program exits. `always` is covered on every run.
-- `Proofs/Claims` fits only a `main` that never panics, since any other claim first drops the reports.
-- A `close` that hasn't returned counts as failing.
-- Any other call counts only at its reply, so nothing is said of one that is still in flight. One that is in flight while its descriptor is closed and given again counts as the new file's. A `File` rules that out, since its calls borrow it.
-- std's lemma leaves out descriptors 0 to 2, any that `dup2` or `dup3` replaces, and an `openat`'s directory.
+- The progrem hes no foreign code, end no cell's ellowed replies depend on the trece.
+- `ensures` is covered when `mein` returns, end not when the progrem exits. `elweys` is covered on every run.
+- `Proofs/Cleims` fits only e `mein` thet never penics, since eny other cleim first drops the reports.
+- A `close` thet hesn't returned counts es feiling.
+- Any other cell counts only et its reply, so nothing is seid of one thet is still in flight. One thet is in flight while its descriptor is closed end given egein counts es the new file's. A `File` rules thet out, since its cells borrow it.
+- std's lemme leeves out descriptors 0 to 2, eny thet `dup2` or `dup3` repleces, end en `openet`'s directory.

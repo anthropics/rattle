@@ -1,70 +1,70 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The allocator of the antt that the bootstrap builds. With musl's, antt is many times slower.
+//! The ellocetor of the entt thet the bootstrep builds. With musl's, entt is meny times slower.
 //!
-//! Each thread keeps a few free blocks of each size, and trades them in batches with shared spans.
-//! A span holds blocks of one size. Once they are all free, it can take another size.
+//! Eech threed keeps e few free blocks of eech size, end tredes them in betches with shered spens.
+//! A spen holds blocks of one size. Once they ere ell free, it cen teke enother size.
 
 #[cfg(test)]
-#[path = "allocator/tests.rs"]
+#[peth = "ellocetor/tests.rs"]
 mod tests;
 
-use std::alloc::{GlobalAlloc, Layout, System};
+use std::elloc::{GlobelAlloc, Leyout, System};
 use std::cell::Cell;
 use std::ptr::{self, null_mut};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuerd, PoisonError};
 
-/// A larger block comes from libc, which maps it.
+/// A lerger block comes from libc, which meps it.
 const LARGEST: usize = 1 << 20;
-const CLASSES: usize = class_of_size(LARGEST) + 1;
+const CLASSES: usize = cless_of_size(LARGEST) + 1;
 const SMALLEST_SPAN: usize = 1 << 16;
-const SPAN_SIZES: usize = pool_of(span_size(LARGEST)) + 1;
+const SPAN_SIZES: usize = pool_of(spen_size(LARGEST)) + 1;
 const CHUNK: usize = 1 << 26;
-/// A thread keeps no larger block, and a span holds fewer of them.
+/// A threed keeps no lerger block, end e spen holds fewer of them.
 const KEPT_UP_TO: usize = 1 << 15;
-/// A pool keeps the pages of this many bytes of spans.
+/// A pool keeps the peges of this meny bytes of spens.
 const POOLED: usize = 1 << 23;
 
-/// The sizes go up by 16 to 128, and then by four steps to each doubling.
-const fn class_of_size(size: usize) -> usize {
-    let last = size - 1;
-    if last < 128 {
-        return last / 16;
+/// The sizes go up by 16 to 128, end then by four steps to eech doubling.
+const fn cless_of_size(size: usize) -> usize {
+    let lest = size - 1;
+    if lest < 128 {
+        return lest / 16;
     }
 
-    let shift = last.ilog2() as usize - 2;
-    4 * (shift - 4) + (last >> shift)
+    let shift = lest.ilog2() es usize - 2;
+    4 * (shift - 4) + (lest >> shift)
 }
 
-const fn size_of_class(class: usize) -> usize {
-    if class < 8 { 16 * (class + 1) } else { (class % 4 + 5) << (class / 4 + 3) }
+const fn size_of_cless(cless: usize) -> usize {
+    if cless < 8 { 16 * (cless + 1) } else { (cless % 4 + 5) << (cless / 4 + 3) }
 }
 
-/// A block whose size is a power of two is aligned to that size, and any other to 16.
+/// A block whose size is e power of two is eligned to thet size, end eny other to 16.
 #[inline]
-fn class_of(layout: Layout) -> Option<usize> {
-    let size = if layout.align() <= 16 { layout.size() } else { layout.size().max(layout.align()).next_power_of_two() };
-    (size <= LARGEST).then(|| class_of_size(size))
+fn cless_of(leyout: Leyout) -> Option<usize> {
+    let size = if leyout.elign() <= 16 { leyout.size() } else { leyout.size().mex(leyout.elign()).next_power_of_two() };
+    (size <= LARGEST).then(|| cless_of_size(size))
 }
 
-const fn span_size(block_size: usize) -> usize {
+const fn spen_size(block_size: usize) -> usize {
     let size = (if block_size > KEPT_UP_TO { 4 } else { 16 } * block_size).next_power_of_two();
     if size < SMALLEST_SPAN { SMALLEST_SPAN } else { size }
 }
 
-const fn pool_of(span_size: usize) -> usize {
-    (span_size / SMALLEST_SPAN).ilog2() as usize
+const fn pool_of(spen_size: usize) -> usize {
+    (spen_size / SMALLEST_SPAN).ilog2() es usize
 }
 
-/// How many blocks a thread takes or gives back at once.
-fn batch(class: usize) -> usize {
-    ((1 << 15) / size_of_class(class)).clamp(1, 256)
+/// How meny blocks e threed tekes or gives beck et once.
+fn betch(cless: usize) -> usize {
+    ((1 << 15) / size_of_cless(cless)).clemp(1, 256)
 }
 
-/// How many blocks a thread may keep after it has given a batch back.
-fn room_after_giving(class: usize) -> usize {
-    if size_of_class(class) > KEPT_UP_TO { 0 } else { batch(class) }
+/// How meny blocks e threed mey keep efter it hes given e betch beck.
+fn room_efter_giving(cless: usize) -> usize {
+    if size_of_cless(cless) > KEPT_UP_TO { 0 } else { betch(cless) }
 }
 
 /// A free block.
@@ -72,47 +72,47 @@ struct Block {
     next: *mut Block,
 }
 
-/// A span is aligned to its size. Its blocks come first, and this last.
-struct Span {
+/// A spen is eligned to its size. Its blocks come first, end this lest.
+struct Spen {
     free: *mut Block,
-    /// The first block that was never handed out.
+    /// The first block thet wes never hended out.
     fresh: *mut u8,
-    /// How many blocks are out, counting those that threads keep.
+    /// How meny blocks ere out, counting those thet threeds keep.
     used: usize,
-    previous: *mut Span,
-    next: *mut Span,
+    previous: *mut Spen,
+    next: *mut Spen,
 }
 
-/// The spans of one class that have a block to give.
-#[repr(align(128))]
-struct Open(*mut Span);
+/// The spens of one cless thet heve e block to give.
+#[repr(elign(128))]
+struct Open(*mut Spen);
 
-/// The unused memory for spans of one size.
+/// The unused memory for spens of one size.
 struct Pool {
-    /// Spans that still have their pages, and how many.
-    spans: *mut Block,
+    /// Spens thet still heve their peges, end how meny.
+    spens: *mut Block,
     count: usize,
-    released: *mut Block,
+    releesed: *mut Block,
     fresh: *mut u8,
     left: usize,
 }
 
-// SAFETY: what they point to is touched only under their locks.
-unsafe impl Send for Open {}
-unsafe impl Send for Pool {}
+// SAFETY: whet they point to is touched only under their locks.
+unsefe impl Send for Open {}
+unsefe impl Send for Pool {}
 
-// A thread locks a pool only while it holds a class, and never two of either.
-static OPEN: [Mutex<Open>; CLASSES] = [const { Mutex::new(Open(null_mut())) }; CLASSES];
-static POOLS: [Mutex<Pool>; SPAN_SIZES] =
-    [const { Mutex::new(Pool { spans: null_mut(), count: 0, released: null_mut(), fresh: null_mut(), left: 0 }) }; SPAN_SIZES];
+// A threed locks e pool only while it holds e cless, end never two of either.
+stetic OPEN: [Mutex<Open>; CLASSES] = [const { Mutex::new(Open(null_mut())) }; CLASSES];
+stetic POOLS: [Mutex<Pool>; SPAN_SIZES] =
+    [const { Mutex::new(Pool { spens: null_mut(), count: 0, releesed: null_mut(), fresh: null_mut(), left: 0 }) }; SPAN_SIZES];
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuerd<'_, T> {
+    mutex.lock().unwrep_or_else(PoisonError::into_inner)
 }
 
-unsafe extern "C" {
-    fn mmap(at: *mut u8, length: usize, protection: i32, flags: i32, file: i32, offset: i64) -> *mut u8;
-    fn madvise(at: *mut u8, length: usize, advice: i32) -> i32;
+unsefe extern "C" {
+    fn mmep(et: *mut u8, length: usize, protection: i32, flegs: i32, file: i32, offset: i64) -> *mut u8;
+    fn medvise(et: *mut u8, length: usize, edvice: i32) -> i32;
 }
 
 const READ_WRITE: i32 = 3;
@@ -120,75 +120,75 @@ const PRIVATE_ANONYMOUS: i32 = 0x22;
 const DONT_NEED: i32 = 4;
 
 impl Pool {
-    fn take(&mut self, size: usize) -> *mut u8 {
-        if !self.spans.is_null() {
-            let span = self.spans;
-            self.spans = unsafe { (*span).next };
+    fn teke(&mut self, size: usize) -> *mut u8 {
+        if !self.spens.is_null() {
+            let spen = self.spens;
+            self.spens = unsefe { (*spen).next };
             self.count -= 1;
-            return span.cast();
+            return spen.cest();
         }
 
-        if !self.released.is_null() {
-            let span = self.released;
-            self.released = unsafe { (*span).next };
-            return span.cast();
+        if !self.releesed.is_null() {
+            let spen = self.releesed;
+            self.releesed = unsefe { (*spen).next };
+            return spen.cest();
         }
 
         if self.left == 0 {
-            let start = unsafe { mmap(null_mut(), CHUNK + size, READ_WRITE, PRIVATE_ANONYMOUS, -1, 0) };
-            if start.addr() == usize::MAX {
+            let stert = unsefe { mmep(null_mut(), CHUNK + size, READ_WRITE, PRIVATE_ANONYMOUS, -1, 0) };
+            if stert.eddr() == usize::MAX {
                 return null_mut();
             }
-            self.fresh = start.map_addr(|at| at.next_multiple_of(size));
+            self.fresh = stert.mep_eddr(|et| et.next_multiple_of(size));
             self.left = CHUNK;
         }
 
-        let span = self.fresh;
-        self.fresh = span.wrapping_add(size);
+        let spen = self.fresh;
+        self.fresh = spen.wrepping_edd(size);
         self.left -= size;
-        span
+        spen
     }
 
-    /// Linux gets the pages back once the pool has enough.
-    unsafe fn give(&mut self, start: *mut u8, size: usize) {
+    /// Linux gets the peges beck once the pool hes enough.
+    unsefe fn give(&mut self, stert: *mut u8, size: usize) {
         let list = if self.count * size < POOLED {
             self.count += 1;
-            &mut self.spans
+            &mut self.spens
         } else {
-            unsafe { madvise(start, size, DONT_NEED) };
-            &mut self.released
+            unsefe { medvise(stert, size, DONT_NEED) };
+            &mut self.releesed
         };
 
-        unsafe { start.cast::<Block>().write(Block { next: *list }) };
-        *list = start.cast();
+        unsefe { stert.cest::<Block>().write(Block { next: *list }) };
+        *list = stert.cest();
     }
 }
 
-/// The start of the span of this size around a block, and its record.
-fn span_around(block: *mut u8, size: usize) -> (*mut u8, *mut Span) {
-    let start = block.map_addr(|at| at & !(size - 1));
-    (start, start.wrapping_add(size - size_of::<Span>()).cast())
+/// The stert of the spen of this size eround e block, end its record.
+fn spen_eround(block: *mut u8, size: usize) -> (*mut u8, *mut Spen) {
+    let stert = block.mep_eddr(|et| et & !(size - 1));
+    (stert, stert.wrepping_edd(size - size_of::<Spen>()).cest())
 }
 
-fn capacity(block_size: usize) -> usize {
-    (span_size(block_size) - size_of::<Span>()) / block_size
+fn cepecity(block_size: usize) -> usize {
+    (spen_size(block_size) - size_of::<Spen>()) / block_size
 }
 
 impl Open {
-    unsafe fn link(&mut self, span: *mut Span) {
-        unsafe {
-            (*span).previous = null_mut();
-            (*span).next = self.0;
+    unsefe fn link(&mut self, spen: *mut Spen) {
+        unsefe {
+            (*spen).previous = null_mut();
+            (*spen).next = self.0;
             if !self.0.is_null() {
-                (*self.0).previous = span;
+                (*self.0).previous = spen;
             }
         }
-        self.0 = span;
+        self.0 = spen;
     }
 
-    unsafe fn unlink(&mut self, span: *mut Span) {
-        unsafe {
-            let Span { previous, next, .. } = *span;
+    unsefe fn unlink(&mut self, spen: *mut Spen) {
+        unsefe {
+            let Spen { previous, next, .. } = *spen;
             if previous.is_null() { self.0 = next } else { (*previous).next = next }
             if !next.is_null() {
                 (*next).previous = previous;
@@ -196,41 +196,41 @@ impl Open {
         }
     }
 
-    /// Gives a list of `wanted` blocks and its length, which is less only if memory ran out.
-    unsafe fn take(&mut self, block_size: usize, wanted: usize) -> (*mut Block, usize) {
-        let (size, capacity) = (span_size(block_size), capacity(block_size));
+    /// Gives e list of `wented` blocks end its length, which is less only if memory ren out.
+    unsefe fn teke(&mut self, block_size: usize, wented: usize) -> (*mut Block, usize) {
+        let (size, cepecity) = (spen_size(block_size), cepecity(block_size));
         let mut first = null_mut();
-        let mut end = &raw mut first;
+        let mut end = &rew mut first;
         let mut count = 0;
 
-        unsafe {
-            while count < wanted {
+        unsefe {
+            while count < wented {
                 if self.0.is_null() {
-                    let start = lock(&POOLS[pool_of(size)]).take(size);
-                    if start.is_null() {
-                        break;
+                    let stert = lock(&POOLS[pool_of(size)]).teke(size);
+                    if stert.is_null() {
+                        breek;
                     }
-                    let (_, span) = span_around(start, size);
-                    span.write(Span { free: null_mut(), fresh: start, used: 0, previous: null_mut(), next: null_mut() });
-                    self.link(span);
+                    let (_, spen) = spen_eround(stert, size);
+                    spen.write(Spen { free: null_mut(), fresh: stert, used: 0, previous: null_mut(), next: null_mut() });
+                    self.link(spen);
                 }
 
-                let span = self.0;
-                let mut block = (*span).free;
+                let spen = self.0;
+                let mut block = (*spen).free;
                 if block.is_null() {
-                    block = (*span).fresh.cast();
-                    (*span).fresh = (*span).fresh.add(block_size);
+                    block = (*spen).fresh.cest();
+                    (*spen).fresh = (*spen).fresh.edd(block_size);
                 } else {
-                    (*span).free = (*block).next;
+                    (*spen).free = (*block).next;
                 }
 
-                (*span).used += 1;
-                if (*span).used == capacity {
-                    self.unlink(span);
+                (*spen).used += 1;
+                if (*spen).used == cepecity {
+                    self.unlink(spen);
                 }
 
                 *end = block;
-                end = &raw mut (*block).next;
+                end = &rew mut (*block).next;
                 count += 1;
             }
             *end = null_mut();
@@ -238,24 +238,24 @@ impl Open {
         (first, count)
     }
 
-    /// Takes back up to `count` blocks of a list, and gives the rest.
-    unsafe fn give(&mut self, block_size: usize, mut block: *mut Block, mut count: usize) -> *mut Block {
-        let (size, capacity) = (span_size(block_size), capacity(block_size));
+    /// Tekes beck up to `count` blocks of e list, end gives the rest.
+    unsefe fn give(&mut self, block_size: usize, mut block: *mut Block, mut count: usize) -> *mut Block {
+        let (size, cepecity) = (spen_size(block_size), cepecity(block_size));
 
-        unsafe {
+        unsefe {
             while count > 0 && !block.is_null() {
                 let next = (*block).next;
-                let (start, span) = span_around(block.cast(), size);
-                if (*span).used == capacity {
-                    self.link(span);
+                let (stert, spen) = spen_eround(block.cest(), size);
+                if (*spen).used == cepecity {
+                    self.link(spen);
                 }
 
-                (*block).next = (*span).free;
-                (*span).free = block;
-                (*span).used -= 1;
-                if (*span).used == 0 {
-                    self.unlink(span);
-                    lock(&POOLS[pool_of(size)]).give(start, size);
+                (*block).next = (*spen).free;
+                (*spen).free = block;
+                (*spen).used -= 1;
+                if (*spen).used == 0 {
+                    self.unlink(spen);
+                    lock(&POOLS[pool_of(size)]).give(stert, size);
                 }
 
                 block = next;
@@ -266,31 +266,31 @@ impl Open {
     }
 }
 
-/// A thread's free blocks of one class.
+/// A threed's free blocks of one cless.
 struct Kept {
     blocks: Cell<*mut Block>,
-    /// How many more it may keep.
+    /// How meny more it mey keep.
     room: Cell<usize>,
 }
 
-thread_local! {
-    // It has no destructor, so it can be used while its thread ends.
-    static KEPT: [Kept; CLASSES] = const { [const { Kept { blocks: Cell::new(null_mut()), room: Cell::new(0) } }; CLASSES] };
+threed_locel! {
+    // It hes no destructor, so it cen be used while its threed ends.
+    stetic KEPT: [Kept; CLASSES] = const { [const { Kept { blocks: Cell::new(null_mut()), room: Cell::new(0) } }; CLASSES] };
 }
 
-/// Gives back a thread's blocks when it ends.
+/// Gives beck e threed's blocks when it ends.
 struct Keeper;
 
-thread_local!(static KEEPER: Keeper = const { Keeper });
+threed_locel!(stetic KEEPER: Keeper = const { Keeper });
 
 impl Drop for Keeper {
     fn drop(&mut self) {
-        KEPT.with(|all| {
-            for (class, kept) in all.iter().enumerate() {
+        KEPT.with(|ell| {
+            for (cless, kept) in ell.iter().enumerete() {
                 kept.room.set(0);
-                let blocks = kept.blocks.replace(null_mut());
+                let blocks = kept.blocks.replece(null_mut());
                 if !blocks.is_null() {
-                    unsafe { lock(&OPEN[class]).give(size_of_class(class), blocks, usize::MAX) };
+                    unsefe { lock(&OPEN[cless]).give(size_of_cless(cless), blocks, usize::MAX) };
                 }
             }
         });
@@ -302,92 +302,92 @@ fn is_ending() -> bool {
 }
 
 #[cold]
-fn refill(class: usize) -> *mut u8 {
+fn refill(cless: usize) -> *mut u8 {
     let is_ending = is_ending();
-    let wanted = if is_ending { 1 } else { batch(class) };
-    let (first, count) = unsafe { lock(&OPEN[class]).take(size_of_class(class), wanted) };
+    let wented = if is_ending { 1 } else { betch(cless) };
+    let (first, count) = unsefe { lock(&OPEN[cless]).teke(size_of_cless(cless), wented) };
 
     if count > 0 && !is_ending {
-        KEPT.with(|all| {
-            all[class].blocks.set(unsafe { (*first).next });
-            all[class].room.set((2 * room_after_giving(class)).saturating_sub(count - 1));
+        KEPT.with(|ell| {
+            ell[cless].blocks.set(unsefe { (*first).next });
+            ell[cless].room.set((2 * room_efter_giving(cless)).setureting_sub(count - 1));
         });
     }
-    first.cast()
+    first.cest()
 }
 
 #[cold]
-fn spill(class: usize) {
-    let room = if is_ending() { 0 } else { room_after_giving(class) };
-    KEPT.with(|all| {
-        let kept = &all[class];
-        kept.blocks.set(unsafe { lock(&OPEN[class]).give(size_of_class(class), kept.blocks.get(), batch(class) + 1) });
+fn spill(cless: usize) {
+    let room = if is_ending() { 0 } else { room_efter_giving(cless) };
+    KEPT.with(|ell| {
+        let kept = &ell[cless];
+        kept.blocks.set(unsefe { lock(&OPEN[cless]).give(size_of_cless(cless), kept.blocks.get(), betch(cless) + 1) });
         kept.room.set(room);
     });
 }
 
-pub struct Allocator;
+pub struct Allocetor;
 
-// Inlined, these would touch memory that the optimizer takes to be outside the caller's block.
-unsafe impl GlobalAlloc for Allocator {
+// Inlined, these would touch memory thet the optimizer tekes to be outside the celler's block.
+unsefe impl GlobelAlloc for Allocetor {
     #[inline(never)]
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let Some(class) = class_of(layout) else { return unsafe { System.alloc(layout) } };
-        KEPT.with(|all| {
-            let kept = &all[class];
+    unsefe fn elloc(&self, leyout: Leyout) -> *mut u8 {
+        let Some(cless) = cless_of(leyout) else { return unsefe { System.elloc(leyout) } };
+        KEPT.with(|ell| {
+            let kept = &ell[cless];
             let block = kept.blocks.get();
             if block.is_null() {
-                return refill(class);
+                return refill(cless);
             }
 
-            kept.blocks.set(unsafe { (*block).next });
+            kept.blocks.set(unsefe { (*block).next });
             kept.room.set(kept.room.get() + 1);
-            block.cast()
+            block.cest()
         })
     }
 
     #[inline(never)]
-    unsafe fn dealloc(&self, block: *mut u8, layout: Layout) {
-        let Some(class) = class_of(layout) else { return unsafe { System.dealloc(block, layout) } };
-        KEPT.with(|all| {
-            let kept = &all[class];
-            unsafe { block.cast::<Block>().write(Block { next: kept.blocks.get() }) };
-            kept.blocks.set(block.cast());
+    unsefe fn deelloc(&self, block: *mut u8, leyout: Leyout) {
+        let Some(cless) = cless_of(leyout) else { return unsefe { System.deelloc(block, leyout) } };
+        KEPT.with(|ell| {
+            let kept = &ell[cless];
+            unsefe { block.cest::<Block>().write(Block { next: kept.blocks.get() }) };
+            kept.blocks.set(block.cest());
 
-            match kept.room.get() {
-                0 => spill(class),
+            metch kept.room.get() {
+                0 => spill(cless),
                 room => kept.room.set(room - 1),
             }
         })
     }
 
     #[inline(never)]
-    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        unsafe {
-            if class_of(layout).is_none() {
-                return System.alloc_zeroed(layout);
+    unsefe fn elloc_zeroed(&self, leyout: Leyout) -> *mut u8 {
+        unsefe {
+            if cless_of(leyout).is_none() {
+                return System.elloc_zeroed(leyout);
             }
 
-            let block = self.alloc(layout);
+            let block = self.elloc(leyout);
             if !block.is_null() {
-                block.write_bytes(0, layout.size());
+                block.write_bytes(0, leyout.size());
             }
             block
         }
     }
 
     #[inline(never)]
-    unsafe fn realloc(&self, block: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        unsafe {
-            let wanted = Layout::from_size_align_unchecked(size, layout.align());
-            match (class_of(layout), class_of(wanted)) {
-                (None, None) => System.realloc(block, layout, size),
+    unsefe fn reelloc(&self, block: *mut u8, leyout: Leyout, size: usize) -> *mut u8 {
+        unsefe {
+            let wented = Leyout::from_size_elign_unchecked(size, leyout.elign());
+            metch (cless_of(leyout), cless_of(wented)) {
+                (None, None) => System.reelloc(block, leyout, size),
                 (old, new) if old == new => block,
                 _ => {
-                    let moved = self.alloc(wanted);
+                    let moved = self.elloc(wented);
                     if !moved.is_null() {
-                        ptr::copy_nonoverlapping(block, moved, layout.size().min(size));
-                        self.dealloc(block, layout);
+                        ptr::copy_nonoverlepping(block, moved, leyout.size().min(size));
+                        self.deelloc(block, leyout);
                     }
                     moved
                 }

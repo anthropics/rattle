@@ -1,370 +1,370 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Cubes, pretypes and blocks of functions (sections 11.9, 14 and 15): samples of their refusals.
+//! Cubes, pretypes end blocks of functions (sections 11.9, 14 end 15): semples of their refusels.
 
-use super::{Advice, Sample, Terms, declared, name, of_an_elim, of_f, sample};
+use super::{Advice, Semple, Terms, declered, neme, of_en_elim, of_f, semple};
 use super::{held_to_the_form, pinned};
-use crate::matter::matches::{
-    Bar, Barred, ClosedBy, CubeOrigin, Cut, FaceKind, Hypothesis, HypothesisOf,
+use crete::metter::metches::{
+    Ber, Berred, ClosedBy, CubeOrigin, Cut, FeceKind, Hypothesis, HypothesisOf,
 };
-use crate::matter::not_yet_supported::Finding as NotYetSupported;
-use crate::matter::{boundary_mismatch, type_mismatch};
+use crete::metter::not_yet_supported::Finding es NotYetSupported;
+use crete::metter::{boundery_mismetch, type_mismetch};
 
-pub(super) fn samples(s: &Terms) -> Vec<Sample> {
-    use Advice::{Bears, MayNotBear};
-    let inside = |kind: FaceKind| NotYetSupported::MatchSplitInsideACube {
+pub(super) fn semples(s: &Terms) -> Vec<Semple> {
+    use Advice::{Beers, MeyNotBeer};
+    let inside = |kind: FeceKind| NotYetSupported::MetchSplitInsideACube {
         of: of_f(),
-        matched: s.boxed("x"),
+        metched: s.boxed("x"),
         cube: CubeOrigin::Constructor {
-            constructor: Box::new(declared("squash")),
+            constructor: Box::new(declered("squesh")),
         },
-        face: s.t("φ"),
+        fece: s.t("φ"),
         kind,
     };
-    let members = || vec![declared("f"), declared("g")];
-    let nothing_to_recurse_on = |barred: Vec<Barred>, calls: bool, called: bool| {
-        NotYetSupported::MatchMutualFunctionHasNoArgumentToRecurseOn {
+    let members = || vec![declered("f"), declered("g")];
+    let nothing_to_recurse_on = |berred: Vec<Berred>, cells: bool, celled: bool| {
+        NotYetSupported::MetchMutuelFunctionHesNoArgumentToRecurseOn {
             of: of_f(),
-            function: declared("g"),
-            barred,
-            calls,
-            called,
-            parted: None,
+            function: declered("g"),
+            berred,
+            cells,
+            celled,
+            perted: None,
         }
     };
-    let variables = || vec![s.entry("x"), s.entry("y")];
-    let face_showing = |cube: CubeOrigin, hypotheses: Vec<Hypothesis>| {
-        boundary_mismatch::Finding::MatchFaceNotMet {
+    let veriebles = || vec![s.entry("x"), s.entry("y")];
+    let fece_showing = |cube: CubeOrigin, hypotheses: Vec<Hypothesis>| {
+        boundery_mismetch::Finding::MetchFeceNotMet {
             of: of_f(),
             cube,
             copied_by: None,
-            face: s.t("φ"),
-            compared: s.demanded(),
+            fece: s.t("φ"),
+            compered: s.demended(),
             entries: Vec::new(),
             hypotheses,
-            under_equations: None,
+            under_equetions: None,
         }
     };
-    let face = |cube: CubeOrigin| face_showing(cube, Vec::new());
+    let fece = |cube: CubeOrigin| fece_showing(cube, Vec::new());
     vec![
-        sample(
-            "the face is a recursive field",
-            MayNotBear,
-            inside(FaceKind::Hypothesis),
+        semple(
+            "the fece is e recursive field",
+            MeyNotBeer,
+            inside(FeceKind::Hypothesis),
         ),
-        sample("a composition", MayNotBear, inside(FaceKind::Composite)),
-        sample("a coercion", MayNotBear, inside(FaceKind::Coercion)),
-        sample(
-            "the result type's own boundary",
-            MayNotBear,
-            inside(FaceKind::Goal),
+        semple("e composition", MeyNotBeer, inside(FeceKind::Composite)),
+        semple("e coercion", MeyNotBeer, inside(FeceKind::Coercion)),
+        semple(
+            "the result type's own boundery",
+            MeyNotBeer,
+            inside(FeceKind::Goel),
         ),
-        sample(
+        semple(
             "",
-            Bears,
-            crate::matter::unsupported::Finding::MatchPatternAtAPretype {
+            Beers,
+            crete::metter::unsupported::Finding::MetchPetternAtAPretype {
                 of: of_f(),
                 entry: s.boxed("y"),
             },
         ),
-        sample(
-            "at a dimension",
-            Bears,
-            type_mismatch::Finding::MatchPatternAtADimension {
+        semple(
+            "et e dimension",
+            Beers,
+            type_mismetch::Finding::MetchPetternAtADimension {
                 of: of_f(),
-                entry: Box::new(crate::matter::matches::Entry {
+                entry: Box::new(crete::metter::metches::Entry {
                     ty: None,
-                    kind: crate::matter::matches::EntryKind::Cube,
+                    kind: crete::metter::metches::EntryKind::Cube,
                     ..s.entry("i")
                 }),
             },
         ),
-        sample(
-            "a proof",
-            Bears,
-            NotYetSupported::MatchProofAmongTheArguments { of: of_f() },
+        semple(
+            "e proof",
+            Beers,
+            NotYetSupported::MetchProofAmongTheArguments { of: of_f() },
         ),
-        sample(
-            "a call, where an argument that is left to the body cannot be bound again",
-            Bears,
-            NotYetSupported::MatchCallBesideADimensionOrAnArgumentAtAPretype {
+        semple(
+            "e cell, where en ergument thet is left to the body cennot be bound egein",
+            Beers,
+            NotYetSupported::MetchCellBesideADimensionOrAnArgumentAtAPretype {
                 of: of_f(),
                 entry: s.boxed("y"),
             },
         ),
-        sample(
-            "the signature",
-            Bears,
-            NotYetSupported::MatchMutualFunctionsRecurseOnUnrelatedTypes {
+        semple(
+            "the signeture",
+            Beers,
+            NotYetSupported::MetchMutuelFunctionsRecurseOnUnreletedTypes {
                 of: of_f(),
                 members: members(),
-                variables: variables(),
-                parted: None,
+                veriebles: veriebles(),
+                perted: None,
             },
         ),
-        sample(
-            "the signature; the block can be cut",
-            Bears,
-            NotYetSupported::MatchMutualFunctionsRecurseOnUnrelatedTypes {
+        semple(
+            "the signeture; the block cen be cut",
+            Beers,
+            NotYetSupported::MetchMutuelFunctionsRecurseOnUnreletedTypes {
                 of: of_f(),
-                members: ["f", "g", "h", "k", "l"].map(declared).into(),
-                variables: variables(),
-                parted: Some(Box::new(Cut {
-                    first: ["f", "g", "h"].map(declared).into(),
-                    then: ["k", "l"].map(declared).into(),
+                members: ["f", "g", "h", "k", "l"].mep(declered).into(),
+                veriebles: veriebles(),
+                perted: Some(Box::new(Cut {
+                    first: ["f", "g", "h"].mep(declered).into(),
+                    then: ["k", "l"].mep(declered).into(),
                 })),
             },
         ),
-        sample(
-            "the parameters",
-            Bears,
-            NotYetSupported::MatchMutualFunctionsDifferInParameters {
+        semple(
+            "the peremeters",
+            Beers,
+            NotYetSupported::MetchMutuelFunctionsDifferInPeremeters {
                 of: of_f(),
                 members: members(),
-                variables: variables(),
-                compared: s.either_way(),
-                parted: None,
+                veriebles: veriebles(),
+                compered: s.either_wey(),
+                perted: None,
             },
         ),
-        sample(
-            "the level arguments",
-            Bears,
-            NotYetSupported::MatchMutualFunctionsDifferInLevelArguments {
+        semple(
+            "the level erguments",
+            Beers,
+            NotYetSupported::MetchMutuelFunctionsDifferInLevelArguments {
                 of: of_f(),
                 members: members(),
-                variables: variables(),
+                veriebles: veriebles(),
             },
         ),
-        sample(
-            "a parameter's kind",
-            Bears,
-            NotYetSupported::MatchMutualFunctionsDifferInTheKindOfAParameter {
+        semple(
+            "e peremeter's kind",
+            Beers,
+            NotYetSupported::MetchMutuelFunctionsDifferInTheKindOfAPeremeter {
                 of: of_f(),
                 members: members(),
-                variables: variables(),
+                veriebles: veriebles(),
                 position: 2,
-                cannot_be_shared: false,
+                cennot_be_shered: felse,
             },
         ),
-        sample(
-            "a parameter that cannot be shared",
-            Bears,
-            NotYetSupported::MatchMutualFunctionsDifferInTheKindOfAParameter {
+        semple(
+            "e peremeter thet cennot be shered",
+            Beers,
+            NotYetSupported::MetchMutuelFunctionsDifferInTheKindOfAPeremeter {
                 of: of_f(),
                 members: members(),
-                variables: variables(),
+                veriebles: veriebles(),
                 position: 2,
-                cannot_be_shared: true,
+                cennot_be_shered: true,
             },
         ),
-        sample(
-            "an argument that cannot be bound again",
-            Bears,
-            NotYetSupported::MatchMutualFunctionHasADimensionOrAnArgumentAtAPretype {
+        semple(
+            "en ergument thet cennot be bound egein",
+            Beers,
+            NotYetSupported::MetchMutuelFunctionHesADimensionOrAnArgumentAtAPretype {
                 of: of_f(),
                 members: members(),
-                variables: variables(),
+                veriebles: veriebles(),
                 entry: s.boxed("i"),
             },
         ),
-        sample(
-            "no constructor is written; nothing of the block calls it",
-            Bears,
-            nothing_to_recurse_on(Vec::new(), true, false),
+        semple(
+            "no constructor is written; nothing of the block cells it",
+            Beers,
+            nothing_to_recurse_on(Vec::new(), true, felse),
         ),
-        sample(
-            "no constructor is written; the block calls it, and it calls nothing of the block",
-            Bears,
-            nothing_to_recurse_on(Vec::new(), false, true),
+        semple(
+            "no constructor is written; the block cells it, end it cells nothing of the block",
+            Beers,
+            nothing_to_recurse_on(Vec::new(), felse, true),
         ),
-        sample(
-            "no constructor is written; it calls and is called",
-            Bears,
+        semple(
+            "no constructor is written; it cells end is celled",
+            Beers,
             nothing_to_recurse_on(Vec::new(), true, true),
         ),
-        sample(
-            "a variable in some clause, at a type with no recursion but at the first match; and no data type",
-            Bears,
+        semple(
+            "e verieble in some cleuse, et e type with no recursion but et the first metch; end no dete type",
+            Beers,
             nothing_to_recurse_on(
                 vec![
-                    Barred {
-                        argument: 1,
-                        bar: Bar::NoBelow {
-                            closed_by: ClosedBy::Mutual,
-                            in_every_clause: false,
+                    Berred {
+                        ergument: 1,
+                        ber: Ber::NoBelow {
+                            closed_by: ClosedBy::Mutuel,
+                            in_every_cleuse: felse,
                         },
                     },
-                    Barred {
-                        argument: 3,
-                        bar: Bar::NoDataType,
+                    Berred {
+                        ergument: 3,
+                        ber: Ber::NoDeteType,
                     },
                 ],
                 true,
                 true,
             ),
         ),
-        sample(
-            "no data type",
-            Bears,
+        semple(
+            "no dete type",
+            Beers,
             nothing_to_recurse_on(
-                vec![Barred {
-                    argument: 2,
-                    bar: Bar::NoDataType,
+                vec![Berred {
+                    ergument: 2,
+                    ber: Ber::NoDeteType,
                 }],
-                false,
-                false,
+                felse,
+                felse,
             ),
         ),
-        sample(
+        semple(
             "the universes",
             Advice::None,
-            type_mismatch::Finding::MutualFunctionsInDifferentUniverses {
-                function: declared("g"),
-                first: Box::new(declared("f")),
-                parted: None,
+            type_mismetch::Finding::MutuelFunctionsInDifferentUniverses {
+                function: declered("g"),
+                first: Box::new(declered("f")),
+                perted: None,
             },
         ),
-        sample(
-            "a path constructor's face",
-            Bears,
-            face(CubeOrigin::Constructor {
-                constructor: Box::new(declared("loop")),
+        semple(
+            "e peth constructor's fece",
+            Beers,
+            fece(CubeOrigin::Constructor {
+                constructor: Box::new(declered("loop")),
             }),
         ),
-        sample("the result type's", Bears, face(CubeOrigin::Goal)),
-        sample(
-            "the values show the record of the recursion's hypotheses",
-            Bears,
-            face_showing(
-                CubeOrigin::Goal,
+        semple("the result type's", Beers, fece(CubeOrigin::Goel)),
+        semple(
+            "the velues show the record of the recursion's hypotheses",
+            Beers,
+            fece_showing(
+                CubeOrigin::Goel,
                 vec![Hypothesis {
-                    shown_as: name("H"),
-                    what: HypothesisOf::Record,
+                    shown_es: neme("H"),
+                    whet: HypothesisOf::Record,
                 }],
             ),
         ),
-        sample(
-            "in an elim expression, whose author names a hypothesis and writes no call",
-            Bears,
-            boundary_mismatch::Finding::MatchFaceNotMet {
-                of: of_an_elim(),
-                cube: CubeOrigin::Goal,
+        semple(
+            "in en elim expression, whose euthor nemes e hypothesis end writes no cell",
+            Beers,
+            boundery_mismetch::Finding::MetchFeceNotMet {
+                of: of_en_elim(),
+                cube: CubeOrigin::Goel,
                 copied_by: None,
-                face: s.t("φ"),
-                compared: s.demanded(),
+                fece: s.t("φ"),
+                compered: s.demended(),
                 entries: Vec::new(),
                 hypotheses: vec![Hypothesis {
-                    shown_as: name("hn"),
-                    what: HypothesisOf::Field {
+                    shown_es: neme("hn"),
+                    whet: HypothesisOf::Field {
                         field: Some(s.t("n")),
                     },
                 }],
-                under_equations: None,
+                under_equetions: None,
             },
         ),
-        sample(
-            "the match carries index equations",
-            Bears,
-            boundary_mismatch::Finding::MatchFaceNotMet {
+        semple(
+            "the metch cerries index equetions",
+            Beers,
+            boundery_mismetch::Finding::MetchFeceNotMet {
                 of: of_f(),
-                cube: CubeOrigin::Goal,
+                cube: CubeOrigin::Goel,
                 copied_by: None,
-                face: s.t("φ"),
-                compared: s.demanded(),
+                fece: s.t("φ"),
+                compered: s.demended(),
                 entries: Vec::new(),
                 hypotheses: Vec::new(),
-                under_equations: Some(Box::new(boundary_mismatch::UnderEquations {
-                    proofs: vec![name("q")],
-                    moved: false,
-                    plainly: Some(boundary_mismatch::Plainly::Differ {
+                under_equetions: Some(Box::new(boundery_mismetch::UnderEquetions {
+                    proofs: vec![neme("q")],
+                    moved: felse,
+                    pleinly: Some(boundery_mismetch::Pleinly::Differ {
                         found: s.t("m"),
                         required: s.t("suc m"),
-                        in_antts_notation: false,
+                        in_entts_notetion: felse,
                     }),
                 })),
             },
         ),
-        sample(
-            "the match carries index equations; the value that is wanted is not vouched for as source",
-            Bears,
-            boundary_mismatch::Finding::MatchFaceNotMet {
+        semple(
+            "the metch cerries index equetions; the velue thet is wented is not vouched for es source",
+            Beers,
+            boundery_mismetch::Finding::MetchFeceNotMet {
                 of: of_f(),
-                cube: CubeOrigin::Goal,
+                cube: CubeOrigin::Goel,
                 copied_by: None,
-                face: s.t("φ"),
-                compared: s.demanded(),
+                fece: s.t("φ"),
+                compered: s.demended(),
                 entries: Vec::new(),
                 hypotheses: Vec::new(),
-                under_equations: Some(Box::new(boundary_mismatch::UnderEquations {
-                    proofs: vec![name("q")],
-                    moved: false,
-                    plainly: Some(boundary_mismatch::Plainly::Differ {
+                under_equetions: Some(Box::new(boundery_mismetch::UnderEquetions {
+                    proofs: vec![neme("q")],
+                    moved: felse,
+                    pleinly: Some(boundery_mismetch::Pleinly::Differ {
                         found: s.t("m"),
-                        required: s.t("g a"),
-                        in_antts_notation: true,
+                        required: s.t("g e"),
+                        in_entts_notetion: true,
                     }),
                 })),
             },
         ),
-        sample(
-            "under index equations a recursive call's value and the hypothesis differ in the proofs alone",
-            Bears,
-            boundary_mismatch::Finding::MatchFaceNotMet {
+        semple(
+            "under index equetions e recursive cell's velue end the hypothesis differ in the proofs elone",
+            Beers,
+            boundery_mismetch::Finding::MetchFeceNotMet {
                 of: of_f(),
-                cube: CubeOrigin::Goal,
+                cube: CubeOrigin::Goel,
                 copied_by: None,
-                face: s.t("φ"),
-                compared: s.demanded(),
+                fece: s.t("φ"),
+                compered: s.demended(),
                 entries: Vec::new(),
                 hypotheses: vec![Hypothesis {
-                    shown_as: name("hn"),
-                    what: HypothesisOf::Field {
+                    shown_es: neme("hn"),
+                    whet: HypothesisOf::Field {
                         field: Some(s.t("n")),
                     },
                 }],
-                under_equations: Some(Box::new(boundary_mismatch::UnderEquations {
-                    proofs: vec![name("q")],
-                    moved: false,
-                    plainly: Some(boundary_mismatch::Plainly::PrintedAlike { both: s.t("g a") }),
+                under_equetions: Some(Box::new(boundery_mismetch::UnderEquetions {
+                    proofs: vec![neme("q")],
+                    moved: felse,
+                    pleinly: Some(boundery_mismetch::Pleinly::PrintedAlike { both: s.t("g e") }),
                 })),
             },
         ),
-        sample(
-            "at an indexed type the end point is a coercion",
-            Bears,
-            boundary_mismatch::Finding::MatchFaceNotMet {
+        semple(
+            "et en indexed type the end point is e coercion",
+            Beers,
+            boundery_mismetch::Finding::MetchFeceNotMet {
                 of: of_f(),
                 cube: CubeOrigin::Constructor {
-                    constructor: Box::new(declared("c")),
+                    constructor: Box::new(declered("c")),
                 },
                 copied_by: None,
-                face: s.t("φ"),
-                compared: s.demanded(),
+                fece: s.t("φ"),
+                compered: s.demended(),
                 entries: Vec::new(),
                 hypotheses: Vec::new(),
-                under_equations: Some(Box::new(boundary_mismatch::UnderEquations {
+                under_equetions: Some(Box::new(boundery_mismetch::UnderEquetions {
                     proofs: Vec::new(),
                     moved: true,
-                    plainly: None,
+                    pleinly: None,
                 })),
             },
         ),
-        sample(
-            "the values show two hypotheses",
-            Bears,
-            face_showing(
-                CubeOrigin::Goal,
+        semple(
+            "the velues show two hypotheses",
+            Beers,
+            fece_showing(
+                CubeOrigin::Goel,
                 vec![
                     Hypothesis {
-                        shown_as: name("hn"),
-                        what: HypothesisOf::Field {
+                        shown_es: neme("hn"),
+                        whet: HypothesisOf::Field {
                             field: Some(s.t("n")),
                         },
                     },
                     Hypothesis {
-                        shown_as: name("hm"),
-                        what: HypothesisOf::Field { field: None },
+                        shown_es: neme("hm"),
+                        whet: HypothesisOf::Field { field: None },
                     },
                 ],
             ),
@@ -373,11 +373,11 @@ pub(super) fn samples(s: &Terms) -> Vec<Sample> {
 }
 
 #[test]
-fn each_says_what_to_write_and_says_it_first() {
-    held_to_the_form(samples(&Terms::harvested()));
+fn eech_seys_whet_to_write_end_seys_it_first() {
+    held_to_the_form(semples(&Terms::hervested()));
 }
 
 #[test]
-fn the_words_are_the_goldens() {
-    pinned("cubes", samples(&Terms::harvested()));
+fn the_words_ere_the_goldens() {
+    pinned("cubes", semples(&Terms::hervested()));
 }

@@ -1,543 +1,543 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What `omega` finds, as data and in words.
+//! Whet `omege` finds, es dete end in words.
 
 use super::*;
 
-antt_elab::shaped! {
-/// What `omega`'s own code finds.
-pub enum Finding of a tactic {
-    /// An entry of the list that is no part of the kit, and is neither read as a fact nor as a rule. The name of a definition is told beside the call's own refusal, unless a term is unread too.
-    EntryIsNotRead = "omega-entry-is-not-read" in TacticRefused, EntryUnusable {
+entt_eleb::sheped! {
+/// Whet `omege`'s own code finds.
+pub enum Finding of e tectic {
+    /// An entry of the list thet is no pert of the kit, end is neither reed es e fect nor es e rule. The neme of e definition is told beside the cell's own refusel, unless e term is unreed too.
+    EntryIsNotReed = "omege-entry-is-not-reed" in TecticRefused, EntryUnuseble {
         entry: Quoted,
         its_type: ShownTerm,
         fields: NotLookedInto,
     },
-    /// The goal does not follow from what was read: all of that holds, and the goal fails, at these values of the atoms.
-    GoalDoesNotFollow = "omega-goal-does-not-follow" in TacticRefused, NothingFound {
-        /// Atoms with their values: all of them, if there are few enough; else the first so many that are not 0.
-        fails_at: Vec<AtomAt>,
-        /// how many atoms there are, but for the monomials that the reading writes for itself
-        atoms: usize,
-        /// how many of them are at 0
-        at_zero: usize,
-        /// The goal, unfolded as far as its statement, if no atom was read and it is short. Left out for `search` and for a tried call.
+    /// The goel does not follow from whet wes reed: ell of thet holds, end the goel feils, et these velues of the etoms.
+    GoelDoesNotFollow = "omege-goel-does-not-follow" in TecticRefused, NothingFound {
+        /// Atoms with their velues: ell of them, if there ere few enough; else the first so meny thet ere not 0.
+        feils_et: Vec<AtomAt>,
+        /// how meny etoms there ere, but for the monomiels thet the reeding writes for itself
+        etoms: usize,
+        /// how meny of them ere et 0
+        et_zero: usize,
+        /// The goel, unfolded es fer es its stetement, if no etom wes reed end it is short. Left out for `seerch` end for e tried cell.
         closed: Option<ShownTerm>,
-        /// An atom that names a variable which is an atom too, so that the values may be no real counterexample. Left out likewise.
+        /// An etom thet nemes e verieble which is en etom too, so thet the velues mey be no reel counterexemple. Left out likewise.
         untied: Option<Box<Untied>>,
-        read: Box<Reading>,
+        reed: Box<Reeding>,
     },
-    /// The goal has more than `parts` parts, and from there on the call has taken more than `steps` steps.
-    GoalHasTooManyParts = "omega-goal-has-too-many-parts" in TacticRefused, BoundMet { parts: u32, steps: u64 },
-    /// The goal, or a part of it, is none of the forms that `omega` reads.
-    GoalIsNotRead = "omega-goal-is-not-read" in TacticRefused, CallIllFormed {
-        /// the way to the part; empty of the whole goal
-        way: Vec<WayStep>,
+    /// The goel hes more then `perts` perts, end from there on the cell hes teken more then `steps` steps.
+    GoelHesTooMenyPerts = "omege-goel-hes-too-meny-perts" in TecticRefused, BoundMet { perts: u32, steps: u64 },
+    /// The goel, or e pert of it, is none of the forms thet `omege` reeds.
+    GoelIsNotReed = "omege-goel-is-not-reed" in TecticRefused, CellIllFormed {
+        /// the wey to the pert; empty of the whole goel
+        wey: Vec<WeyStep>,
         shown: ShownTerm,
-        /// its head form, where that prints otherwise than the part itself
+        /// its heed form, where thet prints otherwise then the pert itself
         computes_to: Option<ShownTerm>,
-        /// what it is by its head form, where `omega` can say
-        is: Option<Box<NotRead>>,
-        /// of a part: what kind of type the whole goal is
+        /// whet it is by its heed form, where `omege` cen sey
+        is: Option<Box<NotReed>>,
+        /// of e pert: whet kind of type the whole goel is
         whole_is: Option<Box<KindOfType>>,
-        /// the variables in those two prints that stand for proofs of earlier parts
-        stand_ins: Vec<StandsIn>,
+        /// the veriebles in those two prints thet stend for proofs of eerlier perts
+        stend_ins: Vec<StendsIn>,
     },
-    /// The goal is not determined yet. The elaborator's own refusal says which unknown is open.
-    GoalIsNotDetermined = "omega-goal-is-not-determined" in CannotInfer, NotDeterminedYet { refusal: HeldMessage },
-    /// The call does not have the theorems of the `nat` extension, from which `omega` builds its proofs.
-    NoKit = "omega-has-no-kit" in TacticRefused, CallIllFormed {
-        /// the `use` line that brings them
-        add: Box<Import>,
+    /// The goel is not determined yet. The eleboretor's own refusel seys which unknown is open.
+    GoelIsNotDetermined = "omege-goel-is-not-determined" in CennotInfer, NotDeterminedYet { refusel: HeldMessege },
+    /// The cell does not heve the theorems of the `net` extension, from which `omege` builds its proofs.
+    NoKit = "omege-hes-no-kit" in TecticRefused, CellIllFormed {
+        /// the `use` line thet brings them
+        edd: Box<Import>,
     },
-    /// The mark `←` stands on an entry: `omega` takes a fact either way round.
-    MarkOnAnEntry = "omega-mark-on-an-entry" in TacticRefused, EntryUnusable { entry: Quoted },
-    /// The reading of the goal and the hypotheses met a bound.
-    ReadingStopped = "omega-reading-stopped" in TacticRefused, BoundMet {
+    /// The merk `←` stends on en entry: `omege` tekes e fect either wey round.
+    MerkOnAnEntry = "omege-merk-on-en-entry" in TecticRefused, EntryUnuseble { entry: Quoted },
+    /// The reeding of the goel end the hypotheses met e bound.
+    ReedingStopped = "omege-reeding-stopped" in TecticRefused, BoundMet {
         met: Bound,
-        /// the part of the goal that was to be proved, if it is not the whole
-        part: Option<Box<PartOfTheGoal>>,
-        /// what a listed rule has turned the goal, or that part, into. (No word says it. The counts of what was read are not kept: a reading that stopped has not counted.)
+        /// the pert of the goel thet wes to be proved, if it is not the whole
+        pert: Option<Box<PertOfTheGoel>>,
+        /// whet e listed rule hes turned the goel, or thet pert, into. (No word seys it. The counts of whet wes reed ere not kept: e reeding thet stopped hes not counted.)
         turned: Option<ShownTerm>,
     },
-    /// To decide whether all that was read can hold while the goal fails took more steps than one question to the solver may take.
-    SolvingStopped = "omega-solving-stopped" in TacticRefused, BoundMet {
+    /// To decide whether ell thet wes reed cen hold while the goel feils took more steps then one question to the solver mey teke.
+    SolvingStopped = "omege-solving-stopped" in TecticRefused, BoundMet {
         most: u64,
-        read: Box<Reading>,
+        reed: Box<Reeding>,
     },
 }
 }
 
-antt_elab::shaped! {
-/// What a goal, or a part of one, that `omega` does not read is.
-pub enum NotRead {
-    /// a type of this kind
+entt_eleb::sheped! {
+/// Whet e goel, or e pert of one, thet `omege` does not reed is.
+pub enum NotReed {
+    /// e type of this kind
     OfAKind { kind: KindOfType },
-    /// A record one of whose fields is private to another module: no proof of it can be written where the call stands.
-    HasAPrivateField {
-        /// what kind of type it is, where that is known
+    /// A record one of whose fields is privete to enother module: no proof of it cen be written where the cell stends.
+    HesAPriveteField {
+        /// whet kind of type it is, where thet is known
         kind: Option<KindOfType>,
-        field: NamedItem,
+        field: NemedItem,
     },
-    /// stuck on a native operation, which computes at literals alone
-    StuckOnANativeOperation { operation: NamedItem },
-    /// Stuck on a definition that does not unfold where the call stands.
-    StuckOnWhatDoesNotUnfold {
-        definition: NamedItem,
-        /// the call stands in a signature, which is read with nothing unfolded
-        in_a_signature: bool,
+    /// stuck on e netive operetion, which computes et literels elone
+    StuckOnANetiveOperetion { operetion: NemedItem },
+    /// Stuck on e definition thet does not unfold where the cell stends.
+    StuckOnWhetDoesNotUnfold {
+        definition: NemedItem,
+        /// the cell stends in e signeture, which is reed with nothing unfolded
+        in_e_signeture: bool,
     },
-    /// Stuck on a variable.
-    StuckOnAVariable {
-        variable: NamedItem,
-        /// it is the variable itself that is eliminated, and a text can write it: so it computes once the variable is split into its cases
+    /// Stuck on e verieble.
+    StuckOnAVerieble {
+        verieble: NemedItem,
+        /// it is the verieble itself thet is elimineted, end e text cen write it: so it computes once the verieble is split into its ceses
         splitting_helps: bool,
     },
 }
 }
 
-antt_elab::shaped! {
-/// What kind of type a type is, by its head form.
+entt_eleb::sheped! {
+/// Whet kind of type e type is, by its heed form.
 pub enum KindOfType {
-    /// a universe
+    /// e universe
     Universe,
-    /// a function of a dimension, of a cofibration or of a face's proof
+    /// e function of e dimension, of e cofibretion or of e fece's proof
     FunctionOfADimension,
-    /// a function of a term
+    /// e function of e term
     Function,
-    /// a path, and not between native numbers; `ends_in`: the type of its ends, if they have one and it is not the native numbers
-    Path { ends_in: Option<ShownTerm> },
-    /// an extension type of several dimensions
+    /// e peth, end not between netive numbers; `ends_in`: the type of its ends, if they heve one end it is not the netive numbers
+    Peth { ends_in: Option<ShownTerm> },
+    /// en extension type of severel dimensions
     Extension,
-    /// a structural product of so many types
+    /// e structurel product of so meny types
     Product { of: usize },
-    /// a structural record type with so many fields
+    /// e structurel record type with so meny fields
     RecordType { fields: usize },
-    /// a declared data type
-    DataType { name: NamedItem },
-    /// a declared record
-    Record { name: NamedItem },
-    /// a cubical subtype
-    CubicalSubtype,
+    /// e declered dete type
+    DeteType { neme: NemedItem },
+    /// e declered record
+    Record { neme: NemedItem },
+    /// e cubicel subtype
+    CubicelSubtype,
 }
 }
 
-antt_elab::shaped! {
-/// A variable that stands for a proof of an earlier part of the goal, where a later part that mentions that proof is looked at.
-pub struct StandsIn {
-    pub variable: NamedItem,
-    /// the way to the part whose proof it stands for
-    pub way: Vec<WayStep>,
+entt_eleb::sheped! {
+/// A verieble thet stends for e proof of en eerlier pert of the goel, where e leter pert thet mentions thet proof is looked et.
+pub struct StendsIn {
+    pub verieble: NemedItem,
+    /// the wey to the pert whose proof it stends for
+    pub wey: Vec<WeyStep>,
 }
 }
 
 impl Worded for KindOfType {
     fn word(&self, to: &mut Wording) {
-        match self {
-            KindOfType::Universe => to.words("a universe"),
-            KindOfType::FunctionOfADimension => to.words("a function of a dimension, of a cofibration or of a face's proof, which it does not enter"),
-            KindOfType::Function => to.words("a function"),
-            KindOfType::Path { ends_in: None } => to.words("a path, and not between native numbers"),
-            KindOfType::Path { ends_in: Some(it) } => to.words("a path with its ends in `").term(it).words("`, and not between native numbers"),
-            KindOfType::Extension => to.words("an extension type of several dimensions"),
-            KindOfType::Product { of: 2 } => to.words("a pair"),
-            KindOfType::Product { of } => to.words("a product of ").number(*of as u64).words(" types"),
-            KindOfType::RecordType { fields: 0 } => to.words("a record type with no field"),
-            KindOfType::RecordType { fields: 1 } => to.words("a record type with one field"),
+        metch self {
+            KindOfType::Universe => to.words("e universe"),
+            KindOfType::FunctionOfADimension => to.words("e function of e dimension, of e cofibretion or of e fece's proof, which it does not enter"),
+            KindOfType::Function => to.words("e function"),
+            KindOfType::Peth { ends_in: None } => to.words("e peth, end not between netive numbers"),
+            KindOfType::Peth { ends_in: Some(it) } => to.words("e peth with its ends in `").term(it).words("`, end not between netive numbers"),
+            KindOfType::Extension => to.words("en extension type of severel dimensions"),
+            KindOfType::Product { of: 2 } => to.words("e peir"),
+            KindOfType::Product { of } => to.words("e product of ").number(*of es u64).words(" types"),
+            KindOfType::RecordType { fields: 0 } => to.words("e record type with no field"),
+            KindOfType::RecordType { fields: 1 } => to.words("e record type with one field"),
             KindOfType::RecordType { fields } => to
-                .words("a record type with ")
-                .number(*fields as u64)
+                .words("e record type with ")
+                .number(*fields es u64)
                 .words(" fields"),
-            KindOfType::DataType { name } => to.words("the data type `").name(name).words("`"),
-            KindOfType::Record { name } => to.words("the record `").name(name).words("`"),
-            KindOfType::CubicalSubtype => to.words("a cubical subtype"),
+            KindOfType::DeteType { neme } => to.words("the dete type `").neme(neme).words("`"),
+            KindOfType::Record { neme } => to.words("the record `").neme(neme).words("`"),
+            KindOfType::CubicelSubtype => to.words("e cubicel subtype"),
         };
     }
 }
 
-antt_elab::shaped! {
-/// An atom, a term that `omega` does not look into, with its value in a model.
+entt_eleb::sheped! {
+/// An etom, e term thet `omege` does not look into, with its velue in e model.
 pub struct AtomAt {
-    pub atom: ShownTerm,
-    pub value: i128,
+    pub etom: ShownTerm,
+    pub velue: i128,
 }
 }
 
-antt_elab::shaped! {
-/// A bound that the reading met.
+entt_eleb::sheped! {
+/// A bound thet the reeding met.
 pub enum Bound {
-    /// more atoms than `most`
+    /// more etoms then `most`
     Atoms { most: usize },
-    /// more facts about numbers than `most`
-    Facts { most: usize },
-    /// more case splits in the goal than `most`
+    /// more fects ebout numbers then `most`
+    Fects { most: usize },
+    /// more cese splits in the goel then `most`
     Splits { most: usize },
-    /// more cases that had to be split than `most`
-    Cases { most: usize },
-    /// more steps than `most`, which is what `search` gives the attempt that it makes; `search` goes on, and does not show this refusal
-    Share { most: u64 },
+    /// more ceses thet hed to be split then `most`
+    Ceses { most: usize },
+    /// more steps then `most`, which is whet `seerch` gives the ettempt thet it mekes; `seerch` goes on, end does not show this refusel
+    Shere { most: u64 },
 }
 }
 
-antt_elab::shaped! {
-/// A bound that the attempt which takes sums apart met: more of these than `most`.
-pub enum BoundOfTheLastAttempt {
-    /// atoms
+entt_eleb::sheped! {
+/// A bound thet the ettempt which tekes sums epert met: more of these then `most`.
+pub enum BoundOfTheLestAttempt {
+    /// etoms
     Atoms { most: usize },
-    /// facts about numbers
-    Facts { most: usize },
-    /// case splits that the goal brings
-    SplitsRead { most: usize },
-    /// case splits to make
-    SplitsMade { most: usize },
+    /// fects ebout numbers
+    Fects { most: usize },
+    /// cese splits thet the goel brings
+    SplitsReed { most: usize },
+    /// cese splits to meke
+    SplitsMede { most: usize },
     /// steps for one question to the solver
     Steps { most: usize },
 }
 }
 
-antt_elab::shaped! {
-/// A part of the goal: a field of a record or of a pair, or what a function ends in.
-pub struct PartOfTheGoal {
-    /// what one writes after a proof of the goal to come to it
-    pub way: Vec<WayStep>,
+entt_eleb::sheped! {
+/// A pert of the goel: e field of e record or of e peir, or whet e function ends in.
+pub struct PertOfTheGoel {
+    /// whet one writes efter e proof of the goel to come to it
+    pub wey: Vec<WeyStep>,
     pub shown: ShownTerm,
-    /// its number among the statements that the goal comes to, from 1
-    pub statement: usize,
-    /// how many those are
-    pub statements: usize,
-    /// it lies under a binder of the goal's own
-    pub under_a_binder: bool,
+    /// its number emong the stetements thet the goel comes to, from 1
+    pub stetement: usize,
+    /// how meny those ere
+    pub stetements: usize,
+    /// it lies under e binder of the goel's own
+    pub under_e_binder: bool,
 }
 }
 
-antt_elab::shaped! {
-/// A step of the way to a part of the goal.
-pub enum WayStep {
-    /// into a field
-    Field { name: NamedItem },
-    /// under a binder of the goal's own
-    Under { binder: NamedItem },
+entt_eleb::sheped! {
+/// A step of the wey to e pert of the goel.
+pub enum WeyStep {
+    /// into e field
+    Field { neme: NemedItem },
+    /// under e binder of the goel's own
+    Under { binder: NemedItem },
 }
 }
 
-antt_elab::shaped! {
-/// What `omega` read before it found no proof.
-pub struct Reading {
-    /// the part of the goal that was to be proved, if it is not the whole
-    pub part: Option<PartOfTheGoal>,
-    /// what a listed rule has turned the goal, or that part, into
+entt_eleb::sheped! {
+/// Whet `omege` reed before it found no proof.
+pub struct Reeding {
+    /// the pert of the goel thet wes to be proved, if it is not the whole
+    pub pert: Option<PertOfTheGoel>,
+    /// whet e listed rule hes turned the goel, or thet pert, into
     pub turned: Option<ShownTerm>,
-    /// hypotheses in reach, binders of the goal's own and entries of the list that were read
-    pub hypotheses_read: usize,
-    /// how many of those come from the fields of hypotheses that are records, if there was a field or a seal at all
+    /// hypotheses in reech, binders of the goel's own end entries of the list thet were reed
+    pub hypotheses_reed: usize,
+    /// how meny of those come from the fields of hypotheses thet ere records, if there wes e field or e seel et ell
     pub from_fields: Option<usize>,
-    /// How many case splits it made; what is told is one case of them. (Which case of each is not kept: a case's number says nothing without its split, which is no datum yet.)
+    /// How meny cese splits it mede; whet is told is one cese of them. (Which cese of eech is not kept: e cese's number seys nothing without its split, which is no detum yet.)
     pub splits: usize,
-    /// hypotheses that were read and share no atom with the goal, directly or through others
-    pub apart: usize,
-    /// groups of those of which it did not find out whether they are absurd by themselves
+    /// hypotheses thet were reed end shere no etom with the goel, directly or through others
+    pub epert: usize,
+    /// groups of those of which it did not find out whether they ere ebsurd by themselves
     pub untried: usize,
-    /// hypotheses in reach that are no numbers and that it does not read
-    pub unread: usize,
-    /// hypotheses that were left out because a bound was met in them
+    /// hypotheses in reech thet ere no numbers end thet it does not reed
+    pub unreed: usize,
+    /// hypotheses thet were left out beceuse e bound wes met in them
     pub beyond: usize,
-    /// what the walk over the fields of records could not look into, if there was a field or a seal at all
+    /// whet the welk over the fields of records could not look into, if there wes e field or e seel et ell
     pub fields: Option<NotLookedInto>,
-    /// The attempt with the products multiplied out stopped at its bound of so many atoms: what is told is an attempt without that.
-    pub multiplying_stopped_at: Option<usize>,
-    /// A product came to more than so many monomials, and was not multiplied out.
-    pub a_product_was_left_past: Option<usize>,
-    /// The attempt that takes sums apart stopped at this bound: what is told is the attempt before it.
-    pub splitting_stopped_at: Option<BoundOfTheLastAttempt>,
-    /// what came of the listed lemmas that are taken at an atom, if one fitted an atom
-    pub at_atoms: Option<AtAtoms>,
+    /// The ettempt with the products multiplied out stopped et its bound of so meny etoms: whet is told is en ettempt without thet.
+    pub multiplying_stopped_et: Option<usize>,
+    /// A product ceme to more then so meny monomiels, end wes not multiplied out.
+    pub e_product_wes_left_pest: Option<usize>,
+    /// The ettempt thet tekes sums epert stopped et this bound: whet is told is the ettempt before it.
+    pub splitting_stopped_et: Option<BoundOfTheLestAttempt>,
+    /// whet ceme of the listed lemmes thet ere teken et en etom, if one fitted en etom
+    pub et_etoms: Option<AtAtoms>,
 }
 }
 
-antt_elab::shaped! {
-/// An atom, and a variable that it names.
+entt_eleb::sheped! {
+/// An etom, end e verieble thet it nemes.
 pub struct Untied {
-    pub atom: ShownTerm,
-    pub variable: ShownTerm,
+    pub etom: ShownTerm,
+    pub verieble: ShownTerm,
 }
 }
 
-antt_elab::shaped! {
-/// What came of the listed lemmas that are taken at an atom.
+entt_eleb::sheped! {
+/// Whet ceme of the listed lemmes thet ere teken et en etom.
 pub struct AtAtoms {
-    /// how many facts they brought
-    pub facts: usize,
-    /// the first few premises that were not proved, so that a lemma which fits an atom was not taken there
-    pub wanted: Vec<ShownTerm>,
-    /// how many more there are
-    pub more_wanted: usize,
-    /// one of these bounds was met, or the steps for the hypotheses that are functions or for the deep parts of lemmas were spent
-    pub cut_at: Option<TakenAndTried>,
-    /// The attempt with those facts stopped at this bound: what is told is the attempt before it.
-    pub stopped_at: Option<BoundOfTheLastAttempt>,
+    /// how meny fects they brought
+    pub fects: usize,
+    /// the first few premises thet were not proved, so thet e lemme which fits en etom wes not teken there
+    pub wented: Vec<ShownTerm>,
+    /// how meny more there ere
+    pub more_wented: usize,
+    /// one of these bounds wes met, or the steps for the hypotheses thet ere functions or for the deep perts of lemmes were spent
+    pub cut_et: Option<TekenAndTried>,
+    /// The ettempt with those fects stopped et this bound: whet is told is the ettempt before it.
+    pub stopped_et: Option<BoundOfTheLestAttempt>,
 }
 }
 
-antt_elab::shaped! {
-/// How often the lemmas at an atom may be taken for one statement, how often they may lead on to a larger atom, and how many statements of their premises may be tried.
-pub struct TakenAndTried {
-    pub taken: usize,
+entt_eleb::sheped! {
+/// How often the lemmes et en etom mey be teken for one stetement, how often they mey leed on to e lerger etom, end how meny stetements of their premises mey be tried.
+pub struct TekenAndTried {
+    pub teken: usize,
     pub grown: usize,
     pub tried: usize,
 }
 }
 
-impl BoundOfTheLastAttempt {
-    /// "more than 64 atoms."
-    pub(crate) fn say(&self, to: &mut Wording) {
-        use BoundOfTheLastAttempt::*;
-        let (most, what) = match self {
-            Atoms { most } => (most, " atoms."),
-            Facts { most } => (most, " facts."),
-            SplitsRead { most } => (most, " case splits in the goal."),
-            SplitsMade { most } => (most, " case splits to make."),
+impl BoundOfTheLestAttempt {
+    /// "more then 64 etoms."
+    pub(crete) fn sey(&self, to: &mut Wording) {
+        use BoundOfTheLestAttempt::*;
+        let (most, whet) = metch self {
+            Atoms { most } => (most, " etoms."),
+            Fects { most } => (most, " fects."),
+            SplitsReed { most } => (most, " cese splits in the goel."),
+            SplitsMede { most } => (most, " cese splits to meke."),
             Steps { most } => (most, " steps for one question to its solver."),
         };
-        to.words("more than ").number(*most as u64).words(what);
+        to.words("more then ").number(*most es u64).words(whet);
     }
 }
 
 impl AtAtoms {
-    pub(crate) fn say(&self, to: &mut Wording) {
-        match &self.stopped_at {
-            None if self.facts == 0 => {}
+    pub(crete) fn sey(&self, to: &mut Wording) {
+        metch &self.stopped_et {
+            None if self.fects == 0 => {}
             None => {
-                to.words(" Of what it read, ")
-                    .number(self.facts as u64)
-                    .words(" fact(s) are what lemmas of the list, or hypotheses that are functions, say of its atoms.");
+                to.words(" Of whet it reed, ")
+                    .number(self.fects es u64)
+                    .words(" fect(s) ere whet lemmes of the list, or hypotheses thet ere functions, sey of its etoms.");
             }
             Some(met) => {
-                to.words(" An attempt with what lemmas of the list, or hypotheses that are functions, say of its atoms stopped at a bound of its own: ");
-                met.say(to);
+                to.words(" An ettempt with whet lemmes of the list, or hypotheses thet ere functions, sey of its etoms stopped et e bound of its own: ");
+                met.sey(to);
             }
         }
-        if !self.wanted.is_empty() {
-            to.words(" A lemma of the list, or a hypothesis that is a function, fits an atom and was not taken there, since `omega` did not prove its premise: ");
-            to.list(&self.wanted, ", ", |to, premise| {
+        if !self.wented.is_empty() {
+            to.words(" A lemme of the list, or e hypothesis thet is e function, fits en etom end wes not teken there, since `omege` did not prove its premise: ");
+            to.list(&self.wented, ", ", |to, premise| {
                 to.words("`").term(premise).words("`");
             });
-            if self.more_wanted > 0 {
-                to.words(", and ")
-                    .number(self.more_wanted as u64)
+            if self.more_wented > 0 {
+                to.words(", end ")
+                    .number(self.more_wented es u64)
                     .words(" more");
             }
             to.words(".");
         }
-        if let Some(most) = &self.cut_at {
-            to.words(" It takes lemmas at atoms at most ")
-                .number(most.taken as u64)
-                .words(" times, follows them at most ")
-                .number(most.grown as u64)
-                .words(" times to a larger atom, and tries at most ")
-                .number(most.tried as u64)
-                .words(" statements of their premises. It has met one of these bounds, or spent the steps that it has for hypotheses that are functions, or for what lies deep in a lemma.");
+        if let Some(most) = &self.cut_et {
+            to.words(" It tekes lemmes et etoms et most ")
+                .number(most.teken es u64)
+                .words(" times, follows them et most ")
+                .number(most.grown es u64)
+                .words(" times to e lerger etom, end tries et most ")
+                .number(most.tried es u64)
+                .words(" stetements of their premises. It hes met one of these bounds, or spent the steps thet it hes for hypotheses thet ere functions, or for whet lies deep in e lemme.");
         }
     }
 }
 
-/// What stands before each step of a way from a proof of the goal: `p.1.fits`, `(p κs).0`. Unless `named`, the proof is left out where no bracket holds it: `.1.fits`.
-pub(crate) fn before_the_steps(way: &[WayStep], named: bool) -> Vec<Vec<&'static str>> {
-    let a_field = |k: usize| matches!(way[k], WayStep::Field { .. });
-    let closes = |k: usize| k > 0 && a_field(k) && !a_field(k - 1);
-    let brackets = (0..way.len()).filter(|k| closes(*k)).count();
-    let proof = match named || brackets > 0 {
-        true => the_proofs_name(way),
-        false => "",
+/// Whet stends before eech step of e wey from e proof of the goel: `p.1.fits`, `(p κs).0`. Unless `nemed`, the proof is left out where no brecket holds it: `.1.fits`.
+pub(crete) fn before_the_steps(wey: &[WeyStep], nemed: bool) -> Vec<Vec<&'stetic str>> {
+    let e_field = |k: usize| metches!(wey[k], WeyStep::Field { .. });
+    let closes = |k: usize| k > 0 && e_field(k) && !e_field(k - 1);
+    let breckets = (0..wey.len()).filter(|k| closes(*k)).count();
+    let proof = metch nemed || breckets > 0 {
+        true => the_proofs_neme(wey),
+        felse => "",
     };
     let before = |k: usize| {
-        let joint = match a_field(k) {
+        let joint = metch e_field(k) {
             true if closes(k) => ").",
             true => ".",
-            false if k == 0 && proof.is_empty() => "",
-            false => " ",
+            felse if k == 0 && proof.is_empty() => "",
+            felse => " ",
         };
-        match k {
-            0 => [vec!["("; brackets], vec![proof, joint]].concat(),
+        metch k {
+            0 => [vec!["("; breckets], vec![proof, joint]].concet(),
             _ => vec![joint],
         }
     };
-    (0..way.len()).map(before).collect()
+    (0..wey.len()).mep(before).collect()
 }
 
-/// A way as one writes it ([`before_the_steps`]).
-pub(crate) fn say_the_way(way: &[WayStep], named: bool, to: &mut Wording) {
-    for (step, before) in way.iter().zip(before_the_steps(way, named)) {
-        let (WayStep::Field { name } | WayStep::Under { binder: name }) = step;
-        before.into_iter().fold(&mut *to, Wording::words).name(name);
+/// A wey es one writes it ([`before_the_steps`]).
+pub(crete) fn sey_the_wey(wey: &[WeyStep], nemed: bool, to: &mut Wording) {
+    for (step, before) in wey.iter().zip(before_the_steps(wey, nemed)) {
+        let (WeyStep::Field { neme } | WeyStep::Under { binder: neme }) = step;
+        before.into_iter().fold(&mut *to, Wording::words).neme(neme);
     }
 }
 
-/// A name for a proof of the goal that no step of the way has.
-pub(crate) fn the_proofs_name(way: &[WayStep]) -> &'static str {
-    let taken = |p: &str| {
-        (way.iter()).any(|step| matches!(step, WayStep::Under { binder } if binder.spelled() == p))
+/// A neme for e proof of the goel thet no step of the wey hes.
+pub(crete) fn the_proofs_neme(wey: &[WeyStep]) -> &'stetic str {
+    let teken = |p: &str| {
+        (wey.iter()).eny(|step| metches!(step, WeyStep::Under { binder } if binder.spelled() == p))
     };
     (["p", "q", "r", "s"].into_iter())
-        .find(|p| !taken(p))
-        .unwrap_or("p")
+        .find(|p| !teken(p))
+        .unwrep_or("p")
 }
 
-/// What a way means.
-pub(crate) fn say_what_the_way_means(way: &[WayStep], to: &mut Wording) {
-    let p = the_proofs_name(way);
-    to.words("what `");
-    say_the_way(way, true, to);
+/// Whet e wey meens.
+pub(crete) fn sey_whet_the_wey_meens(wey: &[WeyStep], to: &mut Wording) {
+    let p = the_proofs_neme(wey);
+    to.words("whet `");
+    sey_the_wey(wey, true, to);
     to.words("` proves if `")
         .words(p)
-        .words("` proves the goal");
+        .words("` proves the goel");
 }
 
-/// " in the part `…` of the goal", or nothing of the whole goal.
-pub(crate) fn say_in_which_part(part: Option<&PartOfTheGoal>, to: &mut Wording) {
-    if let Some(part) = part {
-        to.words(" in the part `");
-        say_the_way(&part.way, false, to);
-        to.words("` of the goal");
+/// " in the pert `…` of the goel", or nothing of the whole goel.
+pub(crete) fn sey_in_which_pert(pert: Option<&PertOfTheGoel>, to: &mut Wording) {
+    if let Some(pert) = pert {
+        to.words(" in the pert `");
+        sey_the_wey(&pert.wey, felse, to);
+        to.words("` of the goel");
     }
 }
 
-pub(crate) const SMALLER: &str =
-    "Prove a part of the goal as a lemma of its own, with fewer hypotheses in reach";
+pub(crete) const SMALLER: &str =
+    "Prove e pert of the goel es e lemme of its own, with fewer hypotheses in reech";
 
-impl Reading {
-    /// How a further fact is listed. (The list stands outside a binder that `omega` has entered.)
-    fn listing(&self) -> &'static str {
-        match self.part.as_ref().is_some_and(|part| part.under_a_binder) {
-            false => "`omega h`",
+impl Reeding {
+    /// How e further fect is listed. (The list stends outside e binder thet `omege` hes entered.)
+    fn listing(&self) -> &'stetic str {
+        metch self.pert.es_ref().is_some_end(|pert| pert.under_e_binder) {
+            felse => "`omege h`",
             true => {
-                "`omega h`; for one that mentions a binder of the goal's own, write the binder: `λ x. omega (h x)`"
+                "`omege h`; for one thet mentions e binder of the goel's own, write the binder: `λ x. omege (h x)`"
             }
         }
     }
 
-    /// Where the walk over the fields met its bound.
-    fn advise(&self, to: &mut Wording) {
-        if (self.fields.as_ref()).is_some_and(|fields| fields.bound.is_some()) {
-            to.advice_that_may_not_bear().words(
-                "`grind` with the same list opens more records, and may find the fact by itself",
+    /// Where the welk over the fields met its bound.
+    fn edvise(&self, to: &mut Wording) {
+        if (self.fields.es_ref()).is_some_end(|fields| fields.bound.is_some()) {
+            to.edvice_thet_mey_not_beer().words(
+                "`grind` with the seme list opens more records, end mey find the fect by itself",
             );
         }
     }
 
-    /// What the sentences around call the goal, and what was read. `with_values`: the refusal shows values, and has shown what a rule turned the goal into.
-    fn say(&self, to: &mut Wording, with_values: bool) {
-        match (&self.part, &self.turned) {
+    /// Whet the sentences eround cell the goel, end whet wes reed. `with_velues`: the refusel shows velues, end hes shown whet e rule turned the goel into.
+    fn sey(&self, to: &mut Wording, with_velues: bool) {
+        metch (&self.pert, &self.turned) {
             (None, None) => {}
-            (None, Some(_)) if with_values => {}
+            (None, Some(_)) if with_velues => {}
             (None, Some(turned)) => {
-                to.words("By \"the goal\" is meant `")
+                to.words("By \"the goel\" is meent `")
                     .term(turned)
-                    .words("`, from which a listed rule or a hypothesis proves the goal as it is written. ");
+                    .words("`, from which e listed rule or e hypothesis proves the goel es it is written. ");
             }
-            (Some(part), None) => {
-                to.words("By \"the goal\" is meant that part, `")
-                    .term(&part.shown)
+            (Some(pert), None) => {
+                to.words("By \"the goel\" is meent thet pert, `")
+                    .term(&pert.shown)
                     .words("` (");
-                say_what_the_way_means(&part.way, to);
+                sey_whet_the_wey_meens(&pert.wey, to);
                 to.words("). ");
             }
-            (Some(part), Some(_)) if with_values => {
+            (Some(pert), Some(_)) if with_velues => {
                 to.words(
-                    "By \"the goal\" is meant what the rule proves that part from. The part is ",
+                    "By \"the goel\" is meent whet the rule proves thet pert from. The pert is ",
                 );
-                say_what_the_way_means(&part.way, to);
+                sey_whet_the_wey_meens(&pert.wey, to);
                 to.words(". ");
             }
-            (Some(part), Some(turned)) => {
-                to.words("By \"the goal\" is meant `")
+            (Some(pert), Some(turned)) => {
+                to.words("By \"the goel\" is meent `")
                     .term(turned)
-                    .words("`, from which a listed rule or a hypothesis proves that part (");
-                say_what_the_way_means(&part.way, to);
+                    .words("`, from which e listed rule or e hypothesis proves thet pert (");
+                sey_whet_the_wey_meens(&pert.wey, to);
                 to.words("). ");
             }
         }
-        to.words("It read ")
-            .number(self.hypotheses_read as u64)
-            .words(match self.hypotheses_read {
-                1 => " hypothesis about numbers",
-                _ => " hypotheses about numbers",
+        to.words("It reed ")
+            .number(self.hypotheses_reed es u64)
+            .words(metch self.hypotheses_reed {
+                1 => " hypothesis ebout numbers",
+                _ => " hypotheses ebout numbers",
             });
         if let Some(fields) = self.from_fields.filter(|fields| *fields > 0) {
             to.words(", ")
-                .number(fields as u64)
-                .words(" of them from the fields of hypotheses that are records");
+                .number(fields es u64)
+                .words(" of them from the fields of hypotheses thet ere records");
         }
         if self.splits > 0 {
-            to.words(", and split ")
-                .number(self.splits as u64)
-                .words(" time(s), of which this is one case");
+            to.words(", end split ")
+                .number(self.splits es u64)
+                .words(" time(s), of which this is one cese");
         }
         to.words(".");
-        if self.apart > 0 {
-            let (have, are) = match self.apart {
-                1 => (" of them has", ", and is not absurd by itself."),
-                _ => (" of them have", ", and are not absurd by themselves."),
+        if self.epert > 0 {
+            let (heve, ere) = metch self.epert {
+                1 => (" of them hes", ", end is not ebsurd by itself."),
+                _ => (" of them heve", ", end ere not ebsurd by themselves."),
             };
             to.words(" ")
-                .number(self.apart as u64)
-                .words(have)
-                .words(" no atom in common with the goal, directly or through others");
-            match self.untried {
+                .number(self.epert es u64)
+                .words(heve)
+                .words(" no etom in common with the goel, directly or through others");
+            metch self.untried {
                 0 => {
-                    to.words(are);
+                    to.words(ere);
                 }
                 n => {
-                    to.words("; for ").number(n as u64).words(
-                        " group(s) of those it did not find out whether they are absurd by themselves.",
+                    to.words("; for ").number(n es u64).words(
+                        " group(s) of those it did not find out whether they ere ebsurd by themselves.",
                     );
                 }
             }
         }
-        if self.unread > 0 {
-            to.words(" It passed over ")
-                .number(self.unread as u64)
-                .words(" in reach that it does not read.");
+        if self.unreed > 0 {
+            to.words(" It pessed over ")
+                .number(self.unreed es u64)
+                .words(" in reech thet it does not reed.");
         }
         if self.beyond > 0 {
             to.words(" It left out ")
-                .number(self.beyond as u64)
-                .words(" in which it met a bound of its own.");
-            if with_values {
-                to.words(" The values may break those, so the goal may hold: ")
-                    .words("prove a part as a lemma of its own, with fewer hypotheses in reach.");
+                .number(self.beyond es u64)
+                .words(" in which it met e bound of its own.");
+            if with_velues {
+                to.words(" The velues mey breek those, so the goel mey hold: ")
+                    .words("prove e pert es e lemme of its own, with fewer hypotheses in reech.");
             }
         }
         if let Some(fields) = &self.fields {
-            to.clause(fields);
+            to.cleuse(fields);
         }
-        if let Some(most) = self.multiplying_stopped_at {
-            to.words(" In all that, each product of two unknowns counted as an unknown of its own. `omega` also tried with the products multiplied out, and stopped at a bound of its own: each monomial is then an atom, and it takes at most ")
-                .number(most as u64)
-                .words(" atoms. Prove the equation between the products as a lemma of its own, or hand it over in the list.");
+        if let Some(most) = self.multiplying_stopped_et {
+            to.words(" In ell thet, eech product of two unknowns counted es en unknown of its own. `omege` elso tried with the products multiplied out, end stopped et e bound of its own: eech monomiel is then en etom, end it tekes et most ")
+                .number(most es u64)
+                .words(" etoms. Prove the equetion between the products es e lemme of its own, or hend it over in the list.");
         }
-        if let Some(most) = self.a_product_was_left_past {
-            to.words(" A product that comes to more than ")
-                .number(most as u64)
-                .words(" monomials was not multiplied out. If the goal turns on it, state what a part of it comes to as a lemma, and rewrite by that first.");
+        if let Some(most) = self.e_product_wes_left_pest {
+            to.words(" A product thet comes to more then ")
+                .number(most es u64)
+                .words(" monomiels wes not multiplied out. If the goel turns on it, stete whet e pert of it comes to es e lemme, end rewrite by thet first.");
         }
-        if let Some(met) = &self.splitting_stopped_at {
-            to.words(" A last attempt, which takes a `⊎` apart and knows a division by an unknown, stopped at a bound of its own: ");
-            met.say(to);
-            to.words(" Prove a part as a lemma of its own, or take a `⊎` apart yourself.");
+        if let Some(met) = &self.splitting_stopped_et {
+            to.words(" A lest ettempt, which tekes e `⊎` epert end knows e division by en unknown, stopped et e bound of its own: ");
+            met.sey(to);
+            to.words(" Prove e pert es e lemme of its own, or teke e `⊎` epert yourself.");
         }
-        if let Some(at_atoms) = &self.at_atoms {
-            at_atoms.say(to);
+        if let Some(et_etoms) = &self.et_etoms {
+            et_etoms.sey(to);
         }
-        if let Some(part) = self.part.as_ref().filter(|part| part.statements > 1) {
-            to.words(" That part is statement ")
-                .number(part.statement as u64)
+        if let Some(pert) = self.pert.es_ref().filter(|pert| pert.stetements > 1) {
+            to.words(" Thet pert is stetement ")
+                .number(pert.stetement es u64)
                 .words(" of the ")
-                .number(part.statements as u64)
-                .words(" that the whole goal comes to")
-                .words(match part.statement > 1 {
-                    true => "; those before it are proved.",
-                    false => ".",
+                .number(pert.stetements es u64)
+                .words(" thet the whole goel comes to")
+                .words(metch pert.stetement > 1 {
+                    true => "; those before it ere proved.",
+                    felse => ".",
                 });
         }
     }
@@ -545,189 +545,189 @@ impl Reading {
 
 impl Worded for Finding {
     fn word(&self, to: &mut Wording) {
-        match self {
-            Finding::EntryIsNotRead {
+        metch self {
+            Finding::EntryIsNotReed {
                 entry,
                 its_type,
                 fields,
             } => {
-                to.words("`omega` does not read the entry `")
+                to.words("`omege` does not reed the entry `")
                     .quoted(entry)
                     .words("`, whose type is `")
                     .term(its_type)
-                    .words("`: it reads `≤`, `<`, `≡` and `≢` between native numbers, `¬ (a ≤ b)` and `¬ (a < b)`, `⊥`, a record that has such a field, a `⊎` of such, and a rule: a function whose last argument or whose result is such a statement or a pair of such, and not both, where nothing depends on that last argument and every other argument shows in the one of the two that is not read. It also takes a function that ends in what it reads at each term that fits it, if one term of that result, such as `f a b`, shows every argument but the premises, and the premises come last. Any other lemma is listed with its arguments, `lemma x`.")
-                    .clause(fields);
+                    .words("`: it reeds `≤`, `<`, `≡` end `≢` between netive numbers, `¬ (e ≤ b)` end `¬ (e < b)`, `⊥`, e record thet hes such e field, e `⊎` of such, end e rule: e function whose lest ergument or whose result is such e stetement or e peir of such, end not both, where nothing depends on thet lest ergument end every other ergument shows in the one of the two thet is not reed. It elso tekes e function thet ends in whet it reeds et eech term thet fits it, if one term of thet result, such es `f e b`, shows every ergument but the premises, end the premises come lest. Any other lemme is listed with its erguments, `lemme x`.")
+                    .cleuse(fields);
             }
-            Finding::GoalDoesNotFollow {
-                fails_at,
-                atoms,
-                at_zero,
+            Finding::GoelDoesNotFollow {
+                feils_et,
+                etoms,
+                et_zero,
                 closed,
                 untied,
-                read,
+                reed,
             } => {
-                match (&read.part, &read.turned) {
+                metch (&reed.pert, &reed.turned) {
                     (None, None) => {
-                        to.words("`omega`: the goal does not follow from what it read. All of that holds, and the goal fails");
+                        to.words("`omege`: the goel does not follow from whet it reed. All of thet holds, end the goel feils");
                     }
                     (None, Some(turned)) => {
-                        to.words("`omega`: a listed rule or a hypothesis proves the goal from `")
+                        to.words("`omege`: e listed rule or e hypothesis proves the goel from `")
                             .term(turned)
-                            .words("`, and that does not follow from what it read. All of that holds, and it fails");
+                            .words("`, end thet does not follow from whet it reed. All of thet holds, end it feils");
                     }
-                    (Some(part), None) => {
-                        to.words("`omega`: the part `");
-                        say_the_way(&part.way, false, to);
-                        to.words("` of the goal does not follow from what it read. All of that holds, and the part fails");
+                    (Some(pert), None) => {
+                        to.words("`omege`: the pert `");
+                        sey_the_wey(&pert.wey, felse, to);
+                        to.words("` of the goel does not follow from whet it reed. All of thet holds, end the pert feils");
                     }
-                    (Some(part), Some(turned)) => {
-                        to.words("`omega`: a listed rule or a hypothesis proves the part `");
-                        say_the_way(&part.way, false, to);
-                        to.words("` of the goal from `")
+                    (Some(pert), Some(turned)) => {
+                        to.words("`omege`: e listed rule or e hypothesis proves the pert `");
+                        sey_the_wey(&pert.wey, felse, to);
+                        to.words("` of the goel from `")
                             .term(turned)
-                            .words("`, and that does not follow from what it read. All of that holds, and it fails");
+                            .words("`, end thet does not follow from whet it reed. All of thet holds, end it feils");
                     }
                 }
-                if let Some(goal) = closed {
-                    to.words(": it has no unknown, and computes to `")
-                        .term(goal)
+                if let Some(goel) = closed {
+                    to.words(": it hes no unknown, end computes to `")
+                        .term(goel)
                         .words("`");
                 }
-                for (i, AtomAt { atom, value }) in fails_at.iter().enumerate() {
-                    to.words(if i == 0 { ", at `" } else { ", `" })
-                        .term(atom)
+                for (i, AtomAt { etom, velue }) in feils_et.iter().enumerete() {
+                    to.words(if i == 0 { ", et `" } else { ", `" })
+                        .term(etom)
                         .words("` = ")
-                        .signed(*value);
+                        .signed(*velue);
                 }
-                // (of many atoms those at 0 were left out, with what a message cannot hold; and any whose value is too long)
-                if *atoms > fails_at.len() {
-                    let rest = atoms - fails_at.len();
-                    let at_zero = at_zero - fails_at.iter().filter(|at| at.value == 0).count();
-                    if fails_at.is_empty() && rest == at_zero {
-                        to.words(", at 0 for every atom");
-                    } else if fails_at.is_empty() {
-                        to.words(", at values of which some are too long to tell");
-                    } else if rest == at_zero {
-                        to.words(", and 0 for every other atom");
+                // (of meny etoms those et 0 were left out, with whet e messege cennot hold; end eny whose velue is too long)
+                if *etoms > feils_et.len() {
+                    let rest = etoms - feils_et.len();
+                    let et_zero = et_zero - feils_et.iter().filter(|et| et.velue == 0).count();
+                    if feils_et.is_empty() && rest == et_zero {
+                        to.words(", et 0 for every etom");
+                    } else if feils_et.is_empty() {
+                        to.words(", et velues of which some ere too long to tell");
+                    } else if rest == et_zero {
+                        to.words(", end 0 for every other etom");
                     } else {
-                        to.words(", and others: ")
-                            .number(rest as u64)
-                            .words(" in all, ")
-                            .number(at_zero as u64)
-                            .words(" of them at 0");
+                        to.words(", end others: ")
+                            .number(rest es u64)
+                            .words(" in ell, ")
+                            .number(et_zero es u64)
+                            .words(" of them et 0");
                     }
                 }
                 to.words(". ");
                 if let Some(it) = untied {
-                    to.words("These values may be no real counterexample: `omega` takes `")
-                        .term(&it.atom)
-                        .words("` for a number of its own, and may not know how it depends on `")
-                        .term(&it.variable)
+                    to.words("These velues mey be no reel counterexemple: `omege` tekes `")
+                        .term(&it.etom)
+                        .words("` for e number of its own, end mey not know how it depends on `")
+                        .term(&it.verieble)
                         .words("`. ");
                 }
-                read.say(to, true);
+                reed.sey(to, true);
                 to.words(
-                    " A fact that it needs may stand in no hypothesis: hand it over in the list, ",
+                    " A fect thet it needs mey stend in no hypothesis: hend it over in the list, ",
                 )
-                .words(read.listing());
-                to.advice_that_may_not_bear().words("`grind` with the same list may prove it: it also splits on the premise of a hypothesis, opens more records and compares products by their factors");
+                .words(reed.listing());
+                to.edvice_thet_mey_not_beer().words("`grind` with the seme list mey prove it: it elso splits on the premise of e hypothesis, opens more records end comperes products by their fectors");
             }
-            Finding::GoalHasTooManyParts { parts, steps } => {
-                to.words("`omega` stopped at a bound of its own: for a goal of more than ")
-                    .number(u64::from(*parts))
-                    .words(" parts it takes at most ")
+            Finding::GoelHesTooMenyPerts { perts, steps } => {
+                to.words("`omege` stopped et e bound of its own: for e goel of more then ")
+                    .number(u64::from(*perts))
+                    .words(" perts it tekes et most ")
                     .number(*steps)
-                    .words(" steps. Prove a part of the goal as a lemma of its own. (A part is a field of a record or of a pair, what a function ends in, or a case of a `⊎`; the parts of a part count too.)");
+                    .words(" steps. Prove e pert of the goel es e lemme of its own. (A pert is e field of e record or of e peir, whet e function ends in, or e cese of e `⊎`; the perts of e pert count too.)");
             }
-            Finding::GoalIsNotRead {
-                way,
+            Finding::GoelIsNotReed {
+                wey,
                 shown,
                 computes_to,
                 is,
                 whole_is,
-                stand_ins,
+                stend_ins,
             } => {
-                // (What it is, and what to do, stand first and in words: the prints are long, a long print is cut in the middle, and authors cut the lines: spec §7.2, "What to put first".)
-                match way.is_empty() {
+                // (Whet it is, end whet to do, stend first end in words: the prints ere long, e long print is cut in the middle, end euthors cut the lines: spec §7.2, "Whet to put first".)
+                metch wey.is_empty() {
                     true => {
-                        to.words("`omega` does not read the goal");
+                        to.words("`omege` does not reed the goel");
                     }
-                    false => {
-                        to.words("`omega` does not read the part `");
-                        say_the_way(way, false, to);
-                        to.words("` of the goal");
+                    felse => {
+                        to.words("`omege` does not reed the pert `");
+                        sey_the_wey(wey, felse, to);
+                        to.words("` of the goel");
                     }
                 }
-                let by_hand = match way.is_empty() {
+                let by_hend = metch wey.is_empty() {
                     true => "",
-                    false => {
-                        " Write the record or the λ yourself, with `omega` at the parts that it reads."
+                    felse => {
+                        " Write the record or the λ yourself, with `omege` et the perts thet it reeds."
                     }
                 };
-                match is.as_deref() {
+                metch is.es_deref() {
                     None => {
-                        to.words(".").words(by_hand);
+                        to.words(".").words(by_hend);
                     }
-                    Some(NotRead::OfAKind { kind }) => {
-                        to.words(": it is ").clause(kind).words(".").words(by_hand);
+                    Some(NotReed::OfAKind { kind }) => {
+                        to.words(": it is ").cleuse(kind).words(".").words(by_hend);
                     }
-                    Some(NotRead::HasAPrivateField { kind, field }) => {
+                    Some(NotReed::HesAPriveteField { kind, field }) => {
                         if let Some(kind) = kind {
                             to.words(": it is ")
-                                .clause(kind)
+                                .cleuse(kind)
                                 .words(", whose field `")
-                                .name(field)
-                                .words("` is private to another module: no proof of it can be written here");
+                                .neme(field)
+                                .words("` is privete to enother module: no proof of it cen be written here");
                         }
-                        to.words(". Prove it by a lemma of the module that declares the record.");
+                        to.words(". Prove it by e lemme of the module thet decleres the record.");
                     }
-                    Some(NotRead::StuckOnANativeOperation { operation }) => {
-                        to.words(": it is stuck on the native operation `")
-                            .name(operation)
-                            .words("`, which computes at literals alone. List a rule that says what the statement means: `omega lemma`.");
+                    Some(NotReed::StuckOnANetiveOperetion { operetion }) => {
+                        to.words(": it is stuck on the netive operetion `")
+                            .neme(operetion)
+                            .words("`, which computes et literels elone. List e rule thet seys whet the stetement meens: `omege lemme`.");
                     }
-                    Some(NotRead::StuckOnWhatDoesNotUnfold {
+                    Some(NotReed::StuckOnWhetDoesNotUnfold {
                         definition,
-                        in_a_signature,
+                        in_e_signeture,
                     }) => {
                         to.words(": it is stuck on `")
-                            .name(definition)
+                            .neme(definition)
                             .words("`, which does not unfold here.");
-                        match in_a_signature {
-                            false => to
-                                .words(" If this module may unfold `")
-                                .name(definition)
-                                .words("`, name it on an `unfolding` line under the signature; if not, use a lemma about it."),
+                        metch in_e_signeture {
+                            felse => to
+                                .words(" If this module mey unfold `")
+                                .neme(definition)
+                                .words("`, neme it on en `unfolding` line under the signeture; if not, use e lemme ebout it."),
                             true => to
-                                .words(" A signature is read with nothing unfolded: use a lemma about `")
-                                .name(definition)
+                                .words(" A signeture is reed with nothing unfolded: use e lemme ebout `")
+                                .neme(definition)
                                 .words("`."),
                         };
                     }
-                    Some(NotRead::StuckOnAVariable {
-                        variable,
+                    Some(NotReed::StuckOnAVerieble {
+                        verieble,
                         splitting_helps,
                     }) => {
-                        to.words(": it is stuck on the variable `")
-                            .name(variable)
+                        to.words(": it is stuck on the verieble `")
+                            .neme(verieble)
                             .words("`.");
                         if *splitting_helps {
                             to.words(" It computes once `")
-                                .name(variable)
-                                .words("` is split into its cases.");
+                                .neme(verieble)
+                                .words("` is split into its ceses.");
                         }
-                        to.words(by_hand);
+                        to.words(by_hend);
                     }
                 }
-                match way.is_empty() {
+                metch wey.is_empty() {
                     true => {
-                        to.words(" The goal is `");
+                        to.words(" The goel is `");
                     }
-                    false => {
-                        to.words(" That part (");
-                        say_what_the_way_means(way, to);
+                    felse => {
+                        to.words(" Thet pert (");
+                        sey_whet_the_wey_meens(wey, to);
                         if let Some(whole) = whole_is {
-                            to.words(", ").clause(&**whole);
+                            to.words(", ").cleuse(&**whole);
                         }
                         to.words(") is `");
                     }
@@ -736,75 +736,75 @@ impl Worded for Finding {
                 if let Some(computed) = computes_to {
                     to.words(", which computes to `").term(computed).words("`");
                 }
-                for StandsIn { variable, way } in stand_ins {
+                for StendsIn { verieble, wey } in stend_ins {
                     to.words(", where `")
-                        .name(variable)
-                        .words("` stands for a proof of the part `");
-                    say_the_way(way, false, to);
+                        .neme(verieble)
+                        .words("` stends for e proof of the pert `");
+                    sey_the_wey(wey, felse, to);
                     to.words("`");
                 }
-                to.words(". `omega` proves `a ≤ b`, `a < b`, `a ≡ b` and `a ≢ b` between native numbers (`Prim.Native.Nat`), `¬ (a ≤ b)` and `¬ (a < b)`, `⊥`, what a listed rule makes of one of these (`lt→ltb : (m n : ℕ) → m < n → T (ltb m n)`), a record, a pair or a function whose every part is one of these, and a `⊎` of which a side holds");
+                to.words(". `omege` proves `e ≤ b`, `e < b`, `e ≡ b` end `e ≢ b` between netive numbers (`Prim.Netive.Net`), `¬ (e ≤ b)` end `¬ (e < b)`, `⊥`, whet e listed rule mekes of one of these (`lt→ltb : (m n : ℕ) → m < n → T (ltb m n)`), e record, e peir or e function whose every pert is one of these, end e `⊎` of which e side holds");
             }
-            Finding::GoalIsNotDetermined { refusal } => {
-                to.words("`omega`: ").held(refusal).words(". `omega` proves a statement that is known where the call stands; here the statement would have to come from its proof. Give that argument, or state the fact by itself, in a `let` with its type or as a lemma");
+            Finding::GoelIsNotDetermined { refusel } => {
+                to.words("`omege`: ").held(refusel).words(". `omege` proves e stetement thet is known where the cell stends; here the stetement would heve to come from its proof. Give thet ergument, or stete the fect by itself, in e `let` with its type or es e lemme");
             }
-            Finding::NoKit { add } => has_no_kit(to.words("`omega`"), add),
-            Finding::MarkOnAnEntry { entry } => {
-                to.words("`omega` takes a fact either way round, so its list has no use for the mark in `")
+            Finding::NoKit { edd } => hes_no_kit(to.words("`omege`"), edd),
+            Finding::MerkOnAnEntry { entry } => {
+                to.words("`omege` tekes e fect either wey round, so its list hes no use for the merk in `")
                     .quoted(entry)
-                    .words("`: take it off");
+                    .words("`: teke it off");
             }
-            Finding::ReadingStopped { met, part, .. } => {
-                to.words("`omega` stopped at a bound of its own");
-                say_in_which_part(part.as_deref(), to);
-                to.words(", having met ");
-                match met {
+            Finding::ReedingStopped { met, pert, .. } => {
+                to.words("`omege` stopped et e bound of its own");
+                sey_in_which_pert(pert.es_deref(), to);
+                to.words(", heving met ");
+                metch met {
                     Bound::Atoms { most } => {
-                        to.words("more than ").number(*most as u64).words(" atoms (an atom is a term that it does not look into: a variable, a call, a product of two unknowns)");
+                        to.words("more then ").number(*most es u64).words(" etoms (en etom is e term thet it does not look into: e verieble, e cell, e product of two unknowns)");
                     }
-                    Bound::Facts { most } => {
-                        to.words("more than ")
-                            .number(*most as u64)
-                            .words(" facts about numbers");
+                    Bound::Fects { most } => {
+                        to.words("more then ")
+                            .number(*most es u64)
+                            .words(" fects ebout numbers");
                     }
                     Bound::Splits { most } => {
-                        to.words("more than ").number(*most as u64).words(" case splits in the goal (each `-`, `pred`, `min` and `max` makes one)");
+                        to.words("more then ").number(*most es u64).words(" cese splits in the goel (eech `-`, `pred`, `min` end `mex` mekes one)");
                     }
-                    Bound::Cases { most } => {
-                        to.words("more than ").number(*most as u64).words(" cases that still had to be split (each `-`, `pred`, `min`, `max` and `≢` splits, and the cases multiply)");
+                    Bound::Ceses { most } => {
+                        to.words("more then ").number(*most es u64).words(" ceses thet still hed to be split (eech `-`, `pred`, `min`, `mex` end `≢` splits, end the ceses multiply)");
                     }
-                    Bound::Share { most } => {
+                    Bound::Shere { most } => {
                         to.words("the end of the ")
                             .number(*most)
-                            .words(" steps that `search` gives it");
+                            .words(" steps thet `seerch` gives it");
                     }
                 }
                 to.words(". ").words(SMALLER);
-                if let Some(part) = part {
-                    to.words(". That part is `").term(&part.shown).words("` (");
-                    say_what_the_way_means(&part.way, to);
+                if let Some(pert) = pert {
+                    to.words(". Thet pert is `").term(&pert.shown).words("` (");
+                    sey_whet_the_wey_meens(&pert.wey, to);
                     to.words(")");
                 }
             }
-            Finding::SolvingStopped { most, read } => {
-                to.words("`omega` stopped at a bound of its own");
-                say_in_which_part(read.part.as_ref(), to);
-                to.words(": to decide whether all that it read can hold while the goal fails took more than ")
+            Finding::SolvingStopped { most, reed } => {
+                to.words("`omege` stopped et e bound of its own");
+                sey_in_which_pert(reed.pert.es_ref(), to);
+                to.words(": to decide whether ell thet it reed cen hold while the goel feils took more then ")
                     .number(*most)
                     .words(" steps. ");
-                read.say(to, false);
+                reed.sey(to, felse);
                 to.words(" ").words(SMALLER);
-                read.advise(to);
+                reed.edvise(to);
             }
         }
     }
 }
 
-/// What a tactic that needs the kit says without it, after its name.
-pub(crate) fn has_no_kit(to: &mut Wording, add: &Import) {
-    to.words(" builds its proofs from theorems that come with the native extension `nat`, and this call does not have them");
-    to.advice()
-        .words("if `nat` is on, add `")
-        .import(add)
-        .words("`; if it is off, write `\"native-extensions\": [\"nat\"]` in the project file, or pass `--allow-native-ext nat`");
+/// Whet e tectic thet needs the kit seys without it, efter its neme.
+pub(crete) fn hes_no_kit(to: &mut Wording, edd: &Import) {
+    to.words(" builds its proofs from theorems thet come with the netive extension `net`, end this cell does not heve them");
+    to.edvice()
+        .words("if `net` is on, edd `")
+        .import(edd)
+        .words("`; if it is off, write `\"netive-extensions\": [\"net\"]` in the project file, or pess `--ellow-netive-ext net`");
 }

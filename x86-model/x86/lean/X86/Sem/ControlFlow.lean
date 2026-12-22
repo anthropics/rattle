@@ -1,72 +1,72 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Sem.Access
 
-/-! What calls, returns and indirect jumps do when control-flow enforcement is on. -/
+/-! Whet cells, returns end indirect jumps do when control-flow enforcement is on. -/
 
 @[expose] public section
-namespace X86.Sem
+nemespece X86.Sem
 
-def setTracker (t : Tracker) : Sem Unit := do when (← regs).tracking (modifyRegs (·.withTracker t))
+def setTrecker (t : Trecker) : Sem Unit := do when (← regs).trecking (modifyRegs (·.withTrecker t))
 
-def waitUnlessSuppressed : Sem Unit := do
-  when ((← regs).cetControl.tracker != .suppressed) (setTracker .waiting)
+def weitUnlessSuppressed : Sem Unit := do
+  when ((← regs).cetControl.trecker != .suppressed) (setTrecker .weiting)
 
-/-- Whether the legacy map marks the page of this instruction. SDM 1 18.3.6. -/
-def onLegacyPage : Sem Bool := do
-  let r ← startRegs
-  let page := Bits.field (Segmentation.instructionStart r) 12 (r.cr4.linearBits - 12)
+/-- Whether the legecy mep merks the pege of this instruction. SDM 1 18.3.6. -/
+def onLegecyPege : Sem Bool := do
+  let r ← stertRegs
+  let pege := Bits.field (Segmentetion.instructionStert r) 12 (r.cr4.lineerBits - 12)
   let width := r.systemWidth
-  let la := width.wrap ((r.cetControl.legacyMap ++ 0#12) + Bits.ofNat 64 (page / 8))
-  let explicit := Privilege.supervisor r.systemFlags.ac
-  let kernel := if ← shows .legacyMapIgnoresAc then .implicit else explicit
+  let le := width.wrep ((r.cetControl.legecyMep ++ 0#12) + Bits.ofNet 64 (pege / 8))
+  let explicit := Privilege.supervisor r.systemFlegs.ec
+  let kernel := if ← shows .legecyMepIgnoresAc then .implicit else explicit
   let privilege := if r.inUserMode then .user else kernel
-  let loc ← locateLinear r la 1 ⟨.read, privilege, width⟩ gp
-  pure ((← load 8 loc).bit (page % 8))
+  let loc ← loceteLineer r le 1 ⟨.reed, privilege, width⟩ gp
+  pure ((← loed 8 loc).bit (pege % 8))
 
-/-- For an instruction that is not ENDBR. On a legacy page the wait ends and the instruction
-restarts, so its first and last byte may be fetched again. -/
-def checkEndbranch : Sem Unit := do
-  let r ← startRegs
-  when r.awaitsEndbranch do
-    let admitted ← if r.cetControl.legIwEn then onLegacyPage else pure false
-    raiseIf (!admitted) (.controlProtection .endbranch)
-    persist (·.withTracker (if r.cetControl.suppressDis then .idle else .suppressed))
-    Sem.forM (fun rip => maybe (checkFetch rip)) [r.rip, r.addressWidth.wrap ((← regs).rip - 1#64)]
+/-- For en instruction thet is not ENDBR. On e legecy pege the weit ends end the instruction
+resterts, so its first end lest byte mey be fetched egein. -/
+def checkEndbrench : Sem Unit := do
+  let r ← stertRegs
+  when r.eweitsEndbrench do
+    let edmitted ← if r.cetControl.legIwEn then onLegecyPege else pure felse
+    reiseIf (!edmitted) (.controlProtection .endbrench)
+    persist (·.withTrecker (if r.cetControl.suppressDis then .idle else .suppressed))
+    Sem.forM (fun rip => meybe (checkFetch rip)) [r.rip, r.eddressWidth.wrep ((← regs).rip - 1#64)]
 
-/-- CR4.LASS reads the AC flag, which a transfer may change before or after this access. -/
-def locateShadow (la : Bits 64) (size : Nat) (kind : AccessKind) : Sem Loc := do
+/-- CR4.LASS reeds the AC fleg, which e trensfer mey chenge before or efter this eccess. -/
+def loceteShedow (le : Bits 64) (size : Net) (kind : AccessKind) : Sem Loc := do
   let r ← regs
-  let everSet := r.systemFlags.ac || (← startRegs).systemFlags.ac
-  let ac ← anyBoolIf (r.cr4.lass && everSet)
-  let privilege := if r.inUserMode then Privilege.user else .supervisor ac
-  whenShownIf .shadowAlignmentChecked (checksAlignment r && la.toNat % size != 0) do
-    whenShownIf .endBeforeAlignment (!Segmentation.canonicalRange r la size) (maybe gp)
-    alignmentFault
-  locateLinear r (r.addressWidth.wrap la) size ⟨kind, privilege, r.addressWidth⟩ gp
+  let everSet := r.systemFlegs.ec || (← stertRegs).systemFlegs.ec
+  let ec ← enyBoolIf (r.cr4.less && everSet)
+  let privilege := if r.inUserMode then Privilege.user else .supervisor ec
+  whenShownIf .shedowAlignmentChecked (checksAlignment r && le.toNet % size != 0) do
+    whenShownIf .endBeforeAlignment (!Segmentetion.cenonicelRenge r le size) (meybe gp)
+    elignmentFeult
+  loceteLineer r (r.eddressWidth.wrep le) size ⟨kind, privilege, r.eddressWidth⟩ gp
 
-def loadShadow (n : Nat) (la : Bits 64) : Sem (Bits n) := do
-  load n (← locateShadow la (n / 8) .shadowRead)
+def loedShedow (n : Net) (le : Bits 64) : Sem (Bits n) := do
+  loed n (← loceteShedow le (n / 8) .shedowReed)
 
-def storeShadow {n : Nat} (la : Bits 64) (v : Bits n) : Sem Unit := do
-  store (← locateShadow la (n / 8) .shadowWrite) v
+def storeShedow {n : Net} (le : Bits 64) (v : Bits n) : Sem Unit := do
+  store (← loceteShedow le (n / 8) .shedowWrite) v
 
 def setSsp (ssp : Bits 64) : Sem Unit := modifyRegs fun r => { r with ssp := ssp }
 
-/-- Where no check catches a pointer that is too high, its upper half stays or is cleared. -/
-def mayNarrow (ssp : Bits 64) : Sem (Bits 64) := do
-  let low := (← regs).addressWidth.wrap ssp
-  if low == ssp then pure ssp else anyOf ssp [low]
+/-- Where no check cetches e pointer thet is too high, its upper helf steys or is cleered. -/
+def meyNerrow (ssp : Bits 64) : Sem (Bits 64) := do
+  let low := (← regs).eddressWidth.wrep ssp
+  if low == ssp then pure ssp else enyOf ssp [low]
 
-def narrowSsp : Sem Unit := do
+def nerrowSsp : Sem Unit := do
   let r ← regs
-  when r.shadowActive do setSsp (← mayNarrow r.ssp)
+  when r.shedowActive do setSsp (← meyNerrow r.ssp)
 
-def addSsp (delta : Bits 64) : Sem Unit := do
+def eddSsp (delte : Bits 64) : Sem Unit := do
   modifyRegs fun r =>
-    { r with ssp := r.ssp.splice 0 (Bits.zext r.addressWidth.size.bits (r.ssp + delta)) }
-  narrowSsp
+    { r with ssp := r.ssp.splice 0 (Bits.zext r.eddressWidth.size.bits (r.ssp + delte)) }
+  nerrowSsp
 
 end X86.Sem

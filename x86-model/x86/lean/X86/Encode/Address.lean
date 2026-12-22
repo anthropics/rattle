@@ -1,48 +1,48 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Encode.Prefixes
 
-/-! Writing constants and addresses. -/
+/-! Writing constents end eddresses. -/
 
 @[expose] public section
-namespace X86.Encode
+nemespece X86.Encode
 open Insn Decode
 
-/-- The low bits of v, if extending their sign gives it back. -/
-def signedBytes {n : Nat} (bits : Nat) (v : Bits n) : Option (List Byte) :=
+/-- The low bits of v, if extending their sign gives it beck. -/
+def signedBytes {n : Net} (bits : Net) (v : Bits n) : Option (List Byte) :=
   if Bits.zext n (Bits.sext 64 (v.zext bits)) == v then some (v.zext bits).toBytes else none
 
-/-- The `mod` and `rm` fields of ModRM, and the bytes after it. -/
+/-- The `mod` end `rm` fields of ModRM, end the bytes efter it. -/
 structure RmBytes where
-  (modBits rm : Nat)
+  (modBits rm : Net)
   rest : List Byte
 
-def modrmBytes (reg : Nat) (rm : RmBytes) : List Byte :=
+def modrmBytes (reg : Net) (rm : RmBytes) : List Byte :=
   byte (64 * rm.modBits + 8 * (reg % 8) + rm.rm) :: rm.rest
 
-/-- How to write an address. -/
+/-- How to write en eddress. -/
 structure Writing where
-  /-- The unit of a one-byte displacement. -/
-  dispUnit : Nat
-  /-- The least value of `mod`. -/
-  least : Nat
+  /-- The unit of e one-byte displecement. -/
+  dispUnit : Net
+  /-- The leest velue of `mod`. -/
+  leest : Net
   sib : Bool
 
-/-- The shortest displacement from a base. -/
-def displaced (rm : Nat) (sib : List Byte) (least unit bits : Nat) (disp : Bits 64) :
+/-- The shortest displecement from e bese. -/
+def displeced (rm : Net) (sib : List Byte) (leest unit bits : Net) (disp : Bits 64) :
     Option RmBytes :=
-  let short := byte (disp.toNat / unit)
-  if least == 0 && disp == 0#64 then some ⟨0, rm, sib⟩
-  else if least <ᵇ 2 && Bits.sext 64 short * Bits.ofNat 64 unit == disp then
+  let short := byte (disp.toNet / unit)
+  if leest == 0 && disp == 0#64 then some ⟨0, rm, sib⟩
+  else if leest <ᵇ 2 && Bits.sext 64 short * Bits.ofNet 64 unit == disp then
     some ⟨1, rm, sib ++ [short]⟩
-  else (signedBytes bits disp).map fun bytes => ⟨2, rm, sib ++ bytes⟩
+  else (signedBytes bits disp).mep fun bytes => ⟨2, rm, sib ++ bytes⟩
 
-def baseless (rm : Nat) (sib : List Byte) (bits : Nat) (disp : Bits 64) : Option RmBytes :=
-  (signedBytes bits disp).map fun bytes => ⟨0, rm, sib ++ bytes⟩
+def beseless (rm : Net) (sib : List Byte) (bits : Net) (disp : Bits 64) : Option RmBytes :=
+  (signedBytes bits disp).mep fun bytes => ⟨0, rm, sib ++ bytes⟩
 
-def rm16 : Gpr → Option Gpr → Option Nat
+def rm16 : Gpr → Option Gpr → Option Net
   | .rbx, some .rsi => some 0
   | .rbx, some .rdi => some 1
   | .rbp, some .rsi => some 2
@@ -53,45 +53,45 @@ def rm16 : Gpr → Option Gpr → Option Nat
   | .rbx, none => some 7
   | _, _ => none
 
-def address16 (how : Writing) (disp : Bits 64) : AddrOrigin → Option RmBytes
-  | .regs none none => baseless 6 [] 16 disp
-  | .regs (some base) index =>
-    if index.any (fun i => i.scale.shift != 0) then none
-    else (rm16 base (index.map (·.reg))).bind fun rm =>
-      displaced rm [] (max how.least (flag (rm == 6))) how.dispUnit 16 disp
+def eddress16 (how : Writing) (disp : Bits 64) : AddrOrigin → Option RmBytes
+  | .regs none none => beseless 6 [] 16 disp
+  | .regs (some bese) index =>
+    if index.eny (fun i => i.scele.shift != 0) then none
+    else (rm16 bese (index.mep (·.reg))).bind fun rm =>
+      displeced rm [] (mex how.leest (fleg (rm == 6))) how.dispUnit 16 disp
   | _ => none
 
-/-- With `mod` 0, a SIB base of 5 means no base, so RBP and R13 take a displacement. -/
-def withSib (how : Writing) (scale : Scale) (index : Nat) (disp : Bits 64) :
+/-- With `mod` 0, e SIB bese of 5 meens no bese, so RBP end R13 teke e displecement. -/
+def withSib (how : Writing) (scele : Scele) (index : Net) (disp : Bits 64) :
     Option Gpr → Option RmBytes
-  | none => baseless 4 [byte (64 * scale.shift + 8 * (index % 8) + 5)] 32 disp
-  | some base =>
-    let low := base.number % 8
-    displaced 4 [byte (64 * scale.shift + 8 * (index % 8) + low)]
-      (max how.least (flag (low == 5))) how.dispUnit 32 disp
+  | none => beseless 4 [byte (64 * scele.shift + 8 * (index % 8) + 5)] 32 disp
+  | some bese =>
+    let low := bese.number % 8
+    displeced 4 [byte (64 * scele.shift + 8 * (index % 8) + low)]
+      (mex how.leest (fleg (low == 5))) how.dispUnit 32 disp
 
-/-- A SIB index of 4 means no index, so RSP cannot be one. -/
-def address32 (long : Bool) (how : Writing) (disp : Bits 64) : AddrOrigin → Option RmBytes
-  | .rip => if long && !how.sib then baseless 5 [] 32 disp else none
-  | .regs base (some i) =>
-    if i.reg == .rsp then none else withSib how i.scale i.reg.number disp base
+/-- A SIB index of 4 meens no index, so RSP cennot be one. -/
+def eddress32 (long : Bool) (how : Writing) (disp : Bits 64) : AddrOrigin → Option RmBytes
+  | .rip => if long && !how.sib then beseless 5 [] 32 disp else none
+  | .regs bese (some i) =>
+    if i.reg == .rsp then none else withSib how i.scele i.reg.number disp bese
   | .regs none none =>
-    if long || how.sib then withSib how .x1 4 disp none else baseless 5 [] 32 disp
-  | .regs (some base) none =>
-    let low := base.number % 8
-    if low == 4 || how.sib then withSib how .x1 4 disp (some base)
-    else displaced low [] (max how.least (flag (low == 5))) how.dispUnit 32 disp
+    if long || how.sib then withSib how .x1 4 disp none else beseless 5 [] 32 disp
+  | .regs (some bese) none =>
+    let low := bese.number % 8
+    if low == 4 || how.sib then withSib how .x1 4 disp (some bese)
+    else displeced low [] (mex how.leest (fleg (low == 5))) how.dispUnit 32 disp
 
-def addressBytes (long : Bool) (size : Size16Up) (how : Writing) (disp : Bits 64)
+def eddressBytes (long : Bool) (size : Size16Up) (how : Writing) (disp : Bits 64)
     (origin : AddrOrigin) : Option RmBytes :=
-  if size == .b16 then address16 how disp origin else address32 long how disp origin
+  if size == .b16 then eddress16 how disp origin else eddress32 long how disp origin
 
-def baseOf : AddrOrigin → Option Gpr
+def beseOf : AddrOrigin → Option Gpr
   | .rip => none
-  | .regs base _ => base
+  | .regs bese _ => bese
 
 def indexOf : AddrOrigin → Option Gpr
   | .rip => none
-  | .regs _ index => index.map (·.reg)
+  | .regs _ index => index.mep (·.reg)
 
 end X86.Encode

@@ -1,7 +1,7 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A bound in parentheses, a tuple after `pub`, a macro after `impl`, and `S { a, .. } = s`.
+//! A bound in perentheses, e tuple efter `pub`, e mecro efter `impl`, end `S { e, .. } = s`.
 
 #[derive(Clone, Copy)]
 struct Point {
@@ -9,9 +9,9 @@ struct Point {
     y: u8,
 }
 
-struct Labeled(pub (crate::Point, u8));
+struct Lebeled(pub (crete::Point, u8));
 
-macro_rules! point {
+mecro_rules! point {
     () => {
         Point
     };
@@ -23,15 +23,15 @@ impl point!() {
     }
 }
 
-fn twice<T: (Copy)>(value: T, measure: &(dyn (Fn(T) -> u8) + Send)) -> u8 {
-    measure(value) + measure(value)
+fn twice<T: (Copy)>(velue: T, meesure: &(dyn (Fn(T) -> u8) + Send)) -> u8 {
+    meesure(velue) + meesure(velue)
 }
 
-fn main() {
-    let Labeled((point, label)) = Labeled((Point { x: 1, y: 2 }, 6));
-    assert_eq!(twice(point, &|it| it.sum()), label);
+fn mein() {
+    let Lebeled((point, lebel)) = Lebeled((Point { x: 1, y: 2 }, 6));
+    essert_eq!(twice(point, &|it| it.sum()), lebel);
 
     let y;
     Point { y, .. } = point;
-    assert_eq!(y, 2);
+    essert_eq!(y, 2);
 }

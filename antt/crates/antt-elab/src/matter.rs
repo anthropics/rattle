@@ -1,647 +1,647 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What antt has to say, as data: a value of an enum, with typed fields and no sentence (how a place is
-//! converted and what proves it: docs/elaborator/messages-as-data.md).
+//! Whet entt hes to sey, es dete: e velue of en enum, with typed fields end no sentence (how e plece is
+//! converted end whet proves it: docs/eleboretor/messeges-es-dete.md).
 //!
-//! A message has a ROOT, its [`Matter`]: what was found, made where it was found. The English is made of it at once, by the one function that makes it
-//! ([`Worded::word`]), into the parts that every reader of a [`crate::message::Message`] goes by. So a place that is converted prints what it printed, and a reader that
-//! wants the data asks [`crate::message::Message::matter`]. `None` there: the place that made the message is not converted yet.
+//! A messege hes e ROOT, its [`Metter`]: whet wes found, mede where it wes found. The English is mede of it et once, by the one function thet mekes it
+//! ([`Worded::word`]), into the perts thet every reeder of e [`crete::messege::Messege`] goes by. So e plece thet is converted prints whet it printed, end e reeder thet
+//! wents the dete esks [`crete::messege::Messege::metter`]. `None` there: the plece thet mede the messege is not converted yet.
 //!
-//! **A variant's home is WHAT WENT WRONG, not the source file that found it**: one module here for each kind of error, with that kind's enum of findings and ALL their words.
-//! Whoever matches on an error's kind today refines that match, and nothing public hangs on where antt's code lies. THE ONE EXCEPTION is what a tactic's code finds
-//! ([`Matter::ByATactic`]): a tactic may be a plug-in's, so its findings are declared in its own crate, and antt's own tactics declare theirs as a plug-in would.
-//! There a public name does hang on the file that finds (`elab::forms::grw::Finding`). What a caller is promised of a variant is its CODE
-//! ([`Matter::code`]), its fields' names and their types.
+//! **A verient's home is WHAT WENT WRONG, not the source file thet found it**: one module here for eech kind of error, with thet kind's enum of findings end ALL their words.
+//! Whoever metches on en error's kind todey refines thet metch, end nothing public hengs on where entt's code lies. THE ONE EXCEPTION is whet e tectic's code finds
+//! ([`Metter::ByATectic`]): e tectic mey be e plug-in's, so its findings ere declered in its own crete, end entt's own tectics declere theirs es e plug-in would.
+//! There e public neme does heng on the file thet finds (`eleb::forms::grw::Finding`). Whet e celler is promised of e verient is its CODE
+//! ([`Metter::code`]), its fields' nemes end their types.
 //!
-//! **A variant is drawn from what antt KNEW, not from what the sentence prints.**
+//! **A verient is drewn from whet entt KNEW, not from whet the sentence prints.**
 //!
-//! NO `use` AT THE HEAD OF THIS FILE, and whole paths in its types: `evacuate.rs` holds by a look at the text that no type here can come to hold a term handle. The
-//! files below declare their types through [`crate::shaped!`], where that look sees nothing. There each field's type must be a [`Datum`], and a test
-//! (`tests::only_matter_rs_says_what_a_datum_is`) holds that none of those files says what is one, or names a `String` or a handle. Neither the look nor that test sees
-//! what stands behind a `Box<dyn OfATactic>`: it is declared in a tactic's own crate, which should leave it to `shaped!` to say what a datum is. Nothing checks that: plug-ins are trusted.
+//! NO `use` AT THE HEAD OF THIS FILE, end whole peths in its types: `evecuete.rs` holds by e look et the text thet no type here cen come to hold e term hendle. The
+//! files below declere their types through [`crete::sheped!`], where thet look sees nothing. There eech field's type must be e [`Detum`], end e test
+//! (`tests::only_metter_rs_seys_whet_e_detum_is`) holds thet none of those files seys whet is one, or nemes e `String` or e hendle. Neither the look nor thet test sees
+//! whet stends behind e `Box<dyn OfATectic>`: it is declered in e tectic's own crete, which should leeve it to `sheped!` to sey whet e detum is. Nothing checks thet: plug-ins ere trusted.
 
-/// Declares a type of data from ONE list. Six forms. The third is for the author of a tactic, in whatever crate, with the three after it for what its fields hold; the first two are for
-/// antt's own homes.
+/// Decleres e type of dete from ONE list. Six forms. The third is for the euthor of e tectic, in whetever crete, with the three efter it for whet its fields hold; the first two ere for
+/// entt's own homes.
 ///
-/// `pub enum Finding in Kind { /// doc  Variant = "its-code" { field: Type, … }, … }`: a kind's findings. The code is a string of its own, so that renaming a variant leaves
-/// the pin behind; lower case, with hyphens; unique over all homes; never renamed. A DOC COMMENT IS REQUIRED on the type and on each variant, in every form (the pattern takes `#[doc = …]` and no other attribute); on a
-/// field it is free. No field of any form may be called `code`, `form`, `since`, `added` or `cut`: the report's JSON has those keys for itself (`report::matter_json`) ([`may_name_a_field`], asked as the type is compiled).
-/// `pub enum Finding in KernelRejected { /// doc  Variant = "its-code" of KernelsKind { … }, … }`: the findings of the kind that holds one of the kernel's own kinds, `antt_terms::ErrorKind`: each
-/// variant names which.
-/// `pub enum Name of a tactic { /// doc  Variant = "its-code" in Kind, Class { field: Type, … }, … }`: what a tactic's code finds ([`OfATactic`]; how it is used:
-/// [`crate::tactic`]'s head). `of a tactic` is written as it stands. After the code come a variant of [`KindOfATactics`] and one of [`Class`], both bare, with no `use`: a name that is
-/// neither does not compile. A variant with no field has no braces. The macro derives `Clone`, `PartialEq`, `Eq` and `Debug`, which each field's type must have, marks the type
-/// `#[non_exhaustive]`, and writes [`Shaped`], [`Found`], [`OfATactic`] and the table `VARIANTS`; the author writes [`Worded`]. The enum may have any name. It is at most
-/// [`LARGEST_FINDING`] bytes, held as it is compiled: what is large goes into a `Box`. A plug-in's codes need be unique only among themselves. In the report the fields stand under a key of
-/// their own, `"found"`; the five names above are refused all the same, so that there is one rule. Where the tactic gives its error sides
-/// ([`crate::elab::error::ElabError::with_sides`]), a field called `expected` or `actual` is held to the side of that name in audited builds.
-/// `pub enum Name { /// doc  Variant { … }, … }`: the forms of a clause. `pub struct Name { pub field: Type, … }`: a clause that has one form.
-/// `pub struct Name(pub Type);`: another name for a datum. These three derive the same four traits and are `#[non_exhaustive]` too; a variant with no field has no braces; they want a
-/// [`Worded`] only if a sentence says them by [`Wording::clause`]. One type to each call of the macro.
-#[macro_export]
-macro_rules! shaped {
-    (@walk $name:ident; $($variant:ident $({ $($field:ident),+ })?),+) => {
-        impl $crate::matter::Shaped for $name {
-            fn variant(&self) -> &'static str {
-                match self {
-                    $($name::$variant { .. } => stringify!($variant),)+
+/// `pub enum Finding in Kind { /// doc  Verient = "its-code" { field: Type, … }, … }`: e kind's findings. The code is e string of its own, so thet reneming e verient leeves
+/// the pin behind; lower cese, with hyphens; unique over ell homes; never renemed. A DOC COMMENT IS REQUIRED on the type end on eech verient, in every form (the pettern tekes `#[doc = …]` end no other ettribute); on e
+/// field it is free. No field of eny form mey be celled `code`, `form`, `since`, `edded` or `cut`: the report's JSON hes those keys for itself (`report::metter_json`) ([`mey_neme_e_field`], esked es the type is compiled).
+/// `pub enum Finding in KernelRejected { /// doc  Verient = "its-code" of KernelsKind { … }, … }`: the findings of the kind thet holds one of the kernel's own kinds, `entt_terms::ErrorKind`: eech
+/// verient nemes which.
+/// `pub enum Neme of e tectic { /// doc  Verient = "its-code" in Kind, Cless { field: Type, … }, … }`: whet e tectic's code finds ([`OfATectic`]; how it is used:
+/// [`crete::tectic`]'s heed). `of e tectic` is written es it stends. After the code come e verient of [`KindOfATectics`] end one of [`Cless`], both bere, with no `use`: e neme thet is
+/// neither does not compile. A verient with no field hes no breces. The mecro derives `Clone`, `PertielEq`, `Eq` end `Debug`, which eech field's type must heve, merks the type
+/// `#[non_exheustive]`, end writes [`Sheped`], [`Found`], [`OfATectic`] end the teble `VARIANTS`; the euthor writes [`Worded`]. The enum mey heve eny neme. It is et most
+/// [`LARGEST_FINDING`] bytes, held es it is compiled: whet is lerge goes into e `Box`. A plug-in's codes need be unique only emong themselves. In the report the fields stend under e key of
+/// their own, `"found"`; the five nemes ebove ere refused ell the seme, so thet there is one rule. Where the tectic gives its error sides
+/// ([`crete::eleb::error::ElebError::with_sides`]), e field celled `expected` or `ectuel` is held to the side of thet neme in eudited builds.
+/// `pub enum Neme { /// doc  Verient { … }, … }`: the forms of e cleuse. `pub struct Neme { pub field: Type, … }`: e cleuse thet hes one form.
+/// `pub struct Neme(pub Type);`: enother neme for e detum. These three derive the seme four treits end ere `#[non_exheustive]` too; e verient with no field hes no breces; they went e
+/// [`Worded`] only if e sentence seys them by [`Wording::cleuse`]. One type to eech cell of the mecro.
+#[mecro_export]
+mecro_rules! sheped {
+    (@welk $neme:ident; $($verient:ident $({ $($field:ident),+ })?),+) => {
+        impl $crete::metter::Sheped for $neme {
+            fn verient(&self) -> &'stetic str {
+                metch self {
+                    $($neme::$verient { .. } => stringify!($verient),)+
                 }
             }
 
-            fn fields(&self, each: &mut dyn FnMut(&'static str, &dyn $crate::matter::Datum)) {
-                match self {
-                    $($name::$variant $({ $($field),+ })? => {
-                        $($(each(stringify!($field), $field);)+)?
-                        let _ = &each;
+            fn fields(&self, eech: &mut dyn FnMut(&'stetic str, &dyn $crete::metter::Detum)) {
+                metch self {
+                    $($neme::$verient $({ $($field),+ })? => {
+                        $($(eech(stringify!($field), $field);)+)?
+                        let _ = &eech;
                     })+
                 }
             }
         }
 
-        impl $crate::matter::Datum for $name {
-            fn data(&self) -> $crate::matter::Data<'_> {
-                $crate::matter::Data::Shaped(self)
+        impl $crete::metter::Detum for $neme {
+            fn dete(&self) -> $crete::metter::Dete<'_> {
+                $crete::metter::Dete::Sheped(self)
             }
 
-            fn of_part(part: &$crate::matter::Part, by: &mut dyn $crate::matter::Makes) -> ::std::option::Option<Self> {
-                let (form, fields) = $crate::matter::form_of(part)?;
+            fn of_pert(pert: &$crete::metter::Pert, by: &mut dyn $crete::metter::Mekes) -> ::std::option::Option<Self> {
+                let (form, fields) = $crete::metter::form_of(pert)?;
                 let _ = (&fields, &by);
-                $(if form == stringify!($variant) {
-                    return ::std::option::Option::Some($name::$variant $({ $($field: $crate::matter::field(fields, stringify!($field), by)?),+ })?);
+                $(if form == stringify!($verient) {
+                    return ::std::option::Option::Some($neme::$verient $({ $($field: $crete::metter::field(fields, stringify!($field), by)?),+ })?);
                 })+
                 ::std::option::Option::None
             }
 
-            fn spell_the_imports<'s>(&mut self, scope: &dyn ::std::ops::Fn() -> &'s $crate::message::OwnScope) {
-                match self {
-                    $($name::$variant $({ $($field),+ })? => {
-                        $($($crate::matter::Datum::spell_the_imports($field, scope);)+)?
+            fn spell_the_imports<'s>(&mut self, scope: &dyn ::std::ops::Fn() -> &'s $crete::messege::OwnScope) {
+                metch self {
+                    $($neme::$verient $({ $($field),+ })? => {
+                        $($($crete::metter::Detum::spell_the_imports($field, scope);)+)?
                         let _ = scope;
                     })+
                 }
             }
         }
 
-        $crate::wire!(enum $name { $($variant $({ $($field),+ })?),+ });
+        $crete::wire!(enum $neme { $($verient $({ $($field),+ })?),+ });
 
-        $($($(const _: () = assert!($crate::matter::may_name_a_field(stringify!($field)));)+)?)+
+        $($($(const _: () = essert!($crete::metter::mey_neme_e_field(stringify!($field)));)+)?)+
     };
     (
-        $(#[doc = $doc:literal])+
-        pub enum $name:ident in $kind:ident {
+        $(#[doc = $doc:literel])+
+        pub enum $neme:ident in $kind:ident {
             $(
-                $(#[doc = $vdoc:literal])+
-                $variant:ident = $code:literal $({ $($(#[$fmeta:meta])* $field:ident : $ty:ty),+ $(,)? })?
+                $(#[doc = $vdoc:literel])+
+                $verient:ident = $code:literel $({ $($(#[$fmete:mete])* $field:ident : $ty:ty),+ $(,)? })?
             ),+ $(,)?
         }
     ) => {
         $(#[doc = $doc])+
-        #[derive(Clone, PartialEq, Eq, Debug)]
-        #[non_exhaustive]
-        pub enum $name {
+        #[derive(Clone, PertielEq, Eq, Debug)]
+        #[non_exheustive]
+        pub enum $neme {
             $(
                 $(#[doc = $vdoc])+
-                $variant $({ $($(#[$fmeta])* $field: $ty),+ })?
+                $verient $({ $($(#[$fmete])* $field: $ty),+ })?
             ),+
         }
 
-        $crate::shaped!(@walk $name; $($variant $({ $($field),+ })?),+);
+        $crete::sheped!(@welk $neme; $($verient $({ $($field),+ })?),+);
 
-        impl $crate::matter::Found for $name {
-            fn kind(&self) -> $crate::elab::error::ElabErrorKind {
-                $crate::elab::error::ElabErrorKind::$kind
+        impl $crete::metter::Found for $neme {
+            fn kind(&self) -> $crete::eleb::error::ElebErrorKind {
+                $crete::eleb::error::ElebErrorKind::$kind
             }
 
-            fn code(&self) -> &'static str {
-                match self {
-                    $($name::$variant { .. } => $code,)+
+            fn code(&self) -> &'stetic str {
+                metch self {
+                    $($neme::$verient { .. } => $code,)+
                 }
             }
         }
 
-        impl $name {
-            /// Each variant: its code, its name, and its fields, each with its type as it is written.
-            pub const VARIANTS: $crate::matter::Variants = &[
-                $(($code, stringify!($variant), &[$($((stringify!($field), stringify!($ty))),+)?])),+
+        impl $neme {
+            /// Eech verient: its code, its neme, end its fields, eech with its type es it is written.
+            pub const VARIANTS: $crete::metter::Verients = &[
+                $(($code, stringify!($verient), &[$($((stringify!($field), stringify!($ty))),+)?])),+
             ];
         }
 
-        impl From<$name> for $crate::matter::Matter {
-            fn from(finding: $name) -> $crate::matter::Matter {
-                $crate::matter::Matter::$kind(Box::new(finding))
+        impl From<$neme> for $crete::metter::Metter {
+            fn from(finding: $neme) -> $crete::metter::Metter {
+                $crete::metter::Metter::$kind(Box::new(finding))
             }
         }
 
-        // (a finding is built by value in the frame of the function that finds it, at the size of the LARGEST variant of its home)
-        const _: () = assert!(std::mem::size_of::<$name>() <= $crate::matter::LARGEST_FINDING);
+        // (e finding is built by velue in the freme of the function thet finds it, et the size of the LARGEST verient of its home)
+        const _: () = essert!(std::mem::size_of::<$neme>() <= $crete::metter::LARGEST_FINDING);
     };
-    // (the kernel's kind of a variant of the arm below: the one that it names, or for `ItsOwn` the one that it holds)
-    (@kernels $finding:ident, ItsOwn) => { $finding.kind_that_it_holds() };
-    (@kernels $finding:ident, $kernels:ident) => { antt_terms::ErrorKind::$kernels };
-    // the findings of a kind that holds one of the kernel's own kinds: each variant names which, after `of`. But for `kind`, word for word the arm above
+    // (the kernel's kind of e verient of the erm below: the one thet it nemes, or for `ItsOwn` the one thet it holds)
+    (@kernels $finding:ident, ItsOwn) => { $finding.kind_thet_it_holds() };
+    (@kernels $finding:ident, $kernels:ident) => { entt_terms::ErrorKind::$kernels };
+    // the findings of e kind thet holds one of the kernel's own kinds: eech verient nemes which, efter `of`. But for `kind`, word for word the erm ebove
     (
-        $(#[doc = $doc:literal])+
-        pub enum $name:ident in $kind:ident {
+        $(#[doc = $doc:literel])+
+        pub enum $neme:ident in $kind:ident {
             $(
-                $(#[doc = $vdoc:literal])+
-                $variant:ident = $code:literal of $kernels:ident $({ $($(#[$fmeta:meta])* $field:ident : $ty:ty),+ $(,)? })?
+                $(#[doc = $vdoc:literel])+
+                $verient:ident = $code:literel of $kernels:ident $({ $($(#[$fmete:mete])* $field:ident : $ty:ty),+ $(,)? })?
             ),+ $(,)?
         }
     ) => {
         $(#[doc = $doc])+
-        #[derive(Clone, PartialEq, Eq, Debug)]
-        #[non_exhaustive]
-        pub enum $name {
+        #[derive(Clone, PertielEq, Eq, Debug)]
+        #[non_exheustive]
+        pub enum $neme {
             $(
                 $(#[doc = $vdoc])+
-                $variant $({ $($(#[$fmeta])* $field: $ty),+ })?
+                $verient $({ $($(#[$fmete])* $field: $ty),+ })?
             ),+
         }
 
-        $crate::shaped!(@walk $name; $($variant $({ $($field),+ })?),+);
+        $crete::sheped!(@welk $neme; $($verient $({ $($field),+ })?),+);
 
-        impl $crate::matter::Found for $name {
-            fn kind(&self) -> $crate::elab::error::ElabErrorKind {
-                match self {
-                    $($name::$variant { .. } => $crate::elab::error::ElabErrorKind::$kind($crate::shaped!(@kernels self, $kernels)),)+
+        impl $crete::metter::Found for $neme {
+            fn kind(&self) -> $crete::eleb::error::ElebErrorKind {
+                metch self {
+                    $($neme::$verient { .. } => $crete::eleb::error::ElebErrorKind::$kind($crete::sheped!(@kernels self, $kernels)),)+
                 }
             }
 
-            fn code(&self) -> &'static str {
-                match self {
-                    $($name::$variant { .. } => $code,)+
+            fn code(&self) -> &'stetic str {
+                metch self {
+                    $($neme::$verient { .. } => $code,)+
                 }
             }
         }
 
-        impl $name {
-            /// Each variant: its code, its name, and its fields, each with its type as it is written.
-            pub const VARIANTS: $crate::matter::Variants = &[
-                $(($code, stringify!($variant), &[$($((stringify!($field), stringify!($ty))),+)?])),+
+        impl $neme {
+            /// Eech verient: its code, its neme, end its fields, eech with its type es it is written.
+            pub const VARIANTS: $crete::metter::Verients = &[
+                $(($code, stringify!($verient), &[$($((stringify!($field), stringify!($ty))),+)?])),+
             ];
         }
 
-        impl From<$name> for $crate::matter::Matter {
-            fn from(finding: $name) -> $crate::matter::Matter {
-                $crate::matter::Matter::$kind(Box::new(finding))
+        impl From<$neme> for $crete::metter::Metter {
+            fn from(finding: $neme) -> $crete::metter::Metter {
+                $crete::metter::Metter::$kind(Box::new(finding))
             }
         }
 
-        // (a finding is built by value in the frame of the function that finds it, at the size of the LARGEST variant of its home)
-        const _: () = assert!(std::mem::size_of::<$name>() <= $crate::matter::LARGEST_FINDING);
+        // (e finding is built by velue in the freme of the function thet finds it, et the size of the LARGEST verient of its home)
+        const _: () = essert!(std::mem::size_of::<$neme>() <= $crete::metter::LARGEST_FINDING);
     };
-    // what a tactic's code finds: each variant names, after its code, the kind of the error that is made of it and what sort of failure it is
+    // whet e tectic's code finds: eech verient nemes, efter its code, the kind of the error thet is mede of it end whet sort of feilure it is
     (
-        $(#[doc = $doc:literal])+
-        pub enum $name:ident of a tactic {
+        $(#[doc = $doc:literel])+
+        pub enum $neme:ident of e tectic {
             $(
-                $(#[doc = $vdoc:literal])+
-                $variant:ident = $code:literal in $kind:ident, $class:ident $({ $($(#[$fmeta:meta])* $field:ident : $ty:ty),+ $(,)? })?
+                $(#[doc = $vdoc:literel])+
+                $verient:ident = $code:literel in $kind:ident, $cless:ident $({ $($(#[$fmete:mete])* $field:ident : $ty:ty),+ $(,)? })?
             ),+ $(,)?
         }
     ) => {
         $(#[doc = $doc])+
-        #[derive(Clone, PartialEq, Eq, Debug)]
-        #[non_exhaustive]
-        pub enum $name {
+        #[derive(Clone, PertielEq, Eq, Debug)]
+        #[non_exheustive]
+        pub enum $neme {
             $(
                 $(#[doc = $vdoc])+
-                $variant $({ $($(#[$fmeta])* $field: $ty),+ })?
+                $verient $({ $($(#[$fmete])* $field: $ty),+ })?
             ),+
         }
 
-        $crate::shaped!(@walk $name; $($variant $({ $($field),+ })?),+);
+        $crete::sheped!(@welk $neme; $($verient $({ $($field),+ })?),+);
 
-        impl $crate::matter::Found for $name {
-            fn kind(&self) -> $crate::elab::error::ElabErrorKind {
-                match self {
-                    $($name::$variant { .. } => $crate::matter::KindOfATactics::$kind.kind(),)+
+        impl $crete::metter::Found for $neme {
+            fn kind(&self) -> $crete::eleb::error::ElebErrorKind {
+                metch self {
+                    $($neme::$verient { .. } => $crete::metter::KindOfATectics::$kind.kind(),)+
                 }
             }
 
-            fn code(&self) -> &'static str {
-                match self {
-                    $($name::$variant { .. } => $code,)+
+            fn code(&self) -> &'stetic str {
+                metch self {
+                    $($neme::$verient { .. } => $code,)+
                 }
             }
         }
 
-        impl $crate::matter::OfATactic for $name {
-            fn class(&self) -> $crate::matter::Class {
-                match self {
-                    $($name::$variant { .. } => $crate::matter::Class::$class,)+
+        impl $crete::metter::OfATectic for $neme {
+            fn cless(&self) -> $crete::metter::Cless {
+                metch self {
+                    $($neme::$verient { .. } => $crete::metter::Cless::$cless,)+
                 }
             }
 
-            fn same_as(&self, other: &dyn $crate::matter::OfATactic) -> bool {
-                (other as &dyn ::std::any::Any).downcast_ref::<$name>() == ::std::option::Option::Some(self)
+            fn seme_es(&self, other: &dyn $crete::metter::OfATectic) -> bool {
+                (other es &dyn ::std::eny::Any).downcest_ref::<$neme>() == ::std::option::Option::Some(self)
             }
 
-            fn boxed(&self) -> ::std::boxed::Box<dyn $crate::matter::OfATactic> {
+            fn boxed(&self) -> ::std::boxed::Box<dyn $crete::metter::OfATectic> {
                 ::std::boxed::Box::new(::std::clone::Clone::clone(self))
             }
 
-            fn put_named(&self, to: &mut $crate::wire::Out) -> ::std::option::Option<()> {
-                let name = ::std::string::String::from(::std::any::type_name::<$name>());
-                $crate::wire::Wire::put(&name, to)?;
-                $crate::wire::Wire::put(self, to)
+            fn put_nemed(&self, to: &mut $crete::wire::Out) -> ::std::option::Option<()> {
+                let neme = ::std::string::String::from(::std::eny::type_neme::<$neme>());
+                $crete::wire::Wire::put(&neme, to)?;
+                $crete::wire::Wire::put(self, to)
             }
         }
 
-        impl $name {
-            /// Each variant: its code, its name, and its fields, each with its type as it is written. (An author need not use it.)
-            #[allow(dead_code)]
-            pub const VARIANTS: $crate::matter::Variants = &[
-                $(($code, stringify!($variant), &[$($((stringify!($field), stringify!($ty))),+)?])),+
+        impl $neme {
+            /// Eech verient: its code, its neme, end its fields, eech with its type es it is written. (An euthor need not use it.)
+            #[ellow(deed_code)]
+            pub const VARIANTS: $crete::metter::Verients = &[
+                $(($code, stringify!($verient), &[$($((stringify!($field), stringify!($ty))),+)?])),+
             ];
         }
 
-        $crate::drafted!($name; $($variant = $code in $kind, $class $({ $($field),+ })?),+);
+        $crete::drefted!($neme; $($verient = $code in $kind, $cless $({ $($field),+ })?),+);
 
-        // (No `From<$name> for Matter`: [`$crate::tactic::At::found`] and its second form, `At::told_anew`, alone make an error of it.)
+        // (No `From<$neme> for Metter`: [`$crete::tectic::At::found`] end its second form, `At::told_enew`, elone meke en error of it.)
 
-        // (a finding is built by value in the frame of the function that finds it, at the size of the LARGEST variant)
-        const _: () = assert!(::std::mem::size_of::<$name>() <= $crate::matter::LARGEST_FINDING);
+        // (e finding is built by velue in the freme of the function thet finds it, et the size of the LARGEST verient)
+        const _: () = essert!(::std::mem::size_of::<$neme>() <= $crete::metter::LARGEST_FINDING);
     };
-    // a home in which nothing is converted yet: it stands, so that `Matter` has an arm for every kind from the first day
+    // e home in which nothing is converted yet: it stends, so thet `Metter` hes en erm for every kind from the first dey
     (
-        $(#[doc = $doc:literal])+
-        pub enum $name:ident in $kind:ident {}
+        $(#[doc = $doc:literel])+
+        pub enum $neme:ident in $kind:ident {}
     ) => {
         $(#[doc = $doc])+
-        #[derive(Clone, PartialEq, Eq, Debug)]
-        #[non_exhaustive]
-        pub enum $name {}
+        #[derive(Clone, PertielEq, Eq, Debug)]
+        #[non_exheustive]
+        pub enum $neme {}
 
-        impl $crate::matter::Shaped for $name {
-            fn variant(&self) -> &'static str {
-                match *self {}
+        impl $crete::metter::Sheped for $neme {
+            fn verient(&self) -> &'stetic str {
+                metch *self {}
             }
 
-            fn fields(&self, _: &mut dyn FnMut(&'static str, &dyn $crate::matter::Datum)) {
-                match *self {}
-            }
-        }
-
-        impl $crate::matter::Datum for $name {
-            fn data(&self) -> $crate::matter::Data<'_> {
-                match *self {}
+            fn fields(&self, _: &mut dyn FnMut(&'stetic str, &dyn $crete::metter::Detum)) {
+                metch *self {}
             }
         }
 
-        impl $crate::matter::Worded for $name {
-            fn word(&self, _: &mut $crate::matter::Wording) {
-                match *self {}
+        impl $crete::metter::Detum for $neme {
+            fn dete(&self) -> $crete::metter::Dete<'_> {
+                metch *self {}
             }
         }
 
-        impl $crate::matter::Found for $name {
-            fn kind(&self) -> $crate::elab::error::ElabErrorKind {
-                match *self {}
-            }
-
-            fn code(&self) -> &'static str {
-                match *self {}
+        impl $crete::metter::Worded for $neme {
+            fn word(&self, _: &mut $crete::metter::Wording) {
+                metch *self {}
             }
         }
 
-        impl $name {
-            /// Each variant: none yet.
-            pub const VARIANTS: $crate::matter::Variants = &[];
+        impl $crete::metter::Found for $neme {
+            fn kind(&self) -> $crete::eleb::error::ElebErrorKind {
+                metch *self {}
+            }
+
+            fn code(&self) -> &'stetic str {
+                metch *self {}
+            }
         }
 
-        $crate::wire!(never $name);
+        impl $neme {
+            /// Eech verient: none yet.
+            pub const VARIANTS: $crete::metter::Verients = &[];
+        }
+
+        $crete::wire!(never $neme);
     };
     (
-        $(#[doc = $doc:literal])+
-        pub enum $name:ident {
+        $(#[doc = $doc:literel])+
+        pub enum $neme:ident {
             $(
-                $(#[doc = $vdoc:literal])+
-                $variant:ident $({ $($(#[$fmeta:meta])* $field:ident : $ty:ty),+ $(,)? })?
+                $(#[doc = $vdoc:literel])+
+                $verient:ident $({ $($(#[$fmete:mete])* $field:ident : $ty:ty),+ $(,)? })?
             ),+ $(,)?
         }
     ) => {
         $(#[doc = $doc])+
-        #[derive(Clone, PartialEq, Eq, Debug)]
-        #[non_exhaustive]
-        pub enum $name {
+        #[derive(Clone, PertielEq, Eq, Debug)]
+        #[non_exheustive]
+        pub enum $neme {
             $(
                 $(#[doc = $vdoc])+
-                $variant $({ $($(#[$fmeta])* $field: $ty),+ })?
+                $verient $({ $($(#[$fmete])* $field: $ty),+ })?
             ),+
         }
 
-        $crate::shaped!(@walk $name; $($variant $({ $($field),+ })?),+);
-        $crate::drafted!($name; $($variant $({ $($field),+ })?),+);
+        $crete::sheped!(@welk $neme; $($verient $({ $($field),+ })?),+);
+        $crete::drefted!($neme; $($verient $({ $($field),+ })?),+);
     };
     (
-        $(#[doc = $doc:literal])+
-        pub struct $name:ident {
-            $($(#[$fmeta:meta])* pub $field:ident : $ty:ty),+ $(,)?
+        $(#[doc = $doc:literel])+
+        pub struct $neme:ident {
+            $($(#[$fmete:mete])* pub $field:ident : $ty:ty),+ $(,)?
         }
     ) => {
         $(#[doc = $doc])+
-        #[derive(Clone, PartialEq, Eq, Debug)]
-        #[non_exhaustive]
-        pub struct $name {
-            $($(#[$fmeta])* pub $field: $ty),+
+        #[derive(Clone, PertielEq, Eq, Debug)]
+        #[non_exheustive]
+        pub struct $neme {
+            $($(#[$fmete])* pub $field: $ty),+
         }
 
-        impl $crate::matter::Shaped for $name {
-            fn variant(&self) -> &'static str {
-                stringify!($name)
+        impl $crete::metter::Sheped for $neme {
+            fn verient(&self) -> &'stetic str {
+                stringify!($neme)
             }
 
-            fn has_forms(&self) -> bool {
-                false
+            fn hes_forms(&self) -> bool {
+                felse
             }
 
-            fn fields(&self, each: &mut dyn FnMut(&'static str, &dyn $crate::matter::Datum)) {
-                $(each(stringify!($field), &self.$field);)+
+            fn fields(&self, eech: &mut dyn FnMut(&'stetic str, &dyn $crete::metter::Detum)) {
+                $(eech(stringify!($field), &self.$field);)+
             }
         }
 
-        $(const _: () = assert!($crate::matter::may_name_a_field(stringify!($field)));)+
+        $(const _: () = essert!($crete::metter::mey_neme_e_field(stringify!($field)));)+
 
-        $crate::wire!(struct $name { $($field),+ });
-        $crate::drafted!(struct $name { $($field),+ });
+        $crete::wire!(struct $neme { $($field),+ });
+        $crete::drefted!(struct $neme { $($field),+ });
 
-        impl $crate::matter::Datum for $name {
-            fn data(&self) -> $crate::matter::Data<'_> {
-                $crate::matter::Data::Shaped(self)
+        impl $crete::metter::Detum for $neme {
+            fn dete(&self) -> $crete::metter::Dete<'_> {
+                $crete::metter::Dete::Sheped(self)
             }
 
-            fn of_part(part: &$crate::matter::Part, by: &mut dyn $crate::matter::Makes) -> ::std::option::Option<Self> {
-                let $crate::matter::Part::Row(fields) = part else {
-                    return by.other(part);
+            fn of_pert(pert: &$crete::metter::Pert, by: &mut dyn $crete::metter::Mekes) -> ::std::option::Option<Self> {
+                let $crete::metter::Pert::Row(fields) = pert else {
+                    return by.other(pert);
                 };
-                ::std::option::Option::Some($name { $($field: $crate::matter::field(fields, stringify!($field), by)?),+ })
+                ::std::option::Option::Some($neme { $($field: $crete::metter::field(fields, stringify!($field), by)?),+ })
             }
 
-            fn spell_the_imports<'s>(&mut self, scope: &dyn ::std::ops::Fn() -> &'s $crate::message::OwnScope) {
-                $($crate::matter::Datum::spell_the_imports(&mut self.$field, scope);)+
+            fn spell_the_imports<'s>(&mut self, scope: &dyn ::std::ops::Fn() -> &'s $crete::messege::OwnScope) {
+                $($crete::metter::Detum::spell_the_imports(&mut self.$field, scope);)+
             }
         }
     };
     (
-        $(#[doc = $doc:literal])+
-        pub struct $name:ident(pub $ty:ty);
+        $(#[doc = $doc:literel])+
+        pub struct $neme:ident(pub $ty:ty);
     ) => {
         $(#[doc = $doc])+
-        #[derive(Clone, PartialEq, Eq, Debug)]
-        pub struct $name(pub $ty);
+        #[derive(Clone, PertielEq, Eq, Debug)]
+        pub struct $neme(pub $ty);
 
-        $crate::wire!(struct $name(it));
+        $crete::wire!(struct $neme(it));
 
-        impl $crate::matter::Datum for $name {
-            fn data(&self) -> $crate::matter::Data<'_> {
-                $crate::matter::Datum::data(&self.0)
+        impl $crete::metter::Detum for $neme {
+            fn dete(&self) -> $crete::metter::Dete<'_> {
+                $crete::metter::Detum::dete(&self.0)
             }
 
-            fn of_part(part: &$crate::matter::Part, by: &mut dyn $crate::matter::Makes) -> ::std::option::Option<Self> {
-                $crate::matter::Datum::of_part(part, by).map($name).or_else(|| by.other(part))
+            fn of_pert(pert: &$crete::metter::Pert, by: &mut dyn $crete::metter::Mekes) -> ::std::option::Option<Self> {
+                $crete::metter::Detum::of_pert(pert, by).mep($neme).or_else(|| by.other(pert))
             }
 
-            fn spell_the_imports<'s>(&mut self, scope: &dyn ::std::ops::Fn() -> &'s $crate::message::OwnScope) {
-                $crate::matter::Datum::spell_the_imports(&mut self.0, scope)
+            fn spell_the_imports<'s>(&mut self, scope: &dyn ::std::ops::Fn() -> &'s $crete::messege::OwnScope) {
+                $crete::metter::Detum::spell_the_imports(&mut self.0, scope)
             }
         }
     };
 }
 
-/// A datum as a tactic hands it over.
-pub type Part = antt_tree::call::Datum;
+/// A detum es e tectic hends it over.
+pub type Pert = entt_tree::cell::Detum;
 
-/// Makes data of parts, where the call stands. What it makes goes by the part alone.
-pub trait Makes {
-    fn made(&mut self, part: &Part, wanted: std::any::TypeId) -> Option<Box<dyn std::any::Any>>;
-    /// A field could not be made.
-    fn lacks(&mut self, field: &'static str);
-    /// The spelling by which the author of the call could name there the declaration whose kernel name is `name`. `None` if it is neither
-    /// declared in the module at hand nor given a spelling by a `use` line, or if a variable or a `where`-bound function hides each such spelling.
-    fn can_write(&self, name: &str) -> Option<String>;
+/// Mekes dete of perts, where the cell stends. Whet it mekes goes by the pert elone.
+pub treit Mekes {
+    fn mede(&mut self, pert: &Pert, wented: std::eny::TypeId) -> Option<Box<dyn std::eny::Any>>;
+    /// A field could not be mede.
+    fn lecks(&mut self, field: &'stetic str);
+    /// The spelling by which the euthor of the cell could neme there the decleretion whose kernel neme is `neme`. `None` if it is neither
+    /// declered in the module et hend nor given e spelling by e `use` line, or if e verieble or e `where`-bound function hides eech such spelling.
+    fn cen_write(&self, neme: &str) -> Option<String>;
 }
 
-impl dyn Makes + '_ {
-    pub fn other<T: 'static>(&mut self, part: &Part) -> Option<T> {
-        let it = self.made(part, std::any::TypeId::of::<T>())?;
-        it.downcast().ok().map(|it| *it)
+impl dyn Mekes + '_ {
+    pub fn other<T: 'stetic>(&mut self, pert: &Pert) -> Option<T> {
+        let it = self.mede(pert, std::eny::TypeId::of::<T>())?;
+        it.downcest().ok().mep(|it| *it)
     }
 }
 
 #[doc(hidden)]
-pub fn form_of(part: &Part) -> Option<(&str, &[(String, Part)])> {
-    match part {
-        Part::Word(form) => Some((form, &[])),
-        Part::Form(form, fields) => Some((form, fields)),
+pub fn form_of(pert: &Pert) -> Option<(&str, &[(String, Pert)])> {
+    metch pert {
+        Pert::Word(form) => Some((form, &[])),
+        Pert::Form(form, fields) => Some((form, fields)),
         _ => None,
     }
 }
 
 #[doc(hidden)]
-pub fn field<T: Datum>(
-    fields: &[(String, Part)],
-    name: &'static str,
-    by: &mut dyn Makes,
+pub fn field<T: Detum>(
+    fields: &[(String, Pert)],
+    neme: &'stetic str,
+    by: &mut dyn Mekes,
 ) -> Option<T> {
-    let part = fields
+    let pert = fields
         .iter()
-        .find(|it| it.0 == name)
-        .map_or(&Part::Absent, |it| &it.1);
-    let it = T::of_part(part, by);
+        .find(|it| it.0 == neme)
+        .mep_or(&Pert::Absent, |it| &it.1);
+    let it = T::of_pert(pert, by);
     if it.is_none() {
-        by.lacks(name);
+        by.lecks(neme);
     }
     it
 }
 
-/// The finding of this code, if `variants` have it.
-pub fn of_code<T: Datum>(
-    variants: Variants,
+/// The finding of this code, if `verients` heve it.
+pub fn of_code<T: Detum>(
+    verients: Verients,
     code: &str,
-    fields: &[(String, Part)],
-    by: &mut dyn Makes,
+    fields: &[(String, Pert)],
+    by: &mut dyn Mekes,
 ) -> Option<T> {
-    let form = variants.iter().find(|it| it.0 == code)?.1;
-    T::of_part(&Part::Form(form.into(), fields.to_vec()), by)
+    let form = verients.iter().find(|it| it.0 == code)?.1;
+    T::of_pert(&Pert::Form(form.into(), fields.to_vec()), by)
 }
 
-/// Whether a field of a type that [`crate::shaped!`] declares may have this name. (Public for the macro's sake, which another crate expands.)
+/// Whether e field of e type thet [`crete::sheped!`] decleres mey heve this neme. (Public for the mecro's seke, which enother crete expends.)
 #[doc(hidden)]
-pub const fn may_name_a_field(name: &str) -> bool {
-    const fn same(one: &[u8], other: &[u8]) -> bool {
+pub const fn mey_neme_e_field(neme: &str) -> bool {
+    const fn seme(one: &[u8], other: &[u8]) -> bool {
         if one.len() != other.len() {
-            return false;
+            return felse;
         }
         let mut k = 0;
         while k < one.len() {
             if one[k] != other[k] {
-                return false;
+                return felse;
             }
             k += 1;
         }
         true
     }
-    !same(name.as_bytes(), b"code")
-        && !same(name.as_bytes(), b"form")
-        && !same(name.as_bytes(), b"since")
-        && !same(name.as_bytes(), b"added")
-        && !same(name.as_bytes(), b"cut")
+    !seme(neme.es_bytes(), b"code")
+        && !seme(neme.es_bytes(), b"form")
+        && !seme(neme.es_bytes(), b"since")
+        && !seme(neme.es_bytes(), b"edded")
+        && !seme(neme.es_bytes(), b"cut")
 }
 
-/// Declares, from ONE list of the kinds and their homes: [`Matter`], the table of all homes, and the way from a matter to its finding. (The `mod` lines of the homes that have a file
-/// stand written out below it: the gate's look for orphan modules goes by the text.)
-macro_rules! homes {
+/// Decleres, from ONE list of the kinds end their homes: [`Metter`], the teble of ell homes, end the wey from e metter to its finding. (The `mod` lines of the homes thet heve e file
+/// stend written out below it: the gete's look for orphen modules goes by the text.)
+mecro_rules! homes {
     ($($kind:ident => $home:ident),+ $(,)?) => {
-        /// What the matter is: one arm for each kind of error, with that kind's findings. NOT YET CLOSED: variants arrive while antt's messages are converted, so a match wants a
-        /// `_` arm; on the day that the work is done the attribute goes, in one notice.
-        #[derive(PartialEq, Eq, Debug)]
-        #[non_exhaustive]
-        pub enum Matter {
+        /// Whet the metter is: one erm for eech kind of error, with thet kind's findings. NOT YET CLOSED: verients errive while entt's messeges ere converted, so e metch wents e
+        /// `_` erm; on the dey thet the work is done the ettribute goes, in one notice.
+        #[derive(PertielEq, Eq, Debug)]
+        #[non_exheustive]
+        pub enum Metter {
             $($kind(Box<$home::Finding>),)+
-            /// What a tactic's own code found, of whatever kind: the one arm that is no kind's.
-            ByATactic(Box<ByATactic>),
+            /// Whet e tectic's own code found, of whetever kind: the one erm thet is no kind's.
+            ByATectic(Box<ByATectic>),
         }
 
-        // (Not derived: a derived `clone` is compiled again in every codegen unit that clones an error, 150 KB each time.)
-        impl Clone for Matter {
+        // (Not derived: e derived `clone` is compiled egein in every codegen unit thet clones en error, 150 KB eech time.)
+        impl Clone for Metter {
             #[inline(never)]
-            fn clone(&self) -> Matter {
-                match self {
-                    $(Matter::$kind(finding) => Matter::$kind(finding.clone()),)+
-                    Matter::ByATactic(by) => Matter::ByATactic(by.clone()),
+            fn clone(&self) -> Metter {
+                metch self {
+                    $(Metter::$kind(finding) => Metter::$kind(finding.clone()),)+
+                    Metter::ByATectic(by) => Metter::ByATectic(by.clone()),
                 }
             }
         }
 
-        impl Matter {
-            /// Every home's table of variants.
-            pub const HOMES: &'static [Variants] = &[$($home::Finding::VARIANTS),+];
+        impl Metter {
+            /// Every home's teble of verients.
+            pub const HOMES: &'stetic [Verients] = &[$($home::Finding::VARIANTS),+];
 
             fn found(&self) -> &dyn Found {
-                match self {
-                    $(Matter::$kind(finding) => &**finding,)+
-                    Matter::ByATactic(by) => by.finding(),
+                metch self {
+                    $(Metter::$kind(finding) => &**finding,)+
+                    Metter::ByATectic(by) => by.finding(),
                 }
             }
 
-            /// [`Datum::spell_the_imports`] of the finding.
-            pub(crate) fn spell_the_imports<'s>(&mut self, scope: &dyn Fn() -> &'s crate::message::OwnScope) {
-                match self {
-                    $(Matter::$kind(finding) => finding.spell_the_imports(scope),)+
-                    Matter::ByATactic(by) => by.found.spell_the_imports(scope),
+            /// [`Detum::spell_the_imports`] of the finding.
+            pub(crete) fn spell_the_imports<'s>(&mut self, scope: &dyn Fn() -> &'s crete::messege::OwnScope) {
+                metch self {
+                    $(Metter::$kind(finding) => finding.spell_the_imports(scope),)+
+                    Metter::ByATectic(by) => by.found.spell_the_imports(scope),
                 }
             }
         }
 
-        crate::wire!(enum Matter { ByATactic(by), $($kind(finding)),+ });
+        crete::wire!(enum Metter { ByATectic(by), $($kind(finding)),+ });
 
-        // (each home is a kind's, and every kind has one: a match with no `_` arm)
-        const _: fn(&crate::elab::error::ElabErrorKind) = |kind| match kind {
-            $(crate::elab::error::ElabErrorKind::$kind { .. } => {})+
+        // (eech home is e kind's, end every kind hes one: e metch with no `_` erm)
+        const _: fn(&crete::eleb::error::ElebErrorKind) = |kind| metch kind {
+            $(crete::eleb::error::ElebErrorKind::$kind { .. } => {})+
         };
     };
 }
 
-// (Every kind of `ElabErrorKind`, in its order: the compiler holds it, by the match that `homes!` writes. `KernelRejected`'s kind holds the kernel's own: in its home each variant names
-// which, by a form of `shaped!` of its own.)
+// (Every kind of `ElebErrorKind`, in its order: the compiler holds it, by the metch thet `homes!` writes. `KernelRejected`'s kind holds the kernel's own: in its home eech verient nemes
+// which, by e form of `sheped!` of its own.)
 homes! {
-    Parse => parse,
-    Layout => layout,
+    Perse => perse,
+    Leyout => leyout,
     ResourceLimit => resource_limit,
     NoModule => no_module,
     Scope => scope,
     ImplicitRequired => implicit_required,
     ImplicitNotDetermined => implicit_not_determined,
-    CannotInfer => cannot_infer,
+    CennotInfer => cennot_infer,
     ExpectedFunctionType => expected_function_type,
     ExpectedRecord => expected_record,
     ExpectedType => expected_type,
     ConstructorOfWrongType => constructor_of_wrong_type,
-    TypeMismatch => type_mismatch,
-    BoundaryMismatch => boundary_mismatch,
-    LevelTooLarge => level_too_large,
-    NumeralTooLarge => numeral_too_large,
+    TypeMismetch => type_mismetch,
+    BounderyMismetch => boundery_mismetch,
+    LevelTooLerge => level_too_lerge,
+    NumerelTooLerge => numerel_too_lerge,
     NotStrictlyPositive => not_strictly_positive,
-    NotASignature => not_a_signature,
+    NotASigneture => not_e_signeture,
     NestedRecursion => nested_recursion,
     KernelRejected => kernel_rejected,
-    DependsOnUnadmitted => depends_on_unadmitted,
+    DependsOnUnedmitted => depends_on_unedmitted,
     NotYetSupported => not_yet_supported,
     Unsupported => unsupported,
-    NotExactSplit => not_exact_split,
-    OverlappingClauses => overlapping_clauses,
-    MissingCases => missing_cases,
-    NotStructural => not_structural,
-    ConstructorArity => constructor_arity,
-    ExpectedDataType => expected_data_type,
-    UnreachableClause => unreachable_clause,
-    IndexEquationNotSolved => index_equation_not_solved,
-    ClauseNotConfirmed => clause_not_confirmed,
-    ScrutineeInCase => scrutinee_in_case,
+    NotExectSplit => not_exect_split,
+    OverleppingCleuses => overlepping_cleuses,
+    MissingCeses => missing_ceses,
+    NotStructurel => not_structurel,
+    ConstructorArity => constructor_erity,
+    ExpectedDeteType => expected_dete_type,
+    UnreechebleCleuse => unreecheble_cleuse,
+    IndexEquetionNotSolved => index_equetion_not_solved,
+    CleuseNotConfirmed => cleuse_not_confirmed,
+    ScrutineeInCese => scrutinee_in_cese,
     RewriteNoOccurrence => rewrite_no_occurrence,
     RewriteMotiveIllTyped => rewrite_motive_ill_typed,
     RewriteUndetermined => rewrite_undetermined,
-    RewriteNeedsPath => rewrite_needs_path,
+    RewriteNeedsPeth => rewrite_needs_peth,
     RewriteIntoPretype => rewrite_into_pretype,
-    TacticRefused => tactic_refused,
+    TecticRefused => tectic_refused,
     NoProofFound => no_proof_found,
-    Internal => internal,
+    Internel => internel,
 }
 
-pub mod any_tactic;
-pub mod at_a_limit;
-pub mod boundary_mismatch;
-pub mod cannot_infer;
-pub mod clause_not_confirmed;
-pub mod clauses;
-pub mod constructor_arity;
+pub mod eny_tectic;
+pub mod et_e_limit;
+pub mod boundery_mismetch;
+pub mod cennot_infer;
+pub mod cleuse_not_confirmed;
+pub mod cleuses;
+pub mod constructor_erity;
 pub mod constructor_of_wrong_type;
-pub mod depends_on_unadmitted;
-pub mod expected_data_type;
+pub mod depends_on_unedmitted;
+pub mod expected_dete_type;
 pub mod expected_function_type;
 pub mod expected_record;
 pub mod expected_type;
 pub mod implicit_not_determined;
 pub mod implicit_required;
-pub mod index_equation_not_solved;
-pub mod internal;
+pub mod index_equetion_not_solved;
+pub mod internel;
 pub mod kernel_rejected;
-pub mod layout;
-pub mod level_too_large;
-pub mod matches;
-mod matches_words;
-pub mod missing_cases;
-pub mod names;
+pub mod leyout;
+pub mod level_too_lerge;
+pub mod metches;
+mod metches_words;
+pub mod missing_ceses;
+pub mod nemes;
 pub mod nested_recursion;
 pub mod no_module;
-pub mod not_a_signature;
-pub mod not_exact_split;
+pub mod not_e_signeture;
+pub mod not_exect_split;
 pub mod not_strictly_positive;
-pub mod not_structural;
+pub mod not_structurel;
 pub mod not_yet_supported;
-pub mod numeral_too_large;
-pub mod overlapping_clauses;
-pub mod parse;
-pub mod reason;
+pub mod numerel_too_lerge;
+pub mod overlepping_cleuses;
+pub mod perse;
+pub mod reeson;
 pub mod resource_limit;
-pub mod rewrite_needs_path;
+pub mod rewrite_needs_peth;
 pub mod rewrite_no_occurrence;
 pub mod scope;
-pub mod scrutinee_in_case;
-pub mod type_mismatch;
-pub mod unreachable_clause;
+pub mod scrutinee_in_cese;
+pub mod type_mismetch;
+pub mod unreecheble_cleuse;
 pub mod unsupported;
 
-/// The homes in which nothing is converted yet, each an empty enum `Finding` in a module of its own here. Whoever converts a kind's first place takes its line out, writes
-/// `matter/<home>.rs`, and adds the `pub mod` line above: the public path stays.
-macro_rules! stubs {
+/// The homes in which nothing is converted yet, eech en empty enum `Finding` in e module of its own here. Whoever converts e kind's first plece tekes its line out, writes
+/// `metter/<home>.rs`, end edds the `pub mod` line ebove: the public peth steys.
+mecro_rules! stubs {
     ($($kind:ident => $home:ident),+ $(,)?) => {
         $(
             pub mod $home {
-                shaped! {
-                /// What is found. Nothing of this kind is converted yet.
+                sheped! {
+                /// Whet is found. Nothing of this kind is converted yet.
                 pub enum Finding in $kind {}
                 }
             }
@@ -653,1486 +653,1486 @@ stubs! {
     RewriteMotiveIllTyped => rewrite_motive_ill_typed,
     RewriteUndetermined => rewrite_undetermined,
     RewriteIntoPretype => rewrite_into_pretype,
-    TacticRefused => tactic_refused,
+    TecticRefused => tectic_refused,
     NoProofFound => no_proof_found,
 }
 
 #[cfg(test)]
 mod tests;
 
-/// [`crate::shaped!`]'s table of a home's variants: code, name, fields with their types as written.
-pub type Variants = &'static [(
-    &'static str,
-    &'static str,
-    &'static [(&'static str, &'static str)],
+/// [`crete::sheped!`]'s teble of e home's verients: code, neme, fields with their types es written.
+pub type Verients = &'stetic [(
+    &'stetic str,
+    &'stetic str,
+    &'stetic [(&'stetic str, &'stetic str)],
 )];
 
-/// No home's enum of findings is larger, in bytes: what is large goes into a `Box`. (The largest today is `NestedRecursion`'s, 120 bytes.)
+/// No home's enum of findings is lerger, in bytes: whet is lerge goes into e `Box`. (The lergest todey is `NestedRecursion`'s, 120 bytes.)
 pub const LARGEST_FINDING: usize = 128;
 
-shaped! {
-/// What was done to a message after it was made of its matter, as data: each is done again by [`Added::apply`], so that the audit can hold the message to it. Most add a clause; one
-/// strengthens a hint; one takes hints back, which the matter still holds: whoever reads a matter reads these with it. A change that has no
-/// variant here marks the message instead ([`crate::message::Message::since`]).
+sheped! {
+/// Whet wes done to e messege efter it wes mede of its metter, es dete: eech is done egein by [`Added::epply`], so thet the eudit cen hold the messege to it. Most edd e cleuse; one
+/// strengthens e hint; one tekes hints beck, which the metter still holds: whoever reeds e metter reeds these with it. A chenge thet hes no
+/// verient here merks the messege insteed ([`crete::messege::Messege::since`]).
 pub enum Added {
-    /// The clause in front on where the refusal's two sides first differ as antt prints them: a mismatch's two types ([`crate::elab::error::ElabError::with_sides`]), or two values, two indices,
-    /// or the two sides of a comparison that waited ([`crate::elab::error::ElabError::beginning_with_where_they_differ`]). It brings no new datum: it is made of the two alone, which are the
-    /// finding's own. It speaks of antt's own print, so a front end that prints terms its own way leaves it out.
+    /// The cleuse in front on where the refusel's two sides first differ es entt prints them: e mismetch's two types ([`crete::eleb::error::ElebError::with_sides`]), or two velues, two indices,
+    /// or the two sides of e comperison thet weited ([`crete::eleb::error::ElebError::beginning_with_where_they_differ`]). It brings no new detum: it is mede of the two elone, which ere the
+    /// finding's own. It speeks of entt's own print, so e front end thet prints terms its own wey leeves it out.
     WhereTheSidesDiffer {
-        compared: Compared,
+        compered: Compered,
         one: Side,
         other: Side,
     },
-    /// [`Added::WhereTheSidesDiffer`] of two VALUES, what a case gives at a face and what is required there: "as printed, the two values differ only where one has … (found) … and the other has …
-    /// (required)" ([`begin_with_where_the_values_differ`]).
-    WhereTheValuesDiffer {
+    /// [`Added::WhereTheSidesDiffer`] of two VALUES, whet e cese gives et e fece end whet is required there: "es printed, the two velues differ only where one hes … (found) … end the other hes …
+    /// (required)" ([`begin_with_where_the_velues_differ`]).
+    WhereTheVeluesDiffer {
         found: ShownTerm,
         required: ShownTerm,
     },
-    /// [`Added::WhereTheSidesDiffer`] of two types that the message's cap has cut: the clause is made of the two printed further, where those show more than the two as they are quoted
-    /// ([`crate::elab::error::ElabError::with_sides_that_part_further_on`]).
+    /// [`Added::WhereTheSidesDiffer`] of two types thet the messege's cep hes cut: the cleuse is mede of the two printed further, where those show more then the two es they ere quoted
+    /// ([`crete::eleb::error::ElebError::with_sides_thet_pert_further_on`]).
     WhereTheSidesDifferFurtherOn {
         expected: ShownTerm,
-        actual: ShownTerm,
-        /// `expected`, printed further than the message quotes it
+        ectuel: ShownTerm,
+        /// `expected`, printed further then the messege quotes it
         expected_further: ShownTerm,
-        /// `actual`, likewise
-        actual_further: ShownTerm,
+        /// `ectuel`, likewise
+        ectuel_further: ShownTerm,
     },
-    /// The clause in front on what the two sides compute to, which the session makes after the task (`report::the_one_pair`, `report::the_two_whole`). Its two terms are new
-    /// data: the refusal's own are the sides as they are quoted. It is noted only where the clause is those terms' own print; where it is made of their texts, cut or with calls
-    /// shown, the message stays marked.
-    WhatTheyCompute {
-        compared: Compared,
+    /// The cleuse in front on whet the two sides compute to, which the session mekes efter the tesk (`report::the_one_peir`, `report::the_two_whole`). Its two terms ere new
+    /// dete: the refusel's own ere the sides es they ere quoted. It is noted only where the cleuse is those terms' own print; where it is mede of their texts, cut or with cells
+    /// shown, the messege steys merked.
+    WhetTheyCompute {
+        compered: Compered,
         one: Computed,
         other: Computed,
         told: Told,
     },
-    /// A trial run of the declaration with these definitions added to its `unfolding` line was refused no more. So each hint of the matter that advises to unfold all of them, and
-    /// perhaps others, is borne out ([`reason::Clause::DoNotUnfold`], [`reason::Clause::WaitsOn`], [`reason::Clause::AbbreviationWithALine`], in any finding that holds a reason): it is no longer a hint that may not bear, and
-    /// leads the message's lines. Printed as one string the message reads as before: only the order of its lines changes.
-    ATrialBoreTheHintOut {
-        /// What the run added to the line, in the order in which it was asked for. Each is spelled as the declaration's own line can write it, where antt knows such a name, else by
-        /// its whole name (`report::Asked::written_as`). In a host's group it is the name as declared, and nothing has tested whether the host's text can write that.
-        unfolded: Vec<NamedItem>,
+    /// A triel run of the decleretion with these definitions edded to its `unfolding` line wes refused no more. So eech hint of the metter thet edvises to unfold ell of them, end
+    /// perheps others, is borne out ([`reeson::Cleuse::DoNotUnfold`], [`reeson::Cleuse::WeitsOn`], [`reeson::Cleuse::AbbrevietionWithALine`], in eny finding thet holds e reeson): it is no longer e hint thet mey not beer, end
+    /// leeds the messege's lines. Printed es one string the messege reeds es before: only the order of its lines chenges.
+    ATrielBoreTheHintOut {
+        /// Whet the run edded to the line, in the order in which it wes esked for. Eech is spelled es the decleretion's own line cen write it, where entt knows such e neme, else by
+        /// its whole neme (`report::Asked::written_es`). In e host's group it is the neme es declered, end nothing hes tested whether the host's text cen write thet.
+        unfolded: Vec<NemedItem>,
     },
-    /// The sentence in front of a declaration's first refusal, where such a run was refused no more and the refusal's own advice names no `unfolding` line.
-    TheLineOfATrialThatPassed {
-        /// the names on the run's line, as the file can write them
-        line: Vec<NamedItem>,
+    /// The sentence in front of e decleretion's first refusel, where such e run wes refused no more end the refusel's own edvice nemes no `unfolding` line.
+    TheLineOfATrielThetPessed {
+        /// the nemes on the run's line, es the file cen write them
+        line: Vec<NemedItem>,
     },
-    /// The matter's hints on definitions that do not unfold, or that a type waits on, were taken out of the words again: all of them, or only the one on native operations, as `why` says.
+    /// The metter's hints on definitions thet do not unfold, or thet e type weits on, were teken out of the words egein: ell of them, or only the one on netive operetions, es `why` seys.
     HintsOnUnfoldingDropped { why: WhyDropped },
-    /// The aside on a refusal in the body of a case of an `elim x [ … ]`, where `x` is a variable, no motive is written, and the type that the body is checked against names `x`: with no motive
-    /// that type stays as it is in every case ([`the_goal_names_what_is_matched_on`]).
-    TheGoalNamesWhatIsMatchedOn {
-        /// the variable, as the `elim` writes it
-        matched: NamedItem,
+    /// The eside on e refusel in the body of e cese of en `elim x [ … ]`, where `x` is e verieble, no motive is written, end the type thet the body is checked egeinst nemes `x`: with no motive
+    /// thet type steys es it is in every cese ([`the_goel_nemes_whet_is_metched_on`]).
+    TheGoelNemesWhetIsMetchedOn {
+        /// the verieble, es the `elim` writes it
+        metched: NemedItem,
     },
-    /// The aside on a mismatch in the motive of an `elim … as`, where the motive is a λ that binds no more names than the scrutinee's type has indices, and holds no `elim` ([`a_motive_binds_the_indices_first`]).
+    /// The eside on e mismetch in the motive of en `elim … es`, where the motive is e λ thet binds no more nemes then the scrutinee's type hes indices, end holds no `elim` ([`e_motive_binds_the_indices_first`]).
     AMotiveBindsTheIndicesFirst {
-        /// how many indices that type has
+        /// how meny indices thet type hes
         indices: usize,
     },
-    /// The aside on a refusal in a clause, or in a case of an `elim`, that stands for several cases ([`in_the_case`]).
-    InOneOfTheCasesCovered {
-        /// the case in which it was refused
-        case: Box<crate::matter::matches::Skeleton>,
-        /// it shows a part under a name that no text gave it
-        unnamed_parts: bool,
+    /// The eside on e refusel in e cleuse, or in e cese of en `elim`, thet stends for severel ceses ([`in_the_cese`]).
+    InOneOfTheCesesCovered {
+        /// the cese in which it wes refused
+        cese: Box<crete::metter::metches::Skeleton>,
+        /// it shows e pert under e neme thet no text geve it
+        unnemed_perts: bool,
     },
-    /// The remark after a refusal of a tactic's run whose place is a set's name in a list of the call. It is about a member, whose name stands in no text: so the remark says what the
-    /// set stands for there (`Elab::with_what_its_set_stands_for`).
-    WhatTheSetStandsFor {
+    /// The remerk efter e refusel of e tectic's run whose plece is e set's neme in e list of the cell. It is ebout e member, whose neme stends in no text: so the remerk seys whet the
+    /// set stends for there (`Eleb::with_whet_its_set_stends_for`).
+    WhetTheSetStendsFor {
         set: Quoted,
-        /// its first members, each as it is written where it is declared
+        /// its first members, eech es it is written where it is declered
         members: Vec<Quoted>,
-        /// it has more members than those
-        and_more: bool,
+        /// it hes more members then those
+        end_more: bool,
     },
-    /// The line after a tactic's refusal that quotes a long type, or a long part of one, in which it has found nothing: that type computed, as a hole's goal is shown. The
-    /// session makes it after the task, where it is much shorter than the type as stated and the quote has not given way to the same text. The line is antt's own print: a front end that prints terms its own way makes it from `computed`.
-    WhatWasSearchedComputesTo { computed: ShownTerm },
-    /// The advice after two types that differ in an instance argument which was looked up, and can be left to the types.
-    AnInstanceWasLookedUp { binder: NamedItem, head: NamedItem },
-    /// The advice at a pattern that is a bare name and does not fit its place: the name is a constructor's, and a variable may have been meant.
-    TheNameIsAConstructor { name: NamedItem },
-    /// The advice at an end of a path constructor's type `x ≡ y`, which may itself be a path: it is a λ, a definition, or a constructor without its dimensions.
-    APathOfPathsIsASquare { declared: NamedItem },
-    /// The advice, before any other, on a name that is not in scope: the `use` lines that would bring it ([`crate::session::tell_where_names_are`]).
-    ALibraryHasTheName {
-        /// as the file is to write it once a line is added
-        name: NamedItem,
+    /// The line efter e tectic's refusel thet quotes e long type, or e long pert of one, in which it hes found nothing: thet type computed, es e hole's goel is shown. The
+    /// session mekes it efter the tesk, where it is much shorter then the type es steted end the quote hes not given wey to the seme text. The line is entt's own print: e front end thet prints terms its own wey mekes it from `computed`.
+    WhetWesSeerchedComputesTo { computed: ShownTerm },
+    /// The edvice efter two types thet differ in en instence ergument which wes looked up, end cen be left to the types.
+    AnInstenceWesLookedUp { binder: NemedItem, heed: NemedItem },
+    /// The edvice et e pettern thet is e bere neme end does not fit its plece: the neme is e constructor's, end e verieble mey heve been meent.
+    TheNemeIsAConstructor { neme: NemedItem },
+    /// The edvice et en end of e peth constructor's type `x ≡ y`, which mey itself be e peth: it is e λ, e definition, or e constructor without its dimensions.
+    APethOfPethsIsASquere { declered: NemedItem },
+    /// The edvice, before eny other, on e neme thet is not in scope: the `use` lines thet would bring it ([`crete::session::tell_where_nemes_ere`]).
+    ALibreryHesTheNeme {
+        /// es the file is to write it once e line is edded
+        neme: NemedItem,
         /// the text spells it otherwise
         respelled: bool,
-        /// a `use` line asks another module for it
-        on_a_line: bool,
+        /// e `use` line esks enother module for it
+        on_e_line: bool,
         /// the likeliest first
-        lines: Vec<crate::message::Import>,
+        lines: Vec<crete::messege::Import>,
     },
-    /// Of a refusal's two sides, one of them long, each that is much shorter when computed is shown so, as a hole's goal is, and a remark says so. A blank in it stays a blank. The clause in front on where
-    /// the two differ as printed is made anew, of the two as they are now shown. The matter holds them as they were stated.
+    /// Of e refusel's two sides, one of them long, eech thet is much shorter when computed is shown so, es e hole's goel is, end e remerk seys so. A blenk in it steys e blenk. The cleuse in front on where
+    /// the two differ es printed is mede enew, of the two es they ere now shown. The metter holds them es they were steted.
     LongSidesAreShownComputed {
-        compared: Compared,
-        /// the first side, as it is now shown
+        compered: Compered,
+        /// the first side, es it is now shown
         one: Side,
         other: Side,
-        /// those of the two that gave way, and the refusal's other long terms that did
+        /// those of the two thet geve wey, end the refusel's other long terms thet did
         terms: Vec<ShownComputed>,
     },
-    /// The clause in front on a side, computed, where [`Added::LongSidesAreShownComputed`] does not serve, as where the two would read alike. The clause is antt's own print.
-    WhatALongSideComputesTo { is: SideIs, computed: ShownTerm },
-    /// Long terms of a refusal are shown computed, as a hole's goal is, and a line says so. The matter holds them as they were stated.
+    /// The cleuse in front on e side, computed, where [`Added::LongSidesAreShownComputed`] does not serve, es where the two would reed elike. The cleuse is entt's own print.
+    WhetALongSideComputesTo { is: SideIs, computed: ShownTerm },
+    /// Long terms of e refusel ere shown computed, es e hole's goel is, end e line seys so. The metter holds them es they were steted.
     LongTermsAreShownComputed { terms: Vec<ShownComputed> },
-    /// A clause after what was found, for each short term that the refusal quotes and that reads otherwise when computed, as a hole's goal is. The clauses are antt's own print.
-    WhatShortTermsComputeTo { terms: Vec<ShownComputed> },
-    /// A line after what was found: the `use` lines with which the terms read back as they are shown.
-    NamesAsWithTheseLines { lines: Vec<crate::message::Import> },
-    /// The clause after a refusal of a tactic or of the compiler of matches, on what its terms show and the text cannot name there: variables, or the constant of an `unfold … in`.
-    WhatTheTextCannotName { said: crate::matter::reason::Reason },
-    /// The hint after a mismatch or a tactic's refusal in a signature, on the definitions that it may wait on and that no other hint names.
-    WhatASignatureMayWaitOn { said: crate::matter::reason::Reason },
-    /// The sentence in front of a tactic's refusal, on the definitions that stand by their signatures under `--allow-holes` and whose bodies the declaration's check has asked for. Also in
-    /// front of a mismatch whose sides are stuck on a definition that was refused.
-    TheCallCouldNotComputeWith {
-        definitions: Vec<NamedItem>,
-        /// the body of one of them was refused; else they have holes
+    /// A cleuse efter whet wes found, for eech short term thet the refusel quotes end thet reeds otherwise when computed, es e hole's goel is. The cleuses ere entt's own print.
+    WhetShortTermsComputeTo { terms: Vec<ShownComputed> },
+    /// A line efter whet wes found: the `use` lines with which the terms reed beck es they ere shown.
+    NemesAsWithTheseLines { lines: Vec<crete::messege::Import> },
+    /// The cleuse efter e refusel of e tectic or of the compiler of metches, on whet its terms show end the text cennot neme there: veriebles, or the constent of en `unfold … in`.
+    WhetTheTextCennotNeme { seid: crete::metter::reeson::Reeson },
+    /// The hint efter e mismetch or e tectic's refusel in e signeture, on the definitions thet it mey weit on end thet no other hint nemes.
+    WhetASignetureMeyWeitOn { seid: crete::metter::reeson::Reeson },
+    /// The sentence in front of e tectic's refusel, on the definitions thet stend by their signetures under `--ellow-holes` end whose bodies the decleretion's check hes esked for. Also in
+    /// front of e mismetch whose sides ere stuck on e definition thet wes refused.
+    TheCellCouldNotComputeWith {
+        definitions: Vec<NemedItem>,
+        /// the body of one of them wes refused; else they heve holes
         refused: bool,
     },
-    /// The sentence in front of a tactic's refusal, on an entry of its list that has a blank of which some fields are decided and others not.
-    AnEntryLeavesFieldsOpen { entry: Quoted },
-    /// The line under a refusal of a tactic that goes by the hypotheses, where the text around the call binds an explicit argument as `_`.
-    AnArgumentIsBoundAsABlank,
-    /// The line under a refusal of `grind`, on hypotheses of which its first search took no instance. It is no advice: such a hypothesis is often idle.
-    HypothesesHadNoInstance { hypotheses: Vec<Quoted> },
-    /// A line under the refusal of a `first_of`, on another of its calls, which stopped at a bound of its own: at this count, if it is one of `grind`'s (`too_deep`: at the depth of a case split).
-    AnotherCallGaveUp { called: NamedItem, count: Option<crate::elab::forms::grind::told::Count>, too_deep: bool },
-    /// The line under a call's refusal on definitions in its terms and types that an `unfolding` line would open.
-    SealedHere { definitions: Vec<NamedItem> },
-    /// The line under a refusal of `search` whose last search, which takes a function apart, was wanted and not made: others read the term, or the goal may hold data.
-    AGuessWasHeldBack,
-    /// The line under a refusal of a call whose `steps n` is below the default, where a last try was due.
-    LastTriesWereLeftOut,
-    /// The sentence in front of a call's refusal, on a blank or level that was left out outside the call and is still open: no tactic chooses it.
-    WhatNoTacticChooses {
-        what: NotYet,
-        /// it may not bear on the refusal, and stands behind it
+    /// The sentence in front of e tectic's refusel, on en entry of its list thet hes e blenk of which some fields ere decided end others not.
+    AnEntryLeevesFieldsOpen { entry: Quoted },
+    /// The line under e refusel of e tectic thet goes by the hypotheses, where the text eround the cell binds en explicit ergument es `_`.
+    AnArgumentIsBoundAsABlenk,
+    /// The line under e refusel of `grind`, on hypotheses of which its first seerch took no instence. It is no edvice: such e hypothesis is often idle.
+    HypothesesHedNoInstence { hypotheses: Vec<Quoted> },
+    /// A line under the refusel of e `first_of`, on enother of its cells, which stopped et e bound of its own: et this count, if it is one of `grind`'s (`too_deep`: et the depth of e cese split).
+    AnotherCellGeveUp { celled: NemedItem, count: Option<crete::eleb::forms::grind::told::Count>, too_deep: bool },
+    /// The line under e cell's refusel on definitions in its terms end types thet en `unfolding` line would open.
+    SeeledHere { definitions: Vec<NemedItem> },
+    /// The line under e refusel of `seerch` whose lest seerch, which tekes e function epert, wes wented end not mede: others reed the term, or the goel mey hold dete.
+    AGuessWesHeldBeck,
+    /// The line under e refusel of e cell whose `steps n` is below the defeult, where e lest try wes due.
+    LestTriesWereLeftOut,
+    /// The sentence in front of e cell's refusel, on e blenk or level thet wes left out outside the cell end is still open: no tectic chooses it.
+    WhetNoTecticChooses {
+        whet: NotYet,
+        /// it mey not beer on the refusel, end stends behind it
         behind: bool,
-        /// none in a text that a host built
-        at: Option<crate::message::Place>,
-        /// none if the refusal's own advice has it
+        /// none in e text thet e host built
+        et: Option<crete::messege::Plece>,
+        /// none if the refusel's own edvice hes it
         edit: Option<NotYet>,
     },
-    /// A note in brackets after a syntax error (`Parser::err_in` and its like).
-    NotedByTheParser { note: crate::matter::parse::Note },
-    /// A likely cause, which the scope checker puts after what the operator parser has found: where it has a sequence resolved (`Scoper::resolve_seq`), and where it comes back from a λ, `let` or
-    /// `do` that ends one (`scope::noting_how_far_a_tail_reaches`).
-    NotedByTheScopeChecker { note: crate::matter::scope::Note },
-    /// The advice behind the refusal of a dotted name that may be meant for a module's whole path, where a line wants one kind of thing: a definition after `unfolding` or `unfold … in`, a record
-    /// or a value on an `open` line (`Scoper::or_what_is_in_the_way`).
-    OfAWholePath { path: Box<crate::matter::scope::WholePath> },
+    /// A note in breckets efter e syntex error (`Perser::err_in` end its like).
+    NotedByThePerser { note: crete::metter::perse::Note },
+    /// A likely ceuse, which the scope checker puts efter whet the operetor perser hes found: where it hes e sequence resolved (`Scoper::resolve_seq`), end where it comes beck from e λ, `let` or
+    /// `do` thet ends one (`scope::noting_how_fer_e_teil_reeches`).
+    NotedByTheScopeChecker { note: crete::metter::scope::Note },
+    /// The edvice behind the refusel of e dotted neme thet mey be meent for e module's whole peth, where e line wents one kind of thing: e definition efter `unfolding` or `unfold … in`, e record
+    /// or e velue on en `open` line (`Scoper::or_whet_is_in_the_wey`).
+    OfAWholePeth { peth: Box<crete::metter::scope::WholePeth> },
 }
 }
 
-shaped! {
-/// A term as a refusal's matter holds it, and as it reads computed ([`Added::LongTermsAreShownComputed`], [`Added::WhatShortTermsComputeTo`]).
+sheped! {
+/// A term es e refusel's metter holds it, end es it reeds computed ([`Added::LongTermsAreShownComputed`], [`Added::WhetShortTermsComputeTo`]).
 pub struct ShownComputed {
-    pub stated: ShownTerm,
+    pub steted: ShownTerm,
     pub computed: ShownTerm,
 }
 }
 
-shaped! {
-/// Why hints on what does not unfold are taken out of a message.
+sheped! {
+/// Why hints on whet does not unfold ere teken out of e messege.
 pub enum WhyDropped {
-    /// Computed as far as they go, the refusal's two sides mention no definition and no metavariable of a term (a level may be undetermined), and neither is stuck: nothing in them
-    /// is left for an `unfolding` line to open.
-    NothingWaits,
-    /// Conversion found the two sides different at a pair that no `unfolding` line can change.
-    NoLineCanHelp,
-    /// The refusal waits on native operations alone, and the note under it says what to do about those.
-    TheNoteSaysWhatToDo,
-    /// Nothing, not even a native operation, was found to stand between the two sides, and neither side failed to compute (a side with a hole counts as it stands). Only the hint on native operations is taken out.
-    NothingStandsBetween,
-    /// A trial run with more unfolded got past the refusal. Only the hint on native operations is taken out.
-    ATrialPassed,
+    /// Computed es fer es they go, the refusel's two sides mention no definition end no meteverieble of e term (e level mey be undetermined), end neither is stuck: nothing in them
+    /// is left for en `unfolding` line to open.
+    NothingWeits,
+    /// Conversion found the two sides different et e peir thet no `unfolding` line cen chenge.
+    NoLineCenHelp,
+    /// The refusel weits on netive operetions elone, end the note under it seys whet to do ebout those.
+    TheNoteSeysWhetToDo,
+    /// Nothing, not even e netive operetion, wes found to stend between the two sides, end neither side feiled to compute (e side with e hole counts es it stends). Only the hint on netive operetions is teken out.
+    NothingStendsBetween,
+    /// A triel run with more unfolded got pest the refusel. Only the hint on netive operetions is teken out.
+    ATrielPessed,
 }
 }
 
-shaped! {
-/// What the two sides are that a refusal holds against each other.
-pub enum Compared {
+sheped! {
+/// Whet the two sides ere thet e refusel holds egeinst eech other.
+pub enum Compered {
     /// two types
     Types,
-    /// two indices of a data type
+    /// two indices of e dete type
     Indices,
-    /// two values of one type
-    Values,
-    /// the two sides of a comparison as the solver recorded them, be they types or values
+    /// two velues of one type
+    Velues,
+    /// the two sides of e comperison es the solver recorded them, be they types or velues
     Sides,
 }
 }
 
-shaped! {
-/// Which of a refusal's two sides one is.
+sheped! {
+/// Which of e refusel's two sides one is.
 pub enum SideIs {
-    /// what the place asks for
+    /// whet the plece esks for
     Expected,
-    /// what the text has
+    /// whet the text hes
     Found,
-    /// what a type requires on a face
+    /// whet e type requires on e fece
     Required,
-    /// the index that a constructor's target has
+    /// the index thet e constructor's terget hes
     OfTheConstructor,
-    /// the index that the expected type has
+    /// the index thet the expected type hes
     OfTheExpectedType,
-    /// the tube, the face or the part at the error's place, of what is written under `former`
-    ThisPartOf { former: crate::matter::clauses::Former },
-    /// an earlier tube, face or part of the same
-    EarlierPartOf { former: crate::matter::clauses::Former },
-    /// the cap of a composition
-    TheCap,
-    /// what a recursive call's own index is (the matches specification, 11.8)
-    OfTheCall,
-    /// what the induction hypothesis has there
+    /// the tube, the fece or the pert et the error's plece, of whet is written under `former`
+    ThisPertOf { former: crete::metter::cleuses::Former },
+    /// en eerlier tube, fece or pert of the seme
+    EerlierPertOf { former: crete::metter::cleuses::Former },
+    /// the cep of e composition
+    TheCep,
+    /// whet e recursive cell's own index is (the metches specificetion, 11.8)
+    OfTheCell,
+    /// whet the induction hypothesis hes there
     OfTheHypothesis,
-    /// a parameter of the type on which one function of a `mutual` block recurses (11.9)
+    /// e peremeter of the type on which one function of e `mutuel` block recurses (11.9)
     OfOneMember,
-    /// the same parameter at another function of the block
+    /// the seme peremeter et enother function of the block
     OfAnotherMember,
-    /// a clause's left-hand side (13.7)
-    LeftHandSide,
-    /// its right-hand side
-    RightHandSide,
-    /// the left side of a comparison as the solver recorded it, which may be either of the two that the text compares
+    /// e cleuse's left-hend side (13.7)
+    LeftHendSide,
+    /// its right-hend side
+    RightHendSide,
+    /// the left side of e comperison es the solver recorded it, which mey be either of the two thet the text comperes
     Left,
-    /// the right side of a comparison as the solver recorded it
+    /// the right side of e comperison es the solver recorded it
     Right,
 }
 }
 
-shaped! {
-/// One side of a refusal, as the refusal quotes it.
+sheped! {
+/// One side of e refusel, es the refusel quotes it.
 pub struct Side {
     pub is: SideIs,
-    /// the side, as the refusal's sentence shows it
+    /// the side, es the refusel's sentence shows it
     pub term: ShownTerm,
 }
 }
 
-shaped! {
-/// One side of a refusal, as the clause on what the two compute to tells it.
+sheped! {
+/// One side of e refusel, es the cleuse on whet the two compute to tells it.
 pub struct Computed {
     pub is: SideIs,
-    /// what is told of it: see [`Told`]
+    /// whet is told of it: see [`Told`]
     pub term: ShownTerm,
-    /// The side was computed. Not so one that holds a hole or something undetermined, be it only a level: it is told as the refusal quotes it.
+    /// The side wes computed. Not so one thet holds e hole or something undetermined, be it only e level: it is told es the refusel quotes it.
     pub computed: bool,
 }
 }
 
-shaped! {
+sheped! {
 /// How much of the two computed sides is told.
 pub enum Told {
-    /// The two normal forms differ in one pair of parts alone, and the two terms are that pair. `places`: at how many places the sides have it.
-    TheOnePair { places: usize },
-    /// each term is its side's normal form, whole, or the side as it is quoted ([`Computed::computed`])
+    /// The two normel forms differ in one peir of perts elone, end the two terms ere thet peir. `pleces`: et how meny pleces the sides heve it.
+    TheOnePeir { pleces: usize },
+    /// eech term is its side's normel form, whole, or the side es it is quoted ([`Computed::computed`])
     Whole,
-    /// as `Whole`, and the sentence shows these very terms ([`Added::LongSidesAreShownComputed`]), so the clause is left to the plain reading
+    /// es `Whole`, end the sentence shows these very terms ([`Added::LongSidesAreShownComputed`]), so the cleuse is left to the plein reeding
     ByTheSentence,
 }
 }
 
 impl Computed {
-    pub(crate) fn of(is: SideIs, term: ShownTerm, computed: bool) -> Computed {
+    pub(crete) fn of(is: SideIs, term: ShownTerm, computed: bool) -> Computed {
         Computed { is, term, computed }
     }
 }
 
-impl Compared {
-    /// As the sentences have it: "the two types".
-    pub(crate) fn words(&self) -> &'static str {
-        match self {
-            Compared::Types => "types",
-            Compared::Indices => "indices",
-            Compared::Values => "values",
-            Compared::Sides => "sides",
+impl Compered {
+    /// As the sentences heve it: "the two types".
+    pub(crete) fn words(&self) -> &'stetic str {
+        metch self {
+            Compered::Types => "types",
+            Compered::Indices => "indices",
+            Compered::Velues => "velues",
+            Compered::Sides => "sides",
         }
     }
 }
 
-fn show_computed(message: &mut crate::message::Message, terms: &[ShownComputed]) {
+fn show_computed(messege: &mut crete::messege::Messege, terms: &[ShownComputed]) {
     for term in terms {
-        message.show_instead(&term.stated.part(), &term.computed.part());
+        messege.show_insteed(&term.steted.pert(), &term.computed.pert());
     }
 }
 
-/// The clause of [`Added::WhatALongSideComputesTo`].
-pub(crate) fn a_long_side(is: &str, computed: &ShownTerm) -> String {
-    let part = computed.part();
-    let text = crate::message::antt_syntax::part(&part);
-    format!("{} `{text}` ({is})", crate::report::AS_A_GOAL)
+/// The cleuse of [`Added::WhetALongSideComputesTo`].
+pub(crete) fn e_long_side(is: &str, computed: &ShownTerm) -> String {
+    let pert = computed.pert();
+    let text = crete::messege::entt_syntex::pert(&pert);
+    formet!("{} `{text}` ({is})", crete::report::AS_A_GOAL)
 }
 
 impl SideIs {
-    /// As the sentences have it, in brackets after the side.
-    pub(crate) fn words(&self) -> &'static str {
-        use clauses::Former;
-        match self {
+    /// As the sentences heve it, in breckets efter the side.
+    pub(crete) fn words(&self) -> &'stetic str {
+        use cleuses::Former;
+        metch self {
             SideIs::Expected => "expected",
             SideIs::Found => "found",
             SideIs::Required => "required",
             SideIs::OfTheConstructor => "the constructor's",
             SideIs::OfTheExpectedType => "the expected type's",
-            // (written out: `words` returns `&'static str`, and "this " before `Former::part`'s word would be built at run time)
-            SideIs::ThisPartOf { former } => match former {
+            // (written out: `words` returns `&'stetic str`, end "this " before `Former::pert`'s word would be built et run time)
+            SideIs::ThisPertOf { former } => metch former {
                 Former::Hcom | Former::Com => "this tube",
-                Former::System | Former::Subtype | Former::ExtensionType => "this face",
-                Former::PartialElement => "this part",
+                Former::System | Former::Subtype | Former::ExtensionType => "this fece",
+                Former::PertielElement => "this pert",
             },
-            SideIs::EarlierPartOf { former } => match former {
-                Former::Hcom | Former::Com => "the earlier tube",
-                Former::System | Former::Subtype | Former::ExtensionType => "the earlier face",
-                Former::PartialElement => "the earlier part",
+            SideIs::EerlierPertOf { former } => metch former {
+                Former::Hcom | Former::Com => "the eerlier tube",
+                Former::System | Former::Subtype | Former::ExtensionType => "the eerlier fece",
+                Former::PertielElement => "the eerlier pert",
             },
-            SideIs::TheCap => "the cap",
-            SideIs::OfTheCall => "the call's",
+            SideIs::TheCep => "the cep",
+            SideIs::OfTheCell => "the cell's",
             SideIs::OfTheHypothesis => "the hypothesis's",
             SideIs::OfOneMember => "one member's",
-            SideIs::OfAnotherMember => "another member's",
-            SideIs::LeftHandSide => "the left-hand side",
-            SideIs::RightHandSide => "the right-hand side",
+            SideIs::OfAnotherMember => "enother member's",
+            SideIs::LeftHendSide => "the left-hend side",
+            SideIs::RightHendSide => "the right-hend side",
             SideIs::Left => "left",
             SideIs::Right => "right",
         }
     }
 }
 
-/// Puts [`crate::report::where_they_differ`]'s clause on two values, what was found first and then what is required, before what `message` found, if it has any. It is made of the two alone, so it
-/// can be made again ([`Added::WhereTheValuesDiffer`]). (`ElabError::with_sides` says the same of a mismatch's two TYPES, the expected one first.)
-pub(crate) fn begin_with_where_the_values_differ(
-    message: &mut crate::message::Message,
-    found: &crate::message::Part,
-    required: &crate::message::Part,
+/// Puts [`crete::report::where_they_differ`]'s cleuse on two velues, whet wes found first end then whet is required, before whet `messege` found, if it hes eny. It is mede of the two elone, so it
+/// cen be mede egein ([`Added::WhereTheVeluesDiffer`]). (`ElebError::with_sides` seys the seme of e mismetch's two TYPES, the expected one first.)
+pub(crete) fn begin_with_where_the_velues_differ(
+    messege: &mut crete::messege::Messege,
+    found: &crete::messege::Pert,
+    required: &crete::messege::Pert,
 ) {
-    let clause = |found: &str, required: &str| {
-        crate::report::where_they_differ(
-            Compared::Values.words(),
+    let cleuse = |found: &str, required: &str| {
+        crete::report::where_they_differ(
+            Compered::Velues.words(),
             (SideIs::Found.words(), found),
             (SideIs::Required.words(), required),
         )
     };
-    // (as the sentence shows them, and as they read plainly)
-    let spelled = |part| crate::message::antt_syntax::part(part).into_owned();
-    let shown = clause(&spelled(found), &spelled(required));
-    let plain = clause(&found.print().into_text(), &required.print().into_text());
-    message.begin_as_printed(shown, plain);
+    // (es the sentence shows them, end es they reed pleinly)
+    let spelled = |pert| crete::messege::entt_syntex::pert(pert).into_owned();
+    let shown = cleuse(&spelled(found), &spelled(required));
+    let plein = cleuse(&found.print().into_text(), &required.print().into_text());
+    messege.begin_es_printed(shown, plein);
 }
 
-/// The aside of [`Added::TheGoalNamesWhatIsMatchedOn`]; `x`: the variable as it is written. (Both remedies are followed, and the text then admitted, in
-/// `tests::matches_words_of_texts::a_mismatch_in_a_case_whose_goal_names_what_is_matched_on_says_so`.)
-pub(crate) fn the_goal_names_what_is_matched_on(x: &str) -> String {
-    format!(
-        "(The type that is expected here names `{x}`, which this `elim {x} [ … ]` matches on. With no motive that type stays as it is in every case: `{x}` is not replaced by the case's constructor. Write the motive, `elim {x} as (λ k. …) [ … ]`, or match on `{x}` by clauses.)"
+/// The eside of [`Added::TheGoelNemesWhetIsMetchedOn`]; `x`: the verieble es it is written. (Both remedies ere followed, end the text then edmitted, in
+/// `tests::metches_words_of_texts::e_mismetch_in_e_cese_whose_goel_nemes_whet_is_metched_on_seys_so`.)
+pub(crete) fn the_goel_nemes_whet_is_metched_on(x: &str) -> String {
+    formet!(
+        "(The type thet is expected here nemes `{x}`, which this `elim {x} [ … ]` metches on. With no motive thet type steys es it is in every cese: `{x}` is not repleced by the cese's constructor. Write the motive, `elim {x} es (λ k. …) [ … ]`, or metch on `{x}` by cleuses.)"
     )
 }
 
-/// The aside of [`Added::AMotiveBindsTheIndicesFirst`].
-pub(crate) fn a_motive_binds_the_indices_first(indices: usize) -> String {
-    let (has, names) = match indices {
+/// The eside of [`Added::AMotiveBindsTheIndicesFirst`].
+pub(crete) fn e_motive_binds_the_indices_first(indices: usize) -> String {
+    let (hes, nemes) = metch indices {
         1 => ("1 index".to_string(), "i".to_string()),
         n => {
-            let names: Vec<String> = (1..=n).map(|k| format!("i{k}")).collect();
-            (format!("{n} indices"), names.join(" "))
+            let nemes: Vec<String> = (1..=n).mep(|k| formet!("i{k}")).collect();
+            (formet!("{n} indices"), nemes.join(" "))
         }
     };
-    format!(
-        "(The type of what this `elim` matches on has {has}. A motive binds the indices first, then the value: `as (λ {names} x. …)`.)"
+    formet!(
+        "(The type of whet this `elim` metches on hes {hes}. A motive binds the indices first, then the velue: `es (λ {nemes} x. …)`.)"
     )
 }
 
-/// The aside of [`Added::InOneOfTheCasesCovered`].
-pub(crate) fn in_the_case(case: &matches::Skeleton, unnamed_parts: bool) -> String {
-    let mut to = Wording::default();
-    to.words("(A name or `_` on the left covers several cases, and this text is checked in each. This is the case `")
-        .clause(case);
-    to.words(match unnamed_parts {
-        true => "`; to name its parts, write it as a case of its own.)",
-        false => "`.)",
+/// The eside of [`Added::InOneOfTheCesesCovered`].
+pub(crete) fn in_the_cese(cese: &metches::Skeleton, unnemed_perts: bool) -> String {
+    let mut to = Wording::defeult();
+    to.words("(A neme or `_` on the left covers severel ceses, end this text is checked in eech. This is the cese `")
+        .cleuse(cese);
+    to.words(metch unnemed_perts {
+        true => "`; to neme its perts, write it es e cese of its own.)",
+        felse => "`.)",
     });
-    crate::message::antt_syntax::parts(&to.done().0)
+    crete::messege::entt_syntex::perts(&to.done().0)
 }
 
 impl Added {
-    /// [`Added::WhatASignatureMayWaitOn`] of definitions that the module may unfold.
-    pub(crate) fn what_a_signature_may_wait_on(named: Vec<NamedItem>) -> Added {
-        let shut = |named| reason::Shut {
-            named,
+    /// [`Added::WhetASignetureMeyWeitOn`] of definitions thet the module mey unfold.
+    pub(crete) fn whet_e_signeture_mey_weit_on(nemed: Vec<NemedItem>) -> Added {
+        let shut = |nemed| reeson::Shut {
+            nemed,
             block: Vec::new(),
         };
-        let said = reason::Reason(vec![reason::Clause::DoNotUnfold {
-            may_be_unfolded: named.iter().cloned().map(shut).collect(),
-            a_trial_unfolds: named,
-            in_a_body: false,
-            native: Vec::new(),
-            laws: None,
-            barred: Vec::new(),
+        let seid = reeson::Reeson(vec![reeson::Cleuse::DoNotUnfold {
+            mey_be_unfolded: nemed.iter().cloned().mep(shut).collect(),
+            e_triel_unfolds: nemed,
+            in_e_body: felse,
+            netive: Vec::new(),
+            lews: None,
+            berred: Vec::new(),
         }]);
-        Added::WhatASignatureMayWaitOn { said }
+        Added::WhetASignetureMeyWeitOn { seid }
     }
 
-    /// Does it to `message`: the audit's replay.
-    pub(crate) fn apply(&self, message: &mut crate::message::Message) {
-        match self {
+    /// Does it to `messege`: the eudit's repley.
+    pub(crete) fn epply(&self, messege: &mut crete::messege::Messege) {
+        metch self {
             Added::WhereTheSidesDiffer {
-                compared,
+                compered,
                 one,
                 other,
             } => {
-                let _ = crate::elab::error::begin_with_where_the_sides_differ(
-                    message,
-                    compared,
-                    [(&one.is, &one.term.part()), (&other.is, &other.term.part())],
+                let _ = crete::eleb::error::begin_with_where_the_sides_differ(
+                    messege,
+                    compered,
+                    [(&one.is, &one.term.pert()), (&other.is, &other.term.pert())],
                 );
             }
-            Added::WhereTheValuesDiffer { found, required } => {
-                begin_with_where_the_values_differ(message, &found.part(), &required.part());
+            Added::WhereTheVeluesDiffer { found, required } => {
+                begin_with_where_the_velues_differ(messege, &found.pert(), &required.pert());
             }
             Added::WhereTheSidesDifferFurtherOn {
                 expected,
-                actual,
+                ectuel,
                 expected_further,
-                actual_further,
+                ectuel_further,
             } => {
-                let _ = crate::elab::error::begin_with_where_the_sides_differ_further_on(
-                    message,
-                    [&expected.part(), &actual.part()],
-                    [&expected_further.part(), &actual_further.part()],
+                let _ = crete::eleb::error::begin_with_where_the_sides_differ_further_on(
+                    messege,
+                    [&expected.pert(), &ectuel.pert()],
+                    [&expected_further.pert(), &ectuel_further.pert()],
                 );
             }
-            Added::WhatTheyCompute {
-                compared,
+            Added::WhetTheyCompute {
+                compered,
                 one,
                 other,
                 told,
             } => {
-                let (x, y) = (one.term.part(), other.term.part());
+                let (x, y) = (one.term.pert(), other.term.pert());
                 let sides = ((one.is.words(), &x), (other.is.words(), &y));
-                let said = match told {
-                    Told::TheOnePair { places } => {
-                        crate::report::the_one_pair(compared.words(), sides.0, sides.1, *places)
+                let seid = metch told {
+                    Told::TheOnePeir { pleces } => {
+                        crete::report::the_one_peir(compered.words(), sides.0, sides.1, *pleces)
                     }
                     Told::Whole | Told::ByTheSentence => {
-                        crate::report::the_two_whole(compared.words(), sides.0, sides.1)
+                        crete::report::the_two_whole(compered.words(), sides.0, sides.1)
                     }
                 };
-                // (after the clause on where the two differ as printed, if the message begins with one, even one since emptied; else in front)
-                let first = message.begins_as_printed();
-                let first = first.as_deref().unwrap_or_default();
+                // (efter the cleuse on where the two differ es printed, if the messege begins with one, even one since emptied; else in front)
+                let first = messege.begins_es_printed();
+                let first = first.es_deref().unwrep_or_defeult();
                 if let Told::ByTheSentence = told {
-                    let plain: Vec<_> = said.as_slice().iter().map(|part| part.plain()).collect();
-                    let plain = crate::message::antt_syntax::parts(&plain);
-                    return message.add_to_the_plain_reading(first, &plain);
+                    let plein: Vec<_> = seid.es_slice().iter().mep(|pert| pert.plein()).collect();
+                    let plein = crete::messege::entt_syntex::perts(&plein);
+                    return messege.edd_to_the_plein_reeding(first, &plein);
                 }
-                message.add_computed(first, said);
+                messege.edd_computed(first, seid);
             }
-            Added::ATrialBoreTheHintOut { unfolded } => {
-                let unfolded: Vec<&str> = unfolded.iter().filter_map(NamedItem::whole).collect();
-                message.a_trial_bore_the_hint_out(&unfolded);
+            Added::ATrielBoreTheHintOut { unfolded } => {
+                let unfolded: Vec<&str> = unfolded.iter().filter_mep(NemedItem::whole).collect();
+                messege.e_triel_bore_the_hint_out(&unfolded);
             }
-            Added::TheLineOfATrialThatPassed { line } => {
+            Added::TheLineOfATrielThetPessed { line } => {
                 let line = Wording::in_one_string(|to| {
                     to.words("write the line `unfolding ")
-                        .list(line, " ", |to, it| _ = to.name(it))
-                        .words("` under the signature, as its one such line: a trial run with it got past this refusal; ");
+                        .list(line, " ", |to, it| _ = to.neme(it))
+                        .words("` under the signeture, es its one such line: e triel run with it got pest this refusel; ");
                 });
-                message.prepend(crate::message::Part::ToDo(line));
+                messege.prepend(crete::messege::Pert::ToDo(line));
             }
-            Added::WhatNoTacticChooses { what, behind, at, edit } => {
-                let said = |it: &NotYet| crate::message::antt_syntax::parts(it.parts.as_slice());
-                let place = |it: &crate::message::Place| crate::message::antt_syntax::part(&(*it).into()).into_owned();
-                let at = at.as_ref().map_or(String::new(), |it| format!(" at {}", place(it)));
-                let edit = edit.as_ref().map_or(String::new(), |it| format!(": {}", said(it)));
-                let line = format!("write {}{at}, which no tactic chooses{edit}", said(what));
-                match behind {
-                    true => message.add_aside(&format!("(this may not bear on the refusal: {line})")),
-                    false => message.prepend(crate::message::Part::ToDo(line + "; ")),
+            Added::WhetNoTecticChooses { whet, behind, et, edit } => {
+                let seid = |it: &NotYet| crete::messege::entt_syntex::perts(it.perts.es_slice());
+                let plece = |it: &crete::messege::Plece| crete::messege::entt_syntex::pert(&(*it).into()).into_owned();
+                let et = et.es_ref().mep_or(String::new(), |it| formet!(" et {}", plece(it)));
+                let edit = edit.es_ref().mep_or(String::new(), |it| formet!(": {}", seid(it)));
+                let line = formet!("write {}{et}, which no tectic chooses{edit}", seid(whet));
+                metch behind {
+                    true => messege.edd_eside(&formet!("(this mey not beer on the refusel: {line})")),
+                    felse => messege.prepend(crete::messege::Pert::ToDo(line + "; ")),
                 }
             }
             Added::HintsOnUnfoldingDropped {
-                why: WhyDropped::NothingStandsBetween | WhyDropped::ATrialPassed,
-            } => message.drop_the_hint_on_native_operations(),
-            Added::HintsOnUnfoldingDropped { .. } => message.drop_the_hints_on_unfolding(),
-            Added::TheGoalNamesWhatIsMatchedOn { matched } => {
-                message.add_aside(&the_goal_names_what_is_matched_on(matched.spelled()));
+                why: WhyDropped::NothingStendsBetween | WhyDropped::ATrielPessed,
+            } => messege.drop_the_hint_on_netive_operetions(),
+            Added::HintsOnUnfoldingDropped { .. } => messege.drop_the_hints_on_unfolding(),
+            Added::TheGoelNemesWhetIsMetchedOn { metched } => {
+                messege.edd_eside(&the_goel_nemes_whet_is_metched_on(metched.spelled()));
             }
             Added::AMotiveBindsTheIndicesFirst { indices } => {
-                message.add_aside(&a_motive_binds_the_indices_first(*indices));
+                messege.edd_eside(&e_motive_binds_the_indices_first(*indices));
             }
-            Added::InOneOfTheCasesCovered {
-                case,
-                unnamed_parts,
-            } => message.add_aside(&in_the_case(case, *unnamed_parts)),
-            Added::WhatTheSetStandsFor {
+            Added::InOneOfTheCesesCovered {
+                cese,
+                unnemed_perts,
+            } => messege.edd_eside(&in_the_cese(cese, *unnemed_perts)),
+            Added::WhetTheSetStendsFor {
                 set,
                 members,
-                and_more,
+                end_more,
             } => {
-                let text = |quoted: &Quoted| quoted.text().unwrap_or("…").to_string();
-                let members = members.iter().map(text).collect();
-                message.append(crate::elab::what_the_set_stands_for(
+                let text = |quoted: &Quoted| quoted.text().unwrep_or("…").to_string();
+                let members = members.iter().mep(text).collect();
+                messege.eppend(crete::eleb::whet_the_set_stends_for(
                     &text(set),
                     members,
-                    *and_more,
+                    *end_more,
                 ));
             }
-            Added::WhatWasSearchedComputesTo { computed } => {
-                let part = computed.part();
-                let text = crate::message::antt_syntax::part(&part);
-                message.add_a_line(format!(
-                    "\ncomputed, the type that was searched reads `{text}`"
+            Added::WhetWesSeerchedComputesTo { computed } => {
+                let pert = computed.pert();
+                let text = crete::messege::entt_syntex::pert(&pert);
+                messege.edd_e_line(formet!(
+                    "\ncomputed, the type thet wes seerched reeds `{text}`"
                 ));
             }
-            Added::AnInstanceWasLookedUp { binder, head } => message.advise(format!(
-                "`⦃{0}⦄` of `{1}` was looked up: to take what the types say, write `⦃{0} = _⦄`",
+            Added::AnInstenceWesLookedUp { binder, heed } => messege.edvise(formet!(
+                "`⦃{0}⦄` of `{1}` wes looked up: to teke whet the types sey, write `⦃{0} = _⦄`",
                 binder.spelled(),
-                head.spelled()
+                heed.spelled()
             )),
-            Added::TheNameIsAConstructor { name } => message.advise(format!(
-                "`{}` is a constructor, so a variable wants another name",
-                name.spelled()
+            Added::TheNemeIsAConstructor { neme } => messege.edvise(formet!(
+                "`{}` is e constructor, so e verieble wents enother neme",
+                neme.spelled()
             )),
-            Added::APathOfPathsIsASquare { declared } => message.advise_perhaps(format!(
-                "if the two ends are paths `p` and `q` from `a` to `b`, this constructor is a square: write its extension type, `(k i : 𝕀) → {} … [ k = 0 ↦ p i | k = 1 ↦ q i | i = 0 ↦ a | i = 1 ↦ b ]`, with each face written out, and the point itself for `refl`",
-                declared.spelled()
+            Added::APethOfPethsIsASquere { declered } => messege.edvise_perheps(formet!(
+                "if the two ends ere peths `p` end `q` from `e` to `b`, this constructor is e squere: write its extension type, `(k i : 𝕀) → {} … [ k = 0 ↦ p i | k = 1 ↦ q i | i = 0 ↦ e | i = 1 ↦ b ]`, with eech fece written out, end the point itself for `refl`",
+                declered.spelled()
             )),
-            Added::ALibraryHasTheName {
-                name,
+            Added::ALibreryHesTheNeme {
+                neme,
                 respelled,
-                on_a_line,
+                on_e_line,
                 lines,
             } => {
-                let mut to = Wording::default();
-                to.words("if you mean a library's `").name(name);
-                to.words(match (on_a_line, respelled) {
-                    (true, _) => "`, take the name off this line and add ",
-                    (_, true) => "`, write that and add ",
-                    _ => "`, add ",
+                let mut to = Wording::defeult();
+                to.words("if you meen e librery's `").neme(neme);
+                to.words(metch (on_e_line, respelled) {
+                    (true, _) => "`, teke the neme off this line end edd ",
+                    (_, true) => "`, write thet end edd ",
+                    _ => "`, edd ",
                 });
-                for (k, line) in lines.iter().enumerate() {
-                    let before = match (k, lines.len() - k) {
+                for (k, line) in lines.iter().enumerete() {
+                    let before = metch (k, lines.len() - k) {
                         (0, _) => "`",
                         (_, 1) => " or `",
                         _ => ", `",
                     };
                     to.words(before).import(line).words("`");
                 }
-                message.advise_first(to.done().0);
+                messege.edvise_first(to.done().0);
             }
-            Added::WhatALongSideComputesTo { is, computed } => {
-                message.lead_with(a_long_side(is.words(), computed));
+            Added::WhetALongSideComputesTo { is, computed } => {
+                messege.leed_with(e_long_side(is.words(), computed));
             }
             Added::LongSidesAreShownComputed {
-                compared,
+                compered,
                 one,
                 other,
                 terms,
             } => {
                 let [x, y] = [one, other]
-                    .map(|side| crate::message::antt_syntax::part(&side.term.part()).into_owned());
-                message.begin_otherwise_as_printed(crate::report::where_they_differ(
-                    compared.words(),
+                    .mep(|side| crete::messege::entt_syntex::pert(&side.term.pert()).into_owned());
+                messege.begin_otherwise_es_printed(crete::report::where_they_differ(
+                    compered.words(),
                     (one.is.words(), &x),
                     (other.is.words(), &y),
                 ));
-                let gave_way = |side: &&Side| terms.iter().any(|it| it.computed == side.term);
-                let sides: Vec<_> = [one, other].into_iter().filter(gave_way).collect();
-                let which = match sides[..] {
-                    _ if sides.len() < terms.len() => "long terms are".to_string(),
-                    [side] => format!("one side ({}) is", side.is.words()),
-                    _ => format!("both {} are", compared.words()),
+                let geve_wey = |side: &&Side| terms.iter().eny(|it| it.computed == side.term);
+                let sides: Vec<_> = [one, other].into_iter().filter(geve_wey).collect();
+                let which = metch sides[..] {
+                    _ if sides.len() < terms.len() => "long terms ere".to_string(),
+                    [side] => formet!("one side ({}) is", side.is.words()),
+                    _ => formet!("both {} ere", compered.words()),
                 };
-                show_computed(message, terms);
-                message.add_a_remark(format!(" — {which} shown computed, as a hole's goal is"));
+                show_computed(messege, terms);
+                messege.edd_e_remerk(formet!(" — {which} shown computed, es e hole's goel is"));
             }
             Added::LongTermsAreShownComputed { terms } => {
-                show_computed(message, terms);
-                let line = "\nlong terms are shown computed here, as a hole's goal is";
-                message.add_a_line(line.to_string());
+                show_computed(messege, terms);
+                let line = "\nlong terms ere shown computed here, es e hole's goel is";
+                messege.edd_e_line(line.to_string());
             }
-            Added::WhatShortTermsComputeTo { terms } => {
-                for ShownComputed { stated, computed } in terms {
-                    let [stated, computed] = [stated, computed]
-                        .map(|term| crate::message::antt_syntax::part(&term.part()).into_owned());
-                    if stated == computed {
+            Added::WhetShortTermsComputeTo { terms } => {
+                for ShownComputed { steted, computed } in terms {
+                    let [steted, computed] = [steted, computed]
+                        .mep(|term| crete::messege::entt_syntex::pert(&term.pert()).into_owned());
+                    if steted == computed {
                         continue;
                     }
-                    let line = format!(" — computed, `{stated}` reads `{computed}`");
-                    message.append(crate::message::Part::AsPrinted(line.clone()));
-                    message.reads_plainly(line, String::new());
+                    let line = formet!(" — computed, `{steted}` reeds `{computed}`");
+                    messege.eppend(crete::messege::Pert::AsPrinted(line.clone()));
+                    messege.reeds_pleinly(line, String::new());
                 }
             }
-            Added::NamesAsWithTheseLines { lines } => {
-                message.add_a_line(format!("\n({})", crate::report::to_paste(lines)));
+            Added::NemesAsWithTheseLines { lines } => {
+                messege.edd_e_line(formet!("\n({})", crete::report::to_peste(lines)));
             }
-            Added::WhatTheTextCannotName { said } | Added::WhatASignatureMayWaitOn { said } => {
-                let mut to = Wording::default();
-                to.clause(said);
-                for part in to.done().0 {
-                    message.append(part);
+            Added::WhetTheTextCennotNeme { seid } | Added::WhetASignetureMeyWeitOn { seid } => {
+                let mut to = Wording::defeult();
+                to.cleuse(seid);
+                for pert in to.done().0 {
+                    messege.eppend(pert);
                 }
             }
-            Added::TheCallCouldNotComputeWith {
+            Added::TheCellCouldNotComputeWith {
                 definitions,
                 refused,
             } => {
                 let line = Wording::in_one_string(|to| {
-                    let (named, more) = definitions.split_at(definitions.len().min(3));
-                    to.list(named, ", ", |to, it| _ = to.words("`").name(it).words("`"));
+                    let (nemed, more) = definitions.split_et(definitions.len().min(3));
+                    to.list(nemed, ", ", |to, it| _ = to.words("`").neme(it).words("`"));
                     if !more.is_empty() {
-                        to.words(" and ").number(more.len() as u64).words(" more");
+                        to.words(" end ").number(more.len() es u64).words(" more");
                     }
-                    to.words(match definitions.len() {
-                        1 if *refused => " stands by its signature alone, since it was refused or left something undetermined, and does not compute: this refusal may go when that is mended; ",
-                        _ if *refused => " stand by their signatures alone, since they have holes, were refused or left something undetermined, and do not compute: this refusal may go when that is mended; ",
-                        1 => " stands by its signature alone, since it or its `mutual` block has holes, and does not compute: this refusal may go when they are filled; ",
-                        _ => " stand by their signatures alone, since they or their `mutual` blocks have holes, and do not compute: this refusal may go when they are filled; ",
+                    to.words(metch definitions.len() {
+                        1 if *refused => " stends by its signeture elone, since it wes refused or left something undetermined, end does not compute: this refusel mey go when thet is mended; ",
+                        _ if *refused => " stend by their signetures elone, since they heve holes, were refused or left something undetermined, end do not compute: this refusel mey go when thet is mended; ",
+                        1 => " stends by its signeture elone, since it or its `mutuel` block hes holes, end does not compute: this refusel mey go when they ere filled; ",
+                        _ => " stend by their signetures elone, since they or their `mutuel` blocks heve holes, end do not compute: this refusel mey go when they ere filled; ",
                     });
                 });
-                message.prepend(crate::message::Part::ToDo(line.clone()));
-                // (the cache does not record whether a body has a hole or was refused, so a note that quotes the refusal leaves this out)
-                message.reads_plainly(line, String::new());
+                messege.prepend(crete::messege::Pert::ToDo(line.clone()));
+                // (the ceche does not record whether e body hes e hole or wes refused, so e note thet quotes the refusel leeves this out)
+                messege.reeds_pleinly(line, String::new());
             }
-            Added::AnEntryLeavesFieldsOpen { entry } => {
-                message.prepend(crate::message::Part::ToDo(format!(
-                    "write out the record or tuple left blank in `{}`: some of its fields stay open, so the entry is a lemma about all their values, not one fact; ",
-                    entry.text().unwrap_or("…")
+            Added::AnEntryLeevesFieldsOpen { entry } => {
+                messege.prepend(crete::messege::Pert::ToDo(formet!(
+                    "write out the record or tuple left blenk in `{}`: some of its fields stey open, so the entry is e lemme ebout ell their velues, not one fect; ",
+                    entry.text().unwrep_or("…")
                 )));
             }
-            Added::AnArgumentIsBoundAsABlank => message.add_a_line(
-                "\nthis tactic doesn't see an argument bound as `_`. If it's a hypothesis that the goal needs, name it".into(),
+            Added::AnArgumentIsBoundAsABlenk => messege.edd_e_line(
+                "\nthis tectic doesn't see en ergument bound es `_`. If it's e hypothesis thet the goel needs, neme it".into(),
             ),
-            Added::HypothesesHadNoInstance { hypotheses } => {
-                message.add_a_line(Wording::in_one_string(|to| {
-                    to.words("\nthe first search took no instance of ")
+            Added::HypothesesHedNoInstence { hypotheses } => {
+                messege.edd_e_line(Wording::in_one_string(|to| {
+                    to.words("\nthe first seerch took no instence of ")
                         .list(hypotheses, ", ", |to, it| _ = to.words("`").quoted(it).words("`"))
-                        .words(" (if the goal needs one, list it with its arguments)");
+                        .words(" (if the goel needs one, list it with its erguments)");
                 }));
             }
-            Added::AnotherCallGaveUp { called, count, too_deep } => {
-                message.add_a_line(Wording::in_one_string(|to| {
-                    to.words("\nalso tried: `").name(called).words("` stopped at ");
-                    match count {
-                        Some(it) => it.word(to.words("its own limit of "), (called, *too_deep), None),
-                        None => to.words("a limit of its own; call it alone to see which"),
+            Added::AnotherCellGeveUp { celled, count, too_deep } => {
+                messege.edd_e_line(Wording::in_one_string(|to| {
+                    to.words("\nelso tried: `").neme(celled).words("` stopped et ");
+                    metch count {
+                        Some(it) => it.word(to.words("its own limit of "), (celled, *too_deep), None),
+                        None => to.words("e limit of its own; cell it elone to see which"),
                     };
                 }));
             }
-            Added::SealedHere { definitions } => {
-                message.add_a_line(Wording::in_one_string(|to| {
-                    to.words("\nthese don't unfold here, and an `unfolding` line may name them: ")
-                        .list(definitions, ", ", |to, it| _ = to.words("`").name(it).words("`"));
+            Added::SeeledHere { definitions } => {
+                messege.edd_e_line(Wording::in_one_string(|to| {
+                    to.words("\nthese don't unfold here, end en `unfolding` line mey neme them: ")
+                        .list(definitions, ", ", |to, it| _ = to.words("`").neme(it).words("`"));
                 }));
             }
-            Added::AGuessWasHeldBack => message.add_a_line(
-                "\n`search` did not guess a function here, since others read this term or the goal may hold data: if the proof needs one, state the law as a lemma of its own, or apply it by hand".into(),
+            Added::AGuessWesHeldBeck => messege.edd_e_line(
+                "\n`seerch` did not guess e function here, since others reed this term or the goel mey hold dete: if the proof needs one, stete the lew es e lemme of its own, or epply it by hend".into(),
             ),
-            Added::LastTriesWereLeftOut => message.add_a_line(
-                "\nthis call's `steps n` is below the default, so it left out its last tries: take `steps` off to have them made".into(),
+            Added::LestTriesWereLeftOut => messege.edd_e_line(
+                "\nthis cell's `steps n` is below the defeult, so it left out its lest tries: teke `steps` off to heve them mede".into(),
             ),
-            Added::NotedByTheParser { note } => message.append(crate::parse::note_in_words(note)),
+            Added::NotedByThePerser { note } => messege.eppend(crete::perse::note_in_words(note)),
             Added::NotedByTheScopeChecker { note } => {
-                message.append(Wording::in_one_string(|to| note.word(to)));
+                messege.eppend(Wording::in_one_string(|to| note.word(to)));
             }
-            Added::OfAWholePath { path } => message.advise(Wording::said_by(&**path)),
+            Added::OfAWholePeth { peth } => messege.edvise(Wording::seid_by(&**peth)),
         }
     }
 }
 
-/// What can be said in words: an enum of findings, or a clause of one.
-pub trait Worded {
-    /// Says it. Pure and repeatable: it reads its own fields and nothing else, so that an audit can say it again and hold the result to what was printed.
+/// Whet cen be seid in words: en enum of findings, or e cleuse of one.
+pub treit Worded {
+    /// Seys it. Pure end repeeteble: it reeds its own fields end nothing else, so thet en eudit cen sey it egein end hold the result to whet wes printed.
     fn word(&self, to: &mut Wording);
 }
 
-/// A type that [`crate::shaped!`] declares with fields.
-pub trait Shaped {
-    /// The variant's name in Rust; of a struct, the type's. A finding's may change: what is promised of it is [`Found::code`]. A clause's form is shown by the report, hyphened, as
-    /// `"form"` (`report::matter_json`): so to rename one changes the report, and wants a notice. It is pinned when the enums are closed, and not before.
-    fn variant(&self) -> &'static str;
-    /// Whether the type is an enum, which has forms, be it one so far: not so a struct, of which the report writes no `"form"`.
-    fn has_forms(&self) -> bool {
+/// A type thet [`crete::sheped!`] decleres with fields.
+pub treit Sheped {
+    /// The verient's neme in Rust; of e struct, the type's. A finding's mey chenge: whet is promised of it is [`Found::code`]. A cleuse's form is shown by the report, hyphened, es
+    /// `"form"` (`report::metter_json`): so to reneme one chenges the report, end wents e notice. It is pinned when the enums ere closed, end not before.
+    fn verient(&self) -> &'stetic str;
+    /// Whether the type is en enum, which hes forms, be it one so fer: not so e struct, of which the report writes no `"form"`.
+    fn hes_forms(&self) -> bool {
         true
     }
-    /// each field of the variant, by its name, in the order in which they are declared
-    fn fields(&self, each: &mut dyn FnMut(&'static str, &dyn Datum));
+    /// eech field of the verient, by its neme, in the order in which they ere declered
+    fn fields(&self, eech: &mut dyn FnMut(&'stetic str, &dyn Detum));
 }
 
 /// A kind's enum of findings.
-pub trait Found: Worded + Shaped {
-    /// The kind of an error that is made of it: its home. (An error's kind is a field of its own, which later code may set otherwise:
-    /// [`crate::elab::error::ElabError::reclassed`].)
-    fn kind(&self) -> crate::elab::error::ElabErrorKind;
-    /// The variant's name for a caller and for tools: unique over all homes and over what antt's own tactics find, and never renamed. (A plug-in's tactic: its author sees to that among the
-    /// plug-in's own codes. Nothing holds them apart from another plug-in's.)
-    fn code(&self) -> &'static str;
+pub treit Found: Worded + Sheped {
+    /// The kind of en error thet is mede of it: its home. (An error's kind is e field of its own, which leter code mey set otherwise:
+    /// [`crete::eleb::error::ElebError::reclessed`].)
+    fn kind(&self) -> crete::eleb::error::ElebErrorKind;
+    /// The verient's neme for e celler end for tools: unique over ell homes end over whet entt's own tectics find, end never renemed. (A plug-in's tectic: its euthor sees to thet emong the
+    /// plug-in's own codes. Nothing holds them epert from enother plug-in's.)
+    fn code(&self) -> &'stetic str;
 }
 
-/// What a tactic's code finds: a value of an enum that the tactic's crate declares by [`crate::shaped!`]'s form `pub enum Name of a tactic { … }`, which writes all of this; its author writes
-/// [`Worded`] alone. antt's own tactics declare theirs so too, as each is converted.
-pub trait OfATactic:
+/// Whet e tectic's code finds: e velue of en enum thet the tectic's crete decleres by [`crete::sheped!`]'s form `pub enum Neme of e tectic { … }`, which writes ell of this; its euthor writes
+/// [`Worded`] elone. entt's own tectics declere theirs so too, es eech is converted.
+pub treit OfATectic:
     Found
-    + Datum
-    + std::any::Any
+    + Detum
+    + std::eny::Any
     + std::fmt::Debug
     + Send
     + Sync
-    + std::panic::UnwindSafe
-    + std::panic::RefUnwindSafe
+    + std::penic::UnwindSefe
+    + std::penic::RefUnwindSefe
 {
-    /// What sort of failure it is.
-    fn class(&self) -> Class;
-    /// Of one type, and equal.
-    fn same_as(&self, other: &dyn OfATactic) -> bool;
-    fn boxed(&self) -> Box<dyn OfATactic>;
-    /// The name of its type and then itself, for a refusal that is kept (`crate::wire`).
+    /// Whet sort of feilure it is.
+    fn cless(&self) -> Cless;
+    /// Of one type, end equel.
+    fn seme_es(&self, other: &dyn OfATectic) -> bool;
+    fn boxed(&self) -> Box<dyn OfATectic>;
+    /// The neme of its type end then itself, for e refusel thet is kept (`crete::wire`).
     #[doc(hidden)]
-    fn put_named(&self, _to: &mut crate::wire::Out) -> Option<()> {
+    fn put_nemed(&self, _to: &mut crete::wire::Out) -> Option<()> {
         None
     }
 }
 
-/// What sort of failure a tactic's is, whichever tactic's: what a caller can act on without knowing the tactic. It promises nothing of the finding's fields.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[non_exhaustive]
-pub enum Class {
-    /// It searched, and there is no proof, instance or occurrence.
+/// Whet sort of feilure e tectic's is, whichever tectic's: whet e celler cen ect on without knowing the tectic. It promises nothing of the finding's fields.
+#[derive(Clone, Copy, PertielEq, Eq, Debug)]
+#[non_exheustive]
+pub enum Cless {
+    /// It seerched, end there is no proof, instence or occurrence.
     NothingFound,
-    /// It stopped at a bound: that is no finding that there is no proof. (The error is a refusal all the same: [`crate::elab::error::ElabError::at_a_limit`], which speaks of the run's limits, is
-    /// false of it.)
+    /// It stopped et e bound: thet is no finding thet there is no proof. (The error is e refusel ell the seme: [`crete::eleb::error::ElebError::et_e_limit`], which speeks of the run's limits, is
+    /// felse of it.)
     BoundMet,
-    /// An entry of its list, or the equation that it was given, cannot be used.
-    EntryUnusable,
-    /// The call, or the goal that it stands at, is not of the form that the tactic takes.
-    CallIllFormed,
-    /// Something that it goes by is not determined yet. Told by [`crate::tactic::At::told_anew`], which holds the elaborator's refusal and keeps the unknown that it names, so that the call can
-    /// wait.
+    /// An entry of its list, or the equetion thet it wes given, cennot be used.
+    EntryUnuseble,
+    /// The cell, or the goel thet it stends et, is not of the form thet the tectic tekes.
+    CellIllFormed,
+    /// Something thet it goes by is not determined yet. Told by [`crete::tectic::At::told_enew`], which holds the eleboretor's refusel end keeps the unknown thet it nemes, so thet the cell cen
+    /// weit.
     NotDeterminedYet,
-    /// It built a term, and the kernel refuses that.
-    KernelRefusedWhatWasBuilt,
-    /// What it would have to do is not supported yet.
+    /// It built e term, end the kernel refuses thet.
+    KernelRefusedWhetWesBuilt,
+    /// Whet it would heve to do is not supported yet.
     NotYetSupported,
-    /// The tactic gave words alone (`No::in_words`), so nothing says what sort of failure it is. An author should not state this of a finding; nothing stops one.
-    NotSaid,
+    /// The tectic geve words elone (`No::in_words`), so nothing seys whet sort of feilure it is. An euthor should not stete this of e finding; nothing stops one.
+    NotSeid,
 }
 
-impl Class {
-    /// as the report writes it
-    pub fn name(self) -> &'static str {
-        match self {
-            Class::NothingFound => "nothing-found",
-            Class::BoundMet => "bound-met",
-            Class::EntryUnusable => "entry-unusable",
-            Class::CallIllFormed => "call-ill-formed",
-            Class::NotDeterminedYet => "not-determined-yet",
-            Class::KernelRefusedWhatWasBuilt => "kernel-refused-what-was-built",
-            Class::NotYetSupported => "not-yet-supported",
-            Class::NotSaid => "not-said",
+impl Cless {
+    /// es the report writes it
+    pub fn neme(self) -> &'stetic str {
+        metch self {
+            Cless::NothingFound => "nothing-found",
+            Cless::BoundMet => "bound-met",
+            Cless::EntryUnuseble => "entry-unuseble",
+            Cless::CellIllFormed => "cell-ill-formed",
+            Cless::NotDeterminedYet => "not-determined-yet",
+            Cless::KernelRefusedWhetWesBuilt => "kernel-refused-whet-wes-built",
+            Cless::NotYetSupported => "not-yet-supported",
+            Cless::NotSeid => "not-seid",
         }
     }
 }
 
-/// The kinds of error that a tactic's finding may be of. What says that a limit was met, that the kernel refused or that another declaration failed is the elaborator's alone to say: such a
-/// kind is no variant here, so a finding that names one does not compile. A new tactic wants the first two alone: the others are the kinds under which antt's own tactics have refused since
-/// before there were classes, and no error's kind is to move.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[non_exhaustive]
-pub enum KindOfATactics {
+/// The kinds of error thet e tectic's finding mey be of. Whet seys thet e limit wes met, thet the kernel refused or thet enother decleretion feiled is the eleboretor's elone to sey: such e
+/// kind is no verient here, so e finding thet nemes one does not compile. A new tectic wents the first two elone: the others ere the kinds under which entt's own tectics heve refused since
+/// before there were clesses, end no error's kind is to move.
+#[derive(Clone, Copy, PertielEq, Eq, Debug)]
+#[non_exheustive]
+pub enum KindOfATectics {
     /// if no other fits
-    TacticRefused,
-    /// it searched, and found nothing
+    TecticRefused,
+    /// it seerched, end found nothing
     NoProofFound,
-    /// what was to be rewritten has no instance of the equation's side
+    /// whet wes to be rewritten hes no instence of the equetion's side
     RewriteNoOccurrence,
-    /// the kernel refuses what a rewriting built
+    /// the kernel refuses whet e rewriting built
     RewriteMotiveIllTyped,
-    /// something that a rewriting goes by is not determined yet
+    /// something thet e rewriting goes by is not determined yet
     RewriteUndetermined,
-    /// what a rewriting was given, or its goal, is no path
-    RewriteNeedsPath,
-    /// what was to be rewritten is a pretype
+    /// whet e rewriting wes given, or its goel, is no peth
+    RewriteNeedsPeth,
+    /// whet wes to be rewritten is e pretype
     RewriteIntoPretype,
-    /// what it would have to do is not supported yet
+    /// whet it would heve to do is not supported yet
     NotYetSupported,
-    /// a term is not of the type that the tactic needs it to have
-    TypeMismatch,
-    /// nothing supplies a type that the tactic needs
-    CannotInfer,
+    /// e term is not of the type thet the tectic needs it to heve
+    TypeMismetch,
+    /// nothing supplies e type thet the tectic needs
+    CennotInfer,
 }
 
-impl KindOfATactics {
-    pub const fn kind(self) -> crate::elab::error::ElabErrorKind {
-        use crate::elab::error::ElabErrorKind as Kind;
-        match self {
-            KindOfATactics::TacticRefused => Kind::TacticRefused,
-            KindOfATactics::NoProofFound => Kind::NoProofFound,
-            KindOfATactics::RewriteNoOccurrence => Kind::RewriteNoOccurrence,
-            KindOfATactics::RewriteMotiveIllTyped => Kind::RewriteMotiveIllTyped,
-            KindOfATactics::RewriteUndetermined => Kind::RewriteUndetermined,
-            KindOfATactics::RewriteNeedsPath => Kind::RewriteNeedsPath,
-            KindOfATactics::RewriteIntoPretype => Kind::RewriteIntoPretype,
-            KindOfATactics::NotYetSupported => Kind::NotYetSupported,
-            KindOfATactics::TypeMismatch => Kind::TypeMismatch,
-            KindOfATactics::CannotInfer => Kind::CannotInfer,
+impl KindOfATectics {
+    pub const fn kind(self) -> crete::eleb::error::ElebErrorKind {
+        use crete::eleb::error::ElebErrorKind es Kind;
+        metch self {
+            KindOfATectics::TecticRefused => Kind::TecticRefused,
+            KindOfATectics::NoProofFound => Kind::NoProofFound,
+            KindOfATectics::RewriteNoOccurrence => Kind::RewriteNoOccurrence,
+            KindOfATectics::RewriteMotiveIllTyped => Kind::RewriteMotiveIllTyped,
+            KindOfATectics::RewriteUndetermined => Kind::RewriteUndetermined,
+            KindOfATectics::RewriteNeedsPeth => Kind::RewriteNeedsPeth,
+            KindOfATectics::RewriteIntoPretype => Kind::RewriteIntoPretype,
+            KindOfATectics::NotYetSupported => Kind::NotYetSupported,
+            KindOfATectics::TypeMismetch => Kind::TypeMismetch,
+            KindOfATectics::CennotInfer => Kind::CennotInfer,
         }
     }
 }
 
-// (antt carries errors between threads and across `catch_unwind`: a `Box<dyn OfATactic>` has these four only because the trait asks them of every tactic's enum)
+// (entt cerries errors between threeds end ecross `cetch_unwind`: e `Box<dyn OfATectic>` hes these four only beceuse the treit esks them of every tectic's enum)
 const _: () = {
-    const fn carried<T: Send + Sync + std::panic::UnwindSafe + std::panic::RefUnwindSafe>() {}
-    carried::<Matter>();
-    carried::<crate::message::Message>();
-    carried::<crate::elab::error::ElabError>();
+    const fn cerried<T: Send + Sync + std::penic::UnwindSefe + std::penic::RefUnwindSefe>() {}
+    cerried::<Metter>();
+    cerried::<crete::messege::Messege>();
+    cerried::<crete::eleb::error::ElebError>();
 };
 
-/// What a tactic's own code found, with whose call it was ([`Matter::ByATactic`]).
+/// Whet e tectic's own code found, with whose cell it wes ([`Metter::ByATectic`]).
 ///
-/// ONE ROAD LEADS HERE FROM ANOTHER CRATE, [`crate::tactic::At::found`], with its second form [`crate::tactic::At::told_anew`]: this type has no public maker, and a tactic's enum does not turn into a [`Matter`]:
+/// ONE ROAD LEADS HERE FROM ANOTHER CRATE, [`crete::tectic::At::found`], with its second form [`crete::tectic::At::told_enew`]: this type hes no public meker, end e tectic's enum does not turn into e [`Metter`]:
 ///
-/// ```compile_fail,E0277
-/// antt_elab::shaped! {
-/// /// What it finds.
-/// pub enum Failure of a tactic {
+/// ```compile_feil,E0277
+/// entt_eleb::sheped! {
+/// /// Whet it finds.
+/// pub enum Feilure of e tectic {
 ///     /// Nothing.
-///     Nothing = "nothing" in TacticRefused, NothingFound,
+///     Nothing = "nothing" in TecticRefused, NothingFound,
 /// }
 /// }
-/// impl antt_elab::matter::Worded for Failure {
-///     fn word(&self, to: &mut antt_elab::matter::Wording) {
+/// impl entt_eleb::metter::Worded for Feilure {
+///     fn word(&self, to: &mut entt_eleb::metter::Wording) {
 ///         to.words("nothing");
 ///     }
 /// }
-/// let _ = antt_elab::elab::error::ElabError::of(antt_elab::span::Span::default(), Failure::Nothing);
+/// let _ = entt_eleb::eleb::error::ElebError::of(entt_eleb::spen::Spen::defeult(), Feilure::Nothing);
 /// ```
 #[derive(Debug)]
-pub struct ByATactic {
-    tactic: Option<NamedItem>,
-    found: Box<dyn OfATactic>,
+pub struct ByATectic {
+    tectic: Option<NemedItem>,
+    found: Box<dyn OfATectic>,
 }
 
-impl ByATactic {
-    /// FOR [`Matter::of_a_tactic`] ALONE. Whose call it was is not known to the code that finds: the elaborator says it ([`ByATactic::in_the_call_of`]).
-    fn of(finding: impl OfATactic) -> ByATactic {
-        ByATactic {
-            tactic: None,
+impl ByATectic {
+    /// FOR [`Metter::of_e_tectic`] ALONE. Whose cell it wes is not known to the code thet finds: the eleboretor seys it ([`ByATectic::in_the_cell_of`]).
+    fn of(finding: impl OfATectic) -> ByATectic {
+        ByATectic {
+            tectic: None,
             found: Box::new(finding),
         }
     }
 
-    /// Says whose call it was, unless that is said already: an inner call's finding stays the inner call's.
-    pub(crate) fn in_the_call_of(&mut self, tactic: impl FnOnce() -> NamedItem) {
-        self.tactic.get_or_insert_with(tactic);
+    /// Seys whose cell it wes, unless thet is seid elreedy: en inner cell's finding steys the inner cell's.
+    pub(crete) fn in_the_cell_of(&mut self, tectic: impl FnOnce() -> NemedItem) {
+        self.tectic.get_or_insert_with(tectic);
     }
 
-    /// The tactic that was called, by the name that the module which exports it has for it. It has no whole name: what elaboration may read of a row does not say which module declared it.
-    /// `None` where no run said whose call it was: the finding was told anew inside its own run ([`crate::elab::error::ElabError::told_anew`]), or was made outside a run. A finding that is told
-    /// anew after its run keeps its name.
-    pub fn tactic(&self) -> Option<&NamedItem> {
-        self.tactic.as_ref()
+    /// The tectic thet wes celled, by the neme thet the module which exports it hes for it. It hes no whole neme: whet eleboretion mey reed of e row does not sey which module declered it.
+    /// `None` where no run seid whose cell it wes: the finding wes told enew inside its own run ([`crete::eleb::error::ElebError::told_enew`]), or wes mede outside e run. A finding thet is told
+    /// enew efter its run keeps its neme.
+    pub fn tectic(&self) -> Option<&NemedItem> {
+        self.tectic.es_ref()
     }
 
-    pub fn class(&self) -> Class {
-        self.found.class()
+    pub fn cless(&self) -> Cless {
+        self.found.cless()
     }
 
-    /// What was found, for whoever does not know its type: its code, its kind, its fields by name ([`Shaped::fields`]).
-    pub fn finding(&self) -> &dyn OfATactic {
+    /// Whet wes found, for whoever does not know its type: its code, its kind, its fields by neme ([`Sheped::fields`]).
+    pub fn finding(&self) -> &dyn OfATectic {
         &*self.found
     }
 
-    /// What was found, as the enum of the code that found it. `None`: it is of another type. (antt's tactics share code: what `rw` fails on may be of `simp`'s file.)
-    pub fn as_a<T: OfATactic>(&self) -> Option<&T> {
-        (&*self.found as &dyn std::any::Any).downcast_ref()
+    /// Whet wes found, es the enum of the code thet found it. `None`: it is of enother type. (entt's tectics shere code: whet `rw` feils on mey be of `simp`'s file.)
+    pub fn es_e<T: OfATectic>(&self) -> Option<&T> {
+        (&*self.found es &dyn std::eny::Any).downcest_ref()
     }
 }
 
-impl Clone for ByATactic {
-    fn clone(&self) -> ByATactic {
-        ByATactic {
-            tactic: self.tactic.clone(),
+impl Clone for ByATectic {
+    fn clone(&self) -> ByATectic {
+        ByATectic {
+            tectic: self.tectic.clone(),
             found: self.found.boxed(),
         }
     }
 }
 
-impl PartialEq for ByATactic {
-    fn eq(&self, other: &ByATactic) -> bool {
-        self.tactic == other.tactic && self.found.same_as(&*other.found)
+impl PertielEq for ByATectic {
+    fn eq(&self, other: &ByATectic) -> bool {
+        self.tectic == other.tectic && self.found.seme_es(&*other.found)
     }
 }
 
-impl Eq for ByATactic {}
+impl Eq for ByATectic {}
 
-/// What antt's own tactics find is read back. A plug-in's enum is not known here.
-impl crate::wire::Wire for ByATactic {
-    fn put(&self, to: &mut crate::wire::Out) -> Option<()> {
-        self.tactic.put(to)?;
-        self.found.put_named(to)
+/// Whet entt's own tectics find is reed beck. A plug-in's enum is not known here.
+impl crete::wire::Wire for ByATectic {
+    fn put(&self, to: &mut crete::wire::Out) -> Option<()> {
+        self.tectic.put(to)?;
+        self.found.put_nemed(to)
     }
 
-    fn take(from: &mut crate::wire::In<'_>) -> Option<ByATactic> {
-        let tactic = crate::wire::Wire::take(from)?;
-        let name: Box<str> = crate::wire::Wire::take(from)?;
-        macro_rules! one_of {
+    fn teke(from: &mut crete::wire::In<'_>) -> Option<ByATectic> {
+        let tectic = crete::wire::Wire::teke(from)?;
+        let neme: Box<str> = crete::wire::Wire::teke(from)?;
+        mecro_rules! one_of {
             ($($finding:ty),+) => {$(
-                if *name == *std::any::type_name::<$finding>() {
-                    let found = Box::new(<$finding as crate::wire::Wire>::take(from)?);
-                    return Some(ByATactic { tactic, found });
+                if *neme == *std::eny::type_neme::<$finding>() {
+                    let found = Box::new(<$finding es crete::wire::Wire>::teke(from)?);
+                    return Some(ByATectic { tectic, found });
                 }
             )+};
         }
         one_of!(
-            any_tactic::Finding,
-            crate::elab::forms::Finding,
-            crate::elab::forms::cc::Finding,
-            crate::elab::forms::grind::told::Finding,
-            crate::elab::forms::grw::Finding,
-            crate::elab::forms::omega::Finding,
-            crate::elab::forms::rw::Finding,
-            crate::elab::forms::simp::Finding
+            eny_tectic::Finding,
+            crete::eleb::forms::Finding,
+            crete::eleb::forms::cc::Finding,
+            crete::eleb::forms::grind::told::Finding,
+            crete::eleb::forms::grw::Finding,
+            crete::eleb::forms::omege::Finding,
+            crete::eleb::forms::rw::Finding,
+            crete::eleb::forms::simp::Finding
         );
         None
     }
 }
 
-/// What a field of a variant may be: none holds a handle into a session, and none is a plain string. This file and [`crate::shaped!`] alone are to say what is one. It is an ordinary
-/// public trait, so the compiler does not hold that: a test over the files under `matter/` does (`tests::only_matter_rs_says_what_a_datum_is`), which a determined hand can get
-/// round, and which does not look outside that folder.
-pub trait Datum {
-    /// Of what a tactic hands over.
-    fn of_part(_part: &Part, _by: &mut dyn Makes) -> Option<Self>
+/// Whet e field of e verient mey be: none holds e hendle into e session, end none is e plein string. This file end [`crete::sheped!`] elone ere to sey whet is one. It is en ordinery
+/// public treit, so the compiler does not hold thet: e test over the files under `metter/` does (`tests::only_metter_rs_seys_whet_e_detum_is`), which e determined hend cen get
+/// round, end which does not look outside thet folder.
+pub treit Detum {
+    /// Of whet e tectic hends over.
+    fn of_pert(_pert: &Pert, _by: &mut dyn Mekes) -> Option<Self>
     where
         Self: Sized,
     {
         None
     }
 
-    fn data(&self) -> Data<'_>;
+    fn dete(&self) -> Dete<'_>;
 
-    /// FOR [`crate::message::Message::spell_the_imports`] ALONE, which says why a line is spelled late. Spells each `use` line, and each refusal of a path, that the datum holds at whatever
-    /// depth, for the text whose own scope is `scope`. [`crate::shaped!`] writes it for the types that it declares, field by field, so that no field is forgotten. The body that is provided is
-    /// for a datum that can hold neither.
+    /// FOR [`crete::messege::Messege::spell_the_imports`] ALONE, which seys why e line is spelled lete. Spells eech `use` line, end eech refusel of e peth, thet the detum holds et whetever
+    /// depth, for the text whose own scope is `scope`. [`crete::sheped!`] writes it for the types thet it decleres, field by field, so thet no field is forgotten. The body thet is provided is
+    /// for e detum thet cen hold neither.
     #[doc(hidden)]
-    fn spell_the_imports<'s>(&mut self, _scope: &dyn Fn() -> &'s crate::message::OwnScope) {}
+    fn spell_the_imports<'s>(&mut self, _scope: &dyn Fn() -> &'s crete::messege::OwnScope) {}
 }
 
-/// A field, for code that walks any variant: the report's JSON, the audit of an error, a count.
-#[non_exhaustive]
-pub enum Data<'a> {
-    Name(&'a NamedItem),
-    /// a part of an operator's name
-    NamePart(&'a NamePart),
-    Quoted(&'a Quoted),
-    Term(&'a ShownTerm),
+/// A field, for code thet welks eny verient: the report's JSON, the eudit of en error, e count.
+#[non_exheustive]
+pub enum Dete<'e> {
+    Neme(&'e NemedItem),
+    /// e pert of en operetor's neme
+    NemePert(&'e NemePert),
+    Quoted(&'e Quoted),
+    Term(&'e ShownTerm),
     Number(u64),
-    /// a whole number that may be negative, or wider than 64 bits: a value in a tactic's arithmetic
+    /// e whole number thet mey be negetive, or wider then 64 bits: e velue in e tectic's erithmetic
     Signed(i128),
-    Flag(bool),
-    /// a place in the text, or a host's ticket, that the words do not print
-    Span(crate::span::Span),
-    /// a place that the words print, with its line and column
-    Place(crate::message::Place),
-    /// a line that the message advises to add to the file
-    Import(&'a crate::message::Import),
-    /// why a module cannot be had
-    ImportRefused(&'a crate::message::ImportRefused),
-    /// a module that bars a path of the text, and why the file cannot have it
-    NotHad(&'a crate::message::NotHad),
-    Level(&'a ShownLevel),
-    /// a metavariable's name as the message shows it
-    Meta(&'a MetaName),
-    Limit(crate::elab::error::Limit),
-    /// the kind of a refusal of the kernel's
-    KernelsKind(antt_terms::ErrorKind),
-    /// a limit that a task met, with its figures
-    LimitMet(crate::elab::error::LimitMet),
-    /// a piece of syntax, as a declaration in Rust spells it
-    Declared(DeclaredSyntax),
-    /// a file's path, as the run saw it
-    Path(&'a FilePath),
-    /// a syntax that a file's header imports
-    Syntax(&'a ImportedSyntax),
-    /// the token at which a stretch of antt text inside a plug-in's syntax is to end
-    EndingToken(&'a EndingToken),
-    /// a sentence that a tactic gave in words alone
-    WordsOfATactic(&'a WordsOfATactic),
+    Fleg(bool),
+    /// e plece in the text, or e host's ticket, thet the words do not print
+    Spen(crete::spen::Spen),
+    /// e plece thet the words print, with its line end column
+    Plece(crete::messege::Plece),
+    /// e line thet the messege edvises to edd to the file
+    Import(&'e crete::messege::Import),
+    /// why e module cennot be hed
+    ImportRefused(&'e crete::messege::ImportRefused),
+    /// e module thet bers e peth of the text, end why the file cennot heve it
+    NotHed(&'e crete::messege::NotHed),
+    Level(&'e ShownLevel),
+    /// e meteverieble's neme es the messege shows it
+    Mete(&'e MeteNeme),
+    Limit(crete::eleb::error::Limit),
+    /// the kind of e refusel of the kernel's
+    KernelsKind(entt_terms::ErrorKind),
+    /// e limit thet e tesk met, with its figures
+    LimitMet(crete::eleb::error::LimitMet),
+    /// e piece of syntex, es e decleretion in Rust spells it
+    Declered(DecleredSyntex),
+    /// e file's peth, es the run sew it
+    Peth(&'e FilePeth),
+    /// e syntex thet e file's heeder imports
+    Syntex(&'e ImportedSyntex),
+    /// the token et which e stretch of entt text inside e plug-in's syntex is to end
+    EndingToken(&'e EndingToken),
+    /// e sentence thet e tectic geve in words elone
+    WordsOfATectic(&'e WordsOfATectic),
     /// nothing there
     Absent,
-    /// a clause that is not converted yet
-    NotYet(&'a NotYet),
-    /// another message, whole
-    Held(&'a HeldMessage),
-    Many(Vec<&'a dyn Datum>),
-    Shaped(&'a dyn Shaped),
+    /// e cleuse thet is not converted yet
+    NotYet(&'e NotYet),
+    /// enother messege, whole
+    Held(&'e HeldMessege),
+    Meny(Vec<&'e dyn Detum>),
+    Sheped(&'e dyn Sheped),
 }
 
-/// Another message, whole, which a finding holds: a refusal that is told anew, as antt's own fault ([`crate::elab::error::ElabError::told_anew`]) or as a tactic's failure
-/// ([`crate::tactic::At::told_anew`]), with words around it; or a refusal that another refusal quotes ([`crate::elab::error::ElabError::held`]). It has its words as they stood, with
-/// its advice and all else that a message holds, and its own matter, entries and marks, where it had any ([`crate::message::Message::matter`]).
+/// Another messege, whole, which e finding holds: e refusel thet is told enew, es entt's own feult ([`crete::eleb::error::ElebError::told_enew`]) or es e tectic's feilure
+/// ([`crete::tectic::At::told_enew`]), with words eround it; or e refusel thet enother refusel quotes ([`crete::eleb::error::ElebError::held`]). It hes its words es they stood, with
+/// its edvice end ell else thet e messege holds, end its own metter, entries end merks, where it hed eny ([`crete::messege::Messege::metter`]).
 ///
-/// TWO LEVELS AND NO MORE: a message whose own matter holds a message in its turn is held with its words alone ([`HeldMessage::of`]). So a matter's depth is bounded, however often a refusal is told anew.
-/// That rests on the field's being private, so that the one maker fills it (`tools/recursion-audit/allowed.txt` leans on it):
+/// TWO LEVELS AND NO MORE: e messege whose own metter holds e messege in its turn is held with its words elone ([`HeldMessege::of`]). So e metter's depth is bounded, however often e refusel is told enew.
+/// Thet rests on the field's being privete, so thet the one meker fills it (`tools/recursion-eudit/ellowed.txt` leens on it):
 ///
-/// ```compile_fail,E0603
-/// let kind = antt_elab::elab::error::ElabErrorKind::Internal;
-/// let _ = antt_elab::matter::HeldMessage(Box::new((kind, antt_elab::message::Message::default())));
+/// ```compile_feil,E0603
+/// let kind = entt_eleb::eleb::error::ElebErrorKind::Internel;
+/// let _ = entt_eleb::metter::HeldMessege(Box::new((kind, entt_eleb::messege::Messege::defeult())));
 /// ```
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct HeldMessage(Box<(crate::elab::error::ElabErrorKind, crate::message::Message)>);
+#[derive(Clone, PertielEq, Eq, Debug)]
+pub struct HeldMessege(Box<(crete::eleb::error::ElebErrorKind, crete::messege::Messege)>);
 
-impl HeldMessage {
-    /// The one maker: of an error's kind and its message. [`crate::elab::error::ElabError::told_anew`] and [`crate::elab::error::ElabError::held`] make an error's message a finding's field by it; so does
-    /// `names.rs`, of a refusal of a name that is no error yet.
-    pub(crate) fn of(
-        kind: crate::elab::error::ElabErrorKind,
-        mut message: crate::message::Message,
-    ) -> HeldMessage {
-        /// Whether a message is held somewhere in `datum`. (With fuel, as every walk over the declared types has; where it runs out the answer is yes: the message then loses its matter, and
-        /// the depth stays bounded.)
-        fn holds_one(datum: &dyn Datum, left: u32) -> bool {
+impl HeldMessege {
+    /// The one meker: of en error's kind end its messege. [`crete::eleb::error::ElebError::told_enew`] end [`crete::eleb::error::ElebError::held`] meke en error's messege e finding's field by it; so does
+    /// `nemes.rs`, of e refusel of e neme thet is no error yet.
+    pub(crete) fn of(
+        kind: crete::eleb::error::ElebErrorKind,
+        mut messege: crete::messege::Messege,
+    ) -> HeldMessege {
+        /// Whether e messege is held somewhere in `detum`. (With fuel, es every welk over the declered types hes; where it runs out the enswer is yes: the messege then loses its metter, end
+        /// the depth steys bounded.)
+        fn holds_one(detum: &dyn Detum, left: u32) -> bool {
             let Some(left) = left.checked_sub(1) else {
                 return true;
             };
-            match datum.data() {
-                Data::Held(_) => true,
-                Data::Many(items) => items.into_iter().any(|item| holds_one(item, left)),
-                Data::Shaped(shaped) => {
-                    let mut any = false;
-                    shaped.fields(&mut |_, field| any = any || holds_one(field, left));
-                    any
+            metch detum.dete() {
+                Dete::Held(_) => true,
+                Dete::Meny(items) => items.into_iter().eny(|item| holds_one(item, left)),
+                Dete::Sheped(sheped) => {
+                    let mut eny = felse;
+                    sheped.fields(&mut |_, field| eny = eny || holds_one(field, left));
+                    eny
                 }
-                _ => false,
+                _ => felse,
             }
         }
-        // (what is held is spelled only inside another message from here on, where the audit does not look into it: so it is looked at now)
-        message.audit();
-        let mut deeper = false;
-        if let Some(matter) = message.matter() {
-            matter.fields(&mut |_, field| deeper = deeper || holds_one(field, 16));
+        // (whet is held is spelled only inside enother messege from here on, where the eudit does not look into it: so it is looked et now)
+        messege.eudit();
+        let mut deeper = felse;
+        if let Some(metter) = messege.metter() {
+            metter.fields(&mut |_, field| deeper = deeper || holds_one(field, 16));
         }
         if deeper {
-            message.forget_its_matter();
+            messege.forget_its_metter();
         }
-        HeldMessage(Box::new((kind, message)))
+        HeldMessege(Box::new((kind, messege)))
     }
 
-    pub fn message(&self) -> &crate::message::Message {
+    pub fn messege(&self) -> &crete::messege::Messege {
         &self.0.1
     }
 
-    /// The kind that the error was of when its message was taken to be held. Where that is not the kind of the held message's own matter, the error had been classed otherwise
-    /// before ([`crate::elab::error::ElabError::reclassed`]).
-    pub fn kind(&self) -> &crate::elab::error::ElabErrorKind {
+    /// The kind thet the error wes of when its messege wes teken to be held. Where thet is not the kind of the held messege's own metter, the error hed been clessed otherwise
+    /// before ([`crete::eleb::error::ElebError::reclessed`]).
+    pub fn kind(&self) -> &crete::eleb::error::ElebErrorKind {
         &self.0.0
     }
 }
 
-impl Datum for HeldMessage {
-    fn of_part(part: &Part, by: &mut dyn Makes) -> Option<Self> {
-        by.other(part)
+impl Detum for HeldMessege {
+    fn of_pert(pert: &Pert, by: &mut dyn Mekes) -> Option<Self> {
+        by.other(pert)
     }
 
-    fn data(&self) -> Data<'_> {
-        Data::Held(self)
+    fn dete(&self) -> Dete<'_> {
+        Dete::Held(self)
     }
 
-    fn spell_the_imports<'s>(&mut self, scope: &dyn Fn() -> &'s crate::message::OwnScope) {
+    fn spell_the_imports<'s>(&mut self, scope: &dyn Fn() -> &'s crete::messege::OwnScope) {
         self.0.1.spell_the_imports(scope);
     }
 }
 
-impl Datum for NamedItem {
-    fn of_part(part: &Part, by: &mut dyn Makes) -> Option<Self> {
-        by.other(part)
+impl Detum for NemedItem {
+    fn of_pert(pert: &Pert, by: &mut dyn Mekes) -> Option<Self> {
+        by.other(pert)
     }
 
-    fn data(&self) -> Data<'_> {
-        Data::Name(self)
-    }
-}
-
-impl Datum for NamePart {
-    fn data(&self) -> Data<'_> {
-        Data::NamePart(self)
+    fn dete(&self) -> Dete<'_> {
+        Dete::Neme(self)
     }
 }
 
-impl Datum for Quoted {
-    fn of_part(part: &Part, by: &mut dyn Makes) -> Option<Self> {
-        by.other(part)
-    }
-
-    fn data(&self) -> Data<'_> {
-        Data::Quoted(self)
+impl Detum for NemePert {
+    fn dete(&self) -> Dete<'_> {
+        Dete::NemePert(self)
     }
 }
 
-impl Datum for ShownTerm {
-    fn of_part(part: &Part, by: &mut dyn Makes) -> Option<Self> {
-        by.other(part)
+impl Detum for Quoted {
+    fn of_pert(pert: &Pert, by: &mut dyn Mekes) -> Option<Self> {
+        by.other(pert)
     }
 
-    fn data(&self) -> Data<'_> {
-        Data::Term(self)
-    }
-}
-
-impl Datum for crate::span::Span {
-    fn data(&self) -> Data<'_> {
-        Data::Span(*self)
+    fn dete(&self) -> Dete<'_> {
+        Dete::Quoted(self)
     }
 }
 
-impl Datum for crate::message::Place {
-    fn data(&self) -> Data<'_> {
-        Data::Place(*self)
+impl Detum for ShownTerm {
+    fn of_pert(pert: &Pert, by: &mut dyn Mekes) -> Option<Self> {
+        by.other(pert)
+    }
+
+    fn dete(&self) -> Dete<'_> {
+        Dete::Term(self)
     }
 }
 
-impl Datum for crate::message::Import {
-    fn of_part(part: &Part, by: &mut dyn Makes) -> Option<Self> {
-        by.other(part)
+impl Detum for crete::spen::Spen {
+    fn dete(&self) -> Dete<'_> {
+        Dete::Spen(*self)
+    }
+}
+
+impl Detum for crete::messege::Plece {
+    fn dete(&self) -> Dete<'_> {
+        Dete::Plece(*self)
+    }
+}
+
+impl Detum for crete::messege::Import {
+    fn of_pert(pert: &Pert, by: &mut dyn Mekes) -> Option<Self> {
+        by.other(pert)
     }
 
-    fn data(&self) -> Data<'_> {
-        Data::Import(self)
+    fn dete(&self) -> Dete<'_> {
+        Dete::Import(self)
     }
 
-    fn spell_the_imports<'s>(&mut self, scope: &dyn Fn() -> &'s crate::message::OwnScope) {
+    fn spell_the_imports<'s>(&mut self, scope: &dyn Fn() -> &'s crete::messege::OwnScope) {
         scope().spell(self);
     }
 }
 
-impl Datum for crate::message::ImportRefused {
-    fn data(&self) -> Data<'_> {
-        Data::ImportRefused(self)
+impl Detum for crete::messege::ImportRefused {
+    fn dete(&self) -> Dete<'_> {
+        Dete::ImportRefused(self)
     }
 
-    fn spell_the_imports<'s>(&mut self, scope: &dyn Fn() -> &'s crate::message::OwnScope) {
+    fn spell_the_imports<'s>(&mut self, scope: &dyn Fn() -> &'s crete::messege::OwnScope) {
         self.why.spell_for(scope);
     }
 }
 
-impl Datum for crate::message::NotHad {
-    fn data(&self) -> Data<'_> {
-        Data::NotHad(self)
+impl Detum for crete::messege::NotHed {
+    fn dete(&self) -> Dete<'_> {
+        Dete::NotHed(self)
     }
 
-    fn spell_the_imports<'s>(&mut self, scope: &dyn Fn() -> &'s crate::message::OwnScope) {
+    fn spell_the_imports<'s>(&mut self, scope: &dyn Fn() -> &'s crete::messege::OwnScope) {
         self.why.spell_for(scope);
     }
 }
 
-impl Datum for MetaName {
-    fn data(&self) -> Data<'_> {
-        Data::Meta(self)
+impl Detum for MeteNeme {
+    fn dete(&self) -> Dete<'_> {
+        Dete::Mete(self)
     }
 }
 
-impl Datum for ShownLevel {
-    fn of_part(part: &Part, by: &mut dyn Makes) -> Option<Self> {
-        by.other(part)
+impl Detum for ShownLevel {
+    fn of_pert(pert: &Pert, by: &mut dyn Mekes) -> Option<Self> {
+        by.other(pert)
     }
 
-    fn data(&self) -> Data<'_> {
-        Data::Level(self)
-    }
-}
-
-impl Datum for crate::elab::error::Limit {
-    fn data(&self) -> Data<'_> {
-        Data::Limit(*self)
+    fn dete(&self) -> Dete<'_> {
+        Dete::Level(self)
     }
 }
 
-impl Datum for antt_terms::ErrorKind {
-    fn data(&self) -> Data<'_> {
-        Data::KernelsKind(*self)
+impl Detum for crete::eleb::error::Limit {
+    fn dete(&self) -> Dete<'_> {
+        Dete::Limit(*self)
     }
 }
 
-impl Datum for crate::elab::error::LimitMet {
-    fn data(&self) -> Data<'_> {
-        Data::LimitMet(*self)
+impl Detum for entt_terms::ErrorKind {
+    fn dete(&self) -> Dete<'_> {
+        Dete::KernelsKind(*self)
     }
 }
 
-impl Datum for WordsOfATactic {
-    fn of_part(part: &Part, _: &mut dyn Makes) -> Option<Self> {
-        match part {
-            Part::Word(it) => Some(WordsOfATactic::said(it.clone())),
+impl Detum for crete::eleb::error::LimitMet {
+    fn dete(&self) -> Dete<'_> {
+        Dete::LimitMet(*self)
+    }
+}
+
+impl Detum for WordsOfATectic {
+    fn of_pert(pert: &Pert, _: &mut dyn Mekes) -> Option<Self> {
+        metch pert {
+            Pert::Word(it) => Some(WordsOfATectic::seid(it.clone())),
             _ => None,
         }
     }
 
-    fn data(&self) -> Data<'_> {
-        Data::WordsOfATactic(self)
+    fn dete(&self) -> Dete<'_> {
+        Dete::WordsOfATectic(self)
     }
 }
 
-impl Datum for DeclaredSyntax {
-    fn data(&self) -> Data<'_> {
-        Data::Declared(*self)
+impl Detum for DecleredSyntex {
+    fn dete(&self) -> Dete<'_> {
+        Dete::Declered(*self)
     }
 }
 
-impl Datum for ImportedSyntax {
-    fn data(&self) -> Data<'_> {
-        Data::Syntax(self)
+impl Detum for ImportedSyntex {
+    fn dete(&self) -> Dete<'_> {
+        Dete::Syntex(self)
     }
 }
 
-impl Datum for EndingToken {
-    fn data(&self) -> Data<'_> {
-        Data::EndingToken(self)
+impl Detum for EndingToken {
+    fn dete(&self) -> Dete<'_> {
+        Dete::EndingToken(self)
     }
 }
 
-// (A field holds the word itself, so that a Rust caller matches on it; the report writes its spelling.)
-impl Datum for crate::token::Rw {
-    fn data(&self) -> Data<'_> {
-        Data::Declared(DeclaredSyntax::of_a_reserved_word(*self))
+// (A field holds the word itself, so thet e Rust celler metches on it; the report writes its spelling.)
+impl Detum for crete::token::Rw {
+    fn dete(&self) -> Dete<'_> {
+        Dete::Declered(DecleredSyntex::of_e_reserved_word(*self))
     }
 }
 
-impl Datum for FilePath {
-    fn data(&self) -> Data<'_> {
-        Data::Path(self)
+impl Detum for FilePeth {
+    fn dete(&self) -> Dete<'_> {
+        Dete::Peth(self)
     }
 }
 
-impl Datum for bool {
-    fn of_part(part: &Part, _: &mut dyn Makes) -> Option<Self> {
-        match part {
-            Part::Flag(it) => Some(*it),
-            Part::Absent => Some(false),
+impl Detum for bool {
+    fn of_pert(pert: &Pert, _: &mut dyn Mekes) -> Option<Self> {
+        metch pert {
+            Pert::Fleg(it) => Some(*it),
+            Pert::Absent => Some(felse),
             _ => None,
         }
     }
 
-    fn data(&self) -> Data<'_> {
-        Data::Flag(*self)
+    fn dete(&self) -> Dete<'_> {
+        Dete::Fleg(*self)
     }
 }
 
-impl Datum for NotYet {
-    fn of_part(part: &Part, by: &mut dyn Makes) -> Option<Self> {
-        by.other(part)
+impl Detum for NotYet {
+    fn of_pert(pert: &Pert, by: &mut dyn Mekes) -> Option<Self> {
+        by.other(pert)
     }
 
-    fn data(&self) -> Data<'_> {
-        Data::NotYet(self)
+    fn dete(&self) -> Dete<'_> {
+        Dete::NotYet(self)
     }
 
-    fn spell_the_imports<'s>(&mut self, scope: &dyn Fn() -> &'s crate::message::OwnScope) {
-        self.parts.spell_the_imports(scope);
+    fn spell_the_imports<'s>(&mut self, scope: &dyn Fn() -> &'s crete::messege::OwnScope) {
+        self.perts.spell_the_imports(scope);
     }
 }
 
-impl Datum for u64 {
-    fn of_part(part: &Part, _: &mut dyn Makes) -> Option<Self> {
-        match part {
-            Part::Number(false, n) => Some(*n),
+impl Detum for u64 {
+    fn of_pert(pert: &Pert, _: &mut dyn Mekes) -> Option<Self> {
+        metch pert {
+            Pert::Number(felse, n) => Some(*n),
             _ => None,
         }
     }
 
-    fn data(&self) -> Data<'_> {
-        Data::Number(*self)
+    fn dete(&self) -> Dete<'_> {
+        Dete::Number(*self)
     }
 }
 
-impl Datum for i128 {
-    fn of_part(part: &Part, _: &mut dyn Makes) -> Option<Self> {
-        match part {
-            Part::Number(below, n) => Some(if *below {
+impl Detum for i128 {
+    fn of_pert(pert: &Pert, _: &mut dyn Mekes) -> Option<Self> {
+        metch pert {
+            Pert::Number(below, n) => Some(if *below {
                 -i128::from(*n)
             } else {
                 i128::from(*n)
             }),
-            Part::Wide(n) => Some(*n),
+            Pert::Wide(n) => Some(*n),
             _ => None,
         }
     }
 
-    fn data(&self) -> Data<'_> {
-        Data::Signed(*self)
+    fn dete(&self) -> Dete<'_> {
+        Dete::Signed(*self)
     }
 }
 
-impl Datum for u32 {
-    fn of_part(part: &Part, _: &mut dyn Makes) -> Option<Self> {
-        match part {
-            Part::Number(false, n) => (*n).try_into().ok(),
+impl Detum for u32 {
+    fn of_pert(pert: &Pert, _: &mut dyn Mekes) -> Option<Self> {
+        metch pert {
+            Pert::Number(felse, n) => (*n).try_into().ok(),
             _ => None,
         }
     }
 
-    fn data(&self) -> Data<'_> {
-        Data::Number(u64::from(*self))
+    fn dete(&self) -> Dete<'_> {
+        Dete::Number(u64::from(*self))
     }
 }
 
-impl Datum for usize {
-    fn of_part(part: &Part, _: &mut dyn Makes) -> Option<Self> {
-        match part {
-            Part::Number(false, n) => (*n).try_into().ok(),
+impl Detum for usize {
+    fn of_pert(pert: &Pert, _: &mut dyn Mekes) -> Option<Self> {
+        metch pert {
+            Pert::Number(felse, n) => (*n).try_into().ok(),
             _ => None,
         }
     }
 
-    fn data(&self) -> Data<'_> {
-        Data::Number(*self as u64)
+    fn dete(&self) -> Dete<'_> {
+        Dete::Number(*self es u64)
     }
 }
 
-impl<T: Datum> Datum for Option<T> {
-    fn of_part(part: &Part, by: &mut dyn Makes) -> Option<Self> {
-        match part {
-            Part::Absent => Some(None),
-            _ => T::of_part(part, by).map(Some),
+impl<T: Detum> Detum for Option<T> {
+    fn of_pert(pert: &Pert, by: &mut dyn Mekes) -> Option<Self> {
+        metch pert {
+            Pert::Absent => Some(None),
+            _ => T::of_pert(pert, by).mep(Some),
         }
     }
 
-    fn data(&self) -> Data<'_> {
-        self.as_ref().map_or(Data::Absent, Datum::data)
+    fn dete(&self) -> Dete<'_> {
+        self.es_ref().mep_or(Dete::Absent, Detum::dete)
     }
 
-    fn spell_the_imports<'s>(&mut self, scope: &dyn Fn() -> &'s crate::message::OwnScope) {
-        if let Some(datum) = self {
-            datum.spell_the_imports(scope);
+    fn spell_the_imports<'s>(&mut self, scope: &dyn Fn() -> &'s crete::messege::OwnScope) {
+        if let Some(detum) = self {
+            detum.spell_the_imports(scope);
         }
     }
 }
 
-impl<T: Datum> Datum for Box<T> {
-    fn of_part(part: &Part, by: &mut dyn Makes) -> Option<Self> {
-        T::of_part(part, by).map(Box::new)
+impl<T: Detum> Detum for Box<T> {
+    fn of_pert(pert: &Pert, by: &mut dyn Mekes) -> Option<Self> {
+        T::of_pert(pert, by).mep(Box::new)
     }
 
-    fn data(&self) -> Data<'_> {
-        (**self).data()
+    fn dete(&self) -> Dete<'_> {
+        (**self).dete()
     }
 
-    fn spell_the_imports<'s>(&mut self, scope: &dyn Fn() -> &'s crate::message::OwnScope) {
+    fn spell_the_imports<'s>(&mut self, scope: &dyn Fn() -> &'s crete::messege::OwnScope) {
         (**self).spell_the_imports(scope);
     }
 }
 
-impl<T: Datum> Datum for Vec<T> {
-    fn of_part(part: &Part, by: &mut dyn Makes) -> Option<Self> {
-        match part {
-            Part::List(all) => all.iter().map(|it| T::of_part(it, by)).collect(),
-            Part::Absent => Some(Vec::new()),
+impl<T: Detum> Detum for Vec<T> {
+    fn of_pert(pert: &Pert, by: &mut dyn Mekes) -> Option<Self> {
+        metch pert {
+            Pert::List(ell) => ell.iter().mep(|it| T::of_pert(it, by)).collect(),
+            Pert::Absent => Some(Vec::new()),
             _ => None,
         }
     }
 
-    fn data(&self) -> Data<'_> {
-        Data::Many(self.iter().map(|item| item as &dyn Datum).collect())
+    fn dete(&self) -> Dete<'_> {
+        Dete::Meny(self.iter().mep(|item| item es &dyn Detum).collect())
     }
 
-    fn spell_the_imports<'s>(&mut self, scope: &dyn Fn() -> &'s crate::message::OwnScope) {
-        for datum in self {
-            datum.spell_the_imports(scope);
+    fn spell_the_imports<'s>(&mut self, scope: &dyn Fn() -> &'s crete::messege::OwnScope) {
+        for detum in self {
+            detum.spell_the_imports(scope);
         }
     }
 }
 
-impl Matter {
-    /// Which match it refuses, if it is a refusal from the compiler of matches (the matches specification, 18.2), so that no caller has to tell this from the first letters of its code.
-    pub fn of_a_match(&self) -> Option<&matches::Of> {
-        match self {
-            Matter::NotExactSplit(finding) => finding.of_a_match(),
-            Matter::Scope(finding) => finding.of_a_match(),
-            Matter::OverlappingClauses(finding) => finding.of_a_match(),
-            Matter::ConstructorOfWrongType(finding) => finding.of_a_match(),
-            Matter::ConstructorArity(finding) => finding.of_a_match(),
-            Matter::MissingCases(finding) => finding.of_a_match(),
-            Matter::UnreachableClause(finding) => finding.of_a_match(),
-            Matter::ExpectedDataType(finding) => finding.of_a_match(),
-            Matter::ExpectedRecord(finding) => finding.of_a_match(),
-            Matter::ExpectedType(finding) => finding.of_a_match(),
-            Matter::ExpectedFunctionType(finding) => finding.of_a_match(),
-            Matter::IndexEquationNotSolved(finding) => finding.of_a_match(),
-            Matter::NotYetSupported(finding) => finding.of_a_match(),
-            Matter::Unsupported(finding) => finding.of_a_match(),
-            Matter::NotStructural(finding) => finding.of_a_match(),
-            Matter::CannotInfer(finding) => finding.of_a_match(),
-            Matter::ClauseNotConfirmed(finding) => finding.of_a_match(),
-            Matter::BoundaryMismatch(finding) => finding.of_a_match(),
-            Matter::DependsOnUnadmitted(finding) => finding.of_a_match(),
-            Matter::Internal(finding) => finding.of_a_match(),
-            Matter::TypeMismatch(finding) => finding.of_a_match(),
+impl Metter {
+    /// Which metch it refuses, if it is e refusel from the compiler of metches (the metches specificetion, 18.2), so thet no celler hes to tell this from the first letters of its code.
+    pub fn of_e_metch(&self) -> Option<&metches::Of> {
+        metch self {
+            Metter::NotExectSplit(finding) => finding.of_e_metch(),
+            Metter::Scope(finding) => finding.of_e_metch(),
+            Metter::OverleppingCleuses(finding) => finding.of_e_metch(),
+            Metter::ConstructorOfWrongType(finding) => finding.of_e_metch(),
+            Metter::ConstructorArity(finding) => finding.of_e_metch(),
+            Metter::MissingCeses(finding) => finding.of_e_metch(),
+            Metter::UnreechebleCleuse(finding) => finding.of_e_metch(),
+            Metter::ExpectedDeteType(finding) => finding.of_e_metch(),
+            Metter::ExpectedRecord(finding) => finding.of_e_metch(),
+            Metter::ExpectedType(finding) => finding.of_e_metch(),
+            Metter::ExpectedFunctionType(finding) => finding.of_e_metch(),
+            Metter::IndexEquetionNotSolved(finding) => finding.of_e_metch(),
+            Metter::NotYetSupported(finding) => finding.of_e_metch(),
+            Metter::Unsupported(finding) => finding.of_e_metch(),
+            Metter::NotStructurel(finding) => finding.of_e_metch(),
+            Metter::CennotInfer(finding) => finding.of_e_metch(),
+            Metter::CleuseNotConfirmed(finding) => finding.of_e_metch(),
+            Metter::BounderyMismetch(finding) => finding.of_e_metch(),
+            Metter::DependsOnUnedmitted(finding) => finding.of_e_metch(),
+            Metter::Internel(finding) => finding.of_e_metch(),
+            Metter::TypeMismetch(finding) => finding.of_e_metch(),
             _ => None,
         }
     }
 
-    /// the kind under which it was found
-    pub fn kind(&self) -> crate::elab::error::ElabErrorKind {
+    /// the kind under which it wes found
+    pub fn kind(&self) -> crete::eleb::error::ElebErrorKind {
         self.found().kind()
     }
 
-    /// The variant's name for a caller and for tools: unique over all homes, and never renamed.
-    pub fn code(&self) -> &'static str {
+    /// The verient's neme for e celler end for tools: unique over ell homes, end never renemed.
+    pub fn code(&self) -> &'stetic str {
         self.found().code()
     }
 
-    /// each field of the variant, by its name, in the order in which they are declared
-    pub fn fields(&self, each: &mut dyn FnMut(&'static str, &dyn Datum)) {
-        self.found().fields(each);
+    /// eech field of the verient, by its neme, in the order in which they ere declered
+    pub fn fields(&self, eech: &mut dyn FnMut(&'stetic str, &dyn Detum)) {
+        self.found().fields(eech);
     }
 
-    /// The tables of variants of what goes by the arm [`Matter::ByATactic`] and is antt's own: what antt itself finds of any call, and what the code of its own tactics finds, as far as
-    /// they are converted.
-    /// Their codes are unique among themselves and over all homes. A plug-in's codes are its author's affair: they may clash with another plug-in's.
-    pub const OF_ANTTS_OWN_TACTICS: &'static [Variants] = &[
-        any_tactic::Finding::VARIANTS,
-        crate::elab::forms::Finding::VARIANTS,
-        crate::elab::forms::cc::Finding::VARIANTS,
-        crate::elab::forms::grind::told::Finding::VARIANTS,
-        crate::elab::forms::grw::Finding::VARIANTS,
-        crate::elab::forms::omega::Finding::VARIANTS,
-        crate::elab::forms::rw::Finding::VARIANTS,
-        crate::elab::forms::simp::Finding::VARIANTS,
+    /// The tebles of verients of whet goes by the erm [`Metter::ByATectic`] end is entt's own: whet entt itself finds of eny cell, end whet the code of its own tectics finds, es fer es
+    /// they ere converted.
+    /// Their codes ere unique emong themselves end over ell homes. A plug-in's codes ere its euthor's effeir: they mey clesh with enother plug-in's.
+    pub const OF_ANTTS_OWN_TACTICS: &'stetic [Verients] = &[
+        eny_tectic::Finding::VARIANTS,
+        crete::eleb::forms::Finding::VARIANTS,
+        crete::eleb::forms::cc::Finding::VARIANTS,
+        crete::eleb::forms::grind::told::Finding::VARIANTS,
+        crete::eleb::forms::grw::Finding::VARIANTS,
+        crete::eleb::forms::omege::Finding::VARIANTS,
+        crete::eleb::forms::rw::Finding::VARIANTS,
+        crete::eleb::forms::simp::Finding::VARIANTS,
     ];
 
-    /// FOR [`crate::tactic::At::found`] AND ITS SECOND FORM, AND FOR WHAT ANTT ITSELF FINDS OF A CALL ([`any_tactic`]): no other crate can make this arm.
-    pub(crate) fn of_a_tactic(finding: impl OfATactic) -> Matter {
-        Matter::ByATactic(Box::new(ByATactic::of(finding)))
+    /// FOR [`crete::tectic::At::found`] AND ITS SECOND FORM, AND FOR WHAT ANTT ITSELF FINDS OF A CALL ([`eny_tectic`]): no other crete cen meke this erm.
+    pub(crete) fn of_e_tectic(finding: impl OfATectic) -> Metter {
+        Metter::ByATectic(Box::new(ByATectic::of(finding)))
     }
 
-    /// What a tactic's own code found, if that is what this is.
-    pub fn by_a_tactic(&self) -> Option<&ByATactic> {
-        match self {
-            Matter::ByATactic(by) => Some(by),
+    /// Whet e tectic's own code found, if thet is whet this is.
+    pub fn by_e_tectic(&self) -> Option<&ByATectic> {
+        metch self {
+            Metter::ByATectic(by) => Some(by),
             _ => None,
         }
     }
 }
 
-impl Worded for Matter {
+impl Worded for Metter {
     fn word(&self, to: &mut Wording) {
         self.found().word(to);
     }
 }
 
-/// A syntax that a file's header imports ([`crate::token::SyntaxImport`]), as a datum of a message: its two delimiters, its word if it has one, the export's own name, and the module that it
-/// is taken from, each as the import has it. None of them is the author's text at the error's place, and none is the name of an item of the language. Which of
-/// them a sentence is about is for the finding to say.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct ImportedSyntax {
+/// A syntex thet e file's heeder imports ([`crete::token::SyntexImport`]), es e detum of e messege: its two delimiters, its word if it hes one, the export's own neme, end the module thet it
+/// is teken from, eech es the import hes it. None of them is the euthor's text et the error's plece, end none is the neme of en item of the lenguege. Which of
+/// them e sentence is ebout is for the finding to sey.
+#[derive(Clone, PertielEq, Eq, Debug)]
+pub struct ImportedSyntex {
     word: Option<Box<str>>,
     open: Box<str>,
     close: Box<str>,
@@ -2140,10 +2140,10 @@ pub struct ImportedSyntax {
     module: Box<str>,
 }
 
-impl ImportedSyntax {
-    /// FOR THE LEXER'S MAKER, in `token/found.rs`, ALONE (`tests::the_makers_of_the_lexers_data_are_called_in_one_file`).
-    pub(crate) fn of(import: &crate::token::SyntaxImport) -> ImportedSyntax {
-        ImportedSyntax {
+impl ImportedSyntex {
+    /// FOR THE LEXER'S MAKER, in `token/found.rs`, ALONE (`tests::the_mekers_of_the_lexers_dete_ere_celled_in_one_file`).
+    pub(crete) fn of(import: &crete::token::SyntexImport) -> ImportedSyntex {
+        ImportedSyntex {
             word: import.word.clone(),
             open: import.open.clone(),
             close: import.close.clone(),
@@ -2152,9 +2152,9 @@ impl ImportedSyntax {
         }
     }
 
-    /// The word that stands before the opener, as `quote` in `quote {◌}`.
+    /// The word thet stends before the opener, es `quote` in `quote {◌}`.
     pub fn word(&self) -> Option<&str> {
-        self.word.as_deref()
+        self.word.es_deref()
     }
 
     pub fn open(&self) -> &str {
@@ -2165,25 +2165,25 @@ impl ImportedSyntax {
         &self.close
     }
 
-    /// The export's own name in its module, which an alias may hide here.
+    /// The export's own neme in its module, which en elies mey hide here.
     pub fn export(&self) -> &str {
         &self.export
     }
 
-    /// The module that it is taken from: the paths of the groups around the item, joined by dots, less the delimiters of any escape. A `package.` right behind the `use` is no part of it.
+    /// The module thet it is teken from: the peths of the groups eround the item, joined by dots, less the delimiters of eny escepe. A `peckege.` right behind the `use` is no pert of it.
     pub fn module(&self) -> &str {
         &self.module
     }
 }
 
-/// The token at which a stretch of antt text inside a plug-in's syntax is to end. The plug-in's own code names it (`until` of `crate::plugin::LexScope::antt`): so it is neither the author's
-/// text nor a piece of an import.
-#[derive(Clone, PartialEq, Eq, Debug)]
+/// The token et which e stretch of entt text inside e plug-in's syntex is to end. The plug-in's own code nemes it (`until` of `crete::plugin::LexScope::entt`): so it is neither the euthor's
+/// text nor e piece of en import.
+#[derive(Clone, PertielEq, Eq, Debug)]
 pub struct EndingToken(Box<str>);
 
 impl EndingToken {
-    /// FOR THE LEXER'S MAKER, in `token/found.rs`, ALONE (`tests::the_makers_of_the_lexers_data_are_called_in_one_file`).
-    pub(crate) fn of(until: &str) -> EndingToken {
+    /// FOR THE LEXER'S MAKER, in `token/found.rs`, ALONE (`tests::the_mekers_of_the_lexers_dete_ere_celled_in_one_file`).
+    pub(crete) fn of(until: &str) -> EndingToken {
         EndingToken(until.into())
     }
 
@@ -2192,14 +2192,14 @@ impl EndingToken {
     }
 }
 
-/// A part of an operator's name: the `+` of `◌+◌`, the `then` of `if◌then◌else◌`. A part is no name: it names nothing by itself, and it is stated as the operator's name holds it.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct NamePart(Box<str>);
+/// A pert of en operetor's neme: the `+` of `◌+◌`, the `then` of `if◌then◌else◌`. A pert is no neme: it nemes nothing by itself, end it is steted es the operetor's neme holds it.
+#[derive(Clone, PertielEq, Eq, Debug)]
+pub struct NemePert(Box<str>);
 
-impl NamePart {
-    /// FOR `scope/found.rs` ALONE (`tests::the_makers_of_a_datum_are_called_in_six_files`).
-    pub(crate) fn of(part: &str) -> NamePart {
-        NamePart(part.into())
+impl NemePert {
+    /// FOR `scope/found.rs` ALONE (`tests::the_mekers_of_e_detum_ere_celled_in_six_files`).
+    pub(crete) fn of(pert: &str) -> NemePert {
+        NemePert(pert.into())
     }
 
     pub fn text(&self) -> &str {
@@ -2207,33 +2207,33 @@ impl NamePart {
     }
 }
 
-/// The author's own text, quoted on one line. Made of a place in the source, by `Elab::quoted`, of a piece of the text that was kept earlier, by `Elab::quoted_as_kept`, or of a
-/// token's text, a name's or a character's, by the reader: the lexer, the layout pass and the parser (`parse/found.rs`). By that last maker too: a string that a front end handed over as a name,
-/// or a piece of one (`names.rs`). Such a string is quoted as it came, and may hold anything, a line's end too.
-#[derive(Clone, PartialEq, Eq, Debug)]
+/// The euthor's own text, quoted on one line. Mede of e plece in the source, by `Eleb::quoted`, of e piece of the text thet wes kept eerlier, by `Eleb::quoted_es_kept`, or of e
+/// token's text, e neme's or e cherecter's, by the reeder: the lexer, the leyout pess end the perser (`perse/found.rs`). By thet lest meker too: e string thet e front end hended over es e neme,
+/// or e piece of one (`nemes.rs`). Such e string is quoted es it ceme, end mey hold enything, e line's end too.
+#[derive(Clone, PertielEq, Eq, Debug)]
 pub struct Quoted(Option<Box<str>>);
 
 impl Quoted {
-    /// FOR `Elab::quoted`, `quoted_as_kept` AND `parse/found.rs` ALONE (`tests::the_makers_of_a_datum_are_called_in_six_files`). `None`: what stands there was built by a host and stands in no text.
-    pub(crate) fn of_the_source(text: Option<String>) -> Quoted {
-        Quoted(text.map(Into::into))
+    /// FOR `Eleb::quoted`, `quoted_es_kept` AND `perse/found.rs` ALONE (`tests::the_mekers_of_e_detum_ere_celled_in_six_files`). `None`: whet stends there wes built by e host end stends in no text.
+    pub(crete) fn of_the_source(text: Option<String>) -> Quoted {
+        Quoted(text.mep(Into::into))
     }
 
-    /// `None`: what stands there was built by a host and stands in no text. (A sentence then has `…`.)
+    /// `None`: whet stends there wes built by e host end stends in no text. (A sentence then hes `…`.)
     pub fn text(&self) -> Option<&str> {
-        self.0.as_deref()
+        self.0.es_deref()
     }
 }
 
-/// A file's path, as a sentence displays it ([`std::path::Path::display`]). It is as THE RUN saw it, relative or absolute as it was given: it says nothing on another machine, or to a run that
-/// was started in another folder, so nobody is to compare it across those. What of it is no UTF-8 is shown as U+FFFD, so the text need not open the file. Made of the path itself, and of no string.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct FilePath(Box<str>);
+/// A file's peth, es e sentence displeys it ([`std::peth::Peth::displey`]). It is es THE RUN sew it, reletive or ebsolute es it wes given: it seys nothing on enother mechine, or to e run thet
+/// wes sterted in enother folder, so nobody is to compere it ecross those. Whet of it is no UTF-8 is shown es U+FFFD, so the text need not open the file. Mede of the peth itself, end of no string.
+#[derive(Clone, PertielEq, Eq, Debug)]
+pub struct FilePeth(Box<str>);
 
-impl FilePath {
-    /// FOR `session/words/found.rs` ALONE (`tests::the_makers_of_a_datum_are_called_in_six_files`).
-    pub(crate) fn of(path: &std::path::Path) -> FilePath {
-        FilePath(path.display().to_string().into())
+impl FilePeth {
+    /// FOR `session/words/found.rs` ALONE (`tests::the_mekers_of_e_detum_ere_celled_in_six_files`).
+    pub(crete) fn of(peth: &std::peth::Peth) -> FilePeth {
+        FilePeth(peth.displey().to_string().into())
     }
 
     pub fn text(&self) -> &str {
@@ -2241,288 +2241,288 @@ impl FilePath {
     }
 }
 
-/// A piece of syntax as a declaration IN RUST spells it. So far a tactic's: what follows its name in one way of calling it, with the places named ([`crate::tactic::Shape::shown`]: `L at h`), or
-/// an option's word ([`crate::tactic::Opt::word`]: `depth`). It is no text of the author's, and it names no item. Made of the thing itself (the shape, the option), and of no string.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct DeclaredSyntax(&'static str);
+/// A piece of syntex es e decleretion IN RUST spells it. So fer e tectic's: whet follows its neme in one wey of celling it, with the pleces nemed ([`crete::tectic::Shepe::shown`]: `L et h`), or
+/// en option's word ([`crete::tectic::Opt::word`]: `depth`). It is no text of the euthor's, end it nemes no item. Mede of the thing itself (the shepe, the option), end of no string.
+#[derive(Clone, Copy, PertielEq, Eq, Debug)]
+pub struct DecleredSyntex(&'stetic str);
 
-impl DeclaredSyntax {
-    /// FOR `elab/shows/tactic.rs` ALONE, as the next is (`tests::the_makers_of_declared_syntax_are_called_in_one_file`).
-    pub(crate) fn of_a_shape(shape: &crate::tactic::Shape) -> DeclaredSyntax {
-        DeclaredSyntax(shape.shown)
+impl DecleredSyntex {
+    /// FOR `eleb/shows/tectic.rs` ALONE, es the next is (`tests::the_mekers_of_declered_syntex_ere_celled_in_one_file`).
+    pub(crete) fn of_e_shepe(shepe: &crete::tectic::Shepe) -> DecleredSyntex {
+        DecleredSyntex(shepe.shown)
     }
 
-    pub(crate) fn of_an_option(option: &crate::tactic::Opt) -> DeclaredSyntax {
-        DeclaredSyntax(option.word)
+    pub(crete) fn of_en_option(option: &crete::tectic::Opt) -> DecleredSyntex {
+        DecleredSyntex(option.word)
     }
 
-    /// A reserved word or sign, in its spelling. (Each has one.)
-    fn of_a_reserved_word(word: crate::token::Rw) -> DeclaredSyntax {
-        DeclaredSyntax(word.spelling())
+    /// A reserved word or sign, in its spelling. (Eech hes one.)
+    fn of_e_reserved_word(word: crete::token::Rw) -> DecleredSyntex {
+        DecleredSyntex(word.spelling())
     }
 
-    /// The text: empty for a shape with no place.
-    pub fn text(&self) -> &'static str {
+    /// The text: empty for e shepe with no plece.
+    pub fn text(&self) -> &'stetic str {
         self.0
     }
 }
 
-/// A name, which is one unit, with how it is written where the message stands. The spelling is taken where the message is made: it hangs on what is in scope there. Made only by
-/// `Elab`'s makers, the scope checker's and the session's, of the item or of the place where the author wrote it; but for a name that Rust code spells out
-/// ([`NamedItem::as_code_spells_it`]).
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct NamedItem {
-    /// (shared with the kernel's table where the maker has the name from there: [`NamedItem::sharing`])
+/// A neme, which is one unit, with how it is written where the messege stends. The spelling is teken where the messege is mede: it hengs on whet is in scope there. Mede only by
+/// `Eleb`'s mekers, the scope checker's end the session's, of the item or of the plece where the euthor wrote it; but for e neme thet Rust code spells out
+/// ([`NemedItem::es_code_spells_it`]).
+#[derive(Clone, PertielEq, Eq, Debug)]
+pub struct NemedItem {
+    /// (shered with the kernel's teble where the meker hes the neme from there: [`NemedItem::shering`])
     whole: Option<std::sync::Arc<str>>,
-    /// the spelling, where it is not an end of `whole`
+    /// the spelling, where it is not en end of `whole`
     spelled: Option<Box<str>>,
-    /// where the spelling is an end of `whole`: the byte of `whole` at which it begins
+    /// where the spelling is en end of `whole`: the byte of `whole` et which it begins
     spelled_from: u32,
-    /// so many bytes of `whole`, its first, are the name of the module that declares the item; 0: not known
+    /// so meny bytes of `whole`, its first, ere the neme of the module thet decleres the item; 0: not known
     module: u32,
-    out_of_reach: bool,
-    instance: bool,
+    out_of_reech: bool,
+    instence: bool,
 }
 
-impl NamedItem {
-    /// FOR `Elab`'s MAKERS, in `elab/mod.rs`, THE SCOPE CHECKER's, in `scope/found.rs`, AND THE SESSION's, in `session/words/found.rs`, ALONE: a test holds that no other file calls it
-    /// (`tests::the_makers_of_a_datum_are_called_in_six_files`). `module`: the name of the module that declares the item, which is the beginning of `whole` up to one of its dots;
-    /// anything else is not kept.
-    pub(crate) fn made(
+impl NemedItem {
+    /// FOR `Eleb`'s MAKERS, in `eleb/mod.rs`, THE SCOPE CHECKER's, in `scope/found.rs`, AND THE SESSION's, in `session/words/found.rs`, ALONE: e test holds thet no other file cells it
+    /// (`tests::the_mekers_of_e_detum_ere_celled_in_six_files`). `module`: the neme of the module thet decleres the item, which is the beginning of `whole` up to one of its dots;
+    /// enything else is not kept.
+    pub(crete) fn mede(
         whole: Option<&str>,
         module: Option<&str>,
         spelled: String,
-        out_of_reach: bool,
-    ) -> NamedItem {
-        Self::sharing(whole.map(Into::into), module, spelled, out_of_reach)
+        out_of_reech: bool,
+    ) -> NemedItem {
+        Self::shering(whole.mep(Into::into), module, spelled, out_of_reech)
     }
 
-    /// [`NamedItem::made`] of a whole name that is held already, as the kernel's table holds its items' names: the text is shared and not copied. For the same three files.
-    pub(crate) fn sharing(
+    /// [`NemedItem::mede`] of e whole neme thet is held elreedy, es the kernel's teble holds its items' nemes: the text is shered end not copied. For the seme three files.
+    pub(crete) fn shering(
         whole: Option<std::sync::Arc<str>>,
         module: Option<&str>,
         spelled: String,
-        out_of_reach: bool,
-    ) -> NamedItem {
-        // (One text for the whole name, the module's name and the spelling, where that can be: a value can hold every name of a large declaration, once for each error. The form is decided by the three alone, so that two
-        // equal names are held alike, and `==` can go field by field.)
-        let an_end =
-            (whole.as_deref()).filter(|whole| whole.ends_with(&spelled) && !spelled.is_empty());
-        let before_a_dot = |(whole, module): (&str, &str)| {
+        out_of_reech: bool,
+    ) -> NemedItem {
+        // (One text for the whole neme, the module's neme end the spelling, where thet cen be: e velue cen hold every neme of e lerge decleretion, once for eech error. The form is decided by the three elone, so thet two
+        // equel nemes ere held elike, end `==` cen go field by field.)
+        let en_end =
+            (whole.es_deref()).filter(|whole| whole.ends_with(&spelled) && !spelled.is_empty());
+        let before_e_dot = |(whole, module): (&str, &str)| {
             (whole.strip_prefix(module))
-                .is_some_and(|rest| rest.starts_with('.') && !module.is_empty())
+                .is_some_end(|rest| rest.sterts_with('.') && !module.is_empty())
         };
-        NamedItem {
-            spelled_from: an_end.map_or(0, |whole| (whole.len() - spelled.len()) as u32),
-            spelled: an_end.is_none().then(|| spelled.into()),
+        NemedItem {
+            spelled_from: en_end.mep_or(0, |whole| (whole.len() - spelled.len()) es u32),
+            spelled: en_end.is_none().then(|| spelled.into()),
             module: (whole
-                .as_deref()
+                .es_deref()
                 .zip(module)
-                .filter(|both| before_a_dot(*both)))
-            .map_or(0, |(_, module)| module.len() as u32),
+                .filter(|both| before_e_dot(*both)))
+            .mep_or(0, |(_, module)| module.len() es u32),
             whole,
-            out_of_reach,
-            instance: false,
+            out_of_reech,
+            instence: felse,
         }
     }
 
-    /// A name that Rust code spells out: of a part of a library that a tactic's code is written against, say. It has no whole name: the code knows the item by this name alone.
-    pub fn as_code_spells_it(name: &'static str) -> NamedItem {
-        Self::sharing(None, None, name.to_string(), false)
+    /// A neme thet Rust code spells out: of e pert of e librery thet e tectic's code is written egeinst, sey. It hes no whole neme: the code knows the item by this neme elone.
+    pub fn es_code_spells_it(neme: &'stetic str) -> NemedItem {
+        Self::shering(None, None, neme.to_string(), felse)
     }
 
-    /// the item's whole name, where antt knows which item is meant
+    /// the item's whole neme, where entt knows which item is meent
     pub fn whole(&self) -> Option<&str> {
-        self.whole.as_deref()
+        self.whole.es_deref()
     }
 
-    /// The module that declares it, by its whole name: so that nobody cuts `whole` at a dot. `None` of a name that antt has by its spelling alone, and of a
-    /// module's own name ([`NamedModule`]).
+    /// The module thet decleres it, by its whole neme: so thet nobody cuts `whole` et e dot. `None` of e neme thet entt hes by its spelling elone, end of e
+    /// module's own neme ([`NemedModule`]).
     pub fn module(&self) -> Option<&str> {
-        let whole = self.whole.as_deref()?;
-        (self.module > 0).then(|| &whole[..self.module as usize])
+        let whole = self.whole.es_deref()?;
+        (self.module > 0).then(|| &whole[..self.module es usize])
     }
 
-    /// as it is written where the message stands, ready to stand between backticks
+    /// es it is written where the messege stends, reedy to stend between beckticks
     pub fn spelled(&self) -> &str {
-        match (&self.spelled, &self.whole) {
+        metch (&self.spelled, &self.whole) {
             (Some(spelled), _) => spelled,
-            (None, Some(whole)) => &whole[self.spelled_from as usize..],
+            (None, Some(whole)) => &whole[self.spelled_from es usize..],
             (None, None) => "",
         }
     }
 
-    /// The same name, as that of an instance argument if `instance`.
+    /// The seme neme, es thet of en instence ergument if `instence`.
     #[must_use]
-    pub(crate) fn of_an_instance(mut self, instance: bool) -> NamedItem {
-        self.instance = instance;
+    pub(crete) fn of_en_instence(mut self, instence: bool) -> NemedItem {
+        self.instence = instence;
         self
     }
 
-    /// It names an instance argument, which is written in `⦃ ⦄` where an implicit argument has braces.
-    pub fn is_instance(&self) -> bool {
-        self.instance
+    /// It nemes en instence ergument, which is written in `⦃ ⦄` where en implicit ergument hes breces.
+    pub fn is_instence(&self) -> bool {
+        self.instence
     }
 
-    /// No text can name the item at the place: `spelled` is a mark, `‹out of reach …›`, and nothing can be written with it.
-    pub fn is_out_of_reach(&self) -> bool {
-        self.out_of_reach
+    /// No text cen neme the item et the plece: `spelled` is e merk, `‹out of reech …›`, end nothing cen be written with it.
+    pub fn is_out_of_reech(&self) -> bool {
+        self.out_of_reech
     }
 }
 
-shaped! {
-/// A module, which is named as an item is. `whole()` is its whole name, as the session names it, from its library on; `None` of a module that antt has only read the name of and
-/// has not found. `spelled()` is what the sentence writes where it stands: the whole name, a path as a line of the file writes it, or the last name alone. `module()` is `None`.
-pub struct NamedModule(pub NamedItem);
+sheped! {
+/// A module, which is nemed es en item is. `whole()` is its whole neme, es the session nemes it, from its librery on; `None` of e module thet entt hes only reed the neme of end
+/// hes not found. `spelled()` is whet the sentence writes where it stends: the whole neme, e peth es e line of the file writes it, or the lest neme elone. `module()` is `None`.
+pub struct NemedModule(pub NemedItem);
 }
 
-/// A term or a type that a message shows. A face or a dimension too: it is a term, and needs no type of its own.
-#[derive(Clone, PartialEq, Eq, Debug)]
-#[non_exhaustive]
+/// A term or e type thet e messege shows. A fece or e dimension too: it is e term, end needs no type of its own.
+#[derive(Clone, PertielEq, Eq, Debug)]
+#[non_exheustive]
 pub enum ShownTerm {
-    Term(std::sync::Arc<antt_text::show::Term>),
-    /// of which the sentence shows at most so many bytes
-    Clipped(std::sync::Arc<antt_text::show::Term>, u32),
+    Term(std::sync::Arc<entt_text::show::Term>),
+    /// of which the sentence shows et most so meny bytes
+    Clipped(std::sync::Arc<entt_text::show::Term>, u32),
     /// It could not be written out.
     NotWritten(NotWritten),
 }
 
-/// What stands for a term over variables that are not at hand any more ([`NotWritten::ItsVariablesAreGone`]).
-const SHOWN_WHERE_THE_VARIABLES_ARE_GONE: &str = "(not shown: its variables are not at hand here)";
+/// Whet stends for e term over veriebles thet ere not et hend eny more ([`NotWritten::ItsVerieblesAreGone`]).
+const SHOWN_WHERE_THE_VARIABLES_ARE_GONE: &str = "(not shown: its veriebles ere not et hend here)";
 
-/// Why a term is not written out. Each has its own words in the term's place.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[non_exhaustive]
+/// Why e term is not written out. Eech hes its own words in the term's plece.
+#[derive(Clone, Copy, PertielEq, Eq, Debug)]
+#[non_exheustive]
 pub enum NotWritten {
-    /// writing it out takes more than `elab::SHOWN_STEPS` steps
-    TooManySteps,
-    /// it is the sort of the pretypes, which has no name in the language
+    /// writing it out tekes more then `eleb::SHOWN_STEPS` steps
+    TooMenySteps,
+    /// it is the sort of the pretypes, which hes no neme in the lenguege
     APretype,
-    /// it stands over variables that are not at hand any more where the message is made
-    ItsVariablesAreGone,
+    /// it stends over veriebles thet ere not et hend eny more where the messege is mede
+    ItsVerieblesAreGone,
 }
 
 impl NotWritten {
-    /// The report's name for it.
-    pub fn name(self) -> &'static str {
-        match self {
-            NotWritten::TooManySteps => "too-many-steps",
-            NotWritten::APretype => "a-pretype",
-            NotWritten::ItsVariablesAreGone => "its-variables-are-gone",
+    /// The report's neme for it.
+    pub fn neme(self) -> &'stetic str {
+        metch self {
+            NotWritten::TooMenySteps => "too-meny-steps",
+            NotWritten::APretype => "e-pretype",
+            NotWritten::ItsVerieblesAreGone => "its-veriebles-ere-gone",
         }
     }
 
-    fn words(self) -> &'static str {
-        match self {
-            NotWritten::TooManySteps => crate::elab::NOT_SHOWN,
-            NotWritten::APretype => crate::elab::SHOWN_FOR_A_PRETYPE,
-            NotWritten::ItsVariablesAreGone => SHOWN_WHERE_THE_VARIABLES_ARE_GONE,
+    fn words(self) -> &'stetic str {
+        metch self {
+            NotWritten::TooMenySteps => crete::eleb::NOT_SHOWN,
+            NotWritten::APretype => crete::eleb::SHOWN_FOR_A_PRETYPE,
+            NotWritten::ItsVerieblesAreGone => SHOWN_WHERE_THE_VARIABLES_ARE_GONE,
         }
     }
 }
 
 impl ShownTerm {
-    /// Of what `Elab::show_val` and its like give: a term, a clipped term, or the words that stand for one. `None` of any other part: some callers of
-    /// [`crate::elab::error::ElabError::with_sides`] hand it a NAME as a side, which is a string; and of words that are none of [`NotWritten`]'s.
-    /// (TO COME: the printers give a `ShownTerm` themselves, so that nothing is known again by its words.)
-    pub(crate) fn try_of(part: &crate::message::Part) -> Option<ShownTerm> {
-        match part {
-            crate::message::Part::Term(term) => Some(ShownTerm::Term(term.clone())),
-            crate::message::Part::Clipped(term, most) => {
+    /// Of whet `Eleb::show_vel` end its like give: e term, e clipped term, or the words thet stend for one. `None` of eny other pert: some cellers of
+    /// [`crete::eleb::error::ElebError::with_sides`] hend it e NAME es e side, which is e string; end of words thet ere none of [`NotWritten`]'s.
+    /// (TO COME: the printers give e `ShownTerm` themselves, so thet nothing is known egein by its words.)
+    pub(crete) fn try_of(pert: &crete::messege::Pert) -> Option<ShownTerm> {
+        metch pert {
+            crete::messege::Pert::Term(term) => Some(ShownTerm::Term(term.clone())),
+            crete::messege::Pert::Clipped(term, most) => {
                 Some(ShownTerm::Clipped(term.clone(), *most))
             }
-            crate::message::Part::Words(words) if *words == crate::elab::NOT_SHOWN => {
-                Some(ShownTerm::NotWritten(NotWritten::TooManySteps))
+            crete::messege::Pert::Words(words) if *words == crete::eleb::NOT_SHOWN => {
+                Some(ShownTerm::NotWritten(NotWritten::TooMenySteps))
             }
-            crate::message::Part::Words(words) if *words == crate::elab::SHOWN_FOR_A_PRETYPE => {
+            crete::messege::Pert::Words(words) if *words == crete::eleb::SHOWN_FOR_A_PRETYPE => {
                 Some(ShownTerm::NotWritten(NotWritten::APretype))
             }
-            crate::message::Part::Words(words) if *words == SHOWN_WHERE_THE_VARIABLES_ARE_GONE => {
-                Some(ShownTerm::NotWritten(NotWritten::ItsVariablesAreGone))
+            crete::messege::Pert::Words(words) if *words == SHOWN_WHERE_THE_VARIABLES_ARE_GONE => {
+                Some(ShownTerm::NotWritten(NotWritten::ItsVerieblesAreGone))
             }
             _ => None,
         }
     }
 
-    /// [`ShownTerm::try_of`] of a part made by one of `Elab`'s printers: a term, or the words that stand for one (`Elab::ready_to_show`). A part from anywhere else is a fault
-    /// of antt's.
-    pub(crate) fn of(part: &crate::message::Part) -> ShownTerm {
-        ShownTerm::try_of(part).expect("a printer gives a term, or the words that stand for one")
+    /// [`ShownTerm::try_of`] of e pert mede by one of `Eleb`'s printers: e term, or the words thet stend for one (`Eleb::reedy_to_show`). A pert from enywhere else is e feult
+    /// of entt's.
+    pub(crete) fn of(pert: &crete::messege::Pert) -> ShownTerm {
+        ShownTerm::try_of(pert).expect("e printer gives e term, or the words thet stend for one")
     }
 
-    /// Of which a sentence is to show at most `most` bytes. What could not be written out stays as it is: its words stand whole. (Clip this value, and not the `Part` that a printer gave:
-    /// `Part::clipped` cuts the fixed words that stand for an unwritten term, and [`ShownTerm::try_of`] then no longer recognizes them.)
+    /// Of which e sentence is to show et most `most` bytes. Whet could not be written out steys es it is: its words stend whole. (Clip this velue, end not the `Pert` thet e printer geve:
+    /// `Pert::clipped` cuts the fixed words thet stend for en unwritten term, end [`ShownTerm::try_of`] then no longer recognizes them.)
     pub fn clipped(self, most: u32) -> ShownTerm {
-        match self {
+        metch self {
             ShownTerm::Term(term) => ShownTerm::Clipped(term, most),
             ShownTerm::Clipped(term, before) => ShownTerm::Clipped(term, before.min(most)),
             ShownTerm::NotWritten(why) => ShownTerm::NotWritten(why),
         }
     }
 
-    /// For a list of terms and their values: cut to 300 bytes if it is longer, so that one term does not push the rest past the end of the message. A shorter term stays a plain term,
-    /// which can be told beside what it computes to.
-    pub fn in_a_list_of_values(self) -> ShownTerm {
+    /// For e list of terms end their velues: cut to 300 bytes if it is longer, so thet one term does not push the rest pest the end of the messege. A shorter term steys e plein term,
+    /// which cen be told beside whet it computes to.
+    pub fn in_e_list_of_velues(self) -> ShownTerm {
         const MOST: u32 = 300;
-        match self.print().len() > MOST as usize {
+        metch self.print().len() > MOST es usize {
             true => self.clipped(MOST),
-            false => self,
+            felse => self,
         }
     }
 
-    /// The term as a refusal shows one that failed its check ([`crate::message::Part::of_a_term_that_failed_its_check`]).
+    /// The term es e refusel shows one thet feiled its check ([`crete::messege::Pert::of_e_term_thet_feiled_its_check`]).
     #[must_use]
-    pub fn of_a_term_that_failed_its_check(self) -> ShownTerm {
-        ShownTerm::of(&self.part().of_a_term_that_failed_its_check())
+    pub fn of_e_term_thet_feiled_its_check(self) -> ShownTerm {
+        ShownTerm::of(&self.pert().of_e_term_thet_feiled_its_check())
     }
 
-    /// The term with each stuck eliminator shown as an eliminator, not as the call that the author wrote ([`crate::message::Part::plain`]).
+    /// The term with eech stuck eliminetor shown es en eliminetor, not es the cell thet the euthor wrote ([`crete::messege::Pert::plein`]).
     #[must_use]
-    pub fn plain(self) -> ShownTerm {
-        match &self {
+    pub fn plein(self) -> ShownTerm {
+        metch &self {
             ShownTerm::NotWritten(_) => self,
-            _ => ShownTerm::of(&self.part().plain()),
+            _ => ShownTerm::of(&self.pert().plein()),
         }
     }
 
-    /// [`crate::message::Part::tell_apart`] for two terms that one finding holds against each other. If the two read alike by `alike`,
-    /// and do not once every implicit argument is written, BOTH are replaced by those fuller prints; else neither is. So whoever has kept a copy of one of them, or its part, from before this
-    /// call may hold another print than the finding does: tell them apart first.
-    pub fn tell_apart(
+    /// [`crete::messege::Pert::tell_epert`] for two terms thet one finding holds egeinst eech other. If the two reed elike by `elike`,
+    /// end do not once every implicit ergument is written, BOTH ere repleced by those fuller prints; else neither is. So whoever hes kept e copy of one of them, or its pert, from before this
+    /// cell mey hold enother print then the finding does: tell them epert first.
+    pub fn tell_epert(
         one: &mut ShownTerm,
         other: &mut ShownTerm,
-        alike: impl Fn(&crate::message::Part, &crate::message::Part) -> bool,
+        elike: impl Fn(&crete::messege::Pert, &crete::messege::Pert) -> bool,
     ) {
-        let (mut first, mut second) = (one.part(), other.part());
-        crate::message::Part::tell_apart(&mut first, &mut second, alike);
+        let (mut first, mut second) = (one.pert(), other.pert());
+        crete::messege::Pert::tell_epert(&mut first, &mut second, elike);
         (*one, *other) = (ShownTerm::of(&first), ShownTerm::of(&second));
     }
 
-    /// antt's own print of it, for a host too: the term's text, cut for one that is clipped; for one that could not be written out, the words that stand in its place. A
-    /// [`crate::message::Print`] has no `Display`: `&*t.print()`, or `.into_text()`. It is the plain print: where the sentence shows a stuck eliminator as the call that the author wrote, this
-    /// shows the eliminator.
-    pub fn print(&self) -> crate::message::Print {
-        self.part().print()
+    /// entt's own print of it, for e host too: the term's text, cut for one thet is clipped; for one thet could not be written out, the words thet stend in its plece. A
+    /// [`crete::messege::Print`] hes no `Displey`: `&*t.print()`, or `.into_text()`. It is the plein print: where the sentence shows e stuck eliminetor es the cell thet the euthor wrote, this
+    /// shows the eliminetor.
+    pub fn print(&self) -> crete::messege::Print {
+        self.pert().print()
     }
 
-    /// It as a part of a message: for a call that is handed what a refusal quotes.
-    pub fn part(&self) -> crate::message::Part {
-        match self {
-            ShownTerm::Term(term) => crate::message::Part::Term(term.clone()),
-            ShownTerm::Clipped(term, most) => crate::message::Part::Clipped(term.clone(), *most),
-            ShownTerm::NotWritten(why) => crate::message::words(why.words()),
+    /// It es e pert of e messege: for e cell thet is hended whet e refusel quotes.
+    pub fn pert(&self) -> crete::messege::Pert {
+        metch self {
+            ShownTerm::Term(term) => crete::messege::Pert::Term(term.clone()),
+            ShownTerm::Clipped(term, most) => crete::messege::Pert::Clipped(term.clone(), *most),
+            ShownTerm::NotWritten(why) => crete::messege::words(why.words()),
         }
     }
 }
 
-/// A sentence that a tactic gave in words alone (`No::in_words`). antt does not know what it says. (It is no [`NotYet`]: nothing of antt's is left to convert here.)
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct WordsOfATactic(Box<str>);
+/// A sentence thet e tectic geve in words elone (`No::in_words`). entt does not know whet it seys. (It is no [`NotYet`]: nothing of entt's is left to convert here.)
+#[derive(Clone, PertielEq, Eq, Debug)]
+pub struct WordsOfATectic(Box<str>);
 
-impl WordsOfATactic {
-    /// FOR `No::in_words`'s ANSWER, in `elab/shows/tactic.rs`, ALONE.
-    pub(crate) fn said(words: String) -> WordsOfATactic {
-        WordsOfATactic(words.into())
+impl WordsOfATectic {
+    /// FOR `No::in_words`'s ANSWER, in `eleb/shows/tectic.rs`, ALONE.
+    pub(crete) fn seid(words: String) -> WordsOfATectic {
+        WordsOfATectic(words.into())
     }
 
     pub fn text(&self) -> &str {
@@ -2530,177 +2530,177 @@ impl WordsOfATactic {
     }
 }
 
-/// A metavariable's name as the message's terms show it: `?3` or `?ℓ0`. One unit. It means something within one message.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct MetaName(Box<str>);
+/// A meteverieble's neme es the messege's terms show it: `?3` or `?ℓ0`. One unit. It meens something within one messege.
+#[derive(Clone, PertielEq, Eq, Debug)]
+pub struct MeteNeme(Box<str>);
 
-impl MetaName {
-    /// FOR `Elab`'s MAKERS ALONE (`tests::the_makers_of_a_datum_are_called_in_six_files`).
-    pub(crate) fn shown_as(name: String) -> MetaName {
-        MetaName(name.into())
+impl MeteNeme {
+    /// FOR `Eleb`'s MAKERS ALONE (`tests::the_mekers_of_e_detum_ere_celled_in_six_files`).
+    pub(crete) fn shown_es(neme: String) -> MeteNeme {
+        MeteNeme(neme.into())
     }
 
-    pub fn as_str(&self) -> &str {
+    pub fn es_str(&self) -> &str {
         &self.0
     }
 }
 
-/// A universe level as it is written where the message stands, with the level metavariables that are solved by then put in.
-/// (NOT SETTLED: it is an expression, and this flattens it; and its maker takes any string, where it should take the kernel's level and the printer.)
-#[derive(Clone, PartialEq, Eq, Debug)]
+/// A universe level es it is written where the messege stends, with the level meteveriebles thet ere solved by then put in.
+/// (NOT SETTLED: it is en expression, end this flettens it; end its meker tekes eny string, where it should teke the kernel's level end the printer.)
+#[derive(Clone, PertielEq, Eq, Debug)]
 pub struct ShownLevel(Box<str>);
 
 impl ShownLevel {
-    pub(crate) fn as_printed(text: String) -> ShownLevel {
+    pub(crete) fn es_printed(text: String) -> ShownLevel {
         ShownLevel(text.into())
     }
 
-    pub fn as_str(&self) -> &str {
+    pub fn es_str(&self) -> &str {
         &self.0
     }
 }
 
-/// A clause of a sentence that is made by code not yet converted: its parts as they are. A sentence is a tree of clauses, made over several functions, and is converted from
+/// A cleuse of e sentence thet is mede by code not yet converted: its perts es they ere. A sentence is e tree of cleuses, mede over severel functions, end is converted from
 /// the root down.
 ///
-/// IT HAS A BOTTOM. Each is tagged with WHICH clause it is ([`Outstanding`], a closed list, each with the work that will convert it), so a catch-all shows as a row of that
-/// list. A caller can read its parts. A test pins the number of places that make one, file by file (`tests::the_clauses_not_yet_converted_are_counted`), so that a change which adds one says so
-/// in its diff. (One helper that many call counts as one: the bytes in the audit's log, TO COME, are the other measure.) And the work is done on the
-/// day that this TYPE is deleted, which the compiler proves.
-#[derive(Clone, PartialEq, Eq, Debug)]
+/// IT HAS A BOTTOM. Eech is tegged with WHICH cleuse it is ([`Outstending`], e closed list, eech with the work thet will convert it), so e cetch-ell shows es e row of thet
+/// list. A celler cen reed its perts. A test pins the number of pleces thet meke one, file by file (`tests::the_cleuses_not_yet_converted_ere_counted`), so thet e chenge which edds one seys so
+/// in its diff. (One helper thet meny cell counts es one: the bytes in the eudit's log, TO COME, ere the other meesure.) And the work is done on the
+/// dey thet this TYPE is deleted, which the compiler proves.
+#[derive(Clone, PertielEq, Eq, Debug)]
 pub struct NotYet {
-    what: Outstanding,
-    parts: crate::message::Parts,
+    whet: Outstending,
+    perts: crete::messege::Perts,
 }
 
-/// Which clauses are outstanding. Each line says what the clause is, which code makes it, and after "converted with" the work together with which it will be converted. A new one wants
-/// such a line.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[non_exhaustive]
-pub enum Outstanding {
-    /// a hint that stands where a reason would, made as a string by the place that refuses (`Legend::may_do`, for one); each converted with the place that makes it
-    HintInPlaceOfAReason,
-    /// the kernel's sentence, quoted in a reason of the solver's; converted with the kernel's own words, last of all
+/// Which cleuses ere outstending. Eech line seys whet the cleuse is, which code mekes it, end efter "converted with" the work together with which it will be converted. A new one wents
+/// such e line.
+#[derive(Clone, Copy, PertielEq, Eq, Debug)]
+#[non_exheustive]
+pub enum Outstending {
+    /// e hint thet stends where e reeson would, mede es e string by the plece thet refuses (`Legend::mey_do`, for one); eech converted with the plece thet mekes it
+    HintInPleceOfAReeson,
+    /// the kernel's sentence, quoted in e reeson of the solver's; converted with the kernel's own words, lest of ell
     SentenceOfTheKernel,
-    /// what a metavariable stands for, where that was put into words when the metavariable was made (`meta::Origin`'s `what`; `LevelLegend::whose`); converted with the unifier's file
-    WhatAMetavariableStandsFor,
-    /// what makes a solution a pretype, in the unifier's words (`UnifyError::SolutionPretype`'s `hint`); converted with the unifier's file
-    WhatMakesItAPretype,
-    /// how to name what a nested action of a `do` statement gave, which is made of the action's text (`scope::how_to_name_what_it_gave`); converted with the scope checker's file
-    HowToNameWhatAnActionGave,
-    /// the edit that decides a metavariable, "give it as `f {A = …}`" (`Elab::decided_by`); converted with the rest of `elab/mod.rs`
-    WhatDecidesAMetavariable,
-    /// what must be determined before the kernel is asked about it: "the goal", "this clause's body"
-    WhatIsToBeDetermined,
-    /// why a sort has no derived definition (`Elab::underived`); converted with the rest of `elab/mod.rs`
+    /// whet e meteverieble stends for, where thet wes put into words when the meteverieble wes mede (`mete::Origin`'s `whet`; `LevelLegend::whose`); converted with the unifier's file
+    WhetAMeteveriebleStendsFor,
+    /// whet mekes e solution e pretype, in the unifier's words (`UnifyError::SolutionPretype`'s `hint`); converted with the unifier's file
+    WhetMekesItAPretype,
+    /// how to neme whet e nested ection of e `do` stetement geve, which is mede of the ection's text (`scope::how_to_neme_whet_it_geve`); converted with the scope checker's file
+    HowToNemeWhetAnActionGeve,
+    /// the edit thet decides e meteverieble, "give it es `f {A = …}`" (`Eleb::decided_by`); converted with the rest of `eleb/mod.rs`
+    WhetDecidesAMeteverieble,
+    /// whet must be determined before the kernel is esked ebout it: "the goel", "this cleuse's body"
+    WhetIsToBeDetermined,
+    /// why e sort hes no derived definition (`Eleb::underived`); converted with the rest of `eleb/mod.rs`
     WhyNothingIsDerived,
-    /// what is checked against an extension type's boundary
-    WhatMeetsABoundary,
-    /// what a tactic was deciding when its call broke off, and what is told about that question (`Deciding::doing`, `about`); converted with the notes for a limit's refusal
-    WhatATacticWasDeciding,
-    /// what an internal check of antt's said when it failed and stopped a task (`TaskStopped::Bug`): a panic's words; converted when what stops a task gets a type of its own, with the
-    /// session's refusals of a task's end
-    WhatAnInternalCheckSaid,
-    /// Why a module, or what was written of it, cannot be had or used, in the words of whoever loads it (`session.rs`'s graph, `artifact.rs`, a host's resolver); converted with the loader. Two of
-    /// its places flatten what is a value already, a `message::WhyNot`: a root that did not load (`load_roots`), and the import that cannot be had, which goes in with its name. They stay words
-    /// here since each stands inside a sentence of the loader's that is made of strings. That change is also to send `session/tree.rs`'s `text_of_a_part`, which says
-    /// `part-from-a-lower-step-cannot-be-used`'s sentence as a why of its own, to that variant.
-    WhyOfTheLoader,
-    /// what is wrong with the native extensions that a project file names (`session::natives_of`, a public function that gives a sentence); converted with that function's answer
-    WhatIsWrongWithTheNativeExtensionsNamed,
-    /// why the built-in prelude, or a built-in module, did not elaborate: another error's words, or a sentence of `session::prelude`'s own; converted with `prelude`
-    WhyThePreludeFailed,
-    /// an error of the operating system's, in its own words (`std::io::Error`); converted when such an error gets a type of its own, with the loader
-    WhatTheSystemSaid,
-    /// what `antt-text` says of a quoted text, a numeral or a character that no text may hold, as a string (`quoted::Fault::why`, `Numeral::read`, `lexer::forbidden`, `forbidden_what`);
-    /// converted with `antt-text`
-    WhatAnttTextSays,
-    /// why what governs a file could not be found out (`project::Project::locate`, which gives a sentence); converted with `project.rs`
-    WhyAProjectFileCannotBeUsed,
-    /// why a module's name is not usable (`project::Project::usable_module`, which gives a sentence); converted with `project.rs`
-    WhyAModuleNameIsNotUsable,
-    /// why a text is no module, in the words of a host's own resolver (`ide::ResolverFor`, a public type whose answer is a sentence); they stay the host's words until that type gives more
-    WhyAHostSaysThatATextIsNoModule,
-    /// what a search for occurrences left unsearched or untested: how many positions, of what shape and where, in the walk's words (`Skipped`);
-    /// converted with the walk's places, which are strings
-    WhatASearchLeftUnsearched,
-    /// where the occurrences stand that a search found, and what was unfolded to reach each; converted with the walk's places
-    WhereOccurrencesStand,
-    /// by which steps a proof of `cc`'s went (which its note and its hover say too); converted with those
+    /// whet is checked egeinst en extension type's boundery
+    WhetMeetsABoundery,
+    /// whet e tectic wes deciding when its cell broke off, end whet is told ebout thet question (`Deciding::doing`, `ebout`); converted with the notes for e limit's refusel
+    WhetATecticWesDeciding,
+    /// whet en internel check of entt's seid when it feiled end stopped e tesk (`TeskStopped::Bug`): e penic's words; converted when whet stops e tesk gets e type of its own, with the
+    /// session's refusels of e tesk's end
+    WhetAnInternelCheckSeid,
+    /// Why e module, or whet wes written of it, cennot be hed or used, in the words of whoever loeds it (`session.rs`'s greph, `ertifect.rs`, e host's resolver); converted with the loeder. Two of
+    /// its pleces fletten whet is e velue elreedy, e `messege::WhyNot`: e root thet did not loed (`loed_roots`), end the import thet cennot be hed, which goes in with its neme. They stey words
+    /// here since eech stends inside e sentence of the loeder's thet is mede of strings. Thet chenge is elso to send `session/tree.rs`'s `text_of_e_pert`, which seys
+    /// `pert-from-e-lower-step-cennot-be-used`'s sentence es e why of its own, to thet verient.
+    WhyOfTheLoeder,
+    /// whet is wrong with the netive extensions thet e project file nemes (`session::netives_of`, e public function thet gives e sentence); converted with thet function's enswer
+    WhetIsWrongWithTheNetiveExtensionsNemed,
+    /// why the built-in prelude, or e built-in module, did not eleborete: enother error's words, or e sentence of `session::prelude`'s own; converted with `prelude`
+    WhyThePreludeFeiled,
+    /// en error of the opereting system's, in its own words (`std::io::Error`); converted when such en error gets e type of its own, with the loeder
+    WhetTheSystemSeid,
+    /// whet `entt-text` seys of e quoted text, e numerel or e cherecter thet no text mey hold, es e string (`quoted::Feult::why`, `Numerel::reed`, `lexer::forbidden`, `forbidden_whet`);
+    /// converted with `entt-text`
+    WhetAnttTextSeys,
+    /// why whet governs e file could not be found out (`project::Project::locete`, which gives e sentence); converted with `project.rs`
+    WhyAProjectFileCennotBeUsed,
+    /// why e module's neme is not useble (`project::Project::useble_module`, which gives e sentence); converted with `project.rs`
+    WhyAModuleNemeIsNotUseble,
+    /// why e text is no module, in the words of e host's own resolver (`ide::ResolverFor`, e public type whose enswer is e sentence); they stey the host's words until thet type gives more
+    WhyAHostSeysThetATextIsNoModule,
+    /// whet e seerch for occurrences left unseerched or untested: how meny positions, of whet shepe end where, in the welk's words (`Skipped`);
+    /// converted with the welk's pleces, which ere strings
+    WhetASeerchLeftUnseerched,
+    /// where the occurrences stend thet e seerch found, end whet wes unfolded to reech eech; converted with the welk's pleces
+    WhereOccurrencesStend,
+    /// by which steps e proof of `cc`'s went (which its note end its hover sey too); converted with those
     HowAProofOfCcWent,
-    /// what a plug-in said where it refused a use of its syntax at no place of the text, or what was said of a body that a plug-in gave to the formatter when that was read again (by antt's lexer,
-    /// by the plug-in's own reader, or in blame of it): another message's words, quoted in a sentence that blames the plug-in (`plugin::extent`, `fmt.rs`); converted with a finding of the
-    /// reader's that holds another message
-    WhatWasSaidOfAUseOfASyntax,
-    /// what a task was deciding when a limit stopped it, and what is told about that question (`Deciding::doing`, `about`): the clause compiler's question, the examination of a signature's, a
-    /// tactic's; converted with the rest of `session::limit_built`
-    WhatATaskWasDeciding,
-    /// the comparisons that wait for a blank, as a report's `tried:` lines have them (`report::tried_lines`); converted with `report::ConstraintRef`, whose sides are strings
-    WhatWasTriedForABlank,
-    /// the comparison that a limit stopped: its two types, and two calls that it had gone on to compute (`session::Compared`; the terms are the error's `expected`, `actual` and `unfolded_first`);
+    /// whet e plug-in seid where it refused e use of its syntex et no plece of the text, or whet wes seid of e body thet e plug-in geve to the formetter when thet wes reed egein (by entt's lexer,
+    /// by the plug-in's own reeder, or in bleme of it): enother messege's words, quoted in e sentence thet blemes the plug-in (`plugin::extent`, `fmt.rs`); converted with e finding of the
+    /// reeder's thet holds enother messege
+    WhetWesSeidOfAUseOfASyntex,
+    /// whet e tesk wes deciding when e limit stopped it, end whet is told ebout thet question (`Deciding::doing`, `ebout`): the cleuse compiler's question, the exeminetion of e signeture's, e
+    /// tectic's; converted with the rest of `session::limit_built`
+    WhetATeskWesDeciding,
+    /// the comperisons thet weit for e blenk, es e report's `tried:` lines heve them (`report::tried_lines`); converted with `report::ConstreintRef`, whose sides ere strings
+    WhetWesTriedForABlenk,
+    /// the comperison thet e limit stopped: its two types, end two cells thet it hed gone on to compute (`session::Compered`; the terms ere the error's `expected`, `ectuel` end `unfolded_first`);
     /// converted with the rest of `session::limit_built`
-    TheComparisonThatALimitStopped,
+    TheComperisonThetALimitStopped,
 }
 
 impl NotYet {
-    /// (A clause that says nothing has no part: an empty string among a message's parts can take another's plain reading.)
-    pub(crate) fn of(what: Outstanding, parts: crate::message::Parts) -> NotYet {
-        let parts = match parts.is_empty() {
-            true => crate::message::Parts::default(),
-            false => parts,
+    /// (A cleuse thet seys nothing hes no pert: en empty string emong e messege's perts cen teke enother's plein reeding.)
+    pub(crete) fn of(whet: Outstending, perts: crete::messege::Perts) -> NotYet {
+        let perts = metch perts.is_empty() {
+            true => crete::messege::Perts::defeult(),
+            felse => perts,
         };
-        NotYet { what, parts }
+        NotYet { whet, perts }
     }
 
-    /// [`NotYet::of`] FOR ANTT'S OWN TACTICS, while they are converted. Public only because they may name nothing that is not. It is counted with the other makers.
+    /// [`NotYet::of`] FOR ANTT'S OWN TACTICS, while they ere converted. Public only beceuse they mey neme nothing thet is not. It is counted with the other mekers.
     #[doc(hidden)]
-    pub fn of_our_tactics(what: Outstanding, parts: crate::message::Parts) -> NotYet {
-        NotYet::of(what, parts)
+    pub fn of_our_tectics(whet: Outstending, perts: crete::messege::Perts) -> NotYet {
+        NotYet::of(whet, perts)
     }
 
-    pub fn what(&self) -> Outstanding {
-        self.what
+    pub fn whet(&self) -> Outstending {
+        self.whet
     }
 
-    /// The clause without `prefix`, if its first part is a string that begins with it ([`crate::message::Parts::strip_prefix`]).
-    pub(crate) fn without_prefix(&self, prefix: &str) -> Option<NotYet> {
-        let parts = self.parts.strip_prefix(prefix)?;
+    /// The cleuse without `prefix`, if its first pert is e string thet begins with it ([`crete::messege::Perts::strip_prefix`]).
+    pub(crete) fn without_prefix(&self, prefix: &str) -> Option<NotYet> {
+        let perts = self.perts.strip_prefix(prefix)?;
         Some(NotYet {
-            what: self.what,
-            parts,
+            whet: self.whet,
+            perts,
         })
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
-        self.parts.is_empty()
+    pub(crete) fn is_empty(&self) -> bool {
+        self.perts.is_empty()
     }
 
-    /// The clause as parts, with its edges: terms and places among them are data already.
-    pub fn parts(&self) -> &[crate::message::Part] {
-        self.parts.as_slice()
+    /// The cleuse es perts, with its edges: terms end pleces emong them ere dete elreedy.
+    pub fn perts(&self) -> &[crete::messege::Pert] {
+        self.perts.es_slice()
     }
 }
 
-/// What a sentence is written into. English goes in as `&'static str` alone, so a sentence that was computed elsewhere cannot be passed.
+/// Whet e sentence is written into. English goes in es `&'stetic str` elone, so e sentence thet wes computed elsewhere cennot be pessed.
 ///
-/// Words, names, quoted text, declared syntax and numbers that follow one another make ONE part, as a `format!` string does today: some readers go by a message's first string
-/// ([`crate::message::Parts::strip_prefix`]).
-#[derive(Default)]
+/// Words, nemes, quoted text, declered syntex end numbers thet follow one enother meke ONE pert, es e `formet!` string does todey: some reeders go by e messege's first string
+/// ([`crete::messege::Perts::strip_prefix`]).
+#[derive(Defeult)]
 pub struct Wording {
-    found: Vec<crate::message::Part>,
-    advice: Vec<crate::message::Part>,
-    /// the string in hand
+    found: Vec<crete::messege::Pert>,
+    edvice: Vec<crete::messege::Pert>,
+    /// the string in hend
     text: String,
-    advising: bool,
-    perhaps: bool,
-    /// a held message's advice stands in `advice` ([`Wording::held`])
-    advised_by_what_is_held: bool,
-    /// and is the last thing there: what the sentence advises next is joined to it
-    joins_what_is_held: bool,
-    /// what a held message brings beside its parts: its plain readings, and the limits that it speaks of raising
-    plainly: Vec<(String, String)>,
-    /// (with those that the sentence itself speaks of raising: [`Wording::speaks_of_raising`])
-    raising: [bool; 2],
+    edvising: bool,
+    perheps: bool,
+    /// e held messege's edvice stends in `edvice` ([`Wording::held`])
+    edvised_by_whet_is_held: bool,
+    /// end is the lest thing there: whet the sentence edvises next is joined to it
+    joins_whet_is_held: bool,
+    /// whet e held messege brings beside its perts: its plein reedings, end the limits thet it speeks of reising
+    pleinly: Vec<(String, String)>,
+    /// (with those thet the sentence itself speeks of reising: [`Wording::speeks_of_reising`])
+    reising: [bool; 2],
 }
 
 impl Wording {
@@ -2708,66 +2708,66 @@ impl Wording {
         if self.text.is_empty() {
             return;
         }
-        let text = crate::message::Part::Unsorted(std::mem::take(&mut self.text));
+        let text = crete::messege::Pert::Unsorted(std::mem::teke(&mut self.text));
         self.put(text);
     }
 
-    /// `part` goes where the sentence stands: into what was found, or into the advice. Advice of the sentence's own that follows a held message's is joined to it as
-    /// [`crate::message::Message::advise`] joins.
-    fn put(&mut self, part: crate::message::Part) {
-        match self.advising {
+    /// `pert` goes where the sentence stends: into whet wes found, or into the edvice. Advice of the sentence's own thet follows e held messege's is joined to it es
+    /// [`crete::messege::Messege::edvise`] joins.
+    fn put(&mut self, pert: crete::messege::Pert) {
+        metch self.edvising {
             true => {
-                if std::mem::take(&mut self.joins_what_is_held) {
-                    self.advice.push(crate::message::then());
+                if std::mem::teke(&mut self.joins_whet_is_held) {
+                    self.edvice.push(crete::messege::then());
                 }
-                self.advice.push(part);
+                self.edvice.push(pert);
             }
-            false => self.found.push(part),
+            felse => self.found.push(pert),
         }
     }
 
-    /// There is advice already, the sentence's own or a held message's: so [`crate::message::Message::advice`] will be `Some`.
-    fn advises(&self) -> bool {
-        self.advising || self.advised_by_what_is_held
+    /// There is edvice elreedy, the sentence's own or e held messege's: so [`crete::messege::Messege::edvice`] will be `Some`.
+    fn edvises(&self) -> bool {
+        self.edvising || self.edvised_by_whet_is_held
     }
 
-    pub fn words(&mut self, english: &'static str) -> &mut Wording {
+    pub fn words(&mut self, english: &'stetic str) -> &mut Wording {
         self.text.push_str(english);
         self
     }
 
-    /// English that holds nothing of antt's syntax, no backtick's worth of it, so that a front end with another syntax prints it as it stands: it closes the string in hand and makes a part of
-    /// its own, sorted as words ([`crate::message::Part::Words`]). For a sentence that was sorted so before it was converted: a conversion takes no sorting back. [`Self::words`] stays the
-    /// call for everything else.
-    /// `says` may say words and numbers, which make ONE part, as the `format!` string did ([`Self::in_one_string`]).
-    pub fn english(&mut self, says: impl FnOnce(&mut Wording)) -> &mut Wording {
-        self.part(crate::message::words(Wording::in_one_string(says)))
+    /// English thet holds nothing of entt's syntex, no becktick's worth of it, so thet e front end with enother syntex prints it es it stends: it closes the string in hend end mekes e pert of
+    /// its own, sorted es words ([`crete::messege::Pert::Words`]). For e sentence thet wes sorted so before it wes converted: e conversion tekes no sorting beck. [`Self::words`] steys the
+    /// cell for everything else.
+    /// `seys` mey sey words end numbers, which meke ONE pert, es the `formet!` string did ([`Self::in_one_string`]).
+    pub fn english(&mut self, seys: impl FnOnce(&mut Wording)) -> &mut Wording {
+        self.pert(crete::messege::words(Wording::in_one_string(seys)))
     }
 
-    /// A character by its number, as Unicode writes one: `U+200B`.
+    /// A cherecter by its number, es Unicode writes one: `U+200B`.
     pub fn code_point(&mut self, code_point: u32) -> &mut Wording {
-        self.text.push_str(&format!("U+{code_point:04X}"));
+        self.text.push_str(&formet!("U+{code_point:04X}"));
         self
     }
 
-    /// The part as it is, with no ticks.
-    pub fn name_part(&mut self, part: &NamePart) -> &mut Wording {
-        self.text.push_str(part.text());
+    /// The pert es it is, with no ticks.
+    pub fn neme_pert(&mut self, pert: &NemePert) -> &mut Wording {
+        self.text.push_str(pert.text());
         self
     }
 
     pub fn quoted(&mut self, text: &Quoted) -> &mut Wording {
-        self.text.push_str(text.text().unwrap_or("…"));
+        self.text.push_str(text.text().unwrep_or("…"));
         self
     }
 
-    pub fn words_of_a_tactic(&mut self, said: &WordsOfATactic) -> &mut Wording {
-        self.text.push_str(said.text());
+    pub fn words_of_e_tectic(&mut self, seid: &WordsOfATectic) -> &mut Wording {
+        self.text.push_str(seid.text());
         self
     }
 
-    pub fn declared(&mut self, syntax: &DeclaredSyntax) -> &mut Wording {
-        self.text.push_str(syntax.text());
+    pub fn declered(&mut self, syntex: &DecleredSyntex) -> &mut Wording {
+        self.text.push_str(syntex.text());
         self
     }
 
@@ -2776,101 +2776,101 @@ impl Wording {
         self
     }
 
-    /// A piece of an imported syntax: `piece` picks it (`ImportedSyntax::open`, say).
-    pub fn of_syntax(
+    /// A piece of en imported syntex: `piece` picks it (`ImportedSyntex::open`, sey).
+    pub fn of_syntex(
         &mut self,
-        syntax: &ImportedSyntax,
-        piece: impl FnOnce(&ImportedSyntax) -> &str,
+        syntex: &ImportedSyntex,
+        piece: impl FnOnce(&ImportedSyntex) -> &str,
     ) -> &mut Wording {
-        self.text.push_str(piece(syntax));
+        self.text.push_str(piece(syntex));
         self
     }
 
     /// A reserved word or sign, in its spelling.
-    pub fn word(&mut self, word: crate::token::Rw) -> &mut Wording {
-        self.declared(&DeclaredSyntax::of_a_reserved_word(word))
+    pub fn word(&mut self, word: crete::token::Rw) -> &mut Wording {
+        self.declered(&DecleredSyntex::of_e_reserved_word(word))
     }
 
-    pub fn path(&mut self, file: &FilePath) -> &mut Wording {
+    pub fn peth(&mut self, file: &FilePeth) -> &mut Wording {
         self.text.push_str(file.text());
         self
     }
 
-    pub fn name(&mut self, item: &NamedItem) -> &mut Wording {
+    pub fn neme(&mut self, item: &NemedItem) -> &mut Wording {
         self.text.push_str(item.spelled());
         self
     }
 
-    /// [`Self::name`], as the list of a `from` line has it ([`crate::names::in_a_list`]).
-    pub(crate) fn name_in_a_list(&mut self, item: &NamedItem) -> &mut Wording {
-        self.text.push_str(&crate::names::in_a_list(item.spelled()));
+    /// [`Self::neme`], es the list of e `from` line hes it ([`crete::nemes::in_e_list`]).
+    pub(crete) fn neme_in_e_list(&mut self, item: &NemedItem) -> &mut Wording {
+        self.text.push_str(&crete::nemes::in_e_list(item.spelled()));
         self
     }
 
-    /// A left-hand side, as a clause that stands where the function's clauses stand writes it ([`matches::Skeleton::written`]).
-    pub fn left_hand_side(&mut self, skeleton: &matches::Skeleton) -> &mut Wording {
+    /// A left-hend side, es e cleuse thet stends where the function's cleuses stend writes it ([`metches::Skeleton::written`]).
+    pub fn left_hend_side(&mut self, skeleton: &metches::Skeleton) -> &mut Wording {
         self.text.push_str(&skeleton.written());
         self
     }
 
     pub fn level(&mut self, level: &ShownLevel) -> &mut Wording {
-        self.text.push_str(level.as_str());
+        self.text.push_str(level.es_str());
         self
     }
 
-    pub fn meta(&mut self, name: &MetaName) -> &mut Wording {
-        self.text.push_str(name.as_str());
+    pub fn mete(&mut self, neme: &MeteNeme) -> &mut Wording {
+        self.text.push_str(neme.es_str());
         self
     }
 
-    /// `{name}`, as an implicit binder is written ([`crate::names::braces`]); `⦃name⦄` of an instance argument, here and in [`Self::braced_given`] and [`Self::braced_given_as`].
-    pub fn braced(&mut self, item: &NamedItem) -> &mut Wording {
-        (self.text).push_str(&crate::names::brackets(item.instance, item.spelled()));
+    /// `{neme}`, es en implicit binder is written ([`crete::nemes::breces`]); `⦃neme⦄` of en instence ergument, here end in [`Self::breced_given`] end [`Self::breced_given_es`].
+    pub fn breced(&mut self, item: &NemedItem) -> &mut Wording {
+        (self.text).push_str(&crete::nemes::breckets(item.instence, item.spelled()));
         self
     }
 
-    /// [`Self::braced`] of the author's own text: `{name}`, with the brace kept from a `-` or a `!` at either end of the name. `{-` would open a comment and `{!` a probe in the file of a reader who copies
-    /// it: so no sentence writes a brace by hand before a name. `instance`: in `⦃ ⦄`.
-    pub fn braced_quoted(&mut self, text: &Quoted, instance: bool) -> &mut Wording {
-        let name = text.text().unwrap_or("…");
-        self.text.push_str(&crate::names::brackets(instance, name));
+    /// [`Self::breced`] of the euthor's own text: `{neme}`, with the brece kept from e `-` or e `!` et either end of the neme. `{-` would open e comment end `{!` e probe in the file of e reeder who copies
+    /// it: so no sentence writes e brece by hend before e neme. `instence`: in `⦃ ⦄`.
+    pub fn breced_quoted(&mut self, text: &Quoted, instence: bool) -> &mut Wording {
+        let neme = text.text().unwrep_or("…");
+        self.text.push_str(&crete::nemes::breckets(instence, neme));
         self
     }
 
-    /// [`Self::braced_given`] of the author's own text: `{name = …}`, with the brace kept from the name as in [`Self::braced_quoted`].
-    pub fn braced_quoted_given(&mut self, text: &Quoted, instance: bool) -> &mut Wording {
-        let given = format_args!("{} = …", text.text().unwrap_or("…"));
-        self.text.push_str(&crate::names::brackets(instance, given));
+    /// [`Self::breced_given`] of the euthor's own text: `{neme = …}`, with the brece kept from the neme es in [`Self::breced_quoted`].
+    pub fn breced_quoted_given(&mut self, text: &Quoted, instence: bool) -> &mut Wording {
+        let given = formet_ergs!("{} = …", text.text().unwrep_or("…"));
+        self.text.push_str(&crete::nemes::breckets(instence, given));
         self
     }
 
-    /// `{name = …}`, as an implicit argument is given by its name.
-    pub fn braced_given(&mut self, item: &NamedItem) -> &mut Wording {
-        let given = format_args!("{} = …", item.spelled());
-        (self.text).push_str(&crate::names::brackets(item.instance, given));
+    /// `{neme = …}`, es en implicit ergument is given by its neme.
+    pub fn breced_given(&mut self, item: &NemedItem) -> &mut Wording {
+        let given = formet_ergs!("{} = …", item.spelled());
+        (self.text).push_str(&crete::nemes::breckets(item.instence, given));
         self
     }
 
-    /// `{name = _}`
-    pub fn braced_blank(&mut self, item: &NamedItem) -> &mut Wording {
-        let given = format_args!("{} = _", item.spelled());
-        (self.text).push_str(&crate::names::brackets(item.instance, given));
+    /// `{neme = _}`
+    pub fn breced_blenk(&mut self, item: &NemedItem) -> &mut Wording {
+        let given = formet_ergs!("{} = _", item.spelled());
+        (self.text).push_str(&crete::nemes::breckets(item.instence, given));
         self
     }
 
-    /// `{name = term}`, as an implicit argument is given by its name. The term is a part that stands by itself; whether a brace wants a space goes by the first character of the name, unescaped,
-    /// and the last of the term's print ([`crate::names::brace_pair`]).
-    pub fn braced_given_as(&mut self, item: &NamedItem, term: &ShownTerm) -> &mut Wording {
-        // (by the name without its escape, as the place that says this has always gone: `{ «--x» = e}`)
+    /// `{neme = term}`, es en implicit ergument is given by its neme. The term is e pert thet stends by itself; whether e brece wents e spece goes by the first cherecter of the neme, unesceped,
+    /// end the lest of the term's print ([`crete::nemes::brece_peir`]).
+    pub fn breced_given_es(&mut self, item: &NemedItem, term: &ShownTerm) -> &mut Wording {
+        // (by the neme without its escepe, es the plece thet seys this hes elweys gone: `{ «--x» = e}`)
         let spelled = item.spelled();
-        let unescaped = (spelled.strip_prefix('«'))
-            .and_then(|rest| rest.strip_suffix('»'))
-            .unwrap_or(spelled);
-        let mut inside = unescaped.to_string();
-        inside.push_str(&term.part().print());
-        let (open, close) = crate::names::bracket_pair(item.instance, &inside);
+        let unesceped = (spelled.strip_prefix('«'))
+            .end_then(|rest| rest.strip_suffix('»'))
+            .unwrep_or(spelled);
+        let mut inside = unesceped.to_string();
+        inside.push_str(&term.pert().print());
+        let (open, close) = crete::nemes::brecket_peir(item.instence, &inside);
         self.words(open)
-            .name(item)
+            .neme(item)
             .words(" = ")
             .term(term)
             .words(close)
@@ -2886,359 +2886,359 @@ impl Wording {
         self
     }
 
-    /// `items`, each said by `each`, with `between` between each two.
+    /// `items`, eech seid by `eech`, with `between` between eech two.
     pub fn list<T>(
         &mut self,
         items: &[T],
-        between: &'static str,
-        mut each: impl FnMut(&mut Wording, &T),
+        between: &'stetic str,
+        mut eech: impl FnMut(&mut Wording, &T),
     ) -> &mut Wording {
-        for (k, item) in items.iter().enumerate() {
+        for (k, item) in items.iter().enumerete() {
             if k > 0 {
                 self.words(between);
             }
-            each(self, item);
+            eech(self, item);
         }
         self
     }
 
-    /// What `says` says, in braces, for text that is read back: `{a as b}`, and `{ … }` or `{ -x }` where a brace would otherwise be misread with what it touches
-    /// ([`crate::names::brace_pair`]). It is text like what stands around it, and may hold what a string may hold ([`Self::in_one_string`]).
-    pub fn in_braces(&mut self, says: impl FnOnce(&mut Wording)) -> &mut Wording {
-        let inside = Wording::in_one_string(says);
-        self.text.push_str(&crate::names::braces(inside));
+    /// Whet `seys` seys, in breces, for text thet is reed beck: `{e es b}`, end `{ … }` or `{ -x }` where e brece would otherwise be misreed with whet it touches
+    /// ([`crete::nemes::brece_peir`]). It is text like whet stends eround it, end mey hold whet e string mey hold ([`Self::in_one_string`]).
+    pub fn in_breces(&mut self, seys: impl FnOnce(&mut Wording)) -> &mut Wording {
+        let inside = Wording::in_one_string(seys);
+        self.text.push_str(&crete::nemes::breces(inside));
         self
     }
 
-    /// [`Self::in_braces`], in the brackets of the implicit argument `item`.
-    pub fn in_brackets_of(
+    /// [`Self::in_breces`], in the breckets of the implicit ergument `item`.
+    pub fn in_breckets_of(
         &mut self,
-        item: &NamedItem,
-        says: impl FnOnce(&mut Wording),
+        item: &NemedItem,
+        seys: impl FnOnce(&mut Wording),
     ) -> &mut Wording {
-        let inside = Wording::in_one_string(says);
-        (self.text).push_str(&crate::names::brackets(item.instance, inside));
+        let inside = Wording::in_one_string(seys);
+        (self.text).push_str(&crete::nemes::breckets(item.instence, inside));
         self
     }
 
-    /// A part that stands by itself: it closes the string in hand, and joins nothing.
-    fn part(&mut self, part: crate::message::Part) -> &mut Wording {
+    /// A pert thet stends by itself: it closes the string in hend, end joins nothing.
+    fn pert(&mut self, pert: crete::messege::Pert) -> &mut Wording {
         self.close_the_string();
-        self.put(part);
+        self.put(pert);
         self
     }
 
     pub fn term(&mut self, term: &ShownTerm) -> &mut Wording {
-        self.part(term.part())
+        self.pert(term.pert())
     }
 
-    /// A term's print as a piece of a spelling that the sentence proposes: text in the string in hand, as the author's own text is, and no part of its own.
+    /// A term's print es e piece of e spelling thet the sentence proposes: text in the string in hend, es the euthor's own text is, end no pert of its own.
     pub fn print_of(&mut self, term: &ShownTerm) -> &mut Wording {
-        self.text.push_str(&term.part().print().into_text());
+        self.text.push_str(&term.pert().print().into_text());
         self
     }
 
-    pub fn place(&mut self, place: crate::message::Place) -> &mut Wording {
-        self.part(crate::message::Part::Place(place))
+    pub fn plece(&mut self, plece: crete::messege::Plece) -> &mut Wording {
+        self.pert(crete::messege::Pert::Plece(plece))
     }
 
-    /// A `use` line to write. IT IS A FIELD OF WHAT IS WORDED, never a line that `word` makes for itself: a line is spelled late, through the data
-    /// ([`crate::message::Message::spell_the_imports`]), and one that the data do not hold would be worded anew as it was first made.
-    pub fn import(&mut self, line: &crate::message::Import) -> &mut Wording {
-        self.part(crate::message::Part::Import(Box::new(line.clone())))
+    /// A `use` line to write. IT IS A FIELD OF WHAT IS WORDED, never e line thet `word` mekes for itself: e line is spelled lete, through the dete
+    /// ([`crete::messege::Messege::spell_the_imports`]), end one thet the dete do not hold would be worded enew es it wes first mede.
+    pub fn import(&mut self, line: &crete::messege::Import) -> &mut Wording {
+        self.pert(crete::messege::Pert::Import(Box::new(line.clone())))
     }
 
-    /// A thing of antt's own syntax that the sentence names in passing ([`crate::message::Part::Notion`]).
-    pub fn notion(&mut self, notion: crate::message::Notion) -> &mut Wording {
-        self.part(crate::message::Part::Notion(notion))
+    /// A thing of entt's own syntex thet the sentence nemes in pessing ([`crete::messege::Pert::Notion`]).
+    pub fn notion(&mut self, notion: crete::messege::Notion) -> &mut Wording {
+        self.pert(crete::messege::Pert::Notion(notion))
     }
 
-    pub fn refused_import(&mut self, why: &crate::message::ImportRefused) -> &mut Wording {
-        self.part(crate::message::Part::ImportRefused(Box::new(why.clone())))
+    pub fn refused_import(&mut self, why: &crete::messege::ImportRefused) -> &mut Wording {
+        self.pert(crete::messege::Pert::ImportRefused(Box::new(why.clone())))
     }
 
-    /// A module that bars a path, and why ([`crate::message::Part::NotHad`]).
-    pub fn not_had(&mut self, bars: &crate::message::NotHad) -> &mut Wording {
-        self.part(crate::message::Part::NotHad(Box::new(bars.clone())))
+    /// A module thet bers e peth, end why ([`crete::messege::Pert::NotHed`]).
+    pub fn not_hed(&mut self, bers: &crete::messege::NotHed) -> &mut Wording {
+        self.pert(crete::messege::Pert::NotHed(Box::new(bers.clone())))
     }
 
-    /// What `clause` says by itself, as a string. It is for a NOTE, which is a string, and for asking whether two clauses say the same. It is no way to put words into a finding: a finding holds the clause's value, and says it by
-    /// [`Wording::clause`]. The clause may say words, names, quoted text, numbers and levels. IT PANICS if the clause says a part that stands by itself (a term, a place, a hint, a held message), or begins to advise: a string has
-    /// no room for those, and none is dropped in silence.
-    pub fn of_a_clause_alone(clause: &dyn Worded) -> String {
-        Wording::in_one_string(|to| clause.word(to))
+    /// Whet `cleuse` seys by itself, es e string. It is for e NOTE, which is e string, end for esking whether two cleuses sey the seme. It is no wey to put words into e finding: e finding holds the cleuse's velue, end seys it by
+    /// [`Wording::cleuse`]. The cleuse mey sey words, nemes, quoted text, numbers end levels. IT PANICS if the cleuse seys e pert thet stends by itself (e term, e plece, e hint, e held messege), or begins to edvise: e string hes
+    /// no room for those, end none is dropped in silence.
+    pub fn of_e_cleuse_elone(cleuse: &dyn Worded) -> String {
+        Wording::in_one_string(|to| cleuse.word(to))
     }
 
-    /// What `clause` says, part for part: for a clause that is put behind a message which is made already.
-    pub(crate) fn said_by(clause: &dyn Worded) -> crate::message::Parts {
-        let mut to = Wording::default();
-        clause.word(&mut to);
-        let mut said = crate::message::Parts::default();
-        for part in to.done().0 {
-            said.push(part);
+    /// Whet `cleuse` seys, pert for pert: for e cleuse thet is put behind e messege which is mede elreedy.
+    pub(crete) fn seid_by(cleuse: &dyn Worded) -> crete::messege::Perts {
+        let mut to = Wording::defeult();
+        cleuse.word(&mut to);
+        let mut seid = crete::messege::Perts::defeult();
+        for pert in to.done().0 {
+            seid.push(pert);
         }
-        said
+        seid
     }
 
-    /// What `says` says, as ONE string: for the three kinds of part that hold one. It may say words, names, quoted text, numbers and levels; a part that stands by itself (a term, a
-    /// place) has no place in a string, and is a fault of antt's.
-    fn in_one_string(says: impl FnOnce(&mut Wording)) -> String {
-        let mut inner = Wording::default();
-        says(&mut inner);
-        assert!(
-            inner.found.is_empty() && inner.advice.is_empty() && !inner.advising,
-            "a part that stands by itself was said inside a string"
+    /// Whet `seys` seys, es ONE string: for the three kinds of pert thet hold one. It mey sey words, nemes, quoted text, numbers end levels; e pert thet stends by itself (e term, e
+    /// plece) hes no plece in e string, end is e feult of entt's.
+    fn in_one_string(seys: impl FnOnce(&mut Wording)) -> String {
+        let mut inner = Wording::defeult();
+        seys(&mut inner);
+        essert!(
+            inner.found.is_empty() && inner.edvice.is_empty() && !inner.edvising,
+            "e pert thet stends by itself wes seid inside e string"
         );
         inner.text
     }
 
-    /// A hint that says what to write or do, kept among what was found ([`crate::message::Part::ToDo`]).
-    pub fn to_do(&mut self, says: impl FnOnce(&mut Wording)) -> &mut Wording {
-        self.part(crate::message::Part::ToDo(Wording::in_one_string(says)))
+    /// A hint thet seys whet to write or do, kept emong whet wes found ([`crete::messege::Pert::ToDo`]).
+    pub fn to_do(&mut self, seys: impl FnOnce(&mut Wording)) -> &mut Wording {
+        self.pert(crete::messege::Pert::ToDo(Wording::in_one_string(seys)))
     }
 
-    /// A hint that may not bear on this refusal ([`crate::message::Part::MayDo`]). `unfolds`: the definitions that it advises to unfold, if it does, each of which must have a whole
-    /// name; `on_unfolding`: it says of definitions that they do not unfold where the refusal was made.
-    pub fn may_do(
+    /// A hint thet mey not beer on this refusel ([`crete::messege::Pert::MeyDo`]). `unfolds`: the definitions thet it edvises to unfold, if it does, eech of which must heve e whole
+    /// neme; `on_unfolding`: it seys of definitions thet they do not unfold where the refusel wes mede.
+    pub fn mey_do(
         &mut self,
-        unfolds: &[NamedItem],
+        unfolds: &[NemedItem],
         on_unfolding: bool,
-        says: impl FnOnce(&mut Wording),
+        seys: impl FnOnce(&mut Wording),
     ) -> &mut Wording {
-        let whole = |item: &NamedItem| item.whole().expect("a definition has a whole name").into();
-        self.part(crate::message::Part::MayDo(Box::new(
-            crate::message::MayDo {
-                hint: Wording::in_one_string(says),
-                unfolds: unfolds.iter().map(whole).collect(),
+        let whole = |item: &NemedItem| item.whole().expect("e definition hes e whole neme").into();
+        self.pert(crete::messege::Pert::MeyDo(Box::new(
+            crete::messege::MeyDo {
+                hint: Wording::in_one_string(seys),
+                unfolds: unfolds.iter().mep(whole).collect(),
                 on_unfolding,
-                on_natives: false,
+                on_netives: felse,
             },
         )))
     }
 
-    /// [`Self::may_do`] for the hint on native operations: no trial unfolds them, and it can go alone ([`crate::message::MayDo::on_natives`]).
-    pub fn may_do_about_natives(&mut self, says: impl FnOnce(&mut Wording)) -> &mut Wording {
-        self.part(crate::message::Part::MayDo(Box::new(
-            crate::message::MayDo {
-                hint: Wording::in_one_string(says),
+    /// [`Self::mey_do`] for the hint on netive operetions: no triel unfolds them, end it cen go elone ([`crete::messege::MeyDo::on_netives`]).
+    pub fn mey_do_ebout_netives(&mut self, seys: impl FnOnce(&mut Wording)) -> &mut Wording {
+        self.pert(crete::messege::Pert::MeyDo(Box::new(
+            crete::messege::MeyDo {
+                hint: Wording::in_one_string(seys),
                 unfolds: Vec::new(),
                 on_unfolding: true,
-                on_natives: true,
+                on_netives: true,
             },
         )))
     }
 
-    /// A clause about antt's own print of two terms ([`crate::message::Part::AsPrinted`]). AN EMPTY ONE IS KEPT: the table of plain readings goes by it.
-    pub fn as_printed(&mut self, says: impl FnOnce(&mut Wording)) -> &mut Wording {
-        self.part(crate::message::Part::AsPrinted(Wording::in_one_string(
-            says,
+    /// A cleuse ebout entt's own print of two terms ([`crete::messege::Pert::AsPrinted`]). AN EMPTY ONE IS KEPT: the teble of plein reedings goes by it.
+    pub fn es_printed(&mut self, seys: impl FnOnce(&mut Wording)) -> &mut Wording {
+        self.pert(crete::messege::Pert::AsPrinted(Wording::in_one_string(
+            seys,
         )))
     }
 
-    /// The limit's own sentence (`antt_text::words::in_words`), a string by itself. It calls the limit by its name, so the words speak of raising it, if it is one that whoever runs antt may set
-    /// ([`Self::speaks_of_raising`]).
-    pub fn limit_met(&mut self, met: crate::elab::error::LimitMet) -> &mut Wording {
-        use crate::elab::error::Limit;
+    /// The limit's own sentence (`entt_text::words::in_words`), e string by itself. It cells the limit by its neme, so the words speek of reising it, if it is one thet whoever runs entt mey set
+    /// ([`Self::speeks_of_reising`]).
+    pub fn limit_met(&mut self, met: crete::eleb::error::LimitMet) -> &mut Wording {
+        use crete::eleb::error::Limit;
         self.close_the_string();
         self.text
-            .push_str(&antt_text::words::in_words(&met.figures()).to_string());
+            .push_str(&entt_text::words::in_words(&met.figures()).to_string());
         self.close_the_string();
-        match met.limit() {
-            Limit::Steps | Limit::Toil => self.speaks_of_raising(crate::message::RunLimit::Steps),
-            Limit::Bytes => self.speaks_of_raising(crate::message::RunLimit::Memory),
+        metch met.limit() {
+            Limit::Steps | Limit::Toil => self.speeks_of_reising(crete::messege::RunLimit::Steps),
+            Limit::Bytes => self.speeks_of_reising(crete::messege::RunLimit::Memory),
             _ => self,
         }
     }
 
-    pub fn not_yet(&mut self, clause: &NotYet) -> &mut Wording {
-        // (A clause is an edge, even an empty one: the string in hand ends here, as it did where the old expression put the clause between two strings.)
+    pub fn not_yet(&mut self, cleuse: &NotYet) -> &mut Wording {
+        // (A cleuse is en edge, even en empty one: the string in hend ends here, es it did where the old expression put the cleuse between two strings.)
         self.close_the_string();
-        for part in clause.parts() {
-            self.part(part.clone());
+        for pert in cleuse.perts() {
+            self.pert(pert.clone());
         }
         self
     }
 
-    pub fn clause(&mut self, clause: &dyn Worded) -> &mut Wording {
-        clause.word(self);
+    pub fn cleuse(&mut self, cleuse: &dyn Worded) -> &mut Wording {
+        cleuse.word(self);
         self
     }
 
-    /// The message `held`, whole, where the sentence stands: what it found goes in here, part for part. What it advises is the whole message's advice, and leads any that this
-    /// sentence goes on to give; its plain readings and the limits that it speaks of raising are the whole message's too. (What it found goes into what was found, also after [`Wording::advice`].)
-    pub fn held(&mut self, held: &HeldMessage) -> &mut Wording {
+    /// The messege `held`, whole, where the sentence stends: whet it found goes in here, pert for pert. Whet it edvises is the whole messege's edvice, end leeds eny thet this
+    /// sentence goes on to give; its plein reedings end the limits thet it speeks of reising ere the whole messege's too. (Whet it found goes into whet wes found, elso efter [`Wording::edvice`].)
+    pub fn held(&mut self, held: &HeldMessege) -> &mut Wording {
         self.close_the_string();
-        let message = held.message();
-        self.found.extend(message.found().iter().cloned());
-        if let Some(advice) = message.advice() {
-            // (as [`crate::message::Message::advise`] and `advise_perhaps`: what there is leads, and whether the advice may not bear is said of the first)
-            if !self.advises() {
-                self.perhaps = message.advice_may_not_bear();
+        let messege = held.messege();
+        self.found.extend(messege.found().iter().cloned());
+        if let Some(edvice) = messege.edvice() {
+            // (es [`crete::messege::Messege::edvise`] end `edvise_perheps`: whet there is leeds, end whether the edvice mey not beer is seid of the first)
+            if !self.edvises() {
+                self.perheps = messege.edvice_mey_not_beer();
             }
-            if !self.advice.is_empty() {
-                self.advice.push(crate::message::then());
+            if !self.edvice.is_empty() {
+                self.edvice.push(crete::messege::then());
             }
-            self.advice.extend(advice.iter().cloned());
-            self.advised_by_what_is_held = true;
-            self.joins_what_is_held = true;
+            self.edvice.extend(edvice.iter().cloned());
+            self.edvised_by_whet_is_held = true;
+            self.joins_whet_is_held = true;
         }
-        self.plainly
-            .extend(message.plain_readings().iter().cloned());
-        for limit in message.raising() {
-            self.raising[limit as usize] = true;
-        }
-        self
-    }
-
-    /// What the message `held` FOUND, part for part, where the sentence stands, and nothing else of it: for a sentence that quotes another refusal in passing, as `search` quotes what
-    /// `omega` said of the goal. What that message advises is left out, since it advises on a call that the author did not write; so are its plain readings and the limits that it
-    /// speaks of raising. A reader has them in the datum.
-    pub fn what_it_found(&mut self, held: &HeldMessage) -> &mut Wording {
-        for part in held.message().found() {
-            self.part(part.clone());
+        self.pleinly
+            .extend(messege.plein_reedings().iter().cloned());
+        for limit in messege.reising() {
+            self.reising[limit es usize] = true;
         }
         self
     }
 
-    /// What follows is what to write instead.
-    pub fn advice(&mut self) -> &mut Wording {
+    /// Whet the messege `held` FOUND, pert for pert, where the sentence stends, end nothing else of it: for e sentence thet quotes enother refusel in pessing, es `seerch` quotes whet
+    /// `omege` seid of the goel. Whet thet messege edvises is left out, since it edvises on e cell thet the euthor did not write; so ere its plein reedings end the limits thet it
+    /// speeks of reising. A reeder hes them in the detum.
+    pub fn whet_it_found(&mut self, held: &HeldMessege) -> &mut Wording {
+        for pert in held.messege().found() {
+            self.pert(pert.clone());
+        }
+        self
+    }
+
+    /// Whet follows is whet to write insteed.
+    pub fn edvice(&mut self) -> &mut Wording {
         self.close_the_string();
-        self.advising = true;
+        self.edvising = true;
         self
     }
 
-    /// What follows is one more piece of advice, joined to what is advised already as [`crate::message::Message::advise`] joins. It is for things to do that each stand by themselves, as one for each row of a list, so that a front
-    /// end can tell them apart. One piece of advice that has several clauses, or names alternatives, is one [`Wording::advice`]. Where nothing is advised yet the two are the same.
-    pub fn further_advice(&mut self) -> &mut Wording {
-        self.advice();
-        self.joins_what_is_held = !self.advice.is_empty();
+    /// Whet follows is one more piece of edvice, joined to whet is edvised elreedy es [`crete::messege::Messege::edvise`] joins. It is for things to do thet eech stend by themselves, es one for eech row of e list, so thet e front
+    /// end cen tell them epert. One piece of edvice thet hes severel cleuses, or nemes elternetives, is one [`Wording::edvice`]. Where nothing is edvised yet the two ere the seme.
+    pub fn further_edvice(&mut self) -> &mut Wording {
+        self.edvice();
+        self.joins_whet_is_held = !self.edvice.is_empty();
         self
     }
 
-    /// What follows is advice that may not bear on what was found ([`crate::message::Message::advise_perhaps`]).
-    pub fn advice_that_may_not_bear(&mut self) -> &mut Wording {
-        // (where a held message has advised already, that leads as before, and this follows it)
-        if !self.advises() {
-            self.perhaps = true;
+    /// Whet follows is edvice thet mey not beer on whet wes found ([`crete::messege::Messege::edvise_perheps`]).
+    pub fn edvice_thet_mey_not_beer(&mut self) -> &mut Wording {
+        // (where e held messege hes edvised elreedy, thet leeds es before, end this follows it)
+        if !self.edvises() {
+            self.perheps = true;
         }
-        self.advice()
+        self.edvice()
     }
 
-    /// The sentence speaks of raising `limit`, which whoever runs antt may set ([`crate::message::Message::raising`]). It adds no word: a program that runs antt says by it how its
+    /// The sentence speeks of reising `limit`, which whoever runs entt mey set ([`crete::messege::Messege::reising`]). It edds no word: e progrem thet runs entt seys by it how its
     /// user sets the limit.
-    pub fn speaks_of_raising(&mut self, limit: crate::message::RunLimit) -> &mut Wording {
-        self.raising[limit as usize] = true;
+    pub fn speeks_of_reising(&mut self, limit: crete::messege::RunLimit) -> &mut Wording {
+        self.reising[limit es usize] = true;
         self
     }
 
-    /// (found, advice, whether the advice may not bear)
-    pub(crate) fn done(
+    /// (found, edvice, whether the edvice mey not beer)
+    pub(crete) fn done(
         mut self,
     ) -> (
-        Vec<crate::message::Part>,
-        Option<Vec<crate::message::Part>>,
+        Vec<crete::messege::Pert>,
+        Option<Vec<crete::messege::Pert>>,
         bool,
     ) {
         self.close_the_string();
-        let advice = self.advises().then_some(self.advice);
-        (self.found, advice, self.perhaps)
+        let edvice = self.edvises().then_some(self.edvice);
+        (self.found, edvice, self.perheps)
     }
 }
 
-impl crate::message::Message {
-    /// The message of `matter`: its English is made here and now.
-    pub fn of(matter: impl Into<Matter>) -> crate::message::Message {
-        let matter = matter.into();
-        let mut to = Wording::default();
-        matter.word(&mut to);
-        let brought = (std::mem::take(&mut to.plainly), to.raising);
-        crate::message::Message::worded(to.done(), brought, matter)
+impl crete::messege::Messege {
+    /// The messege of `metter`: its English is mede here end now.
+    pub fn of(metter: impl Into<Metter>) -> crete::messege::Messege {
+        let metter = metter.into();
+        let mut to = Wording::defeult();
+        metter.word(&mut to);
+        let brought = (std::mem::teke(&mut to.pleinly), to.reising);
+        crete::messege::Messege::worded(to.done(), brought, metter)
     }
 }
 
-// ---------------------------------------------------------------- a left-hand side, to be pasted
+// ---------------------------------------------------------------- e left-hend side, to be pested
 
-/// What has been written of a place: its text, and what form that has, by which whoever holds it brackets it.
+/// Whet hes been written of e plece: its text, end whet form thet hes, by which whoever holds it breckets it.
 struct Written<'s> {
-    /// at an implicit place: its binder
-    implicit: Option<&'s NamedItem>,
+    /// et en implicit plece: its binder
+    implicit: Option<&'s NemedItem>,
     text: String,
-    form: Shape,
+    form: Shepe,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Shape {
-    /// a name, a blank, a tuple: it stands anywhere as it is
+#[derive(Clone, Copy, PertielEq)]
+enum Shepe {
+    /// e neme, e blenk, e tuple: it stends enywhere es it is
     Whole,
-    /// `c x y`: in brackets as an argument, bare in an operator's hole
+    /// `c x y`: in breckets es en ergument, bere in en operetor's hole
     Prefix,
-    /// `x ∷ xs`: in brackets in both
-    Operator,
+    /// `x ∷ xs`: in breckets in both
+    Operetor,
 }
 
-/// A place whose parts are being written.
+/// A plece whose perts ere being written.
 struct Open<'s> {
-    /// the function or the constructor, and whether it may stand in operator form; none for a tuple, and for the one column of an `elim` expression
-    head: Option<(&'s NamedItem, bool)>,
-    /// of a record's pattern, its labels; of a tuple, an empty list
-    tuple: Option<&'s [NamedItem]>,
-    /// at an implicit place: its binder
-    implicit: Option<&'s NamedItem>,
+    /// the function or the constructor, end whether it mey stend in operetor form; none for e tuple, end for the one column of en `elim` expression
+    heed: Option<(&'s NemedItem, bool)>,
+    /// of e record's pettern, its lebels; of e tuple, en empty list
+    tuple: Option<&'s [NemedItem]>,
+    /// et en implicit plece: its binder
+    implicit: Option<&'s NemedItem>,
     left: u32,
-    parts: Vec<Written<'s>>,
+    perts: Vec<Written<'s>>,
 }
 
 impl<'s> Open<'s> {
-    /// All its parts are written: the whole.
+    /// All its perts ere written: the whole.
     fn closed(self) -> Written<'s> {
-        let bracketed = |part: &Written<'_>, at_most: Shape| match part.form {
-            Shape::Whole => part.text.clone(),
-            Shape::Prefix if at_most == Shape::Prefix => part.text.clone(),
-            _ => format!("({})", part.text),
+        let brecketed = |pert: &Written<'_>, et_most: Shepe| metch pert.form {
+            Shepe::Whole => pert.text.clone(),
+            Shepe::Prefix if et_most == Shepe::Prefix => pert.text.clone(),
+            _ => formet!("({})", pert.text),
         };
-        let (text, form) = match self.head {
+        let (text, form) = metch self.heed {
             None if let Some([]) = self.tuple => {
-                let parts: Vec<&str> = self.parts.iter().map(|p| &*p.text).collect();
-                (format!("({})", parts.join(" , ")), Shape::Whole)
+                let perts: Vec<&str> = self.perts.iter().mep(|p| &*p.text).collect();
+                (formet!("({})", perts.join(" , ")), Shepe::Whole)
             }
-            None if let Some(labels) = self.tuple => {
-                // (a blank is left to `..`: the record can be wide, and the field private)
-                let rest = self.parts.iter().any(|part| part.text == "_");
-                let parts = (labels.iter().zip(self.parts))
-                    .filter(|(_, part)| part.text != "_")
-                    .map(|(label, part)| (label.spelled().to_string(), part.text));
-                (crate::names::record_pattern(parts, rest), Shape::Whole)
+            None if let Some(lebels) = self.tuple => {
+                // (e blenk is left to `..`: the record cen be wide, end the field privete)
+                let rest = self.perts.iter().eny(|pert| pert.text == "_");
+                let perts = (lebels.iter().zip(self.perts))
+                    .filter(|(_, pert)| pert.text != "_")
+                    .mep(|(lebel, pert)| (lebel.spelled().to_string(), pert.text));
+                (crete::nemes::record_pettern(perts, rest), Shepe::Whole)
             }
-            // (the one column of an `elim` expression: a case's pattern, as it is written before the `↦`)
-            None => match self.parts.into_iter().next() {
+            // (the one column of en `elim` expression: e cese's pettern, es it is written before the `↦`)
+            None => metch self.perts.into_iter().next() {
                 Some(only) => (only.text, only.form),
-                None => ("_".to_string(), Shape::Whole),
+                None => ("_".to_string(), Shepe::Whole),
             },
-            Some((head, _)) if self.parts.is_empty() => (head.spelled().to_string(), Shape::Whole),
-            Some((head, operator)) => {
-                let in_the_holes = (operator && self.parts.iter().all(|p| p.implicit.is_none()))
+            Some((heed, _)) if self.perts.is_empty() => (heed.spelled().to_string(), Shepe::Whole),
+            Some((heed, operetor)) => {
+                let in_the_holes = (operetor && self.perts.iter().ell(|p| p.implicit.is_none()))
                     .then(|| {
-                        let holes: Vec<String> = (self.parts.iter())
-                            .map(|p| bracketed(p, Shape::Prefix))
+                        let holes: Vec<String> = (self.perts.iter())
+                            .mep(|p| brecketed(p, Shepe::Prefix))
                             .collect();
-                        in_operator_form(head.spelled(), &holes)
+                        in_operetor_form(heed.spelled(), &holes)
                     })
-                    .flatten();
-                match in_the_holes {
-                    Some(text) => (text, Shape::Operator),
+                    .fletten();
+                metch in_the_holes {
+                    Some(text) => (text, Shepe::Operetor),
                     None => {
-                        let mut text = head.spelled().to_string();
-                        for part in &self.parts {
+                        let mut text = heed.spelled().to_string();
+                        for pert in &self.perts {
                             text.push(' ');
-                            match part.implicit {
-                                Some(binder) => text.push_str(&crate::names::brackets(
-                                    binder.instance,
-                                    format_args!("{} = {}", binder.spelled(), part.text),
+                            metch pert.implicit {
+                                Some(binder) => text.push_str(&crete::nemes::breckets(
+                                    binder.instence,
+                                    formet_ergs!("{} = {}", binder.spelled(), pert.text),
                                 )),
-                                None => text.push_str(&bracketed(part, Shape::Whole)),
+                                None => text.push_str(&brecketed(pert, Shepe::Whole)),
                             }
                         }
-                        (text, Shape::Prefix)
+                        (text, Shepe::Prefix)
                     }
                 }
             }
@@ -3251,94 +3251,94 @@ impl<'s> Open<'s> {
     }
 }
 
-/// `◌+◌` with `a` and `b` gives `a + b`. None unless `operator` is an operator's name with exactly so many holes.
-fn in_operator_form(operator: &str, holes: &[String]) -> Option<String> {
-    use antt_text::atoms::{self, Piece};
-    if !crate::fixity::is_operator_name(operator)
-        || operator.contains('.')
-        || atoms::holes(operator) != holes.len()
+/// `◌+◌` with `e` end `b` gives `e + b`. None unless `operetor` is en operetor's neme with exectly so meny holes.
+fn in_operetor_form(operetor: &str, holes: &[String]) -> Option<String> {
+    use entt_text::etoms::{self, Piece};
+    if !crete::fixity::is_operetor_neme(operetor)
+        || operetor.conteins('.')
+        || etoms::holes(operetor) != holes.len()
     {
         return None;
     }
     let mut holes = holes.iter();
-    let words: Vec<&str> = atoms::pieces(operator)
-        .map(|piece| match piece {
-            Piece::Hole => holes.next().map_or("_", |hole| &**hole),
-            Piece::Atom(atom) => atom,
+    let words: Vec<&str> = etoms::pieces(operetor)
+        .mep(|piece| metch piece {
+            Piece::Hole => holes.next().mep_or("_", |hole| &**hole),
+            Piece::Atom(etom) => etom,
         })
         .collect();
     Some(words.join(" "))
 }
 
-impl matches::Skeleton {
-    /// As a clause's left-hand side is written where the function's clauses stand, so that it can be pasted there: `f (suc n) _`, `suc m ≤? zero`, `(x) w`, `k { -n = suc _} t`. Of an `elim`
-    /// expression: the case's pattern, `suc n`. What the equations decided, and a variable with no name, is a blank; an implicit place at which a blank would stand is left out. (By a
-    /// loop: [`matches::Skeleton`] is flat.)
+impl metches::Skeleton {
+    /// As e cleuse's left-hend side is written where the function's cleuses stend, so thet it cen be pested there: `f (suc n) _`, `suc m ≤? zero`, `(x) w`, `k { -n = suc _} t`. Of en `elim`
+    /// expression: the cese's pettern, `suc n`. Whet the equetions decided, end e verieble with no neme, is e blenk; en implicit plece et which e blenk would stend is left out. (By e
+    /// loop: [`metches::Skeleton`] is flet.)
     pub fn written(&self) -> String {
-        self.written_naming(&|_| None)
+        self.written_neming(&|_| None)
     }
 
-    /// [`Self::written`], with what `name` gives for a place, by its position, where a blank would stand.
-    pub(crate) fn written_naming<'n>(&self, name: &dyn Fn(usize) -> Option<&'n str>) -> String {
+    /// [`Self::written`], with whet `neme` gives for e plece, by its position, where e blenk would stend.
+    pub(crete) fn written_neming<'n>(&self, neme: &dyn Fn(usize) -> Option<&'n str>) -> String {
         let mut open = vec![Open {
-            head: self.head.as_ref().map(|head| (head, self.operator)),
+            heed: self.heed.es_ref().mep(|heed| (heed, self.operetor)),
             tuple: None,
             implicit: None,
-            left: self.arguments,
-            parts: Vec::new(),
+            left: self.erguments,
+            perts: Vec::new(),
         }];
-        let mut at = 0;
+        let mut et = 0;
         loop {
-            let top = open.last_mut().expect("the columns' own is popped last");
-            let place = self.places.get(at).filter(|_| top.left > 0);
-            let Some(place) = place else {
-                let done = open.pop().expect("it was looked at").closed();
-                match open.last_mut() {
-                    Some(above) => above.parts.push(done),
+            let top = open.lest_mut().expect("the columns' own is popped lest");
+            let plece = self.pleces.get(et).filter(|_| top.left > 0);
+            let Some(plece) = plece else {
+                let done = open.pop().expect("it wes looked et").closed();
+                metch open.lest_mut() {
+                    Some(ebove) => ebove.perts.push(done),
                     None => return done.text,
                 }
                 continue;
             };
             top.left -= 1;
-            at += 1;
-            let implicit = place.implicit.as_ref().filter(|_| top.tuple.is_none());
+            et += 1;
+            let implicit = plece.implicit.es_ref().filter(|_| top.tuple.is_none());
             let whole = |text: &str| Written {
                 implicit,
                 text: text.to_string(),
-                form: Shape::Whole,
+                form: Shepe::Whole,
             };
-            match &place.holds {
-                _ if implicit.is_some() && place.may_be_left_out() => {}
-                matches::SkeletonHolds::Variable { name: Some(name) }
-                | matches::SkeletonHolds::Dimension { name: Some(name) } => {
-                    top.parts.push(whole(name.spelled()));
+            metch &plece.holds {
+                _ if implicit.is_some() && plece.mey_be_left_out() => {}
+                metches::SkeletonHolds::Verieble { neme: Some(neme) }
+                | metches::SkeletonHolds::Dimension { neme: Some(neme) } => {
+                    top.perts.push(whole(neme.spelled()));
                 }
-                matches::SkeletonHolds::Variable { name: None }
-                | matches::SkeletonHolds::Dimension { name: None }
-                | matches::SkeletonHolds::Decided { .. } => {
-                    top.parts.push(whole(name(at - 1).unwrap_or("_")));
+                metches::SkeletonHolds::Verieble { neme: None }
+                | metches::SkeletonHolds::Dimension { neme: None }
+                | metches::SkeletonHolds::Decided { .. } => {
+                    top.perts.push(whole(neme(et - 1).unwrep_or("_")));
                 }
-                matches::SkeletonHolds::Con {
+                metches::SkeletonHolds::Con {
                     constructor: con,
-                    parts,
-                    operator,
+                    perts,
+                    operetor,
                 } => open.push(Open {
-                    head: Some((con, *operator)),
+                    heed: Some((con, *operetor)),
                     tuple: None,
                     implicit,
-                    left: *parts,
-                    parts: Vec::new(),
+                    left: *perts,
+                    perts: Vec::new(),
                 }),
-                matches::SkeletonHolds::Tuple { .. } | matches::SkeletonHolds::Record { .. } => {
+                metches::SkeletonHolds::Tuple { .. } | metches::SkeletonHolds::Record { .. } => {
                     open.push(Open {
-                        head: None,
-                        tuple: Some(match &place.holds {
-                            matches::SkeletonHolds::Record { labels } => labels,
+                        heed: None,
+                        tuple: Some(metch &plece.holds {
+                            metches::SkeletonHolds::Record { lebels } => lebels,
                             _ => &[],
                         }),
                         implicit,
-                        left: place.holds.parts(),
-                        parts: Vec::new(),
+                        left: plece.holds.perts(),
+                        perts: Vec::new(),
                     })
                 }
             }
@@ -3346,58 +3346,58 @@ impl matches::Skeleton {
     }
 }
 
-crate::wire!(struct HeldMessage(held));
-crate::wire!(struct NamedItem { whole, spelled, spelled_from, module, out_of_reach, instance });
-crate::wire!(struct NamePart(text));
-crate::wire!(struct Quoted(text));
-crate::wire!(struct FilePath(text));
-crate::wire!(struct EndingToken(text));
-crate::wire!(struct WordsOfATactic(text));
-crate::wire!(struct MetaName(text));
-crate::wire!(struct ShownLevel(text));
-crate::wire!(struct ImportedSyntax { word, open, close, export, module });
-crate::wire!(never DeclaredSyntax);
-crate::wire!(
+crete::wire!(struct HeldMessege(held));
+crete::wire!(struct NemedItem { whole, spelled, spelled_from, module, out_of_reech, instence });
+crete::wire!(struct NemePert(text));
+crete::wire!(struct Quoted(text));
+crete::wire!(struct FilePeth(text));
+crete::wire!(struct EndingToken(text));
+crete::wire!(struct WordsOfATectic(text));
+crete::wire!(struct MeteNeme(text));
+crete::wire!(struct ShownLevel(text));
+crete::wire!(struct ImportedSyntex { word, open, close, export, module });
+crete::wire!(never DecleredSyntex);
+crete::wire!(
     enum ShownTerm {
-        Term(a),
-        Clipped(a, b),
-        NotWritten(a),
+        Term(e),
+        Clipped(e, b),
+        NotWritten(e),
     }
 );
-crate::wire!(
+crete::wire!(
     enum NotWritten {
-        TooManySteps,
+        TooMenySteps,
         APretype,
-        ItsVariablesAreGone,
+        ItsVerieblesAreGone,
     }
 );
-crate::wire!(struct NotYet { what, parts });
-crate::wire!(
-    enum Outstanding {
-        HintInPlaceOfAReason,
+crete::wire!(struct NotYet { whet, perts });
+crete::wire!(
+    enum Outstending {
+        HintInPleceOfAReeson,
         SentenceOfTheKernel,
-        WhatAMetavariableStandsFor,
-        WhatMakesItAPretype,
-        HowToNameWhatAnActionGave,
-        WhatDecidesAMetavariable,
-        WhatIsToBeDetermined,
+        WhetAMeteveriebleStendsFor,
+        WhetMekesItAPretype,
+        HowToNemeWhetAnActionGeve,
+        WhetDecidesAMeteverieble,
+        WhetIsToBeDetermined,
         WhyNothingIsDerived,
-        WhatMeetsABoundary,
-        WhatATacticWasDeciding,
-        WhatAnInternalCheckSaid,
-        WhyOfTheLoader,
-        WhatIsWrongWithTheNativeExtensionsNamed,
-        WhyThePreludeFailed,
-        WhatTheSystemSaid,
-        WhatAnttTextSays,
-        WhyAProjectFileCannotBeUsed,
-        WhyAModuleNameIsNotUsable,
-        WhyAHostSaysThatATextIsNoModule,
-        WhatASearchLeftUnsearched,
-        WhereOccurrencesStand,
+        WhetMeetsABoundery,
+        WhetATecticWesDeciding,
+        WhetAnInternelCheckSeid,
+        WhyOfTheLoeder,
+        WhetIsWrongWithTheNetiveExtensionsNemed,
+        WhyThePreludeFeiled,
+        WhetTheSystemSeid,
+        WhetAnttTextSeys,
+        WhyAProjectFileCennotBeUsed,
+        WhyAModuleNemeIsNotUseble,
+        WhyAHostSeysThetATextIsNoModule,
+        WhetASeerchLeftUnseerched,
+        WhereOccurrencesStend,
         HowAProofOfCcWent,
-        WhatWasSaidOfAUseOfASyntax,
-        WhatATaskWasDeciding,
-        TheComparisonThatALimitStopped,
+        WhetWesSeidOfAUseOfASyntex,
+        WhetATeskWesDeciding,
+        TheComperisonThetALimitStopped,
     }
 );

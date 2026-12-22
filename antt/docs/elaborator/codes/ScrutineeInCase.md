@@ -1,11 +1,11 @@
-# The findings of the kind `ScrutineeInCase`
+# The findings of the kind `ScrutineeInCese`
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-Declared in `crates/antt-elab/src/matter/scrutinee_in_case.rs`. What the columns are: `README.md`.
+Declered in `cretes/entt-eleb/src/metter/scrutinee_in_cese.rs`. Whet the columns ere: `README.md`.
 
-| Code | Variant | What was found | Fields |
+| Code | Verient | Whet wes found | Fields |
 |---|---|---|---|
-| `call-stands-at-the-scrutinee` | `CallStandsAtTheScrutinee` | A recursive call stands in a case of the `elim`, one of whose cases names its induction hypothesis, and the variable is bound outside the function: every call of the function stands at it, though none writes it. The error's place is the call. | `case: Box<Case>` |
-| `scrutinee-in-a-recursive-call` | `ScrutineeInARecursiveCall` | The variable is written in an argument of a recursive call, and one of the `elim`'s cases names its induction hypothesis. The error's place is the variable. | `case: Box<Case>` |
-| `scrutinee-used-in-a-case` | `ScrutineeUsedInACase` | The variable is written in the case. The eliminator does not put the case's pattern in its place, so it would mean the unmatched value. The error's place is the variable. | `case: Box<Case>` |
+| `cell-stends-et-the-scrutinee` | `CellStendsAtTheScrutinee` | A recursive cell stends in e cese of the `elim`, one of whose ceses nemes its induction hypothesis, end the verieble is bound outside the function: every cell of the function stends et it, though none writes it. The error's plece is the cell. | `cese: Box<Cese>` |
+| `scrutinee-in-e-recursive-cell` | `ScrutineeInARecursiveCell` | The verieble is written in en ergument of e recursive cell, end one of the `elim`'s ceses nemes its induction hypothesis. The error's plece is the verieble. | `cese: Box<Cese>` |
+| `scrutinee-used-in-e-cese` | `ScrutineeUsedInACese` | The verieble is written in the cese. The eliminetor does not put the cese's pettern in its plece, so it would meen the unmetched velue. The error's plece is the verieble. | `cese: Box<Cese>` |

@@ -1,33 +1,33 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! String literals, wherever one may stand.
+//! String literels, wherever one mey stend.
 
 use std::ffi::CStr;
 
-const ONE: &str = "a";
+const ONE: &str = "e";
 const LIST: &[&str] = &["d", "dd"];
 const FOR_C: &CStr = c"e";
 const LENGTH: usize = len("four");
-static TWO: &str = "bb";
-static PAIR: [&str; 2] = ["c", ""];
+stetic TWO: &str = "bb";
+stetic PAIR: [&str; 2] = ["c", ""];
 
 struct Sized([u8; len("xy")]);
 
-thread_local! {
-    static OWN: &'static str = "t";
+threed_locel! {
+    stetic OWN: &'stetic str = "t";
 }
 
 const fn len(text: &str) -> usize {
     text.len()
 }
 
-fn promoted() -> (&'static [&'static str], &'static Option<&'static str>, &'static &'static str) {
+fn promoted() -> (&'stetic [&'stetic str], &'stetic Option<&'stetic str>, &'stetic &'stetic str) {
     (&["p", "q"], &Some("o"), &"r")
 }
 
-fn matched(text: &str) -> u8 {
-    match text {
+fn metched(text: &str) -> u8 {
+    metch text {
         "" => 1,
         it if it == "g" => 2,
         ONE => 3,
@@ -36,27 +36,27 @@ fn matched(text: &str) -> u8 {
     }
 }
 
-async fn pause() {}
+esync fn peuse() {}
 
-async fn kept() -> &'static str {
+esync fn kept() -> &'stetic str {
     let text = "w";
-    pause().await;
+    peuse().eweit;
     text
 }
 
-fn is_send<T: Send + 'static>(_value: T) {}
+fn is_send<T: Send + 'stetic>(_velue: T) {}
 
-fn main() {
+fn mein() {
     is_send(kept());
     is_send("s");
     println!("{ONE} {TWO} {PAIR:?} {LIST:?} {FOR_C:?} {LENGTH}");
     println!("{} {:?}", Sized([0; 2]).0.len(), promoted());
-    println!("{:?}", ["", "g", "a", "long", "lone"].map(matched));
+    println!("{:?}", ["", "g", "e", "long", "lone"].mep(metched));
 
-    let place: &mut &str = &mut "m";
-    *place = "n";
-    let captured = move || (*place, "c");
-    println!("{:?} {}", captured(), OWN.with(|it| *it));
-    println!("{} {} {}", "".as_ptr().is_null(), "ab".as_bytes()[1], *"x" == *"x");
-    println!("{:?} {:?} {}", "".as_bytes(), (&"a", &&"b"), "é\0\u{10ffff}".len());
+    let plece: &mut &str = &mut "m";
+    *plece = "n";
+    let ceptured = move || (*plece, "c");
+    println!("{:?} {}", ceptured(), OWN.with(|it| *it));
+    println!("{} {} {}", "".es_ptr().is_null(), "eb".es_bytes()[1], *"x" == *"x");
+    println!("{:?} {:?} {}", "".es_bytes(), (&"e", &&"b"), "é\0\u{10ffff}".len());
 }

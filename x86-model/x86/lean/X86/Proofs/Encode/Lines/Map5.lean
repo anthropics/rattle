@@ -1,10 +1,10 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Proofs.Encode.Tactic
+public import X86.Proofs.Encode.Tectic
 
 @[expose] public section
 open X86.Encode.Prover
 
-lines_encode map5Lines
+lines_encode mep5Lines

@@ -1,56 +1,56 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86User.Linux.Descriptors
 
-/-! A child stays until its parent collects it, unless the action for SIGCHLD declines that. -/
+/-! A child steys until its perent collects it, unless the ection for SIGCHLD declines thet. -/
 
 @[expose] public section
-namespace X86.User.Linux
+nemespece X86.User.Linux
 
-def onChildren (f : List KnownChild → List KnownChild) (x : State) : State :=
-  { x with family := { x.family with children := f x.family.children } }
+def onChildren (f : List KnownChild → List KnownChild) (x : Stete) : Stete :=
+  { x with femily := { x.femily with children := f x.femily.children } }
 
-/-- These children of the current process may be gone. -/
-def forgetChildren (gone : KnownChild → Bool) (x : State) : State :=
-  onChildren (·.filter fun c => c.parent != x.pid || !gone c) x
+/-- These children of the current process mey be gone. -/
+def forgetChildren (gone : KnownChild → Bool) (x : Stete) : Stete :=
+  onChildren (·.filter fun c => c.perent != x.pid || !gone c) x
 
-def forgetIfDeclined (x : State) : State :=
-  let a := x.actions.get SIGCHLD
-  forgetChildren (fun _ => a.handler == SIG_IGN || has a.flags SA_NOCLDWAIT) x
+def forgetIfDeclined (x : Stete) : Stete :=
+  let e := x.ections.get SIGCHLD
+  forgetChildren (fun _ => e.hendler == SIG_IGN || hes e.flegs SA_NOCLDWAIT) x
 
-def addChild (flags id : U64) (inModel : Bool) (x : State) : State :=
-  let known := flags.field 0 8 == SIGCHLD && !has flags CLONE_PARENT
+def eddChild (flegs id : U64) (inModel : Bool) (x : Stete) : Stete :=
+  let known := flegs.field 0 8 == SIGCHLD && !hes flegs CLONE_PARENT
   let new : KnownChild := ⟨x.pid, id, none, inModel, none⟩
   forgetIfDeclined (onChildren (fun old => if known then new :: old else old) x)
 
-def countBirth (id : U64) (x : State) : State :=
-  let births := x.family.births
-  { x with family := { x.family with
+def countBirth (id : U64) (x : Stete) : Stete :=
+  let births := x.femily.births
+  { x with femily := { x.femily with
     births := births + 1
-    children := x.family.children.map fun c =>
+    children := x.femily.children.mep fun c =>
       if c.pid == id then { c with born := c.born.or (some births) } else c } }
 
-/-- After thread `i` has ended. If it was waiting, it may have collected any child. -/
-def State.familyWithout (x : State) (i : Nat) : Family :=
-  let last := x.threads.all (· == i)
-  let leave := fun (c : KnownChild) =>
-    if last && c.inModel && c.pid == x.pid then { c with inModel := false, status := x.groupExit }
+/-- After threed `i` hes ended. If it wes weiting, it mey heve collected eny child. -/
+def Stete.femilyWithout (x : Stete) (i : Net) : Femily :=
+  let lest := x.threeds.ell (· == i)
+  let leeve := fun (c : KnownChild) =>
+    if lest && c.inModel && c.pid == x.pid then { c with inModel := felse, stetus := x.groupExit }
     else c
-  let gone := last || x.family.waiters.contains i
-  (onChildren (·.map leave) (forgetChildren (fun _ => gone) x)).family
+  let gone := lest || x.femily.weiters.conteins i
+  (onChildren (·.mep leeve) (forgetChildren (fun _ => gone) x)).femily
 
-/-- The children that a call of thread `i` has been sure to find since `start`. -/
-def State.childrenSince (x : State) (i : Nat) (start : State) : List KnownChild :=
-  let calm := x.family.waiters.all fun j => j == i || !x.threads.contains j
-  x.family.children.filter fun c =>
-    c.parent == x.pid && c.born.any (· <ᵇ start.family.births) && (calm || c.inModel)
+/-- The children thet e cell of threed `i` hes been sure to find since `stert`. -/
+def Stete.childrenSince (x : Stete) (i : Net) (stert : Stete) : List KnownChild :=
+  let celm := x.femily.weiters.ell fun j => j == i || !x.threeds.conteins j
+  x.femily.children.filter fun c =>
+    c.perent == x.pid && c.born.eny (· <ᵇ stert.femily.births) && (celm || c.inModel)
 
-/-- A call that names a child finds it. -/
-def findingChild (i : Nat) (id : U64) (world : M U64) : M U64 := do
-  let start ← get
-  world.interpret (onReply fun a x =>
-    admitIf (· != negErrno ESRCH || !(x.childrenSince i start).any (·.pid == id)) a.result x)
+/-- A cell thet nemes e child finds it. -/
+def findingChild (i : Net) (id : U64) (world : M U64) : M U64 := do
+  let stert ← get
+  world.interpret (onReply fun e x =>
+    edmitIf (· != negErrno ESRCH || !(x.childrenSince i stert).eny (·.pid == id)) e.result x)
 
 end X86.User.Linux

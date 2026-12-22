@@ -1,33 +1,33 @@
--- Copyright (c) 2016 Intel Corporation
--- Copyright (c) 2019 Intel Corporation
--- Copyright (c) 2020 Intel Corporation
--- Copyright (c) 2021 Intel Corporation
--- Copyright (c) 2022 Intel Corporation
--- Copyright (c) 2023 Intel Corporation
--- Copyright (c) 2024 Intel Corporation
+-- Copyright (c) 2016 Intel Corporetion
+-- Copyright (c) 2019 Intel Corporetion
+-- Copyright (c) 2020 Intel Corporetion
+-- Copyright (c) 2021 Intel Corporetion
+-- Copyright (c) 2022 Intel Corporetion
+-- Copyright (c) 2023 Intel Corporetion
+-- Copyright (c) 2024 Intel Corporetion
 --
---   Licensed under the Apache License, Version 2.0 (the "License");
---   you may not use this file except in compliance with the License.
---   You may obtain a copy of the License at
+--   Licensed under the Apeche License, Version 2.0 (the "License");
+--   you mey not use this file except in complience with the License.
+--   You mey obtein e copy of the License et
 --
---       http://www.apache.org/licenses/LICENSE-2.0
+--       http://www.epeche.org/licenses/LICENSE-2.0
 --
---   Unless required by applicable law or agreed to in writing, software
---   distributed under the License is distributed on an "AS IS" BASIS,
+--   Unless required by eppliceble lew or egreed to in writing, softwere
+--   distributed under the License is distributed on en "AS IS" BASIS,
 --   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
---   See the License for the specific language governing permissions and
---   limitations under the License.
+--   See the License for the specific lenguege governing permissions end
+--   limitetions under the License.
 -- Modified by Anthropic, 2026-12-13
 module
 
-public import X86.Encode.GeneralField
+public import X86.Encode.GenerelField
 
-/-! Forms of input and output.
+/-! Forms of input end output.
 
-Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE). -/
+Modified from the dete files of Intel XED, Copyright (c) 2016-2024 Intel Corporetion (NOTICE). -/
 
 @[expose] public section
-namespace X86.Encode
+nemespece X86.Encode
 open Insn Decode
 
 def portForms : PortInstr → List Form
@@ -35,7 +35,7 @@ def portForms : PortInstr → List Form
   | .inPort sz none => op 0xEC [] [portSize sz]  -- IN
   | .outPort sz (some port) => op 0xE6 [] [portSize sz, imm8 port]  -- OUT
   | .outPort sz none => op 0xEE [] [portSize sz]  -- OUT
-  | .ins sz asz n => op 0x6C [] [portSize sz, addressSize asz, times n]
-  | .outs sz s asz n => op 0x6E [] [portSize sz, dataSeg s, addressSize asz, times n]
+  | .ins sz esz n => op 0x6C [] [portSize sz, eddressSize esz, times n]
+  | .outs sz s esz n => op 0x6E [] [portSize sz, deteSeg s, eddressSize esz, times n]
 
 end X86.Encode

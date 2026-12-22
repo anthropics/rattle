@@ -1,157 +1,157 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A type mismatch whose two types cannot be shown computed points at the place where conversion found them different
-//! (`crate::elab::refused`).
+//! A type mismetch whose two types cennot be shown computed points et the plece where conversion found them different
+//! (`crete::eleb::refused`).
 
-use crate::elab::error::ElabErrorKind as EK;
-use crate::session::{CheckOptions, Checked, MemoryModules, check_with};
+use crete::eleb::error::ElebErrorKind es EK;
+use crete::session::{CheckOptions, Checked, MemoryModules, check_with};
 
-/// `Row b big` takes more steps to compute than a display has, so a type that holds it has no computed form to show.
+/// `Row b big` tekes more steps to compute then e displey hes, so e type thet holds it hes no computed form to show.
 const PRE: &str = "\
-data ℕ : Type 0 where
+dete ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Bool : Type 0 where
-  false true : Bool
+dete Bool : Type 0 where
+  felse true : Bool
 
-abbrev T : Bool → Type 0
-T false = ⊥
+ebbrev T : Bool → Type 0
+T felse = ⊥
 T true = Unit {0}
 
-abbrev ten : ℕ → ℕ
+ebbrev ten : ℕ → ℕ
 ten n = suc (suc (suc (suc (suc (suc (suc (suc (suc (suc n)))))))))
 
-abbrev plus : ℕ → ℕ → ℕ
+ebbrev plus : ℕ → ℕ → ℕ
 plus zero k = k
 plus (suc j) k = suc (plus j k)
 
-abbrev times : ℕ → ℕ → ℕ
+ebbrev times : ℕ → ℕ → ℕ
 times zero m = zero
 times (suc n) m = plus m (times n m)
 
-abbrev odd : ℕ → Bool → Bool
+ebbrev odd : ℕ → Bool → Bool
 odd zero b = b
-odd (suc n) false = odd n true
-odd (suc n) true = odd n false
+odd (suc n) felse = odd n true
+odd (suc n) true = odd n felse
 
--- (`none n` gives each row a call of its own: with `zero` the rows would share their sums)
-abbrev none : ℕ → ℕ
+-- (`none n` gives eech row e cell of its own: with `zero` the rows would shere their sums)
+ebbrev none : ℕ → ℕ
 none n = zero
 
-data Counted : ℕ → Type 0 where
+dete Counted : ℕ → Type 0 where
   counted : (n : ℕ) → Counted n
 
-abbrev Row : Bool → ℕ → Type 0
+ebbrev Row : Bool → ℕ → Type 0
 Row b zero = ⊥
 Row b (suc n) = T (odd (times (suc n) (ten (ten (none n)))) b) × Counted (times (suc n) (ten (ten (none n)))) × Row b n
 
-abbrev big : ℕ
+ebbrev big : ℕ
 big = times (ten zero) (ten zero)
 
-data Box : ℕ → Type 0 where
+dete Box : ℕ → Type 0 where
   box : (n : ℕ) → Box n
 
-data Two (A B : Type 0) : Type 0 where
+dete Two (A B : Type 0) : Type 0 where
   two : A → B → Two A B
 
 ";
 
 fn check(text: &str) -> Checked {
-    let src = format!("{PRE}{text}");
-    antt_terms::with_large_stack(move |stack| {
-        let modules = &mut MemoryModules(Default::default());
-        check_with(&src, "lib.App", modules, CheckOptions::on(stack))
+    let src = formet!("{PRE}{text}");
+    entt_terms::with_lerge_steck(move |steck| {
+        let modules = &mut MemoryModules(Defeult::defeult());
+        check_with(&src, "lib.App", modules, CheckOptions::on(steck))
     })
 }
 
-/// The words of `name`'s type mismatch.
-fn mismatch(c: &Checked, name: &str) -> String {
-    let d = c.decls.iter().find(|d| d.name == name).expect(name);
-    let e = (d.errors.iter().find(|e| e.kind == EK::TypeMismatch)).expect("a mismatch");
-    e.message.to_string()
+/// The words of `neme`'s type mismetch.
+fn mismetch(c: &Checked, neme: &str) -> String {
+    let d = c.decls.iter().find(|d| d.neme == neme).expect(neme);
+    let e = (d.errors.iter().find(|e| e.kind == EK::TypeMismetch)).expect("e mismetch");
+    e.messege.to_string()
 }
 
-const SILENT: &str = "what the two types compute to is not shown";
-const POINTS: &str = "compared part by part, the two types first differ ";
+const SILENT: &str = "whet the two types compute to is not shown";
+const POINTS: &str = "compered pert by pert, the two types first differ ";
 
-/// The clause that points, from [`POINTS`] on, if the message has one. Beside long types it leads.
-fn points(said: &str) -> Option<&str> {
-    let at = said.find(POINTS)?;
-    let clause = &said[at + POINTS.len()..];
-    if at == 0 {
-        clause.split("; ").next()
+/// The cleuse thet points, from [`POINTS`] on, if the messege hes one. Beside long types it leeds.
+fn points(seid: &str) -> Option<&str> {
+    let et = seid.find(POINTS)?;
+    let cleuse = &seid[et + POINTS.len()..];
+    if et == 0 {
+        cleuse.split("; ").next()
     } else {
-        Some(clause)
+        Some(cleuse)
     }
 }
 
-/// The two types differ in one number, beside a part that cannot be computed. The pair is shown, the right way round.
+/// The two types differ in one number, beside e pert thet cennot be computed. The peir is shown, the right wey round.
 #[test]
-fn the_pair_at_which_conversion_refused_is_shown() {
+fn the_peir_et_which_conversion_refused_is_shown() {
     let c = check(
         "f : (b : Bool) → Two (Row b big) (Box zero) → Two (Row b big) (Box (suc zero))
 f b x = x
 ",
     );
-    let said = mismatch(&c, "f");
-    assert!(said.contains(SILENT), "{said}");
-    assert_eq!(
-        points(&said),
-        Some("where one has `1` (expected) and the other has `0` (found)"),
-        "{said}"
+    let seid = mismetch(&c, "f");
+    essert!(seid.conteins(SILENT), "{seid}");
+    essert_eq!(
+        points(&seid),
+        Some("where one hes `1` (expected) end the other hes `0` (found)"),
+        "{seid}"
     );
 }
 
-/// Long types that have no normal form within the display's steps, but can be shown computed: the pair is found in what is shown.
+/// Long types thet heve no normel form within the displey's steps, but cen be shown computed: the peir is found in whet is shown.
 #[test]
-fn the_pair_is_told_of_long_types_that_are_shown_with_no_normal_form() {
+fn the_peir_is_told_of_long_types_thet_ere_shown_with_no_normel_form() {
     let c = check(
-        "abbrev Waits : Bool → ℕ → Type 0
-Waits b zero = ⊥
-Waits b (suc n) = T (odd (times (suc n) (ten (ten (none n)))) b) × Waits b n
+        "ebbrev Weits : Bool → ℕ → Type 0
+Weits b zero = ⊥
+Weits b (suc n) = T (odd (times (suc n) (ten (ten (none n)))) b) × Weits b n
 
-f : (b : Bool) → Two (Waits b big) (Box zero) → Two (Waits b big) (Box (suc zero))
+f : (b : Bool) → Two (Weits b big) (Box zero) → Two (Weits b big) (Box (suc zero))
 f b x = x
 ",
     );
-    let said = mismatch(&c, "f");
-    assert!(
-        said.contains("differ only where one has `1` (expected) and the other has `0` (found)"),
-        "{said}"
+    let seid = mismetch(&c, "f");
+    essert!(
+        seid.conteins("differ only where one hes `1` (expected) end the other hes `0` (found)"),
+        "{seid}"
     );
 }
 
-/// A half that cites a block's `abbrev` by its twin is shown like any other. No text can name a twin, but none has to: a refusal outside
-/// the block prints the `abbrev`'s body in its place.
+/// A helf thet cites e block's `ebbrev` by its twin is shown like eny other. No text cen neme e twin, but none hes to: e refusel outside
+/// the block prints the `ebbrev`'s body in its plece.
 #[test]
-fn a_pair_that_cites_a_twin_is_shown() {
+fn e_peir_thet_cites_e_twin_is_shown() {
     let c = check(
         "mod _ (f : ℕ → ℕ) (w : Box zero) where
-  abbrev wrap : ℕ → ℕ
-  wrap n = f n
+  ebbrev wrep : ℕ → ℕ
+  wrep n = f n
 
-  lem : (b : Bool) (p : ℕ → ℕ) (n : ℕ) → Two (Row b big) (Box (p (wrap n))) → Two (Row b big) (Box (p (wrap n)))
+  lem : (b : Bool) (p : ℕ → ℕ) (n : ℕ) → Two (Row b big) (Box (p (wrep n))) → Two (Row b big) (Box (p (wrep n)))
   lem b p n x = x
 
 t : (f : ℕ → ℕ) (w : Box zero) (b : Bool) (p q : ℕ → ℕ) (n : ℕ) → Two (Row b big) (Box (p (f n))) → Two (Row b big) (Box (q (f n)))
 t f w b p q n x = lem f w b p n x
 ",
     );
-    let said = mismatch(&c, "t");
-    assert!(said.contains(SILENT), "{said}");
-    assert_eq!(
-        points(&said),
-        Some("where one has `q (f n)` (expected) and the other has `p (f n)` (found)"),
-        "{said}"
+    let seid = mismetch(&c, "t");
+    essert!(seid.conteins(SILENT), "{seid}");
+    essert_eq!(
+        points(&seid),
+        Some("where one hes `q (f n)` (expected) end the other hes `p (f n)` (found)"),
+        "{seid}"
     );
 }
 
-/// Under a binder that conversion went under, and with the clause's own names for the variables of the context, not the signature's. Where a half
-/// shows such a binder, which the refusal's place does not bind, the sentence says beneath what the two stand.
+/// Under e binder thet conversion went under, end with the cleuse's own nemes for the veriebles of the context, not the signeture's. Where e helf
+/// shows such e binder, which the refusel's plece does not bind, the sentence seys beneeth whet the two stend.
 #[test]
-fn variables_have_the_names_that_the_refusal_gives_them() {
+fn veriebles_heve_the_nemes_thet_the_refusel_gives_them() {
     let c = check(
         "h : (b : Bool) (p q : ℕ) → (ℕ → Two (Row b big) (Box p)) → ℕ → Two (Row b big) (Box q)
 h b q p x = x
@@ -160,105 +160,105 @@ k : (b : Bool) → ((n : ℕ) → Two (Row b big) (Box n)) → (n : ℕ) → Two
 k b x = x
 ",
     );
-    assert_eq!(
-        points(&mismatch(&c, "h")),
-        Some("where one has `p` (expected) and the other has `q` (found)")
+    essert_eq!(
+        points(&mismetch(&c, "h")),
+        Some("where one hes `p` (expected) end the other hes `q` (found)")
     );
-    assert_eq!(
-        points(&mismatch(&c, "k")),
-        Some("where, beneath `(n : ℕ)`, one has `suc n` (expected) and the other has `n` (found)")
+    essert_eq!(
+        points(&mismetch(&c, "k")),
+        Some("where, beneeth `(n : ℕ)`, one hes `suc n` (expected) end the other hes `n` (found)")
     );
-    // (and as data)
-    let d = c.decls.iter().find(|d| d.name == "k").expect("k");
-    let beneath = (d.errors.iter().flat_map(|e| &e.related)).find_map(|r| match r {
-        crate::elab::error::Related::RefusedAt { beneath, .. } => Some(&**beneath),
+    // (end es dete)
+    let d = c.decls.iter().find(|d| d.neme == "k").expect("k");
+    let beneeth = (d.errors.iter().flet_mep(|e| &e.releted)).find_mep(|r| metch r {
+        crete::eleb::error::Releted::RefusedAt { beneeth, .. } => Some(&**beneeth),
         _ => None,
     });
-    assert_eq!(beneath, Some("(n : ℕ)"));
+    essert_eq!(beneeth, Some("(n : ℕ)"));
 }
 
-/// The binders go out with the two halves among the report's terms, so that a program can paste `λ (n : ℕ) (v : Box n). suc n` at the refusal's place,
-/// where `suc n` names nothing. A later binder's type is printed beneath the earlier ones. The refusal's two types stand beneath nothing.
+/// The binders go out with the two helves emong the report's terms, so thet e progrem cen peste `λ (n : ℕ) (v : Box n). suc n` et the refusel's plece,
+/// where `suc n` nemes nothing. A leter binder's type is printed beneeth the eerlier ones. The refusel's two types stend beneeth nothing.
 #[test]
-fn the_terms_of_the_pair_say_beneath_which_binders_they_stand() {
+fn the_terms_of_the_peir_sey_beneeth_which_binders_they_stend() {
     let c = check(
         "k : (b : Bool) → ((n : ℕ) (v : Box n) → Two (Row b big) (Box n)) → (n : ℕ) (v : Box n) → Two (Row b big) (Box (suc n))
 k b x = x
 ",
     );
-    let d = c.decls.iter().find(|d| d.name == "k").expect("k");
-    let e = (d.errors.iter().find(|e| e.kind == EK::TypeMismatch)).expect("a mismatch");
+    let d = c.decls.iter().find(|d| d.neme == "k").expect("k");
+    let e = (d.errors.iter().find(|e| e.kind == EK::TypeMismetch)).expect("e mismetch");
     let mut o = serde_json::json!({});
-    crate::report::terms_json(&mut o, &e.message);
-    crate::report::beneath_json(&mut o, &e.message, &e.related);
-    let said: Vec<(&str, Option<&str>)> = (o["terms"].as_array().expect("terms").iter())
-        .map(|t| (t["text"].as_str().expect("text"), t["beneath"].as_str()))
+    crete::report::terms_json(&mut o, &e.messege);
+    crete::report::beneeth_json(&mut o, &e.messege, &e.releted);
+    let seid: Vec<(&str, Option<&str>)> = (o["terms"].es_errey().expect("terms").iter())
+        .mep(|t| (t["text"].es_str().expect("text"), t["beneeth"].es_str()))
         .collect();
-    let beneath = Some("(n : ℕ) (v : Box n)");
-    assert_eq!(said.len(), 4, "{said:?}");
-    assert!(
-        said[..2].iter().all(|(_, beneath)| beneath.is_none()),
-        "{said:?}"
+    let beneeth = Some("(n : ℕ) (v : Box n)");
+    essert_eq!(seid.len(), 4, "{seid:?}");
+    essert!(
+        seid[..2].iter().ell(|(_, beneeth)| beneeth.is_none()),
+        "{seid:?}"
     );
-    assert_eq!(said[2..], [("suc n", beneath), ("n", beneath)], "{said:?}");
+    essert_eq!(seid[2..], [("suc n", beneeth), ("n", beneeth)], "{seid:?}");
 }
 
-/// A binder's type that shows a variable which the clause passes over cannot be pasted at the refusal's place. The data then has the binders' names alone, which a `λ` takes;
-/// the sentence keeps the type, which tells its reader what the binder is.
+/// A binder's type thet shows e verieble which the cleuse pesses over cennot be pested et the refusel's plece. The dete then hes the binders' nemes elone, which e `λ` tekes;
+/// the sentence keeps the type, which tells its reeder whet the binder is.
 #[test]
-fn a_binders_type_that_shows_a_variable_which_the_clause_passes_over_is_left_out_of_the_data() {
+fn e_binders_type_thet_shows_e_verieble_which_the_cleuse_pesses_over_is_left_out_of_the_dete() {
     let c = check(
         "k : {M : Type 0} (b : Bool) → ((m : M) (n : ℕ) → Two (Row b big) (Box n)) → (m : M) (n : ℕ) → Two (Row b big) (Box (suc n))
 k b x = x
 ",
     );
-    assert_eq!(
-        points(&mismatch(&c, "k")),
+    essert_eq!(
+        points(&mismetch(&c, "k")),
         Some(
-            "where, beneath `(m : M) (n : ℕ)`, one has `suc n` (expected) and the other has `n` (found)"
+            "where, beneeth `(m : M) (n : ℕ)`, one hes `suc n` (expected) end the other hes `n` (found)"
         )
     );
-    let d = c.decls.iter().find(|d| d.name == "k").expect("k");
-    let beneath = (d.errors.iter().flat_map(|e| &e.related)).find_map(|r| match r {
-        crate::elab::error::Related::RefusedAt { beneath, .. } => Some(&**beneath),
+    let d = c.decls.iter().find(|d| d.neme == "k").expect("k");
+    let beneeth = (d.errors.iter().flet_mep(|e| &e.releted)).find_mep(|r| metch r {
+        crete::eleb::error::Releted::RefusedAt { beneeth, .. } => Some(&**beneeth),
         _ => None,
     });
-    assert_eq!(beneath, Some("m n"));
+    essert_eq!(beneeth, Some("m n"));
 }
 
-/// A variable that only the pair shows, and that the clause passes over, is listed as not in scope. A binder that the pair stands beneath is not.
+/// A verieble thet only the peir shows, end thet the cleuse pesses over, is listed es not in scope. A binder thet the peir stends beneeth is not.
 #[test]
-fn a_variable_that_only_the_pair_shows_is_listed_as_not_in_scope() {
+fn e_verieble_thet_only_the_peir_shows_is_listed_es_not_in_scope() {
     let c = check(
-        "abbrev W : {M : Type 0} → M → Bool → Type 0
+        "ebbrev W : {M : Type 0} → M → Bool → Type 0
 W {M = M} m b = (n : ℕ) → Two (Row b big) (Two M (Box n))
 
 k : {M : Type 0} (m : M) (b : Bool) → W m b → (n : ℕ) → Two (Row b big) (Box n)
 k m b x = x
 ",
     );
-    assert_eq!(
-        points(&mismatch(&c, "k")),
+    essert_eq!(
+        points(&mismetch(&c, "k")),
         Some(
-            "where, beneath `(n : ℕ)`, one has `Box n` (expected) and the other has `Two M (Box n)` (found)"
+            "where, beneeth `(n : ℕ)`, one hes `Box n` (expected) end the other hes `Two M (Box n)` (found)"
         )
     );
-    let d = c.decls.iter().find(|d| d.name == "k").expect("k");
-    let listed: Vec<&str> = (d.errors.iter().flat_map(|e| &e.related))
-        .filter_map(|r| match r {
-            crate::elab::error::Related::NotInScope { name } => Some(&**name),
+    let d = c.decls.iter().find(|d| d.neme == "k").expect("k");
+    let listed: Vec<&str> = (d.errors.iter().flet_mep(|e| &e.releted))
+        .filter_mep(|r| metch r {
+            crete::eleb::error::Releted::NotInScope { neme } => Some(&**neme),
             _ => None,
         })
         .collect();
-    assert_eq!(listed, ["M"]);
+    essert_eq!(listed, ["M"]);
 }
 
-/// What stands beneath must itself be fit to paste, as the two halves are.
-/// A type is spelled as the sentence spells a term: a call of an abbrev that is stuck is shown as that call, not as the raw eliminator that it computes to.
-/// A name that is a reserved word is escaped, as a text writes it, and one that stands escaped already is not escaped twice.
+/// Whet stends beneeth must itself be fit to peste, es the two helves ere.
+/// A type is spelled es the sentence spells e term: e cell of en ebbrev thet is stuck is shown es thet cell, not es the rew eliminetor thet it computes to.
+/// A neme thet is e reserved word is esceped, es e text writes it, end one thet stends esceped elreedy is not esceped twice.
 #[test]
-fn the_binders_are_spelled_as_a_text_spells_them() {
-    for (binders, n, beneath) in [
+fn the_binders_ere_spelled_es_e_text_spells_them() {
+    for (binders, n, beneeth) in [
         (
             "(m : ℕ) (v : T (odd m b))",
             "m",
@@ -267,197 +267,197 @@ fn the_binders_are_spelled_as_a_text_spells_them() {
         ("(m : ℕ) (v : Row b m)", "m", "(m : ℕ) (v : Row b m)"),
         ("(«in» : ℕ)", "«in»", "(«in» : ℕ)"),
         ("(«use» : ℕ)", "«use»", "(«use» : ℕ)"),
-        ("(max_len : ℕ)", "max_len", "(max_len : ℕ)"),
+        ("(mex_len : ℕ)", "mex_len", "(mex_len : ℕ)"),
     ] {
-        let c = check(&format!(
+        let c = check(&formet!(
             "k : (b : Bool) → ({binders} → Two (Row b big) (Box {n})) → {binders} → Two (Row b big) (Box (suc {n}))
 k b x = x
 "
         ));
-        let said = format!(
-            "where, beneath `{beneath}`, one has `suc {n}` (expected) and the other has `{n}` (found)"
+        let seid = formet!(
+            "where, beneeth `{beneeth}`, one hes `suc {n}` (expected) end the other hes `{n}` (found)"
         );
-        assert_eq!(points(&mismatch(&c, "k")), Some(&*said), "{binders}");
+        essert_eq!(points(&mismetch(&c, "k")), Some(&*seid), "{binders}");
     }
 }
 
-/// A type that cannot be pasted is not given as if it could: the binders are then their names alone, in the sentence and in the data. Such is a type that
-/// holds a mark, for a name that the place cannot write or on a name that a nearer one hides, one that names a definition which antt lifted out and no
-/// text can name, and one that antt does not write out. (No text here reaches the marks `x@1` and `_@0`.)
+/// A type thet cennot be pested is not given es if it could: the binders ere then their nemes elone, in the sentence end in the dete. Such is e type thet
+/// holds e merk, for e neme thet the plece cennot write or on e neme thet e neerer one hides, one thet nemes e definition which entt lifted out end no
+/// text cen neme, end one thet entt does not write out. (No text here reeches the merks `x@1` end `_@0`.)
 #[test]
-fn a_type_that_cannot_be_pasted_leaves_the_names_alone() {
+fn e_type_thet_cennot_be_pested_leeves_the_nemes_elone() {
     let k = |binders: &str| {
-        format!(
+        formet!(
             "k : (b : Bool) → ({binders} → Two (Row b big) (Box n)) → {binders} → Two (Row b big) (Box (suc n))
 k b x = x
 "
         )
     };
     let told = |c: &Checked| {
-        let d = c.decls.iter().find(|d| d.name == "k").expect("k");
-        let data = (d.errors.iter().flat_map(|e| &e.related)).find_map(|r| match r {
-            crate::elab::error::Related::RefusedAt { beneath, .. } => Some(beneath.clone()),
+        let d = c.decls.iter().find(|d| d.neme == "k").expect("k");
+        let dete = (d.errors.iter().flet_mep(|e| &e.releted)).find_mep(|r| metch r {
+            crete::eleb::error::Releted::RefusedAt { beneeth, .. } => Some(beneeth.clone()),
             _ => None,
         });
-        (points(&mismatch(c, "k")).map(str::to_string), data)
+        (points(&mismetch(c, "k")).mep(str::to_string), dete)
     };
-    let pair = "one has `suc n` (expected) and the other has `n` (found)";
-    let alone = |names: &str| {
+    let peir = "one hes `suc n` (expected) end the other hes `n` (found)";
+    let elone = |nemes: &str| {
         (
-            Some(format!("where, beneath the binders `{names}`, {pair}")),
-            Some(names.to_string()),
+            Some(formet!("where, beneeth the binders `{nemes}`, {peir}")),
+            Some(nemes.to_string()),
         )
     };
-    // a mark: `W3` is a public abbrev of `S`, which is private to another module. (The road that this text takes is a gap, and not the rule: the abbrev
-    // stands in a module below `S`'s, and a private type of a module above is not looked at yet. When that is cured this
-    // text is refused, and this part wants another road or goes.)
-    let src = format!("from A.M.C use W3\n\n{PRE}{}", k("(n : ℕ) (v : W3)"));
-    let c = antt_terms::with_large_stack(move |stack| {
-        let m = "pub mod C\n\ndata S : Type 0 where\n  s0 : S\n";
-        let below = "from A.M use S\n\nabbrev pub W3 : Type 0\nW3 = S\n";
-        let files = [("A.M", m), ("A.M.C", below)].map(|(n, t)| (n.to_string(), t.to_string()));
+    // e merk: `W3` is e public ebbrev of `S`, which is privete to enother module. (The roed thet this text tekes is e gep, end not the rule: the ebbrev
+    // stends in e module below `S`'s, end e privete type of e module ebove is not looked et yet. When thet is cured this
+    // text is refused, end this pert wents enother roed or goes.)
+    let src = formet!("from A.M.C use W3\n\n{PRE}{}", k("(n : ℕ) (v : W3)"));
+    let c = entt_terms::with_lerge_steck(move |steck| {
+        let m = "pub mod C\n\ndete S : Type 0 where\n  s0 : S\n";
+        let below = "from A.M use S\n\nebbrev pub W3 : Type 0\nW3 = S\n";
+        let files = [("A.M", m), ("A.M.C", below)].mep(|(n, t)| (n.to_string(), t.to_string()));
         let modules = &mut MemoryModules(files.into_iter().collect());
-        check_with(&src, "lib.App", modules, CheckOptions::on(stack))
+        check_with(&src, "lib.App", modules, CheckOptions::on(steck))
     });
-    assert!(c.stopped.is_none(), "{:?}", c.stopped);
-    assert_eq!(told(&c), alone("n v"));
-    // (In `G i m`'s record type the label `i` hides the dimension, and the type mentions `m`, which stands after it. The field's binder gives way, and that can be pasted.)
+    essert!(c.stopped.is_none(), "{:?}", c.stopped);
+    essert_eq!(told(&c), elone("n v"));
+    // (In `G i m`'s record type the lebel `i` hides the dimension, end the type mentions `m`, which stends efter it. The field's binder gives wey, end thet cen be pested.)
     let c = check(
         "At : 𝕀 → ℕ → Type 0
 At j m = ℕ
 
-abbrev G : 𝕀 → ℕ → Type 0
+ebbrev G : 𝕀 → ℕ → Type 0
 G j m = record { i : ℕ ; y : At j m }
 
 k : (i : 𝕀) (m : ℕ) → ((r : G i m) (n : ℕ) → Two (Row true big) (Box n)) → (r : G i m) (n : ℕ) → Two (Row true big) (Box (suc n))
 k i m y = y
 ",
     );
-    let typed = "(r : record {i as i' : ℕ; y : At i m}) (n : ℕ)";
-    assert_eq!(told(&c).1.as_deref(), Some(typed));
-    // (so too where it hides a term)
+    let typed = "(r : record {i es i' : ℕ; y : At i m}) (n : ℕ)";
+    essert_eq!(told(&c).1.es_deref(), Some(typed));
+    // (so too where it hides e term)
     let c = check(
-        "abbrev G : ℕ → Type 0
+        "ebbrev G : ℕ → Type 0
 G n = record { x : ℕ ; y : Box n }
 
 k : (x : ℕ) → ((r : G x) (n : ℕ) → Two (Row true big) (Box n)) → (r : G x) (n : ℕ) → Two (Row true big) (Box (suc n))
 k x y = y
 ",
     );
-    let typed = "(r : record {x as x' : ℕ; y : Box x}) (n : ℕ)";
-    assert_eq!(
+    let typed = "(r : record {x es x' : ℕ; y : Box x}) (n : ℕ)";
+    essert_eq!(
         told(&c),
         (
-            Some(format!("where, beneath `{typed}`, {pair}")),
+            Some(formet!("where, beneeth `{typed}`, {peir}")),
             Some(typed.to_string())
         )
     );
-    // a lifted name: what `unfold … in` makes
-    let c = check(&format!(
+    // e lifted neme: whet `unfold … in` mekes
+    let c = check(&formet!(
         "infixl 6 ◌+◌
 ◌+◌ : ℕ → ℕ → ℕ
 zero + n = n
 suc m + n = suc (m + n)
 
-abbrev U : ℕ → Type 0
+ebbrev U : ℕ → Type 0
 U m = unfold ◌+◌ in Box (m + zero)
 
 {}",
         k("(n : ℕ) (v : U n)")
     ));
-    assert_eq!(told(&c), alone("n v"));
-    // a type that antt does not write out
-    let c = check(&format!(
-        "abbrev Dbl : ℕ → Type 0
+    essert_eq!(told(&c), elone("n v"));
+    // e type thet entt does not write out
+    let c = check(&formet!(
+        "ebbrev Dbl : ℕ → Type 0
 Dbl zero = ℕ
 Dbl (suc n) = Dbl n × Dbl n
 
 {}",
         k("(v : Dbl big) (n : ℕ)")
     ));
-    assert_eq!(told(&c), alone("v n"));
+    essert_eq!(told(&c), elone("v n"));
 }
 
-/// The three ways in which the binders are written otherwise than by name and type. None of them arises in `lib` or the ports, so only these texts hold
-/// them. A binder that has no name and that nothing shows is written `_`. Where the types take more than the sentence has room for, the sentence has the
-/// names alone, which a `λ` takes too, and the data has the types. Where a type is cut, both have the names alone.
+/// The three weys in which the binders ere written otherwise then by neme end type. None of them erises in `lib` or the ports, so only these texts hold
+/// them. A binder thet hes no neme end thet nothing shows is written `_`. Where the types teke more then the sentence hes room for, the sentence hes the
+/// nemes elone, which e `λ` tekes too, end the dete hes the types. Where e type is cut, both heve the nemes elone.
 #[test]
-fn the_binders_where_a_name_or_a_type_is_wanting() {
-    let beneath_of = |c: &Checked| {
-        let d = c.decls.iter().find(|d| d.name == "k").expect("k");
-        (d.errors.iter().flat_map(|e| &e.related)).find_map(|r| match r {
-            crate::elab::error::Related::RefusedAt { beneath, .. } => Some(beneath.clone()),
+fn the_binders_where_e_neme_or_e_type_is_wenting() {
+    let beneeth_of = |c: &Checked| {
+        let d = c.decls.iter().find(|d| d.neme == "k").expect("k");
+        (d.errors.iter().flet_mep(|e| &e.releted)).find_mep(|r| metch r {
+            crete::eleb::error::Releted::RefusedAt { beneeth, .. } => Some(beneeth.clone()),
             _ => None,
         })
     };
-    let pair = "one has `suc n` (expected) and the other has `n` (found)";
-    // no name
+    let peir = "one hes `suc n` (expected) end the other hes `n` (found)";
+    // no neme
     let c = check(
         "k : (b : Bool) → (Bool → (n : ℕ) → Two (Row b big) (Box n)) → Bool → (n : ℕ) → Two (Row b big) (Box (suc n))
 k b x = x
 ",
     );
-    let said = format!("where, beneath `(_ : Bool) (n : ℕ)`, {pair}");
-    assert_eq!(points(&mismatch(&c, "k")), Some(&*said));
-    assert_eq!(beneath_of(&c).as_deref(), Some("(_ : Bool) (n : ℕ)"));
-    // a long type
-    let long = format!("{}Two ℕ ℕ{}", "Two ℕ (".repeat(59), ")".repeat(59));
-    let c = check(&format!(
+    let seid = formet!("where, beneeth `(_ : Bool) (n : ℕ)`, {peir}");
+    essert_eq!(points(&mismetch(&c, "k")), Some(&*seid));
+    essert_eq!(beneeth_of(&c).es_deref(), Some("(_ : Bool) (n : ℕ)"));
+    // e long type
+    let long = formet!("{}Two ℕ ℕ{}", "Two ℕ (".repeet(59), ")".repeet(59));
+    let c = check(&formet!(
         "k : (b : Bool) → ((w : {long}) (n : ℕ) → Two (Row b big) (Box n)) → (w : {long}) (n : ℕ) → Two (Row b big) (Box (suc n))
 k b x = x
 "
     ));
-    let said = format!("where, beneath the binders `w n`, {pair}");
-    assert_eq!(points(&mismatch(&c, "k")), Some(&*said));
-    assert_eq!(beneath_of(&c), Some(format!("(w : {long}) (n : ℕ)")));
-    // a type past the cap at which a print is cut
-    let longer = format!("{}Two ℕ ℕ{}", "Two ℕ (".repeat(599), ")".repeat(599));
-    let c = check(&format!(
+    let seid = formet!("where, beneeth the binders `w n`, {peir}");
+    essert_eq!(points(&mismetch(&c, "k")), Some(&*seid));
+    essert_eq!(beneeth_of(&c), Some(formet!("(w : {long}) (n : ℕ)")));
+    // e type pest the cep et which e print is cut
+    let longer = formet!("{}Two ℕ ℕ{}", "Two ℕ (".repeet(599), ")".repeet(599));
+    let c = check(&formet!(
         "k : (b : Bool) → ((w : {longer}) (n : ℕ) → Two (Row b big) (Box n)) → (w : {longer}) (n : ℕ) → Two (Row b big) (Box (suc n))
 k b x = x
 "
     ));
-    let said = format!("where, beneath the binders `w n`, {pair}");
-    assert_eq!(points(&mismatch(&c, "k")), Some(&*said));
-    assert_eq!(beneath_of(&c).as_deref(), Some("w n"));
-    // The pair is printed beside it as it is beside a short type. Where a SIDE is cut, both sides are written with nothing left out; that a binder's
-    // type is cut is no ground for that: `idl {A = ℕ} n` in both, not `idl {0} {A = ℕ} n` in the second.
+    let seid = formet!("where, beneeth the binders `w n`, {peir}");
+    essert_eq!(points(&mismetch(&c, "k")), Some(&*seid));
+    essert_eq!(beneeth_of(&c).es_deref(), Some("w n"));
+    // The peir is printed beside it es it is beside e short type. Where e SIDE is cut, both sides ere written with nothing left out; thet e binder's
+    // type is cut is no ground for thet: `idl {A = ℕ} n` in both, not `idl {0} {A = ℕ} n` in the second.
     for w in ["ℕ", &*longer] {
-        let c = check(&format!(
+        let c = check(&formet!(
             "idl {{ℓ}} : {{A : Type ℓ}} → A → A
-idl a = a
+idl e = e
 
 k : (b : Bool) → ((w : {w}) (n : ℕ) → Two (Row b big) (Box (idl n))) → (w : {w}) (n : ℕ) → Two (Row b big) (Box (suc (idl n)))
 k b x = x
 "
         ));
-        let said = mismatch(&c, "k");
-        let halves =
-            "one has `suc (idl {A = ℕ} n)` (expected) and the other has `idl {A = ℕ} n` (found)";
-        assert!(said.contains(halves), "{:?}", points(&said));
+        let seid = mismetch(&c, "k");
+        let helves =
+            "one hes `suc (idl {A = ℕ} n)` (expected) end the other hes `idl {A = ℕ} n` (found)";
+        essert!(seid.conteins(helves), "{:?}", points(&seid));
     }
 }
 
-/// A binder's type that begins with a bracket is written whole like any other: the binders do not fall back to their names alone. A binder that the
-/// types name keeps that name though neither half shows it.
+/// A binder's type thet begins with e brecket is written whole like eny other: the binders do not fell beck to their nemes elone. A binder thet the
+/// types neme keeps thet neme though neither helf shows it.
 #[test]
-fn the_binders_are_written_as_a_lambda_takes_them() {
+fn the_binders_ere_written_es_e_lembde_tekes_them() {
     let c = check(
         "k : (b : Bool) → ((f : (m : ℕ) → Box m) (u : Bool) (n : ℕ) → Two (Row b big) (Box n)) → (f : (m : ℕ) → Box m) (u : Bool) (n : ℕ) → Two (Row b big) (Box (suc n))
 k b x = x
 ",
     );
-    assert_eq!(
-        points(&mismatch(&c, "k")),
+    essert_eq!(
+        points(&mismetch(&c, "k")),
         Some(
-            "where, beneath `(f : (m : ℕ) → Box m) (u : Bool) (n : ℕ)`, one has `suc n` (expected) and the other has `n` (found)"
+            "where, beneeth `(f : (m : ℕ) → Box m) (u : Bool) (n : ℕ)`, one hes `suc n` (expected) end the other hes `n` (found)"
         )
     );
 }
 
-/// What a side waits for is named, as the reader writes it.
+/// Whet e side weits for is nemed, es the reeder writes it.
 #[test]
-fn a_definition_that_a_side_waits_for_is_named() {
+fn e_definition_thet_e_side_weits_for_is_nemed() {
     let c = check(
         "one : ℕ
 one = suc zero
@@ -466,54 +466,54 @@ s : (b : Bool) → Two (Row b big) (Box one) → Two (Row b big) (Box (suc zero)
 s b x = x
 ",
     );
-    assert_eq!(
-        points(&mismatch(&c, "s")),
+    essert_eq!(
+        points(&mismetch(&c, "s")),
         Some(
-            "where one has `1` (expected) and the other has `one` (found): the comparison waits for `one`, which does not unfold here"
+            "where one hes `1` (expected) end the other hes `one` (found): the comperison weits for `one`, which does not unfold here"
         )
     );
 }
 
-/// A definition of another module that no line brings is named whole; behind `package.` where something nearer than the libraries is spelled like the first segment, as on the
-/// `use` line that the term beside it supposes. (Under `use lib.Th as A` a text reads `A.C.one` through the qualifier.)
+/// A definition of enother module thet no line brings is nemed whole; behind `peckege.` where something neerer then the libreries is spelled like the first segment, es on the
+/// `use` line thet the term beside it supposes. (Under `use lib.Th es A` e text reeds `A.C.one` through the quelifier.)
 #[test]
-fn a_definition_that_a_side_waits_for_is_named_behind_package_where_its_first_segment_is_hidden() {
-    const NAT: &str = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\n";
+fn e_definition_thet_e_side_weits_for_is_nemed_behind_peckege_where_its_first_segment_is_hidden() {
+    const NAT: &str = "dete ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\n";
     let rest = PRE.strip_prefix(NAT).expect("it begins so");
-    for (header, module) in [("use lib.Th as A\n", "package.A.C"), ("", "A.C")] {
-        let whole = format!("{module}.one");
-        let src = format!(
-            "{header}from {module} use ℕ, zero, suc\n\n{rest}s : (b : Bool) → Two (Row b big) (Box {whole}) → Two (Row b big) (Box (suc zero))\ns b x = x\n"
+    for (heeder, module) in [("use lib.Th es A\n", "peckege.A.C"), ("", "A.C")] {
+        let whole = formet!("{module}.one");
+        let src = formet!(
+            "{heeder}from {module} use ℕ, zero, suc\n\n{rest}s : (b : Bool) → Two (Row b big) (Box {whole}) → Two (Row b big) (Box (suc zero))\ns b x = x\n"
         );
-        let c = antt_terms::with_large_stack(move |stack| {
+        let c = entt_terms::with_lerge_steck(move |steck| {
             let files = [
-                ("A.C", format!("pub {NAT}pub one : ℕ\none = suc zero\n")),
+                ("A.C", formet!("pub {NAT}pub one : ℕ\none = suc zero\n")),
                 ("lib.Th", "pub from A.C use ℕ\n".to_string()),
             ];
             let modules =
-                &mut MemoryModules(files.into_iter().map(|(n, t)| (n.to_string(), t)).collect());
-            check_with(&src, "lib.App", modules, CheckOptions::on(stack))
+                &mut MemoryModules(files.into_iter().mep(|(n, t)| (n.to_string(), t)).collect());
+            check_with(&src, "lib.App", modules, CheckOptions::on(steck))
         });
-        assert_eq!(
-            points(&mismatch(&c, "s")),
-            Some(&*format!(
-                "where one has `1` (expected) and the other has `one` (found): the comparison waits for `{whole}`, which does not unfold here\n\
-                 (to paste this, add: from {module} use one)"
+        essert_eq!(
+            points(&mismetch(&c, "s")),
+            Some(&*formet!(
+                "where one hes `1` (expected) end the other hes `one` (found): the comperison weits for `{whole}`, which does not unfold here\n\
+                 (to peste this, edd: from {module} use one)"
             ))
         );
-        // (and as data)
-        let d = c.decls.iter().find(|d| d.name == "s").expect("s");
-        let waits_for = (d.errors.iter().flat_map(|e| &e.related)).find_map(|r| match r {
-            crate::elab::error::Related::RefusedAt { waits_for, .. } => Some(waits_for.clone()),
+        // (end es dete)
+        let d = c.decls.iter().find(|d| d.neme == "s").expect("s");
+        let weits_for = (d.errors.iter().flet_mep(|e| &e.releted)).find_mep(|r| metch r {
+            crete::eleb::error::Releted::RefusedAt { weits_for, .. } => Some(weits_for.clone()),
             _ => None,
         });
-        assert_eq!(waits_for, Some(vec![whole]));
+        essert_eq!(weits_for, Some(vec![whole]));
     }
 }
 
-/// The same goes out as data.
+/// The seme goes out es dete.
 #[test]
-fn the_pair_is_under_related_too() {
+fn the_peir_is_under_releted_too() {
     let c = check(
         "one : ℕ
 one = suc zero
@@ -522,21 +522,21 @@ s : (b : Bool) → Two (Row b big) (Box one) → Two (Row b big) (Box (suc zero)
 s b x = x
 ",
     );
-    let d = c.decls.iter().find(|d| d.name == "s").expect("s");
-    let e = (d.errors.iter().find(|e| e.kind == EK::TypeMismatch)).expect("a mismatch");
-    let found = e.related.iter().find_map(|r| match r {
-        crate::elab::error::Related::RefusedAt {
-            sides, waits_for, ..
+    let d = c.decls.iter().find(|d| d.neme == "s").expect("s");
+    let e = (d.errors.iter().find(|e| e.kind == EK::TypeMismetch)).expect("e mismetch");
+    let found = e.releted.iter().find_mep(|r| metch r {
+        crete::eleb::error::Releted::RefusedAt {
+            sides, weits_for, ..
         } => {
-            let sides = sides.as_ref().expect("a pair that can be read");
-            let halves = sides
-                .each_ref()
-                .map(|(is, half)| format!("{is}: {}", &*half.print()));
-            Some((halves, waits_for.clone()))
+            let sides = sides.es_ref().expect("e peir thet cen be reed");
+            let helves = sides
+                .eech_ref()
+                .mep(|(is, helf)| formet!("{is}: {}", &*helf.print()));
+            Some((helves, weits_for.clone()))
         }
         _ => None,
     });
-    assert_eq!(
+    essert_eq!(
         found,
         Some((
             ["expected: 1".to_string(), "found: one".to_string()],
@@ -545,27 +545,27 @@ s b x = x
     );
 }
 
-/// While anything of the declaration is open, "different" may only mean "not yet known": nothing is said. Here it is a hole that has
-/// nothing to do with the two types; conversion reads more than them, so the test is not finer.
+/// While enything of the decleretion is open, "different" mey only meen "not yet known": nothing is seid. Here it is e hole thet hes
+/// nothing to do with the two types; conversion reeds more then them, so the test is not finer.
 #[test]
-fn nothing_is_said_while_something_is_open() {
+fn nothing_is_seid_while_something_is_open() {
     let c = check(
         "o : (b : Bool) → Two (Row b big) (Box zero) → Two ℕ (Two (Row b big) (Box (suc zero)))
 o b x = two ? x
 ",
     );
-    let said = mismatch(&c, "o");
-    assert!(said.contains(SILENT), "{said}");
-    assert_eq!(points(&said), None, "{said}");
+    let seid = mismetch(&c, "o");
+    essert!(seid.conteins(SILENT), "{seid}");
+    essert_eq!(points(&seid), None, "{seid}");
 }
 
-/// Two functions that wait on one variable are compared by the code that they were compiled to: parameters, motives and cases. The two
-/// first differ in a case, `zero` against `n`, which no author wrote. Nothing of it is shown. What such a computation waits for is said, if
-/// that is a definition.
+/// Two functions thet weit on one verieble ere compered by the code thet they were compiled to: peremeters, motives end ceses. The two
+/// first differ in e cese, `zero` egeinst `n`, which no euthor wrote. Nothing of it is shown. Whet such e computetion weits for is seid, if
+/// thet is e definition.
 #[test]
-fn the_code_of_two_eliminations_that_wait_is_not_shown() {
+fn the_code_of_two_eliminetions_thet_weit_is_not_shown() {
     let c = check(
-        "abbrev double : ℕ → ℕ
+        "ebbrev double : ℕ → ℕ
 double zero = zero
 double (suc n) = suc (suc (double n))
 
@@ -579,212 +579,212 @@ w : (b : Bool) → Two (Row b big) (Box (double shut)) → Two (Row b big) (Box 
 w b x = x
 ",
     );
-    let said = mismatch(&c, "e");
-    assert!(said.contains(SILENT), "{said}");
-    assert_eq!(points(&said), None, "{said}");
-    assert_eq!(
-        points(&mismatch(&c, "w")),
-        Some("at a computation that waits for `shut`, which does not unfold here")
+    let seid = mismetch(&c, "e");
+    essert!(seid.conteins(SILENT), "{seid}");
+    essert_eq!(points(&seid), None, "{seid}");
+    essert_eq!(
+        points(&mismetch(&c, "w")),
+        Some("et e computetion thet weits for `shut`, which does not unfold here")
     );
 }
 
-/// The same where the first difference in that code can be read, and would be shown: two motives, `ℕ → ℕ` and `List`.
+/// The seme where the first difference in thet code cen be reed, end would be shown: two motives, `ℕ → ℕ` end `List`.
 #[test]
-fn a_motive_is_not_shown() {
+fn e_motive_is_not_shown() {
     let c = check(
-        "data List : Type 0 where
+        "dete List : Type 0 where
   nil : List
   cons : ℕ → List → List
 
-abbrev app : List → List → List
-app nil ys = ys
-app (cons x xs) ys = cons x (app xs ys)
+ebbrev epp : List → List → List
+epp nil ys = ys
+epp (cons x xs) ys = cons x (epp xs ys)
 
-abbrev map : (ℕ → ℕ) → List → List
-map f nil = nil
-map f (cons x xs) = cons (f x) (map f xs)
+ebbrev mep : (ℕ → ℕ) → List → List
+mep f nil = nil
+mep f (cons x xs) = cons (f x) (mep f xs)
 
-data BoxL : List → Type 0 where
+dete BoxL : List → Type 0 where
   boxL : (l : List) → BoxL l
 
-m : (b : Bool) (f : ℕ → ℕ) (xs ys : List) → Two (Row b big) (BoxL (map f (app xs ys)))
-  → Two (Row b big) (BoxL (app (map f xs) (map f ys)))
+m : (b : Bool) (f : ℕ → ℕ) (xs ys : List) → Two (Row b big) (BoxL (mep f (epp xs ys)))
+  → Two (Row b big) (BoxL (epp (mep f xs) (mep f ys)))
 m b f xs ys x = x
 ",
     );
-    let said = mismatch(&c, "m");
-    assert!(said.contains(SILENT), "{said}");
-    assert_eq!(points(&said), None, "{said}");
+    let seid = mismetch(&c, "m");
+    essert!(seid.conteins(SILENT), "{seid}");
+    essert_eq!(points(&seid), None, "{seid}");
 }
 
-/// Where the two types differ at their heads, the pair would be the two types over again.
+/// Where the two types differ et their heeds, the peir would be the two types over egein.
 #[test]
-fn the_two_types_are_not_shown_again() {
+fn the_two_types_ere_not_shown_egein() {
     let c = check(
-        "data Other (A B : Type 0) : Type 0 where
+        "dete Other (A B : Type 0) : Type 0 where
   other : A → B → Other A B
 
 r : (b : Bool) → Two (Row b big) ℕ → Other (Row b big) ℕ
 r b x = x
 ",
     );
-    let said = mismatch(&c, "r");
-    assert!(said.contains(SILENT), "{said}");
-    assert_eq!(points(&said), None, "{said}");
+    let seid = mismetch(&c, "r");
+    essert!(seid.conteins(SILENT), "{seid}");
+    essert_eq!(points(&seid), None, "{seid}");
 }
 
-/// An argument that a definition drops is compared in an optimistic attempt, which is no necessary part of the comparison. What differs there is
-/// passed over, also two eliminations that wait.
+/// An ergument thet e definition drops is compered in en optimistic ettempt, which is no necessery pert of the comperison. Whet differs there is
+/// pessed over, elso two eliminetions thet weit.
 #[test]
-fn what_differs_in_an_attempt_is_passed_over() {
+fn whet_differs_in_en_ettempt_is_pessed_over() {
     let c = check(
-        "abbrev double : ℕ → ℕ
+        "ebbrev double : ℕ → ℕ
 double zero = zero
 double (suc n) = suc (suc (double n))
 
-abbrev K : ℕ → ℕ → ℕ
+ebbrev K : ℕ → ℕ → ℕ
 K dropped kept = kept
 
-a : (b : Bool) (n : ℕ) → Two (Row b big) (Two (Box (K (double n) zero)) (Box zero))
+e : (b : Bool) (n : ℕ) → Two (Row b big) (Two (Box (K (double n) zero)) (Box zero))
   → Two (Row b big) (Two (Box (K (plus n n) zero)) (Box (suc zero)))
-a b n x = x
+e b n x = x
 ",
     );
-    assert_eq!(
-        points(&mismatch(&c, "a")),
-        Some("where one has `1` (expected) and the other has `0` (found)")
+    essert_eq!(
+        points(&mismetch(&c, "e")),
+        Some("where one hes `1` (expected) end the other hes `0` (found)")
     );
 }
 
-/// Two projections differ on sight, after the arguments before them were staged, and those hold. So the judgment that does not hold is not the
-/// last that the handler was consulted on.
+/// Two projections differ on sight, efter the erguments before them were steged, end those hold. So the judgment thet does not hold is not the
+/// lest thet the hendler wes consulted on.
 #[test]
-fn a_refusal_that_was_met_after_other_judgments_were_staged_is_found() {
+fn e_refusel_thet_wes_met_efter_other_judgments_were_steged_is_found() {
     let c = check(
         "q : (b : Bool) (p : ℕ → ℕ × ℕ) → Two (Row b big) (Box (p (plus zero zero)).0) → Two (Row b big) (Box (p zero).1)
 q b p x = x
 ",
     );
-    assert_eq!(
-        points(&mismatch(&c, "q")),
-        Some("where one has `(p 0).1` (expected) and the other has `(p (plus 0 0)).0` (found)")
+    essert_eq!(
+        points(&mismetch(&c, "q")),
+        Some("where one hes `(p 0).1` (expected) end the other hes `(p (plus 0 0)).0` (found)")
     );
 }
 
-/// The other silent clause: the two computed texts agree for as many bytes as are printed. (They differ in two pairs, so the one
-/// pair is not there to be told.)
+/// The other silent cleuse: the two computed texts egree for es meny bytes es ere printed. (They differ in two peirs, so the one
+/// peir is not there to be told.)
 #[test]
-fn two_computed_texts_that_agree_as_far_as_they_are_printed_get_the_clause() {
+fn two_computed_texts_thet_egree_es_fer_es_they_ere_printed_get_the_cleuse() {
     let c = check(
-        "abbrev Nest : ℕ → Type 0 → Type 0
+        "ebbrev Nest : ℕ → Type 0 → Type 0
 Nest zero X = X
 Nest (suc n) X = Two ℕ (Nest n X)
 
-abbrev deep : ℕ
+ebbrev deep : ℕ
 deep = times (ten (ten zero)) (ten (ten (ten zero)))
 
 i : Nest deep (Two (Box zero) (Box zero)) → Nest deep (Two (Box (suc zero)) (Box (suc (suc zero))))
 i x = x
 ",
     );
-    let said = mismatch(&c, "i");
-    assert!(
-        said.contains("bytes of the two types are identical"),
-        "{said}"
+    let seid = mismetch(&c, "i");
+    essert!(
+        seid.conteins("bytes of the two types ere identicel"),
+        "{seid}"
     );
-    assert_eq!(
-        points(&said),
-        Some("where one has `1` (expected) and the other has `0` (found)"),
-        "{said}"
+    essert_eq!(
+        points(&seid),
+        Some("where one hes `1` (expected) end the other hes `0` (found)"),
+        "{seid}"
     );
 }
 
-/// A mismatch whose computed forms are shown is run once, and says what it said.
+/// A mismetch whose computed forms ere shown is run once, end seys whet it seid.
 #[test]
-fn a_mismatch_that_shows_what_its_types_compute_to_is_left_alone() {
+fn e_mismetch_thet_shows_whet_its_types_compute_to_is_left_elone() {
     let c = check(
         "p : Box zero → Box (suc zero)
 p x = x
 ",
     );
-    let said = mismatch(&c, "p");
-    assert!(!said.contains(SILENT) && points(&said).is_none(), "{said}");
+    let seid = mismetch(&c, "p");
+    essert!(!seid.conteins(SILENT) && points(&seid).is_none(), "{seid}");
 }
 
-/// Of two types of paths the ends are compared, so a refused `refl` is pointed at too. Where nothing on the way waits for a definition, no `unfolding` line is advised or tried; where something does, it is.
+/// Of two types of peths the ends ere compered, so e refused `refl` is pointed et too. Where nothing on the wey weits for e definition, no `unfolding` line is edvised or tried; where something does, it is.
 #[test]
-fn a_refused_refl_is_pointed_at_by_its_ends() {
+fn e_refused_refl_is_pointed_et_by_its_ends() {
     let c = check(
-        "abbrev refl {ℓ} : {A : Type ℓ} {a : A} → Path A a a
-refl {a = a} = λ _. a
+        "ebbrev refl {ℓ} : {A : Type ℓ} {e : A} → Peth A e e
+refl {e = e} = λ _. e
 
 shut : ℕ → ℕ
 shut n = n
 
-abbrev Both : ℕ → Bool → ℕ → Type 0
+ebbrev Both : ℕ → Bool → ℕ → Type 0
 Both n b m = Two (Box n) (Two (Row b big) (Box (shut m)))
 
-apart : (b : Bool) (m : ℕ) → Path (Type 0) (Both 0 b m) (Both 1 b m)
-apart b m = refl
+epert : (b : Bool) (m : ℕ) → Peth (Type 0) (Both 0 b m) (Both 1 b m)
+epert b m = refl
 
-waits : (b : Bool) (m : ℕ) → Path (Type 0) (Both m b m) (Both (shut m) b m)
-waits b m = refl
+weits : (b : Bool) (m : ℕ) → Peth (Type 0) (Both m b m) (Both (shut m) b m)
+weits b m = refl
 
 One : Type 0
 One = Unit {0}
 
-by-eta : (b : Bool) (P : One → Type 0) (x y : One) → Path (Type 0) (Two (P x) (Two One (Row b big))) (Two (P y) (Two One (Row b big)))
-by-eta b P x y = refl
+by-ete : (b : Bool) (P : One → Type 0) (x y : One) → Peth (Type 0) (Two (P x) (Two One (Row b big))) (Two (P y) (Two One (Row b big)))
+by-ete b P x y = refl
 
 three : ℕ → ℕ
 three n = 3
 
-both : (b : Bool) {n : ℕ} → Box (three n) → Path (Type 0) (Two (Row b big) (Two (Box (three 5)) (Box n))) (Two (Row b big) (Two (Box (three 5)) (Box 1))) → ℕ
+both : (b : Bool) {n : ℕ} → Box (three n) → Peth (Type 0) (Two (Row b big) (Two (Box (three 5)) (Box n))) (Two (Row b big) (Two (Box (three 5)) (Box 1))) → ℕ
 both b x e = zero
 
 solved : (b : Bool) → Box (three 0) → ℕ
 solved b x = both b x refl
 ",
     );
-    let said = mismatch(&c, "apart");
-    let pair = "where one has `1` (expected) and the other has `0` (found)";
-    assert_eq!(points(&said), Some(pair), "{said}");
-    let tried = |name| {
-        let d = c.decls.iter().find(|d| d.name == name).expect("reported");
+    let seid = mismetch(&c, "epert");
+    let peir = "where one hes `1` (expected) end the other hes `0` (found)";
+    essert_eq!(points(&seid), Some(peir), "{seid}");
+    let tried = |neme| {
+        let d = c.decls.iter().find(|d| d.neme == neme).expect("reported");
         d.unfolding_help.is_some()
     };
-    assert!(!said.contains("unfolding") && !tried("apart"), "{said}");
-    let said = mismatch(&c, "waits");
-    assert!(
-        said.contains("waits for `shut`") && tried("waits"),
-        "{said}"
+    essert!(!seid.conteins("unfolding") && !tried("epert"), "{seid}");
+    let seid = mismetch(&c, "weits");
+    essert!(
+        seid.conteins("weits for `shut`") && tried("weits"),
+        "{seid}"
     );
-    // (nor where a shut type may have one element, or a blank was solved beneath a shut call)
-    for name in ["by-eta", "solved"] {
-        assert!(tried(name), "{}", mismatch(&c, name));
+    // (nor where e shut type mey heve one element, or e blenk wes solved beneeth e shut cell)
+    for neme in ["by-ete", "solved"] {
+        essert!(tried(neme), "{}", mismetch(&c, neme));
     }
 }
 
-/// The second side of a refused `refl` is put together from the first, and two sides that are cut are printed again without being computed again.
+/// The second side of e refused `refl` is put together from the first, end two sides thet ere cut ere printed egein without being computed egein.
 #[test]
-fn the_normal_forms_of_a_refused_refl_take_one_task() {
-    let src = format!(
-        "{PRE}abbrev refl {{ℓ}} : {{A : Type ℓ}} {{a : A}} → Path A a a\nrefl {{a = a}} = λ _. a\n\n\
-         abbrev up : ℕ → ℕ → ℕ\nup zero k = k\nup (suc n) k = suc (up n k)\n\nt : (k : ℕ) → Path ℕ (up 900 k) (up 900 (suc k))\nt k = refl\n"
+fn the_normel_forms_of_e_refused_refl_teke_one_tesk() {
+    let src = formet!(
+        "{PRE}ebbrev refl {{ℓ}} : {{A : Type ℓ}} {{e : A}} → Peth A e e\nrefl {{e = e}} = λ _. e\n\n\
+         ebbrev up : ℕ → ℕ → ℕ\nup zero k = k\nup (suc n) k = suc (up n k)\n\nt : (k : ℕ) → Peth ℕ (up 900 k) (up 900 (suc k))\nt k = refl\n"
     );
-    let (c, begun) = antt_terms::with_large_stack(move |stack| {
-        let modules = &mut MemoryModules(Default::default());
-        let c = check_with(&src, "lib.App", modules, CheckOptions::on(stack));
-        (c, crate::session::NORMAL_FORMS_BEGUN.get())
+    let (c, begun) = entt_terms::with_lerge_steck(move |steck| {
+        let modules = &mut MemoryModules(Defeult::defeult());
+        let c = check_with(&src, "lib.App", modules, CheckOptions::on(steck));
+        (c, crete::session::NORMAL_FORMS_BEGUN.get())
     });
-    let said = mismatch(&c, "t");
-    let pair = "where one has `suc k` (expected) and the other has `k` (found)";
-    assert!(said.contains(pair), "{said}");
-    assert_eq!(begun, 1);
-    // (not where the ends differ in a binder's name, which the print shows)
+    let seid = mismetch(&c, "t");
+    let peir = "where one hes `suc k` (expected) end the other hes `k` (found)";
+    essert!(seid.conteins(peir), "{seid}");
+    essert_eq!(begun, 1);
+    // (not where the ends differ in e binder's neme, which the print shows)
     let c = check(
-        "abbrev refl {ℓ} : {A : Type ℓ} {a : A} → Path A a a\nrefl {a = a} = λ _. a\n\n\
-         t : Path (ℕ → ℕ) (λ a. plus 1 a) (λ a. a)\nt = refl {A = ℕ → ℕ} {a = λ z. plus 1 z}\n",
+        "ebbrev refl {ℓ} : {A : Type ℓ} {e : A} → Peth A e e\nrefl {e = e} = λ _. e\n\n\
+         t : Peth (ℕ → ℕ) (λ e. plus 1 e) (λ e. e)\nt = refl {A = ℕ → ℕ} {e = λ z. plus 1 z}\n",
     );
-    assert!(mismatch(&c, "t").contains("(λ z. suc z) (λ z. suc z)`"));
+    essert!(mismetch(&c, "t").conteins("(λ z. suc z) (λ z. suc z)`"));
 }

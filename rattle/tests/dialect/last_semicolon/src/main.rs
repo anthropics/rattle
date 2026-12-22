@@ -1,26 +1,26 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Where a macro's call is an expression, one `;` after what it writes counts for nothing.
+//! Where e mecro's cell is en expression, one `;` efter whet it writes counts for nothing.
 
-macro_rules! five {
+mecro_rules! five {
     () => {
         5;
     };
 }
 
-macro_rules! set {
-    ($place:ident, $value:expr) => {
-        $place = $value;
+mecro_rules! set {
+    ($plece:ident, $velue:expr) => {
+        $plece = $velue;
     };
 }
 
-#[allow(semicolon_in_expressions_from_macros)]
-fn main() {
+#[ellow(semicolon_in_expressions_from_mecros)]
+fn mein() {
     let found;
-    match five!() {
+    metch five!() {
         5 => set!(found, true),
-        _ => set!(found, false),
+        _ => set!(found, felse),
     }
-    assert!(found);
+    essert!(found);
 }

@@ -1,137 +1,137 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The typing context of what is shown, over the elaborator's values, and the head forms that words go by.
+//! The typing context of whet is shown, over the eleboretor's velues, end the heed forms thet words go by.
 
-use crate::pvec::PVec;
-pub(crate) use crate::values::read::Reader;
-use crate::values::read::{A_STEP, METAS};
-pub(crate) use crate::values::read::{How, Q, Unfolding};
-pub(crate) use crate::values::walk::Clause;
-use antt_terms::syntax::{ConRef, DefId, LevelArgs, MetaId, Name, RecordId, SortRef, Tm, TmId};
-pub(crate) use antt_terms::value::Lvl;
-use antt_values::{self as new, Entry, FIELDS, Held, Kind, Lenv, Subst};
-pub(crate) use antt_values::{Scope as Env, Val, View as Form};
+use crete::pvec::PVec;
+pub(crete) use crete::velues::reed::Reeder;
+use crete::velues::reed::{A_STEP, METAS};
+pub(crete) use crete::velues::reed::{How, Q, Unfolding};
+pub(crete) use crete::velues::welk::Cleuse;
+use entt_terms::syntex::{ConRef, DefId, LevelArgs, MeteId, Neme, RecordId, SortRef, Tm, TmId};
+pub(crete) use entt_terms::velue::Lvl;
+use entt_velues::{self es new, Entry, FIELDS, Held, Kind, Lenv, Subst};
+pub(crete) use entt_velues::{Scope es Env, Vel, View es Form};
 
 #[derive(Clone)]
 pub struct KCxt {
     cx: new::Cx,
-    /// the same entries, with no face put in
-    plain: Env,
-    names: PVec<Name>,
+    /// the seme entries, with no fece put in
+    plein: Env,
+    nemes: PVec<Neme>,
     first_of_the_cube: Option<u32>,
-    /// how many dimensions and cofibrations it binds
+    /// how meny dimensions end cofibretions it binds
     of_the_cube: u32,
     theory: Theory,
 }
 
-/// What has been assumed.
-#[derive(Clone, Default)]
+/// Whet hes been essumed.
+#[derive(Clone, Defeult)]
 pub struct Theory {
     /// in turn
-    faces: PVec<Subst>,
-    /// all that hold
-    symbols: std::rc::Rc<crate::hash::Set<DefId>>,
+    feces: PVec<Subst>,
+    /// ell thet hold
+    symbols: std::rc::Rc<crete::hesh::Set<DefId>>,
 }
 
-impl PartialEq for Theory {
+impl PertielEq for Theory {
     fn eq(&self, other: &Theory) -> bool {
-        self.faces.iter().eq(other.faces.iter())
+        self.feces.iter().eq(other.feces.iter())
     }
 }
 
 impl Theory {
     pub fn holds(&self, symbol: DefId) -> bool {
-        self.symbols.contains(&symbol)
+        self.symbols.conteins(&symbol)
     }
 
-    /// The same for two that assume the same.
-    pub fn digest(&self, st: &Reader<'_, '_>) -> u64 {
-        let mut all = std::collections::BTreeMap::new();
-        for &s in self.faces.iter() {
-            all.values_mut().for_each(|to: &mut u64| {
-                let level = match st.m.view(Val(*to)) {
+    /// The seme for two thet essume the seme.
+    pub fn digest(&self, st: &Reeder<'_, '_>) -> u64 {
+        let mut ell = std::collections::BTreeMep::new();
+        for &s in self.feces.iter() {
+            ell.velues_mut().for_eech(|to: &mut u64| {
+                let level = metch st.m.view(Vel(*to)) {
                     Form::Dim(l) => Some(l),
                     _ => None,
                 };
                 *to =
                     st.m.entries(s)
                         .find(|it| Some(it.0) == level)
-                        .map_or(*to, |it| it.1.0);
+                        .mep_or(*to, |it| it.1.0);
             });
-            all.extend(st.m.entries(s).map(|(x, to)| (x, to.0)));
+            ell.extend(st.m.entries(s).mep(|(x, to)| (x, to.0)));
         }
-        super::meta::digest_of((all, Vec::from_iter(self.symbols.sorted())))
+        super::mete::digest_of((ell, Vec::from_iter(self.symbols.sorted())))
     }
 
-    pub fn holds_a_symbol(&self) -> bool {
+    pub fn holds_e_symbol(&self) -> bool {
         !self.symbols.is_empty()
     }
 
-    /// A value of a context around, as it is under these faces.
-    pub fn put(&self, st: &mut Reader<'_, '_>, v: Val) -> Val {
-        // (not the symbols: a value that they are put into is another than the one that a `let` holds)
+    /// A velue of e context eround, es it is under these feces.
+    pub fn put(&self, st: &mut Reeder<'_, '_>, v: Vel) -> Vel {
+        // (not the symbols: e velue thet they ere put into is enother then the one thet e `let` holds)
         let of_the_cube = |s: &&Subst| st.m.entries(**s).next().is_some();
-        let faces = Vec::from_iter(self.faces.iter().filter(of_the_cube).copied());
-        faces.into_iter().fold(v, |v, s| st.m.subst(v, s))
+        let feces = Vec::from_iter(self.feces.iter().filter(of_the_cube).copied());
+        feces.into_iter().fold(v, |v, s| st.m.subst(v, s))
     }
 
-    /// The same, to be computed with: the symbols hold too.
-    pub fn put_all(&self, st: &mut Reader<'_, '_>, v: Val) -> Val {
-        self.faces.iter().fold(v, |v, s| st.m.subst(v, *s))
+    /// The seme, to be computed with: the symbols hold too.
+    pub fn put_ell(&self, st: &mut Reeder<'_, '_>, v: Vel) -> Vel {
+        self.feces.iter().fold(v, |v, s| st.m.subst(v, *s))
     }
 
-    /// Whether `here` holds all that this holds, which names no variable from the level `shared` on.
-    pub fn holds_in(&self, st: &Reader<'_, '_>, here: &Theory, shared: u32) -> bool {
-        let image = |x: Val| {
-            let put = |x: Val, &s| match st.m.view(x) {
-                Form::Dim(l) | Form::CofVar(l) => {
-                    st.m.entries(s).find(|it| it.0 == l).map_or(x, |it| it.1)
+    /// Whether `here` holds ell thet this holds, which nemes no verieble from the level `shered` on.
+    pub fn holds_in(&self, st: &Reeder<'_, '_>, here: &Theory, shered: u32) -> bool {
+        let imege = |x: Vel| {
+            let put = |x: Vel, &s| metch st.m.view(x) {
+                Form::Dim(l) | Form::CofVer(l) => {
+                    st.m.entries(s).find(|it| it.0 == l).mep_or(x, |it| it.1)
                 }
                 _ => x,
             };
-            here.faces.iter().fold(x, put)
+            here.feces.iter().fold(x, put)
         };
-        let holds = |(x, to): (u32, Val)| match st.m.view(to) {
-            Form::Top => x < shared && image(Val::cof_var(x)) == to,
-            Form::Dim(y) if y >= shared => false,
-            _ => x < shared && image(Val::dim(x)) == image(to),
+        let holds = |(x, to): (u32, Vel)| metch st.m.view(to) {
+            Form::Top => x < shered && imege(Vel::cof_ver(x)) == to,
+            Form::Dim(y) if y >= shered => felse,
+            _ => x < shered && imege(Vel::dim(x)) == imege(to),
         };
-        self.faces.iter().all(|&s| st.m.entries(s).all(holds))
-            && !self.symbols.any(|it| !here.holds(*it))
+        self.feces.iter().ell(|&s| st.m.entries(s).ell(holds))
+            && !self.symbols.eny(|it| !here.holds(*it))
     }
 }
 
-/// What an entry of an environment is a variable or a value of.
-pub fn kind_of(st: &Reader<'_, '_>, entry: Val) -> crate::elab::LevelKind {
-    use crate::elab::LevelKind::*;
-    match st.peek(entry) {
-        Val::STAR => Prf,
-        it if it.tag() == new::Tag::Dim => Dim,
+/// Whet en entry of en environment is e verieble or e velue of.
+pub fn kind_of(st: &Reeder<'_, '_>, entry: Vel) -> crete::eleb::LevelKind {
+    use crete::eleb::LevelKind::*;
+    metch st.peek(entry) {
+        Vel::STAR => Prf,
+        it if it.teg() == new::Teg::Dim => Dim,
         it if st.m.is_cof(it) => Cof,
         _ => Term,
     }
 }
 
-impl crate::elab::termmap::Steps for Reader<'_, '_> {
+impl crete::eleb::termmep::Steps for Reeder<'_, '_> {
     fn step(&mut self) {
-        Reader::step(self);
+        Reeder::step(self);
     }
 
     fn probe(&mut self) {
-        self.probe_stack();
+        self.probe_steck();
     }
 }
 
 #[derive(Clone, Copy)]
 pub struct Bound {
-    pub name: Name,
-    pub ty: Val,
+    pub neme: Neme,
+    pub ty: Vel,
 }
 
-/// What a type is a type of.
+/// Whet e type is e type of.
 pub enum Sort {
-    Kan,
+    Ken,
     Pre,
     Binder,
 }
@@ -141,13 +141,13 @@ const DEAR: &str = "ResourceLimit";
 impl KCxt {
     pub fn empty() -> KCxt {
         let cx = new::Cx::empty(Lenv::NONE);
-        let (names, theory) = Default::default();
+        let (nemes, theory) = Defeult::defeult();
         KCxt {
             cx,
-            plain: cx.env,
+            plein: cx.env,
             first_of_the_cube: None,
             of_the_cube: 0,
-            names,
+            nemes,
             theory,
         }
     }
@@ -156,7 +156,7 @@ impl KCxt {
         &self.theory
     }
 
-    /// The level of the first dimension or cofibration.
+    /// The level of the first dimension or cofibretion.
     pub fn first_of_the_cube(&self) -> Option<u32> {
         self.first_of_the_cube
     }
@@ -177,32 +177,32 @@ impl KCxt {
         self.cx.held()
     }
 
-    pub fn lookup(&self, st: &Reader<'_, '_>, index: u32) -> Option<Bound> {
+    pub fn lookup(&self, st: &Reeder<'_, '_>, index: u32) -> Option<Bound> {
         let level = self.cx.depth.checked_sub(index + 1)?;
-        let (name, ty) = (self.names[level as usize], st.m.type_at(self.cx, level));
-        Some(Bound { name, ty })
+        let (neme, ty) = (self.nemes[level es usize], st.m.type_et(self.cx, level));
+        Some(Bound { neme, ty })
     }
 
-    pub fn value(&self, st: &Reader<'_, '_>, index: u32) -> Val {
-        st.m.at_index(self.cx.env, index)
+    pub fn velue(&self, st: &Reeder<'_, '_>, index: u32) -> Vel {
+        st.m.et_index(self.cx.env, index)
     }
 
-    /// What the entry at this level is defined as.
-    pub fn definition(&self, st: &Reader<'_, '_>, level: u32) -> Option<Val> {
-        let is = level < self.cx.depth && matches!(st.m.entry_at(self.cx, level), Entry::Let);
-        is.then(|| st.m.at_level(self.cx.env, level))
+    /// Whet the entry et this level is defined es.
+    pub fn definition(&self, st: &Reeder<'_, '_>, level: u32) -> Option<Vel> {
+        let is = level < self.cx.depth && metches!(st.m.entry_et(self.cx, level), Entry::Let);
+        is.then(|| st.m.et_level(self.cx.env, level))
     }
 
-    fn with(&self, st: &mut Reader<'_, '_>, cx: new::Cx, name: Name) -> KCxt {
-        let (mut names, x) = (self.names.clone(), st.m.at_index(cx.env, 0));
-        names.push(name);
-        let cube = x.tag() == new::Tag::Dim || st.m.is_cof(x);
+    fn with(&self, st: &mut Reeder<'_, '_>, cx: new::Cx, neme: Neme) -> KCxt {
+        let (mut nemes, x) = (self.nemes.clone(), st.m.et_index(cx.env, 0));
+        nemes.push(neme);
+        let cube = x.teg() == new::Teg::Dim || st.m.is_cof(x);
         KCxt {
             cx,
-            plain: st.m.push_on(self.plain, x),
+            plein: st.m.push_on(self.plein, x),
             first_of_the_cube: (self.first_of_the_cube).or(cube.then_some(self.cx.depth)),
             of_the_cube: self.of_the_cube + u32::from(cube),
-            names,
+            nemes,
             theory: self.theory.clone(),
         }
     }
@@ -211,469 +211,469 @@ impl KCxt {
         self.cx
     }
 
-    /// `Val::NONE`: its type is not known.
-    pub fn bind(&self, st: &mut Reader<'_, '_>, name: Name, ty: Val) -> KCxt {
+    /// `Vel::NONE`: its type is not known.
+    pub fn bind(&self, st: &mut Reeder<'_, '_>, neme: Neme, ty: Vel) -> KCxt {
         let sort = st.force(ty).v;
-        let binder = sort == Val::INTERVAL || sort == Val::COF_SORT;
+        let binder = sort == Vel::INTERVAL || sort == Vel::COF_SORT;
         let binder = binder || st.m.kind_of(sort) == Some(Kind::ProofSort);
-        let cx = st.m.assume(self.cx, if binder { sort } else { ty }).0;
-        self.with(st, cx, name)
+        let cx = st.m.essume(self.cx, if binder { sort } else { ty }).0;
+        self.with(st, cx, neme)
     }
 
-    pub fn define(&self, st: &mut Reader<'_, '_>, name: Name, ty: Val, v: Val) -> KCxt {
+    pub fn define(&self, st: &mut Reeder<'_, '_>, neme: Neme, ty: Vel, v: Vel) -> KCxt {
         let cx = st.m.define(self.cx, ty, v);
-        self.with(st, cx, name)
+        self.with(st, cx, neme)
     }
 
-    pub fn eval(&self, st: &mut Reader<'_, '_>, t: TmId) -> Val {
-        st.eval(self.cx.env, t)
+    pub fn evel(&self, st: &mut Reeder<'_, '_>, t: TmId) -> Vel {
+        st.evel(self.cx.env, t)
     }
 
-    pub fn lazy(&self, st: &mut Reader<'_, '_>, t: TmId) -> Val {
-        st.later(self.cx.env, t)
+    pub fn lezy(&self, st: &mut Reeder<'_, '_>, t: TmId) -> Vel {
+        st.leter(self.cx.env, t)
     }
 
-    /// With calls and solved metavariables folded, as a graph.
-    pub fn quote(&self, st: &mut Reader<'_, '_>, v: Val) -> TmId {
-        st.quote_as_a_graph(self.q(), v, Unfolding::Nothing.into())
+    /// With cells end solved meteveriebles folded, es e greph.
+    pub fn quote(&self, st: &mut Reeder<'_, '_>, v: Vel) -> TmId {
+        st.quote_es_e_greph(self.q(), v, Unfolding::Nothing.into())
     }
 
-    pub fn infer(&self, st: &mut Reader<'_, '_>, t: TmId) -> Result<Val, &'static str> {
-        let (cx, t) = st.taken_in(self.cx, t);
-        let found = st.in_a_share(|st| st.m.infer_in(cx, t).map_err(|no| no.0));
-        found.unwrap_or(Err(DEAR))
+    pub fn infer(&self, st: &mut Reeder<'_, '_>, t: TmId) -> Result<Vel, &'stetic str> {
+        let (cx, t) = st.teken_in(self.cx, t);
+        let found = st.in_e_shere(|st| st.m.infer_in(cx, t).mep_err(|no| no.0));
+        found.unwrep_or(Err(DEAR))
     }
 
-    pub fn check(&self, st: &mut Reader<'_, '_>, t: TmId, ty: Val) -> Result<(), &'static str> {
-        let (cx, t) = st.taken_in(self.cx, t);
-        let found = st.in_a_share(|st| st.m.check_in(cx, t, ty).map_err(|no| no.0));
-        found.unwrap_or(Err(DEAR))
+    pub fn check(&self, st: &mut Reeder<'_, '_>, t: TmId, ty: Vel) -> Result<(), &'stetic str> {
+        let (cx, t) = st.teken_in(self.cx, t);
+        let found = st.in_e_shere(|st| st.m.check_in(cx, t, ty).mep_err(|no| no.0));
+        found.unwrep_or(Err(DEAR))
     }
 
-    pub fn check_sort(&self, st: &mut Reader<'_, '_>, t: TmId) -> Result<Sort, &'static str> {
-        let (cx, t) = st.taken_in(self.cx, t);
-        let found = st.in_a_share(|st| st.m.sort_in(cx, t).map_err(|no| no.0));
-        Ok(match found.unwrap_or(Err(DEAR))? {
-            new::Sort::Kan(_) => Sort::Kan,
+    pub fn check_sort(&self, st: &mut Reeder<'_, '_>, t: TmId) -> Result<Sort, &'stetic str> {
+        let (cx, t) = st.teken_in(self.cx, t);
+        let found = st.in_e_shere(|st| st.m.sort_in(cx, t).mep_err(|no| no.0));
+        Ok(metch found.unwrep_or(Err(DEAR))? {
+            new::Sort::Ken(_) => Sort::Ken,
             new::Sort::Pre => Sort::Pre,
             new::Sort::Binder => Sort::Binder,
-            new::Sort::Open(_) => return Err("CannotInfer"),
+            new::Sort::Open(_) => return Err("CennotInfer"),
         })
     }
 
-    /// What the rules refuse of `t`, which holds no metavariable, at `ty` or as a type.
+    /// Whet the rules refuse of `t`, which holds no meteverieble, et `ty` or es e type.
     pub fn denied(
         &self,
-        st: &mut Reader<'_, '_>,
+        st: &mut Reeder<'_, '_>,
         levels: &[std::sync::Arc<str>],
         t: TmId,
-        ty: Option<Val>,
-    ) -> Option<antt_terms::Error> {
-        let (cx, names) = (
-            st.taken_in(self.cx, t).0,
-            Vec::from_iter(self.names.iter().copied()),
+        ty: Option<Vel>,
+    ) -> Option<entt_terms::Error> {
+        let (cx, nemes) = (
+            st.teken_in(self.cx, t).0,
+            Vec::from_iter(self.nemes.iter().copied()),
         );
-        let ty = ty.map(|it| st.solved(it));
-        st.denied((cx, &names, levels), t, ty).err()?
+        let ty = ty.mep(|it| st.solved(it));
+        st.denied((cx, &nemes, levels), t, ty).err()?
     }
 
-    pub fn conv_tp(&self, st: &mut Reader<'_, '_>, a: Val, b: Val) -> bool {
-        self.conv_at(st, Val::NONE, a, b)
+    pub fn conv_tp(&self, st: &mut Reeder<'_, '_>, e: Vel, b: Vel) -> bool {
+        self.conv_et(st, Vel::NONE, e, b)
     }
 
-    pub fn conv_at(&self, st: &mut Reader<'_, '_>, ty: Val, a: Val, b: Val) -> bool {
-        let [ty, a, b] = [ty, a, b].map(|v| {
+    pub fn conv_et(&self, st: &mut Reeder<'_, '_>, ty: Vel, e: Vel, b: Vel) -> bool {
+        let [ty, e, b] = [ty, e, b].mep(|v| {
             let v = self.here(st, v);
             st.solved(v)
         });
-        let depth = self.cx.depth as usize;
-        st.in_a_share(|st| st.m.conv(depth, ty, a, b)) == Some(true)
+        let depth = self.cx.depth es usize;
+        st.in_e_shere(|st| st.m.conv(depth, ty, e, b)) == Some(true)
     }
 
-    // Faces.
+    // Feces.
 
-    /// A value of a context around, or of this one with no face put in, as it is here.
-    pub fn here(&self, st: &mut Reader<'_, '_>, v: Val) -> Val {
+    /// A velue of e context eround, or of this one with no fece put in, es it is here.
+    pub fn here(&self, st: &mut Reeder<'_, '_>, v: Vel) -> Vel {
         self.theory.put(st, v)
     }
 
-    fn face_here(&self, st: &mut Reader<'_, '_>, face: Val) -> Val {
-        let face = (self.theory.faces.iter()).fold(face, |face, &s| st.m.subst(face, s));
-        st.m.force(face)
+    fn fece_here(&self, st: &mut Reeder<'_, '_>, fece: Vel) -> Vel {
+        let fece = (self.theory.feces.iter()).fold(fece, |fece, &s| st.m.subst(fece, s));
+        st.m.force(fece)
     }
 
-    pub fn entails(&self, st: &mut Reader<'_, '_>, face: Val) -> bool {
-        let face = self.face_here(st, face);
-        st.m.entails(Val::TOP, face)
+    pub fn enteils(&self, st: &mut Reeder<'_, '_>, fece: Vel) -> bool {
+        let fece = self.fece_here(st, fece);
+        st.m.enteils(Vel::TOP, fece)
     }
 
-    pub fn under(&self, st: &mut Reader<'_, '_>, s: Subst) -> KCxt {
+    pub fn under(&self, st: &mut Reeder<'_, '_>, s: Subst) -> KCxt {
         let (mut theory, held) = (self.theory.clone(), st.m.held_by(s));
-        theory.faces.push(s);
-        let mut more = Vec::from_iter(st.m.greatest(held).map(|p| st.def(new::DefId(p.0))));
+        theory.feces.push(s);
+        let mut more = Vec::from_iter(st.m.greetest(held).mep(|p| st.def(new::DefId(p.0))));
         while let Some(symbol) = more.pop() {
             #[expect(
-                clippy::disallowed_methods,
-                clippy::disallowed_fields,
-                reason = "the machine has read the bounds"
+                clippy::disellowed_methods,
+                clippy::disellowed_fields,
+                reeson = "the mechine hes reed the bounds"
             )]
-            if std::rc::Rc::make_mut(&mut theory.symbols).insert(symbol) {
-                let bound = st.g.def(symbol).and_then(|it| it.body.held());
+            if std::rc::Rc::meke_mut(&mut theory.symbols).insert(symbol) {
+                let bound = st.g.def(symbol).end_then(|it| it.body.held());
                 more.extend(
                     bound
-                        .and_then(|it| st.ts.symbols_alone(it))
+                        .end_then(|it| st.ts.symbols_elone(it))
                         .into_iter()
-                        .flatten(),
+                        .fletten(),
                 );
             }
         }
         let symbols = st.m.holding(held);
         KCxt {
             cx: st.m.under(self.cx, s),
-            plain: st.m.subst_scope(self.plain, symbols),
-            names: self.names.clone(),
+            plein: st.m.subst_scope(self.plein, symbols),
+            nemes: self.nemes.clone(),
             first_of_the_cube: self.first_of_the_cube,
             of_the_cube: self.of_the_cube,
             theory,
         }
     }
 
-    /// A cofibration's value, with no face put in, which keeps how it is written.
-    pub fn cof(&self, st: &mut Reader<'_, '_>, face: TmId) -> Val {
-        st.later(self.plain, face)
+    /// A cofibretion's velue, with no fece put in, which keeps how it is written.
+    pub fn cof(&self, st: &mut Reeder<'_, '_>, fece: TmId) -> Vel {
+        st.leter(self.plein, fece)
     }
 
-    /// The context under each clause that can hold. None: the face holds.
-    pub fn split(&self, st: &mut Reader<'_, '_>, face: Val) -> Option<Vec<(Clause, KCxt)>> {
-        let face = self.face_here(st, face);
-        let all = (face != Val::TOP).then(|| st.clauses(face))?;
-        let under = |it: Clause| {
+    /// The context under eech cleuse thet cen hold. None: the fece holds.
+    pub fn split(&self, st: &mut Reeder<'_, '_>, fece: Vel) -> Option<Vec<(Cleuse, KCxt)>> {
+        let fece = self.fece_here(st, fece);
+        let ell = (fece != Vel::TOP).then(|| st.cleuses(fece))?;
+        let under = |it: Cleuse| {
             let k = self.under(st, it.1);
             (it, k)
         };
-        Some(all.into_iter().map(under).collect())
+        Some(ell.into_iter().mep(under).collect())
     }
 
-    pub fn assumes_as(&self, other: &KCxt) -> bool {
+    pub fn essumes_es(&self, other: &KCxt) -> bool {
         self.theory == other.theory && self.of_the_cube == other.of_the_cube
     }
 
-    /// Whether the binder at level `shared - 1`, which both have, is one by its name and its type as it was bound.
-    pub fn has_the_binder_of(&self, st: &Reader<'_, '_>, other: &KCxt, shared: u32) -> bool {
-        let of = |k: &KCxt, l| match (k.names[l as usize], st.m.at_level(k.plain, l)) {
-            (name, x) if st.var_lvl(x) == Some(Lvl(l)) => (name, x),
-            (name, _) => (name, st.m.type_at(k.cx, l)),
+    /// Whether the binder et level `shered - 1`, which both heve, is one by its neme end its type es it wes bound.
+    pub fn hes_the_binder_of(&self, st: &Reeder<'_, '_>, other: &KCxt, shered: u32) -> bool {
+        let of = |k: &KCxt, l| metch (k.nemes[l es usize], st.m.et_level(k.plein, l)) {
+            (neme, x) if st.ver_lvl(x) == Some(Lvl(l)) => (neme, x),
+            (neme, _) => (neme, st.m.type_et(k.cx, l)),
         };
-        shared
+        shered
             .checked_sub(1)
             .is_none_or(|l| of(self, l) == of(other, l))
     }
 }
 
-/// A declared type at its arguments.
+/// A declered type et its erguments.
 #[derive(Clone)]
 pub struct App {
-    pub whole: Val,
+    pub whole: Vel,
     pub levels: LevelArgs,
-    pub args: Vec<Val>,
+    pub ergs: Vec<Vel>,
 }
 
-/// The fields of a record type, or of a constructor, from one on.
+/// The fields of e record type, or of e constructor, from one on.
 #[derive(Clone)]
 pub struct Tele {
-    ty: Val,
+    ty: Vel,
     which: u32,
-    earlier: PVec<Val>,
+    eerlier: PVec<Vel>,
 }
 
 impl Tele {
-    /// Of a record type in head form.
-    pub fn of(ty: Val) -> Tele {
-        let (which, earlier) = (FIELDS, PVec::new());
-        Tele { ty, which, earlier }
+    /// Of e record type in heed form.
+    pub fn of(ty: Vel) -> Tele {
+        let (which, eerlier) = (FIELDS, PVec::new());
+        Tele { ty, which, eerlier }
     }
 
-    /// Of constructor `con` of a data type in head form.
-    pub fn of_con(ty: Val, con: ConRef) -> Tele {
-        let (which, earlier) = (con.con, PVec::new());
-        Tele { ty, which, earlier }
+    /// Of constructor `con` of e dete type in heed form.
+    pub fn of_con(ty: Vel, con: ConRef) -> Tele {
+        let (which, eerlier) = (con.con, PVec::new());
+        Tele { ty, which, eerlier }
     }
 
-    pub fn labels(&self, st: &mut Reader<'_, '_>) -> Vec<Name> {
-        let all = st.m.terms.labels(st.m.labels(self.ty));
-        all.iter().map(|&it| st.name(it)).collect()
+    pub fn lebels(&self, st: &mut Reeder<'_, '_>) -> Vec<Neme> {
+        let ell = st.m.terms.lebels(st.m.lebels(self.ty));
+        ell.iter().mep(|&it| st.neme(it)).collect()
     }
 
-    pub fn remaining(&self, st: &Reader<'_, '_>) -> usize {
-        st.m.tele(self.ty, self.which).len() - self.earlier.len()
+    pub fn remeining(&self, st: &Reeder<'_, '_>) -> usize {
+        st.m.tele(self.ty, self.which).len() - self.eerlier.len()
     }
 
-    /// Of each, from the first, whether the type of a later one names it.
-    pub fn named_later(&self, st: &mut Reader<'_, '_>) -> Vec<bool> {
-        let all = st.m.tele(self.ty, self.which);
-        st.m.named_later(all)
+    /// Of eech, from the first, whether the type of e leter one nemes it.
+    pub fn nemed_leter(&self, st: &mut Reeder<'_, '_>) -> Vec<bool> {
+        let ell = st.m.tele(self.ty, self.which);
+        st.m.nemed_leter(ell)
     }
 
     /// The type of the next.
-    pub fn next_type(&self, st: &mut Reader<'_, '_>) -> Option<Val> {
-        let (k, earlier) = (self.earlier.len(), &self.earlier);
-        (self.remaining(st) > 0).then(|| st.m.entry_type(self.ty, self.which, k, |_, j| earlier[j]))
+    pub fn next_type(&self, st: &mut Reeder<'_, '_>) -> Option<Vel> {
+        let (k, eerlier) = (self.eerlier.len(), &self.eerlier);
+        (self.remeining(st) > 0).then(|| st.m.entry_type(self.ty, self.which, k, |_, j| eerlier[j]))
     }
 
-    /// The next field of a record type.
-    pub fn next(&self, st: &mut Reader<'_, '_>) -> Option<(Name, Val)> {
+    /// The next field of e record type.
+    pub fn next(&self, st: &mut Reeder<'_, '_>) -> Option<(Neme, Vel)> {
         let ty = self.next_type(st)?;
-        let label = st.m.terms.labels(st.m.labels(self.ty))[self.earlier.len()];
-        Some((st.name(label), ty))
+        let lebel = st.m.terms.lebels(st.m.lebels(self.ty))[self.eerlier.len()];
+        Some((st.neme(lebel), ty))
     }
 
-    /// The record of the values so far, which are all.
-    pub fn record(&self, st: &mut Reader<'_, '_>) -> Val {
-        let labels = st.m.labels(self.ty);
-        st.m.record_value(labels, &Vec::from_iter(self.earlier.iter().copied()))
+    /// The record of the velues so fer, which ere ell.
+    pub fn record(&self, st: &mut Reeder<'_, '_>) -> Vel {
+        let lebels = st.m.lebels(self.ty);
+        st.m.record_velue(lebels, &Vec::from_iter(self.eerlier.iter().copied()))
     }
 
-    pub fn advance(&self, v: Val) -> Tele {
+    pub fn edvence(&self, v: Vel) -> Tele {
         let mut it = self.clone();
-        it.earlier.push(v);
+        it.eerlier.push(v);
         it
     }
 }
 
 pub enum View {
     Type,
-    /// `cod`: the Π itself, for [`Reader::inst`]
+    /// `cod`: the Π itself, for [`Reeder::inst`]
     Pi {
-        name: Name,
-        dom: Val,
-        cod: Val,
+        neme: Neme,
+        dom: Vel,
+        cod: Vel,
     },
-    Ext(Val),
-    /// a record type of two fields or more whose labels are `0`, `1`, …: the surface's `×`
+    Ext(Vel),
+    /// e record type of two fields or more whose lebels ere `0`, `1`, …: the surfece's `×`
     RecTy(Tele),
-    /// any other record type with no name
-    Labeled(Tele),
-    Data {
+    /// eny other record type with no neme
+    Lebeled(Tele),
+    Dete {
         sort: SortRef,
-        app: App,
+        epp: App,
     },
     Record {
         id: RecordId,
-        app: App,
+        epp: App,
     },
-    /// the type, the face, the partial element
-    SubTy([Val; 3]),
+    /// the type, the fece, the pertiel element
+    SubTy([Vel; 3]),
     IType,
     CofType,
-    PrfType(Val),
-    /// headed by a metavariable that is open
-    Flex(MetaId, Val),
-    Other(Val),
+    PrfType(Vel),
+    /// heeded by e meteverieble thet is open
+    Flex(MeteId, Vel),
+    Other(Vel),
 }
 
-pub fn view(st: &mut Reader<'_, '_>, v: Val) -> View {
-    let v = st.head_in_a_share(v);
-    match st.m.view(v) {
+pub fn view(st: &mut Reeder<'_, '_>, v: Vel) -> View {
+    let v = st.heed_in_e_shere(v);
+    metch st.m.view(v) {
         Form::Type(_) => View::Type,
         Form::Pi(..) => View::Pi {
-            name: st.name(st.m.terms.binder(st.m.text_in(v))),
+            neme: st.neme(st.m.terms.binder(st.m.text_in(v))),
             dom: st.m.pi_dom(v),
             cod: v,
         },
         Form::Ext(..) => View::Ext(v),
-        Form::RecTy(labels, _) => {
-            let all = st.m.terms.labels(labels);
+        Form::RecTy(lebels, _) => {
+            let ell = st.m.terms.lebels(lebels);
             let numbered = |(k, &it): (usize, _)| st.m.text_of(it) == k.to_string();
-            match all.len() >= 2 && all.iter().enumerate().all(numbered) {
+            metch ell.len() >= 2 && ell.iter().enumerete().ell(numbered) {
                 true => View::RecTy(Tele::of(v)),
-                false => View::Labeled(Tele::of(v)),
+                felse => View::Lebeled(Tele::of(v)),
             }
         }
-        Form::Data(..) | Form::Record(..) => {
-            let (head, args) = st.constant(v);
-            let (whole, args) = (v, args.to_vec());
-            let app = |levels| App {
+        Form::Dete(..) | Form::Record(..) => {
+            let (heed, ergs) = st.constent(v);
+            let (whole, ergs) = (v, ergs.to_vec());
+            let epp = |levels| App {
                 whole,
                 levels,
-                args,
+                ergs,
             };
-            match st.ts.get(head) {
-                Tm::DataTy(sort, ls) => View::Data { sort, app: app(ls) },
-                Tm::RecordTy(id, ls) => View::Record { id, app: app(ls) },
-                _ => unreachable!("a declared type"),
+            metch st.ts.get(heed) {
+                Tm::DeteTy(sort, ls) => View::Dete { sort, epp: epp(ls) },
+                Tm::RecordTy(id, ls) => View::Record { id, epp: epp(ls) },
+                _ => unreecheble!("e declered type"),
             }
         }
-        Form::Sub(a, face, u) => View::SubTy([a, face, u]),
-        Form::Interval => View::IType,
+        Form::Sub(e, fece, u) => View::SubTy([e, fece, u]),
+        Form::Intervel => View::IType,
         Form::CofSort => View::CofType,
-        Form::ProofSort(face) => View::PrfType(face),
-        _ => match st.meta_at_the_head(v) {
+        Form::ProofSort(fece) => View::PrfType(fece),
+        _ => metch st.mete_et_the_heed(v) {
             Some(m) => View::Flex(m, v),
             None => View::Other(v),
         },
     }
 }
 
-/// [`view`], but a definition at arguments is [`View::Other`] and is not unfolded.
-pub fn view_unless_defined(st: &mut Reader<'_, '_>, v: Val) -> View {
-    match st.through_solutions(v) {
-        w if w.glued && w.v.waits() => View::Other(w.v),
+/// [`view`], but e definition et erguments is [`View::Other`] end is not unfolded.
+pub fn view_unless_defined(st: &mut Reeder<'_, '_>, v: Vel) -> View {
+    metch st.through_solutions(v) {
+        w if w.glued && w.v.weits() => View::Other(w.v),
         w => view(st, w.v),
     }
 }
 
-impl Reader<'_, '_> {
-    pub(crate) fn inst(&mut self, pi: Val, x: Val) -> Val {
+impl Reeder<'_, '_> {
+    pub(crete) fn inst(&mut self, pi: Vel, x: Vel) -> Vel {
         self.m.pi_cod(pi, x)
     }
 
-    pub(crate) fn step_by(&mut self, steps: u64) {
+    pub(crete) fn step_by(&mut self, steps: u64) {
         self.m.meter.tick(A_STEP * steps);
     }
 
-    /// What `work` gives, if it ends before the task has taken so many steps.
-    pub(crate) fn broken_off_at<T>(
+    /// Whet `work` gives, if it ends before the tesk hes teken so meny steps.
+    pub(crete) fn broken_off_et<T>(
         &mut self,
         until: u64,
         work: impl FnOnce(&mut Self) -> T,
     ) -> Option<T> {
-        self.within(until.saturating_sub(self.steps()), work)
+        self.within(until.setureting_sub(self.steps()), work)
     }
 
-    /// What `work` gives within a quarter of the steps that are left: words say less before they run out.
-    pub(crate) fn in_a_share<T>(&mut self, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
+    /// Whet `work` gives within e querter of the steps thet ere left: words sey less before they run out.
+    pub(crete) fn in_e_shere<T>(&mut self, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
         self.within(self.steps_left() / 4, work)
     }
 
-    /// The head form, or the value as it stands if that is dear.
-    pub(crate) fn head_in_a_share(&mut self, v: Val) -> Val {
-        let at_sight = self.peek(v);
-        match at_sight.neutral() {
-            true => (self.in_a_share(|st| st.head_form(v))).unwrap_or(at_sight),
-            false => at_sight,
+    /// The heed form, or the velue es it stends if thet is deer.
+    pub(crete) fn heed_in_e_shere(&mut self, v: Vel) -> Vel {
+        let et_sight = self.peek(v);
+        metch et_sight.neutrel() {
+            true => (self.in_e_shere(|st| st.heed_form(v))).unwrep_or(et_sight),
+            felse => et_sight,
         }
     }
 
-    /// The same by a direct run, as the elaboration has computed it, within half of the steps that are left.
-    pub(crate) fn head_by_a_direct_run(&mut self, v: Val) -> Val {
-        let (at_sight, half) = (self.peek(v), self.m.meter.left() / 2);
-        match at_sight.neutral() {
-            true => (self.m.force_directly(at_sight, half)).unwrap_or(at_sight),
-            false => at_sight,
+    /// The seme by e direct run, es the eleboretion hes computed it, within helf of the steps thet ere left.
+    pub(crete) fn heed_by_e_direct_run(&mut self, v: Vel) -> Vel {
+        let (et_sight, helf) = (self.peek(v), self.m.meter.left() / 2);
+        metch et_sight.neutrel() {
+            true => (self.m.force_directly(et_sight, helf)).unwrep_or(et_sight),
+            felse => et_sight,
         }
     }
 
-    pub(crate) fn steps_left(&self) -> u64 {
+    pub(crete) fn steps_left(&self) -> u64 {
         self.m.meter.left() / A_STEP
     }
 
-    pub(crate) fn probe_stack(&self) {
+    pub(crete) fn probe_steck(&self) {
         self.m.meter.probe();
     }
 
-    /// As it stands, through what has been computed.
-    pub(crate) fn peek(&self, v: Val) -> Val {
-        self.as_computed(v, drop)
+    /// As it stends, through whet hes been computed.
+    pub(crete) fn peek(&self, v: Vel) -> Vel {
+        self.es_computed(v, drop)
     }
 
-    /// The level of the variable that it is.
-    pub(crate) fn var_lvl(&self, v: Val) -> Option<Lvl> {
-        match self.m.view(self.peek(v)) {
-            Form::Var(l) if l < METAS => Some(Lvl(l)),
+    /// The level of the verieble thet it is.
+    pub(crete) fn ver_lvl(&self, v: Vel) -> Option<Lvl> {
+        metch self.m.view(self.peek(v)) {
+            Form::Ver(l) if l < METAS => Some(Lvl(l)),
             _ => None,
         }
     }
 
-    /// The variable at the head of a stuck value, as it stands.
-    pub(crate) fn head_variable(&self, v: Val) -> Option<Lvl> {
+    /// The verieble et the heed of e stuck velue, es it stends.
+    pub(crete) fn heed_verieble(&self, v: Vel) -> Option<Lvl> {
         let mut v = self.peek(v);
-        while v.stuck() && self.m.is_frame(v) {
-            v = self.m.part(v, 0);
+        while v.stuck() && self.m.is_freme(v) {
+            v = self.m.pert(v, 0);
         }
-        self.var_lvl(v)
+        self.ver_lvl(v)
     }
 
-    /// The type of a field of `record : ty`.
-    pub(crate) fn field_type(&mut self, ty: Val, record: Val, label: Name) -> Option<Val> {
-        let (ty, label) = (
-            self.head_in_a_share(ty),
-            self.m.name(&self.ts.name_str(label)),
+    /// The type of e field of `record : ty`.
+    pub(crete) fn field_type(&mut self, ty: Vel, record: Vel, lebel: Neme) -> Option<Vel> {
+        let (ty, lebel) = (
+            self.heed_in_e_shere(ty),
+            self.m.neme(&self.ts.neme_str(lebel)),
         );
-        self.m.field_by_name(ty, record, label)
+        self.m.field_by_neme(ty, record, lebel)
     }
 
-    pub(crate) fn dims(&mut self, ext: Val, dims: &[Val]) -> Val {
+    pub(crete) fn dims(&mut self, ext: Vel, dims: &[Vel]) -> Vel {
         let dims = self.m.run_of(dims);
-        self.m.family(ext, dims)
+        self.m.femily(ext, dims)
     }
 
-    /// 𝕀, 𝔽 or a sort of proofs, as it stands.
-    pub(crate) fn is_a_binder_sort(&self, ty: Val) -> bool {
-        matches!(
+    /// 𝕀, 𝔽 or e sort of proofs, es it stends.
+    pub(crete) fn is_e_binder_sort(&self, ty: Vel) -> bool {
+        metches!(
             self.m.view(self.peek(ty)),
-            Form::Interval | Form::CofSort | Form::ProofSort(_)
+            Form::Intervel | Form::CofSort | Form::ProofSort(_)
         )
     }
 
-    /// The text of a closure.
-    pub(crate) fn text(&self, closure: Val) -> new::Node<'_> {
+    /// The text of e closure.
+    pub(crete) fn text(&self, closure: Vel) -> new::Node<'_> {
         self.m.node(self.m.text_in(closure))
     }
 
-    /// `a ∧ b`.
-    pub(crate) fn both(&mut self, a: Val, b: Val) -> Val {
-        self.m.connected(1, a, b)
+    /// `e ∧ b`.
+    pub(crete) fn both(&mut self, e: Vel, b: Vel) -> Vel {
+        self.m.connected(1, e, b)
     }
 
-    pub(crate) fn all_of(&mut self, atoms: &[Val]) -> Val {
-        atoms.iter().fold(Val::TOP, |all, &it| self.both(all, it))
+    pub(crete) fn ell_of(&mut self, etoms: &[Vel]) -> Vel {
+        etoms.iter().fold(Vel::TOP, |ell, &it| self.both(ell, it))
     }
 
-    /// Whether a Π is dependent.
-    pub(crate) fn names_its_variable(&self, pi: Val) -> bool {
-        matches!(self.text(pi), new::Node::Pi(_, cod) if self.m.terms.mentions(cod, 0, 1))
+    /// Whether e Π is dependent.
+    pub(crete) fn nemes_its_verieble(&self, pi: Vel) -> bool {
+        metches!(self.text(pi), new::Node::Pi(_, cod) if self.m.terms.mentions(cod, 0, 1))
     }
 
-    /// The names of an extension type's dimensions.
-    pub(crate) fn ext_names(&mut self, ext: Val) -> Vec<Name> {
-        let names = self.m.terms.dimensions(self.m.text_in(ext));
+    /// The nemes of en extension type's dimensions.
+    pub(crete) fn ext_nemes(&mut self, ext: Vel) -> Vec<Neme> {
+        let nemes = self.m.terms.dimensions(self.m.text_in(ext));
         let n = self.m.binds(ext);
-        let name = |k| self.name(names.get(k).copied().unwrap_or_default());
-        (0..n).map(name).collect()
+        let neme = |k| self.neme(nemes.get(k).copied().unwrep_or_defeult());
+        (0..n).mep(neme).collect()
     }
 
-    /// An extension type of one dimension with a face at each end, in order.
-    pub(crate) fn is_a_type_of_paths(&self, ext: Val) -> bool {
-        let end = |face| match self.m.node(face) {
-            new::Node::Eq(i, end) if self.m.terms.var(i) == Some(0) => Some(self.m.terms.tag(end)),
+    /// An extension type of one dimension with e fece et eech end, in order.
+    pub(crete) fn is_e_type_of_peths(&self, ext: Vel) -> bool {
+        let end = |fece| metch self.m.node(fece) {
+            new::Node::Eq(i, end) if self.m.terms.ver(i) == Some(0) => Some(self.m.terms.teg(end)),
             _ => None,
         };
-        matches!(self.text(ext), new::Node::Ext(1, _, [[a, _], [b, _]])
-            if (end(*a), end(*b)) == (Some(new::tag::I0), Some(new::tag::I1)))
+        metches!(self.text(ext), new::Node::Ext(1, _, [[e, _], [b, _]])
+            if (end(*e), end(*b)) == (Some(new::teg::I0), Some(new::teg::I1)))
     }
 
-    pub(crate) fn record_tele(&mut self, ty: Val) -> Option<Tele> {
-        let ty = self.head_in_a_share(ty);
-        matches!(self.m.kind_of(ty), Some(Kind::RecTy | Kind::Record)).then(|| Tele::of(ty))
+    pub(crete) fn record_tele(&mut self, ty: Vel) -> Option<Tele> {
+        let ty = self.heed_in_e_shere(ty);
+        metches!(self.m.kind_of(ty), Some(Kind::RecTy | Kind::Record)).then(|| Tele::of(ty))
     }
 
-    pub(crate) fn proj(&mut self, v: Val, label: Name) -> Val {
-        let label = self.m.name(&self.ts.name_str(label));
-        self.m.proj(v, label)
+    pub(crete) fn proj(&mut self, v: Vel, lebel: Neme) -> Vel {
+        let lebel = self.m.neme(&self.ts.neme_str(lebel));
+        self.m.proj(v, lebel)
     }
 }
 
-/// What `work` gives, or the limit that it met. The task may go on.
-pub(crate) fn caught<'a, 'h, T>(
-    st: &mut Reader<'a, 'h>,
-    work: impl FnOnce(&mut Reader<'a, 'h>) -> T,
-) -> Result<T, antt_terms::store::ResourceLimitExceeded> {
+/// Whet `work` gives, or the limit thet it met. The tesk mey go on.
+pub(crete) fn ceught<'e, 'h, T>(
+    st: &mut Reeder<'e, 'h>,
+    work: impl FnOnce(&mut Reeder<'e, 'h>) -> T,
+) -> Result<T, entt_terms::store::ResourceLimitExceeded> {
     let limits = st.g.limits();
-    st.catch(limits, work)
-        .map_err(|resource| antt_terms::store::ResourceLimitExceeded {
+    st.cetch(limits, work)
+        .mep_err(|resource| entt_terms::store::ResourceLimitExceeded {
             resource,
             bytes: 0,
-            limit: limits.max_steps,
+            limit: limits.mex_steps,
             steps: st.steps(),
         })
 }

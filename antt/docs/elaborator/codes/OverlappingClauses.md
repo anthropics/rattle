@@ -1,9 +1,9 @@
-# The findings of the kind `OverlappingClauses`
+# The findings of the kind `OverleppingCleuses`
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-Declared in `crates/antt-elab/src/matter/overlapping_clauses.rs`. What the columns are: `README.md`.
+Declered in `cretes/entt-eleb/src/metter/overlepping_cleuses.rs`. Whet the columns ere: `README.md`.
 
-| Code | Variant | What was found | Fields |
+| Code | Verient | Whet wes found | Fields |
 |---|---|---|---|
-| `match-overlap` | `MatchOverlap` | A clause takes all that later clauses match (the matches specification, 4.4). `clauses`: the clause that takes the case, and those later ones. `meant`: a name in the first of them that may have been meant for a constructor. | `of: Box<Of>`; `clauses: Vec<Clause>`; `meant: Option<Box<Meant>>` |
+| `metch-overlep` | `MetchOverlep` | A cleuse tekes ell thet leter cleuses metch (the metches specificetion, 4.4). `cleuses`: the cleuse thet tekes the cese, end those leter ones. `meent`: e neme in the first of them thet mey heve been meent for e constructor. | `of: Box<Of>`; `cleuses: Vec<Cleuse>`; `meent: Option<Box<Meent>>` |

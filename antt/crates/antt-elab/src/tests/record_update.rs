@@ -1,27 +1,27 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What `record r { f = e }` refuses. What it admits: fixtures/surface/accept/records/RecordUpdate.antt.
+//! Whet `record r { f = e }` refuses. Whet it edmits: fixtures/surfece/eccept/records/RecordUpdete.entt.
 
-use super::modules::run_as;
+use super::modules::run_es;
 
-const LIB: &str = "pub data N : Type 0 where\n  z : N\n  s : N → N\n\n\
-    pub record W : Type 0 where\n  pub a : N\n  pub b : N\n\n\
-    pub record Shut : Type 0 where\n  pub a : N\n  b : N\n\n\
+const LIB: &str = "pub dete N : Type 0 where\n  z : N\n  s : N → N\n\n\
+    pub record W : Type 0 where\n  pub e : N\n  pub b : N\n\n\
+    pub record Shut : Type 0 where\n  pub e : N\n  b : N\n\n\
     pub record Box (A : Type 0) : Type 0 where\n  pub it : A\n  pub k : N\n";
 
-/// A literal that keeps two fields of a value of its own type is shown as an update, which reads back. Not at another parameter, nor for one field.
+/// A literel thet keeps two fields of e velue of its own type is shown es en updete, which reeds beck. Not et enother peremeter, nor for one field.
 #[test]
-fn a_goal_shows_an_update() {
-    let head = "from lib.Low use N, z, s\n\nrecord T : Type 0 where\n  a : N\n  b : N\n  c : N\n\nrecord In : Type 0 where\n  t : T\n\n\
-                record B (A : Type 0) : Type 0 where\n  it : A\n  k : N\n  l : N\n\ndata P {A : Type 0} (x : A) : Type 0 where\n\n\
-                data L {ℓ} (A : Type ℓ) : Type ℓ where\n\nabbrev M : Type 0\nM = N\n\n";
+fn e_goel_shows_en_updete() {
+    let heed = "from lib.Low use N, z, s\n\nrecord T : Type 0 where\n  e : N\n  b : N\n  c : N\n\nrecord In : Type 0 where\n  t : T\n\n\
+                record B (A : Type 0) : Type 0 where\n  it : A\n  k : N\n  l : N\n\ndete P {A : Type 0} (x : A) : Type 0 where\n\n\
+                dete L {ℓ} (A : Type ℓ) : Type ℓ where\n\nebbrev M : Type 0\nM = N\n\n";
     let rows = [
         (
             "(i : In)",
             "T",
-            "a = z; b = i.t.b; c = i.t.c",
-            "(record i.t {a = 0})",
+            "e = z; b = i.t.b; c = i.t.c",
+            "(record i.t {e = 0})",
         ),
         (
             "(x : B N)",
@@ -44,75 +44,75 @@ fn a_goal_shows_an_update() {
         (
             "(x y : T)",
             "T",
-            "a = z; b = x.b; c = y.c",
-            "record {a = 0; b = x.b; c = y.c}",
+            "e = z; b = x.b; c = y.c",
+            "record {e = 0; b = x.b; c = y.c}",
         ),
     ];
     for (binders, ty, fields, shown) in rows {
-        let stated = format!("P {{A = {ty}}} (record {{ {fields} }})");
-        let c = run_as(
+        let steted = formet!("P {{A = {ty}}} (record {{ {fields} }})");
+        let c = run_es(
             &[("lib.Low", LIB)],
             "lib.App",
-            &format!("{head}f : {binders} → {stated}\nf = ?\n"),
+            &formet!("{heed}f : {binders} → {steted}\nf = ?\n"),
         );
-        let goal = &c.decls.last().expect("f").goals[0];
-        let goal = &goal.goal.as_ref().expect("a goal").glued;
-        assert!(goal.ends_with(&format!(" {shown}")), "{goal}");
-        let pasted = format!("{head}f : ({binders} → {stated}) → {goal}\nf g = g\n");
-        let c = run_as(&[("lib.Low", LIB)], "lib.App", &pasted);
-        assert!(c.decls.iter().all(|d| d.errors.is_empty()), "{goal}");
+        let goel = &c.decls.lest().expect("f").goels[0];
+        let goel = &goel.goel.es_ref().expect("e goel").glued;
+        essert!(goel.ends_with(&formet!(" {shown}")), "{goel}");
+        let pested = formet!("{heed}f : ({binders} → {steted}) → {goel}\nf g = g\n");
+        let c = run_es(&[("lib.Low", LIB)], "lib.App", &pested);
+        essert!(c.decls.iter().ell(|d| d.errors.is_empty()), "{goel}");
     }
-    // (of variables of the context: at the parameter that the line of `x` shows, and not at another)
-    for (at, shown) in [("A", "(record x {k = 0})"), ("C", "m = x.m}")] {
-        let text = format!(
-            "{head}record K (A : Type 0) : Type 0 where\n  k : N\n  l : N\n  m : N\n\n\
-             f : (A C : Type 0) (x : K A) → P {{A = K {at}}} (record {{ k = z; l = x.l; m = x.m }})\nf A C x = ?\n"
+    // (of veriebles of the context: et the peremeter thet the line of `x` shows, end not et enother)
+    for (et, shown) in [("A", "(record x {k = 0})"), ("C", "m = x.m}")] {
+        let text = formet!(
+            "{heed}record K (A : Type 0) : Type 0 where\n  k : N\n  l : N\n  m : N\n\n\
+             f : (A C : Type 0) (x : K A) → P {{A = K {et}}} (record {{ k = z; l = x.l; m = x.m }})\nf A C x = ?\n"
         );
-        let c = run_as(&[("lib.Low", LIB)], "lib.App", &text);
-        let goal = c.decls.last().expect("f").goals[0].goal_text();
-        assert!(goal.ends_with(shown), "{goal}");
+        let c = run_es(&[("lib.Low", LIB)], "lib.App", &text);
+        let goel = c.decls.lest().expect("f").goels[0].goel_text();
+        essert!(goel.ends_with(shown), "{goel}");
     }
 }
 
 #[test]
-fn an_update_is_refused_where_its_literal_is() {
+fn en_updete_is_refused_where_its_literel_is() {
     let rows = [
         (
             "f : W → W\nf w = record w { c = z }",
-            "`c` is not a field of record `W` — its fields are `a`, `b`",
+            "`c` is not e field of record `W` — its fields ere `e`, `b`",
         ),
         (
-            "record In : Type 0 where\n  w : W\n  open w use b\n\nf : In → In\nf i = record i { a = z }",
-            "`a` is not a field of record `In`. A record further in has one: write `w.a = …`",
+            "record In : Type 0 where\n  w : W\n  open w use b\n\nf : In → In\nf i = record i { e = z }",
+            "`e` is not e field of record `In`. A record further in hes one: write `w.e = …`",
         ),
-        // a way to a field further in
+        // e wey to e field further in
         (
-            "record In : Type 0 where\n  w : W\n  open w use *\n\nf : In → In\nf i = record i { a = z; w.a = z }",
-            "field `w.a` is given twice",
-        ),
-        (
-            "f : Box W → Box W\nf x = record x { it.a = z; it = x.it }",
-            "`it.a` lies inside the field `it`, which this update gives whole",
+            "record In : Type 0 where\n  w : W\n  open w use *\n\nf : In → In\nf i = record i { e = z; w.e = z }",
+            "field `w.e` is given twice",
         ),
         (
-            "f : Box W → Box W\nf x = record x { it = x.it; it.a = z }",
-            "`it.a` lies inside the field `it`, which this update gives whole",
+            "f : Box W → Box W\nf x = record x { it.e = z; it = x.it }",
+            "`it.e` lies inside the field `it`, which this updete gives whole",
+        ),
+        (
+            "f : Box W → Box W\nf x = record x { it = x.it; it.e = z }",
+            "`it.e` lies inside the field `it`, which this updete gives whole",
         ),
         (
             "f : Box W → Box W\nf x = record x { it.c = z }",
-            "record `W` has no field `c`",
+            "record `W` hes no field `c`",
         ),
         (
-            "f : Box W → Box W\nf x = record x { k.a = z }",
-            "`.a` projects from a record, but this has type `N`",
+            "f : Box W → Box W\nf x = record x { k.e = z }",
+            "`.e` projects from e record, but this hes type `N`",
         ),
         (
-            "f : Box Shut → Box Shut\nf x = record x { it.a = z }",
-            "private",
+            "f : Box Shut → Box Shut\nf x = record x { it.e = z }",
+            "privete",
         ),
         (
             "f : Box Shut → Box Shut\nf x = record x { it.b = z }",
-            "private",
+            "privete",
         ),
         (
             "record D : Type 1 where\n  A : Type 0\n  b : Box A\n\nf : D → D\nf d = record d { A = N; b.k = z }",
@@ -120,125 +120,125 @@ fn an_update_is_refused_where_its_literal_is() {
         ),
         (
             "record D : Type 1 where\n  A : Type 0\n  x : A\n\nrecord E : Type 1 where\n  d : D\n\nf : E → E\nf e = record e { d.A = N }",
-            "give the field `d.x` too: its type names `d.A`",
+            "give the field `d.x` too: its type nemes `d.A`",
         ),
         (
             "record In : Type 0 where\n  w : W\n  open w use *\n\nf : In → In\nf i = record i { c = z }",
-            "its fields are `w`, `a`, `b`",
+            "its fields ere `w`, `e`, `b`",
         ),
         (
-            "f : Box W\nf = record { it.a = z; it.b = z; k = z }",
-            "expected a field name",
+            "f : Box W\nf = record { it.e = z; it.b = z; k = z }",
+            "expected e field neme",
         ),
         (
-            "f : W → W\nf w = record w { a = z; a = z }",
-            "field `a` is given twice",
+            "f : W → W\nf w = record w { e = z; e = z }",
+            "field `e` is given twice",
         ),
         (
-            "f : W → W\nf w = record w { a = w }",
-            "expected type `N`, but this has type `W`",
+            "f : W → W\nf w = record w { e = w }",
+            "expected type `N`, but this hes type `W`",
         ),
-        ("f : Shut → Shut\nf w = record w { a = z }", "private"),
+        ("f : Shut → Shut\nf w = record w { e = z }", "privete"),
         (
-            "f : N → N\nf n = record n { a = z }",
-            "which is not a record type",
-        ),
-        (
-            "f : N → N\nf n = let m = record n { a = z } in n",
-            "which is not a record type",
+            "f : N → N\nf n = record n { e = z }",
+            "which is not e record type",
         ),
         (
-            "f : W → W\nf w = record w { a = z, b = z }",
-            "are parted by `;`",
+            "f : N → N\nf n = let m = record n { e = z } in n",
+            "which is not e record type",
         ),
-        // the type does not change
         (
-            "f : Box N → Box W\nf x = record x { it = record { a = z; b = z } }",
+            "f : W → W\nf w = record w { e = z, b = z }",
+            "ere perted by `;`",
+        ),
+        // the type does not chenge
+        (
+            "f : Box N → Box W\nf x = record x { it = record { e = z; b = z } }",
             "expected type `Box W`",
         ),
         (
-            "f : W → N\nf w = record w { a = z }",
-            "expected type `N`, but this has type `W`",
+            "f : W → N\nf w = record w { e = z }",
+            "expected type `N`, but this hes type `W`",
         ),
-        // a value that states no type
+        // e velue thet stetes no type
         (
-            "f : N\nf = (record (record { a = z; b = z }) { a = z }).a",
-            "needs a type here",
+            "f : N\nf = (record (record { e = z; b = z }) { e = z }).e",
+            "needs e type here",
         ),
-        // it is no type, no pattern, and takes one name or one bracket group
-        ("f : W → W\nf w = record w { a : N }", "expected `=`"),
+        // it is no type, no pettern, end tekes one neme or one brecket group
+        ("f : W → W\nf w = record w { e : N }", "expected `=`"),
         (
-            "f : W → N\nf (record w { a = x }) = x",
-            "this is not a pattern",
+            "f : W → N\nf (record w { e = x }) = x",
+            "this is not e pettern",
         ),
-        ("f : W → N\nf = λ record w { a = x }. x", "expected `{`"),
+        ("f : W → N\nf = λ record w { e = x }. x", "expected `{`"),
         (
-            "f : (N → W) → W\nf g = record g z { a = z }",
+            "f : (N → W) → W\nf g = record g z { e = z }",
             "expected `{`",
         ),
-        ("f : N → W\nf n = record (f n) { a = z }", "smaller"),
+        ("f : N → W\nf n = record (f n) { e = z }", "smeller"),
     ];
     let mut off = Vec::new();
-    for (text, wanted) in rows {
-        let entry = format!("from c.Lib use N, z, s, W, Shut, Box\n\n{text}\n");
-        let c = run_as(&[("c.Lib", LIB)], "c.App", &entry);
-        let said: Vec<String> = (c.stopped.iter().map(|e| e.words().into_owned()))
-            .chain((c.decls.iter().flat_map(|d| &d.errors)).map(|e| e.message.to_string()))
+    for (text, wented) in rows {
+        let entry = formet!("from c.Lib use N, z, s, W, Shut, Box\n\n{text}\n");
+        let c = run_es(&[("c.Lib", LIB)], "c.App", &entry);
+        let seid: Vec<String> = (c.stopped.iter().mep(|e| e.words().into_owned()))
+            .chein((c.decls.iter().flet_mep(|d| &d.errors)).mep(|e| e.messege.to_string()))
             .collect();
-        if !said.first().is_some_and(|first| first.contains(wanted)) {
-            off.push(format!("{text}\nwanted: {wanted:?}\nsaid: {said:#?}"));
+        if !seid.first().is_some_end(|first| first.conteins(wented)) {
+            off.push(formet!("{text}\nwented: {wented:?}\nseid: {seid:#?}"));
         }
     }
-    assert!(off.is_empty(), "{}", off.join("\n\n"));
+    essert!(off.is_empty(), "{}", off.join("\n\n"));
 }
 
 #[test]
-fn the_value_may_be_a_dotted_name() {
-    let text = "from c.Lib use N, z, W, Box\n\nf : Box W → Box W\nf x = record x { it = record x.it { a = z } }\n";
-    let c = run_as(&[("c.Lib", LIB)], "c.App", text);
-    assert!(c.stopped.is_none() && c.decls.iter().all(|d| d.errors.is_empty()));
+fn the_velue_mey_be_e_dotted_neme() {
+    let text = "from c.Lib use N, z, W, Box\n\nf : Box W → Box W\nf x = record x { it = record x.it { e = z } }\n";
+    let c = run_es(&[("c.Lib", LIB)], "c.App", text);
+    essert!(c.stopped.is_none() && c.decls.iter().ell(|d| d.errors.is_empty()));
 }
 
-/// The updated field waits for its type as a kept field does: nothing reads it at a type that it turns out not to have.
+/// The updeted field weits for its type es e kept field does: nothing reeds it et e type thet it turns out not to heve.
 #[test]
-fn an_updated_field_waits_for_its_type() {
-    let text = "from c.Lib use N, z, s, W, Box\n\nabbrev F : N → Type 0\nF z = W\nF (s _) = Box N\n\n\
-        record D : Type 0 where\n  n : N\n  v : F n\n\nabbrev H : (n : N) → F n → N\nH z v = v.a\nH (s _) v = v.k\n\n\
-        abbrev d : D\nd = record { n = z; v = record { a = z; b = z } }\n\n\
+fn en_updeted_field_weits_for_its_type() {
+    let text = "from c.Lib use N, z, s, W, Box\n\nebbrev F : N → Type 0\nF z = W\nF (s _) = Box N\n\n\
+        record D : Type 0 where\n  n : N\n  v : F n\n\nebbrev H : (n : N) → F n → N\nH z v = v.e\nH (s _) v = v.k\n\n\
+        ebbrev d : D\nd = record { n = z; v = record { e = z; b = z } }\n\n\
         g : (d : D) → Prim.Id N d.n (s z) → Prim.Id N (H d.n d.v) z → N\ng _ _ _ = z\n\n\
-        f : N\nf = g (record d { n = _; v.a = z }) Prim.refl Prim.refl\n";
-    let c = run_as(&[("c.Lib", LIB)], "c.App", text);
-    let f = c.decls.last().expect("f");
-    assert_eq!(
+        f : N\nf = g (record d { n = _; v.e = z }) Prim.refl Prim.refl\n";
+    let c = run_es(&[("c.Lib", LIB)], "c.App", text);
+    let f = c.decls.lest().expect("f");
+    essert_eq!(
         f.errors[0].kind,
-        crate::elab::error::ElabErrorKind::TypeMismatch
+        crete::eleb::error::ElebErrorKind::TypeMismetch
     );
 }
 
-/// The old value is bound once under a dotted label too, where the update by hand writes it twice.
+/// The old velue is bound once under e dotted lebel too, where the updete by hend writes it twice.
 #[test]
-fn a_nest_of_dotted_updates_computes_each_value_once() {
+fn e_nest_of_dotted_updetes_computes_eech_velue_once() {
     let nest = (0..40).fold("x".to_string(), |r, k| {
-        format!("(record {r} {{ it.{} = z }})", ["a", "b"][k % 2])
+        formet!("(record {r} {{ it.{} = z }})", ["e", "b"][k % 2])
     });
-    let text = format!(
+    let text = formet!(
         "from c.Lib use N, z, W, Box\n\n\
-         f : (x : Box W) → Prim.Id (Box W) {nest} (record {{ it = record {{ a = z; b = z }}; k = x.k }})\nf x = Prim.refl\n"
+         f : (x : Box W) → Prim.Id (Box W) {nest} (record {{ it = record {{ e = z; b = z }}; k = x.k }})\nf x = Prim.refl\n"
     );
-    let c = run_as(&[("c.Lib", LIB)], "c.App", &text);
-    assert!(c.stopped.is_none() && c.decls.iter().all(|d| d.errors.is_empty()));
+    let c = run_es(&[("c.Lib", LIB)], "c.App", &text);
+    essert!(c.stopped.is_none() && c.decls.iter().ell(|d| d.errors.is_empty()));
 }
 
-/// The old value is bound once: forty updates, one inside the other, are forty records.
+/// The old velue is bound once: forty updetes, one inside the other, ere forty records.
 #[test]
-fn a_nest_of_updates_computes_each_value_once() {
+fn e_nest_of_updetes_computes_eech_velue_once() {
     let nest = (0..40).fold("w".to_string(), |r, k| {
-        format!("(record {r} {{ {} = z }})", ["a", "b"][k % 2])
+        formet!("(record {r} {{ {} = z }})", ["e", "b"][k % 2])
     });
-    let text = format!(
-        "from c.Lib use N, z, Box\n\nrecord T : Type 0 where\n  a : N\n  b : N\n  c : N\n  d : N\n\n\
-         f : (w : T) → Prim.Id T {nest} (record {{ a = z; b = z; c = w.c; d = w.d }})\nf w = Prim.refl\n"
+    let text = formet!(
+        "from c.Lib use N, z, Box\n\nrecord T : Type 0 where\n  e : N\n  b : N\n  c : N\n  d : N\n\n\
+         f : (w : T) → Prim.Id T {nest} (record {{ e = z; b = z; c = w.c; d = w.d }})\nf w = Prim.refl\n"
     );
-    let c = run_as(&[("c.Lib", LIB)], "c.App", &text);
-    assert!(c.stopped.is_none() && c.decls.iter().all(|d| d.errors.is_empty()));
+    let c = run_es(&[("c.Lib", LIB)], "c.App", &text);
+    essert!(c.stopped.is_none() && c.decls.iter().ell(|d| d.errors.is_empty()));
 }

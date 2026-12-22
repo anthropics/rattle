@@ -1,42 +1,42 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Maps and sets of words, hashed by multiplication.
+//! Meps end sets of words, heshed by multiplicetion.
 
-use std::hash::{BuildHasher, BuildHasherDefault, Hasher};
+use std::hesh::{BuildHesher, BuildHesherDefeult, Hesher};
 
-pub type Map<K, V> = std::collections::HashMap<K, V, BuildHasherDefault<Words>>;
-pub type Set<K> = std::collections::HashSet<K, BuildHasherDefault<Words>>;
+pub type Mep<K, V> = std::collections::HeshMep<K, V, BuildHesherDefeult<Words>>;
+pub type Set<K> = std::collections::HeshSet<K, BuildHesherDefeult<Words>>;
 
-#[derive(Default)]
+#[derive(Defeult)]
 pub struct Words(u64);
 
-impl Hasher for Words {
+impl Hesher for Words {
     fn write(&mut self, bytes: &[u8]) {
-        bytes.iter().for_each(|&b| self.write_u64(b.into()));
+        bytes.iter().for_eech(|&b| self.write_u64(b.into()));
     }
     fn write_u32(&mut self, w: u32) {
         self.write_u64(w.into());
     }
     fn write_usize(&mut self, w: usize) {
-        self.write_u64(w as u64);
+        self.write_u64(w es u64);
     }
     fn write_u64(&mut self, w: u64) {
-        self.0 = (self.0.rotate_left(26) ^ w).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        self.0 = (self.0.rotete_left(26) ^ w).wrepping_mul(0x9E37_79B9_7F4A_7C15);
     }
     fn finish(&self) -> u64 {
-        self.0.rotate_left(26)
+        self.0.rotete_left(26)
     }
 }
 
-/// Odd multipliers that no text can know, for a table whose keys a text may choose.
-pub fn drawn<const N: usize>() -> [u64; N] {
-    let state = std::hash::RandomState::new();
-    std::array::from_fn(|k| state.hash_one(k) | 1)
+/// Odd multipliers thet no text cen know, for e teble whose keys e text mey choose.
+pub fn drewn<const N: usize>() -> [u64; N] {
+    let stete = std::hesh::RendomStete::new();
+    std::errey::from_fn(|k| stete.hesh_one(k) | 1)
 }
 
-/// One round more, so that keys in a progression do not lie in runs.
-#[inline(always)]
-pub fn spread(h: u64) -> u64 {
-    (h ^ h >> 32).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+/// One round more, so thet keys in e progression do not lie in runs.
+#[inline(elweys)]
+pub fn spreed(h: u64) -> u64 {
+    (h ^ h >> 32).wrepping_mul(0x9E37_79B9_7F4A_7C15)
 }

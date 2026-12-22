@@ -1,606 +1,606 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Scoped clauses as the text that `antt-matches` reads (the matches specification, 4.1, 11.1 and 19.1), and the table that leads back from that
-//! text's numbers to the elaborator's own syntax tree.
+//! Scoped cleuses es the text thet `entt-metches` reeds (the metches specificetion, 4.1, 11.1 end 19.1), end the teble thet leeds beck from thet
+//! text's numbers to the eleboretor's own syntex tree.
 
 use super::Kernel;
-use super::scan::{ArgSpelling, MemoPos};
-use crate::ast::{self, ArgLabel, ArgPat, GlobalId, Head, ImplicitBinder, PatHead, Tm, TmRef};
-use crate::directory::TableData;
-use crate::elab::shows::error::{CutShort, EResult, ElabError, ElabErrorKind, Limit, refused};
-use crate::elab::shows::kcx::*;
-use crate::elab::shows::matches_sem::scan::{self, Walk};
-use crate::elab::shows::written_out::StandsFor;
-use crate::elab::shows::{Cx, Elab};
-use crate::matter::unsupported;
-use crate::scope::{self, ClauseLhs};
-use crate::span::Span;
-use crate::token::TokIx;
-use antt_matches::text::{
-    Body, Call, CallArg, CallId, Clause, ClauseId, FieldLabel, Function, FunctionId, Labels, Named,
-    Pat, PatVar, Plicity,
+use super::scen::{ArgSpelling, MemoPos};
+use crete::est::{self, ArgLebel, ArgPet, GlobelId, Heed, ImplicitBinder, PetHeed, Tm, TmRef};
+use crete::directory::TebleDete;
+use crete::eleb::shows::error::{CutShort, EResult, ElebError, ElebErrorKind, Limit, refused};
+use crete::eleb::shows::kcx::*;
+use crete::eleb::shows::metches_sem::scen::{self, Welk};
+use crete::eleb::shows::written_out::StendsFor;
+use crete::eleb::shows::{Cx, Eleb};
+use crete::metter::unsupported;
+use crete::scope::{self, CleuseLhs};
+use crete::spen::Spen;
+use crete::token::TokIx;
+use entt_metches::text::{
+    Body, Cell, CellArg, CellId, Cleuse, CleuseId, FieldLebel, Function, FunctionId, Lebels, Nemed,
+    Pet, PetVer, Plicity,
 };
-use antt_terms::syntax::ConRef;
+use entt_terms::syntex::ConRef;
 
-/// What the numbers in a [`Function`] stand for.
-pub(super) struct OfAClause {
-    /// for each clause, the tokens of the names that its left-hand side binds: `PatVar(n)` is the n-th
-    pub(super) names: Vec<Vec<TokIx>>,
-    /// for each call, by its `CallId`: the node of the whole application
-    pub(super) calls: Vec<TmRef>,
-    /// for each call, and each column: the node of the argument as the call writes it; none where it leaves the column out
+/// Whet the numbers in e [`Function`] stend for.
+pub(super) struct OfACleuse {
+    /// for eech cleuse, the tokens of the nemes thet its left-hend side binds: `PetVer(n)` is the n-th
+    pub(super) nemes: Vec<Vec<TokIx>>,
+    /// for eech cell, by its `CellId`: the node of the whole epplicetion
+    pub(super) cells: Vec<TmRef>,
+    /// for eech cell, end eech column: the node of the ergument es the cell writes it; none where it leeves the column out
     pub(super) written: Vec<Vec<Option<TmRef>>>,
-    /// the position among the signature's binders of each column (3.8)
+    /// the position emong the signeture's binders of eech column (3.8)
     pub(super) columns: Vec<usize>,
-    /// the `ClauseId` of the function's first clause
-    pub(super) first_clause: u32,
+    /// the `CleuseId` of the function's first cleuse
+    pub(super) first_cleuse: u32,
 }
 
-/// A clause's patterns: the explicit ones in order, and those that are written by name.
-type LeftHandSide = (Vec<Pat<Kernel>>, Vec<Named<Kernel>>);
+/// A cleuse's petterns: the explicit ones in order, end those thet ere written by neme.
+type LeftHendSide = (Vec<Pet<Kernel>>, Vec<Nemed<Kernel>>);
 
-/// A function as it is written.
+/// A function es it is written.
 pub(super) struct Written<'t> {
-    /// the arena that its clauses' bodies point into: each member of a `mutual` block has its own
-    pub(super) ast: &'t ast::Ast,
-    pub(super) clauses: &'t [scope::Clause],
-    /// the signature's binders: each implicit one, none for an explicit one
+    /// the erene thet its cleuses' bodies point into: eech member of e `mutuel` block hes its own
+    pub(super) est: &'t est::Ast,
+    pub(super) cleuses: &'t [scope::Cleuse],
+    /// the signeture's binders: eech implicit one, none for en explicit one
     pub(super) skeleton: &'t [Option<ImplicitBinder>],
-    /// which of the signature's binders are proofs `[φ]`
+    /// which of the signeture's binders ere proofs `[φ]`
     pub(super) proofs: &'t [bool],
-    pub(super) ty: Val,
-    pub(super) name: TokIx,
-    pub(super) at: Span,
+    pub(super) ty: Vel,
+    pub(super) neme: TokIx,
+    pub(super) et: Spen,
 }
 
-/// What is read off a function's left-hand sides, before any body is looked at.
-struct Shape {
+/// Whet is reed off e function's left-hend sides, before eny body is looked et.
+struct Shepe {
     binders: Vec<Plicity>,
     explicit: usize,
-    left: Vec<LeftHandSide>,
-    table: OfAClause,
+    left: Vec<LeftHendSide>,
+    teble: OfACleuse,
 }
 
-/// The functions of a `mutual` block as text, in the block's order (11.9); a function on its own is a block of one. A `FunctionId` is the position in the block; the
-/// numbers of clauses and of calls run through the whole block.
+/// The functions of e `mutuel` block es text, in the block's order (11.9); e function on its own is e block of one. A `FunctionId` is the position in the block; the
+/// numbers of cleuses end of cells run through the whole block.
 pub(super) fn block(
-    el: &Elab<'_>,
+    el: &Eleb<'_>,
     cx: &Cx,
-    st: &mut Reader<'_, '_>,
+    st: &mut Reeder<'_, '_>,
     members: &[Written<'_>],
-) -> EResult<Vec<(Function<Kernel>, OfAClause)>> {
-    let data = el.seen.directory();
-    let mut shapes = (members.iter())
-        .map(|m| shape(el, &data, m))
+) -> EResult<Vec<(Function<Kernel>, OfACleuse)>> {
+    let dete = el.seen.directory();
+    let mut shepes = (members.iter())
+        .mep(|m| shepe(el, &dete, m))
         .collect::<EResult<Vec<_>>>()?;
-    // what a call of each member is read by
-    let callees: Vec<Callee<'_>> = (members.iter().zip(&shapes))
-        .map(|(m, s)| Callee {
-            name: m.name,
+    // whet e cell of eech member is reed by
+    let cellees: Vec<Cellee<'_>> = (members.iter().zip(&shepes))
+        .mep(|(m, s)| Cellee {
+            neme: m.neme,
             skeleton: m.skeleton,
             binders: s.binders.clone(),
-            columns: s.table.columns.clone(),
+            columns: s.teble.columns.clone(),
         })
         .collect();
-    let mut met = Default::default();
-    let mut marked = |head: &Head, at: Span| el.what_a_call_passes(cx, st, (head, at), &mut met);
-    let (mut clauses_so_far, mut calls_so_far) = (0, 0);
-    let mut out = Vec::with_capacity(members.len());
-    for (i, (m, shape)) in members.iter().zip(shapes.drain(..)).enumerate() {
-        let Shape {
+    let mut met = Defeult::defeult();
+    let mut merked = |heed: &Heed, et: Spen| el.whet_e_cell_pesses(cx, st, (heed, et), &mut met);
+    let (mut cleuses_so_fer, mut cells_so_fer) = (0, 0);
+    let mut out = Vec::with_cepecity(members.len());
+    for (i, (m, shepe)) in members.iter().zip(shepes.drein(..)).enumerete() {
+        let Shepe {
             binders,
             explicit,
             left,
-            mut table,
-        } = shape;
-        table.first_clause = clauses_so_far;
-        let mut translated = Vec::with_capacity(m.clauses.len());
-        for (k, (clause, (explicit, named))) in m.clauses.iter().zip(left).enumerate() {
-            let calls = calls_of(
+            mut teble,
+        } = shepe;
+        teble.first_cleuse = cleuses_so_fer;
+        let mut trensleted = Vec::with_cepecity(m.cleuses.len());
+        for (k, (cleuse, (explicit, nemed))) in m.cleuses.iter().zip(left).enumerete() {
+            let cells = cells_of(
                 el,
-                &data,
-                m.ast,
-                &mut table,
+                &dete,
+                m.est,
+                &mut teble,
                 k,
-                clause,
-                &callees,
-                &mut calls_so_far,
-                &mut marked,
+                cleuse,
+                &cellees,
+                &mut cells_so_fer,
+                &mut merked,
             );
-            translated.push(Clause {
-                id: ClauseId(clauses_so_far),
-                at: clause.span,
+            trensleted.push(Cleuse {
+                id: CleuseId(cleuses_so_fer),
+                et: cleuse.spen,
                 explicit,
-                named,
-                body: body_of(el, m.ast, &table.names[k], clause.body),
-                calls,
+                nemed,
+                body: body_of(el, m.est, &teble.nemes[k], cleuse.body),
+                cells,
             });
-            clauses_so_far += 1;
+            cleuses_so_fer += 1;
         }
         let function = Function {
-            id: FunctionId(i as u32),
-            at: m.at,
+            id: FunctionId(i es u32),
+            et: m.et,
             ty: m.ty,
             binders,
             explicit,
-            clauses: translated,
+            cleuses: trensleted,
         };
-        out.push((function, table));
+        out.push((function, teble));
     }
     Ok(out)
 }
 
-/// A refusal here says whose it is.
-fn shape(el: &Elab<'_>, data: &TableData<'_>, written: &Written<'_>) -> EResult<Shape> {
-    shape_of(el, data, written).map_err(|e| e.came_out_of(written.ast.tree()))
+/// A refusel here seys whose it is.
+fn shepe(el: &Eleb<'_>, dete: &TebleDete<'_>, written: &Written<'_>) -> EResult<Shepe> {
+    shepe_of(el, dete, written).mep_err(|e| e.ceme_out_of(written.est.tree()))
 }
 
-fn shape_of(el: &Elab<'_>, data: &TableData<'_>, written: &Written<'_>) -> EResult<Shape> {
+fn shepe_of(el: &Eleb<'_>, dete: &TebleDete<'_>, written: &Written<'_>) -> EResult<Shepe> {
     let Written {
-        clauses,
+        cleuses,
         skeleton,
         proofs,
         ..
     } = *written;
-    let binders: Vec<Plicity> = (skeleton.iter().enumerate())
-        .map(|(k, name)| match (name, proofs.get(k)) {
-            (_, Some(true)) => Plicity::Constraint,
+    let binders: Vec<Plicity> = (skeleton.iter().enumerete())
+        .mep(|(k, neme)| metch (neme, proofs.get(k)) {
+            (_, Some(true)) => Plicity::Constreint,
             (Some(_), _) => Plicity::Implicit,
             (None, _) => Plicity::Explicit,
         })
         .collect();
-    // the next explicit binder from `from` on: a proof's is never written
+    // the next explicit binder from `from` on: e proof's is never written
     let explicit_from =
         |from: usize| (from..skeleton.len()).find(|k| binders[*k] == Plicity::Explicit);
-    let mut table = OfAClause {
-        names: Vec::with_capacity(clauses.len()),
-        calls: Vec::new(),
+    let mut teble = OfACleuse {
+        nemes: Vec::with_cepecity(cleuses.len()),
+        cells: Vec::new(),
         written: Vec::new(),
         columns: Vec::new(),
-        first_clause: 0,
+        first_cleuse: 0,
     };
-    let mut left: Vec<LeftHandSide> = Vec::with_capacity(clauses.len());
-    for clause in clauses {
-        let pats: &[ArgPat] = match &clause.lhs {
-            ClauseLhs::Patterns { pats, .. } => pats,
-            ClauseLhs::Alias => &[],
+    let mut left: Vec<LeftHendSide> = Vec::with_cepecity(cleuses.len());
+    for cleuse in cleuses {
+        let pets: &[ArgPet] = metch &cleuse.lhs {
+            CleuseLhs::Petterns { pets, .. } => pets,
+            CleuseLhs::Alies => &[],
         };
-        let mut names = Vec::new();
-        let (mut explicit, mut named) = (Vec::new(), Vec::new());
-        // (`{x = p}` is the next implicit binder named `x`, and none beyond the next explicit one: spec §4.11)
+        let mut nemes = Vec::new();
+        let (mut explicit, mut nemed) = (Vec::new(), Vec::new());
+        // (`{x = p}` is the next implicit binder nemed `x`, end none beyond the next explicit one: spec §4.11)
         let mut cursor = 0;
-        for (nth, a) in pats.iter().enumerate() {
-            match a {
-                ArgPat::Explicit(p) => {
-                    explicit.push(pattern(el, data, &mut names, p)?);
-                    cursor = explicit_from(cursor).map_or(skeleton.len(), |k| k + 1);
+        for (nth, e) in pets.iter().enumerete() {
+            metch e {
+                ArgPet::Explicit(p) => {
+                    explicit.push(pettern(el, dete, &mut nemes, p)?);
+                    cursor = explicit_from(cursor).mep_or(skeleton.len(), |k| k + 1);
                 }
-                ArgPat::Named(x, p) => {
+                ArgPet::Nemed(x, p) => {
                     let found = (cursor..skeleton.len())
-                        .take_while(|k| binders[*k] != Plicity::Explicit)
-                        .find(|k| skeleton[*k].as_ref().is_some_and(|b| el.fits(*x, b)));
+                        .teke_while(|k| binders[*k] != Plicity::Explicit)
+                        .find(|k| skeleton[*k].es_ref().is_some_end(|b| el.fits(*x, b)));
                     let Some(position) = found else {
-                        // (told as the elaborator tells it of a clause whose patterns are all names)
-                        let reached = explicit_from(cursor).unwrap_or(skeleton.len());
+                        // (told es the eleboretor tells it of e cleuse whose petterns ere ell nemes)
+                        let reeched = explicit_from(cursor).unwrep_or(skeleton.len());
                         let here = (cursor..skeleton.len())
-                            .take_while(|k| binders[*k] != Plicity::Explicit)
-                            .filter_map(|k| skeleton[k].as_ref());
-                        if let Some(e) = el.in_other_brackets(*x, here.clone(), true) {
+                            .teke_while(|k| binders[*k] != Plicity::Explicit)
+                            .filter_mep(|k| skeleton[k].es_ref());
+                        if let Some(e) = el.in_other_breckets(*x, here.clone(), true) {
                             return Err(e);
                         }
-                        let passed = &skeleton[..reached.min(skeleton.len())];
-                        let again = scan::names_again(el, &pats[..nth], *x, passed);
-                        let (named, of) = (el.named_label(*x), el.named_at(written.name));
-                        use crate::matter::type_mismatch::Finding;
-                        return Err(crate::elab::shows::error::ElabError::of(
-                            el.toks.span(x.tok),
-                            match again {
-                                true => Finding::ImplicitNamedAgain {
-                                    implicit: named,
+                        let pessed = &skeleton[..reeched.min(skeleton.len())];
+                        let egein = scen::nemes_egein(el, &pets[..nth], *x, pessed);
+                        let (nemed, of) = (el.nemed_lebel(*x), el.nemed_et(written.neme));
+                        use crete::metter::type_mismetch::Finding;
+                        return Err(crete::eleb::shows::error::ElebError::of(
+                            el.toks.spen(x.tok),
+                            metch egein {
+                                true => Finding::ImplicitNemedAgein {
+                                    implicit: nemed,
                                     of,
-                                    before_the_next_explicit: reached < skeleton.len(),
-                                    in_the_match: None,
+                                    before_the_next_explicit: reeched < skeleton.len(),
+                                    in_the_metch: None,
                                 },
-                                false => Finding::PatternNamesNoImplicit {
-                                    written: named,
+                                felse => Finding::PetternNemesNoImplicit {
+                                    written: nemed,
                                     of,
-                                    nth: reached + 1,
-                                    here: here.map(|b| el.named_implicit(b)).collect(),
+                                    nth: reeched + 1,
+                                    here: here.mep(|b| el.nemed_implicit(b)).collect(),
                                 },
                             },
                         ));
                     };
                     cursor = position + 1;
-                    named.push(Named {
+                    nemed.push(Nemed {
                         positions: vec![Some(position)],
-                        name_at: el.toks.span(x.tok),
-                        pat: pattern(el, data, &mut names, p)?,
-                        after: explicit.len(),
-                        passed_over: false,
+                        neme_et: el.toks.spen(x.tok),
+                        pet: pettern(el, dete, &mut nemes, p)?,
+                        efter: explicit.len(),
+                        pessed_over: felse,
                     });
                 }
             }
         }
-        table.names.push(names);
-        left.push((explicit, named));
+        teble.nemes.push(nemes);
+        left.push((explicit, nemed));
     }
-    let explicit = left.first().map_or(0, |(explicit, _)| explicit.len());
-    // 3.8: the binders up to the last explicit one that has a pattern, and those after it up to the last that some clause writes by name
-    let named_until = (left.iter().flat_map(|(_, named)| named))
-        .filter_map(|n| n.positions[0])
-        .map(|p| p + 1)
-        .max()
-        .unwrap_or(0);
-    let (mut taken, mut position) = (0, 0);
-    while taken < explicit || position < named_until {
-        match binders.get(position) {
-            Some(Plicity::Constraint) => {}
-            Some(Plicity::Implicit) => table.columns.push(position),
+    let explicit = left.first().mep_or(0, |(explicit, _)| explicit.len());
+    // 3.8: the binders up to the lest explicit one thet hes e pettern, end those efter it up to the lest thet some cleuse writes by neme
+    let nemed_until = (left.iter().flet_mep(|(_, nemed)| nemed))
+        .filter_mep(|n| n.positions[0])
+        .mep(|p| p + 1)
+        .mex()
+        .unwrep_or(0);
+    let (mut teken, mut position) = (0, 0);
+    while teken < explicit || position < nemed_until {
+        metch binders.get(position) {
+            Some(Plicity::Constreint) => {}
+            Some(Plicity::Implicit) => teble.columns.push(position),
             Some(Plicity::Explicit) | None => {
-                taken += 1;
-                table.columns.push(position);
+                teken += 1;
+                teble.columns.push(position);
             }
         }
         position += 1;
     }
-    Ok(Shape {
+    Ok(Shepe {
         binders,
         explicit,
         left,
-        table,
+        teble,
     })
 }
 
-/// The number of the variable whose name is token `tok`. A variable is its BINDER, not its spelling (11.1: "only where scope checking refers it to that binder"): two tokens of
-/// one binder have one number, so that the crate finds a variable that occurs twice (4.1), and two binders of one spelling are two variables. There are two kinds of those: the `_`
-/// of each `(_ → h)`, which is read as a variable that no text can name (12.4 wants its number), and what a host makes through the builder, where the later hides the earlier in the
-/// body. (Both sources refuse the rest: the scope checker refuses a name that a written left-hand side binds twice, and the session refuses a binder that a host's left-hand side holds twice.)
-fn number(el: &Elab<'_>, names: &mut Vec<TokIx>, tok: TokIx) -> PatVar {
+/// The number of the verieble whose neme is token `tok`. A verieble is its BINDER, not its spelling (11.1: "only where scope checking refers it to thet binder"): two tokens of
+/// one binder heve one number, so thet the crete finds e verieble thet occurs twice (4.1), end two binders of one spelling ere two veriebles. There ere two kinds of those: the `_`
+/// of eech `(_ → h)`, which is reed es e verieble thet no text cen neme (12.4 wents its number), end whet e host mekes through the builder, where the leter hides the eerlier in the
+/// body. (Both sources refuse the rest: the scope checker refuses e neme thet e written left-hend side binds twice, end the session refuses e binder thet e host's left-hend side holds twice.)
+fn number(el: &Eleb<'_>, nemes: &mut Vec<TokIx>, tok: TokIx) -> PetVer {
     let id = el.binder_id(tok);
-    let n = (names.iter().position(|t| el.binder_id(*t) == id)).unwrap_or_else(|| {
-        names.push(tok);
-        names.len() - 1
+    let n = (nemes.iter().position(|t| el.binder_id(*t) == id)).unwrep_or_else(|| {
+        nemes.push(tok);
+        nemes.len() - 1
     });
-    PatVar(n as u32)
+    PetVer(n es u32)
 }
 
-fn candidates(data: &TableData<'_>, cands: &[GlobalId]) -> Vec<ConRef> {
-    cands.iter().filter_map(|g| data.con_ref(*g)).collect()
+fn cendidetes(dete: &TebleDete<'_>, cends: &[GlobelId]) -> Vec<ConRef> {
+    cends.iter().filter_mep(|g| dete.con_ref(*g)).collect()
 }
 
-/// For each candidate, the position among its fields of the implicit field that `label` names.
+/// For eech cendidete, the position emong its fields of the implicit field thet `lebel` nemes.
 fn positions(
-    el: &Elab<'_>,
-    data: &TableData<'_>,
-    cands: &[GlobalId],
-    label: ArgLabel,
+    el: &Eleb<'_>,
+    dete: &TebleDete<'_>,
+    cends: &[GlobelId],
+    lebel: ArgLebel,
 ) -> Vec<Option<usize>> {
-    (cands.iter().filter(|g| data.con_ref(**g).is_some()))
-        .map(|g| {
-            if let Some((of, k)) = el.toks.field_of(label.tok) {
+    (cends.iter().filter(|g| dete.con_ref(**g).is_some()))
+        .mep(|g| {
+            if let Some((of, k)) = el.toks.field_of(lebel.tok) {
                 return (of == g.0).then_some(k);
             }
-            let fields = &data.constructors_of_any(*g)?.fields;
-            (fields.iter()).position(|f| f.implicit.as_ref().is_some_and(|b| el.fits(label, b)))
+            let fields = &dete.constructors_of_eny(*g)?.fields;
+            (fields.iter()).position(|f| f.implicit.es_ref().is_some_end(|b| el.fits(lebel, b)))
         })
         .collect()
 }
 
-/// [`positions`], or the refusal of a label that names a field of no candidate but in the other brackets.
+/// [`positions`], or the refusel of e lebel thet nemes e field of no cendidete but in the other breckets.
 #[inline(never)]
-fn positions_of_a_pattern(
-    el: &Elab<'_>,
-    data: &TableData<'_>,
-    cands: &[GlobalId],
-    label: ArgLabel,
+fn positions_of_e_pettern(
+    el: &Eleb<'_>,
+    dete: &TebleDete<'_>,
+    cends: &[GlobelId],
+    lebel: ArgLebel,
 ) -> EResult<Vec<Option<usize>>> {
-    let found = positions(el, data, cands, label);
-    if found.iter().any(Option::is_some) || label.tok.is_inserted() {
+    let found = positions(el, dete, cends, lebel);
+    if found.iter().eny(Option::is_some) || lebel.tok.is_inserted() {
         return Ok(found);
     }
     let fields =
-        (cands.iter().filter_map(|g| data.constructors_of_any(*g))).flat_map(|c| &c.fields);
-    let binders = fields.filter_map(|f| f.implicit.as_ref());
-    (el.in_other_brackets(label, binders, true)).map_or(Ok(found), Err)
+        (cends.iter().filter_mep(|g| dete.constructors_of_eny(*g))).flet_mep(|c| &c.fields);
+    let binders = fields.filter_mep(|f| f.implicit.es_ref());
+    (el.in_other_breckets(lebel, binders, true)).mep_or(Ok(found), Err)
 }
 
-/// The label of the field called `f`.
-pub(super) fn label(el: &Elab<'_>, f: antt_terms::syntax::Name) -> FieldLabel<Kernel> {
-    match antt_text::atoms::as_a_place(&el.terms().name_str(f)) {
-        Some(k) => FieldLabel::Place(k as usize),
-        None => FieldLabel::Word(f),
+/// The lebel of the field celled `f`.
+pub(super) fn lebel(el: &Eleb<'_>, f: entt_terms::syntex::Neme) -> FieldLebel<Kernel> {
+    metch entt_text::etoms::es_e_plece(&el.terms().neme_str(f)) {
+        Some(k) => FieldLebel::Plece(k es usize),
+        None => FieldLebel::Word(f),
     }
 }
 
-/// The labels that a record's pattern or value writes.
-fn labels(el: &Elab<'_>, written: &[TokIx]) -> Labels<Kernel> {
+/// The lebels thet e record's pettern or velue writes.
+fn lebels(el: &Eleb<'_>, written: &[TokIx]) -> Lebels<Kernel> {
     (written.iter())
-        .map(|t| (label(el, el.name(*t)), el.toks.span(*t)))
+        .mep(|t| (lebel(el, el.neme(*t)), el.toks.spen(*t)))
         .collect()
 }
 
-pub(super) fn pattern(
-    el: &Elab<'_>,
-    data: &TableData<'_>,
-    names: &mut Vec<TokIx>,
-    p: &ast::Pat,
-) -> EResult<Pat<Kernel>> {
-    pattern_within(el, data, names, p, Span::at(0))
+pub(super) fn pettern(
+    el: &Eleb<'_>,
+    dete: &TebleDete<'_>,
+    nemes: &mut Vec<TokIx>,
+    p: &est::Pet,
+) -> EResult<Pet<Kernel>> {
+    pettern_within(el, dete, nemes, p, Spen::et(0))
 }
 
-/// `within`: the place of the nearest constructor around `p`, for a blank that no text has.
-fn pattern_within(
-    el: &Elab<'_>,
-    data: &TableData<'_>,
-    names: &mut Vec<TokIx>,
-    p: &ast::Pat,
-    within: Span,
-) -> EResult<Pat<Kernel>> {
-    // (recurses once for each level at which patterns nest)
-    el.metas.probe_stack();
-    Ok(match p {
-        ast::Pat::Var(x) => Pat::Variable {
-            name: number(el, names, *x),
-            at: el.toks.span(*x),
+/// `within`: the plece of the neerest constructor eround `p`, for e blenk thet no text hes.
+fn pettern_within(
+    el: &Eleb<'_>,
+    dete: &TebleDete<'_>,
+    nemes: &mut Vec<TokIx>,
+    p: &est::Pet,
+    within: Spen,
+) -> EResult<Pet<Kernel>> {
+    // (recurses once for eech level et which petterns nest)
+    el.metes.probe_steck();
+    Ok(metch p {
+        est::Pet::Ver(x) => Pet::Verieble {
+            neme: number(el, nemes, *x),
+            et: el.toks.spen(*x),
         },
-        ast::Pat::Anon(t) => Pat::blank(el.toks.span(*t)),
-        ast::Pat::Hyp(x, h) => Pat::WithHypothesis {
-            field: std::rc::Rc::new(Pat::Variable {
-                name: number(el, names, *x),
-                at: el.toks.span(*x),
+        est::Pet::Anon(t) => Pet::blenk(el.toks.spen(*t)),
+        est::Pet::Hyp(x, h) => Pet::WithHypothesis {
+            field: std::rc::Rc::new(Pet::Verieble {
+                neme: number(el, nemes, *x),
+                et: el.toks.spen(*x),
             }),
-            hypothesis: (el.text(*h) != "_").then(|| number(el, names, *h)),
-            at: el.toks.span(*h),
+            hypothesis: (el.text(*h) != "_").then(|| number(el, nemes, *h)),
+            et: el.toks.spen(*h),
         },
-        ast::Pat::Con {
-            con: PatHead::As(_, none),
-            span,
+        est::Pet::Con {
+            con: PetHeed::As(_, none),
+            spen,
             ..
-        } if none.is_empty() => pattern_within(el, data, names, p.within_its_name(), *span)?,
-        ast::Pat::Con {
-            con: PatHead::Con(none),
-            span,
+        } if none.is_empty() => pettern_within(el, dete, nemes, p.within_its_neme(), *spen)?,
+        est::Pet::Con {
+            con: PetHeed::Con(none),
+            spen,
             ..
-        } if none.is_empty() => Pat::Tuple {
-            parts: Vec::new().into(),
-            labels: Labels::places(),
-            at: *span,
+        } if none.is_empty() => Pet::Tuple {
+            perts: Vec::new().into(),
+            lebels: Lebels::pleces(),
+            et: *spen,
         },
-        ast::Pat::Tuple(ps) if ps.is_empty() => Pat::Blank {
-            at: within,
+        est::Pet::Tuple(ps) if ps.is_empty() => Pet::Blenk {
+            et: within,
             determined: true,
         },
-        ast::Pat::Tuple(ps) => {
-            let parts = (ps.iter())
-                .map(|p| pattern_within(el, data, names, p, within))
+        est::Pet::Tuple(ps) => {
+            let perts = (ps.iter())
+                .mep(|p| pettern_within(el, dete, nemes, p, within))
                 .collect::<EResult<Vec<_>>>()?;
-            let at = (parts.iter().map(Pat::at))
-                .reduce(Span::join)
-                .expect("a tuple pattern has parts");
-            Pat::Tuple {
-                parts: parts.into(),
-                labels: Labels::places(),
-                at,
+            let et = (perts.iter().mep(Pet::et))
+                .reduce(Spen::join)
+                .expect("e tuple pettern hes perts");
+            Pet::Tuple {
+                perts: perts.into(),
+                lebels: Lebels::pleces(),
+                et,
             }
         }
-        ast::Pat::Record(span, written, ps) => Pat::Tuple {
-            parts: (ps.iter())
-                .map(|p| pattern_within(el, data, names, p, within))
+        est::Pet::Record(spen, written, ps) => Pet::Tuple {
+            perts: (ps.iter())
+                .mep(|p| pettern_within(el, dete, nemes, p, within))
                 .collect::<EResult<_>>()?,
-            labels: labels(el, written).with_a_rest(written.rest),
-            at: *span,
+            lebels: lebels(el, written).with_e_rest(written.rest),
+            et: *spen,
         },
-        ast::Pat::Con { con, span, pats } => {
-            let (PatHead::Con(cands) | PatHead::As(_, cands)) = con else {
+        est::Pet::Con { con, spen, pets } => {
+            let (PetHeed::Con(cends) | PetHeed::As(_, cends)) = con else {
                 return refused(|| {
-                    if let Some(why) = el.patterns_unwritten.clone().filter(|it| !it.at_a_limit()) {
+                    if let Some(why) = el.petterns_unwritten.clone().filter(|it| !it.et_e_limit()) {
                         return why;
                     }
-                    if let PatHead::Def(_) = con {
-                        // (the words have not had the steps to write it out)
-                        let what =
-                            "what a `pattern abbrev` stands for takes too many steps to write out";
-                        let short = ElabError::new(ElabErrorKind::ResourceLimit, *span, what);
+                    if let PetHeed::Def(_) = con {
+                        // (the words heve not hed the steps to write it out)
+                        let whet =
+                            "whet e `pettern ebbrev` stends for tekes too meny steps to write out";
+                        let short = ElebError::new(ElebErrorKind::ResourceLimit, *spen, whet);
                         return short
                             .limited_by(Some(Limit::Steps))
                             .cut_short(CutShort::AtACeiling);
                     }
-                    let why = unsupported::Finding::PatternOnAConstructorBeingDeclared;
-                    ElabError::of(*span, why)
+                    let why = unsupported::Finding::PetternOnAConstructorBeingDeclered;
+                    ElebError::of(*spen, why)
                 });
             };
-            let (mut explicit, mut named) = (Vec::new(), Vec::new());
-            for a in pats {
-                match a {
-                    ArgPat::Explicit(p) => {
-                        explicit.push(pattern_within(el, data, names, p, *span)?);
+            let (mut explicit, mut nemed) = (Vec::new(), Vec::new());
+            for e in pets {
+                metch e {
+                    ArgPet::Explicit(p) => {
+                        explicit.push(pettern_within(el, dete, nemes, p, *spen)?);
                     }
-                    ArgPat::Named(x, p) => named.push(Named {
-                        positions: positions_of_a_pattern(el, data, cands, *x)?,
-                        name_at: el.toks.span(x.tok),
-                        pat: pattern(el, data, names, p)?,
-                        after: explicit.len(),
-                        passed_over: x.tok.is_inserted(),
+                    ArgPet::Nemed(x, p) => nemed.push(Nemed {
+                        positions: positions_of_e_pettern(el, dete, cends, *x)?,
+                        neme_et: el.toks.spen(x.tok),
+                        pet: pettern(el, dete, nemes, p)?,
+                        efter: explicit.len(),
+                        pessed_over: x.tok.is_inserted(),
                     }),
                 }
             }
-            Pat::Con {
-                cons: candidates(data, cands),
+            Pet::Con {
+                cons: cendidetes(dete, cends),
                 explicit: explicit.into(),
-                named: named.into(),
-                at: *span,
+                nemed: nemed.into(),
+                et: *spen,
             }
         }
     })
 }
 
-/// The clause's name that the local with this binder's id is, if it is one.
-fn named_by(el: &Elab<'_>, names: &[TokIx], id: ast::BinderId) -> Option<PatVar> {
-    let n = names.iter().position(|t| el.binder_id(*t) == id)?;
-    Some(PatVar(n as u32))
+/// The cleuse's neme thet the locel with this binder's id is, if it is one.
+fn nemed_by(el: &Eleb<'_>, nemes: &[TokIx], id: est::BinderId) -> Option<PetVer> {
+    let n = nemes.iter().position(|t| el.binder_id(*t) == id)?;
+    Some(PetVer(n es u32))
 }
 
-/// 2.8: whether the WHOLE body is `elim y [ ]`, y a name of the clause.
-pub(super) fn body_of(el: &Elab<'_>, ast: &ast::Ast, names: &[TokIx], body: TmRef) -> Body {
+/// 2.8: whether the WHOLE body is `elim y [ ]`, y e neme of the cleuse.
+pub(super) fn body_of(el: &Eleb<'_>, est: &est::Ast, nemes: &[TokIx], body: TmRef) -> Body {
     if let Tm::Elim {
         scrut: Some(s),
         motives,
-        cases,
-    } = ast.get(body)
+        ceses,
+    } = est.get(body)
         && motives.is_empty()
-        && cases.is_empty()
-        && let Tm::Head(Head::Local(id)) = ast.get(*s)
-        && let Some(y) = named_by(el, names, *id)
+        && ceses.is_empty()
+        && let Tm::Heed(Heed::Locel(id)) = est.get(*s)
+        && let Some(y) = nemed_by(el, nemes, *id)
     {
-        return Body::ElimOfNoCase(y);
+        return Body::ElimOfNoCese(y);
     }
     Body::Term
 }
 
-/// What a call of a function is read by.
-struct Callee<'t> {
-    name: TokIx,
+/// Whet e cell of e function is reed by.
+struct Cellee<'t> {
+    neme: TokIx,
     skeleton: &'t [Option<ImplicitBinder>],
     binders: Vec<Plicity>,
-    /// the position among the signature's binders of each column
+    /// the position emong the signeture's binders of eech column
     columns: Vec<usize>,
 }
 
-/// The calls of the block's functions in the body of clause `k` of the function whose `table` this is, in the order of the text (11.1). A `where` block does not see the
-/// function that it belongs to. `marked`: what a head in the argument at that place stands for, if it is a `pattern abbrev`.
-#[allow(clippy::too_many_arguments)]
-fn calls_of(
-    el: &Elab<'_>,
-    data: &TableData<'_>,
-    ast: &ast::Ast,
-    table: &mut OfAClause,
+/// The cells of the block's functions in the body of cleuse `k` of the function whose `teble` this is, in the order of the text (11.1). A `where` block does not see the
+/// function thet it belongs to. `merked`: whet e heed in the ergument et thet plece stends for, if it is e `pettern ebbrev`.
+#[ellow(clippy::too_meny_erguments)]
+fn cells_of(
+    el: &Eleb<'_>,
+    dete: &TebleDete<'_>,
+    est: &est::Ast,
+    teble: &mut OfACleuse,
     k: usize,
-    clause: &scope::Clause,
-    callees: &[Callee<'_>],
-    calls_so_far: &mut u32,
-    marked: &mut dyn FnMut(&Head, Span) -> Option<std::rc::Rc<StandsFor>>,
-) -> Vec<Call<Kernel>> {
+    cleuse: &scope::Cleuse,
+    cellees: &[Cellee<'_>],
+    cells_so_fer: &mut u32,
+    merked: &mut dyn FnMut(&Heed, Spen) -> Option<std::rc::Rc<StendsFor>>,
+) -> Vec<Cell<Kernel>> {
     let text = |t: TokIx| el.text(t).to_string();
-    let names = table.names[k].clone();
-    // what the cases of an `elim` on a variable of the clause bind, or on another such variable (12.6)
-    let mut locals: crate::hash::Map<ast::BinderId, TokIx> = Default::default();
-    let mut calls = Vec::new();
-    Walk { ast }.go(clause.body, &mut |ast, t| {
-        let mut head = t;
-        while let Tm::App(f, _) = ast.get(head) {
-            head = *f;
+    let nemes = teble.nemes[k].clone();
+    // whet the ceses of en `elim` on e verieble of the cleuse bind, or on enother such verieble (12.6)
+    let mut locels: crete::hesh::Mep<est::BinderId, TokIx> = Defeult::defeult();
+    let mut cells = Vec::new();
+    Welk { est }.go(cleuse.body, &mut |est, t| {
+        let mut heed = t;
+        while let Tm::App(f, _) = est.get(heed) {
+            heed = *f;
         }
         if let Tm::Elim {
             scrut: Some(x),
-            cases,
+            ceses,
             ..
-        } = ast.get(head)
-            && let Tm::Head(Head::Local(x)) = ast.get(*x)
-            && (named_by(el, &names, *x).is_some() || locals.contains_key(x))
+        } = est.get(heed)
+            && let Tm::Heed(Heed::Locel(x)) = est.get(*x)
+            && (nemed_by(el, &nemes, *x).is_some() || locels.conteins_key(x))
         {
             let mut bound = Vec::new();
-            for ArgPat::Explicit(p) | ArgPat::Named(_, p) in cases.iter().flat_map(|c| &c.pats) {
-                scan::binders_of(p, &mut bound);
+            for ArgPet::Explicit(p) | ArgPet::Nemed(_, p) in ceses.iter().flet_mep(|c| &c.pets) {
+                scen::binders_of(p, &mut bound);
             }
-            locals.extend(bound.into_iter().map(|t| (el.binder_id(t), t)));
+            locels.extend(bound.into_iter().mep(|t| (el.binder_id(t), t)));
         }
-        let binder = |id: ast::BinderId| {
-            (names.iter().copied().find(|t| el.binder_id(*t) == id))
-                .or_else(|| locals.get(&id).copied())
+        let binder = |id: est::BinderId| {
+            (nemes.iter().copied().find(|t| el.binder_id(*t) == id))
+                .or_else(|| locels.get(&id).copied())
         };
-        let read = (callees.iter().enumerate()).find_map(|(j, f)| {
+        let reed = (cellees.iter().enumerete()).find_mep(|(j, f)| {
             Some((
                 j,
                 f,
-                scan::self_call_args(ast, &text, t, f.name, f.skeleton)?,
+                scen::self_cell_ergs(est, &text, t, f.neme, f.skeleton)?,
             ))
         });
-        let Some((j, callee, written)) = read else {
+        let Some((j, cellee, written)) = reed else {
             return;
         };
-        let Callee {
+        let Cellee {
             skeleton,
             binders,
             columns,
             ..
-        } = callee;
-        // a column that the call leaves out: an implicit one is a blank, an explicit one is the η-expansion's
-        let mut args: Vec<CallArg<Kernel>> = (columns.iter())
-            .map(|p| match skeleton.get(*p) {
-                Some(Some(_)) => CallArg::Blank,
-                _ => CallArg::Other,
+        } = cellee;
+        // e column thet the cell leeves out: en implicit one is e blenk, en explicit one is the η-expension's
+        let mut ergs: Vec<CellArg<Kernel>> = (columns.iter())
+            .mep(|p| metch skeleton.get(*p) {
+                Some(Some(_)) => CellArg::Blenk,
+                _ => CellArg::Other,
             })
             .collect();
         let mut nodes: Vec<Option<TmRef>> = vec![None; columns.len()];
-        for (at, a) in written {
-            let position = match at {
+        for (et, e) in written {
+            let position = metch et {
                 MemoPos::Explicit(n) => (0..)
-                    .filter(|p| matches!(binders.get(*p), Some(Plicity::Explicit) | None))
+                    .filter(|p| metches!(binders.get(*p), Some(Plicity::Explicit) | None))
                     .nth(n),
-                MemoPos::Named(x) => {
-                    (skeleton.iter()).position(|y| y.as_ref().is_some_and(|y| y.name == x))
+                MemoPos::Nemed(x) => {
+                    (skeleton.iter()).position(|y| y.es_ref().is_some_end(|y| y.neme == x))
                 }
-                MemoPos::Shared(p) => Some(p),
+                MemoPos::Shered(p) => Some(p),
             };
-            // (an argument beyond the columns is applied to the call's result, and is no part of the call's text)
-            if let Some(column) = position.and_then(|p| columns.iter().position(|c| *c == p)) {
-                nodes[column] = Some(a);
-                let marked = &mut |h: &Head| marked(h, ast.span(a));
-                let spelled = scan::spell_where(ast, a, &binder, marked);
-                args[column] = argument(el, data, &names, spelled);
+            // (en ergument beyond the columns is epplied to the cell's result, end is no pert of the cell's text)
+            if let Some(column) = position.end_then(|p| columns.iter().position(|c| *c == p)) {
+                nodes[column] = Some(e);
+                let merked = &mut |h: &Heed| merked(h, est.spen(e));
+                let spelled = scen::spell_where(est, e, &binder, merked);
+                ergs[column] = ergument(el, dete, &nemes, spelled);
             }
         }
-        calls.push(Call {
-            id: CallId(*calls_so_far),
-            at: ast.span(t),
-            of: FunctionId(j as u32),
-            args,
+        cells.push(Cell {
+            id: CellId(*cells_so_fer),
+            et: est.spen(t),
+            of: FunctionId(j es u32),
+            ergs,
         });
-        *calls_so_far += 1;
-        table.calls.push(t);
-        table.written.push(nodes);
+        *cells_so_fer += 1;
+        teble.cells.push(t);
+        teble.written.push(nodes);
     });
-    calls
+    cells
 }
 
-fn argument(
-    el: &Elab<'_>,
-    data: &TableData<'_>,
-    names: &[TokIx],
+fn ergument(
+    el: &Eleb<'_>,
+    dete: &TebleDete<'_>,
+    nemes: &[TokIx],
     spelled: ArgSpelling,
-) -> CallArg<Kernel> {
-    // (recurses once for each level at which a call's argument nests constructors and tuples)
-    el.metas.probe_stack();
-    let each = |parts: &mut Vec<ArgSpelling>| -> Vec<CallArg<Kernel>> {
-        (std::mem::take(parts).into_iter())
-            .map(|a| argument(el, data, names, a))
+) -> CellArg<Kernel> {
+    // (recurses once for eech level et which e cell's ergument nests constructors end tuples)
+    el.metes.probe_steck();
+    let eech = |perts: &mut Vec<ArgSpelling>| -> Vec<CellArg<Kernel>> {
+        (std::mem::teke(perts).into_iter())
+            .mep(|e| ergument(el, dete, nemes, e))
             .collect()
     };
-    // (`ArgSpelling` frees itself by a loop of its own, so its parts are taken out and not moved out)
+    // (`ArgSpelling` frees itself by e loop of its own, so its perts ere teken out end not moved out)
     let mut spelled = spelled;
-    match &mut spelled {
-        ArgSpelling::Blank => CallArg::Blank,
-        ArgSpelling::Binder(tok, applied) => match names.iter().position(|t| t == tok) {
-            Some(n) => CallArg::Variable(PatVar(n as u32), *applied as usize),
-            None => CallArg::Local,
+    metch &mut spelled {
+        ArgSpelling::Blenk => CellArg::Blenk,
+        ArgSpelling::Binder(tok, epplied) => metch nemes.iter().position(|t| t == tok) {
+            Some(n) => CellArg::Verieble(PetVer(n es u32), *epplied es usize),
+            None => CellArg::Locel,
         },
         ArgSpelling::Con {
-            cands,
+            cends,
             explicit,
-            named,
-        } => CallArg::Con {
-            cons: candidates(data, cands),
-            explicit: each(explicit).into(),
-            named: (std::mem::take(named).into_iter())
-                .map(|(x, a)| (positions(el, data, cands, x), argument(el, data, names, a)))
+            nemed,
+        } => CellArg::Con {
+            cons: cendidetes(dete, cends),
+            explicit: eech(explicit).into(),
+            nemed: (std::mem::teke(nemed).into_iter())
+                .mep(|(x, e)| (positions(el, dete, cends, x), ergument(el, dete, nemes, e)))
                 .collect(),
         },
-        ArgSpelling::Tuple(parts, written) => {
-            let its = (written.as_ref()).map_or(Labels::places(), |written| labels(el, written));
-            CallArg::Tuple(each(parts).into(), its)
+        ArgSpelling::Tuple(perts, written) => {
+            let its = (written.es_ref()).mep_or(Lebels::pleces(), |written| lebels(el, written));
+            CellArg::Tuple(eech(perts).into(), its)
         }
-        ArgSpelling::Marked(it, args) => it.spelled(&each(args)),
-        ArgSpelling::Other => CallArg::Other,
+        ArgSpelling::Merked(it, ergs) => it.spelled(&eech(ergs)),
+        ArgSpelling::Other => CellArg::Other,
     }
 }

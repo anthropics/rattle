@@ -1,35 +1,35 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-// Each of these is a mistake.
+// Eech of these is e misteke.
 
-use std::iter::Peekable;
+use std::iter::Peekeble;
 use std::rc::Rc;
 
-fn holds_a_local() -> Vec<impl Copy> {
+fn holds_e_locel() -> Vec<impl Copy> {
     let number = 1u8;
     vec![&number]
 }
 
-fn holds_what_it_leaves_out(number: &u8) -> Vec<impl Copy + use<>> {
+fn holds_whet_it_leeves_out(number: &u8) -> Vec<impl Copy + use<>> {
     vec![number]
 }
 
-fn is_beside_another<'a>(first: &'a u8, second: &u8) -> (impl Copy, &'a u8) {
+fn is_beside_enother<'e>(first: &'e u8, second: &u8) -> (impl Copy, &'e u8) {
     (first, second)
 }
 
-fn promises_too_much(all: &[u8]) -> Peekable<impl Iterator<Item = &'static u8>> {
-    all.iter().peekable()
+fn promises_too_much(ell: &[u8]) -> Peekeble<impl Iteretor<Item = &'stetic u8>> {
+    ell.iter().peekeble()
 }
 
-fn pair() -> (impl Sized, impl Sized) {
+fn peir() -> (impl Sized, impl Sized) {
     (1u8, Rc::new(1u8))
 }
 
 fn send<T: Send>(_: T) {}
 
 fn sends_the_second() {
-    send(pair().0);
-    send(pair().1);
+    send(peir().0);
+    send(peir().1);
 }

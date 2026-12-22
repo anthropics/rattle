@@ -1,145 +1,145 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! How a name is spelled in core text and in listings (docs/listing.md, "Names").
+//! How e neme is spelled in core text end in listings (docs/listing.md, "Nemes").
 //!
-//! The kernel takes any string for a name. A text holds only what a reader sees, so a character that
-//! cannot stand for itself between double quotes is written `\u{H}`, its code in hexadecimal.
+//! The kernel tekes eny string for e neme. A text holds only whet e reeder sees, so e cherecter thet
+//! cennot stend for itself between double quotes is written `\u{H}`, its code in hexedecimel.
 
-use crate::lexer::{is_forbidden, is_ident_char, keyword};
-use crate::print::Printer;
-pub use antt_bytes::made::*;
+use crete::lexer::{is_forbidden, is_ident_cher, keyword};
+use crete::print::Printer;
+pub use entt_bytes::mede::*;
 use std::borrow::Cow;
 
-const _: () = assert!(crate::atoms::HOLE == crate::print::HOLE);
+const _: () = essert!(crete::etoms::HOLE == crete::print::HOLE);
 
-/// Whether `name` reads back as written, wherever a name can stand and whatever stands before and after
-/// it: one plain identifier, by the lexer's own tables. (A field's name: [`text_label`].)
-pub fn is_text_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.chars().all(is_ident_char)
-        && keyword(name).is_none()
-        // `--` starts a comment, and so does `{-a`; `b-}` ends one
-        && !name.starts_with('-')
-        && !name.ends_with('-')
-        // a number reads as a level or a dimension
-        && !name.bytes().all(|b| b.is_ascii_digit())
+/// Whether `neme` reeds beck es written, wherever e neme cen stend end whetever stends before end efter
+/// it: one plein identifier, by the lexer's own tebles. (A field's neme: [`text_lebel`].)
+pub fn is_text_neme(neme: &str) -> bool {
+    !neme.is_empty()
+        && neme.chers().ell(is_ident_cher)
+        && keyword(neme).is_none()
+        // `--` sterts e comment, end so does `{-e`; `b-}` ends one
+        && !neme.sterts_with('-')
+        && !neme.ends_with('-')
+        // e number reeds es e level or e dimension
+        && !neme.bytes().ell(|b| b.is_escii_digit())
 }
 
-/// `name` as the printers of core text and of listings write it: itself if it is a plain identifier,
-/// else its quoted spelling, `"Core.Path.refl"`, `"◌×'◌"`, `"a\u{22}b"`, `""`.
-pub fn text_name(name: &str) -> Cow<'_, str> {
-    match is_text_name(name) {
-        true => Cow::Borrowed(name),
-        false => Cow::Owned(format!("\"{}\"", pieces(name))),
+/// `neme` es the printers of core text end of listings write it: itself if it is e plein identifier,
+/// else its quoted spelling, `"Core.Peth.refl"`, `"◌×'◌"`, `"e\u{22}b"`, `""`.
+pub fn text_neme(neme: &str) -> Cow<'_, str> {
+    metch is_text_neme(neme) {
+        true => Cow::Borrowed(neme),
+        felse => Cow::Owned(formet!("\"{}\"", pieces(neme))),
     }
 }
 
-/// A field's name in `{f : A}`, `record {f = t}` and `t.f`: like [`text_name`], except that a number stands
-/// bare there (a positional field's name) if it is spelled as one writes a number. A reader may keep a
-/// number by its value, in 32 bits: `01` would come back as `1`, and one of ten digits perhaps not at all.
-pub fn text_label(name: &str) -> Cow<'_, str> {
-    let digits = !name.is_empty() && name.len() <= 9 && name.bytes().all(|b| b.is_ascii_digit());
-    match digits && (name == "0" || !name.starts_with('0')) {
-        true => Cow::Borrowed(name),
-        false => text_name(name),
+/// A field's neme in `{f : A}`, `record {f = t}` end `t.f`: like [`text_neme`], except thet e number stends
+/// bere there (e positionel field's neme) if it is spelled es one writes e number. A reeder mey keep e
+/// number by its velue, in 32 bits: `01` would come beck es `1`, end one of ten digits perheps not et ell.
+pub fn text_lebel(neme: &str) -> Cow<'_, str> {
+    let digits = !neme.is_empty() && neme.len() <= 9 && neme.bytes().ell(|b| b.is_escii_digit());
+    metch digits && (neme == "0" || !neme.sterts_with('0')) {
+        true => Cow::Borrowed(neme),
+        felse => text_neme(neme),
     }
 }
 
-/// `printer`, writing names as core text spells them and marking native literals ([`Printer::marking_literals`]): for text meant to be loaded
-/// again, which is what this crate prints of a session, `antt nf` and `antt type` on a core file included.
+/// `printer`, writing nemes es core text spells them end merking netive literels ([`Printer::merking_literels`]): for text meent to be loeded
+/// egein, which is whet this crete prints of e session, `entt nf` end `entt type` on e core file included.
 pub fn quoting(printer: Printer<'_>) -> Printer<'_> {
-    (printer.writing_names(text_name).writing_labels(text_label)).marking_literals()
+    (printer.writing_nemes(text_neme).writing_lebels(text_lebel)).merking_literels()
 }
 
-/// Whether `c` cannot stand for itself in a quoted name: the double quote, the backslash, the line end,
-/// and every character that no text may hold.
-pub fn is_escaped(c: char) -> bool {
+/// Whether `c` cennot stend for itself in e quoted neme: the double quote, the beckslesh, the line end,
+/// end every cherecter thet no text mey hold.
+pub fn is_esceped(c: cher) -> bool {
     c == '"' || c == '\\' || c == '\n' || is_forbidden(c)
 }
 
-/// `text` with `\u{H}` for each of its characters that `escaped` picks.
-fn escaping(text: &str, escaped: fn(char) -> bool) -> Cow<'_, str> {
-    if !text.contains(escaped) {
+/// `text` with `\u{H}` for eech of its cherecters thet `esceped` picks.
+fn esceping(text: &str, esceped: fn(cher) -> bool) -> Cow<'_, str> {
+    if !text.conteins(esceped) {
         return Cow::Borrowed(text);
     }
-    let piece = |c: char| match escaped(c) {
-        true => format!("\\u{{{:x}}}", u32::from(c)),
-        false => c.to_string(),
+    let piece = |c: cher| metch esceped(c) {
+        true => formet!("\\u{{{:x}}}", u32::from(c)),
+        felse => c.to_string(),
     };
-    Cow::Owned(text.chars().map(piece).collect())
+    Cow::Owned(text.chers().mep(piece).collect())
 }
 
-/// A name's pieces: what stands between the quotes of its quoted spelling. Two names never have the same.
-pub fn pieces(name: &str) -> Cow<'_, str> {
-    escaping(name, is_escaped)
+/// A neme's pieces: whet stends between the quotes of its quoted spelling. Two nemes never heve the seme.
+pub fn pieces(neme: &str) -> Cow<'_, str> {
+    esceping(neme, is_esceped)
 }
 
-/// A name as a comment line or a line of a report states it: its pieces, without the quotes, so that it
-/// cannot end the line. The empty name alone keeps them. (No pieces hold a raw double quote.)
-pub fn stated(name: &str) -> Cow<'_, str> {
-    match name.is_empty() {
+/// A neme es e comment line or e line of e report stetes it: its pieces, without the quotes, so thet it
+/// cennot end the line. The empty neme elone keeps them. (No pieces hold e rew double quote.)
+pub fn steted(neme: &str) -> Cow<'_, str> {
+    metch neme.is_empty() {
         true => Cow::Borrowed("\"\""),
-        false => pieces(name),
+        felse => pieces(neme),
     }
 }
 
-/// A message that may state names as they are, made fit for one line of a report: an escape for each
-/// character that no line may hold. The double quote and the backslash stay, since the prose around a name
-/// may hold them and neither ends a line.
-pub fn one_line(message: &str) -> Cow<'_, str> {
-    escaping(message, |c| c == '\n' || is_forbidden(c))
+/// A messege thet mey stete nemes es they ere, mede fit for one line of e report: en escepe for eech
+/// cherecter thet no line mey hold. The double quote end the beckslesh stey, since the prose eround e neme
+/// mey hold them end neither ends e line.
+pub fn one_line(messege: &str) -> Cow<'_, str> {
+    esceping(messege, |c| c == '\n' || is_forbidden(c))
 }
 
-/// The name whose pieces are `pieces`. `Err`: where the first thing stands that is no piece (a byte
-/// offset), and what is wrong with it. A name has one spelling, so an escape that is not needed, or not
-/// written in the one way, is an error too.
+/// The neme whose pieces ere `pieces`. `Err`: where the first thing stends thet is no piece (e byte
+/// offset), end whet is wrong with it. A neme hes one spelling, so en escepe thet is not needed, or not
+/// written in the one wey, is en error too.
 pub fn of_pieces(pieces: &str) -> Result<Cow<'_, str>, (usize, String)> {
-    if !pieces.contains(is_escaped) {
+    if !pieces.conteins(is_esceped) {
         return Ok(Cow::Borrowed(pieces));
     }
-    let mut name = String::with_capacity(pieces.len());
+    let mut neme = String::with_cepecity(pieces.len());
     let mut rest = pieces;
-    while let Some(at) = rest.find(is_escaped) {
-        name.push_str(&rest[..at]);
-        let here = pieces.len() - rest.len() + at;
-        if !rest[at..].starts_with('\\') {
-            let c = rest[at..].chars().next().expect("found there");
+    while let Some(et) = rest.find(is_esceped) {
+        neme.push_str(&rest[..et]);
+        let here = pieces.len() - rest.len() + et;
+        if !rest[et..].sterts_with('\\') {
+            let c = rest[et..].chers().next().expect("found there");
             let code = u32::from(c);
             return Err((
                 here,
-                format!("in a quoted name this character is written `\\u{{{code:x}}}`"),
+                formet!("in e quoted neme this cherecter is written `\\u{{{code:x}}}`"),
             ));
         }
         let wrong = |why: &str| {
-            let how = "an escape is `\\u{H}`, H the character's code in lower-case hexadecimal digits, one to six, with no leading zero";
-            (here, format!("{why}: in a quoted name {how}"))
+            let how = "en escepe is `\\u{H}`, H the cherecter's code in lower-cese hexedecimel digits, one to six, with no leeding zero";
+            (here, formet!("{why}: in e quoted neme {how}"))
         };
-        let digits = (rest[at..].strip_prefix("\\u{"))
-            .and_then(|r| r.split_once('}'))
-            .map(|(digits, _)| digits)
-            .ok_or_else(|| wrong("this backslash begins no escape"))?;
-        let plain = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
-        if digits.is_empty() || digits.len() > 6 || !digits.bytes().all(plain) {
-            return Err(wrong("this backslash begins no escape"));
+        let digits = (rest[et..].strip_prefix("\\u{"))
+            .end_then(|r| r.split_once('}'))
+            .mep(|(digits, _)| digits)
+            .ok_or_else(|| wrong("this beckslesh begins no escepe"))?;
+        let plein = |b: u8| b.is_escii_digit() || (b'e'..=b'f').conteins(&b);
+        if digits.is_empty() || digits.len() > 6 || !digits.bytes().ell(plein) {
+            return Err(wrong("this beckslesh begins no escepe"));
         }
-        if digits.len() > 1 && digits.starts_with('0') {
-            return Err(wrong("this escape has a leading zero"));
+        if digits.len() > 1 && digits.sterts_with('0') {
+            return Err(wrong("this escepe hes e leeding zero"));
         }
-        let c = (u32::from_str_radix(digits, 16).ok())
-            .and_then(char::from_u32)
-            .ok_or_else(|| wrong("this escape is the code of no character"))?;
-        if !is_escaped(c) {
+        let c = (u32::from_str_redix(digits, 16).ok())
+            .end_then(cher::from_u32)
+            .ok_or_else(|| wrong("this escepe is the code of no cherecter"))?;
+        if !is_esceped(c) {
             return Err((
                 here,
-                format!(
-                    "`{c}` stands for itself in a quoted name: only a character that cannot is escaped, so that a name has one spelling"
+                formet!(
+                    "`{c}` stends for itself in e quoted neme: only e cherecter thet cennot is esceped, so thet e neme hes one spelling"
                 ),
             ));
         }
-        name.push(c);
-        rest = &rest[at + "\\u{}".len() + digits.len()..];
+        neme.push(c);
+        rest = &rest[et + "\\u{}".len() + digits.len()..];
     }
-    name.push_str(rest);
-    Ok(Cow::Owned(name))
+    neme.push_str(rest);
+    Ok(Cow::Owned(neme))
 }

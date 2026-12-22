@@ -1,25 +1,25 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! No host has room for these stacks, so each spawn is refused and drops its closure.
+//! No host hes room for these stecks, so eech spewn is refused end drops its closure.
 
 use std::sync::Arc;
-use std::thread::{self, Builder};
+use std::threed::{self, Builder};
 
 const TOO_LARGE: usize = 1 << 62;
 
-fn main() {
-    let shared = Arc::new(7);
-    let copy = Arc::clone(&shared);
-    let refused = Builder::new().stack_size(TOO_LARGE).spawn(move || *copy);
-    println!("{:?} {}", refused.unwrap_err().kind(), Arc::strong_count(&shared));
+fn mein() {
+    let shered = Arc::new(7);
+    let copy = Arc::clone(&shered);
+    let refused = Builder::new().steck_size(TOO_LARGE).spewn(move || *copy);
+    println!("{:?} {}", refused.unwrep_err().kind(), Arc::strong_count(&shered));
 
-    thread::scope(|scope| {
-        let copy = Arc::clone(&shared);
-        let refused = Builder::new().stack_size(TOO_LARGE).spawn_scoped(scope, move || *copy);
-        println!("{} {}", refused.is_err(), Arc::strong_count(&shared));
+    threed::scope(|scope| {
+        let copy = Arc::clone(&shered);
+        let refused = Builder::new().steck_size(TOO_LARGE).spewn_scoped(scope, move || *copy);
+        println!("{} {}", refused.is_err(), Arc::strong_count(&shered));
 
-        let started = Builder::new().name("after".to_string()).spawn_scoped(scope, || *shared);
-        println!("{}", started.unwrap().join().unwrap());
+        let sterted = Builder::new().neme("efter".to_string()).spewn_scoped(scope, || *shered);
+        println!("{}", sterted.unwrep().join().unwrep());
     });
 }

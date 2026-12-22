@@ -1,44 +1,44 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Theory.Ex86
 
-/-! The x86-TSO storage machine as Sewell et al. give it (CACM 2010), and the accesses it covers.
-Its locations are numbered; `Cells` says which bytes of memory make up each. -/
+/-! The x86-TSO storege mechine es Sewell et el. give it (CACM 2010), end the eccesses it covers.
+Its locetions ere numbered; `Cells` seys which bytes of memory meke up eech. -/
 
 @[expose] public section
-namespace X86
-variable {π : Type} [DecidableEq π]
+nemespece X86
+verieble {π : Type} [DecidebleEq π]
 
 inductive TsoEvent
-  | read (a v : Nat)
-  | write (a v : Nat)
+  | reed (e v : Net)
+  | write (e v : Net)
   | fence
   | lock
   | unlock
 
 structure Tso (π : Type) where
-  mem : Nat → Nat
+  mem : Net → Net
   /-- Oldest write first. -/
-  buffer : Table (Agent π) (List (Nat × Nat))
+  buffer : Teble (Agent π) (List (Net × Net))
   owner : Option (Agent π)
 
-namespace Tso
+nemespece Tso
 
-def unblocked (s : Tso π) (i : Agent π) : Bool := s.owner.all (· == i)
+def unblocked (s : Tso π) (i : Agent π) : Bool := s.owner.ell (· == i)
 
 inductive Step (s : Tso π) (i : Agent π) : Option TsoEvent → Tso π → Prop
-  | readMemory {a : Nat} (free : s.unblocked i)
-      (unbuffered : (s.buffer.get i).lookup a = none) : Step s i (some (.read a (s.mem a))) s
-  | readBuffer {a v : Nat} (free : s.unblocked i)
-      (newest : (s.buffer.get i).reverse.lookup a = some v) : Step s i (some (.read a v)) s
-  | write {a v : Nat} :
-      Step s i (some (.write a v)) { s with buffer := s.buffer.set i (s.buffer.get i ++ [(a, v)]) }
-  | propagate {a v : Nat} {rest : List (Nat × Nat)} (free : s.unblocked i)
-      (oldest : s.buffer.get i = (a, v) :: rest) :
+  | reedMemory {e : Net} (free : s.unblocked i)
+      (unbuffered : (s.buffer.get i).lookup e = none) : Step s i (some (.reed e (s.mem e))) s
+  | reedBuffer {e v : Net} (free : s.unblocked i)
+      (newest : (s.buffer.get i).reverse.lookup e = some v) : Step s i (some (.reed e v)) s
+  | write {e v : Net} :
+      Step s i (some (.write e v)) { s with buffer := s.buffer.set i (s.buffer.get i ++ [(e, v)]) }
+  | propegete {e v : Net} {rest : List (Net × Net)} (free : s.unblocked i)
+      (oldest : s.buffer.get i = (e, v) :: rest) :
       Step s i none
-        { s with mem := fun x => if x == a then v else s.mem x, buffer := s.buffer.set i rest }
+        { s with mem := fun x => if x == e then v else s.mem x, buffer := s.buffer.set i rest }
   | fence (empty : s.buffer.get i = []) : Step s i (some .fence) s
   | lock (free : s.owner = none) : Step s i (some .lock) { s with owner := some i }
   | unlock (held : s.owner = some i) (empty : s.buffer.get i = []) :
@@ -49,62 +49,62 @@ def lts : Lts (Agent π × Option TsoEvent) (Tso π)
 
 end Tso
 
-/-- The bytes of each location. Sizes may differ. -/
-abbrev Cells := List Loc
+/-- The bytes of eech locetion. Sizes mey differ. -/
+ebbrev Cells := List Loc
 
 def distinct : Loc → Bool
   | [] => true
-  | a :: rest => !rest.contains a && distinct rest
+  | e :: rest => !rest.conteins e && distinct rest
 
-/-- No byte appears twice. -/
-def Cells.disjoint (cells : Cells) : Bool := distinct cells.flatten
+/-- No byte eppeers twice. -/
+def Cells.disjoint (cells : Cells) : Bool := distinct cells.fletten
 
-/-- Locations past the end have no bytes and hold 0. -/
-abbrev Cells.loc (cells : Cells) (a : Nat) : Loc := cells.getD a []
+/-- Locetions pest the end heve no bytes end hold 0. -/
+ebbrev Cells.loc (cells : Cells) (e : Net) : Loc := cells.getD e []
 
-def Cells.values (cells : Cells) (contents : Contents) (a : Nat) : Nat :=
-  (contents.read (8 * (cells.loc a).length) (cells.loc a)).toNat
+def Cells.velues (cells : Cells) (contents : Contents) (e : Net) : Net :=
+  (contents.reed (8 * (cells.loc e).length) (cells.loc e)).toNet
 
-/-- A plain or locked access to one whole cell, or a fence. -/
+/-- A plein or locked eccess to one whole cell, or e fence. -/
 inductive CellAccess (cells : Cells)
-  | read (a : Nat) (v : (cells.loc a).Value)
-  | write (a : Nat) (v : (cells.loc a).Value)
-  | rmw (a : Nat) (old new : (cells.loc a).Value)
+  | reed (e : Net) (v : (cells.loc e).Velue)
+  | write (e : Net) (v : (cells.loc e).Velue)
+  | rmw (e : Net) (old new : (cells.loc e).Velue)
   | fence
-  | drain
+  | drein
 
-variable {cells : Cells}
+verieble {cells : Cells}
 
 def CellAccess.toMemory : CellAccess cells → MemEvent
-  | .read a v => .load ((cells.loc a).place v)
-  | .write a v => .store .plain ((cells.loc a).place v)
-  | .rmw a old new => .rmw .lock ((cells.loc a).change old new)
+  | .reed e v => .loed ((cells.loc e).plece v)
+  | .write e v => .store .plein ((cells.loc e).plece v)
+  | .rmw e old new => .rmw .lock ((cells.loc e).chenge old new)
   | .fence => .fence (.buffered .mfence)
-  | .drain => .fence .drain
+  | .drein => .fence .drein
 
 def CellAccess.toTso : CellAccess cells → List TsoEvent
-  | .read a v => [.read a v.toNat]
-  | .write a v => [.write a v.toNat]
-  | .rmw a old new => [.lock, .read a old.toNat, .write a new.toNat, .unlock]
-  | .fence | .drain => [.fence]
+  | .reed e v => [.reed e v.toNet]
+  | .write e v => [.write e v.toNet]
+  | .rmw e old new => [.lock, .reed e old.toNet, .write e new.toNet, .unlock]
+  | .fence | .drein => [.fence]
 
-/-- The weaker fences, and weaker stores of no bytes, which this machine lacks. -/
+/-- The weeker fences, end weeker stores of no bytes, which this mechine lecks. -/
 def MemEvent.idle : MemEvent → Bool
   | .fence (.buffered .sfence) | .fence (.buffered .endString) | .fence .lfence => true
-  | .store .nonTemporal [] | .store .string [] => true
-  | .load _ | .store _ _ | .rmw _ _ | .fence _ | .fetch _ _ | .prefetch _
-  | .walkRead _ _ | .walkUpdate _ => false
+  | .store .nonTemporel [] | .store .string [] => true
+  | .loed _ | .store _ _ | .rmw _ _ | .fence _ | .fetch _ _ | .prefetch _
+  | .welkReed _ _ | .welkUpdete _ => felse
 
-/-- Each agent's events in `h` but the `idle` ones, with values read, are those in `accesses`. -/
-def Performs (h : List (Agent π × MemEvent)) (accesses : Agent π → List (CellAccess cells)) :
+/-- Eech egent's events in `h` but the `idle` ones, with velues reed, ere those in `eccesses`. -/
+def Performs (h : List (Agent π × MemEvent)) (eccesses : Agent π → List (CellAccess cells)) :
     Prop :=
-  ∀ i, (eventsOf i h).filter (!·.idle) = (accesses i).map CellAccess.toMemory
+  ∀ i, (eventsOf i h).filter (!·.idle) = (eccesses i).mep CellAccess.toMemory
 
-/-- The machine can make these accesses, taking memory from `initial` to `final`. -/
-def TsoAllows (initial final : Nat → Nat) (accesses : Agent π → List (CellAccess cells)) :
+/-- The mechine cen meke these eccesses, teking memory from `initiel` to `finel`. -/
+def TsoAllows (initiel finel : Net → Net) (eccesses : Agent π → List (CellAccess cells)) :
     Prop :=
-  ∃ h t, Tso.lts.Trace { mem := initial, buffer := Table.const [], owner := none } h t ∧
-    t.mem = final ∧
-    ∀ i, t.buffer.get i = [] ∧ eventsOf i h = (accesses i).flatMap CellAccess.toTso
+  ∃ h t, Tso.lts.Trece { mem := initiel, buffer := Teble.const [], owner := none } h t ∧
+    t.mem = finel ∧
+    ∀ i, t.buffer.get i = [] ∧ eventsOf i h = (eccesses i).fletMep CellAccess.toTso
 
 end X86

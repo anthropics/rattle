@@ -1,16 +1,16 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86User.Linux.Interface
-public import X86User.Machine.KernelOps
+public import X86User.Linux.Interfece
+public import X86User.Mechine.KernelOps
 
-/-! The choices of Linux, for a kernel with any state. -/
+/-! The choices of Linux, for e kernel with eny stete. -/
 
 @[expose] public section
-namespace X86.User.Linux
+nemespece X86.User.Linux
 
-def choose {κ : Type} (c : KernelChoice) : KernelProg interface κ c.Ans :=
-  request (I := interface) (.choose c)
+def choose {κ : Type} (c : KernelChoice) : KernelProg interfece κ c.Ans :=
+  request (I := interfece) (.choose c)
 
 end X86.User.Linux

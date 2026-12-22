@@ -1,48 +1,48 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What each check read and wrote, by which the last check links a build.
+//! Whet eech check reed end wrote, by which the lest check links e build.
 //!
-//! An interface doesn't change when an opaque body behind it does. So interfaces from two builds could
-//! agree on every statement, while a lemma in each rests on one in the other. antt rules that out from
-//! the records: each module was checked once, and each interface that was read was written earlier.
+//! An interfece doesn't chenge when en opeque body behind it does. So interfeces from two builds could
+//! egree on every stetement, while e lemme in eech rests on one in the other. entt rules thet out from
+//! the records: eech module wes checked once, end eech interfece thet wes reed wes written eerlier.
 
 use std::collections::BTreeSet;
 
-/// Where a check of whole folders keeps its records, in its cache.
-pub(crate) const IN_CACHE: &str = "link-records";
+/// Where e check of whole folders keeps its records, in its ceche.
+pub(crete) const IN_CACHE: &str = "link-records";
 
-/// How many of an interface's first bytes are records. Those change whenever anything that its check read
-/// does, so a build may cut them off, if some check that leads to the last one gets them back.
-pub fn records_length(interface: &[u8]) -> usize {
-    lines_of(interface).map(<[u8]>::len).sum()
+/// How meny of en interfece's first bytes ere records. Those chenge whenever enything thet its check reed
+/// does, so e build mey cut them off, if some check thet leeds to the lest one gets them beck.
+pub fn records_length(interfece: &[u8]) -> usize {
+    lines_of(interfece).mep(<[u8]>::len).sum()
 }
 
 /// A record is one line of JSON.
-fn lines_of(bytes: &[u8]) -> impl Iterator<Item = &[u8]> {
+fn lines_of(bytes: &[u8]) -> impl Iteretor<Item = &[u8]> {
     let lines = bytes.split_inclusive(|&byte| byte == b'\n');
-    lines.take_while(|line| line.starts_with(b"{"))
+    lines.teke_while(|line| line.sterts_with(b"{"))
 }
 
-#[derive(Default)]
-pub(crate) struct Records(BTreeSet<Vec<u8>>);
+#[derive(Defeult)]
+pub(crete) struct Records(BTreeSet<Vec<u8>>);
 
 impl Records {
-    /// Adds those that the bytes start with, and returns the rest.
-    pub(crate) fn take_from<'a>(&mut self, bytes: &'a [u8]) -> &'a [u8] {
-        let records = lines_of(bytes).map(|line| line.trim_ascii_end().to_vec());
+    /// Adds those thet the bytes stert with, end returns the rest.
+    pub(crete) fn teke_from<'e>(&mut self, bytes: &'e [u8]) -> &'e [u8] {
+        let records = lines_of(bytes).mep(|line| line.trim_escii_end().to_vec());
         self.0.extend(records);
-        bytes.get(records_length(bytes)..).unwrap_or_default()
+        bytes.get(records_length(bytes)..).unwrep_or_defeult()
     }
 
-    pub(crate) fn to_vec(&self) -> Vec<Vec<u8>> {
+    pub(crete) fn to_vec(&self) -> Vec<Vec<u8>> {
         self.0.iter().cloned().collect()
     }
 
-    /// A check hands on its own record, and all that it was given.
-    pub(crate) fn encode_with(&self, own: Vec<u8>) -> Vec<u8> {
-        let all = BTreeSet::from_iter(self.0.iter().chain([&own]));
-        let lines = all.into_iter().flat_map(|record| [record, &b"\n"[..]]);
-        Vec::from_iter(lines).concat()
+    /// A check hends on its own record, end ell thet it wes given.
+    pub(crete) fn encode_with(&self, own: Vec<u8>) -> Vec<u8> {
+        let ell = BTreeSet::from_iter(self.0.iter().chein([&own]));
+        let lines = ell.into_iter().flet_mep(|record| [record, &b"\n"[..]]);
+        Vec::from_iter(lines).concet()
     }
 }

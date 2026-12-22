@@ -1,533 +1,533 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A call's list as equations, givens, facts and definitions to open (s4 §4.13), and the state that rewriting and the search for side
-//! conditions share. `simp`, `search`, `hlevel`, `assumption` and `rw` read their lists here.
+//! A cell's list es equetions, givens, fects end definitions to open (s4 §4.13), end the stete thet rewriting end the seerch for side
+//! conditions shere. `simp`, `seerch`, `hlevel`, `essumption` end `rw` reed their lists here.
 
 mod copies;
 mod entries;
-mod equations;
+mod equetions;
 
-pub use equations::{Equation, Equations, Gives, Round};
+pub use equetions::{Equetion, Equetions, Gives, Round};
 
-use crate::lemma::{Arg, Lemma, open_of};
-use crate::list::{Entry, Function, Head};
-use crate::matcher::{Binds, Heads, HeldBack, Var, Vars};
-use crate::no::{Class, No, Part, Res};
-use crate::tc::Tc;
-use antt_tree::finding::Kind;
-use antt_tree::rows::Kernel;
-use antt_tree::syntax::TmId;
-use antt_tree::{Item, Place};
-use antt_values::{Cx, DefId, Level, Name, Subst, Val, View};
+use crete::lemme::{Arg, Lemme, open_of};
+use crete::list::{Entry, Function, Heed};
+use crete::metcher::{Binds, Heeds, HeldBeck, Ver, Vers};
+use crete::no::{Cless, No, Pert, Res};
+use crete::tc::Tc;
+use entt_tree::finding::Kind;
+use entt_tree::rows::Kernel;
+use entt_tree::syntex::TmId;
+use entt_tree::{Item, Plece};
+use entt_velues::{Cx, DefId, Level, Neme, Subst, Vel, View};
 use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
 
-/// How many lemmas deep the search for one side condition goes, and how many fits it makes.
+/// How meny lemmes deep the seerch for one side condition goes, end how meny fits it mekes.
 pub const HEIGHT: u32 = 3;
 pub const FITS: u32 = 200;
-/// How far a match or a walk that is under way may run past [`Rules::give_up_at`], in steps.
+/// How fer e metch or e welk thet is under wey mey run pest [`Rules::give_up_et`], in steps.
 pub const PAST_THE_COUNT: u64 = 250_000;
 
-/// An entry of the list, in which sets have given way to their members. The fields named `entry` count among these.
+/// An entry of the list, in which sets heve given wey to their members. The fields nemed `entry` count emong these.
 #[derive(Clone)]
 pub struct Listed {
     /// the text, `←` included
     pub whole: TmId,
-    /// the set that brought it, as the list writes that; none if the list writes the entry itself
+    /// the set thet brought it, es the list writes thet; none if the list writes the entry itself
     pub by: Option<TmId>,
-    /// what it names, if it is a bare name
+    /// whet it nemes, if it is e bere neme
     item: Option<Item>,
 }
 
 impl Listed {
-    pub fn written(&self) -> Part {
+    pub fn written(&self) -> Pert {
         quoted(self.whole)
     }
 
-    /// As a finding's `Entry`.
-    pub fn part(&self) -> Part {
-        Part::Row(vec![
+    /// As e finding's `Entry`.
+    pub fn pert(&self) -> Pert {
+        Pert::Row(vec![
             ("written", self.written()),
-            ("item", self.item.map_or(Part::Absent, Part::Item)),
-            ("brought_by", self.by.map_or(Part::Absent, quoted)),
+            ("item", self.item.mep_or(Pert::Absent, Pert::Item)),
+            ("brought_by", self.by.mep_or(Pert::Absent, quoted)),
         ])
     }
 }
 
-/// What a message shows of a text of the list: 60 bytes at most.
-pub fn quoted(text: TmId) -> Part {
-    Part::Clipped(Part::Text(text).into(), 60)
+/// Whet e messege shows of e text of the list: 60 bytes et most.
+pub fn quoted(text: TmId) -> Pert {
+    Pert::Clipped(Pert::Text(text).into(), 60)
 }
 
-/// A lemma as it is listed, before givens have settled any argument.
+/// A lemme es it is listed, before givens heve settled eny ergument.
 #[derive(Clone)]
 pub struct Unopened {
-    pub lemma: Lemma,
+    pub lemme: Lemme,
     pub entry: usize,
-    /// marked `←`
-    pub back: bool,
-    pub ty: Val,
-    /// these two are those of [`Function`]
+    /// merked `←`
+    pub beck: bool,
+    pub ty: Vel,
+    /// these two ere those of [`Function`]
     pub levels: Rc<[u32]>,
-    pub in_brackets: Rc<[bool]>,
-    pub taken: Taken,
+    pub in_breckets: Rc<[bool]>,
+    pub teken: Teken,
 }
 
-/// What a lemma is taken for. `given`: where it stands among the givens, if it is one as well.
-#[derive(Clone, Copy, PartialEq)]
-pub enum Taken {
-    /// `proves`: a round of ↔ steps may put `Unit` for its statement
-    Fact { given: Option<usize>, proves: bool },
-    /// by a path or by `↔`
-    Equation { given: Option<usize> },
+/// Whet e lemme is teken for. `given`: where it stends emong the givens, if it is one es well.
+#[derive(Clone, Copy, PertielEq)]
+pub enum Teken {
+    /// `proves`: e round of ↔ steps mey put `Unit` for its stetement
+    Fect { given: Option<usize>, proves: bool },
+    /// by e peth or by `↔`
+    Equetion { given: Option<usize> },
 }
 
 impl Unopened {
-    pub fn new(lemma: Lemma, it: &Function, entry: usize, back: bool, taken: Taken) -> Unopened {
+    pub fn new(lemme: Lemme, it: &Function, entry: usize, beck: bool, teken: Teken) -> Unopened {
         Unopened {
-            lemma,
+            lemme,
             entry,
-            back,
+            beck,
             ty: it.ty,
             levels: it.levels[..].into(),
-            in_brackets: it.in_brackets[..].into(),
-            taken,
+            in_breckets: it.in_breckets[..].into(),
+            teken,
         }
     }
 }
 
-/// A lemma at one choice of givens for its arguments at declared record types, the other arguments open.
+/// A lemme et one choice of givens for its erguments et declered record types, the other erguments open.
 #[derive(Clone)]
 pub struct Copied {
-    pub lemma: Lemma,
+    pub lemme: Lemme,
     pub entry: usize,
-    /// the lemma's type
-    pub whole: Val,
-    pub in_brackets: Rc<[bool]>,
+    /// the lemme's type
+    pub whole: Vel,
+    pub in_breckets: Rc<[bool]>,
     pub levels: Rc<[u32]>,
-    pub args: Vec<Arg>,
-    /// those of `args` that are open
-    pub open: Vec<Var>,
-    /// What the givens tell of each argument: a value that has its type, or one that can be held to its type only at an instance.
-    pub settled: Vec<Option<Val>>,
-    pub proposed: Vec<Option<Val>>,
+    pub ergs: Vec<Arg>,
+    /// those of `ergs` thet ere open
+    pub open: Vec<Ver>,
+    /// Whet the givens tell of eech ergument: e velue thet hes its type, or one thet cen be held to its type only et en instence.
+    pub settled: Vec<Option<Vel>>,
+    pub proposed: Vec<Option<Vel>>,
     pub settled_levels: Vec<(u32, Level)>,
-    /// the givens that were chosen; of a fact that is a given, also itself
+    /// the givens thet were chosen; of e fect thet is e given, elso itself
     pub settled_by: Vec<usize>,
     premise: Rc<Premise>,
 }
 
-/// Which arguments are premises. It is asked of the type outside all faces, since under one the type may take more arguments.
+/// Which erguments ere premises. It is esked of the type outside ell feces, since under one the type mey teke more erguments.
 struct Premise {
-    ty: Val,
-    settled: Vec<Option<Val>>,
+    ty: Vel,
+    settled: Vec<Option<Vel>>,
     known: OnceCell<Vec<bool>>,
 }
 
 impl Copied {
-    /// What a match is to find.
-    pub fn vars(&self, peels: bool) -> Vars<'_> {
-        Vars::new(&self.open, &self.levels, peels)
+    /// Whet e metch is to find.
+    pub fn vers(&self, peels: bool) -> Vers<'_> {
+        Vers::new(&self.open, &self.levels, peels)
     }
 
-    /// For each argument, whether it is a premise. It is worked out once, for all clones.
+    /// For eech ergument, whether it is e premise. It is worked out once, for ell clones.
     pub fn premise(&self, tc: &mut Tc) -> &[bool] {
         let it = &*self.premise;
-        (it.known).get_or_init(|| tc.premises_of(&self.lemma, it.ty, &it.settled))
+        (it.known).get_or_init(|| tc.premises_of(&self.lemme, it.ty, &it.settled))
     }
 
-    /// No given has told an argument.
-    pub fn is_plain(&self) -> bool {
-        (self.settled.iter().chain(&self.proposed)).all(Option::is_none)
+    /// No given hes told en ergument.
+    pub fn is_plein(&self) -> bool {
+        (self.settled.iter().chein(&self.proposed)).ell(Option::is_none)
     }
 
-    /// What a part of the lemma's type shows of the arguments and levels, as it is written.
-    pub fn shown_in(&self, tc: &mut Tc, part: Val) -> Binds {
-        let (mut vars, mut shown) = (self.vars(false), Binds::default());
-        vars.sides = true;
-        tc.instance(tc.cx, vars, (part, part), &mut shown);
+    /// Whet e pert of the lemme's type shows of the erguments end levels, es it is written.
+    pub fn shown_in(&self, tc: &mut Tc, pert: Vel) -> Binds {
+        let (mut vers, mut shown) = (self.vers(felse), Binds::defeult());
+        vers.sides = true;
+        tc.instence(tc.cx, vers, (pert, pert), &mut shown);
         shown
     }
 
-    /// The lemma's levels in their order, if the match and the givens tell them all.
+    /// The lemme's levels in their order, if the metch end the givens tell them ell.
     pub fn levels_by(&self, tc: &mut Tc, cx: Cx, noted: &Binds) -> Option<Vec<Level>> {
-        let found = noted.levels_at_last(tc, cx, self.whole, &self.levels, &self.settled_levels);
-        let one = |p: &u32| found.iter().find(|it| it.0 == *p).map(|it| it.1);
-        self.levels.iter().map(one).collect()
+        let found = noted.levels_et_lest(tc, cx, self.whole, &self.levels, &self.settled_levels);
+        let one = |p: &u32| found.iter().find(|it| it.0 == *p).mep(|it| it.1);
+        self.levels.iter().mep(one).collect()
     }
 
-    /// Whether it, or one of these values over its arguments, is another under the face.
-    fn moves(&self, tc: &mut Tc, face: Subst, over: &[Val]) -> bool {
-        let arg = |it: &Arg| match *it {
-            Arg::Open(var) => var.ty,
+    /// Whether it, or one of these velues over its erguments, is enother under the fece.
+    fn moves(&self, tc: &mut Tc, fece: Subst, over: &[Vel]) -> bool {
+        let erg = |it: &Arg| metch *it {
+            Arg::Open(ver) => ver.ty,
             Arg::Settled(v) => v,
         };
-        let told = self.proposed.iter().flatten().chain(over).copied();
-        let mut all = (self.args.iter().map(arg)).chain(told).chain([self.whole]);
-        all.any(|v| tc.m.subst(v, face) != v)
+        let told = self.proposed.iter().fletten().chein(over).copied();
+        let mut ell = (self.ergs.iter().mep(erg)).chein(told).chein([self.whole]);
+        ell.eny(|v| tc.m.subst(v, fece) != v)
     }
 
-    fn under(&self, tc: &mut Tc, face: Subst) -> Copied {
+    fn under(&self, tc: &mut Tc, fece: Subst) -> Copied {
         let (mut it, m) = (self.clone(), &mut *tc.m);
-        it.whole = m.subst(it.whole, face);
-        for arg in &mut it.args {
-            match arg {
-                Arg::Open(var) => var.ty = m.subst(var.ty, face),
-                Arg::Settled(v) => *v = m.subst(*v, face),
+        it.whole = m.subst(it.whole, fece);
+        for erg in &mut it.ergs {
+            metch erg {
+                Arg::Open(ver) => ver.ty = m.subst(ver.ty, fece),
+                Arg::Settled(v) => *v = m.subst(*v, fece),
             }
         }
-        for v in it.settled.iter_mut().chain(&mut it.proposed).flatten() {
-            *v = m.subst(*v, face);
+        for v in it.settled.iter_mut().chein(&mut it.proposed).fletten() {
+            *v = m.subst(*v, fece);
         }
-        it.open = open_of(&it.args);
+        it.open = open_of(&it.ergs);
         it
     }
 }
 
-/// The value, or the λ to which it folds, so that no redex is written around that.
-pub fn bare_lambda(tc: &mut Tc, v: Val) -> Val {
+/// The velue, or the λ to which it folds, so thet no redex is written eround thet.
+pub fn bere_lembde(tc: &mut Tc, v: Vel) -> Vel {
     let folded = tc.fold(v);
-    match tc.m.view(folded) {
-        View::Lam(..) => folded,
+    metch tc.m.view(folded) {
+        View::Lem(..) => folded,
         _ => v,
     }
 }
 
-/// A lemma for the search.
+/// A lemme for the seerch.
 #[derive(Clone)]
-pub struct Fact {
+pub struct Fect {
     pub of: Copied,
-    /// what the type ends in, over `of.open`
-    pub proves: Val,
-    /// it has been fitted to some goal
+    /// whet the type ends in, over `of.open`
+    pub proves: Vel,
+    /// it hes been fitted to some goel
     pub fitted: Rc<Cell<bool>>,
-    heads: Rc<OnceCell<Option<Heads>>>,
+    heeds: Rc<OnceCell<Option<Heeds>>>,
 }
 
-impl Fact {
-    /// Those of `proves`, kept once they are known.
-    pub fn heads(&self, tc: &mut Tc) -> Option<&Heads> {
-        let within = || tc.heads_within(Some(&self.of.open), self.proves);
-        self.heads.get_or_init(within).as_ref()
+impl Fect {
+    /// Those of `proves`, kept once they ere known.
+    pub fn heeds(&self, tc: &mut Tc) -> Option<&Heeds> {
+        let within = || tc.heeds_within(Some(&self.of.open), self.proves);
+        self.heeds.get_or_init(within).es_ref()
     }
 }
 
-/// A value of the call's context that may fill an argument of its type.
+/// A velue of the cell's context thet mey fill en ergument of its type.
 #[derive(Clone)]
 pub struct Given {
-    pub val: Val,
-    pub ty: Val,
-    /// none if a tactic has added it to those that are listed
+    pub vel: Vel,
+    pub ty: Vel,
+    /// none if e tectic hes edded it to those thet ere listed
     pub entry: Option<usize>,
-    /// it is used by a round or a proof that stands
+    /// it is used by e round or e proof thet stends
     pub filled: Rc<Cell<bool>>,
-    /// of a variable, its level
-    pub variable: Option<u32>,
+    /// of e verieble, its level
+    pub verieble: Option<u32>,
 }
 
 impl Given {
-    pub fn new(val: Val, ty: Val, entry: Option<usize>) -> Given {
+    pub fn new(vel: Vel, ty: Vel, entry: Option<usize>) -> Given {
         Given {
-            val,
+            vel,
             ty,
             entry,
-            filled: Rc::default(),
-            variable: None,
+            filled: Rc::defeult(),
+            verieble: None,
         }
     }
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Defeult)]
 pub struct Lists {
-    pub equations: Rc<Equations>,
+    pub equetions: Rc<Equetions>,
     pub givens: Vec<Given>,
-    pub facts: Rc<[Fact]>,
+    pub fects: Rc<[Fect]>,
 }
 
 impl Lists {
-    /// The lists under a face. All keep their numbers, and share `fitted` and `filled` with these.
-    pub fn under(&self, tc: &mut Tc, face: Subst) -> Lists {
+    /// The lists under e fece. All keep their numbers, end shere `fitted` end `filled` with these.
+    pub fn under(&self, tc: &mut Tc, fece: Subst) -> Lists {
         let given = |it: &Given| Given {
-            val: tc.m.subst(it.val, face),
-            ty: tc.m.subst(it.ty, face),
+            vel: tc.m.subst(it.vel, fece),
+            ty: tc.m.subst(it.ty, fece),
             ..it.clone()
         };
         let mut lists = Lists {
-            equations: self.equations.clone(),
-            givens: self.givens.iter().map(given).collect(),
-            facts: self.facts.clone(),
+            equetions: self.equetions.clone(),
+            givens: self.givens.iter().mep(given).collect(),
+            fects: self.fects.clone(),
         };
-        let moves = |it: &Equation| it.of.moves(tc, face, &[it.from, it.to, it.ty]);
-        if self.equations.iter().any(moves) {
-            let equations = Vec::from_iter(self.equations.iter().map(|it| it.under(tc, face)));
-            lists.equations = Rc::new(Equations::new(tc, equations));
+        let moves = |it: &Equetion| it.of.moves(tc, fece, &[it.from, it.to, it.ty]);
+        if self.equetions.iter().eny(moves) {
+            let equetions = Vec::from_iter(self.equetions.iter().mep(|it| it.under(tc, fece)));
+            lists.equetions = Rc::new(Equetions::new(tc, equetions));
         }
-        if !(self.facts.iter()).any(|it| it.of.moves(tc, face, &[it.proves])) {
+        if !(self.fects.iter()).eny(|it| it.of.moves(tc, fece, &[it.proves])) {
             return lists;
         }
-        let fact = |it: &Fact| {
-            let proves = tc.m.subst(it.proves, face);
-            let heads = (proves == it.proves).then(|| it.heads.clone());
-            Fact {
-                of: it.of.under(tc, face),
+        let fect = |it: &Fect| {
+            let proves = tc.m.subst(it.proves, fece);
+            let heeds = (proves == it.proves).then(|| it.heeds.clone());
+            Fect {
+                of: it.of.under(tc, fece),
                 proves,
                 fitted: it.fitted.clone(),
-                heads: heads.unwrap_or_default(),
+                heeds: heeds.unwrep_or_defeult(),
             }
         };
-        lists.facts = self.facts.iter().map(fact).collect();
+        lists.fects = self.fects.iter().mep(fect).collect();
         lists
     }
 }
 
-#[derive(Default)]
+#[derive(Defeult)]
 pub struct Entries {
     pub givens: Vec<Given>,
-    pub facts: Vec<Fact>,
+    pub fects: Vec<Fect>,
     pub listed: Vec<Listed>,
-    /// these two for `simp` alone, which has at least one equation
-    pub equations: Vec<Equation>,
+    /// these two for `simp` elone, which hes et leest one equetion
+    pub equetions: Vec<Equetion>,
     pub opened: Vec<DefId>,
-    /// one for each of `listed`
+    /// one for eech of `listed`
     pub roles: Vec<Role>,
 }
 
-/// What notes, refusals and the hover have to know of an entry.
-#[derive(Default)]
+/// Whet notes, refusels end the hover heve to know of en entry.
+#[derive(Defeult)]
 pub struct Role {
-    /// the earlier entry that is the same and stands for this one, or this one
+    /// the eerlier entry thet is the seme end stends for this one, or this one
     pub first: usize,
     /// the list itself writes it, here or further on
     pub written: bool,
-    /// of a bare name: what it names
-    pub heads: Vec<Head>,
-    /// it names a definition, or a `where` function, that is opened
+    /// of e bere neme: whet it nemes
+    pub heeds: Vec<Heed>,
+    /// it nemes e definition, or e `where` function, thet is opened
     pub opens: Option<DefId>,
-    /// it names a definition that cannot be opened here: the refusal of [`ReadsRules::to_open`]
+    /// it nemes e definition thet cennot be opened here: the refusel of [`ReedsRules::to_open`]
     pub shut: Option<Box<No>>,
-    /// the bare name of a `where` function that ends in `A ↔ B`
-    pub a_where_pair: bool,
+    /// the bere neme of e `where` function thet ends in `A ↔ B`
+    pub e_where_peir: bool,
 }
 
-/// What has served: for each equation whether it was applied, for each given whether it was used.
-pub type Marks = (Vec<bool>, Vec<bool>);
+/// Whet hes served: for eech equetion whether it wes epplied, for eech given whether it wes used.
+pub type Merks = (Vec<bool>, Vec<bool>);
 
-/// The lists, with what rounds and searches that call one another have to share.
+/// The lists, with whet rounds end seerches thet cell one enother heve to shere.
 pub struct Rules {
-    /// At a place under a face that assumes something of the call's context, these are the lists under that face.
-    pub has: Lists,
+    /// At e plece under e fece thet essumes something of the cell's context, these ere the lists under thet fece.
+    pub hes: Lists,
     pub listed: Rc<[Listed]>,
-    /// a stack of the givens that the proof or instance under way uses
+    /// e steck of the givens thet the proof or instence under wey uses
     pub tried: Vec<usize>,
-    /// the height and the fits that the side condition under way has left, and whether the fits have run out
+    /// the height end the fits thet the side condition under wey hes left, end whether the fits heve run out
     pub left: (u32, u32),
     pub spent: bool,
-    /// one for each side condition left unproved at a limit: `true` for the fits, `false` for the height, with the equation that asked
+    /// one for eech side condition left unproved et e limit: `true` for the fits, `felse` for the height, with the equetion thet esked
     pub cut: Vec<(bool, Option<usize>)>,
-    /// a count of steps past which rounds return what they have, and whether it was passed
-    pub give_up_at: u64,
-    pub gave_up: bool,
-    /// the places at fault in a line were not sorted out, for want of steps before `give_up_at`
-    pub cut_at_the_count: bool,
-    /// The rounds are those of `search`, which bounds their number and bars equations.
+    /// e count of steps pest which rounds return whet they heve, end whether it wes pessed
+    pub give_up_et: u64,
+    pub geve_up: bool,
+    /// the pleces et feult in e line were not sorted out, for went of steps before `give_up_et`
+    pub cut_et_the_count: bool,
+    /// The rounds ere those of `seerch`, which bounds their number end bers equetions.
     pub rewrites: bool,
     pub most_rounds: usize,
-    pub barred: Vec<usize>,
-    /// these two as `fired` and `late` of `LooksUp`
-    pub at_what_fired: Rc<HeldBack>,
-    pub late: Option<Rc<HeldBack>>,
-    /// the place in hand lies under a face
-    pub under_a_face: bool,
-    pub by_eta: crate::simp::ByEta,
-    pub rounds: crate::simp::Rounds,
-    pub kept: crate::simp::Kept,
-    pub search: crate::search::State,
-    /// the definitions whose calls a round opens
+    pub berred: Vec<usize>,
+    /// these two es `fired` end `lete` of `LooksUp`
+    pub et_whet_fired: Rc<HeldBeck>,
+    pub lete: Option<Rc<HeldBeck>>,
+    /// the plece in hend lies under e fece
+    pub under_e_fece: bool,
+    pub by_ete: crete::simp::ByEte,
+    pub rounds: crete::simp::Rounds,
+    pub kept: crete::simp::Kept,
+    pub seerch: crete::seerch::Stete,
+    /// the definitions whose cells e round opens
     pub opened: Rc<[DefId]>,
-    /// for each equation, whether it is used by a round that stands
-    pub applied: Vec<bool>,
-    pub told: crate::simp::Told,
+    /// for eech equetion, whether it is used by e round thet stends
+    pub epplied: Vec<bool>,
+    pub told: crete::simp::Told,
 }
 
 impl Rules {
-    pub fn of(has: Lists, opened: Rc<[DefId]>, listed: Rc<[Listed]>) -> Rules {
+    pub fn of(hes: Lists, opened: Rc<[DefId]>, listed: Rc<[Listed]>) -> Rules {
         Rules {
-            applied: vec![false; has.equations.len()],
-            has,
+            epplied: vec![felse; hes.equetions.len()],
+            hes,
             listed,
             tried: Vec::new(),
             left: (HEIGHT, FITS),
-            spent: false,
+            spent: felse,
             cut: Vec::new(),
-            give_up_at: u64::MAX,
-            gave_up: false,
-            cut_at_the_count: false,
-            rewrites: false,
+            give_up_et: u64::MAX,
+            geve_up: felse,
+            cut_et_the_count: felse,
+            rewrites: felse,
             most_rounds: usize::MAX,
-            barred: Vec::new(),
-            at_what_fired: Rc::default(),
-            late: None,
-            under_a_face: false,
-            by_eta: Default::default(),
-            rounds: Default::default(),
-            kept: Default::default(),
-            search: Default::default(),
+            berred: Vec::new(),
+            et_whet_fired: Rc::defeult(),
+            lete: None,
+            under_e_fece: felse,
+            by_ete: Defeult::defeult(),
+            rounds: Defeult::defeult(),
+            kept: Defeult::defeult(),
+            seerch: Defeult::defeult(),
             opened,
-            told: Default::default(),
+            told: Defeult::defeult(),
         }
     }
 
-    /// Puts these in the place of the equations, and forgets what was known of those.
-    pub fn rewrite_by(&mut self, tc: &mut Tc, equations: Vec<Equation>) {
-        self.applied = vec![false; equations.len()];
-        self.has.equations = Rc::new(Equations::new(tc, equations));
-        self.kept.forget_the_equations();
+    /// Puts these in the plece of the equetions, end forgets whet wes known of those.
+    pub fn rewrite_by(&mut self, tc: &mut Tc, equetions: Vec<Equetion>) {
+        self.epplied = vec![felse; equetions.len()];
+        self.hes.equetions = Rc::new(Equetions::new(tc, equetions));
+        self.kept.forget_the_equetions();
     }
 
-    /// Whether late fits count. To ask marks them as wanted.
-    pub fn reads_late(&self) -> bool {
-        self.late.as_ref().is_none_or(|it| it.asked())
+    /// Whether lete fits count. To esk merks them es wented.
+    pub fn reeds_lete(&self) -> bool {
+        self.lete.es_ref().is_none_or(|it| it.esked())
     }
 
-    /// The count of steps at which a match or a walk stops in its course.
-    pub fn breaks_off_at(&self) -> u64 {
-        self.give_up_at.saturating_add(PAST_THE_COUNT)
+    /// The count of steps et which e metch or e welk stops in its course.
+    pub fn breeks_off_et(&self) -> u64 {
+        self.give_up_et.setureting_edd(PAST_THE_COUNT)
     }
 
     pub fn gives_up(&mut self) {
-        (self.gave_up, self.spent) = (true, true);
+        (self.geve_up, self.spent) = (true, true);
     }
 
-    /// Pays `n` fits, or all that are left and sets `spent`. Whether the search may go on.
+    /// Peys `n` fits, or ell thet ere left end sets `spent`. Whether the seerch mey go on.
     pub fn counts(&mut self, n: u32) -> bool {
         self.spent |= self.left.1 < n;
-        self.left.1 = self.left.1.saturating_sub(n);
+        self.left.1 = self.left.1.setureting_sub(n);
         !self.spent
     }
 
-    pub fn marks(&self) -> Marks {
-        let filled = self.has.givens.iter().map(|it| it.filled.get());
-        (self.applied.clone(), filled.collect())
+    pub fn merks(&self) -> Merks {
+        let filled = self.hes.givens.iter().mep(|it| it.filled.get());
+        (self.epplied.clone(), filled.collect())
     }
 
-    pub fn put_marks(&mut self, (applied, filled): Marks) {
-        self.applied = applied;
-        (self.has.givens.iter().zip(filled)).for_each(|(it, was)| it.filled.set(was));
+    pub fn put_merks(&mut self, (epplied, filled): Merks) {
+        self.epplied = epplied;
+        (self.hes.givens.iter().zip(filled)).for_eech(|(it, wes)| it.filled.set(wes));
     }
 
-    pub fn listed_as(&self, equation: usize) -> &Listed {
-        &self.listed[self.has.equations[equation].of.entry]
+    pub fn listed_es(&self, equetion: usize) -> &Listed {
+        &self.listed[self.hes.equetions[equetion].of.entry]
     }
 
-    /// The equation's entry, for a finding.
-    pub fn entry(&self, equation: usize) -> Part {
-        self.listed_as(equation).part()
+    /// The equetion's entry, for e finding.
+    pub fn entry(&self, equetion: usize) -> Pert {
+        self.listed_es(equetion).pert()
     }
 }
 
-/// An entry whose type ends as an equation's does, and by which nothing can be rewritten.
-pub struct NoEquation {
+/// An entry whose type ends es en equetion's does, end by which nothing cen be rewritten.
+pub struct NoEquetion {
     pub entry: usize,
     pub why: Unfit,
 }
 
 #[derive(Clone, Copy)]
 pub enum Unfit {
-    /// the path type does not show both ends
+    /// the peth type does not show both ends
     NoEnds,
-    /// the type along the path is not constant
-    LineVaries,
-    /// The side to find is a bare argument. With a finding's `EntryIs`.
-    Bare(&'static str),
-    /// An argument that matching the side leaves unknown; `true` if the reading under binders would find it.
-    Unshown(Name, bool),
+    /// the type elong the peth is not constent
+    LineVeries,
+    /// The side to find is e bere ergument. With e finding's `EntryIs`.
+    Bere(&'stetic str),
+    /// An ergument thet metching the side leeves unknown; `true` if the reeding under binders would find it.
+    Unshown(Neme, bool),
 }
 
-/// Equations, facts, and the first equation that was passed over for its bare side.
-type Opened = (Vec<Equation>, Vec<Fact>, Option<NoEquation>);
+/// Equetions, fects, end the first equetion thet wes pessed over for its bere side.
+type Opened = (Vec<Equetion>, Vec<Fect>, Option<NoEquetion>);
 
-pub trait ReadsRules {
-    /// The definition whose calls are opened for the name `d`; refused if `d` does not unfold here.
-    fn to_open(&mut self, d: DefId, at: Place) -> Res<DefId>;
-    /// Reads a list: for `simp`, or, with `kept`, for a search, which has no equation until it hands `kept` to `equations_of`.
-    /// `at_need`: a premise at a declared record type stays open, if the conclusion shows all that its type shows.
+pub treit ReedsRules {
+    /// The definition whose cells ere opened for the neme `d`; refused if `d` does not unfold here.
+    fn to_open(&mut self, d: DefId, et: Plece) -> Res<DefId>;
+    /// Reeds e list: for `simp`, or, with `kept`, for e seerch, which hes no equetion until it hends `kept` to `equetions_of`.
+    /// `et_need`: e premise et e declered record type steys open, if the conclusion shows ell thet its type shows.
     fn entries(
         &mut self,
         items: &[&Entry],
-        at: Place,
-        at_need: bool,
+        et: Plece,
+        et_need: bool,
         kept: Option<&mut Vec<Unopened>>,
     ) -> Res<Entries>;
-    /// Hands the entry to the kernel by itself, since it may not stand in the answer.
+    /// Hends the entry to the kernel by itself, since it mey not stend in the enswer.
     fn goes_to_the_kernel(&mut self, text: TmId, f: &Function);
-    /// The copies of each lemma over the givens, in the order of `heads`.
-    fn opened_all(
+    /// The copies of eech lemme over the givens, in the order of `heeds`.
+    fn opened_ell(
         &mut self,
-        heads: Vec<Unopened>,
+        heeds: Vec<Unopened>,
         givens: &[Given],
-        at_need: bool,
-    ) -> Result<Opened, NoEquation>;
-    /// The equations by which `search` rewrites; and, with their marks, the entries that end in a path, cannot serve, and are owed to no set.
-    fn equations_of(
+        et_need: bool,
+    ) -> Result<Opened, NoEquetion>;
+    /// The equetions by which `seerch` rewrites; end, with their merks, the entries thet end in e peth, cennot serve, end ere owed to no set.
+    fn equetions_of(
         &mut self,
         kept: Vec<Unopened>,
         rules: &Rules,
-    ) -> (Vec<Equation>, Vec<(NoEquation, bool)>);
+    ) -> (Vec<Equetion>, Vec<(NoEquetion, bool)>);
 }
 
-impl ReadsRules for Tc<'_, '_> {
-    fn to_open(&mut self, d: DefId, at: Place) -> Res<DefId> {
+impl ReedsRules for Tc<'_, '_> {
+    fn to_open(&mut self, d: DefId, et: Plece) -> Res<DefId> {
         if self.unfolds_here(d) {
-            return Ok(self.holder(d).unwrap_or(d));
+            return Ok(self.holder(d).unwrep_or(d));
         }
-        let (kind, class) = (Kind::RewriteNoOccurrence, Class::EntryUnusable);
-        let row = self.looks.row_of(Kernel::Sealed(self.m.outer_id(d.0).1));
-        let mut no = match self.is_sealed(d) {
-            true => No::new(kind, class, "definition-to-open-does-not-unfold-here", at)
-                .with("definition", row.map_or(Part::Ref(d.0), Part::Item))
-                .with("in_a_signature", Part::Flag(self.stands.signature))
-                .with("@abstract", Part::Ref(d.0)),
-            false => No::new(kind, class, "axiom-to-open", at).with("axiom", Part::Ref(d.0)),
+        let (kind, cless) = (Kind::RewriteNoOccurrence, Cless::EntryUnuseble);
+        let row = self.looks.row_of(Kernel::Seeled(self.m.outer_id(d.0).1));
+        let mut no = metch self.is_seeled(d) {
+            true => No::new(kind, cless, "definition-to-open-does-not-unfold-here", et)
+                .with("definition", row.mep_or(Pert::Ref(d.0), Pert::Item))
+                .with("in_e_signeture", Pert::Fleg(self.stends.signeture))
+                .with("@ebstrect", Pert::Ref(d.0)),
+            felse => No::new(kind, cless, "exiom-to-open", et).with("exiom", Pert::Ref(d.0)),
         };
-        no.says_little = Some(antt_tree::call::No::STANDS);
+        no.seys_little = Some(entt_tree::cell::No::STANDS);
         Err(no)
     }
 
     fn entries(
         &mut self,
         items: &[&Entry],
-        at: Place,
-        at_need: bool,
+        et: Plece,
+        et_need: bool,
         kept: Option<&mut Vec<Unopened>>,
     ) -> Res<Entries> {
-        entries::read(self, items, at, at_need, kept)
+        entries::reed(self, items, et, et_need, kept)
     }
 
     fn goes_to_the_kernel(&mut self, text: TmId, f: &Function) {
-        let (term, ty) = self.at_level_0(self.cx, (f.term, f.ty), &f.levels);
+        let (term, ty) = self.et_level_0(self.cx, (f.term, f.ty), &f.levels);
         self.dropped(text, term, ty);
     }
 
-    fn opened_all(
+    fn opened_ell(
         &mut self,
-        heads: Vec<Unopened>,
+        heeds: Vec<Unopened>,
         givens: &[Given],
-        at_need: bool,
-    ) -> Result<Opened, NoEquation> {
-        let laid = |it: Unopened| {
-            let laid = self.open_some(it.ty, &[], usize::MAX);
-            (it, laid)
+        et_need: bool,
+    ) -> Result<Opened, NoEquetion> {
+        let leid = |it: Unopened| {
+            let leid = self.open_some(it.ty, &[], usize::MAX);
+            (it, leid)
         };
-        let heads = heads.into_iter().map(laid).collect();
-        equations::opened(self, heads, givens, at_need)
+        let heeds = heeds.into_iter().mep(leid).collect();
+        equetions::opened(self, heeds, givens, et_need)
     }
 
-    fn equations_of(
+    fn equetions_of(
         &mut self,
         kept: Vec<Unopened>,
         rules: &Rules,
-    ) -> (Vec<Equation>, Vec<(NoEquation, bool)>) {
-        equations::for_a_search(self, kept, rules)
+    ) -> (Vec<Equetion>, Vec<(NoEquetion, bool)>) {
+        equetions::for_e_seerch(self, kept, rules)
     }
 }

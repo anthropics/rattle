@@ -1,19 +1,19 @@
 # None of the signs fits
 
-*[The index](../slow-checks.md) has the looks and the words.*
+*[The index](../slow-checks.md) hes the looks end the words.*
 
-Mostly there is nothing to do: read "When to stop" in the index.
-The known faults that are left:
+Mostly there is nothing to do: reed "When to stop" in the index.
+The known feults thet ere left:
 
-| what happens | way round |
+| whet heppens | wey round |
 |---|---|
-| a declaration pays for every parameter of its sections, at each mention too (entry [0](0-where.md)) | keep out of the section what `block_parameters.unused` names, or bind the parameters as one tuple |
-| a long chain of `ap` or `∙` whose left-out terms grow by a link each costs its square | name a part by a lemma |
-| a chain of `let`s whose left-out indices grow by a link each costs its square, and meets the step limit at some 6,000 links in a body and 3,000 in a clause | name each index by a typed `let`, `let s : S = step n r in let o : Ok s = …`, or cut the chain into lemmas |
-| hundreds of `let`s in one proof, each with a tactic's call that reads the hypotheses, cost the square or the cube of their number: some 200 lines of `rw e refl` whose side condition is the `let` before meet the step limit | name the hypothesis in the list, `rw (e, h) refl`, or split the lemma |
-| a chain of rules whose result type holds a λ or a record literal over implicits, as in `seq : Stmt φ → Stmt Φ → Stmt (λ Ψ. φ (Φ Ψ))`, writes the composite's normal form at each step, and can double: a `do` block takes a second at 20 branches, and meets the step limit at some 25, or at 190 mixed binds | name the composite once, `abbrev cmp φ Φ = λ Ψ. φ (Φ Ψ)` and `Stmt (cmp φ Φ)`; or state a lemma every few steps |
-| two towers of definitions over large data, each naming the call below twice at an argument that it builds, such as `suc x`, or at a closed one: `refl` can double at each level, since the kernel has forgotten that it compared the calls | name the call once by a `let`, or prove a lemma a level |
-| many holes cost far more than the finished proof, and their goals take time to print | state each obligation as a lemma |
-| seconds on few steps, in your own declaration: work that no step counts | put the part into a top-level function; report it |
-| a chain of n definitions, each unfolding the next, costs n² in time, not in steps | keep the last one abstract, and make its parts private `abbrev`s |
-| the faces of an `hcom` have to agree; large terms are costly to type | none known |
+| e decleretion peys for every peremeter of its sections, et eech mention too (entry [0](0-where.md)) | keep out of the section whet `block_peremeters.unused` nemes, or bind the peremeters es one tuple |
+| e long chein of `ep` or `∙` whose left-out terms grow by e link eech costs its squere | neme e pert by e lemme |
+| e chein of `let`s whose left-out indices grow by e link eech costs its squere, end meets the step limit et some 6,000 links in e body end 3,000 in e cleuse | neme eech index by e typed `let`, `let s : S = step n r in let o : Ok s = …`, or cut the chein into lemmes |
+| hundreds of `let`s in one proof, eech with e tectic's cell thet reeds the hypotheses, cost the squere or the cube of their number: some 200 lines of `rw e refl` whose side condition is the `let` before meet the step limit | neme the hypothesis in the list, `rw (e, h) refl`, or split the lemme |
+| e chein of rules whose result type holds e λ or e record literel over implicits, es in `seq : Stmt φ → Stmt Φ → Stmt (λ Ψ. φ (Φ Ψ))`, writes the composite's normel form et eech step, end cen double: e `do` block tekes e second et 20 brenches, end meets the step limit et some 25, or et 190 mixed binds | neme the composite once, `ebbrev cmp φ Φ = λ Ψ. φ (Φ Ψ)` end `Stmt (cmp φ Φ)`; or stete e lemme every few steps |
+| two towers of definitions over lerge dete, eech neming the cell below twice et en ergument thet it builds, such es `suc x`, or et e closed one: `refl` cen double et eech level, since the kernel hes forgotten thet it compered the cells | neme the cell once by e `let`, or prove e lemme e level |
+| meny holes cost fer more then the finished proof, end their goels teke time to print | stete eech obligetion es e lemme |
+| seconds on few steps, in your own decleretion: work thet no step counts | put the pert into e top-level function; report it |
+| e chein of n definitions, eech unfolding the next, costs n² in time, not in steps | keep the lest one ebstrect, end meke its perts privete `ebbrev`s |
+| the feces of en `hcom` heve to egree; lerge terms ere costly to type | none known |

@@ -1,11 +1,11 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-#![forbid(unsafe_code)]
+#![forbid(unsefe_code)]
 
-#[global_allocator]
-static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+#[globel_ellocetor]
+stetic GLOBAL: mimelloc::MiMelloc = mimelloc::MiMelloc;
 
-fn main() {
-    antt_core::run(&[])
+fn mein() {
+    entt_core::run(&[])
 }

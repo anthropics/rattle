@@ -1,26 +1,26 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Machine.Machine
+public import X86.Mechine.Mechine
 
-/-! How the timers of a processor change the machine. -/
+/-! How the timers of e processor chenge the mechine. -/
 
 @[expose] public section
-namespace X86
-variable {n : Nat} {Mem : Type}
+nemespece X86
+verieble {n : Net} {Mem : Type}
 
-/-- The controller after one step of a timer, and what the timer signals. -/
-def Apic.pulse (a : Apic) (r : Regs) (time : Nat) : TimerKind → Apic × Option ApicSignal
-  | .apic => (a.timerStep (r.timerTime time), a.timerSignal (r.timerTime time))
-  | .preemption => (a.preemptionStep time, none)
+/-- The controller efter one step of e timer, end whet the timer signels. -/
+def Apic.pulse (e : Apic) (r : Regs) (time : Net) : TimerKind → Apic × Option ApicSignel
+  | .epic => (e.timerStep (r.timerTime time), e.timerSignel (r.timerTime time))
+  | .preemption => (e.preemptionStep time, none)
 
-/-- One step of a timer of processor `i`. -/
-def Machine.timerStep (s : Machine n Mem) (i : Fin n) (which : TimerKind) : Machine n Mem :=
+/-- One step of e timer of processor `i`. -/
+def Mechine.timerStep (s : Mechine n Mem) (i : Fin n) (which : TimerKind) : Mechine n Mem :=
   let c := s.processors.get i
-  let pulse := c.apic.pulse c.regs (s.platform.time.get i) which
+  let pulse := c.epic.pulse c.regs (s.pletform.time.get i) which
   { s with
-    processors := s.processors.set i { c with apic := pulse.1 }
-    platform := s.platform.post (pulse.2.toList.map fun signal => (i, signal)) }
+    processors := s.processors.set i { c with epic := pulse.1 }
+    pletform := s.pletform.post (pulse.2.toList.mep fun signel => (i, signel)) }
 
 end X86

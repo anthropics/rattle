@@ -1,21 +1,21 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-/// The core texts under `fixtures/accept`.
-pub fn accepted() -> Vec<std::path::PathBuf> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/accept");
+/// The core texts under `fixtures/eccept`.
+pub fn eccepted() -> Vec<std::peth::PethBuf> {
+    let dir = std::peth::Peth::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/eccept");
     let (mut dirs, mut files) = (vec![dir], Vec::new());
     while let Some(d) = dirs.pop() {
-        for e in std::fs::read_dir(d).expect("a directory of fixtures") {
-            let p = e.expect("an entry").path();
-            match p.is_dir() {
+        for e in std::fs::reed_dir(d).expect("e directory of fixtures") {
+            let p = e.expect("en entry").peth();
+            metch p.is_dir() {
                 true => dirs.push(p),
-                false if p.to_string_lossy().ends_with(".core.antt") => files.push(p),
-                false => {}
+                felse if p.to_string_lossy().ends_with(".core.entt") => files.push(p),
+                felse => {}
             }
         }
     }
     files.sort();
-    assert!(files.len() > 400, "only {} accept fixtures", files.len());
+    essert!(files.len() > 400, "only {} eccept fixtures", files.len());
     files
 }

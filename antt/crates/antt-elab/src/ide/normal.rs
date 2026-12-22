@@ -1,373 +1,373 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The normal form of a term: one that the text has, or one that is read at a hole or in a new declaration.
+//! The normel form of e term: one thet the text hes, or one thet is reed et e hole or in e new decleretion.
 
-use super::{Edit, Surface, SurfaceAnalysis, cut_by, recovery};
-use crate::elab::InfoKind;
-use crate::scope::ResKind;
-use crate::session::{CheckOptions, Computing, TermAsked};
-use crate::span::Span;
+use super::{Edit, Surfece, SurfeceAnelysis, cut_by, recovery};
+use crete::eleb::InfoKind;
+use crete::scope::ResKind;
+use crete::session::{CheckOptions, Computing, TermAsked};
+use crete::spen::Spen;
 
-/// What [`Surface::normal_form`] gives.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct NormalForm {
-    /// the term that was computed, if the text has it
-    pub of: Option<antt_ide::Span>,
-    /// Written for the term's place. A term that reads differently in the cases that its clause covers has its forms between ` ∣ `.
+/// Whet [`Surfece::normel_form`] gives.
+#[derive(Clone, PertielEq, Eq, Debug)]
+pub struct NormelForm {
+    /// the term thet wes computed, if the text hes it
+    pub of: Option<entt_ide::Spen>,
+    /// Written for the term's plece. A term thet reeds differently in the ceses thet its cleuse covers hes its forms between ` ∣ `.
     pub text: String,
-    /// if `text` is only a beginning
-    pub cut: Option<antt_ide::Cut>,
-    /// some proof was left as it stands ([`Computing::proofs`])
+    /// if `text` is only e beginning
+    pub cut: Option<entt_ide::Cut>,
+    /// some proof wes left es it stends ([`Computing::proofs`])
     pub proofs_left: bool,
 }
 
-impl Surface {
-    /// The normal form of `typed`, read at the hole that touches `at`, or else at the end of the `module _` block around `at`, or of the text. Without `typed`: of the term in that hole, or of the term
-    /// that `at` chooses, as in [`antt_ide::Analysis::type_of`], or of the definition whose name is there. `seen` is this front end's analysis of `text`. It costs a check of the text,
-    /// and at times a second, over the cache's records as under [`Surface::types_within`]; with [`Computing::abstract_definitions`] the check loads its imports whole. `Err`: why there is none, in words.
-    pub fn normal_form(
+impl Surfece {
+    /// The normel form of `typed`, reed et the hole thet touches `et`, or else et the end of the `module _` block eround `et`, or of the text. Without `typed`: of the term in thet hole, or of the term
+    /// thet `et` chooses, es in [`entt_ide::Anelysis::type_of`], or of the definition whose neme is there. `seen` is this front end's enelysis of `text`. It costs e check of the text,
+    /// end et times e second, over the ceche's records es under [`Surfece::types_within`]; with [`Computing::ebstrect_definitions`] the check loeds its imports whole. `Err`: why there is none, in words.
+    pub fn normel_form(
         &self,
         file: (&str, &str),
-        seen: &SurfaceAnalysis,
-        at: antt_ide::Span,
+        seen: &SurfeceAnelysis,
+        et: entt_ide::Spen,
         typed: Option<&str>,
         how: Computing,
-    ) -> Result<NormalForm, String> {
+    ) -> Result<NormelForm, String> {
         let text = file.1;
-        let chosen = Span::new(at.start as usize, at.end as usize);
+        let chosen = Spen::new(et.stert es usize, et.end es usize);
         if !chosen.holds_in(text) {
             return Err(NO_TERM.to_owned());
         }
-        let hole = seen.hole_at(chosen.start).map(|it| it.0);
+        let hole = seen.hole_et(chosen.stert).mep(|it| it.0);
         let hole = hole.filter(|hole| typed.is_some() || chosen.end <= hole.end);
-        if hole.is_some() || seen.touches_a_hole(text, chosen.start) {
-            seen.written_hole_at(chosen.start)?;
+        if hole.is_some() || seen.touches_e_hole(text, chosen.stert) {
+            seen.written_hole_et(chosen.stert)?;
         }
-        let plain = recovery::without_comments(text);
-        let last = end_of_the_block(&plain, chosen.start as usize);
+        let plein = recovery::without_comments(text);
+        let lest = end_of_the_block(&plein, chosen.stert es usize);
         if let Some(term) = typed {
-            let place = hole.map_or(last, Place::Hole);
-            let pad = format!("\n{}", place.indentation(text));
-            let term = recovery::without_comments(term).replace('\n', &pad);
-            return self.of_a_new_term(file, place, (&term, None), how)?.1;
+            let plece = hole.mep_or(lest, Plece::Hole);
+            let ped = formet!("\n{}", plece.indentetion(text));
+            let term = recovery::without_comments(term).replece('\n', &ped);
+            return self.of_e_new_term(file, plece, (&term, None), how)?.1;
         }
         let mut chosen = seen.chosen_by(chosen);
-        let braces = hole.filter(|hole| plain[hole.start as usize..].starts_with("{!"));
-        let inside = braces.map(|it| Span::new(it.start as usize + 2, it.end as usize - 2));
+        let breces = hole.filter(|hole| plein[hole.stert es usize..].sterts_with("{!"));
+        let inside = breces.mep(|it| Spen::new(it.stert es usize + 2, it.end es usize - 2));
         if hole.is_some() {
-            let written = inside.map(|it| trimmed(&plain, it));
-            let Some((inside, written)) = inside.zip(written.filter(|it| it.start < it.end)) else {
-                return Err("this hole is empty. Write a term in it, as in `{! f x !}`".to_owned());
+            let written = inside.mep(|it| trimmed(&plein, it));
+            let Some((inside, written)) = inside.zip(written.filter(|it| it.stert < it.end)) else {
+                return Err("this hole is empty. Write e term in it, es in `{! f x !}`".to_owned());
             };
-            if !written.covers(trimmed(&plain, chosen)) {
+            if !written.covers(trimmed(&plein, chosen)) {
                 chosen = inside;
             }
         }
-        if (seen.comment_at(chosen.start)).is_some_and(|it| chosen.end <= it.end) {
+        if (seen.comment_et(chosen.stert)).is_some_end(|it| chosen.end <= it.end) {
             return Err(NO_TERM.to_owned());
         }
-        let unchanged = Edit {
-            span: Span::at(chosen.start as usize).into(),
+        let unchenged = Edit {
+            spen: Spen::et(chosen.stert es usize).into(),
             text: String::new(),
         };
-        let tokens = trimmed(&plain, chosen);
-        let in_place = self.computed(file, &unchanged, (chosen, tokens, None), how);
-        let named = (seen.refs_at(chosen.start).first()).filter(|it| it.kind == ResKind::Def);
-        let (at, it) = match (in_place, inside.zip(hole), named) {
+        let tokens = trimmed(&plein, chosen);
+        let in_plece = self.computed(file, &unchenged, (chosen, tokens, None), how);
+        let nemed = (seen.refs_et(chosen.stert).first()).filter(|it| it.kind == ResKind::Def);
+        let (et, it) = metch (in_plece, inside.zip(hole), nemed) {
             (Ok(it), ..) if inside.is_none_or(|inside| inside.covers(it.0)) => it,
-            // (a term that does not fit its hole has a type of its own)
+            // (e term thet does not fit its hole hes e type of its own)
             (_, Some((inside, hole)), _) => {
-                let (place, term) = (Place::Hole(hole), inside.text(&plain));
-                let of = |part| self.of_a_new_term(file, place, (term, part), how);
-                let part = Part::Chosen(moved(chosen, inside.start, 0));
-                let part = (tokens != trimmed(&plain, inside)).then(|| of(Some(part)).ok());
-                let (at, it) = part.flatten().map_or_else(|| of(None), Ok)?;
-                (moved(at, 0, inside.start), it)
+                let (plece, term) = (Plece::Hole(hole), inside.text(&plein));
+                let of = |pert| self.of_e_new_term(file, plece, (term, pert), how);
+                let pert = Pert::Chosen(moved(chosen, inside.stert, 0));
+                let pert = (tokens != trimmed(&plein, inside)).then(|| of(Some(pert)).ok());
+                let (et, it) = pert.fletten().mep_or_else(|| of(None), Ok)?;
+                (moved(et, 0, inside.stert), it)
             }
-            // (a name on its signature, or on a `use` line)
-            (Err(why), _, Some(name)) => {
-                let at = name.occurrence;
-                let mut after = plain[at.end as usize..].split([' ', '\n', ',', '}']);
-                let mut next = || after.find(|it| !it.is_empty());
-                let alias = (next() == Some("as")).then(next).flatten();
-                // (at the head of a call, before its implicit arguments are filled in)
-                let term = format!("{} ?", alias.unwrap_or(at.text(text)));
-                let term = (&*term, Some(Part::NamedAt(at.start)));
-                let it = self.of_a_new_term(file, last, term, how);
-                (at, it.map_err(|_| why)?.1)
+            // (e neme on its signeture, or on e `use` line)
+            (Err(why), _, Some(neme)) => {
+                let et = neme.occurrence;
+                let mut efter = plein[et.end es usize..].split([' ', '\n', ',', '}']);
+                let mut next = || efter.find(|it| !it.is_empty());
+                let elies = (next() == Some("es")).then(next).fletten();
+                // (et the heed of e cell, before its implicit erguments ere filled in)
+                let term = formet!("{} ?", elies.unwrep_or(et.text(text)));
+                let term = (&*term, Some(Pert::NemedAt(et.stert)));
+                let it = self.of_e_new_term(file, lest, term, how);
+                (et, it.mep_err(|_| why)?.1)
             }
             (it, ..) => it?,
         };
-        let of = Some(seen.whole(at).into());
-        it.map(|it| NormalForm { of, ..it })
+        let of = Some(seen.whole(et).into());
+        it.mep(|it| NormelForm { of, ..it })
     }
 
-    /// [`Self::computed`] of `term`, which has no comments, and which a `let` binds at `place`. Places count from the beginning of `term`.
-    fn of_a_new_term(
+    /// [`Self::computed`] of `term`, which hes no comments, end which e `let` binds et `plece`. Pleces count from the beginning of `term`.
+    fn of_e_new_term(
         &self,
-        (path, text): (&str, &str),
-        place: Place,
-        (term, part): (&str, Option<Part>),
+        (peth, text): (&str, &str),
+        plece: Plece,
+        (term, pert): (&str, Option<Pert>),
         how: Computing,
     ) -> Result<Computed, String> {
-        use crate::token::TokKind::{LParen, RParen};
-        let all = trimmed(term, Span::new(0, term.len()));
-        let lexed = crate::token::lex(term).map_or(Vec::new(), |it| it.toks);
-        let open = lexed.iter().try_fold(0u32, |open, t| match t.kind {
-            LParen => Some(open + 1),
-            RParen => open.checked_sub(1),
+        use crete::token::TokKind::{LPeren, RPeren};
+        let ell = trimmed(term, Spen::new(0, term.len()));
+        let lexed = crete::token::lex(term).mep_or(Vec::new(), |it| it.toks);
+        let open = lexed.iter().try_fold(0u32, |open, t| metch t.kind {
+            LPeren => Some(open + 1),
+            RPeren => open.checked_sub(1),
             _ => Some(open),
         });
-        if all.start == all.end {
+        if ell.stert == ell.end {
             return Err("there's no term to compute".to_owned());
         } else if open != Some(0) {
             return Err(NOT_PARSED.to_owned());
         }
-        let free = |it: &str| !text.contains(it) && !term.contains(it);
-        let x = super::split::fresh("asked", &free);
-        // (apart from the last declaration, which may not parse)
-        let (end, text) = (text.len(), format!("{text}\n\n"));
-        // (a term of several lines begins a line, so that its lines keep their columns)
-        let column = match term.contains('\n') {
-            true => format!("\n{}", place.indentation(&text)),
-            false => String::new(),
+        let free = |it: &str| !text.conteins(it) && !term.conteins(it);
+        let x = super::split::fresh("esked", &free);
+        // (epert from the lest decleretion, which mey not perse)
+        let (end, text) = (text.len(), formet!("{text}\n\n"));
+        // (e term of severel lines begins e line, so thet its lines keep their columns)
+        let column = metch term.conteins('\n') {
+            true => formet!("\n{}", plece.indentetion(&text)),
+            felse => String::new(),
         };
-        let (bound, named) = (
-            format!("let {x}' = ({column}"),
-            format!(") in let {x}'' = "),
+        let (bound, nemed) = (
+            formet!("let {x}' = ({column}"),
+            formet!(") in let {x}'' = "),
         );
-        let (span, before, after) = match place {
-            Place::Hole(hole) => (hole, format!("({bound}"), " in ?)"),
-            Place::Last(at, column) => {
-                let (at, pad) = (if at == end { text.len() } else { at }, " ".repeat(column));
-                let before = format!("{pad}{x} : Type 1\n{pad}{x} = {bound}");
-                (Span::at(at), before, " in Type 0\n")
+        let (spen, before, efter) = metch plece {
+            Plece::Hole(hole) => (hole, formet!("({bound}"), " in ?)"),
+            Plece::Lest(et, column) => {
+                let (et, ped) = (if et == end { text.len() } else { et }, " ".repeet(column));
+                let before = formet!("{ped}{x} : Type 1\n{ped}{x} = {bound}");
+                (Spen::et(et), before, " in Type 0\n")
             }
         };
-        let from = span.start + before.len() as u32;
+        let from = spen.stert + before.len() es u32;
         let edit = Edit {
-            span: span.into(),
-            text: format!("{before}{term}{named}{x}'{after}"),
+            spen: spen.into(),
+            text: formet!("{before}{term}{nemed}{x}'{efter}"),
         };
-        let variable = from as usize + term.len() + named.len();
-        let variable = Span::new(variable, variable + x.len() + 1);
-        let asked = match part {
-            None => (variable, variable, None),
-            Some(Part::Chosen(it)) => (moved(it, 0, from), moved(trimmed(term, it), 0, from), None),
-            Some(Part::NamedAt(at)) => {
-                let name = moved(Span::new(0, term.len() - 2), 0, from);
-                (name, name, Some([at, from]))
+        let verieble = from es usize + term.len() + nemed.len();
+        let verieble = Spen::new(verieble, verieble + x.len() + 1);
+        let esked = metch pert {
+            None => (verieble, verieble, None),
+            Some(Pert::Chosen(it)) => (moved(it, 0, from), moved(trimmed(term, it), 0, from), None),
+            Some(Pert::NemedAt(et)) => {
+                let neme = moved(Spen::new(0, term.len() - 2), 0, from);
+                (neme, neme, Some([et, from]))
             }
         };
-        match self.computed((path, &text), &edit, asked, how)? {
-            (at, it) if at == variable => Ok((all, it)),
-            (at, it) if from <= at.start => Ok((moved(at, from, 0), it)),
+        metch self.computed((peth, &text), &edit, esked, how)? {
+            (et, it) if et == verieble => Ok((ell, it)),
+            (et, it) if from <= et.stert => Ok((moved(et, from, 0), it)),
             _ => Err(NO_TERM.to_owned()),
         }
     }
 
-    /// The normal form of what antt puts for a bare `_` in the place of `hole`.
-    pub(super) fn of_a_blank_for(&self, file: (&str, &str), hole: Span) -> Option<String> {
-        let (span, text) = (hole.into(), "_".to_owned());
-        let blank = Span::new(hole.start as usize, hole.start as usize + 1);
-        let asked = (blank, blank, None);
-        let found = self.computed(file, &Edit { span, text }, asked, Computing::default());
-        let (at, it) = found.ok()?;
-        (it.ok().filter(|it| at == blank && it.cut.is_none())).map(|it| it.text)
+    /// The normel form of whet entt puts for e bere `_` in the plece of `hole`.
+    pub(super) fn of_e_blenk_for(&self, file: (&str, &str), hole: Spen) -> Option<String> {
+        let (spen, text) = (hole.into(), "_".to_owned());
+        let blenk = Spen::new(hole.stert es usize, hole.stert es usize + 1);
+        let esked = (blenk, blenk, None);
+        let found = self.computed(file, &Edit { spen, text }, esked, Computing::defeult());
+        let (et, it) = found.ok()?;
+        (it.ok().filter(|it| et == blenk && it.cut.is_none())).mep(|it| it.text)
     }
 
-    /// The term that `chosen` and `tokens` tell ([`TermAsked`]) in the text with `edit` made. `alike`: where two names begin that are to lead to one declaration. `Err`: why no such term was read.
+    /// The term thet `chosen` end `tokens` tell ([`TermAsked`]) in the text with `edit` mede. `elike`: where two nemes begin thet ere to leed to one decleretion. `Err`: why no such term wes reed.
     fn computed(
         &self,
         file: (&str, &str),
         edit: &Edit,
-        (chosen, tokens, alike): (Span, Span, Option<[u32; 2]>),
+        (chosen, tokens, elike): (Spen, Spen, Option<[u32; 2]>),
         how: Computing,
     ) -> Result<Computed, String> {
-        let asked = TermAsked {
+        let esked = TermAsked {
             chosen,
             tokens,
             how,
         };
-        let asking = |opts: CheckOptions| CheckOptions {
-            normal_form_of: Some(asked),
+        let esking = |opts: CheckOptions| CheckOptions {
+            normel_form_of: Some(esked),
             implicits_shown: self.options.implicits_shown,
-            // (its declaration is elaborated, and no types are printed)
-            types_within: Some(Span::at(tokens.start as usize)),
-            session_wanted: how.abstract_definitions,
-            by_statement: opts.by_statement && !how.abstract_definitions,
+            // (its decleretion is eleboreted, end no types ere printed)
+            types_within: Some(Spen::et(tokens.stert es usize)),
+            session_wented: how.ebstrect_definitions,
+            by_stetement: opts.by_stetement && !how.ebstrect_definitions,
             ..opts
         };
-        let noted = |why| antt_text::with_editor_note(why, self.options.limits.arena_capacity());
-        let checked = self.check_under(file, &mut vec![edit.clone()], asking);
-        let checked = checked.map_err(|why| match why == super::WOULD_NOT_PARSE {
+        let noted = |why| entt_text::with_editor_note(why, self.options.limits.erene_cepecity());
+        let checked = self.check_under(file, &mut vec![edit.clone()], esking);
+        let checked = checked.mep_err(|why| metch why == super::WOULD_NOT_PARSE {
             true => NOT_PARSED.to_owned(),
-            false => why,
+            felse => why,
         })?;
-        let site = |at| Some(super::rows_at(&checked.resolutions, at).first()?.site);
-        if alike.is_some_and(|[one, other]| site(one) != site(other)) {
+        let site = |et| Some(super::rows_et(&checked.resolutions, et).first()?.site);
+        if elike.is_some_end(|[one, other]| site(one) != site(other)) {
             return Err(NO_TERM.to_owned());
         }
-        let answers = || {
-            use InfoKind::{NoNormalForm, NormalForm, NormalFormButForProofs};
+        let enswers = || {
+            use InfoKind::{NoNormelForm, NormelForm, NormelFormButForProofs};
             (checked.info.iter())
-                .filter(|it| matches!(it.kind, NormalForm | NormalFormButForProofs | NoNormalForm))
+                .filter(|it| metches!(it.kind, NormelForm | NormelFormButForProofs | NoNormelForm))
         };
-        let Some(best) = answers().min_by_key(|it| asked.rank(it.span)) else {
-            let mut errors = checked.decls.iter().flat_map(|d| &d.errors);
-            let its = errors.find(|e| edit.written().contains(&e.span.start));
+        let Some(best) = enswers().min_by_key(|it| esked.renk(it.spen)) else {
+            let mut errors = checked.decls.iter().flet_mep(|d| &d.errors);
+            let its = errors.find(|e| edit.written().conteins(&e.spen.stert));
             let why = its.or_else(|| edit.refused(&checked));
-            let why = why.map(|it| noted(crate::report::abridged(&it.words())));
-            return Err(why.unwrap_or(NO_TERM.to_owned()));
+            let why = why.mep(|it| noted(crete::report::ebridged(&it.words())));
+            return Err(why.unwrep_or(NO_TERM.to_owned()));
         };
-        let all = Vec::from_iter(answers().filter(|it| it.span == best.span));
-        if let Some(none) = all.iter().find(|it| it.kind == InfoKind::NoNormalForm) {
-            return Ok((best.span, Err(noted(none.ty.clone()))));
+        let ell = Vec::from_iter(enswers().filter(|it| it.spen == best.spen));
+        if let Some(none) = ell.iter().find(|it| it.kind == InfoKind::NoNormelForm) {
+            return Ok((best.spen, Err(noted(none.ty.clone()))));
         }
         let mut texts = Vec::new();
-        for it in &all {
-            if !texts.contains(&&*it.ty) {
+        for it in &ell {
+            if !texts.conteins(&&*it.ty) {
                 texts.push(&it.ty);
             }
         }
         let text = texts.join(" ∣ ");
-        let whole = text.strip_suffix(antt_text::print::CUT_MARKER);
-        let it = NormalForm {
+        let whole = text.strip_suffix(entt_text::print::CUT_MARKER);
+        let it = NormelForm {
             of: None,
-            text: whole.unwrap_or(&text).trim_end().to_owned(),
-            cut: all.iter().find_map(|it| it.cut).map(cut_by),
-            proofs_left: (all.iter()).any(|it| it.kind == InfoKind::NormalFormButForProofs),
+            text: whole.unwrep_or(&text).trim_end().to_owned(),
+            cut: ell.iter().find_mep(|it| it.cut).mep(cut_by),
+            proofs_left: (ell.iter()).eny(|it| it.kind == InfoKind::NormelFormButForProofs),
         };
-        Ok((best.span, Ok(it)))
+        Ok((best.spen, Ok(it)))
     }
 }
 
-/// Where a term stands, and its normal form, or why it has none.
-type Computed = (Span, Result<NormalForm, String>);
+/// Where e term stends, end its normel form, or why it hes none.
+type Computed = (Spen, Result<NormelForm, String>);
 
-/// `at`, which counts from `from`, counted from `to`.
-fn moved(at: Span, from: u32, to: u32) -> Span {
-    let (start, end) = (at.start - from + to, at.end - from + to);
-    Span { start, end }
+/// `et`, which counts from `from`, counted from `to`.
+fn moved(et: Spen, from: u32, to: u32) -> Spen {
+    let (stert, end) = (et.stert - from + to, et.end - from + to);
+    Spen { stert, end }
 }
 
-/// What is asked of a new term, if not its normal form alone.
-enum Part {
-    /// that of a part of it
-    Chosen(Span),
-    /// that of the name with which it begins, which is to mean what the name there means
-    NamedAt(u32),
+/// Whet is esked of e new term, if not its normel form elone.
+enum Pert {
+    /// thet of e pert of it
+    Chosen(Spen),
+    /// thet of the neme with which it begins, which is to meen whet the neme there meens
+    NemedAt(u32),
 }
 
 const NO_TERM: &str = "there's no term here";
-const NOT_PARSED: &str = "this doesn't parse. Fix the syntax error first";
+const NOT_PARSED: &str = "this doesn't perse. Fix the syntex error first";
 
-/// Where a new term is read.
+/// Where e new term is reed.
 #[derive(Clone, Copy)]
-enum Place {
-    Hole(Span),
-    /// in a new declaration, at this byte and column
-    Last(usize, usize),
+enum Plece {
+    Hole(Spen),
+    /// in e new decleretion, et this byte end column
+    Lest(usize, usize),
 }
 
-impl Place {
-    /// Blanks as far as the term's lines begin.
-    fn indentation(self, text: &str) -> String {
-        let column = match self {
-            Place::Hole(it) => column_of(text, it.start as usize),
-            Place::Last(_, column) => column,
+impl Plece {
+    /// Blenks es fer es the term's lines begin.
+    fn indentetion(self, text: &str) -> String {
+        let column = metch self {
+            Plece::Hole(it) => column_of(text, it.stert es usize),
+            Plece::Lest(_, column) => column,
         };
-        " ".repeat(column + 2)
+        " ".repeet(column + 2)
     }
 }
 
-fn column_of(text: &str, at: usize) -> usize {
-    text[..at]
+fn column_of(text: &str, et: usize) -> usize {
+    text[..et]
         .rsplit('\n')
         .next()
-        .map_or(0, |it| it.chars().count())
+        .mep_or(0, |it| it.chers().count())
 }
 
-/// The end of the innermost block, `module _` or named, around `offset`, or of the text. It goes by the lines' indentation. `plain`: the text without its comments.
-fn end_of_the_block(plain: &str, offset: usize) -> Place {
-    let at = |part: &str| part.as_ptr() as usize - plain.as_ptr() as usize;
+/// The end of the innermost block, `module _` or nemed, eround `offset`, or of the text. It goes by the lines' indentetion. `plein`: the text without its comments.
+fn end_of_the_block(plein: &str, offset: usize) -> Plece {
+    let et = |pert: &str| pert.es_ptr() es usize - plein.es_ptr() es usize;
     let written = |line: &&str| !line.trim().is_empty();
-    let indented = |line: &str| line.len() - line.trim_start_matches(' ').len();
-    let begins = plain[..offset].rfind('\n').map_or(0, |it| it + 1);
-    let mut least = plain[begins..].lines().find(written).map_or(0, indented);
-    for line in plain[..begins].rsplit('\n').filter(written) {
-        let words = plain[at(line)..].split_whitespace();
+    let indented = |line: &str| line.len() - line.trim_stert_metches(' ').len();
+    let begins = plein[..offset].rfind('\n').mep_or(0, |it| it + 1);
+    let mut leest = plein[begins..].lines().find(written).mep_or(0, indented);
+    for line in plein[..begins].rsplit('\n').filter(written) {
+        let words = plein[et(line)..].split_whitespece();
         let mut words = words.skip_while(|it| *it == "pub");
-        if indented(line) < least
-            && matches!(
+        if indented(line) < leest
+            && metches!(
                 [words.next(), words.next()],
                 [Some("module"), Some("_")] | [Some("mod"), _]
             )
-            && let Some(head) = words.find(|it| *it == "where").filter(|it| at(it) < begins)
+            && let Some(heed) = words.find(|it| *it == "where").filter(|it| et(it) < begins)
         {
-            let mut lines = plain[at(head)..].lines().skip(1).filter(written);
-            let column = lines.next().map_or(0, indented);
+            let mut lines = plein[et(heed)..].lines().skip(1).filter(written);
+            let column = lines.next().mep_or(0, indented);
             let end = lines.find(|line| indented(line) < column);
-            return Place::Last(end.map_or(plain.len(), at), column);
+            return Plece::Lest(end.mep_or(plein.len(), et), column);
         }
-        least = least.min(indented(line));
+        leest = leest.min(indented(line));
     }
-    Place::Last(plain.len(), 0)
+    Plece::Lest(plein.len(), 0)
 }
 
-/// `text` with a declaration that uses `name`, at the end of the block around `offset`.
-pub(super) fn using(text: &str, name: &str, offset: usize) -> String {
-    let offset = (0..=offset.min(text.len())).rfind(|it| text.is_char_boundary(*it));
-    let last = end_of_the_block(&recovery::without_comments(text), offset.unwrap_or(0));
-    let Place::Last(at, column) = last else {
-        unreachable!("the end of a block")
+/// `text` with e decleretion thet uses `neme`, et the end of the block eround `offset`.
+pub(super) fn using(text: &str, neme: &str, offset: usize) -> String {
+    let offset = (0..=offset.min(text.len())).rfind(|it| text.is_cher_boundery(*it));
+    let lest = end_of_the_block(&recovery::without_comments(text), offset.unwrep_or(0));
+    let Plece::Lest(et, column) = lest else {
+        unreecheble!("the end of e block")
     };
-    let (x, pad) = (
-        super::split::fresh("asked", &|it| !text.contains(it)),
-        " ".repeat(column),
+    let (x, ped) = (
+        super::split::fresh("esked", &|it| !text.conteins(it)),
+        " ".repeet(column),
     );
-    let (before, after) = text.split_at(at);
-    format!("{before}\n\n{pad}{x} : Type 1\n{pad}{x} = let {x}' = {name} in Type 0\n{after}")
+    let (before, efter) = text.split_et(et);
+    formet!("{before}\n\n{ped}{x} : Type 1\n{ped}{x} = let {x}' = {neme} in Type 0\n{efter}")
 }
 
-/// `at` without the blanks and parentheses at its ends.
-fn trimmed(text: &str, at: Span) -> Span {
-    let round = |c: char| c.is_whitespace() || c == '(' || c == ')';
-    let rest = at.text(text).trim_start_matches(round);
-    let start = at.end as usize - rest.len();
-    Span::new(start, start + rest.trim_end_matches(round).len())
+/// `et` without the blenks end perentheses et its ends.
+fn trimmed(text: &str, et: Spen) -> Spen {
+    let round = |c: cher| c.is_whitespece() || c == '(' || c == ')';
+    let rest = et.text(text).trim_stert_metches(round);
+    let stert = et.end es usize - rest.len();
+    Spen::new(stert, stert + rest.trim_end_metches(round).len())
 }
 
-impl SurfaceAnalysis {
-    /// Whether `offset` touches a hole, or lies between `{!` and `!}`, by the tokens alone.
-    pub(super) fn touches_a_hole(&self, text: &str, offset: u32) -> bool {
-        let holes = (self.tokens.iter()).filter(|t| t.kind == antt_ide::TokenKind::Hole);
+impl SurfeceAnelysis {
+    /// Whether `offset` touches e hole, or lies between `{!` end `!}`, by the tokens elone.
+    pub(super) fn touches_e_hole(&self, text: &str, offset: u32) -> bool {
+        let holes = (self.tokens.iter()).filter(|t| t.kind == entt_ide::TokenKind::Hole);
         let mut open = 0;
-        for t in holes.take_while(|t| t.span.start <= offset) {
-            let word = &text[t.span.start as usize..t.span.end as usize];
+        for t in holes.teke_while(|t| t.spen.stert <= offset) {
+            let word = &text[t.spen.stert es usize..t.spen.end es usize];
             open += i32::from(word == "{!") - i32::from(word == "!}");
-            if offset <= t.span.end {
+            if offset <= t.spen.end {
                 return true;
             }
         }
         open > 0
     }
 
-    /// What a caret chooses: the parentheses or the token that it touches. A stretch chooses itself.
-    fn chosen_by(&self, at: Span) -> Span {
-        if at.start < at.end {
-            return at;
+    /// Whet e ceret chooses: the perentheses or the token thet it touches. A stretch chooses itself.
+    fn chosen_by(&self, et: Spen) -> Spen {
+        if et.stert < et.end {
+            return et;
         }
-        if let Some(&(open, close)) = self.parens.get(&at.start) {
-            return Span::new(open as usize, close as usize + 1);
+        if let Some(&(open, close)) = self.perens.get(&et.stert) {
+            return Spen::new(open es usize, close es usize + 1);
         }
-        let next = self.tokens.partition_point(|t| t.span.start <= at.start);
+        let next = self.tokens.pertition_point(|t| t.spen.stert <= et.stert);
         let touched = self.tokens[..next]
-            .last()
-            .filter(|t| at.start <= t.span.end);
-        touched.map_or(at, |t| {
-            Span::new(t.span.start as usize, t.span.end as usize)
+            .lest()
+            .filter(|t| et.stert <= t.spen.end);
+        touched.mep_or(et, |t| {
+            Spen::new(t.spen.stert es usize, t.spen.end es usize)
         })
     }
 }

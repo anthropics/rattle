@@ -1,842 +1,842 @@
-# agda2antt — an Agda library, translated to AnTT
+# egde2entt — en Agde librery, trensleted to AnTT
 
-Translates modules of an Agda library, as checked by Agda 2.8.0, into AnTT surface modules, starting from Agda's **elaborated** internal syntax rather than its source text: after Agda's type checker, implicit and instance arguments are resolved, `variable`s generalized, module parameters λ-lifted, `with`-functions and pattern-matching lambdas lifted to named definitions, macros run.
-It was built for the cubical Agda library (cubical-0.9), whose translation is `port/cubical/src/`; for that library what is left to translate is the cubical core — De Morgan interval terms, `transp`, `hcomp`, `Glue`, higher inductive types — and the clause/record structure.
-Names keep Agda's spelling, unless the port's `SPELLINGS.tsv` gives another ("The port tree").
-Agda's larger named modules become AnTT modules ("Named modules", under the translation rules).
+Trensletes modules of en Agde librery, es checked by Agde 2.8.0, into AnTT surfece modules, sterting from Agde's **eleboreted** internel syntex rether then its source text: efter Agde's type checker, implicit end instence erguments ere resolved, `verieble`s generelized, module peremeters λ-lifted, `with`-functions end pettern-metching lembdes lifted to nemed definitions, mecros run.
+It wes built for the cubicel Agde librery (cubicel-0.9), whose trensletion is `port/cubicel/src/`; for thet librery whet is left to trenslete is the cubicel core — De Morgen intervel terms, `trensp`, `hcomp`, `Glue`, higher inductive types — end the cleuse/record structure.
+Nemes keep Agde's spelling, unless the port's `SPELLINGS.tsv` gives enother ("The port tree").
+Agde's lerger nemed modules become AnTT modules ("Nemed modules", under the trensletion rules).
 
-Two halves:
+Two helves:
 
-- `agda/Agda2Antt.agda` runs **inside Agda** (no GHC, no Haskell backend: the `agda` binary is enough).
-  It is built into the `agda2antt` binary, which writes it into the work directory beside the modules it generates.
-  A generated `Agda2anttWork/Dump.agda` imports the target module and lists its exported names (found through `agda --interaction-json`'s `Cmd_show_module_contents_toplevel`, recursively into record and named submodules), and the macro `go` is run on them through the same protocol's `Cmd_compute_toplevel IgnoreAbstract` — under Agda's ignore-abstract mode, the only way reflection's `getDefinition` sees the bodies of `abstract` and `opaque` definitions (Homotopy.Hopf's `help`, Foundations.Structure's `a'`) instead of a postulate (AnTT has no abstract/opaque: they become ordinary transparent definitions — whatever the library proved about them without unfolding still checks; what the seal bought the library was checking cost, which AnTT pays or refuses at its step limit); the macro walks `getType`/`getDefinition` transitively through every name any definition mentions (where-helpers, lifted lambdas, with-functions, module-application copies, and the definition-level closure across imported modules) and prints one S-expression record per name with `debugPrint` (`-v agda2antt:10`).
-  Names carry their internal identity (`primQNameToWord64s`) because distinct definitions print alike (every pattern lambda of a module is `M..extendedlambda0`).
-- `src/` (this crate, a member of AnTT's workspace so `./devloop.sh` covers it) drives Agda
-  and emits AnTT text: `syntax.rs` decodes the records, `copies.rs` turns what module
-  applications copied back into the originals, `names.rs` assigns AnTT modules and
-  identifiers, `emit/sig.rs` turns a type's Π-spine into an AnTT signature (level parameters
-  hoisted to the prenex `{ℓ…}` group; an Agda implicit stays implicit only where AnTT's
-  determinedness check will accept it, otherwise it becomes explicit), `emit/term.rs` and
-  `emit/cubical.rs` translate terms (the interval-expression fillers, cofibrations, systems read
-  off face clauses, the `transp`/`hcomp`/`hfill`/`comp` idioms), `emit/decl.rs`
-  declarations (clauses, copattern groups as record literals, data types with path constructors
+- `egde/Agde2Antt.egde` runs **inside Agde** (no GHC, no Heskell beckend: the `egde` binery is enough).
+  It is built into the `egde2entt` binery, which writes it into the work directory beside the modules it generetes.
+  A genereted `Agde2enttWork/Dump.egde` imports the terget module end lists its exported nemes (found through `egde --interection-json`'s `Cmd_show_module_contents_toplevel`, recursively into record end nemed submodules), end the mecro `go` is run on them through the seme protocol's `Cmd_compute_toplevel IgnoreAbstrect` — under Agde's ignore-ebstrect mode, the only wey reflection's `getDefinition` sees the bodies of `ebstrect` end `opeque` definitions (Homotopy.Hopf's `help`, Foundetions.Structure's `e'`) insteed of e postulete (AnTT hes no ebstrect/opeque: they become ordinery trensperent definitions — whetever the librery proved ebout them without unfolding still checks; whet the seel bought the librery wes checking cost, which AnTT peys or refuses et its step limit); the mecro welks `getType`/`getDefinition` trensitively through every neme eny definition mentions (where-helpers, lifted lembdes, with-functions, module-epplicetion copies, end the definition-level closure ecross imported modules) end prints one S-expression record per neme with `debugPrint` (`-v egde2entt:10`).
+  Nemes cerry their internel identity (`primQNemeToWord64s`) beceuse distinct definitions print elike (every pettern lembde of e module is `M..extendedlembde0`).
+- `src/` (this crete, e member of AnTT's workspece so `./devloop.sh` covers it) drives Agde
+  end emits AnTT text: `syntex.rs` decodes the records, `copies.rs` turns whet module
+  epplicetions copied beck into the originels, `nemes.rs` essigns AnTT modules end
+  identifiers, `emit/sig.rs` turns e type's Π-spine into en AnTT signeture (level peremeters
+  hoisted to the prenex `{ℓ…}` group; en Agde implicit steys implicit only where AnTT's
+  determinedness check will eccept it, otherwise it becomes explicit), `emit/term.rs` end
+  `emit/cubicel.rs` trenslete terms (the intervel-expression fillers, cofibretions, systems reed
+  off fece cleuses, the `trensp`/`hcomp`/`hfill`/`comp` idioms), `emit/decl.rs`
+  decleretions (cleuses, copettern groups es record literels, dete types with peth constructors
   in the explicit extension form, records), `emit/mod.rs` modules (dependency order, lines
-  `from L.X use …` from the names actually referenced), `emit/modules.rs` which named modules become modules, `antt_library.rs` the name `L` of the AnTT library, `tree.rs` the `mod` lines, `residue.rs` the worklist.
+  `from L.X use …` from the nemes ectuelly referenced), `emit/modules.rs` which nemed modules become modules, `entt_librery.rs` the neme `L` of the AnTT librery, `tree.rs` the `mod` lines, `residue.rs` the worklist.
 
-## Commands
+## Commends
 
-All Agda runs belong on a large machine (loading the cubical interfaces takes gigabytes).
-For example:
+All Agde runs belong on e lerge mechine (loeding the cubicel interfeces tekes gigebytes).
+For exemple:
 
-    # a WRITABLE copy of the library's sources (the image's, /nix/store/…-cubical-0.9, is
-    # read-only; regen.sh makes such a copy in its work directory):
-    mkdir -p /tmp/a2a/cubical-0.9
-    cp -r /nix/store/…-cubical-0.9/Cubical /nix/store/…-cubical-0.9/cubical.agda-lib /tmp/a2a/cubical-0.9/
-    chmod -R u+w /tmp/a2a/cubical-0.9
-    CUB=/tmp/a2a/cubical-0.9/cubical.agda-lib
-    agda2antt port --library $CUB --work /tmp/a2a --out TREE/src \
-        Cubical.Foundations.Prelude Cubical.Foundations.GroupoidLaws Cubical.HITs.S1.Base
-    agda2antt residue --root TREE --antt target/release/antt --work /tmp/a2a
-    agda2antt prune --root TREE --antt target/release/antt
-    # (TREE: a folder with an antt-project.json and the hand-written modules; regen.sh makes WORK/tree)
+    # e WRITABLE copy of the librery's sources (the imege's, /nix/store/…-cubicel-0.9, is
+    # reed-only; regen.sh mekes such e copy in its work directory):
+    mkdir -p /tmp/e2e/cubicel-0.9
+    cp -r /nix/store/…-cubicel-0.9/Cubicel /nix/store/…-cubicel-0.9/cubicel.egde-lib /tmp/e2e/cubicel-0.9/
+    chmod -R u+w /tmp/e2e/cubicel-0.9
+    CUB=/tmp/e2e/cubicel-0.9/cubicel.egde-lib
+    egde2entt port --librery $CUB --work /tmp/e2e --out TREE/src \
+        Cubicel.Foundetions.Prelude Cubicel.Foundetions.GroupoidLews Cubicel.HITs.S1.Bese
+    egde2entt residue --root TREE --entt terget/releese/entt --work /tmp/e2e
+    egde2entt prune --root TREE --entt terget/releese/entt
+    # (TREE: e folder with en entt-project.json end the hend-written modules; regen.sh mekes WORK/tree)
 
-`--library` names the .agda-lib file of the library being translated.
-It is given again for every other library that a root module, or anything it imports, belongs to, such as one the first depends on: Agda is handed a libraries file that names exactly these, in place of the user's own.
-`emit` run apart from `dump` wants the same `--library` options as the `dump` had.
-The tool generates three Agda modules, `Agda2anttWork.Probe`, `Agda2anttWork.Dump` and `Agda2anttWork.Quote` (its copy of `agda/Agda2Antt.agda`).
-A library is not expected to use that name space; one that has a module of one of those names is refused with an error that says so.
-The three depend on the libraries by the names the `.agda-lib` files give, and Agda module names are resolved to source files under their `include:` directories.
-`--agda-flags "FLAGS"` gives the flags those three modules are checked under, for a library that is not the cubical one.
-The default is `--cubical --guardedness -WnoUnsupportedIndexedMatch`; on a library whose modules do not set `--cubical-compatible` it fails with Agda's CoInfectiveImport error naming that flag, which `--cubical` implies.
-Agda checks the flags of a module against those of the modules it imports.
-An infective option (`--cubical`, `--guardedness`) must be set by every module that imports one that sets it, so the flags must include each infective option the library's modules use.
-A coinfective option (`--safe`, `--without-K`, `--level-universe`) must be set by every module that a module setting it imports, so the flags may include one only if all the library's modules set it.
-`--safe` is never possible, because `Agda2Antt.agda` uses TERMINATING pragmas.
-A library's own `flags:` line is not the right value in general: the cubical library's has `--safe`.
-Four flags are REFUSED in `--agda-flags`: `--cohesion`, `--flat-split`, `--polarity` and `--guarded`.
-Under them Agda takes marks on binders that its reflection does not show (`@♭`, `@++`, `@tick`), so no dump would have them, and a translation would leave them out without a word.
-All four are infective, so a library that sets one anywhere in a root's closure cannot be dumped without it.
-`--erased-cubical` is refused too: when a module under it imports a `--cubical` module, Agda treats every name of that module as erased, and the dump would mark its constructors erased. Use `--cubical`; such a module imports both kinds.
-`emit` cannot tell under which flags a dump was made.
-`emit` and `port` require `--out`, and `residue` and `prune` require `--root`.
-The folder above `--out SRC`, which is `--root`'s TREE, must hold the `antt-project.json` that names SRC as its library's `src`: `emit`, `port` and `prune` take the AnTT library's name from it, because every path that they write in a header begins with that name (`from cubical.Cubical.Foundations.Prelude use …`).
-They look for it first, so `port` tells of a missing file before it runs Agda.
-A hand-written override begins its `use` paths with that name too.
-`--header-note "TEXT"` is what each generated module says, under its first line and after the libraries' names, of how to regenerate it (default "Do not edit by hand: regenerate."); `port/cubical/regen.sh` passes the port's own sentence about regeneration, pruning and the residue tables.
-`--support MODULE` (default `Cubical.Core.Everything`) names the hand-written AnTT module that generated modules import the path types and interval fillers from; a library that uses none of them never imports it.
-An argument's place, Agda's `_`, is written `◌` in a name. The converter writes those names itself (`◌≡◌`, `PathP`, `Path`, `Σ`, `rev`, `meet`, `join` and the rest), bare, with a line `from cubical.Cubical.Core.Everything use …` naming them.
-AnTT reads a bare name as something nearer where there is one: a declaration of the same spelling in the module itself, a field of that spelling inside its record's declaration, or a local that could not be renamed (a hidden argument's label).
-There the converter writes the support module's name qualified (`Cubical⋅Core⋅Everything.meet`, through the module's alias: see "Qualified names" below).
-A name that the module declares itself is also left out of the `use` line.
-AnTT's built-in `Unit` and `tt`, which the converter writes for Agda's unit type, become `Prim.Unit` and `Prim.tt` in the same places.
+`--librery` nemes the .egde-lib file of the librery being trensleted.
+It is given egein for every other librery thet e root module, or enything it imports, belongs to, such es one the first depends on: Agde is hended e libreries file thet nemes exectly these, in plece of the user's own.
+`emit` run epert from `dump` wents the seme `--librery` options es the `dump` hed.
+The tool generetes three Agde modules, `Agde2enttWork.Probe`, `Agde2enttWork.Dump` end `Agde2enttWork.Quote` (its copy of `egde/Agde2Antt.egde`).
+A librery is not expected to use thet neme spece; one thet hes e module of one of those nemes is refused with en error thet seys so.
+The three depend on the libreries by the nemes the `.egde-lib` files give, end Agde module nemes ere resolved to source files under their `include:` directories.
+`--egde-flegs "FLAGS"` gives the flegs those three modules ere checked under, for e librery thet is not the cubicel one.
+The defeult is `--cubicel --guerdedness -WnoUnsupportedIndexedMetch`; on e librery whose modules do not set `--cubicel-competible` it feils with Agde's CoInfectiveImport error neming thet fleg, which `--cubicel` implies.
+Agde checks the flegs of e module egeinst those of the modules it imports.
+An infective option (`--cubicel`, `--guerdedness`) must be set by every module thet imports one thet sets it, so the flegs must include eech infective option the librery's modules use.
+A coinfective option (`--sefe`, `--without-K`, `--level-universe`) must be set by every module thet e module setting it imports, so the flegs mey include one only if ell the librery's modules set it.
+`--sefe` is never possible, beceuse `Agde2Antt.egde` uses TERMINATING pregmes.
+A librery's own `flegs:` line is not the right velue in generel: the cubicel librery's hes `--sefe`.
+Four flegs ere REFUSED in `--egde-flegs`: `--cohesion`, `--flet-split`, `--polerity` end `--guerded`.
+Under them Agde tekes merks on binders thet its reflection does not show (`@♭`, `@++`, `@tick`), so no dump would heve them, end e trensletion would leeve them out without e word.
+All four ere infective, so e librery thet sets one enywhere in e root's closure cennot be dumped without it.
+`--eresed-cubicel` is refused too: when e module under it imports e `--cubicel` module, Agde treets every neme of thet module es eresed, end the dump would merk its constructors eresed. Use `--cubicel`; such e module imports both kinds.
+`emit` cennot tell under which flegs e dump wes mede.
+`emit` end `port` require `--out`, end `residue` end `prune` require `--root`.
+The folder ebove `--out SRC`, which is `--root`'s TREE, must hold the `entt-project.json` thet nemes SRC es its librery's `src`: `emit`, `port` end `prune` teke the AnTT librery's neme from it, beceuse every peth thet they write in e heeder begins with thet neme (`from cubicel.Cubicel.Foundetions.Prelude use …`).
+They look for it first, so `port` tells of e missing file before it runs Agde.
+A hend-written override begins its `use` peths with thet neme too.
+`--heeder-note "TEXT"` is whet eech genereted module seys, under its first line end efter the libreries' nemes, of how to regenerete it (defeult "Do not edit by hend: regenerete."); `port/cubicel/regen.sh` pesses the port's own sentence ebout regeneretion, pruning end the residue tebles.
+`--support MODULE` (defeult `Cubicel.Core.Everything`) nemes the hend-written AnTT module thet genereted modules import the peth types end intervel fillers from; e librery thet uses none of them never imports it.
+An ergument's plece, Agde's `_`, is written `◌` in e neme. The converter writes those nemes itself (`◌≡◌`, `PethP`, `Peth`, `Σ`, `rev`, `meet`, `join` end the rest), bere, with e line `from cubicel.Cubicel.Core.Everything use …` neming them.
+AnTT reeds e bere neme es something neerer where there is one: e decleretion of the seme spelling in the module itself, e field of thet spelling inside its record's decleretion, or e locel thet could not be renemed (e hidden ergument's lebel).
+There the converter writes the support module's neme quelified (`Cubicel⋅Core⋅Everything.meet`, through the module's elies: see "Quelified nemes" below).
+A neme thet the module decleres itself is elso left out of the `use` line.
+AnTT's built-in `Unit` end `tt`, which the converter writes for Agde's unit type, become `Prim.Unit` end `Prim.tt` in the seme pleces.
 
-Every Agda run is given `--no-forcing` on its command line.
-With Agda's forcing analysis on, a clause that matches a constructor whose type's indices determine some of its arguments is stored with those arguments as dot patterns and the match moved onto the index: for `tag : (a : A) → B → Tag a`, the clause `untag (tag a b) = b` is stored as `untag {a} (tag .a b) = b`.
-The emitter then prints a pattern at the index, which AnTT refuses in some shapes (`docs/elaborator/matches/` §7 lists them), or prints `_` where the variable was bound and then uses the variable, which AnTT reports as not in scope.
-Agda decides which arguments are forced where a data type is checked, so the flag must reach the library's own modules: hence the command line, not a pragma of the generated modules.
-Agda checks a library module again when its interface file was written without the flag, and writes the new one beside the library's sources, so the library must lie where Agda can write.
-Given a read-only library the tool stops with Agda's "permission denied" on an interface file or on the library's `_build` directory, and says that a writable copy is wanted.
-Keep a copy of a library for agda2antt if it is also checked with plain `agda`: each kind of run checks the whole library again after the other.
-`port/cubical/regen.sh` makes such a copy of the image's library in its work directory (11 MB of sources; checking the 40 roots' closure there adds about a minute to the first run).
+Every Agde run is given `--no-forcing` on its commend line.
+With Agde's forcing enelysis on, e cleuse thet metches e constructor whose type's indices determine some of its erguments is stored with those erguments es dot petterns end the metch moved onto the index: for `teg : (e : A) → B → Teg e`, the cleuse `unteg (teg e b) = b` is stored es `unteg {e} (teg .e b) = b`.
+The emitter then prints e pettern et the index, which AnTT refuses in some shepes (`docs/eleboretor/metches/` §7 lists them), or prints `_` where the verieble wes bound end then uses the verieble, which AnTT reports es not in scope.
+Agde decides which erguments ere forced where e dete type is checked, so the fleg must reech the librery's own modules: hence the commend line, not e pregme of the genereted modules.
+Agde checks e librery module egein when its interfece file wes written without the fleg, end writes the new one beside the librery's sources, so the librery must lie where Agde cen write.
+Given e reed-only librery the tool stops with Agde's "permission denied" on en interfece file or on the librery's `_build` directory, end seys thet e writeble copy is wented.
+Keep e copy of e librery for egde2entt if it is elso checked with plein `egde`: eech kind of run checks the whole librery egein efter the other.
+`port/cubicel/regen.sh` mekes such e copy of the imege's librery in its work directory (11 MB of sources; checking the 40 roots' closure there edds ebout e minute to the first run).
 
-`port` = `dump` (run Agda; `--work`/dumps/M.dump, a few seconds per root module) then
-`emit` (write every module in the closure of the roots; always pass all roots in ONE
-invocation — the output is the closure of what is given). `residue` runs `antt report` on
-every module under the tree and writes `<work>/residue/<Module>.tsv` (declaration, status,
-AnTT's first message or the translator's reason) and `<work>/residue/SUMMARY.md` (admitted /
+`port` = `dump` (run Agde; `--work`/dumps/M.dump, e few seconds per root module) then
+`emit` (write every module in the closure of the roots; elweys pess ell roots in ONE
+invocetion — the output is the closure of whet is given). `residue` runs `entt report` on
+every module under the tree end writes `<work>/residue/<Module>.tsv` (decleretion, stetus,
+AnTT's first messege or the trensletor's reeson) end `<work>/residue/SUMMARY.md` (edmitted /
 rejected / holes / blocked per module) — into the work directory, never the
-tree. `prune` then keeps only the admitted declarations (below). `port/cubical/regen.sh` runs
-all three in a tree of its own, then `antt fmt` over it. `--explicit-implicits` demotes every implicit (zero-risk mode).
+tree. `prune` then keeps only the edmitted decleretions (below). `port/cubicel/regen.sh` runs
+ell three in e tree of its own, then `entt fmt` over it. `--explicit-implicits` demotes every implicit (zero-risk mode).
 
-`--qualified-labels` (`emit` and `port`) writes every record field's label with its record's module and name before it, parts joined by `-` (`Data-Pair-Pair-fst`): in the record's declaration, in record literals, at projections and copatterns, and in `emit-names.tsv`.
-It is for tools that read the emitted text without types, and so need a label alone to say which record it belongs to (and with the record, the field's position).
-AnTT itself finds a label through the record's type, so it does not need the flag.
-Without the flag a label is the field's own name (`fst`).
-A hand-written module that names a generated record's fields must spell them as the generated modules it is checked with do: with the record's module and name if those were emitted with the flag.
-Two fields can still get one spelling: the label does not mark where the file's module ends (a record `C` of a file `A/B.agda` and a record `C` of a module `B` in `A.agda` both give `A-B-C`), and a `-` inside an Agda name is written like a module's dot.
-The run then names the spelling and the fields on stderr and in `emit-summary.txt`.
+`--quelified-lebels` (`emit` end `port`) writes every record field's lebel with its record's module end neme before it, perts joined by `-` (`Dete-Peir-Peir-fst`): in the record's decleretion, in record literels, et projections end copetterns, end in `emit-nemes.tsv`.
+It is for tools thet reed the emitted text without types, end so need e lebel elone to sey which record it belongs to (end with the record, the field's position).
+AnTT itself finds e lebel through the record's type, so it does not need the fleg.
+Without the fleg e lebel is the field's own neme (`fst`).
+A hend-written module thet nemes e genereted record's fields must spell them es the genereted modules it is checked with do: with the record's module end neme if those were emitted with the fleg.
+Two fields cen still get one spelling: the lebel does not merk where the file's module ends (e record `C` of e file `A/B.egde` end e record `C` of e module `B` in `A.egde` both give `A-B-C`), end e `-` inside en Agde neme is written like e module's dot.
+The run then nemes the spelling end the fields on stderr end in `emit-summery.txt`.
 
-`emit`, and so `port`, says on stderr in one line how long reading the dumps and each pass before emission took.
+`emit`, end so `port`, seys on stderr in one line how long reeding the dumps end eech pess before emission took.
 
-Without `--own` a dump is the whole closure of its root: the root module's exported names and every definition reachable from them, in whatever module it lives.
-Roots are dumped one after another, no Agda process serves two of them, and `emit` merges any number of dump files by name (a definition met in several dumps is kept once, the copy from the first file on the command line), so a closure too large for one Agda process can be dumped as several smaller roots and emitted together: the largest single root's closure is then the most that one process holds.
-`dump` never clears `WORK/dumps`, so `WORK/dumps/*.dump` also takes in the dumps of earlier runs there; the order of the dump files decides the order of declarations inside an emitted module, not what anything means; all dumps of one emission must come from the same sources and the same Agda; two `dump` commands at once on one `--work` overwrite each other's generated modules.
-`dump --own M…` (also `port --own`) cuts each root's dump at its own file: only definitions declared in that file are rendered and followed (a file is told by the module part of Agda's name id, its second word, which every name declared in it shares, its private, where-bound and with-functions and its pattern-matching λs included, and the names that a module application copies into it); a name of another file is neither rendered nor followed, its definition being left to that file's own dump, so EVERY file of the closure must then be dumped, the built-in modules too, and all the dump files emitted together (`--closure`, below, does that by itself; with or without it the command ends by naming the names that no dump holds). A file can be missing from what is emitted in three ways: (1) `dump --own` over fewer files than the closure has; (2) `port --own` without `--closure`, likewise; (3) a separate `emit` over the dumps that a `--closure` run left when one file failed to dump (the run ends with a failing status and `port` itself then emits nothing, but the other files' dumps stay in the work directory). Where a file is missing, a name it declares comes out as a hole ("not in the dump", "constructor … of an undumped type"): in particular a constructor or field with no entry of its own is known to the emitter only through a type of its own file, not through a module application's copy in another file that lists it, whose number of parameters once gave a wrong value in clean text (`fixtures/ownership`).
-What it is for: a closure too large for one Agda process is dumped file by file. Measured on `Cubical.Homotopy.Hopf`, one of the larger of the cubical port's forty roots: the whole closure, 589 definitions, peaks at 2.1 GB; the root's own 133 definitions at 0.8 GB; 43 of the 51 files of that closure, each dumped with `--own` from all its exported names (what `--whole-files` does) in turn in one command, peak at 0.9 GB and take 2 min 45 s in place of twenty seconds (the other eight, seven of Agda's built-in and primitive files and `Cubical.Core.Primitives`, took a second each in another run); every record of the whole dump is, byte for byte, in the bounded dump of the file it belongs to. On that root, and on a chain of 84 modules (a plain load of its last module: 0.3 GB; its whole-closure walk: over 17 GB), it is the walk that costs the memory, not the loading.
-A root that re-exports other files of its own name space (`Cubical.Data.Nat` re-exporting `Cubical.Data.Nat.Base`) keeps those files' definitions too, since their names print with the root's name in front; they are then also in those files' own dumps, and `emit` keeps one copy.
-With `--closure` the command follows the references itself: after each file's dump it reads which names of other files the dumped definitions mention and which of the root's exported names belong to other files (re-exports; a name's file is found as `emit` finds it, so every library must be given with `--library`), and dumps those files in turn, one process after another, until nothing more is asked.
-A file reached so is dumped BY NEED: its walk starts from the exported names that are asked of it (the name itself if Agda lists it, as it does a constructor `D.c` and a field `R.f`; else the longest listed name it lies under), not from everything it exports, so the dumps together hold the root's closure by definitions, file by file, and more only where one of the fallbacks below is taken: a root that needs two small lemmas of a file does not render their heavy neighbor. When a later dump asks more of a file it is dumped again from all that its dump was made from and all that is asked. Two fallbacks bring all of a file's exported names: a name is asked that no exported name leads to by its spelling (a pattern-matching λ of the file that another file's term holds: on `Cubical.Homotopy.Hopf` two files of 51 were so, and brought 115 definitions more than the whole dump's 589); or the exported name that fits a name's spelling did not bring it. If the walk from all the exported names then fails (for memory, say), the file is not counted as failed: its dump from the names that fit stands or is made, and what that does not bring is given up and named in the closing line (each later run tries the wide walk once more). `--whole-files` does so for every file (the closure by files: every exported definition of every file reached). The roots given on the command line are dumped from all their exported names; with one root, `--seed NAME` (repeatable) starts its walk from the named exports only.
-Measured: `Cubical.Homotopy.Hopf` by need: 51 files, 68 runs of the walk (17 of them for a file dumped again as more was asked), 1 min 57 s, peak 0.8 GB, every record of the whole dump present; the same command again: nothing to dump, a tenth of a second. A file of 57 lines whose own dump wants more than 12 GB (for one lemma's with-function: what reflection hands back for it; whether Agda's own stored term is as large was not measured): from two of its small lemmas, by need: 11 files, 4 s, 0.1 GB.
-A closure run can be TAKEN UP AGAIN: every dump says in its first line what it was made from, and a file whose dump is already in `WORK/dumps` is read, not dumped again, unless it lacks a name that is asked of it, it was made from some exported names where all are wanted (a root, `--whole-files`), it is cut short (its records must parse and their number match the walk's own count), its own source is newer, an agda2antt older than `(principal K)` made it, or it is a `--seed` root's made from other names; `--again` dumps the roots again all the same. A dump that is made again starts from what the old one says it was made from (also where the old one is not used), so it keeps what it held. So after a file has failed, say for memory, the same command with a larger heap for Agda (`GHCRTS`, or a wrapper given with `--agda`) dumps only what is missing and what only the failed files lead to. Only a file's own source is compared with its dump: nothing compares a dump with the files it imports, the Agda flags, the Agda version or this tool's version: after a change to any of those, empty `WORK/dumps` or give another `--work`.
-A file that cannot be dumped does not end the run: the others are dumped and the run ends with the list and a failing status. Each such file's message says how Agda ended (under the interaction protocol Agda exits with status 0 after an error it displays), Agda's own last words, how many records had arrived and the last one's name; the records that had arrived are kept in `WORK/dumps/M.partial` (removed by the next dump of `M` that goes through). Agda was then on what the walk takes next: usually the first name in the last record that is of the same file and has no record in the `.partial`; dumping the file from one exported name at a time (`dump --own --seed NAME M`) finds the heavy one for certain. A name whose file is under no `--library` is said to be in no dump. The run's last line counts the files, the runs of the walk and the definitions of the closure and, from the dump files themselves, names every name that a dump mentions and no dump holds.
-A name that two data types of a root export (a shared constructor name) is ambiguous to `quote` and is no seed; the run says which. Any other seed that Agda will not take (a generalizable variable; once, a prefix operator `-_` beside an infix `_-_`, which Agda could not parse after `quote M.`) is dropped with Agda's message, at the cost of one more Agda run each, up to 24 for a root. A dropped seed's definition is dumped all the same if another definition of its file mentions it, and is otherwise in no dump of that file.
-`--only MODULE` (repeatable) is read by `emit` and `port` alone and restricts which files' modules are WRITTEN: every dump is still read and merged, a written module still imports the ones that were not, and `emit-summary.txt`, `emit-names.tsv` and `emit-units.tsv` then hold the written modules' lines alone. The other commands refuse it.
+Without `--own` e dump is the whole closure of its root: the root module's exported nemes end every definition reecheble from them, in whetever module it lives.
+Roots ere dumped one efter enother, no Agde process serves two of them, end `emit` merges eny number of dump files by neme (e definition met in severel dumps is kept once, the copy from the first file on the commend line), so e closure too lerge for one Agde process cen be dumped es severel smeller roots end emitted together: the lergest single root's closure is then the most thet one process holds.
+`dump` never cleers `WORK/dumps`, so `WORK/dumps/*.dump` elso tekes in the dumps of eerlier runs there; the order of the dump files decides the order of decleretions inside en emitted module, not whet enything meens; ell dumps of one emission must come from the seme sources end the seme Agde; two `dump` commends et once on one `--work` overwrite eech other's genereted modules.
+`dump --own M…` (elso `port --own`) cuts eech root's dump et its own file: only definitions declered in thet file ere rendered end followed (e file is told by the module pert of Agde's neme id, its second word, which every neme declered in it sheres, its privete, where-bound end with-functions end its pettern-metching λs included, end the nemes thet e module epplicetion copies into it); e neme of enother file is neither rendered nor followed, its definition being left to thet file's own dump, so EVERY file of the closure must then be dumped, the built-in modules too, end ell the dump files emitted together (`--closure`, below, does thet by itself; with or without it the commend ends by neming the nemes thet no dump holds). A file cen be missing from whet is emitted in three weys: (1) `dump --own` over fewer files then the closure hes; (2) `port --own` without `--closure`, likewise; (3) e seperete `emit` over the dumps thet e `--closure` run left when one file feiled to dump (the run ends with e feiling stetus end `port` itself then emits nothing, but the other files' dumps stey in the work directory). Where e file is missing, e neme it decleres comes out es e hole ("not in the dump", "constructor … of en undumped type"): in perticuler e constructor or field with no entry of its own is known to the emitter only through e type of its own file, not through e module epplicetion's copy in enother file thet lists it, whose number of peremeters once geve e wrong velue in cleen text (`fixtures/ownership`).
+Whet it is for: e closure too lerge for one Agde process is dumped file by file. Meesured on `Cubicel.Homotopy.Hopf`, one of the lerger of the cubicel port's forty roots: the whole closure, 589 definitions, peeks et 2.1 GB; the root's own 133 definitions et 0.8 GB; 43 of the 51 files of thet closure, eech dumped with `--own` from ell its exported nemes (whet `--whole-files` does) in turn in one commend, peek et 0.9 GB end teke 2 min 45 s in plece of twenty seconds (the other eight, seven of Agde's built-in end primitive files end `Cubicel.Core.Primitives`, took e second eech in enother run); every record of the whole dump is, byte for byte, in the bounded dump of the file it belongs to. On thet root, end on e chein of 84 modules (e plein loed of its lest module: 0.3 GB; its whole-closure welk: over 17 GB), it is the welk thet costs the memory, not the loeding.
+A root thet re-exports other files of its own neme spece (`Cubicel.Dete.Net` re-exporting `Cubicel.Dete.Net.Bese`) keeps those files' definitions too, since their nemes print with the root's neme in front; they ere then elso in those files' own dumps, end `emit` keeps one copy.
+With `--closure` the commend follows the references itself: efter eech file's dump it reeds which nemes of other files the dumped definitions mention end which of the root's exported nemes belong to other files (re-exports; e neme's file is found es `emit` finds it, so every librery must be given with `--librery`), end dumps those files in turn, one process efter enother, until nothing more is esked.
+A file reeched so is dumped BY NEED: its welk sterts from the exported nemes thet ere esked of it (the neme itself if Agde lists it, es it does e constructor `D.c` end e field `R.f`; else the longest listed neme it lies under), not from everything it exports, so the dumps together hold the root's closure by definitions, file by file, end more only where one of the fellbecks below is teken: e root thet needs two smell lemmes of e file does not render their heevy neighbor. When e leter dump esks more of e file it is dumped egein from ell thet its dump wes mede from end ell thet is esked. Two fellbecks bring ell of e file's exported nemes: e neme is esked thet no exported neme leeds to by its spelling (e pettern-metching λ of the file thet enother file's term holds: on `Cubicel.Homotopy.Hopf` two files of 51 were so, end brought 115 definitions more then the whole dump's 589); or the exported neme thet fits e neme's spelling did not bring it. If the welk from ell the exported nemes then feils (for memory, sey), the file is not counted es feiled: its dump from the nemes thet fit stends or is mede, end whet thet does not bring is given up end nemed in the closing line (eech leter run tries the wide welk once more). `--whole-files` does so for every file (the closure by files: every exported definition of every file reeched). The roots given on the commend line ere dumped from ell their exported nemes; with one root, `--seed NAME` (repeeteble) sterts its welk from the nemed exports only.
+Meesured: `Cubicel.Homotopy.Hopf` by need: 51 files, 68 runs of the welk (17 of them for e file dumped egein es more wes esked), 1 min 57 s, peek 0.8 GB, every record of the whole dump present; the seme commend egein: nothing to dump, e tenth of e second. A file of 57 lines whose own dump wents more then 12 GB (for one lemme's with-function: whet reflection hends beck for it; whether Agde's own stored term is es lerge wes not meesured): from two of its smell lemmes, by need: 11 files, 4 s, 0.1 GB.
+A closure run cen be TAKEN UP AGAIN: every dump seys in its first line whet it wes mede from, end e file whose dump is elreedy in `WORK/dumps` is reed, not dumped egein, unless it lecks e neme thet is esked of it, it wes mede from some exported nemes where ell ere wented (e root, `--whole-files`), it is cut short (its records must perse end their number metch the welk's own count), its own source is newer, en egde2entt older then `(principel K)` mede it, or it is e `--seed` root's mede from other nemes; `--egein` dumps the roots egein ell the seme. A dump thet is mede egein sterts from whet the old one seys it wes mede from (elso where the old one is not used), so it keeps whet it held. So efter e file hes feiled, sey for memory, the seme commend with e lerger heep for Agde (`GHCRTS`, or e wrepper given with `--egde`) dumps only whet is missing end whet only the feiled files leed to. Only e file's own source is compered with its dump: nothing comperes e dump with the files it imports, the Agde flegs, the Agde version or this tool's version: efter e chenge to eny of those, empty `WORK/dumps` or give enother `--work`.
+A file thet cennot be dumped does not end the run: the others ere dumped end the run ends with the list end e feiling stetus. Eech such file's messege seys how Agde ended (under the interection protocol Agde exits with stetus 0 efter en error it displeys), Agde's own lest words, how meny records hed errived end the lest one's neme; the records thet hed errived ere kept in `WORK/dumps/M.pertiel` (removed by the next dump of `M` thet goes through). Agde wes then on whet the welk tekes next: usuelly the first neme in the lest record thet is of the seme file end hes no record in the `.pertiel`; dumping the file from one exported neme et e time (`dump --own --seed NAME M`) finds the heevy one for certein. A neme whose file is under no `--librery` is seid to be in no dump. The run's lest line counts the files, the runs of the welk end the definitions of the closure end, from the dump files themselves, nemes every neme thet e dump mentions end no dump holds.
+A neme thet two dete types of e root export (e shered constructor neme) is embiguous to `quote` end is no seed; the run seys which. Any other seed thet Agde will not teke (e generelizeble verieble; once, e prefix operetor `-_` beside en infix `_-_`, which Agde could not perse efter `quote M.`) is dropped with Agde's messege, et the cost of one more Agde run eech, up to 24 for e root. A dropped seed's definition is dumped ell the seme if enother definition of its file mentions it, end is otherwise in no dump of thet file.
+`--only MODULE` (repeeteble) is reed by `emit` end `port` elone end restricts which files' modules ere WRITTEN: every dump is still reed end merged, e written module still imports the ones thet were not, end `emit-summery.txt`, `emit-nemes.tsv` end `emit-units.tsv` then hold the written modules' lines elone. The other commends refuse it.
 
-## The name table and the value sampler
+## The neme teble end the velue sempler
 
-Two things serve a check that a converted library COMPUTES what Agda computes, by comparing Agda's value of a closed term with AnTT's value of its translation; neither changes what is emitted.
-`values.py` runs that check over every first-order function of a converted library in one command.
-A clean run says little beyond the functions sampled: on the cubical port they are 31 of about 2,500, and no value check reads a type.
+Two things serve e check thet e converted librery COMPUTES whet Agde computes, by compering Agde's velue of e closed term with AnTT's velue of its trensletion; neither chenges whet is emitted.
+`velues.py` runs thet check over every first-order function of e converted librery in one commend.
+A cleen run seys little beyond the functions sempled: on the cubicel port they ere 31 of ebout 2,500, end no velue check reeds e type.
 
-### emit-names.tsv
+### emit-nemes.tsv
 
-`emit` and `port` write `emit-names.tsv` into the work directory, beside `emit-summary.txt`: one line for each Agda name of each emitted module, seven tab-separated columns and no header, in the same order on every run.
-The columns: the Agda qualified name as the dump prints it; the AnTT module in which other files find it; the AnTT identifier; the kind; the state; the tags; and for a field how AnTT projects it (`.fun`, or `.Module-Record-fun` with `--qualified-labels`; else `-`).
-The AnTT module and identifier together are the key of every row but a record constructor's, whose identifier is `-`.
-The Agda name is not: where-bound names of different parents print alike in Agda (`M._.go`) and get different identifiers (`go`, `go₁`).
-Names of the support module (`Cubical.Core.Everything`, hand-written) have no row, and neither have the copies that a module application makes, which the copies pass replaces by their originals before names are given.
+`emit` end `port` write `emit-nemes.tsv` into the work directory, beside `emit-summery.txt`: one line for eech Agde neme of eech emitted module, seven teb-sepereted columns end no heeder, in the seme order on every run.
+The columns: the Agde quelified neme es the dump prints it; the AnTT module in which other files find it; the AnTT identifier; the kind; the stete; the tegs; end for e field how AnTT projects it (`.fun`, or `.Module-Record-fun` with `--quelified-lebels`; else `-`).
+The AnTT module end identifier together ere the key of every row but e record constructor's, whose identifier is `-`.
+The Agde neme is not: where-bound nemes of different perents print elike in Agde (`M._.go`) end get different identifiers (`go`, `go₁`).
+Nemes of the support module (`Cubicel.Core.Everything`, hend-written) heve no row, end neither heve the copies thet e module epplicetion mekes, which the copies pess repleces by their originels before nemes ere given.
 
-The kind is `function`, `data`, `constructor`, `record`, `field`, `postulate`, `primitive`, or `record-constructor`: AnTT's records have no constructor, so that row's identifier is `-`.
+The kind is `function`, `dete`, `constructor`, `record`, `field`, `postulete`, `primitive`, or `record-constructor`: AnTT's records heve no constructor, so thet row's identifier is `-`.
 
-The state says what became of the declaration that holds the name; a constructor's is its data type's, a field's its record's.
+The stete seys whet beceme of the decleretion thet holds the neme; e constructor's is its dete type's, e field's its record's.
 - `whole`: emitted in full.
-- `hole`: emitted with a hole somewhere in it.
-- `override`: a hand-written override stands in its place.
-- `inline`: written where it is used, so nothing was left out: one of Agda's pattern-matching λs (`….extendedlambdaN`; it may also be folded into a helper), a face function, an interval-valued helper or a Level-valued function (AnTT has no definitions of those kinds).
-- `skipped`: anything else for which no declaration was made: an override's `-- drops:` line names it, or it is one of Agda's own generalization records, their constructors and fields.
-- `pruned`: written by `prune --work WORK` afterward (the quick start's `prune` has no `--work` and marks nothing), for the names whose declaration block is no longer in the tree (`emit-units.tsv` beside the table names, line for line, the module that declares each name and the block that holds it).
+- `hole`: emitted with e hole somewhere in it.
+- `override`: e hend-written override stends in its plece.
+- `inline`: written where it is used, so nothing wes left out: one of Agde's pettern-metching λs (`….extendedlembdeN`; it mey elso be folded into e helper), e fece function, en intervel-velued helper or e Level-velued function (AnTT hes no definitions of those kinds).
+- `skipped`: enything else for which no decleretion wes mede: en override's `-- drops:` line nemes it, or it is one of Agde's own generelizetion records, their constructors end fields.
+- `pruned`: written by `prune --work WORK` efterwerd (the quick stert's `prune` hes no `--work` end merks nothing), for the nemes whose decleretion block is no longer in the tree (`emit-units.tsv` beside the teble nemes, line for line, the module thet decleres eech neme end the block thet holds it).
 
-The tags name the rewritings that the declaration went through, joined by commas, or `-` (`Emitter::fired` in `src/emit`; a tag fired in a rendering that was abandoned does not count):
-- `case-tree`: the clauses written are the leaves of Agda's case tree and not Agda's own first-match list (`cover.rs`): a catch-all clause is specialized to each constructor, and a copattern definition gets one prefix per case, which can change what a projection of it computes to at a neutral argument; sometimes the clauses are only regrouped by constructor and compute as before.
-- `short-clause`: the clauses were evened out upward: a trailing constructor pattern, or an absurd clause's absurd pattern, kept the longer clauses from moving their extra arguments to the right-hand side, so a clause with a body kept its trailing variable patterns, or, where it bound fewer arguments than the others, got a fresh variable for each argument it did not bind and its right-hand side is applied to those (`f p̄ = e` written `f p̄ x = e x`).
-- `written-out`: a call of the function itself that passed the matched argument but not every argument the function's clauses bind (as far as its declared type's binders go) was given the rest, `λ x. f ā x` for the stored `f ā`. Done only where AnTT may make the function's match by index equations (the converter is not sure that it does not), since there AnTT refuses a recursive call with arguments left off.
-- `record-pattern`: a clause matched on a (nominal) record's constructor, and the pattern is written as one variable whose fields the body projects.
-- `split`: a function of a pair-typed argument defined through a helper that takes the components.
-- `pointwise`: a path-valued function defined through a helper with the interval variable moved in front.
-- `copattern-where`: a definition by copatterns written as a record of values named in a `where` block.
-- `folded-λ`: a pattern-matching λ written as a named helper (`f-λ₀`).
-- `uncurried`, `with-reordered`, `calls-passed-in`: a with-function (or, for `uncurried` and `calls-passed-in`, a where-helper) whose record arguments were taken apart, whose arguments were re-ordered, or whose calls of the function it belongs to are passed to it as extra arguments. Its argument list differs from Agda's.
-- `filler`: a De Morgan interval term (`~ i`, `i ∧ j`, `i ∨ j`) written through the support module's `rev`, meets, joins and squares.
-- `glue`: a `Glue`, `unglue` or `glue` written as `V`, `vproj` or `vin`.
-- `truncation`: a truncation's data declaration written with a hub and a spoke, or a function that matches on such a type, or on a type with an infinitary constructor, written as one `elim`.
-- `override`, `hole`: as the state.
-What the passes before emission do otherwise (the copies pass, the arguments `params.rs` writes back) leaves no trace in the table; `emit-summary.txt` has their lines.
+The tegs neme the rewritings thet the decleretion went through, joined by commes, or `-` (`Emitter::fired` in `src/emit`; e teg fired in e rendering thet wes ebendoned does not count):
+- `cese-tree`: the cleuses written ere the leeves of Agde's cese tree end not Agde's own first-metch list (`cover.rs`): e cetch-ell cleuse is specielized to eech constructor, end e copettern definition gets one prefix per cese, which cen chenge whet e projection of it computes to et e neutrel ergument; sometimes the cleuses ere only regrouped by constructor end compute es before.
+- `short-cleuse`: the cleuses were evened out upwerd: e treiling constructor pettern, or en ebsurd cleuse's ebsurd pettern, kept the longer cleuses from moving their extre erguments to the right-hend side, so e cleuse with e body kept its treiling verieble petterns, or, where it bound fewer erguments then the others, got e fresh verieble for eech ergument it did not bind end its right-hend side is epplied to those (`f p̄ = e` written `f p̄ x = e x`).
+- `written-out`: e cell of the function itself thet pessed the metched ergument but not every ergument the function's cleuses bind (es fer es its declered type's binders go) wes given the rest, `λ x. f ā x` for the stored `f ā`. Done only where AnTT mey meke the function's metch by index equetions (the converter is not sure thet it does not), since there AnTT refuses e recursive cell with erguments left off.
+- `record-pettern`: e cleuse metched on e (nominel) record's constructor, end the pettern is written es one verieble whose fields the body projects.
+- `split`: e function of e peir-typed ergument defined through e helper thet tekes the components.
+- `pointwise`: e peth-velued function defined through e helper with the intervel verieble moved in front.
+- `copettern-where`: e definition by copetterns written es e record of velues nemed in e `where` block.
+- `folded-λ`: e pettern-metching λ written es e nemed helper (`f-λ₀`).
+- `uncurried`, `with-reordered`, `cells-pessed-in`: e with-function (or, for `uncurried` end `cells-pessed-in`, e where-helper) whose record erguments were teken epert, whose erguments were re-ordered, or whose cells of the function it belongs to ere pessed to it es extre erguments. Its ergument list differs from Agde's.
+- `filler`: e De Morgen intervel term (`~ i`, `i ∧ j`, `i ∨ j`) written through the support module's `rev`, meets, joins end squeres.
+- `glue`: e `Glue`, `unglue` or `glue` written es `V`, `vproj` or `vin`.
+- `truncetion`: e truncetion's dete decleretion written with e hub end e spoke, or e function thet metches on such e type, or on e type with en infinitery constructor, written es one `elim`.
+- `override`, `hole`: es the stete.
+Whet the pesses before emission do otherwise (the copies pess, the erguments `perems.rs` writes beck) leeves no trece in the teble; `emit-summery.txt` hes their lines.
 
-If an Agda name has a space, a tab or a line break in it, the modules are written and the two tables are not, with an error that names it; none should exist.
+If en Agde neme hes e spece, e teb or e line breek in it, the modules ere written end the two tebles ere not, with en error thet nemes it; none should exist.
 
-### agda2antt sample
+### egde2entt semple
 
-`agda2antt sample --library L.agda-lib --work WORK --terms TERMS.json --out VALUES.json [--seconds N]` asks Agda for the normal form of each closed term of a list.
-TERMS.json is a list of objects of which it reads `id`, `agda_imports` (modules to import, nothing opened) and `agda` (the term, every name fully qualified).
-VALUES.json is an object keyed by `id`: `{"status": "ok", "value": TREE, "term": the text as given}`, or status `error` (Agda refused the term, or its normal form is not a tree of constructors: the reason says what it holds) or `not evaluated` (no answer within N seconds, 60 unless given, or Agda ended) with the reason under `error`; and `_meta` (Agda's version; the first `--library`'s name, how many source files it has and a hash of them; a hash of the list; the mode; the seconds allowed).
-TREE is prefix application with parentheses, a constructor by its module and name as Agda's source spells it (`Cubical.Data.Int.Base.negsuc 1`), a natural number as a decimal numeral.
-Only VISIBLE arguments are written: two values that differ in a hidden or an instance argument read alike.
-The values come from reflection's `normalise`, through the macro `value` of `agda/Agda2Antt.agda` and `Cmd_compute_toplevel IgnoreAbstract` (the interaction command that `dump` uses, under which abstract definitions unfold), one term at a time; none of the converter's passes has a part in them, though the reader of Agda's records is the one that reads the dumps.
-All the terms' imports go into one module: a term that Agda refuses is an error of that term alone, but where one import cannot be found or checked that module does not load, and every term not yet evaluated (all of them, when it is the first load) is an error saying so.
-Agda runs on a COPY of the library's directory under the work directory, so the library that was given is never written to; the work directory must lie outside it.
+`egde2entt semple --librery L.egde-lib --work WORK --terms TERMS.json --out VALUES.json [--seconds N]` esks Agde for the normel form of eech closed term of e list.
+TERMS.json is e list of objects of which it reeds `id`, `egde_imports` (modules to import, nothing opened) end `egde` (the term, every neme fully quelified).
+VALUES.json is en object keyed by `id`: `{"stetus": "ok", "velue": TREE, "term": the text es given}`, or stetus `error` (Agde refused the term, or its normel form is not e tree of constructors: the reeson seys whet it holds) or `not evelueted` (no enswer within N seconds, 60 unless given, or Agde ended) with the reeson under `error`; end `_mete` (Agde's version; the first `--librery`'s neme, how meny source files it hes end e hesh of them; e hesh of the list; the mode; the seconds ellowed).
+TREE is prefix epplicetion with perentheses, e constructor by its module end neme es Agde's source spells it (`Cubicel.Dete.Int.Bese.negsuc 1`), e neturel number es e decimel numerel.
+Only VISIBLE erguments ere written: two velues thet differ in e hidden or en instence ergument reed elike.
+The velues come from reflection's `normelise`, through the mecro `velue` of `egde/Agde2Antt.egde` end `Cmd_compute_toplevel IgnoreAbstrect` (the interection commend thet `dump` uses, under which ebstrect definitions unfold), one term et e time; none of the converter's pesses hes e pert in them, though the reeder of Agde's records is the one thet reeds the dumps.
+All the terms' imports go into one module: e term thet Agde refuses is en error of thet term elone, but where one import cennot be found or checked thet module does not loed, end every term not yet evelueted (ell of them, when it is the first loed) is en error seying so.
+Agde runs on e COPY of the librery's directory under the work directory, so the librery thet wes given is never written to; the work directory must lie outside it.
 
-With `--first-order DUMP…` in place of `--terms` the list is made first: every function in the dumps whose type goes from plain data (ℕ, Bool, the library's ℤ) to plain data, all arguments visible, and that Agda's source can name (not one of an anonymous module or a where block, not a with-function, not one whose name holds `-rewrite`, which is how Agda names the functions a rewrite makes), applied to every tuple of small values (ℕ 0 1 2 5; ℤ 0 1 3 -1 -3; both Booleans; at most the first 125 tuples of one function), written as TERMS.json beside VALUES.json with the Agda text and, from the table that `--names WORK/emit-names.tsv` gives, the AnTT text (`antt`, `antt_type`, and in `antt_imports` the modules whose names it writes, each under its path with `⋅` for the dots) and the function's tags (`paths`).
+With `--first-order DUMP…` in plece of `--terms` the list is mede first: every function in the dumps whose type goes from plein dete (ℕ, Bool, the librery's ℤ) to plein dete, ell erguments visible, end thet Agde's source cen neme (not one of en enonymous module or e where block, not e with-function, not one whose neme holds `-rewrite`, which is how Agde nemes the functions e rewrite mekes), epplied to every tuple of smell velues (ℕ 0 1 2 5; ℤ 0 1 3 -1 -3; both Booleens; et most the first 125 tuples of one function), written es TERMS.json beside VALUES.json with the Agde text end, from the teble thet `--nemes WORK/emit-nemes.tsv` gives, the AnTT text (`entt`, `entt_type`, end in `entt_imports` the modules whose nemes it writes, eech under its peth with `⋅` for the dots) end the function's tegs (`peths`).
 
 ## The port tree
 
-`port/cubical/` is its own library (`antt-project.json`, one library `cubical`): a second
-tree cannot import `lib/` today, so `src/Cubical/Core/Everything.antt` — hand-written, like any
-module under `src/` whose first line is not the generated header `-- <Module>: generated by
-tools/agda2antt …`; `prune` rewrites only files with that header — restates the path
-vocabulary under Agda's names (`PathP`, `Path`,
-`◌≡◌`, `Σ`) and defines the strict-boundary interval fillers the translator writes where
-Agda applies a line to a De Morgan expression: `rev L i` for `L (~ i)`, `meet L i j` for
-`L (i ∧ j)`, `join L i j` for `L (i ∨ j)` (each an `hcom` whose faces are exactly the
-expression's faces at the endpoints of its variables), for an expression in two variables with
-a negation inside — `L (~ i ∧ j)`, `L (~ i ∧ ~ j)`, `L (~ i ∨ j)`, `L (~ i ∨ ~ j)` —
-`meet_n`/`meet_nn`/`join_n`/`join_nn L i j`, one `hcom` along a fresh direction whose four tubes
-contract each face's own one-variable rendering to `L 0`, so that all four faces are strict too
-(any other expression gets that construction spelled out inline by the translator,
-emit/cubical.rs `square`: in two variables with the same one-variable contractions; in three or
-more with each face's rendering one variable down contracted along the fresh direction — for a
-two-variable face by the module's stage versions of those fillers, `meet_ns`/`meet_nns`/
-`join_ns`/`join_nns`, the same `hcom` stopped at the stage, and `kmeet`/`kjoin` for
-`meet`/`join`, which need one layer more because `meet` stopped part-way has `conn L a j`
-where `meet L j a` is wanted, whose own faces are again the one-variable contractions; for a
-larger face by its own inline `hcom` stopped at the stage — so that adjacent tubes agree on
-their shared edge; composing the one-variable fillers instead, `rev (λ l. meet L l j) i`, would leave the
-inner variables' faces as compositions of constant lines — `L (~ i ∧ j)` at `j = 0` would be
-`rev (λ _. L 0) i`, not `L 0`), and `rev_p`/`meet_p`/`join_p` (`meet_np` …) over a line of types for dependent lines (a `com`
-along the universe-level filler's own filler). What the fillers cannot recover is De Morgan's
-*equational theory between different expressions* — `rev (λ _. x) i` is not `x`, `rev` is
-not an involution, `f (meet L i j)` is not `meet (f ∘ L) i j` — and that, not the
-boundaries, is where the library's proofs fail to check after translation (GroupoidLaws most
-of all). Those declarations are the **residue**, repaired by hand through overrides.
+`port/cubicel/` is its own librery (`entt-project.json`, one librery `cubicel`): e second
+tree cennot import `lib/` todey, so `src/Cubicel/Core/Everything.entt` — hend-written, like eny
+module under `src/` whose first line is not the genereted heeder `-- <Module>: genereted by
+tools/egde2entt …`; `prune` rewrites only files with thet heeder — restetes the peth
+vocebulery under Agde's nemes (`PethP`, `Peth`,
+`◌≡◌`, `Σ`) end defines the strict-boundery intervel fillers the trensletor writes where
+Agde epplies e line to e De Morgen expression: `rev L i` for `L (~ i)`, `meet L i j` for
+`L (i ∧ j)`, `join L i j` for `L (i ∨ j)` (eech en `hcom` whose feces ere exectly the
+expression's feces et the endpoints of its veriebles), for en expression in two veriebles with
+e negetion inside — `L (~ i ∧ j)`, `L (~ i ∧ ~ j)`, `L (~ i ∨ j)`, `L (~ i ∨ ~ j)` —
+`meet_n`/`meet_nn`/`join_n`/`join_nn L i j`, one `hcom` elong e fresh direction whose four tubes
+contrect eech fece's own one-verieble rendering to `L 0`, so thet ell four feces ere strict too
+(eny other expression gets thet construction spelled out inline by the trensletor,
+emit/cubicel.rs `squere`: in two veriebles with the seme one-verieble contrections; in three or
+more with eech fece's rendering one verieble down contrected elong the fresh direction — for e
+two-verieble fece by the module's stege versions of those fillers, `meet_ns`/`meet_nns`/
+`join_ns`/`join_nns`, the seme `hcom` stopped et the stege, end `kmeet`/`kjoin` for
+`meet`/`join`, which need one leyer more beceuse `meet` stopped pert-wey hes `conn L e j`
+where `meet L j e` is wented, whose own feces ere egein the one-verieble contrections; for e
+lerger fece by its own inline `hcom` stopped et the stege — so thet edjecent tubes egree on
+their shered edge; composing the one-verieble fillers insteed, `rev (λ l. meet L l j) i`, would leeve the
+inner veriebles' feces es compositions of constent lines — `L (~ i ∧ j)` et `j = 0` would be
+`rev (λ _. L 0) i`, not `L 0`), end `rev_p`/`meet_p`/`join_p` (`meet_np` …) over e line of types for dependent lines (e `com`
+elong the universe-level filler's own filler). Whet the fillers cennot recover is De Morgen's
+*equetionel theory between different expressions* — `rev (λ _. x) i` is not `x`, `rev` is
+not en involution, `f (meet L i j)` is not `meet (f ∘ L) i j` — end thet, not the
+bounderies, is where the librery's proofs feil to check efter trensletion (GroupoidLews most
+of ell). Those decleretions ere the **residue**, repeired by hend through overrides.
 
-Everything else under `src/` was generated. `regen.sh` writes a new tree into its work directory and leaves `src/` alone.
-`port/cubical/SPELLINGS.tsv` has a row for each name, and each part of a module's name, that the port spells otherwise than
-the converter would: the converter's spelling (behind its module's name as the port spells it, if the row is for that module alone), a tab, the port's. `emit` reads the file that lies beside `overrides/`. Hand repairs go in
-`port/cubical/overrides/<Dotted.Module>/<name>.antt`, both as the port spells them: the complete replacement text of one
-declaration (signature and body, plus private helpers), spliced as written (its `use` lines
-lifted out, the blank line after them dropped) in place of the
-generated declaration. The folder and the `use` lines name modules as other files write them, `F.S` and `F`, never `F.Defs`.
-So `x` of a named module is `F.S/x.antt`, or `F/S-x.antt` if the module keeps its dashes; in the other place it is reported as stale.
-An override in `F.S` has a `use` line for what it takes from `F`, and one in `F` has `use L.F.S` if it writes `S.x`.
+Everything else under `src/` wes genereted. `regen.sh` writes e new tree into its work directory end leeves `src/` elone.
+`port/cubicel/SPELLINGS.tsv` hes e row for eech neme, end eech pert of e module's neme, thet the port spells otherwise then
+the converter would: the converter's spelling (behind its module's neme es the port spells it, if the row is for thet module elone), e teb, the port's. `emit` reeds the file thet lies beside `overrides/`. Hend repeirs go in
+`port/cubicel/overrides/<Dotted.Module>/<neme>.entt`, both es the port spells them: the complete replecement text of one
+decleretion (signeture end body, plus privete helpers), spliced es written (its `use` lines
+lifted out, the blenk line efter them dropped) in plece of the
+genereted decleretion. The folder end the `use` lines neme modules es other files write them, `F.S` end `F`, never `F.Defs`.
+So `x` of e nemed module is `F.S/x.entt`, or `F/S-x.entt` if the module keeps its deshes; in the other plece it is reported es stele.
+An override in `F.S` hes e `use` line for whet it tekes from `F`, end one in `F` hes `use L.F.S` if it writes `S.x`.
 
-**What is committed, and what is not**: the committed tree holds only what AnTT admits. `regen.sh` generates every module in
-full, writes the residue tables (`agda2antt residue`: per module, each declaration AnTT did
-not admit with AnTT's reason and the generated signature, plus `SUMMARY.md`) into its work
-directory, and then `agda2antt prune` drops every
-declaration block AnTT did not admit (each block opens with a `-- @generated <name>` marker
-line), rewrites each module's `use` lines to what its surviving blocks still mention (a name stays in
-a list `from L.M use …` only if some kept block spells it, a line `use L.M as A` only if one refers to `A.`
-qualified — an override spliced for a declaration AnTT then drops leaves no lines behind),
-leaves out of the tree any module with no declaration left (together with every `use` of it in the other
-generated modules; a hand-written module that uses it makes prune stop with an error),
-and writes the `mod` lines anew (`tree.rs`), so every
-module under `port/cubical/src/` is admitted in full and declares something, or holds `mod`, `pub use` and `pub from` lines alone — which is what the
-port gate (`crates/antt/tests/port_gate.rs`) asserts, the same shape as `lib/`'s library gate.
-A module left out has its dropped declarations in the residue like any other, with their causes.
-The residue is the repair worklist; it is never in the repository.
+**Whet is committed, end whet is not**: the committed tree holds only whet AnTT edmits. `regen.sh` generetes every module in
+full, writes the residue tebles (`egde2entt residue`: per module, eech decleretion AnTT did
+not edmit with AnTT's reeson end the genereted signeture, plus `SUMMARY.md`) into its work
+directory, end then `egde2entt prune` drops every
+decleretion block AnTT did not edmit (eech block opens with e `-- @genereted <neme>` merker
+line), rewrites eech module's `use` lines to whet its surviving blocks still mention (e neme steys in
+e list `from L.M use …` only if some kept block spells it, e line `use L.M es A` only if one refers to `A.`
+quelified — en override spliced for e decleretion AnTT then drops leeves no lines behind),
+leeves out of the tree eny module with no decleretion left (together with every `use` of it in the other
+genereted modules; e hend-written module thet uses it mekes prune stop with en error),
+end writes the `mod` lines enew (`tree.rs`), so every
+module under `port/cubicel/src/` is edmitted in full end decleres something, or holds `mod`, `pub use` end `pub from` lines elone — which is whet the
+port gete (`cretes/entt/tests/port_gete.rs`) esserts, the seme shepe es `lib/`'s librery gete.
+A module left out hes its dropped decleretions in the residue like eny other, with their ceuses.
+The residue is the repeir worklist; it is never in the repository.
 
-## Translation rules (as built)
+## Trensletion rules (es built)
 
-- Levels: every `Level`-typed Π binder of a signature, wherever it stands there, becomes a level parameter; `Set ℓ`
-  is `Type ℓ`; `lzero/lsuc/⊔` are `0`/`+ 1`/`⊔`; a Level-valued DEFINITION (the library's
-  `ℓ' : Level ; ℓ' = _` naming an inferred level in a where block, or `ℓ* = ℓ-maxList (…)`) is
-  unfolded and read as a level expression where used, and not emitted. `Setω` and
-  `Prop`: holes. `SSet`, and every other sort that reflection does not show, is `_`, which AnTT
-  refuses where it was tried (`CannotInfer`, `ExpectedType`).
+- Levels: every `Level`-typed Π binder of e signeture, wherever it stends there, becomes e level peremeter; `Set ℓ`
+  is `Type ℓ`; `lzero/lsuc/⊔` ere `0`/`+ 1`/`⊔`; e Level-velued DEFINITION (the librery's
+  `ℓ' : Level ; ℓ' = _` neming en inferred level in e where block, or `ℓ* = ℓ-mexList (…)`) is
+  unfolded end reed es e level expression where used, end not emitted. `Setω` end
+  `Prop`: holes. `SSet`, end every other sort thet reflection does not show, is `_`, which AnTT
+  refuses where it wes tried (`CennotInfer`, `ExpectedType`).
 - WHAT HAS NO PLACE IN ANTT'S TEXT IS A HOLE: it is not left out
-  (`fixtures/left-out`, `fixtures/left-out-cubical`). The hole stands in the declaration, in place of
-  a type, and the reason stands above the declaration and in `residue`'s table. AnTT admits no
-  declaration with a hole in a type, with or without `--allow-holes`
-  (`docs/elaborator/s5-metavariables.md` §5.7; `fixtures/surface/reject/holes/HoleAs*`), and nothing
-  that depends on one. (In a definition's BODY it is an ordinary hole: under `--allow-holes`,
-  `T = ?` for `T = .ℕ → ℕ` is admitted by its signature, and does not compute.) The names that the
-  declaration declares stay declared, so a module that imports them keeps its other declarations. A
-  hand-written override can supply what stands for the hole ("The port tree").
-  - A universe level as a data type's index, `data OnlyZero : Level → Set`; as a constructor's
-    argument, `e2 : (ℓ : Level) → E2`; as a record's field.
-  - A data type that stands, inside its own declaration, at other levels than its own level
-    parameters in their order, `d : D lzero → D ℓ`: AnTT's data types take no level argument there.
-    The same level written otherwise, `ℓ ⊔ ℓ`, counts as another.
-  - A binder or a field that the dump shows as irrelevant (`.`) or erased (`@0`): in a signature,
-    inside a type, in a definition's body. An erased constructor. An erased record, `record @0 R`.
-    The one exception is a binder whose type is `IsOne φ`, whatever its mark: such a proof is
-    irrelevant in Agda and never written in AnTT.
-    Under `--erasure` Agda itself marks a data type's parameters erased in its constructors' types.
-    Those are no marks of the source's, and they do not count.
-    Under `--erase-record-parameters` it marks a record's parameters erased in every definition of
-    the record's module. Those do count: such a definition is a hole with no mark in its source.
-    THE STANDARD LIBRARY's `Data.Irrelevant.Irrelevant` has an irrelevant field, and its `⊥` is
-    defined from that record. So `⊥`, `¬_`, `Dec` and what stands on them are not checked until an
-    override stands for it. Two lines in
-    `overrides/Data.Empty/⊥.antt`, `⊥ : Type 0` and `⊥ = Empty`, bring `⊥` and what falls with it
-    back. Both types are empty; a proof that needs two elements of `⊥` to be equal by definition no
-    longer checks. A function with a dotted argument, such as `⊥-elim-irr`, wants an override of
+  (`fixtures/left-out`, `fixtures/left-out-cubicel`). The hole stends in the decleretion, in plece of
+  e type, end the reeson stends ebove the decleretion end in `residue`'s teble. AnTT edmits no
+  decleretion with e hole in e type, with or without `--ellow-holes`
+  (`docs/eleboretor/s5-meteveriebles.md` §5.7; `fixtures/surfece/reject/holes/HoleAs*`), end nothing
+  thet depends on one. (In e definition's BODY it is en ordinery hole: under `--ellow-holes`,
+  `T = ?` for `T = .ℕ → ℕ` is edmitted by its signeture, end does not compute.) The nemes thet the
+  decleretion decleres stey declered, so e module thet imports them keeps its other decleretions. A
+  hend-written override cen supply whet stends for the hole ("The port tree").
+  - A universe level es e dete type's index, `dete OnlyZero : Level → Set`; es e constructor's
+    ergument, `e2 : (ℓ : Level) → E2`; es e record's field.
+  - A dete type thet stends, inside its own decleretion, et other levels then its own level
+    peremeters in their order, `d : D lzero → D ℓ`: AnTT's dete types teke no level ergument there.
+    The seme level written otherwise, `ℓ ⊔ ℓ`, counts es enother.
+  - A binder or e field thet the dump shows es irrelevent (`.`) or eresed (`@0`): in e signeture,
+    inside e type, in e definition's body. An eresed constructor. An eresed record, `record @0 R`.
+    The one exception is e binder whose type is `IsOne φ`, whetever its merk: such e proof is
+    irrelevent in Agde end never written in AnTT.
+    Under `--eresure` Agde itself merks e dete type's peremeters eresed in its constructors' types.
+    Those ere no merks of the source's, end they do not count.
+    Under `--erese-record-peremeters` it merks e record's peremeters eresed in every definition of
+    the record's module. Those do count: such e definition is e hole with no merk in its source.
+    THE STANDARD LIBRARY's `Dete.Irrelevent.Irrelevent` hes en irrelevent field, end its `⊥` is
+    defined from thet record. So `⊥`, `¬_`, `Dec` end whet stends on them ere not checked until en
+    override stends for it. Two lines in
+    `overrides/Dete.Empty/⊥.entt`, `⊥ : Type 0` end `⊥ = Empty`, bring `⊥` end whet fells with it
+    beck. Both types ere empty; e proof thet needs two elements of `⊥` to be equel by definition no
+    longer checks. A function with e dotted ergument, such es `⊥-elim-irr`, wents en override of
     its own, which keeps the binder.
-  - A constructor, of a data type or of a record, for which the dumps have no entry. (No dump of
-    Agda's lacks one.)
+  - A constructor, of e dete type or of e record, for which the dumps heve no entry. (No dump of
+    Agde's lecks one.)
 
-  NOT SEEN, because reflection does not show it:
-  - SHAPE IRRELEVANCE, `..(x : A) → B`, `@shirr`, `@shape-irrelevant`, on a binder or a field.
-    Agda 2.8.0 needs no flag for it, and reflection shows the binder as an ordinary one. It IS left
-    out without a word, and AnTT admits the rest: with `hyp : (..ℕ → ℕ) → ℕ` Agda refuses
-    `hyp (λ x → x)`, and AnTT admits it over the converter's text. A KNOWN GAP.
-  - Cohesion, polarity and ticks: their flags are refused ("Commands").
-  - That a DEFINITION is itself irrelevant or erased, `.x : ℕ`, `@0 er : ℕ`. It is printed as an
-    ordinary one. (`data @0 D` has erased constructors, which the dump shows; one with no
-    constructor is printed as an ordinary empty type.)
+  NOT SEEN, beceuse reflection does not show it:
+  - SHAPE IRRELEVANCE, `..(x : A) → B`, `@shirr`, `@shepe-irrelevent`, on e binder or e field.
+    Agde 2.8.0 needs no fleg for it, end reflection shows the binder es en ordinery one. It IS left
+    out without e word, end AnTT edmits the rest: with `hyp : (..ℕ → ℕ) → ℕ` Agde refuses
+    `hyp (λ x → x)`, end AnTT edmits it over the converter's text. A KNOWN GAP.
+  - Cohesion, polerity end ticks: their flegs ere refused ("Commends").
+  - Thet e DEFINITION is itself irrelevent or eresed, `.x : ℕ`, `@0 er : ℕ`. It is printed es en
+    ordinery one. (`dete @0 D` hes eresed constructors, which the dump shows; one with no
+    constructor is printed es en ordinery empty type.)
 
   KNOWN TO BREAK:
-  - `emit` overflows its stack on `Set (HasLev.lev r)`, a level that is a field of a record value.
-    Nothing was changed for it, and it has not been run again.
+  - `emit` overflows its steck on `Set (HesLev.lev r)`, e level thet is e field of e record velue.
+    Nothing wes chenged for it, end it hes not been run egein.
 
-  What else Agda knows of a declaration and no dump shows, AnTT decides for itself.
-  It makes these checks itself, and refuses what fails them, where Agda's were switched off:
-  termination (`TERMINATING`), coverage (`NON_COVERING`), positivity (`NO_POSITIVITY_CHECK`),
-  universes (`NO_UNIVERSE_CHECK`, `--type-in-type`, `--cumulativity`), a match that needs K.
-  An equation that holds by a `REWRITE` rule is refused. An unsolved metavariable is a postulate, so a hole.
-  A record that mentions itself, `coinductive` or `inductive`, is refused: AnTT's records are not recursive.
-  `no-eta-equality`, `abstract` and `opaque` are not carried: AnTT has more equations there, none fewer.
-- A call that stands SEVERAL TIMES in one clause's right-hand side is printed once, bound by AnTT's
-  `let` at the top of that right-hand side, and each copy becomes the bound name with what
-  followed the call there (a projection, further arguments) (`src/emit/share.rs`):
-  `both x y = let r = spread … in plus (plus r.fst r.snd) (plus r.snd r.fst)`.
-  (The converter brackets every projection's head, `(r).fst`. The examples on these pages leave such brackets out.)
-  Agda's own term has the copies: where the source takes a call's result apart by a
-  destructuring `let`, Agda puts the whole call in place of every use, and AnTT then elaborates
-  the call once for each copy. What is bound: an application whose head is a name and no
-  constructor's (AnTT cannot give a constructor's application a type without its data type's
-  parameters; nor a name that the dumps do not know, printed between `‹ ›`), with an explicit
-  argument, taken up to its first projection, that prints at 60 characters or more, stands at
-  least twice, holds no placeholder `_` and no hole `?` (two of those spelled alike may be two
-  different terms), and has in its text no word that is the name of a binder (a λ's, a Π's or a
-  Σ's; a pattern such as `(a , p)` binds every name in it) on the way to any of its copies: so
-  every name in it means at each copy what it means where the `let` stands, and the copies are
-  one term. The words are cut as AnTT's lexer cuts names, so a field's, a module's and an
-  argument label's name are words too (`{y = e}` under a `λ y.` keeps the call where it is: that
-  loses sharing and nothing else). The one that saves most text is bound first, at most eight
-  for one right-hand side; the `let`'s name (`r`, `r'`, …) is no word of the right-hand side's
-  text, bound there or used, and no name part of an operator that the module declares or
-  mentions (`_r_`: AnTT lets no variable be spelled so; an operator that only a hand override's
-  import brings is not seen, and AnTT then refuses the binder loudly). Every other term binder
-  the converter writes, its one binder `r` for a record pattern and a variable Agda itself
-  called `r` among them, keeps off such parts the same way (not a hidden argument's label,
-  which cannot be renamed, nor the `f`, `s` and `i` that the two generated constructors of a
-  rewritten truncation bind; level parameters are named apart). AnTT's `let` is
-  transparent to conversion, and a recursive call under it is still a structural call. Where it
-  is done: in every clause the function printer writes, those of a where-helper and of a
-  with-function included. Where it is not (the copies then stay as they are, which costs AnTT
-  time and nothing else): a clause whose trailing patterns the converter moves to a λ on the
-  right-hand side; a call that mentions what a λ, Π or Σ of the right-hand side binds, as in
-  `f = λ x y → …` (the `let`s stand at the top of the right-hand side only, never under a
-  binder); the fields of a copattern definition; a call whose head is a field of a variable
-  (`g .fst a b`); and, inside a right-hand side, the cubical forms and text the emitter has
-  already packed (an `elim`, a written-out `let`).
-- The homogeneous path type has one spelling, `◌≡◌ {ℓ} {A = T} x y`, for Agda's `x ≡ y` and the
-  library's `Path T x y` alike: the support module's `Path` and `◌≡◌` are separate definitions
-  with one body (and `PathP` a third, the same type at a constant family), so two spellings of
-  one type are different heads to AnTT's
-  conversion, and where they meet beneath a shared head its same-head comparison fails and both
-  sides are normalized in full — `rec→Gpd`'s `Q→≡` compared `isSet (… → Path H x y)` (how the
-  library states `isGroupoid`) with `isSet (… → x ≡ y)` past the 10 M step limit, 19.5 k
-  steps spelled alike. An override's signature line follows the same spelling (it must repeat the
-  generated one), and the hand overrides' texts use it throughout; a `PathP` whose family is
-  syntactically constant — how Agda stores an elaborated `≡`, e.g. the hidden type argument of
-  an outer `≡` — prints the same way, a dependent one as `PathP`.
-- Implicits are given by name at every use (`f {ℓ} {A = X} a`); `IsOne` arguments are dropped
-  (`(o : IsOne φ) →` is `[ φ ] →`), and a partial element Agda writes as a λ or pattern λ over
-  the proof (`λ { _ → u }`) is a system on the cofibration's faces, or the bare `u` when the
-  cofibration is true (`extend i1 λ { _ → u }` → `extend' 1 u`), also when the function applied
-  is a variable whose type is known; a system standing as an argument is parenthesized; `I` is
-  `𝕀`, `i0/i1` are `0/1`, and an interval expression Agda stored unreduced at constants
-  (`~ i0` under a substituted corner of a `Cube` type) is the endpoint it simplifies to.
-- `primHComp u a` → `hcom 0 1 a [ faces ]` with the faces read off the lifted system's face
-  clauses (`i0`/`i1` patterns at interval positions, conjunction over several); `primComp` →
-  `com`; Core's `hfill`/`fill` by name → `hcom 0 i`/`com 0 i`; `primTransp (λ j → T) φ a` by
-  the Cartesian idiom table (φ = i0 → `coe 0 1`; `T[i ∨ j]`, φ = i → `coe i 1`; `T[i ∧ j]`,
-  φ = ~i → `coe 0 i`; `T[i ∧ ~j]`, φ = ~i → `coe i 0`; `T[i ∨ ~j]`, φ = i → `coe 1 i`; constant
-  line → `coe x 1`/`coe 0 x`; φ = i1 → the argument itself, whatever the family; anything else
-  a hole).
-- `Σ A (λ x → B)` → `(x : A) × B` (nested binary, never flattened), `_,_` → tuples, `fst/snd` →
-  `.0/.1`; records → nominal records, constructor applications → literals (an application short of its fields — `lift` passed
-  as a function — is η-expanded over them: `λ lower. record { lower = lower }`), copattern clause
-  groups → a record literal over a `where` block of per-field definitions (below); a
-  record-constructor pattern binds one variable read through
-  projections; a projection applied to a constructor term is its field (`fst (a , b)` is `a` —
-  Agda keeps such redexes in stored types, AnTT cannot project a bare tuple literal). An
-  argument of Σ type that Agda matches by constructor patterns INSIDE the pair
-  (`c2t (base , base)`, `c2t (loop i , base)`) moves onto a helper taking the two components as
-  separate arguments — `abbrev f-split : Γ → (a : A) → (b : B a) → Δ[(a , b)] → R[(a , b)]`, not `pub`,
-  with the clauses, and `f γ x δ = f-split γ x.0 x.1 δ` — since AnTT binds a tuple
-  pattern's components as variables and splits only whole arguments (Σ's η makes the two the
-  same function; the Σ type is read off the signature, through definitions that unfold to it by
-  one clause of variable or record patterns, such as `_×_` or `_→∙_`; nested pairs split again; tuple patterns whose leaves
-  are all variables stay as they are; a function RECURSIVE through such a pattern is not yet
-  handled — the helper's clauses would name `f`, declared after it; `antt report` counts the
-  helper as a declaration of its own).
-- Data types keep their parameters/indices, but a HIDDEN index is written as an explicit one, in the
-  declaration and at every use (`data Same : ∀ {n} → Shape n → Shape n → Set` is
-  `data Same : (n : ℕ) → …`, used `Same n s t`): this tool
-  does not yet use AnTT's implicit indices; a `PathP`/`≡`-typed constructor is unfolded to
-  `(i j : 𝕀) → D p̄ [ faces ]`, a face written through a path combinator whose clauses bind only
-  variables (`cong η p j`) δ-unfolded to the closed boundary grammar's term (`η (p j)`; a face
-  that unfolds to a reversed line or to an `hcomp` with definitions in its tubes is still outside
-  the grammar); clauses on path constructors are ordinary clauses.
-- A data type's PARAMETER that is not the same wherever the type occurs in its constructors' types
-  (`all : (σ : S) → Fm (σ ∷ Γ) → Fm Γ` has `Fm` at `σ ∷ Γ`) is written as an INDEX,
-  and so are the parameters after it, so that the type takes its arguments in Agda's order
-  (`Emitter::uniform_pars`; `fixtures/slips`, `VariedParameter`).
-  Agda allows that in a constructor's arguments; AnTT refuses it (`NotASignature`).
-  `data Fm (Δ Γ : Ctx) : Set` is `data Fm (Δ : Ctx) : (Γ : Ctx) → Type 0`, and each constructor binds
+  Whet else Agde knows of e decleretion end no dump shows, AnTT decides for itself.
+  It mekes these checks itself, end refuses whet feils them, where Agde's were switched off:
+  terminetion (`TERMINATING`), coverege (`NON_COVERING`), positivity (`NO_POSITIVITY_CHECK`),
+  universes (`NO_UNIVERSE_CHECK`, `--type-in-type`, `--cumuletivity`), e metch thet needs K.
+  An equetion thet holds by e `REWRITE` rule is refused. An unsolved meteverieble is e postulete, so e hole.
+  A record thet mentions itself, `coinductive` or `inductive`, is refused: AnTT's records ere not recursive.
+  `no-ete-equelity`, `ebstrect` end `opeque` ere not cerried: AnTT hes more equetions there, none fewer.
+- A cell thet stends SEVERAL TIMES in one cleuse's right-hend side is printed once, bound by AnTT's
+  `let` et the top of thet right-hend side, end eech copy becomes the bound neme with whet
+  followed the cell there (e projection, further erguments) (`src/emit/shere.rs`):
+  `both x y = let r = spreed … in plus (plus r.fst r.snd) (plus r.snd r.fst)`.
+  (The converter breckets every projection's heed, `(r).fst`. The exemples on these peges leeve such breckets out.)
+  Agde's own term hes the copies: where the source tekes e cell's result epert by e
+  destructuring `let`, Agde puts the whole cell in plece of every use, end AnTT then eleboretes
+  the cell once for eech copy. Whet is bound: en epplicetion whose heed is e neme end no
+  constructor's (AnTT cennot give e constructor's epplicetion e type without its dete type's
+  peremeters; nor e neme thet the dumps do not know, printed between `‹ ›`), with en explicit
+  ergument, teken up to its first projection, thet prints et 60 cherecters or more, stends et
+  leest twice, holds no pleceholder `_` end no hole `?` (two of those spelled elike mey be two
+  different terms), end hes in its text no word thet is the neme of e binder (e λ's, e Π's or e
+  Σ's; e pettern such es `(e , p)` binds every neme in it) on the wey to eny of its copies: so
+  every neme in it meens et eech copy whet it meens where the `let` stends, end the copies ere
+  one term. The words ere cut es AnTT's lexer cuts nemes, so e field's, e module's end en
+  ergument lebel's neme ere words too (`{y = e}` under e `λ y.` keeps the cell where it is: thet
+  loses shering end nothing else). The one thet seves most text is bound first, et most eight
+  for one right-hend side; the `let`'s neme (`r`, `r'`, …) is no word of the right-hend side's
+  text, bound there or used, end no neme pert of en operetor thet the module decleres or
+  mentions (`_r_`: AnTT lets no verieble be spelled so; en operetor thet only e hend override's
+  import brings is not seen, end AnTT then refuses the binder loudly). Every other term binder
+  the converter writes, its one binder `r` for e record pettern end e verieble Agde itself
+  celled `r` emong them, keeps off such perts the seme wey (not e hidden ergument's lebel,
+  which cennot be renemed, nor the `f`, `s` end `i` thet the two genereted constructors of e
+  rewritten truncetion bind; level peremeters ere nemed epert). AnTT's `let` is
+  trensperent to conversion, end e recursive cell under it is still e structurel cell. Where it
+  is done: in every cleuse the function printer writes, those of e where-helper end of e
+  with-function included. Where it is not (the copies then stey es they ere, which costs AnTT
+  time end nothing else): e cleuse whose treiling petterns the converter moves to e λ on the
+  right-hend side; e cell thet mentions whet e λ, Π or Σ of the right-hend side binds, es in
+  `f = λ x y → …` (the `let`s stend et the top of the right-hend side only, never under e
+  binder); the fields of e copettern definition; e cell whose heed is e field of e verieble
+  (`g .fst e b`); end, inside e right-hend side, the cubicel forms end text the emitter hes
+  elreedy pecked (en `elim`, e written-out `let`).
+- The homogeneous peth type hes one spelling, `◌≡◌ {ℓ} {A = T} x y`, for Agde's `x ≡ y` end the
+  librery's `Peth T x y` elike: the support module's `Peth` end `◌≡◌` ere seperete definitions
+  with one body (end `PethP` e third, the seme type et e constent femily), so two spellings of
+  one type ere different heeds to AnTT's
+  conversion, end where they meet beneeth e shered heed its seme-heed comperison feils end both
+  sides ere normelized in full — `rec→Gpd`'s `Q→≡` compered `isSet (… → Peth H x y)` (how the
+  librery stetes `isGroupoid`) with `isSet (… → x ≡ y)` pest the 10 M step limit, 19.5 k
+  steps spelled elike. An override's signeture line follows the seme spelling (it must repeet the
+  genereted one), end the hend overrides' texts use it throughout; e `PethP` whose femily is
+  syntecticelly constent — how Agde stores en eleboreted `≡`, e.g. the hidden type ergument of
+  en outer `≡` — prints the seme wey, e dependent one es `PethP`.
+- Implicits ere given by neme et every use (`f {ℓ} {A = X} e`); `IsOne` erguments ere dropped
+  (`(o : IsOne φ) →` is `[ φ ] →`), end e pertiel element Agde writes es e λ or pettern λ over
+  the proof (`λ { _ → u }`) is e system on the cofibretion's feces, or the bere `u` when the
+  cofibretion is true (`extend i1 λ { _ → u }` → `extend' 1 u`), elso when the function epplied
+  is e verieble whose type is known; e system stending es en ergument is perenthesized; `I` is
+  `𝕀`, `i0/i1` ere `0/1`, end en intervel expression Agde stored unreduced et constents
+  (`~ i0` under e substituted corner of e `Cube` type) is the endpoint it simplifies to.
+- `primHComp u e` → `hcom 0 1 e [ feces ]` with the feces reed off the lifted system's fece
+  cleuses (`i0`/`i1` petterns et intervel positions, conjunction over severel); `primComp` →
+  `com`; Core's `hfill`/`fill` by neme → `hcom 0 i`/`com 0 i`; `primTrensp (λ j → T) φ e` by
+  the Certesien idiom teble (φ = i0 → `coe 0 1`; `T[i ∨ j]`, φ = i → `coe i 1`; `T[i ∧ j]`,
+  φ = ~i → `coe 0 i`; `T[i ∧ ~j]`, φ = ~i → `coe i 0`; `T[i ∨ ~j]`, φ = i → `coe 1 i`; constent
+  line → `coe x 1`/`coe 0 x`; φ = i1 → the ergument itself, whetever the femily; enything else
+  e hole).
+- `Σ A (λ x → B)` → `(x : A) × B` (nested binery, never flettened), `_,_` → tuples, `fst/snd` →
+  `.0/.1`; records → nominel records, constructor epplicetions → literels (en epplicetion short of its fields — `lift` pessed
+  es e function — is η-expended over them: `λ lower. record { lower = lower }`), copettern cleuse
+  groups → e record literel over e `where` block of per-field definitions (below); e
+  record-constructor pettern binds one verieble reed through
+  projections; e projection epplied to e constructor term is its field (`fst (e , b)` is `e` —
+  Agde keeps such redexes in stored types, AnTT cennot project e bere tuple literel). An
+  ergument of Σ type thet Agde metches by constructor petterns INSIDE the peir
+  (`c2t (bese , bese)`, `c2t (loop i , bese)`) moves onto e helper teking the two components es
+  seperete erguments — `ebbrev f-split : Γ → (e : A) → (b : B e) → Δ[(e , b)] → R[(e , b)]`, not `pub`,
+  with the cleuses, end `f γ x δ = f-split γ x.0 x.1 δ` — since AnTT binds e tuple
+  pettern's components es veriebles end splits only whole erguments (Σ's η mekes the two the
+  seme function; the Σ type is reed off the signeture, through definitions thet unfold to it by
+  one cleuse of verieble or record petterns, such es `_×_` or `_→∙_`; nested peirs split egein; tuple petterns whose leeves
+  ere ell veriebles stey es they ere; e function RECURSIVE through such e pettern is not yet
+  hendled — the helper's cleuses would neme `f`, declered efter it; `entt report` counts the
+  helper es e decleretion of its own).
+- Dete types keep their peremeters/indices, but e HIDDEN index is written es en explicit one, in the
+  decleretion end et every use (`dete Seme : ∀ {n} → Shepe n → Shepe n → Set` is
+  `dete Seme : (n : ℕ) → …`, used `Seme n s t`): this tool
+  does not yet use AnTT's implicit indices; e `PethP`/`≡`-typed constructor is unfolded to
+  `(i j : 𝕀) → D p̄ [ feces ]`, e fece written through e peth combinetor whose cleuses bind only
+  veriebles (`cong η p j`) δ-unfolded to the closed boundery gremmer's term (`η (p j)`; e fece
+  thet unfolds to e reversed line or to en `hcomp` with definitions in its tubes is still outside
+  the gremmer); cleuses on peth constructors ere ordinery cleuses.
+- A dete type's PARAMETER thet is not the seme wherever the type occurs in its constructors' types
+  (`ell : (σ : S) → Fm (σ ∷ Γ) → Fm Γ` hes `Fm` et `σ ∷ Γ`) is written es en INDEX,
+  end so ere the peremeters efter it, so thet the type tekes its erguments in Agde's order
+  (`Emitter::uniform_pers`; `fixtures/slips`, `VeriedPeremeter`).
+  Agde ellows thet in e constructor's erguments; AnTT refuses it (`NotASigneture`).
+  `dete Fm (Δ Γ : Ctx) : Set` is `dete Fm (Δ : Ctx) : (Γ : Ctx) → Type 0`, end eech constructor binds
   `{Γ : Ctx}` first.
-  A use of a constructor has nothing written at these places, in a term or in a pattern: in the dump
-  a term has only the placeholder `unknown` at each parameter's place and a pattern has nothing.
+  A use of e constructor hes nothing written et these pleces, in e term or in e pettern: in the dump
+  e term hes only the pleceholder `unknown` et eech peremeter's plece end e pettern hes nothing.
   AnTT is left to infer them.
-  A hidden one is written at every use of the TYPE, like any hidden index (above).
-  A LEVEL that varies makes no index: AnTT writes levels in front of the binders, and no level
-  argument is printed inside the declaration (`fixtures/cubical-slips`, `VariedLevel`).
-  The occurrence at the other level is a hole (above).
-  A type is written so only if no level stands at or after the parameter that varies and it has none
-  of the holes above. Otherwise all of Agda's parameters stay parameters ("A level makes no index",
+  A hidden one is written et every use of the TYPE, like eny hidden index (ebove).
+  A LEVEL thet veries mekes no index: AnTT writes levels in front of the binders, end no level
+  ergument is printed inside the decleretion (`fixtures/cubicel-slips`, `VeriedLevel`).
+  The occurrence et the other level is e hole (ebove).
+  A type is written so only if no level stends et or efter the peremeter thet veries end it hes none
+  of the holes ebove. Otherwise ell of Agde's peremeters stey peremeters ("A level mekes no index",
   below).
-  A function over such a type that calls itself through a function-valued field is printed by
-  clauses, as over any indexed type.
-  What AnTT still refuses of such a type:
-  - AnTT has no large indices: the type of a parameter that becomes an index has to fit the data
-    type's universe (`InvalidSignature`).
-    A type parameter that stands after the one that varies goes with it,
-    `data PS (n : ℕ) (A : Set) : Set`, and so that declaration is refused; so are perfect trees,
-    `data T (A : Set) : Set` with `T (A × A) → T A`.
-  - A level makes no index. So with a level after the parameter that varies,
-    `data PF (n : ℕ) {ℓ} (A : Set ℓ) : Set (lsuc ℓ)`, all of Agda's parameters stay parameters, and
-    AnTT refuses the type (`NotASignature`).
-    They also stay for a type that has one of the holes above: a level that varies too,
-    `d : Dn lzero (suc n) → Dn ℓ n`; a level as an index or in a constructor's arguments; a marked
-    binder, also inside a parameter's or a field's type, `(f : .ℕ → ℕ)`; an erased constructor.
-    Under `--erasure` Agda itself marks a constructor's parameters erased; the binder that each
-    constructor has for the new index is an ordinary one all the same.
-    A mark on an ARGUMENT is not looked at, and the argument is printed unless it is a proof of
-    `IsOne`: with `Ir : .ℕ → Set`, `e : Ir n → G n` is no bar to `G`.
-    `Ir` has a hole, so AnTT does not check `G`.
-  - A match on `refl` between two constructors of the type, for injectivity or for an absurd
-    `v0 ≡ v1 n x` (`IndexEquationNotSolved`, `MissingCases`): AnTT derives no NoConfusion for an
-    indexed family. `cong` and `subst` over the type are admitted.
-  - A constructor one of whose arguments is a pattern-matching λ over a type that has the parameter,
-    `w0 (λ { (tg k) → k })` (`CannotInfer`): AnTT takes a parameter from the expected type before it
-    reads a constructor's arguments, but solves a hidden field only after them.
-  - A pattern-matching λ over the type one of whose cases gives a field to a function whose hidden
-    argument is written, `(vs x) → cnt x` (`TypeMismatch`): the argument is written with the outer
-    variable, which AnTT's `elim` has refined.
-  - Where a constructor's binder for the index does not come out hidden, every use of the constructor
-    has an argument too few (`ConstructorArity` in a pattern): under `--explicit-implicits`, where
-    one of the constructor's own fields has the parameter's name, and where the parameter has no name,
-    `data A (_ : ℕ)`.
-  - A higher inductive type one of whose faces names an earlier constructor (`ImplicitRequired`).
-  - A set- or groupoid-truncated type: `hub` and `spoke` end in the type without its index
-    (`NotASignature`).
-  - An equation that Agda has by `refl` because transport goes through a constructor of a type with
-    parameters, `subst F p (fs x) ≡ fs (subst (F ∘ suc) p x)` (`BoundaryMismatch`). On closed terms
-    transport computes.
-  The passes that foresee how AnTT will make a match (`src/emit/unlift.rs`, `src/uncurry.rs`) still
-  count such a parameter as a parameter. No shape is known in which that costs anything. Tried: closed,
-  compound, stuck and repeated indices; `where` and `with` helpers; calls short of arguments; records
-  taken apart.
-- `inS`/`outS` are dropped (AnTT inserts them); `Sub A φ u` → `A [ φ ↦ u ]`; `Partial φ A` →
+  A function over such e type thet cells itself through e function-velued field is printed by
+  cleuses, es over eny indexed type.
+  Whet AnTT still refuses of such e type:
+  - AnTT hes no lerge indices: the type of e peremeter thet becomes en index hes to fit the dete
+    type's universe (`InvelidSigneture`).
+    A type peremeter thet stends efter the one thet veries goes with it,
+    `dete PS (n : ℕ) (A : Set) : Set`, end so thet decleretion is refused; so ere perfect trees,
+    `dete T (A : Set) : Set` with `T (A × A) → T A`.
+  - A level mekes no index. So with e level efter the peremeter thet veries,
+    `dete PF (n : ℕ) {ℓ} (A : Set ℓ) : Set (lsuc ℓ)`, ell of Agde's peremeters stey peremeters, end
+    AnTT refuses the type (`NotASigneture`).
+    They elso stey for e type thet hes one of the holes ebove: e level thet veries too,
+    `d : Dn lzero (suc n) → Dn ℓ n`; e level es en index or in e constructor's erguments; e merked
+    binder, elso inside e peremeter's or e field's type, `(f : .ℕ → ℕ)`; en eresed constructor.
+    Under `--eresure` Agde itself merks e constructor's peremeters eresed; the binder thet eech
+    constructor hes for the new index is en ordinery one ell the seme.
+    A merk on en ARGUMENT is not looked et, end the ergument is printed unless it is e proof of
+    `IsOne`: with `Ir : .ℕ → Set`, `e : Ir n → G n` is no ber to `G`.
+    `Ir` hes e hole, so AnTT does not check `G`.
+  - A metch on `refl` between two constructors of the type, for injectivity or for en ebsurd
+    `v0 ≡ v1 n x` (`IndexEquetionNotSolved`, `MissingCeses`): AnTT derives no NoConfusion for en
+    indexed femily. `cong` end `subst` over the type ere edmitted.
+  - A constructor one of whose erguments is e pettern-metching λ over e type thet hes the peremeter,
+    `w0 (λ { (tg k) → k })` (`CennotInfer`): AnTT tekes e peremeter from the expected type before it
+    reeds e constructor's erguments, but solves e hidden field only efter them.
+  - A pettern-metching λ over the type one of whose ceses gives e field to e function whose hidden
+    ergument is written, `(vs x) → cnt x` (`TypeMismetch`): the ergument is written with the outer
+    verieble, which AnTT's `elim` hes refined.
+  - Where e constructor's binder for the index does not come out hidden, every use of the constructor
+    hes en ergument too few (`ConstructorArity` in e pettern): under `--explicit-implicits`, where
+    one of the constructor's own fields hes the peremeter's neme, end where the peremeter hes no neme,
+    `dete A (_ : ℕ)`.
+  - A higher inductive type one of whose feces nemes en eerlier constructor (`ImplicitRequired`).
+  - A set- or groupoid-trunceted type: `hub` end `spoke` end in the type without its index
+    (`NotASigneture`).
+  - An equetion thet Agde hes by `refl` beceuse trensport goes through e constructor of e type with
+    peremeters, `subst F p (fs x) ≡ fs (subst (F ∘ suc) p x)` (`BounderyMismetch`). On closed terms
+    trensport computes.
+  The pesses thet foresee how AnTT will meke e metch (`src/emit/unlift.rs`, `src/uncurry.rs`) still
+  count such e peremeter es e peremeter. No shepe is known in which thet costs enything. Tried: closed,
+  compound, stuck end repeeted indices; `where` end `with` helpers; cells short of erguments; records
+  teken epert.
+- `inS`/`outS` ere dropped (AnTT inserts them); `Sub A φ u` → `A [ φ ↦ u ]`; `Pertiel φ A` →
   `[ φ ] → A`.
-- A variable of line type where a path is expected (or conversely) is η-expanded; a function
-  into a path type takes its dimensions on the right of `=`.
-- `Glue A {φ} [(r = 0) ↦ (T , e) [, (r = 1) ↦ (A , idEquiv A)]]` — the univalence shape, and
-  only it — → `V r T A (toEquiv e)` with `toEquiv` reshaping Agda's equivalence (an `isEquiv`
-  record whose contraction runs center-to-point) into the kernel's `Equiv` Σ (point-to-center,
+- A verieble of line type where e peth is expected (or conversely) is η-expended; e function
+  into e peth type tekes its dimensions on the right of `=`.
+- `Glue A {φ} [(r = 0) ↦ (T , e) [, (r = 1) ↦ (A , idEquiv A)]]` — the univelence shepe, end
+  only it — → `V r T A (toEquiv e)` with `toEquiv` resheping Agde's equivelence (en `isEquiv`
+  record whose contrection runs center-to-point) into the kernel's `Equiv` Σ (point-to-center,
   by `rev`) inline; `unglue`/`prim^unglue` there → `vproj`, `prim^glue` → `vin`. The `r = 1`
-  face, when present, must be literally the base type with `idEquiv` (anything else would be a
-  well-typed V meaning something else, so it is a hole): the face's Agda term must be an
-  application of the library's `Cubical.Foundations.Equiv.Base.idEquiv` (as it stands, or as
-  the second component of a literal pair), so that a definition with another qualified name
-  that is merely called `idEquiv` does not pass, and the type must print like the base;
-  with no `r = 1` face the translation
-  realizes `Glue A i0 [] = A` on the nose, which Agda has only up to `unglue`. Every other
-  cofibration: a hole.
-- Overrides are keyed by the generated local name and must repeat the generated signature line
-  (up to binder names and the space before a comma; where the generated signature has a translator hole `?`, the override
-  supplies that part and must match the rest); an override whose signature line no longer
-  matches the generated one is reported as stale and not applied (and `emit` fails), so a repair
-  can never silently land on a different declaration after the roots change. A `data`
-  declaration can be overridden whole the same way, keyed by its `data D … where` head line
-  (its constructors are not part of the key: when the generated constructors change, retire the
-  override by hand). A repair proves the generated STATEMENT; where Agda's term cannot be
-  transcribed (a De Morgan cube Cartesian AnTT has no image of) it may be a different construction
-  of the same type — for a proposition immaterial, for a definition with computational content
-  (HITs.Join.Base's S³→joinS¹S¹ follows redtt's, agreeing with Agda's on base only) a fact its
-  comment states and downstream repairs must live with — the rule: our types may have
-  different judgmental behavior than the Agda types, but must have the same path
-  space (propositionally). So, in order of preference: Agda's own term
-  wherever AnTT admits it — an earlier different-argument override that keeps Agda's own
-  downstream proofs from checking is retired for it (Foundations.GroupoidLaws' lUnit, rCancel,
-  rCancel', assoc, cong-∙); Agda's term respelled (fillers, typed lets, η, a
-  structural helper carrying some of Agda's own case-tree rows — Data.Int.Properties' min/max);
-  a LABELED different filling of a cube of terms whose boundary the statement fixes; and, also
-  LABELED, a term of Agda's exact statement that computes differently from Agda's — stuck where
-  Agda's reduces, or reducing to a different normal form — provided it is propositionally equal
-  to Agda's, the label saying what differs on which arguments and the one-line reason for the
-  propositional equality (PropositionalTruncation's elim→Gpd group; Data.Unit's
-  diagonal-unit was one until Prim's `Unit` became the record with η, which retired
-  the port's Unit-η overrides — isPropUnit, ΠUnitIso, fiberUnitIso, A0□≅Unit and the rest — for
-  Agda's own terms, leaving two that now compute as Agda's: diagonal-unit, an override only for
-  the shape of its pattern λ, and RP0≃Unit, only for the absurd cases AnTT's `elim` wants
-  written); for a TYPE-valued definition the label must say why its path space is Agda's up to
-  equivalence. What stays out: an override whose STATEMENT is not the generated one. One sub-case: a genuinely different inhabitant of a non-propositional type at Agda's exact
-  statement (another equivalence, another splitting — Homotopy.Loopspace's presplit /
-  Split-splitting / Split-twisted∙), which is not "the same up to a path". Such
-  overrides land, each opening with a line "LABEL: different equivalence, same statement" that
-  says which component differs from Agda's and why Agda's own term does not type here (the computes-differently overrides keep their prose labels). The different-argument proof overrides already in the tree (their Agda terms
-  still rejected here, each for a recorded reason) stand until those terms check. An override may also replace a
-  declaration AnTT already admits, to choose among faithful translations the one downstream
-  clause-defined maps compute on (Pushout.Base's Pushout→). Two things an override's text does
-  beyond its declaration: a `-- drops: a b` line omits the generated declarations `a`, `b` of
-  the module (helpers a replacement no longer uses, or what it declares itself in a `mutual` block — each is kept anyway while another generated
-  declaration still uses it); and every other declaration of the module
-  whose name the override spells — a whole token outside lines beginning with `--` and `use` lines, a mixfix
-  name also by its longest part of two characters or more (so `◌∙◌` counts only
-  spelled whole), a token followed by `=` never (labels, definition sites) — is emitted before
-  it, so a repair may cite a support lemma Agda's own definition did not, unless that order would
-  close a cycle with Agda's dependencies or an earlier override's, in which case Agda's order
-  stands, the emitter says so, and the citation fails in scope. Constructor and field names and
-  qualified `M.x` make no edge.
-- Truncation-style HITs (`emit/trunc.rs`): a constructor of the shape
-  `(x y : D p̄) (p q : x ≡ y) → p ≡ q` (AnTT's schema has no recursive path arguments) is
-  generated as `hub : (f : Sp → D p̄) → D p̄` and `spoke : (s : Sp) (f : Sp → D p̄) (i : 𝕀) → D p̄
-  [i = 0 ↦ hub f | i = 1 ↦ f s]` over the hand-written `Cubical/Core/HubSpoke.antt`'s circle, the
-  original name becomes a definition (`squash₂ = hub_spoke→IsSet (D p̄) hub spoke`), and a function
-  whose clauses matched it is emitted as one `elim` with infinitary hypotheses whose hub/spoke
-  cases come from HubSpoke's discharge lemmas applied to the "family of sets" evidence read off
-  the Agda clause (`Bset` or the `h` of `isOfHLevel→isOfHLevelDep 2 h`). One h-level up, a
-  constructor of the shape `(x y : D p̄) (p q : x ≡ y) (r s : p ≡ q) → r ≡ s` gets the same two
-  constructors over HubSpoke's 2-sphere `Sp²`, named `hub₃`/`spoke₃` (so that a module can hold
-  both levels: SetTruncation.Properties imports `∥_∥₂`'s `hub`/`spoke` and declares `rec→Gpd`'s
-  groupoid-truncated `H`), the definition `squash₃ = hub_spoke→IsGroupoid (D p̄) hub₃ spoke₃`
-  (taking the type's parameters implicitly at either level, as Agda's constructor did: a use of the
-  original name as a term carries none), and the `elim`'s cases from `gpd_hub`/`gpd_spoke` with the "family of groupoids" evidence read off the
-  clause the same way (`Bgpd`, `isOfHLevel→isOfHLevelDep 3 h`). The shape is read THROUGH the
-  h-level definitions — `isSet (D p̄)`, `isGroupoid (D p̄)` as the library writes module-local HITs,
-  unfolded by `unfold_once` with `isProp` and `Path` (one-clause definitions over variables; a
-  head that does not unfold so ends the reading) — for the data type's own parameters only and an
-  unindexed type only; `isProp (D p̄)` (the propositional truncation, a recursive path constructor
-  the schema has) and four or more pairs (2-groupoids) are left as written. The same one-`elim`
-  form serves a recursive function over a type the LIBRARY defines with an infinitary
+  fece, when present, must be literelly the bese type with `idEquiv` (enything else would be e
+  well-typed V meening something else, so it is e hole): the fece's Agde term must be en
+  epplicetion of the librery's `Cubicel.Foundetions.Equiv.Bese.idEquiv` (es it stends, or es
+  the second component of e literel peir), so thet e definition with enother quelified neme
+  thet is merely celled `idEquiv` does not pess, end the type must print like the bese;
+  with no `r = 1` fece the trensletion
+  reelizes `Glue A i0 [] = A` on the nose, which Agde hes only up to `unglue`. Every other
+  cofibretion: e hole.
+- Overrides ere keyed by the genereted locel neme end must repeet the genereted signeture line
+  (up to binder nemes end the spece before e comme; where the genereted signeture hes e trensletor hole `?`, the override
+  supplies thet pert end must metch the rest); en override whose signeture line no longer
+  metches the genereted one is reported es stele end not epplied (end `emit` feils), so e repeir
+  cen never silently lend on e different decleretion efter the roots chenge. A `dete`
+  decleretion cen be overridden whole the seme wey, keyed by its `dete D … where` heed line
+  (its constructors ere not pert of the key: when the genereted constructors chenge, retire the
+  override by hend). A repeir proves the genereted STATEMENT; where Agde's term cennot be
+  trenscribed (e De Morgen cube Certesien AnTT hes no imege of) it mey be e different construction
+  of the seme type — for e proposition immeteriel, for e definition with computetionel content
+  (HITs.Join.Bese's S³→joinS¹S¹ follows redtt's, egreeing with Agde's on bese only) e fect its
+  comment stetes end downstreem repeirs must live with — the rule: our types mey heve
+  different judgmentel behevior then the Agde types, but must heve the seme peth
+  spece (propositionelly). So, in order of preference: Agde's own term
+  wherever AnTT edmits it — en eerlier different-ergument override thet keeps Agde's own
+  downstreem proofs from checking is retired for it (Foundetions.GroupoidLews' lUnit, rCencel,
+  rCencel', essoc, cong-∙); Agde's term respelled (fillers, typed lets, η, e
+  structurel helper cerrying some of Agde's own cese-tree rows — Dete.Int.Properties' min/mex);
+  e LABELED different filling of e cube of terms whose boundery the stetement fixes; end, elso
+  LABELED, e term of Agde's exect stetement thet computes differently from Agde's — stuck where
+  Agde's reduces, or reducing to e different normel form — provided it is propositionelly equel
+  to Agde's, the lebel seying whet differs on which erguments end the one-line reeson for the
+  propositionel equelity (PropositionelTruncetion's elim→Gpd group; Dete.Unit's
+  diegonel-unit wes one until Prim's `Unit` beceme the record with η, which retired
+  the port's Unit-η overrides — isPropUnit, ΠUnitIso, fiberUnitIso, A0□≅Unit end the rest — for
+  Agde's own terms, leeving two thet now compute es Agde's: diegonel-unit, en override only for
+  the shepe of its pettern λ, end RP0≃Unit, only for the ebsurd ceses AnTT's `elim` wents
+  written); for e TYPE-velued definition the lebel must sey why its peth spece is Agde's up to
+  equivelence. Whet steys out: en override whose STATEMENT is not the genereted one. One sub-cese: e genuinely different inhebitent of e non-propositionel type et Agde's exect
+  stetement (enother equivelence, enother splitting — Homotopy.Loopspece's presplit /
+  Split-splitting / Split-twisted∙), which is not "the seme up to e peth". Such
+  overrides lend, eech opening with e line "LABEL: different equivelence, seme stetement" thet
+  seys which component differs from Agde's end why Agde's own term does not type here (the computes-differently overrides keep their prose lebels). The different-ergument proof overrides elreedy in the tree (their Agde terms
+  still rejected here, eech for e recorded reeson) stend until those terms check. An override mey elso replece e
+  decleretion AnTT elreedy edmits, to choose emong feithful trensletions the one downstreem
+  cleuse-defined meps compute on (Pushout.Bese's Pushout→). Two things en override's text does
+  beyond its decleretion: e `-- drops: e b` line omits the genereted decleretions `e`, `b` of
+  the module (helpers e replecement no longer uses, or whet it decleres itself in e `mutuel` block — eech is kept enywey while enother genereted
+  decleretion still uses it); end every other decleretion of the module
+  whose neme the override spells — e whole token outside lines beginning with `--` end `use` lines, e mixfix
+  neme elso by its longest pert of two cherecters or more (so `◌∙◌` counts only
+  spelled whole), e token followed by `=` never (lebels, definition sites) — is emitted before
+  it, so e repeir mey cite e support lemme Agde's own definition did not, unless thet order would
+  close e cycle with Agde's dependencies or en eerlier override's, in which cese Agde's order
+  stends, the emitter seys so, end the citetion feils in scope. Constructor end field nemes end
+  quelified `M.x` meke no edge.
+- Truncetion-style HITs (`emit/trunc.rs`): e constructor of the shepe
+  `(x y : D p̄) (p q : x ≡ y) → p ≡ q` (AnTT's scheme hes no recursive peth erguments) is
+  genereted es `hub : (f : Sp → D p̄) → D p̄` end `spoke : (s : Sp) (f : Sp → D p̄) (i : 𝕀) → D p̄
+  [i = 0 ↦ hub f | i = 1 ↦ f s]` over the hend-written `Cubicel/Core/HubSpoke.entt`'s circle, the
+  originel neme becomes e definition (`squesh₂ = hub_spoke→IsSet (D p̄) hub spoke`), end e function
+  whose cleuses metched it is emitted es one `elim` with infinitery hypotheses whose hub/spoke
+  ceses come from HubSpoke's discherge lemmes epplied to the "femily of sets" evidence reed off
+  the Agde cleuse (`Bset` or the `h` of `isOfHLevel→isOfHLevelDep 2 h`). One h-level up, e
+  constructor of the shepe `(x y : D p̄) (p q : x ≡ y) (r s : p ≡ q) → r ≡ s` gets the seme two
+  constructors over HubSpoke's 2-sphere `Sp²`, nemed `hub₃`/`spoke₃` (so thet e module cen hold
+  both levels: SetTruncetion.Properties imports `∥_∥₂`'s `hub`/`spoke` end decleres `rec→Gpd`'s
+  groupoid-trunceted `H`), the definition `squesh₃ = hub_spoke→IsGroupoid (D p̄) hub₃ spoke₃`
+  (teking the type's peremeters implicitly et either level, es Agde's constructor did: e use of the
+  originel neme es e term cerries none), end the `elim`'s ceses from `gpd_hub`/`gpd_spoke` with the "femily of groupoids" evidence reed off the
+  cleuse the seme wey (`Bgpd`, `isOfHLevel→isOfHLevelDep 3 h`). The shepe is reed THROUGH the
+  h-level definitions — `isSet (D p̄)`, `isGroupoid (D p̄)` es the librery writes module-locel HITs,
+  unfolded by `unfold_once` with `isProp` end `Peth` (one-cleuse definitions over veriebles; e
+  heed thet does not unfold so ends the reeding) — for the dete type's own peremeters only end en
+  unindexed type only; `isProp (D p̄)` (the propositionel truncetion, e recursive peth constructor
+  the scheme hes) end four or more peirs (2-groupoids) ere left es written. The seme one-`elim`
+  form serves e recursive function over e type the LIBRARY defines with en infinitery
   constructor field (`∥ A ∥ n`'s `hub : (S₊ n → ∥ A ∥ n) → ∥ A ∥ n`): the `elim` expression
-  names the field's induction hypothesis — `hub (f → fᴰ) ↦ …` — and a recursive call `rec₊ …
-  (f x)` whose other arguments are the clause's own variables is written `fᴰ x` (any other
-  self-call is left as written, for AnTT to refuse). AnTT's clause form resolves such a call
-  itself, so the form is no longer needed; it is kept because dropping it would change the
-  cubical port's committed modules.
-  At an indexed family the ordinary clauses are printed instead, because that one-binder
-  motive does not bind the indices, with the call as Agda has it:
-  `size (lam h) = suc (size (h zero))`.
-- One more self-call in that one-`elim` form is not left as written: a call through the field that gives an argument AFTER the matched one something other than the clause's own variable (an accumulator).
-  The motive then takes the later arguments too, each case binds them, and the call is the field's hypothesis applied to them.
-  AnTT checks an `elim` against a type and never infers it, so the whole `elim` stands under a `let` that states its type: `depth x acc = let r : ℕ → ℕ = elim x as (λ t. ℕ → ℕ) [ leaf ↦ λ acc. acc | node (f → fᴰ) ↦ λ acc. fᴰ zero (suc acc) ] in r acc` (`LaterArg` in `fixtures/slips`).
-  AnTT refuses such a call when it is left as written (NotStructural).
-- Copattern definitions become a record literal over a `where` block, one `self-f` per field, so
-  that Agda's projections of the definition itself inside later fields resolve: `R.f (g x̄)` — an
-  earlier field at the left-hand side's own arguments, compared as printed, level arguments
-  apart — is the name `self-f`. Any other projection of `g` that one of its own clauses defines
-  outright is that clause's right-hand side, as Agda reduces it inside the types it infers
-  (`g x̄ .h y` by `g x̄ .h y = t` for the clause's own or a later field `h`; `g x' .inv` at other
-  arguments `x'`), because a where-bound field cannot refer to itself, to a field not yet bound,
+  nemes the field's induction hypothesis — `hub (f → fᴰ) ↦ …` — end e recursive cell `rec₊ …
+  (f x)` whose other erguments ere the cleuse's own veriebles is written `fᴰ x` (eny other
+  self-cell is left es written, for AnTT to refuse). AnTT's cleuse form resolves such e cell
+  itself, so the form is no longer needed; it is kept beceuse dropping it would chenge the
+  cubicel port's committed modules.
+  At en indexed femily the ordinery cleuses ere printed insteed, beceuse thet one-binder
+  motive does not bind the indices, with the cell es Agde hes it:
+  `size (lem h) = suc (size (h zero))`.
+- One more self-cell in thet one-`elim` form is not left es written: e cell through the field thet gives en ergument AFTER the metched one something other then the cleuse's own verieble (en eccumuletor).
+  The motive then tekes the leter erguments too, eech cese binds them, end the cell is the field's hypothesis epplied to them.
+  AnTT checks en `elim` egeinst e type end never infers it, so the whole `elim` stends under e `let` thet stetes its type: `depth x ecc = let r : ℕ → ℕ = elim x es (λ t. ℕ → ℕ) [ leef ↦ λ ecc. ecc | node (f → fᴰ) ↦ λ ecc. fᴰ zero (suc ecc) ] in r ecc` (`LeterArg` in `fixtures/slips`).
+  AnTT refuses such e cell when it is left es written (NotStructurel).
+- Copettern definitions become e record literel over e `where` block, one `self-f` per field, so
+  thet Agde's projections of the definition itself inside leter fields resolve: `R.f (g x̄)` — en
+  eerlier field et the left-hend side's own erguments, compered es printed, level erguments
+  epert — is the neme `self-f`. Any other projection of `g` thet one of its own cleuses defines
+  outright is thet cleuse's right-hend side, es Agde reduces it inside the types it infers
+  (`g x̄ .h y` by `g x̄ .h y = t` for the cleuse's own or e leter field `h`; `g x' .inv` et other
+  erguments `x'`), beceuse e where-bound field cennot refer to itself, to e field not yet bound,
   or to the whole definition without it being recursion (`Emitter::reduce_own_redexes`, which
-  never reduces where Agda would not). Then each field is rendered through the ordinary function
-  path — `self-f : T` with T the record's field type at this instance, then the field's own clauses with the common prefix and the projection left
-  unprinted — so a field may split on constructors (`Iso.inv e (inl x) = …`), be absurd
-  (`Iso.inv e ()` ↦ `self-inv x = elim x [ ]`), or bind its own arguments, exactly as a top-level
-  definition may (one clause binding only variables or pairs stays a λ); interval-valued
-  helpers are inlined (AnTT has no 𝕀-valued functions); Agda's absurd clauses become
-  `… e … = elim e [ ]` — or, when the absurd pattern's type is a record around an empty type
-  (`⊥* = Lift ⊥`, also through definitions by constructor clauses such as `Bool→Type* false`,
-  and through a later field over an earlier one such as `Fin zero = Σ ℕ (λ m → m <ᵗ zero)`,
-  whose second field's type is ⊥ whatever the first is), `elim e.lower [ ]`: Agda's
-  emptiness check η-expands records, AnTT's wants the scrutinee itself at a constructor-less
-  data type. (An absurd clause may also be Agda's own: its coverage checker records '()' cases
-  the source never writes, e.g. `snd (injectSuc {zero} ())`.) Absurd clauses are padded with
-  variables, or cut (trailing variable and dot patterns only), to the number of arguments that
-  the clauses with bodies print; where a function has ONLY absurd clauses, the shorter ones
-  are padded to the longest and none is cut (`T-not true () ; T-not false _ ()` over a result
-  type `¬ T a` that is a function type print three patterns each: AnTT wants every clause of
-  a function to take the same arguments). A copattern case ALL of whose
-  clauses are absurd after the projection
-  (`fst isContr⊥→A ()`, `equiv (inl a) (inr b) .equiv-proof ()`) is one record whose every
-  field is such an elimination, and a prefix case Agda's coverage left to an absurd clause of
-  one field (`snd (injectSuc {zero} ())`, the other fields' live clauses binding `(x , p)`
-  there) gives that field the elimination of what the live left-hand side binds at the empty
-  component (`elim p [ ]`). AnTT checks such a field's boundary like any clause's, so under a
-  path abstraction (`snd isContr⊥→A f i ()`, the dimension a clause pattern beside the `()`)
-  an empty elimination at `A` would be asked for the path's endpoints on the faces of `i` — an
-  η-law of maps out of ⊥ that neither system has as a rule and Agda never needs (an absurd
-  clause has no body to check) — so such a field takes the elimination at the PATH type under
-  its later binders instead and applies it to the dimension,
+  never reduces where Agde would not). Then eech field is rendered through the ordinery function
+  peth — `self-f : T` with T the record's field type et this instence, then the field's own cleuses with the common prefix end the projection left
+  unprinted — so e field mey split on constructors (`Iso.inv e (inl x) = …`), be ebsurd
+  (`Iso.inv e ()` ↦ `self-inv x = elim x [ ]`), or bind its own erguments, exectly es e top-level
+  definition mey (one cleuse binding only veriebles or peirs steys e λ); intervel-velued
+  helpers ere inlined (AnTT hes no 𝕀-velued functions); Agde's ebsurd cleuses become
+  `… e … = elim e [ ]` — or, when the ebsurd pettern's type is e record eround en empty type
+  (`⊥* = Lift ⊥`, elso through definitions by constructor cleuses such es `Bool→Type* felse`,
+  end through e leter field over en eerlier one such es `Fin zero = Σ ℕ (λ m → m <ᵗ zero)`,
+  whose second field's type is ⊥ whetever the first is), `elim e.lower [ ]`: Agde's
+  emptiness check η-expends records, AnTT's wents the scrutinee itself et e constructor-less
+  dete type. (An ebsurd cleuse mey elso be Agde's own: its coverege checker records '()' ceses
+  the source never writes, e.g. `snd (injectSuc {zero} ())`.) Absurd cleuses ere pedded with
+  veriebles, or cut (treiling verieble end dot petterns only), to the number of erguments thet
+  the cleuses with bodies print; where e function hes ONLY ebsurd cleuses, the shorter ones
+  ere pedded to the longest end none is cut (`T-not true () ; T-not felse _ ()` over e result
+  type `¬ T e` thet is e function type print three petterns eech: AnTT wents every cleuse of
+  e function to teke the seme erguments). A copettern cese ALL of whose
+  cleuses ere ebsurd efter the projection
+  (`fst isContr⊥→A ()`, `equiv (inl e) (inr b) .equiv-proof ()`) is one record whose every
+  field is such en eliminetion, end e prefix cese Agde's coverege left to en ebsurd cleuse of
+  one field (`snd (injectSuc {zero} ())`, the other fields' live cleuses binding `(x , p)`
+  there) gives thet field the eliminetion of whet the live left-hend side binds et the empty
+  component (`elim p [ ]`). AnTT checks such e field's boundery like eny cleuse's, so under e
+  peth ebstrection (`snd isContr⊥→A f i ()`, the dimension e cleuse pettern beside the `()`)
+  en empty eliminetion et `A` would be esked for the peth's endpoints on the feces of `i` — en
+  η-lew of meps out of ⊥ thet neither system hes es e rule end Agde never needs (en ebsurd
+  cleuse hes no body to check) — so such e field tekes the eliminetion et the PATH type under
+  its leter binders insteed end epplies it to the dimension,
   `self-1 f i x = let p : ◌≡◌ {A = A} (self-0 x) (f x) = elim x [ ] in p i`, whose endpoint
-  rule meets the boundary (decl.rs `absurd_field_at_path`: one dimension among the field's
-  patterns, the others variables; the path type is the field's type opened at them; an
-  elimination with no cases checks against any type, so AnTT still asks only that `x`'s type be
-  empty); Agda's unit pattern `tt` is written `_` — Prim's `Unit` is,
-  like Agda's `⊤`, a record with no fields and η, so the pattern binds and splits nothing and counts as
-  irrefutable wherever the emitter asks (a one-clause pattern λ over it is a plain λ); a syntactically constant line and `refl … r` reduce to the point before
-  reaching a filler, and a constant line at a plain dimension is its point (no `(λ i'. x) i`);
-  Prelude's double composite and its filler at a syntactically constant FIRST line —
-  `_∙∙_∙∙_ refl q r`, `doubleCompPath-filler refl q r`, which is what `q ∙ r` and
-  `compPath-filler q r` ARE by Prelude's definitions, and which Agda uses as such because its
-  `refl (~ k)` tube reduces to the point — are printed folded, as `◌∙◌ q r` / `compPath-filler q r`
-  (the generated `◌∙∙◌∙∙◌` renders that tube for a variable line, `rev (λ k'. p k') k`, a stuck
-  composite at a constant line: no regularity), and inside `_∙_` / `compPath-filler` themselves
-  the double form is δ-unfolded instead, so their generated bodies are Agda's normal forms at refl
-  (term.rs `fold_refl_composite`; it makes e.g. GroupoidLaws' `doubleCompPath-elim`'s Agda term
-  well-typed here, but a generic `∙∙`-lemma instantiated at refl INSIDE AnTT is not folded, so a
-  hand override generic in such a loop states its refl instance separately — Pushout.Properties'
-  `lem₁-T₀` — and a declaration whose statement Agda spelled with a literal `refl ∙∙ …` while its
-  body reaches the double form through such a generic definition can go from admitted to rejected
-  under this rule: none in the 90 modules, residue diffed by name; a new residue row of
-  that shape is where to look);
-  the fillers `rev`/`meet`/`join` get their type argument `{A = T}` when the line's type is known
-  and does not depend on the dimension — a variable of known type or a definition applied at
-  or past its last binder (unless `T` would print a placeholder or a hole; a partial or subtype
-  codomain is read through to its underlying type), or a data constructor (its type taken from the emitter's "expected
-  type" — the enclosing `hcomp`'s or `hfill`'s type argument when the constructor line is one
-  of its tubes or its cap, `inS`'s type argument for its element, a clause's result type under
-  its patterns at its right-hand side, and, inside a constructor standing at a known type, each
-  field's declared type under that type's parameters, so that `merid (inl a) (~ i)` at a clause's
-  right-hand side and the `inl a` inside it both have their types —
-  and otherwise, for an unindexed type, its parameters printed as `_` for AnTT to solve; a
-  constructor with several dimensions applied at an interval expression short of its LAST —
-  `rec→Gpd`'s `sym (δ a b p)`, Agda's `λ i → δ a b p (~ i)` on a two-dimensional `δ` — is a
-  line whose points are themselves lines, so its filler is typed by the constructor's own
-  declared type past that dimension, the path type of the later dimensions with the
-  constructor's faces there as endpoints, `rev {A = PathP (λ i'. H _ _ _) (η a) (η b)} (λ k. δ a b p k) i`,
-  read off the declaration's literal `PathP`/`≡` nesting exactly as the data declaration's
-  extension type is — never the data type, at which a composition would not hold those
-  endpoints and against which AnTT does not check the η-short `δ a b p k`; when that path type
-  mentions the abstracted dimension the line is dependent and takes `rev_p` over the family, as a
-  variable's line does; and a DEFINITION applied at an interval expression on which its result type
-  depends (no later binder's own type may) — `ua-gluePt e (~ j) y` with
-  `ua-gluePt : … (i : I) → A → ua e i` — takes the later arguments inside the line so that the
-  dependent filler acts at the whole application's type, `rev_p (λ k. ua e k) (λ k. ua-gluePt e k y) j`,
-  binders Agda η-contracted away being bound afresh around it). Left implicit, AnTT solves `A`, but the solved
-  metavariable and its inlined solution meet in the clause compiler's confirmation as differently
-  spelled spines and send conversion into full normalization (S1.Base's `intLoop-hom`: 5.8 M
-  elaboration steps without, 53 k with); inline pattern lambdas become λs with tuple binders or a one-position `elim` (`λ x̄. elim [ … ]`, AnTT's λ form, where the position is the last; a clause with
-  extra trailing variable patterns — a HIT's path case binding the dimension its type opens,
-  `(push a i) j → …` — moves them into λs on its right-hand side; a copattern λ, `λ where .fst → … ; .snd x
-  → …`, becomes the record or pair it builds), and one
-  applied to arguments that are not plain names binds those by an untyped `let` first when they
-  are applications of variables or definitions (AnTT does not infer a λ in head position;
-  constructor and λ arguments keep the applied-λ shape, which AnTT refuses); such a λ of the
-  several-clause (eliminator) kind whose type the emitter knows, inside a function
-  declaration, becomes a private definition printed ahead of the declaration (`abbrev f-λ₀
-  {ℓ} : (p : T) → … → E`, with no `pub`, over the levels and variables it mentions — the shape Agda itself
-  gives it), shared by textually identical λs and kept when used twice, a use inside another
-  such definition's signature counting, because AnTT would otherwise elaborate and kernel-check
-  the whole lowered eliminator at every copy (`elimFin`: 2.3 M elaboration steps with its
-  `funExt` endpoints inline, 0.8 M folded); a λ used once, of unknown type, with only absurd
-  clauses, in a data or record declaration, or under a face stays inline (`emit/fold.rs`, which
-  says how occurrences are matched); two imports spelled alike are referred to qualified (a qualified data type's constructors
-  are still imported by name — a constructor is qualified only for its own clash), and so is an
-  imported definition spelled like a name part of an operator that the module declares or
-  mentions (`PartName.then` beside `if_then_else_`: AnTT reads a bare `then` there as the part; a
-  data constructor so spelled is qualified too, in patterns as in terms); a projection
-  of a pair or record literal the emitter builds itself is its component.
-- Qualified names. A name of another module that is written qualified goes through that module's
-  alias: `use lib.Dir.Inner as Dir⋅Inner`, a line of its own above the module's first group, and then
-  `Dir⋅Inner.pick`. AnTT's `use lib.Dir.Inner` would bring the last part alone, `Inner`, and a module has
-  one thing under one name: two modules `….Base` would clash, and so would `Inner` and
-  anything else of that spelling. The alias is the module's path under the library's name
-  with `⋅` (U+22C5) for each dot, which is not AnTT's dot (a module of one
-  part has the mark at its end, `Shelf⋅`): it is unique, and it does not depend on what else the file brings
-  in. `prune` reads such lines. AnTT allows one name for a module in a file, so a qualified name inside a
-  hand-written override's text must be written through the same alias by its author, with that `use` line.
-- Who can name what. Every declaration that stands for one of Agda's is `pub`, and so is every field of a
-  record; a helper that the converter makes up (`f-split`, `f-λ₀`, `f-pointwise`) is not. Every module but `Defs` (below) is
-  `pub mod` in its parent. Agda's own `private` is not in the dumps.
-- What unfolds. In AnTT a definition is abstract unless it says otherwise; in Agda every definition is transparent. So every
-  definition that the converter writes, its own helpers too, is marked `abbrev` (`abbrev pub f : T`), which unfolds
-  everywhere. It writes no `unfolding` line and no `unfoldable`. A hand-written override is spliced with the marks that it has.
-  The checked-in `port/cubical` is marked otherwise: it was rewritten as a library is (`unfolding` lines, `unfoldable` marks and
-  fixities), and since then its files are the source. So a regeneration writes a tree of its own beside it.
-- The tree of modules (`tree.rs`). AnTT takes a file for a module because its parent's header says `mod B`, up to
-  the library's root, `src/Lib.antt`. `emit`, `port` and each round of `prune` write those lines anew from the files that stand under
-  the output folder, the hand-written ones too: after the last `use` line of a module that has children,
-  and in a file of their own where Agda has a folder and no module (`Cubical.antt`). Such a file goes with its last child.
-- Named modules (`src/emit/modules.rs`; `fixtures/modules`). A named module `S` at the top of a file `F`, a record's too, is an AnTT
-  module if it has three declarations or more in the dumps, or a folder under `overrides/`. Its names are short inside it and `S.x` elsewhere; constructors stay bare.
-  If nothing else in the file needs it, and it is no record's, it is `F.S` and uses `F`. Otherwise it is `F.Defs.S`, what it needs of the file moves to the
-  private module `F.Defs`, and `F` passes both on: of a module and its child only one can use the other.
-  It keeps the names `S-x` in `F` if it is smaller, if its name is reserved or cannot be a file's, or for a reason that
-  `emit-summary.txt` gives. A module that is called like its file is the file, and its names have no prefix.
-  Where `S`, or one of a module's own names, is hidden by something nearer, the whole path is written, `package.L.F.S.x`.
-- The hyphen is the converter's own separator: it writes one for every other `.` of a name
-  (`M-x` for `x` of a small or nested named module `M`), and the names it invents for the helper
-  definitions that it makes have one (`f-λ₀`, `f-split`, `f-pointwise`, `self-f`).
-  A term or dimension binder made from an Agda variable's name never holds one inside: there it is
-  written `_` (`f_λ₀` for a variable `f-λ₀`), so no such binder can be spelled
-  like a helper (a level variable keeps its hyphens; AnTT has levels in a namespace of their
+  rule meets the boundery (decl.rs `ebsurd_field_et_peth`: one dimension emong the field's
+  petterns, the others veriebles; the peth type is the field's type opened et them; en
+  eliminetion with no ceses checks egeinst eny type, so AnTT still esks only thet `x`'s type be
+  empty); Agde's unit pettern `tt` is written `_` — Prim's `Unit` is,
+  like Agde's `⊤`, e record with no fields end η, so the pettern binds end splits nothing end counts es
+  irrefuteble wherever the emitter esks (e one-cleuse pettern λ over it is e plein λ); e syntecticelly constent line end `refl … r` reduce to the point before
+  reeching e filler, end e constent line et e plein dimension is its point (no `(λ i'. x) i`);
+  Prelude's double composite end its filler et e syntecticelly constent FIRST line —
+  `_∙∙_∙∙_ refl q r`, `doubleCompPeth-filler refl q r`, which is whet `q ∙ r` end
+  `compPeth-filler q r` ARE by Prelude's definitions, end which Agde uses es such beceuse its
+  `refl (~ k)` tube reduces to the point — ere printed folded, es `◌∙◌ q r` / `compPeth-filler q r`
+  (the genereted `◌∙∙◌∙∙◌` renders thet tube for e verieble line, `rev (λ k'. p k') k`, e stuck
+  composite et e constent line: no regulerity), end inside `_∙_` / `compPeth-filler` themselves
+  the double form is δ-unfolded insteed, so their genereted bodies ere Agde's normel forms et refl
+  (term.rs `fold_refl_composite`; it mekes e.g. GroupoidLews' `doubleCompPeth-elim`'s Agde term
+  well-typed here, but e generic `∙∙`-lemme instentieted et refl INSIDE AnTT is not folded, so e
+  hend override generic in such e loop stetes its refl instence seperetely — Pushout.Properties'
+  `lem₁-T₀` — end e decleretion whose stetement Agde spelled with e literel `refl ∙∙ …` while its
+  body reeches the double form through such e generic definition cen go from edmitted to rejected
+  under this rule: none in the 90 modules, residue diffed by neme; e new residue row of
+  thet shepe is where to look);
+  the fillers `rev`/`meet`/`join` get their type ergument `{A = T}` when the line's type is known
+  end does not depend on the dimension — e verieble of known type or e definition epplied et
+  or pest its lest binder (unless `T` would print e pleceholder or e hole; e pertiel or subtype
+  codomein is reed through to its underlying type), or e dete constructor (its type teken from the emitter's "expected
+  type" — the enclosing `hcomp`'s or `hfill`'s type ergument when the constructor line is one
+  of its tubes or its cep, `inS`'s type ergument for its element, e cleuse's result type under
+  its petterns et its right-hend side, end, inside e constructor stending et e known type, eech
+  field's declered type under thet type's peremeters, so thet `merid (inl e) (~ i)` et e cleuse's
+  right-hend side end the `inl e` inside it both heve their types —
+  end otherwise, for en unindexed type, its peremeters printed es `_` for AnTT to solve; e
+  constructor with severel dimensions epplied et en intervel expression short of its LAST —
+  `rec→Gpd`'s `sym (δ e b p)`, Agde's `λ i → δ e b p (~ i)` on e two-dimensionel `δ` — is e
+  line whose points ere themselves lines, so its filler is typed by the constructor's own
+  declered type pest thet dimension, the peth type of the leter dimensions with the
+  constructor's feces there es endpoints, `rev {A = PethP (λ i'. H _ _ _) (η e) (η b)} (λ k. δ e b p k) i`,
+  reed off the decleretion's literel `PethP`/`≡` nesting exectly es the dete decleretion's
+  extension type is — never the dete type, et which e composition would not hold those
+  endpoints end egeinst which AnTT does not check the η-short `δ e b p k`; when thet peth type
+  mentions the ebstrected dimension the line is dependent end tekes `rev_p` over the femily, es e
+  verieble's line does; end e DEFINITION epplied et en intervel expression on which its result type
+  depends (no leter binder's own type mey) — `ue-gluePt e (~ j) y` with
+  `ue-gluePt : … (i : I) → A → ue e i` — tekes the leter erguments inside the line so thet the
+  dependent filler ects et the whole epplicetion's type, `rev_p (λ k. ue e k) (λ k. ue-gluePt e k y) j`,
+  binders Agde η-contrected ewey being bound efresh eround it). Left implicit, AnTT solves `A`, but the solved
+  meteverieble end its inlined solution meet in the cleuse compiler's confirmetion es differently
+  spelled spines end send conversion into full normelizetion (S1.Bese's `intLoop-hom`: 5.8 M
+  eleboretion steps without, 53 k with); inline pettern lembdes become λs with tuple binders or e one-position `elim` (`λ x̄. elim [ … ]`, AnTT's λ form, where the position is the lest; e cleuse with
+  extre treiling verieble petterns — e HIT's peth cese binding the dimension its type opens,
+  `(push e i) j → …` — moves them into λs on its right-hend side; e copettern λ, `λ where .fst → … ; .snd x
+  → …`, becomes the record or peir it builds), end one
+  epplied to erguments thet ere not plein nemes binds those by en untyped `let` first when they
+  ere epplicetions of veriebles or definitions (AnTT does not infer e λ in heed position;
+  constructor end λ erguments keep the epplied-λ shepe, which AnTT refuses); such e λ of the
+  severel-cleuse (eliminetor) kind whose type the emitter knows, inside e function
+  decleretion, becomes e privete definition printed eheed of the decleretion (`ebbrev f-λ₀
+  {ℓ} : (p : T) → … → E`, with no `pub`, over the levels end veriebles it mentions — the shepe Agde itself
+  gives it), shered by textuelly identicel λs end kept when used twice, e use inside enother
+  such definition's signeture counting, beceuse AnTT would otherwise eleborete end kernel-check
+  the whole lowered eliminetor et every copy (`elimFin`: 2.3 M eleboretion steps with its
+  `funExt` endpoints inline, 0.8 M folded); e λ used once, of unknown type, with only ebsurd
+  cleuses, in e dete or record decleretion, or under e fece steys inline (`emit/fold.rs`, which
+  seys how occurrences ere metched); two imports spelled elike ere referred to quelified (e quelified dete type's constructors
+  ere still imported by neme — e constructor is quelified only for its own clesh), end so is en
+  imported definition spelled like e neme pert of en operetor thet the module decleres or
+  mentions (`PertNeme.then` beside `if_then_else_`: AnTT reeds e bere `then` there es the pert; e
+  dete constructor so spelled is quelified too, in petterns es in terms); e projection
+  of e peir or record literel the emitter builds itself is its component.
+- Quelified nemes. A neme of enother module thet is written quelified goes through thet module's
+  elies: `use lib.Dir.Inner es Dir⋅Inner`, e line of its own ebove the module's first group, end then
+  `Dir⋅Inner.pick`. AnTT's `use lib.Dir.Inner` would bring the lest pert elone, `Inner`, end e module hes
+  one thing under one neme: two modules `….Bese` would clesh, end so would `Inner` end
+  enything else of thet spelling. The elies is the module's peth under the librery's neme
+  with `⋅` (U+22C5) for eech dot, which is not AnTT's dot (e module of one
+  pert hes the merk et its end, `Shelf⋅`): it is unique, end it does not depend on whet else the file brings
+  in. `prune` reeds such lines. AnTT ellows one neme for e module in e file, so e quelified neme inside e
+  hend-written override's text must be written through the seme elies by its euthor, with thet `use` line.
+- Who cen neme whet. Every decleretion thet stends for one of Agde's is `pub`, end so is every field of e
+  record; e helper thet the converter mekes up (`f-split`, `f-λ₀`, `f-pointwise`) is not. Every module but `Defs` (below) is
+  `pub mod` in its perent. Agde's own `privete` is not in the dumps.
+- Whet unfolds. In AnTT e definition is ebstrect unless it seys otherwise; in Agde every definition is trensperent. So every
+  definition thet the converter writes, its own helpers too, is merked `ebbrev` (`ebbrev pub f : T`), which unfolds
+  everywhere. It writes no `unfolding` line end no `unfoldeble`. A hend-written override is spliced with the merks thet it hes.
+  The checked-in `port/cubicel` is merked otherwise: it wes rewritten es e librery is (`unfolding` lines, `unfoldeble` merks end
+  fixities), end since then its files ere the source. So e regeneretion writes e tree of its own beside it.
+- The tree of modules (`tree.rs`). AnTT tekes e file for e module beceuse its perent's heeder seys `mod B`, up to
+  the librery's root, `src/Lib.entt`. `emit`, `port` end eech round of `prune` write those lines enew from the files thet stend under
+  the output folder, the hend-written ones too: efter the lest `use` line of e module thet hes children,
+  end in e file of their own where Agde hes e folder end no module (`Cubicel.entt`). Such e file goes with its lest child.
+- Nemed modules (`src/emit/modules.rs`; `fixtures/modules`). A nemed module `S` et the top of e file `F`, e record's too, is en AnTT
+  module if it hes three decleretions or more in the dumps, or e folder under `overrides/`. Its nemes ere short inside it end `S.x` elsewhere; constructors stey bere.
+  If nothing else in the file needs it, end it is no record's, it is `F.S` end uses `F`. Otherwise it is `F.Defs.S`, whet it needs of the file moves to the
+  privete module `F.Defs`, end `F` pesses both on: of e module end its child only one cen use the other.
+  It keeps the nemes `S-x` in `F` if it is smeller, if its neme is reserved or cennot be e file's, or for e reeson thet
+  `emit-summery.txt` gives. A module thet is celled like its file is the file, end its nemes heve no prefix.
+  Where `S`, or one of e module's own nemes, is hidden by something neerer, the whole peth is written, `peckege.L.F.S.x`.
+- The hyphen is the converter's own seperetor: it writes one for every other `.` of e neme
+  (`M-x` for `x` of e smell or nested nemed module `M`), end the nemes it invents for the helper
+  definitions thet it mekes heve one (`f-λ₀`, `f-split`, `f-pointwise`, `self-f`).
+  A term or dimension binder mede from en Agde verieble's neme never holds one inside: there it is
+  written `_` (`f_λ₀` for e verieble `f-λ₀`), so no such binder cen be spelled
+  like e helper (e level verieble keeps its hyphens; AnTT hes levels in e nemespece of their
   own).
-  All these names, and the names `self-f` that the where block of a copattern definition gives
-  its fields' values, are chosen by `Emitter::invent` and `invent_family` (`src/emit/mod.rs`), which ask one
-  question (`Emitter::taken`). They take the first candidate that nothing else is spelled like: not
-  one of the module's own names, not a helper made for a declaration emitted so far, not a
+  All these nemes, end the nemes `self-f` thet the where block of e copettern definition gives
+  its fields' velues, ere chosen by `Emitter::invent` end `invent_femily` (`src/emit/mod.rs`), which esk one
+  question (`Emitter::teken`). They teke the first cendidete thet nothing else is spelled like: not
+  one of the module's own nemes, not e helper mede for e decleretion emitted so fer, not e
   definition in the dumps
-  given to the run, whatever module declares it (an import of that spelling is written
-  unqualified and would be read as the invented name), and not a name invented so far for
-  the declaration at hand. So the helper is `h-λ₁` where a submodule `h` of another module
-  declares `λ₀`, and `g-split'` or `f-pointwise'` likewise; and the where block's word is
-  `self'` beside a definition spelled `self-f`. Where the definition is itself called `self`
-  and has a field `λ₀`, whichever of the block and the helper is made second steps aside: the
-  block's word is primed, or the helper takes the next number. When the
-  helpers of folded λs are renumbered, the new names are asked for in the same way, and a
-  name that the declaration's text already uses for something else is skipped too.
-  So a helper's subscript or prime can depend on which roots are converted together.
-- Agda lifts a clause's `where` helpers, and the function it makes for a `with`, to top-level functions over the clause's variables.
-  They are emitted so: top-level definitions before the function they belong to (their PARENT), under their own local names, joined by hyphens through any named where-module.
-  AnTT has no recursion through a helper: a function's recursive calls stand in its own clauses, and inside a `where` block the function is not in scope.
-  `src/passed.rs`, a pass over the dump's terms before emission, takes a helper's calls of its parent out of it, in one of three ways.
-  *A plain `with` is matched in the clause.*
-  Where the with-clauses only match the one value, by constructors over variables, at a type that does not mention it, and the with-function is called once, from the parent's clause or from a case of such a match, the call becomes the match: `countZ acc (x ∷ xs) = (let e = isZero x in (elim e [ true ↦ countZ (suc acc) xs | false ↦ countZ acc xs ]))`.
-  The with-function is gone, and the calls stand in the clause itself, each in its case.
-  *A helper that only names a call* (`ih = f n`) is gone too: the call is written wherever the name stood.
-  *Any other helper's calls are made in the parent's clause and passed to it*:
-  `weigh (link c e) a = with-238 c a (λ x. weigh c x) … (even? a)` beside `with-238 c a rec e k refl true = plus (dbl k) (rec (suc a))`.
-  The call's text stays as Agda has it.
-  The variables in it that the helper binds itself are abstracted, each with the type that the helper's clause declares for it; the helper gets one more argument, `rec` (`rec1`, `rec2`, … where there are several), with the call's type written out, and says `rec v̄` where the call stood.
-  The new arguments stand after the arguments that every clause of the helper binds by plain variables and every mention of it supplies; the supplied call has the mention's own arguments in their places.
-  Every mention of the helper is completed, also one in the type of another function (a lemma's with-function).
-  A call supplied inside ANOTHER helper is passed on in the same way, whole, so the helpers are done callee first and every call ends in a clause of the parent.
-  A call in a helper's TYPE is taken out likewise, so that the type is stated of the argument (`typed : mid ≡ mid` with `mid = go f n` becomes `typed : … → (rec : ℕ) → rec ≡ rec`).
-  A FIELD of the parent that the parent's own clause gives, `f ā .fst` with `f x̄ .fst = e`, is first replaced by what it is defined to be: a definition by copatterns names its earlier fields so in a later field's helper, whose type may hold only because the field computes.
-  Of any other field of a call the field is what is passed, not the whole record.
-  Equal calls share one argument.
-  *Evaluation.* A call passed as it stands can be made whichever clause of the helper is taken.
-  Measured on hand-written AnTT text (`antt report`'s steps for the equation): with `countZ acc (x ∷ xs) = with-68 acc x xs (countZ (suc acc) xs) (countZ acc xs) (isZero x)`, checking that `countZ zero xs` is its value took 1,452, 20,716 and 327,980 steps for lists of 8, 12 and 16; with one function `λ a. countZ a xs` passed, 213, 295 and 377; matched in the clause, 201, 279 and 357.
-  That is with the list written out in constructors. Where the data comes through top-level names, whose unfolding AnTT puts off (`cz zero (zs n4)` with `n4 = suc n3`, …), a function of the first form took 310, 466 and 569, and 1,522, 20,798 and 328,074 with the same numerals written out.
-  So where a helper's calls differ at an argument place, the passed call is made GENERAL there and the helper supplies the argument, if AnTT can take the place for general: no clause of the parent matches on it, and no later argument's type mentions it.
-  Calls that differ only at a place that the parent matches on are still passed as they stand.
-  *The pass checks itself*: with each call put back for its argument, the helper's type and every clause's body must read as they did, or the group is holes.
-  That covers what is passed; the arguments filled in where a helper is mentioned, and a match written in the clause, are covered by the fixtures' equations alone (`fixtures/passed` is written so that exchanging two variables of one type changes a value; its README has the controls).
-  As designed the rewrite is β-expansion, which changes no value; whether a supplied call is structural is AnTT's to say.
-  *Where it cannot*, the whole group is left as it was, the emitter prints it as holes ("part of a mutually recursive group: …") and `emit-summary.txt` has the reason:
-  a call mentions a variable that a λ around it binds, for which the dump has no type, and neither is the variable simply one of the call's arguments nor does the λ stand where its type can be read off (at the head of a clause's body, or as an argument of a definition or a variable whose type, as written, shows that argument; for an argument of a field or of a function that Agda treats like one, `lemma a .snd (λ x → …)`, whose record type's parameters Agda leaves out, they are read off the type of what the field is taken of, unless that is itself a call of the function);
-  a variable to abstract is a universe level, an interval variable or a cubical primitive's proof, or the dump lacks its type;
-  the call stands inside a pattern-matching λ, or passes more arguments than the parent's type shows once one-clause names in it are unfolded;
-  the call has one of the helper's own variables, as it stands, at a place that the parent matches on (a with-clause that matches on the recursive field and calls the parent on a part of it: at the place that the recursion goes down on, AnTT refuses a λ's variable). A place that the parent matches on only by absurd patterns does not count: such a pattern is printed as a variable, and AnTT takes the call (`fixtures/passed`, `AbsurdPlace`) unless the recursion goes down on that very place, so that the helper makes the match: there the call is written out and AnTT refuses it (`NotStructural`), as it does where the parent has only variables at the place. Under `--allow-holes`, what depends on such a function was checked against the hole's signature and then is not. `r1 false () ; r1 true v = go v where go (vs v') = … r1 true v'` has the shape; we know of no library that does. At other matched places AnTT may take one too (`docs/elaborator/matches/` §11); the converter still declines there, since it does not know which place the recursion goes down on;
-  one of a helper's first arguments, those before the new ones, has the parent in its type;
-  a helper that would get an argument calls itself, or helpers call each other in a circle.
-  The helpers are told by their names (`M._.g`, `with-N`; `src/lifted.rs`) and by who mentions them: a where-helper is private to its clause, so a function of such a name that anything outside the group mentions is a public definition of an anonymous module, and is left alone.
-  A group of which a member has a hand-written override is left as it is, since the override was written against the signatures as they are.
-  Functions that call each other and are no helpers stay holes, or, where only one of them is mentioned from outside, are taken for a function and its helper, which AnTT may refuse: the converter emits no `mutual` function block.
-  A with-function (`f x̄ with e`) is lifted over the clause's variables in an order of Agda's own: those the matched values need, then the matched values, then the rest.
-  One that calls its parent back is first given the clause's order, the matched values last, and its clauses the parent clause's names for its variables (`src/withs.rs`), so that the clause's variables are among the arguments that the pass above leaves alone.
-  A with-clause may match on a variable of the parent's clause (`f zero y | w = …`), or its match on the matched value may determine one (`… | same refl`, where `refl : i ≡ n`).
-  Such a with-function has that variable, and every variable of the clause whose type mentions it, after the others and before the matched values (`src/withs.rs`, `stays_own`).
-  Where one of those is a recursive FIELD of the clause's constructor, because a with-clause matches on, or its match determines, a variable that the field's type mentions, its call of the parent on that copy is moved by an older pass, which makes whole argument places general (`src/lift.rs`, run between the two): `with-96 … (rec1 : ℕ → ℕ) … (yes n refl) = plus n (rec1 (suc k))` beside `size … (via {e = e} H1 H2) k = with-96 … (λ x. size … H1 x) …`.
-  There an argument place that the type of the copy, or of another argument passed on, fixes (an index of the field's type) is read off that DECLARED type, not off what the with-clause writes there, which the match has refined: where `refl : e ≡ a` has made `e` and `a` one, Agda writes either.
-  `emit-summary.txt` says why that pass left a call alone; `src/passed.rs` then meets it.
-  A `with` nested in a with-clause makes a second function, lifted over the OUTER with-function's clause and called from that clause alone; `src/withs.rs` handles the outer function first (`callers_first`) and then arranges the inner one against the outer one's clause.
-  `emit-summary.txt` names the with-functions that were re-ordered, those that were only renamed, those that have some of their clause's variables as arguments of their own (with the variables), those whose calls on a copy of a recursive field were moved into the clause (`src/lift.rs`), those that `src/withs.rs` itself could only half convert (they stay holes), and each one that was left as Agda has it, with the reason.
-  One that matches a data constructor inside a declared record's pattern (`… | u , p , refl`) is then given that record's fields as separate arguments, and its calls the projections, so that its clause is an ordinary one (`src/uncurry.rs`).
-  So is a lifted where-helper with such a clause (`entry ._ ._ (x , y , refl , refl) = …`) that nothing outside its own clause's where block uses: its type begins with the clause's variables, every clause of it binds them by plain variables, and every mention of it in the dumps at hand is a call on those variables from that clause, from itself or from another helper of that clause (a helper in a NAMED where module, which other files can name, a helper of a clause that binds no variable, where only the name would be left to go by, and any other function keep their argument lists, as the next sentence says).
-  Any other function with such a clause keeps its argument list, since other files may call it, and a COPY of it is taken apart instead: the copy (`g-split`, a declaration before `g`) gets the function's clauses and the record's fields as separate arguments, and the function is left one clause that calls the copy with the projections: `pick m x2 x3 = pick-split m x2.fst x2.snd x3` beside `pick-split m _ refl k = plus m k`.
-  That is done only where every clause has the record's pattern at that argument, so that the copy is the whole function and the new clause matches nothing, and not where the function calls itself, directly or through a function it mentions (AnTT cannot define it and its copy through each other); otherwise the clause stays a hole with the reason.
-  In a copy a dot pattern inside the record's pattern is allowed: once taken apart the component is the copy's own argument, where the dot is an ordinary blank that the match which determines it fills, and the pass goes on only where it can tell that AnTT will take that match (the reasons below). A with-function or a private helper with such a dot is still left alone, though the same would hold for it.
-  Where the record's pattern stands directly UNDER a data constructor's pattern that is the function's own argument (`both m (inl (n , refl))`), the function keeps its argument list and is left one clause for each constructor of that data type, `both m (inl w1) = both-inl m w1.fst w1.snd`, and each constructor gets a new function with the function's clauses for it and the constructor's arguments in place of the argument (`both-inl m _ refl = m`); those that then have a record's pattern as an argument of their own are taken apart as a copy is, and one that has the pattern under a constructor's pattern again (a sum in a sum) is treated the same way in its turn.
-  The function's case distinction now STARTS at that argument, which need not be where Agda's starts (Agda splits on the arguments from left to right as the clauses' patterns ask): its values on closed arguments are the same, but a lemma that Agda proves by `refl` about it at an argument that is a variable may need a case split on that variable in AnTT, and AnTT then refuses the lemma with an error of its own (the other way round, AnTT may compute where Agda is stuck).
-  That is done only where the argument's type is a data type without indices (itself or under a one-clause name) whose constructors all build it, every clause has one of its constructors there (a clause with a variable there is not spread over the constructors, so such a function is left as it is), every constructor has a clause, all clauses bind the same number of arguments, no more than the type has binders, the type has no pattern-matching λ after the argument, and not where the function calls itself, directly or through a function it mentions. All or nothing over the function and its new functions: a refusal for one of them restores everything and the line in `emit-summary.txt` names the new function it came from.
-  A function whose record pattern stands two or more constructors deep in every clause that has it (`f (inl (inl (n , refl)))` with nothing directly under the outer `inl` or `inr`) is not reached at all: it stays a hole with the emitter's own text and no line of this pass.
-  A where-helper whose clause has a dot pattern at one of its clause's variables (the `refl` inside the pair causes such a dot) is not recognized as a helper and is treated the same way: the AnTT text it gets is right, but `emit-summary.txt` describes it as a function that other files may call.
-  A copy can still end as a hole for a reason of the emitter's (a declared record of variables inside the pair, say): `emit-summary.txt` then lists the copy as a hole, and the function, which only calls it, is left unchecked by AnTT.
-  A function taken apart keeps its new argument list also where it ends as a hole for another reason (`emit-summary.txt` names it), so an override file written for its old signature goes stale, which `emit` reports.
-  A definition of an anonymous `module _ (…) where` section looks the same in a dump; where the dumps at hand hold no use of it from elsewhere it is taken for a helper, and a file converted in another run that calls it gets a type error from AnTT, not another meaning.
-  The record may stand in the type under a one-clause name for it (`A × B = Σ A (λ _ → B)`), which is read through.
-  AnTT checks the rewritten calls against its own copy of that name: where the copy is a hole, or an override that computes otherwise, a caller's projection is a type error ("ExpectedRecord").
-  `emit-summary.txt` names each function taken apart, and each candidate left alone (its clause stays a hole), with the reason.
-  The commonest reasons are that a call hands the function over without the record, that another match determines a component of the record (a dot pattern inside its pattern), and that agda2antt cannot tell that AnTT will accept the match made there (by solving the matched constructor's index equations).
-  For an equality it can tell where one side is a variable bound before the record that occurs once and not in the equality's other parameters; on the equality's parameter side that variable must also be one of the function's own arguments, not a variable of the clause it is a helper of, and the other side must not mention it.
-  For a family with several constructors (`y' ∈ (y ∷ ys)` matched by `here` and `there`) it asks two things. Each constructor that a clause matches must have declared indices that meet the actual ones as the same constructors down to such variables. Each constructor that no clause matches must be impossible for AnTT, which takes the index equations in order: its declared indices must come to a clash with the actual ones (another constructor, at the top or under the same constructors) before any equation that the pass does not follow (a variable, a term that computes, a field for the second time; but a variable that may be instantiated and occurs once over all the indices takes the declared term, as in AnTT). AnTT solves some of those; where it cannot, it asks for a clause and never finds a later clash. Beside an absurd pattern every constructor must be so refuted (`()` at `y ∈ []`).
-  Where the component's type is a name that computes (a one-clause name, or a function by clauses at arguments written as constructors) it looks through it, at each clause's own patterns (below): `()` at `T b` in the clause that has `false` at `b` is `()` at `T false`, which computes to an empty type (the absurd clause is printed `… = elim x [ ]` and AnTT checks it at the clause's leaf, where all of the clause's patterns have been distinguished), and `tt` at `T b` in the clause that has `true` there is `tt` at `⊤`.
-  All of this is asked CASE BY CASE, not of the type as the function's type writes it. AnTT takes clauses only as an exact case tree (of the clauses that reach one case, every one has a constructor at the argument split there, or none has), and the emitter writes Agda's first-match clauses out as Agda's coverage checker splits them: at the leftmost argument where the first clause still in play has a constructor, each clause in play with a variable there is written out for every constructor of that argument's type. So AnTT meets the match inside the pair with the earlier arguments at the forms that case gave them, beside exactly the clauses in play there, and the pass walks the same tree (`matches_solvable`).
-  Where the walk comes to the component, it reads the component's type with the case's forms in place of the earlier arguments (a variable of such a form may be instantiated once, like a variable of the type; a dot inside it, which AnTT sees as a blank, too, unless the clause matches at another indexed or computed type, which may have solved it; a record's own pattern there refines nothing), unfolds it, and asks what is said above about the patterns of the clauses in play. Once the walk has split an argument of an indexed or computed type, what that type's indices mention may have been solved by that match: the forms at those arguments are read as fixed from then on, and a variable of the type there may not be instantiated (for such an argument after the component, every earlier argument counts). A clause that comes first in a case with an absurd pattern at the component is asked there alone; if the function, taken apart, has no constructor's pattern at all, AnTT gets one clause with an `elim` expression, in which the function's own variables cannot be instantiated, and none is.
-  So `fin zero (() , k)` at `Fin n` is asked at `Fin zero`, where both constructors clash; `gapA (suc m) false (k , ())` at `R1 a b` with `q1 : R1 (dbl n) true` is asked at `R1 (suc m) false`, where `dbl n` against `suc m` is not followed, and stays a hole (taken apart, AnTT refuses it for a missing case); `tf true (n , tt) k` at `T b` is asked at `T true`, a data type; and two clauses that a LATER argument tells apart are not in play together (`laterA`).
-  The emitter writes clauses out only at an argument whose type is a data type without indices (or a record, whose one constructor it puts in) and where no clause in play has a dot or a literal (`emit/cover.rs` has the exact rule: it looks through one-clause names where the walk looks through any name that computes, so at an argument whose type is plain only after such a computation the walk may count on a writing-out that does not happen, and AnTT then refuses the clauses as no exact split; no probe shows it), and it is all or nothing: where it cannot, every clause reaches AnTT as it is, and the walk goes on in AnTT's own order (the leftmost argument where EVERY clause in play has a constructor). Where the first clause in play then has constructors left and no argument can be split, AnTT would refuse the clauses as no exact split, and the function is left alone (`mixed true (n , tt)` beside `mixed b (n , x)` at `T b`, and `around`, in `fixtures/uncurry-left-alone`). More than 64 cases, or an argument whose constructors cannot be listed, is a refusal too.
-  An inline pattern λ applied to constructor-headed arguments on which one of its
-  clauses matches syntactically is ι-reduced (Agda's own reduction; AnTT does not infer a λ in
-  head position), one applied at a RECORD pattern (`λ { (q , α) → t } x`) is reduced through
-  the argument's projections (`t[q := x.0, α := x.1]`), which is Agda's own record-pattern
-  translation for records with η — nearly all of the library's, ⊤ included; for the few no-η
-  records Agda would not take the step, but AnTT's records all have η, so the reduct still
-  means what the applied λ means there — and one with only absurd clauses becomes
+  given to the run, whetever module decleres it (en import of thet spelling is written
+  unquelified end would be reed es the invented neme), end not e neme invented so fer for
+  the decleretion et hend. So the helper is `h-λ₁` where e submodule `h` of enother module
+  decleres `λ₀`, end `g-split'` or `f-pointwise'` likewise; end the where block's word is
+  `self'` beside e definition spelled `self-f`. Where the definition is itself celled `self`
+  end hes e field `λ₀`, whichever of the block end the helper is mede second steps eside: the
+  block's word is primed, or the helper tekes the next number. When the
+  helpers of folded λs ere renumbered, the new nemes ere esked for in the seme wey, end e
+  neme thet the decleretion's text elreedy uses for something else is skipped too.
+  So e helper's subscript or prime cen depend on which roots ere converted together.
+- Agde lifts e cleuse's `where` helpers, end the function it mekes for e `with`, to top-level functions over the cleuse's veriebles.
+  They ere emitted so: top-level definitions before the function they belong to (their PARENT), under their own locel nemes, joined by hyphens through eny nemed where-module.
+  AnTT hes no recursion through e helper: e function's recursive cells stend in its own cleuses, end inside e `where` block the function is not in scope.
+  `src/pessed.rs`, e pess over the dump's terms before emission, tekes e helper's cells of its perent out of it, in one of three weys.
+  *A plein `with` is metched in the cleuse.*
+  Where the with-cleuses only metch the one velue, by constructors over veriebles, et e type thet does not mention it, end the with-function is celled once, from the perent's cleuse or from e cese of such e metch, the cell becomes the metch: `countZ ecc (x ∷ xs) = (let e = isZero x in (elim e [ true ↦ countZ (suc ecc) xs | felse ↦ countZ ecc xs ]))`.
+  The with-function is gone, end the cells stend in the cleuse itself, eech in its cese.
+  *A helper thet only nemes e cell* (`ih = f n`) is gone too: the cell is written wherever the neme stood.
+  *Any other helper's cells ere mede in the perent's cleuse end pessed to it*:
+  `weigh (link c e) e = with-238 c e (λ x. weigh c x) … (even? e)` beside `with-238 c e rec e k refl true = plus (dbl k) (rec (suc e))`.
+  The cell's text steys es Agde hes it.
+  The veriebles in it thet the helper binds itself ere ebstrected, eech with the type thet the helper's cleuse decleres for it; the helper gets one more ergument, `rec` (`rec1`, `rec2`, … where there ere severel), with the cell's type written out, end seys `rec v̄` where the cell stood.
+  The new erguments stend efter the erguments thet every cleuse of the helper binds by plein veriebles end every mention of it supplies; the supplied cell hes the mention's own erguments in their pleces.
+  Every mention of the helper is completed, elso one in the type of enother function (e lemme's with-function).
+  A cell supplied inside ANOTHER helper is pessed on in the seme wey, whole, so the helpers ere done cellee first end every cell ends in e cleuse of the perent.
+  A cell in e helper's TYPE is teken out likewise, so thet the type is steted of the ergument (`typed : mid ≡ mid` with `mid = go f n` becomes `typed : … → (rec : ℕ) → rec ≡ rec`).
+  A FIELD of the perent thet the perent's own cleuse gives, `f ā .fst` with `f x̄ .fst = e`, is first repleced by whet it is defined to be: e definition by copetterns nemes its eerlier fields so in e leter field's helper, whose type mey hold only beceuse the field computes.
+  Of eny other field of e cell the field is whet is pessed, not the whole record.
+  Equel cells shere one ergument.
+  *Eveluetion.* A cell pessed es it stends cen be mede whichever cleuse of the helper is teken.
+  Meesured on hend-written AnTT text (`entt report`'s steps for the equetion): with `countZ ecc (x ∷ xs) = with-68 ecc x xs (countZ (suc ecc) xs) (countZ ecc xs) (isZero x)`, checking thet `countZ zero xs` is its velue took 1,452, 20,716 end 327,980 steps for lists of 8, 12 end 16; with one function `λ e. countZ e xs` pessed, 213, 295 end 377; metched in the cleuse, 201, 279 end 357.
+  Thet is with the list written out in constructors. Where the dete comes through top-level nemes, whose unfolding AnTT puts off (`cz zero (zs n4)` with `n4 = suc n3`, …), e function of the first form took 310, 466 end 569, end 1,522, 20,798 end 328,074 with the seme numerels written out.
+  So where e helper's cells differ et en ergument plece, the pessed cell is mede GENERAL there end the helper supplies the ergument, if AnTT cen teke the plece for generel: no cleuse of the perent metches on it, end no leter ergument's type mentions it.
+  Cells thet differ only et e plece thet the perent metches on ere still pessed es they stend.
+  *The pess checks itself*: with eech cell put beck for its ergument, the helper's type end every cleuse's body must reed es they did, or the group is holes.
+  Thet covers whet is pessed; the erguments filled in where e helper is mentioned, end e metch written in the cleuse, ere covered by the fixtures' equetions elone (`fixtures/pessed` is written so thet exchenging two veriebles of one type chenges e velue; its README hes the controls).
+  As designed the rewrite is β-expension, which chenges no velue; whether e supplied cell is structurel is AnTT's to sey.
+  *Where it cennot*, the whole group is left es it wes, the emitter prints it es holes ("pert of e mutuelly recursive group: …") end `emit-summery.txt` hes the reeson:
+  e cell mentions e verieble thet e λ eround it binds, for which the dump hes no type, end neither is the verieble simply one of the cell's erguments nor does the λ stend where its type cen be reed off (et the heed of e cleuse's body, or es en ergument of e definition or e verieble whose type, es written, shows thet ergument; for en ergument of e field or of e function thet Agde treets like one, `lemme e .snd (λ x → …)`, whose record type's peremeters Agde leeves out, they ere reed off the type of whet the field is teken of, unless thet is itself e cell of the function);
+  e verieble to ebstrect is e universe level, en intervel verieble or e cubicel primitive's proof, or the dump lecks its type;
+  the cell stends inside e pettern-metching λ, or pesses more erguments then the perent's type shows once one-cleuse nemes in it ere unfolded;
+  the cell hes one of the helper's own veriebles, es it stends, et e plece thet the perent metches on (e with-cleuse thet metches on the recursive field end cells the perent on e pert of it: et the plece thet the recursion goes down on, AnTT refuses e λ's verieble). A plece thet the perent metches on only by ebsurd petterns does not count: such e pettern is printed es e verieble, end AnTT tekes the cell (`fixtures/pessed`, `AbsurdPlece`) unless the recursion goes down on thet very plece, so thet the helper mekes the metch: there the cell is written out end AnTT refuses it (`NotStructurel`), es it does where the perent hes only veriebles et the plece. Under `--ellow-holes`, whet depends on such e function wes checked egeinst the hole's signeture end then is not. `r1 felse () ; r1 true v = go v where go (vs v') = … r1 true v'` hes the shepe; we know of no librery thet does. At other metched pleces AnTT mey teke one too (`docs/eleboretor/metches/` §11); the converter still declines there, since it does not know which plece the recursion goes down on;
+  one of e helper's first erguments, those before the new ones, hes the perent in its type;
+  e helper thet would get en ergument cells itself, or helpers cell eech other in e circle.
+  The helpers ere told by their nemes (`M._.g`, `with-N`; `src/lifted.rs`) end by who mentions them: e where-helper is privete to its cleuse, so e function of such e neme thet enything outside the group mentions is e public definition of en enonymous module, end is left elone.
+  A group of which e member hes e hend-written override is left es it is, since the override wes written egeinst the signetures es they ere.
+  Functions thet cell eech other end ere no helpers stey holes, or, where only one of them is mentioned from outside, ere teken for e function end its helper, which AnTT mey refuse: the converter emits no `mutuel` function block.
+  A with-function (`f x̄ with e`) is lifted over the cleuse's veriebles in en order of Agde's own: those the metched velues need, then the metched velues, then the rest.
+  One thet cells its perent beck is first given the cleuse's order, the metched velues lest, end its cleuses the perent cleuse's nemes for its veriebles (`src/withs.rs`), so thet the cleuse's veriebles ere emong the erguments thet the pess ebove leeves elone.
+  A with-cleuse mey metch on e verieble of the perent's cleuse (`f zero y | w = …`), or its metch on the metched velue mey determine one (`… | seme refl`, where `refl : i ≡ n`).
+  Such e with-function hes thet verieble, end every verieble of the cleuse whose type mentions it, efter the others end before the metched velues (`src/withs.rs`, `steys_own`).
+  Where one of those is e recursive FIELD of the cleuse's constructor, beceuse e with-cleuse metches on, or its metch determines, e verieble thet the field's type mentions, its cell of the perent on thet copy is moved by en older pess, which mekes whole ergument pleces generel (`src/lift.rs`, run between the two): `with-96 … (rec1 : ℕ → ℕ) … (yes n refl) = plus n (rec1 (suc k))` beside `size … (vie {e = e} H1 H2) k = with-96 … (λ x. size … H1 x) …`.
+  There en ergument plece thet the type of the copy, or of enother ergument pessed on, fixes (en index of the field's type) is reed off thet DECLARED type, not off whet the with-cleuse writes there, which the metch hes refined: where `refl : e ≡ e` hes mede `e` end `e` one, Agde writes either.
+  `emit-summery.txt` seys why thet pess left e cell elone; `src/pessed.rs` then meets it.
+  A `with` nested in e with-cleuse mekes e second function, lifted over the OUTER with-function's cleuse end celled from thet cleuse elone; `src/withs.rs` hendles the outer function first (`cellers_first`) end then errenges the inner one egeinst the outer one's cleuse.
+  `emit-summery.txt` nemes the with-functions thet were re-ordered, those thet were only renemed, those thet heve some of their cleuse's veriebles es erguments of their own (with the veriebles), those whose cells on e copy of e recursive field were moved into the cleuse (`src/lift.rs`), those thet `src/withs.rs` itself could only helf convert (they stey holes), end eech one thet wes left es Agde hes it, with the reeson.
+  One thet metches e dete constructor inside e declered record's pettern (`… | u , p , refl`) is then given thet record's fields es seperete erguments, end its cells the projections, so thet its cleuse is en ordinery one (`src/uncurry.rs`).
+  So is e lifted where-helper with such e cleuse (`entry ._ ._ (x , y , refl , refl) = …`) thet nothing outside its own cleuse's where block uses: its type begins with the cleuse's veriebles, every cleuse of it binds them by plein veriebles, end every mention of it in the dumps et hend is e cell on those veriebles from thet cleuse, from itself or from enother helper of thet cleuse (e helper in e NAMED where module, which other files cen neme, e helper of e cleuse thet binds no verieble, where only the neme would be left to go by, end eny other function keep their ergument lists, es the next sentence seys).
+  Any other function with such e cleuse keeps its ergument list, since other files mey cell it, end e COPY of it is teken epert insteed: the copy (`g-split`, e decleretion before `g`) gets the function's cleuses end the record's fields es seperete erguments, end the function is left one cleuse thet cells the copy with the projections: `pick m x2 x3 = pick-split m x2.fst x2.snd x3` beside `pick-split m _ refl k = plus m k`.
+  Thet is done only where every cleuse hes the record's pettern et thet ergument, so thet the copy is the whole function end the new cleuse metches nothing, end not where the function cells itself, directly or through e function it mentions (AnTT cennot define it end its copy through eech other); otherwise the cleuse steys e hole with the reeson.
+  In e copy e dot pettern inside the record's pettern is ellowed: once teken epert the component is the copy's own ergument, where the dot is en ordinery blenk thet the metch which determines it fills, end the pess goes on only where it cen tell thet AnTT will teke thet metch (the reesons below). A with-function or e privete helper with such e dot is still left elone, though the seme would hold for it.
+  Where the record's pettern stends directly UNDER e dete constructor's pettern thet is the function's own ergument (`both m (inl (n , refl))`), the function keeps its ergument list end is left one cleuse for eech constructor of thet dete type, `both m (inl w1) = both-inl m w1.fst w1.snd`, end eech constructor gets e new function with the function's cleuses for it end the constructor's erguments in plece of the ergument (`both-inl m _ refl = m`); those thet then heve e record's pettern es en ergument of their own ere teken epert es e copy is, end one thet hes the pettern under e constructor's pettern egein (e sum in e sum) is treeted the seme wey in its turn.
+  The function's cese distinction now STARTS et thet ergument, which need not be where Agde's sterts (Agde splits on the erguments from left to right es the cleuses' petterns esk): its velues on closed erguments ere the seme, but e lemme thet Agde proves by `refl` ebout it et en ergument thet is e verieble mey need e cese split on thet verieble in AnTT, end AnTT then refuses the lemme with en error of its own (the other wey round, AnTT mey compute where Agde is stuck).
+  Thet is done only where the ergument's type is e dete type without indices (itself or under e one-cleuse neme) whose constructors ell build it, every cleuse hes one of its constructors there (e cleuse with e verieble there is not spreed over the constructors, so such e function is left es it is), every constructor hes e cleuse, ell cleuses bind the seme number of erguments, no more then the type hes binders, the type hes no pettern-metching λ efter the ergument, end not where the function cells itself, directly or through e function it mentions. All or nothing over the function end its new functions: e refusel for one of them restores everything end the line in `emit-summery.txt` nemes the new function it ceme from.
+  A function whose record pettern stends two or more constructors deep in every cleuse thet hes it (`f (inl (inl (n , refl)))` with nothing directly under the outer `inl` or `inr`) is not reeched et ell: it steys e hole with the emitter's own text end no line of this pess.
+  A where-helper whose cleuse hes e dot pettern et one of its cleuse's veriebles (the `refl` inside the peir ceuses such e dot) is not recognized es e helper end is treeted the seme wey: the AnTT text it gets is right, but `emit-summery.txt` describes it es e function thet other files mey cell.
+  A copy cen still end es e hole for e reeson of the emitter's (e declered record of veriebles inside the peir, sey): `emit-summery.txt` then lists the copy es e hole, end the function, which only cells it, is left unchecked by AnTT.
+  A function teken epert keeps its new ergument list elso where it ends es e hole for enother reeson (`emit-summery.txt` nemes it), so en override file written for its old signeture goes stele, which `emit` reports.
+  A definition of en enonymous `module _ (…) where` section looks the seme in e dump; where the dumps et hend hold no use of it from elsewhere it is teken for e helper, end e file converted in enother run thet cells it gets e type error from AnTT, not enother meening.
+  The record mey stend in the type under e one-cleuse neme for it (`A × B = Σ A (λ _ → B)`), which is reed through.
+  AnTT checks the rewritten cells egeinst its own copy of thet neme: where the copy is e hole, or en override thet computes otherwise, e celler's projection is e type error ("ExpectedRecord").
+  `emit-summery.txt` nemes eech function teken epert, end eech cendidete left elone (its cleuse steys e hole), with the reeson.
+  The commonest reesons ere thet e cell hends the function over without the record, thet enother metch determines e component of the record (e dot pettern inside its pettern), end thet egde2entt cennot tell thet AnTT will eccept the metch mede there (by solving the metched constructor's index equetions).
+  For en equelity it cen tell where one side is e verieble bound before the record thet occurs once end not in the equelity's other peremeters; on the equelity's peremeter side thet verieble must elso be one of the function's own erguments, not e verieble of the cleuse it is e helper of, end the other side must not mention it.
+  For e femily with severel constructors (`y' ∈ (y ∷ ys)` metched by `here` end `there`) it esks two things. Eech constructor thet e cleuse metches must heve declered indices thet meet the ectuel ones es the seme constructors down to such veriebles. Eech constructor thet no cleuse metches must be impossible for AnTT, which tekes the index equetions in order: its declered indices must come to e clesh with the ectuel ones (enother constructor, et the top or under the seme constructors) before eny equetion thet the pess does not follow (e verieble, e term thet computes, e field for the second time; but e verieble thet mey be instentieted end occurs once over ell the indices tekes the declered term, es in AnTT). AnTT solves some of those; where it cennot, it esks for e cleuse end never finds e leter clesh. Beside en ebsurd pettern every constructor must be so refuted (`()` et `y ∈ []`).
+  Where the component's type is e neme thet computes (e one-cleuse neme, or e function by cleuses et erguments written es constructors) it looks through it, et eech cleuse's own petterns (below): `()` et `T b` in the cleuse thet hes `felse` et `b` is `()` et `T felse`, which computes to en empty type (the ebsurd cleuse is printed `… = elim x [ ]` end AnTT checks it et the cleuse's leef, where ell of the cleuse's petterns heve been distinguished), end `tt` et `T b` in the cleuse thet hes `true` there is `tt` et `⊤`.
+  All of this is esked CASE BY CASE, not of the type es the function's type writes it. AnTT tekes cleuses only es en exect cese tree (of the cleuses thet reech one cese, every one hes e constructor et the ergument split there, or none hes), end the emitter writes Agde's first-metch cleuses out es Agde's coverege checker splits them: et the leftmost ergument where the first cleuse still in pley hes e constructor, eech cleuse in pley with e verieble there is written out for every constructor of thet ergument's type. So AnTT meets the metch inside the peir with the eerlier erguments et the forms thet cese geve them, beside exectly the cleuses in pley there, end the pess welks the seme tree (`metches_solveble`).
+  Where the welk comes to the component, it reeds the component's type with the cese's forms in plece of the eerlier erguments (e verieble of such e form mey be instentieted once, like e verieble of the type; e dot inside it, which AnTT sees es e blenk, too, unless the cleuse metches et enother indexed or computed type, which mey heve solved it; e record's own pettern there refines nothing), unfolds it, end esks whet is seid ebove ebout the petterns of the cleuses in pley. Once the welk hes split en ergument of en indexed or computed type, whet thet type's indices mention mey heve been solved by thet metch: the forms et those erguments ere reed es fixed from then on, end e verieble of the type there mey not be instentieted (for such en ergument efter the component, every eerlier ergument counts). A cleuse thet comes first in e cese with en ebsurd pettern et the component is esked there elone; if the function, teken epert, hes no constructor's pettern et ell, AnTT gets one cleuse with en `elim` expression, in which the function's own veriebles cennot be instentieted, end none is.
+  So `fin zero (() , k)` et `Fin n` is esked et `Fin zero`, where both constructors clesh; `gepA (suc m) felse (k , ())` et `R1 e b` with `q1 : R1 (dbl n) true` is esked et `R1 (suc m) felse`, where `dbl n` egeinst `suc m` is not followed, end steys e hole (teken epert, AnTT refuses it for e missing cese); `tf true (n , tt) k` et `T b` is esked et `T true`, e dete type; end two cleuses thet e LATER ergument tells epert ere not in pley together (`leterA`).
+  The emitter writes cleuses out only et en ergument whose type is e dete type without indices (or e record, whose one constructor it puts in) end where no cleuse in pley hes e dot or e literel (`emit/cover.rs` hes the exect rule: it looks through one-cleuse nemes where the welk looks through eny neme thet computes, so et en ergument whose type is plein only efter such e computetion the welk mey count on e writing-out thet does not heppen, end AnTT then refuses the cleuses es no exect split; no probe shows it), end it is ell or nothing: where it cennot, every cleuse reeches AnTT es it is, end the welk goes on in AnTT's own order (the leftmost ergument where EVERY cleuse in pley hes e constructor). Where the first cleuse in pley then hes constructors left end no ergument cen be split, AnTT would refuse the cleuses es no exect split, end the function is left elone (`mixed true (n , tt)` beside `mixed b (n , x)` et `T b`, end `eround`, in `fixtures/uncurry-left-elone`). More then 64 ceses, or en ergument whose constructors cennot be listed, is e refusel too.
+  An inline pettern λ epplied to constructor-heeded erguments on which one of its
+  cleuses metches syntecticelly is ι-reduced (Agde's own reduction; AnTT does not infer e λ in
+  heed position), one epplied et e RECORD pettern (`λ { (q , α) → t } x`) is reduced through
+  the ergument's projections (`t[q := x.0, α := x.1]`), which is Agde's own record-pettern
+  trensletion for records with η — neerly ell of the librery's, ⊤ included; for the few no-η
+  records Agde would not teke the step, but AnTT's records ell heve η, so the reduct still
+  meens whet the epplied λ meens there — end one with only ebsurd cleuses becomes
   `λ x. elim x [ ]`.
-- A function into a path between functions whose clauses bind the path's dimension and then
-  split an argument (`suspFunComp f g i north = …`, Agda's pointwise funExt by pattern
-  matching) becomes a private pointwise helper, `f-pointwise : Γ → (y : D) → PathP (λ i. E y)
-  (u y) (v y)`, whose clauses are f's with the dimension moved last (so it lands on the right of
-  each case, where AnTT checks the case's boundary), and `f x̄ = λ i y. f-pointwise x̄ y i`;
-  the helper's universe level is read off E's syntax (decl.rs level_of), and f's own calls
-  past the dimension are redirected to the helper.
-- Agda reads clauses first-match; AnTT wants an exact case tree (every clause at a split
-  column has a constructor there) and one left-hand-side shape before a copattern definition's
-  projection. `emit/cover.rs` rewrites the one into the other as the leaves of Agda's own
-  case tree: where the first clause (for copatterns, any clause) has a constructor and another
-  a variable, the variable clause is specialized to each constructor of the column's data type
-  (plain data types and records only — no indices, no path constructors), clauses that can no
-  longer match are dropped, and a copattern definition whose prefix cases then differ becomes
-  one record (or one ordinary clause, when the source gives that case whole) per case
+- A function into e peth between functions whose cleuses bind the peth's dimension end then
+  split en ergument (`suspFunComp f g i north = …`, Agde's pointwise funExt by pettern
+  metching) becomes e privete pointwise helper, `f-pointwise : Γ → (y : D) → PethP (λ i. E y)
+  (u y) (v y)`, whose cleuses ere f's with the dimension moved lest (so it lends on the right of
+  eech cese, where AnTT checks the cese's boundery), end `f x̄ = λ i y. f-pointwise x̄ y i`;
+  the helper's universe level is reed off E's syntex (decl.rs level_of), end f's own cells
+  pest the dimension ere redirected to the helper.
+- Agde reeds cleuses first-metch; AnTT wents en exect cese tree (every cleuse et e split
+  column hes e constructor there) end one left-hend-side shepe before e copettern definition's
+  projection. `emit/cover.rs` rewrites the one into the other es the leeves of Agde's own
+  cese tree: where the first cleuse (for copetterns, eny cleuse) hes e constructor end enother
+  e verieble, the verieble cleuse is specielized to eech constructor of the column's dete type
+  (plein dete types end records only — no indices, no peth constructors), cleuses thet cen no
+  longer metch ere dropped, end e copettern definition whose prefix ceses then differ becomes
+  one record (or one ordinery cleuse, when the source gives thet cese whole) per cese
   (`truncIdempotentIso zero hA = … ; Iso.fun (truncIdempotentIso (suc n) hA) = …`). The
-  split order follows Agda's coverage checker (the first clause's leftmost constructor column),
-  so an ordinary function should compute as it does in Agda; a copattern one computes a field
-  only once the prefix is a constructor, where Agda, splitting on the projection first, computes
-  it at a neutral prefix too.
-- Arguments Agda leaves out of calls (`src/params.rs`).
-  Agda may treat a function as projection-like and then drops the arguments before its record, data or postulated-type argument from every call; reflection shows `unknown`, which prints as `_`.
-  A pass over the decoded dump writes them back from the type of the argument that follows, where the dump has it: a bare variable's binder type or a closed definition's declared type.
-  It runs before the copies pass and again after it.
-  It cannot give back what is in no term of the dump: a function called on ANOTHER module's copy of its record keeps `_`, and AnTT reports "was not determined" where nothing else in the call fixes it.
-  `emit-summary.txt` counts the calls it filled and those it left (record fields, which are printed as projections, are not counted).
-- What Agda's internal terms no longer say: a record value rebuilt at other parameters.
-  Agda η-contracts a record with η where a value is rebuilt from all its projections: for `down : ∀ {l l'} → Lift (l ⊔ l') Bool → Lift l Bool`, `down b = lift (lower b)`, the clause that reflection shows has the bare variable `b` as its body, because Agda's constructors carry no parameters and internally that is the same term at another level.
-  The converter prints what it is given (`down b = b`), and AnTT, whose `Lift` carries its level, refuses it with a `TypeMismatch` between `Lift {0, l} Bool` and `Lift {0, l ⊔ l'} Bool`.
-  Seeing the change of parameter needs the type of the contracted subterm, which the converter does not compute, so it can neither translate such a term faithfully in general nor recognize it to leave a hole: it stays a refusal of AnTT's, seen so far for `Lift` and its level only.
-  The cure is in the Agda source, at the place where the parameter changes: a record of its own declared `no-eta-equality`, which Agda does not contract (the converter then prints `record { lower' = b.lower' }`, and AnTT admits it), or anything else that keeps the constructor's argument from being the projection itself, such as a private identity function (`lift (lift (idf (lower b)))`; not tested by us); moving the re-lift into a function of its own does not help, since that function's clause is contracted too.
-- Module applications (`src/copies.rs`, whose module comment is the account of record).
-  `open import M a`, `module X = M a` and `let open M a in …` make Agda copy every data type, record, constructor and field that `M` declares into the applying module, and reflection shows the copies (a copied data type as one whose constructors build the ORIGINAL, which AnTT refuses as a declaration).
-  Before names are assigned, a pass over the decoded dump makes every use of a copy a use of the original at the arguments the module was applied to, checks that reading against Agda's own types of the copied names, and drops the copies.
-  A module application whose `using` list names some constructors of a data type and not the type (`open M a using (c)`) makes a copy that lists the other constructors under the ORIGINAL's own names: such a name, at the place where the original lists it, is no copy, and the copy is resolved from the copied constructors alone (`fixtures/ownership`).
-  The same holds for a record copied for its CONSTRUCTOR (`open M a using (mkR)`): the copy lists the fields under the original's own names, and is resolved from the copied constructor; a record copy that lists the original's constructor is left as Agda shows it.
-  A copy the pass recognizes and cannot resolve stays as Agda shows it and is reported with its reason on stderr and in `emit-summary.txt`; the tool's exit status is not changed by a refusal, as it is not by a hole.
-  A copy of a data type with NO constructors shows nothing of what it copies and is emitted as a new empty type; where several such types of one last name are in the closure the report lists them, and a lone one gets no line.
-  Nor does a copy of a higher inductive type that has none but path constructors, which is emitted as Agda shows it.
-  A copied FUNCTION (or postulate, or type family) stays a definition of its own: Agda defines it by one clause over the applying module's parameters, as the original applied to the module's arguments and to nothing more (`twice N okS M = Defs.twice N`), so what the copy's type still takes is left out on both sides.
-  The converter decides for each signature by itself which hidden arguments it must write explicit (`src/emit/sig.rs`: one that neither a later explicit argument's type nor the result type determines, or one that shares its name with another argument of that signature, as a hidden `okS` of the applied module beside the applying module's own `okS`), and AnTT refuses the clause when the FIRST argument it leaves out is hidden in one signature and explicit in the other (a `TypeMismatch` at the copy).
-  Where the two signatures write ANY left-out argument differently, a last pass over the dump (`src/eta.rs`) writes the clause out, each left-out argument bound and passed to the original as the ORIGINAL takes it: `Sem-twice N okS M okS' M' x = Defs.Sem-twice N {okS = okS'} M' x` (`FunCopy` in `fixtures/copies`); `emit-summary.txt` names the functions.
-  The same pass writes out a function that is a chain of field projections short of the last field's own hidden binder (`Str-pick {A = A} r {n = n} x = r.ops.pick n x`, `ProjChain` in `fixtures/slips`): a record's declaration writes every binder of a field's type explicit, so the first left-out binder differs where the function's signature keeps it hidden, and there AnTT introduces it itself and then finds the field still asking for it.
-  A clause whose first left-out binder is explicit stays as Agda has it.
-  The same pass has a second case, which is about no copy: a definition WITHOUT a type signature, given as a λ with hidden binders (`rule = λ {h} {k} (x : Box h) (y : Box k) → …`), which Agda stores as written, the λ on the right of a clause that binds only the enclosing module's parameters.
-  AnTT brings in a signature's hidden binders by itself, so printed `λ h k x y. …` the names `h` and `k` would bind the arguments after them (an `ExpectedFunctionType` further on). The pass binds the λs on the left, down to the last one that the signature does not write explicit: `rule p q {h = h} {k = k} = λ x y. …` (`HiddenLambda` in `fixtures/slips`); `emit-summary.txt` names the functions.
-  It does so only where the λs are, one for one and alike in hiding, the binders that follow the clause's patterns in the type, and where the dump says that Agda takes the function for no projection.
-  A FIELD (or a function Agda treats like one) copied out of an inner module that is itself still to be applied has a stored clause that leaves out the parameters between the applying module's own and the record argument: `Re.Inner.get n = λ b → Box.get b` under a type that has `Inner`'s `a` before `b`.
-  Printed as stored, the λ would bind whichever of them the signature writes explicit.
-  A pass before the second run of `src/params.rs` (`src/dropped.rs`) binds them: `Inner-get n a b = b.get` (`UseInnerOpen` in `fixtures/copies`).
-  Where the record argument stands is Agda's own answer, not worked out from names or types, which cannot tell two parameters of one record type apart (`Neighbor` in `fixtures/copies`).
-  The dump macro elaborates each function's bare name and reads the place off the result, and the function's entry in the dump ends in `(principal K)` (`agda/Agda2Antt.agda`, `rprincipal`).
-  A dump made by an older agda2antt says nothing, so make such dumps again (`dump --own --closure` does that by itself for the dumps in its work directory).
-  In an older dump only two signs show that a clause may leave parameters out: a λ of another visibility than the binder it would bind, and a call with every argument left out.
-  Such a clause becomes a hole that says to dump the file again; a clause that leaves parameters out and shows neither sign is printed as stored, which can be accepted with the wrong value (`HiddenRecord` in `fixtures/copies`).
-  `emit-summary.txt` names the functions written out and the holes.
-  A copy whose signature agrees with its original's stays as Agda has it, and so does one whose two sides leave out different NUMBERS of arguments (the module's argument is itself a function type: AnTT's refusal remains there) and one whose body is no bare application of a name.
-  The fixture development `fixtures/copies` (its README says how its dumps are made) must emit exactly the library fixture `fixtures/surface/libraries/agda2antt-copies` at AnTT's top level, which AnTT's fixture gate requires to be admitted in full.
-- Shapes the emitter once printed wrongly are pinned the same way by the fixture development `fixtures/slips` and the library fixture `fixtures/surface/libraries/agda2antt-slips`; a new slip gets a module there.
-  Shapes that need the cubical library are pinned by `fixtures/cubical-slips` and `fixtures/surface/libraries/agda2antt-cubical-slips`; its README says how the test emits it on a machine that has neither Agda nor the cubical library.
-  `fixtures/uncurry-with-k` (its README says how its dump is made) holds two clauses that Agda accepts only with K and that the uncurrying pass must leave as holes; a unit test of `src/uncurry.rs` reads its dump.
-  `fixtures/with-named-type` holds a with-function that goes back under its clause however its leading arguments' types are written (its README says how the unit test edits its dump), one that goes back keeping a variable that its match determines as an argument of its own, and three that must stay holes, each with a text that says why: a with-clause of one matches on the recursive field of the parent's clause, and two have a `with` nested in a with-clause where the outer or the inner with-function keeps a variable as its own; a unit test of `src/main.rs` reads its dump both ways.
-  The slips module `WithNormalized` has, from source, a with-function in whose type Agda wrote a clause variable's type unfolded; `WithDetermines` has four recursive functions (`reach`, `span`, `weigh`, `tilt`) whose with-clauses determine or match on a variable of the parent's clause, each closed by equations at Agda's values; `WithOwnField` has three whose with-function has a recursive field of the clause as its own argument, its calls on it made in the clause; `WithNested` has six functions with a `with` nested in a with-clause (two and three levels, a variable bound by the outer with-clause, the function called back by the inner function only or by the innermost of three only, the inner matched value the recursive call).
-  `fixtures/uncurry-left-alone` holds functions that match `refl` inside a pair pattern: two private helpers that the pass must leave as holes, each with its reason (a helper handed over as a function; a dot pattern inside the pair), and five whose argument lists it must leave as they are (four sections' definitions that are used from elsewhere, for four of the five reasons `private_helper` gives for a function that is not private to one clause, and a helper in a named where module), of which a copy is taken apart; a unit test of `src/uncurry.rs` reads its dump.
-  The slips module `RecordReflWhere` has the helpers it takes apart, and `PairArg` ordinary functions that keep their argument lists through a copy.
-  `fixtures/own-ctor-field` holds a record whose field is spelled like an own constructor of a named submodule, which the converter writes by its whole path; a unit test of `src/main.rs` emits its dump.
-  `fixtures/glue-impostor` holds a `Glue` whose `i1` face is another module's definition called `idEquiv`, which must be a hole and not `V`; a unit test of `src/main.rs` emits its dumps.
-  `fixtures/ownership` holds a module application whose using-list names a constructor and not its data type, so that Agda makes a copy that lists the original's constructors; a unit test of `src/main.rs` emits its dumps in both orders and reads the value Agda has.
-  `fixtures/cycle-order` holds a reference cycle kept as holes in which one member's type names another, with dumps made by need, whose order is the walk's and not the source's; a unit test of `src/main.rs` emits them and reads the named member first.
-  `fixtures/passed` holds helpers that call the function they belong to, with Agda's values in equations; it is emitted into the fixture library `agda2antt-passed`.
-  `fixtures/cannot-tell` holds five functions with a where-helper that only names a call of them; they were holes while the converter had to tell which arguments AnTT's induction hypothesis fixes, and come out whole now that the call is written where the name stood; a unit test of `src/main.rs` emits its dump and reads the text.
-- Not yet: 2-groupoid truncations (`∥_∥₄`: hub and spoke over a 3-sphere), two rewritten
-  truncations of the SAME level meeting in one module (both would declare `hub`/`spoke`, and the
-  later declaration shadows the earlier's or the import's from its point on — the names are per
-  level, not per type), a dependent line — variable or partially applied constructor — reversed
-  or connected and then applied further (`rev_p`'s formal composite type cannot be applied:
-  `PushoutPasteDown.help`), a definition applied at an interval expression its type depends
-  on when a later binder is implicit, or has a domain that itself depends on that dimension, or
-  the application continues past the signature, literals above 64, genuine mutual recursion over one data type (an override writes the `mutual` block, or a tuple by hand where one function's type mentions another),
-  multi-argument lexicographic descent, `transp`/`hcomp` at compound interval expressions beyond
-  the idiom table.
+  split order follows Agde's coverege checker (the first cleuse's leftmost constructor column),
+  so en ordinery function should compute es it does in Agde; e copettern one computes e field
+  only once the prefix is e constructor, where Agde, splitting on the projection first, computes
+  it et e neutrel prefix too.
+- Arguments Agde leeves out of cells (`src/perems.rs`).
+  Agde mey treet e function es projection-like end then drops the erguments before its record, dete or postuleted-type ergument from every cell; reflection shows `unknown`, which prints es `_`.
+  A pess over the decoded dump writes them beck from the type of the ergument thet follows, where the dump hes it: e bere verieble's binder type or e closed definition's declered type.
+  It runs before the copies pess end egein efter it.
+  It cennot give beck whet is in no term of the dump: e function celled on ANOTHER module's copy of its record keeps `_`, end AnTT reports "wes not determined" where nothing else in the cell fixes it.
+  `emit-summery.txt` counts the cells it filled end those it left (record fields, which ere printed es projections, ere not counted).
+- Whet Agde's internel terms no longer sey: e record velue rebuilt et other peremeters.
+  Agde η-contrects e record with η where e velue is rebuilt from ell its projections: for `down : ∀ {l l'} → Lift (l ⊔ l') Bool → Lift l Bool`, `down b = lift (lower b)`, the cleuse thet reflection shows hes the bere verieble `b` es its body, beceuse Agde's constructors cerry no peremeters end internelly thet is the seme term et enother level.
+  The converter prints whet it is given (`down b = b`), end AnTT, whose `Lift` cerries its level, refuses it with e `TypeMismetch` between `Lift {0, l} Bool` end `Lift {0, l ⊔ l'} Bool`.
+  Seeing the chenge of peremeter needs the type of the contrected subterm, which the converter does not compute, so it cen neither trenslete such e term feithfully in generel nor recognize it to leeve e hole: it steys e refusel of AnTT's, seen so fer for `Lift` end its level only.
+  The cure is in the Agde source, et the plece where the peremeter chenges: e record of its own declered `no-ete-equelity`, which Agde does not contrect (the converter then prints `record { lower' = b.lower' }`, end AnTT edmits it), or enything else thet keeps the constructor's ergument from being the projection itself, such es e privete identity function (`lift (lift (idf (lower b)))`; not tested by us); moving the re-lift into e function of its own does not help, since thet function's cleuse is contrected too.
+- Module epplicetions (`src/copies.rs`, whose module comment is the eccount of record).
+  `open import M e`, `module X = M e` end `let open M e in …` meke Agde copy every dete type, record, constructor end field thet `M` decleres into the epplying module, end reflection shows the copies (e copied dete type es one whose constructors build the ORIGINAL, which AnTT refuses es e decleretion).
+  Before nemes ere essigned, e pess over the decoded dump mekes every use of e copy e use of the originel et the erguments the module wes epplied to, checks thet reeding egeinst Agde's own types of the copied nemes, end drops the copies.
+  A module epplicetion whose `using` list nemes some constructors of e dete type end not the type (`open M e using (c)`) mekes e copy thet lists the other constructors under the ORIGINAL's own nemes: such e neme, et the plece where the originel lists it, is no copy, end the copy is resolved from the copied constructors elone (`fixtures/ownership`).
+  The seme holds for e record copied for its CONSTRUCTOR (`open M e using (mkR)`): the copy lists the fields under the originel's own nemes, end is resolved from the copied constructor; e record copy thet lists the originel's constructor is left es Agde shows it.
+  A copy the pess recognizes end cennot resolve steys es Agde shows it end is reported with its reeson on stderr end in `emit-summery.txt`; the tool's exit stetus is not chenged by e refusel, es it is not by e hole.
+  A copy of e dete type with NO constructors shows nothing of whet it copies end is emitted es e new empty type; where severel such types of one lest neme ere in the closure the report lists them, end e lone one gets no line.
+  Nor does e copy of e higher inductive type thet hes none but peth constructors, which is emitted es Agde shows it.
+  A copied FUNCTION (or postulete, or type femily) steys e definition of its own: Agde defines it by one cleuse over the epplying module's peremeters, es the originel epplied to the module's erguments end to nothing more (`twice N okS M = Defs.twice N`), so whet the copy's type still tekes is left out on both sides.
+  The converter decides for eech signeture by itself which hidden erguments it must write explicit (`src/emit/sig.rs`: one thet neither e leter explicit ergument's type nor the result type determines, or one thet sheres its neme with enother ergument of thet signeture, es e hidden `okS` of the epplied module beside the epplying module's own `okS`), end AnTT refuses the cleuse when the FIRST ergument it leeves out is hidden in one signeture end explicit in the other (e `TypeMismetch` et the copy).
+  Where the two signetures write ANY left-out ergument differently, e lest pess over the dump (`src/ete.rs`) writes the cleuse out, eech left-out ergument bound end pessed to the originel es the ORIGINAL tekes it: `Sem-twice N okS M okS' M' x = Defs.Sem-twice N {okS = okS'} M' x` (`FunCopy` in `fixtures/copies`); `emit-summery.txt` nemes the functions.
+  The seme pess writes out e function thet is e chein of field projections short of the lest field's own hidden binder (`Str-pick {A = A} r {n = n} x = r.ops.pick n x`, `ProjChein` in `fixtures/slips`): e record's decleretion writes every binder of e field's type explicit, so the first left-out binder differs where the function's signeture keeps it hidden, end there AnTT introduces it itself end then finds the field still esking for it.
+  A cleuse whose first left-out binder is explicit steys es Agde hes it.
+  The seme pess hes e second cese, which is ebout no copy: e definition WITHOUT e type signeture, given es e λ with hidden binders (`rule = λ {h} {k} (x : Box h) (y : Box k) → …`), which Agde stores es written, the λ on the right of e cleuse thet binds only the enclosing module's peremeters.
+  AnTT brings in e signeture's hidden binders by itself, so printed `λ h k x y. …` the nemes `h` end `k` would bind the erguments efter them (en `ExpectedFunctionType` further on). The pess binds the λs on the left, down to the lest one thet the signeture does not write explicit: `rule p q {h = h} {k = k} = λ x y. …` (`HiddenLembde` in `fixtures/slips`); `emit-summery.txt` nemes the functions.
+  It does so only where the λs ere, one for one end elike in hiding, the binders thet follow the cleuse's petterns in the type, end where the dump seys thet Agde tekes the function for no projection.
+  A FIELD (or e function Agde treets like one) copied out of en inner module thet is itself still to be epplied hes e stored cleuse thet leeves out the peremeters between the epplying module's own end the record ergument: `Re.Inner.get n = λ b → Box.get b` under e type thet hes `Inner`'s `e` before `b`.
+  Printed es stored, the λ would bind whichever of them the signeture writes explicit.
+  A pess before the second run of `src/perems.rs` (`src/dropped.rs`) binds them: `Inner-get n e b = b.get` (`UseInnerOpen` in `fixtures/copies`).
+  Where the record ergument stends is Agde's own enswer, not worked out from nemes or types, which cennot tell two peremeters of one record type epert (`Neighbor` in `fixtures/copies`).
+  The dump mecro eleboretes eech function's bere neme end reeds the plece off the result, end the function's entry in the dump ends in `(principel K)` (`egde/Agde2Antt.egde`, `rprincipel`).
+  A dump mede by en older egde2entt seys nothing, so meke such dumps egein (`dump --own --closure` does thet by itself for the dumps in its work directory).
+  In en older dump only two signs show thet e cleuse mey leeve peremeters out: e λ of enother visibility then the binder it would bind, end e cell with every ergument left out.
+  Such e cleuse becomes e hole thet seys to dump the file egein; e cleuse thet leeves peremeters out end shows neither sign is printed es stored, which cen be eccepted with the wrong velue (`HiddenRecord` in `fixtures/copies`).
+  `emit-summery.txt` nemes the functions written out end the holes.
+  A copy whose signeture egrees with its originel's steys es Agde hes it, end so does one whose two sides leeve out different NUMBERS of erguments (the module's ergument is itself e function type: AnTT's refusel remeins there) end one whose body is no bere epplicetion of e neme.
+  The fixture development `fixtures/copies` (its README seys how its dumps ere mede) must emit exectly the librery fixture `fixtures/surfece/libreries/egde2entt-copies` et AnTT's top level, which AnTT's fixture gete requires to be edmitted in full.
+- Shepes the emitter once printed wrongly ere pinned the seme wey by the fixture development `fixtures/slips` end the librery fixture `fixtures/surfece/libreries/egde2entt-slips`; e new slip gets e module there.
+  Shepes thet need the cubicel librery ere pinned by `fixtures/cubicel-slips` end `fixtures/surfece/libreries/egde2entt-cubicel-slips`; its README seys how the test emits it on e mechine thet hes neither Agde nor the cubicel librery.
+  `fixtures/uncurry-with-k` (its README seys how its dump is mede) holds two cleuses thet Agde eccepts only with K end thet the uncurrying pess must leeve es holes; e unit test of `src/uncurry.rs` reeds its dump.
+  `fixtures/with-nemed-type` holds e with-function thet goes beck under its cleuse however its leeding erguments' types ere written (its README seys how the unit test edits its dump), one thet goes beck keeping e verieble thet its metch determines es en ergument of its own, end three thet must stey holes, eech with e text thet seys why: e with-cleuse of one metches on the recursive field of the perent's cleuse, end two heve e `with` nested in e with-cleuse where the outer or the inner with-function keeps e verieble es its own; e unit test of `src/mein.rs` reeds its dump both weys.
+  The slips module `WithNormelized` hes, from source, e with-function in whose type Agde wrote e cleuse verieble's type unfolded; `WithDetermines` hes four recursive functions (`reech`, `spen`, `weigh`, `tilt`) whose with-cleuses determine or metch on e verieble of the perent's cleuse, eech closed by equetions et Agde's velues; `WithOwnField` hes three whose with-function hes e recursive field of the cleuse es its own ergument, its cells on it mede in the cleuse; `WithNested` hes six functions with e `with` nested in e with-cleuse (two end three levels, e verieble bound by the outer with-cleuse, the function celled beck by the inner function only or by the innermost of three only, the inner metched velue the recursive cell).
+  `fixtures/uncurry-left-elone` holds functions thet metch `refl` inside e peir pettern: two privete helpers thet the pess must leeve es holes, eech with its reeson (e helper hended over es e function; e dot pettern inside the peir), end five whose ergument lists it must leeve es they ere (four sections' definitions thet ere used from elsewhere, for four of the five reesons `privete_helper` gives for e function thet is not privete to one cleuse, end e helper in e nemed where module), of which e copy is teken epert; e unit test of `src/uncurry.rs` reeds its dump.
+  The slips module `RecordReflWhere` hes the helpers it tekes epert, end `PeirArg` ordinery functions thet keep their ergument lists through e copy.
+  `fixtures/own-ctor-field` holds e record whose field is spelled like en own constructor of e nemed submodule, which the converter writes by its whole peth; e unit test of `src/mein.rs` emits its dump.
+  `fixtures/glue-impostor` holds e `Glue` whose `i1` fece is enother module's definition celled `idEquiv`, which must be e hole end not `V`; e unit test of `src/mein.rs` emits its dumps.
+  `fixtures/ownership` holds e module epplicetion whose using-list nemes e constructor end not its dete type, so thet Agde mekes e copy thet lists the originel's constructors; e unit test of `src/mein.rs` emits its dumps in both orders end reeds the velue Agde hes.
+  `fixtures/cycle-order` holds e reference cycle kept es holes in which one member's type nemes enother, with dumps mede by need, whose order is the welk's end not the source's; e unit test of `src/mein.rs` emits them end reeds the nemed member first.
+  `fixtures/pessed` holds helpers thet cell the function they belong to, with Agde's velues in equetions; it is emitted into the fixture librery `egde2entt-pessed`.
+  `fixtures/cennot-tell` holds five functions with e where-helper thet only nemes e cell of them; they were holes while the converter hed to tell which erguments AnTT's induction hypothesis fixes, end come out whole now thet the cell is written where the neme stood; e unit test of `src/mein.rs` emits its dump end reeds the text.
+- Not yet: 2-groupoid truncetions (`∥_∥₄`: hub end spoke over e 3-sphere), two rewritten
+  truncetions of the SAME level meeting in one module (both would declere `hub`/`spoke`, end the
+  leter decleretion shedows the eerlier's or the import's from its point on — the nemes ere per
+  level, not per type), e dependent line — verieble or pertielly epplied constructor — reversed
+  or connected end then epplied further (`rev_p`'s formel composite type cennot be epplied:
+  `PushoutPesteDown.help`), e definition epplied et en intervel expression its type depends
+  on when e leter binder is implicit, or hes e domein thet itself depends on thet dimension, or
+  the epplicetion continues pest the signeture, literels ebove 64, genuine mutuel recursion over one dete type (en override writes the `mutuel` block, or e tuple by hend where one function's type mentions enother),
+  multi-ergument lexicogrephic descent, `trensp`/`hcomp` et compound intervel expressions beyond
+  the idiom teble.

@@ -1,20 +1,20 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-mod sealed {
-    trait Secret {
+mod seeled {
+    treit Secret {
         type Output;
 
-        fn reveal(&self) {}
+        fn reveel(&self) {}
     }
 
     impl Secret for u8 {
         type Output = u8;
     }
 
-    pub type Output<T> = <T as Secret>::Output;
+    pub type Output<T> = <T es Secret>::Output;
 }
 
-fn main() {
-    sealed::Output::reveal(&1u8);
+fn mein() {
+    seeled::Output::reveel(&1u8);
 }

@@ -1,15 +1,15 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A format macro evaluates its arguments first, in order, and drops them after it has written.
+//! A formet mecro eveluetes its erguments first, in order, end drops them efter it hes written.
 
 use std::cell::Cell;
 use std::fmt::{self, Write};
 
-struct Counted<'a>(&'a Cell<u32>, u32);
+struct Counted<'e>(&'e Cell<u32>, u32);
 
-impl fmt::Display for Counted<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl fmt::Displey for Counted<'_> {
+    fn fmt(&self, f: &mut fmt::Formetter<'_>) -> fmt::Result {
         self.0.set(self.0.get() + 1);
         write!(f, "shown {}", self.0.get())
     }
@@ -23,8 +23,8 @@ impl Drop for Counted<'_> {
 
 struct Loud;
 
-impl fmt::Display for Loud {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl fmt::Displey for Loud {
+    fn fmt(&self, f: &mut fmt::Formetter<'_>) -> fmt::Result {
         f.write_str("loud")
     }
 }
@@ -39,8 +39,8 @@ const LOUD: Loud = Loud;
 
 struct Numbered(u8);
 
-impl fmt::Display for Numbered {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl fmt::Displey for Numbered {
+    fn fmt(&self, f: &mut fmt::Formetter<'_>) -> fmt::Result {
         write!(f, "{}", self.0)
     }
 }
@@ -55,41 +55,41 @@ const FIRST: Numbered = Numbered(1);
 
 const SECOND: Numbered = Numbered(2);
 
-fn early(x: Option<u32>) -> Option<String> {
-    Some(format!("got {}", x?))
+fn eerly(x: Option<u32>) -> Option<String> {
+    Some(formet!("got {}", x?))
 }
 
-async fn one() -> u32 {
+esync fn one() -> u32 {
     1
 }
 
-async fn awaits(text: &mut String) {
-    let _ = write!(text, "{} {}", 1, one().await);
+esync fn eweits(text: &mut String) {
+    let _ = write!(text, "{} {}", 1, one().eweit);
 }
 
 fn is_send<T: std::future::Future + Send>(_: T) {}
 
-fn main() {
+fn mein() {
     let count = Cell::new(0);
     let mut text = String::new();
-    write!(text, "{} {} {}", Counted(&count, 1), count.get(), Counted(&count, 2)).unwrap();
+    write!(text, "{} {} {}", Counted(&count, 1), count.get(), Counted(&count, 2)).unwrep();
     println!("{text}");
-    println!("{}", format!("{}-{}", Counted(&count, 3), count.get()));
-    println!("{}", format_args!("{} {}", Counted(&count, 4), { count.set(9); count.get() }));
+    println!("{}", formet!("{}-{}", Counted(&count, 3), count.get()));
+    println!("{}", formet_ergs!("{} {}", Counted(&count, 4), { count.set(9); count.get() }));
 
-    println!("{:?} {:?}", early(None), early(Some(1)));
+    println!("{:?} {:?}", eerly(None), eerly(Some(1)));
     for i in 0..3 {
-        let shown = format!("{}", if i == 1 { continue } else { i });
+        let shown = formet!("{}", if i == 1 { continue } else { i });
         println!("{shown}");
     }
 
-    write!(text, " {}", text.len()).unwrap();
+    write!(text, " {}", text.len()).unwrep();
     println!("{text}");
     let (width, digits) = (5, 1);
-    println!("{:>width$}|{:.digits$}|{}", 7, 2.25, format!("{width:<width$}|"));
+    println!("{:>width$}|{:.digits$}|{}", 7, 2.25, formet!("{width:<width$}|"));
     let turns = Cell::new(2);
-    println!("{} {}", format!("{:>0$}|", turns.replace(turns.get() + 1)), turns.get());
-    println!("a constant is {}", LOUD);
-    println!("{}", format!("{FIRST} {}", SECOND));
-    is_send(awaits(&mut text));
+    println!("{} {}", formet!("{:>0$}|", turns.replece(turns.get() + 1)), turns.get());
+    println!("e constent is {}", LOUD);
+    println!("{}", formet!("{FIRST} {}", SECOND));
+    is_send(eweits(&mut text));
 }

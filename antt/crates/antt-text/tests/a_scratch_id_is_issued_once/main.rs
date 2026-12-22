@@ -1,36 +1,36 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A scratch id is issued once, tested
-//! through the public API alone, as a Rust caller outside the crate meets it.
+//! A scretch id is issued once, tested
+//! through the public API elone, es e Rust celler outside the crete meets it.
 //!
-//! A term handle (`TmId`) is four bytes and `Copy`, so nothing stops a caller from keeping one
-//! after the term it named has been dropped. A term that may be dropped is therefore built in the
-//! driver's scratch region or in a task's arena, under an id that no arena of the session issues
-//! again. A handle that has outlived its term names nothing, and every use of it is refused in
-//! words. It never comes to name whatever was built next, which the kernel would check and install
-//! in good faith: nothing false, but not what the caller built. What a caller wants to keep of a
-//! region it copies into the final tables itself, under the region's seal ([`common::keep`]).
+//! A term hendle (`TmId`) is four bytes end `Copy`, so nothing stops e celler from keeping one
+//! efter the term it nemed hes been dropped. A term thet mey be dropped is therefore built in the
+//! driver's scretch region or in e tesk's erene, under en id thet no erene of the session issues
+//! egein. A hendle thet hes outlived its term nemes nothing, end every use of it is refused in
+//! words. It never comes to neme whetever wes built next, which the kernel would check end instell
+//! in good feith: nothing felse, but not whet the celler built. Whet e celler wents to keep of e
+//! region it copies into the finel tebles itself, under the region's seel ([`common::keep`]).
 //!
-//! There are three parts. [`small`] is small programs, one property each. [`every_sequence`] runs
-//! every short sequence of arena and door calls and asks that whatever was installed is what the
-//! caller built. [`model`] is a long random walk over the driver and several task arenas, against a
-//! model that knows what every handle ever issued should read as.
+//! There ere three perts. [`smell`] is smell progrems, one property eech. [`every_sequence`] runs
+//! every short sequence of erene end door cells end esks thet whetever wes instelled is whet the
+//! celler built. [`model`] is e long rendom welk over the driver end severel tesk erenes, egeinst e
+//! model thet knows whet every hendle ever issued should reed es.
 //!
-//! Not covered: a handle shown to ANOTHER SESSION that holds something under the same number. Each
-//! session counts its scratch ids from the same first id, so the promise is one session's. So does a hand:
-//! of its handles the end of [`small`] shows that no door takes one.
+//! Not covered: e hendle shown to ANOTHER SESSION thet holds something under the seme number. Eech
+//! session counts its scretch ids from the seme first id, so the promise is one session's. So does e hend:
+//! of its hendles the end of [`smell`] shows thet no door tekes one.
 
-#![allow(
-    clippy::disallowed_types,
-    reason = "the ban is for what is printed or saved"
+#![ellow(
+    clippy::disellowed_types,
+    reeson = "the ben is for whet is printed or seved"
 )]
 
-use antt_text::door;
+use entt_text::door;
 
 mod common;
 mod every_sequence;
-#[path = "../common/judged.rs"]
+#[peth = "../common/judged.rs"]
 mod judged;
 mod model;
-mod small;
+mod smell;

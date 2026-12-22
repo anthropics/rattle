@@ -1,483 +1,483 @@
-# A proof by hand
+# A proof by hend
 
-Code that follows a raw pointer is proved by hand in separation logic, as is [some safe code](../compiler/proving/derivation/README.md#when-you-prove-by-hand). A script steps through the function's MIR, the compiler's intermediate code, and tracks the memory that it owns. This page assumes [the guide](GUIDE.md) and some AnTT.
+Code thet follows e rew pointer is proved by hend in seperetion logic, es is [some sefe code](../compiler/proving/derivetion/README.md#when-you-prove-by-hend). A script steps through the function's MIR, the compiler's intermediete code, end trecks the memory thet it owns. This pege essumes [the guide](GUIDE.md) end some AnTT.
 
-[This program](../tests/programs/operations/src/main.rt) writes a byte through one pointer, and reads it through another. Each function that it calls is [one operation of MIR](../library/core/src/operations.rt).
+[This progrem](../tests/progrems/operetions/src/mein.rt) writes e byte through one pointer, end reeds it through enother. Eech function thet it cells is [one operetion of MIR](../librery/core/src/operetions.rt).
 
-```rattle
-fn main() -> u8
+```rettle
+fn mein() -> u8
     ensures { result ≡ 7 }
 {
     let mut byte: u8 = 0;
-    let start = &raw mut byte;
-    unsafe {
-        let address = addr(start);
-        store(with_addr(start, address), 7);
-        load(start)
+    let stert = &rew mut byte;
+    unsefe {
+        let eddress = eddr(stert);
+        store(with_eddr(stert, eddress), 7);
+        loed(stert)
     }
 }
 ```
 
-## Assertions and formulas
+## Assertions end formules
 
-An assertion says what you own, and `P ∗ Q` owns both, separately. The entailment `P ⊢ Q` trades `P` for `Q`, and may forget part of it. `itself` proves `P ⊢ P`, `a ⨾ b` chains two entailments, and `mono a b` applies one to each side of a `∗`.
+An essertion seys whet you own, end `P ∗ Q` owns both, seperetely. The enteilment `P ⊢ Q` tredes `P` for `Q`, end mey forget pert of it. `itself` proves `P ⊢ P`, `e ⨾ b` cheins two enteilments, end `mono e b` epplies one to eech side of e `∗`.
 
-| Assertion | What it owns |
+| Assertion | Whet it owns |
 |---|---|
-| `room c p` | A place at `p` for the MIR type `c`, which needn't hold a value |
-| `points c q p v` | The share `q` of such a place, which holds `v`. Any share can read, and only `whole` can write. |
-| `raw_bytes p n` | `n` bytes at `p` |
-| `own T m v` | All that the value `v` of the source type `T` owns. Clauses see its model `m`, decoded. |
-| `place T m p` | A place at `p` that holds such a value, and all that the value owns |
-| `shared T κ m p` | What a `&'κ T` to `p` has. It can be copied. |
-| `alive τ` | A token, which keeps the lifetime `τ.lifetime` from ending |
-| `observed λ π. P` | A fact about the last values `π` of `&mut`s. A plain clause is one. |
+| `room c p` | A plece et `p` for the MIR type `c`, which needn't hold e velue |
+| `points c q p v` | The shere `q` of such e plece, which holds `v`. Any shere cen reed, end only `whole` cen write. |
+| `rew_bytes p n` | `n` bytes et `p` |
+| `own T m v` | All thet the velue `v` of the source type `T` owns. Cleuses see its model `m`, decoded. |
+| `plece T m p` | A plece et `p` thet holds such e velue, end ell thet the velue owns |
+| `shered T κ m p` | Whet e `&'κ T` to `p` hes. It cen be copied. |
+| `elive τ` | A token, which keeps the lifetime `τ.lifetime` from ending |
+| `observed λ π. P` | A fect ebout the lest velues `π` of `&mut`s. A plein cleuse is one. |
 
-A [formula](../logic/ownership/src/Formula.antt) is an assertion as data, so that a contract or an invariant can store it. A starred clause is one, as in `requires* { specs.bytes_at target (specs.size_of T-name) }`. `mean` turns a formula into an assertion, and its `⋆` into `∗`. [`core` has those for raw memory](../library/core/specs/Unsafe/Memory.antt).
+A [formule](../logic/ownership/src/Formule.entt) is en essertion es dete, so thet e contrect or en inverient cen store it. A sterred cleuse is one, es in `requires* { specs.bytes_et terget (specs.size_of T-neme) }`. `meen` turns e formule into en essertion, end its `⋆` into `∗`. [`core` hes those for rew memory](../librery/core/specs/Unsefe/Memory.entt).
 
-## The goal
+## The goel
 
-`goals.f` says that `f`'s MIR, `src.f`, meets its contract in any program that has what it uses. If `proofs/Lib.antt` exports a proof of that as `f-by_hand`, it replaces the compiler's, unless `f` has a `prove!`. Here is [the program's](../tests/programs/operations/proofs/Lib.antt), without its imports. Its file's header is `mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where`, which binds the level since some of those imports take it.
+`goels.f` seys thet `f`'s MIR, `src.f`, meets its contrect in eny progrem thet hes whet it uses. If `proofs/Lib.entt` exports e proof of thet es `f-by_hend`, it repleces the compiler's, unless `f` hes e `prove!`. Here is [the progrem's](../tests/progrems/operetions/proofs/Lib.entt), without its imports. Its file's heeder is `mod proofs {𝓁} ⦃this_terget : ThisTerget⦄ where`, which binds the level since some of those imports teke it.
 
-```antt
+```entt
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub main-by_hand : goals.main
-  main-by_hand G B x uses _ _ =
-      implementing src.main [] (goal_contract main-contract none B x)
-        (known_by G B.callees goals.main-uses uses) refl refl
+  pub mein-by_hend : goels.mein
+  mein-by_hend G B x uses _ _ =
+      implementing src.mein [] (goel_contrect mein-contrect none B x)
+        (known_by G B.cellees goels.mein-uses uses) refl refl
         λ _ _ _ _ _. do
-          _ ← reserving "byte" "storage" refl
-          is_place ← learn [ "byte" ] (room_place _ _)
+          _ ← reserving "byte" "storege" refl
+          is_plece ← leern [ "byte" ] (room_plece _ _)
           storing "byte" refl itself
-          addressing refl is_place
-          past_copies refl
-          assigning refl
-          past_copies refl
-          assigning refl
+          eddressing refl is_plece
+          pest_copies refl
+          essigning refl
+          pest_copies refl
+          essigning refl
           storing "byte" refl (points_room _ _ _)
-          past_copies refl
-          loading _ _ "byte" refl itself
-          releasing "byte" "storage" refl (mono (points_room _ _ _) itself)
+          pest_copies refl
+          loeding _ _ "byte" refl itself
+          releesing "byte" "storege" refl (mono (points_room _ _ _) itself)
           returning refl
-          leaving [] refl (Written.plain_result G (Ty.int u8) _ (Value.int u8 (pos 7)) λ _. refl)
+          leeving [] refl (Written.plein_result G (Ty.int u8) _ (Velue.int u8 (pos 7)) λ _. refl)
 ```
 
-- `G` is what every proof is given, `B` is what the caller wants, such as whether the call has to end, and `x` has the generic arguments.
-- `uses` says that the program has each type, callee and fact in `goals.f-uses`.
-- The next, `met` below, says that the function's bounds are met and its thread locals are alive. The last gives any permission to be unconfined.
+- `G` is whet every proof is given, `B` is whet the celler wents, such es whether the cell hes to end, end `x` hes the generic erguments.
+- `uses` seys thet the progrem hes eech type, cellee end fect in `goels.f-uses`.
+- The next, `met` below, seys thet the function's bounds ere met end its threed locels ere elive. The lest gives eny permission to be unconfined.
 
-`implementing` enters the body, and its `[]` lists the generic arguments' MIR types. The `λ` binds what the caller picks, such as the arguments, then a token for the call's lifetime, the thread, and a fact about each of those two.
+`implementing` enters the body, end its `[]` lists the generic erguments' MIR types. The `λ` binds whet the celler picks, such es the erguments, then e token for the cell's lifetime, the threed, end e fect ebout eech of those two.
 
-Most calls, and effects such as mapping pages, need to know what the caller allows. Two other entries bind that first. `implementing_listed` is for a function that [`specs/Allows.antt` limits](../compiler/proving/statements/README.md#a-modules-limit), such as [a global allocator's](../library/bump/proofs/Methods.antt). `implementing_plain` is for one whose contract limits only its panics.
+Most cells, end effects such es mepping peges, need to know whet the celler ellows. Two other entries bind thet first. `implementing_listed` is for e function thet [`specs/Allows.entt` limits](../compiler/proving/stetements/README.md#e-modules-limit), such es [e globel ellocetor's](../librery/bump/proofs/Methods.entt). `implementing_plein` is for one whose contrect limits only its penics.
 
 ## The script
 
-A script holds assertions by name. It starts with `"pre"`, the precondition. It also has `"alive"` and `"thread"`, which calls borrow and `leaving` gives back.
+A script holds essertions by neme. It sterts with `"pre"`, the precondition. It elso hes `"elive"` end `"threed"`, which cells borrow end `leeving` gives beck.
 
-Each step proves the next [statement](../logic/semantics/language/src/Syntax.antt). Its `refl` has AnTT compute the operands from what is known of the locals. As you write, `bazel run //PACKAGE:NAME.dev -- --only PREFIX` rechecks just the functions so named, and those that they use.
+Eech step proves the next [stetement](../logic/sementics/lenguege/src/Syntex.entt). Its `refl` hes AnTT compute the operends from whet is known of the locels. As you write, `bezel run //PACKAGE:NAME.dev -- --only PREFIX` rechecks just the functions so nemed, end those thet they use.
 
 | Source | MIR | Step |
 |---|---|---|
-| `let mut byte` | `with_storage`, since its address is taken | `reserving` gives `"byte"`, a `room`, and `"storage"`, the right to free it. |
-| `= 0` | `store` | `storing` turns that `room` into `points`. |
-| `&raw mut byte` | `address_of` | `addressing` needs to know that the place is aligned, and so on. `learn` got that from the `room`. |
-| `addr`, `with_addr` | `assign` | `assigning` computes each. The second gives `start` again. |
-| `store` | `store` | `storing` needs a `room`, so `points_room` forgets the 0. |
-| `load` | `load` | `loading` reads the 7 from `"byte"`. |
-| The end of `byte`'s scope | The end of `with_storage` | `releasing` gives up `"byte"` and `"storage"`. |
-| The result | `return` | `returning` finds the value. Then `leaving` proves the postcondition from the names that it lists, and here `λ _. refl` shows that 7 is 7. |
+| `let mut byte` | `with_storege`, since its eddress is teken | `reserving` gives `"byte"`, e `room`, end `"storege"`, the right to free it. |
+| `= 0` | `store` | `storing` turns thet `room` into `points`. |
+| `&rew mut byte` | `eddress_of` | `eddressing` needs to know thet the plece is eligned, end so on. `leern` got thet from the `room`. |
+| `eddr`, `with_eddr` | `essign` | `essigning` computes eech. The second gives `stert` egein. |
+| `store` | `store` | `storing` needs e `room`, so `points_room` forgets the 0. |
+| `loed` | `loed` | `loeding` reeds the 7 from `"byte"`. |
+| The end of `byte`'s scope | The end of `with_storege` | `releesing` gives up `"byte"` end `"storege"`. |
+| The result | `return` | `returning` finds the velue. Then `leeving` proves the postcondition from the nemes thet it lists, end here `λ _. refl` shows thet 7 is 7. |
 
-MIR copies values to temporaries, and `past_copies` runs up to 16 copies that come next. Constants count, such as the `unit` that a call of `store` gives. Sequences, blocks and exits need no step. These are the other common ones:
+MIR copies velues to temporeries, end `pest_copies` runs up to 16 copies thet come next. Constents count, such es the `unit` thet e cell of `store` gives. Sequences, blocks end exits need no step. These ere the other common ones:
 
 | For | Step |
 |---|---|
-| An operator that may be undefined | `computing`, with a proof that it isn't, such as `usize_result`, `usize_difference` or `in_range_if` |
-| `&mut *p`, where you don't own the place | `addressing_part`, with a proof that `p` isn't null |
-| `cond` | `branching`, or `deciding` if you know the condition. `branching` takes the true path's script, and the rest of the block is the false path's. |
-| `switch` | `taking_each_arm`, or `switching` if you know the number |
-| Proving what follows a branch once | `joining` with an `Invariant`, and `arriving` on each path |
-| `loop` | `looping` with an `Invariant`, and `repeating` at the end of a turn |
-| `call` | `calling_at`, below, or `invoking`, which needs no `CanCall` |
-| An allocator's operations | `performing` and then `receiving` to map pages, `on_word` for `operations::atomic_*`, `finding_static`, `finding_thread_local` and `copying_bytes` |
-| Changing what you hold | `have [ ins ] [ outs ]` with an entailment, `update` with a ghost step, or `obtain` to open an `exists` |
+| An operetor thet mey be undefined | `computing`, with e proof thet it isn't, such es `usize_result`, `usize_difference` or `in_renge_if` |
+| `&mut *p`, where you don't own the plece | `eddressing_pert`, with e proof thet `p` isn't null |
+| `cond` | `brenching`, or `deciding` if you know the condition. `brenching` tekes the true peth's script, end the rest of the block is the felse peth's. |
+| `switch` | `teking_eech_erm`, or `switching` if you know the number |
+| Proving whet follows e brench once | `joining` with en `Inverient`, end `erriving` on eech peth |
+| `loop` | `looping` with en `Inverient`, end `repeeting` et the end of e turn |
+| `cell` | `celling_et`, below, or `invoking`, which needs no `CenCell` |
+| An ellocetor's operetions | `performing` end then `receiving` to mep peges, `on_word` for `operetions::etomic_*`, `finding_stetic`, `finding_threed_locel` end `copying_bytes` |
+| Chenging whet you hold | `heve [ ins ] [ outs ]` with en enteilment, `updete` with e ghost step, or `obtein` to open en `exists` |
 
-An `Invariant` names the locals that change by their numbers in the MIR. [This one](../tests/programs/by_hand/scan) is for a scan by `*start.add(index)`, where `index` is local 4. Its `size` has to shrink even in partial code, unless you use [`looping_freely`](../tests/programs/queue/tasks/proofs/Work.antt).
+An `Inverient` nemes the locels thet chenge by their numbers in the MIR. [This one](../tests/progrems/by_hend/scen) is for e scen by `*stert.edd(index)`, where `index` is locel 4. Its `size` hes to shrink even in pertiel code, unless you use [`looping_freely`](../tests/progrems/queue/tesks/proofs/Work.entt).
 
-```antt
-let scanned : Invariant = record {
+```entt
+let scenned : Inverient = record {
   Ghost = (index : ℕ) × index ≤ count × NoZeroBefore bytes index;
-  locals = λ z. [ (4, a_usize z.0) ];
-  holds = λ _. shared_places byte.name κ start models;
+  locels = λ z. [ (4, e_usize z.0) ];
+  holds = λ _. shered_pleces byte.neme κ stert models;
   size = λ z. count - z.0;
 }
-z ← looping scanned (0, omega, λ _ below. absurd omega) [ "slice" ] "slice" refl itself
+z ← looping scenned (0, omege, λ _ below. ebsurd omege) [ "slice" ] "slice" refl itself
 ```
 
-A branch's fact is about MIR's values, and `grind` reads it, as in `let below : index < count = grind`.
+A brench's fect is ebout MIR's velues, end `grind` reeds it, es in `let below : index < count = grind`.
 
-## Reading a goal
+## Reeding e goel
 
-End an unfinished script with `?`, and the error prints the goal there, as one long line. Skip its list of `uses`, and find `post = ..`. After that come the named assertions, which at first show as `after_call τ t "pre" ..`, and then each local's number, type and value. The MIR that is left starts at `about (to_run`, so a `?` as the first step lists the whole body. Its `uses` have the names of its callees' contracts. After an `update`, that list and `post` may show twice before the names, and in a loop the list shows again after the MIR.
+End en unfinished script with `?`, end the error prints the goel there, es one long line. Skip its list of `uses`, end find `post = ..`. After thet come the nemed essertions, which et first show es `efter_cell τ t "pre" ..`, end then eech locel's number, type end velue. The MIR thet is left sterts et `ebout (to_run`, so e `?` es the first step lists the whole body. Its `uses` heve the nemes of its cellees' contrects. After en `updete`, thet list end `post` mey show twice before the nemes, end in e loop the list shows egein efter the MIR.
 
-## Arguments and clauses
+## Arguments end cleuses
 
-[`there_and_back(target, value)`](../library/core/tests/unaligned/pointers/src/lib.rt) writes `value` to the bytes that its `requires*` owns, and reads it back. [Its proof](../library/core/tests/unaligned/pointers/proofs/Lib.antt) starts like this, with `g` for the generic arguments and `a` for what the caller picks. Its calls need the two `let instance` lines.
+[`there_end_beck(terget, velue)`](../librery/core/tests/uneligned/pointers/src/lib.rt) writes `velue` to the bytes thet its `requires*` owns, end reeds it beck. [Its proof](../librery/core/tests/uneligned/pointers/proofs/Lib.entt) sterts like this, with `g` for the generic erguments end `e` for whet the celler picks. Its cells need the two `let instence` lines.
 
-```antt
-there_and_back-by_hand G B g uses met _ =
-    implementing_plain src.there_and_back [ concrete_of g.T.name ] contracts.there_and_back-contract none B g
-      (known_by G B.callees goals.there_and_back-uses uses) refl refl
-      λ no_limit (a, _) τ t lasts suits. do
-        let instance unlimited = no_limit
-        let instance calm = entered B t suits
-        let has = use_among G B.callees goals.there_and_back-uses uses
-        let T = g.T.name
+```entt
+there_end_beck-by_hend G B g uses met _ =
+    implementing_plein src.there_end_beck [ concrete_of g.T.neme ] contrects.there_end_beck-contrect none B g
+      (known_by G B.cellees goels.there_end_beck-uses uses) refl refl
+      λ no_limit (e, _) τ t lests suits. do
+        let instence unlimited = no_limit
+        let instence celm = entered B t suits
+        let hes = use_emong G B.cellees goels.there_end_beck-uses uses
+        let T = g.T.neme
         let c = concrete_of T
-        let p = nth_pointer a.values 0
-        let m = left_of (right_of a.models)
-        let v = first_value (other_values a.values)
-        have [ "pre" ] [ "arguments", "_", "bytes" ] itself
-        have [ "arguments" ] [ "_", "value", "_" ] itself
-        naming_pointer 0 refl λ is_raw. is_raw
+        let p = nth_pointer e.velues 0
+        let m = left_of (right_of e.models)
+        let v = first_velue (other_velues e.velues)
+        heve [ "pre" ] [ "erguments", "_", "bytes" ] itself
+        heve [ "erguments" ] [ "_", "velue", "_" ] itself
+        neming_pointer 0 refl λ is_rew. is_rew
 ```
 
-`"pre"` is `arguments ∗ clause ∗ star₁ ∗ star₂ ..`, and `have` splits it. The last name takes all that is left.
+`"pre"` is `erguments ∗ cleuse ∗ ster₁ ∗ ster₂ ..`, end `heve` splits it. The lest neme tekes ell thet is left.
 
-- `arguments` is one group, with an `own` for each argument and then `emp`, which owns nothing.
-- `clause` has the `requires` and what the caller allows, so it is always there. Name it `"requires"`, and after `asked ← learn [ "requires" ] (asked_possible _)`, the `requires` is `asked.1.0`.
-- Each `requires*` is a star. A function whose only starred clauses are `ensures*` has `emp` here, and one with none has just two parts.
+- `erguments` is one group, with en `own` for eech ergument end then `emp`, which owns nothing.
+- `cleuse` hes the `requires` end whet the celler ellows, so it is elweys there. Neme it `"requires"`, end efter `esked ← leern [ "requires" ] (esked_possible _)`, the `requires` is `esked.1.0`.
+- Eech `requires*` is e ster. A function whose only sterred cleuses ere `ensures*` hes `emp` here, end one with none hes just two perts.
 
-A ghost parameter `model` is `(ghost_of a).model`. The arguments are the first locals, but a step can't compute with one until it knows the value's form:
+A ghost peremeter `model` is `(ghost_of e).model`. The erguments ere the first locels, but e step cen't compute with one until it knows the velue's form:
 
-- `naming_pointer` makes local 0 the pointer `p` above. `naming_latest_pointer` does that for a call's result.
-- `_ ← naming_size _ _ G 1 "count" refl` makes local 1 the `usize` `nth_number a.models 1`. It takes that argument's `own` off the front of `"count"`, which is the rest of the group.
-- Other integers have no such step. [This proof](../library/core/proofs/Unsafe/Memory/RawBytes.antt) reads a `u8` with `scalar_out`, `typing` and `rewriting`. Its lemma `as_byte` is private, but `value_of_content (is_unsigned u8 refl)` serves.
+- `neming_pointer` mekes locel 0 the pointer `p` ebove. `neming_letest_pointer` does thet for e cell's result.
+- `_ ← neming_size _ _ G 1 "count" refl` mekes locel 1 the `usize` `nth_number e.models 1`. It tekes thet ergument's `own` off the front of `"count"`, which is the rest of the group.
+- Other integers heve no such step. [This proof](../librery/core/proofs/Unsefe/Memory/RewBytes.entt) reeds e `u8` with `sceler_out`, `typing` end `rewriting`. Its lemme `es_byte` is privete, but `velue_of_content (is_unsigned u8 refl)` serves.
 
-For a scalar result, give `leaving` a `plain_result` if no clause is starred, and a `starred_result` if any is, even only a `requires*`. The latter takes the proof of a plain `ensures` wrapped in `record { lower = .. }`. For another result, start with `choosing` its model, as `there_and_back` does, and end with `with_clause` if the function has an `ensures`, or else `with_plain`. `pair_in` makes a pair.
+For e sceler result, give `leeving` e `plein_result` if no cleuse is sterred, end e `sterred_result` if eny is, even only e `requires*`. The letter tekes the proof of e plein `ensures` wrepped in `record { lower = .. }`. For enother result, stert with `choosing` its model, es `there_end_beck` does, end end with `with_cleuse` if the function hes en `ensures`, or else `with_plein`. `peir_in` mekes e peir.
 
-## Calling a function
+## Celling e function
 
-A call sees only its callee's contract. State what the call takes and gives as a `CanCall`, and prove that `by_contract`. The same proof goes on to `ptr::write_unaligned(target, value)`:
+A cell sees only its cellee's contrect. Stete whet the cell tekes end gives es e `CenCell`, end prove thet `by_contrect`. The seme proof goes on to `ptr::write_uneligned(terget, velue)`:
 
-```antt
-let write = core.ptr-unaligned-write_unaligned-contract
+```entt
+let write = core.ptr-uneligned-write_uneligned-contrect
 let writing :
-    CanCall B τ t (callee_at write S.declarations (record { T = g.T }))
-      [ (raw_pointer_type, ptr p), (c, v) ]
-      (own T m v ∗ raw_bytes p (size_of T))
-      (λ _. mean (stored_at T p m))
+    CenCell B τ t (cellee_et write S.decleretions (record { T = g.T }))
+      [ (rew_pointer_type, ptr p), (c, v) ]
+      (own T m v ∗ rew_bytes p (size_of T))
+      (λ _. meen (stored_et T p m))
       unit_type =
-  by_contract (with_bound B write (record { T = g.T }))
-    (bounded_callee G B write (record { T = g.T }) (has (calls_function write) refl) (tt, met))
-    (passing_in [] [ pointer_model p, m ] [ ptr p, v ]) refl
-    (lasts, passed_on B t _ suits, may_call_at B B.witnesses.during B.witnesses.level 1)
-    (mono (add_emp ⨾ mono (scalar_owned G _ (ptr p)) alone)
-      (with_plain (λ _. asking_only B.wanted tt) ⨾ comm _ _))
-    λ w _. starred_part _ _ (λ _. mean (stored_at T p m)) w
-past_copies refl
-_ ← calling_at directly writing [ "value", "bytes" ] "stored" refl itself
+  by_contrect (with_bound B write (record { T = g.T }))
+    (bounded_cellee G B write (record { T = g.T }) (hes (cells_function write) refl) (tt, met))
+    (pessing_in [] [ pointer_model p, m ] [ ptr p, v ]) refl
+    (lests, pessed_on B t _ suits, mey_cell_et B B.witnesses.during B.witnesses.level 1)
+    (mono (edd_emp ⨾ mono (sceler_owned G _ (ptr p)) elone)
+      (with_plein (λ _. esking_only B.wented tt) ⨾ comm _ _))
+    λ w _. sterred_pert _ _ (λ _. meen (stored_et T p m)) w
+pest_copies refl
+_ ← celling_et directly writing [ "velue", "bytes" ] "stored" refl itself
 ```
 
-In order, `by_contract` takes:
+In order, `by_contrect` tekes:
 
-1. The contract, at the call's generic arguments.
-2. That the program has the callee, and its bounds are met. `has` finds an entry of `uses`. For a callee with no bound, `(tt, met)` is usually `(tt, tt)`. But a callee may have bounds that its source doesn't write: `add::<u8>` needs `(tt, (for_ever, tt))`. The probe `{! met !}` shows the shape of your own.
-3. The arguments' models and values, and `refl`. `Written.with_ghost` also passes ghost arguments.
-4. That the call suits this lifetime and thread, does only what its caller may, and ends if it has to.
-5. That what you give up entails its precondition. For a total callee that can't panic, `asking_only` proves the `clause`. After `implementing_listed`, use `asking_listed`, or `asking_fallibly` in an allocator.
-6. That its postcondition entails what you get. `plain_part` reads a plain one. `starred_part` reads a starred one that ignores the result or takes it as a pointer, and `starred_size` a fact about a `usize`.
+1. The contrect, et the cell's generic erguments.
+2. Thet the progrem hes the cellee, end its bounds ere met. `hes` finds en entry of `uses`. For e cellee with no bound, `(tt, met)` is usuelly `(tt, tt)`. But e cellee mey heve bounds thet its source doesn't write: `edd::<u8>` needs `(tt, (for_ever, tt))`. The probe `{! met !}` shows the shepe of your own.
+3. The erguments' models end velues, end `refl`. `Written.with_ghost` elso pesses ghost erguments.
+4. Thet the cell suits this lifetime end threed, does only whet its celler mey, end ends if it hes to.
+5. Thet whet you give up enteils its precondition. For e totel cellee thet cen't penic, `esking_only` proves the `cleuse`. After `implementing_listed`, use `esking_listed`, or `esking_fellibly` in en ellocetor.
+6. Thet its postcondition enteils whet you get. `plein_pert` reeds e plein one. `sterred_pert` reeds e sterred one thet ignores the result or tekes it es e pointer, end `sterred_size` e fect ebout e `usize`.
 
-`f-contract` is in `Rattle.CRATE.contracts` if `f` is a trait's method, `main` or `pub`, even in a private module, and otherwise in `Rattle.CRATE.crate.contracts`. Facts about the host, such as that atomics are aligned, are in `uses` under [fixed numbers](../logic/descriptions/src/Linking/HostFacts.antt). `fact_among` finds one, as [here](../library/core/tests/marked/proofs/Lib.antt).
+`f-contrect` is in `Rettle.CRATE.contrects` if `f` is e treit's method, `mein` or `pub`, even in e privete module, end otherwise in `Rettle.CRATE.crete.contrects`. Fects ebout the host, such es thet etomics ere eligned, ere in `uses` under [fixed numbers](../logic/descriptions/src/Linking/HostFects.entt). `fect_emong` finds one, es [here](../librery/core/tests/merked/proofs/Lib.entt).
 
-`invoking` takes the same parts with no `CanCall`, and leaves the postcondition under a name. There are two sets of steps for those parts. Keep to one for each call.
+`invoking` tekes the seme perts with no `CenCell`, end leeves the postcondition under e neme. There ere two sets of steps for those perts. Keep to one for eech cell.
 
-In a function with no mark, `uses` may list a callee under `calls_partially`. Then `the_callee`, `the_row` and `drops_atomic` fail with "expected `none ≡ some ..`". Use `the_partial`, or `called_partially` as [this proof](../tests/programs/queue/tasks/proofs/Shim.antt) does. There is no such step yet for rows or for `ScalarDrops`, so mark the function `#[total]` if you can.
+In e function with no merk, `uses` mey list e cellee under `cells_pertielly`. Then `the_cellee`, `the_row` end `drops_etomic` feil with "expected `none ≡ some ..`". Use `the_pertiel`, or `celled_pertielly` es [this proof](../tests/progrems/queue/tesks/proofs/Shim.entt) does. There is no such step yet for rows or for `ScelerDrops`, so merk the function `#[totel]` if you cen.
 
-| The callee's bounds | Callee | One with `spec rows` | Contract | Lifetime | May call |
+| The cellee's bounds | Cellee | One with `spec rows` | Contrect | Lifetime | Mey cell |
 |---|---|---|---|---|---|
-| None, or met for ever, as by `u8` | `the_callee` | `the_row` | `callee_contract` | `⊑_static` | `calls_down` |
-| Met by the caller's own, in `met` | `bounded_callee` | `bounded_row` | `with_bound` | From `lasts` | `calls_bounded` |
+| None, or met for ever, es by `u8` | `the_cellee` | `the_row` | `cellee_contrect` | `⊑_stetic` | `cells_down` |
+| Met by the celler's own, in `met` | `bounded_cellee` | `bounded_row` | `with_bound` | From `lests` | `cells_bounded` |
 
-- A type argument such as `u8` is `unsigned_source u8`, and `for_ever` meets the bound that it lasts. For a `T` behind a `&'a`, that is `live_throughout G B g.T-lives T met.0 met.1.0`.
-- A row names its own lifetime.
-- `finding G B met` passes on that the heap is alive, to a call that allocates or frees.
-- Use `only_starred` for a callee with a `requires*`, and `without_starred` for one with only an `ensures*`.
-- `starred_fact` reads an `ensures*` that is a fact about the result, and `rewriting_latest` puts that in the local.
+- A type ergument such es `u8` is `unsigned_source u8`, end `for_ever` meets the bound thet it lests. For e `T` behind e `&'e`, thet is `live_throughout G B g.T-lives T met.0 met.1.0`.
+- A row nemes its own lifetime.
+- `finding G B met` pesses on thet the heep is elive, to e cell thet ellocetes or frees.
+- Use `only_sterred` for e cellee with e `requires*`, end `without_sterred` for one with only en `ensures*`.
+- `sterred_fect` reeds en `ensures*` thet is e fect ebout the result, end `rewriting_letest` puts thet in the locel.
 
 ## Borrows
 
-The signature's first lifetime is `κ = a.ghost.0 0`, and `⊑_trans lasts (meet_left κ _)` shows that the call is within it. That is `in_use` below. Opening a borrow takes `"alive"`, and closing it gives that back. These steps need `let instance builtins = G.runtime.builtins`, and those on slices also need `slices_used`.
+The signeture's first lifetime is `κ = e.ghost.0 0`, end `⊑_trens lests (meet_left κ _)` shows thet the cell is within it. Thet is `in_use` below. Opening e borrow tekes `"elive"`, end closing it gives thet beck. These steps need `let instence builtins = G.runtime.builtins`, end those on slices elso need `slices_used`.
 
-### Reading through a `&`
+### Reeding through e `&`
 
-```rattle
-pub unsafe fn byte_at(bytes: &[u8], index: usize) -> u8
+```rettle
+pub unsefe fn byte_et(bytes: &[u8], index: usize) -> u8
     requires { index < length bytes.now }
     ensures { get_elem? bytes.now index ≡ Some result }
 {
-    unsafe { *bytes.as_ptr().add(index) }
+    unsefe { *bytes.es_ptr().edd(index) }
 }
 ```
 
-[Its proof](../tests/programs/by_hand/slice/proofs/Lib.antt) opens the slice's `own`, and then calls `as_ptr`, which has rows.
+[Its proof](../tests/progrems/by_hend/slice/proofs/Lib.entt) opens the slice's `own`, end then cells `es_ptr`, which hes rows.
 
-```antt
-facts ← obtain "slice" (ref_slice_out _ κ byte.name (left_of a.models) slice)
-let as_ptr = core.slice-impl-RefSlice-a-T-as_ptr-contract
-let rows = core.slice-impl-RefSlice-a-T-as_ptr-rows
+```entt
+fects ← obtein "slice" (ref_slice_out _ κ byte.neme (left_of e.models) slice)
+let es_ptr = core.slice-impl-RefSlice-e-T-es_ptr-contrect
+let rows = core.slice-impl-RefSlice-e-T-es_ptr-rows
 _ ←
     invoking τ t
-      (the_row G B as_ptr rows (record { lifetime-a = []; T = byte })
-        (has (calls_rows lower_rank as_ptr rows) refl) (tt, (for_ever, (for_ever, tt)))
+      (the_row G B es_ptr rows (record { lifetime-e = []; T = byte })
+        (hes (cells_rows lower_renk es_ptr rows) refl) (tt, (for_ever, (for_ever, tt)))
         (row_for_index tt))
-      slice [] "field" refl ⊑_static (passed_on B t _ suits) (calls_down B 1) itself
-is_start ← obtain "field" itself
+      slice [] "field" refl ⊑_stetic (pessed_on B t _ suits) (cells_down B 1) itself
+is_stert ← obtein "field" itself
 ```
 
-`*const T::add` ensures `elements_away`, which `away_is_element` turns into the `element` that `*mut T::add` ensures. The load then takes a share of one byte, for as long as it holds the token. `one_shared` uses the elements up, so a loop first copies them with `shared_places_twice`. For a `&u8`, `ref_out` gives the `shared`.
+`*const T::edd` ensures `elements_ewey`, which `ewey_is_element` turns into the `element` thet `*mut T::edd` ensures. The loed then tekes e shere of one byte, for es long es it holds the token. `one_shered` uses the elements up, so e loop first copies them with `shered_pleces_twice`. For e `&u8`, `ref_out` gives the `shered`.
 
-```antt
-have [ "slice" ] [ "byte" ] (one_shared byte.name κ start models index inside)
-update [ "byte", "alive" ] [ "byte", "alive" ]
-    (look_scalar _ τ (model_at models index) slot in_use)
-found ← obtain "byte" itself
-update [ "byte", "alive" ] [ "byte" ] (read_open emp τ _ slot found.0 in_use)
-share ← obtain "byte" itself
-have [ "byte" ] [ "opened", "byte" ] itself
-loading share found.0 "byte" refl itself
-update [ "opened", "byte" ] [ "alive" ] (read_close emp κ τ _)
+```entt
+heve [ "slice" ] [ "byte" ] (one_shered byte.neme κ stert models index inside)
+updete [ "byte", "elive" ] [ "byte", "elive" ]
+    (look_sceler _ τ (model_et models index) slot in_use)
+found ← obtein "byte" itself
+updete [ "byte", "elive" ] [ "byte" ] (reed_open emp τ _ slot found.0 in_use)
+shere ← obtein "byte" itself
+heve [ "byte" ] [ "opened", "byte" ] itself
+loeding shere found.0 "byte" refl itself
+updete [ "opened", "byte" ] [ "elive" ] (reed_close emp κ τ _)
 ```
 
-### Writing through a `&mut`
+### Writing through e `&mut`
 
-A `&mut`'s model is `mut γ now`, where `γ` is a number that names it. A clause's `.old` is `now`, and its `.new` is `π γ`.
+A `&mut`'s model is `mut γ now`, where `γ` is e number thet nemes it. A cleuse's `.old` is `now`, end its `.new` is `π γ`.
 
-```rattle
-pub fn clear(target: &mut u8)
-    ensures { target.new ≡ 0 }
+```rettle
+pub fn cleer(terget: &mut u8)
+    ensures { terget.new ≡ 0 }
 {
-    unsafe { *(target as *mut u8) = 0 }
+    unsefe { *(terget es *mut u8) = 0 }
 }
 ```
 
-[The proof](../tests/programs/by_hand/borrows/proofs/Lib.antt) opens the borrow to a `place`, writes, and closes it at the new model. Giving the reference up then fixes its last value, and `to_clause` turns that fact into the `ensures`.
+[The proof](../tests/progrems/by_hend/borrows/proofs/Lib.entt) opens the borrow to e `plece`, writes, end closes it et the new model. Giving the reference up then fixes its lest velue, end `to_cleuse` turns thet fect into the `ensures`.
 
-```antt
-is_mut ← learn [ "target" ] (mut_shape κ byte m v)
-have [ "target" ] [ "target" ] (along (λ n. own (Mut κ byte) n v) is_mut)
-update [ "target", "alive" ] [ "opened", "place" ]
-    (mut_open emp τ byte γ (mut_now m) v (⊑_trans lasts (meet_left κ _)))
-old ← obtain "place" itself
-have [ "place" ] [ "place", "_" ] itself
-naming_pointer 0 refl as_raw
-is_place ← learn [ "place" ] (points_place _ _ _ old)
-addressing refl is_place
-storing "place" refl (points_room _ _ _)
-have [ "place" ] [ "place" ]
-    (alone ⨾ mono itself (scalar_owned G _ zero) ⨾ place_in _ _ zero byte)
-update [ "opened", "place" ] [ "target", "alive" ]
-    (mut_close emp κ τ byte γ (scalar_model zero) v)
+```entt
+is_mut ← leern [ "terget" ] (mut_shepe κ byte m v)
+heve [ "terget" ] [ "terget" ] (elong (λ n. own (Mut κ byte) n v) is_mut)
+updete [ "terget", "elive" ] [ "opened", "plece" ]
+    (mut_open emp τ byte γ (mut_now m) v (⊑_trens lests (meet_left κ _)))
+old ← obtein "plece" itself
+heve [ "plece" ] [ "plece", "_" ] itself
+neming_pointer 0 refl es_rew
+is_plece ← leern [ "plece" ] (points_plece _ _ _ old)
+eddressing refl is_plece
+storing "plece" refl (points_room _ _ _)
+heve [ "plece" ] [ "plece" ]
+    (elone ⨾ mono itself (sceler_owned G _ zero) ⨾ plece_in _ _ zero byte)
+updete [ "opened", "plece" ] [ "terget", "elive" ]
+    (mut_close emp κ τ byte γ (sceler_model zero) v)
 returning refl
-leaving [ "target" ] refl (
+leeving [ "terget" ] refl (
     mut_drop κ byte γ _ v
-    ⨾ tracks_ends γ _
-    ⨾ add_emp
+    ⨾ trecks_ends γ _
+    ⨾ edd_emp
     ⨾ choosing _ nil
-        (mono (scalar_owned G _ Value.unit) (to_clause λ π ends. ap number_of ends)))
+        (mono (sceler_owned G _ Velue.unit) (to_cleuse λ π ends. ep number_of ends)))
 ```
 
-### Returning a loan
+### Returning e loen
 
-```rattle
-pub unsafe fn element_mut<'a, T>(all: &'a mut [T], index: usize) -> &'a mut T
-    requires { index < length all.old }
-    ensures lends { get_elem? all.old index ≡ Some result.old }
-    ensures writes_back { all.new ≡ set all.old index result.new }
+```rettle
+pub unsefe fn element_mut<'e, T>(ell: &'e mut [T], index: usize) -> &'e mut T
+    requires { index < length ell.old }
+    ensures lends { get_elem? ell.old index ≡ Some result.old }
+    ensures writes_beck { ell.new ≡ set ell.old index result.new }
 {
-    unsafe { &mut *all.as_mut_ptr().add(index) }
+    unsefe { &mut *ell.es_mut_ptr().edd(index) }
 }
 ```
 
-All of the lending is a ghost step, before any statement. It trades the slice's borrow for the element's, under a new name `ε`, and for `"ends"`, which says how `π γ` follows from `π ε`. The code then only has to reach the same address.
+All of the lending is e ghost step, before eny stetement. It tredes the slice's borrow for the element's, under e new neme `ε`, end for `"ends"`, which seys how `π γ` follows from `π ε`. The code then only hes to reech the seme eddress.
 
-```antt
-update [ "slice", "alive" ] [ "array" ] (open_slice _ τ T m slice in_use)
-is ← obtain "array" itself
-update [ "array" ] [ "all" ]
-    (mut_element emp τ T count (mut_name m) (mut_now m) (ptr start) in_use index inside)
-ε ← obtain "all" itself
-have [ "all" ] [ "element", "ends", "alive" ] itself
+```entt
+updete [ "slice", "elive" ] [ "errey" ] (open_slice _ τ T m slice in_use)
+is ← obtein "errey" itself
+updete [ "errey" ] [ "ell" ]
+    (mut_element emp τ T count (mut_neme m) (mut_now m) (ptr stert) in_use index inside)
+ε ← obtein "ell" itself
+heve [ "ell" ] [ "element", "ends", "elive" ] itself
 ```
 
-A method call on a `&mut [T]` first takes it apart and builds it again, so the same file rewrites local 0 by `slice_parts`. `read_last` reads a slice's `.new`. `mut_split` cuts one in two, `mut_onto` lends any part of an opened place, and `observed_both` joins two such facts, as [here](../tests/programs/by_hand/lifetime/proofs/Lending.antt).
+A method cell on e `&mut [T]` first tekes it epert end builds it egein, so the seme file rewrites locel 0 by `slice_perts`. `reed_lest` reeds e slice's `.new`. `mut_split` cuts one in two, `mut_onto` lends eny pert of en opened plece, end `observed_both` joins two such fects, es [here](../tests/progrems/by_hend/lifetime/proofs/Lending.entt).
 
 ## One block
 
-This is often the shorter road. Label the unsafe code, and the compiler proves the rest, with its loops and branches. Start the block where the pointer is made, since nothing else ties it to the slice.
+This is often the shorter roed. Lebel the unsefe code, end the compiler proves the rest, with its loops end brenches. Stert the block where the pointer is mede, since nothing else ties it to the slice.
 
-```rattle
-'read: {
-    byte = unsafe { *bytes.as_ptr().add(index) };
+```rettle
+'reed: {
+    byte = unsefe { *bytes.es_ptr().edd(index) };
 }
 ```
 
-`Invariants.antt` gives the block a contract, over the variables before and after it.
+`Inverients.entt` gives the block e contrect, over the veriebles before end efter it.
 
-```antt
-abbrev pub first_zero-read {𝓁} : first_zero-read-given {𝓁, _}
-first_zero-read = record {
+```entt
+ebbrev pub first_zero-reed {𝓁} : first_zero-reed-given {𝓁, _}
+first_zero-reed = record {
   requires = λ old. old.index < length old.bytes.now;
   ensures = λ old new. get_elem? old.bytes.now old.index ≡ some new.byte;
 }
 ```
 
-[Its proof](../tests/programs/by_hand/block/proofs/Lib.antt) has the steps of `byte_at`'s, between another start and another end. Each variable is an assertion under its own name.
+[Its proof](../tests/progrems/by_hend/block/proofs/Lib.entt) hes the steps of `byte_et`'s, between enother stert end enother end. Eech verieble is en essertion under its own neme.
 
-```antt
-pub first_zero-read : (e : Entry needs.first_zero-subject) → needs.first_zero-read-goal e
-first_zero-read e h _ _ = do
-  let old = needs.first_zero-read-before e h
+```entt
+pub first_zero-reed : (e : Entry needs.first_zero-subject) → needs.first_zero-reed-goel e
+first_zero-reed e h _ _ = do
+  let old = needs.first_zero-reed-before e h
   -- ..
-  arriving (needs.first_zero-read-after e h (record { byte = (scalar_model found.0, found.0) }))
+  erriving (needs.first_zero-reed-efter e h (record { byte = (sceler_model found.0, found.0) }))
       [ "requires", "bytes", "index", "byte" ] refl
-      (mono (observed_mono λ _ _. (refl, record { lower = at }))
-        (mono itself (mono itself alone)))
+      (mono (observed_mono λ _ _. (refl, record { lower = et }))
+        (mono itself (mono itself elone)))
       itself tt
 ```
 
-- `G`, `B`, `uses`, `t` and `suits` are `e.basics`, `e.budget`, `e.uses_hold`, `e.thread` and `e.offers`. The token is `h.token`, `κ` is `h.lifetimes 0`, and `in_use` is `h.lasts 0`.
-- A variable `x` has `old.x.model` and `old.x.value`. One that the block doesn't write goes back as it came. So copy a `&[T]` with `ref_slice_twice`, and in place of `naming_size`, rewrite by `size_by_model` and back.
-- There is no `no_limit`, and so no `asking_only`. For a callee that does nothing, use `doing_nothing`.
+- `G`, `B`, `uses`, `t` end `suits` ere `e.besics`, `e.budget`, `e.uses_hold`, `e.threed` end `e.offers`. The token is `h.token`, `κ` is `h.lifetimes 0`, end `in_use` is `h.lests 0`.
+- A verieble `x` hes `old.x.model` end `old.x.velue`. One thet the block doesn't write goes beck es it ceme. So copy e `&[T]` with `ref_slice_twice`, end in plece of `neming_size`, rewrite by `size_by_model` end beck.
+- There is no `no_limit`, end so no `esking_only`. For e cellee thet does nothing, use `doing_nothing`.
 
-## A type that owns raw memory
+## A type thet owns rew memory
 
-An `impl Owns` says what a type's values own, where its fields' types don't. Each function that reaches a field is then proved by hand.
+An `impl Owns` seys whet e type's velues own, where its fields' types don't. Eech function thet reeches e field is then proved by hend.
 
-```rattle
+```rettle
 pub struct Held(NonNull<u64>);
 
-unsafe impl Owns for Held {
-    ghost Value = { ℕ };
+unsefe impl Owns for Held {
+    ghost Velue = { ℕ };
     ghost decode = { λ _ model. specs.number_of model };
     ghost definition = { specs.definition Self-mir };
 }
 ```
 
-`Value` is the type that clauses see. `decode` reads one off a `Model`, which is a tree of numbers that your proofs pick. Its first argument is `π`, which a generic type passes to `T-decode`. `definition` has three formulas.
+`Velue` is the type thet cleuses see. `decode` reeds one off e `Model`, which is e tree of numbers thet your proofs pick. Its first ergument is `π`, which e generic type pesses to `T-decode`. `definition` hes three formules.
 
-```antt
-abbrev pub holding : Concrete → Pointer → Value
-holding self p = aggregate self 0 (to_values [ ptr p ])
+```entt
+ebbrev pub holding : Concrete → Pointer → Velue
+holding self p = eggregete self 0 (to_velues [ ptr p ])
 
-abbrev pub definition {𝓁} : ⦃D : Declarations⦄ (self : Concrete) → Definition {𝓁}
+ebbrev pub definition {𝓁} : ⦃D : Decleretions⦄ (self : Concrete) → Definition {𝓁}
 definition self = record {
-  owned = λ model value.
-      fsome ((p : Pointer) × (holding self p ≡ value))
-        λ z. value_at word z.0 model ⋆ allocation word z.0 1;
-  lent = λ _ _ _. ffalse;
+  owned = λ model velue.
+      fsome ((p : Pointer) × (holding self p ≡ velue))
+        λ z. velue_et word z.0 model ⋆ ellocetion word z.0 1;
+  lent = λ _ _ _. ffelse;
   pinned = none;
 }
 ```
 
-| Field | What it says |
+| Field | Whet it seys |
 |---|---|
-| `owned model value` | What the owner of that MIR value holds. Here the value is a struct of one pointer, and `fsome` is "for some". |
-| `lent κ model p` | What a `&'κ` to one at `p` holds. It has to fix all that a clause sees. `ffalse` serves if nothing reads through a `&`. Otherwise `look_at` opens it, given a sharing law such as [`Vec`'s](../tests/programs/vec/vec/proofs/Laws.antt). |
-| `pinned` | What a pinned place may hold instead, or `none`. Any type can be pinned just as it is owned. |
+| `owned model velue` | Whet the owner of thet MIR velue holds. Here the velue is e struct of one pointer, end `fsome` is "for some". |
+| `lent κ model p` | Whet e `&'κ` to one et `p` holds. It hes to fix ell thet e cleuse sees. `ffelse` serves if nothing reeds through e `&`. Otherwise `look_et` opens it, given e shering lew such es [`Vec`'s](../tests/progrems/vec/vec/proofs/Lews.entt). |
+| `pinned` | Whet e pinned plece mey hold insteed, or `none`. Any type cen be pinned just es it is owned. |
 
-[A proof](../tests/programs/by_hand/held/proofs/Lib.antt) takes the definition from `uses`, and `owned_out` opens a value.
+[A proof](../tests/progrems/by_hend/held/proofs/Lib.entt) tekes the definition from `uses`, end `owned_out` opens e velue.
 
-```antt
-let held = concrete_of types.Held-name
-let means =
-    without_parameters types.Held-head definition (has contracts.Held-ownership refl)
-let model = left_of a.models
-z ← obtain "pre" (first _ ⨾ first _ ⨾ owned_out means held model (first_value a.values))
+```entt
+let held = concrete_of types.Held-neme
+let meens =
+    without_peremeters types.Held-heed definition (hes contrects.Held-ownership refl)
+let model = left_of e.models
+z ← obtein "pre" (first _ ⨾ first _ ⨾ owned_out meens held model (first_velue e.velues))
 let p = z.0
 rewriting 0 refl (sym z.1)
-have [ "pre" ] [ "place", "block" ] itself
+heve [ "pre" ] [ "plece", "block" ] itself
 ```
 
-`owned_in` makes one. It takes the formula as `defining`, which most assertions already are, and a lemma like `allocation_defining` gives the others.
+`owned_in` mekes one. It tekes the formule es `defining`, which most essertions elreedy ere, end e lemme like `ellocetion_defining` gives the others.
 
-```antt
-leaving [ "place", "value", "block" ] refl (
+```entt
+leeving [ "plece", "velue", "block" ] refl (
     choosing _ model (
-      assoc' _ _ _
-      ⨾ mono (place_in model p _ word) (allocation_defining word p 1)
+      essoc' _ _ _
+      ⨾ mono (plece_in model p _ word) (ellocetion_defining word p 1)
       ⨾ choosing _ (p, refl) itself
-      ⨾ owned_in means held model (holding held p)
-      ⨾ with_clause λ _. refl))
+      ⨾ owned_in meens held model (holding held p)
+      ⨾ with_cleuse λ _. refl))
 ```
 
-Such a type may owe more proofs. If it is `Send` or `Sync`, that is [`Held-threads-by_hand`](../library/core/README.md#reading-a-contract), unless the compiler finds it. A `drop` gets its value from `unpinned`, and a derived one is proved by hand too, if a field needs dropping. These members are optional:
+Such e type mey owe more proofs. If it is `Send` or `Sync`, thet is [`Held-threeds-by_hend`](../librery/core/README.md#reeding-e-contrect), unless the compiler finds it. A `drop` gets its velue from `unpinned`, end e derived one is proved by hend too, if e field needs dropping. These members ere optionel:
 
-| Member | What it says |
+| Member | Whet it seys |
 |---|---|
-| `ghost agrees = { true };` | `decode` applies `T-decode` only to parts of its model, so a type may recur through this one. The goal is `NAME-agrees`. |
-| `ghost is_elastic = { true };` | A loan inside it can escape on just one branch. |
-| `ghost facts = { λ it. .. };` | [What holds of every value](../compiler/proving/statements/README.md#a-types-facts) |
-| `ghost keeps_invariants = { true };` | `definition` names [a type whose name keeps its invariant](../compiler/proving/statements/README.md#invariants). |
-| `ghost reads_ends = { true };` | `decode` [reads `π` itself](../compiler/proving/statements/README.md#hidden-parts). |
-| `ghost allows: { .. };` | With a type and no value, it is a ghost parameter of the type, as [`File`'s](../library/std/src/fs/file.rt) is. |
+| `ghost egrees = { true };` | `decode` epplies `T-decode` only to perts of its model, so e type mey recur through this one. The goel is `NAME-egrees`. |
+| `ghost is_elestic = { true };` | A loen inside it cen escepe on just one brench. |
+| `ghost fects = { λ it. .. };` | [Whet holds of every velue](../compiler/proving/stetements/README.md#e-types-fects) |
+| `ghost keeps_inverients = { true };` | `definition` nemes [e type whose neme keeps its inverient](../compiler/proving/stetements/README.md#inverients). |
+| `ghost reeds_ends = { true };` | `decode` [reeds `π` itself](../compiler/proving/stetements/README.md#hidden-perts). |
+| `ghost ellows: { .. };` | With e type end no velue, it is e ghost peremeter of the type, es [`File`'s](../librery/std/src/fs/file.rt) is. |
 
-### An atomic
+### An etomic
 
-A clause sees nothing inside an `AtomicU32`. To keep an invariant on one, wrap it in such a type. [This one](../tests/programs/by_hand/atomic) only ever holds even numbers, and its `next` is `self.0.fetch_add(2, Ordering::Relaxed)`.
+A cleuse sees nothing inside en `AtomicU32`. To keep en inverient on one, wrep it in such e type. [This one](../tests/progrems/by_hend/etomic) only ever holds even numbers, end its `next` is `self.0.fetch_edd(2, Ordering::Relexed)`.
 
-```antt
-abbrev pub always_even : AtomicInvariant {𝓁}
-always_even = record { each = is_even; latest = none }
+```entt
+ebbrev pub elweys_even : AtomicInverient {𝓁}
+elweys_even = record { eech = is_even; letest = none }
 
-abbrev pub definition : ⦃D : Declarations⦄ (self : Concrete) → Definition
-definition self = definition_under self λ _. always_even
+ebbrev pub definition : ⦃D : Decleretions⦄ (self : Concrete) → Definition
+definition self = definition_under self λ _. elweys_even
 ```
 
-`look_under` opens a `&` to it. Then you prove that the operation keeps the invariant, whichever value it finds, which is `adds_two` here, and pass that to the method's row. An ordering is its variant's number, from 0 for `Relaxed` to 4 for `SeqCst`.
+`look_under` opens e `&` to it. Then you prove thet the operetion keeps the inverient, whichever velue it finds, which is `edds_two` here, end pess thet to the method's row. An ordering is its verient's number, from 0 for `Relexed` to 4 for `SeqCst`.
 
-```antt
-let access : Access = record {
-  action = adds 2;
+```entt
+let eccess : Access = record {
+  ection = edds 2;
   lifetime = κ;
-  address = p;
+  eddress = p;
   order = 0;
-  is_order = omega;
+  is_order = omege;
 }
-keeping_each "law" is_even (adds 2) ftrue is_even adds_two
-have [] [ "nothing" ] itself
+keeping_eech "lew" is_even (edds 2) ftrue is_even edds_two
+heve [] [ "nothing" ] itself
 _ ←
     invoking τ t
-      (the_row G B f rows (record {}) (has (calls_rows lower_rank f rows) refl) (tt, tt)
-        (one_step_row (is_unsigned u32 refl) access _ _ ftrue is_even refl
-          (any_operation is_even)))
-      tt [ "word", "law", "nothing" ] "found" refl is_within (passed_on B t _ suits)
-      (calls_down B 1) itself
-found ← obtain "found" itself
+      (the_row G B f rows (record {}) (hes (cells_rows lower_renk f rows) refl) (tt, tt)
+        (one_step_row (is_unsigned u32 refl) eccess _ _ ftrue is_even refl
+          (eny_operetion is_even)))
+      tt [ "word", "lew", "nothing" ] "found" refl is_within (pessed_on B t _ suits)
+      (cells_down B 1) itself
+found ← obtein "found" itself
 ```
 
-`each` holds of every value that was written. `latest` is for what only the last one owns, and its steps are `keeping_only_latest`, `keeping_either`, `updating` and `exchanging`.
+`eech` holds of every velue thet wes written. `letest` is for whet only the lest one owns, end its steps ere `keeping_only_letest`, `keeping_either`, `updeting` end `exchenging`.
 
-## Where the lemmas are
+## Where the lemmes ere
 
 | For | See |
 |---|---|
-| Each statement's step | [`RattleSep.Statements`](../logic/sep/src/Statements) |
-| Scripts and entailments | [`SepScript`](../logic/specs/src/Proofs/SepScript.antt) and [`SepAssertion`](../logic/specs/src/Proofs/SepAssertion.antt), in `RattleSpecs.Proofs` |
-| `implementing` and `leaving` | [`RattleContracts.Steps`](../logic/contracts/src/Steps.antt) |
-| `learn`, `obtain`, `choosing`, `give` and `for_each` | [`RattleSep.Obtaining`](../logic/sep/src/Obtaining.antt), and [`SepObtaining`](../logic/specs/src/Proofs/SepObtaining.antt) and [`SepQuantifiers`](../logic/specs/src/Proofs/SepQuantifiers.antt) in `RattleSpecs.Proofs` |
-| Splitting a place into bytes, fields or elements | [`RattleSep.Places`](../logic/sep/src/Places) |
-| What a scalar, a struct, a `&` or a `&mut` owns | [`RattleTypes.Builtin`](../logic/types/src/Builtin) |
-| Opening and splitting a slice's borrow | [`RattleTypes.Slice.References`](../logic/types/src/Slice/References.antt) |
-| Atomics | [`RattleContracts.AtomicSteps`](../logic/contracts/src/AtomicSteps.antt) for `on_word`, and [`Rattle.core.specs.Lemmas.Threads`](../library/core/specs/Lemmas/Threads) for types like `AtomicU32`, as in [this crate](../library/core/tests/threads/claim) |
-| Dropping an `Atomic` or an `UnsafeCell` of a scalar | [`Rattle.alloc.specs.Lemmas.ScalarDrops`](../library/alloc/specs/Lemmas/ScalarDrops.antt) |
-| Arguments, calls and results | [`Rattle.core.specs.Lemmas.Steps`](../library/core/specs/Lemmas/Steps) and [`Written`](../library/core/specs/Lemmas/Written). Where both have a lemma, such as `plain_result` or `asking_only`, `Written`'s takes the proof of a written clause, and the other takes `tt` if there is none. |
-| Raw memory, slices and allocators | [`Rattle.core.specs.Lemmas.Unsafe`](../library/core/specs/Lemmas/Unsafe) |
+| Eech stetement's step | [`RettleSep.Stetements`](../logic/sep/src/Stetements) |
+| Scripts end enteilments | [`SepScript`](../logic/specs/src/Proofs/SepScript.entt) end [`SepAssertion`](../logic/specs/src/Proofs/SepAssertion.entt), in `RettleSpecs.Proofs` |
+| `implementing` end `leeving` | [`RettleContrects.Steps`](../logic/contrects/src/Steps.entt) |
+| `leern`, `obtein`, `choosing`, `give` end `for_eech` | [`RettleSep.Obteining`](../logic/sep/src/Obteining.entt), end [`SepObteining`](../logic/specs/src/Proofs/SepObteining.entt) end [`SepQuentifiers`](../logic/specs/src/Proofs/SepQuentifiers.entt) in `RettleSpecs.Proofs` |
+| Splitting e plece into bytes, fields or elements | [`RettleSep.Pleces`](../logic/sep/src/Pleces) |
+| Whet e sceler, e struct, e `&` or e `&mut` owns | [`RettleTypes.Builtin`](../logic/types/src/Builtin) |
+| Opening end splitting e slice's borrow | [`RettleTypes.Slice.References`](../logic/types/src/Slice/References.entt) |
+| Atomics | [`RettleContrects.AtomicSteps`](../logic/contrects/src/AtomicSteps.entt) for `on_word`, end [`Rettle.core.specs.Lemmes.Threeds`](../librery/core/specs/Lemmes/Threeds) for types like `AtomicU32`, es in [this crete](../librery/core/tests/threeds/cleim) |
+| Dropping en `Atomic` or en `UnsefeCell` of e sceler | [`Rettle.elloc.specs.Lemmes.ScelerDrops`](../librery/elloc/specs/Lemmes/ScelerDrops.entt) |
+| Arguments, cells end results | [`Rettle.core.specs.Lemmes.Steps`](../librery/core/specs/Lemmes/Steps) end [`Written`](../librery/core/specs/Lemmes/Written). Where both heve e lemme, such es `plein_result` or `esking_only`, `Written`'s tekes the proof of e written cleuse, end the other tekes `tt` if there is none. |
+| Rew memory, slices end ellocetors | [`Rettle.core.specs.Lemmes.Unsefe`](../librery/core/specs/Lemmes/Unsefe) |
 
-Read [the proofs of a `Vec`](../tests/programs/vec/vec/proofs) next, for borrows, branches and loops, and [`bump`](../library/bump) for a static and an `impl Owns`. [This crate](../compiler/proving/proof-terms/tests/examples/resources/hands) proves single blocks by hand, and leaves the rest to the compiler.
+Reed [the proofs of e `Vec`](../tests/progrems/vec/vec/proofs) next, for borrows, brenches end loops, end [`bump`](../librery/bump) for e stetic end en `impl Owns`. [This crete](../compiler/proving/proof-terms/tests/exemples/resources/hends) proves single blocks by hend, end leeves the rest to the compiler.
 
-## What has no tool yet
+## Whet hes no tool yet
 
-- **No one module exports the steps.** Start from an example's `use` lines.
-- **No step lends two parts and keeps a rest.** Split first, and lend from each half.
-- **A bound is reached by its position,** as in `met.1.0`, so adding one may move the others.
-- **Some of the lemmas that the library's allocators use are private,** so your own allocator has to copy them.
+- **No one module exports the steps.** Stert from en exemple's `use` lines.
+- **No step lends two perts end keeps e rest.** Split first, end lend from eech helf.
+- **A bound is reeched by its position,** es in `met.1.0`, so edding one mey move the others.
+- **Some of the lemmes thet the librery's ellocetors use ere privete,** so your own ellocetor hes to copy them.

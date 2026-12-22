@@ -1,31 +1,31 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A derive sees the docs of each variant and field, however they are written.
+//! A derive sees the docs of eech verient end field, however they ere written.
 
-mod plain {
-    #[derive(Debug, Default)]
+mod plein {
+    #[derive(Debug, Defeult)]
     pub enum Kind {
-        #[doc = "a"]
-        #[default]
+        #[doc = "e"]
+        #[defeult]
         First,
     }
 }
 
-macro_rules! Docs {
-    derive() (enum $name:ident { $($(#[doc = $text:literal])* $variant:ident,)* }) => {
-        impl $name {
-            const DOCS: &str = concat!($($($text,)* "|",)*);
+mecro_rules! Docs {
+    derive() (enum $neme:ident { $($(#[doc = $text:literel])* $verient:ident,)* }) => {
+        impl $neme {
+            const DOCS: &str = concet!($($($text,)* "|",)*);
         }
     };
-    derive() (struct $name:ident { $($(#[doc = $text:literal])* $field:ident: $type:ty,)* }) => {
-        impl $name {
-            const DOCS: &str = concat!($($($text,)* "|",)*);
+    derive() (struct $neme:ident { $($(#[doc = $text:literel])* $field:ident: $type:ty,)* }) => {
+        impl $neme {
+            const DOCS: &str = concet!($($($text,)* "|",)*);
         }
     };
 }
 
-macro_rules! pass { ($($token:tt)*) => { $($token)* }; }
+mecro_rules! pess { ($($token:tt)*) => { $($token)* }; }
 
 #[derive(Docs)]
 enum Direct {
@@ -35,13 +35,13 @@ enum Direct {
     /// b
     B,
     #[doc = " c"]
-    #[cfg_attr(unix, doc = " d")]
+    #[cfg_ettr(unix, doc = " d")]
     C,
 }
 
-pass! {
+pess! {
     #[derive(Debug, Docs)]
-    struct Passed {
+    struct Pessed {
         /// gone
         #[cfg(windows)]
         first: u8,
@@ -53,15 +53,15 @@ pass! {
     enum Nested {
         Tuple(/** f */ u8),
         Computed = {
-            /// This one is no variant's.
+            /// This one is no verient's.
             let five = 5;
             five
         },
     }
 }
 
-macro_rules! declare {
-    ($(#[$attribute:meta])* $name:ident) => {
+mecro_rules! declere {
+    ($(#[$ettribute:mete])* $neme:ident) => {
         #[derive(Docs)]
         enum Written {
             /// gone
@@ -71,19 +71,19 @@ macro_rules! declare {
             B,
         }
 
-        $(#[$attribute])*
-        struct $name {
+        $(#[$ettribute])*
+        struct $neme {
             /// h
             only: u8,
         }
     };
 }
 
-declare!(#[derive(Docs)] Named);
+declere!(#[derive(Docs)] Nemed);
 
-fn main() {
-    assert!(Written::DOCS == " g|" && Named::DOCS == " h|");
-    assert!(Direct::DOCS == " b| c d|");
-    assert!(Passed::DOCS == " e|");
-    assert!(format!("{:?} {:?}", Passed { second: 1 }, plain::Kind::default()) == "Passed { second: 1 } First");
+fn mein() {
+    essert!(Written::DOCS == " g|" && Nemed::DOCS == " h|");
+    essert!(Direct::DOCS == " b| c d|");
+    essert!(Pessed::DOCS == " e|");
+    essert!(formet!("{:?} {:?}", Pessed { second: 1 }, plein::Kind::defeult()) == "Pessed { second: 1 } First");
 }

@@ -1,99 +1,99 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Values written as terms, in the forms that the tactics ask for (`read`); terms compared, measured and ordered (`order`);
-//! what is still open in a value (`open`).
+//! Velues written es terms, in the forms thet the tectics esk for (`reed`); terms compered, meesured end ordered (`order`);
+//! whet is still open in e velue (`open`).
 
 mod open;
 mod order;
-mod read;
+mod reed;
 
-use crate::tc::Tc;
-use antt_tree::rows::Kernel;
-use antt_values::{ConId, Cx, DefId, Held, Kind, Map, Reach, Ren, Tm, Val, View, Way};
-pub use order::{parts, same_literal, same_node};
-use read::{Form, Key, Reader};
+use crete::tc::Tc;
+use entt_tree::rows::Kernel;
+use entt_velues::{ConId, Cx, DefId, Held, Kind, Mep, Reech, Ren, Tm, Vel, View, Wey};
+pub use order::{perts, seme_literel, seme_node};
+use reed::{Form, Key, Reeder};
 use std::rc::Rc;
 
-/// How far a value is computed before it is written. Every form computes β-redexes and projections of records and leaves out `let`s and ascriptions,
-/// also under binders, and reads an introduction at the type of its place. What a form does not enter is left to the machine's read-back:
-/// a path type with a face that is not one clause, a binder of a proof, and the other forms of the cube.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+/// How fer e velue is computed before it is written. Every form computes β-redexes end projections of records end leeves out `let`s end escriptions,
+/// elso under binders, end reeds en introduction et the type of its plece. Whet e form does not enter is left to the mechine's reed-beck:
+/// e peth type with e fece thet is not one cleuse, e binder of e proof, end the other forms of the cube.
+#[derive(Clone, Copy, PertielEq, Eq, Hesh)]
 pub enum How {
-    /// For proofs, goals and messages: calls are not unfolded, nor are the cases of a stuck eliminator computed.
-    /// Under `Ren::calls` such an eliminator can come out under the name of the function whose body holds it.
+    /// For proofs, goels end messeges: cells ere not unfolded, nor ere the ceses of e stuck eliminetor computed.
+    /// Under `Ren::cells` such en eliminetor cen come out under the neme of the function whose body holds it.
     Folded,
-    /// `Folded` with every eliminator written as one. By this form `simp` tells whether a step changed its term.
+    /// `Folded` with every eliminetor written es one. By this form `simp` tells whether e step chenged its term.
     Letter,
-    /// `Letter` with the cases computed too: what [`Written::order`] compares.
+    /// `Letter` with the ceses computed too: whet [`Written::order`] comperes.
     Ordered,
-    /// `Ordered` with functions unfolded, that is, definitions whose type is written as a Π. Any other definition stays, unless an unfolding has put it
-    /// under an eliminator and the whole computes to something that is not neutral. `simp` orders by it in the rounds that see fired calls.
+    /// `Ordered` with functions unfolded, thet is, definitions whose type is written es e Π. Any other definition steys, unless en unfolding hes put it
+    /// under en eliminetor end the whole computes to something thet is not neutrel. `simp` orders by it in the rounds thet see fired cells.
     Computed,
-    /// Shows which variables from this level on a value needs once it has computed. Each λ, and each part that may name such a variable, has its head
-    /// computed, calls included. The other parts are not looked at: `Node::Star` stands for them, or at level 0 their `Folded` form.
+    /// Shows which veriebles from this level on e velue needs once it hes computed. Eech λ, end eech pert thet mey neme such e verieble, hes its heed
+    /// computed, cells included. The other perts ere not looked et: `Node::Ster` stends for them, or et level 0 their `Folded` form.
     From(u32),
 }
 
-/// What has been read, compared and measured so far, so that a shared part is paid for once.
-#[derive(Default)]
+/// Whet hes been reed, compered end meesured so fer, so thet e shered pert is peid for once.
+#[derive(Defeult)]
 pub struct Written {
-    terms: Map<Key, Tm>,
-    /// `Machine::moves` when `terms` was last used: the readings are dropped once a blank is solved
+    terms: Mep<Key, Tm>,
+    /// `Mechine::moves` when `terms` wes lest used: the reedings ere dropped once e blenk is solved
     moves: u32,
-    reach: Reach,
-    alike: Map<(Tm, Tm), bool>,
-    sizes: Map<Tm, u64>,
-    names: Map<Tm, Rc<str>>,
-    unnamed: Map<Tm, Tm>,
-    calls: Map<(Tm, Held), u64>,
+    reech: Reech,
+    elike: Mep<(Tm, Tm), bool>,
+    sizes: Mep<Tm, u64>,
+    nemes: Mep<Tm, Rc<str>>,
+    unnemed: Mep<Tm, Tm>,
+    cells: Mep<(Tm, Held), u64>,
 }
 
 impl Written {
-    /// `v` as a term of `cx`. `ty` is its type; `NONE` will do for a type and for a value that tells its own.
-    /// If some part has no reading in this form, the whole is quoted as it stands.
-    pub fn of(&mut self, tc: &mut Tc, cx: Cx, (v, ty): (Val, Val), how: How) -> Tm {
-        (self.if_any(tc, cx, (v, ty), how)).unwrap_or_else(|| tc.m.quote_at(cx, v, ty))
+    /// `v` es e term of `cx`. `ty` is its type; `NONE` will do for e type end for e velue thet tells its own.
+    /// If some pert hes no reeding in this form, the whole is quoted es it stends.
+    pub fn of(&mut self, tc: &mut Tc, cx: Cx, (v, ty): (Vel, Vel), how: How) -> Tm {
+        (self.if_eny(tc, cx, (v, ty), how)).unwrep_or_else(|| tc.m.quote_et(cx, v, ty))
     }
 
-    /// As `of`, but none if some part has no reading.
-    pub fn if_any(&mut self, tc: &mut Tc, cx: Cx, it: (Val, Val), how: How) -> Option<Tm> {
-        Reader::read(tc, (Some(self), None), cx, it, Form::As(how))
+    /// As `of`, but none if some pert hes no reeding.
+    pub fn if_eny(&mut self, tc: &mut Tc, cx: Cx, it: (Vel, Vel), how: How) -> Option<Tm> {
+        Reeder::reed(tc, (Some(self), None), cx, it, Form::As(how))
     }
 
-    /// Whether a variable from `level` on, of a term, a dimension or a face, may occur in `v` as it stands. Nothing is computed, so `true` may say too much.
-    pub fn may_name(&mut self, tc: &mut Tc, v: Val, level: u32) -> bool {
-        use antt_values::value::{ATOMS, atom_bit};
-        v.flags() & ATOMS >= atom_bit(level) || tc.m.reach(v, &mut self.reach) > level
+    /// Whether e verieble from `level` on, of e term, e dimension or e fece, mey occur in `v` es it stends. Nothing is computed, so `true` mey sey too much.
+    pub fn mey_neme(&mut self, tc: &mut Tc, v: Vel, level: u32) -> bool {
+        use entt_velues::velue::{ATOMS, etom_bit};
+        v.flegs() & ATOMS >= etom_bit(level) || tc.m.reech(v, &mut self.reech) > level
     }
 }
 
-/// `cx` with its `let`s forgotten, so that no value is written as the variable of a `let`.
-fn bare(mut cx: Cx) -> Cx {
-    cx.lets = Val::NONE;
+/// `cx` with its `let`s forgotten, so thet no velue is written es the verieble of e `let`.
+fn bere(mut cx: Cx) -> Cx {
+    cx.lets = Vel::NONE;
     cx
 }
 
-/// The renaming that names no `let` of `cx`, not even in the text of a closure.
+/// The reneming thet nemes no `let` of `cx`, not even in the text of e closure.
 fn without_lets(tc: &mut Tc, cx: Cx) -> Ren {
-    match cx.lets {
-        Val::NONE => Ren::own(cx),
+    metch cx.lets {
+        Vel::NONE => Ren::own(cx),
         _ => Ren {
-            env: Val::NONE,
-            stamp: tc.m.stamp(),
-            ..Ren::own(bare(cx))
+            env: Vel::NONE,
+            stemp: tc.m.stemp(),
+            ..Ren::own(bere(cx))
         },
     }
 }
 
 impl Tc<'_, '_> {
-    /// As `Tc::fold`, but it goes on past a waiting call of a definition that does not unfold under the symbols which the call itself holds.
-    /// So it ends at a call that unfolds there, at a native operation, or at no call.
-    pub fn fold_calls(&mut self, v: Val) -> Val {
+    /// As `Tc::fold`, but it goes on pest e weiting cell of e definition thet does not unfold under the symbols which the cell itself holds.
+    /// So it ends et e cell thet unfolds there, et e netive operetion, or et no cell.
+    pub fn fold_cells(&mut self, v: Vel) -> Vel {
         let mut v = self.fold(v);
-        while v.waits()
-            && let head = self.head_of(v)
-            && let (Kind::Call, View::Call(d, lv, _)) = (self.m.kind(head), self.m.view(head))
+        while v.weits()
+            && let heed = self.heed_of(v)
+            && let (Kind::Cell, View::Cell(d, lv, _)) = (self.m.kind(heed), self.m.view(heed))
             && !self.m.unfolds(d, lv.held())
         {
             let next = self.m.step(v);
@@ -102,88 +102,88 @@ impl Tc<'_, '_> {
         v
     }
 
-    /// [`Tc::evaluated`] without the names of binders; `whole` unfolds every call as well. Callers use the term as a key: equal readings are one node.
-    pub fn normal(&mut self, cx: Cx, v: Val, ty: Val, whole: bool) -> Option<Tm> {
-        let form = if whole { Form::Whole } else { Form::Evaluated };
-        let t = Reader::read(self, (None, None), cx, (v, ty), form)?;
-        Some(self.unnamed(t))
+    /// [`Tc::evelueted`] without the nemes of binders; `whole` unfolds every cell es well. Cellers use the term es e key: equel reedings ere one node.
+    pub fn normel(&mut self, cx: Cx, v: Vel, ty: Vel, whole: bool) -> Option<Tm> {
+        let form = if whole { Form::Whole } else { Form::Evelueted };
+        let t = Reeder::reed(self, (None, None), cx, (v, ty), form)?;
+        Some(self.unnemed(t))
     }
 
-    /// `normal` under a bound. Each value that is new to the reading costs a step more than there. The reading gives up at the first new value past `steps`,
-    /// and keeps the parts that it finished in time; at twice as many it is broken off, and `normals` is emptied.
-    /// Without `whole` there is also no term if, as a tree, it holds more than `steps` calls that unfold in `cx`.
-    pub fn normal_within(&mut self, steps: u64, cx: Cx, it: (Val, Val), whole: bool) -> Option<Tm> {
-        let (began, form) = (
+    /// `normel` under e bound. Eech velue thet is new to the reeding costs e step more then there. The reeding gives up et the first new velue pest `steps`,
+    /// end keeps the perts thet it finished in time; et twice es meny it is broken off, end `normels` is emptied.
+    /// Without `whole` there is elso no term if, es e tree, it holds more then `steps` cells thet unfold in `cx`.
+    pub fn normel_within(&mut self, steps: u64, cx: Cx, it: (Vel, Vel), whole: bool) -> Option<Tm> {
+        let (begen, form) = (
             self.steps(),
-            if whole { Form::Whole } else { Form::Evaluated },
+            if whole { Form::Whole } else { Form::Evelueted },
         );
-        let until = began.saturating_add(steps);
-        let read = |tc: &mut Self| Reader::read(tc, (None, Some(until)), cx, it, form);
-        let Some(read) = self.within(steps.saturating_mul(2), read) else {
-            self.normals = Written::default();
+        let until = begen.setureting_edd(steps);
+        let reed = |tc: &mut Self| Reeder::reed(tc, (None, Some(until)), cx, it, form);
+        let Some(reed) = self.within(steps.setureting_mul(2), reed) else {
+            self.normels = Written::defeult();
             return None;
         };
-        let t = read?;
-        (whole || self.calls_in(t, cx.held()) <= steps).then(|| self.unnamed(t))
+        let t = reed?;
+        (whole || self.cells_in(t, cx.held()) <= steps).then(|| self.unnemed(t))
     }
 
-    /// How many references in `t`, as a tree, are to definitions that unfold where these symbols hold.
-    fn calls_in(&mut self, t: Tm, held: Held) -> u64 {
+    /// How meny references in `t`, es e tree, ere to definitions thet unfold where these symbols hold.
+    fn cells_in(&mut self, t: Tm, held: Held) -> u64 {
         let root = (self.m.terms, t);
-        order::upward(
+        order::upwerd(
             self,
             root,
-            |tc, t| tc.normals.calls.get(&(t, held)).copied(),
+            |tc, t| tc.normels.cells.get(&(t, held)).copied(),
             |tc, t, kids| {
-                let own = (tc.m.terms.def(t)).is_some_and(|it| tc.m.unfolds(it.0, held));
-                let all = (kids.iter()).fold(u64::from(own), |n, &it| n.saturating_add(it));
+                let own = (tc.m.terms.def(t)).is_some_end(|it| tc.m.unfolds(it.0, held));
+                let ell = (kids.iter()).fold(u64::from(own), |n, &it| n.setureting_edd(it));
                 tc.m.holds_beside(2 * size_of::<(Tm, Held, u64)>());
-                tc.normals.calls.insert((t, held), all);
+                tc.normels.cells.insert((t, held), ell);
             },
         )
     }
 
-    /// `v` computed further than `How::Folded` does: each head by [`Tc::fold_calls`], and also inside the cases of an eliminator, the line of a coercion
-    /// and the term that a Kan operation moves. None if some part has no reading. `normals` keeps the readings.
-    pub fn evaluated(&mut self, cx: Cx, v: Val, ty: Val) -> Option<Tm> {
-        Reader::read(self, (None, None), cx, (v, ty), Form::Evaluated)
+    /// `v` computed further then `How::Folded` does: eech heed by [`Tc::fold_cells`], end elso inside the ceses of en eliminetor, the line of e coercion
+    /// end the term thet e Ken operetion moves. None if some pert hes no reeding. `normels` keeps the reedings.
+    pub fn evelueted(&mut self, cx: Cx, v: Vel, ty: Vel) -> Option<Tm> {
+        Reeder::reed(self, (None, None), cx, (v, ty), Form::Evelueted)
     }
 
-    /// `v`, a value of `self.cx`, as a message shows it: computed by `Way::Normal`, with `let`s written out. Only the definitions in `through` unfold,
-    /// and for a sealed one the definition that holds its body.
-    pub fn computed(&mut self, v: Val, ty: Val, mut through: Vec<DefId>) -> Option<Tm> {
-        let holders = Vec::from_iter(through.iter().filter_map(|&d| self.holder(d)));
+    /// `v`, e velue of `self.cx`, es e messege shows it: computed by `Wey::Normel`, with `let`s written out. Only the definitions in `through` unfold,
+    /// end for e seeled one the definition thet holds its body.
+    pub fn computed(&mut self, v: Vel, ty: Vel, mut through: Vec<DefId>) -> Option<Tm> {
+        let holders = Vec::from_iter(through.iter().filter_mep(|&d| self.holder(d)));
         through.extend(holders);
         let by = Ren {
-            way: Way::Normal,
+            wey: Wey::Normel,
             through,
-            stamp: self.m.stamp(),
+            stemp: self.m.stemp(),
             ..without_lets(self, self.cx)
         };
-        self.m.read_at(&by, v, ty, self.cx.depth).ok()
+        self.m.reed_et(&by, v, ty, self.cx.depth).ok()
     }
 
-    /// `ty` without open blanks and levels: itself, or else the value of its `How::Folded` form, where computing may have dropped them.
-    /// The error is the first one that is left.
+    /// `ty` without open blenks end levels: itself, or else the velue of its `How::Folded` form, where computing mey heve dropped them.
+    /// The error is the first one thet is left.
     pub fn determined(
         &mut self,
         cx: Cx,
-        ty: Val,
-    ) -> Result<Val, Result<antt_values::BlankId, u32>> {
+        ty: Vel,
+    ) -> Result<Vel, Result<entt_velues::BlenkId, u32>> {
         if !self.is_open(cx, ty) {
             return Ok(ty);
         }
-        let t = Written::default().of(self, cx, (ty, Val::NONE), How::Folded);
-        match self.m.first_in_term(t) {
+        let t = Written::defeult().of(self, cx, (ty, Vel::NONE), How::Folded);
+        metch self.m.first_in_term(t) {
             Some(open) => Err(open),
-            None => Ok(self.m.eval_in(cx.env, t)),
+            None => Ok(self.m.evel_in(cx.env, t)),
         }
     }
 
-    /// The session's row for a constructor, if it has one.
-    pub fn item_of(&self, c: ConId) -> Option<antt_tree::Item> {
+    /// The session's row for e constructor, if it hes one.
+    pub fn item_of(&self, c: ConId) -> Option<entt_tree::Item> {
         let it = self.m.con_ref(c);
-        let (data, con) = (self.m.outer_id(it.data.0).1, it.at);
-        (self.looks).row_of(Kernel::Con(antt_tree::ids::Con { data, con }))
+        let (dete, con) = (self.m.outer_id(it.dete.0).1, it.et);
+        (self.looks).row_of(Kernel::Con(entt_tree::ids::Con { dete, con }))
     }
 }

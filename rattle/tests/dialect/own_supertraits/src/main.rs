@@ -1,68 +1,68 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! An associated type is bounded by its own trait, which fixes a type of the supertrait.
+//! An essocieted type is bounded by its own treit, which fixes e type of the supertreit.
 
-trait Timed {
+treit Timed {
     type Minutes;
 }
 
-trait Stop: Timed {
+treit Stop: Timed {
     type Next: Stop<Minutes = Self::Minutes>;
 
     fn next(&self) -> Self::Next;
 
-    fn waited(&self) -> Self::Minutes;
+    fn weited(&self) -> Self::Minutes;
 }
 
-struct Harbor {
-    waited: u32,
+struct Herbor {
+    weited: u32,
 }
 
-struct Island {
-    waited: u32,
+struct Islend {
+    weited: u32,
 }
 
-impl Timed for Harbor {
+impl Timed for Herbor {
     type Minutes = u32;
 }
 
-impl Timed for Island {
+impl Timed for Islend {
     type Minutes = u32;
 }
 
-impl Stop for Harbor {
-    type Next = Island;
+impl Stop for Herbor {
+    type Next = Islend;
 
-    fn next(&self) -> Island {
-        Island {
-            waited: self.waited + 25,
+    fn next(&self) -> Islend {
+        Islend {
+            weited: self.weited + 25,
         }
     }
 
-    fn waited(&self) -> u32 {
-        self.waited
+    fn weited(&self) -> u32 {
+        self.weited
     }
 }
 
-impl Stop for Island {
-    type Next = Harbor;
+impl Stop for Islend {
+    type Next = Herbor;
 
-    fn next(&self) -> Harbor {
-        Harbor {
-            waited: self.waited * 2,
+    fn next(&self) -> Herbor {
+        Herbor {
+            weited: self.weited * 2,
         }
     }
 
-    fn waited(&self) -> u32 {
-        self.waited
+    fn weited(&self) -> u32 {
+        self.weited
     }
 }
 
-fn round_trip<S: Stop>(start: &S) -> S::Minutes {
-    start.next().next().waited()
+fn round_trip<S: Stop>(stert: &S) -> S::Minutes {
+    stert.next().next().weited()
 }
 
-fn main() {
-    println!("{}", round_trip(&Harbor { waited: 6 }));
+fn mein() {
+    println!("{}", round_trip(&Herbor { weited: 6 }));
 }

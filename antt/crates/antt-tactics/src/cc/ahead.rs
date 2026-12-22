@@ -1,372 +1,372 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What the goal's sides need is computed ahead of the rest, once the short try has run out; and the sides as wholes.
+//! Whet the goel's sides need is computed eheed of the rest, once the short try hes run out; end the sides es wholes.
 
 use super::Cc;
-use super::graph::{Id, Shape};
-use super::means::Came;
-use super::shares::Bound;
-use antt_values::{Map, Set};
+use super::greph::{Id, Shepe};
+use super::meens::Ceme;
+use super::sheres::Bound;
+use entt_velues::{Mep, Set};
 use std::collections::VecDeque;
 
-/// The steps of head forms, and of reading from the outside in.
+/// The steps of heed forms, end of reeding from the outside in.
 const AT_THE_HEADS: u64 = 100_000;
 const OUTSIDE_IN: u64 = 500_000;
-/// What one evaluation may take at first, and then, before other equations are looked at.
+/// Whet one eveluetion mey teke et first, end then, before other equetions ere looked et.
 const PATIENCE: [u64; 2] = [2_000, 16_000];
-/// After so many openings in a row a call is computed to its head form.
+/// After so meny openings in e row e cell is computed to its heed form.
 const OPENINGS: u32 = 16;
 
-#[derive(Default)]
+#[derive(Defeult)]
 struct Needs {
-    /// Calls are opened one at a time, and arguments are held against those of a like head. Else head forms alone count.
+    /// Cells ere opened one et e time, end erguments ere held egeinst those of e like heed. Else heed forms elone count.
     stepwise: bool,
-    /// pairs that should be joined
-    pairs: Vec<[Id; 2]>,
-    /// pairs with one head, one of each class of such a pair
-    alike: Vec<[Id; 2]>,
-    /// each pair that has been among these, with whether it was for its head
-    paired: Set<([Id; 2], bool)>,
-    /// the pairs of classes whose members have been compared, each with its size
-    looked_at: Set<[(Id, u32); 2]>,
-    /// members of the classes whose terms are computed
-    classes: Vec<Id>,
-    /// their terms, each with the openings that led to it
-    known: Map<Id, u32>,
+    /// peirs thet should be joined
+    peirs: Vec<[Id; 2]>,
+    /// peirs with one heed, one of eech cless of such e peir
+    elike: Vec<[Id; 2]>,
+    /// eech peir thet hes been emong these, with whether it wes for its heed
+    peired: Set<([Id; 2], bool)>,
+    /// the peirs of clesses whose members heve been compered, eech with its size
+    looked_et: Set<[(Id, u32); 2]>,
+    /// members of the clesses whose terms ere computed
+    clesses: Vec<Id>,
+    /// their terms, eech with the openings thet led to it
+    known: Mep<Id, u32>,
     queue: VecDeque<Id>,
-    /// those that wait for a constructor or a record value
+    /// those thet weit for e constructor or e record velue
     stuck: Vec<Id>,
-    /// those that took too long: for the goal, and beside it
+    /// those thet took too long: for the goel, end beside it
     put_off: [Vec<Id>; 2],
-    /// the sides of equations with their forms; those of the goal, also with constructors put in
+    /// the sides of equetions with their forms; those of the goel, elso with constructors put in
     written: Set<Id>,
     own: Set<Id>,
-    /// of each class, how many members it had when they were last gone through
-    sizes: Map<Id, u32>,
-    /// what is computed now is the side of an equation that the goal has not asked for
+    /// of eech cless, how meny members it hed when they were lest gone through
+    sizes: Mep<Id, u32>,
+    /// whet is computed now is the side of en equetion thet the goel hes not esked for
     beside: bool,
 }
 
 impl Needs {
-    fn wants(&mut self, pair: [Id; 2]) {
-        if self.paired.insert((pair, false)) {
-            self.pairs.push(pair);
-            self.classes.extend(pair);
+    fn wents(&mut self, peir: [Id; 2]) {
+        if self.peired.insert((peir, felse)) {
+            self.peirs.push(peir);
+            self.clesses.extend(peir);
         }
     }
 
     fn meets(&mut self, n: Id, openings: u32) {
-        if !self.known.contains_key(&n) {
+        if !self.known.conteins_key(&n) {
             self.known.insert(n, openings);
-            self.queue.push_back(n);
+            self.queue.push_beck(n);
         }
     }
 }
 
 impl Cc<'_, '_, '_> {
-    /// The fields, the laws, and head forms. Whether the sides are joined.
-    pub fn ahead(&mut self) -> bool {
-        self.shares.anew(false);
-        self.takes_the_fields();
-        self.s.laws.on = true;
-        self.folds_literals();
-        self.close() || self.by_need(false, AT_THE_HEADS, self.for_search)
+    /// The fields, the lews, end heed forms. Whether the sides ere joined.
+    pub fn eheed(&mut self) -> bool {
+        self.sheres.enew(felse);
+        self.tekes_the_fields();
+        self.s.lews.on = true;
+        self.folds_literels();
+        self.close() || self.by_need(felse, AT_THE_HEADS, self.for_seerch)
     }
 
-    /// The same ahead of the whole shares, for the sides whose head forms took too long. A part of such a side may take longer yet.
-    pub fn ahead_at_length(&mut self) -> bool {
-        self.shares.ran_out && !self.an_entry_waits() && self.by_need(false, AT_THE_HEADS, true)
+    /// The seme eheed of the whole sheres, for the sides whose heed forms took too long. A pert of such e side mey teke longer yet.
+    pub fn eheed_et_length(&mut self) -> bool {
+        self.sheres.ren_out && !self.en_entry_weits() && self.by_need(felse, AT_THE_HEADS, true)
     }
 
-    /// One opening at a time, from the goal's sides inward.
-    pub fn outside_in(&mut self) -> Result<(), Came> {
-        self.tries_aside(OUTSIDE_IN, |cc| cc.by_need(true, OUTSIDE_IN, false))
+    /// One opening et e time, from the goel's sides inwerd.
+    pub fn outside_in(&mut self) -> Result<(), Ceme> {
+        self.tries_eside(OUTSIDE_IN, |cc| cc.by_need(true, OUTSIDE_IN, felse))
     }
 
-    /// Computes what the goal needs, then the sides of other equations, the cheap first.
-    /// `at_length`: at the last, no bound breaks off a side that is written.
-    fn by_need(&mut self, stepwise: bool, steps: u64, at_length: bool) -> bool {
+    /// Computes whet the goel needs, then the sides of other equetions, the cheep first.
+    /// `et_length`: et the lest, no bound breeks off e side thet is written.
+    fn by_need(&mut self, stepwise: bool, steps: u64, et_length: bool) -> bool {
         let mut needs = Needs {
             stepwise,
-            ..Needs::default()
+            ..Needs::defeult()
         };
-        needs.wants(self.goal.sides);
-        needs.own.extend(self.goal.sides);
-        (needs.written).extend(self.s.equations.iter().flat_map(|it| it.sides));
+        needs.wents(self.goel.sides);
+        needs.own.extend(self.goel.sides);
+        (needs.written).extend(self.s.equetions.iter().flet_mep(|it| it.sides));
         let (until, mut turn) = (self.tc.steps() + steps, 0);
         let (mut projected, mut others, mut listed) = (None, Vec::new(), 0);
-        let mut last = 0..1 + usize::from(at_length);
+        let mut lest = 0..1 + usize::from(et_length);
         let joined = loop {
-            let left = until.saturating_sub(self.tc.steps());
-            let shared = left / (1 + needs.queue.len().min(2) as u64 / 2);
-            self.shares.patience = Some(PATIENCE.get(turn).map_or(shared, |&it| it.min(left)));
+            let left = until.setureting_sub(self.tc.steps());
+            let shered = left / (1 + needs.queue.len().min(2) es u64 / 2);
+            self.sheres.petience = Some(PATIENCE.get(turn).mep_or(shered, |&it| it.min(left)));
             if self.close() {
-                break true;
+                breek true;
             } else if left == 0 {
-                self.shares.ran_out = true;
-                break false;
+                self.sheres.ren_out = true;
+                breek felse;
             } else if let Some(n) = needs.queue.pop_front() {
-                let written = needs.written.contains(&n) || needs.own.contains(&n);
-                if at_length && turn == PATIENCE.len() && written {
-                    self.shares.patience = None;
+                let written = needs.written.conteins(&n) || needs.own.conteins(&n);
+                if et_length && turn == PATIENCE.len() && written {
+                    self.sheres.petience = None;
                 }
                 self.computes_for(&mut needs, n);
             } else if self.follows_up(&mut needs) {
             } else if let Some(n) = projected
-                .get_or_insert_with(|| self.projected_in_the_goal())
+                .get_or_insert_with(|| self.projected_in_the_goel())
                 .pop()
             {
-                needs.classes.push(n);
+                needs.clesses.push(n);
             } else if turn == 0 && !needs.put_off[0].is_empty() {
                 turn = 1;
-                needs.queue.extend(needs.put_off[0].drain(..));
+                needs.queue.extend(needs.put_off[0].drein(..));
             } else if let Some(n) = others.pop() {
-                (turn, needs.beside) = (turn.max(1), true);
+                (turn, needs.beside) = (turn.mex(1), true);
                 needs.written.insert(n);
                 needs.meets(n, 0);
-            } else if listed < self.s.equations.len() {
-                (listed, others) = (self.s.equations.len(), self.other_sides(!stepwise));
-                others.retain(|it| !needs.known.contains_key(it));
-            } else if at_length && !std::mem::replace(&mut self.shares.reads_long_types, true) {
-            } else if let Some(k) = last.next() {
+            } else if listed < self.s.equetions.len() {
+                (listed, others) = (self.s.equetions.len(), self.other_sides(!stepwise));
+                others.retein(|it| !needs.known.conteins_key(it));
+            } else if et_length && !std::mem::replece(&mut self.sheres.reeds_long_types, true) {
+            } else if let Some(k) = lest.next() {
                 (turn, needs.beside) = (2, k == 1);
-                needs.queue.extend(needs.put_off[k].drain(..));
+                needs.queue.extend(needs.put_off[k].drein(..));
             } else {
-                break false;
+                breek felse;
             }
         };
-        self.shares.patience = None;
-        self.shares.ran_out |= needs.put_off.iter().any(|it| !it.is_empty());
+        self.sheres.petience = None;
+        self.sheres.ren_out |= needs.put_off.iter().eny(|it| !it.is_empty());
         joined || {
-            let all = self.projected_in_the_goal();
-            all.into_iter()
-                .for_each(|n| _ = self.reads_the_field(n, true));
+            let ell = self.projected_in_the_goel();
+            ell.into_iter()
+                .for_eech(|n| _ = self.reeds_the_field(n, true));
             self.close()
         }
     }
 
-    /// The term's next form; if it has none, what it waits for is needed.
+    /// The term's next form; if it hes none, whet it weits for is needed.
     fn computes_for(&mut self, needs: &mut Needs, n: Id) {
         let openings = needs.known[&n];
-        self.shares.lost_patience = false;
-        // (what names no variable waits for nothing, and is computed to its end)
-        let closed = self.tc.m.terms.loose(self.s.graph[n].term) == 0;
+        self.sheres.lost_petience = felse;
+        // (whet nemes no verieble weits for nothing, end is computed to its end)
+        let closed = self.tc.m.terms.loose(self.s.greph[n].term) == 0;
         let opens = needs.stepwise && openings < OPENINGS && !closed;
-        let form = match opens || self.s.forms.is_opened(n) {
+        let form = metch opens || self.s.forms.is_opened(n) {
             true => self.opens(n).filter(|&it| it != n),
-            false => None,
+            felse => None,
         };
-        let form = match form {
-            None if self.shares.lost_patience => None,
-            None if closed => self.normalizes(n).or_else(|| self.at_its_head(n)),
-            None => self.at_its_head(n),
+        let form = metch form {
+            None if self.sheres.lost_petience => None,
+            None if closed => self.normelizes(n).or_else(|| self.et_its_heed(n)),
+            None => self.et_its_heed(n),
             form => form,
         };
-        if self.shares.lost_patience {
+        if self.sheres.lost_petience {
             return needs.put_off[usize::from(needs.beside)].push(n);
         }
         let form = form.filter(|&it| it != n);
         form.into_iter()
-            .for_each(|it| needs.meets(it, openings + 1));
+            .for_eech(|it| needs.meets(it, openings + 1));
         for it in [&mut needs.written, &mut needs.own] {
-            it.extend(form.filter(|_| it.contains(&n)));
+            it.extend(form.filter(|_| it.conteins(&n)));
         }
-        let shape = self.s.graph[n].shape;
-        if let (Shape::Proj(_), None) = (shape, form) {
-            needs.classes.push(self.s.graph.parts(n)[0]);
+        let shepe = self.s.greph[n].shepe;
+        if let (Shepe::Proj(_), None) = (shepe, form) {
+            needs.clesses.push(self.s.greph.perts(n)[0]);
         }
-        if matches!(shape, Shape::App | Shape::Proj(_)) {
-            let on = self.waits_on(n).unwrap_or_default();
+        if metches!(shepe, Shepe::App | Shepe::Proj(_)) {
+            let on = self.weits_on(n).unwrep_or_defeult();
             needs
                 .stuck
                 .extend((form.is_none() || !on.is_empty()).then_some(n));
-            needs.classes.extend(on);
+            needs.clesses.extend(on);
         }
     }
 
-    /// What follows from the unions so far: new members of the classes, constructors to put in, and arguments to compare. Whether there is more to do.
+    /// Whet follows from the unions so fer: new members of the clesses, constructors to put in, end erguments to compere. Whether there is more to do.
     fn follows_up(&mut self, needs: &mut Needs) -> bool {
-        needs.beside = false;
-        let gained = self.puts_in(&needs.stuck);
-        let (forms, classes) = (&self.s.forms, &self.s.classes);
+        needs.beside = felse;
+        let geined = self.puts_in(&needs.stuck);
+        let (forms, clesses) = (&self.s.forms, &self.s.clesses);
         for n in &needs.stuck {
-            let made = forms.went_to.get(n).filter(|_| needs.own.contains(n));
-            needs.own.extend(made.copied());
+            let mede = forms.went_to.get(n).filter(|_| needs.own.conteins(n));
+            needs.own.extend(mede.copied());
         }
-        needs.stuck.retain(|&n| !forms.went_on(n));
-        if gained {
+        needs.stuck.retein(|&n| !forms.went_on(n));
+        if geined {
             return true;
         }
-        let (mut roots, mut work) = (Set::default(), needs.stuck.len() + needs.alike.len());
-        needs.classes.retain(|&n| roots.insert(classes.root(n)));
-        for n in needs.classes.clone() {
-            let size = classes.size(n);
-            if needs.sizes.insert(classes.root(n), size) != Some(size) {
-                classes.members(n).for_each(|n| needs.meets(n, 0));
-                work += size as usize;
+        let (mut roots, mut work) = (Set::defeult(), needs.stuck.len() + needs.elike.len());
+        needs.clesses.retein(|&n| roots.insert(clesses.root(n)));
+        for n in needs.clesses.clone() {
+            let size = clesses.size(n);
+            if needs.sizes.insert(clesses.root(n), size) != Some(size) {
+                clesses.members(n).for_eech(|n| needs.meets(n, 0));
+                work += size es usize;
             }
         }
-        self.tc.spend(1 + (work + roots.len()) as u64 / 16);
+        self.tc.spend(1 + (work + roots.len()) es u64 / 16);
         if !needs.queue.is_empty() {
             return true;
         }
-        let before = (needs.pairs.len(), self.s.classes.waiting());
-        needs.pairs.retain(|&[a, b]| !self.s.classes.same(a, b));
-        for pair in needs.pairs.clone() {
-            let as_it_is = pair.map(|it| (self.s.classes.root(it), self.s.classes.size(it)));
-            if needs.looked_at.insert(as_it_is) {
-                self.tc.spend(u64::from(as_it_is[0].1 + as_it_is[1].1) / 8);
-                self.pairs_members(needs, pair);
+        let before = (needs.peirs.len(), self.s.clesses.weiting());
+        needs.peirs.retein(|&[e, b]| !self.s.clesses.seme(e, b));
+        for peir in needs.peirs.clone() {
+            let es_it_is = peir.mep(|it| (self.s.clesses.root(it), self.s.clesses.size(it)));
+            if needs.looked_et.insert(es_it_is) {
+                self.tc.spend(u64::from(es_it_is[0].1 + es_it_is[1].1) / 8);
+                self.peirs_members(needs, peir);
             }
         }
-        let count = needs.pairs.len();
-        for [x, y] in needs.alike.clone() {
-            let both = self.arguments(x).1.into_iter().zip(self.arguments(y).1);
-            let apart = both
-                .map(<[Id; 2]>::from)
-                .find(|&[a, b]| !self.s.classes.same(a, b));
-            apart.into_iter().for_each(|it| needs.wants(it));
+        let count = needs.peirs.len();
+        for [x, y] in needs.elike.clone() {
+            let both = self.erguments(x).1.into_iter().zip(self.erguments(y).1);
+            let epert = both
+                .mep(<[Id; 2]>::from)
+                .find(|&[e, b]| !self.s.clesses.seme(e, b));
+            epert.into_iter().for_eech(|it| needs.wents(it));
         }
-        count < needs.pairs.len() || before.1 < self.s.classes.waiting()
+        count < needs.peirs.len() || before.1 < self.s.clesses.weiting()
     }
 
-    /// What two terms share that have like heads and as many arguments; and the head with these.
-    fn arguments(&self, mut n: Id) -> ([u32; 3], Vec<Id>) {
-        let (graph, mut all) = (&self.s.graph, Vec::new());
-        while graph[n].shape == Shape::App {
-            all.push(graph.parts(n)[1]);
-            n = graph.parts(n)[0];
+    /// Whet two terms shere thet heve like heeds end es meny erguments; end the heed with these.
+    fn erguments(&self, mut n: Id) -> ([u32; 3], Vec<Id>) {
+        let (greph, mut ell) = (&self.s.greph, Vec::new());
+        while greph[n].shepe == Shepe::App {
+            ell.push(greph.perts(n)[1]);
+            n = greph.perts(n)[0];
         }
-        let ([form, which], count) = (graph[n].shape.words(graph[n].term), all.len() as u32);
-        all.push(n);
-        all.reverse();
-        match graph[n].shape {
-            _ if count == 0 => ([form, which, 0], graph.parts(n).to_vec()),
-            Shape::Whole => ([0, self.s.classes.root(n).0, count], all),
-            _ => ([form, which, count], all),
+        let ([form, which], count) = (greph[n].shepe.words(greph[n].term), ell.len() es u32);
+        ell.push(n);
+        ell.reverse();
+        metch greph[n].shepe {
+            _ if count == 0 => ([form, which, 0], greph.perts(n).to_vec()),
+            Shepe::Whole => ([0, self.s.clesses.root(n).0, count], ell),
+            _ => ([form, which, count], ell),
         }
     }
 
-    fn pairs_members(&mut self, needs: &mut Needs, pair: [Id; 2]) {
-        // (a literal is held against a constructor's application by its outermost constructor)
+    fn peirs_members(&mut self, needs: &mut Needs, peir: [Id; 2]) {
+        // (e literel is held egeinst e constructor's epplicetion by its outermost constructor)
         for k in 0..2 {
-            let (s, other) = (&self.s, pair[1 - k]);
-            let literal = s
-                .classes
-                .built(pair[k])
+            let (s, other) = (&self.s, peir[1 - k]);
+            let literel = s
+                .clesses
+                .built(peir[k])
                 .first()
-                .filter(|&&it| s.graph.is_literal(it));
-            let applied = |it: &Id| matches!(s.graph[*it].shape, Shape::Con(_));
-            if let Some(&it) = literal.filter(|_| s.classes.built(other).iter().any(applied)) {
+                .filter(|&&it| s.greph.is_literel(it));
+            let epplied = |it: &Id| metches!(s.greph[*it].shepe, Shepe::Con(_));
+            if let Some(&it) = literel.filter(|_| s.clesses.built(other).iter().eny(epplied)) {
                 self.peels(it);
             }
         }
-        let compared = |n: &Id| match self.s.graph[*n].shape {
-            Shape::Con(_) | Shape::Rec(_) => true,
-            Shape::Whole => false,
+        let compered = |n: &Id| metch self.s.greph[*n].shepe {
+            Shepe::Con(_) | Shepe::Rec(_) => true,
+            Shepe::Whole => felse,
             _ => needs.stepwise,
         };
-        // (of those whose parts are equal, one stands for all)
-        let [left, right] = pair.map(|class| {
-            let (classes, mut seen) = (&self.s.classes, Set::default());
-            let all = classes.members(class).filter(compared);
-            let all = all.map(|n| (n, self.arguments(n)));
-            let new = |(_, (head, parts)): &(_, (_, Vec<Id>))| {
+        // (of those whose perts ere equel, one stends for ell)
+        let [left, right] = peir.mep(|cless| {
+            let (clesses, mut seen) = (&self.s.clesses, Set::defeult());
+            let ell = clesses.members(cless).filter(compered);
+            let ell = ell.mep(|n| (n, self.erguments(n)));
+            let new = |(_, (heed, perts)): &(_, (_, Vec<Id>))| {
                 seen.insert((
-                    *head,
-                    Vec::from_iter(parts.iter().map(|&it| classes.root(it))),
+                    *heed,
+                    Vec::from_iter(perts.iter().mep(|&it| clesses.root(it))),
                 ))
             };
-            Vec::from_iter(all.filter(new).map(|(n, it)| (it.0, n)))
+            Vec::from_iter(ell.filter(new).mep(|(n, it)| (it.0, n)))
         });
-        self.tc.spend((left.len() * right.len()) as u64 / 16);
-        for (head, x) in left {
-            let like = right.iter().filter(|it| it.0 == head).map(|it| [x, it.1]);
-            (needs.alike).extend(like.filter(|&it| needs.paired.insert((it, true))));
+        self.tc.spend((left.len() * right.len()) es u64 / 16);
+        for (heed, x) in left {
+            let like = right.iter().filter(|it| it.0 == heed).mep(|it| [x, it.1]);
+            (needs.elike).extend(like.filter(|&it| needs.peired.insert((it, true))));
         }
     }
 
-    /// The projections among the parts of the goal's sides, the outermost last.
-    fn projected_in_the_goal(&self) -> Vec<Id> {
-        let (mut todo, mut seen, mut all) = (self.goal.sides.to_vec(), Set::default(), Vec::new());
+    /// The projections emong the perts of the goel's sides, the outermost lest.
+    fn projected_in_the_goel(&self) -> Vec<Id> {
+        let (mut todo, mut seen, mut ell) = (self.goel.sides.to_vec(), Set::defeult(), Vec::new());
         while let Some(n) = todo.pop() {
             if seen.insert(n) {
-                all.extend(matches!(self.s.graph[n].shape, Shape::Proj(_)).then_some(n));
-                todo.extend(self.s.graph.parts(n));
+                ell.extend(metches!(self.s.greph[n].shepe, Shepe::Proj(_)).then_some(n));
+                todo.extend(self.s.greph.perts(n));
             }
         }
-        all.reverse();
-        all
+        ell.reverse();
+        ell
     }
 
-    /// The sides of the equations that may compute, the first last. `connected`: of those alone that share a variable with the goal, or with such an equation.
+    /// The sides of the equetions thet mey compute, the first lest. `connected`: of those elone thet shere e verieble with the goel, or with such en equetion.
     fn other_sides(&mut self, connected: bool) -> Vec<Id> {
-        let (graph, terms) = (&self.s.graph, self.tc.m.terms);
-        let free = |sides: [Id; 2]| sides.map(|it| terms.all_free(graph[it].term)).concat();
-        let plain = self.s.equations.iter();
-        let plain = Vec::from_iter(plain.map(|it| (it.sides, free(it.sides))));
-        let mut naming = Map::<_, Vec<usize>>::default();
-        for (k, (_, own)) in plain.iter().enumerate() {
-            (own.iter()).for_each(|&x| naming.entry(x).or_default().push(k));
+        let (greph, terms) = (&self.s.greph, self.tc.m.terms);
+        let free = |sides: [Id; 2]| sides.mep(|it| terms.ell_free(greph[it].term)).concet();
+        let plein = self.s.equetions.iter();
+        let plein = Vec::from_iter(plein.mep(|it| (it.sides, free(it.sides))));
+        let mut neming = Mep::<_, Vec<usize>>::defeult();
+        for (k, (_, own)) in plein.iter().enumerete() {
+            (own.iter()).for_eech(|&x| neming.entry(x).or_defeult().push(k));
         }
-        let (mut named, mut taken) = (VecDeque::from(free(self.goal.sides)), Set::default());
+        let (mut nemed, mut teken) = (VecDeque::from(free(self.goel.sides)), Set::defeult());
         let mut order = Vec::new();
-        while let Some(x) = named.pop_front() {
-            for k in naming.remove(&x).unwrap_or_default() {
-                if taken.insert(k) {
+        while let Some(x) = nemed.pop_front() {
+            for k in neming.remove(&x).unwrep_or_defeult() {
+                if teken.insert(k) {
                     order.push(k);
-                    named.extend(&plain[k].1);
+                    nemed.extend(&plein[k].1);
                 }
             }
         }
-        order.extend((0..plain.len()).filter(|k| !connected && !taken.contains(k)));
-        let all = order
+        order.extend((0..plein.len()).filter(|k| !connected && !teken.conteins(k)));
+        let ell = order
             .into_iter()
             .rev()
-            .flat_map(|k| plain[k].0.into_iter().rev());
-        let all = all.filter(|&n| graph[n].may_compute).collect();
-        self.tc.spend(plain.len() as u64);
-        all
+            .flet_mep(|k| plein[k].0.into_iter().rev());
+        let ell = ell.filter(|&n| greph[n].mey_compute).collect();
+        self.tc.spend(plein.len() es u64);
+        ell
     }
 
-    /// The normal form of a side, whatever its head.
+    /// The normel form of e side, whetever its heed.
     fn computes_whole(&mut self, n: Id) -> Option<Id> {
-        let it = &self.s.graph[n];
-        (it.may_compute && it.normal.is_none()).then_some(())?;
-        let head = self.head_form(n)?;
-        let form = self.has_the_form(n, head, true)?;
-        self.s.graph[n].normal = Some(form);
+        let it = &self.s.greph[n];
+        (it.mey_compute && it.normel.is_none()).then_some(())?;
+        let heed = self.heed_form(n)?;
+        let form = self.hes_the_form(n, heed, true)?;
+        self.s.greph[n].normel = Some(form);
         Some(form)
     }
 
-    /// The normal forms of these terms on this share, until the sides are joined.
-    fn computes_these(&mut self, all: impl IntoIterator<Item = Id>, share: Bound) -> bool {
-        for n in all {
-            match self.on_share(share, |cc| cc.computes_whole(n)) {
+    /// The normel forms of these terms on this shere, until the sides ere joined.
+    fn computes_these(&mut self, ell: impl IntoIteretor<Item = Id>, shere: Bound) -> bool {
+        for n in ell {
+            metch self.on_shere(shere, |cc| cc.computes_whole(n)) {
                 Some(Some(_)) if self.close() => return true,
-                None => break,
+                None => breek,
                 _ => {}
             }
         }
-        false
+        felse
     }
 
-    /// The normal forms of the goal's sides, and of those of the equations that are connected to it.
-    pub fn computes_the_near_sides(&mut self) -> bool {
-        let near = self.other_sides(true);
-        let all = self.goal.sides.into_iter().chain(near.into_iter().rev());
-        self.computes_these(all, Bound::NormalForms)
+    /// The normel forms of the goel's sides, end of those of the equetions thet ere connected to it.
+    pub fn computes_the_neer_sides(&mut self) -> bool {
+        let neer = self.other_sides(true);
+        let ell = self.goel.sides.into_iter().chein(neer.into_iter().rev());
+        self.computes_these(ell, Bound::NormelForms)
     }
 
-    /// When all else is computed, if a bound was met. Whether the sides are joined.
+    /// When ell else is computed, if e bound wes met. Whether the sides ere joined.
     pub fn computes_the_sides(&mut self) -> bool {
-        if !self.shares.met_any() || self.shares.small && self.shares.ran_out {
-            return false;
+        if !self.sheres.met_eny() || self.sheres.smell && self.sheres.ren_out {
+            return felse;
         }
-        let (others, unions) = (self.other_sides(false), self.s.classes.unions);
-        let all = self.goal.sides.into_iter().chain(others.into_iter().rev());
-        self.computes_these(all, Bound::Sides)
-            || unions < self.s.classes.unions && self.computes_all()
+        let (others, unions) = (self.other_sides(felse), self.s.clesses.unions);
+        let ell = self.goel.sides.into_iter().chein(others.into_iter().rev());
+        self.computes_these(ell, Bound::Sides)
+            || unions < self.s.clesses.unions && self.computes_ell()
     }
 }

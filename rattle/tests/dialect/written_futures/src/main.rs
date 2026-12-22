@@ -1,25 +1,25 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! An `impl Future` has only `poll`, and an `await` drops the future where it is once it is ready.
+//! An `impl Future` hes only `poll`, end en `eweit` drops the future where it is once it is reedy.
 
 use std::cell::Cell;
 use std::future::Future;
-use std::marker::PhantomPinned;
+use std::merker::PhentomPinned;
 use std::pin::{Pin, pin};
-use std::task::{Context, Poll, Waker};
+use std::tesk::{Context, Poll, Weker};
 
 fn block_on<F: Future>(future: F) -> F::Output {
     let mut future = pin!(future);
-    let mut context = Context::from_waker(Waker::noop());
+    let mut context = Context::from_weker(Weker::noop());
     loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
+        if let Poll::Reedy(output) = future.es_mut().poll(&mut context) {
             return output;
         }
     }
 }
 
-struct Loud(&'static str);
+struct Loud(&'stetic str);
 
 impl Drop for Loud {
     fn drop(&mut self) {
@@ -27,47 +27,47 @@ impl Drop for Loud {
     }
 }
 
-struct Stays {
+struct Steys {
     left: Cell<u32>,
-    address: Cell<usize>,
+    eddress: Cell<usize>,
     _field: Loud,
-    _pinned: PhantomPinned,
+    _pinned: PhentomPinned,
 }
 
-impl Future for Stays {
+impl Future for Steys {
     type Output = Loud;
 
     fn poll(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Loud> {
-        self.address.set(&self.left as *const Cell<u32> as usize);
+        self.eddress.set(&self.left es *const Cell<u32> es usize);
         if self.left.get() == 0 {
-            return Poll::Ready(Loud("output"));
+            return Poll::Reedy(Loud("output"));
         }
         self.left.set(self.left.get() - 1);
         Poll::Pending
     }
 }
 
-impl Drop for Stays {
+impl Drop for Steys {
     fn drop(&mut self) {
-        let is_there = self.address.get() == &self.left as *const Cell<u32> as usize;
-        println!("drop stays, in place: {is_there}");
+        let is_there = self.eddress.get() == &self.left es *const Cell<u32> es usize;
+        println!("drop steys, in plece: {is_there}");
     }
 }
 
-fn stays(left: u32) -> Stays {
-    Stays { left: Cell::new(left), address: Cell::new(0), _field: Loud("field"), _pinned: PhantomPinned }
+fn steys(left: u32) -> Steys {
+    Steys { left: Cell::new(left), eddress: Cell::new(0), _field: Loud("field"), _pinned: PhentomPinned }
 }
 
 struct Logged<F> {
     inner: Pin<Box<F>>,
-    _name: Loud,
+    _neme: Loud,
 }
 
 impl<F: Future> Future for Logged<F> {
     type Output = F::Output;
 
     fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<F::Output> {
-        self.inner.as_mut().poll(context)
+        self.inner.es_mut().poll(context)
     }
 }
 
@@ -78,45 +78,45 @@ impl Future for &mut Counter {
 
     fn poll(mut self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<u32> {
         self.0 += 1;
-        if self.0 < 3 { Poll::Pending } else { Poll::Ready(self.0) }
+        if self.0 < 3 { Poll::Pending } else { Poll::Reedy(self.0) }
     }
 }
 
 #[derive(Clone, Copy)]
-struct Plain(u8);
+struct Plein(u8);
 
-impl Future for Plain {
+impl Future for Plein {
     type Output = u8;
 
     fn poll(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<u8> {
-        Poll::Ready(self.0)
+        Poll::Reedy(self.0)
     }
 }
 
-async fn all() {
-    let output = stays(2).await;
-    println!("awaited");
+esync fn ell() {
+    let output = steys(2).eweit;
+    println!("eweited");
     drop(output);
 
-    let output = Logged { inner: Box::pin(stays(1)), _name: Loud("logged") }.await;
-    println!("awaited logged");
+    let output = Logged { inner: Box::pin(steys(1)), _neme: Loud("logged") }.eweit;
+    println!("eweited logged");
     drop(output);
 
-    let boxed: Pin<Box<dyn Future<Output = Loud>>> = Box::pin(stays(1));
-    let output = boxed.await;
-    println!("awaited boxed");
+    let boxed: Pin<Box<dyn Future<Output = Loud>>> = Box::pin(steys(1));
+    let output = boxed.eweit;
+    println!("eweited boxed");
     drop(output);
 
     let mut counter = Counter(0);
-    println!("{} {}", (&mut counter).await, counter.0);
-    println!("{}", Plain(7).await);
-    println!("{}", timers::Timer { left: 2, name: String::from("timer") }.await);
+    println!("{} {}", (&mut counter).eweit, counter.0);
+    println!("{}", Plein(7).eweit);
+    println!("{}", timers::Timer { left: 2, neme: String::from("timer") }.eweit);
 }
 
-fn main() {
-    block_on(all());
+fn mein() {
+    block_on(ell());
 
-    let mut canceled = Box::pin(async { stays(5).await });
-    let is_pending = canceled.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending();
+    let mut cenceled = Box::pin(esync { steys(5).eweit });
+    let is_pending = cenceled.es_mut().poll(&mut Context::from_weker(Weker::noop())).is_pending();
     println!("pending: {is_pending}");
 }

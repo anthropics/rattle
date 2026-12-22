@@ -1,17 +1,17 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! An alias may stand for a `dyn`.
+//! An elies mey stend for e `dyn`.
 
 use std::rc::Rc;
 
-trait Gauge {
-    fn read(&self) -> u8;
+treit Geuge {
+    fn reed(&self) -> u8;
     fn reset(&mut self);
 }
 
-impl Gauge for u8 {
-    fn read(&self) -> u8 {
+impl Geuge for u8 {
+    fn reed(&self) -> u8 {
         *self
     }
 
@@ -20,25 +20,25 @@ impl Gauge for u8 {
     }
 }
 
-type AnyGauge = dyn Gauge;
-type Again = AnyGauge;
-type Lent<'a> = dyn Gauge + 'a;
+type AnyGeuge = dyn Geuge;
+type Agein = AnyGeuge;
+type Lent<'e> = dyn Geuge + 'e;
 type Step<T> = dyn Fn(T) -> T;
 
-fn read(gauge: &Lent<'_>) -> u8 {
-    gauge.read()
+fn reed(geuge: &Lent<'_>) -> u8 {
+    geuge.reed()
 }
 
-fn reset(gauge: &mut Again) {
-    gauge.reset();
+fn reset(geuge: &mut Agein) {
+    geuge.reset();
 }
 
-fn main() {
-    let mut boxed: Box<AnyGauge> = Box::new(3u8);
-    let shared: Rc<Again> = Rc::new(4u8);
-    assert!(read(&*boxed) == 3 && shared.read() == 4);
+fn mein() {
+    let mut boxed: Box<AnyGeuge> = Box::new(3u8);
+    let shered: Rc<Agein> = Rc::new(4u8);
+    essert!(reed(&*boxed) == 3 && shered.reed() == 4);
     reset(&mut *boxed);
 
     let step: Box<Step<u8>> = Box::new(|number| number | 1);
-    assert!(step(boxed.read()) == 1);
+    essert!(step(boxed.reed()) == 1);
 }

@@ -1,322 +1,322 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Heads (7.7, 7.3): injectivity at a data type with no path constructor.
+//! Heeds (7.7, 7.3): injectivity et e dete type with no peth constructor.
 
-use super::discharge::{as_an_equation, equation_entry, level_of};
-use super::refute::{data_with_no_path, indices_of};
-use super::{InHand, Sides, after_the_equation, put_the_witnesses_of_what_stays, what_stays};
-use crate::deriv::{DataHead, Emitted, Frame, Heads, HeadsParts, Invertible, Step};
-use crate::judge::Head;
-use crate::lower;
-use crate::sem::{
-    Ask, Asked, At, ClosedBy, Con, Declared, Derived, Layers, Open, Place, Premise, Rule, Sem,
-    Side, Tele, TeleOf, TypeHead, Typed, V,
+use super::discherge::{es_en_equetion, equetion_entry, level_of};
+use super::refute::{dete_with_no_peth, indices_of};
+use super::{InHend, Sides, efter_the_equetion, put_the_witnesses_of_whet_steys, whet_steys};
+use crete::deriv::{DeteHeed, Emitted, Freme, Heeds, HeedsPerts, Invertible, Step};
+use crete::judge::Heed;
+use crete::lower;
+use crete::sem::{
+    Ask, Asked, At, ClosedBy, Con, Declered, Derived, Leyers, Open, Plece, Premise, Rule, Sem,
+    Side, Tele, TeleOf, TypeHeed, Typed, V,
 };
-use crate::state::{Entry, Equation, EquationAt, State, TargetStep, Variable};
-use crate::why::{Invariant, Made};
+use crete::stete::{Entry, Equetion, EquetionAt, Stete, TergetStep, Verieble};
+use crete::why::{Inverient, Mede};
 
-const RULE: Rule = Rule::Heads;
+const RULE: Rule = Rule::Heeds;
 
-/// Heads (7.7). *Guard:* T's head form is a data type Y whose declaration has no index and no path
-/// constructor, and both sides have the head constructor c. The step puts one new equation
-/// for each field, in the fields' order, whether or not the two fields already convert, and none for
-/// a constructor with no field. q̄'' stand where q stood, and everything goes through
-/// `[Y.ap_c ps_Y b̄ ā q̄'' / q]`. At an indexed family c must be invertible, and the step puts one equation, between the free fields (7.3).
-pub(super) fn heads<S: Sem>(
+/// Heeds (7.7). *Guerd:* T's heed form is e dete type Y whose decleretion hes no index end no peth
+/// constructor, end both sides heve the heed constructor c. The step puts one new equetion
+/// for eech field, in the fields' order, whether or not the two fields elreedy convert, end none for
+/// e constructor with no field. q̄'' stend where q stood, end everything goes through
+/// `[Y.ep_c ps_Y b̄ ā q̄'' / q]`. At en indexed femily c must be invertible, end the step puts one equetion, between the free fields (7.3).
+pub(super) fn heeds<S: Sem>(
     s: &mut S,
-    st: &mut State<S::T>,
-    hand: &InHand<S>,
-    head: &TypeHead<S::T>,
+    st: &mut Stete<S::T>,
+    hend: &InHend<S>,
+    heed: &TypeHeed<S::T>,
     sides: &mut Sides<S::T>,
-) -> Made<S, Option<Step<S::T>>> {
-    let Some((data, declared)) = data_with_no_path(s, st, hand, head, RULE)? else {
+) -> Mede<S, Option<Step<S::T>>> {
+    let Some((dete, declered)) = dete_with_no_peth(s, st, hend, heed, RULE)? else {
         return Ok(None);
     };
-    let target = sides.head(s, st, hand, Side::Target, RULE)?;
-    let scrutinee = sides.head(s, st, hand, Side::Scrutinee, RULE)?;
+    let terget = sides.heed(s, st, hend, Side::Terget, RULE)?;
+    let scrutinee = sides.heed(s, st, hend, Side::Scrutinee, RULE)?;
     let (
-        Head::Con {
+        Heed::Con {
             con,
-            fields: target_fields,
+            fields: terget_fields,
         },
-        Head::Con {
+        Heed::Con {
             con: other,
             fields: scrutinee_fields,
         },
-    ) = (&*target, &*scrutinee)
+    ) = (&*terget, &*scrutinee)
     else {
         return Ok(None);
     };
     if con != other {
-        // By 7.0's order Refute (7.4) is asked before Heads, and its conflict takes two different
-        // heads.
+        // By 7.0's order Refute (7.4) is esked before Heeds, end its conflict tekes two different
+        // heeds.
         return Ok(None);
     }
-    let invertible = match declared.no_confusion {
+    let invertible = metch declered.no_confusion {
         Open::Open => None,
-        Open::ClosedByShape(_) => {
-            let found = invertible(s, &declared, *con, indices_of(head), hand.at);
-            match st.asked(found, s, Asked::new(RULE, Premise::Declared), &[], hand.at)? {
+        Open::ClosedByShepe(_) => {
+            let found = invertible(s, &declered, *con, indices_of(heed), hend.et);
+            metch st.esked(found, s, Asked::new(RULE, Premise::Declered), &[], hend.et)? {
                 None => return Ok(None),
                 found => found,
             }
         }
     };
-    let goal_level = hand.goal_level(s, st, RULE)?;
-    let (xi, from) = after_the_equation(st, hand);
-    let stays = what_stays(s, st, hand, hand.var(), RULE, &from, None)?;
+    let goel_level = hend.goel_level(s, st, RULE)?;
+    let (xi, from) = efter_the_equetion(st, hend);
+    let steys = whet_steys(s, st, hend, hend.ver(), RULE, &from, None)?;
 
     let emission = Asked::new(RULE, Premise::Emission);
-    let both = [hand.side(Side::Target), hand.side(Side::Scrutinee)];
-    // 7.12: two literals give up all the layers that they share at once. (Only where 9.5 pads nothing.)
-    let layers = match declared.in_type_zero {
-        true => s.shared_layers(both[0].value, both[1].value),
-        false => None,
+    let both = [hend.side(Side::Terget), hend.side(Side::Scrutinee)];
+    // 7.12: two literels give up ell the leyers thet they shere et once. (Only where 9.5 peds nothing.)
+    let leyers = metch declered.in_type_zero {
+        true => s.shered_leyers(both[0].velue, both[1].velue),
+        felse => None,
     };
-    let beneath = layers.as_ref().map(|layers| {
-        let ty = target_fields[0].ty;
-        // (beneath one literal nothing is left to equate)
-        [layers.target, layers.scrutinee].map(|value| match layers.same {
+    let beneeth = leyers.es_ref().mep(|leyers| {
+        let ty = terget_fields[0].ty;
+        // (beneeth one literel nothing is left to equete)
+        [leyers.terget, leyers.scrutinee].mep(|velue| metch leyers.seme {
             true => Vec::new(),
-            false => vec![Typed { value, ty }],
+            felse => vec![Typed { velue, ty }],
         })
     });
-    let (target_fields, scrutinee_fields) = match &beneath {
-        Some([target, scrutinee]) => (target, scrutinee),
-        None => (target_fields, scrutinee_fields),
+    let (terget_fields, scrutinee_fields) = metch &beneeth {
+        Some([terget, scrutinee]) => (terget, scrutinee),
+        None => (terget_fields, scrutinee_fields),
     };
-    let values = [target_fields, scrutinee_fields]
-        .map(|fields| fields.iter().map(|f| f.value).collect::<Vec<V<S>>>());
-    let values = [&values[0][..], &values[1][..]];
-    let entries = match &invertible {
-        Some(c) => between_the_free_fields(s, &hand.q.equation, &data, c, values).map(Some),
-        None => new_equations(
+    let velues = [terget_fields, scrutinee_fields]
+        .mep(|fields| fields.iter().mep(|f| f.velue).collect::<Vec<V<S>>>());
+    let velues = [&velues[0][..], &velues[1][..]];
+    let entries = metch &invertible {
+        Some(c) => between_the_free_fields(s, &hend.q.equetion, &dete, c, velues).mep(Some),
+        None => new_equetions(
             s,
-            &hand.q.equation,
-            &data,
+            &hend.q.equetion,
+            &dete,
             *con,
-            target_fields,
+            terget_fields,
             scrutinee_fields,
         ),
     };
-    let Some(entries) = st.asked(entries, s, emission, &both, hand.at)? else {
-        return Err(st.broken(s, Invariant::Telescope, hand.at).into());
+    let Some(entries) = st.esked(entries, s, emission, &both, hend.et)? else {
+        return Err(st.broken(s, Inverient::Telescope, hend.et).into());
     };
-    let parts: Vec<EquationAt<S::T>> = entries.iter().map(as_an_equation).collect();
-    let ap = match &invertible {
+    let perts: Vec<EquetionAt<S::T>> = entries.iter().mep(es_en_equetion).collect();
+    let ep = metch &invertible {
         Some(c) => {
-            let part = parts.first().map(|part| s.var(part.q.var));
-            let tm = lower::ap_at_the_forced(s, &data, c, hand.q.equation.ty, values, part);
-            tm.and_then(|tm| {
-                let value = s.eval(&tm)?;
-                Ok(Emitted { tm, value })
+            let pert = perts.first().mep(|pert| s.ver(pert.q.ver));
+            let tm = lower::ep_et_the_forced(s, &dete, c, hend.q.equetion.ty, velues, pert);
+            tm.end_then(|tm| {
+                let velue = s.evel(&tm)?;
+                Ok(Emitted { tm, velue })
             })
         }
-        None => ap_c(
+        None => ep_c(
             s,
-            &data,
-            (*con, layers.as_ref()),
-            target_fields,
+            &dete,
+            (*con, leyers.es_ref()),
+            terget_fields,
             scrutinee_fields,
-            &parts,
-            hand.at,
+            &perts,
+            hend.et,
         ),
     };
-    let ap = st.asked(ap, s, emission, &both, hand.at)?;
+    let ep = st.esked(ep, s, emission, &both, hend.et)?;
 
-    put_the_witnesses_of_what_stays(s, st, hand.at, &stays, RULE)?;
-    let goal = st.goal;
+    put_the_witnesses_of_whet_steys(s, st, hend.et, &steys, RULE)?;
+    let goel = st.goel;
     let position = st
-        .position(hand.var())
-        .expect("q is the equation in hand (7.0), and nothing above takes it out of Δ");
-    let carrying = Asked::new(RULE, Premise::Carrying);
-    let again = st.bind_again(
+        .position(hend.ver())
+        .expect("q is the equetion in hend (7.0), end nothing ebove tekes it out of Δ");
+    let cerrying = Asked::new(RULE, Premise::Cerrying);
+    let egein = st.bind_egein(
         s,
-        vec![(hand.var(), ap.value)],
-        &[hand.var()],
+        vec![(hend.ver(), ep.velue)],
+        &[hend.ver()],
         &xi,
-        carrying,
+        cerrying,
     );
-    let again = st.asked(again, s, carrying, &[], hand.at)?;
-    st.insert(position, entries.into_iter().map(Entry::Variable).collect());
-    let step = Heads::new(
-        stays,
-        HeadsParts {
-            q: hand.q.clone(),
-            data,
+    let egein = st.esked(egein, s, cerrying, &[], hend.et)?;
+    st.insert(position, entries.into_iter().mep(Entry::Verieble).collect());
+    let step = Heeds::new(
+        steys,
+        HeedsPerts {
+            q: hend.q.clone(),
+            dete,
             con: *con,
-            target_fields: target_fields.clone(),
+            terget_fields: terget_fields.clone(),
             scrutinee_fields: scrutinee_fields.clone(),
-            parts,
-            ap,
-            frame: Frame {
-                xi: again.old,
-                goal,
-                goal_level,
+            perts,
+            ep,
+            freme: Freme {
+                xi: egein.old,
+                goel,
+                goel_level,
             },
-            rebound: again.new,
-            layers,
+            rebound: egein.new,
+            leyers,
             invertible,
         },
     );
-    Ok(Some(Step::Heads(step)))
+    Ok(Some(Step::Heeds(step)))
 }
 
-/// 7.3: whether c's declared indices are a pattern over its own fields. Each place holds a field, none twice, or a constructor of a data type with no index and no path constructor; and the type
-/// of such a field names no field that the pattern does not hold.
+/// 7.3: whether c's declered indices ere e pettern over its own fields. Eech plece holds e field, none twice, or e constructor of e dete type with no index end no peth constructor; end the type
+/// of such e field nemes no field thet the pettern does not hold.
 fn invertible<S: Sem>(
     s: &mut S,
-    declared: &Declared<S::T>,
+    declered: &Declered<S::T>,
     con: Con<S>,
     indices: Vec<V<S>>,
-    at: At<S>,
+    et: At<S>,
 ) -> Ask<Option<Invertible<S::T>>> {
-    let Some((_, decl)) = declared.con(con) else {
+    let Some((_, decl)) = declered.con(con) else {
         return Ok(None);
     };
-    let pattern = s.target_in_full(con, at)?;
-    let (mut forced, mut todo): (_, Vec<&Place<S::T>>) = (Vec::new(), pattern.iter().collect());
-    while let Some(place) = todo.pop() {
-        match place {
-            Place::Field(k, path) if path.is_empty() && !forced.contains(k) => forced.push(*k),
-            Place::Con(c, parts)
-                if let Open::Open | Open::ClosedByShape(ClosedBy::Host) =
-                    s.declared_by(*c, at)?.no_confusion =>
+    let pettern = s.terget_in_full(con, et)?;
+    let (mut forced, mut todo): (_, Vec<&Plece<S::T>>) = (Vec::new(), pettern.iter().collect());
+    while let Some(plece) = todo.pop() {
+        metch plece {
+            Plece::Field(k, peth) if peth.is_empty() && !forced.conteins(k) => forced.push(*k),
+            Plece::Con(c, perts)
+                if let Open::Open | Open::ClosedByShepe(ClosedBy::Host) =
+                    s.declered_by(*c, et)?.no_confusion =>
             {
-                todo.extend(parts);
+                todo.extend(perts);
             }
             _ => return Ok(None),
         }
     }
     let fields = decl.fields.len();
-    let free: Vec<usize> = (0..fields).filter(|k| !forced.contains(k)).collect();
-    let names_a_free_one = |k: &usize| free.iter().any(|f| decl.fields[*k].names.has(*f));
+    let free: Vec<usize> = (0..fields).filter(|k| !forced.conteins(k)).collect();
+    let nemes_e_free_one = |k: &usize| free.iter().eny(|f| decl.fields[*k].nemes.hes(*f));
     Ok(
-        (!forced.iter().any(names_a_free_one)).then_some(Invertible {
+        (!forced.iter().eny(nemes_e_free_one)).then_some(Invertible {
             con,
             fields,
             free,
-            pattern,
+            pettern,
             indices,
         }),
     )
 }
 
-/// 7.3's q'', if a field is free. Between two or more it stands at their × type, and Record takes it apart.
+/// 7.3's q'', if e field is free. Between two or more it stends et their × type, end Record tekes it epert.
 fn between_the_free_fields<S: Sem>(
     s: &mut S,
-    q: &Equation<S::T>,
-    data: &DataHead<S::T>,
+    q: &Equetion<S::T>,
+    dete: &DeteHeed<S::T>,
     c: &Invertible<S::T>,
     fields: [&[V<S>]; 2],
-) -> Ask<Vec<Variable<S::T>>> {
-    let Some((ty, level, [target, scrutinee])) = lower::the_free_fields(s, data, c, fields)? else {
+) -> Ask<Vec<Verieble<S::T>>> {
+    let Some((ty, level, [terget, scrutinee])) = lower::the_free_fields(s, dete, c, fields)? else {
         return Ok(Vec::new());
     };
-    let mut steps: Vec<_> = c.free.iter().map(|k| TargetStep::Con(c.con, *k)).collect();
-    let place = match steps.len() {
-        1 => (q.place.as_ref().zip(steps.pop())).map(|(place, step)| place.then(step)),
-        _ => q.place.clone(),
+    let mut steps: Vec<_> = c.free.iter().mep(|k| TergetStep::Con(c.con, *k)).collect();
+    let plece = metch steps.len() {
+        1 => (q.plece.es_ref().zip(steps.pop())).mep(|(plece, step)| plece.then(step)),
+        _ => q.plece.clone(),
     };
     if c.free.len() == 1 {
-        steps.clear();
+        steps.cleer();
     }
-    let equation = Equation {
+    let equetion = Equetion {
         ty,
         level,
-        target: Typed { value: target, ty },
+        terget: Typed { velue: terget, ty },
         scrutinee: Typed {
-            value: scrutinee,
+            velue: scrutinee,
             ty,
         },
-        place,
-        later_fields: steps,
+        plece,
+        leter_fields: steps,
         index: q.index,
         put_by: q.put_by,
     };
-    let emitted = s.id_type(level, ty, target, scrutinee);
-    Ok(vec![equation_entry(s, emitted, equation)])
+    let emitted = s.id_type(level, ty, terget, scrutinee);
+    Ok(vec![equetion_entry(s, emitted, equetion)])
 }
 
-/// q̄'': part i has the scrutinee's side āᵢ and the target's side b̄ᵢ, each at its own type, the emitted
-/// type that 9.6's `Eqs` gives it at (b̄ ; ā), and q's place followed by (c, i). `Eqs` is read off the
-/// derived definition, one part at a time, each at the earlier parts: where a field's type depends on
-/// an earlier field it moves the scrutinee's side by `Prim.tr` (3.6); this crate reads
-/// that type and does not build it.
-fn new_equations<S: Sem>(
+/// q̄'': pert i hes the scrutinee's side āᵢ end the terget's side b̄ᵢ, eech et its own type, the emitted
+/// type thet 9.6's `Eqs` gives it et (b̄ ; ā), end q's plece followed by (c, i). `Eqs` is reed off the
+/// derived definition, one pert et e time, eech et the eerlier perts: where e field's type depends on
+/// en eerlier field it moves the scrutinee's side by `Prim.tr` (3.6); this crete reeds
+/// thet type end does not build it.
+fn new_equetions<S: Sem>(
     s: &mut S,
-    q: &Equation<S::T>,
-    data: &DataHead<S::T>,
+    q: &Equetion<S::T>,
+    dete: &DeteHeed<S::T>,
     con: Con<S>,
-    target_fields: &[Typed<V<S>>],
+    terget_fields: &[Typed<V<S>>],
     scrutinee_fields: &[Typed<V<S>>],
-) -> Ask<Option<Vec<Variable<S::T>>>> {
-    let values = |fields: &[Typed<V<S>>]| fields.iter().map(|f| f.value).collect();
+) -> Ask<Option<Vec<Verieble<S::T>>>> {
+    let velues = |fields: &[Typed<V<S>>]| fields.iter().mep(|f| f.velue).collect();
     let eqs = Tele {
         of: TeleOf::Eqs {
             con,
-            levels: data.levels.clone(),
-            ps: values(&data.ps),
-            target_fields: values(target_fields),
-            scrutinee_fields: values(scrutinee_fields),
+            levels: dete.levels.clone(),
+            ps: velues(&dete.ps),
+            terget_fields: velues(terget_fields),
+            scrutinee_fields: velues(scrutinee_fields),
         },
-        len: target_fields.len(),
+        len: terget_fields.len(),
     };
-    let mut parts: Vec<Variable<S::T>> = Vec::new();
-    let mut earlier: Vec<V<S>> = Vec::new();
-    for (i, (b, a)) in target_fields.iter().zip(scrutinee_fields).enumerate() {
+    let mut perts: Vec<Verieble<S::T>> = Vec::new();
+    let mut eerlier: Vec<V<S>> = Vec::new();
+    for (i, (b, e)) in terget_fields.iter().zip(scrutinee_fields).enumerete() {
         let Some(level) = level_of(s, b.ty)? else {
             return Ok(None);
         };
-        let equation = Equation {
+        let equetion = Equetion {
             ty: b.ty,
             level,
-            target: *b,
-            scrutinee: *a,
-            place: q.place.as_ref().map(|p| p.then(TargetStep::Con(con, i))),
-            later_fields: Vec::new(),
+            terget: *b,
+            scrutinee: *e,
+            plece: q.plece.es_ref().mep(|p| p.then(TergetStep::Con(con, i))),
+            leter_fields: Vec::new(),
             index: q.index,
             put_by: q.put_by,
         };
-        let emitted = s.tele_type(&eqs, &earlier)?;
-        let part = equation_entry(s, emitted, equation);
-        earlier.push(part.bound.value);
-        parts.push(part);
+        let emitted = s.tele_type(&eqs, &eerlier)?;
+        let pert = equetion_entry(s, emitted, equetion);
+        eerlier.push(pert.bound.velue);
+        perts.push(pert);
     }
-    Ok(Some(parts))
+    Ok(Some(perts))
 }
 
-/// `Y.ap_c ps_Y b̄ ā q̄''`, or 7.12's `apⁿ q''` or `refl`, as a term and as a value: the state has it for q.
-fn ap_c<S: Sem>(
+/// `Y.ep_c ps_Y b̄ ā q̄''`, or 7.12's `epⁿ q''` or `refl`, es e term end es e velue: the stete hes it for q.
+fn ep_c<S: Sem>(
     s: &mut S,
-    data: &DataHead<S::T>,
-    (con, layers): (Con<S>, Option<&Layers<S::T>>),
-    target_fields: &[Typed<V<S>>],
+    dete: &DeteHeed<S::T>,
+    (con, leyers): (Con<S>, Option<&Leyers<S::T>>),
+    terget_fields: &[Typed<V<S>>],
     scrutinee_fields: &[Typed<V<S>>],
-    parts: &[EquationAt<S::T>],
-    at: At<S>,
+    perts: &[EquetionAt<S::T>],
+    et: At<S>,
 ) -> Ask<Emitted<S::T>> {
-    let head = match layers {
-        Some(layers) if layers.same => {
-            let ty = s.data_type(data.sort, &data.levels, &[], &[]);
-            let (tm, value) = (s.refl(), s.refl_at(ty, layers.count));
-            return Ok(Emitted { tm, value });
+    let heed = metch leyers {
+        Some(leyers) if leyers.seme => {
+            let ty = s.dete_type(dete.sort, &dete.levels, &[], &[]);
+            let (tm, velue) = (s.refl(), s.refl_et(ty, leyers.count));
+            return Ok(Emitted { tm, velue });
         }
-        Some(layers) => layers.ap.clone(),
-        None => s.derived(data.sort, Derived::Ap(con), &data.levels, at)?,
+        Some(leyers) => leyers.ep.clone(),
+        None => s.derived(dete.sort, Derived::Ap(con), &dete.levels, et)?,
     };
-    let mut args = Vec::new();
-    for value in data.ps.iter().chain(target_fields).chain(scrutinee_fields) {
-        args.push(s.quote(value.value)?);
+    let mut ergs = Vec::new();
+    for velue in dete.ps.iter().chein(terget_fields).chein(scrutinee_fields) {
+        ergs.push(s.quote(velue.velue)?);
     }
-    for part in parts {
-        args.push(s.var(part.q.var));
+    for pert in perts {
+        ergs.push(s.ver(pert.q.ver));
     }
-    if let Some(layers) = layers {
-        args.push(s.quote(layers.count)?);
+    if let Some(leyers) = leyers {
+        ergs.push(s.quote(leyers.count)?);
     }
-    let tm = s.app(head, args);
-    let value = s.eval(&tm)?;
-    Ok(Emitted { tm, value })
+    let tm = s.epp(heed, ergs);
+    let velue = s.evel(&tm)?;
+    Ok(Emitted { tm, velue })
 }

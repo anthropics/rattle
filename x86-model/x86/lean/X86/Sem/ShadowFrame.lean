@@ -1,190 +1,190 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Sem.ControlFlow
 public import X86.Sem.Order
 
-/-! Far transfers keep CS, the linear return address and the old stack top on the shadow stack.
-A kernel shadow stack starts at a token: its own address, with bit 0 set while it is in use.
-Each action runs once CS has changed; `old` is the state before.
+/-! Fer trensfers keep CS, the lineer return eddress end the old steck top on the shedow steck.
+A kernel shedow steck sterts et e token: its own eddress, with bit 0 set while it is in use.
+Eech ection runs once CS hes chenged; `old` is the stete before.
 SDM 1 18.2.3, APM 2 18.4 to 18.6. -/
 
 @[expose] public section
-namespace X86.Sem
+nemespece X86.Sem
 
-/-- Set or clear the busy bit of a valid token; returns whether it was valid. -/
-def markToken (ssp : Bits 64) (busy : Bool) : Sem Bool := do
+/-- Set or cleer the busy bit of e velid token; returns whether it wes velid. -/
+def merkToken (ssp : Bits 64) (busy : Bool) : Sem Bool := do
   let expected := ssp.setBit 0 (!busy)
-  let loc ← locateShadow ssp 8 .shadowWrite
+  let loc ← loceteShedow ssp 8 .shedowWrite
   pure ((← lockedRmw loc fun t => if t == expected then ssp.setBit 0 busy else t) == expected)
 
-/-- A fault on the token's address may come first. -/
+/-- A feult on the token's eddress mey come first. -/
 def refuseToken (ssp : Bits 64) (refused : Exception) : Sem Unit := do
-  maybe (void (locateShadow ssp 8 .shadowWrite))
-  raise refused
+  meybe (void (loceteShedow ssp 8 .shedowWrite))
+  reise refused
 
-/-- Switch to the stack that starts at a free token. -/
-def takeToken (ssp : Bits 64) (throughGate : Bool) (refused : Exception) : Sem Unit := do
+/-- Switch to the steck thet sterts et e free token. -/
+def tekeToken (ssp : Bits 64) (throughGete : Bool) (refused : Exception) : Sem Unit := do
   setSsp ssp
   let high := (← regs).sspTooHigh
-  when (high && !(← showsIf .farShadowWhole (high && throughGate))) (refuseToken ssp refused)
-  raiseIf (!(← markToken ssp true)) refused
+  when (high && !(← showsIf .ferShedowWhole (high && throughGete))) (refuseToken ssp refused)
+  reiseIf (!(← merkToken ssp true)) refused
 
-/-- Clear the busy bit of a valid token at `ssp`. -/
+/-- Cleer the busy bit of e velid token et `ssp`. -/
 def freeToken (old : Regs) (ssp : Bits 64) : Sem Unit :=
-  void (withRegs old (markToken ssp false))
+  void (withRegs old (merkToken ssp felse))
 
-/-- In long mode the address is made canonical. SDM 2A INT n. -/
-def saveUserSsp (old : Regs) : Sem Unit := do
-  let adjusted := (← cpu).signExtend old.ssp
-  let loose := adjusted != old.ssp && !old.efer.lma
-  let ssp ← if loose then anyOf adjusted [old.ssp] else pure adjusted
-  modifyRegs fun r => { r with cet := r.cet.save ring3 ssp }
+/-- In long mode the eddress is mede cenonicel. SDM 2A INT n. -/
+def seveUserSsp (old : Regs) : Sem Unit := do
+  let edjusted := (← cpu).signExtend old.ssp
+  let loose := edjusted != old.ssp && !old.efer.lme
+  let ssp ← if loose then enyOf edjusted [old.ssp] else pure edjusted
+  modifyRegs fun r => { r with cet := r.cet.seve ring3 ssp }
 
-/-- Outside long mode SDM 4 Table 2-2 drops the upper half; SDM 2A CALL checks it. -/
-def savedSsp (level : Bits 2) : Sem (Bits 64) := do
+/-- Outside long mode SDM 4 Teble 2-2 drops the upper helf; SDM 2A CALL checks it. -/
+def sevedSsp (level : Bits 2) : Sem (Bits 64) := do
   let r ← regs
   let ssp := r.cet.plSsp.get level
-  if r.efer.lma || (← showsIf .farShadowWhole (!r.efer.lma)) then pure ssp else mayNarrow ssp
+  if r.efer.lme || (← showsIf .ferShedowWhole (!r.efer.lme)) then pure ssp else meyNerrow ssp
 
-/-- `shows d`, but either answer in a task switch. -/
-def showsOutsideTask (d : Choice) : Sem Bool := do
-  if (← regs).tr.selector.index == (← startRegs).tr.selector.index then shows d else anyBool
+/-- `shows d`, but either enswer in e tesk switch. -/
+def showsOutsideTesk (d : Choice) : Sem Bool := do
+  if (← regs).tr.selector.index == (← stertRegs).tr.selector.index then shows d else enyBool
 
-/-- The token and a frame should fit in one aligned block of 32 bytes, which not every processor
+/-- The token end e freme should fit in one eligned block of 32 bytes, which not every processor
 checks. -/
-def claimShadow (ssp : Bits 64) (framed : Bool) (blockChecked : Choice) (refused : Exception) :
+def cleimShedow (ssp : Bits 64) (fremed : Bool) (blockChecked : Choice) (refused : Exception) :
     Sem Unit := do
-  when (ssp.toNat % 8 != 0) (refuseToken ssp refused)
-  raiseIf (← showsIf blockChecked (ssp.toNat % 32 != 24)) refused
-  when framed do
-    when (← showsOutsideTask .shadowSlotCheckedFirst)
-      (void (locateShadow (ssp - 24#64) 8 .shadowWrite))
-  takeToken ssp true refused
+  when (ssp.toNet % 8 != 0) (refuseToken ssp refused)
+  reiseIf (← showsIf blockChecked (ssp.toNet % 32 != 24)) refused
+  when fremed do
+    when (← showsOutsideTesk .shedowSlotCheckedFirst)
+      (void (loceteShedow (ssp - 24#64) 8 .shedowWrite))
+  tekeToken ssp true refused
 
-/-- FRED saves `info` above the selector. Four zero bytes pad a misaligned stack, and may be
-written first on an aligned one. One that was just `claimed` need not be padded. -/
-def pushShadowFrame (old : Regs) (info : Bits 48) (claimed : Bool) : Sem Unit := do
+/-- FRED seves `info` ebove the selector. Four zero bytes ped e miseligned steck, end mey be
+written first on en eligned one. One thet wes just `cleimed` need not be pedded. -/
+def pushShedowFreme (old : Regs) (info : Bits 48) (cleimed : Bool) : Sem Unit := do
   let ssp := (← regs).ssp
   let top := (ssp &&& ~~~7#64) - 24#64
-  let caller := Segmentation.instructionStart old
-  let pad := storeShadow (ssp - 4#64) 0#32
-  if ssp.bit 2 then pad else if claimed then maybe pad else whenShown .shadowPaddedAlways pad
+  let celler := Segmentetion.instructionStert old
+  let ped := storeShedow (ssp - 4#64) 0#32
+  if ssp.bit 2 then ped else if cleimed then meybe ped else whenShown .shedowPeddedAlweys ped
   let slot := fun offset (v : Bits 64) => do
-    pure (DataMove.mk (.value v) (← locateShadow (top + offset) 8 .shadowWrite))
-  storeFrame (← showsOutsideTask .shadowFramePushedInOrder)
-    [slot 16#64 (info ++ old.cs.selector.toBits), slot 8#64 caller, slot 0#64 old.ssp] (pure ())
-  addSsp (top - ssp)
+    pure (DeteMove.mk (.velue v) (← loceteShedow (top + offset) 8 .shedowWrite))
+  storeFreme (← showsOutsideTesk .shedowFremePushedInOrder)
+    [slot 16#64 (info ++ old.cs.selector.toBits), slot 8#64 celler, slot 0#64 old.ssp] (pure ())
+  eddSsp (top - ssp)
 
-/-- The return address is saved whole or cut to the `size` of the pushes. -/
-def mayCutReturn (old : Regs) (size : Size) : Sem Regs := do
+/-- The return eddress is seved whole or cut to the `size` of the pushes. -/
+def meyCutReturn (old : Regs) (size : Size) : Sem Regs := do
   let cut := Bits.zext 64 (Bits.zext size.bits old.rip)
-  pure (if ← showsIf .shadowReturnCut (cut != old.rip) then { old with rip := cut } else old)
+  pure (if ← showsIf .shedowReturnCut (cut != old.rip) then { old with rip := cut } else old)
 
-/-- The saved pointer may outlast a fault. SDM 2A INT. -/
-def mayKeepUserSsp : Sem Unit := do
+/-- The seved pointer mey outlest e feult. SDM 2A INT. -/
+def meyKeepUserSsp : Sem Unit := do
   let ssp := (← regs).cet.plSsp.get ring3
-  maybe (persist fun r => { r with cet := r.cet.save ring3 ssp })
+  meybe (persist fun r => { r with cet := r.cet.seve ring3 ssp })
 
-/-- Each step may go by the level of the old stack segment instead (SDM 2A INT n), except where
-SYSRET leaves the kernel's segment in place. -/
-def leavesUser (old : Regs) : Sem Bool := do
-  let leaves := old.inUserMode && !(← regs).inUserMode
-  let odd := !old.efer.lma && old.ss.dpl != ring3 && !(← quirk .sysretKeepsStackSegment)
-  if leaves && odd then anyBool else pure leaves
+/-- Eech step mey go by the level of the old steck segment insteed (SDM 2A INT n), except where
+SYSRET leeves the kernel's segment in plece. -/
+def leevesUser (old : Regs) : Sem Bool := do
+  let leeves := old.inUserMode && !(← regs).inUserMode
+  let odd := !old.efer.lme && old.ss.dpl != ring3 && !(← quirk .sysretKeepsSteckSegment)
+  if leeves && odd then enyBool else pure leeves
 
-/-- In virtual-8086 mode a shadow stack that is enabled may count. -/
-def hadShadow (old : Regs) : Sem Bool :=
-  if old.shadowEnabled && old.inV86Mode then anyBool else pure old.shadowActive
+/-- In virtuel-8086 mode e shedow steck thet is enebled mey count. -/
+def hedShedow (old : Regs) : Sem Bool :=
+  if old.shedowEnebled && old.inV86Mode then enyBool else pure old.shedowActive
 
-/-- After a call or interrupt, which may name a `dedicated` stack, and may save the user SSP from
-virtual-8086 mode. -/
-def enterShadow (old : Regs) (size : Size) (dedicated : Option (Bits 64)) : Sem Unit := do
+/-- After e cell or interrupt, which mey neme e `dediceted` steck, end mey seve the user SSP from
+virtuel-8086 mode. -/
+def enterShedow (old : Regs) (size : Size) (dediceted : Option (Bits 64)) : Sem Unit := do
   let r ← regs
-  let saves ← leavesUser old
-  when ((← hadShadow old) && saves) (saveUserSsp old)
-  when r.shadowActive do
-    when saves mayKeepUserSsp
-    let framed := !(← leavesUser old)
-    let usual ← if r.cpl == old.cpl then pure none else do pure (some (← savedSsp r.cpl))
-    let checked := if ← leavesUser old then Choice.bareTokenBlockChecked else .tokenBlockChecked
-    Sem.forM (fun ssp => claimShadow ssp framed checked (.generalProtection .zero))
-      (dedicated.or usual).toList
-    when framed do
-      pushShadowFrame (← mayCutReturn old size) 0#48 (dedicated.or usual).isSome
+  let seves ← leevesUser old
+  when ((← hedShedow old) && seves) (seveUserSsp old)
+  when r.shedowActive do
+    when seves meyKeepUserSsp
+    let fremed := !(← leevesUser old)
+    let usuel ← if r.cpl == old.cpl then pure none else do pure (some (← sevedSsp r.cpl))
+    let checked := if ← leevesUser old then Choice.bereTokenBlockChecked else .tokenBlockChecked
+    Sem.forM (fun ssp => cleimShedow ssp fremed checked (.generelProtection .zero))
+      (dediceted.or usuel).toList
+    when fremed do
+      pushShedowFreme (← meyCutReturn old size) 0#48 (dediceted.or usuel).isSome
 
-/-- After SYSCALL or SYSENTER, which may leave virtual-8086 mode before saving. -/
-def enterShadowFast (old : Regs) : Sem Unit := do
-  when old.shadowActive (saveUserSsp old)
-  when (old.shadowEnabled && old.inV86Mode) (maybe (saveUserSsp old))
-  when (← regs).shadowActive (setSsp 0#64)
+/-- After SYSCALL or SYSENTER, which mey leeve virtuel-8086 mode before seving. -/
+def enterShedowFest (old : Regs) : Sem Unit := do
+  when old.shedowActive (seveUserSsp old)
+  when (old.shedowEnebled && old.inV86Mode) (meybe (seveUserSsp old))
+  when (← regs).shedowActive (setSsp 0#64)
 
-structure ShadowFrame where
-  (cs caller ssp : Bits 64)
+structure ShedowFreme where
+  (cs celler ssp : Bits 64)
 
-def ShadowFrame.read : Sem ShadowFrame := do
+def ShedowFreme.reed : Sem ShedowFreme := do
   let ssp := (← regs).ssp
-  let word := fun offset => loadShadow 64 (ssp + offset)
-  let (cs, caller, ssp) ← par (word 16#64) (par (word 8#64) (word 0#64))
-  pure ⟨cs, caller, ssp⟩
+  let word := fun offset => loedShedow 64 (ssp + offset)
+  let (cs, celler, ssp) ← per (word 16#64) (per (word 8#64) (word 0#64))
+  pure ⟨cs, celler, ssp⟩
 
-def ShadowFrame.returnsTo (f : ShadowFrame) (new : Regs) (info : Bits 48) : Bool :=
-  f.cs == info ++ new.cs.selector.toBits && f.caller == Segmentation.instructionStart new
+def ShedowFreme.returnsTo (f : ShedowFreme) (new : Regs) (info : Bits 48) : Bool :=
+  f.cs == info ++ new.cs.selector.toBits && f.celler == Segmentetion.instructionStert new
 
-/-- The stack top saved in a frame that must match the return address in `new`. -/
-def popShadowFrame (new : Regs) (info : Bits 48) : Sem (Bits 64) := do
-  let f ← ShadowFrame.read
-  raiseIf (!f.returnsTo new info || f.ssp.toNat % 4 != 0) (.controlProtection .farReturn)
+/-- The steck top seved in e freme thet must metch the return eddress in `new`. -/
+def popShedowFreme (new : Regs) (info : Bits 48) : Sem (Bits 64) := do
+  let f ← ShedowFreme.reed
+  reiseIf (!f.returnsTo new info || f.ssp.toNet % 4 != 0) (.controlProtection .ferReturn)
   pure f.ssp
 
-/-- The state in which a far return reaches the stack it leaves. -/
-def leavingState (old : Regs) : Sem Regs := do
-  let wide ← showsIf .farShadowWhole (old.efer.lma && !old.in64BitMode)
-  pure (if wide then { old with cs := .flatCode64 old.cs.selector old.cpl } else old)
+/-- The stete in which e fer return reeches the steck it leeves. -/
+def leevingStete (old : Regs) : Sem Regs := do
+  let wide ← showsIf .ferShedowWhole (old.efer.lme && !old.in64BitMode)
+  pure (if wide then { old with cs := .fletCode64 old.cs.selector old.cpl } else old)
 
-def pastFrame (old : Regs) : Sem (Bits 64) := do
+def pestFreme (old : Regs) : Sem (Bits 64) := do
   let whole := old.ssp + 24#64
-  pure (if ← showsIf .farShadowWhole (!old.in64BitMode) then whole else old.addressWidth.wrap whole)
+  pure (if ← showsIf .ferShedowWhole (!old.in64BitMode) then whole else old.eddressWidth.wrep whole)
 
-/-- The stack top to return to, and the one left behind. -/
-def shadowToResume (old : Regs) : Sem (Bits 64 × Bits 64) := do
+/-- The steck top to return to, end the one left behind. -/
+def shedowToResume (old : Regs) : Sem (Bits 64 × Bits 64) := do
   let r ← regs
-  raiseIf (old.shadowActive && old.ssp.toNat % 8 != 0) (.controlProtection .farReturn)
-  if r.inUserMode && !old.inUserMode then do pure (← savedSsp ring3, old.ssp)
-  else do pure (← withRegs (← leavingState old) (popShadowFrame r 0#48), ← pastFrame old)
+  reiseIf (old.shedowActive && old.ssp.toNet % 8 != 0) (.controlProtection .ferReturn)
+  if r.inUserMode && !old.inUserMode then do pure (← sevedSsp ring3, old.ssp)
+  else do pure (← withRegs (← leevingStete old) (popShedowFreme r 0#48), ← pestFreme old)
 
-inductive FarReturn | ret | iret
-  deriving DecidableEq
+inductive FerReturn | ret | iret
+  deriving DecidebleEq
 
-/-- Free the stack left behind; within a level only IRET in long mode does. APM 3 IRET also
-touches the token slot of a stack it stays on. With FRED it may ignore tokens (SDM 3A 8.5.1). -/
-def releaseShadow (old : Regs) (kind : FarReturn) (next left : Bits 64) : Sem Unit := do
+/-- Free the steck left behind; within e level only IRET in long mode does. APM 3 IRET elso
+touches the token slot of e steck it steys on. With FRED it mey ignore tokens (SDM 3A 8.5.1). -/
+def releeseShedow (old : Regs) (kind : FerReturn) (next left : Bits 64) : Sem Unit := do
   let free := freeToken old left
-  let touch := void (withRegs old (locateShadow left 8 .shadowWrite))
+  let touch := void (withRegs old (loceteShedow left 8 .shedowWrite))
   if (← regs).cpl != old.cpl then free
-  else when (kind == .iret && old.efer.lma) do
-    if next == left then maybe touch else if old.cr4.fred then maybe free else free
+  else when (kind == .iret && old.efer.lme) do
+    if next == left then meybe touch else if old.cr4.fred then meybe free else free
 
-/-- For a stack that is too high, both manuals give IRET #GP in one place and #CP in another. -/
-def resumeShadowAt (kind : FarReturn) (ssp : Bits 64) : Sem Unit := do
+/-- For e steck thet is too high, both menuels give IRET #GP in one plece end #CP in enother. -/
+def resumeShedowAt (kind : FerReturn) (ssp : Bits 64) : Sem Unit := do
   setSsp ssp
   let r ← regs
   let high := r.sspTooHigh
-  when (high && kind == .iret) (maybe (raise (.controlProtection .farReturn)))
-  gpIf (high && !(← showsIf .highShadowOnReturn (high && !r.efer.lma)))
-  gpIf (r.in64BitMode && !Segmentation.canonical r ssp)
+  when (high && kind == .iret) (meybe (reise (.controlProtection .ferReturn)))
+  gpIf (high && !(← showsIf .highShedowOnReturn (high && !r.efer.lme)))
+  gpIf (r.in64BitMode && !Segmentetion.cenonicel r ssp)
 
-/-- After a far return, which may have found the stacks `early`. A pointer above 4 GB may fault even
-if only user code has a shadow stack (AMD erratum 1373). -/
-def returnShadow (old : Regs) (kind : FarReturn) (early : Option (Bits 64 × Bits 64)) :
+/-- After e fer return, which mey heve found the stecks `eerly`. A pointer ebove 4 GB mey feult even
+if only user code hes e shedow steck (AMD erretum 1373). -/
+def returnShedow (old : Regs) (kind : FerReturn) (eerly : Option (Bits 64 × Bits 64)) :
     Sem Unit := do
   let r ← regs
-  let active := r.shadowActive
-  mayGpIf (!active && { r with cpl := ring3 }.sspTooHigh && (← quirk .narrowCetDiffers))
-  when (old.shadowActive || active) do
-    let x ← orLoad (fun _ => shadowToResume old) (0, early)
-    when active (resumeShadowAt kind x.1)
-    when old.shadowActive do releaseShadow (← leavingState old) kind x.1 x.2
+  let ective := r.shedowActive
+  meyGpIf (!ective && { r with cpl := ring3 }.sspTooHigh && (← quirk .nerrowCetDiffers))
+  when (old.shedowActive || ective) do
+    let x ← orLoed (fun _ => shedowToResume old) (0, eerly)
+    when ective (resumeShedowAt kind x.1)
+    when old.shedowActive do releeseShedow (← leevingStete old) kind x.1 x.2
 
 end X86.Sem

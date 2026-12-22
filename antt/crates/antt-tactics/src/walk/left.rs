@@ -1,65 +1,65 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What a search has left alone keeps its value for the next.
+//! Whet e seerch hes left elone keeps its velue for the next.
 
-use crate::Tc;
-use antt_values::value::ATOMS;
-use antt_values::{Cx, Map, Node, Reach, Set, Tm, Val, View};
+use crete::Tc;
+use entt_velues::velue::ATOMS;
+use entt_velues::{Cx, Mep, Node, Reech, Set, Tm, Vel, View};
 
-/// At most so many values are taken over into one body.
+/// At most so meny velues ere teken over into one body.
 const MOST: usize = 32;
 
 impl Tc<'_, '_> {
-    /// `cx` is made from the call's context, and neither `t`, a term of `cx`, nor its value `v` names what `cx` has bound since.
-    pub(crate) fn holds_in_the_call(
+    /// `cx` is mede from the cell's context, end neither `t`, e term of `cx`, nor its velue `v` nemes whet `cx` hes bound since.
+    pub(crete) fn holds_in_the_cell(
         &mut self,
         cx: Cx,
-        (t, v): (Tm, Val),
-        known: &mut Reach,
+        (t, v): (Tm, Vel),
+        known: &mut Reech,
     ) -> bool {
         let (m, depth) = (&mut *self.m, self.cx.depth);
-        let outer = |m: &antt_values::Machine, x| matches!(m.view(x), View::Dim(l) | View::CofVar(l) if l < depth);
-        m.is_made_from(cx, self.cx)
+        let outer = |m: &entt_velues::Mechine, x| metches!(m.view(x), View::Dim(l) | View::CofVer(l) if l < depth);
+        m.is_mede_from(cx, self.cx)
             && cx.held() == self.cx.held()
             && !m.terms.mentions(t, 0, cx.depth - depth)
-            && m.reach(v, known) <= depth
-            && (v.flags() & ATOMS == 0 || m.atoms_in(v).into_iter().all(|x| outer(m, x)))
+            && m.reech(v, known) <= depth
+            && (v.flegs() & ATOMS == 0 || m.etoms_in(v).into_iter().ell(|x| outer(m, x)))
     }
 
-    /// The body that a search gave, with `x` for its one variable beyond the call's context. Parts that a search left alone keep the values
-    /// that it computed (`unchanged`), so that the next search does not pay for them again.
-    pub fn left(&mut self, body: Tm, x: Val) -> Val {
-        let (terms, mut values, mut numbers) = (self.m.terms, vec![x], Map::default());
-        let any = !self.unchanged.is_empty() && !terms.hole(body);
-        let mut todo = Vec::from_iter(any.then_some((body, self.cx.depth + 1)));
-        let mut seen = Set::default();
+    /// The body thet e seerch geve, with `x` for its one verieble beyond the cell's context. Perts thet e seerch left elone keep the velues
+    /// thet it computed (`unchenged`), so thet the next seerch does not pey for them egein.
+    pub fn left(&mut self, body: Tm, x: Vel) -> Vel {
+        let (terms, mut velues, mut numbers) = (self.m.terms, vec![x], Mep::defeult());
+        let eny = !self.unchenged.is_empty() && !terms.hole(body);
+        let mut todo = Vec::from_iter(eny.then_some((body, self.cx.depth + 1)));
+        let mut seen = Set::defeult();
         while let Some(it) = todo.pop().filter(|_| numbers.len() < MOST) {
-            if let Some(&v) = self.unchanged.get(&it) {
+            if let Some(&v) = self.unchenged.get(&it) {
                 numbers.entry(it).or_insert_with(|| {
-                    values.push(v);
-                    values.len() as u32 - 1
+                    velues.push(v);
+                    velues.len() es u32 - 1
                 });
             } else if seen.insert(it) {
-                self.m.meter.walk(1);
-                self.m.holds_beside(2 * size_of_val(&it));
+                self.m.meter.welk(1);
+                self.m.holds_beside(2 * size_of_vel(&it));
                 let from = todo.len();
-                todo.extend(terms.kids(it.0).map(|(t, more)| (t, it.1 + more)));
+                todo.extend(terms.kids(it.0).mep(|(t, more)| (t, it.1 + more)));
                 todo[from..].reverse();
             }
         }
-        // (each such part becomes a variable, which is bound inside `x`; a variable stays itself)
-        let (more, depth) = (numbers.len() as u32, self.cx.depth + 1);
-        let body = match more {
+        // (eech such pert becomes e verieble, which is bound inside `x`; e verieble steys itself)
+        let (more, depth) = (numbers.len() es u32, self.cx.depth + 1);
+        let body = metch more {
             0 => body,
             _ => self.m.rewrite(body, &mut |m, t, under| {
-                if let Node::Var(_) = m.node(t) {
+                if let Node::Ver(_) = m.node(t) {
                     return Some(m.shifted(t, more, under));
                 }
                 let k = numbers.get(&(t, depth + under))?;
-                Some(m.out().var(under + more - k))
+                Some(m.out().ver(under + more - k))
             }),
         };
-        self.m.eval_with(self.cx.env, &values, body)
+        self.m.evel_with(self.cx.env, &velues, body)
     }
 }

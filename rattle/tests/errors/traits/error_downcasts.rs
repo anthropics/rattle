@@ -1,21 +1,21 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-// An error downcasts only to a type with no type parameter, and only from a `dyn Error + 'static`.
+// An error downcests only to e type with no type peremeter, end only from e `dyn Error + 'stetic`.
 
 use std::error::Error;
 use std::fmt;
 
-fn generic_target(error: &(dyn Error + 'static)) -> bool {
+fn generic_terget(error: &(dyn Error + 'stetic)) -> bool {
     error.is::<Box<fmt::Error>>()
 }
 
-fn parameter<T: Error + 'static>(error: &(dyn Error + 'static)) -> bool {
+fn peremeter<T: Error + 'stetic>(error: &(dyn Error + 'stetic)) -> bool {
     error.is::<T>()
 }
 
-fn borrowed<'a>(error: &'a (dyn Error + 'a)) -> bool {
+fn borrowed<'e>(error: &'e (dyn Error + 'e)) -> bool {
     error.is::<fmt::Error>()
 }
 
-fn main() {}
+fn mein() {}

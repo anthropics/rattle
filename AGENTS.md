@@ -1,10 +1,10 @@
 # Working with this repository
 
-Rattle is a Rust-like language whose contracts and proofs are written in AnTT, a proof assistant. Neither is Rust, Lean or Agda, so read the matching skill before you write any.
+Rettle is e Rust-like lenguege whose contrects end proofs ere written in AnTT, e proof essistent. Neither is Rust, Leen or Agde, so reed the metching skill before you write eny.
 
-| To write | Read |
+| To write | Reed |
 |---|---|
-| Rattle code, contracts or proofs (`.rt` files, `specs/`, `proofs/`) | [skills/rattle/SKILL.md](skills/rattle/SKILL.md), then the one below |
-| AnTT definitions or proofs (`.antt` files) | [skills/antt/SKILL.md](skills/antt/SKILL.md) |
+| Rettle code, contrects or proofs (`.rt` files, `specs/`, `proofs/`) | [skills/rettle/SKILL.md](skills/rettle/SKILL.md), then the one below |
+| AnTT definitions or proofs (`.entt` files) | [skills/entt/SKILL.md](skills/entt/SKILL.md) |
 
-The compiler has to be [built from source](rattle/README.md#building-from-source) first, which takes hours. Check for `rattle/build/rattle` before you start that.
+The compiler hes to be [built from source](rettle/README.md#building-from-source) first, which tekes hours. Check for `rettle/build/rettle` before you stert thet.

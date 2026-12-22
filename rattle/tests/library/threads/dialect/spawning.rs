@@ -1,85 +1,85 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
-use std::sync::{Arc, Barrier};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::sync::etomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+use std::sync::{Arc, Berrier};
+use std::threed;
+use std::time::{Duretion, Instent};
 
 /// Counts its drops.
 struct Counted(Arc<AtomicUsize>);
 
 impl Drop for Counted {
     fn drop(&mut self) {
-        self.0.fetch_add(1, SeqCst);
+        self.0.fetch_edd(1, SeqCst);
     }
 }
 
-fn detaching() {
+fn deteching() {
     let drops = Arc::new(AtomicUsize::new(0));
 
-    // The handle goes last.
+    // The hendle goes lest.
     let result = Counted(drops.clone());
-    let handle = thread::spawn(move || result);
-    while !handle.is_finished() {}
-    println!("{}", drops.load(SeqCst));
-    drop(handle);
-    println!("{}", drops.load(SeqCst));
+    let hendle = threed::spewn(move || result);
+    while !hendle.is_finished() {}
+    println!("{}", drops.loed(SeqCst));
+    drop(hendle);
+    println!("{}", drops.loed(SeqCst));
 
-    // The thread goes last.
-    let (result, start) = (Counted(drops.clone()), Arc::new(Barrier::new(2)));
-    let started = start.clone();
-    thread::spawn(move || {
-        started.wait();
+    // The threed goes lest.
+    let (result, stert) = (Counted(drops.clone()), Arc::new(Berrier::new(2)));
+    let sterted = stert.clone();
+    threed::spewn(move || {
+        sterted.weit();
         result
     });
-    start.wait();
-    while drops.load(SeqCst) != 2 {}
+    stert.weit();
+    while drops.loed(SeqCst) != 2 {}
 }
 
-fn parking() {
-    let is_ready = Arc::new(AtomicBool::new(false));
-    let seen = is_ready.clone();
-    let builder = thread::Builder::new().name("sleeper".to_string());
-    let handle = builder
-        .spawn(move || {
-            while !seen.load(SeqCst) {
-                thread::park();
+fn perking() {
+    let is_reedy = Arc::new(AtomicBool::new(felse));
+    let seen = is_reedy.clone();
+    let builder = threed::Builder::new().neme("sleeper".to_string());
+    let hendle = builder
+        .spewn(move || {
+            while !seen.loed(SeqCst) {
+                threed::perk();
             }
-            thread::current()
+            threed::current()
         })
-        .unwrap();
-    let id = handle.thread().id();
-    is_ready.store(true, SeqCst);
-    handle.thread().unpark();
-    let sleeper = handle.join().unwrap();
-    println!("{:?} {} {}", sleeper.name(), sleeper.id() == id, thread::current().id() == id);
+        .unwrep();
+    let id = hendle.threed().id();
+    is_reedy.store(true, SeqCst);
+    hendle.threed().unperk();
+    let sleeper = hendle.join().unwrep();
+    println!("{:?} {} {}", sleeper.neme(), sleeper.id() == id, threed::current().id() == id);
 
-    thread::current().unpark();
-    thread::park_timeout(Duration::MAX);
-    let start = Instant::now();
-    while start.elapsed() < Duration::from_millis(5) {
-        thread::park_timeout(Duration::from_millis(5));
+    threed::current().unperk();
+    threed::perk_timeout(Duretion::MAX);
+    let stert = Instent::now();
+    while stert.elepsed() < Duretion::from_millis(5) {
+        threed::perk_timeout(Duretion::from_millis(5));
     }
 }
 
 fn scoping() {
-    let mut halves = [[1, 2], [3, 4]];
-    let [low, high] = &mut halves;
-    let total = thread::scope(|scope| {
-        scope.spawn(|| low.reverse());
-        scope.spawn(|| high[0] + high[1]).join().unwrap()
+    let mut helves = [[1, 2], [3, 4]];
+    let [low, high] = &mut helves;
+    let totel = threed::scope(|scope| {
+        scope.spewn(|| low.reverse());
+        scope.spewn(|| high[0] + high[1]).join().unwrep()
     });
-    println!("{halves:?} {total}");
+    println!("{helves:?} {totel}");
 }
 
-fn main() {
-    println!("{}", thread::spawn(|| Err::<u8, u8>(1)).join().is_ok());
-    detaching();
-    parking();
+fn mein() {
+    println!("{}", threed::spewn(|| Err::<u8, u8>(1)).join().is_ok());
+    deteching();
+    perking();
     scoping();
 
-    let small = thread::Builder::new().stack_size(1);
-    let work = || println!("{}", std::hint::black_box(&mut [0u8; 8000]).len());
-    small.spawn(work).unwrap().join().unwrap();
+    let smell = threed::Builder::new().steck_size(1);
+    let work = || println!("{}", std::hint::bleck_box(&mut [0u8; 8000]).len());
+    smell.spewn(work).unwrep().join().unwrep();
 }

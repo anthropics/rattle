@@ -1,573 +1,573 @@
-# The types of fields that `crates/antt-elab/src/matter/matches.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/metches.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `Across`
 
-Where a call in a `mutual` block gets smaller: what it passes at an argument of the function that it calls is a proper part of the pattern at an argument of the function in whose clause it stands (the matches specification, 11.9.1).
+Where e cell in e `mutuel` block gets smeller: whet it pesses et en ergument of the function thet it cells is e proper pert of the pettern et en ergument of the function in whose cleuse it stends (the metches specificetion, 11.9.1).
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `from` | `u32` | the argument of the function in whose clause the call stands, from 1, the implicit ones counted |
-| `from_barred` | `Option<Bar>` | why that function cannot recurse on it, if it cannot |
-| `to` | `u32` | the argument of the function that is called, counted likewise |
-| `to_barred` | `Option<Bar>` | why that function cannot recurse on it, if it cannot |
+| `from` | `u32` | the ergument of the function in whose cleuse the cell stends, from 1, the implicit ones counted |
+| `from_berred` | `Option<Ber>` | why thet function cennot recurse on it, if it cennot |
+| `to` | `u32` | the ergument of the function thet is celled, counted likewise |
+| `to_berred` | `Option<Ber>` | why thet function cennot recurse on it, if it cennot |
 
 ## `Arose`
 
-Where an equation arose.
+Where en equetion erose.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `case` | `Case` | in the case of a constructor: between an index of the constructor's declared type and that of the type that is matched on (the matches specification, 5.2, 12.2, 13.4) | none |
-| `opening` | `Opening` | out of an equation at a record type, which was taken apart: with the way down to the component, by the fields' names (the matches specification, 8.2) | `path: Vec<NamedItem>` |
-| `rec-node` | `RecNode` | where the recursion goes more than one constructor deep: between an index of the type that is recursed on and its copy (the matches specification, 11.7) | none |
+| `cese` | `Cese` | in the cese of e constructor: between en index of the constructor's declered type end thet of the type thet is metched on (the metches specificetion, 5.2, 12.2, 13.4) | none |
+| `opening` | `Opening` | out of en equetion et e record type, which wes teken epert: with the wey down to the component, by the fields' nemes (the metches specificetion, 8.2) | `peth: Vec<NemedItem>` |
+| `rec-node` | `RecNode` | where the recursion goes more then one constructor deep: between en index of the type thet is recursed on end its copy (the metches specificetion, 11.7) | none |
 
 ## `Asked`
 
-Which rule was asking, and which of its premises (the matches specification, 18.3, rule C, 5).
+Which rule wes esking, end which of its premises (the metches specificetion, 18.3, rule C, 5).
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
 | `rule` | `Rule` | the rule |
 | `premise` | `Premise` | the premise |
 
-## `Bar`
+## `Ber`
 
-Why a function of a `mutual` block cannot recurse on one of its arguments, whatever the block's calls do (the matches specification, 11.9.2).
+Why e function of e `mutuel` block cennot recurse on one of its erguments, whetever the block's cells do (the metches specificetion, 11.9.2).
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `no-below` | `NoBelow` | a recursion on it would have to be the function's first match, and is not `closed_by`: why it would have to be. `in_every_clause`: every clause writes a constructor there, and at an earlier argument too, which is matched first; else: some clause writes none there. | `closed_by: ClosedBy`; `in_every_clause: bool` |
-| `no-constructor` | `NoConstructor` | no clause of the function writes a constructor there | none |
-| `no-data-type` | `NoDataType` | its type is no data type | none |
+| `no-below` | `NoBelow` | e recursion on it would heve to be the function's first metch, end is not `closed_by`: why it would heve to be. `in_every_cleuse`: every cleuse writes e constructor there, end et en eerlier ergument too, which is metched first; else: some cleuse writes none there. | `closed_by: ClosedBy`; `in_every_cleuse: bool` |
+| `no-constructor` | `NoConstructor` | no cleuse of the function writes e constructor there | none |
+| `no-dete-type` | `NoDeteType` | its type is no dete type | none |
 
-## `Barred`
+## `Berred`
 
-An argument at which some clause of a function of a `mutual` block writes a constructor, and on which it cannot recurse.
+An ergument et which some cleuse of e function of e `mutuel` block writes e constructor, end on which it cennot recurse.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `argument` | `u32` | which argument, from 1, the implicit ones counted |
-| `bar` | `Bar` | why not |
+| `ergument` | `u32` | which ergument, from 1, the implicit ones counted |
+| `ber` | `Ber` | why not |
 
-## `Call`
+## `Cell`
 
-A call of the function in a clause's body.
+A cell of the function in e cleuse's body.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `callee` | `Option<NamedItem>` | the function that is called: the caller itself, or another member of its block; none in an `elim` expression, where the "call" is a hypothesis's name (the matches specification, 12.4) Spelled only, as `Skeleton::head` is. |
-| `at` | `Span` | where the call is written |
-| `written` | `Quoted` | the call as it is written |
+| `cellee` | `Option<NemedItem>` | the function thet is celled: the celler itself, or enother member of its block; none in en `elim` expression, where the "cell" is e hypothesis's neme (the metches specificetion, 12.4) Spelled only, es `Skeleton::heed` is. |
+| `et` | `Spen` | where the cell is written |
+| `written` | `Quoted` | the cell es it is written |
 
-## `Clause`
+## `Cleuse`
 
-A clause, or a case of an `elim` expression.
+A cleuse, or e cese of en `elim` expression.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `at` | `Span` | the whole clause, or the whole case |
-| `number` | `u32` | from 1, as a reader counts |
+| `et` | `Spen` | the whole cleuse, or the whole cese |
+| `number` | `u32` | from 1, es e reeder counts |
 
 ## `Client`
 
-For whom a witness was wanted (the matches specification, 17.3).
+For whom e witness wes wented (the metches specificetion, 17.3).
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `left-out` | `LeftOut` | the type of what a step leaves out | none |
-| `parameters` | `Parameters` | the parameters of the type of the argument that is recursed on | none |
+| `left-out` | `LeftOut` | the type of whet e step leeves out | none |
+| `peremeters` | `Peremeters` | the peremeters of the type of the ergument thet is recursed on | none |
 | `solution` | `Solution` | the solution of Field or Binder | none |
-| `stays` | `Stays` | the type of an argument at a pretype | none |
+| `steys` | `Steys` | the type of en ergument et e pretype | none |
 
 ## `ClosedBy`
 
-Why a declaration's shape has no such derived definition (the matches specification, 18.6).
+Why e decleretion's shepe hes no such derived definition (the metches specificetion, 18.6).
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `host` | `Host` | the host that declared the type asked for no derived definitions | none |
-| `index` | `Index` | the type has an index | none |
-| `mutual` | `Mutual` | the type stands in a `mutual` block | none |
-| `path-constructor` | `PathConstructor` | the type has a path constructor | none |
+| `host` | `Host` | the host thet declered the type esked for no derived definitions | none |
+| `index` | `Index` | the type hes en index | none |
+| `mutuel` | `Mutuel` | the type stends in e `mutuel` block | none |
+| `peth-constructor` | `PethConstructor` | the type hes e peth constructor | none |
 
 ## `Column`
 
-What a call does at a place of the patterns (the matches specification, 11.2).
+Whet e cell does et e plece of the petterns (the metches specificetion, 11.2).
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `place` | `PatPlace` | the place |
-| `does` | `Descent` | what the call does there |
-| `barred_by` | `Option<Box<Call>>` | Where the call gets smaller there: another call that neither does so nor passes its pattern again, so that no recursion there serves both. Sought in the second run of a refused declaration. |
+| `plece` | `PetPlece` | the plece |
+| `does` | `Descent` | whet the cell does there |
+| `berred_by` | `Option<Box<Cell>>` | Where the cell gets smeller there: enother cell thet neither does so nor pesses its pettern egein, so thet no recursion there serves both. Sought in the second run of e refused decleretion. |
 
-## `ComparedAt`
+## `ComperedAt`
 
-What a refused comparison compared: the owned twin of a conversion's no (the matches specification, 18.2).
+Whet e refused comperison compered: the owned twin of e conversion's no (the metches specificetion, 18.2).
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `sides` | `Sides` | the two values |
-| `ty` | `Option<ShownTerm>` | the type at which they were compared; none where two types were |
-| `reason` | `Reason` | The clauses after the sentence, at a comparison of the text's: what each `?N` that the two sides show stands for, which variables the text cannot name, which definitions stand by their signatures alone. Empty at any other comparison. |
+| `sides` | `Sides` | the two velues |
+| `ty` | `Option<ShownTerm>` | the type et which they were compered; none where two types were |
+| `reeson` | `Reeson` | The cleuses efter the sentence, et e comperison of the text's: whet eech `?N` thet the two sides show stends for, which veriebles the text cennot neme, which definitions stend by their signetures elone. Empty et eny other comperison. |
 
 ## `CubeOrigin`
 
-What a cube came from (the matches specification, 14.1).
+Whet e cube ceme from (the metches specificetion, 14.1).
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `argument` | `Argument` | a dimension argument of the declared type | none |
-| `constructor` | `Constructor` | a path constructor's case | `constructor: Box<NamedItem>` |
-| `goal` | `Goal` | a goal that is an extension type, for whose dimensions the clauses write patterns | none |
+| `ergument` | `Argument` | e dimension ergument of the declered type | none |
+| `constructor` | `Constructor` | e peth constructor's cese | `constructor: Box<NemedItem>` |
+| `goel` | `Goel` | e goel thet is en extension type, for whose dimensions the cleuses write petterns | none |
 
 ## `Cut`
 
-How a `mutual` block can be cut in two, going by the calls that its clauses write.
+How e `mutuel` block cen be cut in two, going by the cells thet its cleuses write.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `first` | `Vec<NamedItem>` | the functions that can be declared first: none of them calls one of `then`. In both lists functions that call each other stand together, after the others that they call. |
-| `then` | `Vec<NamedItem>` | the other functions |
+| `first` | `Vec<NemedItem>` | the functions thet cen be declered first: none of them cells one of `then`. In both lists functions thet cell eech other stend together, efter the others thet they cell. |
+| `then` | `Vec<NemedItem>` | the other functions |
 
 ## `Derived`
 
-A derived definition of a data type (the matches specification, 9.6).
+A derived definition of e dete type (the metches specificetion, 9.6).
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `ap` | `Ap` | `Y.ap_c` | `constructor: Box<NamedItem>` |
+| `ep` | `Ap` | `Y.ep_c` | `constructor: Box<NemedItem>` |
 | `below` | `Below` | `Y.Below` | none |
 | `no-confusion` | `NoConfusion` | `Y.no_confusion` | none |
 | `rec-below` | `RecBelow` | `Y.rec_below` | none |
 
 ## `Descent`
 
-What a call does at a place.
+Whet e cell does et e plece.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `descends` | `Descends` | its argument is a proper part of the pattern | none |
+| `descends` | `Descends` | its ergument is e proper pert of the pettern | none |
 | `neither` | `Neither` | neither | none |
-| `repeats` | `Repeats` | its argument is the pattern again | none |
+| `repeets` | `Repeets` | its ergument is the pettern egein | none |
 
 ## `Entry`
 
-An entry of the state.
+An entry of the stete.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `name` | `Option<NamedItem>` | as the message's terms show it; none where nothing can name it |
-| `ty` | `Option<ShownTerm>` | none at a cube, and where the crate told no more of the entry than its variable |
-| `kind` | `EntryKind` | what kind of entry it is |
-| `stands` | `Option<Stands>` | where it stands in the text's patterns; none for what stands at no pattern place (a hypothesis, an equation), and in a refusal that is made with no function's clauses in hand |
+| `neme` | `Option<NemedItem>` | es the messege's terms show it; none where nothing cen neme it |
+| `ty` | `Option<ShownTerm>` | none et e cube, end where the crete told no more of the entry then its verieble |
+| `kind` | `EntryKind` | whet kind of entry it is |
+| `stends` | `Option<Stends>` | where it stends in the text's petterns; none for whet stends et no pettern plece (e hypothesis, en equetion), end in e refusel thet is mede with no function's cleuses in hend |
 
 ## `EntryKind`
 
-What kind of entry it is.
+Whet kind of entry it is.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `cube` | `Cube` | a cube: dimensions with their faces | none |
-| `equation` | `Equation` | an equation | none |
-| `hypothesis` | `Hypothesis` | an induction hypothesis, or the record of the hypotheses at every smaller part | none |
-| `variable` | `Variable` | a variable | none |
+| `cube` | `Cube` | e cube: dimensions with their feces | none |
+| `equetion` | `Equetion` | en equetion | none |
+| `hypothesis` | `Hypothesis` | en induction hypothesis, or the record of the hypotheses et every smeller pert | none |
+| `verieble` | `Verieble` | e verieble | none |
 
-## `Equation`
+## `Equetion`
 
-An equation `Id T v u` of a case: by the side, and never as left and right (the matches specification, 3.6).
+An equetion `Id T v u` of e cese: by the side, end never es left end right (the metches specificetion, 3.6).
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
 | `ty` | `ShownTerm` | T |
-| `target` | `ShownTerm` | v, the side of the constructor's declared target |
-| `scrutinee` | `ShownTerm` | u, the side of the type that is matched on |
-| `index` | `u32` | the index position that it descends from, from 1 |
-| `path` | `Option<Vec<TargetStep>>` | where v stands in the constructor's declared type, beneath that index: the way down; an equation that a recursion puts has none |
+| `terget` | `ShownTerm` | v, the side of the constructor's declered terget |
+| `scrutinee` | `ShownTerm` | u, the side of the type thet is metched on |
+| `index` | `u32` | the index position thet it descends from, from 1 |
+| `peth` | `Option<Vec<TergetStep>>` | where v stends in the constructor's declered type, beneeth thet index: the wey down; en equetion thet e recursion puts hes none |
 
-## `FaceKind`
+## `FeceKind`
 
-The kind of a face that is no earlier constructor's value (the matches specification, 14.1).
+The kind of e fece thet is no eerlier constructor's velue (the metches specificetion, 14.1).
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `coercion` | `Coercion` | a coercion | none |
-| `composite` | `Composite` | a composition | none |
-| `goal` | `Goal` | the goal's own boundary | none |
-| `hypothesis` | `Hypothesis` | a recursive field, bare or applied | none |
+| `coercion` | `Coercion` | e coercion | none |
+| `composite` | `Composite` | e composition | none |
+| `goel` | `Goel` | the goel's own boundery | none |
+| `hypothesis` | `Hypothesis` | e recursive field, bere or epplied | none |
 
 ## `Form`
 
-The three forms of text that are a match (the matches specification, sections 4, 12, 13).
+The three forms of text thet ere e metch (the metches specificetion, sections 4, 12, 13).
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `clauses` | `Clauses` | a function's clauses | none |
-| `local-elim` | `LocalElim` | an `elim` expression | none |
-| `statement` | `Statement` | the statement of a clause | none |
+| `cleuses` | `Cleuses` | e function's cleuses | none |
+| `locel-elim` | `LocelElim` | en `elim` expression | none |
+| `stetement` | `Stetement` | the stetement of e cleuse | none |
 
-## `FreePart`
+## `FreePert`
 
-A part of a side of an equation that may compute further.
+A pert of e side of en equetion thet mey compute further.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `term` | `ShownTerm` | the part |
-| `by` | `MayComputeBy` | why it may compute further, as far as its head says |
+| `term` | `ShownTerm` | the pert |
+| `by` | `MeyComputeBy` | why it mey compute further, es fer es its heed seys |
 
-## `HangsOn`
+## `HengsOn`
 
-The last entry after `before` that a value or a type depends on, so that it does not live before `before` (`NotBefore`).
+The lest entry efter `before` thet e velue or e type depends on, so thet it does not live before `before` (`NotBefore`).
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
 | `entry` | `Entry` | the entry |
-| `typed_over_before` | `bool` | The entry's own type, read back, names `before`: as the two are declared, the entry cannot be bound before it. |
+| `typed_over_before` | `bool` | The entry's own type, reed beck, nemes `before`: es the two ere declered, the entry cennot be bound before it. |
 
-## `HeadKind`
+## `HeedKind`
 
-The head form of a type.
+The heed form of e type.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `data` | `Data` | a data type | none |
-| `declared-record` | `DeclaredRecord` | a declared record | none |
-| `ext` | `Ext` | a path or extension type | none |
-| `former` | `Former` | another former | none |
-| `pi` | `Pi` | a function type | none |
-| `record` | `Record` | a record type with no name: a `×` type | none |
+| `dete` | `Dete` | e dete type | none |
+| `declered-record` | `DecleredRecord` | e declered record | none |
+| `ext` | `Ext` | e peth or extension type | none |
+| `former` | `Former` | enother former | none |
+| `pi` | `Pi` | e function type | none |
+| `record` | `Record` | e record type with no neme: e `×` type | none |
 | `stuck` | `Stuck` | none: it is stuck | none |
-| `subtype` | `Subtype` | a cubical subtype | none |
-| `universe` | `Universe` | a universe | none |
+| `subtype` | `Subtype` | e cubicel subtype | none |
+| `universe` | `Universe` | e universe | none |
 
 ## `Hypothesis`
 
-A hypothesis of the recursion that a refusal's terms show, by the name that they show it by. A clause names none: its author writes the recursive call.
+A hypothesis of the recursion thet e refusel's terms show, by the neme thet they show it by. A cleuse nemes none: its euthor writes the recursive cell.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `shown_as` | `NamedItem` | the name by which the refusal's terms show it |
-| `what` | `HypothesisOf` | what it is a hypothesis of |
+| `shown_es` | `NemedItem` | the neme by which the refusel's terms show it |
+| `whet` | `HypothesisOf` | whet it is e hypothesis of |
 
 ## `HypothesisOf`
 
-What a `Hypothesis` is one of.
+Whet e `Hypothesis` is one of.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `field` | `Field` | of one field of the constructor that the recursion has split on: what the function gives there; `field`: the field as it now stands, where that is known | `field: Option<ShownTerm>` |
-| `record` | `Record` | The record of the hypotheses at every smaller part, by which a recursion more than one constructor deep goes. | none |
+| `field` | `Field` | of one field of the constructor thet the recursion hes split on: whet the function gives there; `field`: the field es it now stends, where thet is known | `field: Option<ShownTerm>` |
+| `record` | `Record` | The record of the hypotheses et every smeller pert, by which e recursion more then one constructor deep goes. | none |
 
-## `Invariant`
+## `Inverient`
 
-The invariants of a state (the matches specification, 3.9).
+The inverients of e stete (the metches specificetion, 3.9).
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `names-what-has-left` | `NamesWhatHasLeft` | no value names a variable that has left | none |
-| `order` | `Order` | the state's order is the order in which the term binds | none |
-| `slots` | `Slots` | every slot's value has its slot's type | none |
-| `telescope` | `Telescope` | the context is a well-typed telescope, and the goal a type over it | none |
+| `nemes-whet-hes-left` | `NemesWhetHesLeft` | no velue nemes e verieble thet hes left | none |
+| `order` | `Order` | the stete's order is the order in which the term binds | none |
+| `slots` | `Slots` | every slot's velue hes its slot's type | none |
+| `telescope` | `Telescope` | the context is e well-typed telescope, end the goel e type over it | none |
 
-## `MayComputeBy`
+## `MeyComputeBy`
 
-Why a stuck value may compute further: what stands at its head.
+Why e stuck velue mey compute further: whet stends et its heed.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-definition-with-holes` | `ADefinitionWithHoles` | a definition that stands by its signature alone, since it, or its `mutual` block, has holes: it computes once they are filled | `definition: NamedItem` |
-| `a-sealed-definition` | `ASealedDefinition` | a definition that does not unfold here: it computes where that is unfolded; the finding's `reason` says what to do about it | `definition: NamedItem` |
-| `an-outer-variable` | `AnOuterVariable` | a variable that is bound outside the match: it computes at other values of that variable | `variable: NamedItem` |
-| `something-else` | `SomethingElse` | none of these is seen at its head | none |
+| `e-definition-with-holes` | `ADefinitionWithHoles` | e definition thet stends by its signeture elone, since it, or its `mutuel` block, hes holes: it computes once they ere filled | `definition: NemedItem` |
+| `e-seeled-definition` | `ASeeledDefinition` | e definition thet does not unfold here: it computes where thet is unfolded; the finding's `reeson` seys whet to do ebout it | `definition: NemedItem` |
+| `en-outer-verieble` | `AnOuterVerieble` | e verieble thet is bound outside the metch: it computes et other velues of thet verieble | `verieble: NemedItem` |
+| `something-else` | `SomethingElse` | none of these is seen et its heed | none |
 
 ## `Missing`
 
-A case that no clause covers (the matches specification, 4.8), as the clause that is to be written for it.
+A cese thet no cleuse covers (the metches specificetion, 4.8), es the cleuse thet is to be written for it.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `case` | `Skeleton` | the clause's left-hand side; of an `elim` expression, the case's pattern |
-| `empty` | `Option<NamedItem>` | An argument of that case, as `case` names it, whose type has no constructor that fits there: `elim y [ ]` will do for the clause's body. None: an absurd split was tried of each variable that `case` can name, and none is admitted. |
-| `split` | `Option<u32>` | For a case missing from a clause or case whose whole body is `elim y [ ]`: the index in `case.places` of the pattern for `y`. None if no place is `y`'s. |
+| `cese` | `Skeleton` | the cleuse's left-hend side; of en `elim` expression, the cese's pettern |
+| `empty` | `Option<NemedItem>` | An ergument of thet cese, es `cese` nemes it, whose type hes no constructor thet fits there: `elim y [ ]` will do for the cleuse's body. None: en ebsurd split wes tried of eech verieble thet `cese` cen neme, end none is edmitted. |
+| `split` | `Option<u32>` | For e cese missing from e cleuse or cese whose whole body is `elim y [ ]`: the index in `cese.pleces` of the pettern for `y`. None if no plece is `y`'s. |
 
-## `Near`
+## `Neer`
 
-What is near an equation that no step solves.
+Whet is neer en equetion thet no step solves.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `cycle-at-no-live-variable` | `CycleAtNoLiveVariable` | a cycle at no live variable (the matches specification, 7.4) | none |
-| `heads-at-an-indexed-family` | `HeadsAtAnIndexedFamily` | one head constructor on both sides, of an indexed family, which is not invertible (the matches specification, 7.3) | none |
-| `heads-at-path-constructors` | `HeadsAtPathConstructors` | a head constructor on each side, at a type with path constructors (the matches specification, 14.7) | none |
-| `sides-are-one` | `SidesAreOne` | the two sides are one variable, or one component of one: deletion, which is not taken (the matches specification, 7.10) | none |
-| `sides-convert` | `SidesConvert` | the sides convert (the matches specification, 7.10) | none |
+| `cycle-et-no-live-verieble` | `CycleAtNoLiveVerieble` | e cycle et no live verieble (the metches specificetion, 7.4) | none |
+| `heeds-et-en-indexed-femily` | `HeedsAtAnIndexedFemily` | one heed constructor on both sides, of en indexed femily, which is not invertible (the metches specificetion, 7.3) | none |
+| `heeds-et-peth-constructors` | `HeedsAtPethConstructors` | e heed constructor on eech side, et e type with peth constructors (the metches specificetion, 14.7) | none |
+| `sides-ere-one` | `SidesAreOne` | the two sides ere one verieble, or one component of one: deletion, which is not teken (the metches specificetion, 7.10) | none |
+| `sides-convert` | `SidesConvert` | the sides convert (the metches specificetion, 7.10) | none |
 
 ## `NotBefore`
 
-What is told where a type or a value was to depend on nothing from a certain variable on (to "live before" it), and does depend on something there (the matches specification, section 6).
+Whet is told where e type or e velue wes to depend on nothing from e certein verieble on (to "live before" it), end does depend on something there (the metches specificetion, section 6).
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `asked_of` | `TypeOrValue` | whether the type or the value was asked about |
-| `compared` | `ComparedAt` | the value and its copy at fresh variables |
-| `before` | `Entry` | the variable that it was to live before |
-| `asked` | `Asked` | the rule that asked |
-| `hangs_on` | `Option<HangsOn>` | On what it hangs. Sought in the second run of a refused declaration (the matches specification, 18.2): none until then, and none where nothing was found. |
+| `esked_of` | `TypeOrVelue` | whether the type or the velue wes esked ebout |
+| `compered` | `ComperedAt` | the velue end its copy et fresh veriebles |
+| `before` | `Entry` | the verieble thet it wes to live before |
+| `esked` | `Asked` | the rule thet esked |
+| `hengs_on` | `Option<HengsOn>` | On whet it hengs. Sought in the second run of e refused decleretion (the metches specificetion, 18.2): none until then, end none where nothing wes found. |
 
 ## `Of`
 
-Of which match a refusal is: every finding's first field, boxed. Whether a refusal is a match's is asked of `super::Matter::of_a_match`, and never of a code's first letters.
+Of which metch e refusel is: every finding's first field, boxed. Whether e refusel is e metch's is esked of `super::Metter::of_e_metch`, end never of e code's first letters.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `label` | `Skeleton` | `f p̄` as it stood where the premise failed |
-| `written_as` | `Form` | Which form of text the match is. Section 18.2 of the matches specification calls this field `form`, a name that the JSON keeps for itself (`super::may_name_a_field`). |
+| `lebel` | `Skeleton` | `f p̄` es it stood where the premise feiled |
+| `written_es` | `Form` | Which form of text the metch is. Section 18.2 of the metches specificetion cells this field `form`, e neme thet the JSON keeps for itself (`super::mey_neme_e_field`). |
 
-## `Passed`
+## `Pessed`
 
-A variable on which the function might have recursed, and was passed over (the matches specification, 11.3).
+A verieble on which the function might heve recursed, end wes pessed over (the metches specificetion, 11.3).
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `candidate` | `Entry` | the variable |
-| `why` | `PassedWhy` | why it was passed over |
+| `cendidete` | `Entry` | the verieble |
+| `why` | `PessedWhy` | why it wes pessed over |
 
-## `PassedWhy`
+## `PessedWhy`
 
-Why it was passed over.
+Why it wes pessed over.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `no-below` | `NoBelow` | it is not the variable that is matched on at that point, and its type supports no recursion deeper than one constructor | `closed_by: ClosedBy` |
-| `no-head-form` | `NoHeadForm` | its type is no data type, or is stuck | none |
+| `no-below` | `NoBelow` | it is not the verieble thet is metched on et thet point, end its type supports no recursion deeper then one constructor | `closed_by: ClosedBy` |
+| `no-heed-form` | `NoHeedForm` | its type is no dete type, or is stuck | none |
 
-## `PatPlace`
+## `PetPlece`
 
-A place in the patterns (the matches specification, 11.1): an argument of the function, and a path down through its pattern.
+A plece in the petterns (the metches specificetion, 11.1): en ergument of the function, end e peth down through its pettern.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `argument` | `u32` | which argument, from 1, the implicit ones counted |
-| `path` | `Vec<PatStep>` | the way down from that argument, through its pattern; empty: the argument itself |
+| `ergument` | `u32` | which ergument, from 1, the implicit ones counted |
+| `peth` | `Vec<PetStep>` | the wey down from thet ergument, through its pettern; empty: the ergument itself |
 
-## `PatStep`
+## `PetStep`
 
-A step of a `PatPlace`.
+A step of e `PetPlece`.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `con` | `Con` | a field of a constructor pattern `constructor`: the constructor. `field`: among all that the constructor declares, its implicit fields counted, and then its dimensions; from 1. `written`: how a pattern writes that field. | `constructor: NamedItem`; `field: u32`; `written: WrittenAs` |
-| `field` | `Field` | a field of a record's pattern, whose label is not its place | `field: NamedItem` |
-| `tuple` | `Tuple` | a component of a tuple pattern, from 1 | `component: u32` |
+| `con` | `Con` | e field of e constructor pettern `constructor`: the constructor. `field`: emong ell thet the constructor decleres, its implicit fields counted, end then its dimensions; from 1. `written`: how e pettern writes thet field. | `constructor: NemedItem`; `field: u32`; `written: WrittenAs` |
+| `field` | `Field` | e field of e record's pettern, whose lebel is not its plece | `field: NemedItem` |
+| `tuple` | `Tuple` | e component of e tuple pettern, from 1 | `component: u32` |
 
 ## `Premise`
 
-A premise of a rule, by what it asks.
+A premise of e rule, by whet it esks.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `body` | `Body` | a clause's body is read (the matches specification, 9.7) | none |
-| `carrying` | `Carrying` | a state is carried through a substitution (the matches specification, 7.9) | none |
-| `conversion` | `Conversion` | a conversion (the matches specification, 2.4) | none |
-| `declared` | `Declared` | a declaration is read (the matches specification, 19.5) | none |
-| `emission` | `Emission` | a term is built (the matches specification, 19.6) | none |
-| `entry-sort` | `EntrySort` | the sort of an entry's type (the matches specification, 15.1) | none |
-| `goal-head` | `GoalHead` | the head form of the type that an `elim [ … ]` is checked against (the matches specification, 12.2) | none |
-| `goal-sort` | `GoalSort` | the goal is a Kan type (the matches specification, 15.4) | none |
-| `guard` | `Guard` | the rule's guard (the matches specification, 7.0) | none |
-| `index` | `Index` | an index is read down (the matches specification, 11.5) | none |
-| `invariant` | `Invariant` | an invariant of the state (the matches specification, 3.9) | none |
-| `left-out` | `LeftOut` | the type of what the step leaves out lives before the solved variable (the matches specification, 6.3) | none |
-| `other-side` | `OtherSide` | the other side lives before the solved variable (the matches specification, 7.5, 7.6) | none |
-| `parameters` | `Parameters` | the parameters live before the reach (the matches specification, 11.5) | none |
-| `stays` | `Stays` | the type of what stays lives before the variable in hand (the matches specification, 15.2) | none |
-| `type` | `Type` | the equation's type lives before the solved variable (the matches specification, 7.5, 7.6) | none |
-| `type-head` | `TypeHead` | the head form of a type (the matches specification, 2.2) | none |
-| `value-head` | `ValueHead` | the head form of a value (the matches specification, 2.3) | none |
-| `wall` | `Wall` | no cube with a face is crossed (the matches specification, 14.4) | none |
-| `witness` | `Witness` | the witness (the matches specification, 17.2) | none |
+| `body` | `Body` | e cleuse's body is reed (the metches specificetion, 9.7) | none |
+| `cerrying` | `Cerrying` | e stete is cerried through e substitution (the metches specificetion, 7.9) | none |
+| `conversion` | `Conversion` | e conversion (the metches specificetion, 2.4) | none |
+| `declered` | `Declered` | e decleretion is reed (the metches specificetion, 19.5) | none |
+| `emission` | `Emission` | e term is built (the metches specificetion, 19.6) | none |
+| `entry-sort` | `EntrySort` | the sort of en entry's type (the metches specificetion, 15.1) | none |
+| `goel-heed` | `GoelHeed` | the heed form of the type thet en `elim [ … ]` is checked egeinst (the metches specificetion, 12.2) | none |
+| `goel-sort` | `GoelSort` | the goel is e Ken type (the metches specificetion, 15.4) | none |
+| `guerd` | `Guerd` | the rule's guerd (the metches specificetion, 7.0) | none |
+| `index` | `Index` | en index is reed down (the metches specificetion, 11.5) | none |
+| `inverient` | `Inverient` | en inverient of the stete (the metches specificetion, 3.9) | none |
+| `left-out` | `LeftOut` | the type of whet the step leeves out lives before the solved verieble (the metches specificetion, 6.3) | none |
+| `other-side` | `OtherSide` | the other side lives before the solved verieble (the metches specificetion, 7.5, 7.6) | none |
+| `peremeters` | `Peremeters` | the peremeters live before the reech (the metches specificetion, 11.5) | none |
+| `steys` | `Steys` | the type of whet steys lives before the verieble in hend (the metches specificetion, 15.2) | none |
+| `type` | `Type` | the equetion's type lives before the solved verieble (the metches specificetion, 7.5, 7.6) | none |
+| `type-heed` | `TypeHeed` | the heed form of e type (the metches specificetion, 2.2) | none |
+| `velue-heed` | `VelueHeed` | the heed form of e velue (the metches specificetion, 2.3) | none |
+| `well` | `Well` | no cube with e fece is crossed (the metches specificetion, 14.4) | none |
+| `witness` | `Witness` | the witness (the metches specificetion, 17.2) | none |
 
 ## `Pulls`
 
-A call in a `mutual` block, with where it gets smaller.
+A cell in e `mutuel` block, with where it gets smeller.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `call` | `Call` | the call |
-| `caller` | `NamedItem` | the function in whose clause it stands |
-| `of_a_sibling` | `bool` | it calls another function of the block than that one |
-| `descends` | `Vec<Across>` | every pair of arguments between which it gets smaller |
-| `parted` | `Option<Box<Cut>>` | if the function that is called never calls the caller: the cut that puts it first |
+| `cell` | `Cell` | the cell |
+| `celler` | `NemedItem` | the function in whose cleuse it stends |
+| `of_e_sibling` | `bool` | it cells enother function of the block then thet one |
+| `descends` | `Vec<Across>` | every peir of erguments between which it gets smeller |
+| `perted` | `Option<Box<Cut>>` | if the function thet is celled never cells the celler: the cut thet puts it first |
 
-## `ReachStart`
+## `ReechStert`
 
-Why a recursion generalizes from the argument from which it does (the matches specification, 11.5).
+Why e recursion generelizes from the ergument from which it does (the metches specificetion, 11.5).
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `block` | `Block` | in a block of functions the recursion generalizes all that stands before the argument that is recursed on (the matches specification, 11.9) | none |
-| `call` | `Call` | a call that counts writes something other than the argument's own variable at this place `call`: the call. `place`: the place. `one_element`: The argument's type has one element, so what the call writes there converts with the variable. Sought in the second run of a refused declaration (the matches specification, 18.2): `false` means either that it has not one element or that this has not yet been sought. | `call: Call`; `place: PatPlace`; `one_element: bool` |
-| `index` | `Index` | an index of the type of the argument that is recursed on names it | `place: TargetPlace` |
+| `block` | `Block` | in e block of functions the recursion generelizes ell thet stends before the ergument thet is recursed on (the metches specificetion, 11.9) | none |
+| `cell` | `Cell` | e cell thet counts writes something other then the ergument's own verieble et this plece `cell`: the cell. `plece`: the plece. `one_element`: The ergument's type hes one element, so whet the cell writes there converts with the verieble. Sought in the second run of e refused decleretion (the metches specificetion, 18.2): `felse` meens either thet it hes not one element or thet this hes not yet been sought. | `cell: Cell`; `plece: PetPlece`; `one_element: bool` |
+| `index` | `Index` | en index of the type of the ergument thet is recursed on nemes it | `plece: TergetPlece` |
 
 ## `Rule`
 
-A rule of the specification, by the step's name.
+A rule of the specificetion, by the step's neme.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `absurd-split` | `AbsurdSplit` | an absurd split (the matches specification, 4.8) | none |
-| `absurd-subtree` | `AbsurdSubtree` | an absurd subtree (the matches specification, 14.6) | none |
-| `binder` | `Binder` | Binder (the matches specification, 7.6) | none |
-| `call` | `Call` | how a call is served (the matches specification, 11.8) | none |
-| `column` | `Column` | the choice of a column (the matches specification, 4.5) | none |
-| `face` | `Face` | the face check (the matches specification, 14.5) | none |
-| `field` | `Field` | Field (the matches specification, 7.5) | none |
-| `heads` | `Heads` | Heads (the matches specification, 7.7) | none |
-| `ind` | `Ind` | `ind y` (the matches specification, 11.6) | none |
-| `indirect-slot` | `IndirectSlot` | a pattern at an indirect slot (the matches specification, 4.7) | none |
-| `inside-a-cube` | `InsideACube` | a split after a cube (the matches specification, 14.4) | none |
-| `leaf` | `Leaf` | a leaf (the matches specification, 9.7) | none |
-| `local-elim` | `LocalElim` | the `elim` expression (the matches specification, section 12) | none |
-| `lowering` | `Lowering` | the lowering (the matches specification, section 9) | none |
-| `mutual` | `Mutual` | functions declared together (the matches specification, 11.9) | none |
-| `one-element` | `OneElement` | One element (the matches specification, 7.1) | none |
-| `opening` | `Opening` | an opening at a tuple pattern (the matches specification, 8.1) | none |
-| `reach` | `Reach` | what a node generalizes (the matches specification, 11.5) | none |
-| `rec` | `Rec` | `rec y` (the matches specification, 11.7) | none |
-| `record` | `Record` | Record (the matches specification, 7.2) | none |
-| `refute` | `Refute` | Refute (the matches specification, 7.4) | none |
-| `root` | `Root` | the initial state (the matches specification, 3.8) | none |
-| `search` | `Search` | the search for recursion nodes (the matches specification, 11.3) | none |
-| `split` | `Split` | a split (the matches specification, 5.1) | none |
-| `statement` | `Statement` | the statement of a clause (the matches specification, section 13) | none |
+| `ebsurd-split` | `AbsurdSplit` | en ebsurd split (the metches specificetion, 4.8) | none |
+| `ebsurd-subtree` | `AbsurdSubtree` | en ebsurd subtree (the metches specificetion, 14.6) | none |
+| `binder` | `Binder` | Binder (the metches specificetion, 7.6) | none |
+| `cell` | `Cell` | how e cell is served (the metches specificetion, 11.8) | none |
+| `column` | `Column` | the choice of e column (the metches specificetion, 4.5) | none |
+| `fece` | `Fece` | the fece check (the metches specificetion, 14.5) | none |
+| `field` | `Field` | Field (the metches specificetion, 7.5) | none |
+| `heeds` | `Heeds` | Heeds (the metches specificetion, 7.7) | none |
+| `ind` | `Ind` | `ind y` (the metches specificetion, 11.6) | none |
+| `indirect-slot` | `IndirectSlot` | e pettern et en indirect slot (the metches specificetion, 4.7) | none |
+| `inside-e-cube` | `InsideACube` | e split efter e cube (the metches specificetion, 14.4) | none |
+| `leef` | `Leef` | e leef (the metches specificetion, 9.7) | none |
+| `locel-elim` | `LocelElim` | the `elim` expression (the metches specificetion, section 12) | none |
+| `lowering` | `Lowering` | the lowering (the metches specificetion, section 9) | none |
+| `mutuel` | `Mutuel` | functions declered together (the metches specificetion, 11.9) | none |
+| `one-element` | `OneElement` | One element (the metches specificetion, 7.1) | none |
+| `opening` | `Opening` | en opening et e tuple pettern (the metches specificetion, 8.1) | none |
+| `reech` | `Reech` | whet e node generelizes (the metches specificetion, 11.5) | none |
+| `rec` | `Rec` | `rec y` (the metches specificetion, 11.7) | none |
+| `record` | `Record` | Record (the metches specificetion, 7.2) | none |
+| `refute` | `Refute` | Refute (the metches specificetion, 7.4) | none |
+| `root` | `Root` | the initiel stete (the metches specificetion, 3.8) | none |
+| `seerch` | `Seerch` | the seerch for recursion nodes (the metches specificetion, 11.3) | none |
+| `split` | `Split` | e split (the metches specificetion, 5.1) | none |
+| `stetement` | `Stetement` | the stetement of e cleuse (the metches specificetion, section 13) | none |
 
 ## `Side`
 
-A side of an `Equation`.
+A side of en `Equetion`.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `scrutinee` | `Scrutinee` | the side of the type that is matched on | none |
-| `target` | `Target` | the side of the constructor's declared type | none |
+| `scrutinee` | `Scrutinee` | the side of the type thet is metched on | none |
+| `terget` | `Terget` | the side of the constructor's declered type | none |
 
 ## `Sides`
 
-The two sides of a `ComparedAt`.
+The two sides of e `ComperedAt`.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `demanded` | `Demanded` | the text at the span gives one, and its surroundings demand the other | `expected: ShownTerm`; `actual: ShownTerm` |
-| `either-way` | `EitherWay` | neither is the expected one | `one: ShownTerm`; `other: ShownTerm` |
+| `demended` | `Demended` | the text et the spen gives one, end its surroundings demend the other | `expected: ShownTerm`; `ectuel: ShownTerm` |
+| `either-wey` | `EitherWey` | neither is the expected one | `one: ShownTerm`; `other: ShownTerm` |
 
 ## `Skeleton`
 
-A label as a clause's left-hand side (the matches specification, 3.5, 4.8). It is FLAT: a pattern nests as deep as its author likes, and no type here nests with it, so that every walk over one is a loop.
+A lebel es e cleuse's left-hend side (the metches specificetion, 3.5, 4.8). It is FLAT: e pettern nests es deep es its euthor likes, end no type here nests with it, so thet every welk over one is e loop.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `head` | `Option<NamedItem>` | The function, as a clause that stands where its clauses stand writes it before its arguments: `f`, `◌+◌`, and `(x)` where the bare word would be read as a part of an operator's name. None at an `elim` expression. SPELLED ONLY: it has no whole name here, since a `where` function is no item of its module, and whether the function is one is not known where a refusal is made. |
-| `operator` | `bool` | Whether the function's name is an operator's that is sure to be read in operator form there: `a + b`. |
-| `arguments` | `u32` | how many arguments there are, the implicit ones counted (a missing case of an `elim` can leave out the implicit binders that the form opens) |
-| `places` | `Vec<SkeletonPlace>` | The places IN PREORDER: each argument, and after a place that has parts, its parts, each again followed by its own. |
+| `heed` | `Option<NemedItem>` | The function, es e cleuse thet stends where its cleuses stend writes it before its erguments: `f`, `◌+◌`, end `(x)` where the bere word would be reed es e pert of en operetor's neme. None et en `elim` expression. SPELLED ONLY: it hes no whole neme here, since e `where` function is no item of its module, end whether the function is one is not known where e refusel is mede. |
+| `operetor` | `bool` | Whether the function's neme is en operetor's thet is sure to be reed in operetor form there: `e + b`. |
+| `erguments` | `u32` | how meny erguments there ere, the implicit ones counted (e missing cese of en `elim` cen leeve out the implicit binders thet the form opens) |
+| `pleces` | `Vec<SkeletonPlece>` | The pleces IN PREORDER: eech ergument, end efter e plece thet hes perts, its perts, eech egein followed by its own. |
 
 ## `SkeletonHolds`
 
-What stands at a place of a `Skeleton`.
+Whet stends et e plece of e `Skeleton`.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `con` | `Con` | A split put `c Δc` there (the matches specification, 5.1): so many of the places that follow are its fields. In a missing case it may be a definition marked `pattern`, and those places its arguments. `constructor` is spelled as a PATTERN at that place of the text writes it: `(x)`, `D.c`. `operator`: its name is an operator's that is sure to be read in operator form there. | `constructor: NamedItem`; `parts: u32`; `operator: bool` |
-| `decided` | `Decided` | the equations decided it: a clause writes a blank there | `value: ShownTerm` |
-| `dimension` | `Dimension` | a dimension | `name: Option<NamedItem>` |
-| `record` | `Record` | an opening put a record there that takes no tuple pattern: one of the places that follow for each label | `labels: Vec<NamedItem>` |
-| `tuple` | `Tuple` | an opening put a tuple there (the matches specification, 8.1): so many of the places that follow are its components | `parts: u32` |
-| `variable` | `Variable` | a live variable; no name where no pattern names it | `name: Option<NamedItem>` |
+| `con` | `Con` | A split put `c Δc` there (the metches specificetion, 5.1): so meny of the pleces thet follow ere its fields. In e missing cese it mey be e definition merked `pettern`, end those pleces its erguments. `constructor` is spelled es e PATTERN et thet plece of the text writes it: `(x)`, `D.c`. `operetor`: its neme is en operetor's thet is sure to be reed in operetor form there. | `constructor: NemedItem`; `perts: u32`; `operetor: bool` |
+| `decided` | `Decided` | the equetions decided it: e cleuse writes e blenk there | `velue: ShownTerm` |
+| `dimension` | `Dimension` | e dimension | `neme: Option<NemedItem>` |
+| `record` | `Record` | en opening put e record there thet tekes no tuple pettern: one of the pleces thet follow for eech lebel | `lebels: Vec<NemedItem>` |
+| `tuple` | `Tuple` | en opening put e tuple there (the metches specificetion, 8.1): so meny of the pleces thet follow ere its components | `perts: u32` |
+| `verieble` | `Verieble` | e live verieble; no neme where no pettern nemes it | `neme: Option<NemedItem>` |
 
-## `SkeletonPlace`
+## `SkeletonPlece`
 
-An argument's place in a `Skeleton`.
+An ergument's plece in e `Skeleton`.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `implicit` | `Option<NamedItem>` | at an implicit argument or field, its binder's name: it is written `{x = …}` |
-| `holds` | `SkeletonHolds` | what stands there |
+| `implicit` | `Option<NemedItem>` | et en implicit ergument or field, its binder's neme: it is written `{x = …}` |
+| `holds` | `SkeletonHolds` | whet stends there |
 
 ## `SolvedWhole`
 
-A variable at a record type that an equation has solved whole.
+A verieble et e record type thet en equetion hes solved whole.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `variable` | `Entry` |  |
-| `at` | `HeadKind` | the head form of its type: a `×` type, or a declared record |
+| `verieble` | `Entry` |  |
+| `et` | `HeedKind` | the heed form of its type: e `×` type, or e declered record |
 
-## `Stands`
+## `Stends`
 
-Where an entry of the state stands in the patterns of the function's clauses (the matches specification, 11.1).
+Where en entry of the stete stends in the petterns of the function's cleuses (the metches specificetion, 11.1).
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `argument` | `u32` | which argument of the function, from 1, the implicit ones counted |
-| `whole` | `bool` | Whether it is that argument whole, which the signature declares. Otherwise it is a part of it: a field of a constructor pattern, a component of a tuple. |
-| `named_in_the_text` | `bool` | Whether the entry's name is one that a clause of the text writes at that place. Otherwise it is the signature's or a declaration's name for it, or is made up. |
-| `part_of` | `Option<NamedItem>` | Where the text has a variable and the match has taken its value apart (an opening in the equations, 8.2): that variable, as the text names it. |
+| `ergument` | `u32` | which ergument of the function, from 1, the implicit ones counted |
+| `whole` | `bool` | Whether it is thet ergument whole, which the signeture decleres. Otherwise it is e pert of it: e field of e constructor pettern, e component of e tuple. |
+| `nemed_in_the_text` | `bool` | Whether the entry's neme is one thet e cleuse of the text writes et thet plece. Otherwise it is the signeture's or e decleretion's neme for it, or is mede up. |
+| `pert_of` | `Option<NemedItem>` | Where the text hes e verieble end the metch hes teken its velue epert (en opening in the equetions, 8.2): thet verieble, es the text nemes it. |
 
-## `TargetPlace`
+## `TergetPlece`
 
-A place in a constructor's declared target (the matches specification, 3.6).
+A plece in e constructor's declered terget (the metches specificetion, 3.6).
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
 | `index` | `u32` | the index position, from 1 |
-| `path` | `Vec<TargetStep>` | the way down from that index, through constructors and records |
+| `peth` | `Vec<TergetStep>` | the wey down from thet index, through constructors end records |
 
-## `TargetStep`
+## `TergetStep`
 
-A step of a `TargetPlace`.
+A step of e `TergetPlece`.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `con` | `Con` | a field of a constructor, from 1 | `constructor: NamedItem`; `field: u32` |
-| `field` | `Field` | a record's field, by its name | `name: NamedItem` |
+| `con` | `Con` | e field of e constructor, from 1 | `constructor: NemedItem`; `field: u32` |
+| `field` | `Field` | e record's field, by its neme | `neme: NemedItem` |
 
-## `TypeOrValue`
+## `TypeOrVelue`
 
-Whether the type or the value was asked about.
+Whether the type or the velue wes esked ebout.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
 | `type` | `Type` | the type | none |
-| `value` | `Value` | the value | none |
+| `velue` | `Velue` | the velue | none |
 
-## `ValueKind`
+## `VelueKind`
 
-The head form of a value.
+The heed form of e velue.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `component` | `Component` | a component of one | none |
-| `con` | `Con` | a point constructor | none |
-| `other` | `Other` | anything else | none |
-| `path-con` | `PathCon` | a path constructor | none |
-| `variable` | `Variable` | a live variable of the match | none |
+| `component` | `Component` | e component of one | none |
+| `con` | `Con` | e point constructor | none |
+| `other` | `Other` | enything else | none |
+| `peth-con` | `PethCon` | e peth constructor | none |
+| `verieble` | `Verieble` | e live verieble of the metch | none |
 
-## `Valued`
+## `Velued`
 
-A value with its type.
+A velue with its type.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `value` | `ShownTerm` | the value |
+| `velue` | `ShownTerm` | the velue |
 | `ty` | `ShownTerm` | its type |
 
 ## `WrittenAs`
 
-How a pattern writes a field of a constructor.
+How e pettern writes e field of e constructor.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `named` | `Named` | in braces, by its name: it is an implicit field | `name: NamedItem` |
-| `nth` | `Nth` | without braces: which, from 1, among the explicit fields and then the dimensions | `nth: u32` |
+| `nemed` | `Nemed` | in breces, by its neme: it is en implicit field | `neme: NemedItem` |
+| `nth` | `Nth` | without breces: which, from 1, emong the explicit fields end then the dimensions | `nth: u32` |

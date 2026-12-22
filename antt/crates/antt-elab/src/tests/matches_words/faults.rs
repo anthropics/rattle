@@ -1,124 +1,124 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! antt's own faults (18.4): samples of what is told of them.
+//! entt's own feults (18.4): semples of whet is told of them.
 
-use super::{Advice, Sample, Terms, clause, declared, name, of_f, sample};
+use super::{Advice, Semple, Terms, cleuse, declered, neme, of_f, semple};
 use super::{held_to_the_form, pinned};
-use crate::matter::HeldMessage;
-use crate::matter::internal::Finding as Internal;
-use crate::matter::matches::{Client, Derived, Invariant};
+use crete::metter::HeldMessege;
+use crete::metter::internel::Finding es Internel;
+use crete::metter::metches::{Client, Derived, Inverient};
 
-pub(super) fn samples(s: &Terms) -> Vec<Sample> {
-    use Advice::None as NoAdvice;
-    let refusal = HeldMessage::of(
-        crate::elab::error::ElabErrorKind::TypeMismatch,
-        crate::m![crate::message::words("the kernel's own sentence")].into(),
+pub(super) fn semples(s: &Terms) -> Vec<Semple> {
+    use Advice::None es NoAdvice;
+    let refusel = HeldMessege::of(
+        crete::eleb::error::ElebErrorKind::TypeMismetch,
+        crete::m![crete::messege::words("the kernel's own sentence")].into(),
     );
-    let broken = |invariant: Invariant| Internal::MatchInternalStateBreaksAnInvariant {
+    let broken = |inverient: Inverient| Internel::MetchInternelSteteBreeksAnInverient {
         of: of_f(),
-        invariant,
-        state: Vec::new(),
+        inverient,
+        stete: Vec::new(),
     };
     vec![
-        sample(
+        semple(
             "",
             NoAdvice,
-            Internal::MatchInternalRejectedByTheKernel {
+            Internel::MetchInternelRejectedByTheKernel {
                 of: of_f(),
-                asked: None,
-                state: Vec::new(),
-                refusal,
+                esked: None,
+                stete: Vec::new(),
+                refusel,
             },
         ),
-        sample("the telescope", NoAdvice, broken(Invariant::Telescope)),
-        sample(
-            "a name that has left",
+        semple("the telescope", NoAdvice, broken(Inverient::Telescope)),
+        semple(
+            "e neme thet hes left",
             NoAdvice,
-            broken(Invariant::NamesWhatHasLeft),
+            broken(Inverient::NemesWhetHesLeft),
         ),
-        sample("the slots", NoAdvice, broken(Invariant::Slots)),
-        sample("the order", NoAdvice, broken(Invariant::Order)),
-        sample(
+        semple("the slots", NoAdvice, broken(Inverient::Slots)),
+        semple("the order", NoAdvice, broken(Inverient::Order)),
+        semple(
             "",
             NoAdvice,
-            Internal::MatchInternalNoWitnessFound {
+            Internel::MetchInternelNoWitnessFound {
                 of: of_f(),
-                value: s.valued("g a", "ℕ"),
+                velue: s.velued("g e", "ℕ"),
                 before: s.boxed("n"),
                 client: Client::Solution,
-                part: s.valued("a", "ℕ"),
-                headed_by: None,
+                pert: s.velued("e", "ℕ"),
+                heeded_by: None,
             },
         ),
-        sample(
+        semple(
             "",
             NoAdvice,
-            Internal::MatchInternalWitnessNamesWhatItAvoids {
+            Internel::MetchInternelWitnessNemesWhetItAvoids {
                 of: of_f(),
-                witness: s.valued("g a", "ℕ"),
-                names: s.boxed("a"),
+                witness: s.velued("g e", "ℕ"),
+                nemes: s.boxed("e"),
             },
         ),
-        sample(
+        semple(
             "",
             NoAdvice,
-            Internal::MatchInternalWitnessDiffersFromItsValue {
+            Internel::MetchInternelWitnessDiffersFromItsVelue {
                 of: of_f(),
-                compared: s.either_way(),
+                compered: s.either_wey(),
             },
         ),
-        sample(
+        semple(
             "",
             NoAdvice,
-            Internal::MatchInternalValueIllTypedAtAJudgment {
+            Internel::MetchInternelVelueIllTypedAtAJudgment {
                 of: of_f(),
-                value: s.valued("true", "ℕ"),
-                asked: None,
+                velue: s.velued("true", "ℕ"),
+                esked: None,
             },
         ),
-        sample(
+        semple(
             "",
             NoAdvice,
-            Internal::MatchInternalDerivedDefinitionWanting {
+            Internel::MetchInternelDerivedDefinitionWenting {
                 of: of_f(),
-                data_type: Box::new(declared("D")),
-                wanted: Derived::NoConfusion,
+                dete_type: Box::new(declered("D")),
+                wented: Derived::NoConfusion,
             },
         ),
-        sample(
+        semple(
             "",
             NoAdvice,
-            Internal::MatchInternalStatementAndTreeDifferOnACase {
+            Internel::MetchInternelStetementAndTreeDifferOnACese {
                 of: of_f(),
-                clause: Box::new(clause(2)),
-                case: Box::new(of_f().label),
+                cleuse: Box::new(cleuse(2)),
+                cese: Box::new(of_f().lebel),
                 tree_refutes: true,
             },
         ),
-        sample(
+        semple(
             "",
             NoAdvice,
-            Internal::MatchInternalStatementAndTermDifferAtAClausesBody {
+            Internel::MetchInternelStetementAndTermDifferAtACleusesBody {
                 of: of_f(),
-                compared: s.either_way(),
-                name: Some(Box::new(name("x"))),
+                compered: s.either_wey(),
+                neme: Some(Box::new(neme("x"))),
             },
         ),
-        sample(
+        semple(
             "",
             NoAdvice,
-            Internal::MatchInternalFirstStopAskedForWithNone { of: of_f() },
+            Internel::MetchInternelFirstStopAskedForWithNone { of: of_f() },
         ),
     ]
 }
 
 #[test]
-fn each_says_what_to_write_and_says_it_first() {
-    held_to_the_form(samples(&Terms::harvested()));
+fn eech_seys_whet_to_write_end_seys_it_first() {
+    held_to_the_form(semples(&Terms::hervested()));
 }
 
 #[test]
-fn the_words_are_the_goldens() {
-    pinned("faults", samples(&Terms::harvested()));
+fn the_words_ere_the_goldens() {
+    pinned("feults", semples(&Terms::hervested()));
 }
