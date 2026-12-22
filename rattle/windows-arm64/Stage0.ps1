@@ -5,6 +5,8 @@ param(
     [Parameter(Position=0)][string]$Source = "$PSScriptRoot/examples/stage0.rt",
     [ValidateSet('aarch64-windows','x86_64-linux', IgnoreCase=$false)]
     [string]$Target = 'aarch64-windows',
+    [ValidateSet('Direct','LLVM')][string]$Backend = 'Direct',
+    [ValidateRange(0,3)][int]$Optimization = 2,
     [switch]$MirOnly,
     [switch]$Run,
     [string]$Directory,
@@ -30,11 +32,14 @@ $Checker = (Resolve-Path -LiteralPath $Checker).Path
 $sourcePath = (Resolve-Path -LiteralPath $Source).Path
 $name = [IO.Path]::GetFileNameWithoutExtension($sourcePath)
 if ($name -cnotmatch '^[a-zA-Z0-9_-]+$') { throw 'Use a simple filename for the input crate.' }
-if (!$Directory) { $Directory = "$PSScriptRoot/build/stage0/$name" }
+if (!$Directory) {
+    $sub = if ($Backend -eq 'LLVM') { "llvm/$name" } else { $name }
+    $Directory = "$PSScriptRoot/build/stage0/$sub"
+}
 if (!$PSBoundParameters.ContainsKey('Directory') -and $Target -eq 'x86_64-linux') {
     $Directory = "$PSScriptRoot/build/stage0/$Target/$name"
 }
-$dir = [IO.Directory]::CreateDirectory($Directory).FullName
+$dir = [IO.Directory]::CreateDirectory([IO.Path]::GetFullPath($Directory,$PWD.Path)).FullName
 [void][IO.Directory]::CreateDirectory("$dir/src")
 function Get-StageMount([string]$Path) {
     [IO.Path]::GetRelativePath($dir, (Resolve-Path -LiteralPath $Path).Path).Replace('\','/')
@@ -59,14 +64,15 @@ $chunks = for ($i=0; $i -lt $bytes.Length; $i+=64) {
     $last = [Math]::Min($i+63, $bytes.Length-1)
     '[ ' + ($bytes[$i..$last] -join ', ') + ' ]'
 }
+$compilerName = if ($Backend -eq 'LLVM') { 'compile_llvm' } else { 'compile' }
 $module = @"
-from WinStage0 use compile, Output
+from WinStage0 use $compilerName, Output
 from RattleReference.Prelude use [], flat_map, ◌∷◌
 use RattleLanguage.Syntax as M
 from RattleLanguage.Target use $platform
 
 pub result : Output
-result = compile $platform (flat_map (λ chunk. chunk) [ $($chunks -join ",`n  ") ])
+result = $compilerName $platform (flat_map (λ chunk. chunk) [ $($chunks -join ",`n  ") ])
 "@
 $file = "$dir/src/Lib.antt"
 [IO.File]::WriteAllText($file, $module.ReplaceLineEndings("`n")+"`n")
@@ -83,6 +89,42 @@ $mir = "$dir/$name.mir"
 [IO.File]::WriteAllText("$dir/selection.txt", $code+"`n")
 Write-Host "Reference MIR written to $mir"
 if ($MirOnly) { return [pscustomobject]@{ Target=$Target; Mir=$mir } }
+
+if ($Backend -eq 'LLVM') {
+    $emitter = Get-PackagedTool mir-llvm
+    if (!$emitter) {
+        $emitter = "$PSScriptRoot/build/mir-llvm.exe"
+        $src = "$PSScriptRoot/stage0/llvm.rs"
+        [void][IO.Directory]::CreateDirectory("$PSScriptRoot/build")
+        if (!(Test-Path -LiteralPath $emitter) -or
+            (Get-Item -LiteralPath $src).LastWriteTimeUtc -gt (Get-Item -LiteralPath $emitter).LastWriteTimeUtc) {
+            & rustc +stable-aarch64-pc-windows-gnullvm --edition 2024 $src -o $emitter
+            if ($LASTEXITCODE) { throw 'Failed to build the MIR to LLVM emitter.' }
+        }
+    }
+    $llvm = "$dir/program.ll"
+    & $emitter "$dir/selection.txt" $llvm
+    if ($LASTEXITCODE) { throw 'LLVM emission failed. See selection.txt and the MIR.' }
+    $exe = "$dir/$name.exe"
+    $candidate = "$dir/$([guid]::NewGuid()).exe"
+    $native = $null
+    try {
+        & clang --target=aarch64-w64-windows-gnu "-O$Optimization" -nostdlib `
+            '-Wl,--entry,entry,--subsystem,console,--no-insert-timestamp' $llvm -lkernel32 -o $candidate
+        if ($LASTEXITCODE) { throw 'Failed to link LLVM IR for ARM64.' }
+        # Trusted inputs only. There is no model check or fuel limit for LLVM.
+        if ($Run) {
+            & $candidate
+            $native = $LASTEXITCODE
+            if ($native -eq 256) { throw 'LLVM runtime fault.' }
+            if ($native -lt 0 -or $native -gt 255) { throw "Unexpected Windows exit code $native." }
+        }
+        [IO.File]::Move($candidate, $exe, $true)
+    } finally {
+        if (Test-Path -LiteralPath $candidate) { Remove-Item -LiteralPath $candidate }
+    }
+    return [pscustomobject]@{ Target=$Target; Backend='LLVM'; NativeExit=$native; Executable=$exe; Mir=$mir; LLVM=$llvm }
+}
 
 . "$PSScriptRoot/stage0/Emit.ps1"
 $assembly = ConvertTo-StageAssembly $code

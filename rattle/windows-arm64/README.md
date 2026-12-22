@@ -37,14 +37,15 @@ LLVM MinGW. Extract the archive and run these commands from its root.
 Set-Location rattle/windows-arm64
 ./Build.ps1 -Source examples/count.rt -Run
 ./Stage0.ps1 -Source examples/stage0.rt -Run
+./Stage0.ps1 -Source examples/aggregate.rt -Backend LLVM -Run
 ./zlib/LLVM.ps1 -Verify
 ./zlib/Test.ps1 -LLVM
 ./zlib/Benchmark.ps1 -LLVM -Level 6  # Optional, downloads Canterbury and both C baselines
 ```
 
 The archive contains native ARM64 executables for the checked front end,
-LLVM front end and AnTT, plus the example sources and proof dependencies.
-Both build paths compile the supplied `.rt` files on the destination machine.
+zlib front end, MIR to LLVM emitter and AnTT, plus example sources and proof
+dependencies. The drivers compile the supplied `.rt` files on the destination machine.
 The archive contains no LLVM IR, object files or prebuilt filters. The
 `tools` directory selects packaged mode. A missing packaged tool is an
 error. The older `-UnverifiedDialect` path and Rust adapter require rustc
@@ -114,8 +115,9 @@ The [AnTT driver](stage0/src/Lib.antt) passes UTF-8 bytes to
 [compile_crate](../reference/src/Program/Crates.antt). Rattle's own
 grammar, name resolution, typing, elaboration and lowering produce
 `RattleLanguage.Syntax.Function` values. It requires a safe
-`fn main() -> u8`. The driver supplies an empty `core` and one file
-for the application. This entry point rejects errors in definitions
+`fn main() -> u8`. The driver supplies one file for the application and a
+minimal `core` containing the `Copy` language item. The front end needs
+that trait to recognize scalar reads through references and array indices. This entry point rejects errors in definitions
 even when the program never calls them.
 
 ### Target selection
@@ -145,6 +147,8 @@ The self-hosted resolver recognizes the new name in crate metadata.
 Its 2026 edition default remains Linux, and its driver still selects
 Linux for code generation and proofs. Its Rust-dialect conditional
 compilation settings are separate from the reference front end.
+
+### Direct backend (default)
 
 Inspect `build/stage0/<name>/` after a build.
 
@@ -179,6 +183,50 @@ linked image cannot establish MIR preservation. The instruction selector
 and assembly emitter are experimental. The existing arithmetic certificates
 belong to `Build.ps1`. Compiling the Rattle compiler itself still requires
 the upstream [bootstrap](../bootstrap/README.md).
+
+### LLVM backend for reference MIR
+
+From the repository root, compile [aggregate.rt](examples/aggregate.rt)
+and run it on Windows ARM64. It changes the first of four array elements,
+adds the values through a mutable reference to a struct and returns 42.
+[adler32.rt](examples/adler32.rt) computes the checksum of the nine bytes
+of `Wikipedia` and returns 42 if it equals `0x11e60398`.
+
+```powershell
+./rattle/windows-arm64/Stage0.ps1 ./rattle/windows-arm64/examples/aggregate.rt -Backend LLVM -Run
+./rattle/windows-arm64/Stage0.ps1 ./rattle/windows-arm64/examples/adler32.rt -Backend LLVM -Run
+./rattle/windows-arm64/stage0/TestLLVM.ps1
+```
+
+[LLVM.antt](stage0/src/LLVM.antt) selects typed operations from the same
+reference MIR used by the direct backend. The [emitter](stage0/llvm.rs)
+reads those operations, resolves type terms and function signatures, and
+writes LLVM IR. In a checkout the driver builds the emitter on demand with
+Rust. The portable kit includes a native ARM64 emitter. Clang and LLD link
+the IR for `aarch64-w64-windows-gnu` with a console entry point and
+`ExitProcess` for faults. Set `-Optimization` from 0 to 3 (default 2).
+
+Inspect `build/stage0/llvm/aggregate/` for the MIR, `selection.txt`,
+`program.ll` and `aggregate.exe`. Use `-MirOnly` to stop before LLVM
+emission. Omit `-Run` to build without executing the program.
+
+The subset includes signed and unsigned 8, 16, 32 and 64-bit integers,
+pointer-sized integers, booleans, bit operations, shifts, division,
+remainder, integer casts, direct calls and recursion, branches, blocks
+and loops. It supports fixed arrays, single-variant default-layout structs,
+stack storage, references and raw pointer loads and stores. Functions must
+be monomorphic. There is no general standard library, foreign call support,
+heap allocator or support for arbitrary enum layouts. Large stack frames
+and aggregate copies can require runtime helpers absent in this build.
+
+**Trust boundary.** Use trusted, well-defined programs. LLVM builds skip
+the ARM64 model and have no execution fuel limit. The emitter checks
+strict integer overflow, invalid shifts, division faults, lossy plain
+casts, null dereferences and array bounds. A failed runtime check exits
+with 256. With `-Run`, the driver reports the fault before replacing
+any previous executable. These checks do not ensure pointer validity,
+prove MIR preservation or verify the LLVM optimizer. The separate
+[zlib compiler](zlib/LLVM.ps1) still handles the multi-module codecs.
 
 ## Functions, branches, loops and output
 

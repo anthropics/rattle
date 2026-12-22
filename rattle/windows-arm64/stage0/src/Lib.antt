@@ -1,6 +1,7 @@
 -- The same reference front end as the bootstrap, using its small-program
 -- entry point. Keep the MIR itself alongside the instructions for review.
 pub mod Targets
+pub mod LLVM
 
 from Rattle.limits.specs.TheConstants use DEFAULT_MACRO_DEPTH, DEFAULT_SEARCH_DEPTH, DEFAULT_TYPE_DEPTH
 use RattleLanguage.Syntax as M
@@ -19,13 +20,14 @@ from RattleReference.Program.Linking use no_crates_for
 abbrev pub Functions : Type 0
 Functions = List (ℕ × M.Function)
 
--- No implicit library, foreign code or system calls. Use the checked
--- definition path (compile_crate) rather than skipping rejected items.
+-- The reference uses the Copy language item to distinguish a scalar
+-- read through an index or reference from a move out of borrowed storage.
 abbrev pub front : Platform → Text → Result (Platform × ℕ × List Definition)
 front platform src = do
   let limits : CompilationConfig = record { max_type_depth = DEFAULT_TYPE_DEPTH }
   let effort : EffortConfig = record { search_depth = DEFAULT_SEARCH_DEPTH; max_macro_depth = DEFAULT_MACRO_DEPTH }
-  let core : Crate = record { name = text "core"; dependencies = []; files = [ ([], []) ] }
+  let marker = text "#[lang = \"copy\"] pub trait Copy {}"
+  let core : Crate = record { name = text "core"; dependencies = []; files = [ ([], marker) ] }
   let app : Crate = record { name = text "app"; dependencies = []; files = [ ([], src) ] }
   base ← compile_crate (no_crates_for platform limits effort) core
   program ← compile_crate base app
@@ -120,13 +122,19 @@ abbrev selected : Platform → List Definition → Code
 selected arm64_windows definitions = flat_map select definitions
 selected x64_linux _ = []
 
-abbrev pub compile : Platform → Text → Output
-compile platform src = elim (front platform src tt) [
+abbrev compile_with : (Platform → List Definition → Code) → Platform → Text → Output
+compile_with emit platform src = elim (front platform src tt) [
   | accepted ((actual, main, definitions), _) ↦
-      ("ok", ("entry", main, 0) ∷ selected actual definitions, platform_name actual,
+      ("ok", ("entry", main, 0) ∷ emit actual definitions, platform_name actual,
        filter_map (elim [ of_code id f ↦ some (id, f) | _ ↦ none ]) definitions)
   | refused (Failure.invalid why) ↦ ("invalid", [], why, [])
   | refused (Failure.undecided why) ↦ ("undecided", [], why, [])
   | refused Failure.no_fuel ↦ ("no_fuel", [], "reference exhausted fuel", [])
   | refused (Failure.internal_error why) ↦ ("internal_error", [], why, [])
 ]
+
+abbrev pub compile : Platform → Text → Output
+compile = compile_with selected
+
+abbrev pub compile_llvm : Platform → Text → Output
+compile_llvm = compile_with LLVM.selected

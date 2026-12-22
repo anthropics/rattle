@@ -11,6 +11,7 @@ $toolchain = '+stable-aarch64-pc-windows-gnullvm'
 cargo $toolchain build --release --locked --manifest-path "$root/antt/Cargo.toml" --target-dir "$root/antt/target" -j 4 -p antt
 cargo $toolchain build --release --locked --manifest-path "$frontend/Cargo.toml" --target-dir "$frontend/target" --bin rt-kernel
 rustc $toolchain --edition 2024 -O "$PSScriptRoot/frontend/main.rs" -o "$build/control-release.exe"
+rustc $toolchain --edition 2024 -O "$PSScriptRoot/stage0/llvm.rs" -o "$build/mir-llvm-release.exe"
 
 $win = 'rattle/windows-arm64'
 $archive = "$build/rattle-windows-arm64.zip"
@@ -25,13 +26,14 @@ function Add-KitFile([string]$Path, [string]$Name) {
 try {
     Add-KitFile "$root/antt/target/release/antt.exe" "$win/tools/antt.exe"
     Add-KitFile "$frontend/target/release/rt-kernel.exe" "$win/tools/rt-kernel.exe"
+    Add-KitFile "$build/mir-llvm-release.exe" "$win/tools/mir-llvm.exe"
     Add-KitFile "$build/control-release.exe" "$win/tools/frontend.exe"
     Add-KitFile "$PSScriptRoot/Portable.md" 'README.md'
     foreach ($pattern in @(
         'LICENSE','antt/LICENSE','rattle/LICENSE','rattle/third_party/adler2/LICENSE-*',
         'rattle/third_party/lean-zip/LICENSE','antt/lib/antt-project.json','antt/lib/native/antt-project.json',
         "$win/Build.ps1","$win/Control.ps1","$win/Tools.ps1","$win/Test.ps1","$win/TestControl.ps1",
-        "$win/Stage0.ps1","$win/stage0/Emit.ps1","$win/stage0/Test.ps1","$win/stage0/TestTargets.ps1",
+        "$win/Stage0.ps1","$win/stage0/Emit.ps1","$win/stage0/TestLLVM.ps1","$win/stage0/Test.ps1","$win/stage0/TestTargets.ps1",
         'rattle/examples/zlib/benchmark/sources.txt','rattle/examples/zlib/benchmark/corpus.sha256',
         "$win/zlib/Benchmark.ps1","$win/zlib/Prepare.ps1","$win/zlib/baselines.c",
         "$win/zlib/LLVM.ps1","$win/zlib/Filter.ps1","$win/zlib/Test.ps1",

@@ -10,6 +10,7 @@ can cause AnTT checks to fail even when the programs run.
 Set-Location rattle/windows-arm64
 ./Build.ps1 -Source examples/count.rt -Run
 ./Stage0.ps1 -Source examples/stage0.rt -Run
+./Stage0.ps1 -Source examples/aggregate.rt -Backend LLVM -Run
 ./zlib/LLVM.ps1 -Verify
 ./zlib/Test.ps1 -LLVM
 'hello' | ./build/llvm/compress.exe 6 | ./build/llvm/decompress.exe
@@ -18,7 +19,7 @@ Set-Location rattle/windows-arm64
 The kit includes prebuilt native front ends and the AnTT checker. They were
 built with Rust. Using them requires no Rust installation, Cargo, Git or
 symlink support. Edit the included sources and rerun the build commands.
-The checked compiler handles small closed programs like the two examples.
+The checked compiler handles small closed programs like count.rt.
 The separate experimental LLVM compiler accepts the included zlib dialect
 and assumes trusted, well-typed inputs. Verification checks selected ARM64
 routines and tables and does not prove complete codec correctness.
@@ -26,15 +27,24 @@ routines and tables and does not prove complete codec correctness.
 `Stage0.ps1` runs Rattle's reference front end in AnTT. The example
 returns 42 in the ARM64 model and on Windows. Use `-MirOnly` in place
 of `-Run` to inspect the reference MIR without linking an executable.
-The driver accepts one standalone file with an empty core crate. Its
-experimental ARM64 backend handles strict byte arithmetic, comparisons,
+The driver accepts one standalone file and supplies a minimal core
+with the Copy marker. The default Direct backend handles strict byte arithmetic, comparisons,
 conditionals, loops and direct calls. It checks a single execution of the
 linked program. It does not check contracts or bootstrap the full compiler.
 The default target is `aarch64-windows`. An explicit crate target list
 must include it. For a Linux MIR comparison, use
 `./Stage0.ps1 examples/answer.rt -Target x86_64-linux -MirOnly`.
-Use trusted inputs. Run `./stage0/Test.ps1` and `./stage0/TestTargets.ps1`
-for the stage 0 suites.
+The experimental `-Backend LLVM` path feeds typed reference MIR to the
+packaged mir-llvm tool. The aggregate example updates a fixed array,
+passes a struct by mutable reference and returns 42 on Windows. Inspect
+`build/stage0/llvm/aggregate/program.ll` for the generated IR. Use
+`-Optimization 0` to disable optimization. The default is 2. This backend
+runs native code without an ARM64 model check, borrow checking or a fuel
+limit. Only run trusted, well-defined programs. A runtime check failure
+returns 256 and causes `-Run` to fail.
+
+Run `./stage0/Test.ps1`, `./stage0/TestTargets.ps1` and
+`./stage0/TestLLVM.ps1` for the stage 0 suites.
 
 Run `./Test.ps1` and `./TestControl.ps1` for the checked compiler suites.
 Run `./zlib/TestVerification.ps1` after the LLVM build for negative tests,

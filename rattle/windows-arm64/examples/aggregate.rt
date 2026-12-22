@@ -1,0 +1,23 @@
+#![targets("aarch64-windows")]
+
+struct Total {
+    sum: u32,
+    count: u16,
+}
+
+fn add(total: &mut Total, value: u32) {
+    total.sum = total.sum + value;
+    total.count = total.count + 1;
+}
+
+fn main() -> u8 {
+    let mut values: [u32; 4] = [8, 10, 11, 12];
+    values[0] = 9;
+    let mut total = Total { sum: 0, count: 0 };
+    let mut i: usize = 0;
+    while i < 4 {
+        add(&mut total, values[i]);
+        i = i + 1;
+    }
+    if total.count == 4 { total.sum as u8 } else { 0 }
+}

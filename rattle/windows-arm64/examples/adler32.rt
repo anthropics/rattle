@@ -1,0 +1,19 @@
+#![targets("aarch64-windows")]
+
+fn adler32(data: &[u8; 9]) -> u32 {
+    let mut a: u32 = 1;
+    let mut b: u32 = 0;
+    let mut i: usize = 0;
+    while i < 9 {
+        a = (a + (data[i] as u32)) % 65521;
+        b = (b + a) % 65521;
+        i = i + 1;
+    }
+    (b << 16) | a
+}
+
+fn main() -> u8 {
+    // "Wikipedia"
+    let bytes: [u8; 9] = [87, 105, 107, 105, 112, 101, 100, 105, 97];
+    if adler32(&bytes) == 0x11e60398 { 42 } else { 1 }
+}

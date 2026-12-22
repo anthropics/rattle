@@ -18,7 +18,7 @@ $env:RUSTUP_HOME = "$PWD/empty/rustup"
 foreach ($tool in 'cargo','rustc','rustup') {
     if (Get-Command $tool -ErrorAction SilentlyContinue) { throw "Unexpected tool $tool" }
 }
-foreach ($name in 'antt','frontend','rt-kernel') {
+foreach ($name in 'antt','frontend','rt-kernel','mir-llvm') {
     $pe = [IO.File]::ReadAllBytes("$PWD/tools/$name.exe")
     if ([BitConverter]::ToUInt16($pe, [BitConverter]::ToInt32($pe, 60) + 4) -ne 0xaa64) {
         throw "$name is not ARM64"
@@ -27,6 +27,7 @@ foreach ($name in 'antt','frontend','rt-kernel') {
 ./Test.ps1
 ./TestControl.ps1
 ./stage0/Test.ps1 -Smoke
+./stage0/TestLLVM.ps1 -Smoke
 $checker = "$PWD/tools/antt.exe"
 & $checker check -j 1 --no-cache --memory-limit 2GiB ./stage0/src
 if ($LASTEXITCODE) { throw 'Reference target checks failed.' }
