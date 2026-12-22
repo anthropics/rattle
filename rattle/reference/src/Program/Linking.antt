@@ -6,10 +6,10 @@
 from RattleDenotation.Platform use SystemCall
 from RattleDenotation.Program use Program, no_foreign_code
 from RattleLanguage.Limits use CompilationConfig
-from RattleLanguage.Target use x86_64
+from RattleLanguage.Target use Platform, target_of, x64_linux
 from RattleReference.Encoding.BuiltIn use
     Definition, built_ins_at, of_code, of_impl, of_static, of_thread_local, of_type
-from RattleReference.Names.Items use EffortConfig, Id, Items, lang, no_items
+from RattleReference.Names.Items use EffortConfig, Id, Items, lang, no_items_for
 from RattleReference.Prelude use
     List, Option, String, [], filter_map, get_elem?, none, only_if, some, ◌++◌, ◌==◌
 
@@ -17,8 +17,12 @@ pub record Compiled : Type 0 where
   pub items : Items
   pub definitions : List Definition
 
+abbrev pub no_crates_for : Platform → CompilationConfig → EffortConfig → Compiled
+no_crates_for platform limits effort =
+    record { items = no_items_for platform limits effort; definitions = [] }
+
 abbrev pub no_crates : CompilationConfig → EffortConfig → Compiled
-no_crates limits effort = record { items = no_items limits effort; definitions = [] }
+no_crates = no_crates_for x64_linux
 
 abbrev look_up : {A : Type 0} → List Definition → (Definition → Option A) → Option A
 look_up definitions test = get_elem? (filter_map test definitions) 0
@@ -28,7 +32,7 @@ link system_calls crates =
     let near = λ (id : Id). crates.definitions ++ built_ins_at (lang crates.items) id in
     record {
       declarations = record {
-        target = x86_64;
+        target = target_of crates.items.platform;
         limits = crates.items.limits;
         types =
             λ id. look_up (near id) (elim [ of_type own it ↦ only_if (own == id) it | _ ↦ none ]);

@@ -132,6 +132,8 @@ impl Session {
         engine.set(Key::Generators, Value::Ids(Vec::new()));
         let batches = Batches::new();
         let passes = Passes::new(mode, name, limits, effort);
+        let mut configuration = Configuration::without_features(tests);
+        configuration.platform = crate::outputs::TARGET.platform();
 
         Session {
             name: Name::new(name),
@@ -148,7 +150,7 @@ impl Session {
                 partners: HashSet::new(),
             },
             loaded: None,
-            configuration: Configuration::without_features(tests),
+            configuration,
             may_be_library: true,
             edited: None,
             batches,

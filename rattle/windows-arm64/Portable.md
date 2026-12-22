@@ -30,7 +30,11 @@ The driver accepts one standalone file with an empty core crate. Its
 experimental ARM64 backend handles strict byte arithmetic, comparisons,
 conditionals, loops and direct calls. It checks a single execution of the
 linked program. It does not check contracts or bootstrap the full compiler.
-Use trusted inputs. Run `./stage0/Test.ps1` for the stage 0 suite.
+The default target is `aarch64-windows`. An explicit crate target list
+must include it. For a Linux MIR comparison, use
+`./Stage0.ps1 examples/answer.rt -Target x86_64-linux -MirOnly`.
+Use trusted inputs. Run `./stage0/Test.ps1` and `./stage0/TestTargets.ps1`
+for the stage 0 suites.
 
 Run `./Test.ps1` and `./TestControl.ps1` for the checked compiler suites.
 Run `./zlib/TestVerification.ps1` after the LLVM build for negative tests,

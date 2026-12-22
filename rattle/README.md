@@ -25,7 +25,7 @@ The final `rattle` executable is not verified, since it statically links AnTT an
 The full Rattle compiler only supports x86-64 Linux. The language and standard library are [incomplete](docs/GUIDE.md#what-is-missing).
 
 The separate [Windows ARM64 experiment](windows-arm64/README.md) compiles a small subset with byte arithmetic, functions, branches, loops and console output to native Windows executables using an AnTT model.
-Its [stage 0 driver](windows-arm64/README.md#reference-front-end-and-mir) can also produce MIR with the reference front end and compile standalone scalar examples to ARM64 Windows executables.
+Its [stage 0 driver](windows-arm64/README.md#target-selection) selects `aarch64-windows` in the reference front end and compiles standalone scalar examples to ARM64 Windows executables. It can also emit `x86_64-linux` MIR for comparison.
 
 A verified program can still abort by running out of stack or heap, and the backend's theorem allows a stack overflow at any call. [The threat model](docs/THREAT_MODEL.md) enumerates the trusted base and lists known holes.
 

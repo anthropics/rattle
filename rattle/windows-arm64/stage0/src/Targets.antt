@@ -1,0 +1,39 @@
+-- The build's target reaches both the reference link and layout checks.
+from RattleLanguage.Target use
+    Platform, Target, aarch64_windows, arm64_windows, has_intrinsic, int_align,
+    little_endian, signed_word, unsigned_word, word_bytes, x64_linux, x86_64
+use RattleLanguage.Syntax as M
+from RattleReference.Program.Linking use link, no_crates, no_crates_for
+from RattleReference.Prelude use false, none, true
+from std.Path use refl, ◌≡◌
+
+abbrev linked : Platform → Target
+linked p =
+    let crates = no_crates_for p (record { max_type_depth = 128 })
+      (record { search_depth = 128; max_macro_depth = 128 }) in
+    (link (λ _. none) crates).declarations.target
+
+pub windows_link : linked arm64_windows ≡ aarch64_windows
+windows_link = refl
+
+pub linux_link : linked x64_linux ≡ x86_64
+linux_link = refl
+
+pub original_default : (no_crates (record { max_type_depth = 128 })
+    (record { search_depth = 128; max_macro_depth = 128 })).items.platform ≡ x64_linux
+original_default = refl
+
+pub layout :
+    (word_bytes aarch64_windows ≡ 8) × (aarch64_windows.pointer_align ≡ 8) ×
+    (int_align aarch64_windows 16 ≡ 16) × (aarch64_windows.endianness ≡ little_endian) ×
+    (aarch64_windows.page_size ≡ 4096) × (aarch64_windows.max_atomic_size ≡ 8) ×
+    (unsigned_word aarch64_windows ≡ M.u64) × (signed_word aarch64_windows ≡ M.i64)
+layout = (refl, refl, refl, refl, refl, refl, refl, refl)
+
+pub freestanding :
+    (has_intrinsic (linked arm64_windows) M.map_pages ≡ false) ×
+    (has_intrinsic (linked arm64_windows) M.spawn ≡ false) ×
+    (has_intrinsic (linked arm64_windows) (M.system_call "write") ≡ false) ×
+    ((linked arm64_windows).has_thread_locals ≡ false) ×
+    (has_intrinsic (linked x64_linux) M.map_pages ≡ true)
+freestanding = (refl, refl, refl, refl, refl)

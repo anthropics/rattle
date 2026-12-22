@@ -1,7 +1,7 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::fixture::{accepted, core, resolve};
+use crate::fixture::{accepted, core, core_with, resolve};
 use limits::Limit;
 use resolve::{BuildTarget, Error, ImplError, Interface};
 
@@ -381,6 +381,19 @@ fn editions_and_targets() {
 
     let linux = "#![edition = \"2026\"] #![targets(\"x86_64-linux\")]";
     assert!(resolve("app", linux, &[core()]).1.is_empty());
+
+    let windows = "#![targets(\"aarch64-windows\")]";
+    let both = "#![targets(\"aarch64-windows\", \"x86_64-linux\", \"aarch64-windows\")]";
+    let supported = [BuildTarget::X64Linux, BuildTarget::Arm64Windows];
+    let interface = core_with(both);
+    assert_eq!(interface.targets(), &supported[..]);
+    let app = accepted("app", windows, &[interface]);
+    assert_eq!(app.targets().len(), 1);
+    assert_eq!(app.targets()[0].name(), "aarch64-windows");
+    assert_eq!(
+        resolve("app", windows, &[core()]).1.first().map(|it| it.error),
+        Some(Error::DependencyLacksTarget(BuildTarget::Arm64Windows))
+    );
 
     let (nowhere, _errors) = resolve("nowhere", "#![targets()]", &[core()]);
     let below = [core(), Interface::new(&nowhere, &pool::Pool::new(1))];

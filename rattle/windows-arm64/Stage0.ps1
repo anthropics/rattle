@@ -3,6 +3,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Position=0)][string]$Source = "$PSScriptRoot/examples/stage0.rt",
+    [ValidateSet('aarch64-windows','x86_64-linux', IgnoreCase=$false)]
+    [string]$Target = 'aarch64-windows',
     [switch]$MirOnly,
     [switch]$Run,
     [string]$Directory,
@@ -14,6 +16,8 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 Set-StrictMode -Version Latest
 if ($Run -and $MirOnly) { throw 'Choose either -MirOnly or -Run.' }
+if ($Target -eq 'x86_64-linux' -and !$MirOnly) { throw 'x86_64-linux requires -MirOnly in this driver.' }
+$platform = if ($Target -eq 'aarch64-windows') { 'arm64_windows' } else { 'x64_linux' }
 if ($Run -and [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'Arm64') {
     throw 'Native execution requires Windows ARM64.'
 }
@@ -27,6 +31,9 @@ $sourcePath = (Resolve-Path -LiteralPath $Source).Path
 $name = [IO.Path]::GetFileNameWithoutExtension($sourcePath)
 if ($name -cnotmatch '^[a-zA-Z0-9_-]+$') { throw 'Use a simple filename for the input crate.' }
 if (!$Directory) { $Directory = "$PSScriptRoot/build/stage0/$name" }
+if (!$PSBoundParameters.ContainsKey('Directory') -and $Target -eq 'x86_64-linux') {
+    $Directory = "$PSScriptRoot/build/stage0/$Target/$name"
+}
 $dir = [IO.Directory]::CreateDirectory($Directory).FullName
 [void][IO.Directory]::CreateDirectory("$dir/src")
 function Get-StageMount([string]$Path) {
@@ -56,24 +63,26 @@ $module = @"
 from WinStage0 use compile, Output
 from RattleReference.Prelude use [], flat_map, ◌∷◌
 use RattleLanguage.Syntax as M
+from RattleLanguage.Target use $platform
 
 pub result : Output
-result = compile (flat_map (λ chunk. chunk) [ $($chunks -join ",`n  ") ])
+result = compile $platform (flat_map (λ chunk. chunk) [ $($chunks -join ",`n  ") ])
 "@
 $file = "$dir/src/Lib.antt"
 [IO.File]::WriteAllText($file, $module.ReplaceLineEndings("`n")+"`n")
 $log = "$dir/antt.log"
 $answer = & $Checker nf -j 1 --no-cache --whole --memory-limit "$($MemoryGiB)GiB" --step-limit 400000000000 $file result 2> $log
 if ($LASTEXITCODE) { throw "Stage 0 AnTT evaluation failed. See $log. $([IO.File]::ReadAllText($log))" }
-if ("$answer" -cnotmatch '^\("ok", (.+), "MIR", (.+)\)$') {
+if ("$answer" -cnotmatch '^\("ok", (.+), "([a-z0-9_-]+)", (.+)\)$') {
     throw "Reference front end rejected the source: $answer"
 }
 $code = $Matches[1]
+if ($Matches[2] -cne $Target) { throw "Reference returned $($Matches[2]) for $Target." }
 $mir = "$dir/$name.mir"
-[IO.File]::WriteAllText($mir, $Matches[2]+"`n")
+[IO.File]::WriteAllText($mir, "-- target $Target`n"+$Matches[3]+"`n")
 [IO.File]::WriteAllText("$dir/selection.txt", $code+"`n")
 Write-Host "Reference MIR written to $mir"
-if ($MirOnly) { return [pscustomobject]@{ Mir=$mir } }
+if ($MirOnly) { return [pscustomobject]@{ Target=$Target; Mir=$mir } }
 
 . "$PSScriptRoot/stage0/Emit.ps1"
 $assembly = ConvertTo-StageAssembly $code
@@ -94,4 +103,4 @@ if ($Run) {
     $native = $LASTEXITCODE
     if ($native -ne $model.ExitCode) { throw "ARM64 model returned $($model.ExitCode), native Windows returned $native." }
 }
-[pscustomobject]@{ ModelExit=$model.ExitCode; NativeExit=$native; Executable=$exe; Mir=$mir }
+[pscustomobject]@{ Target=$Target; ModelExit=$model.ExitCode; NativeExit=$native; Executable=$exe; Mir=$mir }

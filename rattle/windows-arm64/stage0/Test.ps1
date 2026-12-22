@@ -9,14 +9,15 @@ $root = [IO.Directory]::CreateDirectory("$win/build/stage0/tests $([guid]::NewGu
 function Test-Program([string]$File, [int]$Expected) {
     $base = [IO.Path]::GetFileNameWithoutExtension($File)
     $built = & $driver -Source $File -Run -Directory "$root/$base" -Checker $Checker
-    if ($built.NativeExit -ne $Expected -or $built.ModelExit -ne $Expected) {
+    if ($built.Target -cne 'aarch64-windows' -or
+        $built.NativeExit -ne $Expected -or $built.ModelExit -ne $Expected) {
         throw "$base did not return $Expected."
     }
     Write-Host "$base returned $Expected on Windows and the ARM64 model."
     [IO.File]::ReadAllText($built.Mir)
 }
 $mir = Test-Program "$win/examples/stage0.rt" 42
-foreach ($operation in 'M.call','M.loop','M.cond','M.exit','M.with_storage','M.binary','M.mul') {
+foreach ($operation in '-- target aarch64-windows','M.call','M.loop','M.cond','M.exit','M.with_storage','M.binary','M.mul') {
     if (!$mir.Contains($operation)) { throw "Missing $operation in the reference MIR." }
 }
 if ($Smoke) { return }

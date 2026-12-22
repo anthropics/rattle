@@ -3,7 +3,8 @@
 This is a small compiler for a subset of Rattle syntax. AnTT checks the A64
 instructions and execution result for each submitted program. The PowerShell
 driver uses LLVM MinGW to assemble and link an ARM64 Windows console executable.
-The regular Rattle compiler, Bazel rules, library and x86 Linux proofs are unchanged.
+The self-hosted compiler still emits x86-64 Linux code. The Windows
+experiment uses separate drivers and keeps the Linux verification theorem.
 
 [Stage0.ps1](#reference-front-end-and-mir) is a second way to compile small
 programs. It uses the upstream Rattle reference front end to produce typed
@@ -104,8 +105,9 @@ AnTT. The second runs the linked program in the model and on Windows.
 
 ```powershell
 ./rattle/windows-arm64/Stage0.ps1 -Source ./rattle/windows-arm64/examples/stage0.rt -MirOnly
-./rattle/windows-arm64/Stage0.ps1 -Run
+./rattle/windows-arm64/Stage0.ps1 -Target aarch64-windows -Run
 ./rattle/windows-arm64/stage0/Test.ps1
+./rattle/windows-arm64/stage0/TestTargets.ps1
 ```
 
 The [AnTT driver](stage0/src/Lib.antt) passes UTF-8 bytes to
@@ -115,6 +117,34 @@ grammar, name resolution, typing, elaboration and lowering produce
 `fn main() -> u8`. The driver supplies an empty `core` and one file
 for the application. This entry point rejects errors in definitions
 even when the program never calls them.
+
+### Target selection
+
+`Stage0.ps1` defaults to `aarch64-windows`. A standalone source can
+omit the target list or restrict compilation at the crate root with
+`#![targets("aarch64-windows")]`. A list containing both platform names
+allows either selection. The reference checks the list of each crate.
+For a comparison with the Linux front end, run
+
+```powershell
+./rattle/windows-arm64/Stage0.ps1 ./rattle/windows-arm64/examples/answer.rt -Target x86_64-linux -MirOnly
+```
+
+Linux output goes to `build/stage0/x86_64-linux/<name>/` by default.
+The Windows driver only produces MIR for that target. The MIR header
+records the platform returned by the reference front end.
+
+The [target definition](../logic/semantics/language/src/Target.antt)
+uses little-endian 64-bit pointers aligned to 8 bytes, maximum integer
+alignment of 16 bytes, 4096-byte pages and a conservative 8-byte atomic
+width. The freestanding profile disables general system calls, mapping,
+threads and thread locals. These flags describe the current runtime.
+See the [Windows ARM64 ABI](https://learn.microsoft.com/en-us/cpp/build/arm64-windows-abi-conventions).
+
+The self-hosted resolver recognizes the new name in crate metadata.
+Its 2026 edition default remains Linux, and its driver still selects
+Linux for code generation and proofs. Its Rust-dialect conditional
+compilation settings are separate from the reference front end.
 
 Inspect `build/stage0/<name>/` after a build.
 
@@ -141,9 +171,8 @@ output directory, `-MemoryGiB` for the front end's per-task AnTT value
 limit (default 2), and `-Fuel` for the model step limit (default 4096).
 Each invocation uses one checker job and re-elaborates the front end.
 
-**Scope.** Use trusted, well-defined programs. The reference currently
-assumes the upstream x86-64 layout. This pilot uses scalar operations
-common to both targets and has no library, general pointers, foreign
+**Scope.** Use trusted, well-defined programs. This pilot supports
+scalar operations and has no library, general pointers, foreign
 calls or system calls. The reference front end does not check contracts
 or provide the full compiler's borrow checking. One modeled run of a
 linked image cannot establish MIR preservation. The instruction selector
