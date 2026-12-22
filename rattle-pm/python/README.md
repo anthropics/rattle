@@ -1,32 +1,57 @@
-# `python/` — the working package manager, carried over as it is
+# `python/` — the package manager prototype, carried over
 
 The programs from [`Zdgsd/rattle-pm`](https://github.com/Zdgsd/rattle-pm),
-copied in whole and coupled to this repository. **This is the one that runs
-today.** `../src/*.rt` is the Rattle port of the same thing, and it cannot be
-compiled until the compiler in this repository is rebuilt — see
+copied in and coupled to this repository. **This is the one that runs today.**
+`../src/*.rt` is the Rattle port of the same thing, and it cannot be compiled
+until the compiler in this repository is rebuilt — see
 [`../README.md`](../README.md).
 
-Nothing here was rewritten. The files are the upstream ones, with the `.git`
-directory left out and the executable bit restored on `verify-upgrade`.
+Nothing here was rewritten: the files are the upstream ones, with the `.git`
+directory left out, the executable bit restored on `verify-upgrade`, and one
+program left out — see [the archive half](#the-archive-half-is-stackcargo-rattle-not-here)
+below.
 
 ## What is here
 
 | File | Lines | What |
 | --- | --- | --- |
 | `rattle-pm` | 567 | The CLI: `new`, `add`, `install`, `path`, `proof-status`, `check` |
-| `buzztail` | 521 | The archive half: `pack`, `add`, `update`, `audit`, `proof-status` |
 | `contract-diff` | 434 | Diffs *contracts* between versions, and checks the semver obligations |
 | `contract-census` | 279 | Counts and classifies the contracts the shipped examples carry |
 | `contract-mutate` | 272 | Contract mutation testing |
 | `contract-mutate-rt` | 255 | The same, over `.rt` block contracts, with the prover as the verdict |
 | `contract-read` | 198 | Reads `.rt` block contracts into structured records |
 | `verify-upgrade` | 132 | Does an upgrade preserve the old guarantee? |
-| `tests/` | 249 | 13 tests: the content hash, the buzztail index |
+| `tests/` | 75 | 4 tests: the content hash |
 | `docs/receipt-format.md` | 123 | RFC: the proof receipt, schema v1 |
 | `examples/` | — | Contract and upgrade demos, each a small AnTT project |
 | `STRATEGY.md`, `PORTING.md` | 247 | The design, and the four-rung porting ladder |
 
-2,907 lines of Python, plus the docs.
+2,212 lines of Python, plus the docs.
+
+## The archive half is `stack/cargo-rattle`, not here
+
+The upstream prototype also carried an archive half — `pack`, `add`, `update`,
+`audit`, `proof-status` — under an invented name, a nickname of a small
+rattlesnake. This fork retired that name on 2026-12-21; the record is
+`MISTAKES.yaml`'s `invented-name` entry, `NAMING.yaml` and RFC
+`0000-packages.md`. The package manager is `cargo rattle`, its manifest is
+`Rattle.json`, its Bazel extension is `crates.bzl`. `naming.py --check` in the
+repo checks job enforces it, and it refused this folder until the copy went.
+
+Nothing is lost by leaving it out. `stack/cargo-rattle` in this repository is
+that same program, grown past the prototype: 3,569 lines with `pack`, `add`,
+`proof-status`, `metadata`, `tree`, `lock`, `vendor`, `publish`, `yank`, `test`,
+`update`, `search`, `install` and `uninstall`, and eleven test files. The RFC
+says so itself: the `rattle-pm` README is "the prototype that `stack/cargo-rattle`
+grew from" (`rfcs/0000-package-index.md`). Its `add NAME` and `audit` are the
+index steps (#405), and the index reader is being written there against
+`.github/scripts/crate_index_vectors/`, whose format `.github/scripts/crate_index.py`
+already reads.
+
+So what stays is the part `stack/cargo-rattle` does not have: the lockfile-first
+prototype (`rattle.toml`, `rattle.lock`, `.rattle/store`) and the contract
+tools.
 
 ## Running it
 
@@ -40,7 +65,7 @@ cd rattle-pm/python
 python3 -m unittest discover -s tests
 ```
 
-Verified here: 13 tests pass, and `new greeter --lib` produces
+Verified here: 4 tests pass, and `new greeter --lib` produces
 `rattle.toml`, `BUILD.bazel`, `src/lib.rt`, `specs/Lib.antt`, `proofs/Lib.antt`
 and a repo tagged `v0.1.0`.
 

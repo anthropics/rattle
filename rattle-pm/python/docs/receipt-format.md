@@ -31,7 +31,7 @@ trust question left is the checker's identity and version.
 {
   "schema": 1,
   "package": {
-    "name": "json",                  // a buzztail name, not a repo name
+    "name": "json",                  // a crate name, not a repo name
     "version": "0.1.0",
     "url": "https://…/json-0.1.0.zip",
     "revision": "abc123…"            // immutable: git sha or archive sha256
@@ -87,7 +87,7 @@ multi-hour build is Rattle's, not AnTT's) and re-run the check.
 
 Everything above is plain JSON with no transport assumptions: rattlebell, a
 git-tag workflow, or a folder can all consume the same receipt. Nothing names
-a registry, a store layout, or a download mechanism. The buzztail crate's
+a registry, a store layout, or a download mechanism. The `cargo rattle` crate's
 `proof-status` is the renderer; the receipt is the data it renders.
 
 ### Missing, stale, mismatched evidence

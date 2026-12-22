@@ -11,10 +11,11 @@
 # The release notes carry a File / SHA-256 table, the way HMCL's do, so a
 # reader can check what they downloaded instead of trusting the page.
 #
-# What is built: the AnTT proof checker (`antt`, `antt-core`) on the three
-# native runners, and the DeepSeek Harness plugin tarball. The Rattle compiler
-# is not here: it is a self-hosted build of hours, and it belongs in the
-# release pipeline of a real version, not in a beta per push.
+# What is built: the AnTT proof checker (`antt`, `antt-core`) on the five native
+# runners — every platform ROADMAP.yaml calls current — and the DeepSeek Harness
+# plugin tarball. The Rattle compiler is not here: it is a self-hosted build of
+# hours, and it belongs in the release pipeline of a real version, not in a beta
+# per push.
 name: beta-release
 
 on:
@@ -70,14 +71,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Every platform ROADMAP.yaml calls current. Intel Macs, 32-bit x86
+          # and 32-bit ARM are out of scope there. Each runner builds for its
+          # own host, so `target` is the host triple and names the archive.
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             archive: tar.gz
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            archive: tar.gz
+          # Apple silicon only: Intel Macs are out of scope (ROADMAP.yaml).
           - os: macos-latest
             target: aarch64-apple-darwin
             archive: tar.gz
           - os: windows-latest
             target: x86_64-pc-windows-msvc
+            archive: zip
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
             archive: zip
     defaults:
       run:

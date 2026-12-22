@@ -9,26 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `buzztail` — the command half of the package manager (step 5 of
+- The archive half of the package manager (step 5 of
   [rfcs/0000-packages.md](https://github.com/openrattleorg/rattle/blob/main/rfcs/0000-packages.md),
-  openrattleorg/rattle#405/#244), under the name on main:
-  - `buzztail pack [FOLDER]` — build `NAME-VERSION.zip` with the one top folder
-    Bazel expects and the `buzztail.json` at its root; print the `sha256` to
-    upload with the release. Synthesises a manifest from `rattle.toml` +
-    `BUILD.bazel` when none exists, names a package by its crate (a buzztail
-    name) not by its repo, and keeps build wiring out of the archive.
-  - `buzztail add URL` — download the archive (`https://` or `file:///`), check
-    its `sha256`, read the `buzztail.json` inside, write the `{version, url,
-    sha256}` entry. No lock file: Bazel fetches and checks at build time.
-  - `buzztail add NAME[@VERSION]`, `update`, `audit` — step 2 of #405. Resolve
-    through an index (a folder or URL holding `config.json` plus
-    `packages/<prefix>/<name>.json`, the format of
-    `rfcs/0000-package-index.md`): the highest live version, or the requested
-    one; yanked versions skipped; `sha256` and size checked against the index's
-    line; `requires` resolved recursively. `update --check` exits nonzero on a
-    stale lock; `audit` checks the lock against the index. The default index is
-    the vectors' valid index, so `buzztail add http` works out of the box.
-  - `buzztail proof-status [--json]` — the verdict table.
+  openrattleorg/rattle#405/#244): `pack`, `add`, `update`, `audit`,
+  `proof-status`. It arrived under an invented name and is deliberately not
+  carried here: this fork retired it on 2026-12-21 (see `NAMING.yaml` and
+  `MISTAKES.yaml`'s `invented-name` entry), and
+  `stack/cargo-rattle` is the same program grown past the prototype (`pack`,
+  `add`, `proof-status`, `metadata`, `tree`, `lock`, `vendor`, `publish`,
+  `yank`, `test`, `update`, `search`, `install`, `uninstall`, eleven test
+  files). Its `add NAME` and `audit` are the index steps (#405), and the index
+  reader is `.github/scripts/crate_index.py`, with the format as data in
+  `.github/scripts/crate_index_vectors/`.
 - Design task for a registry-independent proof-evidence receipt, with separate states for manifest declarations, local checker runs and future signed attestations ([issue #4](https://github.com/Zdgsd/rattle-pm/issues/4)).
 - `docs/receipt-format.md` — the receipt schema v1 answer to issue #4: what must be hashed (tree hash + per-spec hashes), the checker/toolchain data needed to reproduce (identity, version, binary sha256, library revisions, argv incl. holes), the registry-neutral field set, and the missing/stale/mismatched states. Proof *objects* ship with the package; a signature is the wrong primitive for a proof language. Includes the injectivity-encoder companion proof, with the honest headline ("machine-proved encoding", not "collision-resistant hash").
 - `verify-upgrade` — the proof-aware upgrade demo. Runs the old and new AnTT specs through `antt check`, extracts each public declaration's signature, and reports COMPATIBLE or BREAKING. Three demo cases in `examples/upgrade-demo/`: v1 (baseline), v2 (silently weakened ensures → BREAKING), v3 (changed helper, unchanged contract text → COMPATIBLE, the case a conventional contract diff cannot see). The full dependency-closure version needs the Rattle compiler (rung 2 of the agent's ladder).
