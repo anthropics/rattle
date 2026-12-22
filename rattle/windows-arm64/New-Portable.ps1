@@ -31,6 +31,7 @@ try {
         'LICENSE','antt/LICENSE','rattle/LICENSE','rattle/third_party/adler2/LICENSE-*',
         'rattle/third_party/lean-zip/LICENSE','antt/lib/antt-project.json','antt/lib/native/antt-project.json',
         "$win/Build.ps1","$win/Control.ps1","$win/Tools.ps1","$win/Test.ps1","$win/TestControl.ps1",
+        "$win/Stage0.ps1","$win/stage0/Emit.ps1","$win/stage0/Test.ps1",
         'rattle/examples/zlib/benchmark/sources.txt','rattle/examples/zlib/benchmark/corpus.sha256',
         "$win/zlib/Benchmark.ps1","$win/zlib/Prepare.ps1","$win/zlib/baselines.c",
         "$win/zlib/LLVM.ps1","$win/zlib/Filter.ps1","$win/zlib/Test.ps1",
@@ -38,21 +39,35 @@ try {
     )) {
         foreach ($file in Get-Item "$root/$pattern") { Add-KitFile $file.FullName }
     }
-    # The source checkout has a rattle/antt/lib symlink. In the archive
-    # point the language libraries at the same AnTT sources as the model.
-    foreach ($library in 'language','integers','ieee') {
-        $name = "rattle/logic/semantics/$library/antt-project.json"
-        $project = Get-Content -Raw -LiteralPath "$root/$name" | ConvertFrom-Json
-        $project.mounts.std = '../../../../antt/lib'
-        $project.mounts.native = '../../../../antt/lib/native'
+    # Follow the reference front end's project graph, including the language
+    # libraries shared with the MIR proofs. Resolve the rattle/antt/lib
+    # symlink to the kit's single copy of AnTT. Some mounts refer to self.
+    $pending = [Collections.Generic.Queue[string]]::new()
+    $seen = [Collections.Generic.HashSet[string]]::new()
+    $pending.Enqueue("$win/stage0")
+    while ($pending.Count) {
+        $library = $pending.Dequeue()
+        if (!$seen.Add($library)) { continue }
+        $name = "$library/antt-project.json"
+        $project = Get-Content -Raw -LiteralPath "$root/$name" | ConvertFrom-Json -AsHashtable
+        foreach ($key in @($project.mounts.Keys)) {
+            $path = [IO.Path]::GetFullPath("$root/$library/$($project.mounts[$key])")
+            $dest = [IO.Path]::GetRelativePath($root,$path).Replace('\','/')
+            if ($dest -match '^rattle/(antt/lib(?:/.*)?)$') {
+                $project.mounts[$key] = [IO.Path]::GetRelativePath("$root/$library","$root/$($Matches[1])").Replace('\','/')
+            } elseif ($dest.StartsWith('rattle/')) {
+                $pending.Enqueue($dest)
+            } elseif (!$dest.StartsWith('antt/lib')) { throw "Unexpected stage 0 mount: $dest" }
+        }
         $writer = [IO.StreamWriter]::new($zip.CreateEntry($name).Open())
-        try { $writer.Write(($project | ConvertTo-Json).ReplaceLineEndings("`n") + "`n") }
+        try { $writer.Write(($project | ConvertTo-Json -Depth 8).ReplaceLineEndings("`n") + "`n") }
         finally { $writer.Dispose() }
+        Get-ChildItem -LiteralPath "$root/$library/src" -Recurse -File -Filter *.antt |
+            ForEach-Object { Add-KitFile $_.FullName }
     }
     foreach ($dir in @(
         'arm64-model/arm64','arm64-model/arm64-user','arm64-model/arm64-run','arm64-model/hardware',
-        'arm64-model/arm64-mir','rattle/logic/semantics/language/src',
-        'rattle/logic/semantics/integers/src','rattle/logic/semantics/ieee/src',
+        'arm64-model/arm64-mir','antt/lib/native-text',
         'antt/lib/src','antt/lib/native/src',"$win/examples","$win/model","$win/control",
         "$win/zlib/llvm","$win/zlib/proof",'rattle/examples/zlib/format/specs',
         'rattle/examples/zlib/format/src','rattle/examples/zlib/lemmas/specs','rattle/third_party/adler2/checksum',

@@ -9,6 +9,7 @@ can cause AnTT checks to fail even when the programs run.
 ```powershell
 Set-Location rattle/windows-arm64
 ./Build.ps1 -Source examples/count.rt -Run
+./Stage0.ps1 -Source examples/stage0.rt -Run
 ./zlib/LLVM.ps1 -Verify
 ./zlib/Test.ps1 -LLVM
 'hello' | ./build/llvm/compress.exe 6 | ./build/llvm/decompress.exe
@@ -21,6 +22,15 @@ The checked compiler handles small closed programs like the two examples.
 The separate experimental LLVM compiler accepts the included zlib dialect
 and assumes trusted, well-typed inputs. Verification checks selected ARM64
 routines and tables and does not prove complete codec correctness.
+
+`Stage0.ps1` runs Rattle's reference front end in AnTT. The example
+returns 42 in the ARM64 model and on Windows. Use `-MirOnly` in place
+of `-Run` to inspect the reference MIR without linking an executable.
+The driver accepts one standalone file with an empty core crate. Its
+experimental ARM64 backend handles strict byte arithmetic, comparisons,
+conditionals, loops and direct calls. It checks a single execution of the
+linked program. It does not check contracts or bootstrap the full compiler.
+Use trusted inputs. Run `./stage0/Test.ps1` for the stage 0 suite.
 
 Run `./Test.ps1` and `./TestControl.ps1` for the checked compiler suites.
 Run `./zlib/TestVerification.ps1` after the LLVM build for negative tests,

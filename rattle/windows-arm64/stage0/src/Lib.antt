@@ -1,0 +1,123 @@
+-- The same reference front end as the bootstrap, using its small-program
+-- entry point. Keep the MIR itself alongside the instructions for review.
+from Rattle.limits.specs.TheConstants use DEFAULT_MACRO_DEPTH, DEFAULT_SEARCH_DEPTH, DEFAULT_TYPE_DEPTH
+use RattleLanguage.Syntax as M
+from RattleLanguage.Limits use CompilationConfig
+from RattleReference.Names.Items use EffortConfig
+from RattleReference.Encoding.BuiltIn use Definition, of_code
+from RattleReference.Names.Crates use Crate
+from RattleReference.Prelude use
+    Bool, List, Result, String, Text, [], accepted, all, any, false, filter_map, flat_map,
+    length, none, pure, refused, some, text, true, ℕ, if◌then◌else◌, ◌&&◌, ◌++◌, ◌+◌, ◌<◌, ◌==◌, ◌>>=◌, ◌∷◌
+from RattleReference.Prelude.Failures use Failure
+from RattleReference.Program.Crates use compile_crate, main_id
+from RattleReference.Program.Linking use no_crates
+
+abbrev pub Functions : Type 0
+Functions = List (ℕ × M.Function)
+
+-- No implicit library, foreign code or system calls. Use the checked
+-- definition path (compile_crate) rather than skipping rejected items.
+abbrev pub front : Text → Result (ℕ × List Definition)
+front src = do
+  let limits : CompilationConfig = record { max_type_depth = DEFAULT_TYPE_DEPTH }
+  let effort : EffortConfig = record { search_depth = DEFAULT_SEARCH_DEPTH; max_macro_depth = DEFAULT_MACRO_DEPTH }
+  let core : Crate = record { name = text "core"; dependencies = []; files = [ ([], []) ] }
+  let app : Crate = record { name = text "app"; dependencies = []; files = [ ([], src) ] }
+  base ← compile_crate (no_crates limits effort) core
+  program ← compile_crate base app
+  main ← main_id program
+  pure (main, program.definitions)
+
+-- A closed vocabulary of assembly operations for the Windows driver.
+-- Source text never supplies opcodes, labels, or assembler directives.
+abbrev pub Code : Type 0
+Code = List (String × ℕ × ℕ)
+
+abbrev scalar : M.Ty → Bool
+scalar (M.int M.u8) = true
+scalar M.bool = true
+scalar M.unit = true
+scalar _ = false
+
+abbrev read : List ℕ → ℕ → M.Operand → Code
+read cells reg (M.constant ty bits) =
+    if scalar ty && bits < 256 then [ ("imm", reg, bits) ] else [ ("bad_constant", 0, 0) ]
+read cells reg (M.copy n) =
+    if any (λ slot. slot == n) cells then [ ("escaped_pointer", n, 0) ] else [ ("load", reg, n) ]
+
+abbrev binary : M.BinaryOp → Code
+binary (M.add M.strict) = [ ("add", 0, 0) ]
+binary (M.sub M.strict) = [ ("sub", 0, 0) ]
+binary (M.mul M.strict) = [ ("mul", 0, 0) ]
+binary M.eq = [ ("eq", 0, 0) ]
+binary M.ne = [ ("ne", 0, 0) ]
+binary M.lt = [ ("lo", 0, 0) ]
+binary M.le = [ ("ls", 0, 0) ]
+binary M.gt = [ ("hi", 0, 0) ]
+binary M.ge = [ ("hs", 0, 0) ]
+binary _ = [ ("bad_operator", 0, 0) ]
+
+-- A scalar whose address never escapes needs just one frame slot.
+abbrev cell : List ℕ → String → M.Place → Code
+cell cells op (M.deref (M.copy n) ty) =
+    if scalar ty && any (λ slot. slot == n) cells then [ (op, 0, n) ] else [ ("bad_pointer", n, 0) ]
+cell _ _ _ = [ ("bad_place", 0, 0) ]
+
+abbrev compute : List ℕ → M.Rvalue → Code
+compute cells (M.operand x) = read cells 0 x
+compute cells (M.load p) = cell cells "load" p
+compute cells (M.binary op (M.int M.u8) x y) = read cells 1 x ++ read cells 0 y ++ binary op
+compute _ _ = [ ("bad_rvalue", 0, 0) ]
+
+abbrev args : List ℕ → ℕ → List M.Operand → Code
+args cells reg [] = []
+args cells reg (x ∷ xs) = read cells reg x ++ args cells (reg + 1) xs
+
+abbrev body : List ℕ → M.Body → Code
+body cells M.skip = []
+body cells (M.seq (M.assign n v) rest) =
+    (compute cells v ++ [ ("save", 0, n) ]) ++ body cells rest
+body cells (M.seq (M.store p x) rest) =
+    (read cells 0 x ++ cell cells "save" p) ++ body cells rest
+body cells (M.seq (M.with_storage n ty inner) rest) =
+    (if scalar ty then body (n ∷ cells) inner else [ ("bad_storage", n, 0) ]) ++ body cells rest
+body cells (M.seq (M.call n (M.function id []) xs) rest) =
+    (args cells 0 xs ++ [ ("call", id, length xs), ("save", 0, n) ]) ++ body cells rest
+body cells (M.seq (M.cond c when_true when_false) rest) =
+    (read cells 0 c ++ [ ("if", 0, 0) ] ++ body cells when_true ++
+          [ ("else", 0, 0) ] ++ body cells when_false ++ [ ("fi", 0, 0) ]) ++ body cells rest
+body cells (M.seq (M.block inner) rest) =
+    ([ ("block", 0, 0) ] ++ body cells inner ++ [ ("end", 0, 0) ]) ++ body cells rest
+body cells (M.seq (M.loop inner) rest) =
+    ([ ("loop", 0, 0) ] ++ body cells inner ++ [ ("repeat", 0, 0) ]) ++ body cells rest
+body cells (M.seq (M.exit depth) rest) =
+    ([ ("exit", depth, 0) ]) ++ body cells rest
+body cells (M.seq (M.return x) rest) =
+    (read cells 0 x ++ [ ("return", 0, 0) ]) ++ body cells rest
+body cells (M.seq M.unreachable rest) =
+    ([ ("trap", 0, 0) ]) ++ body cells rest
+body cells (M.seq _ rest) =
+    ([ ("bad_statement", 0, 0) ]) ++ body cells rest
+
+abbrev select : Definition → Code
+select (of_code id f) =
+    if (f.generics.parameter_count == 0) && scalar f.result && all scalar f.parameters then
+      [ ("function", id, length f.parameters), ("frame", length (M.local_types f), 0) ] ++
+      body [] f.body ++ [ ("finish", 0, 0) ]
+    else [ ("bad_signature", id, 0) ]
+select _ = [ ("bad_definition", 0, 0) ]
+
+abbrev pub Output : Type 0
+Output = String × Code × String × Functions
+
+abbrev pub compile : Text → Output
+compile src = elim (front src tt) [
+  | accepted ((main, definitions), _) ↦
+      ("ok", ("entry", main, 0) ∷ flat_map select definitions, "MIR",
+       filter_map (elim [ of_code id f ↦ some (id, f) | _ ↦ none ]) definitions)
+  | refused (Failure.invalid why) ↦ ("invalid", [], why, [])
+  | refused (Failure.undecided why) ↦ ("undecided", [], why, [])
+  | refused Failure.no_fuel ↦ ("no_fuel", [], "reference exhausted fuel", [])
+  | refused (Failure.internal_error why) ↦ ("internal_error", [], why, [])
+]

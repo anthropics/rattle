@@ -5,6 +5,10 @@ instructions and execution result for each submitted program. The PowerShell
 driver uses LLVM MinGW to assemble and link an ARM64 Windows console executable.
 The regular Rattle compiler, Bazel rules, library and x86 Linux proofs are unchanged.
 
+[Stage0.ps1](#reference-front-end-and-mir) is a second way to compile small
+programs. It uses the upstream Rattle reference front end to produce typed
+MIR and a Windows backend to turn the MIR into a native executable.
+
 For a larger **unverified** dialect, see [compiling zlib](zlib/README.md).
 The [independent backend](zlib/LLVM.ps1) reads the original encoder, decoder
 and checksum modules and emits LLVM IR for ARM64. The host compiler is written
@@ -31,6 +35,7 @@ LLVM MinGW. Extract the archive and run these commands from its root.
 ```powershell
 Set-Location rattle/windows-arm64
 ./Build.ps1 -Source examples/count.rt -Run
+./Stage0.ps1 -Source examples/stage0.rt -Run
 ./zlib/LLVM.ps1 -Verify
 ./zlib/Test.ps1 -LLVM
 ./zlib/Benchmark.ps1 -LLVM -Level 6  # Optional, downloads Canterbury and both C baselines
@@ -89,6 +94,62 @@ To compile another file, pass `-Source ./program.rt`. Use a simple filename
 containing letters, digits, hyphens or underscores. The driver writes a generated
 AnTT project, assembly and executable under `build/<basename>/`. Pass `-Checker`
 to select a different local AnTT executable. Only use trusted sources and tools.
+
+## Reference front end and MIR
+
+From the repository root, use the release AnTT checker and LLVM MinGW.
+The [example](examples/stage0.rt) calls a helper in a loop to add 1
+through 6, checks the sum and returns 42. The first command only needs
+AnTT. The second runs the linked program in the model and on Windows.
+
+```powershell
+./rattle/windows-arm64/Stage0.ps1 -Source ./rattle/windows-arm64/examples/stage0.rt -MirOnly
+./rattle/windows-arm64/Stage0.ps1 -Run
+./rattle/windows-arm64/stage0/Test.ps1
+```
+
+The [AnTT driver](stage0/src/Lib.antt) passes UTF-8 bytes to
+[compile_crate](../reference/src/Program/Crates.antt). Rattle's own
+grammar, name resolution, typing, elaboration and lowering produce
+`RattleLanguage.Syntax.Function` values. It requires a safe
+`fn main() -> u8`. The driver supplies an empty `core` and one file
+for the application. This entry point rejects errors in definitions
+even when the program never calls them.
+
+Inspect `build/stage0/<name>/` after a build.
+
+- `src/Lib.antt` and `antt-project.json` reproduce the input to AnTT.
+- `<name>.mir` contains the normalized list of function IDs and MIR
+  functions. `selection.txt` starts with the entry ID and records the
+  selected operations. Both are diagnostics, with no stable file format.
+- [Emit.ps1](stage0/Emit.ps1) reads the selected operations, writes
+  `entry.s` and uses Clang and LLD to assemble and link without a CRT.
+  The executable is published as `<name>.exe` only after the
+  [PE model](../../arm64-model/README.md#windows-user-processes) returns
+  a byte. A failed build can leave an earlier executable in place.
+
+The selector handles direct calls with up to eight scalar parameters,
+strict byte addition, subtraction and multiplication, unsigned comparisons,
+conditionals, blocks, loops and returns. Each MIR local gets a 4-byte
+slot, with up to 120 locals including parameters and compiler temporaries.
+Non-escaping scalar storage uses a slot for its contents. Arithmetic
+outside the byte range traps. Unsupported operations stop native code
+generation. Use `-MirOnly` to inspect functions that the selector rejects.
+
+Use `-Checker` for another AnTT binary, `-Directory` for a dedicated
+output directory, `-MemoryGiB` for the front end's per-task AnTT value
+limit (default 2), and `-Fuel` for the model step limit (default 4096).
+Each invocation uses one checker job and re-elaborates the front end.
+
+**Scope.** Use trusted, well-defined programs. The reference currently
+assumes the upstream x86-64 layout. This pilot uses scalar operations
+common to both targets and has no library, general pointers, foreign
+calls or system calls. The reference front end does not check contracts
+or provide the full compiler's borrow checking. One modeled run of a
+linked image cannot establish MIR preservation. The instruction selector
+and assembly emitter are experimental. The existing arithmetic certificates
+belong to `Build.ps1`. Compiling the Rattle compiler itself still requires
+the upstream [bootstrap](../bootstrap/README.md).
 
 ## Functions, branches, loops and output
 
