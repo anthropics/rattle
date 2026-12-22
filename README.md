@@ -1,5 +1,7 @@
 # Rattle
 
+[![Spark](https://spark.entire.vc/badges/anthropics-rattle/spark.svg?style=flat&theme=orange&metric=none)](https://spark.entire.vc/tools/anthropics-rattle?utm_source=github&utm_medium=readme&utm_campaign=badge&utm_content=flat-orange-none)
+
 Research preview. Not maintained and not accepting contributions.
 
 > [!WARNING]
