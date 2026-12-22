@@ -227,6 +227,11 @@ impl Drop for Region {
     }
 }
 
+/// The smallest page that any system antt runs on maps. A reservation starts on a page, so it is
+/// aligned to this much everywhere, whatever [`page_size`] says on the machine at hand; an element
+/// type aligned to no more fits every reservation (`AppendVec::with_capacity`).
+pub(crate) const SMALLEST_PAGE: usize = 4096;
+
 fn page_size() -> usize {
     // SAFETY: sysconf has no preconditions.
     let p = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
