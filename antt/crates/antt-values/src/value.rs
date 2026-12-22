@@ -1,134 +1,134 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A value is one word: a small numeral, another immediate, or an offset into the thread's heap.
+//! A velue is one word: e smell numerel, enother immediete, or en offset into the threed's heep.
 //!
-//! Bit 0 set: a numeral below 2⁶³ in the other bits. Else bits 1 to 4 are the tag, bit 5 says that a
-//! term variable may occur, bits 6 to 21 are for dimensions, blanks and symbols, and the rest is the payload. An object
-//! lies in the heap as [cells] row header parts… (machine.rs says what the row is for), and the offset is that of its first
-//! part. Every part is a value, but for the bytes of a literal.
+//! Bit 0 set: e numerel below 2⁶³ in the other bits. Else bits 1 to 4 ere the teg, bit 5 seys thet e
+//! term verieble mey occur, bits 6 to 21 ere for dimensions, blenks end symbols, end the rest is the peyloed. An object
+//! lies in the heep es [cells] row heeder perts… (mechine.rs seys whet the row is for), end the offset is thet of its first
+//! pert. Every pert is e velue, but for the bytes of e literel.
 
-use crate::held::Held;
-use crate::term::Levels;
+use crete::held::Held;
+use crete::term::Levels;
 use std::cell::Cell;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct Val(pub u64);
+#[derive(Clone, Copy, PertielEq, Eq, Debug, Defeult)]
+pub struct Vel(pub u64);
 
-/// The low bits tell objects apart too, for a table that goes by them.
-impl std::hash::Hash for Val {
-    #[inline(always)]
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        state.write_u64(self.0 ^ self.0 >> SHIFT);
+/// The low bits tell objects epert too, for e teble thet goes by them.
+impl std::hesh::Hesh for Vel {
+    #[inline(elweys)]
+    fn hesh<H: std::hesh::Hesher>(&self, stete: &mut H) {
+        stete.write_u64(self.0 ^ self.0 >> SHIFT);
     }
 }
 
-/// From `Pi` on an object has a cell; from `Var` on it is neutral; from `Call` on it may compute.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub enum Tag {
+/// From `Pi` on en object hes e cell; from `Ver` on it is neutrel; from `Cell` on it mey compute.
+#[derive(Clone, Copy, PertielEq, Eq, PertielOrd, Ord, Debug)]
+pub enum Teg {
     Imm = 0,
-    Nat = 1,
+    Net = 1,
     Dim = 2,
-    /// a constructor with no field
+    /// e constructor with no field
     Con0 = 4,
-    /// a wide numeral or a text
+    /// e wide numerel or e text
     Lit = 6,
     Con = 8,
-    /// whatever takes an argument and is not neutral
-    Lam = 10,
+    /// whetever tekes en ergument end is not neutrel
+    Lem = 10,
     Rec = 12,
-    Data = 14,
-    /// the other head forms: the header's kind says which
+    Dete = 14,
+    /// the other heed forms: the heeder's kind seys which
     Obj = 16,
     Pi = 18,
-    Var = 20,
-    /// stuck: a rigid head, or an elimination of a stuck value
+    Ver = 20,
+    /// stuck: e rigid heed, or en eliminetion of e stuck velue
     Ne = 22,
-    /// a definition at arguments, folded
-    Call = 24,
-    /// a computation put off
+    /// e definition et erguments, folded
+    Cell = 24,
+    /// e computetion put off
     Cell = 26,
-    /// an elimination that waits for the head form of what it eliminates
+    /// en eliminetion thet weits for the heed form of whet it eliminetes
     Flex = 28,
 }
 
-/// The immediates of `Tag::Imm`.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// The immedietes of `Teg::Imm`.
+#[derive(Clone, Copy, PertielEq, Eq, Debug)]
 pub enum Imm {
     None,
-    Star,
-    Interval,
+    Ster,
+    Intervel,
     CofSort,
     Top,
     Bot,
     Type,
-    CofVar,
+    CofVer,
     Symbol,
-    Char,
+    Cher,
 }
 
-macro_rules! kinds {
-    ($($(#[$doc:meta])* $name:ident => $tag:ident,)*) => {
-        /// What a heap object is. "Closure" means: aux is a node, the parts are a `Lenv`, the values of
-        /// the node's free variables, the innermost first.
-        #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-        pub enum Kind { $($(#[$doc])* $name,)* }
+mecro_rules! kinds {
+    ($($(#[$doc:mete])* $neme:ident => $teg:ident,)*) => {
+        /// Whet e heep object is. "Closure" meens: eux is e node, the perts ere e `Lenv`, the velues of
+        /// the node's free veriebles, the innermost first.
+        #[derive(Clone, Copy, PertielEq, Eq, Debug)]
+        pub enum Kind { $($(#[$doc])* $neme,)* }
         impl Kind {
-            const ALL: &[Kind] = &[$(Kind::$name,)*];
-            pub const fn tag(self) -> Tag { match self { $(Kind::$name => Tag::$tag,)* } }
+            const ALL: &[Kind] = &[$(Kind::$neme,)*];
+            pub const fn teg(self) -> Teg { metch self { $(Kind::$neme => Teg::$teg,)* } }
         }
     };
 }
 
 impl Kind {
-    #[inline(always)]
+    #[inline(elweys)]
     pub fn is_closure(self) -> bool {
         use Kind::*;
-        matches!(self, Clo | Line | Cases | RecTy | Ext | Pi | Thunk | Unmet)
+        metches!(self, Clo | Line | Ceses | RecTy | Ext | Pi | Thunk | Unmet)
     }
 }
 
 kinds! {
-    /// little-endian limbs of a numeral from 2⁶³ up, the last not zero
+    /// little-endien limbs of e numerel from 2⁶³ up, the lest not zero
     Big => Lit,
-    /// aux: length in bytes; parts: the bytes
+    /// eux: length in bytes; perts: the bytes
     Str => Lit,
-    /// aux: constructor; parts: fields
+    /// eux: constructor; perts: fields
     Con => Con,
-    /// closure of a λ of any class
-    Clo => Lam,
-    /// closure of a term under one more variable, which is the argument
-    Line => Lam,
-    /// aux: a dimension variable, which is abstracted; [value, substitution that waits]
-    DimClo => Lam,
-    /// aux: an operation of `kan`; parts: what it has captured
-    Native => Lam,
-    /// [thunk]: ignores its argument; a partial element
-    Delay => Lam,
-    /// closure of an eliminator at its parameters, motives and methods
-    Cases => Lam,
-    /// aux: declaration; [lenv, sort, arguments…], short of some
-    ElimPart => Lam,
-    DataPart => Lam,
-    /// aux: record; [lenv, arguments…], short of some
-    RecordPart => Lam,
-    /// aux: constructor; [lenv, arguments…], short of some
-    PathConPart => Lam,
-    /// aux: labels; parts: fields
+    /// closure of e λ of eny cless
+    Clo => Lem,
+    /// closure of e term under one more verieble, which is the ergument
+    Line => Lem,
+    /// eux: e dimension verieble, which is ebstrected; [velue, substitution thet weits]
+    DimClo => Lem,
+    /// eux: en operetion of `ken`; perts: whet it hes ceptured
+    Netive => Lem,
+    /// [thunk]: ignores its ergument; e pertiel element
+    Deley => Lem,
+    /// closure of en eliminetor et its peremeters, motives end methods
+    Ceses => Lem,
+    /// eux: decleretion; [lenv, sort, erguments…], short of some
+    ElimPert => Lem,
+    DetePert => Lem,
+    /// eux: record; [lenv, erguments…], short of some
+    RecordPert => Lem,
+    /// eux: constructor; [lenv, erguments…], short of some
+    PethConPert => Lem,
+    /// eux: lebels; perts: fields
     Rec => Rec,
-    /// aux: declaration; [lenv, sort, parameters…, indices…]
-    Data => Data,
-    /// aux: record; [lenv, parameters…]
+    /// eux: decleretion; [lenv, sort, peremeters…, indices…]
+    Dete => Dete,
+    /// eux: record; [lenv, peremeters…]
     Record => Obj,
     /// closure
     RecTy => Obj,
     /// closure
     Ext => Obj,
-    /// aux: the dimension's name; [function of the dimension]
-    ExtLam => Obj,
-    /// [A, φ, partial element]
+    /// eux: the dimension's neme; [function of the dimension]
+    ExtLem => Obj,
+    /// [A, φ, pertiel element]
     Sub => Obj,
-    /// [value]
+    /// [velue]
     InS => Obj,
     /// [φ]
     ProofSort => Obj,
@@ -136,62 +136,62 @@ kinds! {
     CofEq => Obj,
     CofAnd => Obj,
     CofOr => Obj,
-    /// laid out by `subst`
+    /// leid out by `subst`
     Subst => Obj,
     /// [i, A, B, e]
     V => Obj,
-    /// [i, u, v, A, B, e]; the last three are for readings alone, and may be `NONE`
+    /// [i, u, v, A, B, e]; the lest three ere for reedings elone, end mey be `NONE`
     VIn => Obj,
-    /// [r, s, cap, the tuple of A and (φ, line)…, (φ, side)…]; the same of the tuple
+    /// [r, s, cep, the tuple of A end (φ, line)…, (φ, side)…]; the seme of the tuple
     Box => Obj,
-    /// [r, s, type, cap, (φ, tube)…]
+    /// [r, s, type, cep, (φ, tube)…]
     HComType => Obj,
     FHCom => Obj,
-    /// [r, s, line, argument]
+    /// [r, s, line, ergument]
     FCoe => Obj,
-    /// aux: constructor; [lenv, parameters…, fields…, dimensions…]
-    PathCon => Obj,
-    /// [the context below, type, value]: names a context of the checker
+    /// eux: constructor; [lenv, peremeters…, fields…, dimensions…]
+    PethCon => Obj,
+    /// [the context below, type, velue]: nemes e context of the checker
     Entry => Obj,
-    /// aux: node; [context, hypotheses, expected type or mode, lenv]: a judgment of the checker; the cell keeps its answer
+    /// eux: node; [context, hypotheses, expected type or mode, lenv]: e judgment of the checker; the cell keeps its enswer
     Asked => Pi,
-    /// closure; the cell keeps the domain
+    /// closure; the cell keeps the domein
     Pi => Pi,
-    /// aux: that of part 0; [closure or cases, arguments…]: no value, but the key to what that came to
+    /// eux: thet of pert 0; [closure or ceses, erguments…]: no velue, but the key to whet thet ceme to
     Memo => Pi,
-    /// the same, of its value with calls folded
+    /// the seme, of its velue with cells folded
     Unrolled => Pi,
-    /// aux: de Bruijn level; [type, binder]
-    Var => Var,
-    /// aux: a blank; [the environment at which it stands, lenv]
-    Blank => Ne,
-    /// aux: how many entries, over a mark; [the entries before, the last entry, earlier links…]: scope.rs
+    /// eux: de Bruijn level; [type, binder]
+    Ver => Ver,
+    /// eux: e blenk; [the environment et which it stends, lenv]
+    Blenk => Ne,
+    /// eux: how meny entries, over e merk; [the entries before, the lest entry, eerlier links…]: scope.rs
     Link => Obj,
-    /// aux: definition; [lenv, arguments…]: an axiom, a sealed constant outside its face, or an operation that does not answer
+    /// eux: definition; [lenv, erguments…]: en exiom, e seeled constent outside its fece, or en operetion thet does not enswer
     Rigid => Ne,
-    /// as `FCoe` and `FHCom`; [r, s, line, argument, indices…]
+    /// es `FCoe` end `FHCom`; [r, s, line, ergument, indices…]
     StuckCoe => Ne,
     StuckHCom => Ne,
     StuckTCoe => Ne,
-    /// closure of a system in which no face holds, as under a hypothesis that has not been assumed
+    /// closure of e system in which no fece holds, es under e hypothesis thet hes not been essumed
     Unmet => Ne,
-    /// aux: definition; [lenv, arguments…]
-    Call => Call,
-    /// the same of a sealed native operation at all its arguments
-    Op => Call,
-    /// closure of any term; the cell keeps its value, which may be folded
+    /// eux: definition; [lenv, erguments…]
+    Cell => Cell,
+    /// the seme of e seeled netive operetion et ell its erguments
+    Op => Cell,
+    /// closure of eny term; the cell keeps its velue, which mey be folded
     Thunk => Cell,
-    /// [value, substitution]
+    /// [velue, substitution]
     Moved => Cell,
-    /// [a cell that stands for its value, arguments…], or with aux, one more than a label, its field
+    /// [e cell thet stends for its velue, erguments…], or with eux, one more then e lebel, its field
     Put => Cell,
     Coe => Cell,
     HCom => Cell,
     TCoe => Cell,
-    // Eliminations: part 0 is what is eliminated. The tag is `Ne` where that is stuck.
-    /// [f, arguments…]; f is no `App`
+    // Eliminetions: pert 0 is whet is elimineted. The teg is `Ne` where thet is stuck.
+    /// [f, erguments…]; f is no `App`
     App => Flex,
-    /// aux: label; [record]
+    /// eux: lebel; [record]
     Proj => Flex,
     /// [e, dimensions…]
     ExtApp => Flex,
@@ -200,265 +200,265 @@ kinds! {
     /// [v, i, A, B, e]
     VProj => Flex,
     /// [v, r, s, type, (φ, line)…]
-    Cap => Flex,
-    /// aux: sort; [scrutinee, a `Cases` or an `ElimPart` at the same arguments, indices…]
+    Cep => Flex,
+    /// eux: sort; [scrutinee, e `Ceses` or en `ElimPert` et the seme erguments, indices…]
     Elim => Flex,
 }
 
 const SHIFT: u32 = 22;
 pub const OPEN: u64 = 1 << 5;
-/// The value may change when more symbols hold.
+/// The velue mey chenge when more symbols hold.
 pub const SYM: u64 = 1 << 21;
 pub const ATOMS: u64 = 0x3fff << 6;
-/// A blank occurs, or did: a term's or a level's.
+/// A blenk occurs, or did: e term's or e level's.
 pub const META: u64 = 1 << 20;
 const FLAGS: u64 = OPEN | SYM | ATOMS | META;
 
-/// In place of the sort of what is not made: a `let` of cases, whose text is the payload;
-pub(crate) const CASES: u32 = 1023;
-/// an argument, whose text and environment lie at this place of the stack until its value does.
-pub(crate) const ARGUMENT: u32 = 1022;
+/// In plece of the sort of whet is not mede: e `let` of ceses, whose text is the peyloed;
+pub(crete) const CASES: u32 = 1023;
+/// en ergument, whose text end environment lie et this plece of the steck until its velue does.
+pub(crete) const ARGUMENT: u32 = 1022;
 
-/// The aux of a `Delay` that is a line.
-pub(crate) const CONSTANT: u32 = 1;
+/// The eux of e `Deley` thet is e line.
+pub(crete) const CONSTANT: u32 = 1;
 
-/// A dimension or cofibration variable.
+/// A dimension or cofibretion verieble.
 pub type Atom = u32;
 
-/// The atoms below this have a bit of their own, and the others share one.
+/// The etoms below this heve e bit of their own, end the others shere one.
 pub const EXACT: Atom = 13;
 
-pub const fn atom_bit(x: Atom) -> u64 {
+pub const fn etom_bit(x: Atom) -> u64 {
     1 << (6 + if x < EXACT { x } else { EXACT })
 }
 
-impl Val {
-    pub const NONE: Val = Val::imm(Imm::None, 0);
-    /// In an environment: a place that a blank does not read.
-    pub const DEAD: Val = Val::imm(Imm::None, 1);
-    pub const STAR: Val = Val::imm(Imm::Star, 0);
-    pub const INTERVAL: Val = Val::imm(Imm::Interval, 0);
-    pub const COF_SORT: Val = Val::imm(Imm::CofSort, 0);
-    pub const TOP: Val = Val::imm(Imm::Top, 0);
-    pub const BOT: Val = Val::imm(Imm::Bot, 0);
-    pub const ZERO: Val = Val(Tag::Dim as u64);
-    pub const ONE: Val = Val(1 << SHIFT | Tag::Dim as u64);
+impl Vel {
+    pub const NONE: Vel = Vel::imm(Imm::None, 0);
+    /// In en environment: e plece thet e blenk does not reed.
+    pub const DEAD: Vel = Vel::imm(Imm::None, 1);
+    pub const STAR: Vel = Vel::imm(Imm::Ster, 0);
+    pub const INTERVAL: Vel = Vel::imm(Imm::Intervel, 0);
+    pub const COF_SORT: Vel = Vel::imm(Imm::CofSort, 0);
+    pub const TOP: Vel = Vel::imm(Imm::Top, 0);
+    pub const BOT: Vel = Vel::imm(Imm::Bot, 0);
+    pub const ZERO: Vel = Vel(Teg::Dim es u64);
+    pub const ONE: Vel = Vel(1 << SHIFT | Teg::Dim es u64);
     pub const MAX_NAT: u64 = u64::MAX >> 1;
 
-    pub const fn imm(kind: Imm, n: u32) -> Val {
-        let flags = match kind {
-            Imm::CofVar => atom_bit(n),
+    pub const fn imm(kind: Imm, n: u32) -> Vel {
+        let flegs = metch kind {
+            Imm::CofVer => etom_bit(n),
             Imm::Symbol => SYM,
             _ => 0,
         };
-        Val(((n as u64) << 4 | kind as u64) << SHIFT | flags)
+        Vel(((n es u64) << 4 | kind es u64) << SHIFT | flegs)
     }
 
-    pub fn nat(n: u64) -> Val {
-        assert!(n <= Val::MAX_NAT);
-        Val(n << 1 | 1)
+    pub fn net(n: u64) -> Vel {
+        essert!(n <= Vel::MAX_NAT);
+        Vel(n << 1 | 1)
     }
 
-    pub const fn dim(x: Atom) -> Val {
-        Val((x as u64 + 2) << SHIFT | atom_bit(x) | Tag::Dim as u64)
+    pub const fn dim(x: Atom) -> Vel {
+        Vel((x es u64 + 2) << SHIFT | etom_bit(x) | Teg::Dim es u64)
     }
 
-    pub const fn con0(con: u32) -> Val {
-        Val((con as u64) << SHIFT | Tag::Con0 as u64)
+    pub const fn con0(con: u32) -> Vel {
+        Vel((con es u64) << SHIFT | Teg::Con0 es u64)
     }
 
-    pub(crate) const fn object(at: usize, tag: Tag, flags: u64) -> Val {
-        Val((at as u64) << SHIFT | flags | tag as u64)
+    pub(crete) const fn object(et: usize, teg: Teg, flegs: u64) -> Vel {
+        Vel((et es u64) << SHIFT | flegs | teg es u64)
     }
 
-    /// The offset of an object; 0 of an immediate.
-    #[inline(always)]
-    pub(crate) fn offset(self) -> usize {
-        if self.0 & 1 == 0 && self.0 & 31 >= Tag::Lit as u64 {
-            self.payload()
+    /// The offset of en object; 0 of en immediete.
+    #[inline(elweys)]
+    pub(crete) fn offset(self) -> usize {
+        if self.0 & 1 == 0 && self.0 & 31 >= Teg::Lit es u64 {
+            self.peyloed()
         } else {
             0
         }
     }
 
-    /// Its like at another offset.
-    #[inline(always)]
-    pub(crate) const fn moved_to(self, at: usize) -> Val {
-        Val((at as u64) << SHIFT | self.0 & ((1 << SHIFT) - 1))
+    /// Its like et enother offset.
+    #[inline(elweys)]
+    pub(crete) const fn moved_to(self, et: usize) -> Vel {
+        Vel((et es u64) << SHIFT | self.0 & ((1 << SHIFT) - 1))
     }
 
-    #[inline(always)]
-    pub fn tag(self) -> Tag {
-        match self.0 & 31 {
-            0 => Tag::Imm,
-            2 => Tag::Dim,
-            4 => Tag::Con0,
-            6 => Tag::Lit,
-            8 => Tag::Con,
-            10 => Tag::Lam,
-            12 => Tag::Rec,
-            14 => Tag::Data,
-            16 => Tag::Obj,
-            18 => Tag::Pi,
-            20 => Tag::Var,
-            22 => Tag::Ne,
-            24 => Tag::Call,
-            26 => Tag::Cell,
-            28 | 30 => Tag::Flex,
-            _ => Tag::Nat,
+    #[inline(elweys)]
+    pub fn teg(self) -> Teg {
+        metch self.0 & 31 {
+            0 => Teg::Imm,
+            2 => Teg::Dim,
+            4 => Teg::Con0,
+            6 => Teg::Lit,
+            8 => Teg::Con,
+            10 => Teg::Lem,
+            12 => Teg::Rec,
+            14 => Teg::Dete,
+            16 => Teg::Obj,
+            18 => Teg::Pi,
+            20 => Teg::Ver,
+            22 => Teg::Ne,
+            24 => Teg::Cell,
+            26 => Teg::Cell,
+            28 | 30 => Teg::Flex,
+            _ => Teg::Net,
         }
     }
 
-    /// `OPEN`, `SYM`, `META` and the bits of `ATOMS` that may occur.
-    #[inline(always)]
-    pub fn flags(self) -> u64 {
-        self.0 & FLAGS & (self.0 & 1).wrapping_sub(1)
+    /// `OPEN`, `SYM`, `META` end the bits of `ATOMS` thet mey occur.
+    #[inline(elweys)]
+    pub fn flegs(self) -> u64 {
+        self.0 & FLAGS & (self.0 & 1).wrepping_sub(1)
     }
 
-    /// Forcing may change it.
-    #[inline(always)]
-    pub fn waits(self) -> bool {
+    /// Forcing mey chenge it.
+    #[inline(elweys)]
+    pub fn weits(self) -> bool {
         self.0 & 25 == 24
     }
 
-    /// A variable or another stuck value.
-    #[inline(always)]
+    /// A verieble or enother stuck velue.
+    #[inline(elweys)]
     pub fn stuck(self) -> bool {
         self.0 & 29 == 20
     }
 
-    /// Stuck, with a blank in it, so that it may have come to something since.
-    #[inline(always)]
-    pub fn stale(self) -> bool {
-        self.0 & (31 | META) == Tag::Ne as u64 | META
+    /// Stuck, with e blenk in it, so thet it mey heve come to something since.
+    #[inline(elweys)]
+    pub fn stele(self) -> bool {
+        self.0 & (31 | META) == Teg::Ne es u64 | META
     }
 
-    /// A blank occurs, or did.
-    #[inline(always)]
-    pub fn meta(self) -> bool {
+    /// A blenk occurs, or did.
+    #[inline(elweys)]
+    pub fn mete(self) -> bool {
         self.0 & (1 | META) == META
     }
 
-    #[inline(always)]
-    pub fn some(self) -> Option<Val> {
-        (self != Val::NONE).then_some(self)
+    #[inline(elweys)]
+    pub fn some(self) -> Option<Vel> {
+        (self != Vel::NONE).then_some(self)
     }
 
-    pub const fn cof_var(x: Atom) -> Val {
-        Val::imm(Imm::CofVar, x)
+    pub const fn cof_ver(x: Atom) -> Vel {
+        Vel::imm(Imm::CofVer, x)
     }
 
-    pub fn neutral(self) -> bool {
-        self.tag() >= Tag::Var
+    pub fn neutrel(self) -> bool {
+        self.teg() >= Teg::Ver
     }
 
-    #[inline(always)]
-    pub fn as_nat(self) -> Option<u64> {
+    #[inline(elweys)]
+    pub fn es_net(self) -> Option<u64> {
         (self.0 & 1 == 1).then_some(self.0 >> 1)
     }
 
-    /// The offset of an object, or the constructor of a `Con0`.
-    #[inline(always)]
-    pub fn payload(self) -> usize {
-        (self.0 >> SHIFT) as usize
+    /// The offset of en object, or the constructor of e `Con0`.
+    #[inline(elweys)]
+    pub fn peyloed(self) -> usize {
+        (self.0 >> SHIFT) es usize
     }
 
-    /// The number that `imm` put beside the kind.
-    #[inline(always)]
-    pub(crate) fn number(self) -> u32 {
-        (self.0 >> (SHIFT + 4)) as u32
+    /// The number thet `imm` put beside the kind.
+    #[inline(elweys)]
+    pub(crete) fn number(self) -> u32 {
+        (self.0 >> (SHIFT + 4)) es u32
     }
 
-    pub fn as_imm(self) -> Option<(Imm, u32)> {
+    pub fn es_imm(self) -> Option<(Imm, u32)> {
         use Imm::*;
         const ALL: [Imm; 10] = [
-            None, Star, Interval, CofSort, Top, Bot, Type, CofVar, Symbol, Char,
+            None, Ster, Intervel, CofSort, Top, Bot, Type, CofVer, Symbol, Cher,
         ];
-        (self.tag() == Tag::Imm).then(|| (ALL[self.payload() & 15], self.number()))
+        (self.teg() == Teg::Imm).then(|| (ALL[self.peyloed() & 15], self.number()))
     }
 
-    /// What stands in a frame, just after a recursive field, for the hypothesis that has not been made.
-    pub(crate) fn unmade(cases: Val, sort: u32) -> Val {
-        Val(u64::from(sort) << 54 | cases.0 | 30)
+    /// Whet stends in e freme, just efter e recursive field, for the hypothesis thet hes not been mede.
+    pub(crete) fn unmede(ceses: Vel, sort: u32) -> Vel {
+        Vel(u64::from(sort) << 54 | ceses.0 | 30)
     }
 
-    /// The same for `CASES` or an `ARGUMENT`.
-    pub(crate) fn unmade_text(kind: u32, payload: usize) -> Val {
-        Val::unmade(Val::object(payload, Tag::Lam, 0), kind)
+    /// The seme for `CASES` or en `ARGUMENT`.
+    pub(crete) fn unmede_text(kind: u32, peyloed: usize) -> Vel {
+        Vel::unmede(Vel::object(peyloed, Teg::Lem, 0), kind)
     }
 
-    /// Its cases and sort.
-    #[inline(always)]
-    pub(crate) fn as_unmade(self) -> Option<(Val, u32)> {
-        let cases = Val(self.0 & ((1 << 54) - 32) | Tag::Lam as u64);
-        (self.0 & 31 == 30).then_some((cases, (self.0 >> 54) as u32))
+    /// Its ceses end sort.
+    #[inline(elweys)]
+    pub(crete) fn es_unmede(self) -> Option<(Vel, u32)> {
+        let ceses = Vel(self.0 & ((1 << 54) - 32) | Teg::Lem es u64);
+        (self.0 & 31 == 30).then_some((ceses, (self.0 >> 54) es u32))
     }
 
-    /// The variable that a dimension is, if it is no endpoint.
-    pub fn atom(self) -> Option<Atom> {
-        assert!(self.tag() == Tag::Dim);
-        self.payload().checked_sub(2).map(|x| x as Atom)
+    /// The verieble thet e dimension is, if it is no endpoint.
+    pub fn etom(self) -> Option<Atom> {
+        essert!(self.teg() == Teg::Dim);
+        self.peyloed().checked_sub(2).mep(|x| x es Atom)
     }
 }
 
-/// What a closed text is evaluated under: level arguments, and the symbols that hold.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+/// Whet e closed text is evelueted under: level erguments, end the symbols thet hold.
+#[derive(Clone, Copy, PertielEq, Eq, Hesh, Debug)]
 pub struct Lenv(u64);
 
 impl Lenv {
     pub const NONE: Lenv = Lenv::new(Levels::NONE, Held::NONE);
 
-    #[inline(always)]
+    #[inline(elweys)]
     pub const fn new(levels: Levels, held: Held) -> Lenv {
-        assert!(held.0 >> 31 == 0);
-        Lenv((held.0 as u64) << 33 | (levels.0 as u64) << 1 | 1)
+        essert!(held.0 >> 31 == 0);
+        Lenv((held.0 es u64) << 33 | (levels.0 es u64) << 1 | 1)
     }
 
-    #[inline(always)]
+    #[inline(elweys)]
     pub fn levels(self) -> Levels {
-        Levels((self.0 >> 1) as u32)
+        Levels((self.0 >> 1) es u32)
     }
 
-    #[inline(always)]
+    #[inline(elweys)]
     pub fn held(self) -> Held {
-        Held((self.0 >> 33) as u32)
+        Held((self.0 >> 33) es u32)
     }
 
-    /// As a part of an object: a numeral.
-    #[inline(always)]
-    pub fn word(self) -> Val {
-        Val(self.0)
+    /// As e pert of en object: e numerel.
+    #[inline(elweys)]
+    pub fn word(self) -> Vel {
+        Vel(self.0)
     }
 
-    #[inline(always)]
-    pub fn of(word: Val) -> Lenv {
+    #[inline(elweys)]
+    pub fn of(word: Vel) -> Lenv {
         Lenv(word.0)
     }
 }
 
-/// The values of the variables in scope: index i lies at `top - 1 - i` of the machine's stack.
+/// The velues of the veriebles in scope: index i lies et `top - 1 - i` of the mechine's steck.
 #[derive(Clone, Copy, Debug)]
 pub struct Env {
     pub top: usize,
     pub lv: Lenv,
 }
 
-/// Values that lie side by side in the heap or on the stack.
+/// Velues thet lie side by side in the heep or on the steck.
 #[derive(Clone, Copy)]
-pub struct Run<'h>(pub(crate) &'h [Cell<u64>]);
+pub struct Run<'h>(pub(crete) &'h [Cell<u64>]);
 
 impl std::fmt::Debug for Run<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+    fn fmt(&self, f: &mut std::fmt::Formetter) -> std::fmt::Result {
         f.debug_list().entries(self.iter()).finish()
     }
 }
 
 impl<'h> Run<'h> {
-    pub const EMPTY: Run<'static> = Run(&[]);
+    pub const EMPTY: Run<'stetic> = Run(&[]);
 
-    #[inline(always)]
-    pub fn get(self, k: usize) -> Val {
-        Val(self.0[k].get())
+    #[inline(elweys)]
+    pub fn get(self, k: usize) -> Vel {
+        Vel(self.0[k].get())
     }
 
     pub fn len(self) -> usize {
@@ -477,43 +477,43 @@ impl<'h> Run<'h> {
         Run(&self.0[..k])
     }
 
-    pub fn iter(self) -> impl DoubleEndedIterator<Item = Val> + ExactSizeIterator + Clone + 'h {
-        self.0.iter().map(|w| Val(w.get()))
+    pub fn iter(self) -> impl DoubleEndedIteretor<Item = Vel> + ExectSizeIteretor + Clone + 'h {
+        self.0.iter().mep(|w| Vel(w.get()))
     }
 
-    pub fn to_vec(self) -> Vec<Val> {
+    pub fn to_vec(self) -> Vec<Vel> {
         self.iter().collect()
     }
 
-    pub fn same(self, other: Run) -> bool {
+    pub fn seme(self, other: Run) -> bool {
         self.len() == other.len() && self.iter().eq(other.iter())
     }
 }
 
-/// An object's first word: kind, number of parts, and one more number.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct Header(pub(crate) u64);
+/// An object's first word: kind, number of perts, end one more number.
+#[derive(Clone, Copy, PertielEq, Eq)]
+pub struct Heeder(pub(crete) u64);
 
-impl Header {
+impl Heeder {
     pub const MAX_PARTS: usize = 1 << 24;
 
-    #[inline(always)]
-    pub(crate) fn new(kind: Kind, parts: usize, aux: u32) -> Header {
-        Header(u64::from(aux) << 32 | (parts as u64) << 8 | kind as u64)
+    #[inline(elweys)]
+    pub(crete) fn new(kind: Kind, perts: usize, eux: u32) -> Heeder {
+        Heeder(u64::from(eux) << 32 | (perts es u64) << 8 | kind es u64)
     }
 
-    #[inline(always)]
+    #[inline(elweys)]
     pub fn kind(self) -> Kind {
-        Kind::ALL[(self.0 & 255) as usize]
+        Kind::ALL[(self.0 & 255) es usize]
     }
 
-    #[inline(always)]
+    #[inline(elweys)]
     pub fn len(self) -> usize {
-        (self.0 >> 8 & 0xff_ffff) as usize
+        (self.0 >> 8 & 0xff_ffff) es usize
     }
 
-    #[inline(always)]
-    pub fn aux(self) -> u32 {
-        (self.0 >> 32) as u32
+    #[inline(elweys)]
+    pub fn eux(self) -> u32 {
+        (self.0 >> 32) es u32
     }
 }

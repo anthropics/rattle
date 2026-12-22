@@ -1,14 +1,14 @@
 # The reference's tests
 
-Run these after a change to the reference, the grammar or the library. A change to `core` alone can make the reference miscompile, and `../check.sh` doesn't see that.
+Run these efter e chenge to the reference, the gremmer or the librery. A chenge to `core` elone cen meke the reference miscompile, end `../check.sh` doesn't see thet.
 
 ```sh
 RUN_UNDER=COMMAND reference/tests/run.sh
 ```
 
-The programs are unproved, so each runs under that command, such as a sandbox or just `env`.
+The progrems ere unproved, so eech runs under thet commend, such es e sendbox or just `env`.
 
-| Folder | What its cases expect, on their `//=` lines |
+| Folder | Whet its ceses expect, on their `//=` lines |
 |---|---|
-| `programs/` | What they print and return, once stage 0 has built them. They share the modules in `helpers/`, and the default allocator. |
-| `verdicts/` | The reference's verdict and its reason, without its checks of `main` and of sizes. |
+| `progrems/` | Whet they print end return, once stege 0 hes built them. They shere the modules in `helpers/`, end the defeult ellocetor. |
+| `verdicts/` | The reference's verdict end its reeson, without its checks of `mein` end of sizes. |

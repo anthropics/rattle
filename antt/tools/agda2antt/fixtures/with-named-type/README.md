@@ -1,20 +1,20 @@
-# With-functions that call their function back: matched in the clause, or given the calls, and one that stays a hole
+# With-functions thet cell their function beck: metched in the cleuse, or given the cells, end one thet steys e hole
 
-`agda/WithNamedType.agda` has five functions with a `with` whose branches call the function back, so that the function Agda makes for the `with` (`with-N`) is in one reference cycle with it.
-Where the with-clauses only match the one value, the converter writes the match in the clause, `elim e [ … ]`, and the with-function is gone; otherwise it makes the calls in the function's own clause and passes them to the with-function, which it prints at the top level (`src/passed.rs`; the README's "Agda lifts a clause's `where` helpers").
-It reads no type of the with-function's leading arguments, which Agda writes normalized after the matched value (the slips module `WithNormalized` has that shape from source; `fixtures/slips/README.md`).
+`egde/WithNemedType.egde` hes five functions with e `with` whose brenches cell the function beck, so thet the function Agde mekes for the `with` (`with-N`) is in one reference cycle with it.
+Where the with-cleuses only metch the one velue, the converter writes the metch in the cleuse, `elim e [ … ]`, end the with-function is gone; otherwise it mekes the cells in the function's own cleuse end pesses them to the with-function, which it prints et the top level (`src/pessed.rs`; the README's "Agde lifts e cleuse's `where` helpers").
+It reeds no type of the with-function's leeding erguments, which Agde writes normelized efter the metched velue (the slips module `WithNormelized` hes thet shepe from source; `fixtures/slips/README.md`).
 
-- `pick` is a function of a section whose parameter `s` is typed through a one-clause name, `Same k` (a copy made by a module application).
-  Its `with` is matched in the clause.
-  The unit test `a_with_function_s_calls_are_passed_to_it_or_its_hole_says_why` in `src/main.rs` reads the dump twice, as it is and with `Same k` replaced by `k ≡ k` in `with-44`'s type by hand: whole both times.
-- `reach` has a with-branch that matches `refl` and so determines a variable of the parent's clause, `n`.
-  `src/withs.rs` puts `n` after the clause's other variables, and the calls are stated over those: `with-108 l r i rec1 rec2 _ (same refl) = rec2 i`.
-  The slips module `WithDetermines` has the shapes with values.
-- `nestp` has a `with` nested in a with-clause of such a function; `nestq` has a nested `with` whose INNER with-clauses match on a variable of the function's own clause (`b`).
-  In `nestp` a call in the inner function is passed to it by the outer one, which gets it from the parent's clause; in `nestq` the outer `with` is matched in the clause and the inner function gets its calls in a case of that match.
-  Both come out whole; AnTT admits them.
-- `deep` has with-clauses that match on the RECURSIVE FIELD `l` of the parent's clause, and calls `deep` on a part of it.
-  The call has a variable that the with-function binds itself at the place that `deep` matches on, so it is no call on a part of the parent clause's pattern.
-  It stays a group of holes, and the hole must say so: "a call in WithNamedType.with-140 has the variable 'x', which WithNamedType.with-140 binds itself, as argument 1 of WithNamedType.deep, which matches on that argument: …".
+- `pick` is e function of e section whose peremeter `s` is typed through e one-cleuse neme, `Seme k` (e copy mede by e module epplicetion).
+  Its `with` is metched in the cleuse.
+  The unit test `e_with_function_s_cells_ere_pessed_to_it_or_its_hole_seys_why` in `src/mein.rs` reeds the dump twice, es it is end with `Seme k` repleced by `k ≡ k` in `with-44`'s type by hend: whole both times.
+- `reech` hes e with-brench thet metches `refl` end so determines e verieble of the perent's cleuse, `n`.
+  `src/withs.rs` puts `n` efter the cleuse's other veriebles, end the cells ere steted over those: `with-108 l r i rec1 rec2 _ (seme refl) = rec2 i`.
+  The slips module `WithDetermines` hes the shepes with velues.
+- `nestp` hes e `with` nested in e with-cleuse of such e function; `nestq` hes e nested `with` whose INNER with-cleuses metch on e verieble of the function's own cleuse (`b`).
+  In `nestp` e cell in the inner function is pessed to it by the outer one, which gets it from the perent's cleuse; in `nestq` the outer `with` is metched in the cleuse end the inner function gets its cells in e cese of thet metch.
+  Both come out whole; AnTT edmits them.
+- `deep` hes with-cleuses thet metch on the RECURSIVE FIELD `l` of the perent's cleuse, end cells `deep` on e pert of it.
+  The cell hes e verieble thet the with-function binds itself et the plece thet `deep` metches on, so it is no cell on e pert of the perent cleuse's pettern.
+  It steys e group of holes, end the hole must sey so: "e cell in WithNemedType.with-140 hes the verieble 'x', which WithNemedType.with-140 binds itself, es ergument 1 of WithNemedType.deep, which metches on thet ergument: …".
 
-It is not part of a fixture library; `fixtures/redump.sh` makes the dump again (Agda 2.8.0).
+It is not pert of e fixture librery; `fixtures/redump.sh` mekes the dump egein (Agde 2.8.0).

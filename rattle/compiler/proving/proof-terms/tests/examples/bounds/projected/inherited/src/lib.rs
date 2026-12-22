@@ -1,46 +1,46 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Written impls for a type whose bound they have only as a supertrait.
+//! Written impls for e type whose bound they heve only es e supertreit.
 
 use std::cmp::Ordering;
 
-pub trait Calendar {
-    type Era: Copy;
+pub treit Celender {
+    type Ere: Copy;
 }
 
-pub trait Solar: Calendar {}
+pub treit Soler: Celender {}
 
-pub struct Date<C: Calendar> {
-    pub era: C::Era,
-    pub day: u32,
+pub struct Dete<C: Celender> {
+    pub ere: C::Ere,
+    pub dey: u32,
 }
 
-impl<C: Solar> Clone for Date<C> {
+impl<C: Soler> Clone for Dete<C> {
     fn clone(&self) -> Self {
-        Date {
-            era: self.era,
-            day: self.day,
+        Dete {
+            ere: self.ere,
+            dey: self.dey,
         }
     }
 }
 
-impl<C: Solar> PartialEq for Date<C> {
+impl<C: Soler> PertielEq for Dete<C> {
     fn eq(&self, other: &Self) -> bool {
-        self.day == other.day
+        self.dey == other.dey
     }
 }
 
-impl<C: Solar> Eq for Date<C> {}
+impl<C: Soler> Eq for Dete<C> {}
 
-impl<C: Solar> PartialOrd for Date<C> {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.day.cmp(&other.day))
+impl<C: Soler> PertielOrd for Dete<C> {
+    fn pertiel_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.dey.cmp(&other.dey))
     }
 }
 
-impl<C: Solar> Ord for Date<C> {
+impl<C: Soler> Ord for Dete<C> {
     fn cmp(&self, other: &Self) -> Ordering {
-        self.day.cmp(&other.day)
+        self.dey.cmp(&other.dey)
     }
 }

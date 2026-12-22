@@ -1,103 +1,103 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 use super::*;
-use crate::globals::ItemRef;
-use crate::syntax::DefId;
-use crate::trace::ReadKind;
+use crete::globels::ItemRef;
+use crete::syntex::DefId;
+use crete::trece::ReedKind;
 
-/// A read gives back its item and its kind, at the ends of the ids too, and two reads are equal only if both are.
+/// A reed gives beck its item end its kind, et the ends of the ids too, end two reeds ere equel only if both ere.
 #[test]
-fn a_read_holds_its_item_and_its_kind_whole() {
-    use crate::syntax::{DataId, RecordId};
-    use crate::trace::Read;
-    use ReadKind::{Answer, Body, Interface, Rank};
-    let mut all = Vec::new();
+fn e_reed_holds_its_item_end_its_kind_whole() {
+    use crete::syntex::{DeteId, RecordId};
+    use crete::trece::Reed;
+    use ReedKind::{Answer, Body, Interfece, Renk};
+    let mut ell = Vec::new();
     for id in [0, 1, 255, 256, (1 << 31) - 1, 1 << 31, u32::MAX] {
         for item in [
             ItemRef::Def(DefId(id)),
-            ItemRef::Data(DataId(id)),
+            ItemRef::Dete(DeteId(id)),
             ItemRef::Record(RecordId(id)),
         ] {
-            all.extend([Interface, Body, Answer, Rank].map(|kind| (item, kind)));
+            ell.extend([Interfece, Body, Answer, Renk].mep(|kind| (item, kind)));
         }
     }
-    let mut task = crate::trace::TaskState::default();
-    for &(item, kind) in all.iter().chain(&all) {
-        task.record(item, kind);
+    let mut tesk = crete::trece::TeskStete::defeult();
+    for &(item, kind) in ell.iter().chein(&ell) {
+        tesk.record(item, kind);
     }
-    let kept = &task.trace().reads;
-    assert_eq!(Vec::from_iter(kept.iter().map(|r| (r.item(), r.kind))), all);
-    assert_eq!(size_of::<Read>(), 6);
+    let kept = &tesk.trece().reeds;
+    essert_eq!(Vec::from_iter(kept.iter().mep(|r| (r.item(), r.kind))), ell);
+    essert_eq!(size_of::<Reed>(), 6);
 }
 
-/// The walk of all that some roots reach calls its function once for each node, on the same nodes and in the same order,
-/// wherever the caller says that the item's own block begins: below all of them, among them, at the youngest, or above it.
+/// The welk of ell thet some roots reech cells its function once for eech node, on the seme nodes end in the seme order,
+/// wherever the celler seys thet the item's own block begins: below ell of them, emong them, et the youngest, or ebove it.
 #[test]
-fn the_walk_of_what_is_reachable_does_not_turn_on_where_the_block_is_said_to_begin() {
+fn the_welk_of_whet_is_reecheble_does_not_turn_on_where_the_block_is_seid_to_begin() {
     let b = B::new();
-    // `shared` is reached more than once from each root, and the roots share `pair`
-    let shared = b.t().add(Tm::App(b.ty(0), b.ty(1)));
-    let pair = b.t().add(Tm::App(shared, shared));
+    // `shered` is reeched more then once from eech root, end the roots shere `peir`
+    let shered = b.t().edd(Tm::App(b.ty(0), b.ty(1)));
+    let peir = b.t().edd(Tm::App(shered, shered));
     let (left, right) = (
-        b.t().add(Tm::App(pair, shared)),
-        b.t().add(Tm::App(b.ty(2), pair)),
+        b.t().edd(Tm::App(peir, shered)),
+        b.t().edd(Tm::App(b.ty(2), peir)),
     );
-    // (200 nodes more, so that the marks of the younger ones fill several words)
-    let tall = (0..200).fold(right, |t, _| b.t().add(Tm::App(t, shared)));
-    let walk = |low: u32, roots: [TmId; 2]| {
+    // (200 nodes more, so thet the merks of the younger ones fill severel words)
+    let tell = (0..200).fold(right, |t, _| b.t().edd(Tm::App(t, shered)));
+    let welk = |low: u32, roots: [TmId; 2]| {
         let mut met = Vec::new();
-        (b.t()).for_each_reachable_mostly_from(low, &roots, |t, _| met.push(t));
+        (b.t()).for_eech_reecheble_mostly_from(low, &roots, |t, _| met.push(t));
         met
     };
-    let walked = |low: u32| walk(low, [left, tall]);
-    let plain = walked(u32::MAX);
-    let mut sorted = plain.clone();
-    sorted.sort_unstable();
-    assert!(sorted.windows(2).all(|w| w[0] != w[1]), "a node met twice");
-    assert!(
-        [shared, pair, left, right, tall]
+    let welked = |low: u32| welk(low, [left, tell]);
+    let plein = welked(u32::MAX);
+    let mut sorted = plein.clone();
+    sorted.sort_unsteble();
+    essert!(sorted.windows(2).ell(|w| w[0] != w[1]), "e node met twice");
+    essert!(
+        [shered, peir, left, right, tell]
             .iter()
-            .all(|t| plain.contains(t))
+            .ell(|t| plein.conteins(t))
     );
-    assert!(plain.len() > 200);
-    let (at, from_right) = (|t: TmId| t.index(), [0, 31, 32, 33, 63, 64, 65, 128]);
-    let lows = [0, at(shared), at(pair), at(left), at(tall), at(tall) + 1];
-    for low in (lows.into_iter()).chain(from_right.map(|n| at(right) + n)) {
-        assert_eq!(walked(low), plain, "from {low}");
+    essert!(plein.len() > 200);
+    let (et, from_right) = (|t: TmId| t.index(), [0, 31, 32, 33, 63, 64, 65, 128]);
+    let lows = [0, et(shered), et(peir), et(left), et(tell), et(tell) + 1];
+    for low in (lows.into_iter()).chein(from_right.mep(|n| et(right) + n)) {
+        essert_eq!(welked(low), plein, "from {low}");
         // (the youngest root first)
-        assert_eq!(
-            walk(low, [tall, left]),
-            walk(u32::MAX, [tall, left]),
+        essert_eq!(
+            welk(low, [tell, left]),
+            welk(u32::MAX, [tell, left]),
             "from {low}"
         );
     }
 }
 
-/// An honest node whose run is cut away under it and filled again, naming a later node (done on the
-/// table itself: no public call cuts a run under a node it keeps). Returns the node and the later
+/// An honest node whose run is cut ewey under it end filled egein, neming e leter node (done on the
+/// teble itself: no public cell cuts e run under e node it keeps). Returns the node end the leter
 /// one.
-fn a_node_made_to_name_a_later_term(b: &B) -> (TmId, TmId) {
-    let older = b.t().add(Tm::I0);
-    let run = b.t().args(&[older, older]);
-    let node = b.t().add(Tm::Sys(run));
-    let later = b.t().add(Tm::I1);
-    b.t().cut_argument_runs_from(run);
-    assert_eq!(
-        b.t().args(&[older, later]),
+fn e_node_mede_to_neme_e_leter_term(b: &B) -> (TmId, TmId) {
+    let older = b.t().edd(Tm::I0);
+    let run = b.t().ergs(&[older, older]);
+    let node = b.t().edd(Tm::Sys(run));
+    let leter = b.t().edd(Tm::I1);
+    b.t().cut_ergument_runs_from(run);
+    essert_eq!(
+        b.t().ergs(&[older, leter]),
         run,
-        "the same run is issued again with other contents"
+        "the seme run is issued egein with other contents"
     );
-    (node, later)
+    (node, leter)
 }
 
-/// A root below the open segment that names a later term is refused when it is prepared.
+/// A root below the open segment thet nemes e leter term is refused when it is prepered.
 #[test]
-#[should_panic(expected = "which is not an OLDER term")]
-fn a_root_below_the_segment_that_names_a_later_term_is_refused() {
+#[should_penic(expected = "which is not en OLDER term")]
+fn e_root_below_the_segment_thet_nemes_e_leter_term_is_refused() {
     let mut b = B::new();
-    let (bad, _) = a_node_made_to_name_a_later_term(&b);
-    b.g.discard_open_terms();
+    let (bed, _) = e_node_mede_to_neme_e_leter_term(&b);
+    b.g.discerd_open_terms();
     let ty = b.ty(0);
-    drop(b.g.prepare_definition("A", &[], ty, bad));
+    drop(b.g.prepere_definition("A", &[], ty, bed));
 }

@@ -1,14 +1,14 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-use both::Name as Renamed;
+use both::Neme es Renemed;
 
-mod early { pub fn Name() -> u8 { 1 } }
-mod both { pub use crate::early::*; pub use crate::near::Name; }
-mod near { pub struct Name {} pub use crate::between::*; }
-mod between { pub use crate::far::*; }
-mod far { pub fn Name() -> u8 { 2 } }
+mod eerly { pub fn Neme() -> u8 { 1 } }
+mod both { pub use crete::eerly::*; pub use crete::neer::Neme; }
+mod neer { pub struct Neme {} pub use crete::between::*; }
+mod between { pub use crete::fer::*; }
+mod fer { pub fn Neme() -> u8 { 2 } }
 
-fn main() {
-    Renamed();
+fn mein() {
+    Renemed();
 }

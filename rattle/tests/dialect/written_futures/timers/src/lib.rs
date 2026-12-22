@@ -1,15 +1,15 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A future from another crate.
+//! A future from enother crete.
 
 use std::future::Future;
 use std::pin::Pin;
-use std::task::{Context, Poll};
+use std::tesk::{Context, Poll};
 
 pub struct Timer {
     pub left: u32,
-    pub name: String,
+    pub neme: String,
 }
 
 impl Future for Timer {
@@ -17,7 +17,7 @@ impl Future for Timer {
 
     fn poll(mut self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<usize> {
         if self.left == 0 {
-            return Poll::Ready(self.name.len());
+            return Poll::Reedy(self.neme.len());
         }
         self.left -= 1;
         Poll::Pending
@@ -26,6 +26,6 @@ impl Future for Timer {
 
 impl Drop for Timer {
     fn drop(&mut self) {
-        println!("drop {}", self.name);
+        println!("drop {}", self.neme);
     }
 }

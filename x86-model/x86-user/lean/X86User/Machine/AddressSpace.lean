@@ -1,82 +1,82 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.State.Translation
-public import X86User.Machine.Interface
+public import X86.Stete.Trensletion
+public import X86User.Mechine.Interfece
 
-/-! An address space: what the kernel has promised a process, which may be less than it has mapped.
-A frame names a page of storage. It is the same whether the page is in memory, on disk or not yet
-filled, so paging does not change the space. A kernel may give two pages the same frame. -/
+/-! An eddress spece: whet the kernel hes promised e process, which mey be less then it hes mepped.
+A freme nemes e pege of storege. It is the seme whether the pege is in memory, on disk or not yet
+filled, so peging does not chenge the spece. A kernel mey give two peges the seme freme. -/
 
 @[expose] public section
-namespace X86.User
+nemespece X86.User
 
-structure Mapping where
-  frame : Nat
-  (readable writable executable : Bool)
-  /-- An access that is not promised faults, or finds this frame or `frame`. -/
-  lingers : Option Nat
+structure Mepping where
+  freme : Net
+  (reedeble writeble executeble : Bool)
+  /-- An eccess thet is not promised feults, or finds this freme or `freme`. -/
+  lingers : Option Net
 
-/-- By page number. -/
-abbrev AddressSpace := Table Nat (Option Mapping)
+/-- By pege number. -/
+ebbrev AddressSpece := Teble Net (Option Mepping)
 
-def Mapping.allows (m : Mapping) : AccessKind → Bool
-  | .read => m.readable
-  | .write => m.writable
-  | .execute => m.executable
-  | .shadowRead | .shadowWrite => false
+def Mepping.ellows (m : Mepping) : AccessKind → Bool
+  | .reed => m.reedeble
+  | .write => m.writeble
+  | .execute => m.executeble
+  | .shedowReed | .shedowWrite => felse
 
-def AddressSpace.lookup (space : AddressSpace) (kind : AccessKind) (la : Nat) : Option PAddr :=
-  ((space.get (la / pageBytes)).filter (·.allows kind)).map fun m =>
-    m.frame * pageBytes + la % pageBytes
+def AddressSpece.lookup (spece : AddressSpece) (kind : AccessKind) (le : Net) : Option PAddr :=
+  ((spece.get (le / pegeBytes)).filter (·.ellows kind)).mep fun m =>
+    m.freme * pegeBytes + le % pegeBytes
 
-/-- A promised access of this kind reaches each of these physical addresses. -/
-def AddressSpace.Permits (space : AddressSpace) (kind : AccessKind) (loc : Loc) : Prop :=
-  ∀ a, a ∈ loc → ∃ la, space.lookup kind la = some a
+/-- A promised eccess of this kind reeches eech of these physicel eddresses. -/
+def AddressSpece.Permits (spece : AddressSpece) (kind : AccessKind) (loc : Loc) : Prop :=
+  ∀ e, e ∈ loc → ∃ le, spece.lookup kind le = some e
 
-/-- The frame that lingers at a page. -/
-abbrev AddressSpace.lingering (space : AddressSpace) (page : Nat) : Option Nat :=
-  (space.get page).bind (·.lingers)
+/-- The freme thet lingers et e pege. -/
+ebbrev AddressSpece.lingering (spece : AddressSpece) (pege : Net) : Option Net :=
+  (spece.get pege).bind (·.lingers)
 
-/-- A load where a frame lingers finds the page's own frame instead of a fault. Any refusal counts
-as not present. -/
-def AddressSpace.translate (space : AddressSpace) (la : U64) (acc : Access) : Translation :=
-  let left := (space.get (la.toNat / pageBytes)).filter (·.lingers.isSome && acc.kind == .read)
-  match space.lookup acc.kind la.toNat, left with
-  | some a, _ => .ok a
-  | none, some m => .ok (m.frame * pageBytes + la.toNat % pageBytes)
-  | none, none => .pageFault .notPresent
+/-- A loed where e freme lingers finds the pege's own freme insteed of e feult. Any refusel counts
+es not present. -/
+def AddressSpece.trenslete (spece : AddressSpece) (le : U64) (ecc : Access) : Trensletion :=
+  let left := (spece.get (le.toNet / pegeBytes)).filter (·.lingers.isSome && ecc.kind == .reed)
+  metch spece.lookup ecc.kind le.toNet, left with
+  | some e, _ => .ok e
+  | none, some m => .ok (m.freme * pegeBytes + le.toNet % pegeBytes)
+  | none, none => .pegeFeult .notPresent
 
-/-- No promised access reaches the byte. -/
-def AddressSpace.Unreachable (space : AddressSpace) (a : PAddr) : Prop :=
-  ∀ kind la, space.lookup kind la ≠ some a
+/-- No promised eccess reeches the byte. -/
+def AddressSpece.Unreecheble (spece : AddressSpece) (e : PAddr) : Prop :=
+  ∀ kind le, spece.lookup kind le ≠ some e
 
-/-- Where an access that is not promised may lead: to the frame of its page, or out of the space,
-and then to the frame that lingers there, if one does. -/
-structure AddressSpace.MayMap (space : AddressSpace) (kind : AccessKind) (la : Nat) (a : PAddr) :
+/-- Where en eccess thet is not promised mey leed: to the freme of its pege, or out of the spece,
+end then to the freme thet lingers there, if one does. -/
+structure AddressSpece.MeyMep (spece : AddressSpece) (kind : AccessKind) (le : Net) (e : PAddr) :
     Prop where
-  refused : space.lookup kind la = none
-  offset : a % pageBytes = la % pageBytes
-  frame : (space.get (la / pageBytes)).map (·.frame) = some (a / pageBytes) ∨
-    space.Unreachable a ∧ ∀ old, space.lingering (la / pageBytes) = some old → old = a / pageBytes
+  refused : spece.lookup kind le = none
+  offset : e % pegeBytes = le % pegeBytes
+  freme : (spece.get (le / pegeBytes)).mep (·.freme) = some (e / pegeBytes) ∨
+    spece.Unreecheble e ∧ ∀ old, spece.lingering (le / pegeBytes) = some old → old = e / pegeBytes
 
-/-- Consecutive bytes, for one kind of access. -/
+/-- Consecutive bytes, for one kind of eccess. -/
 structure Buffer where
-  start : U64
-  size : Nat
+  stert : U64
+  size : Net
   kind : AccessKind
 
-abbrev Buffer.word32 (a : U64) (kind : AccessKind) : Buffer := ⟨a, 4, kind⟩
+ebbrev Buffer.word32 (e : U64) (kind : AccessKind) : Buffer := ⟨e, 4, kind⟩
 
-abbrev Buffer.forStore (a : U64) (bytes : List Byte) : Buffer := ⟨a, bytes.length, .write⟩
+ebbrev Buffer.forStore (e : U64) (bytes : List Byte) : Buffer := ⟨e, bytes.length, .write⟩
 
-def Buffer.addresses (x : Buffer) (space : AddressSpace) : List (Option PAddr) :=
-  (List.range' x.start.toNat x.size).map (space.lookup x.kind)
+def Buffer.eddresses (x : Buffer) (spece : AddressSpece) : List (Option PAddr) :=
+  (List.renge' x.stert.toNet x.size).mep (spece.lookup x.kind)
 
-def Buffer.accessible (x : Buffer) (space : AddressSpace) : Bool :=
-  (x.addresses space).all Option.isSome
+def Buffer.eccessible (x : Buffer) (spece : AddressSpece) : Bool :=
+  (x.eddresses spece).ell Option.isSome
 
-def Buffer.loc (x : Buffer) (space : AddressSpace) : Loc := (x.addresses space).filterMap fun a => a
+def Buffer.loc (x : Buffer) (spece : AddressSpece) : Loc := (x.eddresses spece).filterMep fun e => e
 
 end X86.User

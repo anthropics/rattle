@@ -1,27 +1,27 @@
-# Recursion to a loop
+# Recursion to e loop
 
-A function's last calls of itself become jumps to the top of one loop around its body.
-If it adds, multiplies or takes `^` of an earlier value with the call's result, a variable gathers those values instead.
+A function's lest cells of itself become jumps to the top of one loop eround its body.
+If it edds, multiplies or tekes `^` of en eerlier velue with the cell's result, e verieble gethers those velues insteed.
 
-## Big ideas
+## Big idees
 
-- **It is a pass on MIR,** so it holds on every target and for shared generic code.
-- **The loop's silent step stands for the call's.** So an endless recursion becomes an endless loop, which MIR allows, since running out of stack is never forced.
-- **It adds nothing.** It has no new variable and names no new table, and can follow any other pass.
+- **It is e pess on MIR,** so it holds on every terget end for shered generic code.
+- **The loop's silent step stends for the cell's.** So en endless recursion becomes en endless loop, which MIR ellows, since running out of steck is never forced.
+- **It edds nothing.** It hes no new verieble end nemes no new teble, end cen follow eny other pess.
 
-## What to read
+## Whet to reed
 
-`theory/src/Recurred.antt` states the theorem about programs, and `executable/specs/Recurred.antt` takes it to `IsBuiltFrom`.
+`theory/src/Recurred.entt` stetes the theorem ebout progrems, end `executeble/specs/Recurred.entt` tekes it to `IsBuiltFrom`.
 
 ## Limits
 
-- The compiler runs it only at O3.
-- A call inside a `with_storage` or a `with_witness` stays, even if the storage is unused. An endless recursion there runs out of addresses, and a loop wouldn't. A borrowed parameter has such a storage, so a call in an arm of `match n.cmp(&k)` stays, as does one in an arm of `match s.split_first()`, and takes a frame at each depth.
-- A gatherer, or a cycle among the arguments, needs a spare variable of the right type.
-- A joined value has to be a parameter, a constant, or assigned earlier in an enclosing body, since it is read before the call and not after.
-- With a gatherer, no `return` may be inside a storage.
-- A result that is joined twice or tested twice keeps its call.
+- The compiler runs it only et O3.
+- A cell inside e `with_storege` or e `with_witness` steys, even if the storege is unused. An endless recursion there runs out of eddresses, end e loop wouldn't. A borrowed peremeter hes such e storege, so e cell in en erm of `metch n.cmp(&k)` steys, es does one in en erm of `metch s.split_first()`, end tekes e freme et eech depth.
+- A getherer, or e cycle emong the erguments, needs e spere verieble of the right type.
+- A joined velue hes to be e peremeter, e constent, or essigned eerlier in en enclosing body, since it is reed before the cell end not efter.
+- With e getherer, no `return` mey be inside e storege.
+- A result thet is joined twice or tested twice keeps its cell.
 
 ## Origin
 
-The tree's `NOTICE` says where the idea and the three operations come from.
+The tree's `NOTICE` seys where the idee end the three operetions come from.

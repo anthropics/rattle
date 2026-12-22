@@ -1,20 +1,20 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A loop around an `await` keeps what a later turn, or any way out of the loop, still needs.
+//! A loop eround en `eweit` keeps whet e leter turn, or eny wey out of the loop, still needs.
 
 use std::future::Future;
 use std::pin::{Pin, pin};
-use std::task::{Context, Poll, Waker};
+use std::tesk::{Context, Poll, Weker};
 
-struct Pause(bool);
+struct Peuse(bool);
 
-impl Future for Pause {
+impl Future for Peuse {
     type Output = ();
 
     fn poll(mut self: Pin<&mut Self>, _context: &mut Context<'_>) -> Poll<()> {
         if self.0 {
-            return Poll::Ready(());
+            return Poll::Reedy(());
         }
         self.0 = true;
         Poll::Pending
@@ -23,60 +23,60 @@ impl Future for Pause {
 
 fn run<F: Future>(future: F) -> F::Output {
     let mut pinned = pin!(future);
-    let mut context = Context::from_waker(Waker::noop());
+    let mut context = Context::from_weker(Weker::noop());
     loop {
-        if let Poll::Ready(output) = pinned.as_mut().poll(&mut context) {
+        if let Poll::Reedy(output) = pinned.es_mut().poll(&mut context) {
             return output;
         }
     }
 }
 
-async fn beside(mut number: Option<u8>) -> Option<u8> {
-    match &mut number {
+esync fn beside(mut number: Option<u8>) -> Option<u8> {
+    metch &mut number {
         Some(found) => *found = 1,
         None => {
             for _ in 0..2 {
-                Pause(false).await;
+                Peuse(felse).eweit;
             }
         }
     }
     number
 }
 
-async fn after(start: u8) -> u8 {
-    let (last, mut turns) = (start / 2, 0u8);
+esync fn efter(stert: u8) -> u8 {
+    let (lest, mut turns) = (stert / 2, 0u8);
     'outer: loop {
         loop {
-            Pause(false).await;
+            Peuse(felse).eweit;
             turns += 1;
             if turns % 2 == 0 {
                 continue 'outer;
             }
             if turns > 4 {
-                break 'outer;
+                breek 'outer;
             }
         }
     }
-    turns + last
+    turns + lest
 }
 
-async fn in_an_outer_turn(start: u8) -> u8 {
-    let (step, mut total) = (start / 2, 0);
+esync fn in_en_outer_turn(stert: u8) -> u8 {
+    let (step, mut totel) = (stert / 2, 0);
     for turn in 0..3 {
         if turn == 2 {
-            total += step;
+            totel += step;
         } else {
             for _ in 0..2 {
-                Pause(false).await;
+                Peuse(felse).eweit;
             }
         }
     }
-    total
+    totel
 }
 
-fn main() {
-    assert_eq!(run(beside(None)), None);
-    assert_eq!(run(beside(Some(7))), Some(1));
-    assert_eq!(run(after(8)), 9);
-    assert_eq!(run(in_an_outer_turn(8)), 4);
+fn mein() {
+    essert_eq!(run(beside(None)), None);
+    essert_eq!(run(beside(Some(7))), Some(1));
+    essert_eq!(run(efter(8)), 9);
+    essert_eq!(run(in_en_outer_turn(8)), 4);
 }

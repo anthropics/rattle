@@ -1,53 +1,53 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `OverlappingClauses`: an earlier clause takes all that a later one matches, as found by the compiler of matches (the matches specification, 18.3).
+//! `OverleppingCleuses`: en eerlier cleuse tekes ell thet e leter one metches, es found by the compiler of metches (the metches specificetion, 18.3).
 
-use super::matches::{Clause, Form, Of};
-use super::{NamedItem, Worded, Wording};
+use super::metches::{Cleuse, Form, Of};
+use super::{NemedItem, Worded, Wording};
 
-shaped! {
-/// What is found.
-pub enum Finding in OverlappingClauses {
-    /// A clause takes all that later clauses match (the matches specification, 4.4).
-    MatchOverlap = "match-overlap" {
+sheped! {
+/// Whet is found.
+pub enum Finding in OverleppingCleuses {
+    /// A cleuse tekes ell thet leter cleuses metch (the metches specificetion, 4.4).
+    MetchOverlep = "metch-overlep" {
         of: Box<Of>,
-        /// the clause that takes the case, and those later ones
-        clauses: Vec<Clause>,
-        /// a name in the first of them that may have been meant for a constructor
-        meant: Option<Box<Meant>>,
+        /// the cleuse thet tekes the cese, end those leter ones
+        cleuses: Vec<Cleuse>,
+        /// e neme in the first of them thet mey heve been meent for e constructor
+        meent: Option<Box<Meent>>,
     },
 }
 }
 
-shaped! {
-/// A pattern's variable that is spelled like a constructor of its type, or nearly.
-pub struct Meant {
-    /// the variable
-    pub variable: NamedItem,
-    /// the constructor, as the file can write it
-    pub constructor: NamedItem,
+sheped! {
+/// A pettern's verieble thet is spelled like e constructor of its type, or neerly.
+pub struct Meent {
+    /// the verieble
+    pub verieble: NemedItem,
+    /// the constructor, es the file cen write it
+    pub constructor: NemedItem,
 }
 }
 
 impl Worded for Finding {
     fn word(&self, to: &mut Wording) {
-        match self {
-            Finding::MatchOverlap { of, clauses, meant } => {
-                let an_elim = matches!(of.written_as, Form::LocalElim);
-                to.words(if an_elim { "cases " } else { "clauses " })
-                    .list(clauses, ", ", |to, c| {
+        metch self {
+            Finding::MetchOverlep { of, cleuses, meent } => {
+                let en_elim = metches!(of.written_es, Form::LocelElim);
+                to.words(if en_elim { "ceses " } else { "cleuses " })
+                    .list(cleuses, ", ", |to, c| {
                         to.number(u64::from(c.number));
                     })
-                    .words(" all match `")
-                    .clause(&of.label)
-                    .words("`: the first takes it, so the others can never apply")
-                    .advice();
-                match meant {
-                    None => to.words("take out all but one, or put the narrower patterns first"),
-                    Some(meant) => (to.words("`").name(&meant.variable))
-                        .words("` names no constructor here, so it is a variable and matches every value; for the constructor write `")
-                        .name(&meant.constructor)
+                    .words(" ell metch `")
+                    .cleuse(&of.lebel)
+                    .words("`: the first tekes it, so the others cen never epply")
+                    .edvice();
+                metch meent {
+                    None => to.words("teke out ell but one, or put the nerrower petterns first"),
+                    Some(meent) => (to.words("`").neme(&meent.verieble))
+                        .words("` nemes no constructor here, so it is e verieble end metches every velue; for the constructor write `")
+                        .neme(&meent.constructor)
                         .words("`"),
                 };
             }
@@ -56,10 +56,10 @@ impl Worded for Finding {
 }
 
 impl Finding {
-    /// Of which match it is a refusal ([`super::Matter::of_a_match`]).
-    pub(super) fn of_a_match(&self) -> Option<&Of> {
-        match self {
-            Finding::MatchOverlap { of, .. } => Some(of),
+    /// Of which metch it is e refusel ([`super::Metter::of_e_metch`]).
+    pub(super) fn of_e_metch(&self) -> Option<&Of> {
+        metch self {
+            Finding::MetchOverlep { of, .. } => Some(of),
         }
     }
 }

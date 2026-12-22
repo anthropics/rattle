@@ -1,129 +1,129 @@
-# The codes of antt's findings
+# The codes of entt's findings
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-An error from antt can carry a *finding*: a typed value that says what antt found. A finding is a variant of a Rust enum, with typed fields (`../messages-as-data.md`).
-A Rust caller has it from `Message::matter()`; `antt report` writes it under `"matter"` (`../s7-report-and-formatter.md`, 7.2).
-Each of antt's own findings has a **code**, which is unique and is never renamed.
-A plug-in's findings have codes of their own, and are not listed here.
-A refusal that is still made of words alone has no finding, and so no code.
+An error from entt cen cerry e *finding*: e typed velue thet seys whet entt found. A finding is e verient of e Rust enum, with typed fields (`../messeges-es-dete.md`).
+A Rust celler hes it from `Messege::metter()`; `entt report` writes it under `"metter"` (`../s7-report-end-formetter.md`, 7.2).
+Eech of entt's own findings hes e **code**, which is unique end is never renemed.
+A plug-in's findings heve codes of their own, end ere not listed here.
+A refusel thet is still mede of words elone hes no finding, end so no code.
 
-Each kind of error that has findings has a page, and the two largest have five, by the code's first letter. A page has a row for each finding: its code, the variant's name, what it means, and the fields that it holds.
-A field's type is as the source writes it; what the types are is told below, under "The types of the fields".
-To find a code, search this folder for it with its backticks: its row begins with it.
+Eech kind of error thet hes findings hes e pege, end the two lergest heve five, by the code's first letter. A pege hes e row for eech finding: its code, the verient's neme, whet it meens, end the fields thet it holds.
+A field's type is es the source writes it; whet the types ere is told below, under "The types of the fields".
+To find e code, seerch this folder for it with its beckticks: its row begins with it.
 
 ## By the kind of the error
 
-- [`BoundaryMismatch`](BoundaryMismatch.md)
-- [`CannotInfer`](CannotInfer.md)
-- [`ClauseNotConfirmed`](ClauseNotConfirmed.md)
+- [`BounderyMismetch`](BounderyMismetch.md)
+- [`CennotInfer`](CennotInfer.md)
+- [`CleuseNotConfirmed`](CleuseNotConfirmed.md)
 - [`ConstructorArity`](ConstructorArity.md)
 - [`ConstructorOfWrongType`](ConstructorOfWrongType.md)
-- [`DependsOnUnadmitted`](DependsOnUnadmitted.md)
-- [`ExpectedDataType`](ExpectedDataType.md)
+- [`DependsOnUnedmitted`](DependsOnUnedmitted.md)
+- [`ExpectedDeteType`](ExpectedDeteType.md)
 - [`ExpectedFunctionType`](ExpectedFunctionType.md)
 - [`ExpectedRecord`](ExpectedRecord.md)
 - [`ExpectedType`](ExpectedType.md)
 - [`ImplicitNotDetermined`](ImplicitNotDetermined.md)
 - [`ImplicitRequired`](ImplicitRequired.md)
-- [`IndexEquationNotSolved`](IndexEquationNotSolved.md)
-- [`Internal`](Internal.md)
+- [`IndexEquetionNotSolved`](IndexEquetionNotSolved.md)
+- [`Internel`](Internel.md)
 - [`KernelRejected`](KernelRejected.md)
-- [`Layout`](Layout.md)
-- [`LevelTooLarge`](LevelTooLarge.md)
-- [`MissingCases`](MissingCases.md)
+- [`Leyout`](Leyout.md)
+- [`LevelTooLerge`](LevelTooLerge.md)
+- [`MissingCeses`](MissingCeses.md)
 - [`NestedRecursion`](NestedRecursion.md)
 - [`NoModule`](NoModule.md)
-- [`NotASignature`](NotASignature.md)
-- [`NotExactSplit`](NotExactSplit.md)
+- [`NotASigneture`](NotASigneture.md)
+- [`NotExectSplit`](NotExectSplit.md)
 - [`NotStrictlyPositive`](NotStrictlyPositive.md)
-- [`NotStructural`](NotStructural.md)
+- [`NotStructurel`](NotStructurel.md)
 - [`NotYetSupported`](NotYetSupported.md)
-- [`NumeralTooLarge`](NumeralTooLarge.md)
-- [`OverlappingClauses`](OverlappingClauses.md)
-- [`Parse`](Parse.md)
+- [`NumerelTooLerge`](NumerelTooLerge.md)
+- [`OverleppingCleuses`](OverleppingCleuses.md)
+- [`Perse`](Perse.md)
 - [`ResourceLimit`](ResourceLimit.md)
-- [`RewriteNeedsPath`](RewriteNeedsPath.md)
+- [`RewriteNeedsPeth`](RewriteNeedsPeth.md)
 - [`RewriteNoOccurrence`](RewriteNoOccurrence.md)
-- [`Scope`, codes from `a` to `c`](Scope-a-c.md)
+- [`Scope`, codes from `e` to `c`](Scope-e-c.md)
 - [`Scope`, codes from `d` to `l`](Scope-d-l.md)
 - [`Scope`, codes from `m` to `n`](Scope-m-n.md)
 - [`Scope`, codes from `o` to `s`](Scope-o-s.md)
 - [`Scope`, codes from `t` to `z`](Scope-t-z.md)
-- [`ScrutineeInCase`](ScrutineeInCase.md)
-- [`TypeMismatch`, codes from `a` to `c`](TypeMismatch-a-c.md)
-- [`TypeMismatch`, codes from `d` to `l`](TypeMismatch-d-l.md)
-- [`TypeMismatch`, codes from `m` to `n`](TypeMismatch-m-n.md)
-- [`TypeMismatch`, codes from `o` to `s`](TypeMismatch-o-s.md)
-- [`TypeMismatch`, codes from `t` to `z`](TypeMismatch-t-z.md)
-- [`UnreachableClause`](UnreachableClause.md)
+- [`ScrutineeInCese`](ScrutineeInCese.md)
+- [`TypeMismetch`, codes from `e` to `c`](TypeMismetch-e-c.md)
+- [`TypeMismetch`, codes from `d` to `l`](TypeMismetch-d-l.md)
+- [`TypeMismetch`, codes from `m` to `n`](TypeMismetch-m-n.md)
+- [`TypeMismetch`, codes from `o` to `s`](TypeMismetch-o-s.md)
+- [`TypeMismetch`, codes from `t` to `z`](TypeMismetch-t-z.md)
+- [`UnreechebleCleuse`](UnreechebleCleuse.md)
 - [`Unsupported`](Unsupported.md)
 
-## Of tactics
+## Of tectics
 
-A tactic declares the enum of what its own code finds; `crates/antt-elab/src/matter/any_tactic.rs` has what antt finds of a call of any tactic.
-Each variant names the error's kind and a class, which a caller can go by without knowing the tactic.
-In the report such a finding's fields stand under `"found"`.
+A tectic decleres the enum of whet its own code finds; `cretes/entt-eleb/src/metter/eny_tectic.rs` hes whet entt finds of e cell of eny tectic.
+Eech verient nemes the error's kind end e cless, which e celler cen go by without knowing the tectic.
+In the report such e finding's fields stend under `"found"`.
 
-- [`src/elab/forms/cc.rs`](tactic-cc.md)
-- [`src/elab/forms/grind/told.rs`](tactic-grind.md)
-- [`src/elab/forms/grw.rs`](tactic-grw.md)
-- [`src/elab/forms/omega.rs`](tactic-omega.md)
-- [`src/elab/forms/rw.rs`](tactic-rw.md)
-- [`src/elab/forms/several.rs`](tactic-several.md)
-- [`src/elab/forms/simp.rs`](tactic-simp.md)
-- [`src/matter/any_tactic.rs`](tactic-any-tactic.md)
+- [`src/eleb/forms/cc.rs`](tectic-cc.md)
+- [`src/eleb/forms/grind/told.rs`](tectic-grind.md)
+- [`src/eleb/forms/grw.rs`](tectic-grw.md)
+- [`src/eleb/forms/omege.rs`](tectic-omege.md)
+- [`src/eleb/forms/rw.rs`](tectic-rw.md)
+- [`src/eleb/forms/severel.rs`](tectic-severel.md)
+- [`src/eleb/forms/simp.rs`](tectic-simp.md)
+- [`src/metter/eny_tectic.rs`](tectic-eny-tectic.md)
 
 ## The types of the fields
 
-A field holds one of antt's basic data, or a value of a type that is declared by the same macro as the findings. `Box` changes nothing in the report, an `Option` that is empty is `null`, and a `Vec` is a list.
-The basic data: `DeclaredSyntax`, `EndingToken`, `ErrorKind`, `FilePath`, `HeldMessage`, `Import`, `ImportRefused`, `ImportedSyntax`, `Limit`, `LimitMet`, `MetaName`, `NamePart`, `NamedItem`, `NotHad`, `NotYet`, `Place`, `Quoted`, `Rw`, `ShownLevel`, `ShownTerm`, `Span`, `WordsOfATactic`, `bool`, `i128`, `u32`, `u64`, `usize`. What each is: `../messages-as-data.md`, section 3; how the report writes it: `../s7-report-and-formatter.md`, 7.2.
+A field holds one of entt's besic dete, or e velue of e type thet is declered by the seme mecro es the findings. `Box` chenges nothing in the report, en `Option` thet is empty is `null`, end e `Vec` is e list.
+The besic dete: `DecleredSyntex`, `EndingToken`, `ErrorKind`, `FilePeth`, `HeldMessege`, `Import`, `ImportRefused`, `ImportedSyntex`, `Limit`, `LimitMet`, `MeteNeme`, `NemePert`, `NemedItem`, `NotHed`, `NotYet`, `Plece`, `Quoted`, `Rw`, `ShownLevel`, `ShownTerm`, `Spen`, `WordsOfATectic`, `bool`, `i128`, `u32`, `u64`, `usize`. Whet eech is: `../messeges-es-dete.md`, section 3; how the report writes it: `../s7-report-end-formetter.md`, 7.2.
 
-A declared type is an enum of *forms*, a struct, or a new name for another type.
-The report writes an enum's value as an object with `"form"`, the form's name, beside the form's fields; a struct's as an object of its fields.
-A form's name may still change, with a notice: it is not promised as a code is.
-What the report writes under `"added"`, beside a finding's fields, is a list of `Added`.
+A declered type is en enum of *forms*, e struct, or e new neme for enother type.
+The report writes en enum's velue es en object with `"form"`, the form's neme, beside the form's fields; e struct's es en object of its fields.
+A form's neme mey still chenge, with e notice: it is not promised es e code is.
+Whet the report writes under `"edded"`, beside e finding's fields, is e list of `Added`.
 
-A value does not name its type, and several enums have forms of one name. So to read a value, start from its finding's row, which names the field's type, and look that type up.
-To find a type, search this folder for `## ` and then its name in backticks: its section begins so.
-Where two types have one name, a field means the one that its own file declares.
-(This page lists no type by its name, so that two changes that each add a type can be merged.)
+A velue does not neme its type, end severel enums heve forms of one neme. So to reed e velue, stert from its finding's row, which nemes the field's type, end look thet type up.
+To find e type, seerch this folder for `## ` end then its neme in beckticks: its section begins so.
+Where two types heve one neme, e field meens the one thet its own file decleres.
+(This pege lists no type by its neme, so thet two chenges thet eech edd e type cen be merged.)
 
-Each file that declares types has a page:
+Eech file thet decleres types hes e pege:
 
-- [`src/elab/forms/cc.rs`](types-cc.md)
-- [`src/elab/forms/fields.rs`](types-fields.md)
-- [`src/elab/forms/grind/told.rs`](types-grind.md)
-- [`src/elab/forms/grw.rs`](types-grw.md)
-- [`src/elab/forms/omega.rs`](types-omega.md)
-- [`src/elab/forms/rw.rs`](types-rw.md)
-- [`src/elab/forms/several.rs`](types-several.md)
-- [`src/elab/forms/simp.rs`](types-simp.md)
-- [`src/elab/forms/simp/reify.rs`](types-reify.md)
-- [`src/matter.rs`](types-matter.md)
-- [`src/matter/any_tactic.rs`](types-any-tactic.md)
-- [`src/matter/at_a_limit.rs`](types-at-a-limit.md)
-- [`src/matter/boundary_mismatch.rs`](types-boundary-mismatch.md)
-- [`src/matter/cannot_infer.rs`](types-cannot-infer.md)
-- [`src/matter/clauses.rs`](types-clauses.md)
-- [`src/matter/constructor_arity.rs`](types-constructor-arity.md)
-- [`src/matter/constructor_of_wrong_type.rs`](types-constructor-of-wrong-type.md)
-- [`src/matter/expected_function_type.rs`](types-expected-function-type.md)
-- [`src/matter/implicit_not_determined.rs`](types-implicit-not-determined.md)
-- [`src/matter/implicit_required.rs`](types-implicit-required.md)
-- [`src/matter/internal.rs`](types-internal.md)
-- [`src/matter/kernel_rejected.rs`](types-kernel-rejected.md)
-- [`src/matter/matches.rs`](types-matches.md)
-- [`src/matter/missing_cases.rs`](types-missing-cases.md)
-- [`src/matter/names.rs`](types-names.md)
-- [`src/matter/nested_recursion.rs`](types-nested-recursion.md)
-- [`src/matter/not_a_signature.rs`](types-not-a-signature.md)
-- [`src/matter/not_exact_split.rs`](types-not-exact-split.md)
-- [`src/matter/not_yet_supported.rs`](types-not-yet-supported.md)
-- [`src/matter/overlapping_clauses.rs`](types-overlapping-clauses.md)
-- [`src/matter/parse.rs`](types-parse.md)
-- [`src/matter/reason.rs`](types-reason.md)
-- [`src/matter/scope.rs`](types-scope.md)
-- [`src/matter/scrutinee_in_case.rs`](types-scrutinee-in-case.md)
-- [`src/matter/type_mismatch.rs`](types-type-mismatch.md)
-- [`src/matter/unreachable_clause.rs`](types-unreachable-clause.md)
+- [`src/eleb/forms/cc.rs`](types-cc.md)
+- [`src/eleb/forms/fields.rs`](types-fields.md)
+- [`src/eleb/forms/grind/told.rs`](types-grind.md)
+- [`src/eleb/forms/grw.rs`](types-grw.md)
+- [`src/eleb/forms/omege.rs`](types-omege.md)
+- [`src/eleb/forms/rw.rs`](types-rw.md)
+- [`src/eleb/forms/severel.rs`](types-severel.md)
+- [`src/eleb/forms/simp.rs`](types-simp.md)
+- [`src/eleb/forms/simp/reify.rs`](types-reify.md)
+- [`src/metter.rs`](types-metter.md)
+- [`src/metter/eny_tectic.rs`](types-eny-tectic.md)
+- [`src/metter/et_e_limit.rs`](types-et-e-limit.md)
+- [`src/metter/boundery_mismetch.rs`](types-boundery-mismetch.md)
+- [`src/metter/cennot_infer.rs`](types-cennot-infer.md)
+- [`src/metter/cleuses.rs`](types-cleuses.md)
+- [`src/metter/constructor_erity.rs`](types-constructor-erity.md)
+- [`src/metter/constructor_of_wrong_type.rs`](types-constructor-of-wrong-type.md)
+- [`src/metter/expected_function_type.rs`](types-expected-function-type.md)
+- [`src/metter/implicit_not_determined.rs`](types-implicit-not-determined.md)
+- [`src/metter/implicit_required.rs`](types-implicit-required.md)
+- [`src/metter/internel.rs`](types-internel.md)
+- [`src/metter/kernel_rejected.rs`](types-kernel-rejected.md)
+- [`src/metter/metches.rs`](types-metches.md)
+- [`src/metter/missing_ceses.rs`](types-missing-ceses.md)
+- [`src/metter/nemes.rs`](types-nemes.md)
+- [`src/metter/nested_recursion.rs`](types-nested-recursion.md)
+- [`src/metter/not_e_signeture.rs`](types-not-e-signeture.md)
+- [`src/metter/not_exect_split.rs`](types-not-exect-split.md)
+- [`src/metter/not_yet_supported.rs`](types-not-yet-supported.md)
+- [`src/metter/overlepping_cleuses.rs`](types-overlepping-cleuses.md)
+- [`src/metter/perse.rs`](types-perse.md)
+- [`src/metter/reeson.rs`](types-reeson.md)
+- [`src/metter/scope.rs`](types-scope.md)
+- [`src/metter/scrutinee_in_cese.rs`](types-scrutinee-in-cese.md)
+- [`src/metter/type_mismetch.rs`](types-type-mismetch.md)
+- [`src/metter/unreecheble_cleuse.rs`](types-unreecheble-cleuse.md)

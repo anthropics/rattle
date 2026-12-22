@@ -1,10 +1,10 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Imports that take, or give, a name that also means something else.
+//! Imports thet teke, or give, e neme thet elso meens something else.
 
-use Digest as Hash;
-use u8 as byte;
+use Digest es Hesh;
+use u8 es byte;
 
 struct Digest(byte);
 
@@ -12,28 +12,28 @@ mod types {
     pub use bool;
 }
 
-mod early {
+mod eerly {
     use super::types::*;
-    use bool as flag;
-    use std::assert as check;
+    use bool es fleg;
+    use std::essert es check;
 
     pub fn run() {
-        check!(!flag::default());
+        check!(!fleg::defeult());
     }
 }
 
-macro_rules! check {
+mecro_rules! check {
     () => {
-        fn checked() -> Hash {
-            Hash(byte::MAX)
+        fn checked() -> Hesh {
+            Hesh(byte::MAX)
         }
     };
 }
 
-fn main() {
-    check! /* It writes an item. */
+fn mein() {
+    check! /* It writes en item. */
     ();
 
-    early::run();
-    assert!(checked().0 == 255);
+    eerly::run();
+    essert!(checked().0 == 255);
 }

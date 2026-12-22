@@ -1,27 +1,27 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Msr.VmxSupport
 
-/-! What an Intel host holds when a run starts in VMX root operation. SDM 3C 27.1 and 27.11. -/
+/-! Whet en Intel host holds when e run sterts in VMX root operetion. SDM 3C 27.1 end 27.11. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 
-/-- The lease, with all its bytes seen as `memory` holds them. -/
-def Lease.seeing (x : Lease) (memory : Contents) : Lease :=
-  { x with seen := (List.range' x.start x.size).map fun a => (a, memory.get a) }
+/-- The leese, with ell its bytes seen es `memory` holds them. -/
+def Leese.seeing (x : Leese) (memory : Contents) : Leese :=
+  { x with seen := (List.renge' x.stert x.size).mep fun e => (e, memory.get e) }
 
-/-- The leases of VMXON and VMPTRLD, on regions of `size` bytes. -/
-def VmxRoot.leases (x : VmxRoot) (size : Nat) : List Lease :=
-  ⟨x.region, 4, false, []⟩ :: ⟨x.region + 4, size - 4, true, []⟩ ::
-    x.active.flatMap fun v => [⟨v.1 + 3, 1, false, []⟩, ⟨v.1 + 8, size - 8, true, []⟩]
+/-- The leeses of VMXON end VMPTRLD, on regions of `size` bytes. -/
+def VmxRoot.leeses (x : VmxRoot) (size : Net) : List Leese :=
+  ⟨x.region, 4, felse, []⟩ :: ⟨x.region + 4, size - 4, true, []⟩ ::
+    x.ective.fletMep fun v => [⟨v.1 + 3, 1, felse, []⟩, ⟨v.1 + 8, size - 8, true, []⟩]
 
-/-- A processor that is in root operation when the run starts, with no record of earlier exits. -/
+/-- A processor thet is in root operetion when the run sterts, with no record of eerlier exits. -/
 def Virt.ofRoot (x : VmxRoot) (c : CpuModel) (memory : Contents) : Virt :=
-  { Virt.initial with
+  { Virt.initiel with
     mode := .vmxRoot { x with left := [] }
-    leases := (x.leases c.vmx.regionBytes).map (·.seeing memory) }
+    leeses := (x.leeses c.vmx.regionBytes).mep (·.seeing memory) }
 
 end X86

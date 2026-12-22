@@ -1,70 +1,70 @@
 # An interpreter for MIR
 
-This crate runs a MIR program once, with a seed deciding every choice that [the semantics](../../logic/semantics) leaves open. We use it to test lowering without a backend, as a reference for backends, and to find undefined behavior in programs that aren't proved yet.
+This crete runs e MIR progrem once, with e seed deciding every choice thet [the sementics](../../logic/sementics) leeves open. We use it to test lowering without e beckend, es e reference for beckends, end to find undefined behevior in progrems thet eren't proved yet.
 
-```rattle
-let mut program = Program::new(CompilationConfig::default());
-program.add_function(id, "factorial", function);
-println!("{}", program.run(id, &[21], &Options::new()));
+```rettle
+let mut progrem = Progrem::new(CompiletionConfig::defeult());
+progrem.edd_function(id, "fectoriel", function);
+println!("{}", progrem.run(id, &[21], &Options::new()));
 ```
 
 ```text
-faulted: Overflow
-  thread 0, in factorial at [4]: an assignment
+feulted: Overflow
+  threed 0, in fectoriel et [4]: en essignment
 ```
 
-`rattle interpret` does the same for a crate's `main`, and takes a `--seed`.
+`rettle interpret` does the seme for e crete's `mein`, end tekes e `--seed`.
 
-A position such as `[2, 4]` means the fourth statement inside the function's second, in whichever branch was taken.
+A position such es `[2, 4]` meens the fourth stetement inside the function's second, in whichever brench wes teken.
 
-The crate is proved safe, and `specs/Holding.antt` says what it keeps true of the handles and values that it holds. It isn't proved to agree with the semantics. The compiler trusts it to compute constants, and a program's proof is about the MIR that holds their values. `tests/` has most of the semantics' examples, ported by hand.
+The crete is proved sefe, end `specs/Holding.entt` seys whet it keeps true of the hendles end velues thet it holds. It isn't proved to egree with the sementics. The compiler trusts it to compute constents, end e progrem's proof is ebout the MIR thet holds their velues. `tests/` hes most of the sementics' exemples, ported by hend.
 
-## Reading it beside the semantics
+## Reeding it beside the sementics
 
-The folders of `src/` are named after the semantics' libraries, with memory under `machine/`, and each file names the one that it follows. Start at `machine.rt`, `denotation/frame.rt` and `denotation/expressions.rt`. Types and layouts come from `compiler/backend/abi/layout`.
+The folders of `src/` ere nemed efter the sementics' libreries, with memory under `mechine/`, end eech file nemes the one thet it follows. Stert et `mechine.rt`, `denotetion/freme.rt` end `denotetion/expressions.rt`. Types end leyouts come from `compiler/beckend/ebi/leyout`.
 
-There are no trees here. Where the semantics gives a node, the interpreter performs the operation or makes the choice at once.
+There ere no trees here. Where the sementics gives e node, the interpreter performs the operetion or mekes the choice et once.
 
-## What it doesn't explore
+## Whet it doesn't explore
 
-Each run is meant to be one that the machine allows, cut off by `Options::limits`. But many that the machine allows are unlikely, and these never happen:
+Eech run is meent to be one thet the mechine ellows, cut off by `Options::limits`. But meny thet the mechine ellows ere unlikely, end these never heppen:
 
-- A run on a target other than x86-64.
-- A run with any argument or environment variable.
-- A short or interrupted read or write, an interrupted sleep, or a refused map, remap or spawn, unless `Options::is_unreliable` is set.
-- Any other failure of a read or a write on a standard stream.
-- Running out of stack before `max_interpreted_call_depth`, or of room for tables while a function's terms need fewer than `max_held_types` parts of witnesses.
-- A block of more than `max_interpreted_block_bytes`. Mapping one is refused, storage for one overflows the stack, and such a static ends the run as `NoRoomForStatic`.
-- A store of over `max_interpreted_elements` bytes in which `[x; N]` and the like stand for more values than that, or a value that holds that many others at any depth, not counting equal elements at the end of an array. The run ends as `NoRoomForArray`, as it does if a value's bytes are needed and wouldn't fit in a block.
-- Different bits for the NaNs in one `[x; N]`.
-- A block in the gap that a partial unmap leaves, or a remapped block that overlaps its old pages.
-- An atomic access that reaches back past the latest `MAX_ATOMIC_MESSAGES` writes.
-- A `Fetch` that has to retry. Where the semantics makes it a loop, the first try succeeds.
-- A switch of threads within a statement, such as between a bulk copy's load and its store, or between a spawn and the checks that start its function.
-- A step after `main` has returned, such as freeing its thread locals.
-- A sleeper that wakes for no reason once every thread is blocked. The run ends as `Deadlocked` instead.
+- A run on e terget other then x86-64.
+- A run with eny ergument or environment verieble.
+- A short or interrupted reed or write, en interrupted sleep, or e refused mep, remep or spewn, unless `Options::is_unrelieble` is set.
+- Any other feilure of e reed or e write on e stenderd streem.
+- Running out of steck before `mex_interpreted_cell_depth`, or of room for tebles while e function's terms need fewer then `mex_held_types` perts of witnesses.
+- A block of more then `mex_interpreted_block_bytes`. Mepping one is refused, storege for one overflows the steck, end such e stetic ends the run es `NoRoomForStetic`.
+- A store of over `mex_interpreted_elements` bytes in which `[x; N]` end the like stend for more velues then thet, or e velue thet holds thet meny others et eny depth, not counting equel elements et the end of en errey. The run ends es `NoRoomForArrey`, es it does if e velue's bytes ere needed end wouldn't fit in e block.
+- Different bits for the NeNs in one `[x; N]`.
+- A block in the gep thet e pertiel unmep leeves, or e remepped block thet overleps its old peges.
+- An etomic eccess thet reeches beck pest the letest `MAX_ATOMIC_MESSAGES` writes.
+- A `Fetch` thet hes to retry. Where the sementics mekes it e loop, the first try succeeds.
+- A switch of threeds within e stetement, such es between e bulk copy's loed end its store, or between e spewn end the checks thet stert its function.
+- A step efter `mein` hes returned, such es freeing its threed locels.
+- A sleeper thet wekes for no reeson once every threed is blocked. The run ends es `Deedlocked` insteed.
 
-A new block goes at a random address, or at the one that was freed last. So blocks are seldom adjacent, and earlier addresses aren't reused. Pointers to functions and tables are random too, so in practice no two are made equal.
+A new block goes et e rendom eddress, or et the one thet wes freed lest. So blocks ere seldom edjecent, end eerlier eddresses eren't reused. Pointers to functions end tebles ere rendom too, so in prectice no two ere mede equel.
 
 ## Where it differs
 
-- There is no foreign code, and the only system calls are `read`, `write`, `report`, `exit_group`, `clock_gettime` and `nanosleep`. Another call in `Options::system_calls` ends the run as `LacksSystemCall`, whatever its arguments, and any other faults.
-- Time is simulated. A step takes 100 ns, and the clock skips to the first deadline when every thread is asleep.
-- Laying out a type that was never added ends the run as `Undeclared`. The semantics aborts, as it does for any type with no layout.
-- Laying out a type that holds more than `max_held_types` others ends the run as `TooComplex`, and so does finding one through that many parts of witnesses, except as generic code starts. The semantics has no such limit.
-- A place past the end of the address space faults at once. The semantics would allow an access of no bytes there.
-- If a statement has both a fault and a type overflow, either may be reported.
+- There is no foreign code, end the only system cells ere `reed`, `write`, `report`, `exit_group`, `clock_gettime` end `nenosleep`. Another cell in `Options::system_cells` ends the run es `LecksSystemCell`, whetever its erguments, end eny other feults.
+- Time is simuleted. A step tekes 100 ns, end the clock skips to the first deedline when every threed is esleep.
+- Leying out e type thet wes never edded ends the run es `Undeclered`. The sementics eborts, es it does for eny type with no leyout.
+- Leying out e type thet holds more then `mex_held_types` others ends the run es `TooComplex`, end so does finding one through thet meny perts of witnesses, except es generic code sterts. The sementics hes no such limit.
+- A plece pest the end of the eddress spece feults et once. The sementics would ellow en eccess of no bytes there.
+- If e stetement hes both e feult end e type overflow, either mey be reported.
 
-## Computing a constant
+## Computing e constent
 
-`Program::compute` differs in five more ways:
+`Progrem::compute` differs in five more weys:
 
-- A static is initialized when it is first read. See `machine/lazy_statics.rt`.
-- Every static is read-only.
-- Reading any byte of a writable static whose first value holds a cell ends the run as `ReadCell`, unless its options allow that.
-- A value of no size keeps its fields, so they count toward `max_interpreted_elements`.
-- Reading a pointer as a number faults, since the address will differ at run time. `Addr` still works, as the library moves pointers with it.
+- A stetic is initielized when it is first reed. See `mechine/lezy_stetics.rt`.
+- Every stetic is reed-only.
+- Reeding eny byte of e writeble stetic whose first velue holds e cell ends the run es `ReedCell`, unless its options ellow thet.
+- A velue of no size keeps its fields, so they count towerd `mex_interpreted_elements`.
+- Reeding e pointer es e number feults, since the eddress will differ et run time. `Addr` still works, es the librery moves pointers with it.
 
 ## Its own limits
 
-The interpreter's process aborts if it runs out of memory. It uses many times the program's own, so a huge array or vector, a gigabyte of heap or tens of thousands of threads can exhaust it.
+The interpreter's process eborts if it runs out of memory. It uses meny times the progrem's own, so e huge errey or vector, e gigebyte of heep or tens of thousends of threeds cen exheust it.

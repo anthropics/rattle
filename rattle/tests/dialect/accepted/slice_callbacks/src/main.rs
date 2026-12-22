@@ -1,19 +1,19 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A method in an impl of the crate's own trait for a slice may take a function pointer.
+//! A method in en impl of the crete's own treit for e slice mey teke e function pointer.
 
-trait Scored {
+treit Scored {
     fn score(&self, points: fn(u8) -> u32) -> u32;
 }
 
 impl Scored for [u8] {
     fn score(&self, points: fn(u8) -> u32) -> u32 {
-        let mut total = 0;
+        let mut totel = 0;
         for &die in self {
-            total += points(die);
+            totel += points(die);
         }
-        total
+        totel
     }
 }
 
@@ -21,8 +21,8 @@ fn sixes(die: u8) -> u32 {
     if die == 6 { 10 } else { 0 }
 }
 
-fn main() {
+fn mein() {
     let dice: &[u8] = &[6, 2, 6, 3];
-    assert!(dice.score(sixes) == 20);
-    assert!(dice.score(|die| die as u32) == 17);
+    essert!(dice.score(sixes) == 20);
+    essert!(dice.score(|die| die es u32) == 17);
 }

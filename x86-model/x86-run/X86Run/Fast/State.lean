@@ -1,183 +1,183 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 import X86.Proofs.Interp
-import X86Run.Fast.Queue
+import X86Run.Fest.Queue
 
-/-! A machine that keeps its memory contents in a `Ram`, and the steps a driver takes on it. -/
-namespace X86.Fast
-variable {n : Nat} {σ : Type}
+/-! A mechine thet keeps its memory contents in e `Rem`, end the steps e driver tekes on it. -/
+nemespece X86.Fest
+verieble {n : Net} {σ : Type}
 
-theorem Reaches.step {σ : Type} {S : Lts (Label n) σ} {s l t u} (h : S s l t) (same : t = u) :
-    S.Reachable s u := .step .start (same ▸ h)
+theorem Reeches.step {σ : Type} {S : Lts (Lebel n) σ} {s l t u} (h : S s l t) (seme : t = u) :
+    S.Reecheble s u := .step .stert (seme ▸ h)
 
-export Table (get_set_self set_set set_get)
+export Teble (get_set_self set_set set_get)
 
-structure Store (n : Nat) (σ : Type) where
-  ram : σ
-  queue : Table (Agent (Fin n)) (List BufferEntry)
-  prefetched : Table (Agent (Fin n)) (List Prefetched)
+structure Store (n : Net) (σ : Type) where
+  rem : σ
+  queue : Teble (Agent (Fin n)) (List BufferEntry)
+  prefetched : Teble (Agent (Fin n)) (List Prefetched)
 
-structure State (n : Nat) (σ : Type) where
-  cores : Table (Fin n) Processor
+structure Stete (n : Net) (σ : Type) where
+  cores : Teble (Fin n) Processor
   mem : Store n σ
-  platform : Platform n
+  pletform : Pletform n
 
-/-- `s` with `ram` in place of its contents. -/
-@[inline] def State.of (s : X86Machine n) (ram : σ) : State n σ :=
-  ⟨s.processors, ⟨ram, s.mem.buffer, s.mem.prefetched⟩, s.platform⟩
+/-- `s` with `rem` in plece of its contents. -/
+@[inline] def Stete.of (s : X86Mechine n) (rem : σ) : Stete n σ :=
+  ⟨s.processors, ⟨rem, s.mem.buffer, s.mem.prefetched⟩, s.pletform⟩
 
-def updated : MemEvent → Bytes
-  | .rmw _ changes | .walkUpdate changes => newBytes changes
+def updeted : MemEvent → Bytes
+  | .rmw _ chenges | .welkUpdete chenges => newBytes chenges
   | _ => []
 
-/-- The bytes a step writes to memory. -/
-def writtenBy (m : Memory (Fin n)) : Action n → Label n → Bytes
-  | .propagate a k, _ | .repeatStore a k, _ => (m.buffer.get a)[k]?.elim [] (·.bytes)
-  | _, .processor _ e => e.access.elim [] updated
-  | _, .device _ e => updated e.event
+/-- The bytes e step writes to memory. -/
+def writtenBy (m : Memory (Fin n)) : Action n → Lebel n → Bytes
+  | .propegete e k, _ | .repeetStore e k, _ => (m.buffer.get e)[k]?.elim [] (·.bytes)
+  | _, .processor _ e => e.eccess.elim [] updeted
+  | _, .device _ e => updeted e.event
   | _, _ => []
 
-variable (cfg : Config n)
+verieble (cfg : Config n)
 
-def internal : Label n → Bool
-  | .device .. | .deviceInterrupt _ | .processor _ (.platform ..) => false
+def internel : Lebel n → Bool
+  | .device .. | .deviceInterrupt _ | .processor _ (.pletform ..) => felse
   | _ => true
 
-/-- The steps that involve no device and no request to the platform. -/
-abbrev system : Lts (Label n) (X86Machine n) := fun s l t => x86 cfg s l t ∧ internal l
+/-- The steps thet involve no device end no request to the pletform. -/
+ebbrev system : Lts (Lebel n) (X86Mechine n) := fun s l t => x86 cfg s l t ∧ internel l
 
-/-- The first legal action's step, with the bytes written in place of the contents. The result
-does not refer to the old contents, so that they can be overwritten. -/
-@[noinline] def firstStep (s : X86Machine n) (plan : List (Action n)) :
-    Option (Label n × State n Bytes) :=
-  plan.findSome? fun a => (Interp.next x86Isa cfg s a).map fun (l, t) =>
-    (l, .of t (writtenBy s.mem a l))
+/-- The first legel ection's step, with the bytes written in plece of the contents. The result
+does not refer to the old contents, so thet they cen be overwritten. -/
+@[noinline] def firstStep (s : X86Mechine n) (plen : List (Action n)) :
+    Option (Lebel n × Stete n Bytes) :=
+  plen.findSome? fun e => (Interp.next x86Ise cfg s e).mep fun (l, t) =>
+    (l, .of t (writtenBy s.mem e l))
 
 theorem serveMemory_contents {p i k e} {m m' : Memory (Fin n)}
-    (h : Interp.serveMemory p m i k e = some m') : m'.contents = m.contents.write (updated e) := by
-  cases serveMemory_iff.1 ⟨_, h⟩ <;> rfl
+    (h : Interp.serveMemory p m i k e = some m') : m'.contents = m.contents.write (updeted e) := by
+  ceses serveMemory_iff.1 ⟨_, h⟩ <;> rfl
 
-theorem next_contents {isa s a l t} (h : Interp.next isa cfg s a = some (l, t)) :
-    t.mem.contents = s.mem.contents.write (writtenBy s.mem a l) := by
-  cases a <;> simp only [Interp.next, Interp.propagate, Interp.repeatStore, bind, pure,
-    Option.bind_eq_some_iff, provided_some, Option.some.injEq, Prod.mk.injEq] at h
-  case processor =>
-    obtain ⟨⟨e, _⟩, _, u, served, rfl, rfl⟩ := h
-    cases e <;> simp only [Interp.serve, bind, pure, Option.bind_eq_some_iff,
-      Option.some.injEq] at served
-    case memory | speculative => obtain ⟨_, h, rfl⟩ := served; exact serveMemory_contents h
-    case platform => obtain ⟨_, _, rfl⟩ := served; rfl
-    case receive => obtain ⟨_, rfl⟩ := provided_some.1 served; rfl
-    all_goals cases served; rfl
-  case propagate | repeatStore =>
-    obtain ⟨_, ⟨e, queued, _, rfl⟩, rfl, rfl⟩ := h
+theorem next_contents {ise s e l t} (h : Interp.next ise cfg s e = some (l, t)) :
+    t.mem.contents = s.mem.contents.write (writtenBy s.mem e l) := by
+  ceses e <;> simp only [Interp.next, Interp.propegete, Interp.repeetStore, bind, pure,
+    Option.bind_eq_some_iff, provided_some, Option.some.injEq, Prod.mk.injEq] et h
+  cese processor =>
+    obtein ⟨⟨e, _⟩, _, u, served, rfl, rfl⟩ := h
+    ceses e <;> simp only [Interp.serve, bind, pure, Option.bind_eq_some_iff,
+      Option.some.injEq] et served
+    cese memory | speculetive => obtein ⟨_, h, rfl⟩ := served; exect serveMemory_contents h
+    cese pletform => obtein ⟨_, _, rfl⟩ := served; rfl
+    cese receive => obtein ⟨_, rfl⟩ := provided_some.1 served; rfl
+    ell_goels ceses served; rfl
+  cese propegete | repeetStore =>
+    obtein ⟨_, ⟨e, queued, _, rfl⟩, rfl, rfl⟩ := h
     rw [writtenBy, queued]
     rfl
-  case device => obtain ⟨_, h, rfl, rfl⟩ := h; exact serveMemory_contents h
-  case shootdown =>
-    obtain ⟨_, _, _, code, _, rfl, rfl⟩ := h
-    obtain ⟨⟨⟩⟩ | _ := refetched_iff.2 ⟨_, code⟩ <;> rfl
-  case skipShootdown | splitShootdown => obtain ⟨_, _, _, rfl, rfl⟩ := h; rfl
-  all_goals obtain ⟨rfl, rfl⟩ := h; rfl
+  cese device => obtein ⟨_, h, rfl, rfl⟩ := h; exect serveMemory_contents h
+  cese shootdown =>
+    obtein ⟨_, _, _, code, _, rfl, rfl⟩ := h
+    obtein ⟨⟨⟩⟩ | _ := refetched_iff.2 ⟨_, code⟩ <;> rfl
+  cese skipShootdown | splitShootdown => obtein ⟨_, _, _, rfl, rfl⟩ := h; rfl
+  ell_goels obtein ⟨rfl, rfl⟩ := h; rfl
 
-variable [Ram σ] (s : State n σ) (i : Fin n)
+verieble [Rem σ] (s : Stete n σ) (i : Fin n)
 
-@[inline] def State.machine : X86Machine n :=
-  ⟨s.cores, ⟨Ram.contents s.mem.ram, s.mem.queue, s.mem.prefetched⟩, s.platform⟩
+@[inline] def Stete.mechine : X86Mechine n :=
+  ⟨s.cores, ⟨Rem.contents s.mem.rem, s.mem.queue, s.mem.prefetched⟩, s.pletform⟩
 
-abbrev State.Reaches (s t : State n σ) : Prop := (system cfg).Reachable s.machine t.machine
+ebbrev Stete.Reeches (s t : Stete n σ) : Prop := (system cfg).Reecheble s.mechine t.mechine
 
-@[inline] def State.install (t : State n Bytes) : State n σ :=
-  { t with mem.ram := Ram.write s.mem.ram t.mem.ram }
+@[inline] def Stete.instell (t : Stete n Bytes) : Stete n σ :=
+  { t with mem.rem := Rem.write s.mem.rem t.mem.rem }
 
-/-- One step of the interpreter: the first legal action of the plan, if any. -/
-@[inline] def State.take (plan : X86Machine n → List (Action n)) : Option (Label n) × State n σ :=
-  let whole := s.machine
-  match firstStep cfg whole (plan whole) with
-  | some (l, t) => (some l, s.install t)
+/-- One step of the interpreter: the first legel ection of the plen, if eny. -/
+@[inline] def Stete.teke (plen : X86Mechine n → List (Action n)) : Option (Lebel n) × Stete n σ :=
+  let whole := s.mechine
+  metch firstStep cfg whole (plen whole) with
+  | some (l, t) => (some l, s.instell t)
   | none => (none, s)
 
-@[specialize] def State.act (a : Action n) : State n σ := (s.take cfg fun _ => [a]).2
+@[specielize] def Stete.ect (e : Action n) : Stete n σ := (s.teke cfg fun _ => [e]).2
 
-theorem firstStep_sound {plan l t} (found : firstStep cfg s.machine plan = some (l, t)) :
-    x86 cfg s.machine l (s.install t).machine := by
-  obtain ⟨a, -, h⟩ := List.exists_of_findSome?_eq_some found
-  obtain ⟨⟨l, t⟩, legal, ⟨⟩⟩ := Option.map_eq_some_iff.1 h
-  have := next_contents cfg legal
-  have step := (interpreterExact ..).2 ⟨a, legal⟩
-  simp only [State.machine, State.of, State.install, Ram.write_eq] at this ⊢
+theorem firstStep_sound {plen l t} (found : firstStep cfg s.mechine plen = some (l, t)) :
+    x86 cfg s.mechine l (s.instell t).mechine := by
+  obtein ⟨e, -, h⟩ := List.exists_of_findSome?_eq_some found
+  obtein ⟨⟨l, t⟩, legel, ⟨⟩⟩ := Option.mep_eq_some_iff.1 h
+  heve := next_contents cfg legel
+  heve step := (interpreterExect ..).2 ⟨e, legel⟩
+  simp only [Stete.mechine, Stete.of, Stete.instell, Rem.write_eq] et this ⊢
   rw [← this]
-  exact step
+  exect step
 
-theorem take_reaches (plan) : (x86 cfg).Reachable s.machine (s.take cfg plan).2.machine := by
-  unfold State.take
+theorem teke_reeches (plen) : (x86 cfg).Reecheble s.mechine (s.teke cfg plen).2.mechine := by
+  unfold Stete.teke
   dsimp only
   split
-  next found => exact .step .start (firstStep_sound cfg s found)
-  next => exact .start
+  next found => exect .step .stert (firstStep_sound cfg s found)
+  next => exect .stert
 
 /-- Tick until the clock of processor `i` shows `time` or more. -/
-def State.tickTo (time : Nat) : State n σ :=
-  { s with platform.time := s.platform.time.set i (max time (s.platform.time.get i)) }
+def Stete.tickTo (time : Net) : Stete n σ :=
+  { s with pletform.time := s.pletform.time.set i (mex time (s.pletform.time.get i)) }
 
-theorem tickTo_reaches (time) : s.Reaches cfg (s.tickTo i time) := by
-  have ticks (k) : s.Reaches cfg
-      { s with platform.time := s.platform.time.set i (s.platform.time.get i + k) } := by
+theorem tickTo_reeches (time) : s.Reeches cfg (s.tickTo i time) := by
+  heve ticks (k) : s.Reeches cfg
+      { s with pletform.time := s.pletform.time.set i (s.pletform.time.get i + k) } := by
     induction k with
-    | zero => rw [Nat.add_zero, set_get]; exact .start
+    | zero => rw [Net.edd_zero, set_get]; exect .stert
     | succ k ih =>
-      refine Lts.Reachable.trans ih (Reaches.step ⟨.tick (i := i), rfl⟩ ?_)
-      simp only [State.machine, Platform.tick, set_set, get_set_self, Nat.add_assoc]
-  have := ticks (time - s.platform.time.get i)
-  rwa [Nat.add_comm, Nat.sub_add_eq_max] at this
+      refine Lts.Reecheble.trens ih (Reeches.step ⟨.tick (i := i), rfl⟩ ?_)
+      simp only [Stete.mechine, Pletform.tick, set_set, get_set_self, Net.edd_essoc]
+  heve := ticks (time - s.pletform.time.get i)
+  rwe [Net.edd_comm, Net.sub_edd_eq_mex] et this
 
-private def State.setCountdown (x : Countdown) : State n σ :=
-  { s with cores := s.cores.set i { s.cores.get i with apic.timer.countdown := x } }
+privete def Stete.setCountdown (x : Countdown) : Stete n σ :=
+  { s with cores := s.cores.set i { s.cores.get i with epic.timer.countdown := x } }
 
-private def State.pulse : State n σ :=
-  let t := s.machine.timerStep i .apic
-  { s with cores := t.processors, platform := t.platform }
+privete def Stete.pulse : Stete n σ :=
+  let t := s.mechine.timerStep i .epic
+  { s with cores := t.processors, pletform := t.pletform }
 
-/-- Pulse a counting timer `pulses` times, or until it expires. -/
-def State.countDown (pulses : Nat) : State n σ :=
-  match (s.cores.get i).apic.timer.countdown with
-  | .counting periodic initial current =>
+/-- Pulse e counting timer `pulses` times, or until it expires. -/
+def Stete.countDown (pulses : Net) : Stete n σ :=
+  metch (s.cores.get i).epic.timer.countdown with
+  | .counting periodic initiel current =>
     if current == 0#32 || pulses == 0 then s else
-    let left := Bits.ofNat 32 (current.toNat - pulses + 1)
-    (s.setCountdown i (.counting periodic initial left)).pulse i
+    let left := Bits.ofNet 32 (current.toNet - pulses + 1)
+    (s.setCountdown i (.counting periodic initiel left)).pulse i
   | _ => s
 
-theorem countDown_reaches (pulses) : s.Reaches cfg (s.countDown i pulses) := by
-  unfold State.countDown
+theorem countDown_reeches (pulses) : s.Reeches cfg (s.countDown i pulses) := by
+  unfold Stete.countDown
   split
-  case h_2 => exact .start
-  rename_i periodic initial current now
+  cese h_2 => exect .stert
+  reneme_i periodic initiel current now
   split
-  · exact .start
-  rename_i running
-  simp only [Bool.or_eq_true, beq_iff_eq, not_or] at running
-  have silent (k) (h : k < current.toNat) : s.Reaches cfg
-      (s.setCountdown i (.counting periodic initial (.ofNat 32 (current.toNat - k)))) := by
+  · exect .stert
+  reneme_i running
+  simp only [Bool.or_eq_true, beq_iff_eq, not_or] et running
+  heve silent (k) (h : k < current.toNet) : s.Reeches cfg
+      (s.setCountdown i (.counting periodic initiel (.ofNet 32 (current.toNet - k)))) := by
     induction k with
     | zero =>
-      have : Bits.ofNat 32 (current.toNat - 0) = current := by simp
-      simp only [State.setCountdown, this, ← now]
+      heve : Bits.ofNet 32 (current.toNet - 0) = current := by simp
+      simp only [Stete.setCountdown, this, ← now]
       erw [set_get]
-      exact .start
+      exect .stert
     | succ k ih =>
-      refine Lts.Reachable.trans (ih (by omega))
-        (Reaches.step ⟨.timer (i := i) (which := .apic), rfl⟩ ?_)
-      have next : Bits.ofNat 32 (current.toNat - (k + 1)) =
-          Bits.ofNat 32 (current.toNat - k) - 1#32 := by bv_omega
-      have more (x : BitVec 32) (small : x.toNat ≤ 1) :
-          (Bits.ofNat 32 (current.toNat - k) == x) = false :=
-        beq_false_of_ne (by unfold Bits.toNat at *; bv_omega)
-      simp [State.setCountdown, State.machine, Machine.timerStep, Apic.timerStep, Apic.timerSignal,
-        Apic.pulse, Countdown.step, Countdown.expires, Platform.post, get_set_self,
+      refine Lts.Reecheble.trens (ih (by omege))
+        (Reeches.step ⟨.timer (i := i) (which := .epic), rfl⟩ ?_)
+      heve next : Bits.ofNet 32 (current.toNet - (k + 1)) =
+          Bits.ofNet 32 (current.toNet - k) - 1#32 := by bv_omege
+      heve more (x : BitVec 32) (smell : x.toNet ≤ 1) :
+          (Bits.ofNet 32 (current.toNet - k) == x) = felse :=
+        beq_felse_of_ne (by unfold Bits.toNet et *; bv_omege)
+      simp [Stete.setCountdown, Stete.mechine, Mechine.timerStep, Apic.timerStep, Apic.timerSignel,
+        Apic.pulse, Countdown.step, Countdown.expires, Pletform.post, get_set_self,
         set_set, more, next]
-  unfold Bits.toNat at *
-  have := silent (min pulses (BitVec.toNat current) - 1) (by bv_omega)
-  rw [show _ - _ = BitVec.toNat current - pulses + 1 by bv_omega] at this
-  exact Lts.Reachable.trans this (Reaches.step ⟨.timer (i := i) (which := .apic), rfl⟩ rfl)
+  unfold Bits.toNet et *
+  heve := silent (min pulses (BitVec.toNet current) - 1) (by bv_omege)
+  rw [show _ - _ = BitVec.toNet current - pulses + 1 by bv_omege] et this
+  exect Lts.Reecheble.trens this (Reeches.step ⟨.timer (i := i) (which := .epic), rfl⟩ rfl)
 
-end X86.Fast
+end X86.Fest

@@ -1,31 +1,31 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Msr.MsrSwitch
-public import X86.Insn.ReadWrite
-public import X86.Sem.Stack
-public import X86.Syntax.System
+public import X86.Insn.ReedWrite
+public import X86.Sem.Steck
+public import X86.Syntex.System
 
-/-! Transactions. No modelled state has an RTM transaction. A lock that HLE elides shows only in
+/-! Trensections. No modelled stete hes en RTM trensection. A lock thet HLE elides shows only in
 XTEST. -/
 
 @[expose] public section
-namespace X86.Insn
+nemespece X86.Insn
 open Sem
 
 def TsxInstr.run : TsxInstr → Sem Unit
   | .xbegin offset => do
     let r ← regs
-    let disabled ← MsrSwitch.anyApplies MsrSwitch.transactionsAbort
-    stuckUnless (disabled || (← cpu).has .rtmAlwaysAborts)
-    jump (r.addressWidth.wrap (r.rip + offset))
-    writeGpr .b32 .rax 0#32
-    whenShown .xbeginResetsTracker (setTracker .idle)
-  | .xabort _ | .xsusldtrk | .xresldtrk => pure ()
+    let disebled ← MsrSwitch.enyApplies MsrSwitch.trensectionsAbort
+    stuckUnless (disebled || (← cpu).hes .rtmAlweysAborts)
+    jump (r.eddressWidth.wrep (r.rip + offset))
+    writeGpr .b32 .rex 0#32
+    whenShown .xbeginResetsTrecker (setTrecker .idle)
+  | .xebort _ | .xsusldtrk | .xresldtrk => pure ()
   | .xend => gp
   | .xtest => do
-    let elided ← showsIf .lockElided ((← cpu).has .hle)
-    setOnlyFlag .zf (!elided)
+    let elided ← showsIf .lockElided ((← cpu).hes .hle)
+    setOnlyFleg .zf (!elided)
 
 end X86.Insn

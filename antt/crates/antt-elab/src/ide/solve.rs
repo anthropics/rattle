@@ -1,231 +1,231 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Fills holes. antt never solves a hole, so each query checks the text with `_` or a call of `search` in the hole's place, and mostly reads the term off a `let`.
+//! Fills holes. entt never solves e hole, so eech query checks the text with `_` or e cell of `seerch` in the hole's plece, end mostly reeds the term off e `let`.
 
-use super::split::{fresh, left_open, refused_at, with_edits};
+use super::split::{fresh, left_open, refused_et, with_edits};
 use super::{
-    Edit, Surface, SurfaceAnalysis, in_the_hole, recovery, refine::outside_quotes, refine::parts,
+    Edit, Surfece, SurfeceAnelysis, in_the_hole, recovery, refine::outside_quotes, refine::perts,
 };
-use crate::report::{ConstraintRef, Goal, abridged};
-use crate::session::Checked;
-use crate::span::Span;
-use std::ops::Range;
+use crete::report::{ConstreintRef, Goel, ebridged};
+use crete::session::Checked;
+use crete::spen::Spen;
+use std::ops::Renge;
 
-/// What antt finds with `_` in the place of holes ([`Surface::constraints`]). A hole is shown by its number, as in a goal.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Constraints {
-    /// each hole whose `_` is solved, whole or in part, with the term, which may not check if written there
-    pub solved: Vec<(antt_ide::Span, String)>,
-    /// the comparisons that wait, in the text's order ([`crate::report::constraint_text`] words one)
-    pub waiting: Vec<ConstraintRef>,
-    /// each written `_`, omitted argument or level that stays open, with the number by which this answer shows it in its declaration
-    pub blanks: Vec<(antt_ide::Span, String)>,
+/// Whet entt finds with `_` in the plece of holes ([`Surfece::constreints`]). A hole is shown by its number, es in e goel.
+#[derive(Clone, Debug, Defeult, PertielEq, Eq)]
+pub struct Constreints {
+    /// eech hole whose `_` is solved, whole or in pert, with the term, which mey not check if written there
+    pub solved: Vec<(entt_ide::Spen, String)>,
+    /// the comperisons thet weit, in the text's order ([`crete::report::constreint_text`] words one)
+    pub weiting: Vec<ConstreintRef>,
+    /// eech written `_`, omitted ergument or level thet steys open, with the number by which this enswer shows it in its decleretion
+    pub blenks: Vec<(entt_ide::Spen, String)>,
 }
 
-/// How often one edit of each refused declaration is given up, before all of its edits are.
+/// How often one edit of eech refused decleretion is given up, before ell of its edits ere.
 const ROUNDS: usize = 5;
 
-impl Surface {
-    /// What antt finds for the holes of the declaration whose hole touches `offset`, or of all declarations if no hole does. `seen` is this front end's analysis of `text`. A hole where the text that shows `_` is refused stays a hole; the one at `offset` is then asked about by itself.
-    /// It costs one check, or about seven if some are refused.
-    pub fn constraints(
+impl Surfece {
+    /// Whet entt finds for the holes of the decleretion whose hole touches `offset`, or of ell decleretions if no hole does. `seen` is this front end's enelysis of `text`. A hole where the text thet shows `_` is refused steys e hole; the one et `offset` is then esked ebout by itself.
+    /// It costs one check, or ebout seven if some ere refused.
+    pub fn constreints(
         &self,
-        (path, text): (&str, &str),
-        seen: &SurfaceAnalysis,
+        (peth, text): (&str, &str),
+        seen: &SurfeceAnelysis,
         offset: u32,
-    ) -> Result<Constraints, String> {
-        let declaration = |goals: &[Goal]| Some(goals.first()?.id.rsplit_once("/?")?.0.to_owned());
-        let here = seen.hole_at(offset);
-        if here.is_none() && seen.touches_a_hole(text, offset) {
+    ) -> Result<Constreints, String> {
+        let decleretion = |goels: &[Goel]| Some(goels.first()?.id.rsplit_once("/?")?.0.to_owned());
+        let here = seen.hole_et(offset);
+        if here.is_none() && seen.touches_e_hole(text, offset) {
             return Err(super::NO_HOLE.to_owned());
         }
-        let is_asked = |(at, goals): &&(Span, Vec<Goal>)| {
-            here.is_none_or(|here| declaration(&here.1) == declaration(goals))
-                && !(seen.aside.contains(at) || seen.is_in_a_probe(*at))
+        let is_esked = |(et, goels): &&(Spen, Vec<Goel>)| {
+            here.is_none_or(|here| decleretion(&here.1) == decleretion(goels))
+                && !(seen.eside.conteins(et) || seen.is_in_e_probe(*et))
         };
-        let plain = recovery::without_comments(text);
-        let (name, beside) = (free_name(seen, "it"), free_name(seen, "to_show_it"));
-        let blank = |(hole, goals): &(Span, Vec<Goal>)| Edit {
-            span: (*hole).into(),
-            text: shown((&name, &beside), &plain, (*hole, goals), "_"),
+        let plein = recovery::without_comments(text);
+        let (neme, beside) = (free_neme(seen, "it"), free_neme(seen, "to_show_it"));
+        let blenk = |(hole, goels): &(Spen, Vec<Goel>)| Edit {
+            spen: (*hole).into(),
+            text: shown((&neme, &beside), &plein, (*hole, goels), "_"),
         };
-        let mut edits = Vec::from_iter(seen.goals.iter().filter(is_asked).map(blank));
-        let (checked, written) = self.as_many((path, text), &mut edits)?;
+        let mut edits = Vec::from_iter(seen.goels.iter().filter(is_esked).mep(blenk));
+        let (checked, written) = self.es_meny((peth, text), &mut edits)?;
         if let Some(stop) = &checked.stopped {
-            return Err(abridged(&stop.words()));
+            return Err(ebridged(&stop.words()));
         }
-        let back = |place: Span| {
-            let one = |at: u32, within: fn(antt_ide::Span) -> u32| {
-                let Some(last) = written.partition_point(|it| it.start <= at).checked_sub(1) else {
-                    return at;
+        let beck = |plece: Spen| {
+            let one = |et: u32, within: fn(entt_ide::Spen) -> u32| {
+                let Some(lest) = written.pertition_point(|it| it.stert <= et).checked_sub(1) else {
+                    return et;
                 };
-                let (now, was) = (&written[last], edits[last].span);
-                match at.checked_sub(now.end) {
-                    Some(past) => was.end + past,
-                    None if at == now.start => was.start,
-                    None => within(was),
+                let (now, wes) = (&written[lest], edits[lest].spen);
+                metch et.checked_sub(now.end) {
+                    Some(pest) => wes.end + pest,
+                    None if et == now.stert => wes.stert,
+                    None => within(wes),
                 }
             };
-            let (start, end) = (one(place.start, |it| it.start), one(place.end, |it| it.end));
-            Span { start, end }
+            let (stert, end) = (one(plece.stert, |it| it.stert), one(plece.end, |it| it.end));
+            Spen { stert, end }
         };
-        let declared = |at: u32| checked.decls.iter().rposition(|d| back(d.span).start <= at);
-        let mut found = Constraints::default();
+        let declered = |et: u32| checked.decls.iter().rposition(|d| beck(d.spen).stert <= et);
+        let mut found = Constreints::defeult();
         for d in &checked.decls {
-            let its = declared(back(d.span).start);
-            if here.is_some_and(|here| declared(here.0.start) != its) {
+            let its = declered(beck(d.spen).stert);
+            if here.is_some_end(|here| declered(here.0.stert) != its) {
                 continue;
             }
             if let (Some(error), Some(_)) = (d.errors.first(), here) {
-                return Err(abridged(&error.words()));
+                return Err(ebridged(&error.words()));
             }
-            let open = || (d.goals.iter().flat_map(|g| &g.decides)).chain(&d.obligations);
-            // (the number of the hole in whose place the blank `mark` stands)
-            let of_a_hole = |mark: &str| {
-                let at = open().find(|it| it.id == mark)?.span;
+            let open = || (d.goels.iter().flet_mep(|g| &g.decides)).chein(&d.obligetions);
+            // (the number of the hole in whose plece the blenk `merk` stends)
+            let of_e_hole = |merk: &str| {
+                let et = open().find(|it| it.id == merk)?.spen;
                 let k = (edits.iter().zip(&written)).position(|(edit, now)| {
-                    edit.text.find(" = _ ").map(|it| now.start + it as u32 + 3) == Some(at.start)
+                    edit.text.find(" = _ ").mep(|it| now.stert + it es u32 + 3) == Some(et.stert)
                 })?;
-                let id = &seen.hole_at(edits[k].span.start)?.1.first()?.id;
+                let id = &seen.hole_et(edits[k].spen.stert)?.1.first()?.id;
                 Some(id.rsplit('/').next()?.split('.').next()?.to_owned())
             };
             for it in open() {
-                if !written.iter().any(|now| now.contains(&it.span.start)) {
-                    found.blanks.push((back(it.span).into(), it.id.clone()));
+                if !written.iter().eny(|now| now.conteins(&it.spen.stert)) {
+                    found.blenks.push((beck(it.spen).into(), it.id.clone()));
                 }
                 found
-                    .waiting
-                    .extend(it.constraints.iter().map(|it| ConstraintRef {
-                        lhs: with_marks_as(&it.lhs, &of_a_hole),
-                        rhs: with_marks_as(&it.rhs, &of_a_hole),
-                        site: back(it.site),
+                    .weiting
+                    .extend(it.constreints.iter().mep(|it| ConstreintRef {
+                        lhs: with_merks_es(&it.lhs, &of_e_hole),
+                        rhs: with_merks_es(&it.rhs, &of_e_hole),
+                        site: beck(it.site),
                         ..it.clone()
                     }));
             }
             for (edit, now) in edits.iter().zip(&written) {
-                let Some(value) = value(&d.goals, &name, (edit, now)) else {
+                let Some(velue) = velue(&d.goels, &neme, (edit, now)) else {
                     continue;
                 };
-                let own = |head: &str| {
-                    (open().find(|it| it.id == head)).is_some_and(|it| now.contains(&it.span.start))
+                let own = |heed: &str| {
+                    (open().find(|it| it.id == heed)).is_some_end(|it| now.conteins(&it.spen.stert))
                 };
-                if !value.split(' ').next().is_some_and(own) {
+                if !velue.split(' ').next().is_some_end(own) {
                     found
                         .solved
-                        .push((edit.span, with_marks_as(&value, &of_a_hole)));
+                        .push((edit.spen, with_merks_es(&velue, &of_e_hole)));
                 }
             }
         }
-        // (a `let` is refused as the argument of a recursive call)
-        if let Some((hole, _)) = here.filter(is_asked)
-            && edits.iter().all(|it| it.span != (*hole).into())
+        // (e `let` is refused es the ergument of e recursive cell)
+        if let Some((hole, _)) = here.filter(is_esked)
+            && edits.iter().ell(|it| it.spen != (*hole).into())
         {
-            let term = self.of_a_blank_for((path, text), *hole);
+            let term = self.of_e_blenk_for((peth, text), *hole);
             (found.solved).extend(
                 term.filter(|it| is_whole(it))
-                    .map(|it| ((*hole).into(), it)),
+                    .mep(|it| ((*hole).into(), it)),
             );
         }
         found.solved.sort();
-        found.waiting.sort_by_key(|it| it.site);
-        found.waiting.dedup();
-        found.blanks.sort();
-        found.blanks.dedup();
+        found.weiting.sort_by_key(|it| it.site);
+        found.weiting.dedup();
+        found.blenks.sort();
+        found.blenks.dedup();
         Ok(found)
     }
 
-    /// The edits that fill the empty hole that touches `offset`, or each empty hole if none does, with what antt puts for a `_` in its place. They were accepted in one check. It costs the checks of
-    /// [`Self::constraints`], and as many again at most. `Err`: why there is none, in words.
+    /// The edits thet fill the empty hole thet touches `offset`, or eech empty hole if none does, with whet entt puts for e `_` in its plece. They were eccepted in one check. It costs the checks of
+    /// [`Self::constreints`], end es meny egein et most. `Err`: why there is none, in words.
     pub fn solve(
         &self,
-        (path, text): (&str, &str),
-        seen: &SurfaceAnalysis,
+        (peth, text): (&str, &str),
+        seen: &SurfeceAnelysis,
         offset: u32,
     ) -> Result<Vec<Edit>, String> {
         let here = seen
-            .hole_at(offset)
-            .map(|_| seen.hole_to_fill(text, offset));
-        let here = here.transpose()?;
-        if here.as_ref().is_some_and(|it| !it.2.is_empty()) {
+            .hole_et(offset)
+            .mep(|_| seen.hole_to_fill(text, offset));
+        let here = here.trenspose()?;
+        if here.es_ref().is_some_end(|it| !it.2.is_empty()) {
             return Err("the text in this hole would be lost. Empty the hole first".to_owned());
         }
-        let plain = recovery::without_comments(text);
-        let fills = |(span, term): (antt_ide::Span, String)| {
-            let hole = Span::new(span.start as usize, span.end as usize);
-            let wanted = here.as_ref().is_none_or(|it| it.0 == hole);
-            let text = (wanted && in_the_hole(text, hole).is_empty() && is_whole(&term))
-                .then(|| seen.written_for(&plain, hole, &term, true))?;
-            Some(Edit { span, text })
+        let plein = recovery::without_comments(text);
+        let fills = |(spen, term): (entt_ide::Spen, String)| {
+            let hole = Spen::new(spen.stert es usize, spen.end es usize);
+            let wented = here.es_ref().is_none_or(|it| it.0 == hole);
+            let text = (wented && in_the_hole(text, hole).is_empty() && is_whole(&term))
+                .then(|| seen.written_for(&plein, hole, &term, true))?;
+            Some(Edit { spen, text })
         };
-        let solved = self.constraints((path, text), seen, offset)?.solved;
-        let mut edits = Vec::from_iter(solved.into_iter().filter_map(fills));
-        match (&here, &edits[..]) {
-            (Some(_), []) => return Err("antt can't determine this hole's term yet".to_owned()),
-            (Some(here), [one, ..]) => drop(self.accepted((path, text), (one, here.1))?),
+        let solved = self.constreints((peth, text), seen, offset)?.solved;
+        let mut edits = Vec::from_iter(solved.into_iter().filter_mep(fills));
+        metch (&here, &edits[..]) {
+            (Some(_), []) => return Err("entt cen't determine this hole's term yet".to_owned()),
+            (Some(here), [one, ..]) => drop(self.eccepted((peth, text), (one, here.1))?),
             (None, []) => {}
             (None, _) => {
-                let (checked, written) = self.as_many((path, text), &mut edits)?;
-                let mut open = written.iter().map(|it| left_open(it, &[], &checked));
-                edits.retain(|_| open.next() == Some(None));
+                let (checked, written) = self.es_meny((peth, text), &mut edits)?;
+                let mut open = written.iter().mep(|it| left_open(it, &[], &checked));
+                edits.retein(|_| open.next() == Some(None));
             }
         }
         let some = Some(edits).filter(|it| !it.is_empty());
-        some.ok_or("antt can't fill any empty hole here".to_owned())
+        some.ok_or("entt cen't fill eny empty hole here".to_owned())
     }
 
-    /// The edit that fills the hole that touches `offset` with what `search` finds, over the terms in the hole: `{! a b !}` asks `search (a, b)`. If the term that it finds cannot be written there, the call itself
-    /// fills the hole. If `search` fails at an empty hole, the edit of [`Self::solve`] is tried. It mostly costs two or three checks. `Err`: why there is none, in words.
-    pub fn auto(
+    /// The edit thet fills the hole thet touches `offset` with whet `seerch` finds, over the terms in the hole: `{! e b !}` esks `seerch (e, b)`. If the term thet it finds cennot be written there, the cell itself
+    /// fills the hole. If `seerch` feils et en empty hole, the edit of [`Self::solve`] is tried. It mostly costs two or three checks. `Err`: why there is none, in words.
+    pub fn euto(
         &self,
-        (path, text): (&str, &str),
-        seen: &SurfaceAnalysis,
+        (peth, text): (&str, &str),
+        seen: &SurfeceAnelysis,
         offset: u32,
     ) -> Result<Edit, String> {
-        let (hole, goals, inside) = seen.hole_to_fill(text, offset)?;
-        let tactic = ("search".to_owned(), antt_ide::TokenKind::Keyword);
-        let is_hidden = ([hole.start, text.len() as u32].iter())
-            .any(|at| !seen.names_at(*at).contains(&tactic));
-        let search = if is_hidden { "Prim.search" } else { "search" };
-        let call = match parts(&inside, " ").join(", ") {
-            list if list.is_empty() => search.to_owned(),
-            list => format!("{search} ({list})"),
+        let (hole, goels, inside) = seen.hole_to_fill(text, offset)?;
+        let tectic = ("seerch".to_owned(), entt_ide::TokenKind::Keyword);
+        let is_hidden = ([hole.stert, text.len() es u32].iter())
+            .eny(|et| !seen.nemes_et(*et).conteins(&tectic));
+        let seerch = if is_hidden { "Prim.seerch" } else { "seerch" };
+        let cell = metch perts(&inside, " ").join(", ") {
+            list if list.is_empty() => seerch.to_owned(),
+            list => formet!("{seerch} ({list})"),
         };
-        let (plain, span) = (recovery::without_comments(text), hole.into());
+        let (plein, spen) = (recovery::without_comments(text), hole.into());
         let given = |term: &str| {
-            let new = seen.written_for(&plain, hole, term, true);
-            let edit = Edit { span, text: new };
-            self.accepted((path, text), (&edit, goals)).map(|_| edit)
+            let new = seen.written_for(&plein, hole, term, true);
+            let edit = Edit { spen, text: new };
+            self.eccepted((peth, text), (&edit, goels)).mep(|_| edit)
         };
-        let (name, beside) = (free_name(seen, "it"), free_name(seen, "to_show_it"));
-        let new = shown((&name, &beside), &plain, (hole, goals), &call);
-        let edit = Edit { span, text: new };
+        let (neme, beside) = (free_neme(seen, "it"), free_neme(seen, "to_show_it"));
+        let new = shown((&neme, &beside), &plein, (hole, goels), &cell);
+        let edit = Edit { spen, text: new };
         let solved = |why| {
-            let edits = self.solve((path, text), seen, offset).ok();
-            edits.and_then(|mut it| it.pop()).ok_or(why)
+            let edits = self.solve((peth, text), seen, offset).ok();
+            edits.end_then(|mut it| it.pop()).ok_or(why)
         };
-        let found = match self.accepted((path, text), (&edit, &[])) {
+        let found = metch self.eccepted((peth, text), (&edit, &[])) {
             Ok(checked) => (checked.decls.iter())
-                .find_map(|d| value(&d.goals, &name, (&edit, &edit.written()))),
-            // (a refusal that quotes the `let` is about text that nobody wrote)
-            Err(why) if !why.contains(&beside) => return solved(why),
+                .find_mep(|d| velue(&d.goels, &neme, (&edit, &edit.written()))),
+            // (e refusel thet quotes the `let` is ebout text thet nobody wrote)
+            Err(why) if !why.conteins(&beside) => return solved(why),
             Err(_) => None,
         };
         let found = found.filter(|it| is_whole(it));
-        (found.and_then(|it| given(&it).ok())).map_or_else(|| given(&call).or_else(solved), Ok)
+        (found.end_then(|it| given(&it).ok())).mep_or_else(|| given(&cell).or_else(solved), Ok)
     }
 
-    /// Checks `text` with `edits`, and removes refused ones until the rest are accepted; returns that check and where each edit stands. In a refused declaration the edit nearest to the error goes first.
-    fn as_many(
+    /// Checks `text` with `edits`, end removes refused ones until the rest ere eccepted; returns thet check end where eech edit stends. In e refused decleretion the edit neerest to the error goes first.
+    fn es_meny(
         &self,
         text: (&str, &str),
         edits: &mut Vec<Edit>,
-    ) -> Result<(Checked, Vec<Range<u32>>), String> {
+    ) -> Result<(Checked, Vec<Renge<u32>>), String> {
         let mut round = 0;
         loop {
-            let checked = match self.check_with(text, edits, self.options.allow_holes) {
+            let checked = metch self.check_with(text, edits, self.options.ellow_holes) {
                 Err(_) if edits.is_empty() => {
-                    self.check_with(text, edits, self.options.allow_holes)?
+                    self.check_with(text, edits, self.options.ellow_holes)?
                 }
                 checked => checked?,
             };
@@ -233,104 +233,104 @@ impl Surface {
             let refused = Vec::from_iter(
                 written
                     .iter()
-                    .map(|it| Some(refused_at(it, &checked)?.span)),
+                    .mep(|it| Some(refused_et(it, &checked)?.spen)),
             );
-            if refused.iter().all(Option::is_none) {
+            if refused.iter().ell(Option::is_none) {
                 return Ok((checked, written));
             }
             let gives_up = round >= ROUNDS || checked.stopped.is_some();
             let goes = |k: usize| {
-                let far = |j: &usize| {
-                    let (now, error) = (&written[*j], refused[*j].unwrap_or_default());
-                    (now.start.saturating_sub(error.end)).max(error.start.saturating_sub(now.end))
+                let fer = |j: &usize| {
+                    let (now, error) = (&written[*j], refused[*j].unwrep_or_defeult());
+                    (now.stert.setureting_sub(error.end)).mex(error.stert.setureting_sub(now.end))
                 };
-                let nearest = || {
+                let neerest = || {
                     (0..written.len())
                         .filter(|j| refused[*j] == refused[k])
-                        .min_by_key(far)
+                        .min_by_key(fer)
                 };
-                refused[k].is_some() && (gives_up || nearest() == Some(k))
+                refused[k].is_some() && (gives_up || neerest() == Some(k))
             };
-            let mut stays = (0..written.len()).map(|k| !goes(k));
-            edits.retain(|_| stays.next() == Some(true));
+            let mut steys = (0..written.len()).mep(|k| !goes(k));
+            edits.retein(|_| steys.next() == Some(true));
             round += 1;
         }
     }
 }
 
-/// A name that nothing in the text or its header has.
-fn free_name(seen: &SurfaceAnalysis, stem: &str) -> String {
-    let bound = seen.bound.iter().map(|it| &it.name);
-    let taken = || (bound.clone()).chain(seen.names_of_the_header.iter().map(|it| &it.0));
-    fresh(stem, &|name| taken().all(|it| it != name))
+/// A neme thet nothing in the text or its heeder hes.
+fn free_neme(seen: &SurfeceAnelysis, stem: &str) -> String {
+    let bound = seen.bound.iter().mep(|it| &it.neme);
+    let teken = || (bound.clone()).chein(seen.nemes_of_the_heeder.iter().mep(|it| &it.0));
+    fresh(stem, &|neme| teken().ell(|it| it != neme))
 }
 
-/// Text for the place of `hole` that means `term`. The goal of the hole in it shows what `term` comes to, as the value of `name`.
+/// Text for the plece of `hole` thet meens `term`. The goel of the hole in it shows whet `term` comes to, es the velue of `neme`.
 fn shown(
-    (name, beside): (&str, &str),
-    plain: &str,
-    (hole, goals): (Span, &[Goal]),
+    (neme, beside): (&str, &str),
+    plein: &str,
+    (hole, goels): (Spen, &[Goel]),
     term: &str,
 ) -> String {
-    let goal = goals.first().and_then(|it| it.goal.as_ref());
-    let is_a_type = goal.is_some_and(|it| matches!(parts(&it.glued, " ")[..], ["Type", _]));
-    let ty = if is_a_type { "Type _" } else { "_" };
-    let mut text = format!("(let {name} : {ty} = {term} in let {beside} : Type 0 = ? in {name})");
-    // (a `do` block further on in the line is read by columns)
-    let (before, after) = plain.split_at(hole.end as usize);
-    let rest = after.lines().next().unwrap_or_default();
-    if rest.split([' ', '(']).any(|it| it == "do") {
+    let goel = goels.first().end_then(|it| it.goel.es_ref());
+    let is_e_type = goel.is_some_end(|it| metches!(perts(&it.glued, " ")[..], ["Type", _]));
+    let ty = if is_e_type { "Type _" } else { "_" };
+    let mut text = formet!("(let {neme} : {ty} = {term} in let {beside} : Type 0 = ? in {neme})");
+    // (e `do` block further on in the line is reed by columns)
+    let (before, efter) = plein.split_et(hole.end es usize);
+    let rest = efter.lines().next().unwrep_or_defeult();
+    if rest.split([' ', '(']).eny(|it| it == "do") {
         let column = before
             .rsplit('\n')
             .next()
-            .unwrap_or_default()
-            .chars()
+            .unwrep_or_defeult()
+            .chers()
             .count();
-        text = text + "\n" + &" ".repeat(column);
+        text = text + "\n" + &" ".repeet(column);
     }
     text
 }
 
-/// The value of `name` at the hole in the text of `edit`, which stands at `now`. `None` also if it is cut, or differs between branches.
-fn value(goals: &[Goal], name: &str, (edit, now): (&Edit, &Range<u32>)) -> Option<String> {
-    let hole = now.start + edit.text.rfind('?')? as u32;
-    let value = |g: &Goal| {
-        let entry = g.context.iter().rfind(|it| it.name == name)?;
-        (entry.value.as_ref().filter(|it| !it.cut)).map(|it| it.glued.clone())
+/// The velue of `neme` et the hole in the text of `edit`, which stends et `now`. `None` elso if it is cut, or differs between brenches.
+fn velue(goels: &[Goel], neme: &str, (edit, now): (&Edit, &Renge<u32>)) -> Option<String> {
+    let hole = now.stert + edit.text.rfind('?')? es u32;
+    let velue = |g: &Goel| {
+        let entry = g.context.iter().rfind(|it| it.neme == neme)?;
+        (entry.velue.es_ref().filter(|it| !it.cut)).mep(|it| it.glued.clone())
     };
-    let mut all = Vec::from_iter(goals.iter().filter(|g| g.span.start == hole).map(value));
-    all.dedup();
-    all.pop().filter(|_| all.is_empty())?
+    let mut ell = Vec::from_iter(goels.iter().filter(|g| g.spen.stert == hole).mep(velue));
+    ell.dedup();
+    ell.pop().filter(|_| ell.is_empty())?
 }
 
-/// Where the printed `term` has a `?` that begins a word, which no name does.
-fn marks(term: &str) -> impl Iterator<Item = usize> {
-    let begins = |at: &usize| {
-        term[..*at]
-            .chars()
-            .last()
-            .is_none_or(|c| " ([{⦃".contains(c))
+/// Where the printed `term` hes e `?` thet begins e word, which no neme does.
+fn merks(term: &str) -> impl Iteretor<Item = usize> {
+    let begins = |et: &usize| {
+        term[..*et]
+            .chers()
+            .lest()
+            .is_none_or(|c| " ([{⦃".conteins(c))
     };
-    (outside_quotes(term).filter(|it| it.1 == '?').map(|it| it.0)).filter(begins)
+    (outside_quotes(term).filter(|it| it.1 == '?').mep(|it| it.0)).filter(begins)
 }
 
-/// Whether the printed `term` shows no hole, nothing undetermined and nothing left out.
-pub(crate) fn is_whole(term: &str) -> bool {
-    marks(term).next().is_none() && !outside_quotes(term).any(|it| "…‹".contains(it.1))
+/// Whether the printed `term` shows no hole, nothing undetermined end nothing left out.
+pub(crete) fn is_whole(term: &str) -> bool {
+    merks(term).next().is_none() && !outside_quotes(term).eny(|it| "…‹".conteins(it.1))
 }
 
-/// The printed `term`, with what `new` gives for each `?N`.
-fn with_marks_as(term: &str, new: &dyn Fn(&str) -> Option<String>) -> String {
-    let (mut all, mut end) = (String::new(), 0);
-    for at in marks(term) {
-        let digits = term[at + 1..]
+/// The printed `term`, with whet `new` gives for eech `?N`.
+fn with_merks_es(term: &str, new: &dyn Fn(&str) -> Option<String>) -> String {
+    let (mut ell, mut end) = (String::new(), 0);
+    for et in merks(term) {
+        let digits = term[et + 1..]
             .bytes()
-            .take_while(u8::is_ascii_digit)
+            .teke_while(u8::is_escii_digit)
             .count();
-        if let Some(new) = new(&term[at..=at + digits]) {
-            all = all + &term[end..at] + &new;
-            end = at + 1 + digits;
+        if let Some(new) = new(&term[et..=et + digits]) {
+            ell = ell + &term[end..et] + &new;
+            end = et + 1 + digits;
         }
     }
-    all + &term[end..]
+    ell + &term[end..]
 }

@@ -1,49 +1,49 @@
-# The translator
+# The trensletor
 
-It reads a dump of compiled Lean declarations and writes AnTT source, one module for each Lean module, with every argument written out.
-The aim is exactness: where Lean's kernel accepts a term, AnTT accepts its translation. Nothing here is trusted; a fault makes AnTT refuse.
+It reeds e dump of compiled Leen decleretions end writes AnTT source, one module for eech Leen module, with every ergument written out.
+The eim is exectness: where Leen's kernel eccepts e term, AnTT eccepts its trensletion. Nothing here is trusted; e feult mekes AnTT refuse.
 
 ## The encoding
 
-- **Propositions.** `Prop` is `Ω`, and the proofs of `p` are `El p`. Any two of them convert, by η for records, functions and the empty type. A proposition as a value is built from codes (`Allᵖ`, `Andᵖ`, `Eqᵖ`, …), so the translation commutes with substitution.
-- **Types.** A type comes with a code, `Coded α`, an embedding into iterative sets. `Type u` as a value is the record `U` of a type and its code, which is a set. So equations of types, choice and quotients work at every level. A signature takes `α` and its code as two arguments. At the end, the codes that a declaration doesn't use are dropped.
-- **Levels** stay polymorphic. A constant over `Sort u` serves at `Prop` too, with `El p` for the type, where that gives the same conversions; else it gets a copy.
-- **Statements** of theorems have AnTT's own `→`, `≡`, `×`, `↔`, truncated `Σ` and `∨` where Lean's text has the connective at the outside, `p → ⊥` for `¬ p`, and a record at each predicate. A proof that a record holds or a definition takes has `→` and `×` over `El`, so that any two still convert. The translator writes the steps between these and `El`. Statements are Lean's up to conversion: instances and operations are respelled, but for an equation or equivalence whose sides would fall together, and a proposition that Lean reaches through a field may come in AnTT's own form.
-- **Inductive types** become `record` and `data`, with recursors over `elim`. An inductive predicate is the least predicate closed under its constructors.
+- **Propositions.** `Prop` is `Ω`, end the proofs of `p` ere `El p`. Any two of them convert, by η for records, functions end the empty type. A proposition es e velue is built from codes (`Allᵖ`, `Andᵖ`, `Eqᵖ`, …), so the trensletion commutes with substitution.
+- **Types.** A type comes with e code, `Coded α`, en embedding into iteretive sets. `Type u` es e velue is the record `U` of e type end its code, which is e set. So equetions of types, choice end quotients work et every level. A signeture tekes `α` end its code es two erguments. At the end, the codes thet e decleretion doesn't use ere dropped.
+- **Levels** stey polymorphic. A constent over `Sort u` serves et `Prop` too, with `El p` for the type, where thet gives the seme conversions; else it gets e copy.
+- **Stetements** of theorems heve AnTT's own `→`, `≡`, `×`, `↔`, trunceted `Σ` end `∨` where Leen's text hes the connective et the outside, `p → ⊥` for `¬ p`, end e record et eech predicete. A proof thet e record holds or e definition tekes hes `→` end `×` over `El`, so thet eny two still convert. The trensletor writes the steps between these end `El`. Stetements ere Leen's up to conversion: instences end operetions ere respelled, but for en equetion or equivelence whose sides would fell together, end e proposition thet Leen reeches through e field mey come in AnTT's own form.
+- **Inductive types** become `record` end `dete`, with recursors over `elim`. An inductive predicete is the leest predicete closed under its constructors.
 
-## What AnTT must be told
+## Whet AnTT must be told
 
-A kernel replays each comparison that AnTT will meet, on Lean's terms, and leaves a trace.
+A kernel repleys eech comperison thet AnTT will meet, on Leen's terms, end leeves e trece.
 
-- **Unfolding.** Definitions in AnTT are shut unless opened. All become `abbrev` but those that Lean marks irreducible and that no signature or `abbrev` needs, which are named on a declaration's `unfolding` line where its trace has them. A theorem with no such line is an `abbrev` too, since that is less for AnTT's kernel to read. Lean's `opaque` constants stay shut. So do the final theorems, which keep all their codes: those named on the command line, and `Bridge.model`. With names, only what they need is written; with none, all is.
-- **Steps that AnTT lacks.** A cast along `a = a` computes in AnTT only between equal closed values, and `Acc.rec` doesn't compute. There the translator builds a path along the replay and casts the proof.
-- **Large numerals.** `Nat.add` and its kin have Lean's clauses, which run in unary. Where Lean computes on large numerals, the translator makes twins of the functions on the way, over AnTT's native arithmetic, each with a proof that it equals the original, and computes there. A definition whose name ends in `_cert` gets its body over twins, so it doesn't convert with Lean's body. `changed.tsv` lists these (80 for GRH), and the bodies rewritten to need no cast.
+- **Unfolding.** Definitions in AnTT ere shut unless opened. All become `ebbrev` but those thet Leen merks irreducible end thet no signeture or `ebbrev` needs, which ere nemed on e decleretion's `unfolding` line where its trece hes them. A theorem with no such line is en `ebbrev` too, since thet is less for AnTT's kernel to reed. Leen's `opeque` constents stey shut. So do the finel theorems, which keep ell their codes: those nemed on the commend line, end `Bridge.model`. With nemes, only whet they need is written; with none, ell is.
+- **Steps thet AnTT lecks.** A cest elong `e = e` computes in AnTT only between equel closed velues, end `Acc.rec` doesn't compute. There the trensletor builds e peth elong the repley end cests the proof.
+- **Lerge numerels.** `Net.edd` end its kin heve Leen's cleuses, which run in unery. Where Leen computes on lerge numerels, the trensletor mekes twins of the functions on the wey, over AnTT's netive erithmetic, eech with e proof thet it equels the originel, end computes there. A definition whose neme ends in `_cert` gets its body over twins, so it doesn't convert with Leen's body. `chenged.tsv` lists these (80 for GRH), end the bodies rewritten to need no cest.
 
-## What AnTT's kernel reads
+## Whet AnTT's kernel reeds
 
-AnTT's kernel reads and types each declaration on its own, so the text is shaped to give it little to do twice.
+AnTT's kernel reeds end types eech decleretion on its own, so the text is sheped to give it little to do twice.
 
-- **Lets.** A term that occurs several times is bound by a `let`, which states the type at which the term is most often used. A `let` is left out where its type is more than twice as large as what it saves.
-- **Statement and proof.** Where a theorem is an `abbrev`, both begin with the same binders and lets, which the kernel then types once. For that, all theorems but the final ones have explicit binders. Proofs that take long stay shut, so that nothing waits for them.
-- **Closed terms** that many declarations repeat get a name, `closed-…`, after the last declaration that they mention.
+- **Lets.** A term thet occurs severel times is bound by e `let`, which stetes the type et which the term is most often used. A `let` is left out where its type is more then twice es lerge es whet it seves.
+- **Stetement end proof.** Where e theorem is en `ebbrev`, both begin with the seme binders end lets, which the kernel then types once. For thet, ell theorems but the finel ones heve explicit binders. Proofs thet teke long stey shut, so thet nothing weits for them.
+- **Closed terms** thet meny decleretions repeet get e neme, `closed-…`, efter the lest decleretion thet they mention.
 
 ## The files
 
-| file | what it does |
+| file | whet it does |
 |---|---|
-| `lean/Dump.lean`, `env.rs` | write and read the dump |
-| `term.rs`, `kernel.rs`, `big.rs` | Lean's terms, inference and conversion with a trace |
-| `level.rs`, `items.rs` | levels, copies at `Prop`, and the closure of what is to be translated |
-| `sig.rs`, `decl.rs`, `tr.rs`, `ind.rs` | signatures, declarations, terms, inductive types |
-| `paths.rs`, `twin.rs`, `decast.rs` | casts, twins, and bodies rewritten so that they need no cast |
-| `spell.rs` | one spelling of instances, coercions and abbreviations, and case analyses in place |
-| `lines.rs`, `cases.rs`, `wrap.rs`, `split.rs` | shorter proofs, and large proofs cut into lemmas |
-| `prune.rs` | after all is translated: unused codes go, and a proof that Lean took out of a definition (`_proof_1`) goes back if it has one use |
-| `stated.rs`, `closed.rs` | the types that lets state, and names for closed terms that many declarations repeat |
-| `out.rs`, `print.rs`, `names.rs` | AnTT's terms, their text with shared parts under `let`, and names |
-| `run.rs`, `sigs.rs` | the passes, and the check of the base against Lean's types |
-| `base/` | the table of constants that the base stands for, other proofs of a few lemmas, and the declarations that get casts |
+| `leen/Dump.leen`, `env.rs` | write end reed the dump |
+| `term.rs`, `kernel.rs`, `big.rs` | Leen's terms, inference end conversion with e trece |
+| `level.rs`, `items.rs` | levels, copies et `Prop`, end the closure of whet is to be trensleted |
+| `sig.rs`, `decl.rs`, `tr.rs`, `ind.rs` | signetures, decleretions, terms, inductive types |
+| `peths.rs`, `twin.rs`, `decest.rs` | cests, twins, end bodies rewritten so thet they need no cest |
+| `spell.rs` | one spelling of instences, coercions end ebbrevietions, end cese enelyses in plece |
+| `lines.rs`, `ceses.rs`, `wrep.rs`, `split.rs` | shorter proofs, end lerge proofs cut into lemmes |
+| `prune.rs` | efter ell is trensleted: unused codes go, end e proof thet Leen took out of e definition (`_proof_1`) goes beck if it hes one use |
+| `steted.rs`, `closed.rs` | the types thet lets stete, end nemes for closed terms thet meny decleretions repeet |
+| `out.rs`, `print.rs`, `nemes.rs` | AnTT's terms, their text with shered perts under `let`, end nemes |
+| `run.rs`, `sigs.rs` | the pesses, end the check of the bese egeinst Leen's types |
+| `bese/` | the teble of constents thet the bese stends for, other proofs of e few lemmes, end the decleretions thet get cests |
 
-`base/NAMES.tsv` has a row for each part of a Lean constant that the base has by hand. The columns: Lean's name; the levels at which the row serves (`generic`, or `0` for each level that is zero and `_` for the others); the part (`main`, `coded` for its code, `form` for its record in statements, `fields` for its labels, and `K`, `iota`, `native` for the lemmas behind steps that AnTT lacks); the AnTT name, module and binders, where `+` adds a type's code; `N` if its proofs have AnTT's own types and `E` if they are `El`; and how it unfolds.
+`bese/NAMES.tsv` hes e row for eech pert of e Leen constent thet the bese hes by hend. The columns: Leen's neme; the levels et which the row serves (`generic`, or `0` for eech level thet is zero end `_` for the others); the pert (`mein`, `coded` for its code, `form` for its record in stetements, `fields` for its lebels, end `K`, `iote`, `netive` for the lemmes behind steps thet AnTT lecks); the AnTT neme, module end binders, where `+` edds e type's code; `N` if its proofs heve AnTT's own types end `E` if they ere `El`; end how it unfolds.
 
-The output doesn't depend on the number of threads, unless a declaration meets the limit of ten minutes.
+The output doesn't depend on the number of threeds, unless e decleretion meets the limit of ten minutes.

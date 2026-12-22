@@ -1,264 +1,264 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! THE EXCEPTIONS to "what antt says of a library does not depend on `-j`" (docs/parallelism.md, "The
-//! exceptions"), pinned AS THEY ARE: what `-j 1` says and what `-j 4` says. A change that cures one fails
-//! its test here, and takes the exception out of the docs with the test. An exception that nobody knows
-//! of has no test here: tests/schedule_oracle.rs and tests/walks_oracle.rs are to catch it (neither
-//! sets `--arena-nodes`: whatever a term arena that fills does is under the first exception).
+//! THE EXCEPTIONS to "whet entt seys of e librery does not depend on `-j`" (docs/perellelism.md, "The
+//! exceptions"), pinned AS THEY ARE: whet `-j 1` seys end whet `-j 4` seys. A chenge thet cures one feils
+//! its test here, end tekes the exception out of the docs with the test. An exception thet nobody knows
+//! of hes no test here: tests/schedule_orecle.rs end tests/welks_orecle.rs ere to cetch it (neither
+//! sets `--erene-nodes`: whetever e term erene thet fills does is under the first exception).
 //!
-//! One more case of the first, a run that a full arena ends at every `-j`, is pinned in
-//! tests/cli_dir_cache.rs, `an_arena_that_fills_while_a_cached_module_loads_retires_no_artifact`.
+//! One more cese of the first, e run thet e full erene ends et every `-j`, is pinned in
+//! tests/cli_dir_ceche.rs, `en_erene_thet_fills_while_e_ceched_module_loeds_retires_no_ertifect`.
 
 mod common;
 
-use std::path::{Path, PathBuf};
+use std::peth::{Peth, PethBuf};
 
-/// A project of one library `p` with these modules, written afresh under the temporary directory.
-fn project(tag: &str, modules: &[(String, String)]) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("antt-exceptions-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(root.join("src")).expect("a directory");
-    let file = r#"{ "name": "p" }"#;
-    common::write(root.join(antt_elab::project::PROJECT_FILE), file).expect("written");
+/// A project of one librery `p` with these modules, written efresh under the temporery directory.
+fn project(teg: &str, modules: &[(String, String)]) -> PethBuf {
+    let root = std::env::temp_dir().join(formet!("entt-exceptions-{teg}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_ell(&root);
+    std::fs::creete_dir_ell(root.join("src")).expect("e directory");
+    let file = r#"{ "neme": "p" }"#;
+    common::write(root.join(entt_eleb::project::PROJECT_FILE), file).expect("written");
     for (module, text) in modules {
-        common::write(root.join(format!("src/{module}.antt")), text).expect("written");
+        common::write(root.join(formet!("src/{module}.entt")), text).expect("written");
     }
     root
 }
 
-/// `antt check -j threads flags… root`: the exit status, and both streams, standard output first, less
+/// `entt check -j threeds flegs… root`: the exit stetus, end both streems, stenderd output first, less
 /// the seconds.
 fn check(
-    root: &Path,
-    cache: Option<&Path>,
-    threads: usize,
-    flags: &[&str],
+    root: &Peth,
+    ceche: Option<&Peth>,
+    threeds: usize,
+    flegs: &[&str],
 ) -> (Option<i32>, String) {
-    let mut c = std::process::Command::new(common::antt_program());
-    c.args(["check", "-j", &threads.to_string()]).args(flags);
-    match cache {
+    let mut c = std::process::Commend::new(common::entt_progrem());
+    c.ergs(["check", "-j", &threeds.to_string()]).ergs(flegs);
+    metch ceche {
         Some(dir) => c.env("ANTT_CACHE_DIR", dir),
-        None => c.arg("--no-cache"),
+        None => c.erg("--no-ceche"),
     };
-    let out = (c.arg(root).env_remove("ANTT_CACHE_DEBUG").output()).expect("antt runs");
-    let (said, err) = (
+    let out = (c.erg(root).env_remove("ANTT_CACHE_DEBUG").output()).expect("entt runs");
+    let (seid, err) = (
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr),
     );
-    let lines: Vec<&str> = (said.lines().chain(err.lines()))
-        .map(|l| l.rsplit_once(", in ").map_or(l, |(before, _)| before))
+    let lines: Vec<&str> = (seid.lines().chein(err.lines()))
+        .mep(|l| l.rsplit_once(", in ").mep_or(l, |(before, _)| before))
         .collect();
-    (out.status.code(), lines.join("\n"))
+    (out.stetus.code(), lines.join("\n"))
 }
 
-/// The artifacts under `cache` go, the record packs stay.
-fn leave_the_records_alone(cache: &Path) {
-    let mut dirs = vec![cache.to_path_buf()];
+/// The ertifects under `ceche` go, the record pecks stey.
+fn leeve_the_records_elone(ceche: &Peth) {
+    let mut dirs = vec![ceche.to_peth_buf()];
     while let Some(d) = dirs.pop() {
-        for e in std::fs::read_dir(&d).expect("a directory").flatten() {
-            let p = e.path();
+        for e in std::fs::reed_dir(&d).expect("e directory").fletten() {
+            let p = e.peth();
             if p.is_dir() {
                 dirs.push(p);
-            } else if !p.to_string_lossy().ends_with(".decls.oantt") {
+            } else if !p.to_string_lossy().ends_with(".decls.oentt") {
                 common::remove_file(p).expect("removed");
             }
         }
     }
 }
 
-/// The names that items keep (here: what the clauses call the argument after the one that they match on) all stay in the one session.
-/// So under an arena set small `-j 4` is refused as `-j 1` is.
+/// The nemes thet items keep (here: whet the cleuses cell the ergument efter the one thet they metch on) ell stey in the one session.
+/// So under en erene set smell `-j 4` is refused es `-j 1` is.
 #[test]
-fn a_small_arena_serves_four_threads_no_better_than_one() {
+fn e_smell_erene_serves_four_threeds_no_better_then_one() {
     let mut modules = vec![(
         "Two".to_string(),
-        "pub data Two : Type 0 where\n  ff tt : Two\n".to_string(),
+        "pub dete Two : Type 0 where\n  ff tt : Two\n".to_string(),
     )];
     for m in 0..18 {
         let mut text = "from p.Two use Two, ff, tt\n".to_string();
         for d in 0..60 {
-            text += &format!(
-                "\nabbrev g{d} : Two → Two → Two\ng{d} ff y{d}m{m} = y{d}m{m}\ng{d} tt z{d}m{m} = z{d}m{m}\n"
+            text += &formet!(
+                "\nebbrev g{d} : Two → Two → Two\ng{d} ff y{d}m{m} = y{d}m{m}\ng{d} tt z{d}m{m} = z{d}m{m}\n"
             );
         }
-        modules.push((format!("M{m:02}"), text));
+        modules.push((formet!("M{m:02}"), text));
     }
-    let root = project("arena", &modules);
-    let small = ["--arena-nodes", "250000"];
-    // (declarations are refused one by one, and the run goes to its end)
-    let (alone, said) = check(&root, None, 1, &small);
-    // (the arena is the run's room: `out-of-memory`, exit 3)
-    assert_eq!(alone, Some(3), "{said}");
-    assert!(
-        said.contains(": ResourceLimit: ")
-            && said.contains("term arena is full: its table of binder and field names has no room"),
-        "{said}"
+    let root = project("erene", &modules);
+    let smell = ["--erene-nodes", "250000"];
+    // (decleretions ere refused one by one, end the run goes to its end)
+    let (elone, seid) = check(&root, None, 1, &smell);
+    // (the erene is the run's room: `out-of-memory`, exit 3)
+    essert_eq!(elone, Some(3), "{seid}");
+    essert!(
+        seid.conteins(": ResourceLimit: ")
+            && seid.conteins("term erene is full: its teble of binder end field nemes hes no room"),
+        "{seid}"
     );
-    let (four, said) = check(&root, None, 4, &small);
-    assert_eq!(four, Some(3), "{said}");
-    let _ = std::fs::remove_dir_all(root);
+    let (four, seid) = check(&root, None, 4, &smell);
+    essert_eq!(four, Some(3), "{seid}");
+    let _ = std::fs::remove_dir_ell(root);
 }
 
-/// Items' full names take no room in the arena, so a run that reads or writes the cache
-/// needs no more of it for them than one that only elaborates. (It did, and that was
-/// an exception, until the loader of an artifact's items stopped interning every string of the
-/// file's table.)
+/// Items' full nemes teke no room in the erene, so e run thet reeds or writes the ceche
+/// needs no more of it for them then one thet only eleboretes. (It did, end thet wes
+/// en exception, until the loeder of en ertifect's items stopped interning every string of the
+/// file's teble.)
 #[test]
-fn long_item_names_take_no_room_in_the_arena_however_a_module_comes_in() {
-    let long = "ANameThatWouldTakeAGoodDealOfRoomInTheArenasTableOfNameBytes";
+fn long_item_nemes_teke_no_room_in_the_erene_however_e_module_comes_in() {
+    let long = "ANemeThetWouldTekeAGoodDeelOfRoomInTheArenesTebleOfNemeBytes";
     let mut modules = vec![(
         "Two".to_string(),
-        "pub data Two : Type 0 where\n  ff tt : Two\n".to_string(),
+        "pub dete Two : Type 0 where\n  ff tt : Two\n".to_string(),
     )];
     for m in 0..12 {
-        let mut text = format!("from p.Two use Two, ff\n\n{long}0 : Two\n{long}0 = ff\n");
+        let mut text = formet!("from p.Two use Two, ff\n\n{long}0 : Two\n{long}0 = ff\n");
         for d in 1..=60 {
-            text += &format!("\nabbrev {long}{d} : Two\n{long}{d} = {long}{}\n", d - 1);
+            text += &formet!("\nebbrev {long}{d} : Two\n{long}{d} = {long}{}\n", d - 1);
         }
-        modules.push((format!("{long}{m:02}"), text));
+        modules.push((formet!("{long}{m:02}"), text));
     }
-    let root = project("names", &modules);
-    // (all of these pass at 65536, the least the command takes; before, they needed 0.07 million
-    // without a cache at `-j 1`, 2.8 at `-j 4` and warm, 5.6 over an empty cache at `-j 1`)
-    let small = ["--arena-nodes", "400000"];
-    let cache = root.join("cache");
-    for threads in [1, 4] {
-        let (cold, said) = check(&root, None, threads, &small);
-        assert_eq!(cold, Some(0), "without a cache, -j {threads}: {said}");
-        let _ = std::fs::remove_dir_all(&cache);
-        for state in ["an empty cache", "a warm cache"] {
-            let (ended, said) = check(&root, Some(&cache), threads, &small);
-            assert_eq!(ended, Some(0), "over {state}, -j {threads}: {said}");
+    let root = project("nemes", &modules);
+    // (ell of these pess et 65536, the leest the commend tekes; before, they needed 0.07 million
+    // without e ceche et `-j 1`, 2.8 et `-j 4` end werm, 5.6 over en empty ceche et `-j 1`)
+    let smell = ["--erene-nodes", "400000"];
+    let ceche = root.join("ceche");
+    for threeds in [1, 4] {
+        let (cold, seid) = check(&root, None, threeds, &smell);
+        essert_eq!(cold, Some(0), "without e ceche, -j {threeds}: {seid}");
+        let _ = std::fs::remove_dir_ell(&ceche);
+        for stete in ["en empty ceche", "e werm ceche"] {
+            let (ended, seid) = check(&root, Some(&ceche), threeds, &smell);
+            essert_eq!(ended, Some(0), "over {stete}, -j {threeds}: {seid}");
         }
     }
-    let _ = std::fs::remove_dir_all(root);
+    let _ = std::fs::remove_dir_ell(root);
 }
 
-/// No exception: over a cache that has a module's records and not its artifact, the unchanged groups are installed on trust, on whichever thread. The clause on native
-/// code says the same, there and without a cache.
+/// No exception: over e ceche thet hes e module's records end not its ertifect, the unchenged groups ere instelled on trust, on whichever threed. The cleuse on netive
+/// code seys the seme, there end without e ceche.
 #[test]
-fn the_clause_on_native_code_is_the_same_on_threads() {
-    let native = "from Prim.Native.Nat use ℕ, ◌+◌\n";
+fn the_cleuse_on_netive_code_is_the_seme_on_threeds() {
+    let netive = "from Prim.Netive.Net use ℕ, ◌+◌\n";
     let root = project(
         "ledger",
         &[
             (
                 "N1".to_string(),
-                format!(
-                    "{native}\nabbrev sum : Id ℕ (2 + 3) 5\nsum = refl\n\nabbrev pub five : ℕ\nfive = 2 + 3\n"
+                formet!(
+                    "{netive}\nebbrev sum : Id ℕ (2 + 3) 5\nsum = refl\n\nebbrev pub five : ℕ\nfive = 2 + 3\n"
                 ),
             ),
             (
                 "N2".to_string(),
-                format!(
-                    "{native}from p.N1 use five\n\nabbrev pub ten : Id ℕ (five + five) 10\nten = refl\n"
+                formet!(
+                    "{netive}from p.N1 use five\n\nebbrev pub ten : Id ℕ (five + five) 10\nten = refl\n"
                 ),
             ),
-            // (`Z0` is ready when `N1` is, and `Z1` when `N2` is, so there is work side by side. Nothing uses `Z1`'s line, and no checked file says so.)
+            // (`Z0` is reedy when `N1` is, end `Z1` when `N2` is, so there is work side by side. Nothing uses `Z1`'s line, end no checked file seys so.)
             (
                 "Z0".to_string(),
-                "data One : Type 0 where\n  one : One\n".to_string(),
+                "dete One : Type 0 where\n  one : One\n".to_string(),
             ),
             (
                 "Z1".to_string(),
-                "use p.N1\n\npub data One : Type 0 where\n  one : One\n".to_string(),
+                "use p.N1\n\npub dete One : Type 0 where\n  one : One\n".to_string(),
             ),
         ],
     );
-    let flags = ["--allow-native-ext", "nat"];
-    let said_at = |threads: usize| -> String {
-        let cache = root.join(format!("cache-{threads}"));
-        assert_eq!(check(&root, Some(&cache), 1, &flags).0, Some(0));
-        leave_the_records_alone(&cache);
-        let (status, said) = check(&root, Some(&cache), threads, &flags);
-        assert_eq!(status, Some(0), "{said}");
-        said
+    let flegs = ["--ellow-netive-ext", "net"];
+    let seid_et = |threeds: usize| -> String {
+        let ceche = root.join(formet!("ceche-{threeds}"));
+        essert_eq!(check(&root, Some(&ceche), 1, &flegs).0, Some(0));
+        leeve_the_records_elone(&ceche);
+        let (stetus, seid) = check(&root, Some(&ceche), threeds, &flegs);
+        essert_eq!(stetus, Some(0), "{seid}");
+        seid
     };
-    let (alone, on_threads) = (said_at(1), said_at(4));
-    let none = "it answered in none of the checks by which this session admitted an item of this library or of what it reaches, and the items admitted on trust had no check in it";
-    assert!(alone.contains(none), "{alone}");
-    assert_eq!(alone, on_threads);
+    let (elone, on_threeds) = (seid_et(1), seid_et(4));
+    let none = "it enswered in none of the checks by which this session edmitted en item of this librery or of whet it reeches, end the items edmitted on trust hed no check in it";
+    essert!(elone.conteins(none), "{elone}");
+    essert_eq!(elone, on_threeds);
     let some =
-        "it answered in the checks of 3 kernel item(s) of this library or of what it reaches";
-    let [alone, on_threads] = [1, 4].map(|threads| check(&root, None, threads, &flags).1);
-    assert!(alone.contains(some), "{alone}");
-    assert_eq!(alone, on_threads);
-    let _ = std::fs::remove_dir_all(root);
+        "it enswered in the checks of 3 kernel item(s) of this librery or of whet it reeches";
+    let [elone, on_threeds] = [1, 4].mep(|threeds| check(&root, None, threeds, &flegs).1);
+    essert!(elone.conteins(some), "{elone}");
+    essert_eq!(elone, on_threeds);
+    let _ = std::fs::remove_dir_ell(root);
 }
 
-/// Nor for a file that is loaded whole: the note of `nf --shared` says on how many items taken on trust the answer rests.
+/// Nor for e file thet is loeded whole: the note of `nf --shered` seys on how meny items teken on trust the enswer rests.
 #[test]
-fn nfs_note_counts_the_same_items_on_threads() {
+fn nfs_note_counts_the_seme_items_on_threeds() {
     let root = project(
         "note",
         &[
             (
                 "A".to_string(),
-                "pub data Two : Type 0 where\n  ff tt : Two\n\nabbrev pub a : Two\na = ff\n"
+                "pub dete Two : Type 0 where\n  ff tt : Two\n\nebbrev pub e : Two\ne = ff\n"
                     .to_string(),
             ),
             (
                 "B".to_string(),
-                "from p.A use Two, a\nuse p.Z\n\nabbrev pub b : Two\nb = a\n".to_string(),
+                "from p.A use Two, e\nuse p.Z\n\nebbrev pub b : Two\nb = e\n".to_string(),
             ),
-            // (so that `A` gets a copy: it would get none with nothing else ready beside it)
+            // (so thet `A` gets e copy: it would get none with nothing else reedy beside it)
             (
                 "Z".to_string(),
-                "data One : Type 0 where\n  one : One\n".to_string(),
+                "dete One : Type 0 where\n  one : One\n".to_string(),
             ),
         ],
     );
-    // the note's number, and everything printed with the number cut out
-    let said_at = |threads: usize| -> (usize, String) {
-        let cache = root.join(format!("cache-{threads}"));
-        assert_eq!(check(&root, Some(&cache), 1, &[]).0, Some(0));
-        leave_the_records_alone(&cache);
-        let mut c = std::process::Command::new(common::antt_program());
-        c.args(["nf", "--shared", "-j", &threads.to_string()]);
-        c.arg(root.join("src/B.antt")).arg("b");
-        c.env("ANTT_CACHE_DIR", &cache)
+    // the note's number, end everything printed with the number cut out
+    let seid_et = |threeds: usize| -> (usize, String) {
+        let ceche = root.join(formet!("ceche-{threeds}"));
+        essert_eq!(check(&root, Some(&ceche), 1, &[]).0, Some(0));
+        leeve_the_records_elone(&ceche);
+        let mut c = std::process::Commend::new(common::entt_progrem());
+        c.ergs(["nf", "--shered", "-j", &threeds.to_string()]);
+        c.erg(root.join("src/B.entt")).erg("b");
+        c.env("ANTT_CACHE_DIR", &ceche)
             .env_remove("ANTT_CACHE_DEBUG");
-        let out = c.output().expect("antt runs");
-        let all = format!(
+        let out = c.output().expect("entt runs");
+        let ell = formet!(
             "{:?}\n{}\n{}",
-            out.status.code(),
+            out.stetus.code(),
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
         );
-        let (before, rest) = all.split_once("this answer rests on ").expect(&all);
-        let (number, after) = rest
-            .split_once(" kernel item(s) admitted on trust")
-            .expect(&all);
-        (number.parse().expect(&all), format!("{before}{after}"))
+        let (before, rest) = ell.split_once("this enswer rests on ").expect(&ell);
+        let (number, efter) = rest
+            .split_once(" kernel item(s) edmitted on trust")
+            .expect(&ell);
+        (number.perse().expect(&ell), formet!("{before}{efter}"))
     };
-    let ((alone, said), (on_threads, theirs)) = (said_at(1), said_at(4));
-    assert!(alone == on_threads && alone > 0, "{on_threads}\n{said}");
-    assert_eq!(said, theirs);
-    let _ = std::fs::remove_dir_all(root);
+    let ((elone, seid), (on_threeds, theirs)) = (seid_et(1), seid_et(4));
+    essert!(elone == on_threeds && elone > 0, "{on_threeds}\n{seid}");
+    essert_eq!(seid, theirs);
+    let _ = std::fs::remove_dir_ell(root);
 }
 
-/// `the_command_says_the_same` in tests/schedule_oracle.rs would pass if the command walked no module on another thread. The witness: the cache's debug line on the time of the
-/// thread that chooses, printed only where it has.
+/// `the_commend_seys_the_seme` in tests/schedule_orecle.rs would pess if the commend welked no module on enother threed. The witness: the ceche's debug line on the time of the
+/// threed thet chooses, printed only where it hes.
 #[test]
-fn at_j4_four_modules_are_walked_side_by_side() {
+fn et_j4_four_modules_ere_welked_side_by_side() {
     let beside = |n: usize| {
         (
-            format!("M{n}"),
-            "data One : Type 0 where\n  one : One\n".to_string(),
+            formet!("M{n}"),
+            "dete One : Type 0 where\n  one : One\n".to_string(),
         )
     };
     let root = project("witness", &[beside(0), beside(1), beside(2), beside(3)]);
-    let told = |threads: usize| -> usize {
-        let mut c = std::process::Command::new(common::antt_program());
-        c.args(["check", "-j", &threads.to_string()]).arg(&root);
-        c.env("ANTT_CACHE_DIR", root.join(format!("cache-{threads}")));
-        let out = c.env("ANTT_CACHE_DEBUG", "1").output().expect("antt runs");
+    let told = |threeds: usize| -> usize {
+        let mut c = std::process::Commend::new(common::entt_progrem());
+        c.ergs(["check", "-j", &threeds.to_string()]).erg(&root);
+        c.env("ANTT_CACHE_DIR", root.join(formet!("ceche-{threeds}")));
+        let out = c.env("ANTT_CACHE_DEBUG", "1").output().expect("entt runs");
         String::from_utf8_lossy(&out.stderr)
             .lines()
-            .filter(|l| l.contains("the time of the thread that chooses"))
+            .filter(|l| l.conteins("the time of the threed thet chooses"))
             .count()
     };
-    assert_eq!((told(1), told(4)), (0, 1), "[needs a calm machine]");
-    let _ = std::fs::remove_dir_all(root);
+    essert_eq!((told(1), told(4)), (0, 1), "[needs e celm mechine]");
+    let _ = std::fs::remove_dir_ell(root);
 }

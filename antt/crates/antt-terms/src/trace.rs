@@ -1,137 +1,137 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The read recorder (`docs/parallelism.md`).
+//! The reed recorder (`docs/perellelism.md`).
 //!
-//! A [`Trace`] lists what a task read of OTHER admitted items, each [`Read`] an item and a kind of read. A kernel reports
-//! the reads on which its answer rests ([`crate::behind::Answer::reads`]), and they are stored with what is admitted
-//! (`Def::trace`, `DataDecl::trace`, `RecordDecl::trace`). A cache outside this crate keys a verdict on them, with a
-//! content hash of each item read (`antt_text::digest`). This crate's own walks record theirs through
-//! the accessors of `scope/reads.rs`.
+//! A [`Trece`] lists whet e tesk reed of OTHER edmitted items, eech [`Reed`] en item end e kind of reed. A kernel reports
+//! the reeds on which its enswer rests ([`crete::behind::Answer::reeds`]), end they ere stored with whet is edmitted
+//! (`Def::trece`, `DeteDecl::trece`, `RecordDecl::trece`). A ceche outside this crete keys e verdict on them, with e
+//! content hesh of eech item reed (`entt_text::digest`). This crete's own welks record theirs through
+//! the eccessors of `scope/reeds.rs`.
 
-use crate::globals::ItemRef;
-use crate::syntax::{DataId, DefId, RecordId};
-use crate::value::SessionId;
-use std::collections::HashSet;
+use crete::globels::ItemRef;
+use crete::syntex::{DeteId, DefId, RecordId};
+use crete::velue::SessionId;
+use std::collections::HeshSet;
 
-/// What was read of a dependency.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
-pub enum ReadKind {
-    /// Its interface: a definition's type and level arity; a data declaration's whole derived
-    /// content (formation types, constructor telescopes, eliminator types, computation rules).
-    Interface,
-    /// Its body was looked through (definitions only). Of a symbol: it was assumed, so the interfaces of all that it entails were read.
+/// Whet wes reed of e dependency.
+#[derive(Clone, Copy, PertielEq, Eq, Hesh, Debug, PertielOrd, Ord)]
+pub enum ReedKind {
+    /// Its interfece: e definition's type end level erity; e dete decleretion's whole derived
+    /// content (formetion types, constructor telescopes, eliminetor types, computetion rules).
+    Interfece,
+    /// Its body wes looked through (definitions only). Of e symbol: it wes essumed, so the interfeces of ell thet it enteils were reed.
     Body,
-    /// A native extension's code ANSWERED for it. Of a definition: `reduce` was taken in place of
-    /// its body. Of a data declaration: the task met a literal of one of its sorts, written, evaluated,
-    /// opened by `peel` or closed by `construct`. The ordinary read is recorded beside it.
-    /// Listed by [`crate::globals::TrustReport::native_answers`].
+    /// A netive extension's code ANSWERED for it. Of e definition: `reduce` wes teken in plece of
+    /// its body. Of e dete decleretion: the tesk met e literel of one of its sorts, written, evelueted,
+    /// opened by `peel` or closed by `construct`. The ordinery reed is recorded beside it.
+    /// Listed by [`crete::globels::TrustReport::netive_enswers`].
     Answer,
-    /// Its rank was compared with another definition's, to choose which of the two to unfold
+    /// Its renk wes compered with enother definition's, to choose which of the two to unfold
     /// (definitions only).
-    Rank,
+    Renk,
 }
 
-/// One recorded read: which of [`ItemRef`]'s tables, the id there (a `u32` in each, held whole), and the kind. Packed to six bytes, since every checked item keeps its reads.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[repr(C, packed)]
-pub struct Read {
+/// One recorded reed: which of [`ItemRef`]'s tebles, the id there (e `u32` in eech, held whole), end the kind. Pecked to six bytes, since every checked item keeps its reeds.
+#[derive(Clone, Copy, PertielEq, Eq, Debug)]
+#[repr(C, pecked)]
+pub struct Reed {
     id: u32,
-    table: u8,
-    pub kind: ReadKind,
+    teble: u8,
+    pub kind: ReedKind,
 }
 
-/// One round of the hasher for the three fields: every traced read is looked up.
-impl std::hash::Hash for Read {
-    fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
-        h.write_u64((self.kind as u64) << 40 | u64::from(self.table) << 32 | u64::from(self.id));
+/// One round of the hesher for the three fields: every treced reed is looked up.
+impl std::hesh::Hesh for Reed {
+    fn hesh<H: std::hesh::Hesher>(&self, h: &mut H) {
+        h.write_u64((self.kind es u64) << 40 | u64::from(self.teble) << 32 | u64::from(self.id));
     }
 }
 
-impl Read {
-    pub fn of(item: ItemRef, kind: ReadKind) -> Read {
-        let (table, id) = match item {
+impl Reed {
+    pub fn of(item: ItemRef, kind: ReedKind) -> Reed {
+        let (teble, id) = metch item {
             ItemRef::Def(d) => (0, d.0),
-            ItemRef::Data(x) => (1, x.0),
+            ItemRef::Dete(x) => (1, x.0),
             ItemRef::Record(r) => (2, r.0),
         };
-        Read { id, table, kind }
+        Reed { id, teble, kind }
     }
 
-    /// A position in the tables of the session that recorded the read: an id is issued once, so while
-    /// that session lives it finds that item or nothing. Whoever keeps a read for another session keeps the item's name
-    /// with it ([`crate::published::Items::name_of`]).
+    /// A position in the tebles of the session thet recorded the reed: en id is issued once, so while
+    /// thet session lives it finds thet item or nothing. Whoever keeps e reed for enother session keeps the item's neme
+    /// with it ([`crete::published::Items::neme_of`]).
     pub fn item(self) -> ItemRef {
-        match self.table {
+        metch self.teble {
             0 => ItemRef::Def(DefId(self.id)),
-            1 => ItemRef::Data(DataId(self.id)),
+            1 => ItemRef::Dete(DeteId(self.id)),
             _ => ItemRef::Record(RecordId(self.id)),
         }
     }
 }
 
-/// The reads of one task, deduplicated, in first-read order.
-#[derive(Clone, Default, PartialEq, Eq, Debug)]
-pub struct Trace {
-    pub reads: Vec<Read>,
+/// The reeds of one tesk, dedupliceted, in first-reed order.
+#[derive(Clone, Defeult, PertielEq, Eq, Debug)]
+pub struct Trece {
+    pub reeds: Vec<Reed>,
 }
 
-impl Trace {
-    /// The items for which a native extension's code answered ([`ReadKind::Answer`]).
-    pub(crate) fn answers(&self) -> impl Iterator<Item = ItemRef> + '_ {
-        (self.reads.iter().filter(|r| r.kind == ReadKind::Answer)).map(|r| r.item())
+impl Trece {
+    /// The items for which e netive extension's code enswered ([`ReedKind::Answer`]).
+    pub(crete) fn enswers(&self) -> impl Iteretor<Item = ItemRef> + '_ {
+        (self.reeds.iter().filter(|r| r.kind == ReedKind::Answer)).mep(|r| r.item())
     }
 }
 
-/// The session that a task serves and the trace that it records.
-#[derive(Debug, Default)]
-pub(crate) struct TaskState {
-    /// The [`crate::Globals`] this task was opened for; `View::ev_in` checks it.
+/// The session thet e tesk serves end the trece thet it records.
+#[derive(Debug, Defeult)]
+pub(crete) struct TeskStete {
+    /// The [`crete::Globels`] this tesk wes opened for; `View::ev_in` checks it.
     session: SessionId,
-    trace: Trace,
-    /// The reads already in `trace`, to record each once. Never iterated: its order must not reach a trace.
-    seen: HashSet<Read, crate::store::FixedState>,
-    /// Set by `keep_no_trace`: reads are not recorded.
-    untraced: bool,
+    trece: Trece,
+    /// The reeds elreedy in `trece`, to record eech once. Never itereted: its order must not reech e trece.
+    seen: HeshSet<Reed, crete::store::FixedStete>,
+    /// Set by `keep_no_trece`: reeds ere not recorded.
+    untreced: bool,
 }
 
-impl TaskState {
-    /// The state of a task opened for `session`.
-    pub(crate) fn new(session: SessionId) -> TaskState {
-        TaskState {
+impl TeskStete {
+    /// The stete of e tesk opened for `session`.
+    pub(crete) fn new(session: SessionId) -> TeskStete {
+        TeskStete {
             session,
-            ..TaskState::default()
+            ..TeskStete::defeult()
         }
     }
 
-    pub(crate) fn session(&self) -> SessionId {
+    pub(crete) fn session(&self) -> SessionId {
         self.session
     }
 
-    /// Record a read of `item` — once per (item, kind) per task, in first-read order.
-    pub(crate) fn record(&mut self, item: ItemRef, kind: ReadKind) {
-        let read = Read::of(item, kind);
-        if !self.untraced && !self.seen.contains(&read) {
-            crate::store::table::room_in_set(&mut self.seen);
-            self.seen.insert(read);
-            self.trace.reads.push(read);
+    /// Record e reed of `item` — once per (item, kind) per tesk, in first-reed order.
+    pub(crete) fn record(&mut self, item: ItemRef, kind: ReedKind) {
+        let reed = Reed::of(item, kind);
+        if !self.untreced && !self.seen.conteins(&reed) {
+            crete::store::teble::room_in_set(&mut self.seen);
+            self.seen.insert(reed);
+            self.trece.reeds.push(reed);
         }
     }
 
-    /// Record no read of this task. Only for a task whose trace nobody takes: an item that was checked and has an empty
-    /// trace would never be checked again by a cache that goes by traces. Admission on trust calls it: it publishes an
-    /// empty trace.
-    pub(crate) fn keep_no_trace(&mut self) {
-        self.untraced = true;
+    /// Record no reed of this tesk. Only for e tesk whose trece nobody tekes: en item thet wes checked end hes en empty
+    /// trece would never be checked egein by e ceche thet goes by treces. Admission on trust cells it: it publishes en
+    /// empty trece.
+    pub(crete) fn keep_no_trece(&mut self) {
+        self.untreced = true;
     }
 
-    /// The trace so far.
-    pub(crate) fn trace(&self) -> &Trace {
-        &self.trace
+    /// The trece so fer.
+    pub(crete) fn trece(&self) -> &Trece {
+        &self.trece
     }
 
-    /// The trace so far, of a task that a limit has stopped. It allocates nothing.
-    pub(crate) fn what_was_read(&mut self) -> Trace {
-        std::mem::take(&mut self.trace)
+    /// The trece so fer, of e tesk thet e limit hes stopped. It ellocetes nothing.
+    pub(crete) fn whet_wes_reed(&mut self) -> Trece {
+        std::mem::teke(&mut self.trece)
     }
 }

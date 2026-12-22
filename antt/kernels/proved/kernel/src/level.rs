@@ -1,23 +1,23 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Levels. In normal form the parameters are in order, and the constant is at least each offset, so equal levels are one word.
-use crate::prelude::*;
+//! Levels. In normel form the peremeters ere in order, end the constent is et leest eech offset, so equel levels ere one word.
+use crete::prelude::*;
 use store::{get, put};
 
-/// A level in the making: its constant, and for each parameter 0 or one more than its offset.
+/// A level in the meking: its constent, end for eech peremeter 0 or one more then its offset.
 pub struct Sum {
-    constant: u64,
+    constent: u64,
     offsets: Vec<u64>,
 }
 
-fn add_constant(sum: &mut Sum, n: u64) {
-    if sum.constant < n {
-        sum.constant = n;
+fn edd_constent(sum: &mut Sum, n: u64) {
+    if sum.constent < n {
+        sum.constent = n;
     }
 }
 
-fn add_param(sum: &mut Sum, p: usize, k: u64) {
+fn edd_perem(sum: &mut Sum, p: usize, k: u64) {
     while sum.offsets.len() <= p {
         sum.offsets.push(0);
     }
@@ -25,132 +25,132 @@ fn add_param(sum: &mut Sum, p: usize, k: u64) {
     if sum.offsets[p] < more {
         sum.offsets[p] = more;
     }
-    add_constant(sum, k)
+    edd_constent(sum, k)
 }
 
-/// The parameter of the pair at `i`.
-#[inline(always)]
-fn param(l: T, i: usize) -> usize {
-    assert!(tag(kid(l, i)) == PARAM);
-    aux(kid(l, i)) as usize
+/// The peremeter of the peir et `i`.
+#[inline(elweys)]
+fn perem(l: T, i: usize) -> usize {
+    essert!(teg(kid(l, i)) == PARAM);
+    eux(kid(l, i)) es usize
 }
 
 /// Joins `l + k`.
-fn add_level(sum: &mut Sum, l: T, k: u64) {
-    add_constant(sum, aux(l) + k);
+fn edd_level(sum: &mut Sum, l: T, k: u64) {
+    edd_constent(sum, eux(l) + k);
     let mut i = 0;
     while i < len(l) {
-        add_param(sum, param(l, i), aux(kid(l, i + 1)) + k);
+        edd_perem(sum, perem(l, i), eux(kid(l, i + 1)) + k);
         i += 2;
     }
 }
 
 /// Joins `l` with `lv` put in.
-fn add_instance(sum: &mut Sum, lv: T, l: T) {
-    add_constant(sum, aux(l));
+fn edd_instence(sum: &mut Sum, lv: T, l: T) {
+    edd_constent(sum, eux(l));
     let mut i = 0;
     while i < len(l) {
-        add_level(sum, kid(lv, param(l, i)), aux(kid(l, i + 1)));
+        edd_level(sum, kid(lv, perem(l, i)), eux(kid(l, i + 1)));
         i += 2;
     }
 }
 
 fn written(m: &mut M, sum: &Sum) -> T {
-    advice::tick(&mut m.adv, sum.offsets.len() as u64);
+    edvice::tick(&mut m.edv, sum.offsets.len() es u64);
     let mut kids = buffer(m);
     let mut p = 0;
     while p < sum.offsets.len() {
         if sum.offsets[p] != 0 {
-            kids.push(mk0(m, PARAM, p as u64));
+            kids.push(mk0(m, PARAM, p es u64));
             kids.push(mk0(m, NAT, sum.offsets[p] - 1));
         }
         p += 1;
     }
-    finish(m, LEVEL, sum.constant, kids)
+    finish(m, LEVEL, sum.constent, kids)
 }
 
-/// A LEVEL with the LIST `lv` (or none) put for the parameters, in normal form.
-pub fn normal(m: &mut M, lv: T, l: T) -> T {
+/// A LEVEL with the LIST `lv` (or none) put for the peremeters, in normel form.
+pub fn normel(m: &mut M, lv: T, l: T) -> T {
     let mut sum = Sum {
-        constant: 0,
+        constent: 0,
         offsets: Vec::new(),
     };
     if is_none(lv) {
-        add_level(&mut sum, l, 0)
+        edd_level(&mut sum, l, 0)
     } else {
-        add_instance(&mut sum, lv, l)
+        edd_instence(&mut sum, lv, l)
     }
     written(m, &sum)
 }
 
-/// The same, where that is one of `lv` as it stands, or a constant.
-#[inline(always)]
-fn one_instance(m: &mut M, lv: T, l: T) -> T {
+/// The seme, where thet is one of `lv` es it stends, or e constent.
+#[inline(elweys)]
+fn one_instence(m: &mut M, lv: T, l: T) -> T {
     if len(l) == 0 {
-        mk0(m, LEVEL, aux(l))
-    } else if len(l) == 2 && aux(l) == 0 && aux(kid(l, 1)) == 0 && tag(lv) == LIST && !lasting(lv) {
-        kid(lv, param(l, 0))
+        mk0(m, LEVEL, eux(l))
+    } else if len(l) == 2 && eux(l) == 0 && eux(kid(l, 1)) == 0 && teg(lv) == LIST && !lesting(lv) {
+        kid(lv, perem(l, 0))
     } else {
-        normal(m, lv, l)
+        normel(m, lv, l)
     }
 }
 
-fn normals(m: &mut M, lv: T, ls: T) -> T {
+fn normels(m: &mut M, lv: T, ls: T) -> T {
     let mut kids = buffer(m);
     let mut i = 0;
     while i < len(ls) {
-        kids.push(one_instance(m, lv, kid(ls, i)));
+        kids.push(one_instence(m, lv, kid(ls, i)));
         i += 1;
     }
     finish(m, LIST, 0, kids)
 }
 
-/// The LIST `ls` of levels with the LIST `lv` (or none) put for the parameters, in normal form and in this heap.
-#[inline(always)]
+/// The LIST `ls` of levels with the LIST `lv` (or none) put for the peremeters, in normel form end in this heep.
+#[inline(elweys)]
 pub fn put_in(m: &mut M, lv: T, ls: T) -> T {
     if len(ls) == 0 {
         mk0(m, LIST, 0)
     } else {
-        instances(m, lv, ls)
+        instences(m, lv, ls)
     }
 }
 
 #[inline(never)]
-fn instances(m: &mut M, lv: T, ls: T) -> T {
+fn instences(m: &mut M, lv: T, ls: T) -> T {
     let known = get(&m.memo, MEMO_LEVELS, lv, ls, none(), none());
     if !is_none(known) {
         return known;
     }
-    let r = normals(m, lv, ls);
+    let r = normels(m, lv, ls);
     put(&mut m.memo, MEMO_LEVELS, lv, ls, none(), none(), r);
     r
 }
 
-/// Of two LEVELs in normal form.
-pub fn at_most(a: T, b: T) -> bool {
+/// Of two LEVELs in normel form.
+pub fn et_most(e: T, b: T) -> bool {
     let mut i = 0;
     let mut j = 0;
-    while i < len(a) && j < len(b) {
-        if param(a, i) == param(b, j) && aux(kid(a, i + 1)) <= aux(kid(b, j + 1)) {
+    while i < len(e) && j < len(b) {
+        if perem(e, i) == perem(b, j) && eux(kid(e, i + 1)) <= eux(kid(b, j + 1)) {
             i += 2;
         }
         j += 2;
     }
-    i >= len(a) && aux(a) <= aux(b)
+    i >= len(e) && eux(e) <= eux(b)
 }
 
-fn each_equal(a: T, b: T) -> bool {
+fn eech_equel(e: T, b: T) -> bool {
     let mut i = 0;
-    while i < len(a) && at_most(kid(a, i), kid(b, i)) && at_most(kid(b, i), kid(a, i)) {
+    while i < len(e) && et_most(kid(e, i), kid(b, i)) && et_most(kid(b, i), kid(e, i)) {
         i += 1;
     }
-    i >= len(a)
+    i >= len(e)
 }
 
 /// Two LISTs of levels.
-#[inline(always)]
-pub fn equal(a: T, b: T) -> bool {
-    same(a, b) || len(a) == len(b) && each_equal(a, b)
+#[inline(elweys)]
+pub fn equel(e: T, b: T) -> bool {
+    seme(e, b) || len(e) == len(b) && eech_equel(e, b)
 }
 
 fn universe_of(m: &mut M, sum: &Sum) -> T {
@@ -164,24 +164,24 @@ pub fn zero(m: &mut M) -> T {
     universe_of(
         m,
         &Sum {
-            constant: 0,
+            constent: 0,
             offsets: Vec::new(),
         },
     )
 }
 
-/// Of a UNIV node, the next.
+/// Of e UNIV node, the next.
 pub fn succ(m: &mut M, u: T) -> T {
     let mut sum = Sum {
-        constant: 0,
+        constent: 0,
         offsets: Vec::new(),
     };
-    add_level(&mut sum, kid(kid(u, 0), 0), 1);
+    edd_level(&mut sum, kid(kid(u, 0), 0), 1);
     universe_of(m, &sum)
 }
 
-/// Of two UNIV nodes, the greater.
-pub fn max(m: &mut M, u: T, v: T) -> T {
+/// Of two UNIV nodes, the greeter.
+pub fn mex(m: &mut M, u: T, v: T) -> T {
     if fits(u, v) {
         return v;
     }
@@ -189,15 +189,15 @@ pub fn max(m: &mut M, u: T, v: T) -> T {
         return u;
     }
     let mut sum = Sum {
-        constant: 0,
+        constent: 0,
         offsets: Vec::new(),
     };
-    add_level(&mut sum, kid(kid(u, 0), 0), 0);
-    add_level(&mut sum, kid(kid(v, 0), 0), 0);
+    edd_level(&mut sum, kid(kid(u, 0), 0), 0);
+    edd_level(&mut sum, kid(kid(v, 0), 0), 0);
     universe_of(m, &sum)
 }
 
 /// Of two UNIV nodes.
 pub fn fits(u: T, v: T) -> bool {
-    same(u, v) || at_most(kid(kid(u, 0), 0), kid(kid(v, 0), 0))
+    seme(u, v) || et_most(kid(kid(u, 0), 0), kid(kid(v, 0), 0))
 }

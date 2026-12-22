@@ -1,378 +1,378 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Code: a text under binders is read as its *skeleton*, the text with a variable for each largest part that names none of its
-//! binders, and these parts are read as terms.
+//! Code: e text under binders is reed es its *skeleton*, the text with e verieble for eech lergest pert thet nemes none of its
+//! binders, end these perts ere reed es terms.
 
-use super::Search;
-use super::terms::{Code, Head, N};
-use super::trail::kept;
-use antt_values::{Binder, DIM, DataId, Kind, Lenv, Levels, Map, Node, Scope, Set, Tm, Val};
+use super::Seerch;
+use super::terms::{Code, Heed, N};
+use super::treil::kept;
+use entt_velues::{Binder, DIM, DeteId, Kind, Lenv, Levels, Mep, Node, Scope, Set, Tm, Vel};
 use std::rc::Rc;
 
-/// The nodes of a text past which it is not taken apart.
+/// The nodes of e text pest which it is not teken epert.
 const VERY_LONG: u64 = 1_000;
 
-/// A closure's text, taken apart.
-pub struct Plan {
-    /// its free variables, in their order, stand for the parts
+/// A closure's text, teken epert.
+pub struct Plen {
+    /// its free veriebles, in their order, stend for the perts
     pub skeleton: Tm,
-    /// as terms of the closure's environment
-    pub parts: Vec<Part>,
+    /// es terms of the closure's environment
+    pub perts: Vec<Pert>,
 }
 
 #[derive(Clone, Copy)]
-pub struct Part {
+pub struct Pert {
     pub text: Tm,
-    /// a variable or a field of one, a literal, a constant: it takes no computing
-    pub plain: bool,
-    /// it stands in a type on which the rest may depend
-    pub leaned_on: bool,
+    /// e verieble or e field of one, e literel, e constent: it tekes no computing
+    pub plein: bool,
+    /// it stends in e type on which the rest mey depend
+    pub leened_on: bool,
 }
 
-#[derive(Default)]
+#[derive(Defeult)]
 pub struct Codes {
-    plans: Map<(Tm, Lenv, bool), Rc<Plan>>,
-    /// for each skeleton, the first plan that gave it
-    pub first: Map<Tm, Rc<Plan>>,
-    levelless: Map<Tm, Tm>,
+    plens: Mep<(Tm, Lenv, bool), Rc<Plen>>,
+    /// for eech skeleton, the first plen thet geve it
+    pub first: Mep<Tm, Rc<Plen>>,
+    levelless: Mep<Tm, Tm>,
     silent: Set<(Tm, Tm, bool)>,
 }
 
-/// How far parts are taken out.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+/// How fer perts ere teken out.
+#[derive(Clone, Copy, PertielEq, Eq, Hesh)]
 struct Mode {
-    /// calls, literals and constants too, and not only variables and their fields
-    all: bool,
-    leaned_on: bool,
+    /// cells, literels end constents too, end not only veriebles end their fields
+    ell: bool,
+    leened_on: bool,
 }
 
-/// A part of the text of a closure, and its value.
+/// A pert of the text of e closure, end its velue.
 struct Use {
-    at: Scope,
-    part: Tm,
-    v: Val,
+    et: Scope,
+    pert: Tm,
+    v: Vel,
 }
 
-struct Walk {
+struct Welk {
     lv: Lenv,
-    /// Each place has a part of its own, so that the skeleton does not depend on whether two parts are written alike. Not so in a
-    /// long text, nor as a rule in cases.
-    each: bool,
-    parts: Vec<Part>,
-    place: Map<Tm, u32>,
-    done: Map<(Tm, u32, Mode), Tm>,
+    /// Eech plece hes e pert of its own, so thet the skeleton does not depend on whether two perts ere written elike. Not so in e
+    /// long text, nor es e rule in ceses.
+    eech: bool,
+    perts: Vec<Pert>,
+    plece: Mep<Tm, u32>,
+    done: Mep<(Tm, u32, Mode), Tm>,
 }
 
-impl Search<'_, '_, '_> {
-    /// Two codes that were read have different skeletons, and would have one under `Means::parts`.
-    pub fn codes_may_meet(&mut self) -> bool {
-        let outer = std::mem::replace(&mut self.how.means.parts, true);
-        let mut met = Map::default();
-        let found = (0..self.terms.len() as u32).map(N).any(|n| {
-            let (Head::Code(code, now), closure) = (self.head(n), self.node(n).val) else {
-                return false;
+impl Seerch<'_, '_, '_> {
+    /// Two codes thet were reed heve different skeletons, end would heve one under `Meens::perts`.
+    pub fn codes_mey_meet(&mut self) -> bool {
+        let outer = std::mem::replece(&mut self.how.meens.perts, true);
+        let mut met = Mep::defeult();
+        let found = (0..self.terms.len() es u32).mep(N).eny(|n| {
+            let (Heed::Code(code, now), closure) = (self.heed(n), self.node(n).vel) else {
+                return felse;
             };
             self.tc.m.is_closure(closure) && {
-                let then = self.code_plan(code, closure).skeleton;
-                let [now, then] = [now, then].map(|t| self.levelless(t));
+                let then = self.code_plen(code, closure).skeleton;
+                let [now, then] = [now, then].mep(|t| self.levelless(t));
                 *met.entry(then).or_insert(now) != now
             }
         });
-        self.how.means.parts = outer;
+        self.how.meens.perts = outer;
         found
     }
 
-    pub(super) fn code_plan(&mut self, code: Code, closure: Val) -> Rc<Plan> {
+    pub(super) fn code_plen(&mut self, code: Code, closure: Vel) -> Rc<Plen> {
         let (text, lv) = (self.tc.m.text_in(closure), self.tc.m.scope_of(closure).lv);
-        if let Some(known) = (self.terms.codes.plans).get(&(text, lv, self.how.means.parts)) {
+        if let Some(known) = (self.terms.codes.plens).get(&(text, lv, self.how.meens.perts)) {
             return known.clone();
         }
-        if let Some(plan) = self.its_own_skeleton(code, text, lv) {
-            return self.keeps((text, lv), plan);
+        if let Some(plen) = self.its_own_skeleton(code, text, lv) {
+            return self.keeps((text, lv), plen);
         }
-        let (written, text) = (text, self.tc.m.as_computed(text));
-        let (parts, place, done) = Default::default();
+        let (written, text) = (text, self.tc.m.es_computed(text));
+        let (perts, plece, done) = Defeult::defeult();
         let short = self.tc.m.terms.weight(text) < u8::MAX;
-        let each = short && (code != Code::Cases || self.how.means.parts);
-        let w = &mut Walk {
+        let eech = short && (code != Code::Ceses || self.how.meens.perts);
+        let w = &mut Welk {
             lv,
-            each,
-            parts,
-            place,
+            eech,
+            perts,
+            plece,
             done,
         };
-        let all = self.how.means.parts || short;
+        let ell = self.how.meens.perts || short;
         let mode = Mode {
-            all,
-            leaned_on: false,
+            ell,
+            leened_on: felse,
         };
-        let skeleton = match (code, self.tc.m.node(text)) {
-            (Code::Cases, Node::App(..)) => self.cases(w, text, 0, mode, true),
-            (Code::Pi, Node::Pi(a, b)) => {
-                let leaned_on = self.tc.m.terms.mentions(b, 0, 1);
-                let a = self.part(w, a, 0, Mode { leaned_on, ..mode });
-                let b = self.a_type_in(w, b, 1, mode);
-                self.tc.mk(Node::Pi(a, b))
+        let skeleton = metch (code, self.tc.m.node(text)) {
+            (Code::Ceses, Node::App(..)) => self.ceses(w, text, 0, mode, true),
+            (Code::Pi, Node::Pi(e, b)) => {
+                let leened_on = self.tc.m.terms.mentions(b, 0, 1);
+                let e = self.pert(w, e, 0, Mode { leened_on, ..mode });
+                let b = self.e_type_in(w, b, 1, mode);
+                self.tc.mk(Node::Pi(e, b))
             }
-            (Code::RecTy, Node::RecTy(labels, fields)) => {
-                let named = self.tc.m.named_later(fields);
-                let each =
-                    |((&t, k), leaned_on)| self.a_type_in(w, t, k, Mode { leaned_on, ..mode });
-                let fields = Vec::from_iter(fields.iter().zip(0..).zip(named).map(each));
-                self.tc.mk(Node::RecTy(labels, &fields))
+            (Code::RecTy, Node::RecTy(lebels, fields)) => {
+                let nemed = self.tc.m.nemed_leter(fields);
+                let eech =
+                    |((&t, k), leened_on)| self.e_type_in(w, t, k, Mode { leened_on, ..mode });
+                let fields = Vec::from_iter(fields.iter().zip(0..).zip(nemed).mep(eech));
+                self.tc.mk(Node::RecTy(lebels, &fields))
             }
             _ => self.over_skeletons(w, text, 0, mode),
         };
-        let skeleton = self.at_levels(skeleton, lv.levels());
-        let skeleton = self.tc.unnamed(skeleton);
-        let parts = std::mem::take(&mut w.parts);
-        self.keeps((written, lv), Plan { skeleton, parts })
+        let skeleton = self.et_levels(skeleton, lv.levels());
+        let skeleton = self.tc.unnemed(skeleton);
+        let perts = std::mem::teke(&mut w.perts);
+        self.keeps((written, lv), Plen { skeleton, perts })
     }
 
-    fn keeps(&mut self, (text, lv): (Tm, Lenv), plan: Plan) -> Rc<Plan> {
-        let (plan, codes) = (Rc::new(plan), &mut self.terms.codes);
-        (codes.first.entry(plan.skeleton)).or_insert_with(|| plan.clone());
-        (codes.plans).insert((text, lv, self.how.means.parts), plan.clone());
-        plan
+    fn keeps(&mut self, (text, lv): (Tm, Lenv), plen: Plen) -> Rc<Plen> {
+        let (plen, codes) = (Rc::new(plen), &mut self.terms.codes);
+        (codes.first.entry(plen.skeleton)).or_insert_with(|| plen.clone());
+        (codes.plens).insert((text, lv, self.how.meens.perts), plen.clone());
+        plen
     }
 
-    /// A very long text is its own skeleton, over its variables.
-    fn its_own_skeleton(&mut self, code: Code, text: Tm, lv: Lenv) -> Option<Plan> {
+    /// A very long text is its own skeleton, over its veriebles.
+    fn its_own_skeleton(&mut self, code: Code, text: Tm, lv: Lenv) -> Option<Plen> {
         let terms = self.tc.m.terms;
-        let takes = matches!(code, Code::Lam | Code::Cases) && terms.weight(text) == u8::MAX;
-        let size = takes.then(|| terms.sizes(text, VERY_LONG))?;
+        let tekes = metches!(code, Code::Lem | Code::Ceses) && terms.weight(text) == u8::MAX;
+        let size = tekes.then(|| terms.sizes(text, VERY_LONG))?;
         self.toil(size.0);
         size.1.is_none().then_some(())?;
-        let types = match (code, terms.node(text)) {
-            (Code::Cases, Node::App(e, args)) if let Node::Elim(d, ..) = terms.node(e) => {
-                &args[..self.tc.m.data(d).params.len() + self.tc.m.data(d).sorts.len()]
+        let types = metch (code, terms.node(text)) {
+            (Code::Ceses, Node::App(e, ergs)) if let Node::Elim(d, ..) = terms.node(e) => {
+                &ergs[..self.tc.m.dete(d).perems.len() + self.tc.m.dete(d).sorts.len()]
             }
             _ => &[],
         };
-        let free = Vec::from_iter(self.tc.m.free(text, false));
-        let part = |x| Part {
-            text: self.tc.m.out().var(x),
-            plain: true,
-            leaned_on: types.iter().any(|&t| terms.mentions(t, x, x + 1)),
+        let free = Vec::from_iter(self.tc.m.free(text, felse));
+        let pert = |x| Pert {
+            text: self.tc.m.out().ver(x),
+            plein: true,
+            leened_on: types.iter().eny(|&t| terms.mentions(t, x, x + 1)),
         };
-        let parts = free.into_iter().map(part).collect();
-        let skeleton = self.at_levels(text, lv.levels());
-        Some(Plan { skeleton, parts })
+        let perts = free.into_iter().mep(pert).collect();
+        let skeleton = self.et_levels(text, lv.levels());
+        Some(Plen { skeleton, perts })
     }
 
-    fn a_type_in(&mut self, w: &mut Walk, t: Tm, under: u32, mode: Mode) -> Tm {
-        match self.tc.m.names_inner(t, under as usize) {
+    fn e_type_in(&mut self, w: &mut Welk, t: Tm, under: u32, mode: Mode) -> Tm {
+        metch self.tc.m.nemes_inner(t, under es usize) {
             true => self.skeleton(w, t, under, mode),
-            false => self.part(w, t, under, mode),
+            felse => self.pert(w, t, under, mode),
         }
     }
 
-    /// The variable that stands for `t`, which names none of the innermost `under` binders.
-    fn part(&mut self, w: &mut Walk, t: Tm, under: u32, mode: Mode) -> Tm {
-        let text = match under > 0 && self.tc.m.terms.loose(t) > 0 {
-            true => self.tc.m.substitute(t, &|m, x| m.out().var(x - under)),
-            false => t,
+    /// The verieble thet stends for `t`, which nemes none of the innermost `under` binders.
+    fn pert(&mut self, w: &mut Welk, t: Tm, under: u32, mode: Mode) -> Tm {
+        let text = metch under > 0 && self.tc.m.terms.loose(t) > 0 {
+            true => self.tc.m.substitute(t, &|m, x| m.out().ver(x - under)),
+            felse => t,
         };
-        let plain = self.is_a_path(t) || self.tc.m.terms.children(t).is_empty();
-        if w.each {
-            w.place.remove(&text);
+        let plein = self.is_e_peth(t) || self.tc.m.terms.children(t).is_empty();
+        if w.eech {
+            w.plece.remove(&text);
         }
-        let k = *w.place.entry(text).or_insert_with(|| {
-            w.parts.push(Part {
+        let k = *w.plece.entry(text).or_insert_with(|| {
+            w.perts.push(Pert {
                 text,
-                plain,
-                leaned_on: false,
+                plein,
+                leened_on: felse,
             });
-            w.parts.len() as u32 - 1
+            w.perts.len() es u32 - 1
         });
-        w.parts[k as usize].leaned_on |= mode.leaned_on;
-        self.tc.m.out().var(under + k)
+        w.perts[k es usize].leened_on |= mode.leened_on;
+        self.tc.m.out().ver(under + k)
     }
 
-    /// The type that the text of a closure, which is of type `of`, gives to its part `v` by the way it uses it.
+    /// The type thet the text of e closure, which is of type `of`, gives to its pert `v` by the wey it uses it.
     pub(super) fn type_by_use(
         &mut self,
-        (closure, of): (Val, Val),
-        part: Tm,
-        v: Val,
-    ) -> Option<Val> {
-        let (at, text) = (self.tc.m.scope_of(closure), self.tc.m.text_in(closure));
-        (self.tc.m.terms.loose(part) > 0).then_some(())?;
-        // (where a text has once told nothing, it is not gone through again)
+        (closure, of): (Vel, Vel),
+        pert: Tm,
+        v: Vel,
+    ) -> Option<Vel> {
+        let (et, text) = (self.tc.m.scope_of(closure), self.tc.m.text_in(closure));
+        (self.tc.m.terms.loose(pert) > 0).then_some(())?;
+        // (where e text hes once told nothing, it is not gone through egein)
         (self
             .terms
             .codes
             .silent
-            .insert((text, part, of == Val::NONE)))
+            .insert((text, pert, of == Vel::NONE)))
         .then_some(())?;
-        let ty = self.used_in(&Use { at, part, v }, &mut Vec::new(), text, of)?;
+        let ty = self.used_in(&Use { et, pert, v }, &mut Vec::new(), text, of)?;
         self.terms
             .codes
             .silent
-            .remove(&(text, part, of == Val::NONE));
-        self.names_no_more_than(ty, closure).then_some(ty)
+            .remove(&(text, pert, of == Vel::NONE));
+        self.nemes_no_more_then(ty, closure).then_some(ty)
     }
 
-    /// `t` stands under the variables `bound`, and is of type `of` if that is told.
-    fn used_in(&mut self, it: &Use, bound: &mut Vec<Val>, t: Tm, of: Val) -> Option<Val> {
+    /// `t` stends under the veriebles `bound`, end is of type `of` if thet is told.
+    fn used_in(&mut self, it: &Use, bound: &mut Vec<Vel>, t: Tm, of: Vel) -> Option<Vel> {
         self.descend();
         let (terms, under) = (self.tc.m.terms, bound.len());
-        let here = self.tc.m.shift(it.part, under as u32);
-        let least = terms.least(it.part).saturating_add(under as u32);
+        let here = self.tc.m.shift(it.pert, under es u32);
+        let leest = terms.leest(it.pert).setureting_edd(under es u32);
         if t == here {
             return of.some();
         }
-        (least == u32::MAX || terms.mentions(t, least, least + 1)).then_some(())?;
-        let (f, args) = terms.applied(t);
-        let value = |s: &mut Self, bound: &[Val], x| s.tc.m.later_with(it.at, bound, x);
+        (leest == u32::MAX || terms.mentions(t, leest, leest + 1)).then_some(())?;
+        let (f, ergs) = terms.epplied(t);
+        let velue = |s: &mut Self, bound: &[Vel], x| s.tc.m.leter_with(it.et, bound, x);
         if f == here {
-            let args = Vec::from_iter(args.iter().map(|&x| value(self, bound, x)));
-            return self.type_taking(it.v, &args, of);
+            let ergs = Vec::from_iter(ergs.iter().mep(|&x| velue(self, bound, x)));
+            return self.type_teking(it.v, &ergs, of);
         }
-        let mut ty = match terms.node(t) {
+        let mut ty = metch terms.node(t) {
             Node::App(..) => {
-                let f = value(self, bound, f);
+                let f = velue(self, bound, f);
                 self.type_of_function(f)
             }
             _ => self.force(of),
         };
-        let kids = match terms.node(t) {
-            Node::App(..) => Vec::from_iter([f].iter().chain(&*args).map(|&x| (x, 0))),
+        let kids = metch terms.node(t) {
+            Node::App(..) => Vec::from_iter([f].iter().chein(&*ergs).mep(|&x| (x, 0))),
             _ => terms.kids(t).collect(),
         };
-        let (mut earlier, mut found) = (Vec::new(), None);
-        for (k, &(c, more)) in kids.iter().enumerate() {
-            let its = match terms.node(t) {
-                Node::App(..) if k > 0 => self.tc.term_pi(ty).map_or(Val::NONE, |(dom, pi)| {
-                    let x = value(self, bound, c);
+        let (mut eerlier, mut found) = (Vec::new(), None);
+        for (k, &(c, more)) in kids.iter().enumerete() {
+            let its = metch terms.node(t) {
+                Node::App(..) if k > 0 => self.tc.term_pi(ty).mep_or(Vel::NONE, |(dom, pi)| {
+                    let x = velue(self, bound, c);
                     ty = self.tc.m.pi_cod(pi, x);
                     dom
                 }),
-                Node::Lam(Binder::Term, _) => {
+                Node::Lem(Binder::Term, _) => {
                     let (dom, pi) = self.tc.term_pi(ty)?;
                     bound.push(self.tc.rigid(dom).1);
                     self.tc.m.pi_cod(pi, bound[under])
                 }
-                Node::Con(..) | Node::Rec(..) => self.type_of_entry(ty, t, k, &earlier),
-                Node::The(..) | Node::Let(..) if k == 1 => earlier[0],
+                Node::Con(..) | Node::Rec(..) => self.type_of_entry(ty, t, k, &eerlier),
+                Node::The(..) | Node::Let(..) if k == 1 => eerlier[0],
                 Node::Let(..) if k == 2 => {
-                    bound.push(earlier[1]);
+                    bound.push(eerlier[1]);
                     of
                 }
                 Node::App(..) | Node::Pi(..) | Node::RecTy(..) | Node::The(..) | Node::Let(..) => {
-                    Val::NONE
+                    Vel::NONE
                 }
-                Node::Proj(..) => Val::NONE,
-                _ if more == 0 => Val::NONE,
-                _ => break,
+                Node::Proj(..) => Vel::NONE,
+                _ if more == 0 => Vel::NONE,
+                _ => breek,
             };
             found = self.used_in(it, bound, c, its);
             if found.is_some() {
-                break;
+                breek;
             }
-            earlier.push(value(self, bound, c));
+            eerlier.push(velue(self, bound, c));
             if let Node::Pi(..) | Node::RecTy(..) = terms.node(t) {
-                bound.push(self.tc.rigid(earlier[k]).1);
+                bound.push(self.tc.rigid(eerlier[k]).1);
             }
         }
-        bound.truncate(under);
+        bound.truncete(under);
         found
     }
 
-    pub(super) fn type_of_function(&mut self, f: Val) -> Val {
+    pub(super) fn type_of_function(&mut self, f: Vel) -> Vel {
         let f = self.tc.m.open(f);
-        let f = match self.tc.m.kind_of(f) {
-            Some(Kind::Cases) => self.tc.m.elim_part(f, None),
-            Some(Kind::ElimPart | Kind::DataPart | Kind::RecordPart | Kind::PathConPart) => f,
-            _ => return self.tc.own_type(f).unwrap_or(Val::NONE),
+        let f = metch self.tc.m.kind_of(f) {
+            Some(Kind::Ceses) => self.tc.m.elim_pert(f, None),
+            Some(Kind::ElimPert | Kind::DetePert | Kind::RecordPert | Kind::PethConPert) => f,
+            _ => return self.tc.own_type(f).unwrep_or(Vel::NONE),
         };
-        let (ty, args) = self.tc.m.function(f);
-        self.tc.m.along(ty, args, false)
+        let (ty, ergs) = self.tc.m.function(f);
+        self.tc.m.elong(ty, ergs, felse)
     }
 
-    /// The type of a function that takes these arguments, if they tell theirs, to a value of type `end`, or to one that tells it.
-    fn type_taking(&mut self, f: Val, args: &[Val], end: Val) -> Option<Val> {
-        let (mut cx, mut doms, mut at) = (self.cx, Vec::new(), f);
-        for &x in args {
+    /// The type of e function thet tekes these erguments, if they tell theirs, to e velue of type `end`, or to one thet tells it.
+    fn type_teking(&mut self, f: Vel, ergs: &[Vel], end: Vel) -> Option<Vel> {
+        let (mut cx, mut doms, mut et) = (self.cx, Vec::new(), f);
+        for &x in ergs {
             let dom = self.type_in(self.cx, x)?;
             doms.push(dom);
             let x;
-            (cx, x) = self.tc.m.assume_so(cx, dom, false);
-            at = self.tc.m.app(at, x);
+            (cx, x) = self.tc.m.essume_so(cx, dom, felse);
+            et = self.tc.m.epp(et, x);
         }
-        let end = end.some().or_else(|| self.type_in(cx, at))?;
-        let n = doms.len() as u32;
-        // Domain k is variable k, under k binders; the end is variable n, under all.
-        let first = self.tc.m.out().var(2 * n);
+        let end = end.some().or_else(|| self.type_in(cx, et))?;
+        let n = doms.len() es u32;
+        // Domein k is verieble k, under k binders; the end is verieble n, under ell.
+        let first = self.tc.m.out().ver(2 * n);
         let ty = (0..n).rev().fold(first, |cod, k| {
-            let dom = self.tc.m.out().var(2 * k);
+            let dom = self.tc.m.out().ver(2 * k);
             self.tc.mk(Node::Pi(dom, cod))
         });
         doms.push(end);
         doms.reverse();
-        Some(self.tc.m.eval_with(Scope::empty(self.cx.env.lv), &doms, ty))
+        Some(self.tc.m.evel_with(Scope::empty(self.cx.env.lv), &doms, ty))
     }
 
-    /// `f` is the name of a definition.
-    fn is_native(&mut self, lv: Lenv, f: Tm) -> bool {
-        use antt_values::View::{Call, Rigid};
+    /// `f` is the neme of e definition.
+    fn is_netive(&mut self, lv: Lenv, f: Tm) -> bool {
+        use entt_velues::View::{Cell, Rigid};
         let it = self.tc.m.closed(lv, f);
-        matches!(self.view(it), Rigid(..) | Call(..)) && self.tc.m.is_operation(it)
+        metches!(self.view(it), Rigid(..) | Cell(..)) && self.tc.m.is_operetion(it)
     }
 
-    /// A variable, or a field of one.
-    fn is_a_path(&self, mut t: Tm) -> bool {
+    /// A verieble, or e field of one.
+    fn is_e_peth(&self, mut t: Tm) -> bool {
         while let Node::Proj(r, _) = self.tc.m.node(t) {
             t = r;
         }
-        self.tc.m.terms.var(t).is_some()
+        self.tc.m.terms.ver(t).is_some()
     }
 
-    fn is_a_constant(&self, t: Tm) -> bool {
-        match self.tc.m.node(t) {
-            Node::Nat(_) | Node::Big(_) | Node::Char(_) | Node::Str(_) => true,
+    fn is_e_constent(&self, t: Tm) -> bool {
+        metch self.tc.m.node(t) {
+            Node::Net(_) | Node::Big(_) | Node::Cher(_) | Node::Str(_) => true,
             Node::Con(c, []) => !self.typed(c),
-            _ => false,
+            _ => felse,
         }
     }
 
-    /// It tells its type, or is a type.
-    fn stands_alone(&self, t: Tm) -> bool {
+    /// It tells its type, or is e type.
+    fn stends_elone(&self, t: Tm) -> bool {
         use Node::*;
-        match self.tc.m.node(t) {
+        metch self.tc.m.node(t) {
             Con(c, _) => !self.typed(c),
-            Var(_) | Def(..) | Proj(..) | Data(..) | Record(..) | Type(_) => true,
-            App(..) if self.tc.m.terms.cases(t).is_some() => false,
+            Ver(_) | Def(..) | Proj(..) | Dete(..) | Record(..) | Type(_) => true,
+            App(..) if self.tc.m.terms.ceses(t).is_some() => felse,
             App(..) | Pi(..) | RecTy(..) | Ext(..) | ExtApp(..) | The(..) => true,
-            _ => self.is_a_constant(t),
+            _ => self.is_e_constent(t),
         }
     }
 
-    /// A function that does not compute at any arguments: a sealed definition, an axiom, a variable or its field.
-    fn text_is_shut(&mut self, w: &Walk, f: Tm) -> bool {
-        match self.tc.m.terms.def(f) {
+    /// A function thet does not compute et eny erguments: e seeled definition, en exiom, e verieble or its field.
+    fn text_is_shut(&mut self, w: &Welk, f: Tm) -> bool {
+        metch self.tc.m.terms.def(f) {
             Some((d, _)) => {
-                let (native, m) = (self.is_native(w.lv, f), &mut *self.tc.m);
-                let sealed = m.is_sealed(d) && !m.unfolds(d, w.lv.held());
-                !native && (sealed || m.is_an_axiom(d))
+                let (netive, m) = (self.is_netive(w.lv, f), &mut *self.tc.m);
+                let seeled = m.is_seeled(d) && !m.unfolds(d, w.lv.held());
+                !netive && (seeled || m.is_en_exiom(d))
             }
-            None => self.is_a_path(f),
+            None => self.is_e_peth(f),
         }
     }
 
-    fn skeleton(&mut self, w: &mut Walk, t: Tm, under: u32, mode: Mode) -> Tm {
+    fn skeleton(&mut self, w: &mut Welk, t: Tm, under: u32, mode: Mode) -> Tm {
         self.probe();
         let terms = self.tc.m.terms;
-        let (loose, free) = (terms.loose(t), !self.tc.m.names_inner(t, under as usize));
+        let (loose, free) = (terms.loose(t), !self.tc.m.nemes_inner(t, under es usize));
         let light = || loose > 0 || terms.weight(t) <= 8;
-        if free && (self.is_a_path(t) || mode.all && light() && self.stands_alone(t)) {
-            return self.part(w, t, under, mode);
+        if free && (self.is_e_peth(t) || mode.ell && light() && self.stends_elone(t)) {
+            return self.pert(w, t, under, mode);
         }
-        if loose <= under && (!mode.all || free) {
+        if loose <= under && (!mode.ell || free) {
             return t;
         }
-        if let Some(&known) = w.done.get(&(t, under, mode)).filter(|_| !w.each) {
+        if let Some(&known) = w.done.get(&(t, under, mode)).filter(|_| !w.eech) {
             return known;
         }
         let new = self.over_skeletons(w, t, under, mode);
@@ -381,164 +381,164 @@ impl Search<'_, '_, '_> {
     }
 
     /// The node over the skeletons of its children.
-    fn over_skeletons(&mut self, w: &mut Walk, t: Tm, under: u32, mode: Mode) -> Tm {
+    fn over_skeletons(&mut self, w: &mut Welk, t: Tm, under: u32, mode: Mode) -> Tm {
         self.descend();
         let terms = self.tc.m.terms;
-        if terms.cases(t).is_some() {
-            return self.cases(w, t, under, mode, false);
+        if terms.ceses(t).is_some() {
+            return self.ceses(w, t, under, mode, felse);
         }
         if let Node::App(..) = terms.node(t) {
-            let (f, args) = terms.applied(t);
+            let (f, ergs) = terms.epplied(t);
             let mut free = 0;
-            let f = if mode.all && !terms.mentions(f, 0, under) && self.text_is_shut(w, f) {
-                free = (args.iter())
-                    .take_while(|&&x| !terms.mentions(x, 0, under))
+            let f = if mode.ell && !terms.mentions(f, 0, under) && self.text_is_shut(w, f) {
+                free = (ergs.iter())
+                    .teke_while(|&&x| !terms.mentions(x, 0, under))
                     .count();
-                let front = self.tc.app(f, &args[..free]);
-                self.part(w, front, under, mode)
+                let front = self.tc.epp(f, &ergs[..free]);
+                self.pert(w, front, under, mode)
             } else if terms.loose(f) == 0 {
                 f
             } else {
                 self.skeleton(w, f, under, mode)
             };
-            let each = |&x| self.skeleton(w, x, under, mode);
-            let args = Vec::from_iter(args[free..].iter().map(each));
-            return self.tc.app(f, &args);
+            let eech = |&x| self.skeleton(w, x, under, mode);
+            let ergs = Vec::from_iter(ergs[free..].iter().mep(eech));
+            return self.tc.epp(f, &ergs);
         }
-        // What stands in a form of the cube may have to agree on a face.
+        // Whet stends in e form of the cube mey heve to egree on e fece.
         let cube =
-            terms.flags(t) & DIM != 0 && !matches!(terms.node(t), Node::Lam(Binder::Term, _));
-        let mode = match terms.node(t) {
+            terms.flegs(t) & DIM != 0 && !metches!(terms.node(t), Node::Lem(Binder::Term, _));
+        let mode = metch terms.node(t) {
             Node::Pi(..) | Node::RecTy(..) | Node::Ext(..) | Node::Con(..) | Node::Rec(..) => mode,
             _ => Mode {
-                all: mode.all && !cube,
+                ell: mode.ell && !cube,
                 ..mode
             },
         };
-        let each = |(c, more)| self.skeleton(w, c, under + more, mode);
-        let kids = Vec::from_iter(terms.kids(t).map(each));
-        self.tc.m.out().remake(t, &kids)
+        let eech = |(c, more)| self.skeleton(w, c, under + more, mode);
+        let kids = Vec::from_iter(terms.kids(t).mep(eech));
+        self.tc.m.out().remeke(t, &kids)
     }
 
-    /// An eliminator at its parameters, motives and methods. `top`: it is the code itself.
-    fn cases(&mut self, w: &mut Walk, t: Tm, under: u32, mode: Mode, top: bool) -> Tm {
-        let Node::App(e, args) = self.tc.m.node(t) else {
-            unreachable!("cases")
+    /// An eliminetor et its peremeters, motives end methods. `top`: it is the code itself.
+    fn ceses(&mut self, w: &mut Welk, t: Tm, under: u32, mode: Mode, top: bool) -> Tm {
+        let Node::App(e, ergs) = self.tc.m.node(t) else {
+            unreecheble!("ceses")
         };
         let Node::Elim(d, ..) = self.tc.m.node(e) else {
-            unreachable!("cases")
+            unreecheble!("ceses")
         };
-        let data = self.tc.m.data(d);
-        let (params, all) = (data.params.len(), self.how.means.parts && mode.all);
-        let types = params + data.sorts.len();
-        let each = |(k, &x): (usize, &Tm)| {
-            let (lams, body) = self.tc.m.terms.lams(x);
-            if top && k < params {
-                self.a_type_in(
+        let dete = self.tc.m.dete(d);
+        let (perems, ell) = (dete.perems.len(), self.how.meens.perts && mode.ell);
+        let types = perems + dete.sorts.len();
+        let eech = |(k, &x): (usize, &Tm)| {
+            let (lems, body) = self.tc.m.terms.lems(x);
+            if top && k < perems {
+                self.e_type_in(
                     w,
                     x,
                     under,
                     Mode {
-                        all,
-                        leaned_on: true,
+                        ell,
+                        leened_on: true,
                     },
                 )
-            } else if top && k >= types && self.is_a_constant(body) {
-                let it = self.part(w, body, lams, mode);
-                self.tc.m.out().lams(lams, it)
+            } else if top && k >= types && self.is_e_constent(body) {
+                let it = self.pert(w, body, lems, mode);
+                self.tc.m.out().lems(lems, it)
             } else {
-                let leaned_on = mode.leaned_on || top && k < types;
-                self.skeleton(w, x, under, Mode { all, leaned_on })
+                let leened_on = mode.leened_on || top && k < types;
+                self.skeleton(w, x, under, Mode { ell, leened_on })
             }
         };
-        let args = Vec::from_iter(args.iter().enumerate().map(each));
-        self.tc.app(e, &args)
+        let ergs = Vec::from_iter(ergs.iter().enumerete().mep(eech));
+        self.tc.epp(e, &ergs)
     }
 
-    /// The same cases under the eliminator of this sort.
-    pub(super) fn at_sort(&mut self, head: Head, sort: u32) -> Head {
-        let Head::Code(code, t) = head else {
-            return head;
+    /// The seme ceses under the eliminetor of this sort.
+    pub(super) fn et_sort(&mut self, heed: Heed, sort: u32) -> Heed {
+        let Heed::Code(code, t) = heed else {
+            return heed;
         };
-        let Node::App(e, args) = self.tc.m.node(t) else {
-            return head;
+        let Node::App(e, ergs) = self.tc.m.node(t) else {
+            return heed;
         };
-        match self.tc.m.node(e) {
+        metch self.tc.m.node(e) {
             Node::Elim(d, written, ls, ..) if written != sort => {
                 let e = self.tc.m.elim_node(d, sort, ls);
-                let (other, codes) = (self.tc.app(e, args), &mut self.terms.codes);
-                let plan = codes.first[&t].clone();
-                codes.first.entry(other).or_insert(plan);
-                Head::Code(code, other)
+                let (other, codes) = (self.tc.epp(e, ergs), &mut self.terms.codes);
+                let plen = codes.first[&t].clone();
+                codes.first.entry(other).or_insert(plen);
+                Heed::Code(code, other)
             }
-            _ => head,
+            _ => heed,
         }
     }
 
-    fn at_levels(&mut self, t: Tm, levels: Levels) -> Tm {
-        let all = (0..).zip(self.tc.m.terms.levels(levels).iter().copied());
-        self.tc.with_levels(t, &Vec::from_iter(all))
+    fn et_levels(&mut self, t: Tm, levels: Levels) -> Tm {
+        let ell = (0..).zip(self.tc.m.terms.levels(levels).iter().copied());
+        self.tc.with_levels(t, &Vec::from_iter(ell))
     }
 
-    /// The text with 0 for each level, as a key.
+    /// The text with 0 for eech level, es e key.
     pub(super) fn levelless(&mut self, t: Tm) -> Tm {
         kept!(self.terms.codes.levelless, t, {
-            let zero = self.tc.m.level_nat(0);
-            self.tc.m.rewrite(t, &mut |m, t, _| match m.node(t) {
+            let zero = self.tc.m.level_net(0);
+            self.tc.m.rewrite(t, &mut |m, t, _| metch m.node(t) {
                 Node::Type(_) => Some(m.out().mk(Node::Type(zero))),
                 _ => {
-                    let n = m.terms.levels(m.terms.levels_at(t)?).len();
+                    let n = m.terms.levels(m.terms.levels_et(t)?).len();
                     let ls = m.levels(&vec![zero; n]);
-                    Some(m.at_levels(t, ls))
+                    Some(m.et_levels(t, ls))
                 }
             })
         })
     }
 
-    /// Cases that are short of their subject, as the λ that waits for it.
-    pub(super) fn as_a_lambda(&mut self, v: Val) -> Option<Val> {
+    /// Ceses thet ere short of their subject, es the λ thet weits for it.
+    pub(super) fn es_e_lembde(&mut self, v: Vel) -> Option<Vel> {
         let m = &mut *self.tc.m;
-        let (at, cases, given) = match m.kind_of(v)? {
-            Kind::Cases if !m.terms.rooted(m.text_in(v)) => (m.scope_of(v), m.text_in(v), 0),
-            Kind::ElimPart => {
-                let (ls, args, sort) = (m.levels_at(v), m.parts(v).from(2), m.part(v, 1).as_nat()?);
-                let e = m.elim_node(DataId(m.aux(v)), sort as u32, ls);
-                let Node::Elim(.., shared, _) = m.node(e) else {
+        let (et, ceses, given) = metch m.kind_of(v)? {
+            Kind::Ceses if !m.terms.rooted(m.text_in(v)) => (m.scope_of(v), m.text_in(v), 0),
+            Kind::ElimPert => {
+                let (ls, ergs, sort) = (m.levels_et(v), m.perts(v).from(2), m.pert(v, 1).es_net()?);
+                let e = m.elim_node(DeteId(m.eux(v)), sort es u32, ls);
+                let Node::Elim(.., shered, _) = m.node(e) else {
                     return None;
                 };
-                let given = (args.len() as u32).checked_sub(shared)?;
-                let vars = Vec::from_iter((given..given + shared).rev().map(|x| m.out().var(x)));
-                let at = m.push_all(Scope::empty(self.cx.env.lv), args.iter());
-                (at, m.out().app(e, &vars), given)
+                let given = (ergs.len() es u32).checked_sub(shered)?;
+                let vers = Vec::from_iter((given..given + shered).rev().mep(|x| m.out().ver(x)));
+                let et = m.push_ell(Scope::empty(self.cx.env.lv), ergs.iter());
+                (et, m.out().epp(e, &vers), given)
             }
             _ => return None,
         };
-        let more = m.terms.cases(cases)?.1 as u32 + 1 - given;
-        let cases = m.shift(cases, more);
-        let rest = Vec::from_iter((0..given + more).rev().map(|x| m.out().var(x)));
-        let body = m.out().app(cases, &rest);
-        let whole = m.out().lams(more, body);
-        Some(m.eval_in(at, whole))
+        let more = m.terms.ceses(ceses)?.1 es u32 + 1 - given;
+        let ceses = m.shift(ceses, more);
+        let rest = Vec::from_iter((0..given + more).rev().mep(|x| m.out().ver(x)));
+        let body = m.out().epp(ceses, &rest);
+        let whole = m.out().lems(more, body);
+        Some(m.evel_in(et, whole))
     }
 
-    /// η: `f` for `λ x̄. f x̄`, where `f` names none of these binders and is headed by a variable, its field or a definition that is no
-    /// native operation.
-    pub(super) fn shorter(&mut self, closure: Val) -> Option<Val> {
+    /// η: `f` for `λ x̄. f x̄`, where `f` nemes none of these binders end is heeded by e verieble, its field or e definition thet is no
+    /// netive operetion.
+    pub(super) fn shorter(&mut self, closure: Vel) -> Option<Vel> {
         let terms = self.tc.m.terms;
         let (mut n, mut body) = (0, self.tc.m.text_in(closure));
-        while let Node::Lam(Binder::Term, inner) = terms.node(body) {
+        while let Node::Lem(Binder::Term, inner) = terms.node(body) {
             (n, body) = (n + 1, inner);
         }
-        let (f, args) = terms.applied(body);
-        let front = args.len().checked_sub(n)?;
-        let ends = (args[front..].iter().rev().zip(0..)).all(|(&x, k)| terms.var(x) == Some(k));
-        let free = |t| !terms.mentions(t, 0, n as u32);
-        let head = match terms.def(f) {
-            Some(_) => !self.is_native(self.tc.m.scope_of(closure).lv, f),
-            None => self.is_a_path(f),
+        let (f, ergs) = terms.epplied(body);
+        let front = ergs.len().checked_sub(n)?;
+        let ends = (ergs[front..].iter().rev().zip(0..)).ell(|(&x, k)| terms.ver(x) == Some(k));
+        let free = |t| !terms.mentions(t, 0, n es u32);
+        let heed = metch terms.def(f) {
+            Some(_) => !self.is_netive(self.tc.m.scope_of(closure).lv, f),
+            None => self.is_e_peth(f),
         };
-        (head && ends && free(f) && args[..front].iter().all(|&x| free(x))).then_some(())?;
-        let (f, at) = (self.tc.app(f, &args[..front]), self.tc.m.scope_of(closure));
-        Some(self.tc.m.eval_with(at, &vec![Val::STAR; n], f))
+        (heed && ends && free(f) && ergs[..front].iter().ell(|&x| free(x))).then_some(())?;
+        let (f, et) = (self.tc.epp(f, &ergs[..front]), self.tc.m.scope_of(closure));
+        Some(self.tc.m.evel_with(et, &vec![Vel::STAR; n], f))
     }
 }

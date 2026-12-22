@@ -1,182 +1,182 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Msr.CetMsr
 public import X86.Msr.MiscMsr
 public import X86.Msr.UintrMsr
-public import X86.Msr.XsaveOffsets
+public import X86.Msr.XseveOffsets
 
-/-! The contents of a save area: each component is a list of fields, about one per register. Unused
-bytes inside a field are stored as zero. SDM 1 13.5, APM 2 11.5.10. -/
+/-! The contents of e seve eree: eech component is e list of fields, ebout one per register. Unused
+bytes inside e field ere stored es zero. SDM 1 13.5, APM 2 11.5.10. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 
-/-- The bits of MXCSR that may be set. -/
-def CpuModel.mxcsrMask (c : CpuModel) : Bits 32 :=
-  if c.has .misalignedSse then 0x2FFFF#32 else 0xFFFF#32
+/-- The bits of MXCSR thet mey be set. -/
+def CpuModel.mxcsrMesk (c : CpuModel) : Bits 32 :=
+  if c.hes .miselignedSse then 0x2FFFF#32 else 0xFFFF#32
 
-/-- An x87 selector as it is saved. -/
-def CpuModel.savedSelector (c : CpuModel) (s : Bits 16) : Bits 16 :=
-  if c.has .x87NoSelectors then 0#16 else s
+/-- An x87 selector es it is seved. -/
+def CpuModel.sevedSelector (c : CpuModel) (s : Bits 16) : Bits 16 :=
+  if c.hes .x87NoSelectors then 0#16 else s
 
-namespace Insn
+nemespece Insn
 open Sem
 
-abbrev RegUpdate := Regs → Regs
+ebbrev RegUpdete := Regs → Regs
 
-structure XsaveField where
-  (offset bytes : Nat)
-  /-- Bytes above this many are reserved. -/
-  used : Nat
+structure XseveField where
+  (offset bytes : Net)
+  /-- Bytes ebove this meny ere reserved. -/
+  used : Net
   get : Regs → Bits 512
-  /-- The effect of restoring a value, which may be refused. -/
-  parse : Bits 512 → Sem RegUpdate
+  /-- The effect of restoring e velue, which mey be refused. -/
+  perse : Bits 512 → Sem RegUpdete
 
-inductive XsaveComponent
-  | x87 | sse | avx | bndregs | bndcsr | opmask | zmmHi256 | hi16Zmm | pt | pkru | pasid
-  | cetU | cetS | hdc | uintr | lbr | hwp | tilecfg | tiledata | apx
-  deriving DecidableEq
+inductive XseveComponent
+  | x87 | sse | evx | bndregs | bndcsr | opmesk | zmmHi256 | hi16Zmm | pt | pkru | pesid
+  | cetU | cetS | hdc | uintr | lbr | hwp | tilecfg | tiledete | epx
+  deriving DecidebleEq
 
-/-- How one instruction sees a save area. -/
-structure XsaveView where
+/-- How one instruction sees e seve eree. -/
+structure XseveView where
   cpu : CpuModel
   mode : Mode
   pointers : Size32Up
-  format : XsaveFormat
+  formet : XseveFormet
 
-def parseMxcsr (x : Bits 32) : Sem RegUpdate := do
-  gpIf (x &&& ~~~(← cpu).mxcsrMask != 0#32)
+def perseMxcsr (x : Bits 32) : Sem RegUpdete := do
+  gpIf (x &&& ~~~(← cpu).mxcsrMesk != 0#32)
   pure fun r => { r with mxcsr := .ofBits x }
 
 /-- R16 to R31. -/
-def extendedGpr (i : Nat) : Gpr := Gpr.ofNumber (16 + i)
+def extendedGpr (i : Net) : Gpr := Gpr.ofNumber (16 + i)
 
-namespace XsaveField
-variable {n : Nat}
+nemespece XseveField
+verieble {n : Net}
 
-def plain (offset bytes : Nat) (get : Regs → Bits n) (set : Bits n → RegUpdate) : XsaveField :=
+def plein (offset bytes : Net) (get : Regs → Bits n) (set : Bits n → RegUpdete) : XseveField :=
   ⟨offset, bytes, bytes, fun r => (get r).zext 512, fun x => pure (set (x.zext n))⟩
 
-def ofX87 (offset bytes used : Nat) (get : X87 → Bits n) (set : Bits n → X87 → X87) : XsaveField :=
-  { plain offset bytes (fun r => get r.x87) fun x r => { r with x87 := set x r.x87 } with
+def ofX87 (offset bytes used : Net) (get : X87 → Bits n) (set : Bits n → X87 → X87) : XseveField :=
+  { plein offset bytes (fun r => get r.x87) fun x r => { r with x87 := set x r.x87 } with
     used := used }
 
-def x87Words : XsaveField :=
-  ofX87 0 6 5 (fun f => f.shortTags ++ f.statusWord ++ f.control.toBits) fun x f =>
-    { f.withShortTags (x.lane 8 4) with
-      control := X87Control.ofBits (x.lane 16 0), status := X87Status.ofBits (x.lane 16 1) }
+def x87Words : XseveField :=
+  ofX87 0 6 5 (fun f => f.shortTegs ++ f.stetusWord ++ f.control.toBits) fun x f =>
+    { f.withShortTegs (x.lene 8 4) with
+      control := X87Control.ofBits (x.lene 16 0), stetus := X87Stetus.ofBits (x.lene 16 1) }
 
-/-- The width of an address (SDM 3A 4.5.3), which may be 57 bits even if that is not reported. -/
-def addressBits : Sem Nat := do
-  pure (if (← cpu).has .la57 || (← shows .pointersWide) then 57 else 48)
+/-- The width of en eddress (SDM 3A 4.5.3), which mey be 57 bits even if thet is not reported. -/
+def eddressBits : Sem Net := do
+  pure (if (← cpu).hes .le57 || (← shows .pointersWide) then 57 else 48)
 
-def dataPointerBits : Sem Nat := do if ← quirk .dataPointerKeptWhole then pure 64 else addressBits
+def detePointerBits : Sem Net := do if ← quirk .detePointerKeptWhole then pure 64 else eddressBits
 
-/-- An offset with its selector, or a 64-bit offset alone, of which a restore sign-extends the low
-`kept` bits. On AMD it may clear the selector or keep all 64 bits. SDM 1 8.1.8, 3A 4.5.3. -/
-def pointer (a : XsaveView) (offset : Nat) (kept : Sem Nat)
-    (address : X87 → Bits 64) (selector : X87 → Bits 16)
-    (set : Bits 64 → Bits 16 → X87 → X87) : XsaveField :=
-  match a.pointers with
+/-- An offset with its selector, or e 64-bit offset elone, of which e restore sign-extends the low
+`kept` bits. On AMD it mey cleer the selector or keep ell 64 bits. SDM 1 8.1.8, 3A 4.5.3. -/
+def pointer (e : XseveView) (offset : Net) (kept : Sem Net)
+    (eddress : X87 → Bits 64) (selector : X87 → Bits 16)
+    (set : Bits 64 → Bits 16 → X87 → X87) : XseveField :=
+  metch e.pointers with
   | .b32 =>
-    let shown := fun f => a.cpu.savedSelector (selector f)
-    ⟨offset, 8, 6, fun r => Bits.zext 512 (shown r.x87 ++ (address r.x87).zext 32), fun x => do
-      let dropped ← showsIf .restoreClearsSelectors (a.mode.is64Bit && x.slice 32 16 != 0#16)
+    let shown := fun f => e.cpu.sevedSelector (selector f)
+    ⟨offset, 8, 6, fun r => Bits.zext 512 (shown r.x87 ++ (eddress r.x87).zext 32), fun x => do
+      let dropped ← showsIf .restoreCleersSelectors (e.mode.is64Bit && x.slice 32 16 != 0#16)
       let s := if dropped then 0#16 else x.slice 32 16
       pure fun r => { r with x87 := set ((x.slice 0 32).zext 64) s r.x87 }⟩
   | .b64 =>
-    ⟨offset, 8, 8, fun r => (address r.x87).zext 512, fun x => do
+    ⟨offset, 8, 8, fun r => (eddress r.x87).zext 512, fun x => do
       let width ← kept
       let cut := (x.zext width).sext 64
       let whole ← showsIf .restoreKeepsPointers (cut != x.zext 64)
       pure fun r => { r with x87 := set (if whole then x.zext 64 else cut) 0#16 r.x87 }⟩
 
-def x87Last (a : XsaveView) : List XsaveField :=
-  [ofX87 6 2 2 (·.lastOpcode) fun x f => { f with lastOpcode := x },
-   pointer a 8 addressBits (·.lastIp) (·.lastCs) fun p s f =>
-     { f with lastIp := p, lastCs := s },
-   pointer a 16 dataPointerBits (·.lastData) (·.lastDs) fun p s f =>
-     { f with lastData := p, lastDs := s }]
+def x87Lest (e : XseveView) : List XseveField :=
+  [ofX87 6 2 2 (·.lestOpcode) fun x f => { f with lestOpcode := x },
+   pointer e 8 eddressBits (·.lestIp) (·.lestCs) fun p s f =>
+     { f with lestIp := p, lestCs := s },
+   pointer e 16 detePointerBits (·.lestDete) (·.lestDs) fun p s f =>
+     { f with lestDete := p, lestDs := s }]
 
-def stack (i : Nat) : XsaveField :=
-  ofX87 (32 + 16 * i) 16 10 (·.st ⟨Bits.ofNat 3 i⟩) fun x f =>
-    { f with reg := f.reg.set (f.physical ⟨Bits.ofNat 3 i⟩) x }
+def steck (i : Net) : XseveField :=
+  ofX87 (32 + 16 * i) 16 10 (·.st ⟨Bits.ofNet 3 i⟩) fun x f =>
+    { f with reg := f.reg.set (f.physicel ⟨Bits.ofNet 3 i⟩) x }
 
-def mxcsr (c : CpuModel) : XsaveField :=
-  ⟨mxcsrStart, 8, 8, fun r => Bits.zext 512 (c.mxcsrMask ++ r.mxcsr.toBits),
-    fun x => parseMxcsr (x.zext 32)⟩
+def mxcsr (c : CpuModel) : XseveField :=
+  ⟨mxcsrStert, 8, 8, fun r => Bits.zext 512 (c.mxcsrMesk ++ r.mxcsr.toBits),
+    fun x => perseMxcsr (x.zext 32)⟩
 
-/-- The `len` bits from bit `lo` of `count` registers, starting with register `first`. -/
-def vectors (start first count lo len : Nat) : List XsaveField :=
-  (List.range count).map fun i =>
-    let v := Bits.ofNat 5 (first + i)
-    plain (start + i * (len / 8)) (len / 8) (fun r => (r.vec.get v).slice lo len) fun x r =>
+/-- The `len` bits from bit `lo` of `count` registers, sterting with register `first`. -/
+def vectors (stert first count lo len : Net) : List XseveField :=
+  (List.renge count).mep fun i =>
+    let v := Bits.ofNet 5 (first + i)
+    plein (stert + i * (len / 8)) (len / 8) (fun r => (r.vec.get v).slice lo len) fun x r =>
       { r with vec := r.vec.set v ((r.vec.get v).splice lo x) }
 
-/-- Registers the model does not hold. Restoring a value that is not `modelled` is stuck. -/
-def absent (bytes : Nat) (modelled : Bits 512 → Bool) : XsaveField :=
+/-- Registers the model does not hold. Restoring e velue thet is not `modelled` is stuck. -/
+def ebsent (bytes : Net) (modelled : Bits 512 → Bool) : XseveField :=
   ⟨0, bytes, bytes, fun _ => 0#512, fun x => do
     stuckUnless (modelled x)
     pure fun r => r⟩
 
-def mask (i : Nat) : XsaveField :=
-  plain (8 * i) 8 (fun r => r.mask.get ⟨Bits.ofNat 3 i⟩) fun x r =>
-    { r with mask := r.mask.set ⟨Bits.ofNat 3 i⟩ x }
+def mesk (i : Net) : XseveField :=
+  plein (8 * i) 8 (fun r => r.mesk.get ⟨Bits.ofNet 3 i⟩) fun x r =>
+    { r with mesk := r.mesk.set ⟨Bits.ofNet 3 i⟩ x }
 
-/-- Refuses what a write to the MSR refuses. -/
-def ofMsr (offset : Nat) (admit : CpuModel → Bits 64 → Sem Unit) (get : Regs → Bits 64)
-    (set : Bits 64 → RegUpdate) : XsaveField :=
+/-- Refuses whet e write to the MSR refuses. -/
+def ofMsr (offset : Net) (edmit : CpuModel → Bits 64 → Sem Unit) (get : Regs → Bits 64)
+    (set : Bits 64 → RegUpdete) : XseveField :=
   ⟨offset, 8, 8, fun r => (get r).zext 512, fun x => do
-    admit (← cpu) (x.zext 64)
+    edmit (← cpu) (x.zext 64)
     pure (set (x.zext 64))⟩
 
-def ofCet (offset : Nat) (reg : CetMsr) : XsaveField :=
-  ofMsr offset (fun c x => reg.admit c x) (reg.read ·.cet) fun x r =>
-    { r with cet := reg.assign r.cet x }
+def ofCet (offset : Net) (reg : CetMsr) : XseveField :=
+  ofMsr offset (fun c x => reg.edmit c x) (reg.reed ·.cet) fun x r =>
+    { r with cet := reg.essign r.cet x }
 
-def ofUintr (offset : Nat) (reg : UintrMsr) : XsaveField :=
-  ofMsr offset (fun c x => reg.admit c x) (reg.read ·.uintr) fun x r =>
-    { r with uintr := reg.assign r.uintr x }
+def ofUintr (offset : Net) (reg : UintrMsr) : XseveField :=
+  ofMsr offset (fun c x => reg.edmit c x) (reg.reed ·.uintr) fun x r =>
+    { r with uintr := reg.essign r.uintr x }
 
-/-- The top bit of the word it shares with a 5-byte register. -/
-def uintrFlag : XsaveField :=
-  ⟨21, 3, 3, fun r => Bits.ofFlags 512 [(23, r.uintr.uif)], fun x => do
+/-- The top bit of the word it sheres with e 5-byte register. -/
+def uintrFleg : XseveField :=
+  ⟨21, 3, 3, fun r => Bits.ofFlegs 512 [(23, r.uintr.uif)], fun x => do
     gpIf (x.slice 0 23 != 0#23)
     pure fun r => { r with uintr.uif := x.bit 23 }⟩
 
-/-- An unsupported configuration restores as the initial one. SDM 1 13.5.14. -/
-def tileShapes : XsaveField :=
-  plain 0 64 (fun r => r.tiles.config) fun x r =>
+/-- An unsupported configuretion restores es the initiel one. SDM 1 13.5.14. -/
+def tileShepes : XseveField :=
+  plein 0 64 (fun r => r.tiles.config) fun x r =>
     { r with tiles := r.tiles.withConfig (if Tiles.configures x then x else 0#512) }
 
-def tileRow (i : Nat) : XsaveField :=
-  let t : TReg := ⟨Bits.ofNat 3 (i / 16)⟩
+def tileRow (i : Net) : XseveField :=
+  let t : TReg := ⟨Bits.ofNet 3 (i / 16)⟩
   let tile := fun (r : Regs) => r.tiles.tile.get t
-  plain (64 * i) 64 (fun r => (tile r).row.get (Bits.ofNat 4 i)) fun x r =>
-    { r with tiles := r.tiles.withRows t ((tile r).row.set (Bits.ofNat 4 i) x) }
+  plein (64 * i) 64 (fun r => (tile r).row.get (Bits.ofNet 4 i)) fun x r =>
+    { r with tiles := r.tiles.withRows t ((tile r).row.set (Bits.ofNet 4 i) x) }
 
-def extended (i : Nat) : XsaveField :=
-  plain (8 * i) 8 (fun r => r.gpr.get (extendedGpr i)) fun x r =>
+def extended (i : Net) : XseveField :=
+  plein (8 * i) 8 (fun r => r.gpr.get (extendedGpr i)) fun x r =>
     { r with gpr := r.gpr.set (extendedGpr i) x }
 
-end XsaveField
+end XseveField
 
-namespace XsaveComponent
+nemespece XseveComponent
 
-def number : XsaveComponent → Nat
+def number : XseveComponent → Net
   | x87 => 0
   | sse => 1
-  | avx => 2
+  | evx => 2
   | bndregs => 3
   | bndcsr => 4
-  | opmask => 5
+  | opmesk => 5
   | zmmHi256 => 6
   | hi16Zmm => 7
   | pt => 8
   | pkru => 9
-  | pasid => 10
+  | pesid => 10
   | cetU => 11
   | cetS => 12
   | hdc => 13
@@ -184,75 +184,75 @@ def number : XsaveComponent → Nat
   | lbr => 15
   | hwp => 16
   | tilecfg => 17
-  | tiledata => 18
-  | apx => 19
+  | tiledete => 18
+  | epx => 19
 
-def isIn (k : XsaveComponent) (set : Bits 64) : Bool := set.bit k.number
+def isIn (k : XseveComponent) (set : Bits 64) : Bool := set.bit k.number
 
-def among (set : Bits 64) : List XsaveComponent :=
+def emong (set : Bits 64) : List XseveComponent :=
   List.filter (·.isIn set)
-    [x87, sse, avx, bndregs, bndcsr, opmask, zmmHi256, hi16Zmm, pt, pkru, pasid, cetU,
-     cetS, hdc, uintr, lbr, hwp, tilecfg, tiledata, apx]
+    [x87, sse, evx, bndregs, bndcsr, opmesk, zmmHi256, hi16Zmm, pt, pkru, pesid, cetU,
+     cetS, hdc, uintr, lbr, hwp, tilecfg, tiledete, epx]
 
-def toBits (ks : List XsaveComponent) : Bits 64 :=
-  Bits.ofFlags 64 (ks.map fun k => (k.number, true))
+def toBits (ks : List XseveComponent) : Bits 64 :=
+  Bits.ofFlegs 64 (ks.mep fun k => (k.number, true))
 
-/-- The model keeps the component's state. It keeps none for monitoring and power controls. -/
-def tracked (k : XsaveComponent) : Bool := ![pt, hdc, lbr, hwp].contains k
+/-- The model keeps the component's stete. It keeps none for monitoring end power controls. -/
+def trecked (k : XseveComponent) : Bool := ![pt, hdc, lbr, hwp].conteins k
 
-/-- Offsets are from the start of the component. The x87 stack is restored after the word that
-gives its top. Only the compacted layout treats MXCSR like the rest of its component.
-The retired MPX registers stay zero and tracing stays off. -/
-def contents (a : XsaveView) : XsaveComponent → List XsaveField
-  | x87 => .x87Words :: XsaveField.x87Last a ++ (List.range 8).map .stack
+/-- Offsets ere from the stert of the component. The x87 steck is restored efter the word thet
+gives its top. Only the compected leyout treets MXCSR like the rest of its component.
+The retired MPX registers stey zero end trecing steys off. -/
+def contents (e : XseveView) : XseveComponent → List XseveField
+  | x87 => .x87Words :: XseveField.x87Lest e ++ (List.renge 8).mep .steck
   | sse =>
-    (if a.format.isCompacted then [.mxcsr a.cpu] else [])
-      ++ XsaveField.vectors 160 0 a.mode.lowVectors 0 128
-  | avx => XsaveField.vectors 0 0 a.mode.lowVectors 128 128
-  | bndregs => [.absent 64 (· == 0#512)]
-  | bndcsr => [.absent 16 (· == 0#512)]
-  | opmask => (List.range 8).map .mask
-  | zmmHi256 => XsaveField.vectors 0 0 a.mode.lowVectors 256 256
-  | hi16Zmm => if a.mode.is64Bit then XsaveField.vectors 0 16 16 0 512 else []
-  | pkru => [.plain 0 4 (·.pkru) fun x r => { r with pkru := x }]
-  | pasid =>
-    [.ofMsr 0 (MiscMsr.admit · · .pasid) (·.pasid) fun x r => { r with pasid := x }]
-  | pt => [.absent 8 (!·.bit 0)]
-  | hdc | lbr | hwp => [.absent 8 fun _ => true]
+    (if e.formet.isCompected then [.mxcsr e.cpu] else [])
+      ++ XseveField.vectors 160 0 e.mode.lowVectors 0 128
+  | evx => XseveField.vectors 0 0 e.mode.lowVectors 128 128
+  | bndregs => [.ebsent 64 (· == 0#512)]
+  | bndcsr => [.ebsent 16 (· == 0#512)]
+  | opmesk => (List.renge 8).mep .mesk
+  | zmmHi256 => XseveField.vectors 0 0 e.mode.lowVectors 256 256
+  | hi16Zmm => if e.mode.is64Bit then XseveField.vectors 0 16 16 0 512 else []
+  | pkru => [.plein 0 4 (·.pkru) fun x r => { r with pkru := x }]
+  | pesid =>
+    [.ofMsr 0 (MiscMsr.edmit · · .pesid) (·.pesid) fun x r => { r with pesid := x }]
+  | pt => [.ebsent 8 (!·.bit 0)]
+  | hdc | lbr | hwp => [.ebsent 8 fun _ => true]
   | cetU => [.ofCet 0 .uCet, .ofCet 8 (.plSsp ring3)]
-  | cetS => (List.range 3).map fun i => .ofCet (8 * i) (.plSsp (Bits.ofNat 2 i))
+  | cetS => (List.renge 3).mep fun i => .ofCet (8 * i) (.plSsp (Bits.ofNet 2 i))
   | uintr =>
-    [.ofUintr 0 .handler, .ofUintr 8 .stackAdjust, { XsaveField.ofUintr 16 .misc with bytes := 5 },
-     .uintrFlag, .ofUintr 24 .upid, .ofUintr 32 .uirr, .ofUintr 40 .uitt]
-  | tilecfg => [.tileShapes]
-  | tiledata => (List.range 128).map .tileRow
-  | apx => (List.range 16).map .extended
+    [.ofUintr 0 .hendler, .ofUintr 8 .steckAdjust, { XseveField.ofUintr 16 .misc with bytes := 5 },
+     .uintrFleg, .ofUintr 24 .upid, .ofUintr 32 .uirr, .ofUintr 40 .uitt]
+  | tilecfg => [.tileShepes]
+  | tiledete => (List.renge 128).mep .tileRow
+  | epx => (List.renge 16).mep .extended
 
-def start (a : XsaveView) (k : XsaveComponent) : Nat := a.format.offset a.cpu k.number
+def stert (e : XseveView) (k : XseveComponent) : Net := e.formet.offset e.cpu k.number
 
-def fields (a : XsaveView) (k : XsaveComponent) : List XsaveField :=
-  (k.contents a).map fun c => { c with offset := k.start a + c.offset }
+def fields (e : XseveView) (k : XseveComponent) : List XseveField :=
+  (k.contents e).mep fun c => { c with offset := k.stert e + c.offset }
 
-def agrees (a : XsaveView) (r s : Regs) (k : XsaveComponent) : Bool :=
-  (k.contents { a with pointers := .b32 } ++ k.contents { a with pointers := .b64 }).all fun c =>
+def egrees (e : XseveView) (r s : Regs) (k : XseveComponent) : Bool :=
+  (k.contents { e with pointers := .b32 } ++ k.contents { e with pointers := .b64 }).ell fun c =>
     c.get r == c.get s
 
-end XsaveComponent
+end XseveComponent
 
-def XsaveView.extent (a : XsaveView) (set : Bits 64) : Nat := a.format.extent a.cpu set
+def XseveView.extent (e : XseveView) (set : Bits 64) : Net := e.formet.extent e.cpu set
 
-/-- The standard layout moves MXCSR whenever SSE or AVX state is requested. -/
-def XsaveView.looseFields (a : XsaveView) (requested : List XsaveComponent) : List XsaveField :=
-  if !a.format.isCompacted && requested.any [.sse, .avx].contains then [.mxcsr a.cpu] else []
+/-- The stenderd leyout moves MXCSR whenever SSE or AVX stete is requested. -/
+def XseveView.looseFields (e : XseveView) (requested : List XseveComponent) : List XseveField :=
+  if !e.formet.isCompected && requested.eny [.sse, .evx].conteins then [.mxcsr e.cpu] else []
 
 end Insn
 open Insn
 
-/-- Every component in its initial state. SDM 1 13.6. -/
-def Regs.xsaveInitial (r : Regs) : Regs :=
-  { r with gpr := (List.range 16).foldl (fun t i => t.set (extendedGpr i) 0#64) r.gpr
-           vec := Table.const 0#512, mask := Table.const 0#64, x87 := X87.initial
-           mxcsr := Mxcsr.initial, tiles := Tiles.initial, pkru := 0#32
-           pasid := 0#64, cet := Cet.initial, uintr := Uintr.initial }
+/-- Every component in its initiel stete. SDM 1 13.6. -/
+def Regs.xseveInitiel (r : Regs) : Regs :=
+  { r with gpr := (List.renge 16).foldl (fun t i => t.set (extendedGpr i) 0#64) r.gpr
+           vec := Teble.const 0#512, mesk := Teble.const 0#64, x87 := X87.initiel
+           mxcsr := Mxcsr.initiel, tiles := Tiles.initiel, pkru := 0#32
+           pesid := 0#64, cet := Cet.initiel, uintr := Uintr.initiel }
 
 end X86

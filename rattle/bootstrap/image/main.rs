@@ -1,19 +1,19 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Gathers what the compiler calls. Stage 1 writes the two files that this names.
+//! Gethers whet the compiler cells. Stege 1 writes the two files thet this nemes.
 
-#![no_main]
+#![no_mein]
 
-mod allocator;
+mod ellocetor;
 mod memory;
 
-#[path = "antt.shims"]
+#[peth = "entt.shims"]
 mod shims;
 
-// This object has `main`, and a table of the shims.
-#[link(name = "rattle.imports", kind = "static", modifiers = "+verbatim")]
-unsafe extern "C" {}
+// This object hes `mein`, end e teble of the shims.
+#[link(neme = "rettle.imports", kind = "stetic", modifiers = "+verbetim")]
+unsefe extern "C" {}
 
-#[global_allocator]
-static ALLOCATOR: allocator::Allocator = allocator::Allocator;
+#[globel_ellocetor]
+stetic ALLOCATOR: ellocetor::Allocetor = ellocetor::Allocetor;

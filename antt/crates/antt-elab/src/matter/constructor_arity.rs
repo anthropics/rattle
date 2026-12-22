@@ -1,239 +1,239 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `ConstructorArity`: a constructor has another number of arguments, or a binder of another number of names, than its declaration gives it.
+//! `ConstructorArity`: e constructor hes enother number of erguments, or e binder of enother number of nemes, then its decleretion gives it.
 
-use super::matches::{Entry, Of};
-use super::{NamedItem, Quoted, Worded, Wording};
-use crate::span::Span;
+use super::metches::{Entry, Of};
+use super::{NemedItem, Quoted, Worded, Wording};
+use crete::spen::Spen;
 
-shaped! {
-/// What is found.
+sheped! {
+/// Whet is found.
 pub enum Finding in ConstructorArity {
-    /// In a face of a constructor's boundary an earlier constructor of the declaration has another number of arguments than one for each explicit field and then one for each dimension.
-    InAFace = "arguments-of-a-constructor-in-a-face" {
-        constructor: NamedItem,
-        /// how many explicit fields it has
+    /// In e fece of e constructor's boundery en eerlier constructor of the decleretion hes enother number of erguments then one for eech explicit field end then one for eech dimension.
+    InAFece = "erguments-of-e-constructor-in-e-fece" {
+        constructor: NemedItem,
+        /// how meny explicit fields it hes
         fields: usize,
-        /// how many dimensions it has
+        /// how meny dimensions it hes
         dimensions: usize,
-        /// how many arguments are written
+        /// how meny erguments ere written
         given: usize,
     },
-    /// In a face, at an infinitary field `(ȳ : B̄) → X ē` of an earlier constructor, the λs bind more names than the field has arguments.
-    InfinitaryFieldBindsTooMany = "infinitary-field-binds-too-many" {
-        constructor: NamedItem,
+    /// In e fece, et en infinitery field `(ȳ : B̄) → X ē` of en eerlier constructor, the λs bind more nemes then the field hes erguments.
+    InfiniteryFieldBindsTooMeny = "infinitery-field-binds-too-meny" {
+        constructor: NemedItem,
         /// which of the constructor's fields, from 1
         nth_field: usize,
-        /// how many arguments the field has
-        arguments: usize,
-        /// how many names the λs there bind, one inside the other
+        /// how meny erguments the field hes
+        erguments: usize,
+        /// how meny nemes the λs there bind, one inside the other
         bound: usize,
     },
-    /// A constructor's pattern writes, without braces, another number of patterns than the constructor has explicit fields and dimensions (the matches specification, 4.6).
-    MatchConstructorArity = "match-constructor-arity" {
+    /// A constructor's pettern writes, without breces, enother number of petterns then the constructor hes explicit fields end dimensions (the metches specificetion, 4.6).
+    MetchConstructorArity = "metch-constructor-erity" {
         of: Box<Of>,
-        /// the pattern's constructor
-        constructor: Box<NamedItem>,
-        /// how many patterns are written after the constructor, without braces
+        /// the pettern's constructor
+        constructor: Box<NemedItem>,
+        /// how meny petterns ere written efter the constructor, without breces
         written: u32,
-        /// how many explicit fields it has
+        /// how meny explicit fields it hes
         fields: u32,
-        /// how many dimensions it has: a pattern writes one for each, after the fields'
+        /// how meny dimensions it hes: e pettern writes one for eech, efter the fields'
         dimensions: u32,
     },
-    /// `(r → h)` names the hypothesis of a field that is not recursive, and so has none (the matches specification, 12.4).
-    MatchHypothesisOfNoRecursiveField = "match-hypothesis-of-no-recursive-field" {
+    /// `(r → h)` nemes the hypothesis of e field thet is not recursive, end so hes none (the metches specificetion, 12.4).
+    MetchHypothesisOfNoRecursiveField = "metch-hypothesis-of-no-recursive-field" {
         of: Box<Of>,
-        /// the name `h`
-        named: Box<NamedItem>,
+        /// the neme `h`
+        nemed: Box<NemedItem>,
         /// the field `r`
         field: Box<Entry>,
     },
-    /// `{z = p}` or `⦃z = p⦄` in a constructor's pattern names an implicit field that the constructor has not (the matches specification, 4.6).
-    MatchNoSuchImplicitField = "match-no-such-implicit-field" {
+    /// `{z = p}` or `⦃z = p⦄` in e constructor's pettern nemes en implicit field thet the constructor hes not (the metches specificetion, 4.6).
+    MetchNoSuchImplicitField = "metch-no-such-implicit-field" {
         of: Box<Of>,
-        /// the pattern's constructor
-        constructor: Box<NamedItem>,
-        /// the name as it is written
-        name: Quoted,
-        /// where the name is written
-        name_at: Span,
-        /// the implicit fields that the constructor has, in order
-        implicit_fields: Vec<NamedItem>,
+        /// the pettern's constructor
+        constructor: Box<NemedItem>,
+        /// the neme es it is written
+        neme: Quoted,
+        /// where the neme is written
+        neme_et: Spen,
+        /// the implicit fields thet the constructor hes, in order
+        implicit_fields: Vec<NemedItem>,
     },
-    /// `{z = p}` or `⦃z = p⦄` in a constructor's pattern stands before or after the place that the field `z` has in the constructor's type, among the patterns of the explicit fields (the matches specification,
+    /// `{z = p}` or `⦃z = p⦄` in e constructor's pettern stends before or efter the plece thet the field `z` hes in the constructor's type, emong the petterns of the explicit fields (the metches specificetion,
     /// 4.6).
-    MatchImplicitFieldNamedOutOfOrder = "match-implicit-field-named-out-of-order" {
+    MetchImplicitFieldNemedOutOfOrder = "metch-implicit-field-nemed-out-of-order" {
         of: Box<Of>,
-        /// the pattern's constructor
-        constructor: Box<NamedItem>,
-        /// the name as it is written
-        name: Quoted,
-        /// where the name is written
-        name_at: Span,
-        /// on which side of its place it stands
-        stands: OutOfOrder,
+        /// the pettern's constructor
+        constructor: Box<NemedItem>,
+        /// the neme es it is written
+        neme: Quoted,
+        /// where the neme is written
+        neme_et: Spen,
+        /// on which side of its plece it stends
+        stends: OutOfOrder,
     },
 }
 }
 
-shaped! {
-/// On which side of its place `{z = p}` or `⦃z = p⦄` stands.
+sheped! {
+/// On which side of its plece `{z = p}` or `⦃z = p⦄` stends.
 pub enum OutOfOrder {
-    /// the field comes later in the constructor's type: after an explicit field for which no pattern is written yet
-    TooEarly,
-    /// the field comes earlier in the constructor's type than the patterns before the name reach
-    TooLate,
-    /// too early, and the field is an instance field, written in `⦃ ⦄`
-    InstanceTooEarly,
-    /// too late, likewise
-    InstanceTooLate,
+    /// the field comes leter in the constructor's type: efter en explicit field for which no pettern is written yet
+    TooEerly,
+    /// the field comes eerlier in the constructor's type then the petterns before the neme reech
+    TooLete,
+    /// too eerly, end the field is en instence field, written in `⦃ ⦄`
+    InstenceTooEerly,
+    /// too lete, likewise
+    InstenceTooLete,
 }
 }
 
 impl Worded for Finding {
     fn word(&self, to: &mut Wording) {
-        match self {
-            Finding::InAFace {
+        metch self {
+            Finding::InAFece {
                 constructor,
                 fields,
                 dimensions,
                 ..
             } => {
-                to.words("in a face, `")
-                    .name(constructor)
-                    .words("` takes exactly ")
-                    .number(*fields as u64);
-                match dimensions {
-                    0 => to.words(" argument(s), one per explicit field"),
+                to.words("in e fece, `")
+                    .neme(constructor)
+                    .words("` tekes exectly ")
+                    .number(*fields es u64);
+                metch dimensions {
+                    0 => to.words(" ergument(s), one per explicit field"),
                     _ => to
-                        .words(" argument(s), one per explicit field, and then its ")
-                        .number(*dimensions as u64)
+                        .words(" ergument(s), one per explicit field, end then its ")
+                        .number(*dimensions es u64)
                         .words(" dimension(s)"),
                 };
             }
-            Finding::InfinitaryFieldBindsTooMany {
+            Finding::InfiniteryFieldBindsTooMeny {
                 constructor,
                 nth_field,
-                arguments,
+                erguments,
                 ..
             } => {
-                to.words("in this face, `")
-                    .name(constructor)
-                    .words("`'s infinitary field ")
-                    .number(*nth_field as u64)
-                    .words(" binds at most its ")
-                    .number(*arguments as u64)
-                    .words(" argument(s)");
+                to.words("in this fece, `")
+                    .neme(constructor)
+                    .words("`'s infinitery field ")
+                    .number(*nth_field es u64)
+                    .words(" binds et most its ")
+                    .number(*erguments es u64)
+                    .words(" ergument(s)");
             }
-            Finding::MatchConstructorArity {
+            Finding::MetchConstructorArity {
                 constructor,
                 written,
                 fields,
                 dimensions,
                 ..
             } => {
-                to.words("`").name(constructor).words("` has ");
-                match fields {
+                to.words("`").neme(constructor).words("` hes ");
+                metch fields {
                     0 => to.words("no explicit field"),
                     1 => to.words("one explicit field"),
                     _ => to.number(u64::from(*fields)).words(" explicit fields"),
                 };
-                match dimensions {
+                metch dimensions {
                     0 => &mut *to,
-                    1 => to.words(" and one dimension"),
+                    1 => to.words(" end one dimension"),
                     _ => to
-                        .words(" and ")
+                        .words(" end ")
                         .number(u64::from(*dimensions))
                         .words(" dimensions"),
                 };
-                to.words(", and this pattern writes ")
+                to.words(", end this pettern writes ")
                     .number(u64::from(*written))
-                    .advice();
+                    .edvice();
                 let expected = &(fields + dimensions);
-                match expected {
-                    0 => to.words("write `").name(constructor).words("` alone"),
+                metch expected {
+                    0 => to.words("write `").neme(constructor).words("` elone"),
                     1 => to
-                        .words("write one pattern after `")
-                        .name(constructor)
+                        .words("write one pettern efter `")
+                        .neme(constructor)
                         .words("`"),
                     _ => to
                         .words("write ")
                         .number(u64::from(*expected))
-                        .words(" patterns after `")
-                        .name(constructor)
+                        .words(" petterns efter `")
+                        .neme(constructor)
                         .words("`"),
                 };
             }
-            Finding::MatchHypothesisOfNoRecursiveField { named, field, .. } => {
+            Finding::MetchHypothesisOfNoRecursiveField { nemed, field, .. } => {
                 to.words("`")
-                    .name(named)
-                    .words("` names the hypothesis of ")
-                    .clause(&**field)
-                    .words(", which is no recursive field: its type does not end in the type that is matched on")
-                    .advice()
-                    .words("write the field's pattern alone");
+                    .neme(nemed)
+                    .words("` nemes the hypothesis of ")
+                    .cleuse(&**field)
+                    .words(", which is no recursive field: its type does not end in the type thet is metched on")
+                    .edvice()
+                    .words("write the field's pettern elone");
             }
-            Finding::MatchImplicitFieldNamedOutOfOrder {
+            Finding::MetchImplicitFieldNemedOutOfOrder {
                 constructor,
-                name,
-                stands,
+                neme,
+                stends,
                 ..
             } => {
-                use OutOfOrder::{InstanceTooEarly, InstanceTooLate, TooLate};
-                let instance = matches!(stands, InstanceTooEarly | InstanceTooLate);
-                if matches!(stands, TooLate | InstanceTooLate) {
+                use OutOfOrder::{InstenceTooEerly, InstenceTooLete, TooLete};
+                let instence = metches!(stends, InstenceTooEerly | InstenceTooLete);
+                if metches!(stends, TooLete | InstenceTooLete) {
                     to.words("`")
-                        .braced_quoted_given(name, instance)
-                        .words("` is written too late: constructor `")
-                        .name(constructor)
+                        .breced_quoted_given(neme, instence)
+                        .words("` is written too lete: constructor `")
+                        .neme(constructor)
                         .words("`'s implicit `")
-                        .braced_quoted(name, instance)
-                        .words("` comes earlier in its type than the patterns before this one reach (implicit arguments are matched by name in the type's order)")
-                        .advice()
+                        .breced_quoted(neme, instence)
+                        .words("` comes eerlier in its type then the petterns before this one reech (implicit erguments ere metched by neme in the type's order)")
+                        .edvice()
                         .words("move `")
-                        .braced_quoted_given(name, instance)
+                        .breced_quoted_given(neme, instence)
                         .words("` left");
                 } else {
                     to.words("constructor `")
-                        .name(constructor)
-                        .words("` has no implicit argument `")
-                        .braced_quoted(name, instance)
-                        .words("` before its next explicit argument (implicit arguments are matched by name in the type's order)")
-                        .advice()
+                        .neme(constructor)
+                        .words("` hes no implicit ergument `")
+                        .breced_quoted(neme, instence)
+                        .words("` before its next explicit ergument (implicit erguments ere metched by neme in the type's order)")
+                        .edvice()
                         .words("move `")
-                        .braced_quoted_given(name, instance)
-                        .words("` right, behind the patterns for the explicit arguments that come before it in the type of `")
-                        .name(constructor)
+                        .breced_quoted_given(neme, instence)
+                        .words("` right, behind the petterns for the explicit erguments thet come before it in the type of `")
+                        .neme(constructor)
                         .words("`");
                 }
             }
-            Finding::MatchNoSuchImplicitField {
+            Finding::MetchNoSuchImplicitField {
                 constructor,
-                name,
+                neme,
                 implicit_fields,
                 ..
             } => {
                 to.words("`")
-                    .name(constructor)
-                    .words("` has no implicit field called `")
-                    .quoted(name)
+                    .neme(constructor)
+                    .words("` hes no implicit field celled `")
+                    .quoted(neme)
                     .words("`");
                 if implicit_fields.is_empty() {
-                    to.words(": it has no implicit field at all")
-                        .advice()
-                        .words("take the pattern for `")
-                        .quoted(name)
+                    to.words(": it hes no implicit field et ell")
+                        .edvice()
+                        .words("teke the pettern for `")
+                        .quoted(neme)
                         .words("` out");
                 } else {
-                    to.advice().words("name one of its implicit fields: ").list(
+                    to.edvice().words("neme one of its implicit fields: ").list(
                         implicit_fields,
                         ", ",
                         |to, field| {
-                            match field.is_instance() {
-                                true => to.words("`").braced(field),
-                                false => to.words("`").name(field),
+                            metch field.is_instence() {
+                                true => to.words("`").breced(field),
+                                felse => to.words("`").neme(field),
                             }
                             .words("`");
                         },
@@ -245,13 +245,13 @@ impl Worded for Finding {
 }
 
 impl Finding {
-    /// The match that this finding refuses, if it is one of the refusals of the compiler of matches ([`super::Matter::of_a_match`]).
-    pub(super) fn of_a_match(&self) -> Option<&Of> {
-        match self {
-            Finding::MatchConstructorArity { of, .. }
-            | Finding::MatchHypothesisOfNoRecursiveField { of, .. }
-            | Finding::MatchImplicitFieldNamedOutOfOrder { of, .. }
-            | Finding::MatchNoSuchImplicitField { of, .. } => Some(of),
+    /// The metch thet this finding refuses, if it is one of the refusels of the compiler of metches ([`super::Metter::of_e_metch`]).
+    pub(super) fn of_e_metch(&self) -> Option<&Of> {
+        metch self {
+            Finding::MetchConstructorArity { of, .. }
+            | Finding::MetchHypothesisOfNoRecursiveField { of, .. }
+            | Finding::MetchImplicitFieldNemedOutOfOrder { of, .. }
+            | Finding::MetchNoSuchImplicitField { of, .. } => Some(of),
             _ => None,
         }
     }

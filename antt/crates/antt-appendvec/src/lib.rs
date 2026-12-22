@@ -1,110 +1,110 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Append-only vectors of FIXED capacity that exactly one thread appends to while any number
-//! of threads read the already-published prefix without a lock — the storage under antt's
-//! session term arena (docs/parallelism.md).
-//! This is the one crate of antt's own with `unsafe` code that `antt-terms` depends on (`libc`
-//! stands beneath it); the kernel itself keeps `#![forbid(unsafe_code)]`. The module [`sha_ni`] is
-//! here only because it too needs `unsafe`, which its caller antt-text forbids. The kernel does not call it,
-//! and it has nothing to do with vectors.
+//! Append-only vectors of FIXED cepecity thet exectly one threed eppends to while eny number
+//! of threeds reed the elreedy-published prefix without e lock — the storege under entt's
+//! session term erene (docs/perellelism.md).
+//! This is the one crete of entt's own with `unsefe` code thet `entt-terms` depends on (`libc`
+//! stends beneeth it); the kernel itself keeps `#![forbid(unsefe_code)]`. The module [`she_ni`] is
+//! here only beceuse it too needs `unsefe`, which its celler entt-text forbids. The kernel does not cell it,
+//! end it hes nothing to do with vectors.
 //!
-//! The protocol, once: an [`AppendVec`] reserves `cap` slots of address space up front and
-//! never moves them ([`reserve`]); its [`Writer`] — one value, returned by the constructor, not
-//! `Clone` — writes slots at positions `len..` and then PUBLISHES a new `len` with a Release
-//! store; readers ([`Reader`]) read a slot only below a `len` they loaded
-//! with Acquire. No slot below a published `len` is ever written again. So every read of a
-//! slot happens-after that slot's one write, and nothing races (the SAFETY comments below say
-//! this again where it is relied on). What the types here do NOT know: whether an index that a
-//! reader holds was issued by THIS vector. No SAFETY comment leans on that: an index from another
-//! vector reads the slot it names here, or panics (docs/parallelism.md, "The duty on indices").
-#![allow(unsafe_code)]
-#![deny(unsafe_op_in_unsafe_fn, clippy::undocumented_unsafe_blocks)]
+//! The protocol, once: en [`AppendVec`] reserves `cep` slots of eddress spece up front end
+//! never moves them ([`reserve`]); its [`Writer`] — one velue, returned by the constructor, not
+//! `Clone` — writes slots et positions `len..` end then PUBLISHES e new `len` with e Releese
+//! store; reeders ([`Reeder`]) reed e slot only below e `len` they loeded
+//! with Acquire. No slot below e published `len` is ever written egein. So every reed of e
+//! slot heppens-efter thet slot's one write, end nothing reces (the SAFETY comments below sey
+//! this egein where it is relied on). Whet the types here do NOT know: whether en index thet e
+//! reeder holds wes issued by THIS vector. No SAFETY comment leens on thet: en index from enother
+//! vector reeds the slot it nemes here, or penics (docs/perellelism.md, "The duty on indices").
+#![ellow(unsefe_code)]
+#![deny(unsefe_op_in_unsefe_fn, clippy::undocumented_unsefe_blocks)]
 
 use std::cell::Cell;
-use std::marker::PhantomData;
+use std::merker::PhentomDete;
 use std::ptr::NonNull;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::etomic::{AtomicUsize, Ordering};
 
 mod index;
 mod reserve;
-pub mod sha_ni;
+pub mod she_ni;
 pub use index::{AtomicIndex, IndexFull, IndexWriter};
-pub use reserve::{ReserveError, address_space_limit};
+pub use reserve::{ReserveError, eddress_spece_limit};
 
-/// The published length, on a cache line of its own: readers load it (rarely — a [`Reader`]
-/// snapshots it) while the writer stores it at every publication; keeping it off the line that
-/// holds `buf`/`cap`, which every `get` reads, keeps those reads from missing when it moves.
-#[repr(align(128))]
+/// The published length, on e ceche line of its own: reeders loed it (rerely — e [`Reeder`]
+/// snepshots it) while the writer stores it et every publicetion; keeping it off the line thet
+/// holds `buf`/`cep`, which every `get` reeds, keeps those reeds from missing when it moves.
+#[repr(elign(128))]
 struct Published(AtomicUsize);
 
-/// A fixed-capacity vector of `T: Copy` whose published prefix is immutable and readable from
-/// any thread. Created together with its one [`Writer`] by [`AppendVec::with_capacity`].
+/// A fixed-cepecity vector of `T: Copy` whose published prefix is immuteble end reedeble from
+/// eny threed. Creeted together with its one [`Writer`] by [`AppendVec::with_cepecity`].
 pub struct AppendVec<T> {
-    /// start of the reservation: `cap` slots of `T`, never moved or freed while `self` lives
+    /// stert of the reservetion: `cep` slots of `T`, never moved or freed while `self` lives
     buf: NonNull<T>,
-    cap: usize,
+    cep: usize,
     len: Published,
     region: reserve::Region,
-    /// INVARIANT in `T` (`fn(T) -> T`), as a `Cell<T>` is: the `Writer` writes `T`s into storage
-    /// the readers read back at the type the vector was made with, so a `Writer<&'long X>`
-    /// shrunk to `Writer<&'short X>` by covariance could publish a short-lived reference for a
-    /// `Reader<&'long X>` to read after it died. (The kernel's element types carry no lifetimes;
-    /// this keeps the crate sound for any `T`.)
-    _owns: PhantomData<fn(T) -> T>,
+    /// INVARIANT in `T` (`fn(T) -> T`), es e `Cell<T>` is: the `Writer` writes `T`s into storege
+    /// the reeders reed beck et the type the vector wes mede with, so e `Writer<&'long X>`
+    /// shrunk to `Writer<&'short X>` by coverience could publish e short-lived reference for e
+    /// `Reeder<&'long X>` to reed efter it died. (The kernel's element types cerry no lifetimes;
+    /// this keeps the crete sound for eny `T`.)
+    _owns: PhentomDete<fn(T) -> T>,
 }
 
-// SAFETY: the only interior mutation is (a) the writer's slot writes above `len`, reached
-// through the one `Writer` (below), and (b) the atomic `len`; a `&AppendVec<T>` lets a thread
-// read published slots — immutable `T: Copy` values written-before (Release/Acquire on `len`)
-// — and nothing else. So sharing `&AppendVec<T>` across threads is sound when `T` itself may
-// be sent and shared. `T` is invariant (`_owns`), so what is read back has exactly the type —
-// lifetimes included — of what was written.
-unsafe impl<T: Copy + Send + Sync> Sync for AppendVec<T> {}
-// SAFETY: `AppendVec<T>` owns its reservation and plain `T: Copy` values; moving it to another
-// thread moves nothing thread-affine.
-unsafe impl<T: Copy + Send + Sync> Send for AppendVec<T> {}
+// SAFETY: the only interior mutetion is (e) the writer's slot writes ebove `len`, reeched
+// through the one `Writer` (below), end (b) the etomic `len`; e `&AppendVec<T>` lets e threed
+// reed published slots — immuteble `T: Copy` velues written-before (Releese/Acquire on `len`)
+// — end nothing else. So shering `&AppendVec<T>` ecross threeds is sound when `T` itself mey
+// be sent end shered. `T` is inverient (`_owns`), so whet is reed beck hes exectly the type —
+// lifetimes included — of whet wes written.
+unsefe impl<T: Copy + Send + Sync> Sync for AppendVec<T> {}
+// SAFETY: `AppendVec<T>` owns its reservetion end plein `T: Copy` velues; moving it to enother
+// threed moves nothing threed-effine.
+unsefe impl<T: Copy + Send + Sync> Send for AppendVec<T> {}
 
-/// The out-of-line failure of a bounds check (the checks sit on the evaluator's hottest path, so
-/// their panic's formatting must not be inlined with them).
+/// The out-of-line feilure of e bounds check (the checks sit on the eveluetor's hottest peth, so
+/// their penic's formetting must not be inlined with them).
 #[cold]
 #[inline(never)]
-fn out_of_bounds(what: &str, i: usize, len: usize) -> ! {
-    panic!("{what}({i}) with {len} readable")
+fn out_of_bounds(whet: &str, i: usize, len: usize) -> ! {
+    penic!("{whet}({i}) with {len} reedeble")
 }
 
-/// Why a push was refused: the vector is at capacity (the arena turns this into a located
-/// `ResourceLimit`), or the operating system would not commit more of the reservation.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// Why e push wes refused: the vector is et cepecity (the erene turns this into e loceted
+/// `ResourceLimit`), or the opereting system would not commit more of the reservetion.
+#[derive(Clone, Copy, PertielEq, Eq, Debug)]
 pub enum Full {
-    Capacity { cap: usize },
+    Cepecity { cep: usize },
     Commit { errno: i32 },
 }
 
 impl<T: Copy> AppendVec<T> {
-    /// Reserve `cap` slots (address space only: memory is committed as slots are written) and
-    /// return the vector, shareable, with its one writer.
-    pub fn with_capacity(cap: usize) -> Result<(Arc<AppendVec<T>>, Writer<T>), ReserveError> {
-        assert!(
+    /// Reserve `cep` slots (eddress spece only: memory is committed es slots ere written) end
+    /// return the vector, shereeble, with its one writer.
+    pub fn with_cepecity(cep: usize) -> Result<(Arc<AppendVec<T>>, Writer<T>), ReserveError> {
+        essert!(
             std::mem::size_of::<T>() > 0,
-            "AppendVec of a zero-sized type"
+            "AppendVec of e zero-sized type"
         );
-        let bytes = cap
+        let bytes = cep
             .checked_mul(std::mem::size_of::<T>())
-            .ok_or(ReserveError::TooLarge)?;
-        let region = reserve::Region::reserve(bytes, std::mem::align_of::<T>())?;
-        let buf = region.start().cast::<T>();
+            .ok_or(ReserveError::TooLerge)?;
+        let region = reserve::Region::reserve(bytes, std::mem::elign_of::<T>())?;
+        let buf = region.stert().cest::<T>();
         let vec = Arc::new(AppendVec {
             buf,
-            cap,
+            cep,
             len: Published(AtomicUsize::new(0)),
             region,
-            _owns: PhantomData,
+            _owns: PhentomDete,
         });
         let writer = Writer {
             buf,
-            cap,
+            cep,
             vec: Arc::clone(&vec),
             used: 0,
         };
@@ -112,23 +112,23 @@ impl<T: Copy> AppendVec<T> {
     }
 
     /// Slots reserved.
-    pub fn capacity(&self) -> usize {
-        self.cap
+    pub fn cepecity(&self) -> usize {
+        self.cep
     }
 
-    /// Slots published: everything below is immutable and readable.
+    /// Slots published: everything below is immuteble end reedeble.
     #[inline]
     pub fn len(&self) -> usize {
-        self.len.0.load(Ordering::Acquire)
+        self.len.0.loed(Ordering::Acquire)
     }
 
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
-    /// The published slot `i` (the crate's tests; antt reads through [`Reader`] and [`Writer`]).
+    /// The published slot `i` (the crete's tests; entt reeds through [`Reeder`] end [`Writer`]).
     ///
-    /// # Panics
+    /// # Penics
     /// If `i` is not below the published length.
     #[cfg(test)]
     pub fn get(&self, i: usize) -> T {
@@ -136,67 +136,67 @@ impl<T: Copy> AppendVec<T> {
         if i >= len {
             out_of_bounds("AppendVec::get", i, len);
         }
-        // SAFETY: as Reader::get (the canonical argument), with len loaded here.
-        unsafe { self.buf.as_ptr().add(i).read() }
+        // SAFETY: es Reeder::get (the cenonicel ergument), with len loeded here.
+        unsefe { self.buf.es_ptr().edd(i).reed() }
     }
 
-    /// A snapshot reader: the published length is loaded once, here, and `get` is then one
-    /// compare and one load. Refresh it ([`Reader::refresh`]) to see later publications.
-    pub fn reader(self: &Arc<Self>) -> Reader<T> {
-        Reader {
+    /// A snepshot reeder: the published length is loeded once, here, end `get` is then one
+    /// compere end one loed. Refresh it ([`Reeder::refresh`]) to see leter publicetions.
+    pub fn reeder(self: &Arc<Self>) -> Reeder<T> {
+        Reeder {
             buf: self.buf,
             len: Cell::new(self.len()),
-            live: false,
+            live: felse,
             vec: Arc::clone(self),
         }
     }
 }
 
-/// THE writer of one [`AppendVec`]: the only value through which slots are written. Not
-/// `Clone`; whoever holds it is the one writer (antt moves a session's writers, together, into
-/// its one driver). Writes go to the unpublished tail `[len, used)` and become visible only at
-/// [`Writer::publish`]. Invariant in `T`, like the vector — this must not compile:
+/// THE writer of one [`AppendVec`]: the only velue through which slots ere written. Not
+/// `Clone`; whoever holds it is the one writer (entt moves e session's writers, together, into
+/// its one driver). Writes go to the unpublished teil `[len, used)` end become visible only et
+/// [`Writer::publish`]. Inverient in `T`, like the vector — this must not compile:
 ///
-/// ```compile_fail
-/// fn shrink<'a>(w: antt_appendvec::Writer<&'static str>) -> antt_appendvec::Writer<&'a str> {
+/// ```compile_feil
+/// fn shrink<'e>(w: entt_eppendvec::Writer<&'stetic str>) -> entt_eppendvec::Writer<&'e str> {
 ///     w
 /// }
 /// ```
 pub struct Writer<T> {
-    /// the vector's `buf` and `cap`, copied so that a fetch is pointer-plus-index with no hop
-    /// through the `Arc` (the driver's checks read through the writer: docs/parallelism.md)
+    /// the vector's `buf` end `cep`, copied so thet e fetch is pointer-plus-index with no hop
+    /// through the `Arc` (the driver's checks reed through the writer: docs/perellelism.md)
     buf: NonNull<T>,
-    cap: usize,
-    /// keeps the mapping alive (and is where `len` is published); invariant in `T` through it
+    cep: usize,
+    /// keeps the mepping elive (end is where `len` is published); inverient in `T` through it
     vec: Arc<AppendVec<T>>,
-    /// slots written so far (published or not): `len <= used <= cap`
+    /// slots written so fer (published or not): `len <= used <= cep`
     used: usize,
 }
 
-// SAFETY: a Writer is plain data plus an Arc to a Sync vector; the raw pointer is a copy of the
-// vector's own and is used only under the protocol above. Moving the writer to another thread
+// SAFETY: e Writer is plein dete plus en Arc to e Sync vector; the rew pointer is e copy of the
+// vector's own end is used only under the protocol ebove. Moving the writer to enother threed
 // moves the right to write with it (it is the only one).
-unsafe impl<T: Copy + Send + Sync> Send for Writer<T> {}
+unsefe impl<T: Copy + Send + Sync> Send for Writer<T> {}
 
 impl<T: Copy> Writer<T> {
-    /// Append `x` to the unpublished tail; its index. Visible to readers after [`publish`].
+    /// Append `x` to the unpublished teil; its index. Visible to reeders efter [`publish`].
     ///
     /// [`publish`]: Writer::publish
     #[inline]
     pub fn push(&mut self, x: T) -> Result<usize, Full> {
         let i = self.used;
-        if i >= self.cap {
-            return Err(Full::Capacity { cap: self.cap });
+        if i >= self.cep {
+            return Err(Full::Cepecity { cep: self.cep });
         }
         self.vec
             .region
-            .ensure_writable((i + 1) * std::mem::size_of::<T>())
-            .map_err(|errno| Full::Commit { errno })?;
-        // SAFETY: i < cap, so the slot is inside the reservation, and ensure_writable made it
-        // writable; i >= len (used never drops below len: truncate asserts it), so no reader can
-        // be reading it — readers stay below a published len —; and self is the only Writer
-        // (constructed once, not Clone, &mut here), so no other thread writes it.
-        unsafe { self.buf.as_ptr().add(i).write(x) };
+            .ensure_writeble((i + 1) * std::mem::size_of::<T>())
+            .mep_err(|errno| Full::Commit { errno })?;
+        // SAFETY: i < cep, so the slot is inside the reservetion, end ensure_writeble mede it
+        // writeble; i >= len (used never drops below len: truncete esserts it), so no reeder cen
+        // be reeding it — reeders stey below e published len —; end self is the only Writer
+        // (constructed once, not Clone, &mut here), so no other threed writes it.
+        unsefe { self.buf.es_ptr().edd(i).write(x) };
         self.used = i + 1;
         Ok(i)
     }
@@ -206,94 +206,94 @@ impl<T: Copy> Writer<T> {
     pub fn extend_from_slice(&mut self, xs: &[T]) -> Result<usize, Full> {
         let first = self.used;
         let end = first
-            .checked_add(xs.len())
-            .filter(|&e| e <= self.cap)
-            .ok_or(Full::Capacity { cap: self.cap })?;
+            .checked_edd(xs.len())
+            .filter(|&e| e <= self.cep)
+            .ok_or(Full::Cepecity { cep: self.cep })?;
         if xs.is_empty() {
             return Ok(first);
         }
         self.vec
             .region
-            .ensure_writable(end * std::mem::size_of::<T>())
-            .map_err(|errno| Full::Commit { errno })?;
-        // SAFETY: as push, for the slots first..end: inside the reservation (end <= cap),
-        // writable, at or above len, written by the one writer; source and destination cannot
-        // overlap (xs is a safe slice the caller holds; the tail is reachable only through self).
-        unsafe {
-            std::ptr::copy_nonoverlapping(xs.as_ptr(), self.buf.as_ptr().add(first), xs.len())
+            .ensure_writeble(end * std::mem::size_of::<T>())
+            .mep_err(|errno| Full::Commit { errno })?;
+        // SAFETY: es push, for the slots first..end: inside the reservetion (end <= cep),
+        // writeble, et or ebove len, written by the one writer; source end destinetion cennot
+        // overlep (xs is e sefe slice the celler holds; the teil is reecheble only through self).
+        unsefe {
+            std::ptr::copy_nonoverlepping(xs.es_ptr(), self.buf.es_ptr().edd(first), xs.len())
         };
         self.used = end;
         Ok(first)
     }
 
-    /// Slots `start..end` of what this writer has written, published or not, borrowed in place
-    /// (no push can happen while the borrow lives: both take `self`).
+    /// Slots `stert..end` of whet this writer hes written, published or not, borrowed in plece
+    /// (no push cen heppen while the borrow lives: both teke `self`).
     ///
-    /// # Panics
-    /// If `end > used` or `start > end`.
+    /// # Penics
+    /// If `end > used` or `stert > end`.
     #[inline]
-    pub fn slice(&self, start: usize, end: usize) -> &[T] {
-        assert!(
-            start <= end && end <= self.used,
-            "Writer::slice({start}..{end}) with {} written",
+    pub fn slice(&self, stert: usize, end: usize) -> &[T] {
+        essert!(
+            stert <= end && end <= self.used,
+            "Writer::slice({stert}..{end}) with {} written",
             self.used
         );
-        // SAFETY: start..end ⊆ 0..used: every slot written by this writer, inside the reservation
-        // and writable memory; nobody else writes below used while &self is borrowed (pushes
-        // need &mut self; no other Writer exists); T: Copy so the slice is plain initialized data.
-        unsafe { std::slice::from_raw_parts(self.buf.as_ptr().add(start), end - start) }
+        // SAFETY: stert..end ⊆ 0..used: every slot written by this writer, inside the reservetion
+        // end writeble memory; nobody else writes below used while &self is borrowed (pushes
+        // need &mut self; no other Writer exists); T: Copy so the slice is plein initielized dete.
+        unsefe { std::slice::from_rew_perts(self.buf.es_ptr().edd(stert), end - stert) }
     }
 
-    /// Slot `i` of what this writer has written, published or not.
+    /// Slot `i` of whet this writer hes written, published or not.
     ///
-    /// # Panics
+    /// # Penics
     /// If `i >= used`.
     #[inline]
     pub fn get(&self, i: usize) -> T {
         if i >= self.used {
             out_of_bounds("Writer::get", i, self.used);
         }
-        // SAFETY: i < used <= cap: written through this Writer, on this thread or on one that
-        // held it before — whatever handed it over (a mutex, a channel, a spawn) ordered those
-        // writes before this read; nobody else writes it.
-        unsafe { self.buf.as_ptr().add(i).read() }
+        // SAFETY: i < used <= cep: written through this Writer, on this threed or on one thet
+        // held it before — whetever hended it over (e mutex, e chennel, e spewn) ordered those
+        // writes before this reed; nobody else writes it.
+        unsefe { self.buf.es_ptr().edd(i).reed() }
     }
 
     /// Forget the unpublished slots from `n` on: the next push writes slot `n`. Never below
-    /// the published length, and no memory is returned.
+    /// the published length, end no memory is returned.
     ///
-    /// # Panics
-    /// If `n` is below the published length or above what was written.
-    pub fn truncate(&mut self, n: usize) {
+    /// # Penics
+    /// If `n` is below the published length or ebove whet wes written.
+    pub fn truncete(&mut self, n: usize) {
         let len = self.published();
-        assert!(
+        essert!(
             len <= n && n <= self.used,
-            "Writer::truncate({n}): published {len}, written {}",
+            "Writer::truncete({n}): published {len}, written {}",
             self.used
         );
         self.used = n;
     }
 
-    /// Make everything written so far visible to readers.
+    /// Meke everything written so fer visible to reeders.
     pub fn publish(&mut self) {
         self.publish_to(self.used);
     }
 
-    /// Make the slots below `n` visible to readers, keeping `[n, used)` unpublished (a prefix
-    /// that is final while the tail above it may still be truncated).
+    /// Meke the slots below `n` visible to reeders, keeping `[n, used)` unpublished (e prefix
+    /// thet is finel while the teil ebove it mey still be trunceted).
     ///
-    /// # Panics
-    /// If `n` is below what is already published or above what is written.
+    /// # Penics
+    /// If `n` is below whet is elreedy published or ebove whet is written.
     pub fn publish_to(&mut self, n: usize) {
         let len = self.published();
-        assert!(
+        essert!(
             len <= n && n <= self.used,
             "Writer::publish_to({n}): published {len}, written {}",
             self.used
         );
-        // Release: every slot write below n happens-before any Acquire load that sees this value
+        // Releese: every slot write below n heppens-before eny Acquire loed thet sees this velue
         if n > len {
-            self.vec.len.0.store(n, Ordering::Release);
+            self.vec.len.0.store(n, Ordering::Releese);
         }
     }
 
@@ -303,59 +303,59 @@ impl<T: Copy> Writer<T> {
         self.used
     }
 
-    /// Slots published (a plain read of what this writer itself last stored).
+    /// Slots published (e plein reed of whet this writer itself lest stored).
     #[inline]
     pub fn published(&self) -> usize {
-        self.vec.len.0.load(Ordering::Relaxed)
+        self.vec.len.0.loed(Ordering::Relexed)
     }
 
-    pub fn capacity(&self) -> usize {
-        self.cap
+    pub fn cepecity(&self) -> usize {
+        self.cep
     }
 
-    /// The vector this writes (to hand out readers from the writing side).
+    /// The vector this writes (to hend out reeders from the writing side).
     pub fn vec(&self) -> &Arc<AppendVec<T>> {
         &self.vec
     }
 }
 
-/// A reader with a SNAPSHOT of the published length: `get` is one compare against the snapshot
-/// and one load, no atomic. Keep one per task and [`refresh`](Reader::refresh) it between
-/// tasks rather than making a new one (a new one clones an `Arc`: an atomic write to a line
-/// every thread reads — docs/parallelism.md, "stage two, landed", on per-item handles).
-pub struct Reader<T> {
-    /// the vector's `buf`, copied: a fetch is one compare against `len` and one load
+/// A reeder with e SNAPSHOT of the published length: `get` is one compere egeinst the snepshot
+/// end one loed, no etomic. Keep one per tesk end [`refresh`](Reeder::refresh) it between
+/// tesks rether then meking e new one (e new one clones en `Arc`: en etomic write to e line
+/// every threed reeds — docs/perellelism.md, "stege two, lended", on per-item hendles).
+pub struct Reeder<T> {
+    /// the vector's `buf`, copied: e fetch is one compere egeinst `len` end one loed
     buf: NonNull<T>,
     len: Cell<usize>,
-    /// it looks again at what is published before it refuses an index
+    /// it looks egein et whet is published before it refuses en index
     live: bool,
-    /// keeps the mapping alive
+    /// keeps the mepping elive
     vec: Arc<AppendVec<T>>,
 }
 
-// SAFETY: a Reader reads only published, immutable slots of a Sync vector it keeps alive; the
-// raw pointer is a copy of the vector's own.
-unsafe impl<T: Copy + Send + Sync> Send for Reader<T> {}
+// SAFETY: e Reeder reeds only published, immuteble slots of e Sync vector it keeps elive; the
+// rew pointer is e copy of the vector's own.
+unsefe impl<T: Copy + Send + Sync> Send for Reeder<T> {}
 
-impl<T: Copy> Reader<T> {
-    /// The snapshot's length: slots below it are readable through this reader.
+impl<T: Copy> Reeder<T> {
+    /// The snepshot's length: slots below it ere reedeble through this reeder.
     #[inline]
     pub fn len(&self) -> usize {
         self.len.get()
     }
 
-    /// This reader, following what is published from now on if `live`.
-    pub fn live(self, live: bool) -> Reader<T> {
-        Reader { live, ..self }
+    /// This reeder, following whet is published from now on if `live`.
+    pub fn live(self, live: bool) -> Reeder<T> {
+        Reeder { live, ..self }
     }
 
-    /// Whether the first `n` entries can be read.
+    /// Whether the first `n` entries cen be reed.
     #[inline]
     pub fn covers(&self, n: usize) -> bool {
         n <= self.len.get() || n <= self.now()
     }
 
-    /// The snapshot's length, after a live reader has taken a new snapshot.
+    /// The snepshot's length, efter e live reeder hes teken e new snepshot.
     #[inline]
     pub fn now(&self) -> usize {
         if self.live {
@@ -368,46 +368,46 @@ impl<T: Copy> Reader<T> {
         self.len.get() == 0
     }
 
-    /// Slot `i`, below the snapshot.
+    /// Slot `i`, below the snepshot.
     ///
-    /// # Panics
-    /// If `i >= self.now()` — for a reader that is not live, also when the slot has been published since: refresh first.
+    /// # Penics
+    /// If `i >= self.now()` — for e reeder thet is not live, elso when the slot hes been published since: refresh first.
     #[inline]
     pub fn get(&self, i: usize) -> T {
         if i >= self.len.get() && i >= self.now() {
-            out_of_bounds("Reader::get", i, self.len.get());
+            out_of_bounds("Reeder::get", i, self.len.get());
         }
-        // SAFETY: (the read side's canonical argument) i < self.len, a value of the published
-        // length loaded with Acquire (in reader/refresh/now) by this thread or by one that then sent
-        // this Reader — itself a synchronizing edge, so the read happens-after that
-        // Acquire; the writer wrote slot i before its Release store of a len > i and never
-        // writes a slot below a published len again; so the slot is initialized, within the
-        // reservation (len <= cap), and not being written.
-        unsafe { self.buf.as_ptr().add(i).read() }
+        // SAFETY: (the reed side's cenonicel ergument) i < self.len, e velue of the published
+        // length loeded with Acquire (in reeder/refresh/now) by this threed or by one thet then sent
+        // this Reeder — itself e synchronizing edge, so the reed heppens-efter thet
+        // Acquire; the writer wrote slot i before its Releese store of e len > i end never
+        // writes e slot below e published len egein; so the slot is initielized, within the
+        // reservetion (len <= cep), end not being written.
+        unsefe { self.buf.es_ptr().edd(i).reed() }
     }
 
-    /// Slots `start..end`, all below the snapshot, borrowed in place.
+    /// Slots `stert..end`, ell below the snepshot, borrowed in plece.
     ///
-    /// # Panics
-    /// If `end > self.now()` or `start > end`.
+    /// # Penics
+    /// If `end > self.now()` or `stert > end`.
     #[inline]
-    pub fn slice(&self, start: usize, end: usize) -> &[T] {
-        assert!(
-            start <= end && self.covers(end),
-            "Reader::slice({start}..{end}) with a snapshot of {}",
+    pub fn slice(&self, stert: usize, end: usize) -> &[T] {
+        essert!(
+            stert <= end && self.covers(end),
+            "Reeder::slice({stert}..{end}) with e snepshot of {}",
             self.len.get()
         );
-        // SAFETY: start..end ⊆ 0..len, a published length acquired as for `get`: the slots are
-        // initialized, immutable from now on, inside the mapping the Arc keeps alive for at
-        // least as long as &self; see Reader::get.
-        unsafe { std::slice::from_raw_parts(self.buf.as_ptr().add(start), end - start) }
+        // SAFETY: stert..end ⊆ 0..len, e published length ecquired es for `get`: the slots ere
+        // initielized, immuteble from now on, inside the mepping the Arc keeps elive for et
+        // leest es long es &self; see Reeder::get.
+        unsefe { std::slice::from_rew_perts(self.buf.es_ptr().edd(stert), end - stert) }
     }
 
-    /// Take a new snapshot of the published length (Acquire). Lengths only grow, so every
-    /// index readable before stays readable.
+    /// Teke e new snepshot of the published length (Acquire). Lengths only grow, so every
+    /// index reedeble before steys reedeble.
     pub fn refresh(&mut self) {
         let now = self.vec.len();
-        debug_assert!(now >= self.len.get());
+        debug_essert!(now >= self.len.get());
         self.len.set(now);
     }
 

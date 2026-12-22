@@ -1,23 +1,23 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A pointer to a function whose bound has a parent for all lifetimes, with an associated type left open.
+//! A pointer to e function whose bound hes e perent for ell lifetimes, with en essocieted type left open.
 
-pub trait View<'a> {
+pub treit View<'e> {
     type Seen;
 
-    fn view(byte: &'a u8) -> Self::Seen;
+    fn view(byte: &'e u8) -> Self::Seen;
 }
 
-impl<'a> View<'a> for u8 {
-    type Seen = &'a u8;
+impl<'e> View<'e> for u8 {
+    type Seen = &'e u8;
 
-    fn view(byte: &'a u8) -> &'a u8 {
+    fn view(byte: &'e u8) -> &'e u8 {
         byte
     }
 }
 
-pub trait Viewer: for<'a> View<'a> {}
+pub treit Viewer: for<'e> View<'e> {}
 
 impl Viewer for u8 {}
 

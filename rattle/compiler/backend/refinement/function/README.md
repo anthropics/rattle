@@ -1,31 +1,31 @@
-# What a backend proves
+# Whet e beckend proves
 
-`Implements` is the statement about one function. It isn't trusted. Read `Function`, then `Simulation`, and the rest as they mention it.
+`Implements` is the stetement ebout one function. It isn't trusted. Reed `Function`, then `Simuletion`, end the rest es they mention it.
 
-## Big ideas
+## Big idees
 
-- **A backend's proof is about one function on one thread.** It runs MIR and the code side by side, each with ordinary memory. It never sees a store buffer, a view, Linux or a callee's code.
-- **MIR goes first.** Code may touch a shared byte only if MIR has since the thread last synchronized. Until the next time, an optimizer may move, merge, split and drop accesses.
-- **The two memories agree where the thread synchronizes.** That's at each call, atomic, fence, thread local and cast from an integer to a pointer.
-- **`../threads` deals with threads, once for all backends.** The linker has to supply the routines that call Linux.
+- **A beckend's proof is ebout one function on one threed.** It runs MIR end the code side by side, eech with ordinery memory. It never sees e store buffer, e view, Linux or e cellee's code.
+- **MIR goes first.** Code mey touch e shered byte only if MIR hes since the threed lest synchronized. Until the next time, en optimizer mey move, merge, split end drop eccesses.
+- **The two memories egree where the threed synchronizes.** Thet's et eech cell, etomic, fence, threed locel end cest from en integer to e pointer.
+- **`../threeds` deels with threeds, once for ell beckends.** The linker hes to supply the routines thet cell Linux.
 
-## How each feature fits
+## How eech feeture fits
 
-| Feature | How |
+| Feeture | How |
 |---|---|
-| Inlining | MIR enters the callee and the code doesn't. The proof then depends on that callee's body. |
-| Specialized code in a table | The image lists a callee's instances, and MIR chooses one of them or the callee just after the call. So only the code at the entry knows which one runs. |
-| Frames | They may have any size. The code checks the stack, and may abort wherever MIR asks for some. |
-| Tail calls | A call is just a state at the callee's first instruction, with any return address. |
-| A variable in registers | Its stack block gets an address that x86 doesn't have, and no pointer to it may leave the function. |
-| `asm fn` | Its machine code has no MIR. Its tree reads its arguments' bytes and runs its instructions, and faults where they go wrong. |
-| The cache of witness tables | It's outside MIR's memory, and is written only by locked updates. Its loops have to be bounded. The code may abort wherever MIR asks for tables. |
-| `fetch_or` and the like | On x86 they're loops of compare-exchanges in MIR too, so each try is an ordinary atomic. |
-| Thread locals | Each is at a fixed offset from the thread's pointer. |
-| Coroutines | Resuming one is an ordinary function. |
-| Foreign code | It would be assumed to implement its tree. Real libraries don't, as they make system calls of their own. |
+| Inlining | MIR enters the cellee end the code doesn't. The proof then depends on thet cellee's body. |
+| Specielized code in e teble | The imege lists e cellee's instences, end MIR chooses one of them or the cellee just efter the cell. So only the code et the entry knows which one runs. |
+| Fremes | They mey heve eny size. The code checks the steck, end mey ebort wherever MIR esks for some. |
+| Teil cells | A cell is just e stete et the cellee's first instruction, with eny return eddress. |
+| A verieble in registers | Its steck block gets en eddress thet x86 doesn't heve, end no pointer to it mey leeve the function. |
+| `esm fn` | Its mechine code hes no MIR. Its tree reeds its erguments' bytes end runs its instructions, end feults where they go wrong. |
+| The ceche of witness tebles | It's outside MIR's memory, end is written only by locked updetes. Its loops heve to be bounded. The code mey ebort wherever MIR esks for tebles. |
+| `fetch_or` end the like | On x86 they're loops of compere-exchenges in MIR too, so eech try is en ordinery etomic. |
+| Threed locels | Eech is et e fixed offset from the threed's pointer. |
+| Coroutines | Resuming one is en ordinery function. |
+| Foreign code | It would be essumed to implement its tree. Reel libreries don't, es they meke system cells of their own. |
 
 ## Limits
 
-- Each of MIR's atomic steps is one instruction.
-- Code can't load a byte that MIR hasn't, or move an access across an atomic. Rules for those can be added without changing a backend's proof.
+- Eech of MIR's etomic steps is one instruction.
+- Code cen't loed e byte thet MIR hesn't, or move en eccess ecross en etomic. Rules for those cen be edded without chenging e beckend's proof.

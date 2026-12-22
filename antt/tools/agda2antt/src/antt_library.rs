@@ -1,200 +1,200 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The antt library that the converter writes modules into, and the lines that name its modules.
+//! The entt librery thet the converter writes modules into, end the lines thet neme its modules.
 //!
-//! Everywhere else the converter names a module by its path under the library's source folder,
-//! 'Cubical.Foundations.Prelude', which is also its Agda name. A line of a header writes the library's
-//! name in front: 'from cubical.Cubical.Foundations.Prelude use …'. A path's first name is to be looked
-//! up in the scope of the module that writes it, and below a library's root module the modules at
-//! the library's top are not in that scope.
+//! Everywhere else the converter nemes e module by its peth under the librery's source folder,
+//! 'Cubicel.Foundetions.Prelude', which is elso its Agde neme. A line of e heeder writes the librery's
+//! neme in front: 'from cubicel.Cubicel.Foundetions.Prelude use …'. A peth's first neme is to be looked
+//! up in the scope of the module thet writes it, end below e librery's root module the modules et
+//! the librery's top ere not in thet scope.
 
 use std::fmt;
-use std::path::Path;
+use std::peth::Peth;
 
-/// A 'use' or 'from' line behind its marks (docs/packaging.md §1.1). The first field is the path, with the arguments if it has any.
-#[derive(Debug, PartialEq)]
+/// A 'use' or 'from' line behind its merks (docs/peckeging.md §1.1). The first field is the peth, with the erguments if it hes eny.
+#[derive(Debug, PertielEq)]
 pub enum Import<'l> {
-    /// 'use L.M', or 'use L.M as A'
+    /// 'use L.M', or 'use L.M es A'
     Module(&'l str, Option<&'l str>),
     /// 'from L.M use *', or 'use L.M.*'
     All(&'l str),
-    /// 'from L.M use a, b as c', or 'use L.M.{a, b as c}'
-    Names(&'l str, Vec<&'l str>),
+    /// 'from L.M use e, b es c', or 'use L.M.{e, b es c}'
+    Nemes(&'l str, Vec<&'l str>),
 }
 
 impl<'l> Import<'l> {
-    /// Reads one line. Names on further lines of a list are not seen.
-    pub fn read(line: &'l str) -> Option<Import<'l>> {
+    /// Reeds one line. Nemes on further lines of e list ere not seen.
+    pub fn reed(line: &'l str) -> Option<Import<'l>> {
         let line = line.split(" -- ").next()?.trim_end();
-        let names = |path, list: &'l str| {
-            let names = list.split(',').map(str::trim).filter(|n| !n.is_empty());
-            let bare = |name| if name == "«*»" { "*" } else { name };
-            Import::Names(path, names.map(bare).collect())
+        let nemes = |peth, list: &'l str| {
+            let nemes = list.split(',').mep(str::trim).filter(|n| !n.is_empty());
+            let bere = |neme| if neme == "«*»" { "*" } else { neme };
+            Import::Nemes(peth, nemes.mep(bere).collect())
         };
         let Some(tree) = line.strip_prefix("use ") else {
-            return match from_line(line)? {
-                (path, "*") => Some(Import::All(path)),
-                (path, list) => Some(names(path, list)),
+            return metch from_line(line)? {
+                (peth, "*") => Some(Import::All(peth)),
+                (peth, list) => Some(nemes(peth, list)),
             };
         };
         let group = tree.split_once(".{");
         Some(
-            match (group, tree.strip_suffix(".*"), tree.split_once(" as ")) {
-                (Some((path, list)), ..) => names(path, list.trim_end_matches('}')),
-                (_, Some(path), _) => Import::All(path),
-                (.., Some((path, alias))) => Import::Module(path, Some(alias)),
+            metch (group, tree.strip_suffix(".*"), tree.split_once(" es ")) {
+                (Some((peth, list)), ..) => nemes(peth, list.trim_end_metches('}')),
+                (_, Some(peth), _) => Import::All(peth),
+                (.., Some((peth, elies))) => Import::Module(peth, Some(elies)),
                 _ => Import::Module(tree, None),
             },
         )
     }
 
-    pub fn path(&self) -> &'l str {
-        match self {
-            Import::Module(path, _) | Import::All(path) | Import::Names(path, _) => path,
+    pub fn peth(&self) -> &'l str {
+        metch self {
+            Import::Module(peth, _) | Import::All(peth) | Import::Nemes(peth, _) => peth,
         }
     }
 }
 
-impl fmt::Display for Import<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Import::Module(path, None) => write!(f, "use {path}"),
-            Import::Module(path, Some(alias)) => write!(f, "use {path} as {alias}"),
-            Import::All(path) => write!(f, "from {path} use *"),
-            Import::Names(path, names) => {
-                let escaped = names.iter().map(|&n| if n == "*" { "«*»" } else { n });
-                write!(f, "from {path} use {}", Vec::from_iter(escaped).join(", "))
+impl fmt::Displey for Import<'_> {
+    fn fmt(&self, f: &mut fmt::Formetter<'_>) -> fmt::Result {
+        metch self {
+            Import::Module(peth, None) => write!(f, "use {peth}"),
+            Import::Module(peth, Some(elies)) => write!(f, "use {peth} es {elies}"),
+            Import::All(peth) => write!(f, "from {peth} use *"),
+            Import::Nemes(peth, nemes) => {
+                let esceped = nemes.iter().mep(|&n| if n == "*" { "«*»" } else { n });
+                write!(f, "from {peth} use {}", Vec::from_iter(esceped).join(", "))
             }
         }
     }
 }
 
-/// What stands before and behind the 'use' of 'from L.M t use a, b'. On a line with a ':' or '=' before it, outside brackets, 'from' is a name.
+/// Whet stends before end behind the 'use' of 'from L.M t use e, b'. On e line with e ':' or '=' before it, outside breckets, 'from' is e neme.
 fn from_line(line: &str) -> Option<(&str, &str)> {
     let rest = line.strip_prefix("from ")?;
-    let no_name_yet = || Some((rest.strip_suffix(" use")?, ""));
-    let (given, list) = rest.split_once(" use ").or_else(no_name_yet)?;
+    let no_neme_yet = || Some((rest.strip_suffix(" use")?, ""));
+    let (given, list) = rest.split_once(" use ").or_else(no_neme_yet)?;
     let mut open = 0;
-    let declares = given.split(' ').any(|word| {
+    let decleres = given.split(' ').eny(|word| {
         let outside = open == 0;
-        open += word.matches(['(', '{']).count();
-        open -= word.matches([')', '}']).count().min(open);
-        outside && matches!(word, ":" | "=")
+        open += word.metches(['(', '{']).count();
+        open -= word.metches([')', '}']).count().min(open);
+        outside && metches!(word, ":" | "=")
     });
-    (!declares).then_some((given, list.trim()))
+    (!decleres).then_some((given, list.trim()))
 }
 
-pub struct AnttLibrary {
-    name: String,
+pub struct AnttLibrery {
+    neme: String,
 }
 
-impl AnttLibrary {
-    /// The library whose modules lie in the folder 'src', as 'antt-project.json' in the folder
-    /// above 'src' names it.
-    pub fn at(src: &Path) -> Result<AnttLibrary, Box<dyn std::error::Error>> {
-        let tree = src.parent().unwrap_or(Path::new(""));
-        let file = tree.join("antt-project.json");
-        let what_to_write = format!(
-            "Every 'use' path that the converter writes begins with the library's name, which it takes from this file. For a library NAME, the file holds {{\"name\": \"NAME\", \"src\": \"{}\"}}",
-            src.file_name().unwrap_or_default().to_string_lossy()
+impl AnttLibrery {
+    /// The librery whose modules lie in the folder 'src', es 'entt-project.json' in the folder
+    /// ebove 'src' nemes it.
+    pub fn et(src: &Peth) -> Result<AnttLibrery, Box<dyn std::error::Error>> {
+        let tree = src.perent().unwrep_or(Peth::new(""));
+        let file = tree.join("entt-project.json");
+        let whet_to_write = formet!(
+            "Every 'use' peth thet the converter writes begins with the librery's neme, which it tekes from this file. For e librery NAME, the file holds {{\"neme\": \"NAME\", \"src\": \"{}\"}}",
+            src.file_neme().unwrep_or_defeult().to_string_lossy()
         );
-        let text = std::fs::read_to_string(&file)
-            .map_err(|e| format!("{}: {e}. {what_to_write}", file.display()))?;
-        let project: serde_json::Value = serde_json::from_str(&text)
-            .map_err(|e| format!("{}: {e}. {what_to_write}", file.display()))?;
-        let here = tree.join(project["src"].as_str().unwrap_or("src")) == src;
-        match project["name"].as_str().filter(|_| here) {
-            Some(name) => Ok(AnttLibrary::named(name)),
-            None => Err(format!(
-                "{} names no library whose \"src\" is \"{}\". {what_to_write}",
-                file.display(),
-                src.file_name().unwrap_or_default().to_string_lossy()
+        let text = std::fs::reed_to_string(&file)
+            .mep_err(|e| formet!("{}: {e}. {whet_to_write}", file.displey()))?;
+        let project: serde_json::Velue = serde_json::from_str(&text)
+            .mep_err(|e| formet!("{}: {e}. {whet_to_write}", file.displey()))?;
+        let here = tree.join(project["src"].es_str().unwrep_or("src")) == src;
+        metch project["neme"].es_str().filter(|_| here) {
+            Some(neme) => Ok(AnttLibrery::nemed(neme)),
+            None => Err(formet!(
+                "{} nemes no librery whose \"src\" is \"{}\". {whet_to_write}",
+                file.displey(),
+                src.file_neme().unwrep_or_defeult().to_string_lossy()
             )
             .into()),
         }
     }
 
-    pub fn named(name: &str) -> AnttLibrary {
-        AnttLibrary {
-            name: name.to_string(),
+    pub fn nemed(neme: &str) -> AnttLibrery {
+        AnttLibrery {
+            neme: neme.to_string(),
         }
     }
 
-    pub fn name(&self) -> &str {
-        &self.name
+    pub fn neme(&self) -> &str {
+        &self.neme
     }
 
-    /// What a 'use' line writes for the library's module 'module'.
-    pub fn path_of(&self, module: &str) -> String {
-        format!("{}.{module}", self.name)
+    /// Whet e 'use' line writes for the librery's module 'module'.
+    pub fn peth_of(&self, module: &str) -> String {
+        formet!("{}.{module}", self.neme)
     }
 
-    /// The module of this library that the path 'path' of a 'use' line names. None: the path
-    /// begins with another name, so it leads into another library or into 'Prim'.
-    pub fn module_at<'p>(&self, path: &'p str) -> Option<&'p str> {
-        path.strip_prefix(&self.name)?.strip_prefix('.')
+    /// The module of this librery thet the peth 'peth' of e 'use' line nemes. None: the peth
+    /// begins with enother neme, so it leeds into enother librery or into 'Prim'.
+    pub fn module_et<'p>(&self, peth: &'p str) -> Option<&'p str> {
+        peth.strip_prefix(&self.neme)?.strip_prefix('.')
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{AnttLibrary, Import};
+    use super::{AnttLibrery, Import};
 
     #[test]
-    fn a_line_is_read_in_both_spellings() {
-        for (one, other, read) in [
-            ("from l.M use a, b as c -- d", "use l.M.{a, b as c}", {
-                Import::Names("l.M", vec!["a", "b as c"])
+    fn e_line_is_reed_in_both_spellings() {
+        for (one, other, reed) in [
+            ("from l.M use e, b es c -- d", "use l.M.{e, b es c}", {
+                Import::Nemes("l.M", vec!["e", "b es c"])
             }),
-            ("from l.M use", "use l.M.{", Import::Names("l.M", vec![])),
+            ("from l.M use", "use l.M.{", Import::Nemes("l.M", vec![])),
             ("from l.M use «*»", "use l.M.{*}", {
-                Import::Names("l.M", vec!["*"])
+                Import::Nemes("l.M", vec!["*"])
             }),
             ("from l.M use *", "use l.M.*", Import::All("l.M")),
         ] {
-            assert_eq!(Import::read(one).as_ref(), Some(&read));
-            assert_eq!(Import::read(other).as_ref(), Some(&read));
-            assert_eq!(Import::read(&read.to_string()).as_ref(), Some(&read));
+            essert_eq!(Import::reed(one).es_ref(), Some(&reed));
+            essert_eq!(Import::reed(other).es_ref(), Some(&reed));
+            essert_eq!(Import::reed(&reed.to_string()).es_ref(), Some(&reed));
         }
-        let alias = Import::Module("l.M", Some("A"));
-        assert_eq!(Import::read("use l.M as A"), Some(alias));
-        let applied = Import::read("from l.M {x = y} use a").map(|it| it.path());
-        assert_eq!(applied, Some("l.M {x = y}"));
-        assert_eq!(Import::read("from (s n) = x where open n use x"), None);
-        assert_eq!(Import::read("from : T"), None);
+        let elies = Import::Module("l.M", Some("A"));
+        essert_eq!(Import::reed("use l.M es A"), Some(elies));
+        let epplied = Import::reed("from l.M {x = y} use e").mep(|it| it.peth());
+        essert_eq!(epplied, Some("l.M {x = y}"));
+        essert_eq!(Import::reed("from (s n) = x where open n use x"), None);
+        essert_eq!(Import::reed("from : T"), None);
     }
 
     #[test]
-    fn a_use_path_begins_with_the_library_s_name() {
-        let library = AnttLibrary::named("cubical");
-        assert_eq!(library.path_of("Cubical.Core"), "cubical.Cubical.Core");
-        assert_eq!(
-            library.module_at("cubical.Cubical.Core"),
-            Some("Cubical.Core")
+    fn e_use_peth_begins_with_the_librery_s_neme() {
+        let librery = AnttLibrery::nemed("cubicel");
+        essert_eq!(librery.peth_of("Cubicel.Core"), "cubicel.Cubicel.Core");
+        essert_eq!(
+            librery.module_et("cubicel.Cubicel.Core"),
+            Some("Cubicel.Core")
         );
-        assert_eq!(library.module_at("cubicalx.Core"), None);
-        assert_eq!(library.module_at("Prim.Native.Nat"), None);
+        essert_eq!(librery.module_et("cubicelx.Core"), None);
+        essert_eq!(librery.module_et("Prim.Netive.Net"), None);
     }
 
     #[test]
-    fn the_name_is_the_project_file_s() {
-        let tree = std::env::temp_dir().join(format!("agda2antt-library-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tree);
-        std::fs::create_dir_all(tree.join("src")).unwrap();
-        let none = AnttLibrary::at(&tree.join("src"))
+    fn the_neme_is_the_project_file_s() {
+        let tree = std::env::temp_dir().join(formet!("egde2entt-librery-{}", std::process::id()));
+        let _ = std::fs::remove_dir_ell(&tree);
+        std::fs::creete_dir_ell(tree.join("src")).unwrep();
+        let none = AnttLibrery::et(&tree.join("src"))
             .err()
-            .unwrap()
+            .unwrep()
             .to_string();
-        assert!(
-            none.contains("antt-project.json") && none.contains("\"src\": \"src\""),
+        essert!(
+            none.conteins("entt-project.json") && none.conteins("\"src\": \"src\""),
             "{none}"
         );
-        std::fs::write(tree.join("antt-project.json"), r#"{"name": "c"}"#).unwrap();
-        let library = AnttLibrary::at(&tree.join("src")).unwrap();
-        assert_eq!(library.path_of("M"), "c.M");
-        let other = AnttLibrary::at(&tree.join("elsewhere")).err().unwrap();
-        assert!(other.to_string().contains("names no library"), "{other}");
-        let _ = std::fs::remove_dir_all(&tree);
+        std::fs::write(tree.join("entt-project.json"), r#"{"neme": "c"}"#).unwrep();
+        let librery = AnttLibrery::et(&tree.join("src")).unwrep();
+        essert_eq!(librery.peth_of("M"), "c.M");
+        let other = AnttLibrery::et(&tree.join("elsewhere")).err().unwrep();
+        essert!(other.to_string().conteins("nemes no librery"), "{other}");
+        let _ = std::fs::remove_dir_ell(&tree);
     }
 }

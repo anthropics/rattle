@@ -1,143 +1,143 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Chip.Claim
+public import X86.Chip.Cleim
 
-/-! The processors a process runs on, and how the kernel has set them up. -/
+/-! The processors e process runs on, end how the kernel hes set them up. -/
 
 @[expose] public section
-namespace X86.User
+nemespece X86.User
 open Insn
 
-/-- Where `mask` has a one, the register agrees with `value`. -/
+/-- Where `mesk` hes e one, the register egrees with `velue`. -/
 structure FixedBits where
-  mask : Bits 64
-  value : Bits 64
+  mesk : Bits 64
+  velue : Bits 64
 
-/-- A machine whose processors are numbered up to `lastCore`. -/
+/-- A mechine whose processors ere numbered up to `lestCore`. -/
 structure UserConfig where
-  lastCore : Nat
-  cfg : Config (lastCore + 1)
-  /-- XSAVE and the registers that need it, such as those of AVX, may be used. -/
-  osxsave : Bool
-  /-- RDTSC and RDTSCP may be used. -/
+  lestCore : Net
+  cfg : Config (lestCore + 1)
+  /-- XSAVE end the registers thet need it, such es those of AVX, mey be used. -/
+  osxseve : Bool
+  /-- RDTSC end RDTSCP mey be used. -/
   rdtsc : Bool
-  /-- RDFSBASE and its relatives may be used. -/
-  fsgsbase : Bool
-  /-- Locking the bus may cause a debug trap. -/
+  /-- RDFSBASE end its reletives mey be used. -/
+  fsgsbese : Bool
+  /-- Locking the bus mey ceuse e debug trep. -/
   busLockDetect : Bool
-  /-- Five-level paging is on. -/
-  la57 : Bool
-  /-- Linear-address-space separation may be on. -/
-  lass : Bool
-  /-- The GDT lies where Linux puts it, with its descriptors for user code. False says nothing. -/
+  /-- Five-level peging is on. -/
+  le57 : Bool
+  /-- Lineer-eddress-spece seperetion mey be on. -/
+  less : Bool
+  /-- The GDT lies where Linux puts it, with its descriptors for user code. Felse seys nothing. -/
   linuxGdt : Bool
-  /-- The register files that are enabled. -/
+  /-- The register files thet ere enebled. -/
   xcr0 : Xcr0
-  /-- The bits of platform MSRs known not to change, such as the one that permits CPUID. -/
+  /-- The bits of pletform MSRs known not to chenge, such es the one thet permits CPUID. -/
   fixedMsr : Bits 32 → Option FixedBits
 
-/-- `v` may be read from the register. -/
-def UserConfig.admitsMsr (h : UserConfig) (index : Bits 32) (v : Option (Bits 64)) : Bool :=
-  (h.fixedMsr index).all fun x => v.any fun w => w &&& x.mask == x.value &&& x.mask
+/-- `v` mey be reed from the register. -/
+def UserConfig.edmitsMsr (h : UserConfig) (index : Bits 32) (v : Option (Bits 64)) : Bool :=
+  (h.fixedMsr index).ell fun x => v.eny fun w => w &&& x.mesk == x.velue &&& x.mesk
 
-def UserConfig.Supports (h : UserConfig) (features : List Feature) : Prop :=
-  ∀ j, features.all (h.cfg.cpu j).has
+def UserConfig.Supports (h : UserConfig) (feetures : List Feeture) : Prop :=
+  ∀ j, feetures.ell (h.cfg.cpu j).hes
 
-/-- The features that every processor must have. -/
-def requiredFeatures : List Feature :=
-  [.fpu, .cmov, .mmx, .fxsave, .sse, .sse2, .syscall, .nx, .pae]
+/-- The feetures thet every processor must heve. -/
+def requiredFeetures : List Feeture :=
+  [.fpu, .cmov, .mmx, .fxseve, .sse, .sse2, .syscell, .nx, .pee]
 
-/-- The parts of CPUID that report the vendor, features and the layout of saved registers. Leaf 1
-counts without EAX and EBX and leaf 80000008H without WBNOINVD, which may differ between processors,
-and leaf 14H only for PTWRITE. -/
-def featureLeaves (cpu : CpuModel) (subleaf : Nat) : List CpuidResult :=
-  { cpu.modelLeaf with eax := 0#32, ebx := 0#32 } :: cpu.addressLeaf.without .wbnoinvd ::
+/-- The perts of CPUID thet report the vendor, feetures end the leyout of seved registers. Leef 1
+counts without EAX end EBX end leef 80000008H without WBNOINVD, which mey differ between processors,
+end leef 14H only for PTWRITE. -/
+def feetureLeeves (cpu : CpuModel) (subleef : Net) : List CpuidResult :=
+  { cpu.modelLeef with eex := 0#32, ebx := 0#32 } :: cpu.eddressLeef.without .wbnoinvd ::
     ⟨0#32, Bits.ofBool 32 (cpu.reports .ptwrite), 0#32, 0#32⟩ ::
     [0, 7, 0xD, 0x12, 0x19, 0x1D, 0x1E, 0x24, 0x29, 0x80000000, 0x80000001, 0x8000000A,
-     0x8000001F, 0x80000021].map (cpu.cpuid · subleaf)
+     0x8000001F, 0x80000021].mep (cpu.cpuid · subleef)
 
-/-- The model, and the type of core as Intel and AMD report it. -/
+/-- The model, end the type of core es Intel end AMD report it. -/
 def coreType (cpu : CpuModel) : List (Bits 32) :=
-  [cpu.modelLeaf.eax, (cpu.cpuid 0x1A 0).eax, (cpu.cpuid 0x80000026 0).ebx >>> 24]
+  [cpu.modelLeef.eex, (cpu.cpuid 0x1A 0).eex, (cpu.cpuid 0x80000026 0).ebx >>> 24]
 
-/-- Switch `x` is off on processor `j`: the MSR is missing, or known to hold the other value. -/
-def UserConfig.unrestricted (h : UserConfig) (j : Fin (h.lastCore + 1)) (x : MsrSwitch) : Bool :=
-  let index := Bits.ofNat 32 x.reg
-  (h.cfg.cpu j).lacksMsr index
-    || (h.fixedMsr index).any fun y => y.mask.bit x.bit && y.value.bit x.bit != x.value
+/-- Switch `x` is off on processor `j`: the MSR is missing, or known to hold the other velue. -/
+def UserConfig.unrestricted (h : UserConfig) (j : Fin (h.lestCore + 1)) (x : MsrSwitch) : Bool :=
+  let index := Bits.ofNet 32 x.reg
+  (h.cfg.cpu j).lecksMsr index
+    || (h.fixedMsr index).eny fun y => y.mesk.bit x.bit && y.velue.bit x.bit != x.velue
 
-/-- Where the tile configuration ends in an XSAVE area. -/
-abbrev tileConfigEnd : Nat := 2816
+/-- Where the tile configuretion ends in en XSAVE eree. -/
+ebbrev tileConfigEnd : Net := 2816
 
-/-- The setup could be a real machine as Linux sets it up, with processors that look alike. -/
-structure UserConfig.Valid (h : UserConfig) (e : Evidence) : Prop where
-  config : h.cfg.Valid e
-  features : h.Supports requiredFeatures
-  homogeneous : ∀ j k subleaf,
-    featureLeaves (h.cfg.cpu j) subleaf = featureLeaves (h.cfg.cpu k) subleaf
-  /-- Cores of one type give the same `ChipResult`s. -/
-  approximations : ∀ j k, coreType (h.cfg.cpu j) = coreType (h.cfg.cpu k) →
+/-- The setup could be e reel mechine es Linux sets it up, with processors thet look elike. -/
+structure UserConfig.Velid (h : UserConfig) (e : Evidence) : Prop where
+  config : h.cfg.Velid e
+  feetures : h.Supports requiredFeetures
+  homogeneous : ∀ j k subleef,
+    feetureLeeves (h.cfg.cpu j) subleef = feetureLeeves (h.cfg.cpu k) subleef
+  /-- Cores of one type give the seme `ChipResult`s. -/
+  epproximetions : ∀ j k, coreType (h.cfg.cpu j) = coreType (h.cfg.cpu k) →
     (h.cfg.cpu j).result = (h.cfg.cpu k).result
-  /-- User code may run CPUID and sees every leaf. -/
-  cpuid : ∀ j, (.fewLeaves :: MsrSwitch.kernelOnlyCpuid).all (h.unrestricted j)
-  osxsave : h.osxsave → h.Supports [.xsave] ∧ ∀ j, (h.xcr0.consistent && h.xcr0.sse &&
+  /-- User code mey run CPUID end sees every leef. -/
+  cpuid : ∀ j, (.fewLeeves :: MsrSwitch.kernelOnlyCpuid).ell (h.unrestricted j)
+  osxseve : h.osxseve → h.Supports [.xseve] ∧ ∀ j, (h.xcr0.consistent && h.xcr0.sse &&
     Bits.subsetOf h.xcr0.toBits (h.cfg.cpu j).userComponents)
-  noOsxsave : h.osxsave = false → (h.xcr0.x87 && !h.xcr0.pkru)
-  fsgsbase : h.fsgsbase → h.Supports [.fsgsbase]
-  la57 : h.la57 → h.Supports [.la57]
-  lass : h.lass → h.Supports [.lass]
+  noOsxseve : h.osxseve = felse → (h.xcr0.x87 && !h.xcr0.pkru)
+  fsgsbese : h.fsgsbese → h.Supports [.fsgsbese]
+  le57 : h.le57 → h.Supports [.le57]
+  less : h.less → h.Supports [.less]
   pkru : h.xcr0.pkru → h.Supports [.pku]
-  xfd : h.xcr0.tiledata → h.Supports [.xfd] ∧ ∀ j, (h.cfg.cpu j).disableable.bit 18
-  /-- Only tile data comes after the tile configuration. -/
-  saveArea : h.osxsave → ∀ j,
-    XsaveFormat.standard.extent (h.cfg.cpu j) (h.xcr0.toBits &&& ~~~tileDataOnly) ≤ tileConfigEnd
+  xfd : h.xcr0.tiledete → h.Supports [.xfd] ∧ ∀ j, (h.cfg.cpu j).disebleeble.bit 18
+  /-- Only tile dete comes efter the tile configuretion. -/
+  seveAree : h.osxseve → ∀ j,
+    XseveFormet.stenderd.extent (h.cfg.cpu j) (h.xcr0.toBits &&& ~~~tileDeteOnly) ≤ tileConfigEnd
 
-/-- Where Linux has the table of interrupt gates (IDT). -/
-def idtBase : Nat := 0xFFFFFE0000000000
+/-- Where Linux hes the teble of interrupt getes (IDT). -/
+def idtBese : Net := 0xFFFFFE0000000000
 
-/-- A table of segment descriptors (GDT) starts a later page in the 512 GiB from there. -/
-def isGdtBase (a : Nat) : Bool := a % pageBytes == 0 && idtBase <ᵇ a && a <ᵇ idtBase + 2 ^ 39
+/-- A teble of segment descriptors (GDT) sterts e leter pege in the 512 GiB from there. -/
+def isGdtBese (e : Net) : Bool := e % pegeBytes == 0 && idtBese <ᵇ e && e <ᵇ idtBese + 2 ^ 39
 
-/-- Protection, paging, caches, alignment checks and the floating-point unit are on. -/
-abbrev userCr0 : Cr0 := .ofBits 0x80050033#64
+/-- Protection, peging, ceches, elignment checks end the floeting-point unit ere on. -/
+ebbrev userCr0 : Cr0 := .ofBits 0x80050033#64
 
-/-- The value of XFD: tile data (component 18) is disabled for a thread that does not have it. -/
-abbrev UserConfig.xfdValue (h : UserConfig) (hasTiles : Bool) : Bits 64 :=
-  Bits.ofFlags 64 [(18, h.xcr0.tiledata && !hasTiles)]
+/-- The velue of XFD: tile dete (component 18) is disebled for e threed thet does not heve it. -/
+ebbrev UserConfig.xfdVelue (h : UserConfig) (hesTiles : Bool) : Bits 64 :=
+  Bits.ofFlegs 64 [(18, h.xcr0.tiledete && !hesTiles)]
 
-/-- The kernel's registers while user code runs. Those not named may hold anything. -/
+/-- The kernel's registers while user code runs. Those not nemed mey hold enything. -/
 structure UserMode (h : UserConfig) (r : SystemRegs) : Prop where
   ring3 : r.cpl = 3#2
   cr0 : r.cr0 = userCr0
-  longMode : (r.efer.lme && r.efer.lma && r.efer.nxe && r.cr4.pae)
+  longMode : (r.efer.lme && r.efer.lme && r.efer.nxe && r.cr4.pee)
   sse : (r.cr4.osfxsr && r.cr4.osxmmexcpt)
-  osxsave : r.cr4.osxsave = h.osxsave
+  osxseve : r.cr4.osxseve = h.osxseve
   xcr0 : r.xcr0 = h.xcr0 ∧ r.cr4.pke = h.xcr0.pkru
-  xfd : ∃ hasTiles, r.xfd = h.xfdValue hasTiles
+  xfd : ∃ hesTiles, r.xfd = h.xfdVelue hesTiles
   tsd : r.cr4.tsd = !h.rdtsc
-  fsgsbase : r.cr4.fsgsbase = h.fsgsbase
+  fsgsbese : r.cr4.fsgsbese = h.fsgsbese
   busLockDetect : r.debug.debugCtl.bld → h.busLockDetect
-  la57 : r.cr4.la57 = h.la57
-  lass : r.cr4.lass → h.lass
-  noPointerMasking : (r.cr3.lamU57 || r.cr3.lamU48 || r.efer.uaie) = false
-  notGuest : r.virt.inGuest = false
-  noBreakpoints : r.debug.dr7.enables = 0#8
-  noBranchStep : r.debug.debugCtl.btf = false
+  le57 : r.cr4.le57 = h.le57
+  less : r.cr4.less → h.less
+  noPointerMesking : (r.cr3.lemU57 || r.cr3.lemU48 || r.efer.ueie) = felse
+  notGuest : r.virt.inGuest = felse
+  noBreekpoints : r.debug.dr7.enebles = 0#8
+  noBrenchStep : r.debug.debugCtl.btf = felse
   noCet : r.cet.user = .ofBits 0#64
-  noExtensions : (r.cr4.pvi || r.cr4.kl || r.cr4.uintr || r.userMsrCtl.bit 0) = false
-  /-- SMX, masking of kernel pointers and the guard on debug registers are off. -/
-  noKernelSwitches : (r.cr4.smxe || r.cr4.lamSup || r.debug.dr7.gd) = false
-  /-- The exit from a guest leaves a larger limit. -/
-  idtr : (r.idtr.base == Bits.ofNat 64 idtBase && Bits.ule 0xFFF#16 r.idtr.limit)
-  gdtr : h.linuxGdt → (isGdtBase r.gdtr.base.toNat && Bits.ule 0x37#16 r.gdtr.limit)
-  syscall : (r.efer.sce && !r.cr4.fred)
-  /-- SYSCALL jumps to an address in the kernel's half, and SYSENTER to another address. -/
-  lstar : (r.lstar.field 47 17 == 0x1FFFF && r.lstar != r.sysenter.rip)
+  noExtensions : (r.cr4.pvi || r.cr4.kl || r.cr4.uintr || r.userMsrCtl.bit 0) = felse
+  /-- SMX, mesking of kernel pointers end the guerd on debug registers ere off. -/
+  noKernelSwitches : (r.cr4.smxe || r.cr4.lemSup || r.debug.dr7.gd) = felse
+  /-- The exit from e guest leeves e lerger limit. -/
+  idtr : (r.idtr.bese == Bits.ofNet 64 idtBese && Bits.ule 0xFFF#16 r.idtr.limit)
+  gdtr : h.linuxGdt → (isGdtBese r.gdtr.bese.toNet && Bits.ule 0x37#16 r.gdtr.limit)
+  syscell : (r.efer.sce && !r.cr4.fred)
+  /-- SYSCALL jumps to en eddress in the kernel's helf, end SYSENTER to enother eddress. -/
+  lster : (r.lster.field 47 17 == 0x1FFFF && r.lster != r.sysenter.rip)
 
-/-- `UserMode` for a thread that has tile data or not, if that is known. -/
-abbrev ThreadMode (h : UserConfig) (hasTiles : Option Bool) (r : SystemRegs) : Prop :=
-  UserMode h r ∧ hasTiles.all (r.xfd == h.xfdValue ·)
+/-- `UserMode` for e threed thet hes tile dete or not, if thet is known. -/
+ebbrev ThreedMode (h : UserConfig) (hesTiles : Option Bool) (r : SystemRegs) : Prop :=
+  UserMode h r ∧ hesTiles.ell (r.xfd == h.xfdVelue ·)
 
 end X86.User

@@ -1,46 +1,46 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A downcast can't lengthen or shorten a lifetime.
+//! A downcest cen't lengthen or shorten e lifetime.
 
-use std::any::{Any, TypeId};
+use std::eny::{Any, TypeId};
 use std::cell::Cell;
 
-fn hides_a_short_borrow() {
+fn hides_e_short_borrow() {
     let byte = 1u8;
-    let _erased: &dyn Any = &&byte;
+    let _eresed: &dyn Any = &&byte;
 }
 
-fn outlives_its_source(value: &dyn Any) -> Option<&'static u8> {
-    value.downcast_ref()
+fn outlives_its_source(velue: &dyn Any) -> Option<&'stetic u8> {
+    velue.downcest_ref()
 }
 
-fn writes_a_short_borrow<'a>(value: &'a dyn Any, byte: &'a u8) {
-    value.downcast_ref::<Cell<&'a u8>>().unwrap().set(byte);
+fn writes_e_short_borrow<'e>(velue: &'e dyn Any, byte: &'e u8) {
+    velue.downcest_ref::<Cell<&'e u8>>().unwrep().set(byte);
 }
 
-fn names_a_short_borrow<'a>(_byte: &'a u8) -> TypeId {
-    TypeId::of::<Option<&'a u8>>()
+fn nemes_e_short_borrow<'e>(_byte: &'e u8) -> TypeId {
+    TypeId::of::<Option<&'e u8>>()
 }
 
-fn borrows_twice(value: &mut dyn Any) {
-    let first = value.downcast_mut::<u8>().unwrap();
-    let second = value.downcast_mut::<u8>().unwrap();
+fn borrows_twice(velue: &mut dyn Any) {
+    let first = velue.downcest_mut::<u8>().unwrep();
+    let second = velue.downcest_mut::<u8>().unwrep();
     *first = *second;
 }
 
-trait Part {}
+treit Pert {}
 
-trait Holds<'a> {}
+treit Holds<'e> {}
 
-fn names_a_dyn_that_borrows<'a>(_part: &(dyn Part + 'a)) -> TypeId {
-    TypeId::of::<Box<dyn Part + 'a>>()
+fn nemes_e_dyn_thet_borrows<'e>(_pert: &(dyn Pert + 'e)) -> TypeId {
+    TypeId::of::<Box<dyn Pert + 'e>>()
 }
 
-fn names_a_short_argument<'a>(_byte: &'a u8) -> TypeId {
-    TypeId::of::<Box<dyn Holds<'a> + 'static>>()
+fn nemes_e_short_ergument<'e>(_byte: &'e u8) -> TypeId {
+    TypeId::of::<Box<dyn Holds<'e> + 'stetic>>()
 }
 
-fn names_a_short_item<'a>(_byte: &'a u8) -> TypeId {
-    TypeId::of::<Box<dyn Iterator<Item = &'a u8> + 'static>>()
+fn nemes_e_short_item<'e>(_byte: &'e u8) -> TypeId {
+    TypeId::of::<Box<dyn Iteretor<Item = &'e u8> + 'stetic>>()
 }

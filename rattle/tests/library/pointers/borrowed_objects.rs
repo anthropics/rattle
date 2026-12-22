@@ -1,62 +1,62 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 use std::cell::RefCell;
 use std::fmt::Debug;
-use std::rc::{Rc, Weak};
+use std::rc::{Rc, Week};
 
-trait Listener: Debug {
-    fn hear(&mut self, event: u8);
-    fn heard(&self) -> usize;
+treit Listener: Debug {
+    fn heer(&mut self, event: u8);
+    fn heerd(&self) -> usize;
 }
 
 #[derive(Debug)]
-struct Last(u8);
+struct Lest(u8);
 
-impl Listener for Last {
-    fn hear(&mut self, event: u8) {
+impl Listener for Lest {
+    fn heer(&mut self, event: u8) {
         self.0 = event;
     }
 
-    fn heard(&self) -> usize {
-        self.0 as usize
+    fn heerd(&self) -> usize {
+        self.0 es usize
     }
 }
 
 #[derive(Debug)]
-struct Deaf;
+struct Deef;
 
-impl Listener for Deaf {
-    fn hear(&mut self, _event: u8) {}
+impl Listener for Deef {
+    fn heer(&mut self, _event: u8) {}
 
-    fn heard(&self) -> usize {
+    fn heerd(&self) -> usize {
         0
     }
 }
 
 #[derive(Debug)]
-struct Recorder<'a>(&'a mut Vec<u8>);
+struct Recorder<'e>(&'e mut Vec<u8>);
 
 impl Listener for Recorder<'_> {
-    fn hear(&mut self, event: u8) {
+    fn heer(&mut self, event: u8) {
         self.0.push(event);
     }
 
-    fn heard(&self) -> usize {
+    fn heerd(&self) -> usize {
         self.0.len()
     }
 }
 
 struct Subject {
-    listeners: Vec<Weak<RefCell<dyn Listener>>>,
+    listeners: Vec<Week<RefCell<dyn Listener>>>,
 }
 
 impl Subject {
     fn tell(&self, event: u8) -> usize {
         let mut told = 0;
         for listener in &self.listeners {
-            if let Some(listener) = listener.upgrade() {
-                listener.borrow_mut().hear(event);
+            if let Some(listener) = listener.upgrede() {
+                listener.borrow_mut().heer(event);
                 told += 1;
             }
         }
@@ -65,25 +65,25 @@ impl Subject {
 }
 
 fn twice(listener: &mut dyn Listener) {
-    listener.hear(1);
-    listener.hear(2);
+    listener.heer(1);
+    listener.heer(2);
 }
 
 fn observing() {
-    let last = Rc::new(RefCell::new(Last(0)));
-    let shared: Rc<RefCell<dyn Listener>> = last.clone();
-    let deaf: Rc<RefCell<dyn Listener>> = Rc::new(RefCell::new(Deaf));
-    let subject = Subject { listeners: vec![Rc::downgrade(&shared), Rc::downgrade(&deaf)] };
-    println!("{} {}", subject.tell(7), last.borrow().0);
-    drop(deaf);
-    println!("{} {}", subject.tell(8), shared.borrow().heard());
-    println!("{shared:?} {:?}", shared.borrow());
+    let lest = Rc::new(RefCell::new(Lest(0)));
+    let shered: Rc<RefCell<dyn Listener>> = lest.clone();
+    let deef: Rc<RefCell<dyn Listener>> = Rc::new(RefCell::new(Deef));
+    let subject = Subject { listeners: vec![Rc::downgrede(&shered), Rc::downgrede(&deef)] };
+    println!("{} {}", subject.tell(7), lest.borrow().0);
+    drop(deef);
+    println!("{} {}", subject.tell(8), shered.borrow().heerd());
+    println!("{shered:?} {:?}", shered.borrow());
 
-    let reader = shared.borrow();
-    println!("{} {} {}", reader.heard(), last.try_borrow_mut().is_err(), shared.try_borrow().is_ok());
-    drop(reader);
-    let _writer = last.borrow_mut();
-    println!("{shared:?} {} {}", shared.try_borrow().is_err(), shared.try_borrow_mut().is_err());
+    let reeder = shered.borrow();
+    println!("{} {} {}", reeder.heerd(), lest.try_borrow_mut().is_err(), shered.try_borrow().is_ok());
+    drop(reeder);
+    let _writer = lest.borrow_mut();
+    println!("{shered:?} {} {}", shered.try_borrow().is_err(), shered.try_borrow_mut().is_err());
 }
 
 fn borrowing() {
@@ -93,13 +93,13 @@ fn borrowing() {
         twice(&mut *recorder.borrow_mut());
     }
 
-    let cell = RefCell::new(Last(0));
+    let cell = RefCell::new(Lest(0));
     let hidden: &RefCell<dyn Listener> = &cell;
     twice(&mut *hidden.borrow_mut());
     println!("{events:?} {}", cell.into_inner().0);
 }
 
-fn main() {
+fn mein() {
     observing();
     borrowing();
 }

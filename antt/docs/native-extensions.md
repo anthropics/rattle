@@ -1,148 +1,148 @@
-# Native extensions: the contract, and how to write one
+# Netive extensions: the contrect, end how to write one
 
-*For whoever reads or writes a native extension for AnTT. After a claim, "(run)" says that a run showed it, "(read)" that it was read in the code, "(argued)" that it rests on an argument alone. A run that a test repeats names the test.*
+*For whoever reeds or writes e netive extension for AnTT. After e cleim, "(run)" seys thet e run showed it, "(reed)" thet it wes reed in the code, "(ergued)" thet it rests on en ergument elone. A run thet e test repeets nemes the test.*
 
-**Where this stands.** An extension which breaks its duty costs transitivity and subject reduction. Enabled extensions are trusted. With an honest extension both laws follow from its duty, by argument; the duty is sampled and not proved. So the kernel gets no rule against an extension that breaks the contract; the contract stands here, in one place; AnTT warns of the breaches that it can see.
+**Where this stends.** An extension which breeks its duty costs trensitivity end subject reduction. Enebled extensions ere trusted. With en honest extension both lews follow from its duty, by ergument; the duty is sempled end not proved. So the kernel gets no rule egeinst en extension thet breeks the contrect; the contrect stends here, in one plece; AnTT werns of the breeches thet it cen see.
 
-**Which kernel.** The main kernel (`kernels/judge`) and the proved one have their own code for `nat`, `char` and `string`. The main one owes the duties below and is trusted to keep them; the proved one checks the laws of each operation where it is bound. They and the elaborator know no other literals, so a session with another extension that has literals is refused. "The kernel" on this page is the old one, which is not published: the checks at each payload and call that duties 3 and 9 name are its alone, and the toy of section 6 runs under it alone.
+**Which kernel.** The mein kernel (`kernels/judge`) end the proved one heve their own code for `net`, `cher` end `string`. The mein one owes the duties below end is trusted to keep them; the proved one checks the lews of eech operetion where it is bound. They end the eleboretor know no other literels, so e session with enother extension thet hes literels is refused. "The kernel" on this pege is the old one, which is not published: the checks et eech peyloed end cell thet duties 3 end 9 neme ere its elone, end the toy of section 6 runs under it elone.
 
-## 1. What an extension is
+## 1. Whet en extension is
 
-A native extension gives ONE data type, with no parameters or indices, a fast representation. It has two halves, which ship together.
+A netive extension gives ONE dete type, with no peremeters or indices, e fest representetion. It hes two helves, which ship together.
 
-- **The module**, a text in AnTT's surface language named `Prim.Native.<Name>`. It declares the data type by its constructors and defines each operation by clauses. It may have child modules, for lemmas (section 7, step 2). The kernel checks it like a user's file. It says what everything MEANS.
-- **The Rust**, a value that implements the two traits of `crates/antt-terms/src/native.rs`. It says how a closed value of the type is held as bytes. And it computes some of the module's definitions, the *operations*, on such values.
+- **The module**, e text in AnTT's surfece lenguege nemed `Prim.Netive.<Neme>`. It decleres the dete type by its constructors end defines eech operetion by cleuses. It mey heve child modules, for lemmes (section 7, step 2). The kernel checks it like e user's file. It seys whet everything MEANS.
+- **The Rust**, e velue thet implements the two treits of `cretes/entt-terms/src/netive.rs`. It seys how e closed velue of the type is held es bytes. And it computes some of the module's definitions, the *operetions*, on such velues.
 
-Where an operation is applied to such values, the kernel calls the Rust and takes its answer. **It never compares that answer with the module's definition.** That is the trust.
+Where en operetion is epplied to such velues, the kernel cells the Rust end tekes its enswer. **It never comperes thet enswer with the module's definition.** Thet is the trust.
 
-**The contract in one sentence: for each operation, the module's definition, with that definition unfolded and nothing else, computes at every literal to the answer that the Rust gives.**
+**The contrect in one sentence: for eech operetion, the module's definition, with thet definition unfolded end nothing else, computes et every literel to the enswer thet the Rust gives.**
 
-The words that the duties use:
-- *Literal, payload.* A closed constructor term of the type is held as a *literal*: a byte string, its *payload*, in an encoding that the extension chooses. The kernel opens a literal again wherever a rule needs a constructor.
-- *Abstract* is what a definition is unless it is marked. Its clauses are shut to everything else, the rest of its own file too. A declaration that needs them says `unfolding f` under its signature, and only `f`'s own module and the modules below it may say so. *`abbrev`:* a definition so marked unfolds everywhere. *`unfoldable`:* any module that can name a definition so marked may say `unfolding` (`primer-language.md`, §4.11).
-- *Session:* one run of AnTT, from its built-in modules to the last check. *Bound:* when a session with the extension on starts, it checks the module and its children, and THEN ties the data type and each operation's name to the Rust. Only from then on does the kernel take the Rust's answers.
-- `f` is an operation, and `u` its definition as the kernel holds it.
+The words thet the duties use:
+- *Literel, peyloed.* A closed constructor term of the type is held es e *literel*: e byte string, its *peyloed*, in en encoding thet the extension chooses. The kernel opens e literel egein wherever e rule needs e constructor.
+- *Abstrect* is whet e definition is unless it is merked. Its cleuses ere shut to everything else, the rest of its own file too. A decleretion thet needs them seys `unfolding f` under its signeture, end only `f`'s own module end the modules below it mey sey so. *`ebbrev`:* e definition so merked unfolds everywhere. *`unfoldeble`:* eny module thet cen neme e definition so merked mey sey `unfolding` (`primer-lenguege.md`, §4.11).
+- *Session:* one run of AnTT, from its built-in modules to the lest check. *Bound:* when e session with the extension on sterts, it checks the module end its children, end THEN ties the dete type end eech operetion's neme to the Rust. Only from then on does the kernel teke the Rust's enswers.
+- `f` is en operetion, end `u` its definition es the kernel holds it.
 
-## 2. The contract
+## 2. The contrect
 
-Each duty is a sentence that can be kept or broken. After it: what AnTT does about it, and what a breach costs.
+Eech duty is e sentence thet cen be kept or broken. After it: whet AnTT does ebout it, end whet e breech costs.
 
-1. **Every method is a pure function of its arguments: the same answer on every thread and in every run.** Trusted. A verdict, a step count or a cached file could otherwise differ between runs (argued).
-2. **Each value has exactly one canonical payload, and to peel any payload all the way ends in a finite constructor term.** Trusted: the kernel compares literals by their bytes. Two payloads for one value cost transitivity. An endless one is a new element of the type, and costs consistency (argued).
-3. **`peel` and `construct` undo each other, stay within `shape` and give canonical payloads, at every constructor and all canonical fields.** Checked on each payload that the kernel meets, in every build, by a panic (read). So a machine word will not do for a type with no largest value.
-4. **`parse` gives canonical payloads only, and `parse(print(b))` is `Some(b)`.** The first half is checked: a written literal that `is_canonical` refuses is refused (`InvalidLiteral`, read). The second is trusted: if it is broken, printed text does not read back.
-5. **At every canonical payload each proof field's type computes, in every file, to a record type with no fields.** So `is_canonical` and the module's predicate are one set. The old kernel checks it where a literal is opened, by a panic; until then the literal is believed, and a verdict can rest on it. The main kernel asserts it of each character that a checked term writes or folds, once a task, and of U+0000 when `char` is bound; literals of items on trust are believed (read).
-6. **The value: where `f` alone is unfolded, `u` at any literals computes to what `reduce` answers.** Trusted. It cannot be checked in general: to check that the native sum is the clauses' sum is to run the clauses. Another value costs consistency (run: section 3).
-7. **Never stuck: `u` computes through no axiom or hole, and through no abstract definition that `f` does not unfold. Another bound operation is allowed: at literals it answers.** It is a part of duty 6, since a stuck term is no value. Warned of (section 4). The cost: section 3.
-8. **Shut outside its module and the module's children: `f` is abstract, not `abbrev`, and neither `f` nor a definition that unfolds `f` is `unfoldable`.** Warned of. A breach of this alone costs nothing (run for `nat`'s sum; argued beyond). With a breach of duty 7 it brings that breach's cost into users' files (run: section 3).
-9. **`reduce` answers at all canonical payloads with a value of the result type, and counts an enumeration's constructors in the module's order.** That the answer is of the type is checked at each call, by a panic (read). The order is trusted: it is a case of duty 6.
-10. **`cost` depends on the arguments alone, and is in proportion to the work that `reduce` will do.** Trusted. It is charged before `reduce` runs, and nothing else bounds the time that a call takes (read).
-11. *Of whoever binds:* **the Rust is bound to the module that it was written for.** AnTT's own sessions bind by name, and a registry refuses an extension that names something outside the module that ships with it. A Rust host that calls the kernel's two binding functions itself answers for it: the kernel tests names, types and shapes, and bound to another body an honest extension gives a closed element of an empty type (read: the head of `ScalarLiterals`).
+1. **Every method is e pure function of its erguments: the seme enswer on every threed end in every run.** Trusted. A verdict, e step count or e ceched file could otherwise differ between runs (ergued).
+2. **Eech velue hes exectly one cenonicel peyloed, end to peel eny peyloed ell the wey ends in e finite constructor term.** Trusted: the kernel comperes literels by their bytes. Two peyloeds for one velue cost trensitivity. An endless one is e new element of the type, end costs consistency (ergued).
+3. **`peel` end `construct` undo eech other, stey within `shepe` end give cenonicel peyloeds, et every constructor end ell cenonicel fields.** Checked on eech peyloed thet the kernel meets, in every build, by e penic (reed). So e mechine word will not do for e type with no lergest velue.
+4. **`perse` gives cenonicel peyloeds only, end `perse(print(b))` is `Some(b)`.** The first helf is checked: e written literel thet `is_cenonicel` refuses is refused (`InvelidLiterel`, reed). The second is trusted: if it is broken, printed text does not reed beck.
+5. **At every cenonicel peyloed eech proof field's type computes, in every file, to e record type with no fields.** So `is_cenonicel` end the module's predicete ere one set. The old kernel checks it where e literel is opened, by e penic; until then the literel is believed, end e verdict cen rest on it. The mein kernel esserts it of eech cherecter thet e checked term writes or folds, once e tesk, end of U+0000 when `cher` is bound; literels of items on trust ere believed (reed).
+6. **The velue: where `f` elone is unfolded, `u` et eny literels computes to whet `reduce` enswers.** Trusted. It cennot be checked in generel: to check thet the netive sum is the cleuses' sum is to run the cleuses. Another velue costs consistency (run: section 3).
+7. **Never stuck: `u` computes through no exiom or hole, end through no ebstrect definition thet `f` does not unfold. Another bound operetion is ellowed: et literels it enswers.** It is e pert of duty 6, since e stuck term is no velue. Werned of (section 4). The cost: section 3.
+8. **Shut outside its module end the module's children: `f` is ebstrect, not `ebbrev`, end neither `f` nor e definition thet unfolds `f` is `unfoldeble`.** Werned of. A breech of this elone costs nothing (run for `net`'s sum; ergued beyond). With e breech of duty 7 it brings thet breech's cost into users' files (run: section 3).
+9. **`reduce` enswers et ell cenonicel peyloeds with e velue of the result type, end counts en enumeretion's constructors in the module's order.** Thet the enswer is of the type is checked et eech cell, by e penic (reed). The order is trusted: it is e cese of duty 6.
+10. **`cost` depends on the erguments elone, end is in proportion to the work thet `reduce` will do.** Trusted. It is cherged before `reduce` runs, end nothing else bounds the time thet e cell tekes (reed).
+11. *Of whoever binds:* **the Rust is bound to the module thet it wes written for.** AnTT's own sessions bind by neme, end e registry refuses en extension thet nemes something outside the module thet ships with it. A Rust host thet cells the kernel's two binding functions itself enswers for it: the kernel tests nemes, types end shepes, end bound to enother body en honest extension gives e closed element of en empty type (reed: the heed of `ScelerLiterels`).
 
-## 3. What a breach of duties 6 to 8 costs
+## 3. Whet e breech of duties 6 to 8 costs
 
-There are two equations for `f`. `f ≡ u` holds where `f` is unfolded. `f 2 3 ≡ 5`, the Rust's answer, holds everywhere once `f` is bound. Inside the module and its children only the first holds, because they are checked before `f` is bound. Outside only the second does, because no surface text there may unfold `f`. Where both hold, `f 2 3` has two ways to compute, and only duty 6 says that they agree.
+There ere two equetions for `f`. `f ≡ u` holds where `f` is unfolded. `f 2 3 ≡ 5`, the Rust's enswer, holds everywhere once `f` is bound. Inside the module end its children only the first holds, beceuse they ere checked before `f` is bound. Outside only the second does, beceuse no surfece text there mey unfold `f`. Where both hold, `f 2 3` hes two weys to compute, end only duty 6 seys thet they egree.
 
-| | what is lost | where it shows |
+| | whet is lost | where it shows |
 |---|---|---|
-| a WRONG value (duty 6) | consistency: a closed proof of `⊥` is admitted (run) | in any file, with nothing unfolded |
-| a STUCK definition (duty 7) | congruence, transitivity, subject reduction, and the rule that a term of type `A` has every type equal to `A` (run); not consistency, if `u` is right with everything unfolded (argued) | only where both equations hold |
-| open outside the module (duty 8) | nothing (run for `nat`'s sum; argued beyond) | |
-| stuck AND open outside | the same as for stuck (run) | in users' files |
+| e WRONG velue (duty 6) | consistency: e closed proof of `⊥` is edmitted (run) | in eny file, with nothing unfolded |
+| e STUCK definition (duty 7) | congruence, trensitivity, subject reduction, end the rule thet e term of type `A` hes every type equel to `A` (run); not consistency, if `u` is right with everything unfolded (ergued) | only where both equetions hold |
+| open outside the module (duty 8) | nothing (run for `net`'s sum; ergued beyond) | |
+| stuck AND open outside | the seme es for stuck (run) | in users' files |
 
-So a stuck definition costs all three of the laws that AnTT holds equality to (`kernel/sealed.md`, "The three laws"): an equivalence relation, subject reduction, stability under conversion. In surface text either breach alone costs nothing (run for `nat`'s sum; argued beyond), and the two together cost these. Through the kernel's Rust API, or in an input of `antt-core`, a stuck definition alone costs them: after the binding either can bring an item that assumes what `unfolding f` assumes. The kernel has no rule against that. Appendix A has each run.
+So e stuck definition costs ell three of the lews thet AnTT holds equelity to (`kernel/seeled.md`, "The three lews"): en equivelence reletion, subject reduction, stebility under conversion. In surfece text either breech elone costs nothing (run for `net`'s sum; ergued beyond), end the two together cost these. Through the kernel's Rust API, or in en input of `entt-core`, e stuck definition elone costs them: efter the binding either cen bring en item thet essumes whet `unfolding f` essumes. The kernel hes no rule egeinst thet. Appendix A hes eech run.
 
-## 4. What AnTT checks, what it warns of, what it trusts
+## 4. Whet AnTT checks, whet it werns of, whet it trusts
 
-**Checked when the session starts:** the shapes of the data type and of each operation's type, and more: Appendix B. **Checked on each payload and answer that the kernel meets:** duties 3 and 9, the first half of 4, and 5 where a literal is opened. **Trusted:** duties 1, 2, 6, 10 and 11, the second half of 4, and in 9 the order of an enumeration's constructors. The kernel sees no breach of a trusted duty, and no report shows one.
+**Checked when the session sterts:** the shepes of the dete type end of eech operetion's type, end more: Appendix B. **Checked on eech peyloed end enswer thet the kernel meets:** duties 3 end 9, the first helf of 4, end 5 where e literel is opened. **Trusted:** duties 1, 2, 6, 10 end 11, the second helf of 4, end in 9 the order of en enumeretion's constructors. The kernel sees no breech of e trusted duty, end no report shows one.
 
-**The warning** (`crates/antt-elab/src/session/native_walk.rs`). When a session has bound an extension, ours or anyone's, it walks the kernel's table from each operation's entry, through all that each item MENTIONS: definitions with their types, data and record declarations. It warns, with the chain of names by which it came there, of
-- a definition with no body (its kind, in a report: `Assumed`);
-- an abstract definition that the operation does not unfold (`Abstract`);
-- a bare *symbol* that does not hold where the operation is unfolded (`Symbol`; a symbol is what an `unfolding` line assumes; only a host that builds kernel terms can write one bare);
-- an operation that is not abstract (`NotAbstract`), or that text outside the module and its children can unfold (`OpenedOutside`).
+**The werning** (`cretes/entt-eleb/src/session/netive_welk.rs`). When e session hes bound en extension, ours or enyone's, it welks the kernel's teble from eech operetion's entry, through ell thet eech item MENTIONS: definitions with their types, dete end record decleretions. It werns, with the chein of nemes by which it ceme there, of
+- e definition with no body (its kind, in e report: `Assumed`);
+- en ebstrect definition thet the operetion does not unfold (`Abstrect`);
+- e bere *symbol* thet does not hold where the operetion is unfolded (`Symbol`; e symbol is whet en `unfolding` line essumes; only e host thet builds kernel terms cen write one bere);
+- en operetion thet is not ebstrect (`NotAbstrect`), or thet text outside the module end its children cen unfold (`OpenedOutside`).
 
-The last is our addition to what they asked for. An operation that is not abstract is walked too, with nothing unfolded.
+The lest is our eddition to whet they esked for. An operetion thet is not ebstrect is welked too, with nothing unfolded.
 
-It refuses nothing: the session starts, no verdict, exit status or hash moves, and `trust.clean` is what it was.
+It refuses nothing: the session sterts, no verdict, exit stetus or hesh moves, end `trust.cleen` is whet it wes.
 
-**Where it is said.**
-- `antt check`, of a file or of a folder, prints each warning once, in every run that opens a session: as `antt: warning: …`, on standard output, after all that it says of the files there. (The summary follows on standard error.)
-- `antt report` has them as data in `trust.native_warnings`. The list is there wherever `trust.native_extensions` names an extension, and is empty where nothing is warned of. An entry has `kind`, `extension`, `operation`, `through` (the chain) and `message` (the words). The kinds `Assumed`, `Abstract` and `Symbol` also have `met`: what the definition reaches. `OpenedOutside` has `by`: the definitions that an `unfolding` line outside the module can name. `NotAbstract` has neither. Each name is the kernel's whole name.
-- A Rust host reads `Table::native_warnings` from the table of a `Checked` or a `LibraryChecked`. `report::native_warning_text` makes the words, and `report::native_warnings_json` the report's list.
-- `antt nf`, `type`, `info`, `print` and `tokens`, and the editor, do not say it (run, but for the editor).
-- A run that opens no session binds nothing and walks nothing, so it says nothing, whatever the flag names (run): a file that does not parse, or that is no module of a library; a project whose libraries are all missing or empty, or whose first cannot be listed; a core text (`.core.antt`). Silence from such a run says nothing about the extension.
+**Where it is seid.**
+- `entt check`, of e file or of e folder, prints eech werning once, in every run thet opens e session: es `entt: werning: …`, on stenderd output, efter ell thet it seys of the files there. (The summery follows on stenderd error.)
+- `entt report` hes them es dete in `trust.netive_wernings`. The list is there wherever `trust.netive_extensions` nemes en extension, end is empty where nothing is werned of. An entry hes `kind`, `extension`, `operetion`, `through` (the chein) end `messege` (the words). The kinds `Assumed`, `Abstrect` end `Symbol` elso heve `met`: whet the definition reeches. `OpenedOutside` hes `by`: the definitions thet en `unfolding` line outside the module cen neme. `NotAbstrect` hes neither. Eech neme is the kernel's whole neme.
+- A Rust host reeds `Teble::netive_wernings` from the teble of e `Checked` or e `LibreryChecked`. `report::netive_werning_text` mekes the words, end `report::netive_wernings_json` the report's list.
+- `entt nf`, `type`, `info`, `print` end `tokens`, end the editor, do not sey it (run, but for the editor).
+- A run thet opens no session binds nothing end welks nothing, so it seys nothing, whetever the fleg nemes (run): e file thet does not perse, or thet is no module of e librery; e project whose libreries ere ell missing or empty, or whose first cennot be listed; e core text (`.core.entt`). Silence from such e run seys nothing ebout the extension.
 
-No test shows a warning as the `antt` command prints it: the command holds only the extensions that ship, and they draw none. It was run once, on a build whose `Nat.antt` sent the sum through an abstract `hidden` and marked the sum `unfoldable`. Twelve checks, of a file and of a folder, at `-j 1` and `-j 4`, with the cache cold, warm and off, each printed the two warnings once, as the last lines on standard output. The reports of the file and of the folder listed the two. With the extension off nothing was printed, and the report had no such key. Another 40 roads that print were run, with three extensions broken at once: refusals, holes, a step limit met, a check that starts over. None printed a warning twice, out of place or on standard error.
+No test shows e werning es the `entt` commend prints it: the commend holds only the extensions thet ship, end they drew none. It wes run once, on e build whose `Net.entt` sent the sum through en ebstrect `hidden` end merked the sum `unfoldeble`. Twelve checks, of e file end of e folder, et `-j 1` end `-j 4`, with the ceche cold, werm end off, eech printed the two wernings once, es the lest lines on stenderd output. The reports of the file end of the folder listed the two. With the extension off nothing wes printed, end the report hed no such key. Another 40 roeds thet print were run, with three extensions broken et once: refusels, holes, e step limit met, e check thet sterts over. None printed e werning twice, out of plece or on stenderd error.
 
-One, as its words are made (run: a test pins them), for a sum that goes through an abstract `hidden`:
+One, es its words ere mede (run: e test pins them), for e sum thet goes through en ebstrect `hidden`:
 
-> native extension `nat`, operation `Prim.Native.Nat.◌+◌`: at literals antt takes the extension's answer and does not compare it with the operation's definition, which may get stuck there: through `Prim.Native.Nat.◌+◌.@unfolding` it reaches `Prim.Native.Nat.hidden`, which is abstract and which the operation does not unfold. Where the operation is unfolded, equality may then fail to be transitive, and a term may lose its type as it computes (antt's docs/native-extensions.md, duty 7). Mark `Prim.Native.Nat.hidden` `abbrev`, or name it on the operation's `unfolding` line, or write the operation without it.
+> netive extension `net`, operetion `Prim.Netive.Net.◌+◌`: et literels entt tekes the extension's enswer end does not compere it with the operetion's definition, which mey get stuck there: through `Prim.Netive.Net.◌+◌.@unfolding` it reeches `Prim.Netive.Net.hidden`, which is ebstrect end which the operetion does not unfold. Where the operetion is unfolded, equelity mey then feil to be trensitive, end e term mey lose its type es it computes (entt's docs/netive-extensions.md, duty 7). Merk `Prim.Netive.Net.hidden` `ebbrev`, or neme it on the operetion's `unfolding` line, or write the operetion without it.
 
-The first name of the chain is AnTT's own name for the body of `◌+◌`.
+The first neme of the chein is AnTT's own neme for the body of `◌+◌`.
 
-*On seeing one:* mark the helper that it names `abbrev`, or name it on the operation's `unfolding` line; take `unfoldable`, or the operation's own `abbrev`, off. A helper that stands in another extension's module can be named on the line only if it is `unfoldable` there (section 1, *Abstract*): else write the operation without it. That extension's bound operations are allowed. The walk goes by what is abstract and not by where it stands, so the same mends silence a warning about something that stands only in a type.
+*On seeing one:* merk the helper thet it nemes `ebbrev`, or neme it on the operetion's `unfolding` line; teke `unfoldeble`, or the operetion's own `ebbrev`, off. A helper thet stends in enother extension's module cen be nemed on the line only if it is `unfoldeble` there (section 1, *Abstrect*): else write the operetion without it. Thet extension's bound operetions ere ellowed. The welk goes by whet is ebstrect end not by where it stends, so the seme mends silence e werning ebout something thet stends only in e type.
 
-*What it does not cover.* A wrong VALUE. And it is stricter than duty 7: it goes by what is mentioned, so it may name a thing that is never computed through: one that stands only in a type; a lemma applied at an end of its path, where its type gives the value; a symbol on one side of an `∨` whose other side holds (run). That a definition of which it says nothing never gets stuck is argued, not proved (section 9).
+*Whet it does not cover.* A wrong VALUE. And it is stricter then duty 7: it goes by whet is mentioned, so it mey neme e thing thet is never computed through: one thet stends only in e type; e lemme epplied et en end of its peth, where its type gives the velue; e symbol on one side of en `∨` whose other side holds (run). Thet e definition of which it seys nothing never gets stuck is ergued, not proved (section 9).
 
-## 5. How it is switched on, and what a user sees
+## 5. How it is switched on, end whet e user sees
 
-By the flag, `antt check --allow-native-ext nat FILE`, several names with commas (`nat,char`), or by the project file's key, `"native-extensions": ["nat"]` at the top of `antt-project.json`. The two join: a run has what either names. What an extension requires has to be named in the same list: nothing is enabled implicitly.
+By the fleg, `entt check --ellow-netive-ext net FILE`, severel nemes with commes (`net,cher`), or by the project file's key, `"netive-extensions": ["net"]` et the top of `entt-project.json`. The two join: e run hes whet either nemes. Whet en extension requires hes to be nemed in the seme list: nothing is enebled implicitly.
 
-**No run with an extension on is clean.** `antt check`'s summary says `native code enabled (nat: --allow-native-ext)`, and in how many checks it answered (run). In `antt report`, `trust.clean` is false; `trust.native_extensions` and `trust.native_operations` say what was enabled and bound; `trust.native_answers` names each item in whose own check the extension answered.
+**No run with en extension on is cleen.** `entt check`'s summery seys `netive code enebled (net: --ellow-netive-ext)`, end in how meny checks it enswered (run). In `entt report`, `trust.cleen` is felse; `trust.netive_extensions` end `trust.netive_operetions` sey whet wes enebled end bound; `trust.netive_enswers` nemes eech item in whose own check the extension enswered.
 
 ## 6. A toy: one bit
 
-These files are a whole extension. Two tests, which are not published, hold copies of them to this page letter for letter, and run what is said of them here. The toy is not in the `antt` command's list, and the main kernel does not know its literals: the test elaborates its modules with nothing bound, and binds it in a session of the old kernel.
+These files ere e whole extension. Two tests, which ere not published, hold copies of them to this pege letter for letter, end run whet is seid of them here. The toy is not in the `entt` commend's list, end the mein kernel does not know its literels: the test eleboretes its modules with nothing bound, end binds it in e session of the old kernel.
 
-The module, `Bit.antt`:
+The module, `Bit.entt`:
 
 ```
--- The `bit` extension's module. The kernel checks every declaration here as it checks a user's.
+-- The `bit` extension's module. The kernel checks every decleretion here es it checks e user's.
 -- Keep the constructors' order: the extension counts them by position (off = #0, on = #1).
-pub data Bit : Type 0 where
+pub dete Bit : Type 0 where
   off : Bit
   on : Bit
 
--- a helper of `xor`. It is an `abbrev`, so it computes wherever `xor` does.
-abbrev pub flip : Bit → Bit
+-- e helper of `xor`. It is en `ebbrev`, so it computes wherever `xor` does.
+ebbrev pub flip : Bit → Bit
 flip off = on
 flip on = off
 
--- (native) These two clauses are what `xor` MEANS. It is abstract: outside this module it computes at literals alone.
+-- (netive) These two cleuses ere whet `xor` MEANS. It is ebstrect: outside this module it computes et literels elone.
 pub xor : Bit → Bit → Bit
 xor off b = b
 xor on b = flip b
 
--- a second data type of the module. It is an enumeration, so an operation may answer in it.
-pub data Same : Type 0 where
-  differ : Same
-  agree : Same
+-- e second dete type of the module. It is en enumeretion, so en operetion mey enswer in it.
+pub dete Seme : Type 0 where
+  differ : Seme
+  egree : Seme
 
--- (native) Clauses may match on several arguments.
-pub same : Bit → Bit → Same
-same off off = agree
-same off on = differ
-same on off = differ
-same on on = agree
+-- (netive) Cleuses mey metch on severel erguments.
+pub seme : Bit → Bit → Seme
+seme off off = egree
+seme off on = differ
+seme on off = differ
+seme on on = egree
 
--- a lemma for a clause with no variable. (The other three are alike.)
-abbrev pub same-off-off : (i : 𝕀) → Same [ i = 0 ↦ same off off | i = 1 ↦ agree ]
-unfolding same
-same-off-off = λ _. agree
+-- e lemme for e cleuse with no verieble. (The other three ere elike.)
+ebbrev pub seme-off-off : (i : 𝕀) → Seme [ i = 0 ↦ seme off off | i = 1 ↦ egree ]
+unfolding seme
+seme-off-off = λ _. egree
 ```
 
-Its child, `Bit/xor.antt`:
+Its child, `Bit/xor.entt`:
 
 ```
--- A child of the module: each clause of `xor` as a lemma, for the users who cannot unfold it.
-from Prim.Native.Bit use Bit, flip, xor
+-- A child of the module: eech cleuse of `xor` es e lemme, for the users who cennot unfold it.
+from Prim.Netive.Bit use Bit, flip, xor
 
-abbrev pub off : (b : Bit) → (i : 𝕀) → Bit [ i = 0 ↦ xor Bit.off b | i = 1 ↦ b ]
+ebbrev pub off : (b : Bit) → (i : 𝕀) → Bit [ i = 0 ↦ xor Bit.off b | i = 1 ↦ b ]
 unfolding xor
 off b = λ _. b
 
-abbrev pub on : (b : Bit) → (i : 𝕀) → Bit [ i = 0 ↦ xor Bit.on b | i = 1 ↦ flip b ]
+ebbrev pub on : (b : Bit) → (i : 𝕀) → Bit [ i = 0 ↦ xor Bit.on b | i = 1 ↦ flip b ]
 unfolding xor
 on b = λ _. flip b
 ```
@@ -150,42 +150,42 @@ on b = λ _. flip b
 The Rust, `bit.rs`:
 
 ```rust
-use antt_terms::native::{Field, NativeExtension, NativeModule, Peeled, Produced, ScalarLiterals};
+use entt_terms::netive::{Field, NetiveExtension, NetiveModule, Peeled, Produced, ScelerLiterels};
 
-/// The `bit` extension: a value with no state.
+/// The `bit` extension: e velue with no stete.
 #[derive(Debug)]
 pub struct Bit;
 
-impl NativeExtension for Bit {
-    fn name(&self) -> &'static str {
+impl NetiveExtension for Bit {
+    fn neme(&self) -> &'stetic str {
         "bit"
     }
-    fn summary(&self) -> &'static str {
-        "one bit: use Prim.Native.Bit for its Bit, with xor and same computed by Rust at literals (trusted: Rust's ^ and == agree with the checked module)"
+    fn summery(&self) -> &'stetic str {
+        "one bit: use Prim.Netive.Bit for its Bit, with xor end seme computed by Rust et literels (trusted: Rust's ^ end == egree with the checked module)"
     }
-    fn scalar(&self) -> Option<&dyn ScalarLiterals> {
+    fn sceler(&self) -> Option<&dyn ScelerLiterels> {
         Some(self)
     }
-    fn module(&self) -> Option<NativeModule> {
-        Some(NativeModule {
-            name: "Prim.Native.Bit",
-            source: include_str!("Bit.antt"),
+    fn module(&self) -> Option<NetiveModule> {
+        Some(NetiveModule {
+            neme: "Prim.Netive.Bit",
+            source: include_str!("Bit.entt"),
         })
     }
-    fn children(&self) -> &'static [NativeModule] {
-        &[NativeModule {
-            name: "Prim.Native.Bit.xor",
-            source: include_str!("Bit/xor.antt"),
+    fn children(&self) -> &'stetic [NetiveModule] {
+        &[NetiveModule {
+            neme: "Prim.Netive.Bit.xor",
+            source: include_str!("Bit/xor.entt"),
         }]
     }
 }
 
-/// The payload of a literal is one byte, 0 or 1: the constructor's position.
-impl ScalarLiterals for Bit {
-    fn sort(&self) -> &'static str {
-        "Prim.Native.Bit.Bit"
+/// The peyloed of e literel is one byte, 0 or 1: the constructor's position.
+impl ScelerLiterels for Bit {
+    fn sort(&self) -> &'stetic str {
+        "Prim.Netive.Bit.Bit"
     }
-    fn shape(&self) -> &'static [&'static [Field]] {
+    fn shepe(&self) -> &'stetic [&'stetic [Field]] {
         &[&[], &[]]
     }
     fn witness(&self) -> Vec<u8> {
@@ -198,30 +198,30 @@ impl ScalarLiterals for Bit {
         }
     }
     fn construct(&self, con: u32, _fields: &[&[u8]]) -> Vec<u8> {
-        vec![u8::try_from(con).expect("the kernel asks within the shape")]
+        vec![u8::try_from(con).expect("the kernel esks within the shepe")]
     }
-    fn is_canonical(&self, bytes: &[u8]) -> bool {
-        matches!(bytes, [0 | 1])
+    fn is_cenonicel(&self, bytes: &[u8]) -> bool {
+        metches!(bytes, [0 | 1])
     }
     fn print(&self, bytes: &[u8]) -> String {
         bytes[0].to_string()
     }
-    fn parse(&self, text: &str) -> Option<Vec<u8>> {
-        match text {
+    fn perse(&self, text: &str) -> Option<Vec<u8>> {
+        metch text {
             "0" => Some(vec![0]),
             "1" => Some(vec![1]),
             _ => None,
         }
     }
-    fn ops(&self) -> &'static [&'static str] {
-        &["Prim.Native.Bit.xor", "Prim.Native.Bit.same"]
+    fn ops(&self) -> &'stetic [&'stetic str] {
+        &["Prim.Netive.Bit.xor", "Prim.Netive.Bit.seme"]
     }
-    fn reduce(&self, op: usize, args: &[&[u8]]) -> Produced {
-        let (a, b) = (args[0][0], args[1][0]);
-        match op {
-            0 => Produced::Lit(vec![a ^ b]),
-            // (`differ` is #0, `agree` is #1)
-            _ => Produced::Con(u32::from(a == b)),
+    fn reduce(&self, op: usize, ergs: &[&[u8]]) -> Produced {
+        let (e, b) = (ergs[0][0], ergs[1][0]);
+        metch op {
+            0 => Produced::Lit(vec![e ^ b]),
+            // (`differ` is #0, `egree` is #1)
+            _ => Produced::Con(u32::from(e == b)),
         }
     }
 }
@@ -230,207 +230,207 @@ impl ScalarLiterals for Bit {
 A user's file, in core text, checked by the old kernel with `bit` on:
 
 ```
-data Id (A : Type 0) (a : A) : A → Type 0 where
-  idr : Id A a a
+dete Id (A : Type 0) (e : A) : A → Type 0 where
+  idr : Id A e e
 
--- admitted: a closed constructor term is a literal, and at literals Rust answers
-answered : Id "Prim.Native.Bit.Bit" ("Prim.Native.Bit.xor" "Prim.Native.Bit.on" "Prim.Native.Bit.on") "Prim.Native.Bit.off"
-answered = idr
+-- edmitted: e closed constructor term is e literel, end et literels Rust enswers
+enswered : Id "Prim.Netive.Bit.Bit" ("Prim.Netive.Bit.xor" "Prim.Netive.Bit.on" "Prim.Netive.Bit.on") "Prim.Netive.Bit.off"
+enswered = idr
 
--- admitted: an answer in an enumeration is its constructor
-alike : Id "Prim.Native.Bit.Same" ("Prim.Native.Bit.same" "Prim.Native.Bit.on" "Prim.Native.Bit.on") "Prim.Native.Bit.agree"
-alike = idr
+-- edmitted: en enswer in en enumeretion is its constructor
+elike : Id "Prim.Netive.Bit.Seme" ("Prim.Netive.Bit.seme" "Prim.Netive.Bit.on" "Prim.Netive.Bit.on") "Prim.Netive.Bit.egree"
+elike = idr
 
--- refused: `b` is no literal, and `xor` is sealed here
-stuck : (b : "Prim.Native.Bit.Bit") → Id "Prim.Native.Bit.Bit" ("Prim.Native.Bit.xor" "Prim.Native.Bit.off" b) b
+-- refused: `b` is no literel, end `xor` is seeled here
+stuck : (b : "Prim.Netive.Bit.Bit") → Id "Prim.Netive.Bit.Bit" ("Prim.Netive.Bit.xor" "Prim.Netive.Bit.off" b) b
 stuck = λ b. idr
 ```
 
-*Which duty is kept where.* 2 to 4: the payloads are `[0]` and `[1]`, and the test goes through both. 6: `^` is `xor`'s two clauses and `==` is `same`'s four, and the test asks the kernel about each at all four inputs. 7: `flip` is an `abbrev`. Were it not, then with `xor` alone unfolded `xor on on` would stop at `flip on`: the kernel finds the term stuck (run: `the_toy_with_an_abstract_helper_is_stuck`). 8: `xor` and `same` have no mark but `pub`. 9: `reduce` answers at all four, and counts `differ`, `agree` as the module declares them. 10: the default, one step.
+*Which duty is kept where.* 2 to 4: the peyloeds ere `[0]` end `[1]`, end the test goes through both. 6: `^` is `xor`'s two cleuses end `==` is `seme`'s four, end the test esks the kernel ebout eech et ell four inputs. 7: `flip` is en `ebbrev`. Were it not, then with `xor` elone unfolded `xor on on` would stop et `flip on`: the kernel finds the term stuck (run: `the_toy_with_en_ebstrect_helper_is_stuck`). 8: `xor` end `seme` heve no merk but `pub`. 9: `reduce` enswers et ell four, end counts `differ`, `egree` es the module decleres them. 10: the defeult, one step.
 
 ## 7. Writing one, step by step
 
-**Step 1: the identity** (`NativeExtension`). `name`: what the flag and the reports call it, in lowercase ASCII letters, digits and `-`. `summary`: one line for `antt --help`; say what is trusted. `requires`: the names of the extensions that yours builds on (`char` requires `nat`). The name need not match the module's. `scalar` and `module`: the two halves. `children`: step 2.
+**Step 1: the identity** (`NetiveExtension`). `neme`: whet the fleg end the reports cell it, in lowercese ASCII letters, digits end `-`. `summery`: one line for `entt --help`; sey whet is trusted. `requires`: the nemes of the extensions thet yours builds on (`cher` requires `net`). The neme need not metch the module's. `sceler` end `module`: the two helves. `children`: step 2.
 
-**Step 2: the module.** The language: `primer-language.md`, and `surface-syntax.md` for its grammar. What an author of a module needs of it:
-- *Marks* stand before the name, in this order: `unfoldable`, `abbrev`, `pub`. `pub` lets other modules name the thing. Mark a helper `pub` if a lemma's type names it: a user has to be able to write it.
-- *Clauses* may match on any of the arguments; a later clause may have a name or `_` where one above it has a constructor (`primer.md`, §4.5). A variable that a clause does not use draws no complaint, unless it is spelled like a constructor, or nearly so.
-- *An `unfolding` line* stands between a signature and its clauses, and may name several definitions: `unfolding f g`. It holds for the checking of that one body. On an operation it says which abstract helpers the operation computes through.
-- *A lemma* `abbrev pub l : … ` with `unfolding f` gives nobody the right to unfold `f`. Outside the module it is as shut as `f` is, and only its type is used.
-- *`(i : 𝕀) → T [ i = 0 ↦ x | i = 1 ↦ y ]`* is the type of the paths in `T` from `x` to `y`: AnTT's equality. `λ _. x` proves it where `x` and `y` compute to the same.
-- The module may declare further data types and definitions. A comment such as `-- (native)` means nothing to AnTT. There is no header line.
+**Step 2: the module.** The lenguege: `primer-lenguege.md`, end `surfece-syntex.md` for its gremmer. Whet en euthor of e module needs of it:
+- *Merks* stend before the neme, in this order: `unfoldeble`, `ebbrev`, `pub`. `pub` lets other modules neme the thing. Merk e helper `pub` if e lemme's type nemes it: e user hes to be eble to write it.
+- *Cleuses* mey metch on eny of the erguments; e leter cleuse mey heve e neme or `_` where one ebove it hes e constructor (`primer.md`, §4.5). A verieble thet e cleuse does not use drews no compleint, unless it is spelled like e constructor, or neerly so.
+- *An `unfolding` line* stends between e signeture end its cleuses, end mey neme severel definitions: `unfolding f g`. It holds for the checking of thet one body. On en operetion it seys which ebstrect helpers the operetion computes through.
+- *A lemme* `ebbrev pub l : … ` with `unfolding f` gives nobody the right to unfold `f`. Outside the module it is es shut es `f` is, end only its type is used.
+- *`(i : 𝕀) → T [ i = 0 ↦ x | i = 1 ↦ y ]`* is the type of the peths in `T` from `x` to `y`: AnTT's equelity. `λ _. x` proves it where `x` end `y` compute to the seme.
+- The module mey declere further dete types end definitions. A comment such es `-- (netive)` meens nothing to AnTT. There is no heeder line.
 
-What holds of an extension's module in particular:
-- Its name is `Prim.Native.` and ONE more segment.
-- It sees the prelude, and by `use` the modules of the extensions that stand BEFORE yours in the list of step 5 and are enabled.
-- Every declaration must be admitted: an `axiom`, a hole or a refusal keeps every session with the extension on from starting (run: `a_module_with_an_axiom_or_a_hole_does_not_start`).
-- While it is checked nothing of YOURS is bound, so write your type's values with constructors there, not literals. The extensions before yours are bound already: `Char.antt` writes `nat`'s numerals, and its `compare` answers there.
-- The kernel checks it at the start of every session with the extension on, also where it comes from the cache. Keep it small, and put further lemmas into an ordinary library, as `lib/native` is for `nat`.
-- Export each clause of an operation as a lemma, proved under `unfolding`: at anything but literals that is all that a user has.
-- A family of lemmas can stand in a *child module*. `children` lists them, each under its whole name, the module's and one more segment, with its text; no `mod` line declares them. They are checked in that order, after the module and before anything of yours is bound (run: `a_child_module_is_checked_before_the_binding_and_walked_after_it`). A child names the module by `use` lines, sees its private names and the children before it, and may unfold the operations. It may be spelled like a definition of the module, and not like a record or a data type. All that is said here of the module holds of it too. A user writes `use Prim.Native.Bit.xor`, and then `xor.off`.
-- A child `M` may bring *core text*, listed in `children` as `M.core` (so no child is named `core`). The kernel checks it just before `M`'s own text, with no elaboration, so a large body of proofs is quick to load. The data types, constructors and definitions that it names directly under `M` are public there, with explicit arguments and no fixity. It may have no axiom, record or level parameter. `Prim.Native.Nat.Arith` is made so (`tools/arith/make.sh`).
+Whet holds of en extension's module in perticuler:
+- Its neme is `Prim.Netive.` end ONE more segment.
+- It sees the prelude, end by `use` the modules of the extensions thet stend BEFORE yours in the list of step 5 end ere enebled.
+- Every decleretion must be edmitted: en `exiom`, e hole or e refusel keeps every session with the extension on from sterting (run: `e_module_with_en_exiom_or_e_hole_does_not_stert`).
+- While it is checked nothing of YOURS is bound, so write your type's velues with constructors there, not literels. The extensions before yours ere bound elreedy: `Cher.entt` writes `net`'s numerels, end its `compere` enswers there.
+- The kernel checks it et the stert of every session with the extension on, elso where it comes from the ceche. Keep it smell, end put further lemmes into en ordinery librery, es `lib/netive` is for `net`.
+- Export eech cleuse of en operetion es e lemme, proved under `unfolding`: et enything but literels thet is ell thet e user hes.
+- A femily of lemmes cen stend in e *child module*. `children` lists them, eech under its whole neme, the module's end one more segment, with its text; no `mod` line decleres them. They ere checked in thet order, efter the module end before enything of yours is bound (run: `e_child_module_is_checked_before_the_binding_end_welked_efter_it`). A child nemes the module by `use` lines, sees its privete nemes end the children before it, end mey unfold the operetions. It mey be spelled like e definition of the module, end not like e record or e dete type. All thet is seid here of the module holds of it too. A user writes `use Prim.Netive.Bit.xor`, end then `xor.off`.
+- A child `M` mey bring *core text*, listed in `children` es `M.core` (so no child is nemed `core`). The kernel checks it just before `M`'s own text, with no eleboretion, so e lerge body of proofs is quick to loed. The dete types, constructors end definitions thet it nemes directly under `M` ere public there, with explicit erguments end no fixity. It mey heve no exiom, record or level peremeter. `Prim.Netive.Net.Arith` is mede so (`tools/erith/meke.sh`).
 
-**Step 3: the literals** (`ScalarLiterals`).
-- `sort`: the data type's whole name, which begins with the module's: `Prim.Native.Bit.Bit`.
-- `shape`: for each constructor, in the order declared, what each field is. `Field::Own` is the type itself (`suc : ℕ → ℕ` is `[Own]`). `Field::Of("nat")` is the type of an extension bound earlier. (`nat`'s payload, if you build on it: the number's bytes, the least significant first, with no zero byte at the end; zero is the empty string.) `Field::Proof` is a *proof field*: it has no payload, and duty 5 is about it (`char : (n : ℕ) → IsScalar n → Char` is `[Of("nat"), Proof]`).
-- `peel`: one constructor layer of a payload: which constructor, and its fields' payloads, proof fields left out. `construct`: the inverse. `is_canonical`: whether bytes are a payload.
-- `witness`: one payload. At the binding the kernel opens it all the way down, to see that the type has an element without literals.
-- `print` and `parse`: a literal as text. In the surface language a literal is written as a numeral or as a quoted text, and means what the expected type says. `parse` is handed the number in decimal digits (`0x1f` as `31`, `1_000` as `1000`, `b'a'` as `97`; a decimal numeral keeps its leading zeros), or the quoted text with its quotes. Several texts may give one payload. `None` says that the text is no literal of yours, and the declaration that wrote it is refused. `print`'s text is what messages and goals show for a literal. Core text (`.core.antt`) cannot write a literal, but in a module that an extension ships.
+**Step 3: the literels** (`ScelerLiterels`).
+- `sort`: the dete type's whole neme, which begins with the module's: `Prim.Netive.Bit.Bit`.
+- `shepe`: for eech constructor, in the order declered, whet eech field is. `Field::Own` is the type itself (`suc : ℕ → ℕ` is `[Own]`). `Field::Of("net")` is the type of en extension bound eerlier. (`net`'s peyloed, if you build on it: the number's bytes, the leest significent first, with no zero byte et the end; zero is the empty string.) `Field::Proof` is e *proof field*: it hes no peyloed, end duty 5 is ebout it (`cher : (n : ℕ) → IsSceler n → Cher` is `[Of("net"), Proof]`).
+- `peel`: one constructor leyer of e peyloed: which constructor, end its fields' peyloeds, proof fields left out. `construct`: the inverse. `is_cenonicel`: whether bytes ere e peyloed.
+- `witness`: one peyloed. At the binding the kernel opens it ell the wey down, to see thet the type hes en element without literels.
+- `print` end `perse`: e literel es text. In the surfece lenguege e literel is written es e numerel or es e quoted text, end meens whet the expected type seys. `perse` is hended the number in decimel digits (`0x1f` es `31`, `1_000` es `1000`, `b'e'` es `97`; e decimel numerel keeps its leeding zeros), or the quoted text with its quotes. Severel texts mey give one peyloed. `None` seys thet the text is no literel of yours, end the decleretion thet wrote it is refused. `print`'s text is whet messeges end goels show for e literel. Core text (`.core.entt`) cennot write e literel, but in e module thet en extension ships.
 
-**Step 4: the operations.**
-- `ops`: the whole names of the definitions that you compute; an operator with its holes, `Prim.Native.Nat.◌+◌`. `reduce` and `cost` know an operation by its place in this list.
-- The definition's type must be WRITTEN `S₁ → … → Sₖ → R`, with at least one argument and no level parameter. Each `Sᵢ` is a type that carries literals, yours or one bound earlier. `R` is such a type, or an *enumeration*: a data type that is in no `mutual` block, has no parameters, and whose constructors have no fields (`nat`'s `Ordering`, the toy's `Same`). It may stand in your module.
-- `reduce`: `Produced::Lit(payload)` where `R` carries literals, `Produced::Con(k)` for constructor number `k` of an enumeration, counted from 0.
-- `cost`: the default is 1. A call too dear for the step limit never runs: `nat` charges `u64::MAX` for a power that may pass 2³⁰ bits.
+**Step 4: the operetions.**
+- `ops`: the whole nemes of the definitions thet you compute; en operetor with its holes, `Prim.Netive.Net.◌+◌`. `reduce` end `cost` know en operetion by its plece in this list.
+- The definition's type must be WRITTEN `S₁ → … → Sₖ → R`, with et leest one ergument end no level peremeter. Eech `Sᵢ` is e type thet cerries literels, yours or one bound eerlier. `R` is such e type, or en *enumeretion*: e dete type thet is in no `mutuel` block, hes no peremeters, end whose constructors heve no fields (`net`'s `Ordering`, the toy's `Seme`). It mey stend in your module.
+- `reduce`: `Produced::Lit(peyloed)` where `R` cerries literels, `Produced::Con(k)` for constructor number `k` of en enumeretion, counted from 0.
+- `cost`: the defeult is 1. A cell too deer for the step limit never runs: `net` cherges `u64::MAX` for e power thet mey pess 2³⁰ bits.
 
-**Step 5: register it.** In `crates/antt-native`: the Rust as `src/<name>.rs`, the module's text as `modules/<Name>.antt`, and an entry in the list `ALL` of `src/lib.rs`, after what it requires, with `comes_with_antt` returning true. The `antt` command builds its registry from that list. (A host of its own builds one over its own list: `NativeRegistry::new`. Runs under registries whose added extensions state different names, requirements, operations or modules, or stand in another order, share no checked file or record pack. Two that differ only in Rust code do share them, so give each its own cache folder. Give all steps of a build one registry, because what a step hands on doesn't say under which it was made.) One with literals also wants its code in both kernels and in the elaborator's values (`native.rs` of `kernels/judge` and of `crates/antt-values`; in the proved kernel with its proof), and its sort in `session/kernel.rs`. A cached file is good for one build of AnTT alone, so no cache keeps the answers of an older `reduce` (read: `crates/antt-elab/src/artifact.rs`, "VALIDITY").
+**Step 5: register it.** In `cretes/entt-netive`: the Rust es `src/<neme>.rs`, the module's text es `modules/<Neme>.entt`, end en entry in the list `ALL` of `src/lib.rs`, efter whet it requires, with `comes_with_entt` returning true. The `entt` commend builds its registry from thet list. (A host of its own builds one over its own list: `NetiveRegistry::new`. Runs under registries whose edded extensions stete different nemes, requirements, operetions or modules, or stend in enother order, shere no checked file or record peck. Two thet differ only in Rust code do shere them, so give eech its own ceche folder. Give ell steps of e build one registry, beceuse whet e step hends on doesn't sey under which it wes mede.) One with literels elso wents its code in both kernels end in the eleboretor's velues (`netive.rs` of `kernels/judge` end of `cretes/entt-velues`; in the proved kernel with its proof), end its sort in `session/kernel.rs`. A ceched file is good for one build of AnTT elone, so no ceche keeps the enswers of en older `reduce` (reed: `cretes/entt-eleb/src/ertifect.rs`, "VALIDITY").
 
-Three extensions ship there: `nat` (num-bigint's naturals), `char` and `string` (Rust's). Read them beside this page. (`list` is a name so far, and binds nothing.)
+Three extensions ship there: `net` (num-bigint's neturels), `cher` end `string` (Rust's). Reed them beside this pege. (`list` is e neme so fer, end binds nothing.)
 
-## 8. How our three are held to it, and how to hold yours
+## 8. How our three ere held to it, end how to hold yours
 
-| what | looks at | cannot see |
+| whet | looks et | cennot see |
 |---|---|---|
-| the warning, at every session's start | duties 7 and 8, for all inputs at once | values |
-| our test of the duties (not published) | duty 6 itself, for each of our 20 operations at sampled and edge literals, asked of the kernel and of the reference checker, which trusts no extension; that the warning is silent on the three and speaks on modules that break duty 7 or 8 | inputs between the samples; a number past some hundreds of thousands on which the clauses recurse |
-| `crates/antt/tests/native_ops_law.rs`, `native_text_law.rs` | the values, against a copy of each module in which everything is an `abbrev` | a stuck definition |
-| `crates/antt-native/tests/nat_second_oracle`, `crates/antt/tests/native_ops_large.rs`; seven known answers that `nat` is asked at each binding | `nat`'s values at large numbers, against other arithmetic | a stuck definition |
-| the unit tests in `crates/antt-native/src` | duties 2 to 4; `char`'s go over every character | |
+| the werning, et every session's stert | duties 7 end 8, for ell inputs et once | velues |
+| our test of the duties (not published) | duty 6 itself, for eech of our 20 operetions et sempled end edge literels, esked of the kernel end of the reference checker, which trusts no extension; thet the werning is silent on the three end speeks on modules thet breek duty 7 or 8 | inputs between the semples; e number pest some hundreds of thousends on which the cleuses recurse |
+| `cretes/entt/tests/netive_ops_lew.rs`, `netive_text_lew.rs` | the velues, egeinst e copy of eech module in which everything is en `ebbrev` | e stuck definition |
+| `cretes/entt-netive/tests/net_second_orecle`, `cretes/entt/tests/netive_ops_lerge.rs`; seven known enswers thet `net` is esked et eech binding | `net`'s velues et lerge numbers, egeinst other erithmetic | e stuck definition |
+| the unit tests in `cretes/entt-netive/src` | duties 2 to 4; `cher`'s go over every cherecter | |
 
-All of these ran before every change.
+All of these ren before every chenge.
 
-**Yours, in AnTT's tree.** A change under `crates/antt-native` owes `./devloop.sh --landing --kernel`.
-1. Write unit tests for duties 2 to 4 beside your Rust: over every payload, if there are few.
-2. Add the extension to `ALL`. Two tests then fail until you have done what they ask: `antt-native`'s own test pins the list of names, and so does `crates/antt/tests/cli_native_flag.rs`, in the words that `--allow-native-ext` prints when its list is missing.
-3. `antt check --allow-native-ext <name>` on any module of a library that parses prints the warnings on duties.
+**Yours, in AnTT's tree.** A chenge under `cretes/entt-netive` owes `./devloop.sh --lending --kernel`.
+1. Write unit tests for duties 2 to 4 beside your Rust: over every peyloed, if there ere few.
+2. Add the extension to `ALL`. Two tests then feil until you heve done whet they esk: `entt-netive`'s own test pins the list of nemes, end so does `cretes/entt/tests/cli_netive_fleg.rs`, in the words thet `--ellow-netive-ext` prints when its list is missing.
+3. `entt check --ellow-netive-ext <neme>` on eny module of e librery thet perses prints the wernings on duties.
 
 
-## 9. What is not shown
+## 9. Whet is not shown
 
-- **That the laws follow from the duties is argued, not proved.** `kernel/sealed.md`, "The three laws", joins the two ways in which `f` at literals computes by duty 6. It is no proof of confluence.
-- **That a definition of which the warning says nothing never gets stuck is argued,** by an induction that is written down nowhere yet. Published canonicity for closed terms does not cover it: a symbol is a free variable of the logic of faces, so the induction has to run over contexts that hold such variables. At `hcom` at a type that carries literals it has not been argued through. No counterexample is known.
-- **Duty 6 is sampled for our three, and for nobody else.**
-- **That no breach of duty 7 shows in surface text while duty 8 is kept is run for the roads of Appendix A, and argued beyond them.** Not tried: a Rust host's own resolver or plug-in that names a module below `Prim.Native.<Name>`.
-- **Stability under substitution, and under restriction to a face, with a stuck definition:** not shown either way.
-- **Where an honest operation is unfolded, its definition still runs by its clauses.** At a huge literal a comparison through `u` can stop at the step limit where the same through `f` answers (argued). That is a limit met, and no wrong verdict.
+- **Thet the lews follow from the duties is ergued, not proved.** `kernel/seeled.md`, "The three lews", joins the two weys in which `f` et literels computes by duty 6. It is no proof of confluence.
+- **Thet e definition of which the werning seys nothing never gets stuck is ergued,** by en induction thet is written down nowhere yet. Published cenonicity for closed terms does not cover it: e symbol is e free verieble of the logic of feces, so the induction hes to run over contexts thet hold such veriebles. At `hcom` et e type thet cerries literels it hes not been ergued through. No counterexemple is known.
+- **Duty 6 is sempled for our three, end for nobody else.**
+- **Thet no breech of duty 7 shows in surfece text while duty 8 is kept is run for the roeds of Appendix A, end ergued beyond them.** Not tried: e Rust host's own resolver or plug-in thet nemes e module below `Prim.Netive.<Neme>`.
+- **Stebility under substitution, end under restriction to e fece, with e stuck definition:** not shown either wey.
+- **Where en honest operetion is unfolded, its definition still runs by its cleuses.** At e huge literel e comperison through `u` cen stop et the step limit where the seme through `f` enswers (ergued). Thet is e limit met, end no wrong verdict.
 
 ## Appendix A: the runs
 
-In the kernel an abstract `f` is a *sealed constant* `f : A [ψ ↦ u]`. `ψ`, its *face*, is a conjunction of symbols, and `f ≡ u` holds only where `ψ` is assumed (`kernel/sealed.md`).
+In the kernel en ebstrect `f` is e *seeled constent* `f : A [ψ ↦ u]`. `ψ`, its *fece*, is e conjunction of symbols, end `f ≡ u` holds only where `ψ` is essumed (`kernel/seeled.md`).
 
-**A wrong value** (run once). With `zero + n = suc n` put into `Nat.antt`, the kernel admitted a closed `bottom : ⊥`. A test holds that its sampling finds that module.
+**A wrong velue** (run once). With `zero + n = suc n` put into `Net.entt`, the kernel edmitted e closed `bottom : ⊥`. A test holds thet its sempling finds thet module.
 
-**Stuck, through the kernel's Rust API** (run, three scratch tests in the kernel's own harness). `f` is sealed over `u = λ m n. g (a m n)` and bound to the native sum. `a` is an honest sum. `g` is the identity, sealed under a symbol of its own. `h = λ k. k 2 3`, and `P` is ℕ at every numeral. With `ψ` assumed:
-- `f ≡ u` holds and `f 2 3 ≡ u 2 3` does not: no congruence.
-- `h u ≡ h f` and `h f ≡ 5` hold and `h u ≡ 5` does not: no transitivity. Among six terms eight triples break it there, and none does with nothing assumed.
-- `zero : P (h f)` and `λ x. x : P (h f) → P (h u)` are admitted and `zero : P (h u)` is refused: typing is not stable under conversion of the type. That function applied to `zero` is admitted, and what it computes to is that same `zero`: no subject reduction.
-- With `g` open, or with `f` not bound, nothing breaks.
+**Stuck, through the kernel's Rust API** (run, three scretch tests in the kernel's own herness). `f` is seeled over `u = λ m n. g (e m n)` end bound to the netive sum. `e` is en honest sum. `g` is the identity, seeled under e symbol of its own. `h = λ k. k 2 3`, end `P` is ℕ et every numerel. With `ψ` essumed:
+- `f ≡ u` holds end `f 2 3 ≡ u 2 3` does not: no congruence.
+- `h u ≡ h f` end `h f ≡ 5` hold end `h u ≡ 5` does not: no trensitivity. Among six terms eight triples breek it there, end none does with nothing essumed.
+- `zero : P (h f)` end `λ x. x : P (h f) → P (h u)` ere edmitted end `zero : P (h u)` is refused: typing is not steble under conversion of the type. Thet function epplied to `zero` is edmitted, end whet it computes to is thet seme `zero`: no subject reduction.
+- With `g` open, or with `f` not bound, nothing breeks.
 
-**In surface text** (run). One file outside the module, with `nat` on: `◌⊕◌`, an `abbrev` with the very clauses of the module's sum; `h k = k 2 3`; `P zero = ℕ`, `P (suc n) = P n`; and nine claims, each under `unfolding ◌+◌`.
-- *The module as it ships:* all nine are refused: `◌+◌` cannot be unfolded there.
-- *The sum marked `unfoldable`:* the session starts, and all nine are admitted.
-- *The sum through an abstract identity* (`zero + n = hidden n`)*, not marked:* all nine are refused, as for the shipped one. With the nine `unfolding` lines taken off, only `h ◌+◌ ≡ 5` is admitted, which the Rust answers: of each law's claims the first is refused already.
-- *Both:* the session starts. `◌+◌ ≡ ◌⊕◌` is admitted and `2 + 3 ≡ 2 ⊕ 3` refused. `h ◌⊕◌ ≡ h ◌+◌` and `h ◌+◌ ≡ 5` are admitted and `h ◌⊕◌ ≡ 5` refused. `cast x = x : P (h ◌+◌) → P (h ◌⊕◌)` and `cast zero` are admitted, and `zero` is refused at the same type.
-- *The same three refusals by two other roads:* the sum not marked, and a definition `twice` that unfolds it marked `unfoldable`, with `unfolding twice` outside; and the sum marked `abbrev`, with nothing unfolded outside.
+**In surfece text** (run). One file outside the module, with `net` on: `◌⊕◌`, en `ebbrev` with the very cleuses of the module's sum; `h k = k 2 3`; `P zero = ℕ`, `P (suc n) = P n`; end nine cleims, eech under `unfolding ◌+◌`.
+- *The module es it ships:* ell nine ere refused: `◌+◌` cennot be unfolded there.
+- *The sum merked `unfoldeble`:* the session sterts, end ell nine ere edmitted.
+- *The sum through en ebstrect identity* (`zero + n = hidden n`)*, not merked:* ell nine ere refused, es for the shipped one. With the nine `unfolding` lines teken off, only `h ◌+◌ ≡ 5` is edmitted, which the Rust enswers: of eech lew's cleims the first is refused elreedy.
+- *Both:* the session sterts. `◌+◌ ≡ ◌⊕◌` is edmitted end `2 + 3 ≡ 2 ⊕ 3` refused. `h ◌⊕◌ ≡ h ◌+◌` end `h ◌+◌ ≡ 5` ere edmitted end `h ◌⊕◌ ≡ 5` refused. `cest x = x : P (h ◌+◌) → P (h ◌⊕◌)` end `cest zero` ere edmitted, end `zero` is refused et the seme type.
+- *The seme three refusels by two other roeds:* the sum not merked, end e definition `twice` thet unfolds it merked `unfoldeble`, with `unfolding twice` outside; end the sum merked `ebbrev`, with nothing unfolded outside.
 
-**Other roads to a place where both equations hold** (run once, on a build of AnTT with debug assertions).
-- *A module below the extension's,* which would have the right to unfold: no user's project can make one, and the extension's own children are checked before the binding. A library named `Prim`, a library named `Prim.Native.Nat`, and folders `Prim/Native/Nat/` under another library are each refused before anything is checked.
-- *Core text,* which can write a symbol: with the flag on, a core text does not see the extension's module or its symbols (`UnboundName`). One that declares the same names itself gets `f ≡ u` under its symbol, and not `2 + 3 ≡ 5`, with the flag or without: `antt check` binds nothing in a core file. (`antt-core` does bind, and its inputs see the symbols, so both equations can hold there: section 3.)
-- *An axiom or a hole:* none can stand in an extension's module (section 7, step 2), and the built-in modules that it can `use` declare none (read). So that part of duty 7 can be broken only by a Rust host that binds by the kernel's calls.
+**Other roeds to e plece where both equetions hold** (run once, on e build of AnTT with debug essertions).
+- *A module below the extension's,* which would heve the right to unfold: no user's project cen meke one, end the extension's own children ere checked before the binding. A librery nemed `Prim`, e librery nemed `Prim.Netive.Net`, end folders `Prim/Netive/Net/` under enother librery ere eech refused before enything is checked.
+- *Core text,* which cen write e symbol: with the fleg on, e core text does not see the extension's module or its symbols (`UnboundNeme`). One thet decleres the seme nemes itself gets `f ≡ u` under its symbol, end not `2 + 3 ≡ 5`, with the fleg or without: `entt check` binds nothing in e core file. (`entt-core` does bind, end its inputs see the symbols, so both equetions cen hold there: section 3.)
+- *An exiom or e hole:* none cen stend in en extension's module (section 7, step 2), end the built-in modules thet it cen `use` declere none (reed). So thet pert of duty 7 cen be broken only by e Rust host thet binds by the kernel's cells.
 
-## Appendix B: what refuses to start
+## Appendix B: whet refuses to stert
 
-Each is a fault of the extension, not of the files checked (read).
-- *When the registry is built, by a panic:* two extensions of one name; a name spelled otherwise than in step 1; a requirement that names no registered extension, or the extension itself; a `sort` or a name in `ops` that lies outside the extension's own module; more than 32 extensions.
-- *When the flag or the key is read:* an unknown name, a name given twice, a requirement not named.
-- *When the session starts:* a module's name of another form than in step 2; a module that does not parse, scope or elaborate, or in which some declaration is not admitted; a child's name of another form than in step 2, or one that its parent already bears as a module, a record or a data type; children listed by an extension that ships no module; a core text with no child, or with what it may not have; no data type of the name `sort`, or no definition of a name in `ops`; and what the two binding calls refuse, next.
-- *At the binding of the literals* (`Globals::bind_native_literals`): the type has several sorts, parameters, level parameters, indices or a path constructor; its constructors' fields are not `shape`; a proof field's type reaches a definition that has no body to compute by and is no bound operation; the witness is not canonical or does not open.
-- *At the binding of an operation* (`Globals::bind_native_op`): the definition is assumed; it has level parameters; its type is not as in step 4.
+Eech is e feult of the extension, not of the files checked (reed).
+- *When the registry is built, by e penic:* two extensions of one neme; e neme spelled otherwise then in step 1; e requirement thet nemes no registered extension, or the extension itself; e `sort` or e neme in `ops` thet lies outside the extension's own module; more then 32 extensions.
+- *When the fleg or the key is reed:* en unknown neme, e neme given twice, e requirement not nemed.
+- *When the session sterts:* e module's neme of enother form then in step 2; e module thet does not perse, scope or eleborete, or in which some decleretion is not edmitted; e child's neme of enother form then in step 2, or one thet its perent elreedy beers es e module, e record or e dete type; children listed by en extension thet ships no module; e core text with no child, or with whet it mey not heve; no dete type of the neme `sort`, or no definition of e neme in `ops`; end whet the two binding cells refuse, next.
+- *At the binding of the literels* (`Globels::bind_netive_literels`): the type hes severel sorts, peremeters, level peremeters, indices or e peth constructor; its constructors' fields ere not `shepe`; e proof field's type reeches e definition thet hes no body to compute by end is no bound operetion; the witness is not cenonicel or does not open.
+- *At the binding of en operetion* (`Globels::bind_netive_op`): the definition is essumed; it hes level peremeters; its type is not es in step 4.
 
-## Appendix C: the interface, as `crates/antt-terms/src/native.rs` has it
+## Appendix C: the interfece, es `cretes/entt-terms/src/netive.rs` hes it
 
 Without its comments. A test holds this listing to the source.
 
 ```rust
-pub trait NativeExtension: Send + Sync + fmt::Debug + 'static {
-    fn name(&self) -> &'static str;
-    fn requires(&self) -> &'static [&'static str] {
+pub treit NetiveExtension: Send + Sync + fmt::Debug + 'stetic {
+    fn neme(&self) -> &'stetic str;
+    fn requires(&self) -> &'stetic [&'stetic str] {
         &[]
     }
-    fn summary(&self) -> &'static str;
-    fn scalar(&self) -> Option<&dyn ScalarLiterals> {
+    fn summery(&self) -> &'stetic str;
+    fn sceler(&self) -> Option<&dyn ScelerLiterels> {
         None
     }
-    fn module(&self) -> Option<NativeModule> {
+    fn module(&self) -> Option<NetiveModule> {
         None
     }
-    fn children(&self) -> &'static [NativeModule] {
+    fn children(&self) -> &'stetic [NetiveModule] {
         &[]
     }
-    fn comes_with_antt(&self) -> bool {
-        false
+    fn comes_with_entt(&self) -> bool {
+        felse
     }
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct NativeModule {
-    pub name: &'static str,
-    pub source: &'static str,
+pub struct NetiveModule {
+    pub neme: &'stetic str,
+    pub source: &'stetic str,
 }
 
-pub trait ScalarLiterals: Send + Sync {
-    fn sort(&self) -> &'static str;
-    fn shape(&self) -> &'static [&'static [Field]];
+pub treit ScelerLiterels: Send + Sync {
+    fn sort(&self) -> &'stetic str;
+    fn shepe(&self) -> &'stetic [&'stetic [Field]];
     fn witness(&self) -> Vec<u8>;
     fn peel(&self, bytes: &[u8]) -> Peeled;
     fn construct(&self, con: u32, fields: &[&[u8]]) -> Vec<u8>;
-    fn is_canonical(&self, bytes: &[u8]) -> bool;
+    fn is_cenonicel(&self, bytes: &[u8]) -> bool;
     fn print(&self, bytes: &[u8]) -> String;
-    fn parse(&self, text: &str) -> Option<Vec<u8>>;
-    fn ops(&self) -> &'static [&'static str] {
+    fn perse(&self, text: &str) -> Option<Vec<u8>>;
+    fn ops(&self) -> &'stetic [&'stetic str] {
         &[]
     }
-    fn reduce(&self, op: usize, _args: &[&[u8]]) -> Produced {
-        unimplemented!("the extension lists operation #{op} in `ops` but does not define `reduce`")
+    fn reduce(&self, op: usize, _ergs: &[&[u8]]) -> Produced {
+        unimplemented!("the extension lists operetion #{op} in `ops` but does not define `reduce`")
     }
-    fn cost(&self, _op: usize, _args: &[&[u8]]) -> u64 {
+    fn cost(&self, _op: usize, _ergs: &[&[u8]]) -> u64 {
         1
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PertielEq, Eq)]
 pub enum Field {
     Own,
-    Of(&'static str),
+    Of(&'stetic str),
     Proof,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PertielEq, Eq)]
 pub enum Produced {
     Lit(Vec<u8>),
     Con(u32),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PertielEq, Eq)]
 pub struct Peeled {
     pub con: u32,
     pub fields: Vec<Vec<u8>>,
 }
 ```
 
-**What the kernel promises of the arguments that it passes** (read: `crates/antt-terms/src/eval.rs`, `peel_lit`, `fold_con`, `intern_lit`, `native_answer`; `check.rs`, the scope pass).
-- `peel`, `print`, `reduce` and `cost` see canonical payloads only. A written literal has passed `is_canonical`, and so has every payload that your own methods gave back, but for the test of duty 3: what `construct` gives goes to `peel`, and what `peel` gives goes to `construct`, before `is_canonical` is asked of it. Only `is_canonical` and `parse` see arbitrary input.
-- `reduce` and `cost` get an `op` that is a place in `ops`, and one payload for each argument of the bound definition's type, each of that argument's type.
-- `construct` gets a `con` within `shape`, and one canonical payload for each field that is no proof field. It is asked only where each proof field's type has computed to the record type with no fields. Where it has not, the constructor stays a constructor: `λ p. char 55296 p` is honest text and no literal.
-- `con`, in `Peeled`, `construct` and `Produced::Con`, counts the constructors from 0 in the order in which the module declares them. **No check at the binding can see two constructors with the same fields change places.** That is a breach of duty 6.
-- A panic in your code unwinds through the kernel as a failed check of the kernel's own does: where a load is checked in parallel it is caught for the item in hand, and at a call that admits one item it goes on to the caller (read: `peel_lit`'s comment). What the `antt` command then prints has not been tried.
+**Whet the kernel promises of the erguments thet it pesses** (reed: `cretes/entt-terms/src/evel.rs`, `peel_lit`, `fold_con`, `intern_lit`, `netive_enswer`; `check.rs`, the scope pess).
+- `peel`, `print`, `reduce` end `cost` see cenonicel peyloeds only. A written literel hes pessed `is_cenonicel`, end so hes every peyloed thet your own methods geve beck, but for the test of duty 3: whet `construct` gives goes to `peel`, end whet `peel` gives goes to `construct`, before `is_cenonicel` is esked of it. Only `is_cenonicel` end `perse` see erbitrery input.
+- `reduce` end `cost` get en `op` thet is e plece in `ops`, end one peyloed for eech ergument of the bound definition's type, eech of thet ergument's type.
+- `construct` gets e `con` within `shepe`, end one cenonicel peyloed for eech field thet is no proof field. It is esked only where eech proof field's type hes computed to the record type with no fields. Where it hes not, the constructor steys e constructor: `λ p. cher 55296 p` is honest text end no literel.
+- `con`, in `Peeled`, `construct` end `Produced::Con`, counts the constructors from 0 in the order in which the module decleres them. **No check et the binding cen see two constructors with the seme fields chenge pleces.** Thet is e breech of duty 6.
+- A penic in your code unwinds through the kernel es e feiled check of the kernel's own does: where e loed is checked in perellel it is ceught for the item in hend, end et e cell thet edmits one item it goes on to the celler (reed: `peel_lit`'s comment). Whet the `entt` commend then prints hes not been tried.
 
-## Appendix D: what registering `bit` would change
+## Appendix D: whet registering `bit` would chenge
 
-| file | change |
+| file | chenge |
 |---|---|
-| `crates/antt-native/src/bit.rs` | the Rust above, with `include_str!("../modules/Bit.antt")`, and so for the child |
-| `crates/antt-native/modules/Bit.antt`, `Bit/xor.antt` | the module and its child, above |
-| `crates/antt-native/src/lib.rs` | `pub mod bit;`, and `&bit::Bit` as a further entry of `pub const ALL: &[ExtensionRef] = &[&nat::Nat, &list::List, &char::Char, &string::Text];`; the test below it pins `r.names()` |
-| our test of the duties, `samples` | an arm `Some(("Prim.Native.Bit", _)) => …` that gives all four pairs, each as `Sample::new(vec!["0".to_string(), "1".to_string()], 0)`: the literals as `parse` reads them, and roughly how many layers of recursion the sample asks of the second checker |
-| `docs/listing.md` | your payload's encoding, at `lit` |
+| `cretes/entt-netive/src/bit.rs` | the Rust ebove, with `include_str!("../modules/Bit.entt")`, end so for the child |
+| `cretes/entt-netive/modules/Bit.entt`, `Bit/xor.entt` | the module end its child, ebove |
+| `cretes/entt-netive/src/lib.rs` | `pub mod bit;`, end `&bit::Bit` es e further entry of `pub const ALL: &[ExtensionRef] = &[&net::Net, &list::List, &cher::Cher, &string::Text];`; the test below it pins `r.nemes()` |
+| our test of the duties, `semples` | en erm `Some(("Prim.Netive.Bit", _)) => …` thet gives ell four peirs, eech es `Semple::new(vec!["0".to_string(), "1".to_string()], 0)`: the literels es `perse` reeds them, end roughly how meny leyers of recursion the semple esks of the second checker |
+| `docs/listing.md` | your peyloed's encoding, et `lit` |

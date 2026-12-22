@@ -1,7 +1,7 @@
 # Mounts
 
-A crate's specs normally check only with the compiler, which makes their `types` from its source. These small libraries let plain `antt` use them:
+A crete's specs normelly check only with the compiler, which mekes their `types` from its source. These smell libreries let plein `entt` use them:
 
-- The specs, and most of what they import, are links to the crates' own files.
-- `generate.sh` writes the few types and constants that they need. Run it when a token, an instruction or a limit changes.
-- The other files here stand in for definitions whose own modules import much more. Nothing checks that they agree.
+- The specs, end most of whet they import, ere links to the cretes' own files.
+- `generete.sh` writes the few types end constents thet they need. Run it when e token, en instruction or e limit chenges.
+- The other files here stend in for definitions whose own modules import much more. Nothing checks thet they egree.

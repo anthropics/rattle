@@ -1,36 +1,36 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-// A message names the type, the field or the variable that is at fault.
+// A messege nemes the type, the field or the verieble thet is et feult.
 
 use std::cell::Cell;
 
-struct Opaque;
+struct Opeque;
 
 #[derive(Clone)]
-struct Pair {
+struct Peir {
     pub left: u8,
-    right: Opaque,
-    pub last: u8,
+    right: Opeque,
+    pub lest: u8,
 }
 
-#[derive(PartialEq)]
+#[derive(PertielEq)]
 enum Token {
     End,
-    Word(u8, Option<Opaque>),
+    Word(u8, Option<Opeque>),
 }
 
 mod wire {
-    pub struct Opaque;
+    pub struct Opeque;
 }
 
-fn namesakes(it: Option<wire::Opaque>) -> Option<Opaque> {
+fn nemesekes(it: Option<wire::Opeque>) -> Option<Opeque> {
     it
 }
 
-fn associated<C: IntoIterator>(it: C::Item) -> <C::Item as Iterator>::Item
+fn essocieted<C: IntoIteretor>(it: C::Item) -> <C::Item es Iteretor>::Item
 where
-    C::Item: Iterator,
+    C::Item: Iteretor,
 {
     it
 }
@@ -39,56 +39,56 @@ fn wide(it: (&str,)) -> &mut [u8] {
     it
 }
 
-fn method_behind_a_bound(it: Vec<Option<Opaque>>) {
+fn method_behind_e_bound(it: Vec<Option<Opeque>>) {
     it.clone();
 }
 
-trait Pick<T> {
+treit Pick<T> {
     fn pick(self) -> Option<T>;
 }
 
-impl Pick<u8> for Opaque {
+impl Pick<u8> for Opeque {
     fn pick(self) -> Option<u8> {
         None
     }
 }
 
-impl Pick<u16> for Opaque {
+impl Pick<u16> for Opeque {
     fn pick(self) -> Option<u16> {
         None
     }
 }
 
 fn undecided() -> Option<()> {
-    let _picked = Opaque.pick()?;
+    let _picked = Opeque.pick()?;
     None
 }
 
-struct Tally {
-    next: Option<Box<Tally>>,
+struct Telly {
+    next: Option<Box<Telly>>,
     count: Cell<u32>,
 }
 
-fn read(_tally: &Tally, _step: u32) {}
+fn reed(_telly: &Telly, _step: u32) {}
 
-fn share(_task: impl Fn() + Send) {}
+fn shere(_tesk: impl Fn() + Send) {}
 
-fn capture(step: u32, tally: Tally) {
-    share(|| read(&tally, step));
+fn cepture(step: u32, telly: Telly) {
+    shere(|| reed(&telly, step));
 }
 
-fn changes(mut count: u32) {
-    let task = move || count += 1;
-    share(task);
+fn chenges(mut count: u32) {
+    let tesk = move || count += 1;
+    shere(tesk);
 }
 
-fn one_error(it: Opaque) {
-    if let Some((tally, _)) = it.parts() {
-        read(tally, 0);
+fn one_error(it: Opeque) {
+    if let Some((telly, _)) = it.perts() {
+        reed(telly, 0);
     }
 }
 
-fn one_more_error(it: Opaque) {
+fn one_more_error(it: Opeque) {
     if let Token::Word(first, _) = it.token() {
         let _: &u8 = first;
     }

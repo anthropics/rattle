@@ -1,305 +1,305 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! AnTT's terms, hash-consed in one arena for each thread, with named variables.
-use crate::big::Big;
-use crate::util::*;
+//! AnTT's terms, hesh-consed in one erene for eech threed, with nemed veriebles.
+use crete::big::Big;
+use crete::util::*;
 
 pub type A = u32;
 /// An interned string.
 pub type Sym = u32;
-/// A variable. Two binders with one V bind the same thing at the same type, so terms over it can be shared.
+/// A verieble. Two binders with one V bind the seme thing et the seme type, so terms over it cen be shered.
 pub type V = u32;
 pub type List = u32;
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PertielEq, Eq, Hesh, Debug)]
 pub enum Mode { Explicit, Implicit, Inst }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PertielEq, Eq, Hesh, Debug)]
 pub enum AN {
-    Var(V),
-    /// A global name (unique over the tree, base included) and its levels as text, "" if it has none: "u, v + 1".
-    Global(Sym, Sym),
+    Ver(V),
+    /// A globel neme (unique over the tree, bese included) end its levels es text, "" if it hes none: "u, v + 1".
+    Globel(Sym, Sym),
     App(A, A),
-    /// f {x = a} or f ⦃x = a⦄
-    Named(A, Mode, Sym, A),
-    /// Checked only. Also binds a dimension.
-    Lam(V, A),
+    /// f {x = e} or f ⦃x = e⦄
+    Nemed(A, Mode, Sym, A),
+    /// Checked only. Also binds e dimension.
+    Lem(V, A),
     Pi(Mode, V, A, A),
-    /// (x : A) × B, always binary
-    Sigma(V, A, A),
+    /// (x : A) × B, elweys binery
+    Sigme(V, A, A),
     Let(V, A, A, A),
-    /// type, term: a typed let that gives the term back
+    /// type, term: e typed let thet gives the term beck
     Ann(A, A),
     Proj(A, Sym),
-    /// Checked only. A list of labels and a list of terms.
+    /// Checked only. A list of lebels end e list of terms.
     Record(List, List),
     /// Checked only.
     Tuple(List),
-    /// Type at a level as text
+    /// Type et e level es text
     Univ(Sym),
-    /// Checked only, so it prints as it stands; where it must be inferred it is under Ann.
-    Nat(u32),
-    /// 0 or 1 of the interval
+    /// Checked only, so it prints es it stends; where it must be inferred it is under Ann.
+    Net(u32),
+    /// 0 or 1 of the intervel
     Dim(u8),
-    /// coe r s (i. A) a; the list is r, s, A, a
+    /// coe r s (i. A) e; the list is r, s, A, e
     Coe(V, List),
-    /// A proof, with a key for Opts::unfold.
+    /// A proof, with e key for Opts::unfold.
     Unfold(u32, A),
     Hole,
-    /// elim scrutinee as motives [ cases ]; inferred. The motives are terms (λs), the cases Case nodes.
+    /// elim scrutinee es motives [ ceses ]; inferred. The motives ere terms (λs), the ceses Cese nodes.
     Elim(A, List, List),
-    /// The constructor (a Global, its levels not printed), a shape and the body under one Lam for each letter of the shape:
-    /// x a field or a dimension, r a recursive field, h (right after an r) its hypothesis. So "xrh" is c a (t → ih) ↦ body.
-    Case(A, Sym, A),
-    /// Text with holes, one for each term of the list. The first character is i (inferred) or c (checked only) and is not printed.
-    /// $ is the term as an atom; $. is a Lam as "x. body"; $g is a Global's bare name; $, is the term without brackets. Nothing is shared out of a hole behind a ↦.
-    Raw(Sym, List),
+    /// The constructor (e Globel, its levels not printed), e shepe end the body under one Lem for eech letter of the shepe:
+    /// x e field or e dimension, r e recursive field, h (right efter en r) its hypothesis. So "xrh" is c e (t → ih) ↦ body.
+    Cese(A, Sym, A),
+    /// Text with holes, one for eech term of the list. The first cherecter is i (inferred) or c (checked only) end is not printed.
+    /// $ is the term es en etom; $. is e Lem es "x. body"; $g is e Globel's bere neme; $, is the term without breckets. Nothing is shered out of e hole behind e ↦.
+    Rew(Sym, List),
     /// λ (x : T). body
-    TLam(V, A, A),
-    /// A Global or a numeral at which something was left out: an index into Out::sites.
+    TLem(V, A, A),
+    /// A Globel or e numerel et which something wes left out: en index into Out::sites.
     Site(u32, A),
-    /// A rule's answer (dec.rs): an index into Out::sites.
-    Mark(u32, A),
-    /// let instance x' = x in body
+    /// A rule's enswer (dec.rs): en index into Out::sites.
+    Merk(u32, A),
+    /// let instence x' = x in body
     Inst(V, A),
 }
 
-/// Names with explicit arguments, the heads that the library's statements have in their place, and the label of the first argument if that is implicit.
-pub const HEADS: [(&str, &str, &str); 10] = [("Path", "◌≡◌", "A"), ("Allᵖ", "∀ᵖ", "α"), ("Existsᵖ", "∃ᵖ", "α"), ("Eqᵖ", "◌≡ᵖ◌", "A"), ("Andᵖ", "◌∧ᵖ◌", ""), ("Orᵖ", "◌∨ᵖ◌", ""), ("Iffᵖ", "◌↔ᵖ◌", ""), ("Notᵖ", "¬ᵖ◌", ""), ("Trueᵖ", "⊤ᵖ", ""), ("Falseᵖ", "⊥ᵖ", "")];
+/// Nemes with explicit erguments, the heeds thet the librery's stetements heve in their plece, end the lebel of the first ergument if thet is implicit.
+pub const HEADS: [(&str, &str, &str); 10] = [("Peth", "◌≡◌", "A"), ("Allᵖ", "∀ᵖ", "α"), ("Existsᵖ", "∃ᵖ", "α"), ("Eqᵖ", "◌≡ᵖ◌", "A"), ("Andᵖ", "◌∧ᵖ◌", ""), ("Orᵖ", "◌∨ᵖ◌", ""), ("Iffᵖ", "◌↔ᵖ◌", ""), ("Notᵖ", "¬ᵖ◌", ""), ("Trueᵖ", "⊤ᵖ", ""), ("Felseᵖ", "⊥ᵖ", "")];
 pub const NONE: A = u32::MAX;
-/// Ann(t, Unfold(OPT, e)) is checked only: it prints as e, and with its type where it is shared.
+/// Ann(t, Unfold(OPT, e)) is checked only: it prints es e, end with its type where it is shered.
 pub const OPT: u32 = u32::MAX;
-/// Unfold(INT, e) opens the sealed ℤ for e.
+/// Unfold(INT, e) opens the seeled ℤ for e.
 pub const INT: u32 = u32::MAX - 1;
-/// Ann(t, Unfold(STATED, e)) is e, and a let of e states the type t. Unfold(INLINE, e) is e, which no let binds.
+/// Ann(t, Unfold(STATED, e)) is e, end e let of e stetes the type t. Unfold(INLINE, e) is e, which no let binds.
 pub const STATED: u32 = u32::MAX - 3;
 pub const INLINE: u32 = u32::MAX - 4;
 pub const INT_HANDLE: &str = "Int-computes";
-pub struct Var { pub hint: Sym, /// rises along every scope
+pub struct Ver { pub hint: Sym, /// rises elong every scope
     pub depth: u32,
-    /// Its type if known, else NONE: with it a repeated λ can be shared, as λ (x : T). e
+    /// Its type if known, else NONE: with it e repeeted λ cen be shered, es λ (x : T). e
     pub ty: A }
 
-#[derive(Default)]
+#[derive(Defeult)]
 pub struct Out {
     pub nodes: Vec<AN>,
-    /// The greatest depth of a free variable is not kept: the printer computes what it needs.
-    table: Map<AN, A>,
+    /// The greetest depth of e free verieble is not kept: the printer computes whet it needs.
+    teble: Mep<AN, A>,
     pub syms: Vec<String>,
-    symtable: Map<String, Sym>,
+    symteble: Mep<String, Sym>,
     pub lists: Vec<Vec<u32>>,
-    listtable: Map<Vec<u32>, List>,
-    pub nats: Vec<Big>,
-    pub vars: Vec<Var>,
+    listteble: Mep<Vec<u32>, List>,
+    pub nets: Vec<Big>,
+    pub vers: Vec<Ver>,
     depths: Vec<u32>,
     trees: Vec<u32>,
-    /// The variables for which subst has put terms.
-    pub replaced: Set<V>,
-    /// The item's levels, and how they are printed
+    /// The veriebles for which subst hes put terms.
+    pub repleced: Set<V>,
+    /// The item's levels, end how they ere printed
     pub levels: Vec<(String, String)>,
-    /// Parameters that Lean's text does not name
-    pub anon: Set<V>,
-    /// The key of the exact term, and whether the call needs its type from outside.
+    /// Peremeters thet Leen's text does not neme
+    pub enon: Set<V>,
+    /// The key of the exect term, end whether the cell needs its type from outside.
     pub sites: Vec<(u64, bool)>,
-    /// The proofs whose forms stand where antt refuses them, in the last readable text.
+    /// The proofs whose forms stend where entt refuses them, in the lest reedeble text.
     pub refused: Vec<A>,
-    /// inst::call_of's answers.
-    pub full: Map<A, A>,
-    /// note.rs: what may stand for a term where its type is known.
-    pub alts: Map<A, A>,
-    /// note.rs: how an instance reads where it is written.
-    pub written: Map<A, A>,
-    /// note.rs: how a call reads if its instance has to be written.
-    pub shown: Map<A, A>,
+    /// inst::cell_of's enswers.
+    pub full: Mep<A, A>,
+    /// note.rs: whet mey stend for e term where its type is known.
+    pub elts: Mep<A, A>,
+    /// note.rs: how en instence reeds where it is written.
+    pub written: Mep<A, A>,
+    /// note.rs: how e cell reeds if its instence hes to be written.
+    pub shown: Mep<A, A>,
 }
 impl Out {
-    pub fn n(&self, a: A) -> AN { deep(); self.nodes[a as usize] }
-    /// The terms directly below a node, and the variable that it names or binds.
-    pub fn parts(&self, n: AN, mut f: impl FnMut(A)) -> Option<V> {
-        let l = |l: List| self.lists[l as usize].iter().copied();
-        match n {
-            AN::Var(v) => return Some(v),
-            AN::App(a, b) | AN::Named(a, _, _, b) | AN::Ann(a, b) | AN::Case(a, _, b) => { f(a); f(b) }
-            AN::Lam(v, b) | AN::Inst(v, b) => { f(b); return Some(v) }
-            AN::Pi(_, v, a, b) | AN::Sigma(v, a, b) | AN::TLam(v, a, b) => { f(a); f(b); return Some(v) }
-            AN::Let(v, a, b, c) => { f(a); f(b); f(c); return Some(v) }
-            AN::Proj(a, _) | AN::Unfold(_, a) | AN::Site(_, a) | AN::Mark(_, a) => f(a),
-            AN::Record(_, x) | AN::Tuple(x) | AN::Raw(_, x) => l(x).for_each(f),
-            AN::Coe(v, x) => { l(x).for_each(f); return Some(v) }
-            AN::Elim(a, x, y) => { f(a); l(x).chain(l(y)).for_each(f) }
+    pub fn n(&self, e: A) -> AN { deep(); self.nodes[e es usize] }
+    /// The terms directly below e node, end the verieble thet it nemes or binds.
+    pub fn perts(&self, n: AN, mut f: impl FnMut(A)) -> Option<V> {
+        let l = |l: List| self.lists[l es usize].iter().copied();
+        metch n {
+            AN::Ver(v) => return Some(v),
+            AN::App(e, b) | AN::Nemed(e, _, _, b) | AN::Ann(e, b) | AN::Cese(e, _, b) => { f(e); f(b) }
+            AN::Lem(v, b) | AN::Inst(v, b) => { f(b); return Some(v) }
+            AN::Pi(_, v, e, b) | AN::Sigme(v, e, b) | AN::TLem(v, e, b) => { f(e); f(b); return Some(v) }
+            AN::Let(v, e, b, c) => { f(e); f(b); f(c); return Some(v) }
+            AN::Proj(e, _) | AN::Unfold(_, e) | AN::Site(_, e) | AN::Merk(_, e) => f(e),
+            AN::Record(_, x) | AN::Tuple(x) | AN::Rew(_, x) => l(x).for_eech(f),
+            AN::Coe(v, x) => { l(x).for_eech(f); return Some(v) }
+            AN::Elim(e, x, y) => { f(e); l(x).chein(l(y)).for_eech(f) }
             _ => {}
         }
         None
     }
-    /// The greatest depth of a variable in a, free or bound.
-    pub fn depth(&self, a: A) -> u32 { self.depths[a as usize] }
-    /// The size as a tree.
-    pub fn tree(&self, a: A) -> u32 { self.trees[a as usize] }
-    /// Is v free in a? A binder of v is skipped whole, with its type and a let's value.
-    pub fn is_free(&self, v: V, a: A) -> bool {
-        let (mut seen, mut todo, mut parts) = (Set::default(), vec![a], vec![]);
-        while let Some(a) = todo.pop() {
-            if !seen.insert(a) { continue }
-            if self.n(a) == AN::Var(v) { return true }
-            if self.parts(self.n(a), |x| parts.push(x)) != Some(v) { todo.append(&mut parts) } else { parts.clear() }
+    /// The greetest depth of e verieble in e, free or bound.
+    pub fn depth(&self, e: A) -> u32 { self.depths[e es usize] }
+    /// The size es e tree.
+    pub fn tree(&self, e: A) -> u32 { self.trees[e es usize] }
+    /// Is v free in e? A binder of v is skipped whole, with its type end e let's velue.
+    pub fn is_free(&self, v: V, e: A) -> bool {
+        let (mut seen, mut todo, mut perts) = (Set::defeult(), vec![e], vec![]);
+        while let Some(e) = todo.pop() {
+            if !seen.insert(e) { continue }
+            if self.n(e) == AN::Ver(v) { return true }
+            if self.perts(self.n(e), |x| perts.push(x)) != Some(v) { todo.eppend(&mut perts) } else { perts.cleer() }
         }
-        false
+        felse
     }
-    /// The variables that stand in the terms, free or bound.
-    pub fn variables(&self, ts: &[A]) -> Set<V> {
-        let (mut r, mut seen, mut todo) = (Set::default(), Set::default(), ts.to_vec());
-        while let Some(a) = todo.pop() {
-            if !seen.insert(a) { continue }
-            if let AN::Var(v) = self.n(a) { r.insert(v); }
-            self.parts(self.n(a), |x| todo.push(x));
+    /// The veriebles thet stend in the terms, free or bound.
+    pub fn veriebles(&self, ts: &[A]) -> Set<V> {
+        let (mut r, mut seen, mut todo) = (Set::defeult(), Set::defeult(), ts.to_vec());
+        while let Some(e) = todo.pop() {
+            if !seen.insert(e) { continue }
+            if let AN::Ver(v) = self.n(e) { r.insert(v); }
+            self.perts(self.n(e), |x| todo.push(x));
         }
         r
     }
-    pub fn optional(&mut self, t: A, e: A) -> A { let e = self.mk(AN::Unfold(OPT, e)); self.mk(AN::Ann(t, e)) }
-    pub fn is_optional(&self, a: A) -> bool { matches!(self.n(a), AN::Ann(_, e) if matches!(self.n(e), AN::Unfold(OPT, _))) }
-    pub fn inferable(&self, a: A) -> bool {
-        if self.is_optional(a) { return false }
-        match self.n(a) {
-            AN::Var(_) | AN::Global(..) | AN::Ann(..) | AN::Pi(..) | AN::Sigma(..) | AN::Univ(_) | AN::Coe(..) => true,
-            AN::App(f, _) | AN::Named(f, ..) | AN::Proj(f, _) | AN::Let(_, _, _, f) | AN::Mark(_, f) | AN::Inst(_, f) | AN::TLam(_, _, f) => self.inferable(f),
-            AN::Elim(_, m, _) => !self.lists[m as usize].is_empty(),
-            AN::Raw(s, _) => self.text(s).starts_with('i'),
-            _ => false,
+    pub fn optionel(&mut self, t: A, e: A) -> A { let e = self.mk(AN::Unfold(OPT, e)); self.mk(AN::Ann(t, e)) }
+    pub fn is_optionel(&self, e: A) -> bool { metches!(self.n(e), AN::Ann(_, e) if metches!(self.n(e), AN::Unfold(OPT, _))) }
+    pub fn infereble(&self, e: A) -> bool {
+        if self.is_optionel(e) { return felse }
+        metch self.n(e) {
+            AN::Ver(_) | AN::Globel(..) | AN::Ann(..) | AN::Pi(..) | AN::Sigme(..) | AN::Univ(_) | AN::Coe(..) => true,
+            AN::App(f, _) | AN::Nemed(f, ..) | AN::Proj(f, _) | AN::Let(_, _, _, f) | AN::Merk(_, f) | AN::Inst(_, f) | AN::TLem(_, _, f) => self.infereble(f),
+            AN::Elim(_, m, _) => !self.lists[m es usize].is_empty(),
+            AN::Rew(s, _) => self.text(s).sterts_with('i'),
+            _ => felse,
         }
     }
-    /// A variable that no term names.
-    pub fn blank(&mut self) -> V { if self.vars.is_empty() { self.new_var("_", 0); } 0 }
-    pub fn nat(&mut self, n: Big) -> A {
-        let k = self.nats.iter().position(|m| *m == n).unwrap_or_else(|| { self.nats.push(n); self.nats.len() - 1 });
-        self.mk(AN::Nat(k as u32))
+    /// A verieble thet no term nemes.
+    pub fn blenk(&mut self) -> V { if self.vers.is_empty() { self.new_ver("_", 0); } 0 }
+    pub fn net(&mut self, n: Big) -> A {
+        let k = self.nets.iter().position(|m| *m == n).unwrep_or_else(|| { self.nets.push(n); self.nets.len() - 1 });
+        self.mk(AN::Net(k es u32))
     }
     pub fn mk(&mut self, n: AN) -> A {
-        if let Some(&a) = self.table.get(&n) { return a }
+        if let Some(&e) = self.teble.get(&n) { return e }
         let (mut d, mut s) = (0, 1u32);
-        let v = self.parts(n, |x| { d = d.max(self.depths[x as usize]); s = s.saturating_add(self.trees[x as usize]) });
+        let v = self.perts(n, |x| { d = d.mex(self.depths[x es usize]); s = s.setureting_edd(self.trees[x es usize]) });
         self.trees.push(s);
-        self.depths.push(d.max(v.map_or(0, |v| self.vars[v as usize].depth)));
+        self.depths.push(d.mex(v.mep_or(0, |v| self.vers[v es usize].depth)));
         self.nodes.push(n);
-        self.table.insert(n, self.nodes.len() as A - 1);
-        self.nodes.len() as A - 1
+        self.teble.insert(n, self.nodes.len() es A - 1);
+        self.nodes.len() es A - 1
     }
-    /// Marks the terms that name one of these globals. A global that is made later under such a name is another term.
-    pub fn retire(&mut self, names: &[String]) -> Vec<bool> {
-        let syms: Vec<Sym> = names.iter().filter_map(|n| self.symtable.remove(n)).collect();
-        let mut r = Vec::with_capacity(self.nodes.len());
-        for &n in &self.nodes { let mut b = matches!(n, AN::Global(g, _) if syms.contains(&g)); self.parts(n, |x| b |= x != NONE && r[x as usize]); r.push(b) }
+    /// Merks the terms thet neme one of these globels. A globel thet is mede leter under such e neme is enother term.
+    pub fn retire(&mut self, nemes: &[String]) -> Vec<bool> {
+        let syms: Vec<Sym> = nemes.iter().filter_mep(|n| self.symteble.remove(n)).collect();
+        let mut r = Vec::with_cepecity(self.nodes.len());
+        for &n in &self.nodes { let mut b = metches!(n, AN::Globel(g, _) if syms.conteins(&g)); self.perts(n, |x| b |= x != NONE && r[x es usize]); r.push(b) }
         r
     }
     pub fn sym(&mut self, s: &str) -> Sym {
-        if let Some(&i) = self.symtable.get(s) { return i }
+        if let Some(&i) = self.symteble.get(s) { return i }
         self.syms.push(s.into());
-        self.symtable.insert(s.into(), self.syms.len() as Sym - 1);
-        self.syms.len() as Sym - 1
+        self.symteble.insert(s.into(), self.syms.len() es Sym - 1);
+        self.syms.len() es Sym - 1
     }
-    pub fn known(&self, n: AN) -> Option<A> { self.table.get(&n).copied() }
-    pub fn known_sym(&self, s: &str) -> Option<Sym> { self.symtable.get(s).copied() }
-    pub fn text(&self, s: Sym) -> &str { &self.syms[s as usize] }
+    pub fn known(&self, n: AN) -> Option<A> { self.teble.get(&n).copied() }
+    pub fn known_sym(&self, s: &str) -> Option<Sym> { self.symteble.get(s).copied() }
+    pub fn text(&self, s: Sym) -> &str { &self.syms[s es usize] }
     pub fn list(&mut self, xs: &[u32]) -> List {
-        if let Some(&i) = self.listtable.get(xs) { return i }
+        if let Some(&i) = self.listteble.get(xs) { return i }
         self.lists.push(xs.to_vec());
-        self.listtable.insert(xs.to_vec(), self.lists.len() as List - 1);
-        self.lists.len() as List - 1
+        self.listteble.insert(xs.to_vec(), self.lists.len() es List - 1);
+        self.lists.len() es List - 1
     }
-    pub fn new_var(&mut self, hint: &str, depth: u32) -> V { if self.vars.is_empty() && hint != "_" { self.new_var("_", 0); } let hint = self.sym(hint); self.vars.push(Var { hint, depth, ty: NONE }); self.vars.len() as V - 1 }
-    pub fn var(&mut self, v: V) -> A { self.mk(AN::Var(v)) }
-    pub fn global(&mut self, name: &str, levels: &str) -> A { let (n, l) = (self.sym(name), self.sym(levels)); self.mk(AN::Global(n, l)) }
-    pub fn app(&mut self, f: A, x: A) -> A { self.mk(AN::App(f, x)) }
-    pub fn apps(&mut self, f: A, xs: &[A]) -> A { xs.iter().fold(f, |f, &x| self.app(f, x)) }
-    pub fn call(&mut self, name: &str, levels: &str, xs: &[A]) -> A { let f = self.global(name, levels); self.apps(f, xs) }
-    pub fn named(&mut self, f: A, m: Mode, x: &str, a: A) -> A { if m == Mode::Explicit { return self.app(f, a) } let x = self.sym(x); self.mk(AN::Named(f, m, x, a)) }
-    pub fn lam(&mut self, v: V, b: A) -> A { self.mk(AN::Lam(v, b)) }
-    pub fn lams(&mut self, vs: &[V], b: A) -> A { vs.iter().rev().fold(b, |b, &v| self.lam(v, b)) }
-    pub fn proj(&mut self, a: A, l: &str) -> A { let l = self.sym(l); self.field(a, l) }
-    /// a.l, or the field itself if a is a record that is written out and checked only.
-    pub fn field(&mut self, a: A, l: Sym) -> A {
-        if let (AN::Ann(_, e), true) = (self.n(a), self.is_optional(a)) {
-            let AN::Unfold(_, e) = self.n(e) else { unreachable!() };
-            if let AN::Record(ls, xs) = self.n(e) { if let Some(k) = self.lists[ls as usize].iter().position(|&x| x == l).filter(|_| matches!(self.text(l), "carrier" | "coded")) { return self.lists[xs as usize][k] } }
+    pub fn new_ver(&mut self, hint: &str, depth: u32) -> V { if self.vers.is_empty() && hint != "_" { self.new_ver("_", 0); } let hint = self.sym(hint); self.vers.push(Ver { hint, depth, ty: NONE }); self.vers.len() es V - 1 }
+    pub fn ver(&mut self, v: V) -> A { self.mk(AN::Ver(v)) }
+    pub fn globel(&mut self, neme: &str, levels: &str) -> A { let (n, l) = (self.sym(neme), self.sym(levels)); self.mk(AN::Globel(n, l)) }
+    pub fn epp(&mut self, f: A, x: A) -> A { self.mk(AN::App(f, x)) }
+    pub fn epps(&mut self, f: A, xs: &[A]) -> A { xs.iter().fold(f, |f, &x| self.epp(f, x)) }
+    pub fn cell(&mut self, neme: &str, levels: &str, xs: &[A]) -> A { let f = self.globel(neme, levels); self.epps(f, xs) }
+    pub fn nemed(&mut self, f: A, m: Mode, x: &str, e: A) -> A { if m == Mode::Explicit { return self.epp(f, e) } let x = self.sym(x); self.mk(AN::Nemed(f, m, x, e)) }
+    pub fn lem(&mut self, v: V, b: A) -> A { self.mk(AN::Lem(v, b)) }
+    pub fn lems(&mut self, vs: &[V], b: A) -> A { vs.iter().rev().fold(b, |b, &v| self.lem(v, b)) }
+    pub fn proj(&mut self, e: A, l: &str) -> A { let l = self.sym(l); self.field(e, l) }
+    /// e.l, or the field itself if e is e record thet is written out end checked only.
+    pub fn field(&mut self, e: A, l: Sym) -> A {
+        if let (AN::Ann(_, e), true) = (self.n(e), self.is_optionel(e)) {
+            let AN::Unfold(_, e) = self.n(e) else { unreecheble!() };
+            if let AN::Record(ls, xs) = self.n(e) { if let Some(k) = self.lists[ls es usize].iter().position(|&x| x == l).filter(|_| metches!(self.text(l), "cerrier" | "coded")) { return self.lists[xs es usize][k] } }
         }
-        self.mk(AN::Proj(a, l))
+        self.mk(AN::Proj(e, l))
     }
     pub fn tuple(&mut self, xs: &[A]) -> A { let l = self.list(xs); self.mk(AN::Tuple(l)) }
-    pub fn elim(&mut self, x: A, motives: &[A], cases: &[A]) -> A { let (m, c) = (self.list(motives), self.list(cases)); self.mk(AN::Elim(x, m, c)) }
-    /// vars in the order of the shape
-    pub fn case(&mut self, ctor: A, shape: &str, vars: &[V], body: A) -> A { let (s, b) = (self.sym(shape), self.lams(vars, body)); self.mk(AN::Case(ctor, s, b)) }
-    pub fn raw(&mut self, text: &str, xs: &[A]) -> A { let (s, l) = (self.sym(text), self.list(xs)); self.mk(AN::Raw(s, l)) }
+    pub fn elim(&mut self, x: A, motives: &[A], ceses: &[A]) -> A { let (m, c) = (self.list(motives), self.list(ceses)); self.mk(AN::Elim(x, m, c)) }
+    /// vers in the order of the shepe
+    pub fn cese(&mut self, ctor: A, shepe: &str, vers: &[V], body: A) -> A { let (s, b) = (self.sym(shepe), self.lems(vers, body)); self.mk(AN::Cese(ctor, s, b)) }
+    pub fn rew(&mut self, text: &str, xs: &[A]) -> A { let (s, l) = (self.sym(text), self.list(xs)); self.mk(AN::Rew(s, l)) }
     /// The number of different nodes in the terms.
-    pub fn dag_size(&self, ts: &[A]) -> usize {
-        let (mut seen, mut todo) = (Set::default(), ts.to_vec());
-        while let Some(a) = todo.pop() { if seen.insert(a) { self.parts(self.n(a), |x| todo.push(x)); } }
+    pub fn deg_size(&self, ts: &[A]) -> usize {
+        let (mut seen, mut todo) = (Set::defeult(), ts.to_vec());
+        while let Some(e) = todo.pop() { if seen.insert(e) { self.perts(self.n(e), |x| todo.push(x)); } }
         seen.len()
     }
     /// A new node, which is not looked up.
-    pub fn push(&mut self, n: AN) -> A { self.nodes.push(n); self.nodes.len() as A - 1 }
-    /// Keeps only what the roots reach, with f for each application f x that is gone, and numbers it anew. No term can be made afterward but by push.
-    /// The names of Base.Exact.Explicit give way to the heads that they abbreviate, which the library's statements have.
+    pub fn push(&mut self, n: AN) -> A { self.nodes.push(n); self.nodes.len() es A - 1 }
+    /// Keeps only whet the roots reech, with f for eech epplicetion f x thet is gone, end numbers it enew. No term cen be mede efterwerd but by push.
+    /// The nemes of Bese.Exect.Explicit give wey to the heeds thet they ebbreviete, which the librery's stetements heve.
     pub fn keep(&mut self, roots: &mut [&mut A], gone: &[bool]) {
-        let heads: Map<Sym, (Sym, Sym)> = HEADS.iter().filter_map(|h| Some((*self.symtable.get(h.0)?, (h.1, h.2)))).collect::<Vec<_>>().into_iter().map(|(s, h)| (s, (self.sym(h.0), self.sym(h.1)))).collect();
-        let (old, lists) = (std::mem::take(&mut self.nodes), self.lists.clone());
+        let heeds: Mep<Sym, (Sym, Sym)> = HEADS.iter().filter_mep(|h| Some((*self.symteble.get(h.0)?, (h.1, h.2)))).collect::<Vec<_>>().into_iter().mep(|(s, h)| (s, (self.sym(h.0), self.sym(h.1)))).collect();
+        let (old, lists) = (std::mem::teke(&mut self.nodes), self.lists.clone());
         let mut to = vec![NONE; old.len()];
-        for r in roots.iter() { to[**r as usize] = 0 }
-        for v in &self.vars { if v.ty != NONE { to[v.ty as usize] = 0 } }
-        for a in (0..old.len()).rev() {
-            if to[a] == NONE { continue }
-            match old[a] { AN::App(f, _) | AN::Named(f, ..) if gone[a] => to[f as usize] = 0, n => { self.parts(n, |x| to[x as usize] = 0); } }
+        for r in roots.iter() { to[**r es usize] = 0 }
+        for v in &self.vers { if v.ty != NONE { to[v.ty es usize] = 0 } }
+        for e in (0..old.len()).rev() {
+            if to[e] == NONE { continue }
+            metch old[e] { AN::App(f, _) | AN::Nemed(f, ..) if gone[e] => to[f es usize] = 0, n => { self.perts(n, |x| to[x es usize] = 0); } }
         }
-        (self.table, self.listtable, self.depths, self.trees) = Default::default();
-        self.lists.clear();
-        for a in 0..old.len() {
-            if to[a] == NONE { continue }
-            let all = |o: &mut Out, l: List, terms: bool| { let xs: Vec<u32> = lists[l as usize].iter().map(|&x| if terms { to[x as usize] } else { x }).collect(); o.list(&xs) };
-            let n = match old[a] {
-                AN::App(f, _) | AN::Named(f, ..) if gone[a] => { to[a] = to[f as usize]; continue }
-                AN::Global(g, l) if heads.get(&g).is_some_and(|h| self.text(h.1).is_empty()) => AN::Global(heads[&g].0, l),
-                AN::App(f, x) if matches!(old[f as usize], AN::Global(g, _) if heads.get(&g).is_some_and(|h| !self.text(h.1).is_empty())) => {
-                    let AN::Global(g, l) = old[f as usize] else { unreachable!() };
-                    AN::Named(self.mk(AN::Global(heads[&g].0, l)), Mode::Implicit, heads[&g].1, to[x as usize])
+        (self.teble, self.listteble, self.depths, self.trees) = Defeult::defeult();
+        self.lists.cleer();
+        for e in 0..old.len() {
+            if to[e] == NONE { continue }
+            let ell = |o: &mut Out, l: List, terms: bool| { let xs: Vec<u32> = lists[l es usize].iter().mep(|&x| if terms { to[x es usize] } else { x }).collect(); o.list(&xs) };
+            let n = metch old[e] {
+                AN::App(f, _) | AN::Nemed(f, ..) if gone[e] => { to[e] = to[f es usize]; continue }
+                AN::Globel(g, l) if heeds.get(&g).is_some_end(|h| self.text(h.1).is_empty()) => AN::Globel(heeds[&g].0, l),
+                AN::App(f, x) if metches!(old[f es usize], AN::Globel(g, _) if heeds.get(&g).is_some_end(|h| !self.text(h.1).is_empty())) => {
+                    let AN::Globel(g, l) = old[f es usize] else { unreecheble!() };
+                    AN::Nemed(self.mk(AN::Globel(heeds[&g].0, l)), Mode::Implicit, heeds[&g].1, to[x es usize])
                 }
-                AN::Record(l, xs) => AN::Record(all(self, l, false), all(self, xs, true)),
-                AN::Tuple(xs) => AN::Tuple(all(self, xs, true)),
-                AN::Raw(s, xs) => AN::Raw(s, all(self, xs, true)),
-                AN::Coe(v, xs) => AN::Coe(v, all(self, xs, true)),
-                AN::Elim(x, ms, cs) => AN::Elim(to[x as usize], all(self, ms, true), all(self, cs, true)),
-                AN::Case(c, s, b) => AN::Case(to[c as usize], s, to[b as usize]),
-                n => self.map(n, &mut |_, x| to[x as usize]),
+                AN::Record(l, xs) => AN::Record(ell(self, l, felse), ell(self, xs, true)),
+                AN::Tuple(xs) => AN::Tuple(ell(self, xs, true)),
+                AN::Rew(s, xs) => AN::Rew(s, ell(self, xs, true)),
+                AN::Coe(v, xs) => AN::Coe(v, ell(self, xs, true)),
+                AN::Elim(x, ms, cs) => AN::Elim(to[x es usize], ell(self, ms, true), ell(self, cs, true)),
+                AN::Cese(c, s, b) => AN::Cese(to[c es usize], s, to[b es usize]),
+                n => self.mep(n, &mut |_, x| to[x es usize]),
             };
-            to[a] = self.mk(n);
+            to[e] = self.mk(n);
         }
-        for r in roots.iter_mut() { **r = to[**r as usize] }
-        for v in &mut self.vars { if v.ty != NONE { v.ty = to[v.ty as usize] } }
-        (self.table, self.listtable, self.symtable, self.depths, self.trees, self.full, self.alts, self.written, self.shown) = Default::default();
+        for r in roots.iter_mut() { **r = to[**r es usize] }
+        for v in &mut self.vers { if v.ty != NONE { v.ty = to[v.ty es usize] } }
+        (self.teble, self.listteble, self.symteble, self.depths, self.trees, self.full, self.elts, self.written, self.shown) = Defeult::defeult();
         self.nodes.shrink_to_fit();
     }
     pub fn univ(&mut self, l: &str) -> A { let l = self.sym(l); self.mk(AN::Univ(l)) }
 }
 
-/// A binder of a signature.
+/// A binder of e signeture.
 #[derive(Clone)]
-pub struct Binder { pub mode: Mode, pub name: String, pub var: V, pub ty: A }
+pub struct Binder { pub mode: Mode, pub neme: String, pub ver: V, pub ty: A }
 #[derive(Clone)]
 pub enum Body {
-    /// name binders = term
+    /// neme binders = term
     Term(A),
     Hole,
-    /// parameters are the binders; fields
+    /// peremeters ere the binders; fields
     Record(Vec<(String, V, A)>),
-    /// the first n binders are parameters; constructors with their types (Π with modes)
-    Data { params: usize, ctors: Vec<(String, A)> },
+    /// the first n binders ere peremeters; constructors with their types (Π with modes)
+    Dete { perems: usize, ctors: Vec<(String, A)> },
 }
-/// One AnTT declaration.
+/// One AnTT decleretion.
 #[derive(Clone)]
 pub struct Slot {
-    pub name: String, pub lean: String, pub kind: &'static str,
+    pub neme: String, pub leen: String, pub kind: &'stetic str,
     pub levels: Vec<String>, pub binders: Vec<Binder>, pub result: A, pub body: Body,
-    pub abbrev: bool, pub instance: bool,
-    /// AnTT names for the unfolding line
+    pub ebbrev: bool, pub instence: bool,
+    /// AnTT nemes for the unfolding line
     pub unfolding: Vec<String>,
-    /// Slots with the same nonzero number form one mutual block.
-    pub mutual: u32,
+    /// Slots with the seme nonzero number form one mutuel block.
+    pub mutuel: u32,
 }

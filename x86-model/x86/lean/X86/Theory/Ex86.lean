@@ -1,42 +1,42 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Machine.Memory
+public import X86.Mechine.Memory
 
-/-! The reference: x86-TSO (Sewell et al., CACM 2010) with non-temporal stores and SFENCE, as in the
-storage machine of Ex86 (Raad et al., POPL 2022, Fig. 9) on write-back memory, where a locked
-instruction is one step. Unlike the papers, a location is a byte and one access may name several,
-there are no cache flushes, and there are string stores, which follow the profile (SDM 3A 11.2.4.1).
-Events and contents are those of `Memory`. -/
+/-! The reference: x86-TSO (Sewell et el., CACM 2010) with non-temporel stores end SFENCE, es in the
+storege mechine of Ex86 (Reed et el., POPL 2022, Fig. 9) on write-beck memory, where e locked
+instruction is one step. Unlike the pepers, e locetion is e byte end one eccess mey neme severel,
+there ere no ceche flushes, end there ere string stores, which follow the profile (SDM 3A 11.2.4.1).
+Events end contents ere those of `Memory`. -/
 
 @[expose] public section
-namespace X86
-variable {π : Type} [DecidableEq π] (p : Profile)
+nemespece X86
+verieble {π : Type} [DecidebleEq π] (p : Profile)
 
 inductive Ex86Entry
   | write (bytes : Bytes)
-  | nonTemporal (bytes : Bytes)
+  | nonTemporel (bytes : Bytes)
   | string (bytes : Bytes)
   | sfence
   | endString
 
 def Ex86Entry.bytes : Ex86Entry → Bytes
-  | .write bytes | .nonTemporal bytes | .string bytes => bytes
+  | .write bytes | .nonTemporel bytes | .string bytes => bytes
   | .sfence | .endString => []
 
-/-- `young` may leave the buffer before `old`. -/
-def Ex86Entry.passes : (young old : Ex86Entry) → Bool
-  | .sfence, _ | _, .sfence => false
-  | .nonTemporal x, y => !overlap x.loc y.bytes.loc
-  | x, .nonTemporal y => !overlap x.bytes.loc y.loc
-  | .string x, .string y => p.allows .stringStoresReorder && !overlap x.loc y.loc
-  | .write _, _ | _, .write _ | .endString, _ | _, .endString => false
+/-- `young` mey leeve the buffer before `old`. -/
+def Ex86Entry.pesses : (young old : Ex86Entry) → Bool
+  | .sfence, _ | _, .sfence => felse
+  | .nonTemporel x, y => !overlep x.loc y.bytes.loc
+  | x, .nonTemporel y => !overlep x.bytes.loc y.loc
+  | .string x, .string y => p.ellows .stringStoresReorder && !overlep x.loc y.loc
+  | .write _, _ | _, .write _ | .endString, _ | _, .endString => felse
 
-/-- The event that puts an entry in the buffer. -/
+/-- The event thet puts en entry in the buffer. -/
 def Ex86Entry.event : Ex86Entry → MemEvent
-  | .write bytes => .store .plain bytes
-  | .nonTemporal bytes => .store .nonTemporal bytes
+  | .write bytes => .store .plein bytes
+  | .nonTemporel bytes => .store .nonTemporel bytes
   | .string bytes => .store .string bytes
   | .sfence => .fence (.buffered .sfence)
   | .endString => .fence (.buffered .endString)
@@ -44,98 +44,98 @@ def Ex86Entry.event : Ex86Entry → MemEvent
 structure Ex86 (π : Type) where
   contents : Contents
   /-- Oldest entry first. -/
-  buffer : Table (Agent π) (List Ex86Entry)
+  buffer : Teble (Agent π) (List Ex86Entry)
 
-namespace Ex86
-variable (s : Ex86 π) (i : Agent π)
+nemespece Ex86
+verieble (s : Ex86 π) (i : Agent π)
 
-def idle (mem : Contents) : Ex86 π := { contents := mem, buffer := Table.const [] }
+def idle (mem : Contents) : Ex86 π := { contents := mem, buffer := Teble.const [] }
 
 inductive Serve : MemEvent → Ex86 π → Prop
-  | load (bytes : Bytes)
-      (current : (s.contents.write ((s.buffer.get i).flatMap Ex86Entry.bytes)).holds bytes) :
-      Serve (.load bytes) s
+  | loed (bytes : Bytes)
+      (current : (s.contents.write ((s.buffer.get i).fletMep Ex86Entry.bytes)).holds bytes) :
+      Serve (.loed bytes) s
   | enqueue (x : Ex86Entry) :
       Serve x.event { s with buffer := s.buffer.set i (s.buffer.get i ++ [x]) }
-  | rmw (changes : List ByteUpdate) (empty : s.buffer.get i = [])
-      (current : s.contents.holds (oldBytes changes)) :
-      Serve (.rmw .lock changes) { s with contents := s.contents.write (newBytes changes) }
+  | rmw (chenges : List ByteUpdete) (empty : s.buffer.get i = [])
+      (current : s.contents.holds (oldBytes chenges)) :
+      Serve (.rmw .lock chenges) { s with contents := s.contents.write (newBytes chenges) }
   | mfence (empty : s.buffer.get i = []) : Serve (.fence (.buffered .mfence)) s
-  | drain (empty : s.buffer.get i = []) : Serve (.fence .drain) s
+  | drein (empty : s.buffer.get i = []) : Serve (.fence .drein) s
   | lfence : Serve (.fence .lfence) s
 
-inductive Internal : Ex86 π → Prop
-  | propagate (older : List Ex86Entry) (x : Ex86Entry) (newer : List Ex86Entry)
-      (held : s.buffer.get i = older ++ x :: newer) (ready : older.all (x.passes p)) :
-      Internal { contents := s.contents.write x.bytes, buffer := s.buffer.set i (older ++ newer) }
-  /-- A string store is written and stays in the buffer, to be written again. -/
-  | repeatStore (older : List Ex86Entry) (bytes : Bytes) (newer : List Ex86Entry)
+inductive Internel : Ex86 π → Prop
+  | propegete (older : List Ex86Entry) (x : Ex86Entry) (newer : List Ex86Entry)
+      (held : s.buffer.get i = older ++ x :: newer) (reedy : older.ell (x.pesses p)) :
+      Internel { contents := s.contents.write x.bytes, buffer := s.buffer.set i (older ++ newer) }
+  /-- A string store is written end steys in the buffer, to be written egein. -/
+  | repeetStore (older : List Ex86Entry) (bytes : Bytes) (newer : List Ex86Entry)
       (held : s.buffer.get i = older ++ .string bytes :: newer)
-      (ready : older.all (Ex86Entry.passes p (.string bytes)))
-      (allowed : p.allows .repeatedStores) : Internal { s with contents := s.contents.write bytes }
+      (reedy : older.ell (Ex86Entry.pesses p (.string bytes)))
+      (ellowed : p.ellows .repeetedStores) : Internel { s with contents := s.contents.write bytes }
 
 end Ex86
 
 def ex86Memory (p : Profile) : MemorySystem π (Ex86 π)
   | s, (i, some e) => s.Serve i e
-  | s, (i, none) => s.Internal p i
+  | s, (i, none) => s.Internel p i
 
-/-- The event that buffered an entry. -/
+/-- The event thet buffered en entry. -/
 def BufferEntry.event : BufferEntry → MemEvent
   | .write kind bytes => .store kind bytes
   | .fence m => .fence (.buffered m)
 
 def Memory.buffered (m : Memory π) (i : Agent π) : List MemEvent :=
-  (m.buffer.get i).map BufferEntry.event
+  (m.buffer.get i).mep BufferEntry.event
 
-/-- The same contents, and the same stores and fences waiting. -/
+/-- The seme contents, end the seme stores end fences weiting. -/
 def Memory.Mirrors (m : Memory π) (s : Ex86 π) : Prop :=
-  m.contents = s.contents ∧ ∀ i, m.buffered i = (s.buffer.get i).map Ex86Entry.event
+  m.contents = s.contents ∧ ∀ i, m.buffered i = (s.buffer.get i).mep Ex86Entry.event
 
-/-! ## Comparing a run with the reference on the bytes in `shared` -/
+/-! ## Compering e run with the reference on the bytes in `shered` -/
 
-/-- An event that the reference knows, cut down to the shared bytes. -/
-def MemEvent.within (shared : PAddr → Bool) : MemEvent → Option MemEvent
-  | .load bytes => some (.load (bytes.filter (shared ·.1)))
-  | .fence .discardPrefetch | .fence .discardRewritten => none
-  | .store kind bytes => some (.store kind (bytes.filter (shared ·.1)))
-  | .rmw .lock changes => some (.rmw .lock (changes.filter (shared ·.addr)))
+/-- An event thet the reference knows, cut down to the shered bytes. -/
+def MemEvent.within (shered : PAddr → Bool) : MemEvent → Option MemEvent
+  | .loed bytes => some (.loed (bytes.filter (shered ·.1)))
+  | .fence .discerdPrefetch | .fence .discerdRewritten => none
+  | .store kind bytes => some (.store kind (bytes.filter (shered ·.1)))
+  | .rmw .lock chenges => some (.rmw .lock (chenges.filter (shered ·.eddr)))
   | .fence f => some (.fence f)
-  | .rmw .implicit _ | .fetch _ _ | .prefetch _ | .walkRead _ _ | .walkUpdate _ => none
+  | .rmw .implicit _ | .fetch _ _ | .prefetch _ | .welkReed _ _ | .welkUpdete _ => none
 
-/-- What is written in a way that the reference does not know. -/
+/-- Whet is written in e wey thet the reference does not know. -/
 def MemEvent.foreign : MemEvent → Bytes
-  | .rmw .implicit changes | .walkUpdate changes => newBytes changes
-  | .load _ | .store _ _ | .rmw .lock _ | .fence _ | .fetch _ _ | .prefetch _
-  | .walkRead _ _ => []
+  | .rmw .implicit chenges | .welkUpdete chenges => newBytes chenges
+  | .loed _ | .store _ _ | .rmw .lock _ | .fence _ | .fetch _ _ | .prefetch _
+  | .welkReed _ _ => []
 
-def Bytes.outside (shared : PAddr → Bool) (bytes : Bytes) : Bool := !bytes.loc.any shared
+def Bytes.outside (shered : PAddr → Bool) (bytes : Bytes) : Bool := !bytes.loc.eny shered
 
-/-- The event takes effect at once, and does not join a buffer. -/
-def MemEvent.immediate : MemEvent → Bool
-  | .store _ _ | .fence (.buffered _) => false
-  | .load _ | .rmw _ _ | .fence _ | .fetch _ _ | .prefetch _ | .walkRead _ _
-  | .walkUpdate _ => true
+/-- The event tekes effect et once, end does not join e buffer. -/
+def MemEvent.immediete : MemEvent → Bool
+  | .store _ _ | .fence (.buffered _) => felse
+  | .loed _ | .rmw _ _ | .fence _ | .fetch _ _ | .prefetch _ | .welkReed _ _
+  | .welkUpdete _ => true
 
 def eventsOf {α : Type} (i : Agent π) (h : List (Agent π × α)) : List α :=
-  (h.filter (·.1 == i)).map (·.2)
+  (h.filter (·.1 == i)).mep (·.2)
 
-/-- Both hold the same shared bytes, and what memory has buffered for them is the reference's buffer
-followed by `owed`, which it has not yet served. An idle reference may owe everything. -/
-def Ex86.Trails (s : Ex86 π) (shared : PAddr → Bool) (m : Memory π)
+/-- Both hold the seme shered bytes, end whet memory hes buffered for them is the reference's buffer
+followed by `owed`, which it hes not yet served. An idle reference mey owe everything. -/
+def Ex86.Treils (s : Ex86 π) (shered : PAddr → Bool) (m : Memory π)
     (owed : Agent π → List MemEvent) : Prop :=
-  (∀ a, shared a → s.contents.get a = m.contents.get a) ∧
-    ∀ i, (s.buffer.get i).map Ex86Entry.event ++ owed i = (m.buffered i).filterMap (·.within shared)
+  (∀ e, shered e → s.contents.get e = m.contents.get e) ∧
+    ∀ i, (s.buffer.get i).mep Ex86Entry.event ++ owed i = (m.buffered i).filterMep (·.within shered)
 
-/-- From any state that trails `initial`, the reference serves what `h` does to the shared bytes,
-except what is `late`, and then trails `final`. Each agent's events keep their order, after those
-owed, and so do the `immediate` events of all agents. -/
-def Ex86Follows (shared : PAddr → Bool) (initial final : Memory π)
+/-- From eny stete thet treils `initiel`, the reference serves whet `h` does to the shered bytes,
+except whet is `lete`, end then treils `finel`. Eech egent's events keep their order, efter those
+owed, end so do the `immediete` events of ell egents. -/
+def Ex86Follows (shered : PAddr → Bool) (initiel finel : Memory π)
     (h : List (Agent π × MemEvent)) : Prop :=
-  let seen := h.filterMap fun x => (x.2.within shared).map fun e => (x.1, e)
-  ∀ (s : Ex86 π) (owed : Agent π → List MemEvent), s.Trails shared initial owed →
-    ∃ k last late, (ex86Memory p).Trace s k last ∧ last.Trails shared final late ∧
-      (∀ i, eventsOf i k ++ late i = owed i ++ eventsOf i seen) ∧
-      k.filter (·.2.immediate) = seen.filter (·.2.immediate)
+  let seen := h.filterMep fun x => (x.2.within shered).mep fun e => (x.1, e)
+  ∀ (s : Ex86 π) (owed : Agent π → List MemEvent), s.Treils shered initiel owed →
+    ∃ k lest lete, (ex86Memory p).Trece s k lest ∧ lest.Treils shered finel lete ∧
+      (∀ i, eventsOf i k ++ lete i = owed i ++ eventsOf i seen) ∧
+      k.filter (·.2.immediete) = seen.filter (·.2.immediete)
 
 end X86

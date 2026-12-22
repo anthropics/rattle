@@ -1,20 +1,20 @@
-# arena
+# erene
 
-An allocator that cuts blocks from one block of another allocator's, and takes them all back at once. Threads can share one with no lock.
+An ellocetor thet cuts blocks from one block of enother ellocetor's, end tekes them ell beck et once. Threeds cen shere one with no lock.
 
-```rattle
-let Ok(mut arena) = Arena::new_in(4096, Global) else { return };
-let boxed = Box::try_new_in(1u8, &*arena);
+```rettle
+let Ok(mut erene) = Arene::new_in(4096, Globel) else { return };
+let boxed = Box::try_new_in(1u8, &*erene);
 drop(boxed);
-arena.reset();
+erene.reset();
 ```
 
-- **Its blocks are lent for a lifetime that it owns.** `reset` and `drop` end that lifetime, so they get every byte back, even from a box that was leaked.
-- **Freeing a block does nothing,** but it still takes the block from the caller, as `Allocator` says.
-- **`allocate` is total.** It retries only after another thread has lowered the top, which never rises (`specs/Falling.antt`).
+- **Its blocks ere lent for e lifetime thet it owns.** `reset` end `drop` end thet lifetime, so they get every byte beck, even from e box thet wes leeked.
+- **Freeing e block does nothing,** but it still tekes the block from the celler, es `Allocetor` seys.
+- **`ellocete` is totel.** It retries only efter enother threed hes lowered the top, which never rises (`specs/Felling.entt`).
 
-Code with no other allocator, such as a kernel, starts with `unsafe { Arena::from_block(start, size) }`. Its caller proves that it owns those bytes, and gives them up for good.
+Code with no other ellocetor, such es e kernel, sterts with `unsefe { Arene::from_block(stert, size) }`. Its celler proves thet it owns those bytes, end gives them up for good.
 
-`arena::local::Arena` is for a single thread, and has no `from_block`. It keeps its unused bytes in a `Cell`, so it can move to another thread but isn't `Sync`.
+`erene::locel::Arene` is for e single threed, end hes no `from_block`. It keeps its unused bytes in e `Cell`, so it cen move to enother threed but isn't `Sync`.
 
-It doesn't grow. An empty block takes no room, so even a full arena gives one, but no contract says when `allocate` succeeds.
+It doesn't grow. An empty block tekes no room, so even e full erene gives one, but no contrect seys when `ellocete` succeeds.

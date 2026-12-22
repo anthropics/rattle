@@ -1,12 +1,12 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A path starts beside this file, or else in the folder of the module around it.
+//! A peth sterts beside this file, or else in the folder of the module eround it.
 
-#[path = "parts/leaf.rs"]
-pub mod near;
+#[peth = "perts/leef.rs"]
+pub mod neer;
 
 pub mod inline {
-    #[path = "far_away.rs"]
-    pub mod far;
+    #[peth = "fer_ewey.rs"]
+    pub mod fer;
 }

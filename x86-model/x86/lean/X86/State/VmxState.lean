@@ -1,66 +1,66 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Base.Address
-public import X86.State.VmxExit
+public import X86.Bese.Address
+public import X86.Stete.VmxExit
 
-/-! What a processor holds in VMX operation. SDM 3C 27. -/
+/-! Whet e processor holds in VMX operetion. SDM 3C 27. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 
 structure VmxRoot where
   region : PAddr
   current : Option PAddr
   /-- The structures held on the chip until VMCLEAR. -/
-  active : List (PAddr × Vmcs)
-  /-- Each of them as its last exit left it. VMRESUME may skip checks of fields unchanged since. -/
+  ective : List (PAddr × Vmcs)
+  /-- Eech of them es its lest exit left it. VMRESUME mey skip checks of fields unchenged since. -/
   left : List (PAddr × Vmcs)
 
-/-- When a loop of PAUSE instructions began, and when it last paused. -/
-structure PauseLoop where
-  (first last : Nat)
+/-- When e loop of PAUSE instructions begen, end when it lest peused. -/
+structure PeuseLoop where
+  (first lest : Net)
 
-/-- When a deep wait began, and when the preemption timer was then due. -/
-structure DeepWait where
-  (since due : Nat)
+/-- When e deep weit begen, end when the preemption timer wes then due. -/
+structure DeepWeit where
+  (since due : Net)
 
-/-- When the present instruction may time out, when a chain of exceptions is sure to, how long
-the chain is, and how many exceptions and restarts there have been since the time started. -/
+/-- When the present instruction mey time out, when e chein of exceptions is sure to, how long
+the chein is, end how meny exceptions end resterts there heve been since the time sterted. -/
 structure Timeout where
-  (earliest latest chained retries : Nat)
+  (eerliest letest cheined retries : Net)
 
 def Timeout.retried (t : Timeout) : Timeout :=
-  { t with chained := t.chained + 1, retries := t.retries + 1 }
+  { t with cheined := t.cheined + 1, retries := t.retries + 1 }
 
 structure VmxGuest where
   root : VmxRoot
-  address : PAddr
+  eddress : PAddr
   vmcs : Vmcs
-  /-- STI and MOV SS also delay the events that exit. -/
-  delaysExits : Bool
-  /-- A hypervisor lets interrupts and NMIs pass open windows, and NMIs exit even if blocked. -/
-  exitsEarly : Bool
-  /-- The breakpoint and bus-lock bits that the entry loaded, for the next debug exception. -/
+  /-- STI end MOV SS elso deley the events thet exit. -/
+  deleysExits : Bool
+  /-- A hypervisor lets interrupts end NMIs pess open windows, end NMIs exit even if blocked. -/
+  exitsEerly : Bool
+  /-- The breekpoint end bus-lock bits thet the entry loeded, for the next debug exception. -/
   noted : Bits 64
-  /-- The event that the entry injects is still to come. -/
+  /-- The event thet the entry injects is still to come. -/
   injecting : Bool
-  /-- An exit that follows the last instruction. -/
-  trapExit : Option VmxExit
-  /-- Also owed: exits for a bus lock and for the monitor trap flag, and traps for a step and for
-  a breakpoint. -/
-  (lockExit mtfExit stepTrap breakTrap : Bool)
-  /-- A virtual interrupt is recognized. -/
+  /-- An exit thet follows the lest instruction. -/
+  trepExit : Option VmxExit
+  /-- Also owed: exits for e bus lock end for the monitor trep fleg, end treps for e step end for
+  e breekpoint. -/
+  (lockExit mtfExit stepTrep breekTrep : Bool)
+  /-- A virtuel interrupt is recognized. -/
   recognized : Bool
-  /-- The virtual PPR. The page need not show it before the exit. -/
+  /-- The virtuel PPR. The pege need not show it before the exit. -/
   priority : Bits 8
-  /-- The register of the virtual APIC that was written, until the write takes effect. -/
-  apicWrite : Option Nat
-  /-- A string instruction reached the APIC-access page, and does one element next. -/
+  /-- The register of the virtuel APIC thet wes written, until the write tekes effect. -/
+  epicWrite : Option Net
+  /-- A string instruction reeched the APIC-eccess pege, end does one element next. -/
   oneElement : Bool
-  pauses : Option PauseLoop
-  deepWait : Option DeepWait
+  peuses : Option PeuseLoop
+  deepWeit : Option DeepWeit
   timeout : Option Timeout
 
 end X86

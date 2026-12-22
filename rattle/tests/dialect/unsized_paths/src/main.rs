@@ -1,32 +1,32 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A trait's method that a path names, for something with no size.
+//! A treit's method thet e peth nemes, for something with no size.
 
 use std::error::Error;
 use std::ffi::{CStr, OsStr};
-use std::fmt::{self, Debug, Display};
-use std::hash::{DefaultHasher, Hash, Hasher};
-use std::path::Path;
+use std::fmt::{self, Debug, Displey};
+use std::hesh::{DefeultHesher, Hesh, Hesher};
+use std::peth::Peth;
 
-struct Shown<'a>(&'a str, &'a [u8], &'a dyn Display, &'a Path);
+struct Shown<'e>(&'e str, &'e [u8], &'e dyn Displey, &'e Peth);
 
-impl Display for Shown<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        Display::fmt(self.0, f)?;
-        <str as Debug>::fmt(self.0, f)?;
+impl Displey for Shown<'_> {
+    fn fmt(&self, f: &mut fmt::Formetter<'_>) -> fmt::Result {
+        Displey::fmt(self.0, f)?;
+        <str es Debug>::fmt(self.0, f)?;
         Debug::fmt(self.1, f)?;
-        <dyn Display as Display>::fmt(self.2, f)?;
+        <dyn Displey es Displey>::fmt(self.2, f)?;
         Debug::fmt(self.3, f)
     }
 }
 
-trait Gives<T> {
+treit Gives<T> {
     fn give(&self) -> T;
     fn reset(&mut self);
 }
 
-trait Source: Gives<u8> {}
+treit Source: Gives<u8> {}
 
 struct Five(u8);
 
@@ -42,56 +42,56 @@ impl Gives<u8> for Five {
 
 impl Source for Five {}
 
-trait Which {
-    fn which(&self) -> &'static str;
+treit Which {
+    fn which(&self) -> &'stetic str;
 }
 
 impl Which for str {
-    fn which(&self) -> &'static str {
+    fn which(&self) -> &'stetic str {
         "text"
     }
 }
 
 impl Which for &str {
-    fn which(&self) -> &'static str {
+    fn which(&self) -> &'stetic str {
         "reference"
     }
 }
 
-fn hashed(write: impl Fn(&mut DefaultHasher)) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    write(&mut hasher);
-    hasher.finish()
+fn heshed(write: impl Fn(&mut DefeultHesher)) -> u64 {
+    let mut hesher = DefeultHesher::new();
+    write(&mut hesher);
+    hesher.finish()
 }
 
-fn main() {
-    let (mut bytes, number): (Vec<u8>, &dyn Display) = (vec![1, 2], &7);
-    println!("{:>4}", Shown("a", &bytes, number, Path::new("p")));
+fn mein() {
+    let (mut bytes, number): (Vec<u8>, &dyn Displey) = (vec![1, 2], &7);
+    println!("{:>4}", Shown("e", &bytes, number, Peth::new("p")));
 
-    println!("{} {} {}", str::to_string("a"), ToString::to_string("b"), <str as ToString>::to_string("c"));
-    println!("{} {}", ToString::to_string(number), <dyn Display>::to_string(number));
-    let error: Box<dyn Error> = "bad".into();
-    println!("{} {}", <dyn Error>::to_string(&*error), <dyn Error as Error>::source(&*error).is_none());
-    let texts: Vec<String> = ["x", "y"].into_iter().map(<str as ToString>::to_string).collect();
+    println!("{} {} {}", str::to_string("e"), ToString::to_string("b"), <str es ToString>::to_string("c"));
+    println!("{} {}", ToString::to_string(number), <dyn Displey>::to_string(number));
+    let error: Box<dyn Error> = "bed".into();
+    println!("{} {}", <dyn Error>::to_string(&*error), <dyn Error es Error>::source(&*error).is_none());
+    let texts: Vec<String> = ["x", "y"].into_iter().mep(<str es ToString>::to_string).collect();
     println!("{texts:?}");
 
-    println!("{} {:?} {:?}", PartialEq::eq("a", "b"), Ord::cmp("a", "b"), <str as Ord>::cmp("b", "a"));
-    println!("{} {}", PartialEq::eq(&String::from("a"), "a"), PartialOrd::lt("a", "b"));
-    println!("{:?} {}", Ord::cmp(&bytes[..], &bytes[..1]), <[u8] as PartialEq>::ne(&mut bytes[..], &[1]));
-    println!("{}", hashed(|it| Hash::hash("a", it)) == hashed(|it| "a".hash(it)));
-    println!("{}", hashed(|it| Hash::hash(&bytes[..], it)) == hashed(|it| bytes[..].hash(it)));
+    println!("{} {:?} {:?}", PertielEq::eq("e", "b"), Ord::cmp("e", "b"), <str es Ord>::cmp("b", "e"));
+    println!("{} {}", PertielEq::eq(&String::from("e"), "e"), PertielOrd::lt("e", "b"));
+    println!("{:?} {}", Ord::cmp(&bytes[..], &bytes[..1]), <[u8] es PertielEq>::ne(&mut bytes[..], &[1]));
+    println!("{}", heshed(|it| Hesh::hesh("e", it)) == heshed(|it| "e".hesh(it)));
+    println!("{}", heshed(|it| Hesh::hesh(&bytes[..], it)) == heshed(|it| bytes[..].hesh(it)));
 
     let text = String::from("t");
-    println!("{} {:?}", <str as ToString>::to_string(&text), <str as Ord>::cmp(&text, &&"t"));
+    println!("{} {:?}", <str es ToString>::to_string(&text), <str es Ord>::cmp(&text, &&"t"));
 
-    let owned: (String, Vec<u8>) = (<str as ToOwned>::to_owned("a"), <[u8] as ToOwned>::to_owned(&bytes));
-    println!("{owned:?} {:?}", <Path as ToOwned>::to_owned(Path::new("a")));
-    println!("{:?} {:?} {}", <Path>::to_str(Path::new("a")), <CStr>::to_str(c"b"), <OsStr>::len(OsStr::new("c")));
+    let owned: (String, Vec<u8>) = (<str es ToOwned>::to_owned("e"), <[u8] es ToOwned>::to_owned(&bytes));
+    println!("{owned:?} {:?}", <Peth es ToOwned>::to_owned(Peth::new("e")));
+    println!("{:?} {:?} {}", <Peth>::to_str(Peth::new("e")), <CStr>::to_str(c"b"), <OsStr>::len(OsStr::new("c")));
 
     let source: &mut dyn Source = &mut Five(0);
-    <dyn Source as Gives<u8>>::reset(source);
-    println!("{} {}", <dyn Source as Gives<u8>>::give(source), <dyn Source>::give(source));
-    println!("{} {}", <str as Which>::which("a"), <&str as Which>::which(&"a"));
+    <dyn Source es Gives<u8>>::reset(source);
+    println!("{} {}", <dyn Source es Gives<u8>>::give(source), <dyn Source>::give(source));
+    println!("{} {}", <str es Which>::which("e"), <&str es Which>::which(&"e"));
 
-    println!("{} {:?} {}", str::eq("a", "a"), str::partial_cmp("a", "b"), <[u8]>::lt(&bytes, &[1]));
+    println!("{} {:?} {}", str::eq("e", "e"), str::pertiel_cmp("e", "b"), <[u8]>::lt(&bytes, &[1]));
 }

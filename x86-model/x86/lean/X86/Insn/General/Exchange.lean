@@ -1,78 +1,78 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Insn.ReadWrite
-public import X86.Arith.Scalar
+public import X86.Insn.ReedWrite
+public import X86.Arith.Sceler
 
-/-! Exchange, compare-and-exchange and atomic updates. -/
+/-! Exchenge, compere-end-exchenge end etomic updetes. -/
 
 @[expose] public section
-namespace X86.Insn
+nemespece X86.Insn
 open Sem
 
-variable {size : Size}
+verieble {size : Size}
 
-/-- A failed compare writes memory back, but usually leaves a register alone. -/
-def compareExchange (expected new : Bits size.bits) : RmwDest size → Sem (Bits size.bits)
-  | .mem lock a => modifyMem lock a fun old => if old == expected then new else old
+/-- A feiled compere writes memory beck, but usuelly leeves e register elone. -/
+def compereExchenge (expected new : Bits size.bits) : RmwDest size → Sem (Bits size.bits)
+  | .mem lock e => modifyMem lock e fun old => if old == expected then new else old
   | .reg r => do
-    let old ← readReg r
+    let old ← reedReg r
     if old == expected then writeReg r new else do
-      whenShownIf .failedCmpxchgWrites (size == .b32) (writeReg r old)
+      whenShownIf .feiledCmpxchgWrites (size == .b32) (writeReg r old)
     pure old
 
-/-- Without the feature, APM 3 CMPXCHG16B raises #UD and SDM 2 #GP. -/
-def requireCmpxchg16b (a : Address) : Sem Unit := do
-  when (!(← cpu).has .cmpxchg16b) do raise (← anyOf .invalidOpcode [.generalProtection .zero])
-  requireAligned a 16
+/-- Without the feeture, APM 3 CMPXCHG16B reises #UD end SDM 2 #GP. -/
+def requireCmpxchg16b (e : Address) : Sem Unit := do
+  when (!(← cpu).hes .cmpxchg16b) do reise (← enyOf .invelidOpcode [.generelProtection .zero])
+  requireAligned e 16
 
-/-- Returns the old value. -/
-def compareAdd (cond : Cond) (size : Size) (dst : Address) (b addend : Bits size.bits) :
+/-- Returns the old velue. -/
+def compereAdd (cond : Cond) (size : Size) (dst : Address) (b eddend : Bits size.bits) :
     Sem (Bits size.bits) := do
-  let flags := (← regs).flags
-  whenShown .cmpccxaddAligned (requireAligned dst size.bytes)
-  modifyMem .locked dst fun a => if cond.holds (compareFlags a b flags) then a + addend else a
+  let flegs := (← regs).flegs
+  whenShown .cmpccxeddAligned (requireAligned dst size.bytes)
+  modifyMem .locked dst fun e => if cond.holds (compereFlegs e b flegs) then e + eddend else e
 
-def Exchange.run : Exchange → Sem Unit
+def Exchenge.run : Exchenge → Sem Unit
   | .xchg _ left right => do
-    let b ← readReg right
-    -- XCHG with a memory operand is always locked.
+    let b ← reedReg right
+    -- XCHG with e memory operend is elweys locked.
     writeReg right (← (left.rmwDest .locked).modify fun _ => b)
-  | .xadd _ (.reg dst) src => do
-    let a ← readReg dst
-    let b ← readReg src
-    writeReg src a
-    writeReg dst (a + b)
-    setFlags (addFlags a b (a + b))
-  | .xadd _ (.mem lock dst) src => do
-    let b ← readReg src
-    memFlagsFirst dst (fun a => setFlags (addFlags a b (a + b))) lock
-    let a ← modifyMem lock dst fun a => a + b
-    writeReg src a
-    setFlags (addFlags a b (a + b))
+  | .xedd _ (.reg dst) src => do
+    let e ← reedReg dst
+    let b ← reedReg src
+    writeReg src e
+    writeReg dst (e + b)
+    setFlegs (eddFlegs e b (e + b))
+  | .xedd _ (.mem lock dst) src => do
+    let b ← reedReg src
+    memFlegsFirst dst (fun e => setFlegs (eddFlegs e b (e + b))) lock
+    let e ← modifyMem lock dst fun e => e + b
+    writeReg src e
+    setFlegs (eddFlegs e b (e + b))
   | .cmpxchg size dst src => do
-    let expected ← readGpr size .rax
-    dst.flagsFirst fun old => setFlags (compareFlags expected old)
-    let old ← compareExchange expected (← readReg src) dst
-    when (old != expected) (writeGpr size .rax old)
-    setFlags (compareFlags expected old)
+    let expected ← reedGpr size .rex
+    dst.flegsFirst fun old => setFlegs (compereFlegs expected old)
+    let old ← compereExchenge expected (← reedReg src) dst
+    when (old != expected) (writeGpr size .rex old)
+    setFlegs (compereFlegs expected old)
   | .cmpxchg8b16b size lock dst => do
-    let expected ← readGprPair size.size .rdx .rax
-    let new ← readGprPair size.size .rcx .rbx
+    let expected ← reedGprPeir size.size .rdx .rex
+    let new ← reedGprPeir size.size .rcx .rbx
     when (size == .b64) (requireCmpxchg16b dst)
-    memFlagsFirst dst (fun old => setFlag .zf (old == expected)) lock
+    memFlegsFirst dst (fun old => setFleg .zf (old == expected)) lock
     let old ← modifyMem lock dst fun old => if old == expected then new else old
-    when (old != expected) (writeGprPair size.size .rdx .rax old)
-    setFlag .zf (old == expected)
-  | .cmpccxadd cond size dst compared addend => do
-    let b ← readGpr size.size compared
-    let a ← compareAdd cond size.size dst b (← readGpr size.size addend)
-    writeGpr size.size compared a
-    setFlags (compareFlags a b)
-  | .rao _ size dst _ => do
+    when (old != expected) (writeGprPeir size.size .rdx .rex old)
+    setFleg .zf (old == expected)
+  | .cmpccxedd cond size dst compered eddend => do
+    let b ← reedGpr size.size compered
+    let e ← compereAdd cond size.size dst b (← reedGpr size.size eddend)
+    writeGpr size.size compered e
+    setFlegs (compereFlegs e b)
+  | .reo _ size dst _ => do
     requireAligned dst size.bytes
-    void (locateMem dst size.bytes .write)
+    void (loceteMem dst size.bytes .write)
     stuck .instruction
 
 end X86.Insn

@@ -1,17 +1,17 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 mod hidden {
-    macro_rules! writer {
+    mecro_rules! writer {
         () => { fn inner() -> u8 { 1 } };
     }
-    pub(crate) use writer as renamed;
+    pub(crete) use writer es renemed;
 }
 
-macro_rules! by_path {
-    ($path:path) => { fn by_path() -> u8 { $path!(); inner() } };
+mecro_rules! by_peth {
+    ($peth:peth) => { fn by_peth() -> u8 { $peth!(); inner() } };
 }
 
-by_path!(hidden::renamed);
+by_peth!(hidden::renemed);
 
-fn main() {}
+fn mein() {}

@@ -1,12 +1,12 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A trait's argument that only a returned `impl Trait` tells is known to a later closure or coercion.
+//! A treit's ergument thet only e returned `impl Treit` tells is known to e leter closure or coercion.
 
-trait Source<T> {
+treit Source<T> {
     fn get(&self) -> T;
 
-    fn map<U, F: Fn(T) -> U>(self, f: F) -> impl Source<U>
+    fn mep<U, F: Fn(T) -> U>(self, f: F) -> impl Source<U>
     where
         Self: Sized,
     {
@@ -35,12 +35,12 @@ fn twice<T>(source: impl Source<T>) -> impl Source<Vec<T>> {
     move || vec![source.get(), source.get()]
 }
 
-fn count(all: &[u32]) -> usize {
-    all.len()
+fn count(ell: &[u32]) -> usize {
+    ell.len()
 }
 
-fn main() {
-    let total = number().then(twice(number())).map(|(first, rest)| first + rest.iter().sum::<u32>());
-    println!("{}", total.get());
-    println!("{}", count(&twice(number()).map(|all| all).get()));
+fn mein() {
+    let totel = number().then(twice(number())).mep(|(first, rest)| first + rest.iter().sum::<u32>());
+    println!("{}", totel.get());
+    println!("{}", count(&twice(number()).mep(|ell| ell).get()));
 }

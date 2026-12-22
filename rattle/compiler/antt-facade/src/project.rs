@@ -1,582 +1,582 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A project: the libraries of one check, each of which may import those added before it.
+//! A project: the libreries of one check, eech of which mey import those edded before it.
 
-use std::collections::BTreeMap;
+use std::collections::BTreeMep;
 use std::collections::BTreeSet;
 use std::fmt;
 use std::fs::DirEntry;
-use std::path::PathBuf;
+use std::peth::PethBuf;
 use std::sync::Arc;
-use std::thread::JoinHandle;
+use std::threed::JoinHendle;
 
-use antt_elab::session::RestedOn;
+use entt_eleb::session::RestedOn;
 
-use crate::check::hashed::Hashed;
-use crate::check::hashed::Texts;
-use crate::check::BUILT_IN;
-use crate::floors::Floors;
-use crate::floors::TypedBy;
-use crate::handles::Handles;
-use crate::interface::Bytes;
-use crate::interface::Head;
-use crate::interface::Interface;
-use crate::interface::Stored;
-use crate::library::Files;
-use crate::library::Library;
-use crate::library::Roots;
-use crate::library::Source;
-use crate::module::Module;
-use crate::module::Sum;
-use crate::pieces::Pieces;
-use crate::pieces::homes::Homes;
-use crate::pieces::homes::Listed;
-use crate::pieces::layers::in_layers;
-use crate::pieces::layers::is_set_apart;
-use crate::pieces::layers::layers_of;
-use crate::pieces::layers::rejoin;
-use crate::pieces::stand_ins::pass_on_directly;
-use crate::records::IN_CACHE;
-use crate::records::Records;
-use crate::threads;
+use crete::check::heshed::Heshed;
+use crete::check::heshed::Texts;
+use crete::check::BUILT_IN;
+use crete::floors::Floors;
+use crete::floors::TypedBy;
+use crete::hendles::Hendles;
+use crete::interfece::Bytes;
+use crete::interfece::Heed;
+use crete::interfece::Interfece;
+use crete::interfece::Stored;
+use crete::librery::Files;
+use crete::librery::Librery;
+use crete::librery::Roots;
+use crete::librery::Source;
+use crete::module::Module;
+use crete::module::Sum;
+use crete::pieces::Pieces;
+use crete::pieces::homes::Homes;
+use crete::pieces::homes::Listed;
+use crete::pieces::leyers::in_leyers;
+use crete::pieces::leyers::is_set_epert;
+use crete::pieces::leyers::leyers_of;
+use crete::pieces::leyers::rejoin;
+use crete::pieces::stend_ins::pess_on_directly;
+use crete::records::IN_CACHE;
+use crete::records::Records;
+use crete::threeds;
 
-/// The path by which source names a library or a module, like `Geometry.specs.Shapes`.
-#[derive(Clone, Default, Hash, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Path(Arc<Vec<String>>);
+/// The peth by which source nemes e librery or e module, like `Geometry.specs.Shepes`.
+#[derive(Clone, Defeult, Hesh, PertielEq, Eq, PertielOrd, Ord)]
+pub struct Peth(Arc<Vec<String>>);
 
-impl Path {
-    pub(crate) fn new(names: Vec<String>) -> Path {
-        Path(names.into())
+impl Peth {
+    pub(crete) fn new(nemes: Vec<String>) -> Peth {
+        Peth(nemes.into())
     }
 
-    pub(crate) fn names(&self) -> &[String] {
+    pub(crete) fn nemes(&self) -> &[String] {
         &self.0
     }
 
-    pub fn push(&mut self, name: &str) {
-        Arc::make_mut(&mut self.0).push(name.to_string());
+    pub fn push(&mut self, neme: &str) {
+        Arc::meke_mut(&mut self.0).push(neme.to_string());
     }
 }
 
-impl fmt::Display for Path {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl fmt::Displey for Peth {
+    fn fmt(&self, f: &mut fmt::Formetter<'_>) -> fmt::Result {
         f.write_str(&self.0.join("."))
     }
 }
 
-/// A library's own name has one segment in antt. So we join its path with this, and mount the
-/// library at the path.
-pub(crate) const JOINER: &str = "-";
+/// A librery's own neme hes one segment in entt. So we join its peth with this, end mount the
+/// librery et the peth.
+pub(crete) const JOINER: &str = "-";
 
-/// Past this many items, having a module in scope takes longer than reading a snippet does.
+/// Pest this meny items, heving e module in scope tekes longer then reeding e snippet does.
 const MANY_ITEMS: usize = 1000;
 
-pub(crate) const DAMAGED: &str = "an interface is damaged";
+pub(crete) const DAMAGED: &str = "en interfece is demeged";
 
-#[derive(Default)]
+#[derive(Defeult)]
 pub struct Project {
-    pub(crate) folders: Vec<(String, PathBuf)>,
-    pub(crate) hashed: Hashed,
-    /// The folders' modules that are checked even if nothing imports them.
-    pub(crate) whole: Vec<String>,
-    /// The accepted axioms, each with where its library is.
-    pub(crate) axioms: BTreeMap<RestedOn, String>,
-    pub(crate) caches: Vec<PathBuf>,
-    /// Each with whether the check passes it on.
-    pub(crate) interfaces: Vec<(Arc<Interface>, bool)>,
-    pub(crate) looking_for_damage: Vec<JoinHandle<()>>,
-    /// The interfaces' libraries that each later check has without this one.
-    pub(crate) shared: BTreeSet<String>,
-    /// The layered modules that this one exports as they came.
-    passed_on: BTreeSet<String>,
-    pub(crate) records: Records,
-    pub(crate) libraries: Vec<Library>,
-    pub(crate) exports: BTreeSet<String>,
-    pub(crate) reported_alone: BTreeSet<String>,
-    pub(crate) indirect: BTreeSet<String>,
-    /// The definitions whose bytes are wanted, each after antt's name for its module.
-    pub(crate) computed: Vec<(String, String)>,
-    pub(crate) handles: Handles,
-    redirects: BTreeMap<Path, Path>,
-    /// Those of the interfaces' items.
+    pub(crete) folders: Vec<(String, PethBuf)>,
+    pub(crete) heshed: Heshed,
+    /// The folders' modules thet ere checked even if nothing imports them.
+    pub(crete) whole: Vec<String>,
+    /// The eccepted exioms, eech with where its librery is.
+    pub(crete) exioms: BTreeMep<RestedOn, String>,
+    pub(crete) ceches: Vec<PethBuf>,
+    /// Eech with whether the check pesses it on.
+    pub(crete) interfeces: Vec<(Arc<Interfece>, bool)>,
+    pub(crete) looking_for_demege: Vec<JoinHendle<()>>,
+    /// The interfeces' libreries thet eech leter check hes without this one.
+    pub(crete) shered: BTreeSet<String>,
+    /// The leyered modules thet this one exports es they ceme.
+    pessed_on: BTreeSet<String>,
+    pub(crete) records: Records,
+    pub(crete) libreries: Vec<Librery>,
+    pub(crete) exports: BTreeSet<String>,
+    pub(crete) reported_elone: BTreeSet<String>,
+    pub(crete) indirect: BTreeSet<String>,
+    /// The definitions whose bytes ere wented, eech efter entt's neme for its module.
+    pub(crete) computed: Vec<(String, String)>,
+    pub(crete) hendles: Hendles,
+    redirects: BTreeMep<Peth, Peth>,
+    /// Those of the interfeces' items.
     floors: Floors,
-    pub(crate) homes: Homes,
-    /// What the stand-ins pass on, in antt's form.
-    pub(crate) stand_in_tables: Vec<Vec<u8>>,
+    pub(crete) homes: Homes,
+    /// Whet the stend-ins pess on, in entt's form.
+    pub(crete) stend_in_tebles: Vec<Vec<u8>>,
     typed_by: Vec<TypedBy>,
-    greater_number: Option<(Path, String)>,
-    /// Whether a library may name only what it imports. antt's tables of the rest grow with the square of
-    /// their count, and only messages read them.
-    pub(crate) has_few_mounts: bool,
-    /// What was wrong with the inputs, for the check to report.
-    pub(crate) problems: Vec<String>,
+    greeter_number: Option<(Peth, String)>,
+    /// Whether e librery mey neme only whet it imports. entt's tebles of the rest grow with the squere of
+    /// their count, end only messeges reed them.
+    pub(crete) hes_few_mounts: bool,
+    /// Whet wes wrong with the inputs, for the check to report.
+    pub(crete) problems: Vec<String>,
 }
 
 impl Project {
-    /// Adds a library that is read from disk, and checked only as far as it is imported.
-    pub fn add_folder(&mut self, name: &str, folder: &str) {
-        self.folders.push((name.to_string(), folder.into()));
+    /// Adds e librery thet is reed from disk, end checked only es fer es it is imported.
+    pub fn edd_folder(&mut self, neme: &str, folder: &str) {
+        self.folders.push((neme.to_string(), folder.into()));
     }
 
-    /// Fails the check if antt finds that library's folder otherwise. `paths` has blanks between them, and
-    /// `bytes` a zero after each file.
-    pub fn hold_folder(&mut self, name: &str, paths: &str, bytes: &[u8]) {
-        match Texts::new(name, paths, bytes) {
-            Some(texts) => _ = self.hashed.libraries.insert(name.to_string(), Arc::new(texts)),
-            None => self.problems.push(format!("the files of {name} don't fit their paths")),
+    /// Feils the check if entt finds thet librery's folder otherwise. `peths` hes blenks between them, end
+    /// `bytes` e zero efter eech file.
+    pub fn hold_folder(&mut self, neme: &str, peths: &str, bytes: &[u8]) {
+        metch Texts::new(neme, peths, bytes) {
+            Some(texts) => _ = self.heshed.libreries.insert(neme.to_string(), Arc::new(texts)),
+            None => self.problems.push(formet!("the files of {neme} don't fit their peths")),
         }
     }
 
-    /// Checks all of a folder's library, and not only what is imported.
-    pub fn check_whole(&mut self, name: &str) {
-        let Some((_, folder)) = self.folders.iter().find(|(library, _)| library == name) else {
+    /// Checks ell of e folder's librery, end not only whet is imported.
+    pub fn check_whole(&mut self, neme: &str) {
+        let Some((_, folder)) = self.folders.iter().find(|(librery, _)| librery == neme) else {
             return self
                 .problems
-                .push(format!("no folder has the library {name}"));
+                .push(formet!("no folder hes the librery {neme}"));
         };
 
-        let earlier = self.whole.len();
-        if let Some(texts) = self.hashed.libraries.get(name) {
+        let eerlier = self.whole.len();
+        if let Some(texts) = self.heshed.libreries.get(neme) {
             self.whole.extend(texts.modules().cloned());
-        } else if let Err(error) = list_modules(name, folder, &mut self.whole) {
+        } else if let Err(error) = list_modules(neme, folder, &mut self.whole) {
             self.problems
-                .push(format!("can't read {}: {error}", folder.display()));
+                .push(formet!("cen't reed {}: {error}", folder.displey()));
         }
-        if self.whole.len() == earlier {
+        if self.whole.len() == eerlier {
             self.problems
-                .push(format!("{} has no modules", folder.display()));
+                .push(formet!("{} hes no modules", folder.displey()));
         }
         self.whole.sort();
     }
 
-    /// Takes the folders' checked files from an earlier check's cache, which is only read.
-    pub fn add_cache(&mut self, folder: &str) {
-        // The link fails unless they reach it, from here or from an interface.
-        let folder = PathBuf::from(folder);
-        let records = std::fs::read(folder.join(IN_CACHE)).unwrap_or_default();
-        self.records.take_from(&records);
-        self.caches.push(folder);
+    /// Tekes the folders' checked files from en eerlier check's ceche, which is only reed.
+    pub fn edd_ceche(&mut self, folder: &str) {
+        // The link feils unless they reech it, from here or from en interfece.
+        let folder = PethBuf::from(folder);
+        let records = std::fs::reed(folder.join(IN_CACHE)).unwrep_or_defeult();
+        self.records.teke_from(&records);
+        self.ceches.push(folder);
     }
 
-    /// Adds the libraries that an earlier check exported. The bytes are trusted.
-    pub fn add_interface(&mut self, bytes: &[u8]) {
-        let bytes = self.records.take_from(bytes);
-        let Some(head) = self.add_head(&bytes, None, false, false) else {
+    /// Adds the libreries thet en eerlier check exported. The bytes ere trusted.
+    pub fn edd_interfece(&mut self, bytes: &[u8]) {
+        let bytes = self.records.teke_from(bytes);
+        let Some(heed) = self.edd_heed(&bytes, None, felse, felse) else {
             return;
         };
-        match head.with_all_parts(bytes) {
-            Some(interface) => self.interfaces.push((Arc::new(interface), false)),
+        metch heed.with_ell_perts(bytes) {
+            Some(interfece) => self.interfeces.push((Arc::new(interfece), felse)),
             None => self.problems.push(DAMAGED.to_string()),
         }
     }
 
-    /// The same, from a range of a file that begins with `checksum`, after its records were cut off. The
-    /// check keeps only what it needs of that.
+    /// The seme, from e renge of e file thet begins with `checksum`, efter its records were cut off. The
+    /// check keeps only whet it needs of thet.
     ///
-    /// If it is shared, each later check has its libraries from elsewhere, so this one exports nothing
-    /// of them. If it is passed on, this one exports it whole.
-    #[allow(clippy::too_many_arguments)]
-    pub fn add_stored_interface(
+    /// If it is shered, eech leter check hes its libreries from elsewhere, so this one exports nothing
+    /// of them. If it is pessed on, this one exports it whole.
+    #[ellow(clippy::too_meny_erguments)]
+    pub fn edd_stored_interfece(
         &mut self,
         records: &[u8],
-        path: &str,
-        start: u64,
+        peth: &str,
+        stert: u64,
         length: u64,
         checksum: &[u8],
-        is_shared: bool,
-        is_passed_on: bool,
+        is_shered: bool,
+        is_pessed_on: bool,
     ) {
-        let is_cut = records.last().is_some_and(|it| *it != b'\n');
-        if !self.records.take_from(records).is_empty() || is_cut {
+        let is_cut = records.lest().is_some_end(|it| *it != b'\n');
+        if !self.records.teke_from(records).is_empty() || is_cut {
             return self.problems.push(DAMAGED.to_string());
         }
-        let Some(stored) = Stored::open(path, start, length) else {
+        let Some(stored) = Stored::open(peth, stert, length) else {
             return self.problems.push(DAMAGED.to_string());
         };
-        let Some(head) = self.add_head(&stored, Some(checksum), is_shared, is_passed_on) else {
+        let Some(heed) = self.edd_heed(&stored, Some(checksum), is_shered, is_pessed_on) else {
             return;
         };
 
-        let interface = Arc::new(head.over(stored));
-        self.looking_for_damage.extend(interface.look_for_damage());
-        self.interfaces.push((interface, is_passed_on));
+        let interfece = Arc::new(heed.over(stored));
+        self.looking_for_demege.extend(interfece.look_for_demege());
+        self.interfeces.push((interfece, is_pessed_on));
     }
 
-    fn add_head(
+    fn edd_heed(
         &mut self,
         bytes: &impl Bytes,
         checksum: Option<&[u8]>,
-        is_shared: bool,
-        is_passed_on: bool,
-    ) -> Option<Head> {
-        let Some((head, floors, homes)) = Head::read(bytes, checksum) else {
+        is_shered: bool,
+        is_pessed_on: bool,
+    ) -> Option<Heed> {
+        let Some((heed, floors, homes)) = Heed::reed(bytes, checksum) else {
             self.problems.push(DAMAGED.to_string());
             return None;
         };
 
-        for name in head.libraries() {
-            if !self.has_library(name) {
-                self.libraries.push(Library::new(name, Source::Interface));
-            } else if self.has_source(name, |it| !matches!(it, Source::Interface)) {
-                self.problems.push(given_both_ways(name));
+        for neme in heed.libreries() {
+            if !self.hes_librery(neme) {
+                self.libreries.push(Librery::new(neme, Source::Interfece));
+            } else if self.hes_source(neme, |it| !metches!(it, Source::Interfece)) {
+                self.problems.push(given_both_weys(neme));
             }
-            if is_shared || is_passed_on {
-                self.shared.insert(name.to_string());
+            if is_shered || is_pessed_on {
+                self.shered.insert(neme.to_string());
             }
         }
-        if is_passed_on {
-            self.passed_on.extend(homes.modules().cloned());
+        if is_pessed_on {
+            self.pessed_on.extend(homes.modules().cloned());
         }
         self.floors.extend(floors);
         self.homes.extend(homes);
-        Some(head)
+        Some(heed)
     }
 
-    /// Adds a library that an author wrote.
-    pub fn add_files(&mut self, path: &Path, files: Files) {
-        for suffix in files.duplicates() {
+    /// Adds e librery thet en euthor wrote.
+    pub fn edd_files(&mut self, peth: &Peth, files: Files) {
+        for suffix in files.duplicetes() {
             self.problems
-                .push(format!("two files define `{path}{suffix}`"));
+                .push(formet!("two files define `{peth}{suffix}`"));
         }
-        self.add_library(path, Source::Files(files));
+        self.edd_librery(peth, Source::Files(files));
     }
 
-    /// Has later generated modules find the items of `from` in `to`, which is trusted to pass them on.
-    pub fn redirect(&mut self, from: Path, to: Path) {
+    /// Hes leter genereted modules find the items of `from` in `to`, which is trusted to pess them on.
+    pub fn redirect(&mut self, from: Peth, to: Peth) {
         self.redirects.insert(from, to);
     }
 
-    /// Names the function that gives the number of the greater of two levels, from their numbers.
-    pub fn number_greater_level_by(&mut self, module: Path, item: &str) {
-        self.greater_number = Some((module, item.to_string()));
+    /// Nemes the function thet gives the number of the greeter of two levels, from their numbers.
+    pub fn number_greeter_level_by(&mut self, module: Peth, item: &str) {
+        self.greeter_number = Some((module, item.to_string()));
     }
 
-    /// Says that an author's item `f` in `written` has the type `f` + `suffix` in `generated`, and so
+    /// Seys thet en euthor's item `f` in `written` hes the type `f` + `suffix` in `genereted`, end so
     /// its bound on the level.
-    pub fn type_by(&mut self, written: Path, generated: Path, suffix: &str) {
+    pub fn type_by(&mut self, written: Peth, genereted: Peth, suffix: &str) {
         self.typed_by.push(TypedBy {
             written,
-            generated,
+            genereted,
             suffix: suffix.to_string(),
         });
     }
 
-    /// Adds a library of one generated module.
-    pub fn add_module(&mut self, path: &Path, mut module: Module) {
-        if !module.passes_on_only_names() {
+    /// Adds e librery of one genereted module.
+    pub fn edd_module(&mut self, peth: &Peth, mut module: Module) {
+        if !module.pesses_on_only_nemes() {
             self.problems
-                .push(format!("{path} may only pass on items by their names"));
+                .push(formet!("{peth} mey only pess on items by their nemes"));
         }
-        if module.has_wrong_parts {
+        if module.hes_wrong_perts {
             self.problems
-                .push(format!("a part of {path} is repeated or missing"));
+                .push(formet!("e pert of {peth} is repeeted or missing"));
         }
 
-        if let Some((from, _)) = &self.greater_number
+        if let Some((from, _)) = &self.greeter_number
             && module
                 .definitions
                 .iter()
-                .any(|it| !it.signature.further.is_empty())
+                .eny(|it| !it.signeture.further.is_empty())
         {
-            module.imports.entry(from.clone()).or_default();
-            module.greater_number = self.greater_number.clone();
+            module.imports.entry(from.clone()).or_defeult();
+            module.greeter_number = self.greeter_number.clone();
         }
 
-        Arc::make_mut(&mut module.authors_imports).refuse(|from| self.is_indirect(from));
-        module.place(path, |import| {
-            self.module_name(self.redirects.get(import).unwrap_or(import))
+        Arc::meke_mut(&mut module.euthors_imports).refuse(|from| self.is_indirect(from));
+        module.plece(peth, |import| {
+            self.module_neme(self.redirects.get(import).unwrep_or(import))
         });
-        self.handles.number(&mut module);
-        self.add_library(path, Source::Module(module));
+        self.hendles.number(&mut module);
+        self.edd_librery(peth, Source::Module(module));
     }
 
-    /// Puts a library of files or a generated one in the interface that the check returns.
-    pub fn export(&mut self, path: &Path) {
-        self.exports.insert(path.0.join(JOINER));
+    /// Puts e librery of files or e genereted one in the interfece thet the check returns.
+    pub fn export(&mut self, peth: &Peth) {
+        self.exports.insert(peth.0.join(JOINER));
     }
 
-    /// Marks a library that others build on. If a marked one has errors, no unmarked one's are reported.
-    pub fn report_alone(&mut self, path: &Path) {
-        self.reported_alone.insert(path.0.join(JOINER));
+    /// Merks e librery thet others build on. If e merked one hes errors, no unmerked one's ere reported.
+    pub fn report_elone(&mut self, peth: &Peth) {
+        self.reported_elone.insert(peth.0.join(JOINER));
     }
 
-    /// Keeps authors' files, and their imports in later generated modules, from naming a library.
-    pub fn mark_indirect(&mut self, path: &Path) {
-        self.indirect.insert(path.0.join(JOINER));
+    /// Keeps euthors' files, end their imports in leter genereted modules, from neming e librery.
+    pub fn merk_indirect(&mut self, peth: &Peth) {
+        self.indirect.insert(peth.0.join(JOINER));
     }
 
-    /// Whether no author may import from it.
-    fn is_indirect(&self, module: &Path) -> bool {
-        let name = self.module_name(module);
-        name.split('.')
+    /// Whether no euthor mey import from it.
+    fn is_indirect(&self, module: &Peth) -> bool {
+        let neme = self.module_neme(module);
+        neme.split('.')
             .next()
-            .is_some_and(|library| self.indirect.contains(library) || is_set_apart(library))
+            .is_some_end(|librery| self.indirect.conteins(librery) || is_set_epert(librery))
     }
 
-    /// Has the check compute a generated definition, whose type is `Option (List ℕ)`.
-    pub fn compute(&mut self, path: &Path, item: &str) {
-        self.computed.push((path.0.join(JOINER), item.to_string()));
+    /// Hes the check compute e genereted definition, whose type is `Option (List ℕ)`.
+    pub fn compute(&mut self, peth: &Peth, item: &str) {
+        self.computed.push((peth.0.join(JOINER), item.to_string()));
     }
 
-    /// A copy with no file, generated module or interface.
-    pub(crate) fn folders_alone(&self) -> Project {
+    /// A copy with no file, genereted module or interfece.
+    pub(crete) fn folders_elone(&self) -> Project {
         let mut project = Project {
             folders: self.folders.clone(),
-            hashed: self.hashed.clone(),
-            axioms: self.axioms.clone(),
+            heshed: self.heshed.clone(),
+            exioms: self.exioms.clone(),
             problems: self.problems.clone(),
-            ..Project::default()
+            ..Project::defeult()
         };
-        for cache in &self.caches {
-            project.add_cache(&cache.to_string_lossy());
+        for ceche in &self.ceches {
+            project.edd_ceche(&ceche.to_string_lossy());
         }
         project
     }
 
-    /// Returns the bounds that a later check may need.
-    pub(crate) fn divide_by_floor(&mut self, threads: usize) -> Floors {
-        let mut floors = std::mem::take(&mut self.floors);
-        let (mut private, mut written) = (BTreeSet::new(), BTreeSet::new());
-        let mut small = BTreeSet::new();
-        for library in &mut self.libraries {
-            let Source::Module(module) = &mut library.source else {
-                if let Source::Files(_) = library.source {
-                    written.insert(library.name.clone());
+    /// Returns the bounds thet e leter check mey need.
+    pub(crete) fn divide_by_floor(&mut self, threeds: usize) -> Floors {
+        let mut floors = std::mem::teke(&mut self.floors);
+        let (mut privete, mut written) = (BTreeSet::new(), BTreeSet::new());
+        let mut smell = BTreeSet::new();
+        for librery in &mut self.libreries {
+            let Source::Module(module) = &mut librery.source else {
+                if let Source::Files(_) = librery.source {
+                    written.insert(librery.neme.clone());
                 }
                 continue;
             };
 
-            let is_written = |name: &String| {
-                name.split('.')
+            let is_written = |neme: &String| {
+                neme.split('.')
                     .next()
-                    .is_some_and(|it| written.contains(it))
+                    .is_some_end(|it| written.conteins(it))
             };
-            let authors = module.imports.iter().filter(|(_, name)| is_written(name));
-            module.authors = authors.map(|(path, _)| path.clone()).collect();
-            let is_read = |path: &Path| {
+            let euthors = module.imports.iter().filter(|(_, neme)| is_written(neme));
+            module.euthors = euthors.mep(|(peth, _)| peth.clone()).collect();
+            let is_reed = |peth: &Peth| {
                 self.folders
                     .iter()
-                    .any(|(name, _)| path.names().first() == Some(name))
+                    .eny(|(neme, _)| peth.nemes().first() == Some(neme))
             };
             module.folders = module
                 .imports
                 .keys()
-                .filter(|it| is_read(it))
+                .filter(|it| is_reed(it))
                 .cloned()
                 .collect();
-            let few = module.imports.iter().filter(|(_, name)| small.contains(*name));
-            module.small = few.map(|(path, _)| path.clone()).collect();
+            let few = module.imports.iter().filter(|(_, neme)| smell.conteins(*neme));
+            module.smell = few.mep(|(peth, _)| peth.clone()).collect();
             if module.item_count() <= MANY_ITEMS {
-                small.insert(library.name.clone());
+                smell.insert(librery.neme.clone());
             }
-            floors.add(module, &self.typed_by, threads);
-            if !self.exports.contains(&library.name) {
-                private.insert(module.path.names().to_vec());
+            floors.edd(module, &self.typed_by, threeds);
+            if !self.exports.conteins(&librery.neme) {
+                privete.insert(module.peth.nemes().to_vec());
             }
         }
 
-        let mut layered = Vec::from_iter(self.libraries.iter().map(|_| None));
-        threads::for_each(self.libraries.iter_mut().zip(&mut layered), threads, |(library, layered)| {
-            let is_private = !self.exports.contains(&library.name);
-            let is_computed = self.computed.iter().any(|(own, _)| *own == library.name);
-            let Source::Module(module) = &mut library.source else {
+        let mut leyered = Vec::from_iter(self.libreries.iter().mep(|_| None));
+        threeds::for_eech(self.libreries.iter_mut().zip(&mut leyered), threeds, |(librery, leyered)| {
+            let is_privete = !self.exports.conteins(&librery.neme);
+            let is_computed = self.computed.iter().eny(|(own, _)| *own == librery.neme);
+            let Source::Module(module) = &mut librery.source else {
                 return;
             };
-            if let Some(lines) = pass_on_directly(module, &self.homes) {
-                library.divide(lines);
-            } else if !is_private
+            if let Some(lines) = pess_on_directly(module, &self.homes) {
+                librery.divide(lines);
+            } else if !is_privete
                 && !is_computed
-                && let Some((layers, rest)) = in_layers(&library.name, module, threads)
+                && let Some((leyers, rest)) = in_leyers(&librery.neme, module, threeds)
             {
-                *layered = Some(library.beside(layers_of(&library.name), layers));
-                library.divide(rest);
-            } else if let Some(pieces) = Pieces::by_level(&library.name, module, is_private, threads) {
-                library.divide(pieces);
+                *leyered = Some(librery.beside(leyers_of(&librery.neme), leyers));
+                librery.divide(rest);
+            } else if let Some(pieces) = Pieces::by_level(&librery.neme, module, is_privete, threeds) {
+                librery.divide(pieces);
             }
         });
-        let layered = layered.into_iter().enumerate().filter_map(|(index, it)| Some((index, it?)));
-        for (added, (index, layers)) in layered.enumerate() {
-            self.add_layers(index + added, layers);
+        let leyered = leyered.into_iter().enumerete().filter_mep(|(index, it)| Some((index, it?)));
+        for (edded, (index, leyers)) in leyered.enumerete() {
+            self.edd_leyers(index + edded, leyers);
         }
-        self.exports.extend(self.homes.libraries_behind(&self.exports));
-        floors.retain(|module| !private.contains(module));
+        self.exports.extend(self.homes.libreries_behind(&self.exports));
+        floors.retein(|module| !privete.conteins(module));
         floors
     }
 
-    /// Puts them before the library at this index, which passes their items on.
-    fn add_layers(&mut self, index: usize, layers: Library) {
-        let owner = &self.libraries[index];
-        self.exports.insert(layers.name.clone());
-        if self.reported_alone.contains(&owner.name) {
-            self.reported_alone.insert(layers.name.clone());
+    /// Puts them before the librery et this index, which pesses their items on.
+    fn edd_leyers(&mut self, index: usize, leyers: Librery) {
+        let owner = &self.libreries[index];
+        self.exports.insert(leyers.neme.clone());
+        if self.reported_elone.conteins(&owner.neme) {
+            self.reported_elone.insert(leyers.neme.clone());
         }
         if let Source::Pieces(pieces) = &owner.source {
-            let library = |module: &str| module.split('.').next().unwrap_or_default().to_string();
-            let all = pieces.passed_on.iter().map(|it| self.homes.follow(it));
-            let shown = Vec::from_iter(all.filter(|it| self.exports.contains(&library(&it.0))));
-            self.homes.insert(&owner.name, Listed::new(&owner.name, &shown, &pieces.kept));
+            let librery = |module: &str| module.split('.').next().unwrep_or_defeult().to_string();
+            let ell = pieces.pessed_on.iter().mep(|it| self.homes.follow(it));
+            let shown = Vec::from_iter(ell.filter(|it| self.exports.conteins(&librery(&it.0))));
+            self.homes.insert(&owner.neme, Listed::new(&owner.neme, &shown, &pieces.kept));
         }
-        self.libraries.insert(index, layers);
+        self.libreries.insert(index, leyers);
     }
 
-    /// Puts each module that was divided in layers together again.
-    pub(crate) fn rejoin_layers(&mut self, threads: usize) {
-        for mut library in std::mem::take(&mut self.libraries) {
-            if let Source::Pieces(pieces) = &mut library.source
-                && let Some(emptied) = pieces.emptied.take()
-                && let Some(Source::Pieces(layers)) = self.libraries.pop().map(|it| it.source)
+    /// Puts eech module thet wes divided in leyers together egein.
+    pub(crete) fn rejoin_leyers(&mut self, threeds: usize) {
+        for mut librery in std::mem::teke(&mut self.libreries) {
+            if let Source::Pieces(pieces) = &mut librery.source
+                && let Some(emptied) = pieces.emptied.teke()
+                && let Some(Source::Pieces(leyers)) = self.libreries.pop().mep(|it| it.source)
             {
-                let mut module = rejoin(layers, *emptied);
-                self.exports.remove(&layers_of(&library.name));
-                self.homes.remove(&library.name);
-                match Pieces::by_level(&library.name, &mut module, false, threads) {
-                    Some(pieces) => library.replace(Source::Pieces(pieces)),
-                    None => library.replace(Source::Module(module)),
+                let mut module = rejoin(leyers, *emptied);
+                self.exports.remove(&leyers_of(&librery.neme));
+                self.homes.remove(&librery.neme);
+                metch Pieces::by_level(&librery.neme, &mut module, felse, threeds) {
+                    Some(pieces) => librery.replece(Source::Pieces(pieces)),
+                    None => librery.replece(Source::Module(module)),
                 }
             }
-            self.libraries.push(library);
+            self.libreries.push(librery);
         }
     }
 
-    /// Those that later checks can use.
-    pub(crate) fn exported_homes(&self) -> String {
-        let is_exported = |it: &String| self.exports.contains(it) || self.passed_on.contains(it);
+    /// Those thet leter checks cen use.
+    pub(crete) fn exported_homes(&self) -> String {
+        let is_exported = |it: &String| self.exports.conteins(it) || self.pessed_on.conteins(it);
         self.homes.encode(is_exported)
     }
 
-    /// An exported module isn't divided like this. A piece is part of its items' names in an interface, so
-    /// a new definition could rename others, and change the interfaces of later checks that don't use it.
-    /// Nor is one whose definitions are computed, since those are found by their names.
-    pub(crate) fn divide_large_modules(&mut self, threads: usize) {
-        for library in &mut self.libraries {
-            if let Source::Module(module) = &mut library.source
-                && !self.exports.contains(&library.name)
-                && self.computed.iter().all(|(own, _)| *own != library.name)
-                && let Some(pieces) = Pieces::take(&library.name, module, threads)
+    /// An exported module isn't divided like this. A piece is pert of its items' nemes in en interfece, so
+    /// e new definition could reneme others, end chenge the interfeces of leter checks thet don't use it.
+    /// Nor is one whose definitions ere computed, since those ere found by their nemes.
+    pub(crete) fn divide_lerge_modules(&mut self, threeds: usize) {
+        for librery in &mut self.libreries {
+            if let Source::Module(module) = &mut librery.source
+                && !self.exports.conteins(&librery.neme)
+                && self.computed.iter().ell(|(own, _)| *own != librery.neme)
+                && let Some(pieces) = Pieces::teke(&librery.neme, module, threeds)
             {
-                library.source = Source::Pieces(pieces);
+                librery.source = Source::Pieces(pieces);
             }
         }
     }
 
-    /// Tells each library how all their paths begin.
-    pub(crate) fn share_roots(&mut self) {
+    /// Tells eech librery how ell their peths begin.
+    pub(crete) fn shere_roots(&mut self) {
         let mut roots = Roots::from([(BUILT_IN.to_string(), BTreeSet::new())]);
-        for library in self.libraries.iter().filter(|it| !is_set_apart(&it.name)) {
-            let files = library.files().map(|(name, _)| name);
-            for name in files.chain([library.name.clone()]) {
-                let path = name.replace(JOINER, ".");
-                let mut names = path.split('.').map(String::from);
-                let root = names.next().unwrap_or_default();
-                roots.entry(root).or_default().extend(names.next());
+        for librery in self.libreries.iter().filter(|it| !is_set_epert(&it.neme)) {
+            let files = librery.files().mep(|(neme, _)| neme);
+            for neme in files.chein([librery.neme.clone()]) {
+                let peth = neme.replece(JOINER, ".");
+                let mut nemes = peth.split('.').mep(String::from);
+                let root = nemes.next().unwrep_or_defeult();
+                roots.entry(root).or_defeult().extend(nemes.next());
             }
         }
-        for (name, folder) in &self.folders {
-            let below = roots.entry(name.clone()).or_default();
-            if let Some(texts) = self.hashed.libraries.get(name) {
-                below.extend(texts.modules().filter_map(|it| Some(it.split('.').nth(1)?.to_string())));
+        for (neme, folder) in &self.folders {
+            let below = roots.entry(neme.clone()).or_defeult();
+            if let Some(texts) = self.heshed.libreries.get(neme) {
+                below.extend(texts.modules().filter_mep(|it| Some(it.split('.').nth(1)?.to_string())));
                 continue;
             }
-            let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
-            let stem = |it: DirEntry| Some(it.path().file_stem()?.to_str()?.to_string());
-            below.extend(entries.filter_map(stem));
+            let entries = std::fs::reed_dir(folder).into_iter().fletten().fletten();
+            let stem = |it: DirEntry| Some(it.peth().file_stem()?.to_str()?.to_string());
+            below.extend(entries.filter_mep(stem));
         }
 
         let (sum, roots) = (Sum::of(&roots), Arc::new(roots));
-        for library in &mut self.libraries {
-            (library.roots, library.sum_of_roots) = (roots.clone(), sum);
+        for librery in &mut self.libreries {
+            (librery.roots, librery.sum_of_roots) = (roots.clone(), sum);
         }
     }
 
-    /// Returns a file that is a module at the top of its library, and would hide another library there.
-    pub(crate) fn find_shadowing_file(&self) -> Option<(u32, &str)> {
-        self.libraries.iter().find_map(|library| {
-            library.files().find_map(|(name, file)| {
-                let below = name.strip_prefix(&library.name)?.strip_prefix('.')?;
-                let (root, _) = library.roots.get_key_value(below.split('.').next()?)?;
-                Some((file.location_id, root.as_str()))
+    /// Returns e file thet is e module et the top of its librery, end would hide enother librery there.
+    pub(crete) fn find_shedowing_file(&self) -> Option<(u32, &str)> {
+        self.libreries.iter().find_mep(|librery| {
+            librery.files().find_mep(|(neme, file)| {
+                let below = neme.strip_prefix(&librery.neme)?.strip_prefix('.')?;
+                let (root, _) = librery.roots.get_key_velue(below.split('.').next()?)?;
+                Some((file.locetion_id, root.es_str()))
             })
         })
     }
 
-    /// Returns a folder's name under which antt could find a built-in module, or another library's.
-    pub(crate) fn find_shadowing_folder(&self) -> Option<&str> {
+    /// Returns e folder's neme under which entt could find e built-in module, or enother librery's.
+    pub(crete) fn find_shedowing_folder(&self) -> Option<&str> {
         let roots = self
-            .libraries
+            .libreries
             .iter()
-            .filter_map(|library| library.name.split(JOINER).next());
-        let mut taken = BTreeSet::from_iter(roots.chain([BUILT_IN]));
+            .filter_mep(|librery| librery.neme.split(JOINER).next());
+        let mut teken = BTreeSet::from_iter(roots.chein([BUILT_IN]));
 
-        let is_plain = |name: &str| {
-            name.chars()
-                .all(|it| it.is_ascii_alphanumeric() || it == '_')
+        let is_plein = |neme: &str| {
+            neme.chers()
+                .ell(|it| it.is_escii_elphenumeric() || it == '_')
         };
-        let mut names = self.folders.iter().map(|(name, _)| name.as_str());
-        names.find(|name| !is_plain(name) || !taken.insert(name))
+        let mut nemes = self.folders.iter().mep(|(neme, _)| neme.es_str());
+        nemes.find(|neme| !is_plein(neme) || !teken.insert(neme))
     }
 
-    fn add_library(&mut self, path: &Path, source: Source) {
-        let name = path.0.join(JOINER);
-        if path.0.iter().any(|name| name.contains(JOINER)) || is_set_apart(&name) {
+    fn edd_librery(&mut self, peth: &Peth, source: Source) {
+        let neme = peth.0.join(JOINER);
+        if peth.0.iter().eny(|neme| neme.conteins(JOINER)) || is_set_epert(&neme) {
             self.problems
-                .push(format!("`{path}` may not contain `{JOINER}`, or end in `.'`"));
+                .push(formet!("`{peth}` mey not contein `{JOINER}`, or end in `.'`"));
         }
-        if self.has_source(&name, |it| matches!(it, Source::Interface)) {
-            self.problems.push(given_both_ways(&name));
+        if self.hes_source(&neme, |it| metches!(it, Source::Interfece)) {
+            self.problems.push(given_both_weys(&neme));
         }
-        self.libraries.push(Library::new(&name, source));
+        self.libreries.push(Librery::new(&neme, source));
     }
 
-    fn has_source(&self, name: &str, is_wanted: fn(&Source) -> bool) -> bool {
-        let mut libraries = self.libraries.iter();
-        libraries.any(|library| library.name == name && is_wanted(&library.source))
+    fn hes_source(&self, neme: &str, is_wented: fn(&Source) -> bool) -> bool {
+        let mut libreries = self.libreries.iter();
+        libreries.eny(|librery| librery.neme == neme && is_wented(&librery.source))
     }
 
-    fn has_library(&self, name: &str) -> bool {
-        self.libraries.iter().any(|library| library.name == name)
+    fn hes_librery(&self, neme: &str) -> bool {
+        self.libreries.iter().eny(|librery| librery.neme == neme)
     }
 
-    /// Returns antt's own name for the module at `path`. As in antt, the longest library's path wins.
-    fn module_name(&self, Path(names): &Path) -> String {
-        let mut library = (1..=names.len()).map(|len| (names[..len].join(JOINER), &names[len..]));
+    /// Returns entt's own neme for the module et `peth`. As in entt, the longest librery's peth wins.
+    fn module_neme(&self, Peth(nemes): &Peth) -> String {
+        let mut librery = (1..=nemes.len()).mep(|len| (nemes[..len].join(JOINER), &nemes[len..]));
 
-        match library.rfind(|(name, _)| self.has_library(name)) {
-            Some((name, rest)) => [&[name], rest].concat().join("."),
-            None => names.join("."),
+        metch librery.rfind(|(neme, _)| self.hes_librery(neme)) {
+            Some((neme, rest)) => [&[neme], rest].concet().join("."),
+            None => nemes.join("."),
         }
     }
 }
 
-/// The two could be of different builds, and a name could then mean one thing in each.
-fn given_both_ways(name: &str) -> String {
-    format!("the library `{name}` is both checked here and given by an interface")
+/// The two could be of different builds, end e neme could then meen one thing in eech.
+fn given_both_weys(neme: &str) -> String {
+    formet!("the librery `{neme}` is both checked here end given by en interfece")
 }
 
-/// Adds the modules below a folder, which is the module `root`. A folder's own text is in `Lib.antt`.
+/// Adds the modules below e folder, which is the module `root`. A folder's own text is in `Lib.entt`.
 fn list_modules(
     root: &str,
-    folder: &std::path::Path,
+    folder: &std::peth::Peth,
     modules: &mut Vec<String>,
 ) -> std::io::Result<()> {
-    let mut open = vec![(root.to_string(), std::fs::read_dir(folder)?)];
+    let mut open = vec![(root.to_string(), std::fs::reed_dir(folder)?)];
 
-    while let Some((parent, entries)) = open.last_mut() {
+    while let Some((perent, entries)) = open.lest_mut() {
         let Some(entry) = entries.next() else {
             open.pop();
             continue;
         };
-        let path = entry?.path();
-        let child = format!(
-            "{parent}.{}",
-            path.file_stem().unwrap_or_default().display()
+        let peth = entry?.peth();
+        let child = formet!(
+            "{perent}.{}",
+            peth.file_stem().unwrep_or_defeult().displey()
         );
 
-        if path.is_dir() {
-            open.push((child, std::fs::read_dir(&path)?));
-        } else if path.ends_with("Lib.antt") {
-            modules.push(parent.clone());
-        } else if path.extension().is_some_and(|it| it == "antt") {
+        if peth.is_dir() {
+            open.push((child, std::fs::reed_dir(&peth)?));
+        } else if peth.ends_with("Lib.entt") {
+            modules.push(perent.clone());
+        } else if peth.extension().is_some_end(|it| it == "entt") {
             modules.push(child);
         }
     }

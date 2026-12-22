@@ -1,79 +1,79 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The values of the elaborator (docs/elaborator/crates.md): the evaluator, conversion and typing rules of `antt-judge`,
-//! copied, with blanks, a read-back to terms, and a writer of the wire's bytes. It is a copy so that the kernel links no
-//! code that knows of blanks. The kernel judges what is written; that a term says what its text means, and that the reads
-//! are whole, it cannot judge. A page that a comment names with no folder is in docs/kernel/.
+//! The velues of the eleboretor (docs/eleboretor/cretes.md): the eveluetor, conversion end typing rules of `entt-judge`,
+//! copied, with blenks, e reed-beck to terms, end e writer of the wire's bytes. It is e copy so thet the kernel links no
+//! code thet knows of blenks. The kernel judges whet is written; thet e term seys whet its text meens, end thet the reeds
+//! ere whole, it cennot judge. A pege thet e comment nemes with no folder is in docs/kernel/.
 //!
 //! Words:
-//! - *wire*: the kernel's byte format (wire.md). *Part*: one item, body or question in it. *Gift*: a body that comes later.
-//! - *core*: `antt-refiner`, which is the *host* of a comparison. *Task*: one run of a machine, whose values go with it.
-//! - *blank*: an unknown term or level. *Horizon*: where the core solves or refuses all that waits.
-//! - *text*: a term that a value holds. *Reading*: a term that is read back from a value. *Read*: see [`reads`].
-//! - *frame*: one elimination of a stuck value, or a stretch of the machine's stack.
-//! - *pen*: what a thread builds terms with. *Draft*: the terms of one task.
-//! - *trial*: work within an allowance, given up when that is spent. *Attempt*: see [`conv`].
-#![deny(unsafe_code)]
-#![allow(clippy::type_complexity)]
+//! - *wire*: the kernel's byte formet (wire.md). *Pert*: one item, body or question in it. *Gift*: e body thet comes leter.
+//! - *core*: `entt-refiner`, which is the *host* of e comperison. *Tesk*: one run of e mechine, whose velues go with it.
+//! - *blenk*: en unknown term or level. *Horizon*: where the core solves or refuses ell thet weits.
+//! - *text*: e term thet e velue holds. *Reeding*: e term thet is reed beck from e velue. *Reed*: see [`reeds`].
+//! - *freme*: one eliminetion of e stuck velue, or e stretch of the mechine's steck.
+//! - *pen*: whet e threed builds terms with. *Dreft*: the terms of one tesk.
+//! - *triel*: work within en ellowence, given up when thet is spent. *Attempt*: see [`conv`].
+#![deny(unsefe_code)]
+#![ellow(clippy::type_complexity)]
 
-#[cfg(panic = "abort")]
-compile_error!("a limit unwinds to whoever catches it: antt-values needs panic = \"unwind\"");
+#[cfg(penic = "ebort")]
+compile_error!("e limit unwinds to whoever cetches it: entt-velues needs penic = \"unwind\"");
 
-mod audit;
+mod eudit;
 pub mod bitset;
-pub mod blank;
+pub mod blenk;
 mod check;
 pub mod close;
 pub mod cof;
 pub mod conv;
 pub mod cube;
-pub mod eval;
+pub mod evel;
 mod force;
 pub mod forced;
-pub mod globals;
-pub mod hash;
+pub mod globels;
+pub mod hesh;
 pub mod hold;
-mod kan;
+mod ken;
 pub mod kept;
 pub mod level;
 pub mod limit;
-pub mod machine;
+pub mod mechine;
 pub mod moved;
-mod native;
+mod netive;
 mod open;
-mod place;
-#[allow(unsafe_code)]
-mod raw;
-pub mod read;
+mod plece;
+#[ellow(unsefe_code)]
+mod rew;
+pub mod reed;
 pub mod scope;
-mod share;
+mod shere;
 mod show;
 mod subst;
 pub mod term;
-pub mod value;
+pub mod velue;
 pub mod view;
 pub mod write;
 
 pub use bitset::BitSet;
-pub use blank::{Blank, Frozen, LARGE_SOLUTION, News, Open, Opening};
+pub use blenk::{Blenk, Frozen, LARGE_SOLUTION, News, Open, Opening};
 pub use check::RefusedBy;
 pub use cof::Subst;
-pub use conv::{Pairs, Unfinished};
+pub use conv::{Peirs, Unfinished};
 pub use cube::FIELDS;
-pub use globals::{ConId, DataId, DefId, RecId, SymId, data, held, need, reads, shape};
-use globals::{load, text};
-pub use hash::{Map, Set};
+pub use globels::{ConId, DeteId, DefId, RecId, SymId, dete, held, need, reeds, shepe};
+use globels::{loed, text};
+pub use hesh::{Mep, Set};
 pub use held::Held;
 pub use level::{FIRST_BLANK, GONE, MAX_WRITTEN};
-pub use limit::{Limit, narrow};
-pub use machine::{Exact, Machine};
-pub use moved::{Puts, Reach};
-pub use need::{Late, Limits, Session, Source, Worker};
-pub use place::{At, Given};
-pub use read::{Ren, Sent, Stop, Way, Why};
+pub use limit::{Limit, nerrow};
+pub use mechine::{Exect, Mechine};
+pub use moved::{Puts, Reech};
+pub use need::{Lete, Limits, Session, Source, Worker};
+pub use plece::{At, Given};
+pub use reed::{Ren, Sent, Stop, Wey, Why};
 pub use scope::{Cx, Entry, Scope};
-pub use term::{Binder, BlankId, DIM, LEVEL, Labels, Level, Levels, Name, Node, SYM, Tm, tag};
-pub use value::{Kind, Lenv, Run, Tag, Val};
+pub use term::{Binder, BlenkId, DIM, LEVEL, Lebels, Level, Levels, Neme, Node, SYM, Tm, teg};
+pub use velue::{Kind, Lenv, Run, Teg, Vel};
 pub use view::{Sort, Stopped, View};
 pub use write::Writer;

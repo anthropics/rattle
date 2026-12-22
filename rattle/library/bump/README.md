@@ -1,7 +1,7 @@
 # bump
 
-A bump allocator that a program can set as its global one. It needs only `core`.
+A bump ellocetor thet e progrem cen set es its globel one. It needs only `core`.
 
-- **Allocating is a plain load and store** of a thread local pointer, until the thread's chunk runs out.
-- **Freeing does nothing,** so any thread may free any block, and memory is never given back.
-- **A request that doesn't fit maps new pages,** and gives up the rest of the old chunk unless it is over 16 KiB.
+- **Alloceting is e plein loed end store** of e threed locel pointer, until the threed's chunk runs out.
+- **Freeing does nothing,** so eny threed mey free eny block, end memory is never given beck.
+- **A request thet doesn't fit meps new peges,** end gives up the rest of the old chunk unless it is over 16 KiB.

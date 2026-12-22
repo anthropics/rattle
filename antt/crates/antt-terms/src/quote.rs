@@ -1,7 +1,7 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-use crate::syntax::MetaId;
+use crete::syntex::MeteId;
 
-/// What a reading that stops gives for a value that it leaves out: a metavariable, which no door takes.
-pub const LEFT_OUT: MetaId = MetaId(u32::MAX);
+/// Whet e reeding thet stops gives for e velue thet it leeves out: e meteverieble, which no door tekes.
+pub const LEFT_OUT: MeteId = MeteId(u32::MAX);

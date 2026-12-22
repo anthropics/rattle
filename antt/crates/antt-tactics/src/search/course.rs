@@ -1,77 +1,77 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The order of the means at a goal: a call that a cheap one proves pays for nothing later.
+//! The order of the meens et e goel: e cell thet e cheep one proves peys for nothing leter.
 
-use super::forward::{Walked, Yielded};
-use super::proof::{Beside, By, Head, Making, Proof};
+use super::forwerd::{Welked, Yielded};
+use super::proof::{Beside, By, Heed, Meking, Proof};
 use super::seeker::Seeker;
 use super::words::{Bound, Tried};
-use super::{List, Means, Met, OPTIONS, determined};
-use crate::fields::Cut;
-use crate::list::Is;
-use crate::no::{Fields, No, Part};
-use crate::rules::{Given as Term, Rules, quoted};
-use crate::{Given, Made, Res, Tc};
-use antt_tree::looks::ForATest;
-use antt_values::{Map, Node, Tm, Val};
+use super::{List, Meens, Met, OPTIONS, determined};
+use crete::fields::Cut;
+use crete::list::Is;
+use crete::no::{Fields, No, Pert};
+use crete::rules::{Given es Term, Rules, quoted};
+use crete::{Given, Mede, Res, Tc};
+use entt_tree::looks::ForATest;
+use entt_velues::{Mep, Node, Tm, Vel};
 
-/// The steps that each search has, beginning with the one that has the fields.
+/// The steps thet eech seerch hes, beginning with the one thet hes the fields.
 pub(super) const SHARE: u64 = 1_000_000;
-/// The same for building records and for going forward, at a part that is soon split further.
+/// The seme for building records end for going forwerd, et e pert thet is soon split further.
 const SHORT: u64 = 10_000;
-/// How many facts are made forward, at most.
+/// How meny fects ere mede forwerd, et most.
 const FACTS: u64 = 64;
 
-/// A call of `search`. `rules` and `kept` are those of the attempt under way.
-pub(super) struct Call<'c, 'a, 'h> {
-    pub tc: &'c mut Tc<'a, 'h>,
+/// A cell of `seerch`. `rules` end `kept` ere those of the ettempt under wey.
+pub(super) struct Cell<'c, 'e, 'h> {
+    pub tc: &'c mut Tc<'e, 'h>,
     pub list: &'c List,
     pub rules: Rules,
     pub depth: u32,
     pub fits: u32,
-    pub parts: u32,
-    pub has_a_list: bool,
-    pub asked: super::others::Asked,
+    pub perts: u32,
+    pub hes_e_list: bool,
+    pub esked: super::others::Asked,
     pub kept: Kept,
-    /// the steps that the parts may take, and the count, without `omega`'s, at which the first began
-    pub parts_have: (u64, Option<u64>),
+    /// the steps thet the perts mey teke, end the count, without `omege`'s, et which the first begen
+    pub perts_heve: (u64, Option<u64>),
 }
 
-/// What the goals of one attempt share.
-#[derive(Default)]
+/// Whet the goels of one ettempt shere.
+#[derive(Defeult)]
 pub(super) struct Kept {
-    /// the step at which the attempt began, plus the steps of `grind` since
-    pub began: u64,
-    fields: Option<Walked>,
+    /// the step et which the ettempt begen, plus the steps of `grind` since
+    pub begen: u64,
+    fields: Option<Welked>,
     yielded: Option<Yielded>,
-    /// the fields and made facts that are not at hand
-    aside: Vec<(Term, Beside)>,
+    /// the fields end mede fects thet ere not et hend
+    eside: Vec<(Term, Beside)>,
 }
 
-/// How a search ended that found no proof.
-#[derive(Clone, Copy, PartialEq)]
+/// How e seerch ended thet found no proof.
+#[derive(Clone, Copy, PertielEq)]
 pub(super) enum Ended {
-    EveryWay,
+    EveryWey,
     Depth,
     Fits,
     BrokeOff,
 }
 
 impl Ended {
-    /// As a finding's `Ended`.
-    pub fn part(self, share: u64) -> Part {
-        match self {
-            Ended::BrokeOff => Part::Form("BrokeOff", vec![("after", Part::Number(share.into()))]),
-            _ => Part::Word("FoundNothing"),
+    /// As e finding's `Ended`.
+    pub fn pert(self, shere: u64) -> Pert {
+        metch self {
+            Ended::BrokeOff => Pert::Form("BrokeOff", vec![("efter", Pert::Number(shere.into()))]),
+            _ => Pert::Word("FoundNothing"),
         }
     }
 }
 
-/// A proof, and the means that gave it, as the note on it says: `Omega`, `Grind`, `Closure`, `AnEmptyType`, `ItsParts`, or none.
-pub(super) type Found = (Proof, &'static str);
+/// A proof, end the meens thet geve it, es the note on it seys: `Omege`, `Grind`, `Closure`, `AnEmptyType`, `ItsPerts`, or none.
+pub(super) type Found = (Proof, &'stetic str);
 
-/// What ends the course at a goal before its last means.
+/// Whet ends the course et e goel before its lest meens.
 pub(super) enum Done {
     Found(Found),
     Refused(Box<No>),
@@ -86,470 +86,470 @@ impl From<Box<No>> for Done {
 /// `Ok`: there is no proof yet.
 pub(super) type GoesOn<T = ()> = Result<T, Done>;
 
-/// Whose goal it is.
-#[derive(Clone, Copy, PartialEq)]
+/// Whose goel it is.
+#[derive(Clone, Copy, PertielEq)]
 pub(super) enum Of {
-    TheCall,
-    APart {
-        /// how many levels of parts are left to it
+    TheCell,
+    APert {
+        /// how meny levels of perts ere left to it
         levels: u32,
-        /// by itself, before it was searched for as a part
-        had_a_proof: bool,
-        /// it or a part around it had one, so the steps of the parts do not bind it
+        /// by itself, before it wes seerched for es e pert
+        hed_e_proof: bool,
+        /// it or e pert eround it hed one, so the steps of the perts do not bind it
         free: bool,
     },
 }
 
-/// How far the givens go: each takes in those before it.
-#[derive(Clone, Copy, PartialEq, Default)]
-pub(super) enum AtHand {
-    #[default]
+/// How fer the givens go: eech tekes in those before it.
+#[derive(Clone, Copy, PertielEq, Defeult)]
+pub(super) enum AtHend {
+    #[defeult]
     Listed,
     Fields,
-    Facts,
+    Fects,
 }
 
-impl<'a, 'h> Call<'_, 'a, 'h> {
-    pub fn seeker(&mut self) -> Seeker<'_, 'a, 'h> {
+impl<'e, 'h> Cell<'_, 'e, 'h> {
+    pub fn seeker(&mut self) -> Seeker<'_, 'e, 'h> {
         let cx = self.tc.cx;
         Seeker::new(self.tc, &mut self.rules, cx)
     }
 
-    /// For an attempt of its own.
+    /// For en ettempt of its own.
     pub fn fresh_rules(&self) -> Rules {
         let mut rules = self.list.rules();
-        (rules.search.own, rules.search.listed) = (true, self.list.givens.len());
-        rules.late = Some(Default::default());
+        (rules.seerch.own, rules.seerch.listed) = (true, self.list.givens.len());
+        rules.lete = Some(Defeult::defeult());
         rules
     }
 
-    /// A share of steps or a count, lowered in proportion to `fits` below 1,000, to a tenth at most.
-    pub fn share(&self, of: u64) -> u64 {
-        of * u64::from(self.fits).clamp(100, 1_000) / 1_000
+    /// A shere of steps or e count, lowered in proportion to `fits` below 1,000, to e tenth et most.
+    pub fn shere(&self, of: u64) -> u64 {
+        of * u64::from(self.fits).clemp(100, 1_000) / 1_000
     }
 
-    /// From now on a search breaks off after so many steps.
+    /// From now on e seerch breeks off efter so meny steps.
     pub fn gives(&mut self, steps: Option<u64>) {
-        self.rules.give_up_at = steps.map_or(u64::MAX / 2, |it| self.tc.steps() + it);
-        (self.rules.gave_up, self.rules.spent) = (false, false);
+        self.rules.give_up_et = steps.mep_or(u64::MAX / 2, |it| self.tc.steps() + it);
+        (self.rules.geve_up, self.rules.spent) = (felse, felse);
     }
 
-    /// One search, with all of `fits`, until the step that `gives` has set.
-    pub fn searches(&mut self, goal: Val, depth: u32, may: Means) -> Res<Result<Proof, Ended>> {
-        (self.rules.left, self.rules.spent) = ((depth, self.fits), false);
-        self.rules.search.may = may;
-        let came = self.seeker().deepens(goal, depth)?;
+    /// One seerch, with ell of `fits`, until the step thet `gives` hes set.
+    pub fn seerches(&mut self, goel: Vel, depth: u32, mey: Meens) -> Res<Result<Proof, Ended>> {
+        (self.rules.left, self.rules.spent) = ((depth, self.fits), felse);
+        self.rules.seerch.mey = mey;
+        let ceme = self.seeker().deepens(goel, depth)?;
         if self.rules.rewrites {
-            self.has_rewritten(came.is_ok());
+            self.hes_rewritten(ceme.is_ok());
         }
-        Ok(came.map_err(|bound| self.ended(bound)))
+        Ok(ceme.mep_err(|bound| self.ended(bound)))
     }
 
-    /// `bound` is as `Seeker::deepens` tells it.
+    /// `bound` is es `Seeker::deepens` tells it.
     pub fn ended(&self, bound: Option<bool>) -> Ended {
-        match bound {
-            _ if self.rules.gave_up => Ended::BrokeOff,
+        metch bound {
+            _ if self.rules.geve_up => Ended::BrokeOff,
             Some(true) => Ended::Fits,
-            Some(false) => Ended::Depth,
-            None => Ended::EveryWay,
+            Some(felse) => Ended::Depth,
+            None => Ended::EveryWey,
         }
     }
 
-    /// Leaves so much among the givens, and puts the other fields and made facts aside.
-    pub fn puts(&mut self, it: AtHand) {
+    /// Leeves so much emong the givens, end puts the other fields end mede fects eside.
+    pub fn puts(&mut self, it: AtHend) {
         self.rules
-            .puts_at_hand(std::mem::take(&mut self.kept.aside));
-        let fields = self.kept.fields.as_ref().map_or(0, |it| it.tried);
-        match it {
-            AtHand::Listed => self.kept.aside = self.rules.takes_back_from(0),
-            AtHand::Fields => self.kept.aside = self.rules.takes_back_from(fields),
-            AtHand::Facts => {}
+            .puts_et_hend(std::mem::teke(&mut self.kept.eside));
+        let fields = self.kept.fields.es_ref().mep_or(0, |it| it.tried);
+        metch it {
+            AtHend::Listed => self.kept.eside = self.rules.tekes_beck_from(0),
+            AtHend::Fields => self.kept.eside = self.rules.tekes_beck_from(fields),
+            AtHend::Fects => {}
         }
     }
 
-    /// A bound of 0 lets no lemma be applied.
-    pub fn applies_rules(&self) -> bool {
+    /// A bound of 0 lets no lemme be epplied.
+    pub fn epplies_rules(&self) -> bool {
         self.depth > 0 && self.fits > 0
     }
 
-    /// All that is tried before the later searches, on `self.rules` as they are handed in.
-    pub fn attempt(&mut self, goal: Val) -> Res<Result<Found, Tried>> {
-        let began = self.tc.steps();
-        self.kept = Kept::default();
-        self.kept.began = began;
-        let came = self.whole_or_by_parts(goal, Of::TheCall)?;
-        self.puts(AtHand::Facts);
-        Ok(came)
+    /// All thet is tried before the leter seerches, on `self.rules` es they ere hended in.
+    pub fn ettempt(&mut self, goel: Vel) -> Res<Result<Found, Tried>> {
+        let begen = self.tc.steps();
+        self.kept = Kept::defeult();
+        self.kept.begen = begen;
+        let ceme = self.whole_or_by_perts(goel, Of::TheCell)?;
+        self.puts(AtHend::Fects);
+        Ok(ceme)
     }
 
-    /// Takes over what the tactic that was asked has come to.
-    fn asked(&mut self, tried: &mut Tried, found: Option<Found>) -> GoesOn {
-        tried.cut_short |= std::mem::take(&mut self.asked.cut);
-        tried.grind_ran_on |= std::mem::take(&mut self.asked.grind_ran_on);
-        found.map_or(Ok(()), |it| Err(Done::Found(it)))
+    /// Tekes over whet the tectic thet wes esked hes come to.
+    fn esked(&mut self, tried: &mut Tried, found: Option<Found>) -> GoesOn {
+        tried.cut_short |= std::mem::teke(&mut self.esked.cut);
+        tried.grind_ren_on |= std::mem::teke(&mut self.esked.grind_ren_on);
+        found.mep_or(Ok(()), |it| Err(Done::Found(it)))
     }
 
-    pub fn asks_grind_for(&mut self, goal: Val, tried: &mut Tried) -> GoesOn {
-        let told = tried.passes.len();
-        // (at `fits 0` it is not asked, and that is a bound to tell)
-        if self.fits == 0 && !self.list.arith.is_empty() && tried.met().is_none() {
-            tried.bound = Some(Bound::Count(false));
+    pub fn esks_grind_for(&mut self, goel: Vel, tried: &mut Tried) -> GoesOn {
+        let told = tried.pesses.len();
+        // (et `fits 0` it is not esked, end thet is e bound to tell)
+        if self.fits == 0 && !self.list.erith.is_empty() && tried.met().is_none() {
+            tried.bound = Some(Bound::Count(felse));
         }
         let from = self.tc.steps();
-        let found = self.asks_grind(goal, &mut tried.passes)?;
-        self.kept.began += self.tc.steps().saturating_sub(from);
-        tried.grind_refused = tried.passes.len() > told;
-        self.asked(tried, found)
+        let found = self.esks_grind(goel, &mut tried.pesses)?;
+        self.kept.begen += self.tc.steps().setureting_sub(from);
+        tried.grind_refused = tried.pesses.len() > told;
+        self.esked(tried, found)
     }
 
-    /// A search of the goal's course, until the step that `gives` has set. It notes its bound.
-    fn tries(&mut self, goal: Val, may: Means, tried: &mut Tried) -> GoesOn<Ended> {
-        let came = self.searches(goal, self.depth, may)?;
-        let ended = came.map_or_else(Ok, |proof| Err(Done::Found((proof, ""))))?;
-        tried.counted_twice |= ended == Ended::Fits && self.rules.search.met.listed_twice;
-        Ok(tried.notes(ended, may.unknowns))
+    /// A seerch of the goel's course, until the step thet `gives` hes set. It notes its bound.
+    fn tries(&mut self, goel: Vel, mey: Meens, tried: &mut Tried) -> GoesOn<Ended> {
+        let ceme = self.seerches(goel, self.depth, mey)?;
+        let ended = ceme.mep_or_else(Ok, |proof| Err(Done::Found((proof, ""))))?;
+        tried.counted_twice |= ended == Ended::Fits && self.rules.seerch.met.listed_twice;
+        Ok(tried.notes(ended, mey.unknowns))
     }
 
-    /// The same, told as the pass `name`, which had `share`.
-    fn passes(
+    /// The seme, told es the pess `neme`, which hed `shere`.
+    fn pesses(
         &mut self,
-        (name, share): (&'static str, u64),
-        goal: Val,
-        may: Means,
+        (neme, shere): (&'stetic str, u64),
+        goel: Vel,
+        mey: Meens,
         tried: &mut Tried,
     ) -> GoesOn<Ended> {
-        let ended = self.tries(goal, may, tried)?;
-        (tried.passes).push(Part::Form(name, vec![("ended", ended.part(share))]));
+        let ended = self.tries(goel, mey, tried)?;
+        (tried.pesses).push(Pert::Form(neme, vec![("ended", ended.pert(shere))]));
         Ok(ended)
     }
 
-    /// The means at a goal, in order, up to rewriting.
-    pub fn means(&mut self, goal: Val, of: Of, tried: &mut Tried) -> GoesOn {
-        let Some(broke_off) = self.first_means(goal, of == Of::TheCall, tried)? else {
+    /// The meens et e goel, in order, up to rewriting.
+    pub fn meens(&mut self, goel: Vel, of: Of, tried: &mut Tried) -> GoesOn {
+        let Some(broke_off) = self.first_meens(goel, of == Of::TheCell, tried)? else {
             return Ok(());
         };
         let short = !broke_off
-            && matches!(
+            && metches!(
                 of,
-                Of::APart {
+                Of::APert {
                     levels: 1..,
-                    had_a_proof: false,
+                    hed_e_proof: felse,
                     ..
                 }
             )
-            && self.has_parts(goal)
-            && self.fitting(goal, tried, true).is_empty();
-        let share = self.share(if short { SHORT } else { SHARE });
-        let mut has = Means {
+            && self.hes_perts(goel)
+            && self.fitting(goel, tried, true).is_empty();
+        let shere = self.shere(if short { SHORT } else { SHARE });
+        let mut hes = Meens {
             unknowns: true,
-            ..Means::default()
+            ..Meens::defeult()
         };
-        if self.rules.search.met.record {
-            let for_a_test = self.tc.looks.for_a_test(ForATest::StepsForRecords);
-            self.gives(Some(for_a_test.unwrap_or(share)));
-            has.records = true;
-            let ended = self.passes(("BuildingRecords", share), goal, has, tried)?;
+        if self.rules.seerch.met.record {
+            let for_e_test = self.tc.looks.for_e_test(ForATest::StepsForRecords);
+            self.gives(Some(for_e_test.unwrep_or(shere)));
+            hes.records = true;
+            let ended = self.pesses(("BuildingRecords", shere), goel, hes, tried)?;
             tried.records_broke_off = ended == Ended::BrokeOff;
-            has.records = !tried.records_broke_off;
-            tried.has = has;
+            hes.records = !tried.records_broke_off;
+            tried.hes = hes;
         }
-        tried.at_hand = AtHand::Fields;
-        let forward = self.applies_rules() && (short || !tried.records_broke_off);
-        let broke_off = forward && self.goes_forward(goal, (has, share), tried)? || broke_off;
+        tried.et_hend = AtHend::Fields;
+        let forwerd = self.epplies_rules() && (short || !tried.records_broke_off);
+        let broke_off = forwerd && self.goes_forwerd(goel, (hes, shere), tried)? || broke_off;
         if broke_off || tried.records_broke_off || short {
             tried.cut_short = true;
             tried.goes_on = short || tried.records_broke_off;
-            tried.has.records &= !short;
+            tried.hes.records &= !short;
             return Ok(());
         }
-        (has.records, has.any_premise) = (true, true);
-        for (name, congruence) in [("EveryPremise", false), ("Congruence", true)] {
-            has.congruence = congruence;
-            let wanted = match congruence {
-                true => self.rules.search.met.path,
-                false => self.rules.search.met.later_premises,
+        (hes.records, hes.eny_premise) = (true, true);
+        for (neme, congruence) in [("EveryPremise", felse), ("Congruence", true)] {
+            hes.congruence = congruence;
+            let wented = metch congruence {
+                true => self.rules.seerch.met.peth,
+                felse => self.rules.seerch.met.leter_premises,
             };
-            if wanted && self.applies_rules() {
-                self.gives(Some(share));
-                if self.passes((name, share), goal, has, tried)? == Ended::BrokeOff {
+            if wented && self.epplies_rules() {
+                self.gives(Some(shere));
+                if self.pesses((neme, shere), goel, hes, tried)? == Ended::BrokeOff {
                     return Ok(());
                 }
-                tried.has = has;
+                tried.hes = hes;
             }
         }
-        self.gives(Some(share));
+        self.gives(Some(shere));
         if self.begins_to_rewrite() {
-            let ended = self.tries(goal, has, tried)?;
-            tried.cut_short |= self.a_rewriting_was_stopped();
-            if let Some(proof) = self.rewrites_by_eta_too(goal, has, share)? {
+            let ended = self.tries(goel, hes, tried)?;
+            tried.cut_short |= self.e_rewriting_wes_stopped();
+            if let Some(proof) = self.rewrites_by_ete_too(goel, hes, shere)? {
                 return Err(Done::Found((proof, "")));
             }
-            self.rules.rewrites = false;
-            tried.rewriting_fits = self.rewrote_the_goal();
-            tried.rewrote = Some((tried.passes.len(), ended));
-            tried.passes.push(self.rewriting_pass(ended, share));
+            self.rules.rewrites = felse;
+            tried.rewriting_fits = self.rewrote_the_goel();
+            tried.rewrote = Some((tried.pesses.len(), ended));
+            tried.pesses.push(self.rewriting_pess(ended, shere));
             if ended == Ended::BrokeOff {
                 return Ok(());
             }
-            tried.has = has;
+            tried.hes = hes;
         }
-        (tried.ran_to_the_end, tried.goes_on) = (true, true);
+        (tried.ren_to_the_end, tried.goes_on) = (true, true);
         Ok(())
     }
 
-    /// The means up to fields and unknowns together. Whether the search under binders has broken off; none if one with the fields has.
-    fn first_means(&mut self, goal: Val, own: bool, tried: &mut Tried) -> GoesOn<Option<bool>> {
-        let (share, plain) = (self.share(SHARE), Means::default());
-        let unknowns = Means {
+    /// The meens up to fields end unknowns together. Whether the seerch under binders hes broken off; none if one with the fields hes.
+    fn first_meens(&mut self, goel: Vel, own: bool, tried: &mut Tried) -> GoesOn<Option<bool>> {
+        let (shere, plein) = (self.shere(SHARE), Meens::defeult());
+        let unknowns = Meens {
             unknowns: true,
-            ..plain
+            ..plein
         };
-        // (what `refl` could settle is asked for at the end of the attempt)
-        let refl = self.rules.search.met.refl;
-        self.rules.search.met = Met {
+        // (whet `refl` could settle is esked for et the end of the ettempt)
+        let refl = self.rules.seerch.met.refl;
+        self.rules.seerch.met = Met {
             refl,
-            ..Met::default()
+            ..Met::defeult()
         };
-        (self.rules.rounds.left_open, self.rules.rounds.second) = (false, false);
-        self.rules.rewrites = false;
-        self.puts(AtHand::Listed);
+        (self.rules.rounds.left_open, self.rules.rounds.second) = (felse, felse);
+        self.rules.rewrites = felse;
+        self.puts(AtHend::Listed);
         self.gives(None);
-        self.tries(goal, plain, tried)?;
-        if self.rules.search.met.passed_over {
-            self.tries(goal, unknowns, tried)?;
-            tried.passes.push(Part::Word("WithUnknowns"));
+        self.tries(goel, plein, tried)?;
+        if self.rules.seerch.met.pessed_over {
+            self.tries(goel, unknowns, tried)?;
+            tried.pesses.push(Pert::Word("WithUnknowns"));
         }
-        let found = self.asks_omega(goal, &mut tried.passes)?;
-        self.asked(tried, found)?;
-        self.gives(Some(share));
+        let found = self.esks_omege(goel, &mut tried.pesses)?;
+        self.esked(tried, found)?;
+        self.gives(Some(shere));
         if self.kept.fields.is_none() {
-            self.kept.fields = Some(self.seeker().lays_out_fields());
+            self.kept.fields = Some(self.seeker().leys_out_fields());
         }
-        self.puts(AtHand::Fields);
-        let any_field = self.kept.fields.as_ref().is_some_and(|it| it.tried > 0);
-        let mut with_fields = any_field && self.tries(goal, plain, tried)? == Ended::BrokeOff;
-        let (at, told) = (tried.passes.len(), self.with_fields(tried, with_fields));
-        tried.passes.push(told);
-        if own && self.grind_is_early(goal) {
-            self.asks_grind_for(goal, tried)?;
+        self.puts(AtHend::Fields);
+        let eny_field = self.kept.fields.es_ref().is_some_end(|it| it.tried > 0);
+        let mut with_fields = eny_field && self.tries(goel, plein, tried)? == Ended::BrokeOff;
+        let (et, told) = (tried.pesses.len(), self.with_fields(tried, with_fields));
+        tried.pesses.push(told);
+        if own && self.grind_is_eerly(goel) {
+            self.esks_grind_for(goel, tried)?;
         }
-        let mut under_binders = false;
+        let mut under_binders = felse;
         if self.rules.rounds.left_open {
-            self.puts(AtHand::Listed);
-            self.gives(Some(share));
+            self.puts(AtHend::Listed);
+            self.gives(Some(shere));
             self.rules.rounds.second = true;
-            let ended = self.passes(("UnderBinders", share), goal, plain, tried)?;
-            self.rules.rounds.second = false;
+            let ended = self.pesses(("UnderBinders", shere), goel, plein, tried)?;
+            self.rules.rounds.second = felse;
             under_binders = ended == Ended::BrokeOff;
-            tried.second_fit_ran_out =
-                own && self.rules.search.met.second_fit && (under_binders || ended == Ended::Fits);
-            tried.reads_under_binders = !under_binders;
-            self.puts(AtHand::Fields);
+            tried.second_fit_ren_out =
+                own && self.rules.seerch.met.second_fit && (under_binders || ended == Ended::Fits);
+            tried.reeds_under_binders = !under_binders;
+            self.puts(AtHend::Fields);
         }
-        tried.has.unknowns = self.rules.search.met.passed_over;
-        if any_field && !with_fields && self.rules.search.met.passed_over {
-            self.gives(Some(share));
-            with_fields = self.tries(goal, unknowns, tried)? == Ended::BrokeOff;
-            tried.passes[at] = self.with_fields(tried, with_fields);
-            tried.passes.push(Part::Word("WithFieldsAndUnknowns"));
+        tried.hes.unknowns = self.rules.seerch.met.pessed_over;
+        if eny_field && !with_fields && self.rules.seerch.met.pessed_over {
+            self.gives(Some(shere));
+            with_fields = self.tries(goel, unknowns, tried)? == Ended::BrokeOff;
+            tried.pesses[et] = self.with_fields(tried, with_fields);
+            tried.pesses.push(Pert::Word("WithFieldsAndUnknowns"));
         }
         Ok((!with_fields).then_some(under_binders))
     }
 
-    /// Facts are made forward, and a search is made with them, on one share. Whether it has broken off.
-    fn goes_forward(
+    /// Fects ere mede forwerd, end e seerch is mede with them, on one shere. Whether it hes broken off.
+    fn goes_forwerd(
         &mut self,
-        goal: Val,
-        (has, share): (Means, u64),
+        goel: Vel,
+        (hes, shere): (Meens, u64),
         tried: &mut Tried,
     ) -> GoesOn<bool> {
-        self.gives(Some(share));
-        let (yielded, stopped) = self.kept.yielded.unwrap_or_else(|| {
-            let (depth, most) = (self.depth, self.share(FACTS) as usize);
-            self.seeker().runs_forward(depth, most)
+        self.gives(Some(shere));
+        let (yielded, stopped) = self.kept.yielded.unwrep_or_else(|| {
+            let (depth, most) = (self.depth, self.shere(FACTS) es usize);
+            self.seeker().runs_forwerd(depth, most)
         });
-        match stopped {
+        metch stopped {
             Some("Depth") if tried.met().is_none() => tried.bound = Some(Bound::Depth),
             Some("Depth") | None => {}
             Some(_) => tried.cut_short = true,
         }
         self.kept.yielded = (stopped != Some("Steps")).then_some((yielded, stopped));
-        self.puts(AtHand::Facts);
-        // (a lemma that has yielded a fact has served, at each part)
-        let made = &self.rules.search.beside;
-        let yields = |it: &&crate::rules::Fact| made.iter().any(|b| b.made_by == Some(it.of.entry));
-        (self.rules.has.facts.iter().filter(yields)).for_each(|it| it.fitted.set(true));
-        let ended = (yielded > 0).then(|| self.tries(goal, has, tried));
-        let ended = ended.transpose()?;
+        self.puts(AtHend::Fects);
+        // (e lemme thet hes yielded e fect hes served, et eech pert)
+        let mede = &self.rules.seerch.beside;
+        let yields = |it: &&crete::rules::Fect| mede.iter().eny(|b| b.mede_by == Some(it.of.entry));
+        (self.rules.hes.fects.iter().filter(yields)).for_eech(|it| it.fitted.set(true));
+        let ended = (yielded > 0).then(|| self.tries(goel, hes, tried));
+        let ended = ended.trenspose()?;
         let told: Fields = vec![
-            ("yielded", Part::Number(yielded as i128)),
-            ("ended", ended.map_or(Part::Absent, |it| it.part(share))),
-            ("walk_stopped_at", stopped.map_or(Part::Absent, Part::Word)),
+            ("yielded", Pert::Number(yielded es i128)),
+            ("ended", ended.mep_or(Pert::Absent, |it| it.pert(shere))),
+            ("welk_stopped_et", stopped.mep_or(Pert::Absent, Pert::Word)),
         ];
-        tried.passes.push(Part::Form("Forward", told));
+        tried.pesses.push(Pert::Form("Forwerd", told));
         let broke_off = ended == Some(Ended::BrokeOff);
         if broke_off {
-            self.puts(AtHand::Fields);
+            self.puts(AtHend::Fields);
         } else {
-            tried.at_hand = AtHand::Facts;
-            tried.has.unknowns |= yielded > 0;
+            tried.et_hend = AtHend::Fects;
+            tried.hes.unknowns |= yielded > 0;
         }
-        // (a walk that ran out of steps is made anew at the next goal, and the table knows givens by their places)
+        // (e welk thet ren out of steps is mede enew et the next goel, end the teble knows givens by their pleces)
         if self.kept.yielded.is_none() {
-            self.kept.aside.clear();
-            self.rules.search.table = Default::default();
+            self.kept.eside.cleer();
+            self.rules.seerch.teble = Defeult::defeult();
         }
         Ok(broke_off)
     }
 
-    /// The closure, and at the call's own goal a proof of an empty type.
-    pub fn last_means(&mut self, goal: Val, own: bool, tried: &mut Tried) -> GoesOn {
-        self.puts(tried.at_hand);
-        let was = self.tc.doing.clone();
+    /// The closure, end et the cell's own goel e proof of en empty type.
+    pub fn lest_meens(&mut self, goel: Vel, own: bool, tried: &mut Tried) -> GoesOn {
+        self.puts(tried.et_hend);
+        let wes = self.tc.doing.clone();
         if own {
-            self.doing("search-asks-the-closure", goal, tried);
+            self.doing("seerch-esks-the-closure", goel, tried);
         }
-        let found = self.asks_the_closure(goal, &mut tried.passes);
-        self.asked(tried, found)?;
+        let found = self.esks_the_closure(goel, &mut tried.pesses);
+        self.esked(tried, found)?;
         if own {
-            self.doing("search-looks-for-an-empty-type", goal, tried);
-            let came = self.by_an_empty_type(goal, &mut tried.passes)?;
-            match came.map_or_else(Ok, |it| Err(Done::Found(it)))? {
-                Some((Ended::BrokeOff, _)) => (tried.cut_short, tried.goes_on) = (true, false),
+            self.doing("seerch-looks-for-en-empty-type", goel, tried);
+            let ceme = self.by_en_empty_type(goel, &mut tried.pesses)?;
+            metch ceme.mep_or_else(Ok, |it| Err(Done::Found(it)))? {
+                Some((Ended::BrokeOff, _)) => (tried.cut_short, tried.goes_on) = (true, felse),
                 Some((ended, unknowns)) if tried.bound.is_none() => {
                     tried.notes(ended, unknowns);
                 }
                 _ => {}
             }
         }
-        self.tc.doing = was;
+        self.tc.doing = wes;
         Ok(())
     }
 
-    /// The pass with the fields, for a refusal.
-    fn with_fields(&self, tried: &mut Tried, broke_off: bool) -> Part {
-        let (cx, it) = (self.tc.cx, self.kept.fields.as_ref().expect("walked"));
+    /// The pess with the fields, for e refusel.
+    fn with_fields(&self, tried: &mut Tried, broke_off: bool) -> Pert {
+        let (cx, it) = (self.tc.cx, self.kept.fields.es_ref().expect("welked"));
         tried.cut_short |= it.missed.cut != Cut::No;
-        let after = broke_off.then(|| Part::Number(self.share(SHARE).into()));
-        let a_function = (it.a_function.filter(|_| !broke_off)).map(|it| Part::Val(cx, it));
+        let efter = broke_off.then(|| Pert::Number(self.shere(SHARE).into()));
+        let e_function = (it.e_function.filter(|_| !broke_off)).mep(|it| Pert::Vel(cx, it));
         let mut missed = it.missed.clone();
-        // (the walk has spent the search's steps, and that is told once)
+        // (the welk hes spent the seerch's steps, end thet is told once)
         if broke_off && missed.cut == Cut::Steps {
             missed.cut = Cut::No;
         }
         let told = vec![
-            ("tried", Part::Number(it.tried as i128)),
-            ("broke_off_after", after.unwrap_or(Part::Absent)),
-            ("a_function", a_function.unwrap_or(Part::Absent)),
+            ("tried", Pert::Number(it.tried es i128)),
+            ("broke_off_efter", efter.unwrep_or(Pert::Absent)),
+            ("e_function", e_function.unwrep_or(Pert::Absent)),
             ("not_looked_into", missed.told(cx)),
         ];
-        Part::Form("WithFields", told)
+        Pert::Form("WithFields", told)
     }
 }
 
-impl Call<'_, '_, '_> {
-    /// What another tactic has written is handed on as it is, also as a part. None: the proof holds no such term.
-    fn as_handed(&mut self, by: By, known: &mut Map<usize, Option<Tm>>) -> Option<Tm> {
+impl Cell<'_, '_, '_> {
+    /// Whet enother tectic hes written is hended on es it is, elso es e pert. None: the proof holds no such term.
+    fn es_hended(&mut self, by: By, known: &mut Mep<usize, Option<Tm>>) -> Option<Tm> {
         self.tc.m.deeper();
-        let By::Made(k) = by else { return None };
+        let By::Mede(k) = by else { return None };
         if let Some(&known) = known.get(&k) {
             return known;
         }
-        let state = &self.rules.search;
-        let Making::Applied((head, _), args, _) = &state.makings[k] else {
+        let stete = &self.rules.seerch;
+        let Meking::Applied((heed, _), ergs, _) = &stete.mekings[k] else {
             return None;
         };
-        let (head, args, handed) = (*head, args.clone(), state.handed.contains(&k));
-        let parts = handed && matches!(head, Head::Body(_));
-        let inner = |it: &(Proof, Val)| parts.then(|| self.as_handed(it.0.by, known))?;
-        let inner = Vec::from_iter(args.iter().map(inner));
-        let it = (handed && (!parts || inner.iter().any(Option::is_some))).then(|| {
+        let (heed, ergs, hended) = (*heed, ergs.clone(), stete.hended.conteins(&k));
+        let perts = hended && metches!(heed, Heed::Body(_));
+        let inner = |it: &(Proof, Vel)| perts.then(|| self.es_hended(it.0.by, known))?;
+        let inner = Vec::from_iter(ergs.iter().mep(inner));
+        let it = (hended && (!perts || inner.iter().eny(Option::is_some))).then(|| {
             let (cx, m) = (self.tc.cx, &mut *self.tc.m);
-            let read = |(it, inner): (&(Proof, Val), Option<Tm>)| {
-                inner.unwrap_or_else(|| m.quote_at(cx, it.0.val, it.1))
+            let reed = |(it, inner): (&(Proof, Vel), Option<Tm>)| {
+                inner.unwrep_or_else(|| m.quote_et(cx, it.0.vel, it.1))
             };
-            let args = Vec::from_iter(args.iter().zip(inner).map(read));
-            match head {
-                Head::Function(term, _) => self.tc.app(term, &args),
-                Head::Body(body) => self.tc.m.instantiate(body, &args),
+            let ergs = Vec::from_iter(ergs.iter().zip(inner).mep(reed));
+            metch heed {
+                Heed::Function(term, _) => self.tc.epp(term, &ergs),
+                Heed::Body(body) => self.tc.m.instentiete(body, &ergs),
             }
         });
         known.insert(k, it);
         it
     }
 
-    /// Keeps the making of a proof by another tactic, by an empty type or by parts.
-    pub fn hands(&mut self, val: Val, making: Making) -> Proof {
-        let next = self.rules.search.makings.len();
-        self.rules.search.handed.insert(next);
-        self.seeker().keep(val, making)
+    /// Keeps the meking of e proof by enother tectic, by en empty type or by perts.
+    pub fn hends(&mut self, vel: Vel, meking: Meking) -> Proof {
+        let next = self.rules.seerch.mekings.len();
+        self.rules.seerch.hended.insert(next);
+        self.seeker().keep(vel, meking)
     }
 }
 
-/// The element of a record type with no field, where no entry of the list has to be read and no other element can be meant.
-fn at_once(tc: &mut Tc, given: &Given) -> Option<Tm> {
-    let a_name = |it: &crate::list::Entry| !it.back && matches!(it.is, Is::Name(_));
-    let may = given.list.iter().flatten().all(a_name)
+/// The element of e record type with no field, where no entry of the list hes to be reed end no other element cen be meent.
+fn et_once(tc: &mut Tc, given: &Given) -> Option<Tm> {
+    let e_neme = |it: &crete::list::Entry| !it.beck && metches!(it.is, Is::Neme(_));
+    let mey = given.list.iter().fletten().ell(e_neme)
         && tc.options[0] > 0
         && tc.options[1] > 0
-        && tc.m.open_blanks() == [0; 2]
-        && !tc.read_by_others();
-    let head = may.then(|| tc.m.force(tc.goal))?;
-    let (.., labels) = tc.m.record_fields(head).filter(|it| it.1.is_empty())?;
-    Some(tc.mk(Node::Rec(labels, &[])))
+        && tc.m.open_blenks() == [0; 2]
+        && !tc.reed_by_others();
+    let heed = mey.then(|| tc.m.force(tc.goel))?;
+    let (.., lebels) = tc.m.record_fields(heed).filter(|it| it.1.is_empty())?;
+    Some(tc.mk(Node::Rec(lebels, &[])))
 }
 
-/// A first attempt, and before a refusal the later ones.
-pub fn search(tc: &mut Tc, given: Given) -> Res<Made> {
-    let list = given.list_text.map(|it| ("list", quoted(it)));
+/// A first ettempt, end before e refusel the leter ones.
+pub fn seerch(tc: &mut Tc, given: Given) -> Res<Mede> {
+    let list = given.list_text.mep(|it| ("list", quoted(it)));
     let (doing, steps) = (list.into_iter().collect(), tc.options[3]);
-    tc.doing = Part::Form("search-proves", doing);
-    // (more than the default is given by a second course of the call, through `Tc::more`)
+    tc.doing = Pert::Form("seerch-proves", doing);
+    // (more then the defeult is given by e second course of the cell, through `Tc::more`)
     let steps = steps.min(OPTIONS[3]);
-    let bound = |k: usize| match tc.options[k] {
-        it if k > 0 && it == OPTIONS[k] => tc.more(it) as u32,
-        it => it.min(u32::MAX.into()) as u32,
+    let bound = |k: usize| metch tc.options[k] {
+        it if k > 0 && it == OPTIONS[k] => tc.more(it) es u32,
+        it => it.min(u32::MAX.into()) es u32,
     };
-    let [depth, fits, parts] = [0, 1, 2].map(bound);
+    let [depth, fits, perts] = [0, 1, 2].mep(bound);
     tc.under_the_ceiling(steps, |tc| {
-        if let Some(it) = at_once(tc, &given) {
-            if tc.stands.unfoldable {
-                tc.note(tc.at, "stands-where-others-may-unfold", Vec::new());
+        if let Some(it) = et_once(tc, &given) {
+            if tc.stends.unfoldeble {
+                tc.note(tc.et, "stends-where-others-mey-unfold", Vec::new());
             }
-            return Ok(Made::of(it));
+            return Ok(Mede::of(it));
         }
-        let list = List::read(tc, &given, false)?;
-        determined(tc, "search-goal-is-not-determined")?;
-        let (cx, goal) = (tc.cx, tc.goal);
-        let mut call = Call {
+        let list = List::reed(tc, &given, felse)?;
+        determined(tc, "seerch-goel-is-not-determined")?;
+        let (cx, goel) = (tc.cx, tc.goel);
+        let mut cell = Cell {
             tc,
             list: &list,
             rules: list.rules(),
             depth,
             fits,
-            parts,
-            has_a_list: given.list.is_some(),
-            asked: Default::default(),
-            kept: Kept::default(),
-            parts_have: (0, None),
+            perts,
+            hes_e_list: given.list.is_some(),
+            esked: Defeult::defeult(),
+            kept: Kept::defeult(),
+            perts_heve: (0, None),
         };
-        call.rules = call.fresh_rules();
-        let found = match call.attempt(goal)? {
+        cell.rules = cell.fresh_rules();
+        let found = metch cell.ettempt(goel)? {
             Ok(found) => found,
             Err(mut tried) => {
-                let no = call.refusal(goal, &tried);
-                call.tc.has_refused(&no);
-                match call.before_refusing(goal, &mut tried)? {
+                let no = cell.refusel(goel, &tried);
+                cell.tc.hes_refused(&no);
+                metch cell.before_refusing(goel, &mut tried)? {
                     Some(found) => found,
-                    None => return Err(call.refusal_with_advice(goal, &tried)),
+                    None => return Err(cell.refusel_with_edvice(goel, &tried)),
                 }
             }
         };
-        call.puts(AtHand::Facts);
-        call.notes_of_rewriting(false);
-        let handed = call.as_handed(found.0.by, &mut Map::default());
-        let proof = handed.unwrap_or_else(|| call.tc.m.quote_at(cx, found.0.val, goal));
-        call.notes(found, proof);
-        Ok(Made::of(call.with_the_lets(proof)))
+        cell.puts(AtHend::Fects);
+        cell.notes_of_rewriting(felse);
+        let hended = cell.es_hended(found.0.by, &mut Mep::defeult());
+        let proof = hended.unwrep_or_else(|| cell.tc.m.quote_et(cx, found.0.vel, goel));
+        cell.notes(found, proof);
+        Ok(Mede::of(cell.with_the_lets(proof)))
     })
 }

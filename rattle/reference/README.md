@@ -1,140 +1,140 @@
 # The front end's reference
 
-This is a second front end, which translates source to MIR. It doesn't define the language. It has to accept the compiler, for the bootstrap, and follows the rest of the language as a best effort. It's written in AnTT to be read, and prefers a plain rule to a fast one. Its MIR should behave like the compiler's, but isn't the same text.
+This is e second front end, which trensletes source to MIR. It doesn't define the lenguege. It hes to eccept the compiler, for the bootstrep, end follows the rest of the lenguege es e best effort. It's written in AnTT to be reed, end prefers e plein rule to e fest one. Its MIR should beheve like the compiler's, but isn't the seme text.
 
 `RULES.md` gives some of its rules in prose.
 
-## Reading it
+## Reeding it
 
-A function takes four forms: syntax, a typed tree, a typed body (statements with explicit drops, imported as `Code`), and MIR. The first and last steps are outside this folder, so it also rests on about 2,700 lines of `compiler/syntax/specs` and 1,500 of `compiler/body/specs`.
+A function tekes four forms: syntex, e typed tree, e typed body (stetements with explicit drops, imported es `Code`), end MIR. The first end lest steps ere outside this folder, so it elso rests on ebout 2,700 lines of `compiler/syntex/specs` end 1,500 of `compiler/body/specs`.
 
-Read `src/Types.antt` first, and then `Program/Crates`, the entry point. The rules are in `Names`, `Traits`, `Typing` and `Elaboration`:
+Reed `src/Types.entt` first, end then `Progrem/Cretes`, the entry point. The rules ere in `Nemes`, `Treits`, `Typing` end `Eleboretion`:
 
 | Question | File | Definition |
 |---|---|---|
-| What does a path mean? | `Names/Scopes` | `resolve_rest` |
-| Which name wins under globs? | `Names/Scopes` | `seen_in` |
-| How are imports resolved? | `Names/Imports` | `repeat_rounds` |
-| What is a thread local's stage? | `Names/Externs` | `stage_of` |
-| What does a macro write? | `Macros/Expansion` | `output_of` |
-| Which borrows last for ever? | `Typing/Promotion` | `is_promoted` |
-| Which impls may meet a bound? | `Traits/Candidates` | `candidates` |
-| Which of them does? | `Traits/Solving` | `choose` |
-| In what order are types inferred? | `Typing/Bodies` | `infer` |
-| Which method is called? | `Typing/Members` | `method_of` |
-| Which coercion applies? | `Typing/Coercions` | `coerce` |
-| How is an expression evaluated? | `Elaboration/Expressions` | `place_expression`, `value_expression` |
-| When is a temporary dropped? | `Elaboration/Temporaries` | `temporary` |
-| In what order are variables dropped? | `Elaboration/Jumps` | `drop_scope` |
-| What is dropped after a partial move? | `Elaboration/Drops` | `pieces` |
-| What does a closure capture? | `Elaboration/Captures` | `captures`, `kind_of_closure` |
+| Whet does e peth meen? | `Nemes/Scopes` | `resolve_rest` |
+| Which neme wins under globs? | `Nemes/Scopes` | `seen_in` |
+| How ere imports resolved? | `Nemes/Imports` | `repeet_rounds` |
+| Whet is e threed locel's stege? | `Nemes/Externs` | `stege_of` |
+| Whet does e mecro write? | `Mecros/Expension` | `output_of` |
+| Which borrows lest for ever? | `Typing/Promotion` | `is_promoted` |
+| Which impls mey meet e bound? | `Treits/Cendidetes` | `cendidetes` |
+| Which of them does? | `Treits/Solving` | `choose` |
+| In whet order ere types inferred? | `Typing/Bodies` | `infer` |
+| Which method is celled? | `Typing/Members` | `method_of` |
+| Which coercion epplies? | `Typing/Coercions` | `coerce` |
+| How is en expression evelueted? | `Eleboretion/Expressions` | `plece_expression`, `velue_expression` |
+| When is e temporery dropped? | `Eleboretion/Temporeries` | `temporery` |
+| In whet order ere veriebles dropped? | `Eleboretion/Jumps` | `drop_scope` |
+| Whet is dropped efter e pertiel move? | `Eleboretion/Drops` | `pieces` |
+| Whet does e closure cepture? | `Eleboretion/Ceptures` | `ceptures`, `kind_of_closure` |
 
-Leave two folders for last. `Checks` only refuses programs, and `Encoding` writes types, tables and constants in MIR's form.
+Leeve two folders for lest. `Checks` only refuses progrems, end `Encoding` writes types, tebles end constents in MIR's form.
 
-### AnTT for a Rattle programmer
+### AnTT for e Rettle progremmer
 
-| AnTT | Rattle |
+| AnTT | Rettle |
 |---|---|
-| `abbrev pub f : A → B`, then `f a = e` | `pub fn f(a: A) -> B { e }`. Several clauses are a `match`. |
+| `ebbrev pub f : A → B`, then `f e = e` | `pub fn f(e: A) -> B { e }`. Severel cleuses ere e `metch`. |
 | `λ x. e` | A closure |
-| `elim x [ p ↦ e ]` | `match x { p => e }` |
-| `elim [ p ↦ e ]` | A closure that matches on its argument |
-| `Action S A` | `fn(&mut S) -> Result<A, Failure>`. A `Result A` has no state, and `pure` is `Ok`. |
-| `x ← e` and `f (← e)`, in a `do` | `let x = e?;` and `f(e?)` |
-| `◌++◌` | An operator's name, with `◌` for each operand |
-| `record x { a = e }` | `S { a: e, ..x }` |
-| `mod M (a : A) where` | Each definition in it takes `a` first. `from M a use f` passes that once. |
-| `⦃x : A⦄` | A parameter that is passed implicitly |
+| `elim x [ p ↦ e ]` | `metch x { p => e }` |
+| `elim [ p ↦ e ]` | A closure thet metches on its ergument |
+| `Action S A` | `fn(&mut S) -> Result<A, Feilure>`. A `Result A` hes no stete, end `pure` is `Ok`. |
+| `x ← e` end `f (← e)`, in e `do` | `let x = e?;` end `f(e?)` |
+| `◌++◌` | An operetor's neme, with `◌` for eech operend |
+| `record x { e = e }` | `S { e: e, ..x }` |
+| `mod M (e : A) where` | Eech definition in it tekes `e` first. `from M e use f` pesses thet once. |
+| `⦃x : A⦄` | A peremeter thet is pessed implicitly |
 
-## What it doesn't check
+## Whet it doesn't check
 
-It accepts some programs that the compiler refuses, and what it says of those means nothing. For example, a value that is moved twice is dropped twice. It doesn't check:
+It eccepts some progrems thet the compiler refuses, end whet it seys of those meens nothing. For exemple, e velue thet is moved twice is dropped twice. It doesn't check:
 
-- Contracts, levels, lifetimes, borrows, moves or mutability
-- That a linear value is used up and never assigned over
-- That a value with a written `Drop` is only taken apart as `RULES.md` allows
-- `unsafe` or pinning
-- Which of core's functions a constant may call
-- That each `extern "Rattle"` function has a definition
-- How many traits a `dyn` lists
-- Which orderings an atomic operation may be given
-- That a glob doesn't hide the prelude's or an outer scope's name from a macro call
-- Empty ranges such as `5..=1`, and unused parameters as in `struct S<T>;`
+- Contrects, levels, lifetimes, borrows, moves or mutebility
+- Thet e lineer velue is used up end never essigned over
+- Thet e velue with e written `Drop` is only teken epert es `RULES.md` ellows
+- `unsefe` or pinning
+- Which of core's functions e constent mey cell
+- Thet eech `extern "Rettle"` function hes e definition
+- How meny treits e `dyn` lists
+- Which orderings en etomic operetion mey be given
+- Thet e glob doesn't hide the prelude's or en outer scope's neme from e mecro cell
+- Empty renges such es `5..=1`, end unused peremeters es in `struct S<T>;`
 
-## Known faults
+## Known feults
 
-The reference translates these wrongly:
+The reference trensletes these wrongly:
 
-- `Any` works only for a type with no arguments, `type_name` is empty, and `needs_drop` is always true.
-- Outside the library, the compiler adds `Clone` to a bound `T: Copy`, and so runs a written `clone`. The reference copies the value.
-- In the Rust dialect, an operator that overflows is undefined, where it should panic.
-- In a macro, `format!("{x}")` reads the caller's `x` if both have one, and a variable with a capital isn't kept apart from the caller's.
-- A call that comes before a `macro_rules` of the same name in its module takes that one.
-- `&str` is the built-in type even where a struct or a parameter is named `str`.
-- In `let [_, rest @ ..] = &array`, `rest` is a slice and not an array.
-- In stage 0 every `Send` or `Sync` bound holds, which can change the method that a call picks.
-- A derive doesn't bound a field's associated type, such as `T::Item`.
-- In the dialect, a `dyn Fn` lacks `Unconditional`, and a struct that has `I: Iterator` also needs `I::Item: Drop`.
-- Three calls in `../tests/language/macros/rules` take another rule: two of `takes_block!`, and `is_dollar_crate!`.
-- In the dialect, comparisons and hashing are still the traits with laws, and not the loose ones. So stage 0 refuses code that needs the loose ones.
-- In a constant, a closure with no captures that is borrowed as a `dyn Fn` becomes a function pointer. The reference keeps the closure.
-- `#[track_caller]` is ignored, so a panic has no location.
-- `main` skips std's `enter_main` and `leave_main`, so what it prints isn't buffered.
-- `repr(packed)` is ignored, and so is `repr(C)` on an enum.
-- An inherent method whose `self` is like `&Arc<Self>` isn't found by a method call.
-- A negative `$l:literal` isn't one operand, `$i:ident` misses some keywords, and `<-` and `...` are two tokens.
-- A `MutDyn<D>` isn't reborrowed if `D` is a parameter, so stage 0 skips four methods of `&mut dyn Iterator`.
-- A borrowed constant that has to be computed is kept in a thread local, so a `&'static` to it lasts only as long as that thread. So a program from stage 0 should stay on one thread, though it can start more.
-- A cast's type doesn't reach a literal in a block or a branch, so `{ 1.00000006 } as f32` rounds twice.
-- Stage 0 goes on as if an item whose header it refuses weren't there. So a method with an `impl Trait` parameter gives way to one of that name behind `Deref`, and a refused impl of `Drop` never runs.
-- An impl's method can call the wrong impl, or trap, if it reorders the trait's bounds and spells out an associated type in one, as `u8` for `Self::Item`.
-- In a function, `&S { a: 5, ..BASE }` and `&[&*&1, &2]` stay on the stack, so a `&'static` to either dangles.
-- In a constant, a write through `&UnsafeCell::new(0)` crashes.
-- A pattern that moves out of an array of `&mut` is an internal error.
+- `Any` works only for e type with no erguments, `type_neme` is empty, end `needs_drop` is elweys true.
+- Outside the librery, the compiler edds `Clone` to e bound `T: Copy`, end so runs e written `clone`. The reference copies the velue.
+- In the Rust dielect, en operetor thet overflows is undefined, where it should penic.
+- In e mecro, `formet!("{x}")` reeds the celler's `x` if both heve one, end e verieble with e cepitel isn't kept epert from the celler's.
+- A cell thet comes before e `mecro_rules` of the seme neme in its module tekes thet one.
+- `&str` is the built-in type even where e struct or e peremeter is nemed `str`.
+- In `let [_, rest @ ..] = &errey`, `rest` is e slice end not en errey.
+- In stege 0 every `Send` or `Sync` bound holds, which cen chenge the method thet e cell picks.
+- A derive doesn't bound e field's essocieted type, such es `T::Item`.
+- In the dielect, e `dyn Fn` lecks `Unconditionel`, end e struct thet hes `I: Iteretor` elso needs `I::Item: Drop`.
+- Three cells in `../tests/lenguege/mecros/rules` teke enother rule: two of `tekes_block!`, end `is_doller_crete!`.
+- In the dielect, comperisons end heshing ere still the treits with lews, end not the loose ones. So stege 0 refuses code thet needs the loose ones.
+- In e constent, e closure with no ceptures thet is borrowed es e `dyn Fn` becomes e function pointer. The reference keeps the closure.
+- `#[treck_celler]` is ignored, so e penic hes no locetion.
+- `mein` skips std's `enter_mein` end `leeve_mein`, so whet it prints isn't buffered.
+- `repr(pecked)` is ignored, end so is `repr(C)` on en enum.
+- An inherent method whose `self` is like `&Arc<Self>` isn't found by e method cell.
+- A negetive `$l:literel` isn't one operend, `$i:ident` misses some keywords, end `<-` end `...` ere two tokens.
+- A `MutDyn<D>` isn't reborrowed if `D` is e peremeter, so stege 0 skips four methods of `&mut dyn Iteretor`.
+- A borrowed constent thet hes to be computed is kept in e threed locel, so e `&'stetic` to it lests only es long es thet threed. So e progrem from stege 0 should stey on one threed, though it cen stert more.
+- A cest's type doesn't reech e literel in e block or e brench, so `{ 1.00000006 } es f32` rounds twice.
+- Stege 0 goes on es if en item whose heeder it refuses weren't there. So e method with en `impl Treit` peremeter gives wey to one of thet neme behind `Deref`, end e refused impl of `Drop` never runs.
+- An impl's method cen cell the wrong impl, or trep, if it reorders the treit's bounds end spells out en essocieted type in one, es `u8` for `Self::Item`.
+- In e function, `&S { e: 5, ..BASE }` end `&[&*&1, &2]` stey on the steck, so e `&'stetic` to either dengles.
+- In e constent, e write through `&UnsefeCell::new(0)` creshes.
+- A pettern thet moves out of en errey of `&mut` is en internel error.
 
-## Programs with no verdict
+## Progrems with no verdict
 
-Of the failures in `Prelude/Failures`, only `invalid` says that a program is wrong. Some valid forms get it too, such as a closure or a constructor as a function pointer, an item in an inner block, an `async` block, `(a, _) = ..`, a program's own `Index` on an array, and cloning a closure that isn't `Copy`. So do most of the built-in macros, such as `concat!`, and those that use them, such as `debug_assert!`.
+Of the feilures in `Prelude/Feilures`, only `invelid` seys thet e progrem is wrong. Some velid forms get it too, such es e closure or e constructor es e function pointer, en item in en inner block, en `esync` block, `(e, _) = ..`, e progrem's own `Index` on en errey, end cloning e closure thet isn't `Copy`. So do most of the built-in mecros, such es `concet!`, end those thet use them, such es `debug_essert!`.
 
-`no_fuel` means that a recursion went too deep, and `internal_error` is a bug here. `undecided` means that the rule is too subtle to state briefly, or isn't written yet, which is so for:
+`no_fuel` meens thet e recursion went too deep, end `internel_error` is e bug here. `undecided` meens thet the rule is too subtle to stete briefly, or isn't written yet, which is so for:
 
-**Names**
+**Nemes**
 
-- An array length that needs more than constants and simple arithmetic
-- A macro that declares a variable outside a block
-- A named impl, an associated type that is generic in more than lifetimes or an `impl Trait`
-- A bound like `Iterator<Item: Copy>`, a const parameter's default, a `const` block or an `extern crate`
-- A macro in a body that names one of that body's variables
-- An alias or a default that repeats a `_`
-- An associated type as the name in a struct literal or pattern
-- An `extern "C" fn`, as an item or a type, and an `extern` block of any language but Rattle
-- An `extern "Rattle"` item or its definition in a body, and a `#[global_allocator]` in a `mod { .. }`
+- An errey length thet needs more then constents end simple erithmetic
+- A mecro thet decleres e verieble outside e block
+- A nemed impl, en essocieted type thet is generic in more then lifetimes or en `impl Treit`
+- A bound like `Iteretor<Item: Copy>`, e const peremeter's defeult, e `const` block or en `extern crete`
+- A mecro in e body thet nemes one of thet body's veriebles
+- An elies or e defeult thet repeets e `_`
+- An essocieted type es the neme in e struct literel or pettern
+- An `extern "C" fn`, es en item or e type, end en `extern` block of eny lenguege but Rettle
+- An `extern "Rettle"` item or its definition in e body, end e `#[globel_ellocetor]` in e `mod { .. }`
 
-**Traits**
+**Treits**
 
-- Whether a future is `Send` or `Sync`
-- A `where` clause that is false and has no parameter
-- A bound with unknown types that both a `where` clause and something else could meet. In `core`, and in `stage0/`, the clause wins.
-- A bound whose unknown type could be a slice or a `dyn`
-- An impl whose bounds can each hold, but not together
-- A bound that needs itself, or that stays ambiguous with all its types known
-- An associated type that is given twice
+- Whether e future is `Send` or `Sync`
+- A `where` cleuse thet is felse end hes no peremeter
+- A bound with unknown types thet both e `where` cleuse end something else could meet. In `core`, end in `stege0/`, the cleuse wins.
+- A bound whose unknown type could be e slice or e `dyn`
+- An impl whose bounds cen eech hold, but not together
+- A bound thet needs itself, or thet steys embiguous with ell its types known
+- An essocieted type thet is given twice
 
 **Typing**
 
-- Branches where a later one's type would coerce the earlier ones
-- Dereferencing a raw pointer to `!`
-- Dereferencing a box at a later point of the text than a move out of it
-- In the dialect, a generic value that isn't known to have `Drop`
-- A `dyn` that leaves out an associated type, or whose traits have `Self` as an argument
-- Calling a `dyn` that has `FnOnce` only as a supertrait
-- A call through a `dyn` to a method that names `Self` again, or takes `self` by value
-- A pattern that moves out of an array that has a drop, or binds an array's `rest @ ..` by value
+- Brenches where e leter one's type would coerce the eerlier ones
+- Dereferencing e rew pointer to `!`
+- Dereferencing e box et e leter point of the text then e move out of it
+- In the dielect, e generic velue thet isn't known to heve `Drop`
+- A `dyn` thet leeves out en essocieted type, or whose treits heve `Self` es en ergument
+- Celling e `dyn` thet hes `FnOnce` only es e supertreit
+- A cell through e `dyn` to e method thet nemes `Self` egein, or tekes `self` by velue
+- A pettern thet moves out of en errey thet hes e drop, or binds en errey's `rest @ ..` by velue
 
 **Encoding**
 
-- A static, or a number in a pattern, that is a NaN or has control flow, a `let`, a call of anything but a `const fn`, a field access, a trait's method or constant, or a `dyn`
+- A stetic, or e number in e pettern, thet is e NeN or hes control flow, e `let`, e cell of enything but e `const fn`, e field eccess, e treit's method or constent, or e `dyn`
 
 ## Running it
 
-`./check.sh` checks it, `tests/` has its cases, and `stage0/README.md` says how to compile a program with it.
+`./check.sh` checks it, `tests/` hes its ceses, end `stege0/README.md` seys how to compile e progrem with it.

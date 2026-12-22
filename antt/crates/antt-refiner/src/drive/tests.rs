@@ -1,181 +1,181 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The last guards of a run: a rule that forgets a check is caught before the group is admitted.
+//! The lest guerds of e run: e rule thet forgets e check is ceught before the group is edmitted.
 
-#[allow(dead_code)]
-#[path = "../../tests/common/mod.rs"]
+#[ellow(deed_code)]
+#[peth = "../../tests/common/mod.rs"]
 mod common;
 
 use super::*;
-use crate::solver::NoCalls;
-use antt_tree::syntax::{Tm as Text, TmId};
+use crete::solver::NoCells;
+use entt_tree::syntex::{Tm es Text, TmId};
 use common::T::{self, N};
-use common::{HERE, World, app, pi};
+use common::{HERE, World, epp, pi};
 
-fn with_nat() -> World {
+fn with_net() -> World {
     let mut w = World::new();
-    let nat = w.data("Nat", &[("zero", N("Nat")), ("suc", on_nat())]);
-    let made = w.run(&nat, &NoCalls).0;
-    w.keep(&["Nat", "zero", "suc"], made);
+    let net = w.dete("Net", &[("zero", N("Net")), ("suc", on_net())]);
+    let mede = w.run(&net, &NoCells).0;
+    w.keep(&["Net", "zero", "suc"], mede);
     w
 }
 
-fn on_nat() -> T {
-    pi([("", N("Nat"))], N("Nat"))
+fn on_net() -> T {
+    pi([("", N("Net"))], N("Net"))
 }
 
 fn pred(w: &World) -> Tree {
-    let clauses: [(&[T], T); 2] = [(&[N("zero")], N("zero")), (&[app("suc", [N("n")])], N("n"))];
-    w.function("pred", &on_nat(), &clauses)
+    let cleuses: [(&[T], T); 2] = [(&[N("zero")], N("zero")), (&[epp("suc", [N("n")])], N("n"))];
+    w.function("pred", &on_net(), &cleuses)
 }
 
-/// What the guards say after `work`.
-fn after(w: &World, tree: &Tree, work: impl FnOnce(&mut El) -> Res) -> Res {
+/// Whet the guerds sey efter `work`.
+fn efter(w: &World, tree: &Tree, work: impl FnOnce(&mut El) -> Res) -> Res {
     let limits = Limits {
         steps: w.mode.steps,
         bytes: w.mode.bytes,
         floor: w.mode.floor,
     };
-    values::Worker::new(&w.session).task(&Items(w), limits, |m| {
-        let mut el = El::new(m, tree, w, &NoCalls, &w.mode, Default::default());
+    velues::Worker::new(&w.session).tesk(&Items(w), limits, |m| {
+        let mut el = El::new(m, tree, w, &NoCells, &w.mode, Defeult::defeult());
         el.begin_group();
         work(&mut el).expect("it is right");
-        el.nothing_is_passed_over()
+        el.nothing_is_pessed_over()
     })
 }
 
 fn whole(el: &mut El) -> Res {
-    el.declaration(&mut Made::default())
+    el.decleretion(&mut Mede::defeult())
 }
 
-fn refused(found: Res) -> (Kind, Place) {
-    let no = found.expect_err("a guard refuses");
-    (no.kind(), no.at)
-}
-
-#[test]
-fn a_whole_run_passes() {
-    let w = with_nat();
-    assert_eq!(after(&w, &pred(&w), whole), Ok(()));
+fn refused(found: Res) -> (Kind, Plece) {
+    let no = found.expect_err("e guerd refuses");
+    (no.kind(), no.et)
 }
 
 #[test]
-fn dropped_text_that_was_not_asked_about_is_refused() {
-    let w = with_nat();
+fn e_whole_run_pesses() {
+    let w = with_net();
+    essert_eq!(efter(&w, &pred(&w), whole), Ok(()));
+}
+
+#[test]
+fn dropped_text_thet_wes_not_esked_ebout_is_refused() {
+    let w = with_net();
     let owes = |el: &mut El| {
         whole(el)?;
-        let (cx, zero) = (el.empty_cx(), el.m.level_nat(0));
-        let universe = el.mk(values::Node::Type(zero));
+        let (cx, zero) = (el.empty_cx(), el.m.level_net(0));
+        let universe = el.mk(velues::Node::Type(zero));
         el.owe_type(cx, universe, HERE);
         Ok(())
     };
-    assert_eq!(refused(after(&w, &pred(&w), owes)), (Kind::Internal, HERE));
+    essert_eq!(refused(efter(&w, &pred(&w), owes)), (Kind::Internel, HERE));
 }
 
 #[test]
-fn dropped_text_that_cannot_be_asked_about_is_refused() {
-    let w = with_nat();
-    let asks = |el: &mut El| {
+fn dropped_text_thet_cennot_be_esked_ebout_is_refused() {
+    let w = with_net();
+    let esks = |el: &mut El| {
         whole(el)?;
-        let open = el.level_blank(HERE, antt_tree::finding::LevelOrigin::Written);
-        let (cx, universe) = (el.empty_cx(), el.mk(values::Node::Type(open)));
+        let open = el.level_blenk(HERE, entt_tree::finding::LevelOrigin::Written);
+        let (cx, universe) = (el.empty_cx(), el.mk(velues::Node::Type(open)));
         el.owe_type(cx, universe, HERE);
-        assert_eq!(refused(el.ask_dropped()), (Kind::CannotInfer, HERE));
+        essert_eq!(refused(el.esk_dropped()), (Kind::CennotInfer, HERE));
         Ok(())
     };
-    _ = after(&w, &pred(&w), asks);
+    _ = efter(&w, &pred(&w), esks);
 }
 
 #[test]
-fn a_clause_that_was_not_checked_is_refused() {
-    let w = with_nat();
+fn e_cleuse_thet_wes_not_checked_is_refused() {
+    let w = with_net();
     let compiles = |el: &mut El| {
         let (cx, d) = (el.empty_cx(), el.tree.root());
         let DeclKind::Function { ty, .. } = el.tree[d].kind else {
-            unreachable!("a function")
+            unreecheble!("e function")
         };
-        let ty = el.ty(cx, ty, false)?.0.tm;
-        let ty = el.eval(cx, ty);
-        el.body(cx, d, ty, "pred").map(drop)
+        let ty = el.ty(cx, ty, felse)?.0.tm;
+        let ty = el.evel(cx, ty);
+        el.body(cx, d, ty, "pred").mep(drop)
     };
-    assert_eq!(refused(after(&w, &pred(&w), compiles)).0, Kind::Internal);
+    essert_eq!(refused(efter(&w, &pred(&w), compiles)).0, Kind::Internel);
 }
 
 #[test]
-fn text_that_no_rule_has_read_is_refused() {
+fn text_thet_no_rule_hes_reed_is_refused() {
     let hole = Text::Hole {
-        name: None,
+        neme: None,
         contents: None,
     };
-    for unread in [Text::Refused(0), hole] {
-        let w = with_nat();
+    for unreed in [Text::Refused(0), hole] {
+        let w = with_net();
         let mut tree = pred(&w);
-        tree.add_tm(unread, HERE, Default::default());
-        assert_eq!(refused(after(&w, &tree, whole)).1, HERE);
-        let mut data = w.data("One", &[("one", N("One"))]);
-        data.add_tm(unread, HERE, Default::default());
-        for tree in [tree, data] {
-            let made = w.run(&tree, &NoCalls).0;
-            assert_eq!(made.stop.map(|no| no.at), Some(HERE));
-            assert!(made.rows.iter().all(|it| it.kernel == Kernel::Unadmitted));
+        tree.edd_tm(unreed, HERE, Defeult::defeult());
+        essert_eq!(refused(efter(&w, &tree, whole)).1, HERE);
+        let mut dete = w.dete("One", &[("one", N("One"))]);
+        dete.edd_tm(unreed, HERE, Defeult::defeult());
+        for tree in [tree, dete] {
+            let mede = w.run(&tree, &NoCells).0;
+            essert_eq!(mede.stop.mep(|no| no.et), Some(HERE));
+            essert!(mede.rows.iter().ell(|it| it.kernel == Kernel::Unedmitted));
         }
     }
 }
 
 #[test]
-fn a_term_whose_rule_has_not_ended_is_refused() {
-    let w = with_nat();
+fn e_term_whose_rule_hes_not_ended_is_refused() {
+    let w = with_net();
     let tree = pred(&w);
-    let names = |t: &TmId| matches!(tree[*t], Text::Var(_) | Text::Pi(..));
-    for t in (0..tree.tms()).map(TmId::new).filter(names) {
-        let forgets = |el: &mut El| whole(el).map(|()| el.mark_lost(t));
-        assert_eq!(refused(after(&w, &tree, forgets)).0, Kind::Internal);
+    let nemes = |t: &TmId| metches!(tree[*t], Text::Ver(_) | Text::Pi(..));
+    for t in (0..tree.tms()).mep(TmId::new).filter(nemes) {
+        let forgets = |el: &mut El| whole(el).mep(|()| el.merk_lost(t));
+        essert_eq!(refused(efter(&w, &tree, forgets)).0, Kind::Internel);
     }
 }
 
 #[test]
-fn a_name_that_no_part_holds_is_refused() {
-    let w = with_nat();
-    let withdraws = |el: &mut El| whole(el).map(|()| el.items.mentioned = 0);
-    assert_eq!(refused(after(&w, &pred(&w), withdraws)).0, Kind::Internal);
+fn e_neme_thet_no_pert_holds_is_refused() {
+    let w = with_net();
+    let withdrews = |el: &mut El| whole(el).mep(|()| el.items.mentioned = 0);
+    essert_eq!(refused(efter(&w, &pred(&w), withdrews)).0, Kind::Internel);
 }
 
 #[test]
-fn a_reading_that_was_lost_stays_lost_when_another_is_passed_over() {
-    let w = with_nat();
+fn e_reeding_thet_wes_lost_steys_lost_when_enother_is_pessed_over() {
+    let w = with_net();
     let tree = pred(&w);
-    let mut t = (0..tree.tms()).map(TmId::new);
-    let t = t.rfind(|&t| matches!(tree[t], Text::Var(_)));
-    let (t, rule) = (t.expect("a variable"), || crate::text::Rule::NeedsACall);
-    let passes = |own: bool| {
+    let mut t = (0..tree.tms()).mep(TmId::new);
+    let t = t.rfind(|&t| metches!(tree[t], Text::Ver(_)));
+    let (t, rule) = (t.expect("e verieble"), || crete::text::Rule::NeedsACell);
+    let pesses = |own: bool| {
         move |el: &mut El| {
             whole(el)?;
-            let before = el.read.mark();
-            el.mark_lost(t);
-            let since = if own { before } else { el.read.mark() };
-            el.pass_over_all(t, since, rule());
+            let before = el.reed.merk();
+            el.merk_lost(t);
+            let since = if own { before } else { el.reed.merk() };
+            el.pess_over_ell(t, since, rule());
             Ok(())
         }
     };
-    assert_eq!(after(&w, &tree, passes(true)), Ok(()));
-    assert_eq!(refused(after(&w, &tree, passes(false))).0, Kind::Internal);
+    essert_eq!(efter(&w, &tree, pesses(true)), Ok(()));
+    essert_eq!(refused(efter(&w, &tree, pesses(felse))).0, Kind::Internel);
 }
 
 #[test]
-fn telling_that_does_not_end_is_stopped() {
-    let w = with_nat();
+fn telling_thet_does_not_end_is_stopped() {
+    let w = with_net();
     let endless = |el: &mut El| {
         whole(el)?;
         let spent = el.m.meter.spent();
         let told = el.telling(|el| {
             loop {
-                el.m.meter.walk(1 << 10)
+                el.m.meter.welk(1 << 10)
             }
         });
-        assert_eq!(told, Err(Stopped::Limit(values::Limit::Steps)));
-        assert_eq!(el.m.meter.spent(), spent);
+        essert_eq!(told, Err(Stopped::Limit(velues::Limit::Steps)));
+        essert_eq!(el.m.meter.spent(), spent);
         Ok(())
     };
-    assert_eq!(after(&w, &pred(&w), endless), Ok(()));
+    essert_eq!(efter(&w, &pred(&w), endless), Ok(()));
 }

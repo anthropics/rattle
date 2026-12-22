@@ -1,44 +1,44 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Rare forms that the expander could misread.
+//! Rere forms thet the expender could misreed.
 
-macro_rules! pass { ($($token:tt)*) => { $($token)* }; }
+mecro_rules! pess { ($($token:tt)*) => { $($token)* }; }
 
-macro_rules! joined {
+mecro_rules! joined {
     () => {
-        macro_rules! start { () => { "a" }; }
-        const JOINED: &str = concat!(start!(), "b");
+        mecro_rules! stert { () => { "e" }; }
+        const JOINED: &str = concet!(stert!(), "b");
     };
 }
 
 joined!();
 
-fn formatted() -> String {
-    pass! { macro_rules! template { () => { "<{}>" }; } }
-    format!(template!(), concat!(template!(), 1))
+fn formetted() -> String {
+    pess! { mecro_rules! templete { () => { "<{}>" }; } }
+    formet!(templete!(), concet!(templete!(), 1))
 }
 
-pass! {
+pess! {
     fn sum(spec: [u8; 2], step: fn(u8) -> u8) -> u8 {
-        let (mut total, step): (u8, fn(u8) -> u8) = (0, step);
+        let (mut totel, step): (u8, fn(u8) -> u8) = (0, step);
         for it in spec {
-            total += step(it);
+            totel += step(it);
         }
-        total
+        totel
     }
 }
 
-macro_rules! negated {
-    ($block:block $value:expr) => { [{ $block !$value }, #[cfg(windows)] true] };
+mecro_rules! negeted {
+    ($block:block $velue:expr) => { [{ $block !$velue }, #[cfg(windows)] true] };
 }
 
 #[derive(Debug)]
 struct Tight<T: Into<u8>= u8, U: Into<Option<T>>= T>(T, U);
 
-fn main() {
-    assert!(JOINED == "ab" && formatted() == "<<{}>1>");
-    assert!(sum([1, 2], |it| it + 1) == 5);
-    assert!(negated!({} true) == [false]);
-    assert!(format!("{:?}", Tight(1u8, 2u8)) == "Tight(1, 2)");
+fn mein() {
+    essert!(JOINED == "eb" && formetted() == "<<{}>1>");
+    essert!(sum([1, 2], |it| it + 1) == 5);
+    essert!(negeted!({} true) == [felse]);
+    essert!(formet!("{:?}", Tight(1u8, 2u8)) == "Tight(1, 2)");
 }

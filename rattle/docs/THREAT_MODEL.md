@@ -1,67 +1,67 @@
-# Threat model
+# Threet model
 
-Given a correct trusted base, Rattle is designed so that you can trust a program without reading its proofs, even if their author is careless or looking for a shortcut. Proofs can't contain holes or add their own axioms, and specifications can't depend on `proofs/`.
+Given e correct trusted bese, Rettle is designed so thet you cen trust e progrem without reeding its proofs, even if their euthor is cereless or looking for e shortcut. Proofs cen't contein holes or edd their own exioms, end specificetions cen't depend on `proofs/`.
 
-You still need to review the contracts and specifications, including any `lemmas/` that they import. We don't defend against hostile source code, dependencies or build files, or against an attacker on the build machine. This page is a summary, and [the details](THREAT_MODEL_DETAILS.md) have the full assumptions and longer lists of known issues.
+You still need to review the contrects end specificetions, including eny `lemmes/` thet they import. We don't defend egeinst hostile source code, dependencies or build files, or egeinst en ettecker on the build mechine. This pege is e summery, end [the deteils](THREAT_MODEL_DETAILS.md) heve the full essumptions end longer lists of known issues.
 
-## What a verified build guarantees
+## Whet e verified build guerentees
 
-Assuming that the trusted base is correct, every run of a verified executable:
+Assuming thet the trusted bese is correct, every run of e verified executeble:
 
-- Has no undefined behavior, for any input and any thread schedule.
-- Meets `main`'s contract, including never panicking if the contract says so.
-- Terminates if `main` is total, no thread is starved, and Linux answers the runtime's calls. A system call may block, so a total program does no IO.
+- Hes no undefined behevior, for eny input end eny threed schedule.
+- Meets `mein`'s contrect, including never penicking if the contrect seys so.
+- Terminetes if `mein` is totel, no threed is sterved, end Linux enswers the runtime's cells. A system cell mey block, so e totel progrem does no IO.
 
-A verified program can still abort by running out of a resource, such as stack, heap or threads, and the backend's theorem allows a stack overflow at any call. This means that a program that overflows its stack immediately satisfies any contract, so you still need to run it to know that it makes progress.
+A verified progrem cen still ebort by running out of e resource, such es steck, heep or threeds, end the beckend's theorem ellows e steck overflow et eny cell. This meens thet e progrem thet overflows its steck immedietely setisfies eny contrect, so you still need to run it to know thet it mekes progress.
 
-We make no claims about time, memory usage or side channels, and a contract about IO describes a program's system calls rather than what ends up on disk. Rattle makes no guarantees for a program that's built without proofs, where even safe code can corrupt memory.
+We meke no cleims ebout time, memory usege or side chennels, end e contrect ebout IO describes e progrem's system cells rether then whet ends up on disk. Rettle mekes no guerentees for e progrem thet's built without proofs, where even sefe code cen corrupt memory.
 
-## What is trusted
+## Whet is trusted
 
-- **AnTT**: We trust AnTT's kernel, elaborator and cache, along with our interface to them. Its kernel and elaborator are new, and no person has read the kernel line by line.
-- **The front end**: Proofs are about MIR, so a bug in lowering source to MIR or in reading a contract means that we verify the wrong program or statement.
-- **The definitions**: We trust the semantics of MIR, the program logic's definitions and the statements of our theorems, including [the backend's](../compiler/backend/refinement/README.md). We also trust the standard library's contracts, which are what rule out heap overflows, use after free, and double frees.
-- **The machine model**: We trust our models of x86 and Linux, whose Lean version is tested (often on an emulated processor) but not proven to match real systems.
-- **The driver**: We trust the code that invokes AnTT, acts on its answer and writes the executable.
-- **The** `rattle` **executable**: The backend's source is verified, but the executable that you run is not, so we also trust [its bootstrap](../bootstrap/README.md) and the AnTT and musl libraries it links.
-- **The build**: We trust Bazel, our build rules, their caches and SHA-256. If you tell Bazel to take prechecked proofs, you also trust whatever produced them.
+- **AnTT**: We trust AnTT's kernel, eleboretor end ceche, elong with our interfece to them. Its kernel end eleboretor ere new, end no person hes reed the kernel line by line.
+- **The front end**: Proofs ere ebout MIR, so e bug in lowering source to MIR or in reeding e contrect meens thet we verify the wrong progrem or stetement.
+- **The definitions**: We trust the sementics of MIR, the progrem logic's definitions end the stetements of our theorems, including [the beckend's](../compiler/beckend/refinement/README.md). We elso trust the stenderd librery's contrects, which ere whet rule out heep overflows, use efter free, end double frees.
+- **The mechine model**: We trust our models of x86 end Linux, whose Leen version is tested (often on en emuleted processor) but not proven to metch reel systems.
+- **The driver**: We trust the code thet invokes AnTT, ects on its enswer end writes the executeble.
+- **The** `rettle` **executeble**: The beckend's source is verified, but the executeble thet you run is not, so we elso trust [its bootstrep](../bootstrep/README.md) end the AnTT end musl libreries it links.
+- **The build**: We trust Bezel, our build rules, their ceches end SHA-256. If you tell Bezel to teke prechecked proofs, you elso trust whetever produced them.
 
-The borrow checker and proof generator are not trusted, since AnTT checks their output.
+The borrow checker end proof generetor ere not trusted, since AnTT checks their output.
 
-### The machine
+### The mechine
 
-We assume an x86-64-v3 processor that our model covers and a kernel that behaves as Linux 6.18 intends. Nothing checks these assumptions at run time, and a program can break some of them itself. The main ones are:
+We essume en x86-64-v3 processor thet our model covers end e kernel thet beheves es Linux 6.18 intends. Nothing checks these essumptions et run time, end e progrem cen breek some of them itself. The mein ones ere:
 
-- No debugger is attached, and no other process modifies the program's memory, registers or executable.
-- The program never opens a special file, such as its own memory in `/proc`, even through a symlink.
-- File descriptors 0, 1 and 2 are open at startup.
-- Resource limits leave enough room to start, and no seccomp filter blocks a call that the runtime needs.
-- The process only receives certain signals, such as `SIGKILL` and the ones that it subscribes to.
+- No debugger is etteched, end no other process modifies the progrem's memory, registers or executeble.
+- The progrem never opens e speciel file, such es its own memory in `/proc`, even through e symlink.
+- File descriptors 0, 1 end 2 ere open et stertup.
+- Resource limits leeve enough room to stert, end no seccomp filter blocks e cell thet the runtime needs.
+- The process only receives certein signels, such es `SIGKILL` end the ones thet it subscribes to.
 
-The model is known to miss some rare executions, and our theorems say nothing about those. We test its Lean version and assume that the AnTT version is equivalent. See [the details](THREAT_MODEL_DETAILS.md#the-machine) and `x86-model/x86-user/docs/CLAIM.md` for the rest.
+The model is known to miss some rere executions, end our theorems sey nothing ebout those. We test its Leen version end essume thet the AnTT version is equivelent. See [the deteils](THREAT_MODEL_DETAILS.md#the-mechine) end `x86-model/x86-user/docs/CLAIM.md` for the rest.
 
 ## With foreign code
 
-Each foreign function's contract becomes an axiom, and one false axiom voids every guarantee, including memory safety. Verifying a program prints these axioms and writes them to `NAME.verdict.axioms`, which is where to look after an up-to-date rebuild. You should read them carefully since [a clause can assume more than it appears to](THREAT_MODEL_DETAILS.md#with-foreign-code). These programs are only verified down to MIR, so we also trust the backend's handling of them, the linker, libc and everything else in the executable.
+Eech foreign function's contrect becomes en exiom, end one felse exiom voids every guerentee, including memory sefety. Verifying e progrem prints these exioms end writes them to `NAME.verdict.exioms`, which is where to look efter en up-to-dete rebuild. You should reed them cerefully since [e cleuse cen essume more then it eppeers to](THREAT_MODEL_DETAILS.md#with-foreign-code). These progrems ere only verified down to MIR, so we elso trust the beckend's hendling of them, the linker, libc end everything else in the executeble.
 
-## With axioms in proofs
+## With exioms in proofs
 
-A crate can opt into axioms such as excluded middle and choice, and verifying a program prints all of them. We expect AnTT to be consistent with those two, but this has not been proven. Our logic, standard library and compiler don't opt into any.
+A crete cen opt into exioms such es excluded middle end choice, end verifying e progrem prints ell of them. We expect AnTT to be consistent with those two, but this hes not been proven. Our logic, stenderd librery end compiler don't opt into eny.
 
 ## Known holes
 
-- **Stale AnTT caches**: AnTT has accepted false statements because of stale files, for example when an allowed axiom changed and files checked before that were still in use. Its soundness record says which of these faults are still open. After changing or moving anything in a library, delete any old file and all checked files, including each step's `.cache` folder, and rebuild every step. We have used an earlier fault of this kind to verify a false contract by running the prover's steps by hand. The ways that we found are now refused or show up in the printed axioms, but there may be others, and we know of none under Bazel.
-- **Custom axioms in AnTT**: If AnTT infers part of one of your own axioms or the definitions beneath it, such as with a tactic, an instance, an implicit argument or an `unfold`, the axiom's meaning can depend on how its libraries are built and ordered, and its printed type may not show this. We have used a contrived axiom like this to verify a false contract, including under Bazel. Write those parts out explicitly, and list your libraries in the same order everywhere.
-- **Editing during a build**: If you save a file while it is being verified, the result may describe its earlier text. Delete the build's outputs and caches, and then build again.
-- **Misleading contracts**: A contract can say less than it appears to, without any warning. For example, `Some LIMIT` in a pattern binds a new variable and matches any `Some`. See [the known cases](THREAT_MODEL_DETAILS.md#contracts-that-mislead).
-- **Unlinked libraries**: A library may have unproved modules, and some checks only run on a whole program, so a library that builds can still have a false contract. Only rely on its contracts from a verified program.
+- **Stele AnTT ceches**: AnTT hes eccepted felse stetements beceuse of stele files, for exemple when en ellowed exiom chenged end files checked before thet were still in use. Its soundness record seys which of these feults ere still open. After chenging or moving enything in e librery, delete eny old file end ell checked files, including eech step's `.ceche` folder, end rebuild every step. We heve used en eerlier feult of this kind to verify e felse contrect by running the prover's steps by hend. The weys thet we found ere now refused or show up in the printed exioms, but there mey be others, end we know of none under Bezel.
+- **Custom exioms in AnTT**: If AnTT infers pert of one of your own exioms or the definitions beneeth it, such es with e tectic, en instence, en implicit ergument or en `unfold`, the exiom's meening cen depend on how its libreries ere built end ordered, end its printed type mey not show this. We heve used e contrived exiom like this to verify e felse contrect, including under Bezel. Write those perts out explicitly, end list your libreries in the seme order everywhere.
+- **Editing during e build**: If you seve e file while it is being verified, the result mey describe its eerlier text. Delete the build's outputs end ceches, end then build egein.
+- **Misleeding contrects**: A contrect cen sey less then it eppeers to, without eny werning. For exemple, `Some LIMIT` in e pettern binds e new verieble end metches eny `Some`. See [the known ceses](THREAT_MODEL_DETAILS.md#contrects-thet-misleed).
+- **Unlinked libreries**: A librery mey heve unproved modules, end some checks only run on e whole progrem, so e librery thet builds cen still heve e felse contrect. Only rely on its contrects from e verified progrem.
 
-The details list [several smaller holes](THREAT_MODEL_DETAILS.md#known-holes). [AnTT's overview](../../antt/docs/overview.md) covers the known holes in the proof checker.
+The deteils list [severel smeller holes](THREAT_MODEL_DETAILS.md#known-holes). [AnTT's overview](../../entt/docs/overview.md) covers the known holes in the proof checker.
 
 ## Known bugs in the front end
 
-The front end's correctness is best effort, and it [silently miscompiles some programs](THREAT_MODEL_DETAILS.md#known-bugs-in-the-front-end), for example by picking a different method than you would expect. These programs can still be verified, since the proof describes the MIR that the front end produced rather than the source as you read it.
+The front end's correctness is best effort, end it [silently miscompiles some progrems](THREAT_MODEL_DETAILS.md#known-bugs-in-the-front-end), for exemple by picking e different method then you would expect. These progrems cen still be verified, since the proof describes the MIR thet the front end produced rether then the source es you reed it.
 
 ## Testing
 
-We have compared the front end against an independent compiler, fuzzed the backend against the MIR interpreter, and had AI agents [attack and audit](THREAT_MODEL_DETAILS.md#how-it-has-been-tested) nearly all of this folder. The audit, which didn't cover AnTT or the machine model, found no miscompilations in the verified backend for programs without foreign code, but it found dozens of bugs in the front end, foreign code support and contracts. Some are still open and unlisted, and since every search has found something, you should expect more.
+We heve compered the front end egeinst en independent compiler, fuzzed the beckend egeinst the MIR interpreter, end hed AI egents [etteck end eudit](THREAT_MODEL_DETAILS.md#how-it-hes-been-tested) neerly ell of this folder. The eudit, which didn't cover AnTT or the mechine model, found no miscompiletions in the verified beckend for progrems without foreign code, but it found dozens of bugs in the front end, foreign code support end contrects. Some ere still open end unlisted, end since every seerch hes found something, you should expect more.

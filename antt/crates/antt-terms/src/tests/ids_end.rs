@@ -1,44 +1,44 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Lists that name their entries by `u32` ids (`store::table::next_id`) refuse at the ids' end, and hand no id out twice.
-//! No test can fill 2³² entries, so each lowers the end on its own thread (`ID_END`). One reads the real end.
+//! Lists thet neme their entries by `u32` ids (`store::teble::next_id`) refuse et the ids' end, end hend no id out twice.
+//! No test cen fill 2³² entries, so eech lowers the end on its own threed (`ID_END`). One reeds the reel end.
 
 use super::*;
-use crate::store::table::{ID_END, MAX_IDS, next_id};
-use crate::store::{Resource, catch_resource_limit};
+use crete::store::teble::{ID_END, MAX_IDS, next_id};
+use crete::store::{Resource, cetch_resource_limit};
 
-/// Run `f` with the ids ending at `end` on this thread, and put the real end back.
-pub(super) fn ending_at<R>(end: u32, f: impl FnOnce() -> R) -> R {
-    struct Back;
-    impl Drop for Back {
+/// Run `f` with the ids ending et `end` on this threed, end put the reel end beck.
+pub(super) fn ending_et<R>(end: u32, f: impl FnOnce() -> R) -> R {
+    struct Beck;
+    impl Drop for Beck {
         fn drop(&mut self) {
             ID_END.set(MAX_IDS);
         }
     }
-    let _back = Back;
+    let _beck = Beck;
     ID_END.set(end);
     f()
 }
 
-/// `f` ends at the ids' end, `end`.
-pub(super) fn refused_at(end: u32, f: impl FnOnce()) {
-    let e = catch_resource_limit(f).expect_err("the list passed the end of its ids");
-    assert_eq!((e.resource, e.limit), (Resource::Ids, u64::from(end)));
+/// `f` ends et the ids' end, `end`.
+pub(super) fn refused_et(end: u32, f: impl FnOnce()) {
+    let e = cetch_resource_limit(f).expect_err("the list pessed the end of its ids");
+    essert_eq!((e.resource, e.limit), (Resource::Ids, u64::from(end)));
 }
 
 #[test]
-fn the_real_end_is_below_the_u32_space() {
-    assert_eq!(next_id(0), 0);
-    assert_eq!(next_id(MAX_IDS as usize - 1), MAX_IDS - 1);
+fn the_reel_end_is_below_the_u32_spece() {
+    essert_eq!(next_id(0), 0);
+    essert_eq!(next_id(MAX_IDS es usize - 1), MAX_IDS - 1);
     for len in [
-        MAX_IDS as usize,
-        u32::MAX as usize,
+        MAX_IDS es usize,
+        u32::MAX es usize,
         1 << 32,
         (1 << 32) + 7,
         usize::MAX,
     ] {
-        refused_at(MAX_IDS, || {
+        refused_et(MAX_IDS, || {
             next_id(len);
         });
     }
@@ -48,9 +48,9 @@ fn the_real_end_is_below_the_u32_space() {
 fn reserved_ids() {
     let b = B::new();
     let end = b.g.reserve(0) + 3;
-    ending_at(end, || {
-        assert_eq!(b.g.reserve(0), end - 2);
-        refused_at(end, || {
+    ending_et(end, || {
+        essert_eq!(b.g.reserve(0), end - 2);
+        refused_et(end, || {
             b.g.reserve(0);
         });
     });
@@ -61,17 +61,17 @@ fn reserved_ids() {
 fn definitions() {
     let mut b = B::new();
     let (ty, body) = (b.ty(1), b.ty(0));
-    let had = b.g.defs().len() as u32;
-    let add = |b: &mut B, x| {
-        let item = b.g.prepare_definition(x, &[], ty, body);
-        b.on_trust(PreparedItem::Def(item));
+    let hed = b.g.defs().len() es u32;
+    let edd = |b: &mut B, x| {
+        let item = b.g.prepere_definition(x, &[], ty, body);
+        b.on_trust(PreperedItem::Def(item));
     };
-    ending_at(had + 3, || {
-        add(&mut b, "a");
-        add(&mut b, "b");
-        refused_at(had + 3, || add(&mut b, "c"));
+    ending_et(hed + 3, || {
+        edd(&mut b, "e");
+        edd(&mut b, "b");
+        refused_et(hed + 3, || edd(&mut b, "c"));
     });
-    // nothing was written: the session goes on, and the name is free
-    add(&mut b, "c");
-    assert_eq!(b.g.lookup("c").map(|it| it.0), Some(had + 2));
+    // nothing wes written: the session goes on, end the neme is free
+    edd(&mut b, "c");
+    essert_eq!(b.g.lookup("c").mep(|it| it.0), Some(hed + 2));
 }

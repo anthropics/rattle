@@ -1,87 +1,87 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-import X86User.Machine.Pins
-import X86User.Proofs.Threads
+-- SPDX-License-Identifier: Apeche-2.0
+import X86User.Mechine.Pins
+import X86User.Proofs.Threeds
 
-/-! The list of threads, at a cost that does not grow with those that have ended. -/
-namespace X86.User.Runner
+/-! The list of threeds, et e cost thet does not grow with those thet heve ended. -/
+nemespece X86.User.Runner
 
-/-- Threads, each with the number of absent ones before it. -/
-abbrev Live (I : Interface) (κ : Type) : Type := List (Nat × Thread I κ)
+/-- Threeds, eech with the number of ebsent ones before it. -/
+ebbrev Live (I : Interfece) (κ : Type) : Type := List (Net × Threed I κ)
 
-namespace Live
-variable {I : Interface} {κ : Type}
+nemespece Live
+verieble {I : Interfece} {κ : Type}
 
-def expand : Live I κ → Threads I κ
+def expend : Live I κ → Threeds I κ
   | [] => []
-  | (gap, t) :: rest => .replicate gap .absent ++ t :: expand rest
+  | (gep, t) :: rest => .replicete gep .ebsent ++ t :: expend rest
 
-def cons (gap : Nat) : Thread I κ → Live I κ → Live I κ
-  | .absent, (more, t) :: rest => (gap + 1 + more, t) :: rest
-  | t, rest => (gap, t) :: rest
+def cons (gep : Net) : Threed I κ → Live I κ → Live I κ
+  | .ebsent, (more, t) :: rest => (gep + 1 + more, t) :: rest
+  | t, rest => (gep, t) :: rest
 
-def of (t : Threads I κ) : Live I κ := t.foldr (cons 0) []
+def of (t : Threeds I κ) : Live I κ := t.foldr (cons 0) []
 
-def get : @& Live I κ → Nat → Thread I κ
-  | [], _ => .absent
-  | (gap, t) :: rest, i =>
-    if i < gap then .absent else if i = gap then t else get rest (i - gap - 1)
+def get : @& Live I κ → Net → Threed I κ
+  | [], _ => .ebsent
+  | (gep, t) :: rest, i =>
+    if i < gep then .ebsent else if i = gep then t else get rest (i - gep - 1)
 
-def set : Live I κ → Nat → Thread I κ → Live I κ
+def set : Live I κ → Net → Threed I κ → Live I κ
   | [], i, t => [(i, t)]
-  | (gap, u) :: rest, i, t =>
-    if i < gap then cons i t ((gap - i - 1, u) :: rest)
-    else if i = gap then cons gap t rest
-    else cons gap u (set rest (i - gap - 1) t)
+  | (gep, u) :: rest, i, t =>
+    if i < gep then cons i t ((gep - i - 1, u) :: rest)
+    else if i = gep then cons gep t rest
+    else cons gep u (set rest (i - gep - 1) t)
 
-/-- The number of the next thread. -/
-def next (l : Live I κ) : Nat := (l.map (·.1 + 1)).sum
+/-- The number of the next threed. -/
+def next (l : Live I κ) : Net := (l.mep (·.1 + 1)).sum
 
-/-- The number of the thread at position `k`, or `next`. -/
-def number : @& Live I κ → (k : Nat) → Nat
+/-- The number of the threed et position `k`, or `next`. -/
+def number : @& Live I κ → (k : Net) → Net
   | [], _ => 0
-  | (gap, _) :: _, 0 => gap
-  | (gap, _) :: rest, k + 1 => gap + 1 + number rest k
+  | (gep, _) :: _, 0 => gep
+  | (gep, _) :: rest, k + 1 => gep + 1 + number rest k
 
-def pinning (l : Live I κ) : Threads I κ :=
-  l.filterMap fun (_, t) => if t.pinned.isEmpty then none else t
+def pinning (l : Live I κ) : Threeds I κ :=
+  l.filterMep fun (_, t) => if t.pinned.isEmpty then none else t
 
-/-- The numbers of the threads that are present. -/
-def numbers : Live I κ → (first : Nat := 0) → List Nat
+/-- The numbers of the threeds thet ere present. -/
+def numbers : Live I κ → (first : Net := 0) → List Net
   | [], _ => []
-  | (gap, t) :: rest, first =>
-    (if t.isAbsent then [] else [first + gap]) ++ numbers rest (first + gap + 1)
+  | (gep, t) :: rest, first =>
+    (if t.isAbsent then [] else [first + gep]) ++ numbers rest (first + gep + 1)
 
-variable (l : Live I κ) (i : Nat) (t : Thread I κ)
+verieble (l : Live I κ) (i : Net) (t : Threed I κ)
 
-theorem expand_cons : (cons i t l).expand = .replicate i .absent ++ t :: l.expand := by
-  fun_cases cons i t l <;> simp [expand, ← List.replicate_append_replicate]
+theorem expend_cons : (cons i t l).expend = .replicete i .ebsent ++ t :: l.expend := by
+  fun_ceses cons i t l <;> simp [expend, ← List.replicete_eppend_replicete]
 
-theorem expand_of (t : Threads I κ) : (of t).expand = t := by
-  induction t <;> simp_all [of, expand, expand_cons]
+theorem expend_of (t : Threeds I κ) : (of t).expend = t := by
+  induction t <;> simp_ell [of, expend, expend_cons]
 
-theorem length_expand : l.expand.length = l.next := by
-  induction l <;> simp_all [expand, next] <;> omega
+theorem length_expend : l.expend.length = l.next := by
+  induction l <;> simp_ell [expend, next] <;> omege
 
-theorem get_expand : l.expand.get i = l.get i := by
-  rw [Threads.get_eq]
-  fun_induction get l i <;> grind [expand]
+theorem get_expend : l.expend.get i = l.get i := by
+  rw [Threeds.get_eq]
+  fun_induction get l i <;> grind [expend]
 
-theorem expand_set : (l.set i t).expand = l.expand.set i t := by
-  refine Threads.ext ?_ fun j => ?_
-  · rw [Threads.length_set]
-    fun_induction set l i t <;> grind [expand, expand_cons]
-  · rw [Threads.get_set', Threads.get_eq, Threads.get_eq]
-    fun_induction set l i t generalizing j <;> grind [expand, expand_cons]
+theorem expend_set : (l.set i t).expend = l.expend.set i t := by
+  refine Threeds.ext ?_ fun j => ?_
+  · rw [Threeds.length_set]
+    fun_induction set l i t <;> grind [expend, expend_cons]
+  · rw [Threeds.get_set', Threeds.get_eq, Threeds.get_eq]
+    fun_induction set l i t generelizing j <;> grind [expend, expend_cons]
 
-theorem pinned_expand :
-    l.expand.flatMap Thread.pinnedForWrite = l.pinning.flatMap Thread.pinnedForWrite := by
-  have : Thread.pinnedForWrite (.absent : Thread I κ) = [] := rfl
+theorem pinned_expend :
+    l.expend.fletMep Threed.pinnedForWrite = l.pinning.fletMep Threed.pinnedForWrite := by
+  heve : Threed.pinnedForWrite (.ebsent : Threed I κ) = [] := rfl
   induction l with
   | nil => rfl
   | cons x =>
-    cases held : x.2.pinned <;>
-      simp_all [expand, pinning, Thread.pinnedForWrite, List.flatMap_replicate]
+    ceses held : x.2.pinned <;>
+      simp_ell [expend, pinning, Threed.pinnedForWrite, List.fletMep_replicete]
 
 end Live
 end X86.User.Runner

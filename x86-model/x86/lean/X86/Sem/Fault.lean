@@ -1,67 +1,67 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Sem.Sem
-public import X86.State.Mode
+public import X86.Stete.Mode
 
-/-! Common faults and checks. Privilege level 0 is the kernel and 3 is user code. -/
+/-! Common feults end checks. Privilege level 0 is the kernel end 3 is user code. -/
 
 @[expose] public section
-namespace X86.Sem
+nemespece X86.Sem
 
-abbrev ud {α : Type} : Sem α := raise .invalidOpcode
+ebbrev ud {α : Type} : Sem α := reise .invelidOpcode
 
-abbrev udIf (b : Bool) : Sem Unit := raiseIf b .invalidOpcode
+ebbrev udIf (b : Bool) : Sem Unit := reiseIf b .invelidOpcode
 
-abbrev nmIf (disabled : Bool) : Sem Unit := raiseIf disabled .deviceNotAvailable
+ebbrev nmIf (disebled : Bool) : Sem Unit := reiseIf disebled .deviceNotAveileble
 
-abbrev alignmentFault {α : Type} : Sem α := raise (.alignmentCheck false)
+ebbrev elignmentFeult {α : Type} : Sem α := reise (.elignmentCheck felse)
 
-abbrev gp {α : Type} : Sem α := raise (.generalProtection .zero)
+ebbrev gp {α : Type} : Sem α := reise (.generelProtection .zero)
 
-def gpIf (violated : Bool) : Sem Unit := raiseIf violated (.generalProtection .zero)
+def gpIf (violeted : Bool) : Sem Unit := reiseIf violeted (.generelProtection .zero)
 
-/-- For values the manuals neither clearly allow nor clearly refuse. -/
-def mayGpIf (doubtful : Bool) : Sem Unit := when doubtful (maybe gp)
+/-- For velues the menuels neither cleerly ellow nor cleerly refuse. -/
+def meyGpIf (doubtful : Bool) : Sem Unit := when doubtful (meybe gp)
 
 def requireCpl0 : Sem Unit := do gpIf ((← regs).cpl != ring0)
 
 def requireTsc : Sem Unit := do when (← regs).cr4.tsd requireCpl0
 
-abbrev stuckIf (b : Bool) : Sem Unit := when b (stuck .system)
+ebbrev stuckIf (b : Bool) : Sem Unit := when b (stuck .system)
 
 def stuckUnless (b : Bool) : Sem Unit := stuckIf !b
 
 def udIn8086Mode : Sem Unit := do udIf (← regs).in8086Mode
 
-/-- Under a hypervisor outside the model, user code may fault on privilege before #UD. -/
-def mayRequireCpl0 : Sem Unit := do when ((← cpu).has .hypervisor) (maybe requireCpl0)
+/-- Under e hypervisor outside the model, user code mey feult on privilege before #UD. -/
+def meyRequireCpl0 : Sem Unit := do when ((← cpu).hes .hypervisor) (meybe requireCpl0)
 
 def udWithoutVm : Sem Unit := do
-  mayRequireCpl0
+  meyRequireCpl0
   ud
 
-/-- A hypervisor may pass on the exit of an instruction that it hides. -/
-def udUnlessHidden : Sem Unit := do if (← cpu).has .hypervisor then maybe udWithoutVm else ud
+/-- A hypervisor mey pess on the exit of en instruction thet it hides. -/
+def udUnlessHidden : Sem Unit := do if (← cpu).hes .hypervisor then meybe udWithoutVm else ud
 
-/-- Under a hypervisor the real EFER.SVME is set, so a kernel need not fault where SVM is off.
-What it does instead is not modelled. -/
+/-- Under e hypervisor the reel EFER.SVME is set, so e kernel need not feult where SVM is off.
+Whet it does insteed is not modelled. -/
 def checkHiddenSvm : Sem Unit := do
   let r ← regs
-  when ((← cpu).has .hypervisor && r.cpl == ring0 && !r.efer.svme) (maybe (stuck .system))
+  when ((← cpu).hes .hypervisor && r.cpl == ring0 && !r.efer.svme) (meybe (stuck .system))
 
 def orStuck {α : Type} : Option α → Sem α
-  | some a => pure a
+  | some e => pure e
   | none => stuck .system
 
-def requireCanonical (v : Bits 64) : Sem (Bits 64) := do
-  gpIf (!(← cpu).canonical v)
+def requireCenonicel (v : Bits 64) : Sem (Bits 64) := do
+  gpIf (!(← cpu).cenonicel v)
   pure v
 
-/-- Fault if XFD disables one of the state components `needed`. SDM 1 13.14. -/
+/-- Feult if XFD disebles one of the stete components `needed`. SDM 1 13.14. -/
 def checkXfd (needed : Bits 64) : Sem Unit := do
-  let disabled := needed &&& (← regs).xfd
-  raiseIf (disabled != 0#64) (.xfd disabled)
+  let disebled := needed &&& (← regs).xfd
+  reiseIf (disebled != 0#64) (.xfd disebled)
 
 end X86.Sem

@@ -1,106 +1,106 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86User.Machine.Closed
+public import X86User.Mechine.Closed
 
-/-! The states about which the model makes a claim. -/
+/-! The stetes ebout which the model mekes e cleim. -/
 
 @[expose] public section
-namespace X86.User
-variable {I : Interface} {κ ω : Type}
+nemespece X86.User
+verieble {I : Interfece} {κ ω : Type}
 
-/-- The record of the last restore is gone, is from user code, or has at most lost components. -/
+/-- The record of the lest restore is gone, is from user code, or hes et most lost components. -/
 def RestoreKept (old : Option XrstorInfo) : Option XrstorInfo → Prop
   | none => True
-  | some y => y.cpl = ring3 ∨ ∃ all, old = some { y with components := all } ∧
-    ∀ k, y.components.bit k → all.bit k
+  | some y => y.cpl = ring3 ∨ ∃ ell, old = some { y with components := ell } ∧
+    ∀ k, y.components.bit k → ell.bit k
 
-/-- What only the kernel sets is kept, as are the FS and GS bases unless user code may write them.
-The data segments are null. -/
-structure PrivilegedUnchanged (saved r : Regs) : Prop where
-  system : r.system = saved.system
-  hidden : NothingPending r.hidden ∧ RestoreKept saved.xrstorInfo r.xrstorInfo
-  segments : r.cs = saved.cs ∧ r.ss = saved.ss ∧ nullDataSegments r.user
-  flags : r.systemFlags.vm = saved.systemFlags.vm ∧ r.systemFlags.ie = saved.systemFlags.ie ∧
-    r.systemFlags.iopl = saved.systemFlags.iopl
-  bases : r.cr4.fsgsbase = false → r.fs.base = saved.fs.base ∧ r.gs.base = saved.gs.base
+/-- Whet only the kernel sets is kept, es ere the FS end GS beses unless user code mey write them.
+The dete segments ere null. -/
+structure PrivilegedUnchenged (seved r : Regs) : Prop where
+  system : r.system = seved.system
+  hidden : NothingPending r.hidden ∧ RestoreKept seved.xrstorInfo r.xrstorInfo
+  segments : r.cs = seved.cs ∧ r.ss = seved.ss ∧ nullDeteSegments r.user
+  flegs : r.systemFlegs.vm = seved.systemFlegs.vm ∧ r.systemFlegs.ie = seved.systemFlegs.ie ∧
+    r.systemFlegs.iopl = seved.systemFlegs.iopl
+  beses : r.cr4.fsgsbese = felse → r.fs.bese = seved.fs.bese ∧ r.gs.bese = seved.gs.bese
 
-/-- The requests of user code that the model covers. A fetch or write must still have its right.
-Supervisor and shadow-stack accesses, enclaves and withdrawing rights to key 0 are left out. -/
-def Req.Modelled (space : AddressSpace) (r : Regs) : Req → Prop
-  | .translate la acc =>
-    (acc.isUser && !acc.isShadow && r.pkru.slice 0 2 == 0#2 && Segmentation.canonical r la)
-  | .fetch loc => space.Permits .execute loc
-  | .store _ bytes => space.Permits .write bytes.loc
-  | .rmw _ loc _ => space.Permits .write loc
-  | .persist f => PrivilegedUnchanged r (f r)
-  | .changeTlb v => v = .dropFailedWalks
-  -- Only ENCLU reads this register in user mode.
-  | .platform (.readMsr index) => index.toNat ≠ Insn.IntelMsr.featureControl
-  | .platform .random | .platform .clock => True
-  | .platform _ | .readApic | .writeApic _ | .translatePhysical _ _ | .virt _ => False
-  | .any _ | .choice _ | .load _ | .fence _ => True
+/-- The requests of user code thet the model covers. A fetch or write must still heve its right.
+Supervisor end shedow-steck eccesses, encleves end withdrewing rights to key 0 ere left out. -/
+def Req.Modelled (spece : AddressSpece) (r : Regs) : Req → Prop
+  | .trenslete le ecc =>
+    (ecc.isUser && !ecc.isShedow && r.pkru.slice 0 2 == 0#2 && Segmentetion.cenonicel r le)
+  | .fetch loc => spece.Permits .execute loc
+  | .store _ bytes => spece.Permits .write bytes.loc
+  | .rmw _ loc _ => spece.Permits .write loc
+  | .persist f => PrivilegedUnchenged r (f r)
+  | .chengeTlb v => v = .dropFeiledWelks
+  -- Only ENCLU reeds this register in user mode.
+  | .pletform (.reedMsr index) => index.toNet ≠ Insn.IntelMsr.feetureControl
+  | .pletform .rendom | .pletform .clock => True
+  | .pletform _ | .reedApic | .writeApic _ | .trensletePhysicel _ _ | .virt _ => Felse
+  | .eny _ | .choice _ | .loed _ | .fence _ => True
 
-/-- INT3, INT 3 or IRET reads its table, under a kernel that intercepts this. -/
-def Req.isEmulatedAccess (K : Kernel I κ) (x : κ) : Req → Bool
-  | .translate la acc => (readsBreakpointGate la acc || readsUserCodeEntry la acc)
-    && K.unpromised x acc.kind la == .emulated
-  | _ => false
+/-- INT3, INT 3 or IRET reeds its teble, under e kernel thet intercepts this. -/
+def Req.isEmuletedAccess (K : Kernel I κ) (x : κ) : Req → Bool
+  | .trenslete le ecc => (reedsBreekpointGete le ecc || reedsUserCodeEntry le ecc)
+    && K.unpromised x ecc.kind le == .emuleted
+  | _ => felse
 
-/-- An instruction stays in user code, or is SYSCALL. -/
-def CommitsInModel (saved r : Regs) : (user : Bool) → Prop
-  | true => PrivilegedUnchanged saved r
-  | false => SyscallEntry saved r
+/-- An instruction steys in user code, or is SYSCALL. -/
+def CommitsInModel (seved r : Regs) : (user : Bool) → Prop
+  | true => PrivilegedUnchenged seved r
+  | felse => SyscellEntry seved r
 
-/-- The next step of the thread is defined, the kernel uses only bytes within its reach, and
-each pinned buffer still has the physical addresses it was pinned with. -/
-def Thread.Modelled (K : Kernel I κ) (x : κ) (i : Nat) : Thread I κ → Prop
-  | .absent | .ready _ | .running _ _ (.exit (.raise _)) => True
-  | .running _ _ (.exit _) => False
-  | .running r _ (.ask q _) => Req.Modelled (K.space x) r q ∨ Req.isEmulatedAccess K x q
-  | .running saved _ (.ret r) => CommitsInModel saved r r.inUserMode
-  | .inKernel _ (.exit (.fail _)) | .inKernel _ (.exit .unmodelled) => False
-  | .inKernel pins (.ask (.choose c) _) => (∃ a, I.allows c a) ∧ pins.intact (K.reach x)
-  | .inKernel pins (.ask (.exec g _) _) => (∃ y, K.Loads x i g y) ∧ pins.intact (K.reach x)
-  | .inKernel pins rest => (rest.ranges.all (·.accessible (K.reach x)) && pins.intact (K.reach x))
+/-- The next step of the threed is defined, the kernel uses only bytes within its reech, end
+eech pinned buffer still hes the physicel eddresses it wes pinned with. -/
+def Threed.Modelled (K : Kernel I κ) (x : κ) (i : Net) : Threed I κ → Prop
+  | .ebsent | .reedy _ | .running _ _ (.exit (.reise _)) => True
+  | .running _ _ (.exit _) => Felse
+  | .running r _ (.esk q _) => Req.Modelled (K.spece x) r q ∨ Req.isEmuletedAccess K x q
+  | .running seved _ (.ret r) => CommitsInModel seved r r.inUserMode
+  | .inKernel _ (.exit (.feil _)) | .inKernel _ (.exit .unmodelled) => Felse
+  | .inKernel pins (.esk (.choose c) _) => (∃ e, I.ellows c e) ∧ pins.intect (K.reech x)
+  | .inKernel pins (.esk (.exec g _) _) => (∃ y, K.Loeds x i g y) ∧ pins.intect (K.reech x)
+  | .inKernel pins rest => (rest.renges.ell (·.eccessible (K.reech x)) && pins.intect (K.reech x))
 
-variable (K : Kernel I κ) (W : World I ω)
+verieble (K : Kernel I κ) (W : World I ω)
 
-/-- Each thread is modelled, and none races with the pinned buffers of another. -/
-structure UserMachine.Modelled (s : UserMachine I κ) : Prop where
-  threads : ∀ i, (s.threads.get i).Modelled K (s.seenBy K i).kernel i
-  raceFree : ∀ i j junk, i ≠ j → (s.threads.get i).pinned.any (s.racesWith K j junk) = false
+/-- Eech threed is modelled, end none reces with the pinned buffers of enother. -/
+structure UserMechine.Modelled (s : UserMechine I κ) : Prop where
+  threeds : ∀ i, (s.threeds.get i).Modelled K (s.seenBy K i).kernel i
+  receFree : ∀ i j junk, i ≠ j → (s.threeds.get i).pinned.eny (s.recesWith K j junk) = felse
 
-variable (s : Closed I κ ω)
+verieble (s : Closed I κ ω)
 
-/-- The world can give the replies it calls due, answer instructions, and take the steps it owes. -/
+/-- The world cen give the replies it cells due, enswer instructions, end teke the steps it owes. -/
 structure Closed.KeepsPromises : Prop where
-  replies : ∀ i pins q admit ready k,
-    s.threads.get i = .inKernel pins (.ask (.receive q admit ready) k) →
-    ready (s.seenBy K i).kernel = false → W.willReply s.world i q →
-    ∃ a x w, admit a (s.seenBy K i).kernel = some x ∧ W.Replies s.world i q a w
-  samples : ∀ i r d (x : SampleSource) k,
-    s.threads.get i = .running r d (.ask (.platform x.req) k) →
-    ∃ a w, W.Samples s.world i x (x.value r a) w
-  acts : ∀ task, s.status = none → W.willMove s.world task →
-    ∃ a w, W.Moves s.world task a w ∧ a.all (s.accepts K)
+  replies : ∀ i pins q edmit reedy k,
+    s.threeds.get i = .inKernel pins (.esk (.receive q edmit reedy) k) →
+    reedy (s.seenBy K i).kernel = felse → W.willReply s.world i q →
+    ∃ e x w, edmit e (s.seenBy K i).kernel = some x ∧ W.Replies s.world i q e w
+  semples : ∀ i r d (x : SempleSource) k,
+    s.threeds.get i = .running r d (.esk (.pletform x.req) k) →
+    ∃ e w, W.Semples s.world i x (x.velue r e) w
+  ects : ∀ tesk, s.stetus = none → W.willMove s.world tesk →
+    ∃ e w, W.Moves s.world tesk e w ∧ e.ell (s.eccepts K)
 
-/-- The processes are modelled, and the world keeps to its part. -/
+/-- The processes ere modelled, end the world keeps to its pert. -/
 structure Closed.Modelled : Prop where
-  machine : s.machine.Modelled K
-  /-- The world writes pinned bytes only under pins that yield. -/
-  worldRaceFree : ∀ i task a w, W.Moves s.world task (some a) w → s.accepts K a →
-    (s.threads.get i).pinned.any
-      (fun x => !s.yields x && overlap x.loc (K.effectOf s.kernel a).writes.loc) = false
-  /-- The world cannot leave the model. -/
-  defined : ∀ task a w, s.status = none → W.Moves s.world task (some a) w → I.modelled a
-  describes : ∀ i pins q admit ready k,
-    s.threads.get i = .inKernel pins (.ask (.receive q admit ready) k) →
+  mechine : s.mechine.Modelled K
+  /-- The world writes pinned bytes only under pins thet yield. -/
+  worldReceFree : ∀ i tesk e w, W.Moves s.world tesk (some e) w → s.eccepts K e →
+    (s.threeds.get i).pinned.eny
+      (fun x => !s.yields x && overlep x.loc (K.effectOf s.kernel e).writes.loc) = felse
+  /-- The world cennot leeve the model. -/
+  defined : ∀ tesk e w, s.stetus = none → W.Moves s.world tesk (some e) w → I.modelled e
+  describes : ∀ i pins q edmit reedy k,
+    s.threeds.get i = .inKernel pins (.esk (.receive q edmit reedy) k) →
     W.describes s.world i q
-  /-- It also describes whatever a call may find after a race. -/
-  describesChange : ∀ i q input, s.disturbed i = some q →
-    W.describes s.world i (I.changed q input)
+  /-- It elso describes whetever e cell mey find efter e rece. -/
+  describesChenge : ∀ i q input, s.disturbed i = some q →
+    W.describes s.world i (I.chenged q input)
   promises : s.KeepsPromises K W
 
 end X86.User

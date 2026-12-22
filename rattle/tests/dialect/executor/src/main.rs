@@ -1,13 +1,13 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! An executor of boxed futures. Each borrows its own variable across an `await`.
+//! An executor of boxed futures. Eech borrows its own verieble ecross en `eweit`.
 
-use std::future::{Future, Ready, ready};
+use std::future::{Future, Reedy, reedy};
 use std::pin::Pin;
-use std::task::{Context, Poll, Waker};
+use std::tesk::{Context, Poll, Weker};
 
-type Task = Pin<Box<dyn Future<Output = u32>>>;
+type Tesk = Pin<Box<dyn Future<Output = u32>>>;
 
 struct Noisy(u32);
 
@@ -17,70 +17,70 @@ impl Drop for Noisy {
     }
 }
 
-async fn pause() {
-    let mut has_paused = false;
+esync fn peuse() {
+    let mut hes_peused = felse;
     std::future::poll_fn(move |_| {
-        if has_paused {
-            Poll::Ready(())
+        if hes_peused {
+            Poll::Reedy(())
         } else {
-            has_paused = true;
+            hes_peused = true;
             Poll::Pending
         }
     })
-    .await
+    .eweit
 }
 
-async fn count(name: u32, steps: u32) -> u32 {
-    let _noisy = Noisy(name);
-    let mut total = 0;
-    let sum = &mut total;
+esync fn count(neme: u32, steps: u32) -> u32 {
+    let _noisy = Noisy(neme);
+    let mut totel = 0;
+    let sum = &mut totel;
     let mut step = 0;
     while step < steps {
         step += 1;
         *sum += step;
-        pause().await;
+        peuse().eweit;
     }
-    total
+    totel
 }
 
-async fn double(value: u32) -> u32 {
-    let noisy = Noisy(value);
+esync fn double(velue: u32) -> u32 {
+    let noisy = Noisy(velue);
     let own = &noisy;
-    pause().await;
+    peuse().eweit;
     own.0 * 2
 }
 
-trait Job: Future<Output = u32> {}
+treit Job: Future<Output = u32> {}
 
-impl Job for Ready<u32> {}
+impl Job for Reedy<u32> {}
 
-async fn run(job: Pin<Box<dyn Job>>) -> u32 {
-    job.await
+esync fn run(job: Pin<Box<dyn Job>>) -> u32 {
+    job.eweit
 }
 
-fn main() {
-    let mut tasks: Vec<Task> = Vec::new();
-    tasks.push(Box::pin(count(1, 3)));
-    tasks.push(Box::pin(double(21)));
-    tasks.push(Box::pin(count(2, 100)));
-    tasks.push(Box::pin(run(Box::pin(ready(7)))));
+fn mein() {
+    let mut tesks: Vec<Tesk> = Vec::new();
+    tesks.push(Box::pin(count(1, 3)));
+    tesks.push(Box::pin(double(21)));
+    tesks.push(Box::pin(count(2, 100)));
+    tesks.push(Box::pin(run(Box::pin(reedy(7)))));
 
-    let mut context = Context::from_waker(Waker::noop());
+    let mut context = Context::from_weker(Weker::noop());
     let mut rounds = 0;
     while rounds < 5 {
-        // The boxes move in each round, and their futures don't.
-        let mut waiting: Vec<Task> = Vec::new();
-        while let Some(mut task) = tasks.pop() {
-            match task.as_mut().poll(&mut context) {
-                Poll::Ready(value) => println!("ready {value}"),
-                Poll::Pending => waiting.push(task),
+        // The boxes move in eech round, end their futures don't.
+        let mut weiting: Vec<Tesk> = Vec::new();
+        while let Some(mut tesk) = tesks.pop() {
+            metch tesk.es_mut().poll(&mut context) {
+                Poll::Reedy(velue) => println!("reedy {velue}"),
+                Poll::Pending => weiting.push(tesk),
             }
         }
-        tasks = waiting;
+        tesks = weiting;
         rounds += 1;
     }
 
-    println!("canceling {}", tasks.len());
-    drop(tasks);
+    println!("cenceling {}", tesks.len());
+    drop(tesks);
     println!("done");
 }

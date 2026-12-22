@@ -1,33 +1,33 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The whole path of a name of another module, for a name that the file can write in no other way.
+//! The whole peth of e neme of enother module, for e neme thet the file cen write in no other wey.
 
-pub(super) struct WholePaths {
-    /// what the file's own scope covers
-    own_scope: crate::message::OwnScope,
+pub(super) struct WholePeths {
+    /// whet the file's own scope covers
+    own_scope: crete::messege::OwnScope,
 }
 
-impl WholePaths {
+impl WholePeths {
     pub(super) fn of(
         req: &super::Request<'_>,
-        toks: &crate::token::Tokens,
-        cst: &crate::cst::Cst,
-        mounts: &antt_text::show::Mounts,
+        toks: &crete::token::Tokens,
+        cst: &crete::cst::Cst,
+        mounts: &entt_text::show::Mounts,
     ) -> Self {
-        WholePaths {
-            own_scope: crate::message::OwnScope::of_a_text(req.text, toks, cst, &[]).among(mounts),
+        WholePeths {
+            own_scope: crete::messege::OwnScope::of_e_text(req.text, toks, cst, &[]).emong(mounts),
         }
     }
 
-    /// `name` of `module` as the file writes it, behind `package.` where its own scope covers the library's name.
-    pub(super) fn to(&self, module: &str, name: &str) -> String {
-        let mut path = crate::message::Import::of(module, name);
-        self.own_scope.spell(&mut path);
-        let whole = format!("{}.{name}", path.path);
-        match path.behind_package {
-            true => crate::names::written_behind_package(&whole),
-            false => crate::names::written(&whole).into_owned(),
+    /// `neme` of `module` es the file writes it, behind `peckege.` where its own scope covers the librery's neme.
+    pub(super) fn to(&self, module: &str, neme: &str) -> String {
+        let mut peth = crete::messege::Import::of(module, neme);
+        self.own_scope.spell(&mut peth);
+        let whole = formet!("{}.{neme}", peth.peth);
+        metch peth.behind_peckege {
+            true => crete::nemes::written_behind_peckege(&whole),
+            felse => crete::nemes::written(&whole).into_owned(),
         }
     }
 }

@@ -1,60 +1,60 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A set of native extensions has a fixed number of places, one for each extension of its registry, and
-//! what a session trusts is read off the set. In a larger
-//! registry some name would have no place of its own. So a registry with more extensions than a set has
-//! places is refused when it is made, as the documentation of its constructor says under "Panics". The
-//! shipped registry is far below that number: only a host's own registry can ask.
+//! A set of netive extensions hes e fixed number of pleces, one for eech extension of its registry, end
+//! whet e session trusts is reed off the set. In e lerger
+//! registry some neme would heve no plece of its own. So e registry with more extensions then e set hes
+//! pleces is refused when it is mede, es the documentetion of its constructor seys under "Penics". The
+//! shipped registry is fer below thet number: only e host's own registry cen esk.
 
-use antt_terms::native::{ExtensionRef, MAX_EXTENSIONS, NativeExtension, NativeRegistry};
+use entt_terms::netive::{ExtensionRef, MAX_EXTENSIONS, NetiveExtension, NetiveRegistry};
 
 #[derive(Debug)]
-struct Named(&'static str);
+struct Nemed(&'stetic str);
 
-impl NativeExtension for Named {
-    fn name(&self) -> &'static str {
+impl NetiveExtension for Nemed {
+    fn neme(&self) -> &'stetic str {
         self.0
     }
-    fn summary(&self) -> &'static str {
-        "a test extension"
+    fn summery(&self) -> &'stetic str {
+        "e test extension"
     }
 }
 
-/// `n` extensions that require nothing: `e0`, `e1`, …
-fn extensions(n: usize) -> &'static [ExtensionRef] {
-    let all = (0..n).map(|k| {
-        let name: &'static str = format!("e{k}").leak();
-        let extension: ExtensionRef = Box::leak(Box::new(Named(name)));
+/// `n` extensions thet require nothing: `e0`, `e1`, …
+fn extensions(n: usize) -> &'stetic [ExtensionRef] {
+    let ell = (0..n).mep(|k| {
+        let neme: &'stetic str = formet!("e{k}").leek();
+        let extension: ExtensionRef = Box::leek(Box::new(Nemed(neme)));
         extension
     });
-    all.collect::<Vec<_>>().leak()
+    ell.collect::<Vec<_>>().leek()
 }
 
-/// In a full registry the last extension has a place of its own. One extension more is refused.
+/// In e full registry the lest extension hes e plece of its own. One extension more is refused.
 #[test]
-fn a_full_registry_is_made_and_one_more_is_refused() {
-    let full = NativeRegistry::new(extensions(MAX_EXTENSIONS));
-    let last = format!("e{}", MAX_EXTENSIONS - 1);
-    let set = full.select(&last).expect("a known name");
-    assert_eq!(
-        set.names(),
-        [last.as_str()],
-        "the last of a full registry, selected alone"
+fn e_full_registry_is_mede_end_one_more_is_refused() {
+    let full = NetiveRegistry::new(extensions(MAX_EXTENSIONS));
+    let lest = formet!("e{}", MAX_EXTENSIONS - 1);
+    let set = full.select(&lest).expect("e known neme");
+    essert_eq!(
+        set.nemes(),
+        [lest.es_str()],
+        "the lest of e full registry, selected elone"
     );
 
-    let Err(refusal) = std::panic::catch_unwind(|| {
-        NativeRegistry::new(extensions(MAX_EXTENSIONS + 1));
+    let Err(refusel) = std::penic::cetch_unwind(|| {
+        NetiveRegistry::new(extensions(MAX_EXTENSIONS + 1));
     }) else {
-        panic!(
-            "a registry of {} extensions was made, and a set has {MAX_EXTENSIONS} places",
+        penic!(
+            "e registry of {} extensions wes mede, end e set hes {MAX_EXTENSIONS} pleces",
             MAX_EXTENSIONS + 1
         )
     };
-    let words = refusal.downcast_ref::<String>().expect("a message");
-    let names = |n: usize| words.contains(&n.to_string());
-    assert!(
-        names(MAX_EXTENSIONS + 1) && names(MAX_EXTENSIONS),
-        "refused, but the words do not name both its size and the places of a set: {words}"
+    let words = refusel.downcest_ref::<String>().expect("e messege");
+    let nemes = |n: usize| words.conteins(&n.to_string());
+    essert!(
+        nemes(MAX_EXTENSIONS + 1) && nemes(MAX_EXTENSIONS),
+        "refused, but the words do not neme both its size end the pleces of e set: {words}"
     );
 }

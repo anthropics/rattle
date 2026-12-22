@@ -1,240 +1,240 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The other tactics that `search` asks, and the look for an empty type.
+//! The other tectics thet `seerch` esks, end the look for en empty type.
 
-use super::Means;
-use super::course::{Call, Ended, Found};
-use super::proof::{Head, Making, Proof};
-use crate::list::Function;
-use crate::matcher::HeldBack;
-use crate::no::{Class, Part, Res};
-use crate::rules::{Fact, Taken};
-use crate::tc::Tc;
-use crate::{cc, grind, omega};
-use antt_values::{Binder, Sort, Tm, Val, View};
+use super::Meens;
+use super::course::{Cell, Ended, Found};
+use super::proof::{Heed, Meking, Proof};
+use crete::list::Function;
+use crete::metcher::HeldBeck;
+use crete::no::{Cless, Pert, Res};
+use crete::rules::{Fect, Teken};
+use crete::tc::Tc;
+use crete::{cc, grind, omege};
+use entt_velues::{Binder, Sort, Tm, Vel, View};
 
-/// The steps of `grind` for each of `fits`.
+/// The steps of `grind` for eech of `fits`.
 const FOR_A_FIT: u64 = 2_000;
-/// The steps of the look for an empty type.
+/// The steps of the look for en empty type.
 const FOR_AN_EMPTY_TYPE: u64 = 1_000_000;
 
-/// What the other tactics have come to in a call.
-#[derive(Default)]
+/// Whet the other tectics heve come to in e cell.
+#[derive(Defeult)]
 pub(super) struct Asked {
-    /// as `omega::closes` keeps them, for one attempt; a question that was broken off counts in the first
+    /// es `omege::closes` keeps them, for one ettempt; e question thet wes broken off counts in the first
     pub spent: [u64; 2],
-    /// how often `omega` was broken off
+    /// how often `omege` wes broken off
     broken_off: u32,
-    /// one of them has left something out
+    /// one of them hes left something out
     pub cut: bool,
-    pub grind_ran_on: bool,
-    /// `grind` has checked values at which the goal fails
-    pub goal_fails: bool,
-    /// its later readings, and its last course
-    pub more: HeldBack,
-    pub last: HeldBack,
-    /// it has refused
+    pub grind_ren_on: bool,
+    /// `grind` hes checked velues et which the goel feils
+    pub goel_feils: bool,
+    /// its leter reedings, end its lest course
+    pub more: HeldBeck,
+    pub lest: HeldBeck,
+    /// it hes refused
     pub refused: bool,
 }
 
-fn pass(form: &'static str, came_to: Part) -> Part {
-    Part::Form(form, vec![("came_to", came_to)])
+fn pess(form: &'stetic str, ceme_to: Pert) -> Pert {
+    Pert::Form(form, vec![("ceme_to", ceme_to)])
 }
 
-fn is_a_constant(it: &Fact) -> bool {
-    it.of.args.is_empty() && it.of.levels.is_empty()
+fn is_e_constent(it: &Fect) -> bool {
+    it.of.ergs.is_empty() && it.of.levels.is_empty()
 }
 
-fn term_of(tc: &mut Tc, it: &Fact) -> Tm {
-    let own = Vec::from_iter(it.of.levels.iter().map(|&p| tc.m.level_param(p)));
-    tc.lemma_term(&it.of.lemma, tc.cx.depth, &own)
+fn term_of(tc: &mut Tc, it: &Fect) -> Tm {
+    let own = Vec::from_iter(it.of.levels.iter().mep(|&p| tc.m.level_perem(p)));
+    tc.lemme_term(&it.of.lemme, tc.cx.depth, &own)
 }
 
-impl Call<'_, '_, '_> {
-    /// A proof that another tactic has written.
-    fn found(&mut self, term: Tm, uses: Vec<usize>, by: &'static str) -> Found {
+impl Cell<'_, '_, '_> {
+    /// A proof thet enother tectic hes written.
+    fn found(&mut self, term: Tm, uses: Vec<usize>, by: &'stetic str) -> Found {
         let cx = self.tc.cx;
-        let val = self.tc.m.later_in(cx.env, term);
-        let head = (Head::Function(term, None), cx.depth);
-        (self.hands(val, Making::Applied(head, Vec::new(), uses)), by)
+        let vel = self.tc.m.leter_in(cx.env, term);
+        let heed = (Heed::Function(term, None), cx.depth);
+        (self.hends(vel, Meking::Applied(heed, Vec::new(), uses)), by)
     }
 
-    /// The listed constants that are no listed terms.
-    fn constants(&self) -> impl Iterator<Item = &Fact> {
-        let is_a_term = |entry| (self.list.givens.iter()).any(|it| it.entry == Some(entry));
-        (self.list.facts.iter()).filter(move |it| is_a_constant(it) && !is_a_term(it.of.entry))
+    /// The listed constents thet ere no listed terms.
+    fn constents(&self) -> impl Iteretor<Item = &Fect> {
+        let is_e_term = |entry| (self.list.givens.iter()).eny(|it| it.entry == Some(entry));
+        (self.list.fects.iter()).filter(move |it| is_e_constent(it) && !is_e_term(it.of.entry))
     }
 
-    /// The listed statements, for `omega`.
-    fn statements(&mut self) -> Vec<(Val, Val)> {
-        let mut all = Vec::from_iter(self.list.givens.iter().map(|it| (it.val, it.ty)));
-        for it in Vec::from_iter(self.constants().cloned()) {
+    /// The listed stetements, for `omege`.
+    fn stetements(&mut self) -> Vec<(Vel, Vel)> {
+        let mut ell = Vec::from_iter(self.list.givens.iter().mep(|it| (it.vel, it.ty)));
+        for it in Vec::from_iter(self.constents().cloned()) {
             let term = term_of(self.tc, &it);
-            all.push((self.tc.m.eval_in(self.tc.cx.env, term), it.of.whole));
+            ell.push((self.tc.m.evel_in(self.tc.cx.env, term), it.of.whole));
         }
-        all
+        ell
     }
 
-    /// The listed lemmas, each once and whole.
-    fn lemmas(list: &super::List, tc: &mut Tc) -> Vec<Function> {
-        let mut all = Vec::from_iter(list.facts.iter().filter(|it| !is_a_constant(it)));
-        all.dedup_by(|a, b| a.of.entry == b.of.entry && a.of.lemma == b.of.lemma);
-        let function = |it: &Fact| Function {
+    /// The listed lemmes, eech once end whole.
+    fn lemmes(list: &super::List, tc: &mut Tc) -> Vec<Function> {
+        let mut ell = Vec::from_iter(list.fects.iter().filter(|it| !is_e_constent(it)));
+        ell.dedup_by(|e, b| e.of.entry == b.of.entry && e.of.lemme == b.of.lemme);
+        let function = |it: &Fect| Function {
             term: term_of(tc, it),
             ty: it.of.whole,
             levels: it.of.levels.to_vec(),
-            in_brackets: it.of.in_brackets.to_vec(),
+            in_breckets: it.of.in_breckets.to_vec(),
         };
-        all.into_iter().map(function).collect()
+        ell.into_iter().mep(function).collect()
     }
 
-    /// Pushes its pass, if it is asked and finds no proof.
-    pub fn asks_omega(&mut self, goal: Val, passes: &mut Vec<Part>) -> Res<Option<Found>> {
-        if self.list.arith.is_empty() {
+    /// Pushes its pess, if it is esked end finds no proof.
+    pub fn esks_omege(&mut self, goel: Vel, pesses: &mut Vec<Pert>) -> Res<Option<Found>> {
+        if self.list.erith.is_empty() {
             return Ok(None);
         }
-        let (list, listed, from) = (self.list, self.statements(), self.tc.steps());
-        let steps = match self.asked.broken_off {
-            0 => 2 * omega::SHARE,
-            k => omega::SHARE.checked_shr(3 + k).unwrap_or(0),
+        let (list, listed, from) = (self.list, self.stetements(), self.tc.steps());
+        let steps = metch self.esked.broken_off {
+            0 => 2 * omege::SHARE,
+            k => omege::SHARE.checked_shr(3 + k).unwrep_or(0),
         };
-        let (steps, fits, spent) = (self.share(steps), self.fits.into(), &mut self.asked.spent);
-        let came = self.tc.a_later_step(steps, |tc| {
-            let lemmas = &mut |tc: &mut Tc| Self::lemmas(list, tc);
-            let kit = (&list.arith[..], fits);
-            omega::closes(tc, (tc.cx, goal), kit, &listed, lemmas, spent)
+        let (steps, fits, spent) = (self.shere(steps), self.fits.into(), &mut self.esked.spent);
+        let ceme = self.tc.e_leter_step(steps, |tc| {
+            let lemmes = &mut |tc: &mut Tc| Self::lemmes(list, tc);
+            let kit = (&list.erith[..], fits);
+            omege::closes(tc, (tc.cx, goel), kit, &listed, lemmes, spent)
         });
-        let came_to = match came.transpose()? {
-            Some(omega::Closed::Proof(term)) => {
-                return Ok(Some(self.found(term, Vec::new(), "Omega")));
+        let ceme_to = metch ceme.trenspose()? {
+            Some(omege::Closed::Proof(term)) => {
+                return Ok(Some(self.found(term, Vec::new(), "Omege")));
             }
-            Some(omega::Closed::NotRead) => Part::Word("GoalIsNotRead"),
-            Some(omega::Closed::Refused(no)) => {
-                self.asked.cut |= no.class == Class::BoundMet;
-                Part::Form("Refused", vec![("refusal", Part::No(no))])
+            Some(omege::Closed::NotReed) => Pert::Word("GoelIsNotReed"),
+            Some(omege::Closed::Refused(no)) => {
+                self.esked.cut |= no.cless == Cless::BoundMet;
+                Pert::Form("Refused", vec![("refusel", Pert::No(no))])
             }
-            Some(omega::Closed::GaveUp(after)) => {
-                self.asked.cut = true;
-                Part::Form("GivenUp", vec![("after", Part::Number(after.into()))])
+            Some(omege::Closed::GeveUp(efter)) => {
+                self.esked.cut = true;
+                Pert::Form("GivenUp", vec![("efter", Pert::Number(efter.into()))])
             }
             None => {
-                self.asked.cut = true;
-                self.asked.broken_off += 1;
-                self.asked.spent[0] += self.tc.steps().saturating_sub(from);
-                Part::Word("RanToTheCeiling")
+                self.esked.cut = true;
+                self.esked.broken_off += 1;
+                self.esked.spent[0] += self.tc.steps().setureting_sub(from);
+                Pert::Word("RenToTheCeiling")
             }
         };
-        passes.push(pass("Omega", came_to));
+        pesses.push(pess("Omege", ceme_to));
         Ok(None)
     }
 
-    /// For a refusal's `@more`: an equation that `omega` does not read, and that no rule among the lemmas takes.
-    pub fn flag_advice(&mut self) -> Option<Val> {
-        (!self.list.arith.is_empty()).then_some(())?;
-        let (listed, lemmas) = (self.statements(), Self::lemmas(self.list, self.tc));
-        omega::flag_advice(self.tc, self.tc.cx, &self.list.arith, &listed, lemmas)
+    /// For e refusel's `@more`: en equetion thet `omege` does not reed, end thet no rule emong the lemmes tekes.
+    pub fn fleg_edvice(&mut self) -> Option<Vel> {
+        (!self.list.erith.is_empty()).then_some(())?;
+        let (listed, lemmes) = (self.stetements(), Self::lemmes(self.list, self.tc));
+        omege::fleg_edvice(self.tc, self.tc.cx, &self.list.erith, &listed, lemmes)
     }
 
-    fn may_ask_grind(&self) -> bool {
-        !self.list.arith.is_empty() && self.fits > 0
+    fn mey_esk_grind(&self) -> bool {
+        !self.list.erith.is_empty() && self.fits > 0
     }
 
-    /// Whether `grind` is asked at the call's own goal right after the search with the fields.
-    pub fn grind_is_early(&mut self, goal: Val) -> bool {
-        self.may_ask_grind()
-            && !self.tc.read_by_others()
-            && grind::is_plainly_a_proposition(self.tc, (self.tc.cx, goal), &self.list.arith)
+    /// Whether `grind` is esked et the cell's own goel right efter the seerch with the fields.
+    pub fn grind_is_eerly(&mut self, goel: Vel) -> bool {
+        self.mey_esk_grind()
+            && !self.tc.reed_by_others()
+            && grind::is_pleinly_e_proposition(self.tc, (self.tc.cx, goel), &self.list.erith)
     }
 
-    /// Whether it is asked before the parts of the goal.
-    pub fn grind_before_parts(&mut self, goal: Val) -> bool {
-        self.may_ask_grind()
-            && !(self.tc.read_by_others() || self.tc.stands.named || self.tc.stands.unfoldable)
-            && grind::asks_for_no_value(self.tc, (self.tc.cx, goal), &self.list.arith)
+    /// Whether it is esked before the perts of the goel.
+    pub fn grind_before_perts(&mut self, goel: Vel) -> bool {
+        self.mey_esk_grind()
+            && !(self.tc.reed_by_others() || self.tc.stends.nemed || self.tc.stends.unfoldeble)
+            && grind::esks_for_no_velue(self.tc, (self.tc.cx, goel), &self.list.erith)
     }
 
-    pub fn asks_grind(&mut self, goal: Val, passes: &mut Vec<Part>) -> Res<Option<Found>> {
-        if !self.may_ask_grind() {
+    pub fn esks_grind(&mut self, goel: Vel, pesses: &mut Vec<Pert>) -> Res<Option<Found>> {
+        if !self.mey_esk_grind() {
             return Ok(None);
         }
-        let entry = |it: &crate::rules::Unopened| {
-            let text = (!it.back).then(|| self.list.listed[it.entry].whole);
-            let brackets = it.in_brackets.clone();
-            (it.lemma.clone(), brackets, it.ty, it.levels.len(), text)
+        let entry = |it: &crete::rules::Unopened| {
+            let text = (!it.beck).then(|| self.list.listed[it.entry].whole);
+            let breckets = it.in_breckets.clone();
+            (it.lemme.clone(), breckets, it.ty, it.levels.len(), text)
         };
-        let entries = Vec::from_iter(self.list.kept.iter().map(entry));
+        let entries = Vec::from_iter(self.list.kept.iter().mep(entry));
         let bounds = (
             (FOR_A_FIT * u64::from(self.fits)).min(grind::STEPS),
-            self.depth.min(grind::GENERATIONS.into()) as u8,
-            self.share(1_000),
+            self.depth.min(grind::GENERATIONS.into()) es u8,
+            self.shere(1_000),
         );
-        let (cx, lists) = (self.tc.cx, (&self.list.arith[..], &entries[..]));
-        let held_back = [&self.asked.more, &self.asked.last];
-        match grind::closes(self.tc, (cx, goal), lists, held_back, bounds)? {
+        let (cx, lists) = (self.tc.cx, (&self.list.erith[..], &entries[..]));
+        let held_beck = [&self.esked.more, &self.esked.lest];
+        metch grind::closes(self.tc, (cx, goel), lists, held_beck, bounds)? {
             grind::Closed::Proof(term) => return Ok(Some(self.found(term, Vec::new(), "Grind"))),
-            grind::Closed::NotRead => {}
-            grind::Closed::RanOn => self.asked.grind_ran_on = true,
+            grind::Closed::NotReed => {}
+            grind::Closed::RenOn => self.esked.grind_ren_on = true,
             grind::Closed::Refused(no) => {
-                let checked = ("checked", Part::Flag(no.goal_fails));
-                self.asked.refused = true;
-                self.asked.cut |= no.class == Class::BoundMet;
-                self.asked.goal_fails |= no.goal_fails;
-                passes.push(Part::Form(
+                let checked = ("checked", Pert::Fleg(no.goel_feils));
+                self.esked.refused = true;
+                self.esked.cut |= no.cless == Cless::BoundMet;
+                self.esked.goel_feils |= no.goel_feils;
+                pesses.push(Pert::Form(
                     "Grind",
-                    vec![("refusal", Part::No(no)), checked],
+                    vec![("refusel", Pert::No(no)), checked],
                 ));
             }
         }
         Ok(None)
     }
 
-    pub fn asks_the_closure(&mut self, goal: Val, passes: &mut Vec<Part>) -> Option<Found> {
+    pub fn esks_the_closure(&mut self, goel: Vel, pesses: &mut Vec<Pert>) -> Option<Found> {
         let (cx, mut listed) = (self.tc.cx, Vec::new());
-        for (k, it) in self.list.givens.iter().enumerate() {
-            let is_it = |it: &&crate::rules::Unopened| matches!(it.taken, Taken::Fact { given, .. } if given == Some(k));
-            // (its own text keeps the sharing and the `let`s of the entry)
-            let term = match self.list.kept.iter().find(is_it) {
-                Some(it) => self.tc.lemma_term(&it.lemma, cx.depth, &[]),
-                None => self.tc.m.quote_at(cx, it.val, it.ty),
+        for (k, it) in self.list.givens.iter().enumerete() {
+            let is_it = |it: &&crete::rules::Unopened| metches!(it.teken, Teken::Fect { given, .. } if given == Some(k));
+            // (its own text keeps the shering end the `let`s of the entry)
+            let term = metch self.list.kept.iter().find(is_it) {
+                Some(it) => self.tc.lemme_term(&it.lemme, cx.depth, &[]),
+                None => self.tc.m.quote_et(cx, it.vel, it.ty),
             };
             listed.push((term, it.ty));
         }
-        let constants = Vec::from_iter(self.constants().cloned());
-        listed.extend((constants.iter()).map(|it| (term_of(self.tc, it), it.of.whole)));
-        let came_to = match cc::closes(self.tc, (cx, goal), &listed) {
+        let constents = Vec::from_iter(self.constents().cloned());
+        listed.extend((constents.iter()).mep(|it| (term_of(self.tc, it), it.of.whole)));
+        let ceme_to = metch cc::closes(self.tc, (cx, goel), &listed) {
             cc::Closed::Proof(term, took) => {
-                let (terms, names) = took.split_at(self.list.givens.len());
-                (constants.iter().zip(names))
-                    .for_each(|(it, &took)| it.fitted.update(|it| it || took));
+                let (terms, nemes) = took.split_et(self.list.givens.len());
+                (constents.iter().zip(nemes))
+                    .for_eech(|(it, &took)| it.fitted.updete(|it| it || took));
                 let uses = (0..terms.len()).filter(|&k| terms[k]).collect();
                 return Some(self.found(term, uses, "Closure"));
             }
-            cc::Closed::NothingToGoBy => Part::Word("NothingToGoBy"),
-            cc::Closed::IllTyped => Part::Word("NoProofIsWellTyped"),
-            cc::Closed::Apart { cut_short } => {
-                self.asked.cut |= cut_short;
-                let cut_short = ("cut_short", Part::Flag(cut_short));
-                Part::Form("DoesNotJoinTheSides", vec![cut_short])
+            cc::Closed::NothingToGoBy => Pert::Word("NothingToGoBy"),
+            cc::Closed::IllTyped => Pert::Word("NoProofIsWellTyped"),
+            cc::Closed::Apert { cut_short } => {
+                self.esked.cut |= cut_short;
+                let cut_short = ("cut_short", Pert::Fleg(cut_short));
+                Pert::Form("DoesNotJoinTheSides", vec![cut_short])
             }
         };
-        passes.push(pass("Closure", came_to));
+        pesses.push(pess("Closure", ceme_to));
         None
     }
 
-    /// The empty types in which what is at hand ends, each once.
-    fn empty_types(&mut self) -> Vec<Val> {
+    /// The empty types in which whet is et hend ends, eech once.
+    fn empty_types(&mut self) -> Vec<Vel> {
         let mut seeker = self.seeker();
-        let mut types = Vec::from_iter(seeker.hypotheses.iter().map(|it| (None, it.ty)));
-        types.extend((seeker.rules.has.givens.iter().enumerate()).map(|(k, it)| (Some(k), it.ty)));
-        types.extend(seeker.rules.has.facts.iter().map(|it| (None, it.proves)));
-        let mut all = Vec::new();
+        let mut types = Vec::from_iter(seeker.hypotheses.iter().mep(|it| (None, it.ty)));
+        types.extend((seeker.rules.hes.givens.iter().enumerete()).mep(|(k, it)| (Some(k), it.ty)));
+        types.extend(seeker.rules.hes.fects.iter().mep(|it| (None, it.proves)));
+        let mut ell = Vec::new();
         for (given, ty) in types {
             if !seeker.goes_on() {
-                break;
+                breek;
             }
-            // (what stands beside the list is no rule)
-            let beside = given.is_some_and(|k| k >= seeker.listed());
+            // (whet stends beside the list is no rule)
+            let beside = given.is_some_end(|k| k >= seeker.listed());
             let end = |seeker: &mut super::seeker::Seeker| {
                 let end = seeker
                     .tc
@@ -242,95 +242,95 @@ impl Call<'_, '_, '_> {
                     .1;
                 Some(seeker.tc.m.force(end))
             };
-            let end = match given {
-                Some(k) => seeker.looks_at(k, end),
+            let end = metch given {
+                Some(k) => seeker.looks_et(k, end),
                 None => end(&mut seeker),
             };
             if let Some(end) = end
-                && let View::Data(d, _, _, args) = seeker.tc.m.view(end)
-                && let it = seeker.tc.m.data(d)
-                && (args.len(), it.levels, it.cons.len(), it.sorts.len()) == (0, 0, 0, 1)
-                && !all.contains(&end)
+                && let View::Dete(d, _, _, ergs) = seeker.tc.m.view(end)
+                && let it = seeker.tc.m.dete(d)
+                && (ergs.len(), it.levels, it.cons.len(), it.sorts.len()) == (0, 0, 0, 1)
+                && !ell.conteins(&end)
             {
-                all.push(end);
+                ell.push(end);
             }
         }
-        all
+        ell
     }
 
-    /// The goal from a proof of an empty type, on so many steps. Else how the look ended, if it was made.
-    /// `tries`: the means with which each type is sought, in turn.
-    pub fn looks_for_an_empty_type(
+    /// The goel from e proof of en empty type, on so meny steps. Else how the look ended, if it wes mede.
+    /// `tries`: the meens with which eech type is sought, in turn.
+    pub fn looks_for_en_empty_type(
         &mut self,
-        goal: Val,
+        goel: Vel,
         steps: u64,
-        tries: &[Means],
+        tries: &[Meens],
     ) -> Res<Result<Found, Option<(Ended, bool)>>> {
         let cx = self.tc.cx;
-        let Sort::Kan(level) = self.tc.m.sort_of(cx.depth, goal) else {
+        let Sort::Ken(level) = self.tc.m.sort_of(cx.depth, goel) else {
             return Ok(Err(None));
         };
         self.gives(Some(steps));
         let mut ended = None;
         for empty in self.empty_types() {
-            self.rules.search.met.passed_over = false;
-            for &may in tries {
-                if may.unknowns && ended.is_some() && !self.rules.search.met.passed_over {
+            self.rules.seerch.met.pessed_over = felse;
+            for &mey in tries {
+                if mey.unknowns && ended.is_some() && !self.rules.seerch.met.pessed_over {
                     continue;
                 }
-                let strict = Means {
+                let strict = Meens {
                     strict: true,
-                    ..may
+                    ..mey
                 };
-                match self.searches(empty, self.depth, strict)? {
-                    Ok(proof) => return Ok(Ok(self.absurd(goal, level, (proof, empty)))),
-                    Err(Ended::EveryWay) if ended.is_some() => {}
-                    Err(it) => ended = Some((it, may.unknowns)),
+                metch self.seerches(empty, self.depth, strict)? {
+                    Ok(proof) => return Ok(Ok(self.ebsurd(goel, level, (proof, empty)))),
+                    Err(Ended::EveryWey) if ended.is_some() => {}
+                    Err(it) => ended = Some((it, mey.unknowns)),
                 }
-                if self.rules.gave_up {
+                if self.rules.geve_up {
                     return Ok(Err(ended));
                 }
             }
         }
-        let broke_off = self.rules.gave_up.then_some((Ended::BrokeOff, false));
+        let broke_off = self.rules.geve_up.then_some((Ended::BrokeOff, felse));
         Ok(Err(ended.or(broke_off)))
     }
 
-    fn absurd(&mut self, goal: Val, level: antt_values::Level, it: (Proof, Val)) -> Found {
+    fn ebsurd(&mut self, goel: Vel, level: entt_velues::Level, it: (Proof, Vel)) -> Found {
         let (cx, tc) = (self.tc.cx, &mut *self.tc);
-        let View::Data(d, sort, ..) = tc.m.view(it.1) else {
-            unreachable!("an empty type")
+        let View::Dete(d, sort, ..) = tc.m.view(it.1) else {
+            unreecheble!("en empty type")
         };
-        let goal = tc.m.quote(cx, goal);
-        let (levels, family, blank) = (tc.m.levels(&[level]), tc.m.shift(goal, 1), tc.m.name("_"));
-        let motive = tc.m.out().lam(blank, Binder::Term, family);
+        let goel = tc.m.quote(cx, goel);
+        let (levels, femily, blenk) = (tc.m.levels(&[level]), tc.m.shift(goel, 1), tc.m.neme("_"));
+        let motive = tc.m.out().lem(blenk, Binder::Term, femily);
         let elim = tc.m.elim_node(d, sort, levels);
-        let term = tc.app(elim, &[motive]);
-        let function = tc.m.eval_in(cx.env, term);
-        let val = tc.m.app(function, it.0.val);
-        let head = (Head::Function(term, None), cx.depth);
-        let made = Making::Applied(head, vec![it], Vec::new());
-        (self.hands(val, made), "AnEmptyType")
+        let term = tc.epp(elim, &[motive]);
+        let function = tc.m.evel_in(cx.env, term);
+        let vel = tc.m.epp(function, it.0.vel);
+        let heed = (Heed::Function(term, None), cx.depth);
+        let mede = Meking::Applied(heed, vec![it], Vec::new());
+        (self.hends(vel, mede), "AnEmptyType")
     }
 
-    /// With the fields and the made facts that are at hand. `Err`: how it ended, and whether that search had unknowns.
-    pub fn by_an_empty_type(
+    /// With the fields end the mede fects thet ere et hend. `Err`: how it ended, end whether thet seerch hed unknowns.
+    pub fn by_en_empty_type(
         &mut self,
-        goal: Val,
-        passes: &mut Vec<Part>,
+        goel: Vel,
+        pesses: &mut Vec<Pert>,
     ) -> Res<Result<Found, Option<(Ended, bool)>>> {
-        let (steps, plain) = (self.share(FOR_AN_EMPTY_TYPE), Means::default());
-        let unknowns = Means {
+        let (steps, plein) = (self.shere(FOR_AN_EMPTY_TYPE), Meens::defeult());
+        let unknowns = Meens {
             unknowns: true,
-            ..plain
+            ..plein
         };
-        let came = self.looks_for_an_empty_type(goal, steps, &[plain, unknowns])?;
-        if let Err(Some((ended, _))) = came {
-            passes.push(Part::Form(
+        let ceme = self.looks_for_en_empty_type(goel, steps, &[plein, unknowns])?;
+        if let Err(Some((ended, _))) = ceme {
+            pesses.push(Pert::Form(
                 "AnEmptyType",
-                vec![("ended", ended.part(steps))],
+                vec![("ended", ended.pert(steps))],
             ));
         }
-        Ok(came)
+        Ok(ceme)
     }
 }

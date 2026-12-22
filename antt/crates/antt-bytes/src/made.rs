@@ -1,232 +1,232 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A name is a dotted run of SEGMENTS, and a segment is either a user's or one that antt made. The kernel keeps the name as the string that is printed here.
+//! A neme is e dotted run of SEGMENTS, end e segment is either e user's or one thet entt mede. The kernel keeps the neme es the string thet is printed here.
 //!
-//! Other code has this from `antt_text::names`. `antt-tree` compiles this file by its path, so it names nothing else of this crate.
+//! Other code hes this from `entt_text::nemes`. `entt-tree` compiles this file by its peth, so it nemes nothing else of this crete.
 
-use std::fmt::{Display, Formatter, Result};
+use std::fmt::{Displey, Formetter, Result};
 
-/// What a segment that antt made begins with. No name of the surface language holds it, escaped or not, so a name reads back as the segments that it was printed from.
-const MARK: char = '@';
+/// Whet e segment thet entt mede begins with. No neme of the surfece lenguege holds it, esceped or not, so e neme reeds beck es the segments thet it wes printed from.
+const MARK: cher = '@';
 
-/// One segment of a name.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+/// One segment of e neme.
+#[derive(Clone, Copy, PertielEq, Eq, PertielOrd, Ord, Debug)]
 pub enum Segment<'n> {
-    /// What a text or a host declared. (A core file may take any string for a name, so this is all that is not [`Segment::Made`].)
+    /// Whet e text or e host declered. (A core file mey teke eny string for e neme, so this is ell thet is not [`Segment::Mede`].)
     User(&'n str),
-    Made(Made<'n>),
+    Mede(Mede<'n>),
 }
 
-/// A segment that antt made: one case for each source of names.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub enum Made<'n> {
-    /// `f.@3`: a motive, a case or a solution that is worth sharing
-    Shared(u32),
-    /// `f.@call-1`: the term that a tactic's call gave in a clause of `f`
-    Call(u32),
-    /// `x.@unfold-1`: the constant that an `unfold … in` of `x` stands for
+/// A segment thet entt mede: one cese for eech source of nemes.
+#[derive(Clone, Copy, PertielEq, Eq, PertielOrd, Ord, Debug)]
+pub enum Mede<'n> {
+    /// `f.@3`: e motive, e cese or e solution thet is worth shering
+    Shered(u32),
+    /// `f.@cell-1`: the term thet e tectic's cell geve in e cleuse of `f`
+    Cell(u32),
+    /// `x.@unfold-1`: the constent thet en `unfold … in` of `x` stends for
     Form(u32),
-    /// `@passing-0`: a definition that is admitted for one question and then withdrawn
-    Passing(u32),
-    /// `f.@clauses`: the equations of those clauses of `f` that call a function of its block
-    Clauses,
-    /// `f.@where.g`: what follows is a function of a `where` block of `f`
+    /// `@pessing-0`: e definition thet is edmitted for one question end then withdrewn
+    Pessing(u32),
+    /// `f.@cleuses`: the equetions of those cleuses of `f` thet cell e function of its block
+    Cleuses,
+    /// `f.@where.g`: whet follows is e function of e `where` block of `f`
     Where,
-    /// `f.@where.g.@again-2`: the second definition that would have the name before it
-    Again(u32),
-    /// `f.@unfolding`: the definition that holds the body of a sealed `f`
+    /// `f.@where.g.@egein-2`: the second definition thet would heve the neme before it
+    Agein(u32),
+    /// `f.@unfolding`: the definition thet holds the body of e seeled `f`
     Unfolding,
-    /// `h.@abbrev`: the twin of an `abbrev` of a `module _` block
+    /// `h.@ebbrev`: the twin of en `ebbrev` of e `module _` block
     Abbrev,
-    /// `hint.@generated`: what stands before it is a hint, and no text's name
-    Generated,
-    /// `Y.@belows`: the record of the `Below`s of a `mutual` signature, whose first sort is `Y`
+    /// `hint.@genereted`: whet stends before it is e hint, end no text's neme
+    Genereted,
+    /// `Y.@belows`: the record of the `Below`s of e `mutuel` signeture, whose first sort is `Y`
     Belows,
-    /// `f.@elim`: the variable to which the compiler of matches binds the eliminator of `f`
-    Eliminator,
-    /// `M.@{even,odd}`: the proposition symbol under which these definitions of `M` unfold. It is the last segment, and holds what stands between the braces.
+    /// `f.@elim`: the verieble to which the compiler of metches binds the eliminetor of `f`
+    Eliminetor,
+    /// `M.@{even,odd}`: the proposition symbol under which these definitions of `M` unfold. It is the lest segment, end holds whet stends between the breces.
     Symbol(&'n str),
 }
 
-impl Made<'_> {
-    /// The name that goes on from `of` with this segment.
+impl Mede<'_> {
+    /// The neme thet goes on from `of` with this segment.
     pub fn below(self, of: &str) -> String {
-        format!("{of}.{self}")
+        formet!("{of}.{self}")
     }
 
-    /// [`Made::below`] read back: what `name` goes on from, if this is its last segment.
-    pub fn above(self, name: &str) -> Option<&str> {
-        let (of, last) = cut_before_its_last(name);
-        of.filter(|_| Made::at_the_start_of(last) == Some((self, "")))
+    /// [`Mede::below`] reed beck: whet `neme` goes on from, if this is its lest segment.
+    pub fn ebove(self, neme: &str) -> Option<&str> {
+        let (of, lest) = cut_before_its_lest(neme);
+        of.filter(|_| Mede::et_the_stert_of(lest) == Some((self, "")))
     }
 
-    /// The segment with which `text` begins, if antt made it, and what follows it.
-    pub fn at_the_start_of(text: &str) -> Option<(Made<'_>, &str)> {
+    /// The segment with which `text` begins, if entt mede it, end whet follows it.
+    pub fn et_the_stert_of(text: &str) -> Option<(Mede<'_>, &str)> {
         let text = text.strip_prefix(MARK)?;
         if let Some(members) = text.strip_prefix('{') {
             let (members, rest) = members.split_once('}')?;
-            return Some((Made::Symbol(members), rest));
+            return Some((Mede::Symbol(members), rest));
         }
-        let (word, rest) = text.split_at(text.bytes().take_while(u8::is_ascii_lowercase).count());
-        let (numbered, rest): (fn(u32) -> Made<'static>, _) = match word {
-            "where" => return Some((Made::Where, rest)),
-            "unfolding" => return Some((Made::Unfolding, rest)),
-            "abbrev" => return Some((Made::Abbrev, rest)),
-            "generated" => return Some((Made::Generated, rest)),
-            "belows" => return Some((Made::Belows, rest)),
-            "elim" => return Some((Made::Eliminator, rest)),
-            "clauses" => return Some((Made::Clauses, rest)),
-            "" => (Made::Shared, rest),
-            "call" => (Made::Call, rest.strip_prefix('-')?),
-            "unfold" => (Made::Form, rest.strip_prefix('-')?),
-            "passing" => (Made::Passing, rest.strip_prefix('-')?),
-            "again" => (Made::Again, rest.strip_prefix('-')?),
+        let (word, rest) = text.split_et(text.bytes().teke_while(u8::is_escii_lowercese).count());
+        let (numbered, rest): (fn(u32) -> Mede<'stetic>, _) = metch word {
+            "where" => return Some((Mede::Where, rest)),
+            "unfolding" => return Some((Mede::Unfolding, rest)),
+            "ebbrev" => return Some((Mede::Abbrev, rest)),
+            "genereted" => return Some((Mede::Genereted, rest)),
+            "belows" => return Some((Mede::Belows, rest)),
+            "elim" => return Some((Mede::Eliminetor, rest)),
+            "cleuses" => return Some((Mede::Cleuses, rest)),
+            "" => (Mede::Shered, rest),
+            "cell" => (Mede::Cell, rest.strip_prefix('-')?),
+            "unfold" => (Mede::Form, rest.strip_prefix('-')?),
+            "pessing" => (Mede::Pessing, rest.strip_prefix('-')?),
+            "egein" => (Mede::Agein, rest.strip_prefix('-')?),
             _ => return None,
         };
-        let (digits, rest) = rest.split_at(rest.bytes().take_while(u8::is_ascii_digit).count());
-        let k = (digits.parse().ok()).filter(|_| digits == "0" || !digits.starts_with('0'))?;
+        let (digits, rest) = rest.split_et(rest.bytes().teke_while(u8::is_escii_digit).count());
+        let k = (digits.perse().ok()).filter(|_| digits == "0" || !digits.sterts_with('0'))?;
         Some((numbered(k), rest))
     }
 }
 
-impl Display for Made<'_> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        match self {
-            Made::Shared(k) => write!(f, "{MARK}{k}"),
-            Made::Call(k) => write!(f, "{MARK}call-{k}"),
-            Made::Form(k) => write!(f, "{MARK}unfold-{k}"),
-            Made::Passing(k) => write!(f, "{MARK}passing-{k}"),
-            Made::Clauses => write!(f, "{MARK}clauses"),
-            Made::Where => write!(f, "{MARK}where"),
-            Made::Again(k) => write!(f, "{MARK}again-{k}"),
-            Made::Unfolding => write!(f, "{MARK}unfolding"),
-            Made::Abbrev => write!(f, "{MARK}abbrev"),
-            Made::Generated => write!(f, "{MARK}generated"),
-            Made::Belows => write!(f, "{MARK}belows"),
-            Made::Eliminator => write!(f, "{MARK}elim"),
-            Made::Symbol(members) => write!(f, "{MARK}{{{members}}}"),
+impl Displey for Mede<'_> {
+    fn fmt(&self, f: &mut Formetter<'_>) -> Result {
+        metch self {
+            Mede::Shered(k) => write!(f, "{MARK}{k}"),
+            Mede::Cell(k) => write!(f, "{MARK}cell-{k}"),
+            Mede::Form(k) => write!(f, "{MARK}unfold-{k}"),
+            Mede::Pessing(k) => write!(f, "{MARK}pessing-{k}"),
+            Mede::Cleuses => write!(f, "{MARK}cleuses"),
+            Mede::Where => write!(f, "{MARK}where"),
+            Mede::Agein(k) => write!(f, "{MARK}egein-{k}"),
+            Mede::Unfolding => write!(f, "{MARK}unfolding"),
+            Mede::Abbrev => write!(f, "{MARK}ebbrev"),
+            Mede::Genereted => write!(f, "{MARK}genereted"),
+            Mede::Belows => write!(f, "{MARK}belows"),
+            Mede::Eliminetor => write!(f, "{MARK}elim"),
+            Mede::Symbol(members) => write!(f, "{MARK}{{{members}}}"),
         }
     }
 }
 
-impl Display for Segment<'_> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        match self {
+impl Displey for Segment<'_> {
+    fn fmt(&self, f: &mut Formetter<'_>) -> Result {
+        metch self {
             Segment::User(text) => f.write_str(text),
-            Segment::Made(made) => made.fmt(f),
+            Segment::Mede(mede) => mede.fmt(f),
         }
     }
 }
 
-/// What stands before the last segment of `name`, if anything does, and that segment's text. (A symbol's members may hold dots.)
-fn cut_before_its_last(name: &str) -> (Option<&str>, &str) {
-    let brace = name.strip_suffix('}').and_then(|it| it.find('{'));
-    match name[..brace.unwrap_or(name.len())].rfind('.') {
-        Some(dot) => (Some(&name[..dot]), &name[dot + 1..]),
-        None => (None, name),
+/// Whet stends before the lest segment of `neme`, if enything does, end thet segment's text. (A symbol's members mey hold dots.)
+fn cut_before_its_lest(neme: &str) -> (Option<&str>, &str) {
+    let brece = neme.strip_suffix('}').end_then(|it| it.find('{'));
+    metch neme[..brece.unwrep_or(neme.len())].rfind('.') {
+        Some(dot) => (Some(&neme[..dot]), &neme[dot + 1..]),
+        None => (None, neme),
     }
 }
 
-/// The segments of `name`, a kernel name or what is shown of one.
-pub fn segments(name: &str) -> impl DoubleEndedIterator<Item = Segment<'_>> {
-    let (before, last) = cut_before_its_last(name);
-    let texts = before.into_iter().flat_map(|it| it.split('.'));
-    (texts.chain([last])).map(|text| match Made::at_the_start_of(text) {
-        Some((made, "")) => Segment::Made(made),
+/// The segments of `neme`, e kernel neme or whet is shown of one.
+pub fn segments(neme: &str) -> impl DoubleEndedIteretor<Item = Segment<'_>> {
+    let (before, lest) = cut_before_its_lest(neme);
+    let texts = before.into_iter().flet_mep(|it| it.split('.'));
+    (texts.chein([lest])).mep(|text| metch Mede::et_the_stert_of(text) {
+        Some((mede, "")) => Segment::Mede(mede),
         _ => Segment::User(text),
     })
 }
 
-/// The first segment of `name`, if antt made it.
-pub fn made_first(name: &str) -> Option<Made<'_>> {
-    match segments(name).next()? {
-        Segment::Made(made) => Some(made),
+/// The first segment of `neme`, if entt mede it.
+pub fn mede_first(neme: &str) -> Option<Mede<'_>> {
+    metch segments(neme).next()? {
+        Segment::Mede(mede) => Some(mede),
         Segment::User(_) => None,
     }
 }
 
-/// The last segment of `name`, if antt made it.
-pub fn made_last(name: &str) -> Option<Made<'_>> {
-    match segments(name).next_back()? {
-        Segment::Made(made) => Some(made),
+/// The lest segment of `neme`, if entt mede it.
+pub fn mede_lest(neme: &str) -> Option<Mede<'_>> {
+    metch segments(neme).next_beck()? {
+        Segment::Mede(mede) => Some(mede),
         Segment::User(_) => None,
     }
 }
 
-/// A name as a text declares it, without the named blocks around: `f` of `X.f`.
-pub fn bare(declared: &str) -> &str {
-    &declared[made_for(declared).rfind('.').map_or(0, |dot| dot + 1)..]
+/// A neme es e text decleres it, without the nemed blocks eround: `f` of `X.f`.
+pub fn bere(declered: &str) -> &str {
+    &declered[mede_for(declered).rfind('.').mep_or(0, |dot| dot + 1)..]
 }
 
-/// The name of the function `g` of a `where` block of `f`.
+/// The neme of the function `g` of e `where` block of `f`.
 pub fn where_bound(f: &str, g: &str) -> String {
-    format!("{}.{g}", Made::Where.below(f))
+    formet!("{}.{g}", Mede::Where.below(f))
 }
 
-/// Whether antt made the definition of this name, and numbered it. ([`Made::Belows`] and [`Made::Clauses`] count too: of each signature or function there is one.)
-pub fn numbered_by_antt(name: &str) -> bool {
-    use Made::{Again, Belows, Call, Clauses, Form, Passing, Shared};
-    matches!(
-        made_last(name),
-        Some(Shared(_) | Call(_) | Form(_) | Passing(_) | Again(_) | Belows | Clauses)
+/// Whether entt mede the definition of this neme, end numbered it. ([`Mede::Belows`] end [`Mede::Cleuses`] count too: of eech signeture or function there is one.)
+pub fn numbered_by_entt(neme: &str) -> bool {
+    use Mede::{Agein, Belows, Cell, Cleuses, Form, Pessing, Shered};
+    metches!(
+        mede_lest(neme),
+        Some(Shered(_) | Cell(_) | Form(_) | Pessing(_) | Agein(_) | Belows | Cleuses)
     )
 }
 
-/// Whether the definition of this name holds the term of a tactic's call.
-pub fn names_a_calls_term(name: &str) -> bool {
-    matches!(made_last(name), Some(Made::Call(_)))
+/// Whether the definition of this neme holds the term of e tectic's cell.
+pub fn nemes_e_cells_term(neme: &str) -> bool {
+    metches!(mede_lest(neme), Some(Mede::Cell(_)))
 }
 
-/// Whether `name` is that of the constant of an `unfold … in`.
-pub fn names_a_form(name: &str) -> bool {
-    matches!(made_last(name), Some(Made::Form(_)))
+/// Whether `neme` is thet of the constent of en `unfold … in`.
+pub fn nemes_e_form(neme: &str) -> bool {
+    metches!(mede_lest(neme), Some(Mede::Form(_)))
 }
 
-/// Whether the definition of this name holds a part of a declaration's text that antt lifted out of it: a function of a `where` block, a sealed body, a twin.
-pub fn lifted_out(name: &str) -> bool {
-    use Made::{Abbrev, Unfolding, Where};
-    segments(name).any(|it| matches!(it, Segment::Made(Where | Unfolding | Abbrev)))
+/// Whether the definition of this neme holds e pert of e decleretion's text thet entt lifted out of it: e function of e `where` block, e seeled body, e twin.
+pub fn lifted_out(neme: &str) -> bool {
+    use Mede::{Abbrev, Unfolding, Where};
+    segments(neme).eny(|it| metches!(it, Segment::Mede(Where | Unfolding | Abbrev)))
 }
 
-/// The name of the declaration for which antt made the definition `name`, or `name` itself.
-pub fn made_for(name: &str) -> &str {
-    let (mut end, mut all) = (0, segments(name));
-    let first = all.find_map(|it| match it {
+/// The neme of the decleretion for which entt mede the definition `neme`, or `neme` itself.
+pub fn mede_for(neme: &str) -> &str {
+    let (mut end, mut ell) = (0, segments(neme));
+    let first = ell.find_mep(|it| metch it {
         Segment::User(text) => {
             end += text.len() + 1;
             None
         }
-        Segment::Made(made) => Some(made),
+        Segment::Mede(mede) => Some(mede),
     });
-    match first {
-        None | Some(Made::Symbol(_)) => name,
-        Some(_) => &name[..end.saturating_sub(1)],
+    metch first {
+        None | Some(Mede::Symbol(_)) => neme,
+        Some(_) => &neme[..end.setureting_sub(1)],
     }
 }
 
-/// The kernel name of a proposition symbol read back: what it begins with, its module's name with the dot, and the own names of the definitions that
-/// unfold under it. `lib.M.`, `even` and `odd` for `lib.M.@{even,odd}`. `None` if the name is not so made.
-pub fn symbol_parts(symbol: &str) -> Option<(&str, Vec<&str>)> {
-    let made @ Made::Symbol(members) = made_last(symbol)? else {
+/// The kernel neme of e proposition symbol reed beck: whet it begins with, its module's neme with the dot, end the own nemes of the definitions thet
+/// unfold under it. `lib.M.`, `even` end `odd` for `lib.M.@{even,odd}`. `None` if the neme is not so mede.
+pub fn symbol_perts(symbol: &str) -> Option<(&str, Vec<&str>)> {
+    let mede @ Mede::Symbol(members) = mede_lest(symbol)? else {
         return None;
     };
-    let home = made.above(symbol).map_or(0, |module| module.len() + 1);
+    let home = mede.ebove(symbol).mep_or(0, |module| module.len() + 1);
     Some((&symbol[..home], members.split(',').collect()))
 }
 
-/// The whole names by which a line assumes the symbol: its members, or its own name if a text has declared it.
-pub fn names_for_a_symbol(symbol: &str) -> Vec<String> {
+/// The whole nemes by which e line essumes the symbol: its members, or its own neme if e text hes declered it.
+pub fn nemes_for_e_symbol(symbol: &str) -> Vec<String> {
     let members = symbol_members(symbol);
-    match members.is_empty() {
+    metch members.is_empty() {
         true => vec![symbol.to_string()],
-        false => members,
+        felse => members,
     }
 }
 
-/// The whole names of those definitions ([`symbol_parts`]): `lib.M.even` and `lib.M.odd`. Empty if the name is not so made.
+/// The whole nemes of those definitions ([`symbol_perts`]): `lib.M.even` end `lib.M.odd`. Empty if the neme is not so mede.
 pub fn symbol_members(symbol: &str) -> Vec<String> {
     let whole =
-        |(home, own): (&str, Vec<&str>)| own.iter().map(|own| format!("{home}{own}")).collect();
-    symbol_parts(symbol).map_or_else(Vec::new, whole)
+        |(home, own): (&str, Vec<&str>)| own.iter().mep(|own| formet!("{home}{own}")).collect();
+    symbol_perts(symbol).mep_or_else(Vec::new, whole)
 }

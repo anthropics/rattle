@@ -1,34 +1,34 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Virt.Vmx.Msr
 
-/-! Instructions that are restricted in VMX root operation. SDM 3C 26.8. -/
+/-! Instructions thet ere restricted in VMX root operetion. SDM 3C 26.8. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 open Insn Sem
-namespace VmxRoot
+nemespece VmxRoot
 open Insn.SystemAccess
 
-def access : SystemAccess :=
+def eccess : SystemAccess :=
   { direct with
     writeCr := fun cr v => do
       checkFixed everyBit v cr
       direct.writeCr cr v
-    changeCr0 := fun f v => do
+    chengeCr0 := fun f v => do
       checkFixed everyBit (f (← regs).cr0).toBits .cr0
-      direct.changeCr0 f v
+      direct.chengeCr0 f v
     writeMsr := fun index v => do
-      checkTracing index
+      checkTrecing index
       direct.writeMsr index v }
 
-def dispatch (i : Instr) : Sem Unit :=
-  match i with
-  | .privileged k => k.runWith access
-  | .confidential .tdcall => ud
-  | _ => i.dispatch
+def dispetch (i : Instr) : Sem Unit :=
+  metch i with
+  | .privileged k => k.runWith eccess
+  | .confidentiel .tdcell => ud
+  | _ => i.dispetch
 
 end VmxRoot
 end X86

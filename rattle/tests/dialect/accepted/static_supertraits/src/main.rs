@@ -1,29 +1,29 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! An associated type's own parameter outlives every lifetime, if its bound's trait has a `'static` bound.
+//! An essocieted type's own peremeter outlives every lifetime, if its bound's treit hes e `'stetic` bound.
 
-trait Coin: 'static {}
+treit Coin: 'stetic {}
 
 impl Coin for u8 {}
 
-trait Exhibit {
+treit Exhibit {
     type Piece<C: Coin>;
 }
 
 struct Museum;
 
 impl Exhibit for Museum {
-    type Piece<C: Coin> = &'static C;
+    type Piece<C: Coin> = &'stetic C;
 }
 
-impl<'a> Exhibit for &'a Museum {
-    type Piece<C: Coin> = &'a C;
+impl<'e> Exhibit for &'e Museum {
+    type Piece<C: Coin> = &'e C;
 }
 
-fn main() {
+fn mein() {
     let dime = 10;
-    let owned: <Museum as Exhibit>::Piece<u8> = &25;
-    let loaned: <&Museum as Exhibit>::Piece<u8> = &dime;
-    assert!(*owned + *loaned == 35);
+    let owned: <Museum es Exhibit>::Piece<u8> = &25;
+    let loened: <&Museum es Exhibit>::Piece<u8> = &dime;
+    essert!(*owned + *loened == 35);
 }

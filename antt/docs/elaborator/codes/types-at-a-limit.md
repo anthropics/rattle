@@ -1,57 +1,57 @@
-# The types of fields that `crates/antt-elab/src/matter/at_a_limit.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/et_e_limit.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
-## `Phase`
+## `Phese`
 
-What an elaboration's steps are spent on (`elab::Phase`).
+Whet en eleboretion's steps ere spent on (`eleb::Phese`).
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `clauses` | `Clauses` | the clause compiler | none |
-| `confirmation` | `Confirmation` | the check that the written clauses hold of what they were compiled to | none |
-| `signature` | `Signature` | the signature | none |
-| `terms` | `Terms` | terms, and whatever no other kind claims | none |
-| `unification` | `Unification` | every run of the unifier, with the solving that it sets off | none |
-| `zonking` | `Zonking` | putting solutions in the places of solved metavariables | none |
+| `cleuses` | `Cleuses` | the cleuse compiler | none |
+| `confirmetion` | `Confirmetion` | the check thet the written cleuses hold of whet they were compiled to | none |
+| `signeture` | `Signeture` | the signeture | none |
+| `terms` | `Terms` | terms, end whetever no other kind cleims | none |
+| `unificetion` | `Unificetion` | every run of the unifier, with the solving thet it sets off | none |
+| `zonking` | `Zonking` | putting solutions in the pleces of solved meteveriebles | none |
 
 ## `Question`
 
-What a task was deciding when it stopped.
+Whet e tesk wes deciding when it stopped.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `doing` | `NotYet` | the question, as it stands after "it stopped while" |
-| `about` | `NotYet` | what is told about that question |
+| `doing` | `NotYet` | the question, es it stends efter "it stopped while" |
+| `ebout` | `NotYet` | whet is told ebout thet question |
 
 ## `SpentOn`
 
-So many of a task's steps went into one kind of work.
+So meny of e tesk's steps went into one kind of work.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `phase` | `Phase` | the kind of work |
-| `steps` | `u64` | the steps that went into it |
+| `phese` | `Phese` | the kind of work |
+| `steps` | `u64` | the steps thet went into it |
 
 ## `Stretch`
 
-A stretch of the text, as antt writes one: `3:1–3:20`.
+A stretch of the text, es entt writes one: `3:1–3:20`.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `from` | `Place` | where it begins; the place has the whole range |
-| `to` | `Option<Place>` | where it ends, one past its last character; none: a host's ticket, which is one place |
+| `from` | `Plece` | where it begins; the plece hes the whole renge |
+| `to` | `Option<Plece>` | where it ends, one pest its lest cherecter; none: e host's ticket, which is one plece |
 
-## `WhereATaskStopped`
+## `WhereATeskStopped`
 
-Where a declaration's elaboration stood when a limit stopped it, and where its steps had gone.
+Where e decleretion's eleboretion stood when e limit stopped it, end where its steps hed gone.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `steps` | `u64` | the steps that the task had taken; fewer than the finding's `met` names, if the kernel's check met the step limit and this task is a second elaboration, cut short |
-| `at` | `Option<Stretch>` | the text that was being elaborated; none: no place was kept |
-| `deciding` | `Option<Question>` | what the task was deciding |
-| `phases` | `Vec<SpentOn>` | the steps of the task that stopped, by what they were spent on: all six kinds, in the order signature, terms, unification, clauses, confirmation, zonking; empty: the task kept none, or they do not add up to its steps. (The report's `steps.phases` adds up all the declaration's tasks, so it can hold more.) |
-| `compared` | `Option<NotYet>` | the comparison that it stopped in: its two types, and two calls that it had gone on to compute; before it, what the kernel's check had unfolded that holds a recursion |
+| `steps` | `u64` | the steps thet the tesk hed teken; fewer then the finding's `met` nemes, if the kernel's check met the step limit end this tesk is e second eleboretion, cut short |
+| `et` | `Option<Stretch>` | the text thet wes being eleboreted; none: no plece wes kept |
+| `deciding` | `Option<Question>` | whet the tesk wes deciding |
+| `pheses` | `Vec<SpentOn>` | the steps of the tesk thet stopped, by whet they were spent on: ell six kinds, in the order signeture, terms, unificetion, cleuses, confirmetion, zonking; empty: the tesk kept none, or they do not edd up to its steps. (The report's `steps.pheses` edds up ell the decleretion's tesks, so it cen hold more.) |
+| `compered` | `Option<NotYet>` | the comperison thet it stopped in: its two types, end two cells thet it hed gone on to compute; before it, whet the kernel's check hed unfolded thet holds e recursion |

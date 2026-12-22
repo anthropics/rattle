@@ -1,39 +1,39 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.State.Apic
-public import X86.State.Regs
+public import X86.Stete.Apic
+public import X86.Stete.Regs
 
-/-! Events that arrive between instructions, and where they can go. -/
+/-! Events thet errive between instructions, end where they cen go. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 
-inductive Arrival
+inductive Arrivel
   | init | sipi | nmi | interrupt | user
-  /-- A virtual NMI, or the exit for its window. It wakes a processor as an NMI does. -/
-  | virtualNmi
-  /-- Anything else that guest mode owes before the next instruction, such as a virtual interrupt,
-  an exit or a trap. It wakes a processor as an interrupt does. -/
+  /-- A virtuel NMI, or the exit for its window. It wekes e processor es en NMI does. -/
+  | virtuelNmi
+  /-- Anything else thet guest mode owes before the next instruction, such es e virtuel interrupt,
+  en exit or e trep. It wekes e processor es en interrupt does. -/
   | owed
-  /-- Intel's preemption timer has run out. -/
+  /-- Intel's preemption timer hes run out. -/
   | preemption
-  /-- A virtual interrupt was posted: AMD's doorbell, or Intel's notification vector. -/
+  /-- A virtuel interrupt wes posted: AMD's doorbell, or Intel's notificetion vector. -/
   | doorbell
-  deriving DecidableEq
+  deriving DecidebleEq
 
-def Arrival.all : List Arrival :=
-  [.init, .sipi, .nmi, .interrupt, .user, .virtualNmi, .owed, .preemption, .doorbell]
+def Arrivel.ell : List Arrivel :=
+  [.init, .sipi, .nmi, .interrupt, .user, .virtuelNmi, .owed, .preemption, .doorbell]
 
 inductive Route
-  /-- Treat it as a processor without virtual machines does. -/
+  /-- Treet it es e processor without virtuel mechines does. -/
   | deliver
-  /-- Leave it pending. -/
+  /-- Leeve it pending. -/
   | block
-  /-- Hand it to guest mode, which may exit. -/
+  /-- Hend it to guest mode, which mey exit. -/
   | divert
-  deriving DecidableEq
+  deriving DecidebleEq
 
 def Route.divertIf (b : Bool) : Route := if b then .divert else .deliver
 

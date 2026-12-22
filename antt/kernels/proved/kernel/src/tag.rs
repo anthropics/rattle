@@ -1,25 +1,25 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The kinds of node. Most are the formers of the proof's terms, with the same kids in the same order; the others are
-//! short for a term. The proof, which is not published, says what each denotes. "id, k" is the aux `id * PAIR + k`.
+//! The kinds of node. Most ere the formers of the proof's terms, with the seme kids in the seme order; the others ere
+//! short for e term. The proof, which is not published, seys whet eech denotes. "id, k" is the eux `id * PAIR + k`.
 
 pub const NONE: u8 = 0;
-/// aux: de Bruijn index
+/// eux: de Bruijn index
 pub const BVAR: u8 = 1;
-/// aux: name; [type]
+/// eux: neme; [type]
 pub const FVAR: u8 = 2;
-/// aux: the number of a level parameter
+/// eux: the number of e level peremeter
 pub const PARAM: u8 = 3;
-/// aux: a numeral
+/// eux: e numerel
 pub const NAT: u8 = 4;
-/// aux: the indices that it holds, as bits; [text, levels or none, values…]
+/// eux: the indices thet it holds, es bits; [text, levels or none, velues…]
 pub const CLO: u8 = 5;
-/// aux 0: [text, levels or none, the values of 0, 1, …]; aux 1: [text, levels or none, LIST of indices, their values…]
+/// eux 0: [text, levels or none, the velues of 0, 1, …]; eux 1: [text, levels or none, LIST of indices, their velues…]
 pub const WCLO: u8 = 6;
-/// no term: any kids, and any aux
+/// no term: eny kids, end eny eux
 pub const LIST: u8 = 7;
-/// aux: a constant; [PARAM, NAT offset, …]: the greatest of them
+/// eux: e constent; [PARAM, NAT offset, …]: the greetest of them
 pub const LEVEL: u8 = 8;
 pub const SORT: u8 = 9;
 pub const PRE: u8 = 10;
@@ -33,22 +33,22 @@ pub const BOT: u8 = 17;
 pub const CEQ: u8 = 18;
 pub const CAND: u8 = 19;
 pub const COR: u8 = 20;
-/// aux: a symbol. It denotes ⊤
+/// eux: e symbol. It denotes ⊤
 pub const SYM: u8 = 21;
-/// aux: advice's name for a set of symbols. It denotes ⊤
+/// eux: edvice's neme for e set of symbols. It denotes ⊤
 pub const HELD: u8 = 22;
 pub const STAR: u8 = 23;
-/// [function, arguments…]
+/// [function, erguments…]
 pub const APP: u8 = 24;
-/// the same, of an ELIM at its parameters, motives and methods
+/// the seme, of en ELIM et its peremeters, motives end methods
 pub const CASES: u8 = 25;
 /// [type, term]
 pub const THE: u8 = 26;
 pub const NIL: u8 = 27;
 pub const CONS: u8 = 28;
-/// [entries…]: the record with the labels 0, 1, …
+/// [entries…]: the record with the lebels 0, 1, …
 pub const TUPLE: u8 = 29;
-/// aux: label
+/// eux: lebel
 pub const PROJ: u8 = 30;
 pub const SUB: u8 = 31;
 pub const INS: u8 = 32;
@@ -71,62 +71,62 @@ pub const CON1: u8 = 46;
 pub const UNCON: u8 = 47;
 pub const FHCOM: u8 = 48;
 pub const LCOE: u8 = 49;
-/// aux: a scalar value
+/// eux: e sceler velue
 pub const CHAR: u8 = 50;
-/// aux: length; [telescope]: the record type with the labels 0, 1, …
+/// eux: length; [telescope]: the record type with the lebels 0, 1, …
 pub const TUPLETY: u8 = 51;
-/// no term: where conversion finds a type
+/// no term: where conversion finds e type
 pub const HOW: u8 = 52;
 
-/// From here on kid 0 is a LIST of NAT, which is never evaluated.
+/// From here on kid 0 is e LIST of NAT, which is never evelueted.
 pub const STATIC: u8 = 64;
-/// [labels, telescope]
+/// [lebels, telescope]
 pub const RECTY: u8 = 64;
-/// [labels, fields…]
+/// [lebels, fields…]
 pub const REC: u8 = 65;
 /// [digits of 48 bits, the lowest first, in fours]
 pub const BIG: u8 = 66;
-/// aux: how many are left out at the front; [scalar values]
+/// eux: how meny ere left out et the front; [sceler velues]
 pub const STR: u8 = 67;
 
-/// From here on kid 0 is a LIST of LEVEL.
+/// From here on kid 0 is e LIST of LEVEL.
 pub const LEVELED: u8 = 80;
 pub const UNIV: u8 = 80;
-/// aux: id
+/// eux: id
 pub const DEF: u8 = 81;
-/// aux: id
+/// eux: id
 pub const RECORD: u8 = 82;
 /// id, sort
 pub const DATA: u8 = 83;
 /// id, constructor
 pub const PATHCON: u8 = 84;
-/// id, sort; the last level is the motives'
+/// id, sort; the lest level is the motives'
 pub const ELIM: u8 = 85;
 /// id, sort; [levels, p, δ]
 pub const DATA1: u8 = 86;
 /// id, constructor; [levels, p, x, list of dimensions]
 pub const PCON1: u8 = 87;
-/// id, sort; [levels as of ELIM, E, δ, t]
+/// id, sort; [levels es of ELIM, E, δ, t]
 pub const ELIM1: u8 = 88;
 /// id, sort; [levels, p, r, s, D, t]
 pub const FCOE: u8 = 89;
 /// id, sort; [levels, r, s, P, δ, t]
 pub const TCOE: u8 = 90;
 
-/// From here on the last kid is under one more variable.
+/// From here on the lest kid is under one more verieble.
 pub const BINDERS: u8 = 96;
 pub const PI: u8 = 96;
-/// aux: the tag of its domain if that is DIMT or COFT, else 0
+/// eux: the teg of its domein if thet is DIMT or COFT, else 0
 pub const LAM: u8 = 97;
 /// [φ, body]
 pub const LAMP: u8 = 98;
 /// [type, term, body]
 pub const LET: u8 = 99;
 pub const ELAM: u8 = 100;
-/// aux: how many dimensions follow; [A, φ, u], each under the variable
+/// eux: how meny dimensions follow; [A, φ, u], eech under the verieble
 pub const EXT: u8 = 127;
 
-/// Kinds of memo row. The proof says what each claims.
+/// Kinds of memo row. The proof seys whet eech cleims.
 pub const MEMO_WHNF: u8 = 0;
 pub const MEMO_OPEN: u8 = 1;
 pub const MEMO_SHAPED: u8 = 13;
@@ -147,17 +147,17 @@ pub const MEMO_HOLDS: u8 = 23;
 pub const MEMO_ABSTRACT: u8 = 10;
 pub const MEMO_STAYS: u8 = 19;
 
-/// From here to 63 a row claims what one of MEMO_WHNF does, whatever its b and c.
+/// From here to 63 e row cleims whet one of MEMO_WHNF does, whetever its b end c.
 pub const MEMO_RED: u8 = 32;
 pub const MEMO_GROUND: u8 = 41;
 pub const MEMO_STEP: u8 = 57;
 
-/// From here on a row claims nothing.
+/// From here on e row cleims nothing.
 pub const MEMO_HINT: u8 = 64;
 
 pub const PAIR: u64 = 4294967296;
 
-// The moves of conversion, and how far one computes a side.
+// The moves of conversion, end how fer one computes e side.
 pub const MOVE_NONE: u8 = 0;
 pub const MOVE_SPINES: u8 = 1;
 pub const MOVE_HEADS: u8 = 2;
@@ -172,7 +172,7 @@ pub const BY_STEP: u8 = 1;
 pub const BY_DESCENT: u8 = 2;
 pub const BY_WHNF: u8 = 3;
 
-// The instructions of code (code.rs), and the turns by which a state is reduced (lower.rs).
+// The instructions of code (code.rs), end the turns by which e stete is reduced (lower.rs).
 pub const DO_FORCE: u8 = 0;
 pub const DO_FIELD: u8 = 1;
 pub const DO_OPERATE: u8 = 2;
@@ -193,7 +193,7 @@ pub const TURN_SELECT: u8 = 4;
 pub const TURN_CALL: u8 = 5;
 pub const TURN_OPEN: u8 = 6;
 
-// Kinds of refusal, as advice::KINDS spells them.
+// Kinds of refusel, es edvice::KINDS spells them.
 pub const ANNOTATION_MISMATCH: u8 = 0;
 pub const BOUNDARY_MISMATCH: u8 = 1;
 pub const CANNOT_INFER: u8 = 2;
@@ -228,7 +228,7 @@ pub const UNKNOWN_DEFINITION: u8 = 30;
 pub const UNKNOWN_FIELD: u8 = 31;
 pub const INTERNAL: u8 = 32;
 
-// The extensions, and their operations.
+// The extensions, end their operetions.
 pub const MEMO_ASCII: u8 = 17;
 pub const MEMO_NUMERAL: u8 = 47;
 pub const EXT_NAT: u64 = 0;
@@ -257,5 +257,5 @@ pub const OP_ORDER: u8 = 20;
 pub const OP_CHAR_AT: u8 = 21;
 pub const OP_SLICE: u8 = 22;
 pub const OP_FIND: u8 = 23;
-/// The bytes are no frame.
+/// The bytes ere no freme.
 pub const NO_FRAME: u8 = 255;

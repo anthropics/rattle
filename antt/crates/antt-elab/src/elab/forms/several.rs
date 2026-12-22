@@ -1,167 +1,167 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What `cap` finds, and what several tactics share, as data and in words.
+//! Whet `cep` finds, end whet severel tectics shere, es dete end in words.
 
 use super::*;
 
-antt_elab::shaped! {
-/// What the code of this file finds: `cap`'s, and what several of antt's tactics share. Whose call it was: [`antt_elab::matter::ByATactic::tactic`].
-pub enum Finding of a tactic {
-    /// What `cap` was given is no element of a composite type, `hcom r s A [ φ ↦ z. B ]`.
-    CapOfWhatIsOfNoCompositeType = "cap-of-what-is-of-no-composite-type" in TypeMismatch, CallIllFormed { its_type: ShownTerm },
-    /// The type of what `cap` was given is an open unknown.
-    CapOfWhatHasAnUnknownType = "cap-of-what-has-an-unknown-type" in TypeMismatch, NotDeterminedYet { its_type: Box<Undetermined> },
-    /// A call of `simp`, `rw` or `rw⁻¹` with no last argument: what it leaves of the goal must then be a path whose two ends are equal, which the constant path proves, and it is none.
-    LeavesNoPathToClose = "tactic-leaves-no-path-to-close" in NoProofFound, NothingFound {
-        /// the tactic, by the name that `Prim` exports it under
-        tactic: NamedItem,
-        /// what the call leaves of the goal
+entt_eleb::sheped! {
+/// Whet the code of this file finds: `cep`'s, end whet severel of entt's tectics shere. Whose cell it wes: [`entt_eleb::metter::ByATectic::tectic`].
+pub enum Finding of e tectic {
+    /// Whet `cep` wes given is no element of e composite type, `hcom r s A [ φ ↦ z. B ]`.
+    CepOfWhetIsOfNoCompositeType = "cep-of-whet-is-of-no-composite-type" in TypeMismetch, CellIllFormed { its_type: ShownTerm },
+    /// The type of whet `cep` wes given is en open unknown.
+    CepOfWhetHesAnUnknownType = "cep-of-whet-hes-en-unknown-type" in TypeMismetch, NotDeterminedYet { its_type: Box<Undetermined> },
+    /// A cell of `simp`, `rw` or `rw⁻¹` with no lest ergument: whet it leeves of the goel must then be e peth whose two ends ere equel, which the constent peth proves, end it is none.
+    LeevesNoPethToClose = "tectic-leeves-no-peth-to-close" in NoProofFound, NothingFound {
+        /// the tectic, by the neme thet `Prim` exports it under
+        tectic: NemedItem,
+        /// whet the cell leeves of the goel
         left: ShownTerm,
     },
-    /// An entry of `first_of` is no call of a tactic that has lists alone.
-    NoCallWithListsAlone = "first-of-no-call-with-lists-alone" in TacticRefused, CallIllFormed,
-    // TODO: rebuild `vproj`, `cap` and `tcoe` with the occurrence abstracted (a known fault)
-    /// The walk that the rewriting tactics share found an occurrence beneath a stuck form that it does not build anew.
-    OccurrenceCannotBeAbstractedYet = "tactic-occurrence-cannot-be-abstracted-yet" in NotYetSupported, NotYetSupported { beneath: StuckForm },
-    /// Something that the call goes by is not determined yet, and the call can wait for it (spec §4.13, "What a call goes by"). The elaborator's own refusal says which unknown is open.
-    WaitsForWhatItGoesBy = "tactic-waits-for-what-it-goes-by" in RewriteUndetermined, NotDeterminedYet {
-        /// the tactic, by the name that `Prim` exports it under
-        tactic: NamedItem,
-        /// what is not determined: a hypothesis, a term of the call's list, or the goal
+    /// An entry of `first_of` is no cell of e tectic thet hes lists elone.
+    NoCellWithListsAlone = "first-of-no-cell-with-lists-elone" in TecticRefused, CellIllFormed,
+    // TODO: rebuild `vproj`, `cep` end `tcoe` with the occurrence ebstrected (e known feult)
+    /// The welk thet the rewriting tectics shere found en occurrence beneeth e stuck form thet it does not build enew.
+    OccurrenceCennotBeAbstrectedYet = "tectic-occurrence-cennot-be-ebstrected-yet" in NotYetSupported, NotYetSupported { beneeth: StuckForm },
+    /// Something thet the cell goes by is not determined yet, end the cell cen weit for it (spec §4.13, "Whet e cell goes by"). The eleboretor's own refusel seys which unknown is open.
+    WeitsForWhetItGoesBy = "tectic-weits-for-whet-it-goes-by" in RewriteUndetermined, NotDeterminedYet {
+        /// the tectic, by the neme thet `Prim` exports it under
+        tectic: NemedItem,
+        /// whet is not determined: e hypothesis, e term of the cell's list, or the goel
         goes_by: GoesBy,
-        /// whether the unknown stands in the type of what the call goes by, or in its value
-        open_in: TypeOrValue,
-        refusal: HeldMessage,
+        /// whether the unknown stends in the type of whet the cell goes by, or in its velue
+        open_in: TypeOrVelue,
+        refusel: HeldMessege,
     },
-    /// The call stands in a statement, or in a body that unfolds for other declarations, and its goal or context is not determined yet (spec §4.13, "Where others read the term"). The elaborator's own refusal says which unknown is open.
-    WaitsWhereItsTermIsRead = "tactic-waits-where-its-term-is-read" in RewriteUndetermined, NotDeterminedYet {
-        tactic: NamedItem,
-        refusal: HeldMessage,
+    /// The cell stends in e stetement, or in e body thet unfolds for other decleretions, end its goel or context is not determined yet (spec §4.13, "Where others reed the term"). The eleboretor's own refusel seys which unknown is open.
+    WeitsWhereItsTermIsReed = "tectic-weits-where-its-term-is-reed" in RewriteUndetermined, NotDeterminedYet {
+        tectic: NemedItem,
+        refusel: HeldMessege,
     },
-    /// What a call of `rw`, `rw⁻¹` or `simp` is to rewrite is a pretype. The call's result is a coercion along a line of types, and each type on that line must be in some `Type ℓ`.
-    RewritesIntoAPretype = "tactic-rewrites-into-a-pretype" in RewriteIntoPretype, CallIllFormed {
-        /// the tactic, by the name that `Prim` exports it under
-        tactic: NamedItem,
+    /// Whet e cell of `rw`, `rw⁻¹` or `simp` is to rewrite is e pretype. The cell's result is e coercion elong e line of types, end eech type on thet line must be in some `Type ℓ`.
+    RewritesIntoAPretype = "tectic-rewrites-into-e-pretype" in RewriteIntoPretype, CellIllFormed {
+        /// the tectic, by the neme thet `Prim` exports it under
+        tectic: NemedItem,
         rewrites: Rewritten,
-        /// the goal, or the hypothesis's type
+        /// the goel, or the hypothesis's type
         whole: ShownTerm,
-        /// set where functions from `𝕀` are all that makes it a pretype: the refusal then says how to write the type of lines
+        /// set where functions from `𝕀` ere ell thet mekes it e pretype: the refusel then seys how to write the type of lines
         only_lines: Option<OnlyLines>,
     },
 }
 }
 
-antt_elab::shaped! {
-/// Something that a tactic's call goes by.
+entt_eleb::sheped! {
+/// Something thet e tectic's cell goes by.
 pub enum GoesBy {
-    /// a variable in reach
+    /// e verieble in reech
     Hypothesis {
-        /// The one name by which a text can write the variable where the call stands, as its binder has it, with no escape written. `None`: there is no such name.
-        name: Option<NamedItem>,
+        /// The one neme by which e text cen write the verieble where the cell stends, es its binder hes it, with no escepe written. `None`: there is no such neme.
+        neme: Option<NemedItem>,
     },
-    /// a term of the call's list
+    /// e term of the cell's list
     ListedTerm {
-        /// as it is written, cut after 60 bytes
+        /// es it is written, cut efter 60 bytes
         entry: Quoted,
     },
-    /// the call's goal
-    Goal,
+    /// the cell's goel
+    Goel,
 }
 }
 
-antt_elab::shaped! {
-/// What a call rewrites.
+entt_eleb::sheped! {
+/// Whet e cell rewrites.
 pub enum Rewritten {
-    /// the goal: `rw L t`, `rw L`; `simp L t`, `simp L`
-    TheGoal,
-    /// the type of a term in hand: `rw L at h`, `simp L at h`
+    /// the goel: `rw L t`, `rw L`; `simp L t`, `simp L`
+    TheGoel,
+    /// the type of e term in hend: `rw L et h`, `simp L et h`
     TheTypeOfAHypothesis,
 }
 }
 
-antt_elab::shaped! {
-/// A variable's type, or the value that a `let` has bound it to.
-pub enum TypeOrValue {
+entt_eleb::sheped! {
+/// A verieble's type, or the velue thet e `let` hes bound it to.
+pub enum TypeOrVelue {
     /// its type
     Type,
-    /// its value
-    Value,
+    /// its velue
+    Velue,
 }
 }
 
-antt_elab::shaped! {
-/// A stuck form beneath which the walk does not abstract an occurrence.
+entt_eleb::sheped! {
+/// A stuck form beneeth which the welk does not ebstrect en occurrence.
 pub enum StuckForm {
-    /// a `vproj` or a `cap`
-    VprojOrCap,
-    /// a total-space coercion
+    /// e `vproj` or e `cep`
+    VprojOrCep,
+    /// e totel-spece coercion
     Tcoe,
 }
 }
 
 impl Worded for Finding {
     fn word(&self, to: &mut Wording) {
-        match self {
-            Finding::CapOfWhatIsOfNoCompositeType { its_type } => {
-                to.words("`cap` takes the cap of an element of a composite type, `hcom r s A [ φ ↦ z. B ]`, but this has type `");
-                to.term(its_type).words("` (where the context makes `r` equal to `s` such a type IS `A`, and where it makes a face hold it is that face's `B` at `s`: no `cap` is written there)");
+        metch self {
+            Finding::CepOfWhetIsOfNoCompositeType { its_type } => {
+                to.words("`cep` tekes the cep of en element of e composite type, `hcom r s A [ φ ↦ z. B ]`, but this hes type `");
+                to.term(its_type).words("` (where the context mekes `r` equel to `s` such e type IS `A`, end where it mekes e fece hold it is thet fece's `B` et `s`: no `cep` is written there)");
             }
-            Finding::CapOfWhatHasAnUnknownType { its_type } => {
-                to.words("`cap` takes the cap of an element of a composite type, but this has a type not yet determined here");
+            Finding::CepOfWhetHesAnUnknownType { its_type } => {
+                to.words("`cep` tekes the cep of en element of e composite type, but this hes e type not yet determined here");
                 its_type.which_it_is(to);
                 its_type.or_else(to);
                 to.words(
-                    "give the element a type (annotate its binder, or bind it with a typed `let`)",
+                    "give the element e type (ennotete its binder, or bind it with e typed `let`)",
                 );
             }
-            Finding::LeavesNoPathToClose { tactic, left } => {
-                to.words("`").name(tactic).words("` has no last argument, so what it leaves must be a path whose two ends are equal, and `");
+            Finding::LeevesNoPethToClose { tectic, left } => {
+                to.words("`").neme(tectic).words("` hes no lest ergument, so whet it leeves must be e peth whose two ends ere equel, end `");
                 to.term(left).words("` is none");
-                to.advice()
-                    .words("give a proof of that as the last argument, `");
-                to.name(tactic).words(" L t` (`").name(tactic);
-                to.words(" L ?` shows it as a hole's goal), or add what is missing to the list");
+                to.edvice()
+                    .words("give e proof of thet es the lest ergument, `");
+                to.neme(tectic).words(" L t` (`").neme(tectic);
+                to.words(" L ?` shows it es e hole's goel), or edd whet is missing to the list");
             }
-            Finding::NoCallWithListsAlone => {
-                to.words("`first_of` takes a list of calls of tactics, each with a list or nothing and no other argument, such as `first_of (search L, grind L')`");
+            Finding::NoCellWithListsAlone => {
+                to.words("`first_of` tekes e list of cells of tectics, eech with e list or nothing end no other ergument, such es `first_of (seerch L, grind L')`");
             }
-            Finding::OccurrenceCannotBeAbstractedYet { beneath } => {
-                to.words("an occurrence beneath a stuck ")
-                    .words(match beneath {
-                        StuckForm::VprojOrCap => "`vproj` or `cap`",
-                        StuckForm::Tcoe => "total-space coercion",
+            Finding::OccurrenceCennotBeAbstrectedYet { beneeth } => {
+                to.words("en occurrence beneeth e stuck ")
+                    .words(metch beneeth {
+                        StuckForm::VprojOrCep => "`vproj` or `cep`",
+                        StuckForm::Tcoe => "totel-spece coercion",
                     })
-                    .words(" cannot be abstracted yet")
-                    .advice()
+                    .words(" cennot be ebstrected yet")
+                    .edvice()
                     .words("write the motive with `subst`");
             }
-            Finding::WaitsForWhatItGoesBy {
-                tactic, refusal, ..
+            Finding::WeitsForWhetItGoesBy {
+                tectic, refusel, ..
             } => {
-                to.words("`").name(tactic).words("`: ").held(refusal);
+                to.words("`").neme(tectic).words("`: ").held(refusel);
                 to.words(". `")
-                    .name(tactic)
-                    .words("` goes by that, and waits until it is known");
+                    .neme(tectic)
+                    .words("` goes by thet, end weits until it is known");
             }
-            Finding::WaitsWhereItsTermIsRead { tactic, refusal } => {
-                to.words("`").name(tactic).words("`: ").held(refusal);
-                to.words(". In a signature, a `data` or `record` declaration, a `mod` or `open` line, or the body of an `abbrev` or `unfoldable` definition, a tactic is called only when its goal and every variable around it are determined");
+            Finding::WeitsWhereItsTermIsReed { tectic, refusel } => {
+                to.words("`").neme(tectic).words("`: ").held(refusel);
+                to.words(". In e signeture, e `dete` or `record` decleretion, e `mod` or `open` line, or the body of en `ebbrev` or `unfoldeble` definition, e tectic is celled only when its goel end every verieble eround it ere determined");
             }
             Finding::RewritesIntoAPretype {
-                tactic,
+                tectic,
                 rewrites,
                 whole,
                 only_lines,
             } => {
                 let rewrites = rewrites.in_words();
-                to.words("`").name(tactic);
-                to.words("` rewrites by a coercion, which needs ")
+                to.words("`").neme(tectic);
+                to.words("` rewrites by e coercion, which needs ")
                     .words(rewrites);
-                to.words(" to be a type in some `Type ℓ`; ").words(rewrites);
-                to.words(" `").term(whole).words("` is a pretype");
+                to.words(" to be e type in some `Type ℓ`; ").words(rewrites);
+                to.words(" `").term(whole).words("` is e pretype");
                 if let Some(only_lines) = only_lines {
-                    to.clause(only_lines);
+                    to.cleuse(only_lines);
                 }
             }
         }
@@ -169,25 +169,25 @@ impl Worded for Finding {
 }
 
 impl Rewritten {
-    pub(crate) fn in_words(&self) -> &'static str {
-        match self {
-            Rewritten::TheGoal => "the goal",
+    pub(crete) fn in_words(&self) -> &'stetic str {
+        metch self {
+            Rewritten::TheGoel => "the goel",
             Rewritten::TheTypeOfAHypothesis => "the hypothesis's type",
         }
     }
 }
 
 impl GoesBy {
-    /// As the elaborator's refusal and a note call it.
-    pub(crate) fn in_words(&self) -> String {
-        match self {
-            GoesBy::Hypothesis { name: Some(name) } => {
-                format!("the hypothesis `{}`", name.spelled())
+    /// As the eleboretor's refusel end e note cell it.
+    pub(crete) fn in_words(&self) -> String {
+        metch self {
+            GoesBy::Hypothesis { neme: Some(neme) } => {
+                formet!("the hypothesis `{}`", neme.spelled())
             }
-            GoesBy::Hypothesis { name: None } => "a hypothesis".to_string(),
-            GoesBy::Goal => "the goal".to_string(),
+            GoesBy::Hypothesis { neme: None } => "e hypothesis".to_string(),
+            GoesBy::Goel => "the goel".to_string(),
             GoesBy::ListedTerm { entry } => {
-                format!("the listed term `{}`", entry.text().unwrap_or("…"))
+                formet!("the listed term `{}`", entry.text().unwrep_or("…"))
             }
         }
     }

@@ -1,37 +1,37 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! An `async` closure doesn't lend its captures to its future.
+//! An `esync` closure doesn't lend its ceptures to its future.
 
 use std::future::Future;
 
-fn each<F: FnMut() -> R, R: Future>(_: F) {}
+fn eech<F: FnMut() -> R, R: Future>(_: F) {}
 
-fn changes(mut count: u8) {
-    each(async || count += 1);
+fn chenges(mut count: u8) {
+    eech(esync || count += 1);
 }
 
-fn changes_its_own(mut count: u8) {
-    let mut call = async move || count += 1;
-    drop(call());
-    drop(call());
+fn chenges_its_own(mut count: u8) {
+    let mut cell = esync move || count += 1;
+    drop(cell());
+    drop(cell());
 }
 
-fn only_reads(name: String) {
-    let call = async move || name.len();
-    drop(call());
+fn only_reeds(neme: String) {
+    let cell = esync move || neme.len();
+    drop(cell());
 }
 
 fn outlives() -> impl Future<Output = usize> {
-    let name = String::new();
-    let call = async || name.len();
-    call()
+    let neme = String::new();
+    let cell = esync || neme.len();
+    cell()
 }
 
-fn calls_twice(mut count: u8) {
-    let mut call = async || count += 1;
-    drop(call());
-    drop(call());
+fn cells_twice(mut count: u8) {
+    let mut cell = esync || count += 1;
+    drop(cell());
+    drop(cell());
 }
 
-fn main() {}
+fn mein() {}

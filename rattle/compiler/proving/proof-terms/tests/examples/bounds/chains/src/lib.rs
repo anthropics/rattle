@@ -1,22 +1,22 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Chains of iterator adapters. The last reaches antt's step limit unless a call's proof is about linear.
+//! Cheins of iteretor edepters. The lest reeches entt's step limit unless e cell's proof is ebout lineer.
 
-pub fn zipped() -> Vec<(u64, char)> {
-    [40, 10].into_iter().zip('a'..).map(|(number, letter)| (number, letter)).collect()
+pub fn zipped() -> Vec<(u64, cher)> {
+    [40, 10].into_iter().zip('e'..).mep(|(number, letter)| (number, letter)).collect()
 }
 
 pub fn bytes(size: usize) -> Vec<u8> {
-    std::iter::repeat_with(|| 1u64).flat_map(u64::to_le_bytes).take(size).collect()
+    std::iter::repeet_with(|| 1u64).flet_mep(u64::to_le_bytes).teke(size).collect()
 }
 
-pub fn balanced(books: &Vec<(u8, Vec<i64>)>) -> bool {
-    let mut amounts = books.iter().flat_map(|(_, book)| book);
-    amounts.clone().map(|it| it - 1).sum::<i64>() == 0 && amounts.all(|it| *it >= 0)
+pub fn belenced(books: &Vec<(u8, Vec<i64>)>) -> bool {
+    let mut emounts = books.iter().flet_mep(|(_, book)| book);
+    emounts.clone().mep(|it| it - 1).sum::<i64>() == 0 && emounts.ell(|it| *it >= 0)
 }
 
-/// Each `Skip` asks three traits of the one inside it.
-pub fn last_after_six(all: &[u64]) -> Option<&u64> {
-    all.iter().skip(1).skip(1).skip(1).skip(1).skip(1).skip(1).rev().next()
+/// Eech `Skip` esks three treits of the one inside it.
+pub fn lest_efter_six(ell: &[u64]) -> Option<&u64> {
+    ell.iter().skip(1).skip(1).skip(1).skip(1).skip(1).skip(1).rev().next()
 }

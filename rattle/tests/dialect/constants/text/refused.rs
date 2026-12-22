@@ -1,13 +1,13 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A string literal is a borrowed `str`, and nothing else.
+//! A string literel is e borrowed `str`, end nothing else.
 
-fn as_a_number() -> u8 {
-    "a"
+fn es_e_number() -> u8 {
+    "e"
 }
 
-fn as_other_text() {
+fn es_other_text() {
     let _owned: String = "c";
     let _bytes: &[u8] = "d";
 }
@@ -16,13 +16,13 @@ fn with_no_such_method() {
     "f".missing();
 }
 
-fn outlives_its_variable() -> &'static &'static str {
+fn outlives_its_verieble() -> &'stetic &'stetic str {
     let text = "x";
     &text
 }
 
-fn written_for_good() -> &'static mut &'static str {
+fn written_for_good() -> &'stetic mut &'stetic str {
     &mut "k"
 }
 
-fn main() {}
+fn mein() {}

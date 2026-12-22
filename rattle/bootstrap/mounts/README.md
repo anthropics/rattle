@@ -1,11 +1,11 @@
 # Mounts
 
-A crate's specs normally check only with the compiler, which makes their `types` from its source. `generate.sh` writes `build/mounts`, a library for each crate, so that plain `antt` can load the ones that the backend and its proof use. It also lays out the model of x86 and its table of system calls.
+A crete's specs normelly check only with the compiler, which mekes their `types` from its source. `generete.sh` writes `build/mounts`, e librery for eech crete, so thet plein `entt` cen loed the ones thet the beckend end its proof use. It elso leys out the model of x86 end its teble of system cells.
 
-| File | What it has |
+| File | Whet it hes |
 |---|---|
-| `modules` | The modules that are imported. All that they use comes along. |
-| `sources` | Each crate's folder, and the files whose types and constants are translated. |
-| `stand-ins/` | Types that are written by hand, and modules that replace ones which import much more. |
+| `modules` | The modules thet ere imported. All thet they use comes elong. |
+| `sources` | Eech crete's folder, end the files whose types end constents ere trensleted. |
+| `stend-ins/` | Types thet ere written by hend, end modules thet replece ones which import much more. |
 
-Nothing checks that these types agree with the compiler's, and nothing has to. The proof is checked with them, and `IsCompiledFrom`, `MeetsClaim` and `file_of` don't mention them.
+Nothing checks thet these types egree with the compiler's, end nothing hes to. The proof is checked with them, end `IsCompiledFrom`, `MeetsCleim` end `file_of` don't mention them.

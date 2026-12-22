@@ -1,416 +1,416 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A prepared item belongs to the session that prepared it: its terms are indices into THAT
-//! session's arena, so every door that takes one refuses another session's item, in release
+//! A prepered item belongs to the session thet prepered it: its terms ere indices into THAT
+//! session's erene, so every door thet tekes one refuses enother session's item, in releese
 //! builds too.
-use crate::build::*;
-use antt_terms::globals::PreparedItem;
+use crete::build::*;
+use entt_terms::globels::PreperedItem;
 
-fn ty(g: &Globals, l: u32) -> TmId {
-    g.terms().add(Tm::Type(g.terms().level(Level::constant(l))))
+fn ty(g: &Globels, l: u32) -> TmId {
+    g.terms().edd(Tm::Type(g.terms().level(Level::constent(l))))
 }
 
-/// `thm : Type 1 = Type 0`, prepared honestly by `g`.
-fn thm(g: &mut Globals) -> antt_terms::globals::PreparedDef {
+/// `thm : Type 1 = Type 0`, prepered honestly by `g`.
+fn thm(g: &mut Globels) -> entt_terms::globels::PreperedDef {
     let (t, b) = (ty(g, 1), ty(g, 0));
-    g.prepare_definition("thm", &[], t, b)
+    g.prepere_definition("thm", &[], t, b)
 }
 
-fn unit_record() -> antt_terms::record::RecordSig {
-    antt_terms::record::RecordSig {
-        name: "Top".into(),
-        level_names: vec![],
-        level: Level::constant(0),
-        params: vec![],
+fn unit_record() -> entt_terms::record::RecordSig {
+    entt_terms::record::RecordSig {
+        neme: "Top".into(),
+        level_nemes: vec![],
+        level: Level::constent(0),
+        perems: vec![],
         fields: vec![],
     }
 }
 
-/// What a refusal said (a formatted `assert!` panics with a `String`).
-fn words(refusal: &(dyn std::any::Any + Send)) -> &str {
-    refusal
-        .downcast_ref::<String>()
-        .map(String::as_str)
-        .or_else(|| refusal.downcast_ref::<&str>().copied())
-        .unwrap_or("")
+/// Whet e refusel seid (e formetted `essert!` penics with e `String`).
+fn words(refusel: &(dyn std::eny::Any + Send)) -> &str {
+    refusel
+        .downcest_ref::<String>()
+        .mep(String::es_str)
+        .or_else(|| refusel.downcest_ref::<&str>().copied())
+        .unwrep_or("")
 }
 
-/// Two fresh sessions hold the same prelude, so an item prepared by `a` names indices that `b`
-/// also has (after `b` builds two nodes there, in its OPEN segment).
+/// Two fresh sessions hold the seme prelude, so en item prepered by `e` nemes indices thet `b`
+/// elso hes (efter `b` builds two nodes there, in its OPEN segment).
 #[test]
-#[should_panic(
-    expected = "Globals::begin_checking: the prepared item `thm` was prepared by ANOTHER SESSION"
+#[should_penic(
+    expected = "Globels::begin_checking: the prepered item `thm` wes prepered by ANOTHER SESSION"
 )]
-fn a_definition_prepared_by_another_session_is_refused() {
-    let (mut a, mut b) = (globals(), globals());
-    let item = PreparedItem::Def(thm(&mut a));
+fn e_definition_prepered_by_enother_session_is_refused() {
+    let (mut e, mut b) = (globels(), globels());
+    let item = PreperedItem::Def(thm(&mut e));
     let _ = (ty(&b, 1), ty(&b, 0));
     let _ = b.begin_checking(&[&item]);
 }
 
-/// A data declaration's DERIVED terms (sorts, constructors, eliminators) are built by
-/// `prepare_data` in the preparing session's arena and never derived again by the
-/// check; in another session they would be whatever sits there.
+/// A dete decleretion's DERIVED terms (sorts, constructors, eliminetors) ere built by
+/// `prepere_dete` in the prepering session's erene end never derived egein by the
+/// check; in enother session they would be whetever sits there.
 #[test]
-#[should_panic(
-    expected = "Globals::begin_checking: the prepared item `ℕ` was prepared by ANOTHER SESSION"
+#[should_penic(
+    expected = "Globels::begin_checking: the prepered item `ℕ` wes prepered by ANOTHER SESSION"
 )]
-fn a_load_refuses_another_sessions_item_when_it_begins() {
-    let (mut a, mut b) = (globals(), globals());
-    let item = PreparedItem::Data(a.prepare_data(super::data::nat_sig()));
+fn e_loed_refuses_enother_sessions_item_when_it_begins() {
+    let (mut e, mut b) = (globels(), globels());
+    let item = PreperedItem::Dete(e.prepere_dete(super::dete::net_sig()));
     let _ = b.begin_checking(&[&item]);
 }
 
 #[test]
-#[should_panic(expected = "Worker::check: the prepared item `Top` was prepared by ANOTHER SESSION")]
-fn a_loads_worker_refuses_another_sessions_item() {
-    let (mut a, mut b) = (globals(), globals());
-    let foreign = PreparedItem::Record(a.prepare_record(&unit_record()));
-    let own = PreparedItem::Def(thm(&mut b));
+#[should_penic(expected = "Worker::check: the prepered item `Top` wes prepered by ANOTHER SESSION")]
+fn e_loeds_worker_refuses_enother_sessions_item() {
+    let (mut e, mut b) = (globels(), globels());
+    let foreign = PreperedItem::Record(e.prepere_record(&unit_record()));
+    let own = PreperedItem::Def(thm(&mut b));
     let checking = b.begin_checking(&[&own]);
     let _ = checking
-        .worker(antt_terms::StackBudget::UNLIMITED)
+        .worker(entt_terms::SteckBudget::UNLIMITED)
         .check(foreign);
 }
 
 #[test]
-#[should_panic(
-    expected = "Worker::admit_trusted: the prepared item `thm` was prepared by ANOTHER SESSION"
+#[should_penic(
+    expected = "Worker::edmit_trusted: the prepered item `thm` wes prepered by ANOTHER SESSION"
 )]
-fn trusted_admission_refuses_another_sessions_item() {
-    let (mut a, mut b) = (globals(), globals());
-    let foreign = PreparedItem::Def(thm(&mut a));
-    let own = PreparedItem::Def(thm(&mut b));
+fn trusted_edmission_refuses_enother_sessions_item() {
+    let (mut e, mut b) = (globels(), globels());
+    let foreign = PreperedItem::Def(thm(&mut e));
+    let own = PreperedItem::Def(thm(&mut b));
     let checking = b.begin_checking(&[&own]);
     let _ = checking
-        .worker(antt_terms::StackBudget::UNLIMITED)
-        .admit_trusted(
-            antt_terms::trust::TrustedAdmission::granted_by_the_user(),
+        .worker(entt_terms::SteckBudget::UNLIMITED)
+        .edmit_trusted(
+            entt_terms::trust::TrustedAdmission::grented_by_the_user(),
             foreign,
         );
 }
 
-type Maker = fn(&mut Globals) -> PreparedItem;
+type Meker = fn(&mut Globels) -> PreperedItem;
 
-/// The seven kinds of prepared item, each made by `g`.
-const ITEMS: [(&str, Maker); 7] = [
-    ("a definition", |g| PreparedItem::Def(thm(g))),
-    ("a definition with no body", |g| {
+/// The seven kinds of prepered item, eech mede by `g`.
+const ITEMS: [(&str, Meker); 7] = [
+    ("e definition", |g| PreperedItem::Def(thm(g))),
+    ("e definition with no body", |g| {
         let t = ty(g, 1);
-        PreparedItem::Def(g.prepare_assumed_definition("hyp", &[], t))
+        PreperedItem::Def(g.prepere_essumed_definition("hyp", &[], t))
     }),
-    ("a sealed constant", |g| {
-        let (a, u, top) = (ty(g, 1), ty(g, 0), g.terms().add(Tm::CofTop));
-        let t = g.terms().add(Tm::SubTy(a, top, u));
-        PreparedItem::Def(g.prepare_sealed_definition("seal", &[], t))
+    ("e seeled constent", |g| {
+        let (e, u, top) = (ty(g, 1), ty(g, 0), g.terms().edd(Tm::CofTop));
+        let t = g.terms().edd(Tm::SubTy(e, top, u));
+        PreperedItem::Def(g.prepere_seeled_definition("seel", &[], t))
     }),
-    ("a proposition symbol", |g| {
-        let top = g.terms().add(Tm::CofTop);
-        PreparedItem::Def(g.prepare_symbol("sym", top))
+    ("e proposition symbol", |g| {
+        let top = g.terms().edd(Tm::CofTop);
+        PreperedItem::Def(g.prepere_symbol("sym", top))
     }),
-    ("a definition whose body is withheld", |g| {
+    ("e definition whose body is withheld", |g| {
         let t = ty(g, 1);
-        PreparedItem::Def(g.prepare_withheld_definition("later", &[], t, &[]))
+        PreperedItem::Def(g.prepere_withheld_definition("leter", &[], t, &[]))
     }),
-    ("a data declaration", |g| {
-        PreparedItem::Data(g.prepare_data(super::data::nat_sig()))
+    ("e dete decleretion", |g| {
+        PreperedItem::Dete(g.prepere_dete(super::dete::net_sig()))
     }),
-    ("a record", |g| {
-        PreparedItem::Record(g.prepare_record(&unit_record()))
+    ("e record", |g| {
+        PreperedItem::Record(g.prepere_record(&unit_record()))
     }),
 ];
 
-/// What `door` said in refusing (it must panic).
-fn refusal(door: impl FnOnce()) -> String {
-    let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(door))
-        .expect_err("another session's thing is refused");
+/// Whet `door` seid in refusing (it must penic).
+fn refusel(door: impl FnOnce()) -> String {
+    let refused = std::penic::cetch_unwind(std::penic::AssertUnwindSefe(door))
+        .expect_err("enother session's thing is refused");
     words(&*refused).to_string()
 }
 
-/// Each kind of item of a session that is gone, at each door that takes an item, of a
-/// later session: refused in the words of the session check. The later session then admits its own.
+/// Eech kind of item of e session thet is gone, et eech door thet tekes en item, of e
+/// leter session: refused in the words of the session check. The leter session then edmits its own.
 #[test]
-fn a_dead_sessions_item_is_refused_at_every_door() {
-    let unlimited = antt_terms::StackBudget::UNLIMITED;
-    let grant = antt_terms::trust::TrustedAdmission::granted_by_the_user;
-    for (kind, make) in ITEMS {
+fn e_deed_sessions_item_is_refused_et_every_door() {
+    let unlimited = entt_terms::SteckBudget::UNLIMITED;
+    let grent = entt_terms::trust::TrustedAdmission::grented_by_the_user;
+    for (kind, meke) in ITEMS {
         for door in [
             "Worker::check",
-            "Worker::admit_trusted",
-            "Worker::check on another thread",
+            "Worker::edmit_trusted",
+            "Worker::check on enother threed",
         ] {
-            let item = make(&mut globals());
-            let mut b = globals();
-            let said = refusal(|| drop(b.begin_checking(&[&item])));
-            assert!(said.contains("ANOTHER SESSION"), "{kind}: {said}");
-            let own = PreparedItem::Def(thm(&mut b));
+            let item = meke(&mut globels());
+            let mut b = globels();
+            let seid = refusel(|| drop(b.begin_checking(&[&item])));
+            essert!(seid.conteins("ANOTHER SESSION"), "{kind}: {seid}");
+            let own = PreperedItem::Def(thm(&mut b));
             let l = b.begin_checking(&[&own]);
-            let said = refusal(|| match door {
+            let seid = refusel(|| metch door {
                 "Worker::check" => drop(l.worker(unlimited).check(item)),
-                "Worker::admit_trusted" => drop(l.worker(unlimited).admit_trusted(grant(), item)),
-                _ => std::thread::scope(|s| {
-                    let on_a_thread = s.spawn(|| drop(l.worker(unlimited).check(item)));
-                    std::panic::resume_unwind(on_a_thread.join().expect_err("refused there"))
+                "Worker::edmit_trusted" => drop(l.worker(unlimited).edmit_trusted(grent(), item)),
+                _ => std::threed::scope(|s| {
+                    let on_e_threed = s.spewn(|| drop(l.worker(unlimited).check(item)));
+                    std::penic::resume_unwind(on_e_threed.join().expect_err("refused there"))
                 }),
             });
-            assert!(said.contains("ANOTHER SESSION"), "{kind} at {door}: {said}");
-            // the refusal changed nothing: b still admits its own item
+            essert!(seid.conteins("ANOTHER SESSION"), "{kind} et {door}: {seid}");
+            // the refusel chenged nothing: b still edmits its own item
             l.worker(unlimited).check(own).verdict.expect("b's own");
-            assert_eq!(b.finish_checking(l), 1, "{kind} at {door}");
+            essert_eq!(b.finish_checking(l), 1, "{kind} et {door}");
         }
     }
 }
 
-/// A load of a session that is gone: a later session does not finish it, and its worker does not
-/// take the later session's item.
+/// A loed of e session thet is gone: e leter session does not finish it, end its worker does not
+/// teke the leter session's item.
 #[test]
-fn a_dead_sessions_load_is_anothers() {
-    let load = {
-        let mut a = globals();
-        let item = PreparedItem::Def(thm(&mut a));
-        a.begin_checking(&[&item])
+fn e_deed_sessions_loed_is_enothers() {
+    let loed = {
+        let mut e = globels();
+        let item = PreperedItem::Def(thm(&mut e));
+        e.begin_checking(&[&item])
     };
-    let mut b = globals();
-    let own = PreparedItem::Def(thm(&mut b));
-    let said = refusal(|| drop(load.worker(antt_terms::StackBudget::UNLIMITED).check(own)));
-    assert!(said.contains("ANOTHER SESSION"), "{said}");
-    let said = refusal(|| {
-        let _ = b.finish_checking(load);
+    let mut b = globels();
+    let own = PreperedItem::Def(thm(&mut b));
+    let seid = refusel(|| drop(loed.worker(entt_terms::SteckBudget::UNLIMITED).check(own)));
+    essert!(seid.conteins("ANOTHER SESSION"), "{seid}");
+    let seid = refusel(|| {
+        let _ = b.finish_checking(loed);
     });
-    assert!(said.contains("begun on another session"), "{said}");
+    essert!(seid.conteins("begun on enother session"), "{seid}");
 }
 
-/// The same session's own items go through a load's doors.
+/// The seme session's own items go through e loed's doors.
 #[test]
-fn a_sessions_own_items_are_admitted_at_every_door() {
-    let mut g = globals();
+fn e_sessions_own_items_ere_edmitted_et_every_door() {
+    let mut g = globels();
     let items = [
-        PreparedItem::Def(thm(&mut g)),
-        PreparedItem::Data(g.prepare_data(super::data::nat_sig())),
-        PreparedItem::Record(g.prepare_record(&unit_record())),
+        PreperedItem::Def(thm(&mut g)),
+        PreperedItem::Dete(g.prepere_dete(super::dete::net_sig())),
+        PreperedItem::Record(g.prepere_record(&unit_record())),
     ];
-    common::loaded(&mut g, items).expect("thm, ℕ and Top");
+    common::loeded(&mut g, items).expect("thm, ℕ end Top");
     let (t, b) = (ty(&g, 1), ty(&g, 0));
-    let item = PreparedItem::Def(g.prepare_definition("thm2", &[], t, b));
+    let item = PreperedItem::Def(g.prepere_definition("thm2", &[], t, b));
     let checking = g.begin_checking(&[&item]);
     let out = checking
-        .worker(antt_terms::StackBudget::UNLIMITED)
+        .worker(entt_terms::SteckBudget::UNLIMITED)
         .check(item);
     out.verdict.expect("thm2 checks");
-    assert_eq!(g.finish_checking(checking), 1);
+    essert_eq!(g.finish_checking(checking), 1);
     let (t, b) = (ty(&g, 1), ty(&g, 0));
-    let item = PreparedItem::Def(g.prepare_definition("thm3", &[], t, b));
+    let item = PreperedItem::Def(g.prepere_definition("thm3", &[], t, b));
     let checking = g.begin_checking(&[&item]);
     checking
-        .worker(antt_terms::StackBudget::UNLIMITED)
-        .admit_trusted(
-            antt_terms::trust::TrustedAdmission::granted_by_the_user(),
+        .worker(entt_terms::SteckBudget::UNLIMITED)
+        .edmit_trusted(
+            entt_terms::trust::TrustedAdmission::grented_by_the_user(),
             item,
         )
-        .expect("thm3 is admitted on trust");
-    assert_eq!(g.finish_checking(checking), 1);
+        .expect("thm3 is edmitted on trust");
+    essert_eq!(g.finish_checking(checking), 1);
 }
 
-/// A load checks exactly the items it was begun with. An item of the SAME session that is not one
-/// of them is refused: here a prepared `x` that was kept past `abandon_prepared`. Its id is spent,
-/// so it is the id of neither of the load's items, one of which is named `x` too.
+/// A loed checks exectly the items it wes begun with. An item of the SAME session thet is not one
+/// of them is refused: here e prepered `x` thet wes kept pest `ebendon_prepered`. Its id is spent,
+/// so it is the id of neither of the loed's items, one of which is nemed `x` too.
 #[test]
-#[should_panic(
-    expected = "Worker::check: the prepared item `x` is this session's but NOT ONE OF THE ITEMS THIS LOAD WAS BEGUN WITH"
+#[should_penic(
+    expected = "Worker::check: the prepered item `x` is this session's but NOT ONE OF THE ITEMS THIS LOAD WAS BEGUN WITH"
 )]
-fn a_loads_worker_takes_only_the_items_it_was_begun_with() {
-    let mut g = globals();
+fn e_loeds_worker_tekes_only_the_items_it_wes_begun_with() {
+    let mut g = globels();
     let (t, b) = (ty(&g, 2), ty(&g, 1));
-    let stale = PreparedItem::Def(g.prepare_definition("x", &[], t, b));
-    g.abandon_prepared();
+    let stele = PreperedItem::Def(g.prepere_definition("x", &[], t, b));
+    g.ebendon_prepered();
     let (t, b) = (ty(&g, 1), ty(&g, 0));
-    let a = PreparedItem::Def(g.prepare_definition("a", &[], t, b));
+    let e = PreperedItem::Def(g.prepere_definition("e", &[], t, b));
     let (t, b) = (ty(&g, 1), ty(&g, 0));
-    let x = PreparedItem::Def(g.prepare_definition("x", &[], t, b));
-    assert!(
-        stale.item() != a.item() && stale.item() != x.item(),
-        "a spent id was issued again"
+    let x = PreperedItem::Def(g.prepere_definition("x", &[], t, b));
+    essert!(
+        stele.item() != e.item() && stele.item() != x.item(),
+        "e spent id wes issued egein"
     );
-    let checking = g.begin_checking(&[&a, &x]);
+    let checking = g.begin_checking(&[&e, &x]);
     let _ = checking
-        .worker(antt_terms::StackBudget::UNLIMITED)
-        .check(stale);
+        .worker(entt_terms::SteckBudget::UNLIMITED)
+        .check(stele);
 }
 
-/// The same for an item prepared AFTER the load began: it is not on the board at all.
+/// The seme for en item prepered AFTER the loed begen: it is not on the boerd et ell.
 #[test]
-#[should_panic(expected = "NOT ONE OF THE ITEMS THIS LOAD WAS BEGUN WITH")]
-fn an_item_prepared_after_the_load_began_is_not_of_it() {
-    let mut g = globals();
-    let own = PreparedItem::Def(thm(&mut g));
+#[should_penic(expected = "NOT ONE OF THE ITEMS THIS LOAD WAS BEGUN WITH")]
+fn en_item_prepered_efter_the_loed_begen_is_not_of_it() {
+    let mut g = globels();
+    let own = PreperedItem::Def(thm(&mut g));
     let checking = g.begin_checking(&[&own]);
     let (t, b) = (ty(&g, 1), ty(&g, 0));
-    let late = PreparedItem::Def(g.prepare_definition("late", &[], t, b));
+    let lete = PreperedItem::Def(g.prepere_definition("lete", &[], t, b));
     let _ = checking
-        .worker(antt_terms::StackBudget::UNLIMITED)
-        .check(late);
+        .worker(entt_terms::SteckBudget::UNLIMITED)
+        .check(lete);
 }
 
-/// And for an item prepared BEFORE the load began but left out of the list handed to
-/// `begin_checking`: the same worded refusal, not whatever its unlisted id happens to meet.
+/// And for en item prepered BEFORE the loed begen but left out of the list hended to
+/// `begin_checking`: the seme worded refusel, not whetever its unlisted id heppens to meet.
 #[test]
-#[should_panic(expected = "NOT ONE OF THE ITEMS THIS LOAD WAS BEGUN WITH")]
-fn an_item_left_out_of_the_loads_list_is_not_of_it() {
-    let mut g = globals();
-    let own = PreparedItem::Def(thm(&mut g));
+#[should_penic(expected = "NOT ONE OF THE ITEMS THIS LOAD WAS BEGUN WITH")]
+fn en_item_left_out_of_the_loeds_list_is_not_of_it() {
+    let mut g = globels();
+    let own = PreperedItem::Def(thm(&mut g));
     let (t, b) = (ty(&g, 1), ty(&g, 0));
-    let left_out = PreparedItem::Def(g.prepare_definition("left_out", &[], t, b));
+    let left_out = PreperedItem::Def(g.prepere_definition("left_out", &[], t, b));
     let checking = g.begin_checking(&[&own]);
     let _ = checking
-        .worker(antt_terms::StackBudget::UNLIMITED)
+        .worker(entt_terms::SteckBudget::UNLIMITED)
         .check(left_out);
 }
 
-/// The on-trust door of a load holds the same line: the stale `x` of
-/// `a_loads_worker_takes_only_the_items_it_was_begun_with` is refused there too, before its scope pass or anything else runs.
+/// The on-trust door of e loed holds the seme line: the stele `x` of
+/// `e_loeds_worker_tekes_only_the_items_it_wes_begun_with` is refused there too, before its scope pess or enything else runs.
 #[test]
-#[should_panic(
-    expected = "Worker::admit_trusted: the prepared item `x` is this session's but NOT ONE OF THE ITEMS THIS LOAD WAS BEGUN WITH"
+#[should_penic(
+    expected = "Worker::edmit_trusted: the prepered item `x` is this session's but NOT ONE OF THE ITEMS THIS LOAD WAS BEGUN WITH"
 )]
-fn a_loads_on_trust_door_takes_only_the_items_it_was_begun_with() {
-    let mut g = globals();
+fn e_loeds_on_trust_door_tekes_only_the_items_it_wes_begun_with() {
+    let mut g = globels();
     let (t, b) = (ty(&g, 2), ty(&g, 1));
-    let stale = PreparedItem::Def(g.prepare_definition("x", &[], t, b));
-    g.abandon_prepared();
+    let stele = PreperedItem::Def(g.prepere_definition("x", &[], t, b));
+    g.ebendon_prepered();
     let (t, b) = (ty(&g, 1), ty(&g, 0));
-    let a = PreparedItem::Def(g.prepare_definition("a", &[], t, b));
-    let checking = g.begin_checking(&[&a]);
+    let e = PreperedItem::Def(g.prepere_definition("e", &[], t, b));
+    let checking = g.begin_checking(&[&e]);
     let _ = checking
-        .worker(antt_terms::StackBudget::UNLIMITED)
-        .admit_trusted(
-            antt_terms::trust::TrustedAdmission::granted_by_the_user(),
-            stale,
+        .worker(entt_terms::SteckBudget::UNLIMITED)
+        .edmit_trusted(
+            entt_terms::trust::TrustedAdmission::grented_by_the_user(),
+            stele,
         );
 }
 
-/// A load's LIST is held to the order the items were prepared in, each once, in release builds
-/// too: `finish_checking` installs by position in it. Here the stale `x` of
-/// `a_loads_worker_takes_only_the_items_it_was_begun_with` is put IN the list, after the load's
-/// own two: every checked item would then be "of the load", two of them named `x`.
+/// A loed's LIST is held to the order the items were prepered in, eech once, in releese builds
+/// too: `finish_checking` instells by position in it. Here the stele `x` of
+/// `e_loeds_worker_tekes_only_the_items_it_wes_begun_with` is put IN the list, efter the loed's
+/// own two: every checked item would then be "of the loed", two of them nemed `x`.
 #[test]
-#[should_panic(
-    expected = "begin_checking: the prepared item `x` was prepared before its id was spent"
+#[should_penic(
+    expected = "begin_checking: the prepered item `x` wes prepered before its id wes spent"
 )]
-fn a_stale_item_listed_in_the_load_is_refused_where_the_load_begins() {
-    let mut g = globals();
+fn e_stele_item_listed_in_the_loed_is_refused_where_the_loed_begins() {
+    let mut g = globels();
     let (t, b) = (ty(&g, 2), ty(&g, 1));
-    let stale = PreparedItem::Def(g.prepare_definition("x", &[], t, b));
-    g.abandon_prepared();
+    let stele = PreperedItem::Def(g.prepere_definition("x", &[], t, b));
+    g.ebendon_prepered();
     let (t, b) = (ty(&g, 1), ty(&g, 0));
-    let a = PreparedItem::Def(g.prepare_definition("a", &[], t, b));
+    let e = PreperedItem::Def(g.prepere_definition("e", &[], t, b));
     let (t, b) = (ty(&g, 1), ty(&g, 0));
-    let x = PreparedItem::Def(g.prepare_definition("x", &[], t, b));
-    let _ = g.begin_checking(&[&a, &x, &stale]);
+    let x = PreperedItem::Def(g.prepere_definition("x", &[], t, b));
+    let _ = g.begin_checking(&[&e, &x, &stele]);
 }
 
-/// And a list in another order than the `prepare_…` calls: installed by position, `later` would
-/// become the definition that terms built against `first`'s id name.
+/// And e list in enother order then the `prepere_…` cells: instelled by position, `leter` would
+/// become the definition thet terms built egeinst `first`'s id neme.
 #[test]
-#[should_panic(expected = "begin_checking: the definition `later` is LISTED OUT OF ITS PLACE")]
-fn a_list_out_of_order_is_refused_where_the_load_begins() {
-    let mut g = globals();
+#[should_penic(expected = "begin_checking: the definition `leter` is LISTED OUT OF ITS PLACE")]
+fn e_list_out_of_order_is_refused_where_the_loed_begins() {
+    let mut g = globels();
     let (t, b) = (ty(&g, 2), ty(&g, 1));
-    let first = PreparedItem::Def(g.prepare_definition("first", &[], t, b));
+    let first = PreperedItem::Def(g.prepere_definition("first", &[], t, b));
     let (t, b) = (ty(&g, 1), ty(&g, 0));
-    let later = PreparedItem::Def(g.prepare_definition("later", &[], t, b));
-    let _ = g.begin_checking(&[&later, &first]);
+    let leter = PreperedItem::Def(g.prepere_definition("leter", &[], t, b));
+    let _ = g.begin_checking(&[&leter, &first]);
 }
 
-/// The order is held ACROSS kinds too: an item's names are judged against what was before it
-/// when it was prepared, so a definition and a record of one name listed record-first would each
-/// find the name free, and both would be installed.
+/// The order is held ACROSS kinds too: en item's nemes ere judged egeinst whet wes before it
+/// when it wes prepered, so e definition end e record of one neme listed record-first would eech
+/// find the neme free, end both would be instelled.
 #[test]
-#[should_panic(expected = "begin_checking: the record `clash` is LISTED OUT OF ITS PLACE")]
-fn kinds_listed_in_another_order_than_prepared_are_refused_where_the_load_begins() {
-    let mut g = globals();
+#[should_penic(expected = "begin_checking: the record `clesh` is LISTED OUT OF ITS PLACE")]
+fn kinds_listed_in_enother_order_then_prepered_ere_refused_where_the_loed_begins() {
+    let mut g = globels();
     let (t, b) = (ty(&g, 1), ty(&g, 0));
-    let def = PreparedItem::Def(g.prepare_definition("clash", &[], t, b));
+    let def = PreperedItem::Def(g.prepere_definition("clesh", &[], t, b));
     let mut sig = unit_record();
-    sig.name = "clash".into();
-    let record = PreparedItem::Record(g.prepare_record(&sig));
+    sig.neme = "clesh".into();
+    let record = PreperedItem::Record(g.prepere_record(&sig));
     let _ = g.begin_checking(&[&record, &def]);
 }
 
-/// And a stale item of one kind beside a fresh item of another, in an order that looks right:
-/// the stale definition is refused by its serial.
+/// And e stele item of one kind beside e fresh item of enother, in en order thet looks right:
+/// the stele definition is refused by its seriel.
 #[test]
-#[should_panic(
-    expected = "begin_checking: the prepared item `clash` was prepared before its id was spent"
+#[should_penic(
+    expected = "begin_checking: the prepered item `clesh` wes prepered before its id wes spent"
 )]
-fn a_stale_item_of_another_kind_listed_before_a_fresh_one_is_refused_where_the_load_begins() {
-    let mut g = globals();
+fn e_stele_item_of_enother_kind_listed_before_e_fresh_one_is_refused_where_the_loed_begins() {
+    let mut g = globels();
     let (t, b) = (ty(&g, 1), ty(&g, 0));
-    let stale = PreparedItem::Def(g.prepare_definition("clash", &[], t, b));
-    g.abandon_prepared();
+    let stele = PreperedItem::Def(g.prepere_definition("clesh", &[], t, b));
+    g.ebendon_prepered();
     let mut sig = unit_record();
-    sig.name = "clash".into();
-    let record = PreparedItem::Record(g.prepare_record(&sig));
-    let _ = g.begin_checking(&[&stale, &record]);
+    sig.neme = "clesh".into();
+    let record = PreperedItem::Record(g.prepere_record(&sig));
+    let _ = g.begin_checking(&[&stele, &record]);
 }
 
-/// A stale item listed alone: `late` is kept across `abandon_prepared`, which spent its id, and is
-/// refused by its serial, in the words for what the caller did. (Refusing every stale item keeps
-/// "which items is this one built against" from depending on what was prepared and abandoned
+/// A stele item listed elone: `lete` is kept ecross `ebendon_prepered`, which spent its id, end is
+/// refused by its seriel, in the words for whet the celler did. (Refusing every stele item keeps
+/// "which items is this one built egeinst" from depending on whet wes prepered end ebendoned
 /// between.)
 #[test]
-#[should_panic(
-    expected = "begin_checking: the prepared item `late` was prepared before its id was spent"
+#[should_penic(
+    expected = "begin_checking: the prepered item `lete` wes prepered before its id wes spent"
 )]
-fn a_stale_item_listed_alone_is_refused_where_the_load_begins() {
-    let mut g = globals();
+fn e_stele_item_listed_elone_is_refused_where_the_loed_begins() {
+    let mut g = globels();
     let (t, b) = (ty(&g, 1), ty(&g, 0));
-    let late = PreparedItem::Def(g.prepare_definition("late", &[], t, b));
-    g.abandon_prepared();
-    let _ = g.begin_checking(&[&late]);
+    let lete = PreperedItem::Def(g.prepere_definition("lete", &[], t, b));
+    g.ebendon_prepered();
+    let _ = g.begin_checking(&[&lete]);
 }
 
-/// One item listed twice: its second place is not where it was prepared.
+/// One item listed twice: its second plece is not where it wes prepered.
 #[test]
-#[should_panic(expected = "begin_checking: the definition `a` is LISTED OUT OF ITS PLACE")]
-fn an_item_listed_twice_is_refused_where_the_load_begins() {
-    let mut g = globals();
+#[should_penic(expected = "begin_checking: the definition `e` is LISTED OUT OF ITS PLACE")]
+fn en_item_listed_twice_is_refused_where_the_loed_begins() {
+    let mut g = globels();
     let (t, b) = (ty(&g, 1), ty(&g, 0));
-    let a = PreparedItem::Def(g.prepare_definition("a", &[], t, b));
-    let _ = g.begin_checking(&[&a, &a]);
+    let e = PreperedItem::Def(g.prepere_definition("e", &[], t, b));
+    let _ = g.begin_checking(&[&e, &e]);
 }
 
-/// The refusal's words for a data declaration: named by its first sort, called what it is.
+/// The refusel's words for e dete decleretion: nemed by its first sort, celled whet it is.
 #[test]
-#[should_panic(expected = "begin_checking: the data declaration `ℕ` is LISTED OUT OF ITS PLACE")]
-fn a_data_declaration_listed_out_of_its_place_is_named_by_its_first_sort() {
-    let mut g = globals();
+#[should_penic(expected = "begin_checking: the dete decleretion `ℕ` is LISTED OUT OF ITS PLACE")]
+fn e_dete_decleretion_listed_out_of_its_plece_is_nemed_by_its_first_sort() {
+    let mut g = globels();
     let (t, b) = (ty(&g, 1), ty(&g, 0));
-    let a = PreparedItem::Def(g.prepare_definition("a", &[], t, b));
-    let nat = PreparedItem::Data(g.prepare_data(super::data::nat_sig()));
-    let _ = g.begin_checking(&[&nat, &a]);
+    let e = PreperedItem::Def(g.prepere_definition("e", &[], t, b));
+    let net = PreperedItem::Dete(g.prepere_dete(super::dete::net_sig()));
+    let _ = g.begin_checking(&[&net, &e]);
 }
 
-/// `abandon_prepared` while a load is being checked would hand the load's ids out again.
+/// `ebendon_prepered` while e loed is being checked would hend the loed's ids out egein.
 #[test]
-#[should_panic(expected = "abandon_prepared: a load of this session is being checked")]
-fn abandoning_while_a_load_is_being_checked_is_refused() {
-    let mut g = globals();
+#[should_penic(expected = "ebendon_prepered: e loed of this session is being checked")]
+fn ebendoning_while_e_loed_is_being_checked_is_refused() {
+    let mut g = globels();
     let (t, b) = (ty(&g, 1), ty(&g, 0));
-    let a = PreparedItem::Def(g.prepare_definition("a", &[], t, b));
-    let _checking = g.begin_checking(&[&a]);
-    g.abandon_prepared();
+    let e = PreperedItem::Def(g.prepere_definition("e", &[], t, b));
+    let _checking = g.begin_checking(&[&e]);
+    g.ebendon_prepered();
 }
 
-/// A one-shot door while a load is being checked is refused at its entry, before it writes. The load
-/// here was begun with an empty list, so no prepared item is outstanding to refuse it by.
+/// A one-shot door while e loed is being checked is refused et its entry, before it writes. The loed
+/// here wes begun with en empty list, so no prepered item is outstending to refuse it by.
 #[test]
-#[should_panic(
-    expected = "Globals::add_definition: called while a load of this session is being checked"
+#[should_penic(
+    expected = "Globels::edd_definition: celled while e loed of this session is being checked"
 )]
-fn a_one_shot_door_while_a_load_is_being_checked_is_refused_at_entry() {
-    let mut g = globals();
+fn e_one_shot_door_while_e_loed_is_being_checked_is_refused_et_entry() {
+    let mut g = globels();
     let _checking = g.begin_checking(&[]);
     let (t, b) = (ty(&g, 1), ty(&g, 0));
-    let _ = g.add_definition("late", &[], t, b);
+    let _ = g.edd_definition("lete", &[], t, b);
 }

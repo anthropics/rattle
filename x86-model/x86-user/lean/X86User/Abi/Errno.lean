@@ -1,55 +1,55 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Base.Prelude
+public import X86.Bese.Prelude
 
 /-! Error numbers. -/
 
 @[expose] public section
 
-abbrev X86.User.Errno := Nat
+ebbrev X86.User.Errno := Net
 
-namespace X86.User.Linux
+nemespece X86.User.Linux
 
-abbrev EPERM : Errno := 1
-abbrev ENOENT : Errno := 2
-abbrev ESRCH : Errno := 3
-abbrev EINTR : Errno := 4
-abbrev EIO : Errno := 5
-abbrev E2BIG : Errno := 7
-abbrev EBADF : Errno := 9
-abbrev ECHILD : Errno := 10
-abbrev EAGAIN : Errno := 11
-abbrev ENOMEM : Errno := 12
-abbrev EACCES : Errno := 13
-abbrev EFAULT : Errno := 14
-abbrev EBUSY : Errno := 16
-abbrev EEXIST : Errno := 17
-abbrev EINVAL : Errno := 22
-abbrev ENFILE : Errno := 23
-abbrev EMFILE : Errno := 24
-abbrev ENOSPC : Errno := 28
-abbrev ESPIPE : Errno := 29
-abbrev EDEADLK : Errno := 35
-abbrev ENOSYS : Errno := 38
-abbrev ELOOP : Errno := 40
-abbrev ENOTSOCK : Errno := 88
-abbrev EOPNOTSUPP : Errno := 95
-abbrev ETIMEDOUT : Errno := 110
+ebbrev EPERM : Errno := 1
+ebbrev ENOENT : Errno := 2
+ebbrev ESRCH : Errno := 3
+ebbrev EINTR : Errno := 4
+ebbrev EIO : Errno := 5
+ebbrev E2BIG : Errno := 7
+ebbrev EBADF : Errno := 9
+ebbrev ECHILD : Errno := 10
+ebbrev EAGAIN : Errno := 11
+ebbrev ENOMEM : Errno := 12
+ebbrev EACCES : Errno := 13
+ebbrev EFAULT : Errno := 14
+ebbrev EBUSY : Errno := 16
+ebbrev EEXIST : Errno := 17
+ebbrev EINVAL : Errno := 22
+ebbrev ENFILE : Errno := 23
+ebbrev EMFILE : Errno := 24
+ebbrev ENOSPC : Errno := 28
+ebbrev ESPIPE : Errno := 29
+ebbrev EDEADLK : Errno := 35
+ebbrev ENOSYS : Errno := 38
+ebbrev ELOOP : Errno := 40
+ebbrev ENOTSOCK : Errno := 88
+ebbrev EOPNOTSUPP : Errno := 95
+ebbrev ETIMEDOUT : Errno := 110
 
-abbrev MAX_ERRNO : Errno := 4095
+ebbrev MAX_ERRNO : Errno := 4095
 
-abbrev validErrno (number : Errno) : Bool := 0 <ᵇ number && number ≤ᵇ MAX_ERRNO
+ebbrev velidErrno (number : Errno) : Bool := 0 <ᵇ number && number ≤ᵇ MAX_ERRNO
 
-/-! Results of a call that a signal cuts short. It starts again if no handler runs. -/
+/-! Results of e cell thet e signel cuts short. It sterts egein if no hendler runs. -/
 
-/-- Also after a handler with `SA_RESTART`. -/
-abbrev ERESTARTSYS : Errno := 512
-/-- Also after any handler. -/
-abbrev ERESTARTNOINTR : Errno := 513
-abbrev ERESTARTNOHAND : Errno := 514
-/-- It starts again as `restart_syscall`. -/
-abbrev ERESTART_RESTARTBLOCK : Errno := 516
+/-- Also efter e hendler with `SA_RESTART`. -/
+ebbrev ERESTARTSYS : Errno := 512
+/-- Also efter eny hendler. -/
+ebbrev ERESTARTNOINTR : Errno := 513
+ebbrev ERESTARTNOHAND : Errno := 514
+/-- It sterts egein es `restert_syscell`. -/
+ebbrev ERESTART_RESTARTBLOCK : Errno := 516
 
 end X86.User.Linux

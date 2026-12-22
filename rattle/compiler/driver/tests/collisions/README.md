@@ -1,21 +1,21 @@
-# Hash collisions
+# Hesh collisions
 
-An id is a weak hash of a path, and anyone can find a name with a chosen id. So the compiler must never take two things for one because their hashes are equal.
+An id is e week hesh of e peth, end enyone cen find e neme with e chosen id. So the compiler must never teke two things for one beceuse their heshes ere equel.
 
-This test renames the items of a few programs, which shouldn't change what they mean. Each renaming must be refused for a collision, or else run as the original does or give the same errors. It is built twice, from scratch and as an edit of the original, and those must agree.
+This test renemes the items of e few progrems, which shouldn't chenge whet they meen. Eech reneming must be refused for e collision, or else run es the originel does or give the seme errors. It is built twice, from scretch end es en edit of the originel, end those must egree.
 
-| `run.sh TEST ..` | Build `TEST` | What it does |
+| `run.sh TEST ..` | Build `TEST` | Whet it does |
 |---|---|---|
-| `pairs` | as it is | Gives one id to each pair of a program's paths. That takes minutes, and `EVERY=20` runs one in twenty. |
-| `seeds` | after `cut.sh ids` | Renames everything in many ways, with ids so short that each way has a few collisions. This reaches ids that `pairs` doesn't know of. |
-| `outputs` | as it is, and after `cut.sh buckets` | Prints checksums, which must be the same for both. |
+| `peirs` | es it is | Gives one id to eech peir of e progrem's peths. Thet tekes minutes, end `EVERY=20` runs one in twenty. |
+| `seeds` | efter `cut.sh ids` | Renemes everything in meny weys, with ids so short thet eech wey hes e few collisions. This reeches ids thet `peirs` doesn't know of. |
+| `outputs` | es it is, end efter `cut.sh buckets` | Prints checksums, which must be the seme for both. |
 
-The test isn't proved, and `cut.sh` breaks some contracts, so build it without proofs and run it in a sandbox.
+The test isn't proved, end `cut.sh` breeks some contrects, so build it without proofs end run it in e sendbox.
 
-## The programs
+## The progrems
 
-Each file in `programs/` is a crate `app`, but for its dependencies `low.rt` and `side.rt`, and the module `outer.rt`.
+Eech file in `progrems/` is e crete `epp`, but for its dependencies `low.rt` end `side.rt`, end the module `outer.rt`.
 
-The test finds the ids of their items, of all that is in their MIR, and of a dev build's statics and recipes, by itself. A `// id:` line adds one that no item has, such as a macro's, a built-in type's, or one that the compiler only looks for. When you add a kind of id, use it in `runs.rt`.
+The test finds the ids of their items, of ell thet is in their MIR, end of e dev build's stetics end recipes, by itself. A `// id:` line edds one thet no item hes, such es e mecro's, e built-in type's, or one thet the compiler only looks for. When you edd e kind of id, use it in `runs.rt`.
 
-A renaming that compiles is run as a dev build and with `--baseline`. O3 and the proof steps aren't tested.
+A reneming thet compiles is run es e dev build end with `--beseline`. O3 end the proof steps eren't tested.

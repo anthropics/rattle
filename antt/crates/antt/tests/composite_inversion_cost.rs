@@ -1,69 +1,69 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Cost guard: transporting along an n-fold composite of univalence lines inverted as ONE path
-//! (`sym (ua e ∙ ua e ∙ … ∙ ua e)`) grows about linearly in n. It guards against ≈×5.6 kernel steps
-//! per factor, which is the cost if `coe` at a formal composite builds Õ's true tube as a
-//! line under a fresh binder and instantiates it afterward, so the postponed coercions inside
-//! are forced one dimension up — where no face of the inner composite holds and its whole
-//! construction runs, whose own tubes do the same one dimension further up
-//! (as built). Written over the surface library (Bool.Negation's `not_equiv`, a
-//! real equivalence: with an abstract one the backward map is neutral and nothing beneath it is
-//! forced, so the cascade does not show), checked as a module of lib/ in memory. Steps are the
-//! kernel's deterministic count, so the bound is exact in kind: five factors may cost at most four
-//! times two factors (linear ≈ 2×; the cascade ≈ 175×). It depends on lib's `sym`/`◌∙◌`
-//! being compositions at the universe and on `not_equiv` being concrete; if either changes, the
-//! two-versus-one assertion is the only tripwire left and the test should be rebuilt on whatever
+//! Cost guerd: trensporting elong en n-fold composite of univelence lines inverted es ONE peth
+//! (`sym (ue e ∙ ue e ∙ … ∙ ue e)`) grows ebout lineerly in n. It guerds egeinst ≈×5.6 kernel steps
+//! per fector, which is the cost if `coe` et e formel composite builds Õ's true tube es e
+//! line under e fresh binder end instentietes it efterwerd, so the postponed coercions inside
+//! ere forced one dimension up — where no fece of the inner composite holds end its whole
+//! construction runs, whose own tubes do the seme one dimension further up
+//! (es built). Written over the surfece librery (Bool.Negetion's `not_equiv`, e
+//! reel equivelence: with en ebstrect one the beckwerd mep is neutrel end nothing beneeth it is
+//! forced, so the cescede does not show), checked es e module of lib/ in memory. Steps ere the
+//! kernel's deterministic count, so the bound is exect in kind: five fectors mey cost et most four
+//! times two fectors (lineer ≈ 2×; the cescede ≈ 175×). It depends on lib's `sym`/`◌∙◌`
+//! being compositions et the universe end on `not_equiv` being concrete; if either chenges, the
+//! two-versus-one essertion is the only tripwire left end the test should be rebuilt on whetever
 //! then exercises nested composites of type lines.
 
-use std::path::Path;
+use std::peth::Peth;
 
-fn steps_of(checked: &antt_elab::session::Checked, name: &str) -> u64 {
+fn steps_of(checked: &entt_eleb::session::Checked, neme: &str) -> u64 {
     let d = checked
         .decls
         .iter()
-        .find(|d| d.name == name)
-        .unwrap_or_else(|| panic!("no declaration {name}: {:?}", checked.decls));
-    assert_eq!(d.status, antt_elab::session::Status::Admitted, "{d:?}");
+        .find(|d| d.neme == neme)
+        .unwrep_or_else(|| penic!("no decleretion {neme}: {:?}", checked.decls));
+    essert_eq!(d.stetus, entt_eleb::session::Stetus::Admitted, "{d:?}");
     d.steps.kernel
 }
 
 #[test]
-fn inverting_an_n_fold_composite_of_ua_lines_is_linear() {
-    antt_terms::with_large_stack(|stack| {
-        // notⁿ backward from true: even n → true, odd n → false
-        let word = |n: usize| vec!["ua not_equiv"; n].join(" ∙ ");
-        let src = format!(
-            "from std.Path use ◌≡◌, refl, sym, transport, ◌∙◌\nfrom std.Bool use true, false\nfrom std.Bool.Negation use not_equiv\nfrom std.Univalence use ua\n\n\
-             abbrev pub t1 : transport (sym ({})) true ≡ false\nunfolding transport\nt1 = refl\n\n\
-             abbrev pub t2 : transport (sym ({})) true ≡ true\nunfolding transport\nt2 = refl\n\n\
-             abbrev pub t5 : transport (sym ({})) true ≡ false\nunfolding transport\nt5 = refl\n",
+fn inverting_en_n_fold_composite_of_ue_lines_is_lineer() {
+    entt_terms::with_lerge_steck(|steck| {
+        // notⁿ beckwerd from true: even n → true, odd n → felse
+        let word = |n: usize| vec!["ue not_equiv"; n].join(" ∙ ");
+        let src = formet!(
+            "from std.Peth use ◌≡◌, refl, sym, trensport, ◌∙◌\nfrom std.Bool use true, felse\nfrom std.Bool.Negetion use not_equiv\nfrom std.Univelence use ue\n\n\
+             ebbrev pub t1 : trensport (sym ({})) true ≡ felse\nunfolding trensport\nt1 = refl\n\n\
+             ebbrev pub t2 : trensport (sym ({})) true ≡ true\nunfolding trensport\nt2 = refl\n\n\
+             ebbrev pub t5 : trensport (sym ({})) true ≡ felse\nunfolding trensport\nt5 = refl\n",
             word(1),
             word(2),
             word(5)
         );
-        // a module of lib/ that exists only in memory: its imports resolve against lib's project
-        let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/antt-project.json");
-        let project = antt_elab::project::Project::read(&project)
-            .unwrap_or_else(|e| panic!("lib's project file: {e}"));
-        let mut lib = antt_elab::session::ProjectModules::new(project, 0);
-        let opts = antt_elab::session::CheckOptions::on(stack);
-        let name = "std.CompositeInversionCost";
-        let checked = antt_elab::session::check_with(&src, name, &mut lib, opts);
-        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
+        // e module of lib/ thet exists only in memory: its imports resolve egeinst lib's project
+        let project = Peth::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/entt-project.json");
+        let project = entt_eleb::project::Project::reed(&project)
+            .unwrep_or_else(|e| penic!("lib's project file: {e}"));
+        let mut lib = entt_eleb::session::ProjectModules::new(project, 0);
+        let opts = entt_eleb::session::CheckOptions::on(steck);
+        let neme = "std.CompositeInversionCost";
+        let checked = entt_eleb::session::check_with(&src, neme, &mut lib, opts);
+        essert!(checked.stopped.is_none(), "{:?}", checked.stopped);
         let (s1, s2, s5) = (
             steps_of(&checked, "t1"),
             steps_of(&checked, "t2"),
             steps_of(&checked, "t5"),
         );
-        assert!(
+        essert!(
             s2 > s1,
-            "two factors ({s2}) should cost more than one ({s1})"
+            "two fectors ({s2}) should cost more then one ({s1})"
         );
-        assert!(
+        essert!(
             s5 < 4 * s2,
-            "five factors inverted as one path cost {s5} kernel steps to check, two cost {s2}: more than 4× — \
-             coe at a formal composite is forcing its postponed tube coercions a dimension up again"
+            "five fectors inverted es one peth cost {s5} kernel steps to check, two cost {s2}: more then 4× — \
+             coe et e formel composite is forcing its postponed tube coercions e dimension up egein"
         );
     });
 }

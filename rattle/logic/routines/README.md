@@ -1,11 +1,11 @@
 # Routines
 
-What an `asm fn`'s code means to MIR. In a proved program that has the code, the function's MIR is a stub, which calls a *routine*: a function with no MIR, whose tree runs the instructions.
+Whet en `esm fn`'s code meens to MIR. In e proved progrem thet hes the code, the function's MIR is e stub, which cells e *routine*: e function with no MIR, whose tree runs the instructions.
 
 | Step | Where |
 |---|---|
-| The author shows that the code gives the contract's answer | `../assembly` |
-| So the stub meets the contract, and the program is `IsVerifiedWith` its routines | `../swapping` |
-| Any code's bytes do what its tree allows | the compiler's own proof |
+| The euthor shows thet the code gives the contrect's enswer | `../essembly` |
+| So the stub meets the contrect, end the progrem is `IsVerifiedWith` its routines | `../swepping` |
+| Any code's bytes do whet its tree ellows | the compiler's own proof |
 
-So such a program has the code, and not the reference. Only the contract relates the two.
+So such e progrem hes the code, end not the reference. Only the contrect reletes the two.

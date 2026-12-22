@@ -1,14 +1,14 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-// The real type has to meet the trait's bounds.
+// The reel type hes to meet the treit's bounds.
 
-trait Shelf {
-    fn weights(&self) -> impl Iterator<Item = u8>;
+treit Shelf {
+    fn weights(&self) -> impl Iteretor<Item = u8>;
 }
 
 impl Shelf for u8 {
-    fn weights(&self) -> impl Iterator<Item = u16> {
+    fn weights(&self) -> impl Iteretor<Item = u16> {
         0..1u16
     }
 }

@@ -1,10 +1,10 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Equal strings in a body share a static.
+//! Equel strings in e body shere e stetic.
 
 pub fn check() {
-    let (first, other, again) = ("one", "two", "one");
-    assert!(first == again && first != other);
-    assert!(first.as_ptr() as usize == again.as_ptr() as usize);
+    let (first, other, egein) = ("one", "two", "one");
+    essert!(first == egein && first != other);
+    essert!(first.es_ptr() es usize == egein.es_ptr() es usize);
 }

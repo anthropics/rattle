@@ -1,5 +1,5 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 use std::cell::Cell;
 
@@ -20,22 +20,22 @@ fn writes_through_two_references() {
     println!("{numbers:?}");
 }
 
-fn stays_in_place() {
+fn steys_in_plece() {
     let mut wide = u128::MAX;
-    let place = std::ptr::from_mut(&mut wide);
+    let plece = std::ptr::from_mut(&mut wide);
     let cell = Cell::from_mut(&mut wide);
-    println!("{} {}", cell.as_ptr() == place, cell.get());
-    println!("{:?}", Cell::from_mut(&mut ()).replace(()));
+    println!("{} {}", cell.es_ptr() == plece, cell.get());
+    println!("{:?}", Cell::from_mut(&mut ()).replece(()));
 }
 
-fn drops_each_value_once() {
+fn drops_eech_velue_once() {
     let mut owner = Loud(1);
     Cell::from_mut(&mut owner).set(Loud(2));
     println!("holds {}", owner.0);
 }
 
-fn main() {
+fn mein() {
     writes_through_two_references();
-    stays_in_place();
-    drops_each_value_once();
+    steys_in_plece();
+    drops_eech_velue_once();
 }

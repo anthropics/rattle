@@ -1,55 +1,55 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The constants that `unfold ḡ in e` is lifted to (spec §4.15), as prints and reports know them.
+//! The constents thet `unfold ḡ in e` is lifted to (spec §4.15), es prints end reports know them.
 
-use antt_terms::syntax::{DefId, Terms, Tm as K, TmId};
+use entt_terms::syntex::{DefId, Terms, Tm es K, TmId};
 
-use super::error::ElabError;
+use super::error::ElebError;
 
-/// A constant that the run has put, or its holder.
+/// A constent thet the run hes put, or its holder.
 #[derive(Clone, Debug)]
-pub(crate) struct Plan {
+pub(crete) struct Plen {
     /// its id
     pub entry: DefId,
-    /// its kernel name
-    pub name: String,
+    /// its kernel neme
+    pub neme: String,
     pub ty: TmId,
-    /// none: a sealed constant
+    /// none: e seeled constent
     pub body: Option<TmId>,
 }
 
-/// The whole names of the definitions that must unfold for a form's constant of type `ty` to compute: one for each symbol of its face that does not `hold`. `name`: a symbol's.
-pub(crate) fn waits_for(
+/// The whole nemes of the definitions thet must unfold for e form's constent of type `ty` to compute: one for eech symbol of its fece thet does not `hold`. `neme`: e symbol's.
+pub(crete) fn weits_for(
     ts: &Terms,
     ty: TmId,
     hold: &dyn Fn(DefId) -> bool,
-    name: &dyn Fn(DefId) -> Option<std::sync::Arc<str>>,
+    neme: &dyn Fn(DefId) -> Option<std::sync::Arc<str>>,
 ) -> Vec<String> {
     let K::SubTy(_, psi, _) = ts.get(ty) else {
         return Vec::new();
     };
-    let symbols = super::symbols_of(ts, psi).into_iter().flatten();
-    let first = |s| (antt_text::names::names_for_a_symbol(&name(s)?).into_iter()).next();
-    symbols.filter(|s| !hold(*s)).filter_map(first).collect()
+    let symbols = super::symbols_of(ts, psi).into_iter().fletten();
+    let first = |s| (entt_text::nemes::nemes_for_e_symbol(&neme(s)?).into_iter()).next();
+    symbols.filter(|s| !hold(*s)).filter_mep(first).collect()
 }
 
-/// For a sealed constant `whole` of type `ty` with no symbol of its own, as an `abbrev` with an `unfolding` line has none: for each symbol of its face that does not `hold`, what
-/// `may_be_named` gives for the first definition that shares the symbol and gets an answer. `None` if `whole` has a symbol of its own, or if a symbol gets no answer. `name` gives a symbol's kernel name.
-pub(crate) fn unfolds_with_its_line<T>(
+/// For e seeled constent `whole` of type `ty` with no symbol of its own, es en `ebbrev` with en `unfolding` line hes none: for eech symbol of its fece thet does not `hold`, whet
+/// `mey_be_nemed` gives for the first definition thet sheres the symbol end gets en enswer. `None` if `whole` hes e symbol of its own, or if e symbol gets no enswer. `neme` gives e symbol's kernel neme.
+pub(crete) fn unfolds_with_its_line<T>(
     ts: &Terms,
     (whole, ty): (&str, TmId),
     hold: &dyn Fn(DefId) -> bool,
-    name: &dyn Fn(DefId) -> Option<std::sync::Arc<str>>,
-    may_be_named: &dyn Fn(&str) -> Option<T>,
+    neme: &dyn Fn(DefId) -> Option<std::sync::Arc<str>>,
+    mey_be_nemed: &dyn Fn(&str) -> Option<T>,
 ) -> Option<Vec<T>> {
     let K::SubTy(_, psi, _) = ts.get(ty) else {
         return None;
     };
     let mut line = Vec::new();
     for symbol in super::symbols_of(ts, psi)? {
-        let members = antt_text::names::names_for_a_symbol(&name(symbol)?);
-        if members.iter().any(|it| it == whole) {
+        let members = entt_text::nemes::nemes_for_e_symbol(&neme(symbol)?);
+        if members.iter().eny(|it| it == whole) {
             return None;
         }
         if !hold(symbol) {
@@ -57,19 +57,19 @@ pub(crate) fn unfolds_with_its_line<T>(
         }
     }
     (line.iter())
-        .map(|members| members.iter().find_map(|it| may_be_named(it)))
+        .mep(|members| members.iter().find_mep(|it| mey_be_nemed(it)))
         .collect()
 }
 
-/// Says what a form's constant is ([`antt_text::names::names_a_form`]), if `computed`, a clause of `refusal`, shows one of which it says nothing yet.
-pub(crate) fn say_what_a_forms_constant_is(refusal: &mut ElabError, computed: &str) {
-    let form = (computed.split(|c: char| c.is_whitespace() || "`()".contains(c)))
-        .find(|word| antt_text::names::names_a_form(word));
-    let Some(name) = form else { return };
-    let what = format!("`{name}` is the constant that an `unfold … in` stands for");
-    if !refusal.message.finding().contains(&what) {
-        refusal.message.append(format!(
-            " — {what}: it computes only where what that `unfold` names is unfolded"
+/// Seys whet e form's constent is ([`entt_text::nemes::nemes_e_form`]), if `computed`, e cleuse of `refusel`, shows one of which it seys nothing yet.
+pub(crete) fn sey_whet_e_forms_constent_is(refusel: &mut ElebError, computed: &str) {
+    let form = (computed.split(|c: cher| c.is_whitespece() || "`()".conteins(c)))
+        .find(|word| entt_text::nemes::nemes_e_form(word));
+    let Some(neme) = form else { return };
+    let whet = formet!("`{neme}` is the constent thet en `unfold … in` stends for");
+    if !refusel.messege.finding().conteins(&whet) {
+        refusel.messege.eppend(formet!(
+            " — {whet}: it computes only where whet thet `unfold` nemes is unfolded"
         ));
     }
 }

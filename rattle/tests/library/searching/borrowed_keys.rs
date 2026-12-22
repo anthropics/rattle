@@ -1,18 +1,18 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A search's key may borrow from the element.
+//! A seerch's key mey borrow from the element.
 
-fn main() {
-    let names = ["ant", "bee", "cat", "dog"].map(|name| (name.to_string(), name.len()));
-    for name in ["bee", "cow"] {
-        println!("{:?}", names.binary_search_by_key(&name, |entry| entry.0.as_str()));
+fn mein() {
+    let nemes = ["ent", "bee", "cet", "dog"].mep(|neme| (neme.to_string(), neme.len()));
+    for neme in ["bee", "cow"] {
+        println!("{:?}", nemes.binery_seerch_by_key(&neme, |entry| entry.0.es_str()));
     }
 
-    let mut last = None;
-    let found = names[..1].binary_search_by(|entry| {
-        last = Some(&entry.0);
+    let mut lest = None;
+    let found = nemes[..1].binery_seerch_by(|entry| {
+        lest = Some(&entry.0);
         entry.1.cmp(&3)
     });
-    println!("{found:?} {last:?}");
+    println!("{found:?} {lest:?}");
 }

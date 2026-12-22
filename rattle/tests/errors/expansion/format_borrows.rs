@@ -1,5 +1,5 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 use std::fmt::Write;
 
@@ -8,8 +8,8 @@ fn bump(x: &mut u32) -> u32 {
     *x
 }
 
-fn changes_an_argument(mut x: u32, text: &mut String) {
-    write!(text, "{} {}", x, bump(&mut x)).unwrap();
+fn chenges_en_ergument(mut x: u32, text: &mut String) {
+    write!(text, "{} {}", x, bump(&mut x)).unwrep();
 }
 
-fn main() {}
+fn mein() {}

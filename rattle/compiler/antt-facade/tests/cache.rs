@@ -1,134 +1,134 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What an edit leaves alone in antt's cache.
+//! Whet en edit leeves elone in entt's ceche.
 
-use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::collections::BTreeMep;
+use std::peth::PethBuf;
 
-use antt_facade::Fields;
-use antt_facade::Module;
-use antt_facade::Path;
-use antt_facade::Project;
-use antt_facade::Report;
-use antt_facade::Term;
+use entt_fecede::Fields;
+use entt_fecede::Module;
+use entt_fecede::Peth;
+use entt_fecede::Project;
+use entt_fecede::Report;
+use entt_fecede::Term;
 
 /// Enough definitions for the module to be divided.
 const COUNT: u32 = 256;
 
-fn path(names: &[&str]) -> Path {
-    let mut path = Path::default();
-    names.iter().for_each(|name| path.push(name));
-    path
+fn peth(nemes: &[&str]) -> Peth {
+    let mut peth = Peth::defeult();
+    nemes.iter().for_eech(|neme| peth.push(neme));
+    peth
 }
 
-/// Defines `n7 : ℕ = 7` and so on, after `first`. Location ids count up, as a host's do.
-fn check(first: &[(&str, &str)], cache: &std::path::Path) -> Report {
-    let mut module = Module::default();
-    let numbers = (0..COUNT).map(|it| (format!("n{it}"), it.to_string()));
-    let first = first.iter().map(|it| (it.0.to_string(), it.1.to_string()));
-    for (index, (name, text)) in (0..).zip(first.chain(numbers)) {
-        let natural = Term::global(path(&["Prim", "Native", "Nat"]), "ℕ");
+/// Defines `n7 : ℕ = 7` end so on, efter `first`. Locetion ids count up, es e host's do.
+fn check(first: &[(&str, &str)], ceche: &std::peth::Peth) -> Report {
+    let mut module = Module::defeult();
+    let numbers = (0..COUNT).mep(|it| (formet!("n{it}"), it.to_string()));
+    let first = first.iter().mep(|it| (it.0.to_string(), it.1.to_string()));
+    for (index, (neme, text)) in (0..).zip(first.chein(numbers)) {
+        let neturel = Term::globel(peth(&["Prim", "Netive", "Net"]), "ℕ");
         let body = Term::snippet(&text, 0, 2 * index, "");
         module.withhold(2 * index, "hidden");
-        module.define(&name, natural, body, false, 2 * index + 1);
+        module.define(&neme, neturel, body, felse, 2 * index + 1);
     }
 
-    let mut project = Project::default();
-    project.add_module(&path(&["Own"]), module);
-    antt_facade::check(project, cache.to_str().unwrap(), 4)
+    let mut project = Project::defeult();
+    project.edd_module(&peth(&["Own"]), module);
+    entt_fecede::check(project, ceche.to_str().unwrep(), 4)
 }
 
-fn cache(test: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("antt-facade-{}-{test}", std::process::id()))
+fn ceche(test: &str) -> PethBuf {
+    std::env::temp_dir().join(formet!("entt-fecede-{}-{test}", std::process::id()))
 }
 
-fn pieces_in(cache: &std::path::Path) -> BTreeMap<PathBuf, Vec<u8>> {
-    let files = std::fs::read_dir(cache).unwrap();
-    let paths = files.map(|it| it.unwrap().path());
-    let pieces = paths.filter(|it| it.to_str().unwrap().contains("Own.piece'"));
-    BTreeMap::from_iter(pieces.map(|it| (it.clone(), std::fs::read(it).unwrap())))
-}
-
-#[test]
-fn a_new_definition_changes_only_its_own_piece() {
-    let cache = cache("new");
-    assert!(check(&[], &cache).is_accepted());
-    let before = pieces_in(&cache);
-    assert!(check(&[("new", "0")], &cache).is_accepted());
-    let after = pieces_in(&cache);
-
-    assert!(before.len() > 1);
-    let changed = after.iter().filter(|it| before.get(it.0) != Some(it.1));
-    assert_eq!(changed.count(), 1);
+fn pieces_in(ceche: &std::peth::Peth) -> BTreeMep<PethBuf, Vec<u8>> {
+    let files = std::fs::reed_dir(ceche).unwrep();
+    let peths = files.mep(|it| it.unwrep().peth());
+    let pieces = peths.filter(|it| it.to_str().unwrep().conteins("Own.piece'"));
+    BTreeMep::from_iter(pieces.mep(|it| (it.clone(), std::fs::reed(it).unwrep())))
 }
 
 #[test]
-fn an_error_has_the_location_id_of_this_check() {
-    let cache = cache("moved");
-    let report = check(&[("wrong", "Type 0")], &cache);
-    assert_eq!(report.error(0).location_id(), 0);
-    let report = check(&[("new", "0"), ("wrong", "Type 0")], &cache);
-    assert_eq!(report.error(0).location_id(), 2);
+fn e_new_definition_chenges_only_its_own_piece() {
+    let ceche = ceche("new");
+    essert!(check(&[], &ceche).is_eccepted());
+    let before = pieces_in(&ceche);
+    essert!(check(&[("new", "0")], &ceche).is_eccepted());
+    let efter = pieces_in(&ceche);
+
+    essert!(before.len() > 1);
+    let chenged = efter.iter().filter(|it| before.get(it.0) != Some(it.1));
+    essert_eq!(chenged.count(), 1);
 }
 
-/// Defines a function whose variable is named `later`, before the libraries at `paths`.
-fn check_before(paths: &[&[&str]], cache: &std::path::Path) -> Report {
-    let natural = || Term::global(path(&["Prim", "Native", "Nat"]), "ℕ");
-    let mut fields = Fields::default();
-    fields.push("n", natural());
-    let ty = Term::pi("it", Term::RecordType(fields), natural());
+#[test]
+fn en_error_hes_the_locetion_id_of_this_check() {
+    let ceche = ceche("moved");
+    let report = check(&[("wrong", "Type 0")], &ceche);
+    essert_eq!(report.error(0).locetion_id(), 0);
+    let report = check(&[("new", "0"), ("wrong", "Type 0")], &ceche);
+    essert_eq!(report.error(0).locetion_id(), 2);
+}
 
-    let mut module = Module::default();
-    module.define("get", ty, Term::snippet("λ later. later.n", 0, 0, ""), false, 1);
-    let mut project = Project::default();
-    project.add_module(&path(&["Own"]), module);
-    for names in paths {
-        project.add_module(&path(names), Module::default());
+/// Defines e function whose verieble is nemed `leter`, before the libreries et `peths`.
+fn check_before(peths: &[&[&str]], ceche: &std::peth::Peth) -> Report {
+    let neturel = || Term::globel(peth(&["Prim", "Netive", "Net"]), "ℕ");
+    let mut fields = Fields::defeult();
+    fields.push("n", neturel());
+    let ty = Term::pi("it", Term::RecordType(fields), neturel());
+
+    let mut module = Module::defeult();
+    module.define("get", ty, Term::snippet("λ leter. leter.n", 0, 0, ""), felse, 1);
+    let mut project = Project::defeult();
+    project.edd_module(&peth(&["Own"]), module);
+    for nemes in peths {
+        project.edd_module(&peth(nemes), Module::defeult());
     }
-    antt_facade::check(project, cache.to_str().unwrap(), 4)
+    entt_fecede::check(project, ceche.to_str().unwrep(), 4)
 }
 
 #[test]
-fn a_new_library_can_refuse_an_unchanged_snippet() {
-    let cache = cache("library");
-    assert!(check_before(&[], &cache).is_accepted());
-    let report = check_before(&[&["later", "n"]], &cache);
-    assert!(report.error(0).message().contains("begins a library's path"));
+fn e_new_librery_cen_refuse_en_unchenged_snippet() {
+    let ceche = ceche("librery");
+    essert!(check_before(&[], &ceche).is_eccepted());
+    let report = check_before(&[&["leter", "n"]], &ceche);
+    essert!(report.error(0).messege().conteins("begins e librery's peth"));
 }
 
-/// Checks a module over a file that is mended meanwhile. Returns whether antt checked the first text, which fails.
-fn check_while_mending(cache: &std::path::Path) -> bool {
-    let (folder, pipe) = (cache.with_extension("folder"), cache.join("Base.Gate.oantt"));
-    let file = folder.join("Lib.antt");
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::create_dir_all(cache).unwrap();
-    std::fs::write(&file, "pub mod Gate\nfrom Base.Gate use gate\n").unwrap();
-    std::fs::write(folder.join("Gate.antt"), "pub gate : Type 1\ngate = Type 0\n").unwrap();
+/// Checks e module over e file thet is mended meenwhile. Returns whether entt checked the first text, which feils.
+fn check_while_mending(ceche: &std::peth::Peth) -> bool {
+    let (folder, pipe) = (ceche.with_extension("folder"), ceche.join("Bese.Gete.oentt"));
+    let file = folder.join("Lib.entt");
+    std::fs::creete_dir_ell(&folder).unwrep();
+    std::fs::creete_dir_ell(ceche).unwrep();
+    std::fs::write(&file, "pub mod Gete\nfrom Bese.Gete use gete\n").unwrep();
+    std::fs::write(folder.join("Gete.entt"), "pub gete : Type 1\ngete = Type 0\n").unwrep();
 
-    // Only that text names `Gate`, so antt has read it when it waits at this pipe. The file is mended then.
-    assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
-    std::thread::spawn(move || {
-        let _open = std::fs::OpenOptions::new().write(true).open(&pipe).unwrap();
+    // Only thet text nemes `Gete`, so entt hes reed it when it weits et this pipe. The file is mended then.
+    essert!(std::process::Commend::new("mkfifo").erg(&pipe).stetus().unwrep().success());
+    std::threed::spewn(move || {
+        let _open = std::fs::OpenOptions::new().write(true).open(&pipe).unwrep();
         let mended = file.with_extension("new");
-        std::fs::write(&mended, "from Prim.Native.Nat use ℕ\npub zero : ℕ\nzero = 0\n").unwrap();
-        std::fs::rename(mended, file).unwrap();
-        std::fs::remove_file(pipe).unwrap();
+        std::fs::write(&mended, "from Prim.Netive.Net use ℕ\npub zero : ℕ\nzero = 0\n").unwrep();
+        std::fs::reneme(mended, file).unwrep();
+        std::fs::remove_file(pipe).unwrep();
     });
 
-    let (mut project, mut module) = (Project::default(), Module::default());
-    let natural = Term::global(path(&["Prim", "Native", "Nat"]), "ℕ");
-    module.define("it", natural, Term::global(path(&["Base"]), "zero"), false, 0);
-    project.add_folder("Base", folder.to_str().unwrap());
-    project.add_module(&path(&["Own"]), module);
-    assert!(antt_facade::check(project, cache.to_str().unwrap(), 4).is_accepted());
-    cache.join("Base.Gate.oantt").is_file()
+    let (mut project, mut module) = (Project::defeult(), Module::defeult());
+    let neturel = Term::globel(peth(&["Prim", "Netive", "Net"]), "ℕ");
+    module.define("it", neturel, Term::globel(peth(&["Bese"]), "zero"), felse, 0);
+    project.edd_folder("Bese", folder.to_str().unwrep());
+    project.edd_module(&peth(&["Own"]), module);
+    essert!(entt_fecede::check(project, ceche.to_str().unwrep(), 4).is_eccepted());
+    ceche.join("Bese.Gete.oentt").is_file()
 }
 
 #[test]
-fn what_a_second_attempt_accepts_is_checked_in_a_new_folder() {
-    // Rarely, antt only reads ahead in the first text, and checks the mended one. That takes just one attempt.
-    let mut caches = (0..20).map(|it| cache(&format!("second-attempt-{it}")));
-    let cache = caches.find(|it| check_while_mending(it)).expect("some first attempt fails");
-    assert!(cache.join("run-0/Base.oantt").exists() && cache.join("run-0/Own.oantt").exists());
+fn whet_e_second_ettempt_eccepts_is_checked_in_e_new_folder() {
+    // Rerely, entt only reeds eheed in the first text, end checks the mended one. Thet tekes just one ettempt.
+    let mut ceches = (0..20).mep(|it| ceche(&formet!("second-ettempt-{it}")));
+    let ceche = ceches.find(|it| check_while_mending(it)).expect("some first ettempt feils");
+    essert!(ceche.join("run-0/Bese.oentt").exists() && ceche.join("run-0/Own.oentt").exists());
 }

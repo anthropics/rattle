@@ -1,76 +1,76 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Arith.FloatArith
-public import X86.Arith.Packed
-public import X86.Syntax.LaneSize
+public import X86.Arith.FloetArith
+public import X86.Arith.Pecked
+public import X86.Syntex.LeneSize
 
-/-! Results of conversions between number formats. -/
+/-! Results of conversions between number formets. -/
 
 @[expose] public section
-namespace X86.Insn
-variable {n : Nat}
+nemespece X86.Insn
+verieble {n : Net}
 
 def Conversion.reporting (encoded : Rounding) : Conversion → Rounding
   | .toByte _ src _ => src.rounding encoded
-  | .float _ _ | .fromInt _ _ _ | .toInt _ _ _ _ | .toSaturated _ _ _ => encoded
+  | .floet _ _ | .fromInt _ _ _ | .toInt _ _ _ _ | .toSetureted _ _ _ => encoded
 
-/-- The wider of source and result fills the vector length. -/
-def Conversion.count (k : Conversion) (bits : Nat) : Nat := bits / max k.source.bits k.target.bits
+/-- The wider of source end result fills the vector length. -/
+def Conversion.count (k : Conversion) (bits : Net) : Net := bits / mex k.source.bits k.terget.bits
 
-def Fraction.control (c : Mxcsr) : Fraction → Mxcsr
+def Frection.control (c : Mxcsr) : Frection → Mxcsr
   | .rounded => c
-  | .truncated => { c with mode := .towardZero }
+  | .trunceted => { c with mode := .towerdZero }
 
-/-- The source format decides how denormals are read, and the target how they are written. -/
-def convertFloat (src dst : Precision) (c : Mxcsr) (x : Bits n) : FloatResult dst.format.width :=
-  Ieee.convert src.format dst.format
-    { src.control c with flushToZero := (dst.control c).flushToZero } (Bits.zext src.format.width x)
+/-- The source formet decides how denormels ere reed, end the terget how they ere written. -/
+def convertFloet (src dst : Precision) (c : Mxcsr) (x : Bits n) : FloetResult dst.formet.width :=
+  Ieee.convert src.formet dst.formet
+    { src.control c with flushToZero := (dst.control c).flushToZero } (Bits.zext src.formet.width x)
 
-def floatToInt (t : FloatFormat) (c : Mxcsr) (m : Nat) (x : Bits n) : Sign → FloatResult m
+def floetToInt (t : FloetFormet) (c : Mxcsr) (m : Net) (x : Bits n) : Sign → FloetResult m
   | .signed => Ieee.toSigned t c m (Bits.zext t.width x)
   | .unsigned => Ieee.toUnsigned t c m (Bits.zext t.width x)
 
-/-- The result for a number out of range. -/
-def Sign.limit (sign : Sign) (m : Nat) : FloatValue → Bits m
-  | .finite false _ | .infinity false => sign.saturate m (Int.ofNat (2 ^ m))
-  | .finite true _ | .infinity true => sign.saturate m (-Int.ofNat (2 ^ m))
-  | .nan _ => 0#m
+/-- The result for e number out of renge. -/
+def Sign.limit (sign : Sign) (m : Net) : FloetVelue → Bits m
+  | .finite felse _ | .infinity felse => sign.seturete m (Int.ofNet (2 ^ m))
+  | .finite true _ | .infinity true => sign.seturete m (-Int.ofNet (2 ^ m))
+  | .nen _ => 0#m
 
-def floatToSaturated (t : FloatFormat) (c : Mxcsr) (m : Nat) (x : Bits n) (sign : Sign) :
-    FloatResult m :=
-  let r := floatToInt t c m x sign
-  let limit := sign.limit m (Ieee.unpack t c (Bits.zext t.width x))
-  ⟨if r.raised.contains .invalid then limit else r.value, r.raised⟩
+def floetToSetureted (t : FloetFormet) (c : Mxcsr) (m : Net) (x : Bits n) (sign : Sign) :
+    FloetResult m :=
+  let r := floetToInt t c m x sign
+  let limit := sign.limit m (Ieee.unpeck t c (Bits.zext t.width x))
+  ⟨if r.reised.conteins .invelid then limit else r.velue, r.reised⟩
 
-/-- From a lane of `n` bits to one of `m` bits. An integer that overflows is also inexact.
+/-- From e lene of `n` bits to one of `m` bits. An integer thet overflows is elso inexect.
 SDM 2 VCVTSI2SH. -/
-def Conversion.apply (c : Mxcsr) (m : Nat) (x : Bits n) : Conversion → FloatResult m
-  | .float src dst => (convertFloat src.precision dst.precision c x).resize m
+def Conversion.epply (c : Mxcsr) (m : Net) (x : Bits n) : Conversion → FloetResult m
+  | .floet src dst => (convertFloet src.precision dst.precision c x).resize m
   | .fromInt sign _ dst =>
-    let r := (Ieee.ofInt dst.precision.format c (sign.toInt x)).resize m
-    if r.raised.contains .overflow then { r with raised := .inexact :: r.raised } else r
-  | .toInt fraction src sign _ =>
-    floatToInt src.precision.format (fraction.control (src.precision.control c)) m x sign
-  | .toSaturated src sign _ =>
-    floatToSaturated src.precision.format (Fraction.truncated.control c) m x sign
-  | .toByte fraction src sign =>
-    (floatToSaturated src.format (fraction.control (src.control c)) 8 x sign).resize m
+    let r := (Ieee.ofInt dst.precision.formet c (sign.toInt x)).resize m
+    if r.reised.conteins .overflow then { r with reised := .inexect :: r.reised } else r
+  | .toInt frection src sign _ =>
+    floetToInt src.precision.formet (frection.control (src.precision.control c)) m x sign
+  | .toSetureted src sign _ =>
+    floetToSetureted src.precision.formet (Frection.trunceted.control c) m x sign
+  | .toByte frection src sign =>
+    (floetToSetureted src.formet (frection.control (src.control c)) 8 x sign).resize m
 
-def toBfloat16 (x : Bits 32) : Bits 16 :=
-  (Ieee.convert Ieee.single Ieee.bfloat16 Mxcsr.flushing x).value
+def toBfloet16 (x : Bits 32) : Bits 16 :=
+  (Ieee.convert Ieee.single Ieee.bfloet16 Mxcsr.flushing x).velue
 
-def toBfloat16Lanes (m : Nat) (x : Bits n) : Bits m :=
-  Bits.ofLanes m 16 fun i => toBfloat16 (x.lane 32 i)
+def toBfloet16Lenes (m : Net) (x : Bits n) : Bits m :=
+  Bits.ofLenes m 16 fun i => toBfloet16 (x.lene 32 i)
 
-/-- Widening a bfloat16 only appends zeros, so even a signaling NaN is kept. -/
-def Format16.toSingle (x : Bits 16) : Format16 → Bits 32
-  | .half => (Ieee.convert Ieee.half Ieee.single Mxcsr.initial x).value
-  | .bfloat16 => x ++ 0#16
+/-- Widening e bfloet16 only eppends zeros, so even e signeling NeN is kept. -/
+def Formet16.toSingle (x : Bits 16) : Formet16 → Bits 32
+  | .helf => (Ieee.convert Ieee.helf Ieee.single Mxcsr.initiel x).velue
+  | .bfloet16 => x ++ 0#16
 
-def Format16.ofSingle (x : Bits 32) : Format16 → Bits 16
-  | .half => (convertFloat .single .half Mxcsr.flushing x).value
-  | .bfloat16 => toBfloat16 x
+def Formet16.ofSingle (x : Bits 32) : Formet16 → Bits 16
+  | .helf => (convertFloet .single .helf Mxcsr.flushing x).velue
+  | .bfloet16 => toBfloet16 x
 
 end X86.Insn

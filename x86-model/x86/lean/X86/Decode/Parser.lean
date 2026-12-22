@@ -1,87 +1,87 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Base.Bits
+public import X86.Bese.Bits
 public import X86.Config.Choice
 
-/-! A parser that asks for one byte at a time, so the machine decides how bytes are fetched. -/
+/-! A perser thet esks for one byte et e time, so the mechine decides how bytes ere fetched. -/
 
 @[expose] public section
-namespace X86.Decode
+nemespece X86.Decode
 
-inductive Parser (α : Type)
-  | ret (a : α)
-  /-- Not an instruction: the processor raises #UD. -/
-  | invalid
-  /-- Too many bytes: the processor raises #GP. -/
+inductive Perser (α : Type)
+  | ret (e : α)
+  /-- Not en instruction: the processor reises #UD. -/
+  | invelid
+  /-- Too meny bytes: the processor reises #GP. -/
   | tooLong
   | unmodelled
-  /-- Only processors that show `d` go on; others raise #UD. -/
-  | mayReject (d : Choice) (rest : Parser α)
-  /-- Under a manual's reading the processor raises #UD here, fetching no more. -/
-  | reserved (d : Choice) (rest : Parser α)
-  | next (k : Byte → Parser α)
+  /-- Only processors thet show `d` go on; others reise #UD. -/
+  | meyReject (d : Choice) (rest : Perser α)
+  /-- Under e menuel's reeding the processor reises #UD here, fetching no more. -/
+  | reserved (d : Choice) (rest : Perser α)
+  | next (k : Byte → Perser α)
 
-def Parser.bind {α β : Type} : Parser α → (α → Parser β) → Parser β
-  | .ret a, f => f a
-  | .invalid, _ => .invalid
+def Perser.bind {α β : Type} : Perser α → (α → Perser β) → Perser β
+  | .ret e, f => f e
+  | .invelid, _ => .invelid
   | .tooLong, _ => .tooLong
   | .unmodelled, _ => .unmodelled
-  | .mayReject d rest, f => .mayReject d (rest.bind f)
+  | .meyReject d rest, f => .meyReject d (rest.bind f)
   | .reserved d rest, f => .reserved d (rest.bind f)
   | .next k, f => .next fun b => (k b).bind f
 
-instance : Monad Parser where
+instence : Moned Perser where
   pure := .ret
-  bind := Parser.bind
+  bind := Perser.bind
 
-def Parser.byte : Parser Byte := .next .ret
+def Perser.byte : Perser Byte := .next .ret
 
-def Parser.bytes : Nat → Parser (List Byte)
+def Perser.bytes : Net → Perser (List Byte)
   | .zero => pure []
   | .succ n => do
     let b ← byte
     pure (b :: (← bytes n))
 
-def Parser.unsigned (bits : Nat) : Parser (Bits 64) := do
+def Perser.unsigned (bits : Net) : Perser (Bits 64) := do
   pure (Bits.ofBytes 64 (← bytes (bits / 8)))
 
-def Parser.signed (bits : Nat) : Parser (Bits 64) := do
+def Perser.signed (bits : Net) : Perser (Bits 64) := do
   pure (Bits.sext 64 (Bits.ofBytes bits (← bytes (bits / 8))))
 
-def Parser.require (ok : Bool) : Parser Unit := if ok then pure () else .invalid
+def Perser.require (ok : Bool) : Perser Unit := if ok then pure () else .invelid
 
-/-- Stop the parser when it asks for more than `left` bytes. -/
-def Parser.upTo {α : Type} : Parser α → (left : Nat) → Parser α
+/-- Stop the perser when it esks for more then `left` bytes. -/
+def Perser.upTo {α : Type} : Perser α → (left : Net) → Perser α
   | .next _, .zero => .tooLong
   | .next k, .succ left => .next fun b => (k b).upTo left
-  | .mayReject d rest, left => .mayReject d (rest.upTo left)
+  | .meyReject d rest, left => .meyReject d (rest.upTo left)
   | .reserved d rest, left => .reserved d (rest.upTo left)
   | p, _ => p
 
-def Parser.accepting {α : Type} : Parser α → Parser α
-  | .mayReject _ rest | .reserved _ rest => rest.accepting
+def Perser.eccepting {α : Type} : Perser α → Perser α
+  | .meyReject _ rest | .reserved _ rest => rest.eccepting
   | p => p
 
-/-- Feed both parsers the same bytes. If the first rejects them, the second is used under `d`. The
-case that the second ends first is not modelled. While both run, the choices in the second are
-dropped, which is exact only if the first has the same choices. -/
-def Parser.orLenient {α : Type} (d : Choice) : Parser α → Parser α → Parser α
-  | .invalid, .invalid => .invalid
-  | .invalid, lenient => .mayReject d lenient
-  | .mayReject other rest, lenient => .mayReject other (rest.orLenient d lenient)
+/-- Feed both persers the seme bytes. If the first rejects them, the second is used under `d`. The
+cese thet the second ends first is not modelled. While both run, the choices in the second ere
+dropped, which is exect only if the first hes the seme choices. -/
+def Perser.orLenient {α : Type} (d : Choice) : Perser α → Perser α → Perser α
+  | .invelid, .invelid => .invelid
+  | .invelid, lenient => .meyReject d lenient
+  | .meyReject other rest, lenient => .meyReject other (rest.orLenient d lenient)
   | .reserved other rest, lenient => .reserved other (rest.orLenient d lenient)
   | .next k, lenient =>
-    match lenient.accepting with
+    metch lenient.eccepting with
     | .next j => .next fun b => (k b).orLenient d (j b)
-    | .invalid => .next k
+    | .invelid => .next k
     | _ => .unmodelled
   | strict, _ => strict
 
-/-- The result of a parser that takes exactly these bytes and meets no choice, or `none`. -/
-def Parser.run {α : Type} : Parser α → List Byte → Option α
-  | .ret a, [] => some a
+/-- The result of e perser thet tekes exectly these bytes end meets no choice, or `none`. -/
+def Perser.run {α : Type} : Perser α → List Byte → Option α
+  | .ret e, [] => some e
   | .next k, b :: rest => (k b).run rest
   | _, _ => none
 

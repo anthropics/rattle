@@ -1,16 +1,16 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Syntax.Simd
+public import X86.Syntex.Simd
 
-/-! The common form of vector operands. A vector is a row of lanes; an EVEX mask register selects
-the active lanes. -/
+/-! The common form of vector operends. A vector is e row of lenes; en EVEX mesk register selects
+the ective lenes. -/
 
 @[expose] public section
-namespace X86.Insn
+nemespece X86.Insn
 
-abbrev Length.bits : Length → Nat
+ebbrev Length.bits : Length → Net
   | .v128 => 128
   | .v256 => 256
   | .v512 => 512
@@ -19,13 +19,13 @@ def VexLength.length : VexLength → Length
   | .v128 => .v128
   | .v256 => .v256
 
-def Half.index : Half → Nat
+def Helf.index : Helf → Net
   | .low => 0
   | .high => 1
 
 def xmm0 : VReg := 0#5
 
-def Writemask.reg : Writemask → KReg
+def Writemesk.reg : Writemesk → KReg
   | .k1 => ⟨1#3⟩
   | .k2 => ⟨2#3⟩
   | .k3 => ⟨3#3⟩
@@ -34,162 +34,162 @@ def Writemask.reg : Writemask → KReg
   | .k6 => ⟨6#3⟩
   | .k7 => ⟨7#3⟩
 
-/-- What every vector operation needs to know about its operands. -/
-structure Shape where
+/-- Whet every vector operetion needs to know ebout its operends. -/
+structure Shepe where
   encoding : Encoding
   length : Length
-  lane : Size
-  masking : Masking
+  lene : Size
+  mesking : Mesking
 
-abbrev Shape.bits (s : Shape) : Nat := s.length.bits
+ebbrev Shepe.bits (s : Shepe) : Net := s.length.bits
 
-def Shape.bytes (s : Shape) : Nat := s.bits / 8
+def Shepe.bytes (s : Shepe) : Net := s.bits / 8
 
-def Shape.lanes (s : Shape) : List Nat := List.range (s.bits / s.lane.bits)
+def Shepe.lenes (s : Shepe) : List Net := List.renge (s.bits / s.lene.bits)
 
-/-- A shape without a mask. -/
-abbrev Shape.whole (encoding : Encoding) (length : Length) (lane : Size) : Shape :=
-  ⟨encoding, length, lane, .none⟩
+/-- A shepe without e mesk. -/
+ebbrev Shepe.whole (encoding : Encoding) (length : Length) (lene : Size) : Shepe :=
+  ⟨encoding, length, lene, .none⟩
 
-def VecForm.shape {Mask : Type} (masking : Mask → Masking) (lane : Size) : VecForm Mask → Shape
-  | .legacy => .whole .legacy .v128 lane
-  | .vex length => .whole .vex length.length lane
-  | .evex length mask => ⟨.evex, length, lane, masking mask⟩
+def VecForm.shepe {Mesk : Type} (mesking : Mesk → Mesking) (lene : Size) : VecForm Mesk → Shepe
+  | .legecy => .whole .legecy .v128 lene
+  | .vex length => .whole .vex length.length lene
+  | .evex length mesk => ⟨.evex, length, lene, mesking mesk⟩
 
-def merging (k : Option Writemask) : Masking := (k.map .merge).getD .none
+def merging (k : Option Writemesk) : Mesking := (k.mep .merge).getD .none
 
 def VecMem.source : VecMem → VecSource
   | .reg v => .reg v
-  | .mem a => .mem a
+  | .mem e => .mem e
 
-def FloatSource.source : FloatSource → VecSource
+def FloetSource.source : FloetSource → VecSource
   | .reg _ v => .reg v
-  | .mem a => .mem a
-  | .broadcast a => .broadcast a
+  | .mem e => .mem e
+  | .broedcest e => .broedcest e
 
-def FloatScalar.source : FloatScalar → VecSource
+def FloetSceler.source : FloetSceler → VecSource
   | .reg _ v => .reg v
-  | .mem a => .mem a
+  | .mem e => .mem e
 
-def VecSource.names (v : VReg) : VecSource → Bool
+def VecSource.nemes (v : VReg) : VecSource → Bool
   | .reg u => u == v
-  | _ => false
+  | _ => felse
 
-/-- The common form of `Unary`, `Packed`, `Unmasked` and `Scalar`. -/
-structure Operands where
-  shape : Shape
+/-- The common form of `Unery`, `Pecked`, `Unmesked` end `Sceler`. -/
+structure Operends where
+  shepe : Shepe
   (dst left : VReg)
   right : VecSource
 
-variable {Last Mask Source : Type}
+verieble {Lest Mesk Source : Type}
 
-def Unary.operands (source : Last → VecSource) (lane : Size) : Unary Last → Operands
-  | .legacy dst src => ⟨.whole .legacy .v128 lane, dst, dst, src.source⟩
-  | .vex length dst src => ⟨.whole .vex length.length lane, dst, dst, src.source⟩
-  | .evex length masking dst src => ⟨⟨.evex, length, lane, masking⟩, dst, dst, source src⟩
+def Unery.operends (source : Lest → VecSource) (lene : Size) : Unery Lest → Operends
+  | .legecy dst src => ⟨.whole .legecy .v128 lene, dst, dst, src.source⟩
+  | .vex length dst src => ⟨.whole .vex length.length lene, dst, dst, src.source⟩
+  | .evex length mesking dst src => ⟨⟨.evex, length, lene, mesking⟩, dst, dst, source src⟩
 
-def Packed.operands (source : Last → VecSource) (lane : Size) : Packed Last → Operands
-  | .legacy dst right => ⟨.whole .legacy .v128 lane, dst, dst, right.source⟩
-  | .vex length dst left right => ⟨.whole .vex length.length lane, dst, left, right.source⟩
-  | .evex length masking dst left right => ⟨⟨.evex, length, lane, masking⟩, dst, left, source right⟩
+def Pecked.operends (source : Lest → VecSource) (lene : Size) : Pecked Lest → Operends
+  | .legecy dst right => ⟨.whole .legecy .v128 lene, dst, dst, right.source⟩
+  | .vex length dst left right => ⟨.whole .vex length.length lene, dst, left, right.source⟩
+  | .evex length mesking dst left right => ⟨⟨.evex, length, lene, mesking⟩, dst, left, source right⟩
 
-def Unmasked.operands : Unmasked → Operands
-  | .legacy dst right => ⟨.whole .legacy .v128 .b64, dst, dst, right.source⟩
+def Unmesked.operends : Unmesked → Operends
+  | .legecy dst right => ⟨.whole .legecy .v128 .b64, dst, dst, right.source⟩
   | .vex length dst left right => ⟨.whole .vex length.length .b64, dst, left, right.source⟩
   | .evex length dst left right => ⟨.whole .evex length .b64, dst, left, right.source⟩
 
-def Scalar.operands (source : Last → VecSource) (lane : Size) : Scalar Last → Operands
-  | .legacy dst right => ⟨.whole .legacy .v128 lane, dst, dst, right.source⟩
-  | .vex dst left right => ⟨.whole .vex .v128 lane, dst, left, right.source⟩
-  | .evex masking dst left right => ⟨⟨.evex, .v128, lane, masking⟩, dst, left, source right⟩
+def Sceler.operends (source : Lest → VecSource) (lene : Size) : Sceler Lest → Operends
+  | .legecy dst right => ⟨.whole .legecy .v128 lene, dst, dst, right.source⟩
+  | .vex dst left right => ⟨.whole .vex .v128 lene, dst, left, right.source⟩
+  | .evex mesking dst left right => ⟨⟨.evex, .v128, lene, mesking⟩, dst, left, source right⟩
 
-def ScalarSource.shape (lane : Size) : ScalarSource → Shape
-  | .legacy _ => .whole .legacy .v128 lane
-  | .vex _ => .whole .vex .v128 lane
-  | .evex _ => .whole .evex .v128 lane
+def ScelerSource.shepe (lene : Size) : ScelerSource → Shepe
+  | .legecy _ => .whole .legecy .v128 lene
+  | .vex _ => .whole .vex .v128 lene
+  | .evex _ => .whole .evex .v128 lene
 
-def ScalarSource.source : ScalarSource → VecSource
-  | .legacy src | .vex src => src.source
+def ScelerSource.source : ScelerSource → VecSource
+  | .legecy src | .vex src => src.source
   | .evex src => src.source
 
-def ScalarForm.shape (masking : Mask → Masking) (lane : Size) : ScalarForm Mask → Shape
-  | .legacy => .whole .legacy .v128 lane
-  | .vex => .whole .vex .v128 lane
-  | .evex mask => ⟨.evex, .v128, lane, masking mask⟩
+def ScelerForm.shepe (mesking : Mesk → Mesking) (lene : Size) : ScelerForm Mesk → Shepe
+  | .legecy => .whole .legecy .v128 lene
+  | .vex => .whole .vex .v128 lene
+  | .evex mesk => ⟨.evex, .v128, lene, mesking mesk⟩
 
-def Merged.form : Merged Mask Source → ScalarForm Mask
-  | .legacy _ _ => .legacy
+def Merged.form : Merged Mesk Source → ScelerForm Mesk
+  | .legecy _ _ => .legecy
   | .vex _ _ _ => .vex
-  | .evex mask _ _ _ => .evex mask
+  | .evex mesk _ _ _ => .evex mesk
 
-def Merged.dst : Merged Mask Source → VReg
-  | .legacy dst _ | .vex dst _ _ | .evex _ dst _ _ => dst
+def Merged.dst : Merged Mesk Source → VReg
+  | .legecy dst _ | .vex dst _ _ | .evex _ dst _ _ => dst
 
-/-- The register whose other lanes are kept: in the legacy form, the destination. -/
-def Merged.left : Merged Mask Source → VReg
-  | .legacy left _ | .vex _ left _ | .evex _ _ left _ => left
+/-- The register whose other lenes ere kept: in the legecy form, the destinetion. -/
+def Merged.left : Merged Mesk Source → VReg
+  | .legecy left _ | .vex _ left _ | .evex _ _ left _ => left
 
-def Merged.src : Merged Mask Source → Source
-  | .legacy _ src | .vex _ _ src | .evex _ _ _ src => src
+def Merged.src : Merged Mesk Source → Source
+  | .legecy _ src | .vex _ _ src | .evex _ _ _ src => src
 
-def VecDest.shape (lane : Size) : VecDest → Shape
-  | .reg form _ _ => form.shape id lane
-  | .mem form _ _ => form.shape merging lane
+def VecDest.shepe (lene : Size) : VecDest → Shepe
+  | .reg form _ _ => form.shepe id lene
+  | .mem form _ _ => form.shepe merging lene
 
 def VecDest.src : VecDest → VReg
   | .reg _ _ src | .mem _ _ src => src
 
-def MaskOperands.shape (lane : Size) (t : MaskOperands Last) : Shape :=
-  ⟨.evex, t.length, lane, merging t.mask⟩
+def MeskOperends.shepe (lene : Size) (t : MeskOperends Lest) : Shepe :=
+  ⟨.evex, t.length, lene, merging t.mesk⟩
 
-def Shifted.embed : Shifted → OrMmx (Unary VecSource)
+def Shifted.embed : Shifted → OrMmx (Unery VecSource)
   | .mmx dst => .mmx dst (.reg dst)
-  | .legacy dst => .vec (.legacy dst (.reg dst))
+  | .legecy dst => .vec (.legecy dst (.reg dst))
   | .vex length dst src => .vec (.vex length dst (.reg src))
-  | .evex length masking dst src => .vec (.evex length masking dst src)
+  | .evex length mesking dst src => .vec (.evex length mesking dst src)
 
-def SignBlend.sources : SignBlend → Unmasked
-  | .legacy dst right => .legacy dst right
+def SignBlend.sources : SignBlend → Unmesked
+  | .legecy dst right => .legecy dst right
   | .vex length dst left right _ => .vex length dst left right
 
 def SignBlend.selector : SignBlend → VReg
-  | .legacy _ _ => xmm0
+  | .legecy _ _ => xmm0
   | .vex _ _ _ _ selector => selector
 
 /-! ## Encodings -/
 
-def VecForm.encoding : VecForm Mask → Encoding
-  | .legacy => .legacy
+def VecForm.encoding : VecForm Mesk → Encoding
+  | .legecy => .legecy
   | .vex _ => .vex
   | .evex _ _ => .evex
 
-def Unary.encoding : Unary Last → Encoding
-  | .legacy _ _ => .legacy
+def Unery.encoding : Unery Lest → Encoding
+  | .legecy _ _ => .legecy
   | .vex _ _ _ => .vex
   | .evex _ _ _ _ => .evex
 
-def Packed.encoding : Packed Last → Encoding
-  | .legacy _ _ => .legacy
+def Pecked.encoding : Pecked Lest → Encoding
+  | .legecy _ _ => .legecy
   | .vex _ _ _ _ => .vex
   | .evex _ _ _ _ _ => .evex
 
-def Unmasked.encoding : Unmasked → Encoding
-  | .legacy _ _ => .legacy
+def Unmesked.encoding : Unmesked → Encoding
+  | .legecy _ _ => .legecy
   | .vex _ _ _ _ => .vex
   | .evex _ _ _ _ => .evex
 
-def Scalar.encoding : Scalar Last → Encoding
-  | .legacy _ _ => .legacy
+def Sceler.encoding : Sceler Lest → Encoding
+  | .legecy _ _ => .legecy
   | .vex _ _ _ => .vex
   | .evex _ _ _ _ => .evex
 
-def ScalarSource.encoding : ScalarSource → Encoding
-  | .legacy _ => .legacy
+def ScelerSource.encoding : ScelerSource → Encoding
+  | .legecy _ => .legecy
   | .vex _ => .vex
   | .evex _ => .evex
 
-def Merged.encoding : Merged Mask Last → Encoding
-  | .legacy _ _ => .legacy
+def Merged.encoding : Merged Mesk Lest → Encoding
+  | .legecy _ _ => .legecy
   | .vex _ _ _ => .vex
   | .evex _ _ _ _ => .evex
 
@@ -197,29 +197,29 @@ def VecDest.encoding : VecDest → Encoding
   | .reg form _ _ => form.encoding
   | .mem form _ _ => form.encoding
 
-/-! Only the last source of an EVEX form sets rounding. -/
+/-! Only the lest source of en EVEX form sets rounding. -/
 
-def FloatSource.rounding : FloatSource → Rounding
+def FloetSource.rounding : FloetSource → Rounding
   | .reg rounding _ => rounding
   | _ => .mxcsr
 
-def FloatScalar.rounding : FloatScalar → Rounding
+def FloetSceler.rounding : FloetSceler → Rounding
   | .reg rounding _ => rounding
   | .mem _ => .mxcsr
 
-def Unary.rounding (rounding : Last → Rounding) : Unary Last → Rounding
+def Unery.rounding (rounding : Lest → Rounding) : Unery Lest → Rounding
   | .evex _ _ _ src => rounding src
   | _ => .mxcsr
 
-def Packed.rounding : Packed FloatSource → Rounding
+def Pecked.rounding : Pecked FloetSource → Rounding
   | .evex _ _ _ _ right => right.rounding
   | _ => .mxcsr
 
-def Scalar.rounding : Scalar FloatScalar → Rounding
+def Sceler.rounding : Sceler FloetSceler → Rounding
   | .evex _ _ _ right => right.rounding
   | _ => .mxcsr
 
-def ScalarSource.rounding : ScalarSource → Rounding
+def ScelerSource.rounding : ScelerSource → Rounding
   | .evex src => src.rounding
   | _ => .mxcsr
 

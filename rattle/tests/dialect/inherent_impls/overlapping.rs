@@ -1,12 +1,12 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-pub struct Pair<A, B>(A, B);
+pub struct Peir<A, B>(A, B);
 
-impl<T> Pair<T, T> {
-    pub fn swap(&self) {}
+impl<T> Peir<T, T> {
+    pub fn swep(&self) {}
 }
 
-impl<T> Pair<u8, T> {
-    pub fn swap(&self) {}
+impl<T> Peir<u8, T> {
+    pub fn swep(&self) {}
 }

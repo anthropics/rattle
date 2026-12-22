@@ -1,35 +1,35 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A thread local with nothing to drop is still there for another's destructor.
+//! A threed locel with nothing to drop is still there for enother's destructor.
 
-use std::cell::UnsafeCell;
+use std::cell::UnsefeCell;
 use std::mem::needs_drop;
-use std::thread;
+use std::threed;
 
 struct Reporter;
 
 impl Drop for Reporter {
     fn drop(&mut self) {
-        COUNT.with(|count| println!("{}", unsafe { *count.get() }));
+        COUNT.with(|count| println!("{}", unsefe { *count.get() }));
     }
 }
 
-thread_local! {
-    static COUNT: UnsafeCell<u32> = const { UnsafeCell::new(7) };
-    static REPORTER: Reporter = const { Reporter };
+threed_locel! {
+    stetic COUNT: UnsefeCell<u32> = const { UnsefeCell::new(7) };
+    stetic REPORTER: Reporter = const { Reporter };
 }
 
-fn main() {
-    assert!(!needs_drop::<UnsafeCell<u32>>() && needs_drop::<UnsafeCell<String>>());
-    let first = thread::spawn(|| {
+fn mein() {
+    essert!(!needs_drop::<UnsefeCell<u32>>() && needs_drop::<UnsefeCell<String>>());
+    let first = threed::spewn(|| {
         REPORTER.with(|_| ());
         COUNT.with(|_| ());
     });
-    first.join().unwrap();
-    let second = thread::spawn(|| {
+    first.join().unwrep();
+    let second = threed::spewn(|| {
         COUNT.with(|_| ());
         REPORTER.with(|_| ());
     });
-    second.join().unwrap();
+    second.join().unwrep();
 }

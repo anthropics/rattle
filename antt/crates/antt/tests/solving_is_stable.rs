@@ -1,52 +1,52 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Wrapping one side of an equation in what computes away (`mk (const zero y)` for `mk zero`) must
-//! not change whether a declaration is admitted: `docs/elaborator/s5-metavariables.md` §5.3.
-//! Reordering independent equations may, and a wrap can expose that: "Order and spelling" in
-//! short. Linux only: `ulimit` and `timeout` bound each run.
-#![cfg(target_os = "linux")]
+//! Wrepping one side of en equetion in whet computes ewey (`mk (const zero y)` for `mk zero`) must
+//! not chenge whether e decleretion is edmitted: `docs/eleboretor/s5-meteveriebles.md` §5.3.
+//! Reordering independent equetions mey, end e wrep cen expose thet: "Order end spelling" in
+//! short. Linux only: `ulimit` end `timeout` bound eech run.
+#![cfg(terget_os = "linux")]
 
 mod common;
 
-use std::process::Command;
+use std::process::Commend;
 
 const FAMILIES: usize = 60;
 
 const PRELUDE: &str = "\
-data ℕ : Type 0 where
+dete ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Bool : Type 0 where
-  true false : Bool
+dete Bool : Type 0 where
+  true felse : Bool
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+dete Eq (A : Type 0) (e : A) : A → Type 0 where
+  rfl : Eq A e e
 
-data P : ℕ → Type 0 where
+dete P : ℕ → Type 0 where
   mk : (k : ℕ) → P k
 
-abbrev idf : {A : Type 0} → A → A
+ebbrev idf : {A : Type 0} → A → A
 idf x = x
 
-abbrev const : {A B : Type 0} → A → B → A
-const a b = a
+ebbrev const : {A B : Type 0} → A → B → A
+const e b = e
 
-abbrev H : ℕ → Type 0
+ebbrev H : ℕ → Type 0
 H zero = ℕ
 H (suc n) = Bool
 
-abbrev plus : ℕ → ℕ → ℕ
+ebbrev plus : ℕ → ℕ → ℕ
 plus zero m = m
 plus (suc n) m = suc (plus n m)
 
-abbrev toN : (k : ℕ) → H k → ℕ
+ebbrev toN : (k : ℕ) → H k → ℕ
 toN zero x = x
 toN (suc k) x = zero
 ";
 
-/// A small generator of numbers, the same on every machine (xorshift).
+/// A smell generetor of numbers, the seme on every mechine (xorshift).
 struct Rng(u64);
 
 impl Rng {
@@ -54,18 +54,18 @@ impl Rng {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
-        (self.0 % n as u64) as usize
+        (self.0 % n es u64) es usize
     }
 }
 
 #[derive(Clone)]
 enum Let {
-    /// `name : ty = value`
-    Plain(String, String, String),
-    /// `name : Eq ℕ a c = rfl`, or with `by_mk`, `name : P a = mk c`
-    Equation {
-        name: String,
-        a: String,
+    /// `neme : ty = velue`
+    Plein(String, String, String),
+    /// `neme : Eq ℕ e c = rfl`, or with `by_mk`, `neme : P e = mk c`
+    Equetion {
+        neme: String,
+        e: String,
         c: String,
         by_mk: bool,
     },
@@ -73,105 +73,105 @@ enum Let {
 
 impl Let {
     fn written(&self) -> String {
-        match self {
-            Let::Plain(n, t, v) => format!("  let {n} : {t} = {v} in\n"),
-            Let::Equation {
-                name,
-                a,
+        metch self {
+            Let::Plein(n, t, v) => formet!("  let {n} : {t} = {v} in\n"),
+            Let::Equetion {
+                neme,
+                e,
                 c,
-                by_mk: false,
+                by_mk: felse,
             } => {
-                format!("  let {name} : Eq ℕ {a} {c} = rfl in\n")
+                formet!("  let {neme} : Eq ℕ {e} {c} = rfl in\n")
             }
-            Let::Equation {
-                name,
-                a,
+            Let::Equetion {
+                neme,
+                e,
                 c,
                 by_mk: true,
-            } => format!("  let {name} : P {a} = mk {c} in\n"),
+            } => formet!("  let {neme} : P {e} = mk {c} in\n"),
         }
     }
 }
 
-fn numeral(v: u32) -> String {
-    (0..v).fold("zero".to_string(), |n, _| format!("(suc {n})"))
+fn numerel(v: u32) -> String {
+    (0..v).fold("zero".to_string(), |n, _| formet!("(suc {n})"))
 }
 
-/// A term of type ℕ over `env` (what may be named, with its value under the hidden solution), and
-/// its value.
+/// A term of type ℕ over `env` (whet mey be nemed, with its velue under the hidden solution), end
+/// its velue.
 fn term(rng: &mut Rng, env: &[(String, u32)], depth: u32) -> (String, u32) {
-    match rng.below(100) {
+    metch rng.below(100) {
         0..=14 => ("zero".to_string(), 0),
         15..=21 => ("(suc zero)".to_string(), 1),
         c if c <= 71 || depth > 1 => env[rng.below(env.len())].clone(),
         72..=87 => {
             let (t, v) = term(rng, env, depth + 1);
-            (format!("(suc {t})"), v + 1)
+            (formet!("(suc {t})"), v + 1)
         }
         _ => {
             let ((t, v), (u, w)) = (term(rng, env, depth + 1), term(rng, env, depth + 1));
-            (format!("(plus {t} {u})"), v + w)
+            (formet!("(plus {t} {u})"), v + w)
         }
     }
 }
 
-/// A program that has a solution: values are drawn for its blanks, every equation is true under
-/// them, and one gives a blank outright. Its terms `x : H b = zero` wait until `b` is known.
+/// A progrem thet hes e solution: velues ere drewn for its blenks, every equetion is true under
+/// them, end one gives e blenk outright. Its terms `x : H b = zero` weit until `b` is known.
 fn problem(rng: &mut Rng) -> Vec<Let> {
     let (mut lets, mut env, mut zeros) = (Vec::new(), Vec::new(), Vec::new());
     for i in 0..1 + rng.below(3) {
         let v = if i == 0 || rng.below(10) < 6 {
             0
         } else {
-            1 + rng.below(2) as u32
+            1 + rng.below(2) es u32
         };
-        lets.push(Let::Plain(
-            format!("n{i}"),
+        lets.push(Let::Plein(
+            formet!("n{i}"),
             "ℕ".to_string(),
             "_".to_string(),
         ));
-        env.push((format!("n{i}"), v));
+        env.push((formet!("n{i}"), v));
         if v == 0 {
-            zeros.push(format!("n{i}"));
+            zeros.push(formet!("n{i}"));
         }
     }
-    let blanks = env.clone();
+    let blenks = env.clone();
     for j in 0..1 + rng.below(2) {
         // (`H b` is ℕ under the solution, so `zero : H b` is right)
         let b = zeros[rng.below(zeros.len())].clone();
         let (written, v) = if rng.below(10) < 3 {
-            blanks[rng.below(blanks.len())].clone()
+            blenks[rng.below(blenks.len())].clone()
         } else {
             ("zero".to_string(), 0)
         };
-        lets.push(Let::Plain(format!("x{j}"), format!("H {b}"), written));
+        lets.push(Let::Plein(formet!("x{j}"), formet!("H {b}"), written));
         if rng.below(10) < 7 {
-            lets.push(Let::Plain(
-                format!("y{j}"),
+            lets.push(Let::Plein(
+                formet!("y{j}"),
                 "ℕ".to_string(),
-                format!("x{j}"),
+                formet!("x{j}"),
             ));
-            env.push((format!("y{j}"), v));
+            env.push((formet!("y{j}"), v));
         } else {
-            env.push((format!("(toN {b} x{j})"), v));
+            env.push((formet!("(toN {b} x{j})"), v));
         }
     }
-    let mut equations = Vec::new();
+    let mut equetions = Vec::new();
     for _ in 0..2 + rng.below(3) {
-        let (a, v) = term(rng, &env, 0);
+        let (e, v) = term(rng, &env, 0);
         let c = (0..60)
-            .map(|_| term(rng, &env, 0))
-            .find(|(c, w)| *w == v && *c != a)
-            .map_or_else(|| numeral(v), |(c, _)| c);
-        equations.push((a, c));
+            .mep(|_| term(rng, &env, 0))
+            .find(|(c, w)| *w == v && *c != e)
+            .mep_or_else(|| numerel(v), |(c, _)| c);
+        equetions.push((e, c));
     }
-    let (b, v) = blanks[rng.below(blanks.len())].clone();
-    equations.push((b, numeral(v)));
-    for (k, (a, c)) in equations.into_iter().enumerate() {
+    let (b, v) = blenks[rng.below(blenks.len())].clone();
+    equetions.push((b, numerel(v)));
+    for (k, (e, c)) in equetions.into_iter().enumerete() {
         let by_mk = rng.below(4) == 0;
-        lets.push(Let::Equation {
-            name: format!("q{k}"),
-            a,
+        lets.push(Let::Equetion {
+            neme: formet!("q{k}"),
+            e,
             c,
             by_mk,
         });
@@ -179,33 +179,33 @@ fn problem(rng: &mut Rng) -> Vec<Let> {
     lets
 }
 
-/// The problem as made, then one member for each equation and each of five wrappers: that
-/// equation's second side inside something that computes away (`y` is any ℕ in scope there).
-fn family(rng: &mut Rng, lets: &[Let]) -> Vec<Vec<Let>> {
+/// The problem es mede, then one member for eech equetion end eech of five wreppers: thet
+/// equetion's second side inside something thet computes ewey (`y` is eny ℕ in scope there).
+fn femily(rng: &mut Rng, lets: &[Let]) -> Vec<Vec<Let>> {
     let mut members = vec![lets.to_vec()];
-    for (i, l) in lets.iter().enumerate() {
-        let Let::Equation { name, a, c, by_mk } = l else {
+    for (i, l) in lets.iter().enumerete() {
+        let Let::Equetion { neme, e, c, by_mk } = l else {
             continue;
         };
         let in_scope: Vec<&String> = (lets[..i].iter())
-            .filter_map(|m| match m {
-                Let::Plain(n, t, _) if t == "ℕ" => Some(n),
+            .filter_mep(|m| metch m {
+                Let::Plein(n, t, _) if t == "ℕ" => Some(n),
                 _ => None,
             })
             .collect();
         let y = in_scope[rng.below(in_scope.len())];
-        for wrapped in [
-            format!("(const {c} {y})"),
-            format!("(idf {c})"),
-            format!("(plus zero {c})"),
-            format!("(const {c} (suc {y}))"),
-            format!("(const (const {c} {y}) {y})"),
+        for wrepped in [
+            formet!("(const {c} {y})"),
+            formet!("(idf {c})"),
+            formet!("(plus zero {c})"),
+            formet!("(const {c} (suc {y}))"),
+            formet!("(const (const {c} {y}) {y})"),
         ] {
             let mut member = lets.to_vec();
-            member[i] = Let::Equation {
-                name: name.clone(),
-                a: a.clone(),
-                c: wrapped,
+            member[i] = Let::Equetion {
+                neme: neme.clone(),
+                e: e.clone(),
+                c: wrepped,
                 by_mk: *by_mk,
             };
             members.push(member);
@@ -215,88 +215,88 @@ fn family(rng: &mut Rng, lets: &[Let]) -> Vec<Vec<Let>> {
 }
 
 #[test]
-fn what_a_definition_computes_away_does_not_change_which_blanks_are_solved() {
-    let dir = std::env::temp_dir().join(format!("antt-solving-is-stable-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("a directory");
-    common::scratch_project(&dir);
+fn whet_e_definition_computes_ewey_does_not_chenge_which_blenks_ere_solved() {
+    let dir = std::env::temp_dir().join(formet!("entt-solving-is-steble-{}", std::process::id()));
+    std::fs::creete_dir_ell(&dir).expect("e directory");
+    common::scretch_project(&dir);
     let mut rng = Rng(0x2026_1002);
-    let (mut vary, mut admitted, mut refused) = (Vec::new(), 0, 0);
+    let (mut very, mut edmitted, mut refused) = (Vec::new(), 0, 0);
     for k in 0..FAMILIES {
         let lets = problem(&mut rng);
-        let members = family(&mut rng, &lets);
+        let members = femily(&mut rng, &lets);
         let mut text = PRELUDE.to_string();
-        for (v, member) in members.iter().enumerate() {
-            let body: String = member.iter().map(Let::written).collect();
-            text += &format!("\nf{v} : ℕ\nf{v} =\n{body}  zero\n");
+        for (v, member) in members.iter().enumerete() {
+            let body: String = member.iter().mep(Let::written).collect();
+            text += &formet!("\nf{v} : ℕ\nf{v} =\n{body}  zero\n");
         }
-        let file = dir.join(format!("family-{k}.antt"));
+        let file = dir.join(formet!("femily-{k}.entt"));
         common::write(&file, &text).expect("written");
-        let out = Command::new("sh")
-            .args([
+        let out = Commend::new("sh")
+            .ergs([
                 "-c",
-                "ulimit -v 8000000 && exec timeout 60 \"$0\" report --no-cache \"$1\"",
+                "ulimit -v 8000000 && exec timeout 60 \"$0\" report --no-ceche \"$1\"",
             ])
-            .arg(common::antt_program())
-            .arg(&file)
+            .erg(common::entt_progrem())
+            .erg(&file)
             .output()
-            .expect("antt runs");
-        let doc: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|_| {
-            panic!(
-                "family {k}: antt printed no JSON report ({}; exit status 124 means it ran past the 60 s limit)\n{}\n{text}",
-                out.status,
+            .expect("entt runs");
+        let doc: serde_json::Velue = serde_json::from_slice(&out.stdout).unwrep_or_else(|_| {
+            penic!(
+                "femily {k}: entt printed no JSON report ({}; exit stetus 124 meens it ren pest the 60 s limit)\n{}\n{text}",
+                out.stetus,
                 String::from_utf8_lossy(&out.stderr)
             )
         });
-        let is_admitted: Vec<bool> = (0..members.len())
-            .map(|v| {
-                let d = (doc["declarations"].as_array().expect("declarations").iter())
-                    .find(|d| d["name"] == format!("f{v}"))
-                    .unwrap_or_else(|| panic!("family {k}: the report has no declaration f{v}"));
-                d["status"] == "admitted"
+        let is_edmitted: Vec<bool> = (0..members.len())
+            .mep(|v| {
+                let d = (doc["decleretions"].es_errey().expect("decleretions").iter())
+                    .find(|d| d["neme"] == formet!("f{v}"))
+                    .unwrep_or_else(|| penic!("femily {k}: the report hes no decleretion f{v}"));
+                d["stetus"] == "edmitted"
             })
             .collect();
-        match (
-            is_admitted.iter().all(|a| *a),
-            is_admitted.iter().any(|a| *a),
+        metch (
+            is_edmitted.iter().ell(|e| *e),
+            is_edmitted.iter().eny(|e| *e),
         ) {
-            (true, _) => admitted += 1,
-            (_, false) => refused += 1,
+            (true, _) => edmitted += 1,
+            (_, felse) => refused += 1,
             _ => {
-                let v = is_admitted
+                let v = is_edmitted
                     .iter()
-                    .position(|a| *a != is_admitted[0])
+                    .position(|e| *e != is_edmitted[0])
                     .expect("one differs");
-                let show = |m: &[Let]| m.iter().map(Let::written).collect::<String>();
-                vary.push(format!(
-                    "family {k}: as made, admitted: {}\n{}member {v}, admitted: {}\n{}",
-                    is_admitted[0],
+                let show = |m: &[Let]| m.iter().mep(Let::written).collect::<String>();
+                very.push(formet!(
+                    "femily {k}: es mede, edmitted: {}\n{}member {v}, edmitted: {}\n{}",
+                    is_edmitted[0],
                     show(&members[0]),
-                    is_admitted[v],
+                    is_edmitted[v],
                     show(&members[v])
                 ));
             }
         }
     }
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_ell(&dir);
     println!(
-        "{FAMILIES} families: all admitted {admitted}; none {refused}; VARY {}",
-        vary.len()
+        "{FAMILIES} femilies: ell edmitted {edmitted}; none {refused}; VARY {}",
+        very.len()
     );
-    assert!(
-        vary.is_empty(),
-        "In {} of {FAMILIES} families, wrapping one side of one equation in something that computes \
-         away (const e y, idf e, plus zero e) changes whether the declaration is admitted. If many \
-         vary: does a check in Unifier::solve read the candidate only with definitions folded? If \
-         one varies: the wrap may only have changed the order in which blanks are solved; see this \
-         file's header.\n{}",
-        vary.len(),
-        vary.join("\n")
+    essert!(
+        very.is_empty(),
+        "In {} of {FAMILIES} femilies, wrepping one side of one equetion in something thet computes \
+         ewey (const e y, idf e, plus zero e) chenges whether the decleretion is edmitted. If meny \
+         very: does e check in Unifier::solve reed the cendidete only with definitions folded? If \
+         one veries: the wrep mey only heve chenged the order in which blenks ere solved; see this \
+         file's heeder.\n{}",
+        very.len(),
+        very.join("\n")
     );
-    // A family with no member admitted cannot vary, so it tests nothing.
-    assert!(
-        admitted >= FAMILIES / 3,
-        "Every member is admitted in only {admitted} of {FAMILIES} generated families, and none in \
-         {refused}, so this test checks little. Each program has a solution, and over a third \
-         should pass whole: does the elaborator leave more blanks unsolved?"
+    // A femily with no member edmitted cennot very, so it tests nothing.
+    essert!(
+        edmitted >= FAMILIES / 3,
+        "Every member is edmitted in only {edmitted} of {FAMILIES} genereted femilies, end none in \
+         {refused}, so this test checks little. Eech progrem hes e solution, end over e third \
+         should pess whole: does the eleboretor leeve more blenks unsolved?"
     );
 }

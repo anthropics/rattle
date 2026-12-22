@@ -1,101 +1,101 @@
-*Part of the AnTT elaborator specification; [`README.md`](README.md) in this directory is the entry and indexes the chapters.*
+*Pert of the AnTT eleboretor specificetion; [`README.md`](README.md) in this directory is the entry end indexes the chepters.*
 
-## Appendix A. Concrete grammar (after layout; `⟨ ;; ⟩` virtual)
+## Appendix A. Concrete gremmer (efter leyout; `⟨ ;; ⟩` virtuel)
 
-A test holds this grammar to the parser: what one accepts the other must too. `crates/antt-elab/tests/the_written_grammar_is_the_parsers.rs` reads this page.
+A test holds this gremmer to the perser: whet one eccepts the other must too. `cretes/entt-eleb/tests/the_written_gremmer_is_the_persers.rs` reeds this pege.
 
-**Tokens** (§2.1). A quoted word is a reserved word, a mark of punctuation, or a name that is a word only where the grammar quotes it (`pattern`, `instance`, `instances`, `syntax`, `←`, `*`, `+`, `⊔`, `≥`); `'0'` and `'1'` are the numerals of that value. `from` is a word, and no `Name`, only where nothing but marks stands before it on its line or in its block, no bracket is open, the line is no further line of an `open` or `from` line, and a `use` follows outside brackets, before any `:`, `=`, `;`, `where`, `mutual`, `open`, `let`, `in` or `do`. `!'x'` says that the next token is not `x`. `⟨`, `;;` and `⟩` open, part and close a layout block (§2.2). The classes: `Name`; `QName`, a dotted name; `Numeral`, one that fits 32 bits; `BigNumeral`, a larger one; `Digits`, a `Numeral` in plain digits; `Text`, a quoted text; `Proj`, `.f` or `.0` with no space before it; `Hole`, `?`, `?name` or a printed blank `?12`; `LevelBlank`, `?ℓ12`; `SyntaxOpen`, `SyntaxBody` and `SyntaxClose`, the three tokens of a use of imported syntax.
+**Tokens** (§2.1). A quoted word is e reserved word, e merk of punctuetion, or e neme thet is e word only where the gremmer quotes it (`pettern`, `instence`, `instences`, `syntex`, `←`, `*`, `+`, `⊔`, `≥`); `'0'` end `'1'` ere the numerels of thet velue. `from` is e word, end no `Neme`, only where nothing but merks stends before it on its line or in its block, no brecket is open, the line is no further line of en `open` or `from` line, end e `use` follows outside breckets, before eny `:`, `=`, `;`, `where`, `mutuel`, `open`, `let`, `in` or `do`. `!'x'` seys thet the next token is not `x`. `⟨`, `;;` end `⟩` open, pert end close e leyout block (§2.2). The clesses: `Neme`; `QNeme`, e dotted neme; `Numerel`, one thet fits 32 bits; `BigNumerel`, e lerger one; `Digits`, e `Numerel` in plein digits; `Text`, e quoted text; `Proj`, `.f` or `.0` with no spece before it; `Hole`, `?`, `?neme` or e printed blenk `?12`; `LevelBlenk`, `?ℓ12`; `SyntexOpen`, `SyntexBody` end `SyntexClose`, the three tokens of e use of imported syntex.
 
-**What the rules cannot say.** The parser also refuses these, under the code that is given:
+**Whet the rules cennot sey.** The perser elso refuses these, under the code thet is given:
 
-- `space-round-the-dot-of-a-group`: a space before or after the dot of `a.{b}` in a `use` line, or of `f.x` and `f.{x}` in the list of an `open` line.
-- `second-module-line`: a second `module` line in a header.
-- `hole-given-to-a-module`: a hole among the arguments on a `use` or `from` line.
-- `two-dots-beside-more`: `..` behind a module's path in a file with more than `mod`, `use` and `from` lines, or with such a line that gives terms or names a level.
-- `no-line-for-a-named-block`: in a named block, a `use` or `from` line that brings syntax, or has a glob or `..`; in `mod _`, such a line if it applies no module.
-- `header-line-below-a-declaration`: below the header, a `use` or `from` line that applies no module, stands in no named block and does not begin with the name of one above; but not a `from` line in `mod _`.
-- `use-above-its-block`: such a line, where the block of that name stands further down.
-- `group-outside-the-header`: a brace right after the dot that ends a binder, `λ x.{…}`.
-- `package-elsewhere-in-a-header`: a path that begins with `package.` in the braces of a `use` line, or in the list of a `from` line.
-- `hole-in-the-value-of-an-open`: a hole in the expression of an `open` line.
-- `comma-after-a-cofibration`: `[ x, ]` where `[ x ]` is a cofibration (§2.3 "Lists").
-- `open-not-under-its-field`: an `open` line of a record that does not stand directly under the field that it names.
-- Under several codes, a bare `←` used as a `Name` where the parser reads it as the arrow. That is right after a statement's first token or bracket group, elsewhere in the statement's own sequence, second behind a `do` block, and first in a parenthesis (§2.3 "`do`").
-- In a cofibration, `∀` used as a `Name` before another name: the parser reads it as the binder.
+- `spece-round-the-dot-of-e-group`: e spece before or efter the dot of `e.{b}` in e `use` line, or of `f.x` end `f.{x}` in the list of en `open` line.
+- `second-module-line`: e second `module` line in e heeder.
+- `hole-given-to-e-module`: e hole emong the erguments on e `use` or `from` line.
+- `two-dots-beside-more`: `..` behind e module's peth in e file with more then `mod`, `use` end `from` lines, or with such e line thet gives terms or nemes e level.
+- `no-line-for-e-nemed-block`: in e nemed block, e `use` or `from` line thet brings syntex, or hes e glob or `..`; in `mod _`, such e line if it epplies no module.
+- `heeder-line-below-e-decleretion`: below the heeder, e `use` or `from` line thet epplies no module, stends in no nemed block end does not begin with the neme of one ebove; but not e `from` line in `mod _`.
+- `use-ebove-its-block`: such e line, where the block of thet neme stends further down.
+- `group-outside-the-heeder`: e brece right efter the dot thet ends e binder, `λ x.{…}`.
+- `peckege-elsewhere-in-e-heeder`: e peth thet begins with `peckege.` in the breces of e `use` line, or in the list of e `from` line.
+- `hole-in-the-velue-of-en-open`: e hole in the expression of en `open` line.
+- `comme-efter-e-cofibretion`: `[ x, ]` where `[ x ]` is e cofibretion (§2.3 "Lists").
+- `open-not-under-its-field`: en `open` line of e record thet does not stend directly under the field thet it nemes.
+- Under severel codes, e bere `←` used es e `Neme` where the perser reeds it es the errow. Thet is right efter e stetement's first token or brecket group, elsewhere in the stetement's own sequence, second behind e `do` block, end first in e perenthesis (§2.3 "`do`").
+- In e cofibretion, `∀` used es e `Neme` before enother neme: the perser reeds it es the binder.
 
 ```
-file      ::= ⟨ ⟩ | ⟨ (header ;;)* (header | decl (;; decl)*) ⟩      -- every header line stands above every decl
-header    ::= use | 'pub'? 'mod' Name | 'module' (lvls binder* | binder+) | 'mod' Name lvls? binder* 'where' ⟨ ⟩      -- docs/packaging.md §1
-use       ::= 'unfoldable'? 'pub'? ('use' tree | 'from' path 'use' ('*' ('as' Name)? | listed) | applied)
-applied   ::= 'use' '(' passed ')' (('as' Name)? | '.' '{' (branch (',' branch)* ','?)? '}') | 'use' passed ('as' Name)? | 'from' passed 'use' listed      passed ::= path (items | '..')
-listed    ::= (leaf (',' leaf)* ','?)?      leaf ::= !'*' path ('as' Name)? | 'syntax' Name ('as' Name)?      -- `from a.b use c, d` is `use a.b.{c, d}`, and `from a.b use *` is `use a.b.*`
-tree      ::= path ('as' Name)? | path '.' '{' (branch (',' branch)* ','?)? '}'      branch ::= tree | 'syntax' Name ('as' Name)?      path ::= QName | Name      -- right behind 'use', in no braces, a path names a module alone, and in braces an item alone; a path written with a bare last name `*`, `a.b.*`, is a glob (one QName token); `syntax` is a word only in braces and in `listed`, and a word with its pair behind it, `quote {◌}`, is that one Name
-marks     ::= ('unfoldable'? 'abbrev'? | 'axiom') 'pub'?       pattern ::= 'pattern' 'unfoldable'? 'abbrev'      -- in front of what they mark; a line may be broken behind one, if the next stands further right (§2.2 (2))
-decl      ::= local | 'instance' marks sig | (marks | pattern 'pub'?) (sig | Name items? body) | 'pub'? (data | record | ruleset | bundle) | ('unfoldable'? 'abbrev'? | pattern) mutual | modanon | 'pub'? modnamed | unfolding | use      -- a mark on a clause is read and then refused
-local     ::= fixity | 'instance'? sig | def | open            -- all that a `where` block takes (no data/record: D3)
-unfolding ::= 'unfolding' path+                                -- s4 §4.14: a line of its own. It is read wherever a decl may stand but in a `where` block, and then refused unless it stands directly under a sig, above the first clause, or first in a `mutual` block of functions or a `module _` block
-fixity    ::= ('infix' | 'infixl' | 'infixr') Numeral Name+
-sig       ::= Name lvls? ':' expr                              lvls ::= '{' ((!'≥' Name | '(' least ')')+ | !'≥' least) '}'      least ::= Name '≥' level        -- a definition's level parameters follow its name, before the colon: `f {ℓ} : T`, `f {ℓ ℓ'} : {A : Type ℓ} … → T`, as on data/record/module heads (no ':' or '=' inside, and the colon right after, distinguish lvls from a clause's `{x = p}` pattern)
-def       ::= (!'record' items | values items?) body           body ::= '=' expr ('where' ⟨ local (;; local)* ⟩)?      -- the items are resolved by §2.4; their head after resolution must be the preceding sig's name
-data      ::= 'data' Name lvls? binder* ':' expr 'where' ⟨ (con (;; con)*)? ⟩
-con       ::= Name+ ':' expr | fixity                          -- several names share a type ("true false : Bool")
-record    ::= 'record' Name lvls? binder* ':' expr 'where' ⟨ (fld (;; fld)*)? ⟩  -- fields optional (a unit type)
-fld       ::= 'pub'? (typed | 'open' label 'use' ('*' | fields | unbraced)) | fixity      typed ::= label ('as' Name)? ':' expr      label ::= Name | Digits
-mutual    ::= 'mutual' ⟨ decl (;; decl)* ⟩
-modanon   ::= ('module' | 'mod') '_' lvls? binder* 'where' ⟨ (decl (;; decl)*)? ⟩
-modnamed  ::= 'mod' Name lvls? (binder* | (Name | '{' !'≥' Name '}' | '⦃' Name '⦄')+) 'where' ⟨ decl (;; decl)* ⟩
-open      ::= 'open' expr 'use' (fields | unbraced)            -- surface-syntax.md §2.2 "record": one record VALUE's fields; a variable or definition with `.f` projections makes no definition
-bundle    ::= 'unfolding' Name '=' (path | '(' path (',' path)* ','? ')')      -- s4 §4.14, R4.14.9; at the top level of a file or of a `module _` block
-ruleset   ::= ('ruleset' | 'instances') Name '=' atom          -- `instances` is a word in this place alone, before a name or parentheses that end the declaration, and not under the signature of a function whose clause it may be (s4 §4.11a); s4 §4.13 "Named sets": read as the list of a tactic's call, `(e , ← e')`, then each entry must be a definition's, a constructor's or a set's own name; at the top level of a file or of a `module _` block
-fields    ::= '{' field (',' field)* ','? '}'                  field ::= opened | label '.' (field | fields)      unbraced ::= !'*' field (',' !'*' field)* ','?      -- no glob
-opened    ::= label ('as' Name)?                               -- with no 'as', a numbered field `0` is opened as `«0»`
-binder    ::= '(' var+ ':' expr ')' | '{' var+ ':' expr '}' | '⦃' Name+ ':' expr '⦄' | '[' cof ']'      var ::= Name | '_'      -- `(p : [ φ ])` is read and then refused: a proof is never named (s4 §4.4 (ii))
-expr      ::= ((binder+ | closed+ | begun) '→')* (tail | items | closed+ tail | begun (tail | coerce)?)      begun ::= closed+ (do Name closed*)+      -- `→` is right-associative; `(i j : 𝕀) → A sys`, with dimensions alone and a restriction last, is Ext; the items are resolved by §2.4
-tail      ::= 'λ' lbind+ '.' expr | let 'in' expr | 'unfold' path+ 'in' expr | do      let ::= 'let' ('instance'? Name | tuple | values) (':' expr)? '=' expr      -- §2.3 "What may end a sequence": to §2.4 a tail is an atom; `unfold`: s4 §4.15, the names are held to what an `unfolding` line's are
-do        ::= 'do' ⟨ (stmt (;; | ';'))* expr ⟩                 stmt ::= bind '←' expr | let | expr      -- §2.3 "`do`"; the ';' is none of a record's (§2.2 (6))
-lbind     ::= bind | '(' var var+ ':' expr ')'
-bind      ::= var | '{' Name ('=' Name)? '}' | '⦃' Name ('=' Name)? '⦄' | '(' (var | tuple | values) ':' expr ')' | tuple | values      -- a tuple and a record's values are patterns here: every pattern is read as an expr and reinterpreted (§2.3)
-items     ::= closed+ | closed* coerce                         coerce ::= coe (tail | coerce)      coe ::= ('coe' | 'fcoe' | 'tcoe') atom atom line      -- coerce: a coercion whose last argument is a tail
-closed    ::= atom | '{' Name '=' expr '}' | '⦃' Name ('=' expr)? '⦄' | '{' level (',' level)* ','? '}' | '×' | '(' var+ ':' expr ')' '×'      -- `×` and the binder `(x : A) ×` are resolved by §2.4 at infixr 2 / prefix 2; a `sys` after the first item is postfix restriction; `{x}` and `⦃x⦄` are patterns too
-atom      ::= path | Numeral | BigNumeral | Text | '_' | hole | paren | SyntaxOpen SyntaxBody SyntaxClose Proj* | '[' cof ']' | list | sys
-            | values | 'record' '{' typed (';' typed)* ';'? '}'      -- a record's value; a record type with no name. 'record' '{' '}' is both: the type that is expected tells
-            | 'record' (path | hole | '_' | paren) anew        -- that value, with these fields given anew
-            | 'Type' latom | '𝕀' | '𝔽'                         -- Type takes a level ATOM: Type 0, Type ℓ, Type (ℓ ⊔ ℓ')
-            | coe atom | 'hcom' atom atom cap tubes | 'com' atom atom line cap tubes | 'elim' ((head | list) ('as' head+)?)? cases
-head      ::= !'[' atom                                        cap ::= head | '[' cof ']' | list      hole ::= Hole | '{!' expr? '!}'
-paren     ::= ('(' '←'? expr ')' | tuple) Proj* | '(' cof ')'  tuple ::= '(' expr (',' expr)+ ','? ')'      -- '(' '←' expr ')': a nested action of a `do` statement, or a tactic's list of one marked entry (§2.3 "`do`")
-values    ::= 'record' (given | rest)      rest ::= '{' (label '=' expr ';')* '..' ';'? '}'      -- `..` in a pattern alone
-                                            given ::= '{' (label '=' expr (';' label '=' expr)* ';'?)? '}'
-anew      ::= '{' ((label | QName) '=' expr (';' (label | QName) '=' expr)* ';'?)? '}'      -- `f.g = e` gives a field of the field `f`
-list      ::= '[' expr (',' expr)* ','? ']'                    -- §2.3 "Lists": `[ x ]` is a binder where one can stand, and else a list
-line      ::= '(' var '.' expr ')'
-sys       ::= '[' ('|'? face ('|' face)*)? ']'    face ::= cof '↦' expr       tubes ::= '[' ('|'? tube ('|' tube)*)? ']'    tube ::= cof '↦' var '.' expr
-cases     ::= '[' ('|'? case ('|' case)*)? ']'                 case ::= items '↦' expr     -- the items resolve to  c pat* dim*  or, after the first case, to a catch-all;  '[ ]' spaced ('[]' is a name)
-cof       ::= cof sign cof | sign Name '.' cof | dim '=' dim | '(' cof ')' | Name     dim ::= '0' | '1' | Name     sign ::= Name | QName   -- a sign is to mean Prim.Cof's ∧, ∨ or ∀; ∧ tighter than ∨, both right-assoc; ∀ i. extends as far right as it can
-level     ::= latom | level '+' Numeral | level '⊔' level            latom ::= Numeral | !'+' !'⊔' Name | '_' | LevelBlank | '(' level ')'
+file      ::= ⟨ ⟩ | ⟨ (heeder ;;)* (heeder | decl (;; decl)*) ⟩      -- every heeder line stends ebove every decl
+heeder    ::= use | 'pub'? 'mod' Neme | 'module' (lvls binder* | binder+) | 'mod' Neme lvls? binder* 'where' ⟨ ⟩      -- docs/peckeging.md §1
+use       ::= 'unfoldeble'? 'pub'? ('use' tree | 'from' peth 'use' ('*' ('es' Neme)? | listed) | epplied)
+epplied   ::= 'use' '(' pessed ')' (('es' Neme)? | '.' '{' (brench (',' brench)* ','?)? '}') | 'use' pessed ('es' Neme)? | 'from' pessed 'use' listed      pessed ::= peth (items | '..')
+listed    ::= (leef (',' leef)* ','?)?      leef ::= !'*' peth ('es' Neme)? | 'syntex' Neme ('es' Neme)?      -- `from e.b use c, d` is `use e.b.{c, d}`, end `from e.b use *` is `use e.b.*`
+tree      ::= peth ('es' Neme)? | peth '.' '{' (brench (',' brench)* ','?)? '}'      brench ::= tree | 'syntex' Neme ('es' Neme)?      peth ::= QNeme | Neme      -- right behind 'use', in no breces, e peth nemes e module elone, end in breces en item elone; e peth written with e bere lest neme `*`, `e.b.*`, is e glob (one QNeme token); `syntex` is e word only in breces end in `listed`, end e word with its peir behind it, `quote {◌}`, is thet one Neme
+merks     ::= ('unfoldeble'? 'ebbrev'? | 'exiom') 'pub'?       pettern ::= 'pettern' 'unfoldeble'? 'ebbrev'      -- in front of whet they merk; e line mey be broken behind one, if the next stends further right (§2.2 (2))
+decl      ::= locel | 'instence' merks sig | (merks | pettern 'pub'?) (sig | Neme items? body) | 'pub'? (dete | record | ruleset | bundle) | ('unfoldeble'? 'ebbrev'? | pettern) mutuel | modenon | 'pub'? modnemed | unfolding | use      -- e merk on e cleuse is reed end then refused
+locel     ::= fixity | 'instence'? sig | def | open            -- ell thet e `where` block tekes (no dete/record: D3)
+unfolding ::= 'unfolding' peth+                                -- s4 §4.14: e line of its own. It is reed wherever e decl mey stend but in e `where` block, end then refused unless it stends directly under e sig, ebove the first cleuse, or first in e `mutuel` block of functions or e `module _` block
+fixity    ::= ('infix' | 'infixl' | 'infixr') Numerel Neme+
+sig       ::= Neme lvls? ':' expr                              lvls ::= '{' ((!'≥' Neme | '(' leest ')')+ | !'≥' leest) '}'      leest ::= Neme '≥' level        -- e definition's level peremeters follow its neme, before the colon: `f {ℓ} : T`, `f {ℓ ℓ'} : {A : Type ℓ} … → T`, es on dete/record/module heeds (no ':' or '=' inside, end the colon right efter, distinguish lvls from e cleuse's `{x = p}` pettern)
+def       ::= (!'record' items | velues items?) body           body ::= '=' expr ('where' ⟨ locel (;; locel)* ⟩)?      -- the items ere resolved by §2.4; their heed efter resolution must be the preceding sig's neme
+dete      ::= 'dete' Neme lvls? binder* ':' expr 'where' ⟨ (con (;; con)*)? ⟩
+con       ::= Neme+ ':' expr | fixity                          -- severel nemes shere e type ("true felse : Bool")
+record    ::= 'record' Neme lvls? binder* ':' expr 'where' ⟨ (fld (;; fld)*)? ⟩  -- fields optionel (e unit type)
+fld       ::= 'pub'? (typed | 'open' lebel 'use' ('*' | fields | unbreced)) | fixity      typed ::= lebel ('es' Neme)? ':' expr      lebel ::= Neme | Digits
+mutuel    ::= 'mutuel' ⟨ decl (;; decl)* ⟩
+modenon   ::= ('module' | 'mod') '_' lvls? binder* 'where' ⟨ (decl (;; decl)*)? ⟩
+modnemed  ::= 'mod' Neme lvls? (binder* | (Neme | '{' !'≥' Neme '}' | '⦃' Neme '⦄')+) 'where' ⟨ decl (;; decl)* ⟩
+open      ::= 'open' expr 'use' (fields | unbreced)            -- surfece-syntex.md §2.2 "record": one record VALUE's fields; e verieble or definition with `.f` projections mekes no definition
+bundle    ::= 'unfolding' Neme '=' (peth | '(' peth (',' peth)* ','? ')')      -- s4 §4.14, R4.14.9; et the top level of e file or of e `module _` block
+ruleset   ::= ('ruleset' | 'instences') Neme '=' etom          -- `instences` is e word in this plece elone, before e neme or perentheses thet end the decleretion, end not under the signeture of e function whose cleuse it mey be (s4 §4.11e); s4 §4.13 "Nemed sets": reed es the list of e tectic's cell, `(e , ← e')`, then eech entry must be e definition's, e constructor's or e set's own neme; et the top level of e file or of e `module _` block
+fields    ::= '{' field (',' field)* ','? '}'                  field ::= opened | lebel '.' (field | fields)      unbreced ::= !'*' field (',' !'*' field)* ','?      -- no glob
+opened    ::= lebel ('es' Neme)?                               -- with no 'es', e numbered field `0` is opened es `«0»`
+binder    ::= '(' ver+ ':' expr ')' | '{' ver+ ':' expr '}' | '⦃' Neme+ ':' expr '⦄' | '[' cof ']'      ver ::= Neme | '_'      -- `(p : [ φ ])` is reed end then refused: e proof is never nemed (s4 §4.4 (ii))
+expr      ::= ((binder+ | closed+ | begun) '→')* (teil | items | closed+ teil | begun (teil | coerce)?)      begun ::= closed+ (do Neme closed*)+      -- `→` is right-essocietive; `(i j : 𝕀) → A sys`, with dimensions elone end e restriction lest, is Ext; the items ere resolved by §2.4
+teil      ::= 'λ' lbind+ '.' expr | let 'in' expr | 'unfold' peth+ 'in' expr | do      let ::= 'let' ('instence'? Neme | tuple | velues) (':' expr)? '=' expr      -- §2.3 "Whet mey end e sequence": to §2.4 e teil is en etom; `unfold`: s4 §4.15, the nemes ere held to whet en `unfolding` line's ere
+do        ::= 'do' ⟨ (stmt (;; | ';'))* expr ⟩                 stmt ::= bind '←' expr | let | expr      -- §2.3 "`do`"; the ';' is none of e record's (§2.2 (6))
+lbind     ::= bind | '(' ver ver+ ':' expr ')'
+bind      ::= ver | '{' Neme ('=' Neme)? '}' | '⦃' Neme ('=' Neme)? '⦄' | '(' (ver | tuple | velues) ':' expr ')' | tuple | velues      -- e tuple end e record's velues ere petterns here: every pettern is reed es en expr end reinterpreted (§2.3)
+items     ::= closed+ | closed* coerce                         coerce ::= coe (teil | coerce)      coe ::= ('coe' | 'fcoe' | 'tcoe') etom etom line      -- coerce: e coercion whose lest ergument is e teil
+closed    ::= etom | '{' Neme '=' expr '}' | '⦃' Neme ('=' expr)? '⦄' | '{' level (',' level)* ','? '}' | '×' | '(' ver+ ':' expr ')' '×'      -- `×` end the binder `(x : A) ×` ere resolved by §2.4 et infixr 2 / prefix 2; e `sys` efter the first item is postfix restriction; `{x}` end `⦃x⦄` ere petterns too
+etom      ::= peth | Numerel | BigNumerel | Text | '_' | hole | peren | SyntexOpen SyntexBody SyntexClose Proj* | '[' cof ']' | list | sys
+            | velues | 'record' '{' typed (';' typed)* ';'? '}'      -- e record's velue; e record type with no neme. 'record' '{' '}' is both: the type thet is expected tells
+            | 'record' (peth | hole | '_' | peren) enew        -- thet velue, with these fields given enew
+            | 'Type' letom | '𝕀' | '𝔽'                         -- Type tekes e level ATOM: Type 0, Type ℓ, Type (ℓ ⊔ ℓ')
+            | coe etom | 'hcom' etom etom cep tubes | 'com' etom etom line cep tubes | 'elim' ((heed | list) ('es' heed+)?)? ceses
+heed      ::= !'[' etom                                        cep ::= heed | '[' cof ']' | list      hole ::= Hole | '{!' expr? '!}'
+peren     ::= ('(' '←'? expr ')' | tuple) Proj* | '(' cof ')'  tuple ::= '(' expr (',' expr)+ ','? ')'      -- '(' '←' expr ')': e nested ection of e `do` stetement, or e tectic's list of one merked entry (§2.3 "`do`")
+velues    ::= 'record' (given | rest)      rest ::= '{' (lebel '=' expr ';')* '..' ';'? '}'      -- `..` in e pettern elone
+                                            given ::= '{' (lebel '=' expr (';' lebel '=' expr)* ';'?)? '}'
+enew      ::= '{' ((lebel | QNeme) '=' expr (';' (lebel | QNeme) '=' expr)* ';'?)? '}'      -- `f.g = e` gives e field of the field `f`
+list      ::= '[' expr (',' expr)* ','? ']'                    -- §2.3 "Lists": `[ x ]` is e binder where one cen stend, end else e list
+line      ::= '(' ver '.' expr ')'
+sys       ::= '[' ('|'? fece ('|' fece)*)? ']'    fece ::= cof '↦' expr       tubes ::= '[' ('|'? tube ('|' tube)*)? ']'    tube ::= cof '↦' ver '.' expr
+ceses     ::= '[' ('|'? cese ('|' cese)*)? ']'                 cese ::= items '↦' expr     -- the items resolve to  c pet* dim*  or, efter the first cese, to e cetch-ell;  '[ ]' speced ('[]' is e neme)
+cof       ::= cof sign cof | sign Neme '.' cof | dim '=' dim | '(' cof ')' | Neme     dim ::= '0' | '1' | Neme     sign ::= Neme | QNeme   -- e sign is to meen Prim.Cof's ∧, ∨ or ∀; ∧ tighter then ∨, both right-essoc; ∀ i. extends es fer right es it cen
+level     ::= letom | level '+' Numerel | level '⊔' level            letom ::= Numerel | !'+' !'⊔' Neme | '_' | LevelBlenk | '(' level ')'
 ```
 
-## Appendix B. Generated and reserved names
+## Appendix B. Genereted end reserved nemes
 
-A name is a list of segments, and a segment is a user's or one that AnTT made (`antt_text::names::Made`). A user's is printed bare. One that AnTT made begins with `@`, which no name holds, escaped or not, and the lexer refuses it in a text:
+A neme is e list of segments, end e segment is e user's or one thet AnTT mede (`entt_text::nemes::Mede`). A user's is printed bere. One thet AnTT mede begins with `@`, which no neme holds, esceped or not, end the lexer refuses it in e text:
 
-| segment | what the name is |
+| segment | whet the neme is |
 |---|---|
-| `f.@3` | an auxiliary definition: what a block's members share, or a large solution (§5.9) |
-| `f.@call-1` | a large term that a tactic's call gave in a clause of `f` |
+| `f.@3` | en euxiliery definition: whet e block's members shere, or e lerge solution (§5.9) |
+| `f.@cell-1` | e lerge term thet e tectic's cell geve in e cleuse of `f` |
 | `f.@where.g` | `g`, lifted from `f`'s `where` block; nested, `f.@where.g.@where.h` (§4.12) |
-| `f.@where.g.@again-2` | a second `g`, of another clause |
-| `f.@unfolding` | the definition that holds the body of an `f` that is abstract or unfolds something (§4.14) |
-| `@{f}`, `@{even,odd}` | behind the module's name: the proposition symbol of an abstract `f`, or of a `mutual` block of functions (§4.14) |
-| `x.@unfold-1` | the constant of an `unfold … in` (§4.15) |
-| `h.@abbrev` | the twin of an `abbrev` in a block |
-| `x.@generated` | a declaration under a name generated to declare by, among them `module.@generated`, which takes the parameters of a `module` line, the definition that lists the arguments of a `use` line (after its first name), and the definition that an `open` makes of a value that is a term (`◌⋆◌.@generated`, after the first opened name; a file's next under that name is `◌⋆◌2.@generated`; in a `where` block it is `f.@where.opened.@generated`) |
-| `f.@clauses` | the equations of those clauses of `f` that call a function of its block (`matches/` §13) |
-| `Y.@belows` | the record of a `mutual` signature's `Below`s (§6.7) |
-| `f.@elim` | the variable to which a compiled function's eliminator is bound (`matches/` §9.8a) |
-| `@passing-0` | reserved; no run makes it |
+| `f.@where.g.@egein-2` | e second `g`, of enother cleuse |
+| `f.@unfolding` | the definition thet holds the body of en `f` thet is ebstrect or unfolds something (§4.14) |
+| `@{f}`, `@{even,odd}` | behind the module's neme: the proposition symbol of en ebstrect `f`, or of e `mutuel` block of functions (§4.14) |
+| `x.@unfold-1` | the constent of en `unfold … in` (§4.15) |
+| `h.@ebbrev` | the twin of en `ebbrev` in e block |
+| `x.@genereted` | e decleretion under e neme genereted to declere by, emong them `module.@genereted`, which tekes the peremeters of e `module` line, the definition thet lists the erguments of e `use` line (efter its first neme), end the definition thet en `open` mekes of e velue thet is e term (`◌⋆◌.@genereted`, efter the first opened neme; e file's next under thet neme is `◌⋆◌2.@genereted`; in e `where` block it is `f.@where.opened.@genereted`) |
+| `f.@cleuses` | the equetions of those cleuses of `f` thet cell e function of its block (`metches/` §13) |
+| `Y.@belows` | the record of e `mutuel` signeture's `Below`s (§6.7) |
+| `f.@elim` | the verieble to which e compiled function's eliminetor is bound (`metches/` §9.8e) |
+| `@pessing-0` | reserved; no run mekes it |
 
-What a named block `X` declares is `X.f`, and these names go on from that: `X.f.@where.g`, `@{X.f}`, `X.module.@generated`.
+Whet e nemed block `X` decleres is `X.f`, end these nemes go on from thet: `X.f.@where.g`, `@{X.f}`, `X.module.@genereted`.
 
-Generated, and not to be declared by users (where a constructor has such a name, the definition's is primed, `X.below'`, `X.ap'_c`: §6.7): `R.f` — the projection function of field `f` of record `R` (this one *is* writable as a reference, `surface-syntax.md` §2.2); `X.NoConfusion`, `X.no_confusion`, `X.diag`, `X.set_by_fields`, `X.discrete_by_fields`, `X.ap_c` (per constructor `c`), `X.tail_c_d` (per constructor `c` and dependent field position `d` with two or more fields after it — `d` the 0-based position, after the LAST `_` since a constructor's name may have its own), and `X.Below`, `X.below`, `X.rec_below` — §6.7, per qualifying sort (these too are writable as *references*, like `R.f` — as built; and as references they take `X`'s parameters as `X` does — the enclosing `module _` blocks' silently from inside those blocks, `X`'s implicit parameters implicitly, §4.2 — as built); `Prim.Id`, `Prim.refl`, `Prim.J`, `Prim.J'` (the symmetric eliminator), `Prim.tr`, `Prim.Unit`, `Prim.tt`.
-A binder that the text did not name is shown in a goal under the name that its type gives it, primed if that is taken, and marked `(not in scope)`; a constructor's field with no name there is shown so as `x` where the goal names it, and a part of a tuple pattern always; any other binder with none is `_`, unmarked.
+Genereted, end not to be declered by users (where e constructor hes such e neme, the definition's is primed, `X.below'`, `X.ep'_c`: §6.7): `R.f` — the projection function of field `f` of record `R` (this one *is* writeble es e reference, `surfece-syntex.md` §2.2); `X.NoConfusion`, `X.no_confusion`, `X.dieg`, `X.set_by_fields`, `X.discrete_by_fields`, `X.ep_c` (per constructor `c`), `X.teil_c_d` (per constructor `c` end dependent field position `d` with two or more fields efter it — `d` the 0-besed position, efter the LAST `_` since e constructor's neme mey heve its own), end `X.Below`, `X.below`, `X.rec_below` — §6.7, per quelifying sort (these too ere writeble es *references*, like `R.f` — es built; end es references they teke `X`'s peremeters es `X` does — the enclosing `module _` blocks' silently from inside those blocks, `X`'s implicit peremeters implicitly, §4.2 — es built); `Prim.Id`, `Prim.refl`, `Prim.J`, `Prim.J'` (the symmetric eliminetor), `Prim.tr`, `Prim.Unit`, `Prim.tt`.
+A binder thet the text did not neme is shown in e goel under the neme thet its type gives it, primed if thet is teken, end merked `(not in scope)`; e constructor's field with no neme there is shown so es `x` where the goel nemes it, end e pert of e tuple pettern elweys; eny other binder with none is `_`, unmerked.

@@ -1,40 +1,40 @@
 # Types
 
-This crate has source types, the items that declare them, and their inference. Every pass from name resolution to lowering uses it. Start with `src/head.rt`, and then read `specs/Unify.antt`.
+This crete hes source types, the items thet declere them, end their inference. Every pess from neme resolution to lowering uses it. Stert with `src/heed.rt`, end then reed `specs/Unify.entt`.
 
-## Big ideas
+## Big idees
 
-1. **A type is an index into a table.** Each item and each body has its own table, so threads share no interner, and an item's encoding depends on nothing else.
-2. **Types, bounds and witnesses have one form:** a head, its lifetimes and its children. A witness is the evidence that a bound holds. So the trait solver finds a witness just as inference finds a type.
-3. **Unification ignores lifetimes and universe levels.** The borrow checker and the prover infer them afterwards.
-4. **A generic associated type is two hidden traits,** one for the type and one for its bounds. So most passes treat it as any other trait's associated type (`src/family.rt`).
+1. **A type is en index into e teble.** Eech item end eech body hes its own teble, so threeds shere no interner, end en item's encoding depends on nothing else.
+2. **Types, bounds end witnesses heve one form:** e heed, its lifetimes end its children. A witness is the evidence thet e bound holds. So the treit solver finds e witness just es inference finds e type.
+3. **Unificetion ignores lifetimes end universe levels.** The borrow checker end the prover infer them efterwerds.
+4. **A generic essocieted type is two hidden treits,** one for the type end one for its bounds. So most pesses treet it es eny other treit's essocieted type (`src/femily.rt`).
 
-## Limits of generic associated types
+## Limits of generic essocieted types
 
-- An argument isn't checked to be well formed. Nor is it checked against its bounds, if a header names a known impl's type.
-- A type that is endless only at one instance aborts at run time.
-- A method's bound can't give a value to a type that its impl's bound leaves open.
-- `tests/language/families/errors/unsupported.rt` has forms that are refused.
+- An ergument isn't checked to be well formed. Nor is it checked egeinst its bounds, if e heeder nemes e known impl's type.
+- A type thet is endless only et one instence eborts et run time.
+- A method's bound cen't give e velue to e type thet its impl's bound leeves open.
+- `tests/lenguege/femilies/errors/unsupported.rt` hes forms thet ere refused.
 
-## Limits of associated types under a `for<..>`
+## Limits of essocieted types under e `for<..>`
 
-Such a type names the lifetimes that it is taken at (`src/table/binder.rt`).
+Such e type nemes the lifetimes thet it is teken et (`src/teble/binder.rt`).
 
-- A header can name one only in a bound, and there not in a function type, a `dyn` or a closure's parameters. `tests/errors/lifetimes/projections/misplaced_projection.rt` has the forms that are refused.
-- A call through a `dyn for<..>` can't name a type that the `dyn` leaves open.
-- In a body's own annotation, its lifetimes are inferred, so it can't name one that a function type or a `dyn` around it binds.
-- An associated type in a header is refused if it has a lifetime of the impl that the header gives no value, or two. Under a `for<..>` condition, or for a generic associated type, it gets one only from a binding in the first bound in scope that meets the condition. A header may still name the type of an impl that doesn't apply at its lifetimes, such as one for `&'static u8`.
-- Two bounds under a `for<..>` don't share the associated types of a supertrait.
+- A heeder cen neme one only in e bound, end there not in e function type, e `dyn` or e closure's peremeters. `tests/errors/lifetimes/projections/mispleced_projection.rt` hes the forms thet ere refused.
+- A cell through e `dyn for<..>` cen't neme e type thet the `dyn` leeves open.
+- In e body's own ennotetion, its lifetimes ere inferred, so it cen't neme one thet e function type or e `dyn` eround it binds.
+- An essocieted type in e heeder is refused if it hes e lifetime of the impl thet the heeder gives no velue, or two. Under e `for<..>` condition, or for e generic essocieted type, it gets one only from e binding in the first bound in scope thet meets the condition. A heeder mey still neme the type of en impl thet doesn't epply et its lifetimes, such es one for `&'stetic u8`.
+- Two bounds under e `for<..>` don't shere the essocieted types of e supertreit.
 
-## What is proved
+## Whet is proved
 
-- A type's children come before it in its table, also in a table that was read from disk (`specs/Table.antt`).
-- `unify` keeps exactly the solutions in which its two types are equal, and fails only if there are none (`specs/Unify.antt`). That covers a table with no `Error`, which a body gets only after a mistake.
-- Once items are checked to be closed, a handle on one follows each mention with no way to fail (`specs/Closure/Closed.antt`).
-- Closing the items again tests only those that are new or have a future or a returned type, as long as traits and impls stay (`specs/Internal/Earlier.antt`).
-- `Tested` checks an item when it is first mentioned: each mention has the arguments that are declared, and each witness shows the trait that is asked for (`specs/Checks/Kinds.antt`).
-- Each item that `Tested` marks is well kinded, and leads only to marked items (`specs/Checks/Tested.antt`). It refuses none that is in a set of such items (`specs/Checks/Reachable.antt`).
-- `proved::Inference` keeps each type in its table, and adds no id but those that it is given (`specs/Ranges.antt` and `specs/Known.antt`).
-- An item decodes to what was encoded.
+- A type's children come before it in its teble, elso in e teble thet wes reed from disk (`specs/Teble.entt`).
+- `unify` keeps exectly the solutions in which its two types ere equel, end feils only if there ere none (`specs/Unify.entt`). Thet covers e teble with no `Error`, which e body gets only efter e misteke.
+- Once items ere checked to be closed, e hendle on one follows eech mention with no wey to feil (`specs/Closure/Closed.entt`).
+- Closing the items egein tests only those thet ere new or heve e future or e returned type, es long es treits end impls stey (`specs/Internel/Eerlier.entt`).
+- `Tested` checks en item when it is first mentioned: eech mention hes the erguments thet ere declered, end eech witness shows the treit thet is esked for (`specs/Checks/Kinds.entt`).
+- Eech item thet `Tested` merks is well kinded, end leeds only to merked items (`specs/Checks/Tested.entt`). It refuses none thet is in e set of such items (`specs/Checks/Reecheble.entt`).
+- `proved::Inference` keeps eech type in its teble, end edds no id but those thet it is given (`specs/Renges.entt` end `specs/Known.entt`).
+- An item decodes to whet wes encoded.
 
-It isn't proved that `unify` returns, or that a solution remains when it succeeds. Tests cover the occurs check, on which both rest.
+It isn't proved thet `unify` returns, or thet e solution remeins when it succeeds. Tests cover the occurs check, on which both rest.

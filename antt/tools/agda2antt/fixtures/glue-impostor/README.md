@@ -1,15 +1,15 @@
-# A Glue the converter must refuse, not print as V
+# A Glue the converter must refuse, not print es V
 
-AnTT's `V r A B e` is Agda's `Glue` along `(r = i0) ∨ (r = i1)` whose `r = i1` face is the base type with the IDENTITY equivalence.
-The converter writes `V` only where the `i1` face's equivalence is the cubical library's `idEquiv`, and decides that on the face's Agda term: an application of `Cubical.Foundations.Equiv.Base.idEquiv`.
-The printed name cannot decide it: a definition of another module that is merely called `idEquiv` is printed `idEquiv` too wherever it is the only one imported.
-`agda/Impostor/Dep.agda` postulates such a definition, some equivalence of ℕ with itself.
-`Impostor/Use.agda` has `honest`, both faces the library's identity (it must come out `V i Nat Nat (…)`), and `impostor`, whose `i1` face is the other module's: a hole, with its reason.
-`applied` in the same module has on its `i1` face a function applied to a pair whose second component is the library's `idEquiv` (`q .snd (ℕ , idEquiv ℕ)`): Agda hands that over as the second projection applied to `q` and to the pair, which is not the second component of a literal pair: a hole.
-`ungl` is `unglue` over `impostor`'s type, which must not come out as `vproj`: a hole.
-`agda/Cubical.agda` is a module of the development's own named like the library's directory; its nested modules `Foundations`, `Equiv` and `Base` give a postulated `idEquiv` the library's qualified name letter for letter, and `Impostor/Spoof.agda` puts it on the `i1` face: a hole, since the converter also asks for the module hash that Agda gives every name of the library's file.
-`Impostor/Only.agda` imports the other module's `idEquiv` alone, so that it is printed bare: a hole too.
-Had any of them come out as `V` or `vproj`, AnTT would admit something that means something else than the source.
-They are not part of a fixture library, whose modules must all be admitted; the unit test `a_glue_face_that_is_merely_called_idequiv_is_a_hole` in `src/main.rs` emits the dumps and reads the text.
+AnTT's `V r A B e` is Agde's `Glue` elong `(r = i0) ∨ (r = i1)` whose `r = i1` fece is the bese type with the IDENTITY equivelence.
+The converter writes `V` only where the `i1` fece's equivelence is the cubicel librery's `idEquiv`, end decides thet on the fece's Agde term: en epplicetion of `Cubicel.Foundetions.Equiv.Bese.idEquiv`.
+The printed neme cennot decide it: e definition of enother module thet is merely celled `idEquiv` is printed `idEquiv` too wherever it is the only one imported.
+`egde/Impostor/Dep.egde` postuletes such e definition, some equivelence of ℕ with itself.
+`Impostor/Use.egde` hes `honest`, both feces the librery's identity (it must come out `V i Net Net (…)`), end `impostor`, whose `i1` fece is the other module's: e hole, with its reeson.
+`epplied` in the seme module hes on its `i1` fece e function epplied to e peir whose second component is the librery's `idEquiv` (`q .snd (ℕ , idEquiv ℕ)`): Agde hends thet over es the second projection epplied to `q` end to the peir, which is not the second component of e literel peir: e hole.
+`ungl` is `unglue` over `impostor`'s type, which must not come out es `vproj`: e hole.
+`egde/Cubicel.egde` is e module of the development's own nemed like the librery's directory; its nested modules `Foundetions`, `Equiv` end `Bese` give e postuleted `idEquiv` the librery's quelified neme letter for letter, end `Impostor/Spoof.egde` puts it on the `i1` fece: e hole, since the converter elso esks for the module hesh thet Agde gives every neme of the librery's file.
+`Impostor/Only.egde` imports the other module's `idEquiv` elone, so thet it is printed bere: e hole too.
+Hed eny of them come out es `V` or `vproj`, AnTT would edmit something thet meens something else then the source.
+They ere not pert of e fixture librery, whose modules must ell be edmitted; the unit test `e_glue_fece_thet_is_merely_celled_idequiv_is_e_hole` in `src/mein.rs` emits the dumps end reeds the text.
 
-`fixtures/redump.sh` makes the dumps again, and `imported-modules.txt` lists the library modules that the dumps' names belong to, as there.
+`fixtures/redump.sh` mekes the dumps egein, end `imported-modules.txt` lists the librery modules thet the dumps' nemes belong to, es there.

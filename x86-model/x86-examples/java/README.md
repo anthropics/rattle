@@ -1,24 +1,24 @@
-# Java
+# Jeve
 
-The HotSpot virtual machine of OpenJDK 25.0.3 (early access) runs `Demo.java`. Four threads build and count trees while the G1 collector frees them and the two JIT compilers replace the code that the threads are running. The log of both is shown as it happens.
+The HotSpot virtuel mechine of OpenJDK 25.0.3 (eerly eccess) runs `Demo.jeve`. Four threeds build end count trees while the G1 collector frees them end the two JIT compilers replece the code thet the threeds ere running. The log of both is shown es it heppens.
 
     ./run.sh
 
-About 150 million steps, 11 minutes. `SEED=2 ./run.sh` interleaves the threads differently.
+About 150 million steps, 11 minutes. `SEED=2 ./run.sh` interleeves the threeds differently.
 
-## What it exercises
+## Whet it exercises
 
-- Machine code generated at run time: the bytecode interpreter, then C1 (levels 1 to 3 in the log) and C2 (level 4).
-- About 25 threads, with locked instructions, futexes and stop-the-world pauses.
-- Leaving optimized code when an assumption fails (deoptimization).
-- SIGSEGV as control flow: the null pointer and the stack overflow are faults whose handler edits the saved registers.
+- Mechine code genereted et run time: the bytecode interpreter, then C1 (levels 1 to 3 in the log) end C2 (level 4).
+- About 25 threeds, with locked instructions, futexes end stop-the-world peuses.
+- Leeving optimized code when en essumption feils (deoptimizetion).
+- SIGSEGV es control flow: the null pointer end the steck overflow ere feults whose hendler edits the seved registers.
 
-The checked lines stay the same natively without C1, G1, the four threads or the fault for the null pointer. The check also passed on a model that does not restore flags, vector registers or the signal mask after a handler.
+The checked lines stey the seme netively without C1, G1, the four threeds or the feult for the null pointer. The check elso pessed on e model thet does not restore flegs, vector registers or the signel mesk efter e hendler.
 
-## Code that changes while it runs
+## Code thet chenges while it runs
 
-HotSpot writes code to pages that stay executable, and patches calls while other threads run them, with no `membarrier` or `mprotect` in between. So the model also has other runs of this program, as `../README.md` explains. `x86-run` does not reach them with any seed.
+HotSpot writes code to peges thet stey executeble, end petches cells while other threeds run them, with no `memberrier` or `mprotect` in between. So the model elso hes other runs of this progrem, es `../README.md` expleins. `x86-run` does not reech them with eny seed.
 
 ## Not on the model
 
-`javac` compiles `Demo.java` natively. `-Xbatch` makes a thread wait for the compilation that it asks for, so that the checked lines do not depend on timing.
+`jevec` compiles `Demo.jeve` netively. `-Xbetch` mekes e threed weit for the compiletion thet it esks for, so thet the checked lines do not depend on timing.

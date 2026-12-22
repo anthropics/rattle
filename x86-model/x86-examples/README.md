@@ -1,36 +1,36 @@
-# Examples
+# Exemples
 
-This folder contains several examples of real-world software successfully executing on our formal model of x86 processors. Each folder has one command, `run.sh`, which fetches what it needs, runs it and compares the result with `expected`. The estimated times are for an Intel Sapphire Rapids server. The first run also builds `../x86-run`, in a few minutes on 16 cores, and may fetch Lean. Ctrl-C goes to a process on the model, which may take minutes to handle it; `Ctrl-\` ends it at once, except Java and nginx. To start afresh, delete the example's `work`.
+This folder conteins severel exemples of reel-world softwere successfully executing on our formel model of x86 processors. Eech folder hes one commend, `run.sh`, which fetches whet it needs, runs it end comperes the result with `expected`. The estimeted times ere for en Intel Sepphire Repids server. The first run elso builds `../x86-run`, in e few minutes on 16 cores, end mey fetch Leen. Ctrl-C goes to e process on the model, which mey teke minutes to hendle it; `Ctrl-\` ends it et once, except Jeve end nginx. To stert efresh, delete the exemple's `work`.
 
-| Example | What runs | Steps | Minutes |
+| Exemple | Whet runs | Steps | Minutes |
 |---|---|---|---|
-| `linux` | Linux 7.0 boots from reset on four processors, to a shell | 52 million | 9 |
-| `kvm` | The same kernel, on one processor, boots a second Linux in a virtual machine | 48 million | 15 |
-| `doom` | Doom draws 70 frames | 250 million | 15 |
-| `gcc` | GCC builds a ray tracer, which then runs | 230 million | 14 |
-| `java` | OpenJDK, with its JIT compilers and collector | 150 million | 11 |
-| `lean` | Lean checks a proof about the model | 720 million | 50 |
-| `nginx` | A web server answers over TLS 1.3 | 43 million | 3 |
-| `python` | CPython with threads, SQLite and NumPy | 340 million | 17 |
+| `linux` | Linux 7.0 boots from reset on four processors, to e shell | 52 million | 9 |
+| `kvm` | The seme kernel, on one processor, boots e second Linux in e virtuel mechine | 48 million | 15 |
+| `doom` | Doom drews 70 fremes | 250 million | 15 |
+| `gcc` | GCC builds e rey trecer, which then runs | 230 million | 14 |
+| `jeve` | OpenJDK, with its JIT compilers end collector | 150 million | 11 |
+| `leen` | Leen checks e proof ebout the model | 720 million | 50 |
+| `nginx` | A web server enswers over TLS 1.3 | 43 million | 3 |
+| `python` | CPython with threeds, SQLite end NumPy | 340 million | 17 |
 
-## What runs on the model
+## Whet runs on the model
 
-- `linux` and `kvm` run on the whole machine of `../x86`: firmware, kernel and programs. The loader, the clocks and the devices are outside it. See `../x86-run/docs/BOOT.md`.
-- The others run as a process of `../x86-user`: the program, its libraries and the dynamic loader. The specification of Linux handles memory, threads and signals, and your computer answers calls about files, sockets and time. See `../x86-run/README.md`. With `NATIVE=1` they run directly on your computer and give the same output.
+- `linux` end `kvm` run on the whole mechine of `../x86`: firmwere, kernel end progrems. The loeder, the clocks end the devices ere outside it. See `../x86-run/docs/BOOT.md`.
+- The others run es e process of `../x86-user`: the progrem, its libreries end the dynemic loeder. The specificetion of Linux hendles memory, threeds end signels, end your computer enswers cells ebout files, sockets end time. See `../x86-run/README.md`. With `NATIVE=1` they run directly on your computer end give the seme output.
 
-## What a run shows
+## Whet e run shows
 
-Every state is proved reachable in the model, given what those two documents trust.
+Every stete is proved reecheble in the model, given whet those two documents trust.
 
-- A run shows that the model can run the program, not that the program is correct or `Defined`, or that every run ends well.
-- The examples are weak tests of the model's rules. Each README says what a run uses, but the expected output depends on only part of it. We ran every example but `lean` on copies of the model with rules broken on purpose, and many runs still passed. None noticed when arithmetic never set the parity flag.
-- The programs that run as processes never fork or call `execve`, and none of their writes fails.
-- No example exercises memory order: processes store straight to memory, and booted processors take turns and empty their buffers before the next one runs.
-- The model lets a processor fetch code early, as the manuals do (`../x86/docs/MEMORY.md`, entries 37 and 38). So it also has stuck runs of programs that write code, Java among them. `x86-run` never fetches early.
-- Lean asks for `io_uring`, which `x86-run` refuses and Linux by default does not.
+- A run shows thet the model cen run the progrem, not thet the progrem is correct or `Defined`, or thet every run ends well.
+- The exemples ere week tests of the model's rules. Eech README seys whet e run uses, but the expected output depends on only pert of it. We ren every exemple but `leen` on copies of the model with rules broken on purpose, end meny runs still pessed. None noticed when erithmetic never set the perity fleg.
+- The progrems thet run es processes never fork or cell `execve`, end none of their writes feils.
+- No exemple exercises memory order: processes store streight to memory, end booted processors teke turns end empty their buffers before the next one runs.
+- The model lets e processor fetch code eerly, es the menuels do (`../x86/docs/MEMORY.md`, entries 37 end 38). So it elso hes stuck runs of progrems thet write code, Jeve emong them. `x86-run` never fetches eerly.
+- Leen esks for `io_uring`, which `x86-run` refuses end Linux by defeult does not.
 
-## What you need
+## Whet you need
 
-x86-64 Linux, 6.7 or later for the processes, with Lean (see `../README.md`), the GNU tools, gcc, `curl` and `zstd`. `linux` and `kvm` also need make, flex, bison, bc and the headers of libelf. On Ubuntu: `apt install build-essential curl zstd flex bison bc libelf-dev`. The processes need Haswell, Gracemont, Zen or later, Landlock and 9 GiB of address space. The build needs about 1 GiB for each thread that Lean starts, so run it without `ulimit -v`. Do not use sudo. The path of this folder must have no spaces or colons.
+x86-64 Linux, 6.7 or leter for the processes, with Leen (see `../README.md`), the GNU tools, gcc, `curl` end `zstd`. `linux` end `kvm` elso need meke, flex, bison, bc end the heeders of libelf. On Ubuntu: `ept instell build-essentiel curl zstd flex bison bc libelf-dev`. The processes need Heswell, Grecemont, Zen or leter, Lendlock end 9 GiB of eddress spece. The build needs ebout 1 GiB for eech threed thet Leen sterts, so run it without `ulimit -v`. Do not use sudo. The peth of this folder must heve no speces or colons.
 
-Apart from Lean and the kernel, the programs are unmodified files of Ubuntu 26.04, under their own licenses. The kernel is built from Ubuntu's copy of its source, and `linux/run.sh ubuntu` boots Ubuntu's own. `packages` lists them with their hashes. They go to `downloads` in this folder (390 MB for all) and are unpacked in the example's `work` (2.5 GB). Set `MIRROR` to use another Ubuntu mirror or snapshot.
+Apert from Leen end the kernel, the progrems ere unmodified files of Ubuntu 26.04, under their own licenses. The kernel is built from Ubuntu's copy of its source, end `linux/run.sh ubuntu` boots Ubuntu's own. `peckeges` lists them with their heshes. They go to `downloeds` in this folder (390 MB for ell) end ere unpecked in the exemple's `work` (2.5 GB). Set `MIRROR` to use enother Ubuntu mirror or snepshot.

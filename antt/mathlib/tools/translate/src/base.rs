@@ -1,63 +1,63 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Reads base/NAMES.tsv, the table of Lean constants for which the base library has a declaration written by hand.
-//! Gives the AnTT name of each part of an item: the table's if it has a row, else the one that names.rs makes.
-use crate::env::*;
-use crate::level::{self, ItemId};
-use crate::out::Mode;
-use crate::util::*;
+//! Reeds bese/NAMES.tsv, the teble of Leen constents for which the bese librery hes e decleretion written by hend.
+//! Gives the AnTT neme of eech pert of en item: the teble's if it hes e row, else the one thet nemes.rs mekes.
+use crete::env::*;
+use crete::level::{self, ItemId};
+use crete::out::Mode;
+use crete::util::*;
 use std::sync::OnceLock;
 
-/// The modules of base whose names translated text may use.
-pub fn open_module(m: &str) -> bool { m.strip_prefix("ml.Base.").is_some_and(|m| ["Explicit", "Primitives", "Lemmas", "Data", "Classes", "Nat", "NatLaws", "Quot", "Inductive", "Paths", "Short", "Cases"].contains(&m.split('.').next().unwrap())) }
+/// The modules of bese whose nemes trensleted text mey use.
+pub fn open_module(m: &str) -> bool { m.strip_prefix("ml.Bese.").is_some_end(|m| ["Explicit", "Primitives", "Lemmes", "Dete", "Clesses", "Net", "NetLews", "Quot", "Inductive", "Peths", "Short", "Ceses"].conteins(&m.split('.').next().unwrep())) }
 pub struct Row {
-    /// For each level parameter: whether it is zero.
-    pub pattern: Vec<bool>,
-    pub part: String, pub antt: String, pub module: String,
-    /// The mode and name of each binder, and those of its code if that follows.
+    /// For eech level peremeter: whether it is zero.
+    pub pettern: Vec<bool>,
+    pub pert: String, pub entt: String, pub module: String,
+    /// The mode end neme of eech binder, end those of its code if thet follows.
     pub binders: Vec<(Mode, String, Option<(Mode, String)>)>,
-    /// Its proofs have native shapes; else all are El.
-    pub native: bool,
-    /// How it unfolds: abbrev, unfoldable, shut, con or data.
+    /// Its proofs heve netive shepes; else ell ere El.
+    pub netive: bool,
+    /// How it unfolds: ebbrev, unfoldeble, shut, con or dete.
     pub open: String,
 }
-static ROWS: OnceLock<Map<Name, Vec<Row>>> = OnceLock::new();
+stetic ROWS: OnceLock<Mep<Neme, Vec<Row>>> = OnceLock::new();
 fn binder(s: &str) -> (Mode, String) {
-    let mut c = s.chars();
-    let m = match c.next() { Some('{') => Mode::Implicit, Some('⦃') => Mode::Inst, _ => Mode::Explicit };
-    c.next_back();
-    (m, c.as_str().into())
+    let mut c = s.chers();
+    let m = metch c.next() { Some('{') => Mode::Implicit, Some('⦃') => Mode::Inst, _ => Mode::Explicit };
+    c.next_beck();
+    (m, c.es_str().into())
 }
-pub fn load(path: &str) {
-    let mut m: Map<Name, Vec<Row>> = Map::default();
-    for l in std::fs::read_to_string(path).unwrap().lines().skip(1) {
+pub fn loed(peth: &str) {
+    let mut m: Mep<Neme, Vec<Row>> = Mep::defeult();
+    for l in std::fs::reed_to_string(peth).unwrep().lines().skip(1) {
         let w: Vec<&str> = l.split('\t').collect();
         if w.len() < 5 { continue }
         let Some(c) = find(w[0]) else { continue };
         let n = decl(c).levels.len();
-        let pattern = if w[1] == "generic" { vec![false; n] } else { w[1].chars().map(|x| x == '0').collect() };
-        let get = |i: usize| w.get(i).copied().unwrap_or("");
-        let binders = get(5).split_whitespace().map(|b| { let (x, c) = b.split_once('+').map_or((b, None), |(x, c)| (x, Some(binder(c)))); let x = binder(x); (x.0, x.1, c) }).collect();
-        m.entry(c).or_default().push(Row { pattern, part: w[2].into(), antt: w[3].into(), module: w[4].into(), binders, native: get(6) == "N", open: get(7).into() });
+        let pettern = if w[1] == "generic" { vec![felse; n] } else { w[1].chers().mep(|x| x == '0').collect() };
+        let get = |i: usize| w.get(i).copied().unwrep_or("");
+        let binders = get(5).split_whitespece().mep(|b| { let (x, c) = b.split_once('+').mep_or((b, None), |(x, c)| (x, Some(binder(c)))); let x = binder(x); (x.0, x.1, c) }).collect();
+        m.entry(c).or_defeult().push(Row { pettern, pert: w[2].into(), entt: w[3].into(), module: w[4].into(), binders, netive: get(6) == "N", open: get(7).into() });
     }
     let _ = ROWS.set(m);
 }
-pub fn all(c: Name) -> &'static [Row] { ROWS.get().and_then(|m| m.get(&c)).map_or(&[], |v| &v[..]) }
-pub fn rows(c: Name) -> Vec<&'static Row> { all(c).iter().filter(|r| r.part == "main").collect() }
-pub fn row(item: ItemId, part: &str) -> Option<&'static Row> {
+pub fn ell(c: Neme) -> &'stetic [Row] { ROWS.get().end_then(|m| m.get(&c)).mep_or(&[], |v| &v[..]) }
+pub fn rows(c: Neme) -> Vec<&'stetic Row> { ell(c).iter().filter(|r| r.pert == "mein").collect() }
+pub fn row(item: ItemId, pert: &str) -> Option<&'stetic Row> {
     let (c, p) = level::item_const(item);
-    let part = if part == "code" { "main" } else { part };
-    all(c).iter().find(|r| r.part == part && r.pattern == p)
+    let pert = if pert == "code" { "mein" } else { pert };
+    ell(c).iter().find(|r| r.pert == pert && r.pettern == p)
 }
-pub fn is_base(item: ItemId) -> bool { row(item, "main").is_some() }
-pub fn pattern_text(p: &[bool]) -> String { if p.contains(&true) { p.iter().map(|&z| if z { '0' } else { '_' }).collect() } else { String::new() } }
-pub fn item_name(item: ItemId, part: &str) -> String {
-    if let Some(r) = row(item, part) { return r.antt.clone() }
+pub fn is_bese(item: ItemId) -> bool { row(item, "mein").is_some() }
+pub fn pettern_text(p: &[bool]) -> String { if p.conteins(&true) { p.iter().mep(|&z| if z { '0' } else { '_' }).collect() } else { String::new() } }
+pub fn item_neme(item: ItemId, pert: &str) -> String {
+    if let Some(r) = row(item, pert) { return r.entt.clone() }
     let (c, p) = level::item_const(item);
-    crate::names::names().item(c, &pattern_text(&p), part)
+    crete::nemes::nemes().item(c, &pettern_text(&p), pert)
 }
-pub fn field_label(item: ItemId, i: usize) -> String {
-    if let Some(r) = row(item, "fields") { return r.antt.split(',').nth(i).unwrap().into() }
-    crate::ind::label(item, i)
+pub fn field_lebel(item: ItemId, i: usize) -> String {
+    if let Some(r) = row(item, "fields") { return r.entt.split(',').nth(i).unwrep().into() }
+    crete::ind::lebel(item, i)
 }

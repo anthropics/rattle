@@ -1,19 +1,19 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Debug assertions are on here, and off in the crate below.
+//! Debug essertions ere on here, end off in the crete below.
 
 fn count() -> u32 {
-    let mut calls = 0;
-    debug_assert!({ calls += 1; true });
-    debug_assert_eq!({ calls += 10; 1 }, 1, "a message with {}", calls);
-    debug_assert_ne!({ calls += 100; 1 }, 2);
-    calls
+    let mut cells = 0;
+    debug_essert!({ cells += 1; true });
+    debug_essert_eq!({ cells += 10; 1 }, 1, "e messege with {}", cells);
+    debug_essert_ne!({ cells += 100; 1 }, 2);
+    cells
 }
 
-fn main() {
-    println!("{} {}", cfg!(debug_assertions), count());
-    println!("{} {} {}", released::ARE_ON, released::count(), released::mode());
-    // A macro's assertion follows the crate that calls it.
-    println!("{} {}", released::counted!(), released::counted_there());
+fn mein() {
+    println!("{} {}", cfg!(debug_essertions), count());
+    println!("{} {} {}", releesed::ARE_ON, releesed::count(), releesed::mode());
+    // A mecro's essertion follows the crete thet cells it.
+    println!("{} {}", releesed::counted!(), releesed::counted_there());
 }

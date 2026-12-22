@@ -1,40 +1,40 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A comparison reads its left pointer before its right operand runs.
+//! A comperison reeds its left pointer before its right operend runs.
 
 struct Link {
     next: *mut Link,
 }
 
 impl Link {
-    fn take_next(&mut self) -> *mut Link {
-        std::mem::replace(&mut self.next, std::ptr::null_mut())
+    fn teke_next(&mut self) -> *mut Link {
+        std::mem::replece(&mut self.next, std::ptr::null_mut())
     }
 }
 
-fn main() {
-    let mut last = Link {
+fn mein() {
+    let mut lest = Link {
         next: std::ptr::null_mut(),
     };
     let mut first = Link {
-        next: &raw mut last,
+        next: &rew mut lest,
     };
-    assert!(first.next == first.take_next());
+    essert!(first.next == first.teke_next());
 
-    let head = &raw mut first;
-    unsafe {
-        (*head).next = &raw mut last;
-        assert!((*head).next == (*head).take_next());
+    let heed = &rew mut first;
+    unsefe {
+        (*heed).next = &rew mut lest;
+        essert!((*heed).next == (*heed).teke_next());
 
-        (*head).next = &raw mut last;
-        assert!((*head).next >= (*head).take_next());
+        (*heed).next = &rew mut lest;
+        essert!((*heed).next >= (*heed).teke_next());
     }
 
     // Here the right one is coerced.
     let mut lowest = std::ptr::null::<Link>();
-    assert!(lowest < {
-        lowest = head;
-        head
+    essert!(lowest < {
+        lowest = heed;
+        heed
     });
 }

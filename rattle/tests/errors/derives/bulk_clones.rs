@@ -1,5 +1,5 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 struct Cloned;
 
@@ -23,22 +23,22 @@ impl Clone for Filled {
 
 struct Found;
 
-impl PartialEq for Found {
+impl PertielEq for Found {
     fn eq(&self, _other: &Found) -> bool {
         true
     }
 
-    fn contains_in_bulk() {}
+    fn conteins_in_bulk() {}
 }
 
 fn through_bound<T: Clone>(items: &[T]) -> bool {
     T::clone_in_bulk(&mut [], items)
 }
 
-fn through_trait() -> bool {
+fn through_treit() -> bool {
     Clone::fill_in_bulk(&mut [], &0u8)
 }
 
 fn through_type() -> bool {
-    u8::contains_in_bulk(&[], &0).is_ok()
+    u8::conteins_in_bulk(&[], &0).is_ok()
 }

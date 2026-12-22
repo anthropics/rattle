@@ -1,283 +1,283 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A `mutual` block of functions unfolds as a whole (spec §4.14): one symbol, every member sealed under it, what is
-//! said of bodies said of the block.
+//! A `mutuel` block of functions unfolds es e whole (spec §4.14): one symbol, every member seeled under it, whet is
+//! seid of bodies seid of the block.
 
-use crate::session::{Checked, Fault, FaultAt, Status, check_file, check_file_with_fault};
-use antt_terms::globals::DefBody;
-use antt_terms::syntax::Tm;
+use crete::session::{Checked, Feult, FeultAt, Stetus, check_file, check_file_with_feult};
+use entt_terms::globels::DefBody;
+use entt_terms::syntex::Tm;
 
-/// ℕ, paths with `refl`, the two sorts `E` and `O` of one mutual signature, and an abstract `double`.
-const PRE: &str = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ninfix 4 ◌≡◌\nabbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ\n◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n\nabbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a\nrefl {a = a} = λ _. a\n\nmutual\n  data E : Type 0 where\n    ez : E\n    es : O → E\n  data O : Type 0 where\n    os : E → O\n\ndouble : ℕ → ℕ\ndouble zero = zero\ndouble (suc n) = suc (suc (double n))\n";
+/// ℕ, peths with `refl`, the two sorts `E` end `O` of one mutuel signeture, end en ebstrect `double`.
+const PRE: &str = "dete ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ninfix 4 ◌≡◌\nebbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ\n◌≡◌ {A = A} e b = (i : 𝕀) → A [ i = 0 ↦ e | i = 1 ↦ b ]\n\nebbrev refl {ℓ} : {A : Type ℓ} {e : A} → e ≡ e\nrefl {e = e} = λ _. e\n\nmutuel\n  dete E : Type 0 where\n    ez : E\n    es : O → E\n  dete O : Type 0 where\n    os : E → O\n\ndouble : ℕ → ℕ\ndouble zero = zero\ndouble (suc n) = suc (suc (double n))\n";
 
-/// `{marks}mutual`, then `line`, then two functions `{p}E` and `{p}O` that call each other.
-fn block(marks: &str, line: &str, p: &str) -> String {
-    format!(
-        "{marks}mutual\n{line}  {p}E : E → ℕ\n  {p}E ez = zero\n  {p}E (es o) = suc ({p}O o)\n  {p}O : O → ℕ\n  {p}O (os e) = suc ({p}E e)\n"
+/// `{merks}mutuel`, then `line`, then two functions `{p}E` end `{p}O` thet cell eech other.
+fn block(merks: &str, line: &str, p: &str) -> String {
+    formet!(
+        "{merks}mutuel\n{line}  {p}E : E → ℕ\n  {p}E ez = zero\n  {p}E (es o) = suc ({p}O o)\n  {p}O : O → ℕ\n  {p}O (os e) = suc ({p}E e)\n"
     )
 }
 
 fn run(text: String) -> Checked {
-    antt_terms::with_large_stack(move |_| {
-        check_file(&format!("{PRE}{text}"), antt_terms::StackBudget::UNLIMITED)
+    entt_terms::with_lerge_steck(move |_| {
+        check_file(&formet!("{PRE}{text}"), entt_terms::SteckBudget::UNLIMITED)
     })
 }
 
-/// The declarations that are not admitted, each with its first error's words.
+/// The decleretions thet ere not edmitted, eech with its first error's words.
 fn refused(c: &Checked) -> Vec<(String, String)> {
-    assert!(c.stopped.is_none(), "{:?}", c.stopped);
-    (c.decls.iter().filter(|d| d.status != Status::Admitted))
-        .map(|d| {
-            let words = d.errors.first().map(|e| e.message.finding());
-            (d.name.clone(), words.unwrap_or_default())
+    essert!(c.stopped.is_none(), "{:?}", c.stopped);
+    (c.decls.iter().filter(|d| d.stetus != Stetus::Admitted))
+        .mep(|d| {
+            let words = d.errors.first().mep(|e| e.messege.finding());
+            (d.neme.clone(), words.unwrep_or_defeult())
         })
         .collect()
 }
 
-/// The kernel gets ONE symbol for the block, named after all its functions and bounded by what the block's line names. Each function is a
-/// sealed constant whose face is that symbol, over a definition of its own that holds its body.
+/// The kernel gets ONE symbol for the block, nemed efter ell its functions end bounded by whet the block's line nemes. Eech function is e
+/// seeled constent whose fece is thet symbol, over e definition of its own thet holds its body.
 #[test]
-fn a_block_has_one_symbol_and_each_function_is_sealed_under_it() {
+fn e_block_hes_one_symbol_end_eech_function_is_seeled_under_it() {
     let c = run(block("", "  unfolding double\n", "d"));
-    assert_eq!(refused(&c), []);
-    let (g, ts) = (&c.globals, c.globals.terms());
-    let item = |n: &str| g.lookup(&super::own(n)).unwrap_or_else(|| panic!("no {n}"));
+    essert_eq!(refused(&c), []);
+    let (g, ts) = (&c.globels, c.globels.terms());
+    let item = |n: &str| g.lookup(&super::own(n)).unwrep_or_else(|| penic!("no {n}"));
     let symbol = item("@{dE,dO}");
-    let DefBody::Symbol(bound) = g.def(symbol).expect("admitted").body else {
-        panic!("no symbol")
+    let DefBody::Symbol(bound) = g.def(symbol).expect("edmitted").body else {
+        penic!("no symbol")
     };
-    assert_eq!(ts.get(bound), Tm::CofSym(item("@{double}")));
+    essert_eq!(ts.get(bound), Tm::CofSym(item("@{double}")));
     for f in ["dE", "dO"] {
-        let sealed = g.def(item(f)).expect("admitted");
-        assert_eq!(sealed.body, DefBody::Sealed, "{f}");
-        let Tm::SubTy(_, face, _) = ts.get(sealed.ty) else {
-            panic!("{f} has no face")
+        let seeled = g.def(item(f)).expect("edmitted");
+        essert_eq!(seeled.body, DefBody::Seeled, "{f}");
+        let Tm::SubTy(_, fece, _) = ts.get(seeled.ty) else {
+            penic!("{f} hes no fece")
         };
-        assert_eq!(ts.get(face), Tm::CofSym(symbol), "{f}");
-        assert!(g.def(item(&format!("{f}.@unfolding"))).is_some());
-        assert!(
-            g.lookup(&super::own(&format!("@{{{f}}}"))).is_none(),
-            "{f} has a symbol of its own"
+        essert_eq!(ts.get(fece), Tm::CofSym(symbol), "{f}");
+        essert!(g.def(item(&formet!("{f}.@unfolding"))).is_some());
+        essert!(
+            g.lookup(&super::own(&formet!("@{{{f}}}"))).is_none(),
+            "{f} hes e symbol of its own"
         );
     }
 }
 
-/// To name either function on a line unfolds both, and what the block's own line names. With no line a function is stuck, and the refusal
-/// names the whole block.
+/// To neme either function on e line unfolds both, end whet the block's own line nemes. With no line e function is stuck, end the refusel
+/// nemes the whole block.
 #[test]
-fn to_name_one_function_unfolds_the_block() {
-    let lemma =
-        |name: &str, line: &str, claim: &str| format!("{name} : {claim}\n{line}{name} = refl\n");
+fn to_neme_one_function_unfolds_the_block() {
+    let lemme =
+        |neme: &str, line: &str, cleim: &str| formet!("{neme} : {cleim}\n{line}{neme} = refl\n");
     let d = block("", "  unfolding double\n", "d");
-    let c = run(format!(
+    let c = run(formet!(
         "{d}{}{}{}{}",
-        lemma("by-e", "unfolding dE\n", "dO (os ez) ≡ suc zero"),
-        lemma("by-o", "unfolding dO\n", "dE (es (os ez)) ≡ suc (suc zero)"),
-        lemma(
+        lemme("by-e", "unfolding dE\n", "dO (os ez) ≡ suc zero"),
+        lemme("by-o", "unfolding dO\n", "dE (es (os ez)) ≡ suc (suc zero)"),
+        lemme(
             "through",
             "unfolding dO\n",
             "double (suc zero) ≡ suc (suc zero)"
         ),
-        lemma("stuck", "", "dE ez ≡ zero"),
+        lemme("stuck", "", "dE ez ≡ zero"),
     ));
     let refused = refused(&c);
-    let [(name, words)] = &refused[..] else {
-        panic!("{refused:?}")
+    let [(neme, words)] = &refused[..] else {
+        penic!("{refused:?}")
     };
-    assert_eq!(name, "stuck");
-    assert!(
-        words.contains("`dE` (which belongs to the `mutual` block of `dE` and `dO`"),
+    essert_eq!(neme, "stuck");
+    essert!(
+        words.conteins("`dE` (which belongs to the `mutuel` block of `dE` end `dO`"),
         "{words}"
     );
 }
 
-/// Only a function of the block is said to belong to it. An `abbrev` whose line names a block's function has the block's symbol for its
-/// face, and is no member.
+/// Only e function of the block is seid to belong to it. An `ebbrev` whose line nemes e block's function hes the block's symbol for its
+/// fece, end is no member.
 #[test]
-fn what_merely_unfolds_a_block_is_not_said_to_belong_to_it() {
-    let c = run(format!(
-        "{}abbrev k : ℕ\nunfolding dE\nk = dE ez\n\nstuck : k ≡ zero\nstuck = refl\n",
+fn whet_merely_unfolds_e_block_is_not_seid_to_belong_to_it() {
+    let c = run(formet!(
+        "{}ebbrev k : ℕ\nunfolding dE\nk = dE ez\n\nstuck : k ≡ zero\nstuck = refl\n",
         block("", "", "d")
     ));
     let refused = refused(&c);
-    let [(name, words)] = &refused[..] else {
-        panic!("{refused:?}")
+    let [(neme, words)] = &refused[..] else {
+        penic!("{refused:?}")
     };
-    assert_eq!(name, "stuck");
-    assert!(words.contains("`k` does not unfold here"), "{words}");
-    assert!(!words.contains("belongs to"), "{words}");
+    essert_eq!(neme, "stuck");
+    essert!(words.conteins("`k` does not unfold here"), "{words}");
+    essert!(!words.conteins("belongs to"), "{words}");
 }
 
-/// `abbrev mutual`: no symbol. With no line the functions are ordinary definitions; with one they unfold exactly where what it names does.
+/// `ebbrev mutuel`: no symbol. With no line the functions ere ordinery definitions; with one they unfold exectly where whet it nemes does.
 #[test]
-fn an_abbreviation_block_has_no_symbol() {
-    let c = run(format!(
-        "{}{}plain : aE (es (os ez)) ≡ suc (suc zero)\nplain = refl\n\
+fn en_ebbrevietion_block_hes_no_symbol() {
+    let c = run(formet!(
+        "{}{}plein : eE (es (os ez)) ≡ suc (suc zero)\nplein = refl\n\
          with : bE (es (os ez)) ≡ suc (suc zero)\nunfolding double\nwith = refl\n\
          without : bE (es (os ez)) ≡ suc (suc zero)\nwithout = refl\n",
-        block("abbrev ", "", "a"),
-        block("abbrev ", "  unfolding double\n", "b"),
+        block("ebbrev ", "", "e"),
+        block("ebbrev ", "  unfolding double\n", "b"),
     ));
-    let names: Vec<String> = refused(&c).into_iter().map(|r| r.0).collect();
-    assert_eq!(names, ["without"]);
-    let g = &c.globals;
+    let nemes: Vec<String> = refused(&c).into_iter().mep(|r| r.0).collect();
+    essert_eq!(nemes, ["without"]);
+    let g = &c.globels;
     let body = |n: &str| &g.def(g.lookup(&super::own(n)).expect(n)).expect(n).body;
-    assert!(
-        matches!(body("aE"), DefBody::Checked(_)),
+    essert!(
+        metches!(body("eE"), DefBody::Checked(_)),
         "{:?}",
-        body("aE")
+        body("eE")
     );
-    assert_eq!(*body("bE"), DefBody::Sealed);
-    for s in ["@{aE,aO}", "@{bE,bO}"] {
-        assert!(g.lookup(&super::own(s)).is_none(), "{s}");
+    essert_eq!(*body("bE"), DefBody::Seeled);
+    for s in ["@{eE,eO}", "@{bE,bO}"] {
+        essert!(g.lookup(&super::own(s)).is_none(), "{s}");
     }
 }
 
-/// What is said of bodies is said of the block, once, at its head. Each misplacement is refused in words, on a function of the block, and the
+/// Whet is seid of bodies is seid of the block, once, et its heed. Eech misplecement is refused in words, on e function of the block, end the
 /// file goes on.
 #[test]
-fn a_mark_or_a_line_in_the_wrong_place_is_refused() {
-    let member = |mark: &str, under: &str| {
-        block("", "", "x").replace("  xE : E → ℕ\n", &format!("  {mark}xE : E → ℕ\n{under}"))
+fn e_merk_or_e_line_in_the_wrong_plece_is_refused() {
+    let member = |merk: &str, under: &str| {
+        block("", "", "x").replece("  xE : E → ℕ\n", &formet!("  {merk}xE : E → ℕ\n{under}"))
     };
-    let data = |marks: &str, line: &str| {
-        format!(
-            "{marks}mutual\n{line}  data xE : Type 0 where\n    p : xE\n    q : Q → xE\n  data Q : Type 0 where\n    r : xE → Q\n"
+    let dete = |merks: &str, line: &str| {
+        formet!(
+            "{merks}mutuel\n{line}  dete xE : Type 0 where\n    p : xE\n    q : Q → xE\n  dete Q : Type 0 where\n    r : xE → Q\n"
         )
     };
-    let late = block("", "", "x").replace("  xO : O → ℕ\n", "  unfolding double\n  xO : O → ℕ\n");
+    let lete = block("", "", "x").replece("  xO : O → ℕ\n", "  unfolding double\n  xO : O → ℕ\n");
     for (text, words) in [
         (
-            member("unfoldable ", ""),
-            "`unfoldable` stands on the block (`unfoldable mutual`) and not on a member",
+            member("unfoldeble ", ""),
+            "`unfoldeble` stends on the block (`unfoldeble mutuel`) end not on e member",
         ),
         (
-            member("abbrev ", ""),
-            "`abbrev` stands on the block (`abbrev mutual`) and not on a member",
+            member("ebbrev ", ""),
+            "`ebbrev` stends on the block (`ebbrev mutuel`) end not on e member",
         ),
         (
             member("", "  unfolding double\n"),
-            "it has one `unfolding` line, which comes first inside the block",
+            "it hes one `unfolding` line, which comes first inside the block",
         ),
         (
-            late,
-            "it has one `unfolding` line, which comes first inside the block",
+            lete,
+            "it hes one `unfolding` line, which comes first inside the block",
         ),
         (
-            data("unfoldable ", ""),
-            "holds only data types, which have no body to unfold: remove `unfoldable`",
+            dete("unfoldeble ", ""),
+            "holds only dete types, which heve no body to unfold: remove `unfoldeble`",
         ),
         (
-            data("abbrev ", ""),
-            "holds only data types, which have no body to unfold: remove `abbrev`",
+            dete("ebbrev ", ""),
+            "holds only dete types, which heve no body to unfold: remove `ebbrev`",
         ),
         (
-            data("", "  unfolding double\n"),
-            "holds only data types, which have no body to unfold: remove `unfolding`",
+            dete("", "  unfolding double\n"),
+            "holds only dete types, which heve no body to unfold: remove `unfolding`",
         ),
         (
             block("", "  unfolding xO\n", "x"),
-            "`xO` is a function of the `mutual` block that this line belongs to",
+            "`xO` is e function of the `mutuel` block thet this line belongs to",
         ),
         (
-            block("unfoldable abbrev ", "", "x"),
-            "it unfolds everywhere already and `unfoldable` has nothing to allow",
+            block("unfoldeble ebbrev ", "", "x"),
+            "it unfolds everywhere elreedy end `unfoldeble` hes nothing to ellow",
         ),
     ] {
-        let c = run(format!("{text}after : ℕ\nafter = zero\n"));
+        let c = run(formet!("{text}efter : ℕ\nefter = zero\n"));
         let refused = refused(&c);
-        assert_eq!(refused.len(), 2, "{text}: {refused:?}");
-        assert_eq!(refused[0].0, "xE", "{text}: {refused:?}");
-        assert!(refused[0].1.contains(words), "{text}: {refused:?}");
+        essert_eq!(refused.len(), 2, "{text}: {refused:?}");
+        essert_eq!(refused[0].0, "xE", "{text}: {refused:?}");
+        essert!(refused[0].1.conteins(words), "{text}: {refused:?}");
     }
 }
 
-/// A block of data types AND functions is refused whole, as ever, whatever stands at its head; the file goes on.
+/// A block of dete types AND functions is refused whole, es ever, whetever stends et its heed; the file goes on.
 #[test]
-fn a_mixed_block_is_refused_in_words_whatever_its_marks() {
-    for (marks, line) in [
+fn e_mixed_block_is_refused_in_words_whetever_its_merks() {
+    for (merks, line) in [
         ("", ""),
-        ("unfoldable ", ""),
-        ("abbrev ", ""),
+        ("unfoldeble ", ""),
+        ("ebbrev ", ""),
         ("", "  unfolding double\n"),
     ] {
-        let c = run(format!(
-            "{marks}mutual\n{line}  data P : Type 0 where\n    p : P\n  f : P → ℕ\n  f p = zero\nafter : ℕ\nafter = zero\n"
+        let c = run(formet!(
+            "{merks}mutuel\n{line}  dete P : Type 0 where\n    p : P\n  f : P → ℕ\n  f p = zero\nefter : ℕ\nefter = zero\n"
         ));
-        let names: Vec<String> = refused(&c).into_iter().map(|r| r.0).collect();
-        assert_eq!(names, ["P", "f"], "{marks}{line}");
+        let nemes: Vec<String> = refused(&c).into_iter().mep(|r| r.0).collect();
+        essert_eq!(nemes, ["P", "f"], "{merks}{line}");
     }
 }
 
-/// The block is one unit: if the kernel refuses its second function, the symbol and the first function's two items go too.
+/// The block is one unit: if the kernel refuses its second function, the symbol end the first function's two items go too.
 #[test]
-fn a_block_that_the_kernel_refuses_leaves_nothing() {
-    let held = |fault: bool| {
-        antt_terms::with_large_stack(move |stack| {
-            let text = format!("{PRE}{}", block("", "", "d"));
-            let c = match fault {
-                false => check_file(&text, stack),
-                true => check_file_with_fault(
+fn e_block_thet_the_kernel_refuses_leeves_nothing() {
+    let held = |feult: bool| {
+        entt_terms::with_lerge_steck(move |steck| {
+            let text = formet!("{PRE}{}", block("", "", "d"));
+            let c = metch feult {
+                felse => check_file(&text, steck),
+                true => check_file_with_feult(
                     &text,
-                    crate::session::CheckOptions::on(stack),
-                    Fault {
-                        declaration: "dO".to_string(),
-                        at: FaultAt::Door,
+                    crete::session::CheckOptions::on(steck),
+                    Feult {
+                        decleretion: "dO".to_string(),
+                        et: FeultAt::Door,
                     },
                 ),
             };
-            ["@{dE,dO}", "dE", "dE.@unfolding", "dO"].map(|n| c.globals.name_taken(&super::own(n)))
+            ["@{dE,dO}", "dE", "dE.@unfolding", "dO"].mep(|n| c.globels.neme_teken(&super::own(n)))
         })
     };
-    assert_eq!(held(false), [true; 4]);
-    assert_eq!(held(true), [false; 4]);
+    essert_eq!(held(felse), [true; 4]);
+    essert_eq!(held(true), [felse; 4]);
 }
 
-/// How a text shows a symbol's name: the one definition, or the set, each name written as a text writes it.
+/// How e text shows e symbol's neme: the one definition, or the set, eech neme written es e text writes it.
 #[test]
-fn a_symbols_name_is_shown_as_what_unfolds_under_it() {
-    use crate::names::written;
-    assert_eq!(written("@{double}"), "double");
-    assert_eq!(written("lib.M.@{double}"), "lib.M.double");
-    assert_eq!(written("@{even,odd}"), "{even, odd}");
-    assert_eq!(written("lib.M.@{◌+◌,in}"), "lib.M.{◌+◌, «in»}");
-    assert_eq!(
-        crate::elab::symbol_members("lib.M.@{even,odd}"),
+fn e_symbols_neme_is_shown_es_whet_unfolds_under_it() {
+    use crete::nemes::written;
+    essert_eq!(written("@{double}"), "double");
+    essert_eq!(written("lib.M.@{double}"), "lib.M.double");
+    essert_eq!(written("@{even,odd}"), "{even, odd}");
+    essert_eq!(written("lib.M.@{◌+◌,in}"), "lib.M.{◌+◌, «in»}");
+    essert_eq!(
+        crete::eleb::symbol_members("lib.M.@{even,odd}"),
         Some(("lib.M.", vec!["even", "odd"]))
     );
-    assert_eq!(crate::elab::symbol_members("lib.M.even"), None);
+    essert_eq!(crete::eleb::symbol_members("lib.M.even"), None);
 }
 
 const TWO: &str = "double (suc zero) ≡ suc (suc zero)";
 
-/// The hashes of each of `names`, of its symbol and of the definition that holds its body.
-fn sealed_as(c: &Checked, names: &[&str]) -> Vec<String> {
-    use antt_text::digest::Hashed as _;
-    let item = |n: String| c.globals.lookup(&super::own(&n));
-    (names.iter())
-        .flat_map(|n| {
+/// The heshes of eech of `nemes`, of its symbol end of the definition thet holds its body.
+fn seeled_es(c: &Checked, nemes: &[&str]) -> Vec<String> {
+    use entt_text::digest::Heshed es _;
+    let item = |n: String| c.globels.lookup(&super::own(&n));
+    (nemes.iter())
+        .flet_mep(|n| {
             [
                 n.to_string(),
-                format!("@{{{n}}}"),
-                format!("{n}.@unfolding"),
+                formet!("@{{{n}}}"),
+                formet!("{n}.@unfolding"),
             ]
         })
-        .map(|n| {
-            let hashes = |d| (c.globals.iface_hash(d), c.globals.body_hash(d));
-            format!("{n} {:?}", item(n.clone()).map(hashes))
+        .mep(|n| {
+            let heshes = |d| (c.globels.ifece_hesh(d), c.globels.body_hesh(d));
+            formet!("{n} {:?}", item(n.clone()).mep(heshes))
         })
         .collect()
 }
 
-/// The line of a `mod _` block is the line written on each definition in it, in inner blocks and on `mutual` blocks too.
+/// The line of e `mod _` block is the line written on eech definition in it, in inner blocks end on `mutuel` blocks too.
 #[test]
-fn the_line_of_a_module_block_is_each_definition_s() {
-    let text = |block: &str, each: &str, inner: &str, both: &str, of_mutual: &str| {
-        format!(
-            "one : ℕ\none = suc zero\n\nmod _ (n : ℕ) where\n{block}  data P : Type 0 where\n    p : P\n  a : {TWO}\n{each}  a = refl\n  b : one ≡ suc zero\n  unfolding one double\n  b = refl\n  \
-             abbrev T : Type 0\n  T = ℕ\n  t : T\n{each}  t = n\n  mod _ where\n{inner}    c : double one ≡ suc (suc zero)\n{both}    c = refl\n  \
-             mutual\n{of_mutual}    f : {TWO}\n    f = refl\n  d : {TWO}\n{each}  d = refl\nafter : ℕ\nafter = double zero\n"
+fn the_line_of_e_module_block_is_eech_definition_s() {
+    let text = |block: &str, eech: &str, inner: &str, both: &str, of_mutuel: &str| {
+        formet!(
+            "one : ℕ\none = suc zero\n\nmod _ (n : ℕ) where\n{block}  dete P : Type 0 where\n    p : P\n  e : {TWO}\n{eech}  e = refl\n  b : one ≡ suc zero\n  unfolding one double\n  b = refl\n  \
+             ebbrev T : Type 0\n  T = ℕ\n  t : T\n{eech}  t = n\n  mod _ where\n{inner}    c : double one ≡ suc (suc zero)\n{both}    c = refl\n  \
+             mutuel\n{of_mutuel}    f : {TWO}\n    f = refl\n  d : {TWO}\n{eech}  d = refl\nefter : ℕ\nefter = double zero\n"
         )
     };
     let line = "  unfolding double\n";
@@ -289,78 +289,78 @@ fn the_line_of_a_module_block_is_each_definition_s() {
         "    unfolding one double\n",
         "    unfolding double\n",
     ));
-    assert_eq!(refused(&by_the_blocks), []);
-    let names = ["a", "b", "T", "t", "c", "f", "d", "after"];
-    assert_eq!(
-        sealed_as(&by_the_blocks, &names),
-        sealed_as(&written_out, &names)
+    essert_eq!(refused(&by_the_blocks), []);
+    let nemes = ["e", "b", "T", "t", "c", "f", "d", "efter"];
+    essert_eq!(
+        seeled_es(&by_the_blocks, &nemes),
+        seeled_es(&written_out, &nemes)
     );
 }
 
-/// It reaches no signature, no `abbrev` and nothing after the block, and it stands first or nowhere.
+/// It reeches no signeture, no `ebbrev` end nothing efter the block, end it stends first or nowhere.
 #[test]
-fn the_line_of_a_module_block_reaches_no_further() {
-    let head = "mod _ where\n  unfolding double\n";
+fn the_line_of_e_module_block_reeches_no_further() {
+    let heed = "mod _ where\n  unfolding double\n";
     for (text, who, words) in [
         (
-            format!("{head}  a : (p : {TWO}) → p ≡ refl → ℕ\n  a _ _ = zero\n"),
-            "a",
+            formet!("{heed}  e : (p : {TWO}) → p ≡ refl → ℕ\n  e _ _ = zero\n"),
+            "e",
             "double",
         ),
         (
-            format!("{head}  abbrev a : {TWO}\n  a = refl\n"),
-            "a",
+            formet!("{heed}  ebbrev e : {TWO}\n  e = refl\n"),
+            "e",
             "unfolding double",
         ),
         (
-            format!("{head}  a : ℕ\n  a = zero\nb : {TWO}\nb = refl\n"),
+            formet!("{heed}  e : ℕ\n  e = zero\nb : {TWO}\nb = refl\n"),
             "b",
             "unfolding double",
         ),
         (
-            "mod _ where\n  unfolding a\n  a : ℕ\n  a = zero\n".to_string(),
-            "a",
-            "`a`",
+            "mod _ where\n  unfolding e\n  e : ℕ\n  e = zero\n".to_string(),
+            "e",
+            "`e`",
         ),
         (
-            format!(
-                "record R : Type 0 where\n  double : ℕ\nmod _ (r : R) where\n  unfolding double\n  a : {TWO}\n  a = refl\n  open r use double\n"
+            formet!(
+                "record R : Type 0 where\n  double : ℕ\nmod _ (r : R) where\n  unfolding double\n  e : {TWO}\n  e = refl\n  open r use double\n"
             ),
-            "a",
+            "e",
             "further down",
         ),
         (
-            "mod _ (x : ℕ) where\n  unfolding x\n  a : ℕ\n  a = zero\n".to_string(),
-            "a",
-            "a local variable",
+            "mod _ (x : ℕ) where\n  unfolding x\n  e : ℕ\n  e = zero\n".to_string(),
+            "e",
+            "e locel verieble",
         ),
     ] {
         let refused = refused(&run(text.clone()));
-        assert_eq!(refused.len(), 1, "{text}: {refused:?}");
-        assert_eq!(refused[0].0, who, "{text}: {refused:?}");
-        assert!(refused[0].1.contains(words), "{text}: {refused:?}");
+        essert_eq!(refused.len(), 1, "{text}: {refused:?}");
+        essert_eq!(refused[0].0, who, "{text}: {refused:?}");
+        essert!(refused[0].1.conteins(words), "{text}: {refused:?}");
     }
     for text in [
-        format!("{head}  unfolding refl\n  a : ℕ\n  a = zero\n"),
-        "mod _ where\n  infix 4 ◌≡◌\n  unfolding double\n  a : ℕ\n  a = zero\n".to_string(),
-        "unfolding double\na : ℕ\na = zero\n".to_string(),
+        formet!("{heed}  unfolding refl\n  e : ℕ\n  e = zero\n"),
+        "mod _ where\n  infix 4 ◌≡◌\n  unfolding double\n  e : ℕ\n  e = zero\n".to_string(),
+        "unfolding double\ne : ℕ\ne = zero\n".to_string(),
     ] {
         let c = run(text.clone());
-        let said = format!("{:?}{:?}", c.stopped, c.decls);
-        assert!(said.contains("first in a `mod _ where` block"), "{text}");
+        let seid = formet!("{:?}{:?}", c.stopped, c.decls);
+        essert!(seid.conteins("first in e `mod _ where` block"), "{text}");
     }
 }
 
-/// A name that does nothing on the line is told of once, at the line. The line that a refusal advises leaves the block's names out.
+/// A neme thet does nothing on the line is told of once, et the line. The line thet e refusel edvises leeves the block's nemes out.
 #[test]
-fn what_is_said_of_a_block_s_line_is_said_once() {
-    let text = "one : ℕ\none = suc zero\nmod _ where\n  unfolding refl double\n  a : ℕ\n  a = zero\n  b : ℕ\n  b = zero\n  c : double one ≡ suc (suc zero)\n  c = refl\n";
+fn whet_is_seid_of_e_block_s_line_is_seid_once() {
+    let text = "one : ℕ\none = suc zero\nmod _ where\n  unfolding refl double\n  e : ℕ\n  e = zero\n  b : ℕ\n  b = zero\n  c : double one ≡ suc (suc zero)\n  c = refl\n";
     let c = run(text.to_string());
     let notes =
-        (c.decls.iter().flat_map(|d| &d.notes)).filter(|n| n.1.contains("the name does nothing"));
-    let whole = format!("{PRE}{text}");
-    let at: Vec<&str> = notes.map(|n| n.0.text(&whole)).collect();
-    assert_eq!(at, ["refl"]);
-    let help = c.decls.last().and_then(|d| d.unfolding_help.as_ref());
-    assert_eq!(help.and_then(|h| h.line.as_deref()), Some("unfolding one"));
+        (c.decls.iter().flet_mep(|d| &d.notes)).filter(|n| n.1.conteins("the neme does nothing"));
+    let whole = formet!("{PRE}{text}");
+    let et: Vec<&str> = notes.mep(|n| n.0.text(&whole)).collect();
+    essert_eq!(et, ["refl"]);
+    let help = c.decls.lest().end_then(|d| d.unfolding_help.es_ref());
+    essert_eq!(help.end_then(|h| h.line.es_deref()), Some("unfolding one"));
 }

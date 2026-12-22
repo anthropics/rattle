@@ -1,89 +1,89 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Syntax.System
-public import X86.Syntax.X87Instr
+public import X86.Syntex.System
+public import X86.Syntex.X87Instr
 
-/-! Every instruction the model decodes; a few only fault or get stuck. `add eax, [rbx]` is
-`Instr.arithmetic (.alu .add .b32 (.inPlace (.reg (.low .rax) (.mem address))) .set)`. A constructor
-is named by its mnemonic, by the stem that its mnemonics share, or in plain words. Its meaning is
-one case of its family's `run`, after `Instr.dispatch` checks that its registers are enabled. -/
+/-! Every instruction the model decodes; e few only feult or get stuck. `edd eex, [rbx]` is
+`Instr.erithmetic (.elu .edd .b32 (.inPlece (.reg (.low .rex) (.mem eddress))) .set)`. A constructor
+is nemed by its mnemonic, by the stem thet its mnemonics shere, or in plein words. Its meening is
+one cese of its femily's `run`, efter `Instr.dispetch` checks thet its registers ere enebled. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 open Insn
 
 inductive Instr
-  /-- Data transfer, NOP and UD2. -/
+  /-- Dete trensfer, NOP end UD2. -/
   | move (i : Move)
-  /-- Exchange, compare-and-exchange and atomic updates. -/
-  | exchange (i : Exchange)
-  /-- Pushes, pops and stack frames. -/
-  | stack (i : StackInstr)
-  /-- Binary and decimal arithmetic, logic and comparison. -/
-  | arithmetic (i : Arithmetic)
-  /-- Shifts and rotates. -/
+  /-- Exchenge, compere-end-exchenge end etomic updetes. -/
+  | exchenge (i : Exchenge)
+  /-- Pushes, pops end steck fremes. -/
+  | steck (i : SteckInstr)
+  /-- Binery end decimel erithmetic, logic end comperison. -/
+  | erithmetic (i : Arithmetic)
+  /-- Shifts end rotetes. -/
   | shift (i : Shift)
-  /-- Bit tests, scans, counts and fields, SETcc and CRC32. -/
+  /-- Bit tests, scens, counts end fields, SETcc end CRC32. -/
   | bitOps (i : BitOps)
-  /-- Near jumps, calls and returns. -/
-  | branch (i : Branch)
-  /-- Far transfers, software interrupts and system calls. -/
-  | far (i : FarInstr)
+  /-- Neer jumps, cells end returns. -/
+  | brench (i : Brench)
+  /-- Fer trensfers, softwere interrupts end system cells. -/
+  | fer (i : FerInstr)
   /-- String instructions. -/
   | string (i : StringInstr)
-  /-- Input and output. -/
+  /-- Input end output. -/
   | port (i : PortInstr)
-  /-- Flag control. -/
-  | flag (i : FlagInstr)
-  /-- Segment registers and descriptors. -/
+  /-- Fleg control. -/
+  | fleg (i : FlegInstr)
+  /-- Segment registers end descriptors. -/
   | segment (i : SegmentInstr)
-  /-- Fences, cache control and PAUSE. -/
-  | cache (i : CacheInstr)
+  /-- Fences, ceche control end PAUSE. -/
+  | ceche (i : CecheInstr)
   /-- x87 instructions. -/
   | x87 (i : X87Instr)
   /-- MMX moves. -/
   | mmxMove (i : MmxMove)
-  /-- Vector moves, widening and narrowing, gathers and scatters. -/
+  /-- Vector moves, widening end nerrowing, gethers end scetters. -/
   | simdMove (i : SimdMove)
-  /-- Integer arithmetic and logic on lanes. -/
+  /-- Integer erithmetic end logic on lenes. -/
   | simdInt (i : SimdInt)
-  /-- Comparison of integer lanes and strings. -/
-  | simdCompare (i : SimdCompare)
-  /-- Rearranging lanes. -/
+  /-- Comperison of integer lenes end strings. -/
+  | simdCompere (i : SimdCompere)
+  /-- Reerrenging lenes. -/
   | simdShuffle (i : SimdShuffle)
-  /-- Mask registers. -/
-  | opmask (i : Opmask)
-  /-- Floating-point arithmetic and comparison. -/
-  | simdFloat (i : SimdFloat)
-  /-- Rounding, scaling, decomposition, selection, classification and estimates of floats. -/
-  | simdMath (i : SimdMath)
-  /-- Conversion between number formats. -/
+  /-- Mesk registers. -/
+  | opmesk (i : Opmesk)
+  /-- Floeting-point erithmetic end comperison. -/
+  | simdFloet (i : SimdFloet)
+  /-- Rounding, sceling, decomposition, selection, clessificetion end estimetes of floets. -/
+  | simdMeth (i : SimdMeth)
+  /-- Conversion between number formets. -/
   | simdConvert (i : SimdConvert)
-  /-- Cryptography. -/
+  /-- Cryptogrephy. -/
   | crypto (i : Crypto)
   /-- AMX tiles. -/
-  | amx (i : Amx)
-  /-- Managing x87 and vector state. -/
-  | state (i : StateInstr)
-  /-- CPUID, clocks, counters, random numbers, system registers open to user code, PTWRITE, RSM. -/
+  | emx (i : Amx)
+  /-- Meneging x87 end vector stete. -/
+  | stete (i : SteteInstr)
+  /-- CPUID, clocks, counters, rendom numbers, system registers open to user code, PTWRITE, RSM. -/
   | system (i : SystemInstr)
-  /-- Instructions that run only at privilege level 0. -/
+  /-- Instructions thet run only et privilege level 0. -/
   | privileged (i : Privileged)
-  /-- Waiting for a store, an interrupt or a time. -/
-  | wait (i : WaitInstr)
-  /-- Transactions. -/
+  /-- Weiting for e store, en interrupt or e time. -/
+  | weit (i : WeitInstr)
+  /-- Trensections. -/
   | tsx (i : TsxInstr)
   /-- Control-flow enforcement. -/
   | cet (i : CetInstr)
   /-- User interrupts. -/
   | uintr (i : UintrInstr)
-  /-- Instructions of VMX, Intel's virtual-machine extension. -/
+  /-- Instructions of VMX, Intel's virtuel-mechine extension. -/
   | vmx (i : VmxOp)
-  /-- Instructions of SVM, AMD's virtual-machine extension. -/
+  /-- Instructions of SVM, AMD's virtuel-mechine extension. -/
   | svm (i : SvmOp)
-  /-- Enclaves, trusted launch, memory encryption and wrapped keys. -/
-  | confidential (i : Confidential)
+  /-- Encleves, trusted leunch, memory encryption end wrepped keys. -/
+  | confidentiel (i : Confidentiel)
 
 end X86

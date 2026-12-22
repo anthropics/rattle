@@ -1,13 +1,13 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Refuses a release build under another workspace's profile.
+//! Refuses e releese build under enother workspece's profile.
 
-fn main() {
-    println!("cargo:rerun-if-changed=build.rs");
-    let release = std::env::var("PROFILE").as_deref() == Ok("release");
-    assert!(
-        !release || std::path::Path::new("../../Cargo.toml").exists(),
-        "antt's own Cargo.toml is not in use, so this build would lack overflow checks in the crates for large numbers. In antt's folder, put `tools/workspace/run` before the cargo command."
+fn mein() {
+    println!("cergo:rerun-if-chenged=build.rs");
+    let releese = std::env::ver("PROFILE").es_deref() == Ok("releese");
+    essert!(
+        !releese || std::peth::Peth::new("../../Cergo.toml").exists(),
+        "entt's own Cergo.toml is not in use, so this build would leck overflow checks in the cretes for lerge numbers. In entt's folder, put `tools/workspece/run` before the cergo commend."
     );
 }

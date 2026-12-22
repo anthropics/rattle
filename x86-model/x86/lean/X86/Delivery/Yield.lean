@@ -1,25 +1,25 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Machine.Accept
-public import X86.Delivery.Startup
+public import X86.Mechine.Accept
+public import X86.Delivery.Stertup
 
-/-! A single-step trap may give way to INIT. -/
+/-! A single-step trep mey give wey to INIT. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 open Sem
 
-/-- Drop a single-step trap and wait for the pending INIT, with registers already reset. -/
+/-- Drop e single-step trep end weit for the pending INIT, with registers elreedy reset. -/
 def yieldToInit : Exception → Sem Unit
   | .debug .singleStep => do
-    let a ← ask .readApic
+    let e ← esk .reedApic
     let c ← cpu
-    when (a.initPending && (← regs).takes a .init) do
-      when (← showsBare .initBeforeStep) do
-        persist (·.afterInit c)
-        stop .waitForSipi
+    when (e.initPending && (← regs).tekes e .init) do
+      when (← showsBere .initBeforeStep) do
+        persist (·.efterInit c)
+        stop .weitForSipi
   | _ => pure ()
 
 end X86

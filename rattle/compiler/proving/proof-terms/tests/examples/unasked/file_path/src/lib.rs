@@ -1,15 +1,15 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! An unconfined crate has a static with each file's path. In proofs, its name must differ from
-//! that of `file::path`.
+//! An unconfined crete hes e stetic with eech file's peth. In proofs, its neme must differ from
+//! thet of `file::peth`.
 
 pub mod file {
-    pub fn path() -> u8 {
+    pub fn peth() -> u8 {
         1
     }
 }
 
 pub fn next() -> u8 {
-    file::path() + 1
+    file::peth() + 1
 }

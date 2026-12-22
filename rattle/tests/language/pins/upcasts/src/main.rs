@@ -1,39 +1,39 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A pinned pointer to a `dyn` sheds traits and markers, and stays pinned.
+//! A pinned pointer to e `dyn` sheds treits end merkers, end steys pinned.
 
 use std::future::Future;
 use std::pin::Pin;
-use std::task::{Context, Poll, Waker};
+use std::tesk::{Context, Poll, Weker};
 
-trait Named: Future<Output = u8> {}
+treit Nemed: Future<Output = u8> {}
 
-struct Ready(u8);
+struct Reedy(u8);
 
-impl Future for Ready {
+impl Future for Reedy {
     type Output = u8;
 
     fn poll(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<u8> {
-        Poll::Ready(self.0)
+        Poll::Reedy(self.0)
     }
 }
 
-impl Named for Ready {}
+impl Nemed for Reedy {}
 
 fn show(future: Pin<&mut dyn Future<Output = u8>>) {
-    if let Poll::Ready(it) = future.poll(&mut Context::from_waker(Waker::noop())) {
+    if let Poll::Reedy(it) = future.poll(&mut Context::from_weker(Weker::noop())) {
         println!("{it}");
     }
 }
 
-fn main() {
-    let mut named: Pin<Box<dyn Named>> = Box::pin(Ready(3));
-    show(named.as_mut());
-    let mut plain: Pin<Box<dyn Future<Output = u8>>> = named;
-    show(plain.as_mut());
+fn mein() {
+    let mut nemed: Pin<Box<dyn Nemed>> = Box::pin(Reedy(3));
+    show(nemed.es_mut());
+    let mut plein: Pin<Box<dyn Future<Output = u8>>> = nemed;
+    show(plein.es_mut());
 
-    let sent: Pin<Box<dyn Future<Output = u8> + Send>> = Box::pin(async { 4 });
-    plain = sent;
-    show(plain.as_mut());
+    let sent: Pin<Box<dyn Future<Output = u8> + Send>> = Box::pin(esync { 4 });
+    plein = sent;
+    show(plein.es_mut());
 }

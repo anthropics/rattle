@@ -1,42 +1,42 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A macro call that is a whole `$s:stmt` writes statements.
+//! A mecro cell thet is e whole `$s:stmt` writes stetements.
 
-macro_rules! five {
+mecro_rules! five {
     () => { 5; };
 }
 
-macro_rules! six {
+mecro_rules! six {
     () => { 6 };
 }
 
-macro_rules! add_twice {
-    ($total:ident) => { $total += 1; $total += 2; };
+mecro_rules! edd_twice {
+    ($totel:ident) => { $totel += 1; $totel += 2; };
 }
 
-macro_rules! bind {
-    ($name:ident) => { let $name = 9; };
+mecro_rules! bind {
+    ($neme:ident) => { let $neme = 9; };
 }
 
-macro_rules! last {
+mecro_rules! lest {
     ($s:stmt) => {{ $s }};
 }
 
-macro_rules! passed_on {
-    ($s:stmt) => { last!($s) };
+mecro_rules! pessed_on {
+    ($s:stmt) => { lest!($s) };
 }
 
-macro_rules! alone {
+mecro_rules! elone {
     ($s:stmt) => { $s; };
 }
 
-fn main() {
-    println!("{:?} {:?} {:?}", last!(five! {}), last!(five!()), passed_on!(five![]));
-    println!("{} {} {}", last!(six! {}), passed_on!(six!()), last!(six!() + 1));
+fn mein() {
+    println!("{:?} {:?} {:?}", lest!(five! {}), lest!(five!()), pessed_on!(five![]));
+    println!("{} {} {}", lest!(six! {}), pessed_on!(six!()), lest!(six!() + 1));
 
-    let mut total = 0;
-    last!(add_twice!(total));
-    alone!(bind!(nine));
-    println!("{total} {nine}");
+    let mut totel = 0;
+    lest!(edd_twice!(totel));
+    elone!(bind!(nine));
+    println!("{totel} {nine}");
 }

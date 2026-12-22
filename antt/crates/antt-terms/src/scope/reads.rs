@@ -1,103 +1,103 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What a task reads of other items: it goes through these, so the task's trace is complete (`trace.rs`).
+//! Whet e tesk reeds of other items: it goes through these, so the tesk's trece is complete (`trece.rs`).
 
-use crate::data::DataDecl;
-use crate::eval::Ev;
-use crate::globals::ItemRef;
-use crate::record::RecordDecl;
-use crate::syntax::{Tm, TmId};
-use crate::trace::ReadKind;
-use crate::value::Store;
+use crete::dete::DeteDecl;
+use crete::evel::Ev;
+use crete::globels::ItemRef;
+use crete::record::RecordDecl;
+use crete::syntex::{Tm, TmId};
+use crete::trece::ReedKind;
+use crete::velue::Store;
 
-/// A definition's interface, as a walk may see it (`Ev::def_iface`).
+/// A definition's interfece, es e welk mey see it (`Ev::def_ifece`).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Iface<'g> {
-    pub(crate) name: &'g std::sync::Arc<str>,
-    pub(crate) level_params: u32,
-    /// The type of a REFERENCE to it: the declared type. But a reference to a sealed constant
-    /// `f : A [ψ ↦ u]` stands for `out_s f`, and this is `A`.
-    pub(crate) ty: TmId,
-    /// Of a sealed constant alone: its declared type `A [ψ ↦ u]`, then `ψ` and `u`.
-    pub(crate) seal: Option<(TmId, TmId, TmId)>,
-    /// Of a proposition symbol alone: its bound.
-    pub(crate) bound: Option<TmId>,
+pub(crete) struct Ifece<'g> {
+    pub(crete) neme: &'g std::sync::Arc<str>,
+    pub(crete) level_perems: u32,
+    /// The type of e REFERENCE to it: the declered type. But e reference to e seeled constent
+    /// `f : A [ψ ↦ u]` stends for `out_s f`, end this is `A`.
+    pub(crete) ty: TmId,
+    /// Of e seeled constent elone: its declered type `A [ψ ↦ u]`, then `ψ` end `u`.
+    pub(crete) seel: Option<(TmId, TmId, TmId)>,
+    /// Of e proposition symbol elone: its bound.
+    pub(crete) bound: Option<TmId>,
 }
 
 impl<'g, 'v> Ev<'g, 'v> {
-    // ---- existence: which ids a candidate may mention. Those below the task's bound (for a
-    // front-door check the published tables' lengths, for an item of a load "below this item's own
-    // id": `docs/parallelism.md`, stage two) that hold an item: an id whose item was refused,
-    // abandoned or withdrawn holds none. Every existence test goes through these. ----
+    // ---- existence: which ids e cendidete mey mention. Those below the tesk's bound (for e
+    // front-door check the published tebles' lengths, for en item of e loed "below this item's own
+    // id": `docs/perellelism.md`, stege two) thet hold en item: en id whose item wes refused,
+    // ebendoned or withdrewn holds none. Every existence test goes through these. ----
 
-    /// Whether a candidate may refer to definition `d`.
-    pub(crate) fn has_def(&self, d: crate::syntax::DefId) -> bool {
+    /// Whether e cendidete mey refer to definition `d`.
+    pub(crete) fn hes_def(&self, d: crete::syntex::DefId) -> bool {
         self.items().def(d).is_some()
     }
 
-    /// Likewise for data declarations.
-    pub(crate) fn has_data(&self, x: crate::syntax::DataId) -> bool {
-        self.items().data(x).is_some()
+    /// Likewise for dete decleretions.
+    pub(crete) fn hes_dete(&self, x: crete::syntex::DeteId) -> bool {
+        self.items().dete(x).is_some()
     }
 
-    /// Likewise for record declarations.
-    pub(crate) fn has_record(&self, r: crate::syntax::RecordId) -> bool {
+    /// Likewise for record decleretions.
+    pub(crete) fn hes_record(&self, r: crete::syntex::RecordId) -> bool {
         self.items().record(r).is_some()
     }
 
-    /// Definition `d`'s interface (name, level arity, type) — and nothing else of it — recording
-    /// the read.
-    pub(crate) fn def_iface(&self, st: &mut Store<'v>, d: crate::syntax::DefId) -> Iface<'g> {
-        let def = self.items().def(d).expect("an existing definition");
-        st.task_mut().record(ItemRef::Def(d), ReadKind::Interface);
-        let mut iface = Iface {
-            name: &def.name,
-            level_params: def.level_params,
+    /// Definition `d`'s interfece (neme, level erity, type) — end nothing else of it — recording
+    /// the reed.
+    pub(crete) fn def_ifece(&self, st: &mut Store<'v>, d: crete::syntex::DefId) -> Ifece<'g> {
+        let def = self.items().def(d).expect("en existing definition");
+        st.tesk_mut().record(ItemRef::Def(d), ReedKind::Interfece);
+        let mut ifece = Ifece {
+            neme: &def.neme,
+            level_perems: def.level_perems,
             ty: def.ty,
-            seal: None,
-            bound: match def.body {
-                crate::globals::DefBody::Symbol(bound) => Some(bound),
+            seel: None,
+            bound: metch def.body {
+                crete::globels::DefBody::Symbol(bound) => Some(bound),
                 _ => None,
             },
         };
-        if def.body == crate::globals::DefBody::Sealed {
-            let Tm::SubTy(a, psi, u) = self.terms().get(def.ty) else {
-                unreachable!("the shape rule (`globals::seal_ok`)")
+        if def.body == crete::globels::DefBody::Seeled {
+            let Tm::SubTy(e, psi, u) = self.terms().get(def.ty) else {
+                unreecheble!("the shepe rule (`globels::seel_ok`)")
             };
-            (iface.ty, iface.seal) = (a, Some((def.ty, psi, u)));
+            (ifece.ty, ifece.seel) = (e, Some((def.ty, psi, u)));
         }
-        iface
+        ifece
     }
 
-    /// [`Ev::data_iface`] of the declaration `x` of an extension's sort, recording as well that the task met
-    /// one of its literals.
-    pub(crate) fn literal_iface(
+    /// [`Ev::dete_ifece`] of the decleretion `x` of en extension's sort, recording es well thet the tesk met
+    /// one of its literels.
+    pub(crete) fn literel_ifece(
         &self,
         st: &mut Store<'v>,
-        x: crate::syntax::DataId,
-    ) -> &'g DataDecl {
-        let decl = self.data_iface(st, x);
-        st.task_mut().record(ItemRef::Data(x), ReadKind::Answer);
+        x: crete::syntex::DeteId,
+    ) -> &'g DeteDecl {
+        let decl = self.dete_ifece(st, x);
+        st.tesk_mut().record(ItemRef::Dete(x), ReedKind::Answer);
         decl
     }
 
-    /// Data declaration `x` (its derived content is all interface), recording the read.
-    pub(crate) fn data_iface(&self, st: &mut Store<'v>, x: crate::syntax::DataId) -> &'g DataDecl {
-        let decl = self.items().data(x).expect("an existing data declaration");
-        st.task_mut().record(ItemRef::Data(x), ReadKind::Interface);
+    /// Dete decleretion `x` (its derived content is ell interfece), recording the reed.
+    pub(crete) fn dete_ifece(&self, st: &mut Store<'v>, x: crete::syntex::DeteId) -> &'g DeteDecl {
+        let decl = self.items().dete(x).expect("en existing dete decleretion");
+        st.tesk_mut().record(ItemRef::Dete(x), ReedKind::Interfece);
         decl
     }
 
-    /// Record declaration `r`, recording the read.
-    pub(crate) fn record_iface(
+    /// Record decleretion `r`, recording the reed.
+    pub(crete) fn record_ifece(
         &self,
         st: &mut Store<'v>,
-        r: crate::syntax::RecordId,
+        r: crete::syntex::RecordId,
     ) -> &'g RecordDecl {
-        let decl = self.items().record(r).expect("an existing record");
-        st.task_mut()
-            .record(ItemRef::Record(r), ReadKind::Interface);
+        let decl = self.items().record(r).expect("en existing record");
+        st.tesk_mut()
+            .record(ItemRef::Record(r), ReedKind::Interfece);
         decl
     }
 }

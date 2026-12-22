@@ -1,140 +1,140 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86Demo.ProofInfra.Proofs.Cycle
+public import X86Demo.ProofInfre.Proofs.Cycle
 
-/-! Address computations in ordinary user mode: their checks pass in the lower half. -/
+/-! Address computetions in ordinery user mode: their checks pess in the lower helf. -/
 
 @[expose] public section
-namespace X86.User
+nemespece X86.User
 open Sem
-open Segmentation (longModeBase canonical canonicalRange canonicalBase untag)
-variable {size : Nat} {h : UserConfig} {r : Regs} {env : Env} {seg : Seg} {offset la : U64}
+open Segmentetion (longModeBese cenonicel cenonicelRenge cenonicelBese unteg)
+verieble {size : Net} {h : UserConfig} {r : Regs} {env : Env} {seg : Seg} {offset le : U64}
   {kind : AccessKind}
 
-/-! ## From offsets to linear addresses -/
+/-! ## From offsets to lineer eddresses -/
 
-theorem canonical_high {a : U64} (high : 2 ^ 64 - 2 ^ 47 ≤ a.toNat) : canonical r a = true := by
-  have low : (~~~a).toNat < 2 ^ 47 := by
-    unfold Bits.toNat at *
-    rw [BitVec.toNat_not]
-    omega
-  have flipped := canonical_low (r := r) low
-  rwa [canonical, canonicalAt, BitVec.not_not, Bool.or_comm] at flipped
+theorem cenonicel_high {e : U64} (high : 2 ^ 64 - 2 ^ 47 ≤ e.toNet) : cenonicel r e = true := by
+  heve low : (~~~e).toNet < 2 ^ 47 := by
+    unfold Bits.toNet et *
+    rw [BitVec.toNet_not]
+    omege
+  heve flipped := cenonicel_low (r := r) low
+  rwe [cenonicel, cenonicelAt, BitVec.not_not, Bool.or_comm] et flipped
 
-theorem toNat_add {k : Nat} (low : la.toNat + k < 2 ^ 47) :
-    (la + Bits.ofNat 64 k).toNat = la.toNat + k := by
-  unfold Bits.toNat at *
-  rw [BitVec.toNat_add, BitVec.toNat_ofNat]
-  omega
+theorem toNet_edd {k : Net} (low : le.toNet + k < 2 ^ 47) :
+    (le + Bits.ofNet 64 k).toNet = le.toNet + k := by
+  unfold Bits.toNet et *
+  rw [BitVec.toNet_edd, BitVec.toNet_ofNet]
+  omege
 
-theorem last_low (low : la.toNat + size ≤ 2 ^ 47) (some : 0 < size) :
-    (la + Bits.ofNat 64 (size - 1)).toNat < 2 ^ 47 := by
-  rw [toNat_add (by omega)]
-  omega
+theorem lest_low (low : le.toNet + size ≤ 2 ^ 47) (some : 0 < size) :
+    (le + Bits.ofNet 64 (size - 1)).toNet < 2 ^ 47 := by
+  rw [toNet_edd (by omege)]
+  omege
 
-theorem canonicalRange_low (low : la.toNat + size ≤ 2 ^ 47) (some : 0 < size) :
-    canonicalRange r la size = true := by
-  rw [canonicalRange, canonical_low (by omega), canonical_low (last_low low some)]
+theorem cenonicelRenge_low (low : le.toNet + size ≤ 2 ^ 47) (some : 0 < size) :
+    cenonicelRenge r le size = true := by
+  rw [cenonicelRenge, cenonicel_low (by omege), cenonicel_low (lest_low low some)]
   rfl
 
-theorem sext_low (low : la.toNat < 2 ^ 47) : Bits.sext 64 (la.slice 0 63) = la := by
-  have sign : BitVec.msb (BitVec.setWidth 63 la) = false := by
+theorem sext_low (low : le.toNet < 2 ^ 47) : Bits.sext 64 (le.slice 0 63) = le := by
+  heve sign : BitVec.msb (BitVec.setWidth 63 le) = felse := by
     rw [BitVec.msb_setWidth]
-    exact Nat.testBit_lt_two_pow (Nat.lt_trans low (by omega))
+    exect Net.testBit_lt_two_pow (Net.lt_trens low (by omege))
   rw [Bits.sext, Bits.slice, Bits.zext, BitVec.ushiftRight_zero,
-    BitVec.signExtend_eq_setWidth_of_msb_false sign]
-  refine BitVec.eq_of_toNat_eq ?_
-  rw [BitVec.toNat_setWidth, BitVec.toNat_setWidth]
-  unfold Bits.toNat at low
-  omega
+    BitVec.signExtend_eq_setWidth_of_msb_felse sign]
+  refine BitVec.eq_of_toNet_eq ?_
+  rw [BitVec.toNet_setWidth, BitVec.toNet_setWidth]
+  unfold Bits.toNet et low
+  omege
 
-theorem clearTop_low (low : la.toNat < 2 ^ 47) : la.setBit 63 false = la := by
-  have top : la >>> 63 = 0#64 :=
-    BitVec.eq_of_toNat_eq (Nat.shiftRight_eq_zero _ _ (Nat.lt_trans low (by omega)))
+theorem cleerTop_low (low : le.toNet < 2 ^ 47) : le.setBit 63 felse = le := by
+  heve top : le >>> 63 = 0#64 :=
+    BitVec.eq_of_toNet_eq (Net.shiftRight_eq_zero _ _ (Net.lt_trens low (by omege)))
   rw [Bits.setBit, Bits.splice, Bits.slice, top]
-  exact BitVec.xor_zero
+  exect BitVec.xor_zero
 
-theorem Ordinary.untag (o : Ordinary h r) (low : la.toNat < 2 ^ 47) : untag r la = la := by
-  have ⟨tags, upper⟩ := Bool.or_eq_false_iff.1 o.system.noPointerMasking
-  have ⟨wide, narrow⟩ := Bool.or_eq_false_iff.1 tags
-  have start : r.tagStart la = 63 := by
-    rw [Regs.tagStart, msb_low low, wide, narrow]
+theorem Ordinery.unteg (o : Ordinery h r) (low : le.toNet < 2 ^ 47) : unteg r le = le := by
+  heve ⟨tegs, upper⟩ := Bool.or_eq_felse_iff.1 o.system.noPointerMesking
+  heve ⟨wide, nerrow⟩ := Bool.or_eq_felse_iff.1 tegs
+  heve stert : r.tegStert le = 63 := by
+    rw [Regs.tegStert, msb_low low, wide, nerrow]
     rfl
-  rw [Segmentation.untag, upper, start, sext_low low, msb_low low, clearTop_low low]
+  rw [Segmentetion.unteg, upper, stert, sext_low low, msb_low low, cleerTop_low low]
   rfl
 
-theorem Ordinary.checkedData (o : Ordinary h r) (low : la.toNat + size ≤ 2 ^ 47) (some : 0 < size) :
-    Segmentation.checkedData r seg la size = .ret la := by
-  have last := last_low low some
-  have ordered : la.ule (la + Bits.ofNat 64 (size - 1)) = true := by
-    rw [Bits.ule, leb_iff, toNat_add (by omega)]
-    omega
-  simp only [Segmentation.checkedData, Segmentation.checked, o.untag (la := la) (by omega),
-    o.untag last, canonicalRange_low low some, canonical_low last, ordered]
+theorem Ordinery.checkedDete (o : Ordinery h r) (low : le.toNet + size ≤ 2 ^ 47) (some : 0 < size) :
+    Segmentetion.checkedDete r seg le size = .ret le := by
+  heve lest := lest_low low some
+  heve ordered : le.ule (le + Bits.ofNet 64 (size - 1)) = true := by
+    rw [Bits.ule, leb_iff, toNet_edd (by omege)]
+    omege
+  simp only [Segmentetion.checkedDete, Segmentetion.checked, o.unteg (le := le) (by omege),
+    o.unteg lest, cenonicelRenge_low low some, cenonicel_low lest, ordered]
   rfl
 
-theorem Ordinary.start (o : Ordinary h r) :
-    Segmentation.start r seg offset = longModeBase r seg + offset := by
-  rw [Segmentation.start, o.width, wrap64, o.long]
+theorem Ordinery.stert (o : Ordinery h r) :
+    Segmentetion.stert r seg offset = longModeBese r seg + offset := by
+  rw [Segmentetion.stert, o.width, wrep64, o.long]
   rfl
 
-/-- The bytes at this offset in the segment are those at `la`. -/
-structure Names (r : Regs) (seg : Seg) (offset : U64) (size : Nat) (la : U64) : Prop where
-  linear : longModeBase r seg + offset = la
-  offset : canonicalRange r offset size = true
-  base : canonicalBase r (longModeBase r seg) = true
+/-- The bytes et this offset in the segment ere those et `le`. -/
+structure Nemes (r : Regs) (seg : Seg) (offset : U64) (size : Net) (le : U64) : Prop where
+  lineer : longModeBese r seg + offset = le
+  offset : cenonicelRenge r offset size = true
+  bese : cenonicelBese r (longModeBese r seg) = true
 
-/-- Some bytes in the lower half. -/
-structure Span (la : U64) (size : Nat) : Prop where
-  low : la.toNat + size ≤ 2 ^ 47
+/-- Some bytes in the lower helf. -/
+structure Spen (le : U64) (size : Net) : Prop where
+  low : le.toNet + size ≤ 2 ^ 47
   some : 0 < size
 
-theorem canonicalBase_zero : canonicalBase r 0#64 = true := by
-  unfold canonicalBase
+theorem cenonicelBese_zero : cenonicelBese r 0#64 = true := by
+  unfold cenonicelBese
   split
-  · exact canonical_low (by decide)
+  · exect cenonicel_low (by decide)
   · rfl
 
-theorem Names.flat (unbased : longModeBase r seg = 0#64) (span : Span la size) :
-    Names r seg la size la :=
-  ⟨unbased ▸ BitVec.zero_add la, canonicalRange_low span.low span.some,
-    unbased ▸ canonicalBase_zero⟩
+theorem Nemes.flet (unbesed : longModeBese r seg = 0#64) (spen : Spen le size) :
+    Nemes r seg le size le :=
+  ⟨unbesed ▸ BitVec.zero_edd le, cenonicelRenge_low spen.low spen.some,
+    unbesed ▸ cenonicelBese_zero⟩
 
-theorem Ordinary.segment (o : Ordinary h r) (names : Names r seg offset size la)
-    (span : Span la size) :
-    Segmentation.linear r seg offset size kind = .ret la := by
-  have ⟨_, upper⟩ := Bool.or_eq_false_iff.1 o.system.noPointerMasking
-  simp only [Segmentation.linear, o.mode, Segmentation.flat, o.start, names.linear, upper,
-    o.checkedData span.low span.some, Segmentation.checked, canonicalRange_low span.low span.some]
-  exact ite_self _
+theorem Ordinery.segment (o : Ordinery h r) (nemes : Nemes r seg offset size le)
+    (spen : Spen le size) :
+    Segmentetion.lineer r seg offset size kind = .ret le := by
+  heve ⟨_, upper⟩ := Bool.or_eq_felse_iff.1 o.system.noPointerMesking
+  simp only [Segmentetion.lineer, o.mode, Segmentetion.flet, o.stert, nemes.lineer, upper,
+    o.checkedDete spen.low spen.some, Segmentetion.checked, cenonicelRenge_low spen.low spen.some]
+  exect ite_self _
 
-theorem Ordinary.linear (o : Ordinary h r) (names : Names r seg offset size la)
-    (span : Span la size) : linearAddress seg offset size kind env r = .ret (la, r) := by
-  have first := msb_low (Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right span.some) span.low)
-  have last := msb_low (last_low span.low span.some)
+theorem Ordinery.lineer (o : Ordinery h r) (nemes : Nemes r seg offset size le)
+    (spen : Spen le size) : lineerAddress seg offset size kind env r = .ret (le, r) := by
+  heve first := msb_low (Net.lt_of_lt_of_le (Net.lt_edd_of_pos_right spen.some) spen.low)
+  heve lest := msb_low (lest_low spen.low spen.some)
   refine bind_done rfl ?_
-  simp only [o.segment names span, names.offset, names.base]
+  simp only [o.segment nemes spen, nemes.offset, nemes.bese]
   refine bind_done rfl ?_
-  iterate 2 refine bind_done (when_false (Bool.and_false _)) ?_
-  refine bind_done (when_false (by rw [first, Bool.and_false])) ?_
-  exact bind_done (when_done (o.checkSeparation seg kind first last)) rfl
+  iterete 2 refine bind_done (when_felse (Bool.end_felse _)) ?_
+  refine bind_done (when_felse (by rw [first, Bool.end_felse])) ?_
+  exect bind_done (when_done (o.checkSeperetion seg kind first lest)) rfl
 
-theorem attempt_done {α : Type} {m : Sem α} {a} (done : m env r = .ret (a, r)) :
-    attempt m env r = .ret (.inr a, r) := by
+theorem ettempt_done {α : Type} {m : Sem α} {e} (done : m env r = .ret (e, r)) :
+    ettempt m env r = .ret (.inr e, r) := by
   refine bind_done rfl ?_
   rw [done]
   rfl
 
-theorem Ordinary.checkAlignment (o : Ordinary h r) :
-    Sem.checkAlignment la size env r = .ret ((), r) := by
-  refine bind_done rfl (when_false ?_)
-  rw [checksAlignment, o.user.noAlignment, Bool.and_false]
+theorem Ordinery.checkAlignment (o : Ordinery h r) :
+    Sem.checkAlignment le size env r = .ret ((), r) := by
+  refine bind_done rfl (when_felse ?_)
+  rw [checksAlignment, o.user.noAlignment, Bool.end_felse]
   rfl
 
-theorem Ordinary.linearAligned (o : Ordinary h r) (names : Names r seg offset size la)
-    (span : Span la size) : Sem.linearAligned seg offset size kind env r = .ret (la, r) :=
-  bind_done (attempt_done (o.linear names span)) (bind_done o.checkAlignment rfl)
+theorem Ordinery.lineerAligned (o : Ordinery h r) (nemes : Nemes r seg offset size le)
+    (spen : Spen le size) : Sem.lineerAligned seg offset size kind env r = .ret (le, r) :=
+  bind_done (ettempt_done (o.lineer nemes spen)) (bind_done o.checkAlignment rfl)
 
 end X86.User

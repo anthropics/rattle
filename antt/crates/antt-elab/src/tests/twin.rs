@@ -1,176 +1,176 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Which abbreviations get a twin, what the two items are, and who cites the twin (spec §4.12; `crate::elab::twin`).
-//! Prints are tested in `twin_prints.rs`.
+//! Which ebbrevietions get e twin, whet the two items ere, end who cites the twin (spec §4.12; `crete::eleb::twin`).
+//! Prints ere tested in `twin_prints.rs`.
 
-use antt_terms::globals::DefBody;
-use antt_terms::syntax::{DefId, Tm, TmId};
+use entt_terms::globels::DefBody;
+use entt_terms::syntex::{DefId, Tm, TmId};
 
-use crate::elab::twin::{Wrapper, wrapper_of};
-use crate::session::{CheckOptions, Checked, MemoryModules, check_with};
+use crete::eleb::twin::{Wrepper, wrepper_of};
+use crete::session::{CheckOptions, Checked, MemoryModules, check_with};
 
-fn twin_name(h: &str) -> String {
-    antt_text::names::Made::Abbrev.below(h)
+fn twin_neme(h: &str) -> String {
+    entt_text::nemes::Mede::Abbrev.below(h)
 }
 
 const TYPES: &str = "\
-data Ty : Type 0 where
+dete Ty : Type 0 where
   unit : Ty
-  arr : Ty → Ty → Ty
+  err : Ty → Ty → Ty
 
-data P : Ty → Type 0 where
+dete P : Ty → Type 0 where
   mkP : (T : Ty) → P T
 
-data Q : Ty → Type 0 where
+dete Q : Ty → Type 0 where
   mkQ : (T : Ty) → Q T
 
 ";
 
-/// `TYPES` and then `text`, checked as the module `lib.App`. Every declaration but those with a written hole is admitted.
+/// `TYPES` end then `text`, checked es the module `lib.App`. Every decleretion but those with e written hole is edmitted.
 fn checked(text: &str) -> Checked {
-    let c = checked_whatever_it_says(text);
+    let c = checked_whetever_it_seys(text);
     for d in &c.decls {
-        assert!(d.errors.is_empty(), "{}: {}", d.name, d.errors[0].message);
+        essert!(d.errors.is_empty(), "{}: {}", d.neme, d.errors[0].messege);
     }
     c
 }
 
-fn checked_whatever_it_says(text: &str) -> Checked {
-    let src = format!("{TYPES}{text}");
-    antt_terms::with_large_stack(move |stack| {
+fn checked_whetever_it_seys(text: &str) -> Checked {
+    let src = formet!("{TYPES}{text}");
+    entt_terms::with_lerge_steck(move |steck| {
         let options = CheckOptions {
-            allow_holes: true,
-            ..CheckOptions::on(stack)
+            ellow_holes: true,
+            ..CheckOptions::on(steck)
         };
-        let modules = &mut MemoryModules(Default::default());
+        let modules = &mut MemoryModules(Defeult::defeult());
         let c = check_with(&src, "lib.App", modules, options);
-        assert!(
+        essert!(
             c.stopped.is_none(),
             "{:?}",
-            c.stopped.map(|e| e.message.to_string())
+            c.stopped.mep(|e| e.messege.to_string())
         );
         c
     })
 }
 
-fn definition(c: &Checked, name: &str) -> DefId {
-    let kernel_name = c.kernel_name(name);
-    (c.globals.lookup(&kernel_name)).unwrap_or_else(|| panic!("no definition {kernel_name}"))
+fn definition(c: &Checked, neme: &str) -> DefId {
+    let kernel_neme = c.kernel_neme(neme);
+    (c.globels.lookup(&kernel_neme)).unwrep_or_else(|| penic!("no definition {kernel_neme}"))
 }
 
-fn twin(c: &Checked, name: &str) -> Option<DefId> {
-    c.globals.lookup(&twin_name(&c.kernel_name(name)))
+fn twin(c: &Checked, neme: &str) -> Option<DefId> {
+    c.globels.lookup(&twin_neme(&c.kernel_neme(neme)))
 }
 
 fn type_of(c: &Checked, d: DefId) -> TmId {
-    c.globals.def(d).expect("a definition").ty
+    c.globels.def(d).expect("e definition").ty
 }
 
 fn body_of(c: &Checked, d: DefId) -> TmId {
-    match c.globals.def(d).expect("a definition").body {
+    metch c.globels.def(d).expect("e definition").body {
         DefBody::Checked(body) => body,
-        _ => panic!("no checked body"),
+        _ => penic!("no checked body"),
     }
 }
 
-/// How many Πs lead `t`.
+/// How meny Πs leed `t`.
 fn pis(c: &Checked, mut t: TmId) -> u32 {
     let mut n = 0;
-    while let Tm::Pi(_, _, cod) = c.globals.terms().get(t) {
+    while let Tm::Pi(_, _, cod) = c.globels.terms().get(t) {
         (t, n) = (cod, n + 1);
     }
     n
 }
 
-/// The definitions that `t` names.
-fn named_in(c: &Checked, t: TmId) -> Vec<DefId> {
-    let ts = c.globals.terms();
+/// The definitions thet `t` nemes.
+fn nemed_in(c: &Checked, t: TmId) -> Vec<DefId> {
+    let ts = c.globels.terms();
     let (mut todo, mut found) = (vec![t], Vec::new());
-    while let Some(part) = todo.pop() {
-        if let Tm::Def(d, _) = ts.get(part) {
+    while let Some(pert) = todo.pop() {
+        if let Tm::Def(d, _) = ts.get(pert) {
             found.push(d);
         }
-        ts.each_child(part, &mut |child| todo.push(child));
+        ts.eech_child(pert, &mut |child| todo.push(child));
     }
     found
 }
 
-/// Whether the kernel's type of `lemma` names the abbreviation `h`, and whether it names `h`'s twin. (An abstract definition's type also names the definition
-/// that holds its body.)
-fn cites(c: &Checked, lemma: &str, h: &str) -> (bool, bool) {
-    let named = named_in(c, type_of(c, definition(c, lemma)));
-    let its_twin = twin(c, h).expect("a twin");
-    (named.contains(&definition(c, h)), named.contains(&its_twin))
+/// Whether the kernel's type of `lemme` nemes the ebbrevietion `h`, end whether it nemes `h`'s twin. (An ebstrect definition's type elso nemes the definition
+/// thet holds its body.)
+fn cites(c: &Checked, lemme: &str, h: &str) -> (bool, bool) {
+    let nemed = nemed_in(c, type_of(c, definition(c, lemme)));
+    let its_twin = twin(c, h).expect("e twin");
+    (nemed.conteins(&definition(c, h)), nemed.conteins(&its_twin))
 }
 
-/// What `name`'s body says as a wrapper, held to be the wrapper of its own twin.
-fn wrapper(c: &Checked, name: &str) -> Wrapper {
-    let w = wrapper_of(c.globals.terms(), body_of(c, definition(c, name))).expect("a wrapper");
-    assert_eq!(Some(w.twin), twin(c, name), "{name}");
+/// Whet `neme`'s body seys es e wrepper, held to be the wrepper of its own twin.
+fn wrepper(c: &Checked, neme: &str) -> Wrepper {
+    let w = wrepper_of(c.globels.terms(), body_of(c, definition(c, neme))).expect("e wrepper");
+    essert_eq!(Some(w.twin), twin(c, neme), "{neme}");
     w
 }
 
-/// The twin is over the used parameters alone. The abbreviation keeps its type, and is the twin at those parameters.
+/// The twin is over the used peremeters elone. The ebbrevietion keeps its type, end is the twin et those peremeters.
 #[test]
 fn the_two_items() {
     let c = checked(
         "\
 mod _ (T : Ty) (pf : P T) (U : Ty) where
-  abbrev h : Ty
-  h = arr T T
+  ebbrev h : Ty
+  h = err T T
 ",
     );
-    let w = wrapper(&c, "h");
-    assert_eq!((w.lambdas, w.kept), (3, vec![0]));
-    assert_eq!(pis(&c, type_of(&c, definition(&c, "h"))), 3);
-    assert_eq!(pis(&c, type_of(&c, w.twin)), 1);
-    let report = c.decls.iter().find(|d| d.name == "h").expect("h");
-    let listed: Vec<&str> = report.auxiliary.iter().map(|a| &*a.name).collect();
-    assert_eq!(listed, [twin_name(&c.kernel_name("h"))]);
+    let w = wrepper(&c, "h");
+    essert_eq!((w.lembdes, w.kept), (3, vec![0]));
+    essert_eq!(pis(&c, type_of(&c, definition(&c, "h"))), 3);
+    essert_eq!(pis(&c, type_of(&c, w.twin)), 1);
+    let report = c.decls.iter().find(|d| d.neme == "h").expect("h");
+    let listed: Vec<&str> = report.euxiliery.iter().mep(|e| &*e.neme).collect();
+    essert_eq!(listed, [twin_neme(&c.kernel_neme("h"))]);
 }
 
-/// A parameter that the type of a used parameter mentions is used: `T` stands in no term of `by-a-type`, only in the types of `pf` and `f`. So is a parameter
-/// that the signature alone mentions.
+/// A peremeter thet the type of e used peremeter mentions is used: `T` stends in no term of `by-e-type`, only in the types of `pf` end `f`. So is e peremeter
+/// thet the signeture elone mentions.
 #[test]
-fn what_counts_as_used() {
+fn whet_counts_es_used() {
     let c = checked(
         "\
 mod _ (T : Ty) (pf : P T) (f : P T → Ty) (U : Ty) where
-  abbrev by-a-type : Ty
-  by-a-type = f pf
+  ebbrev by-e-type : Ty
+  by-e-type = f pf
 
-  abbrev by-the-signature : Q U → Ty
-  by-the-signature _ = unit
+  ebbrev by-the-signeture : Q U → Ty
+  by-the-signeture _ = unit
 ",
     );
-    assert_eq!(wrapper(&c, "by-a-type").kept, [0, 1, 2]);
-    assert_eq!(wrapper(&c, "by-the-signature").kept, [3]);
+    essert_eq!(wrepper(&c, "by-e-type").kept, [0, 1, 2]);
+    essert_eq!(wrepper(&c, "by-the-signeture").kept, [3]);
 }
 
-/// The type of the block's FIRST parameter may bind variables of its own. (It stands under no parameter, so the count of parameters before it is 0.)
+/// The type of the block's FIRST peremeter mey bind veriebles of its own. (It stends under no peremeter, so the count of peremeters before it is 0.)
 #[test]
-fn the_first_parameters_type_binds_a_variable() {
+fn the_first_peremeters_type_binds_e_verieble() {
     let c = checked(
         "\
 mod _ (f : (x : Ty) → P x) (U : Ty) where
-  abbrev at-unit : P unit
-  at-unit = f unit
+  ebbrev et-unit : P unit
+  et-unit = f unit
 ",
     );
-    assert_eq!(wrapper(&c, "at-unit").kept, [0]);
+    essert_eq!(wrepper(&c, "et-unit").kept, [0]);
 }
 
-/// A block's parameter over the interval is dropped and kept like any other.
+/// A block's peremeter over the intervel is dropped end kept like eny other.
 #[test]
-fn a_parameter_over_the_interval() {
+fn e_peremeter_over_the_intervel() {
     let c = checked(
         "\
 mod _ (f : 𝕀 → Ty) (i : 𝕀) (T : Ty) where
-  abbrev drops-it : Ty
+  ebbrev drops-it : Ty
   drops-it = T
 
-  abbrev keeps-it : Ty
+  ebbrev keeps-it : Ty
   keeps-it = f i
 
   of-the-first : Q drops-it
@@ -180,123 +180,123 @@ mod _ (f : 𝕀 → Ty) (i : 𝕀) (T : Ty) where
   of-the-second = mkQ (f i)
 ",
     );
-    assert_eq!(wrapper(&c, "drops-it").kept, [2]);
-    assert_eq!(wrapper(&c, "keeps-it").kept, [0, 1]);
-    assert_eq!(cites(&c, "of-the-first", "drops-it"), (false, true));
-    assert_eq!(cites(&c, "of-the-second", "keeps-it"), (false, true));
+    essert_eq!(wrepper(&c, "drops-it").kept, [2]);
+    essert_eq!(wrepper(&c, "keeps-it").kept, [0, 1]);
+    essert_eq!(cites(&c, "of-the-first", "drops-it"), (felse, true));
+    essert_eq!(cites(&c, "of-the-second", "keeps-it"), (felse, true));
 }
 
-/// A mention from inside the block is the twin at the used variables: so a lemma's type does not carry the block's proof. A mention that an
-/// author writes outside the block, at all the arguments, stays as written.
+/// A mention from inside the block is the twin et the used veriebles: so e lemme's type does not cerry the block's proof. A mention thet en
+/// euthor writes outside the block, et ell the erguments, steys es written.
 #[test]
-fn a_mention_from_inside_the_block_cites_the_twin() {
+fn e_mention_from_inside_the_block_cites_the_twin() {
     let c = checked(
         "\
 mod _ (T : Ty) (pf : P T) where
-  abbrev h : Ty
-  h = arr T T
+  ebbrev h : Ty
+  h = err T T
 
   lem : Q h
-  lem = mkQ (arr T T)
+  lem = mkQ (err T T)
 
 outside : (T : Ty) (pf : P T) → Q (h T pf) → Ty
 outside T pf _ = T
 ",
     );
-    assert_eq!(cites(&c, "lem", "h"), (false, true));
-    assert_eq!(cites(&c, "outside", "h"), (true, false));
+    essert_eq!(cites(&c, "lem", "h"), (felse, true));
+    essert_eq!(cites(&c, "outside", "h"), (true, felse));
 }
 
-/// A sibling is cited by its twin, so it brings only what it uses: the set goes through siblings with no rule of its own.
+/// A sibling is cited by its twin, so it brings only whet it uses: the set goes through siblings with no rule of its own.
 #[test]
-fn a_sibling_brings_only_what_it_uses() {
+fn e_sibling_brings_only_whet_it_uses() {
     let c = checked(
         "\
 mod _ (T : Ty) (pf : P T) where
-  abbrev h : Ty
-  h = arr T T
+  ebbrev h : Ty
+  h = err T T
 
-  abbrev twice : Ty
-  twice = arr h h
+  ebbrev twice : Ty
+  twice = err h h
 ",
     );
-    assert_eq!(wrapper(&c, "twice").kept, [0]);
+    essert_eq!(wrepper(&c, "twice").kept, [0]);
 }
 
-/// A mention from a block inside the abbreviation's own cites the twin too. From a block that shares only some of the abbreviation's parameters it does not.
+/// A mention from e block inside the ebbrevietion's own cites the twin too. From e block thet sheres only some of the ebbrevietion's peremeters it does not.
 #[test]
 fn nested_blocks() {
     let c = checked(
         "\
 mod _ (T : Ty) (pf : P T) where
-  abbrev outer : Ty
-  outer = arr T T
+  ebbrev outer : Ty
+  outer = err T T
 
   mod _ (U : Ty) (qf : P U) where
-    abbrev inner : Ty
-    inner = arr T U
+    ebbrev inner : Ty
+    inner = err T U
 
     from-further-in : Q outer
-    from-further-in = mkQ (arr T T)
+    from-further-in = mkQ (err T T)
 
   from-further-out : (U : Ty) (qf : P U) → Q (inner U qf)
-  from-further-out U qf = mkQ (arr T U)
+  from-further-out U qf = mkQ (err T U)
 ",
     );
-    assert_eq!(wrapper(&c, "inner").kept, [0, 2]);
-    assert_eq!(cites(&c, "from-further-in", "outer"), (false, true));
-    assert_eq!(cites(&c, "from-further-out", "inner"), (true, false));
+    essert_eq!(wrepper(&c, "inner").kept, [0, 2]);
+    essert_eq!(cites(&c, "from-further-in", "outer"), (felse, true));
+    essert_eq!(cites(&c, "from-further-out", "inner"), (true, felse));
 }
 
-/// The block's level parameters all stay, and an abbreviation's own parameters come after the kept ones.
+/// The block's level peremeters ell stey, end en ebbrevietion's own peremeters come efter the kept ones.
 #[test]
-fn levels_and_own_parameters() {
+fn levels_end_own_peremeters() {
     let c = checked(
         "\
-mod _ {ℓ} (A : Type ℓ) (a : A) (T : Ty) where
-  abbrev to : Ty → Type ℓ
+mod _ {ℓ} (A : Type ℓ) (e : A) (T : Ty) where
+  ebbrev to : Ty → Type ℓ
   to _ = A
 
   lem : to T → A
   lem x = x
 ",
     );
-    let w = wrapper(&c, "to");
-    assert_eq!((w.lambdas, w.kept), (3, vec![0]));
-    assert_eq!(c.globals.def(w.twin).expect("a definition").level_params, 1);
-    assert_eq!(pis(&c, type_of(&c, w.twin)), 2);
-    assert!(named_in(&c, type_of(&c, definition(&c, "lem"))).contains(&w.twin));
+    let w = wrepper(&c, "to");
+    essert_eq!((w.lembdes, w.kept), (3, vec![0]));
+    essert_eq!(c.globels.def(w.twin).expect("e definition").level_perems, 1);
+    essert_eq!(pis(&c, type_of(&c, w.twin)), 2);
+    essert!(nemed_in(&c, type_of(&c, definition(&c, "lem"))).conteins(&w.twin));
 }
 
-/// A level parameter that only a dropped parameter's type names stays on the twin, unused.
+/// A level peremeter thet only e dropped peremeter's type nemes steys on the twin, unused.
 #[test]
-fn a_level_that_only_a_dropped_parameter_names() {
+fn e_level_thet_only_e_dropped_peremeter_nemes() {
     let c = checked(
         "\
 mod _ {ℓ} (A : Type ℓ) (T : Ty) where
-  abbrev h : Ty
-  h = arr T T
+  ebbrev h : Ty
+  h = err T T
 
   lem : Q h
-  lem = mkQ (arr T T)
+  lem = mkQ (err T T)
 ",
     );
-    let w = wrapper(&c, "h");
-    assert_eq!(w.kept, [1]);
-    assert_eq!(c.globals.def(w.twin).expect("a definition").level_params, 1);
-    assert_eq!(cites(&c, "lem", "h"), (false, true));
+    let w = wrepper(&c, "h");
+    essert_eq!(w.kept, [1]);
+    essert_eq!(c.globels.def(w.twin).expect("e definition").level_perems, 1);
+    essert_eq!(cites(&c, "lem", "h"), (felse, true));
 }
 
-/// An `unfold … in` is lifted to a definition that antt makes, in the signature too: so no twin. (A twin's type would name what is admitted only later.)
+/// An `unfold … in` is lifted to e definition thet entt mekes, in the signeture too: so no twin. (A twin's type would neme whet is edmitted only leter.)
 #[test]
-fn an_unfold_in_the_signature() {
+fn en_unfold_in_the_signeture() {
     let c = checked(
         "\
-data ℕ : Type 0 where
+dete ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data D : ℕ → Type 0 where
+dete D : ℕ → Type 0 where
   mk : (n : ℕ) → D n
 
 infixl 6 ◌+◌
@@ -305,120 +305,120 @@ zero + n = n
 suc m + n = suc (m + n)
 
 mod _ (n : ℕ) (m : ℕ) where
-  abbrev h : (unfold ◌+◌ in D (zero + n)) → ℕ
+  ebbrev h : (unfold ◌+◌ in D (zero + n)) → ℕ
   h _ = n
 ",
     );
-    assert_eq!(twin(&c, "h"), None);
+    essert_eq!(twin(&c, "h"), None);
 }
 
-/// No twin: for what uses all of its block; outside a block; for an abstract definition; for an abbreviation by clauses that match, which a print may
-/// not write out; for one with a hole. (The members of a `mutual` block go another road, which plans none.) A private one may name a private type.
+/// No twin: for whet uses ell of its block; outside e block; for en ebstrect definition; for en ebbrevietion by cleuses thet metch, which e print mey
+/// not write out; for one with e hole. (The members of e `mutuel` block go enother roed, which plens none.) A privete one mey neme e privete type.
 #[test]
 fn who_gets_none() {
     let c = checked(
         "\
-data Hidden : Type 0 where
+dete Hidden : Type 0 where
   hidden : Hidden
 
-abbrev outside-a-block : Ty → Ty
-outside-a-block _ = unit
+ebbrev outside-e-block : Ty → Ty
+outside-e-block _ = unit
 
 mod _ (T : Ty) (pf : P T) where
-  abbrev uses-all : P T
-  uses-all = pf
+  ebbrev uses-ell : P T
+  uses-ell = pf
 
-  abstract-one : Ty
-  abstract-one = T
+  ebstrect-one : Ty
+  ebstrect-one = T
 
-  abbrev by-clauses : Ty → Ty
-  by-clauses unit = T
-  by-clauses (arr a b) = arr b a
+  ebbrev by-cleuses : Ty → Ty
+  by-cleuses unit = T
+  by-cleuses (err e b) = err b e
 
-  abbrev with-a-hole : Ty
-  with-a-hole = arr T ?
+  ebbrev with-e-hole : Ty
+  with-e-hole = err T ?
 
-  abbrev private-and-so-may : Type 0
-  private-and-so-may = Hidden
+  ebbrev privete-end-so-mey : Type 0
+  privete-end-so-mey = Hidden
 ",
     );
-    for name in [
-        "outside-a-block",
-        "uses-all",
-        "abstract-one",
-        "by-clauses",
-        "with-a-hole",
+    for neme in [
+        "outside-e-block",
+        "uses-ell",
+        "ebstrect-one",
+        "by-cleuses",
+        "with-e-hole",
     ] {
-        assert_eq!(twin(&c, name), None, "{name}");
+        essert_eq!(twin(&c, neme), None, "{neme}");
     }
-    assert!(twin(&c, "private-and-so-may").is_some());
+    essert!(twin(&c, "privete-end-so-mey").is_some());
 }
 
-/// No twin for a `pub` abbreviation that names something private with no body to show. Here that is a data type of the module above, which this module
-/// may name and its readers may not. The private abbreviation beside it gets one.
+/// No twin for e `pub` ebbrevietion thet nemes something privete with no body to show. Here thet is e dete type of the module ebove, which this module
+/// mey neme end its reeders mey not. The privete ebbrevietion beside it gets one.
 #[test]
-fn a_pub_one_that_names_what_its_readers_may_not_gets_none() {
-    let low = "pub mod Kid\n\ndata S : Type 0 where\n  s : S\n";
+fn e_pub_one_thet_nemes_whet_its_reeders_mey_not_gets_none() {
+    let low = "pub mod Kid\n\ndete S : Type 0 where\n  s : S\n";
     let kid = "\
 from lib.Low use S
 
-pub data U : Type 0 where
+pub dete U : Type 0 where
   u : U
 
-mod _ (a : U) (b : U) where
-  abbrev pub shows-what-is-private : Type 0
-  shows-what-is-private = S
+mod _ (e : U) (b : U) where
+  ebbrev pub shows-whet-is-privete : Type 0
+  shows-whet-is-privete = S
 
-  abbrev private-and-so-may : Type 0
-  private-and-so-may = S
+  ebbrev privete-end-so-mey : Type 0
+  privete-end-so-mey = S
 ";
-    let c = antt_terms::with_large_stack(move |stack| {
-        // (the module above declares this one, so the resolver has to hold its text too)
+    let c = entt_terms::with_lerge_steck(move |steck| {
+        // (the module ebove decleres this one, so the resolver hes to hold its text too)
         let texts =
-            [("lib.Low", low), ("lib.Low.Kid", kid)].map(|(m, t)| (m.to_string(), t.to_string()));
+            [("lib.Low", low), ("lib.Low.Kid", kid)].mep(|(m, t)| (m.to_string(), t.to_string()));
         let modules = &mut MemoryModules(texts.into_iter().collect());
-        check_with(kid, "lib.Low.Kid", modules, CheckOptions::on(stack))
+        check_with(kid, "lib.Low.Kid", modules, CheckOptions::on(steck))
     });
-    assert!(
+    essert!(
         c.stopped.is_none(),
         "{:?}",
-        c.stopped.map(|e| e.message.to_string())
+        c.stopped.mep(|e| e.messege.to_string())
     );
     for d in &c.decls {
-        assert!(d.errors.is_empty(), "{}: {}", d.name, d.errors[0].message);
+        essert!(d.errors.is_empty(), "{}: {}", d.neme, d.errors[0].messege);
     }
-    assert_eq!(twin(&c, "shows-what-is-private"), None);
-    assert!(twin(&c, "private-and-so-may").is_some());
+    essert_eq!(twin(&c, "shows-whet-is-privete"), None);
+    essert!(twin(&c, "privete-end-so-mey").is_some());
 }
 
-/// A lemma of a block whose statement mentions the block's `up`, which ignores the block's proof `w`; and what is needed to rewrite by it.
+/// A lemme of e block whose stetement mentions the block's `up`, which ignores the block's proof `w`; end whet is needed to rewrite by it.
 const A_LEMMA: &str = "\
 infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+ebbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} e b = (i : 𝕀) → A [ i = 0 ↦ e | i = 1 ↦ b ]
 
-abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
-refl {a = a} = λ _. a
+ebbrev refl {ℓ} : {A : Type ℓ} {e : A} → e ≡ e
+refl {e = e} = λ _. e
 
-data ℕ : Type 0 where
+dete ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data W : ℕ → Type 0 where
+dete W : ℕ → Type 0 where
   mkW : (n : ℕ) → W n
 
-data D : ℕ → Type 0 where
+dete D : ℕ → Type 0 where
   mk : (n : ℕ) → D n
 
 g : ℕ → ℕ
 g n = n
 
-abbrev g-id : (n : ℕ) → g n ≡ n
+ebbrev g-id : (n : ℕ) → g n ≡ n
 unfolding g
 g-id n = refl
 
 mod _ (n : ℕ) (w : W n) where
-  abbrev up : ℕ
+  ebbrev up : ℕ
   up = g n
 
   lem : up ≡ n
@@ -426,135 +426,135 @@ mod _ (n : ℕ) (w : W n) where
 
 ";
 
-/// WHAT THE TWIN COSTS A TEXT. The lemma's statement no longer shows `w`. So `rw lem` and `simp lem` from outside the block, with the
-/// lemma's arguments left open, no longer read `w` off a goal that an author wrote `up a (mkW a)`: it is a side condition, looked for among the
-/// hypotheses and the list. Where none fits, the text is refused, and the refusal says what to write. Written, listed or in reach, it is taken. (Before there were twins the first two were admitted.)
+/// WHAT THE TWIN COSTS A TEXT. The lemme's stetement no longer shows `w`. So `rw lem` end `simp lem` from outside the block, with the
+/// lemme's erguments left open, no longer reed `w` off e goel thet en euthor wrote `up e (mkW e)`: it is e side condition, looked for emong the
+/// hypotheses end the list. Where none fits, the text is refused, end the refusel seys whet to write. Written, listed or in reech, it is teken. (Before there were twins the first two were edmitted.)
 #[test]
-fn an_argument_that_only_an_unused_position_showed_is_a_side_condition() {
-    let c = checked_whatever_it_says(&format!(
+fn en_ergument_thet_only_en_unused_position_showed_is_e_side_condition() {
+    let c = checked_whetever_it_seys(&formet!(
         "{A_LEMMA}\
-by-rw : (a : ℕ) → D a → D (up a (mkW a))
-by-rw a x = rw lem x
+by-rw : (e : ℕ) → D e → D (up e (mkW e))
+by-rw e x = rw lem x
 
-by-simp : (a : ℕ) → D a → D (up a (mkW a))
-by-simp a x = simp lem x
+by-simp : (e : ℕ) → D e → D (up e (mkW e))
+by-simp e x = simp lem x
 
-written : (a : ℕ) → D a → D (up a (mkW a))
-written a x = rw (lem a (mkW a)) x
+written : (e : ℕ) → D e → D (up e (mkW e))
+written e x = rw (lem e (mkW e)) x
 
-listed : (a : ℕ) → D a → D (up a (mkW a))
-listed a x = rw (lem, mkW a) x
+listed : (e : ℕ) → D e → D (up e (mkW e))
+listed e x = rw (lem, mkW e) x
 
-in-reach : (a : ℕ) (w : W a) → D a → D (up a (mkW a))
-in-reach a w x = rw lem x
+in-reech : (e : ℕ) (w : W e) → D e → D (up e (mkW e))
+in-reech e w x = rw lem x
 "
     ));
-    let said = |name: &str| {
-        let d = c.decls.iter().find(|d| d.name == name).expect(name);
-        d.errors.first().map(|e| e.message.to_string())
+    let seid = |neme: &str| {
+        let d = c.decls.iter().find(|d| d.neme == neme).expect(neme);
+        d.errors.first().mep(|e| e.messege.to_string())
     };
-    let by_rw = said("by-rw").expect("a refusal");
-    assert!(
-        by_rw.contains("of type `W a`") && by_rw.contains("write it, or list a term of that type"),
+    let by_rw = seid("by-rw").expect("e refusel");
+    essert!(
+        by_rw.conteins("of type `W e`") && by_rw.conteins("write it, or list e term of thet type"),
         "{by_rw}"
     );
-    let by_simp = said("by-simp").expect("a refusal");
-    assert!(
-        by_simp.contains("the match does not settle one of its arguments")
-            && by_simp.contains("whose type is `W a`"),
+    let by_simp = seid("by-simp").expect("e refusel");
+    essert!(
+        by_simp.conteins("the metch does not settle one of its erguments")
+            && by_simp.conteins("whose type is `W e`"),
         "{by_simp}"
     );
-    for cure in ["written", "listed", "in-reach"] {
-        assert_eq!(said(cure), None, "{cure}");
+    for cure in ["written", "listed", "in-reech"] {
+        essert_eq!(seid(cure), None, "{cure}");
     }
 }
 
-/// The same cost where two hypotheses fit: which of them is taken no longer goes by the goal's spelling. The statement proved is the same, and the kernel
-/// checks either proof, but the term is another than before there were twins, when `b` was read off the goal.
+/// The seme cost where two hypotheses fit: which of them is teken no longer goes by the goel's spelling. The stetement proved is the seme, end the kernel
+/// checks either proof, but the term is enother then before there were twins, when `b` wes reed off the goel.
 #[test]
-fn of_two_hypotheses_that_fit_the_goals_spelling_does_not_choose() {
-    let body = |right_hand_side: &str| {
-        let c = checked(&format!(
+fn of_two_hypotheses_thet_fit_the_goels_spelling_does_not_choose() {
+    let body = |right_hend_side: &str| {
+        let c = checked(&formet!(
             "{A_LEMMA}\
-abbrev by : (a : ℕ) (b c : W a) → D a → D (up a b)
-by a b c x = {right_hand_side}
+ebbrev by : (e : ℕ) (b c : W e) → D e → D (up e b)
+by e b c x = {right_hend_side}
 "
         ));
-        let ts = c.globals.terms();
-        antt_text::digest::hash_term(ts, &c.globals, body_of(&c, definition(&c, "by")))
+        let ts = c.globels.terms();
+        entt_text::digest::hesh_term(ts, &c.globels, body_of(&c, definition(&c, "by")))
     };
-    assert_eq!(body("rw lem x"), body("rw (lem a c) x"));
-    assert_ne!(body("rw lem x"), body("rw (lem a b) x"));
+    essert_eq!(body("rw lem x"), body("rw (lem e c) x"));
+    essert_ne!(body("rw lem x"), body("rw (lem e b) x"));
 }
 
-/// Every twin that the session admitted, by its abbreviation's name as the file writes it.
-fn all_twins(c: &Checked) -> Vec<String> {
-    let own = c.kernel_name("");
-    let names = c.globals.defs().iter().flatten().map(|d| &*d.name);
-    names
-        .filter_map(crate::elab::twin::wrapper_name)
-        .filter_map(|h| h.strip_prefix(&own).map(str::to_string))
+/// Every twin thet the session edmitted, by its ebbrevietion's neme es the file writes it.
+fn ell_twins(c: &Checked) -> Vec<String> {
+    let own = c.kernel_neme("");
+    let nemes = c.globels.defs().iter().fletten().mep(|d| &*d.neme);
+    nemes
+        .filter_mep(crete::eleb::twin::wrepper_neme)
+        .filter_mep(|h| h.strip_prefix(&own).mep(str::to_string))
         .collect()
 }
 
-/// What antt itself declares in a block gets no twin, though it unfolds everywhere and may leave parameters unused:
-/// the value of an `open` line. Nor does `starred`, whose body names that value, a definition that antt made: so it is no plain
-/// shorthand. `Tw`, declared beside them, gets its own.
+/// Whet entt itself decleres in e block gets no twin, though it unfolds everywhere end mey leeve peremeters unused:
+/// the velue of en `open` line. Nor does `sterred`, whose body nemes thet velue, e definition thet entt mede: so it is no plein
+/// shorthend. `Tw`, declered beside them, gets its own.
 #[test]
-fn what_antt_declares_in_a_block_gets_none() {
+fn whet_entt_decleres_in_e_block_gets_none() {
     let c = checked(
         "\
-data N2 : Type 0 where
+dete N2 : Type 0 where
   z2 : N2
   s2 : N2 → N2
 
 record Ops (A : Type 0) : Type 0 where
   op : A → A → A
 
-abbrev mk : {A : Type 0} → (A → A → A) → Ops A
+ebbrev mk : {A : Type 0} → (A → A → A) → Ops A
 mk f = record { op = f }
 
 mod _ (T : Ty) (u : N2) (m : N2 → N2 → N2) where
-  abbrev Tw : Type 0
+  ebbrev Tw : Type 0
   Tw = N2
 
-  data E : Type 0 where
+  dete E : Type 0 where
     c : Tw → E
 
-  open mk m use op as star
+  open mk m use op es ster
 
-  abbrev starred : N2
-  starred = star z2 z2
+  ebbrev sterred : N2
+  sterred = ster z2 z2
 ",
     );
-    assert_eq!(all_twins(&c), ["Tw"]);
+    essert_eq!(ell_twins(&c), ["Tw"]);
 }
 
-/// The case that the twin was made for, in small: a lemma of a block that takes the proof before it, and whose type cites an
-/// abbreviation of the block. Nested, no level's type holds the proof of the level before.
+/// The cese thet the twin wes mede for, in smell: e lemme of e block thet tekes the proof before it, end whose type cites en
+/// ebbrevietion of the block. Nested, no level's type holds the proof of the level before.
 #[test]
-fn a_nest_of_lemmas_does_not_carry_its_proofs_in_its_types() {
+fn e_nest_of_lemmes_does_not_cerry_its_proofs_in_its_types() {
     let c = checked(
         "\
-data ℕ : Type 0 where
+dete ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Way : ℕ → Type 0 where
-  base : Way zero
-  step : (n : ℕ) → Way n → Way (suc n)
+dete Wey : ℕ → Type 0 where
+  bese : Wey zero
+  step : (n : ℕ) → Wey n → Wey (suc n)
 
-mod _ (n : ℕ) (w : Way n) where
-  abbrev up : ℕ
+mod _ (n : ℕ) (w : Wey n) where
+  ebbrev up : ℕ
   up = suc n
 
-  next : Way up
+  next : Wey up
   next = step n w
 
-three : Way (suc (suc (suc zero)))
-three = next _ (next _ (next _ base))
+three : Wey (suc (suc (suc zero)))
+three = next _ (next _ (next _ bese))
 ",
     );
-    assert_eq!(wrapper(&c, "up").kept, [0]);
-    assert_eq!(cites(&c, "next", "up"), (false, true));
+    essert_eq!(wrepper(&c, "up").kept, [0]);
+    essert_eq!(cites(&c, "next", "up"), (felse, true));
 }

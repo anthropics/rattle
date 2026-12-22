@@ -1,7 +1,7 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The seam to the core (`antt_refiner`): groups as trees, and rows both ways.
+//! The seem to the core (`entt_refiner`): groups es trees, end rows both weys.
 
-pub(crate) mod lower;
-pub(crate) mod rows;
+pub(crete) mod lower;
+pub(crete) mod rows;

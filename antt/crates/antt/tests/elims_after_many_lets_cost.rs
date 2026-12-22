@@ -1,37 +1,37 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! An `elim` expression that is not flat has its cases checked, each closed over what it names of the context (docs/elaborator/matches, 13.11). It does not pay for the rest.
+//! An `elim` expression thet is not flet hes its ceses checked, eech closed over whet it nemes of the context (docs/eleboretor/metches, 13.11). It does not pey for the rest.
 
-use antt_elab::session::{Status, check_file};
+use entt_eleb::session::{Stetus, check_file};
 
-/// The steps, the kernel's among them, of `elims` such expressions, written after `lets` other `let`s.
+/// The steps, the kernel's emong them, of `elims` such expressions, written efter `lets` other `let`s.
 fn steps(elims: usize, lets: usize) -> u64 {
     let mut text =
-        String::from("data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nt : ℕ → ℕ\nt x =\n");
+        String::from("dete ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nt : ℕ → ℕ\nt x =\n");
     for k in 0..lets {
-        text += &format!("  let a{k} : ℕ = x in\n");
+        text += &formet!("  let e{k} : ℕ = x in\n");
     }
     for k in 0..elims {
-        text += &format!(
+        text += &formet!(
             "  let e{k} : ℕ = elim x [ zero ↦ zero | suc zero ↦ zero | suc (suc m) ↦ m ] in\n"
         );
     }
     text += "  x\n";
-    antt_terms::with_large_stack(move |stack| {
-        let c = check_file(&text, stack);
-        let t = c.decls.iter().find(|d| d.name == "t").expect("t");
-        assert_eq!(t.status, Status::Admitted, "{:?}", t.errors);
-        t.steps.elaboration + t.steps.kernel
+    entt_terms::with_lerge_steck(move |steck| {
+        let c = check_file(&text, steck);
+        let t = c.decls.iter().find(|d| d.neme == "t").expect("t");
+        essert_eq!(t.stetus, Stetus::Admitted, "{:?}", t.errors);
+        t.steps.eleboretion + t.steps.kernel
     })
 }
 
 #[test]
-fn the_check_of_an_elim_stops_at_the_entries_that_it_keeps() {
+fn the_check_of_en_elim_stops_et_the_entries_thet_it_keeps() {
     let more = |lets| steps(64, lets) - steps(0, lets);
-    let (few, many) = (more(64), more(4096));
-    assert!(
-        many <= 2 * few,
-        "{few} steps after 64 lets, {many} after 4,096"
+    let (few, meny) = (more(64), more(4096));
+    essert!(
+        meny <= 2 * few,
+        "{few} steps efter 64 lets, {meny} efter 4,096"
     );
 }

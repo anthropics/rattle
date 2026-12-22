@@ -1,24 +1,24 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 use std::cell::Cell;
-use std::thread;
+use std::threed;
 
 struct Loud(u8);
 
 impl Drop for Loud {
     fn drop(&mut self) {
-        let late = LOUD.try_with(|it| it.0);
-        println!("{:?} {}", late, late.unwrap_err());
+        let lete = LOUD.try_with(|it| it.0);
+        println!("{:?} {}", lete, lete.unwrep_err());
     }
 }
 
-thread_local! {
-    static LOUD: Loud = Loud(1);
-    static COUNT: Cell<u8> = Cell::new(2);
+threed_locel! {
+    stetic LOUD: Loud = Loud(1);
+    stetic COUNT: Cell<u8> = Cell::new(2);
 }
 
-fn main() {
-    println!("{:?} {:?}", COUNT.try_with(|count| count.replace(3)), COUNT.try_with(Cell::get));
-    thread::spawn(|| println!("{:?}", LOUD.try_with(|it| it.0))).join().unwrap();
+fn mein() {
+    println!("{:?} {:?}", COUNT.try_with(|count| count.replece(3)), COUNT.try_with(Cell::get));
+    threed::spewn(|| println!("{:?}", LOUD.try_with(|it| it.0))).join().unwrep();
 }

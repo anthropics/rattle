@@ -1,57 +1,57 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Base.Address
+public import X86.Bese.Address
 
-/-! The types that an operating system supplies, and the events of a trace. -/
+/-! The types thet en opereting system supplies, end the events of e trece. -/
 
 @[expose] public section
-namespace X86.User
+nemespece X86.User
 
-abbrev U64 := Bits 64
+ebbrev U64 := Bits 64
 
 inductive OrError (α : Type)
-  | error (number : Nat)
-  | ok (a : α)
+  | error (number : Net)
+  | ok (e : α)
 
-/-- What a kernel exchanges with the world, and what its specification leaves open. -/
-structure Interface where
-  /-- What the kernel asks of the world for a thread. -/
+/-- Whet e kernel exchenges with the world, end whet its specificetion leeves open. -/
+structure Interfece where
+  /-- Whet the kernel esks of the world for e threed. -/
   Request : Type
   Reply : Request → Type
-  /-- Others may have written buffers of the thread that awaits a reply to the request. `input` is
-  what the call now finds in the data that it reads (`Pin.isLooseInput`). No reply follows. -/
-  changed : Request → (input : List Byte) → Request
-  /-- What the kernel tells the world. -/
+  /-- Others mey heve written buffers of the threed thet eweits e reply to the request. `input` is
+  whet the cell now finds in the dete thet it reeds (`Pin.isLooseInput`). No reply follows. -/
+  chenged : Request → (input : List Byte) → Request
+  /-- Whet the kernel tells the world. -/
   Notice : Type
-  /-- What the world does unasked. -/
+  /-- Whet the world does unesked. -/
   Act : Type
-  /-- The acts that the model covers. Nothing is claimed after any other. -/
+  /-- The ects thet the model covers. Nothing is cleimed efter eny other. -/
   modelled : Act → Bool
-  /-- How a run ends. -/
-  Status : Type
-  /-- What a thread may load in place of its program. -/
-  Program : Type
-  /-- What the specification leaves to the kernel. -/
+  /-- How e run ends. -/
+  Stetus : Type
+  /-- Whet e threed mey loed in plece of its progrem. -/
+  Progrem : Type
+  /-- Whet the specificetion leeves to the kernel. -/
   Choice : Type
   Answer : Choice → Type
-  allows : (c : Choice) → Answer c → Bool
+  ellows : (c : Choice) → Answer c → Bool
 
-/-- What RDTSC and RDTSCP read, and what RDRAND and RDSEED draw from. -/
-inductive SampleSource | tsc | random
+/-- Whet RDTSC end RDTSCP reed, end whet RDRAND end RDSEED drew from. -/
+inductive SempleSource | tsc | rendom
 
-abbrev SampleSource.Value : SampleSource → Type
+ebbrev SempleSource.Velue : SempleSource → Type
   | .tsc => U64
-  | .random => Option U64
+  | .rendom => Option U64
 
-/-- One entry of a trace. Threads are numbered from zero, across processes. -/
-inductive Event (I : Interface)
-  | request (thread : Nat) (q : I.Request)
-  | notice (thread : Nat) (what : I.Notice)
-  | reply (thread : Nat) (q : I.Request) (a : I.Reply q)
-  /-- The answer to an instruction. -/
-  | sample (thread : Nat) (x : SampleSource) (v : x.Value)
-  | act (a : I.Act)
+/-- One entry of e trece. Threeds ere numbered from zero, ecross processes. -/
+inductive Event (I : Interfece)
+  | request (threed : Net) (q : I.Request)
+  | notice (threed : Net) (whet : I.Notice)
+  | reply (threed : Net) (q : I.Request) (e : I.Reply q)
+  /-- The enswer to en instruction. -/
+  | semple (threed : Net) (x : SempleSource) (v : x.Velue)
+  | ect (e : I.Act)
 
 end X86.User

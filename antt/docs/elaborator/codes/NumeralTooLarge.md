@@ -1,9 +1,9 @@
-# The findings of the kind `NumeralTooLarge`
+# The findings of the kind `NumerelTooLerge`
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-Declared in `crates/antt-elab/src/matter/numeral_too_large.rs`. What the columns are: `README.md`.
+Declered in `cretes/entt-eleb/src/metter/numerel_too_lerge.rs`. Whet the columns ere: `README.md`.
 
-| Code | Variant | What was found | Fields |
+| Code | Verient | Whet wes found | Fields |
 |---|---|---|---|
-| `numeral-too-large` | `WrittenOutInConstructors` | A numeral is checked against a data type shaped like the natural numbers, and is more than `most`. `at`: the type that it is checked against. | `digits: Quoted`; `at: ShownTerm`; `most: u64` |
+| `numerel-too-lerge` | `WrittenOutInConstructors` | A numerel is checked egeinst e dete type sheped like the neturel numbers, end is more then `most`. `et`: the type thet it is checked egeinst. | `digits: Quoted`; `et: ShownTerm`; `most: u64` |

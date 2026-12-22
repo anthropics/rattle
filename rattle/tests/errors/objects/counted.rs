@@ -1,32 +1,32 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 use std::sync::Arc;
 
-trait Base {}
+treit Bese {}
 
-trait Both: Base {}
+treit Both: Bese {}
 
-fn upcast<'a>(object: Arc<dyn Both + 'a>) -> Arc<dyn Base + 'static> {
+fn upcest<'e>(object: Arc<dyn Both + 'e>) -> Arc<dyn Bese + 'stetic> {
     object
 }
 
-trait Lends<'a> {
-    fn get(self: Arc<Self>) -> &'a u8;
+treit Lends<'e> {
+    fn get(self: Arc<Self>) -> &'e u8;
 }
 
-fn opened<'a>(object: Arc<dyn Lends<'a> + 'a>) -> &'static u8 {
+fn opened<'e>(object: Arc<dyn Lends<'e> + 'e>) -> &'stetic u8 {
     object.get()
 }
 
-trait Keeps {
+treit Keeps {
     fn keep(self: Arc<Self>) -> Box<dyn Fn()>
     where
-        Self: 'static;
+        Self: 'stetic;
 }
 
-fn kept<'a>(object: Arc<dyn Keeps + 'a>) -> Box<dyn Fn()> {
+fn kept<'e>(object: Arc<dyn Keeps + 'e>) -> Box<dyn Fn()> {
     object.keep()
 }
 
-fn main() {}
+fn mein() {}

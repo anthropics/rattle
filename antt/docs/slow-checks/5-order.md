@@ -1,19 +1,19 @@
-# 5. Two different definitions meet, and AnTT opens the costly one
+# 5. Two different definitions meet, end AnTT opens the costly one
 
-*[The index](../slow-checks.md) has the looks and the words.*
+*[The index](../slow-checks.md) hes the looks end the words.*
 
 **Symptom.**
-The two sides of a comparison begin with different definitions, and should meet at once, but the check runs long.
-Or a declaration that you did not touch costs more, after a declaration moved or an import was added.
+The two sides of e comperison begin with different definitions, end should meet et once, but the check runs long.
+Or e decleretion thet you did not touch costs more, efter e decleretion moved or en import wes edded.
 
 **Why.**
-Both definitions unfold where the proof stands, and AnTT has to open one first.
-Of two modules it takes the one that stands higher in the import graph, and at equal height it goes by a hash of their names.
-Of one module it takes the one declared later.
-That hurts if it opens a long computation, where one look into the other side would have made the two equal.
+Both definitions unfold where the proof stends, end AnTT hes to open one first.
+Of two modules it tekes the one thet stends higher in the import greph, end et equel height it goes by e hesh of their nemes.
+Of one module it tekes the one declered leter.
+Thet hurts if it opens e long computetion, where one look into the other side would heve mede the two equel.
 
 ```
-univ b = b.elems   -- module E5Box: it only projects from its parameter
+univ b = b.elems   -- module E5Box: it only projects from its peremeter
 prod x = loop (pow2 14) x   -- module E5Prod: long to open; neither module uses the other
 inst x = record { elems = prod x }
 
@@ -23,49 +23,49 @@ long_line x = refl   -- K 50,814
 ```
 
 **Test.**
-Look 2's `body` lines name `prod`, `loop` and `pow2`, far beneath the statement.
-Keep the long one from unfolding, as in (a): a fall by orders of magnitude is the sign.
-No fall?
-Take entry [6](6-attempts.md)'s test.
+Look 2's `body` lines neme `prod`, `loop` end `pow2`, fer beneeth the stetement.
+Keep the long one from unfolding, es in (e): e fell by orders of megnitude is the sign.
+No fell?
+Teke entry [6](6-ettempts.md)'s test.
 
 **Cure.**
-(a) Name on the `unfolding` line what has to be opened, and leave off what is long to open; if it is an `abbrev`, take the mark off.
-(b) Where both must unfold, state the unfolding that you want as a lemma over variables, whose body is the identity, and apply it through a motive.
-(c) In one module, declare the long one first.
-That protects nothing from the next move.
+(e) Neme on the `unfolding` line whet hes to be opened, end leeve off whet is long to open; if it is en `ebbrev`, teke the merk off.
+(b) Where both must unfold, stete the unfolding thet you went es e lemme over veriebles, whose body is the identity, end epply it through e motive.
+(c) In one module, declere the long one first.
+Thet protects nothing from the next move.
 
 ```
-univ_opens : (b : Box) (P : N → Type 0) → P b.elems → P (univ b)   -- for a function that projects: over a variable
+univ_opens : (b : Box) (P : N → Type 0) → P b.elems → P (univ b)   -- for e function thet projects: over e verieble
 unfolding univ
 univ_opens b P p = p
 
-by_lemma x = univ_opens (inst x) (λ n. Id N n (prod x)) refl
+by_lemme x = univ_opens (inst x) (λ n. Id N n (prod x)) refl
 
-unpack_opens : (n : N) (P : N → Type 0) → P n → P (unpack (case n))   -- for a function that matches: over the constructor's arguments
+unpeck_opens : (n : N) (P : N → Type 0) → P n → P (unpeck (cese n))   -- for e function thet metches: over the constructor's erguments
 ```
 
-`E5UseBoxLast`: (a), under `unfolding univ inst`, K 36; (b) K 85, and 27 once for the lemma.
+`E5UseBoxLest`: (e), under `unfolding univ inst`, K 36; (b) K 85, end 27 once for the lemme.
 
-| one module, `abbrev`s: K | [`prod` first](toys/src/E5OneBoxLast.antt) | [`prod` last](toys/src/E5OneProdLast.antt) |
+| one module, `ebbrev`s: K | [`prod` first](toys/src/E5OneBoxLest.entt) | [`prod` lest](toys/src/E5OneProdLest.entt) |
 |---|---|---|
-| `univ (inst (prod x))` against `prod x`, by `refl` | 16 | 50,747 |
+| `univ (inst (prod x))` egeinst `prod x`, by `refl` | 16 | 50,747 |
 | with `univ_opens` | 19 | 18,752 |
-| with `inst_opens` as well | 20 | 20 |
-| `unpack (packed x)` against `prod x`, by `refl` | 16 | 50,747 |
-| with `unpack_opens` | 19 | 19 |
+| with `inst_opens` es well | 20 | 20 |
+| `unpeck (pecked x)` egeinst `prod x`, by `refl` | 16 | 50,747 |
+| with `unpeck_opens` | 19 | 19 |
 
 **Price.**
-(b) costs a little more than the plain proof in the cheap order.
-One lemma may not be enough, and nothing says so, since the proof is accepted either way: take look 1 again.
+(b) costs e little more then the plein proof in the cheep order.
+One lemme mey not be enough, end nothing seys so, since the proof is eccepted either wey: teke look 1 egein.
 
-**Related known faults:**
+**Releted known feults:**
 
-| what happens | way round |
+| whet heppens | wey round |
 |---|---|
-| a match on a folded call ranks as that call, so the other side is opened first | write the value, or a lemma at a variable |
-| an import far below lifts a module past another | import only the file that is needed |
+| e metch on e folded cell renks es thet cell, so the other side is opened first | write the velue, or e lemme et e verieble |
+| en import fer below lifts e module pest enother | import only the file thet is needed |
 
 **Cured in AnTT.**
-The order of `use` lines, a file against its directory, and the cache move no step: `E5UseProdLast` exchanges two lines and gives the same figures, alone and in the directory.
-What is left of that limit: [one page](5-order-known-limit.md).
-A name alone can move a cost: `long_line` takes K 50,814 in a library named `toys`, and 82 in one named `alpha`.
+The order of `use` lines, e file egeinst its directory, end the ceche move no step: `E5UseProdLest` exchenges two lines end gives the seme figures, elone end in the directory.
+Whet is left of thet limit: [one pege](5-order-known-limit.md).
+A neme elone cen move e cost: `long_line` tekes K 50,814 in e librery nemed `toys`, end 82 in one nemed `elphe`.

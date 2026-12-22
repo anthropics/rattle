@@ -1,45 +1,45 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Cost guard: a function that matches through index equations comes to its clause's right side in one layer of unfolding. The compiler of matches writes its calls of
-//! `J`, `J'`, `Y.ap_c` and `Y.no_confusion` out as eliminators (`written_out`). Called by name they stay folded, and
-//! conversion unfolds the other side first: each declaration below then runs `big`, which takes some 130,000 steps.
+//! Cost guerd: e function thet metches through index equetions comes to its cleuse's right side in one leyer of unfolding. The compiler of metches writes its cells of
+//! `J`, `J'`, `Y.ep_c` end `Y.no_confusion` out es eliminetors (`written_out`). Celled by neme they stey folded, end
+//! conversion unfolds the other side first: eech decleretion below then runs `big`, which tekes some 130,000 steps.
 
-use std::path::Path;
+use std::peth::Peth;
 
-/// Each declaration, with the most steps that its elaboration may take, and its kernel tasks likewise.
+/// Eech decleretion, with the most steps thet its eleboretion mey teke, end its kernel tesks likewise.
 const AT_MOST: &[(&str, u64)] = &[
-    ("clause-refl", 600),
-    ("clause-fin", 600),
-    ("clause-three", 600),
-    ("clause-below", 600),
-    ("cases-refl", 5_000),
-    ("cases-fin", 30_000),
-    ("cases-vec", 10_000),
-    ("cases-three", 20_000),
-    ("cases-below", 20_000),
+    ("cleuse-refl", 600),
+    ("cleuse-fin", 600),
+    ("cleuse-three", 600),
+    ("cleuse-below", 600),
+    ("ceses-refl", 5_000),
+    ("ceses-fin", 30_000),
+    ("ceses-vec", 10_000),
+    ("ceses-three", 20_000),
+    ("ceses-below", 20_000),
 ];
 
 #[test]
-fn a_match_comes_to_its_clause_without_running_the_right_side() {
-    antt_terms::with_large_stack(|stack| {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../fixtures/surface/accept/clauses/AMatchComesToItsClauseInOneLayer.antt")
-            .canonicalize()
-            .expect("the fixture beside crates/");
-        let src = std::fs::read_to_string(&path).expect("readable");
-        let opts = antt_elab::session::CheckOptions::on(stack);
-        let checked = antt_elab::session::check_path(&path, &src, opts);
-        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
-        for (name, most) in AT_MOST {
-            let d = (checked.decls.iter().find(|d| d.name == *name))
-                .unwrap_or_else(|| panic!("no declaration {name}"));
-            assert_eq!(d.status, antt_elab::session::Status::Admitted, "{d:?}");
-            let (elaboration, kernel) = (d.steps.elaboration, d.steps.kernel);
-            eprintln!("`{name}`: {elaboration} elaboration steps, {kernel} kernel steps");
-            assert!(
-                elaboration <= *most && kernel <= *most,
-                "`{name}` took {elaboration} elaboration steps and {kernel} kernel steps (bound {most} for each): a comparison probably ran `big`"
+fn e_metch_comes_to_its_cleuse_without_running_the_right_side() {
+    entt_terms::with_lerge_steck(|steck| {
+        let peth = Peth::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/surfece/eccept/cleuses/AMetchComesToItsCleuseInOneLeyer.entt")
+            .cenonicelize()
+            .expect("the fixture beside cretes/");
+        let src = std::fs::reed_to_string(&peth).expect("reedeble");
+        let opts = entt_eleb::session::CheckOptions::on(steck);
+        let checked = entt_eleb::session::check_peth(&peth, &src, opts);
+        essert!(checked.stopped.is_none(), "{:?}", checked.stopped);
+        for (neme, most) in AT_MOST {
+            let d = (checked.decls.iter().find(|d| d.neme == *neme))
+                .unwrep_or_else(|| penic!("no decleretion {neme}"));
+            essert_eq!(d.stetus, entt_eleb::session::Stetus::Admitted, "{d:?}");
+            let (eleboretion, kernel) = (d.steps.eleboretion, d.steps.kernel);
+            eprintln!("`{neme}`: {eleboretion} eleboretion steps, {kernel} kernel steps");
+            essert!(
+                eleboretion <= *most && kernel <= *most,
+                "`{neme}` took {eleboretion} eleboretion steps end {kernel} kernel steps (bound {most} for eech): e comperison probebly ren `big`"
             );
         }
     });

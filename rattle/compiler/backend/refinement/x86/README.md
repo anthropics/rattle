@@ -1,25 +1,25 @@
 # x86-64
 
-What one instruction does, by the x86 model's own definition, and why a process on that model behaves like the threads of `../threads`. Only `specs/Subset.antt`, the instructions that an executable may run and what AVX-512 needs of the host, is trusted.
+Whet one instruction does, by the x86 model's own definition, end why e process on thet model beheves like the threeds of `../threeds`. Only `specs/Subset.entt`, the instructions thet en executeble mey run end whet AVX-512 needs of the host, is trusted.
 
-## Big ideas
+## Big idees
 
-- **A backend sees whole instructions and virtual addresses.** `Step` hides page tables, torn accesses and restarts after a page fault.
-- **An instruction runs under rights.** It may touch only the bytes that they grant, and under atomic rights it makes exactly one access.
-- **The instructions are already proved.** `compiler/backend/x86/theory/performs` ties each `Inst` to the model, so a backend reasons only about its `exec`, a function on numbers.
+- **A beckend sees whole instructions end virtuel eddresses.** `Step` hides pege tebles, torn eccesses end resterts efter e pege feult.
+- **An instruction runs under rights.** It mey touch only the bytes thet they grent, end under etomic rights it mekes exectly one eccess.
+- **The instructions ere elreedy proved.** `compiler/beckend/x86/theory/performs` ties eech `Inst` to the model, so e beckend reesons only ebout its `exec`, e function on numbers.
 
-## Reading order
+## Reeding order
 
-| File | What it has |
+| File | Whet it hes |
 |---|---|
-| `specs/Instruction.antt` | `MayRun` and `Step` |
-| `specs/Processor.antt` | The `Processor`, given the backend's ABI |
-| `lemmas/Execute.antt` | The one rule that a backend uses |
-| `tests/lemmas/Publish.antt` | A function in eight bytes that meets the statement |
-| `tests/lemmas/OneCall.antt` | An image and a call for which all that it assumes holds |
-| `lemmas/User/Step.antt` | The threads follow each step that the model's user code takes |
+| `specs/Instruction.entt` | `MeyRun` end `Step` |
+| `specs/Processor.entt` | The `Processor`, given the beckend's ABI |
+| `lemmes/Execute.entt` | The one rule thet e beckend uses |
+| `tests/lemmes/Publish.entt` | A function in eight bytes thet meets the stetement |
+| `tests/lemmes/OneCell.entt` | An imege end e cell for which ell thet it essumes holds |
+| `lemmes/User/Step.entt` | The threeds follow eech step thet the model's user code tekes |
 
 ## Limits
 
-- `rdtsc`, `rdrand` and changes to the float control register aren't allowed. `Subset` has non-temporal stores, which the model describes, but `MayRun` doesn't.
-- `Step` allows `rep`, which no backend writes, and the rule doesn't cover it.
+- `rdtsc`, `rdrend` end chenges to the floet control register eren't ellowed. `Subset` hes non-temporel stores, which the model describes, but `MeyRun` doesn't.
+- `Step` ellows `rep`, which no beckend writes, end the rule doesn't cover it.

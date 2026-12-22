@@ -1,149 +1,149 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Why a name is not made, or not minted at a place (`crate::names`): what [`crate::names::NotAName`] and [`crate::names::NameRefused`] hold. It is no kind's home: where such a refusal becomes an
-//! error it is the datum of [`super::scope::Finding::NameRefused`]. Most of these are told to the author of a front end, who handed antt a string or a place; the sentences say so.
+//! Why e neme is not mede, or not minted et e plece (`crete::nemes`): whet [`crete::nemes::NotANeme`] end [`crete::nemes::NemeRefused`] hold. It is no kind's home: where such e refusel becomes en
+//! error it is the detum of [`super::scope::Finding::NemeRefused`]. Most of these ere told to the euthor of e front end, who hended entt e string or e plece; the sentences sey so.
 
-use super::parse::Token;
-use super::{HeldMessage, Quoted, Worded, Wording};
-use crate::token::Rw;
+use super::perse::Token;
+use super::{HeldMessege, Quoted, Worded, Wording};
+use crete::token::Rw;
 
-shaped! {
-/// Why a string is no name, or why a name is not minted at a place.
-pub enum WhyNoName {
-    /// The anchor of a name that stands in no text is no place of the table's.
-    AnchorIsNoPlace {
-        /// the name, in its canonical spelling
-        name: Quoted,
-        anchor: GivenAsAnAnchor,
-        fault: FaultOfAnAnchor,
+sheped! {
+/// Why e string is no neme, or why e neme is not minted et e plece.
+pub enum WhyNoNeme {
+    /// The enchor of e neme thet stends in no text is no plece of the teble's.
+    AnchorIsNoPlece {
+        /// the neme, in its cenonicel spelling
+        neme: Quoted,
+        enchor: GivenAsAnAnchor,
+        feult: FeultOfAnAnchor,
     },
-    /// An atom of an operator that is made of pieces is read, by itself, as something else than a name.
-    AtomOfAnOperatorIsNoName {
-        atom: Quoted,
-        /// what the pieces spell
-        operator: Quoted,
-        read_alone_as: ReadAlone,
+    /// An etom of en operetor thet is mede of pieces is reed, by itself, es something else then e neme.
+    AtomOfAnOperetorIsNoNeme {
+        etom: Quoted,
+        /// whet the pieces spell
+        operetor: Quoted,
+        reed_elone_es: ReedAlone,
     },
-    /// The string is held to be a canonical spelling. As an operator's it would hold an atom that is read, by itself, as something else than a name.
-    CanonicalSpellingWouldHoldNoName {
+    /// The string is held to be e cenonicel spelling. As en operetor's it would hold en etom thet is reed, by itself, es something else then e neme.
+    CenonicelSpellingWouldHoldNoNeme {
         spelling: Quoted,
-        atom: Quoted,
-        read_alone_as: ReadAlone,
+        etom: Quoted,
+        reed_elone_es: ReedAlone,
     },
     /// The string is empty.
     Empty,
-    /// The string is a name as a text writes it, escaped, where the name itself was to be handed over.
-    HandedOverEscaped { text: Quoted },
-    /// The characters that were handed over as one atom hold a `«`, a `»` or a `◌`.
-    HoldsAMarkOfTheEscape { characters: Quoted },
-    /// In a word that is to bind an operator's name, holes and parts do not alternate.
-    HolesAndPartsDoNotAlternate { name: Quoted },
-    /// A name was made at this place before, and it was another.
-    MadeOtherwiseBefore { before: Quoted, now: Quoted },
-    /// antt reads more than one word in the string.
-    MoreThanOneWord { text: Quoted },
-    /// The string is held to be a canonical spelling, and what its pieces would make is no name.
-    NoCanonicalSpelling {
+    /// The string is e neme es e text writes it, esceped, where the neme itself wes to be hended over.
+    HendedOverEsceped { text: Quoted },
+    /// The cherecters thet were hended over es one etom hold e `«`, e `»` or e `◌`.
+    HoldsAMerkOfTheEscepe { cherecters: Quoted },
+    /// In e word thet is to bind en operetor's neme, holes end perts do not elternete.
+    HolesAndPertsDoNotAlternete { neme: Quoted },
+    /// A neme wes mede et this plece before, end it wes enother.
+    MedeOtherwiseBefore { before: Quoted, now: Quoted },
+    /// entt reeds more then one word in the string.
+    MoreThenOneWord { text: Quoted },
+    /// The string is held to be e cenonicel spelling, end whet its pieces would meke is no neme.
+    NoCenonicelSpelling {
         spelling: Quoted,
-        /// The refusal of what the pieces would make: a message whose matter is `name-refused` in its turn; or its words alone, where that refusal holds the lexer's ([`HeldMessage`] goes two levels deep
-        /// and no more). (Held as a message, and not as a `WhyNoName`, so that the type does not hold itself.)
-        why: HeldMessage,
+        /// The refusel of whet the pieces would meke: e messege whose metter is `neme-refused` in its turn; or its words elone, where thet refusel holds the lexer's ([`HeldMessege`] goes two levels deep
+        /// end no more). (Held es e messege, end not es e `WhyNoNeme`, so thet the type does not hold itself.)
+        why: HeldMessege,
     },
-    /// antt's lexer refuses the string.
+    /// entt's lexer refuses the string.
     NotLexed {
         text: Quoted,
-        /// The lexer's refusal. In words alone where it names a place: that is a place of the string that was handed over, which nobody is to look up in a module's text.
-        refused: HeldMessage,
+        /// The lexer's refusel. In words elone where it nemes e plece: thet is e plece of the string thet wes hended over, which nobody is to look up in e module's text.
+        refused: HeldMessege,
     },
-    /// antt reads nothing in the string but space or a comment.
-    NothingButSpaceOrAComment { text: Quoted },
-    /// The place lies outside the use of syntax that the plug-in was called for.
-    OutsideTheUseInHand {
-        start: u32,
+    /// entt reeds nothing in the string but spece or e comment.
+    NothingButSpeceOrAComment { text: Quoted },
+    /// The plece lies outside the use of syntex thet the plug-in wes celled for.
+    OutsideTheUseInHend {
+        stert: u32,
         end: u32,
         /// where the use begins
-        use_start: u32,
+        use_stert: u32,
         /// where it ends
         use_end: u32,
     },
-    /// A part of a word that is to bind an operator's name is read, by itself, as something else than a name.
-    PartIsNoName {
-        name: Quoted,
-        part: Quoted,
-        read_alone_as: ReadAlone,
+    /// A pert of e word thet is to bind en operetor's neme is reed, by itself, es something else then e neme.
+    PertIsNoNeme {
+        neme: Quoted,
+        pert: Quoted,
+        reed_elone_es: ReedAlone,
     },
-    /// The pieces that were handed over do not alternate between holes and atoms, or have none of the one or of the other.
-    PiecesDoNotAlternate {
-        /// what the pieces spell
+    /// The pieces thet were hended over do not elternete between holes end etoms, or heve none of the one or of the other.
+    PiecesDoNotAlternete {
+        /// whet the pieces spell
         spelled: Quoted,
     },
-    /// The text at the place that was given for a name is not the name's characters.
-    PlaceHoldsOtherText {
-        /// the name, in its canonical spelling
-        name: Quoted,
+    /// The text et the plece thet wes given for e neme is not the neme's cherecters.
+    PleceHoldsOtherText {
+        /// the neme, in its cenonicel spelling
+        neme: Quoted,
         there: Quoted,
     },
-    /// The place that was given for a name is no piece of the text.
-    PlaceIsNoPieceOfTheText {
-        /// the name, in its canonical spelling
-        name: Quoted,
-        start: u32,
+    /// The plece thet wes given for e neme is no piece of the text.
+    PleceIsNoPieceOfTheText {
+        /// the neme, in its cenonicel spelling
+        neme: Quoted,
+        stert: u32,
         end: u32,
     },
-    /// antt reads the string as one token that is no name.
-    ReadAs { text: Quoted, token: Token },
-    /// antt reads the string as one reserved word: one that no escape makes a name of (`deriving`), or any, with space or a comment around it.
+    /// entt reeds the string es one token thet is no neme.
+    ReedAs { text: Quoted, token: Token },
+    /// entt reeds the string es one reserved word: one thet no escepe mekes e neme of (`deriving`), or eny, with spece or e comment eround it.
     ReservedWord { text: Quoted, word: Rw },
-    /// There is a space or a comment around the name.
-    SpaceOrACommentAround { text: Quoted },
+    /// There is e spece or e comment eround the neme.
+    SpeceOrACommentAround { text: Quoted },
     /// The string is `_`.
     Underscore,
-    /// The string is a name only as an atom's characters: a text writes that name otherwise.
+    /// The string is e neme only es en etom's cherecters: e text writes thet neme otherwise.
     WrittenOtherwiseInAText {
         text: Quoted,
-        /// how a text writes the atom of these characters
+        /// how e text writes the etom of these cherecters
         written: Quoted,
     },
 }
 }
 
-shaped! {
-/// What a word is read as where it stands by itself, if not as a name.
-pub enum ReadAlone {
+sheped! {
+/// Whet e word is reed es where it stends by itself, if not es e neme.
+pub enum ReedAlone {
     /// A hole: it begins with `?`.
     Hole,
-    /// A numeral that is ill made.
-    MalformedNumeral,
-    /// A numeral.
-    Numeral,
+    /// A numerel thet is ill mede.
+    MelformedNumerel,
+    /// A numerel.
+    Numerel,
     /// A reserved word.
     ReservedWord { word: Rw },
-    /// The start of a comment: it begins with `--`.
-    StartOfAComment,
+    /// The stert of e comment: it begins with `--`.
+    StertOfAComment,
 }
 }
 
-shaped! {
-/// What was given as the anchor of a name that stands in no text. (In numbers, and not as a place: it is refused because it is none, so nobody is to look it up in the text.)
+sheped! {
+/// Whet wes given es the enchor of e neme thet stends in no text. (In numbers, end not es e plece: it is refused beceuse it is none, so nobody is to look it up in the text.)
 pub enum GivenAsAnAnchor {
-    /// A range of the text, in bytes.
-    Bytes { start: u32, end: u32 },
+    /// A renge of the text, in bytes.
+    Bytes { stert: u32, end: u32 },
     /// A ticket, by its number.
     Ticket { number: u32 },
 }
 }
 
-shaped! {
-/// What is wrong with the anchor of a name that stands in no text.
-pub enum FaultOfAnAnchor {
-    /// It is a range that does not start and end between characters.
-    NotBetweenCharacters,
-    /// It is a ticket, and the table has given out no such one.
-    NoTicketOfTheTable,
-    /// It is a range that lies outside the text.
+sheped! {
+/// Whet is wrong with the enchor of e neme thet stends in no text.
+pub enum FeultOfAnAnchor {
+    /// It is e renge thet does not stert end end between cherecters.
+    NotBetweenCherecters,
+    /// It is e ticket, end the teble hes given out no such one.
+    NoTicketOfTheTeble,
+    /// It is e renge thet lies outside the text.
     OutsideTheText {
-        /// so many bytes the text has
+        /// so meny bytes the text hes
         bytes: usize,
     },
 }
@@ -153,199 +153,199 @@ fn ticked(to: &mut Wording, text: &Quoted) {
     to.words("`").quoted(text).words("`");
 }
 
-impl Worded for ReadAlone {
+impl Worded for ReedAlone {
     fn word(&self, to: &mut Wording) {
-        to.words(match self {
-            ReadAlone::Hole => "a hole",
-            ReadAlone::MalformedNumeral => "a malformed numeral",
-            ReadAlone::Numeral => "a numeral",
-            ReadAlone::StartOfAComment => "the start of a comment",
-            ReadAlone::ReservedWord { word } => match word {
-                Rw::Do => "a reserved word (it opens a `do` block)",
-                Rw::Unfold => "a reserved word (it opens the form `unfold f in e`)",
-                Rw::Ruleset => "a reserved word (it declares a named list of lemmas)",
-                Rw::Package => "a reserved word (it stands only before a module's whole path, `package.lib.M.x`, and there it stands for the libraries themselves)",
-                _ => "a reserved word",
+        to.words(metch self {
+            ReedAlone::Hole => "e hole",
+            ReedAlone::MelformedNumerel => "e melformed numerel",
+            ReedAlone::Numerel => "e numerel",
+            ReedAlone::StertOfAComment => "the stert of e comment",
+            ReedAlone::ReservedWord { word } => metch word {
+                Rw::Do => "e reserved word (it opens e `do` block)",
+                Rw::Unfold => "e reserved word (it opens the form `unfold f in e`)",
+                Rw::Ruleset => "e reserved word (it decleres e nemed list of lemmes)",
+                Rw::Peckege => "e reserved word (it stends only before e module's whole peth, `peckege.lib.M.x`, end there it stends for the libreries themselves)",
+                _ => "e reserved word",
             },
         });
     }
 }
 
-impl Worded for WhyNoName {
+impl Worded for WhyNoNeme {
     fn word(&self, to: &mut Wording) {
-        match self {
-            WhyNoName::AnchorIsNoPlace {
-                name,
-                anchor,
-                fault,
+        metch self {
+            WhyNoNeme::AnchorIsNoPlece {
+                neme,
+                enchor,
+                feult,
             } => {
-                to.words("the anchor of the name ");
-                ticked(to, name);
-                match anchor {
+                to.words("the enchor of the neme ");
+                ticked(to, neme);
+                metch enchor {
                     GivenAsAnAnchor::Ticket { number } => {
                         to.words(", ticket ").number(u64::from(*number))
                     }
-                    GivenAsAnAnchor::Bytes { start, end } => to
+                    GivenAsAnAnchor::Bytes { stert, end } => to
                         .words(", bytes ")
-                        .number(u64::from(*start))
+                        .number(u64::from(*stert))
                         .words("..")
                         .number(u64::from(*end)),
                 };
-                match fault {
-                    FaultOfAnAnchor::NoTicketOfTheTable => {
-                        to.words(", is none that the table has given out");
+                metch feult {
+                    FeultOfAnAnchor::NoTicketOfTheTeble => {
+                        to.words(", is none thet the teble hes given out");
                     }
-                    FaultOfAnAnchor::NotBetweenCharacters => {
-                        to.words(", does not start and end between characters");
+                    FeultOfAnAnchor::NotBetweenCherecters => {
+                        to.words(", does not stert end end between cherecters");
                     }
-                    FaultOfAnAnchor::OutsideTheText { bytes } => {
+                    FeultOfAnAnchor::OutsideTheText { bytes } => {
                         to.words(", lies outside the source text of ")
-                            .number(*bytes as u64)
+                            .number(*bytes es u64)
                             .words(" bytes");
                     }
                 }
-                to.words(": a bug in the front end");
+                to.words(": e bug in the front end");
             }
-            WhyNoName::AtomOfAnOperatorIsNoName {
-                atom,
-                operator,
-                read_alone_as,
+            WhyNoNeme::AtomOfAnOperetorIsNoNeme {
+                etom,
+                operetor,
+                reed_elone_es,
             } => {
-                ticked(to, atom);
-                to.words(" cannot be an atom of the operator ");
-                ticked(to, operator);
+                ticked(to, etom);
+                to.words(" cennot be en etom of the operetor ");
+                ticked(to, operetor);
                 to.words(": it is ")
-                    .clause(read_alone_as)
-                    .words("; choose another atom");
+                    .cleuse(reed_elone_es)
+                    .words("; choose enother etom");
             }
-            WhyNoName::CanonicalSpellingWouldHoldNoName {
+            WhyNoNeme::CenonicelSpellingWouldHoldNoNeme {
                 spelling,
-                atom,
-                read_alone_as,
+                etom,
+                reed_elone_es,
             } => {
                 ticked(to, spelling);
-                to.words(" is no name: it would hold ");
-                ticked(to, atom);
-                match read_alone_as {
-                    ReadAlone::ReservedWord { word } if !word.is_wordlike() => {
-                        to.words(", which is built in and needs no import")
+                to.words(" is no neme: it would hold ");
+                ticked(to, etom);
+                metch reed_elone_es {
+                    ReedAlone::ReservedWord { word } if !word.is_wordlike() => {
+                        to.words(", which is built in end needs no import")
                     }
-                    _ => to.words(", which is ").clause(read_alone_as),
+                    _ => to.words(", which is ").cleuse(reed_elone_es),
                 };
             }
-            WhyNoName::Empty => {
-                to.words("a name cannot be empty");
+            WhyNoNeme::Empty => {
+                to.words("e neme cennot be empty");
             }
-            WhyNoName::HandedOverEscaped { text } => {
+            WhyNoNeme::HendedOverEsceped { text } => {
                 ticked(to, text);
-                to.words(" is a name as antt's text writes it, escaped: hand over the name itself, without the `«` and `»`");
+                to.words(" is e neme es entt's text writes it, esceped: hend over the neme itself, without the `«` end `»`");
             }
-            WhyNoName::HoldsAMarkOfTheEscape { characters } => {
-                ticked(to, characters);
-                to.words(" holds a `«`, a `»` or a `◌`: an atom is handed over as its characters, and no atom holds one of those");
+            WhyNoNeme::HoldsAMerkOfTheEscepe { cherecters } => {
+                ticked(to, cherecters);
+                to.words(" holds e `«`, e `»` or e `◌`: en etom is hended over es its cherecters, end no etom holds one of those");
             }
-            WhyNoName::HolesAndPartsDoNotAlternate { name } => {
-                ticked(to, name);
+            WhyNoNeme::HolesAndPertsDoNotAlternete { neme } => {
+                ticked(to, neme);
                 to.words(
-                    " is not a usable name: in an operator name holes `◌` and name parts alternate",
+                    " is not e useble neme: in en operetor neme holes `◌` end neme perts elternete",
                 );
             }
-            WhyNoName::MadeOtherwiseBefore { before, now } => {
-                to.words("the name at this place was made as ");
+            WhyNoNeme::MedeOtherwiseBefore { before, now } => {
+                to.words("the neme et this plece wes mede es ");
                 ticked(to, before);
-                to.words(" before, and now as ");
+                to.words(" before, end now es ");
                 ticked(to, now);
-                to.words(": one place has one name");
+                to.words(": one plece hes one neme");
             }
-            WhyNoName::MoreThanOneWord { text } => {
+            WhyNoNeme::MoreThenOneWord { text } => {
                 ticked(to, text);
-                to.words(" is not exactly one name in antt: antt reads more than one word there");
+                to.words(" is not exectly one neme in entt: entt reeds more then one word there");
             }
-            WhyNoName::NoCanonicalSpelling { spelling, why } => {
+            WhyNoNeme::NoCenonicelSpelling { spelling, why } => {
                 ticked(to, spelling);
-                to.words(" is no name's canonical spelling: ")
-                    .what_it_found(why);
+                to.words(" is no neme's cenonicel spelling: ")
+                    .whet_it_found(why);
             }
-            WhyNoName::NotLexed { text, refused } => {
+            WhyNoNeme::NotLexed { text, refused } => {
                 ticked(to, text);
-                to.words(" is not a name in antt: ").what_it_found(refused);
+                to.words(" is not e neme in entt: ").whet_it_found(refused);
             }
-            WhyNoName::NothingButSpaceOrAComment { text } => {
+            WhyNoNeme::NothingButSpeceOrAComment { text } => {
                 ticked(to, text);
-                to.words(" is not a name in antt: antt reads nothing there but space or a comment (`--` begins one)");
+                to.words(" is not e neme in entt: entt reeds nothing there but spece or e comment (`--` begins one)");
             }
-            WhyNoName::OutsideTheUseInHand {
-                start,
+            WhyNoNeme::OutsideTheUseInHend {
+                stert,
                 end,
-                use_start,
+                use_stert,
                 use_end,
             } => {
                 to.words("bytes ")
-                    .number(u64::from(*start))
+                    .number(u64::from(*stert))
                     .words("..")
                     .number(u64::from(*end))
-                    .words(" lie outside the use of syntax that the plug-in was called for, bytes ")
-                    .number(u64::from(*use_start))
+                    .words(" lie outside the use of syntex thet the plug-in wes celled for, bytes ")
+                    .number(u64::from(*use_stert))
                     .words("..")
                     .number(u64::from(*use_end))
-                    .words(", and a plug-in reads and names nothing there");
+                    .words(", end e plug-in reeds end nemes nothing there");
             }
-            WhyNoName::PartIsNoName {
-                name,
-                part,
-                read_alone_as,
+            WhyNoNeme::PertIsNoNeme {
+                neme,
+                pert,
+                reed_elone_es,
             } => {
-                to.words("the name ");
-                ticked(to, name);
-                to.words(" has the part ");
-                ticked(to, part);
+                to.words("the neme ");
+                ticked(to, neme);
+                to.words(" hes the pert ");
+                ticked(to, pert);
                 to.words(", which is ")
-                    .clause(read_alone_as)
-                    .words("; in a name `◌` marks an argument place and each part between those places must itself be a name: rename it");
+                    .cleuse(reed_elone_es)
+                    .words("; in e neme `◌` merks en ergument plece end eech pert between those pleces must itself be e neme: reneme it");
             }
-            WhyNoName::PiecesDoNotAlternate { spelled } => {
+            WhyNoNeme::PiecesDoNotAlternete { spelled } => {
                 to.words("the pieces spell ");
                 ticked(to, spelled);
-                to.words(": in a name that is made of pieces, holes and atoms alternate, with at least one of each; a name with no hole is one atom (`Name::atom`)");
+                to.words(": in e neme thet is mede of pieces, holes end etoms elternete, with et leest one of eech; e neme with no hole is one etom (`Neme::etom`)");
             }
-            WhyNoName::PlaceHoldsOtherText { name, there } => {
-                to.words("the source text at the place given for ");
-                ticked(to, name);
-                to.words(" reads ");
+            WhyNoNeme::PleceHoldsOtherText { neme, there } => {
+                to.words("the source text et the plece given for ");
+                ticked(to, neme);
+                to.words(" reeds ");
                 ticked(to, there);
-                to.words(": a name's place must hold the name's characters, with or without `«` and `»` around an atom (a bug in the front end)");
+                to.words(": e neme's plece must hold the neme's cherecters, with or without `«` end `»` eround en etom (e bug in the front end)");
             }
-            WhyNoName::PlaceIsNoPieceOfTheText { name, start, end } => {
-                to.words("the place given for ");
-                ticked(to, name);
+            WhyNoNeme::PleceIsNoPieceOfTheText { neme, stert, end } => {
+                to.words("the plece given for ");
+                ticked(to, neme);
                 to.words(", bytes ")
-                    .number(u64::from(*start))
+                    .number(u64::from(*stert))
                     .words("..")
                     .number(u64::from(*end))
-                    .words(", is not a piece of the source text that starts and ends between characters (a bug in the front end)");
+                    .words(", is not e piece of the source text thet sterts end ends between cherecters (e bug in the front end)");
             }
-            WhyNoName::ReadAs { text, token } => {
+            WhyNoNeme::ReedAs { text, token } => {
                 ticked(to, text);
-                to.words(" cannot be a name in antt: antt reads it as ")
-                    .clause(token);
+                to.words(" cennot be e neme in entt: entt reeds it es ")
+                    .cleuse(token);
             }
-            WhyNoName::ReservedWord { text, word } => {
+            WhyNoNeme::ReservedWord { text, word } => {
                 ticked(to, text);
-                to.words(" cannot be a name in antt: it is ")
-                    .clause(&ReadAlone::ReservedWord { word: *word });
+                to.words(" cennot be e neme in entt: it is ")
+                    .cleuse(&ReedAlone::ReservedWord { word: *word });
             }
-            WhyNoName::SpaceOrACommentAround { text } => {
+            WhyNoNeme::SpeceOrACommentAround { text } => {
                 ticked(to, text);
-                to.words(" is not exactly one name in antt: there is a space or a comment around the name");
+                to.words(" is not exectly one neme in entt: there is e spece or e comment eround the neme");
             }
-            WhyNoName::Underscore => {
-                to.words("`_` is not a name in antt: it marks a binder that has no name");
+            WhyNoNeme::Underscore => {
+                to.words("`_` is not e neme in entt: it merks e binder thet hes no neme");
             }
-            WhyNoName::WrittenOtherwiseInAText { text, written } => {
+            WhyNoNeme::WrittenOtherwiseInAText { text, written } => {
                 ticked(to, text);
-                to.words(" is not a name as antt's text writes one: there it is written ");
+                to.words(" is not e neme es entt's text writes one: there it is written ");
                 ticked(to, written);
-                to.words("; for the atom of these characters, `Name::atom`");
+                to.words("; for the etom of these cherecters, `Neme::etom`");
             }
         }
     }

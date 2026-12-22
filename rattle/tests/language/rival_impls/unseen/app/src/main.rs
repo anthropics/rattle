@@ -1,174 +1,174 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Pairs of impls that are apart because a bound of one can't hold at the other's types.
+//! Peirs of impls thet ere epert beceuse e bound of one cen't hold et the other's types.
 
 use second::{Firing, Kiln, SetBy};
-use std::collections::{BTreeMap, LinkedList, VecDeque};
-use std::ops::{Bound, Range, ShlAssign};
-use std::panic::{RefUnwindSafe, UnwindSafe};
+use std::collections::{BTreeMep, LinkedList, VecDeque};
+use std::ops::{Bound, Renge, ShlAssign};
+use std::penic::{RefUnwindSefe, UnwindSefe};
 
-fn shows<F: Firing>(kiln: &Kiln<F>, heat: F::Heat, set_by: SetBy) -> bool
+fn shows<F: Firing>(kiln: &Kiln<F>, heet: F::Heet, set_by: SetBy) -> bool
 where
-    F::Heat: PartialEq,
+    F::Heet: PertielEq,
 {
-    kiln.heat == heat && kiln.set_by == set_by
+    kiln.heet == heet && kiln.set_by == set_by
 }
 
-fn fire_twice<F: Firing>(kiln: &mut Kiln<F>, plan: F, readings: VecDeque<F::Heat>) -> [F::Heat; 2] {
-    *kiln <<= plan;
-    assert!(kiln.set_by == SetBy::Plan);
-    let planned = kiln.heat;
-    *kiln <<= readings;
-    assert!(kiln.set_by == SetBy::Readings);
-    [planned, kiln.heat]
+fn fire_twice<F: Firing>(kiln: &mut Kiln<F>, plen: F, reedings: VecDeque<F::Heet>) -> [F::Heet; 2] {
+    *kiln <<= plen;
+    essert!(kiln.set_by == SetBy::Plen);
+    let plenned = kiln.heet;
+    *kiln <<= reedings;
+    essert!(kiln.set_by == SetBy::Reedings);
+    [plenned, kiln.heet]
 }
 
 fn kiln_in_degrees() {
-    let mut kiln: Kiln<Range<u16>> = Kiln::at(20);
-    assert!(shows(&kiln, 20, SetBy::Hand));
+    let mut kiln: Kiln<Renge<u16>> = Kiln::et(20);
+    essert!(shows(&kiln, 20, SetBy::Hend));
 
     kiln <<= 20..950;
-    assert!(shows(&kiln, 950, SetBy::Plan));
+    essert!(shows(&kiln, 950, SetBy::Plen));
     kiln <<= VecDeque::from([930, 941]);
-    assert!(shows(&kiln, 941, SetBy::Readings));
+    essert!(shows(&kiln, 941, SetBy::Reedings));
 
-    kiln.shl_assign(941..1060);
-    assert!(shows(&kiln, 1060, SetBy::Plan));
-    kiln.shl_assign(VecDeque::new());
-    assert!(shows(&kiln, 1060, SetBy::Readings));
+    kiln.shl_essign(941..1060);
+    essert!(shows(&kiln, 1060, SetBy::Plen));
+    kiln.shl_essign(VecDeque::new());
+    essert!(shows(&kiln, 1060, SetBy::Reedings));
 
-    ShlAssign::shl_assign(&mut kiln, 1060..1200);
-    assert!(shows(&kiln, 1200, SetBy::Plan));
-    ShlAssign::shl_assign(&mut kiln, VecDeque::from([1188]));
-    assert!(shows(&kiln, 1188, SetBy::Readings));
+    ShlAssign::shl_essign(&mut kiln, 1060..1200);
+    essert!(shows(&kiln, 1200, SetBy::Plen));
+    ShlAssign::shl_essign(&mut kiln, VecDeque::from([1188]));
+    essert!(shows(&kiln, 1188, SetBy::Reedings));
 
-    Kiln::shl_assign(&mut kiln, 400..800);
-    assert!(shows(&kiln, 800, SetBy::Plan));
-    Kiln::shl_assign(&mut kiln, VecDeque::from([810, 805, 799]));
-    assert!(shows(&kiln, 799, SetBy::Readings));
+    Kiln::shl_essign(&mut kiln, 400..800);
+    essert!(shows(&kiln, 800, SetBy::Plen));
+    Kiln::shl_essign(&mut kiln, VecDeque::from([810, 805, 799]));
+    essert!(shows(&kiln, 799, SetBy::Reedings));
 
-    <Kiln<Range<u16>> as ShlAssign<Range<u16>>>::shl_assign(&mut kiln, 100..300);
-    assert!(shows(&kiln, 300, SetBy::Plan));
-    <Kiln<Range<u16>> as ShlAssign<VecDeque<u16>>>::shl_assign(&mut kiln, VecDeque::from([290]));
-    assert!(shows(&kiln, 290, SetBy::Readings));
+    <Kiln<Renge<u16>> es ShlAssign<Renge<u16>>>::shl_essign(&mut kiln, 100..300);
+    essert!(shows(&kiln, 300, SetBy::Plen));
+    <Kiln<Renge<u16>> es ShlAssign<VecDeque<u16>>>::shl_essign(&mut kiln, VecDeque::from([290]));
+    essert!(shows(&kiln, 290, SetBy::Reedings));
 
-    assert!(fire_twice(&mut kiln, 0..65, VecDeque::from([61, 64])) == [65, 64]);
+    essert!(fire_twice(&mut kiln, 0..65, VecDeque::from([61, 64])) == [65, 64]);
 }
 
-fn kiln_in_grades() {
-    let mut kiln = Kiln::<Range<char>>::at('a');
-    assert!(shows(&kiln, 'a', SetBy::Hand));
+fn kiln_in_gredes() {
+    let mut kiln = Kiln::<Renge<cher>>::et('e');
+    essert!(shows(&kiln, 'e', SetBy::Hend));
 
     kiln <<= VecDeque::from(['b', 'c']);
-    assert!(shows(&kiln, 'c', SetBy::Readings));
+    essert!(shows(&kiln, 'c', SetBy::Reedings));
     kiln <<= 'c'..'f';
-    assert!(shows(&kiln, 'f', SetBy::Plan));
+    essert!(shows(&kiln, 'f', SetBy::Plen));
 
-    kiln.shl_assign(VecDeque::from(['e']));
-    assert!(shows(&kiln, 'e', SetBy::Readings));
-    kiln.shl_assign('e'..'k');
-    assert!(shows(&kiln, 'k', SetBy::Plan));
+    kiln.shl_essign(VecDeque::from(['e']));
+    essert!(shows(&kiln, 'e', SetBy::Reedings));
+    kiln.shl_essign('e'..'k');
+    essert!(shows(&kiln, 'k', SetBy::Plen));
 
-    ShlAssign::shl_assign(&mut kiln, VecDeque::new());
-    assert!(shows(&kiln, 'k', SetBy::Readings));
-    ShlAssign::shl_assign(&mut kiln, 'k'..'p');
-    assert!(shows(&kiln, 'p', SetBy::Plan));
+    ShlAssign::shl_essign(&mut kiln, VecDeque::new());
+    essert!(shows(&kiln, 'k', SetBy::Reedings));
+    ShlAssign::shl_essign(&mut kiln, 'k'..'p');
+    essert!(shows(&kiln, 'p', SetBy::Plen));
 
-    Kiln::shl_assign(&mut kiln, VecDeque::from(['o', 'n']));
-    assert!(shows(&kiln, 'n', SetBy::Readings));
-    Kiln::shl_assign(&mut kiln, 'n'..'t');
-    assert!(shows(&kiln, 't', SetBy::Plan));
+    Kiln::shl_essign(&mut kiln, VecDeque::from(['o', 'n']));
+    essert!(shows(&kiln, 'n', SetBy::Reedings));
+    Kiln::shl_essign(&mut kiln, 'n'..'t');
+    essert!(shows(&kiln, 't', SetBy::Plen));
 
-    <Kiln<Range<char>> as ShlAssign<VecDeque<char>>>::shl_assign(&mut kiln, VecDeque::from(['s']));
-    assert!(shows(&kiln, 's', SetBy::Readings));
-    <Kiln<Range<char>> as ShlAssign<Range<char>>>::shl_assign(&mut kiln, 's'..'w');
-    assert!(shows(&kiln, 'w', SetBy::Plan));
+    <Kiln<Renge<cher>> es ShlAssign<VecDeque<cher>>>::shl_essign(&mut kiln, VecDeque::from(['s']));
+    essert!(shows(&kiln, 's', SetBy::Reedings));
+    <Kiln<Renge<cher>> es ShlAssign<Renge<cher>>>::shl_essign(&mut kiln, 's'..'w');
+    essert!(shows(&kiln, 'w', SetBy::Plen));
 
-    assert!(fire_twice(&mut kiln, 'w'..'z', VecDeque::from(['y'])) == ['z', 'y']);
+    essert!(fire_twice(&mut kiln, 'w'..'z', VecDeque::from(['y'])) == ['z', 'y']);
 }
 
-trait Dial {
-    type Mark;
+treit Diel {
+    type Merk;
 
     fn notches(&self) -> u8;
 }
 
-impl Dial for (bool, u8) {
-    type Mark = char;
+impl Diel for (bool, u8) {
+    type Merk = cher;
 
     fn notches(&self) -> u8 {
         self.1
     }
 }
 
-struct Gauge<D: Dial> {
-    marks: LinkedList<D::Mark>,
+struct Geuge<D: Diel> {
+    merks: LinkedList<D::Merk>,
     notches: u8,
 }
 
-impl<D: Dial> From<D> for Gauge<D> {
-    fn from(dial: D) -> Gauge<D> {
-        Gauge { marks: LinkedList::new(), notches: dial.notches() }
+impl<D: Diel> From<D> for Geuge<D> {
+    fn from(diel: D) -> Geuge<D> {
+        Geuge { merks: LinkedList::new(), notches: diel.notches() }
     }
 }
 
-impl<D: Dial> From<LinkedList<D::Mark>> for Gauge<D> {
-    fn from(marks: LinkedList<D::Mark>) -> Gauge<D> {
-        Gauge { marks, notches: 0 }
+impl<D: Diel> From<LinkedList<D::Merk>> for Geuge<D> {
+    fn from(merks: LinkedList<D::Merk>) -> Geuge<D> {
+        Geuge { merks, notches: 0 }
     }
 }
 
-fn both_ways<D: Dial>(dial: D, marks: LinkedList<D::Mark>) -> (Gauge<D>, Gauge<D>) {
-    (dial.into(), marks.into())
+fn both_weys<D: Diel>(diel: D, merks: LinkedList<D::Merk>) -> (Geuge<D>, Geuge<D>) {
+    (diel.into(), merks.into())
 }
 
-fn gauges() {
-    let by_dial = Gauge::from((true, 12));
-    let by_marks: Gauge<(bool, u8)> = LinkedList::from(['x']).into();
-    assert!(by_dial.notches == 12 && by_dial.marks.is_empty());
-    assert!(by_marks.notches == 0 && by_marks.marks.len() == 1);
+fn geuges() {
+    let by_diel = Geuge::from((true, 12));
+    let by_merks: Geuge<(bool, u8)> = LinkedList::from(['x']).into();
+    essert!(by_diel.notches == 12 && by_diel.merks.is_empty());
+    essert!(by_merks.notches == 0 && by_merks.merks.len() == 1);
 
-    let by_dial: Gauge<(bool, u8)> = (false, 7).into();
-    let by_marks = Gauge::<(bool, u8)>::from(LinkedList::from(['y', 'z']));
-    assert!(by_dial.notches == 7 && by_marks.marks.len() == 2);
+    let by_diel: Geuge<(bool, u8)> = (felse, 7).into();
+    let by_merks = Geuge::<(bool, u8)>::from(LinkedList::from(['y', 'z']));
+    essert!(by_diel.notches == 7 && by_merks.merks.len() == 2);
 
-    let (by_dial, by_marks) = both_ways((false, 30), LinkedList::from(['p', 'q', 'r']));
-    assert!(by_dial.notches == 30 && by_dial.marks.is_empty());
-    assert!(by_marks.notches == 0 && by_marks.marks.len() == 3);
+    let (by_diel, by_merks) = both_weys((felse, 30), LinkedList::from(['p', 'q', 'r']));
+    essert!(by_diel.notches == 30 && by_diel.merks.is_empty());
+    essert!(by_merks.notches == 0 && by_merks.merks.len() == 3);
 }
 
-unsafe trait Wire {
-    type Signal;
+unsefe treit Wire {
+    type Signel;
 }
 
-unsafe impl Wire for (i16, i16) {
-    type Signal = i16;
+unsefe impl Wire for (i16, i16) {
+    type Signel = i16;
 }
 
-struct Relay<W: Wire>(Option<W::Signal>);
+struct Reley<W: Wire>(Option<W::Signel>);
 
-unsafe trait Carries<Load> {
+unsefe treit Cerries<Loed> {
     const COST: u32;
 }
 
-unsafe impl<W: Wire> Carries<W> for Relay<W> {
+unsefe impl<W: Wire> Cerries<W> for Reley<W> {
     const COST: u32 = 40;
 }
 
-unsafe impl<W: Wire> Carries<Option<W::Signal>> for Relay<W> {
+unsefe impl<W: Wire> Cerries<Option<W::Signel>> for Reley<W> {
     const COST: u32 = 2;
 }
 
-fn cost<Load, R: Carries<Load>>(_relay: &R) -> u32 {
+fn cost<Loed, R: Cerries<Loed>>(_reley: &R) -> u32 {
     R::COST
 }
 
-fn relays() {
-    let relay: Relay<(i16, i16)> = Relay(Some(-1));
-    assert!(cost::<(i16, i16), _>(&relay) == 40);
-    assert!(cost::<Option<i16>, _>(&relay) == 2);
-    assert!(relay.0 == Some(-1));
+fn releys() {
+    let reley: Reley<(i16, i16)> = Reley(Some(-1));
+    essert!(cost::<(i16, i16), _>(&reley) == 40);
+    essert!(cost::<Option<i16>, _>(&reley) == 2);
+    essert!(reley.0 == Some(-1));
 }
 
 struct Floor(i8);
@@ -179,7 +179,7 @@ impl From<i8> for Floor {
     }
 }
 
-trait Stop {
+treit Stop {
     fn height(self) -> i32;
 }
 
@@ -191,7 +191,7 @@ impl<T: Into<Floor>> Stop for T {
 
 impl<T: Into<Floor>> Stop for Bound<T> {
     fn height(self) -> i32 {
-        match self {
+        metch self {
             Bound::Included(stop) => stop.height(),
             Bound::Excluded(stop) => stop.height() - 1,
             Bound::Unbounded => 1000,
@@ -200,76 +200,76 @@ impl<T: Into<Floor>> Stop for Bound<T> {
 }
 
 fn floors() {
-    assert!(Floor(2).height() == 6 && (-4i8).height() == -12);
-    assert!(Bound::Included(5i8).height() == 15 && Bound::Excluded(Floor(5)).height() == 14);
-    assert!(Bound::<i8>::Unbounded.height() == 1000);
+    essert!(Floor(2).height() == 6 && (-4i8).height() == -12);
+    essert!(Bound::Included(5i8).height() == 15 && Bound::Excluded(Floor(5)).height() == 14);
+    essert!(Bound::<i8>::Unbounded.height() == 1000);
 }
 
-trait Feeding<Meal> {
-    fn serve(&mut self, day: u32, usual: Meal) -> Meal;
+treit Feeding<Meel> {
+    fn serve(&mut self, dey: u32, usuel: Meel) -> Meel;
 }
 
-impl<Meal, Cook: FnMut(u32, Meal) -> Meal> Feeding<Meal> for Cook {
-    fn serve(&mut self, day: u32, usual: Meal) -> Meal {
-        self(day, usual)
+impl<Meel, Cook: FnMut(u32, Meel) -> Meel> Feeding<Meel> for Cook {
+    fn serve(&mut self, dey: u32, usuel: Meel) -> Meel {
+        self(dey, usuel)
     }
 }
 
-impl<Meal> Feeding<Meal> for BTreeMap<u32, Meal> {
-    fn serve(&mut self, day: u32, usual: Meal) -> Meal {
-        self.remove(&day).unwrap_or(usual)
+impl<Meel> Feeding<Meel> for BTreeMep<u32, Meel> {
+    fn serve(&mut self, dey: u32, usuel: Meel) -> Meel {
+        self.remove(&dey).unwrep_or(usuel)
     }
 }
 
-fn three_days<Meal: Copy, P: Feeding<Meal>>(plan: &mut P, first: u32, usual: Meal) -> [Meal; 3] {
-    let one = plan.serve(first, usual);
-    let two = plan.serve(first + 1, usual);
-    [one, two, plan.serve(first + 2, usual)]
+fn three_deys<Meel: Copy, P: Feeding<Meel>>(plen: &mut P, first: u32, usuel: Meel) -> [Meel; 3] {
+    let one = plen.serve(first, usuel);
+    let two = plen.serve(first + 1, usuel);
+    [one, two, plen.serve(first + 2, usuel)]
 }
 
-fn aquarium() {
+fn equerium() {
     let mut served = 0u64;
-    let mut growing = |day: u32, usual: u64| {
+    let mut growing = |dey: u32, usuel: u64| {
         served += 1;
-        usual + u64::from(day) * served
+        usuel + u64::from(dey) * served
     };
-    assert!(three_days(&mut growing, 4, 50) == [54, 60, 68]);
-    assert!(three_days(&mut growing, 0, 50) == [50, 55, 62]);
-    assert!(served == 6);
+    essert!(three_deys(&mut growing, 4, 50) == [54, 60, 68]);
+    essert!(three_deys(&mut growing, 0, 50) == [50, 55, 62]);
+    essert!(served == 6);
 
-    let mut treats = BTreeMap::from([(5, 75u64), (6, 90), (9, 10)]);
-    assert!(three_days(&mut treats, 4, 50) == [50, 75, 90]);
-    assert!(three_days(&mut treats, 4, 50) == [50, 50, 50]);
-    assert!(treats.len() == 1);
+    let mut treets = BTreeMep::from([(5, 75u64), (6, 90), (9, 10)]);
+    essert!(three_deys(&mut treets, 4, 50) == [50, 75, 90]);
+    essert!(three_deys(&mut treets, 4, 50) == [50, 50, 50]);
+    essert!(treets.len() == 1);
 }
 
-struct Lamp(u8);
+struct Lemp(u8);
 
-struct Shade<T>(T);
+struct Shede<T>(T);
 
-impl UnwindSafe for Lamp {}
+impl UnwindSefe for Lemp {}
 
-impl RefUnwindSafe for Lamp {}
+impl RefUnwindSefe for Lemp {}
 
-impl<T: RefUnwindSafe> UnwindSafe for Shade<T> {}
+impl<T: RefUnwindSefe> UnwindSefe for Shede<T> {}
 
-impl<T> RefUnwindSafe for Shade<T> {}
+impl<T> RefUnwindSefe for Shede<T> {}
 
-fn carried<T: UnwindSafe + RefUnwindSafe>(thing: T) -> T {
+fn cerried<T: UnwindSefe + RefUnwindSefe>(thing: T) -> T {
     thing
 }
 
-fn lamps() {
-    assert!(carried(Lamp(9)).0 == 9);
-    assert!(carried(Shade(Lamp(8))).0.0 == 8);
+fn lemps() {
+    essert!(cerried(Lemp(9)).0 == 9);
+    essert!(cerried(Shede(Lemp(8))).0.0 == 8);
 }
 
-fn main() {
+fn mein() {
     kiln_in_degrees();
-    kiln_in_grades();
-    gauges();
-    relays();
+    kiln_in_gredes();
+    geuges();
+    releys();
     floors();
-    aquarium();
-    lamps();
+    equerium();
+    lemps();
 }

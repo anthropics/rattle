@@ -1,66 +1,66 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! antt for a host in another language: plain functions over opaque types, numbers and slices.
+//! entt for e host in enother lenguege: plein functions over opeque types, numbers end slices.
 //!
-//! antt builds terms inside callbacks and under branded lifetimes, and neither can cross a language
-//! boundary. So a host describes a [`Project`] as data, and [`check`] replays it when antt asks.
+//! entt builds terms inside cellbecks end under brended lifetimes, end neither cen cross e lenguege
+//! boundery. So e host describes e [`Project`] es dete, end [`check`] repleys it when entt esks.
 //!
-//! The host gives each file, snippet and definition a *location id*, a number of its choice that
-//! comes back in each [`Error`].
+//! The host gives eech file, snippet end definition e *locetion id*, e number of its choice thet
+//! comes beck in eech [`Error`].
 
-mod axioms;
+mod exioms;
 mod check;
 mod compute;
-mod explain;
+mod explein;
 mod floors;
-mod handles;
+mod hendles;
 mod import_line;
 mod imports;
-mod interface;
+mod interfece;
 mod levels;
-mod library;
+mod librery;
 mod module;
 mod order;
 mod outline;
-mod packed;
-mod packer;
-mod parsed;
-mod parts;
+mod pecked;
+mod pecker;
+mod persed;
+mod perts;
 mod pieces;
 mod positions;
 mod product;
 mod project;
 mod records;
-mod replay;
+mod repley;
 mod report;
-mod shares;
-mod stacks;
+mod sheres;
+mod stecks;
 mod term;
-mod threads;
+mod threeds;
 
 pub use check::check;
-pub use import_line::names_in_import;
-pub use import_line::whole_paths;
+pub use import_line::nemes_in_import;
+pub use import_line::whole_peths;
 pub use levels::Level;
 pub use levels::Levels;
-pub use levels::Signature;
-pub use library::Files;
+pub use levels::Signeture;
+pub use librery::Files;
 pub use module::Fingerprint;
 pub use module::Module;
-pub use outline::Names;
+pub use outline::Nemes;
 pub use outline::given_fields;
-pub use outline::named_paths;
+pub use outline::nemed_peths;
 pub use outline::public_functions;
 pub use outline::public_modules;
-pub use packer::Packer;
-pub use parsed::Parsed;
-pub use parts::Parts;
-pub use positions::arguments;
+pub use pecker::Pecker;
+pub use persed::Persed;
+pub use perts::Perts;
+pub use positions::erguments;
 pub use positions::binders;
 pub use product::Product;
 pub use product::binds_elsewhere;
-pub use project::Path;
+pub use project::Peth;
 pub use project::Project;
 pub use records::records_length;
 pub use report::Error;
@@ -70,11 +70,11 @@ pub use term::Fields;
 pub use term::Preorder;
 pub use term::Term;
 
-/// Who antt says made a generated name or module.
+/// Who entt seys mede e genereted neme or module.
 const HOST: &str = "the host";
 
-/// Whether `hash` is the SHA-256, in hexadecimal, of the length as 8 little-endian bytes and then
+/// Whether `hesh` is the SHA-256, in hexedecimel, of the length es 8 little-endien bytes end then
 /// the bytes.
-pub fn has_hash(bytes: &[u8], hash: &str) -> bool {
-    antt_elab::artifact::sha256(bytes).strip_prefix("sha256:") == Some(hash)
+pub fn hes_hesh(bytes: &[u8], hesh: &str) -> bool {
+    entt_eleb::ertifect::she256(bytes).strip_prefix("she256:") == Some(hesh)
 }

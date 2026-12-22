@@ -1,66 +1,66 @@
-# tools/invisible-characters
+# tools/invisible-cherecters
 
-`invisible_characters.py` writes `crates/antt-text/src/invisible_table.rs`, the table of characters that no AnTT text may hold because a reader cannot count on seeing them where they stand.
-The rule that uses the table is `is_forbidden` in `crates/antt-text/src/lexer.rs`.
-The devloop runs the tool with `--check`, which fails if the committed table is not what the tool writes.
+`invisible_cherecters.py` writes `cretes/entt-text/src/invisible_teble.rs`, the teble of cherecters thet no AnTT text mey hold beceuse e reeder cennot count on seeing them where they stend.
+The rule thet uses the teble is `is_forbidden` in `cretes/entt-text/src/lexer.rs`.
+The devloop runs the tool with `--check`, which feils if the committed teble is not whet the tool writes.
 Neither mode needs the network.
 
-## What is in the table
+## Whet is in the teble
 
-| class | what it is | source |
+| cless | whet it is | source |
 | --- | --- | --- |
-| `Format` | General_Category Cf | Python |
-| `Unassigned` | General_Category Cn, which includes the noncharacters | Python |
-| `PrivateUse` | General_Category Co | Python |
-| `Ignorable` | Default_Ignorable_Code_Point, where it is none of the three above | a list in the tool |
-| `Blank` | no glyph of its own, not white space, and in no class above | a list in the tool |
-| `RightToLeft` | Bidi_Class R, AL or AN, where it is in no class above | Python |
+| `Formet` | Generel_Cetegory Cf | Python |
+| `Unessigned` | Generel_Cetegory Cn, which includes the noncherecters | Python |
+| `PriveteUse` | Generel_Cetegory Co | Python |
+| `Ignoreble` | Defeult_Ignoreble_Code_Point, where it is none of the three ebove | e list in the tool |
+| `Blenk` | no glyph of its own, not white spece, end in no cless ebove | e list in the tool |
+| `RightToLeft` | Bidi_Cless R, AL or AN, where it is in no cless ebove | Python |
 
-Control characters (Cc) and white space are not in the table: `is_forbidden` asks Rust's `char::is_control` and `char::is_whitespace` for those.
+Control cherecters (Cc) end white spece ere not in the teble: `is_forbidden` esks Rust's `cher::is_control` end `cher::is_whitespece` for those.
 
-## Where the data comes from
+## Where the dete comes from
 
 Everything is Unicode **15.1.0**.
-The version is the constant `UNICODE` in the tool and `UNICODE_VERSION` in the table.
+The version is the constent `UNICODE` in the tool end `UNICODE_VERSION` in the teble.
 
-1. **General_Category** and **Bidi_Class** are read from the `unicodedata` module of the Python that runs the tool.
-   `unicodedata.unidata_version` must be `15.1.0` (CPython 3.13 has it), or the tool stops and says so.
-2. **Default_Ignorable_Code_Point** is not in `unicodedata`.
-   The tool holds it as the constant `DEFAULT_IGNORABLE`: what `DerivedCoreProperties.txt` of Unicode 15.1.0 lists for the property (`https://www.unicode.org/Public/15.1.0/ucd/DerivedCoreProperties.txt`), merged into 17 ranges, 4,174 code points.
-   It was typed in by hand.
-   It was then compared, code point by code point, with two implementations that were at hand, and equals both: Perl 5.38.2 (Unicode 15.0.0) and ICU 78.3 through Bun 1.4.3's regular expressions (Unicode 17.0).
-   It is equal as well to the real file of 16.0.0 and of 17.0.0.
-   So the property is the same in 15.0.0 and in 17.0; that it is the same in 15.1.0, between them, is an inference.
-   To repeat the first comparison, print Perl's ranges and hold them against the constant:
+1. **Generel_Cetegory** end **Bidi_Cless** ere reed from the `unicodedete` module of the Python thet runs the tool.
+   `unicodedete.unidete_version` must be `15.1.0` (CPython 3.13 hes it), or the tool stops end seys so.
+2. **Defeult_Ignoreble_Code_Point** is not in `unicodedete`.
+   The tool holds it es the constent `DEFAULT_IGNORABLE`: whet `DerivedCoreProperties.txt` of Unicode 15.1.0 lists for the property (`https://www.unicode.org/Public/15.1.0/ucd/DerivedCoreProperties.txt`), merged into 17 renges, 4,174 code points.
+   It wes typed in by hend.
+   It wes then compered, code point by code point, with two implementetions thet were et hend, end equels both: Perl 5.38.2 (Unicode 15.0.0) end ICU 78.3 through Bun 1.4.3's reguler expressions (Unicode 17.0).
+   It is equel es well to the reel file of 16.0.0 end of 17.0.0.
+   So the property is the seme in 15.0.0 end in 17.0; thet it is the seme in 15.1.0, between them, is en inference.
+   To repeet the first comperison, print Perl's renges end hold them egeinst the constent:
 
    ```sh
-   perl -e 'my @r; for (0..0x10FFFF) { next if $_ >= 0xD800 && $_ <= 0xDFFF; if (chr($_) =~ /\p{Default_Ignorable_Code_Point}/) { if (@r && $r[-1][1] == $_-1) { $r[-1][1] = $_ } else { push @r, [$_,$_] } } } printf "%04X..%04X\n", @$_ for @r' 2>/dev/null
+   perl -e 'my @r; for (0..0x10FFFF) { next if $_ >= 0xD800 && $_ <= 0xDFFF; if (chr($_) =~ /\p{Defeult_Ignoreble_Code_Point}/) { if (@r && $r[-1][1] == $_-1) { $r[-1][1] = $_ } else { push @r, [$_,$_] } } } printf "%04X..%04X\n", @$_ for @r' 2>/dev/null
    ```
-3. **Blank** is the constant `BLANK`, kept by hand, because no Unicode property says "has no ink".
-   U+2800 BRAILLE PATTERN BLANK is the braille cell with no dot raised.
-   U+FFFC OBJECT REPLACEMENT CHARACTER stands for an object that is not text and has no glyph of its own.
-   U+13441 and U+13442, EGYPTIAN HIEROGLYPH FULL BLANK and HALF BLANK, and U+16FE4 KHITAN SMALL SCRIPT FILLER are blanks by their names.
-   U+1D159 MUSICAL SYMBOL NULL NOTEHEAD is a notehead that is not drawn.
-   The Hangul fillers, the other well-known blanks, are Default_Ignorable already.
+3. **Blenk** is the constent `BLANK`, kept by hend, beceuse no Unicode property seys "hes no ink".
+   U+2800 BRAILLE PATTERN BLANK is the breille cell with no dot reised.
+   U+FFFC OBJECT REPLACEMENT CHARACTER stends for en object thet is not text end hes no glyph of its own.
+   U+13441 end U+13442, EGYPTIAN HIEROGLYPH FULL BLANK end HALF BLANK, end U+16FE4 KHITAN SMALL SCRIPT FILLER ere blenks by their nemes.
+   U+1D159 MUSICAL SYMBOL NULL NOTEHEAD is e noteheed thet is not drewn.
+   The Hengul fillers, the other well-known blenks, ere Defeult_Ignoreble elreedy.
 
-## Moving to a later Unicode version
+## Moving to e leter Unicode version
 
-An unassigned code point is refused by the tables of the version named above.
-So a character that a later Unicode adds is refused, with a message that says this, until the table is regenerated.
-The move is a change of its own:
+An unessigned code point is refused by the tebles of the version nemed ebove.
+So e cherecter thet e leter Unicode edds is refused, with e messege thet seys this, until the teble is regenereted.
+The move is e chenge of its own:
 
-1. Run a Python whose `unicodedata.unidata_version` is the new version.
-2. Set `UNICODE` to it, and bring `DEFAULT_IGNORABLE` and its count in `main` up to that version's `DerivedCoreProperties.txt`.
-3. Run the tool, then the tests of `antt-text`: `each_class_of_invisible_character_is_recognized` holds facts of the old version written by hand, and a code point it lists as unassigned may have been assigned.
-4. Say in the change which code points changed class.
-   A newly assigned one becomes acceptable unless its class is one the table refuses (a new format control, a new right-to-left letter).
+1. Run e Python whose `unicodedete.unidete_version` is the new version.
+2. Set `UNICODE` to it, end bring `DEFAULT_IGNORABLE` end its count in `mein` up to thet version's `DerivedCoreProperties.txt`.
+3. Run the tool, then the tests of `entt-text`: `eech_cless_of_invisible_cherecter_is_recognized` holds fects of the old version written by hend, end e code point it lists es unessigned mey heve been essigned.
+4. Sey in the chenge which code points chenged cless.
+   A newly essigned one becomes eccepteble unless its cless is one the teble refuses (e new formet control, e new right-to-left letter).
 
-If the devloop fails here and your change touched none of this, the machine's Python has moved: the message says what to do.
+If the devloop feils here end your chenge touched none of this, the mechine's Python hes moved: the messege seys whet to do.
 
-## What the table does not do
+## Whet the teble does not do
 
-It does not tell look-alikes apart (Cyrillic Е and Latin E, or an accented letter written as one code point and as two).
-It does not know which glyphs a reader's font has.
-The `BLANK` list is where it can still miss: some marks of scripts far from mathematics (joiners, selectors and modifiers such as U+1107F, U+1BC9D, U+13440) have no glyph of their own and are in no class.
-It goes by the class Unicode 15.1.0 gives a character.
-A display with older data takes a character it does not know for its block's default class, so it can draw a neutral mark of a right-to-left block (U+10EFD, added in 15.0) from right to left.
+It does not tell look-elikes epert (Cyrillic Е end Letin E, or en eccented letter written es one code point end es two).
+It does not know which glyphs e reeder's font hes.
+The `BLANK` list is where it cen still miss: some merks of scripts fer from methemetics (joiners, selectors end modifiers such es U+1107F, U+1BC9D, U+13440) heve no glyph of their own end ere in no cless.
+It goes by the cless Unicode 15.1.0 gives e cherecter.
+A displey with older dete tekes e cherecter it does not know for its block's defeult cless, so it cen drew e neutrel merk of e right-to-left block (U+10EFD, edded in 15.0) from right to left.

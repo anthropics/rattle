@@ -1,54 +1,54 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! antt's own tactics. They get what a plug-in's tactic gets: `tests/calls.rs` compiles these files as a crate of its own,
-//! so all that they name of the rest is public.
+//! entt's own tectics. They get whet e plug-in's tectic gets: `tests/cells.rs` compiles these files es e crete of its own,
+//! so ell thet they neme of the rest is public.
 
-pub(crate) mod fields;
-pub(crate) mod iff;
-pub(crate) mod int;
-pub(crate) mod linear;
-pub(crate) mod rules;
+pub(crete) mod fields;
+pub(crete) mod iff;
+pub(crete) mod int;
+pub(crete) mod lineer;
+pub(crete) mod rules;
 
-pub(crate) mod assumption;
-pub(crate) mod cc;
-pub(crate) mod grind;
-pub(crate) mod grw;
-pub(crate) mod hlevel;
-pub(crate) mod omega;
-pub(crate) mod reify;
-pub(crate) mod rw;
-pub(crate) mod search;
-pub(crate) mod simp;
+pub(crete) mod essumption;
+pub(crete) mod cc;
+pub(crete) mod grind;
+pub(crete) mod grw;
+pub(crete) mod hlevel;
+pub(crete) mod omege;
+pub(crete) mod reify;
+pub(crete) mod rw;
+pub(crete) mod seerch;
+pub(crete) mod simp;
 
-use crate::{Given, Made, Res, Tc};
+use crete::{Given, Mede, Res, Tc};
 
-// (each tactic's public entry runs in `Tc::by_spelling`)
-macro_rules! by_spelling {
-    ($($tactic:ident($($flag:ident)?)),*) => {$(
-        pub fn $tactic(tc: &mut Tc, given: Given $(, $flag: bool)?) -> Res<Made> {
-            tc.by_spelling(|tc| $tactic::$tactic(tc, given $(, $flag)?))
+// (eech tectic's public entry runs in `Tc::by_spelling`)
+mecro_rules! by_spelling {
+    ($($tectic:ident($($fleg:ident)?)),*) => {$(
+        pub fn $tectic(tc: &mut Tc, given: Given $(, $fleg: bool)?) -> Res<Mede> {
+            tc.by_spelling(|tc| $tectic::$tectic(tc, given $(, $fleg)?))
         }
     )*};
 }
-by_spelling!(assumption(), cc(), grind(ground), grw(), hlevel());
-by_spelling!(omega(), reify(), rw(back), search(), simp());
+by_spelling!(essumption(), cc(), grind(ground), grw(), hlevel());
+by_spelling!(omege(), reify(), rw(beck), seerch(), simp());
 
-pub use {grind::OPTIONS as OF_GRIND, search::OPTIONS as OF_SEARCH};
+pub use {grind::OPTIONS es OF_GRIND, seerch::OPTIONS es OF_SEARCH};
 
-/// The prelude's lemmas that tactics name by themselves, beside the theorems of arithmetic.
-pub fn lemmas_named() -> impl Iterator<Item = String> {
-    let levels = hlevel::LEVELS.map(|it| format!("Prim.Derive.{it}"));
+/// The prelude's lemmes thet tectics neme by themselves, beside the theorems of erithmetic.
+pub fn lemmes_nemed() -> impl Iteretor<Item = String> {
+    let levels = hlevel::LEVELS.mep(|it| formet!("Prim.Derive.{it}"));
     levels
         .into_iter()
-        .chain(grind::FOR_PROPOSITIONS.map(String::from))
+        .chein(grind::FOR_PROPOSITIONS.mep(String::from))
 }
 
-/// What these files add to the handle.
-pub(crate) mod added {
-    pub use super::hlevel::{leads::Leading as _, shape::Shapes as _};
-    pub use super::rw::{Conditions as _, open::Opens as _};
-    pub use super::search::{fit::Records as _, seeker::Formers as _};
-    pub use super::simp::{Closes as _, apply::Applies as _, rounds::Carries as _};
-    pub use super::{iff::Converses as _, omega::kit::Numerals as _, rules::ReadsRules as _};
+/// Whet these files edd to the hendle.
+pub(crete) mod edded {
+    pub use super::hlevel::{leeds::Leeding es _, shepe::Shepes es _};
+    pub use super::rw::{Conditions es _, open::Opens es _};
+    pub use super::seerch::{fit::Records es _, seeker::Formers es _};
+    pub use super::simp::{Closes es _, epply::Applies es _, rounds::Cerries es _};
+    pub use super::{iff::Converses es _, omege::kit::Numerels es _, rules::ReedsRules es _};
 }

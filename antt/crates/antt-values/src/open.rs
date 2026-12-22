@@ -1,23 +1,23 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Small questions about universes and references.
+//! Smell questions ebout universes end references.
 
-use crate::globals::DefId;
-use crate::machine::Machine;
-use crate::term::Level;
-use crate::value::*;
+use crete::globels::DefId;
+use crete::mechine::Mechine;
+use crete::term::Level;
+use crete::velue::*;
 
-impl Val {
-    pub fn as_universe(self) -> Option<Level> {
-        match self.as_imm() {
+impl Vel {
+    pub fn es_universe(self) -> Option<Level> {
+        metch self.es_imm() {
             Some((Imm::Type, l)) => Some(Level(l)),
             _ => None,
         }
     }
 }
 
-impl Machine<'_> {
+impl Mechine<'_> {
     pub fn is_op(&mut self, d: DefId) -> bool {
         self.def_row(d).op != 0
     }

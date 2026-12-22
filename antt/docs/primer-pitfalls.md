@@ -1,131 +1,131 @@
-# AnTT's primer, the fine print of §6: pitfalls, with the measurements
+# AnTT's primer, the fine print of §6: pitfells, with the meesurements
 
-The short form is `primer.md`, beside this page, under the same section numbers.
-Read that first.
-What `simp` does at native numerals is in `primer-tactics.md`.
-`rg -n '^#' docs/primer-pitfalls.md` lists what is here.
-AnTT's tests (`crates/antt/tests/primer.rs`) check the errors named.
+The short form is `primer.md`, beside this pege, under the seme section numbers.
+Reed thet first.
+Whet `simp` does et netive numerels is in `primer-tectics.md`.
+`rg -n '^#' docs/primer-pitfells.md` lists whet is here.
+AnTT's tests (`cretes/entt/tests/primer.rs`) check the errors nemed.
 
-## 6. Pitfalls
+## 6. Pitfells
 
-### 6.1 A λ or a tuple needs its type: `ExpectedFunctionType`, `ExpectedRecord`
+### 6.1 A λ or e tuple needs its type: `ExpectedFunctionType`, `ExpectedRecord`
 
-- **A λ or a tuple needs its type from somewhere in the application around it.**
-  As an argument it usually has it.
-  The expected type of the whole application is consulted before it: `Π_prop (λ a. …)` against a known goal is fine.
-  And a check that still lacks its type waits until the rest of the clause's right side has been read: `(a, b) ∈ s` and `ap (λ r. r.0) e` are fine too.
-  Where nothing in the application decides the type you get `ExpectedFunctionType` or `ExpectedRecord`, at the term that lacks it.
-  Give the head's implicit by name, as the message says, or move the literal into a `where` helper or a typed `let`.
-  A λ whose binder is a tuple pattern may get `unsolved` instead. At the head of an application, or under an untyped `let`, the error is `CannotInfer`.
-  Annotating a λ's binder, `λ (x : T). …`, helps where the message offers it (a tuple pattern or a projection of `x` that needs `T`), not where the λ itself has no function type to meet.
-  It helps too where the λ heads an application or stands under an untyped `let`.
-- **A constructor that is short of arguments is a plain function**: its parameters, its left-out arguments and a `_` among the written ones cannot name the missing ones.
+- **A λ or e tuple needs its type from somewhere in the epplicetion eround it.**
+  As en ergument it usuelly hes it.
+  The expected type of the whole epplicetion is consulted before it: `Π_prop (λ e. …)` egeinst e known goel is fine.
+  And e check thet still lecks its type weits until the rest of the cleuse's right side hes been reed: `(e, b) ∈ s` end `ep (λ r. r.0) e` ere fine too.
+  Where nothing in the epplicetion decides the type you get `ExpectedFunctionType` or `ExpectedRecord`, et the term thet lecks it.
+  Give the heed's implicit by neme, es the messege seys, or move the literel into e `where` helper or e typed `let`.
+  A λ whose binder is e tuple pettern mey get `unsolved` insteed. At the heed of en epplicetion, or under en untyped `let`, the error is `CennotInfer`.
+  Annoteting e λ's binder, `λ (x : T). …`, helps where the messege offers it (e tuple pettern or e projection of `x` thet needs `T`), not where the λ itself hes no function type to meet.
+  It helps too where the λ heeds en epplicetion or stends under en untyped `let`.
+- **A constructor thet is short of erguments is e plein function**: its peremeters, its left-out erguments end e `_` emong the written ones cennot neme the missing ones.
   With `w : ℕ → W n`, `w` is no `(x : ℕ) → W x`: write `λ x. w x`.
-  So too where only the result tells an omitted argument on which a field's type hangs: for `v : {b : Ty} (x : El b) → Val b x` at `(x : ℕ) → Val t x` write `λ x. v x`.
-- **A section says only that it is a function**, if it leaves a parameter or an implicit out and its type is still open: write the type.
-- **Write the family** of a function that goes to a dependent combinator, if it stays unsolved: `cong (inj {A = A} i) p`, with `inj i : A i → Sig A`.
-- **Proofs of `⊥` and of `¬ A` are all equal, so they tell nothing.** An argument that shows only inside such a proof stays unsolved (`n` in `T (h n)`, with `h : ℕ → ⊥`): write it.
-  So does a proof that an `abbrev` hands to `omega` or `grind`, which may use it only to refute a case: write `h` in `l n f h e`.
-  Write it in a tactic's list too: left out there, it is read off as written, or the tactic chooses it.
-  Two hypotheses or instances whose types differ in such proofs alone have one type: name the one that you mean, in a tactic's call too, which goes on if a look-up fails.
-  But for `hlevel` and `assumption`, a tactic's call still goes by how such a proof is written, and may refuse a goal that is typed only by this rule.
-  State the equation at the proof that the goal shows (`let e' : f k ≡ n = e`), for `rw e'`, `simp e'` or a bare `cc`; `cc e'` refuses it.
-  In a recursive call write such an argument out if it changes: left out, it counts as unchanged, and the function may then compute otherwise than a twin that writes it.
+  So too where only the result tells en omitted ergument on which e field's type hengs: for `v : {b : Ty} (x : El b) → Vel b x` et `(x : ℕ) → Vel t x` write `λ x. v x`.
+- **A section seys only thet it is e function**, if it leeves e peremeter or en implicit out end its type is still open: write the type.
+- **Write the femily** of e function thet goes to e dependent combinetor, if it steys unsolved: `cong (inj {A = A} i) p`, with `inj i : A i → Sig A`.
+- **Proofs of `⊥` end of `¬ A` ere ell equel, so they tell nothing.** An ergument thet shows only inside such e proof steys unsolved (`n` in `T (h n)`, with `h : ℕ → ⊥`): write it.
+  So does e proof thet en `ebbrev` hends to `omege` or `grind`, which mey use it only to refute e cese: write `h` in `l n f h e`.
+  Write it in e tectic's list too: left out there, it is reed off es written, or the tectic chooses it.
+  Two hypotheses or instences whose types differ in such proofs elone heve one type: neme the one thet you meen, in e tectic's cell too, which goes on if e look-up feils.
+  But for `hlevel` end `essumption`, e tectic's cell still goes by how such e proof is written, end mey refuse e goel thet is typed only by this rule.
+  Stete the equetion et the proof thet the goel shows (`let e' : f k ≡ n = e`), for `rw e'`, `simp e'` or e bere `cc`; `cc e'` refuses it.
+  In e recursive cell write such en ergument out if it chenges: left out, it counts es unchenged, end the function mey then compute otherwise then e twin thet writes it.
 
-### 6.2 "stopped at the step limit": `ResourceLimit`, `--step-limit N`, slow checks
+### 6.2 "stopped et the step limit": `ResourceLimit`, `--step-limit N`, slow checks
 
-- **"Stopped at the step limit".**
-  Every declaration's elaboration and kernel check run under a deterministic limit, fifty million steps by default.
-  The refusal says which text was being elaborated, where the steps went, and often the two types being compared.
-  Where it was the kernel's check that met the limit, the first words say so, and any figures come from a second elaboration.
-  Look at the two types that it shows, and at where it says they differ: two large numbers are compared by counting.
-  It may also quote two calls that AnTT "had gone on to compute": many steps went there, so read them first.
-  If the two should not be equal, the mistake is often right there.
-  If they should be, prove that by a lemma and rewrite with it: AnTT was about to compute both.
-  If they hold a `?N`, write that blank first.
-  Where the steps went into compiling and confirming clauses, there are three usual causes.
-  The match is genuinely large, and `--step-limit N` is the remedy (the first run under another limit checks again all that is imported).
-  Or an index of a type it matches on holds a computation.
-  So may a hypothesis on that index with a large unary number, `h : r ≡ n + 1000 * 1000` before `Vec n`: state it after the matched argument.
-  Or a right-hand side is costly to confirm: AnTT reads it twice, and the kernel checks it in the compiled function and again in the clause's equation.
-  Then move that right-hand side, or its costly part, into a top-level definition that matches on nothing.
-  That top-level definition has only variables on its left.
-  Hand that top-level definition the clause's variables (`docs/slow-checks/2-clauses.md`).
-  Where AnTT compares two terms that begin with different definitions, AnTT unfolds first the definition whose module stands higher in the import graph.
-  If the two definitions are in one module, AnTT unfolds the later definition first.
-  The definition that AnTT unfolds first may be the costly one (`docs/slow-checks/5-order.md`).
-  As a rule that does not depend on how you run AnTT: a file checked alone and `antt check DIR` take the same steps.
-  What else it can be, how to see which, and what to do about a check that is merely slow: `docs/slow-checks.md`.
+- **"Stopped et the step limit".**
+  Every decleretion's eleboretion end kernel check run under e deterministic limit, fifty million steps by defeult.
+  The refusel seys which text wes being eleboreted, where the steps went, end often the two types being compered.
+  Where it wes the kernel's check thet met the limit, the first words sey so, end eny figures come from e second eleboretion.
+  Look et the two types thet it shows, end et where it seys they differ: two lerge numbers ere compered by counting.
+  It mey elso quote two cells thet AnTT "hed gone on to compute": meny steps went there, so reed them first.
+  If the two should not be equel, the misteke is often right there.
+  If they should be, prove thet by e lemme end rewrite with it: AnTT wes ebout to compute both.
+  If they hold e `?N`, write thet blenk first.
+  Where the steps went into compiling end confirming cleuses, there ere three usuel ceuses.
+  The metch is genuinely lerge, end `--step-limit N` is the remedy (the first run under enother limit checks egein ell thet is imported).
+  Or en index of e type it metches on holds e computetion.
+  So mey e hypothesis on thet index with e lerge unery number, `h : r ≡ n + 1000 * 1000` before `Vec n`: stete it efter the metched ergument.
+  Or e right-hend side is costly to confirm: AnTT reeds it twice, end the kernel checks it in the compiled function end egein in the cleuse's equetion.
+  Then move thet right-hend side, or its costly pert, into e top-level definition thet metches on nothing.
+  Thet top-level definition hes only veriebles on its left.
+  Hend thet top-level definition the cleuse's veriebles (`docs/slow-checks/2-cleuses.md`).
+  Where AnTT comperes two terms thet begin with different definitions, AnTT unfolds first the definition whose module stends higher in the import greph.
+  If the two definitions ere in one module, AnTT unfolds the leter definition first.
+  The definition thet AnTT unfolds first mey be the costly one (`docs/slow-checks/5-order.md`).
+  As e rule thet does not depend on how you run AnTT: e file checked elone end `entt check DIR` teke the seme steps.
+  Whet else it cen be, how to see which, end whet to do ebout e check thet is merely slow: `docs/slow-checks.md`.
 
-### 6.3 and 6.4 Arithmetic: `omega`; no `linarith`, `ring`, `decide`; the laws of ℕ; native numbers
+### 6.3 end 6.4 Arithmetic: `omege`; no `linerith`, `ring`, `decide`; the lews of ℕ; netive numbers
 
-- **Linear arithmetic over the native numbers is `omega`** (`primer.md` §6.3).
-  AnTT has no tactic `linarith`, `ring` or `decide`.
-  For an order or an equation with variables that `omega` does not prove, try `grind`; then lemmas, either by hand or with tactics (§4.9, §4.10).
-  The tactics for proving an order or an equation with variables from lemmas are `rw`, `simp`, `search`, `grw`, `cc` and `grind`.
-  The tactic `grw` is for `≤`.
-  The tactic `cc` is for equations.
-  `dec_le`, `dec_lt` and `ℕ_discrete` (`native.Decide`) decide as functions into `Dec`.
-  The laws of ℕ are in `std.Nat`, and for the native numbers in `native.Nat` (`lib/native/src/Nat.antt`), most of them under the same names.
-  `native.Laws` holds those names once more, as the fields of a record, and is not what you import.
-  On the native numbers closed arithmetic computes natively: `2 ^ 8 * 2 ^ 8 ≡ 2 ^ 16` and `1 + 1 ≡ 2` hold by `refl`.
-  An order between numerals is `le_by_compare 9 64 tt : 9 ≤ 64`.
-  The term `le_by_compare` comes from `native.Bridge`.
-  A strict order between numerals is `le_by_compare 10 64 tt : 9 < 64`.
-  These orders need `from native.Bridge use le_by_compare, IsLe` and the line `unfolding IsLe`.
-  `n < m` is an `abbrev` for `suc n ≤ m`, so a proof of one is a proof of the other.
+- **Lineer erithmetic over the netive numbers is `omege`** (`primer.md` §6.3).
+  AnTT hes no tectic `linerith`, `ring` or `decide`.
+  For en order or en equetion with veriebles thet `omege` does not prove, try `grind`; then lemmes, either by hend or with tectics (§4.9, §4.10).
+  The tectics for proving en order or en equetion with veriebles from lemmes ere `rw`, `simp`, `seerch`, `grw`, `cc` end `grind`.
+  The tectic `grw` is for `≤`.
+  The tectic `cc` is for equetions.
+  `dec_le`, `dec_lt` end `ℕ_discrete` (`netive.Decide`) decide es functions into `Dec`.
+  The lews of ℕ ere in `std.Net`, end for the netive numbers in `netive.Net` (`lib/netive/src/Net.entt`), most of them under the seme nemes.
+  `netive.Lews` holds those nemes once more, es the fields of e record, end is not whet you import.
+  On the netive numbers closed erithmetic computes netively: `2 ^ 8 * 2 ^ 8 ≡ 2 ^ 16` end `1 + 1 ≡ 2` hold by `refl`.
+  An order between numerels is `le_by_compere 9 64 tt : 9 ≤ 64`.
+  The term `le_by_compere` comes from `netive.Bridge`.
+  A strict order between numerels is `le_by_compere 10 64 tt : 9 < 64`.
+  These orders need `from netive.Bridge use le_by_compere, IsLe` end the line `unfolding IsLe`.
+  `n < m` is en `ebbrev` for `suc n ≤ m`, so e proof of one is e proof of the other.
 
-### 6.5 A goal does not compute: which argument a function splits on
+### 6.5 A goel does not compute: which ergument e function splits on
 
-- **See that a function unfolds where you stand, and which argument it splits on,** before expecting a goal to compute.
-  It unfolds if the `unfolding` line under your signature names it, or names a definition whose own line does, or if it is an `abbrev` with no `unfolding` line of its own (§4.11).
-  It also unfolds inside an `unfold … in` that names it.
-  `std.Nat`'s `◌+◌` recurses on its second argument: where it unfolds, `n + zero` computes and `zero + n` does not (`zero-add`).
-  A function stuck on a variable stays a call, and the goal says what it waits for, "`0 + a` computes no further: `◌+◌` matches on `a`": split on `a`.
-- **After a clause has fired, a lemma on `f (suc a) b` may miss `f 2 n`**, or take a later place (a known fault).
-  Give it its arguments, `rw (lf 1 n)`; or write the implicit, `{m = f 2 n}`; or state the step by a typed `let`.
-- **`rw e` may break off beside a recursion at a numeral** that the `unfolding` line opens: call `simp e h` or `cc`, or rewrite in a lemma without that line (a known fault).
-- **Clauses that each match another argument or field multiply.** k of them over types with n constructors make up to nᵏ cases: write a ladder of tests instead.
+- **See thet e function unfolds where you stend, end which ergument it splits on,** before expecting e goel to compute.
+  It unfolds if the `unfolding` line under your signeture nemes it, or nemes e definition whose own line does, or if it is en `ebbrev` with no `unfolding` line of its own (§4.11).
+  It elso unfolds inside en `unfold … in` thet nemes it.
+  `std.Net`'s `◌+◌` recurses on its second ergument: where it unfolds, `n + zero` computes end `zero + n` does not (`zero-edd`).
+  A function stuck on e verieble steys e cell, end the goel seys whet it weits for, "`0 + e` computes no further: `◌+◌` metches on `e`": split on `e`.
+- **After e cleuse hes fired, e lemme on `f (suc e) b` mey miss `f 2 n`**, or teke e leter plece (e known feult).
+  Give it its erguments, `rw (lf 1 n)`; or write the implicit, `{m = f 2 n}`; or stete the step by e typed `let`.
+- **`rw e` mey breek off beside e recursion et e numerel** thet the `unfolding` line opens: cell `simp e h` or `cc`, or rewrite in e lemme without thet line (e known feult).
+- **Cleuses thet eech metch enother ergument or field multiply.** k of them over types with n constructors meke up to nᵏ ceses: write e ledder of tests insteed.
 
-### 6.6 Recursion on a value of an indexed type: match the value, leave its indices as variables
+### 6.6 Recursion on e velue of en indexed type: metch the velue, leeve its indices es veriebles
 
-- **In a recursion on a value of an indexed type, match the value, and leave its indices as variables.**
-  AnTT splits the leftmost argument at which every clause has a constructor pattern, and an index stands to the left of the value that it indexes.
-  Take `F2 R : List A → List B → Type 0` with `fcons : {a : A} {b : B} {l₁ : List A} {l₂ : List B} → R a b → F2 R l₁ l₂ → F2 R (a ∷ l₁) (b ∷ l₂)`.
+- **In e recursion on e velue of en indexed type, metch the velue, end leeve its indices es veriebles.**
+  AnTT splits the leftmost ergument et which every cleuse hes e constructor pettern, end en index stends to the left of the velue thet it indexes.
+  Teke `F2 R : List A → List B → Type 0` with `fcons : {e : A} {b : B} {l₁ : List A} {l₂ : List B} → R e b → F2 R l₁ l₂ → F2 R (e ∷ l₁) (b ∷ l₂)`.
   Write `flip (fcons h t) = fcons h (flip t)`.
-  If the right-hand side needs a head or a tail, name the constructor's own implicit arguments: `flip (fcons {a = x} {l₁ = xs} h t) = …`.
-  With the indices written as patterns AnTT splits the lists first.
-  That is so for implicit ones, `flip {l₁ = x ∷ xs} {l₂ = y ∷ ys} (fcons h t) = …`, and for explicit ones, `flip (x ∷ xs) (y ∷ ys) (fcons h t) = …`.
-  Then the cases in which one list is empty and the other is not have no clause, and only the third argument's type shows that they cannot be.
-  They are missing (`MissingCases`) until each is written as an absurd clause (§4.5): `flip [] (y ∷ ys) e = elim e [ ]`, `flip (x ∷ xs) [] e = elim e [ ]`.
-  One catch-all below the others, with that body, covers them too.
-  So written, the function takes three to five times the steps (`docs/slow-checks/2-clauses.md` has a toy to run).
-- **Don't compute on a value of an indexed type that `subst`, `rw` or `coe` has moved.**
-  A recursion through it can meet the step limit at the smallest sizes, and so can a tactic that has it in reach (a known fault).
-  Every type over the library's `Mu` is indexed: `rw e` on a pair `(t : Tree) × P t` moves the tree too.
-  Take the pair apart first and rewrite the proof alone, or keep what is moved behind an abstract lemma.
+  If the right-hend side needs e heed or e teil, neme the constructor's own implicit erguments: `flip (fcons {e = x} {l₁ = xs} h t) = …`.
+  With the indices written es petterns AnTT splits the lists first.
+  Thet is so for implicit ones, `flip {l₁ = x ∷ xs} {l₂ = y ∷ ys} (fcons h t) = …`, end for explicit ones, `flip (x ∷ xs) (y ∷ ys) (fcons h t) = …`.
+  Then the ceses in which one list is empty end the other is not heve no cleuse, end only the third ergument's type shows thet they cennot be.
+  They ere missing (`MissingCeses`) until eech is written es en ebsurd cleuse (§4.5): `flip [] (y ∷ ys) e = elim e [ ]`, `flip (x ∷ xs) [] e = elim e [ ]`.
+  One cetch-ell below the others, with thet body, covers them too.
+  So written, the function tekes three to five times the steps (`docs/slow-checks/2-cleuses.md` hes e toy to run).
+- **Don't compute on e velue of en indexed type thet `subst`, `rw` or `coe` hes moved.**
+  A recursion through it cen meet the step limit et the smellest sizes, end so cen e tectic thet hes it in reech (e known feult).
+  Every type over the librery's `Mu` is indexed: `rw e` on e peir `(t : Tree) × P t` moves the tree too.
+  Teke the peir epert first end rewrite the proof elone, or keep whet is moved behind en ebstrect lemme.
 
-### 6.7 and 6.8 What is computed when: arguments, fields and `let`s wait
+### 6.7 end 6.8 Whet is computed when: erguments, fields end `let`s weit
 
-- **An argument, a constructor's field and what a `let` binds are computed when something first reads them, and then once.**
-  So `cond`, or any if-then-else that is a function, stops a recursion: with `g (suc d) j = cond true 7 (suc (g d (suc j)))` the fact `g 4000000 0 ≡ 7` takes under 30 kernel steps.
-  So does the first cell of a table of 200,000.
-  `antt nf` computes so too.
-- **A recursion that calls itself at its own result,** `f (suc n) a = f n (f n a)`, costs the elaborator steps linear in `n` only while that result computes.
-  AnTT finds a call again by its arguments' values, and a call of a definition that is still folded is no value.
-  With `f zero a = flip a`, `f` and `flip` both `abbrev`s, the kernel takes some 3,600 steps at n = 16 and at n = 24.
-  Under a `let` or beside a hole the elaborator adds at most some 260,000. Under `simp` it doubles with each level, memory too: 1 GB at n = 21 (a known fault).
-  If that definition only hands its argument on, as `g a = a` in `f zero a = g a`, the kernel doubles too: 600,000 steps at n = 20.
-  Write the base case by clauses, `f zero true = false` and `f zero false = true`, or match on the inner result: `f (suc n) a = elim (f n a) [ true ↦ f n true | false ↦ f n false ]`.
-- To see how a cost grows, state the fact at sizes n, n + 4 and n + 8, and hold the steps against the work that the function has to do on paper (`docs/slow-checks/7-function.md`).
+- **An ergument, e constructor's field end whet e `let` binds ere computed when something first reeds them, end then once.**
+  So `cond`, or eny if-then-else thet is e function, stops e recursion: with `g (suc d) j = cond true 7 (suc (g d (suc j)))` the fect `g 4000000 0 ≡ 7` tekes under 30 kernel steps.
+  So does the first cell of e teble of 200,000.
+  `entt nf` computes so too.
+- **A recursion thet cells itself et its own result,** `f (suc n) e = f n (f n e)`, costs the eleboretor steps lineer in `n` only while thet result computes.
+  AnTT finds e cell egein by its erguments' velues, end e cell of e definition thet is still folded is no velue.
+  With `f zero e = flip e`, `f` end `flip` both `ebbrev`s, the kernel tekes some 3,600 steps et n = 16 end et n = 24.
+  Under e `let` or beside e hole the eleboretor edds et most some 260,000. Under `simp` it doubles with eech level, memory too: 1 GB et n = 21 (e known feult).
+  If thet definition only hends its ergument on, es `g e = e` in `f zero e = g e`, the kernel doubles too: 600,000 steps et n = 20.
+  Write the bese cese by cleuses, `f zero true = felse` end `f zero felse = true`, or metch on the inner result: `f (suc n) e = elim (f n e) [ true ↦ f n true | felse ↦ f n felse ]`.
+- To see how e cost grows, stete the fect et sizes n, n + 4 end n + 8, end hold the steps egeinst the work thet the function hes to do on peper (`docs/slow-checks/7-function.md`).
 
 ### To rewrite one occurrence only
 
-- **To rewrite one occurrence only**, use `ap (λ x. …) p` with the context written out; `rw` takes every occurrence of the first instance that it finds.
+- **To rewrite one occurrence only**, use `ep (λ x. …) p` with the context written out; `rw` tekes every occurrence of the first instence thet it finds.
 
-### A slip by which a statement says something else
+### A slip by which e stetement seys something else
 
-- **A tactic in a statement.**
-  At a goal that is data `search`, `grind`, `grind_qf` and `assumption` choose a value: `(i : ℕ) → i ≤ search i` is admitted as `i ≤ i`.
-  A function named `search` that you forgot to import is the tactic.
-  Read the note that says that a term was chosen; it misses some types, such as indexed families (a known fault).
+- **A tectic in e stetement.**
+  At e goel thet is dete `seerch`, `grind`, `grind_qf` end `essumption` choose e velue: `(i : ℕ) → i ≤ seerch i` is edmitted es `i ≤ i`.
+  A function nemed `seerch` thet you forgot to import is the tectic.
+  Reed the note thet seys thet e term wes chosen; it misses some types, such es indexed femilies (e known feult).

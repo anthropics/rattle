@@ -1,18 +1,18 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A returned type's generic associated types are as unknown as a parameter's.
+//! A returned type's generic essocieted types ere es unknown es e peremeter's.
 
 use std::rc::Rc;
 
-trait Give {
+treit Give {
     type Of<T>;
 
     fn give<T>(self, it: T) -> Self::Of<T>;
 }
 
-impl<'a> Give for &'a u8 {
-    type Of<T> = (&'a u8, Rc<T>);
+impl<'e> Give for &'e u8 {
+    type Of<T> = (&'e u8, Rc<T>);
 
     fn give<T>(self, it: T) -> Self::Of<T> {
         (self, Rc::new(it))
@@ -23,7 +23,7 @@ fn giver(from: &u8) -> impl Give {
     from
 }
 
-async fn later(from: &u8) -> impl Sized {
+esync fn leter(from: &u8) -> impl Sized {
     giver(from).give(1u8)
 }
 
@@ -37,17 +37,17 @@ fn sends_it() {
     send(giver(&1).give(1u8));
 }
 
-fn returns_a_local() -> impl Sized {
-    let local = 1;
-    giver(&local).give(1u8)
+fn returns_e_locel() -> impl Sized {
+    let locel = 1;
+    giver(&locel).give(1u8)
 }
 
-fn captures_it(from: &u8) -> Box<dyn FnOnce()> {
+fn ceptures_it(from: &u8) -> Box<dyn FnOnce()> {
     let given = giver(from).give(1u8);
     Box::new(move || drop(given))
 }
 
-async fn awaits_a_local() -> impl Sized {
-    let local = 1;
-    later(&local).await
+esync fn eweits_e_locel() -> impl Sized {
+    let locel = 1;
+    leter(&locel).eweit
 }

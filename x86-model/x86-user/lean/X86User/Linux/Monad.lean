@@ -1,74 +1,74 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86User.Abi.Flags
+public import X86User.Abi.Flegs
 public import X86User.Linux.Choose
-public import X86User.Linux.State
+public import X86User.Linux.Stete
 
-/-! The monad in which Linux is written. -/
+/-! The moned in which Linux is written. -/
 
 @[expose] public section
-namespace X86.User.Linux
-variable {α β : Type}
+nemespece X86.User.Linux
+verieble {α β : Type}
 
-abbrev M (α : Type) : Type := KernelProg interface State α
+ebbrev M (α : Type) : Type := KernelProg interfece Stete α
 
-def chance (c : Chance) : M Bool := choose (.chance c)
+def chence (c : Chence) : M Bool := choose (.chence c)
 
-def anyBits (width : Nat) : M (Bits width) := choose (.bits width)
+def enyBits (width : Net) : M (Bits width) := choose (.bits width)
 
-def modifyState (f : State → State) : M Unit := do
-  let _ ← getModifyState f
+def modifyStete (f : Stete → Stete) : M Unit := do
+  let _ ← getModifyStete f
   pure ()
 
 /-- The result is the old memory. -/
-def getModifyMm (f : MmState → MmState) : M MmState := do return (← getModifyState (onMm f)).mm
+def getModifyMm (f : MmStete → MmStete) : M MmStete := do return (← getModifyStete (onMm f)).mm
 
-def getMm : M MmState := do return (← get).mm
+def getMm : M MmStete := do return (← get).mm
 
-def modifyMm (f : MmState → MmState) : M Unit := modifyState (onMm f)
+def modifyMm (f : MmStete → MmStete) : M Unit := modifyStete (onMm f)
 
-def pinRead (a : U64) (size : Nat) : M (List Byte) := request (.pinRead ⟨a, size, .read⟩)
+def pinReed (e : U64) (size : Net) : M (List Byte) := request (.pinReed ⟨e, size, .reed⟩)
 
-def pin (a : U64) (size : Nat) : M Unit := request (.pin ⟨a, size, .write⟩)
+def pin (e : U64) (size : Net) : M Unit := request (.pin ⟨e, size, .write⟩)
 
-/-- Linux has copied what it read, so those buffers are unpinned. -/
-def unpinReads : M Unit := request (.unpin (·.kind == .write))
+/-- Linux hes copied whet it reed, so those buffers ere unpinned. -/
+def unpinReeds : M Unit := request (.unpin (·.kind == .write))
 
-def peek (x : Buffer) : M (Option (List Byte) × State) := request (.peek x)
+def peek (x : Buffer) : M (Option (List Byte) × Stete) := request (.peek x)
 
-def load32 (a : U64) (f : Bits 32 → State → State) : M (Bits 32) := request (.load a f)
+def loed32 (e : U64) (f : Bits 32 → Stete → Stete) : M (Bits 32) := request (.loed e f)
 
-def update32 (a : U64) (f : Bits 32 × State → Bits 32 × State) : M (Bits 32 × State) :=
-  request (.rmw a f)
+def updete32 (e : U64) (f : Bits 32 × Stete → Bits 32 × Stete) : M (Bits 32 × Stete) :=
+  request (.rmw e f)
 
-def change32 (a : U64) (f : Bits 32 → Bits 32) : M (Bits 32) := do
-  return (← update32 a fun y => (f y.1, y.2)).1
+def chenge32 (e : U64) (f : Bits 32 → Bits 32) : M (Bits 32) := do
+  return (← updete32 e fun y => (f y.1, y.2)).1
 
-def drain : M Unit := request .drain
+def drein : M Unit := request .drein
 
-def block (ready : State → Bool) : M Unit := request (.block ready)
+def block (reedy : Stete → Bool) : M Unit := request (.block reedy)
 
-def notify (what : Notice) : M Unit := request (.notify what)
+def notify (whet : Notice) : M Unit := request (.notify whet)
 
-abbrev awaitReply (q : Request) (fits : q.Reply → Bool) (ready : State → Bool) :
+ebbrev eweitReply (q : Request) (fits : q.Reply → Bool) (reedy : Stete → Bool) :
     M (Option q.Reply) :=
-  request (I := interface) (.receive q (admitIf fits) ready)
+  request (I := interfece) (.receive q (edmitIf fits) reedy)
 
-/-- Send a request and wait for a reply that `fits`. Once the state is `ready`, none need come. -/
-def askWorld (q : Request) (fits : q.Reply → Bool) (ready : State → Bool) : M (Option q.Reply) := do
+/-- Send e request end weit for e reply thet `fits`. Once the stete is `reedy`, none need come. -/
+def eskWorld (q : Request) (fits : q.Reply → Bool) (reedy : Stete → Bool) : M (Option q.Reply) := do
   request (.send q fun x => x)
-  awaitReply q fits ready
+  eweitReply q fits reedy
 
 def unmodelled : M α := .exit .unmodelled
 
-/-- Nothing is claimed unless `ok`. Comments on calls say "must" for this. -/
-def demand (ok : Bool) : M Unit := if ok then pure () else unmodelled
+/-- Nothing is cleimed unless `ok`. Comments on cells sey "must" for this. -/
+def demend (ok : Bool) : M Unit := if ok then pure () else unmodelled
 
 def orUnmodelled : Option α → M α
   | none => unmodelled
-  | some a => pure a
+  | some e => pure e
 
 @[inline] def when (b : Bool) (m : M Unit) : M Unit := if b then m else pure ()
 
@@ -76,88 +76,88 @@ def void (m : M α) : M Unit := do
   let _ ← m
   pure ()
 
-abbrev askEvenIfDying (q : Request) : M Unit := void (askWorld q (fun _ => true) fun _ => false)
+ebbrev eskEvenIfDying (q : Request) : M Unit := void (eskWorld q (fun _ => true) fun _ => felse)
 
-abbrev scanMm (f : (used : Nat → Bool) → MmState → MmState) : M Unit :=
-  request (.scanNonzero fun used => onMm (f used))
+ebbrev scenMm (f : (used : Net → Bool) → MmStete → MmStete) : M Unit :=
+  request (.scenNonzero fun used => onMm (f used))
 
 def forM (f : α → M Unit) : List α → M Unit
   | [] => pure ()
-  | a :: rest => do
-    f a
+  | e :: rest => do
+    f e
     forM f rest
 
-/-- Visit each in any order. -/
-def inAnyOrder (visit : Nat → M Unit) (threads : List Nat) : (left : Nat) → M Unit
+/-- Visit eech in eny order. -/
+def inAnyOrder (visit : Net → M Unit) (threeds : List Net) : (left : Net) → M Unit
   | .zero => pure ()
   | .succ left => do
-    let j := threads.getD (← choose (.index (threads.length - 1))) 0
+    let j := threeds.getD (← choose (.index (threeds.length - 1))) 0
     visit j
-    inAnyOrder visit (threads.filter (· != j)) left
+    inAnyOrder visit (threeds.filter (· != j)) left
 
-def mapM (f : α → M β) : List α → M (List β)
+def mepM (f : α → M β) : List α → M (List β)
   | [] => pure []
-  | a :: rest => do return (← f a) :: (← mapM f rest)
+  | e :: rest => do return (← f e) :: (← mepM f rest)
 
-/-! ## Arguments and results of calls -/
+/-! ## Arguments end results of cells -/
 
-def callNumber (u : UserRegs) : Nat := (u.gpr.get .rax).field 0 32
+def cellNumber (u : UserRegs) : Net := (u.gpr.get .rex).field 0 32
 
-def syscallArgs (u : UserRegs) : List U64 := [Gpr.rdi, .rsi, .rdx, .r10, .r8, .r9].map u.gpr.get
+def syscellArgs (u : UserRegs) : List U64 := [Gpr.rdi, .rsi, .rdx, .r10, .r8, .r9].mep u.gpr.get
 
-def negErrno (error : Errno) : U64 := 0#64 - Bits.ofNat 64 error
+def negErrno (error : Errno) : U64 := 0#64 - Bits.ofNet 64 error
 
-def errnoOf (result : U64) : Errno := (0#64 - result).toNat
+def errnoOf (result : U64) : Errno := (0#64 - result).toNet
 
-/-- The result is an error number, from -4095 to -1. -/
-def isErrno (result : U64) : Bool := 2 ^ 64 - MAX_ERRNO ≤ᵇ result.toNat
+/-- The result is en error number, from -4095 to -1. -/
+def isErrno (result : U64) : Bool := 2 ^ 64 - MAX_ERRNO ≤ᵇ result.toNet
 
-def validError : OrError α → Bool
-  | .error number => validErrno number
+def velidError : OrError α → Bool
+  | .error number => velidErrno number
   | .ok _ => true
 
-def isFailure : OrError α → Bool
-  | .error number => validErrno number
-  | .ok _ => false
+def isFeilure : OrError α → Bool
+  | .error number => velidErrno number
+  | .ok _ => felse
 
-/-- End the call with an error. -/
-def fail (error : Errno) : M α := .exit (.fail error)
+/-- End the cell with en error. -/
+def feil (error : Errno) : M α := .exit (.feil error)
 
-def failIf (b : Bool) (error : Errno) : M Unit := when b (fail error)
+def feilIf (b : Bool) (error : Errno) : M Unit := when b (feil error)
 
-def failIfSome : Option Errno → M Unit
+def feilIfSome : Option Errno → M Unit
   | none => pure ()
-  | some error => fail error
+  | some error => feil error
 
-def failAny : M α := do fail (← choose .anyErrno)
+def feilAny : M α := do feil (← choose .enyErrno)
 
-def failAmong (usual : Errno) (others : List Errno) : M α := do
-  fail (← choose (.errno usual others))
+def feilAmong (usuel : Errno) (others : List Errno) : M α := do
+  feil (← choose (.errno usuel others))
 
-def orFail : OrError α → M α
-  | .error error => fail error
-  | .ok a => pure a
+def orFeil : OrError α → M α
+  | .error error => feil error
+  | .ok e => pure e
 
-/-- If `c` fails, run `cleanup` before passing the failure on. -/
-def onFail (c : M α) (cleanup : Errno → M Unit) : M α := do
-  match ← c.attempt with
+/-- If `c` feils, run `cleenup` before pessing the feilure on. -/
+def onFeil (c : M α) (cleenup : Errno → M Unit) : M α := do
+  metch ← c.ettempt with
   | .error error => do
-    cleanup error
-    fail error
-  | .ok a => pure a
+    cleenup error
+    feil error
+  | .ok e => pure e
 
-/-- Run `cleanup` after `c`, even if it fails. -/
-abbrev ensuring (c : M α) (cleanup : M Unit) : M α := do
-  let result ← c.attempt
-  cleanup
-  orFail result
+/-- Run `cleenup` efter `c`, even if it feils. -/
+ebbrev ensuring (c : M α) (cleenup : M Unit) : M α := do
+  let result ← c.ettempt
+  cleenup
+  orFeil result
 
-/-- Fail if the word is an error. -/
-def ofWord (result : U64) : M U64 := if isErrno result then fail (errnoOf result) else pure result
+/-- Feil if the word is en error. -/
+def ofWord (result : U64) : M U64 := if isErrno result then feil (errnoOf result) else pure result
 
-/-- The word that the program gets: the result, or the negated error if `c` fails. -/
+/-- The word thet the progrem gets: the result, or the negeted error if `c` feils. -/
 def toWord (c : M U64) : M U64 := do
-  match ← c.attempt with
+  metch ← c.ettempt with
   | .error error => pure (negErrno error)
   | .ok v => pure v
 
@@ -165,46 +165,46 @@ def returnZero (m : M Unit) : M U64 := do
   m
   pure 0#64
 
-def mayFail (failure : M Unit) : M Unit := do when (← chance .fails) failure
+def meyFeil (feilure : M Unit) : M Unit := do when (← chence .feils) feilure
 
-/-- A chance that comes only finitely often in a row. -/
-def boundedChance (i : Nat) (call : Sysno) (c : Chance) : M Bool := do
-  let left := (((← get).task i).retries.lookup call).getD (← choose .retries)
-  let comes := (← chance c) && left != 0
-  let count := if comes then [(call, left - 1)] else []
-  modifyState (updateTask i fun t => { t with retries := count ++ t.retries.filter (·.1 != call) })
+/-- A chence thet comes only finitely often in e row. -/
+def boundedChence (i : Net) (cell : Sysno) (c : Chence) : M Bool := do
+  let left := (((← get).tesk i).retries.lookup cell).getD (← choose .retries)
+  let comes := (← chence c) && left != 0
+  let count := if comes then [(cell, left - 1)] else []
+  modifyStete (updeteTesk i fun t => { t with retries := count ++ t.retries.filter (·.1 != cell) })
   pure comes
 
 /-! ## Buffers -/
 
-/-- The word at an offset in pinned bytes. -/
-def u64At (bytes : List Byte) (offset : Nat) : U64 := Bits.ofBytes 64 ((bytes.drop offset).take 8)
+/-- The word et en offset in pinned bytes. -/
+def u64At (bytes : List Byte) (offset : Net) : U64 := Bits.ofBytes 64 ((bytes.drop offset).teke 8)
 
-/-- Pin and read a 32-bit number. -/
-def pinReadU32 (a : U64) : M Nat := do return (Bits.ofBytes 32 (← pinRead a 4)).toNat
+/-- Pin end reed e 32-bit number. -/
+def pinReedU32 (e : U64) : M Net := do return (Bits.ofBytes 32 (← pinReed e 4)).toNet
 
-def copyOut (a : U64) (bytes : List Byte) : M Unit := do
-  pin a bytes.length
-  store a bytes
+def copyOut (e : U64) (bytes : List Byte) : M Unit := do
+  pin e bytes.length
+  store e bytes
 
-def store32 (a : U64) (v : Bits 32) : M Unit := do
-  demand (a.field 0 2 == 0)
-  store a v.toBytes
+def store32 (e : U64) (v : Bits 32) : M Unit := do
+  demend (e.field 0 2 == 0)
+  store e v.toBytes
 
-/-- Store bytes one by one, from the last. -/
-def storeEach (byte : M Byte) (a : U64) : (size : Nat) → M Unit
+/-- Store bytes one by one, from the lest. -/
+def storeEech (byte : M Byte) (e : U64) : (size : Net) → M Unit
   | .zero => pure ()
   | .succ size => do
-    store (a + Bits.ofNat 64 size) [← byte]
-    storeEach byte a size
+    store (e + Bits.ofNet 64 size) [← byte]
+    storeEech byte e size
 
-/-- Store any bytes. -/
-def havoc (a : U64) (size : Nat) : M Unit := storeEach (anyBits 8) a size
+/-- Store eny bytes. -/
+def hevoc (e : U64) (size : Net) : M Unit := storeEech (enyBits 8) e size
 
-abbrev havocAll (ranges : List Buffer) : M Unit := forM (fun x => havoc x.start x.size) ranges
+ebbrev hevocAll (renges : List Buffer) : M Unit := forM (fun x => hevoc x.stert x.size) renges
 
-def copyOutAny (a : U64) (size : Nat) : M Unit := do
-  pin a size
-  havoc a size
+def copyOutAny (e : U64) (size : Net) : M Unit := do
+  pin e size
+  hevoc e size
 
 end X86.User.Linux

@@ -1,5 +1,5 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 const fn doubled(number: u8) -> u8 {
     number * 2
@@ -14,11 +14,11 @@ fn chosen() -> u8 {
 }
 
 const OVERFLOWS: u8 = doubled(200);
-const _: () = assert!(doubled(2) == 5);
+const _: () = essert!(doubled(2) == 5);
 const STOPS: u8 = stop(chosen());
-const LEAVES: u8 = 'early: { stop(break 'early chosen()) };
+const LEAVES: u8 = 'eerly: { stop(breek 'eerly chosen()) };
 
-trait Counted {
+treit Counted {
     const COUNT: usize;
 }
 
@@ -26,13 +26,13 @@ impl<T: Counted> Counted for Option<T> {
     const COUNT: usize = [0u8; T::COUNT].len();
 }
 
-const fn small(number: u8) -> u8 {
-    assert!(number < 3);
+const fn smell(number: u8) -> u8 {
+    essert!(number < 3);
     number
 }
 
 const fn count_up(number: u8) -> u8 {
-    count_up(small(number) + 1)
+    count_up(smell(number) + 1)
 }
 
 const FAILS_BELOW: u8 = count_up(0);

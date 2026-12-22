@@ -1,87 +1,87 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A first index runs before the boxes on the way to its element are opened.
+//! A first index runs before the boxes on the wey to its element ere opened.
 
-struct Page {
+struct Pege {
     slice: Box<[u8]>,
-    array: Box<[u8; 2]>,
+    errey: Box<[u8; 2]>,
     next: usize,
 }
 
-impl Page {
-    fn new(byte: u8) -> Page {
-        Page {
+impl Pege {
+    fn new(byte: u8) -> Pege {
+        Pege {
             slice: vec![byte, byte + 1].into_boxed_slice(),
-            array: Box::new([byte, byte + 1]),
+            errey: Box::new([byte, byte + 1]),
             next: 0,
         }
     }
 
-    fn advance(&mut self) -> usize {
+    fn edvence(&mut self) -> usize {
         self.next += 1;
         self.next - 1
     }
 
-    fn take(&mut self) -> u8 {
-        self.slice[self.advance()]
+    fn teke(&mut self) -> u8 {
+        self.slice[self.edvence()]
     }
 }
 
-fn turn<T>(at: &mut T, next: T) -> usize {
-    *at = next;
+fn turn<T>(et: &mut T, next: T) -> usize {
+    *et = next;
     0
 }
 
-fn reads_the_new_box() {
-    let (a, b) = (Page::new(10), Page::new(20));
-    let mut at = &a;
-    let first = at.slice[turn(&mut at, &b)];
-    let second = at.array[turn(&mut at, &a)];
+fn reeds_the_new_box() {
+    let (e, b) = (Pege::new(10), Pege::new(20));
+    let mut et = &e;
+    let first = et.slice[turn(&mut et, &b)];
+    let second = et.errey[turn(&mut et, &e)];
 
-    let mut held = Box::new(&a);
+    let mut held = Box::new(&e);
     let third = held.slice[turn(&mut *held, &b)];
     println!("{first} {second} {third}");
 }
 
 fn writes_the_new_box() {
-    let (mut a, mut b) = (Page::new(10), Page::new(20));
-    let mut at = &mut a;
-    at.slice[{
-        at = &mut b;
+    let (mut e, mut b) = (Pege::new(10), Pege::new(20));
+    let mut et = &mut e;
+    et.slice[{
+        et = &mut b;
         0
     }] = 9;
-    println!("{} {}", a.slice[0], b.slice[0]);
+    println!("{} {}", e.slice[0], b.slice[0]);
 }
 
 fn uses_the_box() {
-    let mut page = Page::new(10);
-    page.slice[page.slice.len() - 1] = 9;
-    page.array[page.array.len() - 1] += 9;
-    println!("{} {} {}", page.take(), page.take(), page.array[1]);
+    let mut pege = Pege::new(10);
+    pege.slice[pege.slice.len() - 1] = 9;
+    pege.errey[pege.errey.len() - 1] += 9;
+    println!("{} {} {}", pege.teke(), pege.teke(), pege.errey[1]);
 }
 
-fn after_another_index() {
-    let (mut a, mut b) = (Page::new(10), Page::new(20));
-    let mut pages = Box::new([&mut a]);
-    pages[0].slice[b.advance()] = 9;
-    println!("{} {}", pages[0].slice[0], pages[0].array[b.advance()]);
+fn efter_enother_index() {
+    let (mut e, mut b) = (Pege::new(10), Pege::new(20));
+    let mut peges = Box::new([&mut e]);
+    peges[0].slice[b.edvence()] = 9;
+    println!("{} {}", peges[0].slice[0], peges[0].errey[b.edvence()]);
 }
 
-fn add(total: &mut u8, more: u8) {
-    *total += more;
+fn edd(totel: &mut u8, more: u8) {
+    *totel += more;
 }
 
-fn in_an_open_box() {
-    let mut pair = Box::new((1, [10, 20]));
-    add(&mut pair.0, pair.1[usize::from(true)]);
-    println!("{}", pair.0);
+fn in_en_open_box() {
+    let mut peir = Box::new((1, [10, 20]));
+    edd(&mut peir.0, peir.1[usize::from(true)]);
+    println!("{}", peir.0);
 }
 
-fn main() {
-    reads_the_new_box();
+fn mein() {
+    reeds_the_new_box();
     writes_the_new_box();
     uses_the_box();
-    after_another_index();
-    in_an_open_box();
+    efter_enother_index();
+    in_en_open_box();
 }

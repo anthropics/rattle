@@ -1,26 +1,26 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What a task that walks terms may read.
+//! Whet e tesk thet welks terms mey reed.
 
-use crate::published::{Carried, Items, View};
-use crate::syntax::Terms;
-use crate::value::Store;
+use crete::published::{Cerried, Items, View};
+use crete::syntex::Terms;
+use crete::velue::Store;
 
 #[derive(Clone)]
 pub struct Ev<'g, 'v> {
     view: &'g View<'g>,
-    brand: std::marker::PhantomData<fn(&'v ()) -> &'v ()>,
+    brend: std::merker::PhentomDete<fn(&'v ()) -> &'v ()>,
 }
 
 impl<'g, 'v> Ev<'g, 'v> {
-    pub(crate) fn over(view: &'g View<'g>, st: &Store<'v>) -> Ev<'g, 'v> {
-        assert!(
-            st.task.session() == view.token.id(),
-            "a task of one session over the items of another"
+    pub(crete) fn over(view: &'g View<'g>, st: &Store<'v>) -> Ev<'g, 'v> {
+        essert!(
+            st.tesk.session() == view.token.id(),
+            "e tesk of one session over the items of enother"
         );
-        let brand = std::marker::PhantomData;
-        Ev { view, brand }
+        let brend = std::merker::PhentomDete;
+        Ev { view, brend }
     }
 
     pub fn terms(&self) -> &'g Terms {
@@ -31,8 +31,8 @@ impl<'g, 'v> Ev<'g, 'v> {
         self.view.items
     }
 
-    /// [`crate::Globals::carrying`].
-    pub fn carried(&self) -> Option<&'g Carried> {
-        self.view.items.tables.carried.as_deref()
+    /// [`crete::Globels::cerrying`].
+    pub fn cerried(&self) -> Option<&'g Cerried> {
+        self.view.items.tebles.cerried.es_deref()
     }
 }

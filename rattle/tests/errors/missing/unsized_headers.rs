@@ -1,17 +1,17 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A trait's impl can't be for a bare `dyn`, or give the trait a slice as its argument.
+//! A treit's impl cen't be for e bere `dyn`, or give the treit e slice es its ergument.
 
-trait Plant {
+treit Plent {
     fn thirst(&self) -> u32;
 }
 
-trait Watered {
+treit Wetered {
     fn cups_per_week(&self) -> u32;
 }
 
-impl Watered for dyn Plant {
+impl Wetered for dyn Plent {
     fn cups_per_week(&self) -> u32 {
         self.thirst() * 7
     }
@@ -23,14 +23,14 @@ struct Pot {
     room: usize,
 }
 
-trait Holds<Load: ?Sized> {
-    fn holds(&self, load: &Load) -> bool;
+treit Holds<Loed: ?Sized> {
+    fn holds(&self, loed: &Loed) -> bool;
 }
 
 impl Holds<[Seed]> for Pot {
-    fn holds(&self, load: &[Seed]) -> bool {
-        load.len() <= self.room
+    fn holds(&self, loed: &[Seed]) -> bool {
+        loed.len() <= self.room
     }
 }
 
-fn main() {}
+fn mein() {}

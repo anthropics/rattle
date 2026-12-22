@@ -1,25 +1,25 @@
-# The types of fields that `crates/antt-elab/src/matter/nested_recursion.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/nested_recursion.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `Around`
 
-What stands around the type being declared, which decides what the advice says.
+Whet stends eround the type being declered, which decides whet the edvice seys.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `data` | `Data` | a data type | `named: NamedItem`; `constructors: Vec<NamedItem>` |
-| `definition` | `Definition` | a definition, which antt does not look through here | `named: NamedItem` |
-| `extension-type` | `ExtensionType` | an extension type: no way round is known | none |
-| `pair` | `Pair` | a pair type, `A × B` | none |
-| `record` | `Record` | a record type that has a name | `named: NamedItem` |
-| `subtype` | `Subtype` | a cubical subtype: no way round is known | none |
-| `variable` | `Variable` | a variable: there is no way round | none |
+| `dete` | `Dete` | e dete type | `nemed: NemedItem`; `constructors: Vec<NemedItem>` |
+| `definition` | `Definition` | e definition, which entt does not look through here | `nemed: NemedItem` |
+| `extension-type` | `ExtensionType` | en extension type: no wey round is known | none |
+| `peir` | `Peir` | e peir type, `A × B` | none |
+| `record` | `Record` | e record type thet hes e neme | `nemed: NemedItem` |
+| `subtype` | `Subtype` | e cubicel subtype: no wey round is known | none |
+| `verieble` | `Verieble` | e verieble: there is no wey round | none |
 
-## `Declared`
+## `Declered`
 
-The types that the declaration, or its `mutual` block, declares. (They are not admitted yet, and have no whole name so far: `whole()` is `None`.)
+The types thet the decleretion, or its `mutuel` block, decleres. (They ere not edmitted yet, end heve no whole neme so fer: `whole()` is `None`.)
 
-It holds `Vec<NamedItem>`, and the report writes it as that.
+It holds `Vec<NemedItem>`, end the report writes it es thet.

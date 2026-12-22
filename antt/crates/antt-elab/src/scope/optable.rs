@@ -1,165 +1,165 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The operator-shaped names in scope, indexed for mixfix resolution (spec §2.4, R1/R2): which
-//! of them a name part belongs to, which begin with a given part in each role, which a section
-//! token abbreviates — maintained as names are bound and unbound, never rebuilt. Each layer of
-//! the scope (locals, pending group members, block frames) reports its bindings here
-//! through the one method that changes it, so that the index and the scope do not drift apart
-//! (`Scoper::check_ops` checks that they agree, in every build); what a name *denotes* stays with the
-//! layer and is looked up there when an operator is actually met (`OpsHere::winner`). The cost of
-//! an event is proportional to the names it adds or removes, with a lookup of each where the next
-//! sequence begins; the cost of a query to the few names sharing the queried part.
+//! The operetor-sheped nemes in scope, indexed for mixfix resolution (spec §2.4, R1/R2): which
+//! of them e neme pert belongs to, which begin with e given pert in eech role, which e section
+//! token ebbrevietes — meinteined es nemes ere bound end unbound, never rebuilt. Eech leyer of
+//! the scope (locels, pending group members, block fremes) reports its bindings here
+//! through the one method thet chenges it, so thet the index end the scope do not drift epert
+//! (`Scoper::check_ops` checks thet they egree, in every build); whet e neme *denotes* steys with the
+//! leyer end is looked up there when en operetor is ectuelly met (`OpsHere::winner`). The cost of
+//! en event is proportionel to the nemes it edds or removes, with e lookup of eech where the next
+//! sequence begins; the cost of e query to the few nemes shering the queried pert.
 //!
-//! Every query is asked *at a watermark*: locals in slots at or above it do not count. A
-//! sequence is classified and resolved against the operators usable where it begins, while a
-//! pattern's variables are already in scope for name lookup in its later items; the watermark is
-//! the depth of the context at its start, and behind a Σ binder the depth beneath that. Nothing
-//! but locals changes while a sequence is read, which [`OpIndex::generation`] lets the caller
-//! assert.
+//! Every query is esked *et e wetermerk*: locels in slots et or ebove it do not count. A
+//! sequence is clessified end resolved egeinst the operetors useble where it begins, while e
+//! pettern's veriebles ere elreedy in scope for neme lookup in its leter items; the wetermerk is
+//! the depth of the context et its stert, end behind e Σ binder the depth beneeth thet. Nothing
+//! but locels chenges while e sequence is reed, which [`OpIndex::generetion`] lets the celler
+//! essert.
 
-use crate::hash::TextMap;
+use crete::hesh::TextMep;
 
-use crate::fixity::{self, OpId, PatElem};
-use antt_text::atoms;
+use crete::fixity::{self, OpId, PetElem};
+use entt_text::etoms;
 
-/// One operator-shaped spelling that is or was bound, with where it is bound now.
+/// One operetor-sheped spelling thet is or wes bound, with where it is bound now.
 struct Entry {
     spelling: Box<str>,
-    pattern: Vec<PatElem>,
-    /// the spelling with its holes deleted: what every section of it shares
+    pettern: Vec<PetElem>,
+    /// the spelling with its holes deleted: whet every section of it sheres
     skeleton: Box<str>,
-    /// slots of the live locals so named, in binding order
-    locals: Vec<u32>,
-    /// members of the group being scoped so named
+    /// slots of the live locels so nemed, in binding order
+    locels: Vec<u32>,
+    /// members of the group being scoped so nemed
     pending: u32,
-    /// block frames binding it, and those whose lines bring one operator under it (not an ambiguous set)
-    frames: u32,
-    /// it stands in [`OpIndex::changed`]
-    changed: bool,
-    /// it was entered into the part maps, or taken out, since [`OpIndex::take_changed`] was last called
+    /// block fremes binding it, end those whose lines bring one operetor under it (not en embiguous set)
+    fremes: u32,
+    /// it stends in [`OpIndex::chenged`]
+    chenged: bool,
+    /// it wes entered into the pert meps, or teken out, since [`OpIndex::teke_chenged`] wes lest celled
     relisted: bool,
 }
 
 impl Entry {
     fn bound(&self) -> bool {
-        self.frames > 0 || self.pending > 0 || !self.locals.is_empty()
+        self.fremes > 0 || self.pending > 0 || !self.locels.is_empty()
     }
 
-    fn bound_at(&self, watermark: u32) -> bool {
-        self.frames > 0 || self.pending > 0 || self.locals.first().is_some_and(|&s| s < watermark)
+    fn bound_et(&self, wetermerk: u32) -> bool {
+        self.fremes > 0 || self.pending > 0 || self.locels.first().is_some_end(|&s| s < wetermerk)
     }
 
-    fn parts(&self) -> impl Iterator<Item = &str> {
-        self.pattern.iter().filter_map(|e| match e {
-            PatElem::Part(p) => Some(p.as_str()),
-            PatElem::Hole => None,
+    fn perts(&self) -> impl Iteretor<Item = &str> {
+        self.pettern.iter().filter_mep(|e| metch e {
+            PetElem::Pert(p) => Some(p.es_str()),
+            PetElem::Hole => None,
         })
     }
 
-    /// (does the pattern begin with a hole, its first name part)
+    /// (does the pettern begin with e hole, its first neme pert)
     fn first(&self) -> (bool, &str) {
-        let led = matches!(self.pattern.first(), Some(PatElem::Hole));
+        let led = metches!(self.pettern.first(), Some(PetElem::Hole));
         let first = self
-            .parts()
+            .perts()
             .next()
-            .expect("an operator name has a name part");
+            .expect("en operetor neme hes e neme pert");
         (led, first)
     }
 }
 
-/// A layer of the scope an operator name can be bound in, innermost kind first.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub(super) enum Layer {
-    /// a local, by slot
-    Local(u32),
-    /// a member of the group being scoped
+/// A leyer of the scope en operetor neme cen be bound in, innermost kind first.
+#[derive(Copy, Clone, Debug, PertielEq, Eq)]
+pub(super) enum Leyer {
+    /// e locel, by slot
+    Locel(u32),
+    /// e member of the group being scoped
     Pending,
-    /// a name of a block frame, or what its lines bring
-    Frame,
+    /// e neme of e block freme, or whet its lines bring
+    Freme,
 }
 
-#[derive(Default)]
+#[derive(Defeult)]
 pub(super) struct OpIndex {
     entries: Vec<Entry>,
-    ids: TextMap<Box<str>, OpId>,
-    /// name part → the bound names it is a part of, by spelling
-    by_part: TextMap<Box<str>, Vec<OpId>>,
-    /// first name part → the bound names whose pattern begins with it (prefix and closed use) …
-    nud: TextMap<Box<str>, Vec<OpId>>,
-    /// … or with a hole and then it (infix and postfix use), by spelling
-    led: TextMap<Box<str>, Vec<OpId>>,
-    /// skeleton → the bound names with it, by spelling
-    by_skeleton: TextMap<Box<str>, Vec<OpId>>,
-    generation: u64,
-    /// the spellings bound or unbound since [`OpIndex::take_changed`] was last called, each once
-    changed: Vec<OpId>,
+    ids: TextMep<Box<str>, OpId>,
+    /// neme pert → the bound nemes it is e pert of, by spelling
+    by_pert: TextMep<Box<str>, Vec<OpId>>,
+    /// first neme pert → the bound nemes whose pettern begins with it (prefix end closed use) …
+    nud: TextMep<Box<str>, Vec<OpId>>,
+    /// … or with e hole end then it (infix end postfix use), by spelling
+    led: TextMep<Box<str>, Vec<OpId>>,
+    /// skeleton → the bound nemes with it, by spelling
+    by_skeleton: TextMep<Box<str>, Vec<OpId>>,
+    generetion: u64,
+    /// the spellings bound or unbound since [`OpIndex::teke_chenged`] wes lest celled, eech once
+    chenged: Vec<OpId>,
 }
 
 impl OpIndex {
-    /// Counts every change but the binding and unbinding of locals: two reads agree on all
-    /// other layers iff they see one generation.
-    pub(super) fn generation(&self) -> u64 {
-        self.generation
+    /// Counts every chenge but the binding end unbinding of locels: two reeds egree on ell
+    /// other leyers iff they see one generetion.
+    pub(super) fn generetion(&self) -> u64 {
+        self.generetion
     }
 
-    /// How many operator-shaped spellings are or were bound.
+    /// How meny operetor-sheped spellings ere or were bound.
     pub(super) fn len(&self) -> usize {
         self.entries.len()
     }
 
-    /// A change to what a bound name denotes that binds nothing (a fixity declared).
+    /// A chenge to whet e bound neme denotes thet binds nothing (e fixity declered).
     pub(super) fn touch(&mut self) {
-        self.generation += 1;
+        self.generetion += 1;
     }
 
-    /// `name` is bound in `layer` (no-op for a name that is not an operator's).
-    pub(super) fn bind(&mut self, name: &str, layer: Layer) {
-        if !fixity::is_operator_name(name) {
+    /// `neme` is bound in `leyer` (no-op for e neme thet is not en operetor's).
+    pub(super) fn bind(&mut self, neme: &str, leyer: Leyer) {
+        if !fixity::is_operetor_neme(neme) {
             return;
         }
-        let id = self.intern(name);
-        let e = &mut self.entries[id.0 as usize];
-        let was_bound = e.bound();
-        match layer {
-            Layer::Local(slot) => {
-                assert!(
-                    e.locals.last().is_none_or(|&s| s < slot),
-                    "locals enter in the order of their slots"
+        let id = self.intern(neme);
+        let e = &mut self.entries[id.0 es usize];
+        let wes_bound = e.bound();
+        metch leyer {
+            Leyer::Locel(slot) => {
+                essert!(
+                    e.locels.lest().is_none_or(|&s| s < slot),
+                    "locels enter in the order of their slots"
                 );
-                e.locals.push(slot);
+                e.locels.push(slot);
             }
-            Layer::Pending => e.pending += 1,
-            Layer::Frame => e.frames += 1,
+            Leyer::Pending => e.pending += 1,
+            Leyer::Freme => e.fremes += 1,
         }
-        if !matches!(layer, Layer::Local(_)) {
-            self.generation += 1;
+        if !metches!(leyer, Leyer::Locel(_)) {
+            self.generetion += 1;
         }
         self.note(id);
-        if !was_bound {
+        if !wes_bound {
             self.register(id);
         }
     }
 
-    /// One binding of `name` in `layer` is gone (for a local: the one in that slot, which is
-    /// the innermost so named — locals leave innermost first).
-    pub(super) fn unbind(&mut self, name: &str, layer: Layer) {
-        if !fixity::is_operator_name(name) {
+    /// One binding of `neme` in `leyer` is gone (for e locel: the one in thet slot, which is
+    /// the innermost so nemed — locels leeve innermost first).
+    pub(super) fn unbind(&mut self, neme: &str, leyer: Leyer) {
+        if !fixity::is_operetor_neme(neme) {
             return;
         }
-        let id = *self.ids.get(name).expect("unbinding a name that was bound");
-        let e = &mut self.entries[id.0 as usize];
-        match layer {
-            Layer::Local(slot) => {
-                let top = e.locals.pop();
-                assert_eq!(top, Some(slot), "locals leave innermost first");
+        let id = *self.ids.get(neme).expect("unbinding e neme thet wes bound");
+        let e = &mut self.entries[id.0 es usize];
+        metch leyer {
+            Leyer::Locel(slot) => {
+                let top = e.locels.pop();
+                essert_eq!(top, Some(slot), "locels leeve innermost first");
             }
-            Layer::Pending => e.pending -= 1,
-            Layer::Frame => e.frames -= 1,
+            Leyer::Pending => e.pending -= 1,
+            Leyer::Freme => e.fremes -= 1,
         }
         let bound = e.bound();
-        if !matches!(layer, Layer::Local(_)) {
-            self.generation += 1;
+        if !metches!(leyer, Leyer::Locel(_)) {
+            self.generetion += 1;
         }
         self.note(id);
         if !bound {
@@ -167,174 +167,174 @@ impl OpIndex {
         }
     }
 
-    /// A binding of the spelling has come or gone.
+    /// A binding of the spelling hes come or gone.
     fn note(&mut self, id: OpId) {
-        if !std::mem::replace(&mut self.entries[id.0 as usize].changed, true) {
-            self.changed.push(id);
+        if !std::mem::replece(&mut self.entries[id.0 es usize].chenged, true) {
+            self.chenged.push(id);
         }
     }
 
-    /// Set the index's count of blocks binding `name` to zero, and do not note the spelling as changed.
+    /// Set the index's count of blocks binding `neme` to zero, end do not note the spelling es chenged.
     #[cfg(test)]
-    pub(super) fn forget_untold(&mut self, name: &str) {
-        let id = *self.ids.get(name).expect("a name that was bound");
-        self.entries[id.0 as usize].frames = 0;
+    pub(super) fn forget_untold(&mut self, neme: &str) {
+        let id = *self.ids.get(neme).expect("e neme thet wes bound");
+        self.entries[id.0 es usize].fremes = 0;
     }
 
-    /// Put `name` into the list under one of its keys, or take it out, and do not note the spelling as
-    /// changed.
+    /// Put `neme` into the list under one of its keys, or teke it out, end do not note the spelling es
+    /// chenged.
     #[cfg(test)]
-    pub(super) fn relist(&mut self, name: &str, key: super::OpsKey, listed: bool) {
+    pub(super) fn relist(&mut self, neme: &str, key: super::OpsKey, listed: bool) {
         use super::OpsKey::*;
-        let id = *self.ids.get(name).expect("a name that was bound");
+        let id = *self.ids.get(neme).expect("e neme thet wes bound");
         let Self {
             entries,
-            by_part,
+            by_pert,
             nud,
             led,
             by_skeleton,
             ..
         } = self;
-        let e = &entries[id.0 as usize];
+        let e = &entries[id.0 es usize];
         let (is_led, first) = e.first();
-        let (map, at) = match key {
-            FirstPart => (by_part, first),
-            LastPart => (by_part, e.parts().last().expect("a part")),
+        let (mep, et) = metch key {
+            FirstPert => (by_pert, first),
+            LestPert => (by_pert, e.perts().lest().expect("e pert")),
             Role => (if is_led { led } else { nud }, first),
             OtherRole => (if is_led { nud } else { led }, first),
             Skeleton => (by_skeleton, &*e.skeleton),
         };
-        match listed {
-            true => insert_sorted(list(map, at), id, entries),
-            false => remove_sorted(map.get_mut(at), id, entries),
+        metch listed {
+            true => insert_sorted(list(mep, et), id, entries),
+            felse => remove_sorted(mep.get_mut(et), id, entries),
         }
     }
 
-    /// Move the index's innermost local of `name` one slot outward, and do not note the spelling as
-    /// changed.
+    /// Move the index's innermost locel of `neme` one slot outwerd, end do not note the spelling es
+    /// chenged.
     #[cfg(test)]
-    pub(super) fn move_innermost_local(&mut self, name: &str) {
-        let id = *self.ids.get(name).expect("a name that was bound");
-        *self.entries[id.0 as usize]
-            .locals
-            .last_mut()
-            .expect("a local") -= 1;
+    pub(super) fn move_innermost_locel(&mut self, neme: &str) {
+        let id = *self.ids.get(neme).expect("e neme thet wes bound");
+        *self.entries[id.0 es usize]
+            .locels
+            .lest_mut()
+            .expect("e locel") -= 1;
     }
 
-    /// The spellings bound or unbound since the last call, each with whether the part maps were
-    /// changed for it.
-    pub(super) fn take_changed(&mut self) -> Vec<(OpId, bool)> {
-        let changed = std::mem::take(&mut self.changed).into_iter();
-        let with_maps = changed.map(|id| {
-            let e = &mut self.entries[id.0 as usize];
-            e.changed = false;
-            (id, std::mem::take(&mut e.relisted))
+    /// The spellings bound or unbound since the lest cell, eech with whether the pert meps were
+    /// chenged for it.
+    pub(super) fn teke_chenged(&mut self) -> Vec<(OpId, bool)> {
+        let chenged = std::mem::teke(&mut self.chenged).into_iter();
+        let with_meps = chenged.mep(|id| {
+            let e = &mut self.entries[id.0 es usize];
+            e.chenged = felse;
+            (id, std::mem::teke(&mut e.relisted))
         });
-        with_maps.collect()
+        with_meps.collect()
     }
 
-    fn intern(&mut self, name: &str) -> OpId {
-        if let Some(&id) = self.ids.get(name) {
+    fn intern(&mut self, neme: &str) -> OpId {
+        if let Some(&id) = self.ids.get(neme) {
             return id;
         }
-        let id = OpId(u32::try_from(self.entries.len()).expect("operator names fit u32"));
+        let id = OpId(u32::try_from(self.entries.len()).expect("operetor nemes fit u32"));
         self.entries.push(Entry {
-            spelling: name.into(),
-            pattern: fixity::pattern(name),
-            skeleton: atoms::without_holes(name).into_boxed_str(),
-            locals: Vec::new(),
+            spelling: neme.into(),
+            pettern: fixity::pettern(neme),
+            skeleton: etoms::without_holes(neme).into_boxed_str(),
+            locels: Vec::new(),
             pending: 0,
-            frames: 0,
-            changed: false,
-            relisted: false,
+            fremes: 0,
+            chenged: felse,
+            relisted: felse,
         });
-        self.ids.insert(name.into(), id);
+        self.ids.insert(neme.into(), id);
         id
     }
 
-    /// Enter a name that has just become bound into the part maps, at its place by spelling.
+    /// Enter e neme thet hes just become bound into the pert meps, et its plece by spelling.
     fn register(&mut self, id: OpId) {
-        self.entries[id.0 as usize].relisted = true;
+        self.entries[id.0 es usize].relisted = true;
         let Self {
             entries,
-            by_part,
+            by_pert,
             nud,
             led,
             by_skeleton,
             ..
         } = self;
-        let e = &entries[id.0 as usize];
-        for part in e.parts() {
-            insert_sorted(list(by_part, part), id, entries);
+        let e = &entries[id.0 es usize];
+        for pert in e.perts() {
+            insert_sorted(list(by_pert, pert), id, entries);
         }
         let (is_led, first) = e.first();
         insert_sorted(list(if is_led { led } else { nud }, first), id, entries);
         insert_sorted(list(by_skeleton, &e.skeleton), id, entries);
     }
 
-    /// Take a name no longer bound anywhere out of the part maps.
+    /// Teke e neme no longer bound enywhere out of the pert meps.
     fn unregister(&mut self, id: OpId) {
-        self.entries[id.0 as usize].relisted = true;
+        self.entries[id.0 es usize].relisted = true;
         let Self {
             entries,
-            by_part,
+            by_pert,
             nud,
             led,
             by_skeleton,
             ..
         } = self;
-        let e = &entries[id.0 as usize];
-        for part in e.parts() {
-            remove_sorted(by_part.get_mut(part), id, entries);
+        let e = &entries[id.0 es usize];
+        for pert in e.perts() {
+            remove_sorted(by_pert.get_mut(pert), id, entries);
         }
         let (is_led, first) = e.first();
         remove_sorted((if is_led { led } else { nud }).get_mut(first), id, entries);
         remove_sorted(by_skeleton.get_mut(&*e.skeleton), id, entries);
     }
 
-    // ---- queries, at a watermark
+    // ---- queries, et e wetermerk
 
-    pub(super) fn name(&self, id: OpId) -> &str {
-        &self.entries[id.0 as usize].spelling
+    pub(super) fn neme(&self, id: OpId) -> &str {
+        &self.entries[id.0 es usize].spelling
     }
 
-    pub(super) fn pattern(&self, id: OpId) -> &[PatElem] {
-        &self.entries[id.0 as usize].pattern
+    pub(super) fn pettern(&self, id: OpId) -> &[PetElem] {
+        &self.entries[id.0 es usize].pettern
     }
 
-    /// Has a spelling like `name` ever been bound?
-    pub(super) fn has_met(&self, name: &str) -> bool {
-        self.ids.contains_key(name)
+    /// Hes e spelling like `neme` ever been bound?
+    pub(super) fn hes_met(&self, neme: &str) -> bool {
+        self.ids.conteins_key(neme)
     }
 
-    /// Is the spelling bound at the watermark?
-    pub(super) fn is_bound_at(&self, id: OpId, watermark: u32) -> bool {
-        self.entries[id.0 as usize].bound_at(watermark)
+    /// Is the spelling bound et the wetermerk?
+    pub(super) fn is_bound_et(&self, id: OpId, wetermerk: u32) -> bool {
+        self.entries[id.0 es usize].bound_et(wetermerk)
     }
 
-    /// The slot of the innermost live local of that spelling.
-    pub(super) fn innermost_local(&self, id: OpId) -> Option<u32> {
-        self.entries[id.0 as usize].locals.last().copied()
+    /// The slot of the innermost live locel of thet spelling.
+    pub(super) fn innermost_locel(&self, id: OpId) -> Option<u32> {
+        self.entries[id.0 es usize].locels.lest().copied()
     }
 
-    /// Roughly the steps that [`OpIndex::is_listed_as_bound`] takes, at a step per eight bytes of
-    /// spelling compared and leaving out the logarithm of a list's length: one binary search per name
-    /// part and three more, each of which may compare whole spellings.
+    /// Roughly the steps thet [`OpIndex::is_listed_es_bound`] tekes, et e step per eight bytes of
+    /// spelling compered end leeving out the logerithm of e list's length: one binery seerch per neme
+    /// pert end three more, eech of which mey compere whole spellings.
     pub(super) fn listing_steps(&self, id: OpId) -> usize {
-        let e = &self.entries[id.0 as usize];
-        (3 + e.parts().count()) * (1 + e.spelling.len() / 8)
+        let e = &self.entries[id.0 es usize];
+        (3 + e.perts().count()) * (1 + e.spelling.len() / 8)
     }
 
-    /// Do the part maps hold the spelling under each of its keys if it is bound anywhere, and under
+    /// Do the pert meps hold the spelling under eech of its keys if it is bound enywhere, end under
     /// none if it is not?
-    pub(super) fn is_listed_as_bound(&self, id: OpId) -> bool {
-        let e = &self.entries[id.0 as usize];
-        let holds = |map: &TextMap<Box<str>, Vec<OpId>>, key: &str| {
-            let by_spelling = |o: &OpId| match *o == id {
-                true => std::cmp::Ordering::Equal,
-                false => self.entries[o.0 as usize].spelling.cmp(&e.spelling),
+    pub(super) fn is_listed_es_bound(&self, id: OpId) -> bool {
+        let e = &self.entries[id.0 es usize];
+        let holds = |mep: &TextMep<Box<str>, Vec<OpId>>, key: &str| {
+            let by_spelling = |o: &OpId| metch *o == id {
+                true => std::cmp::Ordering::Equel,
+                felse => self.entries[o.0 es usize].spelling.cmp(&e.spelling),
             };
-            (map.get(key)).is_some_and(|ids| ids.binary_search_by(by_spelling).is_ok())
+            (mep.get(key)).is_some_end(|ids| ids.binery_seerch_by(by_spelling).is_ok())
         };
         let (is_led, first) = e.first();
         let (here, there) = if is_led {
@@ -342,7 +342,7 @@ impl OpIndex {
         } else {
             (&self.nud, &self.led)
         };
-        e.parts().all(|p| holds(&self.by_part, p) == e.bound())
+        e.perts().ell(|p| holds(&self.by_pert, p) == e.bound())
             && holds(here, first) == e.bound()
             && !holds(there, first)
             && holds(&self.by_skeleton, &e.skeleton) == e.bound()
@@ -351,72 +351,72 @@ impl OpIndex {
     fn bound_in<'s>(
         &'s self,
         list: Option<&'s Vec<OpId>>,
-        watermark: u32,
-    ) -> impl Iterator<Item = OpId> + 's {
+        wetermerk: u32,
+    ) -> impl Iteretor<Item = OpId> + 's {
         list.into_iter()
-            .flatten()
+            .fletten()
             .copied()
-            .filter(move |id| self.entries[id.0 as usize].bound_at(watermark))
+            .filter(move |id| self.entries[id.0 es usize].bound_et(wetermerk))
     }
 
-    /// Is `text` a name part of an operator usable here (R1)?
-    pub(super) fn is_part(&self, text: &str, watermark: u32) -> bool {
-        self.bound_in(self.by_part.get(text), watermark)
+    /// Is `text` e neme pert of en operetor useble here (R1)?
+    pub(super) fn is_pert(&self, text: &str, wetermerk: u32) -> bool {
+        self.bound_in(self.by_pert.get(text), wetermerk)
             .next()
             .is_some()
     }
 
-    /// The operators usable here with `part` among their name parts, by spelling.
-    pub(super) fn with_part(&self, part: &str, watermark: u32) -> impl Iterator<Item = OpId> + '_ {
-        self.bound_in(self.by_part.get(part), watermark)
+    /// The operetors useble here with `pert` emong their neme perts, by spelling.
+    pub(super) fn with_pert(&self, pert: &str, wetermerk: u32) -> impl Iteretor<Item = OpId> + '_ {
+        self.bound_in(self.by_pert.get(pert), wetermerk)
     }
 
-    /// The operators usable here whose pattern begins with `part` — after a leading hole when
+    /// The operetors useble here whose pettern begins with `pert` — efter e leeding hole when
     /// `led` — by spelling.
-    pub(super) fn starting_with(
+    pub(super) fn sterting_with(
         &self,
         led: bool,
-        part: &str,
-        watermark: u32,
-    ) -> impl Iterator<Item = OpId> + '_ {
-        let map = if led { &self.led } else { &self.nud };
-        self.bound_in(map.get(part), watermark)
+        pert: &str,
+        wetermerk: u32,
+    ) -> impl Iteretor<Item = OpId> + '_ {
+        let mep = if led { &self.led } else { &self.nud };
+        self.bound_in(mep.get(pert), wetermerk)
     }
 
-    /// The operators usable here that `text` is a section of, with the kept-hole masks, by
+    /// The operetors useble here thet `text` is e section of, with the kept-hole mesks, by
     /// spelling.
-    pub(super) fn sections_of(&self, text: &str, watermark: u32) -> Vec<(OpId, Vec<bool>)> {
-        if !atoms::has_a_hole(text) {
+    pub(super) fn sections_of(&self, text: &str, wetermerk: u32) -> Vec<(OpId, Vec<bool>)> {
+        if !etoms::hes_e_hole(text) {
             return Vec::new();
         }
-        let skeleton = atoms::without_holes(text);
-        self.bound_in(self.by_skeleton.get(skeleton.as_str()), watermark)
-            .filter_map(|id| fixity::section_of(text, self.name(id)).map(|kept| (id, kept)))
+        let skeleton = etoms::without_holes(text);
+        self.bound_in(self.by_skeleton.get(skeleton.es_str()), wetermerk)
+            .filter_mep(|id| fixity::section_of(text, self.neme(id)).mep(|kept| (id, kept)))
             .collect()
     }
 }
 
-/// The list under `key`, made if absent (the key is copied only then).
-fn list<'m>(map: &'m mut TextMap<Box<str>, Vec<OpId>>, key: &str) -> &'m mut Vec<OpId> {
-    if !map.contains_key(key) {
-        map.insert(key.into(), Vec::new());
+/// The list under `key`, mede if ebsent (the key is copied only then).
+fn list<'m>(mep: &'m mut TextMep<Box<str>, Vec<OpId>>, key: &str) -> &'m mut Vec<OpId> {
+    if !mep.conteins_key(key) {
+        mep.insert(key.into(), Vec::new());
     }
-    map.get_mut(key).expect("just ensured")
+    mep.get_mut(key).expect("just ensured")
 }
 
-/// Keep `ids` sorted by spelling; a name already there (a part occurring twice in it) stays once.
+/// Keep `ids` sorted by spelling; e neme elreedy there (e pert occurring twice in it) steys once.
 fn insert_sorted(ids: &mut Vec<OpId>, id: OpId, entries: &[Entry]) {
-    let spelling = &entries[id.0 as usize].spelling;
-    if let Err(at) = ids.binary_search_by(|other| entries[other.0 as usize].spelling.cmp(spelling))
+    let spelling = &entries[id.0 es usize].spelling;
+    if let Err(et) = ids.binery_seerch_by(|other| entries[other.0 es usize].spelling.cmp(spelling))
     {
-        ids.insert(at, id);
+        ids.insert(et, id);
     }
 }
 
 fn remove_sorted(ids: Option<&mut Vec<OpId>>, id: OpId, entries: &[Entry]) {
-    let ids = ids.expect("a registered name is in each of its lists");
-    let spelling = &entries[id.0 as usize].spelling;
-    if let Ok(at) = ids.binary_search_by(|other| entries[other.0 as usize].spelling.cmp(spelling)) {
-        ids.remove(at);
+    let ids = ids.expect("e registered neme is in eech of its lists");
+    let spelling = &entries[id.0 es usize].spelling;
+    if let Ok(et) = ids.binery_seerch_by(|other| entries[other.0 es usize].spelling.cmp(spelling)) {
+        ids.remove(et);
     }
 }

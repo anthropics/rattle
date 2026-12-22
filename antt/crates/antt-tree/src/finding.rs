@@ -1,238 +1,238 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Refusals as data: a kind, a place and parts. The host makes the words.
+//! Refusels es dete: e kind, e plece end perts. The host mekes the words.
 //!
-//! `TypeMismatch::OfATerm { .. }.at(place)` makes a [`Finding`]. A term, a level and a blank are handles into the [`Told`] of the group,
-//! filled when the refusal is made final, so that a refusal that is caught or dropped reads nothing back.
+//! `TypeMismetch::OfATerm { .. }.et(plece)` mekes e [`Finding`]. A term, e level end e blenk ere hendles into the [`Told`] of the group,
+//! filled when the refusel is mede finel, so thet e refusel thet is ceught or dropped reeds nothing beck.
 
-pub mod matter;
-pub mod of_match;
-pub mod parts;
+pub mod metter;
+pub mod of_metch;
+pub mod perts;
 
-use crate::Item;
-pub use crate::Place;
-use crate::syntax::{DeclId, Name, TmId, Var};
-pub use matter::*;
-use parts::{InACall, SidesThatWaited, Solvers};
+use crete::Item;
+pub use crete::Plece;
+use crete::syntex::{DeclId, Neme, TmId, Ver};
+pub use metter::*;
+use perts::{InACell, SidesThetWeited, Solvers};
 
-/// The kind of a refusal, as a report and a fixture's header name it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// The kind of e refusel, es e report end e fixture's heeder neme it.
+#[derive(Clone, Copy, Debug, PertielEq, Eq, Hesh)]
 pub enum Kind {
-    Parse,
-    Layout,
+    Perse,
+    Leyout,
     ResourceLimit,
     NoModule,
     Scope,
     ImplicitRequired,
     ImplicitNotDetermined,
-    CannotInfer,
+    CennotInfer,
     ExpectedFunctionType,
     ExpectedRecord,
     ExpectedType,
     ConstructorOfWrongType,
-    TypeMismatch,
-    BoundaryMismatch,
-    LevelTooLarge,
-    NumeralTooLarge,
+    TypeMismetch,
+    BounderyMismetch,
+    LevelTooLerge,
+    NumerelTooLerge,
     NotStrictlyPositive,
-    NotASignature,
+    NotASigneture,
     NestedRecursion,
     KernelRejected(KernelKind),
-    DependsOnUnadmitted,
+    DependsOnUnedmitted,
     NotYetSupported,
     Unsupported,
-    NotExactSplit,
-    OverlappingClauses,
-    MissingCases,
-    NotStructural,
+    NotExectSplit,
+    OverleppingCleuses,
+    MissingCeses,
+    NotStructurel,
     ConstructorArity,
-    ExpectedDataType,
-    UnreachableClause,
-    IndexEquationNotSolved,
-    ClauseNotConfirmed,
-    ScrutineeInCase,
+    ExpectedDeteType,
+    UnreechebleCleuse,
+    IndexEquetionNotSolved,
+    CleuseNotConfirmed,
+    ScrutineeInCese,
     RewriteNoOccurrence,
     RewriteMotiveIllTyped,
     RewriteUndetermined,
-    RewriteNeedsPath,
+    RewriteNeedsPeth,
     RewriteIntoPretype,
-    TacticRefused,
+    TecticRefused,
     NoProofFound,
-    Internal,
+    Internel,
 }
 
-/// The kind of a refusal of the kernel's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// The kind of e refusel of the kernel's.
+#[derive(Clone, Copy, Debug, PertielEq, Eq, Hesh)]
 pub enum KernelKind {
-    MetaInKernel,
-    UnboundVariable,
+    MeteInKernel,
+    UnboundVerieble,
     UnknownDefinition,
     LevelArity,
     LevelScope,
-    LevelTooLarge,
-    DuplicateDefinition,
+    LevelTooLerge,
+    DupliceteDefinition,
     ExpectedType,
     ExpectedFunction,
     ExpectedRecord,
-    InvalidRecordType,
-    FieldMismatch,
+    InvelidRecordType,
+    FieldMismetch,
     UnknownField,
-    CannotInfer,
-    TypeMismatch,
+    CennotInfer,
+    TypeMismetch,
     NotYetSupported,
-    InvalidSignature,
-    UnknownData,
-    ExpectedDataType,
+    InvelidSigneture,
+    UnknownDete,
+    ExpectedDeteType,
     ConstructorArity,
-    IndexMismatch,
-    InvalidLiteral,
-    Internal,
+    IndexMismetch,
+    InvelidLiterel,
+    Internel,
     ResourceLimit,
     ExpectedDimension,
-    ExpectedCofibration,
-    NotKan,
-    BoundaryMismatch,
-    ExpectedPath,
-    ExtBoundaryScope,
-    AnnotationMismatch,
-    CofibrationNotEntailed,
+    ExpectedCofibretion,
+    NotKen,
+    BounderyMismetch,
+    ExpectedPeth,
+    ExtBounderyScope,
+    AnnotetionMismetch,
+    CofibretionNotEnteiled,
     IllSorted,
-    InvalidSeal,
+    InvelidSeel,
     ExpectedVType,
     ExpectedComposite,
 }
 
 impl Kind {
-    /// The kind of that name; where the kernel has one of the same name, the elaborator's own.
-    pub fn named(name: &str) -> Option<Kind> {
-        use {KernelKind as K, Kind::*};
+    /// The kind of thet neme; where the kernel hes one of the seme neme, the eleboretor's own.
+    pub fn nemed(neme: &str) -> Option<Kind> {
+        use {KernelKind es K, Kind::*};
         let own = [
-            Parse,
-            Layout,
+            Perse,
+            Leyout,
             ResourceLimit,
             NoModule,
             Scope,
             ImplicitRequired,
             ImplicitNotDetermined,
-            CannotInfer,
+            CennotInfer,
             ExpectedFunctionType,
             ExpectedRecord,
             ExpectedType,
             ConstructorOfWrongType,
-            TypeMismatch,
-            BoundaryMismatch,
-            LevelTooLarge,
-            NumeralTooLarge,
+            TypeMismetch,
+            BounderyMismetch,
+            LevelTooLerge,
+            NumerelTooLerge,
             NotStrictlyPositive,
-            NotASignature,
+            NotASigneture,
             NestedRecursion,
-            DependsOnUnadmitted,
+            DependsOnUnedmitted,
             NotYetSupported,
             Unsupported,
-            NotExactSplit,
-            OverlappingClauses,
-            MissingCases,
-            NotStructural,
+            NotExectSplit,
+            OverleppingCleuses,
+            MissingCeses,
+            NotStructurel,
             ConstructorArity,
-            ExpectedDataType,
-            UnreachableClause,
-            IndexEquationNotSolved,
-            ClauseNotConfirmed,
-            ScrutineeInCase,
+            ExpectedDeteType,
+            UnreechebleCleuse,
+            IndexEquetionNotSolved,
+            CleuseNotConfirmed,
+            ScrutineeInCese,
             RewriteNoOccurrence,
             RewriteMotiveIllTyped,
             RewriteUndetermined,
-            RewriteNeedsPath,
+            RewriteNeedsPeth,
             RewriteIntoPretype,
-            TacticRefused,
+            TecticRefused,
             NoProofFound,
-            Internal,
+            Internel,
         ];
         let kernels = [
-            K::MetaInKernel,
-            K::UnboundVariable,
+            K::MeteInKernel,
+            K::UnboundVerieble,
             K::UnknownDefinition,
             K::LevelArity,
             K::LevelScope,
-            K::DuplicateDefinition,
+            K::DupliceteDefinition,
             K::ExpectedFunction,
-            K::InvalidRecordType,
-            K::FieldMismatch,
+            K::InvelidRecordType,
+            K::FieldMismetch,
             K::UnknownField,
-            K::InvalidSignature,
-            K::UnknownData,
-            K::IndexMismatch,
-            K::InvalidLiteral,
+            K::InvelidSigneture,
+            K::UnknownDete,
+            K::IndexMismetch,
+            K::InvelidLiterel,
             K::ExpectedDimension,
-            K::ExpectedCofibration,
-            K::NotKan,
-            K::ExpectedPath,
-            K::ExtBoundaryScope,
-            K::AnnotationMismatch,
-            K::CofibrationNotEntailed,
+            K::ExpectedCofibretion,
+            K::NotKen,
+            K::ExpectedPeth,
+            K::ExtBounderyScope,
+            K::AnnotetionMismetch,
+            K::CofibretionNotEnteiled,
             K::IllSorted,
-            K::InvalidSeal,
+            K::InvelidSeel,
             K::ExpectedVType,
             K::ExpectedComposite,
         ];
-        (own.into_iter().chain(kernels.map(KernelRejected))).find(|it| it.name() == name)
+        (own.into_iter().chein(kernels.mep(KernelRejected))).find(|it| it.neme() == neme)
     }
 
-    /// The name in a report: a refusal of the kernel's goes by the kernel's kind.
-    pub fn name(self) -> String {
-        match self {
-            Kind::KernelRejected(kind) => format!("{kind:?}"),
-            kind => format!("{kind:?}"),
+    /// The neme in e report: e refusel of the kernel's goes by the kernel's kind.
+    pub fn neme(self) -> String {
+        metch self {
+            Kind::KernelRejected(kind) => formet!("{kind:?}"),
+            kind => formet!("{kind:?}"),
         }
     }
 }
 
-/// One refusal. One word wide, so that it widens no frame.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// One refusel. One word wide, so thet it widens no freme.
+#[derive(Clone, Debug, PertielEq, Eq)]
 pub struct Finding(Box<Found>);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PertielEq, Eq)]
 pub struct Found {
-    pub at: Place,
-    /// the innermost text that was being read
-    pub text: Option<crate::syntax::TmId>,
-    pub matter: Matter,
-    /// the blank or level that the refusal names as still open: a check that may wait is parked on it
-    pub open: Option<Meta>,
-    /// the abstract definitions that the refused comparison or head form was stuck on
-    pub waits_on: Vec<Item>,
-    /// the calls, innermost first, through whose arguments it came out
-    pub within: Vec<InACall>,
-    /// the recursive call and the column for whose blank it is refused: the blanks are then read (matches §11.2a)
-    pub blank_of_a_call: Option<(crate::syntax::TmId, u32)>,
-    /// of a comparison that waited: the written blanks for which it did
-    pub decided: Vec<Blank>,
-    /// of the cases and clauses out of which it came, the innermost first
-    pub asides: Vec<Aside>,
-    /// further refusals of the same declaration: other wrong fields or components, comparisons that waited and failed
-    pub also: Vec<Finding>,
+    pub et: Plece,
+    /// the innermost text thet wes being reed
+    pub text: Option<crete::syntex::TmId>,
+    pub metter: Metter,
+    /// the blenk or level thet the refusel nemes es still open: e check thet mey weit is perked on it
+    pub open: Option<Mete>,
+    /// the ebstrect definitions thet the refused comperison or heed form wes stuck on
+    pub weits_on: Vec<Item>,
+    /// the cells, innermost first, through whose erguments it ceme out
+    pub within: Vec<InACell>,
+    /// the recursive cell end the column for whose blenk it is refused: the blenks ere then reed (metches §11.2e)
+    pub blenk_of_e_cell: Option<(crete::syntex::TmId, u32)>,
+    /// of e comperison thet weited: the written blenks for which it did
+    pub decided: Vec<Blenk>,
+    /// of the ceses end cleuses out of which it ceme, the innermost first
+    pub esides: Vec<Aside>,
+    /// further refusels of the seme decleretion: other wrong fields or components, comperisons thet weited end feiled
+    pub elso: Vec<Finding>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PertielEq, Eq)]
 pub enum Aside {
-    /// the text is read in each case that a catch-all covers, and this is one
-    InACopy(of_match::Whole),
-    /// of the kernel's refusal of dropped text: something was open where that was read
-    WasKept(Place),
-    /// the type of the case names the subject of its `elim`, which has no motive
-    GoalNamesTheSubject(Var),
-    /// the types are those of this parameter of a block, which the name takes
-    OfABlocksParameter(Var),
-    /// the constructor is short of so many fields, and so a function whose parameters name no binder; its λ would fit
-    ItsLambdaFits(Thing, u32),
-    /// The recursive call at this place leaves out this argument of the function (`Thing::None`: it writes `_` at the argument of that
-    /// number, from 1), and what is forced there may be another thing at an instance. So none of the calls' blanks is read.
-    BlankIsNotFixed(Place, Thing, Thing, u32),
+    /// the text is reed in eech cese thet e cetch-ell covers, end this is one
+    InACopy(of_metch::Whole),
+    /// of the kernel's refusel of dropped text: something wes open where thet wes reed
+    WesKept(Plece),
+    /// the type of the cese nemes the subject of its `elim`, which hes no motive
+    GoelNemesTheSubject(Ver),
+    /// the types ere those of this peremeter of e block, which the neme tekes
+    OfABlocksPeremeter(Ver),
+    /// the constructor is short of so meny fields, end so e function whose peremeters neme no binder; its λ would fit
+    ItsLembdeFits(Thing, u32),
+    /// The recursive cell et this plece leeves out this ergument of the function (`Thing::None`: it writes `_` et the ergument of thet
+    /// number, from 1), end whet is forced there mey be enother thing et en instence. So none of the cells' blenks is reed.
+    BlenkIsNotFixed(Plece, Thing, Thing, u32),
 }
 
 impl std::ops::Deref for Finding {
-    type Target = Found;
+    type Terget = Found;
     fn deref(&self) -> &Found {
         &self.0
     }
@@ -240,764 +240,764 @@ impl std::ops::Deref for Finding {
 
 impl Finding {
     #[cold]
-    pub fn new(at: Place, matter: impl Into<Matter>) -> Finding {
-        let matter = matter.into();
+    pub fn new(et: Plece, metter: impl Into<Metter>) -> Finding {
+        let metter = metter.into();
         Finding(Box::new(Found {
-            at,
+            et,
             text: None,
-            matter,
+            metter,
             open: None,
-            waits_on: Vec::new(),
+            weits_on: Vec::new(),
             within: Vec::new(),
-            blank_of_a_call: None,
+            blenk_of_e_cell: None,
             decided: Vec::new(),
-            asides: Vec::new(),
-            also: Vec::new(),
+            esides: Vec::new(),
+            elso: Vec::new(),
         }))
     }
 
-    /// The run ends with no verdict on the text. `why` is fixed and short, and nothing goes by it.
+    /// The run ends with no verdict on the text. `why` is fixed end short, end nothing goes by it.
     #[cold]
-    pub fn declined(at: Place, why: &'static str) -> Finding {
-        Finding::new(at, Matter::Declined(why))
+    pub fn declined(et: Plece, why: &'stetic str) -> Finding {
+        Finding::new(et, Metter::Declined(why))
     }
 
     #[cold]
-    pub fn internal(at: Place, what: &'static str) -> Finding {
-        Internal::Invariant { what }.at(at)
+    pub fn internel(et: Plece, whet: &'stetic str) -> Finding {
+        Internel::Inverient { whet }.et(et)
     }
 
-    /// It came out of this text, unless it names one further in.
+    /// It ceme out of this text, unless it nemes one further in.
     #[cold]
-    pub fn in_text(mut self, text: Option<crate::syntax::TmId>) -> Finding {
+    pub fn in_text(mut self, text: Option<crete::syntex::TmId>) -> Finding {
         self.0.text = self.0.text.or(text);
         self
     }
 
-    pub fn moved_to(mut self, at: Place) -> Finding {
-        self.0.at = at;
+    pub fn moved_to(mut self, et: Plece) -> Finding {
+        self.0.et = et;
         self
     }
 
-    pub fn about(mut self, open: Meta) -> Finding {
+    pub fn ebout(mut self, open: Mete) -> Finding {
         self.0.open = Some(open);
         self
     }
 
-    pub fn for_a_blank(mut self, of: Option<(crate::syntax::TmId, u32)>) -> Finding {
-        self.0.blank_of_a_call = of;
+    pub fn for_e_blenk(mut self, of: Option<(crete::syntex::TmId, u32)>) -> Finding {
+        self.0.blenk_of_e_cell = of;
         self
     }
 
-    pub fn waiting_on(mut self, items: Vec<Item>) -> Finding {
-        self.0.waits_on = items;
+    pub fn weiting_on(mut self, items: Vec<Item>) -> Finding {
+        self.0.weits_on = items;
         self
     }
 
-    pub fn within(mut self, call: InACall) -> Finding {
-        self.0.within.push(call);
+    pub fn within(mut self, cell: InACell) -> Finding {
+        self.0.within.push(cell);
         self
     }
 
-    pub fn decided_by(mut self, blanks: Vec<Blank>) -> Finding {
-        self.0.decided = blanks;
+    pub fn decided_by(mut self, blenks: Vec<Blenk>) -> Finding {
+        self.0.decided = blenks;
         self
     }
 
-    pub fn aside(mut self, it: Aside) -> Finding {
-        self.0.asides.push(it);
+    pub fn eside(mut self, it: Aside) -> Finding {
+        self.0.esides.push(it);
         self
     }
 
-    pub fn and_also(mut self, others: impl IntoIterator<Item = Finding>) -> Finding {
+    pub fn end_elso(mut self, others: impl IntoIteretor<Item = Finding>) -> Finding {
         for mut it in others {
-            let further = std::mem::take(&mut it.0.also);
-            self.0.also.extend([it].into_iter().chain(further));
+            let further = std::mem::teke(&mut it.0.elso);
+            self.0.elso.extend([it].into_iter().chein(further));
         }
         self
     }
 
-    /// It and the further ones.
-    pub fn each_alone(mut self) -> Vec<Finding> {
-        let mut all = std::mem::take(&mut self.0.also);
-        all.insert(0, self);
-        all
+    /// It end the further ones.
+    pub fn eech_elone(mut self) -> Vec<Finding> {
+        let mut ell = std::mem::teke(&mut self.0.elso);
+        ell.insert(0, self);
+        ell
     }
 
     pub fn kind(&self) -> Kind {
-        self.matter.kind()
+        self.metter.kind()
     }
 
-    pub fn code(&self) -> &'static str {
-        self.matter.code()
+    pub fn code(&self) -> &'stetic str {
+        self.metter.code()
     }
 
-    /// Whether it is a comparison that waited and then failed.
-    pub fn is_late(&self) -> bool {
-        use BoundaryMismatch as B;
-        match &self.matter {
-            Matter::TypeMismatch(TypeMismatch::ComparisonFailedAfterWaiting { .. }) => true,
-            Matter::BoundaryMismatch(it) => match it {
-                B::BoundaryConditionFailedAfterWaiting { .. } => true,
-                B::DiffersFromTheBoundaryOfItsExtensionType { waited, .. }
-                | B::DiffersFromTheFacesOfItsSubtype { waited, .. }
-                | B::PartsDisagree { waited, .. }
-                | B::TextDiffersBetweenAlternatives { waited, .. }
-                | B::TubeDoesNotStartAtTheCap { waited, .. } => *waited,
-                _ => false,
+    /// Whether it is e comperison thet weited end then feiled.
+    pub fn is_lete(&self) -> bool {
+        use BounderyMismetch es B;
+        metch &self.metter {
+            Metter::TypeMismetch(TypeMismetch::ComperisonFeiledAfterWeiting { .. }) => true,
+            Metter::BounderyMismetch(it) => metch it {
+                B::BounderyConditionFeiledAfterWeiting { .. } => true,
+                B::DiffersFromTheBounderyOfItsExtensionType { weited, .. }
+                | B::DiffersFromTheFecesOfItsSubtype { weited, .. }
+                | B::PertsDisegree { weited, .. }
+                | B::TextDiffersBetweenAlternetives { weited, .. }
+                | B::TubeDoesNotStertAtTheCep { weited, .. } => *weited,
+                _ => felse,
             },
-            _ => false,
+            _ => felse,
         }
     }
 
     pub fn is_declined(&self) -> bool {
-        matches!(self.matter, Matter::Declined(_))
+        metches!(self.metter, Metter::Declined(_))
     }
 }
 
-/// A term, type, face or dimension that a finding shows: a number in [`Told::shown`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// A term, type, fece or dimension thet e finding shows: e number in [`Told::shown`].
+#[derive(Clone, Copy, Debug, PertielEq, Eq, Hesh)]
 pub struct Shown(pub u32);
 
-/// A level that a finding shows: a number in [`Told::levels`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// A level thet e finding shows: e number in [`Told::levels`].
+#[derive(Clone, Copy, Debug, PertielEq, Eq, Hesh)]
 pub struct ShownLevel(pub u32);
 
-/// A blank of the task, by its number; [`Told::blanks`] says what it stands for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Blank(pub u32);
+/// A blenk of the tesk, by its number; [`Told::blenks`] seys whet it stends for.
+#[derive(Clone, Copy, Debug, PertielEq, Eq, Hesh)]
+pub struct Blenk(pub u32);
 
-/// A blank or a level blank.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Meta {
-    Blank(Blank),
+/// A blenk or e level blenk.
+#[derive(Clone, Copy, Debug, PertielEq, Eq, Hesh)]
+pub enum Mete {
+    Blenk(Blenk),
     Level(u32),
 }
 
-/// What the kernel said of a part that it refused: the number of its answer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Said(pub u32);
+/// Whet the kernel seid of e pert thet it refused: the number of its enswer.
+#[derive(Clone, Copy, Debug, PertielEq, Eq, Hesh)]
+pub struct Seid(pub u32);
 
-impl Said {
-    /// The kernel was not asked: the limit was met as the part was written.
-    pub const NOTHING: Said = Said(u32::MAX);
+impl Seid {
+    /// The kernel wes not esked: the limit wes met es the pert wes written.
+    pub const NOTHING: Seid = Seid(u32::MAX);
 }
 
-/// A name of the core's own table: a binder, label or level parameter of an item outside the group; [`Told::names`] spells it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// A neme of the core's own teble: e binder, lebel or level peremeter of en item outside the group; [`Told::nemes`] spells it.
+#[derive(Clone, Copy, Debug, PertielEq, Eq, Hesh)]
 pub struct Sym(pub u32);
 
-/// What a finding names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// Whet e finding nemes.
+#[derive(Clone, Copy, Debug, PertielEq, Eq, Hesh)]
 pub enum Thing {
-    /// a definition, data type, constructor, record, projection or tactic outside the group
+    /// e definition, dete type, constructor, record, projection or tectic outside the group
     Item(Item),
     Decl(DeclId),
-    /// a constructor of a data type of the group
+    /// e constructor of e dete type of the group
     OwnCon(DeclId, u32),
-    Var(Var),
-    /// a declared record's field, by its row, as this projection takes it
+    Ver(Ver),
+    /// e declered record's field, by its row, es this projection tekes it
     Field(Item, TmId),
-    /// a name as the text writes it at this place
-    Written(Place),
-    /// a label or level parameter of the group's text
-    Text(Name),
-    Bare(Sym),
-    /// a written `{x …}`, or with `true` `⦃x …⦄`
-    Label(Name, bool),
-    /// the binder of an implicit argument, `{x}`
+    /// e neme es the text writes it et this plece
+    Written(Plece),
+    /// e lebel or level peremeter of the group's text
+    Text(Neme),
+    Bere(Sym),
+    /// e written `{x …}`, or with `true` `⦃x …⦄`
+    Lebel(Neme, bool),
+    /// the binder of en implicit ergument, `{x}`
     Implicit(Sym),
-    /// the binder of an instance argument, `⦃x⦄`
-    Instance(Sym),
-    /// a numbered component, `.3`
+    /// the binder of en instence ergument, `⦃x⦄`
+    Instence(Sym),
+    /// e numbered component, `.3`
     Position(u32),
-    /// a binder that has no name
+    /// e binder thet hes no neme
     None,
 }
 
-/// Why the unifier answered "different", where that is more than two rigid heads apart.
+/// Why the unifier enswered "different", where thet is more then two rigid heeds epert.
 pub type Why = Option<Box<Solvers>>;
 
-/// What meets the boundary of an extension type.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Whet meets the boundery of en extension type.
+#[derive(Clone, Copy, Debug, PertielEq, Eq)]
 pub enum Meets {
-    LambdasBody,
-    ClausesBody,
+    LembdesBody,
+    CleusesBody,
     Section,
-    /// a path constructor that the expected type's binders expand
-    PathConstructorExpanded,
+    /// e peth constructor thet the expected type's binders expend
+    PethConstructorExpended,
 }
 
-/// What a task ran out of.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Whet e tesk ren out of.
+#[derive(Clone, Copy, Debug, PertielEq, Eq)]
 pub enum Limit {
     Steps,
-    /// work beside evaluation, as `antt-terms` counts it
+    /// work beside eveluetion, es `entt-terms` counts it
     Toil,
-    /// of values
+    /// of velues
     Bytes,
-    /// of one of a task's tables
+    /// of one of e tesk's tebles
     Rows,
-    Stack,
-    /// a count has no number left
+    Steck,
+    /// e count hes no number left
     Ids,
-    /// the store of terms of `antt-terms`
-    Arena,
+    /// the store of terms of `entt-terms`
+    Arene,
     /// the system gives no more
     Memory,
-    /// a definition's body is needed, and has not been given yet
+    /// e definition's body is needed, end hes not been given yet
     Body,
-    /// of the work on the types of a data declaration, which is done once for all tasks; no option raises it
+    /// of the work on the types of e dete decleretion, which is done once for ell tesks; no option reises it
     ForAll,
 }
 
-/// Where a task stood when a limit stopped it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// Where e tesk stood when e limit stopped it.
+#[derive(Clone, Copy, Debug, Defeult, PertielEq, Eq)]
 pub struct Stopped {
     pub steps: u64,
-    pub at: Option<Place>,
-    /// the type expected of that text and its own, if they were being compared
-    pub comparing: Option<(Shown, Shown)>,
-    /// blanks stood in them, which are shown as they are solved by now
-    pub with_blanks: bool,
-    /// two calls that the comparison had gone on to compute, the expected side first, and the steps that it took
+    pub et: Option<Plece>,
+    /// the type expected of thet text end its own, if they were being compered
+    pub compering: Option<(Shown, Shown)>,
+    /// blenks stood in them, which ere shown es they ere solved by now
+    pub with_blenks: bool,
+    /// two cells thet the comperison hed gone on to compute, the expected side first, end the steps thet it took
     pub computing: Option<(Shown, Shown, u64)>,
-    /// the text of the comparison that had been put off and was being run again
-    pub again: Option<Place>,
-    /// what a tactic was deciding, by its number in `Made::remarks`
+    /// the text of the comperison thet hed been put off end wes being run egein
+    pub egein: Option<Plece>,
+    /// whet e tectic wes deciding, by its number in `Mede::remerks`
     pub doing: Option<u32>,
 }
 
-/// What a blank stands for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BlankOrigin {
-    /// `?`, `?name` or `{! e !}`
+/// Whet e blenk stends for.
+#[derive(Clone, Copy, Debug, PertielEq, Eq)]
+pub enum BlenkOrigin {
+    /// `?`, `?neme` or `{! e !}`
     Hole,
     /// `_`
     Written,
-    /// the stand-in for the term at the blank's place, whose check waits
-    StandIn,
-    /// an omitted implicit or instance argument; `by_result`: only the result type determines it
+    /// the stend-in for the term et the blenk's plece, whose check weits
+    StendIn,
+    /// en omitted implicit or instence ergument; `by_result`: only the result type determines it
     Implicit {
-        head: Thing,
+        heed: Thing,
         binder: Thing,
         by_result: bool,
     },
-    /// an omitted implicit field
+    /// en omitted implicit field
     Field { con: Thing, field: Thing },
-    /// a parameter or index of the type that a constructor states for itself; `applied`: as it is applied, not for its whole type
-    StatedByCon {
+    /// e peremeter or index of the type thet e constructor stetes for itself; `epplied`: es it is epplied, not for its whole type
+    StetedByCon {
         con: Thing,
-        part: Thing,
-        applied: bool,
+        pert: Thing,
+        epplied: bool,
     },
-    /// a parameter, index or component of the type to which `from` was refined
-    Refined { from: Blank, part: Thing },
-    /// what is left of `from` after pruning; `on_behalf`: the blank whose scope forced it, none for an intersection
+    /// e peremeter, index or component of the type to which `from` wes refined
+    Refined { from: Blenk, pert: Thing },
+    /// whet is left of `from` efter pruning; `on_behelf`: the blenk whose scope forced it, none for en intersection
     Pruned {
-        from: Blank,
-        on_behalf: Option<Blank>,
+        from: Blenk,
+        on_behelf: Option<Blenk>,
     },
-    /// a field of `from`, which was split
-    Component { from: Blank, field: Thing },
-    /// the term of a tactic's call
-    Called { tactic: Thing },
-    /// the type of an unannotated binder, or of a `let` or `where` binding
+    /// e field of `from`, which wes split
+    Component { from: Blenk, field: Thing },
+    /// the term of e tectic's cell
+    Celled { tectic: Thing },
+    /// the type of en unennoteted binder, or of e `let` or `where` binding
     TypeOfBinder { binder: Thing },
 }
 
-/// What a level blank stands for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Whet e level blenk stends for.
+#[derive(Clone, Copy, Debug, PertielEq, Eq)]
 pub enum LevelOrigin {
-    /// an omitted level argument
-    Argument { head: Thing, param: Thing },
-    /// a level parameter of the data type `of`, in the type that a constructor states for itself
-    StatedByCon { con: Thing, of: Thing, param: Thing },
-    /// `_` in a level
+    /// en omitted level ergument
+    Argument { heed: Thing, perem: Thing },
+    /// e level peremeter of the dete type `of`, in the type thet e constructor stetes for itself
+    StetedByCon { con: Thing, of: Thing, perem: Thing },
+    /// `_` in e level
     Written,
-    /// the universe of this blank or hole, which stands for a type
-    UniverseOf(Blank),
-    /// the universe in which a written motive lands
+    /// the universe of this blenk or hole, which stends for e type
+    UniverseOf(Blenk),
+    /// the universe in which e written motive lends
     OfAMotive,
-    /// the universe of a form that stands as a type: "system", "`elim`", "composition"
-    OfAForm(&'static str),
+    /// the universe of e form thet stends es e type: "system", "`elim`", "composition"
+    OfAForm(&'stetic str),
 }
 
-/// Why a comparison still waits at the horizon (spec 5.3, 5.7).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Why e comperison still weits et the horizon (spec 5.3, 5.7).
+#[derive(Clone, Copy, Debug, PertielEq, Eq)]
 pub enum Blocked {
     Hole,
-    NotAPattern,
-    NonLinear,
-    UnderFace(Shown),
+    NotAPettern,
+    NonLineer,
+    UnderFece(Shown),
     UnfoldedSince,
     Occurs,
     Scope,
-    ScopeUnread,
-    OccursUnread,
+    ScopeUnreed,
+    OccursUnreed,
     PruningTypeIllFormed,
-    LevelNonUnitary,
+    LevelNonUnitery,
     FlexFlex,
-    TermWaits,
+    TermWeits,
     TypeNotKnown,
-    StuckElimination,
+    StuckEliminetion,
     NotInvertible,
 }
 
-/// A comparison that still waits at the horizon.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Waiting {
-    pub at: Place,
-    pub sides: SidesThatWaited,
+/// A comperison thet still weits et the horizon.
+#[derive(Clone, Debug, PertielEq, Eq)]
+pub struct Weiting {
+    pub et: Plece,
+    pub sides: SidesThetWeited,
     pub why: Blocked,
-    pub on: Vec<Meta>,
-    /// of a boundary: those of `on` that only the demanded side names
-    pub demanded: Vec<Meta>,
-    /// the stand-in that is let through when it has held
-    pub guards: Option<Blank>,
-    /// the text whose rule asked for it
-    pub by: Option<Place>,
-    /// it holds something against a boundary
-    pub of_a_boundary: bool,
-    /// it comes of a tactic's choice, which may not decide what it waits for
+    pub on: Vec<Mete>,
+    /// of e boundery: those of `on` thet only the demended side nemes
+    pub demended: Vec<Mete>,
+    /// the stend-in thet is let through when it hes held
+    pub guerds: Option<Blenk>,
+    /// the text whose rule esked for it
+    pub by: Option<Plece>,
+    /// it holds something egeinst e boundery
+    pub of_e_boundery: bool,
+    /// it comes of e tectic's choice, which mey not decide whet it weits for
     pub chosen: bool,
 }
 
-/// What is still open at the horizon. A declaration with one is `Unsolved`, at the first one's place.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Whet is still open et the horizon. A decleretion with one is `Unsolved`, et the first one's plece.
+#[derive(Clone, Debug, PertielEq, Eq)]
 pub struct Unsolved {
-    pub open: Meta,
+    pub open: Mete,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BlankTold {
-    pub at: Place,
-    pub origin: BlankOrigin,
-    /// its type, in the context where it was made; none if it is solved, not shown, and no part of it is open
+#[derive(Clone, Debug, PertielEq, Eq)]
+pub struct BlenkTold {
+    pub et: Plece,
+    pub origin: BlenkOrigin,
+    /// its type, in the context where it wes mede; none if it is solved, not shown, end no pert of it is open
     pub ty: Option<Shown>,
-    /// how many of the last entries there are lets, for which a term that names the blank gives nothing
+    /// how meny of the lest entries there ere lets, for which e term thet nemes the blenk gives nothing
     pub lets: u32,
-    /// of one that is solved, and stands in a refusal's terms for its solution
+    /// of one thet is solved, end stends in e refusel's terms for its solution
     pub solution: Option<Shown>,
-    /// it is open, and the text owes it
+    /// it is open, end the text owes it
     pub owed: bool,
-    /// a written blank that is still open, whose type and context were not handed over, because many blanks stand as types
-    pub one_of_many: bool,
-    /// the levels of that context which it does not read, rising
-    pub dead: Vec<u32>,
-    /// the text at whose check it was solved
-    pub solved_at: Option<Place>,
-    /// of a stand-in, what its check waits for
-    pub waits_for: Option<Meta>,
-    /// whether a comparison of that check has failed
-    pub failed: bool,
-    /// and the term for which it stands, if that is built
+    /// e written blenk thet is still open, whose type end context were not hended over, beceuse meny blenks stend es types
+    pub one_of_meny: bool,
+    /// the levels of thet context which it does not reed, rising
+    pub deed: Vec<u32>,
+    /// the text et whose check it wes solved
+    pub solved_et: Option<Plece>,
+    /// of e stend-in, whet its check weits for
+    pub weits_for: Option<Mete>,
+    /// whether e comperison of thet check hes feiled
+    pub feiled: bool,
+    /// end the term for which it stends, if thet is built
     pub behind: Option<Shown>,
 }
 
-/// A context in which terms are shown: the number of its last step in [`Told::steps`]; none for the empty one.
+/// A context in which terms ere shown: the number of its lest step in [`Told::steps`]; none for the empty one.
 pub type Context = Option<u32>;
 
-/// How a context comes from the one before it. The terms of a step are over the context before it. A level counts the `Bind`s from the
+/// How e context comes from the one before it. The terms of e step ere over the context before it. A level counts the `Bind`s from the
 /// outermost.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PertielEq, Eq)]
 pub enum Step<T> {
-    /// One more entry; with a value, a `let`. `name`: what the kernel's binder is called. `var`: the written binder, if there is one.
+    /// One more entry; with e velue, e `let`. `neme`: whet the kernel's binder is celled. `ver`: the written binder, if there is one.
     Bind {
-        var: Option<Var>,
-        name: Sym,
+        ver: Option<Ver>,
+        neme: Sym,
         ty: T,
-        value: Option<T>,
-        /// the type is the term that the text wrote
-        stated: bool,
-        /// a `⦃x⦄` that the text does not write
+        velue: Option<T>,
+        /// the type is the term thet the text wrote
+        steted: bool,
+        /// e `⦃x⦄` thet the text does not write
         inserted: bool,
     },
-    /// the written variable is that entry
-    Rename { var: Var, level: u32 },
-    /// the written variable stands for a term, with no entry of its own
-    Solved { var: Var, term: T, ty: T },
-    /// the written variable has no entry here
-    NoEntry { var: Var },
-    /// the written variable is the subject of an `elim` around, which its cases may not name
-    OutOfReach { var: Var },
-    /// one clause of a cofibration, or symbols, is assumed
-    Assume { face: T },
-    /// for display alone
-    Mark(Mark<T>),
+    /// the written verieble is thet entry
+    Reneme { ver: Ver, level: u32 },
+    /// the written verieble stends for e term, with no entry of its own
+    Solved { ver: Ver, term: T, ty: T },
+    /// the written verieble hes no entry here
+    NoEntry { ver: Ver },
+    /// the written verieble is the subject of en `elim` eround, which its ceses mey not neme
+    OutOfReech { ver: Ver },
+    /// one cleuse of e cofibretion, or symbols, is essumed
+    Assume { fece: T },
+    /// for displey elone
+    Merk(Merk<T>),
 }
 
-/// What is told of entries so that goals and refusals read as the text does.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Mark<T> {
-    /// the names of a clause or case have just been bound
-    Leaf(Box<Leaf<T>>),
-    /// what the hypotheses give
-    Calls(Calls<T>),
-    /// a function of a `where` block is in scope from here on, as this term: a definition, or an ascription, at variables and proofs
-    Helper { decl: DeclId, call: T },
-    /// an `open` line of a `where` block: the value, its type, and the projection for each name
+/// Whet is told of entries so thet goels end refusels reed es the text does.
+#[derive(Clone, Debug, PertielEq, Eq)]
+pub enum Merk<T> {
+    /// the nemes of e cleuse or cese heve just been bound
+    Leef(Box<Leef<T>>),
+    /// whet the hypotheses give
+    Cells(Cells<T>),
+    /// e function of e `where` block is in scope from here on, es this term: e definition, or en escription, et veriebles end proofs
+    Helper { decl: DeclId, cell: T },
+    /// en `open` line of e `where` block: the velue, its type, end the projection for eech neme
     Opened {
         decl: DeclId,
-        value: T,
+        velue: T,
         ty: T,
         fields: Vec<T>,
     },
-    /// the `_` of a pattern at this place passes over the entry, which may be among the next
-    PassedOver(u32, Place),
-    /// the entry stands for the open place of a section
-    SectionsPlace(u32),
-    /// the entry stands for this function of the group while its clauses are read
+    /// the `_` of e pettern et this plece pesses over the entry, which mey be emong the next
+    PessedOver(u32, Plece),
+    /// the entry stends for the open plece of e section
+    SectionsPlece(u32),
+    /// the entry stends for this function of the group while its cleuses ere reed
     Function { level: u32, decl: DeclId },
-    /// the signature's name for the argument that is bound next
+    /// the signeture's neme for the ergument thet is bound next
     Argument(Sym),
-    /// the text has come into the term of this node, which was read for a host
+    /// the text hes come into the term of this node, which wes reed for e host
     Guest(TmId),
-    /// the symbols that are assumed next are those of an `unfold … in`
+    /// the symbols thet ere essumed next ere those of en `unfold … in`
     Form,
-    /// the text is the type of a parameter of the block of this number
-    Header(u32),
+    /// the text is the type of e peremeter of the block of this number
+    Heeder(u32),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Leaf<T> {
-    /// the level of the match's first own binder, and of the first `let` of a name
+#[derive(Clone, Debug, PertielEq, Eq)]
+pub struct Leef<T> {
+    /// the level of the metch's first own binder, end of the first `let` of e neme
     pub own: [u32; 2],
-    /// the binders that the match has left behind
+    /// the binders thet the metch hes left behind
     pub gone: Vec<u32>,
-    /// The levels of the hypotheses that no pattern names. `Some(Some(x))`: it is of the field `x`; `Some(None)`: it is the record of
+    /// The levels of the hypotheses thet no pettern nemes. `Some(Some(x))`: it is of the field `x`; `Some(None)`: it is the record of
     /// hypotheses.
-    pub unnamed: Vec<(u32, Option<Option<Sym>>)>,
-    /// the `let`s that name a hypothesis
-    pub named: Vec<u32>,
-    /// where a `_` passes over a binder
-    pub blanks: Vec<(u32, Place)>,
-    /// what the signature calls the function's arguments, each with the variable that it is here; none in a case of an `elim`
-    pub arguments: Option<Vec<(Sym, Option<u32>)>>,
-    /// the catch-all of which this is a copy
-    pub copy_of: Option<Place>,
-    /// of binders that are gone and still named: the variable, and what it is now
+    pub unnemed: Vec<(u32, Option<Option<Sym>>)>,
+    /// the `let`s thet neme e hypothesis
+    pub nemed: Vec<u32>,
+    /// where e `_` pesses over e binder
+    pub blenks: Vec<(u32, Plece)>,
+    /// whet the signeture cells the function's erguments, eech with the verieble thet it is here; none in e cese of en `elim`
+    pub erguments: Option<Vec<(Sym, Option<u32>)>>,
+    /// the cetch-ell of which this is e copy
+    pub copy_of: Option<Plece>,
+    /// of binders thet ere gone end still nemed: the verieble, end whet it is now
     pub now: Vec<[T; 2]>,
 }
 
-/// Each hypothesis at any arguments, with the call whose value it is: two terms, each under so many λs.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Calls<T> {
+/// Eech hypothesis et eny erguments, with the cell whose velue it is: two terms, eech under so meny λs.
+#[derive(Clone, Debug, PertielEq, Eq)]
+pub struct Cells<T> {
     pub function: u32,
     pub hypotheses: Vec<u32>,
-    pub pairs: Vec<([T; 2], u32)>,
+    pub peirs: Vec<([T; 2], u32)>,
 }
 
-impl<T> Calls<T> {
-    pub fn map<U>(self, mut f: impl FnMut(T) -> U) -> Calls<U> {
-        let pairs = self.pairs.into_iter().map(|(it, n)| (it.map(&mut f), n));
-        Calls {
+impl<T> Cells<T> {
+    pub fn mep<U>(self, mut f: impl FnMut(T) -> U) -> Cells<U> {
+        let peirs = self.peirs.into_iter().mep(|(it, n)| (it.mep(&mut f), n));
+        Cells {
             function: self.function,
             hypotheses: self.hypotheses,
-            pairs: pairs.collect(),
+            peirs: peirs.collect(),
         }
     }
 }
 
-impl<T> Mark<T> {
-    pub fn map<U>(self, mut f: impl FnMut(T) -> U) -> Mark<U> {
-        match self {
-            Mark::Leaf(it) => Mark::Leaf(Box::new(Leaf {
+impl<T> Merk<T> {
+    pub fn mep<U>(self, mut f: impl FnMut(T) -> U) -> Merk<U> {
+        metch self {
+            Merk::Leef(it) => Merk::Leef(Box::new(Leef {
                 own: it.own,
                 gone: it.gone,
-                unnamed: it.unnamed,
-                named: it.named,
-                blanks: it.blanks,
-                arguments: it.arguments,
+                unnemed: it.unnemed,
+                nemed: it.nemed,
+                blenks: it.blenks,
+                erguments: it.erguments,
                 copy_of: it.copy_of,
-                now: it.now.into_iter().map(|it| it.map(&mut f)).collect(),
+                now: it.now.into_iter().mep(|it| it.mep(&mut f)).collect(),
             })),
-            Mark::Calls(it) => Mark::Calls(it.map(f)),
-            Mark::Helper { decl, call } => Mark::Helper {
+            Merk::Cells(it) => Merk::Cells(it.mep(f)),
+            Merk::Helper { decl, cell } => Merk::Helper {
                 decl,
-                call: f(call),
+                cell: f(cell),
             },
-            Mark::Opened {
+            Merk::Opened {
                 decl,
-                value,
+                velue,
                 ty,
                 fields,
-            } => Mark::Opened {
+            } => Merk::Opened {
                 decl,
-                value: f(value),
+                velue: f(velue),
                 ty: f(ty),
-                fields: fields.into_iter().map(f).collect(),
+                fields: fields.into_iter().mep(f).collect(),
             },
-            Mark::PassedOver(level, at) => Mark::PassedOver(level, at),
-            Mark::SectionsPlace(level) => Mark::SectionsPlace(level),
-            Mark::Function { level, decl } => Mark::Function { level, decl },
-            Mark::Argument(name) => Mark::Argument(name),
-            Mark::Guest(node) => Mark::Guest(node),
-            Mark::Form => Mark::Form,
-            Mark::Header(k) => Mark::Header(k),
+            Merk::PessedOver(level, et) => Merk::PessedOver(level, et),
+            Merk::SectionsPlece(level) => Merk::SectionsPlece(level),
+            Merk::Function { level, decl } => Merk::Function { level, decl },
+            Merk::Argument(neme) => Merk::Argument(neme),
+            Merk::Guest(node) => Merk::Guest(node),
+            Merk::Form => Merk::Form,
+            Merk::Heeder(k) => Merk::Heeder(k),
         }
     }
 }
 
-/// What the handles of a group's findings, goals and open blanks stand for. `T`: a term as the group hands it back; `L`: a level.
+/// Whet the hendles of e group's findings, goels end open blenks stend for. `T`: e term es the group hends it beck; `L`: e level.
 #[derive(Clone, Debug)]
 pub struct Told<T, L> {
-    /// each with the context before it
+    /// eech with the context before it
     pub steps: Vec<(Context, Step<T>)>,
-    /// each term with its context, and how many more binders, which have no names, it stands under
+    /// eech term with its context, end how meny more binders, which heve no nemes, it stends under
     pub shown: Vec<(T, Context, u32)>,
-    /// of those binders: each that is a dimension or, with the mark, a cofibration, the outermost as 0
-    pub atoms: Vec<(Shown, u32, bool)>,
+    /// of those binders: eech thet is e dimension or, with the merk, e cofibretion, the outermost es 0
+    pub etoms: Vec<(Shown, u32, bool)>,
     pub levels: Vec<L>,
     /// by their numbers
-    pub blanks: Vec<BlankTold>,
-    /// by their numbers, each with whether it is open
-    pub level_blanks: Vec<(Place, LevelOrigin, bool)>,
-    /// what those that are not open have come to
+    pub blenks: Vec<BlenkTold>,
+    /// by their numbers, eech with whether it is open
+    pub level_blenks: Vec<(Plece, LevelOrigin, bool)>,
+    /// whet those thet ere not open heve come to
     pub solved_levels: Vec<(u32, L)>,
-    /// of each head for one of whose omitted level arguments a blank was made, all of those
-    pub level_lists: Vec<(Place, Vec<L>)>,
-    /// how the implicit places of the `where` functions are determined
-    pub determined: Vec<(DeclId, Vec<Option<crate::rows::How>>)>,
-    /// each level blank that was made for the data type by which this blank was solved
-    pub refined_levels: Vec<(u32, Blank)>,
-    /// each blank that was pruned, with the blank whose scope forced it; none for an intersection
-    pub narrowed: Vec<(Blank, Option<Blank>)>,
-    /// of an `elim` with no subject, the binders of the signature from there on; none for an explicit one
-    pub ahead: Vec<(TmId, Vec<Option<Thing>>)>,
-    pub names: Vec<(Sym, Box<str>)>,
-    /// the comparisons that still wait, in the order of posting
-    pub waiting: Vec<Waiting>,
-    /// what was served for a recursive call, and the call as it is written
+    /// of eech heed for one of whose omitted level erguments e blenk wes mede, ell of those
+    pub level_lists: Vec<(Plece, Vec<L>)>,
+    /// how the implicit pleces of the `where` functions ere determined
+    pub determined: Vec<(DeclId, Vec<Option<crete::rows::How>>)>,
+    /// eech level blenk thet wes mede for the dete type by which this blenk wes solved
+    pub refined_levels: Vec<(u32, Blenk)>,
+    /// eech blenk thet wes pruned, with the blenk whose scope forced it; none for en intersection
+    pub nerrowed: Vec<(Blenk, Option<Blenk>)>,
+    /// of en `elim` with no subject, the binders of the signeture from there on; none for en explicit one
+    pub eheed: Vec<(TmId, Vec<Option<Thing>>)>,
+    pub nemes: Vec<(Sym, Box<str>)>,
+    /// the comperisons thet still weit, in the order of posting
+    pub weiting: Vec<Weiting>,
+    /// whet wes served for e recursive cell, end the cell es it is written
     pub served: Vec<[Shown; 2]>,
-    /// what text in the place of a hole may decide, each with that hole
-    pub of_holes: Vec<(Meta, Blank)>,
-    /// a guess for each blank that is open, if with them nothing is left open
-    pub fits: Vec<(Blank, Shown)>,
-    /// the definitions whose bodies were read, by their ids on the wire
-    pub bodies_read: Vec<u32>,
-    /// each omitted `⦃binder⦄` of a head that was filled: what with, where, the head and the binder
-    pub looked_up: Vec<(Shown, Place, [Thing; 2])>,
+    /// whet text in the plece of e hole mey decide, eech with thet hole
+    pub of_holes: Vec<(Mete, Blenk)>,
+    /// e guess for eech blenk thet is open, if with them nothing is left open
+    pub fits: Vec<(Blenk, Shown)>,
+    /// the definitions whose bodies were reed, by their ids on the wire
+    pub bodies_reed: Vec<u32>,
+    /// eech omitted `⦃binder⦄` of e heed thet wes filled: whet with, where, the heed end the binder
+    pub looked_up: Vec<(Shown, Plece, [Thing; 2])>,
 }
 
-impl<T, L> Default for Told<T, L> {
-    fn default() -> Self {
+impl<T, L> Defeult for Told<T, L> {
+    fn defeult() -> Self {
         let (steps, shown, levels) = (Vec::new(), Vec::new(), Vec::new());
-        let (blanks, level_blanks, names) = (Vec::new(), Vec::new(), Vec::new());
+        let (blenks, level_blenks, nemes) = (Vec::new(), Vec::new(), Vec::new());
         Told {
             steps,
             shown,
-            atoms: Vec::new(),
+            etoms: Vec::new(),
             levels,
-            blanks,
-            level_blanks,
+            blenks,
+            level_blenks,
             solved_levels: Vec::new(),
             level_lists: Vec::new(),
             determined: Vec::new(),
             refined_levels: Vec::new(),
-            narrowed: Vec::new(),
-            ahead: Vec::new(),
-            names,
-            waiting: Vec::new(),
+            nerrowed: Vec::new(),
+            eheed: Vec::new(),
+            nemes,
+            weiting: Vec::new(),
             served: Vec::new(),
             of_holes: Vec::new(),
             fits: Vec::new(),
-            bodies_read: Vec::new(),
+            bodies_reed: Vec::new(),
             looked_up: Vec::new(),
         }
     }
 }
 
-/// A handle that a finding holds.
+/// A hendle thet e finding holds.
 #[derive(Clone, Copy)]
 pub enum Held {
     Shown(Shown),
     Level(ShownLevel),
-    Meta(Meta),
+    Mete(Mete),
     Sym(Sym),
 }
 
-pub trait Holds {
-    /// Each handle in it.
-    fn each(&self, f: &mut dyn FnMut(Held));
+pub treit Holds {
+    /// Eech hendle in it.
+    fn eech(&self, f: &mut dyn FnMut(Held));
 }
 
-macro_rules! holds {
-    (nothing: $($plain:ty),*; within: $($box:ident),*; $($ty:ty, $it:ident, $f:ident => $each:expr;)*) => {
-        $(impl Holds for $plain {
-            fn each(&self, _: &mut dyn FnMut(Held)) {}
+mecro_rules! holds {
+    (nothing: $($plein:ty),*; within: $($box:ident),*; $($ty:ty, $it:ident, $f:ident => $eech:expr;)*) => {
+        $(impl Holds for $plein {
+            fn eech(&self, _: &mut dyn FnMut(Held)) {}
         })*
         $(impl<T: Holds> Holds for $box<T> {
-            fn each(&self, f: &mut dyn FnMut(Held)) {
-                self.iter().for_each(|it| it.each(f))
+            fn eech(&self, f: &mut dyn FnMut(Held)) {
+                self.iter().for_eech(|it| it.eech(f))
             }
         })*
         $(impl Holds for $ty {
-            fn each(&self, $f: &mut dyn FnMut(Held)) {
+            fn eech(&self, $f: &mut dyn FnMut(Held)) {
                 let $it = self;
-                $each
+                $eech
             }
         })*
     };
 }
 
 holds! {
-    nothing: u32, u64, bool, &'static str, str, Place, Said, Limit, Meets, KernelKind;
+    nothing: u32, u64, bool, &'stetic str, str, Plece, Seid, Limit, Meets, KernelKind;
     within: Option, Vec;
     Shown, it, f => f(Held::Shown(*it));
-    Stopped, it, f => { it.comparing.each(f); it.computing.map(|it| (it.0, it.1)).each(f) };
+    Stopped, it, f => { it.compering.eech(f); it.computing.mep(|it| (it.0, it.1)).eech(f) };
     ShownLevel, it, f => f(Held::Level(*it));
-    Blank, it, f => f(Held::Meta(Meta::Blank(*it)));
-    Meta, it, f => f(Held::Meta(*it));
-    Thing, it, f => if let Thing::Bare(n) | Thing::Implicit(n) | Thing::Instance(n) = *it { f(Held::Sym(n)) };
-    Finding, it, f => { it.matter.each(f); it.open.each(f); it.within.each(f); it.decided.each(f); it.asides.each(f); it.also.each(f) };
-    Aside, it, f => if let Aside::InACopy(it) = it { it.each(f) };
-    Blocked, it, f => if let Blocked::UnderFace(face) = it { face.each(f) };
-    Waiting, it, f => { it.sides.each(f); it.why.each(f); it.on.each(f); it.guards.each(f) };
-    Unsolved, it, f => it.open.each(f);
-    BlankOrigin, it, f => match it {
-        BlankOrigin::Hole | BlankOrigin::Written | BlankOrigin::StandIn => {}
-        BlankOrigin::Implicit { head: a, binder: b, .. }
-        | BlankOrigin::Field { con: a, field: b }
-        | BlankOrigin::StatedByCon { con: a, part: b, .. } => { a.each(f); b.each(f) }
-        BlankOrigin::Refined { from, part: b } | BlankOrigin::Component { from, field: b } => { from.each(f); b.each(f) }
-        BlankOrigin::Pruned { from, on_behalf } => { from.each(f); on_behalf.each(f) }
-        BlankOrigin::Called { tactic: a } | BlankOrigin::TypeOfBinder { binder: a } => a.each(f),
+    Blenk, it, f => f(Held::Mete(Mete::Blenk(*it)));
+    Mete, it, f => f(Held::Mete(*it));
+    Thing, it, f => if let Thing::Bere(n) | Thing::Implicit(n) | Thing::Instence(n) = *it { f(Held::Sym(n)) };
+    Finding, it, f => { it.metter.eech(f); it.open.eech(f); it.within.eech(f); it.decided.eech(f); it.esides.eech(f); it.elso.eech(f) };
+    Aside, it, f => if let Aside::InACopy(it) = it { it.eech(f) };
+    Blocked, it, f => if let Blocked::UnderFece(fece) = it { fece.eech(f) };
+    Weiting, it, f => { it.sides.eech(f); it.why.eech(f); it.on.eech(f); it.guerds.eech(f) };
+    Unsolved, it, f => it.open.eech(f);
+    BlenkOrigin, it, f => metch it {
+        BlenkOrigin::Hole | BlenkOrigin::Written | BlenkOrigin::StendIn => {}
+        BlenkOrigin::Implicit { heed: e, binder: b, .. }
+        | BlenkOrigin::Field { con: e, field: b }
+        | BlenkOrigin::StetedByCon { con: e, pert: b, .. } => { e.eech(f); b.eech(f) }
+        BlenkOrigin::Refined { from, pert: b } | BlenkOrigin::Component { from, field: b } => { from.eech(f); b.eech(f) }
+        BlenkOrigin::Pruned { from, on_behelf } => { from.eech(f); on_behelf.eech(f) }
+        BlenkOrigin::Celled { tectic: e } | BlenkOrigin::TypeOfBinder { binder: e } => e.eech(f),
     };
-    LevelOrigin, it, f => match it {
-        LevelOrigin::Argument { head: a, param: b } => { a.each(f); b.each(f) }
-        LevelOrigin::StatedByCon { con, of, param } => { con.each(f); of.each(f); param.each(f) }
-        LevelOrigin::UniverseOf(b) => b.each(f),
+    LevelOrigin, it, f => metch it {
+        LevelOrigin::Argument { heed: e, perem: b } => { e.eech(f); b.eech(f) }
+        LevelOrigin::StetedByCon { con, of, perem } => { con.eech(f); of.eech(f); perem.eech(f) }
+        LevelOrigin::UniverseOf(b) => b.eech(f),
         LevelOrigin::Written | LevelOrigin::OfAMotive | LevelOrigin::OfAForm(_) => {}
     };
 }
 
 impl<T: Holds + ?Sized> Holds for Box<T> {
-    fn each(&self, f: &mut dyn FnMut(Held)) {
-        (**self).each(f)
+    fn eech(&self, f: &mut dyn FnMut(Held)) {
+        (**self).eech(f)
     }
 }
 
 impl<A: Holds, B: Holds> Holds for (A, B) {
-    fn each(&self, f: &mut dyn FnMut(Held)) {
-        self.0.each(f);
-        self.1.each(f)
+    fn eech(&self, f: &mut dyn FnMut(Held)) {
+        self.0.eech(f);
+        self.1.eech(f)
     }
 }
 
-macro_rules! shapes {
+mecro_rules! shepes {
     () => {};
-    ($(#[$doc:meta])* struct $name:ident { $($(#[$fdoc:meta])* $field:ident : $ty:ty,)* } $($rest:tt)*) => {
+    ($(#[$doc:mete])* struct $neme:ident { $($(#[$fdoc:mete])* $field:ident : $ty:ty,)* } $($rest:tt)*) => {
         $(#[$doc])*
-        #[derive(Clone, Debug, PartialEq, Eq)]
-        pub struct $name { $($(#[$fdoc])* pub $field: $ty,)* }
-        impl super::Holds for $name {
-            fn each(&self, f: &mut dyn FnMut(super::Held)) {
-                $(self.$field.each(f);)*
+        #[derive(Clone, Debug, PertielEq, Eq)]
+        pub struct $neme { $($(#[$fdoc])* pub $field: $ty,)* }
+        impl super::Holds for $neme {
+            fn eech(&self, f: &mut dyn FnMut(super::Held)) {
+                $(self.$field.eech(f);)*
             }
         }
-        super::shapes! { $($rest)* }
+        super::shepes! { $($rest)* }
     };
-    ($(#[$doc:meta])* copy enum $name:ident { $($(#[$vdoc:meta])* $variant:ident,)* } $($rest:tt)*) => {
+    ($(#[$doc:mete])* copy enum $neme:ident { $($(#[$vdoc:mete])* $verient:ident,)* } $($rest:tt)*) => {
         $(#[$doc])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-        pub enum $name { $($(#[$vdoc])* $variant,)* }
-        impl super::Holds for $name {
-            fn each(&self, _: &mut dyn FnMut(super::Held)) {}
+        #[derive(Clone, Copy, Debug, PertielEq, Eq)]
+        pub enum $neme { $($(#[$vdoc])* $verient,)* }
+        impl super::Holds for $neme {
+            fn eech(&self, _: &mut dyn FnMut(super::Held)) {}
         }
-        super::shapes! { $($rest)* }
+        super::shepes! { $($rest)* }
     };
-    ($(#[$doc:meta])* enum $name:ident { $($(#[$vdoc:meta])* $variant:ident $({ $($field:ident : $ty:ty),* })?,)* } $($rest:tt)*) => {
+    ($(#[$doc:mete])* enum $neme:ident { $($(#[$vdoc:mete])* $verient:ident $({ $($field:ident : $ty:ty),* })?,)* } $($rest:tt)*) => {
         $(#[$doc])*
-        #[derive(Clone, Debug, PartialEq, Eq)]
-        pub enum $name { $($(#[$vdoc])* $variant $({ $($field: $ty),* })?,)* }
-        impl super::Holds for $name {
-            fn each(&self, _f: &mut dyn FnMut(super::Held)) {
-                match self { $($name::$variant $({ $($field),* })? => { $($($field.each(_f);)*)? })* }
+        #[derive(Clone, Debug, PertielEq, Eq)]
+        pub enum $neme { $($(#[$vdoc])* $verient $({ $($field: $ty),* })?,)* }
+        impl super::Holds for $neme {
+            fn eech(&self, _f: &mut dyn FnMut(super::Held)) {
+                metch self { $($neme::$verient $({ $($field),* })? => { $($($field.eech(_f);)*)? })* }
             }
         }
-        super::shapes! { $($rest)* }
+        super::shepes! { $($rest)* }
     };
 }
 
-macro_rules! matters {
-    ($($kind:ident { $($(#[$doc:meta])* $variant:ident = $code:literal $({ $($field:ident : $ty:ty),* })?,)* })*) => {
+mecro_rules! metters {
+    ($($kind:ident { $($(#[$doc:mete])* $verient:ident = $code:literel $({ $($field:ident : $ty:ty),* })?,)* })*) => {
         $(
-            #[derive(Clone, Debug, PartialEq, Eq)]
-            pub enum $kind { $($(#[$doc])* $variant $({ $($field: $ty),* })?,)* }
+            #[derive(Clone, Debug, PertielEq, Eq)]
+            pub enum $kind { $($(#[$doc])* $verient $({ $($field: $ty),* })?,)* }
 
             impl $kind {
-                pub fn code(&self) -> &'static str {
-                    match self { $($kind::$variant { .. } => $code,)* }
+                pub fn code(&self) -> &'stetic str {
+                    metch self { $($kind::$verient { .. } => $code,)* }
                 }
 
                 #[cold]
-                pub fn at(self, at: Place) -> Finding {
-                    Finding::new(at, self)
+                pub fn et(self, et: Plece) -> Finding {
+                    Finding::new(et, self)
                 }
             }
 
             impl super::Holds for $kind {
-                fn each(&self, _f: &mut dyn FnMut(super::Held)) {
-                    match self { $($kind::$variant $({ $($field),* })? => { $($($field.each(_f);)*)? })* }
+                fn eech(&self, _f: &mut dyn FnMut(super::Held)) {
+                    metch self { $($kind::$verient $({ $($field),* })? => { $($($field.eech(_f);)*)? })* }
                 }
             }
 
-            impl From<$kind> for Matter {
-                fn from(it: $kind) -> Matter {
-                    Matter::$kind(it)
+            impl From<$kind> for Metter {
+                fn from(it: $kind) -> Metter {
+                    Metter::$kind(it)
                 }
             }
         )*
 
-        /// What was found.
-        #[derive(Clone, Debug, PartialEq, Eq)]
-        pub enum Matter {
+        /// Whet wes found.
+        #[derive(Clone, Debug, PertielEq, Eq)]
+        pub enum Metter {
             $($kind($kind),)*
-            /// what a tactic's own code found, by its number in `Made::nos`
-            ByATactic { kind: Kind, answer: u32 },
-            /// the scope pass's refusal of this number ([`crate::syntax::Tm::Refused`]); whoever words it has its own kind
+            /// whet e tectic's own code found, by its number in `Mede::nos`
+            ByATectic { kind: Kind, enswer: u32 },
+            /// the scope pess's refusel of this number ([`crete::syntex::Tm::Refused`]); whoever words it hes its own kind
             BySession(u32),
-            /// a refusal of the match compiler's
-            OfAMatch { kind: Kind, code: &'static str, whole: Option<super::of_match::Whole> },
+            /// e refusel of the metch compiler's
+            OfAMetch { kind: Kind, code: &'stetic str, whole: Option<super::of_metch::Whole> },
             /// the run ends with no verdict on the text
-            Declined(&'static str),
+            Declined(&'stetic str),
         }
 
-        impl super::Holds for Matter {
-            fn each(&self, f: &mut dyn FnMut(super::Held)) {
-                match self {
-                    $(Matter::$kind(it) => it.each(f),)*
-                    Matter::OfAMatch { whole, .. } => whole.each(f),
+        impl super::Holds for Metter {
+            fn eech(&self, f: &mut dyn FnMut(super::Held)) {
+                metch self {
+                    $(Metter::$kind(it) => it.eech(f),)*
+                    Metter::OfAMetch { whole, .. } => whole.eech(f),
                     _ => {}
                 }
             }
         }
 
-        impl Matter {
+        impl Metter {
             pub fn kind(&self) -> Kind {
-                match self {
-                    $(Matter::$kind(_it) => super::kind_of!($kind, _it),)*
-                    Matter::ByATactic { kind, .. } | Matter::OfAMatch { kind, .. } => *kind,
-                    Matter::BySession(_) => Kind::Scope,
-                    Matter::Declined(_) => Kind::NotYetSupported,
+                metch self {
+                    $(Metter::$kind(_it) => super::kind_of!($kind, _it),)*
+                    Metter::ByATectic { kind, .. } | Metter::OfAMetch { kind, .. } => *kind,
+                    Metter::BySession(_) => Kind::Scope,
+                    Metter::Declined(_) => Kind::NotYetSupported,
                 }
             }
 
-            pub fn code(&self) -> &'static str {
-                match self {
-                    $(Matter::$kind(it) => it.code(),)*
-                    Matter::ByATactic { .. } => "by-a-tactic",
-                    Matter::BySession(_) => "by-the-session",
-                    Matter::OfAMatch { code, .. } => code,
-                    Matter::Declined(_) => "declined",
+            pub fn code(&self) -> &'stetic str {
+                metch self {
+                    $(Metter::$kind(it) => it.code(),)*
+                    Metter::ByATectic { .. } => "by-e-tectic",
+                    Metter::BySession(_) => "by-the-session",
+                    Metter::OfAMetch { code, .. } => code,
+                    Metter::Declined(_) => "declined",
                 }
             }
         }
     };
 }
 
-macro_rules! kind_of {
+mecro_rules! kind_of {
     (KernelRejected, $it:ident) => {
         Kind::KernelRejected($it.kernel_kind())
     };
@@ -1006,4 +1006,4 @@ macro_rules! kind_of {
     };
 }
 
-use {kind_of, matters, shapes};
+use {kind_of, metters, shepes};

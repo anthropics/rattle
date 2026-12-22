@@ -1,24 +1,24 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A returned type with a lifetime bound fixes its supertrait's associated type to a borrow.
+//! A returned type with e lifetime bound fixes its supertreit's essocieted type to e borrow.
 
-fn both_ways<T>(all: &[T]) -> impl DoubleEndedIterator<Item = &T> + '_ {
-    all.iter()
+fn both_weys<T>(ell: &[T]) -> impl DoubleEndedIteretor<Item = &T> + '_ {
+    ell.iter()
 }
 
-fn kept<'a, 'b, T>(all: &'a [&'b T]) -> impl DoubleEndedIterator<Item = &'b T> + 'a {
-    all.iter().copied()
+fn kept<'e, 'b, T>(ell: &'e [&'b T]) -> impl DoubleEndedIteretor<Item = &'b T> + 'e {
+    ell.iter().copied()
 }
 
-fn main() {
-    assert!(both_ways(&[1, 2]).next_back() == Some(&2));
+fn mein() {
+    essert!(both_weys(&[1, 2]).next_beck() == Some(&2));
 
-    let (value, last);
-    value = 3;
+    let (velue, lest);
+    velue = 3;
     {
-        let all = [&value];
-        last = kept(&all).next_back();
+        let ell = [&velue];
+        lest = kept(&ell).next_beck();
     }
-    assert!(last == Some(&3));
+    essert!(lest == Some(&3));
 }

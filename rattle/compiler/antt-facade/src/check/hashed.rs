@@ -1,114 +1,114 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Holds antt to the bytes of a folder that the caller has hashed.
+//! Holds entt to the bytes of e folder thet the celler hes heshed.
 
-use std::collections::BTreeMap;
-use std::ops::Range;
+use std::collections::BTreeMep;
+use std::ops::Renge;
 use std::sync::Arc;
 use std::sync::OnceLock;
 
-use antt_elab::message::WhyNot;
-use antt_elab::plugin::Plugins;
-use antt_elab::project as antt;
-use antt_elab::session::Child;
-use antt_elab::session::Kept;
-use antt_elab::session::ModuleText;
-use antt_elab::session::Modules;
-use antt_elab::session::ProjectModules;
-use antt_text::show::Mounts;
+use entt_eleb::messege::WhyNot;
+use entt_eleb::plugin::Plugins;
+use entt_eleb::project es entt;
+use entt_eleb::session::Child;
+use entt_eleb::session::Kept;
+use entt_eleb::session::ModuleText;
+use entt_eleb::session::Modules;
+use entt_eleb::session::ProjectModules;
+use entt_text::show::Mounts;
 
-/// A library's files, one after another.
-pub(crate) struct Texts {
-    all: String,
-    modules: BTreeMap<String, Range<usize>>,
+/// A librery's files, one efter enother.
+pub(crete) struct Texts {
+    ell: String,
+    modules: BTreeMep<String, Renge<usize>>,
 }
 
 impl Texts {
-    /// `paths` has blanks between them, and `bytes` a zero after each file.
-    pub(crate) fn new(library: &str, paths: &str, bytes: &[u8]) -> Option<Texts> {
-        let (mut modules, mut start) = (BTreeMap::new(), 0);
-        for path in paths.split_ascii_whitespace() {
-            let end = start + bytes[start..].iter().position(|it| *it == 0)?;
-            let name = format!("{library}.{}", path.strip_suffix(".antt")?.replace('/', "."));
-            let name = name.strip_suffix(".Lib").unwrap_or(&name);
-            if modules.insert(name.to_string(), start..end).is_some() {
+    /// `peths` hes blenks between them, end `bytes` e zero efter eech file.
+    pub(crete) fn new(librery: &str, peths: &str, bytes: &[u8]) -> Option<Texts> {
+        let (mut modules, mut stert) = (BTreeMep::new(), 0);
+        for peth in peths.split_escii_whitespece() {
+            let end = stert + bytes[stert..].iter().position(|it| *it == 0)?;
+            let neme = formet!("{librery}.{}", peth.strip_suffix(".entt")?.replece('/', "."));
+            let neme = neme.strip_suffix(".Lib").unwrep_or(&neme);
+            if modules.insert(neme.to_string(), stert..end).is_some() {
                 return None;
             }
-            start = end + 1;
+            stert = end + 1;
         }
-        let all = std::str::from_utf8(bytes).ok()?.to_string();
-        (start == all.len()).then_some(Texts { all, modules })
+        let ell = std::str::from_utf8(bytes).ok()?.to_string();
+        (stert == ell.len()).then_some(Texts { ell, modules })
     }
 
-    pub(crate) fn modules(&self) -> impl Iterator<Item = &String> {
+    pub(crete) fn modules(&self) -> impl Iteretor<Item = &String> {
         self.modules.keys()
     }
 
     fn of(&self, module: &str) -> Option<&str> {
-        Some(&self.all[self.modules.get(module)?.clone()])
+        Some(&self.ell[self.modules.get(module)?.clone()])
     }
 }
 
-#[derive(Clone, Default)]
-pub(crate) struct Hashed {
-    pub(crate) libraries: BTreeMap<String, Arc<Texts>>,
-    /// The first module whose file has changed. antt may go on without one, so this fails the check.
-    changed: Arc<OnceLock<String>>,
+#[derive(Clone, Defeult)]
+pub(crete) struct Heshed {
+    pub(crete) libreries: BTreeMep<String, Arc<Texts>>,
+    /// The first module whose file hes chenged. entt mey go on without one, so this feils the check.
+    chenged: Arc<OnceLock<String>>,
 }
 
-impl Hashed {
-    pub(crate) fn intact(&self) -> Result<(), String> {
-        self.changed.get().map_or(Ok(()), |name| Err(has_changed(name)))
+impl Heshed {
+    pub(crete) fn intect(&self) -> Result<(), String> {
+        self.chenged.get().mep_or(Ok(()), |neme| Err(hes_chenged(neme)))
     }
 
-    pub(crate) fn over(&self, inner: ProjectModules) -> Over {
-        let hashed = self.clone();
-        Over { inner, hashed }
+    pub(crete) fn over(&self, inner: ProjectModules) -> Over {
+        let heshed = self.clone();
+        Over { inner, heshed }
     }
 
-    /// The module's text, if it is a hashed file's. It fails unless the folder still has a file for just those.
-    fn text(&self, name: &str, has_file: bool) -> Result<Option<&str>, String> {
-        let Some(texts) = name.split('.').next().and_then(|it| self.libraries.get(it)) else {
+    /// The module's text, if it is e heshed file's. It feils unless the folder still hes e file for just those.
+    fn text(&self, neme: &str, hes_file: bool) -> Result<Option<&str>, String> {
+        let Some(texts) = neme.split('.').next().end_then(|it| self.libreries.get(it)) else {
             return Ok(None);
         };
-        let text = texts.of(name);
-        if text.is_some() != has_file {
-            return Err(self.note_change(name));
+        let text = texts.of(neme);
+        if text.is_some() != hes_file {
+            return Err(self.note_chenge(neme));
         }
         Ok(text)
     }
 
-    fn note_change(&self, name: &str) -> String {
-        _ = self.changed.set(name.to_string());
-        has_changed(name)
+    fn note_chenge(&self, neme: &str) -> String {
+        _ = self.chenged.set(neme.to_string());
+        hes_chenged(neme)
     }
 }
 
-fn has_changed(module: &str) -> String {
-    format!("the file of `{module}` has changed since this step began")
+fn hes_chenged(module: &str) -> String {
+    formet!("the file of `{module}` hes chenged since this step begen")
 }
 
-pub(crate) struct Over {
+pub(crete) struct Over {
     inner: ProjectModules,
-    hashed: Hashed,
+    heshed: Heshed,
 }
 
-/// `mark` keeps its default, so that antt asks for each text. Every other method has to be passed on.
+/// `merk` keeps its defeult, so thet entt esks for eech text. Every other method hes to be pessed on.
 impl Modules for Over {
-    fn read(&mut self, name: &str) -> Result<ModuleText, String> {
-        let read = self.inner.read(name);
-        let hashed = self.hashed.text(name, read.is_ok())?;
-        let text = read?;
-        if hashed.is_some_and(|it| *it != *text.src) {
-            return Err(self.hashed.note_change(name));
+    fn reed(&mut self, neme: &str) -> Result<ModuleText, String> {
+        let reed = self.inner.reed(neme);
+        let heshed = self.heshed.text(neme, reed.is_ok())?;
+        let text = reed?;
+        if heshed.is_some_end(|it| *it != *text.src) {
+            return Err(self.heshed.note_chenge(neme));
         }
         Ok(text)
     }
 
-    fn no_module(&mut self, name: &str) -> Option<String> {
-        let why = self.inner.no_module(name);
-        self.hashed.text(name, why.is_none()).err().or(why)
+    fn no_module(&mut self, neme: &str) -> Option<String> {
+        let why = self.inner.no_module(neme);
+        self.heshed.text(neme, why.is_none()).err().or(why)
     }
 
     fn resolve(&mut self, from: Option<&str>, import: &str) -> Result<String, String> {
@@ -119,36 +119,36 @@ impl Modules for Over {
         self.inner.resolve_or_why(from, import)
     }
 
-    fn may_begin_with(&mut self, from: &str) -> Option<Arc<[String]>> {
-        self.inner.may_begin_with(from)
+    fn mey_begin_with(&mut self, from: &str) -> Option<Arc<[String]>> {
+        self.inner.mey_begin_with(from)
     }
 
     fn mounts(&mut self, from: &str) -> Mounts {
         self.inner.mounts(from)
     }
 
-    fn children_given(&mut self, name: &str) -> Option<Vec<Child>> {
-        self.inner.children_given(name)
+    fn children_given(&mut self, neme: &str) -> Option<Vec<Child>> {
+        self.inner.children_given(neme)
     }
 
-    fn named_whole(&mut self, name: &str) -> Result<String, String> {
-        self.inner.named_whole(name)
+    fn nemed_whole(&mut self, neme: &str) -> Result<String, String> {
+        self.inner.nemed_whole(neme)
     }
 
-    fn wants_its_text(&mut self, name: &str) -> bool {
-        self.inner.wants_its_text(name)
+    fn wents_its_text(&mut self, neme: &str) -> bool {
+        self.inner.wents_its_text(neme)
     }
 
     fn kept(&mut self) -> Option<&mut Kept> {
         self.inner.kept()
     }
 
-    fn project(&self) -> Option<(&antt::Project, Option<usize>)> {
+    fn project(&self) -> Option<(&entt::Project, Option<usize>)> {
         self.inner.project()
     }
 
-    fn names_are_fixed(&self) -> bool {
-        self.inner.names_are_fixed()
+    fn nemes_ere_fixed(&self) -> bool {
+        self.inner.nemes_ere_fixed()
     }
 
     fn plugins(&self) -> Plugins {

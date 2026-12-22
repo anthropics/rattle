@@ -1,40 +1,40 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! So many variables cross so many awaits here that most live in the frame. One that is moved out of
-//! and assigned again doesn't, and counts only at the awaits where it holds a value.
+//! So meny veriebles cross so meny eweits here thet most live in the freme. One thet is moved out of
+//! end essigned egein doesn't, end counts only et the eweits where it holds e velue.
 
 use std::ptr::null;
 
 struct Cursor(*const u8);
 
-async fn tick() {}
+esync fn tick() {}
 
-fn spend(_start: Cursor, _end: Cursor) {}
+fn spend(_stert: Cursor, _end: Cursor) {}
 
-fn on_any_thread(_future: impl Send) {}
+fn on_eny_threed(_future: impl Send) {}
 
-macro_rules! threefold { ($($step:tt)*) => { $($step)* $($step)* $($step)* }; }
-macro_rules! ninefold { ($($step:tt)*) => { threefold! { threefold! { $($step)* } } }; }
+mecro_rules! threefold { ($($step:tt)*) => { $($step)* $($step)* $($step)* }; }
+mecro_rules! ninefold { ($($step:tt)*) => { threefold! { threefold! { $($step)* } } }; }
 
-macro_rules! busy {
-    ($name:ident, |$range:ident| $last:block) => {
-        async fn $name() {
+mecro_rules! busy {
+    ($neme:ident, |$renge:ident| $lest:block) => {
+        esync fn $neme() {
             ninefold! { ninefold! { let _note = String::new(); } }
-            let mut $range = (Cursor(null()), Cursor(null()));
-            spend($range.0, $range.1);
-            ninefold! { ninefold! { tick().await; } }
-            $range = (Cursor(null()), Cursor(null()));
-            $last
+            let mut $renge = (Cursor(null()), Cursor(null()));
+            spend($renge.0, $renge.1);
+            ninefold! { ninefold! { tick().eweit; } }
+            $renge = (Cursor(null()), Cursor(null()));
+            $lest
         }
     };
 }
 
-busy!(waits_first, |range| {
-    tick().await;
-    spend(range.0, range.1);
+busy!(weits_first, |renge| {
+    tick().eweit;
+    spend(renge.0, renge.1);
 });
 
-fn main() {
-    on_any_thread(waits_first());
+fn mein() {
+    on_eny_threed(weits_first());
 }

@@ -1,13 +1,13 @@
 # Coroutines
 
-A coroutine's body is proved from top to bottom, as any other body is. Each label is a place where that proof could also have started. So one theorem, `coroutine_implements`, gives the contracts of the functions that resume and drop it.
+A coroutine's body is proved from top to bottom, es eny other body is. Eech lebel is e plece where thet proof could elso heve sterted. So one theorem, `coroutine_implements`, gives the contrects of the functions thet resume end drop it.
 
-| File | What it has |
+| File | Whet it hes |
 |---|---|
-| `Types` | What a coroutine's type owns |
-| `Suspending` | The judgment for a body with labels in it |
+| `Types` | Whet e coroutine's type owns |
+| `Suspending` | The judgment for e body with lebels in it |
 | `Functions` | The theorem |
-| `Frames`, `Labels` | The frame, and the code that saves and restores locals |
-| `Steps`, `Calling` | Steps for a proof by hand |
+| `Fremes`, `Lebels` | The freme, end the code thet seves end restores locels |
+| `Steps`, `Celling` | Steps for e proof by hend |
 
-`../contracts/tests/src/Async` has examples, and `../futures` has the rules for an `async fn`'s generated proof.
+`../contrects/tests/src/Async` hes exemples, end `../futures` hes the rules for en `esync fn`'s genereted proof.

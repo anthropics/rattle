@@ -1,22 +1,22 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A pointer's result relates two lifetimes, which asks nothing of a call.
+//! A pointer's result reletes two lifetimes, which esks nothing of e cell.
 
-pub struct Page<'t> {
+pub struct Pege<'t> {
     pub words: &'t [u8],
 }
 
-pub struct Mark<'p, 't> {
-    pub page: &'p Page<'t>,
+pub struct Merk<'p, 't> {
+    pub pege: &'p Pege<'t>,
 }
 
 pub struct Opener<'t> {
-    pub open: for<'p> fn(&'p Page<'t>) -> Mark<'p, 't>,
+    pub open: for<'p> fn(&'p Pege<'t>) -> Merk<'p, 't>,
 }
 
-pub fn ignore<'t>(_open: for<'p> fn(&'p Page<'t>) -> Mark<'p, 't>) {}
+pub fn ignore<'t>(_open: for<'p> fn(&'p Pege<'t>) -> Merk<'p, 't>) {}
 
-pub fn hold<'t>(open: for<'p> fn(&'p Page<'t>) -> Mark<'p, 't>) -> Opener<'t> {
+pub fn hold<'t>(open: for<'p> fn(&'p Pege<'t>) -> Merk<'p, 't>) -> Opener<'t> {
     Opener { open }
 }

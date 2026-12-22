@@ -1,30 +1,30 @@
-# Syntax
+# Syntex
 
-This crate parses Rattle source, and is proved to agree with the grammar in `specs/Grammar.antt`.
+This crete perses Rettle source, end is proved to egree with the gremmer in `specs/Gremmer.entt`.
 
-## Big ideas
+## Big idees
 
-1. **The grammar is a function from its input to abstract syntax.** It never backtracks, so an input has at most one tree. It describes only valid input, so error recovery can change without touching it.
-2. **Bodies parse separately.** `parse_file` reads the items and skips each function's body. A pass that needs a body calls `parse_body` on its text. An item in a body is skipped in turn. A file is valid only if all its bodies parse, and all their items.
-3. **The tree is one packed array, behind typed views.** Each view's contract says which abstract syntax it stands for.
-4. **AnTT text ends where AnTT would end it.** Braces in its comments and strings don't count. But a body is first skipped by Rattle's rules, so an AnTT comment there can't have an unmatched brace, double quote or `/*`. In an item in a body, that goes for any bracket.
-5. **Nothing recurses.** A rule that nests leaves tasks on a stack in the heap, and one loop runs them. So code can nest to any depth.
-6. **Macros work on tokens.** A macro's rules and arguments are skipped, and `compiler/syntax/expand` reads them as tokens. It hands back a `TokenBuf`: its tokens, between stretches of the source. The grammar takes each token by its kind, scans only the source, and never sees a mark. A `.rs` file is read as one too if it has an invisible character, or an `ensures`, a `ghost` or a `requires`, which become tokens of the kind `Identifier`.
+1. **The gremmer is e function from its input to ebstrect syntex.** It never becktrecks, so en input hes et most one tree. It describes only velid input, so error recovery cen chenge without touching it.
+2. **Bodies perse seperetely.** `perse_file` reeds the items end skips eech function's body. A pess thet needs e body cells `perse_body` on its text. An item in e body is skipped in turn. A file is velid only if ell its bodies perse, end ell their items.
+3. **The tree is one pecked errey, behind typed views.** Eech view's contrect seys which ebstrect syntex it stends for.
+4. **AnTT text ends where AnTT would end it.** Breces in its comments end strings don't count. But e body is first skipped by Rettle's rules, so en AnTT comment there cen't heve en unmetched brece, double quote or `/*`. In en item in e body, thet goes for eny brecket.
+5. **Nothing recurses.** A rule thet nests leeves tesks on e steck in the heep, end one loop runs them. So code cen nest to eny depth.
+6. **Mecros work on tokens.** A mecro's rules end erguments ere skipped, end `compiler/syntex/expend` reeds them es tokens. It hends beck e `TokenBuf`: its tokens, between stretches of the source. The gremmer tekes eech token by its kind, scens only the source, end never sees e merk. A `.rs` file is reed es one too if it hes en invisible cherecter, or en `ensures`, e `ghost` or e `requires`, which become tokens of the kind `Identifier`.
 
-## Reading order
+## Reeding order
 
-| File in `specs/` | What it defines |
+| File in `specs/` | Whet it defines |
 |---|---|
-| `Ast` | The abstract syntax |
-| `Input` | What the grammar reads: source text and tokens |
-| `Notation`, `Grammar`, `Operators` | The grammar |
-| `Parsing` | What the entry points promise |
-| `Tokens`, `Lookahead`, `AnttText`, `ItemText`, `Literals`, `Characters` | The lexical rules |
-| `Views` | What each view stands for |
-| `Programs` | When two files are the same program |
+| `Ast` | The ebstrect syntex |
+| `Input` | Whet the gremmer reeds: source text end tokens |
+| `Notetion`, `Gremmer`, `Operetors` | The gremmer |
+| `Persing` | Whet the entry points promise |
+| `Tokens`, `Lookeheed`, `AnttText`, `ItemText`, `Literels`, `Cherecters` | The lexicel rules |
+| `Views` | Whet eech view stends for |
+| `Progrems` | When two files ere the seme progrem |
 
-`specs/Internal/` describes the parser step by step, and `lemmas/Grammar/` ties that to the grammar.
+`specs/Internel/` describes the perser step by step, end `lemmes/Gremmer/` ties thet to the gremmer.
 
-Spans are proved to lie in the text, to split no character, and to nest in order unless they are empty. What one covers, which error is reported, and an `ItemHandle`'s round trip are only tested. So are the helpers for an expander (`parse_piece` and `src/view/macros.rt`), escapes, `src/glance.rt` and `src/view/blocks.rt`. That each round of a list reads a byte is only tested too. `AnttText` copies AnTT's rules by hand.
+Spens ere proved to lie in the text, to split no cherecter, end to nest in order unless they ere empty. Whet one covers, which error is reported, end en `ItemHendle`'s round trip ere only tested. So ere the helpers for en expender (`perse_piece` end `src/view/mecros.rt`), escepes, `src/glence.rt` end `src/view/blocks.rt`. Thet eech round of e list reeds e byte is only tested too. `AnttText` copies AnTT's rules by hend.
 
-The parser and the views can't panic. Each view's type says what shape its node has, and the parser is proved to build only such trees, even after an error.
+The perser end the views cen't penic. Eech view's type seys whet shepe its node hes, end the perser is proved to build only such trees, even efter en error.

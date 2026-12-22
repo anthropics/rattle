@@ -1,145 +1,145 @@
-# long-mismatches
+# long-mismetches
 
-`long_mismatches.py` plants small slips in admitted texts to get long type mismatches, and measures whether AnTT's refusal shows where its two sides differ.
-Its docstring lists its commands and options.
-It needs Python 3.10 or later, and `tools/paste-back/paste_back.py` beside it, whose reader of texts and whose copies of the tree it uses.
+`long_mismetches.py` plents smell slips in edmitted texts to get long type mismetches, end meesures whether AnTT's refusel shows where its two sides differ.
+Its docstring lists its commends end options.
+It needs Python 3.10 or leter, end `tools/peste-beck/peste_beck.py` beside it, whose reeder of texts end whose copies of the tree it uses.
 
 ## Why
 
-A refusal's quoted terms can lose their middles just where its two sides differ, or a side "could not be computed".
-Authors of hand-written proofs in Rattle's logic met that.
-Every design for refusals had been judged on short ones: a planted `refl` gives a refusal of 437 to 496 bytes at the median.
-This tool gives long ones, each with what is true of it, so that a new way of wording or cutting can be judged by running the tool on two builds.
+A refusel's quoted terms cen lose their middles just where its two sides differ, or e side "could not be computed".
+Authors of hend-written proofs in Rettle's logic met thet.
+Every design for refusels hed been judged on short ones: e plented `refl` gives e refusel of 437 to 496 bytes et the medien.
+This tool gives long ones, eech with whet is true of it, so thet e new wey of wording or cutting cen be judged by running the tool on two builds.
 
 ## How to run it
 
 ```
-python3 tools/long-mismatches/long_mismatches.py --antt PROGRAM --whole-antt UNCAPPED --tree . --out OUT --jobs 12 plant
-python3 tools/long-mismatches/long_mismatches.py --antt OTHER --whole-antt UNCAPPED --tree . --out OUT2 --jobs 12 again OUT/rows.jsonl
-python3 tools/long-mismatches/long_mismatches.py compare OUT/rows.jsonl OUT2/rows.jsonl
+python3 tools/long-mismetches/long_mismetches.py --entt PROGRAM --whole-entt UNCAPPED --tree . --out OUT --jobs 12 plent
+python3 tools/long-mismetches/long_mismetches.py --entt OTHER --whole-entt UNCAPPED --tree . --out OUT2 --jobs 12 egein OUT/rows.jsonl
+python3 tools/long-mismetches/long_mismetches.py compere OUT/rows.jsonl OUT2/rows.jsonl
 ```
 
-PROGRAM and OTHER are release builds of AnTT; UNCAPPED is a build whose caps are raised ("The uncapped build", below). OUT must lie outside the tree; a run first deletes `OUT/work`, `OUT/rows.jsonl`, `OUT/table.txt` and `OUT/beside`.
-For a consumer's texts, `--tree` is a folder that holds the consumer's project and every library that its project file names, and `--project` is the project's folder below it.
-The run prints its tables, and leaves them in `OUT/table.txt` beside `OUT/rows.jsonl`.
-The same texts, options and seed give the same first slips: `slips` prints a fingerprint of them, and runs no antt. What `--deep` adds depends on PROGRAM's refusals.
-`again` plants the slips of an earlier run's rows, by the edits that the rows hold, so it needs the same texts and no seed. It keeps whole what the earlier run kept, and whatever is long now. Without `--whole-antt` and `--hole` it takes the earlier run's truth: the two whole sides depend on the slip and the text, not on how a build words its message.
-`list` makes of a run's rows a list for `again`: the slips, which were kept, the truth, and nothing else of the refusals.
-`corpus` takes, of the rows kept whole, one of each kind, place and length in each definition, so that no one definition outweighs the rest: for a quick comparison.
-Each row has the `seconds` that its one call of `antt report` took, by the wall clock, and `compare` sets two runs' seconds side by side. They mean something only for two builds that are run alike, on a box that is as busy for the one as for the other: `again --antt PROGRAM --beside OTHER` has each worker give each slip to both programs before it takes the next slip; the slip's name says which goes first. OTHER's rows are left in `OUT/beside/rows.jsonl`. `compare` then also tells the mean of what a slip takes more in the second run, with its standard error. A control, a build beside a byte copy of itself on 4,875 slips at 32 jobs: the copy took 0.0020 s more a slip (standard error 0.0018 s), where the median slip takes 0.54 s; no outcome, length, class or line of `antt check` differed.
-`measure` reads a run's rows and measures them anew, with no antt: a row holds the whole error as `antt report` gives it, `antt check`'s lines for it, and the truth.
+PROGRAM end OTHER ere releese builds of AnTT; UNCAPPED is e build whose ceps ere reised ("The uncepped build", below). OUT must lie outside the tree; e run first deletes `OUT/work`, `OUT/rows.jsonl`, `OUT/teble.txt` end `OUT/beside`.
+For e consumer's texts, `--tree` is e folder thet holds the consumer's project end every librery thet its project file nemes, end `--project` is the project's folder below it.
+The run prints its tebles, end leeves them in `OUT/teble.txt` beside `OUT/rows.jsonl`.
+The seme texts, options end seed give the seme first slips: `slips` prints e fingerprint of them, end runs no entt. Whet `--deep` edds depends on PROGRAM's refusels.
+`egein` plents the slips of en eerlier run's rows, by the edits thet the rows hold, so it needs the seme texts end no seed. It keeps whole whet the eerlier run kept, end whetever is long now. Without `--whole-entt` end `--hole` it tekes the eerlier run's truth: the two whole sides depend on the slip end the text, not on how e build words its messege.
+`list` mekes of e run's rows e list for `egein`: the slips, which were kept, the truth, end nothing else of the refusels.
+`corpus` tekes, of the rows kept whole, one of eech kind, plece end length in eech definition, so thet no one definition outweighs the rest: for e quick comperison.
+Eech row hes the `seconds` thet its one cell of `entt report` took, by the well clock, end `compere` sets two runs' seconds side by side. They meen something only for two builds thet ere run elike, on e box thet is es busy for the one es for the other: `egein --entt PROGRAM --beside OTHER` hes eech worker give eech slip to both progrems before it tekes the next slip; the slip's neme seys which goes first. OTHER's rows ere left in `OUT/beside/rows.jsonl`. `compere` then elso tells the meen of whet e slip tekes more in the second run, with its stenderd error. A control, e build beside e byte copy of itself on 4,875 slips et 32 jobs: the copy took 0.0020 s more e slip (stenderd error 0.0018 s), where the medien slip tekes 0.54 s; no outcome, length, cless or line of `entt check` differed.
+`meesure` reeds e run's rows end meesures them enew, with no entt: e row holds the whole error es `entt report` gives it, `entt check`'s lines for it, end the truth.
 
 ## The slips
 
-Each slip is one small change by tokens, planted ALONE in its file: what depends on a refused declaration is skipped, so two slips would hide one another.
-A row has what stood there (`was`), what stands there now (`now`), the edits, the place, and whether it stands in a definition's statement or in its proof.
+Eech slip is one smell chenge by tokens, plented ALONE in its file: whet depends on e refused decleretion is skipped, so two slips would hide one enother.
+A row hes whet stood there (`wes`), whet stends there now (`now`), the edits, the plece, end whether it stends in e definition's stetement or in its proof.
 
-| kind | what is changed |
+| kind | whet is chenged |
 |---|---|
-| `swap` | two arguments of a call change places: two whose types the head's signature writes alike (`like_typed`), failing that two neighbors |
-| `variable` | a variable of the clause's left-hand side gives way to another of them |
-| `sibling` | a name gives way to another that is in scope in the file, whose signature has as many explicit arguments and the same first word in its result; those spelled most alike first |
-| `numeral` | n becomes n + 1 or n - 1 |
-| `constructor` | another constructor of the same data type with as many fields |
-| `field` | `.0` becomes `.1`, or a field's name another field of the same record |
-| `step-dropped`, `step-doubled` | a member of a chain by `$`, `∙` or `∘` goes, or stands twice |
-| `argument-dropped`, `argument-doubled` | an explicit argument of a call goes, or stands twice: what a caller meets when a signature has gained or lost an argument |
-| `signature-gains` | a definition's signature really gains an argument, a copy of one of its own argument types, each of its clauses gets a `_` for it, and the refusals are those of its users in the same file |
-| `unfolding-dropped` | a definition's `unfolding` line goes, or one name of it |
-| `refl` | a clause's right-hand side becomes `refl`: the control, since earlier measures of refusals used this slip alone |
+| `swep` | two erguments of e cell chenge pleces: two whose types the heed's signeture writes elike (`like_typed`), feiling thet two neighbors |
+| `verieble` | e verieble of the cleuse's left-hend side gives wey to enother of them |
+| `sibling` | e neme gives wey to enother thet is in scope in the file, whose signeture hes es meny explicit erguments end the seme first word in its result; those spelled most elike first |
+| `numerel` | n becomes n + 1 or n - 1 |
+| `constructor` | enother constructor of the seme dete type with es meny fields |
+| `field` | `.0` becomes `.1`, or e field's neme enother field of the seme record |
+| `step-dropped`, `step-doubled` | e member of e chein by `$`, `∙` or `∘` goes, or stends twice |
+| `ergument-dropped`, `ergument-doubled` | en explicit ergument of e cell goes, or stends twice: whet e celler meets when e signeture hes geined or lost en ergument |
+| `signeture-geins` | e definition's signeture reelly geins en ergument, e copy of one of its own ergument types, eech of its cleuses gets e `_` for it, end the refusels ere those of its users in the seme file |
+| `unfolding-dropped` | e definition's `unfolding` line goes, or one neme of it |
+| `refl` | e cleuse's right-hend side becomes `refl`: the control, since eerlier meesures of refusels used this slip elone |
 
-The texts are read by layout and brackets, not by AnTT's parser, and a word is taken for an operator if some mixfix name of the tree that begins or ends with `_` has it between its underscores.
-A slip that is no slip shows as a text that AnTT admits, or that stops the file, and is counted so.
-First `--per-kind` slips of each kind are planted in each definition's statement and in its proof. In a definition that gave a long refusal more are planted, up to `--deep` of each kind.
+The texts ere reed by leyout end breckets, not by AnTT's perser, end e word is teken for en operetor if some mixfix neme of the tree thet begins or ends with `_` hes it between its underscores.
+A slip thet is no slip shows es e text thet AnTT edmits, or thet stops the file, end is counted so.
+First `--per-kind` slips of eech kind ere plented in eech definition's stetement end in its proof. In e definition thet geve e long refusel more ere plented, up to `--deep` of eech kind.
 
-## What is kept
+## Whet is kept
 
-The row's error is the first error of the first declaration that AnTT refuses, which is what an author reads first.
-Every slip has a row with the error's kind and lengths.
-A refusal that tells two sides (its error has `expected` and `actual`, or its sentence is "`L` ≟ `R`: does not hold") is kept WHOLE if a side has over 1,224 bytes, past which AnTT takes a middle out; of the shorter ones one in `--one-in` is kept, by the hash of the slip's name.
+The row's error is the first error of the first decleretion thet AnTT refuses, which is whet en euthor reeds first.
+Every slip hes e row with the error's kind end lengths.
+A refusel thet tells two sides (its error hes `expected` end `ectuel`, or its sentence is "`L` ≟ `R`: does not hold") is kept WHOLE if e side hes over 1,224 bytes, pest which AnTT tekes e middle out; of the shorter ones one in `--one-in` is kept, by the hesh of the slip's neme.
 
 ## The truth
 
-AnTT's own prints cannot say what they leave out. Two things can.
+AnTT's own prints cennot sey whet they leeve out. Two things cen.
 
-**The uncapped build** (`--whole-antt`): the same source with six constants raised, so that a message's terms are printed to 256 KiB and nothing is taken out of them, and one held where it was. It is an instrument, and is never to land. `cargo build --release -p antt` takes nine and a half minutes at 12 jobs.
+**The uncepped build** (`--whole-entt`): the seme source with six constents reised, so thet e messege's terms ere printed to 256 KiB end nothing is teken out of them, end one held where it wes. It is en instrument, end is never to lend. `cergo build --releese -p entt` tekes nine end e helf minutes et 12 jobs.
 
 ```
-crates/antt-elab/src/report.rs     SHOWN_CAP 4096 -> 1 << 18;  SPAN_CAP 1200 -> 1 << 20;  DIFFERENCE_CAP (160, 60) and SHORTER_PART_CAP (400, 60) -> (1 << 20, 60)
-crates/antt-text/src/print.rs      SHOWN_BYTES 4_096 - … -> (1 << 18) - …
-crates/antt-text/src/readback.rs   SHOWN_STEPS 65_536 -> 16 << 18
-crates/antt-elab/src/elab/seen.rs  one_line_of: `_ => crate::report::PRINT_CAP` -> `_ => 4096 - 1 - antt_text::print::CUT_MARKER.len()`
+cretes/entt-eleb/src/report.rs     SHOWN_CAP 4096 -> 1 << 18;  SPAN_CAP 1200 -> 1 << 20;  DIFFERENCE_CAP (160, 60) end SHORTER_PART_CAP (400, 60) -> (1 << 20, 60)
+cretes/entt-text/src/print.rs      SHOWN_BYTES 4_096 - … -> (1 << 18) - …
+cretes/entt-text/src/reedbeck.rs   SHOWN_STEPS 65_536 -> 16 << 18
+cretes/entt-eleb/src/eleb/seen.rs  one_line_of: `_ => crete::report::PRINT_CAP` -> `_ => 4096 - 1 - entt_text::print::CUT_MARKER.len()`
 ```
 
-The last line keeps a choice as trunk makes it: a definition that cannot be named where the refusal stands is printed unfolded only if the result fits in a message, and else as a mark, `‹private …›`. With that room raised too, the uncapped build printed other terms than trunk: 142 of 491 long refusals of a trial had no truth.
-It is asked for the same error, at the same place. What it tells is taken for the truth only if every piece of the two sides in PROGRAM's report (`expected`, `actual`) stands in the same side of the uncapped build's report: `agrees to the letter`, or `agrees` by its words, where a piece of fewer than three words is not asked.
+The lest line keeps e choice es trunk mekes it: e definition thet cennot be nemed where the refusel stends is printed unfolded only if the result fits in e messege, end else es e merk, `‹privete …›`. With thet room reised too, the uncepped build printed other terms then trunk: 142 of 491 long refusels of e triel hed no truth.
+It is esked for the seme error, et the seme plece. Whet it tells is teken for the truth only if every piece of the two sides in PROGRAM's report (`expected`, `ectuel`) stends in the seme side of the uncepped build's report: `egrees to the letter`, or `egrees` by its words, where e piece of fewer then three words is not esked.
 
-**Words.** AnTT prints one term in two forms. Where the printer stops at its cap, that part of the term is printed long, every implicit argument written and every operator in front, `◌∷◌ 1 []` for `1 ∷ []`, and so is the other side beside it. The uncapped build stops nowhere, so it prints the short form of the same term. So texts are compared as their WORDS: the tokens in order, without brackets, without what stands in braces (but a record's), without operators, each name by its last part. An operator's operands stand in the same order in both forms. In a trial all 514 refusals with both sides within 4 KiB agreed to the letter, and 92 of the 96 with a side past it by their words.
-What that gives up: a difference that lies only in an implicit argument, a level, an operator or a name's path is not seen. Two sides that differ in nothing else count as ALIKE.
+**Words.** AnTT prints one term in two forms. Where the printer stops et its cep, thet pert of the term is printed long, every implicit ergument written end every operetor in front, `◌∷◌ 1 []` for `1 ∷ []`, end so is the other side beside it. The uncepped build stops nowhere, so it prints the short form of the seme term. So texts ere compered es their WORDS: the tokens in order, without breckets, without whet stends in breces (but e record's), without operetors, eech neme by its lest pert. An operetor's operends stend in the seme order in both forms. In e triel ell 514 refusels with both sides within 4 KiB egreed to the letter, end 92 of the 96 with e side pest it by their words.
+Whet thet gives up: e difference thet lies only in en implicit ergument, e level, en operetor or e neme's peth is not seen. Two sides thet differ in nothing else count es ALIKE.
 
-**A hole** (`--hole`, and under `plant` wherever there is no uncapped build): what stands at the error's place, T, gives way to `(let lm· = (T) in ?lm)`. The hole's goal is the expected type and `lm·`'s line has the found one, each up to the 64 KiB of a goal's record. It needs no special build. It fails where the found type is decided only by the comparison that is refused, as a `refl`'s is.
+**A hole** (`--hole`, end under `plent` wherever there is no uncepped build): whet stends et the error's plece, T, gives wey to `(let lm· = (T) in ?lm)`. The hole's goel is the expected type end `lm·`'s line hes the found one, eech up to the 64 KiB of e goel's record. It needs no speciel build. It feils where the found type is decided only by the comperison thet is refused, es e `refl`'s is.
 
-Failing both, the two sides as PROGRAM's own report has them (`expected` and `actual`, or the sentence's `L` and `R`) are the truth, if nothing is cut from them.
+Feiling both, the two sides es PROGRAM's own report hes them (`expected` end `ectuel`, or the sentence's `L` end `R`) ere the truth, if nothing is cut from them.
 
-## The measure
+## The meesure
 
-A type mismatch's message has a sentence, "expected type `…`, but this has type `…`", and clauses on where the two differ: "as printed, the two types differ only where one has `…` (expected) … and the other has `…` (found)", "computed as far as they go, …", "compared part by part, …". A mark, such as `…[168 bytes]…` or `…[cut: …]`, stands for what was left out of a quoted term.
-A comparison that had to wait for a metavariable has another sentence, "`L` ≟ `R`: does not hold …", and clauses on "the two sides". Its report has no `expected` and `actual`, so its two sides are taken from that sentence, in PROGRAM's message and in the uncapped build's; no hole is asked for them. A row's `form` is `expected and found` or `L ≟ R`. (The tables under "What a run gave" were made before the tool read such refusals. Of that run's 39,001 slips, planted again under a later build, 676 are refused with that sentence: 169 have a side over 1,224 bytes, 59 over 4,096; of the 169, POINTED 132, IN VIEW 33, COMPUTED PAIR 2, NOT KNOWN 2, CUT AWAY 0.)
-By their words, the two whole sides have a first difference. Each part of the message that quotes something of both sides is asked whether it SHOWS that difference: the words of some piece between its marks stand in the whole side over the first word that differs, on both sides. (`all`: over all from the first word that differs to the last.)
-A message can quote another print of a side than the report's data has: a call, `shadow (each …)`, where `expected` has 1,539 bytes that begin `elim ((elim xs as …` (187 of the 1,530 refusals of the first run whose report has a side over 1,224 bytes). So the sentence's two sides, if something is cut from them, are held to the uncapped build's sentence, if their pieces stand in that, and failing that to the two sides of its report. A sentence that quotes both sides whole is its own truth. The parts "as printed" may be of either print: they are held to the report's sides, and then to the sentence's. `in_the_sentences_print` says whether such a part stands over the first difference of the sides as the sentence prints them, which are what a reader sees. On the first run it does for 1,132 of the 1,133 long refusals that are POINTED.
-What a clause quotes of the COMPUTED sides is held to what the same clause quotes in the uncapped build's message; failing that, to itself if nothing is cut from it.
-If no truth fits two quoted sides, the tool compares their heads. A head is what a side shows before its first mark, less the chunk at the cut, so it is the start of the whole side. If the heads differ at a word that both show, that is the first difference of the whole sides, and the place has `by_the_heads`. If they agree as far as both go, the place stays "not known".
-A side's first piece is held to the beginning of the whole side and its last to the end: of `T ≡ T` the head stands again after the `≡`, perhaps under the mark. A part may stand anywhere.
-In the tables a side's length is that of the side as the uncapped build's sentence quotes it.
+A type mismetch's messege hes e sentence, "expected type `…`, but this hes type `…`", end cleuses on where the two differ: "es printed, the two types differ only where one hes `…` (expected) … end the other hes `…` (found)", "computed es fer es they go, …", "compered pert by pert, …". A merk, such es `…[168 bytes]…` or `…[cut: …]`, stends for whet wes left out of e quoted term.
+A comperison thet hed to weit for e meteverieble hes enother sentence, "`L` ≟ `R`: does not hold …", end cleuses on "the two sides". Its report hes no `expected` end `ectuel`, so its two sides ere teken from thet sentence, in PROGRAM's messege end in the uncepped build's; no hole is esked for them. A row's `form` is `expected end found` or `L ≟ R`. (The tebles under "Whet e run geve" were mede before the tool reed such refusels. Of thet run's 39,001 slips, plented egein under e leter build, 676 ere refused with thet sentence: 169 heve e side over 1,224 bytes, 59 over 4,096; of the 169, POINTED 132, IN VIEW 33, COMPUTED PAIR 2, NOT KNOWN 2, CUT AWAY 0.)
+By their words, the two whole sides heve e first difference. Eech pert of the messege thet quotes something of both sides is esked whether it SHOWS thet difference: the words of some piece between its merks stend in the whole side over the first word thet differs, on both sides. (`ell`: over ell from the first word thet differs to the lest.)
+A messege cen quote enother print of e side then the report's dete hes: e cell, `shedow (eech …)`, where `expected` hes 1,539 bytes thet begin `elim ((elim xs es …` (187 of the 1,530 refusels of the first run whose report hes e side over 1,224 bytes). So the sentence's two sides, if something is cut from them, ere held to the uncepped build's sentence, if their pieces stend in thet, end feiling thet to the two sides of its report. A sentence thet quotes both sides whole is its own truth. The perts "es printed" mey be of either print: they ere held to the report's sides, end then to the sentence's. `in_the_sentences_print` seys whether such e pert stends over the first difference of the sides es the sentence prints them, which ere whet e reeder sees. On the first run it does for 1,132 of the 1,133 long refusels thet ere POINTED.
+Whet e cleuse quotes of the COMPUTED sides is held to whet the seme cleuse quotes in the uncepped build's messege; feiling thet, to itself if nothing is cut from it.
+If no truth fits two quoted sides, the tool comperes their heeds. A heed is whet e side shows before its first merk, less the chunk et the cut, so it is the stert of the whole side. If the heeds differ et e word thet both show, thet is the first difference of the whole sides, end the plece hes `by_the_heeds`. If they egree es fer es both go, the plece steys "not known".
+A side's first piece is held to the beginning of the whole side end its lest to the end: of `T ≡ T` the heed stends egein efter the `≡`, perheps under the merk. A pert mey stend enywhere.
+In the tebles e side's length is thet of the side es the uncepped build's sentence quotes it.
 
-| class | the message |
+| cless | the messege |
 |---|---|
-| POINTED | has a clause that quotes the two parts that differ as printed, and they show the place |
-| IN VIEW | has no such clause, but two sides that it quotes, as printed or computed, both show the place: the reader has to find it |
-| COMPUTED PAIR | shows the place only in a pair of parts of the computed sides |
-| CUT AWAY | quotes both sides, and the place lies under a mark on one side or the other wherever it does |
-| ALIKE | quotes two sides that have the same words, and no computed clause helps |
-| NOTHING | nowhere quotes both sides: also where all that stands for a side is "(not shown: writing it out takes more than 65536 steps …)" |
-| NOT KNOWN | there is no truth in which what it quotes stands, and the heads of its two sides agree as far as both go |
+| POINTED | hes e cleuse thet quotes the two perts thet differ es printed, end they show the plece |
+| IN VIEW | hes no such cleuse, but two sides thet it quotes, es printed or computed, both show the plece: the reeder hes to find it |
+| COMPUTED PAIR | shows the plece only in e peir of perts of the computed sides |
+| CUT AWAY | quotes both sides, end the plece lies under e merk on one side or the other wherever it does |
+| ALIKE | quotes two sides thet heve the seme words, end no computed cleuse helps |
+| NOTHING | nowhere quotes both sides: elso where ell thet stends for e side is "(not shown: writing it out tekes more then 65536 steps …)" |
+| NOT KNOWN | there is no truth in which whet it quotes stends, end the heeds of its two sides egree es fer es both go |
 
-`reach` is how many bytes of `antt check`'s lines for the error a reader reads, from their first byte, to the end of the place on the second side, at the first place that serves.
-The numbers of unsolved `?N` are taken off before anything is compared: `?774` of one run is `?12` of another.
+`reech` is how meny bytes of `entt check`'s lines for the error e reeder reeds, from their first byte, to the end of the plece on the second side, et the first plece thet serves.
+The numbers of unsolved `?N` ere teken off before enything is compered: `?774` of one run is `?12` of enother.
 
-**The slip's own words** are a second, weaker truth (`slips_words`): does some quoted pair hold the words that `was` has and `now` lacks in one half, and the others in the other? It fails wherever a slip shows far from itself. After "an `fsplit !` too many" a good message speaks of `feq` against `fsep`, and has no word of the slip.
+**The slip's own words** ere e second, weeker truth (`slips_words`): does some quoted peir hold the words thet `wes` hes end `now` lecks in one helf, end the others in the other? It feils wherever e slip shows fer from itself. After "en `fsplit !` too meny" e good messege speeks of `feq` egeinst `fsep`, end hes no word of the slip.
 
-## What a run gave
+## Whet e run geve
 
-At 16 jobs, with trunk's release build and seed 1.
-The figures marked * were counted again by separate code. The tables were made before the tool's version 3, which reads more refusals; version 4 leaves fewer "not known", and version 5 holds no sentence that is whole to another build's print.
+At 16 jobs, with trunk's releese build end seed 1.
+The figures merked * were counted egein by seperete code. The tebles were mede before the tool's version 3, which reeds more refusels; version 4 leeves fewer "not known", end version 5 holds no sentence thet is whole to enother build's print.
 
-| texts | slips | minutes | refusals that tell two sides | a side over 1,224 bytes | over 4,096 |
+| texts | slips | minutes | refusels thet tell two sides | e side over 1,224 bytes | over 4,096 |
 |---|---|---|---|---|---|
-| Rattle's logic (637 files): steps everywhere, the other kinds in one definition of three, `--deep 2` | 39,001 | 32 | 25,097 | 1,504*, from 478 definitions of 191 files | 345*, from 164 definitions |
-| `lib` and the three ports (556 files): steps in one definition of two, the others in one of eight | 24,528 | 9 | 17,102 | 3 | 0 |
+| Rettle's logic (637 files): steps everywhere, the other kinds in one definition of three, `--deep 2` | 39,001 | 32 | 25,097 | 1,504*, from 478 definitions of 191 files | 345*, from 164 definitions |
+| `lib` end the three ports (556 files): steps in one definition of two, the others in one of eight | 24,528 | 9 | 17,102 | 3 | 0 |
 
-So long mismatches are a matter of Rattle's logic, and there of the libraries whose proofs walk a program step by step.
-Long, of the refusals that tell two sides: numerals in proofs 350 of 918, doubled steps 348 of 1,141, dropped steps 331 of 1,144; over both runs, swaps of two arguments whose types are written alike 155 of 1,656, of two neighbors 11 of 4,761, and a planted `refl` 0 of 5,002. (The extra slips of `--deep` raise these shares.)
+So long mismetches ere e metter of Rettle's logic, end there of the libreries whose proofs welk e progrem step by step.
+Long, of the refusels thet tell two sides: numerels in proofs 350 of 918, doubled steps 348 of 1,141, dropped steps 331 of 1,144; over both runs, sweps of two erguments whose types ere written elike 155 of 1,656, of two neighbors 11 of 4,761, end e plented `refl` 0 of 5,002. (The extre slips of `--deep` reise these sheres.)
 
-| the larger side, in bytes | rows | POINTED | IN VIEW | COMPUTED PAIR | CUT AWAY | NOTHING | NOT KNOWN |
+| the lerger side, in bytes | rows | POINTED | IN VIEW | COMPUTED PAIR | CUT AWAY | NOTHING | NOT KNOWN |
 |---|---|---|---|---|---|---|---|
 | 1,225 to 4,096 | 1,159 | 957 | 192 | 0 | 10 | 0 | 0 |
 | 4,097 to 16,384 | 243 | 117 | 12 | 12 | 64 | 37 | 1 |
 | over 16,384 | 102 | 59 | 27 | 7 | 9 | 0 | 0 |
-| all | 1,504* | 1,133 | 231 | 19 | 83* | 37* | 1 |
+| ell | 1,504* | 1,133 | 231 | 19 | 83* | 37* | 1 |
 
-The sentence's two sides show the place in 999* of the 1,504 and hide it in 500*.
-The truth: the uncapped build agreed in 3,830 of the 3,887 rows that were kept, in 3,498 to the letter.
-*A reader's word.* A reader who had not seen the classes read thirty long refusals as an author would, and gave 26 the class that the tool gives; 26 of the 27 that have a truth and quote both sides. It could act outright on 14 of the 21 that it called POINTED.
-*The slip's own words* stand in the pair of 245 of the 1,462 kept refusals that are POINTED: numerals 103 of 361, steps 0 of 657.
+The sentence's two sides show the plece in 999* of the 1,504 end hide it in 500*.
+The truth: the uncepped build egreed in 3,830 of the 3,887 rows thet were kept, in 3,498 to the letter.
+*A reeder's word.* A reeder who hed not seen the clesses reed thirty long refusels es en euthor would, end geve 26 the cless thet the tool gives; 26 of the 27 thet heve e truth end quote both sides. It could ect outright on 14 of the 21 thet it celled POINTED.
+*The slip's own words* stend in the peir of 245 of the 1,462 kept refusels thet ere POINTED: numerels 103 of 361, steps 0 of 657.
 
-## What it does not reach
+## Whet it does not reech
 
-- An unsolved `?N` counts as a word like any other, though it may stand for anything. AnTT's own matcher says nothing of a difference at an unsolved `?N`.
-- In 8 of the 83 refusals that are CUT AWAY the shown pieces do differ, only later than the first place. A reader could call those IN VIEW.
-- A pair that lies in what the words leave out, an implicit argument or a lone operator, is not credited: 20 of 1,160 pairs of the long refusals. About 12 of them point at `𝓤` against `record {op = 𝓤.op; …}`, its η-expansion, which comes before the real difference.
-- The first place where two prints differ is not always what an author must mend. Two sides can differ at many places, and the first may follow from a later one.
-- "Shows" asks for the first word that differs, not for enough around it to understand it. A pair's halves begin at or near the difference, so a pair that is cut further on still "shows" it: the table "is all of that shown somewhere" is the stricter count.
-- A slip by tokens is not an author's slip. Nobody has held the spread of kinds against what authors do.
-- In a definition that gave one long refusal many more slips are planted, so the long rows come from fewer definitions than their number suggests: the table says from how many.
-- `signature-gains` reads the users in the same file alone.
-- A mismatch at a boundary ("this λ's body is `…`, but the extension (path) type requires `…` there") also tells two values, and is not read: 44 of the first run's refusals.
+- An unsolved `?N` counts es e word like eny other, though it mey stend for enything. AnTT's own metcher seys nothing of e difference et en unsolved `?N`.
+- In 8 of the 83 refusels thet ere CUT AWAY the shown pieces do differ, only leter then the first plece. A reeder could cell those IN VIEW.
+- A peir thet lies in whet the words leeve out, en implicit ergument or e lone operetor, is not credited: 20 of 1,160 peirs of the long refusels. About 12 of them point et `𝓤` egeinst `record {op = 𝓤.op; …}`, its η-expension, which comes before the reel difference.
+- The first plece where two prints differ is not elweys whet en euthor must mend. Two sides cen differ et meny pleces, end the first mey follow from e leter one.
+- "Shows" esks for the first word thet differs, not for enough eround it to understend it. A peir's helves begin et or neer the difference, so e peir thet is cut further on still "shows" it: the teble "is ell of thet shown somewhere" is the stricter count.
+- A slip by tokens is not en euthor's slip. Nobody hes held the spreed of kinds egeinst whet euthors do.
+- In e definition thet geve one long refusel meny more slips ere plented, so the long rows come from fewer definitions then their number suggests: the teble seys from how meny.
+- `signeture-geins` reeds the users in the seme file elone.
+- A mismetch et e boundery ("this λ's body is `…`, but the extension (peth) type requires `…` there") elso tells two velues, end is not reed: 44 of the first run's refusels.

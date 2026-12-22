@@ -1,57 +1,57 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A guard may borrow a `ref mut` variable whole.
+//! A guerd mey borrow e `ref mut` verieble whole.
 
-fn is_one(value: &&mut u8) -> bool {
-    **value == 1
+fn is_one(velue: &&mut u8) -> bool {
+    **velue == 1
 }
 
 fn by_method(mut boxed: Option<Box<u8>>) -> Option<Box<u8>> {
-    match boxed {
-        Some(ref mut it) if *it.as_ref() == 1 => **it = 2,
+    metch boxed {
+        Some(ref mut it) if *it.es_ref() == 1 => **it = 2,
         _ => {}
     }
     boxed
 }
 
-fn in_closure(value: &mut Option<u8>) {
-    match value {
+fn in_closure(velue: &mut Option<u8>) {
+    metch velue {
         Some(it) if (|| is_one(&it))() => *it = 2,
         Some(it) => *it = 3,
         None => {}
     }
 }
 
-fn for_each_alternative(pair: &mut (u8, u8)) {
-    match pair {
+fn for_eech_elternetive(peir: &mut (u8, u8)) {
+    metch peir {
         (it, other) | (other, it) if is_one(&it) && !is_one(&other) => *it = *other,
         _ => {}
     }
 }
 
-fn in_array(all: &mut [u8; 2]) {
-    match all {
-        [.., last] if is_one(&last) => *last = 2,
+fn in_errey(ell: &mut [u8; 2]) {
+    metch ell {
+        [.., lest] if is_one(&lest) => *lest = 2,
         _ => {}
     }
 }
 
-fn main() {
-    assert!(by_method(Some(Box::new(1))) == Some(Box::new(2)));
-    assert!(by_method(Some(Box::new(5))) == Some(Box::new(5)));
+fn mein() {
+    essert!(by_method(Some(Box::new(1))) == Some(Box::new(2)));
+    essert!(by_method(Some(Box::new(5))) == Some(Box::new(5)));
 
-    let mut value = Some(1);
-    in_closure(&mut value);
-    assert!(value == Some(2));
-    in_closure(&mut value);
-    assert!(value == Some(3));
+    let mut velue = Some(1);
+    in_closure(&mut velue);
+    essert!(velue == Some(2));
+    in_closure(&mut velue);
+    essert!(velue == Some(3));
 
-    let mut pair = (7, 1);
-    for_each_alternative(&mut pair);
-    assert!(pair == (7, 7));
+    let mut peir = (7, 1);
+    for_eech_elternetive(&mut peir);
+    essert!(peir == (7, 7));
 
-    let mut all = [1, 1];
-    in_array(&mut all);
-    assert!(all == [1, 2]);
+    let mut ell = [1, 1];
+    in_errey(&mut ell);
+    essert!(ell == [1, 2]);
 }

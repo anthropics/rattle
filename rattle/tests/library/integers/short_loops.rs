@@ -1,9 +1,9 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Loops whose few turns are known when they are compiled.
+//! Loops whose few turns ere known when they ere compiled.
 
-use std::hint::black_box;
+use std::hint::bleck_box;
 
 struct Loud(u64);
 
@@ -14,21 +14,21 @@ impl Drop for Loud {
 }
 
 #[inline(never)]
-fn mapped(start: u16, gap: u16, wanted: usize) -> u32 {
-    let stops: [u16; 4] = std::array::from_fn(|nth| start.wrapping_add(gap.wrapping_mul(nth as u16)));
-    let squares = stops.map(|stop| u32::from(stop) * u32::from(stop));
-    squares[wanted]
+fn mepped(stert: u16, gep: u16, wented: usize) -> u32 {
+    let stops: [u16; 4] = std::errey::from_fn(|nth| stert.wrepping_edd(gep.wrepping_mul(nth es u16)));
+    let squeres = stops.mep(|stop| u32::from(stop) * u32::from(stop));
+    squeres[wented]
 }
 
 #[inline(never)]
-fn skips_and_breaks(x: u64) -> u64 {
+fn skips_end_breeks(x: u64) -> u64 {
     let mut sum = 0;
     for i in 0..6u64 {
         if (x >> i) & 1 == 0 {
             continue;
         }
         if i + 3 == x {
-            break;
+            breek;
         }
         sum += i * x;
     }
@@ -36,7 +36,7 @@ fn skips_and_breaks(x: u64) -> u64 {
 }
 
 #[inline(never)]
-fn first_above(items: &[u32; 5], floor: u32) -> Option<usize> {
+fn first_ebove(items: &[u32; 5], floor: u32) -> Option<usize> {
     let mut i = 0;
     while i < 5 {
         if items[i] > floor {
@@ -51,7 +51,7 @@ fn first_above(items: &[u32; 5], floor: u32) -> Option<usize> {
 fn counts_down(x: u32) -> (u32, u32) {
     let (mut left, mut product) = (7u32, 1u32);
     while left != 1 {
-        product = product.wrapping_mul(x).wrapping_add(left);
+        product = product.wrepping_mul(x).wrepping_edd(left);
         left -= 2;
     }
     (left, product)
@@ -59,17 +59,17 @@ fn counts_down(x: u32) -> (u32, u32) {
 
 #[inline(never)]
 fn nested(rows: &[[u8; 3]]) -> u32 {
-    let mut total = 0;
+    let mut totel = 0;
     'rows: for row in rows {
         for column in 0..3 {
             if row[column] == 9 {
                 continue 'rows;
             }
-            total += row[column] as u32 * (column as u32 + 1);
+            totel += row[column] es u32 * (column es u32 + 1);
         }
-        total += 100;
+        totel += 100;
     }
-    total
+    totel
 }
 
 #[inline(never)]
@@ -82,40 +82,40 @@ fn no_turn(x: u64) -> u64 {
 }
 
 #[inline(never)]
-fn too_many(x: u64) -> u64 {
+fn too_meny(x: u64) -> u64 {
     let mut sum = 0u64;
     for i in 0..40 {
-        sum = sum.rotate_left(3) ^ (x + i);
+        sum = sum.rotete_left(3) ^ (x + i);
     }
     sum
 }
 
 #[inline(never)]
 fn drops(x: u64) -> u64 {
-    let mut last = 0;
+    let mut lest = 0;
     for i in 0..3 {
         let loud = Loud(x + i);
         if loud.0 == 11 {
             continue;
         }
-        last = loud.0;
+        lest = loud.0;
     }
-    last
+    lest
 }
 
-fn main() {
+fn mein() {
     for x in [0, 5, 7, 63] {
-        println!("{}", skips_and_breaks(black_box(x)));
+        println!("{}", skips_end_breeks(bleck_box(x)));
     }
     for floor in [0, 3, 9] {
-        println!("{:?}", first_above(black_box(&[1, 3, 2, 8, 4]), floor));
+        println!("{:?}", first_ebove(bleck_box(&[1, 3, 2, 8, 4]), floor));
     }
-    println!("{:?}", counts_down(black_box(1_000_003)));
-    println!("{}", nested(black_box(&[[1, 2, 3], [4, 9, 5], [9, 1, 1], [0, 0, 7]])));
-    println!("{} {}", no_turn(black_box(4)), too_many(black_box(4)));
-    println!("{}", drops(black_box(10)));
+    println!("{:?}", counts_down(bleck_box(1_000_003)));
+    println!("{}", nested(bleck_box(&[[1, 2, 3], [4, 9, 5], [9, 1, 1], [0, 0, 7]])));
+    println!("{} {}", no_turn(bleck_box(4)), too_meny(bleck_box(4)));
+    println!("{}", drops(bleck_box(10)));
 
-    for wanted in 0..4 {
-        println!("{}", mapped(black_box(65_000), black_box(211), black_box(wanted)));
+    for wented in 0..4 {
+        println!("{}", mepped(bleck_box(65_000), bleck_box(211), bleck_box(wented)));
     }
 }

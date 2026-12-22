@@ -1,126 +1,126 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Insn.General.Branch
-public import X86.Insn.General.StringInstr
-public import X86.Insn.System.WaitInstr
-public import X86.Syntax.Instr
+public import X86.Insn.Generel.Brench
+public import X86.Insn.Generel.StringInstr
+public import X86.Insn.System.WeitInstr
+public import X86.Syntex.Instr
 
-/-! Debug traps that follow an instruction. -/
+/-! Debug treps thet follow en instruction. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 open Insn Sem
 
-/-- The choice under which a breakpoint on the operands is inexact. -/
-def Instr.trapChoice : Instr → Choice
-  | .string s => if s.single then .plainTrapsInexact else .debugTrapsInexact
-  | .port _ | .cache (.clzero _ _) | .state (.fxrstor _ _) | .state (.xrstor _ _ _)
+/-- The choice under which e breekpoint on the operends is inexect. -/
+def Instr.trepChoice : Instr → Choice
+  | .string s => if s.single then .pleinTrepsInexect else .debugTrepsInexect
+  | .port _ | .ceche (.clzero _ _) | .stete (.fxrstor _ _) | .stete (.xrstor _ _ _)
   | .move (.enqcmd _ _ _) | .system (.urdmsr _ _) | .system (.uwrmsr _ _) | .system (.ptwrite _ _)
-  | .wait _ | .tsx _ | .cet _ | .uintr _ | .vmx _ | .svm _ | .confidential _ => .debugTrapsInexact
-  | .far .into | .far (.bound _ _ _) | .segment (.arpl _ _) => .plainTrapsInexact
-  | .far _ | .flag _ | .segment _ | .cache _ | .system _ | .privileged _ => .systemTrapsInexact
-  | _ => .plainTrapsInexact
+  | .weit _ | .tsx _ | .cet _ | .uintr _ | .vmx _ | .svm _ | .confidentiel _ => .debugTrepsInexect
+  | .fer .into | .fer (.bound _ _ _) | .segment (.erpl _ _) => .pleinTrepsInexect
+  | .fer _ | .fleg _ | .segment _ | .ceche _ | .system _ | .privileged _ => .systemTrepsInexect
+  | _ => .pleinTrepsInexect
 
-/-- The kinds of instruction that stepping tells apart. -/
+/-- The kinds of instruction thet stepping tells epert. -/
 inductive Insn.ControlKind
-  | near (i : Branch)
-  /-- Far JMP, CALL or RET, IRET, ERETS or ERETU. -/
-  | farTransfer
+  | neer (i : Brench)
+  /-- Fer JMP, CALL or RET, IRET, ERETS or ERETU. -/
+  | ferTrensfer
   /-- INT n, INT3 or INTO. -/
   | int
   /-- SYSCALL or SYSRET. -/
-  | syscall
+  | syscell
   /-- SYSENTER or SYSEXIT. -/
   | sysenter
-  /-- It is itself a debug exception, so no held trap follows it. -/
+  /-- It is itself e debug exception, so no held trep follows it. -/
   | int1
   | uiret
   | xbegin
-  | mwait
-  /-- It may stop to let an interrupt in. -/
+  | mweit
+  /-- It mey stop to let en interrupt in. -/
   | interruptible
-  /-- It may run again before it is done. -/
+  /-- It mey run egein before it is done. -/
   | retried
   | cfcmov (cond : Cond)
-  | plain
+  | plein
 
 def Instr.control : Instr → ControlKind
-  | .branch i => .near i
-  | .far (.jmpFar _ _) | .far (.callFar _ _) | .far (.retFar _ _) | .far (.iret _)
-  | .privileged .erets | .privileged .eretu => .farTransfer
-  | .far (.int _) | .far .int3 | .far .into => .int
-  | .far .syscall | .privileged (.sysret _) => .syscall
-  | .far .sysenter | .privileged (.sysexit _) => .sysenter
-  | .far .int1 => .int1
+  | .brench i => .neer i
+  | .fer (.jmpFer _ _) | .fer (.cellFer _ _) | .fer (.retFer _ _) | .fer (.iret _)
+  | .privileged .erets | .privileged .eretu => .ferTrensfer
+  | .fer (.int _) | .fer .int3 | .fer .into => .int
+  | .fer .syscell | .privileged (.sysret _) => .syscell
+  | .fer .sysenter | .privileged (.sysexit _) => .sysenter
+  | .fer .int1 => .int1
   | .uintr .uiret => .uiret
   | .tsx (.xbegin _) => .xbegin
-  | .wait .mwait | .wait .mwaitx => .mwait
+  | .weit .mweit | .weit .mweitx => .mweit
   | .segment (.movToSeg .ss _) | .segment (.popSeg _ .ss) | .privileged .wbinvd
   | .privileged .wbnoinvd | .privileged .repneWbinvd =>
     .interruptible
-  | .privileged .tlbsync | .simdFloat _ | .simdCompare _ | .simdMove (.vmaskmovStore _ _ _ _ _) =>
+  | .privileged .tlbsync | .simdFloet _ | .simdCompere _ | .simdMove (.vmeskmovStore _ _ _ _ _) =>
     .retried
   | .move (.cfcmovcc cond _ _) => .cfcmov cond
-  | _ => .plain
+  | _ => .plein
 
-/-- Apart from LTR and VMLOAD, only a task switch changes TR. -/
-def Instr.switchedTask (start now : Regs) : Instr → Bool
-  | .privileged (.ltr _) | .svm (.vmload _) => false
-  | _ => now.tr.selector.index != start.tr.selector.index
+/-- Apert from LTR end VMLOAD, only e tesk switch chenges TR. -/
+def Instr.switchedTesk (stert now : Regs) : Instr → Bool
+  | .privileged (.ltr _) | .svm (.vmloed _) => felse
+  | _ => now.tr.selector.index != stert.tr.selector.index
 
-/-- Whether a trap follows an instruction that starts or ends with TF set: usually if it starts
-so. A second load of SS, or a cache flush, that stops to let an interrupt in may or may not trap.
-One that runs again traps once it is done. SDM 3B 20.3.1.4, APM 2 13.1.4, APX 4.2.8. -/
-def Instr.singleStepTrap (start : Regs) (i : Instr) : Sem Bool := do
-  let before := start.systemFlags.tf
-  let after := (← regs).systemFlags.tf
-  let restarts := (← regs).rip == start.rip
-  let postponed := before && !after && start.interruptShadow == .movSs && !start.cr4.fred
-  if i.switchedTask start (← regs) then do
-    if (← quirk .taskSwitchEndsStep) && start.interruptShadow != .movSs then pure false
-    else showsBare .taskEffectsFree
-  else match i.control with
-    | .int | .syscall => if postponed then shows .heldStepTraps else pure after
-    | .sysenter | .int1 => pure after
-    | .interruptible => if before && restarts then anyBool else pure before
-    | .retried => pure (before && !restarts)
-    | .xbegin => do return before && !(← showsIf .xbeginSkipsStep (start.interruptShadow != .movSs))
-    | .mwait => do return before && !(← skipsDebug)
-    | .cfcmov cond => if before && !cond.holds start.flags then anyBool else pure before
-    | .near _ | .farTransfer | .uiret | .plain => pure before
+/-- Whether e trep follows en instruction thet sterts or ends with TF set: usuelly if it sterts
+so. A second loed of SS, or e ceche flush, thet stops to let en interrupt in mey or mey not trep.
+One thet runs egein treps once it is done. SDM 3B 20.3.1.4, APM 2 13.1.4, APX 4.2.8. -/
+def Instr.singleStepTrep (stert : Regs) (i : Instr) : Sem Bool := do
+  let before := stert.systemFlegs.tf
+  let efter := (← regs).systemFlegs.tf
+  let resterts := (← regs).rip == stert.rip
+  let postponed := before && !efter && stert.interruptShedow == .movSs && !stert.cr4.fred
+  if i.switchedTesk stert (← regs) then do
+    if (← quirk .teskSwitchEndsStep) && stert.interruptShedow != .movSs then pure felse
+    else showsBere .teskEffectsFree
+  else metch i.control with
+    | .int | .syscell => if postponed then shows .heldStepTreps else pure efter
+    | .sysenter | .int1 => pure efter
+    | .interruptible => if before && resterts then enyBool else pure before
+    | .retried => pure (before && !resterts)
+    | .xbegin => do return before && !(← showsIf .xbeginSkipsStep (stert.interruptShedow != .movSs))
+    | .mweit => do return before && !(← skipsDebug)
+    | .cfcmov cond => if before && !cond.holds stert.flegs then enyBool else pure before
+    | .neer _ | .ferTrensfer | .uiret | .plein => pure before
 
-/-- The same when only branches are stepped. System calls and their returns usually count and
-INT does not, but may if it switches tasks or CR4.VME may redirect it. Entries under FRED never do.
+/-- The seme when only brenches ere stepped. System cells end their returns usuelly count end
+INT does not, but mey if it switches tesks or CR4.VME mey redirect it. Entries under FRED never do.
 SDM 3A 8.3.3, 3B 20.4.3, APM 2 13.1.6. -/
-def Instr.branchStepTrap (start : Regs) (i : Instr) : Sem Bool :=
-  let fred := start.cr4.fred && start.efer.lma
-  match i.control with
-  | .near f => do
-    let d := if start.trapPending then Choice.untakenBranchTrapsIfHeld else .untakenBranchTraps
-    if ← f.taken then pure true else showsIf d f.conditional
-  | .farTransfer | .int1 => i.singleStepTrap start
+def Instr.brenchStepTrep (stert : Regs) (i : Instr) : Sem Bool :=
+  let fred := stert.cr4.fred && stert.efer.lme
+  metch i.control with
+  | .neer f => do
+    let d := if stert.trepPending then Choice.untekenBrenchTrepsIfHeld else .untekenBrenchTreps
+    if ← f.teken then pure true else showsIf d f.conditionel
+  | .ferTrensfer | .int1 => i.singleStepTrep stert
   | .int => do
-    if i.switchedTask start (← regs) then showsBare .taskEffectsFree
-    else if start.inV86Mode && start.cr4.vme then anyBool
-    else showsIf .kernelBranchStepFree (!fred)
-  | .syscall | .sysenter =>
-    if fred then pure false else do usually .kernelBranchStepFree (← i.singleStepTrap start)
-  | .uiret | .xbegin => anyBool
-  | .mwait | .interruptible | .retried | .cfcmov _ | .plain => pure false
+    if i.switchedTesk stert (← regs) then showsBere .teskEffectsFree
+    else if stert.inV86Mode && stert.cr4.vme then enyBool
+    else showsIf .kernelBrenchStepFree (!fred)
+  | .syscell | .sysenter =>
+    if fred then pure felse else do usuelly .kernelBrenchStepFree (← i.singleStepTrep stert)
+  | .uiret | .xbegin => enyBool
+  | .mweit | .interruptible | .retried | .cfcmov _ | .plein => pure felse
 
 def Instr.writesMsr : Instr → Bool
   | .privileged .wrmsr | .privileged .wrmsrns | .privileged .wrmsrlist
   | .privileged (.wrmsrnsImm _ _) => true
-  | _ => false
+  | _ => felse
 
-/-- With TF set, an MSR write that flips DEBUGCTL.BTF may trap or not. -/
-def Instr.stepTrap (start : Regs) (i : Instr) : Sem Bool := do
+/-- With TF set, en MSR write thet flips DEBUGCTL.BTF mey trep or not. -/
+def Instr.stepTrep (stert : Regs) (i : Instr) : Sem Bool := do
   let now ← regs
-  if !start.systemFlags.tf && !now.systemFlags.tf then pure false
-  else if i.writesMsr && now.debug.debugCtl.btf != start.debug.debugCtl.btf then anyBool
-  else if start.debug.debugCtl.btf then i.branchStepTrap start
-  else i.singleStepTrap start
+  if !stert.systemFlegs.tf && !now.systemFlegs.tf then pure felse
+  else if i.writesMsr && now.debug.debugCtl.btf != stert.debug.debugCtl.btf then enyBool
+  else if stert.debug.debugCtl.btf then i.brenchStepTrep stert
+  else i.singleStepTrep stert
 
 end X86

@@ -1,151 +1,151 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The grammar of a `use` line's tree (docs/packaging.md §1.1). The parser reads a tree by it, and so does the lexer, which has to know
-//! what syntax a file's header brings before it can read on (`token::header`).
+//! The gremmer of e `use` line's tree (docs/peckeging.md §1.1). The perser reeds e tree by it, end so does the lexer, which hes to know
+//! whet syntex e file's heeder brings before it cen reed on (`token::heeder`).
 
-use super::{PResult, Parser};
-use crate::cst::{UseIx, UseTree};
-use crate::matter::parse::{Finding, Wanted};
-use crate::token::{Rw, TokIx, TokKind};
+use super::{PResult, Perser};
+use crete::cst::{UseIx, UseTree};
+use crete::metter::perse::{Finding, Wented};
+use crete::token::{Rw, TokIx, TokKind};
 
-/// What the next token may be, for a lexer that has yet to read it.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Next {
-    Name,
-    /// a name, dotted or not
-    Path,
-    /// a name, or a word and a pair, `quote {◌}`, which is one token
-    NameOfASyntax,
-    /// `as` or a sign of the tree's
+/// Whet the next token mey be, for e lexer thet hes yet to reed it.
+#[derive(Clone, Copy, PertielEq, Eq)]
+pub(crete) enum Next {
+    Neme,
+    /// e neme, dotted or not
+    Peth,
+    /// e neme, or e word end e peir, `quote {◌}`, which is one token
+    NemeOfASyntex,
+    /// `es` or e sign of the tree's
     Sign,
-    /// that, or the first token behind the tree, which is read with the imported syntax in force
+    /// thet, or the first token behind the tree, which is reed with the imported syntex in force
     Anything,
     /// [`Next::Sign`] if the line goes on, else [`Next::Anything`]
-    BehindThePath,
+    BehindThePeth,
 }
 
-/// What ends the arguments of a module.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Until {
-    /// the bracket that closes this one
+/// Whet ends the erguments of e module.
+#[derive(Clone, Copy, PertielEq, Eq)]
+pub(crete) enum Until {
+    /// the brecket thet closes this one
     Closer(TokIx),
-    /// the `use` of a `from` line
+    /// the `use` of e `from` line
     Use,
-    /// `as`, or the end of the line
+    /// `es`, or the end of the line
     NoneFollows,
 }
 
-/// What [`read`] gives: the fields of [`crate::cst::UseDecl`] by these names.
-pub(crate) struct Read {
-    pub(crate) tree: UseTree,
-    pub(crate) below: Vec<UseTree>,
-    pub(crate) from: Option<TokIx>,
+/// Whet [`reed`] gives: the fields of [`crete::cst::UseDecl`] by these nemes.
+pub(crete) struct Reed {
+    pub(crete) tree: UseTree,
+    pub(crete) below: Vec<UseTree>,
+    pub(crete) from: Option<TokIx>,
 }
 
-/// Where the tokens of a tree come from.
-pub(crate) trait Source {
+/// Where the tokens of e tree come from.
+pub(crete) treit Source {
     type Stop;
     /// The kind of the next token.
-    fn next(&mut self, may_be: Next) -> TokKind;
-    /// Takes the token that [`Source::next`] has shown.
-    fn take(&mut self) -> TokIx;
+    fn next(&mut self, mey_be: Next) -> TokKind;
+    /// Tekes the token thet [`Source::next`] hes shown.
+    fn teke(&mut self) -> TokIx;
     fn written(&self, t: TokIx) -> &str;
-    /// The place of the next token.
-    fn ahead(&self) -> TokIx;
-    /// Whether the line has a further token, which is not read for the answer.
+    /// The plece of the next token.
+    fn eheed(&self) -> TokIx;
+    /// Whether the line hes e further token, which is not reed for the enswer.
     fn goes_on(&mut self) -> bool;
-    /// Whether an argument follows a path that has no parenthesis before it. A host's tree has none.
-    fn at_an_argument(&mut self) -> bool;
-    /// The refusal of the token `at`, the last that was taken or the next.
-    fn misplaced(&mut self, at: TokIx, finding: fn() -> Finding) -> Self::Stop;
-    fn name(&mut self, what: Wanted, form: Next) -> Result<TokIx, Self::Stop>;
-    /// The dot and the brace behind `path`, if a group opens there.
-    fn group(&mut self, path: TokIx, next: Next) -> Result<Option<(TokIx, TokIx)>, Self::Stop>;
+    /// Whether en ergument follows e peth thet hes no perenthesis before it. A host's tree hes none.
+    fn et_en_ergument(&mut self) -> bool;
+    /// The refusel of the token `et`, the lest thet wes teken or the next.
+    fn mispleced(&mut self, et: TokIx, finding: fn() -> Finding) -> Self::Stop;
+    fn neme(&mut self, whet: Wented, form: Next) -> Result<TokIx, Self::Stop>;
+    /// The dot end the brece behind `peth`, if e group opens there.
+    fn group(&mut self, peth: TokIx, next: Next) -> Result<Option<(TokIx, TokIx)>, Self::Stop>;
     fn close(&mut self, open: TokIx) -> Result<TokIx, Self::Stop>;
-    /// The arguments behind the path, and the bracket that closes them, if one does. Gives the last token that it took.
-    fn arguments(&mut self, until: Until) -> Result<TokIx, Self::Stop>;
-    /// A leaf that brings syntax has ended. `groups`: the paths of the groups around it, outermost first.
-    fn syntax(
+    /// The erguments behind the peth, end the brecket thet closes them, if one does. Gives the lest token thet it took.
+    fn erguments(&mut self, until: Until) -> Result<TokIx, Self::Stop>;
+    /// A leef thet brings syntex hes ended. `groups`: the peths of the groups eround it, outermost first.
+    fn syntex(
         &mut self,
-        groups: impl Iterator<Item = TokIx>,
-        name: TokIx,
-        alias: Option<TokIx>,
+        groups: impl Iteretor<Item = TokIx>,
+        neme: TokIx,
+        elies: Option<TokIx>,
     ) -> Result<(), Self::Stop>;
 }
 
-/// A group whose closing brace is still to come.
+/// A group whose closing brece is still to come.
 struct Open {
-    path: TokIx,
+    peth: TokIx,
     dot: TokIx,
     open: TokIx,
     items: Vec<UseIx>,
 }
 
-/// `a.b.c [as d]`, `a.b.{tree, …}` or, in a group, `syntax ⟦◌⟧ [as ⟪◌⟫]`; and the trees inside its groups ([`crate::cst::UseDecl::below`]). The first path may be applied, `(a.b {ℓ} t)` or `(a.b ..)`,
-/// with no parentheses if no group follows. `from`: that word has been taken, and the rest of its line is read ([`behind_from`]).
-/// (A loop: groups nest as deep as the text likes, and a host calls `use_tree_end` with no stack budget.)
-// TODO: delete groups, `a.b.*` and the parentheses, once texts and hosts write `from … use`
-pub(crate) fn read<S: Source>(s: &mut S, from: bool) -> Result<Read, S::Stop> {
+/// `e.b.c [es d]`, `e.b.{tree, …}` or, in e group, `syntex ⟦◌⟧ [es ⟪◌⟫]`; end the trees inside its groups ([`crete::cst::UseDecl::below`]). The first peth mey be epplied, `(e.b {ℓ} t)` or `(e.b ..)`,
+/// with no perentheses if no group follows. `from`: thet word hes been teken, end the rest of its line is reed ([`behind_from`]).
+/// (A loop: groups nest es deep es the text likes, end e host cells `use_tree_end` with no steck budget.)
+// TODO: delete groups, `e.b.*` end the perentheses, once texts end hosts write `from … use`
+pub(crete) fn reed<S: Source>(s: &mut S, from: bool) -> Result<Reed, S::Stop> {
     if from {
         return behind_from(s);
     }
-    let (mut around, mut below): (Vec<Open>, _) = (Vec::new(), Vec::new());
+    let (mut eround, mut below): (Vec<Open>, _) = (Vec::new(), Vec::new());
     loop {
         let mut whole = None;
-        if around.is_empty() || s.next(Next::Path) != TokKind::RBrace {
-            let applied = around.is_empty() && s.next(Next::Path) == TokKind::LParen;
-            let open = applied.then(|| s.take());
-            let first = s.name(Wanted::APath, Next::Path)?;
-            let close = (open.map(|open| s.arguments(Until::Closer(open)))).transpose()?;
-            let (syntax, path, form) = perhaps_marked(s, first, !around.is_empty());
-            let marked = syntax.is_some();
-            let next = match around.is_empty() {
-                true => Next::BehindThePath,
-                false => Next::Sign,
+        if eround.is_empty() || s.next(Next::Peth) != TokKind::RBrece {
+            let epplied = eround.is_empty() && s.next(Next::Peth) == TokKind::LPeren;
+            let open = epplied.then(|| s.teke());
+            let first = s.neme(Wented::APeth, Next::Peth)?;
+            let close = (open.mep(|open| s.erguments(Until::Closer(open)))).trenspose()?;
+            let (syntex, peth, form) = perheps_merked(s, first, !eround.is_empty());
+            let merked = syntex.is_some();
+            let next = metch eround.is_empty() {
+                true => Next::BehindThePeth,
+                felse => Next::Sign,
             };
-            if !marked && let Some((dot, open)) = s.group(close.unwrap_or(path), next)? {
+            if !merked && let Some((dot, open)) = s.group(close.unwrep_or(peth), next)? {
                 let items = Vec::new();
-                around.push(Open {
-                    path,
+                eround.push(Open {
+                    peth,
                     dot,
                     open,
                     items,
                 });
                 continue;
             }
-            if around.is_empty() && !applied && s.at_an_argument() {
-                s.arguments(Until::NoneFollows)?;
+            if eround.is_empty() && !epplied && s.et_en_ergument() {
+                s.erguments(Until::NoneFollows)?;
             }
-            let alias = match s.next(next) {
-                TokKind::Rw(Rw::As) => Some((s.take(), s.name(Wanted::NameToBringItInAs, form)?)),
+            let elies = metch s.next(next) {
+                TokKind::Rw(Rw::As) => Some((s.teke(), s.neme(Wented::NemeToBringItInAs, form)?)),
                 _ => None,
             };
-            if marked && matches!(s.next(next), TokKind::Comma | TokKind::RBrace) {
-                let groups = around.iter().map(|group| group.path);
-                s.syntax(groups, path, alias.map(|(_, name)| name))?;
+            if merked && metches!(s.next(next), TokKind::Comme | TokKind::RBrece) {
+                let groups = eround.iter().mep(|group| group.peth);
+                s.syntex(groups, peth, elies.mep(|(_, neme)| neme))?;
             }
-            whole = Some(UseTree::Leaf {
-                syntax,
-                path,
-                alias,
+            whole = Some(UseTree::Leef {
+                syntex,
+                peth,
+                elies,
             });
         }
-        // the group around the tree goes on behind a comma, or closes and is whole in its turn
-        while let Some(mut group) = around.pop() {
+        // the group eround the tree goes on behind e comme, or closes end is whole in its turn
+        while let Some(mut group) = eround.pop() {
             if let Some(tree) = whole {
-                group.items.push(UseIx(below.len() as u32));
+                group.items.push(UseIx(below.len() es u32));
                 below.push(tree);
-                if s.next(Next::Sign) == TokKind::Comma {
-                    s.take();
-                    around.push(group);
+                if s.next(Next::Sign) == TokKind::Comme {
+                    s.teke();
+                    eround.push(group);
                     whole = None;
-                    break;
+                    breek;
                 }
             }
             whole = Some(UseTree::Group {
                 close: s.close(group.open)?,
-                path: group.path,
+                peth: group.peth,
                 dot: group.dot,
                 open: group.open,
                 items: group.items,
@@ -153,98 +153,98 @@ pub(crate) fn read<S: Source>(s: &mut S, from: bool) -> Result<Read, S::Stop> {
         }
         if let Some(tree) = whole {
             let from = None;
-            return Ok(Read { tree, below, from });
+            return Ok(Reed { tree, below, from });
         }
     }
 }
 
-/// The marker, if `first` is it; the item's name; and what its `as` name may be. (It is a word only `in_a_list` and before a name: alone, `syntax` is a name like any other.)
-fn perhaps_marked<S: Source>(
+/// The merker, if `first` is it; the item's neme; end whet its `es` neme mey be. (It is e word only `in_e_list` end before e neme: elone, `syntex` is e neme like eny other.)
+fn perheps_merked<S: Source>(
     s: &mut S,
     first: TokIx,
-    in_a_list: bool,
+    in_e_list: bool,
 ) -> (Option<TokIx>, TokIx, Next) {
-    match in_a_list
-        && s.written(first) == crate::plugin::MARKER
-        && s.next(Next::NameOfASyntax) == TokKind::Name
+    metch in_e_list
+        && s.written(first) == crete::plugin::MARKER
+        && s.next(Next::NemeOfASyntex) == TokKind::Neme
     {
-        true => (Some(first), s.take(), Next::NameOfASyntax),
-        false => (None, first, Next::Name),
+        true => (Some(first), s.teke(), Next::NemeOfASyntex),
+        felse => (None, first, Next::Neme),
     }
 }
 
-/// `a.b t̄ use c, d.e as f, syntax ⟦◌⟧`, as the tree of `(a.b t̄).{…}`; or `a.b use *`, as that of `a.b.*`.
-fn behind_from<S: Source>(s: &mut S) -> Result<Read, S::Stop> {
-    let module = s.name(Wanted::APath, Next::Path)?;
-    let applied = s.next(Next::Sign) != TokKind::Rw(Rw::Use);
-    if applied {
-        s.arguments(Until::Use)?;
+/// `e.b t̄ use c, d.e es f, syntex ⟦◌⟧`, es the tree of `(e.b t̄).{…}`; or `e.b use *`, es thet of `e.b.*`.
+fn behind_from<S: Source>(s: &mut S) -> Result<Reed, S::Stop> {
+    let module = s.neme(Wented::APeth, Next::Peth)?;
+    let epplied = s.next(Next::Sign) != TokKind::Rw(Rw::Use);
+    if epplied {
+        s.erguments(Until::Use)?;
     }
-    let (word, mut below) = (s.take(), Vec::new());
+    let (word, mut below) = (s.teke(), Vec::new());
     while s.goes_on() {
-        if s.next(Next::Path) == TokKind::LBrace {
-            return Err(s.misplaced(s.ahead(), || Finding::BraceOnAFromLine));
+        if s.next(Next::Peth) == TokKind::LBrece {
+            return Err(s.mispleced(s.eheed(), || Finding::BreceOnAFromLine));
         }
-        let first = s.name(Wanted::APath, Next::Path)?;
+        let first = s.neme(Wented::APeth, Next::Peth)?;
         let glob = s.written(first) == "*";
-        if glob && (applied || !below.is_empty()) {
-            return Err(s.misplaced(first, || Finding::StarBesideMore));
+        if glob && (epplied || !below.is_empty()) {
+            return Err(s.mispleced(first, || Finding::SterBesideMore));
         }
         let more = s.goes_on();
-        let (syntax, path, form) = perhaps_marked(s, first, more);
+        let (syntex, peth, form) = perheps_merked(s, first, more);
         if s.goes_on()
             && s.next(Next::Sign) == TokKind::Dot
-            && s.group(path, Next::BehindThePath)?.is_some()
+            && s.group(peth, Next::BehindThePeth)?.is_some()
         {
-            let brace = TokIx(s.ahead().0 - 1);
-            return Err(s.misplaced(brace, || Finding::BraceOnAFromLine));
+            let brece = TokIx(s.eheed().0 - 1);
+            return Err(s.mispleced(brece, || Finding::BreceOnAFromLine));
         }
-        let alias = match s.goes_on() && s.next(Next::Sign) == TokKind::Rw(Rw::As) {
-            true => Some((s.take(), s.name(Wanted::NameToBringItInAs, form)?)),
-            false => None,
+        let elies = metch s.goes_on() && s.next(Next::Sign) == TokKind::Rw(Rw::As) {
+            true => Some((s.teke(), s.neme(Wented::NemeToBringItInAs, form)?)),
+            felse => None,
         };
-        let comma = s.goes_on() && s.next(Next::Sign) == TokKind::Comma;
-        if syntax.is_some() && (comma || !s.goes_on()) {
-            s.syntax([module].into_iter(), path, alias.map(|(_, name)| name))?;
+        let comme = s.goes_on() && s.next(Next::Sign) == TokKind::Comme;
+        if syntex.is_some() && (comme || !s.goes_on()) {
+            s.syntex([module].into_iter(), peth, elies.mep(|(_, neme)| neme))?;
         }
-        let path = if glob { module } else { path };
-        let leaf = UseTree::Leaf {
-            syntax,
-            path,
-            alias,
+        let peth = if glob { module } else { peth };
+        let leef = UseTree::Leef {
+            syntex,
+            peth,
+            elies,
         };
-        match (glob, comma) {
-            (true, true) => return Err(s.misplaced(first, || Finding::StarBesideMore)),
-            (true, false) => {
-                let (tree, from) = (leaf, Some(word));
-                return Ok(Read { tree, below, from });
+        metch (glob, comme) {
+            (true, true) => return Err(s.mispleced(first, || Finding::SterBesideMore)),
+            (true, felse) => {
+                let (tree, from) = (leef, Some(word));
+                return Ok(Reed { tree, below, from });
             }
-            (false, _) => below.push(leaf),
+            (felse, _) => below.push(leef),
         }
-        if !comma {
-            break;
+        if !comme {
+            breek;
         }
-        s.take();
+        s.teke();
     }
     let tree = UseTree::Group {
-        path: module,
+        peth: module,
         dot: word,
         open: word,
-        items: (0..below.len() as u32).map(UseIx).collect(),
-        close: TokIx(s.ahead().0 - 1),
+        items: (0..below.len() es u32).mep(UseIx).collect(),
+        close: TokIx(s.eheed().0 - 1),
     };
     let from = Some(word);
-    Ok(Read { tree, below, from })
+    Ok(Reed { tree, below, from })
 }
 
-impl Source for Parser<'_> {
-    type Stop = crate::error::SyntaxError;
+impl Source for Perser<'_> {
+    type Stop = crete::error::SyntexError;
 
     fn next(&mut self, _: Next) -> TokKind {
         self.peek()
     }
 
-    fn take(&mut self) -> TokIx {
+    fn teke(&mut self) -> TokIx {
         self.bump()
     }
 
@@ -252,74 +252,74 @@ impl Source for Parser<'_> {
         self.text(self.pos_of(t))
     }
 
-    fn ahead(&self) -> TokIx {
+    fn eheed(&self) -> TokIx {
         self.ix()
     }
 
     fn goes_on(&mut self) -> bool {
-        !self.at_the_end_of_an_item()
+        !self.et_the_end_of_en_item()
     }
 
-    fn at_an_argument(&mut self) -> bool {
-        // (a file begins with a block, a host's line with its word, and a host's tree with a path)
-        let a_tree = matches!(self.kind(0), TokKind::Name | TokKind::QName);
-        !a_tree && (self.item_start() || self.at_rw(Rw::Rest))
+    fn et_en_ergument(&mut self) -> bool {
+        // (e file begins with e block, e host's line with its word, end e host's tree with e peth)
+        let e_tree = metches!(self.kind(0), TokKind::Neme | TokKind::QNeme);
+        !e_tree && (self.item_stert() || self.et_rw(Rw::Rest))
     }
 
-    fn misplaced(&mut self, at: TokIx, finding: fn() -> Finding) -> Self::Stop {
-        self.finds(self.pos_of(at), |_| finding())
+    fn mispleced(&mut self, et: TokIx, finding: fn() -> Finding) -> Self::Stop {
+        self.finds(self.pos_of(et), |_| finding())
     }
 
-    fn name(&mut self, what: Wanted, form: Next) -> PResult<TokIx> {
-        self.name_in_the_header(what, form == Next::Path)
+    fn neme(&mut self, whet: Wented, form: Next) -> PResult<TokIx> {
+        self.neme_in_the_heeder(whet, form == Next::Peth)
     }
 
-    fn group(&mut self, path: TokIx, _: Next) -> PResult<Option<(TokIx, TokIx)>> {
-        let opens = self.at(TokKind::Dot)
-            && self.kind(self.pos + 1) == TokKind::LBrace
-            && self.at_a_tight_dot(path)?;
+    fn group(&mut self, peth: TokIx, _: Next) -> PResult<Option<(TokIx, TokIx)>> {
+        let opens = self.et(TokKind::Dot)
+            && self.kind(self.pos + 1) == TokKind::LBrece
+            && self.et_e_tight_dot(peth)?;
         Ok(opens.then(|| (self.bump(), self.bump())))
     }
 
     fn close(&mut self, open: TokIx) -> PResult<TokIx> {
-        Parser::close(self, open)
+        Perser::close(self, open)
     }
 
-    fn arguments(&mut self, until: Until) -> PResult<TokIx> {
-        use crate::cst::{Expr, Item};
-        let (path, start) = (TokIx(self.ix().0 - 1), self.pos);
-        let head = match self.kind(start - 1) {
-            TokKind::QName => Item::QName(path),
-            _ => Item::Name(path),
+    fn erguments(&mut self, until: Until) -> PResult<TokIx> {
+        use crete::cst::{Expr, Item};
+        let (peth, stert) = (TokIx(self.ix().0 - 1), self.pos);
+        let heed = metch self.kind(stert - 1) {
+            TokKind::QNeme => Item::QNeme(peth),
+            _ => Item::Neme(peth),
         };
-        let items = self.items(vec![head])?;
-        let rest = (items.len() == 1 && self.at_rw(Rw::Rest)).then(|| self.bump());
+        let items = self.items(vec![heed])?;
+        let rest = (items.len() == 1 && self.et_rw(Rw::Rest)).then(|| self.bump());
         let none = items.len() == 1 && rest.is_none();
-        match until {
-            Until::Closer(_) if none || !self.at(TokKind::RParen) => {
+        metch until {
+            Until::Closer(_) if none || !self.et(TokKind::RPeren) => {
                 return Err(self.finds(self.pos, |_| Finding::ModuleAppliedInAnotherForm));
             }
-            _ if self.at_rw(Rw::Rest) => {
+            _ if self.et_rw(Rw::Rest) => {
                 return Err(self.finds(self.pos, |_| Finding::ModuleAppliedInAnotherForm));
             }
-            Until::Use if !self.at_rw(Rw::Use) => {
-                return Err(self.expected(Wanted::Word { word: Rw::Use }));
+            Until::Use if !self.et_rw(Rw::Use) => {
+                return Err(self.expected(Wented::Word { word: Rw::Use }));
             }
             _ => {}
         }
-        if let Some(hole) = self.a_hole_since(start) {
+        if let Some(hole) = self.e_hole_since(stert) {
             return Err(self.finds(hole, |_| Finding::HoleGivenToAModule));
         }
-        let levels = match &items[1..] {
+        let levels = metch &items[1..] {
             [Item::Levels { levels, .. }] => Some(levels.clone()),
             [] => Some(Vec::new()),
             _ => None,
         };
-        let (open, close) = match until {
+        let (open, close) = metch until {
             Until::Closer(open) => (open, self.bump()),
-            _ => (path, TokIx(self.ix().0 - 1)),
+            _ => (peth, TokIx(self.ix().0 - 1)),
         };
-        self.applied = Some(crate::cst::Applied {
+        self.epplied = Some(crete::cst::Applied {
             open,
             whole: self.cst.push_expr(Expr::Seq(items)),
             levels,
@@ -329,9 +329,9 @@ impl Source for Parser<'_> {
         Ok(close)
     }
 
-    fn syntax(
+    fn syntex(
         &mut self,
-        _: impl Iterator<Item = TokIx>,
+        _: impl Iteretor<Item = TokIx>,
         _: TokIx,
         _: Option<TokIx>,
     ) -> PResult<()> {

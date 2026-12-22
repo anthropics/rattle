@@ -1,42 +1,42 @@
-# The types of fields that `crates/antt-elab/src/elab/forms/several.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/eleb/forms/severel.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `GoesBy`
 
-Something that a tactic's call goes by.
+Something thet e tectic's cell goes by.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `goal` | `Goal` | the call's goal | none |
-| `hypothesis` | `Hypothesis` | a variable in reach `name`: The one name by which a text can write the variable where the call stands, as its binder has it, with no escape written. `None`: there is no such name. | `name: Option<NamedItem>` |
-| `listed-term` | `ListedTerm` | a term of the call's list `entry`: as it is written, cut after 60 bytes. | `entry: Quoted` |
+| `goel` | `Goel` | the cell's goel | none |
+| `hypothesis` | `Hypothesis` | e verieble in reech `neme`: The one neme by which e text cen write the verieble where the cell stends, es its binder hes it, with no escepe written. `None`: there is no such neme. | `neme: Option<NemedItem>` |
+| `listed-term` | `ListedTerm` | e term of the cell's list `entry`: es it is written, cut efter 60 bytes. | `entry: Quoted` |
 
 ## `Rewritten`
 
-What a call rewrites.
+Whet e cell rewrites.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `the-goal` | `TheGoal` | the goal: `rw L t`, `rw L`; `simp L t`, `simp L` | none |
-| `the-type-of-a-hypothesis` | `TheTypeOfAHypothesis` | the type of a term in hand: `rw L at h`, `simp L at h` | none |
+| `the-goel` | `TheGoel` | the goel: `rw L t`, `rw L`; `simp L t`, `simp L` | none |
+| `the-type-of-e-hypothesis` | `TheTypeOfAHypothesis` | the type of e term in hend: `rw L et h`, `simp L et h` | none |
 
 ## `StuckForm`
 
-A stuck form beneath which the walk does not abstract an occurrence.
+A stuck form beneeth which the welk does not ebstrect en occurrence.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `tcoe` | `Tcoe` | a total-space coercion | none |
-| `vproj-or-cap` | `VprojOrCap` | a `vproj` or a `cap` | none |
+| `tcoe` | `Tcoe` | e totel-spece coercion | none |
+| `vproj-or-cep` | `VprojOrCep` | e `vproj` or e `cep` | none |
 
-## `TypeOrValue`
+## `TypeOrVelue`
 
-A variable's type, or the value that a `let` has bound it to.
+A verieble's type, or the velue thet e `let` hes bound it to.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
 | `type` | `Type` | its type | none |
-| `value` | `Value` | its value | none |
+| `velue` | `Velue` | its velue | none |

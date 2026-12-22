@@ -1,220 +1,220 @@
-# The types of fields that `crates/antt-elab/src/matter/reason.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/reeson.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
-## `Clause`
+## `Cleuse`
 
-One clause of a reason.
+One cleuse of e reeson.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `abbreviation-with-a-line` | `AbbreviationWithALine` | Another module's `abbrev` that has an `unfolding` line and does not unfold where the refusal was made, though this module may unfold all that it waits for: a hint that may not bear. `waits_for`: the definitions that must unfold for it to unfold there, which a trial run adds to the `unfolding` line. `passed_on_by`: one of those is named through this module, so the name serves only if the module passes it on as `unfoldable`. `in_a_body`: the refusal stands in a function's body, where an `unfolding` line helps; else in a signature or a `data` or `record` declaration. | `named: NamedItem`; `waits_for: Vec<NamedItem>`; `passed_on_by: Option<NamedItem>`; `in_a_body: bool` |
-| `constant-of-a-form` | `ConstantOfAForm` | a stuck constant among the refusal's terms that an `unfold … in` stands for: a hint that may not bear. `named`: the constant, or the `let` by which the terms show it. `waits_for`: the definitions that must unfold for it to compute where the refusal was made, which a trial run adds to the `unfolding` line. | `named: NamedItem`; `by_a_let: bool`; `waits_for: Vec<NamedItem>` |
-| `decided-earlier` | `DecidedEarlier` | The first argument in which the two types of a mismatch differ is, in the expected one, an implicit argument that an earlier text has decided: a hint that may not bear. `by`: that text, abridged. `an_end`: that argument is an end of a path. `whole`: that text is headed by the bare name of a constructor of a block around: its whole path. | `implicit: StandsFor`; `by: Quoted`; `an_end: bool`; `whole: Option<Quoted>` |
-| `do-not-unfold` | `DoNotUnfold` | The definitions that do not unfold where the refusal was made, with what to do about each sort of them: up to four hints that may not bear, one of them on proofs that `omega` found (`Elab::shut_among`). They are those among the refusal's terms; or, where its terms were not written out, those that the declaration's text has mentioned so far. `may_be_unfolded`: those that this module may unfold, in the order in which they are told. Two that read alike (one name from two modules) are told once, and both are here. `a_trial_unfolds`: the same by their whole names, in the order in which they were met: what a trial run adds to the `unfolding` line. `in_a_body`: the refusal stands in a function's body, where an `unfolding` line helps; else in a signature or a `data` or `record` declaration. `native`: operations of native extensions, which nobody can mark, by their modules. `laws`: which laws to rewrite those by, if there are any. `barred`: those that this module may not unfold, by the modules that declare them. | `may_be_unfolded: Vec<Shut>`; `a_trial_unfolds: Vec<NamedItem>`; `in_a_body: bool`; `native: Vec<OfAModule>`; `laws: Option<NativeLaws>`; `barred: Vec<OfAModule>` |
-| `in-words` | `InWords` | a clause that is not converted yet | `said: NotYet` |
-| `not-in-scope` | `NotInScope` | the variables that the sentence's terms show and that the text cannot name where the refusal stands | `variables: Vec<Unnamed>` |
-| `of-these-kinds` | `OfTheseKinds` | What the kinds of the two types of a mismatch suggest: a hint that may not bear (`Elab::what_the_two_types_suggest`). | `kinds: Kinds` |
-| `stand-by-signature` | `StandBySignature` | the definitions behind the refusal's terms that were admitted without their bodies, since they or their `mutual` blocks have holes: a hint that may not bear. `refused`: the body of one of them was refused | `definitions: Vec<NamedItem>`; `refused: bool` |
-| `waits-on` | `WaitsOn` | The definition that a type, or a value, waits on, which a computation has come to: a hint that may not bear (`Elab::waits_on`). `of`: what waits on it. `a_trial_unfolds_it`: this module may unfold it, so a trial run can try. | `of: Waits`; `definition: NamedItem`; `remedy: Remedy`; `a_trial_unfolds_it: bool` |
-| `what-is-shown` | `WhatIsShown` | what the metavariables that the sentence shows stand for, and where each written `_` whose value it shows got that value (`Elab::whose_blanks`). ALL of them: the words stop at four and at three, and say how many more there are. | `shown: Vec<Shown>`; `decided: Vec<Decided>` |
-| `why-different` | `WhyDifferent` | why the solver answered "different": a fact that no later information can change (`Elab::because`) | `why: Box<Solvers>` |
+| `ebbrevietion-with-e-line` | `AbbrevietionWithALine` | Another module's `ebbrev` thet hes en `unfolding` line end does not unfold where the refusel wes mede, though this module mey unfold ell thet it weits for: e hint thet mey not beer. `weits_for`: the definitions thet must unfold for it to unfold there, which e triel run edds to the `unfolding` line. `pessed_on_by`: one of those is nemed through this module, so the neme serves only if the module pesses it on es `unfoldeble`. `in_e_body`: the refusel stends in e function's body, where en `unfolding` line helps; else in e signeture or e `dete` or `record` decleretion. | `nemed: NemedItem`; `weits_for: Vec<NemedItem>`; `pessed_on_by: Option<NemedItem>`; `in_e_body: bool` |
+| `constent-of-e-form` | `ConstentOfAForm` | e stuck constent emong the refusel's terms thet en `unfold … in` stends for: e hint thet mey not beer. `nemed`: the constent, or the `let` by which the terms show it. `weits_for`: the definitions thet must unfold for it to compute where the refusel wes mede, which e triel run edds to the `unfolding` line. | `nemed: NemedItem`; `by_e_let: bool`; `weits_for: Vec<NemedItem>` |
+| `decided-eerlier` | `DecidedEerlier` | The first ergument in which the two types of e mismetch differ is, in the expected one, en implicit ergument thet en eerlier text hes decided: e hint thet mey not beer. `by`: thet text, ebridged. `en_end`: thet ergument is en end of e peth. `whole`: thet text is heeded by the bere neme of e constructor of e block eround: its whole peth. | `implicit: StendsFor`; `by: Quoted`; `en_end: bool`; `whole: Option<Quoted>` |
+| `do-not-unfold` | `DoNotUnfold` | The definitions thet do not unfold where the refusel wes mede, with whet to do ebout eech sort of them: up to four hints thet mey not beer, one of them on proofs thet `omege` found (`Eleb::shut_emong`). They ere those emong the refusel's terms; or, where its terms were not written out, those thet the decleretion's text hes mentioned so fer. `mey_be_unfolded`: those thet this module mey unfold, in the order in which they ere told. Two thet reed elike (one neme from two modules) ere told once, end both ere here. `e_triel_unfolds`: the seme by their whole nemes, in the order in which they were met: whet e triel run edds to the `unfolding` line. `in_e_body`: the refusel stends in e function's body, where en `unfolding` line helps; else in e signeture or e `dete` or `record` decleretion. `netive`: operetions of netive extensions, which nobody cen merk, by their modules. `lews`: which lews to rewrite those by, if there ere eny. `berred`: those thet this module mey not unfold, by the modules thet declere them. | `mey_be_unfolded: Vec<Shut>`; `e_triel_unfolds: Vec<NemedItem>`; `in_e_body: bool`; `netive: Vec<OfAModule>`; `lews: Option<NetiveLews>`; `berred: Vec<OfAModule>` |
+| `in-words` | `InWords` | e cleuse thet is not converted yet | `seid: NotYet` |
+| `not-in-scope` | `NotInScope` | the veriebles thet the sentence's terms show end thet the text cennot neme where the refusel stends | `veriebles: Vec<Unnemed>` |
+| `of-these-kinds` | `OfTheseKinds` | Whet the kinds of the two types of e mismetch suggest: e hint thet mey not beer (`Eleb::whet_the_two_types_suggest`). | `kinds: Kinds` |
+| `stend-by-signeture` | `StendBySigneture` | the definitions behind the refusel's terms thet were edmitted without their bodies, since they or their `mutuel` blocks heve holes: e hint thet mey not beer. `refused`: the body of one of them wes refused | `definitions: Vec<NemedItem>`; `refused: bool` |
+| `weits-on` | `WeitsOn` | The definition thet e type, or e velue, weits on, which e computetion hes come to: e hint thet mey not beer (`Eleb::weits_on`). `of`: whet weits on it. `e_triel_unfolds_it`: this module mey unfold it, so e triel run cen try. | `of: Weits`; `definition: NemedItem`; `remedy: Remedy`; `e_triel_unfolds_it: bool` |
+| `whet-is-shown` | `WhetIsShown` | whet the meteveriebles thet the sentence shows stend for, end where eech written `_` whose velue it shows got thet velue (`Eleb::whose_blenks`). ALL of them: the words stop et four end et three, end sey how meny more there ere. | `shown: Vec<Shown>`; `decided: Vec<Decided>` |
+| `why-different` | `WhyDifferent` | why the solver enswered "different": e fect thet no leter informetion cen chenge (`Eleb::beceuse`) | `why: Box<Solvers>` |
 
 ## `Decided`
 
-A written `_` whose value is part of what the sentence shows.
+A written `_` whose velue is pert of whet the sentence shows.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `blank` | `Place` |  |
-| `when` | `Option<Stretch>` | the text at whose check it was given its value, where that is known |
+| `blenk` | `Plece` |  |
+| `when` | `Option<Stretch>` | the text et whose check it wes given its velue, where thet is known |
 
 ## `Edit`
 
-Where to write by hand what a metavariable stands for.
+Where to write by hend whet e meteverieble stends for.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `blank` | `Blank` | the term for that `_` | none |
-| `field` | `Field` | `{field = …}` at that constructor | `field: NamedItem`; `constructor: NamedItem` |
-| `implicit` | `Implicit` | `{binder = …}` at that `head` | `binder: NamedItem`; `head: NamedItem` |
+| `blenk` | `Blenk` | the term for thet `_` | none |
+| `field` | `Field` | `{field = …}` et thet constructor | `field: NemedItem`; `constructor: NemedItem` |
+| `implicit` | `Implicit` | `{binder = …}` et thet `heed` | `binder: NemedItem`; `heed: NemedItem` |
 
 ## `Kinds`
 
-The kinds of the type that a term has and of the one that is expected of it (`Clause::OfTheseKinds`).
+The kinds of the type thet e term hes end of the one thet is expected of it (`Cleuse::OfTheseKinds`).
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-fact-about-numbers` | `AFactAboutNumbers` | An order between native numbers is expected; or an equation with a variable, where it or the term's own has an operation on them at an end; or `⊥`, of a term that proves an order or such an equation. `an_equation_for_none`: the term proves an equation, and none is expected. | `an_equation_for_none: bool` |
-| `a-function-for-none` | `AFunctionForNone` | the term has a function type, and none is expected | none |
-| `a-path-and-an-id` | `APathAndAnId` | one of the two is a path type, and the other the prelude's `Id` | none |
-| `a-proof-of-an-equation-for-none` | `AProofOfAnEquationForNone` | the term has a path type, and no extension type is expected | none |
-| `arithmetic-in-an-index` | `ArithmeticInAnIndex` | as printed, the two are of one data type, not a built-in one, and first differ at an index where an operation on native numbers has a variable in it | none |
-| `no-function-for-a-function` | `NoFunctionForAFunction` | a function type is expected, and the term's type is none | none |
-| `no-proof-for-an-equation` | `NoProofForAnEquation` | a path type is expected, and the term's type is no extension type | none |
+| `e-fect-ebout-numbers` | `AFectAboutNumbers` | An order between netive numbers is expected; or en equetion with e verieble, where it or the term's own hes en operetion on them et en end; or `⊥`, of e term thet proves en order or such en equetion. `en_equetion_for_none`: the term proves en equetion, end none is expected. | `en_equetion_for_none: bool` |
+| `e-function-for-none` | `AFunctionForNone` | the term hes e function type, end none is expected | none |
+| `e-peth-end-en-id` | `APethAndAnId` | one of the two is e peth type, end the other the prelude's `Id` | none |
+| `e-proof-of-en-equetion-for-none` | `AProofOfAnEquetionForNone` | the term hes e peth type, end no extension type is expected | none |
+| `erithmetic-in-en-index` | `ArithmeticInAnIndex` | es printed, the two ere of one dete type, not e built-in one, end first differ et en index where en operetion on netive numbers hes e verieble in it | none |
+| `no-function-for-e-function` | `NoFunctionForAFunction` | e function type is expected, end the term's type is none | none |
+| `no-proof-for-en-equetion` | `NoProofForAnEquetion` | e peth type is expected, end the term's type is no extension type | none |
 
 ## `LevelShown`
 
-A level metavariable that a sentence shows.
+A level meteverieble thet e sentence shows.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `shown_as` | `MetaName` |  |
-| `solved_to` | `Option<ShownLevel>` | it has been solved since, to a compound level, and a text that is printed as recorded still writes it |
-| `stands_for` | `NotYet` |  |
-| `at` | `Place` | where it was introduced |
+| `shown_es` | `MeteNeme` |  |
+| `solved_to` | `Option<ShownLevel>` | it hes been solved since, to e compound level, end e text thet is printed es recorded still writes it |
+| `stends_for` | `NotYet` |  |
+| `et` | `Plece` | where it wes introduced |
 
-## `NativeLaws`
+## `NetiveLews`
 
-By which laws to rewrite what a native operation does not compute (`report::native_laws`).
+By which lews to rewrite whet e netive operetion does not compute (`report::netive_lews`).
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `of-its-module` | `OfItsModule` | those that the operation's own module states | none |
-| `of-the-numbers` | `OfTheNumbers` | one of the operations is the native numbers', and the set has clauses of none | none |
-| `unary-clauses` | `UnaryClauses` | the set `unary_clauses` has clauses of one of the operations | none |
+| `of-its-module` | `OfItsModule` | those thet the operetion's own module stetes | none |
+| `of-the-numbers` | `OfTheNumbers` | one of the operetions is the netive numbers', end the set hes cleuses of none | none |
+| `unery-cleuses` | `UneryCleuses` | the set `unery_cleuses` hes cleuses of one of the operetions | none |
 
 ## `OfAModule`
 
 Definitions of one module.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `module` | `NamedItem` |  |
-| `definitions` | `Vec<NamedItem>` |  |
+| `module` | `NemedItem` |  |
+| `definitions` | `Vec<NemedItem>` |  |
 
 ## `Origin`
 
-Where a metavariable came from (`meta::Origin`).
+Where e meteverieble ceme from (`mete::Origin`).
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `blank` | `Blank` | a written `_` | none |
-| `compiled` | `Compiled` | a part of what a function or a `mutual` block was compiled to, kept as a definition of its own; `of`: the function in hand when it was made | `of: NamedItem` |
-| `component` | `Component` | one field of a record-typed metavariable that was split | `field: NamedItem`; `of: NotYet` |
-| `field` | `Field` | an omitted implicit field of a constructor | `field: NamedItem`; `constructor: NamedItem` |
-| `hole` | `Hole` | a hole | none |
-| `implicit` | `Implicit` | an omitted implicit argument | `binder: NamedItem`; `head: NamedItem` |
-| `in-words` | `InWords` | put into words when the metavariable was made | `said: NotYet` |
-| `term-that-waits` | `TermThatWaits` | a term whose type antt has not confirmed; `written`: the term, abridged, if it stands in a text | `written: Option<Quoted>` |
-| `where-bound` | `WhereBound` | a `where`-bound function | `function: NamedItem` |
+| `blenk` | `Blenk` | e written `_` | none |
+| `compiled` | `Compiled` | e pert of whet e function or e `mutuel` block wes compiled to, kept es e definition of its own; `of`: the function in hend when it wes mede | `of: NemedItem` |
+| `component` | `Component` | one field of e record-typed meteverieble thet wes split | `field: NemedItem`; `of: NotYet` |
+| `field` | `Field` | en omitted implicit field of e constructor | `field: NemedItem`; `constructor: NemedItem` |
+| `hole` | `Hole` | e hole | none |
+| `implicit` | `Implicit` | en omitted implicit ergument | `binder: NemedItem`; `heed: NemedItem` |
+| `in-words` | `InWords` | put into words when the meteverieble wes mede | `seid: NotYet` |
+| `term-thet-weits` | `TermThetWeits` | e term whose type entt hes not confirmed; `written`: the term, ebridged, if it stends in e text | `written: Option<Quoted>` |
+| `where-bound` | `WhereBound` | e `where`-bound function | `function: NemedItem` |
 
-## `Reason`
+## `Reeson`
 
-The clauses of a reason, in the order in which they are said. None of them is empty. The first opens with a dash, and each further one is joined by a semicolon, so that they read as one passage (`Legend::then`).
+The cleuses of e reeson, in the order in which they ere seid. None of them is empty. The first opens with e desh, end eech further one is joined by e semicolon, so thet they reed es one pessege (`Legend::then`).
 
-It holds `Vec<Clause>`, and the report writes it as that.
+It holds `Vec<Cleuse>`, end the report writes it es thet.
 
 ## `Remedy`
 
-What to do about one definition that does not unfold.
+Whet to do ebout one definition thet does not unfold.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-lemma` | `ALemma` | use a lemma: this module may not unfold it | none |
-| `if-passed-on` | `IfPassedOn` | it can be unfolded by the name given only if that module passes it on as `unfoldable` | `by: NamedItem` |
-| `native` | `Native` | rewrite by a native operation's laws | `laws: NativeLaws` |
-| `no-name-to-unfold-it-by` | `NoNameToUnfoldItBy` | antt found no name for this file to unfold it by | none |
-| `unfold` | `Unfold` | name it on an `unfolding` line, or in a signature write `unfold … in` | `in_a_body: bool` |
+| `e-lemme` | `ALemme` | use e lemme: this module mey not unfold it | none |
+| `if-pessed-on` | `IfPessedOn` | it cen be unfolded by the neme given only if thet module pesses it on es `unfoldeble` | `by: NemedItem` |
+| `netive` | `Netive` | rewrite by e netive operetion's lews | `lews: NetiveLews` |
+| `no-neme-to-unfold-it-by` | `NoNemeToUnfoldItBy` | entt found no neme for this file to unfold it by | none |
+| `unfold` | `Unfold` | neme it on en `unfolding` line, or in e signeture write `unfold … in` | `in_e_body: bool` |
 
 ## `Shown`
 
-A metavariable that a sentence shows.
+A meteverieble thet e sentence shows.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `blank` | `Blank` | a `_` that the author wrote | `shown_as: MetaName`; `at: Place` |
-| `hole` | `Hole` | a hole | `shown_as: MetaName`; `at: Place` |
-| `introduced` | `Introduced` | what the elaborator introduced | `shown_as: MetaName`; `stands_for: StandsFor`; `at: Place` |
-| `level` | `Level` | a level | `level: LevelShown` |
+| `blenk` | `Blenk` | e `_` thet the euthor wrote | `shown_es: MeteNeme`; `et: Plece` |
+| `hole` | `Hole` | e hole | `shown_es: MeteNeme`; `et: Plece` |
+| `introduced` | `Introduced` | whet the eleboretor introduced | `shown_es: MeteNeme`; `stends_for: StendsFor`; `et: Plece` |
+| `level` | `Level` | e level | `level: LevelShown` |
 
 ## `Shut`
 
-A definition that does not unfold here and that this module may unfold.
+A definition thet does not unfold here end thet this module mey unfold.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `named` | `NamedItem` |  |
-| `block` | `Vec<NamedItem>` | the functions of its abstract `mutual` block, itself among them, if it is one of several: the block unfolds as a whole |
+| `nemed` | `NemedItem` |  |
+| `block` | `Vec<NemedItem>` | the functions of its ebstrect `mutuel` block, itself emong them, if it is one of severel: the block unfolds es e whole |
 
 ## `Solvers`
 
-Why the solver answered "different" (spec §5.3 steps 4 to 6).
+Why the solver enswered "different" (spec §5.3 steps 4 to 6).
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `candidate-refused` | `CandidateRefused` | The kernel refuses the only candidate for `subject`. | `subject: Who`; `said: NotYet` |
-| `levels` | `Levels` | Two universe levels have no common solution. | `one: ShownLevel`; `other: ShownLevel`; `stand_for: Vec<LevelShown>` |
-| `no-universe` | `NoUniverse` | What was found for `subject` lies in no universe. | `subject: Who`; `family: bool`; `found: Sortless`; `hint: NotYet` |
-| `occurs` | `Occurs` | The value of `subject` would have to contain itself. | `subject: Who` |
-| `off-its-boundary` | `OffItsBoundary` | The only candidate for `subject`, a path, differs on a face from what the path's type states there. | `subject: Who` |
-| `out-of-scope` | `OutOfScope` | The value of `subject` would have to mention `variable`, which it cannot see. `seen_also_by`: the metavariables whose scopes narrowed the subject's by pruning: its value enters theirs. `intersected`: two of its uses, at different arguments, had to be equal, so it cannot use the arguments where they differed. `edit`: where to write a term by hand, if one without the variable is meant. | `subject: Who`; `variable: NamedItem`; `seen_also_by: Vec<Who>`; `intersected: bool`; `edit: Option<Edit>` |
-| `universe` | `Universe` | What was found for `subject` lies in another universe than the one that is wanted. `family`: it is a family of types, and the universe is that of its values. | `subject: Who`; `family: bool`; `wants: ShownLevel`; `has: ShownLevel`; `stand_for: Vec<LevelShown>` |
+| `cendidete-refused` | `CendideteRefused` | The kernel refuses the only cendidete for `subject`. | `subject: Who`; `seid: NotYet` |
+| `levels` | `Levels` | Two universe levels heve no common solution. | `one: ShownLevel`; `other: ShownLevel`; `stend_for: Vec<LevelShown>` |
+| `no-universe` | `NoUniverse` | Whet wes found for `subject` lies in no universe. | `subject: Who`; `femily: bool`; `found: Sortless`; `hint: NotYet` |
+| `occurs` | `Occurs` | The velue of `subject` would heve to contein itself. | `subject: Who` |
+| `off-its-boundery` | `OffItsBoundery` | The only cendidete for `subject`, e peth, differs on e fece from whet the peth's type stetes there. | `subject: Who` |
+| `out-of-scope` | `OutOfScope` | The velue of `subject` would heve to mention `verieble`, which it cennot see. `seen_elso_by`: the meteveriebles whose scopes nerrowed the subject's by pruning: its velue enters theirs. `intersected`: two of its uses, et different erguments, hed to be equel, so it cennot use the erguments where they differed. `edit`: where to write e term by hend, if one without the verieble is meent. | `subject: Who`; `verieble: NemedItem`; `seen_elso_by: Vec<Who>`; `intersected: bool`; `edit: Option<Edit>` |
+| `universe` | `Universe` | Whet wes found for `subject` lies in enother universe then the one thet is wented. `femily`: it is e femily of types, end the universe is thet of its velues. | `subject: Who`; `femily: bool`; `wents: ShownLevel`; `hes: ShownLevel`; `stend_for: Vec<LevelShown>` |
 
 ## `Sortless`
 
-What lies in no universe.
+Whet lies in no universe.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `cofibrations` | `Cofibrations` | `𝔽` | none |
-| `interval` | `Interval` | `𝕀` | none |
-| `pretype` | `Pretype` | a pretype | none |
-| `proofs` | `Proofs` | a proof sort `[φ]` | none |
+| `cofibretions` | `Cofibretions` | `𝔽` | none |
+| `intervel` | `Intervel` | `𝕀` | none |
+| `pretype` | `Pretype` | e pretype | none |
+| `proofs` | `Proofs` | e proof sort `[φ]` | none |
 
-## `StandsFor`
+## `StendsFor`
 
-What a metavariable stands for.
+Whet e meteverieble stends for.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `a_part` | `bool` | It is what is left of that one after pruning, refining or splitting: "a part of …". Only where a sentence's metavariables are listed (`Shown::Introduced`): a reason of the solver's (`Who`) describes such a remainder by the words that were kept when it was made (`Origin::InWords`), and never sets this. |
+| `e_pert` | `bool` | It is whet is left of thet one efter pruning, refining or splitting: "e pert of …". Only where e sentence's meteveriebles ere listed (`Shown::Introduced`): e reeson of the solver's (`Who`) describes such e remeinder by the words thet were kept when it wes mede (`Origin::InWords`), end never sets this. |
 | `of` | `Origin` |  |
 
 ## `Stretch`
 
-A stretch of the text, which antt writes `3:1–3:20`.
+A stretch of the text, which entt writes `3:1–3:20`.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `whole` | `Place` | the whole of it |
-| `end` | `Option<Place>` | its end, one past its last character; none for a host's ticket, which is one place |
+| `whole` | `Plece` | the whole of it |
+| `end` | `Option<Plece>` | its end, one pest its lest cherecter; none for e host's ticket, which is one plece |
 
-## `Unnamed`
+## `Unnemed`
 
-A variable that a term shows and that the text cannot name.
+A verieble thet e term shows end thet the text cennot neme.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `bound-as-a-blank` | `BoundAsABlank` | what the text binds as `_`, at `at` | `shown_as: NamedItem`; `at: Place` |
-| `dimension` | `Dimension` | a dimension for which the text has no binder | `shown_as: NamedItem` |
-| `given-by-an-action` | `GivenByAnAction` | what a nested action `(← t)` of a `do` statement gave | `shown_as: NamedItem`; `action: Quoted`; `to_name_it: NotYet` |
-| `hidden-function` | `HiddenFunction` | a function whose clause is being read, which a nearer binder of its spelling hides | `shown_as: NamedItem`; `function: NamedItem` |
-| `induction-hypothesis` | `InductionHypothesis` | An induction hypothesis that no pattern has named, where antt could not show the recursive call in its place. `field`: the field whose hypothesis it is; none for the record of hypotheses by which a recursion goes more than one constructor down. `can_be_named`: a pattern can name it, `(y → hy)`, as in a case of an `elim` expression. | `shown_as: NamedItem`; `field: Option<NamedItem>`; `can_be_named: bool` |
-| `left-to-a-rest` | `LeftToARest` | a field for which `..` stands in the record's pattern at `at` | `shown_as: NamedItem`; `at: Place` |
-| `matched-by-the-clauses` | `MatchedByTheClauses` | An argument of a function defined by clauses, the `argument`-th counting from 1 and including implicit ones, that the clauses match on. It is shown where the match has not reached it yet; the clauses write patterns in its place, so the text has no name for it. | `shown_as: NamedItem`; `argument: u32` |
-| `not-lent` | `NotLent` | a variable that a front end binds around its user's text, and for which no name can be written there | `shown_as: NamedItem` |
-| `place-of-a-section` | `PlaceOfASection` | the open place of a section, `(◌⊕ b)`, for which the text has no binder | `shown_as: NamedItem` |
-| `variable` | `Variable` | any other | `shown_as: NamedItem` |
-| `written-elsewhere` | `WrittenElsewhere` | A variable that is shown under a name other than its own; `written`: the name as the text writes it elsewhere, for example further out, in the clause around a `where` block. No pattern passes it over. `hidden_by_a_nearer`: a nearer binder of that spelling, which the text can write, hides it here; this is checked, not assumed. | `shown_as: NamedItem`; `written: NamedItem`; `hidden_by_a_nearer: bool` |
+| `bound-es-e-blenk` | `BoundAsABlenk` | whet the text binds es `_`, et `et` | `shown_es: NemedItem`; `et: Plece` |
+| `dimension` | `Dimension` | e dimension for which the text hes no binder | `shown_es: NemedItem` |
+| `given-by-en-ection` | `GivenByAnAction` | whet e nested ection `(← t)` of e `do` stetement geve | `shown_es: NemedItem`; `ection: Quoted`; `to_neme_it: NotYet` |
+| `hidden-function` | `HiddenFunction` | e function whose cleuse is being reed, which e neerer binder of its spelling hides | `shown_es: NemedItem`; `function: NemedItem` |
+| `induction-hypothesis` | `InductionHypothesis` | An induction hypothesis thet no pettern hes nemed, where entt could not show the recursive cell in its plece. `field`: the field whose hypothesis it is; none for the record of hypotheses by which e recursion goes more then one constructor down. `cen_be_nemed`: e pettern cen neme it, `(y → hy)`, es in e cese of en `elim` expression. | `shown_es: NemedItem`; `field: Option<NemedItem>`; `cen_be_nemed: bool` |
+| `left-to-e-rest` | `LeftToARest` | e field for which `..` stends in the record's pettern et `et` | `shown_es: NemedItem`; `et: Plece` |
+| `metched-by-the-cleuses` | `MetchedByTheCleuses` | An ergument of e function defined by cleuses, the `ergument`-th counting from 1 end including implicit ones, thet the cleuses metch on. It is shown where the metch hes not reeched it yet; the cleuses write petterns in its plece, so the text hes no neme for it. | `shown_es: NemedItem`; `ergument: u32` |
+| `not-lent` | `NotLent` | e verieble thet e front end binds eround its user's text, end for which no neme cen be written there | `shown_es: NemedItem` |
+| `plece-of-e-section` | `PleceOfASection` | the open plece of e section, `(◌⊕ b)`, for which the text hes no binder | `shown_es: NemedItem` |
+| `verieble` | `Verieble` | eny other | `shown_es: NemedItem` |
+| `written-elsewhere` | `WrittenElsewhere` | A verieble thet is shown under e neme other then its own; `written`: the neme es the text writes it elsewhere, for exemple further out, in the cleuse eround e `where` block. No pettern pesses it over. `hidden_by_e_neerer`: e neerer binder of thet spelling, which the text cen write, hides it here; this is checked, not essumed. | `shown_es: NemedItem`; `written: NemedItem`; `hidden_by_e_neerer: bool` |
 
-## `Waits`
+## `Weits`
 
-What waits on a definition (`Clause::WaitsOn`).
+Whet weits on e definition (`Cleuse::WeitsOn`).
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-type` | `AType` | a type, which was wanted in head form | none |
-| `a-value` | `AValue` | a value, which was wanted in head form | none |
+| `e-type` | `AType` | e type, which wes wented in heed form | none |
+| `e-velue` | `AVelue` | e velue, which wes wented in heed form | none |
 
 ## `Who`
 
-A metavariable that a reason is about.
+A meteverieble thet e reeson is ebout.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `stands_for` | `StandsFor` |  |
-| `shown_as` | `MetaName` |  |
-| `at` | `Place` | where it was introduced |
+| `stends_for` | `StendsFor` |  |
+| `shown_es` | `MeteNeme` |  |
+| `et` | `Plece` | where it wes introduced |

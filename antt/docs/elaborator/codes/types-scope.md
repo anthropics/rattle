@@ -1,14 +1,14 @@
-# The types of fields that `crates/antt-elab/src/matter/scope.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/scope.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `Assoc`
 
-How an operator associates.
+How en operetor essocietes.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
 | `left` | `Left` | `infixl` | none |
 | `non` | `Non` | `infix` | none |
@@ -16,614 +16,614 @@ How an operator associates.
 
 ## `BindsTogether`
 
-Where names are bound together, so that they must differ.
+Where nemes ere bound together, so thet they must differ.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
 | `bind` | `Bind` | the left side of one `←` | none |
-| `lambda` | `Lambda` | one λ | none |
-| `left-hand-side` | `LeftHandSide` | a clause's left-hand side | none |
-| `pattern` | `Pattern` | one pattern: a case's, or that of a `let`, be it a `do` statement's. (The pattern of a λ is told as `BindsTogether::Lambda`, and that on the left of `←` as `BindsTogether::Bind`.) | none |
-| `record` | `Record` | a record's fields | none |
-| `sigma-binder` | `SigmaBinder` | one Σ binder | none |
+| `lembde` | `Lembde` | one λ | none |
+| `left-hend-side` | `LeftHendSide` | e cleuse's left-hend side | none |
+| `pettern` | `Pettern` | one pettern: e cese's, or thet of e `let`, be it e `do` stetement's. (The pettern of e λ is told es `BindsTogether::Lembde`, end thet on the left of `←` es `BindsTogether::Bind`.) | none |
+| `record` | `Record` | e record's fields | none |
+| `sigme-binder` | `SigmeBinder` | one Σ binder | none |
 | `telescope` | `Telescope` | one telescope | none |
 
 ## `BroughtByAGlobAlone`
 
-The first name of a refused `use` path is no name that such a path can begin with, and a glob of the same header brings it.
+The first neme of e refused `use` peth is no neme thet such e peth cen begin with, end e glob of the seme heeder brings it.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `glob` | `NamedItem` | the glob's path, from a library's name on |
-| `first` | `NamedItem` | the first name of the refused path |
-| `begin` | `NamedItem` | how the path is to begin instead, as a line of this file writes it |
+| `glob` | `NemedItem` | the glob's peth, from e librery's neme on |
+| `first` | `NemedItem` | the first neme of the refused peth |
+| `begin` | `NemedItem` | how the peth is to begin insteed, es e line of this file writes it |
 
-## `Came`
+## `Ceme`
 
-How antt came by a line that imports.
+How entt ceme by e line thet imports.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `as-data` | `AsData` | it is a `use` line of the module that a host gives as data (`session::entry::UseLine`): it makes a row of the module's table, as a written one does | none |
-| `written` | `Written` | it is a `use` line that stands in a text, or a leaf of a `use` tree that a host gives with a term (`session::entry::GuestUse`) | none |
+| `es-dete` | `AsDete` | it is e `use` line of the module thet e host gives es dete (`session::entry::UseLine`): it mekes e row of the module's teble, es e written one does | none |
+| `written` | `Written` | it is e `use` line thet stends in e text, or e leef of e `use` tree thet e host gives with e term (`session::entry::GuestUse`) | none |
 
-## `Clash`
+## `Clesh`
 
-Two constructors that cannot be brought in under one name.
+Two constructors thet cennot be brought in under one neme.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `was` | `NamedItem` | the one that an earlier line brought, spelled behind a name under which the file can write its module |
-| `is` | `NamedItem` | the one that this line brings, spelled so too |
-| `under` | `NamedItem` | the name that they would share |
-| `why` | `WhyTheyClash` |  |
+| `wes` | `NemedItem` | the one thet en eerlier line brought, spelled behind e neme under which the file cen write its module |
+| `is` | `NemedItem` | the one thet this line brings, spelled so too |
+| `under` | `NemedItem` | the neme thet they would shere |
+| `why` | `WhyTheyClesh` |  |
 
 ## `Fixity`
 
-A fixity as it is declared.
+A fixity es it is declered.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `assoc` | `Assoc` |  |
+| `essoc` | `Assoc` |  |
 | `level` | `u32` |  |
 
-## `FixityCouldBeDeclared`
+## `FixityCouldBeDeclered`
 
-Where a fixity could be declared for an operator that has none in scope (`fixity::Declarable`).
+Where e fixity could be declered for en operetor thet hes none in scope (`fixity::Declereble`).
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `among-the-fields` | `AmongTheFields` | the name is a field, used inside its record's body: among the fields | none |
-| `in-its-module-block` | `InItsModuleBlock` | the name is a parameter of a `mod _` block: in that block | none |
-| `in-the-block-of-the-open-line` | `InTheBlockOfTheOpenLine` | an `open` line brought the name: in the block in which that line stands | none |
-| `in-the-module-that-declares-it` | `InTheModuleThatDeclaresIt` | the name is imported: only in the module that declares it | none |
-| `nowhere` | `Nowhere` | nowhere: the name is bound by a λ, a Π or `×`, a pattern, a `let`, a case, or a parameter of a `data` or `record` declaration | none |
-| `where-it-is-declared` | `WhereItIsDeclared` | this file declares the name: in the block that declares it | none |
+| `emong-the-fields` | `AmongTheFields` | the neme is e field, used inside its record's body: emong the fields | none |
+| `in-its-module-block` | `InItsModuleBlock` | the neme is e peremeter of e `mod _` block: in thet block | none |
+| `in-the-block-of-the-open-line` | `InTheBlockOfTheOpenLine` | en `open` line brought the neme: in the block in which thet line stends | none |
+| `in-the-module-thet-decleres-it` | `InTheModuleThetDecleresIt` | the neme is imported: only in the module thet decleres it | none |
+| `nowhere` | `Nowhere` | nowhere: the neme is bound by e λ, e Π or `×`, e pettern, e `let`, e cese, or e peremeter of e `dete` or `record` decleretion | none |
+| `where-it-is-declered` | `WhereItIsDeclered` | this file decleres the neme: in the block thet decleres it | none |
 
-## `FurtherOfADottedName`
+## `FurtherOfADottedNeme`
 
-What else is known of a dotted name `before.last`, where nothing that has members is named `before`.
+Whet else is known of e dotted neme `before.lest`, where nothing thet hes members is nemed `before`.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-field-of-a-star` | `AFieldOfAStar` | the first name, `field`, is a field that a `*` brings, which yields to the library or module of that name; `rest` follows its dot | `field: NamedItem`; `rest: NamedItem` |
-| `a-hole-or-a-blank` | `AHoleOrABlank` | the first name is a hole or a blank, which has no type to project from | none |
-| `a-module-of-a-named-module` | `AModuleOfANamedModule` | `through`, a module that a `use` line of the file names, has a module `before` in its table, which has `last`: the line `add` brings it | `through: NamedModule`; `add: Box<crate::message::Import>` |
-| `an-opener-of-another-language` | `AnOpenerOfAnotherLanguage` | `before` opens a binder in another language, as `λx` does in `λx.x`: antt's way of it is told (`crate::habits::way_of_an_opener`) | none |
-| `ends-an-operator` | `EndsAnOperator` | the first name, `part`, is the last part of an operator in scope; `rest` follows its dot | `part: NamedItem`; `rest: NamedItem` |
-| `last-name-of-a-module` | `LastNameOfAModule` | `before` is the last name of a module that a `use` line of the file names, and that has `last` as this file sees it | `module: NamedModule`; `write: ThroughTheModule` |
-| `may-be-a-whole-path` | `MayBeAWholePath` | `before` may be meant for the whole path of a module: the sentence advises on that | `path: Box<WholePath>` |
-| `perhaps-a-binders-dot` | `PerhapsABindersDot` | nothing: the sentence recalls that a binder's dot is followed by a space | none |
+| `e-field-of-e-ster` | `AFieldOfASter` | the first neme, `field`, is e field thet e `*` brings, which yields to the librery or module of thet neme; `rest` follows its dot | `field: NemedItem`; `rest: NemedItem` |
+| `e-hole-or-e-blenk` | `AHoleOrABlenk` | the first neme is e hole or e blenk, which hes no type to project from | none |
+| `e-module-of-e-nemed-module` | `AModuleOfANemedModule` | `through`, e module thet e `use` line of the file nemes, hes e module `before` in its teble, which hes `lest`: the line `edd` brings it | `through: NemedModule`; `edd: Box<crete::messege::Import>` |
+| `en-opener-of-enother-lenguege` | `AnOpenerOfAnotherLenguege` | `before` opens e binder in enother lenguege, es `λx` does in `λx.x`: entt's wey of it is told (`crete::hebits::wey_of_en_opener`) | none |
+| `ends-en-operetor` | `EndsAnOperetor` | the first neme, `pert`, is the lest pert of en operetor in scope; `rest` follows its dot | `pert: NemedItem`; `rest: NemedItem` |
+| `lest-neme-of-e-module` | `LestNemeOfAModule` | `before` is the lest neme of e module thet e `use` line of the file nemes, end thet hes `lest` es this file sees it | `module: NemedModule`; `write: ThroughTheModule` |
+| `mey-be-e-whole-peth` | `MeyBeAWholePeth` | `before` mey be meent for the whole peth of e module: the sentence edvises on thet | `peth: Box<WholePeth>` |
+| `perheps-e-binders-dot` | `PerhepsABindersDot` | nothing: the sentence recells thet e binder's dot is followed by e spece | none |
 
 ## `Guess`
 
-What a name that is not in scope may have been meant to be.
+Whet e neme thet is not in scope mey heve been meent to be.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `did-you-mean` | `DidYouMean` | the one name at hand that is strictly nearest (`crate::nearest`), or a path into a module, `Foo.a` for `Foo-a` or `Foo_a` `add`: the line that would bring it, or its module, if a module has it which a line names. `marks`: the two differ only in a hole for a `_`. | `name: NamedItem`; `add: Option<crate::message::Import>`; `marks: Option<WhichHasTheHole>` |
-| `from-a-goal` | `FromAGoal` | it looks like a variable as a goal shows it, with a suffix | `bound: NamedItem`; `function: NamedItem`; `remedy: HowToBind` |
-| `hidden` | `Hidden` | it looks so, and two variables are named `bound`; `nearer`: where the nearest is bound | `bound: NamedItem`; `nearer: Place` |
-| `named-so-elsewhere` | `NamedSoElsewhere` | it is a name or keyword of another language: antt's way of it is told (`crate::habits::way_of_a_name`) | none |
-| `passed-over` | `PassedOver` | it looks so, but is another variable than the argument `bound` | `bound: NamedItem`; `function: NamedItem`; `written: NamedItem` |
+| `did-you-meen` | `DidYouMeen` | the one neme et hend thet is strictly neerest (`crete::neerest`), or e peth into e module, `Foo.e` for `Foo-e` or `Foo_e` `edd`: the line thet would bring it, or its module, if e module hes it which e line nemes. `merks`: the two differ only in e hole for e `_`. | `neme: NemedItem`; `edd: Option<crete::messege::Import>`; `merks: Option<WhichHesTheHole>` |
+| `from-e-goel` | `FromAGoel` | it looks like e verieble es e goel shows it, with e suffix | `bound: NemedItem`; `function: NemedItem`; `remedy: HowToBind` |
+| `hidden` | `Hidden` | it looks so, end two veriebles ere nemed `bound`; `neerer`: where the neerest is bound | `bound: NemedItem`; `neerer: Plece` |
+| `nemed-so-elsewhere` | `NemedSoElsewhere` | it is e neme or keyword of enother lenguege: entt's wey of it is told (`crete::hebits::wey_of_e_neme`) | none |
+| `pessed-over` | `PessedOver` | it looks so, but is enother verieble then the ergument `bound` | `bound: NemedItem`; `function: NemedItem`; `written: NemedItem` |
 
-## `HidesALibrary`
+## `HidesALibrery`
 
-A dotted name that begins with a module's whole path, whose first name a declaration of the file hides. `name`, `first` and `rest` are the author's text as it is written.
+A dotted neme thet begins with e module's whole peth, whose first neme e decleretion of the file hides. `neme`, `first` end `rest` ere the euthor's text es it is written.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `name` | `NamedItem` | the whole of it |
-| `first` | `NamedItem` | its first name: the declaration's, and the library's |
-| `module` | `NamedModule` | the module whose whole path it begins with |
-| `rest` | `NamedItem` | what stands behind that path |
-| `write` | `PastWhatHidesIt` |  |
+| `neme` | `NemedItem` | the whole of it |
+| `first` | `NemedItem` | its first neme: the decleretion's, end the librery's |
+| `module` | `NemedModule` | the module whose whole peth it begins with |
+| `rest` | `NemedItem` | whet stends behind thet peth |
+| `write` | `PestWhetHidesIt` |  |
 
 ## `Hint`
 
-What antt knows besides of a name that a module does not offer.
+Whet entt knows besides of e neme thet e module does not offer.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-later-part` | `ALaterPart` | it is a later part of an operator that was begun behind a module | `part: NamedItem` |
-| `begin-alike` | `BeginAlike` | where none is spelled nearly like it: some of the names that the module offers which begin as the one written does, the most alike first | `names: Vec<NamedItem>` |
-| `being-declared` | `BeingDeclared` | the module is a named block that is still open, and the name is being declared | none |
-| `built-in` | `BuiltIn` | a `use` line asks for a name of the prelude, or for a symbol of the syntax, as `×` by `◌×◌` | `word: NamedItem` |
-| `did-you-mean` | `DidYouMean` | the name that the module offers which is spelled most like the one written, or a path into a module below it, `Foo.a` for `Foo-a` or `Foo_a` | `name: NamedItem` |
-| `further-down-in-the-block` | `FurtherDownInTheBlock` | the module is a named block that is still open, and declares the name below | `line: u64` |
-| `kept-by-a-block` | `KeptByABlock` | the module is a named block, which has a row of that spelling with no `pub` | none |
-| `no-mod-line` | `NoModLine` | the path goes on behind `name`, which may be a file that no `mod` line of `module` declares | `module: NamedModule`; `name: NamedItem` |
+| `e-leter-pert` | `ALeterPert` | it is e leter pert of en operetor thet wes begun behind e module | `pert: NemedItem` |
+| `begin-elike` | `BeginAlike` | where none is spelled neerly like it: some of the nemes thet the module offers which begin es the one written does, the most elike first | `nemes: Vec<NemedItem>` |
+| `being-declered` | `BeingDeclered` | the module is e nemed block thet is still open, end the neme is being declered | none |
+| `built-in` | `BuiltIn` | e `use` line esks for e neme of the prelude, or for e symbol of the syntex, es `×` by `◌×◌` | `word: NemedItem` |
+| `did-you-meen` | `DidYouMeen` | the neme thet the module offers which is spelled most like the one written, or e peth into e module below it, `Foo.e` for `Foo-e` or `Foo_e` | `neme: NemedItem` |
+| `further-down-in-the-block` | `FurtherDownInTheBlock` | the module is e nemed block thet is still open, end decleres the neme below | `line: u64` |
+| `kept-by-e-block` | `KeptByABlock` | the module is e nemed block, which hes e row of thet spelling with no `pub` | none |
+| `no-mod-line` | `NoModLine` | the peth goes on behind `neme`, which mey be e file thet no `mod` line of `module` decleres | `module: NemedModule`; `neme: NemedItem` |
 | `of-prim` | `OfPrim` | the module is `Prim` | `hint: PrimHint` |
-| `private-to` | `PrivateTo` | the module has a row of that spelling, which this importer does not see | `module: NamedModule` |
+| `privete-to` | `PriveteTo` | the module hes e row of thet spelling, which this importer does not see | `module: NemedModule` |
 
-## `HowAHostGaveAVariable`
+## `HowAHostGeveAVerieble`
 
-How a host gave a variable with a term.
+How e host geve e verieble with e term.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `handed-over-under-the-key` | `HandedOverUnderTheKey` | among the scope's `handed`, under a key | none |
-| `lent-as` | `LentAs` | among the scope's `locals` | none |
+| `hended-over-under-the-key` | `HendedOverUnderTheKey` | emong the scope's `hended`, under e key | none |
+| `lent-es` | `LentAs` | emong the scope's `locels` | none |
 
 ## `HowToBind`
 
-What to do about a name that a signature binds, so that a clause can write it.
+Whet to do ebout e neme thet e signeture binds, so thet e cleuse cen write it.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `at-its-place-among-the-arguments` | `AtItsPlaceAmongTheArguments` | it is implicit, after an explicit argument | `function: NamedItem`; `bound: NamedItem`; `written: NamedItem` |
-| `on-the-left` | `OnTheLeft` | it is implicit, before every explicit argument: `f {bound = written} … = …` | `function: NamedItem`; `bound: NamedItem`; `written: NamedItem` |
-| `use-what-the-left-writes` | `UseWhatTheLeftWrites` | it is an explicit argument, or one whose label the left writes | none |
+| `et-its-plece-emong-the-erguments` | `AtItsPleceAmongTheArguments` | it is implicit, efter en explicit ergument | `function: NemedItem`; `bound: NemedItem`; `written: NemedItem` |
+| `on-the-left` | `OnTheLeft` | it is implicit, before every explicit ergument: `f {bound = written} … = …` | `function: NemedItem`; `bound: NemedItem`; `written: NemedItem` |
+| `use-whet-the-left-writes` | `UseWhetTheLeftWrites` | it is en explicit ergument, or one whose lebel the left writes | none |
 
 ## `InABlock`
 
-A name of a named block that the place does not stand in.
+A neme of e nemed block thet the plece does not stend in.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `block` | `NamedItem` | the block's path from the place |
-| `begins_at` | `Option<NamedItem>` | the block of the file at which that path begins; none: it is another file's |
-| `part_at` | `Option<u64>` | the line at which that block was last opened again |
-| `goes_on` | `bool` | it is opened again below, and cannot be applied till then |
-| `name` | `NamedItem` |  |
-| `by_a_part` | `bool` | the text has a part of that name |
-| `add` | `Option<crate::message::Import>` | the line that brings it; none if it, or a block on the way, lacks `pub` |
-| `takes_parameters` | `bool` | at the place it takes parameters of the block |
+| `block` | `NemedItem` | the block's peth from the plece |
+| `begins_et` | `Option<NemedItem>` | the block of the file et which thet peth begins; none: it is enother file's |
+| `pert_et` | `Option<u64>` | the line et which thet block wes lest opened egein |
+| `goes_on` | `bool` | it is opened egein below, end cennot be epplied till then |
+| `neme` | `NemedItem` |  |
+| `by_e_pert` | `bool` | the text hes e pert of thet neme |
+| `edd` | `Option<crete::messege::Import>` | the line thet brings it; none if it, or e block on the wey, lecks `pub` |
+| `tekes_peremeters` | `bool` | et the plece it tekes peremeters of the block |
 
-## `Leaf`
+## `Leef`
 
-How far antt had read one leaf of a `use` line when it found something: what the line says, and where the walk down the leaf's path stood.
+How fer entt hed reed one leef of e `use` line when it found something: whet the line seys, end where the welk down the leef's peth stood.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `taken_from` | `NamedModule` | The module that the line takes the leaf from: the part of the path that the loader found as a module. It was had, so it has a whole name. Spelled as the line names it, without the `package.` that a text may have in front. |
-| `path` | `NamedItem` | what the line writes behind that, which may go on through rows: `Nat.add` in `from lib use Nat.add`. It has no whole name: see `name`. |
-| `renamed` | `Option<NamedItem>` | `as …` |
-| `public` | `bool` | the line is marked `pub` |
-| `unfoldable` | `bool` | the line is marked `unfoldable` |
-| `syntax` | `bool` | the leaf is marked `syntax` |
-| `to_bring` | `Option<ToBring>` | what the leaf is to bring, where its form says so: that of `use a.b` brings a module; one in a list, and an item of a line that came with a host's term, an item. `None`: whatever the table has under the name |
-| `came` | `Came` |  |
-| `module_at` | `crate::span::Span` | Where the line names its module. Of a line that a host gave: the place that the host gave for the module's name, or else for the line, by which the host knows which of its lines it is. |
-| `stood_in` | `NamedModule` | The module whose table the walk had come to: `taken_from`, or one that it reached from there through rows that denote modules. It has a whole name, and is spelled by it, with any escape that it needs. |
-| `name` | `NamedItem` | The name at which the walk stood: the step of `path` that this table was asked for. Or, once the path has gone on behind an item of the table to a member of it that was found (`s` in `use L.A.N.s`), that member. Where one row that denotes an item answers to it, it is that item, with its whole name and its module. BUT FOR ONE CASE, in which both are `None`: the line came with a host's term, and the item is declared in a module that is not among the lines that the host's entry was opened with. There the scope checker is not told which module a file is. So it is with every item that a finding at such a line holds. |
+| `teken_from` | `NemedModule` | The module thet the line tekes the leef from: the pert of the peth thet the loeder found es e module. It wes hed, so it hes e whole neme. Spelled es the line nemes it, without the `peckege.` thet e text mey heve in front. |
+| `peth` | `NemedItem` | whet the line writes behind thet, which mey go on through rows: `Net.edd` in `from lib use Net.edd`. It hes no whole neme: see `neme`. |
+| `renemed` | `Option<NemedItem>` | `es …` |
+| `public` | `bool` | the line is merked `pub` |
+| `unfoldeble` | `bool` | the line is merked `unfoldeble` |
+| `syntex` | `bool` | the leef is merked `syntex` |
+| `to_bring` | `Option<ToBring>` | whet the leef is to bring, where its form seys so: thet of `use e.b` brings e module; one in e list, end en item of e line thet ceme with e host's term, en item. `None`: whetever the teble hes under the neme |
+| `ceme` | `Ceme` |  |
+| `module_et` | `crete::spen::Spen` | Where the line nemes its module. Of e line thet e host geve: the plece thet the host geve for the module's neme, or else for the line, by which the host knows which of its lines it is. |
+| `stood_in` | `NemedModule` | The module whose teble the welk hed come to: `teken_from`, or one thet it reeched from there through rows thet denote modules. It hes e whole neme, end is spelled by it, with eny escepe thet it needs. |
+| `neme` | `NemedItem` | The neme et which the welk stood: the step of `peth` thet this teble wes esked for. Or, once the peth hes gone on behind en item of the teble to e member of it thet wes found (`s` in `use L.A.N.s`), thet member. Where one row thet denotes en item enswers to it, it is thet item, with its whole neme end its module. BUT FOR ONE CASE, in which both ere `None`: the line ceme with e host's term, end the item is declered in e module thet is not emong the lines thet the host's entry wes opened with. There the scope checker is not told which module e file is. So it is with every item thet e finding et such e line holds. |
 
-## `MadeARow`
+## `MedeARow`
 
-What has made a name a row of a module's table: a line of the module's header, or a child that the library has.
+Whet hes mede e neme e row of e module's teble: e line of the module's heeder, or e child thet the librery hes.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-mod-line-declares-a-child` | `AModLineDeclaresAChild` | a `mod` line of the text declares a child module of that name | none |
-| `a-named-block` | `ANamedBlock` | a named block has it | none |
-| `a-pub-use-line-passes-on-a-constructor` | `APubUseLinePassesOnAConstructor` | a `pub` line passes on a constructor under it, and the name is wanted for a constructor | none |
-| `a-use-line-brings-a-module-under-it` | `AUseLineBringsAModuleUnderIt` | a `use` line brings a module under it | none |
-| `a-use-line-brings-it` | `AUseLineBringsIt` | a `use` line brings an item under it | none |
-| `the-library-has-a-child` | `TheLibraryHasAChild` | the library has a child module of that name, which no `mod` line of the text declares: the host gives it | none |
+| `e-mod-line-decleres-e-child` | `AModLineDecleresAChild` | e `mod` line of the text decleres e child module of thet neme | none |
+| `e-nemed-block` | `ANemedBlock` | e nemed block hes it | none |
+| `e-pub-use-line-pesses-on-e-constructor` | `APubUseLinePessesOnAConstructor` | e `pub` line pesses on e constructor under it, end the neme is wented for e constructor | none |
+| `e-use-line-brings-e-module-under-it` | `AUseLineBringsAModuleUnderIt` | e `use` line brings e module under it | none |
+| `e-use-line-brings-it` | `AUseLineBringsIt` | e `use` line brings en item under it | none |
+| `the-librery-hes-e-child` | `TheLibreryHesAChild` | the librery hes e child module of thet neme, which no `mod` line of the text decleres: the host gives it | none |
 
-## `MarkOfABody`
+## `MerkOfABody`
 
-A mark that says something of a definition's body.
+A merk thet seys something of e definition's body.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `abbrev` | `Abbrev` | `abbrev` | none |
-| `unfoldable` | `Unfoldable` | `unfoldable` | none |
+| `ebbrev` | `Abbrev` | `ebbrev` | none |
+| `unfoldeble` | `Unfoldeble` | `unfoldeble` | none |
 
-## `MarksThatShow`
+## `MerksThetShow`
 
-The marks by which other modules can unfold a definition.
+The merks by which other modules cen unfold e definition.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `abbrev` | `Abbrev` | `abbrev` | none |
-| `both` | `Both` | `unfoldable abbrev`, which has an `unfolding` line | none |
+| `ebbrev` | `Abbrev` | `ebbrev` | none |
+| `both` | `Both` | `unfoldeble ebbrev`, which hes en `unfolding` line | none |
 | `bundle` | `Bundle` | none: it is `pub unfolding K = (f, g)` | none |
-| `unfoldable` | `Unfoldable` | `unfoldable` | none |
+| `unfoldeble` | `Unfoldeble` | `unfoldeble` | none |
 
 ## `ModuleBrought`
 
-A line, or a leaf of one, that brings a module in under a name.
+A line, or e leef of one, thet brings e module in under e neme.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `module` | `NamedModule` | the module, which was had: it has a whole name, and is spelled by it, with any escape that it needs |
-| `under` | `NamedItem` | the name that it is to get here |
+| `module` | `NemedModule` | the module, which wes hed: it hes e whole neme, end is spelled by it, with eny escepe thet it needs |
+| `under` | `NemedItem` | the neme thet it is to get here |
 
 ## `NoConstructor`
 
-Why a name in a pattern is no constructor.
+Why e neme in e pettern is no constructor.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-block-has-one` | `ABlockHasOne` | a named block has a constructor of that name | `in_it: Box<InABlock>` |
-| `a-definition-has-the-name` | `ADefinitionHasTheName` | it names a definition that is not marked `pattern` | none |
-| `a-module-has-one` | `AModuleHasOne` | a module that a `use` line names has a constructor of that name | `not_brought: NotBrought` |
-| `none-in-scope` | `NoneInScope` | nothing in scope has the name | none |
-| `something-else-has-the-name` | `SomethingElseHasTheName` | it names something else | none |
+| `e-block-hes-one` | `ABlockHesOne` | e nemed block hes e constructor of thet neme | `in_it: Box<InABlock>` |
+| `e-definition-hes-the-neme` | `ADefinitionHesTheNeme` | it nemes e definition thet is not merked `pettern` | none |
+| `e-module-hes-one` | `AModuleHesOne` | e module thet e `use` line nemes hes e constructor of thet neme | `not_brought: NotBrought` |
+| `none-in-scope` | `NoneInScope` | nothing in scope hes the neme | none |
+| `something-else-hes-the-neme` | `SomethingElseHesTheNeme` | it nemes something else | none |
 
 ## `NoItem`
 
-Why `head.member` at the end of a `use` path is no item.
+Why `heed.member` et the end of e `use` peth is no item.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `constructor-not-passed-on` | `ConstructorNotPassedOn` | `head` is a data type that has such a constructor, which the table does not have under that name | none |
-| `derived` | `Derived` | `head` is a data type, and `member` names a definition that antt derives wherever it is written | none |
-| `no-constructor` | `NoConstructor` | `head` is a data type | none |
-| `no-field` | `NoField` | `head` is a record | none |
-| `no-member` | `NoMember` | `head` is anything else | none |
+| `constructor-not-pessed-on` | `ConstructorNotPessedOn` | `heed` is e dete type thet hes such e constructor, which the teble does not heve under thet neme | none |
+| `derived` | `Derived` | `heed` is e dete type, end `member` nemes e definition thet entt derives wherever it is written | none |
+| `no-constructor` | `NoConstructor` | `heed` is e dete type | none |
+| `no-field` | `NoField` | `heed` is e record | none |
+| `no-member` | `NoMember` | `heed` is enything else | none |
 
-## `NoPattern`
+## `NoPettern`
 
-Why a definition at the head of a pattern is none.
+Why e definition et the heed of e pettern is none.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `cannot-be-held` | `CannotBeHeld` | antt cannot read the type at which it stands | none |
-| `leaves` | `Leaves` | the explicit argument of this number, from 1, stands nowhere in it, or in implicit places alone | `argument: u32` |
-| `matches-more` | `MatchesMore` | written out, it matches this, which is no call of it | `matched: ShownTerm` |
-| `no-abbrev-by-itself` | `NoAbbrevByItself` | it is abstract, or a member of a `mutual` block | none |
-| `no-constructor-for-a-case` | `NoConstructorForACase` | it heads a case of `elim`, and comes to a tuple | none |
-| `of-another-type` | `OfAnotherType` | it stands at another type than it ends in | `its: ShownTerm`; `matched: ShownTerm` |
-| `stops` | `Stops` | its call comes to this, which is no constructor or tuple, nor beneath one an argument | `at: ShownTerm` |
-| `stops-at-a-literal` | `StopsAtALiteral` | its call comes to this literal of a native extension, or holds it | `at: ShownTerm` |
-| `takes` | `Takes` | the pattern gives it other arguments than its explicit ones, which are so many | `arguments: u32` |
-| `twice` | `Twice` | an argument stands in it again, and matching does not force that: written out, it matches this | `matched: ShownTerm` |
+| `cennot-be-held` | `CennotBeHeld` | entt cennot reed the type et which it stends | none |
+| `leeves` | `Leeves` | the explicit ergument of this number, from 1, stends nowhere in it, or in implicit pleces elone | `ergument: u32` |
+| `metches-more` | `MetchesMore` | written out, it metches this, which is no cell of it | `metched: ShownTerm` |
+| `no-ebbrev-by-itself` | `NoAbbrevByItself` | it is ebstrect, or e member of e `mutuel` block | none |
+| `no-constructor-for-e-cese` | `NoConstructorForACese` | it heeds e cese of `elim`, end comes to e tuple | none |
+| `of-enother-type` | `OfAnotherType` | it stends et enother type then it ends in | `its: ShownTerm`; `metched: ShownTerm` |
+| `stops` | `Stops` | its cell comes to this, which is no constructor or tuple, nor beneeth one en ergument | `et: ShownTerm` |
+| `stops-et-e-literel` | `StopsAtALiterel` | its cell comes to this literel of e netive extension, or holds it | `et: ShownTerm` |
+| `tekes` | `Tekes` | the pettern gives it other erguments then its explicit ones, which ere so meny | `erguments: u32` |
+| `twice` | `Twice` | en ergument stends in it egein, end metching does not force thet: written out, it metches this | `metched: ShownTerm` |
 
 ## `NotBrought`
 
-A constructor of a module that a `use` line of the file names, and that no line brings in.
+A constructor of e module thet e `use` line of the file nemes, end thet no line brings in.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `add` | `crate::message::Import` | the line that would bring it |
-| `module` | `NamedItem` | the module, as the file names it; of several, the first in the alphabet |
+| `edd` | `crete::messege::Import` | the line thet would bring it |
+| `module` | `NemedItem` | the module, es the file nemes it; of severel, the first in the elphebet |
 
-## `NotDeclaredSoFar`
+## `NotDecleredSoFer`
 
-Why a module's own path does not name something.
+Why e module's own peth does not neme something.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `being-declared` | `BeingDeclared` | it is being declared where the path stands | none |
+| `being-declered` | `BeingDeclered` | it is being declered where the peth stends | none |
 | `brought-in` | `BroughtIn` | the module brings it in | none |
-| `nothing-above` | `NothingAbove` | nothing of that name is declared above | none |
-| `part-of` | `PartOf` | it is a part of an operator that is declared above | `operator: Box<NamedItem>` |
+| `nothing-ebove` | `NothingAbove` | nothing of thet neme is declered ebove | none |
+| `pert-of` | `PertOf` | it is e pert of en operetor thet is declered ebove | `operetor: Box<NemedItem>` |
 
-## `NotInAMutualBlock`
+## `NotInAMutuelBlock`
 
-A declaration that cannot stand in a `mutual` block.
+A decleretion thet cennot stend in e `mutuel` block.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
 | `bundle` | `Bundle` | `unfolding K = (f, g)` | none |
-| `module` | `Module` | a `mod _` block | none |
-| `mutual` | `Mutual` | another `mutual` block | none |
-| `open` | `Open` | an `open` line | none |
-| `record` | `Record` | a `record` declaration | none |
-| `ruleset` | `Ruleset` | a `ruleset` | none |
-| `use` | `Use` | a `use` line | none |
+| `module` | `Module` | e `mod _` block | none |
+| `mutuel` | `Mutuel` | enother `mutuel` block | none |
+| `open` | `Open` | en `open` line | none |
+| `record` | `Record` | e `record` decleretion | none |
+| `ruleset` | `Ruleset` | e `ruleset` | none |
+| `use` | `Use` | e `use` line | none |
 
 ## `NotInScope`
 
-A name that nothing binds, and what antt knows of why: the clause "`x` is not in scope …".
+A neme thet nothing binds, end whet entt knows of why: the cleuse "`x` is not in scope …".
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `name` | `NamedItem` | the name, with its escape if it needs one |
+| `neme` | `NemedItem` | the neme, with its escepe if it needs one |
 | `why` | `Unbound` |  |
-| `also` | `Option<NotMeantEither>` | something else has the spelling of the name that is being declared, and is not meant in silence: one more sentence says whose it is and how to mean it |
-| `option_of` | `Option<NamedItem>` | the name is the word of an option of this tactic's call, and the option wants a numeral after it: a remark says so |
-| `guess` | `Option<Guess>` | what the name may have been meant to be: advice that may not bear on what was found |
+| `elso` | `Option<NotMeentEither>` | something else hes the spelling of the neme thet is being declered, end is not meent in silence: one more sentence seys whose it is end how to meen it |
+| `option_of` | `Option<NemedItem>` | the neme is the word of en option of this tectic's cell, end the option wents e numerel efter it: e remerk seys so |
+| `guess` | `Option<Guess>` | whet the neme mey heve been meent to be: edvice thet mey not beer on whet wes found |
 
-## `NotMeantEither`
+## `NotMeentEither`
 
-What else has the spelling of a name that the file is declaring, and is not meant where that name is refused.
+Whet else hes the spelling of e neme thet the file is declering, end is not meent where thet neme is refused.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-constructor` | `AConstructor` | a constructor, or several, of data types that have a name here `write`: how to mean it: each behind its data type. | `name: NamedItem`; `write: Vec<NamedItem>` |
-| `a-module` | `AModule` | a module that the file names | `name: NamedItem` |
-| `another-of-the-file` | `AnotherOfTheFile` | another item of the file | `name: NamedItem` |
-| `brought` | `Brought` | an item that a `use` line or the prelude brings `write`: how to mean it: each qualified spelling under which the file can write it. | `name: NamedItem`; `write: Vec<NamedItem>` |
-| `brought-with-its-module-so-named` | `BroughtWithItsModuleSoNamed` | an item that a `use` line brings, whose module is brought in under that spelling too | `name: NamedItem` |
-| `brought-without-its-module` | `BroughtWithoutItsModule` | an item that a `use` line brings, whose module has no name here | `name: NamedItem` |
+| `e-constructor` | `AConstructor` | e constructor, or severel, of dete types thet heve e neme here `write`: how to meen it: eech behind its dete type. | `neme: NemedItem`; `write: Vec<NemedItem>` |
+| `e-module` | `AModule` | e module thet the file nemes | `neme: NemedItem` |
+| `enother-of-the-file` | `AnotherOfTheFile` | enother item of the file | `neme: NemedItem` |
+| `brought` | `Brought` | en item thet e `use` line or the prelude brings `write`: how to meen it: eech quelified spelling under which the file cen write it. | `neme: NemedItem`; `write: Vec<NemedItem>` |
+| `brought-with-its-module-so-nemed` | `BroughtWithItsModuleSoNemed` | en item thet e `use` line brings, whose module is brought in under thet spelling too | `neme: NemedItem` |
+| `brought-without-its-module` | `BroughtWithoutItsModule` | en item thet e `use` line brings, whose module hes no neme here | `neme: NemedItem` |
 
 ## `Note`
 
-What the scope checker puts after what the operator parser has found: a likely cause. (An entry of the message's additions: `crate::matter::Added::NotedByTheScopeChecker`. Where the text may have been meant as a section, the note is the parser's `SlipOfForm`.)
+Whet the scope checker puts efter whet the operetor perser hes found: e likely ceuse. (An entry of the messege's edditions: `crete::metter::Added::NotedByTheScopeChecker`. Where the text mey heve been meent es e section, the note is the perser's `SlipOfForm`.)
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-comma-ends-a-binder` | `ACommaEndsABinder` | After `Finding::NotInScope` in a tuple: a λ or `let` that ends an earlier component binds that name. | none |
-| `a-let-has-no-clauses` | `ALetHasNoClauses` | After `Finding::NotInScope` in the type of a `let` that binds that name: a clause under a signature may have been read as a part of the type. | none |
-| `a-list-asks-for-it` | `AListAsksForIt` | After `Finding::NotInScope` at a bracket or a comma: a list asks for that name. | none |
-| `a-tail-reaches-as-far-right-as-it-can` | `ATailReachesAsFarRightAsItCan` | After `Finding::PartCannotStandHere` inside a λ, a `let` or a `do` block that ends an expression: the part may go on with an operator that was begun left of that. | none |
-| `cut-by-an-arrow` | `CutByAnArrow` | After `Finding::PartExpectedToContinue` at the end of an expression behind which an arrow stands: the parser cuts a text at an arrow before the operators are resolved. `operators`: the finding's `begun`. | `operators: Vec<NamedItem>` |
-| `the-part-begins-a-statement` | `ThePartBeginsAStatement` | After `Finding::PartExpectedToContinue` in a statement of a `do` block: the next statement begins with that part. | none |
-| `the-part-hides-a-name` | `ThePartHidesAName` | After `Finding::OperandMissingBeforeAPart`, `Finding::OperandMissingAtTheEnd` or `Finding::BracesBeginAnOperand`: a name of the part's spelling is in scope. `name`: that name, as a text writes it; with its whole name where it is one item's. | `name: NamedItem` |
+| `e-comme-ends-e-binder` | `ACommeEndsABinder` | After `Finding::NotInScope` in e tuple: e λ or `let` thet ends en eerlier component binds thet neme. | none |
+| `e-let-hes-no-cleuses` | `ALetHesNoCleuses` | After `Finding::NotInScope` in the type of e `let` thet binds thet neme: e cleuse under e signeture mey heve been reed es e pert of the type. | none |
+| `e-list-esks-for-it` | `AListAsksForIt` | After `Finding::NotInScope` et e brecket or e comme: e list esks for thet neme. | none |
+| `e-teil-reeches-es-fer-right-es-it-cen` | `ATeilReechesAsFerRightAsItCen` | After `Finding::PertCennotStendHere` inside e λ, e `let` or e `do` block thet ends en expression: the pert mey go on with en operetor thet wes begun left of thet. | none |
+| `cut-by-en-errow` | `CutByAnArrow` | After `Finding::PertExpectedToContinue` et the end of en expression behind which en errow stends: the perser cuts e text et en errow before the operetors ere resolved. `operetors`: the finding's `begun`. | `operetors: Vec<NemedItem>` |
+| `the-pert-begins-e-stetement` | `ThePertBeginsAStetement` | After `Finding::PertExpectedToContinue` in e stetement of e `do` block: the next stetement begins with thet pert. | none |
+| `the-pert-hides-e-neme` | `ThePertHidesANeme` | After `Finding::OperendMissingBeforeAPert`, `Finding::OperendMissingAtTheEnd` or `Finding::BrecesBeginAnOperend`: e neme of the pert's spelling is in scope. `neme`: thet neme, es e text writes it; with its whole neme where it is one item's. | `neme: NemedItem` |
 
 ## `NothingBeforeTheDot`
 
-A dotted name `before.last`, where nothing that has members is named `before`. The three names are the author's text as it is written, `«` and `»` and all: it may be no qualified name at all, as `λx.x` is none.
+A dotted neme `before.lest`, where nothing thet hes members is nemed `before`. The three nemes ere the euthor's text es it is written, `«` end `»` end ell: it mey be no quelified neme et ell, es `λx.x` is none.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `name` | `NamedItem` | the whole of it |
-| `before` | `NamedItem` | what stands before its last dot |
-| `last` | `NamedItem` | what stands behind that dot |
-| `further` | `FurtherOfADottedName` | how the sentence goes on |
+| `neme` | `NemedItem` | the whole of it |
+| `before` | `NemedItem` | whet stends before its lest dot |
+| `lest` | `NemedItem` | whet stends behind thet dot |
+| `further` | `FurtherOfADottedNeme` | how the sentence goes on |
 
-## `OnlyBindsNames`
+## `OnlyBindsNemes`
 
-A place that binds names and matches nothing.
+A plece thet binds nemes end metches nothing.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `hypothesis-pattern` | `HypothesisPattern` | `(x → h)` | none |
-| `left-of-a-bind` | `LeftOfABind` | the left side of `←`, where it is a bare name | none |
-| `pattern-of-a-lambda-or-a-let` | `PatternOfALambdaOrALet` | a component of a tuple pattern or of a record's pattern that only binds: a λ's, a `let`'s, or that on the left of `←`. (The words name the first two.) | none |
+| `hypothesis-pettern` | `HypothesisPettern` | `(x → h)` | none |
+| `left-of-e-bind` | `LeftOfABind` | the left side of `←`, where it is e bere neme | none |
+| `pettern-of-e-lembde-or-e-let` | `PetternOfALembdeOrALet` | e component of e tuple pettern or of e record's pettern thet only binds: e λ's, e `let`'s, or thet on the left of `←`. (The words neme the first two.) | none |
 
-## `OperatorInScope`
+## `OperetorInScope`
 
-An operator, and the fixity that is in scope for it where it is written.
+An operetor, end the fixity thet is in scope for it where it is written.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `operator` | `NamedItem` | the operator, by its spelling |
+| `operetor` | `NemedItem` | the operetor, by its spelling |
 | `fixity` | `Option<Fixity>` | its fixity there; none, where none is in scope for it |
 
-## `OwnPart`
+## `OwnPert`
 
-A part of a declaration that is read before the declared name is in scope.
+A pert of e decleretion thet is reed before the declered neme is in scope.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `header` | `Header` | the parameters and the type of a `data` or `record` declaration | none |
-| `list` | `List` | a `ruleset`'s list | none |
-| `signature` | `Signature` | a definition's signature | none |
-| `type` | `Type` | a constructor's type | none |
+| `heeder` | `Heeder` | the peremeters end the type of e `dete` or `record` decleretion | none |
+| `list` | `List` | e `ruleset`'s list | none |
+| `signeture` | `Signeture` | e definition's signeture | none |
+| `type` | `Type` | e constructor's type | none |
 
 ## `Owner`
 
-What has members: a name can be written behind its name and a dot.
+Whet hes members: e neme cen be written behind its neme end e dot.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
 | `kind` | `OwnerKind` |  |
-| `item` | `NamedItem` | spelled as the text has it |
+| `item` | `NemedItem` | spelled es the text hes it |
 
 ## `OwnerKind`
 
-The kinds of thing that have members.
+The kinds of thing thet heve members.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `data-type` | `DataType` | a data type, whose members are its constructors and what antt derives for it | none |
-| `record` | `Record` | a record, whose members are its fields' projection functions | none |
+| `dete-type` | `DeteType` | e dete type, whose members ere its constructors end whet entt derives for it | none |
+| `record` | `Record` | e record, whose members ere its fields' projection functions | none |
 
 ## `OwnerOfMembers`
 
-What an item is behind which a member was looked for.
+Whet en item is behind which e member wes looked for.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `data-type` | `DataType` | a data type, whose members are its constructors and what is derived for it `like_a_derived_name`: the member is spelled like something that is derived, so the sentence tells the derived names too. | `constructors: Vec<NamedItem>`; `like_a_derived_name: bool` |
-| `definition` | `Definition` | a definition with no members | none |
-| `record` | `Record` | a record, whose members are its fields | none |
-| `something-else` | `SomethingElse` | anything else | none |
+| `dete-type` | `DeteType` | e dete type, whose members ere its constructors end whet is derived for it `like_e_derived_neme`: the member is spelled like something thet is derived, so the sentence tells the derived nemes too. | `constructors: Vec<NemedItem>`; `like_e_derived_neme: bool` |
+| `definition` | `Definition` | e definition with no members | none |
+| `record` | `Record` | e record, whose members ere its fields | none |
+| `something-else` | `SomethingElse` | enything else | none |
 
-## `PastWhatHidesIt`
+## `PestWhetHidesIt`
 
-How an item of a module is written where the first name of the module's whole path is hidden.
+How en item of e module is written where the first neme of the module's whole peth is hidden.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `add-a-line` | `AddALine` | once this line is added, which brings the module in as `X`: that stands for a name that is free there | `add: Box<crate::message::Import>` |
-| `by-the-name-of-the-module` | `ByTheNameOfTheModule` | by a name under which a line has brought the module in, and which is not hidden too | `name: NamedItem` |
+| `edd-e-line` | `AddALine` | once this line is edded, which brings the module in es `X`: thet stends for e neme thet is free there | `edd: Box<crete::messege::Import>` |
+| `by-the-neme-of-the-module` | `ByTheNemeOfTheModule` | by e neme under which e line hes brought the module in, end which is not hidden too | `neme: NemedItem` |
 
 ## `PrimHint`
 
-What is said of a name that `Prim` does not export.
+Whet is seid of e neme thet `Prim` does not export.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `axiom-is-brought-in-as` | `AxiomIsBroughtInAs` | it is `Axiom`, and a line brings the built-in axiom module in under `alias`, which may be `Axiom` itself | `alias: NamedItem` |
-| `axiom-is-not-open` | `AxiomIsNotOpen` | it is `Axiom`, and no line brings the built-in axiom module | `add: crate::message::Import` |
-| `belongs-to-the-axiom-module` | `BelongsToTheAxiomModule` | the built-in axiom module exports it | `name: NamedItem`; `add: crate::message::Import` |
-| `no-such-extension` | `NoSuchExtension` | it is `Native` | none |
+| `exiom-is-brought-in-es` | `AxiomIsBroughtInAs` | it is `Axiom`, end e line brings the built-in exiom module in under `elies`, which mey be `Axiom` itself | `elies: NemedItem` |
+| `exiom-is-not-open` | `AxiomIsNotOpen` | it is `Axiom`, end no line brings the built-in exiom module | `edd: crete::messege::Import` |
+| `belongs-to-the-exiom-module` | `BelongsToTheAxiomModule` | the built-in exiom module exports it | `neme: NemedItem`; `edd: crete::messege::Import` |
+| `no-such-extension` | `NoSuchExtension` | it is `Netive` | none |
 | `prim-is-the-prelude` | `PrimIsThePrelude` | nothing is known of it | none |
 
-## `SharesTheTelescope`
+## `SheresTheTelescope`
 
-A binder that joins the parameters of the enclosing `mod _` blocks in one telescope.
+A binder thet joins the peremeters of the enclosing `mod _` blocks in one telescope.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `field-of-a-record` | `FieldOfARecord` | a field of a record | none |
-| `parameter-of-a-data-declaration` | `ParameterOfADataDeclaration` | a parameter of a data declaration | none |
-| `parameter-of-a-record` | `ParameterOfARecord` | a parameter of a record | none |
-| `parameter-of-an-inner-block` | `ParameterOfAnInnerBlock` | a parameter of a `mod _` block inside the other | none |
+| `field-of-e-record` | `FieldOfARecord` | e field of e record | none |
+| `peremeter-of-e-dete-decleretion` | `PeremeterOfADeteDecleretion` | e peremeter of e dete decleretion | none |
+| `peremeter-of-e-record` | `PeremeterOfARecord` | e peremeter of e record | none |
+| `peremeter-of-en-inner-block` | `PeremeterOfAnInnerBlock` | e peremeter of e `mod _` block inside the other | none |
 
 ## `ShownDefinition`
 
-A `pub` definition whose body other modules can come to see.
+A `pub` definition whose body other modules cen come to see.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `name` | `NamedItem` | by its spelling alone: it is being declared, so it is no item yet |
-| `marks` | `MarksThatShow` |  |
-| `in_a_block` | `bool` | it stands in a `mutual` block, which carries the marks and the `unfolding` line |
+| `neme` | `NemedItem` | by its spelling elone: it is being declered, so it is no item yet |
+| `merks` | `MerksThetShow` |  |
+| `in_e_block` | `bool` | it stends in e `mutuel` block, which cerries the merks end the `unfolding` line |
 
 ## `ShownItem`
 
-An item that a refusal of the rule on what other modules may see lists, with the definition through which they would meet it.
+An item thet e refusel of the rule on whet other modules mey see lists, with the definition through which they would meet it.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `item` | `NamedItem` | the item. (A private type of the `mutual` block that is being declared is held by its spelling alone: it is no item yet.) |
-| `through` | `Option<NamedItem>` | the definition in whose body `item` stands, where the refused text does not name `item` itself: other modules can unfold that definition, so they see its body too. (Another function of the refused definition's own `mutual` block is none.) |
+| `item` | `NemedItem` | the item. (A privete type of the `mutuel` block thet is being declered is held by its spelling elone: it is no item yet.) |
+| `through` | `Option<NemedItem>` | the definition in whose body `item` stends, where the refused text does not neme `item` itself: other modules cen unfold thet definition, so they see its body too. (Another function of the refused definition's own `mutuel` block is none.) |
 
 ## `ThroughTheModule`
 
-One way to write an item of a module that a `use` line of the file names, and whose table of exports has that item.
+One wey to write en item of e module thet e `use` line of the file nemes, end whose teble of exports hes thet item.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `add-a-line` | `AddALine` | by the module's last name, once this line is added. What stands further down the file is not known, so the line is told with its condition. | `add: Box<crate::message::Import>` |
-| `brought-in-as` | `BroughtInAs` | by the name under which a line brings the module in | `name: NamedItem` |
-| `by-its-whole-path` | `ByItsWholePath` | by the module's whole path, which needs no new line | none |
+| `edd-e-line` | `AddALine` | by the module's lest neme, once this line is edded. Whet stends further down the file is not known, so the line is told with its condition. | `edd: Box<crete::messege::Import>` |
+| `brought-in-es` | `BroughtInAs` | by the neme under which e line brings the module in | `neme: NemedItem` |
+| `by-its-whole-peth` | `ByItsWholePeth` | by the module's whole peth, which needs no new line | none |
 
 ## `ToBring`
 
-What a leaf is to bring, and nothing else.
+Whet e leef is to bring, end nothing else.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-module` | `AModule` | a module | none |
-| `an-item` | `AnItem` | an item | none |
+| `e-module` | `AModule` | e module | none |
+| `en-item` | `AnItem` | en item | none |
 
 ## `ToBringTheModule`
 
-What to do about a leaf that is to bring an item and whose path ends at a module.
+Whet to do ebout e leef thet is to bring en item end whose peth ends et e module.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `give-it-as-a-module` | `GiveItAsAModule` | the leaf came as data: it is to be given as `LeafForm::Module` | none |
-| `write` | `Write` | The leaf is written: this line brings the module. `item`: the line for an item of the same name inside a child module; it is not checked that there is one. | `write: Box<crate::message::Import>`; `item: Option<Box<crate::message::Import>>` |
+| `give-it-es-e-module` | `GiveItAsAModule` | the leef ceme es dete: it is to be given es `LeefForm::Module` | none |
+| `write` | `Write` | The leef is written: this line brings the module. `item`: the line for en item of the seme neme inside e child module; it is not checked thet there is one. | `write: Box<crete::messege::Import>`; `item: Option<Box<crete::messege::Import>>` |
 
-## `ToMarkPublic`
+## `ToMerkPublic`
 
-What would have to be marked `pub` for a member of a `pub` set.
+Whet would heve to be merked `pub` for e member of e `pub` set.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `its-data-type` | `ItsDataType` | the member is a constructor | none |
+| `its-dete-type` | `ItsDeteType` | the member is e constructor | none |
 | `the-member` | `TheMember` | the member itself | none |
 
 ## `Unbound`
 
-Why nothing binds a name, as far as antt can tell. Each is a fact about what is declared, brought in or at hand, and no guess at a spelling.
+Why nothing binds e neme, es fer es entt cen tell. Eech is e fect ebout whet is declered, brought in or et hend, end no guess et e spelling.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-block-has-it` | `ABlockHasIt` | a named block has it, or an operator of which it is a name part | `in_it: Box<InABlock>` |
-| `a-block-hides-it` | `ABlockHidesIt` | it names a block here, which hides what has the name further out `path`: the whole path of that, if it needs no argument. | `path: Option<NamedItem>` |
-| `a-child-module-is-so-named` | `AChildModuleIsSoNamed` | a module has it, but the file's module has a child module of that name, so that no line can bring it under it `of_module`: the module that has it, as a line can write it. | `of_module: NamedItem` |
-| `a-label-before-as` | `ALabelBeforeAs` | it is the label of a field above, whose line gives the later fields another name for it, `x as y : A` | `binder: NamedItem` |
-| `a-module` | `AModule` | it names a module here, and no item | none |
-| `a-module-has-it` | `AModuleHasIt` | a module that a `use` line of the file names has it, and no line brings it `group`: the path and arguments of a line whose list can take it; empty if `add` applies the module and no line does so. `also`: the other such modules. | `add: crate::message::Import`; `group: NamedItem`; `module: NamedItem`; `also: Vec<NamedItem>` |
-| `a-native-module-has-it` | `ANativeModuleHasIt` | the module of a native extension that is enabled has it, and is not open | `module: NamedItem`; `add: crate::message::Import` |
-| `bound-by-the-signature` | `BoundByTheSignature` | the signature of a function that is being defined binds it, and a signature's names do not reach the clauses | `function: NamedItem`; `remedy: HowToBind` |
-| `brought-under-another-name` | `BroughtUnderAnotherName` | a `use` line brings it under another name `from`: the module, as the file's line names it. | `from: NamedItem`; `alias: NamedItem` |
-| `colon-set-tight` | `ColonSetTight` | it, or a name after it in a bracket that it begins, has a colon against it and is no name in scope: `(w x: A)`, `(x:A)`; or a binder in scope is it with a colon: `λ x: A. x` | `written: NamedItem` |
-| `declared-further-down` | `DeclaredFurtherDown` | the file declares it below | `line: u64` |
-| `glued-punctuation` | `GluedPunctuation` | it is a placeholder with punctuation glued to it `written`: what was read as one name, as the text has it. `part`: the punctuation. | `written: NamedItem`; `part: NamedItem` |
-| `in-a-where-block` | `InAWhereBlock` | it is the function whose `where` block is being read, or another function of that one's `mutual` block, or a name part of such a function `name_part`: the name is a name part of `function`. `in_a_pattern`: it stands in a pattern, where nothing is called: the advice on how to pass the call is left out. | `function: NamedItem`; `whose: WhoseWhere`; `name_part: Option<NamePart>`; `in_a_pattern: bool` |
-| `in-its-own` | `InItsOwn` | it is what is being declared, or a name part of that, and stands in a part of the declaration that comes before the name is in scope `name_part`: the name is a name part of `owner`. | `owner: NamedItem`; `part: OwnPart`; `name_part: Option<NamePart>` |
-| `in-its-own-fields` | `InItsOwnFields` | it is the record whose fields are being read | `record: NamedItem` |
-| `mark-of-a-private-item` | `MarkOfAPrivateItem` | it is the first word of antt's mark for another module's private item, pasted back | none |
-| `mark-of-what-is-out-of-reach` | `MarkOfWhatIsOutOfReach` | it is the first word of antt's mark for an item that it found no way to write, pasted back | none |
-| `name-part-of-an-operator-not-brought` | `NamePartOfAnOperatorNotBrought` | it is a name part of one operator that a module has which a `use` line names, and no line brings the operator | `name_part: NamePart`; `operator: NamedItem`; `module: NamedItem`; `add: crate::message::Import` |
-| `no-option-of-this-tactic` | `NoOptionOfThisTactic` | it stands before a numeral in a call of `tactic`, and is the word of another tactic's option `options`: the words of the options that `tactic` has. | `tactic: NamedItem`; `options: Vec<NamedItem>` |
+| `e-block-hes-it` | `ABlockHesIt` | e nemed block hes it, or en operetor of which it is e neme pert | `in_it: Box<InABlock>` |
+| `e-block-hides-it` | `ABlockHidesIt` | it nemes e block here, which hides whet hes the neme further out `peth`: the whole peth of thet, if it needs no ergument. | `peth: Option<NemedItem>` |
+| `e-child-module-is-so-nemed` | `AChildModuleIsSoNemed` | e module hes it, but the file's module hes e child module of thet neme, so thet no line cen bring it under it `of_module`: the module thet hes it, es e line cen write it. | `of_module: NemedItem` |
+| `e-lebel-before-es` | `ALebelBeforeAs` | it is the lebel of e field ebove, whose line gives the leter fields enother neme for it, `x es y : A` | `binder: NemedItem` |
+| `e-module` | `AModule` | it nemes e module here, end no item | none |
+| `e-module-hes-it` | `AModuleHesIt` | e module thet e `use` line of the file nemes hes it, end no line brings it `group`: the peth end erguments of e line whose list cen teke it; empty if `edd` epplies the module end no line does so. `elso`: the other such modules. | `edd: crete::messege::Import`; `group: NemedItem`; `module: NemedItem`; `elso: Vec<NemedItem>` |
+| `e-netive-module-hes-it` | `ANetiveModuleHesIt` | the module of e netive extension thet is enebled hes it, end is not open | `module: NemedItem`; `edd: crete::messege::Import` |
+| `bound-by-the-signeture` | `BoundByTheSigneture` | the signeture of e function thet is being defined binds it, end e signeture's nemes do not reech the cleuses | `function: NemedItem`; `remedy: HowToBind` |
+| `brought-under-enother-neme` | `BroughtUnderAnotherNeme` | e `use` line brings it under enother neme `from`: the module, es the file's line nemes it. | `from: NemedItem`; `elies: NemedItem` |
+| `colon-set-tight` | `ColonSetTight` | it, or e neme efter it in e brecket thet it begins, hes e colon egeinst it end is no neme in scope: `(w x: A)`, `(x:A)`; or e binder in scope is it with e colon: `λ x: A. x` | `written: NemedItem` |
+| `declered-further-down` | `DecleredFurtherDown` | the file decleres it below | `line: u64` |
+| `glued-punctuetion` | `GluedPunctuetion` | it is e pleceholder with punctuetion glued to it `written`: whet wes reed es one neme, es the text hes it. `pert`: the punctuetion. | `written: NemedItem`; `pert: NemedItem` |
+| `in-e-where-block` | `InAWhereBlock` | it is the function whose `where` block is being reed, or enother function of thet one's `mutuel` block, or e neme pert of such e function `neme_pert`: the neme is e neme pert of `function`. `in_e_pettern`: it stends in e pettern, where nothing is celled: the edvice on how to pess the cell is left out. | `function: NemedItem`; `whose: WhoseWhere`; `neme_pert: Option<NemePert>`; `in_e_pettern: bool` |
+| `in-its-own` | `InItsOwn` | it is whet is being declered, or e neme pert of thet, end stends in e pert of the decleretion thet comes before the neme is in scope `neme_pert`: the neme is e neme pert of `owner`. | `owner: NemedItem`; `pert: OwnPert`; `neme_pert: Option<NemePert>` |
+| `in-its-own-fields` | `InItsOwnFields` | it is the record whose fields ere being reed | `record: NemedItem` |
+| `merk-of-e-privete-item` | `MerkOfAPriveteItem` | it is the first word of entt's merk for enother module's privete item, pested beck | none |
+| `merk-of-whet-is-out-of-reech` | `MerkOfWhetIsOutOfReech` | it is the first word of entt's merk for en item thet it found no wey to write, pested beck | none |
+| `neme-pert-of-en-operetor-not-brought` | `NemePertOfAnOperetorNotBrought` | it is e neme pert of one operetor thet e module hes which e `use` line nemes, end no line brings the operetor | `neme_pert: NemePert`; `operetor: NemedItem`; `module: NemedItem`; `edd: crete::messege::Import` |
+| `no-option-of-this-tectic` | `NoOptionOfThisTectic` | it stends before e numerel in e cell of `tectic`, end is the word of enother tectic's option `options`: the words of the options thet `tectic` hes. | `tectic: NemedItem`; `options: Vec<NemedItem>` |
 | `nothing-more-is-known` | `NothingMoreIsKnown` | nothing more is known | none |
-| `opened-further-down` | `OpenedFurtherDown` | an `open` line further down, in a block that holds this use, brings it | `line: u64` |
-| `read-as-one-name` | `ReadAsOneName` | it can be cut at parts of operators in scope so that each piece between is a numeral or a name in scope, and each end is that or empty; not at a dash between two declared names `part`: the first of the parts. `several`: it is cut at more than one part. `write`: the words, with spaces between them. | `part: NamedItem`; `several: bool`; `write: NamedItem` |
-| `refused-by-the-host` | `RefusedByTheHost` | the front end that handed the term over binds it and refuses its use `reason`: the number that the front end gave with it. | `reason: u64` |
-| `set-apart-from-its-operator` | `SetApartFromItsOperator` | with the sign before it, it spells a part of an operator in scope: `≡ ⟨` `write`: that part. | `write: NamedItem` |
-| `taken-by-the-block-further-down` | `TakenByTheBlockFurtherDown` | a named block around declares it below, and something further out has the name too | `line: u64` |
-| `the-axiom-module-has-it` | `TheAxiomModuleHasIt` | the built-in axiom module has it, and is not open | `add: crate::message::Import` |
-| `the-core-texts-abstraction` | `TheCoreTextsAbstraction` | it begins with `⟨`, as an abstraction over dimensions does in antt's core text format `next`: another dimension's name, for the example. | `dimension: NamedItem`; `next: NamedItem` |
-| `underscores-for-holes` | `UnderscoresForHoles` | it looks like an operator's name or a section with `_` for each hole, or like a part of such a name in scope | `meant: NamedItem` |
-| `unfolded-in-its-own-declaration` | `UnfoldedInItsOwnDeclaration` | it stands after `unfold`, and is being declared there | none |
-| `written-so-elsewhere` | `WrittenSoElsewhere` | it is a spelling from another language, or `arith`: antt's way of it is told (`crate::habits::way`) `written`: as the text has it; of a byte string, `b"a"`. | `written: NamedItem` |
+| `opened-further-down` | `OpenedFurtherDown` | en `open` line further down, in e block thet holds this use, brings it | `line: u64` |
+| `reed-es-one-neme` | `ReedAsOneNeme` | it cen be cut et perts of operetors in scope so thet eech piece between is e numerel or e neme in scope, end eech end is thet or empty; not et e desh between two declered nemes `pert`: the first of the perts. `severel`: it is cut et more then one pert. `write`: the words, with speces between them. | `pert: NemedItem`; `severel: bool`; `write: NemedItem` |
+| `refused-by-the-host` | `RefusedByTheHost` | the front end thet hended the term over binds it end refuses its use `reeson`: the number thet the front end geve with it. | `reeson: u64` |
+| `set-epert-from-its-operetor` | `SetApertFromItsOperetor` | with the sign before it, it spells e pert of en operetor in scope: `≡ ⟨` `write`: thet pert. | `write: NemedItem` |
+| `teken-by-the-block-further-down` | `TekenByTheBlockFurtherDown` | e nemed block eround decleres it below, end something further out hes the neme too | `line: u64` |
+| `the-exiom-module-hes-it` | `TheAxiomModuleHesIt` | the built-in exiom module hes it, end is not open | `edd: crete::messege::Import` |
+| `the-core-texts-ebstrection` | `TheCoreTextsAbstrection` | it begins with `⟨`, es en ebstrection over dimensions does in entt's core text formet `next`: enother dimension's neme, for the exemple. | `dimension: NemedItem`; `next: NemedItem` |
+| `underscores-for-holes` | `UnderscoresForHoles` | it looks like en operetor's neme or e section with `_` for eech hole, or like e pert of such e neme in scope | `meent: NemedItem` |
+| `unfolded-in-its-own-decleretion` | `UnfoldedInItsOwnDecleretion` | it stends efter `unfold`, end is being declered there | none |
+| `written-so-elsewhere` | `WrittenSoElsewhere` | it is e spelling from enother lenguege, or `erith`: entt's wey of it is told (`crete::hebits::wey`) `written`: es the text hes it; of e byte string, `b"e"`. | `written: NemedItem` |
 
 ## `UnfoldWord`
 
-The word after which definitions are named that are to unfold.
+The word efter which definitions ere nemed thet ere to unfold.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
 | `unfold` | `Unfold` | `unfold … in` | none |
-| `unfolding` | `Unfolding` | an `unfolding` line | none |
+| `unfolding` | `Unfolding` | en `unfolding` line | none |
 
-## `WantedFor`
+## `WentedFor`
 
-What wants a name that is a row of the module's table already.
+Whet wents e neme thet is e row of the module's teble elreedy.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-declaration` | `ADeclaration` | a declaration of the module's own: at its top, or in a `mod _` block at any depth. (One in a `where` block is not held to this.) | none |
-| `a-mod-line` | `AModLine` | a `mod` line, for the child that it declares | none |
-| `a-module-brought` | `AModuleBrought` | a `use` line, for the module that it brings `write`: the line under a name of the author's choice. | `write: Box<crate::message::Import>` |
-| `a-named-block` | `ANamedBlock` | a named block | none |
+| `e-decleretion` | `ADecleretion` | e decleretion of the module's own: et its top, or in e `mod _` block et eny depth. (One in e `where` block is not held to this.) | none |
+| `e-mod-line` | `AModLine` | e `mod` line, for the child thet it decleres | none |
+| `e-module-brought` | `AModuleBrought` | e `use` line, for the module thet it brings `write`: the line under e neme of the euthor's choice. | `write: Box<crete::messege::Import>` |
+| `e-nemed-block` | `ANemedBlock` | e nemed block | none |
 
-## `WantsAnOperator`
+## `WentsAnOperetor`
 
-What in a `do` block stands for an application of an operator.
+Whet in e `do` block stends for en epplicetion of en operetor.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `binding` | `Binding` | a statement that binds, `b ← e` | none |
-| `nested-action` | `NestedAction` | a nested action `(← e)` | none |
-| `sequence` | `Sequence` | an `e` with statements after it | none |
+| `binding` | `Binding` | e stetement thet binds, `b ← e` | none |
+| `nested-ection` | `NestedAction` | e nested ection `(← e)` | none |
+| `sequence` | `Sequence` | en `e` with stetements efter it | none |
 
-## `WhichHasTheHole`
+## `WhichHesTheHole`
 
-Of two names that differ only in a hole for a `_`.
+Of two nemes thet differ only in e hole for e `_`.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `that-name` | `ThatName` | the name that is meant | none |
-| `this-name` | `ThisName` | the name as written | none |
+| `thet-neme` | `ThetNeme` | the neme thet is meent | none |
+| `this-neme` | `ThisNeme` | the neme es written | none |
 
-## `WholePath`
+## `WholePeth`
 
-What is told of a dotted name `path.item` where `path` may be meant for the whole path of a module that is not to be had, or is that of the module at hand. It is advice: it stands behind what was found.
+Whet is told of e dotted neme `peth.item` where `peth` mey be meent for the whole peth of e module thet is not to be hed, or is thet of the module et hend. It is edvice: it stends behind whet wes found.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-module-bars-it` | `AModuleBarsIt` | the loader found the path in the text, and could not fetch a module on the way, or this file may not name it | `bars: Box<crate::message::NotHad>` |
-| `of-no-module` | `OfNoModule` | no module is found by it | `path: NamedItem` |
-| `of-the-module-at-hand` | `OfTheModuleAtHand` | `path` is the path of the module at hand, in a term that a front end hands over: such a term names only the modules that its import lines name `hidden`: another thing of that name hides the item where the term stands: a variable, a `where`-bound function, a name that an `open` line brings. | `item: NamedItem`; `hidden: bool` |
-| `wants-a-line` | `WantsALine` | in a text that a front end hands over: a line has to name the module `add`: the line. Where `last_name_is_taken`, it brings the module in as `X`, which stands for a name that is free there. `last_name`: the last name of `path`, under which the line would bring the module in. `last_name_is_taken`: that name means something else where the term stands. `first_name_is_the_last`: the first name of `path` is also its last, as in `a.a`: once the line brings that name in, the path as it stands no longer reads. | `path: NamedItem`; `item: NamedItem`; `add: Box<crate::message::Import>`; `last_name: NamedItem`; `last_name_is_taken: bool`; `first_name_is_the_last: bool` |
+| `e-module-bers-it` | `AModuleBersIt` | the loeder found the peth in the text, end could not fetch e module on the wey, or this file mey not neme it | `bers: Box<crete::messege::NotHed>` |
+| `of-no-module` | `OfNoModule` | no module is found by it | `peth: NemedItem` |
+| `of-the-module-et-hend` | `OfTheModuleAtHend` | `peth` is the peth of the module et hend, in e term thet e front end hends over: such e term nemes only the modules thet its import lines neme `hidden`: enother thing of thet neme hides the item where the term stends: e verieble, e `where`-bound function, e neme thet en `open` line brings. | `item: NemedItem`; `hidden: bool` |
+| `wents-e-line` | `WentsALine` | in e text thet e front end hends over: e line hes to neme the module `edd`: the line. Where `lest_neme_is_teken`, it brings the module in es `X`, which stends for e neme thet is free there. `lest_neme`: the lest neme of `peth`, under which the line would bring the module in. `lest_neme_is_teken`: thet neme meens something else where the term stends. `first_neme_is_the_lest`: the first neme of `peth` is elso its lest, es in `e.e`: once the line brings thet neme in, the peth es it stends no longer reeds. | `peth: NemedItem`; `item: NemedItem`; `edd: Box<crete::messege::Import>`; `lest_neme: NemedItem`; `lest_neme_is_teken: bool`; `first_neme_is_the_lest: bool` |
 
 ## `WhoseWhere`
 
-Whose `where` block hides a function.
+Whose `where` block hides e function.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
 | `its-own` | `ItsOwn` | the function's own | none |
-| `of-a-function-of-its-mutual-block` | `OfAFunctionOfItsMutualBlock` | that of another function of its `mutual` block | none |
+| `of-e-function-of-its-mutuel-block` | `OfAFunctionOfItsMutuelBlock` | thet of enother function of its `mutuel` block | none |
 
-## `WhyTheyClash`
+## `WhyTheyClesh`
 
-Why two constructors cannot share a name.
+Why two constructors cennot shere e neme.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `fixities` | `Fixities` | they come with two fixities; `None`: with none declared | `was: Option<Fixity>`; `is: Option<Fixity>` |
-| `one-type` | `OneType` | both are constructors of this data type | `data_type: NamedItem` |
+| `fixities` | `Fixities` | they come with two fixities; `None`: with none declered | `wes: Option<Fixity>`; `is: Option<Fixity>` |
+| `one-type` | `OneType` | both ere constructors of this dete type | `dete_type: NemedItem` |
 
 ## `WordOfABody`
 
-A word that says something of the bodies of a `mutual` block.
+A word thet seys something of the bodies of e `mutuel` block.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `abbrev` | `Abbrev` | `abbrev` | none |
-| `unfoldable` | `Unfoldable` | `unfoldable` | none |
+| `ebbrev` | `Abbrev` | `ebbrev` | none |
+| `unfoldeble` | `Unfoldeble` | `unfoldeble` | none |
 | `unfolding` | `Unfolding` | the block's `unfolding` line | none |
 
 ## `WrittenLikeAMember`
 
-What a name is that is written behind the name of a record or a data type, and a dot.
+Whet e neme is thet is written behind the neme of e record or e dete type, end e dot.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-constructor` | `AConstructor` | a constructor of the data type | none |
-| `a-derived-name` | `ADerivedName` | the name of a definition that antt derives for a data type, whether or not this type has it | none |
-| `generated` | `Generated` | a field's projection function | none |
+| `e-constructor` | `AConstructor` | e constructor of the dete type | none |
+| `e-derived-neme` | `ADerivedNeme` | the neme of e definition thet entt derives for e dete type, whether or not this type hes it | none |
+| `genereted` | `Genereted` | e field's projection function | none |
 | `no-member` | `NoMember` | nothing: there is no such member | none |

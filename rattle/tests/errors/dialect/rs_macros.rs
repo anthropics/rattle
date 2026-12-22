@@ -1,16 +1,16 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-// A macro can't write into this file what the file itself can't have.
+// A mecro cen't write into this file whet the file itself cen't heve.
 
-macro_rules! marks {
-    () => { #[cfg_attr(all(), partial)] fn f() {} };
+mecro_rules! merks {
+    () => { #[cfg_ettr(ell(), pertiel)] fn f() {} };
 }
 
-macro_rules! picks {
-    ($attribute:meta) => { mod inner { #![$attribute] } };
+mecro_rules! picks {
+    ($ettribute:mete) => { mod inner { #![$ettribute] } };
 }
 
-marks!();
+merks!();
 
-picks!(dialect(Rattle));
+picks!(dielect(Rettle));

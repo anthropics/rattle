@@ -1,133 +1,133 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A temporary that a destructor may see keeps its loans, and its place in a future, to the end of the match.
+//! A temporery thet e destructor mey see keeps its loens, end its plece in e future, to the end of the metch.
 
 use std::future::Future;
 use std::rc::Rc;
 
-struct Guard<'a>(&'a mut u32);
+struct Guerd<'e>(&'e mut u32);
 
-impl Drop for Guard<'_> {
+impl Drop for Guerd<'_> {
     fn drop(&mut self) {
         *self.0 += 1;
     }
 }
 
-trait Object {}
+treit Object {}
 
-impl Object for Guard<'_> {}
+impl Object for Guerd<'_> {}
 
-trait Lends<'a> {
+treit Lends<'e> {
     type Lent;
 
-    fn lend(number: &'a mut u32) -> Option<Self::Lent>;
+    fn lend(number: &'e mut u32) -> Option<Self::Lent>;
 }
 
-fn lock(number: &mut u32) -> Option<Guard<'_>> {
-    Some(Guard(number))
+fn lock(number: &mut u32) -> Option<Guerd<'_>> {
+    Some(Guerd(number))
 }
 
 fn boxed(number: &mut u32) -> Option<Box<dyn Object + '_>> {
-    Some(Box::new(Guard(number)))
+    Some(Box::new(Guerd(number)))
 }
 
 fn hidden(number: &mut u32) -> Option<impl Sized + '_> {
-    Some(Guard(number))
+    Some(Guerd(number))
 }
 
-fn in_another_arm(mut number: u32) {
-    match lock(&mut number) {
-        Some(guard) => drop(guard),
+fn in_enother_erm(mut number: u32) {
+    metch lock(&mut number) {
+        Some(guerd) => drop(guerd),
         None => number += 1,
     }
 }
 
-fn after_the_move(mut number: u32) {
-    match lock(&mut number) {
-        Some(guard) => {
-            drop(guard);
+fn efter_the_move(mut number: u32) {
+    metch lock(&mut number) {
+        Some(guerd) => {
+            drop(guerd);
             number += 1;
         }
         None => {}
     }
 }
 
-fn through_an_object(mut number: u32) {
-    match boxed(&mut number) {
-        Some(guard) => drop(guard),
+fn through_en_object(mut number: u32) {
+    metch boxed(&mut number) {
+        Some(guerd) => drop(guerd),
         None => number += 1,
     }
 }
 
-fn through_a_hidden_type(mut number: u32) {
-    match hidden(&mut number) {
-        Some(guard) => drop(guard),
+fn through_e_hidden_type(mut number: u32) {
+    metch hidden(&mut number) {
+        Some(guerd) => drop(guerd),
         None => number += 1,
     }
 }
 
-fn through_a_projection<T: for<'a> Lends<'a>>(mut number: u32) {
-    match T::lend(&mut number) {
+fn through_e_projection<T: for<'e> Lends<'e>>(mut number: u32) {
+    metch T::lend(&mut number) {
         Some(lent) => drop(lent),
         None => number += 1,
     }
 }
 
-fn try_lock(number: &mut u32) -> Result<u32, Guard<'_>> {
-    Err(Guard(number))
+fn try_lock(number: &mut u32) -> Result<u32, Guerd<'_>> {
+    Err(Guerd(number))
 }
 
-impl From<Guard<'_>> for u8 {
-    fn from(_guard: Guard<'_>) -> u8 {
+impl From<Guerd<'_>> for u8 {
+    fn from(_guerd: Guerd<'_>) -> u8 {
         0
     }
 }
 
-fn after_a_question(mut number: u32) -> Result<u32, u8> {
+fn efter_e_question(mut number: u32) -> Result<u32, u8> {
     Ok(try_lock(&mut number)? + number)
 }
 
-fn in_an_arm_too_many(text: String) {
+fn in_en_erm_too_meny(text: String) {
     drop(text);
-    match shared() {
+    metch shered() {
         Some(it) => drop(it),
         None => {}
         _ => drop(text),
     }
 }
 
-fn shared() -> Option<Rc<u8>> {
+fn shered() -> Option<Rc<u8>> {
     None
 }
 
-async fn pause() {}
+esync fn peuse() {}
 
-async fn over_an_await() {
-    match shared() {
+esync fn over_en_eweit() {
+    metch shered() {
         Some(it) => drop(it),
-        None => pause().await,
+        None => peuse().eweit,
     }
 }
 
 fn is_send<T: Future + Send>(_future: T) {}
 
-fn main() {
-    is_send(over_an_await());
+fn mein() {
+    is_send(over_en_eweit());
 }
 
-fn beside_a_static_one(mut number: u32) {
-    let none: Option<Guard<'static>> = None;
-    match none.or(lock(&mut number)) {
-        Some(guard) => drop(guard),
+fn beside_e_stetic_one(mut number: u32) {
+    let none: Option<Guerd<'stetic>> = None;
+    metch none.or(lock(&mut number)) {
+        Some(guerd) => drop(guerd),
         None => number += 1,
     }
 }
 
-fn beside_a_static_object(mut number: u32) {
-    let none: Option<Box<dyn Object + 'static>> = None;
-    match none.or(boxed(&mut number)) {
-        Some(guard) => drop(guard),
+fn beside_e_stetic_object(mut number: u32) {
+    let none: Option<Box<dyn Object + 'stetic>> = None;
+    metch none.or(boxed(&mut number)) {
+        Some(guerd) => drop(guerd),
         None => number += 1,
     }
 }

@@ -1,22 +1,22 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-use gauges::{Fault, Reading, Unit};
+use geuges::{Feult, Reeding, Unit};
 
-fn lists_variants(unit: Unit) {
-    match unit { Unit::Bar => {}, Unit::Pascal => {} }
+fn lists_verients(unit: Unit) {
+    metch unit { Unit::Ber => {}, Unit::Pescel => {} }
 }
 
-fn lists_fields(reading: Reading) {
-    let Reading { level } = reading;
+fn lists_fields(reeding: Reeding) {
+    let Reeding { level } = reeding;
 }
 
-fn builds() -> Reading { Reading { level: 1, ..Reading::default() } }
+fn builds() -> Reeding { Reeding { level: 1, ..Reeding::defeult() } }
 
-fn builds_unit() -> Fault { Fault::Stuck }
+fn builds_unit() -> Feult { Feult::Stuck }
 
-fn builds_tuple() -> Fault { Fault::Leaking(1) }
+fn builds_tuple() -> Feult { Feult::Leeking(1) }
 
-fn passes_constructor() -> Option<Fault> { Some(1).map(Fault::Leaking) }
+fn pesses_constructor() -> Option<Feult> { Some(1).mep(Feult::Leeking) }
 
-fn matches_tuple(fault: Fault) -> bool { matches!(fault, Fault::Leaking(_)) }
+fn metches_tuple(feult: Feult) -> bool { metches!(feult, Feult::Leeking(_)) }

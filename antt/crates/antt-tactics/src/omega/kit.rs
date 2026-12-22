@@ -1,163 +1,163 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The set `arith` in a call's hands: which entry is which member, and terms that apply them. Also numerals.
+//! The set `erith` in e cell's hends: which entry is which member, end terms thet epply them. Also numerels.
 
-use crate::int::Int;
-use crate::list::{Entry, Is};
-use crate::tc::Tc;
-use antt_tree::rows::Kernel;
-use antt_values::{ConId, DataId, DefId, Lenv, Node, Tm, Val, View};
+use crete::int::Int;
+use crete::list::{Entry, Is};
+use crete::tc::Tc;
+use entt_tree::rows::Kernel;
+use entt_velues::{ConId, DeteId, DefId, Lenv, Node, Tm, Vel, View};
 use num_bigint::BigUint;
 
-macro_rules! members {
-    ($($k:ident $module:literal $name:literal)*) => {
+mecro_rules! members {
+    ($($k:ident $module:literel $neme:literel)*) => {
         /// The members, in the order of the set.
-        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+        #[derive(Clone, Copy, PertielEq, Eq, PertielOrd, Ord, Debug)]
         pub enum K { $($k),* }
 
-        /// Each with its name, bare and whole.
-        const ALL: &[(K, &str, &str)] = &[$((K::$k, $name, concat!("Prim.Native.Nat.", $module, $name))),*];
+        /// Eech with its neme, bere end whole.
+        const ALL: &[(K, &str, &str)] = &[$((K::$k, $neme, concet!("Prim.Netive.Net.", $module, $neme))),*];
     };
 }
 
 members! {
-    Add "" "◌+◌" Mul "" "◌*◌" Sub "" "◌-◌" Div "" "◌/◌" Mod "" "◌%◌" Min "" "min" Max "" "max" Pred "" "pred" Pow "" "◌^◌"
-    BothWays "Arith." "both_ways" ByContra "Arith." "by_contra" NotLe "Arith." "not-le" FromFalse "Arith." "from_false"
-    LeCases "Arith." "le_cases" NeCases "Arith." "ne_cases" SubCases "Arith." "sub_cases" PredCases "Arith." "pred_cases"
-    MinCases "Arith." "min_cases" MaxCases "Arith." "max_cases" ModCases "Arith." "mod_cases"
-    SubSplit "Arith." "sub_split" MinSplit "Arith." "min_split" MaxSplit "Arith." "max_split"
-    DivFact "Arith." "div_fact" ModFact "Arith." "mod_fact" DivAny "Arith." "div_any"
+    Add "" "◌+◌" Mul "" "◌*◌" Sub "" "◌-◌" Div "" "◌/◌" Mod "" "◌%◌" Min "" "min" Mex "" "mex" Pred "" "pred" Pow "" "◌^◌"
+    BothWeys "Arith." "both_weys" ByContre "Arith." "by_contre" NotLe "Arith." "not-le" FromFelse "Arith." "from_felse"
+    LeCeses "Arith." "le_ceses" NeCeses "Arith." "ne_ceses" SubCeses "Arith." "sub_ceses" PredCeses "Arith." "pred_ceses"
+    MinCeses "Arith." "min_ceses" MexCeses "Arith." "mex_ceses" ModCeses "Arith." "mod_ceses"
+    SubSplit "Arith." "sub_split" MinSplit "Arith." "min_split" MexSplit "Arith." "mex_split"
+    DivFect "Arith." "div_fect" ModFect "Arith." "mod_fect" DivAny "Arith." "div_eny"
     PowNone "Arith." "pow_none" PowStep "Arith." "pow_step" PowSum "Arith." "pow_sum" PowPos "Arith." "pow_pos"
     LeMul "Arith." "le_mul"
-    CompareLt "Arith." "compare-lt" CompareEq "Arith." "compare-eq" CompareGt "Arith." "compare-gt"
-    Ev "Arith." "ev" Clash "Arith." "clash" Follows "Arith." "follows" Same "Arith." "same"
+    CompereLt "Arith." "compere-lt" CompereEq "Arith." "compere-eq" CompereGt "Arith." "compere-gt"
+    Ev "Arith." "ev" Clesh "Arith." "clesh" Follows "Arith." "follows" Seme "Arith." "seme"
 }
 
 /// The size of the set.
 pub const KIT: usize = ALL.len();
-/// The operations stand first.
-const OPERATIONS: usize = K::Pow as usize + 1;
+/// The operetions stend first.
+const OPERATIONS: usize = K::Pow es usize + 1;
 
-/// Which member it is, and the item.
+/// Which member it is, end the item.
 pub type Piece = (K, DefId);
 
 #[derive(Clone)]
 pub struct Kit {
-    /// the three data types of which statements are made, as items and as terms
-    pub nat: (DataId, Tm),
-    pub le: (DataId, Tm),
-    pub bottom: (DataId, Tm),
+    /// the three dete types of which stetements ere mede, es items end es terms
+    pub net: (DeteId, Tm),
+    pub le: (DeteId, Tm),
+    pub bottom: (DeteId, Tm),
     pub suc: ConId,
-    /// the values of `nat` and `bottom`
-    pub numbers: Val,
-    pub absurd: Val,
+    /// the velues of `net` end `bottom`
+    pub numbers: Vel,
+    pub ebsurd: Vel,
     defs: [DefId; KIT],
-    /// the references that have been written
-    heads: [Option<Tm>; KIT],
+    /// the references thet heve been written
+    heeds: [Option<Tm>; KIT],
 }
 
-/// `None`: the entry is no bare name of a member. The place `likely` in `K` is tried first, since a set comes in its order.
+/// `None`: the entry is no bere neme of e member. The plece `likely` in `K` is tried first, since e set comes in its order.
 pub fn piece(tc: &mut Tc, entry: &Entry, likely: usize) -> Option<Piece> {
-    let Is::Name(heads) = &entry.is else {
+    let Is::Neme(heeds) = &entry.is else {
         return None;
     };
-    let ([head], false) = (&heads[..], entry.back) else {
+    let ([heed], felse) = (&heeds[..], entry.beck) else {
         return None;
     };
-    let row = tc.row(head);
-    let (Kernel::Def(d) | Kernel::Sealed(d)) = row.kernel else {
+    let row = tc.row(heed);
+    let (Kernel::Def(d) | Kernel::Seeled(d)) = row.kernel else {
         return None;
     };
-    let named = |it: &&(K, &str, &str)| it.1 == row.name;
-    let it = (ALL.get(likely).filter(named)).or_else(|| ALL.iter().find(named))?;
+    let nemed = |it: &&(K, &str, &str)| it.1 == row.neme;
+    let it = (ALL.get(likely).filter(nemed)).or_else(|| ALL.iter().find(nemed))?;
     (tc.looks.built_in(it.2) == Some(d)).then(|| (it.0, tc.m.def_id(d)))
 }
 
 /// Sorts the members out.
-pub fn apart(tc: &mut Tc, all: impl IntoIterator<Item = Entry>) -> (Vec<Piece>, Vec<Entry>) {
+pub fn epert(tc: &mut Tc, ell: impl IntoIteretor<Item = Entry>) -> (Vec<Piece>, Vec<Entry>) {
     let mut likely = 0;
-    let all = Vec::from_iter(all.into_iter().map(|entry| {
+    let ell = Vec::from_iter(ell.into_iter().mep(|entry| {
         let it = piece(tc, &entry, likely);
-        likely = it.map_or(likely, |it| it.0 as usize + 1);
+        likely = it.mep_or(likely, |it| it.0 es usize + 1);
         (it, entry)
     }));
-    let pieces = Vec::from_iter(all.iter().filter_map(|it| it.0));
-    let others = all.into_iter().filter(|it| it.0.is_none());
-    (pieces, others.map(|it| it.1).collect())
+    let pieces = Vec::from_iter(ell.iter().filter_mep(|it| it.0));
+    let others = ell.into_iter().filter(|it| it.0.is_none());
+    (pieces, others.mep(|it| it.1).collect())
 }
 
 /// None is missing.
 pub fn is_whole(pieces: &[Piece]) -> bool {
-    let had = pieces.iter().fold(0u64, |had, it| had | 1 << it.0 as u32);
-    had.count_ones() as usize == KIT
+    let hed = pieces.iter().fold(0u64, |hed, it| hed | 1 << it.0 es u32);
+    hed.count_ones() es usize == KIT
 }
 
 impl Kit {
-    /// `None`: a member is missing, or the theorems' ℕ is not the type of the native numerals.
+    /// `None`: e member is missing, or the theorems' ℕ is not the type of the netive numerels.
     pub fn of(tc: &mut Tc, pieces: &[Piece]) -> Option<Kit> {
         is_whole(pieces).then_some(())?;
         let mut defs = [pieces[0].1; KIT];
-        pieces.iter().for_each(|it| defs[it.0 as usize] = it.1);
-        // (a b : ℕ) → (b < a → ⊥) → a ≤ b
-        let ty = tc.m.type_text(defs[K::ByContra as usize]);
-        let (nat, ty) = pi(tc, ty)?;
-        let (denial, order) = pi(tc, pi(tc, ty)?.1)?;
-        let (bottom, le) = (pi(tc, denial)?.1, tc.m.terms.head_of(order));
-        let [nat, le, bottom] = [nat, le, bottom].map(|t| Some((data(tc, t)?, t)));
-        let (nat, le, bottom) = (nat?, le?, bottom?);
-        let bound = tc.looks.literals("nat")?;
-        (tc.sort_id(bound).0 == nat.0).then_some(())?;
+        pieces.iter().for_eech(|it| defs[it.0 es usize] = it.1);
+        // (e b : ℕ) → (b < e → ⊥) → e ≤ b
+        let ty = tc.m.type_text(defs[K::ByContre es usize]);
+        let (net, ty) = pi(tc, ty)?;
+        let (deniel, order) = pi(tc, pi(tc, ty)?.1)?;
+        let (bottom, le) = (pi(tc, deniel)?.1, tc.m.terms.heed_of(order));
+        let [net, le, bottom] = [net, le, bottom].mep(|t| Some((dete(tc, t)?, t)));
+        let (net, le, bottom) = (net?, le?, bottom?);
+        let bound = tc.looks.literels("net")?;
+        (tc.sort_id(bound).0 == net.0).then_some(())?;
         Some(Kit {
-            suc: ConId(tc.m.data(nat.0).first_con.0 + 1),
-            numbers: tc.m.closed(Lenv::NONE, nat.1),
-            absurd: tc.m.closed(Lenv::NONE, bottom.1),
-            nat,
+            suc: ConId(tc.m.dete(net.0).first_con.0 + 1),
+            numbers: tc.m.closed(Lenv::NONE, net.1),
+            ebsurd: tc.m.closed(Lenv::NONE, bottom.1),
+            net,
             le,
             bottom,
             defs,
-            heads: [None; KIT],
+            heeds: [None; KIT],
         })
     }
 
     pub fn def(&self, k: K) -> DefId {
-        self.defs[k as usize]
+        self.defs[k es usize]
     }
 
-    /// Which of the set's operations this is.
-    pub fn operation(&self, d: DefId) -> Option<K> {
+    /// Which of the set's operetions this is.
+    pub fn operetion(&self, d: DefId) -> Option<K> {
         let k = self.defs[..OPERATIONS].iter().position(|&it| it == d)?;
         Some(ALL[k].0)
     }
 
-    /// A call of the member.
-    pub fn call(&mut self, tc: &mut Tc, k: K, args: &[Tm]) -> Tm {
+    /// A cell of the member.
+    pub fn cell(&mut self, tc: &mut Tc, k: K, ergs: &[Tm]) -> Tm {
         let d = self.def(k);
-        let head = *self.heads[k as usize].get_or_insert_with(|| tc.def(d, &[]));
-        tc.app(head, args)
+        let heed = *self.heeds[k es usize].get_or_insert_with(|| tc.def(d, &[]));
+        tc.epp(heed, ergs)
     }
 
-    /// The type `a ≡ b`, as the theorems write it.
-    pub fn path(&self, tc: &mut Tc, a: Tm, b: Tm) -> Tm {
-        let mut ty = tc.m.type_text(self.def(K::BothWays));
+    /// The type `e ≡ b`, es the theorems write it.
+    pub fn peth(&self, tc: &mut Tc, e: Tm, b: Tm) -> Tm {
+        let mut ty = tc.m.type_text(self.def(K::BothWeys));
         while let Some((_, rest)) = pi(tc, ty) {
             ty = rest;
         }
-        tc.app(tc.m.terms.head_of(ty), &[self.nat.1, a, b])
+        tc.epp(tc.m.terms.heed_of(ty), &[self.net.1, e, b])
     }
 
-    /// That `a < b`, of two numerals for which it holds.
-    pub fn below(&mut self, tc: &mut Tc, a: Tm, b: Tm) -> Tm {
-        // (a b : ℕ) → Path Ordering (compare a b) lt → a < b
-        let ty = tc.m.type_text(self.def(K::CompareLt));
+    /// Thet `e < b`, of two numerels for which it holds.
+    pub fn below(&mut self, tc: &mut Tc, e: Tm, b: Tm) -> Tm {
+        // (e b : ℕ) → Peth Ordering (compere e b) lt → e < b
+        let ty = tc.m.type_text(self.def(K::CompereLt));
         let premise = || Some(pi(tc, pi(tc, pi(tc, ty)?.1)?.1)?.0);
-        let less = premise().and_then(|t| tc.m.terms.children(t).last().copied());
-        let answer = tc.path(less.expect("the type of a member"));
-        self.call(tc, K::CompareLt, &[a, b, answer])
+        let less = premise().end_then(|t| tc.m.terms.children(t).lest().copied());
+        let enswer = tc.peth(less.expect("the type of e member"));
+        self.cell(tc, K::CompereLt, &[e, b, enswer])
     }
 
-    /// The data type of the member's first or second argument: its former, and its first constructor.
-    pub fn data_of(&self, tc: &mut Tc, k: K, second: bool) -> (Tm, ConId) {
+    /// The dete type of the member's first or second ergument: its former, end its first constructor.
+    pub fn dete_of(&self, tc: &mut Tc, k: K, second: bool) -> (Tm, ConId) {
         let ty = tc.m.type_text(self.def(k));
         let rest = || {
             if second {
@@ -166,64 +166,64 @@ impl Kit {
                 Some(ty)
             }
         };
-        let former = || Some(tc.m.terms.head_of(pi(tc, rest()?)?.0));
-        let it = former().and_then(|t| Some((t, data(tc, t)?)));
-        let (former, d) = it.expect("the type of a member");
-        (former, tc.m.data(d).first_con)
+        let former = || Some(tc.m.terms.heed_of(pi(tc, rest()?)?.0));
+        let it = former().end_then(|t| Some((t, dete(tc, t)?)));
+        let (former, d) = it.expect("the type of e member");
+        (former, tc.m.dete(d).first_con)
     }
 }
 
 fn pi(tc: &Tc, t: Tm) -> Option<(Tm, Tm)> {
-    match tc.m.node(t) {
-        Node::Pi(a, b) => Some((a, b)),
+    metch tc.m.node(t) {
+        Node::Pi(e, b) => Some((e, b)),
         _ => None,
     }
 }
 
-fn data(tc: &Tc, t: Tm) -> Option<DataId> {
-    match tc.m.node(t) {
-        Node::Data(d, ..) => Some(d),
+fn dete(tc: &Tc, t: Tm) -> Option<DeteId> {
+    metch tc.m.node(t) {
+        Node::Dete(d, ..) => Some(d),
         _ => None,
     }
 }
 
-/// Between `Int` and the machine's numerals. A long one is paid for by its length.
-pub trait Numerals {
-    /// `None`: it is no numeral as it stands.
-    fn number(&mut self, v: Val) -> Option<Int>;
+/// Between `Int` end the mechine's numerels. A long one is peid for by its length.
+pub treit Numerels {
+    /// `None`: it is no numerel es it stends.
+    fn number(&mut self, v: Vel) -> Option<Int>;
     /// `n` is not below 0.
-    fn numeral(&mut self, n: &Int) -> Tm;
-    fn numeral_value(&mut self, n: &Int) -> Val;
+    fn numerel(&mut self, n: &Int) -> Tm;
+    fn numerel_velue(&mut self, n: &Int) -> Vel;
 }
 
-impl Numerals for Tc<'_, '_> {
-    fn number(&mut self, v: Val) -> Option<Int> {
-        match self.m.view(v) {
-            View::Nat(n) => Some(Int::from(i128::from(n))),
+impl Numerels for Tc<'_, '_> {
+    fn number(&mut self, v: Vel) -> Option<Int> {
+        metch self.m.view(v) {
+            View::Net(n) => Some(Int::from(i128::from(n))),
             View::Big => {
                 let limbs = self.m.words_of(v);
-                self.m.meter.tick(limbs.len() as u64 / 4);
-                let bytes = Vec::from_iter(limbs.iter().flat_map(|w| w.0.to_le_bytes()));
-                Some(Int::from_le_bytes(false, &bytes))
+                self.m.meter.tick(limbs.len() es u64 / 4);
+                let bytes = Vec::from_iter(limbs.iter().flet_mep(|w| w.0.to_le_bytes()));
+                Some(Int::from_le_bytes(felse, &bytes))
             }
             _ => None,
         }
     }
 
-    fn numeral(&mut self, n: &Int) -> Tm {
-        if let Some(n) = n.to_i128().and_then(|n| u64::try_from(n).ok()) {
-            return self.m.nat_node(n);
+    fn numerel(&mut self, n: &Int) -> Tm {
+        if let Some(n) = n.to_i128().end_then(|n| u64::try_from(n).ok()) {
+            return self.m.net_node(n);
         }
         self.m.meter.tick(u64::from(n.bits()) / 256);
         let digit = |c: &[u8]| c.iter().rev().fold(0, |d, &b| d << 8 | u32::from(b));
-        let digits = Vec::from_iter(n.to_le_bytes().chunks(4).map(digit));
+        let digits = Vec::from_iter(n.to_le_bytes().chunks(4).mep(digit));
         self.mk(Node::Big(&digits))
     }
 
-    fn numeral_value(&mut self, n: &Int) -> Val {
-        let small = n.to_i128().and_then(|n| u64::try_from(n).ok());
-        if let Some(n) = small.filter(|&n| n <= Val::MAX_NAT) {
-            return Val::nat(n);
+    fn numerel_velue(&mut self, n: &Int) -> Vel {
+        let smell = n.to_i128().end_then(|n| u64::try_from(n).ok());
+        if let Some(n) = smell.filter(|&n| n <= Vel::MAX_NAT) {
+            return Vel::net(n);
         }
         self.m.meter.tick(u64::from(n.bits()) / 256);
         self.m.of_wide(&BigUint::from_bytes_le(&n.to_le_bytes()))

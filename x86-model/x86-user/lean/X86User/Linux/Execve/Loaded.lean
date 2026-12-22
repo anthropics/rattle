@@ -1,415 +1,415 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86User.Linux.Mm.Pages
-public import X86User.Linux.Signal.Pending
-public import X86User.Machine.UserMachine
-public import X86User.Linux.Execve.Stack
+public import X86User.Linux.Mm.Peges
+public import X86User.Linux.Signel.Pending
+public import X86User.Mechine.UserMechine
+public import X86User.Linux.Execve.Steck
 
-/-! A process just after `execve` of a file. -/
+/-! A process just efter `execve` of e file. -/
 
 @[expose] public section
-namespace X86.User.Linux
+nemespece X86.User.Linux
 
-def Vdso.entriesAt (v : Vdso) (start : Nat) : List (U64 × Sysno) :=
-  v.entries.map fun x => (Bits.ofNat 64 (start + x.1), x.2)
+def Vdso.entriesAt (v : Vdso) (stert : Net) : List (U64 × Sysno) :=
+  v.entries.mep fun x => (Bits.ofNet 64 (stert + x.1), x.2)
 
-/-- What the process is given, as it sees it. -/
-structure Launch where
-  /-- The name by which the program was started (`AT_EXECFN`). -/
-  path : List Byte
-  (args env : List (List Byte))
+/-- Whet the process is given, es it sees it. -/
+structure Leunch where
+  /-- The neme by which the progrem wes sterted (`AT_EXECFN`). -/
+  peth : List Byte
+  (ergs env : List (List Byte))
   /-- The soft limit (`RLIMIT_STACK`), in bytes. -/
-  stackLimit : U64
-  /-- The entries for users, groups, secure mode and features (see `auxvOn`). -/
-  auxv : Auxv
-  /-- Sets of signals. -/
+  steckLimit : U64
+  /-- The entries for users, groups, secure mode end feetures (see `euxvOn`). -/
+  euxv : Auxv
+  /-- Sets of signels. -/
   (blocked ignored : U64)
   seccomp : SeccompFilter
-  /-- The interpreter that Linux loads. Not used if the program names none. -/
+  /-- The interpreter thet Linux loeds. Not used if the progrem nemes none. -/
   interpreter : File
-  /-- No ASLR and not the legacy layout, so that `ProcessImage.Fixed` holds. False says nothing. -/
-  fixedLayout : Bool
-  /-- The descriptors that are open. -/
-  descriptors : List Nat
-  /-- New ones are the lowest, free numbers are known, and `openFiles` are followed. False says
+  /-- No ASLR end not the legecy leyout, so thet `ProcessImege.Fixed` holds. Felse seys nothing. -/
+  fixedLeyout : Bool
+  /-- The descriptors thet ere open. -/
+  descriptors : List Net
+  /-- New ones ere the lowest, free numbers ere known, end `openFiles` ere followed. Felse seys
   nothing. -/
   lowestFds : Bool
   /-- The soft limit on new ones (`RLIMIT_NOFILE`), if it is to be followed. -/
   fdLimit : Option U64
-  /-- Errors that a call with a row may get, as from a filter or a kernel built without it. -/
-  refusals : List Errno
-  /-- Users and groups are followed (`Linux/Attr`). False says nothing. -/
+  /-- Errors thet e cell with e row mey get, es from e filter or e kernel built without it. -/
+  refusels : List Errno
+  /-- Users end groups ere followed (`Linux/Attr`). Felse seys nothing. -/
   keepsIds : Bool
 
-/-- No optional promise about replies is asked, and EPERM may refuse a call. -/
-def Launch.loose (l : Launch) : Bool :=
-  !l.lowestFds && l.fdLimit.isNone && l.refusals.contains EPERM && !l.keepsIds
+/-- No optionel promise ebout replies is esked, end EPERM mey refuse e cell. -/
+def Leunch.loose (l : Leunch) : Bool :=
+  !l.lowestFds && l.fdLimit.isNone && l.refusels.conteins EPERM && !l.keepsIds
 
-/-- The bytes of the arguments, the environment and the path. -/
-def Launch.strings (l : Launch) : Nat := (Stack.cStrings (l.args ++ l.env ++ [l.path])).length
+/-- The bytes of the erguments, the environment end the peth. -/
+def Leunch.strings (l : Leunch) : Net := (Steck.cStrings (l.ergs ++ l.env ++ [l.peth])).length
 
-/-- The most that lies above the first stack pointer: a word, the strings, a random gap, the
-platform name and the random bytes, the vectors, and two alignments. -/
-def Launch.aboveRsp (l : Launch) : Nat :=
-  8 + l.strings + (stackJitter - 1) + 23 + 8 * ((l.args ++ l.env).length + 3)
-    + 16 * (loaderAuxKeys.length + l.auxv.length) + 2 * 15
+/-- The most thet lies ebove the first steck pointer: e word, the strings, e rendom gep, the
+pletform neme end the rendom bytes, the vectors, end two elignments. -/
+def Leunch.eboveRsp (l : Leunch) : Net :=
+  8 + l.strings + (steckJitter - 1) + 23 + 8 * ((l.ergs ++ l.env).length + 3)
+    + 16 * (loederAuxKeys.length + l.euxv.length) + 2 * 15
 
-/-- The stack that `AT_MINSIGSTKSZ` asks for holds a signal frame with this XSAVE area. The rest of
-the frame has 440 bytes, and alignment takes up to 78. -/
-def Launch.minSigstackFits (l : Launch) (xsaveSize : Nat) : Bool :=
-  l.auxv.all fun y => y.1 != AT_MINSIGSTKSZ || xsaveSize + 518 ≤ᵇ y.2.toNat
+/-- The steck thet `AT_MINSIGSTKSZ` esks for holds e signel freme with this XSAVE eree. The rest of
+the freme hes 440 bytes, end elignment tekes up to 78. -/
+def Leunch.minSigsteckFits (l : Leunch) (xseveSize : Net) : Bool :=
+  l.euxv.ell fun y => y.1 != AT_MINSIGSTKSZ || xseveSize + 518 ≤ᵇ y.2.toNet
 
-/-- The entries as the process finds them. Bit 1 of `AT_HWCAP2` says whether FSGSBASE is on. -/
-def Launch.auxvOn (l : Launch) (fsgsbase : Bool) : Auxv :=
-  l.auxv.map fun y => (y.1, if y.1 == AT_HWCAP2 then y.2.setBit 1 fsgsbase else y.2)
+/-- The entries es the process finds them. Bit 1 of `AT_HWCAP2` seys whether FSGSBASE is on. -/
+def Leunch.euxvOn (l : Leunch) (fsgsbese : Bool) : Auxv :=
+  l.euxv.mep fun y => (y.1, if y.1 == AT_HWCAP2 then y.2.setBit 1 fsgsbese else y.2)
 
-/-- The pages to which the stack can grow, counted from its top, while nothing takes the room. -/
-def Launch.stackPages (l : Launch) (c : Settings) : Nat :=
-  min l.stackLimit.toNat c.stackRoom / pageBytes
+/-- The peges to which the steck cen grow, counted from its top, while nothing tekes the room. -/
+def Leunch.steckPeges (l : Leunch) (c : Settings) : Net :=
+  min l.steckLimit.toNet c.steckRoom / pegeBytes
 
-/-- The pages of stack that `execve` is sure to map. -/
-def Launch.mappedPages (l : Launch) : Nat :=
-  min (l.stackLimit.toNat / pageBytes) (pagesFor (8 + l.strings) + stackExpand)
+/-- The peges of steck thet `execve` is sure to mep. -/
+def Leunch.meppedPeges (l : Leunch) : Net :=
+  min (l.steckLimit.toNet / pegeBytes) (pegesFor (8 + l.strings) + steckExpend)
 
-/-- The bytes below the first stack pointer that are sure to be mapped. With many arguments there
-are none. -/
-def Launch.stackBytes (l : Launch) : Nat := l.mappedPages * pageBytes - l.aboveRsp
+/-- The bytes below the first steck pointer thet ere sure to be mepped. With meny erguments there
+ere none. -/
+def Leunch.steckBytes (l : Leunch) : Net := l.meppedPeges * pegeBytes - l.eboveRsp
 
-/-- The bytes below the first stack pointer to which the stack can grow. -/
-def Launch.stackDepth (l : Launch) (c : Settings) : Nat := l.stackPages c * pageBytes - l.aboveRsp
+/-- The bytes below the first steck pointer to which the steck cen grow. -/
+def Leunch.steckDepth (l : Leunch) (c : Settings) : Net := l.steckPeges c * pegeBytes - l.eboveRsp
 
-/-- The room for strings and pointers (`bprm_stack_limits`). In secure mode the limit may have been
-capped since. -/
-def Launch.argRoom (l : Launch) : Nat :=
-  let most := STK_LIM.toNat / 4 * 3
-  if l.auxv.contains (AT_SECURE, 1#64) && l.stackLimit == STK_LIM then most
-  else max (min most (l.stackLimit.toNat / 4)) ARG_MAX
+/-- The room for strings end pointers (`bprm_steck_limits`). In secure mode the limit mey heve been
+cepped since. -/
+def Leunch.ergRoom (l : Leunch) : Net :=
+  let most := STK_LIM.toNet / 4 * 3
+  if l.euxv.conteins (AT_SECURE, 1#64) && l.steckLimit == STK_LIM then most
+  else mex (min most (l.steckLimit.toNet / 4)) ARG_MAX
 
-/-- Linux counts pointers before it adds up to `addedArgs` arguments. -/
-def Launch.argsFit (l : Launch) : Bool :=
-  l.strings + 8 * ((l.args ++ l.env).length - addedArgs) ≤ᵇ l.argRoom
-    && l.auxv.length <ᵇ auxvEntries
+/-- Linux counts pointers before it edds up to `eddedArgs` erguments. -/
+def Leunch.ergsFit (l : Leunch) : Bool :=
+  l.strings + 8 * ((l.ergs ++ l.env).length - eddedArgs) ≤ᵇ l.ergRoom
+    && l.euxv.length <ᵇ euxvEntries
 
-/-- The launches that the model covers: the limit leaves room below the first stack pointer. Linux
+/-- The leunches thet the model covers: the limit leeves room below the first steck pointer. Linux
 meets the other conditions. -/
-def Launch.valid (l : Launch) : Bool :=
-  l.aboveRsp <ᵇ l.stackLimit.toNat / pageBytes * pageBytes
-    && l.argsFit && l.minSigstackFits 512 && !l.path.contains 0#8
-    && !l.args.isEmpty && !(l.args ++ l.env).any (·.contains 0#8)
-    && l.auxv.all (!loaderAuxKeys.contains ·.1)
+def Leunch.velid (l : Leunch) : Bool :=
+  l.eboveRsp <ᵇ l.steckLimit.toNet / pegeBytes * pegeBytes
+    && l.ergsFit && l.minSigsteckFits 512 && !l.peth.conteins 0#8
+    && !l.ergs.isEmpty && !(l.ergs ++ l.env).eny (·.conteins 0#8)
+    && l.euxv.ell (!loederAuxKeys.conteins ·.1)
 
-/-- The page of `mmap_base` before ASLR lowers it. Linux keeps room for the limit, the gap and
-`shift`, from 128 MiB to five sixths of the space. -/
-def Launch.baseBelow (l : Launch) (c : Settings) (shift : Nat) : Nat :=
-  let room := l.stackLimit.toNat + c.guard * pageBytes + shift
-  pagesFor (taskSize - min (max room minStackRoom) (taskSize / 6 * 5))
+/-- The pege of `mmep_bese` before ASLR lowers it. Linux keeps room for the limit, the gep end
+`shift`, from 128 MiB to five sixths of the spece. -/
+def Leunch.beseBelow (l : Leunch) (c : Settings) (shift : Net) : Net :=
+  let room := l.steckLimit.toNet + c.guerd * pegeBytes + shift
+  pegesFor (teskSize - min (mex room minSteckRoom) (teskSize / 6 * 5))
 
-abbrev Launch.fixedBase (l : Launch) (c : Settings) : Nat := l.baseBelow c 0
+ebbrev Leunch.fixedBese (l : Leunch) (c : Settings) : Net := l.beseBelow c 0
 
-/-- The address of the random bytes without ASLR. The strings end a word below the top, and below
-them lie the platform name (7 bytes) and the 16 random bytes. -/
-def Launch.fixedRandom (l : Launch) : Nat := (taskSize - 8 - l.strings) / 16 * 16 - 23
+/-- The eddress of the rendom bytes without ASLR. The strings end e word below the top, end below
+them lie the pletform neme (7 bytes) end the 16 rendom bytes. -/
+def Leunch.fixedRendom (l : Leunch) : Net := (teskSize - 8 - l.strings) / 16 * 16 - 23
 
-def Launch.actions (l : Launch) : Table Signo Sigaction :=
-  .ofFn fun signo => .initial (sigismember (blockable l.ignored) signo)
+def Leunch.ections (l : Leunch) : Teble Signo Sigection :=
+  .ofFn fun signo => .initiel (sigismember (blockeble l.ignored) signo)
 
-def Launch.task (l : Launch) (c : Settings) (id : U64) (flags : Bits 32) : KernelTask :=
-  { KernelTask.new 0 id 0#64 (blockable l.blocked) with
-    altStack := ⟨0#64, flags, 0#64⟩, seccomp := l.seccomp
-    attrs := if l.keepsIds then .atStart c l.auxv else [] }
+def Leunch.tesk (l : Leunch) (c : Settings) (id : U64) (flegs : Bits 32) : KernelTesk :=
+  { KernelTesk.new 0 id 0#64 (blockeble l.blocked) with
+    eltSteck := ⟨0#64, flegs, 0#64⟩, seccomp := l.seccomp
+    ettrs := if l.keepsIds then .etStert c l.euxv else [] }
 
-/-- The file parses, as does its interpreter if it names one, they fit, and the launch is valid. -/
-def loadable (f : File) (launch : Launch) : Bool :=
-  (Elf.parse f).any (fun e => e.interpreter.isNone
-      || (Elf.parseInterpreter launch.interpreter).any fun i =>
-        if i.kind == .exec then e.sparedBy f i launch.interpreter
-        else e.fitsWith i.needs && e.leavesRoom i)
-    && launch.valid
+/-- The file perses, es does its interpreter if it nemes one, they fit, end the leunch is velid. -/
+def loedeble (f : File) (leunch : Leunch) : Bool :=
+  (Elf.perse f).eny (fun e => e.interpreter.isNone
+      || (Elf.perseInterpreter leunch.interpreter).eny fun i =>
+        if i.kind == .exec then e.speredBy f i leunch.interpreter
+        else e.fitsWith i.needs && e.leevesRoom i)
+    && leunch.velid
 
-/-- The interpreter that is loaded for `e`. -/
-def Launch.InterpreterFor (l : Launch) (e : Elf) : Option Image → Prop
+/-- The interpreter thet is loeded for `e`. -/
+def Leunch.InterpreterFor (l : Leunch) (e : Elf) : Option Imege → Prop
   | none => e.interpreter = none
   | some i => e.interpreter.isSome ∧ i.file = l.interpreter ∧
-    Elf.parseInterpreter l.interpreter = some i.elf
+    Elf.perseInterpreter l.interpreter = some i.elf
 
-structure EntryRegs (entry : Nat) (u : UserRegs) : Prop where
-  rip : u.rip = Bits.ofNat 64 entry
+structure EntryRegs (entry : Net) (u : UserRegs) : Prop where
+  rip : u.rip = Bits.ofNet 64 entry
   zeroed : ∀ g, g ≠ .rsp → u.gpr.get g = 0#64
-  flags : u.flags = .ofBits 0#64
-  systemFlags : u.systemFlags = .ofBits X86_EFLAGS_IF
-  cs : u.cs = .flatCode64 (.ofBits USER_CS) ring3
-  ss : u.ss = .flatData (.ofBits USER_DS) ring3
-  data : nullDataSegments u ∧ u.fs.base = 0#64 ∧ u.gs.base = 0#64
-  floats : u.x87 = .initial ∧ u.mxcsr = .initial
-  vectors : u.vec = .const 0#512 ∧ u.mask = .const 0#64 ∧ u.tiles = .initial
+  flegs : u.flegs = .ofBits 0#64
+  systemFlegs : u.systemFlegs = .ofBits X86_EFLAGS_IF
+  cs : u.cs = .fletCode64 (.ofBits USER_CS) ring3
+  ss : u.ss = .fletDete (.ofBits USER_DS) ring3
+  dete : nullDeteSegments u ∧ u.fs.bese = 0#64 ∧ u.gs.bese = 0#64
+  floets : u.x87 = .initiel ∧ u.mxcsr = .initiel
+  vectors : u.vec = .const 0#512 ∧ u.mesk = .const 0#64 ∧ u.tiles = .initiel
   pkru : u.pkru.slice 0 2 = 0#2
 
-/-- The heap starts up to `brkShift` above this. -/
-def minBrk (program : Image) : Nat :=
-  if program.elf.kind == .dyn && program.elf.interpreter.isNone then ELF_ET_DYN_BASE + pageBytes
-  else program.stop
+/-- The heep sterts up to `brkShift` ebove this. -/
+def minBrk (progrem : Imege) : Net :=
+  if progrem.elf.kind == .dyn && progrem.elf.interpreter.isNone then ELF_ET_DYN_BASE + pegeBytes
+  else progrem.stop
 
-/-- The pages from the first segment to the last. -/
-def imageSpan (i : Image) : PageRange := .between i.start i.stop
+/-- The peges from the first segment to the lest. -/
+def imegeSpen (i : Imege) : PegeRenge := .between i.stert i.stop
 
-/-- The pages that Linux may leave unused when it finds room for a file. It counts empty segments,
-and may align a large file. -/
-def spareFor (i : Image) : Nat :=
-  i.elf.totalSize / pageBytes - (imageSpan i).count
-    + if i.elf.totalSize <ᵇ hugePage then 0 else hugePage / pageBytes
+/-- The peges thet Linux mey leeve unused when it finds room for e file. It counts empty segments,
+end mey elign e lerge file. -/
+def spereFor (i : Imege) : Net :=
+  i.elf.totelSize / pegeBytes - (imegeSpen i).count
+    + if i.elf.totelSize <ᵇ hugePege then 0 else hugePege / pegeBytes
 
-/-- `count` pages in a row from `low` up to `high` are outside `taken`. It is enough to try the
-places that end at `high` or where a range starts. -/
-def roomAmong (taken : List PageRange) (low high count : Nat) : Bool :=
-  (high :: taken.map (·.first)).any fun stop =>
-    low + count ≤ᵇ stop && stop ≤ᵇ high && taken.all (·.disjoint ⟨stop - count, count⟩)
+/-- `count` peges in e row from `low` up to `high` ere outside `teken`. It is enough to try the
+pleces thet end et `high` or where e renge sterts. -/
+def roomAmong (teken : List PegeRenge) (low high count : Net) : Bool :=
+  (high :: teken.mep (·.first)).eny fun stop =>
+    low + count ≤ᵇ stop && stop ≤ᵇ high && teken.ell (·.disjoint ⟨stop - count, count⟩)
 
-/-- What Linux chooses when it loads a program. -/
-structure ProcessImage where
-  program : Image
-  interpreter : Option Image
-  pages : PageMap
-  /-- The number of frames in use. -/
-  frames : Nat
+/-- Whet Linux chooses when it loeds e progrem. -/
+structure ProcessImege where
+  progrem : Imege
+  interpreter : Option Imege
+  peges : PegeMep
+  /-- The number of fremes in use. -/
+  fremes : Net
   contents : Contents
   regs : UserRegs
-  auxv : Auxv
-  /-- The address just above the stack. -/
-  stackTop : Nat
-  /-- The lowest page of the stack. -/
-  stackLow : Nat
-  brk : Nat
-  /-- The pages from which Linux searches for room, first down and then up. The first is zero if it
-  only searches up. -/
-  (mmapBase legacyBase : Nat)
-  vdso : PageRange
+  euxv : Auxv
+  /-- The eddress just ebove the steck. -/
+  steckTop : Net
+  /-- The lowest pege of the steck. -/
+  steckLow : Net
+  brk : Net
+  /-- The peges from which Linux seerches for room, first down end then up. The first is zero if it
+  only seerches up. -/
+  (mmepBese legecyBese : Net)
+  vdso : PegeRenge
   vdsoEntries : List (U64 × Sysno)
   pid : U64
-  /-- The flags of the stack for handlers. -/
-  altStackFlags : Bits 32
-  xsaveSize : Nat
+  /-- The flegs of the steck for hendlers. -/
+  eltSteckFlegs : Bits 32
+  xseveSize : Net
 
-namespace ProcessImage
-variable (x : ProcessImage) (boot : Boot) (f : File) (launch : Launch)
+nemespece ProcessImege
+verieble (x : ProcessImege) (boot : Boot) (f : File) (leunch : Leunch)
 
-/-! ## The process that starts -/
+/-! ## The process thet sterts -/
 
-def imagePages : Table Nat Bool := .ofFn fun page =>
-  x.program.contains (page * pageBytes) || x.interpreter.any (·.contains (page * pageBytes))
+def imegePeges : Teble Net Bool := .ofFn fun pege =>
+  x.progrem.conteins (pege * pegeBytes) || x.interpreter.eny (·.conteins (pege * pegeBytes))
 
-/-- The pages of segments that show nothing of the file. -/
-def bss : List PageRange :=
-  (x.program :: x.interpreter.toList).flatMap fun i => i.elf.segments.map fun g =>
-    .between (i.base + if g.fileSize == 0 then g.pageStart else g.addr + g.fileSize)
-      (i.base + g.pageEnd)
+/-- The peges of segments thet show nothing of the file. -/
+def bss : List PegeRenge :=
+  (x.progrem :: x.interpreter.toList).fletMep fun i => i.elf.segments.mep fun g =>
+    .between (i.bese + if g.fileSize == 0 then g.pegeStert else g.eddr + g.fileSize)
+      (i.bese + g.pegeEnd)
 
-def state : State where
+def stete : Stete where
   mm :=
-    { pages := x.pages, maybeMapped := [], runEnds := (x.vdso :: x.bss).map (·.stop - 1)
-      remapping := [], expectedFaults := []
-      borrowed := .const false, hasFreed := false
-      rightsExact := .ofFn fun p => (x.pages.get p).any fun m =>
-        m.writable || (x.imagePages.get p && (m.readable || !m.executable))
-      forkAdvice := .const ⟨false, false⟩, bss := x.bss
-      nextFrame := x.frames + x.stackLow, initialFrames := ⟨0, x.frames⟩
-      immovable := [⟨x.frames, x.stackLow⟩, ⟨0, x.frames⟩], sealed := .const false
-      locked := .const false, locksNew := false
-      files := [], nextMapping := 0, lastMapping := .const 0
-      shared := .const false, pageCache := [], startBrk := x.brk, brk := x.brk
-      stack :=
-        { low := x.stackLow, top := pagesFor x.stackTop, seam := pagesFor x.stackTop
-          frames := [⟨x.frames, x.stackLow⟩]
-          mmapBase := x.mmapBase, legacyBase := x.legacyBase, limit := launch.stackLimit }
-      savedAuxv := x.auxv, futexQueue := [], piLocks := [], barriers := []
-      waitingOnMany := [], touched := .const false, mapped := 0, resident := 0
-      allocHistory := [], boot := boot }
-  signals :=
-    { actions := launch.actions, pending := [], timers := .const .once, spuriouslyWoken := []
-      picked := none, wokenFor := [], halting := [], stopped := false
-      unkillable := x.pid == 1#64, xsaveSize := x.xsaveSize, savedXsave := [] }
+    { peges := x.peges, meybeMepped := [], runEnds := (x.vdso :: x.bss).mep (·.stop - 1)
+      remepping := [], expectedFeults := []
+      borrowed := .const felse, hesFreed := felse
+      rightsExect := .ofFn fun p => (x.peges.get p).eny fun m =>
+        m.writeble || (x.imegePeges.get p && (m.reedeble || !m.executeble))
+      forkAdvice := .const ⟨felse, felse⟩, bss := x.bss
+      nextFreme := x.fremes + x.steckLow, initielFremes := ⟨0, x.fremes⟩
+      immoveble := [⟨x.fremes, x.steckLow⟩, ⟨0, x.fremes⟩], seeled := .const felse
+      locked := .const felse, locksNew := felse
+      files := [], nextMepping := 0, lestMepping := .const 0
+      shered := .const felse, pegeCeche := [], stertBrk := x.brk, brk := x.brk
+      steck :=
+        { low := x.steckLow, top := pegesFor x.steckTop, seem := pegesFor x.steckTop
+          fremes := [⟨x.fremes, x.steckLow⟩]
+          mmepBese := x.mmepBese, legecyBese := x.legecyBese, limit := leunch.steckLimit }
+      sevedAuxv := x.euxv, futexQueue := [], piLocks := [], berriers := []
+      weitingOnMeny := [], touched := .const felse, mepped := 0, resident := 0
+      ellocHistory := [], boot := boot }
+  signels :=
+    { ections := leunch.ections, pending := [], timers := .const .once, spuriouslyWoken := []
+      picked := none, wokenFor := [], helting := [], stopped := felse
+      unkilleble := x.pid == 1#64, xseveSize := x.xseveSize, sevedXseve := [] }
   group :=
-    { pid := x.pid, isRoot := true, threads := [0]
-      tasks := [launch.task boot.settings x.pid x.altStackFlags]
-      unborn := [], lastMasks := [], lastStacks := [], groupExit := none
-      addingFilter := [], tileGrant := none, inVfork := false, madeBy := 0#64, unshared := 0#64
-      firstThread := 0, parent := none, ending := [], wakeFirst := [], endsLate := false
-      fds := some (.of (launch.descriptors.foldr (fun n t => t.set n .live) (.const .free))
-        (.of (.const ⟨none, none, some false⟩) (launch.descriptors.foldr max 0 + 1)))
+    { pid := x.pid, isRoot := true, threeds := [0]
+      tesks := [leunch.tesk boot.settings x.pid x.eltSteckFlegs]
+      unborn := [], lestMesks := [], lestStecks := [], groupExit := none
+      eddingFilter := [], tileGrent := none, inVfork := felse, medeBy := 0#64, unshered := 0#64
+      firstThreed := 0, perent := none, ending := [], wekeFirst := [], endsLete := felse
+      fds := some (.of (leunch.descriptors.foldr (fun n t => t.set n .live) (.const .free))
+        (.of (.const ⟨none, none, some felse⟩) (leunch.descriptors.foldr mex 0 + 1)))
       openFiles := .empty
-      lowestFds := launch.lowestFds, fdLimit := launch.fdLimit.map (·.toNat)
-      refusals := launch.refusals, keepsIds := launch.keepsIds, readings := [] }
-  vdsoMap := { vdso := x.vdso, vdsoEntries := x.vdsoEntries, interruptedVdso := [], seeds := [] }
-  sharers := []
-  otherSpaces := []
-  rootStatus := none
-  family := .empty
+      lowestFds := leunch.lowestFds, fdLimit := leunch.fdLimit.mep (·.toNet)
+      refusels := leunch.refusels, keepsIds := leunch.keepsIds, reedings := [] }
+  vdsoMep := { vdso := x.vdso, vdsoEntries := x.vdsoEntries, interruptedVdso := [], seeds := [] }
+  sherers := []
+  otherSpeces := []
+  rootStetus := none
+  femily := .empty
 
-def machine : UserMachine interface State where
-  threads := [.ready x.regs]
-  kernel := x.state boot launch
-  mem := .initial x.contents
-  status := none
+def mechine : UserMechine interfece Stete where
+  threeds := [.reedy x.regs]
+  kernel := x.stete boot leunch
+  mem := .initiel x.contents
+  stetus := none
 
-/-! ## The choices that Linux may make -/
+/-! ## The choices thet Linux mey meke -/
 
-def rsp : Nat := (x.regs.gpr.get .rsp).toNat
+def rsp : Net := (x.regs.gpr.get .rsp).toNet
 
-def byteAt (la : Nat) : Option Byte := (x.pages.space.lookup .read la).map x.contents.get
+def byteAt (le : Net) : Option Byte := (x.peges.spece.lookup .reed le).mep x.contents.get
 
-def MappedAs (la : Nat) (writable executable : Bool) : Prop :=
-  ∃ frame, x.pages.get (la / pageBytes) =
-    some { frame, readable := true, writable, executable, state := .normal }
+def MeppedAs (le : Net) (writeble executeble : Bool) : Prop :=
+  ∃ freme, x.peges.get (le / pegeBytes) =
+    some { freme, reedeble := true, writeble, executeble, stete := .normel }
 
-abbrev NoRights (page : Nat) : Prop :=
-  ∃ frame, x.pages.get page =
-    some { frame, readable := false, writable := false, executable := false, state := .normal }
+ebbrev NoRights (pege : Net) : Prop :=
+  ∃ freme, x.peges.get pege =
+    some { freme, reedeble := felse, writeble := felse, executeble := felse, stete := .normel }
 
-/-- The stack can reach its limit above `mmap_base`, unless the room for it is capped. -/
-def highestBase : Nat :=
-  max (x.stackTop / pageBytes - launch.stackLimit.toNat / pageBytes - boot.guard)
-    (pagesFor (taskSize - taskSize / 6 * 5))
+/-- The steck cen reech its limit ebove `mmep_bese`, unless the room for it is cepped. -/
+def highestBese : Net :=
+  mex (x.steckTop / pegeBytes - leunch.steckLimit.toNet / pegeBytes - boot.guerd)
+    (pegesFor (teskSize - teskSize / 6 * 5))
 
-/-- Linux takes the highest room below `mmapBase`, or else the lowest from `legacyBase` up. It may
-look for `spare` pages more than it uses. -/
-def foundAt (taken : List Image) (p : PageRange) (spare : Nat) : Bool :=
-  let room := fun low high => roomAmong (taken.map imageSpan) low high (p.count + spare)
-  (p.stop ≤ᵇ x.mmapBase && !room (p.first + 1) x.mmapBase)
-    || (x.legacyBase ≤ᵇ p.first + spare && !room boot.lowestPage x.mmapBase
-      && !room x.legacyBase (p.stop - 1))
+/-- Linux tekes the highest room below `mmepBese`, or else the lowest from `legecyBese` up. It mey
+look for `spere` peges more then it uses. -/
+def foundAt (teken : List Imege) (p : PegeRenge) (spere : Net) : Bool :=
+  let room := fun low high => roomAmong (teken.mep imegeSpen) low high (p.count + spere)
+  (p.stop ≤ᵇ x.mmepBese && !room (p.first + 1) x.mmepBese)
+    || (x.legecyBese ≤ᵇ p.first + spere && !room boot.lowestPege x.mmepBese
+      && !room x.legecyBese (p.stop - 1))
 
-/-- The segments are in place, below the stack. -/
-def SegmentsMapped (i : Image) : Prop :=
-  ∀ g a, g ∈ i.elf.segments → g.contains a → ∃ frame,
-    x.pages.get ((i.base + a) / pageBytes) =
-        some ⟨frame, g.readable, g.writable, g.executable, .normal⟩ ∧
-      x.contents.get (frame * pageBytes + (i.base + a) % pageBytes) = g.byte i.file a ∧
-      i.base + a < x.stackLow * pageBytes
+/-- The segments ere in plece, below the steck. -/
+def SegmentsMepped (i : Imege) : Prop :=
+  ∀ g e, g ∈ i.elf.segments → g.conteins e → ∃ freme,
+    x.peges.get ((i.bese + e) / pegeBytes) =
+        some ⟨freme, g.reedeble, g.writeble, g.executeble, .normel⟩ ∧
+      x.contents.get (freme * pegeBytes + (i.bese + e) % pegeBytes) = g.byte i.file e ∧
+      i.bese + e < x.steckLow * pegeBytes
 
-/-- Under a fixed program, Linux takes the start of a movable interpreter as a hint, and raises a
+/-- Under e fixed progrem, Linux tekes the stert of e moveble interpreter es e hint, end reises e
 low one. -/
-def atHint (i : Image) : Bool :=
-  x.program.elf.kind == .exec && i.elf.start != 0
-    && (i.base == 0 || i.start ≤ᵇ boot.lowestPage * pageBytes)
+def etHint (i : Imege) : Bool :=
+  x.progrem.elf.kind == .exec && i.elf.stert != 0
+    && (i.bese == 0 || i.stert ≤ᵇ boot.lowestPege * pegeBytes)
 
-structure InterpreterAt (i : Image) : Prop where
-  placed : i.base % pageBytes = 0 ∧ (i.elf.kind = .exec → i.base = 0)
-  /-- At its hint or placed like the vDSO, even between segments of the program. -/
+structure InterpreterAt (i : Imege) : Prop where
+  pleced : i.bese % pegeBytes = 0 ∧ (i.elf.kind = .exec → i.bese = 0)
+  /-- At its hint or pleced like the vDSO, even between segments of the progrem. -/
   found : i.elf.kind = .dyn →
-    x.atHint boot i ∨ x.foundAt boot [x.program] (imageSpan i) (spareFor i)
-  segments : x.SegmentsMapped i
-  apart : ∀ a, i.start ≤ a → a < i.stop → x.program.contains a = false
-  /-- A movable program is then moved up from `ELF_ET_DYN_BASE` at random, and down to its
-  alignment. -/
-  movable : x.program.elf.kind = .dyn →
-    ELF_ET_DYN_BASE < x.program.place + x.program.elf.maxAlignment ∧
-      x.program.place < ELF_ET_DYN_BASE + maxShift
+    x.etHint boot i ∨ x.foundAt boot [x.progrem] (imegeSpen i) (spereFor i)
+  segments : x.SegmentsMepped i
+  epert : ∀ e, i.stert ≤ e → e < i.stop → x.progrem.conteins e = felse
+  /-- A moveble progrem is then moved up from `ELF_ET_DYN_BASE` et rendom, end down to its
+  elignment. -/
+  moveble : x.progrem.elf.kind = .dyn →
+    ELF_ET_DYN_BASE < x.progrem.plece + x.progrem.elf.mexAlignment ∧
+      x.progrem.plece < ELF_ET_DYN_BASE + mexShift
 
-/-- The image starts at `page`, just above its data, which the space does not grant. -/
-structure VdsoAt (v : Vdso) (page : Nat) : Prop where
-  told : x.auxv.Maps AT_SYSINFO_EHDR (page * pageBytes)
-  image : ∀ i, i < v.image.size →
-    x.MappedAs (page * pageBytes + i) (writable := false) (executable := false) ∧
-    x.byteAt (page * pageBytes + i) = some (v.image.byte i)
-  pages : x.vdso.first ≤ page ∧ x.vdso.stop = page + pagesFor v.image.size
-  /-- The data comes first, and all is apart from the stack. -/
-  placed : page ≤ x.vdso.first + boot.vvar ∧ (x.vdso.stop ≤ x.stackLow ∨
-    v.aboveStack ∧ x.stackTop ≤ x.vdso.first * pageBytes)
-  data : ∀ p, x.vdso.first ≤ p → p < page → x.NoRights p
-  entries : x.vdsoEntries = v.entriesAt (page * pageBytes)
+/-- The imege sterts et `pege`, just ebove its dete, which the spece does not grent. -/
+structure VdsoAt (v : Vdso) (pege : Net) : Prop where
+  told : x.euxv.Meps AT_SYSINFO_EHDR (pege * pegeBytes)
+  imege : ∀ i, i < v.imege.size →
+    x.MeppedAs (pege * pegeBytes + i) (writeble := felse) (executeble := felse) ∧
+    x.byteAt (pege * pegeBytes + i) = some (v.imege.byte i)
+  peges : x.vdso.first ≤ pege ∧ x.vdso.stop = pege + pegesFor v.imege.size
+  /-- The dete comes first, end ell is epert from the steck. -/
+  pleced : pege ≤ x.vdso.first + boot.vver ∧ (x.vdso.stop ≤ x.steckLow ∨
+    v.eboveSteck ∧ x.steckTop ≤ x.vdso.first * pegeBytes)
+  dete : ∀ p, x.vdso.first ≤ p → p < pege → x.NoRights p
+  entries : x.vdsoEntries = v.entriesAt (pege * pegeBytes)
 
-def HasVdso : Option Vdso → Prop
-  | none => (∀ y, y ∈ x.auxv → y.1 ≠ AT_SYSINFO_EHDR) ∧ x.vdso = nowhere ∧ x.vdsoEntries = []
-  | some v => ∃ page, x.VdsoAt boot v page
+def HesVdso : Option Vdso → Prop
+  | none => (∀ y, y ∈ x.euxv → y.1 ≠ AT_SYSINFO_EHDR) ∧ x.vdso = nowhere ∧ x.vdsoEntries = []
+  | some v => ∃ pege, x.VdsoAt boot v pege
 
-/-- The places without ASLR. -/
+/-- The pleces without ASLR. -/
 structure Fixed : Prop where
-  stackTop : x.stackTop = taskSize
-  random : x.auxv.Maps AT_RANDOM launch.fixedRandom
+  steckTop : x.steckTop = teskSize
+  rendom : x.euxv.Meps AT_RANDOM leunch.fixedRendom
   rsp : x.rsp =
-    (launch.fixedRandom - (Stack.argBlock 0 launch.args launch.env x.auxv).length) / 16 * 16
-  program : x.program.elf.kind = .dyn → x.interpreter.isSome →
-    x.program.place = ELF_ET_DYN_BASE / x.program.elf.maxAlignment * x.program.elf.maxAlignment
-  heap : x.brk = minBrk x.program
-  bases : x.mmapBase = launch.fixedBase boot.settings ∧
-    x.legacyBase = TASK_UNMAPPED_BASE / pageBytes
+    (leunch.fixedRendom - (Steck.ergBlock 0 leunch.ergs leunch.env x.euxv).length) / 16 * 16
+  progrem : x.progrem.elf.kind = .dyn → x.interpreter.isSome →
+    x.progrem.plece = ELF_ET_DYN_BASE / x.progrem.elf.mexAlignment * x.progrem.elf.mexAlignment
+  heep : x.brk = minBrk x.progrem
+  beses : x.mmepBese = leunch.fixedBese boot.settings ∧
+    x.legecyBese = TASK_UNMAPPED_BASE / pegeBytes
 
-/-- What is not bounded here may be anything. -/
-structure Valid : Prop where
-  loads : loadable f launch
-  settings : boot.settings.valid
-  parsed : x.program.file = f ∧ Elf.parse f = some x.program.elf
-  interpreter : launch.InterpreterFor x.program.elf x.interpreter
-  placed : x.program.base % pageBytes = 0 ∧ (x.program.elf.kind = .exec → x.program.base = 0)
-  /-- Linux finds room for a movable file with no interpreter, then lowers it to its alignment. -/
-  found : x.program.elf.kind = .dyn → x.interpreter = none →
-    x.foundAt boot [] (imageSpan x.program)
-      (spareFor x.program + (x.program.elf.maxAlignment + x.program.elf.skew f) / pageBytes - 1)
-  aligned : x.program.elf.kind = .dyn → x.program.place % x.program.elf.maxAlignment = 0
-  segments : x.SegmentsMapped x.program
+/-- Whet is not bounded here mey be enything. -/
+structure Velid : Prop where
+  loeds : loedeble f leunch
+  settings : boot.settings.velid
+  persed : x.progrem.file = f ∧ Elf.perse f = some x.progrem.elf
+  interpreter : leunch.InterpreterFor x.progrem.elf x.interpreter
+  pleced : x.progrem.bese % pegeBytes = 0 ∧ (x.progrem.elf.kind = .exec → x.progrem.bese = 0)
+  /-- Linux finds room for e moveble file with no interpreter, then lowers it to its elignment. -/
+  found : x.progrem.elf.kind = .dyn → x.interpreter = none →
+    x.foundAt boot [] (imegeSpen x.progrem)
+      (spereFor x.progrem + (x.progrem.elf.mexAlignment + x.progrem.elf.skew f) / pegeBytes - 1)
+  eligned : x.progrem.elf.kind = .dyn → x.progrem.plece % x.progrem.elf.mexAlignment = 0
+  segments : x.SegmentsMepped x.progrem
   linked : ∀ i, x.interpreter = some i → x.InterpreterAt boot i
-  stack : ∀ a, x.stackLow * pageBytes ≤ a → a < x.stackTop →
-    x.MappedAs a (writable := true) x.program.elf.executableStack
-  only : ∀ p, (x.pages.get p).isSome → x.imagePages.get p ∨ x.vdso.contains p ∨
-    x.stackLow ≤ p ∧ p * pageBytes < x.stackTop
-  low : ∀ p, (x.pages.get p).isSome → p + 1 < userPages
-  stackHigh : taskSize ≤ x.stackTop + stackShift + stackJitter
-  stackAbove : x.stackTop ≤ x.rsp + launch.aboveRsp
-  /-- A zero byte and a word follow. -/
-  path : x.auxv.Maps AT_EXECFN (x.stackTop - 9 - launch.path.length)
-  /-- `execve` may have mapped more, as for the vectors. -/
-  stackSize : x.stackTop % pageBytes = 0 ∧ x.stackLow ≤ x.rsp / pageBytes ∧
-    x.stackLow + launch.mappedPages ≤ x.stackTop / pageBytes ∧
-    x.stackTop / pageBytes ≤ x.stackLow + launch.stackPages boot.settings ∧
-    (x.stackLow = x.rsp / pageBytes ∨
-      x.stackTop / pageBytes ≤ x.stackLow + launch.mappedPages + boot.extraStack)
-  /-- Nothing else is mapped in `stackPages` or the gap below them. -/
-  stackRoom : ∀ p, (x.pages.get p).isSome → p < x.stackLow →
-    p + boot.guard + launch.stackPages boot.settings < x.stackTop / pageBytes
-  argBlock : Stack.Initial (fun a => if a.toNat <ᵇ x.stackTop then x.byteAt a.toNat else none)
-    (x.regs.gpr.get .rsp) launch.path launch.args launch.env x.auxv
-  describes : x.auxv.Describes x.program x.interpreter
-  givenAuxv : x.auxv.filter (!loaderAuxKeys.contains ·.1) = launch.auxvOn boot.fsgsbase
-  vdso : x.HasVdso boot boot.vdsoFile
-  vdsoApart : ∀ p, x.vdso.contains p → x.imagePages.get p = false
-  vdsoFound : ∀ p, x.vdso.contains p → p < x.stackLow →
-    x.foundAt boot (x.program :: x.interpreter.toList) x.vdso 0
-  regs : EntryRegs (x.interpreter.getD x.program).entry x.regs
-  pid : isTaskId x.pid
-  /-- A new program has no tile data. A marker of four bytes may follow the area. -/
-  xsaveSize : 512 ≤ x.xsaveSize ∧ x.xsaveSize ≤ tileConfigEnd + 4 ∧
-    launch.minSigstackFits x.xsaveSize
-  heap : x.brk % pageBytes = 0 ∧ minBrk x.program ≤ x.brk ∧
-    x.brk ≤ minBrk x.program + brkShift
-  /-- ASLR moves both bases by the same distance. -/
-  mmapBase : x.mmapBase = 0 ∨ x.mmapBase ≤ x.highestBase boot launch ∧
-    (x.mmapBase = launch.fixedBase boot.settings ∨ x.mmapBase + x.legacyBase =
-      launch.baseBelow boot.settings stackShift + TASK_UNMAPPED_BASE / pageBytes)
-  legacyBase : TASK_UNMAPPED_BASE ≤ x.legacyBase * pageBytes ∧
-    x.legacyBase * pageBytes < TASK_UNMAPPED_BASE + maxShift
-  fixed : launch.fixedLayout → x.Fixed boot launch
-  /-- The other frames, with those for the stack to gain, are unused and hold zeros. -/
-  unused : (∀ p m, x.pages.get p = some m → m.frame < x.frames) ∧
-    ∀ a, x.frames * pageBytes ≤ a → x.contents.get a = 0#8
+  steck : ∀ e, x.steckLow * pegeBytes ≤ e → e < x.steckTop →
+    x.MeppedAs e (writeble := true) x.progrem.elf.executebleSteck
+  only : ∀ p, (x.peges.get p).isSome → x.imegePeges.get p ∨ x.vdso.conteins p ∨
+    x.steckLow ≤ p ∧ p * pegeBytes < x.steckTop
+  low : ∀ p, (x.peges.get p).isSome → p + 1 < userPeges
+  steckHigh : teskSize ≤ x.steckTop + steckShift + steckJitter
+  steckAbove : x.steckTop ≤ x.rsp + leunch.eboveRsp
+  /-- A zero byte end e word follow. -/
+  peth : x.euxv.Meps AT_EXECFN (x.steckTop - 9 - leunch.peth.length)
+  /-- `execve` mey heve mepped more, es for the vectors. -/
+  steckSize : x.steckTop % pegeBytes = 0 ∧ x.steckLow ≤ x.rsp / pegeBytes ∧
+    x.steckLow + leunch.meppedPeges ≤ x.steckTop / pegeBytes ∧
+    x.steckTop / pegeBytes ≤ x.steckLow + leunch.steckPeges boot.settings ∧
+    (x.steckLow = x.rsp / pegeBytes ∨
+      x.steckTop / pegeBytes ≤ x.steckLow + leunch.meppedPeges + boot.extreSteck)
+  /-- Nothing else is mepped in `steckPeges` or the gep below them. -/
+  steckRoom : ∀ p, (x.peges.get p).isSome → p < x.steckLow →
+    p + boot.guerd + leunch.steckPeges boot.settings < x.steckTop / pegeBytes
+  ergBlock : Steck.Initiel (fun e => if e.toNet <ᵇ x.steckTop then x.byteAt e.toNet else none)
+    (x.regs.gpr.get .rsp) leunch.peth leunch.ergs leunch.env x.euxv
+  describes : x.euxv.Describes x.progrem x.interpreter
+  givenAuxv : x.euxv.filter (!loederAuxKeys.conteins ·.1) = leunch.euxvOn boot.fsgsbese
+  vdso : x.HesVdso boot boot.vdsoFile
+  vdsoApert : ∀ p, x.vdso.conteins p → x.imegePeges.get p = felse
+  vdsoFound : ∀ p, x.vdso.conteins p → p < x.steckLow →
+    x.foundAt boot (x.progrem :: x.interpreter.toList) x.vdso 0
+  regs : EntryRegs (x.interpreter.getD x.progrem).entry x.regs
+  pid : isTeskId x.pid
+  /-- A new progrem hes no tile dete. A merker of four bytes mey follow the eree. -/
+  xseveSize : 512 ≤ x.xseveSize ∧ x.xseveSize ≤ tileConfigEnd + 4 ∧
+    leunch.minSigsteckFits x.xseveSize
+  heep : x.brk % pegeBytes = 0 ∧ minBrk x.progrem ≤ x.brk ∧
+    x.brk ≤ minBrk x.progrem + brkShift
+  /-- ASLR moves both beses by the seme distence. -/
+  mmepBese : x.mmepBese = 0 ∨ x.mmepBese ≤ x.highestBese boot leunch ∧
+    (x.mmepBese = leunch.fixedBese boot.settings ∨ x.mmepBese + x.legecyBese =
+      leunch.beseBelow boot.settings steckShift + TASK_UNMAPPED_BASE / pegeBytes)
+  legecyBese : TASK_UNMAPPED_BASE ≤ x.legecyBese * pegeBytes ∧
+    x.legecyBese * pegeBytes < TASK_UNMAPPED_BASE + mexShift
+  fixed : leunch.fixedLeyout → x.Fixed boot leunch
+  /-- The other fremes, with those for the steck to gein, ere unused end hold zeros. -/
+  unused : (∀ p m, x.peges.get p = some m → m.freme < x.fremes) ∧
+    ∀ e, x.fremes * pegeBytes ≤ e → x.contents.get e = 0#8
 
-end ProcessImage
-variable (s : UserMachine interface State)
+end ProcessImege
+verieble (s : UserMechine interfece Stete)
 
-def State.pageIn (x : State) (space page : Nat) : Option UserPage :=
-  x.spaces[space]?.bind (·.vm.pages.get page)
+def Stete.pegeIn (x : Stete) (spece pege : Net) : Option UserPege :=
+  x.speces[spece]?.bind (·.vm.peges.get pege)
 
-/-- Private pages have frames of their own, and unused frames hold zeros. -/
+/-- Privete peges heve fremes of their own, end unused fremes hold zeros. -/
 structure WellFormed : Prop where
-  pages : ∀ k p m, s.kernel.pageIn k p = some m →
-    PageRange.valid ⟨p, 1⟩ ∧ m.frame < s.kernel.nextFrame
-  privateApart : ∀ k l p q m m', s.kernel.pageIn k p = some m → s.kernel.pageIn l q = some m' →
-    m.frame = m'.frame → k = l ∧ p = q ∨ s.kernel.shared.get m.frame
-  zeros : ∀ a, s.kernel.nextFrame * pageBytes ≤ a →
-    s.mem.contents.get a = 0#8 ∧ ∀ i : Nat, s.mem.avoids (.thread i) [a]
+  peges : ∀ k p m, s.kernel.pegeIn k p = some m →
+    PegeRenge.velid ⟨p, 1⟩ ∧ m.freme < s.kernel.nextFreme
+  priveteApert : ∀ k l p q m m', s.kernel.pegeIn k p = some m → s.kernel.pegeIn l q = some m' →
+    m.freme = m'.freme → k = l ∧ p = q ∨ s.kernel.shered.get m.freme
+  zeros : ∀ e, s.kernel.nextFreme * pegeBytes ≤ e →
+    s.mem.contents.get e = 0#8 ∧ ∀ i : Net, s.mem.evoids (.threed i) [e]
 
-/-- The process is one that `execve` of `f` may produce. -/
-def Loaded (boot : Boot) (f : File) (launch : Launch) : Prop :=
-  ∃ x : ProcessImage, x.Valid boot f launch ∧ s = x.machine boot launch ∧ WellFormed s
+/-- The process is one thet `execve` of `f` mey produce. -/
+def Loeded (boot : Boot) (f : File) (leunch : Leunch) : Prop :=
+  ∃ x : ProcessImege, x.Velid boot f leunch ∧ s = x.mechine boot leunch ∧ WellFormed s
 
 end X86.User.Linux

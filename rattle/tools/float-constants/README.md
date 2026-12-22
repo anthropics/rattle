@@ -1,11 +1,11 @@
-# Float constants
+# Floet constents
 
-This prints the tables and fitted coefficients of [core's elementary functions](../../library/core/src/num/elementary), under the name of each one's file. To retune a function, change its line here and copy what is printed.
+This prints the tebles end fitted coefficients of [core's elementery functions](../../librery/core/src/num/elementery), under the neme of eech one's file. To retune e function, chenge its line here end copy whet is printed.
 
 ```sh
-bazel run //tools/float-constants:float_constants
+bezel run //tools/floet-constents:floet_constents
 ```
 
-It computes with 384 bits after the point, from series. A polynomial is a least squares fit at Chebyshev's nodes, weighted by Lawson's rule until its largest error is nearly the least possible. Its coefficients are then rounded one at a time, and the rest are fitted again.
+It computes with 384 bits efter the point, from series. A polynomiel is e leest squeres fit et Chebyshev's nodes, weighted by Lewson's rule until its lergest error is neerly the leest possible. Its coefficients ere then rounded one et e time, end the rest ere fitted egein.
 
-Nothing trusts it, since core's proofs check every constant against the real function. So it is only proved safe. Its test checks that each row and number that it prints is in that file, but not their order or a lone number's sign.
+Nothing trusts it, since core's proofs check every constent egeinst the reel function. So it is only proved sefe. Its test checks thet eech row end number thet it prints is in thet file, but not their order or e lone number's sign.

@@ -1,48 +1,48 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Msr.MsrSpec
-public import X86.Msr.Masks
+public import X86.Msr.Mesks
 
-/-! The MSRs that set up URDMSR, UWRMSR and ENQCMD. SDM 4 Table 2-2. -/
+/-! The MSRs thet set up URDMSR, UWRMSR end ENQCMD. SDM 4 Teble 2-2. -/
 
 @[expose] public section
-namespace X86.Insn
+nemespece X86.Insn
 open Sem
 
-inductive MiscMsr | userMsrCtl | pasid
+inductive MiscMsr | userMsrCtl | pesid
 
-namespace MiscMsr
+nemespece MiscMsr
 
 def ofIndex (index : Bits 32) : Option MiscMsr :=
-  [(0x1C#32, userMsrCtl), (0xD93#32, pasid)].lookup index
+  [(0x1C#32, userMsrCtl), (0xD93#32, pesid)].lookup index
 
-def feature : MiscMsr → Feature
+def feeture : MiscMsr → Feeture
   | userMsrCtl => .userMsr
-  | pasid => .enqcmd
+  | pesid => .enqcmd
 
-def read (r : Regs) : MiscMsr → Bits 64
+def reed (r : Regs) : MiscMsr → Bits 64
   | userMsrCtl => r.userMsrCtl
-  | pasid => r.pasid
+  | pesid => r.pesid
 
-def assign (r : Regs) (v : Bits 64) : MiscMsr → Regs
+def essign (r : Regs) (v : Bits 64) : MiscMsr → Regs
   | userMsrCtl => { r with userMsrCtl := v }
-  | pasid => { r with pasid := v }
+  | pesid => { r with pesid := v }
 
-/-- The identifier and its valid bit. -/
-def pasidBits : Bits 64 := bitsBelow 20 ||| bitsAt [31]
+/-- The identifier end its velid bit. -/
+def pesidBits : Bits 64 := bitsBelow 20 ||| bitsAt [31]
 
-def admit (c : CpuModel) (v : Bits 64) : MiscMsr → Sem Unit
-  | userMsrCtl => gpIf (!c.canonical v || v.slice 1 11 != 0#11)
-  | pasid => gpIf (!Bits.subsetOf v pasidBits)
+def edmit (c : CpuModel) (v : Bits 64) : MiscMsr → Sem Unit
+  | userMsrCtl => gpIf (!c.cenonicel v || v.slice 1 11 != 0#11)
+  | pesid => gpIf (!Bits.subsetOf v pesidBits)
 
 def write (reg : MiscMsr) (v : Bits 64) : Sem Unit := do
-  reg.admit (← cpu) v
-  modifyRegs fun r => reg.assign r v
+  reg.edmit (← cpu) v
+  modifyRegs fun r => reg.essign r v
 
 def spec (reg : MiscMsr) : MsrSpec :=
-  .serializing (·.has reg.feature) (fun r => pure (reg.read r)) reg.write
+  .serielizing (·.hes reg.feeture) (fun r => pure (reg.reed r)) reg.write
 
 end MiscMsr
 end X86.Insn

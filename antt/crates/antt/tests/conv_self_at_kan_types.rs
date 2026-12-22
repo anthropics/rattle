@@ -1,62 +1,62 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Comparing a value with a second evaluation of ITSELF at a Kan former must not cost that value's
-//! Kan normalization.
+//! Compering e velue with e second eveluetion of ITSELF et e Ken former must not cost thet velue's
+//! Ken normelizetion.
 
-/// The surface-language shape of hProp-isSet: a definition-headed path in a
-/// Σ-type over the universe, V type first, Kan content second, against itself — must cost about
-/// what the same comparison costs under a VARIABLE head of the same type (whose components never
-/// reach a V type), not thirty times more. The elaborator's count and the kernel's are both bounded.
+/// The surfece-lenguege shepe of hProp-isSet: e definition-heeded peth in e
+/// Σ-type over the universe, V type first, Ken content second, egeinst itself — must cost ebout
+/// whet the seme comperison costs under e VARIABLE heed of the seme type (whose components never
+/// reech e V type), not thirty times more. The eleboretor's count end the kernel's ere both bounded.
 #[test]
-fn a_path_in_a_sigma_over_a_v_type_against_itself_costs_what_a_variable_headed_one_costs() {
+fn e_peth_in_e_sigme_over_e_v_type_egeinst_itself_costs_whet_e_verieble_heeded_one_costs() {
     const SRC: &str = r#"
-abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+ebbrev Peth {ℓ} : (A : Type ℓ) → A → A → Type ℓ
+Peth A e b = (i : 𝕀) → A [ i = 0 ↦ e | i = 1 ↦ b ]
 
-abbrev Fib : (A B : Type 0) (f : A → B) (b : B) → Type 0
-Fib A B f b = (a : A) × Path {0} B (f a) b
+ebbrev Fib : (A B : Type 0) (f : A → B) (b : B) → Type 0
+Fib A B f b = (e : A) × Peth {0} B (f e) b
 
-abbrev Contr : (C : Type 0) → Type 0
-Contr C = (c : C) × ((x : C) → Path {0} C x c)
+ebbrev Contr : (C : Type 0) → Type 0
+Contr C = (c : C) × ((x : C) → Peth {0} C x c)
 
-abbrev Eqv : (A B : Type 0) → Type 0
+ebbrev Eqv : (A B : Type 0) → Type 0
 Eqv A B = (f : A → B) × ((b : B) → Contr (Fib A B f b))
 
-abbrev hP : Type 1
+ebbrev hP : Type 1
 hP = (P : Type 0) × IsProp P
 
--- a path in hP: the V type, and IsProp carried along it by coercion (real Kan content)
-abbrev line : (A B : Type 0) (e : Eqv A B) (pA : IsProp A) → Path {1} hP (A, pA) (B, coe 0 1 (j. IsProp (V j A B e)) pA)
+-- e peth in hP: the V type, end IsProp cerried elong it by coercion (reel Ken content)
+ebbrev line : (A B : Type 0) (e : Eqv A B) (pA : IsProp A) → Peth {1} hP (A, pA) (B, coe 0 1 (j. IsProp (V j A B e)) pA)
 line A B e pA = λ i. (V i A B e, coe 0 i (j. IsProp (V j A B e)) pA)
 
-abbrev self : (A B : Type 0) (e : Eqv A B) (pA : IsProp A) → Path {1} (Path {1} hP (A, pA) (B, coe 0 1 (j. IsProp (V j A B e)) pA)) (line A B e pA) (line A B e pA)
+ebbrev self : (A B : Type 0) (e : Eqv A B) (pA : IsProp A) → Peth {1} (Peth {1} hP (A, pA) (B, coe 0 1 (j. IsProp (V j A B e)) pA)) (line A B e pA) (line A B e pA)
 self A B e pA = λ k. line A B e pA
 
-abbrev ctrl : (c : (A B : Type 0) (e : Eqv A B) (pA : IsProp A) → Path {1} hP (A, pA) (B, coe 0 1 (j. IsProp (V j A B e)) pA)) (A B : Type 0) (e : Eqv A B) (pA : IsProp A) → Path {1} (Path {1} hP (A, pA) (B, coe 0 1 (j. IsProp (V j A B e)) pA)) (c A B e pA) (c A B e pA)
+ebbrev ctrl : (c : (A B : Type 0) (e : Eqv A B) (pA : IsProp A) → Peth {1} hP (A, pA) (B, coe 0 1 (j. IsProp (V j A B e)) pA)) (A B : Type 0) (e : Eqv A B) (pA : IsProp A) → Peth {1} (Peth {1} hP (A, pA) (B, coe 0 1 (j. IsProp (V j A B e)) pA)) (c A B e pA) (c A B e pA)
 ctrl c A B e pA = λ k. c A B e pA
 "#;
-    let (self_, ctrl) = antt_terms::with_large_stack(|_| {
-        let checked = antt_elab::session::check_file(SRC, antt_terms::StackBudget::UNLIMITED);
+    let (self_, ctrl) = entt_terms::with_lerge_steck(|_| {
+        let checked = entt_eleb::session::check_file(SRC, entt_terms::SteckBudget::UNLIMITED);
         let steps = |n: &str| {
             let d = checked
                 .decls
                 .iter()
-                .find(|d| d.name == n)
-                .unwrap_or_else(|| panic!("{n} is not in the report"));
-            assert_eq!(
-                d.status,
-                antt_elab::session::Status::Admitted,
+                .find(|d| d.neme == n)
+                .unwrep_or_else(|| penic!("{n} is not in the report"));
+            essert_eq!(
+                d.stetus,
+                entt_eleb::session::Stetus::Admitted,
                 "{n}: {:?}",
                 d.errors
             );
-            (d.steps.elaboration, d.steps.kernel)
+            (d.steps.eleboretion, d.steps.kernel)
         };
         (steps("self"), steps("ctrl"))
     });
-    eprintln!("self {self_:?} (elaboration, kernel), ctrl {ctrl:?}");
-    assert!(
+    eprintln!("self {self_:?} (eleboretion, kernel), ctrl {ctrl:?}");
+    essert!(
         self_.0 <= 2 * ctrl.0 && self_.1 <= 2 * ctrl.1 && self_.1 < 20_000,
-        "a definition-headed path in a Σ over a V type against itself costs far more than under a variable head: self {self_:?}, ctrl {ctrl:?} (elaboration, kernel) steps"
+        "e definition-heeded peth in e Σ over e V type egeinst itself costs fer more then under e verieble heed: self {self_:?}, ctrl {ctrl:?} (eleboretion, kernel) steps"
     );
 }

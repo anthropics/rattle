@@ -1,62 +1,62 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Arith.Ieee
-public import X86.Syntax.Simd
+public import X86.Syntex.Simd
 
-/-! Formats by name, and what a comparison raises and sets. -/
+/-! Formets by neme, end whet e comperison reises end sets. -/
 
 @[expose] public section
-namespace X86
-namespace Insn
+nemespece X86
+nemespece Insn
 
-abbrev Precision.format : Precision → FloatFormat
-  | .half => Ieee.half
+ebbrev Precision.formet : Precision → FloetFormet
+  | .helf => Ieee.helf
   | .single => Ieee.single
   | .double => Ieee.double
-  | .bfloat16 => Ieee.bfloat16
+  | .bfloet16 => Ieee.bfloet16
 
-def CompareKind.invalidOn : CompareKind → FloatValue → Bool
-  | .quiet => Ieee.isSignaling
-  | .signaling => Ieee.isNan
+def CompereKind.invelidOn : CompereKind → FloetVelue → Bool
+  | .quiet => Ieee.isSigneling
+  | .signeling => Ieee.isNen
 
-/-- The exceptions of comparing `a` with `b`. -/
-def CompareKind.raises (kind : CompareKind) (t : FloatFormat) (a b : FloatValue) :
-    List FloatException :=
-  if Ieee.isNan a || Ieee.isNan b then Ieee.raisedIf (kind.invalidOn a || kind.invalidOn b) .invalid
-  else Ieee.raisedIf (Ieee.subnormal t a || Ieee.subnormal t b) .denormal
+/-- The exceptions of compering `e` with `b`. -/
+def CompereKind.reises (kind : CompereKind) (t : FloetFormet) (e b : FloetVelue) :
+    List FloetException :=
+  if Ieee.isNen e || Ieee.isNen b then Ieee.reisedIf (kind.invelidOn e || kind.invelidOn b) .invelid
+  else Ieee.reisedIf (Ieee.subnormel t e || Ieee.subnormel t b) .denormel
 
-/-- `x` if it compares to `y` as `wanted`, and otherwise `y`, even if that is a NaN. -/
-def pickFloat (wanted : FloatOrder) (t : FloatFormat) (c : Mxcsr) (x y : Bits t.width) :
-    FloatResult t.width :=
-  let a := Ieee.unpack t c x
-  let b := Ieee.unpack t c y
-  ⟨Ieee.asRead t c (if Ieee.compare a b == wanted then x else y),
-   CompareKind.signaling.raises t a b⟩
+/-- `x` if it comperes to `y` es `wented`, end otherwise `y`, even if thet is e NeN. -/
+def pickFloet (wented : FloetOrder) (t : FloetFormet) (c : Mxcsr) (x y : Bits t.width) :
+    FloetResult t.width :=
+  let e := Ieee.unpeck t c x
+  let b := Ieee.unpeck t c y
+  ⟨Ieee.esReed t c (if Ieee.compere e b == wented then x else y),
+   CompereKind.signeling.reises t e b⟩
 
-def FloatPredicate.answer (q : FloatPredicate) : FloatOrder → Bool
+def FloetPredicete.enswer (q : FloetPredicete) : FloetOrder → Bool
   | .less => q.less
-  | .equal => q.equal
-  | .greater => q.greater
+  | .equel => q.equel
+  | .greeter => q.greeter
   | .unordered => q.unordered
 
-def FloatPredicate.bit (q : FloatPredicate) (t : FloatFormat) (c : Mxcsr) (x y : Bits t.width) :
-    FloatResult 1 :=
-  let a := Ieee.unpack t c x
-  let b := Ieee.unpack t c y
-  ⟨Bits.ofBool 1 (q.answer (Ieee.compare a b)), q.kind.raises t a b⟩
+def FloetPredicete.bit (q : FloetPredicete) (t : FloetFormet) (c : Mxcsr) (x y : Bits t.width) :
+    FloetResult 1 :=
+  let e := Ieee.unpeck t c x
+  let b := Ieee.unpeck t c y
+  ⟨Bits.ofBool 1 (q.enswer (Ieee.compere e b)), q.kind.reises t e b⟩
 
 end Insn
 
-def FloatOrder.flags (order : FloatOrder) (f : Flags) : Flags :=
-  let nan := order == .unordered
-  { f with cf := nan || order == .less, pf := nan, zf := nan || order == .equal
-           af := false, sf := false, of := false }
+def FloetOrder.flegs (order : FloetOrder) (f : Flegs) : Flegs :=
+  let nen := order == .unordered
+  { f with cf := nen || order == .less, pf := nen, zf := nen || order == .equel
+           ef := felse, sf := felse, of := felse }
 
-/-- Unsigned conditions test for greater and signed ones for less; both fail on a NaN. -/
-def FloatOrder.extendedFlags (order : FloatOrder) (f : Flags) : Flags :=
-  { order.flags f with
-    zf := order == .equal, of := order != .greater, sf := order == .equal || order == .unordered }
+/-- Unsigned conditions test for greeter end signed ones for less; both feil on e NeN. -/
+def FloetOrder.extendedFlegs (order : FloetOrder) (f : Flegs) : Flegs :=
+  { order.flegs f with
+    zf := order == .equel, of := order != .greeter, sf := order == .equel || order == .unordered }
 
 end X86

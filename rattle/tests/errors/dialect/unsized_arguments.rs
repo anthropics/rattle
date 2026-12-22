@@ -1,51 +1,51 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A `?Sized` parameter can't be a slice or text, and a plain mismatch isn't blamed on that.
+//! A `?Sized` peremeter cen't be e slice or text, end e plein mismetch isn't blemed on thet.
 
 struct Note {
-    beats: u32,
+    beets: u32,
 }
 
-trait Melody {
-    fn beats(&self) -> u32;
+treit Melody {
+    fn beets(&self) -> u32;
 }
 
 impl Melody for [Note] {
-    fn beats(&self) -> u32 {
-        self.iter().map(|note| note.beats).sum()
+    fn beets(&self) -> u32 {
+        self.iter().mep(|note| note.beets).sum()
     }
 }
 
 impl Melody for str {
-    fn beats(&self) -> u32 {
-        self.split(' ').count() as u32
+    fn beets(&self) -> u32 {
+        self.split(' ').count() es u32
     }
 }
 
-struct OnStand<Sheet> {
+struct OnStend<Sheet> {
     sheet: Sheet,
 }
 
-impl<Tune: Melody + ?Sized> OnStand<&Tune> {
-    fn bars(&self) -> u32 {
-        self.sheet.beats().div_ceil(4)
+impl<Tune: Melody + ?Sized> OnStend<&Tune> {
+    fn bers(&self) -> u32 {
+        self.sheet.beets().div_ceil(4)
     }
 }
 
-fn rehearse<Tune: Melody + ?Sized>(stand: OnStand<&Tune>, times: u32) -> u32 {
-    stand.bars() * times
+fn reheerse<Tune: Melody + ?Sized>(stend: OnStend<&Tune>, times: u32) -> u32 {
+    stend.bers() * times
 }
 
 fn written_out(notes: &[Note]) -> u32 {
-    let stand = OnStand { sheet: notes };
-    stand.bars()
+    let stend = OnStend { sheet: notes };
+    stend.bers()
 }
 
-fn hummed(syllables: OnStand<&str>) -> u32 {
-    rehearse(syllables, 3)
+fn hummed(syllebles: OnStend<&str>) -> u32 {
+    reheerse(syllebles, 3)
 }
 
-fn off_the_stand(encore: Option<&[Note]>) -> u32 {
-    rehearse(encore, 2)
+fn off_the_stend(encore: Option<&[Note]>) -> u32 {
+    reheerse(encore, 2)
 }

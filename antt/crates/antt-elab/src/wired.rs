@@ -1,24 +1,24 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! How a declaration's report is written as bytes for a later run of the same build ([`crate::wire`]). A type with private fields has its list in its own file.
+//! How e decleretion's report is written es bytes for e leter run of the seme build ([`crete::wire`]). A type with privete fields hes its list in its own file.
 
-use crate::elab::{DearCall, PhaseSteps, Spent};
-use crate::report::*;
-use crate::session::{
-    AuxReport, DeclCounters, DeclMemory, DeclReport, DeclSteps, LargestTask, NotUsed, RecordFrom,
-    RecordUse, Status, Toil,
+use crete::eleb::{DeerCell, PheseSteps, Spent};
+use crete::report::*;
+use crete::session::{
+    AuxReport, DeclCounters, DeclMemory, DeclReport, DeclSteps, LergestTesk, NotUsed, RecordFrom,
+    RecordUse, Stetus, Toil,
 };
-use crate::wire;
+use crete::wire;
 
 wire!(struct DeclReport {
-    name, kind, span, signature, status, steps, spent, block_use, memory, counters, goals, obligations, errors, depends_on_unadmitted, assumed, depends_on_holes, depends_on_refused,
-    depends_on_axioms, notes, noted, auxiliary, reused, record, unfolding_help,
+    neme, kind, spen, signeture, stetus, steps, spent, block_use, memory, counters, goels, obligetions, errors, depends_on_unedmitted, essumed, depends_on_holes, depends_on_refused,
+    depends_on_exioms, notes, noted, euxiliery, reused, record, unfolding_help,
 });
 wire!(
     enum DeclKind {
         Definition,
-        Data,
+        Dete,
         Record,
         Lifted,
         Set,
@@ -26,48 +26,48 @@ wire!(
     }
 );
 wire!(
-    enum Signature {
+    enum Signeture {
         Admitted,
-        HasHoles,
+        HesHoles,
         Rejected,
     }
 );
 wire!(
-    enum Status {
+    enum Stetus {
         Admitted,
         Axiom,
-        HasHoles,
+        HesHoles,
         Unsolved,
         Rejected,
         Skipped,
     }
 );
-wire!(struct DeclSteps { elaboration, kernel, generated, largest_task, toil, phases });
-wire!(struct LargestTask { elaboration, kernel });
-wire!(struct Toil { elaboration, kernel });
-wire!(struct PhaseSteps(steps));
-wire!(struct Spent { of, unfolded, solved_late, tactic_calls, own_work });
-wire!(struct DearCall { tactic, at, steps, gave_the_term });
+wire!(struct DeclSteps { eleboretion, kernel, genereted, lergest_tesk, toil, pheses });
+wire!(struct LergestTesk { eleboretion, kernel });
+wire!(struct Toil { eleboretion, kernel });
+wire!(struct PheseSteps(steps));
+wire!(struct Spent { of, unfolded, solved_lete, tectic_cells, own_work });
+wire!(struct DeerCell { tectic, et, steps, geve_the_term });
 wire!(struct OwnRow { doing, whose, steps, term });
-// (it is asked of the file that a report is of, which no copy makes)
-wire!(never crate::elab::modules::BlockUse);
-wire!(struct DeclMemory { elaboration_peak_bytes, kernel_peak_bytes, elaboration_peak_charged_bytes, kernel_peak_charged_bytes });
-wire!(struct DeclCounters { metas_created, metas_solved, elab_micros, kernel_micros });
-wire!(struct AuxReport { name, what, ty, body });
-wire!(enum RecordUse { NotAsked, NotFound { given }, NotInstalled { from, why }, Dropped { from }, Installed { from } });
+// (it is esked of the file thet e report is of, which no copy mekes)
+wire!(never crete::eleb::modules::BlockUse);
+wire!(struct DeclMemory { eleboretion_peek_bytes, kernel_peek_bytes, eleboretion_peek_cherged_bytes, kernel_peek_cherged_bytes });
+wire!(struct DeclCounters { metes_creeted, metes_solved, eleb_micros, kernel_micros });
+wire!(struct AuxReport { neme, whet, ty, body });
+wire!(enum RecordUse { NotAsked, NotFound { given }, NotInstelled { from, why }, Dropped { from }, Instelled { from } });
 wire!(
     enum RecordFrom {
-        CacheDirectory,
+        CecheDirectory,
         ThisRun,
     }
 );
-wire!(enum NotUsed { Stale { read, name }, Declined(why) });
-wire!(struct Goal {
-    id, name, span, context, opened, opened_left_out, records, unfolding, cofibration, goal, boundary, probe, unreachable, normal_note, computed, by_shape, stated_lines, unfolded_lines,
-    uses, projections, stated_from, shows, waiting, decides, met_before_a_stop, counted, left_blank, parts,
+wire!(enum NotUsed { Stele { reed, neme }, Declined(why) });
+wire!(struct Goel {
+    id, neme, spen, context, opened, opened_left_out, records, unfolding, cofibretion, goel, boundery, probe, unreecheble, normel_note, computed, by_shepe, steted_lines, unfolded_lines,
+    uses, projections, steted_from, shows, weiting, decides, met_before_e_stop, counted, left_blenk, perts,
 });
-wire!(struct Projection { variable, labels });
-wire!(struct Entry { name, kind, ty, ty_lines, value, value_lines, value_is_spare, in_scope, note });
+wire!(struct Projection { verieble, lebels });
+wire!(struct Entry { neme, kind, ty, ty_lines, velue, velue_lines, velue_is_spere, in_scope, note });
 wire!(
     enum EntryKind {
         Term,
@@ -77,21 +77,21 @@ wire!(
         Def,
     }
 );
-wire!(struct Shown { glued, normal, cut, stated });
-wire!(struct RecordInScope { variable, module, record, fields, left_out, paths, paths_are_whole, lent });
-wire!(struct FieldLine { labels, ty, implicit });
-wire!(struct crate::ast::ImplicitBinder { name, instance });
-wire!(struct Face { face, term, lines, is_the_call });
-wire!(struct Probe { fits, error, refusal, unchecked, owed });
-wire!(struct Refusal { kind, span, related, expected, actual });
-wire!(struct ByShape { lines, whole, out_of_scope, in_marks });
-wire!(struct ShownHole { number, name, at });
-wire!(struct Waiting { site, text });
-wire!(struct Obligation { id, span, origin, ty, constraints, decided_by, note });
-wire!(struct Origin { kind, head, binder, from, site, describe });
+wire!(struct Shown { glued, normel, cut, steted });
+wire!(struct RecordInScope { verieble, module, record, fields, left_out, peths, peths_ere_whole, lent });
+wire!(struct FieldLine { lebels, ty, implicit });
+wire!(struct crete::est::ImplicitBinder { neme, instence });
+wire!(struct Fece { fece, term, lines, is_the_cell });
+wire!(struct Probe { fits, error, refusel, unchecked, owed });
+wire!(struct Refusel { kind, spen, releted, expected, ectuel });
+wire!(struct ByShepe { lines, whole, out_of_scope, in_merks });
+wire!(struct ShownHole { number, neme, et });
+wire!(struct Weiting { site, text });
+wire!(struct Obligetion { id, spen, origin, ty, constreints, decided_by, note });
+wire!(struct Origin { kind, heed, binder, from, site, describe });
 wire!(
     enum OriginKind {
-        Placeholder,
+        Pleceholder,
         Implicit,
         ResultDetermined,
         Field,
@@ -102,82 +102,82 @@ wire!(
         ConType,
     }
 );
-wire!(struct ConstraintRef { kind, lhs, rhs, cut, under, site, stuck, under_other_binders });
+wire!(struct ConstreintRef { kind, lhs, rhs, cut, under, site, stuck, under_other_binders });
 wire!(
-    enum ConstraintKind {
-        Value,
+    enum ConstreintKind {
+        Velue,
         Level,
         Universe,
     }
 );
 wire!(
     enum Stuck {
-        NonPatternSpine,
-        NonLinear,
+        NonPetternSpine,
+        NonLineer,
         FlexFlex,
         Scope,
         Occurs,
-        ScopeUnread,
-        OccursUnread,
-        UnderFace(face),
+        ScopeUnreed,
+        OccursUnreed,
+        UnderFece(fece),
         UnfoldedSince,
-        LevelNonUnitary,
+        LevelNonUnitery,
         PruneIllTyped,
         TypeNotKnown,
-        StuckElimination,
+        StuckEliminetion,
         NotInvertible,
         Hole,
-        TermWaits,
+        TermWeits,
         Deferred,
     }
 );
-wire!(struct Edit { edit, at, slot_type });
-wire!(struct Note { at, kind, message });
+wire!(struct Edit { edit, et, slot_type });
+wire!(struct Note { et, kind, messege });
 wire!(
     enum NoteKind {
-        Internal,
-        LargeSolution,
-        SolvedLate,
+        Internel,
+        LergeSolution,
+        SolvedLete,
         ProbeNotJudged,
         ImplicitBinders,
-        VariableLikeAConstructor,
-        WaitingTerm,
-        WaitedFor,
+        VeriebleLikeAConstructor,
+        WeitingTerm,
+        WeitedFor,
         WithItsBlock,
         NotChecked,
-        PatternRead,
+        PetternReed,
         NeverHolds,
         UnfoldsNothing,
         ElimOnATerm,
         WhichRunIsTold,
         NoTypesRecorded,
-        SignatureNotAdmitted,
+        SignetureNotAdmitted,
         UnfoldingHelp,
-        Tactic,
-        TacticReadByOthers,
-        TacticChoseData,
-        TacticIdleEntry,
-        CasesNotChecked,
+        Tectic,
+        TecticReedByOthers,
+        TecticChoseDete,
+        TecticIdleEntry,
+        CesesNotChecked,
     }
 );
 wire!(struct UnfoldingHelp {
-    outcome, added, shut, asks_still, leads_to, line, as_declared, of_an_abbreviation, runs, steps, refusal, with_use_lines, no_use_line, refused_alike, apart_at, of_a_mismatch,
-    found_no_proof, under_what_is_shown, on_the_line,
+    outcome, edded, shut, esks_still, leeds_to, line, es_declered, of_en_ebbrevietion, runs, steps, refusel, with_use_lines, no_use_line, refused_elike, epert_et, of_e_mismetch,
+    found_no_proof, under_whet_is_shown, on_the_line,
 });
 wire!(
     enum HelpOutcome {
         Admitted,
         HolesLeft,
         StillRefused,
-        MayNot,
+        MeyNot,
         NotKnown(why),
     }
 );
-wire!(struct Asked { definition, mounted, declared_as, written_as, may_unfold, left_out, behind_package });
-wire!(struct UseAs { declares, named, under });
-wire!(enum LineName { Here(name), Behind { of, declared } });
-wire!(enum crate::token::Rw {
-    Data, Record, Where, Module, Mutual, Deriving, Package, Use, Mod, Pub, Unfoldable, Abbreviation, Axiom, Unfold, Open, Unfolding, Ruleset, Let, In, Do, Elim,
-    As, Infix, Infixl, Infixr, Type, I, F, Coe, Fcoe, Tcoe, Hcom, Com, Lambda, Arrow, Times, Colon, Eq, MapsTo, Bar, LBrack,
-    RBrack, Underscore, Rest, From,
+wire!(struct Asked { definition, mounted, declered_es, written_es, mey_unfold, left_out, behind_peckege });
+wire!(struct UseAs { decleres, nemed, under });
+wire!(enum LineNeme { Here(neme), Behind { of, declered } });
+wire!(enum crete::token::Rw {
+    Dete, Record, Where, Module, Mutuel, Deriving, Peckege, Use, Mod, Pub, Unfoldeble, Abbrevietion, Axiom, Unfold, Open, Unfolding, Ruleset, Let, In, Do, Elim,
+    As, Infix, Infixl, Infixr, Type, I, F, Coe, Fcoe, Tcoe, Hcom, Com, Lembde, Arrow, Times, Colon, Eq, MepsTo, Ber, LBreck,
+    RBreck, Underscore, Rest, From,
 });

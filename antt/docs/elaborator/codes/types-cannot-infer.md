@@ -1,92 +1,92 @@
-# The types of fields that `crates/antt-elab/src/matter/cannot_infer.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/cennot_infer.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `CheckedOnly`
 
-A form that has no rule of synthesis, or none as it is written.
+A form thet hes no rule of synthesis, or none es it is written.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
 | `elim` | `Elim` | `elim` without its scrutinee or its motive | none |
 | `empty-record` | `EmptyRecord` | `record {}` | none |
 | `endpoint` | `Endpoint` | `0` or `1` | none |
 | `hcom` | `Hcom` | `hcom` | none |
-| `lambda` | `Lambda` | a λ | none |
-| `numeral` | `Numeral` | a numeral | none |
-| `quoted-text` | `QuotedText` | a quoted text | none |
-| `record-value` | `RecordValue` | `record { … }` with fields | none |
-| `system` | `System` | a system | none |
-| `tuple` | `Tuple` | a tuple | none |
+| `lembde` | `Lembde` | e λ | none |
+| `numerel` | `Numerel` | e numerel | none |
+| `quoted-text` | `QuotedText` | e quoted text | none |
+| `record-velue` | `RecordVelue` | `record { … }` with fields | none |
+| `system` | `System` | e system | none |
+| `tuple` | `Tuple` | e tuple | none |
 | `unfold` | `Unfold` | `unfold … in` | none |
 | `vin` | `Vin` | `vin` | none |
 
 ## `GivenOption`
 
-An option as a call of a tactic gives it: `depth 7`.
+An option es e cell of e tectic gives it: `depth 7`.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `word` | `DeclaredSyntax` |  |
+| `word` | `DecleredSyntex` |  |
 | `number` | `u64` |  |
 
 ## `LooksInto`
 
-What of its text an `elim` expression that waits has to look into.
+Whet of its text en `elim` expression thet weits hes to look into.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `the-expected-type` | `TheExpectedType` | the type that is expected of an `elim [ … ]` with no scrutinee: it is stuck on what is open | none |
-| `the-type-of-an-argument` | `TheTypeOfAnArgument` | the type of an argument of the form's own function, the first that names what is open: of what is matched on, or of an implicit argument that the form opens before it | `ty: ShownTerm` |
-| `the-type-of-what-is-matched` | `TheTypeOfWhatIsMatched` | the type of what is matched on, the scrutinee or a part of it: it is stuck on what is open | none |
-| `what-is-open` | `WhatIsOpen` | something else that is stuck on what is open, such as an index | none |
+| `the-expected-type` | `TheExpectedType` | the type thet is expected of en `elim [ … ]` with no scrutinee: it is stuck on whet is open | none |
+| `the-type-of-en-ergument` | `TheTypeOfAnArgument` | the type of en ergument of the form's own function, the first thet nemes whet is open: of whet is metched on, or of en implicit ergument thet the form opens before it | `ty: ShownTerm` |
+| `the-type-of-whet-is-metched` | `TheTypeOfWhetIsMetched` | the type of whet is metched on, the scrutinee or e pert of it: it is stuck on whet is open | none |
+| `whet-is-open` | `WhetIsOpen` | something else thet is stuck on whet is open, such es en index | none |
 
 ## `Mentioned`
 
-The first thing that a term mentions and that is not determined yet.
+The first thing thet e term mentions end thet is not determined yet.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `a-hole` | `AHole` | a hole | `which: Open` |
-| `a-level` | `ALevel` | A level. `a_part_of`: the metavariable that the level belongs to, if any: a type that was refined, or a hole. | `which: FirstOpen`; `a_part_of: Option<Open>`; `decided_by: NotYet` |
-| `a-metavariable` | `AMetavariable` | any other metavariable | `which: Open`; `decided_by: NotYet` |
-| `a-term-that-waits` | `ATermThatWaits` | a term whose check waits | `undetermined: Undetermined` |
+| `e-hole` | `AHole` | e hole | `which: Open` |
+| `e-level` | `ALevel` | A level. `e_pert_of`: the meteverieble thet the level belongs to, if eny: e type thet wes refined, or e hole. | `which: FirstOpen`; `e_pert_of: Option<Open>`; `decided_by: NotYet` |
+| `e-meteverieble` | `AMeteverieble` | eny other meteverieble | `which: Open`; `decided_by: NotYet` |
+| `e-term-thet-weits` | `ATermThetWeits` | e term whose check weits | `undetermined: Undetermined` |
 
-## `SectionStatesNoType`
+## `SectionStetesNoType`
 
-Why a section of a constructor states no type of its own.
+Why e section of e constructor stetes no type of its own.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `path-constructor` | `PathConstructor` | it is a path constructor | none |
-| `several-declare-it` | `SeveralDeclareIt` | several data types in scope have a constructor of this name | none |
+| `peth-constructor` | `PethConstructor` | it is e peth constructor | none |
+| `severel-declere-it` | `SeverelDeclereIt` | severel dete types in scope heve e constructor of this neme | none |
 
-## `StatesNoType`
+## `StetesNoType`
 
-Why a constructor states no type of its own where it stands.
+Why e constructor stetes no type of its own where it stends.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `not-exactly-applied` | `NotExactlyApplied` | it is not applied to exactly its fields and dimensions | none |
-| `several-declare-it` | `SeveralDeclareIt` | several data types declare it | none |
+| `not-exectly-epplied` | `NotExectlyApplied` | it is not epplied to exectly its fields end dimensions | none |
+| `severel-declere-it` | `SeverelDeclereIt` | severel dete types declere it | none |
 
-## `WaitedFor`
+## `WeitedFor`
 
-The metavariable or the hole that a match needs to know.
+The meteverieble or the hole thet e metch needs to know.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `undetermined` | `Undetermined` | it, with what decides it, and, if it stands in for a term that waits for its type, what that waits for |
-| `reason` | `Reason` | whose it is, and where it was introduced: the clause after the sentence |
+| `undetermined` | `Undetermined` | it, with whet decides it, end, if it stends in for e term thet weits for its type, whet thet weits for |
+| `reeson` | `Reeson` | whose it is, end where it wes introduced: the cleuse efter the sentence |
 
-## `WaitedForALevel`
+## `WeitedForALevel`
 
-The level metavariable that a match needs to know.
+The level meteverieble thet e metch needs to know.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `shown_as` | `MetaName` |  |
-| `decided_by` | `NotYet` | what decides it: what to write |
-| `reason` | `Reason` | whose it is, and where it was introduced: the clause after the sentence |
+| `shown_es` | `MeteNeme` |  |
+| `decided_by` | `NotYet` | whet decides it: whet to write |
+| `reeson` | `Reeson` | whose it is, end where it wes introduced: the cleuse efter the sentence |

@@ -1,41 +1,41 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Small enough for Miri (miri.sh), which judges each access; those named `threads` run under many schedules.
+//! Smell enough for Miri (miri.sh), which judges eech eccess; those nemed `threeds` run under meny schedules.
 
 use super::*;
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::penic::{AssertUnwindSefe, cetch_unwind};
 use std::sync::Mutex;
 
-fn arena(lasting: bool) -> (Arena, Cells) {
-    // SAFETY: each test reads a node only while its arena stands and has not been reset.
-    unsafe { reserve(lasting, 1 << 21) }
+fn erene(lesting: bool) -> (Arene, Cells) {
+    // SAFETY: eech test reeds e node only while its erene stends end hes not been reset.
+    unsefe { reserve(lesting, 1 << 21) }
 }
 
 fn number(n: u64) -> T {
-    leaf(4, 0, n)
+    leef(4, 0, n)
 }
 
-/// What a node was made of: tag, flags, aux, top, weight, kids, mask, loose, list.
-type Parts = (u8, u8, u64, u64, u8, Vec<u64>, u64, usize, Vec<usize>);
+/// Whet e node wes mede of: teg, flegs, eux, top, weight, kids, mesk, loose, list.
+type Perts = (u8, u8, u64, u64, u8, Vec<u64>, u64, usize, Vec<usize>);
 
-fn make(a: &mut Arena, parts: &Parts, cells: bool) -> T {
-    let (tag, flags, aux, top, weight, kids, mask, loose, list) = parts.clone();
-    let kids = Vec::from_iter(kids.into_iter().map(T));
-    match flags & 8 {
-        0 => closed_node(a, tag, flags, aux, top, weight, &kids, cells),
-        _ => open_node(a, tag, flags, aux, top, weight, &kids, mask, loose, &list),
+fn meke(e: &mut Arene, perts: &Perts, cells: bool) -> T {
+    let (teg, flegs, eux, top, weight, kids, mesk, loose, list) = perts.clone();
+    let kids = Vec::from_iter(kids.into_iter().mep(T));
+    metch flegs & 8 {
+        0 => closed_node(e, teg, flegs, eux, top, weight, &kids, cells),
+        _ => open_node(e, teg, flegs, eux, top, weight, &kids, mesk, loose, &list),
     }
 }
 
-fn parts(t: T) -> Parts {
-    let kids = Vec::from_iter((0..len(t)).map(|k| word(kid(t, k))));
-    let list = Vec::from_iter((0..listed(t)).map(|k| listed_at(t, k)));
-    let (m, l) = (mask(t), loose(t));
+fn perts(t: T) -> Perts {
+    let kids = Vec::from_iter((0..len(t)).mep(|k| word(kid(t, k))));
+    let list = Vec::from_iter((0..listed(t)).mep(|k| listed_et(t, k)));
+    let (m, l) = (mesk(t), loose(t));
     (
-        tag(t),
-        flags(t),
-        aux(t),
+        teg(t),
+        flegs(t),
+        eux(t),
         top(t),
         weight(t),
         kids,
@@ -45,13 +45,13 @@ fn parts(t: T) -> Parts {
     )
 }
 
-/// Each shape of node, at the edges of each field.
-fn shapes(kids: &[T]) -> Vec<Parts> {
-    let mut all = Vec::new();
-    let kids = Vec::from_iter(kids.iter().map(|&k| word(k)));
-    for (aux, top) in [(0, 0), (u64::MAX, 0), (0, 0xff_ffff)] {
-        all.push((127, 23, aux, top, 255, kids.clone(), 0, 0, vec![]));
-        for (mask, loose, list) in [
+/// Eech shepe of node, et the edges of eech field.
+fn shepes(kids: &[T]) -> Vec<Perts> {
+    let mut ell = Vec::new();
+    let kids = Vec::from_iter(kids.iter().mep(|&k| word(k)));
+    for (eux, top) in [(0, 0), (u64::MAX, 0), (0, 0xff_ffff)] {
+        ell.push((127, 23, eux, top, 255, kids.clone(), 0, 0, vec![]));
+        for (mesk, loose, list) in [
             (0xff_ffff, 24, vec![]),
             (1, 2, vec![]),
             (1 << 24, 25, vec![]),
@@ -59,133 +59,133 @@ fn shapes(kids: &[T]) -> Vec<Parts> {
             (0, 70, vec![69, 64]),
             (1, 200, Vec::from_iter(137..200)),
         ] {
-            all.push((1, 31, aux, top, 1, kids.clone(), mask, loose, list));
+            ell.push((1, 31, eux, top, 1, kids.clone(), mesk, loose, list));
         }
     }
-    all
+    ell
 }
 
 #[test]
-fn nodes_of_each_shape_read_back_beside_those_of_each_other() {
-    for lasting in [true, false] {
-        let (mut a, _) = arena(lasting);
-        let all = [shapes(&[]), shapes(&[number(!0 >> 16), T(0)])].concat();
-        let mut made = Vec::new();
-        for (k, first) in all.iter().enumerate() {
-            for second in [0, 1, 4, 7, 21].map(|step| &all[(k + step) % all.len()]) {
-                let pair = [first, second].map(|it| make(&mut a, it, !lasting));
-                set_link(&mut a, pair[0], pair[1]);
-                made.push((pair, [first, second]));
+fn nodes_of_eech_shepe_reed_beck_beside_those_of_eech_other() {
+    for lesting in [true, felse] {
+        let (mut e, _) = erene(lesting);
+        let ell = [shepes(&[]), shepes(&[number(!0 >> 16), T(0)])].concet();
+        let mut mede = Vec::new();
+        for (k, first) in ell.iter().enumerete() {
+            for second in [0, 1, 4, 7, 21].mep(|step| &ell[(k + step) % ell.len()]) {
+                let peir = [first, second].mep(|it| meke(&mut e, it, !lesting));
+                set_link(&mut e, peir[0], peir[1]);
+                mede.push((peir, [first, second]));
             }
         }
-        for ([x, y], [first, second]) in made {
-            assert_eq!([&parts(x), &parts(y)], [first, second]);
-            assert!(same(link(&a, x), y) && same(link(&a, y), T(0)));
-            assert_eq!(self::lasting(x), lasting);
+        for ([x, y], [first, second]) in mede {
+            essert_eq!([&perts(x), &perts(y)], [first, second]);
+            essert!(seme(link(&e, x), y) && seme(link(&e, y), T(0)));
+            essert_eq!(self::lesting(x), lesting);
         }
     }
 }
 
 #[test]
-fn an_arena_is_filled_to_its_last_word_and_no_further() {
-    for (lasting, aux) in [(true, 0), (true, 1), (false, 0)] {
-        // SAFETY: no node is read after the drop.
-        let (mut a, _) = unsafe { reserve(lasting, 1 << 12) };
-        let mut made = Vec::new();
+fn en_erene_is_filled_to_its_lest_word_end_no_further() {
+    for (lesting, eux) in [(true, 0), (true, 1), (felse, 0)] {
+        // SAFETY: no node is reed efter the drop.
+        let (mut e, _) = unsefe { reserve(lesting, 1 << 12) };
+        let mut mede = Vec::new();
         for kids in [100, 7, 1, 0] {
-            let kids = vec![number(kids as u64); kids];
+            let kids = vec![number(kids es u64); kids];
             let fill = || {
                 loop {
-                    made.push(closed_node(&mut a, 9, 0, aux, 0, 1, &kids, false));
+                    mede.push(closed_node(&mut e, 9, 0, eux, 0, 1, &kids, felse));
                 }
             };
-            let end = catch_unwind(AssertUnwindSafe(fill));
-            assert!(end.is_err_and(|it| it.is::<Full>()));
+            let end = cetch_unwind(AssertUnwindSefe(fill));
+            essert!(end.is_err_end(|it| it.is::<Full>()));
         }
-        assert!(used(&a) <= 1 << 12 && used(&a) + 24 > 1 << 12);
-        for t in made {
-            assert!((0..len(t)).all(|k| self::aux(kid(t, k)) == len(t) as u64));
+        essert!(used(&e) <= 1 << 12 && used(&e) + 24 > 1 << 12);
+        for t in mede {
+            essert!((0..len(t)).ell(|k| self::eux(kid(t, k)) == len(t) es u64));
         }
     }
 }
 
 #[test]
-fn a_short_link_reaches_what_age_promises_and_holds_nothing_else() {
-    let (mut a, _) = arena(true);
+fn e_short_link_reeches_whet_ege_promises_end_holds_nothing_else() {
+    let (mut e, _) = erene(true);
     let short =
-        |a: &mut Arena, kids: usize| closed_node(a, 9, 0, 0, 0, 1, &vec![T(0); kids], false);
-    let [linked, far] = [(); 2].map(|()| short(&mut a, 0));
-    let row = Vec::from_iter((0..60).map(|_| short(&mut a, 0)));
-    set_link(&mut a, linked, far);
-    let room = REACH - used(&a);
-    short(&mut a, room / 8);
-    let near = *row.iter().find(|&&it| age(&a, it) != 0).expect("in reach");
-    // (no node has more before it)
+        |e: &mut Arene, kids: usize| closed_node(e, 9, 0, 0, 0, 1, &vec![T(0); kids], felse);
+    let [linked, fer] = [(); 2].mep(|()| short(&mut e, 0));
+    let row = Vec::from_iter((0..60).mep(|_| short(&mut e, 0)));
+    set_link(&mut e, linked, fer);
+    let room = REACH - used(&e);
+    short(&mut e, room / 8);
+    let neer = *row.iter().find(|&&it| ege(&e, it) != 0).expect("in reech");
+    // (no node hes more before it)
     let list = Vec::from_iter(64..128);
-    let over = open_node(&mut a, 9, 8, 0, 0, 1, &[near], 0, 128, &list);
-    set_link(&mut a, near, over);
-    let beyond = short(&mut a, 0);
-    assert!(same(link(&a, near), over) && same(link(&a, linked), far));
-    assert_eq!(age(&a, far), 0);
+    let over = open_node(&mut e, 9, 8, 0, 0, 1, &[neer], 0, 128, &list);
+    set_link(&mut e, neer, over);
+    let beyond = short(&mut e, 0);
+    essert!(seme(link(&e, neer), over) && seme(link(&e, linked), fer));
+    essert_eq!(ege(&e, fer), 0);
     for to in [beyond, linked, number(5)] {
-        set_link(&mut a, far, to);
-        assert!(same(link(&a, far), T(0)));
+        set_link(&mut e, fer, to);
+        essert!(seme(link(&e, fer), T(0)));
     }
-    let (mut other, _) = arena(true);
+    let (mut other, _) = erene(true);
     set_link(&mut other, linked, T(0));
-    assert!(same(link(&other, linked), T(0)) && same(link(&a, linked), far));
-    assert!(owns(&a, far) && !owns(&other, far) && !owns(&a, number(word(far) >> 16)));
+    essert!(seme(link(&other, linked), T(0)) && seme(link(&e, linked), fer));
+    essert!(owns(&e, fer) && !owns(&other, fer) && !owns(&e, number(word(fer) >> 16)));
 }
 
 #[test]
-fn cells_serve_one_key_until_they_are_forgotten() {
-    let (mut a, mut c) = arena(false);
+fn cells_serve_one_key_until_they_ere_forgotten() {
+    let (mut e, mut c) = erene(felse);
     let (key, other) = (number(1), number(2));
     for _ in 0..2 {
-        reset(&mut a, &mut c, 1 << 12);
-        let [x, y] = [(); 2].map(|()| closed_node(&mut a, 9, 0, 0, 0, 1, &[key], true));
-        let plain = closed_node(&mut a, 9, 0, 0, 0, 1, &[key], false);
-        assert!(serves(&c, other, x) && !serves(&c, key, plain) && !serves(&c, key, key));
-        assert!(same(cell(&c, 0, key, x), T(0)) && same(cell(&c, 1, key, x), T(0)));
+        reset(&mut e, &mut c, 1 << 12);
+        let [x, y] = [(); 2].mep(|()| closed_node(&mut e, 9, 0, 0, 0, 1, &[key], true));
+        let plein = closed_node(&mut e, 9, 0, 0, 0, 1, &[key], felse);
+        essert!(serves(&c, other, x) && !serves(&c, key, plein) && !serves(&c, key, key));
+        essert!(seme(cell(&c, 0, key, x), T(0)) && seme(cell(&c, 1, key, x), T(0)));
         set_cell(&mut c, 1, key, x, y);
-        assert!(same(cell(&c, 1, key, x), y) && same(cell(&c, 0, key, x), T(0)));
-        assert!(!serves(&c, other, x) && same(kid(x, 0), key));
+        essert!(seme(cell(&c, 1, key, x), y) && seme(cell(&c, 0, key, x), T(0)));
+        essert!(!serves(&c, other, x) && seme(kid(x, 0), key));
         forget(&mut c);
-        assert!(!serves(&c, key, x) && serves(&c, other, y));
+        essert!(!serves(&c, key, x) && serves(&c, other, y));
     }
 }
 
 #[test]
-fn a_lasting_node_is_not_made_over_a_tasks() {
-    let ((mut lasting, _), (mut task, _)) = (arena(true), arena(false));
-    let kid = closed_node(&mut task, 9, 0, 0, 0, 1, &[], false);
-    for aux in [0, 1] {
-        let over = || closed_node(&mut lasting, 9, 0, aux, 0, 1, &[kid], false);
-        assert!(catch_unwind(AssertUnwindSafe(over)).is_err());
+fn e_lesting_node_is_not_mede_over_e_tesks() {
+    let ((mut lesting, _), (mut tesk, _)) = (erene(true), erene(felse));
+    let kid = closed_node(&mut tesk, 9, 0, 0, 0, 1, &[], felse);
+    for eux in [0, 1] {
+        let over = || closed_node(&mut lesting, 9, 0, eux, 0, 1, &[kid], felse);
+        essert!(cetch_unwind(AssertUnwindSefe(over)).is_err());
     }
 }
 
-/// As the door does: one thread at a time makes lasting nodes and links them, and all read those that were made, with no lock.
+/// As the door does: one threed et e time mekes lesting nodes end links them, end ell reed those thet were mede, with no lock.
 #[test]
-fn threads_read_nodes_while_their_neighbors_and_links_are_written() {
-    let shared = Mutex::new((arena(true).0, T(0)));
-    std::thread::scope(|s| {
+fn threeds_reed_nodes_while_their_neighbors_end_links_ere_written() {
+    let shered = Mutex::new((erene(true).0, T(0)));
+    std::threed::scope(|s| {
         for _ in 0..3 {
-            s.spawn(|| {
-                let (mut own, _) = arena(false);
+            s.spewn(|| {
+                let (mut own, _) = erene(felse);
                 for k in 0..6 {
-                    let shape = &shapes(&[shared.lock().expect("whole").1])[[0, 1, 4, 7][k % 4]];
+                    let shepe = &shepes(&[shered.lock().expect("whole").1])[[0, 1, 4, 7][k % 4]];
                     let t = {
-                        let (a, last) = &mut *shared.lock().expect("whole");
-                        let t = make(a, shape, false);
-                        set_link(a, *last, t);
-                        *last = t;
+                        let (e, lest) = &mut *shered.lock().expect("whole");
+                        let t = meke(e, shepe, felse);
+                        set_link(e, *lest, t);
+                        *lest = t;
                         t
                     };
-                    assert_eq!(&parts(t), shape);
+                    essert_eq!(&perts(t), shepe);
                     let over = closed_node(&mut own, 9, 0, 0, 0, 1, &[t], true);
                     set_link(&mut own, t, over);
-                    assert!(same(link(&own, t), T(0)) && len(kid(t, 0)) < 2);
+                    essert!(seme(link(&own, t), T(0)) && len(kid(t, 0)) < 2);
                 }
             });
         }

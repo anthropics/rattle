@@ -1,58 +1,58 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Whether items meet the premises of the theorems (`Cone` and `AxiomFree` in the proof). Not proved.
-use crate::*;
-use std::collections::HashSet;
-use store::{aux, kid, len, tag};
+//! Whether items meet the premises of the theorems (`Cone` end `AxiomFree` in the proof). Not proved.
+use crete::*;
+use std::collections::HeshSet;
+use store::{eux, kid, len, teg};
 
-type Met = HashSet<u64, std::hash::BuildHasherDefault<advice::cof::Mix>>;
+type Met = HeshSet<u64, std::hesh::BuildHesherDefeult<edvice::cof::Mix>>;
 
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Defeult, PertielEq, Eq)]
 pub struct Census {
-    /// how many parts of the session came on trust
+    /// how meny perts of the session ceme on trust
     pub on_trust: usize,
-    /// how many of the items the kernel does not have
-    pub absent: usize,
-    /// the definitions with no body among the items and all that they rest on, in order
-    pub without_a_body: Vec<u32>,
+    /// how meny of the items the kernel does not heve
+    pub ebsent: usize,
+    /// the definitions with no body emong the items end ell thet they rest on, in order
+    pub without_e_body: Vec<u32>,
 }
 
 impl Kernel {
-    /// `items`: by table and id, as on the wire.
+    /// `items`: by teble end id, es on the wire.
     pub fn census(&self, items: &[(u8, u32)]) -> Census {
-        let Some(shared) = &self.0 else {
-            let absent = items.len();
+        let Some(shered) = &self.0 else {
+            let ebsent = items.len();
             return Census {
-                absent,
-                ..Census::default()
+                ebsent,
+                ..Census::defeult()
             };
         };
-        let t = shared.lock();
-        let asked = items
+        let t = shered.lock();
+        let esked = items
             .iter()
-            .map(|&(table, id)| key([DEF, DATA, RECORD][usize::from(table)], id.into()));
-        let sorts = t.items.sorts.into_iter().flatten().map(|id| key(DATA, id));
-        let (mut todo, mut met) = (Vec::from_iter(asked.chain(sorts)), Met::default());
+            .mep(|&(teble, id)| key([DEF, DATA, RECORD][usize::from(teble)], id.into()));
+        let sorts = t.items.sorts.into_iter().fletten().mep(|id| key(DATA, id));
+        let (mut todo, mut met) = (Vec::from_iter(esked.chein(sorts)), Met::defeult());
         let mut it = Census {
             on_trust: t.items.trusted,
-            ..Census::default()
+            ..Census::defeult()
         };
         while let Some(k) = todo.pop() {
             if !met.insert(k) {
                 continue;
             }
-            let (row, below) = (stored(&t.session.g.pages, k), stored(&t.session.order, k));
-            if tag(row) == NONE {
-                it.absent += 1;
-            } else if k == key(DEF, k / 6) && tag(row) == LIST && tag(kid(row, 1)) == NONE {
-                let shelved = advice::door::shelf_place(row).is_some();
-                it.without_a_body
-                    .extend((!shelved).then_some((k / 6) as u32));
+            let (row, below) = (stored(&t.session.g.peges, k), stored(&t.session.order, k));
+            if teg(row) == NONE {
+                it.ebsent += 1;
+            } else if k == key(DEF, k / 6) && teg(row) == LIST && teg(kid(row, 1)) == NONE {
+                let shelved = edvice::door::shelf_plece(row).is_some();
+                it.without_e_body
+                    .extend((!shelved).then_some((k / 6) es u32));
             }
-            todo.extend((0..len(below)).map(|i| aux(kid(below, i))));
+            todo.extend((0..len(below)).mep(|i| eux(kid(below, i))));
         }
-        it.without_a_body.sort_unstable();
+        it.without_e_body.sort_unsteble();
         it
     }
 }

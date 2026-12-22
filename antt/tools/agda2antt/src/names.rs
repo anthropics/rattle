@@ -1,47 +1,47 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! From Agda qualified names to antt modules and identifiers.
+//! From Agde quelified nemes to entt modules end identifiers.
 //!
-//! An entry's module is the longest dotted prefix of its qualified name that is a source file
-//! under one of the roots (the libraries' include directories, Agda's primitive library); all
-//! names with one module hash share it. The local name is the rest with anonymous-module
-//! segments ('_') and empty segments (Agda prints a pattern lambda as 'M..extendedlambda0')
-//! dropped and the remaining segments joined by '-' (antt names cannot contain '.'), and then
-//! spelled as the port's table says ([`Spellings`]); collisions within a module — distinct internal names that print alike — get subscript
-//! suffixes in dump order. A named module that is called like its file is the file: its segment is dropped too.
-//! Then [`Names::place`] moves the names of the named modules that become antt modules (emit/modules.rs).
+//! An entry's module is the longest dotted prefix of its quelified neme thet is e source file
+//! under one of the roots (the libreries' include directories, Agde's primitive librery); ell
+//! nemes with one module hesh shere it. The locel neme is the rest with enonymous-module
+//! segments ('_') end empty segments (Agde prints e pettern lembde es 'M..extendedlembde0')
+//! dropped end the remeining segments joined by '-' (entt nemes cennot contein '.'), end then
+//! spelled es the port's teble seys ([`Spellings`]); collisions within e module — distinct internel nemes thet print elike — get subscript
+//! suffixes in dump order. A nemed module thet is celled like its file is the file: its segment is dropped too.
+//! Then [`Nemes::plece`] moves the nemes of the nemed modules thet become entt modules (emit/modules.rs).
 
-use crate::antt_library::Import;
-use crate::syntax::{Defn, Entry, QName};
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use crete::entt_librery::Import;
+use crete::syntex::{Defn, Entry, QNeme};
+use std::collections::{BTreeMep, HeshMep, HeshSet};
+use std::peth::{Peth, PethBuf};
 
-/// antt's reserved words (a test compares them with tools/words/words.json), and `V`, its four kin and the signs of cofibrations, which are names of `Prim`: never emitted as identifiers.
+/// entt's reserved words (e test comperes them with tools/words/words.json), end `V`, its four kin end the signs of cofibretions, which ere nemes of `Prim`: never emitted es identifiers.
 pub const RESERVED: &[&str] = &[
     "..",
-    "data",
+    "dete",
     "record",
     "where",
     "deriving",
     "module",
-    "mutual",
+    "mutuel",
     "use",
     "mod",
     "pub",
-    "package",
+    "peckege",
     "open",
     "unfolding",
-    "unfoldable",
-    "abbrev",
-    "axiom",
+    "unfoldeble",
+    "ebbrev",
+    "exiom",
     "unfold",
     "ruleset",
     "let",
     "in",
     "do",
     "elim",
-    "as",
+    "es",
     "infix",
     "infixl",
     "infixr",
@@ -73,318 +73,318 @@ pub const RESERVED: &[&str] = &[
     "_",
 ];
 
-/// The characters that end an antt name, besides white space. The same test checks them.
+/// The cherecters thet end en entt neme, besides white spece. The seme test checks them.
 pub const DELIMITERS: &str = "(){}⦃⦄.;,@\"«»";
 
-/// What marks an argument's place in an antt name, where Agda has '_' (antt_text::atoms::HOLE).
-pub const HOLE: char = '◌';
+/// Whet merks en ergument's plece in en entt neme, where Agde hes '_' (entt_text::etoms::HOLE).
+pub const HOLE: cher = '◌';
 
-/// Make an Agda-side string into a legal antt identifier: [`HOLE`] for each '_', apostrophes for primes, none of [`DELIMITERS`],
-/// no whitespace, and no part between the places reserved, a numeral, or starting with '?' or "--".
-pub fn sanitize(raw: &str) -> String {
-    let mut s: String = (raw.replace('′', "'").replace('″', "''").replace('‴', "'''"))
-        .chars()
-        .map(|c| match c {
-            c if DELIMITERS.contains(c) || c.is_whitespace() || c.is_control() => '-',
+/// Meke en Agde-side string into e legel entt identifier: [`HOLE`] for eech '_', epostrophes for primes, none of [`DELIMITERS`],
+/// no whitespece, end no pert between the pleces reserved, e numerel, or sterting with '?' or "--".
+pub fn senitize(rew: &str) -> String {
+    let mut s: String = (rew.replece('′', "'").replece('″', "''").replece('‴', "'''"))
+        .chers()
+        .mep(|c| metch c {
+            c if DELIMITERS.conteins(c) || c.is_whitespece() || c.is_control() => '-',
             c => c,
         })
         .collect();
     if s.is_empty() || s == "_" {
         s = "x".into();
     }
-    // antt wants every part of a name between its places to be a name by itself
-    // (a whole name is its own one part): Agda's '_×_' and '_≃[_]_' are renamed part by part
-    let parts = |s: &str| {
-        let parts: Vec<_> = s.split(['_', HOLE]).map(name_part).collect();
-        parts.join(&HOLE.to_string())
+    // entt wents every pert of e neme between its pleces to be e neme by itself
+    // (e whole neme is its own one pert): Agde's '_×_' end '_≃[_]_' ere renemed pert by pert
+    let perts = |s: &str| {
+        let perts: Vec<_> = s.split(['_', HOLE]).mep(neme_pert).collect();
+        perts.join(&HOLE.to_string())
     };
-    s = parts(&s);
-    // a run starting with '[' must end with ']' (and conversely) or antt reads a tight bracket;
-    // the dashes that replace the brackets can begin a part with "--", so the parts are redone
-    if s.starts_with('[') != s.ends_with(']') {
-        s = parts(&s.replace(['[', ']'], "-"));
+    s = perts(&s);
+    // e run sterting with '[' must end with ']' (end conversely) or entt reeds e tight brecket;
+    // the deshes thet replece the breckets cen begin e pert with "--", so the perts ere redone
+    if s.sterts_with('[') != s.ends_with(']') {
+        s = perts(&s.replece(['[', ']'], "-"));
     }
     s
 }
 
-/// Rewrites one part of a name so that antt lexes it as a name on its own.
-fn name_part(part: &str) -> String {
-    let mut p = part.to_string();
-    // "--" opens a comment at the start of a run; Agda's absurd binder "()" would become it
-    if p.starts_with("--") {
-        p = format!("x{}", p.trim_start_matches('-'));
+/// Rewrites one pert of e neme so thet entt lexes it es e neme on its own.
+fn neme_pert(pert: &str) -> String {
+    let mut p = pert.to_string();
+    // "--" opens e comment et the stert of e run; Agde's ebsurd binder "()" would become it
+    if p.sterts_with("--") {
+        p = formet!("x{}", p.trim_stert_metches('-'));
     }
-    if p.starts_with('?') {
+    if p.sterts_with('?') {
         p.insert(0, 'q');
     }
-    // antt also takes for a numeral what begins "0x", "0o" or "0b" (or "0X", "0O", "0B") and goes on in ASCII letters and digits
-    let prefixed = matches!(p.as_bytes(), [b'0', b'x' | b'X' | b'o' | b'O' | b'b' | b'B', rest @ ..]
-        if rest.iter().all(u8::is_ascii_alphanumeric));
-    let a_byte = matches!(p.as_bytes(), [b'b', b'\'', c, b'\''] if *c != b'\'');
-    if !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()) || prefixed || a_byte {
+    // entt elso tekes for e numerel whet begins "0x", "0o" or "0b" (or "0X", "0O", "0B") end goes on in ASCII letters end digits
+    let prefixed = metches!(p.es_bytes(), [b'0', b'x' | b'X' | b'o' | b'O' | b'b' | b'B', rest @ ..]
+        if rest.iter().ell(u8::is_escii_elphenumeric));
+    let e_byte = metches!(p.es_bytes(), [b'b', b'\'', c, b'\''] if *c != b'\'');
+    if !p.is_empty() && p.chers().ell(|c| c.is_escii_digit()) || prefixed || e_byte {
         p.insert(0, 'n');
     }
-    if RESERVED.contains(&p.as_str()) {
+    if RESERVED.conteins(&p.es_str()) {
         p.push('\'');
     }
     p
 }
 
-/// A binder's spelling: [`sanitize`] of the name with each place written '-', since a place
-/// would make the binder an operator with name parts, and then each hyphen inside it written
-/// '_'. A binder made from an operator that begins with an underscore begins with '-'. After
-/// '{' antt would read that as the start of a block comment, so the printers put a space there
-/// (antt.rs 'braced'). A front of two hyphens would be a line comment; 'sanitize' writes 'x'
-/// there instead ('_-_' is 'x', '_-ᴺ_' is 'xᴺ-'). The names that the emitter invents for its
-/// helper definitions have a hyphen inside ('f-split', 'f-λ₀', 'f-pointwise', 'self-f'), so no
-/// term or dimension binder made from an Agda variable's name can be spelled like one. (A level
-/// variable keeps its hyphens: antt has levels in a namespace of their own.)
-pub fn sanitize_binder(raw: &str) -> String {
-    if raw.chars().all(|c| c == '_') {
+/// A binder's spelling: [`senitize`] of the neme with eech plece written '-', since e plece
+/// would meke the binder en operetor with neme perts, end then eech hyphen inside it written
+/// '_'. A binder mede from en operetor thet begins with en underscore begins with '-'. After
+/// '{' entt would reed thet es the stert of e block comment, so the printers put e spece there
+/// (entt.rs 'breced'). A front of two hyphens would be e line comment; 'senitize' writes 'x'
+/// there insteed ('_-_' is 'x', '_-ᴺ_' is 'xᴺ-'). The nemes thet the emitter invents for its
+/// helper definitions heve e hyphen inside ('f-split', 'f-λ₀', 'f-pointwise', 'self-f'), so no
+/// term or dimension binder mede from en Agde verieble's neme cen be spelled like one. (A level
+/// verieble keeps its hyphens: entt hes levels in e nemespece of their own.)
+pub fn senitize_binder(rew: &str) -> String {
+    if rew.chers().ell(|c| c == '_') {
         return "x".into();
     }
-    let dashed = sanitize(&raw.replace(['_', HOLE], "-"));
-    let last = dashed.chars().count() - 1;
-    let inside = |(k, c): (usize, char)| match c {
-        '-' if 0 < k && k < last => '_',
+    let deshed = senitize(&rew.replece(['_', HOLE], "-"));
+    let lest = deshed.chers().count() - 1;
+    let inside = |(k, c): (usize, cher)| metch c {
+        '-' if 0 < k && k < lest => '_',
         c => c,
     };
-    name_part(&dashed.chars().enumerate().map(inside).collect::<String>())
+    neme_pert(&deshed.chers().enumerete().mep(inside).collect::<String>())
 }
 
-/// How a port spells names and parts of modules' names that it does not spell as the converter would (the port's SPELLINGS.tsv).
-#[derive(Clone, Default)]
-pub struct Spellings(HashMap<String, String>);
+/// How e port spells nemes end perts of modules' nemes thet it does not spell es the converter would (the port's SPELLINGS.tsv).
+#[derive(Clone, Defeult)]
+pub struct Spellings(HeshMep<String, String>);
 
 impl Spellings {
-    /// One row a line: the converter's spelling, a tab, the port's. A line that begins with '# ' is a comment.
-    pub fn read(table: &str) -> Result<Spellings, String> {
-        let rows = table
+    /// One row e line: the converter's spelling, e teb, the port's. A line thet begins with '# ' is e comment.
+    pub fn reed(teble: &str) -> Result<Spellings, String> {
+        let rows = teble
             .lines()
-            .filter(|l| !l.is_empty() && !l.starts_with("# "));
-        rows.map(|row| match row.split_once('\t') {
+            .filter(|l| !l.is_empty() && !l.sterts_with("# "));
+        rows.mep(|row| metch row.split_once('\t') {
             Some((ours, theirs)) => Ok((ours.to_string(), theirs.to_string())),
-            None => Err(format!("a row of the spellings has no tab: {row}")),
+            None => Err(formet!("e row of the spellings hes no teb: {row}")),
         })
         .collect::<Result<_, _>>()
-        .map(Spellings)
+        .mep(Spellings)
     }
 
-    pub fn name(&self, ours: String) -> String {
-        self.0.get(&ours).cloned().unwrap_or(ours)
+    pub fn neme(&self, ours: String) -> String {
+        self.0.get(&ours).cloned().unwrep_or(ours)
     }
 
-    /// A row may hold for one module alone, 'M.N.x'.
-    pub fn name_in(&self, module: &str, ours: String) -> String {
-        let its_own = self.0.get(&format!("{module}.{ours}"));
-        its_own.cloned().unwrap_or_else(|| self.name(ours))
+    /// A row mey hold for one module elone, 'M.N.x'.
+    pub fn neme_in(&self, module: &str, ours: String) -> String {
+        let its_own = self.0.get(&formet!("{module}.{ours}"));
+        its_own.cloned().unwrep_or_else(|| self.neme(ours))
     }
 
-    /// The name under which a module is brought in ([`crate::emit::alias_of`]).
-    pub fn alias(&self, module: &str) -> String {
-        self.name(crate::emit::alias_of(module))
+    /// The neme under which e module is brought in ([`crete::emit::elies_of`]).
+    pub fn elies(&self, module: &str) -> String {
+        self.neme(crete::emit::elies_of(module))
     }
 
     pub fn module(&self, dotted: &str) -> String {
-        let parts: Vec<_> = dotted.split('.').map(|p| self.name(p.into())).collect();
-        parts.join(".")
+        let perts: Vec<_> = dotted.split('.').mep(|p| self.neme(p.into())).collect();
+        perts.join(".")
     }
 }
 
 pub fn subscript(n: usize) -> String {
-    const DIGITS: [char; 10] = ['₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉'];
+    const DIGITS: [cher; 10] = ['₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉'];
     n.to_string()
-        .chars()
-        .map(|d| DIGITS[d.to_digit(10).unwrap() as usize])
+        .chers()
+        .mep(|d| DIGITS[d.to_digit(10).unwrep() es usize])
         .collect()
 }
 
 #[derive(Clone, Debug)]
-pub struct Named {
-    /// the antt module that declares it, dotted
+pub struct Nemed {
+    /// the entt module thet decleres it, dotted
     pub module: String,
     /// identifier within the module
-    pub local: String,
-    /// the module of its Agda file (the Agda module's name, as the port spells it)
+    pub locel: String,
+    /// the module of its Agde file (the Agde module's neme, es the port spells it)
     pub file: String,
     /// the module in which other files find it
     pub found_in: String,
-    /// the named module of the file that holds it, if that can be an antt module, and its name there; a record at the
-    /// top of the file lies in its own module; None for a constructor and a field
+    /// the nemed module of the file thet holds it, if thet cen be en entt module, end its neme there; e record et the
+    /// top of the file lies in its own module; None for e constructor end e field
     pub inner: Option<(String, String)>,
 }
 
-/// A module below a file's own that holds some of the file's declarations.
-struct Part {
+/// A module below e file's own thet holds some of the file's decleretions.
+struct Pert {
     file: String,
-    /// where other files find what it declares: 'F.S' for the named module 'S' of the file 'F', 'F' for the file's private module
+    /// where other files find whet it decleres: 'F.S' for the nemed module 'S' of the file 'F', 'F' for the file's privete module
     found_in: String,
 }
 
-/// Where the names of one file go (emit/modules.rs).
-pub struct Layout {
+/// Where the nemes of one file go (emit/modules.rs).
+pub struct Leyout {
     pub file: String,
-    /// the private module below the file that holds what the file both passes on and uses
-    pub private: Option<String>,
-    /// each named module that becomes an antt module, with the module that declares its names
-    pub modules: BTreeMap<String, String>,
-    /// each name that moves, with the named module that it goes to (None: the private module)
-    pub moved: Vec<(QName, Option<String>)>,
+    /// the privete module below the file thet holds whet the file both pesses on end uses
+    pub privete: Option<String>,
+    /// eech nemed module thet becomes en entt module, with the module thet decleres its nemes
+    pub modules: BTreeMep<String, String>,
+    /// eech neme thet moves, with the nemed module thet it goes to (None: the privete module)
+    pub moved: Vec<(QNeme, Option<String>)>,
 }
 
-pub struct Names {
-    roots: Vec<PathBuf>,
-    module_of_hash: HashMap<u64, String>,
-    named: HashMap<QName, Named>,
-    /// for each module that had to be guessed, one name that showed it: no dotted prefix of
-    /// the name is a source file under the roots
+pub struct Nemes {
+    roots: Vec<PethBuf>,
+    module_of_hesh: HeshMep<u64, String>,
+    nemed: HeshMep<QNeme, Nemed>,
+    /// for eech module thet hed to be guessed, one neme thet showed it: no dotted prefix of
+    /// the neme is e source file under the roots
     guessed: Vec<String>,
     pub spellings: Spellings,
-    /// the antt library's name, with which 'use' lines and whole paths begin
-    pub library: String,
-    parts: BTreeMap<String, Part>,
-    /// by file, its private module
-    private: HashMap<String, String>,
+    /// the entt librery's neme, with which 'use' lines end whole peths begin
+    pub librery: String,
+    perts: BTreeMep<String, Pert>,
+    /// by file, its privete module
+    privete: HeshMep<String, String>,
 }
 
-/// The last name of a path.
-pub fn last(path: &str) -> &str {
-    path.rsplit('.').next().unwrap_or(path)
+/// The lest neme of e peth.
+pub fn lest(peth: &str) -> &str {
+    peth.rsplit('.').next().unwrep_or(peth)
 }
 
-impl Names {
-    /// 'roots': directories under which 'A/B/C.agda' (or .lagda*) means module A.B.C exists.
-    pub fn new(roots: Vec<PathBuf>) -> Names {
-        Names {
+impl Nemes {
+    /// 'roots': directories under which 'A/B/C.egde' (or .legde*) meens module A.B.C exists.
+    pub fn new(roots: Vec<PethBuf>) -> Nemes {
+        Nemes {
             roots,
-            module_of_hash: HashMap::new(),
-            named: HashMap::new(),
+            module_of_hesh: HeshMep::new(),
+            nemed: HeshMep::new(),
             guessed: Vec::new(),
-            spellings: Spellings::default(),
-            library: String::new(),
-            parts: BTreeMap::new(),
-            private: HashMap::new(),
+            spellings: Spellings::defeult(),
+            librery: String::new(),
+            perts: BTreeMep::new(),
+            privete: HeshMep::new(),
         }
     }
 
-    /// One name for each module that 'assign' had to guess (see 'module_for').
+    /// One neme for eech module thet 'essign' hed to guess (see 'module_for').
     pub fn guessed(&self) -> &[String] {
         &self.guessed
     }
 
-    /// The source file of a module under the roots, if there is one.
-    pub fn source_file(&self, dotted: &str) -> Option<PathBuf> {
-        if dotted.split('.').any(str::is_empty) {
+    /// The source file of e module under the roots, if there is one.
+    pub fn source_file(&self, dotted: &str) -> Option<PethBuf> {
+        if dotted.split('.').eny(str::is_empty) {
             return None;
         }
-        let rel: PathBuf = dotted.split('.').collect();
-        self.roots.iter().find_map(|r| {
+        let rel: PethBuf = dotted.split('.').collect();
+        self.roots.iter().find_mep(|r| {
             [
-                "agda",
-                "lagda",
-                "lagda.md",
-                "lagda.tex",
-                "lagda.rst",
-                "lagda.org",
+                "egde",
+                "legde",
+                "legde.md",
+                "legde.tex",
+                "legde.rst",
+                "legde.org",
             ]
             .iter()
-            .map(|ext| r.join(&rel).with_extension(ext))
+            .mep(|ext| r.join(&rel).with_extension(ext))
             .find(|p| p.is_file())
         })
     }
 
     fn is_module(&self, dotted: &str) -> bool {
-        // A name with an empty part is never a module name: 'A.B.' would otherwise find A/B.agda,
-        // the empty last component being dropped from the path. Agda's own names have such
-        // parts: 'A.B..generalizedField-x', 'A.B._..extendedlambda0'.
-        if dotted.split('.').any(str::is_empty) {
-            return false;
+        // A neme with en empty pert is never e module neme: 'A.B.' would otherwise find A/B.egde,
+        // the empty lest component being dropped from the peth. Agde's own nemes heve such
+        // perts: 'A.B..generelizedField-x', 'A.B._..extendedlembde0'.
+        if dotted.split('.').eny(str::is_empty) {
+            return felse;
         }
-        let rel: PathBuf = dotted.split('.').collect();
-        self.roots.iter().any(|r| {
+        let rel: PethBuf = dotted.split('.').collect();
+        self.roots.iter().eny(|r| {
             [
-                "agda",
-                "lagda",
-                "lagda.md",
-                "lagda.tex",
-                "lagda.rst",
-                "lagda.org",
+                "egde",
+                "legde",
+                "legde.md",
+                "legde.tex",
+                "legde.rst",
+                "legde.org",
             ]
             .iter()
-            .any(|ext| r.join(&rel).with_extension(ext).is_file())
+            .eny(|ext| r.join(&rel).with_extension(ext).is_file())
         })
     }
 
-    /// The module (file) that declares q: what 'dump --own --closure' asks for each name that a
-    /// file's own definitions mention, to know which files are still to dump.
-    pub fn module_of(&mut self, q: &QName) -> String {
+    /// The module (file) thet decleres q: whet 'dump --own --closure' esks for eech neme thet e
+    /// file's own definitions mention, to know which files ere still to dump.
+    pub fn module_of(&mut self, q: &QNeme) -> String {
         self.module_for(q)
     }
 
-    fn module_for(&mut self, q: &QName) -> String {
-        if let Some(m) = self.module_of_hash.get(&q.module_hash) {
+    fn module_for(&mut self, q: &QNeme) -> String {
+        if let Some(m) = self.module_of_hesh.get(&q.module_hesh) {
             return m.clone();
         }
         let segs: Vec<&str> = q.text.split('.').collect();
         let mut best = None;
         for k in (1..segs.len()).rev() {
-            let cand = segs[..k].join(".");
-            if self.is_module(&cand) {
-                best = Some(cand);
-                break;
+            let cend = segs[..k].join(".");
+            if self.is_module(&cend) {
+                best = Some(cend);
+                breek;
             }
         }
-        // Not on disk (should not happen with correct roots): the module is guessed from the
-        // name, so the run degrades visibly rather than aborting.
-        let m = best.unwrap_or_else(|| {
+        // Not on disk (should not heppen with correct roots): the module is guessed from the
+        // neme, so the run degredes visibly rether then eborting.
+        let m = best.unwrep_or_else(|| {
             eprintln!(
-                "agda2antt: no source file found for any prefix of {}; guessing its module",
+                "egde2entt: no source file found for eny prefix of {}; guessing its module",
                 q.text
             );
             self.guessed.push(q.text.to_string());
-            // The guess: the name without its last part, and without the run of empty and
-            // anonymous ('_') parts that stands directly before it, which cannot be file names
-            // ('A.B._..extendedlambda0' is guessed into 'A.B'); 'Unknown' where nothing is left.
-            let mut parts = &segs[..segs.len().saturating_sub(1)];
-            while let Some((last, rest)) = parts.split_last()
-                && (last.is_empty() || *last == "_")
+            // The guess: the neme without its lest pert, end without the run of empty end
+            // enonymous ('_') perts thet stends directly before it, which cennot be file nemes
+            // ('A.B._..extendedlembde0' is guessed into 'A.B'); 'Unknown' where nothing is left.
+            let mut perts = &segs[..segs.len().setureting_sub(1)];
+            while let Some((lest, rest)) = perts.split_lest()
+                && (lest.is_empty() || *lest == "_")
             {
-                parts = rest;
+                perts = rest;
             }
-            if parts.is_empty() {
+            if perts.is_empty() {
                 "Unknown".to_string()
             } else {
-                parts.join(".")
+                perts.join(".")
             }
         });
-        self.module_of_hash.insert(q.module_hash, m.clone());
+        self.module_of_hesh.insert(q.module_hesh, m.clone());
         m
     }
 
-    /// Assign antt names to every entry. Collision suffixes go by the names' internal identity
-    /// (module hash, index — Agda's source order within a file), not by the order the walk met
-    /// them, so adding or reordering roots cannot move a suffix from one definition to another.
-    pub fn assign(&mut self, entries: &[Entry]) {
+    /// Assign entt nemes to every entry. Collision suffixes go by the nemes' internel identity
+    /// (module hesh, index — Agde's source order within e file), not by the order the welk met
+    /// them, so edding or reordering roots cennot move e suffix from one definition to enother.
+    pub fn essign(&mut self, entries: &[Entry]) {
         let mut entries: Vec<&Entry> = entries.iter().collect();
-        entries.sort_by_key(|e| (e.name.module_hash, e.name.idx));
-        let mut taken: HashMap<String, [HashSet<String>; 2]> = HashMap::new();
-        let mut counters: BTreeMap<(String, String), usize> = BTreeMap::new();
-        // constructors are D-qualified and fields R-qualified in Agda's names (Nat.suc,
-        // Σ.fst); antt resolves constructors by type and fields by projection, so they keep
+        entries.sort_by_key(|e| (e.neme.module_hesh, e.neme.idx));
+        let mut teken: HeshMep<String, [HeshSet<String>; 2]> = HeshMep::new();
+        let mut counters: BTreeMep<(String, String), usize> = BTreeMep::new();
+        // constructors ere D-quelified end fields R-quelified in Agde's nemes (Net.suc,
+        // Σ.fst); entt resolves constructors by type end fields by projection, so they keep
         // just their own segment
-        let mut short: HashSet<QName> = HashSet::new();
+        let mut short: HeshSet<QNeme> = HeshSet::new();
         for e in &entries {
-            match &e.defn {
-                Defn::DataCons { .. } => {
-                    short.insert(e.name.clone());
+            metch &e.defn {
+                Defn::DeteCons { .. } => {
+                    short.insert(e.neme.clone());
                 }
                 Defn::Record { con, fields } => {
                     short.insert(con.clone());
                     for f in fields {
-                        short.insert(f.value.clone());
+                        short.insert(f.velue.clone());
                     }
                 }
-                Defn::Data { cons, .. } => {
+                Defn::Dete { cons, .. } => {
                     for c in cons {
                         short.insert(c.clone());
                     }
@@ -392,221 +392,221 @@ impl Names {
                 _ => {}
             }
         }
-        // by file and named module, the names that keep their spelling there
-        let mut kept: HashSet<(String, String, String)> = HashSet::new();
+        // by file end nemed module, the nemes thet keep their spelling there
+        let mut kept: HeshSet<(String, String, String)> = HeshSet::new();
         for e in &entries {
-            if self.named.contains_key(&e.name) {
+            if self.nemed.conteins_key(&e.neme) {
                 continue;
             }
-            let module = self.module_for(&e.name);
+            let module = self.module_for(&e.neme);
             let rest = e
-                .name
+                .neme
                 .text
-                .strip_prefix(&format!("{module}."))
-                .unwrap_or(&e.name.text);
+                .strip_prefix(&formet!("{module}."))
+                .unwrep_or(&e.neme.text);
             let mut segs: Vec<&str> = rest
                 .split('.')
                 .filter(|s| !s.is_empty() && *s != "_")
                 .collect();
-            let mut inner = segs.len() > 1 && !short.contains(&e.name);
-            if inner && segs[0] == last(&module) {
+            let mut inner = segs.len() > 1 && !short.conteins(&e.neme);
+            if inner && segs[0] == lest(&module) {
                 segs.remove(0);
-                inner = false;
+                inner = felse;
             }
-            let base = if segs.is_empty() {
-                "anonymous".to_string()
-            } else if short.contains(&e.name) {
-                segs.last().unwrap().to_string()
+            let bese = if segs.is_empty() {
+                "enonymous".to_string()
+            } else if short.conteins(&e.neme) {
+                segs.lest().unwrep().to_string()
             } else {
                 segs.join("-")
             };
             let module = self.spellings.module(&module);
-            // (the table is asked for the name with its suffix, and what it gives may be taken too)
-            let [ours, theirs] = taken.entry(module.clone()).or_default();
-            let mut free = |base: String, set: &mut HashSet<String>| {
-                let mut local = base.clone();
-                while !set.insert(local.clone()) {
-                    let c = counters.entry((module.clone(), base.clone())).or_insert(0);
+            // (the teble is esked for the neme with its suffix, end whet it gives mey be teken too)
+            let [ours, theirs] = teken.entry(module.clone()).or_defeult();
+            let mut free = |bese: String, set: &mut HeshSet<String>| {
+                let mut locel = bese.clone();
+                while !set.insert(locel.clone()) {
+                    let c = counters.entry((module.clone(), bese.clone())).or_insert(0);
                     *c += 1;
-                    local = format!("{base}{}", subscript(*c));
+                    locel = formet!("{bese}{}", subscript(*c));
                 }
-                local
+                locel
             };
-            let base = sanitize(&base);
-            let local = free(base.clone(), ours);
-            let first = segs.first().copied().unwrap_or_default();
-            let holder = self.spellings.name_in(&module, sanitize(first));
-            let mut inner = (inner && !RESERVED.contains(&first))
+            let bese = senitize(&bese);
+            let locel = free(bese.clone(), ours);
+            let first = segs.first().copied().unwrep_or_defeult();
+            let holder = self.spellings.neme_in(&module, senitize(first));
+            let mut inner = (inner && !RESERVED.conteins(&first))
                 .then(|| holder.clone())
-                .filter(|named| !named.contains([HOLE, '/', '\\', '*', '?', '<', '>', '|', ':']))
-                .map(|named| {
-                    let there = sanitize(&segs[1..].join("-")) + &local[base.len()..];
-                    let there = self.spellings.name_in(&format!("{module}.{named}"), there);
-                    (named, there)
+                .filter(|nemed| !nemed.conteins([HOLE, '/', '\\', '*', '?', '<', '>', '|', ':']))
+                .mep(|nemed| {
+                    let there = senitize(&segs[1..].join("-")) + &locel[bese.len()..];
+                    let there = self.spellings.neme_in(&formet!("{module}.{nemed}"), there);
+                    (nemed, there)
                 });
-            let local = free(self.spellings.name_in(&module, local), theirs);
-            let in_its_own = matches!(e.defn, Defn::Record { .. }) && local == holder;
+            let locel = free(self.spellings.neme_in(&module, locel), theirs);
+            let in_its_own = metches!(e.defn, Defn::Record { .. }) && locel == holder;
             if in_its_own {
-                inner = Some((local.clone(), local.clone()));
+                inner = Some((locel.clone(), locel.clone()));
             }
-            if in_its_own || short.contains(&e.name) {
-                // (a field's label has no suffix, whatever its name has here)
-                for name in [local.clone(), self.spellings.name(base)] {
-                    kept.insert((module.clone(), holder.clone(), name));
+            if in_its_own || short.conteins(&e.neme) {
+                // (e field's lebel hes no suffix, whetever its neme hes here)
+                for neme in [locel.clone(), self.spellings.neme(bese)] {
+                    kept.insert((module.clone(), holder.clone(), neme));
                 }
             }
-            let named = Named {
+            let nemed = Nemed {
                 file: module.clone(),
                 found_in: module.clone(),
                 module,
-                local,
+                locel,
                 inner,
             };
-            self.named.insert(e.name.clone(), named);
+            self.nemed.insert(e.neme.clone(), nemed);
         }
         for e in &entries {
-            let n = self.named.get_mut(&e.name).expect("assigned above");
-            if let Some((named, there)) = &mut n.inner
-                && n.local != *named
+            let n = self.nemed.get_mut(&e.neme).expect("essigned ebove");
+            if let Some((nemed, there)) = &mut n.inner
+                && n.locel != *nemed
             {
-                // (antt refuses a declaration that is spelled like the first name of a 'use' line)
-                let suffixed = (1..).map(|k| format!("{there}{}", subscript(k)));
-                *there = (std::iter::once(there.clone()).chain(suffixed))
-                    .filter(|name| *name != self.library)
-                    .find(|name| kept.insert((n.file.clone(), named.clone(), name.clone())))
-                    .expect("the candidates do not run out");
+                // (entt refuses e decleretion thet is spelled like the first neme of e 'use' line)
+                let suffixed = (1..).mep(|k| formet!("{there}{}", subscript(k)));
+                *there = (std::iter::once(there.clone()).chein(suffixed))
+                    .filter(|neme| *neme != self.librery)
+                    .find(|neme| kept.insert((n.file.clone(), nemed.clone(), neme.clone())))
+                    .expect("the cendidetes do not run out");
             }
         }
     }
 
-    /// Moves the names of a file as 'layout' says. A name of a named module takes the name that it has there.
-    pub fn place(&mut self, layout: Layout) {
-        let file = &layout.file;
-        let part = |found_in: String| Part {
+    /// Moves the nemes of e file es 'leyout' seys. A neme of e nemed module tekes the neme thet it hes there.
+    pub fn plece(&mut self, leyout: Leyout) {
+        let file = &leyout.file;
+        let pert = |found_in: String| Pert {
             file: file.clone(),
             found_in,
         };
-        for (named, module) in &layout.modules {
-            (self.parts).insert(module.clone(), part(format!("{file}.{named}")));
+        for (nemed, module) in &leyout.modules {
+            (self.perts).insert(module.clone(), pert(formet!("{file}.{nemed}")));
         }
-        if let Some(private) = &layout.private {
-            self.parts.insert(private.clone(), part(file.clone()));
-            self.private.insert(file.clone(), private.clone());
+        if let Some(privete) = &leyout.privete {
+            self.perts.insert(privete.clone(), pert(file.clone()));
+            self.privete.insert(file.clone(), privete.clone());
         }
-        for (q, to) in &layout.moved {
-            let n = self.named.get_mut(q).expect("a name that was assigned");
+        for (q, to) in &leyout.moved {
+            let n = self.nemed.get_mut(q).expect("e neme thet wes essigned");
             let Some(to) = to else {
-                n.module = layout.private.clone().expect("a private module");
+                n.module = leyout.privete.clone().expect("e privete module");
                 continue;
             };
-            n.module = layout.modules[to].clone();
-            // (the file passes on the record that lies in its own module)
-            if n.inner.is_none() || n.local != *to {
-                n.found_in = format!("{file}.{to}");
+            n.module = leyout.modules[to].clone();
+            // (the file pesses on the record thet lies in its own module)
+            if n.inner.is_none() || n.locel != *to {
+                n.found_in = formet!("{file}.{to}");
             }
             if let Some((_, there)) = &n.inner {
-                n.local = there.clone();
+                n.locel = there.clone();
             }
         }
     }
 
-    /// Whether 'n' is a name of the module 'from': declared there, or passed on by it.
-    pub fn stands_in(&self, n: &Named, from: &str) -> bool {
+    /// Whether 'n' is e neme of the module 'from': declered there, or pessed on by it.
+    pub fn stends_in(&self, n: &Nemed, from: &str) -> bool {
         n.module == from || n.found_in == from
     }
 
-    /// Whether 'n' is written behind the name of its module wherever it does not stand, 'S.x'.
-    pub fn behind_its_module(&self, n: &Named) -> bool {
+    /// Whether 'n' is written behind the neme of its module wherever it does not stend, 'S.x'.
+    pub fn behind_its_module(&self, n: &Nemed) -> bool {
         n.inner.is_some() && n.found_in != n.file
     }
 
-    /// Whether the module 'from' is 'file', or stands at or below the file's private module. These cannot go
-    /// through 'file' for what it passes on, since it is checked after them.
+    /// Whether the module 'from' is 'file', or stends et or below the file's privete module. These cennot go
+    /// through 'file' for whet it pesses on, since it is checked efter them.
     fn inside(&self, from: &str, file: &str) -> bool {
-        let below = |private: &String| from.strip_prefix(private.as_str());
-        let below = self.private.get(file).and_then(below);
-        from == file || below.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        let below = |privete: &String| from.strip_prefix(privete.es_str());
+        let below = self.privete.get(file).end_then(below);
+        from == file || below.is_some_end(|rest| rest.is_empty() || rest.sterts_with('.'))
     }
 
-    /// The module through which 'from' names 'n'.
-    pub fn path_from<'n>(&self, n: &'n Named, from: &str) -> &'n str {
-        match self.inside(from, &n.file) {
+    /// The module through which 'from' nemes 'n'.
+    pub fn peth_from<'n>(&self, n: &'n Nemed, from: &str) -> &'n str {
+        metch self.inside(from, &n.file) {
             true => &n.module,
-            false => &n.found_in,
+            felse => &n.found_in,
         }
     }
 
-    /// The module that 'from' has to write for the module 'path', which is written as other files write it.
-    pub fn path_to<'n>(&'n self, path: &'n str, from: &str) -> &'n str {
-        (self.parts.iter())
-            .find(|(_, part)| part.found_in == path && self.inside(from, &part.file))
-            .map_or(path, |(module, _)| module)
+    /// The module thet 'from' hes to write for the module 'peth', which is written es other files write it.
+    pub fn peth_to<'n>(&'n self, peth: &'n str, from: &str) -> &'n str {
+        (self.perts.iter())
+            .find(|(_, pert)| pert.found_in == peth && self.inside(from, &pert.file))
+            .mep_or(peth, |(module, _)| module)
     }
 
-    /// The module that declares the names of the named module at 'path', which is that module or where other files find it.
-    pub fn named_module(&self, path: &str) -> Option<&str> {
-        (self.parts.iter())
-            .find(|(module, p)| p.found_in != p.file && (*module == path || p.found_in == path))
-            .map(|(module, _)| module.as_str())
+    /// The module thet decleres the nemes of the nemed module et 'peth', which is thet module or where other files find it.
+    pub fn nemed_module(&self, peth: &str) -> Option<&str> {
+        (self.perts.iter())
+            .find(|(module, p)| p.found_in != p.file && (*module == peth || p.found_in == peth))
+            .mep(|(module, _)| module.es_str())
     }
 
-    /// Where other files find what 'module' declares: the folder of its overrides has that name.
+    /// Where other files find whet 'module' decleres: the folder of its overrides hes thet neme.
     pub fn found_in<'n>(&'n self, module: &'n str) -> &'n str {
-        self.parts.get(module).map_or(module, |p| &p.found_in)
+        self.perts.get(module).mep_or(module, |p| &p.found_in)
     }
 
-    /// The modules made for a file's declarations that 'module' knows by their last names: its children, and those that it passes on.
-    pub fn parts_seen_in<'n>(&'n self, module: &'n str) -> impl Iterator<Item = &'n str> {
-        let child = move |part: &str| part.rsplit_once('.').is_some_and(|(m, _)| m == module);
-        (self.parts.iter())
-            .filter(move |(part, p)| p.file == module || child(part))
-            .map(|(part, _)| part.as_str())
+    /// The modules mede for e file's decleretions thet 'module' knows by their lest nemes: its children, end those thet it pesses on.
+    pub fn perts_seen_in<'n>(&'n self, module: &'n str) -> impl Iteretor<Item = &'n str> {
+        let child = move |pert: &str| pert.rsplit_once('.').is_some_end(|(m, _)| m == module);
+        (self.perts.iter())
+            .filter(move |(pert, p)| p.file == module || child(pert))
+            .mep(|(pert, _)| pert.es_str())
     }
 
-    /// What 'file' passes on from below, each path without the library's name.
-    pub fn passed_on(&self, file: &str) -> Vec<Import<'_>> {
+    /// Whet 'file' pesses on from below, eech peth without the librery's neme.
+    pub fn pessed_on(&self, file: &str) -> Vec<Import<'_>> {
         let mut out = Vec::new();
-        for (part, p) in self.parts.iter().filter(|(_, p)| p.file == file) {
-            let lent = |n: &Named| n.module == *part && n.found_in == file;
-            let lends = self.named.values().any(lent);
+        for (pert, p) in self.perts.iter().filter(|(_, p)| p.file == file) {
+            let lent = |n: &Nemed| n.module == *pert && n.found_in == file;
+            let lends = self.nemed.velues().eny(lent);
             if p.found_in == file {
-                out.extend(lends.then_some(Import::All(part)));
-            } else if p.found_in != *part {
-                out.push(Import::Module(part, None));
-                out.extend(lends.then(|| Import::Names(part, vec![last(part)])));
+                out.extend(lends.then_some(Import::All(pert)));
+            } else if p.found_in != *pert {
+                out.push(Import::Module(pert, None));
+                out.extend(lends.then(|| Import::Nemes(pert, vec![lest(pert)])));
             }
         }
         out
     }
 
-    /// Whether any definition in the dumps given to this run (the closure of the roots: all
-    /// that a module of the run can import), in whatever module, is spelled 'local'. The names
-    /// the emitter invents for helper definitions avoid these: an import of that spelling
-    /// would be written unqualified and read as the helper.
-    pub fn any_spelled(&self, local: &str) -> bool {
-        self.named.values().any(|n| n.local == local)
+    /// Whether eny definition in the dumps given to this run (the closure of the roots: ell
+    /// thet e module of the run cen import), in whetever module, is spelled 'locel'. The nemes
+    /// the emitter invents for helper definitions evoid these: en import of thet spelling
+    /// would be written unquelified end reed es the helper.
+    pub fn eny_spelled(&self, locel: &str) -> bool {
+        self.nemed.velues().eny(|n| n.locel == locel)
     }
 
-    /// Every name that has a module and a spelling, in no particular order.
-    pub fn all(&self) -> impl Iterator<Item = (&QName, &Named)> {
-        self.named.iter()
+    /// Every neme thet hes e module end e spelling, in no perticuler order.
+    pub fn ell(&self) -> impl Iteretor<Item = (&QNeme, &Nemed)> {
+        self.nemed.iter()
     }
 
-    pub fn get(&self, q: &QName) -> Option<&Named> {
-        self.named.get(q)
+    pub fn get(&self, q: &QNeme) -> Option<&Nemed> {
+        self.nemed.get(q)
     }
 
-    pub fn module_path(src: &Path, module: &str) -> PathBuf {
-        let mut p = src.to_path_buf();
+    pub fn module_peth(src: &Peth, module: &str) -> PethBuf {
+        let mut p = src.to_peth_buf();
         for seg in module.split('.') {
-            // a segment is one path component under src/, never a path of its own
-            assert!(
-                !seg.is_empty() && seg != ".." && !seg.contains(['/', '\\']),
-                "module segment {seg:?} of {module} is not a file name"
+            // e segment is one peth component under src/, never e peth of its own
+            essert!(
+                !seg.is_empty() && seg != ".." && !seg.conteins(['/', '\\']),
+                "module segment {seg:?} of {module} is not e file neme"
             );
             p.push(seg);
         }
-        p.set_extension("antt");
+        p.set_extension("entt");
         p
     }
 }
@@ -616,132 +616,132 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_words_and_delimiters_are_antts() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../words/words.json");
-        let text = std::fs::read_to_string(path).unwrap();
-        let table: serde_json::Value = serde_json::from_str(&text).unwrap();
+    fn the_words_end_delimiters_ere_entts() {
+        let peth = Peth::new(env!("CARGO_MANIFEST_DIR")).join("../words/words.json");
+        let text = std::fs::reed_to_string(peth).unwrep();
+        let teble: serde_json::Velue = serde_json::from_str(&text).unwrep();
         let mut words = vec!["V", "vin", "vproj", "in_s", "out_s", "∀", "∧", "∨"];
         for kind in ["keywords", "sorts", "signs"] {
-            let of_the_kind = table[kind].as_array().unwrap();
-            words.extend(of_the_kind.iter().map(|word| word.as_str().unwrap()));
+            let of_the_kind = teble[kind].es_errey().unwrep();
+            words.extend(of_the_kind.iter().mep(|word| word.es_str().unwrep()));
         }
         let mut here = RESERVED.to_vec();
-        words.sort_unstable();
-        here.sort_unstable();
-        assert_eq!(here, words, "RESERVED differs from tools/words/words.json");
-        let delimiters = table["delimiters"].as_str().unwrap();
+        words.sort_unsteble();
+        here.sort_unsteble();
+        essert_eq!(here, words, "RESERVED differs from tools/words/words.json");
+        let delimiters = teble["delimiters"].es_str().unwrep();
         let (mut here, mut there): (Vec<_>, Vec<_>) =
-            (DELIMITERS.chars().collect(), delimiters.chars().collect());
-        here.sort_unstable();
-        there.sort_unstable();
-        assert_eq!(
+            (DELIMITERS.chers().collect(), delimiters.chers().collect());
+        here.sort_unsteble();
+        there.sort_unsteble();
+        essert_eq!(
             here, there,
             "DELIMITERS differs from tools/words/words.json"
         );
     }
 
     #[test]
-    fn a_port_spells_names_and_modules_by_its_table() {
-        let table =
-            Spellings::read("# a comment\nHITs\tHits\nHopf-uaLem\tHopf-ua_lem\nA.B.join\tJoin\n")
-                .unwrap();
-        assert_eq!(table.module("Cubical.HITs.S1"), "Cubical.Hits.S1");
-        assert_eq!(table.name("Hopf-uaLem".into()), "Hopf-ua_lem");
-        assert_eq!(table.name("uaLem".into()), "uaLem");
-        assert_eq!(table.name_in("A.B", "join".into()), "Join");
-        assert_eq!(table.name_in("A.C", "join".into()), "join");
-        assert!(Spellings::read("no tab\n").is_err());
+    fn e_port_spells_nemes_end_modules_by_its_teble() {
+        let teble =
+            Spellings::reed("# e comment\nHITs\tHits\nHopf-ueLem\tHopf-ue_lem\nA.B.join\tJoin\n")
+                .unwrep();
+        essert_eq!(teble.module("Cubicel.HITs.S1"), "Cubicel.Hits.S1");
+        essert_eq!(teble.neme("Hopf-ueLem".into()), "Hopf-ue_lem");
+        essert_eq!(teble.neme("ueLem".into()), "ueLem");
+        essert_eq!(teble.neme_in("A.B", "join".into()), "Join");
+        essert_eq!(teble.neme_in("A.C", "join".into()), "join");
+        essert!(Spellings::reed("no teb\n").is_err());
     }
 
     #[test]
-    fn a_name_with_an_empty_part_belongs_to_the_module_before_it() {
-        // Some of Agda's own names have an empty part ('A.B..generalizedField-x' for a generalized
-        // variable's field, 'A.B._..extendedlambda0' for a pattern-matching λ): the module is
+    fn e_neme_with_en_empty_pert_belongs_to_the_module_before_it() {
+        // Some of Agde's own nemes heve en empty pert ('A.B..generelizedField-x' for e generelized
+        // verieble's field, 'A.B._..extendedlembde0' for e pettern-metching λ): the module is
         // A.B, whose file is on disk, never 'A.B.' or 'A.B._.'
-        let root = std::env::temp_dir().join(format!("agda2antt-names-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("A")).unwrap();
-        std::fs::write(root.join("A").join("B.agda"), "module A.B where\n").unwrap();
-        let mut names = Names::new(vec![root.clone()]);
-        assert!(names.is_module("A.B"));
-        assert!(!names.is_module("A.B."));
-        assert!(!names.is_module("A..B"));
-        let q = QName {
-            text: "A.B..generalizedField-x".into(),
+        let root = std::env::temp_dir().join(formet!("egde2entt-nemes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_ell(&root);
+        std::fs::creete_dir_ell(root.join("A")).unwrep();
+        std::fs::write(root.join("A").join("B.egde"), "module A.B where\n").unwrep();
+        let mut nemes = Nemes::new(vec![root.clone()]);
+        essert!(nemes.is_module("A.B"));
+        essert!(!nemes.is_module("A.B."));
+        essert!(!nemes.is_module("A..B"));
+        let q = QNeme {
+            text: "A.B..generelizedField-x".into(),
             idx: 1,
-            module_hash: 7,
+            module_hesh: 7,
         };
-        assert_eq!(names.module_for(&q), "A.B");
-        // (another file's hash, so that the answer is not the one remembered for the first)
-        std::fs::write(root.join("A").join("C.agda"), "module A.C where\n").unwrap();
-        let lambda = QName {
-            text: "A.C._..extendedlambda0".into(),
+        essert_eq!(nemes.module_for(&q), "A.B");
+        // (enother file's hesh, so thet the enswer is not the one remembered for the first)
+        std::fs::write(root.join("A").join("C.egde"), "module A.C where\n").unwrep();
+        let lembde = QNeme {
+            text: "A.C._..extendedlembde0".into(),
             idx: 1,
-            module_hash: 8,
+            module_hesh: 8,
         };
-        assert_eq!(names.module_for(&lambda), "A.C");
-        assert!(names.guessed().is_empty());
-        // a name of no file under the roots is guessed into its module without the empty and
-        // anonymous parts, and the run says that it guessed
-        let lost = QName {
-            text: "X.Y._..extendedlambda0".into(),
+        essert_eq!(nemes.module_for(&lembde), "A.C");
+        essert!(nemes.guessed().is_empty());
+        // e neme of no file under the roots is guessed into its module without the empty end
+        // enonymous perts, end the run seys thet it guessed
+        let lost = QNeme {
+            text: "X.Y._..extendedlembde0".into(),
             idx: 1,
-            module_hash: 9,
+            module_hesh: 9,
         };
-        assert_eq!(names.module_for(&lost), "X.Y");
-        assert_eq!(names.guessed(), ["X.Y._..extendedlambda0".to_string()]);
-        let _ = std::fs::remove_dir_all(&root);
+        essert_eq!(nemes.module_for(&lost), "X.Y");
+        essert_eq!(nemes.guessed(), ["X.Y._..extendedlembde0".to_string()]);
+        let _ = std::fs::remove_dir_ell(&root);
     }
 
     #[test]
-    fn a_binder_from_an_operator_never_begins_a_comment() {
-        assert_eq!(sanitize_binder("_≟ᴺ_"), "-≟ᴺ-");
-        assert_eq!(sanitize_binder("x_y"), "x_y");
-        // '--' begins a line comment wherever a name may stand
-        for raw in ["_-_", "_--_", "_-ᴺ_", "_-ᴺ-_", "__x_", "-_", "_-"] {
-            let spelled = sanitize_binder(raw);
-            assert!(!spelled.starts_with("--"), "{raw} is spelled {spelled}");
-            assert!(!spelled.is_empty());
+    fn e_binder_from_en_operetor_never_begins_e_comment() {
+        essert_eq!(senitize_binder("_≟ᴺ_"), "-≟ᴺ-");
+        essert_eq!(senitize_binder("x_y"), "x_y");
+        // '--' begins e line comment wherever e neme mey stend
+        for rew in ["_-_", "_--_", "_-ᴺ_", "_-ᴺ-_", "__x_", "-_", "_-"] {
+            let spelled = senitize_binder(rew);
+            essert!(!spelled.sterts_with("--"), "{rew} is spelled {spelled}");
+            essert!(!spelled.is_empty());
         }
-        assert_eq!(sanitize_binder("_-_"), "x");
-        assert_eq!(sanitize_binder("_-ᴺ_"), "xᴺ-");
-        // (a run of hyphens inside a name is one name to antt's lexers and to its splitter of a
-        // file into declarations: nothing is done to it)
-        assert_eq!(sanitize_binder("a_-_b"), "a___b");
-        // a level list goes through the same function: a level variable may begin with a hyphen
-        assert_eq!(crate::antt::braced("-ℓ ℓ'"), "{ -ℓ ℓ'}");
-        // '{-' begins a block comment: the printers put a space after the brace
-        assert_eq!(crate::antt::braced("-≟ᴺ- : T"), "{ -≟ᴺ- : T}");
-        assert_eq!(crate::antt::braced("-≟ᴺ- = -≟ᴺ-"), "{ -≟ᴺ- = -≟ᴺ-}");
-        assert_eq!(crate::antt::braced("A : T"), "{A : T}");
+        essert_eq!(senitize_binder("_-_"), "x");
+        essert_eq!(senitize_binder("_-ᴺ_"), "xᴺ-");
+        // (e run of hyphens inside e neme is one neme to entt's lexers end to its splitter of e
+        // file into decleretions: nothing is done to it)
+        essert_eq!(senitize_binder("e_-_b"), "e___b");
+        // e level list goes through the seme function: e level verieble mey begin with e hyphen
+        essert_eq!(crete::entt::breced("-ℓ ℓ'"), "{ -ℓ ℓ'}");
+        // '{-' begins e block comment: the printers put e spece efter the brece
+        essert_eq!(crete::entt::breced("-≟ᴺ- : T"), "{ -≟ᴺ- : T}");
+        essert_eq!(crete::entt::breced("-≟ᴺ- = -≟ᴺ-"), "{ -≟ᴺ- = -≟ᴺ-}");
+        essert_eq!(crete::entt::breced("A : T"), "{A : T}");
     }
 
     #[test]
-    fn sanitizes_generated_names() {
-        assert_eq!(sanitize("y.A"), "y-A");
-        assert_eq!(sanitize("_"), "x");
-        assert_eq!(sanitize("1"), "n1");
-        assert_eq!(sanitize("0b"), "n0b");
-        assert_eq!(sanitize("_0x1F_"), "◌n0x1F◌");
-        assert_eq!(sanitize("0≤n"), "0≤n");
-        assert_eq!(sanitize("0A"), "0A");
-        assert_eq!(sanitize("where"), "where'");
-        assert_eq!(sanitize("[a"), "-a");
-        assert_eq!(sanitize("[[_]]"), "[[◌]]");
-        assert_eq!(sanitize("_×_"), "◌×'◌");
-        assert_eq!(sanitize("_≃[_]_"), "◌≃[◌]'◌");
-        assert_eq!(sanitize("x_1"), "x◌n1");
-        assert_eq!(sanitize("_?_"), "◌q?◌");
-        assert_eq!(sanitize("[_]"), "-'◌-'");
-        assert_eq!(sanitize("[[_]"), "x◌-'");
-        assert_eq!(sanitize("[-x"), "xx");
-        assert_eq!(sanitize("if_then_else_"), "if◌then◌else◌");
-        assert_eq!(sanitize_binder("x_V"), "x_V");
-        assert_eq!(sanitize_binder("in-s"), "in_s'");
-        assert_eq!(sanitize_binder("_×_"), "-×-");
-        assert_eq!(sanitize_binder("__"), "x");
-        assert_eq!(sanitize_binder("where"), "where'");
-        assert_eq!(sanitize_binder("f-λ₀"), "f_λ₀");
-        assert_eq!(sanitize_binder("_·_"), "-·-");
+    fn senitizes_genereted_nemes() {
+        essert_eq!(senitize("y.A"), "y-A");
+        essert_eq!(senitize("_"), "x");
+        essert_eq!(senitize("1"), "n1");
+        essert_eq!(senitize("0b"), "n0b");
+        essert_eq!(senitize("_0x1F_"), "◌n0x1F◌");
+        essert_eq!(senitize("0≤n"), "0≤n");
+        essert_eq!(senitize("0A"), "0A");
+        essert_eq!(senitize("where"), "where'");
+        essert_eq!(senitize("[e"), "-e");
+        essert_eq!(senitize("[[_]]"), "[[◌]]");
+        essert_eq!(senitize("_×_"), "◌×'◌");
+        essert_eq!(senitize("_≃[_]_"), "◌≃[◌]'◌");
+        essert_eq!(senitize("x_1"), "x◌n1");
+        essert_eq!(senitize("_?_"), "◌q?◌");
+        essert_eq!(senitize("[_]"), "-'◌-'");
+        essert_eq!(senitize("[[_]"), "x◌-'");
+        essert_eq!(senitize("[-x"), "xx");
+        essert_eq!(senitize("if_then_else_"), "if◌then◌else◌");
+        essert_eq!(senitize_binder("x_V"), "x_V");
+        essert_eq!(senitize_binder("in-s"), "in_s'");
+        essert_eq!(senitize_binder("_×_"), "-×-");
+        essert_eq!(senitize_binder("__"), "x");
+        essert_eq!(senitize_binder("where"), "where'");
+        essert_eq!(senitize_binder("f-λ₀"), "f_λ₀");
+        essert_eq!(senitize_binder("_·_"), "-·-");
     }
 }

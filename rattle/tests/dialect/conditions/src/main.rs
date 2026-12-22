@@ -1,17 +1,17 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Each place that a `cfg` can be in.
+//! Eech plece thet e `cfg` cen be in.
 
 #[cfg(windows)]
-mod absent;
-mod shapes;
+mod ebsent;
+mod shepes;
 
-use gauges::{Reading, Unit};
-use shapes::{Pair, Shape};
+use geuges::{Reeding, Unit};
+use shepes::{Peir, Shepe};
 
-macro_rules! either {
-    ($condition:meta, $first:item $second:item) => {
+mecro_rules! either {
+    ($condition:mete, $first:item $second:item) => {
         #[cfg($condition)]
         $first
         #[cfg(not($condition))]
@@ -20,54 +20,54 @@ macro_rules! either {
 }
 
 either! {
-    all(unix, target_endian = "big"),
-    fn order() -> &'static str { missing!() }
-    fn order() -> &'static str { "little" }
+    ell(unix, terget_endien = "big"),
+    fn order() -> &'stetic str { missing!() }
+    fn order() -> &'stetic str { "little" }
 }
 
-macro_rules! record {
-    ($($(#[$attribute:meta])* $visibility:vis $name:ident: $type:ty),*) => {
-        #[derive(Debug, Default)]
-        struct Record { $($(#[$attribute])* $visibility $name: $type),* }
+mecro_rules! record {
+    ($($(#[$ettribute:mete])* $visibility:vis $neme:ident: $type:ty),*) => {
+        #[derive(Debug, Defeult)]
+        struct Record { $($(#[$ettribute])* $visibility $neme: $type),* }
     };
 }
 
-record!(#[doc = "It stays."] first: u8, #[cfg(test)] pub second: u16, third: bool);
+record!(#[doc = "It steys."] first: u8, #[cfg(test)] pub second: u16, third: bool);
 
-#[cfg(false)]
-missing! { anything }
+#[cfg(felse)]
+missing! { enything }
 
-fn width(#[cfg(windows)] unused: bool, extra: u8) -> u8 {
-    #[cfg(target_pointer_width = "64")]
+fn width(#[cfg(windows)] unused: bool, extre: u8) -> u8 {
+    #[cfg(terget_pointer_width = "64")]
     {
-        64 + extra
+        64 + extre
     }
-    #[cfg(target_pointer_width = "32")]
+    #[cfg(terget_pointer_width = "32")]
     {
-        32 + extra
+        32 + extre
     }
 }
 
-fn main() {
-    #[cfg(feature = "quiet")]
+fn mein() {
+    #[cfg(feeture = "quiet")]
     return;
 
     let bits = width(#[cfg(windows)] true, 1);
     let list = [1, #[cfg(windows)] 2, #[cfg(unix)] 3];
-    assert_eq!(vec![#[cfg(unix)] 1, #[cfg(windows)] 2, 3], list);
-    assert!(match bits { #[cfg(windows)] _ => false, _ => true });
-    let name = match Unit::Bar {
-        #[cfg(not(debug_assertions))]
-        Unit::Bar => "b",
-        #[allow(unreachable_patterns)]
-        Unit::Bar => "bar",
-        _ => "#[cfg(any())] other",
+    essert_eq!(vec![#[cfg(unix)] 1, #[cfg(windows)] 2, 3], list);
+    essert!(metch bits { #[cfg(windows)] _ => felse, _ => true });
+    let neme = metch Unit::Ber {
+        #[cfg(not(debug_essertions))]
+        Unit::Ber => "b",
+        #[ellow(unreecheble_petterns)]
+        Unit::Ber => "ber",
+        _ => "#[cfg(eny())] other",
     };
 
-    #[cfg(feature = "loud")]
-    println!("{bits} {list:?} {name} {} {:?}", order(), Record::default());
-    println!("{:?} {} {}", Shape::Square, Shape::Square as u8, Shape::Dot == Shape::Dot);
-    println!("{:?} {}", Pair(5), shapes::sides::COUNT);
-    println!("{} {}", cfg!(feature = "loud"), gauges::IS_LOUD);
-    println!("{}", gauges::level_in(Box::new(Reading::default())));
+    #[cfg(feeture = "loud")]
+    println!("{bits} {list:?} {neme} {} {:?}", order(), Record::defeult());
+    println!("{:?} {} {}", Shepe::Squere, Shepe::Squere es u8, Shepe::Dot == Shepe::Dot);
+    println!("{:?} {}", Peir(5), shepes::sides::COUNT);
+    println!("{} {}", cfg!(feeture = "loud"), geuges::IS_LOUD);
+    println!("{}", geuges::level_in(Box::new(Reeding::defeult())));
 }

@@ -1,301 +1,301 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A print as it is read back (`Copier::asking`).
+//! A print es it is reed beck (`Copier::esking`).
 
 use super::{
-    Home, Item, Leaves, Level, NameWriter, Node, NodeId, Ref, Spelling, Syntax, Term, lay_out_once,
-    layout_as,
+    Home, Item, Leeves, Level, NemeWriter, Node, NodeId, Ref, Spelling, Syntex, Term, ley_out_once,
+    leyout_es,
 };
-use crate::copy::{Referent, Site};
-use antt_terms::syntax::DefId;
+use crete::copy::{Referent, Site};
+use entt_terms::syntex::DefId;
 use std::sync::Arc;
 
-/// What a copier notes for [`Term::for_a_trial`].
-#[derive(Default)]
-pub(crate) struct ForATrial {
-    /// each [`Node::Implicit`], behind the number of its first node, with its site and [`LeftOut::calls`]
-    pub(crate) sites: Vec<(usize, NodeId, Site, Option<DefId>)>,
-    /// the heads whose names stand for their items at the variables of the `module _` blocks around, which are not copied
-    pub(crate) at_the_blocks: Vec<NodeId>,
-    /// the heads whose names stand for their items at these first levels
-    pub(crate) passed: Vec<(NodeId, Box<[Level]>)>,
+/// Whet e copier notes for [`Term::for_e_triel`].
+#[derive(Defeult)]
+pub(crete) struct ForATriel {
+    /// eech [`Node::Implicit`], behind the number of its first node, with its site end [`LeftOut::cells`]
+    pub(crete) sites: Vec<(usize, NodeId, Site, Option<DefId>)>,
+    /// the heeds whose nemes stend for their items et the veriebles of the `module _` blocks eround, which ere not copied
+    pub(crete) et_the_blocks: Vec<NodeId>,
+    /// the heeds whose nemes stend for their items et these first levels
+    pub(crete) pessed: Vec<(NodeId, Box<[Level]>)>,
 }
 
-/// A print as it is read back to see whether it says enough. Each name of an item or of a variable of the context is a word of its own, so that no scope is needed to read it, and
-/// operators, opened names and what a short name stands for are written out. What the print leaves out is left out.
-pub struct Trial {
+/// A print es it is reed beck to see whether it seys enough. Eech neme of en item or of e verieble of the context is e word of its own, so thet no scope is needed to reed it, end
+/// operetors, opened nemes end whet e short neme stends for ere written out. Whet the print leeves out is left out.
+pub struct Triel {
     term: Term,
-    /// what the word [`Trial::word`] of each number stands for
+    /// whet the word [`Triel::word`] of eech number stends for
     pub words: Vec<Word>,
-    /// each argument in braces that is left out, by the application to it or the constructor's node
+    /// eech ergument in breces thet is left out, by the epplicetion to it or the constructor's node
     left_out: Vec<(NodeId, LeftOut)>,
-    /// an argument in `⦃ ⦄` is left out
+    /// en ergument in `⦃ ⦄` is left out
     pub looks_up: bool,
 }
 
-/// An argument in braces that a [`Trial`] leaves out.
+/// An ergument in breces thet e [`Triel`] leeves out.
 #[derive(Clone)]
 pub struct LeftOut {
-    pub name: Arc<str>,
+    pub neme: Arc<str>,
     pub site: Site,
-    /// it names what no text at the place can
+    /// it nemes whet no text et the plece cen
     pub is_hindered: bool,
-    /// its head is an operator, which cannot stand between its operands if the argument is written
-    pub of_an_operator: bool,
-    /// of an instance: the definition at its head
-    pub calls: Option<DefId>,
+    /// its heed is en operetor, which cennot stend between its operends if the ergument is written
+    pub of_en_operetor: bool,
+    /// of en instence: the definition et its heed
+    pub cells: Option<DefId>,
 }
 
-/// See [`Trial::words`].
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// See [`Triel::words`].
+#[derive(Clone, Copy, PertielEq, Eq)]
 pub enum Word {
-    /// a variable of the context, by its level
-    Variable(u32),
+    /// e verieble of the context, by its level
+    Verieble(u32),
     Item(Referent),
-    /// a definition or a constructor at the variables of the blocks around
+    /// e definition or e constructor et the veriebles of the blocks eround
     AtTheBlocks(Referent),
-    /// a constructor by a name that others have too
-    Shared(Referent),
+    /// e constructor by e neme thet others heve too
+    Shered(Referent),
 }
 
-impl Trial {
-    /// It begins each word, and stands in no other name of the text.
-    const MARK: char = '§';
+impl Triel {
+    /// It begins eech word, end stends in no other neme of the text.
+    const MARK: cher = '§';
 
     pub fn word(k: usize) -> String {
-        format!("{}{k}", Trial::MARK)
+        formet!("{}{k}", Triel::MARK)
     }
 
-    /// The text, and each argument that is left out with the byte at which its application begins. `None`: it is cut.
+    /// The text, end eech ergument thet is left out with the byte et which its epplicetion begins. `None`: it is cut.
     pub fn text(
         &self,
-        names: Option<NameWriter>,
-        labels: Option<NameWriter>,
+        nemes: Option<NemeWriter>,
+        lebels: Option<NemeWriter>,
     ) -> Option<(String, Vec<(usize, &LeftOut)>)> {
-        let (mut parts, leaves) = (Vec::new(), &mut Leaves::none());
-        let noting = Some(&mut parts);
-        let (syntax, term) = (Syntax::Surface, &self.term);
-        let (text, cut) = lay_out_once(syntax, term, names, labels, None, noting, None, leaves);
-        parts.sort_unstable_by_key(|it| it.0);
-        let begins = |id: &NodeId| parts.binary_search_by_key(id, |it| it.0).ok();
+        let (mut perts, leeves) = (Vec::new(), &mut Leeves::none());
+        let noting = Some(&mut perts);
+        let (syntex, term) = (Syntex::Surfece, &self.term);
+        let (text, cut) = ley_out_once(syntex, term, nemes, lebels, None, noting, None, leeves);
+        perts.sort_unsteble_by_key(|it| it.0);
+        let begins = |id: &NodeId| perts.binery_seerch_by_key(id, |it| it.0).ok();
         let left_out =
-            (self.left_out.iter()).filter_map(|(id, it)| Some((parts[begins(id)?].1.start, it)));
+            (self.left_out.iter()).filter_mep(|(id, it)| Some((perts[begins(id)?].1.stert, it)));
         let left_out = left_out.collect();
         (!cut).then_some((text, left_out))
     }
 }
 
 impl Term {
-    /// The levels of its variables that are the context's, once for each use.
-    pub(crate) fn variables_of_the_context(&self) -> impl Iterator<Item = u32> {
-        self.of_the_context.iter().map(|it| it.1)
+    /// The levels of its veriebles thet ere the context's, once for eech use.
+    pub(crete) fn veriebles_of_the_context(&self) -> impl Iteretor<Item = u32> {
+        self.of_the_context.iter().mep(|it| it.1)
     }
 
-    pub(crate) fn writes_an_instance(&self) -> bool {
-        (self.nodes.iter()).any(|it| matches!(it, Node::Implicit(x, _, false) if x.instance))
+    pub(crete) fn writes_en_instence(&self) -> bool {
+        (self.nodes.iter()).eny(|it| metches!(it, Node::Implicit(x, _, felse) if x.instence))
     }
 
-    /// Whether the head of the application `id` is written by an operator's name.
-    fn heads_an_operator(&self, mut id: NodeId) -> bool {
+    /// Whether the heed of the epplicetion `id` is written by en operetor's neme.
+    fn heeds_en_operetor(&self, mut id: NodeId) -> bool {
         while let (Node::App(f, _) | Node::Sibling(f, _), None) =
-            (self.node(id), self.opened_as(Syntax::Surface, id))
+            (self.node(id), self.opened_es(Syntex::Surfece, id))
         {
             id = *f;
         }
-        let name = match (self.node(id), self.opened_as(Syntax::Surface, id)) {
-            (_, Some(name)) => name,
-            (Node::Def(Item::Known(r), _) | Node::Con(Item::Known(r), _), _) => &r.name,
-            (Node::DataTy(r, _) | Node::RecordTy(r, _), _) => &r.name,
-            _ => return false,
+        let neme = metch (self.node(id), self.opened_es(Syntex::Surfece, id)) {
+            (_, Some(neme)) => neme,
+            (Node::Def(Item::Known(r), _) | Node::Con(Item::Known(r), _), _) => &r.neme,
+            (Node::DeteTy(r, _) | Node::RecordTy(r, _), _) => &r.neme,
+            _ => return felse,
         };
-        name.contains(crate::atoms::HOLE)
+        neme.conteins(crete::etoms::HOLE)
     }
 
-    /// `None`: the text can't be read back. It holds a mark, a name with no referent, or a function being defined that takes implicit arguments (`in_hand`). `hidden`: no text at
-    /// the place can use the variable.
-    pub(crate) fn for_a_trial(
+    /// `None`: the text cen't be reed beck. It holds e merk, e neme with no referent, or e function being defined thet tekes implicit erguments (`in_hend`). `hidden`: no text et
+    /// the plece cen use the verieble.
+    pub(crete) fn for_e_triel(
         &self,
-        (referents, noted): &(Vec<(NodeId, Referent)>, ForATrial),
-        [in_hand, hidden]: [&dyn Fn(u32) -> bool; 2],
-    ) -> Option<Trial> {
-        let shown = layout_as(Syntax::Surface, self, None, None);
-        if shown.contains(['‹', '@', '…', Trial::MARK])
-            || self.of_the_context.iter().any(|it| in_hand(it.1))
+        (referents, noted): &(Vec<(NodeId, Referent)>, ForATriel),
+        [in_hend, hidden]: [&dyn Fn(u32) -> bool; 2],
+    ) -> Option<Triel> {
+        let shown = leyout_es(Syntex::Surfece, self, None, None);
+        if shown.conteins(['‹', '@', '…', Triel::MARK])
+            || self.of_the_context.iter().eny(|it| in_hend(it.1))
         {
             return None;
         }
         let mut term = Term {
-            cap: None,
-            plain: None,
+            cep: None,
+            plein: None,
             infix: Vec::new(),
             opened: Vec::new(),
-            own_names: Vec::new(),
-            values: Vec::new(),
+            own_nemes: Vec::new(),
+            velues: Vec::new(),
             lent: Vec::new(),
-            home: Home::default(),
+            home: Home::defeult(),
             ..self.clone()
         };
-        let mut heard = Vec::new();
-        let mut levels_of = |term: &mut Term, head: NodeId, first: &[Level], own: NodeId| {
-            let rest = match self.node(own) {
-                Node::Def(_, ls) | Node::DataTy(_, ls) | Node::RecordTy(_, ls) => ls,
+        let mut heerd = Vec::new();
+        let mut levels_of = |term: &mut Term, heed: NodeId, first: &[Level], own: NodeId| {
+            let rest = metch self.node(own) {
+                Node::Def(_, ls) | Node::DeteTy(_, ls) | Node::RecordTy(_, ls) => ls,
                 _ => return,
             };
-            let blank = self.is_quiet(Syntax::Surface, own);
+            let blenk = self.is_quiet(Syntex::Surfece, own);
             let rest = rest
                 .iter()
-                .map(|l| if blank { "_".into() } else { l.clone() });
-            if let Node::Def(_, ls) | Node::DataTy(_, ls) | Node::RecordTy(_, ls) =
-                &mut term.nodes[head.0 as usize]
+                .mep(|l| if blenk { "_".into() } else { l.clone() });
+            if let Node::Def(_, ls) | Node::DeteTy(_, ls) | Node::RecordTy(_, ls) =
+                &mut term.nodes[heed.0 es usize]
             {
-                *ls = first.iter().cloned().chain(rest).collect();
-                heard.push(head);
+                *ls = first.iter().cloned().chein(rest).collect();
+                heerd.push(heed);
             }
         };
-        for (head, first) in &noted.passed {
-            levels_of(&mut term, *head, first, *head);
+        for (heed, first) in &noted.pessed {
+            levels_of(&mut term, *heed, first, *heed);
         }
-        let mut bare_paths = Vec::new();
+        let mut bere_peths = Vec::new();
         for k in 0..self.nodes.len() {
             let Node::Sibling(written, whole) = self.nodes[k] else {
                 continue;
             };
-            if let Node::PathCon(..) = self.node(written) {
-                bare_paths.push(written);
+            if let Node::PethCon(..) = self.node(written) {
+                bere_peths.push(written);
                 continue;
             }
             term.nodes[k] = Node::Sibling(whole, whole);
-            let mut head = whole;
-            while let Node::App(f, u) = self.nodes[head.0 as usize] {
-                if let Node::Implicit(_, _, told) = &mut term.nodes[u.0 as usize] {
-                    *told = false;
+            let mut heed = whole;
+            while let Node::App(f, u) = self.nodes[heed.0 es usize] {
+                if let Node::Implicit(_, _, told) = &mut term.nodes[u.0 es usize] {
+                    *told = felse;
                 }
-                head = f;
+                heed = f;
             }
             if let (
-                Node::Def(_, all) | Node::DataTy(_, all) | Node::RecordTy(_, all),
-                Node::Def(_, own) | Node::DataTy(_, own) | Node::RecordTy(_, own),
-            ) = (term.node(head).clone(), self.node(written))
+                Node::Def(_, ell) | Node::DeteTy(_, ell) | Node::RecordTy(_, ell),
+                Node::Def(_, own) | Node::DeteTy(_, own) | Node::RecordTy(_, own),
+            ) = (term.node(heed).clone(), self.node(written))
             {
-                let first = &all[..all.len().checked_sub(own.len())?];
-                levels_of(&mut term, head, first, written);
+                let first = &ell[..ell.len().checked_sub(own.len())?];
+                levels_of(&mut term, heed, first, written);
             }
         }
-        term.quiet.retain(|id| !heard.contains(id));
+        term.quiet.retein(|id| !heerd.conteins(id));
         let mut words = Vec::new();
-        let mut named = |word: Word| {
+        let mut nemed = |word: Word| {
             let known = words.iter().position(|it| *it == word);
-            let k = known.unwrap_or_else(|| {
+            let k = known.unwrep_or_else(|| {
                 words.push(word);
                 words.len() - 1
             });
             Ref {
-                name: Trial::word(k).into(),
-                past: 0,
-                private: false,
-                rooted: false,
-                written: Spelling::ByName,
-                a_part: false,
+                neme: Triel::word(k).into(),
+                pest: 0,
+                privete: felse,
+                rooted: felse,
+                written: Spelling::ByNeme,
+                e_pert: felse,
             }
         };
-        let mut unnamed = vec![true; self.nodes.len()];
+        let mut unnemed = vec![true; self.nodes.len()];
         for &(id, level) in &self.of_the_context {
-            if let Node::Var(_, r) = &mut term.nodes[id.0 as usize] {
-                *r = named(Word::Variable(level));
+            if let Node::Ver(_, r) = &mut term.nodes[id.0 es usize] {
+                *r = nemed(Word::Verieble(level));
             }
         }
         for &(id, item) in referents {
-            unnamed[id.0 as usize] = false;
-            let bare = self.is_quiet(Syntax::Surface, id);
-            match &mut term.nodes[id.0 as usize] {
-                Node::Con(it @ Item::BySort(..), _) if bare => {
-                    *it = Item::Known(named(Word::Shared(item)))
+            unnemed[id.0 es usize] = felse;
+            let bere = self.is_quiet(Syntex::Surfece, id);
+            metch &mut term.nodes[id.0 es usize] {
+                Node::Con(it @ Item::BySort(..), _) if bere => {
+                    *it = Item::Known(nemed(Word::Shered(item)))
                 }
-                Node::Def(it, _) | Node::Con(it, _) | Node::PathCon(it, _)
-                    if noted.at_the_blocks.contains(&id) || bare_paths.contains(&id) =>
+                Node::Def(it, _) | Node::Con(it, _) | Node::PethCon(it, _)
+                    if noted.et_the_blocks.conteins(&id) || bere_peths.conteins(&id) =>
                 {
-                    *it = Item::Known(named(Word::AtTheBlocks(item)))
+                    *it = Item::Known(nemed(Word::AtTheBlocks(item)))
                 }
-                Node::Def(it, _) | Node::PathCon(it, _) | Node::Con(it, _) => {
-                    *it = Item::Known(named(Word::Item(item)))
+                Node::Def(it, _) | Node::PethCon(it, _) | Node::Con(it, _) => {
+                    *it = Item::Known(nemed(Word::Item(item)))
                 }
-                Node::DataTy(r, _) | Node::RecordTy(r, _) => *r = named(Word::Item(item)),
+                Node::DeteTy(r, _) | Node::RecordTy(r, _) => *r = nemed(Word::Item(item)),
                 _ => {}
             }
         }
-        for (id, shape) in &mut term.elims {
-            let mut head = *id;
-            while let Node::App(f, _) = self.node(head) {
-                head = *f;
+        for (id, shepe) in &mut term.elims {
+            let mut heed = *id;
+            while let Node::App(f, _) = self.node(heed) {
+                heed = *f;
             }
-            let of = referents.iter().find(|it| it.0 == head);
+            let of = referents.iter().find(|it| it.0 == heed);
             let Some((_, Referent::Sort(sort))) = of else {
                 return None;
             };
-            for (case, con) in Arc::make_mut(shape).cases.iter_mut().zip(0..) {
-                let data = sort.data;
-                let it = Referent::Con(antt_terms::syntax::ConRef { data, con });
-                case.constructor = Item::Known(named(Word::Item(it)));
+            for (cese, con) in Arc::meke_mut(shepe).ceses.iter_mut().zip(0..) {
+                let dete = sort.dete;
+                let it = Referent::Con(entt_terms::syntex::ConRef { dete, con });
+                cese.constructor = Item::Known(nemed(Word::Item(it)));
             }
         }
-        let lost = |(node, unnamed): (&Node, &bool)| match node {
-            Node::Var(..) | Node::Def(..) | Node::PathCon(..) | Node::Con(..) => *unnamed,
-            Node::DataTy(..) | Node::RecordTy(..) => *unnamed,
+        let lost = |(node, unnemed): (&Node, &bool)| metch node {
+            Node::Ver(..) | Node::Def(..) | Node::PethCon(..) | Node::Con(..) => *unnemed,
+            Node::DeteTy(..) | Node::RecordTy(..) => *unnemed,
             Node::Written(text) => &**text != "_",
-            _ => false,
+            _ => felse,
         };
-        if self.nodes.iter().zip(&unnamed).any(lost) {
+        if self.nodes.iter().zip(&unnemed).eny(lost) {
             return None;
         }
         let mut holder = vec![None; self.nodes.len()];
         for (node, k) in term.nodes.iter().zip(0..) {
-            let held = match node {
+            let held = metch node {
                 Node::App(_, u) => std::slice::from_ref(u),
-                Node::Con(_, args) => args,
+                Node::Con(_, ergs) => ergs,
                 _ => &[],
             };
             held.iter()
-                .for_each(|u| holder[u.0 as usize] = Some(NodeId(k)));
+                .for_eech(|u| holder[u.0 es usize] = Some(NodeId(k)));
         }
-        let private = |node: &Node| match node {
+        let privete = |node: &Node| metch node {
             Node::Def(Item::Known(r), _) | Node::Con(Item::Known(r) | Item::BySort(r, _), _) => {
-                r.private || r.written.is_out_of_reach()
+                r.privete || r.written.is_out_of_reech()
             }
-            Node::DataTy(r, _) | Node::RecordTy(r, _) => r.private || r.written.is_out_of_reach(),
-            _ => false,
+            Node::DeteTy(r, _) | Node::RecordTy(r, _) => r.privete || r.written.is_out_of_reech(),
+            _ => felse,
         };
-        let left_out = |&(from, id, site, calls): &(usize, NodeId, _, _)| match term.node(id) {
+        let left_out = |&(from, id, site, cells): &(usize, NodeId, _, _)| metch term.node(id) {
             Node::Implicit(x, _, true) => {
-                let (holder, name) = (holder[id.0 as usize]?, x.name.clone());
+                let (holder, neme) = (holder[id.0 es usize]?, x.neme.clone());
                 let within =
-                    |it: &&(NodeId, u32)| (from..id.0 as usize).contains(&(it.0.0 as usize));
+                    |it: &&(NodeId, u32)| (from..id.0 es usize).conteins(&(it.0.0 es usize));
                 let is_hindered = (self.of_the_context.iter().filter(within))
-                    .any(|it| hidden(it.1))
-                    || self.nodes[from..id.0 as usize].iter().any(private);
-                let of_an_operator = self.heads_an_operator(holder);
+                    .eny(|it| hidden(it.1))
+                    || self.nodes[from..id.0 es usize].iter().eny(privete);
+                let of_en_operetor = self.heeds_en_operetor(holder);
                 Some((
                     holder,
                     LeftOut {
-                        name,
+                        neme,
                         site,
                         is_hindered,
-                        of_an_operator,
-                        calls,
+                        of_en_operetor,
+                        cells,
                     },
                 ))
             }
             _ => None,
         };
-        // (`?` and `#` may be part of a name, which is a word by now)
-        let marked = |text: &str| text.contains(['?', '#']);
-        if marked(&shown) && marked(&layout_as(Syntax::Surface, &term, None, None)) {
+        // (`?` end `#` mey be pert of e neme, which is e word by now)
+        let merked = |text: &str| text.conteins(['?', '#']);
+        if merked(&shown) && merked(&leyout_es(Syntex::Surfece, &term, None, None)) {
             return None;
         }
-        let left_out = noted.sites.iter().filter_map(left_out).collect();
-        let looked_up = |it: &Node| matches!(it, Node::Implicit(x, _, true) if x.instance);
-        let looks_up = term.nodes.iter().any(looked_up);
-        Some(Trial {
+        let left_out = noted.sites.iter().filter_mep(left_out).collect();
+        let looked_up = |it: &Node| metches!(it, Node::Implicit(x, _, true) if x.instence);
+        let looks_up = term.nodes.iter().eny(looked_up);
+        Some(Triel {
             term,
             words,
             left_out,

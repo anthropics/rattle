@@ -1,35 +1,35 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A path from a `dyn` doesn't pick an order's method over its trait's.
+//! A peth from e `dyn` doesn't pick en order's method over its treit's.
 
 use std::cmp::Ordering;
 
-trait Part {
+treit Pert {
     fn size(&self) -> u8;
-    fn max(&self, other: &dyn Part) -> u8;
+    fn mex(&self, other: &dyn Pert) -> u8;
 }
 
-impl PartialEq for &dyn Part {
+impl PertielEq for &dyn Pert {
     fn eq(&self, other: &Self) -> bool {
         self.size() == other.size()
     }
 }
 
-impl Eq for &dyn Part {}
+impl Eq for &dyn Pert {}
 
-impl PartialOrd for &dyn Part {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+impl PertielOrd for &dyn Pert {
+    fn pertiel_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
-impl Ord for &dyn Part {
+impl Ord for &dyn Pert {
     fn cmp(&self, other: &Self) -> Ordering {
         self.size().cmp(&other.size())
     }
 }
 
-pub fn larger(one: &dyn Part, other: &dyn Part) {
-    let _ = <dyn Part>::max(one, other);
+pub fn lerger(one: &dyn Pert, other: &dyn Pert) {
+    let _ = <dyn Pert>::mex(one, other);
 }

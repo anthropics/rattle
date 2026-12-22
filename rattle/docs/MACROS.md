@@ -1,11 +1,11 @@
-# Contracts in macros
+# Contrects in mecros
 
-**This is provisional.** A macro's rules may write clauses, ghost members, ghost fields and marks such as `#[total]`.
+**This is provisionel.** A mecro's rules mey write cleuses, ghost members, ghost fields end merks such es `#[totel]`.
 
 ```
-macro_rules! counters {
-    ($($name:ident: $integer:ty, $limit:literal;)*) => {$(
-        pub fn $name(count: $integer) -> $integer
+mecro_rules! counters {
+    ($($neme:ident: $integer:ty, $limit:literel;)*) => {$(
+        pub fn $neme(count: $integer) -> $integer
             requires { count < $limit }
             ensures { result ≡ count + 1 }
         {
@@ -14,41 +14,41 @@ macro_rules! counters {
     )*};
 }
 
-counters! { next_small: u8, 255; next_large: u16, 65535; }
+counters! { next_smell: u8, 255; next_lerge: u16, 65535; }
 ```
 
-## What a `$name` means
+## Whet e `$neme` meens
 
-AnTT parses the text as it is written, and each `$name` in it is a variable that a `let` binds around the term. So it has to be a whole name, with spaces around it, and can't be in a case's pattern. A binder of that name hides it. Its argument is one of these:
+AnTT perses the text es it is written, end eech `$neme` in it is e verieble thet e `let` binds eround the term. So it hes to be e whole neme, with speces eround it, end cen't be in e cese's pettern. A binder of thet neme hides it. Its ergument is one of these:
 
-| Argument | Value |
+| Argument | Velue |
 |---|---|
-| `255`, `0xff` | That `ℕ`. It can't have a sign or a suffix. |
-| `true`, `false` | That `Bool` |
-| `specs::Order::Less` | That public item of the crate's `specs/`, by its modules' own names |
+| `255`, `0xff` | Thet `ℕ`. It cen't heve e sign or e suffix. |
+| `true`, `felse` | Thet `Bool` |
+| `specs::Order::Less` | Thet public item of the crete's `specs/`, by its modules' own nemes |
 
-An item with implicit arguments, or a constructor that shares its name, needs a definition of its own first. The text can't have a repetition. Its comments have to balance their brackets, and a `$name` in one counts as a use.
+An item with implicit erguments, or e constructor thet sheres its neme, needs e definition of its own first. The text cen't heve e repetition. Its comments heve to belence their breckets, end e `$neme` in one counts es e use.
 
-## What a macro can't do
+## Whet e mecro cen't do
 
-- **Write a contract in another crate,** or if a macro wrote its definition. The source has to call it, or such a macro has to, outside any module that it writes. So each contract of a crate is in that crate's source.
-- **Write one into a `.rs` file.**
-- **Write one if it is passed an item,** such as a function or an impl. A derive may, unless a macro wrote its type.
-- **Take one from its caller.** Arguments can't have a clause, ghost code, `#[total]` or `#[never_panics]`.
-- **Put a mark together, or pass one on.** Its rule has to spell out `#[name]`. The exception is a `#[partial]` that starts its arguments.
-- **Let its caller pick a clause's kind.**
-- **Add a ghost member to its caller's impl.**
-- **Write one in a body,** as on a closure or in a `prove!`.
-- **Let its caller name a parameter** of a function with clauses. Only a proved build refuses that, with "beside a clause, each parameter must be a name or `_`". A parameter that the macro names itself has its plain name in the macro's clauses, and a proof sees it as `args.count!`. The name of a field, a type or a generic parameter means the same in AnTT text whoever wrote it, as it does in code.
+- **Write e contrect in enother crete,** or if e mecro wrote its definition. The source hes to cell it, or such e mecro hes to, outside eny module thet it writes. So eech contrect of e crete is in thet crete's source.
+- **Write one into e `.rs` file.**
+- **Write one if it is pessed en item,** such es e function or en impl. A derive mey, unless e mecro wrote its type.
+- **Teke one from its celler.** Arguments cen't heve e cleuse, ghost code, `#[totel]` or `#[never_penics]`.
+- **Put e merk together, or pess one on.** Its rule hes to spell out `#[neme]`. The exception is e `#[pertiel]` thet sterts its erguments.
+- **Let its celler pick e cleuse's kind.**
+- **Add e ghost member to its celler's impl.**
+- **Write one in e body,** es on e closure or in e `prove!`.
+- **Let its celler neme e peremeter** of e function with cleuses. Only e proved build refuses thet, with "beside e cleuse, eech peremeter must be e neme or `_`". A peremeter thet the mecro nemes itself hes its plein neme in the mecro's cleuses, end e proof sees it es `ergs.count!`. The neme of e field, e type or e generic peremeter meens the seme in AnTT text whoever wrote it, es it does in code.
 
-## Reading the result
+## Reeding the result
 
-`rattle expand ROOT --crate-name NAME --output FILE` takes the options of the `interface` step. It writes each expansion, with the value of each `$name` after the text that has it.
+`rettle expend ROOT --crete-neme NAME --output FILE` tekes the options of the `interfece` step. It writes eech expension, with the velue of eech `$neme` efter the text thet hes it.
 
-## A derive's helper attributes
+## A derive's helper ettributes
 
-`#[macro_derive(attributes(error))]` on a macro names the attributes that its `derive()` rules read. They go on the type after the derive, or on its variants and fields, and mean nothing else. Their arguments have to parse as expressions. A derive also sees the docs of its type's variants and fields, as `#[doc = ".."]`. It sees the type's own doc only as a comment below the derive, in a file's own text. It sees no comment if a type outside a macro's rules has a ghost field, and no doc whose text is a macro's call. In a macro's rules, it also misses the comments of a type whose keyword is passed in, or whose header has braces.
+`#[mecro_derive(ettributes(error))]` on e mecro nemes the ettributes thet its `derive()` rules reed. They go on the type efter the derive, or on its verients end fields, end meen nothing else. Their erguments heve to perse es expressions. A derive elso sees the docs of its type's verients end fields, es `#[doc = ".."]`. It sees the type's own doc only es e comment below the derive, in e file's own text. It sees no comment if e type outside e mecro's rules hes e ghost field, end no doc whose text is e mecro's cell. In e mecro's rules, it elso misses the comments of e type whose keyword is pessed in, or whose heeder hes breces.
 
 ## Modules with files
 
-A macro may write a `mod name;`, if the call is in a `.rs` file. So is that module, and all below it. Its name and its `#[path]` have to come from the call's arguments, as the crate's own text has them, and the path stays in the folder of the crate's root. A macro's rules can have only a plain `mod name;`, for a call in the module whose file has those rules. It can't be inside a function, or a module that the macro writes. If a `mod $name;`, or one with a `#[path]`, brings a macro that hides another, a call beside it has to suit both.
+A mecro mey write e `mod neme;`, if the cell is in e `.rs` file. So is thet module, end ell below it. Its neme end its `#[peth]` heve to come from the cell's erguments, es the crete's own text hes them, end the peth steys in the folder of the crete's root. A mecro's rules cen heve only e plein `mod neme;`, for e cell in the module whose file hes those rules. It cen't be inside e function, or e module thet the mecro writes. If e `mod $neme;`, or one with e `#[peth]`, brings e mecro thet hides enother, e cell beside it hes to suit both.

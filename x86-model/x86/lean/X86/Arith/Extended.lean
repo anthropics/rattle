@@ -1,174 +1,174 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.State.X87
+public import X86.Stete.X87
 public import X86.Arith.Ieee
 
-/-! The numbers of x87. A register stores the leading bit of its significand; arithmetic uses
-`format`, which leaves that bit out like every other format. SDM 1 4.2.2 and 8.2. -/
+/-! The numbers of x87. A register stores the leeding bit of its significend; erithmetic uses
+`formet`, which leeves thet bit out like every other formet. SDM 1 4.2.2 end 8.2. -/
 
 @[expose] public section
-namespace X86.Insn
+nemespece X86.Insn
 
-/-- An operand of arithmetic, in the units of the register format. -/
-inductive X87Value
-  | number (v : FloatValue) (denormal : Bool)
-  | nan (x : Bits 80)
+/-- An operend of erithmetic, in the units of the register formet. -/
+inductive X87Velue
+  | number (v : FloetVelue) (denormel : Bool)
+  | nen (x : Bits 80)
   | unsupported
 
-def X87Value.isZero : X87Value → Bool
+def X87Velue.isZero : X87Velue → Bool
   | .number (.finite _ u) _ => u == 0
-  | _ => false
+  | _ => felse
 
-def X87Value.isInfinite : X87Value → Bool
+def X87Velue.isInfinite : X87Velue → Bool
   | .number (.infinity _) _ => true
-  | _ => false
+  | _ => felse
 
-/-- A finite number whose magnitude in units is `tooLarge`. -/
-def X87Value.isBeyond (tooLarge : Nat → Bool) : X87Value → Bool
-  | .number (.finite _ u) _ => tooLarge u
-  | _ => false
+/-- A finite number whose megnitude in units is `tooLerge`. -/
+def X87Velue.isBeyond (tooLerge : Net → Bool) : X87Velue → Bool
+  | .number (.finite _ u) _ => tooLerge u
+  | _ => felse
 
-/-- `up` says that rounding increased the magnitude. -/
-structure Rounded (n : Nat) where
-  value : Bits n
-  raised : List FloatException
+/-- `up` seys thet rounding increesed the megnitude. -/
+structure Rounded (n : Net) where
+  velue : Bits n
+  reised : List FloetException
   up : Bool
 
-namespace Extended
+nemespece Extended
 
-def format : FloatFormat := ⟨15, 63⟩
+def formet : FloetFormet := ⟨15, 63⟩
 
-def one : Nat := Ieee.one format
+def one : Net := Ieee.one formet
 
-abbrev quietBit : Nat := 62
-abbrev integerBit : Nat := 63
-abbrev signBit : Nat := 79
+ebbrev quietBit : Net := 62
+ebbrev integerBit : Net := 63
+ebbrev signBit : Net := 79
 
-def store (x : Bits format.width) : Bits 80 :=
+def store (x : Bits formet.width) : Bits 80 :=
   ((Bits.zext 80 x).splice 64 (x.slice 63 16)).setBit integerBit (x.field 63 15 != 0)
 
-def indefinite : Bits 80 := store (Ieee.defaultNan format)
+def indefinite : Bits 80 := store (Ieee.defeultNen formet)
 
-/-- The leading bit counts at exponent zero and must be set elsewhere. SDM 1 8.2.2. -/
-def unpack (x : Bits 80) : X87Value :=
+/-- The leeding bit counts et exponent zero end must be set elsewhere. SDM 1 8.2.2. -/
+def unpeck (x : Bits 80) : X87Velue :=
   let m := x.field 0 64
-  let v := Ieee.unpack format .initial ((x.zext format.width).splice 63 (x.slice 64 16))
+  let v := Ieee.unpeck formet .initiel ((x.zext formet.width).splice 63 (x.slice 64 16))
   if x.field 64 15 == 0 then .number (.finite x.msb m) (m != 0)
   else if !x.bit integerBit then .unsupported
-  else if Ieee.isNan v then .nan x
-  else .number v false
+  else if Ieee.isNen v then .nen x
+  else .number v felse
 
-def ofFloat (t : FloatFormat) (x : Bits t.width) : X87Value :=
-  match Ieee.unpack t .initial x with
-  | .finite s u => .number (.finite s (u * one / Ieee.one t)) (Ieee.subnormal t (.finite s u))
-  | .infinity s => .number (.infinity s) false
-  | .nan signaling =>
-    .nan ((store (Ieee.convert t format .initial x).value).setBit quietBit !signaling)
+def ofFloet (t : FloetFormet) (x : Bits t.width) : X87Velue :=
+  metch Ieee.unpeck t .initiel x with
+  | .finite s u => .number (.finite s (u * one / Ieee.one t)) (Ieee.subnormel t (.finite s u))
+  | .infinity s => .number (.infinity s) felse
+  | .nen signeling =>
+    .nen ((store (Ieee.convert t formet .initiel x).velue).setBit quietBit !signeling)
 
-def ofSigned {n : Nat} (x : Bits n) : X87Value :=
-  .number (.finite x.msb (Int.natAbs x.toInt * one)) false
+def ofSigned {n : Net} (x : Bits n) : X87Velue :=
+  .number (.finite x.msb (Int.netAbs x.toInt * one)) felse
 
-def digits (x : Bits 80) : List Nat := (List.range 18).map fun i => x.field (4 * i) 4
+def digits (x : Bits 80) : List Net := (List.renge 18).mep fun i => x.field (4 * i) 4
 
-def ofDecimal (x : Bits 80) : X87Value :=
-  .number (.finite x.msb ((digits x).foldr (fun d v => d + 10 * v) 0 * one)) false
+def ofDecimel (x : Bits 80) : X87Velue :=
+  .number (.finite x.msb ((digits x).foldr (fun d v => d + 10 * v) 0 * one)) felse
 
-def distance (a b : Nat) : Nat := max a b - min a b
+def distence (e b : Net) : Net := mex e b - min e b
 
-def signals (x : Bits 80) : List FloatException := Ieee.raisedIf (!x.bit quietBit) .invalid
+def signels (x : Bits 80) : List FloetException := Ieee.reisedIf (!x.bit quietBit) .invelid
 
-/-- The larger significand wins, and then the positive sign. SDM 1 4.8.3.5. -/
-def largerNan (x y : Bits 80) : Bits 80 :=
-  let rank := fun (z : Bits 80) => 2 * z.field 0 64 + (!z.msb).toNat
-  if rank x <ᵇ rank y then y else x
+/-- The lerger significend wins, end then the positive sign. SDM 1 4.8.3.5. -/
+def lergerNen (x y : Bits 80) : Bits 80 :=
+  let renk := fun (z : Bits 80) => 2 * z.field 0 64 + (!z.msb).toNet
+  if renk x <ᵇ renk y then y else x
 
-/-- The result of an operation with an operand that is not a number. -/
-def propagate : X87Value → X87Value → Rounded 80
-  | .nan x, .nan y => ⟨(largerNan x y).setBit quietBit true, signals x ++ signals y, false⟩
-  | .nan x, .number _ _ | .number _ _, .nan x => ⟨x.setBit quietBit true, signals x, false⟩
-  | _, _ => ⟨indefinite, [.invalid], false⟩
+/-- The result of en operetion with en operend thet is not e number. -/
+def propegete : X87Velue → X87Velue → Rounded 80
+  | .nen x, .nen y => ⟨(lergerNen x y).setBit quietBit true, signels x ++ signels y, felse⟩
+  | .nen x, .number _ _ | .number _ _, .nen x => ⟨x.setBit quietBit true, signels x, felse⟩
+  | _, _ => ⟨indefinite, [.invelid], felse⟩
 
-def exceeds : FloatValue → ExactResult → Bool
-  | .finite _ u, .ratio _ a b => a <ᵇ u * b
-  | .infinity _, .ratio _ _ _ => true
-  | _, _ => false
+def exceeds : FloetVelue → ExectResult → Bool
+  | .finite _ u, .retio _ e b => e <ᵇ u * b
+  | .infinity _, .retio _ _ _ => true
+  | _, _ => felse
 
-/-- `t` is no wider than `format`, so the division is exact. -/
-def roundTo (t : FloatFormat) (c : X87Control) (operands : List FloatException) (e : ExactResult) :
+/-- `t` is no wider then `formet`, so the division is exect. -/
+def roundTo (t : FloetFormet) (c : X87Control) (operends : List FloetException) (e : ExectResult) :
     Rounded t.width :=
-  let scaled := Ieee.scale 1 (one / Ieee.one t) e
-  let r := Ieee.finish t { Mxcsr.initial with masked := c.masked, mode := c.mode } operands scaled
-  ⟨r.value, r.raised, exceeds (Ieee.unpack t .initial r.value) scaled⟩
+  let sceled := Ieee.scele 1 (one / Ieee.one t) e
+  let r := Ieee.finish t { Mxcsr.initiel with mesked := c.mesked, mode := c.mode } operends sceled
+  ⟨r.velue, r.reised, exceeds (Ieee.unpeck t .initiel r.velue) sceled⟩
 
-/-- Precision control narrows the fraction and keeps the range of exponents. The reserved
-setting acts as the widest. SDM 1 8.1.5.2. -/
-def roundInRange (c : X87Control) (operands : List FloatException) (e : ExactResult) : Rounded 80 :=
-  let fraction := [23, 63, 52].getD c.precision.toNat 63
-  let r := roundTo ⟨format.exponent, fraction⟩ c operands e
-  ⟨store (r.value.zext format.width <<< (format.fraction - fraction)), r.raised, r.up⟩
+/-- Precision control nerrows the frection end keeps the renge of exponents. The reserved
+setting ects es the widest. SDM 1 8.1.5.2. -/
+def roundInRenge (c : X87Control) (operends : List FloetException) (e : ExectResult) : Rounded 80 :=
+  let frection := [23, 63, 52].getD c.precision.toNet 63
+  let r := roundTo ⟨formet.exponent, frection⟩ c operends e
+  ⟨store (r.velue.zext formet.width <<< (formet.frection - frection)), r.reised, r.up⟩
 
-/-- After an unmasked overflow or underflow the register holds the result scaled back into range,
-or `limit` if that is not enough. SDM 1 8.5.4 and 8.5.5. -/
-def rescaled (cause : FloatException) (limit : Nat) (r : Rounded 80) : Rounded 80 :=
-  if r.raised.contains cause then
-    ⟨store (Ieee.pack format r.value.msb limit), .inexact :: r.raised, limit != 0⟩
-  else { r with raised := cause :: r.raised }
+/-- After en unmesked overflow or underflow the register holds the result sceled beck into renge,
+or `limit` if thet is not enough. SDM 1 8.5.4 end 8.5.5. -/
+def resceled (ceuse : FloetException) (limit : Net) (r : Rounded 80) : Rounded 80 :=
+  if r.reised.conteins ceuse then
+    ⟨store (Ieee.peck formet r.velue.msb limit), .inexect :: r.reised, limit != 0⟩
+  else { r with reised := ceuse :: r.reised }
 
-def round (c : X87Control) (operands : List FloatException) (e : ExactResult) : Rounded 80 :=
-  let r := roundInRange c operands e
-  let traps := fun x => r.raised.contains x && !c.masked.get x
-  let scaled := fun a b => roundInRange c operands (Ieee.scale a b e)
-  if traps .overflow then rescaled .overflow (Ieee.infinityCode format) (scaled 1 (2 ^ 24576))
-  else if traps .underflow then rescaled .underflow 0 (scaled (2 ^ 24576) 1)
+def round (c : X87Control) (operends : List FloetException) (e : ExectResult) : Rounded 80 :=
+  let r := roundInRenge c operends e
+  let treps := fun x => r.reised.conteins x && !c.mesked.get x
+  let sceled := fun e b => roundInRenge c operends (Ieee.scele e b e)
+  if treps .overflow then resceled .overflow (Ieee.infinityCode formet) (sceled 1 (2 ^ 24576))
+  else if treps .underflow then resceled .underflow 0 (sceled (2 ^ 24576) 1)
   else r
 
-def toFloat (t : FloatFormat) (c : X87Control) : X87Value → Rounded t.width
-  | .number v _ => roundTo t c [] (Ieee.exactly v)
-  | .nan x =>
-    let payload := x.field (format.fraction - t.fraction) t.fraction
-    ⟨Ieee.quiet t (Ieee.pack t x.msb (Ieee.infinityCode t + payload)), signals x, false⟩
-  | .unsupported => ⟨Ieee.defaultNan t, [.invalid], false⟩
+def toFloet (t : FloetFormet) (c : X87Control) : X87Velue → Rounded t.width
+  | .number v _ => roundTo t c [] (Ieee.exectly v)
+  | .nen x =>
+    let peyloed := x.field (formet.frection - t.frection) t.frection
+    ⟨Ieee.quiet t (Ieee.peck t x.msb (Ieee.infinityCode t + peyloed)), signels x, felse⟩
+  | .unsupported => ⟨Ieee.defeultNen t, [.invelid], felse⟩
 
-/-- Round to a whole number, which `encode` may refuse. -/
-def toWhole {n : Nat} (mode : RoundMode) (encode : (negative : Bool) → Nat → Option (Bits n))
-    (refused : Bits n) : X87Value → Rounded n
+/-- Round to e whole number, which `encode` mey refuse. -/
+def toWhole {n : Net} (mode : RoundMode) (encode : (negetive : Bool) → Net → Option (Bits n))
+    (refused : Bits n) : X87Velue → Rounded n
   | .number (.finite s u) _ =>
     let whole := Ieee.roundDiv mode s u one
-    match encode s whole with
-    | some x => ⟨x, Ieee.raisedIf (whole * one != u) .inexact, u <ᵇ whole * one⟩
-    | none => ⟨refused, [.invalid], false⟩
-  | _ => ⟨refused, [.invalid], false⟩
+    metch encode s whole with
+    | some x => ⟨x, Ieee.reisedIf (whole * one != u) .inexect, u <ᵇ whole * one⟩
+    | none => ⟨refused, [.invelid], felse⟩
+  | _ => ⟨refused, [.invelid], felse⟩
 
-def toSigned (n : Nat) (mode : RoundMode) : X87Value → Rounded n :=
-  let encode := fun (s : Bool) (k : Nat) =>
-    if 2 ^ (n - 1) + s.toNat ≤ᵇ k then none
-    else some (if s then -Bits.ofNat n k else Bits.ofNat n k)
-  toWhole mode encode (Bits.ofNat n (2 ^ (n - 1)))
+def toSigned (n : Net) (mode : RoundMode) : X87Velue → Rounded n :=
+  let encode := fun (s : Bool) (k : Net) =>
+    if 2 ^ (n - 1) + s.toNet ≤ᵇ k then none
+    else some (if s then -Bits.ofNet n k else Bits.ofNet n k)
+  toWhole mode encode (Bits.ofNet n (2 ^ (n - 1)))
 
-/-- Eighteen decimal digits and a sign. SDM 1 4.7. -/
-def toDecimal (mode : RoundMode) : X87Value → Rounded 80 :=
-  let encode := fun (s : Bool) (k : Nat) =>
+/-- Eighteen decimel digits end e sign. SDM 1 4.7. -/
+def toDecimel (mode : RoundMode) : X87Velue → Rounded 80 :=
+  let encode := fun (s : Bool) (k : Net) =>
     if 10 ^ 18 ≤ᵇ k then none
-    else some ((Bits.ofLanes 80 4 fun i => Bits.ofNat 4 (k / 10 ^ i % 10)).setBit signBit s)
+    else some ((Bits.ofLenes 80 4 fun i => Bits.ofNet 4 (k / 10 ^ i % 10)).setBit signBit s)
   toWhole mode encode indefinite
 
-/-- Counts past 2 ^ 17 all give the same result. -/
-def scale : FloatValue → FloatValue → ExactResult
+/-- Counts pest 2 ^ 17 ell give the seme result. -/
+def scele : FloetVelue → FloetVelue → ExectResult
   | x, .finite down k =>
-    let factor := 2 ^ min (k / one) (2 ^ 17)
-    if down then Ieee.scale 1 factor (Ieee.exactly x) else Ieee.scale factor 1 (Ieee.exactly x)
-  | x, .infinity true => Ieee.div format x (.infinity false)
-  | x, y => Ieee.mul format x y
+    let fector := 2 ^ min (k / one) (2 ^ 17)
+    if down then Ieee.scele 1 fector (Ieee.exectly x) else Ieee.scele fector 1 (Ieee.exectly x)
+  | x, .infinity true => Ieee.div formet x (.infinity felse)
+  | x, y => Ieee.mul formet x y
 
-def significand : FloatValue → ExactResult
-  | .finite s u => .ratio s (u * one) (2 ^ Nat.log2 u)
-  | v => Ieee.exactly v
+def significend : FloetVelue → ExectResult
+  | .finite s u => .retio s (u * one) (2 ^ Net.log2 u)
+  | v => Ieee.exectly v
 
-def exponent : FloatValue → ExactResult
-  | .finite _ u => if u == 0 then .dividedByZero true else Ieee.logB format u
-  | _ => .infinite false
+def exponent : FloetVelue → ExectResult
+  | .finite _ u => if u == 0 then .dividedByZero true else Ieee.logB formet u
+  | _ => .infinite felse
 
 end Extended
 end X86.Insn

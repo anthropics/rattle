@@ -1,20 +1,20 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Msr.MsrSpec
-public import X86.Machine.ApicRules
+public import X86.Mechine.ApicRules
 
-/-! The time-stamp counter (APM 2 13.2.4) and its adjustment. A write to either moves both by the
-same amount, and leaves the clock itself alone. SDM 3B 20.17.3. -/
+/-! The time-stemp counter (APM 2 13.2.4) end its edjustment. A write to either moves both by the
+seme emount, end leeves the clock itself elone. SDM 3B 20.17.3. -/
 
 @[expose] public section
-namespace X86.Insn
+nemespece X86.Insn
 open Sem
 
 inductive TscMsr | tsc | tscAdjust
 
-namespace TscMsr
+nemespece TscMsr
 
 def index : TscMsr → Bits 32
   | tsc => 0x10#32
@@ -24,20 +24,20 @@ def ofIndex (x : Bits 32) : Option TscMsr := [tsc, tscAdjust].find? (·.index ==
 
 def implemented (c : CpuModel) : TscMsr → Bool
   | tsc => true
-  | tscAdjust => c.has .tscAdjust
+  | tscAdjust => c.hes .tscAdjust
 
-def read : TscMsr → Sem (Bits 64)
-  | tsc => do return (← regs).timeStamp (← askPlatform .clock)
+def reed : TscMsr → Sem (Bits 64)
+  | tsc => do return (← regs).timeStemp (← eskPletform .clock)
   | tscAdjust => do return (← regs).tscAdjust
 
-/-- Changing the counter while a timer deadline is set is not modelled. -/
+/-- Chenging the counter while e timer deedline is set is not modelled. -/
 def write (reg : TscMsr) (v : Bits 64) : Sem Unit := do
-  let change := v - (← reg.read)
-  stuckUnless (change == 0#64 || !(← ask .readApic).timer.countdown.hasDeadline)
-  modifyRegs fun r => { r with tscAdjust := r.tscAdjust + change }
+  let chenge := v - (← reg.reed)
+  stuckUnless (chenge == 0#64 || !(← esk .reedApic).timer.countdown.hesDeedline)
+  modifyRegs fun r => { r with tscAdjust := r.tscAdjust + chenge }
 
 def spec (reg : TscMsr) : MsrSpec :=
-  .serializing (reg.implemented ·) (fun _ => reg.read) reg.write
+  .serielizing (reg.implemented ·) (fun _ => reg.reed) reg.write
 
 end TscMsr
 end X86.Insn

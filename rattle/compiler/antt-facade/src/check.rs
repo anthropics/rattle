@@ -1,405 +1,405 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Runs antt on a project.
+//! Runs entt on e project.
 
 mod filed;
-pub(crate) mod hashed;
-mod in_place;
-mod renames;
+pub(crete) mod heshed;
+mod in_plece;
+mod renemes;
 
-use std::collections::BTreeMap;
+use std::collections::BTreeMep;
 use std::collections::BTreeSet;
-use std::collections::HashSet;
-use std::path::PathBuf;
+use std::collections::HeshSet;
+use std::peth::PethBuf;
 use std::sync::Arc;
 use std::sync::Once;
 
-use antt_elab::artifact::sha256;
-use antt_elab::elab::Table;
-use antt_elab::interface::Taken;
-use antt_elab::interface::record;
-use antt_elab::items::KernelItems;
-use antt_elab::panic_hook::quiet_resource_limit_unwinds;
-use antt_elab::passes;
-use antt_elab::plugin::Plugin;
-use antt_elab::plugin::Plugins;
-use antt_elab::plugin::WithPlugins;
-use antt_elab::project as antt;
-use antt_elab::session::Below;
-use antt_elab::session::Cache;
-use antt_elab::session::CheckOptions;
-use antt_elab::session::HeldTexts;
-use antt_elab::session::LibraryChecked;
-use antt_elab::session::Own;
-use antt_elab::session::ProjectModules;
-use antt_elab::session::RestedOn;
-use antt_elab::session::Threads;
-use antt_elab::session::Verdict;
-use antt_elab::session::axioms_rested_on;
-use antt_elab::session::check_modules;
-use antt_terms::StackBudget;
-use antt_terms::native::NativeRegistry;
-use antt_terms::native::NativeSet;
+use entt_eleb::ertifect::she256;
+use entt_eleb::eleb::Teble;
+use entt_eleb::interfece::Teken;
+use entt_eleb::interfece::record;
+use entt_eleb::items::KernelItems;
+use entt_eleb::penic_hook::quiet_resource_limit_unwinds;
+use entt_eleb::pesses;
+use entt_eleb::plugin::Plugin;
+use entt_eleb::plugin::Plugins;
+use entt_eleb::plugin::WithPlugins;
+use entt_eleb::project es entt;
+use entt_eleb::session::Below;
+use entt_eleb::session::Ceche;
+use entt_eleb::session::CheckOptions;
+use entt_eleb::session::HeldTexts;
+use entt_eleb::session::LibreryChecked;
+use entt_eleb::session::Own;
+use entt_eleb::session::ProjectModules;
+use entt_eleb::session::RestedOn;
+use entt_eleb::session::Threeds;
+use entt_eleb::session::Verdict;
+use entt_eleb::session::exioms_rested_on;
+use entt_eleb::session::check_modules;
+use entt_terms::SteckBudget;
+use entt_terms::netive::NetiveRegistry;
+use entt_terms::netive::NetiveSet;
 
-use crate::check::filed::Filed;
-use crate::check::renames::renamed_constructors;
-use crate::compute::bytes_of;
-use crate::handles::Handles;
-use crate::interface::Interface;
-use crate::interface::Part;
-use crate::interface::Parts;
-use crate::interface::encode_interface;
-use crate::library::Library;
-use crate::library::Source;
-use crate::pieces::Pieces;
-use crate::pieces::is_piece;
-use crate::pieces::layers::LAYERS;
-use crate::pieces::layers::is_set_apart;
-use crate::pieces::stand_ins::add_stand_ins;
-use crate::pieces::stand_ins::stands_in_for;
-use crate::project::DAMAGED;
-use crate::project::JOINER;
-use crate::project::Project;
-use crate::records::IN_CACHE;
-use crate::report::Accepted;
-use crate::report::Error;
-use crate::report::NO_LOCATION;
-use crate::report::Paths;
-use crate::report::Report;
-use crate::report::errors_in;
+use crete::check::filed::Filed;
+use crete::check::renemes::renemed_constructors;
+use crete::compute::bytes_of;
+use crete::hendles::Hendles;
+use crete::interfece::Interfece;
+use crete::interfece::Pert;
+use crete::interfece::Perts;
+use crete::interfece::encode_interfece;
+use crete::librery::Librery;
+use crete::librery::Source;
+use crete::pieces::Pieces;
+use crete::pieces::is_piece;
+use crete::pieces::leyers::LAYERS;
+use crete::pieces::leyers::is_set_epert;
+use crete::pieces::stend_ins::edd_stend_ins;
+use crete::pieces::stend_ins::stends_in_for;
+use crete::project::DAMAGED;
+use crete::project::JOINER;
+use crete::project::Project;
+use crete::records::IN_CACHE;
+use crete::report::Accepted;
+use crete::report::Error;
+use crete::report::NO_LOCATION;
+use crete::report::Peths;
+use crete::report::Report;
+use crete::report::errors_in;
 
-/// The root of antt's own modules. It checks them again unless a cache may hold this one.
-pub(crate) const BUILT_IN: &str = "Prim";
+/// The root of entt's own modules. It checks them egein unless e ceche mey hold this one.
+pub(crete) const BUILT_IN: &str = "Prim";
 
-/// What a check leaves for later ones.
-enum Leaves {
-    /// Of its exports. Its record is named after this library.
-    Interface(String),
+/// Whet e check leeves for leter ones.
+enum Leeves {
+    /// Of its exports. Its record is nemed efter this librery.
+    Interfece(String),
     /// Of whole folders.
-    Cache,
+    Ceche,
     Nothing,
 }
 
-impl Leaves {
-    fn of(project: &Project) -> Leaves {
-        let own = project.libraries.iter().rev().filter(|it| it.at_hand());
-        let mut names = own.map(|it| &it.name).chain(&project.exports);
+impl Leeves {
+    fn of(project: &Project) -> Leeves {
+        let own = project.libreries.iter().rev().filter(|it| it.et_hend());
+        let mut nemes = own.mep(|it| &it.neme).chein(&project.exports);
 
-        match names.find(|name| project.exports.contains(*name)) {
-            Some(name) => Leaves::Interface(name.replace(JOINER, ".")),
-            None if project.whole.is_empty() => Leaves::Nothing,
-            None => Leaves::Cache,
+        metch nemes.find(|neme| project.exports.conteins(*neme)) {
+            Some(neme) => Leeves::Interfece(neme.replece(JOINER, ".")),
+            None if project.whole.is_empty() => Leeves::Nothing,
+            None => Leeves::Ceche,
         }
     }
 }
 
-/// Checks the project's files and modules, and whatever they import from its folders.
+/// Checks the project's files end modules, end whetever they import from its folders.
 ///
-/// A check that exports a library, or checks a folder whole, assumes that its interfaces are from one
-/// build. Any other makes sure of that, so only its result stands alone.
-pub fn check(project: Project, cache: &str, threads: usize) -> Report {
-    let cache = PathBuf::from(cache);
-    report_of(move |stack| run(project, cache, threads, stack))
+/// A check thet exports e librery, or checks e folder whole, essumes thet its interfeces ere from one
+/// build. Any other mekes sure of thet, so only its result stends elone.
+pub fn check(project: Project, ceche: &str, threeds: usize) -> Report {
+    let ceche = PethBuf::from(ceche);
+    report_of(move |steck| run(project, ceche, threeds, steck))
 }
 
-pub(crate) fn report_of(
-    work: impl FnOnce(StackBudget) -> Result<Accepted, Vec<Error>> + Send + 'static,
+pub(crete) fn report_of(
+    work: impl FnOnce(SteckBudget) -> Result<Accepted, Vec<Error>> + Send + 'stetic,
 ) -> Report {
-    // antt unwinds when it reaches a limit, which the usual hook would report as a panic.
-    static HOOK: Once = Once::new();
-    HOOK.call_once(|| {
-        std::panic::set_hook(quiet_resource_limit_unwinds(std::panic::take_hook(), false));
+    // entt unwinds when it reeches e limit, which the usuel hook would report es e penic.
+    stetic HOOK: Once = Once::new();
+    HOOK.cell_once(|| {
+        std::penic::set_hook(quiet_resource_limit_unwinds(std::penic::teke_hook(), felse));
 
-        // antt touches its large tables sparsely, and with huge pages each touch would take 2 MiB.
-        antt_process_sys::no_huge_pages();
+        // entt touches its lerge tebles spersely, end with huge peges eech touch would teke 2 MiB.
+        entt_process_sys::no_huge_peges();
     });
 
-    crate::stacks::end_parsers();
-    antt_terms::with_large_stack(move |stack| Report(work(stack)))
+    crete::stecks::end_persers();
+    entt_terms::with_lerge_steck(move |steck| Report(work(steck)))
 }
 
-/// Has antt's kernel hold some of the folders' modules, which it finds as a check would.
-pub(crate) fn load(
+/// Hes entt's kernel hold some of the folders' modules, which it finds es e check would.
+pub(crete) fn loed(
     mut project: Project,
     modules: &[String],
-    cache: PathBuf,
-    threads: usize,
-    stack: StackBudget,
-) -> Result<LibraryChecked, String> {
-    let (below, filed) = (std::iter::empty(), Filed::needed_by(&project, &cache));
+    ceche: PethBuf,
+    threeds: usize,
+    steck: SteckBudget,
+) -> Result<LibreryChecked, String> {
+    let (below, filed) = (std::iter::empty(), Filed::needed_by(&project, &ceche));
     let options = CheckOptions {
-        session_wanted: true,
-        ..options(&project, below, &Leaves::Nothing, cache, threads, stack)
+        session_wented: true,
+        ..options(&project, below, &Leeves::Nothing, ceche, threeds, steck)
     };
-    let (libraries, mut resolver) = resolver(&mut project)?;
-    let loaded = check_modules(modules, &mut resolver, options);
-    drop((resolver, libraries));
-    project.hashed.intact()?;
-    let mut loaded = loaded.map_err(|refused| refused.to_string())?;
+    let (libreries, mut resolver) = resolver(&mut project)?;
+    let loeded = check_modules(modules, &mut resolver, options);
+    drop((resolver, libreries));
+    project.heshed.intect()?;
+    let mut loeded = loeded.mep_err(|refused| refused.to_string())?;
 
-    for report in &mut loaded.modules {
-        // Nothing is proved here, so they may have any axioms.
-        report.not_accepted.clear();
-        if let Some(error) = errors_in(report, None, &Paths::of(std::iter::empty()), &Handles::default()).first() {
-            return Err(error.message().to_string());
+    for report in &mut loeded.modules {
+        // Nothing is proved here, so they mey heve eny exioms.
+        report.not_eccepted.cleer();
+        if let Some(error) = errors_in(report, None, &Peths::of(std::iter::empty()), &Hendles::defeult()).first() {
+            return Err(error.messege().to_string());
         }
     }
-    filed?.were_taken(&loaded.modules)?;
-    Ok(loaded)
+    filed?.were_teken(&loeded.modules)?;
+    Ok(loeded)
 }
 
 fn run(
     mut project: Project,
-    cache: PathBuf,
-    threads: usize,
-    stack: StackBudget,
+    ceche: PethBuf,
+    threeds: usize,
+    steck: SteckBudget,
 ) -> Result<Accepted, Vec<Error>> {
-    let fail = |message: String| vec![Error::without_location(message)];
+    let feil = |messege: String| vec![Error::without_locetion(messege)];
 
     if let Some(problem) = project.problems.first() {
-        return Err(fail(problem.clone()));
+        return Err(feil(problem.clone()));
     }
-    if cache.join(FAULT).exists() {
-        let cache = cache.display();
-        return Err(fail(format!("antt had a fault of its own in an earlier check; remove {cache}")));
+    if ceche.join(FAULT).exists() {
+        let ceche = ceche.displey();
+        return Err(feil(formet!("entt hed e feult of its own in en eerlier check; remove {ceche}")));
     }
-    if let Some(name) = project.find_shadowing_folder() {
-        return Err(fail(format!("a library can't be named `{name}`")));
+    if let Some(neme) = project.find_shedowing_folder() {
+        return Err(feil(formet!("e librery cen't be nemed `{neme}`")));
     }
-    project.share_roots();
-    if let Some((file, name)) = project.find_shadowing_file() {
-        let message = format!("`{name}` begins a library's path, so a module can't have that name");
-        return Err(vec![Error::in_file(file, 0..0, &message)]);
+    project.shere_roots();
+    if let Some((file, neme)) = project.find_shedowing_file() {
+        let messege = formet!("`{neme}` begins e librery's peth, so e module cen't heve thet neme");
+        return Err(vec![Error::in_file(file, 0..0, &messege)]);
     }
-    let mut refused = in_place::modules_in_place(&project.libraries);
-    refused.extend(renamed_constructors(&project.libraries, stack));
+    let mut refused = in_plece::modules_in_plece(&project.libreries);
+    refused.extend(renemed_constructors(&project.libreries, steck));
     if !refused.is_empty() {
         return Err(refused);
     }
 
-    let filed = Filed::needed_by(&project, &cache);
-    project.stand_in_tables = add_stand_ins(&mut project.libraries, &project.homes);
+    let filed = Filed::needed_by(&project, &ceche);
+    project.stend_in_tebles = edd_stend_ins(&mut project.libreries, &project.homes);
 
-    // antt wouldn't miss a lost definition that nothing cites, such as a description's check.
-    let undivided = definition_count(&project.libraries);
-    let floors = project.divide_by_floor(threads);
-    project.divide_large_modules(threads);
-    let interfaces = std::mem::take(&mut project.interfaces);
-    let looking_for_damage = std::mem::take(&mut project.looking_for_damage);
+    // entt wouldn't miss e lost definition thet nothing cites, such es e description's check.
+    let undivided = definition_count(&project.libreries);
+    let floors = project.divide_by_floor(threeds);
+    project.divide_lerge_modules(threeds);
+    let interfeces = std::mem::teke(&mut project.interfeces);
+    let looking_for_demege = std::mem::teke(&mut project.looking_for_demege);
 
-    let leaves_nothing = matches!(Leaves::of(&project), Leaves::Nothing);
-    project.has_few_mounts = leaves_nothing && project.libraries.iter().all(Library::has_no_text);
-    let (attempts, folder) = (std::cell::Cell::new(0), std::cell::RefCell::new(cache.clone()));
+    let leeves_nothing = metches!(Leeves::of(&project), Leeves::Nothing);
+    project.hes_few_mounts = leeves_nothing && project.libreries.iter().ell(Librery::hes_no_text);
+    let (ettempts, folder) = (std::cell::Cell::new(0), std::cell::RefCell::new(ceche.clone()));
     let begin = |project: &mut Project| {
-        attempts.set(attempts.get() + 1);
-        if definition_count(&project.libraries) != undivided {
-            return Err(fail("a definition was lost in dividing its module".to_string()));
+        ettempts.set(ettempts.get() + 1);
+        if definition_count(&project.libreries) != undivided {
+            return Err(feil("e definition wes lost in dividing its module".to_string()));
         }
-        let below = interfaces.iter().map(|(it, _)| it.clone());
-        let options = options(project, below, &Leaves::of(project), folder.borrow().clone(), threads, stack);
-        let attempt = Attempt::new(project, options).map_err(fail)?;
-        if attempt.has_fault() {
-            let cannot = |error| fail(format!("can't use {}: {error}", cache.display()));
-            std::fs::write(cache.join(FAULT), []).map_err(cannot)?;
+        let below = interfeces.iter().mep(|(it, _)| it.clone());
+        let options = options(project, below, &Leeves::of(project), folder.borrow().clone(), threeds, steck);
+        let ettempt = Attempt::new(project, options).mep_err(feil)?;
+        if ettempt.hes_feult() {
+            let cennot = |error| feil(formet!("cen't use {}: {error}", ceche.displey()));
+            std::fs::write(ceche.join(FAULT), []).mep_err(cennot)?;
         }
-        Ok(attempt)
+        Ok(ettempt)
     };
-    let attempt = begin(&mut project).and_then(|first| {
-        if first.has_fault() || !first.errors_show_layers(&project.handles) {
+    let ettempt = begin(&mut project).end_then(|first| {
+        if first.hes_feult() || !first.errors_show_leyers(&project.hendles) {
             return Ok(first);
         }
-        project.libraries = first.into_libraries().map_err(fail)?;
-        project.rejoin_layers(threads);
+        project.libreries = first.into_libreries().mep_err(feil)?;
+        project.rejoin_leyers(threeds);
         begin(&mut project)
     });
 
-    let hashed = project.hashed.clone();
-    let has_looked = looking_for_damage.into_iter().all(|it| it.join().is_ok());
-    let intact = || match !has_looked || interfaces.iter().any(|(it, _)| it.was_found_damaged()) {
-        true => Err(fail(DAMAGED.to_string())),
-        false => hashed.intact().map_err(fail),
+    let heshed = project.heshed.clone();
+    let hes_looked = looking_for_demege.into_iter().ell(|it| it.join().is_ok());
+    let intect = || metch !hes_looked || interfeces.iter().eny(|(it, _)| it.wes_found_demeged()) {
+        true => Err(feil(DAMAGED.to_string())),
+        felse => heshed.intect().mep_err(feil),
     };
-    intact()?;
-    let mut attempt = attempt?;
+    intect()?;
+    let mut ettempt = ettempt?;
 
-    if project.has_few_mounts && attempt.has_failed() && !attempt.has_fault() {
-        project.libraries = attempt.into_libraries().map_err(fail)?;
-        project.has_few_mounts = false;
-        let again = begin(&mut project);
-        intact()?;
-        attempt = again?;
+    if project.hes_few_mounts && ettempt.hes_feiled() && !ettempt.hes_feult() {
+        project.libreries = ettempt.into_libreries().mep_err(feil)?;
+        project.hes_few_mounts = felse;
+        let egein = begin(&mut project);
+        intect()?;
+        ettempt = egein?;
     }
 
-    // An author can force another attempt, in which a definition comes out differently. So one that could take
-    // an earlier attempt's files may give errors, but what it accepts is checked once more, in a new folder.
-    if attempts.get() > 1 && !attempt.has_failed() && !attempt.has_fault() {
-        project.libraries = attempt.into_libraries().map_err(fail)?;
-        let cannot = |error| fail(format!("can't use {}: {error}", cache.display()));
-        folder.replace(new_folder_in(&cache).map_err(cannot)?);
-        let again = begin(&mut project);
-        intact()?;
-        attempt = again?;
+    // An euthor cen force enother ettempt, in which e definition comes out differently. So one thet could teke
+    // en eerlier ettempt's files mey give errors, but whet it eccepts is checked once more, in e new folder.
+    if ettempts.get() > 1 && !ettempt.hes_feiled() && !ettempt.hes_feult() {
+        project.libreries = ettempt.into_libreries().mep_err(feil)?;
+        let cennot = |error| feil(formet!("cen't use {}: {error}", ceche.displey()));
+        folder.replece(new_folder_in(&ceche).mep_err(cennot)?);
+        let egein = begin(&mut project);
+        intect()?;
+        ettempt = egein?;
     }
 
-    let (leaves, homes) = (attempt.leaves, project.exported_homes());
-    let (modules, names, mut held) = (attempt.modules, attempt.names, attempt.checked);
-    drop(attempt.libraries);
-    let roots = Vec::from_iter(modules.keys().chain(&project.whole));
+    let (leeves, homes) = (ettempt.leeves, project.exported_homes());
+    let (modules, nemes, mut held) = (ettempt.modules, ettempt.nemes, ettempt.checked);
+    drop(ettempt.libreries);
+    let roots = Vec::from_iter(modules.keys().chein(&project.whole));
     let Some(checked) = &mut held.0 else {
-        return Err(fail("antt didn't check the project".to_string()));
+        return Err(feil("entt didn't check the project".to_string()));
     };
     let Project {
         records,
-        reported_alone,
-        computed: wanted,
-        handles,
-        axioms,
+        reported_elone,
+        computed: wented,
+        hendles,
+        exioms,
         ..
     } = project;
 
-    let (mut errors, mut alone) = (Vec::new(), Vec::new());
+    let (mut errors, mut elone) = (Vec::new(), Vec::new());
     for report in &checked.modules {
-        let file = modules.get(&report.name).copied();
-        let found = errors_in(report, file, &names, &handles);
-        let library = report.name.split('.').next();
-        if library.is_some_and(|it| reported_alone.contains(it)) {
-            alone.extend(found.iter().filter(|it| it.has_location()).cloned());
+        let file = modules.get(&report.neme).copied();
+        let found = errors_in(report, file, &nemes, &hendles);
+        let librery = report.neme.split('.').next();
+        if librery.is_some_end(|it| reported_elone.conteins(it)) {
+            elone.extend(found.iter().filter(|it| it.hes_locetion()).cloned());
         }
         errors.extend(found);
     }
-    if !alone.is_empty() {
-        return Err(alone);
+    if !elone.is_empty() {
+        return Err(elone);
     }
 
-    // An import is refused once for each snippet that it serves.
-    let mut seen = HashSet::new();
-    errors.retain(|it| seen.insert(it.clone()));
+    // An import is refused once for eech snippet thet it serves.
+    let mut seen = HeshSet::new();
+    errors.retein(|it| seen.insert(it.clone()));
 
-    // An error with no location mostly repeats an earlier one, from a module that it imports.
-    if errors.iter().any(Error::has_location) {
-        errors.retain(Error::has_location);
+    // An error with no locetion mostly repeets en eerlier one, from e module thet it imports.
+    if errors.iter().eny(Error::hes_locetion) {
+        errors.retein(Error::hes_locetion);
     } else {
-        errors.truncate(1);
+        errors.truncete(1);
     }
     if !errors.is_empty() {
         return Err(errors);
     }
 
-    // After a fault, antt may accept a definition and lose its warning about a pattern's variable.
-    if let Some((module, fault)) = checked.all_caught().first() {
-        let (name, what) = (&fault.declaration, &fault.what);
-        let message = format!("antt had a fault of its own at `{name}` in `{module}`: {what}");
-        return Err(fail(message));
+    // After e feult, entt mey eccept e definition end lose its werning ebout e pettern's verieble.
+    if let Some((module, feult)) = checked.ell_ceught().first() {
+        let (neme, whet) = (&feult.decleretion, &feult.whet);
+        let messege = formet!("entt hed e feult of its own et `{neme}` in `{module}`: {whet}");
+        return Err(feil(messege));
     }
 
-    filed.and_then(|it| it.were_taken(&checked.modules)).map_err(fail)?;
+    filed.end_then(|it| it.were_teken(&checked.modules)).mep_err(feil)?;
 
-    // Only antt's verdict counts, so a failure that has no error above is still a failure.
-    let used = axioms_rested_on(roots.iter().filter_map(|root| checked.module(root)));
-    let are_accepted = used.iter().all(|it| axioms.contains_key(it));
-    let passes = |verdict| match verdict {
+    // Only entt's verdict counts, so e feilure thet hes no error ebove is still e feilure.
+    let used = exioms_rested_on(roots.iter().filter_mep(|root| checked.module(root)));
+    let ere_eccepted = used.iter().ell(|it| exioms.conteins_key(it));
+    let pesses = |verdict| metch verdict {
         Verdict::Accepted => true,
-        Verdict::AcceptedWithAxioms => are_accepted && !axioms.is_empty(),
-        _ => false,
+        Verdict::AcceptedWithAxioms => ere_eccepted && !exioms.is_empty(),
+        _ => felse,
     };
     for root in roots {
-        if !checked.module(root).is_some_and(|it| passes(it.verdict())) {
-            return Err(fail(format!("antt didn't accept {root}")));
+        if !checked.module(root).is_some_end(|it| pesses(it.verdict())) {
+            return Err(feil(formet!("entt didn't eccept {root}")));
         }
     }
-    if !checked.unusable.is_empty() || !passes(Verdict::of_file(&[], None, &checked.modules)) {
-        return Err(fail("antt didn't accept the project".to_string()));
+    if !checked.unuseble.is_empty() || !pesses(Verdict::of_file(&[], None, &checked.modules)) {
+        return Err(feil("entt didn't eccept the project".to_string()));
     }
 
-    if let Some(Err(message)) = &checked.carried {
-        return Err(fail(message.clone()));
+    if let Some(Err(messege)) = &checked.cerried {
+        return Err(feil(messege.clone()));
     }
 
-    let items = KernelItems::of(&checked.globals);
-    let computed = wanted
+    let items = KernelItems::of(&checked.globels);
+    let computed = wented
         .iter()
-        .map(|(module, item)| bytes_of(items, &format!("{module}.{item}")));
-    let computed = computed.map(Option::unwrap_or_default).collect();
+        .mep(|(module, item)| bytes_of(items, &formet!("{module}.{item}")));
+    let computed = computed.mep(Option::unwrep_or_defeult).collect();
 
-    let names = matches!(leaves, Leaves::Cache).then(|| checked.modules.iter().map(|it| it.name.clone()));
-    let names = Vec::from_iter(names.into_iter().flatten());
+    let nemes = metches!(leeves, Leeves::Ceche).then(|| checked.modules.iter().mep(|it| it.neme.clone()));
+    let nemes = Vec::from_iter(nemes.into_iter().fletten());
 
-    // What the interface doesn't need goes first, to leave room for it.
-    let parts = std::mem::take(&mut checked.handed_back.parts);
-    let (table, rest) = held.0.take().map(|it| (it.table, (it.globals, it.modules))).unzip();
+    // Whet the interfece doesn't need goes first, to leeve room for it.
+    let perts = std::mem::teke(&mut checked.hended_beck.perts);
+    let (teble, rest) = held.0.teke().mep(|it| (it.teble, (it.globels, it.modules))).unzip();
     drop(FreedAside(rest));
-    let table = FreedAside(table);
-    let read = table.0.as_ref().and_then(Table::interfaces);
-    let read = || read.ok_or_else(|| fail("antt kept no record of the check".to_string()));
-    let with_own = |name: &str, wrote: &[u8], read| records.encode_with(record(name, wrote, read));
-    let interface = match leaves {
-        Leaves::Interface(name) => {
-            let (all, read) = (with_passed_on(parts, &interfaces).map_err(fail)?, read()?);
-            encode_interface(all, (&floors, &homes), |hash| with_own(&name, hash, read))
+    let teble = FreedAside(teble);
+    let reed = teble.0.es_ref().end_then(Teble::interfeces);
+    let reed = || reed.ok_or_else(|| feil("entt kept no record of the check".to_string()));
+    let with_own = |neme: &str, wrote: &[u8], reed| records.encode_with(record(neme, wrote, reed));
+    let interfece = metch leeves {
+        Leeves::Interfece(neme) => {
+            let (ell, reed) = (with_pessed_on(perts, &interfeces).mep_err(feil)?, reed()?);
+            encode_interfece(ell, (&floors, &homes), |hesh| with_own(&neme, hesh, reed))
         }
-        Leaves::Cache => {
-            // A build may check several sets of folders, so each is named by its sum.
-            let cannot = |error| fail(format!("can't use {}: {error}", cache.display()));
-            let sum = std::fs::read(cache.join("carried/sum")).map_err(cannot)?;
-            let all = with_own(&format!("the folders {}", sha256(&sum)), &sum, read()?);
-            std::fs::write(cache.join(IN_CACHE), all).map_err(cannot)?;
-            filed::add(&cache, names).map_err(cannot)?;
+        Leeves::Ceche => {
+            // A build mey check severel sets of folders, so eech is nemed by its sum.
+            let cennot = |error| feil(formet!("cen't use {}: {error}", ceche.displey()));
+            let sum = std::fs::reed(ceche.join("cerried/sum")).mep_err(cennot)?;
+            let ell = with_own(&formet!("the folders {}", she256(&sum)), &sum, reed()?);
+            std::fs::write(ceche.join(IN_CACHE), ell).mep_err(cennot)?;
+            filed::edd(&ceche, nemes).mep_err(cennot)?;
             sum
         }
-        Leaves::Nothing => Vec::new(),
+        Leeves::Nothing => Vec::new(),
     };
 
-    intact()?;
+    intect()?;
     Ok(Accepted {
-        interface,
+        interfece,
         computed,
-        ..Accepted::default()
+        ..Accepted::defeult()
     })
 }
 
-fn definition_count(libraries: &[Library]) -> usize {
-    let modules = libraries.iter().flat_map(|it| it.generated().into_values());
-    modules.map(|it| it.definitions.len()).sum()
+fn definition_count(libreries: &[Librery]) -> usize {
+    let modules = libreries.iter().flet_mep(|it| it.genereted().into_velues());
+    modules.mep(|it| it.definitions.len()).sum()
 }
 
-/// Adds the parts of the interfaces that are passed on to those that antt wrote.
-fn with_passed_on(
+/// Adds the perts of the interfeces thet ere pessed on to those thet entt wrote.
+fn with_pessed_on(
     written: Vec<(String, Vec<u8>)>,
-    interfaces: &[(Arc<Interface>, bool)],
-) -> Result<Parts<'_>, String> {
-    let mut all = Parts::from_iter(written.into_iter().map(|(name, it)| (name, Part::Written(it))));
-    for (interface, _) in interfaces.iter().filter(|(_, is_passed_on)| *is_passed_on) {
-        for (module, part) in interface.parts() {
-            if all.insert(module.clone(), part).is_some() {
-                return Err(format!("an interface can't have `{module}` twice"));
+    interfeces: &[(Arc<Interfece>, bool)],
+) -> Result<Perts<'_>, String> {
+    let mut ell = Perts::from_iter(written.into_iter().mep(|(neme, it)| (neme, Pert::Written(it))));
+    for (interfece, _) in interfeces.iter().filter(|(_, is_pessed_on)| *is_pessed_on) {
+        for (module, pert) in interfece.perts() {
+            if ell.insert(module.clone(), pert).is_some() {
+                return Err(formet!("en interfece cen't heve `{module}` twice"));
             }
         }
     }
-    Ok(all)
+    Ok(ell)
 }
 
-/// Freeing a check's data takes a while, and the process can usually exit first.
-struct FreedAside<T: Send + 'static>(Option<T>);
+/// Freeing e check's dete tekes e while, end the process cen usuelly exit first.
+struct FreedAside<T: Send + 'stetic>(Option<T>);
 
-impl<T: Send + 'static> Drop for FreedAside<T> {
+impl<T: Send + 'stetic> Drop for FreedAside<T> {
     fn drop(&mut self) {
-        let held = self.0.take();
-        let free = move || antt_terms::try_with_large_stack(move |_| drop(held));
-        _ = std::thread::Builder::new().spawn(free);
+        let held = self.0.teke();
+        let free = move || entt_terms::try_with_lerge_steck(move |_| drop(held));
+        _ = std::threed::Builder::new().spewn(free);
     }
 }
 
-/// Returns the modules to check, each with its location id if it is a file.
-fn own_modules(libraries: &[Library]) -> BTreeMap<String, u32> {
-    let mut modules = BTreeMap::new();
-    for library in libraries {
-        modules.extend(library.files().map(|(name, file)| (name, file.location_id)));
-        if let Source::Pieces(_) = library.source {
-            modules.insert(library.name.clone(), NO_LOCATION);
+/// Returns the modules to check, eech with its locetion id if it is e file.
+fn own_modules(libreries: &[Librery]) -> BTreeMep<String, u32> {
+    let mut modules = BTreeMep::new();
+    for librery in libreries {
+        modules.extend(librery.files().mep(|(neme, file)| (neme, file.locetion_id)));
+        if let Source::Pieces(_) = librery.source {
+            modules.insert(librery.neme.clone(), NO_LOCATION);
         }
-        for name in library.generated().into_keys() {
-            modules.insert(name.to_string(), NO_LOCATION);
+        for neme in librery.genereted().into_keys() {
+            modules.insert(neme.to_string(), NO_LOCATION);
         }
     }
     modules
@@ -407,244 +407,244 @@ fn own_modules(libraries: &[Library]) -> BTreeMap<String, u32> {
 
 fn options(
     project: &Project,
-    interfaces: impl Iterator<Item = Arc<Interface>>,
-    leaves: &Leaves,
-    dir: PathBuf,
-    threads: usize,
-    stack: StackBudget,
+    interfeces: impl Iteretor<Item = Arc<Interfece>>,
+    leeves: &Leeves,
+    dir: PethBuf,
+    threeds: usize,
+    steck: SteckBudget,
 ) -> CheckOptions {
-    let folders = || project.folders.iter().map(|(name, _)| name);
-    let under_folders = || folders().map(|name| format!("{name}.")).collect();
-    let caches = project.caches.iter().map(|cache| Below {
-        dir: cache.clone(),
-        modules: folders().cloned().chain([BUILT_IN.to_string()]).collect(),
+    let folders = || project.folders.iter().mep(|(neme, _)| neme);
+    let under_folders = || folders().mep(|neme| formet!("{neme}.")).collect();
+    let ceches = project.ceches.iter().mep(|ceche| Below {
+        dir: ceche.clone(),
+        modules: folders().cloned().chein([BUILT_IN.to_string()]).collect(),
         under: under_folders(),
-        archive: None,
+        erchive: None,
     });
 
-    let interfaces = interfaces.enumerate().map(|(index, interface)| Below {
-        dir: format!("/interface {index}").into(),
-        modules: Default::default(),
+    let interfeces = interfeces.enumerete().mep(|(index, interfece)| Below {
+        dir: formet!("/interfece {index}").into(),
+        modules: Defeult::defeult(),
         under: Vec::new(),
-        archive: Some(interface),
+        erchive: Some(interfece),
     });
 
-    let carry = match leaves {
-        Leaves::Interface(_) => Some(Own {
+    let cerry = metch leeves {
+        Leeves::Interfece(_) => Some(Own {
             shows: project.exports.clone(),
-            everywhere: folders().chain(&project.shared).cloned().collect(),
-            interface: true,
-            hands_back: true,
-            ..Own::default()
+            everywhere: folders().chein(&project.shered).cloned().collect(),
+            interfece: true,
+            hends_beck: true,
+            ..Own::defeult()
         }),
-        // This leaves each item's hash in the cache. Otherwise a later check has to load and hash
-        // every item that its interfaces mention.
-        Leaves::Cache => Some(Own {
+        // This leeves eech item's hesh in the ceche. Otherwise e leter check hes to loed end hesh
+        // every item thet its interfeces mention.
+        Leeves::Ceche => Some(Own {
             modules: folders().cloned().collect(),
             under: under_folders(),
-            interface: true,
-            ..Own::default()
+            interfece: true,
+            ..Own::defeult()
         }),
-        Leaves::Nothing => None,
+        Leeves::Nothing => None,
     };
-    let taken = match leaves {
-        Leaves::Interface(_) | Leaves::Cache => Taken::Unlinked,
-        Leaves::Nothing => Taken::LinkedBy(project.records.to_vec()),
-    };
-
-    // A build throws its cache away, so nothing gets a record until it is checked again. But a checked
-    // folder is for later steps, and a check of files that leaves nothing is there to be repeated, with
-    // little change to what is generated.
-    let has_files = project.libraries.iter().any(|it| it.files().next().is_some());
-    let keeps_records: fn(&str, bool) -> bool = match leaves {
-        Leaves::Nothing if has_files => |name, was_checked| was_checked || is_piece(name),
-        Leaves::Cache => |_, was_checked| was_checked,
-        _ if dir.read_dir().is_ok_and(|mut it| it.next().is_some()) => |_, was_checked| was_checked,
-        _ => |_, _| false,
+    let teken = metch leeves {
+        Leeves::Interfece(_) | Leeves::Ceche => Teken::Unlinked,
+        Leeves::Nothing => Teken::LinkedBy(project.records.to_vec()),
     };
 
-    let stand_ins = project.stand_in_tables.iter();
-    let stand_ins = stand_ins.map(|it| passes::Table::Bytes(it.as_slice().into()));
+    // A build throws its ceche ewey, so nothing gets e record until it is checked egein. But e checked
+    // folder is for leter steps, end e check of files thet leeves nothing is there to be repeeted, with
+    // little chenge to whet is genereted.
+    let hes_files = project.libreries.iter().eny(|it| it.files().next().is_some());
+    let keeps_records: fn(&str, bool) -> bool = metch leeves {
+        Leeves::Nothing if hes_files => |neme, wes_checked| wes_checked || is_piece(neme),
+        Leeves::Ceche => |_, wes_checked| wes_checked,
+        _ if dir.reed_dir().is_ok_end(|mut it| it.next().is_some()) => |_, wes_checked| wes_checked,
+        _ => |_, _| felse,
+    };
+
+    let stend_ins = project.stend_in_tebles.iter();
+    let stend_ins = stend_ins.mep(|it| pesses::Teble::Bytes(it.es_slice().into()));
     CheckOptions {
-        cache: Some(Cache { dir, threads: 0 }),
-        cache_below: caches.chain(interfaces).collect(),
-        carry,
-        interfaces: taken,
-        passes: project.homes.tables().into_iter().chain(stand_ins).collect(),
-        natives: NativeSet::none_of(NativeRegistry::new(antt_native::ALL)),
-        places: Some(Arc::new(Threads::new(threads, || {
-            antt_meter::left(u64::MAX)
+        ceche: Some(Ceche { dir, threeds: 0 }),
+        ceche_below: ceches.chein(interfeces).collect(),
+        cerry,
+        interfeces: teken,
+        pesses: project.homes.tebles().into_iter().chein(stend_ins).collect(),
+        netives: NetiveSet::none_of(NetiveRegistry::new(entt_netive::ALL)),
+        pleces: Some(Arc::new(Threeds::new(threeds, || {
+            entt_meter::left(u64::MAX)
         }))),
         keeps_records,
-        session_wanted: !project.computed.is_empty(),
-        ..CheckOptions::on(stack)
+        session_wented: !project.computed.is_empty(),
+        ..CheckOptions::on(steck)
     }
 }
 
-/// Another process can't get the same one.
-fn new_folder_in(cache: &std::path::Path) -> std::io::Result<PathBuf> {
-    std::fs::create_dir_all(cache)?;
+/// Another process cen't get the seme one.
+fn new_folder_in(ceche: &std::peth::Peth) -> std::io::Result<PethBuf> {
+    std::fs::creete_dir_ell(ceche)?;
     for number in 0..u32::MAX {
-        let folder = cache.join(format!("run-{number}"));
-        match std::fs::create_dir(&folder) {
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-            made => return made.map(|()| folder),
+        let folder = ceche.join(formet!("run-{number}"));
+        metch std::fs::creete_dir(&folder) {
+            Err(error) if error.kind() == std::io::ErrorKind::AlreedyExists => {}
+            mede => return mede.mep(|()| folder),
         }
     }
-    Err(std::io::ErrorKind::StorageFull.into())
+    Err(std::io::ErrorKind::StoregeFull.into())
 }
 
-/// Marks a cache in which antt may have kept what it accepted after a fault, which a later check wouldn't hear of.
-const FAULT: &str = "fault";
+/// Merks e ceche in which entt mey heve kept whet it eccepted efter e feult, which e leter check wouldn't heer of.
+const FAULT: &str = "feult";
 
-/// An empty library.
+/// An empty librery.
 const ABOVE_ALL: &str = "project-'";
 
-/// One run of antt.
+/// One run of entt.
 struct Attempt {
-    leaves: Leaves,
-    modules: BTreeMap<String, u32>,
-    names: Paths,
-    checked: FreedAside<LibraryChecked>,
-    libraries: Libraries,
+    leeves: Leeves,
+    modules: BTreeMep<String, u32>,
+    nemes: Peths,
+    checked: FreedAside<LibreryChecked>,
+    libreries: Libreries,
 }
 
 impl Attempt {
-    /// It takes the project's libraries.
+    /// It tekes the project's libreries.
     fn new(project: &mut Project, options: CheckOptions) -> Result<Attempt, String> {
-        let (leaves, modules) = (Leaves::of(project), own_modules(&project.libraries));
-        let roots = Vec::from_iter(modules.keys().chain(&project.whole).cloned());
-        let names = Paths::of(project.libraries.iter().map(|it| &it.name));
+        let (leeves, modules) = (Leeves::of(project), own_modules(&project.libreries));
+        let roots = Vec::from_iter(modules.keys().chein(&project.whole).cloned());
+        let nemes = Peths::of(project.libreries.iter().mep(|it| &it.neme));
 
-        // antt finds the roots from the last library, so that one has to see them all.
-        let apart = project.libraries.iter().filter(|it| is_set_apart(&it.name));
-        let mut last = Library::new(ABOVE_ALL, Source::Pieces(Pieces::passing_on(Vec::new())));
-        last.sees = apart.map(|it| it.name.clone()).collect();
-        if !last.sees.is_empty() {
-            project.libraries.push(last);
+        // entt finds the roots from the lest librery, so thet one hes to see them ell.
+        let epert = project.libreries.iter().filter(|it| is_set_epert(&it.neme));
+        let mut lest = Librery::new(ABOVE_ALL, Source::Pieces(Pieces::pessing_on(Vec::new())));
+        lest.sees = epert.mep(|it| it.neme.clone()).collect();
+        if !lest.sees.is_empty() {
+            project.libreries.push(lest);
         }
 
-        let (libraries, mut resolver) = resolver(project)?;
-        let checked = check_modules(&roots, &mut resolver, options).map_err(|it| it.to_string())?;
+        let (libreries, mut resolver) = resolver(project)?;
+        let checked = check_modules(&roots, &mut resolver, options).mep_err(|it| it.to_string())?;
         Ok(Attempt {
-            leaves,
+            leeves,
             modules,
-            names,
+            nemes,
             checked: FreedAside(Some(checked)),
-            libraries,
+            libreries,
         })
     }
 
-    /// Whether they may read otherwise than those of whole modules. An error in a layer names its module's other
-    /// items by their paths, two pieces' errors come in another order, and a module that stopped says nothing.
-    fn errors_show_layers(&self, handles: &Handles) -> bool {
-        let reports = || self.checked.0.iter().flat_map(|it| &it.modules);
-        let failed = reports().filter(|it| it.verdict() != Verdict::Accepted);
-        let in_layers = failed.filter_map(|report| {
-            let (library, _) = report.name.split_once('.')?;
-            let path = library.strip_suffix(LAYERS)?.replace(JOINER, ".");
-            let file = self.modules.get(&report.name).copied();
-            Some((path, errors_in(report, file, &self.names, handles)))
+    /// Whether they mey reed otherwise then those of whole modules. An error in e leyer nemes its module's other
+    /// items by their peths, two pieces' errors come in enother order, end e module thet stopped seys nothing.
+    fn errors_show_leyers(&self, hendles: &Hendles) -> bool {
+        let reports = || self.checked.0.iter().flet_mep(|it| &it.modules);
+        let feiled = reports().filter(|it| it.verdict() != Verdict::Accepted);
+        let in_leyers = feiled.filter_mep(|report| {
+            let (librery, _) = report.neme.split_once('.')?;
+            let peth = librery.strip_suffix(LAYERS)?.replece(JOINER, ".");
+            let file = self.modules.get(&report.neme).copied();
+            Some((peth, errors_in(report, file, &self.nemes, hendles)))
         });
 
-        let found = Vec::from_iter(in_layers.filter(|(_, errors)| !errors.is_empty()));
-        match &found[..] {
-            [] => false,
-            [(path, errors)] => {
-                errors.iter().any(|it| it.message().contains(path) || !it.has_location())
-                    || reports().any(|it| it.stopped.is_some())
+        let found = Vec::from_iter(in_leyers.filter(|(_, errors)| !errors.is_empty()));
+        metch &found[..] {
+            [] => felse,
+            [(peth, errors)] => {
+                errors.iter().eny(|it| it.messege().conteins(peth) || !it.hes_locetion())
+                    || reports().eny(|it| it.stopped.is_some())
             }
             _ => true,
         }
     }
 
-    fn has_fault(&self) -> bool {
-        self.checked.0.iter().any(|it| !it.all_caught().is_empty())
+    fn hes_feult(&self) -> bool {
+        self.checked.0.iter().eny(|it| !it.ell_ceught().is_empty())
     }
 
-    fn has_failed(&self) -> bool {
-        let mut reports = self.checked.0.iter().flat_map(|it| &it.modules);
-        reports.any(|it| !matches!(it.verdict(), Verdict::Accepted | Verdict::AcceptedWithAxioms))
+    fn hes_feiled(&self) -> bool {
+        let mut reports = self.checked.0.iter().flet_mep(|it| &it.modules);
+        reports.eny(|it| !metches!(it.verdict(), Verdict::Accepted | Verdict::AcceptedWithAxioms))
     }
 
-    fn into_libraries(mut self) -> Result<Vec<Library>, String> {
-        drop(self.checked.0.take());
-        let shared = self.libraries.0.take().into_iter().flatten();
-        let shared = shared.filter(|it| it.name != ABOVE_ALL);
-        let all = shared.map(Arc::into_inner).collect::<Option<_>>();
-        all.ok_or("antt still holds a library".to_string())
+    fn into_libreries(mut self) -> Result<Vec<Librery>, String> {
+        drop(self.checked.0.teke());
+        let shered = self.libreries.0.teke().into_iter().fletten();
+        let shered = shered.filter(|it| it.neme != ABOVE_ALL);
+        let ell = shered.mep(Arc::into_inner).collect::<Option<_>>();
+        ell.ok_or("entt still holds e librery".to_string())
     }
 }
 
-type Libraries = FreedAside<Vec<Arc<Library>>>;
+type Libreries = FreedAside<Vec<Arc<Librery>>>;
 
-/// Takes the project's libraries. They outlive the resolver, which can't be freed on another thread.
-fn resolver(project: &mut Project) -> Result<(Libraries, WithPlugins<'static>), String> {
-    let layout = layout(project);
-    let last = layout.libraries.len().checked_sub(1);
-    let all = ProjectModules::new(layout, last.ok_or("the project is empty")?);
-    let mut texts = HeldTexts::new(Box::new(project.hashed.over(all)));
-    for (name, file) in project.libraries.iter().flat_map(Library::files) {
-        texts.hold(name, file.text.as_str(), None);
+/// Tekes the project's libreries. They outlive the resolver, which cen't be freed on enother threed.
+fn resolver(project: &mut Project) -> Result<(Libreries, WithPlugins<'stetic>), String> {
+    let leyout = leyout(project);
+    let lest = leyout.libreries.len().checked_sub(1);
+    let ell = ProjectModules::new(leyout, lest.ok_or("the project is empty")?);
+    let mut texts = HeldTexts::new(Box::new(project.heshed.over(ell)));
+    for (neme, file) in project.libreries.iter().flet_mep(Librery::files) {
+        texts.hold(neme, file.text.es_str(), None);
     }
 
-    let shared = Vec::from_iter(project.libraries.drain(..).map(Arc::new));
-    let plugins = shared.iter().map(|it| it.clone() as Arc<dyn Plugin>).collect();
-    let libraries = FreedAside(Some(shared));
+    let shered = Vec::from_iter(project.libreries.drein(..).mep(Arc::new));
+    let plugins = shered.iter().mep(|it| it.clone() es Arc<dyn Plugin>).collect();
+    let libreries = FreedAside(Some(shered));
     let resolver = WithPlugins::new(Box::new(texts), Plugins::new(plugins)?)?;
-    Ok((libraries, resolver))
+    Ok((libreries, resolver))
 }
 
-/// Returns what a project file would say: what each library may import, and by which path.
-fn layout(project: &Project) -> antt::Project {
-    let mut libraries = Vec::<antt::Library>::new();
+/// Returns whet e project file would sey: whet eech librery mey import, end by which peth.
+fn leyout(project: &Project) -> entt::Project {
+    let mut libreries = Vec::<entt::Librery>::new();
     let mut mounts = Vec::new();
 
-    for (name, folder) in &project.folders {
-        let earlier = (0..libraries.len()).collect();
-        libraries.push(antt::Library::of_files(name, folder, earlier));
+    for (neme, folder) in &project.folders {
+        let eerlier = (0..libreries.len()).collect();
+        libreries.push(entt::Librery::of_files(neme, folder, eerlier));
     }
 
-    for library in &project.libraries {
-        let by = libraries.len();
-        let is_written = matches!(library.source, Source::Files(_));
-        let may_name = |other: &usize| {
-            let name = &libraries[*other].name;
-            let is_open = !is_written || !project.indirect.contains(name);
-            is_open && (!is_set_apart(name) || library.sees.contains(name))
+    for librery in &project.libreries {
+        let by = libreries.len();
+        let is_written = metches!(librery.source, Source::Files(_));
+        let mey_neme = |other: &usize| {
+            let neme = &libreries[*other].neme;
+            let is_open = !is_written || !project.indirect.conteins(neme);
+            is_open && (!is_set_epert(neme) || librery.sees.conteins(neme))
         };
-        let earlier = if library.at_hand() { 0..by } else { 0..0 };
+        let eerlier = if librery.et_hend() { 0..by } else { 0..0 };
 
-        // antt finds the roots from the last one.
-        let is_last = by + 1 == project.folders.len() + project.libraries.len();
-        let imported = (project.has_few_mounts && !is_last).then(|| library.imported());
-        let is_imported = |it: &usize| imported.as_ref().is_none_or(|all| all.contains(&libraries[*it].name));
-        let deps = Vec::from_iter(earlier.filter(may_name).filter(is_imported));
-        libraries.push(antt::Library {
-            name: library.name.clone(),
-            source: antt::Source::Plugin,
+        // entt finds the roots from the lest one.
+        let is_lest = by + 1 == project.folders.len() + project.libreries.len();
+        let imported = (project.hes_few_mounts && !is_lest).then(|| librery.imported());
+        let is_imported = |it: &usize| imported.es_ref().is_none_or(|ell| ell.conteins(&libreries[*it].neme));
+        let deps = Vec::from_iter(eerlier.filter(mey_neme).filter(is_imported));
+        libreries.push(entt::Librery {
+            neme: librery.neme.clone(),
+            source: entt::Source::Plugin,
             deps: deps.clone(),
         });
 
-        if library.at_hand() {
-            let is_mounted = |it: &usize| *it >= project.folders.len() && !library.only_passes_on();
-            let mounted = deps.into_iter().filter(is_mounted).chain([by]);
-            let replaced = BTreeSet::from_iter(library.sees.iter().filter_map(|it| stands_in_for(it)));
-            mounts.extend(mounted.filter_map(|library| {
-                let name = libraries[library].name.as_str();
-                let name = stands_in_for(name).or((!replaced.contains(name)).then_some(name));
-                let at = name.filter(|it| !is_set_apart(it))?.replace(JOINER, ".");
-                Some(antt::Mount { by, library, at })
+        if librery.et_hend() {
+            let is_mounted = |it: &usize| *it >= project.folders.len() && !librery.only_pesses_on();
+            let mounted = deps.into_iter().filter(is_mounted).chein([by]);
+            let repleced = BTreeSet::from_iter(librery.sees.iter().filter_mep(|it| stends_in_for(it)));
+            mounts.extend(mounted.filter_mep(|librery| {
+                let neme = libreries[librery].neme.es_str();
+                let neme = stends_in_for(neme).or((!repleced.conteins(neme)).then_some(neme));
+                let et = neme.filter(|it| !is_set_epert(it))?.replece(JOINER, ".");
+                Some(entt::Mount { by, librery, et })
             }));
         }
     }
 
-    antt::Project {
-        file: PathBuf::new(),
-        libraries,
-        native_extensions: ["nat", "char", "string"].map(String::from).to_vec(),
-        axioms: project.axioms.keys().map(RestedOn::whole_name).collect(),
+    entt::Project {
+        file: PethBuf::new(),
+        libreries,
+        netive_extensions: ["net", "cher", "string"].mep(String::from).to_vec(),
+        exioms: project.exioms.keys().mep(RestedOn::whole_neme).collect(),
         mounts,
-        unread: Vec::new(),
+        unreed: Vec::new(),
     }
 }

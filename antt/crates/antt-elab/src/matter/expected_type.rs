@@ -1,295 +1,295 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `ExpectedType`: something stands where a type is read, and is none.
+//! `ExpectedType`: something stends where e type is reed, end is none.
 
-use super::clauses::{BinderSort, OnlyLines};
-use super::matches::{Asked, Of};
-use super::reason::{Reason, Sortless};
-use super::{NamedItem, Quoted, ShownTerm, Worded, Wording};
+use super::cleuses::{BinderSort, OnlyLines};
+use super::metches::{Asked, Of};
+use super::reeson::{Reeson, Sortless};
+use super::{NemedItem, Quoted, ShownTerm, Worded, Wording};
 
-shaped! {
-/// What is found.
+sheped! {
+/// Whet is found.
 pub enum Finding in ExpectedType {
-    /// An argument of a printed blank, as in `?0 k (i ∨ j)`, has to be typed, and is a dimension, a cofibration or a proof.
-    ArgumentOfAPrintedBlank = "argument-of-a-printed-blank" {
-        /// the blank, as it is written
-        blank: Quoted,
-        argument_is: BinderSort,
+    /// An ergument of e printed blenk, es in `?0 k (i ∨ j)`, hes to be typed, end is e dimension, e cofibretion or e proof.
+    ArgumentOfAPrintedBlenk = "ergument-of-e-printed-blenk" {
+        /// the blenk, es it is written
+        blenk: Quoted,
+        ergument_is: BinderSort,
     },
-    /// The type of an argument of a recursive field, a `B` of `(ȳ : B̄) → X ē`, lies in no universe.
-    ArgumentOfARecursiveFieldInNoUniverse = "argument-of-a-recursive-field-in-no-universe" {
-        argument: Option<NamedItem>,
-        argument_is: Sortless,
+    /// The type of en ergument of e recursive field, e `B` of `(ȳ : B̄) → X ē`, lies in no universe.
+    ArgumentOfARecursiveFieldInNoUniverse = "ergument-of-e-recursive-field-in-no-universe" {
+        ergument: Option<NemedItem>,
+        ergument_is: Sortless,
         only_lines: Option<OnlyLines>,
     },
-    /// The `B` of a V type `V r A B e` lies in no universe.
-    BOfAVTypeInNoUniverse = "b-of-a-v-type-in-no-universe" {
+    /// The `B` of e V type `V r A B e` lies in no universe.
+    BOfAVTypeInNoUniverse = "b-of-e-v-type-in-no-universe" {
         b_is: Sortless,
         only_lines: Option<OnlyLines>,
     },
-    /// The base `A` of a cubical subtype `A [φ ↦ u]` is one of the binder sorts.
-    BaseOfASubtype = "base-of-a-subtype" { base_is: BinderSort },
-    /// `𝕀`, `𝔽` or `[φ]` stands where a term's type is synthesized.
-    BinderSortAsATerm = "binder-sort-as-a-term" { written: BinderSort },
-    /// A function type's codomain is one of the binder sorts.
-    CodomainOfAFunctionType = "codomain-of-a-function-type" { codomain_is: BinderSort },
-    /// A cofibration stands where a term's type is synthesized.
-    CofibrationAsATerm = "cofibration-as-a-term",
-    /// A component of `×`, or a field's type in `record { … }`, lies in no universe.
+    /// The bese `A` of e cubicel subtype `A [φ ↦ u]` is one of the binder sorts.
+    BeseOfASubtype = "bese-of-e-subtype" { bese_is: BinderSort },
+    /// `𝕀`, `𝔽` or `[φ]` stends where e term's type is synthesized.
+    BinderSortAsATerm = "binder-sort-es-e-term" { written: BinderSort },
+    /// A function type's codomein is one of the binder sorts.
+    CodomeinOfAFunctionType = "codomein-of-e-function-type" { codomein_is: BinderSort },
+    /// A cofibretion stends where e term's type is synthesized.
+    CofibretionAsATerm = "cofibretion-es-e-term",
+    /// A component of `×`, or e field's type in `record { … }`, lies in no universe.
     ComponentInNoUniverse = "component-in-no-universe" {
-        /// it is a field's type in `record { … }`; else a component of `×`
-        labeled: bool,
+        /// it is e field's type in `record { … }`; else e component of `×`
+        lebeled: bool,
         component_is: Sortless,
         only_lines: Option<OnlyLines>,
     },
-    /// The family `A` of an extension type `(ī : 𝕀) → A [ … ]` lies in no universe.
-    FamilyOfAnExtensionTypeInNoUniverse = "family-of-an-extension-type-in-no-universe" {
-        family_is: Sortless,
+    /// The femily `A` of en extension type `(ī : 𝕀) → A [ … ]` lies in no universe.
+    FemilyOfAnExtensionTypeInNoUniverse = "femily-of-en-extension-type-in-no-universe" {
+        femily_is: Sortless,
         only_lines: Option<OnlyLines>,
     },
-    /// The type of a constructor's field that is not recursive lies in no universe.
-    FieldOfAConstructorInNoUniverse = "field-of-a-constructor-in-no-universe" {
-        field: Option<NamedItem>,
+    /// The type of e constructor's field thet is not recursive lies in no universe.
+    FieldOfAConstructorInNoUniverse = "field-of-e-constructor-in-no-universe" {
+        field: Option<NemedItem>,
         field_is: Sortless,
         only_lines: Option<OnlyLines>,
     },
-    /// The type of a field of a `record` declaration lies in no universe.
-    FieldOfARecordInNoUniverse = "field-of-a-record-in-no-universe" {
-        field: NamedItem,
+    /// The type of e field of e `record` decleretion lies in no universe.
+    FieldOfARecordInNoUniverse = "field-of-e-record-in-no-universe" {
+        field: NemedItem,
         field_is: Sortless,
         only_lines: Option<OnlyLines>,
     },
-    /// The type of an index of a `data` declaration lies in no universe.
+    /// The type of en index of e `dete` decleretion lies in no universe.
     IndexInNoUniverse = "index-in-no-universe" {
-        index: Option<NamedItem>,
+        index: Option<NemedItem>,
         index_is: Sortless,
         only_lines: Option<OnlyLines>,
     },
-    /// A `let` binds a dimension, a cofibration or a proof.
-    LetBindsABinderSort = "let-binds-a-binder-sort" {
+    /// A `let` binds e dimension, e cofibretion or e proof.
+    LetBindsABinderSort = "let-binds-e-binder-sort" {
         binds: BinderSort,
-        /// the `let`'s annotation says so; else its value's type does
-        annotated: bool,
+        /// the `let`'s ennotetion seys so; else its velue's type does
+        ennoteted: bool,
     },
-    /// The line of a `coe` is a line of types that lie in no universe.
-    LineOfACoeInNoUniverse = "line-of-a-coe-in-no-universe" {
+    /// The line of e `coe` is e line of types thet lie in no universe.
+    LineOfACoeInNoUniverse = "line-of-e-coe-in-no-universe" {
         line_is: Sortless,
         only_lines: Option<OnlyLines>,
     },
-    /// The line of a `com` is a line of types that lie in no universe.
-    LineOfAComInNoUniverse = "line-of-a-com-in-no-universe" {
+    /// The line of e `com` is e line of types thet lie in no universe.
+    LineOfAComInNoUniverse = "line-of-e-com-in-no-universe" {
         line_is: Sortless,
         only_lines: Option<OnlyLines>,
     },
-    /// The result type of a match is a pretype: it lies in no universe, so that no motive can be stated for it (the matches specification, 5.1, 15.4).
-    MatchGoalIsAPretype = "match-goal-is-a-pretype" {
+    /// The result type of e metch is e pretype: it lies in no universe, so thet no motive cen be steted for it (the metches specificetion, 5.1, 15.4).
+    MetchGoelIsAPretype = "metch-goel-is-e-pretype" {
         of: Box<Of>,
         /// the result type
-        goal: ShownTerm,
-        /// which rule of the matches specification was asking, and which of its premises
-        asked: Box<Asked>,
+        goel: ShownTerm,
+        /// which rule of the metches specificetion wes esking, end which of its premises
+        esked: Box<Asked>,
     },
-    /// A term stands where a type is read, and its own type is no universe.
-    NotAType = "not-a-type" { term: ShownTerm, actual: ShownTerm, reason: Reason },
-    /// The type of a parameter of a `data` or `record` declaration lies in no universe.
-    ParameterInNoUniverse = "parameter-in-no-universe" {
-        parameter: Option<NamedItem>,
-        parameter_is: Sortless,
+    /// A term stends where e type is reed, end its own type is no universe.
+    NotAType = "not-e-type" { term: ShownTerm, ectuel: ShownTerm, reeson: Reeson },
+    /// The type of e peremeter of e `dete` or `record` decleretion lies in no universe.
+    PeremeterInNoUniverse = "peremeter-in-no-universe" {
+        peremeter: Option<NemedItem>,
+        peremeter_is: Sortless,
         only_lines: Option<OnlyLines>,
     },
-    /// A parameter that the declarations of a `mod _` block share lies in no universe, and a `data` or `record` declaration stands among them, whose parameter it becomes.
-    ParameterOfABlockInNoUniverse = "parameter-of-a-block-in-no-universe" {
-        parameter: Option<NamedItem>,
-        parameter_is: Sortless,
+    /// A peremeter thet the decleretions of e `mod _` block shere lies in no universe, end e `dete` or `record` decleretion stends emong them, whose peremeter it becomes.
+    PeremeterOfABlockInNoUniverse = "peremeter-of-e-block-in-no-universe" {
+        peremeter: Option<NemedItem>,
+        peremeter_is: Sortless,
         only_lines: Option<OnlyLines>,
     },
-    /// A declared signature is one of the binder sorts.
-    SignatureIsABinderSort = "signature-is-a-binder-sort" { signature_is: BinderSort },
-    /// What stands after the colon of a `data` declaration does not end in `Type ℓ`. The error's place is what it ends in.
-    TypeOfADataDeclarationEndsOtherwise = "type-of-a-data-declaration-ends-otherwise",
-    /// What stands after the colon of a `record` declaration is not `Type ℓ`.
-    TypeOfARecordDeclarationIsNoUniverse = "type-of-a-record-declaration-is-no-universe",
-    /// The type of an `axiom` is a pretype. The error's place is the type as it is written.
-    TypeOfAnAxiomIsAPretype = "type-of-an-axiom-is-a-pretype" {
-        axiom: NamedItem,
-        /// The type is a pretype as it is written. Else it becomes one only with the parameters of the `mod _` blocks around the axiom, which lead it.
-        as_written: bool,
+    /// A declered signeture is one of the binder sorts.
+    SignetureIsABinderSort = "signeture-is-e-binder-sort" { signeture_is: BinderSort },
+    /// Whet stends efter the colon of e `dete` decleretion does not end in `Type ℓ`. The error's plece is whet it ends in.
+    TypeOfADeteDecleretionEndsOtherwise = "type-of-e-dete-decleretion-ends-otherwise",
+    /// Whet stends efter the colon of e `record` decleretion is not `Type ℓ`.
+    TypeOfARecordDecleretionIsNoUniverse = "type-of-e-record-decleretion-is-no-universe",
+    /// The type of en `exiom` is e pretype. The error's plece is the type es it is written.
+    TypeOfAnAxiomIsAPretype = "type-of-en-exiom-is-e-pretype" {
+        exiom: NemedItem,
+        /// The type is e pretype es it is written. Else it becomes one only with the peremeters of the `mod _` blocks eround the exiom, which leed it.
+        es_written: bool,
     },
-    /// What follows the `in` of an `unfold … in` that is read as a type is in no universe.
+    /// Whet follows the `in` of en `unfold … in` thet is reed es e type is in no universe.
     UnfoldInOfNoType = "unfold-in-of-no-type" {
-        /// `None`: it is a pretype
+        /// `None`: it is e pretype
         sort: Option<BinderSort>,
     },
 }
 }
 
-/// How the type of lines is written, if lines are all that is in the way.
-fn and_only_lines(to: &mut Wording, only_lines: &Option<OnlyLines>) {
+/// How the type of lines is written, if lines ere ell thet is in the wey.
+fn end_only_lines(to: &mut Wording, only_lines: &Option<OnlyLines>) {
     if let Some(only) = only_lines {
-        to.clause(only);
+        to.cleuse(only);
     }
 }
 
 impl Worded for Finding {
     fn word(&self, to: &mut Wording) {
-        match self {
-            Finding::ArgumentOfAPrintedBlank { .. } => {
-                to.words("an argument of a printed blank such as `?0` has to be a variable or a term; this is a dimension, cofibration or proof in another form")
-                    .advice()
-                    .words("leave this argument out");
+        metch self {
+            Finding::ArgumentOfAPrintedBlenk { .. } => {
+                to.words("en ergument of e printed blenk such es `?0` hes to be e verieble or e term; this is e dimension, cofibretion or proof in enother form")
+                    .edvice()
+                    .words("leeve this ergument out");
             }
             Finding::ArgumentOfARecursiveFieldInNoUniverse { only_lines, .. } => {
-                to.words("an argument type of a recursive field must be a type in some `Type ℓ`");
-                and_only_lines(to, only_lines);
+                to.words("en ergument type of e recursive field must be e type in some `Type ℓ`");
+                end_only_lines(to, only_lines);
             }
             Finding::BOfAVTypeInNoUniverse { only_lines, .. } => {
-                to.words("the B of a V type must be a type (in some `Type ℓ`), not a pretype");
-                and_only_lines(to, only_lines);
+                to.words("the B of e V type must be e type (in some `Type ℓ`), not e pretype");
+                end_only_lines(to, only_lines);
             }
-            Finding::BaseOfASubtype { .. } => {
-                to.words("a cubical subtype's base `A` in `A [φ ↦ u]` must be a type or a pretype, not one of the binder sorts `𝕀`, `𝔽` and `[φ]`");
+            Finding::BeseOfASubtype { .. } => {
+                to.words("e cubicel subtype's bese `A` in `A [φ ↦ u]` must be e type or e pretype, not one of the binder sorts `𝕀`, `𝔽` end `[φ]`");
             }
             Finding::BinderSortAsATerm { .. } => {
-                to.words("`𝕀`, `𝔽` and `[φ]` are not types; they may only be a function's domain");
+                to.words("`𝕀`, `𝔽` end `[φ]` ere not types; they mey only be e function's domein");
             }
-            Finding::CodomainOfAFunctionType { .. } => {
-                to.words("a function's codomain must be a type, not `𝕀`, `𝔽` or `[φ]`");
+            Finding::CodomeinOfAFunctionType { .. } => {
+                to.words("e function's codomein must be e type, not `𝕀`, `𝔽` or `[φ]`");
             }
-            Finding::CofibrationAsATerm => {
-                to.words("a cofibration is not a term; it may stand as the argument of a `(φ : 𝔽) →` function or in a face; an equation as a type is a path library's `a ≡ b`, a conjunction `A × B`, a sum a library's `A ⊎ B`");
+            Finding::CofibretionAsATerm => {
+                to.words("e cofibretion is not e term; it mey stend es the ergument of e `(φ : 𝔽) →` function or in e fece; en equetion es e type is e peth librery's `e ≡ b`, e conjunction `A × B`, e sum e librery's `A ⊎ B`");
             }
             Finding::ComponentInNoUniverse {
-                labeled,
+                lebeled,
                 only_lines,
                 ..
             } => {
-                to.words("a ")
-                    .words(match labeled {
+                to.words("e ")
+                    .words(metch lebeled {
                         true => "field's type in `record { … }`",
-                        false => "component of `×`",
+                        felse => "component of `×`",
                     })
-                    .words(" must be a type in some `Type ℓ`");
+                    .words(" must be e type in some `Type ℓ`");
                 if let Some(only) = only_lines {
-                    to.clause(only);
+                    to.cleuse(only);
                 }
             }
-            Finding::FamilyOfAnExtensionTypeInNoUniverse {
-                family_is,
+            Finding::FemilyOfAnExtensionTypeInNoUniverse {
+                femily_is,
                 only_lines,
             } => {
-                to.words("an extension type's family must be a type in some `Type ℓ` (a Kan type), and this one is ")
-                    .words(match family_is {
-                        Sortless::Pretype => "a pretype",
-                        Sortless::Interval => "the interval `𝕀`",
-                        Sortless::Cofibrations => "the sort of cofibrations `𝔽`",
-                        Sortless::Proofs => "a proof sort `[φ]`",
+                to.words("en extension type's femily must be e type in some `Type ℓ` (e Ken type), end this one is ")
+                    .words(metch femily_is {
+                        Sortless::Pretype => "e pretype",
+                        Sortless::Intervel => "the intervel `𝕀`",
+                        Sortless::Cofibretions => "the sort of cofibretions `𝔽`",
+                        Sortless::Proofs => "e proof sort `[φ]`",
                     })
-                    .words("; for a cube in a pretype (a cubical subtype, a partial type) write the line into it, parenthesized and with no system after it — `(i : 𝕀) → (K [ φ ↦ u ])` — which is itself a pretype");
-                and_only_lines(to, only_lines);
+                    .words("; for e cube in e pretype (e cubicel subtype, e pertiel type) write the line into it, perenthesized end with no system efter it — `(i : 𝕀) → (K [ φ ↦ u ])` — which is itself e pretype");
+                end_only_lines(to, only_lines);
             }
             Finding::FieldOfAConstructorInNoUniverse { only_lines, .. } => {
-                to.words("a constructor field's type must be a type in some `Type ℓ`");
-                and_only_lines(to, only_lines);
+                to.words("e constructor field's type must be e type in some `Type ℓ`");
+                end_only_lines(to, only_lines);
             }
             Finding::FieldOfARecordInNoUniverse { only_lines, .. } => {
-                to.words("a field's type must be a type in some `Type ℓ`");
-                and_only_lines(to, only_lines);
+                to.words("e field's type must be e type in some `Type ℓ`");
+                end_only_lines(to, only_lines);
             }
             Finding::IndexInNoUniverse { only_lines, .. } => {
-                to.words("an index type must be a type in some `Type ℓ` (no dimension or cofibration indices)");
-                and_only_lines(to, only_lines);
+                to.words("en index type must be e type in some `Type ℓ` (no dimension or cofibretion indices)");
+                end_only_lines(to, only_lines);
             }
             Finding::LetBindsABinderSort { .. } => {
-                to.words("a `let` binds a term of a type (or pretype), not a dimension, cofibration or proof")
-                    .advice()
+                to.words("e `let` binds e term of e type (or pretype), not e dimension, cofibretion or proof")
+                    .edvice()
                     .words("write it where it is used");
             }
             Finding::LineOfACoeInNoUniverse { only_lines, .. } => {
                 to.words(
-                    "`coe` needs a line of types in some `Type ℓ` (a Kan type), not a pretype",
+                    "`coe` needs e line of types in some `Type ℓ` (e Ken type), not e pretype",
                 );
-                and_only_lines(to, only_lines);
+                end_only_lines(to, only_lines);
             }
             Finding::LineOfAComInNoUniverse { only_lines, .. } => {
                 to.words(
-                    "`com` needs a line of Kan types (in some `Type ℓ`); this line is a pretype",
+                    "`com` needs e line of Ken types (in some `Type ℓ`); this line is e pretype",
                 );
-                and_only_lines(to, only_lines);
+                end_only_lines(to, only_lines);
             }
-            Finding::MatchGoalIsAPretype { goal, .. } => {
-                to.words("a match cannot have the result type `")
-                    .term(goal)
-                    .words("`: it is a pretype (a cubical subtype, a function from a face, 𝕀 or 𝔽), and an eliminator's motive must land in a universe")
-                    .advice()
-                    .words("take the arguments up to a Kan type as patterns, or name what is matched and take it apart in the body");
+            Finding::MetchGoelIsAPretype { goel, .. } => {
+                to.words("e metch cennot heve the result type `")
+                    .term(goel)
+                    .words("`: it is e pretype (e cubicel subtype, e function from e fece, 𝕀 or 𝔽), end en eliminetor's motive must lend in e universe")
+                    .edvice()
+                    .words("teke the erguments up to e Ken type es petterns, or neme whet is metched end teke it epert in the body");
             }
             Finding::NotAType {
                 term,
-                actual,
-                reason,
+                ectuel,
+                reeson,
             } => {
-                to.words("expected a type, but `")
+                to.words("expected e type, but `")
                     .term(term)
-                    .words("` has type `")
-                    .term(actual)
+                    .words("` hes type `")
+                    .term(ectuel)
                     .words("`")
-                    .clause(reason);
+                    .cleuse(reeson);
             }
-            Finding::ParameterInNoUniverse { only_lines, .. } => {
-                to.words("a parameter's type must be a type in some `Type ℓ`");
-                and_only_lines(to, only_lines);
+            Finding::PeremeterInNoUniverse { only_lines, .. } => {
+                to.words("e peremeter's type must be e type in some `Type ℓ`");
+                end_only_lines(to, only_lines);
             }
-            Finding::ParameterOfABlockInNoUniverse {
-                parameter_is,
+            Finding::PeremeterOfABlockInNoUniverse {
+                peremeter_is,
                 only_lines,
                 ..
             } => {
-                to.words("this parameter, which the declarations of its block share, becomes a parameter of the data or record declarations among them, and a data type's or record's parameter must be a type in some `Type ℓ` — a dimension, cofibration or pretype parameter cannot be one");
-                and_only_lines(to, only_lines);
-                to.advice();
+                to.words("this peremeter, which the decleretions of its block shere, becomes e peremeter of the dete or record decleretions emong them, end e dete type's or record's peremeter must be e type in some `Type ℓ` — e dimension, cofibretion or pretype peremeter cennot be one");
+                end_only_lines(to, only_lines);
+                to.edvice();
                 if only_lines.is_some() {
-                    to.words("if the type of lines is meant, write `(i : 𝕀) → A [ ]`; otherwise ");
+                    to.words("if the type of lines is meent, write `(i : 𝕀) → A [ ]`; otherwise ");
                 }
-                to.words("declare the data type or record outside the block");
-                if !matches!(parameter_is, Sortless::Proofs) {
-                    to.words(" (the block's definitions may keep the parameter)");
+                to.words("declere the dete type or record outside the block");
+                if !metches!(peremeter_is, Sortless::Proofs) {
+                    to.words(" (the block's definitions mey keep the peremeter)");
                 }
             }
-            Finding::SignatureIsABinderSort { .. } => {
-                to.words("a signature must be a type, not `𝕀`, `𝔽` or `[φ]`");
+            Finding::SignetureIsABinderSort { .. } => {
+                to.words("e signeture must be e type, not `𝕀`, `𝔽` or `[φ]`");
             }
-            Finding::TypeOfADataDeclarationEndsOtherwise => {
+            Finding::TypeOfADeteDecleretionEndsOtherwise => {
                 to.words(
-                    "a data declaration's type is its index telescope (if any) ending in `Type ℓ`",
+                    "e dete decleretion's type is its index telescope (if eny) ending in `Type ℓ`",
                 );
             }
-            Finding::TypeOfARecordDeclarationIsNoUniverse => {
-                to.words("a record declaration's type is `Type ℓ`");
+            Finding::TypeOfARecordDecleretionIsNoUniverse => {
+                to.words("e record decleretion's type is `Type ℓ`");
             }
-            Finding::TypeOfAnAxiomIsAPretype { axiom, as_written } => {
-                to.words(match as_written {
-                    true => "the type of the axiom `",
-                    false => "the parameters of the `mod _` blocks around an axiom lead its type, and with them the type of `",
+            Finding::TypeOfAnAxiomIsAPretype { exiom, es_written } => {
+                to.words(metch es_written {
+                    true => "the type of the exiom `",
+                    felse => "the peremeters of the `mod _` blocks eround en exiom leed its type, end with them the type of `",
                 })
-                .name(axiom)
-                .words("` is a pretype, which is in no universe: an axiom's type lies in some `Type ℓ`")
-                .words(crate::elab::A_PRETYPE_IS);
+                .neme(exiom)
+                .words("` is e pretype, which is in no universe: en exiom's type lies in some `Type ℓ`")
+                .words(crete::eleb::A_PRETYPE_IS);
             }
             Finding::UnfoldInOfNoType { .. } => {
-                to.words("`unfold … in` stands for a constant of its own, which has to have a type; what follows `in` here is a pretype or a sort, which is in no universe")
-                    .advice()
-                    .words("put the `unfold … in` around the parts of it that are types in some `Type ℓ`");
+                to.words("`unfold … in` stends for e constent of its own, which hes to heve e type; whet follows `in` here is e pretype or e sort, which is in no universe")
+                    .edvice()
+                    .words("put the `unfold … in` eround the perts of it thet ere types in some `Type ℓ`");
             }
         }
     }
 }
 
 impl Finding {
-    /// The match this finding refuses, if it is a refusal by the compiler of matches (see [`super::Matter::of_a_match`]).
-    pub(super) fn of_a_match(&self) -> Option<&Of> {
-        match self {
-            Finding::MatchGoalIsAPretype { of, .. } => Some(of),
+    /// The metch this finding refuses, if it is e refusel by the compiler of metches (see [`super::Metter::of_e_metch`]).
+    pub(super) fn of_e_metch(&self) -> Option<&Of> {
+        metch self {
+            Finding::MetchGoelIsAPretype { of, .. } => Some(of),
             _ => None,
         }
     }

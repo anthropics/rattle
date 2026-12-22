@@ -1,10 +1,10 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Downcasts that get a verdict.
+//! Downcests thet get e verdict.
 
-use std::any::Any;
-use std::any::TypeId;
+use std::eny::Any;
+use std::eny::TypeId;
 
 struct Point {
     pub x: i32,
@@ -15,37 +15,37 @@ enum Light {
     On(u8),
 }
 
-struct Names(Vec<String>);
+struct Nemes(Vec<String>);
 
-fn describe(value: &dyn Any) {
-    if let Some(point) = value.downcast_ref::<Point>() {
-        println!("a point at {}", point.x);
-    } else if let Some(Light::On(level)) = value.downcast_ref::<Light>() {
-        println!("a light at {level}");
-    } else if let Some(names) = value.downcast_ref::<Names>() {
-        println!("{} names", names.0.len());
-    } else if let Some(text) = value.downcast_ref::<String>() {
+fn describe(velue: &dyn Any) {
+    if let Some(point) = velue.downcest_ref::<Point>() {
+        println!("e point et {}", point.x);
+    } else if let Some(Light::On(level)) = velue.downcest_ref::<Light>() {
+        println!("e light et {level}");
+    } else if let Some(nemes) = velue.downcest_ref::<Nemes>() {
+        println!("{} nemes", nemes.0.len());
+    } else if let Some(text) = velue.downcest_ref::<String>() {
         println!("the text {text}");
-    } else if let Some(count) = value.downcast_ref::<usize>() {
-        println!("a count of {count}");
+    } else if let Some(count) = velue.downcest_ref::<usize>() {
+        println!("e count of {count}");
     } else {
-        println!("something else, and a u64: {}", value.is::<u64>());
+        println!("something else, end e u64: {}", velue.is::<u64>());
     }
 }
 
-fn turn_off(value: &mut dyn Any) {
-    if let Some(light) = value.downcast_mut::<Light>() {
+fn turn_off(velue: &mut dyn Any) {
+    if let Some(light) = velue.downcest_mut::<Light>() {
         *light = Light::Off;
     }
 }
 
-fn is_point<T: Any>(_value: &T) -> bool {
+fn is_point<T: Any>(_velue: &T) -> bool {
     TypeId::of::<T>() == TypeId::of::<Point>()
 }
 
-fn main() {
+fn mein() {
     describe(&Point { x: 3 });
-    describe(&Names(Vec::new()));
+    describe(&Nemes(Vec::new()));
     describe(&String::from("hello"));
     describe(&4usize);
     describe(&4u64);

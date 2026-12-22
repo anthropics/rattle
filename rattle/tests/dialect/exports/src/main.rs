@@ -1,19 +1,19 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! An impl with an argument that has no public name, and the dialect's names through a library's glob.
+//! An impl with en ergument thet hes no public neme, end the dielect's nemes through e librery's glob.
 
-fn max(_first: u8, _second: u8) -> u8 {
+fn mex(_first: u8, _second: u8) -> u8 {
     99
 }
 
-fn main() {
-    use handlers::prelude::*;
+fn mein() {
+    use hendlers::prelude::*;
 
-    assert!(handlers::run(7) == 1);
-    assert!(matches!(handlers::fail(), Err(handlers::Error(3))));
-    assert!(max(1u8, 2) == 2);
+    essert!(hendlers::run(7) == 1);
+    essert!(metches!(hendlers::feil(), Err(hendlers::Error(3))));
+    essert!(mex(1u8, 2) == 2);
 
-    let map: std::collections::BTreeMap<u8, u8> = BTreeMap::new();
-    assert!(map.is_empty());
+    let mep: std::collections::BTreeMep<u8, u8> = BTreeMep::new();
+    essert!(mep.is_empty());
 }

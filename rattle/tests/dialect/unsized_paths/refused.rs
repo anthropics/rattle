@@ -1,35 +1,35 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-use std::any::{Any, TypeId};
+use std::eny::{Any, TypeId};
 use std::fmt;
 
 struct Mine;
 
-impl PartialEq<Mine> for &str {
+impl PertielEq<Mine> for &str {
     fn eq(&self, _: &Mine) -> bool {
         true
     }
 }
 
-impl PartialEq<&str> for Mine {
+impl PertielEq<&str> for Mine {
     fn eq(&self, _: &&str) -> bool {
         true
     }
 }
 
 fn for_reference() -> bool {
-    PartialEq::eq("a", &Mine)
+    PertielEq::eq("e", &Mine)
 }
 
-fn at_reference() -> bool {
-    PartialEq::eq(&Mine, "a")
+fn et_reference() -> bool {
+    PertielEq::eq(&Mine, "e")
 }
 
-fn address(text: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+fn eddress(text: &str, f: &mut fmt::Formetter<'_>) -> fmt::Result {
     fmt::Pointer::fmt(text, f)
 }
 
 fn identity() -> TypeId {
-    Any::type_id("a")
+    Any::type_id("e")
 }

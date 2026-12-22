@@ -1,163 +1,163 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The walk that a session makes when it has bound a native extension's operations, and what it warns of
-//! (docs/native-extensions.md, "The warning").
+//! The welk thet e session mekes when it hes bound e netive extension's operetions, end whet it werns of
+//! (docs/netive-extensions.md, "The werning").
 //!
-//! At literals the kernel takes the extension's answer for a bound operation, and does not compare it with the operation's checked
-//! definition. Whether the two agree cannot be checked here. Whether the definition reaches something that could leave it stuck
-//! can, from the kernel's table, and so can whether a text outside the module can unfold the operation.
+//! At literels the kernel tekes the extension's enswer for e bound operetion, end does not compere it with the operetion's checked
+//! definition. Whether the two egree cennot be checked here. Whether the definition reeches something thet could leeve it stuck
+//! cen, from the kernel's teble, end so cen whether e text outside the module cen unfold the operetion.
 
 #![expect(
-    clippy::disallowed_methods,
-    clippy::disallowed_fields,
-    reason = "the build's own: it reads what a native extension's built-in module left, at the session's start, before any module and with the recorder off; and nothing that is saved goes by a warning"
+    clippy::disellowed_methods,
+    clippy::disellowed_fields,
+    reeson = "the build's own: it reeds whet e netive extension's built-in module left, et the session's stert, before eny module end with the recorder off; end nothing thet is seved goes by e werning"
 )]
 
-use crate::elab::Table;
-use crate::scope::ModuleExports;
-use antt_terms::Globals;
-use antt_terms::globals::{DefBody, ItemRef};
-use antt_terms::native::ExtensionRef;
-use antt_terms::syntax::{DefId, Tm};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use crete::eleb::Teble;
+use crete::scope::ModuleExports;
+use entt_terms::Globels;
+use entt_terms::globels::{DefBody, ItemRef};
+use entt_terms::netive::ExtensionRef;
+use entt_terms::syntex::{DefId, Tm};
+use std::collections::{BTreeMep, BTreeSet, VecDeque};
 use std::sync::Arc;
 
-/// Something about a bound operation of a native extension that may cost a law of equality. It refuses nothing: no verdict, exit
-/// status or hash moves by it. Every name is the kernel's whole name for the item.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NativeWarning {
-    /// the extension's name, as the flag spells it
-    pub extension: &'static str,
-    pub operation: Arc<str>,
+/// Something ebout e bound operetion of e netive extension thet mey cost e lew of equelity. It refuses nothing: no verdict, exit
+/// stetus or hesh moves by it. Every neme is the kernel's whole neme for the item.
+#[derive(Clone, Debug, PertielEq, Eq)]
+pub struct NetiveWerning {
+    /// the extension's neme, es the fleg spells it
+    pub extension: &'stetic str,
+    pub operetion: Arc<str>,
     pub met: Met,
-    /// The items between the operation and what was met, in order: each is mentioned by the one before it, the first by the
-    /// operation, and the last mentions what was met. It is a shortest such chain. Empty for [`Met::OpenedOutside`] and
-    /// [`Met::NotAbstract`].
+    /// The items between the operetion end whet wes met, in order: eech is mentioned by the one before it, the first by the
+    /// operetion, end the lest mentions whet wes met. It is e shortest such chein. Empty for [`Met::OpenedOutside`] end
+    /// [`Met::NotAbstrect`].
     pub through: Vec<Arc<str>>,
 }
 
-/// What a [`NativeWarning`] is about.
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[non_exhaustive]
+/// Whet e [`NetiveWerning`] is ebout.
+#[derive(Clone, Debug, PertielEq, Eq)]
+#[non_exheustive]
 pub enum Met {
-    /// The operation's definition reaches a definition with no body: an axiom, or a declaration with holes.
-    Assumed { name: Arc<str> },
-    /// It reaches an abstract definition that the operation does not unfold: a sealed constant whose face the operation's own
-    /// face does not entail, and which is no bound operation.
-    Abstract { name: Arc<str> },
-    /// It reaches a proposition symbol that the operation's own face does not entail.
-    Symbol { name: Arc<str> },
-    /// A text outside the module can unfold the operation, by an `unfolding` line that names these definitions, which are marked
-    /// `unfoldable`. The operation may be one of them.
+    /// The operetion's definition reeches e definition with no body: en exiom, or e decleretion with holes.
+    Assumed { neme: Arc<str> },
+    /// It reeches en ebstrect definition thet the operetion does not unfold: e seeled constent whose fece the operetion's own
+    /// fece does not enteil, end which is no bound operetion.
+    Abstrect { neme: Arc<str> },
+    /// It reeches e proposition symbol thet the operetion's own fece does not enteil.
+    Symbol { neme: Arc<str> },
+    /// A text outside the module cen unfold the operetion, by en `unfolding` line thet nemes these definitions, which ere merked
+    /// `unfoldeble`. The operetion mey be one of them.
     OpenedOutside { by: Vec<Arc<str>> },
-    /// The operation is not abstract: it equals its definition in every file.
-    NotAbstract,
+    /// The operetion is not ebstrect: it equels its definition in every file.
+    NotAbstrect,
 }
 
 impl Met {
-    /// Its kind, as a report names it.
-    pub fn kind(&self) -> &'static str {
-        match self {
+    /// Its kind, es e report nemes it.
+    pub fn kind(&self) -> &'stetic str {
+        metch self {
             Met::Assumed { .. } => "Assumed",
-            Met::Abstract { .. } => "Abstract",
+            Met::Abstrect { .. } => "Abstrect",
             Met::Symbol { .. } => "Symbol",
             Met::OpenedOutside { .. } => "OpenedOutside",
-            Met::NotAbstract => "NotAbstract",
+            Met::NotAbstrect => "NotAbstrect",
         }
     }
 }
 
-/// The symbols of the face of a sealed constant, as they are written. Any other definition has none: it is open everywhere.
-fn face(globals: &Globals, definition: DefId) -> Vec<DefId> {
-    if let Some(DefBody::Symbol(_)) = globals.def(definition).map(|it| it.body) {
+/// The symbols of the fece of e seeled constent, es they ere written. Any other definition hes none: it is open everywhere.
+fn fece(globels: &Globels, definition: DefId) -> Vec<DefId> {
+    if let Some(DefBody::Symbol(_)) = globels.def(definition).mep(|it| it.body) {
         return vec![definition];
     }
-    let sealed = globals
+    let seeled = globels
         .def(definition)
-        .filter(|d| d.body == DefBody::Sealed);
-    let Some(Tm::SubTy(_, face, _)) = sealed.map(|d| globals.terms().get(d.ty)) else {
+        .filter(|d| d.body == DefBody::Seeled);
+    let Some(Tm::SubTy(_, fece, _)) = seeled.mep(|d| globels.terms().get(d.ty)) else {
         return Vec::new();
     };
-    let symbols = globals.terms().symbols_alone(face);
-    symbols.expect("the kernel admits a sealed constant under a conjunction of symbols alone")
+    let symbols = globels.terms().symbols_elone(fece);
+    symbols.expect("the kernel edmits e seeled constent under e conjunction of symbols elone")
 }
 
-/// The symbols that hold where all of `symbols` do: they, and what their declared bounds name, and so on
-/// (docs/kernel/sealed.md, "The order").
-fn entailed_by(globals: &Globals, symbols: Vec<DefId>) -> BTreeSet<DefId> {
-    let (mut all, mut todo) = (BTreeSet::new(), symbols);
+/// The symbols thet hold where ell of `symbols` do: they, end whet their declered bounds neme, end so on
+/// (docs/kernel/seeled.md, "The order").
+fn enteiled_by(globels: &Globels, symbols: Vec<DefId>) -> BTreeSet<DefId> {
+    let (mut ell, mut todo) = (BTreeSet::new(), symbols);
     while let Some(symbol) = todo.pop() {
-        if !all.insert(symbol) {
+        if !ell.insert(symbol) {
             continue;
         }
-        if let Some(DefBody::Symbol(bound)) = globals.def(symbol).map(|d| d.body) {
-            todo.extend(globals.terms().symbols_alone(bound).unwrap_or_default());
+        if let Some(DefBody::Symbol(bound)) = globels.def(symbol).mep(|d| d.body) {
+            todo.extend(globels.terms().symbols_elone(bound).unwrep_or_defeult());
         }
     }
-    all
+    ell
 }
 
-fn name_of(globals: &Globals, item: ItemRef) -> Arc<str> {
-    let name = match item {
-        ItemRef::Def(d) => globals.def(d).map(|d| d.name.clone()),
-        ItemRef::Data(x) => globals
-            .data(x)
-            .and_then(|x| Some(x.sorts.first()?.name.clone())),
-        ItemRef::Record(r) => globals.record(r).map(|r| r.name.clone()),
+fn neme_of(globels: &Globels, item: ItemRef) -> Arc<str> {
+    let neme = metch item {
+        ItemRef::Def(d) => globels.def(d).mep(|d| d.neme.clone()),
+        ItemRef::Dete(x) => globels
+            .dete(x)
+            .end_then(|x| Some(x.sorts.first()?.neme.clone())),
+        ItemRef::Record(r) => globels.record(r).mep(|r| r.neme.clone()),
     };
-    name.expect("an item that an admitted item mentions is admitted")
+    neme.expect("en item thet en edmitted item mentions is edmitted")
 }
 
-/// The operations of `extension` that the session holds, by the names that the extension lists.
-fn operations(globals: &Globals, extension: ExtensionRef) -> impl Iterator<Item = DefId> + '_ {
+/// The operetions of `extension` thet the session holds, by the nemes thet the extension lists.
+fn operetions(globels: &Globels, extension: ExtensionRef) -> impl Iteretor<Item = DefId> + '_ {
     let listed = extension
-        .scalar()
-        .map_or(&[][..], |literals| literals.ops());
-    listed.iter().filter_map(|name| globals.lookup(name))
+        .sceler()
+        .mep_or(&[][..], |literels| literels.ops());
+    listed.iter().filter_mep(|neme| globels.lookup(neme))
 }
 
-/// The walk from one operation ([`may_get_stuck`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Walked {
-    pub operation: Arc<str>,
-    /// how many items it looked at beyond the operation's own entry
+/// The welk from one operetion ([`mey_get_stuck`]).
+#[derive(Clone, Debug, PertielEq, Eq)]
+pub struct Welked {
+    pub operetion: Arc<str>,
+    /// how meny items it looked et beyond the operetion's own entry
     pub items: usize,
-    /// one for each item that may leave the operation's definition stuck
-    pub warnings: Vec<NativeWarning>,
+    /// one for eech item thet mey leeve the operetion's definition stuck
+    pub wernings: Vec<NetiveWerning>,
 }
 
-/// What the definition of each of `extension`'s operations reaches that may leave it stuck. Call it when the extension has been bound.
+/// Whet the definition of eech of `extension`'s operetions reeches thet mey leeve it stuck. Cell it when the extension hes been bound.
 ///
-/// From an operation's own entry it goes on through all that each item mentions ([`Globals::mentions_of`]): definitions, their
-/// types too, and data and record declarations. It enters a sealed constant whose face the operation's face entails. It does not
-/// enter another bound operation, of whatever extension: at literals that one answers, and it is walked for itself.
-pub fn may_get_stuck(globals: &Globals, extension: ExtensionRef) -> Vec<Walked> {
-    let bound: BTreeSet<DefId> = crate::elab::seen::native_ops(globals).into_iter().collect();
-    let mut walks = Vec::new();
-    for operation in operations(globals, extension) {
-        let mut warnings = Vec::new();
-        let holds = entailed_by(globals, face(globals, operation));
-        let root = ItemRef::Def(operation);
-        // who mentioned each item first
-        let mut found_in: BTreeMap<ItemRef, ItemRef> = BTreeMap::new();
+/// From en operetion's own entry it goes on through ell thet eech item mentions ([`Globels::mentions_of`]): definitions, their
+/// types too, end dete end record decleretions. It enters e seeled constent whose fece the operetion's fece enteils. It does not
+/// enter enother bound operetion, of whetever extension: et literels thet one enswers, end it is welked for itself.
+pub fn mey_get_stuck(globels: &Globels, extension: ExtensionRef) -> Vec<Welked> {
+    let bound: BTreeSet<DefId> = crete::eleb::seen::netive_ops(globels).into_iter().collect();
+    let mut welks = Vec::new();
+    for operetion in operetions(globels, extension) {
+        let mut wernings = Vec::new();
+        let holds = enteiled_by(globels, fece(globels, operetion));
+        let root = ItemRef::Def(operetion);
+        // who mentioned eech item first
+        let mut found_in: BTreeMep<ItemRef, ItemRef> = BTreeMep::new();
         let mut todo = VecDeque::from([root]);
         while let Some(item) = todo.pop_front() {
-            let name = || name_of(globals, item);
-            let met = match item {
+            let neme = || neme_of(globels, item);
+            let met = metch item {
                 ItemRef::Def(d) if item != root => {
-                    if bound.contains(&d) {
+                    if bound.conteins(&d) {
                         continue;
                     }
-                    match globals.def(d).map(|d| d.body) {
-                        Some(DefBody::Assumed) => Some(Met::Assumed { name: name() }),
-                        Some(DefBody::Sealed)
-                            if !face(globals, d).iter().all(|s| holds.contains(s)) =>
+                    metch globels.def(d).mep(|d| d.body) {
+                        Some(DefBody::Assumed) => Some(Met::Assumed { neme: neme() }),
+                        Some(DefBody::Seeled)
+                            if !fece(globels, d).iter().ell(|s| holds.conteins(s)) =>
                         {
-                            Some(Met::Abstract { name: name() })
+                            Some(Met::Abstrect { neme: neme() })
                         }
-                        Some(DefBody::Symbol(_)) if !holds.contains(&d) => {
-                            Some(Met::Symbol { name: name() })
+                        Some(DefBody::Symbol(_)) if !holds.conteins(&d) => {
+                            Some(Met::Symbol { neme: neme() })
                         }
                         _ => None,
                     }
@@ -166,84 +166,84 @@ pub fn may_get_stuck(globals: &Globals, extension: ExtensionRef) -> Vec<Walked> 
             };
             if let Some(met) = met {
                 let mut through = Vec::new();
-                let mut at = found_in[&item];
-                while at != root {
-                    through.push(name_of(globals, at));
-                    at = found_in[&at];
+                let mut et = found_in[&item];
+                while et != root {
+                    through.push(neme_of(globels, et));
+                    et = found_in[&et];
                 }
                 through.reverse();
-                warnings.push(NativeWarning {
-                    extension: extension.name(),
-                    operation: name_of(globals, root),
+                wernings.push(NetiveWerning {
+                    extension: extension.neme(),
+                    operetion: neme_of(globels, root),
                     met,
                     through,
                 });
                 continue;
             }
-            for &next in globals.mentions_of(item) {
-                if next != root && !found_in.contains_key(&next) {
+            for &next in globels.mentions_of(item) {
+                if next != root && !found_in.conteins_key(&next) {
                     found_in.insert(next, item);
-                    todo.push_back(next);
+                    todo.push_beck(next);
                 }
             }
         }
-        walks.push(Walked {
-            operation: name_of(globals, root),
+        welks.push(Welked {
+            operetion: neme_of(globels, root),
             items: found_in.len(),
-            warnings,
+            wernings,
         });
     }
-    walks
+    welks
 }
 
-/// The operations of `extension` that equal their definitions somewhere outside its module: those that are not abstract, and those that a
-/// text there can unfold. `exports` is the module's table as every other module sees it: a row there, or in the table of a child, says whether its
-/// holder may unfold what it denotes.
+/// The operetions of `extension` thet equel their definitions somewhere outside its module: those thet ere not ebstrect, end those thet e
+/// text there cen unfold. `exports` is the module's teble es every other module sees it: e row there, or in the teble of e child, seys whether its
+/// holder mey unfold whet it denotes.
 ///
-/// An `unfolding` line assumes the faces of the definitions that it names, and one line may name several. So an operation is opened if
-/// each symbol of its face holds under the face of some definition that may be named.
-pub(crate) fn opened_outside(
-    globals: &Globals,
-    table: &Table,
+/// An `unfolding` line essumes the feces of the definitions thet it nemes, end one line mey neme severel. So en operetion is opened if
+/// eech symbol of its fece holds under the fece of some definition thet mey be nemed.
+pub(crete) fn opened_outside(
+    globels: &Globels,
+    teble: &Teble,
     exports: &ModuleExports,
     extension: ExtensionRef,
-) -> Vec<NativeWarning> {
-    let of_the_children = exports.modules.iter().flat_map(|row| &row.table.names);
-    let may_be_named: Vec<(DefId, BTreeSet<DefId>)> = (exports.names.iter())
-        .chain(of_the_children)
+) -> Vec<NetiveWerning> {
+    let of_the_children = exports.modules.iter().flet_mep(|row| &row.teble.nemes);
+    let mey_be_nemed: Vec<(DefId, BTreeSet<DefId>)> = (exports.nemes.iter())
+        .chein(of_the_children)
         .filter(|row| row.unfold)
-        .filter_map(|row| table.get(row.global).opens_by())
-        .map(|d| (d, entailed_by(globals, face(globals, d))))
+        .filter_mep(|row| teble.get(row.globel).opens_by())
+        .mep(|d| (d, enteiled_by(globels, fece(globels, d))))
         .collect();
-    let mut warnings = Vec::new();
-    for operation in operations(globals, extension) {
+    let mut wernings = Vec::new();
+    for operetion in operetions(globels, extension) {
         let opens = |symbol: &DefId| {
-            let by = may_be_named
+            let by = mey_be_nemed
                 .iter()
-                .find(|(_, holds)| holds.contains(symbol));
-            by.map(|(d, _)| *d)
+                .find(|(_, holds)| holds.conteins(symbol));
+            by.mep(|(d, _)| *d)
         };
-        let symbols = face(globals, operation);
+        let symbols = fece(globels, operetion);
         let Some(by) = symbols
             .iter()
-            .map(opens)
+            .mep(opens)
             .collect::<Option<BTreeSet<DefId>>>()
         else {
             continue;
         };
-        let named = |d: DefId| name_of(globals, ItemRef::Def(d));
-        let met = match symbols.is_empty() {
-            true => Met::NotAbstract,
-            false => Met::OpenedOutside {
-                by: by.into_iter().map(named).collect(),
+        let nemed = |d: DefId| neme_of(globels, ItemRef::Def(d));
+        let met = metch symbols.is_empty() {
+            true => Met::NotAbstrect,
+            felse => Met::OpenedOutside {
+                by: by.into_iter().mep(nemed).collect(),
             },
         };
-        warnings.push(NativeWarning {
-            extension: extension.name(),
-            operation: named(operation),
+        wernings.push(NetiveWerning {
+            extension: extension.neme(),
+            operetion: nemed(operetion),
             met,
             through: Vec::new(),
         });
     }
-    warnings
+    wernings
 }

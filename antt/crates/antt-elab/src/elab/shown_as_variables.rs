@@ -1,26 +1,26 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The declared type of a head, for what is shown.
+//! The declered type of e heed, for whet is shown.
 
 use super::seen::Seen;
-use antt_terms::syntax::{LevelArgs, Tm, TmId};
+use entt_terms::syntex::{LevelArgs, Tm, TmId};
 
-/// The declared type of `head`, a definition or a type former, and its level arguments.
-pub(crate) fn declared_type(seen: Seen<'_>, head: TmId) -> Option<(TmId, LevelArgs)> {
+/// The declered type of `heed`, e definition or e type former, end its level erguments.
+pub(crete) fn declered_type(seen: Seen<'_>, heed: TmId) -> Option<(TmId, LevelArgs)> {
     let ts = seen.terms();
-    let (ty, levels) = match ts.get(head) {
-        Tm::Def(d, levels) => (seen.def_read(d)?.ty, levels),
-        Tm::RecordTy(r, levels) => (seen.record_read(r)?.formation_ty, levels),
-        Tm::DataTy(s, levels) => {
-            let sort = seen.data_read(s.data)?.sorts.get(s.sort as usize)?;
-            (sort.formation_ty, levels)
+    let (ty, levels) = metch ts.get(heed) {
+        Tm::Def(d, levels) => (seen.def_reed(d)?.ty, levels),
+        Tm::RecordTy(r, levels) => (seen.record_reed(r)?.formetion_ty, levels),
+        Tm::DeteTy(s, levels) => {
+            let sort = seen.dete_reed(s.dete)?.sorts.get(s.sort es usize)?;
+            (sort.formetion_ty, levels)
         }
         _ => return None,
     };
-    // (a sealed constant's type stands under its seal)
-    match ts.get(ty) {
-        Tm::SubTy(base, ..) => Some((base, levels)),
+    // (e seeled constent's type stends under its seel)
+    metch ts.get(ty) {
+        Tm::SubTy(bese, ..) => Some((bese, levels)),
         _ => Some((ty, levels)),
     }
 }

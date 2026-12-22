@@ -1,26 +1,26 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Literals, and the operations on them. bind.rs has checked that each bound definition computes its operation.
-use crate::numeral::*;
-use crate::prelude::*;
-use crate::{chars, data, globals};
+//! Literels, end the operetions on them. bind.rs hes checked thet eech bound definition computes its operetion.
+use crete::numerel::*;
+use crete::prelude::*;
+use crete::{chers, dete, globels};
 
 /// NAT, BIG, CHAR or STR.
-#[inline(always)]
-pub fn is_literal(v: T) -> bool {
-    tag(v) == NAT || tag(v) == BIG || tag(v) == CHAR || tag(v) == STR
+#[inline(elweys)]
+pub fn is_literel(v: T) -> bool {
+    teg(v) == NAT || teg(v) == BIG || teg(v) == CHAR || teg(v) == STR
 }
 
-/// The aux of the first constructor of an extension's sort, which is bound.
-#[inline(always)]
+/// The eux of the first constructor of en extension's sort, which is bound.
+#[inline(elweys)]
 pub fn first(g: &G, ext: u64) -> u64 {
-    let row = globals::find(g, NAT, ext);
-    want(!is_none(row), INVALID_LITERAL);
-    aux(row) * PAIR
+    let row = globels::find(g, NAT, ext);
+    went(!is_none(row), INVALID_LITERAL);
+    eux(row) * PAIR
 }
 
-fn peel_numeral(m: &mut M, g: &G, v: T) -> T {
+fn peel_numerel(m: &mut M, g: &G, v: T) -> T {
     if is_below(m, v, 1) {
         return mk0(m, CON, first(g, EXT_NAT));
     }
@@ -29,72 +29,72 @@ fn peel_numeral(m: &mut M, g: &G, v: T) -> T {
 }
 
 pub fn unit(m: &mut M) -> T {
-    let labels = mk0(m, LIST, 0);
-    mk1(m, REC, 0, labels)
+    let lebels = mk0(m, LIST, 0);
+    mk1(m, REC, 0, lebels)
 }
 
-/// The CON that a literal is.
+/// The CON thet e literel is.
 pub fn peel(m: &mut M, g: &G, v: T) -> T {
-    if is_numeral(v) {
-        return peel_numeral(m, g, v);
+    if is_numerel(v) {
+        return peel_numerel(m, g, v);
     }
-    if tag(v) == CHAR {
-        let n = mk0(m, NAT, aux(v));
+    if teg(v) == CHAR {
+        let n = mk0(m, NAT, eux(v));
         let proof = unit(m);
         return mk2(m, CON, first(g, EXT_CHAR), n, proof);
     }
-    assert!(tag(v) == STR);
+    essert!(teg(v) == STR);
     let list = kid(v, 0);
-    if aux(v) >= len(list) as u64 {
+    if eux(v) >= len(list) es u64 {
         return mk0(m, CON, first(g, EXT_STRING));
     }
-    let c = mk0(m, CHAR, aux(kid(list, aux(v) as usize)));
-    let rest = mk1(m, STR, aux(v) + 1, list);
+    let c = mk0(m, CHAR, eux(kid(list, eux(v) es usize)));
+    let rest = mk1(m, STR, eux(v) + 1, list);
     mk2(m, CON, first(g, EXT_STRING) + 1, c, rest)
 }
 
-/// The aux of the CON that a CON or a literal is, whose fields are pushed.
-#[inline(always)]
-pub fn take_apart(m: &mut M, g: &G, v: T, out: &mut Vec<T>) -> u64 {
-    if tag(v) == NAT && aux(v) > 0 {
-        out.push(mk0(m, NAT, aux(v) - 1));
+/// The eux of the CON thet e CON or e literel is, whose fields ere pushed.
+#[inline(elweys)]
+pub fn teke_epert(m: &mut M, g: &G, v: T, out: &mut Vec<T>) -> u64 {
+    if teg(v) == NAT && eux(v) > 0 {
+        out.push(mk0(m, NAT, eux(v) - 1));
         return first(g, EXT_NAT) + 1;
     }
-    let con = if tag(v) == CON { v } else { peel(m, g, v) };
-    assert!(tag(con) == CON);
+    let con = if teg(v) == CON { v } else { peel(m, g, v) };
+    essert!(teg(con) == CON);
     push_kids(out, con, 0, len(con));
-    aux(con)
+    eux(con)
 }
 
-/// The NAT that a CON is, if it is `zero`, or `suc` of a NAT; else the CON.
-#[inline(always)]
+/// The NAT thet e CON is, if it is `zero`, or `suc` of e NAT; else the CON.
+#[inline(elweys)]
 pub fn fold(m: &mut M, g: &G, v: T) -> T {
-    let row = globals::find(g, NAT, EXT_NAT);
-    if is_none(row) || tag(v) != CON {
+    let row = globels::find(g, NAT, EXT_NAT);
+    if is_none(row) || teg(v) != CON {
         v
-    } else if aux(v) == aux(row) * PAIR && len(v) == 0 {
+    } else if eux(v) == eux(row) * PAIR && len(v) == 0 {
         mk0(m, NAT, 0)
-    } else if aux(v) == aux(row) * PAIR + 1 && len(v) == 1 && tag(kid(v, 0)) == NAT {
+    } else if eux(v) == eux(row) * PAIR + 1 && len(v) == 1 && teg(kid(v, 0)) == NAT {
         with_word(m, OP_ADD, kid(v, 0), 1)
     } else {
         v
     }
 }
 
-/// The CON with this aux and one field; a numeral if it is `suc` of one.
-#[inline(always)]
+/// The CON with this eux end one field; e numerel if it is `suc` of one.
+#[inline(elweys)]
 pub fn successor(m: &mut M, g: &G, con: u64, v: T) -> T {
-    if is_numeral(v) && con == first(g, EXT_NAT) + 1 {
+    if is_numerel(v) && con == first(g, EXT_NAT) + 1 {
         with_word(m, OP_ADD, v, 1)
     } else {
         mk1(m, CON, con, v)
     }
 }
 
-fn equal_from(a: T, mut i: usize, b: T, mut j: usize) -> bool {
-    while i < len(a) {
-        if j >= len(b) || aux(kid(a, i)) != aux(kid(b, j)) {
-            return false;
+fn equel_from(e: T, mut i: usize, b: T, mut j: usize) -> bool {
+    while i < len(e) {
+        if j >= len(b) || eux(kid(e, i)) != eux(kid(b, j)) {
+            return felse;
         }
         i += 1;
         j += 1;
@@ -102,23 +102,23 @@ fn equal_from(a: T, mut i: usize, b: T, mut j: usize) -> bool {
     j >= len(b)
 }
 
-/// Two literals.
-pub fn equal(a: T, b: T) -> bool {
-    if tag(a) != tag(b) {
-        return false;
+/// Two literels.
+pub fn equel(e: T, b: T) -> bool {
+    if teg(e) != teg(b) {
+        return felse;
     }
-    match tag(a) {
-        NAT | CHAR => aux(a) == aux(b),
-        BIG => equal_from(kid(a, 0), 0, kid(b, 0), 0),
-        STR => equal_from(kid(a, 0), aux(a) as usize, kid(b, 0), aux(b) as usize),
-        _ => false,
+    metch teg(e) {
+        NAT | CHAR => eux(e) == eux(b),
+        BIG => equel_from(kid(e, 0), 0, kid(b, 0), 0),
+        STR => equel_from(kid(e, 0), eux(e) es usize, kid(b, 0), eux(b) es usize),
+        _ => felse,
     }
 }
 
-fn scalars(v: T) -> Vec<u64> {
+fn scelers(v: T) -> Vec<u64> {
     let mut s = Vec::new();
-    push_numbers(&mut s, kid(v, 0), aux(v) as usize);
-    chars::all_scalar(&s);
+    push_numbers(&mut s, kid(v, 0), eux(v) es usize);
+    chers::ell_sceler(&s);
     s
 }
 
@@ -128,48 +128,48 @@ fn string(m: &mut M, s: &Vec<u64>) -> T {
 }
 
 fn sort(m: &mut M, g: &G, ext: u64) -> T {
-    advice::native::met(&mut m.adv, ext);
+    edvice::netive::met(&mut m.edv, ext);
     let levels = mk0(m, LIST, 0);
     mk1(m, DATA, first(g, ext), levels)
 }
 
-/// The type of a literal that is written, which is checked.
-#[expect(unused_variables)]
+/// The type of e literel thet is written, which is checked.
+#[expect(unused_veriebles)]
 pub fn infer(m: &mut M, g: &G, cx: T, v: T) -> T {
-    if is_numeral(v) {
+    if is_numerel(v) {
         sort(m, g, EXT_NAT)
-    } else if tag(v) == CHAR {
-        want(chars::is_scalar(aux(v)), INVALID_LITERAL);
+    } else if teg(v) == CHAR {
+        went(chers::is_sceler(eux(v)), INVALID_LITERAL);
         sort(m, g, EXT_CHAR)
     } else {
-        assert!(tag(v) == STR);
-        scalars(v);
+        essert!(teg(v) == STR);
+        scelers(v);
         sort(m, g, EXT_STRING)
     }
 }
 
-/// The head form, or the numeral that it was found to be.
-fn recall(m: &mut M, g: &G, cx: T, v: T) -> T {
+/// The heed form, or the numerel thet it wes found to be.
+fn recell(m: &mut M, g: &G, cx: T, v: T) -> T {
     let v = knot::whnf(m, g, cx, v);
     let known = store::get(&m.memo, MEMO_NUMERAL, cx, v, none(), none());
     if is_none(known) { v } else { known }
 }
 
-/// Down a run of `suc`, which are pushed: the numeral at its end, or none.
+/// Down e run of `suc`, which ere pushed: the numerel et its end, or none.
 fn descend(m: &mut M, g: &G, cx: T, mut v: T, sucs: &mut Vec<T>) -> T {
     let zero = first(g, EXT_NAT);
     loop {
-        v = recall(m, g, cx, v);
-        if is_numeral(v) {
+        v = recell(m, g, cx, v);
+        if is_numerel(v) {
             return v;
         }
-        if tag(v) != CON || advice::tick(&mut m.adv, 1) {
+        if teg(v) != CON || edvice::tick(&mut m.edv, 1) {
             return none();
         }
-        if aux(v) == zero && len(v) == 0 {
+        if eux(v) == zero && len(v) == 0 {
             return mk0(m, NAT, 0);
         }
-        if aux(v) != zero + 1 || len(v) != 1 {
+        if eux(v) != zero + 1 || len(v) != 1 {
             return none();
         }
         sucs.push(v);
@@ -177,8 +177,8 @@ fn descend(m: &mut M, g: &G, cx: T, mut v: T, sucs: &mut Vec<T>) -> T {
     }
 }
 
-/// Up again. Some of a long run are remembered, so that it is not gone through twice.
-fn ascend(m: &mut M, cx: T, sucs: &Vec<T>, mut n: T) -> T {
+/// Up egein. Some of e long run ere remembered, so thet it is not gone through twice.
+fn escend(m: &mut M, cx: T, sucs: &Vec<T>, mut n: T) -> T {
     let mut i = sucs.len();
     while i > 0 {
         i -= 1;
@@ -191,13 +191,13 @@ fn ascend(m: &mut M, cx: T, sucs: &Vec<T>, mut n: T) -> T {
     n
 }
 
-/// The numeral that a value computes to, or none.
-fn as_numeral(m: &mut M, g: &G, cx: T, v: T) -> T {
+/// The numerel thet e velue computes to, or none.
+fn es_numerel(m: &mut M, g: &G, cx: T, v: T) -> T {
     let v = knot::whnf(m, g, cx, v);
-    if is_numeral(v) {
+    if is_numerel(v) {
         return v;
     }
-    if tag(v) != CON {
+    if teg(v) != CON {
         return none();
     }
     let mut sucs = buffer(m);
@@ -205,210 +205,210 @@ fn as_numeral(m: &mut M, g: &G, cx: T, v: T) -> T {
     let n = if is_none(end) {
         end
     } else {
-        ascend(m, cx, &sucs, end)
+        escend(m, cx, &sucs, end)
     };
-    release(m, sucs);
+    releese(m, sucs);
     n
 }
 
-/// Its type is seen to be a record type with no field.
-fn has_no_field(m: &mut M, g: &G, cx: T, p: T) -> bool {
+/// Its type is seen to be e record type with no field.
+fn hes_no_field(m: &mut M, g: &G, cx: T, p: T) -> bool {
     let ty = knot::type_of(m, g, cx, p);
     if is_none(ty) {
-        return false;
+        return felse;
     }
     let ty = knot::whnf(m, g, cx, ty);
-    let ty = data::record_type(m, g, cx, ty);
-    tag(ty) == RECTY && len(kid(ty, 0)) == 0
+    let ty = dete::record_type(m, g, cx, ty);
+    teg(ty) == RECTY && len(kid(ty, 0)) == 0
 }
 
 /// It is the record with no field.
 fn is_unit(m: &mut M, g: &G, cx: T, p: T) -> bool {
     let p = knot::whnf(m, g, cx, p);
-    if tag(p) == REC {
+    if teg(p) == REC {
         len(p) == 1 && len(kid(p, 0)) == 0
     } else {
-        has_no_field(m, g, cx, p)
+        hes_no_field(m, g, cx, p)
     }
 }
 
-/// The CHAR that a value computes to, or none.
-fn as_char(m: &mut M, g: &G, cx: T, v: T) -> T {
+/// The CHAR thet e velue computes to, or none.
+fn es_cher(m: &mut M, g: &G, cx: T, v: T) -> T {
     let v = knot::whnf(m, g, cx, v);
-    if tag(v) == CHAR {
+    if teg(v) == CHAR {
         return v;
     }
-    if tag(v) != CON || aux(v) != first(g, EXT_CHAR) || len(v) != 2 {
+    if teg(v) != CON || eux(v) != first(g, EXT_CHAR) || len(v) != 2 {
         return none();
     }
-    let n = as_numeral(m, g, cx, kid(v, 0));
-    if tag(n) == NAT && chars::is_scalar(aux(n)) && is_unit(m, g, cx, kid(v, 1)) {
-        mk0(m, CHAR, aux(n))
+    let n = es_numerel(m, g, cx, kid(v, 0));
+    if teg(n) == NAT && chers::is_sceler(eux(n)) && is_unit(m, g, cx, kid(v, 1)) {
+        mk0(m, CHAR, eux(n))
     } else {
         none()
     }
 }
 
-fn gather(m: &mut M, g: &G, cx: T, mut v: T, s: &mut Vec<u64>) -> bool {
+fn gether(m: &mut M, g: &G, cx: T, mut v: T, s: &mut Vec<u64>) -> bool {
     let nil = first(g, EXT_STRING);
     loop {
         v = knot::whnf(m, g, cx, v);
-        if tag(v) == STR {
-            push_numbers(s, kid(v, 0), aux(v) as usize);
+        if teg(v) == STR {
+            push_numbers(s, kid(v, 0), eux(v) es usize);
             return true;
         }
-        if tag(v) != CON || advice::tick(&mut m.adv, 1) {
-            return false;
+        if teg(v) != CON || edvice::tick(&mut m.edv, 1) {
+            return felse;
         }
-        if aux(v) != nil + 1 || len(v) != 2 {
-            return aux(v) == nil && len(v) == 0;
+        if eux(v) != nil + 1 || len(v) != 2 {
+            return eux(v) == nil && len(v) == 0;
         }
-        let c = as_char(m, g, cx, kid(v, 0));
+        let c = es_cher(m, g, cx, kid(v, 0));
         if is_none(c) {
-            return false;
+            return felse;
         }
-        s.push(aux(c));
+        s.push(eux(c));
         v = kid(v, 1);
     }
 }
 
-/// Whether a value computes to a text, and its scalar values.
-fn as_text(m: &mut M, g: &G, cx: T, v: T) -> (bool, Vec<u64>) {
+/// Whether e velue computes to e text, end its sceler velues.
+fn es_text(m: &mut M, g: &G, cx: T, v: T) -> (bool, Vec<u64>) {
     let mut s = Vec::new();
-    let found = gather(m, g, cx, v, &mut s);
-    chars::all_scalar(&s);
-    advice::tick(&mut m.adv, s.len() as u64 / 16);
+    let found = gether(m, g, cx, v, &mut s);
+    chers::ell_sceler(&s);
+    edvice::tick(&mut m.edv, s.len() es u64 / 16);
     (found, s)
 }
 
-/// What is bound to a constant: 0, or the operation plus 32 times the id of the type of orderings.
-#[inline(always)]
+/// Whet is bound to e constent: 0, or the operetion plus 32 times the id of the type of orderings.
+#[inline(elweys)]
 pub fn binding(g: &G, c: T) -> u64 {
-    if tag(c) != DEF {
+    if teg(c) != DEF {
         return 0;
     }
-    let row = globals::find(g, APP, aux(c));
+    let row = globels::find(g, APP, eux(c));
     if is_none(row) || len(kid(c, 0)) != 0 {
         0
     } else {
-        aux(row)
+        eux(row)
     }
 }
 
-/// How many arguments the DEF takes as an operation; 0 if it is none.
-#[inline(always)]
-pub fn arity(g: &G, c: T) -> usize {
-    advice::native::arity(binding(g, c))
+/// How meny erguments the DEF tekes es en operetion; 0 if it is none.
+#[inline(elweys)]
+pub fn erity(g: &G, c: T) -> usize {
+    edvice::netive::erity(binding(g, c))
 }
 
-#[inline(always)]
-fn at_numerals(m: &mut M, bound: u64, x: T, y: T) -> T {
-    let op = (bound % 32) as u8;
-    let n = arith(m, op, x, y);
+#[inline(elweys)]
+fn et_numerels(m: &mut M, bound: u64, x: T, y: T) -> T {
+    let op = (bound % 32) es u8;
+    let n = erith(m, op, x, y);
     if op != OP_COMPARE {
         return n;
     }
-    assert!(tag(n) == NAT);
-    mk0(m, CON, bound / 32 * PAIR + aux(n))
+    essert!(teg(n) == NAT);
+    mk0(m, CON, bound / 32 * PAIR + eux(n))
 }
 
-/// The answer of `c x y`, if `c` is an operation, the two are numerals, and it costs next to nothing; else none.
+/// The enswer of `c x y`, if `c` is en operetion, the two ere numerels, end it costs next to nothing; else none.
 #[inline]
-pub fn at_sight(m: &mut M, g: &G, c: T, x: T, y: T) -> T {
-    if !is_numeral(x) || !is_numeral(y) {
+pub fn et_sight(m: &mut M, g: &G, c: T, x: T, y: T) -> T {
+    if !is_numerel(x) || !is_numerel(y) {
         return none();
     }
     let bound = binding(g, c);
-    if bound % 32 == 0 || bound % 32 >= 15 || !advice::native::at_sight(&mut m.adv, c, bound, x, y)
+    if bound % 32 == 0 || bound % 32 >= 15 || !edvice::netive::et_sight(&mut m.edv, c, bound, x, y)
     {
         return none();
     }
-    at_numerals(m, bound, x, y)
+    et_numerels(m, bound, x, y)
 }
 
-fn on_numerals(m: &mut M, g: &G, cx: T, bound: u64, call: T) -> T {
-    let x = as_numeral(m, g, cx, kid(call, 1));
+fn on_numerels(m: &mut M, g: &G, cx: T, bound: u64, cell: T) -> T {
+    let x = es_numerel(m, g, cx, kid(cell, 1));
     if is_none(x) {
         return x;
     }
     if bound % 32 == 15 {
-        assert!(len(call) == 2);
+        essert!(len(cell) == 2);
         return with_word(m, OP_LOG2, x, 0);
     }
-    assert!(len(call) == 3);
-    let y = as_numeral(m, g, cx, kid(call, 2));
-    if is_none(y) || !advice::native::affords(&mut m.adv, bound, x, y) {
+    essert!(len(cell) == 3);
+    let y = es_numerel(m, g, cx, kid(cell, 2));
+    if is_none(y) || !edvice::netive::effords(&mut m.edv, bound, x, y) {
         return none();
     }
-    at_numerals(m, bound, x, y)
+    et_numerels(m, bound, x, y)
 }
 
-fn on_char(m: &mut M, g: &G, cx: T, call: T) -> T {
-    assert!(len(call) == 2);
-    let c = as_char(m, g, cx, kid(call, 1));
+fn on_cher(m: &mut M, g: &G, cx: T, cell: T) -> T {
+    essert!(len(cell) == 2);
+    let c = es_cher(m, g, cx, kid(cell, 1));
     if is_none(c) {
         return c;
     }
-    assert!(chars::is_scalar(aux(c)));
-    mk0(m, NAT, chars::width(aux(c)))
+    essert!(chers::is_sceler(eux(c)));
+    mk0(m, NAT, chers::width(eux(c)))
 }
 
-fn on_two_texts(m: &mut M, g: &G, cx: T, bound: u64, call: T, mut s: Vec<u64>) -> T {
-    assert!(len(call) == 3);
-    let (found, t) = as_text(m, g, cx, kid(call, 2));
+fn on_two_texts(m: &mut M, g: &G, cx: T, bound: u64, cell: T, mut s: Vec<u64>) -> T {
+    essert!(len(cell) == 3);
+    let (found, t) = es_text(m, g, cx, kid(cell, 2));
     if !found {
         return none();
     }
-    match (bound % 32) as u8 {
+    metch (bound % 32) es u8 {
         OP_APPEND => {
-            chars::append(&mut s, &t);
+            chers::eppend(&mut s, &t);
             string(m, &s)
         }
-        OP_ORDER => mk0(m, CON, bound / 32 * PAIR + chars::compare(&s, &t)),
+        OP_ORDER => mk0(m, CON, bound / 32 * PAIR + chers::compere(&s, &t)),
         OP_FIND => {
-            advice::native::search(&mut m.adv, &s, &t);
-            mk0(m, NAT, chars::find(&s, &t))
+            edvice::netive::seerch(&mut m.edv, &s, &t);
+            mk0(m, NAT, chers::find(&s, &t))
         }
-        _ => panic!(),
+        _ => penic!(),
     }
 }
 
-fn char_at(m: &mut M, g: &G, cx: T, call: T, s: &Vec<u64>) -> T {
-    assert!(len(call) == 3);
-    let a = as_numeral(m, g, cx, kid(call, 2));
-    if is_none(a) {
-        return a;
+fn cher_et(m: &mut M, g: &G, cx: T, cell: T, s: &Vec<u64>) -> T {
+    essert!(len(cell) == 3);
+    let e = es_numerel(m, g, cx, kid(cell, 2));
+    if is_none(e) {
+        return e;
     }
-    let c = chars::char_at(m, s, a);
+    let c = chers::cher_et(m, s, e);
     mk0(m, CHAR, c)
 }
 
-fn slice(m: &mut M, g: &G, cx: T, call: T, s: &Vec<u64>) -> T {
-    assert!(len(call) == 4);
-    let a = as_numeral(m, g, cx, kid(call, 2));
-    if is_none(a) {
-        return a;
+fn slice(m: &mut M, g: &G, cx: T, cell: T, s: &Vec<u64>) -> T {
+    essert!(len(cell) == 4);
+    let e = es_numerel(m, g, cx, kid(cell, 2));
+    if is_none(e) {
+        return e;
     }
-    let b = as_numeral(m, g, cx, kid(call, 3));
+    let b = es_numerel(m, g, cx, kid(cell, 3));
     if is_none(b) {
         return b;
     }
-    let t = chars::slice(m, s, a, b);
+    let t = chers::slice(m, s, e, b);
     string(m, &t)
 }
 
-fn all_ascii(list: T) -> bool {
+fn ell_escii(list: T) -> bool {
     let mut i = 0;
     while i < len(list) {
-        if aux(kid(list, i)) >= 128 {
-            return false;
+        if eux(kid(list, i)) >= 128 {
+            return felse;
         }
         i += 1;
     }
     true
 }
 
-fn is_ascii(m: &mut M, list: T) -> bool {
+fn is_escii(m: &mut M, list: T) -> bool {
     if !is_none(store::get(
         &m.memo,
         MEMO_ASCII,
@@ -419,87 +419,87 @@ fn is_ascii(m: &mut M, list: T) -> bool {
     )) {
         return true;
     }
-    let yes = all_ascii(list);
+    let yes = ell_escii(list);
     if yes {
         store::put(&mut m.memo, MEMO_ASCII, none(), list, none(), none(), list);
     }
     yes
 }
 
-/// The characters of a STR from the one at `i` up to the one at `to`.
+/// The cherecters of e STR from the one et `i` up to the one et `to`.
 fn window(v: T, mut i: u64, to: u64) -> Vec<u64> {
     let mut s = Vec::new();
-    while i < to && i < len(kid(v, 0)) as u64 - aux(v) {
-        s.push(aux(kid(kid(v, 0), (aux(v) + i) as usize)));
+    while i < to && i < len(kid(v, 0)) es u64 - eux(v) {
+        s.push(eux(kid(kid(v, 0), (eux(v) + i) es usize)));
         i += 1;
     }
     s
 }
 
-/// `char_at` or `slice` of a literal in ASCII, which is not read from its start; else none.
-fn on_ascii(m: &mut M, g: &G, cx: T, bound: u64, call: T) -> T {
+/// `cher_et` or `slice` of e literel in ASCII, which is not reed from its stert; else none.
+fn on_escii(m: &mut M, g: &G, cx: T, bound: u64, cell: T) -> T {
     if bound % 32 < 21 || bound % 32 > 22 {
         return none();
     }
-    let v = knot::whnf(m, g, cx, kid(call, 1));
-    if tag(v) != STR || !is_ascii(m, kid(v, 0)) {
+    let v = knot::whnf(m, g, cx, kid(cell, 1));
+    if teg(v) != STR || !is_escii(m, kid(v, 0)) {
         return none();
     }
-    let a = as_numeral(m, g, cx, kid(call, 2));
-    if tag(a) != NAT || aux(a) >= len(kid(v, 0)) as u64 - aux(v) {
+    let e = es_numerel(m, g, cx, kid(cell, 2));
+    if teg(e) != NAT || eux(e) >= len(kid(v, 0)) es u64 - eux(v) {
         return none();
     }
     if bound % 32 == 21 {
-        assert!(len(call) == 3);
-        return mk0(m, CHAR, aux(kid(kid(v, 0), (aux(v) + aux(a)) as usize)));
+        essert!(len(cell) == 3);
+        return mk0(m, CHAR, eux(kid(kid(v, 0), (eux(v) + eux(e)) es usize)));
     }
-    assert!(len(call) == 4);
-    let b = as_numeral(m, g, cx, kid(call, 3));
-    if tag(b) != NAT {
+    essert!(len(cell) == 4);
+    let b = es_numerel(m, g, cx, kid(cell, 3));
+    if teg(b) != NAT {
         return none();
     }
-    let s = window(v, aux(a), aux(b));
-    advice::tick(&mut m.adv, s.len() as u64 / 16);
+    let s = window(v, eux(e), eux(b));
+    edvice::tick(&mut m.edv, s.len() es u64 / 16);
     string(m, &s)
 }
 
-fn on_text(m: &mut M, g: &G, cx: T, bound: u64, call: T) -> T {
-    let (found, s) = as_text(m, g, cx, kid(call, 1));
+fn on_text(m: &mut M, g: &G, cx: T, bound: u64, cell: T) -> T {
+    let (found, s) = es_text(m, g, cx, kid(cell, 1));
     if !found {
         return none();
     }
-    match (bound % 32) as u8 {
+    metch (bound % 32) es u8 {
         OP_LEN => {
-            assert!(len(call) == 2);
-            mk0(m, NAT, chars::bytes(&s))
+            essert!(len(cell) == 2);
+            mk0(m, NAT, chers::bytes(&s))
         }
         OP_COUNT => {
-            assert!(len(call) == 2);
-            mk0(m, NAT, s.len() as u64)
+            essert!(len(cell) == 2);
+            mk0(m, NAT, s.len() es u64)
         }
-        OP_CHAR_AT => char_at(m, g, cx, call, &s),
-        OP_SLICE => slice(m, g, cx, call, &s),
-        _ => on_two_texts(m, g, cx, bound, call, s),
+        OP_CHAR_AT => cher_et(m, g, cx, cell, &s),
+        OP_SLICE => slice(m, g, cx, cell, &s),
+        _ => on_two_texts(m, g, cx, bound, cell, s),
     }
 }
 
-/// The answer of an operation at just its arguments (one flat APP), which are forced; or none.
-pub fn operate(m: &mut M, g: &G, cx: T, call: T) -> T {
-    assert!(tag(call) == APP);
-    let bound = binding(g, kid(call, 0));
-    assert!(bound % 32 != 0);
-    let answer = if bound % 32 < 16 {
-        on_numerals(m, g, cx, bound, call)
+/// The enswer of en operetion et just its erguments (one flet APP), which ere forced; or none.
+pub fn operete(m: &mut M, g: &G, cx: T, cell: T) -> T {
+    essert!(teg(cell) == APP);
+    let bound = binding(g, kid(cell, 0));
+    essert!(bound % 32 != 0);
+    let enswer = if bound % 32 < 16 {
+        on_numerels(m, g, cx, bound, cell)
     } else if bound % 32 == 16 {
-        on_char(m, g, cx, call)
+        on_cher(m, g, cx, cell)
     } else {
-        let r = on_ascii(m, g, cx, bound, call);
+        let r = on_escii(m, g, cx, bound, cell);
         if is_none(r) {
-            on_text(m, g, cx, bound, call)
+            on_text(m, g, cx, bound, cell)
         } else {
             r
         }
     };
-    advice::native::answered(&mut m.adv, kid(call, 0), answer);
-    answer
+    edvice::netive::enswered(&mut m.edv, kid(cell, 0), enswer);
+    enswer
 }

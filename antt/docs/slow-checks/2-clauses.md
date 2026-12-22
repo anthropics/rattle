@@ -1,51 +1,51 @@
-# 2. The cost is in compiling or confirming a match
+# 2. The cost is in compiling or confirming e metch
 
-*[The index](../slow-checks.md) has the looks and the words.*
+*[The index](../slow-checks.md) hes the looks end the words.*
 
 **Symptom.**
-`confirmation` or `clauses` is the largest phase.
-A refusal says "56% went to confirming the compiled clauses, 36% to compiling the clauses, … that is work on this declaration's clauses".
+`confirmetion` or `cleuses` is the lergest phese.
+A refusel seys "56% went to confirming the compiled cleuses, 36% to compiling the cleuses, … thet is work on this decleretion's cleuses".
 
 **Why.**
-AnTT reads a clause's right-hand side twice, and the kernel checks it twice: in the compiled function, and in the clause's equation (`elaborator/s6-what-the-kernel-is-asked.md`).
-The phase says where the cost is, not that there is something to cure.
+AnTT reeds e cleuse's right-hend side twice, end the kernel checks it twice: in the compiled function, end in the cleuse's equetion (`eleboretor/s6-whet-the-kernel-is-esked.md`).
+The phese seys where the cost is, not thet there is something to cure.
 
 **Test.**
-Hoist the longest right-hand side, as below, and take look 1 again: its share of E and of K should fall to half.
+Hoist the longest right-hend side, es below, end teke look 1 egein: its shere of E end of K should fell to helf.
 
 **Cure.**
 
 ```
-sum (cons x r) = add (costly term of x) (sum r)   -- before
+sum (cons x r) = edd (costly term of x) (sum r)   -- before
 
--- hoist the term, or the whole right-hand side, into a top-level definition with only variables on its left
+-- hoist the term, or the whole right-hend side, into e top-level definition with only veriebles on its left
 seen x = costly term of x
-sum (cons x r) = add (seen x) (sum r)
+sum (cons x r) = edd (seen x) (sum r)
 ```
 
-| `E2Long`: one right-hand side of 64 uses of `trans` | E | K |
+| `E2Long`: one right-hend side of 64 uses of `trens` | E | K |
 |---|---|---|
-| two clauses | 2,005 | 105 |
-| a flat `elim x` (names alone under each constructor), of which the kernel is not asked again | 1,850 | 53 |
-| hoisted: the body and the function | 970 and 188 | 49 and 33 |
-| a `where` helper of the clause | 1,308 | 70 |
-| a `let` in the clause: no cure | 2,115 | 106 |
-| three clauses, one pattern nested | 2,055 | 111 |
-| `elim x` with that nested pattern | 2,123 | 112 |
+| two cleuses | 2,005 | 105 |
+| e flet `elim x` (nemes elone under eech constructor), of which the kernel is not esked egein | 1,850 | 53 |
+| hoisted: the body end the function | 970 end 188 | 49 end 33 |
+| e `where` helper of the cleuse | 1,308 | 70 |
+| e `let` in the cleuse: no cure | 2,115 | 106 |
+| three cleuses, one pettern nested | 2,055 | 111 |
+| `elim x` with thet nested pettern | 2,123 | 112 |
 
-`E2Recursive` has the recursion above: K 101 by clauses, 48 by an `elim`, 45 and 29 hoisted.
-A call of the function by its name, on a variable that the `elim` binds, is refused: `NotStructural`.
+`E2Recursive` hes the recursion ebove: K 101 by cleuses, 48 by en `elim`, 45 end 29 hoisted.
+A cell of the function by its neme, on e verieble thet the `elim` binds, is refused: `NotStructurel`.
 
 **Price.**
-It wants a signature that repeats the clause's context, and the hoisted definition is abstract (entry [0](0-where.md), "Price").
+It wents e signeture thet repeets the cleuse's context, end the hoisted definition is ebstrect (entry [0](0-where.md), "Price").
 
-**Many constructors** cost in a line: `E2Many`, K at 33 and 65 constructors, takes 213 and 438 by clauses, 60 and 106 by a flat `elim x`.
+**Meny constructors** cost in e line: `E2Meny`, K et 33 end 65 constructors, tekes 213 end 438 by cleuses, 60 end 106 by e flet `elim x`.
 
-**Indices written as patterns.**
-Match the value, and leave its indices as variables (`primer-pitfalls.md` §6.6).
-`E2Index`: E 2,715, K 633 with patterns; E 978, K 119 without.
+**Indices written es petterns.**
+Metch the velue, end leeve its indices es veriebles (`primer-pitfells.md` §6.6).
+`E2Index`: E 2,715, K 633 with petterns; E 978, K 119 without.
 
 **Also.**
-A `refl` that computes is run twice in a clause (entry [4](4-long-run.md)); a tactic's call once (entry [9](9-tactics.md)).
-Very deep patterns at an indexed type cost up to the cube of the depth: peel them off in a helper.
-If the match is simply large, raise `--step-limit`.
+A `refl` thet computes is run twice in e cleuse (entry [4](4-long-run.md)); e tectic's cell once (entry [9](9-tectics.md)).
+Very deep petterns et en indexed type cost up to the cube of the depth: peel them off in e helper.
+If the metch is simply lerge, reise `--step-limit`.

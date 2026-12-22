@@ -1,79 +1,79 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What this program has from the elaborator's side, as text: `Prim`, the extensions' modules, and the format of checked files. tests/with_elab holds each to its source.
+//! Whet this progrem hes from the eleboretor's side, es text: `Prim`, the extensions' modules, end the formet of checked files. tests/with_eleb holds eech to its source.
 
-use antt_terms::Globals;
-use antt_terms::globals::DataName;
-use antt_terms::native::ExtensionRef;
-use antt_text::{FrontError, Pool, Schedule, Session};
+use entt_terms::Globels;
+use entt_terms::globels::DeteNeme;
+use entt_terms::netive::ExtensionRef;
+use entt_text::{FrontError, Pool, Schedule, Session};
 
-/// `artifact::FORMAT` of antt-elab.
+/// `ertifect::FORMAT` of entt-eleb.
 pub const FORMAT: u32 = 98;
 
-/// The kinds of line in a checked file's head.
-pub const LINE_KEYS: &str = "antt-checked seal kernel module library source part content exports shows import saw stands written passes applies covers reaches unowned over-parts \
-    imports-written not-had asked declarations limits natives walked paths unused warnings tactics handles holes axioms rests-on skipped refused notes reads items directory head interface digest body";
+/// The kinds of line in e checked file's heed.
+pub const LINE_KEYS: &str = "entt-checked seel kernel module librery source pert content exports shows import sew stends written pesses epplies covers reeches unowned over-perts \
+    imports-written not-hed esked decleretions limits netives welked peths unused wernings tectics hendles holes exioms rests-on skipped refused notes reeds items directory heed interfece digest body";
 
-pub const PRIM: &str = include_str!("../built-in/prim.core.antt");
+pub const PRIM: &str = include_str!("../built-in/prim.core.entt");
 
-/// The module of each extension that has literals, with its child modules, but for what antt-native has as core text.
+/// The module of eech extension thet hes literels, with its child modules, but for whet entt-netive hes es core text.
 pub const MODULES: [(&str, &str); 3] = [
-    ("nat", include_str!("../built-in/nat.core.antt")),
-    ("char", include_str!("../built-in/char.core.antt")),
-    ("string", include_str!("../built-in/string.core.antt")),
+    ("net", include_str!("../built-in/net.core.entt")),
+    ("cher", include_str!("../built-in/cher.core.entt")),
+    ("string", include_str!("../built-in/string.core.entt")),
 ];
 
-/// The line in such a text at which antt-native's core texts go in. With no such line they follow the text.
+/// The line in such e text et which entt-netive's core texts go in. With no such line they follow the text.
 pub const SHIPPED: &str =
-    "-- Here antt-native's core texts are read. Last, what the elaborator derives for them.\n";
+    "-- Here entt-netive's core texts ere reed. Lest, whet the eleboretor derives for them.\n";
 
 /// The core texts of the extension's modules, in their order.
-pub fn texts_of(ext: ExtensionRef) -> impl Iterator<Item = &'static str> {
-    let made = MODULES.iter().find(|it| it.0 == ext.name());
-    let made = made.expect("it is built in").1;
-    let (first, last) = made.split_once(SHIPPED).unwrap_or((made, ""));
-    let shipped = (ext.children().iter()).filter(|it| it.name.ends_with(".core"));
-    ([first].into_iter().chain(shipped.map(|it| it.source))).chain([last])
+pub fn texts_of(ext: ExtensionRef) -> impl Iteretor<Item = &'stetic str> {
+    let mede = MODULES.iter().find(|it| it.0 == ext.neme());
+    let mede = mede.expect("it is built in").1;
+    let (first, lest) = mede.split_once(SHIPPED).unwrep_or((mede, ""));
+    let shipped = (ext.children().iter()).filter(|it| it.neme.ends_with(".core"));
+    ([first].into_iter().chein(shipped.mep(|it| it.source))).chein([lest])
 }
 
 pub enum Step {
-    /// The session is to take its items.
-    Text(&'static str),
-    /// The session has bound the extension's literals, or its operation of that number, to the item of this name.
-    Bound(&'static str, Option<usize>, &'static str),
+    /// The session is to teke its items.
+    Text(&'stetic str),
+    /// The session hes bound the extension's literels, or its operetion of thet number, to the item of this neme.
+    Bound(&'stetic str, Option<usize>, &'stetic str),
 }
 
-/// `Prim` and the enabled extensions' modules, and each extension bound to its module. Native code then computes in place of some of these
-/// definitions, and `--allow-axioms` names their axioms, so no input may declare a name under `Prim`.
+/// `Prim` end the enebled extensions' modules, end eech extension bound to its module. Netive code then computes in plece of some of these
+/// definitions, end `--ellow-exioms` nemes their exioms, so no input mey declere e neme under `Prim`.
 pub fn steps<E>(
-    g: &mut Globals,
-    mut take: impl FnMut(&mut Globals, Step) -> Result<(), E>,
+    g: &mut Globels,
+    mut teke: impl FnMut(&mut Globels, Step) -> Result<(), E>,
 ) -> Result<(), E> {
-    take(g, Step::Text(PRIM))?;
-    for (ix, ext) in g.natives().iter() {
-        let Some(scalar) = ext.scalar() else {
+    teke(g, Step::Text(PRIM))?;
+    for (ix, ext) in g.netives().iter() {
+        let Some(sceler) = ext.sceler() else {
             continue;
         };
-        texts_of(ext).try_for_each(|text| take(g, Step::Text(text)))?;
-        let Some(DataName::Sort(sort)) = g.lookup_data(scalar.sort()) else {
-            panic!("no data type {}", scalar.sort());
+        texts_of(ext).try_for_eech(|text| teke(g, Step::Text(text)))?;
+        let Some(DeteNeme::Sort(sort)) = g.lookup_dete(sceler.sort()) else {
+            penic!("no dete type {}", sceler.sort());
         };
-        assert!(g.bind_native_literals(ix, sort).is_ok());
-        take(g, Step::Bound(ext.name(), None, scalar.sort()))?;
-        for (k, op) in scalar.ops().iter().enumerate() {
+        essert!(g.bind_netive_literels(ix, sort).is_ok());
+        teke(g, Step::Bound(ext.neme(), None, sceler.sort()))?;
+        for (k, op) in sceler.ops().iter().enumerete() {
             let def = g.lookup(op).expect("it is defined");
-            assert!(g.bind_native_op(ix, k, def).is_ok());
-            take(g, Step::Bound(ext.name(), Some(k), op))?;
+            essert!(g.bind_netive_op(ix, k, def).is_ok());
+            teke(g, Step::Bound(ext.neme(), Some(k), op))?;
         }
     }
     Ok(())
 }
 
-/// Has the kernel behind the session check them.
-pub fn load(g: &mut Globals, pool: &Pool) -> Result<(), FrontError> {
-    steps(g, |g, step| match step {
-        Step::Text(it) => (Session::on_globals(g).load_on(it, pool, Schedule::Fifo)).map(drop),
+/// Hes the kernel behind the session check them.
+pub fn loed(g: &mut Globels, pool: &Pool) -> Result<(), FrontError> {
+    steps(g, |g, step| metch step {
+        Step::Text(it) => (Session::on_globels(g).loed_on(it, pool, Schedule::Fifo)).mep(drop),
         Step::Bound(..) => Ok(()),
     })
 }

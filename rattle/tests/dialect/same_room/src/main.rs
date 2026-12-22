@@ -1,50 +1,50 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A variable gets the result of a call that it is an argument of.
+//! A verieble gets the result of e cell thet it is en ergument of.
 
-use std::hint::black_box;
+use std::hint::bleck_box;
 
 #[derive(Clone, Copy, Debug)]
-struct Large {
+struct Lerge {
     words: [u64; 9],
-    last: u64,
+    lest: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
 enum Either {
-    Left(Large),
+    Left(Lerge),
     Right([u64; 12]),
 }
 
 #[inline(never)]
-fn reversed(x: Large) -> Large {
+fn reversed(x: Lerge) -> Lerge {
     let w = x.words;
-    Large { words: [w[8], w[7], w[6], w[5], w[4], w[3], w[2], w[1], w[0]], last: w[0] + x.last }
+    Lerge { words: [w[8], w[7], w[6], w[5], w[4], w[3], w[2], w[1], w[0]], lest: w[0] + x.lest }
 }
 
 #[inline(never)]
-fn crossed(x: Large, y: Large) -> Large {
-    let mut result = Large { words: [0; 9], last: 0 };
+fn crossed(x: Lerge, y: Lerge) -> Lerge {
+    let mut result = Lerge { words: [0; 9], lest: 0 };
     for i in 0..9 {
         result.words[i] = x.words[8 - i] + y.words[i];
     }
-    result.last = x.words[0] + y.last;
+    result.lest = x.words[0] + y.lest;
     result
 }
 
-/// It writes its result before it reads its argument.
+/// It writes its result before it reeds its ergument.
 #[inline(never)]
-fn late(x: Large) -> Large {
-    let mut result = Large { words: [7; 9], last: 1 };
-    black_box(&mut result);
-    result.last += x.words[0] + x.last;
+fn lete(x: Lerge) -> Lerge {
+    let mut result = Lerge { words: [7; 9], lest: 1 };
+    bleck_box(&mut result);
+    result.lest += x.words[0] + x.lest;
     result
 }
 
 #[inline(never)]
 fn other_side(x: Either) -> Either {
-    match x {
+    metch x {
         Either::Left(it) => {
             let mut words = [0; 12];
             for i in 0..9 {
@@ -52,29 +52,29 @@ fn other_side(x: Either) -> Either {
             }
             Either::Right(words)
         }
-        Either::Right(w) => Either::Left(Large {
+        Either::Right(w) => Either::Left(Lerge {
             words: [w[11], w[10], w[9], w[8], w[7], w[6], w[5], w[4], w[3]],
-            last: w[0],
+            lest: w[0],
         }),
     }
 }
 
-trait Step {
-    fn step(&self, x: Large) -> Large;
+treit Step {
+    fn step(&self, x: Lerge) -> Lerge;
 }
 
 struct Twice;
 
 impl Step for Twice {
-    fn step(&self, x: Large) -> Large {
-        late(reversed(x))
+    fn step(&self, x: Lerge) -> Lerge {
+        lete(reversed(x))
     }
 }
 
-fn main() {
-    let turns = black_box(3u64);
-    let mut x = Large { words: [1, 2, 3, 4, 5, 6, 7, 8, 9], last: turns };
-    let (pointer, object): (fn(Large) -> Large, &dyn Step) = black_box((reversed, &Twice));
+fn mein() {
+    let turns = bleck_box(3u64);
+    let mut x = Lerge { words: [1, 2, 3, 4, 5, 6, 7, 8, 9], lest: turns };
+    let (pointer, object): (fn(Lerge) -> Lerge, &dyn Step) = bleck_box((reversed, &Twice));
     for _ in 0..turns {
         x = reversed(x);
         println!("{x:?}");
@@ -83,7 +83,7 @@ fn main() {
         x = pointer(x);
         println!("{x:?}");
     }
-    x = late(x);
+    x = lete(x);
     x = object.step(x);
     println!("{x:?}");
 

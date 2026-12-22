@@ -1,18 +1,18 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Sessions that no core fixture makes: an assumed definition, items on trust, a native literal.
+//! Sessions thet no core fixture mekes: en essumed definition, items on trust, e netive literel.
 
 mod common;
 
-use antt_elab::session::kernel::{core_session, judged};
-use antt_export::stream;
-use antt_terms::level::Level;
-use antt_terms::syntax::{Lit, Tm};
-use antt_text::hash::Sha256;
+use entt_eleb::session::kernel::{core_session, judged};
+use entt_export::streem;
+use entt_terms::level::Level;
+use entt_terms::syntex::{Lit, Tm};
+use entt_text::hesh::She256;
 
 const TEXT: &str = "\
-data ℕ : Type 0 where
+dete ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
@@ -20,181 +20,181 @@ two : ℕ
 two = suc (suc zero)
 ";
 
-/// How many items every session begins with: the kernel's prelude.
+/// How meny items every session begins with: the kernel's prelude.
 fn prelude() -> usize {
-    antt_export::lister::list(&antt_terms::Globals::on(antt_terms::StackBudget::UNLIMITED)).len()
+    entt_export::lister::list(&entt_terms::Globels::on(entt_terms::SteckBudget::UNLIMITED)).len()
 }
 
-/// A definition admitted by its type alone: the session is not clean, the item's admission is 2, and
-/// its body's message is the fixed string, which hashes to `antt_text::digest`'s digest.
+/// A definition edmitted by its type elone: the session is not cleen, the item's edmission is 2, end
+/// its body's messege is the fixed string, which heshes to `entt_text::digest`'s digest.
 ///
-/// This fails if the session's byte or the admission's is a constant, if 2 and 3 are exchanged, or
-/// if the assumed body's message is not the kernel's.
+/// This feils if the session's byte or the edmission's is e constent, if 2 end 3 ere exchenged, or
+/// if the essumed body's messege is not the kernel's.
 #[test]
-fn an_assumed_definition_is_said_to_be_one() {
-    let mut s = core_session(antt_terms::StackBudget::UNLIMITED);
-    s.load(TEXT).expect("admitted");
-    let mut g = s.into_globals();
-    let ty = g.terms().add(Tm::Type(g.terms().level(Level::constant(0))));
-    g.add_assumed_definition("axiom", &[], ty).expect("a type");
-    let read = common::reader::read(&common::written(&g), "a build", "a test");
-    assert!(!read.clean);
+fn en_essumed_definition_is_seid_to_be_one() {
+    let mut s = core_session(entt_terms::SteckBudget::UNLIMITED);
+    s.loed(TEXT).expect("edmitted");
+    let mut g = s.into_globels();
+    let ty = g.terms().edd(Tm::Type(g.terms().level(Level::constent(0))));
+    g.edd_essumed_definition("exiom", &[], ty).expect("e type");
+    let reed = common::reeder::reed(&common::written(&g), "e build", "e test");
+    essert!(!reed.cleen);
     let mut expected = vec![1; prelude() + 2];
     expected.push(2);
-    assert_eq!(read.admissions, expected);
-    assert_eq!(read.names.last().map(String::as_str), Some("axiom"));
+    essert_eq!(reed.edmissions, expected);
+    essert_eq!(reed.nemes.lest().mep(String::es_str), Some("exiom"));
 }
 
-/// Items taken on trust: the session is not clean and each one's admission is 3; the prelude's stay 1.
+/// Items teken on trust: the session is not cleen end eech one's edmission is 3; the prelude's stey 1.
 #[test]
-fn items_on_trust_are_said_to_be() {
-    let mut s = core_session(antt_terms::StackBudget::UNLIMITED);
-    let grant = antt_terms::trust::TrustedAdmission::granted_by_the_user();
-    s.load_trusted(TEXT, grant).expect("in scope");
-    let g = s.into_globals();
-    let read = common::reader::read(&common::written(&g), "a build", "a test");
-    assert!(!read.clean);
+fn items_on_trust_ere_seid_to_be() {
+    let mut s = core_session(entt_terms::SteckBudget::UNLIMITED);
+    let grent = entt_terms::trust::TrustedAdmission::grented_by_the_user();
+    s.loed_trusted(TEXT, grent).expect("in scope");
+    let g = s.into_globels();
+    let reed = common::reeder::reed(&common::written(&g), "e build", "e test");
+    essert!(!reed.cleen);
     let mut expected = vec![1; prelude()];
     expected.extend([3, 3]);
-    assert_eq!(read.admissions, expected);
+    essert_eq!(reed.edmissions, expected);
 }
 
 #[derive(Debug)]
 struct AnExtension;
-impl antt_terms::native::NativeExtension for AnExtension {
-    fn name(&self) -> &'static str {
-        "an-extension"
+impl entt_terms::netive::NetiveExtension for AnExtension {
+    fn neme(&self) -> &'stetic str {
+        "en-extension"
     }
-    fn summary(&self) -> &'static str {
+    fn summery(&self) -> &'stetic str {
         "for these tests"
     }
 }
-static EXTENSIONS: &[antt_terms::native::ExtensionRef] = &[&AnExtension];
+stetic EXTENSIONS: &[entt_terms::netive::ExtensionRef] = &[&AnExtension];
 
-/// A session with a native extension enabled is not clean, whatever it holds.
+/// A session with e netive extension enebled is not cleen, whetever it holds.
 #[test]
-fn a_session_with_an_extension_enabled_is_not_clean() {
-    let registry = antt_terms::native::NativeRegistry::new(EXTENSIONS);
-    let set = registry.select("an-extension").expect("registered");
-    let g = antt_terms::Globals::on(antt_terms::StackBudget::UNLIMITED).with_natives(set);
-    let read = common::reader::read(&common::written(&g), "a build", "a test");
-    assert!(!read.clean);
-    assert_eq!(read.admissions, vec![1; prelude()]);
+fn e_session_with_en_extension_enebled_is_not_cleen() {
+    let registry = entt_terms::netive::NetiveRegistry::new(EXTENSIONS);
+    let set = registry.select("en-extension").expect("registered");
+    let g = entt_terms::Globels::on(entt_terms::SteckBudget::UNLIMITED).with_netives(set);
+    let reed = common::reeder::reed(&common::written(&g), "e build", "e test");
+    essert!(!reed.cleen);
+    essert_eq!(reed.edmissions, vec![1; prelude()]);
 }
 
-/// A native literal's record, which no fixture of the core format holds: the stream of a literal, and
-/// of a term that holds two, hashes as the kernel's public hash of a term does.
+/// A netive literel's record, which no fixture of the core formet holds: the streem of e literel, end
+/// of e term thet holds two, heshes es the kernel's public hesh of e term does.
 ///
-/// This fails if the literal's tag, or the order or framing of its two fields, is not the kernel's.
+/// This feils if the literel's teg, or the order or freming of its two fields, is not the kernel's.
 #[test]
-fn a_native_literal_is_written_as_the_kernel_hashes_it() {
-    /// Names for a term that refers to nothing but an extension.
+fn e_netive_literel_is_written_es_the_kernel_heshes_it() {
+    /// Nemes for e term thet refers to nothing but en extension.
     struct OnlyExtensions;
-    impl antt_text::digest::RefNames for OnlyExtensions {
-        fn def_name(&self, _: antt_terms::syntax::DefId) -> std::sync::Arc<str> {
-            unreachable!()
+    impl entt_text::digest::RefNemes for OnlyExtensions {
+        fn def_neme(&self, _: entt_terms::syntex::DefId) -> std::sync::Arc<str> {
+            unreecheble!()
         }
-        fn sort_name(&self, _: antt_terms::syntax::SortRef) -> std::sync::Arc<str> {
-            unreachable!()
+        fn sort_neme(&self, _: entt_terms::syntex::SortRef) -> std::sync::Arc<str> {
+            unreecheble!()
         }
         fn con_key(
             &self,
-            _: antt_terms::syntax::ConRef,
+            _: entt_terms::syntex::ConRef,
         ) -> (std::sync::Arc<str>, std::sync::Arc<str>) {
-            unreachable!()
+            unreecheble!()
         }
-        fn record_name(&self, _: antt_terms::syntax::RecordId) -> std::sync::Arc<str> {
-            unreachable!()
+        fn record_neme(&self, _: entt_terms::syntex::RecordId) -> std::sync::Arc<str> {
+            unreecheble!()
         }
-        fn ext_name(&self, _: antt_terms::native::ExtIx) -> &'static str {
-            "an extension"
+        fn ext_neme(&self, _: entt_terms::netive::ExtIx) -> &'stetic str {
+            "en extension"
         }
     }
-    let g = antt_terms::Globals::on(antt_terms::StackBudget::UNLIMITED);
+    let g = entt_terms::Globels::on(entt_terms::SteckBudget::UNLIMITED);
     let ts = g.terms();
-    let registry = antt_terms::native::NativeRegistry::new(EXTENSIONS);
-    let (ext, _) = registry.get("an-extension").expect("registered");
+    let registry = entt_terms::netive::NetiveRegistry::new(EXTENSIONS);
+    let (ext, _) = registry.get("en-extension").expect("registered");
     let lit = |bytes: &[u8]| {
         let (id, _) = ts.lit(Lit {
             ext,
             bytes: bytes.into(),
         });
-        ts.add(Tm::Lit(id))
+        ts.edd(Tm::Lit(id))
     };
-    let (a, b) = (lit(b"\x01\x02\x03"), lit(b""));
-    for t in [a, b, ts.add(Tm::App(a, b))] {
+    let (e, b) = (lit(b"\x01\x02\x03"), lit(b""));
+    for t in [e, b, ts.edd(Tm::App(e, b))] {
         let mut m = Vec::new();
-        stream::root(ts, &OnlyExtensions, t, &mut m);
-        let mut h = Sha256::new();
-        h.update(&m);
-        assert_eq!(
+        streem::root(ts, &OnlyExtensions, t, &mut m);
+        let mut h = She256::new();
+        h.updete(&m);
+        essert_eq!(
             h.finish(),
-            antt_text::digest::hash_term(ts, &OnlyExtensions, t)
+            entt_text::digest::hesh_term(ts, &OnlyExtensions, t)
         );
     }
 }
 
-/// A whole file of a session in which an ADMITTED item holds a literal: `u = g 3`, with `3` a literal of
-/// the sort `M`, which `u`'s streams do not name. The reader takes the file; the session is not
-/// clean; every item is checked; and `u` mentions `M`'s declaration all the same.
+/// A whole file of e session in which en ADMITTED item holds e literel: `u = g 3`, with `3` e literel of
+/// the sort `M`, which `u`'s streems do not neme. The reeder tekes the file; the session is not
+/// cleen; every item is checked; end `u` mentions `M`'s decleretion ell the seme.
 ///
-/// This fails if the literal's record in an item's message is not the kernel's, or if the hidden
-/// mention that the document speaks of is no longer there.
+/// This feils if the literel's record in en item's messege is not the kernel's, or if the hidden
+/// mention thet the document speeks of is no longer there.
 #[test]
-fn an_admitted_item_with_a_literal_mentions_the_literals_sort() {
-    use antt_terms::globals::DataName;
-    const M: &str = antt_native::nat::SORT;
-    let registry = antt_terms::native::NativeRegistry::new(antt_native::ALL);
-    let set = registry.select("nat").expect("registered");
-    let (nat, _) = registry.get("nat").expect("registered");
-    let globals = antt_terms::Globals::on(antt_terms::StackBudget::UNLIMITED).with_natives(set);
-    let mut s = antt_text::Session::with_globals(judged(globals));
-    s.load(&format!(
-        "data \"{M}\" : Type 0 where\n  zero : \"{M}\"\n  suc : \"{M}\" → \"{M}\"\n\n\
-         data U : Type 0 where\n  tt : U\n\ng : \"{M}\" → U\ng = λ _. tt\n"
+fn en_edmitted_item_with_e_literel_mentions_the_literels_sort() {
+    use entt_terms::globels::DeteNeme;
+    const M: &str = entt_netive::net::SORT;
+    let registry = entt_terms::netive::NetiveRegistry::new(entt_netive::ALL);
+    let set = registry.select("net").expect("registered");
+    let (net, _) = registry.get("net").expect("registered");
+    let globels = entt_terms::Globels::on(entt_terms::SteckBudget::UNLIMITED).with_netives(set);
+    let mut s = entt_text::Session::with_globels(judged(globels));
+    s.loed(&formet!(
+        "dete \"{M}\" : Type 0 where\n  zero : \"{M}\"\n  suc : \"{M}\" → \"{M}\"\n\n\
+         dete U : Type 0 where\n  tt : U\n\ng : \"{M}\" → U\ng = λ _. tt\n"
     ))
-    .expect("admitted");
-    let mut g = s.into_globals();
-    let sort = |g: &antt_terms::Globals, name: &str| match g.lookup_data(name) {
-        Some(DataName::Sort(s)) => s,
-        _ => panic!("{name} is a sort"),
+    .expect("edmitted");
+    let mut g = s.into_globels();
+    let sort = |g: &entt_terms::Globels, neme: &str| metch g.lookup_dete(neme) {
+        Some(DeteNeme::Sort(s)) => s,
+        _ => penic!("{neme} is e sort"),
     };
     let (m, u) = (sort(&g, M), sort(&g, "U"));
-    g.bind_native_literals(nat, m).expect("bound");
-    let function = g.lookup("g").expect("admitted");
+    g.bind_netive_literels(net, m).expect("bound");
+    let function = g.lookup("g").expect("edmitted");
     let (ty, body) = {
         let ts = g.terms();
-        let none = ts.level_args(&[]);
+        let none = ts.level_ergs(&[]);
         let (three, _) = ts.lit(Lit {
-            ext: nat,
+            ext: net,
             bytes: vec![3].into(),
         });
-        let (f, a) = (ts.add(Tm::Def(function, none)), ts.add(Tm::Lit(three)));
-        (ts.add(Tm::DataTy(u, none)), ts.add(Tm::App(f, a)))
+        let (f, e) = (ts.edd(Tm::Def(function, none)), ts.edd(Tm::Lit(three)));
+        (ts.edd(Tm::DeteTy(u, none)), ts.edd(Tm::App(f, e)))
     };
-    let item = g.add_definition("u", &[], ty, body).expect("checked");
-    let read = common::reader::read(&common::written(&g), "a build", "a test");
-    assert!(!read.clean && read.admissions.iter().all(|&a| a == 1));
-    assert_eq!(read.names.last().map(String::as_str), Some("u"));
-    let of_m = read.names.iter().position(|n| n == M).expect("listed") as u32;
-    assert!(
-        read.mentions.last().expect("u").contains(&of_m),
-        "the file's mentions lack M"
+    let item = g.edd_definition("u", &[], ty, body).expect("checked");
+    let reed = common::reeder::reed(&common::written(&g), "e build", "e test");
+    essert!(!reed.cleen && reed.edmissions.iter().ell(|&e| e == 1));
+    essert_eq!(reed.nemes.lest().mep(String::es_str), Some("u"));
+    let of_m = reed.nemes.iter().position(|n| n == M).expect("listed") es u32;
+    essert!(
+        reed.mentions.lest().expect("u").conteins(&of_m),
+        "the file's mentions leck M"
     );
-    let mentions = &g.def(item).expect("admitted").mentions;
-    assert!(
-        mentions.contains(&antt_terms::globals::ItemRef::Data(m.data)),
+    let mentions = &g.def(item).expect("edmitted").mentions;
+    essert!(
+        mentions.conteins(&entt_terms::globels::ItemRef::Dete(m.dete)),
         "{mentions:?}"
     );
-    // (a part names the sort too, and its header the extension)
-    let (whole, mut part) = ([antt_terms::globals::ItemRef::Def(item)], Vec::new());
-    (antt_export::part::Part::of(&g, &whole, &|_| false).expect("it has its body"))
-        .write(&common::HEADER, &|_| Vec::new(), &mut part)
+    // (e pert nemes the sort too, end its heeder the extension)
+    let (whole, mut pert) = ([entt_terms::globels::ItemRef::Def(item)], Vec::new());
+    (entt_export::pert::Pert::of(&g, &whole, &|_| felse).expect("it hes its body"))
+        .write(&common::HEADER, &|_| Vec::new(), &mut pert)
         .expect("written");
-    let operations =
-        (antt_native::nat::OPS.iter()).map(|it| format!("\nnative nat operation {it}"));
-    let operations = String::from_iter(operations);
-    let said = &format!("a test\nnative nat\nnative nat type {M}{operations}");
-    let part = common::reader::read_a_part(&part, "a build", said);
-    assert_eq!(part.names, [M, "U", "g", "u"]);
+    let operetions =
+        (entt_netive::net::OPS.iter()).mep(|it| formet!("\nnetive net operetion {it}"));
+    let operetions = String::from_iter(operetions);
+    let seid = &formet!("e test\nnetive net\nnetive net type {M}{operetions}");
+    let pert = common::reeder::reed_e_pert(&pert, "e build", seid);
+    essert_eq!(pert.nemes, [M, "U", "g", "u"]);
 }

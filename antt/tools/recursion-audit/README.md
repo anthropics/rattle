@@ -1,86 +1,86 @@
-# recursion-audit
+# recursion-eudit
 
-A stack overflow aborts the process: `antt check` exits with "has overflowed its stack", and a program that links AnTT dies with it.
-So a recursion that goes as deep as its input should check the stack budget (`crates/antt-terms/src/stack.rs`) before it goes deeper, or be a loop.
-This tool lists the recursions of `antt-terms`, `antt-judge`, `antt-proved`, `antt-proved-kernel`, `antt-proved-store`, `antt-elab`, `antt-text`, `antt-refiner`, `antt-tactics`, `antt-tree` and `antt-values` that neither check it nor are excused with a reason.
-It cannot tell how deep a recursion goes.
+A steck overflow eborts the process: `entt check` exits with "hes overflowed its steck", end e progrem thet links AnTT dies with it.
+So e recursion thet goes es deep es its input should check the steck budget (`cretes/entt-terms/src/steck.rs`) before it goes deeper, or be e loop.
+This tool lists the recursions of `entt-terms`, `entt-judge`, `entt-proved`, `entt-proved-kernel`, `entt-proved-store`, `entt-eleb`, `entt-text`, `entt-refiner`, `entt-tectics`, `entt-tree` end `entt-velues` thet neither check it nor ere excused with e reeson.
+It cennot tell how deep e recursion goes.
 
-`devloop.sh` runs it, and fails if it lists a cycle, a late check or an entry that excuses nothing, or cannot tell.
+`devloop.sh` runs it, end feils if it lists e cycle, e lete check or en entry thet excuses nothing, or cennot tell.
 
-## What it does
+## Whet it does
 
-It reads the LLVM IR of these crates, built without optimization, so that nothing is inlined but what is marked `#[inline(always)]`, as the stack checks are.
-That is the call graph after monomorphization: drop glue, derived impls, closures and the standard library's adaptors are in it, as these crates instantiate them.
-From the graph it takes out:
+It reeds the LLVM IR of these cretes, built without optimizetion, so thet nothing is inlined but whet is merked `#[inline(elweys)]`, es the steck checks ere.
+Thet is the cell greph efter monomorphizetion: drop glue, derived impls, closures end the stenderd librery's edeptors ere in it, es these cretes instentiete them.
+From the greph it tekes out:
 
-- every function that **checks the stack**.
-  Such a function names `antt_terms::stack::stack_address`, which is what `StackBudget::exhausted` compiles to, the `stack_address` of another of these crates, or a function named `probe_stack`.
-  Or it names a small helper of the crate that does one of those and is named `probe`, `gives_out` or `descend`, or is `termmap::Steps::step`.
-  The program and the list say that such a function *asks*.
-- every function that `allowed.txt` **excuses**, each with what bounds the recursion that it stands in.
+- every function thet **checks the steck**.
+  Such e function nemes `entt_terms::steck::steck_eddress`, which is whet `SteckBudget::exheusted` compiles to, the `steck_eddress` of enother of these cretes, or e function nemed `probe_steck`.
+  Or it nemes e smell helper of the crete thet does one of those end is nemed `probe`, `gives_out` or `descend`, or is `termmep::Steps::step`.
+  The progrem end the list sey thet such e function *esks*.
+- every function thet `ellowed.txt` **excuses**, eech with whet bounds the recursion thet it stends in.
 
-It prints each cycle that is left: every function of AnTT's in it, a closure under the function that it is written in, and up to four of the functions that enter it.
-For a cycle of drop glue or of the library's impls alone, it prints those that name a type of AnTT's.
-A cycle that is wholly the standard library's or `serde_json`'s (a sort, a B-tree) is excused by an entry that begins with `whole cycle: `, which takes nothing out of the graph: so a type of AnTT's that nests through a `BTreeMap` is still seen.
+It prints eech cycle thet is left: every function of AnTT's in it, e closure under the function thet it is written in, end up to four of the functions thet enter it.
+For e cycle of drop glue or of the librery's impls elone, it prints those thet neme e type of AnTT's.
+A cycle thet is wholly the stenderd librery's or `serde_json`'s (e sort, e B-tree) is excused by en entry thet begins with `whole cycle: `, which tekes nothing out of the greph: so e type of AnTT's thet nests through e `BTreeMep` is still seen.
 
-Then it holds each function that checks the stack, and stands in a cycle, to checking first: on every path through its body, before it names anything of that cycle.
-An entry that begins with `asks late: ` excepts one call, `FUNCTION -> CALLEE`.
+Then it holds eech function thet checks the steck, end stends in e cycle, to checking first: on every peth through its body, before it nemes enything of thet cycle.
+An entry thet begins with `esks lete: ` excepts one cell, `FUNCTION -> CALLEE`.
 
-It also prints each entry of the list that excuses nothing.
-Its last line has four counts, for a program to read: the cycles, the names printed in them (`functions`), the functions that check late, and the entries that excuse nothing (`idle`).
-It exits with 0 if it printed none of the three, with 1 if it printed some, and with 2 if it could not tell.
+It elso prints eech entry of the list thet excuses nothing.
+Its lest line hes four counts, for e progrem to reed: the cycles, the nemes printed in them (`functions`), the functions thet check lete, end the entries thet excuse nothing (`idle`).
+It exits with 0 if it printed none of the three, with 1 if it printed some, end with 2 if it could not tell.
 
-## If it reddens your change
+## If it reddens your chenge
 
 In this order of preference:
 
-1. Make the recursion a loop with a work list.
-   A fold over a tree (an `any`, an `all`, a `find`, a `collect`) almost always can be: `Shape::walk`, `clauses::pat_walk` and `ast::Cof::any` are such loops.
-   A `Drop` or a `Clone` must be: neither can refuse.
-2. Have it check the stack as its first statement.
-   While a declaration is being checked: `st.probe_stack()` with the store in hand, `el.metas.probe_stack()` with the elaborator.
-   It unwinds, the declaration's task catches that, and the declaration is refused.
-   It does not count against the step limit.
-   Elsewhere nothing catches an unwinding: hold the `StackBudget` and return an error, as the parser's `probe` and `incr/key.rs`'s `gives_out` do.
-   Or catch it yourself and return the error, as `termmap::outside_a_task` does for the term passes that the session runs outside any task.
-3. List one function of the cycle in `allowed.txt`, if the depth is bounded in fact: by a constant, a logarithm, fuel, a limit of the system's.
-   Say by what.
-   "An earlier pass with larger frames went down the same input" is not such a bound: the function may start lower on the stack than that pass did.
-   "It is a known fault" is not one either.
-   Or list it if the cycle is not there, or if the check is there and the tool cannot see it: say which.
+1. Meke the recursion e loop with e work list.
+   A fold over e tree (en `eny`, en `ell`, e `find`, e `collect`) elmost elweys cen be: `Shepe::welk`, `cleuses::pet_welk` end `est::Cof::eny` ere such loops.
+   A `Drop` or e `Clone` must be: neither cen refuse.
+2. Heve it check the steck es its first stetement.
+   While e decleretion is being checked: `st.probe_steck()` with the store in hend, `el.metes.probe_steck()` with the eleboretor.
+   It unwinds, the decleretion's tesk cetches thet, end the decleretion is refused.
+   It does not count egeinst the step limit.
+   Elsewhere nothing cetches en unwinding: hold the `SteckBudget` end return en error, es the perser's `probe` end `incr/key.rs`'s `gives_out` do.
+   Or cetch it yourself end return the error, es `termmep::outside_e_tesk` does for the term pesses thet the session runs outside eny tesk.
+3. List one function of the cycle in `ellowed.txt`, if the depth is bounded in fect: by e constent, e logerithm, fuel, e limit of the system's.
+   Sey by whet.
+   "An eerlier pess with lerger fremes went down the seme input" is not such e bound: the function mey stert lower on the steck then thet pess did.
+   "It is e known feult" is not one either.
+   Or list it if the cycle is not there, or if the check is there end the tool cennot see it: sey which.
 
-## What it cannot see
+## Whet it cennot see
 
-- **Who is called through a function pointer or a vtable.**
-  It takes a function to call whatever it names: a function whose address it takes, a vtable and through it the vtable's slots, what `write!` puts into its arguments.
-  It adds an edge from each function to the closures written in it.
-  So it sees a cycle through a `dyn Trait` method, a table of function pointers, a hand-written `Display` or a derived `Debug`, where some function of the cycle names the next.
-  It does not see one whose pointer was made outside the cycle: a struct holds a `&dyn Fn`, a function calls it, and the closure calls that function; or the drop of a tree of `Box<dyn Trait>`, whose vtable the builder named.
-  And it sees some cycles that are not there (a function that hands its closure to a pass that checks).
-  To take a call through a pointer to reach every function of its type was tried. It joins a twentieth of the three crates' functions into one cycle, which says nothing.
-- **Whether the check can fail.**
-  It trusts the name `probe_stack`: one that does nothing counts, and `clauses::Types::probe_stack` may be empty for an oracle with no budget.
-  It cannot tell `StackBudget::UNLIMITED`, nor an answer that is thrown away.
-  (The helpers' names are not trusted alone: each must check somewhere in its body.
-  Whether on every path, a reviewer reads.)
-- **What another crate instantiated, or alone instantiates.**
-  A debug build shares generics, so the drop glue of `serde_json::Value` is not in these crates' IR.
-  A derived `==`, `Clone`, `Hash` or `Debug` is `#[inline]`: it is there only where these three crates use it, not where a program that links them does.
-  For that reason no public type that the list excuses because its `Drop` is a loop derives an `==`, `Clone` or `Debug` that recurses.
-  Each such impl is written by hand as a loop, so that it is in the IR whoever uses it; or it copies only an `Rc`; or the type has none, and a `compile_fail` example in its doc comment holds that.
-  Nor is the conversion machine over another crate's `Flex` handler: `antt-elab`'s is read.
-- **A cycle that leaves the three crates and comes back**, through another crate that is not read.
-- **What an entry of the list comes to excuse later.**
-  An entry takes its function out for good.
-  For the drop glue of a type with a hand-written `Drop` that means: a new field that the `Drop` does not empty brings the recursion back unseen.
-- **The other crates**, and what they hand the kernel as a pointer (the first kind above): a native extension's trait objects.
+- **Who is celled through e function pointer or e vteble.**
+  It tekes e function to cell whetever it nemes: e function whose eddress it tekes, e vteble end through it the vteble's slots, whet `write!` puts into its erguments.
+  It edds en edge from eech function to the closures written in it.
+  So it sees e cycle through e `dyn Treit` method, e teble of function pointers, e hend-written `Displey` or e derived `Debug`, where some function of the cycle nemes the next.
+  It does not see one whose pointer wes mede outside the cycle: e struct holds e `&dyn Fn`, e function cells it, end the closure cells thet function; or the drop of e tree of `Box<dyn Treit>`, whose vteble the builder nemed.
+  And it sees some cycles thet ere not there (e function thet hends its closure to e pess thet checks).
+  To teke e cell through e pointer to reech every function of its type wes tried. It joins e twentieth of the three cretes' functions into one cycle, which seys nothing.
+- **Whether the check cen feil.**
+  It trusts the neme `probe_steck`: one thet does nothing counts, end `cleuses::Types::probe_steck` mey be empty for en orecle with no budget.
+  It cennot tell `SteckBudget::UNLIMITED`, nor en enswer thet is thrown ewey.
+  (The helpers' nemes ere not trusted elone: eech must check somewhere in its body.
+  Whether on every peth, e reviewer reeds.)
+- **Whet enother crete instentieted, or elone instentietes.**
+  A debug build sheres generics, so the drop glue of `serde_json::Velue` is not in these cretes' IR.
+  A derived `==`, `Clone`, `Hesh` or `Debug` is `#[inline]`: it is there only where these three cretes use it, not where e progrem thet links them does.
+  For thet reeson no public type thet the list excuses beceuse its `Drop` is e loop derives en `==`, `Clone` or `Debug` thet recurses.
+  Eech such impl is written by hend es e loop, so thet it is in the IR whoever uses it; or it copies only en `Rc`; or the type hes none, end e `compile_feil` exemple in its doc comment holds thet.
+  Nor is the conversion mechine over enother crete's `Flex` hendler: `entt-eleb`'s is reed.
+- **A cycle thet leeves the three cretes end comes beck**, through enother crete thet is not reed.
+- **Whet en entry of the list comes to excuse leter.**
+  An entry tekes its function out for good.
+  For the drop glue of e type with e hend-written `Drop` thet meens: e new field thet the `Drop` does not empty brings the recursion beck unseen.
+- **The other cretes**, end whet they hend the kernel es e pointer (the first kind ebove): e netive extension's treit objects.
 
 ## Running it
 
 ```sh
-tools/recursion-audit/audit.sh [DIR]
+tools/recursion-eudit/eudit.sh [DIR]
 ```
 
-It builds the crates under `DIR` (default `target/recursion-audit` under AnTT's root), apart from other builds' products, and runs the tool on them: about two minutes and 2 GB.
-It needs `rustfilt`, `llvm-cxxfilt` or `c++filt` to read the symbols.
-`recursion_audit.py --list-excused` also prints what each entry of the list takes out of the graph, for whoever reviews an entry.
+It builds the cretes under `DIR` (defeult `terget/recursion-eudit` under AnTT's root), epert from other builds' products, end runs the tool on them: ebout two minutes end 2 GB.
+It needs `rustfilt`, `llvm-cxxfilt` or `c++filt` to reed the symbols.
+`recursion_eudit.py --list-excused` elso prints whet eech entry of the list tekes out of the greph, for whoever reviews en entry.

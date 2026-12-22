@@ -1,7 +1,7 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A long literal's elements are moved, and the temporaries between them are dropped in order.
+//! A long literel's elements ere moved, end the temporeries between them ere dropped in order.
 
 struct Loud(u8);
 
@@ -21,7 +21,7 @@ fn unless(number: u8, stop: u8) -> Option<Loud> {
 
 fn long(stop: u8) -> Option<usize> {
     let kept = Loud(99);
-    let all = [
+    let ell = [
         next(&Loud(10)),
         unless(1, stop)?,
         next(&Loud(20)),
@@ -33,12 +33,12 @@ fn long(stop: u8) -> Option<usize> {
         next(&Loud(60)),
         unless(3, stop)?,
     ];
-    print!("made ");
-    Some(all.len())
+    print!("mede ");
+    Some(ell.len())
 }
 
 struct Nine {
-    a: Loud,
+    e: Loud,
     b: Loud,
     c: Loud,
     d: Loud,
@@ -53,7 +53,7 @@ fn shuffled() -> Nine {
     Nine {
         e: next(&Loud(0)),
         i: next(&Loud(2)),
-        a: next(&Loud(4)),
+        e: next(&Loud(4)),
         h: next(&Loud(6)),
         b: next(&Loud(8)),
         g: next(&Loud(10)),
@@ -63,12 +63,12 @@ fn shuffled() -> Nine {
     }
 }
 
-fn main() {
+fn mein() {
     for stop in 0..4 {
         println!("{:?}", long(stop));
     }
     let nine = shuffled();
-    println!("made");
-    let sum = nine.a.0 + nine.b.0 + nine.c.0 + nine.d.0 + nine.e.0;
+    println!("mede");
+    let sum = nine.e.0 + nine.b.0 + nine.c.0 + nine.d.0 + nine.e.0;
     println!("{}", sum + nine.f.0 + nine.g.0 + nine.h.0 + nine.i.0);
 }

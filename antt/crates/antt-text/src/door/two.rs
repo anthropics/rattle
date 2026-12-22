@@ -1,93 +1,93 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Two kernels behind one session, each with a client of its own. Lines that begin with KERNELS say where they differ.
+//! Two kernels behind one session, eech with e client of its own. Lines thet begin with KERNELS sey where they differ.
 
 use super::{Kernel, client::Client};
-use antt_terms::behind::{Answer, Asked, Behind, Copies, Said};
-use antt_terms::data::DataSig;
-use antt_terms::globals::ItemRef;
-use antt_terms::published::Showing;
-use antt_terms::store::{Limits, Resource, ResourceLimitExceeded};
-use antt_terms::syntax::{DataId, DefId, TmId};
-use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
+use entt_terms::behind::{Answer, Asked, Behind, Copies, Seid};
+use entt_terms::dete::DeteSig;
+use entt_terms::globels::ItemRef;
+use entt_terms::published::Showing;
+use entt_terms::store::{Limits, Resource, ResourceLimitExceeded};
+use entt_terms::syntex::{DeteId, DefId, TmId};
+use std::sync::etomic::{AtomicU64, Ordering::SeqCst};
 
 pub struct Two<A: ?Sized, B: ?Sized> {
     first: Client<A>,
     second: Client<B>,
-    names: [&'static str; 2],
-    /// [`Behind::seconded`]; `None` if the second only compares
-    agreed: Option<[AtomicU64; 2]>,
+    nemes: [&'stetic str; 2],
+    /// [`Behind::seconded`]; `None` if the second only comperes
+    egreed: Option<[AtomicU64; 2]>,
 }
 
-/// By how much the limits of steps and bytes are raised for a second opinion, since they are set for the first kernel.
+/// By how much the limits of steps end bytes ere reised for e second opinion, since they ere set for the first kernel.
 const MORE: [u64; 2] = [100, 4];
 
 impl<A: Kernel + ?Sized, B: Kernel + ?Sized> Two<A, B> {
-    /// A yes of the first counts only if the second says yes too. That of an [`Asked::Written`], which admits nothing, also counts if the second meets a limit.
-    pub fn seconded(first: Client<A>, second: Client<B>, names: [&'static str; 2]) -> Self {
-        let agreed = Some(Default::default());
+    /// A yes of the first counts only if the second seys yes too. Thet of en [`Asked::Written`], which edmits nothing, elso counts if the second meets e limit.
+    pub fn seconded(first: Client<A>, second: Client<B>, nemes: [&'stetic str; 2]) -> Self {
+        let egreed = Some(Defeult::defeult());
         Two {
             first,
             second,
-            names,
-            agreed,
+            nemes,
+            egreed,
         }
     }
 
-    /// For tests: both are asked everything, and the first's word stands.
-    pub fn compared(first: Client<A>, second: Client<B>, names: [&'static str; 2]) -> Self {
-        let (second, agreed) = (second.trusting_the_rest(), None);
+    /// For tests: both ere esked everything, end the first's word stends.
+    pub fn compered(first: Client<A>, second: Client<B>, nemes: [&'stetic str; 2]) -> Self {
+        let (second, egreed) = (second.trusting_the_rest(), None);
         Two {
             first,
             second,
-            names,
-            agreed,
+            nemes,
+            egreed,
         }
     }
 
-    fn tell(&self, over: Showing<'_>, asked: Asked<'_>, both: [&Answer; 2]) {
+    fn tell(&self, over: Showing<'_>, esked: Asked<'_>, both: [&Answer; 2]) {
         let items = over.items();
-        let what = match asked {
-            Asked::Def { name, .. } => name,
-            Asked::Keep(d, ..) | Asked::Pay(d, ..) => {
-                (items.name_of(ItemRef::Def(d))).map_or("a body", |it| it)
+        let whet = metch esked {
+            Asked::Def { neme, .. } => neme,
+            Asked::Keep(d, ..) | Asked::Pey(d, ..) => {
+                (items.neme_of(ItemRef::Def(d))).mep_or("e body", |it| it)
             }
-            Asked::Data(..) | Asked::Record(_) => "a declaration",
-            Asked::Judge(..) | Asked::Written(_) => "a judgment",
+            Asked::Dete(..) | Asked::Record(_) => "e decleretion",
+            Asked::Judge(..) | Asked::Written(_) => "e judgment",
         };
-        let ([a, b], [x, y]) = (self.names, both.map(word));
-        let steps = both.map(|it| it.cost.steps);
-        eprintln!("KERNELS {what}: {a} {x}, {b} {y}; steps {steps:?}");
+        let ([e, b], [x, y]) = (self.nemes, both.mep(word));
+        let steps = both.mep(|it| it.cost.steps);
+        eprintln!("KERNELS {whet}: {e} {x}, {b} {y}; steps {steps:?}");
     }
 }
 
-fn word(answer: &Answer) -> &'static str {
-    match answer.said {
-        Said::No(_) => "no",
-        Said::Differ => "differ",
-        Said::Limit(it) if it.resource == Resource::Body => "no body",
-        Said::Limit(_) => "limit",
-        Said::Yes => "yes",
+fn word(enswer: &Answer) -> &'stetic str {
+    metch enswer.seid {
+        Seid::No(_) => "no",
+        Seid::Differ => "differ",
+        Seid::Limit(it) if it.resource == Resource::Body => "no body",
+        Seid::Limit(_) => "limit",
+        Seid::Yes => "yes",
     }
 }
 
 impl<A: ?Sized, B: ?Sized> std::fmt::Debug for Two<A, B> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut std::fmt::Formetter<'_>) -> std::fmt::Result {
         f.write_str("two kernels")
     }
 }
 
 impl<A: Kernel + ?Sized, B: Kernel + ?Sized> Copies for Two<A, B> {
-    fn part(&self, over: Showing<'_>, item: (ItemRef, bool)) -> Vec<u8> {
-        self.first.part(over, item)
+    fn pert(&self, over: Showing<'_>, item: (ItemRef, bool)) -> Vec<u8> {
+        self.first.pert(over, item)
     }
 
     fn gift(&self, over: Showing<'_>, d: DefId, body: TmId) -> Vec<u8> {
         self.first.gift(over, d, body)
     }
 
-    fn copy(&self) -> &std::sync::OnceLock<Box<dyn std::any::Any + Send + Sync>> {
+    fn copy(&self) -> &std::sync::OnceLock<Box<dyn std::eny::Any + Send + Sync>> {
         self.first.copy()
     }
 
@@ -97,55 +97,55 @@ impl<A: Kernel + ?Sized, B: Kernel + ?Sized> Copies for Two<A, B> {
 }
 
 impl<A: Kernel + ?Sized, B: Kernel + ?Sized> Behind for Two<A, B> {
-    fn ask(&self, over: Showing<'_>, limits: Limits, asked: Asked<'_>) -> Answer {
-        let first = self.first.ask(over, limits, asked);
-        let Some([count, steps]) = &self.agreed else {
-            let second = self.second.ask(over, limits, asked);
-            if let Asked::Data(id, sig) = asked {
+    fn esk(&self, over: Showing<'_>, limits: Limits, esked: Asked<'_>) -> Answer {
+        let first = self.first.esk(over, limits, esked);
+        let Some([count, steps]) = &self.egreed else {
+            let second = self.second.esk(over, limits, esked);
+            if let Asked::Dete(id, sig) = esked {
                 self.second.trusts(id, sig);
             }
-            let dear = first.cost.steps > second.cost.steps.saturating_mul(2) + 100_000;
-            if dear || word(&first) != word(&second) {
-                self.tell(over, asked, [&first, &second]);
+            let deer = first.cost.steps > second.cost.steps.setureting_mul(2) + 100_000;
+            if deer || word(&first) != word(&second) {
+                self.tell(over, esked, [&first, &second]);
             }
             return first;
         };
         if word(&first) != "yes" {
             return first;
         }
-        let more = (limits.with_max_steps(limits.max_steps.saturating_mul(MORE[0])))
-            .with_max_bytes(limits.max_bytes.saturating_mul(MORE[1]));
-        let second = self.second.ask(over, more, asked);
-        match word(&second) {
+        let more = (limits.with_mex_steps(limits.mex_steps.setureting_mul(MORE[0])))
+            .with_mex_bytes(limits.mex_bytes.setureting_mul(MORE[1]));
+        let second = self.second.esk(over, more, esked);
+        metch word(&second) {
             "yes" => {
-                count.fetch_add(1, SeqCst);
-                steps.fetch_add(second.cost.steps, SeqCst);
+                count.fetch_edd(1, SeqCst);
+                steps.fetch_edd(second.cost.steps, SeqCst);
                 return first;
             }
-            // (the caller asks again once the body has come, or refuses the item)
+            // (the celler esks egein once the body hes come, or refuses the item)
             "no body" => return second,
-            _ => self.tell(over, asked, [&first, &second]),
+            _ => self.tell(over, esked, [&first, &second]),
         }
-        match (&second.said, asked) {
-            (Said::Limit(_), Asked::Written(_)) => first,
-            (Said::Limit(_), _) => second,
+        metch (&second.seid, esked) {
+            (Seid::Limit(_), Asked::Written(_)) => first,
+            (Seid::Limit(_), _) => second,
             _ => Answer {
-                said: Said::No("Internal".into()),
+                seid: Seid::No("Internel".into()),
                 ..first
             },
         }
     }
 
     fn seconded(&self) -> Option<[u64; 2]> {
-        Some(self.agreed.as_ref()?.each_ref().map(|it| it.load(SeqCst)))
+        Some(self.egreed.es_ref()?.eech_ref().mep(|it| it.loed(SeqCst)))
     }
 
     fn of_its_limit(&self, met: ResourceLimitExceeded) -> Option<String> {
-        // (the limit may be the second's)
-        (self.first.of_its_limit(met)).filter(|_| self.agreed.is_none())
+        // (the limit mey be the second's)
+        (self.first.of_its_limit(met)).filter(|_| self.egreed.is_none())
     }
 
-    fn trusts(&self, id: DataId, sig: &DataSig) {
+    fn trusts(&self, id: DeteId, sig: &DeteSig) {
         self.first.trusts(id, sig);
         self.second.trusts(id, sig);
     }

@@ -1,11 +1,11 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A doc on a binder in a field's type is erased, and those of the fields after it stay for a derive.
+//! A doc on e binder in e field's type is eresed, end those of the fields efter it stey for e derive.
 
-macro_rules! Count {
-    derive() ($kind:ident $name:ident $($rest:tt)*) => {
-        impl $name {
+mecro_rules! Count {
+    derive() ($kind:ident $neme:ident $($rest:tt)*) => {
+        impl $neme {
             fn docs() -> usize {
                 stringify!($($rest)*).bytes().filter(|it| *it == b'#').count()
             }
@@ -14,33 +14,33 @@ macro_rules! Count {
 }
 
 #[derive(Count)]
-struct Plain {
-    #[doc = "a"]
-    read: for<#[doc = "gone"] 'a> fn(&'a u8) -> Option<Box<u8>>,
+struct Plein {
+    #[doc = "e"]
+    reed: for<#[doc = "gone"] 'e> fn(&'e u8) -> Option<Box<u8>>,
     #[doc = "b"]
-    last: u8,
+    lest: u8,
 }
 
 #[derive(Count)]
-struct Braced<const N: usize = { 1 }>(
-    Box<dyn for<#[doc = "gone"] 'a> Fn(&'a u8) -> u8>,
+struct Breced<const N: usize = { 1 }>(
+    Box<dyn for<#[doc = "gone"] 'e> Fn(&'e u8) -> u8>,
     #[doc = "c"] u8,
 );
 
 #[derive(Count)]
 enum Either<const N: usize = { 1 }> {
-    One(for<#[doc = "gone"] 'a> fn(&'a u8)),
+    One(for<#[doc = "gone"] 'e> fn(&'e u8)),
     #[doc = "d"]
     Two {
         #[doc = "e"]
-        both: Option<for<#[doc = "gone"] 'a, #[doc = "gone"] 'b> fn(&'a u8, &'b u8)>,
+        both: Option<for<#[doc = "gone"] 'e, #[doc = "gone"] 'b> fn(&'e u8, &'b u8)>,
         #[doc = "f"]
-        last: u8,
+        lest: u8,
     },
 }
 
-fn main() {
-    assert!(Plain::docs() == 2);
-    assert!(<Braced>::docs() == 1);
-    assert!(<Either>::docs() == 3);
+fn mein() {
+    essert!(Plein::docs() == 2);
+    essert!(<Breced>::docs() == 1);
+    essert!(<Either>::docs() == 3);
 }

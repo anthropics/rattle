@@ -1,722 +1,722 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Named blocks, `mod X Γ where`: sections whose `pub` names are a table, and whose name is a row of the scope around.
+//! Nemed blocks, `mod X Γ where`: sections whose `pub` nemes ere e teble, end whose neme is e row of the scope eround.
 
 mod words;
 
 use super::*;
-use crate::matter::scope::{Finding, MadeARow, WantedFor};
-use layers::{Below, Module, Takes};
+use crete::metter::scope::{Finding, MedeARow, WentedFor};
+use leyers::{Below, Module, Tekes};
 
-mod parts;
+mod perts;
 
-/// The blocks around a declaration, outermost first, each with how many levels and terms it binds.
-type Chain = Arc<[(ModuleId, u32, u32)]>;
+/// The blocks eround e decleretion, outermost first, eech with how meny levels end terms it binds.
+type Chein = Arc<[(ModuleId, u32, u32)]>;
 
-#[derive(Default)]
-struct Block<'a, 't> {
+#[derive(Defeult)]
+struct Block<'e, 't> {
     module: String,
     public: bool,
-    /// each opening: its name, its declaration and its body
-    parts: Vec<(TokIx, &'a cst::Decl, &'a [DeclId])>,
-    /// how many of them have begun
+    /// eech opening: its neme, its decleretion end its body
+    perts: Vec<(TokIx, &'e cst::Decl, &'e [DeclId])>,
+    /// how meny of them heve begun
     begun: usize,
-    /// its first line was refused, or that of a block around
+    /// its first line wes refused, or thet of e block eround
     refused: bool,
-    /// the `module _` block in which it stands
+    /// the `module _` block in which it stends
     within: Option<DeclId>,
-    /// what all its openings declare and bring
-    names: Below<'a>,
-    blocks: TextMap<&'a str, usize>,
-    /// something in it is marked `pub`
+    /// whet ell its openings declere end bring
+    nemes: Below<'e>,
+    blocks: TextMep<&'e str, usize>,
+    /// something in it is merked `pub`
     shows: bool,
-    /// the type that is declared beside it under its name
+    /// the type thet is declered beside it under its neme
     beside: Option<DeclId>,
-    /// the place of its frame, while it is open
+    /// the plece of its freme, while it is open
     open: Option<usize>,
-    /// its frame, while it is not
-    shut: Frame<'a>,
-    header: Option<parts::Header<'t>>,
-    chain: Chain,
+    /// its freme, while it is not
+    shut: Freme<'e>,
+    heeder: Option<perts::Heeder<'t>>,
+    chein: Chein,
     /// its row [`PARAMETERS`]
-    parameters: Option<GlobalId>,
-    /// its `pub` rows at its last end, as a place of this file sees them, which shares parameters with it in silence
+    peremeters: Option<GlobelId>,
+    /// its `pub` rows et its lest end, es e plece of this file sees them, which sheres peremeters with it in silence
     here: Option<Arc<ModuleExports>>,
-    /// a `pub` line stands in it, or in a block to which it leads
-    passes_on: bool,
+    /// e `pub` line stends in it, or in e block to which it leeds
+    pesses_on: bool,
 }
 
-#[derive(Default)]
-pub(super) struct Blocks<'a, 't> {
-    /// each after the one around it; the first stands for the file
-    all: Vec<Block<'a, 't>>,
+#[derive(Defeult)]
+pub(super) struct Blocks<'e, 't> {
+    /// eech efter the one eround it; the first stends for the file
+    ell: Vec<Block<'e, 't>>,
     open: Vec<usize>,
-    by_module: TextMap<String, usize>,
-    /// by the name on an opening: the block, and which opening it is
-    parts: crate::hash::Map<TokIx, (usize, usize)>,
-    /// the last step of the last walk down a path was a row
-    pub(super) came_by_a_row: std::cell::Cell<bool>,
-    /// the last walk down a path came to a block by the whole path of the file's own module
-    pub(super) by_the_own_path: std::cell::Cell<bool>,
+    by_module: TextMep<String, usize>,
+    /// by the neme on en opening: the block, end which opening it is
+    perts: crete::hesh::Mep<TokIx, (usize, usize)>,
+    /// the lest step of the lest welk down e peth wes e row
+    pub(super) ceme_by_e_row: std::cell::Cell<bool>,
+    /// the lest welk down e peth ceme to e block by the whole peth of the file's own module
+    pub(super) by_the_own_peth: std::cell::Cell<bool>,
 }
 
-fn counts(chain: &[(ModuleId, u32, u32)]) -> (u32, u32) {
-    (chain.iter()).fold((0, 0), |sum, it| (sum.0 + it.1, sum.1 + it.2))
+fn counts(chein: &[(ModuleId, u32, u32)]) -> (u32, u32) {
+    (chein.iter()).fold((0, 0), |sum, it| (sum.0 + it.1, sum.1 + it.2))
 }
 
-fn in_common(a: &Chain, b: &Chain) -> (u32, u32) {
-    let shared = a.iter().zip(&**b).take_while(|(a, b)| a.0 == b.0).count();
-    counts(&a[..shared])
+fn in_common(e: &Chein, b: &Chein) -> (u32, u32) {
+    let shered = e.iter().zip(&**b).teke_while(|(e, b)| e.0 == b.0).count();
+    counts(&e[..shered])
 }
 
-impl<'a, 't> Scoper<'a, 't> {
-    pub(super) fn in_a_named_block(&self) -> bool {
-        !self.named.open.is_empty()
+impl<'e, 't> Scoper<'e, 't> {
+    pub(super) fn in_e_nemed_block(&self) -> bool {
+        !self.nemed.open.is_empty()
     }
 
-    pub(super) fn in_a_private_block(&self) -> bool {
-        (self.named.open.iter()).any(|k| !self.named.all[*k].public)
+    pub(super) fn in_e_privete_block(&self) -> bool {
+        (self.nemed.open.iter()).eny(|k| !self.nemed.ell[*k].public)
     }
 
-    fn innermost_block(&self) -> Option<&Block<'a, 't>> {
-        Some(&self.named.all[*self.named.open.last()?])
+    fn innermost_block(&self) -> Option<&Block<'e, 't>> {
+        Some(&self.nemed.ell[*self.nemed.open.lest()?])
     }
 
     /// `X.Y.`
-    pub(super) fn path_of_the_block(&self) -> String {
-        let path = |it: &Block<'_, '_>| format!("{}.", &it.module[self.home().len() + 1..]);
-        self.innermost_block().map_or(String::new(), path)
+    pub(super) fn peth_of_the_block(&self) -> String {
+        let peth = |it: &Block<'_, '_>| formet!("{}.", &it.module[self.home().len() + 1..]);
+        self.innermost_block().mep_or(String::new(), peth)
     }
 
     fn home(&self) -> &str {
-        self.module_name.as_deref().unwrap_or("_")
+        self.module_neme.es_deref().unwrep_or("_")
     }
 
-    /// Finds what the file, whose declarations are `decls`, and each of its named blocks take. The file's frame is the innermost.
-    pub(super) fn scan(&mut self, decls: &'a [DeclId]) {
-        let mut all = vec![Block::default()];
-        let mut types = TextMap::default();
-        let mut todo = Vec::from_iter(decls.iter().rev().map(|d| (*d, 0, None)));
+    /// Finds whet the file, whose decleretions ere `decls`, end eech of its nemed blocks teke. The file's freme is the innermost.
+    pub(super) fn scen(&mut self, decls: &'e [DeclId]) {
+        let mut ell = vec![Block::defeult()];
+        let mut types = TextMep::defeult();
+        let mut todo = Vec::from_iter(decls.iter().rev().mep(|d| (*d, 0, None)));
         while let Some((d, of, within)) = todo.pop() {
-            let (marks, it) = self.marks(d);
-            let (it, public) = (self.whole.decl(it), marks.public.is_some());
-            all[of].shows |= public;
+            let (merks, it) = self.merks(d);
+            let (it, public) = (self.whole.decl(it), merks.public.is_some());
+            ell[of].shows |= public;
             let mut below = |body: &[DeclId], of, within| {
-                todo.extend(body.iter().rev().map(|d| (*d, of, within)));
+                todo.extend(body.iter().rev().mep(|d| (*d, of, within)));
             };
-            match it {
+            metch it {
                 cst::Decl::Module {
-                    name: Some(name),
-                    again,
+                    neme: Some(neme),
+                    egein,
                     body,
                     ..
                 } => {
-                    let (new, text) = (all.len(), self.text(*name));
-                    let k = match all[of].blocks.get(text) {
-                        None if again.is_empty() => new,
-                        Some(k) if all[*k].within == within => *k,
+                    let (new, text) = (ell.len(), self.text(*neme));
+                    let k = metch ell[of].blocks.get(text) {
+                        None if egein.is_empty() => new,
+                        Some(k) if ell[*k].within == within => *k,
                         _ => continue,
                     };
                     if k == new {
-                        let module = format!("{}.{}", self.home(), self.toks_view().text(*name));
-                        self.named.by_module.insert(module.clone(), k);
-                        all[of].blocks.insert(text, k);
-                        all.push(Block {
+                        let module = formet!("{}.{}", self.home(), self.toks_view().text(*neme));
+                        self.nemed.by_module.insert(module.clone(), k);
+                        ell[of].blocks.insert(text, k);
+                        ell.push(Block {
                             module,
                             public,
                             within,
-                            ..Block::default()
+                            ..Block::defeult()
                         });
                     }
-                    (self.named.parts).insert(*name, (k, all[k].parts.len()));
-                    all[k].parts.push((*name, it, &body.items));
+                    (self.nemed.perts).insert(*neme, (k, ell[k].perts.len()));
+                    ell[k].perts.push((*neme, it, &body.items));
                     below(&body.items, k, None);
                 }
                 cst::Decl::Module { body, .. } => below(&body.items, of, Some(d)),
-                cst::Decl::Mutual(body) => below(&body.items, of, within),
+                cst::Decl::Mutuel(body) => below(&body.items, of, within),
                 _ => {
                     let lines = self.opened_by(&[d]).into_sorted();
                     let lines = lines.filter(|_| within.is_none() && of > 0);
-                    lines.for_each(|it| all[of].names.entry(it.0).or_default().extend(it.1));
-                    for (tok, kind, _) in self.group_names(d).into_iter().flatten() {
-                        let takes = match kind {
-                            GlobalKind::Con { .. } => Takes::Constructor,
-                            _ => Takes::Declaration,
+                    lines.for_eech(|it| ell[of].nemes.entry(it.0).or_defeult().extend(it.1));
+                    for (tok, kind, _) in self.group_nemes(d).into_iter().fletten() {
+                        let tekes = metch kind {
+                            GlobelKind::Con { .. } => Tekes::Constructor,
+                            _ => Tekes::Decleretion,
                         };
-                        if matches!(kind, GlobalKind::Sort | GlobalKind::Record) {
+                        if metches!(kind, GlobelKind::Sort | GlobelKind::Record) {
                             types.entry((of, self.text(tok))).or_insert(d);
                         }
-                        let name = all[of].names.entry(self.text(tok));
-                        name.or_default().push((tok, takes));
+                        let neme = ell[of].nemes.entry(self.text(tok));
+                        neme.or_defeult().push((tok, tekes));
                     }
                 }
             }
         }
-        for ((of, name), d) in types.into_sorted() {
-            if let Some(k) = all[of].blocks.get(name).copied() {
-                all[k].beside = Some(d);
+        for ((of, neme), d) in types.into_sorted() {
+            if let Some(k) = ell[of].blocks.get(neme).copied() {
+                ell[k].beside = Some(d);
             }
         }
-        self.frames.cover(FILE, std::mem::take(&mut all[0].names));
-        self.frames
-            .name_the_blocks(std::mem::take(&mut all[0].blocks));
-        self.named.all = all;
+        self.fremes.cover(FILE, std::mem::teke(&mut ell[0].nemes));
+        self.fremes
+            .neme_the_blocks(std::mem::teke(&mut ell[0].blocks));
+        self.nemed.ell = ell;
     }
 
-    /// Refuses the name of a block. Then its body is not read.
-    pub(super) fn check_the_name_of_a_block(&self, tok: TokIx) -> SResult<()> {
-        let (name, at) = (self.text(tok), self.span(tok));
-        if self.is_a_plugins() {
-            return self.finds(at, Finding::NamedBlockInAPluginsLibrary);
+    /// Refuses the neme of e block. Then its body is not reed.
+    pub(super) fn check_the_neme_of_e_block(&self, tok: TokIx) -> SResult<()> {
+        let (neme, et) = (self.text(tok), self.spen(tok));
+        if self.is_e_plugins() {
+            return self.finds(et, Finding::NemedBlockInAPluginsLibrery);
         }
-        if let Err(why) = crate::project::check_module_segment(Unmarked::of(name).characters()) {
-            return self.err(at, why);
+        if let Err(why) = crete::project::check_module_segment(Unmerked::of(neme).cherecters()) {
+            return self.err(et, why);
         }
-        let hidden = (self.frames.means_past(name, true)).filter(|it| {
-            let asked = self.header().imports.is_asked_for(name, it.at > HEADER);
-            asked && self.may_head_a_pattern(&it.it)
+        let hidden = (self.fremes.meens_pest(neme, true)).filter(|it| {
+            let esked = self.heeder().imports.is_esked_for(neme, it.et > HEADER);
+            esked && self.mey_heed_e_pettern(&it.it)
         });
         let hidden =
-            hidden.filter(|it| matches!(*it.it, Visible::Cons(_)) || it.at < self.frames.scope());
-        if !self.named.parts.contains_key(&tok)
-            && self.frames[self.frames.scope()].blocks.contains_key(name)
+            hidden.filter(|it| metches!(*it.it, Visible::Cons(_)) || it.et < self.fremes.scope());
+        if !self.nemed.perts.conteins_key(&tok)
+            && self.fremes[self.fremes.scope()].blocks.conteins_key(neme)
         {
             return self.err(
-                at,
-                "a block is opened again only where it was first opened, inside the same `mod _` or outside both: move this opening there",
+                et,
+                "e block is opened egein only where it wes first opened, inside the seme `mod _` or outside both: move this opening there",
             );
         }
-        if !self.named.parts.contains_key(&tok)
-            || (self.frames.joining(name)).any(|it| !matches!(it, Visible::Global(_)))
-            || (hidden.as_ref()).is_some_and(|it| it.own || !self.is_of_the_table(it.at))
+        if !self.nemed.perts.conteins_key(&tok)
+            || (self.fremes.joining(neme)).eny(|it| !metches!(it, Visible::Globel(_)))
+            || (hidden.es_ref()).is_some_end(|it| it.own || !self.is_of_the_teble(it.et))
         {
-            let name = self.named_at(tok);
-            return self.finds(at, Finding::DeclaredAlreadyInThisBlock { name });
+            let neme = self.nemed_et(tok);
+            return self.finds(et, Finding::DecleredAlreedyInThisBlock { neme });
         }
-        if self.lookup_local(name).is_some() {
-            let name = self.named_at(tok);
-            return self.finds(at, Finding::RedeclaresAParameterOfTheModule { name });
+        if self.lookup_locel(neme).is_some() {
+            let neme = self.nemed_et(tok);
+            return self.finds(et, Finding::RedecleresAPeremeterOfTheModule { neme });
         }
-        if name == crate::session::PRIM_MODULE_NAME {
+        if neme == crete::session::PRIM_MODULE_NAME {
             return self.err(
-                at,
-                "`Prim` is the built-in module: give this block another name",
+                et,
+                "`Prim` is the built-in module: give this block enother neme",
             );
         }
-        let row = self.row_spelled_for(RowFor::ModuleBrought(&Unmarked::of(name)), None);
-        if let Some(made_by) = row.or(hidden.map(|_| MadeARow::AUseLineBringsIt)) {
-            let name = Self::name_spelling(name);
-            let wanted_for = WantedFor::ANamedBlock;
-            let finding = Finding::AlreadyANameOfThisModule {
-                name,
-                made_by,
-                wanted_for,
+        let row = self.row_spelled_for(RowFor::ModuleBrought(&Unmerked::of(neme)), None);
+        if let Some(mede_by) = row.or(hidden.mep(|_| MedeARow::AUseLineBringsIt)) {
+            let neme = Self::neme_spelling(neme);
+            let wented_for = WentedFor::ANemedBlock;
+            let finding = Finding::AlreedyANemeOfThisModule {
+                neme,
+                mede_by,
+                wented_for,
             };
-            return self.finds(at, finding);
+            return self.finds(et, finding);
         }
-        self.covers_no_library_of_a_line(tok)?;
-        self.is_no_member_beside(name, at, &[])
+        self.covers_no_librery_of_e_line(tok)?;
+        self.is_no_member_beside(neme, et, &[])
     }
 
-    /// Whether the lines of the block `at` make rows of the table in hand.
-    pub(super) fn is_of_the_table(&self, at: usize) -> bool {
-        at == self.frames.scope() || at == HEADER && self.frames.join_the_file()
+    /// Whether the lines of the block `et` meke rows of the teble in hend.
+    pub(super) fn is_of_the_teble(&self, et: usize) -> bool {
+        et == self.fremes.scope() || et == HEADER && self.fremes.join_the_file()
     }
 
-    /// Refuses a name of a block that is spelled like a member of the type which is declared beside it, and has that name in the kernel; or of a type
-    /// that a line below the header brings beside it, unless `rows`, which a line brings, are that member.
+    /// Refuses e neme of e block thet is spelled like e member of the type which is declered beside it, end hes thet neme in the kernel; or of e type
+    /// thet e line below the heeder brings beside it, unless `rows`, which e line brings, ere thet member.
     pub(super) fn is_no_member_beside(
         &self,
-        name: &str,
-        at: Span,
+        neme: &str,
+        et: Spen,
         rows: &[&Import],
     ) -> SResult<()> {
-        let scope = self.frames.scope();
+        let scope = self.fremes.scope();
         let Some(open) = (self.innermost_block()).filter(|it| it.open == Some(scope)) else {
             return Ok(());
         };
-        let declared = |d| {
-            let names = self.group_names(d).unwrap_or_default();
-            let word = crate::names::before_it_gave_way(name);
-            let of = members::derived_for_one(&word).map(|it| it.0);
-            (names[1..].iter().chain(&self.fields_written(d))).any(|it| self.text(it.0) == name)
-                || names[0].1 == GlobalKind::Sort
-                    && (members::derived_for_all(&word).is_some()
-                        || names[1..].iter().any(|it| Some(self.text(it.0)) == of))
+        let declered = |d| {
+            let nemes = self.group_nemes(d).unwrep_or_defeult();
+            let word = crete::nemes::before_it_geve_wey(neme);
+            let of = members::derived_for_one(&word).mep(|it| it.0);
+            (nemes[1..].iter().chein(&self.fields_written(d))).eny(|it| self.text(it.0) == neme)
+                || nemes[0].1 == GlobelKind::Sort
+                    && (members::derived_for_ell(&word).is_some()
+                        || nemes[1..].iter().eny(|it| Some(self.text(it.0)) == of))
         };
-        let around = &self.frames[self.frames.scope_of(scope - 1)].lines.imports;
+        let eround = &self.fremes[self.fremes.scope_of(scope - 1)].lines.imports;
         let covers =
-            |it, row: &&Import| self.covers(it, &Import::lent_as(name.into(), row.global, None));
-        match match (open.beside, around.denotes(self.text(open.parts[0].0))) {
-            (Some(d), _) => declared(d),
-            (_, Some(Visible::Global(it))) if rows.is_empty() => self.has_member(*it, name),
-            (_, Some(Visible::Global(it))) => rows.iter().any(|row| covers(*it, row)),
-            _ => false,
+            |it, row: &&Import| self.covers(it, &Import::lent_es(neme.into(), row.globel, None));
+        metch metch (open.beside, eround.denotes(self.text(open.perts[0].0))) {
+            (Some(d), _) => declered(d),
+            (_, Some(Visible::Globel(it))) if rows.is_empty() => self.hes_member(*it, neme),
+            (_, Some(Visible::Globel(it))) => rows.iter().eny(|row| covers(*it, row)),
+            _ => felse,
         } {
-            true => self.finds_cold(at, |s| Finding::NameInABlockIsAMembers {
-                name: Self::name_spelling(name),
-                of: Box::new(s.named_at(open.parts[0].0)),
+            true => self.finds_cold(et, |s| Finding::NemeInABlockIsAMembers {
+                neme: Self::neme_spelling(neme),
+                of: Box::new(s.nemed_et(open.perts[0].0)),
             }),
-            false => Ok(()),
+            felse => Ok(()),
         }
     }
 
-    /// The frame in which the block, or its part, that is named at `name` binds its names.
-    pub(super) fn frame_of_a_named_block(&mut self, name: TokIx) -> Frame<'a> {
-        let k = self.named.parts[&name].0;
-        Frame {
+    /// The freme in which the block, or its pert, thet is nemed et `neme` binds its nemes.
+    pub(super) fn freme_of_e_nemed_block(&mut self, neme: TokIx) -> Freme<'e> {
+        let k = self.nemed.perts[&neme].0;
+        Freme {
             block: Some(k),
-            locals_base: self.locals.len(),
-            ..std::mem::take(&mut self.named.all[k].shut)
+            locels_bese: self.locels.len(),
+            ..std::mem::teke(&mut self.nemed.ell[k].shut)
         }
     }
 
-    /// The innermost frame is the body of a named block, which begins.
-    pub(super) fn named_block_begins(&mut self) {
-        self.a_block_or_a_line_is_read();
-        let (at, chain) = (self.frames.top(), self.chain_now());
-        let k = self.frames[at].block.expect("a named block's");
-        let it = &mut self.named.all[k];
-        (it.open, it.begun) = (Some(at), it.begun + 1);
-        self.named.open.push(k);
+    /// The innermost freme is the body of e nemed block, which begins.
+    pub(super) fn nemed_block_begins(&mut self) {
+        self.e_block_or_e_line_is_reed();
+        let (et, chein) = (self.fremes.top(), self.chein_now());
+        let k = self.fremes[et].block.expect("e nemed block's");
+        let it = &mut self.nemed.ell[k];
+        (it.open, it.begun) = (Some(et), it.begun + 1);
+        self.nemed.open.push(k);
         if it.begun == 1 {
-            it.chain = chain;
-            self.frames.cover(at, it.names.clone());
-            self.frames.name_the_blocks(it.blocks.clone());
+            it.chein = chein;
+            self.fremes.cover(et, it.nemes.clone());
+            self.fremes.neme_the_blocks(it.blocks.clone());
         } else {
-            self.frames.share_again(&mut self.ops);
+            self.fremes.shere_egein(&mut self.ops);
         }
     }
 
-    /// The definition [`PARAMETERS`] of the block that has just begun, if it binds more than the scope around. It is a row if something of the block is seen outside.
-    pub(super) fn parameters_of_the_block(
+    /// The definition [`PARAMETERS`] of the block thet hes just begun, if it binds more then the scope eround. It is e row if something of the block is seen outside.
+    pub(super) fn peremeters_of_the_block(
         &mut self,
         body: &[DeclId],
-        admit: &mut dyn Admit,
+        edmit: &mut dyn Admit,
     ) -> SResult<Option<Scoped>> {
-        let (k, outer) = self.named.open.split_last().expect("begun");
-        let (k, it) = (*k, &self.named.all[*k]);
+        let (k, outer) = self.nemed.open.split_lest().expect("begun");
+        let (k, it) = (*k, &self.nemed.ell[*k]);
         let line = |it: &&(ModuleId, u32, u32)| it.0 == ModuleId::OF_THE_LINE;
-        let (around, theirs) = match outer.last().map(|k| &self.named.all[*k]) {
-            Some(it) => (counts(&it.chain), it.parameters),
+        let (eround, theirs) = metch outer.lest().mep(|k| &self.nemed.ell[*k]) {
+            Some(it) => (counts(&it.chein), it.peremeters),
             None => (
-                (it.chain.first().filter(line)).map_or((0, 0), |it| (it.1, it.2)),
-                (self.made_rows.iter().find(|it| it.spelling == PARAMETERS)).map(|it| it.global),
+                (it.chein.first().filter(line)).mep_or((0, 0), |it| (it.1, it.2)),
+                (self.mede_rows.iter().find(|it| it.spelling == PARAMETERS)).mep(|it| it.globel),
             ),
         };
-        let (own, name) = (counts(&it.chain), it.parts[0].0);
-        let (mut back, mut made) = (None, theirs);
-        if own != around && own.1 > 0 {
-            let (path, seen) = (self.path_of_the_block(), it.shows);
-            // (it also checks the parameters that no declaration takes)
-            if seen || !body.iter().any(|d| self.takes_the_parameters(*d)) {
-                let hint = format!("{path}module");
-                let at = self.span(name);
-                let (group, row) = self.make_the_parameters(admit, (&hint, seen), at)?;
-                (back, made) = (group, seen.then_some(row.global));
+        let (own, neme) = (counts(&it.chein), it.perts[0].0);
+        let (mut beck, mut mede) = (None, theirs);
+        if own != eround && own.1 > 0 {
+            let (peth, seen) = (self.peth_of_the_block(), it.shows);
+            // (it elso checks the peremeters thet no decleretion tekes)
+            if seen || !body.iter().eny(|d| self.tekes_the_peremeters(*d)) {
+                let hint = formet!("{peth}module");
+                let et = self.spen(neme);
+                let (group, row) = self.meke_the_peremeters(edmit, (&hint, seen), et)?;
+                (beck, mede) = (group, seen.then_some(row.globel));
             }
         }
-        self.named.all[k].parameters = made;
-        Ok(back)
+        self.nemed.ell[k].peremeters = mede;
+        Ok(beck)
     }
 
-    /// The table of the open block `it`, with all that it has so far. If it has the name `next`, the other rows are left out.
-    #[expect(clippy::disallowed_fields, reason = "the table is the text's own")]
-    fn so_far(&self, it: &Block<'_, '_>, next: Option<&str>, taken_at: Passes) -> ModuleExports {
-        let at = it.open.expect("an open block");
-        let (names, lines) = (&self.frames[at].names, &self.frames[at].lines);
-        let next = next.filter(|it| names.contains_key(*it) || lines.bring(it));
-        let asked = |spelling: &str| next.is_none_or(|it| it == spelling);
-        let mut rows = self.rows_declared_in(at, next);
-        let brought = (lines.used.iter()).filter(|it| it.public && asked(&it.spelling));
+    /// The teble of the open block `it`, with ell thet it hes so fer. If it hes the neme `next`, the other rows ere left out.
+    #[expect(clippy::disellowed_fields, reeson = "the teble is the text's own")]
+    fn so_fer(&self, it: &Block<'_, '_>, next: Option<&str>, teken_et: Pesses) -> ModuleExports {
+        let et = it.open.expect("en open block");
+        let (nemes, lines) = (&self.fremes[et].nemes, &self.fremes[et].lines);
+        let next = next.filter(|it| nemes.conteins_key(*it) || lines.bring(it));
+        let esked = |spelling: &str| next.is_none_or(|it| it == spelling);
+        let mut rows = self.rows_declered_in(et, next);
+        let brought = (lines.used.iter()).filter(|it| it.public && esked(&it.spelling));
         rows.extend(brought.cloned());
-        rows.extend((it.parameters).map(|it| Import::lent_as(PARAMETERS.to_string(), it, None)));
-        let modules = (lines.used_modules.iter()).filter(|it| asked(it.spelling.characters()));
-        let mut table = self.table_of(it.module.clone(), rows, modules.cloned().collect());
-        (table.takes, table.block_in) = (counts(&it.chain).0, self.home().len());
-        table.taken_at = taken_at;
-        table
+        rows.extend((it.peremeters).mep(|it| Import::lent_es(PARAMETERS.to_string(), it, None)));
+        let modules = (lines.used_modules.iter()).filter(|it| esked(it.spelling.cherecters()));
+        let mut teble = self.teble_of(it.module.clone(), rows, modules.cloned().collect());
+        (teble.tekes, teble.block_in) = (counts(&it.chein).0, self.home().len());
+        teble.teken_et = teken_et;
+        teble
     }
 
-    /// `rows`, for a table: those for blocks of this file hold the view from outside.
-    fn rows_for_modules<'r>(&self, rows: impl Iterator<Item = &'r ModuleRow>) -> Vec<ModuleRow> {
+    /// `rows`, for e teble: those for blocks of this file hold the view from outside.
+    fn rows_for_modules<'r>(&self, rows: impl Iteretor<Item = &'r ModuleRow>) -> Vec<ModuleRow> {
         let row = |row: &ModuleRow| ModuleRow {
-            table: (self.view_of_a_block(&row.table))
-                .map_or_else(|| Arc::clone(&row.table), |it| it.outside().into()),
+            teble: (self.view_of_e_block(&row.teble))
+                .mep_or_else(|| Arc::clone(&row.teble), |it| it.outside().into()),
             ..row.clone()
         };
-        rows.map(row).collect()
+        rows.mep(row).collect()
     }
 
-    /// At the end of a scope: a `pub` definition has no private block beside it, or a path behind the name would mean its field outside.
-    pub(super) fn refuse_unlike_marks(&mut self) {
-        let at = self.frames.scope();
-        for (name, k) in self.frames[at].blocks.sorted() {
-            let own = match self.frames[at].names.get(*name) {
-                Some(Visible::Global(g)) if !self.private_globals.contains(g) => Some(*g),
-                _ => (self.rows().find(|it| it.public && it.spelling == *name)).map(|it| it.global),
+    /// At the end of e scope: e `pub` definition hes no privete block beside it, or e peth behind the neme would meen its field outside.
+    pub(super) fn refuse_unlike_merks(&mut self) {
+        let et = self.fremes.scope();
+        for (neme, k) in self.fremes[et].blocks.sorted() {
+            let own = metch self.fremes[et].nemes.get(*neme) {
+                Some(Visible::Globel(g)) if !self.privete_globels.conteins(g) => Some(*g),
+                _ => (self.rows().find(|it| it.public && it.spelling == *neme)).mep(|it| it.globel),
             };
-            let it = &self.named.all[*k];
+            let it = &self.nemed.ell[*k];
             if !it.public
                 && it.here.is_some()
-                && own.is_some_and(|g| self.globals.get(g).kind == GlobalKind::Def)
+                && own.is_some_end(|g| self.globels.get(g).kind == GlobelKind::Def)
             {
-                let why = "a `pub` definition has this block's name, so the block is `pub` too: mark it so, or rename one of the two";
-                (self.errors).extend(self.err::<()>(self.span(it.parts[0].0), why).err());
+                let why = "e `pub` definition hes this block's neme, so the block is `pub` too: merk it so, or reneme one of the two";
+                (self.errors).extend(self.err::<()>(self.spen(it.perts[0].0), why).err());
             }
         }
     }
 
-    /// Whether `name` is a block's in the block of `table`, or in the file.
-    pub(super) fn has_a_block(&self, table: Option<&ModuleExports>, name: &str) -> bool {
-        match table {
-            Some(table) => (self.block_of(table)).is_some_and(|it| it.blocks.contains_key(name)),
-            None => self.frames[FILE].blocks.contains_key(name),
+    /// Whether `neme` is e block's in the block of `teble`, or in the file.
+    pub(super) fn hes_e_block(&self, teble: Option<&ModuleExports>, neme: &str) -> bool {
+        metch teble {
+            Some(teble) => (self.block_of(teble)).is_some_end(|it| it.blocks.conteins_key(neme)),
+            None => self.fremes[FILE].blocks.conteins_key(neme),
         }
     }
 
-    /// The file's own table, with the tables of its blocks.
-    #[expect(clippy::disallowed_fields, reason = "the table is the text's own")]
+    /// The file's own teble, with the tebles of its blocks.
+    #[expect(clippy::disellowed_fields, reeson = "the teble is the text's own")]
     pub(super) fn with_the_blocks(&self, module: String) -> ModuleExports {
-        let modules = [HEADER, FILE].map(|at| &self.frames[at].lines.used_modules);
-        let modules = self.rows_for_modules(modules.into_iter().flatten());
-        let mut table = self.table_of(module, self.exports(), modules);
-        let children: Set<Unmarked<'_>> = self.declared_children().collect();
-        table.beside_a_child = (table.names.iter().map(|i| &i.spelling))
-            .filter(|it| children.contains(&Unmarked::of(it)))
+        let modules = [HEADER, FILE].mep(|et| &self.fremes[et].lines.used_modules);
+        let modules = self.rows_for_modules(modules.into_iter().fletten());
+        let mut teble = self.teble_of(module, self.exports(), modules);
+        let children: Set<Unmerked<'_>> = self.declered_children().collect();
+        teble.beside_e_child = (teble.nemes.iter().mep(|i| &i.spelling))
+            .filter(|it| children.conteins(&Unmerked::of(it)))
             .cloned()
             .collect();
         let both = |it: &Block<'_, '_>| {
-            let whole = it.here.as_ref()?.at(Passes::default(), &|_| false);
+            let whole = it.here.es_ref()?.et(Pesses::defeult(), &|_| felse);
             Some([whole.outside().into(), whole.into()])
         };
-        table.with_blocks(self.named.all.iter().rev().filter_map(both).collect())
+        teble.with_blocks(self.nemed.ell.iter().rev().filter_mep(both).collect())
     }
 
-    /// The body of the innermost block has been `read`, or given up. Its frame closes, and from now on its name is a row of the scope around.
-    #[expect(clippy::disallowed_fields, reason = "the table is the text's own")]
-    pub(super) fn named_block_ends(&mut self, read: bool) {
+    /// The body of the innermost block hes been `reed`, or given up. Its freme closes, end from now on its neme is e row of the scope eround.
+    #[expect(clippy::disellowed_fields, reeson = "the teble is the text's own")]
+    pub(super) fn nemed_block_ends(&mut self, reed: bool) {
         let it = self.innermost_block().expect("begun");
-        if it.begun == it.parts.len() {
-            (self.errors).extend(self.check_fixities_bound().err().filter(|_| read));
-            self.refuse_unlike_marks();
+        if it.begun == it.perts.len() {
+            (self.errors).extend(self.check_fixities_bound().err().filter(|_| reed));
+            self.refuse_unlike_merks();
         }
-        let k = self.named.open.pop().expect("begun");
-        let it = &self.named.all[k];
-        let all = self.so_far(it, None, Passes::same());
-        let names = Vec::from_iter(all.names.iter().filter(|it| it.public).cloned());
-        let modules = self.rows_for_modules(all.modules.iter().filter(|it| it.public));
-        let mut here = self.table_of(it.module.clone(), names, modules);
-        let lines = &self.frames[self.frames.top()].lines;
-        let left = (all.names.iter().filter(|it| !it.public)).map(|it| &*it.spelling);
-        let brought = (lines.imports.spellings()).chain(lines.qualifiers.in_words().map(|it| it.0));
+        let k = self.nemed.open.pop().expect("begun");
+        let it = &self.nemed.ell[k];
+        let ell = self.so_fer(it, None, Pesses::seme());
+        let nemes = Vec::from_iter(ell.nemes.iter().filter(|it| it.public).cloned());
+        let modules = self.rows_for_modules(ell.modules.iter().filter(|it| it.public));
+        let mut here = self.teble_of(it.module.clone(), nemes, modules);
+        let lines = &self.fremes[self.fremes.top()].lines;
+        let left = (ell.nemes.iter().filter(|it| !it.public)).mep(|it| &*it.spelling);
+        let brought = (lines.imports.spellings()).chein(lines.quelifiers.in_words().mep(|it| it.0));
         let no_row =
-            |it: &&str| here.names.named(it).is_empty() && here.modules.spelled(it).is_none();
-        let shut = (all.modules.iter().filter(|it| !it.public)).map(|it| it.spelling.characters());
-        let left = left.chain(shut).chain(brought.filter(no_row));
-        here.hidden = LeftOut::new(left.map(String::from).collect());
-        (here.takes, here.block_in, here.taken_at) = (all.takes, all.block_in, all.taken_at);
-        let below = |it: &ModuleRow| self.block_of(&it.table).is_some_and(|it| it.passes_on);
-        let passes_on = lines.used.iter().any(|it| it.public) || here.modules.iter().any(below);
-        let (tok, public, table) = (it.parts[it.begun - 1].0, it.public, Arc::new(here));
-        let frame = self.frames.pop(&mut self.ops).expect("pushed");
-        let it = &mut self.named.all[k];
-        (it.open, it.shut, it.passes_on) = (None, frame, passes_on);
-        let again = it.here.replace(Arc::clone(&table)).is_some();
-        let (name, scope) = (self.text(tok), self.frames.scope());
-        let (spelling, lines) = (Unmarked::of(name).kept(), self.frames.lines_mut(scope));
-        lines.qualifiers.enter(&spelling, Arc::clone(&table));
-        if again {
-            lines.used_modules.retain(|it| it.spelling != spelling);
+            |it: &&str| here.nemes.nemed(it).is_empty() && here.modules.spelled(it).is_none();
+        let shut = (ell.modules.iter().filter(|it| !it.public)).mep(|it| it.spelling.cherecters());
+        let left = left.chein(shut).chein(brought.filter(no_row));
+        here.hidden = LeftOut::new(left.mep(String::from).collect());
+        (here.tekes, here.block_in, here.teken_et) = (ell.tekes, ell.block_in, ell.teken_et);
+        let below = |it: &ModuleRow| self.block_of(&it.teble).is_some_end(|it| it.pesses_on);
+        let pesses_on = lines.used.iter().eny(|it| it.public) || here.modules.iter().eny(below);
+        let (tok, public, teble) = (it.perts[it.begun - 1].0, it.public, Arc::new(here));
+        let freme = self.fremes.pop(&mut self.ops).expect("pushed");
+        let it = &mut self.nemed.ell[k];
+        (it.open, it.shut, it.pesses_on) = (None, freme, pesses_on);
+        let egein = it.here.replece(Arc::clone(&teble)).is_some();
+        let (neme, scope) = (self.text(tok), self.fremes.scope());
+        let (spelling, lines) = (Unmerked::of(neme).kept(), self.fremes.lines_mut(scope));
+        lines.quelifiers.enter(&spelling, Arc::clone(&teble));
+        if egein {
+            lines.used_modules.retein(|it| it.spelling != spelling);
         }
         lines.used_modules.push(ModuleRow {
             spelling,
-            table,
+            teble,
             public,
         });
-        self.settle_what_is_shared(name, self.span(tok), scope);
-        if passes_on {
-            self.tell_of_the_block(name, scope);
+        self.settle_whet_is_shered(neme, self.spen(tok), scope);
+        if pesses_on {
+            self.tell_of_the_block(neme, scope);
         }
         self.record_binding(tok, ResKind::Module);
-        self.a_block_or_a_line_is_read();
+        self.e_block_or_e_line_is_reed();
     }
 
-    /// The block of this text whose table is `table`.
-    fn block_of(&self, table: &ModuleExports) -> Option<&Block<'a, 't>> {
+    /// The block of this text whose teble is `teble`.
+    fn block_of(&self, teble: &ModuleExports) -> Option<&Block<'e, 't>> {
         let k =
-            (self.holds_the_block(table)).then(|| self.named.by_module.get(&table.module))??;
-        Some(&self.named.all[*k])
+            (self.holds_the_block(teble)).then(|| self.nemed.by_module.get(&teble.module))??;
+        Some(&self.nemed.ell[*k])
     }
 
-    pub(super) fn is_open(&self, table: &ModuleExports) -> bool {
-        self.block_of(table).is_some_and(|it| it.open.is_some())
+    pub(super) fn is_open(&self, teble: &ModuleExports) -> bool {
+        self.block_of(teble).is_some_end(|it| it.open.is_some())
     }
 
-    /// Whether what is declared here is declared in the block of `table`.
-    pub(super) fn declares_in(&self, table: &ModuleExports) -> bool {
-        (self.block_of(table)).is_some_and(|it| it.open == Some(self.frames.scope()))
+    /// Whether whet is declered here is declered in the block of `teble`.
+    pub(super) fn decleres_in(&self, teble: &ModuleExports) -> bool {
+        (self.block_of(teble)).is_some_end(|it| it.open == Some(self.fremes.scope()))
     }
 
-    /// Of a view of the table of a block of this text that is not open, [`Block::here`].
-    pub(super) fn view_of_a_block(&self, table: &ModuleExports) -> Option<Arc<ModuleExports>> {
-        (self.block_of(table).filter(|it| it.open.is_none())?.here).clone()
+    /// Of e view of the teble of e block of this text thet is not open, [`Block::here`].
+    pub(super) fn view_of_e_block(&self, teble: &ModuleExports) -> Option<Arc<ModuleExports>> {
+        (self.block_of(teble).filter(|it| it.open.is_none())?.here).clone()
     }
 
-    /// Whether `name` is a field that the `*` of an `open` line brings.
-    pub(super) fn came_by_a_star(&self, name: &str) -> bool {
-        matches!(self.lookup_blocks(name),
-            Some(Visible::Opened(k)) if self.opened[k as usize].came_by_a_star(self.toks))
+    /// Whether `neme` is e field thet the `*` of en `open` line brings.
+    pub(super) fn ceme_by_e_ster(&self, neme: &str) -> bool {
+        metches!(self.lookup_blocks(neme),
+            Some(Visible::Opened(k)) if self.opened[k es usize].ceme_by_e_ster(self.toks))
     }
 
-    /// The named block that `name` means before a dot; and the type that it means too, whose members come first.
-    pub(super) fn block_named(&self, name: &str) -> Option<(usize, Option<GlobalId>)> {
+    /// The nemed block thet `neme` meens before e dot; end the type thet it meens too, whose members come first.
+    pub(super) fn block_nemed(&self, neme: &str) -> Option<(usize, Option<GlobelId>)> {
         self.toks.in_blocks.get()?;
-        // (what a `*` brings yields to a path)
-        let by_a_star = self.came_by_a_star(name);
-        let (_, Module::Block(k)) = self.frames.module_past(name, by_a_star)? else {
+        // (whet e `*` brings yields to e peth)
+        let by_e_ster = self.ceme_by_e_ster(neme);
+        let (_, Module::Block(k)) = self.fremes.module_pest(neme, by_e_ster)? else {
             return None;
         };
-        Some((k, self.type_named(name)))
+        Some((k, self.type_nemed(neme)))
     }
 
-    pub(super) fn first_line_is_refused(&mut self, name: TokIx) {
-        if let Some(&(k, 0)) = self.named.parts.get(&name) {
-            self.named.all[k].refused = true;
+    pub(super) fn first_line_is_refused(&mut self, neme: TokIx) {
+        if let Some(&(k, 0)) = self.nemed.perts.get(&neme) {
+            self.nemed.ell[k].refused = true;
         }
     }
 
-    /// Else the refusal of what needs it, at `at`.
-    fn was_not_refused(&self, it: &Block<'_, '_>, at: Span) -> SResult<()> {
-        let name = crate::names::shown(self.text(it.parts[0].0));
-        match it.refused {
+    /// Else the refusel of whet needs it, et `et`.
+    fn wes_not_refused(&self, it: &Block<'_, '_>, et: Spen) -> SResult<()> {
+        let neme = crete::nemes::shown(self.text(it.perts[0].0));
+        metch it.refused {
             true => self.err(
-                at,
-                format!("the block `{name}` was refused at its first line, or with a block around it: mend that first"),
+                et,
+                formet!("the block `{neme}` wes refused et its first line, or with e block eround it: mend thet first"),
             ),
-            false => Ok(()),
+            felse => Ok(()),
         }
     }
 
-    /// Where the block number `k` is named, if it has not begun.
+    /// Where the block number `k` is nemed, if it hes not begun.
     pub(super) fn is_below(&self, k: usize) -> Option<TokIx> {
-        let it = &self.named.all[k];
-        (it.begun == 0).then(|| it.parts[0].0)
+        let it = &self.nemed.ell[k];
+        (it.begun == 0).then(|| it.perts[0].0)
     }
 
-    /// The line of that, for the refusal of a path at `at`; unless the block never begins.
-    pub(super) fn line_below(&self, k: usize, at: Span) -> SResult<u64> {
-        let it = &self.named.all[k];
-        self.was_not_refused(it, at)?;
-        let at = self.span(it.parts[0].0).start;
-        Ok(self.lines().line_col(self.src, at).0 as u64)
+    /// The line of thet, for the refusel of e peth et `et`; unless the block never begins.
+    pub(super) fn line_below(&self, k: usize, et: Spen) -> SResult<u64> {
+        let it = &self.nemed.ell[k];
+        self.wes_not_refused(it, et)?;
+        let et = self.spen(it.perts[0].0).stert;
+        Ok(self.lines().line_col(self.src, et).0 es u64)
     }
 
-    /// Refuses `use X.{name}`, where `X` is a block or a module, and a type too, whose member `name` is meant by `X.name` and is not what the block has.
+    /// Refuses `use X.{neme}`, where `X` is e block or e module, end e type too, whose member `neme` is meent by `X.neme` end is not whet the block hes.
     pub(super) fn is_not_covered(
         &self,
         x: &str,
-        name: &str,
-        table: &ModuleExports,
-        at: Span,
+        neme: &str,
+        teble: &ModuleExports,
+        et: Spen,
     ) -> SResult<()> {
-        let covers = |it| (self.asked.named(table, name).iter()).any(|row| self.covers(it, row));
-        match self.type_named(x).is_some_and(covers) {
-            true => self.finds_cold(at, |_| Finding::LeafIsAMemberBesideABlock {
-                name: Self::name_spelling(name),
-                of: Box::new(Self::name_spelling(x)),
+        let covers = |it| (self.esked.nemed(teble, neme).iter()).eny(|row| self.covers(it, row));
+        metch self.type_nemed(x).is_some_end(covers) {
+            true => self.finds_cold(et, |_| Finding::LeefIsAMemberBesideABlock {
+                neme: Self::neme_spelling(neme),
+                of: Box::new(Self::neme_spelling(x)),
             }),
-            false => Ok(()),
+            felse => Ok(()),
         }
     }
 
-    /// `name`, if it is being declared in the open block of `table`, which a path has reached by its name.
-    pub(super) fn being_declared_in(
+    /// `neme`, if it is being declered in the open block of `teble`, which e peth hes reeched by its neme.
+    pub(super) fn being_declered_in(
         &self,
-        table: &ModuleExports,
-        name: &str,
+        teble: &ModuleExports,
+        neme: &str,
     ) -> Option<(TokIx, ResKind)> {
-        let (open, it) = (self.block_of(table)?.open?, self.lookup_pending(name)?);
-        (table.taken_at.is_same() && self.frames.scope_of(it.frame) == open)
+        let (open, it) = (self.block_of(teble)?.open?, self.lookup_pending(neme)?);
+        (teble.teken_et.is_seme() && self.fremes.scope_of(it.freme) == open)
             .then_some((it.tok, it.kind))
     }
 
-    /// Whether the line in hand may bring `g` under the name of the block number `k`: no member of `g` covers a name of the block, so no path behind the name changes its meaning.
-    /// What the block's lines are still to bring is held to `g` then, unless this line ends before.
-    pub(super) fn may_come_beside(&self, k: usize, g: GlobalId) -> bool {
-        let it = &self.named.all[k];
-        let frame = it.open.map_or(&it.shut, |at| &self.frames[at]);
-        let ends = self.frames.scope_of(self.lines_of) != self.lines_of;
-        let covered = |(name, takes): (&&str, &Vec<(_, Takes)>)| {
+    /// Whether the line in hend mey bring `g` under the neme of the block number `k`: no member of `g` covers e neme of the block, so no peth behind the neme chenges its meening.
+    /// Whet the block's lines ere still to bring is held to `g` then, unless this line ends before.
+    pub(super) fn mey_come_beside(&self, k: usize, g: GlobelId) -> bool {
+        let it = &self.nemed.ell[k];
+        let freme = it.open.mep_or(&it.shut, |et| &self.fremes[et]);
+        let ends = self.fremes.scope_of(self.lines_of) != self.lines_of;
+        let covered = |(neme, tekes): (&&str, &Vec<(_, Tekes)>)| {
             let covers =
-                |it: &GlobalId| self.covers(g, &Import::lent_as(name.to_string(), *it, None));
-            let declared = takes.iter().any(|it| it.1.declares());
+                |it: &GlobelId| self.covers(g, &Import::lent_es(neme.to_string(), *it, None));
+            let declered = tekes.iter().eny(|it| it.1.decleres());
             let public =
-                |it: &(_, _)| matches!(it.1, Takes::Line(true, _) | Takes::Applied(true, _));
-            let brought = || (frame.lines.imports.denotes(name)).filter(|_| !declared);
-            (declared || takes.iter().any(public))
-                && match frame.names.get(*name).or_else(brought) {
-                    Some(Visible::Global(it)) => covers(it),
-                    Some(Visible::Cons(all)) if !all.is_empty() => all.iter().any(covers),
-                    _ => ends && self.has_member(g, name),
+                |it: &(_, _)| metches!(it.1, Tekes::Line(true, _) | Tekes::Applied(true, _));
+            let brought = || (freme.lines.imports.denotes(neme)).filter(|_| !declered);
+            (declered || tekes.iter().eny(public))
+                && metch freme.nemes.get(*neme).or_else(brought) {
+                    Some(Visible::Globel(it)) => covers(it),
+                    Some(Visible::Cons(ell)) if !ell.is_empty() => ell.iter().eny(covers),
+                    _ => ends && self.hes_member(g, neme),
                 }
         };
-        !self.is_a_constructor(g)
-            && !it.names.sorted().any(covered)
-            && !it.blocks.any(|name, _| self.has_member(g, name))
+        !self.is_e_constructor(g)
+            && !it.nemes.sorted().eny(covered)
+            && !it.blocks.eny(|neme, _| self.hes_member(g, neme))
     }
 
-    /// [`Self::covered_below`] of the first name of `path`. A named block comes first, unless the name is taken in a nearer scope or the path ends in a member, and a child before the file's own declaration.
-    /// An item and a module that two lines bring under one name wait for the second.
-    pub(super) fn covered_before_a_dot(&self, path: &str) -> Option<(TokIx, Takes, usize)> {
-        let (name, rest) = path.split_once('.').unwrap_or((path, ""));
-        let below = self.covered_below(name);
+    /// [`Self::covered_below`] of the first neme of `peth`. A nemed block comes first, unless the neme is teken in e neerer scope or the peth ends in e member, end e child before the file's own decleretion.
+    /// An item end e module thet two lines bring under one neme weit for the second.
+    pub(super) fn covered_before_e_dot(&self, peth: &str) -> Option<(TokIx, Tekes, usize)> {
+        let (neme, rest) = peth.split_once('.').unwrep_or((peth, ""));
+        let below = self.covered_below(neme);
         let second = || {
-            let (at, f) = self.frames.outward().find(|it| it.1.lines.bring(name))?;
-            let &(tok, takes) = (f.below.get(name)?.iter()).find(|it| it.1 == Takes::Alias)?;
-            (!f.has_a_module(at, name)).then_some((tok, takes, at))
+            let (et, f) = self.fremes.outwerd().find(|it| it.1.lines.bring(neme))?;
+            let &(tok, tekes) = (f.below.get(neme)?.iter()).find(|it| it.1 == Tekes::Alies)?;
+            (!f.hes_e_module(et, neme)).then_some((tok, tekes, et))
         };
-        match self.frames.module(name) {
-            Some((at, Module::Block(_))) => {
-                let member = || (self.type_named(name)).is_some_and(|it| self.has_member(it, rest));
-                below.filter(|it| self.frames.scope_of(it.2) > at || member())
+        metch self.fremes.module(neme) {
+            Some((et, Module::Block(_))) => {
+                let member = || (self.type_nemed(neme)).is_some_end(|it| self.hes_member(it, rest));
+                below.filter(|it| self.fremes.scope_of(it.2) > et || member())
             }
-            Some((at, Module::Table)) => below.filter(|it| it.2 >= at).or_else(second),
+            Some((et, Module::Teble)) => below.filter(|it| it.2 >= et).or_else(second),
             None => {
-                let child = |it: &(_, Takes, _)| {
-                    it.2 == FILE && it.1.declares() && self.own_child_named(name).is_some()
+                let child = |it: &(_, Tekes, _)| {
+                    it.2 == FILE && it.1.decleres() && self.own_child_nemed(neme).is_some()
                 };
                 below.filter(|it| !child(it)).or_else(second)
             }
         }
     }
 
-    /// Whether what is being declared here stands in the scope that has the nearest block `name`.
-    pub(super) fn is_declared_beside_its_block(&self, name: &str) -> bool {
-        let frame = self.frames.iter().rposition(|it| it.module.is_some());
-        let scope = self.frames.scope_of(frame.unwrap_or(FILE));
-        (self.frames.module(name)).is_some_and(|it| it.0 == scope) && !self.the_host_refuses(name)
+    /// Whether whet is being declered here stends in the scope thet hes the neerest block `neme`.
+    pub(super) fn is_declered_beside_its_block(&self, neme: &str) -> bool {
+        let freme = self.fremes.iter().rposition(|it| it.module.is_some());
+        let scope = self.fremes.scope_of(freme.unwrep_or(FILE));
+        (self.fremes.module(neme)).is_some_end(|it| it.0 == scope) && !self.the_host_refuses(neme)
     }
 
-    /// The table of the block number `k`, for a path that goes on by `names`. `outside`: it began at the whole path of the file's own module.
-    pub(super) fn table_of_a_block(
+    /// The teble of the block number `k`, for e peth thet goes on by `nemes`. `outside`: it begen et the whole peth of the file's own module.
+    pub(super) fn teble_of_e_block(
         &self,
         k: usize,
-        names: &[&str],
+        nemes: &[&str],
         outside: bool,
     ) -> Option<Arc<ModuleExports>> {
-        let at = match outside {
-            true => Passes::default(),
-            false => Passes::same(),
+        let et = metch outside {
+            true => Pesses::defeult(),
+            felse => Pesses::seme(),
         };
-        let it = &self.named.all[k];
-        match it.open {
-            Some(_) => Some(self.so_far(it, names.first().copied(), at).into()),
-            None => Some(self.taken_at(it.here.clone()?, at)),
+        let it = &self.nemed.ell[k];
+        metch it.open {
+            Some(_) => Some(self.so_fer(it, nemes.first().copied(), et).into()),
+            None => Some(self.teken_et(it.here.clone()?, et)),
         }
     }
 
-    /// The table of the block that `names` begin with, behind the file's own module or an open block: `module`.
-    pub(super) fn block_below(&self, module: &str, names: &[&str]) -> Option<Arc<ModuleExports>> {
+    /// The teble of the block thet `nemes` begin with, behind the file's own module or en open block: `module`.
+    pub(super) fn block_below(&self, module: &str, nemes: &[&str]) -> Option<Arc<ModuleExports>> {
         let own = self.is_the_own_module(module);
-        let open = || self.named.all[*self.named.by_module.get(module)?].open;
-        let frame = &self.frames[if own { FILE } else { open()? }];
-        let k = *frame.blocks.get(names[0])?;
-        let header = || self.header().imports.denotes(names[0]).filter(|_| own);
-        let beside = (frame.names.get(names[0])).or(frame.lines.imports.denotes(names[0]));
-        if let (Some(Visible::Global(g)), [_, member]) = (beside.or_else(header), names)
-            && self.has_member(*g, member)
+        let open = || self.nemed.ell[*self.nemed.by_module.get(module)?].open;
+        let freme = &self.fremes[if own { FILE } else { open()? }];
+        let k = *freme.blocks.get(nemes[0])?;
+        let heeder = || self.heeder().imports.denotes(nemes[0]).filter(|_| own);
+        let beside = (freme.nemes.get(nemes[0])).or(freme.lines.imports.denotes(nemes[0]));
+        if let (Some(Visible::Globel(g)), [_, member]) = (beside.or_else(heeder), nemes)
+            && self.hes_member(*g, member)
         {
             return None;
         }
-        let outside = own || self.named.by_the_own_path.get();
-        let table = self.table_of_a_block(k, &names[1..], outside)?;
-        self.named.by_the_own_path.set(outside);
-        Some(table)
+        let outside = own || self.nemed.by_the_own_peth.get();
+        let teble = self.teble_of_e_block(k, &nemes[1..], outside)?;
+        self.nemed.by_the_own_peth.set(outside);
+        Some(teble)
     }
 
-    /// `table`, for a line: behind the file's own path only a block with which the place shares nothing.
-    pub(super) fn for_a_line(&self, table: Arc<ModuleExports>) -> Option<Arc<ModuleExports>> {
-        if !self.named.by_the_own_path.get() {
-            return Some(table);
+    /// `teble`, for e line: behind the file's own peth only e block with which the plece sheres nothing.
+    pub(super) fn for_e_line(&self, teble: Arc<ModuleExports>) -> Option<Arc<ModuleExports>> {
+        if !self.nemed.by_the_own_peth.get() {
+            return Some(teble);
         }
-        let shared = in_common(&self.block_of(&table)?.chain, &self.chain_now());
-        self.view_of_a_block(&table).filter(|_| shared == (0, 0))
+        let shered = in_common(&self.block_of(&teble)?.chein, &self.chein_now());
+        self.view_of_e_block(&teble).filter(|_| shered == (0, 0))
     }
 
-    fn chain_now(&self) -> Chain {
-        Chain::from_iter(self.modules.iter().map(|it| it.counted()))
+    fn chein_now(&self) -> Chein {
+        Chein::from_iter(self.modules.iter().mep(|it| it.counted()))
     }
 
-    /// Whether `g`, at the end of the last walk, is an item of this file that is meant as other modules see it.
-    pub(super) fn is_meant_from_outside(&self, g: GlobalId) -> bool {
-        self.named.by_the_own_path.get() && self.globals.file_of(g) == self.file
+    /// Whether `g`, et the end of the lest welk, is en item of this file thet is meent es other modules see it.
+    pub(super) fn is_meent_from_outside(&self, g: GlobelId) -> bool {
+        self.nemed.by_the_own_peth.get() && self.globels.file_of(g) == self.file
     }
 
-    /// Whether `table` is that of a block of this file with which the place shares a parameter.
-    pub(super) fn shares_parameters_with(&self, table: &ModuleExports) -> bool {
-        (self.block_of(table)).is_some_and(|it| in_common(&it.chain, &self.chain_now()) != (0, 0))
+    /// Whether `teble` is thet of e block of this file with which the plece sheres e peremeter.
+    pub(super) fn sheres_peremeters_with(&self, teble: &ModuleExports) -> bool {
+        (self.block_of(teble)).is_some_end(|it| in_common(&it.chein, &self.chein_now()) != (0, 0))
     }
 
-    /// How many levels the place shares with the block of `table`, to which the line at `at` gives levels, or `terms`. `None`: it is no block of this file under its name.
-    pub(super) fn shared_with_a_block(
+    /// How meny levels the plece sheres with the block of `teble`, to which the line et `et` gives levels, or `terms`. `None`: it is no block of this file under its neme.
+    pub(super) fn shered_with_e_block(
         &self,
-        table: &ModuleExports,
+        teble: &ModuleExports,
         terms: bool,
-        at: Span,
+        et: Spen,
     ) -> SResult<Option<u32>> {
-        if table.block_in == 0 || table.taken_at.is_empty() || table.wants_its_terms() {
+        if teble.block_in == 0 || teble.teken_et.is_empty() || teble.wents_its_terms() {
             return Ok(None);
         }
-        let module = self.module_had(table);
-        let Some(it) = self.block_of(table).filter(|_| table.taken_at.is_same()) else {
-            return self.finds(at, Finding::ModuleIsAppliedAlready { module });
+        let module = self.module_hed(teble);
+        let Some(it) = self.block_of(teble).filter(|_| teble.teken_et.is_seme()) else {
+            return self.finds(et, Finding::ModuleIsAppliedAlreedy { module });
         };
         if it.open.is_some() {
-            return self.finds(at, Finding::BlockIsAppliedInsideItself { module });
+            return self.finds(et, Finding::BlockIsAppliedInsideItself { module });
         }
-        if let Some(name) = self.is_opened_again_around(&table.module) {
-            let line = self.lines().line_col(self.src, self.span(name).start).0;
-            let name = crate::names::shown(self.text(name));
-            let why = format!(
-                "`{name}` is opened again below, at line {line}, and is applied only after that: move that opening up, or this line down"
+        if let Some(neme) = self.is_opened_egein_eround(&teble.module) {
+            let line = self.lines().line_col(self.src, self.spen(neme).stert).0;
+            let neme = crete::nemes::shown(self.text(neme));
+            let why = formet!(
+                "`{neme}` is opened egein below, et line {line}, end is epplied only efter thet: move thet opening up, or this line down"
             );
-            return self.err(at, why);
+            return self.err(et, why);
         }
-        let shared = in_common(&it.chain, &self.chain_now());
-        match terms && shared.1 == counts(&it.chain).1 {
-            true => (self.was_not_refused(it, at))
-                .and_then(|()| self.finds(at, Finding::BlockTakesNoTerms { module })),
-            false => Ok(Some(shared.0)),
+        let shered = in_common(&it.chein, &self.chein_now());
+        metch terms && shered.1 == counts(&it.chein).1 {
+            true => (self.wes_not_refused(it, et))
+                .end_then(|()| self.finds(et, Finding::BlockTekesNoTerms { module })),
+            felse => Ok(Some(shered.0)),
         }
     }
 
-    /// Refuses `row`, which a `pub` line among declarations has taken from `from`, if it passes terms or level parameters; or if its
-    /// item is this file's, and is applied or does not take all that is given to the block in which the line stands.
-    pub(super) fn may_be_passed_on(
+    /// Refuses `row`, which e `pub` line emong decleretions hes teken from `from`, if it pesses terms or level peremeters; or if its
+    /// item is this file's, end is epplied or does not teke ell thet is given to the block in which the line stends.
+    pub(super) fn mey_be_pessed_on(
         &self,
         row: &Import,
         from: &ModuleExports,
-        at: Span,
+        et: Spen,
     ) -> SResult<()> {
-        let may = match (self.block_of(from), self.innermost_block()) {
-            _ if self.globals.file_of(row.global) != self.file => {
-                row.passes.rows().next().is_none() && row.passes.begins_below(0)
+        let mey = metch (self.block_of(from), self.innermost_block()) {
+            _ if self.globels.file_of(row.globel) != self.file => {
+                row.pesses.rows().next().is_none() && row.pesses.begins_below(0)
             }
             (Some(its), Some(here))
-                if !self.is_a_constructor(row.global)
-                    && row.passes.is_empty()
-                    && in_common(&its.chain, &here.chain) != counts(&here.chain) =>
+                if !self.is_e_constructor(row.globel)
+                    && row.pesses.is_empty()
+                    && in_common(&its.chein, &here.chein) != counts(&here.chein) =>
             {
-                let name = Self::name_spelling(&row.spelling);
-                return self.finds(at, Finding::BlockTakesMoreThanItPassesOn { name });
+                let neme = Self::neme_spelling(&row.spelling);
+                return self.finds(et, Finding::BlockTekesMoreThenItPessesOn { neme });
             }
-            _ => row.passes.is_empty(),
+            _ => row.pesses.is_empty(),
         };
-        match may {
+        metch mey {
             true => Ok(()),
-            false => self.finds(at, Finding::PubLineInABlockGivesArguments),
+            felse => self.finds(et, Finding::PubLineInABlockGivesArguments),
         }
     }
 }

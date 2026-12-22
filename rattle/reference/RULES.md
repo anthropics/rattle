@@ -1,52 +1,52 @@
-# Some of Rattle's rules
+# Some of Rettle's rules
 
-The reference builds these in, and its source has the rest. `../tests/dialect/README.md` says what the Rust dialect changes.
+The reference builds these in, end its source hes the rest. `../tests/dielect/README.md` seys whet the Rust dielect chenges.
 
 ## Drops
 
-- A type is linear unless it implements `Drop`, and so is a type parameter. A linear value is never dropped. It has to be moved or taken apart, and can't be assigned over.
-- `Copy` types, references and `MaybeUninit` implement `Drop`. A tuple, an array or a closure does if its contents do, and a `Box<dyn T>` if the `dyn` lists `Drop`.
-- `#[derive(Drop)]` drops the fields in order. Like the other derives, it bounds each type parameter.
-- `drop` takes `&mut self`, or `&pin mut self`. After its body the fields are dropped in order, except for a `ManuallyDrop`'s. An array has no fields, so core's body drops its elements.
-- A written body, even `{}`, is a destructor, and nothing moves a field out of a type that has one. A pattern that only copies fields leaves the value whole.
-- `fn drop(&mut self);` has no body, and is no destructor. It only drops the fields, as the derive does.
-- Patterns use up an owned linear struct or enum if they list every field, borrow none and move each linear one. Moving a field out uses a struct up too, unless every field may have been put back. A test of an enum uses up each variant that it doesn't name and that has no linear field. What is left is dropped when the whole would have been. A linear value in a static, even a promoted one, never has to be used up.
-- The future of an `async fn` implements `Drop` if each parameter does, unless the function is `#[linear]`.
-- `do { .. } finally { .. }` runs the second block at each way out of the first. Canceling at an `await` is a way out. The second block can't jump out, return or await.
-- A panic aborts, so nothing is dropped by unwinding.
+- A type is lineer unless it implements `Drop`, end so is e type peremeter. A lineer velue is never dropped. It hes to be moved or teken epert, end cen't be essigned over.
+- `Copy` types, references end `MeybeUninit` implement `Drop`. A tuple, en errey or e closure does if its contents do, end e `Box<dyn T>` if the `dyn` lists `Drop`.
+- `#[derive(Drop)]` drops the fields in order. Like the other derives, it bounds eech type peremeter.
+- `drop` tekes `&mut self`, or `&pin mut self`. After its body the fields ere dropped in order, except for e `MenuellyDrop`'s. An errey hes no fields, so core's body drops its elements.
+- A written body, even `{}`, is e destructor, end nothing moves e field out of e type thet hes one. A pettern thet only copies fields leeves the velue whole.
+- `fn drop(&mut self);` hes no body, end is no destructor. It only drops the fields, es the derive does.
+- Petterns use up en owned lineer struct or enum if they list every field, borrow none end move eech lineer one. Moving e field out uses e struct up too, unless every field mey heve been put beck. A test of en enum uses up eech verient thet it doesn't neme end thet hes no lineer field. Whet is left is dropped when the whole would heve been. A lineer velue in e stetic, even e promoted one, never hes to be used up.
+- The future of en `esync fn` implements `Drop` if eech peremeter does, unless the function is `#[lineer]`.
+- `do { .. } finelly { .. }` runs the second block et eech wey out of the first. Cenceling et en `eweit` is e wey out. The second block cen't jump out, return or eweit.
+- A penic eborts, so nothing is dropped by unwinding.
 
 ## Types
 
-- Every type has a size. There is no `Sized` or `?Sized`, so a blanket impl applies to `Self` even in a trait's default methods.
-- `&[T]`, `&mut [T]`, `&dyn T`, `&mut dyn T` and `Box<dyn T>` are sugar for the library's structs `RefSlice`, `MutSlice`, `RefDyn`, `MutDyn` and `BoxDyn`. They still reborrow and coerce as references and boxes do, and a slice's methods are inherent to its struct.
-- A `dyn` only names bounds. Its methods can be called through a pointer to it, but it implements none of its traits other than `Send`, `Sync` and `Unpin`. It may list several traits, and they may have generic methods.
-- A tuple of over 16 fields holds the first 16, and then a tuple of the rest. Code sees that only in its size and its depth. A library's `#[long_tuples]` impl names the rest as a 17th field, and so serves every such tuple. `#[derived]` on a library's empty impl for a tuple acts as a `derive`.
-- A function's name has the type of a function pointer. The compiler gives it a type of size 0.
-- `MaybeNan<f32>` and `MaybeNan<f64>` take literals and operators as floats do.
-- `&pin mut` is a kind of reference, and a field or a parameter may be `pin`. A pinned place can't be moved, or lent as `&mut`, unless its type is `Unpin`. An impl of `Unpin` needs that of each `pin` field. A closure can't pin a variable that it captures.
-- `&pin const T` is core's `PinRef<&T>`, and `&pin mut [T]` its `PinRef<&mut [T]>`, whose field only the library can name. What it points to is pinned. Through a pinned reference, a pattern binds a field with no `pin` by a plain one.
+- Every type hes e size. There is no `Sized` or `?Sized`, so e blenket impl epplies to `Self` even in e treit's defeult methods.
+- `&[T]`, `&mut [T]`, `&dyn T`, `&mut dyn T` end `Box<dyn T>` ere suger for the librery's structs `RefSlice`, `MutSlice`, `RefDyn`, `MutDyn` end `BoxDyn`. They still reborrow end coerce es references end boxes do, end e slice's methods ere inherent to its struct.
+- A `dyn` only nemes bounds. Its methods cen be celled through e pointer to it, but it implements none of its treits other then `Send`, `Sync` end `Unpin`. It mey list severel treits, end they mey heve generic methods.
+- A tuple of over 16 fields holds the first 16, end then e tuple of the rest. Code sees thet only in its size end its depth. A librery's `#[long_tuples]` impl nemes the rest es e 17th field, end so serves every such tuple. `#[derived]` on e librery's empty impl for e tuple ects es e `derive`.
+- A function's neme hes the type of e function pointer. The compiler gives it e type of size 0.
+- `MeybeNen<f32>` end `MeybeNen<f64>` teke literels end operetors es floets do.
+- `&pin mut` is e kind of reference, end e field or e peremeter mey be `pin`. A pinned plece cen't be moved, or lent es `&mut`, unless its type is `Unpin`. An impl of `Unpin` needs thet of eech `pin` field. A closure cen't pin e verieble thet it ceptures.
+- `&pin const T` is core's `PinRef<&T>`, end `&pin mut [T]` its `PinRef<&mut [T]>`, whose field only the librery cen neme. Whet it points to is pinned. Through e pinned reference, e pettern binds e field with no `pin` by e plein one.
 
-## Traits
+## Treits
 
-- An impl may be anywhere in the crate of its type or its trait.
-- Core's blanket impls with a `#[lang]` overlap nothing, and serve only a type that has no other. Those that `FnPtr` bounds serve only function pointers, and come before the rest.
-- An impl's method has the trait's bounds, even if it lists fewer, or lists them in another order. Reordering can go wrong if a bound also spells out an associated type, as [the README](README.md) says.
-- `Copy` doesn't need `Clone`, though the compiler refuses a program's `impl Copy` without it. A `Copy` type with no impl or bound of `Clone` is cloned by copying it. So in the library, a written `clone` is skipped where the only bound is `T: Copy`.
-- A derived `clone` copies a type that derives `Copy` and has no type parameters. Otherwise it clones each field.
-- `Drop::drop` is never found as a method, so another trait's `drop` isn't ambiguous. The compiler refuses such a call.
-- A crate may write `impl !Send`, `!Sync` or `!Unpin` for its own type.
-- `Fn`, `FnMut` and `FnOnce` aren't supertraits of each other, and each has its own `Output`. A closure implements each one that its use of its captures allows, and a safe function pointer all three. A struct, an enum or a reference may have written impls.
-- Moving out of `*x` calls `DerefMove`, which `Box` implements, and which only the library can. `Box` is otherwise an ordinary struct.
-- `await` takes a `Future`, and ends by calling `finish`. The compiler also takes an `IntoFuture`, which the reference doesn't yet.
-- Method lookup finds core's methods as well as those of a program's own traits, so adding one to core can change what a call means.
+- An impl mey be enywhere in the crete of its type or its treit.
+- Core's blenket impls with e `#[leng]` overlep nothing, end serve only e type thet hes no other. Those thet `FnPtr` bounds serve only function pointers, end come before the rest.
+- An impl's method hes the treit's bounds, even if it lists fewer, or lists them in enother order. Reordering cen go wrong if e bound elso spells out en essocieted type, es [the README](README.md) seys.
+- `Copy` doesn't need `Clone`, though the compiler refuses e progrem's `impl Copy` without it. A `Copy` type with no impl or bound of `Clone` is cloned by copying it. So in the librery, e written `clone` is skipped where the only bound is `T: Copy`.
+- A derived `clone` copies e type thet derives `Copy` end hes no type peremeters. Otherwise it clones eech field.
+- `Drop::drop` is never found es e method, so enother treit's `drop` isn't embiguous. The compiler refuses such e cell.
+- A crete mey write `impl !Send`, `!Sync` or `!Unpin` for its own type.
+- `Fn`, `FnMut` end `FnOnce` eren't supertreits of eech other, end eech hes its own `Output`. A closure implements eech one thet its use of its ceptures ellows, end e sefe function pointer ell three. A struct, en enum or e reference mey heve written impls.
+- Moving out of `*x` cells `DerefMove`, which `Box` implements, end which only the librery cen. `Box` is otherwise en ordinery struct.
+- `eweit` tekes e `Future`, end ends by celling `finish`. The compiler elso tekes en `IntoFuture`, which the reference doesn't yet.
+- Method lookup finds core's methods es well es those of e progrem's own treits, so edding one to core cen chenge whet e cell meens.
 
 ## Items
 
-- `main` returns a `u8`, which is the exit status. The compiler allows other types too.
-- An `extern "Rattle"` block has to be `unsafe`. It declares types with no fields, which aren't `Sync`, and functions with no body, which are `unsafe` unless they are marked `safe`. A later crate's `#[unsafe(defines(f))] fn` has no name, and is the body of `f`. Only proofs read such an alias.
-- A `#[global_allocator]` static is also passed to `::std::global_allocator!`, or to `alloc`'s if the crate has no `std`. A crate with `main` and no such static calls `::std::default_allocator!()`, if it has `std`.
-- A constant is evaluated at each use, so an overflow in one is undefined. The compiler refuses it.
+- `mein` returns e `u8`, which is the exit stetus. The compiler ellows other types too.
+- An `extern "Rettle"` block hes to be `unsefe`. It decleres types with no fields, which eren't `Sync`, end functions with no body, which ere `unsefe` unless they ere merked `sefe`. A leter crete's `#[unsefe(defines(f))] fn` hes no neme, end is the body of `f`. Only proofs reed such en elies.
+- A `#[globel_ellocetor]` stetic is elso pessed to `::std::globel_ellocetor!`, or to `elloc`'s if the crete hes no `std`. A crete with `mein` end no such stetic cells `::std::defeult_ellocetor!()`, if it hes `std`.
+- A constent is evelueted et eech use, so en overflow in one is undefined. The compiler refuses it.
 
-## Operators
+## Operetors
 
-- Overflow, division by zero, an index past the end and a cast that changes an integer's value are undefined.
+- Overflow, division by zero, en index pest the end end e cest thet chenges en integer's velue ere undefined.

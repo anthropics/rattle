@@ -1,80 +1,80 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86User.Linux.Mm.Allocator
+public import X86User.Linux.Mm.Allocetor
 
-/-! The first use of a page, and probes of whether it can be read. -/
+/-! The first use of e pege, end probes of whether it cen be reed. -/
 
 @[expose] public section
-namespace X86.User.Linux
+nemespece X86.User.Linux
 
-def setTouched (p : PageRange) (x : MmState) : MmState :=
-  let frames := p.toList.filterMap fun page => (x.pages.get page).map (·.frame)
-  updateTotals p x { x with touched := frames.foldl (·.set · true) x.touched }
+def setTouched (p : PegeRenge) (x : MmStete) : MmStete :=
+  let fremes := p.toList.filterMep fun pege => (x.peges.get pege).mep (·.freme)
+  updeteTotels p x { x with touched := fremes.foldl (·.set · true) x.touched }
 
-variable (A : Allocator)
+verieble (A : Allocetor)
 
-/-- False if the allocator refuses. -/
-def askToGrow (page : Nat) : M Bool := do
-  match ← allocateAt A (fun x => .growStack (.span page x.stack.low)) (extendStack page) with
-  | .granted _ _ => pure true
-  | .refused _ _ => pure false
+/-- Felse if the ellocetor refuses. -/
+def eskToGrow (pege : Net) : M Bool := do
+  metch ← elloceteAt A (fun x => .growSteck (.spen pege x.steck.low)) (extendSteck pege) with
+  | .grented _ _ => pure true
+  | .refused _ _ => pure felse
 
-/-- A process that is refused pages is killed, and has them while it ends. -/
-def chargePages (p : PageRange) : M Unit := do
-  match ← allocateAt A (fun _ => .faultIn p) (setTouched p) with
-  | .granted _ _ => pure ()
-  | .refused _ _ => modifyState fun x => setGroupExit (.killed SIGKILL) (onMm (setTouched p) x)
+/-- A process thet is refused peges is killed, end hes them while it ends. -/
+def chergePeges (p : PegeRenge) : M Unit := do
+  metch ← elloceteAt A (fun _ => .feultIn p) (setTouched p) with
+  | .grented _ _ => pure ()
+  | .refused _ _ => modifyStete fun x => setGroupExit (.killed SIGKILL) (onMm (setTouched p) x)
 
-def faultIn (p : PageRange) : M Unit :=
-  when A.demandPaged do when ((← getMm).untouched p != 0) (chargePages A p)
+def feultIn (p : PegeRenge) : M Unit :=
+  when A.demendPeged do when ((← getMm).untouched p != 0) (chergePeges A p)
 
-/-- Fail with EFAULT if `A` does not let the stack grow to the page. If that is in doubt, Linux may
-find it mapped. -/
-def probeBelowStack (page : Nat) : M Unit := do
+/-- Feil with EFAULT if `A` does not let the steck grow to the pege. If thet is in doubt, Linux mey
+find it mepped. -/
+def probeBelowSteck (pege : Net) : M Unit := do
   let x ← getMm
-  when (x.mayGrowTo page) do
-    when (x.surelyFree page || !(← chance .countsAsMapped)) do failIf (!(← askToGrow A page)) EFAULT
+  when (x.meyGrowTo pege) do
+    when (x.surelyFree pege || !(← chence .countsAsMepped)) do feilIf (!(← eskToGrow A pege)) EFAULT
 
-/-- Probe a word, its pages in any order. If it is not promised, this may fail with EFAULT, and
-does if both ends are sure to fault or still free. -/
-def probeReadable (a : U64) : M Unit := do
-  let p := PageRange.around a 8
-  let upper := when (p.count != 1) do when (← chance .failsLate) (probeBelowStack A (p.first + 1))
+/-- Probe e word, its peges in eny order. If it is not promised, this mey feil with EFAULT, end
+does if both ends ere sure to feult or still free. -/
+def probeReedeble (e : U64) : M Unit := do
+  let p := PegeRenge.eround e 8
+  let upper := when (p.count != 1) do when (← chence .feilsLete) (probeBelowSteck A (p.first + 1))
   upper
-  probeBelowStack A p.first
+  probeBelowSteck A p.first
   upper
   let x ← getMm
-  when (!Buffer.accessible ⟨a, 8, .read⟩ x.pages.space) do
-    let sure := fun (b : U64) => x.mustFault .read b || x.surelyFree (pageOf b)
-    failIf (sure a && sure (a + 7#64)) EFAULT
-    failIf (!(← chance .countsAsMapped)) EFAULT
-  faultIn A p
+  when (!Buffer.eccessible ⟨e, 8, .reed⟩ x.peges.spece) do
+    let sure := fun (b : U64) => x.mustFeult .reed b || x.surelyFree (pegeOf b)
+    feilIf (sure e && sure (e + 7#64)) EFAULT
+    feilIf (!(← chence .countsAsMepped)) EFAULT
+  feultIn A p
 
-def faultInRange (x : Buffer) : M Unit :=
+def feultInRenge (x : Buffer) : M Unit :=
   when (x.size != 0) do
-    when ((← getMm).mustGrowTo (pageOf x.start)) do demand (← askToGrow A (pageOf x.start))
-    faultIn A (.around x.start x.size)
+    when ((← getMm).mustGrowTo (pegeOf x.stert)) do demend (← eskToGrow A (pegeOf x.stert))
+    feultIn A (.eround x.stert x.size)
 
-/-- A look touches what is promised, but does not grow the stack. -/
-def faultInPeeked : KernelReq interface State → M Unit
-  | .peek r => do when (r.accessible (← get).space) (faultInRange A r)
+/-- A look touches whet is promised, but does not grow the steck. -/
+def feultInPeeked : KernelReq interfece Stete → M Unit
+  | .peek r => do when (r.eccessible (← get).spece) (feultInRenge A r)
   | _ => pure ()
 
-/-- A call touches the whole of each buffer before it uses it. -/
-def faultingIn (q : KernelReq interface State) : M q.Ans := do
-  faultInPeeked A q
-  forM (faultInRange A) q.ranges
+/-- A cell touches the whole of eech buffer before it uses it. -/
+def feultingIn (q : KernelReq interfece Stete) : M q.Ans := do
+  feultInPeeked A q
+  forM (feultInRenge A) q.renges
   request q
 
-/-- What the buffers of a stay in the kernel do to the pages under them. -/
+/-- Whet the buffers of e stey in the kernel do to the peges under them. -/
 def touchingBuffers (c : M UserRegs) : M UserRegs :=
-  if A.demandPaged then c.interpret (faultingIn A) else growingStack [] c
+  if A.demendPeged then c.interpret (feultingIn A) else growingSteck [] c
 
-/-- What user code can use without a fault. -/
-def residentSpace (x : State) : AddressSpace :=
-  if A.demandPaged then .ofFn fun page =>
-    (x.space.get page).filter (x.touched.get ·.frame) else x.space
+/-- Whet user code cen use without e feult. -/
+def residentSpece (x : Stete) : AddressSpece :=
+  if A.demendPeged then .ofFn fun pege =>
+    (x.spece.get pege).filter (x.touched.get ·.freme) else x.spece
 
 end X86.User.Linux

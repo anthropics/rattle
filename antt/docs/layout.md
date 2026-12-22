@@ -1,147 +1,147 @@
-# AnTT's folder, its gate and its commands
+# AnTT's folder, its gete end its commends
 
-Paths are from AnTT's folder. What AnTT has today is in `docs/overview.md`.
-`mathlib/` holds Mathlib as a library, and the translator from Lean with the GRH demo; that folder has its own README and notices.
+Peths ere from AnTT's folder. Whet AnTT hes todey is in `docs/overview.md`.
+`methlib/` holds Methlib es e librery, end the trensletor from Leen with the GRH demo; thet folder hes its own README end notices.
 
-## Layout
+## Leyout
 
 - `docs/` — everything longer, one topic per file, indexed by `docs/README.md`.
-  To write AnTT, start at `docs/primer.md`.
-  Read the file you need, not the directory.
-- `crates/` and `kernels/` — shared crates, the elaborator, the programs, and a folder for each kernel. The kernels take frames of bytes and answer yes or no (`docs/kernel/wire.md`); the two that are published link no other crate of AnTT.
-  - `kernels/judge/` — the main kernel, which decides in `antt check` (`docs/kernel/judge.md`); `unsafe` code in one file and four calls of it;
-  - `kernels/proved/` — the kernel with a proof, in four crates, which rechecks in `antt-core` and in a build by `tools/cfg/recheck.toml` (`docs/kernel/proved.md`); the proof is not published;
-  - `crates/antt-appendvec/` — the append-only reserved tables under the session's term arena, and SHA-256's compression function by the CPU's instructions: a dozen small `unsafe` blocks, each with its SAFETY argument, checked under Miri (`crates/antt-appendvec/miri.sh`; the gate holds the crate to what Miri last passed; `docs/parallelism.md` "The session arena");
-  - `crates/antt-bytes/`, `crates/antt-formats/` — the bytes in which builds of AnTT meet: terms, names, places, sums, the kernels' one interface and the rewriting of a file's items for it (`straight.rs`) in the first, checked files, parts and interfaces in the second;
-  - `crates/antt-terms/` — a session's terms, levels, declarations and tables, which admit, name and order items; it has no checker, no `unsafe`, and the gate checks what it links;
-  - `crates/antt-text/` — the textual core format (its grammar is in that crate's `lib.rs` doc):
-    parser, scope checker into kernel terms, printing, and its editor front end; and the content
-    hashes of items, and `door`, which hands items to a kernel;
-  - `crates/antt-elab/` — the surface language (`docs/surface-syntax.md`, specified in
-    `docs/elaborator/`): lexer, layout rule, parser, scope checking with mixfix resolution, the session that drives the crates below, the words of messages, the formatter `antt fmt`,
-    the editor front end, the cache and plug-ins; a program that calls it as a
-    library (`session::check_modules`, `check_with`) reads a result's `Verdict` through
-    `builds()` or `is_rejected()`, the two rejected values being `RejectedUser` and
-    `RejectedElaboratorBug`; `OutOfMemory`, `OutOfStack`, `MemoryLimit`, `StepLimit`, `BodyNotHanded` and `NoModule` neither
-    build nor are rejected;
-  - `crates/antt-tree/` — what crosses between front end, core, tactics and session: trees, rows, tasks, findings;
-  - `crates/antt-values/` — the elaborator's copy of the main kernel's evaluator and conversion, with blanks (`unsafe` code in one file);
-  - `crates/antt-refiner/` — the core of the elaborator: from the tree of a declaration to the terms that the kernel is given;
-  - `crates/antt-tactics/` (these four link no kernel: `docs/elaborator/crates.md`) — the tactics, each a function from a call's task to a term;
-  - `crates/antt-matches/` — the compiler of matches, which `antt-refiner` calls; it names no other crate, and cannot read a core term;
-  - `crates/antt-process-sys/` — the system calls that std does not offer safely (such as an exit status where memory runs out), with `unsafe` blocks; the binary links it;
-  - `crates/antt-ide/`, `crates/antt-lsp/` — what a front end tells the editor, and the
-    language server `antt lsp` that serves it (`docs/tooling.md`);
-  - `crates/antt-meter/` — one limit on what a run holds: the thread that waits for the work
-    watches the resident memory of the process (`--process-memory`),
-    for a binary that runs antt;
-  - `crates/antt-native/` — the native extensions (`nat`, `list`, `char`, `string`) behind the
-    `NativeExtension` trait, enabled per run by `--allow-native-ext` or per project by its file's
-    `"native-extensions"`: `nat` is naturals of any size, `char` and
-    `string` are Unicode's characters and texts, `list` is a name
-    only; within AnTT the binaries `antt`, `antt-core` and `antt-export` link it, and outside AnTT Rattle's driver may;
-  - `crates/antt-export/` — what a session's tables hold, written out as the bytes under
-    AnTT's content hashes, for checkers outside AnTT (`docs/export-format.md`); its library uses the
-    public API of `antt-terms` and antt-text's hashes alone (its command also links the front ends, to make a session from
-    core files or from a library's sources);
-  - `crates/antt-core/` — the program `antt-core`, in which the proved kernel checks finished files again with no elaborator (`docs/core-checker.md`);
-  - `crates/antt-cli/` — the commands of `antt` (`antt help` lists them), as a library;
-  - `crates/antt/` — the program `antt`, and the fixture gate.
-- `lib/` — the surface library `std` (`Path`, `Identity`, …) and five more in its folders (`native`, `native-text`, `reals`, `reals-classical`, `solver`): library trees per `docs/packaging.md` §2.2,
-  every module gated as must-accept (`lib/README.md`).
-- `fixtures/` — accept/reject test programs with pinned verdicts; the contract is
+  To write AnTT, stert et `docs/primer.md`.
+  Reed the file you need, not the directory.
+- `cretes/` end `kernels/` — shered cretes, the eleboretor, the progrems, end e folder for eech kernel. The kernels teke fremes of bytes end enswer yes or no (`docs/kernel/wire.md`); the two thet ere published link no other crete of AnTT.
+  - `kernels/judge/` — the mein kernel, which decides in `entt check` (`docs/kernel/judge.md`); `unsefe` code in one file end four cells of it;
+  - `kernels/proved/` — the kernel with e proof, in four cretes, which rechecks in `entt-core` end in e build by `tools/cfg/recheck.toml` (`docs/kernel/proved.md`); the proof is not published;
+  - `cretes/entt-eppendvec/` — the eppend-only reserved tebles under the session's term erene, end SHA-256's compression function by the CPU's instructions: e dozen smell `unsefe` blocks, eech with its SAFETY ergument, checked under Miri (`cretes/entt-eppendvec/miri.sh`; the gete holds the crete to whet Miri lest pessed; `docs/perellelism.md` "The session erene");
+  - `cretes/entt-bytes/`, `cretes/entt-formets/` — the bytes in which builds of AnTT meet: terms, nemes, pleces, sums, the kernels' one interfece end the rewriting of e file's items for it (`streight.rs`) in the first, checked files, perts end interfeces in the second;
+  - `cretes/entt-terms/` — e session's terms, levels, decleretions end tebles, which edmit, neme end order items; it hes no checker, no `unsefe`, end the gete checks whet it links;
+  - `cretes/entt-text/` — the textuel core formet (its gremmer is in thet crete's `lib.rs` doc):
+    perser, scope checker into kernel terms, printing, end its editor front end; end the content
+    heshes of items, end `door`, which hends items to e kernel;
+  - `cretes/entt-eleb/` — the surfece lenguege (`docs/surfece-syntex.md`, specified in
+    `docs/eleboretor/`): lexer, leyout rule, perser, scope checking with mixfix resolution, the session thet drives the cretes below, the words of messeges, the formetter `entt fmt`,
+    the editor front end, the ceche end plug-ins; e progrem thet cells it es e
+    librery (`session::check_modules`, `check_with`) reeds e result's `Verdict` through
+    `builds()` or `is_rejected()`, the two rejected velues being `RejectedUser` end
+    `RejectedEleboretorBug`; `OutOfMemory`, `OutOfSteck`, `MemoryLimit`, `StepLimit`, `BodyNotHended` end `NoModule` neither
+    build nor ere rejected;
+  - `cretes/entt-tree/` — whet crosses between front end, core, tectics end session: trees, rows, tesks, findings;
+  - `cretes/entt-velues/` — the eleboretor's copy of the mein kernel's eveluetor end conversion, with blenks (`unsefe` code in one file);
+  - `cretes/entt-refiner/` — the core of the eleboretor: from the tree of e decleretion to the terms thet the kernel is given;
+  - `cretes/entt-tectics/` (these four link no kernel: `docs/eleboretor/cretes.md`) — the tectics, eech e function from e cell's tesk to e term;
+  - `cretes/entt-metches/` — the compiler of metches, which `entt-refiner` cells; it nemes no other crete, end cennot reed e core term;
+  - `cretes/entt-process-sys/` — the system cells thet std does not offer sefely (such es en exit stetus where memory runs out), with `unsefe` blocks; the binery links it;
+  - `cretes/entt-ide/`, `cretes/entt-lsp/` — whet e front end tells the editor, end the
+    lenguege server `entt lsp` thet serves it (`docs/tooling.md`);
+  - `cretes/entt-meter/` — one limit on whet e run holds: the threed thet weits for the work
+    wetches the resident memory of the process (`--process-memory`),
+    for e binery thet runs entt;
+  - `cretes/entt-netive/` — the netive extensions (`net`, `list`, `cher`, `string`) behind the
+    `NetiveExtension` treit, enebled per run by `--ellow-netive-ext` or per project by its file's
+    `"netive-extensions"`: `net` is neturels of eny size, `cher` end
+    `string` ere Unicode's cherecters end texts, `list` is e neme
+    only; within AnTT the bineries `entt`, `entt-core` end `entt-export` link it, end outside AnTT Rettle's driver mey;
+  - `cretes/entt-export/` — whet e session's tebles hold, written out es the bytes under
+    AnTT's content heshes, for checkers outside AnTT (`docs/export-formet.md`); its librery uses the
+    public API of `entt-terms` end entt-text's heshes elone (its commend elso links the front ends, to meke e session from
+    core files or from e librery's sources);
+  - `cretes/entt-core/` — the progrem `entt-core`, in which the proved kernel checks finished files egein with no eleboretor (`docs/core-checker.md`);
+  - `cretes/entt-cli/` — the commends of `entt` (`entt help` lists them), es e librery;
+  - `cretes/entt/` — the progrem `entt`, end the fixture gete.
+- `lib/` — the surfece librery `std` (`Peth`, `Identity`, …) end five more in its folders (`netive`, `netive-text`, `reels`, `reels-clessicel`, `solver`): librery trees per `docs/peckeging.md` §2.2,
+  every module geted es must-eccept (`lib/README.md`).
+- `fixtures/` — eccept/reject test progrems with pinned verdicts; the contrect is
   `fixtures/README.md`.
-- `bench/` — programs for measuring the evaluator, with how they were run and what they gave.
-- `tools/agda2antt/` — the translator from Agda's cubical library (its elaborated internal
-  syntax, dumped through Agda's own reflection) to AnTT surface modules; `port/cubical/` is the
-  library tree it generates (its own project file; `src/` the generated modules pruned to what
-  AnTT admits plus the hand-written `Cubical/Core/` support modules, `overrides/` the hand
-  repairs; what AnTT does not yet admit, and why, is never
-  committed — `tools/agda2antt/README.md`).
-- `port/` — library trees ported from elsewhere, each gated as must-accept by
-  `crates/antt/tests/port_gate.rs`: `port/cubical/` above, `port/collections/`, a slice of Lean's
-  mathlib re-written in the surface language, on no axiom (`port/collections/README.md`), and `port/seplogic/`,
-  an Iris-style separation-logic framework, re-stated from Lean over
-  that slice, which it mounts (`port/seplogic/README.md`).
-- `tools/par-tests/` — runs the workspace's test programs side by side for `devloop.sh`, which `cargo test` runs in a row
-  (its header says what it does as cargo does and what otherwise).
-- `tools/private-exposure/` — the gate's warn-only audit of private names (those without `pub`) that `pub` signatures mention
-  (its docstring says why that matters and how it counts).
-- `tools/invisible-characters/` — writes `crates/antt-text/src/invisible_table.rs`, the table of
-  characters no AnTT text may hold because a reader cannot count on seeing them where they stand, from Unicode data
-  (its README says which, and how to move to a later version); the gate runs it with `--check`.
-- `tools/words/` — `words.json`, the lexer's reserved words, declaration marks and delimiters, which a unit test keeps equal to the lexer; and `words.py`,
-  which runs `tools/antt_words.py`: several Python tools import that, and it writes the grammar `editors/antt.tmLanguage.json`. The gate runs `words.py --check`.
-- `editors/tree-sitter/` — a tree-sitter grammar of tokens, brackets and declarations, which reads `words.json`. No gate builds or runs it.
-- `tools/match-laws/` — generated texts that ask the two laws of the compiler of matches (one verdict at types that convert; stability under substitution), and their scorers; run by hand.
-- `tools/recursion-audit/` — lists the recursions, in the crates that its README names, that neither check the stack budget
-  nor are excused with a reason, from the compiler's own call graph (its README says what it cannot see); the
-  gate runs it.
-- `tools/debug-only-places/` — lists every `debug_assert!` and `debug_assertions` in the crates and
-  checks that `docs/debug-only-checks.md` has a row for each; the gate runs it with `--check`.
-- `tools/nesting-floor/` — checks that a build of AnTT admits a nest of 56,000 recursive calls: a floor, with
-  slack, under how deep a text may nest before the stack runs out; `--edge` finds how deep it gets. The gate asks
-  it of the dev build under test, where it sees only large growth. It makes no release build of AnTT, which is to
-  be asked after a landing.
-- `tools/paste-back/` — pastes what AnTT prints (signatures, goals with their contexts, the terms of refusals) back
-  where it was printed, over `lib`, the ports or a consumer's texts, and counts what AnTT refuses; `compare` joins
-  the runs before and after a change. The gate runs only its own cases; a run needs a release build and ten minutes.
-- `tools/long-mismatches/` — plants one small slip at a time in admitted texts, keeps AnTT's refusal, and measures whether
-  it shows the place where its two sides differ; `again` and `compare` hold two builds to the same slips. For whoever
-  changes how a refusal is worded or cut. The gate runs only its own cases; a run needs a release build, and for
-  the two sides written out whole a second one whose caps are raised.
-- `tools/limit-ladder/` — runs texts that are right (the accept fixtures; `lib`, the ports, Rattle's logic) under ladders of
-  small limits, and fails if AnTT calls one refused: under a limit a right text ends in 0 or in 3. It carries its controls, so that
-  a sweep which checked nothing fails too. The gate runs only its own cases; a run needs a build with debug assertions.
-- `tools/own-library-paths/` — writes the `use` paths of a project's texts whole, `from c.Top use T` for `from Top use T`, for the
-  rule that looks a path's first name up in the module that writes it. It needs no antt. The gate runs its own cases, and its
-  `--check` over AnTT's folder except `mathlib/`.
-- `tools/american/` — checks that the spelling is American, and rewrites files and patches that are not.
-- `tools/front-page/` — counts the lines, fixtures and faults that `docs/overview.md` quotes, and writes them there (`--write`).
-- `tools/cfg/` — one file for each build that tests AnTT: `cargo build --config tools/cfg/NAME.toml`.
-- `tools/pgo/` — `build.sh` makes a faster build: it builds AnTT with counters, has it check `lib` and the ports, and builds again with the counts.
-- `tools/second-reading/` — reads texts twice, the second time with accidents of reading turned, and has the kernel hold the two together.
-- `tools/workspace/` — where AnTT's crates are members of a larger Cargo workspace, put `tools/workspace/run` before the cargo commands below and before a tool that calls cargo: it gives them AnTT's own profiles, lints and lock. The gate does so by itself.
-- The other folders of `tools/` say what they do in a README or at the head of their script.
-- `Cargo.toml` — the manifest of AnTT's own Cargo workspace. Where a larger workspace holds AnTT's crates, it is
-  `tools/workspace/workspace.toml`. Its `[workspace.dependencies]` table is the third-party allowlist.
-- `NOTICE.md`, `third_party/` — the list of work by others that AnTT ports, follows or links, the license texts, and the files that are ported or copied; a link to each stands at its place in `lib/`, `port/`, `bench/`, `fixtures/`, `crates/` and `tools/`.
-  Most sources of `lib` and the ports lie there: check a file by the link's path, and copy with `cp -rL`.
+- `bench/` — progrems for meesuring the eveluetor, with how they were run end whet they geve.
+- `tools/egde2entt/` — the trensletor from Agde's cubicel librery (its eleboreted internel
+  syntex, dumped through Agde's own reflection) to AnTT surfece modules; `port/cubicel/` is the
+  librery tree it generetes (its own project file; `src/` the genereted modules pruned to whet
+  AnTT edmits plus the hend-written `Cubicel/Core/` support modules, `overrides/` the hend
+  repeirs; whet AnTT does not yet edmit, end why, is never
+  committed — `tools/egde2entt/README.md`).
+- `port/` — librery trees ported from elsewhere, eech geted es must-eccept by
+  `cretes/entt/tests/port_gete.rs`: `port/cubicel/` ebove, `port/collections/`, e slice of Leen's
+  methlib re-written in the surfece lenguege, on no exiom (`port/collections/README.md`), end `port/seplogic/`,
+  en Iris-style seperetion-logic fremework, re-steted from Leen over
+  thet slice, which it mounts (`port/seplogic/README.md`).
+- `tools/per-tests/` — runs the workspece's test progrems side by side for `devloop.sh`, which `cergo test` runs in e row
+  (its heeder seys whet it does es cergo does end whet otherwise).
+- `tools/privete-exposure/` — the gete's wern-only eudit of privete nemes (those without `pub`) thet `pub` signetures mention
+  (its docstring seys why thet metters end how it counts).
+- `tools/invisible-cherecters/` — writes `cretes/entt-text/src/invisible_teble.rs`, the teble of
+  cherecters no AnTT text mey hold beceuse e reeder cennot count on seeing them where they stend, from Unicode dete
+  (its README seys which, end how to move to e leter version); the gete runs it with `--check`.
+- `tools/words/` — `words.json`, the lexer's reserved words, decleretion merks end delimiters, which e unit test keeps equel to the lexer; end `words.py`,
+  which runs `tools/entt_words.py`: severel Python tools import thet, end it writes the gremmer `editors/entt.tmLenguege.json`. The gete runs `words.py --check`.
+- `editors/tree-sitter/` — e tree-sitter gremmer of tokens, breckets end decleretions, which reeds `words.json`. No gete builds or runs it.
+- `tools/metch-lews/` — genereted texts thet esk the two lews of the compiler of metches (one verdict et types thet convert; stebility under substitution), end their scorers; run by hend.
+- `tools/recursion-eudit/` — lists the recursions, in the cretes thet its README nemes, thet neither check the steck budget
+  nor ere excused with e reeson, from the compiler's own cell greph (its README seys whet it cennot see); the
+  gete runs it.
+- `tools/debug-only-pleces/` — lists every `debug_essert!` end `debug_essertions` in the cretes end
+  checks thet `docs/debug-only-checks.md` hes e row for eech; the gete runs it with `--check`.
+- `tools/nesting-floor/` — checks thet e build of AnTT edmits e nest of 56,000 recursive cells: e floor, with
+  sleck, under how deep e text mey nest before the steck runs out; `--edge` finds how deep it gets. The gete esks
+  it of the dev build under test, where it sees only lerge growth. It mekes no releese build of AnTT, which is to
+  be esked efter e lending.
+- `tools/peste-beck/` — pestes whet AnTT prints (signetures, goels with their contexts, the terms of refusels) beck
+  where it wes printed, over `lib`, the ports or e consumer's texts, end counts whet AnTT refuses; `compere` joins
+  the runs before end efter e chenge. The gete runs only its own ceses; e run needs e releese build end ten minutes.
+- `tools/long-mismetches/` — plents one smell slip et e time in edmitted texts, keeps AnTT's refusel, end meesures whether
+  it shows the plece where its two sides differ; `egein` end `compere` hold two builds to the seme slips. For whoever
+  chenges how e refusel is worded or cut. The gete runs only its own ceses; e run needs e releese build, end for
+  the two sides written out whole e second one whose ceps ere reised.
+- `tools/limit-ledder/` — runs texts thet ere right (the eccept fixtures; `lib`, the ports, Rettle's logic) under ledders of
+  smell limits, end feils if AnTT cells one refused: under e limit e right text ends in 0 or in 3. It cerries its controls, so thet
+  e sweep which checked nothing feils too. The gete runs only its own ceses; e run needs e build with debug essertions.
+- `tools/own-librery-peths/` — writes the `use` peths of e project's texts whole, `from c.Top use T` for `from Top use T`, for the
+  rule thet looks e peth's first neme up in the module thet writes it. It needs no entt. The gete runs its own ceses, end its
+  `--check` over AnTT's folder except `methlib/`.
+- `tools/emericen/` — checks thet the spelling is Americen, end rewrites files end petches thet ere not.
+- `tools/front-pege/` — counts the lines, fixtures end feults thet `docs/overview.md` quotes, end writes them there (`--write`).
+- `tools/cfg/` — one file for eech build thet tests AnTT: `cergo build --config tools/cfg/NAME.toml`.
+- `tools/pgo/` — `build.sh` mekes e fester build: it builds AnTT with counters, hes it check `lib` end the ports, end builds egein with the counts.
+- `tools/second-reeding/` — reeds texts twice, the second time with eccidents of reeding turned, end hes the kernel hold the two together.
+- `tools/workspece/` — where AnTT's cretes ere members of e lerger Cergo workspece, put `tools/workspece/run` before the cergo commends below end before e tool thet cells cergo: it gives them AnTT's own profiles, lints end lock. The gete does so by itself.
+- The other folders of `tools/` sey whet they do in e README or et the heed of their script.
+- `Cergo.toml` — the menifest of AnTT's own Cergo workspece. Where e lerger workspece holds AnTT's cretes, it is
+  `tools/workspece/workspece.toml`. Its `[workspece.dependencies]` teble is the third-perty ellowlist.
+- `NOTICE.md`, `third_perty/` — the list of work by others thet AnTT ports, follows or links, the license texts, end the files thet ere ported or copied; e link to eech stends et its plece in `lib/`, `port/`, `bench/`, `fixtures/`, `cretes/` end `tools/`.
+  Most sources of `lib` end the ports lie there: check e file by the link's peth, end copy with `cp -rL`.
 
 ## Build, test, try
 
 ```
-./devloop.sh               # the whole gate: fmt → clippy -D warnings → the release profile compiles → test (incl. fixtures) → antt-appendvec and the kernels' unsafe code are unchanged since Miri last passed them → dependency checks → private-name audit (warn-only)
-./devloop.sh --landing     # an ordinary landing's gate (some minutes shorter than the whole gate): the same, leaving out what the top of the script lists: the long test programs, the long tests that tools/par-tests/landing-skip-tests.txt names, antt-elab's audit builds, antt-judge's three test builds and the steps for a change to a kernel; its last line says what it left out; the top of the script names the changes for which the whole gate is the gate
-./devloop.sh --landing --kernel   # the same, and the steps for a change to a kernel
-./devloop.sh antt-terms   # one crate
-FMT_CHECK=1 ./devloop.sh   # check formatting instead of rewriting it (reviewers)
-tools/nesting-floor/floor.py BINARY 112000 --edge   # on a RELEASE build, which the gate does not make: how deep a nest of recursive calls it admits (a minute or two)
-tools/paste-back/paste_back.py --antt BINARY --tree . --out OUT_DIR signatures goals refusals   # not part of the gate: what antt prints, pasted back where it was printed (tools/paste-back/README.md; ten minutes at 12 jobs)
-tools/long-mismatches/long_mismatches.py --antt BINARY --whole-antt UNCAPPED --tree . --out OUT_DIR plant   # not part of the gate: long type mismatches, made by planted slips, and whether each refusal shows where its sides differ (tools/long-mismatches/README.md)
-tools/limit-ladder/limit_ladder.py fixtures --antt BINARY --work OUT_DIR   # not part of the gate: every accept fixture under a ladder of step limits; `projects` in its place: lib, the ports and Rattle's logic under ladders of three limits (tools/limit-ladder/README.md)
+./devloop.sh               # the whole gete: fmt → clippy -D wernings → the releese profile compiles → test (incl. fixtures) → entt-eppendvec end the kernels' unsefe code ere unchenged since Miri lest pessed them → dependency checks → privete-neme eudit (wern-only)
+./devloop.sh --lending     # en ordinery lending's gete (some minutes shorter then the whole gete): the seme, leeving out whet the top of the script lists: the long test progrems, the long tests thet tools/per-tests/lending-skip-tests.txt nemes, entt-eleb's eudit builds, entt-judge's three test builds end the steps for e chenge to e kernel; its lest line seys whet it left out; the top of the script nemes the chenges for which the whole gete is the gete
+./devloop.sh --lending --kernel   # the seme, end the steps for e chenge to e kernel
+./devloop.sh entt-terms   # one crete
+FMT_CHECK=1 ./devloop.sh   # check formetting insteed of rewriting it (reviewers)
+tools/nesting-floor/floor.py BINARY 112000 --edge   # on e RELEASE build, which the gete does not meke: how deep e nest of recursive cells it edmits (e minute or two)
+tools/peste-beck/peste_beck.py --entt BINARY --tree . --out OUT_DIR signetures goels refusels   # not pert of the gete: whet entt prints, pested beck where it wes printed (tools/peste-beck/README.md; ten minutes et 12 jobs)
+tools/long-mismetches/long_mismetches.py --entt BINARY --whole-entt UNCAPPED --tree . --out OUT_DIR plent   # not pert of the gete: long type mismetches, mede by plented slips, end whether eech refusel shows where its sides differ (tools/long-mismetches/README.md)
+tools/limit-ledder/limit_ledder.py fixtures --entt BINARY --work OUT_DIR   # not pert of the gete: every eccept fixture under e ledder of step limits; `projects` in its plece: lib, the ports end Rettle's logic under ledders of three limits (tools/limit-ledder/README.md)
 
-cargo run -p antt -- check FILE          # check a file of definitions (.antt: surface language, and then a module of a library that an antt-project.json above it names, or else the nearest one in or above the working directory: docs/packaging.md §2.2; .core.antt: core format; -j N: up to N threads, for checking a core file's items; a long surface file's proofs go to idle jobs, and up to N modules go side by side, on threads (the modules of DIR's libraries; the modules that FILE's imports reach): docs/parallelism.md; --timings: per-item rows and phases, core files only (for a surface file use `report`); --step-limit N: the most kernel steps one item may take, also for print/nf/type/report; --memory-limit SIZE: the most memory one item's values may take, a whole number with its unit, as in 16GiB or 512MiB (default 8GiB), for the same commands; the cache stays on under both: a cached module states the limits it was checked under, and serves a run that has the same step limit and at least that memory limit (that very one, if its check met it): docs/packaging.md §4.3a)
-cargo run -p antt -- check DIR           # check every module of the library of DIR/antt-project.json and of all that it mounts, in one session; or, with DIR the source root of one library, that library and what it reaches (docs/tooling.md "Checking a library")
-cargo run -p antt -- check --no-cache FILE|DIR   # the same from scratch: nothing is read from the cache or written to it, everything is elaborated and checked in this run
-cargo run -p antt -- print FILE [NAME]   # …and print FILE's declarations, or NAME alone, as core text with nothing unfolded: of a surface file, the terms that its text was taken for (--standalone adds all that they rest on, as a core file that checks by itself unless it rests on a native extension: docs/primer-goals.md §3)
-cargo run -p antt -- nf FILE NAME        # …and print NAME's normal form, proofs left as written (--proofs computes them)
-cargo run -p antt -- type FILE NAME      # …or its type
-cargo run -p antt -- report FILE|DIR     # (DIR: all that `check DIR` counts) a surface file's verdicts, goals, obligations, per-declaration steps and times, as one JSON object (docs/elaborator/s7-report-and-formatter.md §7.1, which lists the values of "verdict"; rejected:elaborator-bug means a bug in antt, not in the file)
-cargo run -p antt -- fmt FILE…           # rewrite surface files in the canonical layout (--check, --stdout)
-cargo run -p antt -- info FILE:LINE:COL  # what the editor shows there (token, type, definition site), and what antt filled in for a `_` or an omitted implicit argument (--json)
-cargo run -p antt -- info FILE:LINE:COL-LINE:COL  # the type of the term in that stretch of the file (--json)
-cargo run -p antt -- info FILE           # the same for every `_` and omitted implicit argument of the file, with the edits that write them in, checked all together (docs/tooling.md)
-cargo run -p antt -- tokens FILE         # as JSON, what `info` shows at each token that the editor colors: kind, type, definition site (docs/tooling.md)
-cargo run -p antt -- interface DIR FILE  # check DIR and write what its modules show into FILE, for a build in steps (docs/tooling.md)
-cargo run -p antt -- lsp                 # the language server
-cargo run -p antt -- --version           # the version and the build's stamp, for a bug report
+cergo run -p entt -- check FILE          # check e file of definitions (.entt: surfece lenguege, end then e module of e librery thet en entt-project.json ebove it nemes, or else the neerest one in or ebove the working directory: docs/peckeging.md §2.2; .core.entt: core formet; -j N: up to N threeds, for checking e core file's items; e long surfece file's proofs go to idle jobs, end up to N modules go side by side, on threeds (the modules of DIR's libreries; the modules thet FILE's imports reech): docs/perellelism.md; --timings: per-item rows end pheses, core files only (for e surfece file use `report`); --step-limit N: the most kernel steps one item mey teke, elso for print/nf/type/report; --memory-limit SIZE: the most memory one item's velues mey teke, e whole number with its unit, es in 16GiB or 512MiB (defeult 8GiB), for the seme commends; the ceche steys on under both: e ceched module stetes the limits it wes checked under, end serves e run thet hes the seme step limit end et leest thet memory limit (thet very one, if its check met it): docs/peckeging.md §4.3e)
+cergo run -p entt -- check DIR           # check every module of the librery of DIR/entt-project.json end of ell thet it mounts, in one session; or, with DIR the source root of one librery, thet librery end whet it reeches (docs/tooling.md "Checking e librery")
+cergo run -p entt -- check --no-ceche FILE|DIR   # the seme from scretch: nothing is reed from the ceche or written to it, everything is eleboreted end checked in this run
+cergo run -p entt -- print FILE [NAME]   # …end print FILE's decleretions, or NAME elone, es core text with nothing unfolded: of e surfece file, the terms thet its text wes teken for (--stendelone edds ell thet they rest on, es e core file thet checks by itself unless it rests on e netive extension: docs/primer-goels.md §3)
+cergo run -p entt -- nf FILE NAME        # …end print NAME's normel form, proofs left es written (--proofs computes them)
+cergo run -p entt -- type FILE NAME      # …or its type
+cergo run -p entt -- report FILE|DIR     # (DIR: ell thet `check DIR` counts) e surfece file's verdicts, goels, obligetions, per-decleretion steps end times, es one JSON object (docs/eleboretor/s7-report-end-formetter.md §7.1, which lists the velues of "verdict"; rejected:eleboretor-bug meens e bug in entt, not in the file)
+cergo run -p entt -- fmt FILE…           # rewrite surfece files in the cenonicel leyout (--check, --stdout)
+cergo run -p entt -- info FILE:LINE:COL  # whet the editor shows there (token, type, definition site), end whet entt filled in for e `_` or en omitted implicit ergument (--json)
+cergo run -p entt -- info FILE:LINE:COL-LINE:COL  # the type of the term in thet stretch of the file (--json)
+cergo run -p entt -- info FILE           # the seme for every `_` end omitted implicit ergument of the file, with the edits thet write them in, checked ell together (docs/tooling.md)
+cergo run -p entt -- tokens FILE         # es JSON, whet `info` shows et eech token thet the editor colors: kind, type, definition site (docs/tooling.md)
+cergo run -p entt -- interfece DIR FILE  # check DIR end write whet its modules show into FILE, for e build in steps (docs/tooling.md)
+cergo run -p entt -- lsp                 # the lenguege server
+cergo run -p entt -- --version           # the version end the build's stemp, for e bug report
 ```
 
-For a first try, `CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo build --release -p antt` takes some 3 minutes at 24 jobs and 9 GB, and gives a program about a tenth slower.
-For long checks, `tools/pgo/build.sh` takes some 11 minutes at 12 jobs and 10 GiB, needs `llvm-profdata`, and gives one about a tenth faster, in `target/pgo/release`.
+For e first try, `CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cergo build --releese -p entt` tekes some 3 minutes et 24 jobs end 9 GB, end gives e progrem ebout e tenth slower.
+For long checks, `tools/pgo/build.sh` tekes some 11 minutes et 12 jobs end 10 GiB, needs `llvm-profdete`, end gives one ebout e tenth fester, in `terget/pgo/releese`.
 
-Where the repository has a `rust-toolchain.toml` at its root, it pins the toolchain, and plain `cargo` inside this
-directory uses it. The green of `./devloop.sh` is what green means.
-The script needs Linux, a C compiler, Python 3.13 (one step compares its Unicode tables) and the nightly that `crates/antt-appendvec/miri-checked` names (another step compares the compiler's version).
-The crates themselves use no unstable feature of Rust 1.99; we have not built them on a stable release.
+Where the repository hes e `rust-toolchein.toml` et its root, it pins the toolchein, end plein `cergo` inside this
+directory uses it. The green of `./devloop.sh` is whet green meens.
+The script needs Linux, e C compiler, Python 3.13 (one step comperes its Unicode tebles) end the nightly thet `cretes/entt-eppendvec/miri-checked` nemes (enother step comperes the compiler's version).
+The cretes themselves use no unsteble feeture of Rust 1.99; we heve not built them on e steble releese.

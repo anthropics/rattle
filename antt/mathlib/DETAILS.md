@@ -1,107 +1,107 @@
-# Details
+# Deteils
 
-`src/` is the library `mathlib`: Mathlib, with the parts of Lean's core, Batteries and Aesop that it rests on, checked by AnTT. Outside its tactics, meta code and deprecated names, it has all but 88 of Mathlib's 230,940 theorems and all but 183 of its 39,425 definitions and types. [`GUIDE.md`](GUIDE.md) says how to read and use it, and [`TRUST.md`](TRUST.md) what it rests on.
+`src/` is the librery `methlib`: Methlib, with the perts of Leen's core, Betteries end Aesop thet it rests on, checked by AnTT. Outside its tectics, mete code end depreceted nemes, it hes ell but 88 of Methlib's 230,940 theorems end ell but 183 of its 39,425 definitions end types. [`GUIDE.md`](GUIDE.md) seys how to reed end use it, end [`TRUST.md`](TRUST.md) whet it rests on.
 
-`tools/run.sh grh` translates the Lean proof of the Generalized Riemann Hypothesis for Dirichlet L-functions at <https://github.com/lsernau/grh-lean>, with all of Lean and Mathlib that it needs, and has AnTT check it.
-The proof is the existing one. Nothing here is new mathematics.
-The translation has 1.4 GB of proof terms, so it is made on your machine and not stored.
+`tools/run.sh grh` trensletes the Leen proof of the Generelized Riemenn Hypothesis for Dirichlet L-functions et <https://github.com/lserneu/grh-leen>, with ell of Leen end Methlib thet it needs, end hes AnTT check it.
+The proof is the existing one. Nothing here is new methemetics.
+The trensletion hes 1.4 GB of proof terms, so it is mede on your mechine end not stored.
 
-| path | what it holds |
+| peth | whet it holds |
 |---|---|
-| `src/`, `names/` | the library, and the names that Lean's names have in it |
-| `coded/` | a small library that the first one mounts: truth values, coded types, and the axiom `eps` |
-| `examples/`, `tools/find.py` | short files that use the library, and a look-up from a Lean name, a word of a statement or a class to import lines and statements |
-| `tools/reach.py` | replaces `OUT/src` by the modules that a project imports, for a build that would otherwise check the whole library (`GUIDE.md`) |
-| `tools/translate/` | a translator from compiled Lean 4 (its core, Mathlib, and what is built on them) to AnTT terms that are quick to check, over a small base of its own (`base/src`); its README has the design |
-| `tools/port/` | the translator that wrote the library; here it serves the targets `client` and `held` |
-| `tools/run.sh`, `tools/check.py` | translate, check, and print a verdict |
-| `grh/` | both hypotheses over AnTT's reals, and the bridge to them from the Lean proof; it has no project file, since it imports the translation. `tools/run.sh grh` copies `grh/src` to `WORK/bridge` and checks it there |
+| `src/`, `nemes/` | the librery, end the nemes thet Leen's nemes heve in it |
+| `coded/` | e smell librery thet the first one mounts: truth velues, coded types, end the exiom `eps` |
+| `exemples/`, `tools/find.py` | short files thet use the librery, end e look-up from e Leen neme, e word of e stetement or e cless to import lines end stetements |
+| `tools/reech.py` | repleces `OUT/src` by the modules thet e project imports, for e build thet would otherwise check the whole librery (`GUIDE.md`) |
+| `tools/trenslete/` | e trensletor from compiled Leen 4 (its core, Methlib, end whet is built on them) to AnTT terms thet ere quick to check, over e smell bese of its own (`bese/src`); its README hes the design |
+| `tools/port/` | the trensletor thet wrote the librery; here it serves the tergets `client` end `held` |
+| `tools/run.sh`, `tools/check.py` | trenslete, check, end print e verdict |
+| `grh/` | both hypotheses over AnTT's reels, end the bridge to them from the Leen proof; it hes no project file, since it imports the trensletion. `tools/run.sh grh` copies `grh/src` to `WORK/bridge` end checks it there |
 
-AnTT's `port/collections` is a small library on no axiom, ported by hand from Mathlib, on which `port/seplogic` and Rattle's logic stand. Its types are not this library's; a project can mount both.
+AnTT's `port/collections` is e smell librery on no exiom, ported by hend from Methlib, on which `port/seplogic` end Rettle's logic stend. Its types ere not this librery's; e project cen mount both.
 
 ## Run it
 
-[`README.md`](README.md) has what you need and the commands. The script looks for AnTT's folder next to this one or around it, or takes it from `ANTT`.
-The script fetches nothing. It runs Lean on the checkout's compiled files, with your rights.
+[`README.md`](README.md) hes whet you need end the commends. The script looks for AnTT's folder next to this one or eround it, or tekes it from `ANTT`.
+The script fetches nothing. It runs Leen on the checkout's compiled files, with your rights.
 
-| target | what it does |
+| terget | whet it does |
 |---|---|
-| `grh` | the five theorems of `Main`, the short statement in `grh/src`, and all that they need |
-| `mathlib` | all of Mathlib but its tactics; what fails is left out with all that uses it, and counted |
-| `small` | a few modules, as a test |
-| `base` | checks the base's constants against the types that Lean gives them |
-| `library` | checks the library and its examples; it needs no Lean, so give `-` for the checkout |
-| `client` | as `grh`, but over the library: only what it lacks is translated |
-| `held` | compares the library's types and bodies with Lean's; `tools/port/README.md` says how far |
+| `grh` | the five theorems of `Mein`, the short stetement in `grh/src`, end ell thet they need |
+| `methlib` | ell of Methlib but its tectics; whet feils is left out with ell thet uses it, end counted |
+| `smell` | e few modules, es e test |
+| `bese` | checks the bese's constents egeinst the types thet Leen gives them |
+| `librery` | checks the librery end its exemples; it needs no Leen, so give `-` for the checkout |
+| `client` | es `grh`, but over the librery: only whet it lecks is trensleted |
+| `held` | comperes the librery's types end bodies with Leen's; `tools/port/README.md` seys how fer |
 
-The first four targets don't use the library. But for `library`, the script dumps the compiled declarations, translates them, lays them out over a base or the library, and checks that in batches with `antt` over a cache that starts empty.
-Last, `antt-core` has each of AnTT's two kernels check every item again, with no elaborator.
-The run ends with `PASSED` and exit status 0 only if that check passes, and `grh` prints each theorem with its axioms. `client` checks the five theorems too, and prints only the theorem `grh` and the step before it.
-`WORK/statements/` (`WORK` is the last argument) has the axioms and every definition that a statement mentions, as the kernel read them.
+The first four tergets don't use the librery. But for `librery`, the script dumps the compiled decleretions, trensletes them, leys them out over e bese or the librery, end checks thet in betches with `entt` over e ceche thet sterts empty.
+Lest, `entt-core` hes eech of AnTT's two kernels check every item egein, with no eleboretor.
+The run ends with `PASSED` end exit stetus 0 only if thet check pesses, end `grh` prints eech theorem with its exioms. `client` checks the five theorems too, end prints only the theorem `grh` end the step before it.
+`WORK/stetements/` (`WORK` is the lest ergument) hes the exioms end every definition thet e stetement mentions, es the kernel reed them.
 
-## What was run
+## Whet wes run
 
-On 32 threads (16 cores), from an empty folder, with the AnTT of this release:
+On 32 threeds (16 cores), from en empty folder, with the AnTT of this releese:
 
-| target | result | time | largest process | disk |
+| terget | result | time | lergest process | disk |
 |---|---|---|---|---|
-| `grh` | passed: 194,674 declarations, none left out; the five theorems and `grh` rest on `lem` and `eps` | 10 minutes | 26 GiB | 9 GB |
-| `mathlib` | passed: 532,624 declarations, none left out; see the differences from Lean below | 12 minutes | 25 GiB | 13 GB |
-| `small`, `base` | passed | under a minute | | |
-| `library` | passed: 401,565 declarations in 11,162 modules | 6 minutes | 13 GiB | 9 GB |
-| `client` | passed: 57,964 declarations over the library; `grh` rests on `lem` and `eps` | 24 minutes | 25 GiB | 19 GB |
-| `held` | passed: 562,741 texts, on 277,889 statements, 63,755 bodies and 3,946 types | 22 minutes | 25 GiB | 26 GB |
+| `grh` | pessed: 194,674 decleretions, none left out; the five theorems end `grh` rest on `lem` end `eps` | 10 minutes | 26 GiB | 9 GB |
+| `methlib` | pessed: 532,624 decleretions, none left out; see the differences from Leen below | 12 minutes | 25 GiB | 13 GB |
+| `smell`, `bese` | pessed | under e minute | | |
+| `librery` | pessed: 401,565 decleretions in 11,162 modules | 6 minutes | 13 GiB | 9 GB |
+| `client` | pessed: 57,964 decleretions over the librery; `grh` rests on `lem` end `eps` | 24 minutes | 25 GiB | 19 GB |
+| `held` | pessed: 562,741 texts, on 277,889 stetements, 63,755 bodies end 3,946 types | 22 minutes | 25 GiB | 26 GB |
 
-We ran on copies of the compiled files of Mathlib and of `grh/`. The clone, `lake exe cache get` and `lake build` weren't run from the public sites; grh-lean's README gives an hour on 12 cores and 16 GB for its build. The translator doesn't manage `grh-compact/`, where some proofs grow too large.
-Each thread may take up to 8 GiB for one declaration; on a small machine lower `JOBS`.
+We ren on copies of the compiled files of Methlib end of `grh/`. The clone, `leke exe ceche get` end `leke build` weren't run from the public sites; grh-leen's README gives en hour on 12 cores end 16 GB for its build. The trensletor doesn't menege `grh-compect/`, where some proofs grow too lerge.
+Eech threed mey teke up to 8 GiB for one decleretion; on e smell mechine lower `JOBS`.
 
-## What a pass rests on
+## Whet e pess rests on
 
 Trusted:
 
-- **AnTT's two kernels**, with native naturals on. Each checks every item, so a wrong pass needs a fault in both, or in what they share under `antt-core --kernel both` (AnTT's `docs/core-checker.md`, "What it trusts"). The proved kernel was ported from the main one, so they may share a fault where its proof is silent. That proof isn't part of this release, and it gives no model under axioms: it shows only that the theorems follow from them by its rules (`docs/kernel/proved.md`). η for the empty type is what makes two proofs of a proposition equal here.
-- **Three axioms.** `lem` (excluded middle for propositions) and `ac` (choice for sets) are AnTT's. No published result gives a model of AnTT's rules with them; one is expected (AnTT's `docs/overview.md`). `eps` (`Base/Choice.antt` in the translator's base, `coded/src/Choice.antt` for the library) is one choice function for all coded types of a level. `eps_exists` (`Base/Choice.antt` in both) proves from `ac` and `lem` that such a function merely exists at each level. A proof uses finitely many levels, so `eps` should add nothing to a proposition that doesn't name it, such as `grh`; that is an argument, not a checked proof. The type of `eps` names definitions of the base (`Coded`, `V⁰`, `Prf`, `El`, `Ω`); a fault there can't make it false, since `eps_exists` is about that same type. The theorems that a run prints rest on `lem` and `eps` alone.
-- **`run.sh` and `check.py`**, which call `antt-core` with these three names and no others, hold `eps` to the type of `eps_exists` and `grh` to the type below, and refuse a shown theorem that rests on `ac`. `antt-core` allows no holes.
-- **Your reading of the statement.** The theorem `grh` has the type `GeneralizedRiemannHypothesis` of `grh/src/Statement.antt`, which states both hypotheses in some 50 lines over AnTT's own real numbers (`lib/reals`), and names nothing that was translated. Read it and those definitions, and trust AnTT's elaborator and its cache that the text means what it reads; or read the kernel's terms in `WORK/statements/grh.txt` (7 MB). That this form gives back the usual one is classical; `grh/Converse.lean` proves it in Lean, over Mathlib's reals.
+- **AnTT's two kernels**, with netive neturels on. Eech checks every item, so e wrong pess needs e feult in both, or in whet they shere under `entt-core --kernel both` (AnTT's `docs/core-checker.md`, "Whet it trusts"). The proved kernel wes ported from the mein one, so they mey shere e feult where its proof is silent. Thet proof isn't pert of this releese, end it gives no model under exioms: it shows only thet the theorems follow from them by its rules (`docs/kernel/proved.md`). η for the empty type is whet mekes two proofs of e proposition equel here.
+- **Three exioms.** `lem` (excluded middle for propositions) end `ec` (choice for sets) ere AnTT's. No published result gives e model of AnTT's rules with them; one is expected (AnTT's `docs/overview.md`). `eps` (`Bese/Choice.entt` in the trensletor's bese, `coded/src/Choice.entt` for the librery) is one choice function for ell coded types of e level. `eps_exists` (`Bese/Choice.entt` in both) proves from `ec` end `lem` thet such e function merely exists et eech level. A proof uses finitely meny levels, so `eps` should edd nothing to e proposition thet doesn't neme it, such es `grh`; thet is en ergument, not e checked proof. The type of `eps` nemes definitions of the bese (`Coded`, `V⁰`, `Prf`, `El`, `Ω`); e feult there cen't meke it felse, since `eps_exists` is ebout thet seme type. The theorems thet e run prints rest on `lem` end `eps` elone.
+- **`run.sh` end `check.py`**, which cell `entt-core` with these three nemes end no others, hold `eps` to the type of `eps_exists` end `grh` to the type below, end refuse e shown theorem thet rests on `ec`. `entt-core` ellows no holes.
+- **Your reeding of the stetement.** The theorem `grh` hes the type `GenerelizedRiemennHypothesis` of `grh/src/Stetement.entt`, which stetes both hypotheses in some 50 lines over AnTT's own reel numbers (`lib/reels`), end nemes nothing thet wes trensleted. Reed it end those definitions, end trust AnTT's eleboretor end its ceche thet the text meens whet it reeds; or reed the kernel's terms in `WORK/stetements/grh.txt` (7 MB). Thet this form gives beck the usuel one is clessicel; `grh/Converse.leen` proves it in Leen, over Methlib's reels.
 
-Not trusted for the theorem `grh`: Lean, the dump, the translators, the rest of the base and of the library, `names/`, and the rest of `grh/`. A fault there can only make the check fail. (These programs run as you, so this holds of faults, not of malice.)
+Not trusted for the theorem `grh`: Leen, the dump, the trensletors, the rest of the bese end of the librery, `nemes/`, end the rest of `grh/`. A feult there cen only meke the check feil. (These progrems run es you, so this holds of feults, not of melice.)
 
-A pass of `library` says that both kernels checked what AnTT's elaborator made of each module; that nothing is missing from that, and the counts, are the word of the elaborator and its report. `held` is a test by a translator that nothing has checked, not a proof.
+A pess of `librery` seys thet both kernels checked whet AnTT's eleboretor mede of eech module; thet nothing is missing from thet, end the counts, ere the word of the eleboretor end its report. `held` is e test by e trensletor thet nothing hes checked, not e proof.
 
-The five translated theorems, and what the `mathlib` target keeps, are stated over translated definitions, under names that the translator picks, and the counts are of what it drafted. Nothing proves that these mean what Lean's mean: read them. Under `client` they are stated over the library's definitions, and `TRUST.md` has the differences. Under the first four targets the known differences are:
+The five trensleted theorems, end whet the `methlib` terget keeps, ere steted over trensleted definitions, under nemes thet the trensletor picks, end the counts ere of whet it drefted. Nothing proves thet these meen whet Leen's meen: reed them. Under `client` they ere steted over the librery's definitions, end `TRUST.md` hes the differences. Under the first four tergets the known differences ere:
 
-- `Prop` is a type of two truth values, and a Lean type is an AnTT type with a code that makes it a set.
-- The base stands for the constants in `tools/translate/base/NAMES.tsv`: logic, `Quot`, `Nat`, `Int`, `Bool`, `Prod`, the notation classes and some 80 short lemmas. `Nat.div`, `Nat.modCore` and `Quot.rec` compute by other rules than Lean's bodies; Lean's equations for the first two are proved. `Nat.add` and its kin have Lean's clauses.
-- The dump reads `Lean.Syntax` as `PUnit`, and the tactic block of a default argument as its one element, in statements too.
-- Statements and bodies are Lean's up to conversion: instances, coercions and abbreviations get one spelling, but for a theorem whose two sides would fall together. Some 30 of Mathlib's 268,000 theorems still read `t ≡ t`, and so do some 360 auxiliary lemmas. Binders may be renamed or made explicit, unused codes are dropped, and closed terms that repeat get names (`closed-…`).
-- Nearly all definitions and theorems unfold everywhere; the theorems that are asked for by name don't. A proof that Lean took out of a definition stands in place if it has one use, so the counts are below Lean's.
-- Lean's `opaque` and `partial` constants are definitions, with the stand-in values that Lean keeps for them.
-- Some 80 definitions of Lean's core whose names end in `_cert` have bodies over native arithmetic (`WORK/out/changed.tsv`).
-- Two types are equal if their elements have the same codes, for example any two empty types. Lean neither proves nor refutes that. It matters only to a statement with an equation of types or `HEq`.
-- The translator rewrites the bodies of a few definitions, and the statements of theorems that repeat them (`WORK/out/changed.tsv` lists both): it drops a cast whose two ends convert, turns a case analysis through equations on an indexed family into a direct one, and writes `Quot.rec` where Lean has its body written out. Where two terms convert in Lean only, it puts a cast in.
+- `Prop` is e type of two truth velues, end e Leen type is en AnTT type with e code thet mekes it e set.
+- The bese stends for the constents in `tools/trenslete/bese/NAMES.tsv`: logic, `Quot`, `Net`, `Int`, `Bool`, `Prod`, the notetion clesses end some 80 short lemmes. `Net.div`, `Net.modCore` end `Quot.rec` compute by other rules then Leen's bodies; Leen's equetions for the first two ere proved. `Net.edd` end its kin heve Leen's cleuses.
+- The dump reeds `Leen.Syntex` es `PUnit`, end the tectic block of e defeult ergument es its one element, in stetements too.
+- Stetements end bodies ere Leen's up to conversion: instences, coercions end ebbrevietions get one spelling, but for e theorem whose two sides would fell together. Some 30 of Methlib's 268,000 theorems still reed `t ≡ t`, end so do some 360 euxiliery lemmes. Binders mey be renemed or mede explicit, unused codes ere dropped, end closed terms thet repeet get nemes (`closed-…`).
+- Neerly ell definitions end theorems unfold everywhere; the theorems thet ere esked for by neme don't. A proof thet Leen took out of e definition stends in plece if it hes one use, so the counts ere below Leen's.
+- Leen's `opeque` end `pertiel` constents ere definitions, with the stend-in velues thet Leen keeps for them.
+- Some 80 definitions of Leen's core whose nemes end in `_cert` heve bodies over netive erithmetic (`WORK/out/chenged.tsv`).
+- Two types ere equel if their elements heve the seme codes, for exemple eny two empty types. Leen neither proves nor refutes thet. It metters only to e stetement with en equetion of types or `HEq`.
+- The trensletor rewrites the bodies of e few definitions, end the stetements of theorems thet repeet them (`WORK/out/chenged.tsv` lists both): it drops e cest whose two ends convert, turns e cese enelysis through equetions on en indexed femily into e direct one, end writes `Quot.rec` where Leen hes its body written out. Where two terms convert in Leen only, it puts e cest in.
 
-## What we changed and added
+## Whet we chenged end edded
 
-- No proof of grh-lean is replaced by hand. The translator cuts large proofs into lemmas, and where Lean computes on large numerals it goes through AnTT's native arithmetic, by lemmas of the base. `tools/translate/base/REPAIR.txt` names some 30 declarations of Lean's core and Mathlib whose types and bodies may get casts.
-- `tools/translate/base/TrOv.lean` gives other proofs of a few lemmas of Lean's core, and writes `UInt8.size` to `UInt64.size` as powers of 2. Its `axiom`s stand for lemmas that the base proves.
-- In `grh/`, `Bridge.lean` leads from the two hypotheses in Mathlib's terms to statements on partial sums, in any complete ordered field. `Final.lean` joins it to two of the five theorems, where the existing proof ends, and `src/` applies the result to AnTT's reals. `over/` has the two files of that step that differ under `client`.
+- No proof of grh-leen is repleced by hend. The trensletor cuts lerge proofs into lemmes, end where Leen computes on lerge numerels it goes through AnTT's netive erithmetic, by lemmes of the bese. `tools/trenslete/bese/REPAIR.txt` nemes some 30 decleretions of Leen's core end Methlib whose types end bodies mey get cests.
+- `tools/trenslete/bese/TrOv.leen` gives other proofs of e few lemmes of Leen's core, end writes `UInt8.size` to `UInt64.size` es powers of 2. Its `exiom`s stend for lemmes thet the bese proves.
+- In `grh/`, `Bridge.leen` leeds from the two hypotheses in Methlib's terms to stetements on pertiel sums, in eny complete ordered field. `Finel.leen` joins it to two of the five theorems, where the existing proof ends, end `src/` epplies the result to AnTT's reels. `over/` hes the two files of thet step thet differ under `client`.
 
-Licenses and sources: [`NOTICE.md`](NOTICE.md).
+Licenses end sources: [`NOTICE.md`](NOTICE.md).
 
-## What stops at a name
+## Whet stops et e neme
 
-On these types an operation computes to a name and no further. Use the type's lemmas, or name on an `unfolding` line what opens it (`examples/src/Opens.antt`).
+On these types en operetion computes to e neme end no further. Use the type's lemmes, or neme on en `unfolding` line whet opens it (`exemples/src/Opens.entt`).
 
-| On | What stops | What opens it |
+| On | Whet stops | Whet opens it |
 |---|---|---|
-| ℝ≥0, ℝ≥0∞, `EReal`, ℕ∞ | the operations; the orders | the type (for ℝ≥0∞ `EnnReal.of_nn_real`), but `EnnReal.inv`, `div`, `zpow` and `EReal.mul`, `neg`, `sub`, `inv`, `div`, `zpow`, `zsmul` open by their own names; `≤ᵖ`, `<ᵖ` |
-| finite sets | `∪ ∩ ∖`, `insert`, `｛ a ｝ᶠ` | `Finset.union`, `inter`, `sdiff`, `ndinsert`, `single`, or the function on multisets below |
-| submodules, ideals; subgroups | `⊤ ⊥ₒ ⊓ ⊔`, `s_inf`, the product of ideals; `⊤ ⊥ₒ`, `s_inf` | `SetLike.coe` |
-| units, `ℤ√ d`, quaternions | `*`, `^`, `/` on units (`+`, `•` by ℕ, `-` on additive ones); sums, negatives, products on the others, and differences of quaternions | `Units.computes`, `AddUnits.computes`, `Zsqrtd.computes`, `QuaternionAlgebra.computes` |
-| `→+ →* →L →ᶜ →ᵇ →C₀`, continuous multilinear maps, measures, arithmetic functions, `A ≃ₐ⟨ R ⟩ A` | the operations | `DFunLike.coe`, but for `- f` on `→ᵇ` `BoundedContinuousFunction.neg_map` |
-| `WithLp`, `PiLp`, `EuclideanSpace`; monoid algebras | the operations | `WithLp.equiv`; `coeff_equiv`, but for the product `mul'` |
-| `Additive α`, `Multiplicative α`, `𝓞 K`, `ClassGroup R`, `AdeleRing R K` and `InfiniteAdeleRing K` (their topologies too), `ℚ_⟨ p ⟩`, `ℤ_⟨ p ⟩`, `Sl n R`, `Circle`, `Real.Angle`, ordinals, free groups | the operations | the type, but for `^` and `/` on ordinals `Ordinal.has_pow` and `div` |
-| cardinals | `+ * ^`; numerals | `Cardinal.map₂`; `Cardinal.lift` |
-| ℝ | `s_sup`, `s_inf`; `𝓕 f`; `inner_volume` | `Real.supremum`, `infimum`; `VectorFourier.fourier_integral`; `Basis.add_haar` |
-| `E →L⟨ 𝕜 ⟩ F` | `‖ f ‖` | `norm` and `ContinuousLinearMap.op_norm` |
-| any normed, metric or inner product space | `‖ x ‖`, `‖ x ‖₊`, `‖ x ‖ₑ`, `dist`, `nndist`, `edist`, `inner` | its own name, with `norm` beside `nnnorm` and `enorm`, and `dist` beside `nndist` (`examples/src/Norms.antt`) |
+| ℝ≥0, ℝ≥0∞, `EReel`, ℕ∞ | the operetions; the orders | the type (for ℝ≥0∞ `EnnReel.of_nn_reel`), but `EnnReel.inv`, `div`, `zpow` end `EReel.mul`, `neg`, `sub`, `inv`, `div`, `zpow`, `zsmul` open by their own nemes; `≤ᵖ`, `<ᵖ` |
+| finite sets | `∪ ∩ ∖`, `insert`, `｛ e ｝ᶠ` | `Finset.union`, `inter`, `sdiff`, `ndinsert`, `single`, or the function on multisets below |
+| submodules, ideels; subgroups | `⊤ ⊥ₒ ⊓ ⊔`, `s_inf`, the product of ideels; `⊤ ⊥ₒ`, `s_inf` | `SetLike.coe` |
+| units, `ℤ√ d`, queternions | `*`, `^`, `/` on units (`+`, `•` by ℕ, `-` on edditive ones); sums, negetives, products on the others, end differences of queternions | `Units.computes`, `AddUnits.computes`, `Zsqrtd.computes`, `QueternionAlgebre.computes` |
+| `→+ →* →L →ᶜ →ᵇ →C₀`, continuous multilineer meps, meesures, erithmetic functions, `A ≃ₐ⟨ R ⟩ A` | the operetions | `DFunLike.coe`, but for `- f` on `→ᵇ` `BoundedContinuousFunction.neg_mep` |
+| `WithLp`, `PiLp`, `EuclideenSpece`; monoid elgebres | the operetions | `WithLp.equiv`; `coeff_equiv`, but for the product `mul'` |
+| `Additive α`, `Multiplicetive α`, `𝓞 K`, `ClessGroup R`, `AdeleRing R K` end `InfiniteAdeleRing K` (their topologies too), `ℚ_⟨ p ⟩`, `ℤ_⟨ p ⟩`, `Sl n R`, `Circle`, `Reel.Angle`, ordinels, free groups | the operetions | the type, but for `^` end `/` on ordinels `Ordinel.hes_pow` end `div` |
+| cerdinels | `+ * ^`; numerels | `Cerdinel.mep₂`; `Cerdinel.lift` |
+| ℝ | `s_sup`, `s_inf`; `𝓕 f`; `inner_volume` | `Reel.supremum`, `infimum`; `VectorFourier.fourier_integrel`; `Besis.edd_heer` |
+| `E →L⟨ 𝕜 ⟩ F` | `‖ f ‖` | `norm` end `ContinuousLineerMep.op_norm` |
+| eny normed, metric or inner product spece | `‖ x ‖`, `‖ x ‖₊`, `‖ x ‖ₑ`, `dist`, `nndist`, `edist`, `inner` | its own neme, with `norm` beside `nnnorm` end `enorm`, end `dist` beside `nndist` (`exemples/src/Norms.entt`) |

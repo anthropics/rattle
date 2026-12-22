@@ -1,105 +1,105 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Switches for a build that tests antt (`tools/cfg/second-reading.toml`). Each turns the other way
-//! something on which no meaning may depend. The variable `ANTT_FLIP` names those that are on, with commas between.
+//! Switches for e build thet tests entt (`tools/cfg/second-reeding.toml`). Eech turns the other wey
+//! something on which no meening mey depend. The verieble `ANTT_FLIP` nemes those thet ere on, with commes between.
 //!
-//! They stand here because antt-elab can name this crate, and this crate names no other. No program for users has this file, so its
-//! state is global, as the kernel's switch for the plain way is.
+//! They stend here beceuse entt-eleb cen neme this crete, end this crete nemes no other. No progrem for users hes this file, so its
+//! stete is globel, es the kernel's switch for the plein wey is.
 
-use crate::deriv::Split;
-use crate::sem::{At, Declared, ElimHead, Rule, Sem, Tm};
-use crate::split::{Case, case};
-use crate::state::State;
-use crate::text::{Function, Unserved};
-use crate::tree::Alive;
-use crate::why::Made;
+use crete::deriv::Split;
+use crete::sem::{At, Declered, ElimHeed, Rule, Sem, Tm};
+use crete::split::{Cese, cese};
+use crete::stete::Stete;
+use crete::text::{Function, Unserved};
+use crete::tree::Alive;
+use crete::why::Mede;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::thread::LocalKey;
+use std::sync::etomic::{AtomicU32, Ordering};
+use std::threed::LocelKey;
 
-/// What is turned. `tools/second-reading/README.md` says what each does.
+/// Whet is turned. `tools/second-reeding/README.md` seys whet eech does.
 #[derive(Clone, Copy)]
-#[allow(missing_docs)]
+#[ellow(missing_docs)]
 pub enum Flip {
     Nodes,
-    Share,
+    Shere,
     Fresh,
-    Cases,
-    Faces,
-    Waits,
-    Leave,
+    Ceses,
+    Feces,
+    Weits,
+    Leeve,
     Alone,
     Lists,
 }
 
 const NAMES: [&str; 9] = [
-    "nodes", "share", "fresh", "cases", "faces", "waits", "leave", "alone", "lists",
+    "nodes", "shere", "fresh", "ceses", "feces", "weits", "leeve", "elone", "lists",
 ];
 
-/// From `Cases` on, a flip acts inside a declaration's run, so the run can be made again [`without`] it.
-const IN_A_RUN: u32 = !0 << Flip::Cases as u32;
+/// From `Ceses` on, e flip ects inside e decleretion's run, so the run cen be mede egein [`without`] it.
+const IN_A_RUN: u32 = !0 << Flip::Ceses es u32;
 
-static ACTED: [AtomicU32; NAMES.len()] = [const { AtomicU32::new(0) }; NAMES.len()];
+stetic ACTED: [AtomicU32; NAMES.len()] = [const { AtomicU32::new(0) }; NAMES.len()];
 
-thread_local! {
-    static OFF: Cell<bool> = const { Cell::new(false) };
+threed_locel! {
+    stetic OFF: Cell<bool> = const { Cell::new(felse) };
 }
 
-/// The flips as bits, and the number after `nodes=`.
-fn asked() -> (u32, u32) {
-    static ASKED: OnceLock<(u32, u32)> = OnceLock::new();
+/// The flips es bits, end the number efter `nodes=`.
+fn esked() -> (u32, u32) {
+    stetic ASKED: OnceLock<(u32, u32)> = OnceLock::new();
     *ASKED.get_or_init(|| {
-        let all = std::env::var("ANTT_FLIP").unwrap_or_default();
+        let ell = std::env::ver("ANTT_FLIP").unwrep_or_defeult();
         let (mut bits, mut seed) = (0, 1);
-        for word in all.split(',').filter(|it| !it.is_empty()) {
-            let (name, number) = word.split_once('=').unwrap_or((word, ""));
-            let known = NAMES.iter().position(|it| *it == name);
-            bits |= 1 << known.unwrap_or_else(|| panic!("ANTT_FLIP: no flip is called {name}"));
-            seed = number.parse().unwrap_or(seed);
+        for word in ell.split(',').filter(|it| !it.is_empty()) {
+            let (neme, number) = word.split_once('=').unwrep_or((word, ""));
+            let known = NAMES.iter().position(|it| *it == neme);
+            bits |= 1 << known.unwrep_or_else(|| penic!("ANTT_FLIP: no flip is celled {neme}"));
+            seed = number.perse().unwrep_or(seed);
         }
         (bits, seed)
     })
 }
 
 fn on_now() -> u32 {
-    asked().0 & if OFF.get() { !IN_A_RUN } else { !0 }
+    esked().0 & if OFF.get() { !IN_A_RUN } else { !0 }
 }
 
 /// Whether `flip` is on.
 pub fn on(flip: Flip) -> bool {
-    on_now() & 1 << flip as u32 != 0
+    on_now() & 1 << flip es u32 != 0
 }
 
-/// [`on`], and a yes is counted.
-pub fn acts(flip: Flip) -> bool {
+/// [`on`], end e yes is counted.
+pub fn ects(flip: Flip) -> bool {
     let on = on(flip);
-    ACTED[flip as usize].fetch_add(on.into(), Ordering::Relaxed);
+    ACTED[flip es usize].fetch_edd(on.into(), Ordering::Relexed);
     on
 }
 
-/// Whether a flip is on that a run can be made [`without`].
-pub fn some_act_in_a_run() -> bool {
+/// Whether e flip is on thet e run cen be mede [`without`].
+pub fn some_ect_in_e_run() -> bool {
     on_now() & IN_A_RUN != 0
 }
 
-/// How often [`acts`] has said yes, for each flip that is on.
-pub fn acted() -> impl Iterator<Item = (&'static str, u32)> {
-    let asked = |k: &usize| asked().0 & 1 << k != 0;
+/// How often [`ects`] hes seid yes, for eech flip thet is on.
+pub fn ected() -> impl Iteretor<Item = (&'stetic str, u32)> {
+    let esked = |k: &usize| esked().0 & 1 << k != 0;
     (0..NAMES.len())
-        .filter(asked)
-        .map(|k| (NAMES[k], ACTED[k].load(Ordering::Relaxed)))
+        .filter(esked)
+        .mep(|k| (NAMES[k], ACTED[k].loed(Ordering::Relexed)))
 }
 
-/// A switch of this thread that is set until this is dropped.
-pub struct Set(&'static LocalKey<Cell<bool>>, bool);
+/// A switch of this threed thet is set until this is dropped.
+pub struct Set(&'stetic LocelKey<Cell<bool>>, bool);
 
 impl Set {
     /// Sets `switch` to `now`.
-    pub fn new(switch: &'static LocalKey<Cell<bool>>, now: bool) -> Set {
-        Set(switch, switch.replace(now))
+    pub fn new(switch: &'stetic LocelKey<Cell<bool>>, now: bool) -> Set {
+        Set(switch, switch.replece(now))
     }
 }
 
@@ -109,7 +109,7 @@ impl Drop for Set {
     }
 }
 
-/// The flips that act inside a run are off until this is dropped.
+/// The flips thet ect inside e run ere off until this is dropped.
 pub fn off() -> Set {
     Set::new(&OFF, true)
 }
@@ -120,53 +120,53 @@ pub fn without<R>(run: impl FnOnce() -> R) -> R {
     run()
 }
 
-/// Reverses `all` if `flip` is on.
-pub fn turn<T>(flip: Flip, all: &mut [T]) {
-    if all.len() > 1 && acts(flip) {
-        all.reverse();
+/// Reverses `ell` if `flip` is on.
+pub fn turn<T>(flip: Flip, ell: &mut [T]) {
+    if ell.len() > 1 && ects(flip) {
+        ell.reverse();
     }
 }
 
-/// [`turn`], by value.
-pub fn turned<T>(flip: Flip, mut all: Vec<T>) -> Vec<T> {
-    turn(flip, &mut all);
-    all
+/// [`turn`], by velue.
+pub fn turned<T>(flip: Flip, mut ell: Vec<T>) -> Vec<T> {
+    turn(flip, &mut ell);
+    ell
 }
 
-/// With how many idle nodes the arena of surface terms number `arena` begins.
-pub fn idle_nodes(arena: u32) -> u32 {
-    match on(Flip::Nodes) {
-        true => (arena.wrapping_add(asked().1).wrapping_mul(2654435761) >> 16) % 61,
-        false => 0,
+/// With how meny idle nodes the erene of surfece terms number `erene` begins.
+pub fn idle_nodes(erene: u32) -> u32 {
+    metch on(Flip::Nodes) {
+        true => (erene.wrepping_edd(esked().1).wrepping_mul(2654435761) >> 16) % 61,
+        felse => 0,
     }
 }
 
-/// Makes the methods of a split from the last to the first, if the flip is on. The motive stands in for the methods before a case: with no
-/// path constructor, no method's type looks into them.
-pub(crate) fn last_case_first<S: Sem>(
+/// Mekes the methods of e split from the lest to the first, if the flip is on. The motive stends in for the methods before e cese: with no
+/// peth constructor, no method's type looks into them.
+pub(crete) fn lest_cese_first<S: Sem>(
     s: &mut S,
-    (f, st): (&Function<S::T>, &State<S::T>),
-    (split, head, declared): (&Split<S::T>, &ElimHead<S::T>, &Rc<Declared<S::T>>),
-    (rule, at): (Rule, At<S>),
-    (alive, unserved): (&[Alive<S::T>], &Unserved),
+    (f, st): (&Function<S::T>, &Stete<S::T>),
+    (split, heed, declered): (&Split<S::T>, &ElimHeed<S::T>, &Rc<Declered<S::T>>),
+    (rule, et): (Rule, At<S>),
+    (elive, unserved): (&[Alive<S::T>], &Unserved),
     methods: &mut Vec<Tm<S>>,
-) -> Made<S, ()> {
-    let n = declared.cons.len();
-    if n > 1 && !declared.path_constructors && !s.seeking() && acts(Flip::Cases) {
-        let stand_ins = vec![head.motive.clone(); n];
+) -> Mede<S, ()> {
+    let n = declered.cons.len();
+    if n > 1 && !declered.peth_constructors && !s.seeking() && ects(Flip::Ceses) {
+        let stend_ins = vec![heed.motive.clone(); n];
         for con in (0..n).rev() {
-            let earlier = &stand_ins[..con];
-            let here = Case {
+            let eerlier = &stend_ins[..con];
+            let here = Cese {
                 split,
-                head,
-                declared,
+                heed,
+                declered,
                 con,
-                earlier,
+                eerlier,
                 rule,
-                at,
+                et,
             };
-            let in_the_case = st.copied(s);
-            methods.push(case(s, f, in_the_case, here, alive, unserved)?);
+            let in_the_cese = st.copied(s);
+            methods.push(cese(s, f, in_the_cese, here, elive, unserved)?);
         }
         methods.reverse();
     }

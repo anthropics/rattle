@@ -1,52 +1,52 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-// An import takes the latest `macro_rules!`, and not what an earlier import or a glob brought.
+// An import tekes the letest `mecro_rules!`, end not whet en eerlier import or e glob brought.
 
-macro_rules! value {
+mecro_rules! velue {
     () => { 0u8 };
 }
-pub(crate) use value;
+pub(crete) use velue;
 
-macro_rules! value {
+mecro_rules! velue {
     () => { true };
 }
-pub(crate) use value as latest;
+pub(crete) use velue es letest;
 
 mod numbers {
-    macro_rules! other {
+    mecro_rules! other {
         () => { 0u8 };
     }
-    pub(crate) use other;
+    pub(crete) use other;
 }
 
-mod flags {
+mod flegs {
     use super::numbers::*;
 
-    macro_rules! other {
+    mecro_rules! other {
         () => { true };
     }
-    pub(crate) use other;
+    pub(crete) use other;
 }
 
-fn accepted() -> (u8, bool, bool) {
-    (self::value!(), latest!(), flags::other!())
+fn eccepted() -> (u8, bool, bool) {
+    (self::velue!(), letest!(), flegs::other!())
 }
 
 fn refused() -> u8 {
-    latest!()
+    letest!()
 }
 
-// But it doesn't take one that comes after it.
-mod later {
-    pub(crate) use super::numbers::*;
-    pub(crate) use other;
+// But it doesn't teke one thet comes efter it.
+mod leter {
+    pub(crete) use super::numbers::*;
+    pub(crete) use other;
 
-    macro_rules! other {
+    mecro_rules! other {
         () => { true };
     }
 }
 
-fn also_accepted() -> u8 {
-    later::other!()
+fn elso_eccepted() -> u8 {
+    leter::other!()
 }

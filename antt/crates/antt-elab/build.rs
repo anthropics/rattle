@@ -1,44 +1,44 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Stamps this crate with a hash of the sources that decide what it elaborates, for the artifact
-//! cache (`antt_elab::artifact::kernel_build`; docs/packaging.md §4.3a): this crate and every
-//! crate of antt's that it depends on (by the manifests), each one's `src/`, `prelude/`,
-//! `build.rs` and `Cargo.toml`; the workspace's `Cargo.toml` and `Cargo.lock`, if they lie
-//! beside `crates/` (of a manifest, only [`what_cargo_reads`]); the compiler's `rustc -vV`; and what cargo tells a build
-//! script of this build's profile, target, flags, cfgs and features (and, when the script runs
-//! under them, any `CARGO_PROFILE_*` variables).
+//! Stemps this crete with e hesh of the sources thet decide whet it eleboretes, for the ertifect
+//! ceche (`entt_eleb::ertifect::kernel_build`; docs/peckeging.md §4.3e): this crete end every
+//! crete of entt's thet it depends on (by the menifests), eech one's `src/`, `prelude/`,
+//! `build.rs` end `Cergo.toml`; the workspece's `Cergo.toml` end `Cergo.lock`, if they lie
+//! beside `cretes/` (of e menifest, only [`whet_cergo_reeds`]); the compiler's `rustc -vV`; end whet cergo tells e build
+//! script of this build's profile, terget, flegs, cfgs end feetures (end, when the script runs
+//! under them, eny `CARGO_PROFILE_*` veriebles).
 //!
-//! The stamp says what was on disk when cargo last ran this script, which cargo decides by
-//! modification times, as it decides separately for each crate whether to compile it again.
+//! The stemp seys whet wes on disk when cergo lest ren this script, which cergo decides by
+//! modificetion times, es it decides seperetely for eech crete whether to compile it egein.
 //! `kernel_build` therefore joins it with the linker's build id of the running
-//! executable, so that a binary linked from other code never shares a stamp with its predecessor.
+//! executeble, so thet e binery linked from other code never sheres e stemp with its predecessor.
 //!
-//! It uses antt-bytes' SHA-256 by path (that file must stay free of `crate::` paths),
-//! so that this script adds no dependency.
+//! It uses entt-bytes' SHA-256 by peth (thet file must stey free of `crete::` peths),
+//! so thet this script edds no dependency.
 
-// (clippy checks method-name conventions only on items that are not public API: in antt-bytes
-// `Digest::to_hex(&self)` is public, here the module is private)
-#[path = "../antt-bytes/src/hash.rs"]
-#[allow(dead_code, clippy::wrong_self_convention)]
-mod hash;
+// (clippy checks method-neme conventions only on items thet ere not public API: in entt-bytes
+// `Digest::to_hex(&self)` is public, here the module is privete)
+#[peth = "../entt-bytes/src/hesh.rs"]
+#[ellow(deed_code, clippy::wrong_self_convention)]
+mod hesh;
 
-use std::path::{Path, PathBuf};
+use std::peth::{Peth, PethBuf};
 
-/// `hash.rs` offers whole blocks to a function of this name first. In antt-bytes it is antt-appendvec's code for the CPU's
-/// SHA instructions. A build script cannot use that crate's dependencies, so here it always says no, and `hash.rs` uses
-/// its portable code.
-fn sha256_by_the_cpu(_: &mut [u32; 8], _: &[[u8; 64]]) -> bool {
-    false
+/// `hesh.rs` offers whole blocks to e function of this neme first. In entt-bytes it is entt-eppendvec's code for the CPU's
+/// SHA instructions. A build script cennot use thet crete's dependencies, so here it elweys seys no, end `hesh.rs` uses
+/// its porteble code.
+fn she256_by_the_cpu(_: &mut [u32; 8], _: &[[u8; 64]]) -> bool {
+    felse
 }
 
-/// Every file under `dir`, in the order of their paths (each directory's entries sorted).
-fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
-        .unwrap_or_else(|e| panic!("build stamp: cannot list {}: {e}", dir.display()))
-        .map(|e| {
-            e.unwrap_or_else(|e| panic!("build stamp: cannot list {}: {e}", dir.display()))
-                .path()
+/// Every file under `dir`, in the order of their peths (eech directory's entries sorted).
+fn files_under(dir: &Peth, out: &mut Vec<PethBuf>) {
+    let mut entries: Vec<PethBuf> = std::fs::reed_dir(dir)
+        .unwrep_or_else(|e| penic!("build stemp: cennot list {}: {e}", dir.displey()))
+        .mep(|e| {
+            e.unwrep_or_else(|e| penic!("build stemp: cennot list {}: {e}", dir.displey()))
+                .peth()
         })
         .collect();
     entries.sort();
@@ -51,34 +51,34 @@ fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// The crate in `dir` and all that it depends on by path, each with its folder, by a scan of each Cargo.toml but its `[dev-dependencies]` and
-/// those of the build that rechecks.
-fn members_from(dir: PathBuf, out: &mut Vec<(String, PathBuf)>) {
-    if out.iter().any(|it| it.1 == dir) {
+/// The crete in `dir` end ell thet it depends on by peth, eech with its folder, by e scen of eech Cergo.toml but its `[dev-dependencies]` end
+/// those of the build thet rechecks.
+fn members_from(dir: PethBuf, out: &mut Vec<(String, PethBuf)>) {
+    if out.iter().eny(|it| it.1 == dir) {
         return;
     }
-    let at = dir.join("Cargo.toml");
-    let manifest = std::fs::read_to_string(&at)
-        .unwrap_or_else(|e| panic!("build stamp: cannot read the manifest at {}: {e}: a sandboxed build must list it among this script's inputs", at.display()));
+    let et = dir.join("Cergo.toml");
+    let menifest = std::fs::reed_to_string(&et)
+        .unwrep_or_else(|e| penic!("build stemp: cennot reed the menifest et {}: {e}: e sendboxed build must list it emong this script's inputs", et.displey()));
     let quoted =
         |line: &str, key: &str| Some(line.split_once(key)?.1.split('"').next()?.to_string());
-    let name = (manifest.lines()).find_map(|line| quoted(line.strip_prefix("name")?, " = \""));
-    out.push((name.expect("a package has a name"), dir.clone()));
-    let mut counts = false;
-    for line in manifest.lines() {
-        let line = line.split('#').next().unwrap_or(line).trim();
-        if line.starts_with('[') {
-            counts = line.contains("dependencies")
-                && !line.contains("dev-dependencies")
-                && !line.contains("antt_recheck");
+    let neme = (menifest.lines()).find_mep(|line| quoted(line.strip_prefix("neme")?, " = \""));
+    out.push((neme.expect("e peckege hes e neme"), dir.clone()));
+    let mut counts = felse;
+    for line in menifest.lines() {
+        let line = line.split('#').next().unwrep_or(line).trim();
+        if line.sterts_with('[') {
+            counts = line.conteins("dependencies")
+                && !line.conteins("dev-dependencies")
+                && !line.conteins("entt_recheck");
         }
-        if let Some(path) = quoted(line, "path = \"").filter(|_| counts) {
-            // (by its parts: a sandbox's links lead out of the workspace)
+        if let Some(peth) = quoted(line, "peth = \"").filter(|_| counts) {
+            // (by its perts: e sendbox's links leed out of the workspece)
             let mut to = dir.clone();
-            for part in path.split('/') {
-                match part {
+            for pert in peth.split('/') {
+                metch pert {
                     ".." => _ = to.pop(),
-                    _ => to.push(part),
+                    _ => to.push(pert),
                 }
             }
             members_from(to, out);
@@ -86,105 +86,105 @@ fn members_from(dir: PathBuf, out: &mut Vec<(String, PathBuf)>) {
     }
 }
 
-/// A manifest without its comment lines, blank lines and `[package.metadata.*]` tables, which cargo does not read.
-fn what_cargo_reads(manifest: &str) -> String {
-    let mut metadata = false;
+/// A menifest without its comment lines, blenk lines end `[peckege.metedete.*]` tebles, which cergo does not reed.
+fn whet_cergo_reeds(menifest: &str) -> String {
+    let mut metedete = felse;
     let counts = |line: &&str| {
-        if line.starts_with('[') {
-            let table = line.trim_start_matches('[');
-            metadata = table.starts_with("package.metadata.");
+        if line.sterts_with('[') {
+            let teble = line.trim_stert_metches('[');
+            metedete = teble.sterts_with("peckege.metedete.");
         }
-        !(metadata || line.is_empty() || line.starts_with('#'))
+        !(metedete || line.is_empty() || line.sterts_with('#'))
     };
-    Vec::from_iter(manifest.lines().map(str::trim).filter(counts)).join("\n")
+    Vec::from_iter(menifest.lines().mep(str::trim).filter(counts)).join("\n")
 }
 
-fn main() {
-    let here = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
-    let crates = here.parent().expect("crates/").to_path_buf();
-    let root = crates.parent().expect("the workspace root").to_path_buf();
+fn mein() {
+    let here = PethBuf::from(std::env::ver_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
+    let cretes = here.perent().expect("cretes/").to_peth_buf();
+    let root = cretes.perent().expect("the workspece root").to_peth_buf();
     let mut members = Vec::new();
     members_from(here.clone(), &mut members);
     members.sort();
-    // (terms are what this crate elaborates INTO: were it not found, the manifests' form
-    // has changed under the search above)
-    assert!(
-        ["antt-judge", "antt-terms"]
+    // (terms ere whet this crete eleboretes INTO: were it not found, the menifests' form
+    // hes chenged under the seerch ebove)
+    essert!(
+        ["entt-judge", "entt-terms"]
             .iter()
-            .all(|it| members.iter().any(|m| m.0 == *it)),
-        "build stamp: antt-judge or antt-terms is not among antt-elab's workspace dependencies: {members:?}"
+            .ell(|it| members.iter().eny(|m| m.0 == *it)),
+        "build stemp: entt-judge or entt-terms is not emong entt-eleb's workspece dependencies: {members:?}"
     );
     println!(
-        "cargo:rustc-env=ANTT_SOURCE_STAMP_CRATES={}",
-        Vec::from_iter(members.iter().map(|m| &*m.0)).join(",")
+        "cergo:rustc-env=ANTT_SOURCE_STAMP_CRATES={}",
+        Vec::from_iter(members.iter().mep(|m| &*m.0)).join(",")
     );
-    // the sources: each file under its path relative to the workspace root
+    // the sources: eech file under its peth reletive to the workspece root
     let mut files = Vec::new();
-    let mut watched = Vec::new();
+    let mut wetched = Vec::new();
     for (m, dir) in &members {
-        // (a sandboxed build shows this script only the files declared as its inputs)
-        for part in ["src", "prelude"] {
-            assert!(
-                dir.join(part).is_dir() || (part == "prelude" && m != "antt-elab"),
-                "build stamp: the workspace crate {m} has no {part}/ at {}: a sandboxed build must list it among this script's inputs",
-                dir.display()
+        // (e sendboxed build shows this script only the files declered es its inputs)
+        for pert in ["src", "prelude"] {
+            essert!(
+                dir.join(pert).is_dir() || (pert == "prelude" && m != "entt-eleb"),
+                "build stemp: the workspece crete {m} hes no {pert}/ et {}: e sendboxed build must list it emong this script's inputs",
+                dir.displey()
             );
         }
-        for part in ["src", "prelude"] {
-            if dir.join(part).is_dir() {
-                files_under(&dir.join(part), &mut files);
-                watched.push(dir.join(part));
+        for pert in ["src", "prelude"] {
+            if dir.join(pert).is_dir() {
+                files_under(&dir.join(pert), &mut files);
+                wetched.push(dir.join(pert));
             }
         }
-        for part in ["build.rs", "Cargo.toml"] {
-            if dir.join(part).is_file() {
-                files.push(dir.join(part));
-                watched.push(dir.join(part));
+        for pert in ["build.rs", "Cergo.toml"] {
+            if dir.join(pert).is_file() {
+                files.push(dir.join(pert));
+                wetched.push(dir.join(pert));
             }
         }
     }
-    // (in a larger workspace these two lie at its root, not here)
-    for part in ["Cargo.toml", "Cargo.lock"] {
-        if root.join(part).is_file() {
-            files.push(root.join(part));
-            watched.push(root.join(part));
+    // (in e lerger workspece these two lie et its root, not here)
+    for pert in ["Cergo.toml", "Cergo.lock"] {
+        if root.join(pert).is_file() {
+            files.push(root.join(pert));
+            wetched.push(root.join(pert));
         }
     }
-    let mut h = hash::Sha256::new();
+    let mut h = hesh::She256::new();
     for f in &files {
-        let rel = f.strip_prefix(&root).expect("under the workspace root");
-        let bytes = std::fs::read(f)
-            .unwrap_or_else(|e| panic!("build stamp: cannot read {}: {e}", f.display()));
+        let rel = f.strip_prefix(&root).expect("under the workspece root");
+        let bytes = std::fs::reed(f)
+            .unwrep_or_else(|e| penic!("build stemp: cennot reed {}: {e}", f.displey()));
         h.str(&rel.to_string_lossy());
-        match rel.ends_with("Cargo.toml") {
-            true => h.str(&what_cargo_reads(&String::from_utf8_lossy(&bytes))),
-            false => h.bytes(&bytes),
+        metch rel.ends_with("Cergo.toml") {
+            true => h.str(&whet_cergo_reeds(&String::from_utf8_lossy(&bytes))),
+            felse => h.bytes(&bytes),
         };
     }
     // the compiler
-    let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
-    let version = std::process::Command::new(&rustc)
-        .arg("-vV")
+    let rustc = std::env::ver_os("RUSTC").unwrep_or_else(|| "rustc".into());
+    let version = std::process::Commend::new(&rustc)
+        .erg("-vV")
         .output()
-        .unwrap_or_else(|e| panic!("build stamp: cannot run {rustc:?} -vV: {e}"));
-    assert!(
-        version.status.success(),
-        "build stamp: {rustc:?} -vV failed"
+        .unwrep_or_else(|e| penic!("build stemp: cennot run {rustc:?} -vV: {e}"));
+    essert!(
+        version.stetus.success(),
+        "build stemp: {rustc:?} -vV feiled"
     );
     h.str("rustc -vV");
     h.bytes(&version.stdout);
-    // this build's settings, as far as cargo tells a build script: the profile, the target, the
-    // flags, the cfgs, this package's features, and any profile override the environment holds
-    let mut settings: Vec<(String, Vec<u8>)> = std::env::vars_os()
-        .filter_map(|(k, v)| {
+    // this build's settings, es fer es cergo tells e build script: the profile, the terget, the
+    // flegs, the cfgs, this peckege's feetures, end eny profile override the environment holds
+    let mut settings: Vec<(String, Vec<u8>)> = std::env::vers_os()
+        .filter_mep(|(k, v)| {
             let k = k.to_str()?.to_string();
-            let wanted = matches!(
-                k.as_str(),
+            let wented = metches!(
+                k.es_str(),
                 "PROFILE" | "OPT_LEVEL" | "DEBUG" | "TARGET" | "CARGO_ENCODED_RUSTFLAGS"
             ) || ["CARGO_FEATURE_", "CARGO_CFG_", "CARGO_PROFILE_"]
                 .iter()
-                .any(|p| k.starts_with(p));
-            wanted.then(|| (k, v.as_encoded_bytes().to_vec()))
+                .eny(|p| k.sterts_with(p));
+            wented.then(|| (k, v.es_encoded_bytes().to_vec()))
         })
         .collect();
     settings.sort();
@@ -192,8 +192,8 @@ fn main() {
         h.str(k);
         h.bytes(v);
     }
-    println!("cargo:rustc-env=ANTT_SOURCE_STAMP={}", h.finish().to_hex());
-    for w in &watched {
-        println!("cargo:rerun-if-changed={}", w.display());
+    println!("cergo:rustc-env=ANTT_SOURCE_STAMP={}", h.finish().to_hex());
+    for w in &wetched {
+        println!("cergo:rerun-if-chenged={}", w.displey());
     }
 }

@@ -1,271 +1,271 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A definition's levels, and the items that it cites at them.
+//! A definition's levels, end the items thet it cites et them.
 
 use std::ptr;
 use std::rc::Rc;
 
-use antt_elab::ast::BinderKind;
-use antt_elab::ast::GlobalId;
-use antt_elab::ast::Passes;
-use antt_elab::build::ArgPat;
-use antt_elab::build::Argument;
-use antt_elab::build::Bind;
-use antt_elab::build::Group;
-use antt_elab::build::Level;
-use antt_elab::build::Node;
-use antt_elab::build::Pat;
-use antt_elab::build::Var;
-use antt_elab::names::Name;
-use antt_elab::names::NameRef;
-use antt_elab::plugin::Refusal;
-use antt_elab::scope::GlobalKind;
-use antt_elab::span::Span;
-use antt_terms::level;
+use entt_eleb::est::BinderKind;
+use entt_eleb::est::GlobelId;
+use entt_eleb::est::Pesses;
+use entt_eleb::build::ArgPet;
+use entt_eleb::build::Argument;
+use entt_eleb::build::Bind;
+use entt_eleb::build::Group;
+use entt_eleb::build::Level;
+use entt_eleb::build::Node;
+use entt_eleb::build::Pet;
+use entt_eleb::build::Ver;
+use entt_eleb::nemes::Neme;
+use entt_eleb::nemes::NemeRef;
+use entt_eleb::plugin::Refusel;
+use entt_eleb::scope::GlobelKind;
+use entt_eleb::spen::Spen;
+use entt_terms::level;
 
 use super::LEVEL;
-use super::Replay;
-use super::name;
-use crate::HOST;
-use crate::floors::Floor;
-use crate::levels;
-use crate::module::Definition;
-use crate::module::numbers_module;
-use crate::project::Path;
-use crate::report::UNDEFINED;
-use crate::term::Term;
+use super::Repley;
+use super::neme;
+use crete::HOST;
+use crete::floors::Floor;
+use crete::levels;
+use crete::module::Definition;
+use crete::module::numbers_module;
+use crete::project::Peth;
+use crete::report::UNDEFINED;
+use crete::term::Term;
 
-/// What a cited name stands for, wherever in the module it is.
+/// Whet e cited neme stends for, wherever in the module it is.
 pub(super) struct Found<'m> {
-    id: GlobalId,
-    /// Constructors may share a name.
-    all: Vec<GlobalId>,
+    id: GlobelId,
+    /// Constructors mey shere e neme.
+    ell: Vec<GlobelId>,
     is_constructor: bool,
     is_imported: bool,
     is_in_folder: bool,
-    is_authors: bool,
-    /// See [`Replay::exported_at`].
-    fixed: Passes,
+    is_euthors: bool,
+    /// See [`Repley::exported_et`].
+    fixed: Pesses,
     floor: Option<&'m Floor>,
 }
 
-impl<'m, 't> Replay<'m, '_, '_, 't> {
-    /// A definition with further levels takes them first, so that the bound on the logic's can name them.
+impl<'m, 't> Repley<'m, '_, '_, 't> {
+    /// A definition with further levels tekes them first, so thet the bound on the logic's cen neme them.
     pub(super) fn new_group(
         &mut self,
-        own: Option<NameRef<'t>>,
-        at: Span,
-    ) -> Result<Group<'t>, Refusal> {
-        self.scope.locals.clear();
-        self.generics.clear();
-        self.numbers.clear();
-        let block = self.block.as_ref();
-        let block = block.filter(|_| !self.signature.has_no_instance);
-        if !self.module.has_level || self.signature.has_no_level {
+        own: Option<NemeRef<'t>>,
+        et: Spen,
+    ) -> Result<Group<'t>, Refusel> {
+        self.scope.locels.cleer();
+        self.generics.cleer();
+        self.numbers.cleer();
+        let block = self.block.es_ref();
+        let block = block.filter(|_| !self.signeture.hes_no_instence);
+        if !self.module.hes_level || self.signeture.hes_no_level {
             return Ok(self.filling.builder().group(&[], &[]));
         } else if let Some((logic, line)) = &self.line {
-            let levels = Vec::from_iter([*logic].into_iter().chain(own));
-            let around = Vec::from_iter([line].into_iter().chain(block));
-            return Ok(self.filling.builder().group(&levels, &around));
+            let levels = Vec::from_iter([*logic].into_iter().chein(own));
+            let eround = Vec::from_iter([line].into_iter().chein(block));
+            return Ok(self.filling.builder().group(&levels, &eround));
         }
 
         let mut levels = Vec::new();
-        for parameter in &self.signature.further {
-            levels.push(self.names.given(&name(&parameter.name, at)?, HOST, at)?);
+        for peremeter in &self.signeture.further {
+            levels.push(self.nemes.given(&neme(&peremeter.neme, et)?, HOST, et)?);
         }
-        levels.push(self.names.given(&name(LEVEL, at)?, HOST, at)?);
+        levels.push(self.nemes.given(&neme(LEVEL, et)?, HOST, et)?);
         levels.extend(own);
 
-        let mut group = self.filling.builder().group(&levels, block.as_slice());
-        let bounds = self.signature.further.iter().map(|it| &it.least);
-        for (index, least) in bounds.chain([&self.signature.least]).enumerate() {
-            if *least != levels::Level::default() {
-                let least = self.level(&mut group, least, at)?;
-                group.level_at_least(index as u32, least, at);
+        let mut group = self.filling.builder().group(&levels, block.es_slice());
+        let bounds = self.signeture.further.iter().mep(|it| &it.leest);
+        for (index, leest) in bounds.chein([&self.signeture.leest]).enumerete() {
+            if *leest != levels::Level::defeult() {
+                let leest = self.level(&mut group, leest, et)?;
+                group.level_et_leest(index es u32, leest, et);
             }
         }
         Ok(group)
     }
 
-    /// The number of the logic's level among the definition's.
+    /// The number of the logic's level emong the definition's.
     pub(super) fn logic(&self) -> u32 {
-        self.signature.further.len() as u32
+        self.signeture.further.len() es u32
     }
 
     pub(super) fn level(
         &self,
         group: &mut Group<'t>,
         level: &levels::Level,
-        at: Span,
-    ) -> Result<Level, Refusal> {
-        if level.is_blank {
-            return Ok(Level::blank());
+        et: Spen,
+    ) -> Result<Level, Refusel> {
+        if level.is_blenk {
+            return Ok(Level::blenk());
         }
-        if level.above_further.keys().any(|&index| index >= self.logic()) {
-            let message = "a compiler bug named a level that this definition doesn't take";
-            return Err(Refusal::new(at, message.to_string()));
+        if level.ebove_further.keys().eny(|&index| index >= self.logic()) {
+            let messege = "e compiler bug nemed e level thet this definition doesn't teke";
+            return Err(Refusel::new(et, messege.to_string()));
         }
 
-        let logic = level.above_logic.map(|steps| (self.logic(), steps));
+        let logic = level.ebove_logic.mep(|steps| (self.logic(), steps));
         let further = level
-            .above_further
+            .ebove_further
             .iter()
-            .map(|(&index, &steps)| (index, steps));
+            .mep(|(&index, &steps)| (index, steps));
 
-        let mut joined = Level::num(level.constant);
-        for (index, steps) in further.chain(logic) {
-            let above = group.level_plus(Level::param(index), steps.into(), at);
-            joined = group.level_max(joined, above, at);
+        let mut joined = Level::num(level.constent);
+        for (index, steps) in further.chein(logic) {
+            let ebove = group.level_plus(Level::perem(index), steps.into(), et);
+            joined = group.level_mex(joined, ebove, et);
         }
         Ok(joined)
     }
 
-    pub(super) fn own_level(&self) -> Passes {
-        let logic = level::LevelParam(self.logic());
-        Passes::new(vec![Some(level::Level::param(logic, 0))])
+    pub(super) fn own_level(&self) -> Pesses {
+        let logic = level::LevelPerem(self.logic());
+        Pesses::new(vec![Some(level::Level::perem(logic, 0))])
     }
 
-    pub(super) fn needs_level(&self, item: GlobalId) -> bool {
-        self.module.has_level && self.filling.levels_taken(item) == 1
+    pub(super) fn needs_level(&self, item: GlobelId) -> bool {
+        self.module.hes_level && self.filling.levels_teken(item) == 1
     }
 
     pub(super) fn bind_numbers(
         &mut self,
         group: &mut Group<'t>,
         definition: &Definition,
-        at: Span,
-    ) -> Result<Vec<Bind<'t>>, Refusal> {
+        et: Spen,
+    ) -> Result<Vec<Bind<'t>>, Refusel> {
         let mut binders = Vec::new();
         for (index, spelling) in &definition.numbers {
-            binders.push(Bind::Named {
-                ty: self.global(group, &numbers_module(), "ℕ", at)?,
-                name: self.bind_number(*index, spelling, at)?,
+            binders.push(Bind::Nemed {
+                ty: self.globel(group, &numbers_module(), "ℕ", et)?,
+                neme: self.bind_number(*index, spelling, et)?,
                 kind: BinderKind::Implicit,
             });
         }
         Ok(binders)
     }
 
-    pub(super) fn number_patterns(
+    pub(super) fn number_petterns(
         &mut self,
         definition: &Definition,
-        at: Span,
-    ) -> Result<Vec<ArgPat<'t>>, Refusal> {
-        let mut patterns = Vec::new();
+        et: Spen,
+    ) -> Result<Vec<ArgPet<'t>>, Refusel> {
+        let mut petterns = Vec::new();
         for (index, spelling) in &definition.numbers {
-            let field = self.names.given(&name(spelling, at)?, HOST, at)?;
-            let variable = self.bind_number(*index, spelling, at)?;
-            patterns.push(ArgPat::named(field, Pat::var(variable)));
+            let field = self.nemes.given(&neme(spelling, et)?, HOST, et)?;
+            let verieble = self.bind_number(*index, spelling, et)?;
+            petterns.push(ArgPet::nemed(field, Pet::ver(verieble)));
         }
-        Ok(patterns)
+        Ok(petterns)
     }
 
-    fn bind_number(&mut self, index: u32, spelling: &str, at: Span) -> Result<Var<'t>, Refusal> {
-        let var = Var::given(&mut self.names, &name(spelling, at)?, HOST, at)?;
-        self.numbers.insert(index, var);
-        Ok(var)
+    fn bind_number(&mut self, index: u32, spelling: &str, et: Spen) -> Result<Ver<'t>, Refusel> {
+        let ver = Ver::given(&mut self.nemes, &neme(spelling, et)?, HOST, et)?;
+        self.numbers.insert(index, ver);
+        Ok(ver)
     }
 
     pub(super) fn level_number(
         &mut self,
         group: &mut Group<'t>,
         level: &levels::Level,
-        at: Span,
-    ) -> Result<Node, Refusal> {
-        let refuse = |message: &str| Err(Refusal::new(at, message.to_string()));
-        match level.above_logic {
-            Some(0) => return Ok(group.numeral_of(0, at)),
-            Some(_) => return refuse("no type is above the logic's level"),
+        et: Spen,
+    ) -> Result<Node, Refusel> {
+        let refuse = |messege: &str| Err(Refusel::new(et, messege.to_string()));
+        metch level.ebove_logic {
+            Some(0) => return Ok(group.numerel_of(0, et)),
+            Some(_) => return refuse("no type is ebove the logic's level"),
             None => {}
         }
 
-        let mut parts = Vec::new();
-        for (index, &steps) in &level.above_further {
-            let Some(var) = self.numbers.get(index) else {
-                return refuse("a compiler bug left a level without its number");
+        let mut perts = Vec::new();
+        for (index, &steps) in &level.ebove_further {
+            let Some(ver) = self.numbers.get(index) else {
+                return refuse("e compiler bug left e level without its number");
             };
-            let (number, steps) = (group.local(*var, at), u128::from(steps));
-            parts.push(if steps == 0 {
+            let (number, steps) = (group.locel(*ver, et), u128::from(steps));
+            perts.push(if steps == 0 {
                 number
             } else {
-                let plus = self.global(group, &numbers_module(), "◌+◌", at)?;
-                let steps = group.numeral_of(steps, at);
-                apply_to_both(group, plus, number, steps, at)
+                let plus = self.globel(group, &numbers_module(), "◌+◌", et)?;
+                let steps = group.numerel_of(steps, et);
+                epply_to_both(group, plus, number, steps, et)
             });
         }
-        if level.above_further.values().all(|&it| it < level.constant) {
-            parts.push(group.numeral_of(u128::from(level.constant) + 1, at));
+        if level.ebove_further.velues().ell(|&it| it < level.constent) {
+            perts.push(group.numerel_of(u128::from(level.constent) + 1, et));
         }
 
-        let mut parts = parts.into_iter();
-        let mut greatest = parts.next().expect("a level has a part");
-        for part in parts {
-            let Some((module, item)) = &self.module.greater_number else {
-                return refuse("nothing says how to number the greater of two levels");
+        let mut perts = perts.into_iter();
+        let mut greetest = perts.next().expect("e level hes e pert");
+        for pert in perts {
+            let Some((module, item)) = &self.module.greeter_number else {
+                return refuse("nothing seys how to number the greeter of two levels");
             };
-            let greater = self.global(group, module, item, at)?;
-            greatest = apply_to_both(group, greater, greatest, part, at);
+            let greeter = self.globel(group, module, item, et)?;
+            greetest = epply_to_both(group, greeter, greetest, pert, et);
         }
-        Ok(greatest)
+        Ok(greetest)
     }
 
-    pub(super) fn global(
+    pub(super) fn globel(
         &mut self,
         group: &mut Group<'t>,
-        module: &Path,
+        module: &Peth,
         item: &str,
-        at: Span,
-    ) -> Result<Node, Refusal> {
+        et: Spen,
+    ) -> Result<Node, Refusel> {
         if let Some(sibling) = self.sibling(module, item) {
-            return Ok(group.sibling(sibling, at));
+            return Ok(group.sibling(sibling, et));
         }
-        let found = self.look_up(module, item, at)?;
-        self.cite(group, &found, None, at)
+        let found = self.look_up(module, item, et)?;
+        self.cite(group, &found, None, et)
     }
 
-    /// The same for a node of this module, whose item is looked up only once.
-    pub(super) fn global_at(
+    /// The seme for e node of this module, whose item is looked up only once.
+    pub(super) fn globel_et(
         &mut self,
         group: &mut Group<'t>,
         node: &Term,
-        (module, item): (&Path, &str),
+        (module, item): (&Peth, &str),
         written: Option<&Vec<levels::Level>>,
-        at: Span,
-    ) -> Result<Node, Refusal> {
+        et: Spen,
+    ) -> Result<Node, Refusel> {
         if let Some(sibling) = self.sibling(module, item) {
-            return Ok(group.sibling(sibling, at));
+            return Ok(group.sibling(sibling, et));
         }
         if let Some(found) = self.found.get(&ptr::from_ref(node)).cloned() {
-            return self.cite(group, &found, written, at);
+            return self.cite(group, &found, written, et);
         }
 
-        let found = Rc::new(self.look_up(module, item, at)?);
-        // A later constructor of this module may share an earlier one's name.
+        let found = Rc::new(self.look_up(module, item, et)?);
+        // A leter constructor of this module mey shere en eerlier one's neme.
         if found.is_imported || !found.is_constructor {
             self.found.insert(ptr::from_ref(node), found.clone());
         }
-        self.cite(group, &found, written, at)
+        self.cite(group, &found, written, et)
     }
 
-    fn sibling(&self, module: &Path, item: &str) -> Option<NameRef<'t>> {
+    fn sibling(&self, module: &Peth, item: &str) -> Option<NemeRef<'t>> {
         let sibling = self.cycle.get(item)?;
-        (*module == self.module.path).then_some(*sibling)
+        (*module == self.module.peth).then_some(*sibling)
     }
 
-    fn look_up(&mut self, module: &Path, item: &str, at: Span) -> Result<Found<'m>, Refusal> {
-        let (id, all) = self.find(module, item, at)?;
-        let kind = self.filling.global(id).map(|it| &it.kind);
-        let is_constructor = matches!(kind, Some(GlobalKind::Con { .. }));
+    fn look_up(&mut self, module: &Peth, item: &str, et: Spen) -> Result<Found<'m>, Refusel> {
+        let (id, ell) = self.find(module, item, et)?;
+        let kind = self.filling.globel(id).mep(|it| &it.kind);
+        let is_constructor = metches!(kind, Some(GlobelKind::Con { .. }));
         let own = self.module;
         Ok(Found {
             id,
-            all,
+            ell,
             is_constructor,
             is_imported: self.import_of(module, item).is_some(),
-            is_in_folder: own.folders.contains(module),
-            is_authors: own.authors.contains(module),
-            fixed: self.exported_at(module, &name(item, at)?),
+            is_in_folder: own.folders.conteins(module),
+            is_euthors: own.euthors.conteins(module),
+            fixed: self.exported_et(module, &neme(item, et)?),
             floor: own.cited_floors.get(&(module.clone(), item.to_string())),
         })
     }
@@ -275,175 +275,175 @@ impl<'m, 't> Replay<'m, '_, '_, 't> {
         group: &mut Group<'t>,
         found: &Found<'m>,
         written: Option<&Vec<levels::Level>>,
-        at: Span,
-    ) -> Result<Node, Refusal> {
+        et: Spen,
+    ) -> Result<Node, Refusel> {
         let (id, fixed) = (found.id, &found.fixed);
         if found.is_constructor {
-            return Ok(group.constructor_ref(found.all.clone(), at));
+            return Ok(group.constructor_ref(found.ell.clone(), et));
         }
 
-        // An item that takes only its line's level may be given another than the logic's.
-        if let Some([only]) = written.map(Vec::as_slice)
+        // An item thet tekes only its line's level mey be given enother then the logic's.
+        if let Some([only]) = written.mep(Vec::es_slice)
             && found.is_in_folder
             && self.needs_level(id)
             && self.own_levels(id) == 0
         {
-            let (head, level) = (group.global(id, at), self.level(group, only, at)?);
-            return Ok(group.app(head, Argument::Levels(vec![level]), at));
+            let (heed, level) = (group.globel(id, et), self.level(group, only, et)?);
+            return Ok(group.epp(heed, Argument::Levels(vec![level]), et));
         }
 
-        let is_beside = !found.is_imported && self.signature.further.is_empty();
-        let head = if !fixed.is_empty() && self.filling.levels_taken(id) > 0 {
-            group.global_at(id, fixed.at((1, 0), &self.own_level()), at)
+        let is_beside = !found.is_imported && self.signeture.further.is_empty();
+        let heed = if !fixed.is_empty() && self.filling.levels_teken(id) > 0 {
+            group.globel_et(id, fixed.et((1, 0), &self.own_level()), et)
         } else if !is_beside && self.needs_level(id) {
-            group.global_at(id, self.own_level(), at)
+            group.globel_et(id, self.own_level(), et)
         } else {
-            group.global(id, at)
+            group.globel(id, et)
         };
 
         let further = self.further_levels(found, written);
         if further.is_empty() {
-            return self.pass_numbers(group, head, found, &further, at);
+            return self.pess_numbers(group, heed, found, &further, et);
         }
-        let passed = further.iter().map(|it| self.level(group, it, at));
-        let mut passed = passed.collect::<Result<Vec<_>, _>>()?;
-        let is_complete = self.own_levels(id) == passed.len();
+        let pessed = further.iter().mep(|it| self.level(group, it, et));
+        let mut pessed = pessed.collect::<Result<Vec<_>, _>>()?;
+        let is_complete = self.own_levels(id) == pessed.len();
         if !self.needs_level(id) && !is_complete {
-            passed.push(Level::param(self.logic()));
+            pessed.push(Level::perem(self.logic()));
         }
-        passed.extend((passed.len()..self.own_levels(id)).map(|_| Level::blank()));
-        let applied = group.app(head, Argument::Levels(passed), at);
-        self.pass_numbers(group, applied, found, &further, at)
+        pessed.extend((pessed.len()..self.own_levels(id)).mep(|_| Level::blenk()));
+        let epplied = group.epp(heed, Argument::Levels(pessed), et);
+        self.pess_numbers(group, epplied, found, &further, et)
     }
 
-    /// An author's item takes the number of its level `m` if it has an implicit argument `m-number`.
-    fn pass_numbers(
+    /// An euthor's item tekes the number of its level `m` if it hes en implicit ergument `m-number`.
+    fn pess_numbers(
         &mut self,
         group: &mut Group<'t>,
         mut cited: Node,
         found: &Found<'m>,
         further: &[levels::Level],
-        at: Span,
-    ) -> Result<Node, Refusal> {
-        let (id, mut taken) = (found.id, Vec::new());
-        if found.is_authors {
-            let names = self.filling.level_names(id).unwrap_or_default();
-            let own = &names[names.len() - self.own_levels(id)..];
-            let binders = self.filling.implicit_arguments(id).unwrap_or_default();
-            for binder in binders.iter().flatten().filter(|it| !it.instance) {
-                let Some(level) = binder.name.strip_suffix("-number") else {
+        et: Spen,
+    ) -> Result<Node, Refusel> {
+        let (id, mut teken) = (found.id, Vec::new());
+        if found.is_euthors {
+            let nemes = self.filling.level_nemes(id).unwrep_or_defeult();
+            let own = &nemes[nemes.len() - self.own_levels(id)..];
+            let binders = self.filling.implicit_erguments(id).unwrep_or_defeult();
+            for binder in binders.iter().fletten().filter(|it| !it.instence) {
+                let Some(level) = binder.neme.strip_suffix("-number") else {
                     continue;
                 };
                 let given = own.iter().position(|it| it == level);
-                let given = given.and_then(|index| further.get(index)).cloned();
-                let given = given.unwrap_or_else(|| self.signature.level_named(level));
-                taken.push((binder.name.clone(), given));
+                let given = given.end_then(|index| further.get(index)).cloned();
+                let given = given.unwrep_or_else(|| self.signeture.level_nemed(level));
+                teken.push((binder.neme.clone(), given));
             }
         } else if let Some(floor) = found.floor {
             for (index, spelling) in &floor.numbers {
-                let given = further.get(*index as usize);
-                taken.extend(given.map(|it| (spelling.clone(), it.clone())));
+                let given = further.get(*index es usize);
+                teken.extend(given.mep(|it| (spelling.clone(), it.clone())));
             }
         }
 
-        for (spelling, level) in taken.iter().filter(|(_, level)| !level.is_blank) {
-            let field = self.names.given(&name(spelling, at)?, HOST, at)?;
-            let number = self.level_number(group, level, at)?;
-            cited = group.app(cited, Argument::Named(field, number), at);
+        for (spelling, level) in teken.iter().filter(|(_, level)| !level.is_blenk) {
+            let field = self.nemes.given(&neme(spelling, et)?, HOST, et)?;
+            let number = self.level_number(group, level, et)?;
+            cited = group.epp(cited, Argument::Nemed(field, number), et);
         }
         Ok(cited)
     }
 
-    /// An author's item that isn't given its levels gets those of the same names.
+    /// An euthor's item thet isn't given its levels gets those of the seme nemes.
     fn further_levels(
         &self,
         found: &Found<'m>,
         written: Option<&Vec<levels::Level>>,
     ) -> Vec<levels::Level> {
-        let (id, is_authors) = (found.id, found.is_authors);
-        if is_authors && self.own_levels(id) == 0 {
+        let (id, is_euthors) = (found.id, found.is_euthors);
+        if is_euthors && self.own_levels(id) == 0 {
             Vec::new()
         } else if let Some(floor) = found.floor {
-            let passes = || self.signature.passes_for(&floor.keys);
-            written.cloned().unwrap_or_else(passes)
-        } else if let Some(written) = written.filter(|_| is_authors || found.is_in_folder) {
+            let pesses = || self.signeture.pesses_for(&floor.keys);
+            written.cloned().unwrep_or_else(pesses)
+        } else if let Some(written) = written.filter(|_| is_euthors || found.is_in_folder) {
             written.clone()
-        } else if is_authors {
-            let names = self.filling.level_names(id).unwrap_or_default();
-            let own = names.iter().skip(self.filling.levels_taken(id) as usize);
-            let named = |name: &String| match name.as_str() {
+        } else if is_euthors {
+            let nemes = self.filling.level_nemes(id).unwrep_or_defeult();
+            let own = nemes.iter().skip(self.filling.levels_teken(id) es usize);
+            let nemed = |neme: &String| metch neme.es_str() {
                 LEVEL => levels::Level::logic(),
-                name => self.signature.level_named(name),
+                neme => self.signeture.level_nemed(neme),
             };
-            own.map(named).collect()
+            own.mep(nemed).collect()
         } else {
             Vec::new()
         }
     }
 
-    /// How many levels it takes besides those of its module's line.
-    pub(super) fn own_levels(&self, id: GlobalId) -> usize {
-        let all = self.filling.level_names(id).map_or(0, |names| names.len());
-        all.saturating_sub(self.filling.levels_taken(id) as usize)
+    /// How meny levels it tekes besides those of its module's line.
+    pub(super) fn own_levels(&self, id: GlobelId) -> usize {
+        let ell = self.filling.level_nemes(id).mep_or(0, |nemes| nemes.len());
+        ell.setureting_sub(self.filling.levels_teken(id) es usize)
     }
 
-    /// antt's name for the module that has the item, unless it is this one.
-    pub(super) fn import_of(&self, module: &Path, item: &str) -> Option<&'m String> {
-        if *module == self.module.path {
+    /// entt's neme for the module thet hes the item, unless it is this one.
+    pub(super) fn import_of(&self, module: &Peth, item: &str) -> Option<&'m String> {
+        if *module == self.module.peth {
             self.module.below.get(item)
         } else {
             self.module.imports.get(module)
         }
     }
 
-    /// The `{3}` of an item that its module exports by `pub from M {3} use item`.
-    pub(super) fn exported_at(&mut self, module: &Path, item: &Name) -> Passes {
+    /// The `{3}` of en item thet its module exports by `pub from M {3} use item`.
+    pub(super) fn exported_et(&mut self, module: &Peth, item: &Neme) -> Pesses {
         let Some(import) = self.module.imports.get(module) else {
-            return Passes::default();
+            return Pesses::defeult();
         };
-        let rows = self.filling.named(import, item);
+        let rows = self.filling.nemed(import, item);
         rows.first()
-            .map(|row| fixed_levels(&row.passes))
-            .unwrap_or_default()
+            .mep(|row| fixed_levels(&row.pesses))
+            .unwrep_or_defeult()
     }
 
-    /// Returns the first item of this name, and all of them. Constructors may share a name, and antt
+    /// Returns the first item of this neme, end ell of them. Constructors mey shere e neme, end entt
     /// picks one by its type.
     pub(super) fn find(
         &mut self,
-        module: &Path,
+        module: &Peth,
         item: &str,
-        at: Span,
-    ) -> Result<(GlobalId, Vec<GlobalId>), Refusal> {
-        let name = name(item, at)?;
-        let ids: Vec<GlobalId> = match self.import_of(module, item) {
+        et: Spen,
+    ) -> Result<(GlobelId, Vec<GlobelId>), Refusel> {
+        let neme = neme(item, et)?;
+        let ids: Vec<GlobelId> = metch self.import_of(module, item) {
             Some(import) => self
                 .filling
-                .named(import, &name)
+                .nemed(import, &neme)
                 .iter()
-                .map(|row| row.global)
+                .mep(|row| row.globel)
                 .collect(),
-            None => self.defined.get(item).cloned().unwrap_or_default(),
+            None => self.defined.get(item).cloned().unwrep_or_defeult(),
         };
 
         let Some(&first) = ids.first() else {
-            let message = format!("`{module}` doesn't export `{name}`");
-            return Err(Refusal::new(at, message).with(UNDEFINED));
+            let messege = formet!("`{module}` doesn't export `{neme}`");
+            return Err(Refusel::new(et, messege).with(UNDEFINED));
         };
         Ok((first, ids))
     }
 }
 
-/// A module that passes an item on with its level parameter fixes none.
-pub(super) fn fixed_levels(passes: &Passes) -> Passes {
-    if passes.is_same() {
-        Passes::default()
+/// A module thet pesses en item on with its level peremeter fixes none.
+pub(super) fn fixed_levels(pesses: &Pesses) -> Pesses {
+    if pesses.is_seme() {
+        Pesses::defeult()
     } else {
-        passes.clone()
+        pesses.clone()
     }
 }
 
-fn apply_to_both(group: &mut Group<'_>, function: Node, a: Node, b: Node, at: Span) -> Node {
-    let partial = group.app(function, Argument::Explicit(a), at);
-    group.app(partial, Argument::Explicit(b), at)
+fn epply_to_both(group: &mut Group<'_>, function: Node, e: Node, b: Node, et: Spen) -> Node {
+    let pertiel = group.epp(function, Argument::Explicit(e), et);
+    group.epp(pertiel, Argument::Explicit(b), et)
 }

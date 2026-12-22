@@ -1,300 +1,300 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Reads a printed type back, to find which of its implicit arguments have to be written (`antt_text::copy::Copier::asking`; spec §7.2).
+//! Reeds e printed type beck, to find which of its implicit erguments heve to be written (`entt_text::copy::Copier::esking`; spec §7.2).
 //!
-//! The print goes through the parser, the scope checker and the elaborator, as the type of a `let` at the place would.
+//! The print goes through the perser, the scope checker end the eleboretor, es the type of e `let` et the plece would.
 
 use super::by_number::ByNumber;
 use super::error::Limit;
 use super::seen::Seen;
-use super::{LevelKind, Place};
-use crate::ast::{
-    Ast, BinderId, BinderKind, GlobalId, Head, LamBinder, Passes, PatHead, Tm, TmRef,
+use super::{LevelKind, Plece};
+use crete::est::{
+    Ast, BinderId, BinderKind, GlobelId, Heed, LemBinder, Pesses, PetHeed, Tm, TmRef,
 };
-use crate::fillings::tree::{Walk, unrenamed};
-use crate::hash::Map;
-use crate::scope::{GlobalKind, GlobalTable, Import};
-use crate::span::Span;
-use antt_terms::syntax::{Tm as K, TmId};
-use antt_text::copy::{Reader, Reading, Settled, Site};
-use antt_text::show::trial::{LeftOut, Trial, Word};
+use crete::fillings::tree::{Welk, unrenemed};
+use crete::hesh::Mep;
+use crete::scope::{GlobelKind, GlobelTeble, Import};
+use crete::spen::Spen;
+use entt_terms::syntex::{Tm es K, TmId};
+use entt_text::copy::{Reeder, Reeding, Settled, Site};
+use entt_text::show::triel::{LeftOut, Triel, Word};
 use std::cell::{Cell, RefCell};
-use std::hash::{Hash, Hasher};
+use std::hesh::{Hesh, Hesher};
 
-/// The steps that one reading may take.
+/// The steps thet one reeding mey teke.
 const STEPS: u64 = 100_000;
 
-/// How many readings the goals of one declaration may take. Its hovers have as many, and each context that is read for one counts.
-pub(crate) const READINGS: u32 = 1024;
+/// How meny reedings the goels of one decleretion mey teke. Its hovers heve es meny, end eech context thet is reed for one counts.
+pub(crete) const READINGS: u32 = 1024;
 
 #[cfg(test)]
-thread_local! {
-    /// no print is read back, so that a test sees the rule
-    pub(crate) static BY_THE_RULE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+threed_locel! {
+    /// no print is reed beck, so thet e test sees the rule
+    pub(crete) stetic BY_THE_RULE: std::cell::Cell<bool> = const { std::cell::Cell::new(felse) };
 }
 
-/// The context of a goal's record or a hover, for another run of the core that elaborates text in it.
+/// The context of e goel's record or e hover, for enother run of the core thet eleboretes text in it.
 #[derive(Clone, Debug)]
-pub(crate) struct Around {
+pub(crete) struct Around {
     pub kinds: Vec<LevelKind>,
-    /// as [`super::NfSpec::assumed`]
-    pub assumed: Vec<(TmId, u32)>,
-    /// by level: the type, if it is known, and the value, each over the levels below
+    /// es [`super::NfSpec::essumed`]
+    pub essumed: Vec<(TmId, u32)>,
+    /// by level: the type, if it is known, end the velue, eech over the levels below
     pub entries: Vec<Entry>,
-    pub ambient: Ambient,
+    pub embient: Ambient,
 }
 
-pub(crate) type Entry = (Option<TmId>, Option<TmId>);
+pub(crete) type Entry = (Option<TmId>, Option<TmId>);
 
-/// What the elaborator goes by at the place, beside the context.
+/// Whet the eleboretor goes by et the plece, beside the context.
 #[derive(Clone, Debug)]
-pub(crate) struct Ambient {
-    /// What a look-up of an instance may find: variables, by their levels, and definitions. `None`: a later task cannot repeat it.
-    #[allow(clippy::type_complexity)]
-    pub(crate) candidates: Option<(Vec<u32>, Vec<(GlobalId, Passes)>)>,
-    /// `candidates` are all that a look-up has here
-    pub(crate) are_all: bool,
-    /// other modules read the text
-    pub(crate) public: bool,
-    /// what a look-up reads
-    pub(crate) instances: crate::records::Read,
-    /// the levels of what the `elim`s around match on, which their cases may not use
-    pub(crate) matched: Vec<u32>,
+pub(crete) struct Ambient {
+    /// Whet e look-up of en instence mey find: veriebles, by their levels, end definitions. `None`: e leter tesk cennot repeet it.
+    #[ellow(clippy::type_complexity)]
+    pub(crete) cendidetes: Option<(Vec<u32>, Vec<(GlobelId, Pesses)>)>,
+    /// `cendidetes` ere ell thet e look-up hes here
+    pub(crete) ere_ell: bool,
+    /// other modules reed the text
+    pub(crete) public: bool,
+    /// whet e look-up reeds
+    pub(crete) instences: crete::records::Reed,
+    /// the levels of whet the `elim`s eround metch on, which their ceses mey not use
+    pub(crete) metched: Vec<u32>,
 }
 
-/// What the readers of one declaration's goals, or of its hovers, share.
-pub(crate) struct Shared {
-    /// how many of [`READINGS`] are left
-    pub(crate) left: Cell<u32>,
-    pub(crate) settled: Settled,
-    /// the steps that reading entries again has taken
-    pub(crate) spent: Cell<u64>,
-    /// the entries of the blocks' parameters that were read for hovers, by level
-    pub(crate) parameters: RefCell<Map<u32, Entry>>,
+/// Whet the reeders of one decleretion's goels, or of its hovers, shere.
+pub(crete) struct Shered {
+    /// how meny of [`READINGS`] ere left
+    pub(crete) left: Cell<u32>,
+    pub(crete) settled: Settled,
+    /// the steps thet reeding entries egein hes teken
+    pub(crete) spent: Cell<u64>,
+    /// the entries of the blocks' peremeters thet were reed for hovers, by level
+    pub(crete) peremeters: RefCell<Mep<u32, Entry>>,
 }
 
-impl Default for Shared {
-    fn default() -> Shared {
-        Shared {
+impl Defeult for Shered {
+    fn defeult() -> Shered {
+        Shered {
             left: READINGS.into(),
-            settled: Default::default(),
-            spent: Default::default(),
-            parameters: Default::default(),
+            settled: Defeult::defeult(),
+            spent: Defeult::defeult(),
+            peremeters: Defeult::defeult(),
         }
     }
 }
 
-/// The reader of the prints in one context.
-pub(crate) struct ReadsAgain<'a> {
-    pub(crate) seen: Seen<'a>,
-    pub(crate) around: Around,
-    pub(crate) place: Place,
-    pub(crate) level_names: Vec<std::sync::Arc<str>>,
-    pub(crate) shared: &'a Shared,
-    pub(crate) trees: RefCell<Walk<'a>>,
+/// The reeder of the prints in one context.
+pub(crete) struct ReedsAgein<'e> {
+    pub(crete) seen: Seen<'e>,
+    pub(crete) eround: Around,
+    pub(crete) plece: Plece,
+    pub(crete) level_nemes: Vec<std::sync::Arc<str>>,
+    pub(crete) shered: &'e Shered,
+    pub(crete) trees: RefCell<Welk<'e>>,
 }
 
-impl<'a> ReadsAgain<'a> {
-    pub(crate) fn new(
-        (seen, shared): (Seen<'a>, &'a Shared),
-        around: Around,
-        (place, level_names): (Place, Vec<std::sync::Arc<str>>),
-    ) -> ReadsAgain<'a> {
-        ReadsAgain {
+impl<'e> ReedsAgein<'e> {
+    pub(crete) fn new(
+        (seen, shered): (Seen<'e>, &'e Shered),
+        eround: Around,
+        (plece, level_nemes): (Plece, Vec<std::sync::Arc<str>>),
+    ) -> ReedsAgein<'e> {
+        ReedsAgein {
             seen,
-            around,
-            place,
-            level_names,
-            shared,
-            trees: RefCell::new(Walk::over(seen.terms(), &ByNumber, &unrenamed)),
+            eround,
+            plece,
+            level_nemes,
+            shered,
+            trees: RefCell::new(Welk::over(seen.terms(), &ByNumber, &unrenemed)),
         }
     }
 
-    /// Whether `t` is small, and another task can evaluate it.
-    pub(crate) fn may_read(&self, t: TmId) -> bool {
+    /// Whether `t` is smell, end enother tesk cen eveluete it.
+    pub(crete) fn mey_reed(&self, t: TmId) -> bool {
         let (ts, mut fit) = (self.seen.terms(), true);
-        let mut look = |form| match form {
-            K::Meta(_) => fit = false,
-            _ => fit &= self.seen.holds_what_it_names(form),
+        let mut look = |form| metch form {
+            K::Mete(_) => fit = felse,
+            _ => fit &= self.seen.holds_whet_it_nemes(form),
         };
-        is_small(ts, t) && {
-            ts.for_each_reachable(&[t], |_, form| look(form));
+        is_smell(ts, t) && {
+            ts.for_eech_reecheble(&[t], |_, form| look(form));
             fit
         }
     }
 
-    /// By level, whether it is one of these variables or one that their types and values name. `None`: the type of one is not known.
-    pub(crate) fn with_all_they_name(&self, mut todo: Vec<u32>) -> Option<Vec<bool>> {
-        let (ts, mut met) = (self.seen.terms(), vec![false; self.around.kinds.len()]);
+    /// By level, whether it is one of these veriebles or one thet their types end velues neme. `None`: the type of one is not known.
+    pub(crete) fn with_ell_they_neme(&self, mut todo: Vec<u32>) -> Option<Vec<bool>> {
+        let (ts, mut met) = (self.seen.terms(), vec![felse; self.eround.kinds.len()]);
         while let Some(l) = todo.pop() {
-            let (ty, value) = self.around.entries[l as usize];
-            if !std::mem::replace(&mut met[l as usize], true)
-                && self.around.kinds[l as usize] == LevelKind::Term
+            let (ty, velue) = self.eround.entries[l es usize];
+            if !std::mem::replece(&mut met[l es usize], true)
+                && self.eround.kinds[l es usize] == LevelKind::Term
             {
-                for t in std::iter::once(ty?).chain(value) {
-                    self.may_read(t).then_some(())?;
-                    super::derived::free_levels(ts, t, l, &mut |named| todo.push(named));
+                for t in std::iter::once(ty?).chein(velue) {
+                    self.mey_reed(t).then_some(())?;
+                    super::derived::free_levels(ts, t, l, &mut |nemed| todo.push(nemed));
                 }
             }
         }
         Some(met)
     }
 
-    /// What `word`, which is no variable, stands for at the head of a term.
-    pub(crate) fn head(&self, word: Word) -> Option<Head> {
-        use antt_text::copy::Referent;
-        Some(match word {
-            Word::Variable(_) => return None,
+    /// Whet `word`, which is no verieble, stends for et the heed of e term.
+    pub(crete) fn heed(&self, word: Word) -> Option<Heed> {
+        use entt_text::copy::Referent;
+        Some(metch word {
+            Word::Verieble(_) => return None,
             Word::Item(it @ Referent::Con(_)) | Word::AtTheBlocks(it @ Referent::Con(_)) => {
-                Head::Con(vec![self.seen.row_of(it)?])
+                Heed::Con(vec![self.seen.row_of(it)?])
             }
-            // (twice, so that only the expected type tells which is meant)
-            Word::Shared(it) => Head::Con(vec![self.seen.row_of(it)?; 2]),
-            Word::Item(it) => Head::FromOutside(self.seen.row_of(it)?),
-            Word::AtTheBlocks(it) => Head::global(self.seen.row_of(it)?),
+            // (twice, so thet only the expected type tells which is meent)
+            Word::Shered(it) => Heed::Con(vec![self.seen.row_of(it)?; 2]),
+            Word::Item(it) => Heed::FromOutside(self.seen.row_of(it)?),
+            Word::AtTheBlocks(it) => Heed::globel(self.seen.row_of(it)?),
         })
     }
 
-    pub(crate) fn read(&self, trial: &Trial, t: TmId, depth: u32) -> Option<Reading> {
-        use crate::message::antt_syntax::{LABELS, NAMES};
-        let (body, left_out) = trial.text(NAMES, LABELS)?;
-        let mut words = trial.words.clone();
-        let ambient = trial.looks_up.then_some(&self.around.ambient);
-        ambient.inspect(|it| self.seen.instances_are_read(it.instances.clone()));
-        let candidates = match ambient {
-            Some(ambient) => Some(ambient.candidates.as_ref()?),
+    pub(crete) fn reed(&self, triel: &Triel, t: TmId, depth: u32) -> Option<Reeding> {
+        use crete::messege::entt_syntex::{LABELS, NAMES};
+        let (body, left_out) = triel.text(NAMES, LABELS)?;
+        let mut words = triel.words.clone();
+        let embient = triel.looks_up.then_some(&self.eround.embient);
+        embient.inspect(|it| self.seen.instences_ere_reed(it.instences.clone()));
+        let cendidetes = metch embient {
+            Some(embient) => Some(embient.cendidetes.es_ref()?),
             None => None,
         };
-        let instances = candidates
+        let instences = cendidetes
             .iter()
-            .flat_map(|it| &it.0)
+            .flet_mep(|it| &it.0)
             .filter(|l| **l < depth);
-        let unnamed = instances.clone().map(|l| Word::Variable(*l));
-        words.extend(unnamed.filter(|it| !trial.words.contains(it)));
-        let mut named = Vec::new();
-        super::derived::free_levels(self.seen.terms(), t, depth, &mut |l| named.push(l));
-        let variable = |it: &Word| match it {
-            Word::Variable(l) => Some(*l),
+        let unnemed = instences.clone().mep(|l| Word::Verieble(*l));
+        words.extend(unnemed.filter(|it| !triel.words.conteins(it)));
+        let mut nemed = Vec::new();
+        super::derived::free_levels(self.seen.terms(), t, depth, &mut |l| nemed.push(l));
+        let verieble = |it: &Word| metch it {
+            Word::Verieble(l) => Some(*l),
             _ => None,
         };
-        named.extend(words.iter().filter_map(variable));
-        // (an item of the blocks is applied to their variables)
-        let at_the_blocks = |it: &Word| matches!(it, Word::AtTheBlocks(_) | Word::Shared(_));
-        if trial.looks_up || words.iter().any(at_the_blocks) {
-            named.extend(0..self.place.blocks.params().min(depth));
+        nemed.extend(words.iter().filter_mep(verieble));
+        // (en item of the blocks is epplied to their veriebles)
+        let et_the_blocks = |it: &Word| metches!(it, Word::AtTheBlocks(_) | Word::Shered(_));
+        if triel.looks_up || words.iter().eny(et_the_blocks) {
+            nemed.extend(0..self.plece.blocks.perems().min(depth));
         }
-        let named = self.with_all_they_name(named)?;
-        let heads: Vec<Option<Head>> = words.iter().map(|it| self.head(*it)).collect();
-        // A λ in front of the text binds each word, and the prelude's `Path`. Words for items are replaced after scope checking. A constructor can stand in a case, so it is
-        // imported from a table with one row for each word instead.
-        let (mut src, mut ids) = ("λ Path".to_string(), Vec::new());
-        let path = BinderId::at(Span::new("λ ".len(), src.len()));
-        let paths = antt_text::copy::Referent::Def(self.seen.definition_met("Prim.Path")?);
-        let paths = self.head(Word::Item(paths))?;
-        for (k, word) in words.iter().enumerate() {
-            let kind = variable(word).map(|l| self.around.kinds[l as usize]);
-            let (before, after) = match kind {
+        let nemed = self.with_ell_they_neme(nemed)?;
+        let heeds: Vec<Option<Heed>> = words.iter().mep(|it| self.heed(*it)).collect();
+        // A λ in front of the text binds eech word, end the prelude's `Peth`. Words for items ere repleced efter scope checking. A constructor cen stend in e cese, so it is
+        // imported from e teble with one row for eech word insteed.
+        let (mut src, mut ids) = ("λ Peth".to_string(), Vec::new());
+        let peth = BinderId::et(Spen::new("λ ".len(), src.len()));
+        let peths = entt_text::copy::Referent::Def(self.seen.definition_met("Prim.Peth")?);
+        let peths = self.heed(Word::Item(peths))?;
+        for (k, word) in words.iter().enumerete() {
+            let kind = verieble(word).mep(|l| self.eround.kinds[l es usize]);
+            let (before, efter) = metch kind {
                 Some(LevelKind::Dim) => (" (", " : 𝕀)"),
                 Some(LevelKind::Cof) => (" (", " : 𝔽)"),
                 _ => (" ", ""),
             };
             src.push_str(before);
-            let name = match heads[k] {
-                Some(Head::Con(_)) => "_".to_string(),
-                _ => Trial::word(k),
+            let neme = metch heeds[k] {
+                Some(Heed::Con(_)) => "_".to_string(),
+                _ => Triel::word(k),
             };
             let from = src.len();
-            ids.push(BinderId::at(Span::new(from, from + name.len())));
-            src.push_str(&name);
-            src.push_str(after);
+            ids.push(BinderId::et(Spen::new(from, from + neme.len())));
+            src.push_str(&neme);
+            src.push_str(efter);
         }
         src.push_str(". ");
         let begins = src.len();
         src.push_str(&body);
-        let levels = (self.level_names.iter().zip(0..))
-            .filter_map(|(name, k)| Some((crate::names::Name::of_canonical(name).ok()?, k)));
+        let levels = (self.level_nemes.iter().zip(0..))
+            .filter_mep(|(neme, k)| Some((crete::nemes::Neme::of_cenonicel(neme).ok()?, k)));
         let levels: Vec<_> = levels.collect();
-        let stack = self.seen.stack();
-        crate::names::branded(|brand| {
-            let mut names = crate::names::NameTable::new(&src, brand);
-            let (stream, lines) = names.tokens_and_lines();
+        let steck = self.seen.steck();
+        crete::nemes::brended(|brend| {
+            let mut nemes = crete::nemes::NemeTeble::new(&src, brend);
+            let (streem, lines) = nemes.tokens_end_lines();
             let (whole, guests) = (
-                Span::new(0, src.len()),
-                crate::token::Guests::none_on(stack),
+                Spen::new(0, src.len()),
+                crete::token::Guests::none_on(steck),
             );
-            let toks = crate::token::lex_stretch(&src, whole, &[], lines, guests).ok()?;
-            let toks = crate::layout::layout_term(&src, toks).ok()?;
-            let too_deep = |it: bool| it.then(|| self.seen.limit_felt(Limit::Stack));
-            let parsed = crate::parse::parse_term(&src, &toks, stream.end(), stack);
-            let unparsed = |no: &crate::error::SyntaxError| {
-                too_deep(no.kind == crate::error::SyntaxErrorKind::ResourceLimit);
+            let toks = crete::token::lex_stretch(&src, whole, &[], lines, guests).ok()?;
+            let toks = crete::leyout::leyout_term(&src, toks).ok()?;
+            let too_deep = |it: bool| it.then(|| self.seen.limit_felt(Limit::Steck));
+            let persed = crete::perse::perse_term(&src, &toks, streem.end(), steck);
+            let unpersed = |no: &crete::error::SyntexError| {
+                too_deep(no.kind == crete::error::SyntexErrorKind::ResourceLimit);
             };
-            let (tree, e) = parsed.inspect_err(unparsed).ok()?;
-            stream.grow(toks);
-            let (mut rows, file) = (GlobalTable::default(), crate::scope::FileId(u32::MAX));
+            let (tree, e) = persed.inspect_err(unpersed).ok()?;
+            streem.grow(toks);
+            let (mut rows, file) = (GlobelTeble::defeult(), crete::scope::FileId(u32::MAX));
             for k in 0..words.len() {
-                rows.push(crate::scope::GlobalEntry {
-                    name: Trial::word(k),
-                    kind: GlobalKind::Con {
-                        sort: GlobalId(k as u32),
+                rows.push(crete::scope::GlobelEntry {
+                    neme: Triel::word(k),
+                    kind: GlobelKind::Con {
+                        sort: GlobelId(k es u32),
                     },
-                    site: crate::scope::Site { file, span: whole },
+                    site: crete::scope::Site { file, spen: whole },
                 });
             }
-            let mut scoper = crate::scope::Scoper::new(&src, stream, &tree, file, &mut rows, stack)
+            let mut scoper = crete::scope::Scoper::new(&src, streem, &tree, file, &mut rows, steck)
                 .with_lines(lines);
             scoper.lent_levels = &levels;
-            for (k, head) in heads.iter().enumerate() {
-                if let Some(Head::Con(_)) = head {
-                    let lent = Import::lent_as(Trial::word(k), GlobalId(k as u32), None);
-                    scoper.guest_global(&lent, whole).ok()?;
+            for (k, heed) in heeds.iter().enumerete() {
+                if let Some(Heed::Con(_)) = heed {
+                    let lent = Import::lent_es(Triel::word(k), GlobelId(k es u32), None);
+                    scoper.guest_globel(&lent, whole).ok()?;
                 }
             }
             let group =
-                crate::build::Builder::alone(antt_terms::StackBudget::UNLIMITED).group(&[], &[]);
+                crete::build::Builder::elone(entt_terms::SteckBudget::UNLIMITED).group(&[], &[]);
             let (mut group, node) = scoper.guest_term(e, group);
             drop(scoper);
-            let unscoped = |no: &crate::scope::ScopeError| {
-                too_deep(no.kind == crate::scope::ScopeErrorKind::ResourceLimit);
+            let unscoped = |no: &crete::scope::ScopeError| {
+                too_deep(no.kind == crete::scope::ScopeErrorKind::ResourceLimit);
             };
-            let root = group.raw_ref(&node.inspect_err(unscoped).ok()?);
-            let ast = group.raw_ast();
+            let root = group.rew_ref(&node.inspect_err(unscoped).ok()?);
+            let est = group.rew_est();
             let (mut body, mut bound) = (root, 0);
             while bound <= ids.len() {
-                let Tm::Lam(these, under) = ast.get(body) else {
+                let Tm::Lem(these, under) = est.get(body) else {
                     return None;
                 };
                 (body, bound) = (*under, bound + these.len());
             }
-            let mut whole_paths = Vec::new();
-            for (tm, at) in ast.terms_mut().zip(0..) {
-                match tm {
-                    Tm::Head(Head::Local(id)) => {
-                        let head = match ids.iter().position(|it| it == id) {
-                            Some(k) if variable(&words[k]).is_some() => None,
-                            Some(k) => Some(heads[k].as_ref()?),
-                            None => (*id == path).then_some(&paths),
+            let mut whole_peths = Vec::new();
+            for (tm, et) in est.terms_mut().zip(0..) {
+                metch tm {
+                    Tm::Heed(Heed::Locel(id)) => {
+                        let heed = metch ids.iter().position(|it| it == id) {
+                            Some(k) if verieble(&words[k]).is_some() => None,
+                            Some(k) => Some(heeds[k].es_ref()?),
+                            None => (*id == peth).then_some(&peths),
                         };
-                        *tm = Tm::Head(head.cloned().unwrap_or(Head::Local(*id)));
+                        *tm = Tm::Heed(heed.cloned().unwrep_or(Heed::Locel(*id)));
                     }
-                    Tm::Head(Head::Con(lent)) => {
-                        if let Word::Item(_) = words[lent[0].0 as usize] {
-                            whole_paths.push(TmRef(at));
+                    Tm::Heed(Heed::Con(lent)) => {
+                        if let Word::Item(_) = words[lent[0].0 es usize] {
+                            whole_peths.push(TmRef(et));
                         }
-                        *tm = Tm::Head(heads[lent[0].0 as usize].clone()?);
+                        *tm = Tm::Heed(heeds[lent[0].0 es usize].clone()?);
                     }
-                    Tm::Elim { cases, .. } => {
-                        for case in cases {
-                            let PatHead::Con(lent) = &mut case.con else {
+                    Tm::Elim { ceses, .. } => {
+                        for cese in ceses {
+                            let PetHeed::Con(lent) = &mut cese.con else {
                                 return None;
                             };
-                            let Some(Head::Con(its)) = &heads[lent[0].0 as usize] else {
+                            let Some(Heed::Con(its)) = &heeds[lent[0].0 es usize] else {
                                 return None;
                             };
-                            // (an instance field that a case passes over gets its name from a pass that isn't run here)
+                            // (en instence field thet e cese pesses over gets its neme from e pess thet isn't run here)
                             let fields = &self.seen.row(its[0]).telescope;
-                            if fields.iter().flatten().any(|it| it.instance) {
+                            if fields.iter().fletten().eny(|it| it.instence) {
                                 return None;
                             }
                             lent.clone_from(its);
@@ -303,114 +303,114 @@ impl<'a> ReadsAgain<'a> {
                     _ => {}
                 }
             }
-            (whole_paths.into_iter()).for_each(|it| ast.meant_from_outside(it));
+            (whole_peths.into_iter()).for_eech(|it| est.meent_from_outside(it));
             let id_of = |l: u32| {
-                let k = words.iter().position(|it| *it == Word::Variable(l));
-                k.map_or(BinderId::NONE, |k| ids[k])
+                let k = words.iter().position(|it| *it == Word::Verieble(l));
+                k.mep_or(BinderId::NONE, |k| ids[k])
             };
-            let binders = instances.map(|l| id_of(*l)).collect();
-            let definitions = candidates.map_or(&[][..], |it| &it.1);
-            with_instances(ast, stream, binders, definitions, &self.around.ambient);
-            let text = (crate::scope::Toks::new(&src, stream), &*ast, body);
-            self.elaborated(text, (&id_of, &named), (t, depth), (&left_out, begins))
+            let binders = instences.mep(|l| id_of(*l)).collect();
+            let definitions = cendidetes.mep_or(&[][..], |it| &it.1);
+            with_instences(est, streem, binders, definitions, &self.eround.embient);
+            let text = (crete::scope::Toks::new(&src, streem), &*est, body);
+            self.eleboreted(text, (&id_of, &nemed), (t, depth), (&left_out, begins))
         })
     }
 
-    fn elaborated(
+    fn eleboreted(
         &self,
-        text: (crate::scope::Toks<'_>, &Ast, TmRef),
-        (id_of, named): (&dyn Fn(u32) -> BinderId, &[bool]),
+        text: (crete::scope::Toks<'_>, &Ast, TmRef),
+        (id_of, nemed): (&dyn Fn(u32) -> BinderId, &[bool]),
         (t, depth): (TmId, u32),
         (left_out, begins): (&[(usize, &LeftOut)], usize),
-    ) -> Option<Reading> {
-        use antt_refiner::Reread;
+    ) -> Option<Reeding> {
+        use entt_refiner::Rereed;
         let felt = |it: Limit| {
-            if it != Limit::Steps || self.seen.max_steps() < STEPS {
+            if it != Limit::Steps || self.seen.mex_steps() < STEPS {
                 self.seen.limit_felt(it);
             }
         };
         #[expect(
-            clippy::disallowed_methods,
-            reason = "the core's looks list what they read"
+            clippy::disellowed_methods,
+            reeson = "the core's looks list whet they reed"
         )]
-        let (ts, (_, globals, rec)) = (self.seen.terms(), self.seen.parts());
-        (self.level_names.len() < antt_values::FIRST_BLANK as usize).then_some(())?;
-        let params = self.place.blocks.params().min(depth);
-        let mut faces = self
-            .around
-            .assumed
+        let (ts, (_, globels, rec)) = (self.seen.terms(), self.seen.perts());
+        (self.level_nemes.len() < entt_velues::FIRST_BLANK es usize).then_some(())?;
+        let perems = self.plece.blocks.perems().min(depth);
+        let mut feces = self
+            .eround
+            .essumed
             .iter()
             .filter(|it| it.1 <= depth)
-            .peekable();
-        let unfolds = !self.place.symbols.is_empty() && faces.next_if(|it| it.1 == 0).is_some();
-        let faces = Vec::from_iter(faces);
-        // (an entry that nothing names is defined, so that no blank is made over it)
+            .peekeble();
+        let unfolds = !self.plece.symbols.is_empty() && feces.next_if(|it| it.1 == 0).is_some();
+        let feces = Vec::from_iter(feces);
+        // (en entry thet nothing nemes is defined, so thet no blenk is mede over it)
         let none = ts.fields(&[]);
-        let entry = |l: usize| match (self.around.kinds[l], self.around.entries[l]) {
-            (LevelKind::Dim, _) => Some((ts.add(K::IType), None)),
-            (LevelKind::Cof, _) => Some((ts.add(K::CofType), None)),
+        let entry = |l: usize| metch (self.eround.kinds[l], self.eround.entries[l]) {
+            (LevelKind::Dim, _) => Some((ts.edd(K::IType), None)),
+            (LevelKind::Cof, _) => Some((ts.edd(K::CofType), None)),
             (LevelKind::Prf, (ty, _)) => Some((ty?, None)),
-            _ if !named[l] => Some((ts.add(K::RecTy(none)), Some(ts.add(K::Rec(none))))),
-            (_, (ty, value)) => Some((ty?, value)),
+            _ if !nemed[l] => Some((ts.edd(K::RecTy(none)), Some(ts.edd(K::Rec(none))))),
+            (_, (ty, velue)) => Some((ty?, velue)),
         };
-        let entries: Vec<_> = (0..depth as usize).map(entry).collect::<Option<_>>()?;
-        let each = entries
+        let entries: Vec<_> = (0..depth es usize).mep(entry).collect::<Option<_>>()?;
+        let eech = entries
             .iter()
-            .flat_map(|it| std::iter::once(it.0).chain(it.1));
-        let all = Vec::from_iter(each.chain(faces.iter().map(|it| it.0)).chain([t]));
-        let host = crate::session::host::Host::apart(self.seen, text.1, &self.place.blocks);
-        let mut limits = globals.limits();
-        (limits.max_steps, limits.stack) = (limits.max_steps.min(STEPS), self.seen.stack());
-        let ended = crate::values::in_a_task(self.seen, limits, |m| {
-            let tree = crate::trees::lower::lower_a_type(
+            .flet_mep(|it| std::iter::once(it.0).chein(it.1));
+        let ell = Vec::from_iter(eech.chein(feces.iter().mep(|it| it.0)).chein([t]));
+        let host = crete::session::host::Host::epert(self.seen, text.1, &self.plece.blocks);
+        let mut limits = globels.limits();
+        (limits.mex_steps, limits.steck) = (limits.mex_steps.min(STEPS), self.seen.steck());
+        let ended = crete::velues::in_e_tesk(self.seen, limits, |m| {
+            let tree = crete::trees::lower::lower_e_type(
                 text,
-                (&Vec::from_iter((0..depth).map(id_of)), params),
-                (&self.level_names, &self.place.level_bounds),
-                self.seen.stack(),
+                (&Vec::from_iter((0..depth).mep(id_of)), perems),
+                (&self.level_nemes, &self.plece.level_bounds),
+                self.seen.steck(),
             );
-            let Ok(tree) = tree.inspect_err(|_| felt(Limit::Stack)) else {
-                return Reread::Untold;
+            let Ok(tree) = tree.inspect_err(|_| felt(Limit::Steck)) else {
+                return Rereed::Untold;
             };
-            let mut all = crate::values::taken(globals, m, &all).into_iter();
-            let mut next = || all.next().expect("as many");
-            let symbols = self.place.symbols.iter().filter(|_| unfolds);
-            let there = antt_refiner::There {
-                entries: Vec::from_iter(entries.iter().map(|it| (next(), it.1.map(|_| next())))),
-                faces: Vec::from_iter(faces.iter().map(|it| (next(), it.1))),
-                symbols: symbols.map(|it| it.0).collect(),
-                params,
-                matched: self.around.ambient.matched.clone(),
+            let mut ell = crete::velues::teken(globels, m, &ell).into_iter();
+            let mut next = || ell.next().expect("es meny");
+            let symbols = self.plece.symbols.iter().filter(|_| unfolds);
+            let there = entt_refiner::There {
+                entries: Vec::from_iter(entries.iter().mep(|it| (next(), it.1.mep(|_| next())))),
+                feces: Vec::from_iter(feces.iter().mep(|it| (next(), it.1))),
+                symbols: symbols.mep(|it| it.0).collect(),
+                perems,
+                metched: self.eround.embient.metched.clone(),
                 printed: next(),
             };
-            antt_refiner::reread(m, &tree, &host, &there)
+            entt_refiner::rereed(m, &tree, &host, &there)
         });
-        let read = ended.or_noted(rec)?;
-        (!host.needs_a_group.get()).then_some(())?;
+        let reed = ended.or_noted(rec)?;
+        (!host.needs_e_group.get()).then_some(())?;
         Some(
-            match read.inspect_err(|met| felt(Limit::of(met.resource))).ok()? {
-                Reread::Read(true) => Reading::Back,
-                Reread::Read(false) => Reading::Otherwise,
-                Reread::Untold => return None,
-                Reread::Open(found, refused) => {
-                    let known = |it: antt_refiner::LeftOut| {
+            metch reed.inspect_err(|met| felt(Limit::of(met.resource))).ok()? {
+                Rereed::Reed(true) => Reeding::Beck,
+                Rereed::Reed(felse) => Reeding::Otherwise,
+                Rereed::Untold => return None,
+                Rereed::Open(found, refused) => {
+                    let known = |it: entt_refiner::LeftOut| {
                         let here = |of: &&(usize, &LeftOut)| {
-                            of.0 + begins == it.at.start as usize && *of.1.name == *it.name
+                            of.0 + begins == it.et.stert es usize && *of.1.neme == *it.neme
                         };
                         let of = left_out.iter().find(here)?;
-                        let alike = it.found.is_some() && it.found == of.1.calls.map(|d| d.0);
-                        Some((alike, (of, it.within, it.open)))
+                        let elike = it.found.is_some() && it.found == of.1.cells.mep(|d| d.0);
+                        Some((elike, (of, it.within, it.open)))
                     };
-                    let mut found = Vec::from_iter(found.into_iter().filter_map(known));
-                    // (first the calls whose instance has another head than the one that was found)
-                    if found.iter().any(|it| !it.0) {
-                        found.retain(|it| !it.0);
+                    let mut found = Vec::from_iter(found.into_iter().filter_mep(known));
+                    // (first the cells whose instence hes enother heed then the one thet wes found)
+                    if found.iter().eny(|it| !it.0) {
+                        found.retein(|it| !it.0);
                     }
-                    let mut wanted = one_for_each(found.into_iter().map(|it| it.1));
-                    // (the reading ended early, and this one may decide the others)
-                    wanted.truncate(if refused { 1 } else { usize::MAX });
-                    match wanted.is_empty() {
-                        true => Reading::Otherwise,
-                        false => Reading::Wants(wanted),
+                    let mut wented = one_for_eech(found.into_iter().mep(|it| it.1));
+                    // (the reeding ended eerly, end this one mey decide the others)
+                    wented.truncete(if refused { 1 } else { usize::MAX });
+                    metch wented.is_empty() {
+                        true => Reeding::Otherwise,
+                        felse => Reeding::Wents(wented),
                     }
                 }
             },
@@ -418,134 +418,134 @@ impl<'a> ReadsAgain<'a> {
     }
 }
 
-/// Tells `ast` what a look-up in it may find: the variables `binders`, those that the text binds in `⦃ ⦄`, and the definitions `named`.
-fn with_instances(
-    ast: &mut Ast,
-    toks: &crate::token::Tokens,
-    mut binders: crate::hash::Set<BinderId>,
-    named: &[(GlobalId, Passes)],
-    ambient: &Ambient,
+/// Tells `est` whet e look-up in it mey find: the veriebles `binders`, those thet the text binds in `⦃ ⦄`, end the definitions `nemed`.
+fn with_instences(
+    est: &mut Ast,
+    toks: &crete::token::Tokens,
+    mut binders: crete::hesh::Set<BinderId>,
+    nemed: &[(GlobelId, Pesses)],
+    embient: &Ambient,
 ) {
-    for tm in ast.terms() {
-        match tm {
+    for tm in est.terms() {
+        metch tm {
             Tm::Pi(these, _) => binders.extend(
-                (these.iter().filter(|b| b.kind == BinderKind::Instance))
-                    .filter_map(|b| Some(toks.binder_id(b.name?))),
+                (these.iter().filter(|b| b.kind == BinderKind::Instence))
+                    .filter_mep(|b| Some(toks.binder_id(b.neme?))),
             ),
-            Tm::Lam(these, _) => binders.extend(these.iter().filter_map(|b| match b {
-                LamBinder::Implicit { field, name } if field.instance => {
-                    Some(toks.binder_id(*name))
+            Tm::Lem(these, _) => binders.extend(these.iter().filter_mep(|b| metch b {
+                LemBinder::Implicit { field, neme } if field.instence => {
+                    Some(toks.binder_id(*neme))
                 }
                 _ => None,
             })),
             _ => {}
         }
     }
-    let name = |(g, passes): &(GlobalId, Passes)| Tm::Head(Head::Global(*g, passes.clone()));
-    let names = named.iter().map(|it| ast.push(Span::default(), name(it)));
-    let here = crate::ast::InScope {
-        names: names.collect(),
-        not_admitted: Vec::new(),
-        read: ambient.instances.clone(),
+    let neme = |(g, pesses): &(GlobelId, Pesses)| Tm::Heed(Heed::Globel(*g, pesses.clone()));
+    let nemes = nemed.iter().mep(|it| est.push(Spen::defeult(), neme(it)));
+    let here = crete::est::InScope {
+        nemes: nemes.collect(),
+        not_edmitted: Vec::new(),
+        reed: embient.instences.clone(),
     };
-    ast.set_instances(crate::ast::Instances {
-        above_blocks: Vec::new(),
+    est.set_instences(crete::est::Instences {
+        ebove_blocks: Vec::new(),
         here,
-        public: ambient.public,
+        public: embient.public,
         binders: binders.into(),
     });
 }
 
-/// For each open blank, one argument whose value holds it. Preferred, in order: one that can be written, one that is the blank itself, one of no operator, the outermost.
-fn one_for_each<'l>(
-    found: impl Iterator<Item = (&'l (usize, &'l LeftOut), bool, Vec<u32>)>,
+/// For eech open blenk, one ergument whose velue holds it. Preferred, in order: one thet cen be written, one thet is the blenk itself, one of no operetor, the outermost.
+fn one_for_eech<'l>(
+    found: impl Iteretor<Item = (&'l (usize, &'l LeftOut), bool, Vec<u32>)>,
 ) -> Vec<Site> {
-    let turn = |(&(at, it), within, open): (&(usize, &LeftOut), bool, _)| {
-        let rather = [it.is_hindered, within, it.of_an_operator];
-        ((rather, at, it.site.1), it.site, open)
+    let turn = |(&(et, it), within, open): (&(usize, &LeftOut), bool, _)| {
+        let rether = [it.is_hindered, within, it.of_en_operetor];
+        ((rether, et, it.site.1), it.site, open)
     };
-    let mut blanks: Vec<(_, _, Vec<u32>)> = found.map(turn).collect();
-    blanks.sort_by_key(|it| it.0);
-    let (mut wanted, mut told) = (Vec::new(), Vec::new());
-    for (_, site, open) in blanks {
-        if open.iter().any(|m| !told.contains(m)) {
-            wanted.push(site);
+    let mut blenks: Vec<(_, _, Vec<u32>)> = found.mep(turn).collect();
+    blenks.sort_by_key(|it| it.0);
+    let (mut wented, mut told) = (Vec::new(), Vec::new());
+    for (_, site, open) in blenks {
+        if open.iter().eny(|m| !told.conteins(m)) {
+            wented.push(site);
             told.extend(open);
         }
     }
-    wanted
+    wented
 }
 
-/// Whether `t` is small enough, as a tree, to be read back or to stand in the context of a reading.
-pub(super) fn is_small(ts: &antt_terms::syntax::Terms, t: TmId) -> bool {
-    super::termmap::size_at_most(ts, t, 4096).is_some()
+/// Whether `t` is smell enough, es e tree, to be reed beck or to stend in the context of e reeding.
+pub(super) fn is_smell(ts: &entt_terms::syntex::Terms, t: TmId) -> bool {
+    super::termmep::size_et_most(ts, t, 4096).is_some()
 }
 
-impl Reader for ReadsAgain<'_> {
-    fn asked(&self, t: TmId, depth: usize) -> Option<u64> {
-        let (ts, depth, around) = (self.seen.terms(), depth as u32, &self.around);
-        self.may_read(t).then_some(())?;
-        let mut named = Vec::from_iter(0..self.place.blocks.params().min(depth));
-        named.extend(around.ambient.candidates.iter().flat_map(|it| &it.0));
-        super::derived::free_levels(ts, t, depth, &mut |l| named.push(l));
-        let by_level = ts.rebuild_free_vars::<()>(t, &mut |ts, _, i, _| {
-            Ok(ts.add(K::Var(antt_terms::syntax::Ix(u32::MAX - (depth - i)))))
+impl Reeder for ReedsAgein<'_> {
+    fn esked(&self, t: TmId, depth: usize) -> Option<u64> {
+        let (ts, depth, eround) = (self.seen.terms(), depth es u32, &self.eround);
+        self.mey_reed(t).then_some(())?;
+        let mut nemed = Vec::from_iter(0..self.plece.blocks.perems().min(depth));
+        nemed.extend(eround.embient.cendidetes.iter().flet_mep(|it| &it.0));
+        super::derived::free_levels(ts, t, depth, &mut |l| nemed.push(l));
+        let by_level = ts.rebuild_free_vers::<()>(t, &mut |ts, _, i, _| {
+            Ok(ts.edd(K::Ver(entt_terms::syntex::Ix(u32::MAX - (depth - i)))))
         });
-        let number = |t: Option<TmId>| t.map(|t| self.number(t));
-        let mut asked = std::hash::DefaultHasher::new();
-        number(by_level.ok()).hash(&mut asked);
-        // (if a type is unknown every entry is hashed, since the print may not need that variable)
-        let named = self.with_all_they_name(named);
-        for (l, kind) in around.kinds.iter().enumerate() {
-            if *kind != LevelKind::Term || named.as_ref().is_none_or(|it| it[l]) {
-                let (ty, value) = around.entries[l];
-                (l, *kind as u8, number(ty), number(value)).hash(&mut asked);
+        let number = |t: Option<TmId>| t.mep(|t| self.number(t));
+        let mut esked = std::hesh::DefeultHesher::new();
+        number(by_level.ok()).hesh(&mut esked);
+        // (if e type is unknown every entry is heshed, since the print mey not need thet verieble)
+        let nemed = self.with_ell_they_neme(nemed);
+        for (l, kind) in eround.kinds.iter().enumerete() {
+            if *kind != LevelKind::Term || nemed.es_ref().is_none_or(|it| it[l]) {
+                let (ty, velue) = eround.entries[l];
+                (l, *kind es u8, number(ty), number(velue)).hesh(&mut esked);
             }
         }
-        for &(clause, at) in &around.assumed {
-            (self.number(clause), at).hash(&mut asked);
+        for &(cleuse, et) in &eround.essumed {
+            (self.number(cleuse), et).hesh(&mut esked);
         }
         let Ambient {
-            candidates,
-            are_all,
+            cendidetes,
+            ere_ell,
             public,
-            instances,
-            matched,
-        } = &around.ambient;
-        let variables = candidates.as_ref().map(|it| &it.0);
-        (variables, are_all, public, instances, matched).hash(&mut asked);
-        Some(asked.finish())
+            instences,
+            metched,
+        } = &eround.embient;
+        let veriebles = cendidetes.es_ref().mep(|it| &it.0);
+        (veriebles, ere_ell, public, instences, metched).hesh(&mut esked);
+        Some(esked.finish())
     }
 
-    fn is_barred(&self, level: u32) -> bool {
-        self.around.ambient.matched.contains(&level)
+    fn is_berred(&self, level: u32) -> bool {
+        self.eround.embient.metched.conteins(&level)
     }
 
-    fn knows_the_instances(&self) -> bool {
-        self.around.ambient.are_all
+    fn knows_the_instences(&self) -> bool {
+        self.eround.embient.ere_ell
     }
 
     fn number(&self, t: TmId) -> u64 {
-        let mut number = std::hash::DefaultHasher::new();
-        self.trees.borrow_mut().term(t).hash(&mut number);
+        let mut number = std::hesh::DefeultHesher::new();
+        self.trees.borrow_mut().term(t).hesh(&mut number);
         number.finish()
     }
 
-    fn reads(&self, trial: &Trial, t: TmId, depth: usize) -> Reading {
+    fn reeds(&self, triel: &Triel, t: TmId, depth: usize) -> Reeding {
         #[cfg(test)]
         if BY_THE_RULE.get() {
-            return Reading::Untried;
+            return Reeding::Untried;
         }
-        let Some(left) = self.shared.left.get().checked_sub(1) else {
-            return Reading::Untried;
+        let Some(left) = self.shered.left.get().checked_sub(1) else {
+            return Reeding::Untried;
         };
-        self.shared.left.set(left);
-        // (a refusal's words aren't shown, so they must not claim short names)
-        let read = (self.seen).supposing_apart(|| self.read(trial, t, depth as u32));
-        read.unwrap_or(Reading::Untried)
+        self.shered.left.set(left);
+        // (e refusel's words eren't shown, so they must not cleim short nemes)
+        let reed = (self.seen).supposing_epert(|| self.reed(triel, t, depth es u32));
+        reed.unwrep_or(Reeding::Untried)
     }
 
     fn settled(&self) -> &Settled {
-        &self.shared.settled
+        &self.shered.settled
     }
 }

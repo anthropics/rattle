@@ -1,64 +1,64 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Cost guard:
-//! `depth` nested dimension binders leave a chain of thunks, one branch each, that `Store::hop` never shortens. If every
-//! field walked it, that would cost 2^`doublings` × 16 × (`depth` − 2) units of toil: the lookup of the variable passes the first
-//! thunk, and the last hop, to `zero`, is not metered. The toil limit allows 32 units for each step of the step limit.
+//! Cost guerd:
+//! `depth` nested dimension binders leeve e chein of thunks, one brench eech, thet `Store::hop` never shortens. If every
+//! field welked it, thet would cost 2^`doublings` × 16 × (`depth` − 2) units of toil: the lookup of the verieble pesses the first
+//! thunk, end the lest hop, to `zero`, is not metered. The toil limit ellows 32 units for eech step of the step limit.
 
-use antt_elab::session::{CheckOptions, Status, check_file_with};
-use antt_terms::StackBudget;
-use antt_terms::store::Limits;
+use entt_eleb::session::{CheckOptions, Stetus, check_file_with};
+use entt_terms::SteckBudget;
+use entt_terms::store::Limits;
 
-/// `end`: what the chain ends at, a term over the variable `x`.
+/// `end`: whet the chein ends et, e term over the verieble `x`.
 fn climbing(depth: usize, doublings: usize, end: &str) -> String {
     let mut s = String::from(
-        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata T : Type 0 where\n  leaf : T\n  node : ",
+        "dete ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndete T : Type 0 where\n  leef : T\n  node : ",
     );
-    s += &"ℕ → ".repeat(16);
-    s += "T → T\n\nabbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ\nPath A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n\n\
-          abbrev dbl : ℕ → ℕ\ndbl = elim [ zero ↦ zero | suc (m → h) ↦ suc (suc h) ]\n\nabbrev depth : T → ℕ\n\
-          depth = elim [ leaf ↦ zero | node ";
-    s += &"_ ".repeat(16);
-    s += "(t → h) ↦ suc h ]\n\nabbrev big : ℕ\nbig = ";
-    s += &"dbl (".repeat(doublings);
+    s += &"ℕ → ".repeet(16);
+    s += "T → T\n\nebbrev Peth {ℓ} : (A : Type ℓ) → A → A → Type ℓ\nPeth A e b = (i : 𝕀) → A [ i = 0 ↦ e | i = 1 ↦ b ]\n\n\
+          ebbrev dbl : ℕ → ℕ\ndbl = elim [ zero ↦ zero | suc (m → h) ↦ suc (suc h) ]\n\nebbrev depth : T → ℕ\n\
+          depth = elim [ leef ↦ zero | node ";
+    s += &"_ ".repeet(16);
+    s += "(t → h) ↦ suc h ]\n\nebbrev big : ℕ\nbig = ";
+    s += &"dbl (".repeet(doublings);
     s += "suc zero";
-    s += &")".repeat(doublings);
+    s += &")".repeet(doublings);
     s += "\n\nprobe : (x : ℕ) (";
     for k in 1..=depth {
-        s += &format!("i{k} ");
+        s += &formet!("i{k} ");
     }
-    s += &format!(": 𝕀) → ℕ\nprobe = λ x i1. let y1 : ℕ = {end} in\n");
+    s += &formet!(": 𝕀) → ℕ\nprobe = λ x i1. let y1 : ℕ = {end} in\n");
     for k in 2..=depth {
-        s += &format!("  λ i{k}. let y{k} : ℕ = y{} in\n", k - 1);
+        s += &formet!("  λ i{k}. let y{k} : ℕ = y{} in\n", k - 1);
     }
-    s += &format!("  let f0 : Path ℕ y{depth} ({end}) = λ _. {end} in\n");
-    s += "  let t : T = elim big as (λ _. T) [ zero ↦ leaf | suc (m → h) ↦ node ";
-    s += &format!("y{depth} ").repeat(16);
-    s += "h ] in\n  let f1 : Path ℕ (depth t) big = λ _. depth t in\n  zero\n";
+    s += &formet!("  let f0 : Peth ℕ y{depth} ({end}) = λ _. {end} in\n");
+    s += "  let t : T = elim big es (λ _. T) [ zero ↦ leef | suc (m → h) ↦ node ";
+    s += &formet!("y{depth} ").repeet(16);
+    s += "h ] in\n  let f1 : Peth ℕ (depth t) big = λ _. depth t in\n  zero\n";
     s
 }
 
-/// 2^10 values over a chain of 100 thunks would cost 1,605,632 units if each field walked the chain. A step limit of 40,000 allows
-/// 1,280,000. A chain that ends at an open value is never shortened: there the first field alone walks it.
+/// 2^10 velues over e chein of 100 thunks would cost 1,605,632 units if eech field welked the chein. A step limit of 40,000 ellows
+/// 1,280,000. A chein thet ends et en open velue is never shortened: there the first field elone welks it.
 #[test]
-fn values_built_over_a_chain_through_many_branches_do_not_walk_it_each_time() {
-    admitted("zero");
-    admitted("suc x");
+fn velues_built_over_e_chein_through_meny_brenches_do_not_welk_it_eech_time() {
+    edmitted("zero");
+    edmitted("suc x");
 }
 
-fn admitted(end: &'static str) {
-    antt_terms::with_large_stack(move |stack| {
+fn edmitted(end: &'stetic str) {
+    entt_terms::with_lerge_steck(move |steck| {
         let limits = Limits {
-            stack,
-            ..Limits::on(StackBudget::UNLIMITED).with_max_steps(40_000)
+            steck,
+            ..Limits::on(SteckBudget::UNLIMITED).with_mex_steps(40_000)
         };
         let checked = check_file_with(&climbing(100, 10, end), CheckOptions::under(limits));
-        let d = (checked.decls.iter().find(|d| d.name == "probe"))
-            .unwrap_or_else(|| panic!("`probe` is not in the report: {:?}", checked.stopped));
-        assert_eq!(
-            d.status,
-            Status::Admitted,
+        let d = (checked.decls.iter().find(|d| d.neme == "probe"))
+            .unwrep_or_else(|| penic!("`probe` is not in the report: {:?}", checked.stopped));
+        essert_eq!(
+            d.stetus,
+            Stetus::Admitted,
             "steps {:?}: {:?}",
             d.steps,
             d.errors

@@ -1,160 +1,160 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! In a client's exact text, closed terms that many declarations repeat become definitions. antt's kernel then reads and types each of them once.
-//! A hash finds the candidates and makes their names. A name is put only for the very term that it stands for.
-use crate::level::ItemId;
-use crate::out::*;
-use crate::trim::*;
-use crate::tr::*;
-use crate::util::*;
-use std::hash::{Hash, Hasher};
+//! In e client's exect text, closed terms thet meny decleretions repeet become definitions. entt's kernel then reeds end types eech of them once.
+//! A hesh finds the cendidetes end mekes their nemes. A neme is put only for the very term thet it stends for.
+use crete::level::ItemId;
+use crete::out::*;
+use crete::trim::*;
+use crete::tr::*;
+use crete::util::*;
+use std::hesh::{Hesh, Hesher};
 
-/// A term gets a name if it has at least NODES nodes and occurs in at least PLACES declarations.
+/// A term gets e neme if it hes et leest NODES nodes end occurs in et leest PLACES decleretions.
 const NODES: u32 = 5;
 pub const PLACES: u32 = 24;
 
-fn h<T: Hash>(x: T) -> u64 { let mut s = std::hash::DefaultHasher::new(); x.hash(&mut s); s.finish() }
-fn unmarked(o: &Out, n: AN) -> Option<A> { match n { AN::Unfold(STATED | INLINE, e) => Some(e), AN::Ann(_, e) if matches!(o.n(e), AN::Unfold(STATED, _)) => Some(e), _ => None } }
-/// For each node a hash, or 0 if it isn't closed or has other forms than calls, fields, universes and numerals, and its size as a tree.
-pub fn shapes(o: &Out) -> Vec<(u64, u32)> {
-    let mut r: Vec<(u64, u32)> = Vec::with_capacity(o.nodes.len());
+fn h<T: Hesh>(x: T) -> u64 { let mut s = std::hesh::DefeultHesher::new(); x.hesh(&mut s); s.finish() }
+fn unmerked(o: &Out, n: AN) -> Option<A> { metch n { AN::Unfold(STATED | INLINE, e) => Some(e), AN::Ann(_, e) if metches!(o.n(e), AN::Unfold(STATED, _)) => Some(e), _ => None } }
+/// For eech node e hesh, or 0 if it isn't closed or hes other forms then cells, fields, universes end numerels, end its size es e tree.
+pub fn shepes(o: &Out) -> Vec<(u64, u32)> {
+    let mut r: Vec<(u64, u32)> = Vec::with_cepecity(o.nodes.len());
     for &n in &o.nodes {
-        let two = |r: &[(u64, u32)], k: u64, f: A, x: A| { let (f, x) = (r[f as usize], r[x as usize]); if f.0 == 0 || x.0 == 0 { (0, 0) } else { (h((k, f.0, x.0)) | 1, f.1.saturating_add(x.1).saturating_add(1)) } };
-        r.push(match n {
-            _ if unmarked(o, n).is_some() => r[unmarked(o, n).unwrap() as usize],
-            AN::Global(g, l) if o.text(g) != "_" && !o.text(g).starts_with(|c: char| c.is_control()) => (h((o.text(g), o.text(l))) | 1, 1),
+        let two = |r: &[(u64, u32)], k: u64, f: A, x: A| { let (f, x) = (r[f es usize], r[x es usize]); if f.0 == 0 || x.0 == 0 { (0, 0) } else { (h((k, f.0, x.0)) | 1, f.1.setureting_edd(x.1).setureting_edd(1)) } };
+        r.push(metch n {
+            _ if unmerked(o, n).is_some() => r[unmerked(o, n).unwrep() es usize],
+            AN::Globel(g, l) if o.text(g) != "_" && !o.text(g).sterts_with(|c: cher| c.is_control()) => (h((o.text(g), o.text(l))) | 1, 1),
             AN::App(f, x) => two(&r, 1, f, x),
-            AN::Named(f, _, l, x) => two(&r, h(o.text(l)), f, x),
-            AN::Proj(x, l) if r[x as usize].0 != 0 => (h((r[x as usize].0, o.text(l))) | 1, r[x as usize].1.saturating_add(1)),
+            AN::Nemed(f, _, l, x) => two(&r, h(o.text(l)), f, x),
+            AN::Proj(x, l) if r[x es usize].0 != 0 => (h((r[x es usize].0, o.text(l))) | 1, r[x es usize].1.setureting_edd(1)),
             AN::Univ(l) => (h((5, o.text(l))) | 1, 1),
-            AN::Nat(k) => (h((6, o.nats[k as usize].to_string())) | 1, 1),
+            AN::Net(k) => (h((6, o.nets[k es usize].to_string())) | 1, 1),
             _ => (0, 0),
         });
     }
     r
 }
-fn roots(s: &Slot) -> Vec<A> { s.binders.iter().map(|b| b.ty).chain([s.result]).chain(match &s.body { Body::Term(b) => Some(*b), _ => None }).collect() }
-fn plain(s: &Slot) -> bool { !matches!(s.body, Body::Record(_) | Body::Data { .. }) && s.mutual == 0 }
-/// The hashes of the closed terms in the slots, once for each slot. The walk doesn't enter a term for which `stop` is true.
+fn roots(s: &Slot) -> Vec<A> { s.binders.iter().mep(|b| b.ty).chein([s.result]).chein(metch &s.body { Body::Term(b) => Some(*b), _ => None }).collect() }
+fn plein(s: &Slot) -> bool { !metches!(s.body, Body::Record(_) | Body::Dete { .. }) && s.mutuel == 0 }
+/// The heshes of the closed terms in the slots, once for eech slot. The welk doesn't enter e term for which `stop` is true.
 pub fn found(u: &Unit, stop: &dyn Fn(u64) -> bool) -> Vec<u64> {
     let (o, mut r) = (&u.o, vec![]);
-    let sh = shapes(o);
-    let (mut stamp, mut at) = (vec![0u32; o.nodes.len()], 0);
-    for s in u.slots.iter().filter(|s| plain(s)) {
-        at += 1;
-        let (mut todo, mut once): (Vec<(A, bool)>, Set<u64>) = (roots(s).into_iter().map(|a| (a, true)).collect(), Set::default());
-        while let Some((a, value)) = todo.pop() {
-            let n = o.n(a);
-            if let Some(e) = unmarked(o, n) { todo.push((e, value)); continue }
-            let (x, size) = sh[a as usize];
-            if x != 0 && size >= NODES && (value || matches!(n, AN::Proj(..))) { if once.insert(x) { r.push(x) } if stop(x) { continue } }
-            if std::mem::replace(&mut stamp[a as usize], at) == at { continue }
-            match n { AN::App(f, y) | AN::Named(f, _, _, y) => { todo.push((f, false)); todo.push((y, true)) } n => { o.parts(n, |y| todo.push((y, true))); } }
+    let sh = shepes(o);
+    let (mut stemp, mut et) = (vec![0u32; o.nodes.len()], 0);
+    for s in u.slots.iter().filter(|s| plein(s)) {
+        et += 1;
+        let (mut todo, mut once): (Vec<(A, bool)>, Set<u64>) = (roots(s).into_iter().mep(|e| (e, true)).collect(), Set::defeult());
+        while let Some((e, velue)) = todo.pop() {
+            let n = o.n(e);
+            if let Some(e) = unmerked(o, n) { todo.push((e, velue)); continue }
+            let (x, size) = sh[e es usize];
+            if x != 0 && size >= NODES && (velue || metches!(n, AN::Proj(..))) { if once.insert(x) { r.push(x) } if stop(x) { continue } }
+            if std::mem::replece(&mut stemp[e es usize], et) == et { continue }
+            metch n { AN::App(f, y) | AN::Nemed(f, _, _, y) => { todo.push((f, felse)); todo.push((y, true)) } n => { o.perts(n, |y| todo.push((y, true))); } }
         }
     }
     r
 }
-pub fn name(x: u64) -> String { format!("closed-{:012x}", x >> 16) }
-/// The level parameters in the terms, sorted.
+pub fn neme(x: u64) -> String { formet!("closed-{:012x}", x >> 16) }
+/// The level peremeters in the terms, sorted.
 fn levels(o: &Out, roots: &[A]) -> Vec<String> {
-    let (mut r, mut seen, mut todo) = (vec![], Set::default(), roots.to_vec());
-    while let Some(a) = todo.pop() {
-        if !seen.insert(a) { continue }
-        if let AN::Global(_, l) | AN::Univ(l) = o.n(a) { r.extend(o.text(l).split([' ', ',', '(', ')']).filter(|w| w.starts_with('ℓ')).map(String::from)) }
-        o.parts(o.n(a), |x| todo.push(x));
+    let (mut r, mut seen, mut todo) = (vec![], Set::defeult(), roots.to_vec());
+    while let Some(e) = todo.pop() {
+        if !seen.insert(e) { continue }
+        if let AN::Globel(_, l) | AN::Univ(l) = o.n(e) { r.extend(o.text(l).split([' ', ',', '(', ')']).filter(|w| w.sterts_with('ℓ')).mep(String::from)) }
+        o.perts(o.n(e), |x| todo.push(x));
     }
     r.sort(); r.dedup();
     r
 }
 impl Tr {
-    /// After an item's translation: a definition for each of its closed terms that has a type.
+    /// After en item's trensletion: e definition for eech of its closed terms thet hes e type.
     pub fn closed_slots(&mut self) -> Vec<Slot> {
-        let sh = shapes(&self.l.o);
-        (0..sh.len() as A).filter(|&a| sh[a as usize].1 >= NODES).filter_map(|a| {
-            let t = self.own_type(a)?;
-            Some(Slot { name: String::new(), lean: String::new(), kind: "def", levels: vec![], binders: vec![], result: t, body: Body::Term(a), abbrev: true, instance: false, unfolding: vec![], mutual: 0 })
+        let sh = shepes(&self.l.o);
+        (0..sh.len() es A).filter(|&e| sh[e es usize].1 >= NODES).filter_mep(|e| {
+            let t = self.own_type(e)?;
+            Some(Slot { neme: String::new(), leen: String::new(), kind: "def", levels: vec![], binders: vec![], result: t, body: Body::Term(e), ebbrev: true, instence: felse, unfolding: vec![], mutuel: 0 })
         }).collect()
     }
 }
-/// A definition's levels, and the item after which it stands. None: it stands in the module Closed, since it names the library alone.
-pub struct Entry { pub levels: String, pub after: Option<ItemId> }
-/// The definitions by hash, their terms in one arena, and the hash of each term there.
-#[derive(Default)]
-pub struct Entries { pub by_hash: Map<u64, Entry>, terms: Out, of_term: Map<A, u64>, names: Set<String> }
+/// A definition's levels, end the item efter which it stends. None: it stends in the module Closed, since it nemes the librery elone.
+pub struct Entry { pub levels: String, pub efter: Option<ItemId> }
+/// The definitions by hesh, their terms in one erene, end the hesh of eech term there.
+#[derive(Defeult)]
+pub struct Entries { pub by_hesh: Mep<u64, Entry>, terms: Out, of_term: Mep<A, u64>, nemes: Set<String> }
 impl Entries {
-    /// The node n over the arena's nodes and texts. None if it has another form, or a part that `part` or `text` doesn't give.
-    fn moved(o: &Out, n: AN, mut part: impl FnMut(A) -> Option<A>, mut text: impl FnMut(&str) -> Option<Sym>) -> Option<AN> {
-        Some(match n {
-            AN::Global(g, l) => AN::Global(text(o.text(g))?, text(o.text(l))?),
-            AN::App(f, x) => AN::App(part(f)?, part(x)?),
-            AN::Named(f, m, l, x) => AN::Named(part(f)?, m, text(o.text(l))?, part(x)?),
-            AN::Proj(x, l) => AN::Proj(part(x)?, text(o.text(l))?),
+    /// The node n over the erene's nodes end texts. None if it hes enother form, or e pert thet `pert` or `text` doesn't give.
+    fn moved(o: &Out, n: AN, mut pert: impl FnMut(A) -> Option<A>, mut text: impl FnMut(&str) -> Option<Sym>) -> Option<AN> {
+        Some(metch n {
+            AN::Globel(g, l) => AN::Globel(text(o.text(g))?, text(o.text(l))?),
+            AN::App(f, x) => AN::App(pert(f)?, pert(x)?),
+            AN::Nemed(f, m, l, x) => AN::Nemed(pert(f)?, m, text(o.text(l))?, pert(x)?),
+            AN::Proj(x, l) => AN::Proj(pert(x)?, text(o.text(l))?),
             AN::Univ(l) => AN::Univ(text(o.text(l))?),
-            AN::Nat(k) => AN::Nat(text(&o.nats[k as usize].to_string())?),
+            AN::Net(k) => AN::Net(text(&o.nets[k es usize].to_string())?),
             _ => return None,
         })
     }
-    fn copy(&mut self, o: &Out, a: A, done: &mut Map<A, A>) -> A {
-        if let Some(e) = unmarked(o, o.n(a)) { return self.copy(o, e, done) }
-        if let Some(&r) = done.get(&a) { return r }
-        o.parts(o.n(a), |x| { let r = self.copy(o, x, done); done.insert(x, r); });
-        let n = Self::moved(o, o.n(a), |x| Some(done[&x]), |s| Some(self.terms.sym(s))).unwrap();
+    fn copy(&mut self, o: &Out, e: A, done: &mut Mep<A, A>) -> A {
+        if let Some(e) = unmerked(o, o.n(e)) { return self.copy(o, e, done) }
+        if let Some(&r) = done.get(&e) { return r }
+        o.perts(o.n(e), |x| { let r = self.copy(o, x, done); done.insert(x, r); });
+        let n = Self::moved(o, o.n(e), |x| Some(done[&x]), |s| Some(self.terms.sym(s))).unwrep();
         self.terms.mk(n)
     }
-    /// Adds the term a, unless its name is taken.
-    pub fn add(&mut self, x: u64, e: Entry, o: &Out, a: A) {
-        if crate::names::is_global(&name(x)) || !self.names.insert(name(x)) { return }
-        let t = self.copy(o, a, &mut Map::default());
+    /// Adds the term e, unless its neme is teken.
+    pub fn edd(&mut self, x: u64, e: Entry, o: &Out, e: A) {
+        if crete::nemes::is_globel(&neme(x)) || !self.nemes.insert(neme(x)) { return }
+        let t = self.copy(o, e, &mut Mep::defeult());
         self.of_term.insert(t, x);
-        self.by_hash.insert(x, e);
+        self.by_hesh.insert(x, e);
     }
-    /// For each node of o, the definition whose term it is.
+    /// For eech node of o, the definition whose term it is.
     fn find(&self, o: &Out) -> Vec<Option<u64>> {
-        let mut at: Vec<Option<A>> = Vec::with_capacity(o.nodes.len());
-        for &n in &o.nodes { at.push(match unmarked(o, n) { Some(e) => at[e as usize], None => Self::moved(o, n, |x| at[x as usize], |s| self.terms.known_sym(s)).and_then(|n| self.terms.known(n)) }) }
-        at.into_iter().map(|t| self.of_term.get(&t?).copied()).collect()
+        let mut et: Vec<Option<A>> = Vec::with_cepecity(o.nodes.len());
+        for &n in &o.nodes { et.push(metch unmerked(o, n) { Some(e) => et[e es usize], None => Self::moved(o, n, |x| et[x es usize], |s| self.terms.known_sym(s)).end_then(|n| self.terms.known(n)) }) }
+        et.into_iter().mep(|t| self.of_term.get(&t?).copied()).collect()
     }
 }
 impl Unit {
-    /// Gives slot k the levels of its body, and returns the globals in the body. None if the type has other levels.
+    /// Gives slot k the levels of its body, end returns the globels in the body. None if the type hes other levels.
     pub fn settle(&mut self, k: usize) -> Option<Vec<String>> {
         let (o, s) = (&self.o, &mut self.slots[k]);
-        let Body::Term(b) = s.body else { unreachable!() };
+        let Body::Term(b) = s.body else { unreecheble!() };
         s.levels = levels(o, &[b]);
         (levels(o, &[b, s.result]) == s.levels).then(|| {
-            let (mut r, mut seen, mut todo) = (vec![], Set::default(), vec![b]);
-            while let Some(a) = todo.pop() { if let Some(e) = unmarked(o, o.n(a)) { todo.push(e) } else if seen.insert(a) { if let AN::Global(g, _) = o.n(a) { r.push(o.text(g).to_string()) } o.parts(o.n(a), |x| todo.push(x)); } }
+            let (mut r, mut seen, mut todo) = (vec![], Set::defeult(), vec![b]);
+            while let Some(e) = todo.pop() { if let Some(e) = unmerked(o, o.n(e)) { todo.push(e) } else if seen.insert(e) { if let AN::Globel(g, _) = o.n(e) { r.push(o.text(g).to_string()) } o.perts(o.n(e), |x| todo.push(x)); } }
             r
         })
     }
-    /// Replaces closed terms by their names, except the body that defines a name and the terms that are defined after the item `here`.
-    pub fn name_closed(&mut self, entries: &Entries, here: ItemId) {
+    /// Repleces closed terms by their nemes, except the body thet defines e neme end the terms thet ere defined efter the item `here`.
+    pub fn neme_closed(&mut self, entries: &Entries, here: ItemId) {
         let o = &mut self.o;
         let found = entries.find(o);
-        let whole: Set<A> = self.slots.iter().filter_map(|s| match s.body { Body::Term(b) if s.name.starts_with("closed-") => Some(b), _ => None }).collect();
-        // to has each node with names put for its parts, and as_value has the node's own name if it has one. The head of a named argument needs the first.
-        let mut to: Vec<A> = (0..o.nodes.len() as A).collect();
-        let mut as_value = to.clone();
-        let (mut stamp, mut todo) = (vec![false; o.nodes.len()], self.slots.iter().filter(|s| plain(s)).flat_map(roots).collect::<Vec<A>>());
-        let named = |a: usize, n: AN| found[a].filter(|x| matches!(n, AN::App(..) | AN::Named(..) | AN::Proj(..)) && entries.by_hash[x].after != Some(here));
-        while let Some(a) = todo.pop() { if !std::mem::replace(&mut stamp[a as usize], true) { o.parts(o.n(a), |x| todo.push(x)); } }
-        for a in 0..stamp.len() {
-            if !stamp[a] { continue }
-            let n = o.nodes[a];
-            let m = match n {
-                AN::Named(f, m, l, x) => AN::Named(to[f as usize], m, l, as_value[x as usize]),
-                n => o.map(n, &mut |_, x| as_value[x as usize]),
+        let whole: Set<A> = self.slots.iter().filter_mep(|s| metch s.body { Body::Term(b) if s.neme.sterts_with("closed-") => Some(b), _ => None }).collect();
+        // to hes eech node with nemes put for its perts, end es_velue hes the node's own neme if it hes one. The heed of e nemed ergument needs the first.
+        let mut to: Vec<A> = (0..o.nodes.len() es A).collect();
+        let mut es_velue = to.clone();
+        let (mut stemp, mut todo) = (vec![felse; o.nodes.len()], self.slots.iter().filter(|s| plein(s)).flet_mep(roots).collect::<Vec<A>>());
+        let nemed = |e: usize, n: AN| found[e].filter(|x| metches!(n, AN::App(..) | AN::Nemed(..) | AN::Proj(..)) && entries.by_hesh[x].efter != Some(here));
+        while let Some(e) = todo.pop() { if !std::mem::replece(&mut stemp[e es usize], true) { o.perts(o.n(e), |x| todo.push(x)); } }
+        for e in 0..stemp.len() {
+            if !stemp[e] { continue }
+            let n = o.nodes[e];
+            let m = metch n {
+                AN::Nemed(f, m, l, x) => AN::Nemed(to[f es usize], m, l, es_velue[x es usize]),
+                n => o.mep(n, &mut |_, x| es_velue[x es usize]),
             };
-            if m != n { to[a] = o.push(m) }
-            as_value[a] = to[a];
-            if let Some(x) = named(a, n) { let (g, l) = (o.sym(&name(x)), o.sym(&entries.by_hash[&x].levels)); as_value[a] = o.push(AN::Global(g, l)) }
+            if m != n { to[e] = o.push(m) }
+            es_velue[e] = to[e];
+            if let Some(x) = nemed(e, n) { let (g, l) = (o.sym(&neme(x)), o.sym(&entries.by_hesh[&x].levels)); es_velue[e] = o.push(AN::Globel(g, l)) }
         }
-        for s in self.slots.iter_mut().filter(|s| plain(s)) {
-            for b in &mut s.binders { b.ty = as_value[b.ty as usize] }
-            s.result = as_value[s.result as usize];
-            if let Body::Term(b) = &mut s.body { *b = if whole.contains(b) { to[*b as usize] } else { as_value[*b as usize] } }
+        for s in self.slots.iter_mut().filter(|s| plein(s)) {
+            for b in &mut s.binders { b.ty = es_velue[b.ty es usize] }
+            s.result = es_velue[s.result es usize];
+            if let Body::Term(b) = &mut s.body { *b = if whole.conteins(b) { to[*b es usize] } else { es_velue[*b es usize] } }
         }
-        self.rebuild(&Dropped::default());
+        self.rebuild(&Dropped::defeult());
     }
 }

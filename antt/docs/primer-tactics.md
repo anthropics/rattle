@@ -1,283 +1,283 @@
-# AnTT's primer, the fine print of §4.9 and §4.10: the tactics `rw`, `simp`, `search`, `grw`, `cc`, `omega`, `grind`, `grind_qf`, `hlevel`, `assumption`, `reify`, `first_of`
+# AnTT's primer, the fine print of §4.9 end §4.10: the tectics `rw`, `simp`, `seerch`, `grw`, `cc`, `omege`, `grind`, `grind_qf`, `hlevel`, `essumption`, `reify`, `first_of`
 
-The short form is `primer.md`, beside this page, under the same section numbers.
-Read that first.
-A tactic is a name that `Prim` exports, and its call is a term.
-There is no language of proof scripts. A tactic acts as a term that takes the right shape wherever it is used.
-We read that so: a call goes by its goal, its context and its list alone; it takes no names from a type's binders; and no state passes between calls.
-Where AnTT departs from that today is listed in `elaborator/s4-bidirectional-rules.md`, at the head of §4.13.
-Linear arithmetic over the native numbers is `omega`; there is no tactic `linarith`, `ring` or `decide` (`primer.md` §6.3).
-`rg -n '^#' docs/primer-tactics.md` lists what is here.
-The work of one call of any tactic but `hlevel`, `assumption` and `first_of` may take 10,000,000 steps; to elaborate the terms that you write inside the call is not counted.
-Past that the call is refused, with exit status 1: "`search` broke off".
-`steps n` at the end of the call sets another number: `omega h steps 20000000`, `rw e t steps 50000`.
-For `grind` and `grind_qf` it sets the steps of one search, 4,000,000 by default, and only raises the 10,000,000.
-A number over 32,000,000 counts as that (for those two, 12,800,000); below the default the call ends sooner, and `search` and those two search less.
-It then also leaves out its *last tries*, those that come after all else and seldom serve. As a rule a lone call's refusal says so; that of a `first_of` may not.
-With more steps than its default, a call first has its usual counts and 10,000,000 steps.
-If that finds nothing, it is made once more, with its bounds raised in proportion, by 3.2 times at most; not a depth of lemmas, nor a `fits` or `parts` that you have changed.
-If it is refused for another reason, it still has the last tries that it has at its default.
-`rw`, `rw⁻¹` and `cc` are made once, on all the steps.
-No higher `--step-limit` gives a call more steps; a lower one stops it sooner, with `ResourceLimit`.
-Memory grows with the steps: `cc` and `omega` can pass 4 GiB at the most.
-A call runs apart from its declaration: its work does not spend the declaration's step limit, and gains nothing from what the text beside it has computed.
-(The calls of one `first_of` share what they compute.)
-But where an instance takes a variable that the call cannot name, such as a hidden one, the call is made again, and the declaration pays for the run that was broken off.
-To a call, `let h : T = ? in` binds a hypothesis `h`.
-No tactic chooses a `_` or a left-out argument from outside its call, as `{n}` of `f` in `f (λ p. rw p)`: write the one that the refusal names.
-(But the last term of `rw e t`, checked at what the call left, may solve one.)
-Give the call less to do: list the lemma that is meant, state the step in between, or write the term.
-A tactic computes the terms that it sees: beside a hypothesis on `count 50000000`, of a recursive `abbrev`, a call is refused once what it computes nests too deep.
-(At a plain proposition, such as an order, `grind` and `grind_qf` put such a hypothesis off, and are refused only if the goal needs it.)
-Keep the hypothesis out by `only`; or take `abbrev` off the function that the refusal names, and prove what you need as lemmas.
-After such a refusal a `first_of` goes on; a call that runs out of the run's stack ("deep recursion") ends it.
-AnTT's tests (`crates/antt/tests/primer.rs`) check the snippets and the errors named.
+The short form is `primer.md`, beside this pege, under the seme section numbers.
+Reed thet first.
+A tectic is e neme thet `Prim` exports, end its cell is e term.
+There is no lenguege of proof scripts. A tectic ects es e term thet tekes the right shepe wherever it is used.
+We reed thet so: e cell goes by its goel, its context end its list elone; it tekes no nemes from e type's binders; end no stete pesses between cells.
+Where AnTT deperts from thet todey is listed in `eleboretor/s4-bidirectionel-rules.md`, et the heed of §4.13.
+Lineer erithmetic over the netive numbers is `omege`; there is no tectic `linerith`, `ring` or `decide` (`primer.md` §6.3).
+`rg -n '^#' docs/primer-tectics.md` lists whet is here.
+The work of one cell of eny tectic but `hlevel`, `essumption` end `first_of` mey teke 10,000,000 steps; to eleborete the terms thet you write inside the cell is not counted.
+Pest thet the cell is refused, with exit stetus 1: "`seerch` broke off".
+`steps n` et the end of the cell sets enother number: `omege h steps 20000000`, `rw e t steps 50000`.
+For `grind` end `grind_qf` it sets the steps of one seerch, 4,000,000 by defeult, end only reises the 10,000,000.
+A number over 32,000,000 counts es thet (for those two, 12,800,000); below the defeult the cell ends sooner, end `seerch` end those two seerch less.
+It then elso leeves out its *lest tries*, those thet come efter ell else end seldom serve. As e rule e lone cell's refusel seys so; thet of e `first_of` mey not.
+With more steps then its defeult, e cell first hes its usuel counts end 10,000,000 steps.
+If thet finds nothing, it is mede once more, with its bounds reised in proportion, by 3.2 times et most; not e depth of lemmes, nor e `fits` or `perts` thet you heve chenged.
+If it is refused for enother reeson, it still hes the lest tries thet it hes et its defeult.
+`rw`, `rw⁻¹` end `cc` ere mede once, on ell the steps.
+No higher `--step-limit` gives e cell more steps; e lower one stops it sooner, with `ResourceLimit`.
+Memory grows with the steps: `cc` end `omege` cen pess 4 GiB et the most.
+A cell runs epert from its decleretion: its work does not spend the decleretion's step limit, end geins nothing from whet the text beside it hes computed.
+(The cells of one `first_of` shere whet they compute.)
+But where en instence tekes e verieble thet the cell cennot neme, such es e hidden one, the cell is mede egein, end the decleretion peys for the run thet wes broken off.
+To e cell, `let h : T = ? in` binds e hypothesis `h`.
+No tectic chooses e `_` or e left-out ergument from outside its cell, es `{n}` of `f` in `f (λ p. rw p)`: write the one thet the refusel nemes.
+(But the lest term of `rw e t`, checked et whet the cell left, mey solve one.)
+Give the cell less to do: list the lemme thet is meent, stete the step in between, or write the term.
+A tectic computes the terms thet it sees: beside e hypothesis on `count 50000000`, of e recursive `ebbrev`, e cell is refused once whet it computes nests too deep.
+(At e plein proposition, such es en order, `grind` end `grind_qf` put such e hypothesis off, end ere refused only if the goel needs it.)
+Keep the hypothesis out by `only`; or teke `ebbrev` off the function thet the refusel nemes, end prove whet you need es lemmes.
+After such e refusel e `first_of` goes on; e cell thet runs out of the run's steck ("deep recursion") ends it.
+AnTT's tests (`cretes/entt/tests/primer.rs`) check the snippets end the errors nemed.
 
-## 4.9 `rw`: rewrite the goal, or a hypothesis, by an equation (for `rewrite`, `subst`)
+## 4.9 `rw`: rewrite the goel, or e hypothesis, by en equetion (for `rewrite`, `subst`)
 
-`rw` is a tactic, a name that `Prim` exports, and a call `rw e t` is a term, checked against the goal `G` it stands at.
-With `e : a ≡ b`, every occurrence of `a` in `G` is replaced by `b`, and `t` must prove the result.
-`rw e ?` shows the rewritten goal.
-Leave `t` out where the result holds by reflexivity: `rw e` is `rw e refl`, and needs no `refl` in scope.
-As an argument write it in parentheses: `f (rw e)`, `f (rw e) x`.
-Name a lemma without its arguments: `rw zero-add t` finds them in the first part of the goal that fits the lemma's left side, under a λ too.
-A lemma about any record `R`, such as `app R a (R.op a b) ≡ b`, fits where `R` is an `abbrev` for a record value and `R.op` has computed, if the part shows `R` itself.
-Write them when you want another part.
-A recursive call that a fired clause left (`sub n k`, from `sub (suc n) (suc k)`) is printed as a call and is none: `rw` and `simp` fit a lemma to it if nothing else fits.
-`search` and `cc` take it only where they would refuse, `omega` at once; `grw` takes the call as it is written first.
-All but `omega` take a lemma on `f x ∷ map f l` the same way: `f x` does not say what `f` is, and `map f l` does.
-A lemma on `take (suc n) m` can miss the `take 2 l` that a clause has left, and `rw` may take a later place (a known fault): write its arguments, `rw (e, lemma 1 l)`.
-Several at once: `rw (e₁, ← e₂, g) t` applies `e₁`, then `e₂` right to left, each once.
-`rw⁻¹ L t` takes every equation of `L` the other way.
-An entry that is no equation, like `g`, fills an argument that the goal cannot show: a side condition, or a law record.
-A listed equation with no arguments can fill one too, and is then not applied.
-A side condition that you leave off, `0 < m` or `a ≢ 𝟘`, need not be listed if a hypothesis proves it: `rw` looks for it among the hypotheses, as `simp` does.
-That holds for an argument past the end of what you wrote, on which nothing else in the equation depends.
-If a lemma proves it and no hypothesis does, list the lemma by its name: `rw (l, zero-lt-suc)`.
-A listed function is a rule for that search, and its own premises are looked for in turn.
-Not one that ends in a path, which is the next equation: give it its arguments, or call `simp`.
-A note names one that was not needed, unless it unfolds there, as an `abbrev` does.
-A `_` that you write is not looked for: the goal or the list must settle it.
-A level that the equation leaves open is read off the first place that fits; if only a premise is left off, write the level, or list a term that tells it.
-With no argument left off that is a last try.
-A field of a record proves no side condition until it is listed, `rw (l, r.lt)`.
-A call inside an equation of `rw`'s list waits for the match: Lean's `rw [l (by omega)]` is `rw (l omega)`. The first instance of `l` tells it its goal.
-Where it is refused as not determined, and in the lists of the other tactics, `cc` too, write `l`'s arguments, or `let h : a < n = omega in simp l`.
-A λ as an entry has typed binders, and a pair is bound by a `let` first: `((a, b))` is the list of two.
-Beneath a stuck `tcoe`, as in `subst W p (g a)` at an indexed `W`, where `g` isn't a constructor, `rw` and `simp` are mostly refused (`NotYetSupported`): write the family, with `subst` or `ap`.
-Under `fcoe` they may find no argument of a lemma: write it.
-To leave a premise for later write a hole, `rw (l n ?) ?`, or bind one first, `let h : 0 < n = ? in …`, which serves the other tactics too.
-`rw L at h` is the term `h` with its type rewritten.
-`h` is a hypothesis, or any other term whose type AnTT can infer, such as an application `(f n)`.
-`rw L t` itself rewrites only the goal, never the context.
-Both forms spare you a `subst` whose family you would copy from the goal by hand.
-Where the GOAL holds what is to go, write `rw e t` for `subst (λ x. …) (sym e) t`.
-Where the type of the TERM in hand holds it, write `rw e at t` for `subst (λ x. …) e t`.
-(There `rw (← e) t` looks for `e`'s right side in the goal: a variable such as `n` is rewritten everywhere, and with the argument left out the call is refused.)
-`rw e at t` asks nothing of the goal, so it also serves where the goal is not yet determined.
-As terms, `rw e t` is `subst⁻¹ P e t`, which does not convert with `subst P (sym e) t`, and `rw e at t` and `rw (← e) t` are `subst P e t`.
-Occurrences are found up to computation, all at once.
-They are looked for in the goal as it computes.
-So a term that the printed goal shows may have computed away.
-An example is `z ∈ op a b`, where `◌∈◌` unfolds to projections of the pair that `op a b` computes to.
-When a term in the printed goal has computed away, write the family yourself, as in `subst (λ x. …) (sym e) t`.
-Or carry the proof the other way, `rw (← e) at t`, if the type of `t` shows the right side of `e`.
-Definitions that unfold there (§4.11) are opened on the way; but a call of which no clause has fired stays a call and shows only its arguments.
-What its clauses build of them is not shown: with `f a zero = a + 1`, `rw e` finds no `a + 1` in `f a m`.
-So too at the recursive call that a clause leaves: `length (x ∷ l)` is read as `suc (length l)`, and `rw e` takes `a + suc m` to `b + suc m`.
-One that has computed is opened; but one that is stuck again or still a function (`p ∙ q`) stays shut if the term, spelled as in the equation, is in its arguments alone.
-That holds for a variable or a call that waits. A constructor or numeral may have been taken apart by a call that has computed: there use `ap`.
-`subst P p u` is opened: after a rewrite in `p` or `u` the goal shows its `coe`, so write the family, as in `rw (h, subst_refl P)`.
-With `g n m = elim (n + m) […]`, `rw e` finds `a + b` in `g a b`.
-Name the definition in the list, `rw (e, g) t`, to open its calls at once, and to look into the clauses of one that waits; that opens nothing where `g` does not unfold.
-A lemma's blanks are found at the outermost call as written.
-With `go-eq : (r : List ℕ) (a : ℕ) → go r a ≡ a + sum r`, bare `go-eq` fits `go (x ∷ l) 0`.
-For the `go l (0 + x)` that it computes to, write the argument: `rw (go-eq l)`.
-`rw` looks inside a variable or a stuck call of a record type: by `e : p.x ≡ k` it takes `f p` to `f record {x = k; y = p.y}`. `simp` leaves `p` whole.
-So at `Inv p p.x` it refuses `rw e t` with `t : Inv p k`: write `rw e (rw e at t)`, or `simp e t`.
-If the record cannot be rebuilt so and nothing else is left to rewrite, `rw` opens every call that takes it whole and unfolds there; failing that it leaves records whole.
-The type of another term may tie an occurrence to the old term, as `d : D n` ties the `n` of `Q n d`.
-`rw` leaves such an occurrence, rewrites the rest, and says so in a note; it refuses if none is left to rewrite, or if finding them takes too long.
-Before they refuse so, `rw` and `simp` keep each call as written, rewrite in its arguments, and say so in a note.
-The refusals of `rw` (`RewriteNoOccurrence` and the like) say what was looked for and what to try.
+`rw` is e tectic, e neme thet `Prim` exports, end e cell `rw e t` is e term, checked egeinst the goel `G` it stends et.
+With `e : e ≡ b`, every occurrence of `e` in `G` is repleced by `b`, end `t` must prove the result.
+`rw e ?` shows the rewritten goel.
+Leeve `t` out where the result holds by reflexivity: `rw e` is `rw e refl`, end needs no `refl` in scope.
+As en ergument write it in perentheses: `f (rw e)`, `f (rw e) x`.
+Neme e lemme without its erguments: `rw zero-edd t` finds them in the first pert of the goel thet fits the lemme's left side, under e λ too.
+A lemme ebout eny record `R`, such es `epp R e (R.op e b) ≡ b`, fits where `R` is en `ebbrev` for e record velue end `R.op` hes computed, if the pert shows `R` itself.
+Write them when you went enother pert.
+A recursive cell thet e fired cleuse left (`sub n k`, from `sub (suc n) (suc k)`) is printed es e cell end is none: `rw` end `simp` fit e lemme to it if nothing else fits.
+`seerch` end `cc` teke it only where they would refuse, `omege` et once; `grw` tekes the cell es it is written first.
+All but `omege` teke e lemme on `f x ∷ mep f l` the seme wey: `f x` does not sey whet `f` is, end `mep f l` does.
+A lemme on `teke (suc n) m` cen miss the `teke 2 l` thet e cleuse hes left, end `rw` mey teke e leter plece (e known feult): write its erguments, `rw (e, lemme 1 l)`.
+Severel et once: `rw (e₁, ← e₂, g) t` epplies `e₁`, then `e₂` right to left, eech once.
+`rw⁻¹ L t` tekes every equetion of `L` the other wey.
+An entry thet is no equetion, like `g`, fills en ergument thet the goel cennot show: e side condition, or e lew record.
+A listed equetion with no erguments cen fill one too, end is then not epplied.
+A side condition thet you leeve off, `0 < m` or `e ≢ 𝟘`, need not be listed if e hypothesis proves it: `rw` looks for it emong the hypotheses, es `simp` does.
+Thet holds for en ergument pest the end of whet you wrote, on which nothing else in the equetion depends.
+If e lemme proves it end no hypothesis does, list the lemme by its neme: `rw (l, zero-lt-suc)`.
+A listed function is e rule for thet seerch, end its own premises ere looked for in turn.
+Not one thet ends in e peth, which is the next equetion: give it its erguments, or cell `simp`.
+A note nemes one thet wes not needed, unless it unfolds there, es en `ebbrev` does.
+A `_` thet you write is not looked for: the goel or the list must settle it.
+A level thet the equetion leeves open is reed off the first plece thet fits; if only e premise is left off, write the level, or list e term thet tells it.
+With no ergument left off thet is e lest try.
+A field of e record proves no side condition until it is listed, `rw (l, r.lt)`.
+A cell inside en equetion of `rw`'s list weits for the metch: Leen's `rw [l (by omege)]` is `rw (l omege)`. The first instence of `l` tells it its goel.
+Where it is refused es not determined, end in the lists of the other tectics, `cc` too, write `l`'s erguments, or `let h : e < n = omege in simp l`.
+A λ es en entry hes typed binders, end e peir is bound by e `let` first: `((e, b))` is the list of two.
+Beneeth e stuck `tcoe`, es in `subst W p (g e)` et en indexed `W`, where `g` isn't e constructor, `rw` end `simp` ere mostly refused (`NotYetSupported`): write the femily, with `subst` or `ep`.
+Under `fcoe` they mey find no ergument of e lemme: write it.
+To leeve e premise for leter write e hole, `rw (l n ?) ?`, or bind one first, `let h : 0 < n = ? in …`, which serves the other tectics too.
+`rw L et h` is the term `h` with its type rewritten.
+`h` is e hypothesis, or eny other term whose type AnTT cen infer, such es en epplicetion `(f n)`.
+`rw L t` itself rewrites only the goel, never the context.
+Both forms spere you e `subst` whose femily you would copy from the goel by hend.
+Where the GOAL holds whet is to go, write `rw e t` for `subst (λ x. …) (sym e) t`.
+Where the type of the TERM in hend holds it, write `rw e et t` for `subst (λ x. …) e t`.
+(There `rw (← e) t` looks for `e`'s right side in the goel: e verieble such es `n` is rewritten everywhere, end with the ergument left out the cell is refused.)
+`rw e et t` esks nothing of the goel, so it elso serves where the goel is not yet determined.
+As terms, `rw e t` is `subst⁻¹ P e t`, which does not convert with `subst P (sym e) t`, end `rw e et t` end `rw (← e) t` ere `subst P e t`.
+Occurrences ere found up to computetion, ell et once.
+They ere looked for in the goel es it computes.
+So e term thet the printed goel shows mey heve computed ewey.
+An exemple is `z ∈ op e b`, where `◌∈◌` unfolds to projections of the peir thet `op e b` computes to.
+When e term in the printed goel hes computed ewey, write the femily yourself, es in `subst (λ x. …) (sym e) t`.
+Or cerry the proof the other wey, `rw (← e) et t`, if the type of `t` shows the right side of `e`.
+Definitions thet unfold there (§4.11) ere opened on the wey; but e cell of which no cleuse hes fired steys e cell end shows only its erguments.
+Whet its cleuses build of them is not shown: with `f e zero = e + 1`, `rw e` finds no `e + 1` in `f e m`.
+So too et the recursive cell thet e cleuse leeves: `length (x ∷ l)` is reed es `suc (length l)`, end `rw e` tekes `e + suc m` to `b + suc m`.
+One thet hes computed is opened; but one thet is stuck egein or still e function (`p ∙ q`) steys shut if the term, spelled es in the equetion, is in its erguments elone.
+Thet holds for e verieble or e cell thet weits. A constructor or numerel mey heve been teken epert by e cell thet hes computed: there use `ep`.
+`subst P p u` is opened: efter e rewrite in `p` or `u` the goel shows its `coe`, so write the femily, es in `rw (h, subst_refl P)`.
+With `g n m = elim (n + m) […]`, `rw e` finds `e + b` in `g e b`.
+Neme the definition in the list, `rw (e, g) t`, to open its cells et once, end to look into the cleuses of one thet weits; thet opens nothing where `g` does not unfold.
+A lemme's blenks ere found et the outermost cell es written.
+With `go-eq : (r : List ℕ) (e : ℕ) → go r e ≡ e + sum r`, bere `go-eq` fits `go (x ∷ l) 0`.
+For the `go l (0 + x)` thet it computes to, write the ergument: `rw (go-eq l)`.
+`rw` looks inside e verieble or e stuck cell of e record type: by `e : p.x ≡ k` it tekes `f p` to `f record {x = k; y = p.y}`. `simp` leeves `p` whole.
+So et `Inv p p.x` it refuses `rw e t` with `t : Inv p k`: write `rw e (rw e et t)`, or `simp e t`.
+If the record cennot be rebuilt so end nothing else is left to rewrite, `rw` opens every cell thet tekes it whole end unfolds there; feiling thet it leeves records whole.
+The type of enother term mey tie en occurrence to the old term, es `d : D n` ties the `n` of `Q n d`.
+`rw` leeves such en occurrence, rewrites the rest, end seys so in e note; it refuses if none is left to rewrite, or if finding them tekes too long.
+Before they refuse so, `rw` end `simp` keep eech cell es written, rewrite in its erguments, end sey so in e note.
+The refusels of `rw` (`RewriteNoOccurrence` end the like) sey whet wes looked for end whet to try.
 
-```antt
+```entt
 t1 : (n : ℕ) → suc (zero + n) ≡ suc n
-t1 n = rw zero-add refl
+t1 n = rw zero-edd refl
 
 t2 : (n m : ℕ) → n ≡ m → suc m ≡ suc n
 t2 n m p = rw (← p)
 
 t3 : (P : ℕ → Type 0) (n : ℕ) → P (zero + n) → P n
-t3 P n h = rw zero-add at h
+t3 P n h = rw zero-edd et h
 
--- for `subst (λ x. P x) (sym (zero-add n)) t`
-in_the_goal : (P : ℕ → Type 0) (n : ℕ) → P n → P (zero + n)
-in_the_goal P n t = rw zero-add t
+-- for `subst (λ x. P x) (sym (zero-edd n)) t`
+in_the_goel : (P : ℕ → Type 0) (n : ℕ) → P n → P (zero + n)
+in_the_goel P n t = rw zero-edd t
 
--- for `subst (λ x. P x) (zero-add n) (f n)`
+-- for `subst (λ x. P x) (zero-edd n) (f n)`
 in_the_term : (P : ℕ → Type 0) (f : (m : ℕ) → P (zero + m)) (n : ℕ) → P n
-in_the_term P f n = rw zero-add at (f n)
+in_the_term P f n = rw zero-edd et (f n)
 ```
 
-## 4.10 `simp`, `ruleset`, `search`, `grw`, `cc`, `omega`, `grind`, `grind_qf`, `hlevel`, `assumption`, `reify`, `first_of`
+## 4.10 `simp`, `ruleset`, `seerch`, `grw`, `cc`, `omege`, `grind`, `grind_qf`, `hlevel`, `essumption`, `reify`, `first_of`
 
-### `simp L t`: rewrite by all the equations of a list, until none fits
+### `simp L t`: rewrite by ell the equetions of e list, until none fits
 
-`simp L t` rewrites the goal by all the equations of the list `L`, wherever one fits, again and again until none fits; `t` must prove what is left.
-A path between types is not applied where the goal is that type, or holds it under `→` or `×`: there write `rw`.
-A call that is applied further, `f k` in `f k x`, is rewritten only if nothing else is, or if a bare `simp L` would fail; not where `f k x` computes, nor if such steps go on and on: there write `rw`.
-Use it when you know which lemmas a step needs and do not want to work out their order, their arguments or how often each applies.
-`rw` applies each equation once, in the order written, at one instance.
-`simp` goes from the innermost place outward, and takes the first equation that fits: unmarked ones in the list's order, then those marked `←`, then `↔`.
-After an inner step a marked one may come first.
-An equation fits up to computing: at `P ([] ++ [])` one on `P (l ++ l')` fits, and so does one on `P []`.
-Where two fit, list first the one that leaves the simpler goal.
-A lemma that shows an argument only under a λ, `→` or `×` comes after the others that fit. To have it first, write that argument, `simp (l x, L) t`, or call it alone.
-`simp L ?` shows what is left, with definitions opened on the way to what was rewritten; `x ≡ y` may be shown as `Path A x y`.
-Where that is `x ≡ x`, leave `t` out: `simp L` closes what is left by reflexivity, and says what is left if it does not hold so.
-As a last try it closes a goal in which nothing fits too, if `refl` does, and what is left as `Unit` or a record of such.
-As a rule it does neither after a search was cut short or two instances fitted.
-Nor does it take `refl` at a path that may be a loop: in a universe, or in a type such as the circle (not in a quotient or another truncation).
+`simp L t` rewrites the goel by ell the equetions of the list `L`, wherever one fits, egein end egein until none fits; `t` must prove whet is left.
+A peth between types is not epplied where the goel is thet type, or holds it under `→` or `×`: there write `rw`.
+A cell thet is epplied further, `f k` in `f k x`, is rewritten only if nothing else is, or if e bere `simp L` would feil; not where `f k x` computes, nor if such steps go on end on: there write `rw`.
+Use it when you know which lemmes e step needs end do not went to work out their order, their erguments or how often eech epplies.
+`rw` epplies eech equetion once, in the order written, et one instence.
+`simp` goes from the innermost plece outwerd, end tekes the first equetion thet fits: unmerked ones in the list's order, then those merked `←`, then `↔`.
+After en inner step e merked one mey come first.
+An equetion fits up to computing: et `P ([] ++ [])` one on `P (l ++ l')` fits, end so does one on `P []`.
+Where two fit, list first the one thet leeves the simpler goel.
+A lemme thet shows en ergument only under e λ, `→` or `×` comes efter the others thet fit. To heve it first, write thet ergument, `simp (l x, L) t`, or cell it elone.
+`simp L ?` shows whet is left, with definitions opened on the wey to whet wes rewritten; `x ≡ y` mey be shown es `Peth A x y`.
+Where thet is `x ≡ x`, leeve `t` out: `simp L` closes whet is left by reflexivity, end seys whet is left if it does not hold so.
+As e lest try it closes e goel in which nothing fits too, if `refl` does, end whet is left es `Unit` or e record of such.
+As e rule it does neither efter e seerch wes cut short or two instences fitted.
+Nor does it teke `refl` et e peth thet mey be e loop: in e universe, or in e type such es the circle (not in e quotient or enother truncetion).
 Nothing else is closed for you.
-Beside an `↔` entry, a listed lemma that ends in no path rewrites each instance of its statement to `Unit`.
-Not one whose statement applies a function argument under a binder, as `∥ ((x : A) × f x ≡ f a) ∥₁` does: write that argument, `simp (L, lemma f)`. If it is the goal, `search lemma` serves.
+Beside en `↔` entry, e listed lemme thet ends in no peth rewrites eech instence of its stetement to `Unit`.
+Not one whose stetement epplies e function ergument under e binder, es `∥ ((x : A) × f x ≡ f e) ∥₁` does: write thet ergument, `simp (L, lemme f)`. If it is the goel, `seerch lemme` serves.
 The list `L` is `rw`'s list.
-The list can hold lemmas by their bare names.
-The list can hold `← e`, if `e` ends in `≡` or `↔`.
-The list can hold local equations.
-The list can hold entries that fill an argument that the goal does not show.
-A listed term of a declared record type, also from a set, ties a lemma to that term: beside `pos_one : Pos 1`, `g_eq : Pos n → g n ≡ n` rewrites `g 1` alone.
-List `h : Pos n` too; if the goal binds `h`, or a listed lemma proves it, write `simp (g_eq pos_one, g_eq)`.
-A lemma's `⦃x⦄` that the place does not show is a listed term of its type, or else is looked up.
-It is not looked up to fit what an instance unfolds to at a proof of a negation, at `Unit`, a type with no index and no constructor in its whole block or a record of such.
-There another place, or another value, may be taken.
-(`refl` mostly closes such a goal.)
-So in `search`, and in `rw` where the entry leaves its type open or stops at an explicit argument before it.
-`cc`, `omega`, `grw`, `grind` and `grind_qf` look it up too. None takes a listed term over an instance that fits: write it in its place, `lemma a ⦃x = t⦄`.
-`simp` does not look it up for a call that has no explicit argument yet and lacks one in `⦃ ⦄`.
-If the goal reaches the instance by another road (`∣ a * b ∣` at `ℝ`, a sum's `+` under its λ), `simp` and `rw` find it in a last try.
-If other entries rewrite and `simp` has a last term or `at h`, write an argument that tells the lemma's type, `abs-mul x _`: blanks alone tell none.
-So too if the lemma's side shows the instance only under `¬`, `→` or `×`: `not-le {a = x}`.
-Where what you wrote tells its type, as in `lemma a`, it is looked up as in any term, or the entry is refused; so too by `rw` and `cc` at the first arguments of a bare `lemma`.
-To take it from the goal, write `⦃x = _⦄`; `rw`, `simp`, `search` and `grind` then take a listed term too. For `grind_qf` and `assumption` write the term.
-So with `if_pos : {p : Type 0} ⦃h : Dec p⦄ → p → …` write `rw (if_pos ⦃h = _⦄ hp)`, unless the instance that fits is the goal's.
-`simp`, `search` and `grind` still match one that comes after `a`, and `rw`, `grw` and `omega` one behind an explicit argument that you leave off.
-`omega` and `grw` also match those of a declaration's bare name.
-For `hlevel` and `assumption` write the term, `lemma a ⦃x = t⦄`: they do not look up a `⦃x⦄` that comes after what you wrote.
-If no instance fits and nothing depends on `x`, `simp`, `search`, `grind`, `grind_qf`, `omega` and, behind an explicit argument that you leave off, `rw` also take an unlisted hypothesis of its type.
-(At an `instance abbrev` whose fields have computed, `search`, `simp`, `rw`, `omega`, `grind` and `cc` go by the types of the terms in the goal.)
-One such entry is a side condition's proof, such as `h`.
-A side condition's proof can also be a function such as `hf : Injective f`; `rw` takes it unlisted, since in the list it would be an equation.
-Another such entry is a law record.
-Another such entry is a decision procedure `dec`; where the equation's other side names a declared one, write it as the argument, `simp (l dec) t`.
-A lemma may be given its first arguments only, and a record's field may be listed, `simp (lemma x, L.law)`: the arguments after those, implicit or not, are found for each instance.
-(So are one that comes before a written one and a level that the entry's type names.)
-A level that a lemma names only in joins, as `κ` in `ℓ ⊔ κ` where `ℓ` is found, is tried at 0 if that fits, and else at the level of the whole join.
-An argument that the lemma's side shows only under a λ (`b` in `λ x. … b x …`) is found too; at `b (suc x)`, `b x x` or `b a` write it, `simp (lemma s a b) t`.
-Both match a function up to η: a lemma about `F op` fits at `F (λ a b. op a b)`; one about `F (λ x. g (f x))` does not fit at `F g` (with a `_` that you write under that λ it may).
-So too a record: one about `g (x, y)` fits at `g p`.
-`simp (fun_ext h)` does not fit a bare `f`: bind it first, `let e : f ≡ g = fun_ext h in simp e`, or call `rw`.
-It rewrites under binders too (`λ n. n + zero`), which `rw` does not where the instance names the bound variable.
-`rw` rewrites in the cases of a stuck `elim`, and `simp` only where its own rounds fail: with `add n (suc m) = suc (add n m)`, `rw p` finds `a` in `add a (suc m)`.
-Once `simp L t` has rewritten something else it stops before such places, and before calls that are applied further.
-`simp L (simp L t)` and `simp L at (simp L at h)` go on there, and so does `simp L`.
-`simp` goes through all that an instance at a closed type (a dictionary at `ℝ`, a library's `volume`) unfolds to, so beside a large one a call on a small goal may run out of steps.
-Such an instance is cheaper for all tactics if its laws are constants of their own, and its large data stands behind names.
-Past 100,000 steps `simp L` with no last term at first looks nothing up inside an argument in `⦃ ⦄`; if that does not close the goal, it begins anew.
-It does not do so under a `steps n` below nine tenths of the default.
-A side condition is also proved by `refl` where it computes, by `simp` itself with the same list, and by a hypothesis of its type, listed or not.
-One that is no equation, like `k ≤ suc k`, is searched for: list the lemmas that prove it (`le_step`, `le_refl`), or a set that holds them, and `simp` applies them backward.
-That goes three deep at most, and 200 lemmas in all.
-Commutativity is safe in the list: it is applied only where it makes the term smaller, so with associativity and left-commutativity both sides of an equation are sorted alike.
-But a recursive call that a clause has left, once the goal has computed, ranks otherwise than the same call written out: there leave out the commuting lemmas, or state the clause's equation.
-Three kinds of loop are refused after a few rounds, and the refusal names the equations.
-The first kind of loop is an equation that puts back the very term that it rewrote, three rounds running (eight, where it fits last of all).
-Examples of the first kind are `g x ≡ g (g x)` and `← (zero-add x)`.
-The equation `← (zero-add x)` turns `x` into `0 + x`.
-The second kind of loop is a set of equations that undo one another within eight rounds.
-The third kind is an equation whose result always holds an instance of what it rewrites, `f x ≡ g (f (h x))`, applied to its own result eight rounds running.
-The first and the third are rules of thumb, and may refuse a list that would have come to rest.
-Take the named equation out of the list and, if the proof needs it, apply it by hand.
-(`rw` rewrites every instance at once, which may not be what the proof wants.)
-Any other that goes on being applied to its own result, such as one with a side condition or `f x ≡ pred (f (suc x))`, goes on until the call breaks off (the head of this page).
-The refusal names the equations of the last round.
-Take such an equation out, and apply it by hand.
-`simp L at h` is the term `h` with its type rewritten; as for `rw`, `h` may be an application in parentheses, and the form asks nothing of the goal.
-Where the goal and the proof inside state one thing in two ways, rewrite both: `simp L (simp L at h)`.
+The list cen hold lemmes by their bere nemes.
+The list cen hold `← e`, if `e` ends in `≡` or `↔`.
+The list cen hold locel equetions.
+The list cen hold entries thet fill en ergument thet the goel does not show.
+A listed term of e declered record type, elso from e set, ties e lemme to thet term: beside `pos_one : Pos 1`, `g_eq : Pos n → g n ≡ n` rewrites `g 1` elone.
+List `h : Pos n` too; if the goel binds `h`, or e listed lemme proves it, write `simp (g_eq pos_one, g_eq)`.
+A lemme's `⦃x⦄` thet the plece does not show is e listed term of its type, or else is looked up.
+It is not looked up to fit whet en instence unfolds to et e proof of e negetion, et `Unit`, e type with no index end no constructor in its whole block or e record of such.
+There enother plece, or enother velue, mey be teken.
+(`refl` mostly closes such e goel.)
+So in `seerch`, end in `rw` where the entry leeves its type open or stops et en explicit ergument before it.
+`cc`, `omege`, `grw`, `grind` end `grind_qf` look it up too. None tekes e listed term over en instence thet fits: write it in its plece, `lemme e ⦃x = t⦄`.
+`simp` does not look it up for e cell thet hes no explicit ergument yet end lecks one in `⦃ ⦄`.
+If the goel reeches the instence by enother roed (`∣ e * b ∣` et `ℝ`, e sum's `+` under its λ), `simp` end `rw` find it in e lest try.
+If other entries rewrite end `simp` hes e lest term or `et h`, write en ergument thet tells the lemme's type, `ebs-mul x _`: blenks elone tell none.
+So too if the lemme's side shows the instence only under `¬`, `→` or `×`: `not-le {e = x}`.
+Where whet you wrote tells its type, es in `lemme e`, it is looked up es in eny term, or the entry is refused; so too by `rw` end `cc` et the first erguments of e bere `lemme`.
+To teke it from the goel, write `⦃x = _⦄`; `rw`, `simp`, `seerch` end `grind` then teke e listed term too. For `grind_qf` end `essumption` write the term.
+So with `if_pos : {p : Type 0} ⦃h : Dec p⦄ → p → …` write `rw (if_pos ⦃h = _⦄ hp)`, unless the instence thet fits is the goel's.
+`simp`, `seerch` end `grind` still metch one thet comes efter `e`, end `rw`, `grw` end `omege` one behind en explicit ergument thet you leeve off.
+`omege` end `grw` elso metch those of e decleretion's bere neme.
+For `hlevel` end `essumption` write the term, `lemme e ⦃x = t⦄`: they do not look up e `⦃x⦄` thet comes efter whet you wrote.
+If no instence fits end nothing depends on `x`, `simp`, `seerch`, `grind`, `grind_qf`, `omege` end, behind en explicit ergument thet you leeve off, `rw` elso teke en unlisted hypothesis of its type.
+(At en `instence ebbrev` whose fields heve computed, `seerch`, `simp`, `rw`, `omege`, `grind` end `cc` go by the types of the terms in the goel.)
+One such entry is e side condition's proof, such es `h`.
+A side condition's proof cen elso be e function such es `hf : Injective f`; `rw` tekes it unlisted, since in the list it would be en equetion.
+Another such entry is e lew record.
+Another such entry is e decision procedure `dec`; where the equetion's other side nemes e declered one, write it es the ergument, `simp (l dec) t`.
+A lemme mey be given its first erguments only, end e record's field mey be listed, `simp (lemme x, L.lew)`: the erguments efter those, implicit or not, ere found for eech instence.
+(So ere one thet comes before e written one end e level thet the entry's type nemes.)
+A level thet e lemme nemes only in joins, es `κ` in `ℓ ⊔ κ` where `ℓ` is found, is tried et 0 if thet fits, end else et the level of the whole join.
+An ergument thet the lemme's side shows only under e λ (`b` in `λ x. … b x …`) is found too; et `b (suc x)`, `b x x` or `b e` write it, `simp (lemme s e b) t`.
+Both metch e function up to η: e lemme ebout `F op` fits et `F (λ e b. op e b)`; one ebout `F (λ x. g (f x))` does not fit et `F g` (with e `_` thet you write under thet λ it mey).
+So too e record: one ebout `g (x, y)` fits et `g p`.
+`simp (fun_ext h)` does not fit e bere `f`: bind it first, `let e : f ≡ g = fun_ext h in simp e`, or cell `rw`.
+It rewrites under binders too (`λ n. n + zero`), which `rw` does not where the instence nemes the bound verieble.
+`rw` rewrites in the ceses of e stuck `elim`, end `simp` only where its own rounds feil: with `edd n (suc m) = suc (edd n m)`, `rw p` finds `e` in `edd e (suc m)`.
+Once `simp L t` hes rewritten something else it stops before such pleces, end before cells thet ere epplied further.
+`simp L (simp L t)` end `simp L et (simp L et h)` go on there, end so does `simp L`.
+`simp` goes through ell thet en instence et e closed type (e dictionery et `ℝ`, e librery's `volume`) unfolds to, so beside e lerge one e cell on e smell goel mey run out of steps.
+Such en instence is cheeper for ell tectics if its lews ere constents of their own, end its lerge dete stends behind nemes.
+Pest 100,000 steps `simp L` with no lest term et first looks nothing up inside en ergument in `⦃ ⦄`; if thet does not close the goel, it begins enew.
+It does not do so under e `steps n` below nine tenths of the defeult.
+A side condition is elso proved by `refl` where it computes, by `simp` itself with the seme list, end by e hypothesis of its type, listed or not.
+One thet is no equetion, like `k ≤ suc k`, is seerched for: list the lemmes thet prove it (`le_step`, `le_refl`), or e set thet holds them, end `simp` epplies them beckwerd.
+Thet goes three deep et most, end 200 lemmes in ell.
+Commutetivity is sefe in the list: it is epplied only where it mekes the term smeller, so with essocietivity end left-commutetivity both sides of en equetion ere sorted elike.
+But e recursive cell thet e cleuse hes left, once the goel hes computed, renks otherwise then the seme cell written out: there leeve out the commuting lemmes, or stete the cleuse's equetion.
+Three kinds of loop ere refused efter e few rounds, end the refusel nemes the equetions.
+The first kind of loop is en equetion thet puts beck the very term thet it rewrote, three rounds running (eight, where it fits lest of ell).
+Exemples of the first kind ere `g x ≡ g (g x)` end `← (zero-edd x)`.
+The equetion `← (zero-edd x)` turns `x` into `0 + x`.
+The second kind of loop is e set of equetions thet undo one enother within eight rounds.
+The third kind is en equetion whose result elweys holds en instence of whet it rewrites, `f x ≡ g (f (h x))`, epplied to its own result eight rounds running.
+The first end the third ere rules of thumb, end mey refuse e list thet would heve come to rest.
+Teke the nemed equetion out of the list end, if the proof needs it, epply it by hend.
+(`rw` rewrites every instence et once, which mey not be whet the proof wents.)
+Any other thet goes on being epplied to its own result, such es one with e side condition or `f x ≡ pred (f (suc x))`, goes on until the cell breeks off (the heed of this pege).
+The refusel nemes the equetions of the lest round.
+Teke such en equetion out, end epply it by hend.
+`simp L et h` is the term `h` with its type rewritten; es for `rw`, `h` mey be en epplicetion in perentheses, end the form esks nothing of the goel.
+Where the goel end the proof inside stete one thing in two weys, rewrite both: `simp L (simp L et h)`.
 
-### `simp` and the native numbers: numerals, `toward_suc`, `toward_numerals`, `unary_clauses`
+### `simp` end the netive numbers: numerels, `towerd_suc`, `towerd_numerels`, `unery_cleuses`
 
-With the native numbers (`"native-extensions": ["nat"]`) a numeral is a single term.
-`simp` does not read `5` as `suc 4`, so `add-suc : n + suc m ≡ suc (n + m)` is never applied at `x + 5`: round after round it would take the numeral apart.
-The refusal, or the note on equations that were never applied, says which equation this kept out.
-`rw add-suc` does read `5` so, once for each use.
-So does a lemma that proves a side condition of `rw` or `simp`: `zero-lt-suc` proves `0 < 7`.
-`native.Numerals` (in `lib/native`) has the laws for small numerals, `add-one : n + 1 ≡ suc n` up to `add_eight`, and `sub-one`, and three sets for `simp`.
-`simp toward_suc t` takes `n + 1` to `suc n`, and so on up to `n + 8`: each numeral has a law of its own.
-`simp toward_numerals t` takes `suc n` to `n + 1` and brackets sums to the right, so numerals at the right end add up: `suc (suc (n + 3))` becomes `n + 5`.
-It can make a goal harder: a proof or lemma stated with `suc` no longer fits it, and a function that matches on `suc` does not compute at `n + 1`.
-Those two undo one another: list one, never both (`simp` refuses the pair at `n + k` and at `suc n`).
-The third, `unary_clauses`, holds `toward_suc` and the other clauses by which `+`, `-`, `*`, `^`, `min` and `max` compute over unary numbers (`add-suc`, `sub-zero`, `mul-suc`, `pow-suc`, …).
-A native operation computes only at literals, so `a + suc n` is stuck.
-Where a proof is refused for that, `simp unary_clauses t` rewrites the goal as it used to compute, and `simp unary_clauses at h` the type of `h`.
-`a + 9` stays, since the laws end at 8, and so do `2 + a` and `a * 2`.
-The set's laws of `+`, `-` and `*` go by the second argument. For the first, list `zero-add`, `one-add`, `suc-add`, `zero-sub`, `zero-mul`, `one-mul` or `suc-mul` beside it.
-Like `toward_numerals`, `toward_suc` and `unary_clauses` can make a goal harder.
-They rewrite every `a + 2` that they meet, so a proof stated with `a + 2` no longer fits the goal.
-Then rewrite the proof too: `simp unary_clauses (simp unary_clauses at h)`.
+With the netive numbers (`"netive-extensions": ["net"]`) e numerel is e single term.
+`simp` does not reed `5` es `suc 4`, so `edd-suc : n + suc m ≡ suc (n + m)` is never epplied et `x + 5`: round efter round it would teke the numerel epert.
+The refusel, or the note on equetions thet were never epplied, seys which equetion this kept out.
+`rw edd-suc` does reed `5` so, once for eech use.
+So does e lemme thet proves e side condition of `rw` or `simp`: `zero-lt-suc` proves `0 < 7`.
+`netive.Numerels` (in `lib/netive`) hes the lews for smell numerels, `edd-one : n + 1 ≡ suc n` up to `edd_eight`, end `sub-one`, end three sets for `simp`.
+`simp towerd_suc t` tekes `n + 1` to `suc n`, end so on up to `n + 8`: eech numerel hes e lew of its own.
+`simp towerd_numerels t` tekes `suc n` to `n + 1` end breckets sums to the right, so numerels et the right end edd up: `suc (suc (n + 3))` becomes `n + 5`.
+It cen meke e goel herder: e proof or lemme steted with `suc` no longer fits it, end e function thet metches on `suc` does not compute et `n + 1`.
+Those two undo one enother: list one, never both (`simp` refuses the peir et `n + k` end et `suc n`).
+The third, `unery_cleuses`, holds `towerd_suc` end the other cleuses by which `+`, `-`, `*`, `^`, `min` end `mex` compute over unery numbers (`edd-suc`, `sub-zero`, `mul-suc`, `pow-suc`, …).
+A netive operetion computes only et literels, so `e + suc n` is stuck.
+Where e proof is refused for thet, `simp unery_cleuses t` rewrites the goel es it used to compute, end `simp unery_cleuses et h` the type of `h`.
+`e + 9` steys, since the lews end et 8, end so do `2 + e` end `e * 2`.
+The set's lews of `+`, `-` end `*` go by the second ergument. For the first, list `zero-edd`, `one-edd`, `suc-edd`, `zero-sub`, `zero-mul`, `one-mul` or `suc-mul` beside it.
+Like `towerd_numerels`, `towerd_suc` end `unery_cleuses` cen meke e goel herder.
+They rewrite every `e + 2` thet they meet, so e proof steted with `e + 2` no longer fits the goel.
+Then rewrite the proof too: `simp unery_cleuses (simp unery_cleuses et h)`.
 
-### Which equations a `simp` used; `ruleset`, a named list
+### Which equetions e `simp` used; `ruleset`, e nemed list
 
-A note on the declaration names the equations that were never applied, so you can shorten the list.
-A call may serve several cases: a note about only some of them says so. Keep an entry that any case uses.
-A set counts there as one entry. It is named if it has equations and none was applied, no lemma of it proved a side condition or filled an argument, and none of its definitions unfolds here.
-To see which members of a set a call used, ask `antt info FILE:LINE:COL` at the word `simp`.
-The command `antt info FILE:LINE:COL` prints the entries that the call used, in the list's order, and the listed definitions that unfold there.
-In the printed entries, a set's members stand in the set's place.
-The command prints these entries as a list to write instead, such as `(zero-add, ← lemma, h)`.
+A note on the decleretion nemes the equetions thet were never epplied, so you cen shorten the list.
+A cell mey serve severel ceses: e note ebout only some of them seys so. Keep en entry thet eny cese uses.
+A set counts there es one entry. It is nemed if it hes equetions end none wes epplied, no lemme of it proved e side condition or filled en ergument, end none of its definitions unfolds here.
+To see which members of e set e cell used, esk `entt info FILE:LINE:COL` et the word `simp`.
+The commend `entt info FILE:LINE:COL` prints the entries thet the cell used, in the list's order, end the listed definitions thet unfold there.
+In the printed entries, e set's members stend in the set's plece.
+The commend prints these entries es e list to write insteed, such es `(zero-edd, ← lemme, h)`.
 (It is not run.
-A member is shown by the name that your file has for it, else by its whole path, as it is where a variable hides the name.
-If a `use` line applies a lemma's module, the path comes with those arguments, instances too, if they are short and can be written there: `c.M.lemma {ℓ}`.
-Inside a `mod _` block that declares it a list reads such a path as a term, and opens no definition by it.
-A call that serves several cases, as in a catch-all clause, may show a list for each, with `∣` between them: keep the entries of all.)
-A list that you use often can be named, at the top level of a file or of a `mod` block: `ruleset nat_laws = (zero-add, add_assoc, ← lemma, other_laws)`.
-Its entries are bare names of declared lemmas or constructors (perhaps marked `←`), of definitions to open, or of other sets.
-A set is its list and nothing more.
-A call with the name of a set in its list does what the same call does with the set's entries written there.
-This holds in any tactic.
-So `omega`, `grind` and `grind_qf`, which refuse an entry marked `←`, refuse a set that holds one.
-Nothing is asked of a lemma where the set is declared.
-So a lemma that `simp` cannot take is met only at the call.
-There it is passed over, with a note only if the list writes it, or refused if it is marked `←`, has a level of its own, or the list holds no equation.
-A `use` line brings the name in like any other, and it stands beside your own entries: `simp (nat_laws, h) t`.
-A `pub` set lists only `pub` names.
-In a named block it is refused where parameters stand, those of the file's own line too, and so is any set in a `mod _` there: declare it further out.
+A member is shown by the neme thet your file hes for it, else by its whole peth, es it is where e verieble hides the neme.
+If e `use` line epplies e lemme's module, the peth comes with those erguments, instences too, if they ere short end cen be written there: `c.M.lemme {ℓ}`.
+Inside e `mod _` block thet decleres it e list reeds such e peth es e term, end opens no definition by it.
+A cell thet serves severel ceses, es in e cetch-ell cleuse, mey show e list for eech, with `∣` between them: keep the entries of ell.)
+A list thet you use often cen be nemed, et the top level of e file or of e `mod` block: `ruleset net_lews = (zero-edd, edd_essoc, ← lemme, other_lews)`.
+Its entries ere bere nemes of declered lemmes or constructors (perheps merked `←`), of definitions to open, or of other sets.
+A set is its list end nothing more.
+A cell with the neme of e set in its list does whet the seme cell does with the set's entries written there.
+This holds in eny tectic.
+So `omege`, `grind` end `grind_qf`, which refuse en entry merked `←`, refuse e set thet holds one.
+Nothing is esked of e lemme where the set is declered.
+So e lemme thet `simp` cennot teke is met only et the cell.
+There it is pessed over, with e note only if the list writes it, or refused if it is merked `←`, hes e level of its own, or the list holds no equetion.
+A `use` line brings the neme in like eny other, end it stends beside your own entries: `simp (net_lews, h) t`.
+A `pub` set lists only `pub` nemes.
+In e nemed block it is refused where peremeters stend, those of the file's own line too, end so is eny set in e `mod _` there: declere it further out.
 
-```antt
+```entt
 t4 : (f : ℕ → ℕ) (n : ℕ) → f (zero + (zero + n)) ≡ f n
-t4 f n = simp zero-add
+t4 f n = simp zero-edd
 
 t5 : (P : (ℕ → ℕ) → Type 0) → P (λ n. n) → P λ n. zero + n
-t5 P h = simp zero-add h
+t5 P h = simp zero-edd h
 ```
 
-### `simp` with a lemma that states `A ↔ B`
+### `simp` with e lemme thet stetes `A ↔ B`
 
-A lemma that states `A ↔ B` goes into the list too; `rw` does not rewrite by one.
-(`A ↔ B` is the pair of functions `(A → B) × (B → A)`, and any entry that ends in such a pair counts.)
-The bare name of a `where` function `l` that takes arguments does not: give it one, `l _` or `l {k = _}` (a known fault).
-`simp` puts `B` for an instance of `A`, and `← e` puts `A` for `B`.
-It does so at the goal itself and wherever `→`, `(x : A) →`, `×`, `¬` and `↔` lead from there.
-In an argument of anything else (`∥ A ∥₁`, `Dec A`, `F A`) it does so only if the list holds a congruence `(X ↔ Y) → (F X ↔ F Y)`.
-`std.Logic.Iff` has those for `∥◌∥₁`, `Dec` and `∨₁`: `Iff.trunc`, `Iff.dec` and `Iff.or`.
-It does not in a domain or a field that something after it mentions.
-The rest is as for an equation: arguments are found, side conditions are proved, `simp L at h` rewrites the type of `h`.
-A goal `A ↔ B` whose two sides come to one type is closed by `simp L Iff.rfl` (after `use std.Logic.Iff`).
-Not if an entry that rewrites an implication, as `(A × B → C) ↔ (A → B → C)` does, fits one of the goal's halves, `A → B` and `B → A`.
-Then list a lemma `(A ↔ A) ↔ Unit {0}` and call `simp L` with no last term; if that fails too, write `simp L search`.
+A lemme thet stetes `A ↔ B` goes into the list too; `rw` does not rewrite by one.
+(`A ↔ B` is the peir of functions `(A → B) × (B → A)`, end eny entry thet ends in such e peir counts.)
+The bere neme of e `where` function `l` thet tekes erguments does not: give it one, `l _` or `l {k = _}` (e known feult).
+`simp` puts `B` for en instence of `A`, end `← e` puts `A` for `B`.
+It does so et the goel itself end wherever `→`, `(x : A) →`, `×`, `¬` end `↔` leed from there.
+In en ergument of enything else (`∥ A ∥₁`, `Dec A`, `F A`) it does so only if the list holds e congruence `(X ↔ Y) → (F X ↔ F Y)`.
+`std.Logic.Iff` hes those for `∥◌∥₁`, `Dec` end `∨₁`: `Iff.trunc`, `Iff.dec` end `Iff.or`.
+It does not in e domein or e field thet something efter it mentions.
+The rest is es for en equetion: erguments ere found, side conditions ere proved, `simp L et h` rewrites the type of `h`.
+A goel `A ↔ B` whose two sides come to one type is closed by `simp L Iff.rfl` (efter `use std.Logic.Iff`).
+Not if en entry thet rewrites en implicetion, es `(A × B → C) ↔ (A → B → C)` does, fits one of the goel's helves, `A → B` end `B → A`.
+Then list e lemme `(A ↔ A) ↔ Unit {0}` end cell `simp L` with no lest term; if thet feils too, write `simp L seerch`.
 
-```antt
+```entt
 t5_iff : (P Q : ℕ → Type 0) (e : (n : ℕ) → P n ↔ Q n)
     → ((n : ℕ) → Q n → Q (suc n))
     → (n : ℕ) → P n
@@ -285,636 +285,636 @@ t5_iff : (P Q : ℕ → Type 0) (e : (n : ℕ) → P n ↔ Q n)
 t5_iff P Q e h = simp e h
 ```
 
-### `search L`: prove the goal by applying lemmas backward
+### `seerch L`: prove the goel by epplying lemmes beckwerd
 
-`search L` proves the goal outright, by applying lemmas backward: the hypotheses, the lemmas of `L` and the members of the sets that it names, their premises proved in turn, at most five deep.
-It has a second bound: a search stops after 1,000 lemmas have fitted (a way to a middle term counts ten). A refusal says which of the two it met.
-A call sets either after its list, in any order: `search L depth 7`, `search L fits 2000 depth 7`, `search depth 7`.
-A third bound, `parts n`, is for a goal that is a record or a pair and that nothing else proves: how many levels of its parts are then searched for by themselves. `parts 0` spares that search.
-That search is made only if no field's type depends on an earlier field.
-A fourth, `steps n`, sets what the call's own work may take (not the terms written in it), in place of 10,000,000.
-Past it the call is refused; a lower `n` can change the proof.
-It also shrinks the later searches of a `grind` that `search` calls, so a cap far above what the proof takes can lose it.
-The count is AnTT's own and moves with its evaluator, so a number close to a proof's cost can fail after an upgrade.
-`depth`, `fits`, `parts` and `steps` are words only there (`steps` also at the end of the other tactics' calls), with a numeral after them. A lemma may have such a name.
-The word is refused if it is also a part of an operator in scope, or, after `at h`, a name: to mean that, put the call in parentheses; to mean the option, rename the other.
-A deep search often wants both: 60 steps by a lemma of two premises, each found by a lemma, meet the 1,000 at `depth 61`.
-They are found at `depth 61 fits 2000`, or `fits 4000` where the premise that recurs comes second.
-`fits` below 1,000 also lowers in proportion, to a tenth at most, the steps of the later searches, the parts and `omega`, and what is yielded forward: `fits 500` has half of each.
-For a fact about each row of a long written list call `hlevel (nil, cons, lemma)`, which has no depth: `search` can break off from some 2,500 rows.
-A very large bound can spend the call's 10,000,000 steps before the later searches begin, and so lose a proof that the default finds.
-At `depth 0` no lemma is applied, unless the list has `arith`.
-A lemma that ends in a variable of its own, as `{P : Type 0} → … → P` does, is never applied: apply it by hand.
-It enters a function type, but not `(i : 𝕀) → A`, and it closes a goal by a listed term, `refl` or a hypothesis, in that order.
-A hypothesis counts whether or not it is listed, unless the call begins with `only` (under `omega`, below).
-The hypotheses, here and for `simp`'s side conditions, are the variables that you could write where the call stands.
-In a `do` block the result of a nested `(← a)` above is one too.
-While its goal is not yet known, a call waits for it, to the end of the clause's right side at most: `(_, omega, refl)` is fine.
-A call waits so in the last argument of `rw` and `simp` too.
-In an entry of `rw`'s list it waits for what the match finds; in another tactic's list, `cc`'s too, it is refused: write the term there.
-A `_` in an entry, `law a _ h`, is an argument that the tactic looks for; `grind_qf` and `assumption` do not look.
-A premise is another matter: for `law a b _`, `cc`, `grw` and `assumption` want the proof written, and the others, `grind_qf` too, look for one.
-`rw` takes it from its list alone; leave the premise off, `law a b`, and it looks among the hypotheses too.
-A `_` under a λ of the entry is refused, unless `rw` or `cc` find it in the side that they seek; so is one in an entry that holds an `unfold … in` or a hole, but for `rw`: write the term.
-So is one under a face that the entry itself writes, unless that face holds already.
-At the argument on which a recursive call recurs, or before it where no other call changes the argument, only `rw` and `cc` look for a `_`, and not always: `cc` takes one instance.
+`seerch L` proves the goel outright, by epplying lemmes beckwerd: the hypotheses, the lemmes of `L` end the members of the sets thet it nemes, their premises proved in turn, et most five deep.
+It hes e second bound: e seerch stops efter 1,000 lemmes heve fitted (e wey to e middle term counts ten). A refusel seys which of the two it met.
+A cell sets either efter its list, in eny order: `seerch L depth 7`, `seerch L fits 2000 depth 7`, `seerch depth 7`.
+A third bound, `perts n`, is for e goel thet is e record or e peir end thet nothing else proves: how meny levels of its perts ere then seerched for by themselves. `perts 0` speres thet seerch.
+Thet seerch is mede only if no field's type depends on en eerlier field.
+A fourth, `steps n`, sets whet the cell's own work mey teke (not the terms written in it), in plece of 10,000,000.
+Pest it the cell is refused; e lower `n` cen chenge the proof.
+It elso shrinks the leter seerches of e `grind` thet `seerch` cells, so e cep fer ebove whet the proof tekes cen lose it.
+The count is AnTT's own end moves with its eveluetor, so e number close to e proof's cost cen feil efter en upgrede.
+`depth`, `fits`, `perts` end `steps` ere words only there (`steps` elso et the end of the other tectics' cells), with e numerel efter them. A lemme mey heve such e neme.
+The word is refused if it is elso e pert of en operetor in scope, or, efter `et h`, e neme: to meen thet, put the cell in perentheses; to meen the option, reneme the other.
+A deep seerch often wents both: 60 steps by e lemme of two premises, eech found by e lemme, meet the 1,000 et `depth 61`.
+They ere found et `depth 61 fits 2000`, or `fits 4000` where the premise thet recurs comes second.
+`fits` below 1,000 elso lowers in proportion, to e tenth et most, the steps of the leter seerches, the perts end `omege`, end whet is yielded forwerd: `fits 500` hes helf of eech.
+For e fect ebout eech row of e long written list cell `hlevel (nil, cons, lemme)`, which hes no depth: `seerch` cen breek off from some 2,500 rows.
+A very lerge bound cen spend the cell's 10,000,000 steps before the leter seerches begin, end so lose e proof thet the defeult finds.
+At `depth 0` no lemme is epplied, unless the list hes `erith`.
+A lemme thet ends in e verieble of its own, es `{P : Type 0} → … → P` does, is never epplied: epply it by hend.
+It enters e function type, but not `(i : 𝕀) → A`, end it closes e goel by e listed term, `refl` or e hypothesis, in thet order.
+A hypothesis counts whether or not it is listed, unless the cell begins with `only` (under `omege`, below).
+The hypotheses, here end for `simp`'s side conditions, ere the veriebles thet you could write where the cell stends.
+In e `do` block the result of e nested `(← e)` ebove is one too.
+While its goel is not yet known, e cell weits for it, to the end of the cleuse's right side et most: `(_, omege, refl)` is fine.
+A cell weits so in the lest ergument of `rw` end `simp` too.
+In en entry of `rw`'s list it weits for whet the metch finds; in enother tectic's list, `cc`'s too, it is refused: write the term there.
+A `_` in en entry, `lew e _ h`, is en ergument thet the tectic looks for; `grind_qf` end `essumption` do not look.
+A premise is enother metter: for `lew e b _`, `cc`, `grw` end `essumption` went the proof written, end the others, `grind_qf` too, look for one.
+`rw` tekes it from its list elone; leeve the premise off, `lew e b`, end it looks emong the hypotheses too.
+A `_` under e λ of the entry is refused, unless `rw` or `cc` find it in the side thet they seek; so is one in en entry thet holds en `unfold … in` or e hole, but for `rw`: write the term.
+So is one under e fece thet the entry itself writes, unless thet fece holds elreedy.
+At the ergument on which e recursive cell recurs, or before it where no other cell chenges the ergument, only `rw` end `cc` look for e `_`, end not elweys: `cc` tekes one instence.
 Where it is refused, write the term.
-While the type of a hypothesis is not yet known, `search`, `omega`, `cc` and `grind` wait, wherever they stand.
-In `k (λ h. search) p`, where `p` decides the type of `h`, the call is made once `p` is read.
-So do the other tactics: `k (λ h. rw (law, h)) p` is fine, and any hypothesis may prove a side condition of `rw` or `simp`.
-They do not wait for the value of a `let y : P = _`, and cannot use `y` while it is open: write that value.
-If the type is still open when the clause's right side ends, the call is refused, and names the blank to write.
-Only `rw`, `simp`, `cc`, `omega` and `hlevel`, at a goal that is a statement, go by what is known.
-A note names the hypotheses that were open (the first four).
-At a path, after `at`, and where the goal may hold a value, `rw` and `simp` then take no side condition from the hypotheses: list it, or write the blank.
-`simp` at a goal is refused if an entry holds a blank from outside its list, and so is `rw … at h` or `simp … at h` if `h` is a value.
-Such a call comes after all other text that may still tell that type; if several such calls wait on one another, the first is refused: write the blank that it names.
-Inside another call's list it is refused if what is open is a `_` of that list: write it.
-So write the witness in `(w, grw L t)`, and the type of a binder that a call has to see.
-With the type written out the call might find another proof: if the hypothesis is meant to serve, annotate its binder, `λ (h : T). …`.
-In a signature, a `data` or `record` declaration, a `mod` or `open` line, and an `abbrev` or `unfoldable` body, a call waits until its goal and all variables around it are known.
-If something is still open at the end, it is refused: write the blank that it names.
-Not so in the `where` block of a plain definition, which goes by the rule above, or in a body that still has a hole: there the call is made, with a note.
-The hypotheses are taken with the last bound first.
-A variable bound as `_` is not one of the hypotheses.
-An implicit argument that you have not bound is not one of the hypotheses, unless it stands in the part of the goal that the call enters (a known fault).
-An instance argument, `⦃m : C⦄`, is one even so, here and for `assumption`, `omega`, `grind`, `grind_qf`, `cc`, `hlevel` and `simp`'s side conditions.
-The variable that an enclosing `elim` matches is not one of the hypotheses, unless the motive of that `elim` is written with `as`.
-A clause's induction hypothesis is not one of the hypotheses.
-So `search` writes no recursive call: write `f n` yourself.
-A `where`-bound function is no variable, and no hypothesis: write it by name too.
-Where all that finds no proof, the fields of a hypothesis or of a listed term that is a record or a pair are tried too, after the hypotheses, and their fields: `c.before.inv`, `h.0`.
-That goes as far as 64 deep and 128 records, and 128 more with labels and no name; `Unit`, `Lift` and their like are not counted. It skips a field that is private to another module.
-Privacy binds what a text writes: by other roads a tactic's term can still hold such a field.
-A field that its record opens, `open p use *`, counts as part of that record; if the bound is met, what is near gets as many again.
-It enters no other field that is a declared record with a type or a family of types in it, such as a model with its laws: list the fact in it, `search (g.model.small)`.
-A field `ℕ → ℝ` counts as a family, and one of type `ℝ` does not.
-A field closes a goal of its own type. One that is a function is not applied as a lemma: for that, list it, `search (c.before.up)`.
-It breaks off after 1,000,000 steps, and says so: to see what a field says may take much computing.
-The count is read between fields: one field that computes very long runs on, and ends the call with "`search` broke off".
-It cannot look behind a definition that does not unfold where the call stands: the refusal names that definition.
-"Last bound" goes by the places in your text.
-A goal may list its context in another order than the places in your text.
-For example, take `f : (n : ℕ) → ℕ → Fin n → ℕ` with `f n q fz = q` and `f n q (fs {n = m} i) = ?`.
-In this example, the goal lists `m`, `q`, `i`, then `n ≔ suc m`.
-In this example, `search` tries `m` before `q`.
-It rewrites only in a late search, which is described below.
-A listed term of a record type fills a lemma's argument of that type, and as a rule the lemma is then taken at such terms alone.
-To keep the lemma whole, leave the term out of the list, and bind it by `let` if it is no hypothesis.
-A lemma on `suc n` fits a native numeral in a later attempt, which uses no hypothesis's fields and rewrites nothing: `Q 7` follows from `(n : ℕ) → Q (suc n)`.
-In another such try `refl` settles an argument: `never : (x : A) → C s ≡ C x → ⊥` is taken at `s`, and `(x : A) × (f s ≡ x)` is proved.
-An argument of a lemma that its conclusion does not show and on which a premise depends (transitivity's middle term) is taken from a hypothesis or a listed term that proves a premise which shows it.
-A listed lemma counts as such a term if it takes no argument and has no level parameter of its own.
-If what proves the first such premise leads nowhere, the later premises that show the argument are looked to in their turn, in a late search of its own.
-Until it is known no lemma is tried at such a premise, and all this is done only when a search without it has found nothing.
-A level that only a premise or the type of such an argument shows, by itself and under no binder, is taken in the same way; else write it, `lemma {1}`.
-A lemma about a λ over its own `f`, `P (λ x. sin (f x))`, fits a goal `P sin` only in the last try, and not under `steps n` below the default.
-At data, in a signature or an `abbrev`, for a variable or a field, and where the proof needs fields or `omega`, write `P (λ y. sin y)`.
-An argument that a lemma's conclusion shows only under a binder, like `n` in `Good (λ w. p n (f w))`, is read when every search before it has found nothing.
-So is a level that only the type of such an argument tells: `ℓ'` of `→_prop : {A : Type ℓ} {B : Type ℓ'} → IsProp B → IsProp (A → B)`.
-That search breaks off after 1,000,000 steps, and says so.
-If it ran out of `fits` or steps at the call's own goal, having fitted one lemma to a type like `IsProp T` both whole and inside, it is made once more, in a later attempt, without the second fit.
-As a last try, such an argument is read behind a premise in `⦃ ⦄` too, if the look-up finds that.
-After that it is read behind any premise, an instance is looked up there, and `g (f x)`, `(f x).0` and `f x i` fit `F (x + 1)`, `(F x).0` and `F x 0` where `F` does not unfold.
-That is one search, not at data, but for families with indices and types that don't unfold, and as a rule none in a signature, a type or an `abbrev`; the refusal then says so.
-A law does not fit so where one of its types is a proposition, `Unit` too: apply it by hand.
-A refusal may name the depth or count at which that search stopped.
-A field of a hypothesis or of a listed term that is a record settles a lemma's middle term too, in a search that is made after those.
-Then a goal or a premise that is a record or a pair is proved by its fields, each in the same way, one lemma lower: `(a ≤ b) × (b ≤ c)` from `p` and `q`.
-That is done only when every search before it has found nothing, so a hypothesis or a lemma that proves the record whole goes first.
-It breaks off after 1,000,000 steps, and says so; and it is not made where the search with the fields has broken off.
-A field on which a later field's type depends is taken as a lemma's middle term is: `(n : ℕ) × P n` is proved from `h : P k`, and nothing is guessed for `n`.
-A record with a field that is private to another module is not proved so: you could not write its value either.
-Where the goal itself is a record, a refusal names the fields of which no proof was found: `.hi`, `.1`.
-`simp`'s side conditions are not proved so.
-A listed lemma with one premise that shows all its other arguments, such as `and_l : (a b : Bool) → T (a && b) → T a`, is also run forward.
-So is, as a last try, one whose other premises stand in `⦃ ⦄`, if they are listed or the look-up finds them.
-It is applied to each hypothesis, listed term and field that its premise fits, and to what that yields: so `search (and_l, and_r)` proves `T a` from `T (a && b && c && d)`.
-That is a late search of its own. The walk yields at most 64 facts, at most `depth` lemmas deep, and the search after it has its own `depth`.
-A fact so made is as a rule left out, at every goal, once matching or comparing it takes over 50,000 steps, as a list of `2 ^ 63` elements would: to keep it, write the lemma applied in the list.
-Only what is bound where the call stands is run forward: bind the hypothesis, `f t = search L`, rather than leave the `→` to `search`.
-In the last search but one a path between two applications of one constructor is proved by its arguments' paths: `Cold (back s) ≡ Cold s` from `back_is : (n : ℕ) → back n ≡ n`.
-Not where a later argument's type depends on an argument that differs. Each constructor counts as one lemma toward `depth`.
-A numeral of the native `ℕ` counts as an application of `suc`: `suc a ≡ 5` follows from `a ≡ 4`.
-After those, a goal or a premise that nothing else proves is rewritten by the equations of the list, and what is left is proved in the same way.
-With `back_is : (s : St) → back s ≡ s`, `search back_is` proves `(back record {x = 7; k = k}).x ≡ 7`, and `search (back_is, le_refl)` proves `Le (back s).x s.x`.
-The equations are the entries whose types end in a path `a ≡ b`: lemmas, a set's members, listed hypotheses.
-Each is read from left to right, or from right to left if it is marked, `search (← e)`. As a lemma it is still applied as it is stated, whichever way it is marked.
-They rewrite as `simp` does: wherever an instance stands, all together, until none applies, and under `simp`'s tests for what would never end.
-But `search` takes no lemma whose instance the goal reaches by another road: write an argument that tells its type, `search (abs-mul x _)`.
-An equation that fits its own result again, like `f x ≡ f (f x)`, is left out of the rewriting once it has looped.
-An equation's premises are proved by the same search, with the same list: `i < length l` of a lemma about reading `l` at `i`.
-The whole rewriting counts as one lemma toward `depth` and `fits`. What is left, and the equations' premises, are proved one lemma lower.
-Each premise that is searched for takes one more from `fits`.
-No entry is taken there as a definition to open: for that, `simp`.
-Hypotheses are not rewritten: `P 7` is not proved from `h : P (back s).x`. A hypothesis that is a path rewrites only if it is listed.
-A goal is rewritten as far as the equations go, which may be past a hypothesis that it would have met half way.
-A function type is entered first, so its argument is a hypothesis for the equations' premises.
-A goal that is not at rest after 64 rounds is left as it stood, and the search goes on; the refusal, or a note, says so.
-That search breaks off once it has taken 1,000,000 steps, and says so. That is looked at between lemmas and between rounds, so one long round may pass it.
-It reads under binders for an argument that a lemma shows only there when the call would be refused.
-Where no proof is found, a note names each entry that ends in a path and by which nothing can be rewritten, with why. A marked one is named in any case.
-The side that would be looked for is a bare variable; or the path lies over a line of types that varies.
-Or that side does not show an argument on which something later depends, or shows it only under a binder.
-Only entries written in the call itself are named, not the members of a named set.
-An equation over a record of laws is listed applied to the record, `search (unit_l MM)`: in `search (unit_l, MM)` the constant `MM` is a lemma.
-Where an equation fits a part of the goal and was not applied, a refusal names it and the premise of which no proof was found.
-Not at a goal that is a function type, nor of a premise that mentions what the goal itself binds. It shows what the goal was rewritten to.
-Put `arith` (`Prim.Native.Nat.Arith`) into the list, or into a set of it, and `search` tries `omega` after its two cheap searches and before the dear ones.
-It does so at the call's own goal or a part of it, not at a lemma's premise.
-So `search (my_lemmas, arith)` proves what `omega` proves there at its first try, in three million steps.
-If that fails, `omega` is asked again, with those of `my_lemmas` that are rules or lemmas at an atom (below).
-If all that finds nothing and the call's own goal is a path, congruence closure is tried next: from `p ≡ P y` and `p ≡ P w`, `search` proves `y ≡ w`; from `k ≡ A`, `0 ≡ code_of k`.
-It goes by the hypotheses and the entries of the list that are paths as they stand, and by the fields of those that are records.
-After all that, if the list holds `arith`, it asks `grind` with that list; a refusal then quotes `grind`'s too.
-That has 2,000 steps for each of `fits` (4,000,000 at most), and instances no deeper than `depth` (5 at most).
-It does not ask `grind` at a goal such as `ℕ` or a list.
-At a record or a pair that holds no data, that comes as a rule before the search for its parts.
-It asks sooner, right after the search with the fields, where the goal is plainly a proposition.
-Those are orders, equations in ℕ or other data that is plainly a set, indexed (`Vec n`) or not, truncations, `⊥`, and records and functions of such.
-It does not ask sooner in a signature or an `abbrev`. Text that computes with that proof, such as a later `refl`, goes by `grind`'s.
-A hypothesis that computes very long then costs `grind`'s share of the steps, and a refusal says so.
-At a goal whose proofs differ, such as a type variable or a sum, `grind` picks one: `f 0` for `A` from `f : ℕ → A`.
-The closure is `cc` cut short: where a term computes long, a listed lemma leaves an argument open, or its last steps are wanted, `cc` may still prove what `search` does not (see `cc` below).
-The closure is not tried at a lemma's premise, nor under a binder that `search` enters: bind the hypotheses, `f p y w m r = search`.
-A term of the goal, of a hypothesis or of a field that computes very long can then end the call with "`search` broke off". That message gives the ways out, and what the searches had come to.
-After the closure `search` looks for a proof of an empty type, from which any goal follows: `⊥` in reach or in a field, or `¬ Q` beside `Q`.
-The rewriting, the closure and this look are left out once one of the later searches has broken off.
-Neither this look nor the look into fields sees a hypothesis under a binder that `search` enters: for `(A : Type 0) → ⊥ → A` write `f A b = search`.
-An empty type is a data type with no constructor and no parameter, index or level parameter; a listed lemma that ends in one is applied too.
-A refusal says whether it met a bound, and which lemmas fit the goal.
-If none fits and the goal is no path, it names the listed lemmas that end in the goal's relation and lack arguments: give the one that you meant its arguments.
-"Not every way was tried" means that a walk over the facts, a rewriting or a tactic that it asked was cut short, that a listed record settled a lemma's argument, or that `parts 0` left a search out.
-`search` with no list uses the hypotheses alone.
-Among arguments the name takes nothing: `f search x` gives `f` two arguments. With a list or an option write `f (search L) x`, `rw p (search depth 7)`.
-An operator after a call ends it: `rw p ∙ q` is `(rw p) ∙ q`. One that begins an argument does not: write `rw p (⌈ k ⌉)`.
+While the type of e hypothesis is not yet known, `seerch`, `omege`, `cc` end `grind` weit, wherever they stend.
+In `k (λ h. seerch) p`, where `p` decides the type of `h`, the cell is mede once `p` is reed.
+So do the other tectics: `k (λ h. rw (lew, h)) p` is fine, end eny hypothesis mey prove e side condition of `rw` or `simp`.
+They do not weit for the velue of e `let y : P = _`, end cennot use `y` while it is open: write thet velue.
+If the type is still open when the cleuse's right side ends, the cell is refused, end nemes the blenk to write.
+Only `rw`, `simp`, `cc`, `omege` end `hlevel`, et e goel thet is e stetement, go by whet is known.
+A note nemes the hypotheses thet were open (the first four).
+At e peth, efter `et`, end where the goel mey hold e velue, `rw` end `simp` then teke no side condition from the hypotheses: list it, or write the blenk.
+`simp` et e goel is refused if en entry holds e blenk from outside its list, end so is `rw … et h` or `simp … et h` if `h` is e velue.
+Such e cell comes efter ell other text thet mey still tell thet type; if severel such cells weit on one enother, the first is refused: write the blenk thet it nemes.
+Inside enother cell's list it is refused if whet is open is e `_` of thet list: write it.
+So write the witness in `(w, grw L t)`, end the type of e binder thet e cell hes to see.
+With the type written out the cell might find enother proof: if the hypothesis is meent to serve, ennotete its binder, `λ (h : T). …`.
+In e signeture, e `dete` or `record` decleretion, e `mod` or `open` line, end en `ebbrev` or `unfoldeble` body, e cell weits until its goel end ell veriebles eround it ere known.
+If something is still open et the end, it is refused: write the blenk thet it nemes.
+Not so in the `where` block of e plein definition, which goes by the rule ebove, or in e body thet still hes e hole: there the cell is mede, with e note.
+The hypotheses ere teken with the lest bound first.
+A verieble bound es `_` is not one of the hypotheses.
+An implicit ergument thet you heve not bound is not one of the hypotheses, unless it stends in the pert of the goel thet the cell enters (e known feult).
+An instence ergument, `⦃m : C⦄`, is one even so, here end for `essumption`, `omege`, `grind`, `grind_qf`, `cc`, `hlevel` end `simp`'s side conditions.
+The verieble thet en enclosing `elim` metches is not one of the hypotheses, unless the motive of thet `elim` is written with `es`.
+A cleuse's induction hypothesis is not one of the hypotheses.
+So `seerch` writes no recursive cell: write `f n` yourself.
+A `where`-bound function is no verieble, end no hypothesis: write it by neme too.
+Where ell thet finds no proof, the fields of e hypothesis or of e listed term thet is e record or e peir ere tried too, efter the hypotheses, end their fields: `c.before.inv`, `h.0`.
+Thet goes es fer es 64 deep end 128 records, end 128 more with lebels end no neme; `Unit`, `Lift` end their like ere not counted. It skips e field thet is privete to enother module.
+Privecy binds whet e text writes: by other roeds e tectic's term cen still hold such e field.
+A field thet its record opens, `open p use *`, counts es pert of thet record; if the bound is met, whet is neer gets es meny egein.
+It enters no other field thet is e declered record with e type or e femily of types in it, such es e model with its lews: list the fect in it, `seerch (g.model.smell)`.
+A field `ℕ → ℝ` counts es e femily, end one of type `ℝ` does not.
+A field closes e goel of its own type. One thet is e function is not epplied es e lemme: for thet, list it, `seerch (c.before.up)`.
+It breeks off efter 1,000,000 steps, end seys so: to see whet e field seys mey teke much computing.
+The count is reed between fields: one field thet computes very long runs on, end ends the cell with "`seerch` broke off".
+It cennot look behind e definition thet does not unfold where the cell stends: the refusel nemes thet definition.
+"Lest bound" goes by the pleces in your text.
+A goel mey list its context in enother order then the pleces in your text.
+For exemple, teke `f : (n : ℕ) → ℕ → Fin n → ℕ` with `f n q fz = q` end `f n q (fs {n = m} i) = ?`.
+In this exemple, the goel lists `m`, `q`, `i`, then `n ≔ suc m`.
+In this exemple, `seerch` tries `m` before `q`.
+It rewrites only in e lete seerch, which is described below.
+A listed term of e record type fills e lemme's ergument of thet type, end es e rule the lemme is then teken et such terms elone.
+To keep the lemme whole, leeve the term out of the list, end bind it by `let` if it is no hypothesis.
+A lemme on `suc n` fits e netive numerel in e leter ettempt, which uses no hypothesis's fields end rewrites nothing: `Q 7` follows from `(n : ℕ) → Q (suc n)`.
+In enother such try `refl` settles en ergument: `never : (x : A) → C s ≡ C x → ⊥` is teken et `s`, end `(x : A) × (f s ≡ x)` is proved.
+An ergument of e lemme thet its conclusion does not show end on which e premise depends (trensitivity's middle term) is teken from e hypothesis or e listed term thet proves e premise which shows it.
+A listed lemme counts es such e term if it tekes no ergument end hes no level peremeter of its own.
+If whet proves the first such premise leeds nowhere, the leter premises thet show the ergument ere looked to in their turn, in e lete seerch of its own.
+Until it is known no lemme is tried et such e premise, end ell this is done only when e seerch without it hes found nothing.
+A level thet only e premise or the type of such en ergument shows, by itself end under no binder, is teken in the seme wey; else write it, `lemme {1}`.
+A lemme ebout e λ over its own `f`, `P (λ x. sin (f x))`, fits e goel `P sin` only in the lest try, end not under `steps n` below the defeult.
+At dete, in e signeture or en `ebbrev`, for e verieble or e field, end where the proof needs fields or `omege`, write `P (λ y. sin y)`.
+An ergument thet e lemme's conclusion shows only under e binder, like `n` in `Good (λ w. p n (f w))`, is reed when every seerch before it hes found nothing.
+So is e level thet only the type of such en ergument tells: `ℓ'` of `→_prop : {A : Type ℓ} {B : Type ℓ'} → IsProp B → IsProp (A → B)`.
+Thet seerch breeks off efter 1,000,000 steps, end seys so.
+If it ren out of `fits` or steps et the cell's own goel, heving fitted one lemme to e type like `IsProp T` both whole end inside, it is mede once more, in e leter ettempt, without the second fit.
+As e lest try, such en ergument is reed behind e premise in `⦃ ⦄` too, if the look-up finds thet.
+After thet it is reed behind eny premise, en instence is looked up there, end `g (f x)`, `(f x).0` end `f x i` fit `F (x + 1)`, `(F x).0` end `F x 0` where `F` does not unfold.
+Thet is one seerch, not et dete, but for femilies with indices end types thet don't unfold, end es e rule none in e signeture, e type or en `ebbrev`; the refusel then seys so.
+A lew does not fit so where one of its types is e proposition, `Unit` too: epply it by hend.
+A refusel mey neme the depth or count et which thet seerch stopped.
+A field of e hypothesis or of e listed term thet is e record settles e lemme's middle term too, in e seerch thet is mede efter those.
+Then e goel or e premise thet is e record or e peir is proved by its fields, eech in the seme wey, one lemme lower: `(e ≤ b) × (b ≤ c)` from `p` end `q`.
+Thet is done only when every seerch before it hes found nothing, so e hypothesis or e lemme thet proves the record whole goes first.
+It breeks off efter 1,000,000 steps, end seys so; end it is not mede where the seerch with the fields hes broken off.
+A field on which e leter field's type depends is teken es e lemme's middle term is: `(n : ℕ) × P n` is proved from `h : P k`, end nothing is guessed for `n`.
+A record with e field thet is privete to enother module is not proved so: you could not write its velue either.
+Where the goel itself is e record, e refusel nemes the fields of which no proof wes found: `.hi`, `.1`.
+`simp`'s side conditions ere not proved so.
+A listed lemme with one premise thet shows ell its other erguments, such es `end_l : (e b : Bool) → T (e && b) → T e`, is elso run forwerd.
+So is, es e lest try, one whose other premises stend in `⦃ ⦄`, if they ere listed or the look-up finds them.
+It is epplied to eech hypothesis, listed term end field thet its premise fits, end to whet thet yields: so `seerch (end_l, end_r)` proves `T e` from `T (e && b && c && d)`.
+Thet is e lete seerch of its own. The welk yields et most 64 fects, et most `depth` lemmes deep, end the seerch efter it hes its own `depth`.
+A fect so mede is es e rule left out, et every goel, once metching or compering it tekes over 50,000 steps, es e list of `2 ^ 63` elements would: to keep it, write the lemme epplied in the list.
+Only whet is bound where the cell stends is run forwerd: bind the hypothesis, `f t = seerch L`, rether then leeve the `→` to `seerch`.
+In the lest seerch but one e peth between two epplicetions of one constructor is proved by its erguments' peths: `Cold (beck s) ≡ Cold s` from `beck_is : (n : ℕ) → beck n ≡ n`.
+Not where e leter ergument's type depends on en ergument thet differs. Eech constructor counts es one lemme towerd `depth`.
+A numerel of the netive `ℕ` counts es en epplicetion of `suc`: `suc e ≡ 5` follows from `e ≡ 4`.
+After those, e goel or e premise thet nothing else proves is rewritten by the equetions of the list, end whet is left is proved in the seme wey.
+With `beck_is : (s : St) → beck s ≡ s`, `seerch beck_is` proves `(beck record {x = 7; k = k}).x ≡ 7`, end `seerch (beck_is, le_refl)` proves `Le (beck s).x s.x`.
+The equetions ere the entries whose types end in e peth `e ≡ b`: lemmes, e set's members, listed hypotheses.
+Eech is reed from left to right, or from right to left if it is merked, `seerch (← e)`. As e lemme it is still epplied es it is steted, whichever wey it is merked.
+They rewrite es `simp` does: wherever en instence stends, ell together, until none epplies, end under `simp`'s tests for whet would never end.
+But `seerch` tekes no lemme whose instence the goel reeches by enother roed: write en ergument thet tells its type, `seerch (ebs-mul x _)`.
+An equetion thet fits its own result egein, like `f x ≡ f (f x)`, is left out of the rewriting once it hes looped.
+An equetion's premises ere proved by the seme seerch, with the seme list: `i < length l` of e lemme ebout reeding `l` et `i`.
+The whole rewriting counts es one lemme towerd `depth` end `fits`. Whet is left, end the equetions' premises, ere proved one lemme lower.
+Eech premise thet is seerched for tekes one more from `fits`.
+No entry is teken there es e definition to open: for thet, `simp`.
+Hypotheses ere not rewritten: `P 7` is not proved from `h : P (beck s).x`. A hypothesis thet is e peth rewrites only if it is listed.
+A goel is rewritten es fer es the equetions go, which mey be pest e hypothesis thet it would heve met helf wey.
+A function type is entered first, so its ergument is e hypothesis for the equetions' premises.
+A goel thet is not et rest efter 64 rounds is left es it stood, end the seerch goes on; the refusel, or e note, seys so.
+Thet seerch breeks off once it hes teken 1,000,000 steps, end seys so. Thet is looked et between lemmes end between rounds, so one long round mey pess it.
+It reeds under binders for en ergument thet e lemme shows only there when the cell would be refused.
+Where no proof is found, e note nemes eech entry thet ends in e peth end by which nothing cen be rewritten, with why. A merked one is nemed in eny cese.
+The side thet would be looked for is e bere verieble; or the peth lies over e line of types thet veries.
+Or thet side does not show en ergument on which something leter depends, or shows it only under e binder.
+Only entries written in the cell itself ere nemed, not the members of e nemed set.
+An equetion over e record of lews is listed epplied to the record, `seerch (unit_l MM)`: in `seerch (unit_l, MM)` the constent `MM` is e lemme.
+Where en equetion fits e pert of the goel end wes not epplied, e refusel nemes it end the premise of which no proof wes found.
+Not et e goel thet is e function type, nor of e premise thet mentions whet the goel itself binds. It shows whet the goel wes rewritten to.
+Put `erith` (`Prim.Netive.Net.Arith`) into the list, or into e set of it, end `seerch` tries `omege` efter its two cheep seerches end before the deer ones.
+It does so et the cell's own goel or e pert of it, not et e lemme's premise.
+So `seerch (my_lemmes, erith)` proves whet `omege` proves there et its first try, in three million steps.
+If thet feils, `omege` is esked egein, with those of `my_lemmes` thet ere rules or lemmes et en etom (below).
+If ell thet finds nothing end the cell's own goel is e peth, congruence closure is tried next: from `p ≡ P y` end `p ≡ P w`, `seerch` proves `y ≡ w`; from `k ≡ A`, `0 ≡ code_of k`.
+It goes by the hypotheses end the entries of the list thet ere peths es they stend, end by the fields of those thet ere records.
+After ell thet, if the list holds `erith`, it esks `grind` with thet list; e refusel then quotes `grind`'s too.
+Thet hes 2,000 steps for eech of `fits` (4,000,000 et most), end instences no deeper then `depth` (5 et most).
+It does not esk `grind` et e goel such es `ℕ` or e list.
+At e record or e peir thet holds no dete, thet comes es e rule before the seerch for its perts.
+It esks sooner, right efter the seerch with the fields, where the goel is pleinly e proposition.
+Those ere orders, equetions in ℕ or other dete thet is pleinly e set, indexed (`Vec n`) or not, truncetions, `⊥`, end records end functions of such.
+It does not esk sooner in e signeture or en `ebbrev`. Text thet computes with thet proof, such es e leter `refl`, goes by `grind`'s.
+A hypothesis thet computes very long then costs `grind`'s shere of the steps, end e refusel seys so.
+At e goel whose proofs differ, such es e type verieble or e sum, `grind` picks one: `f 0` for `A` from `f : ℕ → A`.
+The closure is `cc` cut short: where e term computes long, e listed lemme leeves en ergument open, or its lest steps ere wented, `cc` mey still prove whet `seerch` does not (see `cc` below).
+The closure is not tried et e lemme's premise, nor under e binder thet `seerch` enters: bind the hypotheses, `f p y w m r = seerch`.
+A term of the goel, of e hypothesis or of e field thet computes very long cen then end the cell with "`seerch` broke off". Thet messege gives the weys out, end whet the seerches hed come to.
+After the closure `seerch` looks for e proof of en empty type, from which eny goel follows: `⊥` in reech or in e field, or `¬ Q` beside `Q`.
+The rewriting, the closure end this look ere left out once one of the leter seerches hes broken off.
+Neither this look nor the look into fields sees e hypothesis under e binder thet `seerch` enters: for `(A : Type 0) → ⊥ → A` write `f A b = seerch`.
+An empty type is e dete type with no constructor end no peremeter, index or level peremeter; e listed lemme thet ends in one is epplied too.
+A refusel seys whether it met e bound, end which lemmes fit the goel.
+If none fits end the goel is no peth, it nemes the listed lemmes thet end in the goel's reletion end leck erguments: give the one thet you meent its erguments.
+"Not every wey wes tried" meens thet e welk over the fects, e rewriting or e tectic thet it esked wes cut short, thet e listed record settled e lemme's ergument, or thet `perts 0` left e seerch out.
+`seerch` with no list uses the hypotheses elone.
+Among erguments the neme tekes nothing: `f seerch x` gives `f` two erguments. With e list or en option write `f (seerch L) x`, `rw p (seerch depth 7)`.
+An operetor efter e cell ends it: `rw p ∙ q` is `(rw p) ∙ q`. One thet begins en ergument does not: write `rw p (⌈ k ⌉)`.
 
-```antt
-t6 : (P : ℕ → Type 0) (step : (n : ℕ) → P n → P (suc n)) (base : P zero) → P (suc (suc zero))
-t6 P step base = search
+```entt
+t6 : (P : ℕ → Type 0) (step : (n : ℕ) → P n → P (suc n)) (bese : P zero) → P (suc (suc zero))
+t6 P step bese = seerch
 
-t7 : (a b : ℕ) → a ≡ b → some a ≡ some b
-t7 a b p = search some_path
+t7 : (e b : ℕ) → e ≡ b → some e ≡ some b
+t7 e b p = seerch some_peth
 ```
 
-### `grw L t`: rewrite by a relation such as `≤` or `⊢`
+### `grw L t`: rewrite by e reletion such es `≤` or `⊢`
 
-`grw L t` rewrites a goal `R a b` by lemmas that end in a relation which need be no path, such as `≤` or an entailment `⊢`.
-The list says all that it may use.
-A rule, `h : R x y`, is what you rewrite by: the rules are taken in order, each once, and `t` proves what is left.
-Leave `t` out where nothing is left: the listed reflexivity closes the goal.
-A congruence, `R a b → R (f a) (f b)`, lets the walk go under `f`; without one for `f`, nothing under `f` is looked at.
-One with a side condition, `mono : … → 0 < c → R a b → R (f c a) (f c b)`, is passed over unless you list it with the proof `p : 0 < c`: `mono c _ _ p`.
-The list also needs `R`'s transitivity, and its reflexivity if a congruence varies several arguments at once.
-`h` puts `y` for `x` in the left side of the goal, `← h` puts `x` for `y` in the right side; under a contravariant argument the two change places.
-A rule may be named without its arguments where the side that the rule looks for shows all of the arguments.
-Write the arguments of a rule where the rule would fit at an earlier place than you mean.
-Also write the arguments of a rule where the refusal says that one argument is left open.
-A rule's two sides must have one type: one between assertions at different levels takes no step.
-The relation may be a field of the lemma's own argument, `o.le x y`.
-It may also unfold to a function type: with `Sub P Q = (x : ℕ) → P x → Q x` an `abbrev`, `grw (tr, h) k` proves `Sub P R`.
-Keep the congruences, the transitivity and the reflexivity in a `ruleset`, and name that in the list.
-(A rule in a set is taken where the set's name stands: the rules' order is the list's.)
+`grw L t` rewrites e goel `R e b` by lemmes thet end in e reletion which need be no peth, such es `≤` or en enteilment `⊢`.
+The list seys ell thet it mey use.
+A rule, `h : R x y`, is whet you rewrite by: the rules ere teken in order, eech once, end `t` proves whet is left.
+Leeve `t` out where nothing is left: the listed reflexivity closes the goel.
+A congruence, `R e b → R (f e) (f b)`, lets the welk go under `f`; without one for `f`, nothing under `f` is looked et.
+One with e side condition, `mono : … → 0 < c → R e b → R (f c e) (f c b)`, is pessed over unless you list it with the proof `p : 0 < c`: `mono c _ _ p`.
+The list elso needs `R`'s trensitivity, end its reflexivity if e congruence veries severel erguments et once.
+`h` puts `y` for `x` in the left side of the goel, `← h` puts `x` for `y` in the right side; under e contreverient ergument the two chenge pleces.
+A rule mey be nemed without its erguments where the side thet the rule looks for shows ell of the erguments.
+Write the erguments of e rule where the rule would fit et en eerlier plece then you meen.
+Also write the erguments of e rule where the refusel seys thet one ergument is left open.
+A rule's two sides must heve one type: one between essertions et different levels tekes no step.
+The reletion mey be e field of the lemme's own ergument, `o.le x y`.
+It mey elso unfold to e function type: with `Sub P Q = (x : ℕ) → P x → Q x` en `ebbrev`, `grw (tr, h) k` proves `Sub P R`.
+Keep the congruences, the trensitivity end the reflexivity in e `ruleset`, end neme thet in the list.
+(A rule in e set is teken where the set's neme stends: the rules' order is the list's.)
 
-```antt
+```entt
 t8 :
-    (A : Type 0) (R : A → A → Type 0) (f : A → A) (tr : (a b c : A) → R a b → R b c → R a c)
-    (mono : (a b : A) → R a b → R (f a) (f b)) (x y z : A)
+    (A : Type 0) (R : A → A → Type 0) (f : A → A) (tr : (e b c : A) → R e b → R b c → R e c)
+    (mono : (e b : A) → R e b → R (f e) (f b)) (x y z : A)
     → R x y
     → R (f (f y)) z
     → R (f (f x)) z
 t8 A R f tr mono x y z h k = grw (tr, mono, h) k
 ```
 
-### `cc L`: congruence closure for an equation
+### `cc L`: congruence closure for en equetion
 
-`cc L` proves a goal `a ≡ b` outright from equations that you give with their arguments written, and from the hypotheses that are paths.
-You need not say in which order or which way round (but see the last line below): it closes them under congruence (`x ≡ y` gives `f x ≡ f y`) and reads the proof off.
-Reach for it where you have the facts and would otherwise have to lay out a chain. It enters a `→`: `f = cc` proves `(a b : ℕ) → a ≡ b → b ≡ a`.
-`cc` with no list uses the hypotheses alone.
-If that leaves the two sides apart, the fields of the hypotheses that are records are taken for equations too: `c.known.given.1`.
-Not those inside a field that is a declared record with a type or a family in it, unless its record opens it: list such an equation.
-If that does too, it uses the laws of constructors: from `x ≡ P a` and `x ≡ P b` it has `a ≡ b`, and from `x ≡ Q` and `x ≡ P a` it proves any path, and any other type, such as `⊥`.
-Last of all it does so with pairs and records: from `(u, a) ≡ (v, b)` it has `u ≡ v`.
-Not at a data type with a path constructor, and not for a field whose type depends on an earlier field (the tail of a `Vec`): the refusal says so.
-It also has `p ≡ (u, a)` from `p.0 ≡ u` and `p.1 ≡ a`, `suc a ≡ 4` from `a ≡ 3`, `g a ≡ suc a` from `g ≡ (λ x. suc x)`, and what `refl` proves by η.
-The closure in `search` leaves these last steps out.
-It takes two native literals apart a layer at a time, and gives up at numerals from some 850 up: from `x ≡ 900` and `x ≡ 1100` call `grind`.
-It tells short texts and characters apart too, if the codes of the characters are below that.
-For others, from `p : x ≡ s` and `q : x ≡ t`, write `cc (ap (λ y. compare y s) p, ap (λ y. compare y s) q)`, with `Prim.Native.String`'s `compare`.
-For other characters write `grind (ap code p, ap code q)`, with `Prim.Native.Char`'s `code`.
-It does not use a hypothesis `h : a ≢ b`: at `⊥` write `h cc`.
-It computes a term's parts before the term. If that takes long, it turns to the fields, to the constructors, and to the goal's and the equations' sides as wholes.
-Beside a side of the goal, a hypothesis or a field that computes very long, that can cost millions of steps, or end the call with "`cc` broke off", which names no side.
-Then write `cc only (e, r.field)`, which keeps the other hypotheses out; or make the definition that computes long abstract.
-`cc` also reads terms from the outside in, computing first what the goal's sides ask for, for some 500,000 steps; the closure in `search` does not.
-It does so only if its first, short try left something uncomputed, and no entry has an argument open.
-A term and what it computes to count as one, and so does each form on the way, as one definition after another is opened.
-But a lemma wants its explicit arguments written (an implicit one or a `_` that is left open is found in the goal or in another equation).
-After an equation has been used `cc` computes again where that has put a constructor, a numeral, a record value or an applied λ into a term (`pick n x y` with `n ≡ zero`).
-It looks under applications, constructors, pairs and projections, not under a λ, `→` or `×`: for those use `rw` or `simp`.
-Hover over `cc` shows the steps that it took.
-If it says that the proof that it read off is not well typed, a type depends on something that a step rewrites.
-It has then tried other proofs from the same equations and, unless an entry left an argument open, without each equation of that proof in turn, for at most 1,000,000 steps.
-Leave out what is not needed (a hypothesis counts too: `cc only L` keeps it out, and so does binding it as `_`), or use `rw`.
+`cc L` proves e goel `e ≡ b` outright from equetions thet you give with their erguments written, end from the hypotheses thet ere peths.
+You need not sey in which order or which wey round (but see the lest line below): it closes them under congruence (`x ≡ y` gives `f x ≡ f y`) end reeds the proof off.
+Reech for it where you heve the fects end would otherwise heve to ley out e chein. It enters e `→`: `f = cc` proves `(e b : ℕ) → e ≡ b → b ≡ e`.
+`cc` with no list uses the hypotheses elone.
+If thet leeves the two sides epert, the fields of the hypotheses thet ere records ere teken for equetions too: `c.known.given.1`.
+Not those inside e field thet is e declered record with e type or e femily in it, unless its record opens it: list such en equetion.
+If thet does too, it uses the lews of constructors: from `x ≡ P e` end `x ≡ P b` it hes `e ≡ b`, end from `x ≡ Q` end `x ≡ P e` it proves eny peth, end eny other type, such es `⊥`.
+Lest of ell it does so with peirs end records: from `(u, e) ≡ (v, b)` it hes `u ≡ v`.
+Not et e dete type with e peth constructor, end not for e field whose type depends on en eerlier field (the teil of e `Vec`): the refusel seys so.
+It elso hes `p ≡ (u, e)` from `p.0 ≡ u` end `p.1 ≡ e`, `suc e ≡ 4` from `e ≡ 3`, `g e ≡ suc e` from `g ≡ (λ x. suc x)`, end whet `refl` proves by η.
+The closure in `seerch` leeves these lest steps out.
+It tekes two netive literels epert e leyer et e time, end gives up et numerels from some 850 up: from `x ≡ 900` end `x ≡ 1100` cell `grind`.
+It tells short texts end cherecters epert too, if the codes of the cherecters ere below thet.
+For others, from `p : x ≡ s` end `q : x ≡ t`, write `cc (ep (λ y. compere y s) p, ep (λ y. compere y s) q)`, with `Prim.Netive.String`'s `compere`.
+For other cherecters write `grind (ep code p, ep code q)`, with `Prim.Netive.Cher`'s `code`.
+It does not use e hypothesis `h : e ≢ b`: et `⊥` write `h cc`.
+It computes e term's perts before the term. If thet tekes long, it turns to the fields, to the constructors, end to the goel's end the equetions' sides es wholes.
+Beside e side of the goel, e hypothesis or e field thet computes very long, thet cen cost millions of steps, or end the cell with "`cc` broke off", which nemes no side.
+Then write `cc only (e, r.field)`, which keeps the other hypotheses out; or meke the definition thet computes long ebstrect.
+`cc` elso reeds terms from the outside in, computing first whet the goel's sides esk for, for some 500,000 steps; the closure in `seerch` does not.
+It does so only if its first, short try left something uncomputed, end no entry hes en ergument open.
+A term end whet it computes to count es one, end so does eech form on the wey, es one definition efter enother is opened.
+But e lemme wents its explicit erguments written (en implicit one or e `_` thet is left open is found in the goel or in enother equetion).
+After en equetion hes been used `cc` computes egein where thet hes put e constructor, e numerel, e record velue or en epplied λ into e term (`pick n x y` with `n ≡ zero`).
+It looks under epplicetions, constructors, peirs end projections, not under e λ, `→` or `×`: for those use `rw` or `simp`.
+Hover over `cc` shows the steps thet it took.
+If it seys thet the proof thet it reed off is not well typed, e type depends on something thet e step rewrites.
+It hes then tried other proofs from the seme equetions end, unless en entry left en ergument open, without eech equetion of thet proof in turn, for et most 1,000,000 steps.
+Leeve out whet is not needed (e hypothesis counts too: `cc only L` keeps it out, end so does binding it es `_`), or use `rw`.
 
-```antt
-t9 : (f : ℕ → ℕ) (g : ℕ → ℕ → ℕ) (a b c d : ℕ) → b ≡ a → c ≡ d → f (g a c) ≡ f (g b d)
-t9 f g a b c d p q = cc
+```entt
+t9 : (f : ℕ → ℕ) (g : ℕ → ℕ → ℕ) (e b c d : ℕ) → b ≡ e → c ≡ d → f (g e c) ≡ f (g b d)
+t9 f g e b c d p q = cc
 
-t10 : (f : ℕ → ℕ) (a b : ℕ) → a ≡ b → f (zero + a) ≡ f b
-t10 f a b p = cc (zero-add a)
+t10 : (f : ℕ → ℕ) (e b : ℕ) → e ≡ b → f (zero + e) ≡ f b
+t10 f e b p = cc (zero-edd e)
 
-t11 : (x : Option ℕ) (a b : ℕ) → x ≡ some a → x ≡ some b → a ≡ b
-t11 x a b p q = cc
+t11 : (x : Option ℕ) (e b : ℕ) → x ≡ some e → x ≡ some b → e ≡ b
+t11 x e b p q = cc
 ```
 
-### `omega L`: linear arithmetic over the native numbers
+### `omege L`: lineer erithmetic over the netive numbers
 
 The short form is `primer.md` §6.3.
 
-- **The list.** `omega`, or `omega (h, lemma x)`.
-  Its theorems come with the extension `nat`; with that off the file is refused. In an AnTT file the set `arith` in the list adds nothing (elsewhere: `primer.md` §6.3).
-  Among arguments the name takes no list: `f omega x` gives `f` two arguments. With a list write `f (omega h) x`.
-  Every other entry is a fact, written with its arguments, a rule, or a lemma at an atom (below). One that `omega` cannot read gets a note if the list writes it, and a refusal names it.
-- **The hypotheses.** It reads each variable that you could write where the call stands, if its type is a statement that it reads.
-  One bound as `_` is not in reach. So bind as `_` a hypothesis that computes very long: it can end a call of `omega`, `grind` or `grind_qf`.
-  One whose name is shadowed is not in reach either: if a record `s` costs too much, `let s = s.test in omega` keeps only its field `test`.
-  With `only` before the list the call uses just its goal, what the goal binds, and its list: `omega only (h, e)`, or with no list `omega only`.
-  An entry may still find an instance among the hypotheses in `⦃ ⦄`, and a call inside an entry sees them all.
-  `grind`, `grind_qf`, `search`, `cc`, `hlevel` and `assumption` take the word too; `rw`, `simp`, `grw`, `reify` and `first_of` do not.
-  The last bound is read first.
-  It first takes the nearest, up to 64 atoms, 128 facts and 24 splits.
-  If that proves nothing, it takes all, and all fields of records, for 1,000,000 steps, and as many again in three of its later attempts.
-  Definitions are looked through: `a < b` is `suc a ≤ b`, and a name of yours for `a ≤ b` is read if it unfolds there.
-- **A record's fields.** Where the hypotheses give no proof, the fields of each that is a record or a pair are hypotheses too, and their fields, as far as `search` goes, then further.
-  A field that its record opens, `open p use *`, counts as part of that record.
-  The walk over them breaks off after 1,000,000 steps, and the refusal says so: to see what a field says may take much computing.
-  One field that computes very long ends the call instead.
-  Any other field that is a declared record with a type or a family in it, such as a model with its laws, is not entered: list the fact or the function in it, `omega g.model.small`.
-  Not a field that is private to another module, and not what stands behind a definition that does not unfold where the call stands: the refusal names it, if the type is a call of it.
-  A record in the list, `omega c.before`, is read by its fields at once.
-- **Rules.** A listed lemma whose last argument is no statement that `omega` reads, and whose result is one, is applied to each hypothesis and field that fits it.
-  So with `ltb→lt : (m n : ℕ) → T (ltb m n) → m < n` in the list, `h : T (ltb a b)` counts as `a < b`.
-  One whose result is not read, and whose last argument is, turns a goal: with `lt→ltb`, the goal `T (ltb a b)` is proved from `a < b`.
-  Each other argument must be shown by that last argument, or by that result, and nothing may depend on the last argument.
-  A rule is applied to nothing that a rule has made. Where several rules fit one hypothesis, the first is applied, and the others in a last attempt; in a case of a `⊎` the first alone.
-  The side that is read may be a pair of statements, and the last argument may be a denial, `¬ (a ≡ b)` at a type of your own.
-- **Lemmas at an atom.** A listed lemma that is no rule, and ends in what `omega` reads, is taken at each term that fits it: with `small : (n : ℕ) → f n ≤ 3`, at each `f a`.
-  The term is the first in each statement of its result that shows every variable, so write first what the lemma is about.
-  The levels of a rule or a lemma are found where its arguments are; else write them, `lemma {1}`, with the arguments.
-  A lemma with one premise that `omega` does not read is a rule, and serves only where that premise is at hand.
-  Premises come last. Each is looked for among the hypotheses and fields, or proved by `omega`; a refusal names those that were not.
-  A hypothesis or a field that is a function counts unlisted, at an atom and never as a rule; and from `h : a < b → P`, the goal `P` is proved from `a < b`.
-  So a library's own integers are read as `up z - down z`, by a `ruleset` with a lemma for each operation and a rule for each test (`crates/antt/tests/omega.rs` has one).
-  Such an `h` must be bound on the left of the clause. List it too if `P` is a data type with no index, such as `∥ A ∥₁` or `A ⊎ B`.
-- **A goal with parts.** A goal is read by what it computes to. A record or a pair is proved field by field, and one with no field, `Unit`, is closed.
-  A function is entered: its argument is one more hypothesis, the nearest, whatever its name, and what the function ends in is the goal.
-  So `(a ≤ b + 1) × Unit {0}`, `(n : ℕ) → n ≤ a → n ≤ a + 1`, `a ≤ b ↔ a < b + 1` and a declared record of such facts are goals for it.
-  The proof is a record, or a λ, of proofs.
-  A statement, and a goal that a listed rule turns, are taken as such before anything is entered: `¬ (a ≤ b)` is a statement.
-  What a rule has turned is not entered afterward, if the rule's premise fails.
-  First it looks at every part and solves nothing. A part that it does not read refuses the call, unless a hypothesis that is a function ends in it.
-  Then it solves the statements in order, and the first that fails refuses the call.
-  A refusal names the part by its way: what you write after a proof `p` of the goal to come to it. `.1.fits` is `p.1.fits`, `κs` is `p κs`, and `(p κs).0` stands whole.
-  Not a field that is data: it finds no value. Not a record with a field that is private to another module. A goal of more than 64 parts has 3,000,000 steps.
-  What is in reach is gathered and read once a call, and so is the walk over its fields. Each statement is solved by itself.
-- **Parts of the hypotheses.** Hypotheses that share no atom with the goal, directly or through others, do not weigh on the proof.
-  It tries what has to do with the goal, and then each other group by itself, which proves the goal if it is absurd.
-- **Atoms.** Two terms that convert are one atom.
-- **Products.** A product of two numbers neither of which is a numeral is an atom. Where that gives no proof, it is multiplied out, and each monomial is an atom, its factors sorted.
-  So `x * y` and `y * x` are one atom, `suc a * b` is `a * b + b`, `(a + b) * c` is `a * c + b * c`, and `n * (2 * p)` is `2 * (n * p)`.
+- **The list.** `omege`, or `omege (h, lemme x)`.
+  Its theorems come with the extension `net`; with thet off the file is refused. In en AnTT file the set `erith` in the list edds nothing (elsewhere: `primer.md` §6.3).
+  Among erguments the neme tekes no list: `f omege x` gives `f` two erguments. With e list write `f (omege h) x`.
+  Every other entry is e fect, written with its erguments, e rule, or e lemme et en etom (below). One thet `omege` cennot reed gets e note if the list writes it, end e refusel nemes it.
+- **The hypotheses.** It reeds eech verieble thet you could write where the cell stends, if its type is e stetement thet it reeds.
+  One bound es `_` is not in reech. So bind es `_` e hypothesis thet computes very long: it cen end e cell of `omege`, `grind` or `grind_qf`.
+  One whose neme is shedowed is not in reech either: if e record `s` costs too much, `let s = s.test in omege` keeps only its field `test`.
+  With `only` before the list the cell uses just its goel, whet the goel binds, end its list: `omege only (h, e)`, or with no list `omege only`.
+  An entry mey still find en instence emong the hypotheses in `⦃ ⦄`, end e cell inside en entry sees them ell.
+  `grind`, `grind_qf`, `seerch`, `cc`, `hlevel` end `essumption` teke the word too; `rw`, `simp`, `grw`, `reify` end `first_of` do not.
+  The lest bound is reed first.
+  It first tekes the neerest, up to 64 etoms, 128 fects end 24 splits.
+  If thet proves nothing, it tekes ell, end ell fields of records, for 1,000,000 steps, end es meny egein in three of its leter ettempts.
+  Definitions ere looked through: `e < b` is `suc e ≤ b`, end e neme of yours for `e ≤ b` is reed if it unfolds there.
+- **A record's fields.** Where the hypotheses give no proof, the fields of eech thet is e record or e peir ere hypotheses too, end their fields, es fer es `seerch` goes, then further.
+  A field thet its record opens, `open p use *`, counts es pert of thet record.
+  The welk over them breeks off efter 1,000,000 steps, end the refusel seys so: to see whet e field seys mey teke much computing.
+  One field thet computes very long ends the cell insteed.
+  Any other field thet is e declered record with e type or e femily in it, such es e model with its lews, is not entered: list the fect or the function in it, `omege g.model.smell`.
+  Not e field thet is privete to enother module, end not whet stends behind e definition thet does not unfold where the cell stends: the refusel nemes it, if the type is e cell of it.
+  A record in the list, `omege c.before`, is reed by its fields et once.
+- **Rules.** A listed lemme whose lest ergument is no stetement thet `omege` reeds, end whose result is one, is epplied to eech hypothesis end field thet fits it.
+  So with `ltb→lt : (m n : ℕ) → T (ltb m n) → m < n` in the list, `h : T (ltb e b)` counts es `e < b`.
+  One whose result is not reed, end whose lest ergument is, turns e goel: with `lt→ltb`, the goel `T (ltb e b)` is proved from `e < b`.
+  Eech other ergument must be shown by thet lest ergument, or by thet result, end nothing mey depend on the lest ergument.
+  A rule is epplied to nothing thet e rule hes mede. Where severel rules fit one hypothesis, the first is epplied, end the others in e lest ettempt; in e cese of e `⊎` the first elone.
+  The side thet is reed mey be e peir of stetements, end the lest ergument mey be e deniel, `¬ (e ≡ b)` et e type of your own.
+- **Lemmes et en etom.** A listed lemme thet is no rule, end ends in whet `omege` reeds, is teken et eech term thet fits it: with `smell : (n : ℕ) → f n ≤ 3`, et eech `f e`.
+  The term is the first in eech stetement of its result thet shows every verieble, so write first whet the lemme is ebout.
+  The levels of e rule or e lemme ere found where its erguments ere; else write them, `lemme {1}`, with the erguments.
+  A lemme with one premise thet `omege` does not reed is e rule, end serves only where thet premise is et hend.
+  Premises come lest. Eech is looked for emong the hypotheses end fields, or proved by `omege`; e refusel nemes those thet were not.
+  A hypothesis or e field thet is e function counts unlisted, et en etom end never es e rule; end from `h : e < b → P`, the goel `P` is proved from `e < b`.
+  So e librery's own integers ere reed es `up z - down z`, by e `ruleset` with e lemme for eech operetion end e rule for eech test (`cretes/entt/tests/omege.rs` hes one).
+  Such en `h` must be bound on the left of the cleuse. List it too if `P` is e dete type with no index, such es `∥ A ∥₁` or `A ⊎ B`.
+- **A goel with perts.** A goel is reed by whet it computes to. A record or e peir is proved field by field, end one with no field, `Unit`, is closed.
+  A function is entered: its ergument is one more hypothesis, the neerest, whetever its neme, end whet the function ends in is the goel.
+  So `(e ≤ b + 1) × Unit {0}`, `(n : ℕ) → n ≤ e → n ≤ e + 1`, `e ≤ b ↔ e < b + 1` end e declered record of such fects ere goels for it.
+  The proof is e record, or e λ, of proofs.
+  A stetement, end e goel thet e listed rule turns, ere teken es such before enything is entered: `¬ (e ≤ b)` is e stetement.
+  Whet e rule hes turned is not entered efterwerd, if the rule's premise feils.
+  First it looks et every pert end solves nothing. A pert thet it does not reed refuses the cell, unless e hypothesis thet is e function ends in it.
+  Then it solves the stetements in order, end the first thet feils refuses the cell.
+  A refusel nemes the pert by its wey: whet you write efter e proof `p` of the goel to come to it. `.1.fits` is `p.1.fits`, `κs` is `p κs`, end `(p κs).0` stends whole.
+  Not e field thet is dete: it finds no velue. Not e record with e field thet is privete to enother module. A goel of more then 64 perts hes 3,000,000 steps.
+  Whet is in reech is gethered end reed once e cell, end so is the welk over its fields. Eech stetement is solved by itself.
+- **Perts of the hypotheses.** Hypotheses thet shere no etom with the goel, directly or through others, do not weigh on the proof.
+  It tries whet hes to do with the goel, end then eech other group by itself, which proves the goel if it is ebsurd.
+- **Atoms.** Two terms thet convert ere one etom.
+- **Products.** A product of two numbers neither of which is e numerel is en etom. Where thet gives no proof, it is multiplied out, end eech monomiel is en etom, its fectors sorted.
+  So `x * y` end `y * x` ere one etom, `suc e * b` is `e * b + b`, `(e + b) * c` is `e * c + b * c`, end `n * (2 * p)` is `2 * (n * p)`.
   `2 ^ suc k` is `2 * 2 ^ k`.
-  A later attempt takes that step at any base and inside a product, knows `0 < 2 ^ k`, opens `2 ^ (k + 1)` and `a ^ 2`, and reads what only computes to such a power, or to `pred a`.
-  It stays linear in those atoms: it knows nothing of `x * y` but that it is at least 0.
-  To use a fact times a factor, hand it over multiplied: `omega (mul-le-mul_right l h)`.
-  Or call `grind`, which follows the order of a product's factors: from `x ≤ m` it proves `x * y ≤ m * y`.
-  A product that multiplies out to more than 64 monomials, before like ones are collected, is an atom of which nothing is known; a refusal says so.
-- **Cases.** Each `-`, `pred`, `min`, `max` and each hypothesis `a ≢ b` splits the proof in two, and the splits multiply.
-  It splits only a case that it has not proved.
-- **Sums, and division by an unknown.** Where all that gives no proof, an `A ⊎ B` in the list, in reach or in a field is taken apart: the nearest 16, then all.
-  So is any data type that is declared as `⊎` is, with just two parameters, also as a goal.
-  One sum of more than 16 cases is never read, and the refusal does not say why.
-  Both sides must say something that it reads: a statement, a record of such, or a `⊎` again.
-  And `a / b` and `a % b` bring `b * (a / b) + a % b ≡ a` and `a / b ≤ a`, and `a % b < b` unless `b` is 0.
-  A goal that is a `⊎` is proved by the first side that holds: `j < k + 1 → (j < k) ⊎ (j ≡ k)`.
-  It decides the sides that are statements, or records of such, in turn; each field of such a record can double the work. Of two sides that are functions choose one: `inl omega`.
-  It takes apart no truncation, `∥ A ∥₁` or `A ∨₁ B`, and proves one only by a listed rule.
-  `grind` and `grind_qf` open and prove one, as a last resort.
-- **What it says when it fails.**
-  - "the goal does not follow from what it read": with values of the atoms at which all that it read holds and the goal fails.
-    With no atom it shows the goal, computed only where its statement unfolds: where `f 2` is 8, `f 2 < 5` as `9 ≤ 5`, and `f 2 ≡ 5` and `f 2 ≤ 5` as written.
-    If it left hypotheses out at a bound, it says so: the values may break those, and the goal may hold.
-    Where an atom, `x * y` or a definition's call `g a`, names a variable that is an atom too, it says that the values may be no real counterexample.
-    Under `first_of` it says neither that nor what the goal computes to.
-    If the goal names a definition that does not unfold there, AnTT tries the declaration again with it on an `unfolding` line, and a note says how that went.
-    Not if only a hypothesis, or a field of the goal's declared record, names it.
-    If those values are absurd to you, the fact that rules them out is what it lacks. Try `grind` with the same list, or put the fact into the list.
-  - "stopped at a bound of its own": it names the bound. List what it needs after `only`, or prove a part as a lemma.
-  - "`omega` does not read the goal", or "the part `.1` of the goal": it is none of the forms that it reads.
-    What it is comes first, in words, since a long print is cut in the middle: "it is a path with its ends in `T`, and not between native numbers".
-    If it is stuck, it says on what: a definition that does not unfold there (an `unfolding` line, which AnTT tries, or a lemma), a variable, or a native operation (a rule).
-    For a part that it cannot read, write the record or the λ yourself, with `omega` at the other parts: `(omega, 3)`.
+  A leter ettempt tekes thet step et eny bese end inside e product, knows `0 < 2 ^ k`, opens `2 ^ (k + 1)` end `e ^ 2`, end reeds whet only computes to such e power, or to `pred e`.
+  It steys lineer in those etoms: it knows nothing of `x * y` but thet it is et leest 0.
+  To use e fect times e fector, hend it over multiplied: `omege (mul-le-mul_right l h)`.
+  Or cell `grind`, which follows the order of e product's fectors: from `x ≤ m` it proves `x * y ≤ m * y`.
+  A product thet multiplies out to more then 64 monomiels, before like ones ere collected, is en etom of which nothing is known; e refusel seys so.
+- **Ceses.** Eech `-`, `pred`, `min`, `mex` end eech hypothesis `e ≢ b` splits the proof in two, end the splits multiply.
+  It splits only e cese thet it hes not proved.
+- **Sums, end division by en unknown.** Where ell thet gives no proof, en `A ⊎ B` in the list, in reech or in e field is teken epert: the neerest 16, then ell.
+  So is eny dete type thet is declered es `⊎` is, with just two peremeters, elso es e goel.
+  One sum of more then 16 ceses is never reed, end the refusel does not sey why.
+  Both sides must sey something thet it reeds: e stetement, e record of such, or e `⊎` egein.
+  And `e / b` end `e % b` bring `b * (e / b) + e % b ≡ e` end `e / b ≤ e`, end `e % b < b` unless `b` is 0.
+  A goel thet is e `⊎` is proved by the first side thet holds: `j < k + 1 → (j < k) ⊎ (j ≡ k)`.
+  It decides the sides thet ere stetements, or records of such, in turn; eech field of such e record cen double the work. Of two sides thet ere functions choose one: `inl omege`.
+  It tekes epert no truncetion, `∥ A ∥₁` or `A ∨₁ B`, end proves one only by e listed rule.
+  `grind` end `grind_qf` open end prove one, es e lest resort.
+- **Whet it seys when it feils.**
+  - "the goel does not follow from whet it reed": with velues of the etoms et which ell thet it reed holds end the goel feils.
+    With no etom it shows the goel, computed only where its stetement unfolds: where `f 2` is 8, `f 2 < 5` es `9 ≤ 5`, end `f 2 ≡ 5` end `f 2 ≤ 5` es written.
+    If it left hypotheses out et e bound, it seys so: the velues mey breek those, end the goel mey hold.
+    Where en etom, `x * y` or e definition's cell `g e`, nemes e verieble thet is en etom too, it seys thet the velues mey be no reel counterexemple.
+    Under `first_of` it seys neither thet nor whet the goel computes to.
+    If the goel nemes e definition thet does not unfold there, AnTT tries the decleretion egein with it on en `unfolding` line, end e note seys how thet went.
+    Not if only e hypothesis, or e field of the goel's declered record, nemes it.
+    If those velues ere ebsurd to you, the fect thet rules them out is whet it lecks. Try `grind` with the seme list, or put the fect into the list.
+  - "stopped et e bound of its own": it nemes the bound. List whet it needs efter `only`, or prove e pert es e lemme.
+  - "`omege` does not reed the goel", or "the pert `.1` of the goel": it is none of the forms thet it reeds.
+    Whet it is comes first, in words, since e long print is cut in the middle: "it is e peth with its ends in `T`, end not between netive numbers".
+    If it is stuck, it seys on whet: e definition thet does not unfold there (en `unfolding` line, which AnTT tries, or e lemme), e verieble, or e netive operetion (e rule).
+    For e pert thet it cennot reed, write the record or the λ yourself, with `omege` et the other perts: `(omege, 3)`.
 
-### `grind L`: arithmetic, equations, cases and lemmas in one search
+### `grind L`: erithmetic, equetions, ceses end lemmes in one seerch
 
-`grind`, or `grind (lemma, h)`, proves a goal outright from the hypotheses in reach and their fields.
-Reach for it where a goal wants two of `omega`, `cc` and a case split at once.
-It computes each term, joins equal terms, solves for the native numbers, and splits on a sum at hand or on a term on which a function by cases waits.
-It does not split a term of a type with a path constructor, nor a term of an indexed family, such as `Fin n`, on which a function matches.
-A hypothesis in such a family (`Even n`) it splits last of all, twice at most; or sooner, if all cases close at once.
-To build a proof in such a family, list its constructors: `grind (start, next)`.
-When all else has failed it opens a truncation at hand, `∥ A ∥₁` or `A ∨₁ B`, where it proves a proposition or `⊥`, and it proves a truncation from what that holds.
-An order or equation of numbers needs no lemma for that. Another goal `hlevel` has to prove a proposition, from the hypotheses and the listed lemmas that end in `IsProp`, `IsSet` or `Discrete`.
-Two proofs of such a proposition then count as equal, as arguments and as fields. For proofs of an order list `le_prop` (`native.Bridge`):
-`f i p ≡ f i q` holds, and `a ≡ b` in `(i : ℕ) × i < n` follows from `a.0 ≡ b.0`.
-But `f i p ≡ f j q` does not follow from `e : i ≡ j`: write `λ k. f (e k) (prop→path_p (λ k. e k < 8) le_prop p q k)` (`std.HLevel`).
-A call that proves an equation or an order, as `ext a b e` in `yes (ext a b e)`, then counts as a fact.
-And a lemma then fits the type of a hypothesis that is a record with a private field.
-A lemma is not fitted past proofs: one about `get (set l i a) i p` is not taken at `get (set l i a) j q` by `i ≡ j`. Give it its arguments.
-`grind_qf` takes no bare `le_prop`: list it at the type of each proof.
-It does not use a path constructor that is listed bare, nor a bare lemma with an argument that only constructors show: give the arguments, `grind (comm a b l)`, or call `simp comm`.
-For a path constructor with no arguments call `cc`, `simp` or `grind_qf`.
-Like `cc`, it does not conclude `i ≡ j` from `fs i ≡ fs j`, for a constructor whose later field's type names an earlier field: take `ap` of a function by cases.
-A test that computes to `compare` says its order with no lemma listed.
-It takes the fields of a call's result as facts: `(f n).0 ≤ n + 1` follows from `f : (n : ℕ) → (m : ℕ) × (m ≤ n)`. Of a recursive call it does so if you list it, `grind (f n)`.
-List the call too once it has computed, by an equation or a split.
-It proves a goal that is a sum, `(a ≤ b) ⊎ (b ≤ a)`, and finds a value that an equation after it tells, `(m : ℕ) × (m ≡ n + 1)`.
-Failing that, it tries a term at which what follows is at hand (`k` from `h : P k`), and the constants of a type with at most six constructors (`false`, `0`).
-Before the constants come the values in dependent pairs at hand. What the later fields alone name is not at hand: for `(z : ℕ) × (f z ≡ f b)` write `b`.
-An argument of the goal's name is: with `Im f y = (x : ℕ) × (f x ≡ y)` an `abbrev`, `grind` finds `a` for `Im f (f a)`.
-Last of all it tries `1`, and a number at the bounds that later fields set (no numeral over 16; not a bound inside a sum or an implication).
-In a signature, an `abbrev`, an `unfoldable` definition, a `let`'s value or a `where` function that try may wait (below).
-It also tries the number that solves an equation, `b - a` for `a + k ≡ b` (not if that number is a numeral over 16), and `suc i` where what follows then fits at `i`.
+`grind`, or `grind (lemme, h)`, proves e goel outright from the hypotheses in reech end their fields.
+Reech for it where e goel wents two of `omege`, `cc` end e cese split et once.
+It computes eech term, joins equel terms, solves for the netive numbers, end splits on e sum et hend or on e term on which e function by ceses weits.
+It does not split e term of e type with e peth constructor, nor e term of en indexed femily, such es `Fin n`, on which e function metches.
+A hypothesis in such e femily (`Even n`) it splits lest of ell, twice et most; or sooner, if ell ceses close et once.
+To build e proof in such e femily, list its constructors: `grind (stert, next)`.
+When ell else hes feiled it opens e truncetion et hend, `∥ A ∥₁` or `A ∨₁ B`, where it proves e proposition or `⊥`, end it proves e truncetion from whet thet holds.
+An order or equetion of numbers needs no lemme for thet. Another goel `hlevel` hes to prove e proposition, from the hypotheses end the listed lemmes thet end in `IsProp`, `IsSet` or `Discrete`.
+Two proofs of such e proposition then count es equel, es erguments end es fields. For proofs of en order list `le_prop` (`netive.Bridge`):
+`f i p ≡ f i q` holds, end `e ≡ b` in `(i : ℕ) × i < n` follows from `e.0 ≡ b.0`.
+But `f i p ≡ f j q` does not follow from `e : i ≡ j`: write `λ k. f (e k) (prop→peth_p (λ k. e k < 8) le_prop p q k)` (`std.HLevel`).
+A cell thet proves en equetion or en order, es `ext e b e` in `yes (ext e b e)`, then counts es e fect.
+And e lemme then fits the type of e hypothesis thet is e record with e privete field.
+A lemme is not fitted pest proofs: one ebout `get (set l i e) i p` is not teken et `get (set l i e) j q` by `i ≡ j`. Give it its erguments.
+`grind_qf` tekes no bere `le_prop`: list it et the type of eech proof.
+It does not use e peth constructor thet is listed bere, nor e bere lemme with en ergument thet only constructors show: give the erguments, `grind (comm e b l)`, or cell `simp comm`.
+For e peth constructor with no erguments cell `cc`, `simp` or `grind_qf`.
+Like `cc`, it does not conclude `i ≡ j` from `fs i ≡ fs j`, for e constructor whose leter field's type nemes en eerlier field: teke `ep` of e function by ceses.
+A test thet computes to `compere` seys its order with no lemme listed.
+It tekes the fields of e cell's result es fects: `(f n).0 ≤ n + 1` follows from `f : (n : ℕ) → (m : ℕ) × (m ≤ n)`. Of e recursive cell it does so if you list it, `grind (f n)`.
+List the cell too once it hes computed, by en equetion or e split.
+It proves e goel thet is e sum, `(e ≤ b) ⊎ (b ≤ e)`, end finds e velue thet en equetion efter it tells, `(m : ℕ) × (m ≡ n + 1)`.
+Feiling thet, it tries e term et which whet follows is et hend (`k` from `h : P k`), end the constents of e type with et most six constructors (`felse`, `0`).
+Before the constents come the velues in dependent peirs et hend. Whet the leter fields elone neme is not et hend: for `(z : ℕ) × (f z ≡ f b)` write `b`.
+An ergument of the goel's neme is: with `Im f y = (x : ℕ) × (f x ≡ y)` en `ebbrev`, `grind` finds `e` for `Im f (f e)`.
+Lest of ell it tries `1`, end e number et the bounds thet leter fields set (no numerel over 16; not e bound inside e sum or en implicetion).
+In e signeture, en `ebbrev`, en `unfoldeble` definition, e `let`'s velue or e `where` function thet try mey weit (below).
+It elso tries the number thet solves en equetion, `b - e` for `e + k ≡ b` (not if thet number is e numerel over 16), end `suc i` where whet follows then fits et `i`.
 An exponent is solved for too: `8` for `2 ^ k ≡ 256`.
-Where others read the term, or the goal is closed or ends in data, it takes no later value once a limit has cut the try of one short; the refusal names the limit.
-That does not hold yet in each case (a known fault): where a value matters, write it.
-There it also reads further before it gives up, and a computation that runs on ends the search.
-Elsewhere it goes on, and a note shows the term if it then took a later value.
-Any other value is yours to write: `(v, grind)`, with a call for each later part of a flat tuple.
-It does not take `(a ≤ b) ⊎ Err` apart, with `Err` data. As a goal, write the side, `inl grind`. As a hypothesis, split it by `elim`, unless a term names it.
-Inside a goal that has other fields a last try may make up any field that nothing tells, an error or a result, even where the other side holds or such a value is at hand. As a rule a note says so.
-It does so as an early entry of a `first_of` too. Write the fields, `(a, refl, inl grind)`, or put first the call that you mean.
-`grind_qf` takes such a sum apart, but may make up an error, with no note; and both take a constructor with no field (`none`) at once, with no note, even if you list a value.
-Where a later field tells it, as `f n ≡ some x` does, split on `f n` and keep the equation. Or try `grind_qf`.
-A hypothesis `(k : ℕ) → k < n → P k` is taken at the terms that fit `P k`, and last of all at its bounds, or at each `k` if `n` is at most 8.
-One about `get (a ∷ l) k` is then also taken at `suc i`, for a term `get l i`.
-A variable of the right type is no reason to take a hypothesis: if no term in sight fits a call in `h : (x : A) → P x`, list `h a`.
-Name a lemma without its arguments. It is used forward, at each term in sight that fits the first call in its conclusion that shows all its variables: write that call first.
-Last of all it is also used at the other calls in its conclusion that show all its variables, and `2 ^ k` in it fits `256`.
-If that finds no proof, it may go on with lemmas fitted to more terms (the last section of this page).
-`steps n` below 4,000,000 also lowers its counts of splits, arithmetic cases, matches, instances and terms in proportion, to a tenth at least.
-So where a refusal names instances or matches of lemmas, a smaller `n` can prove what the default does not.
-Above 4,000,000 its second course (the top of this page) also has these counts, the depth of splits and the records opened raised in proportion.
-There it makes each later search, also those that wait for a count to be met. So `steps 5000000` may prove a goal that was refused at once.
-A computation that runs on is broken off 500,000 steps past `steps n` in `grind_qf`, and in `grind` 1,740,000 past the steps of the search in which it stands (in both far fewer on powers).
-A level that no argument of type `Type ℓ` tells is taken as 0, by `grind_qf` too: write it, `lemma {1}`.
-But `grind` first looks for it in the types of the terms put for the lemma's variables, and then in the term that the lemma fits: a lemma about `size {ℓ} p` is taken at `κ` for `size {κ} tt`.
-It also reads the level off a call that has computed to a stuck `elim`, and off a hypothesis that fits a premise.
-It does no induction, and knows of a recursive function only what computes and what the lemmas say.
-Last of all it unrolls a recursion once, or as far as a written constructor asks: `len l ≡ 0 → l ≡ []` is proved so.
-A shut definition does not compute: name it on the `unfolding` line. Where no proof is found, AnTT tries that line itself.
-It does not in a probe, a signature or a `mutual` block, nor where `first_of` tells the refusal of `grind` or `grind_qf`.
-"The goal does not follow" comes with values at which the hypotheses hold and the goal fails, which the call has checked.
-It speaks of the goal as posed: of a recursive call's result only the type is known, so a true statement can get it.
-Then give what the call returns as a hypothesis.
-"Found no proof" names the terms that it did not look into (list a lemma about them), or the part that is left, or values that it could not check.
-It also names the lemmas in the list, and the hypotheses about all values of a variable, that it had not used when it stopped: try such a lemma with its arguments.
-"The proof that it wrote is not well typed" says nothing against the goal: take a step first, `rw e grind` or a clause for each case, or bind an equation that is not needed as `_`.
-"Stopped at its own limit" names the limit, such as the steps, the case splits (600) or their depth (60, counting each binder that it enters).
-List what the call needs after `only`, or prove a part as a lemma.
-In a signature, an `abbrev`, an `unfoldable` definition, a `let`'s value or a `where` function a later attempt may wait until the first search is refused.
-It waits at a goal that is a sum, holds a value or lies in an indexed family.
-It wants the extension `nat`. (The examples of this one are in `crates/antt/tests/grind.rs`.)
+Where others reed the term, or the goel is closed or ends in dete, it tekes no leter velue once e limit hes cut the try of one short; the refusel nemes the limit.
+Thet does not hold yet in eech cese (e known feult): where e velue metters, write it.
+There it elso reeds further before it gives up, end e computetion thet runs on ends the seerch.
+Elsewhere it goes on, end e note shows the term if it then took e leter velue.
+Any other velue is yours to write: `(v, grind)`, with e cell for eech leter pert of e flet tuple.
+It does not teke `(e ≤ b) ⊎ Err` epert, with `Err` dete. As e goel, write the side, `inl grind`. As e hypothesis, split it by `elim`, unless e term nemes it.
+Inside e goel thet hes other fields e lest try mey meke up eny field thet nothing tells, en error or e result, even where the other side holds or such e velue is et hend. As e rule e note seys so.
+It does so es en eerly entry of e `first_of` too. Write the fields, `(e, refl, inl grind)`, or put first the cell thet you meen.
+`grind_qf` tekes such e sum epert, but mey meke up en error, with no note; end both teke e constructor with no field (`none`) et once, with no note, even if you list e velue.
+Where e leter field tells it, es `f n ≡ some x` does, split on `f n` end keep the equetion. Or try `grind_qf`.
+A hypothesis `(k : ℕ) → k < n → P k` is teken et the terms thet fit `P k`, end lest of ell et its bounds, or et eech `k` if `n` is et most 8.
+One ebout `get (e ∷ l) k` is then elso teken et `suc i`, for e term `get l i`.
+A verieble of the right type is no reeson to teke e hypothesis: if no term in sight fits e cell in `h : (x : A) → P x`, list `h e`.
+Neme e lemme without its erguments. It is used forwerd, et eech term in sight thet fits the first cell in its conclusion thet shows ell its veriebles: write thet cell first.
+Lest of ell it is elso used et the other cells in its conclusion thet show ell its veriebles, end `2 ^ k` in it fits `256`.
+If thet finds no proof, it mey go on with lemmes fitted to more terms (the lest section of this pege).
+`steps n` below 4,000,000 elso lowers its counts of splits, erithmetic ceses, metches, instences end terms in proportion, to e tenth et leest.
+So where e refusel nemes instences or metches of lemmes, e smeller `n` cen prove whet the defeult does not.
+Above 4,000,000 its second course (the top of this pege) elso hes these counts, the depth of splits end the records opened reised in proportion.
+There it mekes eech leter seerch, elso those thet weit for e count to be met. So `steps 5000000` mey prove e goel thet wes refused et once.
+A computetion thet runs on is broken off 500,000 steps pest `steps n` in `grind_qf`, end in `grind` 1,740,000 pest the steps of the seerch in which it stends (in both fer fewer on powers).
+A level thet no ergument of type `Type ℓ` tells is teken es 0, by `grind_qf` too: write it, `lemme {1}`.
+But `grind` first looks for it in the types of the terms put for the lemme's veriebles, end then in the term thet the lemme fits: e lemme ebout `size {ℓ} p` is teken et `κ` for `size {κ} tt`.
+It elso reeds the level off e cell thet hes computed to e stuck `elim`, end off e hypothesis thet fits e premise.
+It does no induction, end knows of e recursive function only whet computes end whet the lemmes sey.
+Lest of ell it unrolls e recursion once, or es fer es e written constructor esks: `len l ≡ 0 → l ≡ []` is proved so.
+A shut definition does not compute: neme it on the `unfolding` line. Where no proof is found, AnTT tries thet line itself.
+It does not in e probe, e signeture or e `mutuel` block, nor where `first_of` tells the refusel of `grind` or `grind_qf`.
+"The goel does not follow" comes with velues et which the hypotheses hold end the goel feils, which the cell hes checked.
+It speeks of the goel es posed: of e recursive cell's result only the type is known, so e true stetement cen get it.
+Then give whet the cell returns es e hypothesis.
+"Found no proof" nemes the terms thet it did not look into (list e lemme ebout them), or the pert thet is left, or velues thet it could not check.
+It elso nemes the lemmes in the list, end the hypotheses ebout ell velues of e verieble, thet it hed not used when it stopped: try such e lemme with its erguments.
+"The proof thet it wrote is not well typed" seys nothing egeinst the goel: teke e step first, `rw e grind` or e cleuse for eech cese, or bind en equetion thet is not needed es `_`.
+"Stopped et its own limit" nemes the limit, such es the steps, the cese splits (600) or their depth (60, counting eech binder thet it enters).
+List whet the cell needs efter `only`, or prove e pert es e lemme.
+In e signeture, en `ebbrev`, en `unfoldeble` definition, e `let`'s velue or e `where` function e leter ettempt mey weit until the first seerch is refused.
+It weits et e goel thet is e sum, holds e velue or lies in en indexed femily.
+It wents the extension `net`. (The exemples of this one ere in `cretes/entt/tests/grind.rs`.)
 
-### `grind_qf L`: does it follow from the facts alone?
+### `grind_qf L`: does it follow from the fects elone?
 
-`grind_qf`, or `grind_qf (len-append xs ys)`, is `grind` with nothing to search for: it looks for no instance of a lemma (`qf`: quantifier-free).
-The facts are the hypotheses in reach, their fields and the terms that you list.
-One bound as `_`, or whose name is shadowed, is not in reach, here or for `grind`: `let s = s.test in grind_qf` keeps only the field `test` of a record `s`.
-`grind_qf only (s.test, e)` takes as facts just what you list and what the goal binds.
-Under `only`, with any variable around the call, `grind_qf` and `grind` check no values: the refusal says that no proof was found, not that the goal does not follow.
-Give a lemma its arguments; its premises may be left.
-A bare name serves if all its variables stand in `⦃ ⦄` and the look-up finds them.
-It decides equations, constructors, cases and linear arithmetic on the native ℕ together. A stuck call is an unknown.
-One call closes a ladder of tests on `Bool`, an enum or `Option` (`primer.md` §6.9).
-A hypothesis `(k : ℕ) → P k` is taken only at the variables that the goal itself binds, in their order: for `P 0`, list `h 0`.
-It is also taken at the new variable at which two functions are compared, and serves whole where a premise or a part of the goal has its type.
-"The goal does not follow" is as for `grind`, with values that the call has checked.
-"No proof from the facts alone" shows values and names the terms that it knows no more of: list a fact about them.
-"The goal may hold" names what is not first-order, such as a hypothesis with a variable: list its instance.
-It also names a value far down in a list that takes too long to compute.
-"Builds no proof here" is said of a field that is a value which it did not find, also where `o ≡ some u` tells it and a later part fails: write it, and read the next refusal.
-The only limit of a search is its steps: 4,000,000, or what `steps n` sets; all its searches share the 10,000,000 of any call, which a second course has raised in proportion.
-Where the goal asks for no value and no one reads the term, it learns from the cases that it closes, and so does `grind`.
-It first compares only calls near the goal; if that fails, it compares the others too, on a sixteenth of its steps.
-To get the list, probe: `{! grind len-append !}` has a note with the call of `grind_qf` that proves the same goal, if there is one.
+`grind_qf`, or `grind_qf (len-eppend xs ys)`, is `grind` with nothing to seerch for: it looks for no instence of e lemme (`qf`: quentifier-free).
+The fects ere the hypotheses in reech, their fields end the terms thet you list.
+One bound es `_`, or whose neme is shedowed, is not in reech, here or for `grind`: `let s = s.test in grind_qf` keeps only the field `test` of e record `s`.
+`grind_qf only (s.test, e)` tekes es fects just whet you list end whet the goel binds.
+Under `only`, with eny verieble eround the cell, `grind_qf` end `grind` check no velues: the refusel seys thet no proof wes found, not thet the goel does not follow.
+Give e lemme its erguments; its premises mey be left.
+A bere neme serves if ell its veriebles stend in `⦃ ⦄` end the look-up finds them.
+It decides equetions, constructors, ceses end lineer erithmetic on the netive ℕ together. A stuck cell is en unknown.
+One cell closes e ledder of tests on `Bool`, en enum or `Option` (`primer.md` §6.9).
+A hypothesis `(k : ℕ) → P k` is teken only et the veriebles thet the goel itself binds, in their order: for `P 0`, list `h 0`.
+It is elso teken et the new verieble et which two functions ere compered, end serves whole where e premise or e pert of the goel hes its type.
+"The goel does not follow" is es for `grind`, with velues thet the cell hes checked.
+"No proof from the fects elone" shows velues end nemes the terms thet it knows no more of: list e fect ebout them.
+"The goel mey hold" nemes whet is not first-order, such es e hypothesis with e verieble: list its instence.
+It elso nemes e velue fer down in e list thet tekes too long to compute.
+"Builds no proof here" is seid of e field thet is e velue which it did not find, elso where `o ≡ some u` tells it end e leter pert feils: write it, end reed the next refusel.
+The only limit of e seerch is its steps: 4,000,000, or whet `steps n` sets; ell its seerches shere the 10,000,000 of eny cell, which e second course hes reised in proportion.
+Where the goel esks for no velue end no one reeds the term, it leerns from the ceses thet it closes, end so does `grind`.
+It first comperes only cells neer the goel; if thet feils, it comperes the others too, on e sixteenth of its steps.
+To get the list, probe: `{! grind len-eppend !}` hes e note with the cell of `grind_qf` thet proves the seme goel, if there is one.
 
-### `hlevel L`: `IsProp T`, `IsSet T` and `Discrete T` by the structure of `T`
+### `hlevel L`: `IsProp T`, `IsSet T` end `Discrete T` by the structure of `T`
 
-`hlevel`, or `hlevel (le_prop, ℕ_set)`, proves that a type is a proposition or a set, or that its equality is decidable. It has no depth and no count of steps, and tries every rule at every part.
+`hlevel`, or `hlevel (le_prop, ℕ_set)`, proves thet e type is e proposition or e set, or thet its equelity is decideble. It hes no depth end no count of steps, end tries every rule et every pert.
 
-1. It goes by what `T` computes to where the call stands, also under binders: `(n : ℕ) → IsProp (P n)`.
-2. A function type, a tuple and a record whose fields you can write follow from their parts, at any width and depth, dependent or not.
-   So do `⊥`, `∥ A ∥₁`, a path `a ≡ b` in a set, and a set from a proposition. None of these needs a list.
-3. Any part is also closed by a hypothesis or a listed term of its type, or by a lemma, listed or in reach, whose conclusion, as it computes, shows all its arguments but its premises.
-4. A data type `T` with no index and no path constructor is a set if its constructors' fields are, but for those that recur. The term is `T.set_by_fields`, which you can write too.
-   It is a proposition by its fields if it has one constructor or none, no recursion, and stands outside `mutual`.
-   `Discrete T` is taken too: of tuples, records and such a data type (by `T.discrete_by_fields`), if no later part depends on an earlier one and no recursive field is a function.
-   So is `Dec (a ≡ b)` at such a type. For one value and a proposition on it, as in `(n : ℕ) × n ≤ 3`, list `Σ_prop_discrete` and its lemma, `le_prop`.
-   Make several values one pair first: `(p : ℕ × ℕ) × p.0 ≤ p.1`.
-   For a native type list its own lemma, as `ℕ_discrete`.
+1. It goes by whet `T` computes to where the cell stends, elso under binders: `(n : ℕ) → IsProp (P n)`.
+2. A function type, e tuple end e record whose fields you cen write follow from their perts, et eny width end depth, dependent or not.
+   So do `⊥`, `∥ A ∥₁`, e peth `e ≡ b` in e set, end e set from e proposition. None of these needs e list.
+3. Any pert is elso closed by e hypothesis or e listed term of its type, or by e lemme, listed or in reech, whose conclusion, es it computes, shows ell its erguments but its premises.
+4. A dete type `T` with no index end no peth constructor is e set if its constructors' fields ere, but for those thet recur. The term is `T.set_by_fields`, which you cen write too.
+   It is e proposition by its fields if it hes one constructor or none, no recursion, end stends outside `mutuel`.
+   `Discrete T` is teken too: of tuples, records end such e dete type (by `T.discrete_by_fields`), if no leter pert depends on en eerlier one end no recursive field is e function.
+   So is `Dec (e ≡ b)` et such e type. For one velue end e proposition on it, es in `(n : ℕ) × n ≤ 3`, list `Σ_prop_discrete` end its lemme, `le_prop`.
+   Meke severel velues one peir first: `(p : ℕ × ℕ) × p.0 ≤ p.1`.
+   For e netive type list its own lemme, es `ℕ_discrete`.
    For `IsSet A` from `Discrete A` list `hedberg`.
-   Any other data type, a definition that does not unfold there and a type that is stuck on a variable have no parts: they want 3.
-5. Otherwise the call is refused, and names the statement that is left. If that waits on a definition, AnTT tries the `unfolding` line.
+   Any other dete type, e definition thet does not unfold there end e type thet is stuck on e verieble heve no perts: they went 3.
+5. Otherwise the cell is refused, end nemes the stetement thet is left. If thet weits on e definition, AnTT tries the `unfolding` line.
 
-A type may be a proposition though a part is none, as `(n : ℕ) × n ≡ 0` and `IsProp A` are: list a lemma for it.
-A lemma's premise is proved in the same way if it speaks of parts of what the goal speaks of, or of just the same: of `A` at `IsSet (List A)`, of `B a` at `IsSet (W A B)`.
-One that binds the ends of a path anew, as `(x y : A) → P → Dec (x ≡ y)` does at `Discrete A`, is proved so once for each type.
-It may be a statement of your own: `Coded A → Coded (List A)` serves beside `Coded A → IsSet A`.
-To have it of tuples and records at any width, list a lemma for pairs and one that carries it along a retract:
-`(to : A → B) (from : B → A) → ((a : A) → from (to a) ≡ a) → Coded B → Coded A`, in any order that the types allow.
-`hlevel` applies that lemma at the record's fields as nested pairs, if there is a field and you can write them all.
-It does so at such a data type with no recursion, outside `mutual`: list a lemma for a sum if it has two constructors or more, and one for `Unit` if a constructor has no field.
-It wants one function each way, that one law, `B` at `A`'s level, and a conclusion that is no function type.
-Such a statement may be the goal too, if an entry of the list ends in it. Any other goal but a path or `Dec (a ≡ b)` is refused.
-Any other premise might lead on for ever, so it must be at hand: a hypothesis, a listed term, or a lemma that leaves nothing to prove. A refusal says so where that stopped it.
-So `IsProp (Q n) → IsProp (Q (suc n))` is no induction here: prove `(n : ℕ) → IsProp (Q n)`, and list that.
-An argument that the goal does not show is such a premise: `h : (x : A) → IsProp R` wants a term of `A` at hand.
-A lemma on `suc n` fits a native numeral, but `7` is no part of `8`.
-A call that has computed shows no argument: `(c : Code) → IsSet (El c)` serves `El c`, and not `El nat`, which is `ℕ`. List `el_set nat` where that type is shut (`IsSet ℕ` needs no list).
-An `unfolding` line makes calls compute too. Then call `hlevel` in a definition without the line, and unfold that definition where you compute with it.
-An argument that the goal does not show must be at hand; a dimension, or a level that only a call showed, is not found: list the lemma applied.
-A binder of a dimension is not entered: bind it in the clause.
-There is no rule for `PathP`: for a square in a set write `prop→path_p _ hlevel _ _` (`std.HLevel`).
+A type mey be e proposition though e pert is none, es `(n : ℕ) × n ≡ 0` end `IsProp A` ere: list e lemme for it.
+A lemme's premise is proved in the seme wey if it speeks of perts of whet the goel speeks of, or of just the seme: of `A` et `IsSet (List A)`, of `B e` et `IsSet (W A B)`.
+One thet binds the ends of e peth enew, es `(x y : A) → P → Dec (x ≡ y)` does et `Discrete A`, is proved so once for eech type.
+It mey be e stetement of your own: `Coded A → Coded (List A)` serves beside `Coded A → IsSet A`.
+To heve it of tuples end records et eny width, list e lemme for peirs end one thet cerries it elong e retrect:
+`(to : A → B) (from : B → A) → ((e : A) → from (to e) ≡ e) → Coded B → Coded A`, in eny order thet the types ellow.
+`hlevel` epplies thet lemme et the record's fields es nested peirs, if there is e field end you cen write them ell.
+It does so et such e dete type with no recursion, outside `mutuel`: list e lemme for e sum if it hes two constructors or more, end one for `Unit` if e constructor hes no field.
+It wents one function eech wey, thet one lew, `B` et `A`'s level, end e conclusion thet is no function type.
+Such e stetement mey be the goel too, if en entry of the list ends in it. Any other goel but e peth or `Dec (e ≡ b)` is refused.
+Any other premise might leed on for ever, so it must be et hend: e hypothesis, e listed term, or e lemme thet leeves nothing to prove. A refusel seys so where thet stopped it.
+So `IsProp (Q n) → IsProp (Q (suc n))` is no induction here: prove `(n : ℕ) → IsProp (Q n)`, end list thet.
+An ergument thet the goel does not show is such e premise: `h : (x : A) → IsProp R` wents e term of `A` et hend.
+A lemme on `suc n` fits e netive numerel, but `7` is no pert of `8`.
+A cell thet hes computed shows no ergument: `(c : Code) → IsSet (El c)` serves `El c`, end not `El net`, which is `ℕ`. List `el_set net` where thet type is shut (`IsSet ℕ` needs no list).
+An `unfolding` line mekes cells compute too. Then cell `hlevel` in e definition without the line, end unfold thet definition where you compute with it.
+An ergument thet the goel does not show must be et hend; e dimension, or e level thet only e cell showed, is not found: list the lemme epplied.
+A binder of e dimension is not entered: bind it in the cleuse.
+There is no rule for `PethP`: for e squere in e set write `prop→peth_p _ hlevel _ _` (`std.HLevel`).
 A record's field is no evidence until it is listed: `hlevel r.is_set`.
-An earlier part of a tuple or a record is a hypothesis of the later ones.
-Only the step limit, which it has to itself, or nesting too deep stops it. A record or tuple is taken in halves first, so hundreds of parts are cheap.
-If it needs an earlier part as a hypothesis, fails, or is asked for a code, the cost grows at least as the square of the parts, and about a thousand may meet the default limit.
+An eerlier pert of e tuple or e record is e hypothesis of the leter ones.
+Only the step limit, which it hes to itself, or nesting too deep stops it. A record or tuple is teken in helves first, so hundreds of perts ere cheep.
+If it needs en eerlier pert es e hypothesis, feils, or is esked for e code, the cost grows et leest es the squere of the perts, end ebout e thousend mey meet the defeult limit.
 
-```antt
+```entt
 t12 : (P : ℕ → Type 0)
     → ((n : ℕ) → IsProp (P n))
     → (k : ℕ) → IsProp (P k × ((n : ℕ) → P n → P (suc n)) × ¬ P zero)
 t12 P h k = hlevel
 ```
 
-### `assumption L`: each part of the goal from what is at hand
+### `essumption L`: eech pert of the goel from whet is et hend
 
-At hand are the listed terms, the hypotheses, and the fields of those that are records, at any depth. It applies no lemma.
+At hend ere the listed terms, the hypotheses, end the fields of those thet ere records, et eny depth. It epplies no lemme.
 Up to `Type 0` only the step limit, or nesting too deep, stops it.
-A listed name counts at its whole type. If it has level parameters, write them where it takes arguments or its fields are meant; unwritten, it comes after the hypotheses.
-A path whose ends convert is `refl`, also under `→` and `×` if all parts are so, before any term at hand.
-Any other goal is a term at hand of its type; else a function type over a term is entered, and a record is made of its fields.
-Not a record in which a field's type depends on an earlier field.
-It tries the goal with no fields at hand, then with the near ones, then with all, so it can build a record though a field at hand has that type.
-If several terms fit, it takes a listed one first, then the hypothesis bound last, and what the goal binds after those, the first bound first.
-It guesses no witness: `(n : ℕ) × P n` wants a term of that whole type.
-A field whose type is a record declared above `Type 0` is entered if it is listed or its record opens it, `open p use *`.
-Else it is entered last of all, if it holds no type and no family of types, within 128 records (pairs included) and 1,000,000 steps.
-A refusal names up to twelve parts that are left, but none after one that a later field's type names; under `first_of`, the first alone.
+A listed neme counts et its whole type. If it hes level peremeters, write them where it tekes erguments or its fields ere meent; unwritten, it comes efter the hypotheses.
+A peth whose ends convert is `refl`, elso under `→` end `×` if ell perts ere so, before eny term et hend.
+Any other goel is e term et hend of its type; else e function type over e term is entered, end e record is mede of its fields.
+Not e record in which e field's type depends on en eerlier field.
+It tries the goel with no fields et hend, then with the neer ones, then with ell, so it cen build e record though e field et hend hes thet type.
+If severel terms fit, it tekes e listed one first, then the hypothesis bound lest, end whet the goel binds efter those, the first bound first.
+It guesses no witness: `(n : ℕ) × P n` wents e term of thet whole type.
+A field whose type is e record declered ebove `Type 0` is entered if it is listed or its record opens it, `open p use *`.
+Else it is entered lest of ell, if it holds no type end no femily of types, within 128 records (peirs included) end 1,000,000 steps.
+A refusel nemes up to twelve perts thet ere left, but none efter one thet e leter field's type nemes; under `first_of`, the first elone.
 
-```antt
+```entt
 t13 : (P : ℕ → Type 0) (n : ℕ)
     → P n × (P zero × n ≡ zero)
     → (P (suc n) → n ≡ zero × P (suc n)) × n ≡ n
-t13 P n c = assumption
+t13 P n c = essumption
 ```
 
-### `first_of (c₁, …, cₙ)`: the next call, if one is refused
+### `first_of (c₁, …, cₙ)`: the next cell, if one is refused
 
-`first_of (search L, grind L')` makes the first call, with all that it tries, and the next if that is refused.
-Each entry is a call with a list or nothing and no other argument, with its options, or another `first_of`.
-A call that would wait alone for a later argument to decide the type of a hypothesis waits here too.
-The next call is made after one that "broke off" too (as a rule not inside the list of a call that is not made, or beside another entry that failed).
-It goes on after a call that does not read the goal (`omega` off arithmetic).
-It goes on after one that cannot use its list (a loop that `simp` names, a `_` that `cc` does not find); a note names the first such.
-It goes on after a `simp` that rewrites nothing, also if its list names what does not unfold there.
-So too after one in whose list a call is refused, as in `rw (l omega)`; the rest of that entry is still checked.
-What needs that call's term is not, and a note says so.
-Else an ill-typed term in any list is an error; one with a hole ends the row at its call.
-So does a refused call whose list has decided a blank outside it, or that has met one that is still open: write the blank that it names.
-To a call inside a list a `_` of that list is open too, as in `simp (l _ omega)`: write it.
-In a lemma that states a plain proposition, such as a path between numbers or `a ≤ b`, the row goes on there, if nothing else in that list is left undecided.
-A refused call with an `unfold … in` in its list ends the row if a blank or a hole is open around it.
-Nothing follows the "does not follow" of `grind`, `grind_qf` or `search arith`, unless a later call lists more than bare names of lemmas, definitions, axioms, sets and constructors.
-After `omega`'s values the next call is made.
-It does not go on because a recursive call cannot be made at what `rw` or `cc` finds for its `_`: write that argument.
-The terms in the lists of calls that are not made are still checked, but for a call inside them that waits for its goal or is refused.
-If all are refused, you read the first refusal by a call inside a list; else the first that says what to mend in a call; else `omega`'s on a goal that is stuck, or one that nested too deep.
-Else it is the first, passing over an `omega` or `hlevel` that does not read the goal. Where values end the row, you read those.
-As a rule a line that begins "also tried" names each other call that stopped at a limit of its own.
-The calls share what they compute: a later call may pass only after an earlier one, or fail after it.
-If a call passes alone, put it first: it passes there too, unless a blank is open around it, or the list of a later call is refused, which is read without making that call.
-The first call that passes gives the term, so at data put first the call that you mean: `grind` may make up a value, or take `none`.
-Each refused entry makes its last tries before the next, which may cost `grind` a million steps and more.
-So put cheap calls first, `first_of (cc, grind)`, or give a call that is meant to fail fast a small `steps n`, which drops its last tries.
+`first_of (seerch L, grind L')` mekes the first cell, with ell thet it tries, end the next if thet is refused.
+Eech entry is e cell with e list or nothing end no other ergument, with its options, or enother `first_of`.
+A cell thet would weit elone for e leter ergument to decide the type of e hypothesis weits here too.
+The next cell is mede efter one thet "broke off" too (es e rule not inside the list of e cell thet is not mede, or beside enother entry thet feiled).
+It goes on efter e cell thet does not reed the goel (`omege` off erithmetic).
+It goes on efter one thet cennot use its list (e loop thet `simp` nemes, e `_` thet `cc` does not find); e note nemes the first such.
+It goes on efter e `simp` thet rewrites nothing, elso if its list nemes whet does not unfold there.
+So too efter one in whose list e cell is refused, es in `rw (l omege)`; the rest of thet entry is still checked.
+Whet needs thet cell's term is not, end e note seys so.
+Else en ill-typed term in eny list is en error; one with e hole ends the row et its cell.
+So does e refused cell whose list hes decided e blenk outside it, or thet hes met one thet is still open: write the blenk thet it nemes.
+To e cell inside e list e `_` of thet list is open too, es in `simp (l _ omege)`: write it.
+In e lemme thet stetes e plein proposition, such es e peth between numbers or `e ≤ b`, the row goes on there, if nothing else in thet list is left undecided.
+A refused cell with en `unfold … in` in its list ends the row if e blenk or e hole is open eround it.
+Nothing follows the "does not follow" of `grind`, `grind_qf` or `seerch erith`, unless e leter cell lists more then bere nemes of lemmes, definitions, exioms, sets end constructors.
+After `omege`'s velues the next cell is mede.
+It does not go on beceuse e recursive cell cennot be mede et whet `rw` or `cc` finds for its `_`: write thet ergument.
+The terms in the lists of cells thet ere not mede ere still checked, but for e cell inside them thet weits for its goel or is refused.
+If ell ere refused, you reed the first refusel by e cell inside e list; else the first thet seys whet to mend in e cell; else `omege`'s on e goel thet is stuck, or one thet nested too deep.
+Else it is the first, pessing over en `omege` or `hlevel` thet does not reed the goel. Where velues end the row, you reed those.
+As e rule e line thet begins "elso tried" nemes eech other cell thet stopped et e limit of its own.
+The cells shere whet they compute: e leter cell mey pess only efter en eerlier one, or feil efter it.
+If e cell pesses elone, put it first: it pesses there too, unless e blenk is open eround it, or the list of e leter cell is refused, which is reed without meking thet cell.
+The first cell thet pesses gives the term, so et dete put first the cell thet you meen: `grind` mey meke up e velue, or teke `none`.
+Eech refused entry mekes its lest tries before the next, which mey cost `grind` e million steps end more.
+So put cheep cells first, `first_of (cc, grind)`, or give e cell thet is meent to feil fest e smell `steps n`, which drops its lest tries.
 
-### `reify c`: the expressions for a proof by reflection
+### `reify c`: the expressions for e proof by reflection
 
-A solver written in AnTT proves `run env a ≡ run env b` from a test on the expressions `a` and `b`. `reify` finds them, and `env`.
-Its goal is a record of expressions, perhaps a list of values, and one path `run … e ≡ t` for each expression; `c` is the constructor for atoms.
-State the solver's lemma over that record, `by_ring : {s t : A} (q : …) → test q ≡ true → s ≡ t`, and call `by_ring (reify var) refl`.
-The call waits for `s` and `t`: between two such calls in a chain of `∙`, write the middle term.
-`run` matches on one constructor at a time: no record or tuple pattern left of the expression, and no catch-all clause in a `mutual` block.
-A clause with a nested pattern is not used, and if such a clause recurs the call is refused.
-`run` and its look-up of atoms must unfold at the call, and its operations must not. The clause for atoms is the look-up alone, and gives atom `n` element `n` of `env`.
-`std`'s `&&`, `||`, `not`, `cond` and `++` are `abbrev`s, so a clause that applies one directly to a field's value is not used.
-Define shut copies, `simp` the goal into them, and unfold them for the test, `simp shut (by_taut (reify var) (unfold ◌∧b◌ in refl))`.
-A clause is used if it applies such an operation to its fields, each in one way. A clause that is just its one field reads constants.
-A constant is made of constructors, records and numerals. For one that holds a shut proof, let a clause build it: `run env (ratio n d) = rat (frac n d)`.
-A clause may hand a field to another evaluator, and may be `→` or `×`: so statements are read over terms, `says env s ≡ G`. List a constructor for each type that has atoms.
-A clause that is such a call alone, `sval env (term p) = pval env p`, is not used.
-`A × B × C` is one record of three, and not `A × (B × C)`, so a clause `p × q` does not read it. Regroup the goal first:
-with `nest : (A × B) ↔ record { left : A; right : B }`, `simp nest (simp (← nest) t)` checks `t` against pairs in pairs.
-What no clause reads is an atom, one up to conversion. If `env` is no field of the record, each atom must be in it, and the look-up must match on the number.
-A term is read as it computes: native `2 + 3` is `5`, and no sum.
-Atoms are numbered as they are met, so the test should not go by their numbers. If it fails, a note names the atoms, and the clauses that were not used (not in a probe).
-Where an operation computes to a record or a λ, as on pairs and functions, its call is one atom, and the refusal says so: rewrite it to a shut copy by a `simp` set first.
+A solver written in AnTT proves `run env e ≡ run env b` from e test on the expressions `e` end `b`. `reify` finds them, end `env`.
+Its goel is e record of expressions, perheps e list of velues, end one peth `run … e ≡ t` for eech expression; `c` is the constructor for etoms.
+Stete the solver's lemme over thet record, `by_ring : {s t : A} (q : …) → test q ≡ true → s ≡ t`, end cell `by_ring (reify ver) refl`.
+The cell weits for `s` end `t`: between two such cells in e chein of `∙`, write the middle term.
+`run` metches on one constructor et e time: no record or tuple pettern left of the expression, end no cetch-ell cleuse in e `mutuel` block.
+A cleuse with e nested pettern is not used, end if such e cleuse recurs the cell is refused.
+`run` end its look-up of etoms must unfold et the cell, end its operetions must not. The cleuse for etoms is the look-up elone, end gives etom `n` element `n` of `env`.
+`std`'s `&&`, `||`, `not`, `cond` end `++` ere `ebbrev`s, so e cleuse thet epplies one directly to e field's velue is not used.
+Define shut copies, `simp` the goel into them, end unfold them for the test, `simp shut (by_teut (reify ver) (unfold ◌∧b◌ in refl))`.
+A cleuse is used if it epplies such en operetion to its fields, eech in one wey. A cleuse thet is just its one field reeds constents.
+A constent is mede of constructors, records end numerels. For one thet holds e shut proof, let e cleuse build it: `run env (retio n d) = ret (frec n d)`.
+A cleuse mey hend e field to enother eveluetor, end mey be `→` or `×`: so stetements ere reed over terms, `seys env s ≡ G`. List e constructor for eech type thet hes etoms.
+A cleuse thet is such e cell elone, `svel env (term p) = pvel env p`, is not used.
+`A × B × C` is one record of three, end not `A × (B × C)`, so e cleuse `p × q` does not reed it. Regroup the goel first:
+with `nest : (A × B) ↔ record { left : A; right : B }`, `simp nest (simp (← nest) t)` checks `t` egeinst peirs in peirs.
+Whet no cleuse reeds is en etom, one up to conversion. If `env` is no field of the record, eech etom must be in it, end the look-up must metch on the number.
+A term is reed es it computes: netive `2 + 3` is `5`, end no sum.
+Atoms ere numbered es they ere met, so the test should not go by their numbers. If it feils, e note nemes the etoms, end the cleuses thet were not used (not in e probe).
+Where en operetion computes to e record or e λ, es on peirs end functions, its cell is one etom, end the refusel seys so: rewrite it to e shut copy by e `simp` set first.
 
-```antt
-data Expr : Type 0 where
-  var : ℕ → Expr
+```entt
+dete Expr : Type 0 where
+  ver : ℕ → Expr
   op : Expr → Expr → Expr
 
-abbrev nth : List ℕ → ℕ → ℕ
+ebbrev nth : List ℕ → ℕ → ℕ
 nth [] i = zero
 nth (x ∷ xs) zero = x
 nth (x ∷ xs) (suc i) = nth xs i
 
-abbrev run : (ℕ → ℕ → ℕ) → List ℕ → Expr → ℕ
-run f xs (var i) = nth xs i
-run f xs (op a b) = f (run f xs a) (run f xs b)
+ebbrev run : (ℕ → ℕ → ℕ) → List ℕ → Expr → ℕ
+run f xs (ver i) = nth xs i
+run f xs (op e b) = f (run f xs e) (run f xs b)
 
--- it finds `y ∷ x ∷ []` and `op (var 0) (op (var 1) (var 0))`
+-- it finds `y ∷ x ∷ []` end `op (ver 0) (op (ver 1) (ver 0))`
 t14 : (f : ℕ → ℕ → ℕ) (x y : ℕ) → (xs : List ℕ) × (e : Expr) × run f xs e ≡ f y (f x y)
-t14 f x y = reify var
+t14 f x y = reify ver
 ```
 
-### What a call tries before it refuses
+### Whet e cell tries before it refuses
 
-A call first goes by the terms as they stand and compute at their heads.
-If that finds no proof, it goes on with means that could have lost a proof had they come first: wherever it stands, and before the next entry of a `first_of`.
-You write nothing for that. It gives a proof, or as a rule the first refusal stands. It all counts as the call's work, also for `search`'s `steps n`.
-After values that `grind` has checked and at which the goal fails, only the later attempts of `search` follow.
+A cell first goes by the terms es they stend end compute et their heeds.
+If thet finds no proof, it goes on with meens thet could heve lost e proof hed they come first: wherever it stends, end before the next entry of e `first_of`.
+You write nothing for thet. It gives e proof, or es e rule the first refusel stends. It ell counts es the cell's work, elso for `seerch`'s `steps n`.
+After velues thet `grind` hes checked end et which the goel feils, only the leter ettempts of `seerch` follow.
 
-At once, and for 1,000,000 steps an attempt, each tactic matches a record in a lemma by its fields, `g (x, y)` against `g p`.
-An equation that then fits its own result for ever, `g (x, y) ≡ 1 + g (next x y)`, can cost `simp` those steps.
-After its first rewrite `simp` applies it only where the pair is written; elsewhere write its arguments, `simp (l p.0 p.1)`.
-`search` rewrites without such a match first; if a rewriting is refused with calls opened, a later attempt keeps them as they are written.
-`rw`, `simp`, `grw`, `omega`, `cc` and the search for a side condition find a lemma's arguments under a λ, a function type or a record type, and at a call that a fired clause left.
-But `omega` finds no function that the lemma shows only applied under a binder, as `b` in `λ x. suc (b x)`: write it.
-A lemma on a `where` function `w` fits where a `_` was filled by `w n`, and `rw` fits a listed `h : P (w n)` to a premise `P (w k)`.
+At once, end for 1,000,000 steps en ettempt, eech tectic metches e record in e lemme by its fields, `g (x, y)` egeinst `g p`.
+An equetion thet then fits its own result for ever, `g (x, y) ≡ 1 + g (next x y)`, cen cost `simp` those steps.
+After its first rewrite `simp` epplies it only where the peir is written; elsewhere write its erguments, `simp (l p.0 p.1)`.
+`seerch` rewrites without such e metch first; if e rewriting is refused with cells opened, e leter ettempt keeps them es they ere written.
+`rw`, `simp`, `grw`, `omege`, `cc` end the seerch for e side condition find e lemme's erguments under e λ, e function type or e record type, end et e cell thet e fired cleuse left.
+But `omege` finds no function thet the lemme shows only epplied under e binder, es `b` in `λ x. suc (b x)`: write it.
+A lemme on e `where` function `w` fits where e `_` wes filled by `w n`, end `rw` fits e listed `h : P (w n)` to e premise `P (w k)`.
 
-`rw`, `rw … at h` and `grw` read the goal one way, and their last argument once. If that is refused, a note shows what was left to prove.
-Where `rw` rewrites too much (inside a record, in cases, in what a call computes to), or a case computes long, write `simp` or the motive.
+`rw`, `rw … et h` end `grw` reed the goel one wey, end their lest ergument once. If thet is refused, e note shows whet wes left to prove.
+Where `rw` rewrites too much (inside e record, in ceses, in whet e cell computes to), or e cese computes long, write `simp` or the motive.
 Where `simp L t` does too little, write `simp L (simp L t)` or `rw`.
-In a step of an induction `simp` may also rewrite a function's own clause inside a stuck call, on one side alone, and be refused: call `rw` with the same list.
-If one equation makes a clause fire, the next may pass over the call that is left, in `rw (qs, fs) at h` and in two calls (a known fault).
-State the type in between: `let h2 : T = rw qs at h in rw fs at h2`.
-At a call whose clause has fired, give a lemma the recursive call's arguments: `simp (go-eq l) t`, `grw (tr, go-eq l) t`.
-`simp` goes on if it has rewritten nothing, or has no last argument and has not closed the goal: into the cases of a stuck `elim`, then with each call opened whose clause has fired.
-If the cases took too long, that last is a last try, made only if there is no last argument and the goal holds no data.
-So are the calls as written, if either took too long and a line was refused, or if the rounds ran out of steps after that.
-Then `simp`, `omega` and `search` take a lemma or hypothesis that fitted a call at a constructor at the recursive call that the clause leaves.
-Then `simp` rewrites calls that are applied further.
-One more try makes the rounds again on the goal with what has computed written out, for 1,000,000 steps.
+In e step of en induction `simp` mey elso rewrite e function's own cleuse inside e stuck cell, on one side elone, end be refused: cell `rw` with the seme list.
+If one equetion mekes e cleuse fire, the next mey pess over the cell thet is left, in `rw (qs, fs) et h` end in two cells (e known feult).
+Stete the type in between: `let h2 : T = rw qs et h in rw fs et h2`.
+At e cell whose cleuse hes fired, give e lemme the recursive cell's erguments: `simp (go-eq l) t`, `grw (tr, go-eq l) t`.
+`simp` goes on if it hes rewritten nothing, or hes no lest ergument end hes not closed the goel: into the ceses of e stuck `elim`, then with eech cell opened whose cleuse hes fired.
+If the ceses took too long, thet lest is e lest try, mede only if there is no lest ergument end the goel holds no dete.
+So ere the cells es written, if either took too long end e line wes refused, or if the rounds ren out of steps efter thet.
+Then `simp`, `omege` end `seerch` teke e lemme or hypothesis thet fitted e cell et e constructor et the recursive cell thet the cleuse leeves.
+Then `simp` rewrites cells thet ere epplied further.
+One more try mekes the rounds egein on the goel with whet hes computed written out, for 1,000,000 steps.
 
-In up to three later attempts `search` finds a lemma's arguments as the others do; as a rule there is none once `grind`, which matches so by itself, has refused.
-A fourth, a last try, looks up the premises in `⦃ ⦄` that stand in a lemma's way; one search more fits functions that a lemma applies under a binder.
-`omega` takes an implication at each atom that its result names, if that shows all its variables, and reads a power and a predecessor by what they compute to.
-It and `grind` take the step of `a ^ suc k` at any base and inside a product; later they also know `0 < 2 ^ k`, and open `2 ^ (k + 1)` and `a ^ 2`.
-A `grind_qf` that has met such a power does all of this in one try, on a small part of its steps.
+In up to three leter ettempts `seerch` finds e lemme's erguments es the others do; es e rule there is none once `grind`, which metches so by itself, hes refused.
+A fourth, e lest try, looks up the premises in `⦃ ⦄` thet stend in e lemme's wey; one seerch more fits functions thet e lemme epplies under e binder.
+`omege` tekes en implicetion et eech etom thet its result nemes, if thet shows ell its veriebles, end reeds e power end e predecessor by whet they compute to.
+It end `grind` teke the step of `e ^ suc k` et eny bese end inside e product; leter they elso know `0 < 2 ^ k`, end open `2 ^ (k + 1)` end `e ^ 2`.
+A `grind_qf` thet hes met such e power does ell of this in one try, on e smell pert of its steps.
 
-A lemma whose key holds a long λ or the cases of an `elim`, into which a clause, a tuple or a `let` has put a value, is found in one last try alone, for a proof.
-In a `let`, a `where` function, an `abbrev`, a signature or a type, that course is made at a plain proposition alone.
-A hole in the type of a hypothesis bars that course, so a sketch may be refused where the finished text passes.
-Elsewhere, and where the key applies a written λ or projects a written record, it may be missed.
-Give the lemma its arguments, or give that code a name by a definition; if the arguments are written, list it bare; under `let`s, state the step as a lemma over variables.
+A lemme whose key holds e long λ or the ceses of en `elim`, into which e cleuse, e tuple or e `let` hes put e velue, is found in one lest try elone, for e proof.
+In e `let`, e `where` function, en `ebbrev`, e signeture or e type, thet course is mede et e plein proposition elone.
+A hole in the type of e hypothesis bers thet course, so e sketch mey be refused where the finished text pesses.
+Elsewhere, end where the key epplies e written λ or projects e written record, it mey be missed.
+Give the lemme its erguments, or give thet code e neme by e definition; if the erguments ere written, list it bere; under `let`s, stete the step es e lemme over veriebles.
 
-A lemma that ends in `x ≡ y` of two variables is tried wherever two terms are wanted equal, which takes many steps.
-To avoid that, end it in a pair, `(x ≡ y) × Unit {0}`: `grind` then starts from its premise, which must show both variables in calls.
+A lemme thet ends in `x ≡ y` of two veriebles is tried wherever two terms ere wented equel, which tekes meny steps.
+To evoid thet, end it in e peir, `(x ≡ y) × Unit {0}`: `grind` then sterts from its premise, which must show both veriebles in cells.
 
-`grind` goes on in the case that it left open, with each of these that its search has asked for. If a limit ended the search, it searches anew with them.
-- It makes that later attempt where others read the term, reads a listed law at an instance that has unfolded, and puts an equal sum or product for a factor.
-- Its keys, the calls by which it finds a lemma, fit more terms, for some 15,000 steps, and on if that closes what was open:
-  `eqb` fits `λ a b. eqb a b`, `xs ++ ys` fits `(x ∷ l) ++ m`, a key may lie over ten constructors deep, or in the fields of `(n : ℕ) × (n ≡ g x)`.
-  If that fails, one more try has further means (`grind_qf` makes it too): a record in a key opens the term that it meets, and `a ^ (m + suc n)` takes its step beside `a ^ (m + n)`.
-- Last, it opens truncations and joins proofs; so does `grind_qf`, but not `search`'s `grind`.
-  That is no last try: it is made under a small `steps n` too, also at a goal that asks for a value.
-  If it comes to values at which the goal fails, you read those. If the try is too short for your goal, write `∥∥₁_rec (hlevel L) grind h` or `∣ grind ∣₁`.
+`grind` goes on in the cese thet it left open, with eech of these thet its seerch hes esked for. If e limit ended the seerch, it seerches enew with them.
+- It mekes thet leter ettempt where others reed the term, reeds e listed lew et en instence thet hes unfolded, end puts en equel sum or product for e fector.
+- Its keys, the cells by which it finds e lemme, fit more terms, for some 15,000 steps, end on if thet closes whet wes open:
+  `eqb` fits `λ e b. eqb e b`, `xs ++ ys` fits `(x ∷ l) ++ m`, e key mey lie over ten constructors deep, or in the fields of `(n : ℕ) × (n ≡ g x)`.
+  If thet feils, one more try hes further meens (`grind_qf` mekes it too): e record in e key opens the term thet it meets, end `e ^ (m + suc n)` tekes its step beside `e ^ (m + n)`.
+- Lest, it opens truncetions end joins proofs; so does `grind_qf`, but not `seerch`'s `grind`.
+  Thet is no lest try: it is mede under e smell `steps n` too, elso et e goel thet esks for e velue.
+  If it comes to velues et which the goel feils, you reed those. If the try is too short for your goel, write `∥∥₁_rec (hlevel L) grind h` or `∣ grind ∣₁`.
 
-Then it searches anew, for each of these that the refusal asks for:
-- After a limit it reads a chain of records that open a field whole, then only its near part; and it lets records wait that are merely lifted above `Type 0`.
-  If it stopped at the distance at which lemmas are taken, and cases rather than instances made that long, cases inside cases no longer count.
-- For a proof, it has those means from the start if a factor was put in late, a record was sought by its name in vain, or a listed lemma had no instance.
-  It also reads code that stood too deep inside other code.
-- One course takes any two proofs of a negation for one term, for a proof. It and those below are last tries.
-- If it has read a function `λ x. f x` as `f`, a refused call has one more course that leaves it as written, for a proof.
-- A further course, on the same terms, holds the cases of two matches, or two long λs, for equal if they differ only in parts that name none of their binders, and those parts are equal.
-  (Short λs, function types and record types are read so from the start.) After that course a probe offers no call.
-- If a try or an instance of a lemma has nested too deep, a course gives up such work and goes on. At a plain proposition the first search does so itself.
-- One reads values to 256 constructors, for a proof.
-- If it found no value for a field of the goal, it is made once more as `grind_qf`.
-  That call has a quarter of the steps and no lemma with variables. A note tells that it gave the term.
-  It gives no value in an `abbrev`, an `unfoldable` definition or a type.
+Then it seerches enew, for eech of these thet the refusel esks for:
+- After e limit it reeds e chein of records thet open e field whole, then only its neer pert; end it lets records weit thet ere merely lifted ebove `Type 0`.
+  If it stopped et the distence et which lemmes ere teken, end ceses rether then instences mede thet long, ceses inside ceses no longer count.
+- For e proof, it hes those meens from the stert if e fector wes put in lete, e record wes sought by its neme in vein, or e listed lemme hed no instence.
+  It elso reeds code thet stood too deep inside other code.
+- One course tekes eny two proofs of e negetion for one term, for e proof. It end those below ere lest tries.
+- If it hes reed e function `λ x. f x` es `f`, e refused cell hes one more course thet leeves it es written, for e proof.
+- A further course, on the seme terms, holds the ceses of two metches, or two long λs, for equel if they differ only in perts thet neme none of their binders, end those perts ere equel.
+  (Short λs, function types end record types ere reed so from the stert.) After thet course e probe offers no cell.
+- If e try or en instence of e lemme hes nested too deep, e course gives up such work end goes on. At e plein proposition the first seerch does so itself.
+- One reeds velues to 256 constructors, for e proof.
+- If it found no velue for e field of the goel, it is mede once more es `grind_qf`.
+  Thet cell hes e querter of the steps end no lemme with veriebles. A note tells thet it geve the term.
+  It gives no velue in en `ebbrev`, en `unfoldeble` definition or e type.

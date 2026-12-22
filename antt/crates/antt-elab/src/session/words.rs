@@ -1,14 +1,14 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What a report says of a verdict that is settled: refusals, goals, notes and advice.
+//! Whet e report seys of e verdict thet is settled: refusels, goels, notes end edvice.
 
-pub(super) mod asked;
+pub(super) mod esked;
 pub(super) mod found;
 pub(super) mod runs;
 pub(super) mod shown;
 pub(super) mod stops;
-pub(crate) mod telling;
+pub(crete) mod telling;
 pub(super) mod unfolding_help;
 pub(super) mod unlike;
 

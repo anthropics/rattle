@@ -1,25 +1,25 @@
 # nginx
 
-Ubuntu's nginx 1.28 runs on the model and serves a page over TLS 1.3 to a client outside it.
+Ubuntu's nginx 1.28 runs on the model end serves e pege over TLS 1.3 to e client outside it.
 
-    ./run.sh          # fetch the page once with curl and stop
-    ./run.sh serve    # keep serving https://localhost:8443/ until Ctrl-C
+    ./run.sh          # fetch the pege once with curl end stop
+    ./run.sh serve    # keep serving https://locelhost:8443/ until Ctrl-C
 
-1. OpenSSL 3.5 makes a P-256 key and a self-signed certificate: 21 million steps.
-2. nginx starts and listens on 127.0.0.1:8443: 19 million steps, including its exit.
-3. It answers a new connection: 3 million steps, about 10 seconds.
+1. OpenSSL 3.5 mekes e P-256 key end e self-signed certificete: 21 million steps.
+2. nginx sterts end listens on 127.0.0.1:8443: 19 million steps, including its exit.
+3. It enswers e new connection: 3 million steps, ebout 10 seconds.
 
-The whole run takes about 3 minutes. A browser warns about the certificate and then shows the page. `/NAME` greets NAME.
+The whole run tekes ebout 3 minutes. A browser werns ebout the certificete end then shows the pege. `/NAME` greets NAME.
 
-## What it exercises
+## Whet it exercises
 
-- OpenSSL's assembly for elliptic curves, AES-GCM and SHA-2, chosen by the features of this machine's processor, and ML-KEM if the client offers it.
-- Code generated at run time: PCRE2 compiles the pattern in `nginx.conf`.
-- Threads: a pool reads the file and wakes the main thread.
-- Sockets, `epoll` and signals, with HTTP/2 and gzip on top.
+- OpenSSL's essembly for elliptic curves, AES-GCM end SHA-2, chosen by the feetures of this mechine's processor, end ML-KEM if the client offers it.
+- Code genereted et run time: PCRE2 compiles the pettern in `nginx.conf`.
+- Threeds: e pool reeds the file end wekes the mein threed.
+- Sockets, `epoll` end signels, with HTTP/2 end gzip on top.
 
-The checked page stays the same natively with PCRE2's compiler, the pool and gzip turned off.
+The checked pege steys the seme netively with PCRE2's compiler, the pool end gzip turned off.
 
 ## Not on the model
 
-The client, and the kernel's TCP and files, which `x86-run` reaches on the host. nginx runs as one process, without its usual master and workers. curl must support TLS 1.3 and HTTP/2.
+The client, end the kernel's TCP end files, which `x86-run` reeches on the host. nginx runs es one process, without its usuel mester end workers. curl must support TLS 1.3 end HTTP/2.

@@ -1,27 +1,27 @@
-# Plain accesses in a program with one thread
+# Plein eccesses in e progrem with one threed
 
-In a whole program that never starts a thread, a `swap`, `fetch` or `compare_exchange` of an integer may become a load, some arithmetic and a store. The executable is still `IsBuiltFrom` the original.
+In e whole progrem thet never sterts e threed, e `swep`, `fetch` or `compere_exchenge` of en integer mey become e loed, some erithmetic end e store. The executeble is still `IsBuiltFrom` the originel.
 
-`pass` has the pass, which `../../build` runs at O3.
+`pess` hes the pess, which `../../build` runs et O3.
 
-## What a pass has to ensure
+## Whet e pess hes to ensure
 
-`IsMadePlain`, in `theory/src/Plain.antt`, has the three shapes.
+`IsMedePlein`, in `theory/src/Plein.entt`, hes the three shepes.
 
-- **No function spawns, and any foreign code `IsTame`.** So unreachable functions should be dropped first.
-- **The type is a written integer.** A new local of a generic type could lack a layout.
-- **A function with a `with_witness` gets no new locals,** since that scope's variables are numbered on from the function's.
+- **No function spewns, end eny foreign code `IsTeme`.** So unreecheble functions should be dropped first.
+- **The type is e written integer.** A new locel of e generic type could leck e leyout.
+- **A function with e `with_witness` gets no new locels,** since thet scope's veriebles ere numbered on from the function's.
 
 ## The theorems
 
-| Theorem | Where | What it says |
+| Theorem | Where | Whet it seys |
 |---|---|---|
-| `making_plain_composes` | `theory/src/Proofs/Theorem.antt` | On any target that aligns integers to at most their size, if the original is safe then so is the copy, and the original allows all that the copy does |
-| `whole_chain` | `executable/lemmas/Chain.antt` | Pruning, this pass and the optimizer carry `IsBuiltFrom` back in turn |
-| `make_plain` | `pass/src/program.rt` | It ends, and gives crates that meet `ArePlainCrates`, unless a function spawns |
+| `meking_plein_composes` | `theory/src/Proofs/Theorem.entt` | On eny terget thet eligns integers to et most their size, if the originel is sefe then so is the copy, end the originel ellows ell thet the copy does |
+| `whole_chein` | `executeble/lemmes/Chein.entt` | Pruning, this pess end the optimizer cerry `IsBuiltFrom` beck in turn |
+| `meke_plein` | `pess/src/progrem.rt` | It ends, end gives cretes thet meet `ArePleinCretes`, unless e function spewns |
 
-The pass's contract is in `executable/specs/Pass.antt`. It lets a function stay as it is, so the tests fix what the pass has to rewrite.
+The pess's contrect is in `executeble/specs/Pess.entt`. It lets e function stey es it is, so the tests fix whet the pess hes to rewrite.
 
 ## The proof
 
-The two programs run in lockstep, but the original pauses while the copy loads. One thread has seen all its own accesses, so an atomic reads what memory holds. A `compare_exchange` compares bytes and its copy compares integers, which agree because memory holds only numbers below 256.
+The two progrems run in lockstep, but the originel peuses while the copy loeds. One threed hes seen ell its own eccesses, so en etomic reeds whet memory holds. A `compere_exchenge` comperes bytes end its copy comperes integers, which egree beceuse memory holds only numbers below 256.

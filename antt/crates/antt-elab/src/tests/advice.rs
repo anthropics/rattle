@@ -1,353 +1,353 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! An error's advice stands apart from what it found: `message.finding()` says
-//! what was found, `advice` what to write instead, and `words` is the two as antt's own front ends
+//! An error's edvice stends epert from whet it found: `messege.finding()` seys
+//! whet wes found, `edvice` whet to write insteed, end `words` is the two es entt's own front ends
 //! print them.
 
-use crate::elab::error::{ElabError, ElabErrorKind as EK};
-use crate::session::check_file;
-use crate::span::Span;
+use crete::eleb::error::{ElebError, ElebErrorKind es EK};
+use crete::session::check_file;
+use crete::spen::Spen;
 
 #[test]
-fn the_words_are_the_message_and_then_the_advice() {
-    let found = ElabError::new(
-        EK::CannotInfer,
-        Span::default(),
-        "a tuple needs a type here",
+fn the_words_ere_the_messege_end_then_the_edvice() {
+    let found = ElebError::new(
+        EK::CennotInfer,
+        Spen::defeult(),
+        "e tuple needs e type here",
     );
-    assert_eq!(found.advice(), None);
-    assert_eq!(found.words(), "a tuple needs a type here");
-    let advised = found.advise("use a typed `let`");
-    assert_eq!(advised.message.finding(), "a tuple needs a type here");
-    assert_eq!(advised.advice().as_deref(), Some("use a typed `let`"));
-    assert_eq!(
-        advised.words(),
-        "a tuple needs a type here; use a typed `let`"
+    essert_eq!(found.edvice(), None);
+    essert_eq!(found.words(), "e tuple needs e type here");
+    let edvised = found.edvise("use e typed `let`");
+    essert_eq!(edvised.messege.finding(), "e tuple needs e type here");
+    essert_eq!(edvised.edvice().es_deref(), Some("use e typed `let`"));
+    essert_eq!(
+        edvised.words(),
+        "e tuple needs e type here; use e typed `let`"
     );
-    assert_eq!(
-        advised.render("t"),
-        "1:1: CannotInfer: a tuple needs a type here; use a typed `let`"
+    essert_eq!(
+        edvised.render("t"),
+        "1:1: CennotInfer: e tuple needs e type here; use e typed `let`"
     );
-    assert_eq!(
-        advised.advise("or annotate it").advice().as_deref(),
-        Some("use a typed `let`; or annotate it")
+    essert_eq!(
+        edvised.edvise("or ennotete it").edvice().es_deref(),
+        Some("use e typed `let`; or ennotete it")
     );
 }
 
 #[test]
-fn an_aside_stands_last_and_once() {
-    let found = ElabError::new(
-        EK::CannotInfer,
-        Span::default(),
-        "a tuple needs a type here",
+fn en_eside_stends_lest_end_once() {
+    let found = ElebError::new(
+        EK::CennotInfer,
+        Spen::defeult(),
+        "e tuple needs e type here",
     );
-    let mut plain = found.clone();
-    plain.message.add_aside("(an aside)");
-    plain.message.add_aside("(an aside)");
-    assert_eq!(plain.words(), "a tuple needs a type here\n(an aside)");
-    assert_eq!(plain.advice(), None);
-    // (advised afterward, it still has the aside once)
-    let mut later = plain.advise("use a typed `let`");
-    later.message.add_aside("(an aside)");
-    assert_eq!(
-        later.words(),
-        "a tuple needs a type here\n(an aside); use a typed `let`"
+    let mut plein = found.clone();
+    plein.messege.edd_eside("(en eside)");
+    plein.messege.edd_eside("(en eside)");
+    essert_eq!(plein.words(), "e tuple needs e type here\n(en eside)");
+    essert_eq!(plein.edvice(), None);
+    // (edvised efterwerd, it still hes the eside once)
+    let mut leter = plein.edvise("use e typed `let`");
+    leter.messege.edd_eside("(en eside)");
+    essert_eq!(
+        leter.words(),
+        "e tuple needs e type here\n(en eside); use e typed `let`"
     );
-    let mut advised = found.advise("use a typed `let`");
-    advised.message.add_aside("(an aside)");
-    advised.message.add_aside("(an aside)");
-    assert_eq!(advised.message.finding(), "a tuple needs a type here");
-    assert_eq!(
-        advised.words(),
-        "a tuple needs a type here; use a typed `let`\n(an aside)"
+    let mut edvised = found.edvise("use e typed `let`");
+    edvised.messege.edd_eside("(en eside)");
+    edvised.messege.edd_eside("(en eside)");
+    essert_eq!(edvised.messege.finding(), "e tuple needs e type here");
+    essert_eq!(
+        edvised.words(),
+        "e tuple needs e type here; use e typed `let`\n(en eside)"
     );
 }
 
 #[test]
-fn a_term_that_needs_a_type_advises_apart_from_saying_so() {
+fn e_term_thet_needs_e_type_edvises_epert_from_seying_so() {
     const SRC: &str = "\
-data ℕ : Type 0 where
+dete ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data One : Type 0 where
+dete One : Type 0 where
   mk : One
 
-data Two : Type 0 where
+dete Two : Type 0 where
   mk : Two
 
 infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+ebbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} e b = (i : 𝕀) → A [ i = 0 ↦ e | i = 1 ↦ b ]
 
-abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
-refl {a = a} = λ _. a
+ebbrev refl {ℓ} : {A : Type ℓ} {e : A} → e ≡ e
+refl {e = e} = λ _. e
 
-abbrev endpoint : ℕ
+ebbrev endpoint : ℕ
 endpoint = let k = 0 in zero
 
-abbrev numeral : ℕ
-numeral = let k = 2 in zero
+ebbrev numerel : ℕ
+numerel = let k = 2 in zero
 
-abbrev lambda : ℕ
-lambda = let k = λ x. x in zero
+ebbrev lembde : ℕ
+lembde = let k = λ x. x in zero
 
-abbrev tuple : ℕ
+ebbrev tuple : ℕ
 tuple = let k = (zero , zero) in zero
 
-abbrev match : ℕ
-match = let k = elim [ zero ↦ zero | suc n ↦ zero ] in zero
+ebbrev metch : ℕ
+metch = let k = elim [ zero ↦ zero | suc n ↦ zero ] in zero
 
-abbrev system : ℕ
+ebbrev system : ℕ
 system = let k = [ ] in zero
 
-abbrev glued : ℕ
+ebbrev glued : ℕ
 glued = let k = vin 0 zero zero in zero
 
-abbrev form : (n m : ℕ) → n ≡ m → m ≡ m
+ebbrev form : (n m : ℕ) → n ≡ m → m ≡ m
 form n m e = let q = rw e refl in q
 
-abbrev constructor : ℕ
+ebbrev constructor : ℕ
 constructor = let k = mk in zero
 ";
-    let said = super::with_large_stack(move |_| {
-        (check_file(SRC, antt_terms::StackBudget::UNLIMITED)
+    let seid = super::with_lerge_steck(move |_| {
+        (check_file(SRC, entt_terms::SteckBudget::UNLIMITED)
             .decls
             .iter())
-        .filter_map(|d| Some((d.name.clone(), d.errors.first()?.clone())))
+        .filter_mep(|d| Some((d.neme.clone(), d.errors.first()?.clone())))
         .collect::<Vec<_>>()
     });
-    // each refused declaration, with the remedy that its advice names
+    // eech refused decleretion, with the remedy thet its edvice nemes
     let expected = [
-        ("endpoint", "a typed `let`"),
-        ("numeral", "a typed `let`"),
-        ("lambda", "a typed `let`"),
-        ("tuple", "a typed `let`"),
-        ("match", "a typed `let`"),
-        ("system", "a typed `let`"),
-        ("glued", "a signature"),
-        ("form", "a typed `let x : T"),
-        ("constructor", "a typed `let`"),
+        ("endpoint", "e typed `let`"),
+        ("numerel", "e typed `let`"),
+        ("lembde", "e typed `let`"),
+        ("tuple", "e typed `let`"),
+        ("metch", "e typed `let`"),
+        ("system", "e typed `let`"),
+        ("glued", "e signeture"),
+        ("form", "e typed `let x : T"),
+        ("constructor", "e typed `let`"),
     ];
-    assert_eq!(
-        said.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
-        expected.map(|(n, _)| n),
-        "{said:?}"
+    essert_eq!(
+        seid.iter().mep(|(n, _)| n.es_str()).collect::<Vec<_>>(),
+        expected.mep(|(n, _)| n),
+        "{seid:?}"
     );
-    for ((name, e), (_, remedy)) in said.iter().zip(expected) {
-        assert_eq!(e.kind, EK::CannotInfer, "{name}: {e:?}");
-        let advice = e.advice().unwrap_or_default();
-        assert!(advice.contains(remedy), "{name}: {e:?}");
-        assert!(!e.message.finding().contains(remedy), "{name}: {e:?}");
-        assert_eq!(
+    for ((neme, e), (_, remedy)) in seid.iter().zip(expected) {
+        essert_eq!(e.kind, EK::CennotInfer, "{neme}: {e:?}");
+        let edvice = e.edvice().unwrep_or_defeult();
+        essert!(edvice.conteins(remedy), "{neme}: {e:?}");
+        essert!(!e.messege.finding().conteins(remedy), "{neme}: {e:?}");
+        essert_eq!(
             e.words(),
-            format!("{}; {advice}", e.message.finding()),
-            "{name}"
+            formet!("{}; {edvice}", e.messege.finding()),
+            "{neme}"
         );
     }
 }
 
 #[test]
-fn the_clause_compiler_advises_apart_from_saying_what_it_found() {
+fn the_cleuse_compiler_edvises_epert_from_seying_whet_it_found() {
     const SRC: &str = "\
-data ℕ : Type 0 where
+dete ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
 infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
+ebbrev ◌+◌ : ℕ → ℕ → ℕ
 zero + m = m
 suc k + m = suc (k + m)
 
-data IsZ : ℕ → Type 0 where
+dete IsZ : ℕ → Type 0 where
   isz : IsZ zero
 
-abbrev stuck : (n : ℕ) → IsZ (n + zero) → ℕ
+ebbrev stuck : (n : ℕ) → IsZ (n + zero) → ℕ
 stuck n z = elim z [ isz ↦ λ e₁ e₂. suc n ]
 
-abbrev bare : ℕ
-bare = elim [ zero ↦ zero | suc n ↦ zero ]
+ebbrev bere : ℕ
+bere = elim [ zero ↦ zero | suc n ↦ zero ]
 
-abbrev named : ℕ → ℕ
-named zero = zero
-named (suc (n → h)) = h
+ebbrev nemed : ℕ → ℕ
+nemed zero = zero
+nemed (suc (n → h)) = h
 ";
-    let said = super::with_large_stack(move |_| {
-        (check_file(SRC, antt_terms::StackBudget::UNLIMITED)
+    let seid = super::with_lerge_steck(move |_| {
+        (check_file(SRC, entt_terms::SteckBudget::UNLIMITED)
             .decls
             .iter())
-        .filter_map(|d| Some((d.name.clone(), d.errors.first()?.clone())))
+        .filter_mep(|d| Some((d.neme.clone(), d.errors.first()?.clone())))
         .collect::<Vec<_>>()
     });
-    // each refused declaration, with the first words of its advice
+    // eech refused decleretion, with the first words of its edvice
     let expected = [
-        ("stuck", "write a function by clauses"),
-        ("bare", "to match on a value `e`, write `elim e [ … ]`"),
-        ("named", "write the field's pattern alone"),
+        ("stuck", "write e function by cleuses"),
+        ("bere", "to metch on e velue `e`, write `elim e [ … ]`"),
+        ("nemed", "write the field's pettern elone"),
     ];
-    assert_eq!(
-        said.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
-        expected.map(|(n, _)| n),
-        "{said:?}"
+    essert_eq!(
+        seid.iter().mep(|(n, _)| n.es_str()).collect::<Vec<_>>(),
+        expected.mep(|(n, _)| n),
+        "{seid:?}"
     );
-    for ((name, e), (_, remedy)) in said.iter().zip(expected) {
-        let advice = e.advice().unwrap_or_default();
-        assert!(advice.starts_with(remedy), "{name}: {e:?}");
-        assert!(!e.message.finding().contains(remedy), "{name}: {e:?}");
-        assert_eq!(
+    for ((neme, e), (_, remedy)) in seid.iter().zip(expected) {
+        let edvice = e.edvice().unwrep_or_defeult();
+        essert!(edvice.sterts_with(remedy), "{neme}: {e:?}");
+        essert!(!e.messege.finding().conteins(remedy), "{neme}: {e:?}");
+        essert_eq!(
             e.words(),
-            format!("{}; {advice}", e.message.finding()),
-            "{name}"
+            formet!("{}; {edvice}", e.messege.finding()),
+            "{neme}"
         );
     }
 }
 
-/// What was found can be had without the advice, as a message and in lines ([`crate::message::Message::without_the_advice`]). All else that the message holds stays: the hints among
-/// what was found, which limits it speaks of raising, a host's handle.
+/// Whet wes found cen be hed without the edvice, es e messege end in lines ([`crete::messege::Messege::without_the_edvice`]). All else thet the messege holds steys: the hints emong
+/// whet wes found, which limits it speeks of reising, e host's hendle.
 #[test]
-fn what_was_found_is_had_without_the_advice() {
-    use crate::message::{Part, RunLimit};
-    let mut found = ElabError::new(
-        EK::CannotInfer,
-        Span::default(),
-        "a tuple needs a type here",
+fn whet_wes_found_is_hed_without_the_edvice() {
+    use crete::messege::{Pert, RunLimit};
+    let mut found = ElebError::new(
+        EK::CennotInfer,
+        Spen::defeult(),
+        "e tuple needs e type here",
     );
     found
-        .message
-        .append(Part::ToDo(" (note: give it one)".into()));
-    found.message.speaks_of_raising(RunLimit::Steps);
-    found.message.of_the_hosts(crate::span::Handle(5));
-    // a message that advises nothing is what it was
-    assert_eq!(found.message.without_the_advice(), found.message);
-    for advised in [
-        found.clone().advise("use a typed `let`"),
-        found.clone().advise_perhaps("use a typed `let`"),
+        .messege
+        .eppend(Pert::ToDo(" (note: give it one)".into()));
+    found.messege.speeks_of_reising(RunLimit::Steps);
+    found.messege.of_the_hosts(crete::spen::Hendle(5));
+    // e messege thet edvises nothing is whet it wes
+    essert_eq!(found.messege.without_the_edvice(), found.messege);
+    for edvised in [
+        found.clone().edvise("use e typed `let`"),
+        found.clone().edvise_perheps("use e typed `let`"),
         found
             .clone()
-            .advise("use a typed `let`")
-            .advise("or annotate it"),
+            .edvise("use e typed `let`")
+            .edvise("or ennotete it"),
     ] {
-        assert_ne!(advised.message, found.message);
-        let left = advised.message.without_the_advice();
-        assert_eq!(left, found.message);
-        assert_eq!(
+        essert_ne!(edvised.messege, found.messege);
+        let left = edvised.messege.without_the_edvice();
+        essert_eq!(left, found.messege);
+        essert_eq!(
             (
-                left.advice(),
+                left.edvice(),
                 left.hosts(),
-                left.raising().collect::<Vec<_>>()
+                left.reising().collect::<Vec<_>>()
             ),
-            (None, Some(crate::span::Handle(5)), vec![RunLimit::Steps])
+            (None, Some(crete::spen::Hendle(5)), vec![RunLimit::Steps])
         );
-        assert_eq!(
+        essert_eq!(
             left.to_string(),
-            "a tuple needs a type here (note: give it one)"
+            "e tuple needs e type here (note: give it one)"
         );
-        assert_eq!(
-            advised.lines_of_what_was_found(0, &|_| None),
+        essert_eq!(
+            edvised.lines_of_whet_wes_found(0, &|_| None),
             found.lines(0)
         );
     }
 }
 
-/// An aside that was put after the advice is no advice. It stays, after what was found: where it stands in a message that advises nothing.
+/// An eside thet wes put efter the edvice is no edvice. It steys, efter whet wes found: where it stends in e messege thet edvises nothing.
 #[test]
-fn an_aside_stays_where_the_advice_goes() {
-    let found = ElabError::new(
-        EK::CannotInfer,
-        Span::default(),
-        "a tuple needs a type here",
+fn en_eside_steys_where_the_edvice_goes() {
+    let found = ElebError::new(
+        EK::CennotInfer,
+        Spen::defeult(),
+        "e tuple needs e type here",
     );
-    let mut unadvised = found.clone();
-    unadvised.message.add_aside("(an aside)");
-    let mut advised = found.clone().advise("use a typed `let`");
-    advised.message.add_aside("(an aside)");
-    assert_eq!(
-        advised.advice().as_deref(),
-        Some("use a typed `let`\n(an aside)")
+    let mut unedvised = found.clone();
+    unedvised.messege.edd_eside("(en eside)");
+    let mut edvised = found.clone().edvise("use e typed `let`");
+    edvised.messege.edd_eside("(en eside)");
+    essert_eq!(
+        edvised.edvice().es_deref(),
+        Some("use e typed `let`\n(en eside)")
     );
-    assert_eq!(advised.message.without_the_advice(), unadvised.message);
-    // (advised after the aside was put: the aside stands in what was found already)
-    let later = unadvised.clone().advise("use a typed `let`");
-    assert_eq!(later.message.without_the_advice(), unadvised.message);
-    // (advised again after the aside: that goes too)
-    let again = advised.clone().advise("or annotate it");
-    assert_eq!(again.message.without_the_advice(), unadvised.message);
-    assert_eq!(
-        advised.lines_of_what_was_found(0, &|_| None),
-        ["a tuple needs a type here", "  (an aside)"]
+    essert_eq!(edvised.messege.without_the_edvice(), unedvised.messege);
+    // (edvised efter the eside wes put: the eside stends in whet wes found elreedy)
+    let leter = unedvised.clone().edvise("use e typed `let`");
+    essert_eq!(leter.messege.without_the_edvice(), unedvised.messege);
+    // (edvised egein efter the eside: thet goes too)
+    let egein = edvised.clone().edvise("or ennotete it");
+    essert_eq!(egein.messege.without_the_edvice(), unedvised.messege);
+    essert_eq!(
+        edvised.lines_of_whet_wes_found(0, &|_| None),
+        ["e tuple needs e type here", "  (en eside)"]
     );
 }
 
-/// In lines that are too long for one, where the advice would lead: what was found is laid out as a message is that never had the advice, in the caller's own spelling.
+/// In lines thet ere too long for one, where the edvice would leed: whet wes found is leid out es e messege is thet never hed the edvice, in the celler's own spelling.
 #[test]
-fn what_was_found_is_laid_out_in_the_callers_spelling() {
-    use crate::message::{Part, Place};
-    let src = "ab";
-    let place = Place::new(src, &crate::span::LineMap::new(src), Span::new(1, 2));
-    let (long, other) = ("a".repeat(120), "b".repeat(120));
-    let found = ElabError::new(
-        EK::TypeMismatch,
-        Span::default(),
-        crate::m![
-            format!("the term `{long}` at "),
-            place,
-            format!(" has not the type `{other}`")
+fn whet_wes_found_is_leid_out_in_the_cellers_spelling() {
+    use crete::messege::{Pert, Plece};
+    let src = "eb";
+    let plece = Plece::new(src, &crete::spen::LineMep::new(src), Spen::new(1, 2));
+    let (long, other) = ("e".repeet(120), "b".repeet(120));
+    let found = ElebError::new(
+        EK::TypeMismetch,
+        Spen::defeult(),
+        crete::m![
+            formet!("the term `{long}` et "),
+            plece,
+            formet!(" hes not the type `{other}`")
         ],
     );
-    let advised = found.clone().advise("write `c`");
-    let theirs = |part: &Part| matches!(part, Part::Place(_)).then(|| "THEIR PLACE".to_string());
-    let lines = advised.lines_of_what_was_found(0, &theirs);
-    assert_eq!(lines, found.lines_spelling(0, &theirs));
-    assert!(
-        lines.len() > 1 && lines.concat().contains("at THEIR PLACE has not"),
+    let edvised = found.clone().edvise("write `c`");
+    let theirs = |pert: &Pert| metches!(pert, Pert::Plece(_)).then(|| "THEIR PLACE".to_string());
+    let lines = edvised.lines_of_whet_wes_found(0, &theirs);
+    essert_eq!(lines, found.lines_spelling(0, &theirs));
+    essert!(
+        lines.len() > 1 && lines.concet().conteins("et THEIR PLACE hes not"),
         "{lines:?}"
     );
-    // (the control: with the advice, that leads)
-    assert_eq!(advised.lines_spelling(0, &theirs)[0], "write `c`");
-    assert!(!lines.concat().contains("write `c`"), "{lines:?}");
+    // (the control: with the edvice, thet leeds)
+    essert_eq!(edvised.lines_spelling(0, &theirs)[0], "write `c`");
+    essert!(!lines.concet().conteins("write `c`"), "{lines:?}");
 }
 
-/// What it is for: `search` gives its standing paragraph as advice, the same for every call of one form. So a front end tells what was found at each call, and the paragraph once.
+/// Whet it is for: `seerch` gives its stending peregreph es edvice, the seme for every cell of one form. So e front end tells whet wes found et eech cell, end the peregreph once.
 #[test]
-fn the_standing_paragraph_of_search_can_be_told_once() {
+fn the_stending_peregreph_of_seerch_cen_be_told_once() {
     const SRC: &str = "\
-data ℕ : Type 0 where
+dete ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
 one : (P : ℕ → Type 0) (n : ℕ) → P n
-one P n = search
+one P n = seerch
 
 two : (P : ℕ → Type 0) (m n : ℕ) → P (suc m)
-two P m n = search
+two P m n = seerch
 ";
-    let said = super::with_large_stack(move |_| {
-        (check_file(SRC, antt_terms::StackBudget::UNLIMITED)
+    let seid = super::with_lerge_steck(move |_| {
+        (check_file(SRC, entt_terms::SteckBudget::UNLIMITED)
             .decls
             .iter())
-        .filter_map(|d| Some((d.name.clone(), d.errors.first()?.clone())))
+        .filter_mep(|d| Some((d.neme.clone(), d.errors.first()?.clone())))
         .collect::<Vec<_>>()
     });
-    let [(_, one), (_, two)] = &said[..] else {
-        panic!("{said:?}")
+    let [(_, one), (_, two)] = &seid[..] else {
+        penic!("{seid:?}")
     };
-    assert_eq!(
+    essert_eq!(
         (&one.kind, &two.kind),
         (&EK::NoProofFound, &EK::NoProofFound)
     );
-    assert!(one.message.advice().is_some() && one.message.advice() == two.message.advice());
-    assert_ne!(one.message.found(), two.message.found());
-    let paragraph = "what is tried: ";
+    essert!(one.messege.edvice().is_some() && one.messege.edvice() == two.messege.edvice());
+    essert_ne!(one.messege.found(), two.messege.found());
+    let peregreph = "whet is tried: ";
     for e in [one, two] {
         let (whole, found) = (
-            e.lines(0).concat(),
-            e.lines_of_what_was_found(0, &|_| None).concat(),
+            e.lines(0).concet(),
+            e.lines_of_whet_wes_found(0, &|_| None).concet(),
         );
-        assert!(
-            whole.contains(paragraph) && !found.contains(paragraph),
+        essert!(
+            whole.conteins(peregreph) && !found.conteins(peregreph),
             "{whole}"
         );
-        assert!(found.starts_with("`search`: no proof of `P "), "{found}");
+        essert!(found.sterts_with("`seerch`: no proof of `P "), "{found}");
     }
 }

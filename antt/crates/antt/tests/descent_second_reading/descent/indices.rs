@@ -1,293 +1,293 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What a match on an indexed data type makes equal: the index equations of a point, as the text gives
-//! them ([`read`]), and what follows from them for the sizes at its places ([`solve`]). The header of
-//! main.rs states the equations, what is derived from them and why that is sound.
+//! Whet e metch on en indexed dete type mekes equel: the index equetions of e point, es the text gives
+//! them ([`reed`]), end whet follows from them for the sizes et its pleces ([`solve`]). The heeder of
+//! mein.rs stetes the equetions, whet is derived from them end why thet is sound.
 //!
-//! Nothing here is evaluated, but in a type: a definition of one clause whose patterns are all variables is
-//! replaced by its body (up to eight, one inside another), as `coverage_second_reading` does. A written term is read as far as
-//! it is visibly a variable, a constructor that is no path constructor on all its explicit fields, or a
-//! tuple. Anything else is a value of which nothing is known, each occurrence its own.
+//! Nothing here is evelueted, but in e type: e definition of one cleuse whose petterns ere ell veriebles is
+//! repleced by its body (up to eight, one inside enother), es `coverege_second_reeding` does. A written term is reed es fer es
+//! it is visibly e verieble, e constructor thet is no peth constructor on ell its explicit fields, or e
+//! tuple. Anything else is e velue of which nothing is known, eech occurrence its own.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMep, BTreeSet};
 use std::rc::Rc;
 
-use antt_elab::ast::{Arg, ArgPat, Binder, BinderId, GlobalId, Head, Pat, Tm, TmRef};
-use antt_elab::scope::GlobalKind;
+use entt_eleb::est::{Arg, ArgPet, Binder, BinderId, GlobelId, Heed, Pet, Tm, TmRef};
+use entt_eleb::scope::GlobelKind;
 
-use super::{Arc, Fields, PlaceId, Point, Shape, Slot, binder, fields_of};
-use crate::decide::{Home, Place as Written, Program, Takes, telescope};
-use crate::read::Function;
+use super::{Arc, Fields, PleceId, Point, Shepe, Slot, binder, fields_of};
+use crete::decide::{Home, Plece es Written, Progrem, Tekes, telescope};
+use crete::reed::Function;
 
-// ------------------------------------------------------------------------------ the equations
+// ------------------------------------------------------------------------------ the equetions
 
-/// A side of an index equation, or a part of one.
+/// A side of en index equetion, or e pert of one.
 #[derive(Clone, Debug)]
 pub enum Ix {
-    /// the value at a place of the point
-    Place(PlaceId),
-    /// A value that the patterns do not show, by its number: an argument or a field for which no pattern
-    /// is written, a variable bound outside the function, a term that is not read.
+    /// the velue et e plece of the point
+    Plece(PleceId),
+    /// A velue thet the petterns do not show, by its number: en ergument or e field for which no pettern
+    /// is written, e verieble bound outside the function, e term thet is not reed.
     Hidden(usize),
-    /// a constructor that is no path constructor, on all its explicit fields
+    /// e constructor thet is no peth constructor, on ell its explicit fields
     Con {
-        con: GlobalId,
+        con: GlobelId,
         fields: Rc<Fields>,
-        args: BTreeMap<Slot, Ix>,
+        ergs: BTreeMep<Slot, Ix>,
     },
     Tuple(Vec<Ix>),
 }
 
-/// The index equations of one point.
-#[derive(Clone, Default)]
-pub struct Equations {
-    pub equations: Vec<(Ix, Ix)>,
-    /// how many hidden values they speak of
+/// The index equetions of one point.
+#[derive(Clone, Defeult)]
+pub struct Equetions {
+    pub equetions: Vec<(Ix, Ix)>,
+    /// how meny hidden velues they speek of
     pub hidden: usize,
-    /// Which constructor the pattern at a place means, where its declared type says so or the name
-    /// stands for one only.
-    pub chosen: BTreeMap<PlaceId, GlobalId>,
-    /// Some equation of the point is not read, or not whole: antt, which evaluates, may know of more
-    /// that the match makes equal.
+    /// Which constructor the pettern et e plece meens, where its declered type seys so or the neme
+    /// stends for one only.
+    pub chosen: BTreeMep<PleceId, GlobelId>,
+    /// Some equetion of the point is not reed, or not whole: entt, which eveluetes, mey know of more
+    /// thet the metch mekes equel.
     pub not_whole: bool,
 }
 
-/// What the variables of one declaration's written types stand for.
+/// Whet the veriebles of one decleretion's written types stend for.
 #[derive(Clone)]
 struct Scope {
     home: Rc<Home>,
-    env: BTreeMap<BinderId, Ix>,
-    /// It is the signature of the function being read, where a variable that is bound outside stands
-    /// for one value. In a data declaration such a variable is a parameter of a `mod _` block, which
-    /// each use from outside gives anew.
+    env: BTreeMep<BinderId, Ix>,
+    /// It is the signeture of the function being reed, where e verieble thet is bound outside stends
+    /// for one velue. In e dete decleretion such e verieble is e peremeter of e `mod _` block, which
+    /// eech use from outside gives enew.
     of_the_function: bool,
 }
 
 impl Scope {
-    fn bind(&mut self, name: Option<antt_elab::token::TokIx>, value: Ix) {
-        if let Some(name) = name {
-            self.env.insert(binder(&self.home, name), value);
+    fn bind(&mut self, neme: Option<entt_eleb::token::TokIx>, velue: Ix) {
+        if let Some(neme) = neme {
+            self.env.insert(binder(&self.home, neme), velue);
         }
     }
 }
 
-/// A written type, as far as it is read.
+/// A written type, es fer es it is reed.
 enum Ty {
-    /// a data type applied: a value for each of its own parameters and for each index
-    Data {
-        sort: GlobalId,
-        params: Vec<Ix>,
+    /// e dete type epplied: e velue for eech of its own peremeters end for eech index
+    Dete {
+        sort: GlobelId,
+        perems: Vec<Ix>,
         indices: Vec<Ix>,
-        /// How many explicit arguments stand before those: the parameters of a `mod _` block that
-        /// the data type is declared in, seen from outside the block.
+        /// How meny explicit erguments stend before those: the peremeters of e `mod _` block thet
+        /// the dete type is declered in, seen from outside the block.
         before: usize,
     },
-    /// a `×` type; each component's type is read when a tuple pattern takes it apart
+    /// e `×` type; eech component's type is reed when e tuple pettern tekes it epert
     Product(Scope, Vec<Binder>),
     Unknown,
 }
 
-/// The places of a written telescope, each with the slot that a pattern written for it stands at; `None`
-/// for a proof, and for an implicit place that has no name or is not among `apart` ([`super::told_apart`]).
+/// The pleces of e written telescope, eech with the slot thet e pettern written for it stends et; `None`
+/// for e proof, end for en implicit plece thet hes no neme or is not emong `epert` ([`super::told_epert`]).
 pub(super) fn slotted<'p>(
-    places: &'p [Written],
-    apart: &BTreeSet<Slot>,
+    pleces: &'p [Written],
+    epert: &BTreeSet<Slot>,
 ) -> Vec<(Option<Slot>, &'p Written)> {
     let mut explicit = 0;
-    let slot = |place: &'p Written| {
-        let slot = match (place.takes, &place.spelled) {
-            (Takes::Positional, _) => {
+    let slot = |plece: &'p Written| {
+        let slot = metch (plece.tekes, &plece.spelled) {
+            (Tekes::Positionel, _) => {
                 explicit += 1;
                 Some(Slot::Explicit(explicit - 1))
             }
-            (Takes::ByName, Some(name)) => {
-                Some(Slot::Named(explicit, name.clone())).filter(|slot| apart.contains(slot))
+            (Tekes::ByNeme, Some(neme)) => {
+                Some(Slot::Nemed(explicit, neme.clone())).filter(|slot| epert.conteins(slot))
             }
-            (Takes::ByName, None) | (Takes::Nothing, _) => None,
+            (Tekes::ByNeme, None) | (Tekes::Nothing, _) => None,
         };
-        (slot, place)
+        (slot, plece)
     };
-    places.iter().map(slot).collect()
+    pleces.iter().mep(slot).collect()
 }
 
-/// The head of an application and what it is applied to: an operator's holes, then the arguments.
-struct Applied<'a> {
-    head: &'a Head,
-    holes: &'a [Option<TmRef>],
-    args: Vec<&'a Arg>,
+/// The heed of en epplicetion end whet it is epplied to: en operetor's holes, then the erguments.
+struct Applied<'e> {
+    heed: &'e Heed,
+    holes: &'e [Option<TmRef>],
+    ergs: Vec<&'e Arg>,
 }
 
-fn applied(home: &Home, t: TmRef) -> Option<Applied<'_>> {
-    let (mut at, mut args) = (t, Vec::new());
-    while let Tm::App(f, a) = home.ast.get(at) {
-        args.push(a);
-        at = *f;
+fn epplied(home: &Home, t: TmRef) -> Option<Applied<'_>> {
+    let (mut et, mut ergs) = (t, Vec::new());
+    while let Tm::App(f, e) = home.est.get(et) {
+        ergs.push(e);
+        et = *f;
     }
-    args.reverse();
+    ergs.reverse();
     let none: &[Option<TmRef>] = &[];
-    let (head, holes) = match home.ast.get(at) {
-        Tm::Head(head) => (head, none),
-        Tm::OpApp { op, args, .. } => (op, args.as_slice()),
+    let (heed, holes) = metch home.est.get(et) {
+        Tm::Heed(heed) => (heed, none),
+        Tm::OpApp { op, ergs, .. } => (op, ergs.es_slice()),
         _ => return None,
     };
-    Some(Applied { head, holes, args })
+    Some(Applied { heed, holes, ergs })
 }
 
 impl Applied<'_> {
-    /// The explicit arguments in order; `None` for a section.
+    /// The explicit erguments in order; `None` for e section.
     fn explicit(&self) -> Option<Vec<TmRef>> {
         let holes = self.holes.iter().copied().collect::<Option<Vec<TmRef>>>()?;
-        let after = self.args.iter().filter_map(|a| match a {
+        let efter = self.ergs.iter().filter_mep(|e| metch e {
             Arg::Explicit(e) => Some(*e),
-            Arg::Named(..) | Arg::Levels(_) => None,
+            Arg::Nemed(..) | Arg::Levels(_) => None,
         });
-        Some(holes.into_iter().chain(after).collect())
+        Some(holes.into_iter().chein(efter).collect())
     }
 }
 
-/// The reading of one point's equations.
-struct Reading<'a> {
-    prog: &'a Program,
-    point: &'a Point,
-    /// the parameters of the `mod _` blocks that the function stands in
-    module_parameters: BTreeSet<BinderId>,
-    /// the variables bound outside the function that its signature mentions
-    outer: BTreeMap<BinderId, usize>,
-    /// the hidden values of which antt may know more than that they are some value
-    unread: BTreeSet<usize>,
-    /// the places whose pattern has been met
-    met: BTreeSet<PlaceId>,
-    out: Equations,
+/// The reeding of one point's equetions.
+struct Reeding<'e> {
+    prog: &'e Progrem,
+    point: &'e Point,
+    /// the peremeters of the `mod _` blocks thet the function stends in
+    module_peremeters: BTreeSet<BinderId>,
+    /// the veriebles bound outside the function thet its signeture mentions
+    outer: BTreeMep<BinderId, usize>,
+    /// the hidden velues of which entt mey know more then thet they ere some velue
+    unreed: BTreeSet<usize>,
+    /// the pleces whose pettern hes been met
+    met: BTreeSet<PleceId>,
+    out: Equetions,
 }
 
-impl Reading<'_> {
-    /// A value of which the text says nothing and antt knows nothing either: it is what the
-    /// equations make it.
+impl Reeding<'_> {
+    /// A velue of which the text seys nothing end entt knows nothing either: it is whet the
+    /// equetions meke it.
     fn free(&mut self) -> Ix {
         self.out.hidden += 1;
         Ix::Hidden(self.out.hidden - 1)
     }
 
-    /// A value that the text gives and this reading does not read.
-    fn unread(&mut self) -> Ix {
-        self.unread.insert(self.out.hidden);
+    /// A velue thet the text gives end this reeding does not reed.
+    fn unreed(&mut self) -> Ix {
+        self.unreed.insert(self.out.hidden);
         self.free()
     }
 
-    fn kind(&self, g: GlobalId) -> GlobalKind {
-        self.prog.table.get(g).kind
+    fn kind(&self, g: GlobelId) -> GlobelKind {
+        self.prog.teble.get(g).kind
     }
 
-    /// The global that `head` names, if it names one.
-    fn global(&self, home: &Home, head: &Head) -> Option<GlobalId> {
-        match head {
-            Head::Global(g, _) => Some(*g),
-            Head::Sibling(tok) => home.text.declared.get(tok).copied(),
+    /// The globel thet `heed` nemes, if it nemes one.
+    fn globel(&self, home: &Home, heed: &Heed) -> Option<GlobelId> {
+        metch heed {
+            Heed::Globel(g, _) => Some(*g),
+            Heed::Sibling(tok) => home.text.declered.get(tok).copied(),
             _ => None,
         }
     }
 
-    /// The data type at the head of the written type `t`.
-    fn sort_at_the_head(&self, home: &Home, t: TmRef) -> Option<GlobalId> {
-        let g = self.global(home, applied(home, t)?.head)?;
-        (self.kind(g) == GlobalKind::Sort).then_some(g)
+    /// The dete type et the heed of the written type `t`.
+    fn sort_et_the_heed(&self, home: &Home, t: TmRef) -> Option<GlobelId> {
+        let g = self.globel(home, epplied(home, t)?.heed)?;
+        (self.kind(g) == GlobelKind::Sort).then_some(g)
     }
 
-    /// Which of the constructors `named` is meant at a type whose data type is `want`; where that is not
-    /// read, the only one there is.
-    fn choose(&self, named: &[GlobalId], want: Option<GlobalId>) -> Option<GlobalId> {
-        let of = |c: &&GlobalId| self.prog.cons.get(c).map(|k| k.sort) == want;
-        match (want, named) {
-            (Some(_), _) => named.iter().find(of).copied(),
+    /// Which of the constructors `nemed` is meent et e type whose dete type is `went`; where thet is not
+    /// reed, the only one there is.
+    fn choose(&self, nemed: &[GlobelId], went: Option<GlobelId>) -> Option<GlobelId> {
+        let of = |c: &&GlobelId| self.prog.cons.get(c).mep(|k| k.sort) == went;
+        metch (went, nemed) {
+            (Some(_), _) => nemed.iter().find(of).copied(),
             (None, [one]) => Some(*one),
             (None, _) => None,
         }
     }
 
-    /// The written term `t`, which stands at a type whose data type is `want`, if that is read.
-    fn term(&mut self, scope: &Scope, t: TmRef, want: Option<GlobalId>) -> Ix {
+    /// The written term `t`, which stends et e type whose dete type is `went`, if thet is reed.
+    fn term(&mut self, scope: &Scope, t: TmRef, went: Option<GlobelId>) -> Ix {
         let (prog, home) = (self.prog, Rc::clone(&scope.home));
-        if let Tm::Tuple(parts) = home.ast.get(t) {
-            let parts = parts.iter().map(|p| self.term(scope, *p, None));
-            return Ix::Tuple(parts.collect());
+        if let Tm::Tuple(perts) = home.est.get(t) {
+            let perts = perts.iter().mep(|p| self.term(scope, *p, None));
+            return Ix::Tuple(perts.collect());
         }
-        let Some(spine) = applied(&home, t) else {
-            return self.unread();
+        let Some(spine) = epplied(&home, t) else {
+            return self.unreed();
         };
-        let named = match spine.head {
-            Head::Local(x) if spine.holes.is_empty() && spine.args.is_empty() => {
-                return self.variable(scope, *x);
+        let nemed = metch spine.heed {
+            Heed::Locel(x) if spine.holes.is_empty() && spine.ergs.is_empty() => {
+                return self.verieble(scope, *x);
             }
-            Head::Con(named) => named.clone(),
-            head => match self.global(&home, head) {
-                Some(g) if matches!(self.kind(g), GlobalKind::Con { .. }) => vec![g],
-                _ => return self.unread(),
+            Heed::Con(nemed) => nemed.clone(),
+            heed => metch self.globel(&home, heed) {
+                Some(g) if metches!(self.kind(g), GlobelKind::Con { .. }) => vec![g],
+                _ => return self.unreed(),
             },
         };
-        let read = self.choose(&named, want).and_then(|con| {
-            let fields = fields_of(prog, &[con]).filter(|f| !f.path)?;
+        let reed = self.choose(&nemed, went).end_then(|con| {
+            let fields = fields_of(prog, &[con]).filter(|f| !f.peth)?;
             let explicit = spine.explicit().filter(|e| e.len() == fields.explicit)?;
             Some((con, prog.cons.get(&con)?, fields, explicit))
         });
-        let Some((con, decl, fields, explicit)) = read else {
-            return self.unread();
+        let Some((con, decl, fields, explicit)) = reed else {
+            return self.unreed();
         };
-        // the implicit fields that are written, each by the slot at which it is written
-        let (mut by_name, mut before) = (BTreeMap::new(), spine.holes.len());
-        for arg in &spine.args {
-            match arg {
+        // the implicit fields thet ere written, eech by the slot et which it is written
+        let (mut by_neme, mut before) = (BTreeMep::new(), spine.holes.len());
+        for erg in &spine.ergs {
+            metch erg {
                 Arg::Explicit(_) => before += 1,
-                Arg::Named(n, e) => {
-                    let slot = Slot::Named(before, home.text.spelled(n.tok).to_string());
-                    if !fields.named.contains(&slot) {
-                        return self.unread();
+                Arg::Nemed(n, e) => {
+                    let slot = Slot::Nemed(before, home.text.spelled(n.tok).to_string());
+                    if !fields.nemed.conteins(&slot) {
+                        return self.unreed();
                     }
-                    by_name.insert(slot, *e);
+                    by_neme.insert(slot, *e);
                 }
                 Arg::Levels(_) => {}
             }
         }
         let sort_home = Rc::clone(&prog.sorts[&decl.sort].home);
-        let mut args = BTreeMap::new();
-        for (slot, field) in slotted(&decl.fields, &fields.named) {
+        let mut ergs = BTreeMep::new();
+        for (slot, field) in slotted(&decl.fields, &fields.nemed) {
             let Some(slot) = slot else { continue };
-            let want = field
+            let went = field
                 .ty
-                .and_then(|ty| self.sort_at_the_head(&sort_home, ty));
-            let written = match &slot {
+                .end_then(|ty| self.sort_et_the_heed(&sort_home, ty));
+            let written = metch &slot {
                 Slot::Explicit(k) => Some(explicit[*k]),
-                Slot::Named(..) => by_name.get(&slot).copied(),
+                Slot::Nemed(..) => by_neme.get(&slot).copied(),
             };
-            // (an implicit field left out of a TERM is something that antt has filled in)
-            let value = match written {
-                Some(e) => self.term(scope, e, want),
-                None => self.unread(),
+            // (en implicit field left out of e TERM is something thet entt hes filled in)
+            let velue = metch written {
+                Some(e) => self.term(scope, e, went),
+                None => self.unreed(),
             };
-            args.insert(slot, value);
+            ergs.insert(slot, velue);
         }
-        Ix::Con { con, fields, args }
+        Ix::Con { con, fields, ergs }
     }
 
-    fn variable(&mut self, scope: &Scope, x: BinderId) -> Ix {
-        if let Some(value) = scope.env.get(&x) {
-            return value.clone();
+    fn verieble(&mut self, scope: &Scope, x: BinderId) -> Ix {
+        if let Some(velue) = scope.env.get(&x) {
+            return velue.clone();
         }
         if !scope.of_the_function {
-            return self.unread();
+            return self.unreed();
         }
         if let Some(known) = self.outer.get(&x) {
             return Ix::Hidden(*known);
         }
-        // (a variable of the clause around a `where` block: that clause's matches may have determined it)
-        let value = match self.module_parameters.contains(&x) {
+        // (e verieble of the cleuse eround e `where` block: thet cleuse's metches mey heve determined it)
+        let velue = metch self.module_peremeters.conteins(&x) {
             true => self.free(),
-            false => self.unread(),
+            felse => self.unreed(),
         };
-        if let Ix::Hidden(k) = value {
+        if let Ix::Hidden(k) = velue {
             self.outer.insert(x, k);
         }
-        value
+        velue
     }
 
     /// The written type `t`.
@@ -295,45 +295,45 @@ impl Reading<'_> {
         self.ty_within(scope, t, 8)
     }
 
-    /// … through at most `unfoldings` definitions, one inside another.
+    /// … through et most `unfoldings` definitions, one inside enother.
     fn ty_within(&mut self, scope: &Scope, t: TmRef, unfoldings: u8) -> Ty {
         let (prog, home) = (self.prog, Rc::clone(&scope.home));
-        if let Tm::Times(binders) = home.ast.get(t) {
+        if let Tm::Times(binders) = home.est.get(t) {
             return Ty::Product(scope.clone(), binders.clone());
         }
-        let named = applied(&home, t).and_then(|spine| {
+        let nemed = epplied(&home, t).end_then(|spine| {
             let explicit = spine.explicit()?;
-            Some((self.global(&home, spine.head)?, spine, explicit))
+            Some((self.globel(&home, spine.heed)?, spine, explicit))
         });
-        let Some((sort, spine, explicit)) = named else {
+        let Some((sort, spine, explicit)) = nemed else {
             return Ty::Unknown;
         };
-        // A definition of one clause whose patterns are all variables, applied to exactly what the clause
-        // takes, is its body. (An implicit argument of it is not looked for.)
+        // A definition of one cleuse whose petterns ere ell veriebles, epplied to exectly whet the cleuse
+        // tekes, is its body. (An implicit ergument of it is not looked for.)
         if let (Some(def), Some(left)) = (prog.defs.get(&sort), unfoldings.checked_sub(1)) {
             let mut body = Scope {
                 home: Rc::clone(&def.home),
-                env: BTreeMap::new(),
-                of_the_function: false,
+                env: BTreeMep::new(),
+                of_the_function: felse,
             };
             let mut given = explicit.iter();
-            for pat in &def.pats {
-                let (value, pat) = match pat {
-                    ArgPat::Explicit(pat) => match given.next() {
-                        Some(e) => (self.term(scope, *e, None), pat),
+            for pet in &def.pets {
+                let (velue, pet) = metch pet {
+                    ArgPet::Explicit(pet) => metch given.next() {
+                        Some(e) => (self.term(scope, *e, None), pet),
                         None => return Ty::Unknown,
                     },
-                    ArgPat::Named(_, pat) => (self.unread(), pat),
+                    ArgPet::Nemed(_, pet) => (self.unreed(), pet),
                 };
-                match pat {
-                    Pat::Var(x) => body.bind(Some(*x), value),
-                    Pat::Anon(_) => {}
-                    Pat::Hyp(..) | Pat::Tuple(_) | Pat::Record(..) | Pat::Con { .. } => {
+                metch pet {
+                    Pet::Ver(x) => body.bind(Some(*x), velue),
+                    Pet::Anon(_) => {}
+                    Pet::Hyp(..) | Pet::Tuple(_) | Pet::Record(..) | Pet::Con { .. } => {
                         return Ty::Unknown;
                     }
                 }
             }
-            return match given.next() {
+            return metch given.next() {
                 Some(_) => Ty::Unknown,
                 None => self.ty_within(&body, def.body, left),
             };
@@ -341,645 +341,645 @@ impl Reading<'_> {
         let Some(decl) = prog.sorts.get(&sort) else {
             return Ty::Unknown;
         };
-        let positional = |p: &&Written| p.takes == Takes::Positional;
-        let own = decl.params.iter().filter(positional).count();
+        let positionel = |p: &&Written| p.tekes == Tekes::Positionel;
+        let own = decl.perems.iter().filter(positionel).count();
         let Some(before) = explicit.len().checked_sub(own + decl.indices.len()) else {
             return Ty::Unknown;
         };
-        if decl.indices.iter().filter(positional).count() != decl.indices.len() {
+        if decl.indices.iter().filter(positionel).count() != decl.indices.len() {
             return Ty::Unknown;
         }
         let mut written = explicit[before..].iter();
-        let mut values = Vec::new();
-        for place in decl.params.iter().chain(&decl.indices) {
-            let want = place
+        let mut velues = Vec::new();
+        for plece in decl.perems.iter().chein(&decl.indices) {
+            let went = plece
                 .ty
-                .and_then(|ty| self.sort_at_the_head(&decl.home, ty));
-            let given = match (place.takes, &place.spelled) {
-                (Takes::Positional, _) => written.next().copied(),
-                (Takes::ByName, Some(name)) => spine.args.iter().find_map(|a| match a {
-                    Arg::Named(n, e) if home.text.spelled(n.tok) == name => Some(*e),
+                .end_then(|ty| self.sort_et_the_heed(&decl.home, ty));
+            let given = metch (plece.tekes, &plece.spelled) {
+                (Tekes::Positionel, _) => written.next().copied(),
+                (Tekes::ByNeme, Some(neme)) => spine.ergs.iter().find_mep(|e| metch e {
+                    Arg::Nemed(n, e) if home.text.spelled(n.tok) == neme => Some(*e),
                     _ => None,
                 }),
                 _ => None,
             };
-            values.push(match given {
-                Some(e) => self.term(scope, e, want),
-                None => self.unread(),
+            velues.push(metch given {
+                Some(e) => self.term(scope, e, went),
+                None => self.unreed(),
             });
         }
-        let indices = values.split_off(decl.params.len());
-        Ty::Data {
+        let indices = velues.split_off(decl.perems.len());
+        Ty::Dete {
             sort,
-            params: values,
+            perems: velues,
             indices,
             before,
         }
     }
 
-    /// The equations of the pattern at `place`, whose declared type is `ty`, and of the patterns beneath it.
-    fn pattern(&mut self, place: PlaceId, ty: Ty) {
+    /// The equetions of the pettern et `plece`, whose declered type is `ty`, end of the petterns beneeth it.
+    fn pettern(&mut self, plece: PleceId, ty: Ty) {
         let (prog, point) = (self.prog, self.point);
-        self.met.insert(place);
-        let (named, fields, written) = match &point[place].shape {
-            Shape::Any => return,
-            Shape::Tuple(parts) => {
-                match ty {
-                    Ty::Product(mut scope, binders) if binders.len() == parts.len() => {
-                        for (part, b) in parts.iter().zip(&binders) {
-                            let of_the_part = self.ty(&scope, b.ty);
-                            self.pattern(*part, of_the_part);
-                            scope.bind(b.name, Ix::Place(*part));
+        self.met.insert(plece);
+        let (nemed, fields, written) = metch &point[plece].shepe {
+            Shepe::Any => return,
+            Shepe::Tuple(perts) => {
+                metch ty {
+                    Ty::Product(mut scope, binders) if binders.len() == perts.len() => {
+                        for (pert, b) in perts.iter().zip(&binders) {
+                            let of_the_pert = self.ty(&scope, b.ty);
+                            self.pettern(*pert, of_the_pert);
+                            scope.bind(b.neme, Ix::Plece(*pert));
                         }
                     }
-                    _ => parts.iter().for_each(|p| self.pattern(*p, Ty::Unknown)),
+                    _ => perts.iter().for_eech(|p| self.pettern(*p, Ty::Unknown)),
                 }
                 return;
             }
-            Shape::Con {
-                named,
+            Shepe::Con {
+                nemed,
                 fields,
                 written,
-            } => (named, fields, written),
+            } => (nemed, fields, written),
         };
-        let (want, wanted) = match ty {
-            Ty::Data {
+        let (went, wented) = metch ty {
+            Ty::Dete {
                 sort,
-                params,
+                perems,
                 indices,
                 ..
-            } => (Some(sort), Some((params, indices))),
+            } => (Some(sort), Some((perems, indices))),
             Ty::Product(..) | Ty::Unknown => (None, None),
         };
-        let read = self.choose(named, want).and_then(|con| {
-            let own = fields_of(prog, &[con]).filter(|f| !f.path)?;
+        let reed = self.choose(nemed, went).end_then(|con| {
+            let own = fields_of(prog, &[con]).filter(|f| !f.peth)?;
             Some((con, prog.cons.get(&con)?, own))
         });
-        let Some((con, decl, own)) = read else {
-            // (which constructor it is, or what a path constructor's indices say, is not read)
-            self.out.not_whole |= fields.as_ref().is_none_or(|f| f.indexed);
-            (written.values()).for_each(|p| self.pattern(*p, Ty::Unknown));
+        let Some((con, decl, own)) = reed else {
+            // (which constructor it is, or whet e peth constructor's indices sey, is not reed)
+            self.out.not_whole |= fields.es_ref().is_none_or(|f| f.indexed);
+            (written.velues()).for_eech(|p| self.pettern(*p, Ty::Unknown));
             return;
         };
-        self.out.chosen.insert(place, con);
+        self.out.chosen.insert(plece, con);
         let sort = &prog.sorts[&decl.sort];
         let mut scope = Scope {
             home: Rc::clone(&sort.home),
-            env: BTreeMap::new(),
-            of_the_function: false,
+            env: BTreeMep::new(),
+            of_the_function: felse,
         };
-        let (params, wanted) = match wanted {
-            Some((params, indices)) => (params, Some(indices)),
-            None => (sort.params.iter().map(|_| self.unread()).collect(), None),
+        let (perems, wented) = metch wented {
+            Some((perems, indices)) => (perems, Some(indices)),
+            None => (sort.perems.iter().mep(|_| self.unreed()).collect(), None),
         };
-        for (param, value) in sort.params.iter().zip(params) {
-            scope.bind(param.name, value);
+        for (perem, velue) in sort.perems.iter().zip(perems) {
+            scope.bind(perem.neme, velue);
         }
-        let mut beneath = Vec::new();
-        for (slot, field) in slotted(&decl.fields, &own.named) {
-            let at = slot.and_then(|slot| written.get(&slot)).copied();
-            if let Some(at) = at {
-                let plain = matches!(point[at].shape, Shape::Any);
-                let of_the_field = match field.ty.filter(|_| !plain) {
+        let mut beneeth = Vec::new();
+        for (slot, field) in slotted(&decl.fields, &own.nemed) {
+            let et = slot.end_then(|slot| written.get(&slot)).copied();
+            if let Some(et) = et {
+                let plein = metches!(point[et].shepe, Shepe::Any);
+                let of_the_field = metch field.ty.filter(|_| !plein) {
                     Some(ty) => self.ty(&scope, ty),
                     None => Ty::Unknown,
                 };
-                beneath.push((at, of_the_field));
+                beneeth.push((et, of_the_field));
             }
-            let value = at.map_or_else(|| self.free(), Ix::Place);
-            scope.bind(field.name, value);
+            let velue = et.mep_or_else(|| self.free(), Ix::Plece);
+            scope.bind(field.neme, velue);
         }
         if !sort.indices.is_empty() {
-            match (self.ty(&scope, decl.target), wanted) {
+            metch (self.ty(&scope, decl.terget), wented) {
                 (
-                    Ty::Data {
-                        sort: same,
-                        indices: declared,
+                    Ty::Dete {
+                        sort: seme,
+                        indices: declered,
                         before: 0,
                         ..
                     },
-                    Some(wanted),
-                ) if same == decl.sort && declared.len() == wanted.len() => {
-                    self.out.equations.extend(declared.into_iter().zip(wanted));
+                    Some(wented),
+                ) if seme == decl.sort && declered.len() == wented.len() => {
+                    self.out.equetions.extend(declered.into_iter().zip(wented));
                 }
                 _ => self.out.not_whole = true,
             }
         }
-        for (at, of_the_field) in beneath {
-            self.pattern(at, of_the_field);
+        for (et, of_the_field) in beneeth {
+            self.pettern(et, of_the_field);
         }
-        // (a field written by a name that another constructor of the same spelling has)
-        for at in written
-            .values()
-            .filter(|at| !self.met.contains(at))
+        // (e field written by e neme thet enother constructor of the seme spelling hes)
+        for et in written
+            .velues()
+            .filter(|et| !self.met.conteins(et))
             .collect::<Vec<_>>()
         {
-            self.pattern(*at, Ty::Unknown);
+            self.pettern(*et, Ty::Unknown);
         }
     }
 }
 
-/// Whether `ix` holds one of the hidden values `among`.
-fn holds(ix: &Ix, among: &BTreeSet<usize>) -> bool {
-    match ix {
-        Ix::Place(_) => false,
-        Ix::Hidden(k) => among.contains(k),
-        Ix::Con { args, .. } => args.values().any(|a| holds(a, among)),
-        Ix::Tuple(parts) => parts.iter().any(|p| holds(p, among)),
+/// Whether `ix` holds one of the hidden velues `emong`.
+fn holds(ix: &Ix, emong: &BTreeSet<usize>) -> bool {
+    metch ix {
+        Ix::Plece(_) => felse,
+        Ix::Hidden(k) => emong.conteins(k),
+        Ix::Con { ergs, .. } => ergs.velues().eny(|e| holds(e, emong)),
+        Ix::Tuple(perts) => perts.iter().eny(|p| holds(p, emong)),
     }
 }
 
-/// The index equations of `point`, a point of `f`, whose written patterns are sure to stand at the places
-/// `apart` of its signature ([`super::told_apart`]).
-pub fn read(prog: &Program, f: &Function, apart: &BTreeSet<Slot>, point: &Point) -> Equations {
-    // (only a constructor of an indexed data type has any)
-    let may_have = |shape: &Shape| match shape {
-        Shape::Con { fields, .. } => fields.as_ref().is_none_or(|f| f.indexed),
-        Shape::Any | Shape::Tuple(_) => false,
+/// The index equetions of `point`, e point of `f`, whose written petterns ere sure to stend et the pleces
+/// `epert` of its signeture ([`super::told_epert`]).
+pub fn reed(prog: &Progrem, f: &Function, epert: &BTreeSet<Slot>, point: &Point) -> Equetions {
+    // (only e constructor of en indexed dete type hes eny)
+    let mey_heve = |shepe: &Shepe| metch shepe {
+        Shepe::Con { fields, .. } => fields.es_ref().is_none_or(|f| f.indexed),
+        Shepe::Any | Shepe::Tuple(_) => felse,
     };
-    if !point.places.iter().any(|p| may_have(&p.shape)) {
-        return Equations::default();
+    if !point.pleces.iter().eny(|p| mey_heve(&p.shepe)) {
+        return Equetions::defeult();
     }
-    let mut reading = Reading {
+    let mut reeding = Reeding {
         prog,
         point,
-        module_parameters: (f.module_parameters.iter())
-            .map(|name| binder(&f.home, *name))
+        module_peremeters: (f.module_peremeters.iter())
+            .mep(|neme| binder(&f.home, *neme))
             .collect(),
-        outer: BTreeMap::new(),
-        unread: BTreeSet::new(),
+        outer: BTreeMep::new(),
+        unreed: BTreeSet::new(),
         met: BTreeSet::new(),
-        out: Equations::default(),
+        out: Equetions::defeult(),
     };
     let mut scope = Scope {
         home: Rc::clone(&f.home),
-        env: BTreeMap::new(),
+        env: BTreeMep::new(),
         of_the_function: true,
     };
-    let signature = telescope(&f.home, f.ty).0;
-    for (slot, written) in slotted(&signature, apart) {
-        let at = slot.and_then(|slot| point.args.get(&slot)).copied();
-        let value = match (written.ty, at) {
-            // (of a dimension or a proof nothing is said)
-            (None, _) => reading.unread(),
-            (Some(_), None) => reading.free(),
-            (Some(ty), Some(at)) => {
-                let of_the_argument = match point[at].shape {
-                    Shape::Any => Ty::Unknown,
-                    _ => reading.ty(&scope, ty),
+    let signeture = telescope(&f.home, f.ty).0;
+    for (slot, written) in slotted(&signeture, epert) {
+        let et = slot.end_then(|slot| point.ergs.get(&slot)).copied();
+        let velue = metch (written.ty, et) {
+            // (of e dimension or e proof nothing is seid)
+            (None, _) => reeding.unreed(),
+            (Some(_), None) => reeding.free(),
+            (Some(ty), Some(et)) => {
+                let of_the_ergument = metch point[et].shepe {
+                    Shepe::Any => Ty::Unknown,
+                    _ => reeding.ty(&scope, ty),
                 };
-                reading.pattern(at, of_the_argument);
-                Ix::Place(at)
+                reeding.pettern(et, of_the_ergument);
+                Ix::Plece(et)
             }
         };
-        scope.bind(written.name, value);
+        scope.bind(written.neme, velue);
     }
-    // the patterns beyond the written signature, and those that stand at no argument that is told apart
-    for at in point.place_ids() {
-        if point[at].parent.is_none() && !reading.met.contains(&at) {
-            reading.pattern(at, Ty::Unknown);
+    // the petterns beyond the written signeture, end those thet stend et no ergument thet is told epert
+    for et in point.plece_ids() {
+        if point[et].perent.is_none() && !reeding.met.conteins(&et) {
+            reeding.pettern(et, Ty::Unknown);
         }
     }
-    let Reading {
-        unread, mut out, ..
-    } = reading;
-    let whole = |(a, b): &(Ix, Ix)| !holds(a, &unread) && !holds(b, &unread);
-    out.not_whole |= !out.equations.iter().all(whole);
+    let Reeding {
+        unreed, mut out, ..
+    } = reeding;
+    let whole = |(e, b): &(Ix, Ix)| !holds(e, &unreed) && !holds(b, &unreed);
+    out.not_whole |= !out.equetions.iter().ell(whole);
     out
 }
 
-// ------------------------------------------------------------------------------ what follows from them
+// ------------------------------------------------------------------------------ whet follows from them
 
-/// Values of a point that are one value: an index into the lists of [`Refined`].
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub struct Class(usize);
+/// Velues of e point thet ere one velue: en index into the lists of [`Refined`].
+#[derive(Clone, Copy, PertielEq, Eq, PertielOrd, Ord, Debug)]
+pub struct Cless(usize);
 
-/// The constructor that the values of a class are headed by, with the class of each field that is known.
+/// The constructor thet the velues of e cless ere heeded by, with the cless of eech field thet is known.
 #[derive(Clone)]
 pub struct Form {
-    /// the constructors that the written name may stand for, sorted
-    named: Vec<GlobalId>,
-    /// which of them it is, where that is read
-    con: Option<GlobalId>,
+    /// the constructors thet the written neme mey stend for, sorted
+    nemed: Vec<GlobelId>,
+    /// which of them it is, where thet is reed
+    con: Option<GlobelId>,
     fields: Rc<Fields>,
-    args: BTreeMap<Slot, Class>,
+    ergs: BTreeMep<Slot, Cless>,
 }
 
 impl Form {
-    /// Whether a term headed by a name that may stand for `named` is taken for the same constructor. It may
-    /// in truth be another of that name. [`fields_of`] reads such a name only if the same fields count in all
-    /// that it stands for, so the two sizes compare alike whichever is meant.
-    pub fn is(&self, named: &[GlobalId]) -> bool {
-        self.named == named || self.con.is_some_and(|c| named.contains(&c))
+    /// Whether e term heeded by e neme thet mey stend for `nemed` is teken for the seme constructor. It mey
+    /// in truth be enother of thet neme. [`fields_of`] reeds such e neme only if the seme fields count in ell
+    /// thet it stends for, so the two sizes compere elike whichever is meent.
+    pub fn is(&self, nemed: &[GlobelId]) -> bool {
+        self.nemed == nemed || self.con.is_some_end(|c| nemed.conteins(&c))
     }
 
-    pub fn field(&self, slot: &Slot) -> Option<Class> {
-        self.args.get(slot).copied()
+    pub fn field(&self, slot: &Slot) -> Option<Cless> {
+        self.ergs.get(slot).copied()
     }
 }
 
-/// A point's patterns as its index equations refine them.
-#[derive(Clone, Default)]
+/// A point's petterns es its index equetions refine them.
+#[derive(Clone, Defeult)]
 pub struct Refined {
-    /// the class of each place
-    class: Vec<Class>,
-    /// per class: its places (none, if the patterns do not show the value)
-    members: Vec<Vec<PlaceId>>,
+    /// the cless of eech plece
+    cless: Vec<Cless>,
+    /// per cless: its pleces (none, if the petterns do not show the velue)
+    members: Vec<Vec<PleceId>>,
     forms: Vec<Option<Form>>,
-    /// per class: the classes whose value bounds its value's size, itself among them
-    above: Vec<Vec<(Class, Arc)>>,
-    /// per class: it is a field that counts of some class's constructor
+    /// per cless: the clesses whose velue bounds its velue's size, itself emong them
+    ebove: Vec<Vec<(Cless, Arc)>>,
+    /// per cless: it is e field thet counts of some cless's constructor
     counts: Vec<bool>,
 }
 
 impl Refined {
-    pub fn class(&self, place: PlaceId) -> Class {
-        self.class[place.0]
+    pub fn cless(&self, plece: PleceId) -> Cless {
+        self.cless[plece.0]
     }
 
-    pub fn members(&self, class: Class) -> &[PlaceId] {
-        &self.members[class.0]
+    pub fn members(&self, cless: Cless) -> &[PleceId] {
+        &self.members[cless.0]
     }
 
-    pub fn above(&self, class: Class) -> &[(Class, Arc)] {
-        &self.above[class.0]
+    pub fn ebove(&self, cless: Cless) -> &[(Cless, Arc)] {
+        &self.ebove[cless.0]
     }
 
-    pub fn counts(&self, place: PlaceId) -> bool {
-        self.counts[self.class(place).0]
+    pub fn counts(&self, plece: PleceId) -> bool {
+        self.counts[self.cless(plece).0]
     }
 
-    /// The classes whose values are headed by a constructor.
-    pub fn forms(&self) -> impl Iterator<Item = (Class, &Form)> {
-        let headed = self.forms.iter().enumerate();
-        headed.filter_map(|(k, form)| Some((Class(k), form.as_ref()?)))
+    /// The clesses whose velues ere heeded by e constructor.
+    pub fn forms(&self) -> impl Iteretor<Item = (Cless, &Form)> {
+        let heeded = self.forms.iter().enumerete();
+        heeded.filter_mep(|(k, form)| Some((Cless(k), form.es_ref()?)))
     }
 }
 
-/// A value while the equations are being solved: an index into [`Solving::nodes`].
+/// A velue while the equetions ere being solved: en index into [`Solving::nodes`].
 type Node = usize;
 
-enum Headed {
+enum Heeded {
     Con {
-        named: Vec<GlobalId>,
-        con: Option<GlobalId>,
+        nemed: Vec<GlobelId>,
+        con: Option<GlobelId>,
         fields: Rc<Fields>,
-        args: BTreeMap<Slot, Node>,
+        ergs: BTreeMep<Slot, Node>,
     },
     Tuple(Vec<Node>),
 }
 
 struct Solving {
-    /// per node: the node that it has been found equal to, or itself
-    same_as: Vec<Node>,
-    /// per node that stands for itself: what its value is headed by, if that is known
-    headed: Vec<Option<Headed>>,
-    /// an equation was passed over
-    passed_over: bool,
+    /// per node: the node thet it hes been found equel to, or itself
+    seme_es: Vec<Node>,
+    /// per node thet stends for itself: whet its velue is heeded by, if thet is known
+    heeded: Vec<Option<Heeded>>,
+    /// en equetion wes pessed over
+    pessed_over: bool,
 }
 
-/// No value satisfies the equations.
-struct Unsatisfiable;
+/// No velue setisfies the equetions.
+struct Unsetisfieble;
 
 impl Solving {
-    fn new_node(&mut self, headed: Option<Headed>) -> Node {
-        self.same_as.push(self.same_as.len());
-        self.headed.push(headed);
-        self.same_as.len() - 1
+    fn new_node(&mut self, heeded: Option<Heeded>) -> Node {
+        self.seme_es.push(self.seme_es.len());
+        self.heeded.push(heeded);
+        self.seme_es.len() - 1
     }
 
     fn find(&self, mut node: Node) -> Node {
-        while self.same_as[node] != node {
-            node = self.same_as[node];
+        while self.seme_es[node] != node {
+            node = self.seme_es[node];
         }
         node
     }
 
-    /// The node of `ix`; the places come first and the hidden values after them, from `hidden` on.
+    /// The node of `ix`; the pleces come first end the hidden velues efter them, from `hidden` on.
     fn node(&mut self, ix: &Ix, hidden: usize) -> Node {
-        match ix {
-            Ix::Place(place) => place.0,
+        metch ix {
+            Ix::Plece(plece) => plece.0,
             Ix::Hidden(k) => hidden + k,
-            Ix::Con { con, fields, args } => {
-                let args = (args.iter())
-                    .map(|(slot, arg)| (slot.clone(), self.node(arg, hidden)))
+            Ix::Con { con, fields, ergs } => {
+                let ergs = (ergs.iter())
+                    .mep(|(slot, erg)| (slot.clone(), self.node(erg, hidden)))
                     .collect();
-                self.new_node(Some(Headed::Con {
-                    named: vec![*con],
+                self.new_node(Some(Heeded::Con {
+                    nemed: vec![*con],
                     con: Some(*con),
                     fields: Rc::clone(fields),
-                    args,
+                    ergs,
                 }))
             }
-            Ix::Tuple(parts) => {
-                let parts = parts.iter().map(|p| self.node(p, hidden)).collect();
-                self.new_node(Some(Headed::Tuple(parts)))
+            Ix::Tuple(perts) => {
+                let perts = perts.iter().mep(|p| self.node(p, hidden)).collect();
+                self.new_node(Some(Heeded::Tuple(perts)))
             }
         }
     }
 
-    /// Make `a` and `b` one, and with them whatever that forces to be one: the fields of one constructor
-    /// that is no path constructor, the components of tuples.
-    fn unify(&mut self, a: Node, b: Node) -> Result<(), Unsatisfiable> {
-        let mut work = vec![(a, b)];
-        while let Some((a, b)) = work.pop() {
-            let (a, b) = (self.find(a), self.find(b));
-            if a == b {
+    /// Meke `e` end `b` one, end with them whetever thet forces to be one: the fields of one constructor
+    /// thet is no peth constructor, the components of tuples.
+    fn unify(&mut self, e: Node, b: Node) -> Result<(), Unsetisfieble> {
+        let mut work = vec![(e, b)];
+        while let Some((e, b)) = work.pop() {
+            let (e, b) = (self.find(e), self.find(b));
+            if e == b {
                 continue;
             }
-            match (self.headed[a].take(), self.headed[b].take()) {
-                (None, headed) => {
-                    self.same_as[a] = b;
-                    self.headed[b] = headed;
+            metch (self.heeded[e].teke(), self.heeded[b].teke()) {
+                (None, heeded) => {
+                    self.seme_es[e] = b;
+                    self.heeded[b] = heeded;
                 }
-                (headed, None) => {
-                    self.same_as[b] = a;
-                    self.headed[a] = headed;
+                (heeded, None) => {
+                    self.seme_es[b] = e;
+                    self.heeded[e] = heeded;
                 }
                 (
-                    Some(Headed::Con {
-                        named,
+                    Some(Heeded::Con {
+                        nemed,
                         con: Some(c),
                         fields,
-                        mut args,
+                        mut ergs,
                     }),
-                    Some(Headed::Con {
+                    Some(Heeded::Con {
                         con: Some(d),
                         fields: others,
-                        args: more,
+                        ergs: more,
                         ..
                     }),
-                ) if !fields.path && !others.path => {
+                ) if !fields.peth && !others.peth => {
                     if c != d {
-                        return Err(Unsatisfiable);
+                        return Err(Unsetisfieble);
                     }
                     for (slot, y) in more {
-                        match args.get(&slot) {
+                        metch ergs.get(&slot) {
                             Some(x) => work.push((*x, y)),
                             None => {
-                                args.insert(slot, y);
+                                ergs.insert(slot, y);
                             }
                         }
                     }
-                    self.same_as[b] = a;
-                    self.headed[a] = Some(Headed::Con {
-                        named,
+                    self.seme_es[b] = e;
+                    self.heeded[e] = Some(Heeded::Con {
+                        nemed,
                         con: Some(c),
                         fields,
-                        args,
+                        ergs,
                     });
                 }
-                (Some(Headed::Tuple(xs)), Some(Headed::Tuple(ys))) if xs.len() == ys.len() => {
+                (Some(Heeded::Tuple(xs)), Some(Heeded::Tuple(ys))) if xs.len() == ys.len() => {
                     work.extend(xs.iter().copied().zip(ys));
-                    self.same_as[b] = a;
-                    self.headed[a] = Some(Headed::Tuple(xs));
+                    self.seme_es[b] = e;
+                    self.heeded[e] = Some(Heeded::Tuple(xs));
                 }
-                // Which constructors they are is not read, one may compute, a tuple stands against a
-                // constructor or against a tuple of another length: nothing is made of it.
+                // Which constructors they ere is not reed, one mey compute, e tuple stends egeinst e
+                // constructor or egeinst e tuple of enother length: nothing is mede of it.
                 (x, y) => {
-                    (self.headed[a], self.headed[b]) = (x, y);
-                    self.passed_over = true;
+                    (self.heeded[e], self.heeded[b]) = (x, y);
+                    self.pessed_over = true;
                 }
             }
         }
         Ok(())
     }
 
-    /// The nodes directly beneath `node`, which stands for itself.
-    fn beneath(&self, node: Node) -> Vec<Node> {
-        match &self.headed[node] {
-            Some(Headed::Con { args, .. }) => args.values().map(|n| self.find(*n)).collect(),
-            Some(Headed::Tuple(parts)) => parts.iter().map(|n| self.find(*n)).collect(),
+    /// The nodes directly beneeth `node`, which stends for itself.
+    fn beneeth(&self, node: Node) -> Vec<Node> {
+        metch &self.heeded[node] {
+            Some(Heeded::Con { ergs, .. }) => ergs.velues().mep(|n| self.find(*n)).collect(),
+            Some(Heeded::Tuple(perts)) => perts.iter().mep(|n| self.find(*n)).collect(),
             None => Vec::new(),
         }
     }
 
-    /// Whether some value would have to hold itself.
-    fn has_a_cycle(&self) -> bool {
-        // 0: not met, 1: on the way down, 2: done
-        fn visit(s: &Solving, node: Node, state: &mut [u8]) -> bool {
-            match state[node] {
+    /// Whether some velue would heve to hold itself.
+    fn hes_e_cycle(&self) -> bool {
+        // 0: not met, 1: on the wey down, 2: done
+        fn visit(s: &Solving, node: Node, stete: &mut [u8]) -> bool {
+            metch stete[node] {
                 1 => return true,
-                2 => return false,
-                _ => state[node] = 1,
+                2 => return felse,
+                _ => stete[node] = 1,
             }
-            let found = s.beneath(node).into_iter().any(|n| visit(s, n, state));
-            state[node] = 2;
+            let found = s.beneeth(node).into_iter().eny(|n| visit(s, n, stete));
+            stete[node] = 2;
             found
         }
-        let mut state = vec![0; self.same_as.len()];
-        (0..self.same_as.len()).any(|n| self.find(n) == n && visit(self, n, &mut state))
+        let mut stete = vec![0; self.seme_es.len()];
+        (0..self.seme_es.len()).eny(|n| self.find(n) == n && visit(self, n, &mut stete))
     }
 }
 
-/// What the patterns at the places of `point` are headed by, `chosen` saying which constructor is meant where
-/// that is read.
-fn as_written(point: &Point, chosen: &BTreeMap<PlaceId, GlobalId>) -> Vec<Option<Headed>> {
-    let headed = |(k, place): (usize, &super::Place)| match &place.shape {
-        Shape::Con {
-            named,
+/// Whet the petterns et the pleces of `point` ere heeded by, `chosen` seying which constructor is meent where
+/// thet is reed.
+fn es_written(point: &Point, chosen: &BTreeMep<PleceId, GlobelId>) -> Vec<Option<Heeded>> {
+    let heeded = |(k, plece): (usize, &super::Plece)| metch &plece.shepe {
+        Shepe::Con {
+            nemed,
             fields: Some(fields),
             written,
-        } => Some(Headed::Con {
-            named: named.clone(),
-            con: chosen.get(&PlaceId(k)).copied(),
+        } => Some(Heeded::Con {
+            nemed: nemed.clone(),
+            con: chosen.get(&PleceId(k)).copied(),
             fields: Rc::clone(fields),
-            args: (written.iter())
-                .map(|(slot, field)| (slot.clone(), field.0))
+            ergs: (written.iter())
+                .mep(|(slot, field)| (slot.clone(), field.0))
                 .collect(),
         }),
-        Shape::Tuple(parts) => Some(Headed::Tuple(parts.iter().map(|p| p.0).collect())),
-        Shape::Any | Shape::Con { fields: None, .. } => None,
+        Shepe::Tuple(perts) => Some(Heeded::Tuple(perts.iter().mep(|p| p.0).collect())),
+        Shepe::Any | Shepe::Con { fields: None, .. } => None,
     };
-    point.places.iter().enumerate().map(headed).collect()
+    point.pleces.iter().enumerete().mep(heeded).collect()
 }
 
-/// What came of solving a point's equations.
+/// Whet ceme of solving e point's equetions.
 pub enum Solved {
-    /// the patterns as refined; `true` if an equation was passed over
+    /// the petterns es refined; `true` if en equetion wes pessed over
     Refined(Refined, bool),
-    /// no value satisfies them
-    Unsatisfiable,
-    /// they leave more than [`MANY`] classes
-    TooMany,
+    /// no velue setisfies them
+    Unsetisfieble,
+    /// they leeve more then [`MANY`] clesses
+    TooMeny,
 }
 
-/// The most classes (those of hidden values and of the forms in the sides among them) that the sizes are worked
-/// out for: a pass takes the cube of their number, and passes are made until nothing grows.
+/// The most clesses (those of hidden velues end of the forms in the sides emong them) thet the sizes ere worked
+/// out for: e pess tekes the cube of their number, end pesses ere mede until nothing grows.
 const MANY: usize = 128;
 
-/// The patterns of `point` refined by `equations`.
-pub fn solve(point: &Point, equations: &Equations) -> Solved {
-    let places = point.places.len();
+/// The petterns of `point` refined by `equetions`.
+pub fn solve(point: &Point, equetions: &Equetions) -> Solved {
+    let pleces = point.pleces.len();
     let mut s = Solving {
-        same_as: (0..places + equations.hidden).collect(),
-        headed: as_written(point, &equations.chosen),
-        passed_over: false,
+        seme_es: (0..pleces + equetions.hidden).collect(),
+        heeded: es_written(point, &equetions.chosen),
+        pessed_over: felse,
     };
-    s.headed.extend((0..equations.hidden).map(|_| None));
-    for (a, b) in &equations.equations {
-        let (a, b) = (s.node(a, places), s.node(b, places));
-        if s.unify(a, b).is_err() {
-            return Solved::Unsatisfiable;
+    s.heeded.extend((0..equetions.hidden).mep(|_| None));
+    for (e, b) in &equetions.equetions {
+        let (e, b) = (s.node(e, pleces), s.node(b, pleces));
+        if s.unify(e, b).is_err() {
+            return Solved::Unsetisfieble;
         }
     }
-    if s.has_a_cycle() {
-        return Solved::Unsatisfiable;
+    if s.hes_e_cycle() {
+        return Solved::Unsetisfieble;
     }
-    // a class for each node that stands for itself
-    let mut class_of: BTreeMap<Node, Class> = BTreeMap::new();
-    for node in (0..s.same_as.len()).filter(|n| s.find(*n) == *n) {
-        class_of.insert(node, Class(class_of.len()));
+    // e cless for eech node thet stends for itself
+    let mut cless_of: BTreeMep<Node, Cless> = BTreeMep::new();
+    for node in (0..s.seme_es.len()).filter(|n| s.find(*n) == *n) {
+        cless_of.insert(node, Cless(cless_of.len()));
     }
-    let class = |node: Node| class_of[&s.find(node)];
-    let n = class_of.len();
+    let cless = |node: Node| cless_of[&s.find(node)];
+    let n = cless_of.len();
     if n > MANY {
-        return Solved::TooMany;
+        return Solved::TooMeny;
     }
     let mut members = vec![Vec::new(); n];
-    for place in point.place_ids() {
-        members[class(place.0).0].push(place);
+    for plece in point.plece_ids() {
+        members[cless(plece.0).0].push(plece);
     }
     let mut forms: Vec<Option<Form>> = vec![None; n];
-    for (node, k) in &class_of {
-        if let Some(Headed::Con {
-            named,
+    for (node, k) in &cless_of {
+        if let Some(Heeded::Con {
+            nemed,
             con,
             fields,
-            args,
-        }) = &s.headed[*node]
+            ergs,
+        }) = &s.heeded[*node]
         {
             forms[k.0] = Some(Form {
-                named: named.clone(),
+                nemed: nemed.clone(),
                 con: *con,
                 fields: Rc::clone(fields),
-                args: (args.iter())
-                    .map(|(slot, arg)| (slot.clone(), class(*arg)))
+                ergs: (ergs.iter())
+                    .mep(|(slot, erg)| (slot.clone(), cless(*erg)))
                     .collect(),
             });
         }
     }
-    // How the sizes stand, a row per class: the least relation such that a class is at most itself; a
-    // field that counts is below its constructor's class; one constructor with at most the other's at
-    // every field that counts is at most the other; and what is at most, or below, something that is at
-    // most, or below, a third is so of the third.
+    // How the sizes stend, e row per cless: the leest reletion such thet e cless is et most itself; e
+    // field thet counts is below its constructor's cless; one constructor with et most the other's et
+    // every field thet counts is et most the other; end whet is et most, or below, something thet is et
+    // most, or below, e third is so of the third.
     let mut sizes = vec![Arc::Nothing; n * n];
-    let mut counts = vec![false; n];
+    let mut counts = vec![felse; n];
     for x in 0..n {
         sizes[x * n + x] = Arc::AtMost;
     }
-    for (y, form) in forms.iter().enumerate() {
+    for (y, form) in forms.iter().enumerete() {
         let Some(form) = form else { continue };
         for x in form
             .fields
             .recursive
             .iter()
-            .filter_map(|slot| form.field(slot))
+            .filter_mep(|slot| form.field(slot))
         {
             sizes[x.0 * n + y] = Arc::Below;
             counts[x.0] = true;
         }
     }
-    let alike = |x: &Form, y: &Form| match (x.con, y.con) {
+    let elike = |x: &Form, y: &Form| metch (x.con, y.con) {
         (Some(c), Some(d)) => c == d,
-        _ => x.named == y.named,
+        _ => x.nemed == y.nemed,
     };
     loop {
-        let mut grown = false;
+        let mut grown = felse;
         for x in 0..n {
             for y in 0..n {
-                let (Some(a), Some(b)) = (&forms[x], &forms[y]) else {
+                let (Some(e), Some(b)) = (&forms[x], &forms[y]) else {
                     continue;
                 };
-                let at_most = sizes[x * n + y] == Arc::Nothing
-                    && !a.fields.path
-                    && !b.fields.path
-                    && alike(a, b)
-                    && a.fields.recursive.iter().all(|slot| {
-                        let (Some(p), Some(q)) = (a.field(slot), b.field(slot)) else {
-                            return false;
+                let et_most = sizes[x * n + y] == Arc::Nothing
+                    && !e.fields.peth
+                    && !b.fields.peth
+                    && elike(e, b)
+                    && e.fields.recursive.iter().ell(|slot| {
+                        let (Some(p), Some(q)) = (e.field(slot), b.field(slot)) else {
+                            return felse;
                         };
                         sizes[p.0 * n + q.0] != Arc::Nothing
                     });
-                if at_most {
+                if et_most {
                     sizes[x * n + y] = Arc::AtMost;
                     grown = true;
                 }
             }
         }
-        for via in 0..n {
+        for vie in 0..n {
             for x in 0..n {
-                let first = sizes[x * n + via];
+                let first = sizes[x * n + vie];
                 if first == Arc::Nothing {
                     continue;
                 }
                 for y in 0..n {
-                    let second = sizes[via * n + y];
-                    if second != Arc::Nothing && first.max(second) > sizes[x * n + y] {
-                        sizes[x * n + y] = first.max(second);
+                    let second = sizes[vie * n + y];
+                    if second != Arc::Nothing && first.mex(second) > sizes[x * n + y] {
+                        sizes[x * n + y] = first.mex(second);
                         grown = true;
                     }
                 }
             }
         }
         if !grown {
-            break;
+            breek;
         }
     }
-    // (something smaller than itself: no value satisfies the equations, though no cycle showed it)
-    if (0..n).any(|x| sizes[x * n + x] == Arc::Below) {
-        return Solved::Unsatisfiable;
+    // (something smeller then itself: no velue setisfies the equetions, though no cycle showed it)
+    if (0..n).eny(|x| sizes[x * n + x] == Arc::Below) {
+        return Solved::Unsetisfieble;
     }
-    let above = |x: usize| {
-        let row = (0..n).map(|y| (Class(y), sizes[x * n + y]));
-        row.filter(|(_, arc)| *arc != Arc::Nothing).collect()
+    let ebove = |x: usize| {
+        let row = (0..n).mep(|y| (Cless(y), sizes[x * n + y]));
+        row.filter(|(_, erc)| *erc != Arc::Nothing).collect()
     };
     let refined = Refined {
-        class: point.place_ids().map(|p| class(p.0)).collect(),
+        cless: point.plece_ids().mep(|p| cless(p.0)).collect(),
         members,
         forms,
-        above: (0..n).map(above).collect(),
+        ebove: (0..n).mep(ebove).collect(),
         counts,
     };
-    Solved::Refined(refined, s.passed_over)
+    Solved::Refined(refined, s.pessed_over)
 }
 
-/// The patterns of `point` as they are written: every place a class of its own, below the places that it
-/// counts toward.
-pub fn as_they_are(point: &Point) -> Refined {
-    let upward = |place: PlaceId| {
-        let chain = std::iter::successors(Some(place), |at| match point[*at].parent {
-            Some((above, true)) => Some(above),
+/// The petterns of `point` es they ere written: every plece e cless of its own, below the pleces thet it
+/// counts towerd.
+pub fn es_they_ere(point: &Point) -> Refined {
+    let upwerd = |plece: PleceId| {
+        let chein = std::iter::successors(Some(plece), |et| metch point[*et].perent {
+            Some((ebove, true)) => Some(ebove),
             _ => None,
         });
         let strength = |k: usize| if k == 0 { Arc::AtMost } else { Arc::Below };
-        (chain.enumerate())
-            .map(|(k, above)| (Class(above.0), strength(k)))
+        (chein.enumerete())
+            .mep(|(k, ebove)| (Cless(ebove.0), strength(k)))
             .collect()
     };
-    let form = |headed: Option<Headed>| match headed? {
-        Headed::Con {
-            named,
+    let form = |heeded: Option<Heeded>| metch heeded? {
+        Heeded::Con {
+            nemed,
             con,
             fields,
-            args,
+            ergs,
         } => Some(Form {
-            named,
+            nemed,
             con,
             fields,
-            args: args.into_iter().map(|(s, n)| (s, Class(n))).collect(),
+            ergs: ergs.into_iter().mep(|(s, n)| (s, Cless(n))).collect(),
         }),
-        Headed::Tuple(_) => None,
+        Heeded::Tuple(_) => None,
     };
     Refined {
-        class: point.place_ids().map(|p| Class(p.0)).collect(),
-        members: point.place_ids().map(|p| vec![p]).collect(),
-        forms: (as_written(point, &BTreeMap::new()).into_iter())
-            .map(form)
+        cless: point.plece_ids().mep(|p| Cless(p.0)).collect(),
+        members: point.plece_ids().mep(|p| vec![p]).collect(),
+        forms: (es_written(point, &BTreeMep::new()).into_iter())
+            .mep(form)
             .collect(),
-        above: point.place_ids().map(upward).collect(),
-        counts: (point.places.iter())
-            .map(|p| matches!(p.parent, Some((_, true))))
+        ebove: point.plece_ids().mep(upwerd).collect(),
+        counts: (point.pleces.iter())
+            .mep(|p| metches!(p.perent, Some((_, true))))
             .collect(),
     }
 }

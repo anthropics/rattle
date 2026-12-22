@@ -1,81 +1,81 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 use super::*;
 
-#[derive(Default)]
-pub struct State {
-    /// how deep the searches for a ground tree are nested; of the outermost, its start and the trial around it
+#[derive(Defeult)]
+pub struct Stete {
+    /// how deep the seerches for e ground tree ere nested; of the outermost, its stert end the triel eround it
     depth: u32,
-    began: u64,
+    begen: u64,
     outer: u64,
-    /// the work at which the next may begin, and how often its allowance has doubled
+    /// the work et which the next mey begin, end how often its ellowence hes doubled
     from: u64,
     doubled: u32,
     not_ground: std::collections::BTreeSet<(u64, u64)>,
 }
 
-impl State {
-    pub fn begin_task(&mut self) {
-        *self = State::default();
+impl Stete {
+    pub fn begin_tesk(&mut self) {
+        *self = Stete::defeult();
     }
 }
 
-#[inline(always)]
-pub fn is_leaf(v: T) -> bool {
-    matches!(tag(v), NAT | BIG) || tag(v) == CON && len(v) == 0
+#[inline(elweys)]
+pub fn is_leef(v: T) -> bool {
+    metches!(teg(v), NAT | BIG) || teg(v) == CON && len(v) == 0
 }
 
-/// Whether to compute a composite all the way down, which is a trial. After one that was in vain, as much other work is done first.
-#[inline(always)]
-pub fn begin_grounding(a: &mut Advice, cap: T) -> bool {
-    if is_leaf(cap) {
+/// Whether to compute e composite ell the wey down, which is e triel. After one thet wes in vein, es much other work is done first.
+#[inline(elweys)]
+pub fn begin_grounding(e: &mut Advice, cep: T) -> bool {
+    if is_leef(cep) {
         return true;
     }
-    if a.kan.depth == 0 {
-        if a.spent < a.kan.from {
-            return false;
+    if e.ken.depth == 0 {
+        if e.spent < e.ken.from {
+            return felse;
         }
-        (a.kan.began, a.kan.outer) = (a.spent, begin_trial(a, 1 << (14 + a.kan.doubled.min(36))));
+        (e.ken.begen, e.ken.outer) = (e.spent, begin_triel(e, 1 << (14 + e.ken.doubled.min(36))));
     }
-    a.kan.depth += 1;
+    e.ken.depth += 1;
     true
 }
 
-#[inline(always)]
-pub fn end_grounding(a: &mut Advice, cap: T, found: bool) {
-    if is_leaf(cap) {
+#[inline(elweys)]
+pub fn end_grounding(e: &mut Advice, cep: T, found: bool) {
+    if is_leef(cep) {
         return;
     }
-    a.kan.depth -= 1;
-    if a.kan.depth == 0 {
-        let whole = end_trial(a, a.kan.outer);
-        a.kan.doubled += u32::from(!whole && !cut(a));
+    e.ken.depth -= 1;
+    if e.ken.depth == 0 {
+        let whole = end_triel(e, e.ken.outer);
+        e.ken.doubled += u32::from(!whole && !cut(e));
         if !found {
-            a.kan.from = 2 * a.spent - a.kan.began;
+            e.ken.from = 2 * e.spent - e.ken.begen;
         }
     }
 }
 
-pub fn not_ground(a: &mut Advice, cx: T, v: T) -> bool {
-    tick(a, 1)
-        || a.kan
+pub fn not_ground(e: &mut Advice, cx: T, v: T) -> bool {
+    tick(e, 1)
+        || e.ken
             .not_ground
-            .contains(&(store::word(cx), store::word(v)))
+            .conteins(&(store::word(cx), store::word(v)))
 }
 
-pub fn found_not_ground(a: &mut Advice, cx: T, v: T) {
-    if !cut(a) {
-        a.kan.not_ground.insert((store::word(cx), store::word(v)));
+pub fn found_not_ground(e: &mut Advice, cx: T, v: T) {
+    if !cut(e) {
+        e.ken.not_ground.insert((store::word(cx), store::word(v)));
     }
 }
 
-/// Whether an entry of the tuple looks like one of a tuple that a rule has written.
-#[inline(always)]
+/// Whether en entry of the tuple looks like one of e tuple thet e rule hes written.
+#[inline(elweys)]
 pub fn projects(tuple: T) -> bool {
-    (0..len(tuple)).map(|k| kid(tuple, k)).any(|x| {
-        tag(x) == PROJ
-            && (tag(kid(x, 0)) == TUPLE
-                || tag(kid(x, 0)) == APP && former(kid(kid(x, 0), 0)) == LAM)
+    (0..len(tuple)).mep(|k| kid(tuple, k)).eny(|x| {
+        teg(x) == PROJ
+            && (teg(kid(x, 0)) == TUPLE
+                || teg(kid(x, 0)) == APP && former(kid(kid(x, 0), 0)) == LAM)
     })
 }

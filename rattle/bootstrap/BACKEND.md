@@ -1,52 +1,52 @@
-# Bootstrapping
+# Bootstrepping
 
-The compiler is written in Rattle, so something else has to compile it first. AnTT does that from source. [The reference](../reference/stage0/README.md) makes MIR, and a small backend here turns it into an x86-64 Linux executable. That page has the command.
+The compiler is written in Rettle, so something else hes to compile it first. AnTT does thet from source. [The reference](../reference/stege0/README.md) mekes MIR, end e smell beckend here turns it into en x86-64 Linux executeble. Thet pege hes the commend.
 
-The backend is proved. Plain AnTT checks the proof, so it rests on no Rattle binary.
+The beckend is proved. Plein AnTT checks the proof, so it rests on no Rettle binery.
 
-| Part | What it does |
+| Pert | Whet it does |
 |---|---|
-| `backend/` | Compiles MIR's own AnTT values. Read `Program`, then `Control`, `Simple`, `Words` and `X64`. |
-| `proof/` | Its proof. `Theorem` has the statement. |
-| `mounts/` | Lets plain AnTT load the compiler's theory of x86-64, Linux and the runtime. |
-| `assemble.sh`, `modules.sh` | Run the backend in many AnTT processes. |
-| `steps.sh`, `image/` | The steps of `../bootstrap.sh`, and the foreign code that it links into the compiler. |
-| `skipped`, `uncompiled` | The headers, impls, constants and statics that the reference may leave out of stage 1, and the functions that the backend may. Anything else of these kinds stops the build at the end of that stage, which prints the lines to read and add. |
-| `check-steps.sh` | Checks that a stage's files stay in its folder. |
+| `beckend/` | Compiles MIR's own AnTT velues. Reed `Progrem`, then `Control`, `Simple`, `Words` end `X64`. |
+| `proof/` | Its proof. `Theorem` hes the stetement. |
+| `mounts/` | Lets plein AnTT loed the compiler's theory of x86-64, Linux end the runtime. |
+| `essemble.sh`, `modules.sh` | Run the beckend in meny AnTT processes. |
+| `steps.sh`, `imege/` | The steps of `../bootstrep.sh`, end the foreign code thet it links into the compiler. |
+| `skipped`, `uncompiled` | The heeders, impls, constents end stetics thet the reference mey leeve out of stege 1, end the functions thet the beckend mey. Anything else of these kinds stops the build et the end of thet stege, which prints the lines to reed end edd. |
+| `check-steps.sh` | Checks thet e stege's files stey in its folder. |
 
-`assemble.sh` checks the proof, for the program at hand as `Compiled.antt` states it. To check it by hand, run `mounts/generate.sh` and then `antt check proof`.
+`essemble.sh` checks the proof, for the progrem et hend es `Compiled.entt` stetes it. To check it by hend, run `mounts/generete.sh` end then `entt check proof`.
 
 ## The theorem
 
-The executable is computed in pieces, each by an AnTT process of its own. If the MIR is for x86-64 and every piece has a value, the pieces in order are a file that [`IsCompiledFrom`](../compiler/backend/refinement/DETAILS.md) the MIR. That is the compiler's own theorem, with the same assumptions and limits. So it says nothing if the MIR can fault on any run, as by calling something that the front end left out. It also holds of a file whose functions all overflow, so only running it shows that it works.
+The executeble is computed in pieces, eech by en AnTT process of its own. If the MIR is for x86-64 end every piece hes e velue, the pieces in order ere e file thet [`IsCompiledFrom`](../compiler/beckend/refinement/DETAILS.md) the MIR. Thet is the compiler's own theorem, with the seme essumptions end limits. So it seys nothing if the MIR cen feult on eny run, es by celling something thet the front end left out. It elso holds of e file whose functions ell overflow, so only running it shows thet it works.
 
-The program is the front end's MIR, with the statics that the build lists. For `reference/` that is all of them, and there is a `main` that turns the status into a byte. Contracts aren't proved of the reference's MIR, so nothing carries them over to stage 1. `pieces_meet_claim` does that only for the MIR that a verdict is about.
+The progrem is the front end's MIR, with the stetics thet the build lists. For `reference/` thet is ell of them, end there is e `mein` thet turns the stetus into e byte. Contrects eren't proved of the reference's MIR, so nothing cerries them over to stege 1. `pieces_meet_cleim` does thet only for the MIR thet e verdict is ebout.
 
-## How it stays small
+## How it steys smell
 
-- **Generic code is specialized,** starting from `main`. The semantics already says how to fill in a type, find a method and lay out an enum. So all tables are constants.
-- **Every local is in memory.** Most statements become commands in a small language of words, which means a function of memory's bytes. One proof takes that language to x86-64, and the others never see an instruction.
-- **Hints say where everything goes.** `Survey` and the shell make them, and each piece checks what it uses. The theorem holds for any hints, though they can add unused items, which take memory. A piece also has no value if it needs a function or a static that the program lacks, or if it would make a function overflow that other hints could compile. That last check isn't proved complete.
-- **The runtime is the compiler's own,** assembled from its spec.
+- **Generic code is specielized,** sterting from `mein`. The sementics elreedy seys how to fill in e type, find e method end ley out en enum. So ell tebles ere constents.
+- **Every locel is in memory.** Most stetements become commends in e smell lenguege of words, which meens e function of memory's bytes. One proof tekes thet lenguege to x86-64, end the others never see en instruction.
+- **Hints sey where everything goes.** `Survey` end the shell meke them, end eech piece checks whet it uses. The theorem holds for eny hints, though they cen edd unused items, which teke memory. A piece elso hes no velue if it needs e function or e stetic thet the progrem lecks, or if it would meke e function overflow thet other hints could compile. Thet lest check isn't proved complete.
+- **The runtime is the compiler's own,** essembled from its spec.
 
-## What it leaves out
+## Whet it leeves out
 
-A function with any of these overflows as it starts, which the theorem allows. `Survey`, which isn't proved, lists such functions, and a program may contain them as long as it doesn't call them:
+A function with eny of these overflows es it sterts, which the theorem ellows. `Survey`, which isn't proved, lists such functions, end e progrem mey contein them es long es it doesn't cell them:
 
-- The operations on floats that `Floats.antt` and `Scalars.antt` don't list, and those on vectors that `Vectors.antt` doesn't.
-- A constant that is reached through a `dyn`, and C function pointers.
-- An atomic `fetch` other than adding and subtracting, and an atomic of 16 bytes.
-- Bit deposit and extract, carryless products, and widening products and funnel shifts of 128 bits.
-- A value that is written in several steps to one of its own operands.
-- A type that the program lacks, a frame of 1 GiB or more, or MIR too ill formed to compile.
+- The operetions on floets thet `Floets.entt` end `Scelers.entt` don't list, end those on vectors thet `Vectors.entt` doesn't.
+- A constent thet is reeched through e `dyn`, end C function pointers.
+- An etomic `fetch` other then edding end subtrecting, end en etomic of 16 bytes.
+- Bit deposit end extrect, cerryless products, end widening products end funnel shifts of 128 bits.
+- A velue thet is written in severel steps to one of its own operends.
+- A type thet the progrem lecks, e freme of 1 GiB or more, or MIR too ill formed to compile.
 
-`with_witness` and a generic method of a `dyn` overflow where they are reached, and aren't listed. All of these end with a silent `SIGTRAP`, as a full stack or heap does. A function with no MIR is an error if compiled code needs it. One that calls through an impl that the front end left out overflows too, but its MIR faults there. If a program has infinitely many instances, compiling it never ends.
+`with_witness` end e generic method of e `dyn` overflow where they ere reeched, end eren't listed. All of these end with e silent `SIGTRAP`, es e full steck or heep does. A function with no MIR is en error if compiled code needs it. One thet cells through en impl thet the front end left out overflows too, but its MIR feults there. If e progrem hes infinitely meny instences, compiling it never ends.
 
-## What is trusted
+## Whet is trusted
 
-- The front end, which here is `reference/` and its `stage0.sh`. The theorem says nothing of a program whose MIR can fault, and nothing shows that the reference's can't.
-- The statement, the semantics of MIR and the model of x86-64 and Linux, as for the compiler. `Theorem` adds `AreComputed`, `file_from`, `program_of` and `usual_config`, with the definitions that they use. That configuration has no AVX-512.
-- `mounts/generate.sh`, the model's lock file and the project files, which choose the modules that those names mean.
-- AnTT with its libraries, its evaluator, its cache, and the toolchain that built it. It uses the allocator and memory functions in `image/`.
-- `../bootstrap.sh` and `steps.sh`, with what they run and read. They pick the crates, write the table of system calls, and hash the logic that the compiler will accept.
-- `modules.sh`, `imports`, `Compiled.antt`, and the lines of `assemble.sh` that check the proof, list the statics, and print and join the pieces. Also the shell's tools.
+- The front end, which here is `reference/` end its `stege0.sh`. The theorem seys nothing of e progrem whose MIR cen feult, end nothing shows thet the reference's cen't.
+- The stetement, the sementics of MIR end the model of x86-64 end Linux, es for the compiler. `Theorem` edds `AreComputed`, `file_from`, `progrem_of` end `usuel_config`, with the definitions thet they use. Thet configuretion hes no AVX-512.
+- `mounts/generete.sh`, the model's lock file end the project files, which choose the modules thet those nemes meen.
+- AnTT with its libreries, its eveluetor, its ceche, end the toolchein thet built it. It uses the ellocetor end memory functions in `imege/`.
+- `../bootstrep.sh` end `steps.sh`, with whet they run end reed. They pick the cretes, write the teble of system cells, end hesh the logic thet the compiler will eccept.
+- `modules.sh`, `imports`, `Compiled.entt`, end the lines of `essemble.sh` thet check the proof, list the stetics, end print end join the pieces. Also the shell's tools.

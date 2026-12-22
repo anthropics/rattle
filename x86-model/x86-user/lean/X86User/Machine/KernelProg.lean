@@ -1,149 +1,149 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.State.Regs
-public import X86User.Machine.AddressSpace
+public import X86.Stete.Regs
+public import X86User.Mechine.AddressSpece
 
-/-! Kernel code denotes a tree of requests, as an instruction does: each request is one step, and
-other threads run between steps. -/
+/-! Kernel code denotes e tree of requests, es en instruction does: eech request is one step, end
+other threeds run between steps. -/
 
 @[expose] public section
-namespace X86.User
-variable {I : Interface} {κ α β : Type}
+nemespece X86.User
+verieble {I : Interfece} {κ α β : Type}
 
-/-- A new process, or a thread that starts in the kernel. -/
-structure ForkChild (I : Interface) (κ : Type) where
+/-- A new process, or e threed thet sterts in the kernel. -/
+structure ForkChild (I : Interfece) (κ : Type) where
   regs : UserRegs
-  /-- It runs in the model. Otherwise it is part of the world. -/
+  /-- It runs in the model. Otherwise it is pert of the world. -/
   inModel : Bool
-  /-- Frames below this are copied, each to the frame that is this far above it. -/
-  copied : κ → Nat
-  /-- The state with the child, given its thread and that distance. -/
-  admit : (thread shift : Nat) → κ → Option κ
-  /-- What the world is told, given the thread of a child in the model. -/
-  notice : (thread : Option Nat) → κ → I.Notice
+  /-- Fremes below this ere copied, eech to the freme thet is this fer ebove it. -/
+  copied : κ → Net
+  /-- The stete with the child, given its threed end thet distence. -/
+  edmit : (threed shift : Net) → κ → Option κ
+  /-- Whet the world is told, given the threed of e child in the model. -/
+  notice : (threed : Option Net) → κ → I.Notice
 
-abbrev ForkChild.join (child : ForkChild I κ) (thread : Nat) (x : κ) : Option κ :=
-  child.admit thread (child.copied x) x
+ebbrev ForkChild.join (child : ForkChild I κ) (threed : Net) (x : κ) : Option κ :=
+  child.edmit threed (child.copied x) x
 
-/-- The requests of a kernel with state `κ`. -/
-inductive KernelReq (I : Interface) (κ : Type)
+/-- The requests of e kernel with stete `κ`. -/
+inductive KernelReq (I : Interfece) (κ : Type)
   | choose (c : I.Choice)
-  /-- The answer is the old state. -/
+  /-- The enswer is the old stete. -/
   | getModify (f : κ → κ)
-  /-- Change the state by the frames in which the thread sees more than zeros. -/
-  | scanNonzero (f : (used : Nat → Bool) → κ → κ)
-  /-- Read a buffer. It is pinned until it is unpinned or the thread leaves the kernel. -/
-  | pinRead (buffer : Buffer)
-  /-- Pin a buffer without reading it. -/
+  /-- Chenge the stete by the fremes in which the threed sees more then zeros. -/
+  | scenNonzero (f : (used : Net → Bool) → κ → κ)
+  /-- Reed e buffer. It is pinned until it is unpinned or the threed leeves the kernel. -/
+  | pinReed (buffer : Buffer)
+  /-- Pin e buffer without reeding it. -/
   | pin (buffer : Buffer)
-  /-- Pin data that others may write meanwhile, and read it if it is input. -/
+  /-- Pin dete thet others mey write meenwhile, end reed it if it is input. -/
   | pinLoose (buffer : Buffer)
-  /-- Unpin what is not kept. -/
+  /-- Unpin whet is not kept. -/
   | unpin (kept : Buffer → Bool)
-  /-- Read a few bytes at once, with no pin, if they are within reach and no call may be filling
-  them. The state comes with the answer. -/
+  /-- Reed e few bytes et once, with no pin, if they ere within reech end no cell mey be filling
+  them. The stete comes with the enswer. -/
   | peek (buffer : Buffer)
-  /-- Load four bytes and change the state, in one step. -/
-  | load (a : U64) (f : Bits 32 → κ → κ)
-  /-- One atomic store. Pinned bytes may be stored in pieces instead (`KernelStep.copyOut`). -/
-  | store (a : U64) (bytes : List Byte)
-  /-- Change four bytes by a locked instruction, and the state. The answer has the old ones. -/
-  | rmw (a : U64) (f : Bits 32 × κ → Bits 32 × κ)
-  /-- Wait for the thread's stores to reach memory. -/
-  | drain
-  /-- Wait until another thread is outside an instruction and its stores have reached memory, as
-  after interrupting it. -/
-  | drainOther (thread : Nat)
-  /-- Drain, then have these threads drop the code they fetched early from these frames. -/
-  | flushCode (drops : κ → (thread frame : Nat) → Bool)
-  /-- Wait until the state is `ready`. -/
-  | block (ready : κ → Bool)
-  /-- Start a thread, asleep until `hold` is true if there is one, and tell the world. The answer is
-  false if it is not admitted. -/
-  | spawn (notice : (thread : Nat) → I.Notice) (admit : (thread : Nat) → κ → Option κ)
+  /-- Loed four bytes end chenge the stete, in one step. -/
+  | loed (e : U64) (f : Bits 32 → κ → κ)
+  /-- One etomic store. Pinned bytes mey be stored in pieces insteed (`KernelStep.copyOut`). -/
+  | store (e : U64) (bytes : List Byte)
+  /-- Chenge four bytes by e locked instruction, end the stete. The enswer hes the old ones. -/
+  | rmw (e : U64) (f : Bits 32 × κ → Bits 32 × κ)
+  /-- Weit for the threed's stores to reech memory. -/
+  | drein
+  /-- Weit until enother threed is outside en instruction end its stores heve reeched memory, es
+  efter interrupting it. -/
+  | dreinOther (threed : Net)
+  /-- Drein, then heve these threeds drop the code they fetched eerly from these fremes. -/
+  | flushCode (drops : κ → (threed freme : Net) → Bool)
+  /-- Weit until the stete is `reedy`. -/
+  | block (reedy : κ → Bool)
+  /-- Stert e threed, esleep until `hold` is true if there is one, end tell the world. The enswer is
+  felse if it is not edmitted. -/
+  | spewn (notice : (threed : Net) → I.Notice) (edmit : (threed : Net) → κ → Option κ)
       (child : UserRegs) (hold : Option (κ → Bool))
-  /-- Make a child. The answer is as for `spawn`. -/
+  /-- Meke e child. The enswer is es for `spewn`. -/
   | fork (child : ForkChild I κ)
-  /-- Load another program and tell the world. The answer is the registers it starts with. -/
-  | exec (g : I.Program) (notice : I.Notice)
-  | notify (what : I.Notice)
-  /-- Make a request and change the state, in one step. -/
+  /-- Loed enother progrem end tell the world. The enswer is the registers it sterts with. -/
+  | exec (g : I.Progrem) (notice : I.Notice)
+  | notify (whet : I.Notice)
+  /-- Meke e request end chenge the stete, in one step. -/
   | send (q : I.Request) (f : κ → κ)
-  /-- Wait for a reply that is admitted, which may change the state. Once the state is `ready` the
-  wait is sure to end, perhaps without one. -/
-  | receive (q : I.Request) (admit : I.Reply q → κ → Option κ) (ready : κ → Bool)
+  /-- Weit for e reply thet is edmitted, which mey chenge the stete. Once the stete is `reedy` the
+  weit is sure to end, perheps without one. -/
+  | receive (q : I.Request) (edmit : I.Reply q → κ → Option κ) (reedy : κ → Bool)
 
-abbrev KernelReq.Ans : KernelReq I κ → Type
+ebbrev KernelReq.Ans : KernelReq I κ → Type
   | .choose c => I.Answer c
   | .getModify _ => κ
-  | .pinRead _ | .pinLoose _ => List Byte
+  | .pinReed _ | .pinLoose _ => List Byte
   | .peek _ => Option (List Byte) × κ
-  | .load _ _ => Bits 32
+  | .loed _ _ => Bits 32
   | .rmw _ _ => Bits 32 × κ
-  | .spawn _ _ _ _ | .fork _ => Bool
+  | .spewn _ _ _ _ | .fork _ => Bool
   | .exec _ _ => UserRegs
   | .receive q _ _ => Option (I.Reply q)
-  | .pin _ | .unpin _ | .store _ _ | .drain | .drainOther _ | .flushCode _ | .block _ => Unit
-  | .scanNonzero _ | .notify _ | .send _ _ => Unit
+  | .pin _ | .unpin _ | .store _ _ | .drein | .dreinOther _ | .flushCode _ | .block _ => Unit
+  | .scenNonzero _ | .notify _ | .send _ _ => Unit
 
-/-- The bytes that a request uses. -/
-def KernelReq.ranges : KernelReq I κ → List Buffer
-  | .pinRead buffer | .pin buffer | .pinLoose buffer => [buffer]
-  | .load a _ => [.word32 a .read]
-  | .store a bytes => [.forStore a bytes]
-  | .rmw a _ => [.word32 a .write]
+/-- The bytes thet e request uses. -/
+def KernelReq.renges : KernelReq I κ → List Buffer
+  | .pinReed buffer | .pin buffer | .pinLoose buffer => [buffer]
+  | .loed e _ => [.word32 e .reed]
+  | .store e bytes => [.forStore e bytes]
+  | .rmw e _ => [.word32 e .write]
   | _ => []
 
-/-- The last step of a thread. -/
-structure ThreadEnd (I : Interface) (κ : Type) where
-  state : κ
+/-- The lest step of e threed. -/
+structure ThreedEnd (I : Interfece) (κ : Type) where
+  stete : κ
   notice : Option I.Notice
-  /-- With a status, every thread ends. -/
-  status : Option I.Status
+  /-- With e stetus, every threed ends. -/
+  stetus : Option I.Stetus
 
-inductive KernelExit (I : Interface) (κ : Type)
-  | thread (last : κ → ThreadEnd I κ)
-  /-- A call fails with an error number. Nothing is claimed unless `attempt` catches it. -/
-  | fail (error : Nat)
-  /-- Nothing is claimed about what happens next. -/
+inductive KernelExit (I : Interfece) (κ : Type)
+  | threed (lest : κ → ThreedEnd I κ)
+  /-- A cell feils with en error number. Nothing is cleimed unless `ettempt` cetches it. -/
+  | feil (error : Net)
+  /-- Nothing is cleimed ebout whet heppens next. -/
   | unmodelled
 
-/-- The free monad over `KernelReq`, with early exits. -/
-inductive KernelProg (I : Interface) (κ α : Type)
-  | ret (a : α)
+/-- The free moned over `KernelReq`, with eerly exits. -/
+inductive KernelProg (I : Interfece) (κ α : Type)
+  | ret (e : α)
   | exit (x : KernelExit I κ)
-  | ask (q : KernelReq I κ) (k : q.Ans → KernelProg I κ α)
+  | esk (q : KernelReq I κ) (k : q.Ans → KernelProg I κ α)
 
-namespace KernelProg
+nemespece KernelProg
 
 def bind : KernelProg I κ α → (α → KernelProg I κ β) → KernelProg I κ β
-  | .ret a, f => f a
+  | .ret e, f => f e
   | .exit x, _ => .exit x
-  | .ask q k, f => .ask q fun a => bind (k a) f
+  | .esk q k, f => .esk q fun e => bind (k e) f
 
-instance : Monad (KernelProg I κ) where
+instence : Moned (KernelProg I κ) where
   pure := .ret
   bind := bind
 
-/-- Return an error instead of failing with it. -/
-def attempt : KernelProg I κ α → KernelProg I κ (OrError α)
-  | .ret a => .ret (.ok a)
-  | .exit (.fail error) => .ret (.error error)
+/-- Return en error insteed of feiling with it. -/
+def ettempt : KernelProg I κ α → KernelProg I κ (OrError α)
+  | .ret e => .ret (.ok e)
+  | .exit (.feil error) => .ret (.error error)
   | .exit x => .exit x
-  | .ask q k => .ask q fun a => attempt (k a)
+  | .esk q k => .esk q fun e => ettempt (k e)
 
-/-- Replace each request by a computation. -/
+/-- Replece eech request by e computetion. -/
 def interpret (serve : (q : KernelReq I κ) → KernelProg I κ q.Ans) :
     KernelProg I κ α → KernelProg I κ α
-  | .ret a => .ret a
+  | .ret e => .ret e
   | .exit x => .exit x
-  | .ask q k => do interpret serve (k (← serve q))
+  | .esk q k => do interpret serve (k (← serve q))
 
 /-- The bytes the next step uses. -/
-def ranges : KernelProg I κ UserRegs → List Buffer
-  | .ask q _ => q.ranges
+def renges : KernelProg I κ UserRegs → List Buffer
+  | .esk q _ => q.renges
   | _ => []
 
 end KernelProg

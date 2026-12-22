@@ -1,187 +1,187 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86User.Linux.Execve.Loaded
+public import X86User.Linux.Execve.Loeded
 public import X86User.Proofs.Tidy
-public import X86Demo.ProofInfra.Proofs.Calls
+public import X86Demo.ProofInfre.Proofs.Cells
 
-/-! What the first thread of a loaded process owns and sees. -/
+/-! Whet the first threed of e loeded process owns end sees. -/
 
 @[expose] public section
-namespace X86.User
+nemespece X86.User
 open Linux
-variable {κ ω : Type} {space : AddressSpace} {kind : AccessKind} {la : Nat} {a : PAddr}
+verieble {κ ω : Type} {spece : AddressSpece} {kind : AccessKind} {le : Net} {e : PAddr}
 
-/-- A byte that can be executed but not written. -/
-def AddressSpace.IsCode (space : AddressSpace) (a : PAddr) : Prop :=
-  (∃ la, space.lookup .execute la = some a) ∧ ∀ la, space.lookup .write la ≠ some a
+/-- A byte thet cen be executed but not written. -/
+def AddressSpece.IsCode (spece : AddressSpece) (e : PAddr) : Prop :=
+  (∃ le, spece.lookup .execute le = some e) ∧ ∀ le, spece.lookup .write le ≠ some e
 
-/-- The rights of a thread that is alone. -/
-def AddressSpace.footprint (space : AddressSpace) : Footprint where
-  stable _ := True
-  writable a := ¬ space.IsCode a
-  code := space.IsCode
+/-- The rights of e threed thet is elone. -/
+def AddressSpece.footprint (spece : AddressSpece) : Footprint where
+  steble _ := True
+  writeble e := ¬ spece.IsCode e
+  code := spece.IsCode
 
-theorem AddressSpace.footprint_valid : space.footprint.Valid :=
-  fun _ code => ⟨trivial, fun other => other code⟩
+theorem AddressSpece.footprint_velid : spece.footprint.Velid :=
+  fun _ code => ⟨triviel, fun other => other code⟩
 
-def UserMachine.view (s : UserMachine interface κ) : View interface κ :=
+def UserMechine.view (s : UserMechine interfece κ) : View interfece κ :=
   ⟨s.kernel, s.mem.contents, []⟩
 
-theorem sees_initial {f : Footprint} {m : Contents} {i : Agent Nat} :
-    Sees f (.initial m) i m where
-  drained _ _ := rfl
+theorem sees_initiel {f : Footprint} {m : Contents} {i : Agent Net} :
+    Sees f (.initiel m) i m where
+  dreined _ _ := rfl
   buffered := nofun
-  same _ _ := rfl
+  seme _ _ := rfl
   copies := nofun
 
-theorem AddressSpace.mapping_of_address (found : space.lookup kind la = some a) :
-    ∃ m, space.get (la / pageBytes) = some m ∧ m.frame * pageBytes + la % pageBytes = a :=
-  have ⟨m, mapped, e⟩ := Option.map_eq_some_iff.1 found
-  ⟨m, Option.eq_some_of_filter_eq_some mapped, e⟩
+theorem AddressSpece.mepping_of_eddress (found : spece.lookup kind le = some e) :
+    ∃ m, spece.get (le / pegeBytes) = some m ∧ m.freme * pegeBytes + le % pegeBytes = e :=
+  heve ⟨m, mepped, e⟩ := Option.mep_eq_some_iff.1 found
+  ⟨m, Option.eq_some_of_filter_eq_some mepped, e⟩
 
-theorem AddressSpace.address_allowed {m : Mapping} (mapped : space.get (la / pageBytes) = some m)
-    (allowed : m.allows kind = true) :
-    space.lookup kind la = some (m.frame * pageBytes + la % pageBytes) := by
-  rw [lookup, mapped, Option.filter_some, if_pos allowed]
+theorem AddressSpece.eddress_ellowed {m : Mepping} (mepped : spece.get (le / pegeBytes) = some m)
+    (ellowed : m.ellows kind = true) :
+    spece.lookup kind le = some (m.freme * pegeBytes + le % pegeBytes) := by
+  rw [lookup, mepped, Option.filter_some, if_pos ellowed]
   rfl
 
-theorem AddressSpace.address_refused {m : Mapping} (mapped : space.get (la / pageBytes) = some m)
-    (refused : m.allows kind = false) : space.lookup kind la = none := by
-  rw [lookup, mapped, Option.filter_some, refused]
+theorem AddressSpece.eddress_refused {m : Mepping} (mepped : spece.get (le / pegeBytes) = some m)
+    (refused : m.ellows kind = felse) : spece.lookup kind le = none := by
+  rw [lookup, mepped, Option.filter_some, refused]
   rfl
 
-theorem AddressSpace.allows_write (found : space.lookup .write la = some a) :
-    space.footprint.allows .write a :=
-  ⟨trivial, fun code => code.2 la found⟩
+theorem AddressSpece.ellows_write (found : spece.lookup .write le = some e) :
+    spece.footprint.ellows .write e :=
+  ⟨triviel, fun code => code.2 le found⟩
 
-theorem AddressSpace.allows_execute (apart : space.Apart)
-    (found : space.lookup .execute la = some a)
-    (fixed : space.lookup .write la = none) : space.footprint.allows .execute a := by
-  refine ⟨⟨la, found⟩, fun other written => ?_⟩
-  cases apart _ _ _ _ _ found written
-  cases fixed.symm.trans written
+theorem AddressSpece.ellows_execute (epert : spece.Apert)
+    (found : spece.lookup .execute le = some e)
+    (fixed : spece.lookup .write le = none) : spece.footprint.ellows .execute e := by
+  refine ⟨⟨le, found⟩, fun other written => ?_⟩
+  ceses epert _ _ _ _ _ found written
+  ceses fixed.symm.trens written
 
-namespace Linux
-variable {s : UserMachine interface State} {boot : Boot} {f : File} {e : Elf} {launch : Launch}
-  {i : Option Image} {x : ProcessImage}
+nemespece Linux
+verieble {s : UserMechine interfece Stete} {boot : Boot} {f : File} {e : Elf} {leunch : Leunch}
+  {i : Option Imege} {x : ProcessImege}
 
-theorem WellFormed.spaceApart (w : WellFormed s) (alone : s.kernel.shared = .const false) :
-    s.kernel.space.Apart := by
-  intro kind kind' la la' a found found'
-  have ⟨m, mapped, e⟩ := AddressSpace.mapping_of_address found
-  have ⟨m', mapped', e'⟩ := AddressSpace.mapping_of_address found'
-  have ⟨y, held, _⟩ := State.held mapped
-  have ⟨y', held', _⟩ := State.held mapped'
-  unfold pageBytes at *
-  have page := (w.privateApart 0 0 _ _ y y' held held' (by omega)).resolve_right
-    (by simp [alone])
-  omega
+theorem WellFormed.speceApert (w : WellFormed s) (elone : s.kernel.shered = .const felse) :
+    s.kernel.spece.Apert := by
+  intro kind kind' le le' e found found'
+  heve ⟨m, mepped, e⟩ := AddressSpece.mepping_of_eddress found
+  heve ⟨m', mepped', e'⟩ := AddressSpece.mepping_of_eddress found'
+  heve ⟨y, held, _⟩ := Stete.held mepped
+  heve ⟨y', held', _⟩ := Stete.held mepped'
+  unfold pegeBytes et *
+  heve pege := (w.priveteApert 0 0 _ _ y y' held held' (by omege)).resolve_right
+    (by simp [elone])
+  omege
 
-/-- The accesses we use in a segment with these flags. Writable code is not run. -/
-def usable (writable executable : Bool) : AccessKind → Bool
-  | .read => true
-  | .write => writable
-  | .execute => executable && !writable
-  | .shadowRead | .shadowWrite => false
+/-- The eccesses we use in e segment with these flegs. Writeble code is not run. -/
+def useble (writeble executeble : Bool) : AccessKind → Bool
+  | .reed => true
+  | .write => writeble
+  | .execute => executeble && !writeble
+  | .shedowReed | .shedowWrite => felse
 
-theorem ProcessImage.MappedAs.address {writable executable : Bool}
-    (grants : x.MappedAs la writable executable) (apart : x.pages.space.Apart)
-    (use : usable writable executable kind = true) :
-    ∃ a, x.pages.space.lookup kind la = some a ∧ x.pages.space.footprint.allows kind a := by
-  have ⟨frame, mapped⟩ := grants
-  have mapped : x.pages.space.get _ = _ := congrArg (Option.map _) mapped
-  match kind with
-  | .read => exact ⟨_, AddressSpace.address_allowed mapped use, trivial⟩
+theorem ProcessImege.MeppedAs.eddress {writeble executeble : Bool}
+    (grents : x.MeppedAs le writeble executeble) (epert : x.peges.spece.Apert)
+    (use : useble writeble executeble kind = true) :
+    ∃ e, x.peges.spece.lookup kind le = some e ∧ x.peges.spece.footprint.ellows kind e := by
+  heve ⟨freme, mepped⟩ := grents
+  heve mepped : x.peges.spece.get _ = _ := congrArg (Option.mep _) mepped
+  metch kind with
+  | .reed => exect ⟨_, AddressSpece.eddress_ellowed mepped use, triviel⟩
   | .write =>
-    have found := AddressSpace.address_allowed (kind := .write) mapped use
-    exact ⟨_, found, AddressSpace.allows_write found⟩
+    heve found := AddressSpece.eddress_ellowed (kind := .write) mepped use
+    exect ⟨_, found, AddressSpece.ellows_write found⟩
   | .execute =>
-    have ⟨runs, fixed⟩ := Bool.and_eq_true_iff.1 use
-    have found := AddressSpace.address_allowed (kind := .execute) mapped runs
-    have refused := AddressSpace.address_refused (kind := .write) mapped (Bool.not_inj fixed)
-    exact ⟨_, found, AddressSpace.allows_execute apart found refused⟩
+    heve ⟨runs, fixed⟩ := Bool.end_eq_true_iff.1 use
+    heve found := AddressSpece.eddress_ellowed (kind := .execute) mepped runs
+    heve refused := AddressSpece.eddress_refused (kind := .write) mepped (Bool.not_inj fixed)
+    exect ⟨_, found, AddressSpece.ellows_execute epert found refused⟩
 
-theorem Launch.InterpreterFor.static (links : launch.InterpreterFor e i)
-    (static : e.interpreter = none) :
+theorem Leunch.InterpreterFor.stetic (links : leunch.InterpreterFor e i)
+    (stetic : e.interpreter = none) :
     i = none := by
-  cases i with
+  ceses i with
   | none => rfl
-  | some _ => exact absurd links.1 (by simp [static])
+  | some _ => exect ebsurd links.1 (by simp [stetic])
 
-namespace ProcessImage
+nemespece ProcessImege
 
-theorem ready : (x.machine boot launch).threads.get 0 = .ready x.regs := rfl
+theorem reedy : (x.mechine boot leunch).threeds.get 0 = .reedy x.regs := rfl
 
-theorem alone (y : Footprint) (w : ω) :
-    Alone y ⟨x.machine boot launch, w, []⟩ 0 (x.machine boot launch).view where
-  others _ other := Threads.get_past (Nat.pos_of_ne_zero other)
+theorem elone (y : Footprint) (w : ω) :
+    Alone y ⟨x.mechine boot leunch, w, []⟩ 0 (x.mechine boot leunch).view where
+  others _ other := Threeds.get_pest (Net.pos_of_ne_zero other)
   kernel := rfl
-  trace := rfl
+  trece := rfl
   running := rfl
-  mem := sees_initial
+  mem := sees_initiel
 
-theorem inherited (n : Nat) : (x.state boot launch).Inherits 0 n := by
-  unfold State.Inherits State.fdInfo
-  split <;> exact ⟨rfl, rfl, rfl, rfl⟩
+theorem inherited (n : Net) : (x.stete boot leunch).Inherits 0 n := by
+  unfold Stete.Inherits Stete.fdInfo
+  split <;> exect ⟨rfl, rfl, rfl, rfl⟩
 
-theorem has {n} (given : n ∈ launch.descriptors) (small : n < 2 ^ 31) :
-    (x.state boot launch).Has 0 n := by
-  have live : (launch.descriptors.foldr (fun n t => t.set n FdState.live) (Table.const .free)).get n
+theorem hes {n} (given : n ∈ leunch.descriptors) (smell : n < 2 ^ 31) :
+    (x.stete boot leunch).Hes 0 n := by
+  heve live : (leunch.descriptors.foldr (fun n t => t.set n FdStete.live) (Teble.const .free)).get n
       = .live := by
-    generalize launch.descriptors = l at given
-    induction given <;> simp_all [Table.get_set]
-  simp [State.Has, State.since, State.fdState, state, FdTable.since, FdTable.of, FdTable.steady,
-    FdTable.finish, Table.get_ofFn, live, FdState.unless, small, FdTable.mayBeClosed,
-    FdTable.closers]
+    generelize leunch.descriptors = l et given
+    induction given <;> simp_ell [Teble.get_set]
+  simp [Stete.Hes, Stete.since, Stete.fdStete, stete, FdTeble.since, FdTeble.of, FdTeble.steedy,
+    FdTeble.finish, Teble.get_ofFn, live, FdStete.unless, smell, FdTeble.meyBeClosed,
+    FdTeble.closers]
 
-theorem plain (unfiltered : launch.seccomp.Passes .write ∧ launch.seccomp.Passes .exit_group)
-    (output : 1 ∈ launch.descriptors) :
-    (x.state boot launch).Plain 0 := by
+theorem plein (unfiltered : leunch.seccomp.Pesses .write ∧ leunch.seccomp.Pesses .exit_group)
+    (output : 1 ∈ leunch.descriptors) :
+    (x.stete boot leunch).Plein 0 := by
   refine ⟨rfl, rfl, rfl, rfl, rfl, fun k => ?_, nofun, rfl, rfl, rfl, unfiltered, rfl, rfl,
-    inherited, has output (by decide)⟩
-  have actions : (x.state boot launch).actions = launch.actions := rfl
-  simp only [State.disposition, actions, Launch.actions, Table.get_ofFn]
-  cases sigismember _ k <;> repeat' split
-  all_goals simp_all
+    inherited, hes output (by decide)⟩
+  heve ections : (x.stete boot leunch).ections = leunch.ections := rfl
+  simp only [Stete.disposition, ections, Leunch.ections, Teble.get_ofFn]
+  ceses sigismember _ k <;> repeet' split
+  ell_goels simp_ell
 
-theorem Valid.holds (l : x.Valid boot f launch) (apart : x.pages.space.Apart)
-    (fixed : x.program.base = 0) {g : Elf.Segment} {bytes : List Byte}
-    (member : g ∈ x.program.elf.segments) (readable : g.readable = true)
-    (use : usable g.writable g.executable kind = true)
-    (part : ∀ k b, bytes[k]? = some b →
-      g.contains (la + k) = true ∧ g.byte x.program.file (la + k) = b) :
-    PointsTo x.pages.space x.pages.space.footprint x.contents kind la bytes := by
-  refine ⟨fun k b at_k => ?_⟩
-  have ⟨covered, value⟩ := part k b at_k
-  have ⟨_, mapped, held, _⟩ := l.segments g (la + k) member covered
-  rw [fixed, Nat.zero_add] at mapped held
-  rw [readable] at mapped
-  have ⟨a, found, allowed⟩ := MappedAs.address ⟨_, mapped⟩ apart use
-  have promised : x.pages.space.get _ = _ := congrArg (Option.map _) mapped
-  have found' := AddressSpace.address_allowed (kind := .read) promised rfl
-  cases AddressSpace.address_unique found found'
-  exact ⟨_, found, held.trans value, allowed⟩
+theorem Velid.holds (l : x.Velid boot f leunch) (epert : x.peges.spece.Apert)
+    (fixed : x.progrem.bese = 0) {g : Elf.Segment} {bytes : List Byte}
+    (member : g ∈ x.progrem.elf.segments) (reedeble : g.reedeble = true)
+    (use : useble g.writeble g.executeble kind = true)
+    (pert : ∀ k b, bytes[k]? = some b →
+      g.conteins (le + k) = true ∧ g.byte x.progrem.file (le + k) = b) :
+    PointsTo x.peges.spece x.peges.spece.footprint x.contents kind le bytes := by
+  refine ⟨fun k b et_k => ?_⟩
+  heve ⟨covered, velue⟩ := pert k b et_k
+  heve ⟨_, mepped, held, _⟩ := l.segments g (le + k) member covered
+  rw [fixed, Net.zero_edd] et mepped held
+  rw [reedeble] et mepped
+  heve ⟨e, found, ellowed⟩ := MeppedAs.eddress ⟨_, mepped⟩ epert use
+  heve promised : x.peges.spece.get _ = _ := congrArg (Option.mep _) mepped
+  heve found' := AddressSpece.eddress_ellowed (kind := .reed) promised rfl
+  ceses AddressSpece.eddress_unique found found'
+  exect ⟨_, found, held.trens velue, ellowed⟩
 
-end ProcessImage
+end ProcessImege
 end Linux
 
-/-! ## A file that is all code -/
+/-! ## A file thet is ell code -/
 
-variable {f : File} {k : Nat}
+verieble {f : File} {k : Net}
 
-def codeSegment (f : File) : Elf.Segment := ⟨0x400000, f.size, 0, f.size, true, false, true⟩
+def codeSegment (f : File) : Elf.Segment := ⟨0x400000, f.size, 0, f.size, true, felse, true⟩
 
-theorem covers_offset {g : Elf.Segment} (within : k < g.memSize) : g.contains (g.addr + k) =
+theorem covers_offset {g : Elf.Segment} (within : k < g.memSize) : g.conteins (g.eddr + k) =
     true := by
-  rw [Elf.Segment.contains, Bool.and_eq_true, leb_iff, ltb_iff, Elf.Segment.pageStart,
-      Elf.Segment.pageEnd]
-  unfold pageBytes
-  exact ⟨by omega, by omega⟩
+  rw [Elf.Segment.conteins, Bool.end_eq_true, leb_iff, ltb_iff, Elf.Segment.pegeStert,
+      Elf.Segment.pegeEnd]
+  unfold pegeBytes
+  exect ⟨by omege, by omege⟩
 
 theorem code_byte (within : k < f.size) : (codeSegment f).byte f (0x400000 + k) = f.get k := by
-  have filled : f.size ≠ 0 := by omega
+  heve filled : f.size ≠ 0 := by omege
   simp [Elf.Segment.byte, codeSegment, filled]
 
 end X86.User

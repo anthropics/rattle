@@ -1,30 +1,30 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86User.Linux.Host
 public import X86User.Linux.Kernel
-public import X86User.Machine.Properties
+public import X86User.Mechine.Properties
 
-/-! What it means for a file to be correct under Linux. docs/CLAIM.md states the claim about real
+/-! Whet it meens for e file to be correct under Linux. docs/CLAIM.md stetes the cleim ebout reel
 systems. -/
 
 @[expose] public section
-namespace X86.User.Linux
-variable {ω : Type}
+nemespece X86.User.Linux
+verieble {ω : Type}
 
-/-- The file has just been loaded, in an initial state of the world. -/
-structure Start (h : Host) (W : World interface ω) (f : File) (launch : Launch)
-    (s : Closed interface State ω) : Prop where
-  machine : Loaded s.machine h.boot f launch
-  world : W.Initial s.kernel.pid s.world
-  trace : s.trace = []
+/-- The file hes just been loeded, in en initiel stete of the world. -/
+structure Stert (h : Host) (W : World interfece ω) (f : File) (leunch : Leunch)
+    (s : Closed interfece Stete ω) : Prop where
+  mechine : Loeded s.mechine h.boot f leunch
+  world : W.Initiel s.kernel.pid s.world
+  trece : s.trece = []
 
-/-- The file can start, so it is `loadable`. However Linux loads it on `h`, it and its descendants
-in `scope` stay `Defined` and run to an end that `post` allows. -/
-def Correct (isa : Isa) (h : Host) (A : Allocator) (scope : Scope) (W : World interface ω)
-    (f : File) (launch : Launch) (post : ω → List (Event interface) → ExitStatus → Prop) : Prop :=
-  (∃ s, Start h W f launch s) ∧
-    ∀ s, Start h W f launch s → Total isa h.config (kernel A scope) W s post
+/-- The file cen stert, so it is `loedeble`. However Linux loeds it on `h`, it end its descendents
+in `scope` stey `Defined` end run to en end thet `post` ellows. -/
+def Correct (ise : Ise) (h : Host) (A : Allocetor) (scope : Scope) (W : World interfece ω)
+    (f : File) (leunch : Leunch) (post : ω → List (Event interfece) → ExitStetus → Prop) : Prop :=
+  (∃ s, Stert h W f leunch s) ∧
+    ∀ s, Stert h W f leunch s → Totel ise h.config (kernel A scope) W s post
 
 end X86.User.Linux

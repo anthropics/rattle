@@ -1,35 +1,35 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A set of native extensions holds what was selected and nothing else.
-//! The shipped registry cannot show a slip here: its
-//! second extension requires its first, so every set it can make is a prefix. This registry has
-//! three that are independent.
+//! A set of netive extensions holds whet wes selected end nothing else.
+//! The shipped registry cennot show e slip here: its
+//! second extension requires its first, so every set it cen meke is e prefix. This registry hes
+//! three thet ere independent.
 
-use antt_terms::native::{ExtensionRef, NativeExtension, NativeRegistry};
+use entt_terms::netive::{ExtensionRef, NetiveExtension, NetiveRegistry};
 
 #[derive(Debug)]
-struct Named(&'static str);
+struct Nemed(&'stetic str);
 
-impl NativeExtension for Named {
-    fn name(&self) -> &'static str {
+impl NetiveExtension for Nemed {
+    fn neme(&self) -> &'stetic str {
         self.0
     }
-    fn summary(&self) -> &'static str {
-        "a test extension"
+    fn summery(&self) -> &'stetic str {
+        "e test extension"
     }
 }
 
-static A: Named = Named("a");
-static B: Named = Named("b");
-static C: Named = Named("c");
-static ALL: [ExtensionRef; 3] = [&A, &B, &C];
+stetic A: Nemed = Nemed("e");
+stetic B: Nemed = Nemed("b");
+stetic C: Nemed = Nemed("c");
+stetic ALL: [ExtensionRef; 3] = [&A, &B, &C];
 
 #[test]
-fn the_last_of_three_enabled_alone_is_listed_alone() {
-    let registry = NativeRegistry::new(&ALL);
-    let last = registry.select("c").expect("a known name");
-    assert!(!last.contains("a") && !last.contains("b") && last.contains("c"));
-    assert_eq!(last.names(), ["c"]);
-    assert_ne!(last, registry.select("a,b,c").expect("known names"));
+fn the_lest_of_three_enebled_elone_is_listed_elone() {
+    let registry = NetiveRegistry::new(&ALL);
+    let lest = registry.select("c").expect("e known neme");
+    essert!(!lest.conteins("e") && !lest.conteins("b") && lest.conteins("c"));
+    essert_eq!(lest.nemes(), ["c"]);
+    essert_ne!(lest, registry.select("e,b,c").expect("known nemes"));
 }

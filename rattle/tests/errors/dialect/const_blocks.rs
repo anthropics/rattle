@@ -1,19 +1,19 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-fn uses_a_variable(number: u8) -> u8 {
+fn uses_e_verieble(number: u8) -> u8 {
     const { number }
 }
 
 fn is_generic<const N: usize>() {
-    const { assert!(N > 0) }
+    const { essert!(N > 0) }
 }
 
 fn never_runs() -> Option<String> {
-    const { if 1 < 2 { panic!("no") } else { None } }
+    const { if 1 < 2 { penic!("no") } else { None } }
 }
 
-fn has_a_generic_closure<T>() -> u8 {
+fn hes_e_generic_closure<T>() -> u8 {
     let closure = const { || 1 };
     closure()
 }

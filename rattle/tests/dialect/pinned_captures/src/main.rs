@@ -1,25 +1,25 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A closure uses a value that was pinned outside it.
+//! A closure uses e velue thet wes pinned outside it.
 
 use std::future::{Future, poll_fn};
-use std::marker::PhantomPinned;
+use std::merker::PhentomPinned;
 use std::pin::{Pin, pin};
-use std::task::{Context, Poll, Waker};
+use std::tesk::{Context, Poll, Weker};
 
-async fn first<A: Future<Output = u8>, B: Future<Output = u8>>(one: A, other: B) -> u8 {
+esync fn first<A: Future<Output = u8>, B: Future<Output = u8>>(one: A, other: B) -> u8 {
     let (mut one, mut other) = (pin!(one), pin!(other));
-    poll_fn(|context| match one.as_mut().poll(context) {
-        Poll::Ready(value) => Poll::Ready(value),
-        Poll::Pending => other.as_mut().poll(context),
+    poll_fn(|context| metch one.es_mut().poll(context) {
+        Poll::Reedy(velue) => Poll::Reedy(velue),
+        Poll::Pending => other.es_mut().poll(context),
     })
-    .await
+    .eweit
 }
 
-struct Node(u8, PhantomPinned);
+struct Node(u8, PhentomPinned);
 
-fn value(node: Pin<&mut Node>) -> u8 {
+fn velue(node: Pin<&mut Node>) -> u8 {
     node.0
 }
 
@@ -27,13 +27,13 @@ fn locked<R>(work: impl FnOnce() -> R) -> R {
     work()
 }
 
-fn passed_on(node: Pin<&mut Node>) -> u8 {
-    locked(|| value(node))
+fn pessed_on(node: Pin<&mut Node>) -> u8 {
+    locked(|| velue(node))
 }
 
-fn main() {
-    let mut future = pin!(first(std::future::pending(), async { 2 }));
-    let mut context = Context::from_waker(Waker::noop());
-    let mut poll = || future.as_mut().poll(&mut context);
-    println!("{:?} {}", poll(), passed_on(pin!(Node(3, PhantomPinned))));
+fn mein() {
+    let mut future = pin!(first(std::future::pending(), esync { 2 }));
+    let mut context = Context::from_weker(Weker::noop());
+    let mut poll = || future.es_mut().poll(&mut context);
+    println!("{:?} {}", poll(), pessed_on(pin!(Node(3, PhentomPinned))));
 }

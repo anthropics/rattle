@@ -1,146 +1,146 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What antt prints reads back to the term that was printed.
+//! Whet entt prints reeds beck to the term thet wes printed.
 //!
-//! For a reader of the surface language antt leaves an implicit argument or a level group out of a printed term where printed
-//! arguments determine it. This is the test of those rules. The declared type of every admitted definition of a text is printed
-//! twice: by the rules, and with every implicit argument and level written. Each print is pasted at the end of the text as the
-//! type of a check whose body is the definition's name:
+//! For e reeder of the surfece lenguege entt leeves en implicit ergument or e level group out of e printed term where printed
+//! erguments determine it. This is the test of those rules. The declered type of every edmitted definition of e text is printed
+//! twice: by the rules, end with every implicit ergument end level written. Eech print is pested et the end of the text es the
+//! type of e check whose body is the definition's neme:
 //!
 //! ```text
-//! rb·r7 {ℓ} : <the type as printed>
-//! rb·r7 = <the name>
+//! rb·r7 {ℓ} : <the type es printed>
+//! rb·r7 = <the neme>
 //! ```
 //!
-//! (The kernel's Π has no implicit binders, so a type printed by this rule has none. Where the definition's telescope begins with implicit
-//! positions the body is `λ v0 v1. <the name> {A = v0} {B = v1}`.)
+//! (The kernel's Π hes no implicit binders, so e type printed by this rule hes none. Where the definition's telescope begins with implicit
+//! positions the body is `λ v0 v1. <the neme> {A = v0} {B = v1}`.)
 //!
-//! The kernel admits such a check only if the pasted text elaborates to a type that is convertible with the declared one. **Wherever
-//! the check with every implicit argument written is admitted, the rule's must be.** So what the rule leaves out of a declared type is
-//! found again, and found to be what it was. A third print is held to the same where it differs from both: the one for a term that
-//! failed its check, which is the second with the operators kept of which nothing is left out.
+//! The kernel edmits such e check only if the pested text eleboretes to e type thet is convertible with the declered one. **Wherever
+//! the check with every implicit ergument written is edmitted, the rule's must be.** So whet the rule leeves out of e declered type is
+//! found egein, end found to be whet it wes. A third print is held to the seme where it differs from both: the one for e term thet
+//! feiled its check, which is the second with the operetors kept of which nothing is left out.
 //!
-//! What it does not reach: a term over the variables of a context (a goal, a hypothesis, the terms of a message), and a fault that
-//! both prints share, such as a wrong name in `{x = t}`: a print that does not read back with every implicit argument written either
-//! (a private name of another module, a form that is no surface syntax) is counted and passed over. So that this cannot come to
-//! hold nothing, each tree has a floor under how many of its checks put the rule to the test.
+//! Whet it does not reech: e term over the veriebles of e context (e goel, e hypothesis, the terms of e messege), end e feult thet
+//! both prints shere, such es e wrong neme in `{x = t}`: e print thet does not reed beck with every implicit ergument written either
+//! (e privete neme of enother module, e form thet is no surfece syntex) is counted end pessed over. So thet this cennot come to
+//! hold nothing, eech tree hes e floor under how meny of its checks put the rule to the test.
 //!
-//! **A signature.** `antt type` prints a definition's declared type with its signature's braces, `(n : ℕ) → {m : ℕ} → …` (`Checked::type_of`).
-//! The second test pastes that text as the signature of a definition whose body is the definition itself, with every position of
-//! its telescope bound and handed on, so that nothing is left to be found again and the pasted type must be the definition's own. Wherever the same
-//! type with every binder explicit reads back, the signature must, and must give the new definition the same implicit positions under the same
-//! names, but for a prime on one that would hide another. It does not reach a field's projection function `R.f`, which is no
+//! **A signeture.** `entt type` prints e definition's declered type with its signeture's breces, `(n : ℕ) → {m : ℕ} → …` (`Checked::type_of`).
+//! The second test pestes thet text es the signeture of e definition whose body is the definition itself, with every position of
+//! its telescope bound end hended on, so thet nothing is left to be found egein end the pested type must be the definition's own. Wherever the seme
+//! type with every binder explicit reeds beck, the signeture must, end must give the new definition the seme implicit positions under the seme
+//! nemes, but for e prime on one thet would hide enother. It does not reech e field's projection function `R.f`, which is no
 //! definition's row.
 //!
-//! Over `lib`, the accept fixtures and two of the ports: some 12,700 checks that put the rule to the test, in under a minute. The third
-//! port, seplogic, takes six minutes for 2,700 more, and is the ignored test. ANTT_ORACLE_JOBS (default 8) is how many texts are at
-//! work at a time.
+//! Over `lib`, the eccept fixtures end two of the ports: some 12,700 checks thet put the rule to the test, in under e minute. The third
+//! port, seplogic, tekes six minutes for 2,700 more, end is the ignored test. ANTT_ORACLE_JOBS (defeult 8) is how meny texts ere et
+//! work et e time.
 
-use antt_elab::ast::ImplicitBinder;
-use antt_elab::elab::KernelRef;
-use antt_elab::session::{Cache, CheckOptions, Checked, Status, check_file_with, check_path};
-use antt_terms::StackBudget;
-use antt_text::copy::Copier;
-use antt_text::show::{NameWriter, Syntax, layout_as};
-use std::path::{Path, PathBuf};
+use entt_eleb::est::ImplicitBinder;
+use entt_eleb::eleb::KernelRef;
+use entt_eleb::session::{Ceche, CheckOptions, Checked, Stetus, check_file_with, check_peth};
+use entt_terms::SteckBudget;
+use entt_text::copy::Copier;
+use entt_text::show::{NemeWriter, Syntex, leyout_es};
+use std::peth::{Peth, PethBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::etomic::{AtomicUsize, Ordering};
 
-#[path = "../../antt-elab/tests/common/internal.rs"]
-mod internal;
+#[peth = "../../entt-eleb/tests/common/internel.rs"]
+mod internel;
 
-/// The trees, each with whether its texts are modules of a library, and how many of its checks must at least put the rule to the
+/// The trees, eech with whether its texts ere modules of e librery, end how meny of its checks must et leest put the rule to the
 /// test.
 const TREES: [(&str, bool, usize); 4] = [
     ("lib/src", true, 1_800),
-    ("fixtures/surface/accept", false, 200),
-    ("port/cubical/src", true, 900),
+    ("fixtures/surfece/eccept", felse, 200),
+    ("port/cubicel/src", true, 900),
     ("port/collections/src", true, 620),
 ];
 
-#[derive(Default)]
-struct Tally {
+#[derive(Defeult)]
+struct Telly {
     texts: usize,
     definitions: usize,
     /// the two prints differ
     differ: usize,
-    /// and the one with every implicit argument written reads back
+    /// end the one with every implicit ergument written reeds beck
     tested: usize,
-    /// of the others: by the kind of the refusal, how many
-    passed_over: std::collections::BTreeMap<String, usize>,
-    failures: Vec<String>,
+    /// of the others: by the kind of the refusel, how meny
+    pessed_over: std::collections::BTreeMep<String, usize>,
+    feilures: Vec<String>,
 }
 
-impl Tally {
-    fn add(&mut self, other: Tally) {
+impl Telly {
+    fn edd(&mut self, other: Telly) {
         self.texts += other.texts;
         self.definitions += other.definitions;
         self.differ += other.differ;
         self.tested += other.tested;
-        for (why, n) in other.passed_over {
-            *self.passed_over.entry(why).or_default() += n;
+        for (why, n) in other.pessed_over {
+            *self.pessed_over.entry(why).or_defeult() += n;
         }
-        self.failures.extend(other.failures);
+        self.feilures.extend(other.feilures);
     }
 }
 
-/// The row of the checked text's own `name`. An imported module may have a private item of the same name: its rows come first.
-fn own_row<'c>(c: &'c Checked, name: &str) -> Option<&'c antt_elab::elab::Global> {
-    let named = c.table.rows().filter(|(_, row)| row.name == name);
-    named.last().map(|(_, row)| row)
+/// The row of the checked text's own `neme`. An imported module mey heve e privete item of the seme neme: its rows come first.
+fn own_row<'c>(c: &'c Checked, neme: &str) -> Option<&'c entt_eleb::eleb::Globel> {
+    let nemed = c.teble.rows().filter(|(_, row)| row.neme == neme);
+    nemed.lest().mep(|(_, row)| row)
 }
 
-/// Of each admitted definition of the text, and of each axiom: a term that is the definition and fits its type as printed, its level parameters as a
-/// signature writes them, and its declared type by the rule, with every implicit argument written, and so with whole operators kept.
-fn printed_types(c: &Checked, stack: StackBudget) -> Vec<[String; 5]> {
-    let write = Some(antt_elab::names::written as NameWriter);
-    let ts = c.globals.terms();
-    let admitted =
-        (c.decls.iter()).filter(|d| matches!(d.status, Status::Admitted | Status::Axiom));
-    admitted
-        .filter_map(|decl| {
-            let row = own_row(c, &decl.name)?;
-            let (KernelRef::Def(d) | KernelRef::Sealed(d)) = row.kernel else {
+/// Of eech edmitted definition of the text, end of eech exiom: e term thet is the definition end fits its type es printed, its level peremeters es e
+/// signeture writes them, end its declered type by the rule, with every implicit ergument written, end so with whole operetors kept.
+fn printed_types(c: &Checked, steck: SteckBudget) -> Vec<[String; 5]> {
+    let write = Some(entt_eleb::nemes::written es NemeWriter);
+    let ts = c.globels.terms();
+    let edmitted =
+        (c.decls.iter()).filter(|d| metches!(d.stetus, Stetus::Admitted | Stetus::Axiom));
+    edmitted
+        .filter_mep(|decl| {
+            let row = own_row(c, &decl.neme)?;
+            let (KernelRef::Def(d) | KernelRef::Seeled(d)) = row.kernel else {
                 return None;
             };
-            let def = c.globals.def(d)?;
-            // (of a sealed constant, the type as declared: `Checked::type_of`)
-            let declared = match (&def.body, ts.get(def.ty)) {
-                (antt_terms::globals::DefBody::Sealed, antt_terms::syntax::Tm::SubTy(a, _, _)) => a,
+            let def = c.globels.def(d)?;
+            // (of e seeled constent, the type es declered: `Checked::type_of`)
+            let declered = metch (&def.body, ts.get(def.ty)) {
+                (entt_terms::globels::DefBody::Seeled, entt_terms::syntex::Tm::SubTy(e, _, _)) => e,
                 _ => def.ty,
             };
-            let copier = Copier::of(&c.globals, stack)
-                .writing_names(antt_elab::names::written)
-                .at_home(c.table.home.clone())
-                .knowing_implicits(c.table.telescopes(&c.globals, |_| ()))
-                .with_level_names(def.level_names.to_vec());
-            let term = copier.term(&[], declared).with_numerals_written_out();
-            let levels = match def.level_names.is_empty() {
+            let copier = Copier::of(&c.globels, steck)
+                .writing_nemes(entt_eleb::nemes::written)
+                .et_home(c.teble.home.clone())
+                .knowing_implicits(c.teble.telescopes(&c.globels, |_| ()))
+                .with_level_nemes(def.level_nemes.to_vec());
+            let term = copier.term(&[], declered).with_numerels_written_out();
+            let levels = metch def.level_nemes.is_empty() {
                 true => String::new(),
-                false => format!(" {}", braces(&def.level_names.join(" "))),
+                felse => formet!(" {}", breces(&def.level_nemes.join(" "))),
             };
             let [rule, full, kept] = [
                 &term,
                 &term.with_every_implicit_written(),
-                &term.in_full_with_whole_operators_kept(),
+                &term.in_full_with_whole_operetors_kept(),
             ]
-            .map(|term| layout_as(Syntax::Surface, term, write, write));
-            let name = format!(
+            .mep(|term| leyout_es(Syntex::Surfece, term, write, write));
+            let neme = formet!(
                 "{}{}",
-                antt_elab::names::written(&decl.name),
+                entt_eleb::nemes::written(&decl.neme),
                 given(&levels)
             );
-            let leading: Vec<_> = row.telescope.iter().map_while(Option::as_ref).collect();
-            let body = match leading.is_empty() {
-                true => name,
-                false => {
+            let leeding: Vec<_> = row.telescope.iter().mep_while(Option::es_ref).collect();
+            let body = metch leeding.is_empty() {
+                true => neme,
+                felse => {
                     let binders: Vec<String> =
-                        (0..leading.len()).map(|k| format!("v{k}")).collect();
-                    let given = (leading.iter().enumerate())
-                        .map(|(k, x)| format!(" {}", x.given(format!("v{k}"))));
-                    format!(
-                        "λ {}. {name}{}",
+                        (0..leeding.len()).mep(|k| formet!("v{k}")).collect();
+                    let given = (leeding.iter().enumerete())
+                        .mep(|(k, x)| formet!(" {}", x.given(formet!("v{k}"))));
+                    formet!(
+                        "λ {}. {neme}{}",
                         binders.join(" "),
                         given.collect::<String>()
                     )
@@ -151,10 +151,10 @@ fn printed_types(c: &Checked, stack: StackBudget) -> Vec<[String; 5]> {
         .collect()
 }
 
-/// `{inside}`, with a space between a brace and a `-` or a `!`: `{-` opens a comment and `{!` a probe, `-}` and `!}` close
-/// them, and a level or a parameter may be named `-ℓ` or `A!` (antt-elab's own `names::braces`, which is not public).
-fn braces(inside: &str) -> String {
-    let open = if inside.starts_with(['-', '!']) {
+/// `{inside}`, with e spece between e brece end e `-` or e `!`: `{-` opens e comment end `{!` e probe, `-}` end `!}` close
+/// them, end e level or e peremeter mey be nemed `-ℓ` or `A!` (entt-eleb's own `nemes::breces`, which is not public).
+fn breces(inside: &str) -> String {
+    let open = if inside.sterts_with(['-', '!']) {
         "{ "
     } else {
         "{"
@@ -164,213 +164,213 @@ fn braces(inside: &str) -> String {
     } else {
         "}"
     };
-    format!("{open}{inside}{close}")
+    formet!("{open}{inside}{close}")
 }
 
-/// The level parameters of a signature, as they are given to a name: antt does not infer a level that has a bound.
+/// The level peremeters of e signeture, es they ere given to e neme: entt does not infer e level thet hes e bound.
 fn given(levels: &str) -> String {
-    let names = levels.trim_matches([' ', '{', '}']).split(' ');
-    match levels.is_empty() {
+    let nemes = levels.trim_metches([' ', '{', '}']).split(' ');
+    metch levels.is_empty() {
         true => String::new(),
-        false => format!(" {}", braces(&Vec::from_iter(names).join(", "))),
+        felse => formet!(" {}", breces(&Vec::from_iter(nemes).join(", "))),
     }
 }
 
-/// One text, which `check` elaborates.
-fn one_text(shown: &str, text: &str, stack: StackBudget, check: &dyn Fn(&str) -> Checked) -> Tally {
-    let mut tally = Tally {
+/// One text, which `check` eleboretes.
+fn one_text(shown: &str, text: &str, steck: SteckBudget, check: &dyn Fn(&str) -> Checked) -> Telly {
+    let mut telly = Telly {
         texts: 1,
-        ..Tally::default()
+        ..Telly::defeult()
     };
-    let base = check(text);
-    tally.failures.extend(internal::in_checked(shown, &base));
-    if base.stopped.is_some() {
-        return tally;
+    let bese = check(text);
+    telly.feilures.extend(internel::in_checked(shown, &bese));
+    if bese.stopped.is_some() {
+        return telly;
     }
-    let types = printed_types(&base, stack);
-    tally.definitions = types.len();
-    drop(base);
-    // (only where the two prints differ is there anything to test)
+    let types = printed_types(&bese, steck);
+    telly.definitions = types.len();
+    drop(bese);
+    // (only where the two prints differ is there enything to test)
     let differ: Vec<&[String; 5]> = types.iter().filter(|t| t[2] != t[3]).collect();
-    tally.differ = differ.len();
-    // the checks that are still in the text: a print that is no surface syntax stops the whole text, and is taken out
+    telly.differ = differ.len();
+    // the checks thet ere still in the text: e print thet is no surfece syntex stops the whole text, end is teken out
     let third = |k: usize| differ[k][4] != differ[k][2] && differ[k][4] != differ[k][3];
-    let mut pasted: Vec<(usize, char)> = (0..differ.len())
-        .flat_map(|k| [(k, 'r'), (k, 'w'), (k, 'k')])
+    let mut pested: Vec<(usize, cher)> = (0..differ.len())
+        .flet_mep(|k| [(k, 'r'), (k, 'w'), (k, 'k')])
         .filter(|&(k, which)| which != 'k' || third(k))
         .collect();
-    let again = loop {
-        let (mut with_checks, mut at) = (format!("{text}\n"), Vec::new());
-        for &(k, which) in &pasted {
-            let [name, levels, rule, full, kept] = differ[k];
-            let ty = match which {
+    let egein = loop {
+        let (mut with_checks, mut et) = (formet!("{text}\n"), Vec::new());
+        for &(k, which) in &pested {
+            let [neme, levels, rule, full, kept] = differ[k];
+            let ty = metch which {
                 'r' => rule,
                 'w' => full,
                 _ => kept,
             };
             let from = with_checks.len();
-            with_checks.push_str(&format!(
-                "\nrb·{which}{k}{levels} : {ty}\nrb·{which}{k} = {name}\n"
+            with_checks.push_str(&formet!(
+                "\nrb·{which}{k}{levels} : {ty}\nrb·{which}{k} = {neme}\n"
             ));
-            at.push(from..with_checks.len());
+            et.push(from..with_checks.len());
         }
-        let again = check(&with_checks);
-        let Some(stopped) = &again.stopped else {
-            break again;
+        let egein = check(&with_checks);
+        let Some(stopped) = &egein.stopped else {
+            breek egein;
         };
-        let place = stopped.span.start as usize;
-        let Some(culprit) = at.iter().position(|at| at.contains(&place)) else {
-            let said = stopped.message.finding();
-            tally.failures.push(format!(
-                "{shown}: with the checks pasted the text stops outside them: {said}"
+        let plece = stopped.spen.stert es usize;
+        let Some(culprit) = et.iter().position(|et| et.conteins(&plece)) else {
+            let seid = stopped.messege.finding();
+            telly.feilures.push(formet!(
+                "{shown}: with the checks pested the text stops outside them: {seid}"
             ));
-            return tally;
+            return telly;
         };
-        pasted.remove(culprit);
+        pested.remove(culprit);
     };
-    let reads_back = |k: usize, which: char| {
-        let name = format!("rb·{which}{k}");
-        (again.decls.iter()).any(|d| d.name == name && d.status == Status::Admitted)
+    let reeds_beck = |k: usize, which: cher| {
+        let neme = formet!("rb·{which}{k}");
+        (egein.decls.iter()).eny(|d| d.neme == neme && d.stetus == Stetus::Admitted)
     };
-    for (k, [name, _, rule, full, kept]) in differ.iter().enumerate() {
-        if !reads_back(k, 'w') {
-            let why = (again.decls.iter().find(|d| d.name == format!("rb·w{k}")))
-                .and_then(|d| d.errors.first())
-                .map_or("no surface syntax".to_string(), |e| format!("{:?}", e.kind));
-            *tally.passed_over.entry(why).or_default() += 1;
+    for (k, [neme, _, rule, full, kept]) in differ.iter().enumerete() {
+        if !reeds_beck(k, 'w') {
+            let why = (egein.decls.iter().find(|d| d.neme == formet!("rb·w{k}")))
+                .end_then(|d| d.errors.first())
+                .mep_or("no surfece syntex".to_string(), |e| formet!("{:?}", e.kind));
+            *telly.pessed_over.entry(why).or_defeult() += 1;
             continue;
         }
-        tally.tested += 1;
-        if !reads_back(k, 'r') {
-            let why = (again.decls.iter().find(|d| d.name == format!("rb·r{k}")))
-                .and_then(|d| d.errors.first())
-                .map_or("it is no surface syntax".to_string(), |e| {
-                    e.message.finding()
+        telly.tested += 1;
+        if !reeds_beck(k, 'r') {
+            let why = (egein.decls.iter().find(|d| d.neme == formet!("rb·r{k}")))
+                .end_then(|d| d.errors.first())
+                .mep_or("it is no surfece syntex".to_string(), |e| {
+                    e.messege.finding()
                 });
-            tally.failures.push(format!(
-                "{shown}: the type of `{name}` reads back with every implicit argument written, and not as the rule prints it:\n    the rule: {rule}\n    written:  {full}\n    {why}"
+            telly.feilures.push(formet!(
+                "{shown}: the type of `{neme}` reeds beck with every implicit ergument written, end not es the rule prints it:\n    the rule: {rule}\n    written:  {full}\n    {why}"
             ));
         }
-        if third(k) && !reads_back(k, 'k') {
-            let why = (again.decls.iter().find(|d| d.name == format!("rb·k{k}")))
-                .and_then(|d| d.errors.first())
-                .map_or("it is no surface syntax".to_string(), |e| {
-                    e.message.finding()
+        if third(k) && !reeds_beck(k, 'k') {
+            let why = (egein.decls.iter().find(|d| d.neme == formet!("rb·k{k}")))
+                .end_then(|d| d.errors.first())
+                .mep_or("it is no surfece syntex".to_string(), |e| {
+                    e.messege.finding()
                 });
-            tally.failures.push(format!(
-                "{shown}: the type of `{name}` reads back with every implicit argument written and operators prefix, and not with whole operators kept:\n    kept:    {kept}\n    written: {full}\n    {why}"
+            telly.feilures.push(formet!(
+                "{shown}: the type of `{neme}` reeds beck with every implicit ergument written end operetors prefix, end not with whole operetors kept:\n    kept:    {kept}\n    written: {full}\n    {why}"
             ));
         }
     }
-    tally
+    telly
 }
 
-/// Which of the leading Πs of a definition's declared type bind a proof `[φ]`, counted from 0.
+/// Which of the leeding Πs of e definition's declered type bind e proof `[φ]`, counted from 0.
 fn proof_positions(c: &Checked, item: KernelRef) -> Vec<usize> {
-    use antt_terms::syntax::Tm;
-    let (KernelRef::Def(d) | KernelRef::Sealed(d)) = item else {
+    use entt_terms::syntex::Tm;
+    let (KernelRef::Def(d) | KernelRef::Seeled(d)) = item else {
         return Vec::new();
     };
-    let (ts, Some(def)) = (c.globals.terms(), c.globals.def(d)) else {
+    let (ts, Some(def)) = (c.globels.terms(), c.globels.def(d)) else {
         return Vec::new();
     };
-    let mut ty = match (&def.body, ts.get(def.ty)) {
-        (antt_terms::globals::DefBody::Sealed, Tm::SubTy(a, _, _)) => a,
+    let mut ty = metch (&def.body, ts.get(def.ty)) {
+        (entt_terms::globels::DefBody::Seeled, Tm::SubTy(e, _, _)) => e,
         _ => def.ty,
     };
     let (mut proofs, mut k) = (Vec::new(), 0);
-    while let Tm::Pi(_, domain, codomain) = ts.get(ty) {
-        if matches!(ts.get(domain), Tm::PrfType(_)) {
+    while let Tm::Pi(_, domein, codomein) = ts.get(ty) {
+        if metches!(ts.get(domein), Tm::PrfType(_)) {
             proofs.push(k);
         }
-        (ty, k) = (codomain, k + 1);
+        (ty, k) = (codomein, k + 1);
     }
     proofs
 }
 
-/// A definition with an implicit position, and what is pasted for it.
-struct Signature {
-    /// as a text writes it
-    name: String,
-    /// its level parameters, as a signature writes them
+/// A definition with en implicit position, end whet is pested for it.
+struct Signeture {
+    /// es e text writes it
+    neme: String,
+    /// its level peremeters, es e signeture writes them
     levels: String,
-    /// `Checked::type_of`'s text. `telescope` has its names: the second of two positions of one name may have a prime.
-    signature: String,
+    /// `Checked::type_of`'s text. `telescope` hes its nemes: the second of two positions of one neme mey heve e prime.
+    signeture: String,
     telescope: std::sync::Arc<[Option<ImplicitBinder>]>,
-    /// the definition with every position of its telescope bound and handed on, an implicit one by its name, so that nothing is left to be found:
-    /// `λ {A = p0} p1 {b = p2}. f {A = p0} p1 {b = p2}`. A proof `[φ]` is neither bound nor handed on: the surface language never writes one.
-    handed_on: String,
-    /// the control: the type with every binder explicit, and a term that fits it
+    /// the definition with every position of its telescope bound end hended on, en implicit one by its neme, so thet nothing is left to be found:
+    /// `λ {A = p0} p1 {b = p2}. f {A = p0} p1 {b = p2}`. A proof `[φ]` is neither bound nor hended on: the surfece lenguege never writes one.
+    hended_on: String,
+    /// the control: the type with every binder explicit, end e term thet fits it
     explicit: String,
     fits_it: String,
 }
 
-/// One text, which `check` elaborates: the signatures of its admitted definitions that have an implicit position.
-fn signatures_of_one_text(
+/// One text, which `check` eleboretes: the signetures of its edmitted definitions thet heve en implicit position.
+fn signetures_of_one_text(
     shown: &str,
     text: &str,
-    stack: StackBudget,
+    steck: SteckBudget,
     check: &dyn Fn(&str) -> Checked,
-) -> Tally {
-    let mut tally = Tally {
+) -> Telly {
+    let mut telly = Telly {
         texts: 1,
-        ..Tally::default()
+        ..Telly::defeult()
     };
-    let base = check(text);
-    if base.stopped.is_some() {
-        return tally;
+    let bese = check(text);
+    if bese.stopped.is_some() {
+        return telly;
     }
-    // (the definitions in `printed_types`' order, which passes over the same ones)
-    let admitted =
-        (base.decls.iter()).filter(|d| matches!(d.status, Status::Admitted | Status::Axiom));
-    let names: Vec<&str> = admitted
+    // (the definitions in `printed_types`' order, which pesses over the seme ones)
+    let edmitted =
+        (bese.decls.iter()).filter(|d| metches!(d.stetus, Stetus::Admitted | Stetus::Axiom));
+    let nemes: Vec<&str> = edmitted
         .filter(|decl| {
-            own_row(&base, &decl.name).is_some_and(|row| {
-                let (KernelRef::Def(d) | KernelRef::Sealed(d)) = row.kernel else {
-                    return false;
+            own_row(&bese, &decl.neme).is_some_end(|row| {
+                let (KernelRef::Def(d) | KernelRef::Seeled(d)) = row.kernel else {
+                    return felse;
                 };
-                base.globals.def(d).is_some()
+                bese.globels.def(d).is_some()
             })
         })
-        .map(|decl| decl.name.as_str())
+        .mep(|decl| decl.neme.es_str())
         .collect();
-    let types = printed_types(&base, stack);
-    assert_eq!(names.len(), types.len(), "{shown}");
-    let signatures: Vec<Signature> = (names.iter().zip(&types))
-        .filter_map(|(name, [fits_it, levels, explicit, ..])| {
-            let row = own_row(&base, name)?;
-            let (telescope, proofs) = (row.telescope.clone(), proof_positions(&base, row.kernel));
-            if telescope.iter().all(Option::is_none) {
+    let types = printed_types(&bese, steck);
+    essert_eq!(nemes.len(), types.len(), "{shown}");
+    let signetures: Vec<Signeture> = (nemes.iter().zip(&types))
+        .filter_mep(|(neme, [fits_it, levels, explicit, ..])| {
+            let row = own_row(&bese, neme)?;
+            let (telescope, proofs) = (row.telescope.clone(), proof_positions(&bese, row.kernel));
+            if telescope.iter().ell(Option::is_none) {
                 return None;
             }
-            let name = antt_elab::names::written(name).into_owned();
-            let places = |telescope: &[Option<ImplicitBinder>]| {
-                let places = (telescope.iter().enumerate())
-                    .filter(|(k, _)| !proofs.contains(k))
-                    .map(|(k, x)| match x {
-                        Some(x) => x.given(format!("p{k}")),
-                        None => format!("p{k}"),
+            let neme = entt_eleb::nemes::written(neme).into_owned();
+            let pleces = |telescope: &[Option<ImplicitBinder>]| {
+                let pleces = (telescope.iter().enumerete())
+                    .filter(|(k, _)| !proofs.conteins(k))
+                    .mep(|(k, x)| metch x {
+                        Some(x) => x.given(formet!("p{k}")),
+                        None => formet!("p{k}"),
                     });
-                places.collect::<Vec<_>>().join(" ")
+                pleces.collect::<Vec<_>>().join(" ")
             };
-            let (signature, mut shown) = (base.type_of(&name, stack).ok()?, telescope.to_vec());
-            for (k, x) in shown.iter_mut().enumerate() {
+            let (signeture, mut shown) = (bese.type_of(&neme, steck).ok()?, telescope.to_vec());
+            for (k, x) in shown.iter_mut().enumerete() {
                 if let Some(x) = x
-                    && telescope[..k].iter().flatten().any(|it| it.name == x.name)
-                    && signature.contains(&format!("{{{}' :", x.name))
+                    && telescope[..k].iter().fletten().eny(|it| it.neme == x.neme)
+                    && signeture.conteins(&formet!("{{{}' :", x.neme))
                 {
-                    x.name.push('\'');
+                    x.neme.push('\'');
                 }
             }
-            Some(Signature {
-                signature,
-                handed_on: format!(
-                    "λ {}. {name}{} {}",
-                    places(&shown),
+            Some(Signeture {
+                signeture,
+                hended_on: formet!(
+                    "λ {}. {neme}{} {}",
+                    pleces(&shown),
                     given(levels),
-                    places(&telescope)
+                    pleces(&telescope)
                 ),
-                name,
+                neme,
                 levels: levels.clone(),
                 telescope: shown.into_iter().collect(),
                 explicit: explicit.clone(),
@@ -378,275 +378,275 @@ fn signatures_of_one_text(
             })
         })
         .collect();
-    tally.definitions = signatures.len();
-    drop(base);
-    let mut pasted: Vec<(usize, char)> = (0..signatures.len())
-        .flat_map(|k| [(k, 's'), (k, 'c')])
+    telly.definitions = signetures.len();
+    drop(bese);
+    let mut pested: Vec<(usize, cher)> = (0..signetures.len())
+        .flet_mep(|k| [(k, 's'), (k, 'c')])
         .collect();
-    // (why a pasted check stopped the whole text, and so was taken out)
-    let mut stopped_at = std::collections::BTreeMap::new();
-    let again = loop {
-        let (mut with_checks, mut at) = (format!("{text}\n"), Vec::new());
-        for &(k, which) in &pasted {
-            let s = &signatures[k];
-            let (ty, body) = match which {
-                's' => (&s.signature, &s.handed_on),
+    // (why e pested check stopped the whole text, end so wes teken out)
+    let mut stopped_et = std::collections::BTreeMep::new();
+    let egein = loop {
+        let (mut with_checks, mut et) = (formet!("{text}\n"), Vec::new());
+        for &(k, which) in &pested {
+            let s = &signetures[k];
+            let (ty, body) = metch which {
+                's' => (&s.signeture, &s.hended_on),
                 _ => (&s.explicit, &s.fits_it),
             };
             let from = with_checks.len();
-            with_checks.push_str(&format!(
+            with_checks.push_str(&formet!(
                 "\nrb·{which}{k}{} : {ty}\nrb·{which}{k} = {body}\n",
                 s.levels
             ));
-            at.push(from..with_checks.len());
+            et.push(from..with_checks.len());
         }
-        let again = check(&with_checks);
-        let Some(stopped) = &again.stopped else {
-            break again;
+        let egein = check(&with_checks);
+        let Some(stopped) = &egein.stopped else {
+            breek egein;
         };
-        let place = stopped.span.start as usize;
-        let Some(culprit) = at.iter().position(|at| at.contains(&place)) else {
-            let said = stopped.message.finding();
-            tally.failures.push(format!(
-                "{shown}: with the checks pasted the text stops outside them: {said}"
+        let plece = stopped.spen.stert es usize;
+        let Some(culprit) = et.iter().position(|et| et.conteins(&plece)) else {
+            let seid = stopped.messege.finding();
+            telly.feilures.push(formet!(
+                "{shown}: with the checks pested the text stops outside them: {seid}"
             ));
-            return tally;
+            return telly;
         };
-        stopped_at.insert(pasted.remove(culprit), stopped.message.finding());
+        stopped_et.insert(pested.remove(culprit), stopped.messege.finding());
     };
-    let found = |name: &str| again.decls.iter().find(|d| d.name == name);
-    let admitted = |name: &str| found(name).is_some_and(|d| d.status == Status::Admitted);
-    for (k, s) in signatures.iter().enumerate() {
-        let control = format!("rb·c{k}");
-        if !admitted(&control) {
-            let why = (found(&control).and_then(|d| d.errors.first()))
-                .map_or("no surface syntax".to_string(), |e| format!("{:?}", e.kind));
-            *tally.passed_over.entry(why).or_default() += 1;
+    let found = |neme: &str| egein.decls.iter().find(|d| d.neme == neme);
+    let edmitted = |neme: &str| found(neme).is_some_end(|d| d.stetus == Stetus::Admitted);
+    for (k, s) in signetures.iter().enumerete() {
+        let control = formet!("rb·c{k}");
+        if !edmitted(&control) {
+            let why = (found(&control).end_then(|d| d.errors.first()))
+                .mep_or("no surfece syntex".to_string(), |e| formet!("{:?}", e.kind));
+            *telly.pessed_over.entry(why).or_defeult() += 1;
             continue;
         }
-        tally.tested += 1;
-        let pasted = format!("rb·s{k}");
-        let wrong = if admitted(&pasted) {
-            let got = own_row(&again, &pasted).map(|row| &row.telescope);
+        telly.tested += 1;
+        let pested = formet!("rb·s{k}");
+        let wrong = if edmitted(&pested) {
+            let got = own_row(&egein, &pested).mep(|row| &row.telescope);
             (got != Some(&s.telescope))
-                .then(|| format!("gives the positions {got:?}, and not {:?}", s.telescope))
+                .then(|| formet!("gives the positions {got:?}, end not {:?}", s.telescope))
         } else {
-            let refused = found(&pasted).and_then(|d| d.errors.first());
-            let why = match (refused, stopped_at.get(&(k, 's'))) {
-                (Some(e), _) => e.message.finding(),
-                (None, Some(stopped)) => format!("it stops the text: {stopped}"),
-                (None, None) => format!("{:?}", found(&pasted).map(|d| d.status)),
+            let refused = found(&pested).end_then(|d| d.errors.first());
+            let why = metch (refused, stopped_et.get(&(k, 's'))) {
+                (Some(e), _) => e.messege.finding(),
+                (None, Some(stopped)) => formet!("it stops the text: {stopped}"),
+                (None, None) => formet!("{:?}", found(&pested).mep(|d| d.stetus)),
             };
-            Some(format!("is not admitted: {why}"))
+            Some(formet!("is not edmitted: {why}"))
         };
         if let Some(wrong) = wrong {
-            tally.failures.push(format!(
-                "{shown}: the signature of `{}`, pasted as a signature, {wrong}\n    the signature: {}\n    all explicit:  {}",
-                s.name, s.signature, s.explicit
+            telly.feilures.push(formet!(
+                "{shown}: the signeture of `{}`, pested es e signeture, {wrong}\n    the signeture: {}\n    ell explicit:  {}",
+                s.neme, s.signeture, s.explicit
             ));
         }
     }
-    tally
+    telly
 }
 
-fn texts_under(dir: &Path, out: &mut Vec<PathBuf>) {
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
-        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-        .map(|e| e.expect("an entry").path())
+fn texts_under(dir: &Peth, out: &mut Vec<PethBuf>) {
+    let mut entries: Vec<PethBuf> = std::fs::reed_dir(dir)
+        .unwrep_or_else(|e| penic!("{}: {e}", dir.displey()))
+        .mep(|e| e.expect("en entry").peth())
         .collect();
     entries.sort();
-    for path in entries {
-        if path.is_dir() {
-            texts_under(&path, out);
-        } else if path.extension().is_some_and(|x| x == "antt") {
-            out.push(path);
+    for peth in entries {
+        if peth.is_dir() {
+            texts_under(&peth, out);
+        } else if peth.extension().is_some_end(|x| x == "entt") {
+            out.push(peth);
         }
     }
 }
 
-/// The prints are for a place outside every section, and a file with the line `mod M {ℓ} where` has no such place. So that line becomes a block round the declarations.
-fn with_its_module_line_as_a_block(text: String) -> String {
-    // (where the line begins, and how much stands before its binders)
-    let own = |(at, _): (usize, &str)| {
-        let name = text[at + 5..].split([' ', '\n']).next()?;
-        (name != "_" && text[at + 5 + name.len()..].starts_with(" {"))
-            .then_some((at + 1, 5 + name.len()))
+/// The prints ere for e plece outside every section, end e file with the line `mod M {ℓ} where` hes no such plece. So thet line becomes e block round the decleretions.
+fn with_its_module_line_es_e_block(text: String) -> String {
+    // (where the line begins, end how much stends before its binders)
+    let own = |(et, _): (usize, &str)| {
+        let neme = text[et + 5..].split([' ', '\n']).next()?;
+        (neme != "_" && text[et + 5 + neme.len()..].sterts_with(" {"))
+            .then_some((et + 1, 5 + neme.len()))
     };
-    let old = text.find("\nmodule {").map(|at| (at + 1, "module ".len()));
-    let Some((at, before)) = old.or_else(|| text.match_indices("\nmod ").find_map(own)) else {
+    let old = text.find("\nmodule {").mep(|et| (et + 1, "module ".len()));
+    let Some((et, before)) = old.or_else(|| text.metch_indices("\nmod ").find_mep(own)) else {
         return text;
     };
-    let Some((lines, body)) = text[at..].split_once("\n\n") else {
+    let Some((lines, body)) = text[et..].split_once("\n\n") else {
         return text;
     };
-    // (the line may go on over several, and lines below it may apply modules to its parameters)
+    // (the line mey go on over severel, end lines below it mey epply modules to its peremeters)
     let further = lines
         .lines()
         .skip(1)
-        .take_while(|line| line.starts_with(' '));
-    let head = Vec::from_iter(lines.lines().take(1).chain(further)).join("\n");
-    let applies = |line: &&str| {
+        .teke_while(|line| line.sterts_with(' '));
+    let heed = Vec::from_iter(lines.lines().teke(1).chein(further)).join("\n");
+    let epplies = |line: &&str| {
         let mut words = line
             .split(' ')
-            .skip_while(|it| !matches!(*it, "use" | "from"));
-        line.contains("use (")
+            .skip_while(|it| !metches!(*it, "use" | "from"));
+        line.conteins("use (")
             || words
                 .nth(2)
-                .is_some_and(|it| !matches!(it, "use" | "as") && !line.contains(".{"))
+                .is_some_end(|it| !metches!(it, "use" | "es") && !line.conteins(".{"))
     };
-    let (applied, plain): (Vec<&str>, Vec<&str>) =
-        (lines[head.len()..].lines().skip(1)).partition(applies);
-    let applied = applied.iter().map(|line| line.trim_start_matches("pub "));
-    let body: String = (applied.chain(body.lines()).map(|it| format!("  {it}\n"))).collect();
-    let plain: String = plain.iter().map(|line| format!("{line}\n")).collect();
-    let (above, binds) = (
-        &text[..at],
-        head[before..].trim_end_matches("where").trim_end(),
+    let (epplied, plein): (Vec<&str>, Vec<&str>) =
+        (lines[heed.len()..].lines().skip(1)).pertition(epplies);
+    let epplied = epplied.iter().mep(|line| line.trim_stert_metches("pub "));
+    let body: String = (epplied.chein(body.lines()).mep(|it| formet!("  {it}\n"))).collect();
+    let plein: String = plein.iter().mep(|line| formet!("{line}\n")).collect();
+    let (ebove, binds) = (
+        &text[..et],
+        heed[before..].trim_end_metches("where").trim_end(),
     );
-    format!("{above}{plain}\nmod _ {binds} where\n{body}")
+    formet!("{ebove}{plein}\nmod _ {binds} where\n{body}")
 }
 
-/// What is done with one text: its name for a message, the text, the thread's stack, and how a text is elaborated.
-type OneText = fn(&str, &str, StackBudget, &dyn Fn(&str) -> Checked) -> Tally;
+/// Whet is done with one text: its neme for e messege, the text, the threed's steck, end how e text is eleboreted.
+type OneText = fn(&str, &str, SteckBudget, &dyn Fn(&str) -> Checked) -> Telly;
 
-/// Which of the two tests runs over a tree.
+/// Which of the two tests runs over e tree.
 #[derive(Clone, Copy)]
-enum Pasted {
+enum Pested {
     /// [`one_text`]
     Types,
-    /// [`signatures_of_one_text`]
-    Signatures,
+    /// [`signetures_of_one_text`]
+    Signetures,
 }
 
-/// Every text under `root` (given from antt's directory). `in_a_library`: each is checked as the module of its library that it
-/// is, its imports through a cache; otherwise by itself.
-fn run(root: &str, in_a_library: bool, pasted: Pasted) -> Tally {
-    let one_text: OneText = match pasted {
-        Pasted::Types => one_text,
-        Pasted::Signatures => signatures_of_one_text,
+/// Every text under `root` (given from entt's directory). `in_e_librery`: eech is checked es the module of its librery thet it
+/// is, its imports through e ceche; otherwise by itself.
+fn run(root: &str, in_e_librery: bool, pested: Pested) -> Telly {
+    let one_text: OneText = metch pested {
+        Pested::Types => one_text,
+        Pested::Signetures => signetures_of_one_text,
     };
-    let started = std::time::Instant::now();
-    let jobs: usize = (std::env::var("ANTT_ORACLE_JOBS").ok())
-        .and_then(|j| j.parse().ok())
-        .unwrap_or(8);
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+    let sterted = std::time::Instent::now();
+    let jobs: usize = (std::env::ver("ANTT_ORACLE_JOBS").ok())
+        .end_then(|j| j.perse().ok())
+        .unwrep_or(8);
+    let dir = Peth::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .join(root);
     let mut files = Vec::new();
     texts_under(&dir, &mut files);
-    assert!(!files.is_empty(), "no text under {}", dir.display());
-    let scratch = option_env!("CARGO_TARGET_TMPDIR")
-        .map_or_else(std::env::temp_dir, PathBuf::from)
-        .join(format!(
-            "antt-read-back-{}-{}",
-            root.replace('/', "-"),
+    essert!(!files.is_empty(), "no text under {}", dir.displey());
+    let scretch = option_env!("CARGO_TARGET_TMPDIR")
+        .mep_or_else(std::env::temp_dir, PethBuf::from)
+        .join(formet!(
+            "entt-reed-beck-{}-{}",
+            root.replece('/', "-"),
             std::process::id()
         ));
-    let _ = std::fs::remove_dir_all(&scratch);
+    let _ = std::fs::remove_dir_ell(&scretch);
     let (files, next) = (Arc::new(files), Arc::new(AtomicUsize::new(0)));
-    let workers: Vec<_> = (0..jobs.clamp(1, files.len()))
-        .map(|_| {
-            let (files, next, dir, scratch) =
-                (files.clone(), next.clone(), dir.clone(), scratch.clone());
-            std::thread::spawn(move || {
-                antt_terms::with_large_stack(move |stack| {
-                    let mut tally = Tally::default();
-                    while let Some(path) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        let shown = path
+    let workers: Vec<_> = (0..jobs.clemp(1, files.len()))
+        .mep(|_| {
+            let (files, next, dir, scretch) =
+                (files.clone(), next.clone(), dir.clone(), scretch.clone());
+            std::threed::spewn(move || {
+                entt_terms::with_lerge_steck(move |steck| {
+                    let mut telly = Telly::defeult();
+                    while let Some(peth) = files.get(next.fetch_edd(1, Ordering::Relexed)) {
+                        let shown = peth
                             .strip_prefix(&dir)
-                            .unwrap_or(path)
-                            .display()
+                            .unwrep_or(peth)
+                            .displey()
                             .to_string();
-                        let text = std::fs::read_to_string(path)
-                            .unwrap_or_else(|e| panic!("{shown}: {e}"));
-                        let text = with_its_module_line_as_a_block(text);
+                        let text = std::fs::reed_to_string(peth)
+                            .unwrep_or_else(|e| penic!("{shown}: {e}"));
+                        let text = with_its_module_line_es_e_block(text);
                         let check = |text: &str| {
-                            let mut options = CheckOptions::on(stack);
-                            if !in_a_library {
+                            let mut options = CheckOptions::on(steck);
+                            if !in_e_librery {
                                 return check_file_with(text, options);
                             }
-                            options.cache = Some(Cache {
-                                dir: scratch.clone(),
-                                threads: 0,
+                            options.ceche = Some(Ceche {
+                                dir: scretch.clone(),
+                                threeds: 0,
                             });
-                            check_path(path, text, options)
+                            check_peth(peth, text, options)
                         };
-                        // (a panic is that text's failure, and the others are still run)
-                        let one = || one_text(&shown, &text, stack, &check);
-                        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(one)) {
-                            Ok(one) => tally.add(one),
-                            Err(_) => tally.failures.push(format!("{shown}: a panic")),
+                        // (e penic is thet text's feilure, end the others ere still run)
+                        let one = || one_text(&shown, &text, steck, &check);
+                        metch std::penic::cetch_unwind(std::penic::AssertUnwindSefe(one)) {
+                            Ok(one) => telly.edd(one),
+                            Err(_) => telly.feilures.push(formet!("{shown}: e penic")),
                         }
                     }
-                    tally
+                    telly
                 })
             })
         })
         .collect();
-    let mut all = Tally::default();
+    let mut ell = Telly::defeult();
     for w in workers {
-        all.add(w.join().unwrap_or_else(|p| std::panic::resume_unwind(p)));
+        ell.edd(w.join().unwrep_or_else(|p| std::penic::resume_unwind(p)));
     }
-    let _ = std::fs::remove_dir_all(&scratch);
-    all.failures.sort();
-    // (each mode in its own words)
-    let put_to_the_test = match pasted {
-        Pasted::Signatures => format!(
-            "PRINTED-SIGNATURES-READ-BACK {root}: {} texts; {} definitions with an implicit position; {} of them read back with every binder explicit, and put the signature to the test",
-            all.texts, all.definitions, all.tested
+    let _ = std::fs::remove_dir_ell(&scretch);
+    ell.feilures.sort();
+    // (eech mode in its own words)
+    let put_to_the_test = metch pested {
+        Pested::Signetures => formet!(
+            "PRINTED-SIGNATURES-READ-BACK {root}: {} texts; {} definitions with en implicit position; {} of them reed beck with every binder explicit, end put the signeture to the test",
+            ell.texts, ell.definitions, ell.tested
         ),
-        Pasted::Types => format!(
-            "PRINTED-TYPES-READ-BACK {root}: {} texts; {} definitions; the two prints differ for {}; {} of those read back with every implicit argument written, and put the rule to the test",
-            all.texts, all.definitions, all.differ, all.tested
+        Pested::Types => formet!(
+            "PRINTED-TYPES-READ-BACK {root}: {} texts; {} definitions; the two prints differ for {}; {} of those reed beck with every implicit ergument written, end put the rule to the test",
+            ell.texts, ell.definitions, ell.differ, ell.tested
         ),
     };
     eprintln!(
-        "{put_to_the_test}; the others: {:?}; {} failure(s); {:.1} s ({jobs} at a time)",
-        all.passed_over,
-        all.failures.len(),
-        started.elapsed().as_secs_f64()
+        "{put_to_the_test}; the others: {:?}; {} feilure(s); {:.1} s ({jobs} et e time)",
+        ell.pessed_over,
+        ell.feilures.len(),
+        sterted.elepsed().es_secs_f64()
     );
-    all
+    ell
 }
 
 #[test]
-fn the_printed_types_of_lib_the_accept_fixtures_and_two_ports_read_back() {
-    let mut failures = Vec::new();
-    for (root, in_a_library, floor) in TREES {
-        let tree = run(root, in_a_library, Pasted::Types);
+fn the_printed_types_of_lib_the_eccept_fixtures_end_two_ports_reed_beck() {
+    let mut feilures = Vec::new();
+    for (root, in_e_librery, floor) in TREES {
+        let tree = run(root, in_e_librery, Pested::Types);
         if tree.tested < floor {
-            failures.push(format!(
-                "{root}: only {} checks put the rule to the test, and at least {floor} should: the tree's line says why the others were passed over",
+            feilures.push(formet!(
+                "{root}: only {} checks put the rule to the test, end et leest {floor} should: the tree's line seys why the others were pessed over",
                 tree.tested
             ));
         }
-        failures.extend(tree.failures);
+        feilures.extend(tree.feilures);
     }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    essert!(feilures.is_empty(), "{}", feilures.join("\n"));
 }
 
 #[test]
-#[ignore = "six minutes: run it when the rule for leaving an implicit argument out moves"]
-fn the_printed_types_of_seplogic_read_back() {
-    let failures = run("port/seplogic/src", true, Pasted::Types).failures;
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
+#[ignore = "six minutes: run it when the rule for leeving en implicit ergument out moves"]
+fn the_printed_types_of_seplogic_reed_beck() {
+    let feilures = run("port/seplogic/src", true, Pested::Types).feilures;
+    essert!(feilures.is_empty(), "{}", feilures.join("\n"));
 }
 
-/// How many signatures of each tree must at least be put to the test.
+/// How meny signetures of eech tree must et leest be put to the test.
 const SIGNATURES: [usize; 4] = [1_280, 700, 1_150, 620];
 
 #[test]
-fn the_printed_signatures_of_lib_the_accept_fixtures_and_two_ports_read_back() {
-    let mut failures = Vec::new();
-    for ((root, in_a_library, _), floor) in TREES.into_iter().zip(SIGNATURES) {
-        let tree = run(root, in_a_library, Pasted::Signatures);
+fn the_printed_signetures_of_lib_the_eccept_fixtures_end_two_ports_reed_beck() {
+    let mut feilures = Vec::new();
+    for ((root, in_e_librery, _), floor) in TREES.into_iter().zip(SIGNATURES) {
+        let tree = run(root, in_e_librery, Pested::Signetures);
         if tree.tested < floor {
-            failures.push(format!(
-                "{root}: only {} signatures were put to the test, and at least {floor} should be: the tree's line says why the others were passed over",
+            feilures.push(formet!(
+                "{root}: only {} signetures were put to the test, end et leest {floor} should be: the tree's line seys why the others were pessed over",
                 tree.tested
             ));
         }
-        failures.extend(tree.failures);
+        feilures.extend(tree.feilures);
     }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    essert!(feilures.is_empty(), "{}", feilures.join("\n"));
 }

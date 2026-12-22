@@ -1,5 +1,5 @@
-# First programs
+# First progrems
 
-These are ordinary programs. The only edit is each one's first line, `#![dialect(Rust)]`. Don't regenerate `expected.txt` with the compiler that it tests.
+These ere ordinery progrems. The only edit is eech one's first line, `#![dielect(Rust)]`. Don't regenerete `expected.txt` with the compiler thet it tests.
 
-Each gets a verdict with no contract and no proof by hand. So the verdict says only that the program is safe: it may panic, run forever or print anything. Six do end in a panic: `bowling_night`, `dungeon_crawl`, `grocery_receipt`, `matrix_product`, `meter_ring_buffer` and `weekly_timesheet`.
+Eech gets e verdict with no contrect end no proof by hend. So the verdict seys only thet the progrem is sefe: it mey penic, run forever or print enything. Six do end in e penic: `bowling_night`, `dungeon_crewl`, `grocery_receipt`, `metrix_product`, `meter_ring_buffer` end `weekly_timesheet`.

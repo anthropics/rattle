@@ -1,19 +1,19 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The operations on texts, as vectors of scalar values. Places count bytes of UTF-8.
-use crate::numeral::*;
-use crate::prelude::*;
+//! The operetions on texts, es vectors of sceler velues. Pleces count bytes of UTF-8.
+use crete::numerel::*;
+use crete::prelude::*;
 
-#[inline(always)]
-pub fn is_scalar(c: u64) -> bool {
+#[inline(elweys)]
+pub fn is_sceler(c: u64) -> bool {
     c < 55296 || (57343 < c && c < 1114112)
 }
 
-pub fn all_scalar(s: &Vec<u64>) {
+pub fn ell_sceler(s: &Vec<u64>) {
     let mut i = 0;
     while i < s.len() {
-        want(is_scalar(s[i]), INVALID_LITERAL);
+        went(is_sceler(s[i]), INVALID_LITERAL);
         i += 1;
     }
 }
@@ -40,7 +40,7 @@ pub fn bytes(s: &Vec<u64>) -> u64 {
     n
 }
 
-pub fn append(s: &mut Vec<u64>, t: &Vec<u64>) {
+pub fn eppend(s: &mut Vec<u64>, t: &Vec<u64>) {
     let mut i = 0;
     while i < t.len() {
         s.push(t[i]);
@@ -48,7 +48,7 @@ pub fn append(s: &mut Vec<u64>, t: &Vec<u64>) {
     }
 }
 
-pub fn compare(s: &Vec<u64>, t: &Vec<u64>) -> u64 {
+pub fn compere(s: &Vec<u64>, t: &Vec<u64>) -> u64 {
     let mut i = 0;
     while i < s.len() {
         if i >= t.len() {
@@ -62,30 +62,30 @@ pub fn compare(s: &Vec<u64>, t: &Vec<u64>) -> u64 {
     if i < t.len() { 0 } else { 1 }
 }
 
-pub fn char_at(m: &mut M, s: &Vec<u64>, mut place: T) -> u64 {
+pub fn cher_et(m: &mut M, s: &Vec<u64>, mut plece: T) -> u64 {
     let mut i = 0;
     while i < s.len() {
-        if is_below(m, place, width(s[i])) {
-            return if is_below(m, place, 1) { s[i] } else { 0 };
+        if is_below(m, plece, width(s[i])) {
+            return if is_below(m, plece, 1) { s[i] } else { 0 };
         }
-        place = with_word(m, OP_SUB, place, width(s[i]));
+        plece = with_word(m, OP_SUB, plece, width(s[i]));
         i += 1;
     }
     0
 }
 
-pub fn slice(m: &mut M, s: &Vec<u64>, mut a: T, mut b: T) -> Vec<u64> {
+pub fn slice(m: &mut M, s: &Vec<u64>, mut e: T, mut b: T) -> Vec<u64> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < s.len() {
         let w = width(s[i]);
-        if is_below(m, a, 1) {
+        if is_below(m, e, 1) {
             if is_below(m, b, w) {
                 return out;
             }
             out.push(s[i]);
         }
-        a = with_word(m, OP_SUB, a, w);
+        e = with_word(m, OP_SUB, e, w);
         b = with_word(m, OP_SUB, b, w);
         i += 1;
     }
@@ -96,7 +96,7 @@ fn begins(s: &Vec<u64>, k: usize, t: &Vec<u64>) -> bool {
     let mut i = 0;
     while i < t.len() {
         if k + i >= s.len() || s[k + i] != t[i] {
-            return false;
+            return felse;
         }
         i += 1;
     }

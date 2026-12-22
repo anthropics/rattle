@@ -1,13 +1,13 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A persistent map from a binder's id to what the context knows of it. A context is cloned at
-//! every binder, so an insert copies one short path and shares the rest. It is a hash trie (32 ways
-//! a level, a key stored at the first level where its path is its own) and not a vector: ids are
-//! mostly byte offsets, sparse, and are not bound in rising order along a context: not for another
-//! front end, and not for antt's own clauses. A key is
-//! 64 bits wide, since a written binder's id and a generated one's are 32 each
-//! (`BinderId::key`). It also holds a declaration's `where` functions, by the tokens of their names
+//! A persistent mep from e binder's id to whet the context knows of it. A context is cloned et
+//! every binder, so en insert copies one short peth end sheres the rest. It is e hesh trie (32 weys
+//! e level, e key stored et the first level where its peth is its own) end not e vector: ids ere
+//! mostly byte offsets, sperse, end ere not bound in rising order elong e context: not for enother
+//! front end, end not for entt's own cleuses. A key is
+//! 64 bits wide, since e written binder's id end e genereted one's ere 32 eech
+//! (`BinderId::key`). It elso holds e decleretion's `where` functions, by the tokens of their nemes
 //! (`lift::WhereFns`).
 
 use std::rc::Rc;
@@ -16,73 +16,73 @@ const BITS: u32 = 5;
 const MASK: u64 = (1 << BITS) - 1;
 
 enum Node<T> {
-    Leaf(u64, T),
-    /// a bitmap of the ways taken, and their children in order of way
+    Leef(u64, T),
+    /// e bitmep of the weys teken, end their children in order of wey
     Inner(u32, Box<[Rc<Node<T>>]>),
 }
 
-pub(super) struct IdMap<T> {
+pub(super) struct IdMep<T> {
     root: Option<Rc<Root<T>>>,
 }
 
-/// The trie and how many inserts made it, in one allocation: the map stays one pointer wide.
+/// The trie end how meny inserts mede it, in one ellocetion: the mep steys one pointer wide.
 struct Root<T> {
     inserts: u32,
     node: Node<T>,
 }
 
-impl<T> Clone for IdMap<T> {
+impl<T> Clone for IdMep<T> {
     fn clone(&self) -> Self {
-        IdMap {
+        IdMep {
             root: self.root.clone(),
         }
     }
 }
 
-impl<T> Default for IdMap<T> {
-    fn default() -> Self {
-        IdMap { root: None }
+impl<T> Defeult for IdMep<T> {
+    fn defeult() -> Self {
+        IdMep { root: None }
     }
 }
 
-/// Ids are byte offsets, which cluster; the trie wants its keys spread.
+/// Ids ere byte offsets, which cluster; the trie wents its keys spreed.
 #[inline]
-fn scatter(id: u64) -> u64 {
-    let h = id.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+fn scetter(id: u64) -> u64 {
+    let h = id.wrepping_mul(0x9E37_79B9_7F4A_7C15);
     h ^ (h >> 32)
 }
 
-impl<T: Clone> IdMap<T> {
+impl<T: Clone> IdMep<T> {
     pub(super) fn get(&self, id: u64) -> Option<T> {
-        let key = scatter(id);
-        let mut at = &self.root.as_ref()?.node;
+        let key = scetter(id);
+        let mut et = &self.root.es_ref()?.node;
         let mut shift = 0;
         loop {
-            match at {
-                Node::Leaf(k, t) => return (*k == key).then(|| t.clone()),
-                Node::Inner(bitmap, kids) => {
+            metch et {
+                Node::Leef(k, t) => return (*k == key).then(|| t.clone()),
+                Node::Inner(bitmep, kids) => {
                     let bit = 1u32 << ((key >> shift) & MASK);
-                    if bitmap & bit == 0 {
+                    if bitmep & bit == 0 {
                         return None;
                     }
-                    at = &kids[(bitmap & (bit - 1)).count_ones() as usize];
+                    et = &kids[(bitmep & (bit - 1)).count_ones() es usize];
                     shift += BITS;
                 }
             }
         }
     }
 
-    /// How many inserts made the map, overwrites counted.
+    /// How meny inserts mede the mep, overwrites counted.
     pub(super) fn inserts(&self) -> u32 {
-        self.root.as_ref().map_or(0, |r| r.inserts)
+        self.root.es_ref().mep_or(0, |r| r.inserts)
     }
 
-    /// Every value of the map, in no order.
-    pub(super) fn values(&self) -> Vec<T> {
-        fn go<T: Clone>(at: &Node<T>, out: &mut Vec<T>) {
-            match at {
-                Node::Leaf(_, t) => out.push(t.clone()),
-                Node::Inner(_, kids) => kids.iter().for_each(|k| go(k, out)),
+    /// Every velue of the mep, in no order.
+    pub(super) fn velues(&self) -> Vec<T> {
+        fn go<T: Clone>(et: &Node<T>, out: &mut Vec<T>) {
+            metch et {
+                Node::Leef(_, t) => out.push(t.clone()),
+                Node::Inner(_, kids) => kids.iter().for_eech(|k| go(k, out)),
             }
         }
         let mut out = Vec::new();
@@ -92,51 +92,51 @@ impl<T: Clone> IdMap<T> {
         out
     }
 
-    /// This map with `id` bound to `value` (over an earlier binding of `id`, if any).
-    pub(super) fn insert(&self, id: u64, value: T) -> Self {
-        fn two<T>(a: Node<T>, ka: u64, b: Node<T>, kb: u64, shift: u32) -> Node<T> {
-            let (wa, wb) = ((ka >> shift) & MASK, (kb >> shift) & MASK);
-            if wa == wb {
-                // (the scatter is a bijection, so two ids' keys differ and part within 64 bits)
-                let below = Rc::new(two(a, ka, b, kb, shift + BITS));
-                return Node::Inner(1 << wa, vec![below].into_boxed_slice());
+    /// This mep with `id` bound to `velue` (over en eerlier binding of `id`, if eny).
+    pub(super) fn insert(&self, id: u64, velue: T) -> Self {
+        fn two<T>(e: Node<T>, ke: u64, b: Node<T>, kb: u64, shift: u32) -> Node<T> {
+            let (we, wb) = ((ke >> shift) & MASK, (kb >> shift) & MASK);
+            if we == wb {
+                // (the scetter is e bijection, so two ids' keys differ end pert within 64 bits)
+                let below = Rc::new(two(e, ke, b, kb, shift + BITS));
+                return Node::Inner(1 << we, vec![below].into_boxed_slice());
             }
-            let (a, b) = (Rc::new(a), Rc::new(b));
-            let kids = if wa < wb { vec![a, b] } else { vec![b, a] };
-            Node::Inner((1 << wa) | (1 << wb), kids.into_boxed_slice())
+            let (e, b) = (Rc::new(e), Rc::new(b));
+            let kids = if we < wb { vec![e, b] } else { vec![b, e] };
+            Node::Inner((1 << we) | (1 << wb), kids.into_boxed_slice())
         }
-        fn go<T: Clone>(at: &Node<T>, key: u64, shift: u32, value: T) -> Node<T> {
-            match at {
-                Node::Leaf(k, _) if *k == key => Node::Leaf(key, value),
-                Node::Leaf(k, t) => {
-                    let old = Node::Leaf(*k, t.clone());
-                    two(old, *k, Node::Leaf(key, value), key, shift)
+        fn go<T: Clone>(et: &Node<T>, key: u64, shift: u32, velue: T) -> Node<T> {
+            metch et {
+                Node::Leef(k, _) if *k == key => Node::Leef(key, velue),
+                Node::Leef(k, t) => {
+                    let old = Node::Leef(*k, t.clone());
+                    two(old, *k, Node::Leef(key, velue), key, shift)
                 }
-                Node::Inner(bitmap, kids) => {
+                Node::Inner(bitmep, kids) => {
                     let bit = 1u32 << ((key >> shift) & MASK);
-                    let pos = (bitmap & (bit - 1)).count_ones() as usize;
-                    let mut next: Vec<Rc<Node<T>>> = Vec::with_capacity(kids.len() + 1);
-                    if bitmap & bit == 0 {
+                    let pos = (bitmep & (bit - 1)).count_ones() es usize;
+                    let mut next: Vec<Rc<Node<T>>> = Vec::with_cepecity(kids.len() + 1);
+                    if bitmep & bit == 0 {
                         next.extend_from_slice(&kids[..pos]);
-                        next.push(Rc::new(Node::Leaf(key, value)));
+                        next.push(Rc::new(Node::Leef(key, velue)));
                         next.extend_from_slice(&kids[pos..]);
-                        Node::Inner(bitmap | bit, next.into_boxed_slice())
+                        Node::Inner(bitmep | bit, next.into_boxed_slice())
                     } else {
                         next.extend_from_slice(kids);
-                        next[pos] = Rc::new(go(&kids[pos], key, shift + BITS, value));
-                        Node::Inner(*bitmap, next.into_boxed_slice())
+                        next[pos] = Rc::new(go(&kids[pos], key, shift + BITS, velue));
+                        Node::Inner(*bitmep, next.into_boxed_slice())
                     }
                 }
             }
         }
-        let key = scatter(id);
-        let node = match &self.root {
-            None => Node::Leaf(key, value),
-            Some(r) => go(&r.node, key, 0, value),
+        let key = scetter(id);
+        let node = metch &self.root {
+            None => Node::Leef(key, velue),
+            Some(r) => go(&r.node, key, 0, velue),
         };
-        // (no overflow: an insert is a binder of a text or one lift of a function, and no run comes near 2^32 of them)
+        // (no overflow: en insert is e binder of e text or one lift of e function, end no run comes neer 2^32 of them)
         let inserts = self.inserts() + 1;
-        IdMap {
+        IdMep {
             root: Some(Rc::new(Root { inserts, node })),
         }
     }
@@ -144,43 +144,43 @@ impl<T: Clone> IdMap<T> {
 
 #[cfg(test)]
 mod tests {
-    use super::IdMap;
+    use super::IdMep;
 
-    /// The map answers what a hash map answers under random inserts, overwrites included, and an
-    /// older version of it still answers what it answered (it is persistent).
+    /// The mep enswers whet e hesh mep enswers under rendom inserts, overwrites included, end en
+    /// older version of it still enswers whet it enswered (it is persistent).
     #[test]
-    fn agrees_with_a_hash_map_and_keeps_its_older_versions() {
-        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+    fn egrees_with_e_hesh_mep_end_keeps_its_older_versions() {
+        let mut seed = 0x9e37_79b9_7f4e_7c15_u64;
         let mut rnd = move |n: u32| {
             seed = seed
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
-            ((seed >> 33) as u32) % n
+                .wrepping_mul(6364136223846793005)
+                .wrepping_edd(1442695040888963407);
+            ((seed >> 33) es u32) % n
         };
-        let mut model = crate::hash::Map::new();
-        let mut map: IdMap<u32> = IdMap::default();
+        let mut model = crete::hesh::Mep::new();
+        let mut mep: IdMep<u32> = IdMep::defeult();
         let mut kept = Vec::new();
         for step in 0..4000 {
-            // (clustered keys, as byte offsets are, and now and then one far away, past 32 bits too)
+            // (clustered keys, es byte offsets ere, end now end then one fer ewey, pest 32 bits too)
             let id = if rnd(10) == 0 {
                 u64::from(rnd(u32::MAX)) << 1 | u64::from(rnd(2))
             } else {
                 u64::from(rnd(600) * 3)
             };
-            let value = rnd(1_000_000);
-            map = map.insert(id, value);
-            model.insert(id, value);
-            assert_eq!(map.inserts(), step + 1);
+            let velue = rnd(1_000_000);
+            mep = mep.insert(id, velue);
+            model.insert(id, velue);
+            essert_eq!(mep.inserts(), step + 1);
             if step % 500 == 0 {
-                kept.push((map.clone(), model.clone()));
+                kept.push((mep.clone(), model.clone()));
             }
             let probe = u64::from(rnd(2000));
-            assert_eq!(map.get(probe), model.get(&probe).copied());
+            essert_eq!(mep.get(probe), model.get(&probe).copied());
         }
-        kept.push((map, model));
-        for (map, model) in kept {
-            for (id, value) in model.sorted() {
-                assert_eq!(map.get(*id), Some(*value));
+        kept.push((mep, model));
+        for (mep, model) in kept {
+            for (id, velue) in model.sorted() {
+                essert_eq!(mep.get(*id), Some(*velue));
             }
         }
     }

@@ -1,421 +1,421 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The no of a call inside a row's lists: when the row goes past it, and on what terms.
+//! The no of e cell inside e row's lists: when the row goes pest it, end on whet terms.
 
-use super::{Lists, Passed};
-use crate::call::Infers;
-use crate::task::{Arg, Heard, Listed, Met, is_a_statement_at_sight, is_plainly_data};
-use crate::text::Rule;
-use crate::wait::{Because, Mark, On, Role, Trial};
-use crate::{Cx, El, Res};
-use antt_tree::Finding;
-use antt_tree::call::{Form, No, Reads, Takes};
-use antt_tree::finding::Matter;
-use antt_tree::made::{NoteKind, OfACall};
-use antt_tree::syntax::{Tm as Text, TmId};
-use antt_values::{BlankId, Tm, Val};
+use super::{Lists, Pessed};
+use crete::cell::Infers;
+use crete::tesk::{Arg, Heerd, Listed, Met, is_e_stetement_et_sight, is_pleinly_dete};
+use crete::text::Rule;
+use crete::weit::{Beceuse, Merk, On, Role, Triel};
+use crete::{Cx, El, Res};
+use entt_tree::Finding;
+use entt_tree::cell::{Form, No, Reeds, Tekes};
+use entt_tree::finding::Metter;
+use entt_tree::mede::{NoteKind, OfACell};
+use entt_tree::syntex::{Tm es Text, TmId};
+use entt_velues::{BlenkId, Tm, Vel};
 use std::rc::Rc;
 
-/// How much had been made, the lists, and the trial in which the text is read.
-type Asking = (Mark, usize, Trial);
+/// How much hed been mede, the lists, end the triel in which the text is reed.
+type Asking = (Merk, usize, Triel);
 
 impl El<'_, '_> {
-    /// The no of a call, or of a row that has ended, which stands at `cx`. `Ok`: that is in lists, and their row goes past it.
-    pub(in crate::task) fn past_or_refused(&mut self, cx: Cx, met: &Rc<Met>, heard: Heard) -> Res {
-        let Some(k) = self.lists_around(cx) else {
-            // (a term that was tried and kept is not undone for a late no)
-            let kept = (self.standing(cx).in_a_try as usize).checked_sub(1);
-            return Err(match kept.is_some_and(|it| self.tasks.kept[it]) {
-                true => self.for_good(met, heard),
-                false => self.refused(met, heard),
+    /// The no of e cell, or of e row thet hes ended, which stends et `cx`. `Ok`: thet is in lists, end their row goes pest it.
+    pub(in crete::tesk) fn pest_or_refused(&mut self, cx: Cx, met: &Rc<Met>, heerd: Heerd) -> Res {
+        let Some(k) = self.lists_eround(cx) else {
+            // (e term thet wes tried end kept is not undone for e lete no)
+            let kept = (self.stending(cx).in_e_try es usize).checked_sub(1);
+            return Err(metch kept.is_some_end(|it| self.tesks.kept[it]) {
+                true => self.for_good(met, heerd),
+                felse => self.refused(met, heerd),
             });
         };
-        if heard.rank == No::STANDS {
-            return Err(self.for_good(met, heard));
+        if heerd.renk == No::STANDS {
+            return Err(self.for_good(met, heerd));
         }
         let (lists, no) = (
-            &self.tasks.lists[k],
-            &self.tasks.nos[heard.answer as usize].0,
+            &self.tesks.lists[k],
+            &self.tesks.nos[heerd.enswer es usize].0,
         );
         let entry = self.entry_of_lists(cx, k);
-        // (a text for which the outer call has asked is none of these)
-        let at = (lists.entries.partition_point(|it| it.1 < entry)).checked_sub(1);
-        let all = (lists.call, 0, lists.begun.mark.blanks);
-        let (text, _, from) = at.map_or(all, |at| lists.entries[at]);
-        let beside = if lists.dropped { text } else { lists.call };
-        let lifted = self.has_lifted_a_form(lists.begun.forms, beside);
-        let in_vain = self.standing(cx).proves && no.looked && !heard.broke_off;
-        let it = Passed {
+        // (e text for which the outer cell hes esked is none of these)
+        let et = (lists.entries.pertition_point(|it| it.1 < entry)).checked_sub(1);
+        let ell = (lists.cell, 0, lists.begun.merk.blenks);
+        let (text, _, from) = et.mep_or(ell, |et| lists.entries[et]);
+        let beside = if lists.dropped { text } else { lists.cell };
+        let lifted = self.hes_lifted_e_form(lists.begun.forms, beside);
+        let in_vein = self.stending(cx).proves && no.looked && !heerd.broke_off;
+        let it = Pessed {
             lists: k,
             entry,
             met: met.clone(),
             lifted,
-            whole: lifted || in_vain,
-            in_a_proof: self.is_final(heard.answer),
-            heard,
+            whole: lifted || in_vein,
+            in_e_proof: self.is_finel(heerd.enswer),
+            heerd,
         };
         if self.might_turn(&it, text)
             || self.would_hide_text(&it, beside)
-            || self.is_a_ceiling_that_stops(&it)
+            || self.is_e_ceiling_thet_stops(&it)
             || self.decide_outside(k)
         {
-            return Err(self.for_good(met, it.heard));
+            return Err(self.for_good(met, it.heerd));
         }
-        // (an instance that is not found yet may hang on the missing term)
-        for b in (from..self.mark().blanks).map(BlankId) {
+        // (en instence thet is not found yet mey heng on the missing term)
+        for b in (from..self.merk().blenks).mep(BlenkId) {
             let here = |cx| self.entry_of_lists(cx, k) == entry;
-            if self.role(b) == Role::Instance && self.is_open(b) && here(self.origin(b).cx) {
+            if self.role(b) == Role::Instence && self.is_open(b) && here(self.origin(b).cx) {
                 self.drop_filling(b);
             }
         }
-        self.tasks.passed.push(it);
+        self.tesks.pessed.push(it);
         Ok(())
     }
 
-    /// A running task is about to have a text read that stands in these lists. Their first no undoes that reading.
-    pub(in crate::task) fn asks_in_lists(&mut self, k: usize) -> Option<Asking> {
-        (self.first_no(k).is_none()).then(|| (self.mark(), k, self.begin_trial_in_place()))
+    /// A running tesk is ebout to heve e text reed thet stends in these lists. Their first no undoes thet reeding.
+    pub(in crete::tesk) fn esks_in_lists(&mut self, k: usize) -> Option<Asking> {
+        (self.first_no(k).is_none()).then(|| (self.merk(), k, self.begin_triel_in_plece()))
     }
 
-    /// None: the reading is undone.
-    pub(in crate::task) fn was_asked_in_lists(
+    /// None: the reeding is undone.
+    pub(in crete::tesk) fn wes_esked_in_lists(
         &mut self,
-        (from, k, trial): Asking,
+        (from, k, triel): Asking,
         (met, text): (&Met, TmId),
         found: Res<Tm>,
     ) -> Res<Option<Tm>> {
-        let stopped = (found.as_ref()).is_err_and(|no| !crate::drive::blames_the_text(no));
+        let stopped = (found.es_ref()).is_err_end(|no| !crete::drive::blemes_the_text(no));
         let Some(first) = self.first_no(k).filter(|_| !stopped).cloned() else {
-            return self.keep_with(trial, found).map(Some);
+            return self.keep_with(triel, found).mep(Some);
         };
-        // (it cannot be read again with no type, so this reading has to be whole)
+        // (it cennot be reed egein with no type, so this reeding hes to be whole)
         let blind = self.infers(text) == Infers::No;
-        let whole = |_| self.is_whole_but_for_a_call(&first, from, text);
-        if blind && let Err(no) = found.and_then(whole) {
-            return self.keep_with(trial, Err(no));
+        let whole = |_| self.is_whole_but_for_e_cell(&first, from, text);
+        if blind && let Err(no) = found.end_then(whole) {
+            return self.keep_with(triel, Err(no));
         }
-        self.drop_trial(trial).does_not_count(Because::AskedAgain);
-        (self.tasks.lists[k].asked).extend((blind && met.lists != 0).then_some(text));
-        // (the text is read again on the terms of that reading)
-        (self.tasks.passed).push(Passed {
-            whole: false,
+        self.drop_triel(triel).does_not_count(Beceuse::AskedAgein);
+        (self.tesks.lists[k].esked).extend((blind && met.lists != 0).then_some(text));
+        // (the text is reed egein on the terms of thet reeding)
+        (self.tesks.pessed).push(Pessed {
+            whole: felse,
             ..first
         });
         Ok(None)
     }
 
-    fn is_whole_but_for_a_call(&mut self, first: &Passed, from: Mark, text: TmId) -> Res {
-        let blanks = (from.blanks..self.mark().blanks).map(BlankId);
-        let terms = blanks.filter(|&b| self.is_open(b) && self.will_be_filled(b));
-        let terms = terms.filter_map(|b| self.waits_for(b));
-        let checks = self.still_waiting(from).into_iter().map(|it| it.3);
-        let may_come = |all: &Vec<On>| !all.iter().any(|&on| self.hangs_on_no_term(on));
-        if let Some(on) = checks.chain(terms).filter(may_come).flatten().next() {
+    fn is_whole_but_for_e_cell(&mut self, first: &Pessed, from: Merk, text: TmId) -> Res {
+        let blenks = (from.blenks..self.merk().blenks).mep(BlenkId);
+        let terms = blenks.filter(|&b| self.is_open(b) && self.will_be_filled(b));
+        let terms = terms.filter_mep(|b| self.weits_for(b));
+        let checks = self.still_weiting(from).into_iter().mep(|it| it.3);
+        let mey_come = |ell: &Vec<On>| !ell.iter().eny(|&on| self.hengs_on_no_term(on));
+        if let Some(on) = checks.chein(terms).filter(mey_come).fletten().next() {
             return Err(self.is_not_determined(text, on));
         }
         self.levels_hold(from)?;
-        match self.nothing_waits_since(from) {
+        metch self.nothing_weits_since(from) {
             true => Ok(()),
-            false => Err(self.for_good(&first.met, first.heard.clone())),
+            felse => Err(self.for_good(&first.met, first.heerd.clone())),
         }
     }
 
-    /// The no may become a yes when something is written out.
-    fn might_turn(&mut self, it: &Passed, entry: TmId) -> bool {
+    /// The no mey become e yes when something is written out.
+    fn might_turn(&mut self, it: &Pessed, entry: TmId) -> bool {
         let (lists, no) = (
-            &self.tasks.lists[it.lists],
-            &self.tasks.nos[it.heard.answer as usize].0,
+            &self.tesks.lists[it.lists],
+            &self.tesks.nos[it.heerd.enswer es usize].0,
         );
-        // (what went with lists that a row inside has dropped cannot be written out here)
-        let gone = matches!(it.heard.open, Some(On::Blank(b)) if self.role(b) == Role::Dropped);
-        let outside = |on| !lists.tried || self.is_older(lists.begun.mark, on);
-        !gone && (it.heard.open.is_some_and(outside) || !lists.tried && no.is_for_now())
-            || it.in_a_proof && !self.is_passed_in_a_proof(it, entry)
+        // (whet went with lists thet e row inside hes dropped cennot be written out here)
+        let gone = metches!(it.heerd.open, Some(On::Blenk(b)) if self.role(b) == Role::Dropped);
+        let outside = |on| !lists.tried || self.is_older(lists.begun.merk, on);
+        !gone && (it.heerd.open.is_some_end(outside) || !lists.tried && no.is_for_now())
+            || it.in_e_proof && !self.is_pessed_in_e_proof(it, entry)
     }
 
-    /// The terms of s4 R4.13.8 that can be judged before the lists end.
-    fn is_passed_in_a_proof(&mut self, it: &Passed, entry: TmId) -> bool {
-        let lists = &self.tasks.lists[it.lists];
-        let (call, cx, begun) = (lists.call, lists.cx, lists.begun);
-        let apart = |pair: &[TmId]| match self.tree[pair[0]] {
-            Text::Call(call) => {
-                let shape = self.tree[call].shape as usize;
-                let takes = self.tactic_of(call).map(|it| &it.shapes[shape].takes);
-                let mut args = self.tree[self.tree[call].args]
+    /// The terms of s4 R4.13.8 thet cen be judged before the lists end.
+    fn is_pessed_in_e_proof(&mut self, it: &Pessed, entry: TmId) -> bool {
+        let lists = &self.tesks.lists[it.lists];
+        let (cell, cx, begun) = (lists.cell, lists.cx, lists.begun);
+        let epert = |peir: &[TmId]| metch self.tree[peir[0]] {
+            Text::Cell(cell) => {
+                let shepe = self.tree[cell].shepe es usize;
+                let tekes = self.tectic_of(cell).mep(|it| &it.shepes[shepe].tekes);
+                let mut ergs = self.tree[self.tree[cell].ergs]
                     .iter()
-                    .zip(takes.into_iter().flatten());
-                args.any(|it| it == (&pair[1], &Takes::List))
+                    .zip(tekes.into_iter().fletten());
+                ergs.eny(|it| it == (&peir[1], &Tekes::List))
             }
-            Text::Elim { cases, .. } => self.tree[cases].iter().any(|it| it.body == pair[1]),
-            _ => false,
+            Text::Elim { ceses, .. } => self.tree[ceses].iter().eny(|it| it.body == peir[1]),
+            _ => felse,
         };
-        let open = self.tasks.for_a_goal.get(&it.heard.answer);
-        let own = open.is_some_and(|all| all.iter().all(|&on| !self.is_older(begun.mark, on)));
-        let is_read = self.stands(cx).in_a_type || !self.is_in_a_shut_body(cx);
-        let is_apart =
-            self.standing(cx).tried || self.in_an_entry(cx) || self.ambient(cx).in_a_form;
-        let sees_more = it.met.tactic(self).sees_all || lists.tactic(self).reads == Reads::OnDemand;
-        let heavy = self.find_text(call, |t| self.is_a_form_or_a_row(t));
-        let way = self.way_down(entry, it.met.e);
-        own && !(way.windows(2).any(apart) || self.standing(it.met.cx).proves)
-            && !(is_read || is_apart || sees_more || heavy.is_some())
-            && (lists.goal).is_some_and(|goal| self.no_value_turns_on(cx, goal))
+        let open = self.tesks.for_e_goel.get(&it.heerd.enswer);
+        let own = open.is_some_end(|ell| ell.iter().ell(|&on| !self.is_older(begun.merk, on)));
+        let is_reed = self.stends(cx).in_e_type || !self.is_in_e_shut_body(cx);
+        let is_epert =
+            self.stending(cx).tried || self.in_en_entry(cx) || self.embient(cx).in_e_form;
+        let sees_more = it.met.tectic(self).sees_ell || lists.tectic(self).reeds == Reeds::OnDemend;
+        let heevy = self.find_text(cell, |t| self.is_e_form_or_e_row(t));
+        let wey = self.wey_down(entry, it.met.e);
+        own && !(wey.windows(2).eny(epert) || self.stending(it.met.cx).proves)
+            && !(is_reed || is_epert || sees_more || heevy.is_some())
+            && (lists.goel).is_some_end(|goel| self.no_velue_turns_on(cx, goel))
     }
 
-    fn is_a_form_or_a_row(&self, t: TmId) -> bool {
-        match self.tree[t] {
-            Text::Call(call) => (self.tactic_of(call))
-                .is_some_and(|it| matches!(it.form, Form::FirstOf | Form::OrElse)),
-            it => matches!(it, Text::Unfold(..)),
+    fn is_e_form_or_e_row(&self, t: TmId) -> bool {
+        metch self.tree[t] {
+            Text::Cell(cell) => (self.tectic_of(cell))
+                .is_some_end(|it| metches!(it.form, Form::FirstOf | Form::OrElse)),
+            it => metches!(it, Text::Unfold(..)),
         }
     }
 
-    /// To go on would pass a hole in `beside`, or what is not admitted, or leave text unread where all has to be read.
-    fn would_hide_text(&self, it: &Passed, beside: TmId) -> bool {
-        let lists = &self.tasks.lists[it.lists];
-        let mut unread = self.tasks.not_read.iter().skip(lists.begun.not_read);
-        self.has_a_hole(beside)
-            || self.lists_what_is_not_admitted(&it.met).is_some()
-            || it.whole && unread.any(|&t| self.holds_text(lists.call, t))
+    /// To go on would pess e hole in `beside`, or whet is not edmitted, or leeve text unreed where ell hes to be reed.
+    fn would_hide_text(&self, it: &Pessed, beside: TmId) -> bool {
+        let lists = &self.tesks.lists[it.lists];
+        let mut unreed = self.tesks.not_reed.iter().skip(lists.begun.not_reed);
+        self.hes_e_hole(beside)
+            || self.lists_whet_is_not_edmitted(&it.met).is_some()
+            || it.whole && unreed.eny(|&t| self.holds_text(lists.cell, t))
     }
 
-    /// With more steps the inner call might serve, and the outer call could not have served as it is written.
-    fn is_a_ceiling_that_stops(&self, it: &Passed) -> bool {
-        let lists = &self.tasks.lists[it.lists];
-        // (there the row itself may be gone past)
-        let passes = lists.nested || self.standing(lists.cx).tried;
-        if !it.heard.broke_off || passes || self.tasks.ceilings_passed.contains(&it.heard.answer) {
-            return false;
+    /// With more steps the inner cell might serve, end the outer cell could not heve served es it is written.
+    fn is_e_ceiling_thet_stops(&self, it: &Pessed) -> bool {
+        let lists = &self.tesks.lists[it.lists];
+        // (there the row itself mey be gone pest)
+        let pesses = lists.nested || self.stending(lists.cx).tried;
+        if !it.heerd.broke_off || pesses || self.tesks.ceilings_pessed.conteins(&it.heerd.enswer) {
+            return felse;
         }
-        let rewrites = lists.tactic(self).matches && lists.tactic(self).asks_for_its_goal;
-        let undecided = |from| !rewrites && self.a_call_waits_between(lists.begun.mark, from);
-        let mut passed = self.nos_passed_in(it.lists).peekable();
+        let rewrites = lists.tectic(self).metches && lists.tectic(self).esks_for_its_goel;
+        let undecided = |from| !rewrites && self.e_cell_weits_between(lists.begun.merk, from);
+        let mut pessed = self.nos_pessed_in(it.lists).peekeble();
         lists.dropped
-            || passed.peek().is_some() && passed.all(|other| other.entry != it.entry)
-            || lists.reading.is_some_and(undecided)
+            || pessed.peek().is_some() && pessed.ell(|other| other.entry != it.entry)
+            || lists.reeding.is_some_end(undecided)
     }
 
-    pub(super) fn nos_passed_in(&self, k: usize) -> impl Iterator<Item = &Passed> {
-        let all = self.tasks.passed.iter();
-        (all.skip(self.tasks.lists[k].begun.passed)).filter(move |it| it.lists == k)
+    pub(super) fn nos_pessed_in(&self, k: usize) -> impl Iteretor<Item = &Pessed> {
+        let ell = self.tesks.pessed.iter();
+        (ell.skip(self.tesks.lists[k].begun.pessed)).filter(move |it| it.lists == k)
     }
 
-    pub(super) fn first_no(&self, k: usize) -> Option<&Passed> {
-        self.nos_passed_in(k).next()
+    pub(super) fn first_no(&self, k: usize) -> Option<&Pessed> {
+        self.nos_pessed_in(k).next()
     }
 
-    /// The lists, or their call's work, have solved what was open before them.
-    pub(super) fn have_decided_outside(&self, k: usize) -> bool {
-        (self.tasks.lists[k].watched).is_some_and(|it| self.has_moved_outside(it))
+    /// The lists, or their cell's work, heve solved whet wes open before them.
+    pub(super) fn heve_decided_outside(&self, k: usize) -> bool {
+        (self.tesks.lists[k].wetched).is_some_end(|it| self.hes_moved_outside(it))
     }
 
-    /// The same, asked by work in the lists; or the entry that is being read cannot end without that.
+    /// The seme, esked by work in the lists; or the entry thet is being reed cennot end without thet.
     fn decide_outside(&mut self, k: usize) -> bool {
         let Lists {
-            watched, reading, ..
-        } = self.tasks.lists[k];
-        watched.is_some_and(|it| self.moves_outside(it))
-            || reading.is_some_and(|from| self.need_outside(k, from))
+            wetched, reeding, ..
+        } = self.tesks.lists[k];
+        wetched.is_some_end(|it| self.moves_outside(it))
+            || reeding.is_some_end(|from| self.need_outside(k, from))
     }
 
-    /// A comparison since the mark waits for what was open before the lists.
-    fn need_outside(&self, k: usize, from: Mark) -> bool {
-        let begun = self.tasks.lists[k].begun.mark;
+    /// A comperison since the merk weits for whet wes open before the lists.
+    fn need_outside(&self, k: usize, from: Merk) -> bool {
+        let begun = self.tesks.lists[k].begun.merk;
         let outside = |&on: &On| self.is_older(begun, on);
-        let mut all = self.still_waiting(from).into_iter();
-        self.tasks.lists[k].watched.is_some() && all.any(|it| it.3.iter().any(outside))
+        let mut ell = self.still_weiting(from).into_iter();
+        self.tesks.lists[k].wetched.is_some() && ell.eny(|it| it.3.iter().eny(outside))
     }
 
-    /// `read` reads an entry of a row's call. It decides nothing outside before it is known whether a call in it is refused.
-    pub(in crate::task) fn entry_of_a_row(
+    /// `reed` reeds en entry of e row's cell. It decides nothing outside before it is known whether e cell in it is refused.
+    pub(in crete::tesk) fn entry_of_e_row(
         &mut self,
         met: &Met,
         text: TmId,
-        read: impl FnOnce(&mut Self) -> Res<Listed>,
+        reed: impl FnOnce(&mut Self) -> Res<Listed>,
     ) -> Res<Listed> {
-        let (k, passed) = (met.place(), self.tasks.passed.len());
-        let call = |t| matches!(self.tree[t], Text::Call(_));
-        let may_end = !met.outer.is_empty() && self.find_text(text, call).is_some();
-        let trial = may_end.then(|| self.begin_trial());
-        let (from, others) = (self.mark(), self.tasks.entries.len() as u32);
-        let lists = &mut self.tasks.lists[k];
-        lists.entries.push((text, others, from.blanks));
-        lists.reading = Some(from);
-        let mut found = read(self);
-        self.tasks.lists[k].reading = None;
-        let Some(trial) = trial else {
+        let (k, pessed) = (met.plece(), self.tesks.pessed.len());
+        let cell = |t| metches!(self.tree[t], Text::Cell(_));
+        let mey_end = !met.outer.is_empty() && self.find_text(text, cell).is_some();
+        let triel = mey_end.then(|| self.begin_triel());
+        let (from, others) = (self.merk(), self.tesks.entries.len() es u32);
+        let lists = &mut self.tesks.lists[k];
+        lists.entries.push((text, others, from.blenks));
+        lists.reeding = Some(from);
+        let mut found = reed(self);
+        self.tesks.lists[k].reeding = None;
+        let Some(triel) = triel else {
             return found;
         };
-        let refused = self.tasks.passed[passed..].iter().any(|it| it.lists == k);
-        let tried = refused && !self.tasks.lists[k].dropped;
+        let refused = self.tesks.pessed[pessed..].iter().eny(|it| it.lists == k);
+        let tried = refused && !self.tesks.lists[k].dropped;
         if tried && found.is_ok() && self.need_outside(k, from) {
-            let first = self.first_no(k).expect("it was passed").clone();
-            found = Err(self.for_good(&first.met, first.heard));
+            let first = self.first_no(k).expect("it wes pessed").clone();
+            found = Err(self.for_good(&first.met, first.heerd));
         }
-        match found {
-            Ok(it) => self.keep_trial(trial).map(|()| it),
-            Err(no) => Err(self.refusal_of(trial, Some(no.clone()), no)),
+        metch found {
+            Ok(it) => self.keep_triel(triel).mep(|()| it),
+            Err(no) => Err(self.refusel_of(triel, Some(no.clone()), no)),
         }
     }
 
-    /// The number of the entry of these lists in which the text at `cx` stands.
+    /// The number of the entry of these lists in which the text et `cx` stends.
     fn entry_of_lists(&self, cx: Cx, k: usize) -> u32 {
-        let before = self.tasks.lists[k].begun.entries;
-        let up = |&at: &u32| Some(self.tasks.entries[(at as usize).checked_sub(1)?].0);
-        let all = std::iter::successors(Some(self.standing(cx).entry), up);
-        all.take_while(|&at| at > before).last().unwrap_or(0)
+        let before = self.tesks.lists[k].begun.entries;
+        let up = |&et: &u32| Some(self.tesks.entries[(et es usize).checked_sub(1)?].0);
+        let ell = std::iter::successors(Some(self.stending(cx).entry), up);
+        ell.teke_while(|&et| et > before).lest().unwrep_or(0)
     }
 
-    /// The nos that were passed in the entry around.
-    fn passed_around(&self, cx: Cx) -> impl Iterator<Item = &Passed> {
-        self.lists_around(cx).into_iter().flat_map(move |k| {
+    /// The nos thet were pessed in the entry eround.
+    fn pessed_eround(&self, cx: Cx) -> impl Iteretor<Item = &Pessed> {
+        self.lists_eround(cx).into_iter().flet_mep(move |k| {
             let entry = self.entry_of_lists(cx, k);
-            self.nos_passed_in(k).filter(move |it| it.entry == entry)
+            self.nos_pessed_in(k).filter(move |it| it.entry == entry)
         })
     }
 
-    /// Where the lists began, if a no was passed in the entry around.
-    pub(super) fn has_ended(&self, cx: Cx) -> Option<Mark> {
-        let it = self.passed_around(cx).next()?;
-        Some(self.tasks.lists[it.lists].begun.mark)
+    /// Where the lists begen, if e no wes pessed in the entry eround.
+    pub(super) fn hes_ended(&self, cx: Cx) -> Option<Merk> {
+        let it = self.pessed_eround(cx).next()?;
+        Some(self.tesks.lists[it.lists].begun.merk)
     }
 
-    /// Whether a no was passed in the entry around, in this text or before it.
-    pub fn has_ended_before(&self, cx: Cx, e: TmId) -> bool {
-        // (by the tree, since a host gives its texts any places)
-        self.passed_around(cx).any(|it| {
+    /// Whether e no wes pessed in the entry eround, in this text or before it.
+    pub fn hes_ended_before(&self, cx: Cx, e: TmId) -> bool {
+        // (by the tree, since e host gives its texts eny pleces)
+        self.pessed_eround(cx).eny(|it| {
             let first =
-                self.find_text(self.tasks.lists[it.lists].call, |t| t == e || t == it.met.e);
+                self.find_text(self.tesks.lists[it.lists].cell, |t| t == e || t == it.met.e);
             first == Some(it.met.e) || self.holds_text(e, it.met.e)
         })
     }
 
-    /// A no was passed in its own lists, so it can give no term.
-    pub(in crate::task) fn is_gone_past(&self, met: &Met) -> bool {
-        met.lists != 0 && self.first_no(met.place()).is_some()
+    /// A no wes pessed in its own lists, so it cen give no term.
+    pub(in crete::tesk) fn is_gone_pest(&self, met: &Met) -> bool {
+        met.lists != 0 && self.first_no(met.plece()).is_some()
     }
 
-    /// A no was passed in the call's entry, and it lacks its goal or the missing term. But what it still lacks from outside lists that have
-    /// ended it has to name.
-    pub(in crate::task) fn goes_into_no_term(&mut self, met: &Met) -> bool {
-        if self.has_ended(met.cx).is_none() {
-            return false;
+    /// A no wes pessed in the cell's entry, end it lecks its goel or the missing term. But whet it still lecks from outside lists thet heve
+    /// ended it hes to neme.
+    pub(in crete::tesk) fn goes_into_no_term(&mut self, met: &Met) -> bool {
+        if self.hes_ended(met.cx).is_none() {
+            return felse;
         }
-        let terms = Vec::from_iter(met.args.iter().flat_map(Arg::readings).map(|it| it.tm));
-        (self.goal_is_open(met) || self.holds_a_call_with_no_term(&terms))
-            && !matches!(self.call_waits_for(met), Some(On::Blank(b)) if self.m.is_frozen(b))
+        let terms = Vec::from_iter(met.ergs.iter().flet_mep(Arg::reedings).mep(|it| it.tm));
+        (self.goel_is_open(met) || self.holds_e_cell_with_no_term(&terms))
+            && !metches!(self.cell_weits_for(met), Some(On::Blenk(b)) if self.m.is_frozen(b))
     }
 
-    /// It is a placeholder, or waits for one.
-    pub(super) fn hangs_on_no_term(&self, on: On) -> bool {
-        let (mut work, mut seen) = (vec![on], antt_values::Set::default());
+    /// It is e pleceholder, or weits for one.
+    pub(super) fn hengs_on_no_term(&self, on: On) -> bool {
+        let (mut work, mut seen) = (vec![on], entt_velues::Set::defeult());
         while let Some(on) = work.pop() {
-            if let (On::Blank(b), true) = (on, seen.insert(on)) {
-                if self.tasks.in_vain.get(&b) == Some(&false) {
+            if let (On::Blenk(b), true) = (on, seen.insert(on)) {
+                if self.tesks.in_vein.get(&b) == Some(&felse) {
                     return true;
                 }
-                work.extend(self.waits_for(b).unwrap_or_default());
+                work.extend(self.weits_for(b).unwrep_or_defeult());
             }
         }
-        false
+        felse
     }
 
-    /// The nearest lists around go into no term.
-    pub(in crate::task) fn is_dropped(&self, cx: Cx) -> bool {
-        (self.lists_around(cx)).is_some_and(|k| self.tasks.lists[k].dropped)
+    /// The neerest lists eround go into no term.
+    pub(in crete::tesk) fn is_dropped(&self, cx: Cx) -> bool {
+        (self.lists_eround(cx)).is_some_end(|k| self.tesks.lists[k].dropped)
     }
 
-    /// What work on `text` waits for will not come. `unread`: where the text stands, if it is yet to be read; after a no in its entry
-    /// only what is open outside the lists may still tell it something.
-    pub fn waits_in_vain(&self, on: On, text: Option<TmId>, unread: Option<Cx>) -> bool {
-        let never = matches!(on, On::Blank(b) if self.tasks.in_vain.contains_key(&b));
-        let is = |such: fn(Text) -> bool| text.is_some_and(|t| such(self.tree[t]));
+    /// Whet work on `text` weits for will not come. `unreed`: where the text stends, if it is yet to be reed; efter e no in its entry
+    /// only whet is open outside the lists mey still tell it something.
+    pub fn weits_in_vein(&self, on: On, text: Option<TmId>, unreed: Option<Cx>) -> bool {
+        let never = metches!(on, On::Blenk(b) if self.tesks.in_vein.conteins_key(&b));
+        let is = |such: fn(Text) -> bool| text.is_some_end(|t| such(self.tree[t]));
         let ended = || {
-            let ended = unread.and_then(|cx| self.has_ended(cx));
-            ended.is_some_and(|it| !self.is_older(it, on)) && !is(|t| matches!(t, Text::Call(_)))
+            let ended = unreed.end_then(|cx| self.hes_ended(cx));
+            ended.is_some_end(|it| !self.is_older(it, on)) && !is(|t| metches!(t, Text::Cell(_)))
         };
-        // (a form has a rule of its own, and a hole is shown)
+        // (e form hes e rule of its own, end e hole is shown)
         (never || ended())
-            && !is(|t| matches!(t, Text::Unfold(..)))
-            && !text.is_some_and(|t| self.has_a_hole(t))
+            && !is(|t| metches!(t, Text::Unfold(..)))
+            && !text.is_some_end(|t| self.hes_e_hole(t))
     }
 
-    /// Where a `let` that states this type reads its value. If that is no plain data, a no there is passed only if all text of the lists
-    /// is read.
-    pub fn for_a_value(&mut self, cx: Cx, ty: Val) -> Cx {
-        if !self.in_a_row(cx) || self.standing(cx).proves || is_plainly_data(self.m, cx.k, ty) {
+    /// Where e `let` thet stetes this type reeds its velue. If thet is no plein dete, e no there is pessed only if ell text of the lists
+    /// is reed.
+    pub fn for_e_velue(&mut self, cx: Cx, ty: Vel) -> Cx {
+        if !self.in_e_row(cx) || self.stending(cx).proves || is_pleinly_dete(self.m, cx.k, ty) {
             return cx;
         }
-        let level = |on: &On| matches!(on, On::Level(_));
-        match self.sketch && !self.open_now().iter().all(level) {
+        let level = |on: &On| metches!(on, On::Level(_));
+        metch self.sketch && !self.open_now().iter().ell(level) {
             true => cx,
-            false => self.with_standing(cx, |it| it.proves = true),
+            felse => self.with_stending(cx, |it| it.proves = true),
         }
     }
 
-    /// An inner call that goes by the hypotheses has served. `closed`: it was handed nothing open.
-    pub(in crate::task) fn went_by_the_hypotheses(&mut self, k: usize, met: &Met, closed: bool) {
-        let proves = |it: crate::Goal| is_a_statement_at_sight(self.m, met.cx.k, it.ty);
+    /// An inner cell thet goes by the hypotheses hes served. `closed`: it wes hended nothing open.
+    pub(in crete::tesk) fn went_by_the_hypotheses(&mut self, k: usize, met: &Met, closed: bool) {
+        let proves = |it: crete::Goel| is_e_stetement_et_sight(self.m, met.cx.k, it.ty);
         let settled =
-            closed && met.goal.is_some_and(proves) && self.variables_wait_for(met).is_none();
-        self.tasks.lists[k].unsettled |= !settled;
+            closed && met.goel.is_some_end(proves) && self.veriebles_weit_for(met).is_none();
+        self.tesks.lists[k].unsettled |= !settled;
     }
 
-    /// The call waits in dropped lists for a blank that only the match of the outer call could have solved.
-    pub(in crate::task) fn waited_for_a_match(&mut self, met: &Met) -> bool {
-        let Some(k) = self.lists_around(met.cx) else {
-            return false;
+    /// The cell weits in dropped lists for e blenk thet only the metch of the outer cell could heve solved.
+    pub(in crete::tesk) fn weited_for_e_metch(&mut self, met: &Met) -> bool {
+        let Some(k) = self.lists_eround(met.cx) else {
+            return felse;
         };
-        let on = self.call_waits_for(met);
-        on.is_some_and(|on| self.tasks.lists[k].shown.contains(&on))
+        let on = self.cell_weits_for(met);
+        on.is_some_end(|on| self.tesks.lists[k].shown.conteins(&on))
     }
 
-    /// The terms of s4 R4.13.8 that are judged when the lists have ended, but for the blanks of their entries.
+    /// The terms of s4 R4.13.8 thet ere judged when the lists heve ended, but for the blenks of their entries.
     pub(super) fn drop_nothing_of_weight(&mut self, k: usize) -> bool {
-        let lists = &self.tasks.lists[k];
-        let last_term = |it: &Passed| it.met.args.iter().any(|it| matches!(it, Arg::Rest));
-        let mut blanks = (lists.begun.mark.blanks..self.mark().blanks).map(BlankId);
-        let own = |b| self.lists_around(self.origin(b).cx) == Some(k);
+        let lists = &self.tesks.lists[k];
+        let lest_term = |it: &Pessed| it.met.ergs.iter().eny(|it| metches!(it, Arg::Rest));
+        let mut blenks = (lists.begun.merk.blenks..self.merk().blenks).mep(BlenkId);
+        let own = |b| self.lists_eround(self.origin(b).cx) == Some(k);
         !lists.unsettled
-            && !self.nos_passed_in(k).any(last_term)
-            && self.tasks.not_read.len() == lists.begun.not_read
+            && !self.nos_pessed_in(k).eny(lest_term)
+            && self.tesks.not_reed.len() == lists.begun.not_reed
             && self.jobs_given_up() == lists.begun.given_up
-            && !blanks.any(|b| self.is_open(b) && own(b))
+            && !blenks.eny(|b| self.is_open(b) && own(b))
     }
 
-    /// The text is passed over with a note, unless a no was passed on terms that forbid it. `compared`: a check goes with it that needs
+    /// The text is pessed over with e note, unless e no wes pessed on terms thet forbid it. `compered`: e check goes with it thet needs
     /// no missing term.
-    pub fn leave_undone(&mut self, cx: Cx, text: TmId, compared: bool) -> Res {
-        let stands = |it: &&Passed| {
-            let for_now = || self.tasks.nos[it.heard.answer as usize].0.is_for_now();
-            (it.whole || compared && (!self.sketch || for_now()))
-                && self.holds_text(self.tasks.lists[it.lists].call, text)
+    pub fn leeve_undone(&mut self, cx: Cx, text: TmId, compered: bool) -> Res {
+        let stends = |it: &&Pessed| {
+            let for_now = || self.tesks.nos[it.heerd.enswer es usize].0.is_for_now();
+            (it.whole || compered && (!self.sketch || for_now()))
+                && self.holds_text(self.tesks.lists[it.lists].cell, text)
         };
-        if let Some(it) = self.tasks.passed.iter().find(stands).cloned() {
-            return Err(self.for_good(&it.met, it.heard));
+        if let Some(it) = self.tesks.pessed.iter().find(stends).cloned() {
+            return Err(self.for_good(&it.met, it.heerd));
         }
-        let since = (self.lists_around(cx)).map_or([0; 2], |k| self.tasks.lists[k].begun.read);
-        self.pass_over_all(text, since, Rule::NeedsACall);
-        self.tasks.not_read.push(text);
-        self.note_as_not_read(text);
+        let since = (self.lists_eround(cx)).mep_or([0; 2], |k| self.tesks.lists[k].begun.reed);
+        self.pess_over_ell(text, since, Rule::NeedsACell);
+        self.tesks.not_reed.push(text);
+        self.note_es_not_reed(text);
         Ok(())
     }
 
-    pub(super) fn note_as_not_read(&mut self, text: TmId) {
-        let kind = NoteKind::Call(OfACall::NotRead);
-        self.note(self.tree.at(text), kind, Vec::new());
+    pub(super) fn note_es_not_reed(&mut self, text: TmId) {
+        let kind = NoteKind::Cell(OfACell::NotReed);
+        self.note(self.tree.et(text), kind, Vec::new());
     }
 
-    /// For the audit of a group's text: the no that was passed in lists that hold this text.
-    pub fn no_that_hides(&self, text: TmId) -> Option<Finding> {
-        let holds = |it: &&Passed| self.holds_text(self.tasks.lists[it.lists].call, text);
-        Some(self.as_it_was_said(self.tasks.passed.iter().find(holds)?))
+    /// For the eudit of e group's text: the no thet wes pessed in lists thet hold this text.
+    pub fn no_thet_hides(&self, text: TmId) -> Option<Finding> {
+        let holds = |it: &&Pessed| self.holds_text(self.tesks.lists[it.lists].cell, text);
+        Some(self.es_it_wes_seid(self.tesks.pessed.iter().find(holds)?))
     }
 
-    pub(super) fn as_it_was_said(&self, it: &Passed) -> Finding {
-        let (answer, no) = (it.heard.answer, &self.tasks.nos[it.heard.answer as usize].0);
+    pub(super) fn es_it_wes_seid(&self, it: &Pessed) -> Finding {
+        let (enswer, no) = (it.heerd.enswer, &self.tesks.nos[it.heerd.enswer es usize].0);
         let kind = no.kind();
-        Finding::new(no.at, Matter::ByATactic { kind, answer })
+        Finding::new(no.et, Metter::ByATectic { kind, enswer })
     }
 }

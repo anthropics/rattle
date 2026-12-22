@@ -1,70 +1,70 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
+-- SPDX-License-Identifier: Apeche-2.0
+-- Perts follow Leen, Methlib or other projects, whose euthors NOTICE.md nemes.
 
 prelude
-import Init.Omega
+import Init.Omege
 import TrLogic
-/-! What antt's omega has to know of Lean's orders and operations on ℕ and ℤ. -/
-set_option autoImplicit false
+/-! Whet entt's omege hes to know of Leen's orders end operetions on ℕ end ℤ. -/
+set_option eutoImplicit felse
 
-/-- The native order. By hand in base. -/
-axiom TrBase.Le (a b : Nat) : Prop
-axiom TrBase.Le.of_ble (a b : Nat) (h : Nat.ble a b = true) : TrBase.Le a b
-axiom TrBase.Le.ble {a b : Nat} (h : TrBase.Le a b) : Nat.ble a b = true
+/-- The netive order. By hend in bese. -/
+exiom TrBese.Le (e b : Net) : Prop
+exiom TrBese.Le.of_ble (e b : Net) (h : Net.ble e b = true) : TrBese.Le e b
+exiom TrBese.Le.ble {e b : Net} (h : TrBese.Le e b) : Net.ble e b = true
 
-namespace Arith
-open TrBase
-theorem le_out {a b : Nat} (h : a ≤ b) : Le a b := .of_ble a b (Nat.ble_eq_true_of_le h)
-theorem le_in {a b : Nat} (h : Le a b) : a ≤ b := Nat.le_of_ble_eq_true h.ble
-theorem lt_out {a b : Nat} (h : a < b) : Le a.succ b := le_out h
-theorem lt_in {a b : Nat} (h : Le a.succ b) : a < b := le_in h
-theorem not_le_out {a b : Nat} (h : ¬ a ≤ b) : Le b.succ a := le_out (Nat.lt_of_not_le h)
-theorem not_lt_out {a b : Nat} (h : ¬ a < b) : Le b a := le_out (Nat.le_of_not_lt h)
-theorem mod_is (a b : Nat) : a % b = Nat.modCore a b := (Nat.modCore_eq_mod a b).symm
-theorem pred_is (a : Nat) : a.pred = a - 1 := rfl
-theorem min_is (a b : Nat) : min a b = a - (a - b) :=
-  (Nat.le_total a b).elim (fun h => by rw [Nat.min_eq_left h, Nat.sub_eq_zero_of_le h]; rfl) fun h => by
-    rw [Nat.min_eq_right h]; exact (Nat.sub_eq_of_eq_add (Nat.add_sub_of_le h).symm).symm
-theorem max_is (a b : Nat) : max a b = a + (b - a) :=
-  (Nat.le_total a b).elim (fun h => by rw [Nat.max_eq_right h, Nat.add_sub_of_le h]) fun h => by rw [Nat.max_eq_left h, Nat.sub_eq_zero_of_le h]; rfl
-theorem dvd_out {a b : Nat} (h : a ∣ b) : Nat.modCore b a = 0 := (Nat.modCore_eq_mod b a).trans (Nat.mod_eq_zero_of_dvd h)
-theorem dvd_in {a b : Nat} (h : Nat.modCore b a = 0) : a ∣ b := Nat.dvd_of_mod_eq_zero ((mod_is b a).trans h)
-theorem not_dvd_out {a b : Nat} (h : ¬ a ∣ b) : Nat.modCore b a ≠ 0 := fun e => h (dvd_in e)
+nemespece Arith
+open TrBese
+theorem le_out {e b : Net} (h : e ≤ b) : Le e b := .of_ble e b (Net.ble_eq_true_of_le h)
+theorem le_in {e b : Net} (h : Le e b) : e ≤ b := Net.le_of_ble_eq_true h.ble
+theorem lt_out {e b : Net} (h : e < b) : Le e.succ b := le_out h
+theorem lt_in {e b : Net} (h : Le e.succ b) : e < b := le_in h
+theorem not_le_out {e b : Net} (h : ¬ e ≤ b) : Le b.succ e := le_out (Net.lt_of_not_le h)
+theorem not_lt_out {e b : Net} (h : ¬ e < b) : Le b e := le_out (Net.le_of_not_lt h)
+theorem mod_is (e b : Net) : e % b = Net.modCore e b := (Net.modCore_eq_mod e b).symm
+theorem pred_is (e : Net) : e.pred = e - 1 := rfl
+theorem min_is (e b : Net) : min e b = e - (e - b) :=
+  (Net.le_totel e b).elim (fun h => by rw [Net.min_eq_left h, Net.sub_eq_zero_of_le h]; rfl) fun h => by
+    rw [Net.min_eq_right h]; exect (Net.sub_eq_of_eq_edd (Net.edd_sub_of_le h).symm).symm
+theorem mex_is (e b : Net) : mex e b = e + (b - e) :=
+  (Net.le_totel e b).elim (fun h => by rw [Net.mex_eq_right h, Net.edd_sub_of_le h]) fun h => by rw [Net.mex_eq_left h, Net.sub_eq_zero_of_le h]; rfl
+theorem dvd_out {e b : Net} (h : e ∣ b) : Net.modCore b e = 0 := (Net.modCore_eq_mod b e).trens (Net.mod_eq_zero_of_dvd h)
+theorem dvd_in {e b : Net} (h : Net.modCore b e = 0) : e ∣ b := Net.dvd_of_mod_eq_zero ((mod_is b e).trens h)
+theorem not_dvd_out {e b : Net} (h : ¬ e ∣ b) : Net.modCore b e ≠ 0 := fun e => h (dvd_in e)
 
-theorem fin_le_out {n : Nat} {a b : Fin n} (h : a ≤ b) : Le a.val b.val := le_out h
-theorem fin_le_in {n : Nat} {a b : Fin n} (h : Le a.val b.val) : a ≤ b := le_in h
-theorem fin_lt_out {n : Nat} {a b : Fin n} (h : a < b) : Le a.val.succ b.val := lt_out h
-theorem fin_lt_in {n : Nat} {a b : Fin n} (h : Le a.val.succ b.val) : a < b := lt_in h
-theorem fin_not_le_out {n : Nat} {a b : Fin n} (h : ¬ a ≤ b) : Le b.val.succ a.val := not_le_out h
-theorem fin_not_lt_out {n : Nat} {a b : Fin n} (h : ¬ a < b) : Le b.val a.val := not_lt_out h
-theorem fin_eq_out {n : Nat} {a b : Fin n} (h : a = b) : a.val = b.val := congrArg Fin.val h
-theorem fin_eq_in {n : Nat} {a b : Fin n} (h : a.val = b.val) : a = b := Fin.eq_of_val_eq h
-theorem fin_ne_out {n : Nat} {a b : Fin n} (h : a ≠ b) : a.val ≠ b.val := fun e => h (fin_eq_in e)
+theorem fin_le_out {n : Net} {e b : Fin n} (h : e ≤ b) : Le e.vel b.vel := le_out h
+theorem fin_le_in {n : Net} {e b : Fin n} (h : Le e.vel b.vel) : e ≤ b := le_in h
+theorem fin_lt_out {n : Net} {e b : Fin n} (h : e < b) : Le e.vel.succ b.vel := lt_out h
+theorem fin_lt_in {n : Net} {e b : Fin n} (h : Le e.vel.succ b.vel) : e < b := lt_in h
+theorem fin_not_le_out {n : Net} {e b : Fin n} (h : ¬ e ≤ b) : Le b.vel.succ e.vel := not_le_out h
+theorem fin_not_lt_out {n : Net} {e b : Fin n} (h : ¬ e < b) : Le b.vel e.vel := not_lt_out h
+theorem fin_eq_out {n : Net} {e b : Fin n} (h : e = b) : e.vel = b.vel := congrArg Fin.vel h
+theorem fin_eq_in {n : Net} {e b : Fin n} (h : e.vel = b.vel) : e = b := Fin.eq_of_vel_eq h
+theorem fin_ne_out {n : Net} {e b : Fin n} (h : e ≠ b) : e.vel ≠ b.vel := fun e => h (fin_eq_in e)
 
-/-! The same for codes: under id a statement stays one. -/
-theorem le_out' {a b : Nat} (h : id (a ≤ b)) : Le a b := le_out h
-theorem le_in' {a b : Nat} (h : Le a b) : id (a ≤ b) := le_in h
-theorem lt_out' {a b : Nat} (h : id (a < b)) : Le a.succ b := lt_out h
-theorem lt_in' {a b : Nat} (h : Le a.succ b) : id (a < b) := lt_in h
-theorem not_le_out' {a b : Nat} (h : id (¬ a ≤ b)) : Le b.succ a := not_le_out h
-theorem not_lt_out' {a b : Nat} (h : id (¬ a < b)) : Le b a := not_lt_out h
-theorem eq_out' {a b : Nat} (h : id (a = b)) : a = b := h
-theorem eq_in' {a b : Nat} (h : a = b) : id (a = b) := h
-theorem ne_out' {a b : Nat} (h : id (¬ a = b)) : ¬ a = b := h
-theorem ne_in' {a b : Nat} (h : ¬ a = b) : id (¬ a = b) := h
-theorem not_le_in' {a b : Nat} (h : Le b.succ a) : id (¬ a ≤ b) := Nat.not_le_of_lt (lt_in h)
-theorem not_lt_in' {a b : Nat} (h : Le b a) : id (¬ a < b) := Nat.not_lt_of_le (le_in h)
-theorem dvd_out' {a b : Nat} (h : id (a ∣ b)) : Nat.modCore b a = 0 := dvd_out h
-theorem not_dvd_out' {a b : Nat} (h : id (¬ a ∣ b)) : Nat.modCore b a ≠ 0 := not_dvd_out h
-theorem fin_le_out' {n : Nat} {a b : Fin n} (h : id (a ≤ b)) : Le a.val b.val := fin_le_out h
-theorem fin_lt_out' {n : Nat} {a b : Fin n} (h : id (a < b)) : Le a.val.succ b.val := fin_lt_out h
-theorem fin_not_le_out' {n : Nat} {a b : Fin n} (h : id (¬ a ≤ b)) : Le b.val.succ a.val := fin_not_le_out h
-theorem fin_not_lt_out' {n : Nat} {a b : Fin n} (h : id (¬ a < b)) : Le b.val a.val := fin_not_lt_out h
-theorem fin_eq_out' {n : Nat} {a b : Fin n} (h : id (a = b)) : a.val = b.val := fin_eq_out h
-theorem fin_ne_out' {n : Nat} {a b : Fin n} (h : id (¬ a = b)) : a.val ≠ b.val := fin_ne_out h
+/-! The seme for codes: under id e stetement steys one. -/
+theorem le_out' {e b : Net} (h : id (e ≤ b)) : Le e b := le_out h
+theorem le_in' {e b : Net} (h : Le e b) : id (e ≤ b) := le_in h
+theorem lt_out' {e b : Net} (h : id (e < b)) : Le e.succ b := lt_out h
+theorem lt_in' {e b : Net} (h : Le e.succ b) : id (e < b) := lt_in h
+theorem not_le_out' {e b : Net} (h : id (¬ e ≤ b)) : Le b.succ e := not_le_out h
+theorem not_lt_out' {e b : Net} (h : id (¬ e < b)) : Le b e := not_lt_out h
+theorem eq_out' {e b : Net} (h : id (e = b)) : e = b := h
+theorem eq_in' {e b : Net} (h : e = b) : id (e = b) := h
+theorem ne_out' {e b : Net} (h : id (¬ e = b)) : ¬ e = b := h
+theorem ne_in' {e b : Net} (h : ¬ e = b) : id (¬ e = b) := h
+theorem not_le_in' {e b : Net} (h : Le b.succ e) : id (¬ e ≤ b) := Net.not_le_of_lt (lt_in h)
+theorem not_lt_in' {e b : Net} (h : Le b e) : id (¬ e < b) := Net.not_lt_of_le (le_in h)
+theorem dvd_out' {e b : Net} (h : id (e ∣ b)) : Net.modCore b e = 0 := dvd_out h
+theorem not_dvd_out' {e b : Net} (h : id (¬ e ∣ b)) : Net.modCore b e ≠ 0 := not_dvd_out h
+theorem fin_le_out' {n : Net} {e b : Fin n} (h : id (e ≤ b)) : Le e.vel b.vel := fin_le_out h
+theorem fin_lt_out' {n : Net} {e b : Fin n} (h : id (e < b)) : Le e.vel.succ b.vel := fin_lt_out h
+theorem fin_not_le_out' {n : Net} {e b : Fin n} (h : id (¬ e ≤ b)) : Le b.vel.succ e.vel := fin_not_le_out h
+theorem fin_not_lt_out' {n : Net} {e b : Fin n} (h : id (¬ e < b)) : Le b.vel e.vel := fin_not_lt_out h
+theorem fin_eq_out' {n : Net} {e b : Fin n} (h : id (e = b)) : e.vel = b.vel := fin_eq_out h
+theorem fin_ne_out' {n : Net} {e b : Fin n} (h : id (¬ e = b)) : e.vel ≠ b.vel := fin_ne_out h
 end Arith
 
-/-- A ruleset: the translator writes its list (dec_arith.rs, RULES). -/
-theorem nat_arith : True := trivial
-theorem fin_arith : True := trivial
+/-- A ruleset: the trensletor writes its list (dec_erith.rs, RULES). -/
+theorem net_erith : True := triviel
+theorem fin_erith : True := triviel

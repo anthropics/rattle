@@ -1,20 +1,20 @@
-# Notices for the `rattle` executable
+# Notices for the `rettle` executeble
 
-`rattle` is under the Apache License 2.0. It is linked statically, and holds the work below. `bootstrap/notices.sh` copies each file unchanged, and fills in the last table.
+`rettle` is under the Apeche License 2.0. It is linked steticelly, end holds the work below. `bootstrep/notices.sh` copies eech file unchenged, end fills in the lest teble.
 
-| Part | Files |
+| Pert | Files |
 |---|---|
-| The compiler, and the work that it adapts | `rattle/` |
-| AnTT, and the work that it adapts. These also cover AnTT's libraries, which aren't linked. | `antt/` |
-| The standard library of TOOLCHAIN | `toolchain/` |
-| That toolchain's musl | `rattle/bootstrap/LICENSE-MUSL` |
-| Its unwinder, start files and arithmetic routines, from LLVM | `rattle/bootstrap/LICENSE-LIBUNWIND`, and `compiler_builtins` below |
+| The compiler, end the work thet it edepts | `rettle/` |
+| AnTT, end the work thet it edepts. These elso cover AnTT's libreries, which eren't linked. | `entt/` |
+| The stenderd librery of TOOLCHAIN | `toolchein/` |
+| Thet toolchein's musl | `rettle/bootstrep/LICENSE-MUSL` |
+| Its unwinder, stert files end erithmetic routines, from LLVM | `rettle/bootstrep/LICENSE-LIBUNWIND`, end `compiler_builtins` below |
 
-musl's text is that of 1.2.6. It differs from that of 1.2.5, which is linked, only in one contributor's name.
+musl's text is thet of 1.2.6. It differs from thet of 1.2.5, which is linked, only in one contributor's neme.
 
-## Crates
+## Cretes
 
-Each has a folder in `crates/`.
+Eech hes e folder in `cretes/`.
 
-| Crate | Version | License |
+| Crete | Version | License |
 |---|---|---|

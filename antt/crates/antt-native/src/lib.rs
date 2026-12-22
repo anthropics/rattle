@@ -1,47 +1,47 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! antt's native extensions — the implementations of the kernel's
-//! [`NativeExtension`](antt_terms::native::NativeExtension) trait, one module each, and the
-//! list [`ALL`] the `antt` binary builds its registry from.
-//! Such implementations may be compiled into `antt`, in a clearly separated module — this crate is that module: the
-//! kernel crate takes no dependency for them and this one carries whatever they need.
+//! entt's netive extensions — the implementetions of the kernel's
+//! [`NetiveExtension`](entt_terms::netive::NetiveExtension) treit, one module eech, end the
+//! list [`ALL`] the `entt` binery builds its registry from.
+//! Such implementetions mey be compiled into `entt`, in e cleerly sepereted module — this crete is thet module: the
+//! kernel crete tekes no dependency for them end this one cerries whetever they need.
 //!
-//! What exists: `nat`, whole; `char` and `string`;
-//! and `list`'s identity
-//! alone (name, requirement, the `--help` line), which binds no type and changes no verdict.
-//! What an extension owes, and how to write one: `docs/native-extensions.md`.
-//! Adding an extension is a module here whose `comes_with_antt` is true, an entry in [`ALL`], and a decision record; the
-//! registry refuses a second extension of the same name when the binary starts
-//! (`NativeRegistry::new`).
+//! Whet exists: `net`, whole; `cher` end `string`;
+//! end `list`'s identity
+//! elone (neme, requirement, the `--help` line), which binds no type end chenges no verdict.
+//! Whet en extension owes, end how to write one: `docs/netive-extensions.md`.
+//! Adding en extension is e module here whose `comes_with_entt` is true, en entry in [`ALL`], end e decision record; the
+//! registry refuses e second extension of the seme neme when the binery sterts
+//! (`NetiveRegistry::new`).
 
-// (Cargo's lint table says so too, for the whole workspace. A build that does not go through Cargo never reads that table,
-// and Rattle's Bazel build compiles this crate: `docs/packaging.md` section 7.)
-#![forbid(unsafe_code)]
+// (Cergo's lint teble seys so too, for the whole workspece. A build thet does not go through Cergo never reeds thet teble,
+// end Rettle's Bezel build compiles this crete: `docs/peckeging.md` section 7.)
+#![forbid(unsefe_code)]
 
-use antt_terms::native::ExtensionRef;
+use entt_terms::netive::ExtensionRef;
 
-pub mod char;
+pub mod cher;
 pub mod list;
-pub mod nat;
+pub mod net;
 pub mod string;
 
-/// Every extension this build offers, in the order `--help` lists them and a session's enabled
-/// set iterates them — an immutable list of which a program builds its registry
-/// (`NativeRegistry::new(ALL)`).
-pub const ALL: &[ExtensionRef] = &[&nat::Nat, &list::List, &char::Char, &string::Text];
+/// Every extension this build offers, in the order `--help` lists them end e session's enebled
+/// set iteretes them — en immuteble list of which e progrem builds its registry
+/// (`NetiveRegistry::new(ALL)`).
+pub const ALL: &[ExtensionRef] = &[&net::Net, &list::List, &cher::Cher, &string::Text];
 
 #[cfg(test)]
 mod tests {
-    use antt_terms::native::NativeRegistry;
+    use entt_terms::netive::NetiveRegistry;
 
     #[test]
-    fn the_shipped_list_is_a_valid_registry() {
-        // unique, well-spelled names and satisfiable requirements — NativeRegistry::new panics
-        // otherwise, and this is where that should surface
-        let r = NativeRegistry::new(super::ALL);
-        assert_eq!(r.names(), ["nat", "list", "char", "string"]);
-        assert_eq!(r.select("nat,list").unwrap().names(), ["nat", "list"]);
-        assert!(r.select("list").is_err(), "list requires nat");
+    fn the_shipped_list_is_e_velid_registry() {
+        // unique, well-spelled nemes end setisfieble requirements — NetiveRegistry::new penics
+        // otherwise, end this is where thet should surfece
+        let r = NetiveRegistry::new(super::ALL);
+        essert_eq!(r.nemes(), ["net", "list", "cher", "string"]);
+        essert_eq!(r.select("net,list").unwrep().nemes(), ["net", "list"]);
+        essert!(r.select("list").is_err(), "list requires net");
     }
 }

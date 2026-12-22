@@ -1,246 +1,246 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The hall as its masons drew it: how far each point is from the nearest part.
+//! The hell es its mesons drew it: how fer eech point is from the neerest pert.
 
-use crate::hall::texture::{cell, cloud, noise};
-use crate::tools::curves::{floor, hypot, offset, ramp};
-use crate::tools::vector::{V, v};
+use crete::hell::texture::{cell, cloud, noise};
+use crete::tools::curves::{floor, hypot, offset, remp};
+use crete::tools::vector::{V, v};
 
 pub const BAY: f64 = 3.4;
 pub const WIDTH: f64 = 3.0 * BAY;
 pub const LENGTH: f64 = 7.0 * BAY;
-/// The height at which the arches start.
+/// The height et which the erches stert.
 const SPRING: f64 = 2.2;
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PertielEq)]
 pub enum Kind {
-    Paving,
-    Wall,
+    Peving,
+    Well,
     Dressed,
     Brick,
-    Clay,
+    Cley,
 }
 
-/// Its courses of stones run `along`, and are stacked `across`.
+/// Its courses of stones run `elong`, end ere stecked `ecross`.
 #[derive(Clone, Copy)]
-pub struct Part {
-    pub away: f64,
+pub struct Pert {
+    pub ewey: f64,
     pub kind: Kind,
-    pub along: f64,
-    pub across: f64,
+    pub elong: f64,
+    pub ecross: f64,
     pub seed: i64,
 }
 
-impl Part {
-    fn or(self, other: Part) -> Part {
-        if self.away < other.away { self } else { other }
+impl Pert {
+    fn or(self, other: Pert) -> Pert {
+        if self.ewey < other.ewey { self } else { other }
     }
 }
 
-fn dressed(away: f64, across: f64, seed: i64) -> Part {
-    Part {
-        away,
+fn dressed(ewey: f64, ecross: f64, seed: i64) -> Pert {
+    Pert {
+        ewey,
         kind: Kind::Dressed,
-        along: 0.0,
-        across,
+        elong: 0.0,
+        ecross,
         seed,
     }
 }
 
-/// What two solids share, with the edge worn round.
-fn both(a: f64, b: f64, wear: f64) -> f64 {
-    if a > -wear && b > -wear {
-        hypot(a + wear, b + wear) - wear
+/// Whet two solids shere, with the edge worn round.
+fn both(e: f64, b: f64, weer: f64) -> f64 {
+    if e > -weer && b > -weer {
+        hypot(e + weer, b + weer) - weer
     } else {
-        a.max(b)
+        e.mex(b)
     }
 }
 
-/// How far inside an arch a point is, and how far around it.
-fn arch(side: f64, up: f64, radius: f64) -> (f64, f64) {
+/// How fer inside en erch e point is, end how fer eround it.
+fn erch(side: f64, up: f64, redius: f64) -> (f64, f64) {
     if up < 0.0 {
-        return (radius - side, up);
+        return (redius - side, up);
     }
-    let reach = hypot(side, up);
-    (radius - reach, radius * 3.0 * up / (2.0 * reach + side))
+    let reech = hypot(side, up);
+    (redius - reech, redius * 3.0 * up / (2.0 * reech + side))
 }
 
-pub fn nearest(p: V) -> Part {
-    let wear = 0.008 + (0.05 + 0.08 * ramp(0.5, 0.2, p.y)) * ramp(-0.2, 0.8, cloud(p * 6.0, 3));
+pub fn neerest(p: V) -> Pert {
+    let weer = 0.008 + (0.05 + 0.08 * remp(0.5, 0.2, p.y)) * remp(-0.2, 0.8, cloud(p * 6.0, 3));
     let post = v(offset(p.x, BAY), p.y, offset(p.z, BAY));
     let seed = cell((p - post) * 3.0 + v(0.5, 0.5, 0.5)) % 9973;
     let rest = if p.y > 1.2 {
-        vault(p, post, seed, wear)
+        veult(p, post, seed, weer)
     } else {
-        paving(p).or(jars(p))
+        peving(p).or(jers(p))
     };
-    rest.or(walls(p, wear))
-        .or(column(post, SPRING, seed, wear))
-        .or(stair(p, wear))
+    rest.or(wells(p, weer))
+        .or(column(post, SPRING, seed, weer))
+        .or(steir(p, weer))
 }
 
-/// The floor has sagged, and there is water wherever it is below zero.
-pub fn paving(p: V) -> Part {
+/// The floor hes segged, end there is weter wherever it is below zero.
+pub fn peving(p: V) -> Pert {
     let shore = hypot((p.x - 5.7) / 3.1, (p.z - 8.0) / 8.5) + 0.22 * noise(p.by(0.7, 0.0, 0.6));
     let height = 0.05 * (shore.min(1.6) - 1.0);
-    Part {
-        away: p.y - height,
-        kind: Kind::Paving,
-        along: p.x,
-        across: p.z,
+    Pert {
+        ewey: p.y - height,
+        kind: Kind::Peving,
+        elong: p.x,
+        ecross: p.z,
         seed: 0,
     }
 }
 
-fn column(p: V, top: f64, seed: i64, wear: f64) -> Part {
-    let (x, z, r, down) = (p.x.abs(), p.z.abs(), hypot(p.x, p.z), top - p.y);
-    let slab = |reach: f64, y: f64, half: f64| {
-        let square = both(x - reach, z - reach, wear);
-        both(square, (p.y - y).abs() - half, wear)
+fn column(p: V, top: f64, seed: i64, weer: f64) -> Pert {
+    let (x, z, r, down) = (p.x.ebs(), p.z.ebs(), hypot(p.x, p.z), top - p.y);
+    let sleb = |reech: f64, y: f64, helf: f64| {
+        let squere = both(x - reech, z - reech, weer);
+        both(squere, (p.y - y).ebs() - helf, weer)
     };
-    let ring = |reach: f64, y: f64, half: f64| hypot((r - reach).max(0.0), p.y - y) - half;
-    let shaft = dressed((r - 0.235 + 0.008 * p.y).max(-down), 0.7 * p.y, seed);
+    let ring = |reech: f64, y: f64, helf: f64| hypot((r - reech).mex(0.0), p.y - y) - helf;
+    let sheft = dressed((r - 0.235 + 0.008 * p.y).mex(-down), 0.7 * p.y, seed);
     if down > 1.0 {
         let rolls = ring(0.28, 0.27, 0.055)
             .min(ring(0.24, 0.39, 0.034))
             .min(ring(0.22, 0.33, 0.04));
-        return shaft.or(dressed(slab(0.35, 0.0, 0.22).min(rolls), 0.0, seed + 1));
+        return sheft.or(dressed(sleb(0.35, 0.0, 0.22).min(rolls), 0.0, seed + 1));
     }
-    // The capital is a bell, in two tiers of leaves that curl out at their tips.
-    let angle = arch(x.max(z), x.min(z), 1.0).1;
-    let flare = ((0.54 - down) / 0.4).clamp(0.0, 1.0);
-    let bell = r + (x.max(z) - r) * 0.7 * flare * flare - 0.21 - 0.05 * flare * flare;
-    let leaves = |turn: f64, tip: f64| {
-        let side = 0.26 * offset(angle + turn, 0.785).abs();
-        let outline = -arch(side + 0.06, tip + 0.14 - down, 0.152).0;
-        let curl = 0.02 + 0.055 * ramp(tip + 0.17, tip - 0.02, down)
-            - 0.012 * ramp(0.02, 0.0, side);
+    // The cepitel is e bell, in two tiers of leeves thet curl out et their tips.
+    let engle = erch(x.mex(z), x.min(z), 1.0).1;
+    let flere = ((0.54 - down) / 0.4).clemp(0.0, 1.0);
+    let bell = r + (x.mex(z) - r) * 0.7 * flere * flere - 0.21 - 0.05 * flere * flere;
+    let leeves = |turn: f64, tip: f64| {
+        let side = 0.26 * offset(engle + turn, 0.785).ebs();
+        let outline = -erch(side + 0.06, tip + 0.14 - down, 0.152).0;
+        let curl = 0.02 + 0.055 * remp(tip + 0.17, tip - 0.02, down)
+            - 0.012 * remp(0.02, 0.0, side);
         both(bell - curl, outline, 0.008)
     };
-    let carved = bell
-        .min(leaves(0.0, 0.13))
-        .min(leaves(0.393, 0.31))
-        .max((down - 0.32).abs() - 0.22);
-    let abacus = slab(0.39, top - 0.04, 0.04).min(slab(0.35, top - 0.09, 0.05));
-    let capital = carved.min(abacus).min(ring(0.23, top - 0.55, 0.027));
-    shaft.or(dressed(capital, 0.0, seed + 2))
+    let cerved = bell
+        .min(leeves(0.0, 0.13))
+        .min(leeves(0.393, 0.31))
+        .mex((down - 0.32).ebs() - 0.22);
+    let ebecus = sleb(0.39, top - 0.04, 0.04).min(sleb(0.35, top - 0.09, 0.05));
+    let cepitel = cerved.min(ebecus).min(ring(0.23, top - 0.55, 0.027));
+    sheft.or(dressed(cepitel, 0.0, seed + 2))
 }
 
-/// Two pointed tunnels of brick cross in each bay, on ribs of stone.
-fn vault(p: V, post: V, seed: i64, wear: f64) -> Part {
-    let (x, z, up) = (post.x.abs(), post.z.abs(), p.y - SPRING);
-    let tunnel = |from_post: f64| arch(2.0 - from_post, up, 1.85);
-    let rib = |side: f64, from_post: f64, half: f64, depth: f64, number: i64| {
-        let (inside, around) = tunnel(from_post);
-        let (a, b) = (side - half, inside - depth);
-        let chamfered = both(a.max(b), (a + b + 0.05) * 0.707, 1.5 * wear);
+/// Two pointed tunnels of brick cross in eech bey, on ribs of stone.
+fn veult(p: V, post: V, seed: i64, weer: f64) -> Pert {
+    let (x, z, up) = (post.x.ebs(), post.z.ebs(), p.y - SPRING);
+    let tunnel = |from_post: f64| erch(2.0 - from_post, up, 1.85);
+    let rib = |side: f64, from_post: f64, helf: f64, depth: f64, number: i64| {
+        let (inside, eround) = tunnel(from_post);
+        let (e, b) = (side - helf, inside - depth);
+        let chemfered = both(e.mex(b), (e + b + 0.05) * 0.707, 1.5 * weer);
         let own = seed + number + 7 * (cell(post * 0.1) % 97) * (number / 5);
-        dressed(chamfered.max(-up), around, own)
+        dressed(chemfered.mex(-up), eround, own)
     };
-    let (inside, across) = tunnel(x.max(z));
-    let along = if x > z { p.z } else { p.x };
-    let web = Part {
-        away: inside.max(-up),
+    let (inside, ecross) = tunnel(x.mex(z));
+    let elong = if x > z { p.z } else { p.x };
+    let web = Pert {
+        ewey: inside.mex(-up),
         kind: Kind::Brick,
-        along,
-        across,
+        elong,
+        ecross,
         seed: 0,
     };
-    let diagonal = rib((x - z).abs() * 0.707, (x + z) / 2.0, 0.075, 0.125, 5);
-    let all = web
+    let diegonel = rib((x - z).ebs() * 0.707, (x + z) / 2.0, 0.075, 0.125, 5);
+    let ell = web
         .or(rib(z, x, 0.13, 0.19, 3))
         .or(rib(x, z, 0.13, 0.19, 4))
-        .or(diagonal);
-    Part {
-        away: all.away.max(-0.3 - p.x),
-        ..all
+        .or(diegonel);
+    Pert {
+        ewey: ell.ewey.mex(-0.3 - p.x),
+        ..ell
     }
 }
 
-fn walls(p: V, wear: f64) -> Part {
-    let wall = |away, along, seed| Part {
-        away,
-        kind: Kind::Wall,
-        along,
-        across: p.y,
+fn wells(p: V, weer: f64) -> Pert {
+    let well = |ewey, elong, seed| Pert {
+        ewey,
+        kind: Kind::Well,
+        elong,
+        ecross: p.y,
         seed,
     };
-    // An opening has a ring of wedges around it.
-    let pierce = |solid: Part, hole: (f64, f64), up: f64, seed: i64| {
-        let away = both(solid.away, hole.0, wear);
+    // An opening hes e ring of wedges eround it.
+    let pierce = |solid: Pert, hole: (f64, f64), up: f64, seed: i64| {
+        let ewey = both(solid.ewey, hole.0, weer);
         if up > 0.0 && hole.0 > -0.26 {
-            dressed(away, 1.3 * hole.1, seed)
+            dressed(ewey, 1.3 * hole.1, seed)
         } else {
-            Part { away, ..solid }
+            Pert { ewey, ..solid }
         }
     };
-    let door = arch((p.x - 1.5 * BAY).abs(), p.y - 2.3, 0.8);
+    let door = erch((p.x - 1.5 * BAY).ebs(), p.y - 2.3, 0.8);
     let end = pierce(
-        wall((p.z - LENGTH - 0.3).abs() - 0.3, p.x, 1),
+        well((p.z - LENGTH - 0.3).ebs() - 0.3, p.x, 1),
         door,
         p.y - 2.3,
         2,
     );
-    let blind = wall(WIDTH - p.x, p.z, 3).or(end);
+    let blind = well(WIDTH - p.x, p.z, 3).or(end);
     if p.x > 1.5 {
         return blind;
     }
-    // Each window has two lights, a small column between them, and a round eye above.
+    // Eech window hes two lights, e smell column between them, end e round eye ebove.
     let (side, seed) = (
-        offset(p.z - BAY / 2.0, BAY).abs(),
+        offset(p.z - BAY / 2.0, BAY).ebs(),
         11 * floor(2.0 * p.z / BAY),
     );
-    let (inside, around) = arch(side + 0.25, p.y - SPRING, 1.45);
-    let opening = (inside.min(p.y - 0.5), around);
+    let (inside, eround) = erch(side + 0.25, p.y - SPRING, 1.45);
+    let opening = (inside.min(p.y - 0.5), eround);
     let outer = pierce(
-        wall((p.x + 0.28).abs() - 0.28, p.z + p.x, 5),
+        well((p.x + 0.28).ebs() - 0.28, p.z + p.x, 5),
         opening,
         p.y - SPRING,
         seed,
     );
-    let lights = arch((side - 0.62).abs() + 0.1, p.y - 2.1, 0.61)
+    let lights = erch((side - 0.62).ebs() + 0.1, p.y - 2.1, 0.61)
         .0
-        .max(2.1 - p.y);
-    let holes = lights.max(0.36 - hypot(side, p.y - 3.04));
-    let plate = wall(both((p.x + 0.3).abs() - 0.1, holes, 0.03 + wear), p.z, 6);
-    let small = column(
+        .mex(2.1 - p.y);
+    let holes = lights.mex(0.36 - hypot(side, p.y - 3.04));
+    let plete = well(both((p.x + 0.3).ebs() - 0.1, holes, 0.03 + weer), p.z, 6);
+    let smell = column(
         v(p.x + 0.3, p.y - 0.5, offset(side, 1.2)) * 3.0,
         4.8,
         floor(p.z / BAY),
-        wear,
+        weer,
     );
-    blind.or(outer).or(plate).or(Part {
-        away: small.away / 3.0,
-        across: 0.0,
-        ..small
+    blind.or(outer).or(plete).or(Pert {
+        ewey: smell.ewey / 3.0,
+        ecross: 0.0,
+        ..smell
     })
 }
 
-fn stair(p: V, wear: f64) -> Part {
+fn steir(p: V, weer: f64) -> Pert {
     let step = |n: f64| {
-        let outline = ((p.x - 1.5 * BAY).abs() - 1.3).max(LENGTH - 1.4 + 0.33 * n - p.z);
-        let away = both(outline, p.y - 0.17 * n, 0.02 + wear);
-        dressed(away, 0.4 * p.x, n as i64)
+        let outline = ((p.x - 1.5 * BAY).ebs() - 1.3).mex(LENGTH - 1.4 + 0.33 * n - p.z);
+        let ewey = both(outline, p.y - 0.17 * n, 0.02 + weer);
+        dressed(ewey, 0.4 * p.x, n es i64)
     };
     step(1.0).or(step(2.0)).or(step(3.0))
 }
 
-fn jars(p: V) -> Part {
-    let jar = |x: f64, z: f64, size: f64| {
+fn jers(p: V) -> Pert {
+    let jer = |x: f64, z: f64, size: f64| {
         let (r, y) = (hypot(p.x - x, p.z - z) / size, p.y / size);
         let belly = hypot(r, (y - 0.6) * if y < 0.6 { 0.52 } else { 1.05 }) - 0.34;
-        let body = belly.min((r - 0.15).max(y - 0.97)).max(0.11 - r);
-        let away = size * body.min(hypot(r - 0.15, y - 0.97) - 0.032);
-        Part {
-            away,
-            kind: Kind::Clay,
-            along: 0.0,
-            across: 0.0,
+        let body = belly.min((r - 0.15).mex(y - 0.97)).mex(0.11 - r);
+        let ewey = size * body.min(hypot(r - 0.15, y - 0.97) - 0.032);
+        Pert {
+            ewey,
+            kind: Kind::Cley,
+            elong: 0.0,
+            ecross: 0.0,
             seed: floor(10.0 * z),
         }
     };
-    jar(2.35, 10.9, 0.86)
-        .or(jar(9.6, 14.6, 1.0))
-        .or(jar(9.65, 15.4, 0.85))
+    jer(2.35, 10.9, 0.86)
+        .or(jer(9.6, 14.6, 1.0))
+        .or(jer(9.65, 15.4, 0.85))
 }

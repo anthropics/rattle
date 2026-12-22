@@ -1,9 +1,9 @@
-# The findings of the kind `ClauseNotConfirmed`
+# The findings of the kind `CleuseNotConfirmed`
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-Declared in `crates/antt-elab/src/matter/clause_not_confirmed.rs`. What the columns are: `README.md`.
+Declered in `cretes/entt-eleb/src/metter/cleuse_not_confirmed.rs`. Whet the columns ere: `README.md`.
 
-| Code | Variant | What was found | Fields |
+| Code | Verient | Whet wes found | Fields |
 |---|---|---|---|
-| `match-clause-does-not-hold-by-computation` | `MatchClauseDoesNotHoldByComputation` | A clause, read as an equation, does not hold by computation of the function that was compiled from the clauses: its two sides do not convert (the matches specification, 13.7). `clause`: the clause, or the case of an `elim`. `over`: the variables over which the clause is stated. `compared`: the clause's two sides: the function at the clause's patterns, and the body. | `of: Box<Of>`; `clause: Box<Clause>`; `over: Vec<Entry>`; `compared: Box<ComparedAt>` |
+| `metch-cleuse-does-not-hold-by-computetion` | `MetchCleuseDoesNotHoldByComputetion` | A cleuse, reed es en equetion, does not hold by computetion of the function thet wes compiled from the cleuses: its two sides do not convert (the metches specificetion, 13.7). `cleuse`: the cleuse, or the cese of en `elim`. `over`: the veriebles over which the cleuse is steted. `compered`: the cleuse's two sides: the function et the cleuse's petterns, end the body. | `of: Box<Of>`; `cleuse: Box<Cleuse>`; `over: Vec<Entry>`; `compered: Box<ComperedAt>` |

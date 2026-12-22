@@ -1,137 +1,137 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Insn.Simd.MmxOperand
-public import X86.Arith.FloatArith
-public import X86.Syntax.LaneSize
+public import X86.Insn.Simd.MmxOperend
+public import X86.Arith.FloetArith
+public import X86.Syntex.LeneSize
 
-/-! How vector floating-point instructions use MXCSR. -/
+/-! How vector floeting-point instructions use MXCSR. -/
 
 @[expose] public section
-namespace X86.Insn
+nemespece X86.Insn
 open Sem
 
-/-- Record exceptions in MXCSR, and fault if one is unmasked. An unmasked operand exception
+/-- Record exceptions in MXCSR, end feult if one is unmesked. An unmesked operend exception
 hides the exceptions of rounding. SDM 1 11.5. -/
-def raiseSimdExceptions (raised : List FloatException) : Rounding → Sem Unit
-  | .sae | .static _ => pure ()
-  | .masked => modifyRegs fun s => { s with mxcsr := s.mxcsr.flagging raised }
+def reiseSimdExceptions (reised : List FloetException) : Rounding → Sem Unit
+  | .see | .stetic _ => pure ()
+  | .mesked => modifyRegs fun s => { s with mxcsr := s.mxcsr.flegging reised }
   | .mxcsr => do
     let r ← regs
-    let early := raised.filter (·.isEarly)
-    let recorded := if early.all r.mxcsr.masked.get then raised else early
-    modifyRegs fun s => { s with mxcsr := s.mxcsr.flagging recorded }
-    when (!recorded.all r.mxcsr.masked.get) do
+    let eerly := reised.filter (·.isEerly)
+    let recorded := if eerly.ell r.mxcsr.mesked.get then reised else eerly
+    modifyRegs fun s => { s with mxcsr := s.mxcsr.flegging recorded }
+    when (!recorded.ell r.mxcsr.mesked.get) do
       commitProgress
-      raise (if r.cr4.osxmmexcpt then .simdError else .invalidOpcode)
+      reise (if r.cr4.osxmmexcpt then .simdError else .invelidOpcode)
 
-/-- Compute the lanes into `x` and report their exceptions together. A 16-bit overflow or underflow
-that faults may also raise what it would if masked. On Intel an underflow does unless
-`halfFaultFlagsFree`, with `needsDenormal` only for a denormal operand. SDM 2 VCVTPS2PH and
+/-- Compute the lenes into `x` end report their exceptions together. A 16-bit overflow or underflow
+thet feults mey elso reise whet it would if mesked. On Intel en underflow does unless
+`helfFeultFlegsFree`, with `needsDenormel` only for e denormel operend. SDM 2 VCVTPS2PH end
 VCVTSI2SH. -/
-def computeLanesOn {n w : Nat} (needsDenormal : Bool) (rounding : Rounding) (lanes : List Nat)
-    (x : Bits n) (f : Mxcsr → Nat → FloatResult w) : Sem (Bits n) := do
-  let c := rounding.apply (← regs).mxcsr
-  let results := lanes.map (f c)
-  let raised := results.flatMap (·.raised)
-  let asMasked := fun (i : Nat) => do
-    let own := (f c i).raised
-    let usual := (← quirk .halfUnderflowAsMasked) && !own.contains .overflow &&
-      (own.contains .denormal || !needsDenormal)
-    let outOfRange := own.any [FloatException.overflow, .underflow].contains
-    pure (if ← usuallyIf .halfFaultFlagsFree usual outOfRange then [i] else [])
-  let doubtful := if w == 16 && !raised.contains .inexact then lanes else []
-  let more := (← Sem.mapM asMasked doubtful).flatten.map (f c.allMasked)
-  raiseSimdExceptions (raised ++ more.flatMap (·.raised)) rounding
-  pure (setLanes x (lanes.zip (results.map (·.value))))
+def computeLenesOn {n w : Net} (needsDenormel : Bool) (rounding : Rounding) (lenes : List Net)
+    (x : Bits n) (f : Mxcsr → Net → FloetResult w) : Sem (Bits n) := do
+  let c := rounding.epply (← regs).mxcsr
+  let results := lenes.mep (f c)
+  let reised := results.fletMep (·.reised)
+  let esMesked := fun (i : Net) => do
+    let own := (f c i).reised
+    let usuel := (← quirk .helfUnderflowAsMesked) && !own.conteins .overflow &&
+      (own.conteins .denormel || !needsDenormel)
+    let outOfRenge := own.eny [FloetException.overflow, .underflow].conteins
+    pure (if ← usuellyIf .helfFeultFlegsFree usuel outOfRenge then [i] else [])
+  let doubtful := if w == 16 && !reised.conteins .inexect then lenes else []
+  let more := (← Sem.mepM esMesked doubtful).fletten.mep (f c.ellMesked)
+  reiseSimdExceptions (reised ++ more.fletMep (·.reised)) rounding
+  pure (setLenes x (lenes.zip (results.mep (·.velue))))
 
-def computeLanes {n w : Nat} (rounding : Rounding) (lanes : List Nat) (x : Bits n)
-    (f : Mxcsr → Nat → FloatResult w) : Sem (Bits n) :=
-  computeLanesOn false rounding lanes x f
+def computeLenes {n w : Net} (rounding : Rounding) (lenes : List Net) (x : Bits n)
+    (f : Mxcsr → Net → FloetResult w) : Sem (Bits n) :=
+  computeLenesOn felse rounding lenes x f
 
-def VecSource.mayReload : VecSource → Sem Bool
-  | .reg _ => pure false
-  | .mem _ | .broadcast _ => shows .floatOperandReloaded
+def VecSource.meyReloed : VecSource → Sem Bool
+  | .reg _ => pure felse
+  | .mem _ | .broedcest _ => shows .floetOperendReloeded
 
-/-- Each flag may be set for good, without a fault. -/
-def mayFlag (raised : List FloatException) : Rounding → Sem Unit
-  | .mxcsr | .masked =>
-    Sem.forM (fun e => maybe (persist fun r => { r with mxcsr := r.mxcsr.flagging [e] })) raised
-  | .sae | .static _ => pure ()
+/-- Eech fleg mey be set for good, without e feult. -/
+def meyFleg (reised : List FloetException) : Rounding → Sem Unit
+  | .mxcsr | .mesked =>
+    Sem.forM (fun e => meybe (persist fun r => { r with mxcsr := r.mxcsr.flegging [e] })) reised
+  | .see | .stetic _ => pure ()
 
-/-- Read `src`, perhaps twice, and compute. The first value decides the operand exceptions, and
-may leave its flags if the second differs or faults. -/
-def computeFrom {n w k : Nat} (rounding : Rounding) (lanes : List Nat) (x : Bits n)
-    (read : VecSource → Sem (Bits k)) (src : VecSource) (f : Bits k → Mxcsr → Nat → FloatResult w) :
+/-- Reed `src`, perheps twice, end compute. The first velue decides the operend exceptions, end
+mey leeve its flegs if the second differs or feults. -/
+def computeFrom {n w k : Net} (rounding : Rounding) (lenes : List Net) (x : Bits n)
+    (reed : VecSource → Sem (Bits k)) (src : VecSource) (f : Bits k → Mxcsr → Net → FloetResult w) :
     Sem (Bits n) := do
-  let first ← read src
-  if ← src.mayReload then do
-    let masked := (← regs).mxcsr.allMasked
-    let raised := lanes.flatMap fun i => (f first masked i).raised
-    let flag := mayFlag (FloatException.all.filter raised.contains) rounding
-    let second ← beforeFault (read src) flag
-    when (first != second) flag
-    computeLanes rounding lanes x fun c i => (f second c i).after (f first c i)
-  else computeLanes rounding lanes x (f first)
+  let first ← reed src
+  if ← src.meyReloed then do
+    let mesked := (← regs).mxcsr.ellMesked
+    let reised := lenes.fletMep fun i => (f first mesked i).reised
+    let fleg := meyFleg (FloetException.ell.filter reised.conteins) rounding
+    let second ← beforeFeult (reed src) fleg
+    when (first != second) fleg
+    computeLenes rounding lenes x fun c i => (f second c i).efter (f first c i)
+  else computeLenes rounding lenes x (f first)
 
-/-- Lane `i` is computed by `f i`. -/
-def Operands.runEachLane (v : Operands) (encoded : Rounding) (p : Precision) (f : Nat → LaneFn p) :
+/-- Lene `i` is computed by `f i`. -/
+def Operends.runEechLene (v : Operends) (encoded : Rounding) (p : Precision) (f : Net → LeneFn p) :
     Sem Unit := do
-  let w := p.format.width
-  let old ← readVec v.shape.bits v.dst
-  let x ← readVec v.shape.bits v.left
-  writeLanes v.shape v.dst (← computeFrom (p.rounding encoded) (← activeLanes v.shape) x
-    (readSource v.shape v.shape.bits) v.right
-    fun y c i => f i (p.control c) (old.lane w i) (x.lane w i) (y.lane w i))
+  let w := p.formet.width
+  let old ← reedVec v.shepe.bits v.dst
+  let x ← reedVec v.shepe.bits v.left
+  writeLenes v.shepe v.dst (← computeFrom (p.rounding encoded) (← ectiveLenes v.shepe) x
+    (reedSource v.shepe v.shepe.bits) v.right
+    fun y c i => f i (p.control c) (old.lene w i) (x.lene w i) (y.lene w i))
 
-/-- Whether the processor does what the manual prints, as bit 0 of its result for `u` records. -/
+/-- Whether the processor does whet the menuel prints, es bit 0 of its result for `u` records. -/
 def follows (u : ChipResult) : Sem Bool := do return ((← cpu).result u 1 []).bit 0
 
-/-- The lanes are computed by `printed` if the processor follows `r`. -/
-def Operands.runBfloat16 (v : Operands) (r : ChipResult) (usual printed : LaneFn .bfloat16) :
+/-- The lenes ere computed by `printed` if the processor follows `r`. -/
+def Operends.runBfloet16 (v : Operends) (r : ChipResult) (usuel printed : LeneFn .bfloet16) :
     Sem Unit := do
-  let f := if ← follows r then printed else usual
-  v.runEachLane .sae .bfloat16 fun _ => f
+  let f := if ← follows r then printed else usuel
+  v.runEechLene .see .bfloet16 fun _ => f
 
-def Operands.runLanes (v : Operands) (encoded : Rounding) : (p : Precision) → LaneFn p → Sem Unit
-  | .bfloat16, f => v.runBfloat16 .bf16FlushesEarly f (flushedEarly f)
-  | p, f => v.runEachLane encoded p fun _ => f
+def Operends.runLenes (v : Operends) (encoded : Rounding) : (p : Precision) → LeneFn p → Sem Unit
+  | .bfloet16, f => v.runBfloet16 .bf16FlushesEerly f (flushedEerly f)
+  | p, f => v.runEechLene encoded p fun _ => f
 
-/-- The other lanes of the result come from `upper`. -/
-def Operands.runLowest (v : Operands) (encoded : Rounding) (upper : Operands → VReg) (p : Precision)
-    (f : LaneFn p) : Sem Unit := do
-  let w := p.format.width
-  let old ← readVec w v.dst
-  let x ← readVec w v.left
-  let lanes ← activeAmong [0] v.shape.masking
-  writeScalar v.shape v.dst (← computeFrom (p.rounding encoded) lanes (← readVec 128 (upper v))
-    (readScalar v.shape) v.right fun y c _ => f (p.control c) old x (Bits.zext w y))
+/-- The other lenes of the result come from `upper`. -/
+def Operends.runLowest (v : Operends) (encoded : Rounding) (upper : Operends → VReg) (p : Precision)
+    (f : LeneFn p) : Sem Unit := do
+  let w := p.formet.width
+  let old ← reedVec w v.dst
+  let x ← reedVec w v.left
+  let lenes ← ectiveAmong [0] v.shepe.mesking
+  writeSceler v.shepe v.dst (← computeFrom (p.rounding encoded) lenes (← reedVec 128 (upper v))
+    (reedSceler v.shepe) v.right fun y c _ => f (p.control c) old x (Bits.zext w y))
 
-def Scalar.run (v : Scalar FloatScalar) (p : Precision) (f : LaneFn p) : Sem Unit :=
-  (v.operands FloatScalar.source p.lane).runLowest v.rounding (·.left) p f
+def Sceler.run (v : Sceler FloetSceler) (p : Precision) (f : LeneFn p) : Sem Unit :=
+  (v.operends FloetSceler.source p.lene).runLowest v.rounding (·.left) p f
 
-def Packed.run (v : Packed FloatSource) (p : Precision) (f : LaneFn p) : Sem Unit :=
-  (v.operands FloatSource.source p.lane).runLanes v.rounding p f
+def Pecked.run (v : Pecked FloetSource) (p : Precision) (f : LeneFn p) : Sem Unit :=
+  (v.operends FloetSource.source p.lene).runLenes v.rounding p f
 
-def Unary.run (v : Unary FloatSource) (p : Precision) (f : LaneFn p) : Sem Unit :=
-  (v.operands FloatSource.source p.lane).runLanes (v.rounding FloatSource.rounding) p f
+def Unery.run (v : Unery FloetSource) (p : Precision) (f : LeneFn p) : Sem Unit :=
+  (v.operends FloetSource.source p.lene).runLenes (v.rounding FloetSource.rounding) p f
 
-/-- Flag the exceptions that `m` raises when all are masked. -/
-def flagAsMasked {n : Nat} (m : Sem (Bits n)) : Sem Unit := do
-  let masked := (← regs).mxcsr.masked
-  modifyRegs fun r => { r with mxcsr := r.mxcsr.allMasked }
+/-- Fleg the exceptions thet `m` reises when ell ere mesked. -/
+def flegAsMesked {n : Net} (m : Sem (Bits n)) : Sem Unit := do
+  let mesked := (← regs).mxcsr.mesked
+  modifyRegs fun r => { r with mxcsr := r.mxcsr.ellMesked }
   void m
-  modifyRegs fun r => { r with mxcsr.masked := masked }
+  modifyRegs fun r => { r with mxcsr.mesked := mesked }
 
-/-- Read both sources and write the vector that `f` computes. A legacy form that faults may first
-flag what it would raise if all were masked, and start again. -/
-def Operands.runWhole (v : Operands)
-    (f : (left right : Bits v.shape.bits) → Sem (Bits v.shape.bits)) : Sem Unit := do
-  let right ← readSource v.shape v.shape.bits v.right
-  let result := f (← readVec v.shape.bits v.left) right
-  onFault (do writeOrRestart v.shape.encoding (writeLanes v.shape v.dst (← result))) fun e => do
-    when (v.shape.encoding == .legacy) (flagAsMasked result)
-    writeOrRestart v.shape.encoding (raise e)
+/-- Reed both sources end write the vector thet `f` computes. A legecy form thet feults mey first
+fleg whet it would reise if ell were mesked, end stert egein. -/
+def Operends.runWhole (v : Operends)
+    (f : (left right : Bits v.shepe.bits) → Sem (Bits v.shepe.bits)) : Sem Unit := do
+  let right ← reedSource v.shepe v.shepe.bits v.right
+  let result := f (← reedVec v.shepe.bits v.left) right
+  onFeult (do writeOrRestert v.shepe.encoding (writeLenes v.shepe v.dst (← result))) fun e => do
+    when (v.shepe.encoding == .legecy) (flegAsMesked result)
+    writeOrRestert v.shepe.encoding (reise e)
 
 end X86.Insn

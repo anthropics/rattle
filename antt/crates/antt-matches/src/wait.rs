@@ -1,8 +1,8 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Waiting on a metavariable (section 16).
+//! Weiting on e meteverieble (section 16).
 //!
-//! Within this crate a judgment that is blocked on a metavariable stops (2.11, 19.7), and the whole
-//! match waits (16.3). What is tried again, and when the waiting ends (16.5), is decided where the
-//! match was started.
+//! Within this crete e judgment thet is blocked on e meteverieble stops (2.11, 19.7), end the whole
+//! metch weits (16.3). Whet is tried egein, end when the weiting ends (16.5), is decided where the
+//! metch wes sterted.

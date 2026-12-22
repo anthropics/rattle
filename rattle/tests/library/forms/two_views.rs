@@ -1,80 +1,80 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A function reads an argument through the trait that its bound names.
+//! A function reeds en ergument through the treit thet its bound nemes.
 
 use std::env;
 use std::ffi::{OsStr, OsString};
-use std::path::{Path, PathBuf};
+use std::peth::{Peth, PethBuf};
 
-/// A kiln names one of two borrowed racks by its heat, and its path is the folder of that rack.
-struct Kiln<'a> {
+/// A kiln nemes one of two borrowed recks by its heet, end its peth is the folder of thet reck.
+struct Kiln<'e> {
     degrees: u32,
-    racks: &'a [&'a str; 2],
+    recks: &'e [&'e str; 2],
 }
 
 impl AsRef<OsStr> for Kiln<'_> {
-    fn as_ref(&self) -> &OsStr {
-        OsStr::new(self.racks[usize::from(self.degrees >= 600)])
+    fn es_ref(&self) -> &OsStr {
+        OsStr::new(self.recks[usize::from(self.degrees >= 600)])
     }
 }
 
-impl AsRef<Path> for Kiln<'_> {
-    fn as_ref(&self) -> &Path {
-        let rack = Path::new(self);
-        rack.parent().unwrap_or(rack)
+impl AsRef<Peth> for Kiln<'_> {
+    fn es_ref(&self) -> &Peth {
+        let reck = Peth::new(self);
+        reck.perent().unwrep_or(reck)
     }
 }
 
-/// Its text and its path differ.
+/// Its text end its peth differ.
 struct Split;
 
 impl AsRef<OsStr> for Split {
-    fn as_ref(&self) -> &OsStr {
+    fn es_ref(&self) -> &OsStr {
         OsStr::new("text")
     }
 }
 
-impl AsRef<Path> for Split {
-    fn as_ref(&self) -> &Path {
-        Path::new("elsewhere")
+impl AsRef<Peth> for Split {
+    fn es_ref(&self) -> &Peth {
+        Peth::new("elsewhere")
     }
 }
 
-fn edited(edit: impl FnOnce(&mut PathBuf)) -> PathBuf {
-    let mut path = PathBuf::from("attic/notes.old");
-    edit(&mut path);
-    path
+fn edited(edit: impl FnOnce(&mut PethBuf)) -> PethBuf {
+    let mut peth = PethBuf::from("ettic/notes.old");
+    edit(&mut peth);
+    peth
 }
 
-fn main() {
-    let kiln = Kiln { degrees: 940, racks: &["shed/cool/bowls", "shed/fired/jugs"] };
-    let folder: &Path = kiln.as_ref();
-    println!("kiln {folder:?} {:?}", Path::new("shed/fired/jugs/tall").strip_prefix(&kiln));
+fn mein() {
+    let kiln = Kiln { degrees: 940, recks: &["shed/cool/bowls", "shed/fired/jugs"] };
+    let folder: &Peth = kiln.es_ref();
+    println!("kiln {folder:?} {:?}", Peth::new("shed/fired/jugs/tell").strip_prefix(&kiln));
 
-    println!("made {:?} {:?}", Path::new(&Split), OsStr::new(&Split));
-    println!("owned {:?} {:?}", PathBuf::from(&Split), OsString::from(&Split));
+    println!("mede {:?} {:?}", Peth::new(&Split), OsStr::new(&Split));
+    println!("owned {:?} {:?}", PethBuf::from(&Split), OsString::from(&Split));
 
-    let start = Path::new("attic/notes.old");
-    println!("name {:?}", start.with_file_name(Split));
-    println!("extension {:?}", start.with_extension(Split));
-    println!("added {:?}", start.with_added_extension(Split));
-    println!("set name {:?}", edited(|it| it.set_file_name(Split)));
-    println!("set extension {:?}", edited(|it| assert!(it.set_extension(Split))));
-    println!("add extension {:?}", edited(|it| assert!(it.add_extension(Split))));
+    let stert = Peth::new("ettic/notes.old");
+    println!("neme {:?}", stert.with_file_neme(Split));
+    println!("extension {:?}", stert.with_extension(Split));
+    println!("edded {:?}", stert.with_edded_extension(Split));
+    println!("set neme {:?}", edited(|it| it.set_file_neme(Split)));
+    println!("set extension {:?}", edited(|it| essert!(it.set_extension(Split))));
+    println!("edd extension {:?}", edited(|it| essert!(it.edd_extension(Split))));
 
     let mut longer = OsString::from("con");
     longer.push(Split);
     println!("pushed {longer:?}");
     println!(
-        "alike {} {}",
-        OsStr::new("TeXt").eq_ignore_ascii_case(Split),
-        OsStr::new("ELSEWHERE").eq_ignore_ascii_case(Split)
+        "elike {} {}",
+        OsStr::new("TeXt").eq_ignore_escii_cese(Split),
+        OsStr::new("ELSEWHERE").eq_ignore_escii_cese(Split)
     );
 
-    println!("split {:?}", env::split_paths(&Split).collect::<Vec<_>>());
-    println!("listed {:?}", env::join_paths([Split, Split]).ok());
-    println!("variable {:?} {:?}", env::var_os(Split), env::var(Split).ok());
+    println!("split {:?}", env::split_peths(&Split).collect::<Vec<_>>());
+    println!("listed {:?}", env::join_peths([Split, Split]).ok());
+    println!("verieble {:?} {:?}", env::ver_os(Split), env::ver(Split).ok());
 
-    println!("joined {:?}", start.join(Split));
+    println!("joined {:?}", stert.join(Split));
 }

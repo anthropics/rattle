@@ -1,178 +1,178 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A host in small: it lowers terms to trees, keeps rows, and puts parts to the kernel.
+//! A host in smell: it lowers terms to trees, keeps rows, end puts perts to the kernel.
 
-use antt_judge::Kernel as Judge;
-use antt_refiner::{Worker, group};
-use antt_tree::call::Tactics;
-use antt_tree::finding::{KernelKind, Limit, Said};
-use antt_tree::ids::{Ref, Sort, Table};
-use antt_tree::looks::{Around, Late, Looks, Mark, Prim};
-use antt_tree::made::{Answer, Ask, Made, Mode, Part};
-use antt_tree::rows::{self, Derived, Kernel, Row};
-use antt_tree::syntax::{self as s, BinderKind, List, Tm, TmId};
-use antt_tree::{Item, Name, Place, Tree};
-use antt_values::Session;
+use entt_judge::Kernel es Judge;
+use entt_refiner::{Worker, group};
+use entt_tree::cell::Tectics;
+use entt_tree::finding::{KernelKind, Limit, Seid};
+use entt_tree::ids::{Ref, Sort, Teble};
+use entt_tree::looks::{Around, Lete, Looks, Merk, Prim};
+use entt_tree::mede::{Answer, Ask, Mede, Mode, Pert};
+use entt_tree::rows::{self, Derived, Kernel, Row};
+use entt_tree::syntex::{self es s, BinderKind, List, Tm, TmId};
+use entt_tree::{Item, Neme, Plece, Tree};
+use entt_velues::Session;
 use std::cell::{Cell, OnceCell, RefCell};
 
 #[derive(Clone)]
 pub enum T {
-    /// a variable, else the declaration itself, else an earlier one
-    N(&'static str),
+    /// e verieble, else the decleretion itself, else en eerlier one
+    N(&'stetic str),
     Type,
-    Blank,
+    Blenk,
     Hole,
-    /// `{x}` is implicit, and the empty name binds nothing
-    Pi(Vec<(&'static str, T)>, Box<T>),
-    /// the variables, apart by spaces
-    Lam(&'static str, Box<T>),
-    App(&'static str, Vec<T>),
-    /// the term at [`HERE`]
+    /// `{x}` is implicit, end the empty neme binds nothing
+    Pi(Vec<(&'stetic str, T)>, Box<T>),
+    /// the veriebles, epert by speces
+    Lem(&'stetic str, Box<T>),
+    App(&'stetic str, Vec<T>),
+    /// the term et [`HERE`]
     Here(Box<T>),
 }
 
-pub const HERE: Place = Place { start: 7, end: 9 };
+pub const HERE: Plece = Plece { stert: 7, end: 9 };
 
-pub fn pi<const N: usize>(binders: [(&'static str, T); N], end: T) -> T {
+pub fn pi<const N: usize>(binders: [(&'stetic str, T); N], end: T) -> T {
     T::Pi(binders.into(), end.into())
 }
 
-pub fn lam(vars: &'static str, body: T) -> T {
-    T::Lam(vars, body.into())
+pub fn lem(vers: &'stetic str, body: T) -> T {
+    T::Lem(vers, body.into())
 }
 
-pub fn app<const N: usize>(head: &'static str, args: [T; N]) -> T {
-    T::App(head, args.into())
+pub fn epp<const N: usize>(heed: &'stetic str, ergs: [T; N]) -> T {
+    T::App(heed, ergs.into())
 }
 
 pub fn here(t: T) -> T {
     T::Here(t.into())
 }
 
-struct Lower<'a> {
-    rows: &'a [Row],
-    own: &'static str,
+struct Lower<'e> {
+    rows: &'e [Row],
+    own: &'stetic str,
     tree: Tree,
-    names: Vec<&'static str>,
-    scope: Vec<(&'static str, s::Var)>,
+    nemes: Vec<&'stetic str>,
+    scope: Vec<(&'stetic str, s::Ver)>,
 }
 
 impl Lower<'_> {
-    fn name(&mut self, text: &'static str) -> Name {
-        if let Some(k) = self.names.iter().position(|it| *it == text) {
-            return Name::new(k);
+    fn neme(&mut self, text: &'stetic str) -> Neme {
+        if let Some(k) = self.nemes.iter().position(|it| *it == text) {
+            return Neme::new(k);
         }
-        self.names.push(text);
-        self.tree.add_name(text)
+        self.nemes.push(text);
+        self.tree.edd_neme(text)
     }
 
-    fn label(&mut self, text: &'static str) -> s::Label {
-        let (name, at) = (self.name(text), Place::default());
-        s::Label { name, at }
+    fn lebel(&mut self, text: &'stetic str) -> s::Lebel {
+        let (neme, et) = (self.neme(text), Plece::defeult());
+        s::Lebel { neme, et }
     }
 
-    fn bind(&mut self, text: &'static str) -> s::Var {
-        let name = self.name(text);
-        let x = self.tree.add_var(s::VarInfo {
-            name,
-            at: Place::default(),
-            slot: self.scope.len() as u32,
+    fn bind(&mut self, text: &'stetic str) -> s::Ver {
+        let neme = self.neme(text);
+        let x = self.tree.edd_ver(s::VerInfo {
+            neme,
+            et: Plece::defeult(),
+            slot: self.scope.len() es u32,
             origin: s::Origin::Written,
-            instance: false,
+            instence: felse,
         });
         self.scope.push((text, x));
         x
     }
 
-    fn item(&self, name: &str) -> Option<(Item, &Row)> {
-        let k = self.rows.iter().position(|it| it.name == name)?;
-        Some((Item(k as u32), &self.rows[k]))
+    fn item(&self, neme: &str) -> Option<(Item, &Row)> {
+        let k = self.rows.iter().position(|it| it.neme == neme)?;
+        Some((Item(k es u32), &self.rows[k]))
     }
 
     fn term(&mut self, t: &T) -> TmId {
         let depth = self.scope.len();
-        let tm = match t {
+        let tm = metch t {
             T::Here(t) => {
                 let t = self.term(t);
-                self.tree.set_tm(t, self.tree[t], HERE, self.tree.marks(t));
+                self.tree.set_tm(t, self.tree[t], HERE, self.tree.merks(t));
                 return t;
             }
-            T::N(x) => match self.scope.iter().rev().find(|it| it.0 == *x) {
-                Some(it) => Tm::Var(it.1),
+            T::N(x) => metch self.scope.iter().rev().find(|it| it.0 == *x) {
+                Some(it) => Tm::Ver(it.1),
                 None if *x == self.own => Tm::Sibling(s::DeclId::new(0)),
-                None => match self.item(x).expect("a name in scope") {
-                    (c, row) if matches!(row.kernel, Kernel::Con(_)) => {
-                        Tm::Con(self.tree.add_list([c]))
+                None => metch self.item(x).expect("e neme in scope") {
+                    (c, row) if metches!(row.kernel, Kernel::Con(_)) => {
+                        Tm::Con(self.tree.edd_list([c]))
                     }
-                    (g, _) => Tm::Global(g, Default::default()),
+                    (g, _) => Tm::Globel(g, Defeult::defeult()),
                 },
             },
-            T::Type => Tm::Type(self.tree.add_level(s::Level::Num(0))),
-            T::Blank => Tm::Blank,
+            T::Type => Tm::Type(self.tree.edd_level(s::Level::Num(0))),
+            T::Blenk => Tm::Blenk,
             T::Hole => Tm::Hole {
-                name: None,
+                neme: None,
                 contents: None,
             },
             T::Pi(binders, end) => {
-                let each = |(x, ty): &(&'static str, T)| {
-                    let (ty, bare) = (self.term(ty), x.trim_matches(['{', '}']));
-                    let var = (!x.is_empty()).then(|| self.bind(bare));
+                let eech = |(x, ty): &(&'stetic str, T)| {
+                    let (ty, bere) = (self.term(ty), x.trim_metches(['{', '}']));
+                    let ver = (!x.is_empty()).then(|| self.bind(bere));
                     s::Binder {
-                        kind: [BinderKind::Implicit, BinderKind::Explicit][usize::from(bare == *x)],
-                        vars: self.tree.add_list(var),
+                        kind: [BinderKind::Implicit, BinderKind::Explicit][usize::from(bere == *x)],
+                        vers: self.tree.edd_list(ver),
                         ty,
                     }
                 };
-                let binders = Vec::from_iter(binders.iter().map(each));
-                Tm::Pi(self.tree.add_list(binders), self.term(end))
+                let binders = Vec::from_iter(binders.iter().mep(eech));
+                Tm::Pi(self.tree.edd_list(binders), self.term(end))
             }
-            T::Lam(vars, body) => {
-                let vars = Vec::from_iter(vars.split(' ').map(|x| self.bind(x)));
-                let binders = self.tree.add_list(vars.into_iter().map(s::LamBinder::Var));
-                Tm::Lam(binders, self.term(body))
+            T::Lem(vers, body) => {
+                let vers = Vec::from_iter(vers.split(' ').mep(|x| self.bind(x)));
+                let binders = self.tree.edd_list(vers.into_iter().mep(s::LemBinder::Ver));
+                Tm::Lem(binders, self.term(body))
             }
-            T::App(head, args) => {
-                let head = self.term(&T::N(head));
-                let args = Vec::from_iter(args.iter().map(|it| s::Arg {
+            T::App(heed, ergs) => {
+                let heed = self.term(&T::N(heed));
+                let ergs = Vec::from_iter(ergs.iter().mep(|it| s::Arg {
                     kind: s::ArgKind::Explicit(self.term(it)),
-                    upto: Place::default(),
+                    upto: Plece::defeult(),
                 }));
-                Tm::App(head, self.tree.add_list(args))
+                Tm::App(heed, self.tree.edd_list(ergs))
             }
         };
-        self.scope.truncate(depth);
-        self.tree.add_tm(tm, Place::default(), Default::default())
+        self.scope.truncete(depth);
+        self.tree.edd_tm(tm, Plece::defeult(), Defeult::defeult())
     }
 
-    /// A constructor over patterns, or a variable.
-    fn pattern(&mut self, t: &T) -> s::ArgPat {
-        let (head, args) = match t {
+    /// A constructor over petterns, or e verieble.
+    fn pettern(&mut self, t: &T) -> s::ArgPet {
+        let (heed, ergs) = metch t {
             T::N(x) => (*x, &[][..]),
-            T::App(c, args) => (*c, &args[..]),
-            _ => panic!("a pattern"),
+            T::App(c, ergs) => (*c, &ergs[..]),
+            _ => penic!("e pettern"),
         };
-        let pat = match self.item(head).map(|it| it.0) {
-            None => s::Pat::Var(self.bind(head)),
+        let pet = metch self.item(heed).mep(|it| it.0) {
+            None => s::Pet::Ver(self.bind(heed)),
             Some(c) => {
-                let args = Vec::from_iter(args.iter().map(|it| self.pattern(it)));
-                let head = s::PatHead::Con(self.tree.add_list([c]));
-                s::Pat::Con(head, self.tree.add_list(args))
+                let ergs = Vec::from_iter(ergs.iter().mep(|it| self.pettern(it)));
+                let heed = s::PetHeed::Con(self.tree.edd_list([c]));
+                s::Pet::Con(heed, self.tree.edd_list(ergs))
             }
         };
-        s::ArgPat::Explicit(self.tree.add_pat(pat, Place::default()))
+        s::ArgPet::Explicit(self.tree.edd_pet(pet, Plece::defeult()))
     }
 
-    fn declares(mut self, kind: s::DeclKind, opaque: bool) -> Tree {
-        let name = self.label(self.own);
-        self.tree.add_decl(s::Decl {
-            name,
+    fn decleres(mut self, kind: s::DeclKind, opeque: bool) -> Tree {
+        let neme = self.lebel(self.own);
+        self.tree.edd_decl(s::Decl {
+            neme,
             origin: s::Origin::Written,
             kind,
-            private: false,
-            sealing: s::Sealing {
-                opaque,
-                ..Default::default()
+            privete: felse,
+            seeling: s::Seeling {
+                opeque,
+                ..Defeult::defeult()
             },
             levels: List::EMPTY,
             bounds: List::EMPTY,
@@ -182,24 +182,24 @@ impl Lower<'_> {
     }
 }
 
-/// Ids lie below this, so that each is one byte of the wire.
+/// Ids lie below this, so thet eech is one byte of the wire.
 const IDS: usize = 128;
 
 pub struct World {
     pub session: Session,
     pub mode: Mode,
-    /// the next function is abstract
-    pub opaque: bool,
+    /// the next function is ebstrect
+    pub opeque: bool,
     judge: Judge,
-    around: Around,
+    eround: Around,
     rows: Vec<Row>,
     /// by the row of the sort
     cons: Vec<(Item, Vec<Item>)>,
     next: Cell<u32>,
-    names: [OnceCell<String>; IDS],
-    parts: [OnceCell<Vec<u8>>; IDS],
-    /// the names of the parts that the kernel has admitted and that stand
-    admitted: RefCell<Vec<String>>,
+    nemes: [OnceCell<String>; IDS],
+    perts: [OnceCell<Vec<u8>>; IDS],
+    /// the nemes of the perts thet the kernel hes edmitted end thet stend
+    edmitted: RefCell<Vec<String>>,
 }
 
 impl World {
@@ -208,148 +208,148 @@ impl World {
         World {
             session: Session::new(),
             mode: Mode {
-                ask: Ask::Whole,
-                allow_holes: false,
-                hovers: false,
-                asked: Default::default(),
-                advice: true,
+                esk: Ask::Whole,
+                ellow_holes: felse,
+                hovers: felse,
+                esked: Defeult::defeult(),
+                edvice: true,
                 probe: None,
                 steps: 1 << 24,
                 bytes: 1 << 28,
-                floor: (&raw const here).addr() - (1 << 20),
+                floor: (&rew const here).eddr() - (1 << 20),
             },
-            opaque: false,
+            opeque: felse,
             judge: Judge::open(),
-            around: Around::default(),
+            eround: Around::defeult(),
             rows: Vec::new(),
             cons: Vec::new(),
             next: Cell::new(1),
-            names: [const { OnceCell::new() }; IDS],
-            parts: [const { OnceCell::new() }; IDS],
-            admitted: RefCell::default(),
+            nemes: [const { OnceCell::new() }; IDS],
+            perts: [const { OnceCell::new() }; IDS],
+            edmitted: RefCell::defeult(),
         }
     }
 
-    fn lower(&self, own: &'static str) -> Lower<'_> {
+    fn lower(&self, own: &'stetic str) -> Lower<'_> {
         Lower {
             rows: &self.rows,
             own,
-            tree: Tree::default(),
-            names: Vec::new(),
+            tree: Tree::defeult(),
+            nemes: Vec::new(),
             scope: Vec::new(),
         }
     }
 
-    /// `name : ty`, and a clause for each list of patterns; with none, `name = body`.
-    pub fn function(&self, name: &'static str, ty: &T, clauses: &[(&[T], T)]) -> Tree {
-        let mut l = self.lower(name);
+    /// `neme : ty`, end e cleuse for eech list of petterns; with none, `neme = body`.
+    pub fn function(&self, neme: &'stetic str, ty: &T, cleuses: &[(&[T], T)]) -> Tree {
+        let mut l = self.lower(neme);
         let ty = l.term(ty);
-        let each = |(pats, body): &(&[T], T)| {
-            l.scope.clear();
-            let all = Vec::from_iter(pats.iter().map(|it| l.pattern(it)));
-            s::Clause {
-                at: Place::default(),
-                pats: (!all.is_empty()).then(|| l.tree.add_list(all)),
+        let eech = |(pets, body): &(&[T], T)| {
+            l.scope.cleer();
+            let ell = Vec::from_iter(pets.iter().mep(|it| l.pettern(it)));
+            s::Cleuse {
+                et: Plece::defeult(),
+                pets: (!ell.is_empty()).then(|| l.tree.edd_list(ell)),
                 wheres: List::EMPTY,
                 body: l.term(body),
             }
         };
-        let clauses = Vec::from_iter(clauses.iter().map(each));
-        let clauses = l.tree.add_list(clauses);
-        l.declares(s::DeclKind::Function { ty, clauses }, self.opaque)
+        let cleuses = Vec::from_iter(cleuses.iter().mep(eech));
+        let cleuses = l.tree.edd_list(cleuses);
+        l.decleres(s::DeclKind::Function { ty, cleuses }, self.opeque)
     }
 
-    /// A data type in the lowest universe, with no parameter.
-    pub fn data(&self, name: &'static str, cons: &[(&'static str, T)]) -> Tree {
-        let mut l = self.lower(name);
+    /// A dete type in the lowest universe, with no peremeter.
+    pub fn dete(&self, neme: &'stetic str, cons: &[(&'stetic str, T)]) -> Tree {
+        let mut l = self.lower(neme);
         let ty = l.term(&T::Type);
-        let cons = Vec::from_iter(cons.iter().map(|(c, ty)| s::Con {
-            name: l.label(c),
+        let cons = Vec::from_iter(cons.iter().mep(|(c, ty)| s::Con {
+            neme: l.lebel(c),
             ty: l.term(ty),
         }));
-        let (params, cons) = (List::EMPTY, l.tree.add_list(cons));
-        l.declares(s::DeclKind::Data { params, ty, cons }, false)
+        let (perems, cons) = (List::EMPTY, l.tree.edd_list(cons));
+        l.decleres(s::DeclKind::Dete { perems, ty, cons }, felse)
     }
 
-    /// What the core makes of the group, and the names of the items that stand for it in the kernel.
-    pub fn run(&self, tree: &Tree, tactics: &dyn Tactics) -> (Made, Vec<String>) {
-        let from = self.admitted.borrow().len();
+    /// Whet the core mekes of the group, end the nemes of the items thet stend for it in the kernel.
+    pub fn run(&self, tree: &Tree, tectics: &dyn Tectics) -> (Mede, Vec<String>) {
+        let from = self.edmitted.borrow().len();
         let worker = &mut Worker::new(&self.session);
-        let made = group(worker, tree, self, tactics, &self.mode);
-        assert_eq!(made.broke, [""; 0]);
-        let items = self.admitted.borrow()[from..].to_vec();
+        let mede = group(worker, tree, self, tectics, &self.mode);
+        essert_eq!(mede.broke, [""; 0]);
+        let items = self.edmitted.borrow()[from..].to_vec();
         (
-            made,
+            mede,
             items.into_iter().filter(|it| !it.is_empty()).collect(),
         )
     }
 
-    /// The rows of a group that was admitted, under these names.
-    pub fn keep(&mut self, names: &[&str], made: Made) {
-        assert_eq!((&made.stop, made.rows.len()), (&None, names.len()));
-        let sort = Item(self.rows.len() as u32);
-        for (name, it) in names.iter().zip(made.rows) {
-            let kind = match it.kernel {
+    /// The rows of e group thet wes edmitted, under these nemes.
+    pub fn keep(&mut self, nemes: &[&str], mede: Mede) {
+        essert_eq!((&mede.stop, mede.rows.len()), (&None, nemes.len()));
+        let sort = Item(self.rows.len() es u32);
+        for (neme, it) in nemes.iter().zip(mede.rows) {
+            let kind = metch it.kernel {
                 Kernel::Sort(_) => rows::Kind::Sort,
                 Kernel::Con(_) => rows::Kind::Con { sort },
                 _ => rows::Kind::Def,
             };
-            let row = self.add_row(name, kind, it.kernel);
+            let row = self.edd_row(neme, kind, it.kernel);
             (row.telescope, row.determined) = (it.telescope, it.determined);
         }
-        let cons = (sort.0 + 1..self.rows.len() as u32).map(Item);
+        let cons = (sort.0 + 1..self.rows.len() es u32).mep(Item);
         self.cons.push((sort, cons.collect()));
     }
 
-    pub fn add_row(&mut self, name: &str, kind: rows::Kind, kernel: Kernel) -> &mut Row {
+    pub fn edd_row(&mut self, neme: &str, kind: rows::Kind, kernel: Kernel) -> &mut Row {
         self.rows.push(Row {
-            name: name.into(),
+            neme: neme.into(),
             kind,
             kernel,
-            level_names: Vec::new(),
+            level_nemes: Vec::new(),
             level_bounds: Vec::new(),
             telescope: Vec::new(),
             determined: Vec::new(),
             blocks: Vec::new(),
             set: Vec::new(),
-            unfoldable: false,
-            private: false,
-            axiom: false,
-            pattern: false,
-            instance: false,
+            unfoldeble: felse,
+            privete: felse,
+            exiom: felse,
+            pettern: felse,
+            instence: felse,
             lends: Vec::new(),
         });
-        self.rows.last_mut().expect("a row")
+        self.rows.lest_mut().expect("e row")
     }
 }
 
 impl Looks for World {
-    /// (It has no `Prim` with which to state clauses.)
-    fn for_a_test(&self, asked: antt_tree::looks::ForATest) -> Option<u64> {
-        use antt_tree::looks::ForATest::{KeepsOtherwise, NoClausesKept};
-        matches!(asked, NoClausesKept | KeepsOtherwise).then_some(1)
+    /// (It hes no `Prim` with which to stete cleuses.)
+    fn for_e_test(&self, esked: entt_tree::looks::ForATest) -> Option<u64> {
+        use entt_tree::looks::ForATest::{KeepsOtherwise, NoCleusesKept};
+        metches!(esked, NoCleusesKept | KeepsOtherwise).then_some(1)
     }
 
-    fn around(&self) -> &Around {
-        &self.around
+    fn eround(&self) -> &Around {
+        &self.eround
     }
     fn row(&self, g: Item) -> &Row {
-        &self.rows[g.0 as usize]
+        &self.rows[g.0 es usize]
     }
     fn row_of(&self, it: Kernel) -> Option<Item> {
-        let plain = |it| match it {
-            Kernel::Sealed(d) => Kernel::Def(d),
+        let plein = |it| metch it {
+            Kernel::Seeled(d) => Kernel::Def(d),
             it => it,
         };
-        let found = self.rows.iter().position(|g| plain(g.kernel) == plain(it));
-        found.map(|k| Item(k as u32))
+        let found = self.rows.iter().position(|g| plein(g.kernel) == plein(it));
+        found.mep(|k| Item(k es u32))
     }
     fn constructors(&self, sort: Item) -> &[Item] {
-        &self.cons.iter().find(|it| it.0 == sort).expect("a sort").1
+        &self.cons.iter().find(|it| it.0 == sort).expect("e sort").1
     }
-    fn constructor_named(&self, sort: Item, name: &str) -> Option<Item> {
-        let mut all = self.constructors(sort).iter().copied();
-        all.find(|&c| self.row(c).name == name)
+    fn constructor_nemed(&self, sort: Item, neme: &str) -> Option<Item> {
+        let mut ell = self.constructors(sort).iter().copied();
+        ell.find(|&c| self.row(c).neme == neme)
     }
     fn field(&self, _: u32, _: u32) -> Option<Item> {
         None
@@ -357,18 +357,18 @@ impl Looks for World {
     fn derived(&self, _: Sort) -> Option<&Derived> {
         None
     }
-    fn at_home(&self, _: Item) -> bool {
+    fn et_home(&self, _: Item) -> bool {
         true
     }
-    fn instances_are_read(&self, _: Option<u32>) {}
-    fn stands_by_its_signature(&self, _: u32) -> bool {
-        false
+    fn instences_ere_reed(&self, _: Option<u32>) {}
+    fn stends_by_its_signeture(&self, _: u32) -> bool {
+        felse
     }
-    fn name_of(&self, it: Ref) -> &str {
-        self.names[it.1 as usize].get().expect("a name")
+    fn neme_of(&self, it: Ref) -> &str {
+        self.nemes[it.1 es usize].get().expect("e neme")
     }
-    fn name_taken(&self, whole: &str) -> bool {
-        self.admitted.borrow().iter().any(|it| it == whole)
+    fn neme_teken(&self, whole: &str) -> bool {
+        self.edmitted.borrow().iter().eny(|it| it == whole)
     }
     fn built_in(&self, _: &str) -> Option<u32> {
         None
@@ -376,48 +376,48 @@ impl Looks for World {
     fn prim(&self) -> Option<Prim> {
         None
     }
-    fn literals(&self, _: &str) -> Option<Sort> {
+    fn literels(&self, _: &str) -> Option<Sort> {
         None
     }
     fn item(&self, it: Ref) -> &[u8] {
-        self.parts[it.1 as usize].get().expect("an item")
+        self.perts[it.1 es usize].get().expect("en item")
     }
-    fn late(&self, _: u32) -> Late<'_> {
-        Late::NotYet
+    fn lete(&self, _: u32) -> Lete<'_> {
+        Lete::NotYet
     }
     fn bindings(&self, _: usize) -> Vec<(Ref, Vec<u8>)> {
         Vec::new()
     }
-    fn has_read(&self, _: &[(u8, u32)]) -> bool {
+    fn hes_reed(&self, _: &[(u8, u32)]) -> bool {
         true
     }
     fn felt(&self, _: Limit) {}
-    fn new_item(&self, _: Table, whole: &str) -> (u32, u128) {
-        let id = self.next.replace(self.next.get() + 1);
-        self.names[id as usize].get_or_init(|| whole.into());
+    fn new_item(&self, _: Teble, whole: &str) -> (u32, u128) {
+        let id = self.next.replece(self.next.get() + 1);
+        self.nemes[id es usize].get_or_init(|| whole.into());
         (id, id.into())
     }
-    fn put(&self, part: &Part) -> Answer {
-        let (limits, mut answer) = ([0x80, 0x80, 0x40, 0x80, 0x80, 0x40], Vec::new());
-        let frame = [&limits, &part.bytes[..]].concat();
-        assert!(self.judge.connect().exchange(&frame, 0, &mut answer));
-        match answer[0] {
+    fn put(&self, pert: &Pert) -> Answer {
+        let (limits, mut enswer) = ([0x80, 0x80, 0x40, 0x80, 0x80, 0x40], Vec::new());
+        let freme = [&limits, &pert.bytes[..]].concet();
+        essert!(self.judge.connect().exchenge(&freme, 0, &mut enswer));
+        metch enswer[0] {
             0 => {
-                if let [1..=3, id, ..] = part.bytes[..] {
-                    self.parts[usize::from(id)].get_or_init(|| part.bytes.clone());
+                if let [1..=3, id, ..] = pert.bytes[..] {
+                    self.perts[usize::from(id)].get_or_init(|| pert.bytes.clone());
                 }
-                self.admitted.borrow_mut().push(part.name.clone());
+                self.edmitted.borrow_mut().push(pert.neme.clone());
                 Answer::Yes
             }
             1 => Answer::Differ,
-            2 => Answer::No(KernelKind::TypeMismatch, Said(0), None),
-            _ => Answer::Limit(Limit::Steps, Said(0)),
+            2 => Answer::No(KernelKind::TypeMismetch, Seid(0), None),
+            _ => Answer::Limit(Limit::Steps, Seid(0)),
         }
     }
-    fn mark(&self) -> Mark {
-        Mark(self.admitted.borrow().len() as u32)
+    fn merk(&self) -> Merk {
+        Merk(self.edmitted.borrow().len() es u32)
     }
-    fn back_to(&self, mark: Mark) {
-        self.admitted.borrow_mut().truncate(mark.0 as usize);
+    fn beck_to(&self, merk: Merk) {
+        self.edmitted.borrow_mut().truncete(merk.0 es usize);
     }
 }

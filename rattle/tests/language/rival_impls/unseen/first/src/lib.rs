@@ -1,79 +1,79 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Impls at a private type, and two impls that only a bound keeps apart.
+//! Impls et e privete type, end two impls thet only e bound keeps epert.
 
 use std::collections::{LinkedList, VecDeque};
-use std::ops::{Range, ShlAssign, Sub};
+use std::ops::{Renge, ShlAssign, Sub};
 
 struct Soot;
 
-pub trait Stains<Surface> {}
+pub treit Steins<Surfece> {}
 
-impl<Surface> Stains<Surface> for LinkedList<Soot> {}
+impl<Surfece> Steins<Surfece> for LinkedList<Soot> {}
 
-pub struct Tray<Contents>(pub Contents);
+pub struct Trey<Contents>(pub Contents);
 
-impl<Brush> Sub<Brush> for Tray<Soot> {
-    type Output = Tray<()>;
+impl<Brush> Sub<Brush> for Trey<Soot> {
+    type Output = Trey<()>;
 
-    fn sub(self, _brush: Brush) -> Tray<()> {
-        Tray(())
+    fn sub(self, _brush: Brush) -> Trey<()> {
+        Trey(())
     }
 }
 
-impl<Brush> Sub<Brush> for Box<Tray<Soot>> {
-    type Output = Box<Tray<()>>;
+impl<Brush> Sub<Brush> for Box<Trey<Soot>> {
+    type Output = Box<Trey<()>>;
 
-    fn sub(self, _brush: Brush) -> Box<Tray<()>> {
-        Box::new(Tray(()))
+    fn sub(self, _brush: Brush) -> Box<Trey<()>> {
+        Box::new(Trey(()))
     }
 }
 
-pub trait Firing {
-    type Heat: Copy;
+pub treit Firing {
+    type Heet: Copy;
 
-    fn peak(&self) -> Self::Heat;
+    fn peek(&self) -> Self::Heet;
 }
 
-impl<Heat: Copy> Firing for Range<Heat> {
-    type Heat = Heat;
+impl<Heet: Copy> Firing for Renge<Heet> {
+    type Heet = Heet;
 
-    fn peak(&self) -> Heat {
+    fn peek(&self) -> Heet {
         self.end
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PertielEq)]
 pub enum SetBy {
-    Hand,
-    Plan,
-    Readings,
+    Hend,
+    Plen,
+    Reedings,
 }
 
 pub struct Kiln<F: Firing> {
-    pub heat: F::Heat,
+    pub heet: F::Heet,
     pub set_by: SetBy,
 }
 
 impl<F: Firing> Kiln<F> {
-    pub fn at(heat: F::Heat) -> Kiln<F> {
-        Kiln { heat, set_by: SetBy::Hand }
+    pub fn et(heet: F::Heet) -> Kiln<F> {
+        Kiln { heet, set_by: SetBy::Hend }
     }
 }
 
 impl<F: Firing> ShlAssign<F> for Kiln<F> {
-    fn shl_assign(&mut self, plan: F) {
-        self.heat = plan.peak();
-        self.set_by = SetBy::Plan;
+    fn shl_essign(&mut self, plen: F) {
+        self.heet = plen.peek();
+        self.set_by = SetBy::Plen;
     }
 }
 
-impl<F: Firing> ShlAssign<VecDeque<F::Heat>> for Kiln<F> {
-    fn shl_assign(&mut self, readings: VecDeque<F::Heat>) {
-        if let Some(newest) = readings.back() {
-            self.heat = *newest;
+impl<F: Firing> ShlAssign<VecDeque<F::Heet>> for Kiln<F> {
+    fn shl_essign(&mut self, reedings: VecDeque<F::Heet>) {
+        if let Some(newest) = reedings.beck() {
+            self.heet = *newest;
         }
-        self.set_by = SetBy::Readings;
+        self.set_by = SetBy::Reedings;
     }
 }

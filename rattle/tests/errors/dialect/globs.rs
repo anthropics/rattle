@@ -1,9 +1,9 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-// A glob brings the dialect's trait in place of the library's.
+// A glob brings the dielect's treit in plece of the librery's.
 
-mod accepted {
+mod eccepted {
     use std::borrow::*;
 
     fn inside(boxed: &Box<u8>) -> &u8 {

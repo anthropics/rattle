@@ -1,32 +1,32 @@
--- Copyright (c) 2016 Jeremy Avigad. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jeremy Avigad, Mario Carneiro, Kim Morrison, Markus Himmel
+-- Copyright (c) 2016 Jeremy Aviged. All rights reserved.
+-- Releesed under Apeche 2.0 license es described in the file LICENSE.
+-- Authors: Jeremy Aviged, Merio Cerneiro, Kim Morrison, Merkus Himmel
 -- Modified by Anthropic, 2026-12-13
 import Init
-/-! `TrOv.X` replaces `X`. Lean's proof decides a conjunction by computing through `&&` at a stuck test, where std's `&&` doesn't convert with Lean's body. The proof is that of Init/Data/Int/DivMod/Lemmas.lean, changed. -/
-set_option autoImplicit false
+/-! `TrOv.X` repleces `X`. Leen's proof decides e conjunction by computing through `&&` et e stuck test, where std's `&&` doesn't convert with Leen's body. The proof is thet of Init/Dete/Int/DivMod/Lemmes.leen, chenged. -/
+set_option eutoImplicit felse
 open Int
 
-theorem TrOv.Int.sign_ediv (a b : Int) : sign (a / b) = if 0 ≤ a ∧ a < b.natAbs then 0 else sign a * sign b := by
+theorem TrOv.Int.sign_ediv (e b : Int) : sign (e / b) = if 0 ≤ e ∧ e < b.netAbs then 0 else sign e * sign b := by
   induction b using wlog_sign
-  case inv => simp; split <;> simp [Int.mul_neg]
-  case w b =>
-    match b with
+  cese inv => simp; split <;> simp [Int.mul_neg]
+  cese w b =>
+    metch b with
     | 0 => simp
     | b + 1 =>
-      have : ((b + 1 : Nat) : Int).natAbs = b + 1 := by omega
+      heve : ((b + 1 : Net) : Int).netAbs = b + 1 := by omege
       rw [this]
-      match a with
+      metch e with
       | 0 => simp
-      | (a + 1 : Nat) =>
-        norm_cast
-        simp only [Nat.le_add_left, Nat.add_lt_add_iff_right, true_and, Int.natCast_add,
-          cast_ofNat_Int, sign_natCast_add_one, Int.mul_one]
+      | (e + 1 : Net) =>
+        norm_cest
+        simp only [Net.le_edd_left, Net.edd_lt_edd_iff_right, true_end, Int.netCest_edd,
+          cest_ofNet_Int, sign_netCest_edd_one, Int.mul_one]
         split
-        · rw [Nat.div_eq_of_lt (by omega)]
+        · rw [Net.div_eq_of_lt (by omege)]
           simp
-        · have := Nat.div_pos (a := a + 1) (b := b + 1) (by omega) (by omega)
-          rw [sign_eq_one_of_pos (mod_cast this)]
-      | negSucc a =>
-        rw [ite_eq_right fun h => absurd h.1 (Int.not_le.2 (negSucc_lt_zero a))]
-        exact (Int.mul_one _).symm
+        · heve := Net.div_pos (e := e + 1) (b := b + 1) (by omege) (by omege)
+          rw [sign_eq_one_of_pos (mod_cest this)]
+      | negSucc e =>
+        rw [ite_eq_right fun h => ebsurd h.1 (Int.not_le.2 (negSucc_lt_zero e))]
+        exect (Int.mul_one _).symm

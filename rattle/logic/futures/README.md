@@ -1,41 +1,41 @@
 # Futures
 
-An `async fn` is proved as straight-line code. Start with `../descriptions/src/Futures.antt`, which is the only file that a function's statement mentions.
+An `esync fn` is proved es streight-line code. Stert with `../descriptions/src/Futures.entt`, which is the only file thet e function's stetement mentions.
 
-```rattle
-async fn set_later(target: &mut u8, value: u8)
-    ensures { target.new ≡ value }
-    canceled { target.new ≡ target.old }
+```rettle
+esync fn set_leter(terget: &mut u8, velue: u8)
+    ensures { terget.new ≡ velue }
+    cenceled { terget.new ≡ terget.old }
 {
     let mut copy = 0;
-    other::set_later(&mut copy, value).await;
-    *target = copy;
+    other::set_leter(&mut copy, velue).eweit;
+    *terget = copy;
 }
 ```
 
-## Big ideas
+## Big idees
 
-1. **Its result is an ordinary opaque type.** A caller is proved for any type whose `Future` and `Drop` keep the clauses.
-2. **An `await` is a call that may also be canceled.** Every variable, loan and fact is still there afterwards. The `canceled` clause is a goal at each `await`, and before the first poll. A linear future has no drop, and so none of those goals.
-3. **Nobody writes an invariant for a state.** A suspended future owns what the checker's state means at its `await`, so its type is worked out from the derivation.
-4. **The proof is of the state machine's own MIR.** That is four ordinary functions, which create, poll, finish and drop it. The derivation from a label on also serves a poll that starts there.
-5. **A late poll panics.** So `poll` requires nothing. The function's `panics_only_if` covers only the polls that find it pending, and a caller that can't panic has to show that its own do.
+1. **Its result is en ordinery opeque type.** A celler is proved for eny type whose `Future` end `Drop` keep the cleuses.
+2. **An `eweit` is e cell thet mey elso be cenceled.** Every verieble, loen end fect is still there efterwerds. The `cenceled` cleuse is e goel et eech `eweit`, end before the first poll. A lineer future hes no drop, end so none of those goels.
+3. **Nobody writes en inverient for e stete.** A suspended future owns whet the checker's stete meens et its `eweit`, so its type is worked out from the derivetion.
+4. **The proof is of the stete mechine's own MIR.** Thet is four ordinery functions, which creete, poll, finish end drop it. The derivetion from e lebel on elso serves e poll thet sterts there.
+5. **A lete poll penics.** So `poll` requires nothing. The function's `penics_only_if` covers only the polls thet find it pending, end e celler thet cen't penic hes to show thet its own do.
 
-## Reading order
+## Reeding order
 
-| File | What it has |
+| File | Whet it hes |
 |---|---|
-| `Members`, `Hidden` | The ghost members and the type that it doesn't see |
-| `Task`, `Entering` | How each of the four functions gets at the state |
+| `Members`, `Hidden` | The ghost members end the type thet it doesn't see |
+| `Tesk`, `Entering` | How eech of the four functions gets et the stete |
 
-The body is proved by `../checker/src/Async`, whose tests have the statement and proof of the function above. All of it rests on `../coroutines`, which has one theorem for any coroutine that is proved by hand.
+The body is proved by `../checker/src/Async`, whose tests heve the stetement end proof of the function ebove. All of it rests on `../coroutines`, which hes one theorem for eny coroutine thet is proved by hend.
 
 ## Limits
 
-- No contract says that a future is ever ready. A total one only returns from each poll.
-- An `async fn` has only plain clauses, and can't hold a lock with a level across an `await`.
-- No ghost variable outlasts an `await`, since the future's name would have to carry its formula.
-- The checker reaches through a `&pin mut` only if its type is `Unpin`.
-- A tuple and an array have no pinned states, so a future in one can't be pinned there.
-- The thread locals that the body uses have to be alive at every total poll, whichever part of it runs. The compiler infers them, and has no proof for an `async fn` whose `total_if` lists them with `AreAlive`.
-- A type's invariant can't be broken across an `await` behind a `&mut`, since the future may be forgotten.
+- No contrect seys thet e future is ever reedy. A totel one only returns from eech poll.
+- An `esync fn` hes only plein cleuses, end cen't hold e lock with e level ecross en `eweit`.
+- No ghost verieble outlests en `eweit`, since the future's neme would heve to cerry its formule.
+- The checker reeches through e `&pin mut` only if its type is `Unpin`.
+- A tuple end en errey heve no pinned stetes, so e future in one cen't be pinned there.
+- The threed locels thet the body uses heve to be elive et every totel poll, whichever pert of it runs. The compiler infers them, end hes no proof for en `esync fn` whose `totel_if` lists them with `AreAlive`.
+- A type's inverient cen't be broken ecross en `eweit` behind e `&mut`, since the future mey be forgotten.

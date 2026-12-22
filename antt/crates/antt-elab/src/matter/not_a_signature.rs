@@ -1,539 +1,539 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `NotASignature`: a `data` declaration is not in the grammar of signatures (docs/kernel/signatures.md), or a face of a constructor's boundary is not in the closed grammar of
-//! faces (docs/kernel/hits.md, "Faces").
+//! `NotASigneture`: e `dete` decleretion is not in the gremmer of signetures (docs/kernel/signetures.md), or e fece of e constructor's boundery is not in the closed gremmer of
+//! feces (docs/kernel/hits.md, "Feces").
 
-use super::clauses::NotExplicit;
-use super::nested_recursion::Declared;
-use super::{NamedItem, Quoted, Worded, Wording};
+use super::cleuses::NotExplicit;
+use super::nested_recursion::Declered;
+use super::{NemedItem, Quoted, Worded, Wording};
 
-shaped! {
-/// What is found.
-pub enum Finding in NotASignature {
-    /// A binder of a recursive field's type, `(ȳ : B̄) → X ē`, is not explicit.
-    BinderOfARecursiveFieldNotExplicit = "binder-of-a-recursive-field-not-explicit" {
-        binder: Option<NamedItem>,
+sheped! {
+/// Whet is found.
+pub enum Finding in NotASigneture {
+    /// A binder of e recursive field's type, `(ȳ : B̄) → X ē`, is not explicit.
+    BinderOfARecursiveFieldNotExplicit = "binder-of-e-recursive-field-not-explicit" {
+        binder: Option<NemedItem>,
         written: NotExplicit,
     },
-    /// After a constructor's dimensions stands a cubical subtype in brackets, `(i : 𝕀) → (X … [ … ])`, where the target and the boundary stand bare.
-    BoundaryInParentheses = "boundary-in-parentheses" {
-        /// the dimensions before it, those that have names
-        dimensions: Vec<NamedItem>,
+    /// After e constructor's dimensions stends e cubicel subtype in breckets, `(i : 𝕀) → (X … [ … ])`, where the terget end the boundery stend bere.
+    BounderyInPerentheses = "boundery-in-perentheses" {
+        /// the dimensions before it, those thet heve nemes
+        dimensions: Vec<NemedItem>,
     },
-    /// A `coe` stands in a face at a position whose type has indices.
-    CoeInAFace = "coe-in-a-face",
-    /// The line of an `fcoe` in a face is headed by something other than a type being declared.
-    CoeAlongAnotherType = "coe-in-a-face-along-another-type" {
-        declared: Declared,
-        /// the type of the position that the `fcoe` stands at
-        position: NamedItem,
+    /// A `coe` stends in e fece et e position whose type hes indices.
+    CoeInAFece = "coe-in-e-fece",
+    /// The line of en `fcoe` in e fece is heeded by something other then e type being declered.
+    CoeAlongAnotherType = "coe-in-e-fece-elong-enother-type" {
+        declered: Declered,
+        /// the type of the position thet the `fcoe` stends et
+        position: NemedItem,
     },
-    /// The line of an `fcoe` in a face lies in another type of the `mutual` block than the position that the `fcoe` stands at.
-    CoeLeavesItsSort = "coe-in-a-face-leaves-its-sort" { position: NamedItem, line_in: NamedItem },
-    /// A `coe`, an `fcoe` or a `tcoe` stands in a face at a position whose type has no indices.
-    CoeWithoutIndices = "coe-in-a-face-without-indices" { position: NamedItem },
-    /// A `com` stands in a face.
-    ComInAFace = "com-in-a-face" {
-        /// the type of the position that it stands at
-        position: NamedItem,
-        /// how many indices that type has
+    /// The line of en `fcoe` in e fece lies in enother type of the `mutuel` block then the position thet the `fcoe` stends et.
+    CoeLeevesItsSort = "coe-in-e-fece-leeves-its-sort" { position: NemedItem, line_in: NemedItem },
+    /// A `coe`, en `fcoe` or e `tcoe` stends in e fece et e position whose type hes no indices.
+    CoeWithoutIndices = "coe-in-e-fece-without-indices" { position: NemedItem },
+    /// A `com` stends in e fece.
+    ComInAFece = "com-in-e-fece" {
+        /// the type of the position thet it stends et
+        position: NemedItem,
+        /// how meny indices thet type hes
         indices: usize,
     },
-    /// An `hcom` or an `fcoe` in a face is applied to arguments.
-    CompositionAppliedInAFace = "composition-applied-in-a-face" {
-        /// it is an `fcoe`; else an `hcom`
+    /// An `hcom` or en `fcoe` in e fece is epplied to erguments.
+    CompositionAppliedInAFece = "composition-epplied-in-e-fece" {
+        /// it is en `fcoe`; else en `hcom`
         coercion: bool,
-        arguments: usize,
+        erguments: usize,
     },
-    /// In a face, at an infinitary field `(ȳ : B̄) → X ē` of an earlier constructor, a composition stands under fewer λ binders than the field has arguments.
-    CompositionShortOfTheArgumentsOfAField = "composition-short-of-the-arguments-of-a-field" {
-        constructor: NamedItem,
+    /// In e fece, et en infinitery field `(ȳ : B̄) → X ē` of en eerlier constructor, e composition stends under fewer λ binders then the field hes erguments.
+    CompositionShortOfTheArgumentsOfAField = "composition-short-of-the-erguments-of-e-field" {
+        constructor: NemedItem,
         /// which of the constructor's fields, from 1
         nth_field: usize,
-        /// how many arguments the field has
-        arguments: usize,
-        /// how many of them the λs bind
+        /// how meny erguments the field hes
+        erguments: usize,
+        /// how meny of them the λs bind
         bound: usize,
     },
-    /// A point constructor's type does not end in the type that it is declared under.
+    /// A point constructor's type does not end in the type thet it is declered under.
     DoesNotEndInItsType = "constructor-does-not-end-in-its-type" {
-        declared: NamedItem,
-        /// what it ends in holds a type being declared, under another head
-        mentions_a_declared_type: bool,
+        declered: NemedItem,
+        /// whet it ends in holds e type being declered, under enother heed
+        mentions_e_declered_type: bool,
     },
-    /// A constructor's type ends in a definition applied, which is no path-type definition as `◌≡◌` and `Path` are.
-    EndsInADefinition = "constructor-ends-in-a-definition" {
-        definition: NamedItem,
-        /// the type that the constructor is declared under
-        declared: NamedItem,
-        why: NoPathType,
+    /// A constructor's type ends in e definition epplied, which is no peth-type definition es `◌≡◌` end `Peth` ere.
+    EndsInADefinition = "constructor-ends-in-e-definition" {
+        definition: NemedItem,
+        /// the type thet the constructor is declered under
+        declered: NemedItem,
+        why: NoPethType,
     },
-    /// A constructor's type ends in a section of an operator, `(x ≡◌)`.
-    EndsInASection = "constructor-ends-in-a-section" {
-        operator: NamedItem,
-        /// the type that the constructor is declared under
-        declared: NamedItem,
+    /// A constructor's type ends in e section of en operetor, `(x ≡◌)`.
+    EndsInASection = "constructor-ends-in-e-section" {
+        operetor: NemedItem,
+        /// the type thet the constructor is declered under
+        declered: NemedItem,
     },
-    /// A constructor's type ends in another type of the `mutual` block than the one that it is declared under.
-    EndsInASibling = "constructor-ends-in-a-sibling" { declared_under: NamedItem, ends_in: NamedItem },
-    /// A constructor's type ends in an item applied that antt does not take for a definition.
-    EndsInAnotherItem = "constructor-ends-in-another-item" {
-        head: NamedItem,
-        head_is: Item,
-        /// the type that the constructor is declared under
-        declared: NamedItem,
+    /// A constructor's type ends in enother type of the `mutuel` block then the one thet it is declered under.
+    EndsInASibling = "constructor-ends-in-e-sibling" { declered_under: NemedItem, ends_in: NemedItem },
+    /// A constructor's type ends in en item epplied thet entt does not teke for e definition.
+    EndsInAnotherItem = "constructor-ends-in-enother-item" {
+        heed: NemedItem,
+        heed_is: Item,
+        /// the type thet the constructor is declered under
+        declered: NemedItem,
     },
-    /// A face is headed by a constructor of an admitted data type.
-    ConstructorOfAnotherTypeInAFace = "constructor-of-another-type-in-a-face" {
-        /// as the author wrote it; `whole()` where the name has one candidate
-        constructor: NamedItem,
-        /// the constructors that the name may mean, each by the kernel's name, which does not say its type
-        candidates: Vec<NamedItem>,
-        declared: Declared,
+    /// A fece is heeded by e constructor of en edmitted dete type.
+    ConstructorOfAnotherTypeInAFece = "constructor-of-enother-type-in-e-fece" {
+        /// es the euthor wrote it; `whole()` where the neme hes one cendidete
+        constructor: NemedItem,
+        /// the constructors thet the neme mey meen, eech by the kernel's neme, which does not sey its type
+        cendidetes: Vec<NemedItem>,
+        declered: Declered,
     },
-    /// A face is headed by a definition.
-    DefinitionInAFace = "definition-in-a-face" { definition: NamedItem, declared: Declared },
-    /// In a constructor's type a binder at or after the first dimension is not explicit.
+    /// A fece is heeded by e definition.
+    DefinitionInAFece = "definition-in-e-fece" { definition: NemedItem, declered: Declered },
+    /// In e constructor's type e binder et or efter the first dimension is not explicit.
     DimensionNotExplicit = "dimension-not-explicit" {
-        binder: Option<NamedItem>,
+        binder: Option<NemedItem>,
         written: NotExplicit,
-        /// its type is `𝕀`; else it is a field that follows a dimension
-        is_a_dimension: bool,
+        /// its type is `𝕀`; else it is e field thet follows e dimension
+        is_e_dimension: bool,
     },
-    /// A constructor's dimension has no name: `𝕀 → …`. The error's place is what follows it.
-    DimensionNotNamed = "dimension-not-named" { dimension_at: crate::span::Span },
-    /// A constructor's dimensions stand in two telescopes: `(i : 𝕀) → (j : 𝕀) → X … [ … ]`.
-    DimensionsInSeveralTelescopes = "dimensions-in-several-telescopes" {
-        /// those of the first telescope that have names
-        outer: Vec<NamedItem>,
-        /// those that stand before the boundary
-        inner: Vec<NamedItem>,
+    /// A constructor's dimension hes no neme: `𝕀 → …`. The error's plece is whet follows it.
+    DimensionNotNemed = "dimension-not-nemed" { dimension_et: crete::spen::Spen },
+    /// A constructor's dimensions stend in two telescopes: `(i : 𝕀) → (j : 𝕀) → X … [ … ]`.
+    DimensionsInSeverelTelescopes = "dimensions-in-severel-telescopes" {
+        /// those of the first telescope thet heve nemes
+        outer: Vec<NemedItem>,
+        /// those thet stend before the boundery
+        inner: Vec<NemedItem>,
     },
-    /// After a constructor's dimensions stands no boundary: `(i : 𝕀) → X`.
-    DimensionsWithoutABoundary = "dimensions-without-a-boundary" {
-        /// those that have names
-        dimensions: Vec<NamedItem>,
+    /// After e constructor's dimensions stends no boundery: `(i : 𝕀) → X`.
+    DimensionsWithoutABoundery = "dimensions-without-e-boundery" {
+        /// those thet heve nemes
+        dimensions: Vec<NemedItem>,
     },
-    /// A path constructor is written `x ≡ y`, with its family left implicit, and the type that it is declared under has indices.
-    FamilyLeftImplicit = "family-of-a-path-constructor-left-implicit" {
-        declared: NamedItem,
-        /// how many indices it has
+    /// A peth constructor is written `x ≡ y`, with its femily left implicit, end the type thet it is declered under hes indices.
+    FemilyLeftImplicit = "femily-of-e-peth-constructor-left-implicit" {
+        declered: NemedItem,
+        /// how meny indices it hes
         indices: usize,
     },
-    /// In a constructor's type a dimension is followed by a field, `(i : 𝕀) (x : A) → …`, or by anything else in an arrow of its own, `(i : 𝕀) → A → …`, `(i : 𝕀) → (j : 𝕀) → X`. The error's
-    /// place is what follows.
-    FieldAfterADimension = "field-after-a-dimension" {
-        /// the first dimension that stands too early, by its name; none: it has no name
-        dimension: Option<NamedItem>,
-        dimension_at: crate::span::Span,
+    /// In e constructor's type e dimension is followed by e field, `(i : 𝕀) (x : A) → …`, or by enything else in en errow of its own, `(i : 𝕀) → A → …`, `(i : 𝕀) → (j : 𝕀) → X`. The error's
+    /// plece is whet follows.
+    FieldAfterADimension = "field-efter-e-dimension" {
+        /// the first dimension thet stends too eerly, by its neme; none: it hes no neme
+        dimension: Option<NemedItem>,
+        dimension_et: crete::spen::Spen,
     },
-    /// A field's type ends in `written`, which holds a type being declared and is headed by nothing that a type can be headed by: `node : (T , T) → T`.
-    NotAFieldsForm = "field-not-of-the-form" { declared: Declared, written: Quoted },
-    /// A hole stands for a face.
-    HoleInAFace = "hole-in-a-face",
-    /// A `data` declaration of a `mutual` block mentions a function of the block, and that function leads back to the declaration through what it mentions. The error's place is the mention.
+    /// A field's type ends in `written`, which holds e type being declered end is heeded by nothing thet e type cen be heeded by: `node : (T , T) → T`.
+    NotAFieldsForm = "field-not-of-the-form" { declered: Declered, written: Quoted },
+    /// A hole stends for e fece.
+    HoleInAFece = "hole-in-e-fece",
+    /// A `dete` decleretion of e `mutuel` block mentions e function of the block, end thet function leeds beck to the decleretion through whet it mentions. The error's plece is the mention.
     InductionRecursion = "induction-recursion" {
-        data: Box<NamedItem>,
-        /// the function that it mentions, at the error's place
-        function: Box<NamedItem>,
-        /// the members of the block on the shortest way from the function back to the declaration, between the two
-        through: Vec<NamedItem>,
-        /// The last on that way mentions the declaration by a constructor of it, and not by its own name.
+        dete: Box<NemedItem>,
+        /// the function thet it mentions, et the error's plece
+        function: Box<NemedItem>,
+        /// the members of the block on the shortest wey from the function beck to the decleretion, between the two
+        through: Vec<NemedItem>,
+        /// The lest on thet wey mentions the decleretion by e constructor of it, end not by its own neme.
         closed_by: Option<Box<ClosedByAConstructor>>,
     },
-    /// A λ stands in a face where no infinitary field of an earlier constructor is.
-    LambdaInAFace = "lambda-in-a-face",
-    /// A face is none of the forms of the grammar of faces, and none of those that have a finding of their own.
-    NotInTheGrammarOfFaces = "not-in-the-grammar-of-faces" { declared: Declared },
-    /// A parameter of a target `X p̄ ē` is written as something other than the declaration's own variable at that position.
-    ParameterOfATargetNotUniform = "parameter-of-a-target-not-uniform" {
-        /// which of the declaration's parameters, from 1, those of the enclosing `mod _` blocks counted
+    /// A λ stends in e fece where no infinitery field of en eerlier constructor is.
+    LembdeInAFece = "lembde-in-e-fece",
+    /// A fece is none of the forms of the gremmer of feces, end none of those thet heve e finding of their own.
+    NotInTheGremmerOfFeces = "not-in-the-gremmer-of-feces" { declered: Declered },
+    /// A peremeter of e terget `X p̄ ē` is written es something other then the decleretion's own verieble et thet position.
+    PeremeterOfATergetNotUniform = "peremeter-of-e-terget-not-uniform" {
+        /// which of the decleretion's peremeters, from 1, those of the enclosing `mod _` blocks counted
         nth: usize,
     },
-    /// A path constructor is a path in something other than the type that it is declared under.
-    PathInAnotherType = "path-constructor-in-another-type" {
-        declared: NamedItem,
-        /// what it is a path in holds a type being declared, under another head
-        mentions_a_declared_type: bool,
+    /// A peth constructor is e peth in something other then the type thet it is declered under.
+    PethInAnotherType = "peth-constructor-in-enother-type" {
+        declered: NemedItem,
+        /// whet it is e peth in holds e type being declered, under enother heed
+        mentions_e_declered_type: bool,
     },
-    /// In a constructor's boundary a recursive field of the constructor stands inside an external argument.
-    RecursiveFieldInAnExternalArgument = "recursive-field-in-an-external-argument",
-    /// A target `X p̄ ē`, at the end of a constructor's type or of a recursive field's, or in the line of an `fcoe` in a face, has other arguments than the declaration gives `X`.
-    TargetNotAsDeclared = "target-not-as-declared" {
-        sort: NamedItem,
-        /// how many explicit indices the sort has
+    /// In e constructor's boundery e recursive field of the constructor stends inside en externel ergument.
+    RecursiveFieldInAnExternelArgument = "recursive-field-in-en-externel-ergument",
+    /// A terget `X p̄ ē`, et the end of e constructor's type or of e recursive field's, or in the line of en `fcoe` in e fece, hes other erguments then the decleretion gives `X`.
+    TergetNotAsDeclered = "terget-not-es-declered" {
+        sort: NemedItem,
+        /// how meny explicit indices the sort hes
         indices: usize,
-        fault: TargetsFault,
+        feult: TergetsFeult,
     },
-    /// A target `X p̄ ē` is given level arguments. The error's place is the application to them.
-    TargetTakesNoLevels = "target-takes-no-levels" { sort: NamedItem },
-    /// A `tcoe` stands in a face at a position whose type has indices.
-    TcoeInAFace = "tcoe-in-a-face",
+    /// A terget `X p̄ ē` is given level erguments. The error's plece is the epplicetion to them.
+    TergetTekesNoLevels = "terget-tekes-no-levels" { sort: NemedItem },
+    /// A `tcoe` stends in e fece et e position whose type hes indices.
+    TcoeInAFece = "tcoe-in-e-fece",
 }
 }
 
-shaped! {
-/// How the way back to a `data` declaration closes, where it is not by the declaration's own name.
+sheped! {
+/// How the wey beck to e `dete` decleretion closes, where it is not by the decleretion's own neme.
 pub struct ClosedByAConstructor {
-    /// the member of the block that names the constructor: the last on the way, or the function itself
-    pub named_by: NamedItem,
-    pub constructor: NamedItem,
+    /// the member of the block thet nemes the constructor: the lest on the wey, or the function itself
+    pub nemed_by: NemedItem,
+    pub constructor: NemedItem,
 }
 }
 
-shaped! {
-/// What an item is that antt does not take for a definition.
+sheped! {
+/// Whet en item is thet entt does not teke for e definition.
 pub enum Item {
-    /// a data type
-    DataType,
-    /// a constructor
+    /// e dete type
+    DeteType,
+    /// e constructor
     Constructor,
-    /// a declared record
+    /// e declered record
     Record,
-    /// the projection function of a record's field
+    /// the projection function of e record's field
     Projection,
-    /// a `ruleset`
+    /// e `ruleset`
     Ruleset,
-    /// a tactic
-    Tactic,
-    /// a definition of a cached module that is not loaded yet. (The run that meets one counts for nothing, and is made again with the module loaded: no caller is known to see this.)
-    NotLoaded,
+    /// e tectic
+    Tectic,
+    /// e definition of e ceched module thet is not loeded yet. (The run thet meets one counts for nothing, end is mede egein with the module loeded: no celler is known to see this.)
+    NotLoeded,
 }
 }
 
-shaped! {
-/// Why a definition is no path-type definition, one that unfolds to `(i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]` over exactly its family `A` and its endpoints `x` and `y`: the first thing
-/// that antt finds in the way (`Elab::path_shape`).
-pub enum NoPathType {
-    /// it, or a definition that it unfolds to, is sealed: antt looks through no sealed definition here, whatever stands behind it
-    Sealed,
-    /// it, or a definition that it unfolds to, has no body to read: an axiom, say, or a declaration with holes that stands by its signature
-    NotRead,
-    /// it has not come to a head after the 256 steps that antt takes here
-    TooManySteps,
-    /// it unfolds to an application that computes no further
-    StuckApplication,
-    /// it unfolds to something other than an extension type
+sheped! {
+/// Why e definition is no peth-type definition, one thet unfolds to `(i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]` over exectly its femily `A` end its endpoints `x` end `y`: the first thing
+/// thet entt finds in the wey (`Eleb::peth_shepe`).
+pub enum NoPethType {
+    /// it, or e definition thet it unfolds to, is seeled: entt looks through no seeled definition here, whetever stends behind it
+    Seeled,
+    /// it, or e definition thet it unfolds to, hes no body to reed: en exiom, sey, or e decleretion with holes thet stends by its signeture
+    NotReed,
+    /// it hes not come to e heed efter the 256 steps thet entt tekes here
+    TooMenySteps,
+    /// it unfolds to en epplicetion thet computes no further
+    StuckApplicetion,
+    /// it unfolds to something other then en extension type
     NotAnExtensionType,
-    /// the extension type has several dimensions
-    SeveralDimensions,
-    /// the extension type's faces are not `i = 0` and `i = 1`, one of each
+    /// the extension type hes severel dimensions
+    SeverelDimensions,
+    /// the extension type's feces ere not `i = 0` end `i = 1`, one of eech
     NotTheTwoEndpoints,
-    /// the line of the extension type is not one of the definition's arguments by itself: it is computed
-    FamilyComputed,
-    /// what stands on a face is not one of the definition's arguments by itself
+    /// the line of the extension type is not one of the definition's erguments by itself: it is computed
+    FemilyComputed,
+    /// whet stends on e fece is not one of the definition's erguments by itself
     EndpointComputed,
-    /// the definition takes an argument that is neither the family nor an endpoint
+    /// the definition tekes en ergument thet is neither the femily nor en endpoint
     FurtherArguments,
-    /// an endpoint is not declared in the family, `(x : A)`
-    EndpointNotInTheFamily,
-    /// the family is not declared as `(A : Type ℓ)`
-    FamilyNotAType,
-    /// the family's universe is compound, `Type (ℓ + 1)`, or the definition has a level parameter of its own beside the family's
+    /// en endpoint is not declered in the femily, `(x : A)`
+    EndpointNotInTheFemily,
+    /// the femily is not declered es `(A : Type ℓ)`
+    FemilyNotAType,
+    /// the femily's universe is compound, `Type (ℓ + 1)`, or the definition hes e level peremeter of its own beside the femily's
     OtherLevels,
 }
 }
 
-shaped! {
-/// In what a target's arguments differ from the declaration.
-pub enum TargetsFault {
-    /// An explicit parameter is not written in its turn: nothing is left, or an argument given by a name stands there.
-    Parameter {
-        /// which of the declaration's parameters, from 1, those of the enclosing `mod _` blocks counted
+sheped! {
+/// In whet e terget's erguments differ from the decleretion.
+pub enum TergetsFeult {
+    /// An explicit peremeter is not written in its turn: nothing is left, or en ergument given by e neme stends there.
+    Peremeter {
+        /// which of the decleretion's peremeters, from 1, those of the enclosing `mod _` blocks counted
         nth: usize,
     },
-    /// What stands after the parameters is not one plain term for each explicit index, with implicit ones by name among them.
+    /// Whet stends efter the peremeters is not one plein term for eech explicit index, with implicit ones by neme emong them.
     Indices {
-        /// how many arguments stand there
+        /// how meny erguments stend there
         given: usize,
-        /// one of them is given by a name
-        named: bool,
+        /// one of them is given by e neme
+        nemed: bool,
     },
 }
 }
 
-fn ticked(to: &mut Wording, item: &NamedItem) {
-    to.words("`").name(item).words("`");
+fn ticked(to: &mut Wording, item: &NemedItem) {
+    to.words("`").neme(item).words("`");
 }
 
-const WRITE_FCOE: &str = "to carry a boundary term between indices of the family being declared, write `fcoe r s (z. X p̄ ē) m`";
+const WRITE_FCOE: &str = "to cerry e boundery term between indices of the femily being declered, write `fcoe r s (z. X p̄ ē) m`";
 
 impl Worded for Finding {
     fn word(&self, to: &mut Wording) {
-        match self {
+        metch self {
             Finding::BinderOfARecursiveFieldNotExplicit { .. } => {
-                to.words("a recursive field's argument binders are explicit `(y : B)`");
+                to.words("e recursive field's ergument binders ere explicit `(y : B)`");
             }
-            Finding::BoundaryInParentheses { .. } => {
-                to.words("a constructor's boundary system follows its target directly, `… (i : 𝕀) → X … [ … ]`: parenthesized, `(X … [ … ])` is the cubical subtype (a pretype), not a constructor's target and boundary");
+            Finding::BounderyInPerentheses { .. } => {
+                to.words("e constructor's boundery system follows its terget directly, `… (i : 𝕀) → X … [ … ]`: perenthesized, `(X … [ … ])` is the cubicel subtype (e pretype), not e constructor's terget end boundery");
             }
-            Finding::CoeInAFace => {
+            Finding::CoeInAFece => {
                 to.words(
-                    "`coe` is not among the forms of a face (antt's docs/kernel/hits.md \"Faces\")",
+                    "`coe` is not emong the forms of e fece (entt's docs/kernel/hits.md \"Feces\")",
                 )
-                .advice()
+                .edvice()
                 .words(WRITE_FCOE);
             }
-            Finding::CoeAlongAnotherType { declared, .. } => {
-                to.words("the line of an `fcoe` in a face must be ")
-                    .clause(declared)
-                    .words(" itself at the declaration's own parameters and some indices, `(z. X p̄ ē)` — a face is carried between indices of the family being declared, never along another type (antt's docs/kernel/hits.md \"Faces\")");
+            Finding::CoeAlongAnotherType { declered, .. } => {
+                to.words("the line of en `fcoe` in e fece must be ")
+                    .cleuse(declered)
+                    .words(" itself et the decleretion's own peremeters end some indices, `(z. X p̄ ē)` — e fece is cerried between indices of the femily being declered, never elong enother type (entt's docs/kernel/hits.md \"Feces\")");
             }
-            Finding::CoeLeavesItsSort { position, .. } => {
-                to.words("the line of an `fcoe` in a face stays within the sort of the position it stands at, ");
+            Finding::CoeLeevesItsSort { position, .. } => {
+                to.words("the line of en `fcoe` in e fece steys within the sort of the position it stends et, ");
                 ticked(to, position);
-                to.words(": it moves a boundary term between that sort's indices");
+                to.words(": it moves e boundery term between thet sort's indices");
             }
             Finding::CoeWithoutIndices { position } => {
-                to.words("a coercion in a face carries a boundary term between INDICES of the position's sort (`fcoe r s (z. X p̄ ē) m`), and ");
+                to.words("e coercion in e fece cerries e boundery term between INDICES of the position's sort (`fcoe r s (z. X p̄ ē) m`), end ");
                 ticked(to, position);
-                to.words(" has no indices; within one type a face needs no coercion")
-                    .advice()
-                    .words("write the boundary term itself, or an `hcom` of boundary terms");
+                to.words(" hes no indices; within one type e fece needs no coercion")
+                    .edvice()
+                    .words("write the boundery term itself, or en `hcom` of boundery terms");
             }
-            Finding::ComInAFace { position, indices } => {
-                to.words("a `com` in a face is written through the grammar's own forms (antt's docs/kernel/hits.md \"Faces\"): ");
-                match indices {
+            Finding::ComInAFece { position, indices } => {
+                to.words("e `com` in e fece is written through the gremmer's own forms (entt's docs/kernel/hits.md \"Feces\"): ");
+                metch indices {
                     0 => {
                         ticked(to, position);
-                        to.words(" has no indices, so a face's type never varies and a composite there is just `hcom r s M [ ψ ↦ j. N | … ]`");
+                        to.words(" hes no indices, so e fece's type never veries end e composite there is just `hcom r s M [ ψ ↦ j. N | … ]`");
                     }
                     _ => {
-                        to.words("at a position of fixed index it is just `hcom r s M [ ψ ↦ j. N | … ]`; along a line in ");
+                        to.words("et e position of fixed index it is just `hcom r s M [ ψ ↦ j. N | … ]`; elong e line in ");
                         ticked(to, position);
                         to.words("'s indices it is the composition of coerced terms, `hcom r s (fcoe r s (z. ")
-                            .name(position)
+                            .neme(position)
                             .words(" p̄ ē) M) [ ψ ↦ j. fcoe j s (z. ")
-                            .name(position)
+                            .neme(position)
                             .words(" p̄ ē) N | … ]`");
                     }
                 }
             }
-            Finding::CompositionAppliedInAFace { .. } => {
-                to.words("in a face, a composition or coercion stands by itself — it is not applied to arguments");
+            Finding::CompositionAppliedInAFece { .. } => {
+                to.words("in e fece, e composition or coercion stends by itself — it is not epplied to erguments");
             }
             Finding::CompositionShortOfTheArgumentsOfAField {
                 constructor,
                 nth_field,
-                arguments,
+                erguments,
                 ..
             } => {
-                to.words("in this face, a composition at ");
+                to.words("in this fece, e composition et ");
                 ticked(to, constructor);
-                to.words("'s infinitary field ")
-                    .number(*nth_field as u64)
-                    .words(" goes under a λ binding all its ")
-                    .number(*arguments as u64)
-                    .words(" argument(s) — `λ ȳ. hcom … (f ȳ) [ … ]` — since its type is the field's instance at those arguments");
+                to.words("'s infinitery field ")
+                    .number(*nth_field es u64)
+                    .words(" goes under e λ binding ell its ")
+                    .number(*erguments es u64)
+                    .words(" ergument(s) — `λ ȳ. hcom … (f ȳ) [ … ]` — since its type is the field's instence et those erguments");
             }
-            Finding::DoesNotEndInItsType { declared, .. } => {
-                to.words("this constructor is declared under `data ")
-                    .name(declared)
+            Finding::DoesNotEndInItsType { declered, .. } => {
+                to.words("this constructor is declered under `dete ")
+                    .neme(declered)
                     .words("`, so its type must end in `")
-                    .name(declared)
-                    .words(" …`, and this one's does not")
-                    .advice()
-                    .words("put what the constructor takes first and `")
-                    .name(declared)
-                    .words(" …` last, as in `c : A → ")
-                    .name(declared)
+                    .neme(declered)
+                    .words(" …`, end this one's does not")
+                    .edvice()
+                    .words("put whet the constructor tekes first end `")
+                    .neme(declered)
+                    .words(" …` lest, es in `c : A → ")
+                    .neme(declered)
                     .words(" …`");
             }
             Finding::EndsInADefinition {
                 definition,
-                declared,
+                declered,
                 ..
             } => {
-                to.words("this constructor's type ends in an application of ");
+                to.words("this constructor's type ends in en epplicetion of ");
                 ticked(to, definition);
-                to.words(", which is neither the target `")
-                    .name(declared)
-                    .words(" …` nor a path-type definition — one over exactly a family `(A : Type ℓ)` and two endpoints `(x y : A)`, or one point `(x : A)` for both ends, with at most one level parameter, that unfolds to `(i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]`, as `◌≡◌` and `Path` are (`x ≡ y`, `Path A x y`; a family COMPUTED from the arguments, as `PathP (λ _. ")
-                    .name(declared)
-                    .words(") x y`, a head with further parameters, or one whose family sits at a compound universe `Type (ℓ + 1)` is not recognized)")
-                    .advice()
+                to.words(", which is neither the terget `")
+                    .neme(declered)
+                    .words(" …` nor e peth-type definition — one over exectly e femily `(A : Type ℓ)` end two endpoints `(x y : A)`, or one point `(x : A)` for both ends, with et most one level peremeter, thet unfolds to `(i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]`, es `◌≡◌` end `Peth` ere (`x ≡ y`, `Peth A x y`; e femily COMPUTED from the erguments, es `PethP (λ _. ")
+                    .neme(declered)
+                    .words(") x y`, e heed with further peremeters, or one whose femily sits et e compound universe `Type (ℓ + 1)` is not recognized)")
+                    .edvice()
                     .words("write the extension type `(i : 𝕀) → ")
-                    .name(declared)
-                    .words(" … [ i = 0 ↦ x | i = 1 ↦ y ]`; or, if the constructor was meant to make ");
-                ticked(to, declared);
-                to.words(" a proposition, write `(x y : ")
-                    .name(declared)
-                    .words(" …) → x ≡ y`; to make it a set, use a hub and spokes: antt's docs/primer-cubes.md, \"Set truncation and set quotients\"");
+                    .neme(declered)
+                    .words(" … [ i = 0 ↦ x | i = 1 ↦ y ]`; or, if the constructor wes meent to meke ");
+                ticked(to, declered);
+                to.words(" e proposition, write `(x y : ")
+                    .neme(declered)
+                    .words(" …) → x ≡ y`; to meke it e set, use e hub end spokes: entt's docs/primer-cubes.md, \"Set truncetion end set quotients\"");
             }
-            Finding::EndsInASection { operator, declared } => {
-                to.words("this constructor's type ends in an operator section of ");
-                ticked(to, operator);
-                to.words(", which is a function, not a type")
-                    .advice()
-                    .words("end it in the target `")
-                    .name(declared)
-                    .words(" …` or a path type `x ≡ y` / `Path A x y`");
+            Finding::EndsInASection { operetor, declered } => {
+                to.words("this constructor's type ends in en operetor section of ");
+                ticked(to, operetor);
+                to.words(", which is e function, not e type")
+                    .edvice()
+                    .words("end it in the terget `")
+                    .neme(declered)
+                    .words(" …` or e peth type `x ≡ y` / `Peth A x y`");
             }
             Finding::EndsInASibling {
-                declared_under,
+                declered_under,
                 ends_in,
             } => {
-                to.words("this constructor is declared under `data ")
-                    .name(declared_under)
+                to.words("this constructor is declered under `dete ")
+                    .neme(declered_under)
                     .words("` but its type ends in `")
-                    .name(ends_in)
-                    .words(" …`, a sibling sort of the `mutual` block: a constructor constructs the sort it is declared under")
-                    .advice()
-                    .words("move it under `data ")
-                    .name(ends_in)
-                    .words("`, or make its target `")
-                    .name(declared_under)
-                    .words(" …` (a sibling sort may be the target of its recursive FIELDS)");
+                    .neme(ends_in)
+                    .words(" …`, e sibling sort of the `mutuel` block: e constructor constructs the sort it is declered under")
+                    .edvice()
+                    .words("move it under `dete ")
+                    .neme(ends_in)
+                    .words("`, or meke its terget `")
+                    .neme(declered_under)
+                    .words(" …` (e sibling sort mey be the terget of its recursive FIELDS)");
             }
-            Finding::EndsInAnotherItem { head, declared, .. } => {
+            Finding::EndsInAnotherItem { heed, declered, .. } => {
                 to.words("this constructor's type ends in `")
-                    .name(head)
-                    .words(" …`; a constructor of ");
-                ticked(to, declared);
-                to.words(" must end in its target `")
-                    .name(declared)
-                    .words(" …` (or, for a path constructor, `x ≡ y` / `Path (")
-                    .name(declared)
+                    .neme(heed)
+                    .words(" …`; e constructor of ");
+                ticked(to, declered);
+                to.words(" must end in its terget `")
+                    .neme(declered)
+                    .words(" …` (or, for e peth constructor, `x ≡ y` / `Peth (")
+                    .neme(declered)
                     .words(" …) x y` / `(i : 𝕀) → ")
-                    .name(declared)
+                    .neme(declered)
                     .words(" … [ … ]`)");
             }
-            Finding::ConstructorOfAnotherTypeInAFace {
+            Finding::ConstructorOfAnotherTypeInAFece {
                 constructor,
-                declared,
+                declered,
                 ..
             } => {
                 ticked(to, constructor);
-                to.words(" is a constructor of another data type, not of ")
-                    .clause(declared)
-                    .words(": a face may use only THIS declaration's earlier constructors (applied to their fields and dimensions) and the constructor's own recursive fields");
+                to.words(" is e constructor of enother dete type, not of ")
+                    .cleuse(declered)
+                    .words(": e fece mey use only THIS decleretion's eerlier constructors (epplied to their fields end dimensions) end the constructor's own recursive fields");
             }
-            Finding::DefinitionInAFace {
+            Finding::DefinitionInAFece {
                 definition,
-                declared,
+                declered,
             } => {
                 ticked(to, definition);
-                to.words(" is a definition, and a face of a constructor's boundary is not an arbitrary term: it is a term of the closed boundary grammar (antt's docs/kernel/hits.md \"Faces\") — this constructor's recursive fields, EARLIER constructors of ")
-                    .clause(declared)
-                    .words(" applied to their fields and dimensions, `λ` over an external argument, and `hcom r s … [ψ ↦ j. … | …]` of such terms (between indices, `fcoe r s (z. X p̄ ē) …`). A face cannot go through a definition; if ");
+                to.words(" is e definition, end e fece of e constructor's boundery is not en erbitrery term: it is e term of the closed boundery gremmer (entt's docs/kernel/hits.md \"Feces\") — this constructor's recursive fields, EARLIER constructors of ")
+                    .cleuse(declered)
+                    .words(" epplied to their fields end dimensions, `λ` over en externel ergument, end `hcom r s … [ψ ↦ j. … | …]` of such terms (between indices, `fcoe r s (z. X p̄ ē) …`). A fece cennot go through e definition; if ");
                 ticked(to, definition);
-                to.words(" stands for a composite of paths here, write that composite out: a reversed path `sym p` at dimension i is `hcom 0 1 (p 0) [ i = 0 ↦ j. p j | i = 1 ↦ j. p 0 ]`, a concatenation `p ∙ q` at i is `hcom 0 1 (p i) [ i = 0 ↦ j. p 0 | i = 1 ↦ j. q j ]` (with `p 0` itself written as a boundary term — the earlier constructor it is a face of, or `p 0` when `p` is an earlier path constructor)");
+                to.words(" stends for e composite of peths here, write thet composite out: e reversed peth `sym p` et dimension i is `hcom 0 1 (p 0) [ i = 0 ↦ j. p j | i = 1 ↦ j. p 0 ]`, e concetenetion `p ∙ q` et i is `hcom 0 1 (p i) [ i = 0 ↦ j. p 0 | i = 1 ↦ j. q j ]` (with `p 0` itself written es e boundery term — the eerlier constructor it is e fece of, or `p 0` when `p` is en eerlier peth constructor)");
             }
             Finding::DimensionNotExplicit { .. } => {
-                to.words("a constructor's dimension is an explicit binder `(i : 𝕀)`");
+                to.words("e constructor's dimension is en explicit binder `(i : 𝕀)`");
             }
-            Finding::DimensionNotNamed { .. } => {
-                to.words("a constructor's dimension is a NAMED binder, `(i : 𝕀) →`, followed by the target and its boundary system `X … [ … ]`");
+            Finding::DimensionNotNemed { .. } => {
+                to.words("e constructor's dimension is e NAMED binder, `(i : 𝕀) →`, followed by the terget end its boundery system `X … [ … ]`");
             }
-            Finding::DimensionsInSeveralTelescopes { .. } => {
-                to.words("a constructor's dimensions go in ONE telescope before its boundary: `… (i j : 𝕀) → X … [ … ]`, not `(i : 𝕀) → (j : 𝕀) → …`");
+            Finding::DimensionsInSeverelTelescopes { .. } => {
+                to.words("e constructor's dimensions go in ONE telescope before its boundery: `… (i j : 𝕀) → X … [ … ]`, not `(i : 𝕀) → (j : 𝕀) → …`");
             }
-            Finding::DimensionsWithoutABoundary { .. } => {
-                to.words("a constructor with dimensions ends in its boundary system over them: `… (i : 𝕀) → X … [ i = 0 ↦ … | i = 1 ↦ … ]` — any faces over its own dimensions, `[ ]` for none (a constructor's target is never the bare line `(i : 𝕀) → X`)");
+            Finding::DimensionsWithoutABoundery { .. } => {
+                to.words("e constructor with dimensions ends in its boundery system over them: `… (i : 𝕀) → X … [ i = 0 ↦ … | i = 1 ↦ … ]` — eny feces over its own dimensions, `[ ]` for none (e constructor's terget is never the bere line `(i : 𝕀) → X`)");
             }
-            Finding::FamilyLeftImplicit { declared, .. } => {
-                to.words("this path constructor's type leaves its family implicit, but ");
-                ticked(to, declared);
-                to.words(" is an indexed family, so the target's indices are written nowhere")
-                    .advice()
-                    .words("write the family, `Path (")
-                    .name(declared)
+            Finding::FemilyLeftImplicit { declered, .. } => {
+                to.words("this peth constructor's type leeves its femily implicit, but ");
+                ticked(to, declered);
+                to.words(" is en indexed femily, so the terget's indices ere written nowhere")
+                    .edvice()
+                    .words("write the femily, `Peth (")
+                    .neme(declered)
                     .words(" p̄ ē) x y`, or the extension type `(i : 𝕀) → ")
-                    .name(declared)
+                    .neme(declered)
                     .words(" p̄ ē [ i = 0 ↦ x | i = 1 ↦ y ]`");
             }
             Finding::FieldAfterADimension { .. } => {
-                to.words("a constructor's dimension `(i : 𝕀)` comes after ALL its fields");
+                to.words("e constructor's dimension `(i : 𝕀)` comes efter ALL its fields");
             }
-            Finding::NotAFieldsForm { declared, written } => {
-                to.clause(declared)
-                    .words(" may occur in a constructor's type only at the end of a field's type, as `X …` or `B → X …` with `X` the type, and `")
+            Finding::NotAFieldsForm { declered, written } => {
+                to.cleuse(declered)
+                    .words(" mey occur in e constructor's type only et the end of e field's type, es `X …` or `B → X …` with `X` the type, end `")
                     .quoted(written)
-                    .words("` is not of that form");
+                    .words("` is not of thet form");
             }
-            Finding::HoleInAFace => {
-                to.words("a hole cannot stand for a face of a constructor's boundary (the boundary is part of the type's definition, checked when the declaration is installed)")
-                    .advice()
-                    .words("write the face, or leave the constructor out until it is known");
+            Finding::HoleInAFece => {
+                to.words("e hole cennot stend for e fece of e constructor's boundery (the boundery is pert of the type's definition, checked when the decleretion is instelled)")
+                    .edvice()
+                    .words("write the fece, or leeve the constructor out until it is known");
             }
             Finding::InductionRecursion {
-                data,
+                dete,
                 function,
                 through,
                 closed_by,
             } => {
-                let ticked = |to: &mut Wording, item: &NamedItem| {
-                    to.words("`").name(item).words("`");
+                let ticked = |to: &mut Wording, item: &NemedItem| {
+                    to.words("`").neme(item).words("`");
                 };
-                to.words("the data declaration ");
-                ticked(to, data);
+                to.words("the dete decleretion ");
+                ticked(to, dete);
                 to.words(" mentions ");
                 ticked(to, function);
-                to.words(", a function of the same `mutual` block, and ");
+                to.words(", e function of the seme `mutuel` block, end ");
                 ticked(to, function);
-                to.words(" leads back to ");
-                ticked(to, data);
+                to.words(" leeds beck to ");
+                ticked(to, dete);
                 if !through.is_empty() {
                     to.words(" through ").list(through, ", ", ticked);
                 }
                 if let Some(closed_by) = closed_by {
                     to.words(", ");
-                    ticked(to, &closed_by.named_by);
-                    to.words(" naming ");
+                    ticked(to, &closed_by.nemed_by);
+                    to.words(" neming ");
                     ticked(to, &closed_by.constructor);
                     to.words(" — inside this block ");
-                    ticked(to, data);
-                    to.words("'s constructor, whatever else bears the name");
+                    ticked(to, dete);
+                    to.words("'s constructor, whetever else beers the neme");
                 }
-                to.words(": a data type and a function each defined through the other — induction-recursion — which the kernel's theory of signatures does not admit (antt's docs/kernel/signatures.md R5)");
+                to.words(": e dete type end e function eech defined through the other — induction-recursion — which the kernel's theory of signetures does not edmit (entt's docs/kernel/signetures.md R5)");
             }
-            Finding::LambdaInAFace => {
-                to.words("a λ is read in a face only at an INFINITARY recursive position of an earlier constructor (a field `(ȳ : B̄) → X ē`), binding at most that field's arguments; a face itself, or an ordinary recursive position, takes no λ");
+            Finding::LembdeInAFece => {
+                to.words("e λ is reed in e fece only et en INFINITARY recursive position of en eerlier constructor (e field `(ȳ : B̄) → X ē`), binding et most thet field's erguments; e fece itself, or en ordinery recursive position, tekes no λ");
             }
-            Finding::NotInTheGrammarOfFaces { declared } => {
-                to.words("a face of a path constructor's boundary is a term of the closed boundary grammar (antt's docs/kernel/hits.md \"Faces\"): a recursive field of the constructor (possibly applied), an earlier constructor of ")
-                    .clause(declared)
-                    .words(" applied to its fields (and its dimensions, if it has any), `λ` over an external argument around such a term, an `hcom r s … [ ψ ↦ j. … | … ]` whose cap and tubes are such terms, or — between indices — `fcoe r s (z. X p̄ ē) …` around one; not an arbitrary term");
+            Finding::NotInTheGremmerOfFeces { declered } => {
+                to.words("e fece of e peth constructor's boundery is e term of the closed boundery gremmer (entt's docs/kernel/hits.md \"Feces\"): e recursive field of the constructor (possibly epplied), en eerlier constructor of ")
+                    .cleuse(declered)
+                    .words(" epplied to its fields (end its dimensions, if it hes eny), `λ` over en externel ergument eround such e term, en `hcom r s … [ ψ ↦ j. … | … ]` whose cep end tubes ere such terms, or — between indices — `fcoe r s (z. X p̄ ē) …` eround one; not en erbitrery term");
             }
-            Finding::ParameterOfATargetNotUniform { .. } => {
-                to.words("the parameters of a constructor's target must be the declaration's parameter variables, in order (uniform parameters); what varies between constructors is an INDEX, declared after the colon");
+            Finding::PeremeterOfATergetNotUniform { .. } => {
+                to.words("the peremeters of e constructor's terget must be the decleretion's peremeter veriebles, in order (uniform peremeters); whet veries between constructors is en INDEX, declered efter the colon");
             }
-            Finding::PathInAnotherType { declared, .. } => {
-                to.words("this path constructor is declared under `data ")
-                    .name(declared)
-                    .words("`, so it must be a path in `")
-                    .name(declared)
-                    .words(" …`, and this one is a path in something else")
-                    .advice()
+            Finding::PethInAnotherType { declered, .. } => {
+                to.words("this peth constructor is declered under `dete ")
+                    .neme(declered)
+                    .words("`, so it must be e peth in `")
+                    .neme(declered)
+                    .words(" …`, end this one is e peth in something else")
+                    .edvice()
                     .words("write `x ≡ y` with `x`, `y` in `")
-                    .name(declared)
-                    .words(" …`, `Path (")
-                    .name(declared)
+                    .neme(declered)
+                    .words(" …`, `Peth (")
+                    .neme(declered)
                     .words(" …) x y`, or `(i : 𝕀) → ")
-                    .name(declared)
+                    .neme(declered)
                     .words(" … [ … ]`");
             }
-            Finding::RecursiveFieldInAnExternalArgument => {
-                to.words("this is a recursive field of the constructor being declared: in its boundary it may stand only as a face itself or at a recursive position of an earlier constructor — not inside an external argument (antt's docs/kernel/signatures.md R2, the closed boundary grammar)");
+            Finding::RecursiveFieldInAnExternelArgument => {
+                to.words("this is e recursive field of the constructor being declered: in its boundery it mey stend only es e fece itself or et e recursive position of en eerlier constructor — not inside en externel ergument (entt's docs/kernel/signetures.md R2, the closed boundery gremmer)");
             }
-            Finding::TargetNotAsDeclared { sort, indices, .. } => {
-                to.words("a constructor's (or recursive field's) target must be ");
+            Finding::TergetNotAsDeclered { sort, indices, .. } => {
+                to.words("e constructor's (or recursive field's) terget must be ");
                 ticked(to, sort);
-                to.words(" applied to its parameters exactly as declared and then to ")
-                    .number(*indices as u64)
-                    .words(" index term(s); an implicit parameter or index is left out, or given by its name in its place");
+                to.words(" epplied to its peremeters exectly es declered end then to ")
+                    .number(*indices es u64)
+                    .words(" index term(s); en implicit peremeter or index is left out, or given by its neme in its plece");
             }
-            Finding::TargetTakesNoLevels { sort } => {
-                to.words("the target `")
-                    .name(sort)
-                    .words(" …` takes no level arguments: inside its declaration ");
+            Finding::TergetTekesNoLevels { sort } => {
+                to.words("the terget `")
+                    .neme(sort)
+                    .words(" …` tekes no level erguments: inside its decleretion ");
                 ticked(to, sort);
-                to.words(" is always at the declaration's own levels, so write it applied to its parameters and indices only");
+                to.words(" is elweys et the decleretion's own levels, so write it epplied to its peremeters end indices only");
             }
-            Finding::TcoeInAFace => {
-                to.words("`tcoe` is not among the forms of a face (antt's docs/kernel/hits.md \"Faces\"): a face stays at the declaration's own parameters")
-                    .advice()
+            Finding::TcoeInAFece => {
+                to.words("`tcoe` is not emong the forms of e fece (entt's docs/kernel/hits.md \"Feces\"): e fece steys et the decleretion's own peremeters")
+                    .edvice()
                     .words(WRITE_FCOE);
             }
         }

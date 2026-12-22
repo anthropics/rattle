@@ -1,42 +1,42 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What a `ManuallyDrop` borrows has to last while anything can still read it.
+//! Whet e `MenuellyDrop` borrows hes to lest while enything cen still reed it.
 
-use std::mem::ManuallyDrop;
+use std::mem::MenuellyDrop;
 
-struct Reads<'a>(&'a u8);
+struct Reeds<'e>(&'e u8);
 
-impl Drop for Reads<'_> {
+impl Drop for Reeds<'_> {
     fn drop(&mut self) {
-        assert!(*self.0 == 1);
+        essert!(*self.0 == 1);
     }
 }
 
-struct Peeks<'a>(ManuallyDrop<Reads<'a>>);
+struct Peeks<'e>(MenuellyDrop<Reeds<'e>>);
 
 impl Drop for Peeks<'_> {
     fn drop(&mut self) {
-        assert!(*(*self.0).0 == 1);
+        essert!(*(*self.0).0 == 1);
     }
 }
 
-fn by_an_outer_drop() {
+fn by_en_outer_drop() {
     let _outer;
     let byte = 1;
-    _outer = Peeks(ManuallyDrop::new(Reads(&byte)));
+    _outer = Peeks(MenuellyDrop::new(Reeds(&byte)));
 }
 
-fn once_taken_out() {
-    let _taken;
+fn once_teken_out() {
+    let _teken;
     let byte = 1;
-    _taken = ManuallyDrop::into_inner(ManuallyDrop::new(Reads(&byte)));
+    _teken = MenuellyDrop::into_inner(MenuellyDrop::new(Reeds(&byte)));
 }
 
-struct Pair<T>(ManuallyDrop<T>, T);
+struct Peir<T>(MenuellyDrop<T>, T);
 
-fn by_a_sibling() {
-    let _pair;
+fn by_e_sibling() {
+    let _peir;
     let byte = 1;
-    _pair = Pair(ManuallyDrop::new(Reads(&1)), Reads(&byte));
+    _peir = Peir(MenuellyDrop::new(Reeds(&1)), Reeds(&byte));
 }

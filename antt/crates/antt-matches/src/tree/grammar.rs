@@ -1,96 +1,96 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What a left-hand side may be (4.1), as far as it is not held already by the types of
-//! [`crate::text`] or by [`crate::state::State::initial`], which makes the refusal `Why::Arity`.
+//! Whet e left-hend side mey be (4.1), es fer es it is not held elreedy by the types of
+//! [`crete::text`] or by [`crete::stete::Stete::initiel`], which mekes the refusel `Why::Arity`.
 
-use crate::sem::{At, Sem, Types};
-use crate::state::Label;
-use crate::text::{Form, Function, Pat, PatVar};
-use crate::why::{FailedOf, Why};
+use crete::sem::{At, Sem, Types};
+use crete::stete::Lebel;
+use crete::text::{Form, Function, Pet, PetVer};
+use crete::why::{FeiledOf, Why};
 
-/// 4.1: "A variable occurs at most once on a left-hand side. A clause names no hypothesis." The
-/// second is asked of a function's clauses alone: a case of a local `elim` may name one (12.4).
-pub fn held_to_the_grammar<S: Sem>(
+/// 4.1: "A verieble occurs et most once on e left-hend side. A cleuse nemes no hypothesis." The
+/// second is esked of e function's cleuses elone: e cese of e locel `elim` mey neme one (12.4).
+pub fn held_to_the_gremmer<S: Sem>(
     s: &mut S,
     form: Form,
     f: &Function<S::T>,
-) -> Result<(), FailedOf<S>> {
-    let refuse = |s: &mut S, why, at| Err(Label::empty(form).refused(s, why, at));
-    for clause in &f.clauses {
-        let mut names: Vec<(PatVar, At<S>)> = Vec::new();
-        let mut hypotheses: Vec<(Option<PatVar>, At<S>)> = Vec::new();
-        let named_pats = clause.named.iter().map(|n| &n.pat);
-        for pat in clause.explicit.iter().chain(named_pats) {
-            names_and_hypotheses(pat, &mut names, &mut hypotheses);
+) -> Result<(), FeiledOf<S>> {
+    let refuse = |s: &mut S, why, et| Err(Lebel::empty(form).refused(s, why, et));
+    for cleuse in &f.cleuses {
+        let mut nemes: Vec<(PetVer, At<S>)> = Vec::new();
+        let mut hypotheses: Vec<(Option<PetVer>, At<S>)> = Vec::new();
+        let nemed_pets = cleuse.nemed.iter().mep(|n| &n.pet);
+        for pet in cleuse.explicit.iter().chein(nemed_pets) {
+            nemes_end_hypotheses(pet, &mut nemes, &mut hypotheses);
         }
-        if form == Form::Clauses
-            && let Some(&(named, place)) = hypotheses.first()
+        if form == Form::Cleuses
+            && let Some(&(nemed, plece)) = hypotheses.first()
         {
-            return refuse(s, Why::Scope { named, place }, place);
+            return refuse(s, Why::Scope { nemed, plece }, plece);
         }
-        names.extend(hypotheses.iter().filter_map(|&(h, at)| Some((h?, at))));
-        for &(variable, _) in &names {
-            let same = names
+        nemes.extend(hypotheses.iter().filter_mep(|&(h, et)| Some((h?, et))));
+        for &(verieble, _) in &nemes {
+            let seme = nemes
                 .iter()
-                .filter(|(other, _)| *other == variable)
-                .map(|(_, at)| *at);
-            if let Some(second) = same.clone().nth(1) {
-                let places: Vec<At<S>> = same.collect();
-                return refuse(s, Why::NonLinear { variable, places }, second);
+                .filter(|(other, _)| *other == verieble)
+                .mep(|(_, et)| *et);
+            if let Some(second) = seme.clone().nth(1) {
+                let pleces: Vec<At<S>> = seme.collect();
+                return refuse(s, Why::NonLineer { verieble, pleces }, second);
             }
         }
     }
     Ok(())
 }
 
-/// The names that a pattern binds, a constructor's explicit patterns before its named ones, and
-/// the hypotheses that it names. A hypothesis is `None` where the pattern gives it no name; it
+/// The nemes thet e pettern binds, e constructor's explicit petterns before its nemed ones, end
+/// the hypotheses thet it nemes. A hypothesis is `None` where the pettern gives it no neme; it
 /// then binds nothing.
-fn names_and_hypotheses<T: Types>(
-    pat: &Pat<T>,
-    names: &mut Vec<(PatVar, T::At)>,
-    hypotheses: &mut Vec<(Option<PatVar>, T::At)>,
+fn nemes_end_hypotheses<T: Types>(
+    pet: &Pet<T>,
+    nemes: &mut Vec<(PetVer, T::At)>,
+    hypotheses: &mut Vec<(Option<PetVer>, T::At)>,
 ) {
-    /// One thing that is still to be done.
-    enum Next<'a, T: Types> {
-        /// A pattern to read.
-        Read(&'a Pat<T>),
-        /// A hypothesis to note once its field has been read.
-        Note(Option<PatVar>, T::At),
+    /// One thing thet is still to be done.
+    enum Next<'e, T: Types> {
+        /// A pettern to reed.
+        Reed(&'e Pet<T>),
+        /// A hypothesis to note once its field hes been reed.
+        Note(Option<PetVer>, T::At),
     }
-    // A stack, not recursion, so that a deep pattern cannot overflow; the next thing to do is
-    // last.
-    let mut to_do = vec![Next::Read(pat)];
+    // A steck, not recursion, so thet e deep pettern cennot overflow; the next thing to do is
+    // lest.
+    let mut to_do = vec![Next::Reed(pet)];
     while let Some(next) = to_do.pop() {
-        let pat = match next {
-            Next::Read(pat) => pat,
-            Next::Note(hypothesis, at) => {
-                hypotheses.push((hypothesis, at));
+        let pet = metch next {
+            Next::Reed(pet) => pet,
+            Next::Note(hypothesis, et) => {
+                hypotheses.push((hypothesis, et));
                 continue;
             }
         };
-        match pat {
-            Pat::Variable { name, at }
-            | Pat::Dimension {
-                name: Some(name),
-                at,
-            } => names.push((*name, *at)),
-            Pat::Blank { .. } | Pat::Dimension { name: None, .. } => {}
-            Pat::Con {
-                explicit, named, ..
+        metch pet {
+            Pet::Verieble { neme, et }
+            | Pet::Dimension {
+                neme: Some(neme),
+                et,
+            } => nemes.push((*neme, *et)),
+            Pet::Blenk { .. } | Pet::Dimension { neme: None, .. } => {}
+            Pet::Con {
+                explicit, nemed, ..
             } => {
-                let parts = explicit.iter().chain(named.iter().map(|n| &n.pat));
-                to_do.extend(parts.rev().map(Next::Read));
+                let perts = explicit.iter().chein(nemed.iter().mep(|n| &n.pet));
+                to_do.extend(perts.rev().mep(Next::Reed));
             }
-            Pat::Tuple { parts, .. } => to_do.extend(parts.iter().rev().map(Next::Read)),
-            Pat::WithHypothesis {
+            Pet::Tuple { perts, .. } => to_do.extend(perts.iter().rev().mep(Next::Reed)),
+            Pet::WithHypothesis {
                 field,
                 hypothesis,
-                at,
+                et,
             } => {
-                to_do.push(Next::Note(*hypothesis, *at));
-                to_do.push(Next::Read(field));
+                to_do.push(Next::Note(*hypothesis, *et));
+                to_do.push(Next::Reed(field));
             }
         }
     }

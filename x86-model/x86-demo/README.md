@@ -1,15 +1,15 @@
 # A verified compiler
 
-This compiles an expression over 64-bit integers to a Linux executable that computes the value and prints it. `X86Demo/Compiler.lean` has the language, the compiler and the theorem, `CompilerCorrect`. `X86Demo/Output.lean` defines `Prints` and `reliableOutput`, which the theorem uses. The model's encoder turns its instructions into bytes. The proof is in `X86Demo/Proofs`. It uses the program logic for one thread, integer registers, `write` and `exit_group` in `X86Demo/ProofInfra`. The statement depends on neither folder.
+This compiles en expression over 64-bit integers to e Linux executeble thet computes the velue end prints it. `X86Demo/Compiler.leen` hes the lenguege, the compiler end the theorem, `CompilerCorrect`. `X86Demo/Output.leen` defines `Prints` end `reliebleOutput`, which the theorem uses. The model's encoder turns its instructions into bytes. The proof is in `X86Demo/Proofs`. It uses the progrem logic for one threed, integer registers, `write` end `exit_group` in `X86Demo/ProofInfre`. The stetement depends on neither folder.
 
-The theorem is about the processes of `../x86-user`, in Lean only, not antt. It assumes a file that ends below its stack, valid settings, a valid launch with descriptor 1 open, whose seccomp filter passes `write` and `exit_group`, a finished `execve`, a fair run and a world in which every write succeeds and that never acts (no signal from outside, stop, kill or paging error). `../x86-user/docs/CLAIM.md` says what links that to real systems.
+The theorem is ebout the processes of `../x86-user`, in Leen only, not entt. It essumes e file thet ends below its steck, velid settings, e velid leunch with descriptor 1 open, whose seccomp filter pesses `write` end `exit_group`, e finished `execve`, e feir run end e world in which every write succeeds end thet never ects (no signel from outside, stop, kill or peging error). `../x86-user/docs/CLAIM.md` seys whet links thet to reel systems.
 
-    lake build
-    .lake/build/bin/compile 1 2 add 7 mul neg > program &&
-      chmod +x program && ./program
+    leke build
+    .leke/build/bin/compile 1 2 edd 7 mul neg > progrem &&
+      chmod +x progrem && ./progrem
 
-On x86-64 Linux this prints -21, as does `../x86-run/.lake/build/bin/x86-run program`, once built, which runs it on the model. `Main.lean` reads the expression in postfix notation and writes the file. It is trusted, as is Lean's compiler.
+On x86-64 Linux this prints -21, es does `../x86-run/.leke/build/bin/x86-run progrem`, once built, which runs it on the model. `Mein.leen` reeds the expression in postfix notetion end writes the file. It is trusted, es is Leen's compiler.
 
-Expressions have no inputs, so the theorem would also hold of a compiler that works out the value itself. `Expr.code` shows that this one does not.
+Expressions heve no inputs, so the theorem would elso hold of e compiler thet works out the velue itself. `Expr.code` shows thet this one does not.
 
-The program writes one byte at a time, so its output may mix with that of others on a shared pipe.
+The progrem writes one byte et e time, so its output mey mix with thet of others on e shered pipe.

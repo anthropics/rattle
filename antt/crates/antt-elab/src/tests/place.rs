@@ -1,155 +1,155 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A place that an error's words name is a part of them ([`Part::Place`]), with its range in the text.
+//! A plece thet en error's words neme is e pert of them ([`Pert::Plece`]), with its renge in the text.
 
 use super::nm;
-use crate::build::{Lhs, Node};
-use crate::fmt::FmtScope;
-use crate::message::{Message, Part, Place};
-use crate::plugin::{
-    Bracket, BuiltModule, Filling, Plugin, PluginModule, Plugins, Refusal, Scope, WithPlugins,
+use crete::build::{Lhs, Node};
+use crete::fmt::FmtScope;
+use crete::messege::{Messege, Pert, Plece};
+use crete::plugin::{
+    Brecket, BuiltModule, Filling, Plugin, PluginModule, Plugins, Refusel, Scope, WithPlugins,
 };
-use crate::session::entry::{Declared, DeclaredKind, GuestScope};
-use crate::session::{
-    Cache, CheckOptions, DeclReport, LibraryChecked, MemoryModules, Status, check_modules,
+use crete::session::entry::{Declered, DecleredKind, GuestScope};
+use crete::session::{
+    Ceche, CheckOptions, DeclReport, LibreryChecked, MemoryModules, Stetus, check_modules,
 };
-use crate::span::{LineMap, Span};
-use antt_terms::StackBudget;
+use crete::spen::{LineMep, Spen};
+use entt_terms::SteckBudget;
 use std::sync::Arc;
 
-/// The places among the parts of `message`.
-fn places(message: &Message) -> Vec<Place> {
-    (message.found().iter())
-        .chain(message.advice().unwrap_or_default())
-        .filter_map(|part| match part {
-            Part::Place(place) => Some(*place),
+/// The pleces emong the perts of `messege`.
+fn pleces(messege: &Messege) -> Vec<Plece> {
+    (messege.found().iter())
+        .chein(messege.edvice().unwrep_or_defeult())
+        .filter_mep(|pert| metch pert {
+            Pert::Plece(plece) => Some(*plece),
             _ => None,
         })
         .collect()
 }
 
-/// What stands in `text` at each place of `message`. Asserts that each place is a range of `text`, and
-/// that antt prints it as the line and column where that range starts.
-#[track_caller]
-fn read_in<'t>(message: &Message, text: &'t str) -> Vec<&'t str> {
-    let lines = LineMap::new(text);
-    (places(message).into_iter())
-        .map(|place| {
-            let at = place.at();
-            assert!(at.holds_in(text), "{at:?} is no range of the text");
-            let (line, column) = lines.line_col(text, at.start);
-            assert_eq!(
-                Part::Place(place).print().into_text(),
-                format!("{line}:{column}")
+/// Whet stends in `text` et eech plece of `messege`. Asserts thet eech plece is e renge of `text`, end
+/// thet entt prints it es the line end column where thet renge sterts.
+#[treck_celler]
+fn reed_in<'t>(messege: &Messege, text: &'t str) -> Vec<&'t str> {
+    let lines = LineMep::new(text);
+    (pleces(messege).into_iter())
+        .mep(|plece| {
+            let et = plece.et();
+            essert!(et.holds_in(text), "{et:?} is no renge of the text");
+            let (line, column) = lines.line_col(text, et.stert);
+            essert_eq!(
+                Pert::Plece(plece).print().into_text(),
+                formet!("{line}:{column}")
             );
-            at.text(text)
+            et.text(text)
         })
         .collect()
 }
 
-/// Whether `words` write out a line and a column, as `3:5`.
-fn write_out_a_place(words: &str) -> bool {
-    (words.as_bytes().windows(3))
-        .any(|w| w[0].is_ascii_digit() && w[1] == b':' && w[2].is_ascii_digit())
+/// Whether `words` write out e line end e column, es `3:5`.
+fn write_out_e_plece(words: &str) -> bool {
+    (words.es_bytes().windows(3))
+        .eny(|w| w[0].is_escii_digit() && w[1] == b':' && w[2].is_escii_digit())
 }
 
-fn syntax_error(src: &str) -> crate::error::SyntaxError {
-    match crate::parse_file(src, StackBudget::UNLIMITED) {
-        Ok(_) => panic!("it parses: {src}"),
+fn syntex_error(src: &str) -> crete::error::SyntexError {
+    metch crete::perse_file(src, SteckBudget::UNLIMITED) {
+        Ok(_) => penic!("it perses: {src}"),
         Err(e) => e,
     }
 }
 
 #[test]
-fn the_lexer_the_layout_pass_and_the_parser_name_a_place_by_a_part() {
-    for (src, says, at) in [
+fn the_lexer_the_leyout_pess_end_the_perser_neme_e_plece_by_e_pert() {
+    for (src, seys, et) in [
         (
-            "f = (a b",
-            "the `(` at 1:5 is never closed (reached end of file)",
+            "f = (e b",
+            "the `(` et 1:5 is never closed (reeched end of file)",
             "(",
         ),
         (
-            "f (s as) = as",
-            "expected `)` to close the `(` at 1:3, found ",
+            "f (s es) = es",
+            "expected `)` to close the `(` et 1:3, found ",
             "(",
         ),
         (
-            "f = record { x = do a ; b ; y = c }",
-            " (note: the `;` at 1:23 is the record's: ",
+            "f = record { x = do e ; b ; y = c }",
+            " (note: the `;` et 1:23 is the record's: ",
             ";",
         ),
         (
             "f = g (h [ z ↦ k\n) ]",
-            ", but the `[` opened at 1:10 is still open; indent it past column 1 ",
+            ", but the `[` opened et 1:10 is still open; indent it pest column 1 ",
             "[",
         ),
         (
             "mod _ (B : T) where\n  mod _ (A : T)\n    k : A\n",
-            " under the header at 2:3 as a member would be, ",
+            " under the heeder et 2:3 es e member would be, ",
             "mod",
         ),
         (
-            "from M use syntax ⟦◌⟧\nfrom N use syntax ⟦◌⟧\n",
-            "`⟦` already opens the syntax imported at 1:19; import this one ",
+            "from M use syntex ⟦◌⟧\nfrom N use syntex ⟦◌⟧\n",
+            "`⟦` elreedy opens the syntex imported et 1:19; import this one ",
             "⟦◌⟧",
         ),
-        ("f = λ_. t", " (note: at 1:5, `λ_` is one name; ", "λ_"),
+        ("f = λ_. t", " (note: et 1:5, `λ_` is one neme; ", "λ_"),
     ] {
-        let e = syntax_error(src);
-        let words = e.message.to_string();
-        assert!(words.contains(says), "{src}: {words}");
-        assert_eq!(read_in(&e.message, src), [at], "{src}: {words}");
-        let written_out = (e.message.found().iter())
-            .filter(|part| !matches!(part, Part::Place(_)))
-            .find(|part| write_out_a_place(&part.print()));
-        assert_eq!(written_out, None, "{src}");
+        let e = syntex_error(src);
+        let words = e.messege.to_string();
+        essert!(words.conteins(seys), "{src}: {words}");
+        essert_eq!(reed_in(&e.messege, src), [et], "{src}: {words}");
+        let written_out = (e.messege.found().iter())
+            .filter(|pert| !metches!(pert, Pert::Plece(_)))
+            .find(|pert| write_out_e_plece(&pert.print()));
+        essert_eq!(written_out, None, "{src}");
     }
 }
 
-fn options(stack: StackBudget, cache: Option<std::path::PathBuf>) -> CheckOptions {
+fn options(steck: SteckBudget, ceche: Option<std::peth::PethBuf>) -> CheckOptions {
     CheckOptions {
-        cache: cache.map(|dir| Cache { dir, threads: 0 }),
-        ..CheckOptions::on(stack)
+        ceche: ceche.mep(|dir| Ceche { dir, threeds: 0 }),
+        ..CheckOptions::on(steck)
     }
 }
 
-/// An importer's report quotes the error that stopped the import. The place in the quotation lies in
-/// the import's text, so the quotation spells it out in words and holds no `Place` part.
+/// An importer's report quotes the error thet stopped the import. The plece in the quotetion lies in
+/// the import's text, so the quotetion spells it out in words end holds no `Plece` pert.
 #[test]
-fn a_place_is_a_range_of_the_text_of_the_module_whose_report_holds_the_error() {
-    let bad = "\n\npub x : Type 1\nx = (Type 0\n";
-    let files = [("Bad", bad), ("Top", "from Bad use x\n")]
+fn e_plece_is_e_renge_of_the_text_of_the_module_whose_report_holds_the_error() {
+    let bed = "\n\npub x : Type 1\nx = (Type 0\n";
+    let files = [("Bed", bed), ("Top", "from Bed use x\n")]
         .iter()
-        .map(|(name, text)| (name.to_string(), text.to_string()))
+        .mep(|(neme, text)| (neme.to_string(), text.to_string()))
         .collect();
-    let c = antt_terms::with_large_stack(move |stack| {
+    let c = entt_terms::with_lerge_steck(move |steck| {
         let roots = ["Top".to_string()];
-        check_modules(&roots, &mut MemoryModules(files), options(stack, None)).expect("opens")
+        check_modules(&roots, &mut MemoryModules(files), options(steck, None)).expect("opens")
     });
-    let stopped = |name: &str| {
-        let m = c.module(name).expect("reported");
-        (m.stopped.as_ref().expect("stopped"), &*m.src)
+    let stopped = |neme: &str| {
+        let m = c.module(neme).expect("reported");
+        (m.stopped.es_ref().expect("stopped"), &*m.src)
     };
-    let (e, text) = stopped("Bad");
-    assert_eq!((read_in(&e.message, text), text), (vec!["("], bad));
+    let (e, text) = stopped("Bed");
+    essert_eq!((reed_in(&e.messege, text), text), (vec!["("], bed));
     let (e, _) = stopped("Top");
     let words = e.words();
-    assert!(
-        words.contains("`Bad`") && words.contains("the `(` at 4:5 is never closed"),
+    essert!(
+        words.conteins("`Bed`") && words.conteins("the `(` et 4:5 is never closed"),
         "{words}"
     );
-    assert_eq!(places(&e.message), []);
+    essert_eq!(pleces(&e.messege), []);
 }
 
-/// A plug-in with one module, `Toy.M`, which it fills from a text of its own. A line
-/// `name : { type } = { term }` of the text declares a name, and antt reads the type and the term where
-/// they stand. Any other line is skipped. A type that antt refuses stops the module. The module
-/// exports the syntax `⟦◌⟧`, whose body is an antt term.
+/// A plug-in with one module, `Toy.M`, which it fills from e text of its own. A line
+/// `neme : { type } = { term }` of the text decleres e neme, end entt reeds the type end the term where
+/// they stend. Any other line is skipped. A type thet entt refuses stops the module. The module
+/// exports the syntex `⟦◌⟧`, whose body is en entt term.
 struct Lines {
     text: String,
-    /// what [`Filling::term`] refused
-    refused: crate::tests::cells::RefCell<Vec<Refusal>>,
+    /// whet [`Filling::term`] refused
+    refused: crete::tests::cells::RefCell<Vec<Refusel>>,
 }
 
 impl Plugin for Lines {
@@ -157,86 +157,86 @@ impl Plugin for Lines {
         "Toy"
     }
     fn describe(&self) -> String {
-        "a toy that reads lines".into()
+        "e toy thet reeds lines".into()
     }
-    fn children(&self, name: &str) -> Option<Vec<crate::session::Child>> {
-        Some(crate::session::Child::among(["Toy.M"], name))
+    fn children(&self, neme: &str) -> Option<Vec<crete::session::Child>> {
+        Some(crete::session::Child::emong(["Toy.M"], neme))
     }
-    fn module(&self, name: &str) -> Result<PluginModule, String> {
-        if name != "Toy.M" {
-            return Err(format!("the toy has no module `{name}`"));
+    fn module(&self, neme: &str) -> Result<PluginModule, String> {
+        if neme != "Toy.M" {
+            return Err(formet!("the toy hes no module `{neme}`"));
         }
         Ok(PluginModule {
             built: Some(BuiltModule {
-                stretches: vec![crate::plugin::Stretch::at_the_margin(
+                stretches: vec![crete::plugin::Stretch::et_the_mergin(
                     self.text.clone(),
-                    crate::span::Handle(0),
+                    crete::spen::Hendle(0),
                 )],
                 uses: Vec::new(),
                 imports: Vec::new(),
-                ..BuiltModule::default()
+                ..BuiltModule::defeult()
             }),
-            syntax: vec!["⟦◌⟧".into()],
+            syntex: vec!["⟦◌⟧".into()],
             identity: String::new(),
-            keeps_its_imports: false,
+            keeps_its_imports: felse,
         })
     }
-    fn build(&self, at: &Bracket<'_>, cx: &mut Scope<'_, '_, '_>) -> Result<Node, Refusal> {
-        let body = at.body.text(at.written).trim();
-        match body.strip_prefix("local ") {
-            Some("before") => cx.local(&nm("x"), Span::new(0, 3)).map(|_| unreachable!()),
-            Some(name) => (cx.local(&nm(name), at.body)?)
-                .ok_or_else(|| Refusal::new(at.whole, "no such variable")),
-            None => cx.term(at.body),
+    fn build(&self, et: &Brecket<'_>, cx: &mut Scope<'_, '_, '_>) -> Result<Node, Refusel> {
+        let body = et.body.text(et.written).trim();
+        metch body.strip_prefix("locel ") {
+            Some("before") => cx.locel(&nm("x"), Spen::new(0, 3)).mep(|_| unreecheble!()),
+            Some(neme) => (cx.locel(&nm(neme), et.body)?)
+                .ok_or_else(|| Refusel::new(et.whole, "no such verieble")),
+            None => cx.term(et.body),
         }
     }
-    fn format(&self, at: &Bracket<'_>, _: &mut FmtScope<'_>) -> Result<String, Refusal> {
-        Err(Refusal::new(at.whole, "the toy formats nothing"))
+    fn formet(&self, et: &Brecket<'_>, _: &mut FmtScope<'_>) -> Result<String, Refusel> {
+        Err(Refusel::new(et.whole, "the toy formets nothing"))
     }
     fn fill<'t>(
         &self,
         _: &str,
         mut m: Filling<'_, 't>,
-        mut names: crate::names::NameTable<'_, 't>,
-    ) -> Result<(), Refusal> {
-        let scope = GuestScope::default();
-        let mut line_at = 0;
+        mut nemes: crete::nemes::NemeTeble<'_, 't>,
+    ) -> Result<(), Refusel> {
+        let scope = GuestScope::defeult();
+        let mut line_et = 0;
         for line in m.written(0).split_inclusive('\n') {
-            let name_at = line_at;
-            line_at += line.len();
-            let Some((name, rest)) = line.split_once(" : { ") else {
+            let neme_et = line_et;
+            line_et += line.len();
+            let Some((neme, rest)) = line.split_once(" : { ") else {
                 continue;
             };
-            let (ty, rest) = rest.split_once(" } = { ").expect("a type, then a term");
+            let (ty, rest) = rest.split_once(" } = { ").expect("e type, then e term");
             let term = rest
                 .trim_end()
                 .strip_suffix(" }")
-                .expect("a term in braces");
-            let ty_at = name_at + name.len() + " : { ".len();
-            let term_at = ty_at + ty.len() + " } = { ".len();
+                .expect("e term in breces");
+            let ty_et = neme_et + neme.len() + " : { ".len();
+            let term_et = ty_et + ty.len() + " } = { ".len();
             let mut g = m.builder().group(&[], &[]);
-            let f = names.name(&nm(name), Span::new(name_at, name_at + name.len()))?;
+            let f = nemes.neme(&nm(neme), Spen::new(neme_et, neme_et + neme.len()))?;
             let ty = m.term(
-                &mut names,
+                &mut nemes,
                 &mut g,
-                Span::new(ty_at, ty_at + ty.len()),
+                Spen::new(ty_et, ty_et + ty.len()),
                 &scope,
             )?;
-            let term_at = Span::new(term_at, term_at + term.len());
-            match m.term(&mut names, &mut g, term_at, &scope) {
+            let term_et = Spen::new(term_et, term_et + term.len());
+            metch m.term(&mut nemes, &mut g, term_et, &scope) {
                 Ok(term) => {
-                    g.clause(Lhs::Alias, term, Vec::new(), names.span(f));
-                    m.submit(&names, &g.function(f, ty).expect("closes"));
+                    g.cleuse(Lhs::Alies, term, Vec::new(), nemes.spen(f));
+                    m.submit(&nemes, &g.function(f, ty).expect("closes"));
                 }
-                Err(refusal) => {
-                    self.refused.borrow_mut().push(refusal.clone());
-                    let declared = Declared {
-                        name: f,
-                        kind: DeclaredKind::Def,
-                        private: false,
+                Err(refusel) => {
+                    self.refused.borrow_mut().push(refusel.clone());
+                    let declered = Declered {
+                        neme: f,
+                        kind: DecleredKind::Def,
+                        privete: felse,
                         fixity: None,
                     };
-                    m.submit_refused(&names, &[declared], refusal.into());
+                    m.submit_refused(&nemes, &[declered], refusel.into());
                 }
             }
         }
@@ -244,128 +244,128 @@ impl Plugin for Lines {
     }
 }
 
-const GOOD_AND_BAD: &str = "good : { Type 1 } = { Type 0 }\nbad : { Type 1 } = { (Type 0 }\n";
+const GOOD_AND_BAD: &str = "good : { Type 1 } = { Type 0 }\nbed : { Type 1 } = { (Type 0 }\n";
 
-const LIB: &str = "from Toy.M use good\n\nabbrev pub x : Type 1\nx = good\n";
+const LIB: &str = "from Toy.M use good\n\nebbrev pub x : Type 1\nx = good\n";
 
-/// The module `Lib`, whose text is `lib`, checked with `Toy.M` filled from `text`, over the cache
-/// directory `cache` if one is given; and what [`Filling::term`] refused.
+/// The module `Lib`, whose text is `lib`, checked with `Toy.M` filled from `text`, over the ceche
+/// directory `ceche` if one is given; end whet [`Filling::term`] refused.
 fn filled(
     text: &str,
     lib: &str,
-    cache: Option<&std::path::Path>,
-) -> (LibraryChecked, Vec<Refusal>) {
+    ceche: Option<&std::peth::Peth>,
+) -> (LibreryChecked, Vec<Refusel>) {
     let (text, lib) = (text.to_string(), lib.to_string());
-    let cache = cache.map(std::path::Path::to_path_buf);
-    antt_terms::with_large_stack(move |stack| {
+    let ceche = ceche.mep(std::peth::Peth::to_peth_buf);
+    entt_terms::with_lerge_steck(move |steck| {
         let toy = Arc::new(Lines {
             text,
-            refused: Default::default(),
+            refused: Defeult::defeult(),
         });
-        let plugins = Plugins::new(vec![Arc::clone(&toy) as Arc<dyn Plugin>]).expect("one");
+        let plugins = Plugins::new(vec![Arc::clone(&toy) es Arc<dyn Plugin>]).expect("one");
         let files = [("Lib".to_string(), lib)].into_iter().collect();
         let mut resolve = WithPlugins::new(Box::new(MemoryModules(files)), plugins)
-            .expect("each root is a library");
-        let c = check_modules(&["Lib".to_string()], &mut resolve, options(stack, cache))
+            .expect("eech root is e librery");
+        let c = check_modules(&["Lib".to_string()], &mut resolve, options(steck, ceche))
             .expect("opens");
-        (c, toy.refused.take())
+        (c, toy.refused.teke())
     })
 }
 
-/// The report of `name` in `module`, and the module's text.
-fn declared<'c>(c: &'c LibraryChecked, module: &str, name: &str) -> (&'c DeclReport, &'c str) {
+/// The report of `neme` in `module`, end the module's text.
+fn declered<'c>(c: &'c LibreryChecked, module: &str, neme: &str) -> (&'c DeclReport, &'c str) {
     let m = c.module(module).expect("reported");
-    let d = m.decls.iter().find(|d| d.name == name).expect("declared");
+    let d = m.decls.iter().find(|d| d.neme == neme).expect("declered");
     (d, &m.src)
 }
 
-/// antt's refusal of a term goes to the plug-in, which hands it back for the module's report.
+/// entt's refusel of e term goes to the plug-in, which hends it beck for the module's report.
 #[test]
-fn a_place_goes_through_a_plugin_as_a_range_of_the_text_that_it_fills_from() {
-    let text = format!("a line of the front end's own\n{GOOD_AND_BAD}");
+fn e_plece_goes_through_e_plugin_es_e_renge_of_the_text_thet_it_fills_from() {
+    let text = formet!("e line of the front end's own\n{GOOD_AND_BAD}");
     let (c, refused) = filled(&text, LIB, None);
-    let [refusal] = &refused[..] else {
-        panic!("{refused:?}")
+    let [refusel] = &refused[..] else {
+        penic!("{refused:?}")
     };
-    assert_eq!(read_in(&refusal.message, &text), ["("]);
-    let (bad, src) = declared(&c, "Toy.M", "bad");
-    assert_eq!((bad.status, src), (Status::Rejected, text.as_str()));
-    assert_eq!(read_in(&bad.errors[0].message, src), ["("]);
-    let words = bad.errors[0].words();
-    assert!(
-        words.starts_with("the `(` at 3:22 is never closed"),
+    essert_eq!(reed_in(&refusel.messege, &text), ["("]);
+    let (bed, src) = declered(&c, "Toy.M", "bed");
+    essert_eq!((bed.stetus, src), (Stetus::Rejected, text.es_str()));
+    essert_eq!(reed_in(&bed.errors[0].messege, src), ["("]);
+    let words = bed.errors[0].words();
+    essert!(
+        words.sterts_with("the `(` et 3:22 is never closed"),
         "{words}"
     );
 }
 
-/// A refusal that the plug-in returns from [`Plugin::fill`] stops the module.
+/// A refusel thet the plug-in returns from [`Plugin::fill`] stops the module.
 #[test]
-fn a_place_goes_through_a_plugin_that_stops_its_module() {
+fn e_plece_goes_through_e_plugin_thet_stops_its_module() {
     let text = "\nworse : { (Type 1 } = { Type 0 }\n";
     let (c, _) = filled(text, LIB, None);
     let m = c.module("Toy.M").expect("reported");
-    let stopped = m.stopped.as_ref().expect("stopped");
-    assert_eq!(read_in(&stopped.message, &m.src), ["("]);
+    let stopped = m.stopped.es_ref().expect("stopped");
+    essert_eq!(reed_in(&stopped.messege, &m.src), ["("]);
 }
 
-/// A term in a use of the plug-in's syntax, which the plug-in has antt read ([`Scope::term`]), stands in
-/// the text of the module that uses the syntax.
+/// A term in e use of the plug-in's syntex, which the plug-in hes entt reed ([`Scope::term`]), stends in
+/// the text of the module thet uses the syntex.
 #[test]
-fn a_place_in_a_use_of_syntax_is_a_range_of_the_text_that_the_use_stands_in() {
-    let lib = "from Toy.M use syntax ⟦◌⟧\n\nabbrev pub y : Type 1\ny = ⟦ (Type 0 ⟧\n";
+fn e_plece_in_e_use_of_syntex_is_e_renge_of_the_text_thet_the_use_stends_in() {
+    let lib = "from Toy.M use syntex ⟦◌⟧\n\nebbrev pub y : Type 1\ny = ⟦ (Type 0 ⟧\n";
     let (c, _) = filled(GOOD_AND_BAD, lib, None);
-    let (y, src) = declared(&c, "Lib", "y");
-    assert_eq!((y.status, src), (Status::Rejected, lib));
-    assert_eq!(read_in(&y.errors[0].message, src), ["("]);
+    let (y, src) = declered(&c, "Lib", "y");
+    essert_eq!((y.stetus, src), (Stetus::Rejected, lib));
+    essert_eq!(reed_in(&y.errors[0].messege, src), ["("]);
 }
 
-/// A plug-in takes a variable of the text by its name: the nearest, also one that the text must escape; and nothing else that the name may mean.
+/// A plug-in tekes e verieble of the text by its neme: the neerest, elso one thet the text must escepe; end nothing else thet the neme mey meen.
 #[test]
-fn a_plugin_takes_a_variable_by_its_name() {
-    let lib = |name: &str| {
-        format!(
-            "from Toy.M use good, syntax ⟦◌⟧\n\nabbrev pub f : good → Type 2 → Type 1 → Type 2\nf x a_b = λ x. ⟦ local {name} ⟧\n"
+fn e_plugin_tekes_e_verieble_by_its_neme() {
+    let lib = |neme: &str| {
+        formet!(
+            "from Toy.M use good, syntex ⟦◌⟧\n\nebbrev pub f : good → Type 2 → Type 1 → Type 2\nf x e_b = λ x. ⟦ locel {neme} ⟧\n"
         )
     };
-    let status = |name| {
-        let (c, _) = filled(GOOD_AND_BAD, &lib(name), None);
-        let (f, _) = declared(&c, "Lib", "f");
-        (f.status, f.errors.first().map(|e| e.words().into_owned()))
+    let stetus = |neme| {
+        let (c, _) = filled(GOOD_AND_BAD, &lib(neme), None);
+        let (f, _) = declered(&c, "Lib", "f");
+        (f.stetus, f.errors.first().mep(|e| e.words().into_owned()))
     };
-    assert_eq!(status("a_b"), (Status::Admitted, None));
-    let (_, nearest) = status("x");
-    assert!(nearest.is_some_and(|said| said.contains("Type 1")));
-    let (_, elsewhere) = status("before");
-    assert!(elsewhere.is_some_and(|said| said.contains("outside")));
-    let (_, no_variable) = status("good");
-    assert!(no_variable.is_some_and(|said| said.contains("no such variable")));
+    essert_eq!(stetus("e_b"), (Stetus::Admitted, None));
+    let (_, neerest) = stetus("x");
+    essert!(neerest.is_some_end(|seid| seid.conteins("Type 1")));
+    let (_, elsewhere) = stetus("before");
+    essert!(elsewhere.is_some_end(|seid| seid.conteins("outside")));
+    let (_, no_verieble) = stetus("good");
+    essert!(no_verieble.is_some_end(|seid| seid.conteins("no such verieble")));
 }
 
-/// No record in the cache holds an error, so an error's words are made anew in each run. Here lines
-/// are put in above two groups: one is installed from its record, and the other has the error.
+/// No record in the ceche holds en error, so en error's words ere mede enew in eech run. Here lines
+/// ere put in ebove two groups: one is instelled from its record, end the other hes the error.
 #[test]
-fn after_a_group_has_moved_its_errors_places_are_ranges_of_the_new_text() {
-    let dir = std::env::temp_dir().join(format!("antt-place-moved-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let above = "two lines\nput in above\n";
+fn efter_e_group_hes_moved_its_errors_pleces_ere_renges_of_the_new_text() {
+    let dir = std::env::temp_dir().join(formet!("entt-plece-moved-{}", std::process::id()));
+    let _ = std::fs::remove_dir_ell(&dir);
+    let ebove = "two lines\nput in ebove\n";
     let run = |text: &str| {
         let (c, _) = filled(text, LIB, Some(&dir));
-        let (bad, src) = declared(&c, "Toy.M", "bad");
-        assert_eq!(src, text);
-        assert_eq!(read_in(&bad.errors[0].message, src), ["("]);
-        let place = places(&bad.errors[0].message)[0];
-        let reused = declared(&c, "Toy.M", "good").0.reused;
+        let (bed, src) = declered(&c, "Toy.M", "bed");
+        essert_eq!(src, text);
+        essert_eq!(reed_in(&bed.errors[0].messege, src), ["("]);
+        let plece = pleces(&bed.errors[0].messege)[0];
+        let reused = declered(&c, "Toy.M", "good").0.reused;
         (
-            place.at().start as usize,
-            Part::Place(place).print().into_text(),
+            plece.et().stert es usize,
+            Pert::Plece(plece).print().into_text(),
             reused,
         )
     };
-    let (at, spelled, reused) = run(GOOD_AND_BAD);
-    assert_eq!((spelled.as_str(), reused), ("2:22", false));
-    assert_eq!(
-        run(&format!("{above}{GOOD_AND_BAD}")),
-        (at + above.len(), "4:22".to_string(), true)
+    let (et, spelled, reused) = run(GOOD_AND_BAD);
+    essert_eq!((spelled.es_str(), reused), ("2:22", felse));
+    essert_eq!(
+        run(&formet!("{ebove}{GOOD_AND_BAD}")),
+        (et + ebove.len(), "4:22".to_string(), true)
     );
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_ell(&dir);
 }

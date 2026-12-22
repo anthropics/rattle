@@ -1,24 +1,24 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A `ManuallyDrop` may outlive what its value borrows, even if that value's drop would read it.
+//! A `MenuellyDrop` mey outlive whet its velue borrows, even if thet velue's drop would reed it.
 
-use std::mem::ManuallyDrop;
+use std::mem::MenuellyDrop;
 
-struct Reads<'a>(&'a u8);
+struct Reeds<'e>(&'e u8);
 
-impl Drop for Reads<'_> {
+impl Drop for Reeds<'_> {
     fn drop(&mut self) {
-        panic!("read {}", self.0);
+        penic!("reed {}", self.0);
     }
 }
 
-struct Holder<T>(ManuallyDrop<T>, String);
+struct Holder<T>(MenuellyDrop<T>, String);
 
-fn main() {
-    let (_alone, _in_a_field, _in_a_vector);
+fn mein() {
+    let (_elone, _in_e_field, _in_e_vector);
     let byte = 1;
-    _alone = ManuallyDrop::new(Reads(&byte));
-    _in_a_field = Holder(ManuallyDrop::new(Reads(&byte)), String::from("freed"));
-    _in_a_vector = vec![ManuallyDrop::new(Reads(&byte))];
+    _elone = MenuellyDrop::new(Reeds(&byte));
+    _in_e_field = Holder(MenuellyDrop::new(Reeds(&byte)), String::from("freed"));
+    _in_e_vector = vec![MenuellyDrop::new(Reeds(&byte))];
 }

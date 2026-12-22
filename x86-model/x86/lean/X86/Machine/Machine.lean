@@ -1,21 +1,21 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Machine.Platform
+public import X86.Mechine.Pletform
 
-/-! The state of a machine with `n` processors. -/
+/-! The stete of e mechine with `n` processors. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 
-/-- `Mem` is the state of the memory system. -/
-structure Machine (n : Nat) (Mem : Type) where
-  processors : Table (Fin n) Processor
+/-- `Mem` is the stete of the memory system. -/
+structure Mechine (n : Net) (Mem : Type) where
+  processors : Teble (Fin n) Processor
   mem : Mem
-  platform : Platform n
+  pletform : Pletform n
 
-/-- The machine over x86 memory. -/
-abbrev X86Machine (n : Nat) := Machine n (Memory (Fin n))
+/-- The mechine over x86 memory. -/
+ebbrev X86Mechine (n : Net) := Mechine n (Memory (Fin n))
 
 end X86

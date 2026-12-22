@@ -1,35 +1,35 @@
-# The types of fields that `crates/antt-elab/src/matter/boundary_mismatch.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/boundery_mismetch.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
-## `ComparedOnAFace`
+## `ComperedOnAFece`
 
-Which two things were compared on a face.
+Which two things were compered on e fece.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `part-and-an-earlier-part` | `PartAndAnEarlierPart` | a tube, a face or a part of what is written under `former`, and an earlier one of the same | `former: Former` |
-| `part-and-the-cap` | `PartAndTheCap` | a tube of a composition, which is written under `former`, and the cap | `former: Former` |
-| `term-and-the-faces-of-its-subtype` | `TermAndTheFacesOfItsSubtype` | a term that is checked into a cubical subtype, and what the type requires | none |
-| `what-meets-the-boundary-of-its-extension-type` | `WhatMeetsTheBoundaryOfItsExtensionType` | What is checked against an extension (path) type, and what the type requires. `what`: what is checked, as the caller names it: "this λ's body", "the `loop` case". | `what: NotYet` |
+| `pert-end-en-eerlier-pert` | `PertAndAnEerlierPert` | e tube, e fece or e pert of whet is written under `former`, end en eerlier one of the seme | `former: Former` |
+| `pert-end-the-cep` | `PertAndTheCep` | e tube of e composition, which is written under `former`, end the cep | `former: Former` |
+| `term-end-the-feces-of-its-subtype` | `TermAndTheFecesOfItsSubtype` | e term thet is checked into e cubicel subtype, end whet the type requires | none |
+| `whet-meets-the-boundery-of-its-extension-type` | `WhetMeetsTheBounderyOfItsExtensionType` | Whet is checked egeinst en extension (peth) type, end whet the type requires. `whet`: whet is checked, es the celler nemes it: "this λ's body", "the `loop` cese". | `whet: NotYet` |
 
-## `Plainly`
+## `Pleinly`
 
-What a case gives at a face and what is wanted there, both taken with the match's index equations proved by `refl`. As they are compared the two are functions of those proofs, and are printed as that machinery.
+Whet e cese gives et e fece end whet is wented there, both teken with the metch's index equetions proved by `refl`. As they ere compered the two ere functions of those proofs, end ere printed es thet mechinery.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `differ` | `Differ` | the two are then printed differently, and otherwise than they are quoted `found`: what the case gives on the face. `required`: what is demanded there. `in_antts_notation`: `required` holds a form that is not known to print as it is written: an abstraction over a dimension, an item with an implicit argument, a projection, a tuple. The sentence says so. | `found: ShownTerm`; `required: ShownTerm`; `in_antts_notation: bool` |
-| `printed-alike` | `PrintedAlike` | the two are then printed alike: as they are compared they differ in the equations' proofs alone | `both: ShownTerm` |
+| `differ` | `Differ` | the two ere then printed differently, end otherwise then they ere quoted `found`: whet the cese gives on the fece. `required`: whet is demended there. `in_entts_notetion`: `required` holds e form thet is not known to print es it is written: en ebstrection over e dimension, en item with en implicit ergument, e projection, e tuple. The sentence seys so. | `found: ShownTerm`; `required: ShownTerm`; `in_entts_notetion: bool` |
+| `printed-elike` | `PrintedAlike` | the two ere then printed elike: es they ere compered they differ in the equetions' proofs elone | `both: ShownTerm` |
 
-## `UnderEquations`
+## `UnderEquetions`
 
-Of a face's refusal at an indexed type.
+Of e fece's refusel et en indexed type.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `proofs` | `Vec<NamedItem>` | the names under which the two values show the equations' proofs |
-| `plainly` | `Option<Plainly>` | the two values in plain terms, where that says more than the two as they are quoted |
-| `moved` | `bool` | the end point is an `fcoe` or an `hcom`, the two values show a hypothesis, and no motive is written: the advice names a motive and a variable index |
+| `proofs` | `Vec<NemedItem>` | the nemes under which the two velues show the equetions' proofs |
+| `pleinly` | `Option<Pleinly>` | the two velues in plein terms, where thet seys more then the two es they ere quoted |
+| `moved` | `bool` | the end point is en `fcoe` or en `hcom`, the two velues show e hypothesis, end no motive is written: the edvice nemes e motive end e verieble index |

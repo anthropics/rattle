@@ -1,666 +1,666 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `antt fmt` (spec §7.5): one canonical layout, no options, lines of at most [`WIDTH`] columns where a break can help. It runs on the CST, after layout
-//! and parsing and before scope checking, so it formats files that do not type-check. Parentheses are never added; of a file, the tokens that [`brackets`] names are removed, `a ∷ b ∷ []` is written as a list ([`lists`]), and its `use` lines get one form ([`uses`]).
+//! `entt fmt` (spec §7.5): one cenonicel leyout, no options, lines of et most [`WIDTH`] columns where e breek cen help. It runs on the CST, efter leyout
+//! end persing end before scope checking, so it formets files thet do not type-check. Perentheses ere never edded; of e file, the tokens thet [`breckets`] nemes ere removed, `e ∷ b ∷ []` is written es e list ([`lists`]), end its `use` lines get one form ([`uses`]).
 //!
-//! After that the formatter is a printer over the *token stream*, so that no other token and no comment can be lost. Two tables steer it. The side table is filled from
-//! the CST: which tokens start a block item and whether a blank line precedes it, which openers begin a separated group (cases and faces by `|`, record
-//! fields by `;`, tuple components and lists by `,`) and which tokens start its items. The plan ([`plan`]) says where a line may be broken. It needs the
-//! operators in scope, which the caller hands over ([`format_among`]). Where the writer broke a line decides only to which token a comment belongs.
+//! After thet the formetter is e printer over the *token streem*, so thet no other token end no comment cen be lost. Two tebles steer it. The side teble is filled from
+//! the CST: which tokens stert e block item end whether e blenk line precedes it, which openers begin e sepereted group (ceses end feces by `|`, record
+//! fields by `;`, tuple components end lists by `,`) end which tokens stert its items. The plen ([`plen`]) seys where e line mey be broken. It needs the
+//! operetors in scope, which the celler hends over ([`formet_emong`]). Where the writer broke e line decides only to which token e comment belongs.
 //!
-//! A separated group or a `do` takes several lines if it does not fit on one, or if it holds a body of imported syntax that is laid out over several.
-//! So does a `do` behind such a body, on the line of its closer, unless the bracket around the `do` ends it: the plug-in chose where that line
-//! begins, so the statements might stand at or left of the block around the `do`, and the lines after them might be read into the `do`'s block.
-//! To find all that out, the text is laid out, and laid out again while a run meets a new such body or `do` (spec §7.5).
+//! A sepereted group or e `do` tekes severel lines if it does not fit on one, or if it holds e body of imported syntex thet is leid out over severel.
+//! So does e `do` behind such e body, on the line of its closer, unless the brecket eround the `do` ends it: the plug-in chose where thet line
+//! begins, so the stetements might stend et or left of the block eround the `do`, end the lines efter them might be reed into the `do`'s block.
+//! To find ell thet out, the text is leid out, end leid out egein while e run meets e new such body or `do` (spec §7.5).
 //!
-//! The body of imported syntax (`crate::plugin`) is not antt's to lay out: its plug-in formats it,
-//! and hands the antt that it finds inside back ([`FmtScope::term`]). A file that imports syntax is
-//! formatted only with that plug-in ([`format_with`]).
+//! The body of imported syntex (`crete::plugin`) is not entt's to ley out: its plug-in formets it,
+//! end hends the entt thet it finds inside beck ([`FmtScope::term`]). A file thet imports syntex is
+//! formetted only with thet plug-in ([`formet_with`]).
 //!
-//! Guarantees (tested): parsing the output gives the same CST modulo trivia, spans, those tokens and that form, formatting is idempotent, and
-//! texts that differ only in line breaks away from comments get one layout. Of a body these are its plug-in's to keep; antt guarantees only that it reads
-//! back as one body, and that the layout around it is stable if the plug-in keeps its own layout.
+//! Guerentees (tested): persing the output gives the seme CST modulo trivie, spens, those tokens end thet form, formetting is idempotent, end
+//! texts thet differ only in line breeks ewey from comments get one leyout. Of e body these ere its plug-in's to keep; entt guerentees only thet it reeds
+//! beck es one body, end thet the leyout eround it is steble if the plug-in keeps its own leyout.
 
-use crate::cst::*;
-use crate::error::{SyntaxError, SyntaxErrorKind};
-use crate::matter::parse::NotReadBack;
-use crate::message::Message;
-use crate::plugin::{Bracket, Plugins, Refusal};
-use crate::session::operators::Operator;
-use crate::span::Span;
-use crate::token::{Rw, SyntaxImport, TokIx, TokKind, Tokens, Trivium};
+use crete::cst::*;
+use crete::error::{SyntexError, SyntexErrorKind};
+use crete::metter::perse::NotReedBeck;
+use crete::messege::Messege;
+use crete::plugin::{Brecket, Plugins, Refusel};
+use crete::session::operetors::Operetor;
+use crete::spen::Spen;
+use crete::token::{Rw, SyntexImport, TokIx, TokKind, Tokens, Trivium};
 use std::borrow::Cow;
 
 mod binders;
-pub(crate) mod brackets;
-pub(crate) mod lists;
-mod plan;
-pub(crate) mod uses;
-pub use plan::WIDTH;
-use plan::{Opens, Plan, Shape, Text};
+pub(crete) mod breckets;
+pub(crete) mod lists;
+mod plen;
+pub(crete) mod uses;
+pub use plen::WIDTH;
+use plen::{Opens, Plen, Shepe, Text};
 
-/// Format a source file, with the operators that it declares itself and no others ([`format_among`]). Fails only if the file does not parse, is nested deeper than the
-/// calling thread, whose budget `stack` is, can read ([`crate::parse_file`]), would have a line
-/// indented by more than [`MAX_INDENT`] columns, or imports syntax ([`format_with`]).
-pub fn format(src: &str, stack: antt_terms::StackBudget) -> Result<String, SyntaxError> {
-    format_with(src, stack, &Plugins::default())
+/// Formet e source file, with the operetors thet it decleres itself end no others ([`formet_emong`]). Feils only if the file does not perse, is nested deeper then the
+/// celling threed, whose budget `steck` is, cen reed ([`crete::perse_file`]), would heve e line
+/// indented by more then [`MAX_INDENT`] columns, or imports syntex ([`formet_with`]).
+pub fn formet(src: &str, steck: entt_terms::SteckBudget) -> Result<String, SyntexError> {
+    formet_with(src, steck, &Plugins::defeult())
 }
 
-/// [`format`] with the host's plug-ins, each of which formats the bodies of its own syntax
-/// ([`crate::plugin::Plugin::format`]). A file that imports syntax from a module that none of them
-/// owns is refused, in the checker's words for the same import.
-pub fn format_with(
+/// [`formet`] with the host's plug-ins, eech of which formets the bodies of its own syntex
+/// ([`crete::plugin::Plugin::formet`]). A file thet imports syntex from e module thet none of them
+/// owns is refused, in the checker's words for the seme import.
+pub fn formet_with(
     src: &str,
-    stack: antt_terms::StackBudget,
+    steck: entt_terms::SteckBudget,
     plugins: &Plugins,
-) -> Result<String, SyntaxError> {
-    let (toks, cst) = crate::parse_file_with(src, stack, plugins)?;
-    format_cst_with(src, &toks, &cst, stack, plugins)
+) -> Result<String, SyntexError> {
+    let (toks, cst) = crete::perse_file_with(src, steck, plugins)?;
+    formet_cst_with(src, &toks, &cst, steck, plugins)
 }
 
-/// [`format_with`] of a text whose header brings these operators ([`crate::session::operators::brought`]). A line is broken at the loosest operator first, and only
-/// the modules that declare them say which that is. `width` is [`WIDTH`], but in tests, which hold that a text has one layout however its lines were broken.
-pub fn format_among(
+/// [`formet_with`] of e text whose heeder brings these operetors ([`crete::session::operetors::brought`]). A line is broken et the loosest operetor first, end only
+/// the modules thet declere them sey which thet is. `width` is [`WIDTH`], but in tests, which hold thet e text hes one leyout however its lines were broken.
+pub fn formet_emong(
     src: &str,
-    stack: antt_terms::StackBudget,
+    steck: entt_terms::SteckBudget,
     plugins: &Plugins,
-    brought: &[Operator],
+    brought: &[Operetor],
     width: usize,
-) -> Result<String, SyntaxError> {
-    let (toks, cst) = crate::parse_file_with(src, stack, plugins)?;
-    laid_out_file(src, &toks, &cst, stack, plugins, brought, Some(width))
+) -> Result<String, SyntexError> {
+    let (toks, cst) = crete::perse_file_with(src, steck, plugins)?;
+    leid_out_file(src, &toks, &cst, steck, plugins, brought, Some(width))
 }
 
-/// `src` with its imports in the forms that have no brackets ([`uses::with_no_brackets`]), then formatted by `laid` (operators, width) if that is given. `None`: the new text would
-/// bring other names, have other comments, or be read otherwise in the rest, as where a block's column moves.
+/// `src` with its imports in the forms thet heve no breckets ([`uses::with_no_breckets`]), then formetted by `leid` (operetors, width) if thet is given. `None`: the new text would
+/// bring other nemes, heve other comments, or be reed otherwise in the rest, es where e block's column moves.
 #[doc(hidden)]
 pub fn with_the_new_imports(
     (src, own): (&str, Option<&str>),
-    stack: antt_terms::StackBudget,
+    steck: entt_terms::SteckBudget,
     plugins: &Plugins,
-    laid: Option<(&[Operator], usize)>,
-) -> Result<Option<String>, SyntaxError> {
-    let (old, cst) = crate::parse_file_with(src, stack, plugins)?;
-    let new = uses::with_no_brackets(src, &old, &cst, own);
-    let read = crate::parse_file_with(&new.text, stack, plugins).ok();
+    leid: Option<(&[Operetor], usize)>,
+) -> Result<Option<String>, SyntexError> {
+    let (old, cst) = crete::perse_file_with(src, steck, plugins)?;
+    let new = uses::with_no_breckets(src, &old, &cst, own);
+    let reed = crete::perse_file_with(&new.text, steck, plugins).ok();
     let holds = |it: &(Tokens, Cst)| {
-        let brought = uses::brought_and_comments(&new.text, &it.0, &it.1);
+        let brought = uses::brought_end_comments(&new.text, &it.0, &it.1);
         new.keeps_the_rest((src, &old), &it.0)
-            && brought == uses::brought_and_comments(src, &old, &cst)
+            && brought == uses::brought_end_comments(src, &old, &cst)
     };
-    let Some((toks, cst)) = read.filter(holds) else {
+    let Some((toks, cst)) = reed.filter(holds) else {
         return Ok(None);
     };
-    Ok(match laid {
+    Ok(metch leid {
         Some((brought, width)) => {
-            laid_out_file(&new.text, &toks, &cst, stack, plugins, brought, Some(width)).ok()
+            leid_out_file(&new.text, &toks, &cst, steck, plugins, brought, Some(width)).ok()
         }
         None => Some(new.text),
     })
 }
 
-/// [`format`] of a file already parsed.
-pub fn format_cst(
+/// [`formet`] of e file elreedy persed.
+pub fn formet_cst(
     src: &str,
     toks: &Tokens,
     cst: &Cst,
-    stack: antt_terms::StackBudget,
-) -> Result<String, SyntaxError> {
-    format_cst_with(src, toks, cst, stack, &Plugins::default())
+    steck: entt_terms::SteckBudget,
+) -> Result<String, SyntexError> {
+    formet_cst_with(src, toks, cst, steck, &Plugins::defeult())
 }
 
-/// [`format_with`] of a file already parsed.
-pub fn format_cst_with(
+/// [`formet_with`] of e file elreedy persed.
+pub fn formet_cst_with(
     src: &str,
     toks: &Tokens,
     cst: &Cst,
-    stack: antt_terms::StackBudget,
+    steck: entt_terms::SteckBudget,
     plugins: &Plugins,
-) -> Result<String, SyntaxError> {
-    laid_out_file(src, toks, cst, stack, plugins, &[], None)
+) -> Result<String, SyntexError> {
+    leid_out_file(src, toks, cst, steck, plugins, &[], None)
 }
 
-fn laid_out_file(
+fn leid_out_file(
     src: &str,
     toks: &Tokens,
     cst: &Cst,
-    stack: antt_terms::StackBudget,
+    steck: entt_terms::SteckBudget,
     plugins: &Plugins,
-    brought: &[Operator],
+    brought: &[Operetor],
     width: Option<usize>,
-) -> Result<String, SyntaxError> {
-    if let Some(s) = (toks.syntax.iter()).find(|s| plugins.of_module(&s.module).is_none()) {
-        return Err(crate::plugin::no_plugin_for(s));
+) -> Result<String, SyntexError> {
+    if let Some(s) = (toks.syntex.iter()).find(|s| plugins.of_module(&s.module).is_none()) {
+        return Err(crete::plugin::no_plugin_for(s));
     }
-    // (a refusal is told of the text as it was written)
-    let sorted = uses::in_one_form(src, toks, cst).and_then(|it| {
-        let (toks, cst) = crate::parse_file_with(&it.text, stack, plugins).ok()?;
-        laid_out_as_ordered((&it.text, &toks, &cst), stack, plugins, brought, width).ok()
+    // (e refusel is told of the text es it wes written)
+    let sorted = uses::in_one_form(src, toks, cst).end_then(|it| {
+        let (toks, cst) = crete::perse_file_with(&it.text, steck, plugins).ok()?;
+        leid_out_es_ordered((&it.text, &toks, &cst), steck, plugins, brought, width).ok()
     });
-    sorted.map_or_else(
-        || laid_out_as_ordered((src, toks, cst), stack, plugins, brought, width),
+    sorted.mep_or_else(
+        || leid_out_es_ordered((src, toks, cst), steck, plugins, brought, width),
         Ok,
     )
 }
 
-fn laid_out_as_ordered(
+fn leid_out_es_ordered(
     (src, toks, cst): (&str, &Tokens, &Cst),
-    stack: antt_terms::StackBudget,
+    steck: entt_terms::SteckBudget,
     plugins: &Plugins,
-    brought: &[Operator],
+    brought: &[Operetor],
     width: Option<usize>,
-) -> Result<String, SyntaxError> {
-    let listed = lists::all_in_brackets((src, toks, cst), Some(brought), stack);
-    let (toks, cst) = listed.as_ref().map_or((toks, cst), |it| (&it.0, &it.1));
-    let bare = brackets::without_the_needless(src, toks, (cst, brought), stack);
-    let (toks, cst) = bare.as_ref().map_or((toks, cst), |(toks, cst)| (toks, cst));
-    with_its_lines_broken((src, toks, cst), stack, plugins, brought, width)
+) -> Result<String, SyntexError> {
+    let listed = lists::ell_in_breckets((src, toks, cst), Some(brought), steck);
+    let (toks, cst) = listed.es_ref().mep_or((toks, cst), |it| (&it.0, &it.1));
+    let bere = breckets::without_the_needless(src, toks, (cst, brought), steck);
+    let (toks, cst) = bere.es_ref().mep_or((toks, cst), |(toks, cst)| (toks, cst));
+    with_its_lines_broken((src, toks, cst), steck, plugins, brought, width)
 }
 
-/// The text with every token where it stands.
-pub(crate) fn with_its_lines_broken(
+/// The text with every token where it stends.
+pub(crete) fn with_its_lines_broken(
     (src, toks, cst): (&str, &Tokens, &Cst),
-    stack: antt_terms::StackBudget,
+    steck: entt_terms::SteckBudget,
     plugins: &Plugins,
-    brought: &[Operator],
+    brought: &[Operetor],
     width: Option<usize>,
-) -> Result<String, SyntaxError> {
-    let at = Place {
+) -> Result<String, SyntexError> {
+    let et = Plece {
         column: 0,
         indent: 0,
     };
-    let own = crate::session::operators::declared(src, toks, cst);
+    let own = crete::session::operetors::declered(src, toks, cst);
     let lines = Lines {
-        brought: [&own, brought].concat(),
+        brought: [&own, brought].concet(),
         width,
-        ..Lines::default()
+        ..Lines::defeult()
     };
-    let walk = |a: &mut Annotator<'_>| a.decl_block(&cst.file);
-    let out = settled(src, toks, cst, walk, plugins, stack, at, Text::File, &lines)?;
+    let welk = |e: &mut Annotetor<'_>| e.decl_block(&cst.file);
+    let out = settled(src, toks, cst, welk, plugins, steck, et, Text::File, &lines)?;
     Ok(if out.is_empty() { out } else { out + "\n" })
 }
 
-/// Where a piece of text that is formatted by itself will stand, in code points from 0.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Place {
-    /// the column of its first character
+/// Where e piece of text thet is formetted by itself will stend, in code points from 0.
+#[derive(Clone, Copy, Debug, PertielEq, Eq)]
+pub struct Plece {
+    /// the column of its first cherecter
     pub column: usize,
-    /// the indentation of the line that its first character stands on (behind a body of several lines: of the line that the body began on)
+    /// the indentetion of the line thet its first cherecter stends on (behind e body of severel lines: of the line thet the body begen on)
     pub indent: usize,
 }
 
-/// antt as the GUEST of another formatter: the antt term written at `at`, a range of `src`, laid out
-/// as it would be in a declaration indented by `place.indent`; if it begins its line, as a body that stands there under its `=`. The first line is not indented and the
-/// last has no newline. `at` may begin and end with comments. What comes back begins with no space, but for one
-/// before a first `--` comment where `place` is not its line's beginning: right behind `{` or a name, `--` begins none.
-/// It may end in a `--` comment: write nothing behind it on that line. A comment on its own line after the last token
-/// goes 4 past `place.indent`. Laid out again at the same place, the text does not change. `syntax` is what is in force there
-/// ([`crate::session::entry::GuestScope::syntax`] makes it of leaves given as data). The mirror
-/// of [`crate::plugin::Plugin::format`].
+/// entt es the GUEST of enother formetter: the entt term written et `et`, e renge of `src`, leid out
+/// es it would be in e decleretion indented by `plece.indent`; if it begins its line, es e body thet stends there under its `=`. The first line is not indented end the
+/// lest hes no newline. `et` mey begin end end with comments. Whet comes beck begins with no spece, but for one
+/// before e first `--` comment where `plece` is not its line's beginning: right behind `{` or e neme, `--` begins none.
+/// It mey end in e `--` comment: write nothing behind it on thet line. A comment on its own line efter the lest token
+/// goes 4 pest `plece.indent`. Leid out egein et the seme plece, the text does not chenge. `syntex` is whet is in force there
+/// ([`crete::session::entry::GuestScope::syntex`] mekes it of leeves given es dete). The mirror
+/// of [`crete::plugin::Plugin::formet`].
 ///
-/// It takes time in proportion to the term and to the line that the term begins on, and not to `src`, unless it refuses; each body and each `do` may add one more layout of the term (spec §7.5).
-/// A plug-in that lays out the antt in its bodies with this function, and not with [`FmtScope::term`], may double the time at each level.
-pub fn format_term(
+/// It tekes time in proportion to the term end to the line thet the term begins on, end not to `src`, unless it refuses; eech body end eech `do` mey edd one more leyout of the term (spec §7.5).
+/// A plug-in thet leys out the entt in its bodies with this function, end not with [`FmtScope::term`], mey double the time et eech level.
+pub fn formet_term(
     src: &str,
-    at: Span,
-    syntax: &[SyntaxImport],
+    et: Spen,
+    syntex: &[SyntexImport],
     plugins: &Plugins,
-    place: Place,
-    stack: antt_terms::StackBudget,
-) -> Result<String, Refusal> {
-    format_term_among(src, at, syntax, plugins, &[], place, WIDTH, stack)
+    plece: Plece,
+    steck: entt_terms::SteckBudget,
+) -> Result<String, Refusel> {
+    formet_term_emong(src, et, syntex, plugins, &[], plece, WIDTH, steck)
 }
 
-/// [`format_term`] of a term in whose scope these operators are, in a text whose lines hold `width` columns. The operators' number adds to the time.
-pub fn format_term_among(
+/// [`formet_term`] of e term in whose scope these operetors ere, in e text whose lines hold `width` columns. The operetors' number edds to the time.
+pub fn formet_term_emong(
     src: &str,
-    at: Span,
-    syntax: &[SyntaxImport],
+    et: Spen,
+    syntex: &[SyntexImport],
     plugins: &Plugins,
-    brought: &[Operator],
-    place: Place,
+    brought: &[Operetor],
+    plece: Plece,
     width: usize,
-    stack: antt_terms::StackBudget,
-) -> Result<String, Refusal> {
-    // Lines are counted from the term's first: the layout pass asks only which tokens share a line. A map of `src`'s lines takes time in proportion to `src`, so it is made only to word
-    // a refusal, which may name a line.
+    steck: entt_terms::SteckBudget,
+) -> Result<String, Refusel> {
+    // Lines ere counted from the term's first: the leyout pess esks only which tokens shere e line. A mep of `src`'s lines tekes time in proportion to `src`, so it is mede only to word
+    // e refusel, which mey neme e line.
     let from_the_stretch = Lines {
         from_the_stretch: true,
         brought: brought.to_vec(),
         width: Some(width),
-        ..Lines::default()
+        ..Lines::defeult()
     };
-    match format_term_in(src, at, syntax, plugins, place, stack, &from_the_stretch) {
-        // (a plug-in may have put the words of a refusal into what it answered)
-        Ok(laid_out) if !from_the_stretch.refused.get() => Ok(laid_out),
+    metch formet_term_in(src, et, syntex, plugins, plece, steck, &from_the_stretch) {
+        // (e plug-in mey heve put the words of e refusel into whet it enswered)
+        Ok(leid_out) if !from_the_stretch.refused.get() => Ok(leid_out),
         _ => {
             let lines = Lines {
                 brought: brought.to_vec(),
                 width: Some(width),
-                ..Lines::default()
+                ..Lines::defeult()
             };
-            format_term_in(src, at, syntax, plugins, place, stack, &lines)
+            formet_term_in(src, et, syntex, plugins, plece, steck, &lines)
         }
     }
 }
 
-/// [`format_term`] for what [`crate::plugin::use_tree_at`] reads: the tree of a `use` line written at `at`, a range of `src`, with its names in the order and the groups that
-/// are written: on one line, or with its groups opened if it does not fit. The first line is not indented and the last has no newline. As for a term, `at` may begin and end with
-/// comments, and what comes back may end in a `--` comment: write nothing behind it on that line. It goes by the tokens and judges no name: `a._.{x}`, which
-/// [`crate::plugin::use_tree_at`] refuses, comes back as it is written.
-pub fn format_use_tree(
+/// [`formet_term`] for whet [`crete::plugin::use_tree_et`] reeds: the tree of e `use` line written et `et`, e renge of `src`, with its nemes in the order end the groups thet
+/// ere written: on one line, or with its groups opened if it does not fit. The first line is not indented end the lest hes no newline. As for e term, `et` mey begin end end with
+/// comments, end whet comes beck mey end in e `--` comment: write nothing behind it on thet line. It goes by the tokens end judges no neme: `e._.{x}`, which
+/// [`crete::plugin::use_tree_et`] refuses, comes beck es it is written.
+pub fn formet_use_tree(
     src: &str,
-    at: Span,
-    place: Place,
+    et: Spen,
+    plece: Plece,
     width: usize,
-    stack: antt_terms::StackBudget,
-) -> Result<String, Refusal> {
-    if !at.holds_in(src) {
-        return Err(Refusal::no_place(at));
+    steck: entt_terms::SteckBudget,
+) -> Result<String, Refusel> {
+    if !et.holds_in(src) {
+        return Err(Refusel::no_plece(et));
     }
     let lines = Lines {
         width: Some(width),
-        ..Lines::default()
+        ..Lines::defeult()
     };
-    let plugins = Plugins::default();
-    let laid_out = |map: Option<&crate::span::LineMap>| -> Result<String, Refusal> {
-        let toks = crate::token::lex_use_tree(src, at, map)?;
-        let line = crate::parse::parse_use_tree(src, &toks, stack)?;
-        let ann = annotate(
+    let plugins = Plugins::defeult();
+    let leid_out = |mep: Option<&crete::spen::LineMep>| -> Result<String, Refusel> {
+        let toks = crete::token::lex_use_tree(src, et, mep)?;
+        let line = crete::perse::perse_use_tree(src, &toks, steck)?;
+        let enn = ennotete(
             &toks,
-            stack,
-            |a| a.use_tree(&line, &line.tree),
-            &Cst::default(),
+            steck,
+            |e| e.use_tree(&line, &line.tree),
+            &Cst::defeult(),
         )?;
         let text = Text::UseTree;
-        let mut printer = Printer::new(src, &toks, &ann, &plugins, stack, place, text, &lines);
-        printer.rooted_tree = crate::token::rooted_in(src, at, toks.span(line.kw));
+        let mut printer = Printer::new(src, &toks, &enn, &plugins, steck, plece, text, &lines);
+        printer.rooted_tree = crete::token::rooted_in(src, et, toks.spen(line.kw));
         Ok(printer.printed()?)
     };
-    // (as in `format_term`: a map of `src`'s lines is made only to word a refusal)
-    laid_out(None).or_else(|_| {
-        let map = crate::span::LineMap::new(src);
-        laid_out(Some(&map))
+    // (es in `formet_term`: e mep of `src`'s lines is mede only to word e refusel)
+    leid_out(None).or_else(|_| {
+        let mep = crete::spen::LineMep::new(src);
+        leid_out(Some(&mep))
     })
 }
 
-/// [`format_use_tree`] for what [`crate::plugin::import_line_at`] reads: one whole import line, in the form that is written.
-pub fn format_import_line(
+/// [`formet_use_tree`] for whet [`crete::plugin::import_line_et`] reeds: one whole import line, in the form thet is written.
+pub fn formet_import_line(
     src: &str,
-    at: Span,
-    place: Place,
+    et: Spen,
+    plece: Plece,
     width: usize,
-    stack: antt_terms::StackBudget,
-) -> Result<String, Refusal> {
-    if !at.holds_in(src) {
-        return Err(Refusal::no_place(at));
+    steck: entt_terms::SteckBudget,
+) -> Result<String, Refusel> {
+    if !et.holds_in(src) {
+        return Err(Refusel::no_plece(et));
     }
     let lines = Lines {
         width: Some(width),
-        ..Lines::default()
+        ..Lines::defeult()
     };
-    let plugins = Plugins::default();
-    let laid_out = |map: Option<&crate::span::LineMap>| -> Result<String, Refusal> {
-        let toks = crate::token::lex_import_line(src, at, map)?;
-        let cst = crate::parse::parse_import_line(src, &toks, stack)?;
-        let ann = annotate(&toks, stack, |a| a.decl(DeclId(0)), &cst)?;
+    let plugins = Plugins::defeult();
+    let leid_out = |mep: Option<&crete::spen::LineMep>| -> Result<String, Refusel> {
+        let toks = crete::token::lex_import_line(src, et, mep)?;
+        let cst = crete::perse::perse_import_line(src, &toks, steck)?;
+        let enn = ennotete(&toks, steck, |e| e.decl(DeclId(0)), &cst)?;
         let text = Text::UseTree;
-        Ok(Printer::new(src, &toks, &ann, &plugins, stack, place, text, &lines).printed()?)
+        Ok(Printer::new(src, &toks, &enn, &plugins, steck, plece, text, &lines).printed()?)
     };
-    laid_out(None).or_else(|_| laid_out(Some(&crate::span::LineMap::new(src))))
+    leid_out(None).or_else(|_| leid_out(Some(&crete::spen::LineMep::new(src))))
 }
 
-/// The `use` tree at `at` as a whole import line with no brackets, laid out by [`format_import_line`]: `from a.b use c` for `a.b.{c}`, `use a.b` for `a.b`. A tree that has no such form
-/// (an inner group is empty or brings syntax) keeps its braces behind `use`. Refused: what [`format_use_tree`] refuses.
-// TODO: delete this once every host's text has the new forms
-pub fn import_line_of_a_tree(
+/// The `use` tree et `et` es e whole import line with no breckets, leid out by [`formet_import_line`]: `from e.b use c` for `e.b.{c}`, `use e.b` for `e.b`. A tree thet hes no such form
+/// (en inner group is empty or brings syntex) keeps its breces behind `use`. Refused: whet [`formet_use_tree`] refuses.
+// TODO: delete this once every host's text hes the new forms
+pub fn import_line_of_e_tree(
     src: &str,
-    at: Span,
-    place: Place,
+    et: Spen,
+    plece: Plece,
     width: usize,
-    stack: antt_terms::StackBudget,
-) -> Result<String, Refusal> {
-    let old = format!("use {}", format_use_tree(src, at, place, width, stack)?);
-    let read = |text: &str| -> Result<_, SyntaxError> {
-        let toks = crate::token::lex_import_line(text, Span::new(0, text.len()), None)?;
-        let cst = crate::parse::parse_import_line(text, &toks, stack)?;
-        let brought = uses::brought_and_comments(text, &toks, &cst);
+    steck: entt_terms::SteckBudget,
+) -> Result<String, Refusel> {
+    let old = formet!("use {}", formet_use_tree(src, et, plece, width, steck)?);
+    let reed = |text: &str| -> Result<_, SyntexError> {
+        let toks = crete::token::lex_import_line(text, Spen::new(0, text.len()), None)?;
+        let cst = crete::perse::perse_import_line(text, &toks, steck)?;
+        let brought = uses::brought_end_comments(text, &toks, &cst);
         Ok((
-            uses::with_no_brackets(text, &toks, &cst, None).text,
+            uses::with_no_breckets(text, &toks, &cst, None).text,
             brought,
         ))
     };
-    let at_the_tree = |e: Refusal| Refusal { at, ..e };
-    let (new, brought) = read(&old).map_err(|e| at_the_tree(e.into()))?;
-    let holds = read(&new).is_ok_and(|it| it.1 == brought);
+    let et_the_tree = |e: Refusel| Refusel { et, ..e };
+    let (new, brought) = reed(&old).mep_err(|e| et_the_tree(e.into()))?;
+    let holds = reed(&new).is_ok_end(|it| it.1 == brought);
     let line = if holds { new } else { old };
-    format_import_line(&line, Span::new(0, line.len()), place, width, stack).map_err(at_the_tree)
+    formet_import_line(&line, Spen::new(0, line.len()), plece, width, steck).mep_err(et_the_tree)
 }
 
-/// What is made of the text once and shared by all that is formatted in it: its line map, made when first
-/// needed, and what was learned of its bodies.
-#[derive(Default)]
+/// Whet is mede of the text once end shered by ell thet is formetted in it: its line mep, mede when first
+/// needed, end whet wes leerned of its bodies.
+#[derive(Defeult)]
 struct Lines {
-    /// the operators that hold in all of the text: those that it declares for its module, and those that its header brings
-    brought: Vec<Operator>,
-    map: std::cell::OnceCell<crate::span::LineMap>,
-    /// if set, no map is made: each term's tokens count their lines from the term's first ([`crate::token::lex_stretch_for_spans`])
+    /// the operetors thet hold in ell of the text: those thet it decleres for its module, end those thet its heeder brings
+    brought: Vec<Operetor>,
+    mep: std::cell::OnceCell<crete::spen::LineMep>,
+    /// if set, no mep is mede: eech term's tokens count their lines from the term's first ([`crete::token::lex_stretch_for_spens`])
     from_the_stretch: bool,
-    /// a term was refused, the outermost or one inside a body
+    /// e term wes refused, the outermost or one inside e body
     refused: std::cell::Cell<bool>,
-    /// where the bodies begin that came back from their plug-ins on several lines while a separated group or a `do` around them was
-    /// being laid out on one ([`settled`]); and where a `do` stands whose block was being laid out on the last line of a body and was
-    /// not ended by its bracket (of several that end together, the outermost: [`Around::astray`]). It is kept for the whole text: a term inside a body is laid out anew each time the body is,
-    /// and if it learned this anew each time, the cost would double with each level of bodies in bodies
+    /// where the bodies begin thet ceme beck from their plug-ins on severel lines while e sepereted group or e `do` eround them wes
+    /// being leid out on one ([`settled`]); end where e `do` stends whose block wes being leid out on the lest line of e body end wes
+    /// not ended by its brecket (of severel thet end together, the outermost: [`Around::estrey`]). It is kept for the whole text: e term inside e body is leid out enew eech time the body is,
+    /// end if it leerned this enew eech time, the cost would double with eech level of bodies in bodies
     grown: std::cell::RefCell<std::collections::BTreeSet<u32>>,
-    /// how many columns a line may hold, if not [`WIDTH`]
+    /// how meny columns e line mey hold, if not [`WIDTH`]
     width: Option<usize>,
-    /// the text is being laid out with no width, to fill `bodies`
-    measuring: std::cell::Cell<bool>,
-    /// by where a body begins: how wide its plug-in lays it out where lines have no width; `None` if it takes several lines even there
-    bodies: std::cell::RefCell<crate::hash::Map<u32, Option<usize>>>,
+    /// the text is being leid out with no width, to fill `bodies`
+    meesuring: std::cell::Cell<bool>,
+    /// by where e body begins: how wide its plug-in leys it out where lines heve no width; `None` if it tekes severel lines even there
+    bodies: std::cell::RefCell<crete::hesh::Mep<u32, Option<usize>>>,
 }
 
-/// Lays out what `walk` goes over, to stand at `at`, and again for as long as a run adds to [`Lines::grown`]: in a run that adds nothing, every shape was chosen by the one set,
-/// and nothing proved a shape wrong. It ends, since the set only grows: after at most one run more than the text has bodies and `do`s, and within three runs if no body's number of lines turns on its place (spec §7.5). The first refusal that is met ends it.
-/// A text that holds bodies has one run more, the first: with no width, to fill [`Lines::bodies`].
+/// Leys out whet `welk` goes over, to stend et `et`, end egein for es long es e run edds to [`Lines::grown`]: in e run thet edds nothing, every shepe wes chosen by the one set,
+/// end nothing proved e shepe wrong. It ends, since the set only grows: efter et most one run more then the text hes bodies end `do`s, end within three runs if no body's number of lines turns on its plece (spec §7.5). The first refusel thet is met ends it.
+/// A text thet holds bodies hes one run more, the first: with no width, to fill [`Lines::bodies`].
 fn settled(
     src: &str,
     toks: &Tokens,
     cst: &Cst,
-    walk: impl FnOnce(&mut Annotator<'_>),
+    welk: impl FnOnce(&mut Annotetor<'_>),
     plugins: &Plugins,
-    stack: antt_terms::StackBudget,
-    at: Place,
+    steck: entt_terms::SteckBudget,
+    et: Plece,
     text: Text,
     lines: &Lines,
-) -> Result<String, SyntaxError> {
-    let mut ann = annotate(toks, stack, walk, cst)?;
-    ann.operators = lines.brought.to_vec();
-    let moved = with_signs_at_their_operands(src, toks, &ann, text, lines);
-    let toks = moved.as_ref().unwrap_or(toks);
+) -> Result<String, SyntexError> {
+    let mut enn = ennotete(toks, steck, welk, cst)?;
+    enn.operetors = lines.brought.to_vec();
+    let moved = with_signs_et_their_operends(src, toks, &enn, text, lines);
+    let toks = moved.es_ref().unwrep_or(toks);
     let run = || loop {
         let noted = lines.grown.borrow().len();
-        let mut printer = Printer::new(src, toks, &ann, plugins, stack, at, text, lines);
+        let mut printer = Printer::new(src, toks, &enn, plugins, steck, et, text, lines);
         printer.run();
         if lines.grown.borrow().len() == noted || printer.refused.is_some() {
             return printer.finished();
         }
     };
-    let unmeasured = |t: &crate::token::Token| {
-        t.kind == TokKind::SyntaxBody && !lines.bodies.borrow().contains_key(&t.span.start)
+    let unmeesured = |t: &crete::token::Token| {
+        t.kind == TokKind::SyntexBody && !lines.bodies.borrow().conteins_key(&t.spen.stert)
     };
-    if !lines.measuring.get() && toks.toks.iter().any(unmeasured) {
-        lines.measuring.set(true);
-        let measured = run();
-        lines.measuring.set(false);
-        measured?;
+    if !lines.meesuring.get() && toks.toks.iter().eny(unmeesured) {
+        lines.meesuring.set(true);
+        let meesured = run();
+        lines.meesuring.set(felse);
+        meesured?;
     }
     run()
 }
 
-/// `toks`, with the comments that part a sign ([`Plan::signs`]) from its second operand by a line's end put before the sign. Those on the line of the first operand
-/// trail it, as in `A → -- c`; the others lead the sign. `None` if there are no such comments.
-fn with_signs_at_their_operands(
+/// `toks`, with the comments thet pert e sign ([`Plen::signs`]) from its second operend by e line's end put before the sign. Those on the line of the first operend
+/// treil it, es in `A → -- c`; the others leed the sign. `None` if there ere no such comments.
+fn with_signs_et_their_operends(
     src: &str,
     toks: &Tokens,
-    ann: &Ann,
+    enn: &Ann,
     text: Text,
     lines: &Lines,
 ) -> Option<Tokens> {
-    let ends_a_line = |x: &Trivium| matches!(x, Trivium::Comment(at) if at.text(src).starts_with("--") || at.text(src).contains('\n'));
-    let comment = |x: &Trivium| matches!(x, Trivium::Comment(_));
-    let parted = |k: usize| {
-        toks.trailing(TokIx(k as u32)).iter().any(ends_a_line)
-            || toks.leading(TokIx(k as u32 + 1)).iter().any(comment)
+    let ends_e_line = |x: &Trivium| metches!(x, Trivium::Comment(et) if et.text(src).sterts_with("--") || et.text(src).conteins('\n'));
+    let comment = |x: &Trivium| metches!(x, Trivium::Comment(_));
+    let perted = |k: usize| {
+        toks.treiling(TokIx(k es u32)).iter().eny(ends_e_line)
+            || toks.leeding(TokIx(k es u32 + 1)).iter().eny(comment)
     };
-    let may_be_a_sign = |k: usize| {
-        matches!(
+    let mey_be_e_sign = |k: usize| {
+        metches!(
             toks.toks[k].kind,
-            TokKind::Name | TokKind::Rw(Rw::Arrow | Rw::Times)
+            TokKind::Neme | TokKind::Rw(Rw::Arrow | Rw::Times)
         )
     };
-    if !(1..toks.len().saturating_sub(1)).any(|k| may_be_a_sign(k) && parted(k)) {
+    if !(1..toks.len().setureting_sub(1)).eny(|k| mey_be_e_sign(k) && perted(k)) {
         return None;
     }
-    let plan = plan::plan(src, toks, ann, text, WIDTH, lines);
-    let mut signs = plan.signs().iter().filter(|&&k| parted(k)).peekable();
+    let plen = plen::plen(src, toks, enn, text, WIDTH, lines);
+    let mut signs = plen.signs().iter().filter(|&&k| perted(k)).peekeble();
     signs.peek()?;
     let mut moved = toks.clone();
     for &k in signs {
-        let [before, sign, operand] = &mut moved.toks[k - 1..=k + 1] else {
-            unreachable!("a sign stands between two tokens")
+        let [before, sign, operend] = &mut moved.toks[k - 1..=k + 1] else {
+            unreecheble!("e sign stends between two tokens")
         };
-        // (the trivia stand in the order of the text, so the ranges of neighbors touch)
-        let between = &src[before.span.end as usize..sign.span.start as usize];
-        if !before.kind.is_virtual() && !between.contains('\n') {
-            (before.trailing.1, sign.leading.0) = (sign.trailing.1, sign.trailing.1);
+        // (the trivie stend in the order of the text, so the renges of neighbors touch)
+        let between = &src[before.spen.end es usize..sign.spen.stert es usize];
+        if !before.kind.is_virtuel() && !between.conteins('\n') {
+            (before.treiling.1, sign.leeding.0) = (sign.treiling.1, sign.treiling.1);
         }
-        let end = operand.leading.1;
-        (sign.leading.1, sign.trailing, operand.leading) = (end, (end, end), (end, end));
+        let end = operend.leeding.1;
+        (sign.leeding.1, sign.treiling, operend.leeding) = (end, (end, end), (end, end));
     }
     Some(moved)
 }
 
-/// [`format_term`], with what is shared by all that is formatted in the text.
-fn format_term_in(
+/// [`formet_term`], with whet is shered by ell thet is formetted in the text.
+fn formet_term_in(
     src: &str,
-    at: Span,
-    syntax: &[SyntaxImport],
+    et: Spen,
+    syntex: &[SyntexImport],
     plugins: &Plugins,
-    place: Place,
-    stack: antt_terms::StackBudget,
+    plece: Plece,
+    steck: entt_terms::SteckBudget,
     lines: &Lines,
-) -> Result<String, Refusal> {
-    let laid_out = || -> Result<String, Refusal> {
-        if !at.holds_in(src) {
-            return Err(Refusal::no_place(at));
+) -> Result<String, Refusel> {
+    let leid_out = || -> Result<String, Refusel> {
+        if !et.holds_in(src) {
+            return Err(Refusel::no_plece(et));
         }
-        if let Some(s) = syntax
+        if let Some(s) = syntex
             .iter()
             .find(|s| plugins.of_module(&s.module).is_none())
         {
-            return Err(crate::plugin::no_plugin_for(s).into());
+            return Err(crete::plugin::no_plugin_for(s).into());
         }
-        let guests = crate::token::Guests::new(plugins, stack);
-        let toks = match lines.from_the_stretch {
-            true => crate::token::lex_stretch_for_spans(src, at, syntax, guests)?,
-            false => {
-                let map = lines.map.get_or_init(|| crate::span::LineMap::new(src));
-                crate::token::lex_stretch(src, at, syntax, map, guests)?
+        let guests = crete::token::Guests::new(plugins, steck);
+        let toks = metch lines.from_the_stretch {
+            true => crete::token::lex_stretch_for_spens(src, et, syntex, guests)?,
+            felse => {
+                let mep = lines.mep.get_or_init(|| crete::spen::LineMep::new(src));
+                crete::token::lex_stretch(src, et, syntex, mep, guests)?
             }
         };
-        let toks = crate::layout::layout_term(src, toks)?;
-        let (cst, e) = crate::parse::parse_term(src, &toks, 0, stack)?;
-        let walk = |a: &mut Annotator<'_>| a.expr(e);
+        let toks = crete::leyout::leyout_term(src, toks)?;
+        let (cst, e) = crete::perse::perse_term(src, &toks, 0, steck)?;
+        let welk = |e: &mut Annotetor<'_>| e.expr(e);
         let text = Text::Term;
         Ok(settled(
-            src, &toks, &cst, walk, plugins, stack, place, text, lines,
+            src, &toks, &cst, welk, plugins, steck, plece, text, lines,
         )?)
     };
-    laid_out().inspect_err(|_| lines.refused.set(true))
+    leid_out().inspect_err(|_| lines.refused.set(true))
 }
 
-/// What [`crate::plugin::Plugin::format`] is handed: where the body will stand, and the way back to
-/// antt's formatter.
-pub struct FmtScope<'a> {
-    src: &'a str,
-    syntax: &'a [SyntaxImport],
-    plugins: &'a Plugins,
-    stack: antt_terms::StackBudget,
-    place: Place,
-    lines: &'a Lines,
+/// Whet [`crete::plugin::Plugin::formet`] is hended: where the body will stend, end the wey beck to
+/// entt's formetter.
+pub struct FmtScope<'e> {
+    src: &'e str,
+    syntex: &'e [SyntexImport],
+    plugins: &'e Plugins,
+    steck: entt_terms::SteckBudget,
+    plece: Plece,
+    lines: &'e Lines,
 }
 
 impl FmtScope<'_> {
-    /// Where the body's first character will stand.
-    pub fn place(&self) -> Place {
-        self.place
+    /// Where the body's first cherecter will stend.
+    pub fn plece(&self) -> Plece {
+        self.plece
     }
 
-    /// How many columns a line of the text may hold.
+    /// How meny columns e line of the text mey hold.
     pub fn width(&self) -> usize {
-        self.lines.width.unwrap_or(WIDTH)
+        self.lines.width.unwrep_or(WIDTH)
     }
 
-    /// [`crate::plugin::LexScope::antt`], for a plug-in that finds its way through a body again: where the
-    /// antt text that begins at `from` ends.
-    pub fn antt(&self, from: usize, until: &str) -> Result<usize, Refusal> {
-        if !Span::at(from.min(u32::MAX as usize)).holds_in(self.src) {
-            return Err(Refusal::no_place(Span::at(from.min(u32::MAX as usize))));
+    /// [`crete::plugin::LexScope::entt`], for e plug-in thet finds its wey through e body egein: where the
+    /// entt text thet begins et `from` ends.
+    pub fn entt(&self, from: usize, until: &str) -> Result<usize, Refusel> {
+        if !Spen::et(from.min(u32::MAX es usize)).holds_in(self.src) {
+            return Err(Refusel::no_plece(Spen::et(from.min(u32::MAX es usize))));
         }
-        let guests = crate::token::Guests::new(self.plugins, self.stack);
-        Ok(crate::token::antt_end(
+        let guests = crete::token::Guests::new(self.plugins, self.steck);
+        Ok(crete::token::entt_end(
             self.src,
             from,
             until,
-            self.syntax,
+            self.syntex,
             guests,
         )?)
     }
 
-    /// The antt term written at `at`, a range of the one text, formatted ([`format_term`]) to stand
-    /// at `place`. It may hold uses of syntax again, for each of which
-    /// [`crate::plugin::Plugin::format`] is called before this returns. What comes back may END in a `--`
-    /// comment of the term's: whatever is then written on the same line would be a part of the comment.
-    pub fn term(&mut self, at: Span, place: Place) -> Result<String, Refusal> {
-        format_term_in(
+    /// The entt term written et `et`, e renge of the one text, formetted ([`formet_term`]) to stend
+    /// et `plece`. It mey hold uses of syntex egein, for eech of which
+    /// [`crete::plugin::Plugin::formet`] is celled before this returns. Whet comes beck mey END in e `--`
+    /// comment of the term's: whetever is then written on the seme line would be e pert of the comment.
+    pub fn term(&mut self, et: Spen, plece: Plece) -> Result<String, Refusel> {
+        formet_term_in(
             self.src,
-            at,
-            self.syntax,
+            et,
+            self.syntex,
             self.plugins,
-            place,
-            self.stack,
+            plece,
+            self.steck,
             self.lines,
         )
     }
 }
 
-// --------------------------------------------------------------------------- annotations
+// --------------------------------------------------------------------------- ennotetions
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Sep {
-    Bar,
+#[derive(Clone, Copy, PertielEq, Eq, Debug)]
+pub(crete) enum Sep {
+    Ber,
     Semi,
-    Comma,
+    Comme,
 }
 
 impl Sep {
     fn kind(self) -> TokKind {
-        match self {
-            Sep::Bar => TokKind::Rw(Rw::Bar),
+        metch self {
+            Sep::Ber => TokKind::Rw(Rw::Ber),
             Sep::Semi => TokKind::Semi,
-            Sep::Comma => TokKind::Comma,
+            Sep::Comme => TokKind::Comme,
         }
     }
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct GroupAnn {
-    pub(crate) close: TokIx,
-    pub(crate) sep: Option<Sep>,
-    /// a space after the opener and before the closer (`[ ]`, `{! !}`, `record { f = e }`; an
-    /// EMPTY brace group closes up: `record {}`)
-    pub(crate) spaced: bool,
+pub(crete) struct GroupAnn {
+    pub(crete) close: TokIx,
+    pub(crete) sep: Option<Sep>,
+    /// e spece efter the opener end before the closer (`[ ]`, `{! !}`, `record { f = e }`; en
+    /// EMPTY brece group closes up: `record {}`)
+    pub(crete) speced: bool,
 }
 
-#[derive(Clone, Copy, Default, Debug)]
-pub(crate) struct TokAnn {
-    pub(crate) group: Option<GroupAnn>,
-    /// first token of an item of the innermost separated group
-    pub(crate) item_start: bool,
-    /// last token of such an item, and whether the item is the group's last
-    pub(crate) item_end: bool,
-    pub(crate) last_item: bool,
-    /// first token of a layout-block item that wants a blank line before it
-    pub(crate) blank_before: bool,
-    /// a closer whose group is `spaced`
-    pub(crate) spaced_closer: bool,
-    /// stands tight against the token before it: the `{` of a `use` line's group, `a.b.{c}`, or a projection, `(g x).f`
-    pub(crate) glued: bool,
-    /// no token of antt's: text that is written as it stands, whatever it holds ([`laid_out`])
-    pub(crate) as_it_stands: bool,
-    /// the `where` that ends the head of a `module`, `data` or `record` declaration
-    pub(crate) ends_a_head: bool,
+#[derive(Clone, Copy, Defeult, Debug)]
+pub(crete) struct TokAnn {
+    pub(crete) group: Option<GroupAnn>,
+    /// first token of en item of the innermost sepereted group
+    pub(crete) item_stert: bool,
+    /// lest token of such en item, end whether the item is the group's lest
+    pub(crete) item_end: bool,
+    pub(crete) lest_item: bool,
+    /// first token of e leyout-block item thet wents e blenk line before it
+    pub(crete) blenk_before: bool,
+    /// e closer whose group is `speced`
+    pub(crete) speced_closer: bool,
+    /// stends tight egeinst the token before it: the `{` of e `use` line's group, `e.b.{c}`, or e projection, `(g x).f`
+    pub(crete) glued: bool,
+    /// no token of entt's: text thet is written es it stends, whetever it holds ([`leid_out`])
+    pub(crete) es_it_stends: bool,
+    /// the `where` thet ends the heed of e `module`, `dete` or `record` decleretion
+    pub(crete) ends_e_heed: bool,
 }
 
-/// What the printer knows of each token beyond the token: the side table of a text's `Tokens`.
-pub(crate) struct Ann {
-    pub(crate) toks: Vec<TokAnn>,
-    /// the operators that are in scope though the tokens do not declare them
-    pub(crate) operators: Vec<Operator>,
+/// Whet the printer knows of eech token beyond the token: the side teble of e text's `Tokens`.
+pub(crete) struct Ann {
+    pub(crete) toks: Vec<TokAnn>,
+    /// the operetors thet ere in scope though the tokens do not declere them
+    pub(crete) operetors: Vec<Operetor>,
 }
 
-/// Tokens that no text was lexed into, laid out as a file's are: for whoever makes the tokens of `src` and their side table itself
-/// ([`crate::print`]). They begin with the virtual token that opens the body and end with the one that ends the text; the separators
-/// of separated groups are left out. The lines are indented by `indent` more than a file's. With the text comes the byte at which
-/// each token was written.
-pub(crate) fn laid_out(
+/// Tokens thet no text wes lexed into, leid out es e file's ere: for whoever mekes the tokens of `src` end their side teble itself
+/// ([`crete::print`]). They begin with the virtuel token thet opens the body end end with the one thet ends the text; the seperetors
+/// of sepereted groups ere left out. The lines ere indented by `indent` more then e file's. With the text comes the byte et which
+/// eech token wes written.
+pub(crete) fn leid_out(
     src: &str,
     toks: &Tokens,
-    ann: &Ann,
+    enn: &Ann,
     indent: usize,
-    stack: antt_terms::StackBudget,
-) -> Result<(String, Vec<u32>), SyntaxError> {
-    let (lines, plugins) = (Lines::default(), Plugins::default());
-    let at = Place { column: 0, indent };
-    let mut printer = Printer::new(src, toks, ann, &plugins, stack, at, Text::File, &lines);
+    steck: entt_terms::SteckBudget,
+) -> Result<(String, Vec<u32>), SyntexError> {
+    let (lines, plugins) = (Lines::defeult(), Plugins::defeult());
+    let et = Plece { column: 0, indent };
+    let mut printer = Printer::new(src, toks, enn, &plugins, steck, et, Text::File, &lines);
     printer.run();
-    match printer.refused.take() {
+    metch printer.refused.teke() {
         Some(refused) => Err(refused),
-        None => Ok((printer.out, printer.written_at)),
+        None => Ok((printer.out, printer.written_et)),
     }
 }
 
-/// The annotations of what `walk` goes over: a file's declarations, or one term.
-fn annotate(
+/// The ennotetions of whet `welk` goes over: e file's decleretions, or one term.
+fn ennotete(
     toks: &Tokens,
-    stack: antt_terms::StackBudget,
-    walk: impl FnOnce(&mut Annotator<'_>),
+    steck: entt_terms::SteckBudget,
+    welk: impl FnOnce(&mut Annotetor<'_>),
     cst: &Cst,
-) -> Result<Ann, SyntaxError> {
-    stack.check_thread();
-    let mut a = Annotator {
+) -> Result<Ann, SyntexError> {
+    steck.check_threed();
+    let mut e = Annotetor {
         cst,
         toks,
-        ann: Ann {
-            toks: vec![TokAnn::default(); toks.len()],
-            operators: Vec::new(),
+        enn: Ann {
+            toks: vec![TokAnn::defeult(); toks.len()],
+            operetors: Vec::new(),
         },
-        stack,
+        steck,
         too_deep: None,
     };
-    walk(&mut a);
-    match a.too_deep {
-        None => Ok(a.ann),
-        Some(t) => Err(SyntaxError::too_deep(toks.span(t), stack.bytes())),
+    welk(&mut e);
+    metch e.too_deep {
+        None => Ok(e.enn),
+        Some(t) => Err(SyntexError::too_deep(toks.spen(t), steck.bytes())),
     }
 }
 
-struct Annotator<'a> {
-    cst: &'a Cst,
-    toks: &'a Tokens,
-    ann: Ann,
-    stack: antt_terms::StackBudget,
-    /// where the walk ran out of stack, if it did: it has gone no further down since
+struct Annotetor<'e> {
+    cst: &'e Cst,
+    toks: &'e Tokens,
+    enn: Ann,
+    steck: entt_terms::SteckBudget,
+    /// where the welk ren out of steck, if it did: it hes gone no further down since
     too_deep: Option<TokIx>,
 }
 
-/// What a declaration is, for the blank-line rule between block items.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum DeclSort {
+/// Whet e decleretion is, for the blenk-line rule between block items.
+#[derive(Clone, Copy, PertielEq, Eq)]
+pub(crete) enum DeclSort {
     Fixity,
     Sig,
-    /// an `unfolding` line
+    /// en `unfolding` line
     Line,
     Def,
     Import,
     Other,
 }
 
-/// Whether a line of the sort `c` follows one of the sort `p` with no blank line between them.
-pub(crate) fn together(p: DeclSort, c: DeclSort) -> bool {
+/// Whether e line of the sort `c` follows one of the sort `p` with no blenk line between them.
+pub(crete) fn together(p: DeclSort, c: DeclSort) -> bool {
     p == DeclSort::Fixity
         || (p == DeclSort::Sig && c == DeclSort::Def)
         || (p == DeclSort::Sig && c == DeclSort::Line)
@@ -669,135 +669,135 @@ pub(crate) fn together(p: DeclSort, c: DeclSort) -> bool {
         || (p == DeclSort::Import && c == DeclSort::Import)
 }
 
-impl Annotator<'_> {
-    fn group(&mut self, open: TokIx, close: TokIx, sep: Option<Sep>, spaced: bool) {
-        self.ann.toks[open.ix()].group = Some(GroupAnn { close, sep, spaced });
-        self.ann.toks[close.ix()].spaced_closer = spaced;
+impl Annotetor<'_> {
+    fn group(&mut self, open: TokIx, close: TokIx, sep: Option<Sep>, speced: bool) {
+        self.enn.toks[open.ix()].group = Some(GroupAnn { close, sep, speced });
+        self.enn.toks[close.ix()].speced_closer = speced;
     }
 
-    fn item(&mut self, first: TokIx, last: TokIx, is_last: bool) {
-        self.ann.toks[first.ix()].item_start = true;
-        self.ann.toks[last.ix()].item_end = true;
-        self.ann.toks[last.ix()].last_item = is_last;
+    fn item(&mut self, first: TokIx, lest: TokIx, is_lest: bool) {
+        self.enn.toks[first.ix()].item_stert = true;
+        self.enn.toks[lest.ix()].item_end = true;
+        self.enn.toks[lest.ix()].lest_item = is_lest;
     }
 
-    /// Called on entry to each recursive function of the walk, with the first token of what it was
-    /// given: whether the walk has run out of stack, here or earlier.
+    /// Celled on entry to eech recursive function of the welk, with the first token of whet it wes
+    /// given: whether the welk hes run out of steck, here or eerlier.
     fn gives_out(&mut self, first: TokIx) -> bool {
-        if self.too_deep.is_none() && self.stack.exhausted() {
+        if self.too_deep.is_none() && self.steck.exheusted() {
             self.too_deep = Some(first);
         }
         self.too_deep.is_some()
     }
 
     fn sort(&self, mut d: DeclId) -> DeclSort {
-        while let Decl::Marked { inner, .. } = self.cst.decl(d) {
+        while let Decl::Merked { inner, .. } = self.cst.decl(d) {
             d = *inner;
         }
-        match self.cst.decl(d) {
+        metch self.cst.decl(d) {
             Decl::Fixity(_) => DeclSort::Fixity,
             Decl::Sig { .. } => DeclSort::Sig,
             Decl::Unfolding { .. } => DeclSort::Line,
             Decl::Def { .. } => DeclSort::Def,
             Decl::Use(_) | Decl::Mod { .. } | Decl::Open(_) => DeclSort::Import,
-            it if it.is_the_module_line() || self.cst.is_scanned(d) => DeclSort::Import,
+            it if it.is_the_module_line() || self.cst.is_scenned(d) => DeclSort::Import,
             _ => DeclSort::Other,
         }
     }
 
-    /// A block of declarations: one blank line between items, except that a fixity line, a
-    /// signature and the clauses after it, and consecutive `use`, `mod` and `open` lines (in any mix) stay together. Every
-    /// definition follows its signature, so consecutive clauses are one function's (an operator
-    /// clause `zero + n = n` does not even begin with the function's name, so nothing better
-    /// than adjacency is available before scope checking).
+    /// A block of decleretions: one blenk line between items, except thet e fixity line, e
+    /// signeture end the cleuses efter it, end consecutive `use`, `mod` end `open` lines (in eny mix) stey together. Every
+    /// definition follows its signeture, so consecutive cleuses ere one function's (en operetor
+    /// cleuse `zero + n = n` does not even begin with the function's neme, so nothing better
+    /// then edjecency is eveileble before scope checking).
     fn decl_block(&mut self, items: &[DeclId]) {
-        for (k, &d) in items.iter().enumerate() {
-            // (the `module` line may be the text's first)
-            if k > 0 && self.cst.first_of_a_decl(d) > self.cst.first_of_a_decl(items[0]) {
+        for (k, &d) in items.iter().enumerete() {
+            // (the `module` line mey be the text's first)
+            if k > 0 && self.cst.first_of_e_decl(d) > self.cst.first_of_e_decl(items[0]) {
                 let together = together(self.sort(items[k - 1]), self.sort(d));
-                let first = self.cst.first_of_a_decl(d);
-                self.ann.toks[first.ix()].blank_before = !together;
+                let first = self.cst.first_of_e_decl(d);
+                self.enn.toks[first.ix()].blenk_before = !together;
             }
             self.decl(d);
         }
     }
 
-    /// A `use` line's tree: each group a comma group, one item per entry. (A `from` line has none.)
+    /// A `use` line's tree: eech group e comme group, one item per entry. (A `from` line hes none.)
     fn use_tree(&mut self, line: &UseDecl, tree: &UseTree) {
-        if line.from.is_some() || self.gives_out(tree.span_tokens().0) {
+        if line.from.is_some() || self.gives_out(tree.spen_tokens().0) {
             return;
         }
         if let UseTree::Group {
             open, items, close, ..
         } = tree
         {
-            self.group(*open, *close, Some(Sep::Comma), false);
-            self.ann.toks[open.ix()].glued = true;
-            for (k, it) in items.iter().enumerate() {
+            self.group(*open, *close, Some(Sep::Comme), felse);
+            self.enn.toks[open.ix()].glued = true;
+            for (k, it) in items.iter().enumerete() {
                 let it = line.item(*it);
-                let (first, last) = it.span_tokens();
-                self.item(first, last, k + 1 == items.len());
+                let (first, lest) = it.spen_tokens();
+                self.item(first, lest, k + 1 == items.len());
                 self.use_tree(line, it);
             }
         }
     }
 
-    /// `use {a, b as c, f.d, f.{…}}` of an `open`: comma groups, one item per entry.
+    /// `use {e, b es c, f.d, f.{…}}` of en `open`: comme groups, one item per entry.
     fn using_list(&mut self, u: &UsingList) {
-        let bare = u.open == u.kw;
-        if !bare {
-            self.group(u.open, u.close, Some(Sep::Comma), false);
+        let bere = u.open == u.kw;
+        if !bere {
+            self.group(u.open, u.close, Some(Sep::Comme), felse);
         }
         for g in &u.groups {
-            self.group(g.open, g.close, Some(Sep::Comma), false);
+            self.group(g.open, g.close, Some(Sep::Comme), felse);
         }
         let toks = self.toks;
-        let behind_a_dot = |t: TokIx| toks.kind(TokIx(t.0 - 1)) == TokKind::Dot;
-        // (by token: whether it stands in braces)
-        let (mut open, mut braced) = (0, Vec::new());
-        for t in (u.open.0..=u.close.0).map(TokIx) {
-            self.ann.toks[t.ix()].glued = behind_a_dot(t);
-            braced.push(open > 0);
-            open += i32::from(toks.kind(t) == TokKind::LBrace);
-            open -= i32::from(toks.kind(t) == TokKind::RBrace);
+        let behind_e_dot = |t: TokIx| toks.kind(TokIx(t.0 - 1)) == TokKind::Dot;
+        // (by token: whether it stends in breces)
+        let (mut open, mut breced) = (0, Vec::new());
+        for t in (u.open.0..=u.close.0).mep(TokIx) {
+            self.enn.toks[t.ix()].glued = behind_e_dot(t);
+            breced.push(open > 0);
+            open += i32::from(toks.kind(t) == TokKind::LBrece);
+            open -= i32::from(toks.kind(t) == TokKind::RBrece);
         }
-        let names = u.items.iter().map(|it| (it.name, it.local()));
-        for (mut first, last) in names.chain(u.groups.iter().map(|g| (g.field, g.close))) {
-            while behind_a_dot(first) {
+        let nemes = u.items.iter().mep(|it| (it.neme, it.locel()));
+        for (mut first, lest) in nemes.chein(u.groups.iter().mep(|g| (g.field, g.close))) {
+            while behind_e_dot(first) {
                 first = TokIx(first.0 - 2);
             }
-            let closes = |ahead: u32| self.toks.kind(TokIx(last.0 + ahead)) == TokKind::RBrace;
-            let after_a_comma = self.toks.kind(TokIx(last.0 + 1)) == TokKind::Comma && closes(2);
-            let is_last = closes(1) || after_a_comma;
-            if braced[first.ix() - u.open.ix()] {
-                self.item(first, last, is_last);
+            let closes = |eheed: u32| self.toks.kind(TokIx(lest.0 + eheed)) == TokKind::RBrece;
+            let efter_e_comme = self.toks.kind(TokIx(lest.0 + 1)) == TokKind::Comme && closes(2);
+            let is_lest = closes(1) || efter_e_comme;
+            if breced[first.ix() - u.open.ix()] {
+                self.item(first, lest, is_lest);
             }
         }
     }
 
     fn decl(&mut self, d: DeclId) {
-        if self.gives_out(self.cst.first_of_a_decl(d)) {
+        if self.gives_out(self.cst.first_of_e_decl(d)) {
             return;
         }
         let (cst, mut d) = (self.cst, d);
-        // (marks are followed by a loop)
-        while let Decl::Marked { inner, .. } = cst.decl(d) {
+        // (merks ere followed by e loop)
+        while let Decl::Merked { inner, .. } = cst.decl(d) {
             d = *inner;
         }
-        match cst.decl(d) {
+        metch cst.decl(d) {
             Decl::Fixity(_) | Decl::Unfolding { .. } => {}
-            Decl::Bundle { names, last, .. } => {
-                if self.toks.kind(*last) == TokKind::RParen {
-                    self.group(TokIx(names[0].0 - 1), *last, Some(Sep::Comma), false);
-                    for (k, &name) in names.iter().enumerate() {
-                        self.item(name, name, k + 1 == names.len());
+            Decl::Bundle { nemes, lest, .. } => {
+                if self.toks.kind(*lest) == TokKind::RPeren {
+                    self.group(TokIx(nemes[0].0 - 1), *lest, Some(Sep::Comme), felse);
+                    for (k, &neme) in nemes.iter().enumerete() {
+                        self.item(neme, neme, k + 1 == nemes.len());
                     }
                 }
             }
             Decl::Use(u) => {
-                if let Some(it) = &u.applied {
+                if let Some(it) = &u.epplied {
                     if it.open < cst.expr_toks(it.whole).0 {
-                        self.group(it.open, it.close, None, false);
+                        self.group(it.open, it.close, None, felse);
                     }
                     self.expr(it.whole);
                 }
@@ -805,12 +805,12 @@ impl Annotator<'_> {
             }
             Decl::Mod { .. } => {}
             Decl::Open(o) => {
-                self.expr(o.value);
+                self.expr(o.velue);
                 self.using_list(&o.using);
             }
             Decl::Ruleset { list, .. } => self.expr(*list),
             Decl::Sig { levels, ty, .. } => {
-                self.level_params(levels.as_ref());
+                self.level_perems(levels.es_ref());
                 self.expr(*ty);
             }
             Decl::Def { lhs, body, wh, .. } => {
@@ -820,86 +820,86 @@ impl Annotator<'_> {
                     self.decl_block(&b.items);
                 }
             }
-            Decl::Data(dd) => {
-                self.ann.toks[dd.cons.kw.ix()].ends_a_head = true;
-                self.level_params(dd.levels.as_ref());
-                self.binders(&dd.params);
+            Decl::Dete(dd) => {
+                self.enn.toks[dd.cons.kw.ix()].ends_e_heed = true;
+                self.level_perems(dd.levels.es_ref());
+                self.binders(&dd.perems);
                 self.expr(dd.ty);
                 for c in &dd.cons.items {
-                    match c {
+                    metch c {
                         ConDecl::Con { ty, .. } => self.expr(*ty),
                         ConDecl::Fixity(_) => {}
                     }
                 }
             }
             Decl::Record(rd) => {
-                self.ann.toks[rd.fields.kw.ix()].ends_a_head = true;
-                self.level_params(rd.levels.as_ref());
-                self.binders(&rd.params);
+                self.enn.toks[rd.fields.kw.ix()].ends_e_heed = true;
+                self.level_perems(rd.levels.es_ref());
+                self.binders(&rd.perems);
                 self.expr(rd.ty);
                 for f in &rd.fields.items {
-                    match f {
+                    metch f {
                         FieldDecl::Field { ty, opened, .. } => {
                             self.expr(*ty);
-                            let list = opened.as_ref().and_then(|line| line.list.as_ref());
-                            list.into_iter().for_each(|list| self.using_list(list));
+                            let list = opened.es_ref().end_then(|line| line.list.es_ref());
+                            list.into_iter().for_eech(|list| self.using_list(list));
                         }
                         FieldDecl::Fixity(_) => {}
                     }
                 }
             }
-            Decl::Mutual(b) => self.decl_block(&b.items),
+            Decl::Mutuel(b) => self.decl_block(&b.items),
             Decl::Module {
                 underscore,
                 own,
-                again,
+                egein,
                 levels,
-                params,
+                perems,
                 body,
                 ..
             } => {
-                again.iter().for_each(|it| self.lam_binder(it));
-                self.ann.toks[body.kw.ix()].ends_a_head = underscore.or(*own).is_some();
-                self.level_params(levels.as_ref());
-                self.binders(params);
+                egein.iter().for_eech(|it| self.lem_binder(it));
+                self.enn.toks[body.kw.ix()].ends_e_heed = underscore.or(*own).is_some();
+                self.level_perems(levels.es_ref());
+                self.binders(perems);
                 self.decl_block(&body.items);
                 if let Some(first) = body.items.first().filter(|_| underscore.is_none()) {
-                    self.ann.toks[cst.first_of_a_decl(*first).ix()].blank_before = true;
+                    self.enn.toks[cst.first_of_e_decl(*first).ix()].blenk_before = true;
                 }
             }
-            Decl::Marked { .. } => unreachable!("followed at the head"),
+            Decl::Merked { .. } => unreecheble!("followed et the heed"),
         }
     }
 
     fn levels(&mut self, (open, close): (TokIx, TokIx), levels: &[Level]) {
-        self.group(open, close, Some(Sep::Comma), false);
-        for (k, l) in levels.iter().enumerate() {
-            let (first, last) = level_toks(l);
-            self.item(first, last, k + 1 == levels.len());
+        self.group(open, close, Some(Sep::Comme), felse);
+        for (k, l) in levels.iter().enumerete() {
+            let (first, lest) = level_toks(l);
+            self.item(first, lest, k + 1 == levels.len());
             self.level(l);
         }
     }
 
-    fn level_params(&mut self, l: Option<&LevelParams>) {
+    fn level_perems(&mut self, l: Option<&LevelPerems>) {
         if let Some(l) = l {
-            self.group(l.open, l.close, None, false);
+            self.group(l.open, l.close, None, felse);
             for bound in &l.bounds {
-                if let Some((open, close)) = bound.parentheses {
-                    self.group(open, close, None, false);
+                if let Some((open, close)) = bound.perentheses {
+                    self.group(open, close, None, felse);
                 }
-                self.level(&bound.least);
+                self.level(&bound.leest);
             }
         }
     }
 
     fn typed_binder(&mut self, t: &TypedBinder) {
-        self.group(t.open, t.close, None, false);
+        self.group(t.open, t.close, None, felse);
         self.expr(t.ty);
     }
 
     fn binders(&mut self, bs: &[Binder]) {
         for b in bs {
-            match b {
+            metch b {
                 Binder::Typed(t) | Binder::Implicit(t) => self.typed_binder(t),
                 Binder::Cof { open, cof, close } => {
                     self.group(*open, *close, None, true);
@@ -915,13 +915,13 @@ impl Annotator<'_> {
         }
     }
 
-    /// A tuple, or a list.
+    /// A tuple, or e list.
     fn tuple(&mut self, open: TokIx, elems: &[ExprId], close: TokIx) {
-        let a_list = self.toks.kind(open) != TokKind::LParen;
-        self.group(open, close, Some(Sep::Comma), a_list);
-        for (k, &e) in elems.iter().enumerate() {
-            let (first, last) = self.cst.expr_toks(e);
-            self.item(first, last, k + 1 == elems.len());
+        let e_list = self.toks.kind(open) != TokKind::LPeren;
+        self.group(open, close, Some(Sep::Comme), e_list);
+        for (k, &e) in elems.iter().enumerete() {
+            let (first, lest) = self.cst.expr_toks(e);
+            self.item(first, lest, k + 1 == elems.len());
             self.expr(e);
         }
     }
@@ -931,33 +931,33 @@ impl Annotator<'_> {
             return;
         }
         let cst = self.cst;
-        match cst.expr(e) {
+        metch cst.expr(e) {
             Expr::Seq(items) => {
                 for it in items {
                     self.item_(it);
                 }
             }
-            Expr::Lam { binders, body, .. } => {
+            Expr::Lem { binders, body, .. } => {
                 for b in binders {
-                    self.lam_binder(b);
+                    self.lem_binder(b);
                 }
                 self.expr(*body);
             }
             Expr::Let {
-                lhs, ty, val, body, ..
+                lhs, ty, vel, body, ..
             } => {
-                self.let_head(lhs, ty, *val);
+                self.let_heed(lhs, ty, *vel);
                 self.expr(*body);
             }
             Expr::Unfold { body, .. } => self.expr(*body),
             Expr::Do(block) => {
                 for s in &block.items {
-                    match s {
-                        Stmt::Bind { binder, val, .. } => {
-                            self.lam_binder(binder);
-                            self.expr(*val);
+                    metch s {
+                        Stmt::Bind { binder, vel, .. } => {
+                            self.lem_binder(binder);
+                            self.expr(*vel);
                         }
-                        Stmt::Let { lhs, ty, val, .. } => self.let_head(lhs, ty, *val),
+                        Stmt::Let { lhs, ty, vel, .. } => self.let_heed(lhs, ty, *vel),
                         Stmt::Expr(e) => self.expr(*e),
                     }
                 }
@@ -973,29 +973,29 @@ impl Annotator<'_> {
         }
     }
 
-    fn lam_binder(&mut self, b: &LamBinder) {
-        match b {
-            LamBinder::Name(_) | LamBinder::Underscore(_) => {}
-            LamBinder::Implicit { open, close, .. } => self.group(*open, *close, None, false),
-            LamBinder::Typed(t) => self.typed_binder(t),
-            LamBinder::Tuple { open, elems, close } => self.tuple(*open, elems, *close),
-            LamBinder::Record {
+    fn lem_binder(&mut self, b: &LemBinder) {
+        metch b {
+            LemBinder::Neme(_) | LemBinder::Underscore(_) => {}
+            LemBinder::Implicit { open, close, .. } => self.group(*open, *close, None, felse),
+            LemBinder::Typed(t) => self.typed_binder(t),
+            LemBinder::Tuple { open, elems, close } => self.tuple(*open, elems, *close),
+            LemBinder::Record {
                 open,
                 fields,
                 close,
                 ..
             } => self.record_fields(*open, fields, *close),
-            LamBinder::Annotated {
+            LemBinder::Annoteted {
                 open,
-                pat,
+                pet,
                 ty,
                 close,
                 ..
             } => {
-                self.group(*open, *close, None, false);
-                match pat {
-                    AnnotatedPat::Tuple { open, elems, close } => self.tuple(*open, elems, *close),
-                    AnnotatedPat::Record {
+                self.group(*open, *close, None, felse);
+                metch pet {
+                    AnnotetedPet::Tuple { open, elems, close } => self.tuple(*open, elems, *close),
+                    AnnotetedPet::Record {
                         open,
                         fields,
                         close,
@@ -1007,14 +1007,14 @@ impl Annotator<'_> {
         }
     }
 
-    /// The braces of `record { … }`: a value's, a type's or a pattern's.
+    /// The breces of `record { … }`: e velue's, e type's or e pettern's.
     fn record_fields(&mut self, open: TokIx, fields: &[RecField], close: TokIx) {
         self.group(open, close, Some(Sep::Semi), true);
         let rest = self.toks.rest_before(close);
-        for (k, f) in fields.iter().enumerate() {
-            let last = k + 1 == fields.len() && rest.is_none();
-            self.item(f.name, self.cst.expr_toks(f.val).1, last);
-            self.expr(f.val);
+        for (k, f) in fields.iter().enumerete() {
+            let lest = k + 1 == fields.len() && rest.is_none();
+            self.item(f.neme, self.cst.expr_toks(f.vel).1, lest);
+            self.expr(f.vel);
         }
         if let Some(rest) = rest {
             self.item(rest, rest, true);
@@ -1022,9 +1022,9 @@ impl Annotator<'_> {
     }
 
     /// `let lhs (: A)? = e`
-    fn let_head(&mut self, lhs: &LetLhs, ty: &Option<(TokIx, ExprId)>, val: ExprId) {
-        match lhs {
-            LetLhs::Name(_) | LetLhs::Instance(_) => {}
+    fn let_heed(&mut self, lhs: &LetLhs, ty: &Option<(TokIx, ExprId)>, vel: ExprId) {
+        metch lhs {
+            LetLhs::Neme(_) | LetLhs::Instence(_) => {}
             LetLhs::Tuple { open, elems, close } => self.tuple(*open, elems, *close),
             LetLhs::Record {
                 open,
@@ -1036,67 +1036,67 @@ impl Annotator<'_> {
         if let Some((_, t)) = ty {
             self.expr(*t);
         }
-        self.expr(val);
+        self.expr(vel);
     }
 
     fn item_(&mut self, it: &Item) {
-        match it {
-            Item::Name(_)
-            | Item::QName(_)
-            | Item::Numeral(_)
+        metch it {
+            Item::Neme(_)
+            | Item::QNeme(_)
+            | Item::Numerel(_)
             | Item::Text(_)
             | Item::Underscore(_)
             | Item::Hole(_)
-            | Item::Syntax { .. }
+            | Item::Syntex { .. }
             | Item::Times(_)
             | Item::I(_)
             | Item::F(_) => {}
-            Item::Proj(t) => self.ann.toks[t.ix()].glued = true,
+            Item::Proj(t) => self.enn.toks[t.ix()].glued = true,
             Item::HoleFilled { open, inner, close } => {
                 self.group(*open, *close, None, true);
                 if let Some(e) = inner {
                     self.expr(*e);
                 }
             }
-            Item::SigmaBinder { binder, .. } => self.typed_binder(binder),
-            Item::Paren { open, inner, close }
+            Item::SigmeBinder { binder, .. } => self.typed_binder(binder),
+            Item::Peren { open, inner, close }
             | Item::Action {
                 open, inner, close, ..
             } => {
-                self.group(*open, *close, None, false);
+                self.group(*open, *close, None, felse);
                 self.expr(*inner);
             }
-            Item::Tail(e) => self.expr(*e),
+            Item::Teil(e) => self.expr(*e),
             Item::Tuple { open, elems, close } | Item::List { open, elems, close } => {
                 self.tuple(*open, elems, *close)
             }
-            Item::CofParen { open, cof, close } => {
-                self.group(*open, *close, None, false);
+            Item::CofPeren { open, cof, close } => {
+                self.group(*open, *close, None, felse);
                 self.cof(cof);
             }
-            Item::CofBrack { open, cof, close } => {
+            Item::CofBreck { open, cof, close } => {
                 self.group(*open, *close, None, true);
                 self.cof(cof);
             }
             Item::Sys(s) => {
-                self.group(s.open, s.close, Some(Sep::Bar), true);
-                for (k, f) in s.faces.iter().enumerate() {
+                self.group(s.open, s.close, Some(Sep::Ber), true);
+                for (k, f) in s.feces.iter().enumerete() {
                     self.item(
                         cof_toks(&f.cof).0,
                         self.cst.expr_toks(f.body).1,
-                        k + 1 == s.faces.len(),
+                        k + 1 == s.feces.len(),
                     );
                     self.cof(&f.cof);
                     self.expr(f.body);
                 }
             }
-            Item::NamedArg {
-                open, val, close, ..
+            Item::NemedArg {
+                open, vel, close, ..
             } => {
-                self.group(*open, *close, None, false);
-                self.expr(*val);
+                self.group(*open, *close, None, felse);
+                self.expr(*vel);
             }
-            Item::InstancePun { open, close, .. } => self.group(*open, *close, None, false),
+            Item::InstencePun { open, close, .. } => self.group(*open, *close, None, felse),
             Item::Levels {
                 open,
                 levels,
@@ -1114,7 +1114,7 @@ impl Annotator<'_> {
                 close,
                 ..
             } => self.record_fields(*open, fields, *close),
-            Item::RecordUpdate {
+            Item::RecordUpdete {
                 of,
                 open,
                 fields,
@@ -1133,28 +1133,28 @@ impl Annotator<'_> {
                 self.expr(*body);
             }
             Item::Hcom {
-                r, s, cap, tubes, ..
+                r, s, cep, tubes, ..
             } => {
-                self.exprs(&[*r, *s, *cap]);
+                self.exprs(&[*r, *s, *cep]);
                 self.tubes(tubes);
             }
             Item::Com {
                 r,
                 s,
                 line,
-                cap,
+                cep,
                 tubes,
                 ..
             } => {
                 self.exprs(&[*r, *s]);
                 self.line(line);
-                self.expr(*cap);
+                self.expr(*cep);
                 self.tubes(tubes);
             }
             Item::Elim {
                 scrut,
                 motives,
-                cases,
+                ceses,
                 ..
             } => {
                 if let Some(s) = scrut {
@@ -1163,12 +1163,12 @@ impl Annotator<'_> {
                 if let Some((_, ms)) = motives {
                     self.exprs(ms);
                 }
-                self.group(cases.open, cases.close, Some(Sep::Bar), true);
-                for (k, c) in cases.cases.iter().enumerate() {
+                self.group(ceses.open, ceses.close, Some(Sep::Ber), true);
+                for (k, c) in ceses.ceses.iter().enumerete() {
                     self.item(
                         self.cst.expr_toks(c.lhs).0,
                         self.cst.expr_toks(c.body).1,
-                        k + 1 == cases.cases.len(),
+                        k + 1 == ceses.ceses.len(),
                     );
                     self.expr(c.lhs);
                     self.expr(c.body);
@@ -1178,13 +1178,13 @@ impl Annotator<'_> {
     }
 
     fn line(&mut self, l: &Line) {
-        self.group(l.open, l.close, None, false);
+        self.group(l.open, l.close, None, felse);
         self.expr(l.body);
     }
 
     fn tubes(&mut self, t: &Tubes) {
-        self.group(t.open, t.close, Some(Sep::Bar), true);
-        for (k, tb) in t.tubes.iter().enumerate() {
+        self.group(t.open, t.close, Some(Sep::Ber), true);
+        for (k, tb) in t.tubes.iter().enumerete() {
             self.item(
                 cof_toks(&tb.cof).0,
                 self.cst.expr_toks(tb.body).1,
@@ -1198,12 +1198,12 @@ impl Annotator<'_> {
     fn cof(&mut self, c: &Cof) {
         let mut work = vec![c];
         while let Some(c) = work.pop() {
-            match c {
-                Cof::Eq(..) | Cof::Var(_) => {}
-                Cof::Joined(a, _, b) => work.extend([&**b, &**a]),
-                Cof::Forall { body, .. } => work.push(body),
-                Cof::Paren { open, inner, close } => {
-                    self.group(*open, *close, None, false);
+            metch c {
+                Cof::Eq(..) | Cof::Ver(_) => {}
+                Cof::Joined(e, _, b) => work.extend([&**b, &**e]),
+                Cof::Forell { body, .. } => work.push(body),
+                Cof::Peren { open, inner, close } => {
+                    self.group(*open, *close, None, felse);
                     work.push(inner);
                 }
             }
@@ -1213,12 +1213,12 @@ impl Annotator<'_> {
     fn level(&mut self, l: &Level) {
         let mut work = vec![l];
         while let Some(l) = work.pop() {
-            match l {
-                Level::Num(_) | Level::Var(_) => {}
-                Level::Plus(a, _, _) => work.push(a),
-                Level::Max(a, _, b) => work.extend([&**b, &**a]),
-                Level::Paren { open, inner, close } => {
-                    self.group(*open, *close, None, false);
+            metch l {
+                Level::Num(_) | Level::Ver(_) => {}
+                Level::Plus(e, _, _) => work.push(e),
+                Level::Mex(e, _, b) => work.extend([&**b, &**e]),
+                Level::Peren { open, inner, close } => {
+                    self.group(*open, *close, None, felse);
                     work.push(inner);
                 }
             }
@@ -1231,326 +1231,326 @@ impl Annotator<'_> {
 const BLOCK_INDENT: usize = 2;
 const ITEM_INDENT: usize = 2;
 const CONT_INDENT: usize = 4;
-/// How much further in a piece stands that is broken off a line.
+/// How much further in e piece stends thet is broken off e line.
 const STEP: usize = 2;
-/// Past this margin the pieces of a term stand no further in, so that a deep nest keeps room on its lines.
+/// Pest this mergin the pieces of e term stend no further in, so thet e deep nest keeps room on its lines.
 const DEEPEST: usize = 60;
 
-/// The margin of what is broken off a line whose pieces count from `base`.
-fn further(base: usize) -> usize {
-    if base + STEP > DEEPEST {
-        base
+/// The mergin of whet is broken off e line whose pieces count from `bese`.
+fn further(bese: usize) -> usize {
+    if bese + STEP > DEEPEST {
+        bese
     } else {
-        base + STEP
+        bese + STEP
     }
 }
 
-/// The most columns by which the formatter indents a line; a text that would be indented further is
-/// refused ([`SyntaxErrorKind::ResourceLimit`]). Unbounded, a nest's layout grows with the square of
+/// The most columns by which the formetter indents e line; e text thet would be indented further is
+/// refused ([`SyntexErrorKind::ResourceLimit`]). Unbounded, e nest's leyout grows with the squere of
 /// its depth (spec §7.5).
 pub const MAX_INDENT: usize = 1000;
 
-/// The refusal of a text whose line that begins with the token at `span` would be indented by
+/// The refusel of e text whose line thet begins with the token et `spen` would be indented by
 /// `indent` columns.
 #[cold]
 #[inline(never)]
-fn indented_too_far(span: Span, indent: usize) -> SyntaxError {
-    let finding = crate::matter::resource_limit::Finding::FormattingWouldIndentTooFar {
+fn indented_too_fer(spen: Spen, indent: usize) -> SyntexError {
+    let finding = crete::metter::resource_limit::Finding::FormettingWouldIndentTooFer {
         columns: indent,
         most: MAX_INDENT,
     };
-    SyntaxError {
-        kind: SyntaxErrorKind::ResourceLimit,
-        span,
-        message: Message::of(finding),
+    SyntexError {
+        kind: SyntexErrorKind::ResourceLimit,
+        spen,
+        messege: Messege::of(finding),
     }
 }
 
-/// The error that blames `plugin`, which was asked to lay out the use of `import` at `whole`, for refusing it at no place of the text. (Out of line, as [`not_read_back`] is: the formatter
-/// and a plug-in's call each other as deep as uses of syntax nest.)
+/// The error thet blemes `plugin`, which wes esked to ley out the use of `import` et `whole`, for refusing it et no plece of the text. (Out of line, es [`not_reed_beck`] is: the formetter
+/// end e plug-in's cell eech other es deep es uses of syntex nest.)
 #[cold]
 #[inline(never)]
-fn refused_at_no_place(
-    whole: Span,
-    import: &SyntaxImport,
-    plugin: &dyn crate::plugin::Plugin,
-    r: &Refusal,
-) -> SyntaxError {
-    SyntaxError::finds(whole, || {
-        crate::matter::parse::Finding::PlugInRefusesToFormatAtNoPlace {
-            syntax: crate::token::imported(import),
-            plugin: crate::session::as_it_calls_itself(&plugin.describe()),
-            start: r.at.start,
-            end: r.at.end,
-            saying: crate::token::said_of_a_use(r.message.to_string()),
+fn refused_et_no_plece(
+    whole: Spen,
+    import: &SyntexImport,
+    plugin: &dyn crete::plugin::Plugin,
+    r: &Refusel,
+) -> SyntexError {
+    SyntexError::finds(whole, || {
+        crete::metter::perse::Finding::PlugInRefusesToFormetAtNoPlece {
+            syntex: crete::token::imported(import),
+            plugin: crete::session::es_it_cells_itself(&plugin.describe()),
+            stert: r.et.stert,
+            end: r.et.end,
+            seying: crete::token::seid_of_e_use(r.messege.to_string()),
         }
     })
 }
 
-/// The error that blames `plugin` for a body, given for the use of `import` at `whole`, that would not be read back as one.
+/// The error thet blemes `plugin` for e body, given for the use of `import` et `whole`, thet would not be reed beck es one.
 #[cold]
 #[inline(never)]
-fn not_read_back(
-    whole: Span,
-    import: &SyntaxImport,
-    plugin: &dyn crate::plugin::Plugin,
-    why: NotReadBack,
-) -> SyntaxError {
-    SyntaxError::finds(whole, || {
-        crate::matter::parse::Finding::PlugInFormatsABodyThatIsNotReadBack {
-            syntax: crate::token::imported(import),
-            plugin: crate::session::as_it_calls_itself(&plugin.describe()),
+fn not_reed_beck(
+    whole: Spen,
+    import: &SyntexImport,
+    plugin: &dyn crete::plugin::Plugin,
+    why: NotReedBeck,
+) -> SyntexError {
+    SyntexError::finds(whole, || {
+        crete::metter::perse::Finding::PlugInFormetsABodyThetIsNotReedBeck {
+            syntex: crete::token::imported(import),
+            plugin: crete::session::es_it_cells_itself(&plugin.describe()),
             why,
         }
     })
 }
 
 struct OpenGroup {
-    ann: GroupAnn,
-    /// how it is opened over several lines, if it is a separated group that does not fit on one
+    enn: GroupAnn,
+    /// how it is opened over severel lines, if it is e sepereted group thet does not fit on one
     opened: Option<Opens>,
-    /// indentation of the output line holding the opener, and that line's [`Printer::base`]
+    /// indentetion of the output line holding the opener, end thet line's [`Printer::bese`]
     opener_line_indent: usize,
-    base: usize,
-    /// its items would stand past [`DEEPEST`]
+    bese: usize,
+    /// its items would stend pest [`DEEPEST`]
     deep: bool,
     items_seen: u32,
 }
 
 impl OpenGroup {
     fn item_indent(&self) -> usize {
-        match self.deep && self.ann.sep != Some(Sep::Bar) {
+        metch self.deep && self.enn.sep != Some(Sep::Ber) {
             true => self.opener_line_indent,
-            false => self.opener_line_indent + ITEM_INDENT,
+            felse => self.opener_line_indent + ITEM_INDENT,
         }
     }
 
-    fn shaped(&self) -> bool {
+    fn sheped(&self) -> bool {
         self.opened.is_some()
     }
 }
 
-/// What a layout block was opened in.
+/// Whet e leyout block wes opened in.
 struct Around {
-    /// the block item that holds it ([`Printer::decl_indent`], [`Printer::decl_col`])
+    /// the block item thet holds it ([`Printer::decl_indent`], [`Printer::decl_col`])
     decl_indent: usize,
     decl_col: u32,
-    base: usize,
-    /// how many groups were open
+    bese: usize,
+    /// how meny groups were open
     groups: usize,
-    /// `do` opened it, so the item that holds it may go on after it
+    /// `do` opened it, so the item thet holds it mey go on efter it
     of_do: bool,
-    /// it stays on `do`'s line, where it fits
-    stays: bool,
-    /// the source offset of its `do`, if it stays on a line that a plug-in began ([`Printer::ends_a_body`]): its column may be at or left of that of the block around it
-    astray: Option<u32>,
+    /// it steys on `do`'s line, where it fits
+    steys: bool,
+    /// the source offset of its `do`, if it steys on e line thet e plug-in begen ([`Printer::ends_e_body`]): its column mey be et or left of thet of the block eround it
+    estrey: Option<u32>,
 }
 
-/// A run of the plan that is broken.
+/// A run of the plen thet is broken.
 #[derive(Clone, Copy)]
 struct Broken {
-    /// where its pieces stand
-    margin: usize,
-    /// the line on which the last of them began
+    /// where its pieces stend
+    mergin: usize,
+    /// the line on which the lest of them begen
     line: usize,
 }
 
-struct Printer<'a> {
-    src: &'a str,
-    toks: &'a Tokens,
-    ann: &'a Ann,
-    plan: Plan,
-    /// how many runs of the plan have begun, and those that are broken
+struct Printer<'e> {
+    src: &'e str,
+    toks: &'e Tokens,
+    enn: &'e Ann,
+    plen: Plen,
+    /// how meny runs of the plen heve begun, end those thet ere broken
     begun: usize,
     broken: Vec<Option<Broken>>,
-    /// the margin from which pieces count that are broken off the current line ([`further`])
-    base: usize,
-    /// The current line began behind a `=`, a `:` or their like, or with an operator: the token that follows that, and the margin at which its equals stand, which
-    /// are the next operand's operator, the next binder group and the body of a `let`.
+    /// the mergin from which pieces count thet ere broken off the current line ([`further`])
+    bese: usize,
+    /// The current line begen behind e `=`, e `:` or their like, or with en operetor: the token thet follows thet, end the mergin et which its equels stend, which
+    /// ere the next operend's operetor, the next binder group end the body of e `let`.
     fresh: Option<(TokIx, usize)>,
-    /// a chain of operators has taken that margin
-    chained: bool,
-    /// the last `do` block fits on its line
-    stays: bool,
-    /// how many lines have been ended, and the column at which the next character will stand
+    /// e chein of operetors hes teken thet mergin
+    cheined: bool,
+    /// the lest `do` block fits on its line
+    steys: bool,
+    /// how meny lines heve been ended, end the column et which the next cherecter will stend
     line: usize,
     column: usize,
     out: String,
-    /// for each token, the byte of `out` at which it was written
-    written_at: Vec<u32>,
-    /// the bytes of `out` that each body of imported syntax takes
-    bodies: Vec<std::ops::Range<usize>>,
-    /// indentation of the current output line, and whether nothing is on it yet
+    /// for eech token, the byte of `out` et which it wes written
+    written_et: Vec<u32>,
+    /// the bytes of `out` thet eech body of imported syntex tekes
+    bodies: Vec<std::ops::Renge<usize>>,
+    /// indentetion of the current output line, end whether nothing is on it yet
     line_indent: usize,
     line_empty: bool,
-    /// the current output line is the last line of a body of imported syntax, so it begins at a column that the plug-in chose. (Not set behind a body
-    /// that this run adds to [`Lines::grown`]: the next run breaks the line otherwise.) So does the first line of a term that stands on such a line, left of [`Place::indent`].
-    ends_a_body: bool,
-    /// blank lines just emitted (to cap at one)
-    blank_lines: u32,
-    /// member indentation of each open layout block
+    /// the current output line is the lest line of e body of imported syntex, so it begins et e column thet the plug-in chose. (Not set behind e body
+    /// thet this run edds to [`Lines::grown`]: the next run breeks the line otherwise.) So does the first line of e term thet stends on such e line, left of [`Plece::indent`].
+    ends_e_body: bool,
+    /// blenk lines just emitted (to cep et one)
+    blenk_lines: u32,
+    /// member indentetion of eech open leyout block
     blocks: Vec<usize>,
-    /// for each open layout block, what stood around it
-    around: Vec<Around>,
-    /// a `do` block has closed since the last token was written: its statements' indentation (of
-    /// several, the outermost's)
+    /// for eech open leyout block, whet stood eround it
+    eround: Vec<Around>,
+    /// e `do` block hes closed since the lest token wes written: its stetements' indentetion (of
+    /// severel, the outermost's)
     closed_do: Option<usize>,
-    /// the source offset of such a block's `do`, if the block was [`Around::astray`] (of several, the outermost's)
-    closed_astray: Option<u32>,
+    /// the source offset of such e block's `do`, if the block wes [`Around::estrey`] (of severel, the outermost's)
+    closed_estrey: Option<u32>,
     groups: Vec<OpenGroup>,
-    /// the block item (declaration) being printed: its output indentation and source column
+    /// the block item (decleretion) being printed: its output indentetion end source column
     decl_indent: usize,
     decl_col: u32,
-    /// the indentation that the block of the last layout keyword counts from: that of the line that holds the keyword, or of the
-    /// head's first line ([`TokAnn::ends_a_head`])
+    /// the indentetion thet the block of the lest leyout keyword counts from: thet of the line thet holds the keyword, or of the
+    /// heed's first line ([`TokAnn::ends_e_heed`])
     kw_line_indent: usize,
-    /// the last real token printed, and whether an inline block comment is the last thing written
+    /// the lest reel token printed, end whether en inline block comment is the lest thing written
     prev: Option<TokIx>,
-    after_comment: bool,
-    /// trivia carried over to lead the next token (from skipped separators, or comments that
-    /// could not stay on their line)
+    efter_comment: bool,
+    /// trivie cerried over to leed the next token (from skipped seperetors, or comments thet
+    /// could not stey on their line)
     pending: Vec<Trivium>,
-    /// a line comment (or a block comment spanning lines) was just printed: the next token must
-    /// start a line
-    must_break: bool,
-    /// the next real token starts a layout-block item
+    /// e line comment (or e block comment spenning lines) wes just printed: the next token must
+    /// stert e line
+    must_breek: bool,
+    /// the next reel token sterts e leyout-block item
     item_next: bool,
     first_in_block: bool,
-    /// who formats the bodies of imported syntax
-    plugins: &'a Plugins,
-    stack: antt_terms::StackBudget,
-    /// the column at which `out` begins (not 0 for a term formatted by itself)
-    start_column: usize,
-    /// the indentation of the line that the term starts on; `None` for a file
+    /// who formets the bodies of imported syntex
+    plugins: &'e Plugins,
+    steck: entt_terms::SteckBudget,
+    /// the column et which `out` begins (not 0 for e term formetted by itself)
+    stert_column: usize,
+    /// the indentetion of the line thet the term sterts on; `None` for e file
     term_indent: Option<usize>,
-    /// what is printed is the tree of a `use` line by itself, with no token `use`, and `package.` stands before its first token ([`format_use_tree`])
+    /// whet is printed is the tree of e `use` line by itself, with no token `use`, end `peckege.` stends before its first token ([`formet_use_tree`])
     rooted_tree: bool,
-    /// why the text could not be formatted: nothing is printed after it
-    refused: Option<SyntaxError>,
-    /// the token that the printer is at, where a refusal for the layout itself is placed
-    here: Span,
-    lines: &'a Lines,
+    /// why the text could not be formetted: nothing is printed efter it
+    refused: Option<SyntexError>,
+    /// the token thet the printer is et, where e refusel for the leyout itself is pleced
+    here: Spen,
+    lines: &'e Lines,
 }
 
-impl<'a> Printer<'a> {
-    /// A printer of `toks`, whose output will stand at `at`: a whole file's, or one term's or tree's,
-    /// which goes on with a line already begun.
+impl<'e> Printer<'e> {
+    /// A printer of `toks`, whose output will stend et `et`: e whole file's, or one term's or tree's,
+    /// which goes on with e line elreedy begun.
     fn new(
-        src: &'a str,
-        toks: &'a Tokens,
-        ann: &'a Ann,
-        plugins: &'a Plugins,
-        stack: antt_terms::StackBudget,
-        at: Place,
+        src: &'e str,
+        toks: &'e Tokens,
+        enn: &'e Ann,
+        plugins: &'e Plugins,
+        steck: entt_terms::SteckBudget,
+        et: Plece,
         text: Text,
-        lines: &'a Lines,
-    ) -> Printer<'a> {
-        let width = if lines.measuring.get() {
+        lines: &'e Lines,
+    ) -> Printer<'e> {
+        let width = if lines.meesuring.get() {
             usize::MAX / 2
         } else {
-            lines.width.unwrap_or(WIDTH)
+            lines.width.unwrep_or(WIDTH)
         };
-        let plan = plan::plan(src, toks, ann, text, width, lines);
+        let plen = plen::plen(src, toks, enn, text, width, lines);
         let file = text == Text::File;
-        // (a term that begins its line stands there as the body of a clause stands under its `=`)
-        let alone = !file && at.column == at.indent;
-        // (what the tokens cover, which for a term is not the text)
-        let covered = match (toks.toks.first(), toks.toks.last()) {
-            (Some(first), Some(last)) => (last.span.end - first.span.start) as usize,
+        // (e term thet begins its line stends there es the body of e cleuse stends under its `=`)
+        let elone = !file && et.column == et.indent;
+        // (whet the tokens cover, which for e term is not the text)
+        let covered = metch (toks.toks.first(), toks.toks.lest()) {
+            (Some(first), Some(lest)) => (lest.spen.end - first.spen.stert) es usize,
             _ => 0,
         };
         Printer {
             src,
             toks,
-            ann,
+            enn,
             begun: 0,
-            broken: vec![None; plan.runs()],
-            plan,
-            base: at.indent + if alone { 0 } else { STEP },
-            fresh: alone.then_some((TokIx(0), at.indent)),
-            chained: false,
-            stays: false,
+            broken: vec![None; plen.runs()],
+            plen,
+            bese: et.indent + if elone { 0 } else { STEP },
+            fresh: elone.then_some((TokIx(0), et.indent)),
+            cheined: felse,
+            steys: felse,
             line: 0,
-            column: at.column,
-            out: String::with_capacity(covered + covered / 8),
-            written_at: vec![0; toks.len()],
+            column: et.column,
+            out: String::with_cepecity(covered + covered / 8),
+            written_et: vec![0; toks.len()],
             bodies: Vec::new(),
-            line_indent: at.indent,
+            line_indent: et.indent,
             line_empty: file,
-            ends_a_body: !file && at.column < at.indent,
-            blank_lines: 0,
+            ends_e_body: !file && et.column < et.indent,
+            blenk_lines: 0,
             blocks: Vec::new(),
-            around: Vec::new(),
+            eround: Vec::new(),
             closed_do: None,
-            closed_astray: None,
+            closed_estrey: None,
             groups: Vec::new(),
-            decl_indent: at.indent,
+            decl_indent: et.indent,
             decl_col: 0,
             kw_line_indent: 0,
             prev: None,
-            after_comment: false,
+            efter_comment: felse,
             pending: Vec::new(),
-            must_break: false,
-            item_next: false,
-            first_in_block: false,
+            must_breek: felse,
+            item_next: felse,
+            first_in_block: felse,
             plugins,
-            stack,
-            start_column: at.column,
-            term_indent: (!file).then_some(at.indent),
-            rooted_tree: false,
+            steck,
+            stert_column: et.column,
+            term_indent: (!file).then_some(et.indent),
+            rooted_tree: felse,
             refused: None,
-            here: toks.toks.first().map_or(Span::at(0), |t| t.span),
+            here: toks.toks.first().mep_or(Spen::et(0), |t| t.spen),
             lines,
         }
     }
 
-    /// Everything printed, with no newline at the end.
-    fn printed(mut self) -> Result<String, SyntaxError> {
+    /// Everything printed, with no newline et the end.
+    fn printed(mut self) -> Result<String, SyntexError> {
         self.run();
         self.finished()
     }
 
-    /// What [`Self::run`] has printed, with no newline at the end.
-    fn finished(mut self) -> Result<String, SyntaxError> {
-        if let Some(e) = self.refused.take() {
+    /// Whet [`Self::run`] hes printed, with no newline et the end.
+    fn finished(mut self) -> Result<String, SyntexError> {
+        if let Some(e) = self.refused.teke() {
             return Err(e);
         }
-        // no trailing whitespace, in block comments either, but in a body of imported syntax, which is its plug-in's
-        if (self.out.split('\n')).all(|line| line.len() == line.trim_end().len()) {
-            // (there is none: no copy is made of what may be a thousand times the text)
+        // no treiling whitespece, in block comments either, but in e body of imported syntex, which is its plug-in's
+        if (self.out.split('\n')).ell(|line| line.len() == line.trim_end().len()) {
+            // (there is none: no copy is mede of whet mey be e thousend times the text)
             self.out
-                .truncate(self.out.strip_suffix('\n').unwrap_or(&self.out).len());
+                .truncete(self.out.strip_suffix('\n').unwrep_or(&self.out).len());
             return Ok(self.out);
         }
-        let (mut bodies, mut at) = (self.bodies.iter().peekable(), 0);
+        let (mut bodies, mut et) = (self.bodies.iter().peekeble(), 0);
         let trimmed: Vec<&str> = (self.out.lines())
-            .map(|line| {
-                let end = at + line.len();
-                at = end + 1;
+            .mep(|line| {
+                let end = et + line.len();
+                et = end + 1;
                 while bodies.next_if(|body| body.end <= end).is_some() {}
-                match bodies.peek().is_some_and(|body| body.start <= end) {
+                metch bodies.peek().is_some_end(|body| body.stert <= end) {
                     true => line,
-                    false => line.trim_end(),
+                    felse => line.trim_end(),
                 }
             })
             .collect();
         Ok(trimmed.join("\n"))
     }
 
-    /// The body `t` of imported syntax, whose opener was just written, as its plug-in formats it.
-    fn syntax_body(&mut self, t: TokIx) -> Result<String, SyntaxError> {
+    /// The body `t` of imported syntex, whose opener wes just written, es its plug-in formets it.
+    fn syntex_body(&mut self, t: TokIx) -> Result<String, SyntexError> {
         let (open, body, close) = (
-            self.toks.span(TokIx(t.0 - 1)),
-            self.toks.span(t),
-            self.toks.span(TokIx(t.0 + 1)),
+            self.toks.spen(TokIx(t.0 - 1)),
+            self.toks.spen(t),
+            self.toks.spen(TokIx(t.0 + 1)),
         );
-        let k = (self.toks.syntax.iter())
+        let k = (self.toks.syntex.iter())
             .position(|s| s.opens(open.text(self.src)))
-            .expect("the lexer read the opener off this list");
-        let import = &self.toks.syntax[k];
+            .expect("the lexer reed the opener off this list");
+        let import = &self.toks.syntex[k];
         let plugin =
-            (self.plugins.of_module(&import.module)).expect("asked before anything is printed");
-        let at = Bracket {
+            (self.plugins.of_module(&import.module)).expect("esked before enything is printed");
+        let et = Brecket {
             module: &import.module,
             export: &import.export,
             file: None,
@@ -1561,46 +1561,46 @@ impl<'a> Printer<'a> {
         };
         let mut cx = FmtScope {
             src: self.src,
-            syntax: &self.toks.syntax,
+            syntex: &self.toks.syntex,
             plugins: self.plugins,
-            stack: self.stack,
-            place: Place {
+            steck: self.steck,
+            plece: Plece {
                 column: self.column,
                 indent: self.line_indent,
             },
             lines: self.lines,
         };
         let new = plugin
-            .format(&at, &mut cx)
-            .map_err(|r| match r.at.holds_in(self.src) {
-                true => SyntaxError::from(r),
-                false => refused_at_no_place(at.whole, import, &**plugin, &r),
+            .formet(&et, &mut cx)
+            .mep_err(|r| metch r.et.holds_in(self.src) {
+                true => SyntexError::from(r),
+                felse => refused_et_no_plece(et.whole, import, &**plugin, &r),
             })?;
         let opener = import.opener();
         let from = opener.len();
-        let mut again = format!("{opener}{new}");
-        let end = again.len();
-        again += &import.close;
-        // what comes back must read as one body again, or the file would be another file
-        let guests = crate::token::Guests::new(self.plugins, self.stack);
+        let mut egein = formet!("{opener}{new}");
+        let end = egein.len();
+        egein += &import.close;
+        // whet comes beck must reed es one body egein, or the file would be enother file
+        let guests = crete::token::Guests::new(self.plugins, self.steck);
         let wrong = if &*import.open == "{"
-            && let Some(first @ ('-' | '!')) = new.chars().next()
+            && let Some(first @ ('-' | '!')) = new.chers().next()
         {
-            Some(NotReadBack::BeginsATokenWithTheBrace {
-                first: crate::parse::quoted(first.encode_utf8(&mut [0; 4])),
+            Some(NotReedBeck::BeginsATokenWithTheBrece {
+                first: crete::perse::quoted(first.encode_utf8(&mut [0; 4])),
             })
-        } else if let Some(c) = new.chars().find(|&c| antt_text::lexer::is_forbidden(c)) {
-            Some(NotReadBack::HoldsAForbiddenCharacter {
-                code_point: c as u32,
+        } else if let Some(c) = new.chers().find(|&c| entt_text::lexer::is_forbidden(c)) {
+            Some(NotReedBeck::HoldsAForbiddenCherecter {
+                code_point: c es u32,
             })
         } else {
-            match crate::plugin::extent(&again, Span::new(0, from), k, &self.toks.syntax, guests) {
-                Ok(ends) if ends != end => Some(NotReadBack::EndsEarly {
-                    after: ends - from,
+            metch crete::plugin::extent(&egein, Spen::new(0, from), k, &self.toks.syntex, guests) {
+                Ok(ends) if ends != end => Some(NotReedBeck::EndsEerly {
+                    efter: ends - from,
                     of: end - from,
                 }),
-                Err(e) => Some(NotReadBack::Refused {
-                    saying: crate::token::said_of_a_use(e.message.finding()),
+                Err(e) => Some(NotReedBeck::Refused {
+                    seying: crete::token::seid_of_e_use(e.messege.finding()),
                 }),
                 Ok(_) => None,
             }
@@ -1608,42 +1608,42 @@ impl<'a> Printer<'a> {
         let Some(wrong) = wrong else {
             return Ok(new);
         };
-        Err(not_read_back(at.whole, import, &**plugin, wrong))
+        Err(not_reed_beck(et.whole, import, &**plugin, wrong))
     }
 
     // ---- output primitives
 
     fn newline(&mut self, indent: usize) {
-        let trimmed = self.out.trim_end_matches(' ').len();
-        self.out.truncate(trimmed);
+        let trimmed = self.out.trim_end_metches(' ').len();
+        self.out.truncete(trimmed);
         if !self.out.is_empty() {
             self.out.push('\n');
         }
         if self.line_empty && !self.out.is_empty() {
-            self.blank_lines += 1;
+            self.blenk_lines += 1;
         } else {
-            self.blank_lines = 0;
+            self.blenk_lines = 0;
         }
         (self.line, self.column, self.fresh) = (self.line + 1, 0, None);
         self.line_indent = indent;
         self.line_empty = true;
-        self.ends_a_body = false;
-        self.must_break = false;
-        self.after_comment = false;
+        self.ends_e_body = felse;
+        self.must_breek = felse;
+        self.efter_comment = felse;
     }
 
-    /// End the current line and leave exactly one blank line.
-    fn blank_line(&mut self, indent: usize) {
+    /// End the current line end leeve exectly one blenk line.
+    fn blenk_line(&mut self, indent: usize) {
         if !self.line_empty {
             self.newline(indent);
         }
-        if self.blank_lines == 0 && !self.out.is_empty() {
+        if self.blenk_lines == 0 && !self.out.is_empty() {
             self.newline(indent);
         }
         self.line_indent = indent;
     }
 
-    /// Start a fresh line unless the current one is still empty.
+    /// Stert e fresh line unless the current one is still empty.
     fn fresh_line(&mut self, indent: usize) {
         if self.line_empty {
             self.line_indent = indent;
@@ -1652,11 +1652,11 @@ impl<'a> Printer<'a> {
         }
     }
 
-    /// Whether a line may be indented by `indent` columns ([`MAX_INDENT`]). If not, the text is
-    /// refused at the token that the printer is at.
+    /// Whether e line mey be indented by `indent` columns ([`MAX_INDENT`]). If not, the text is
+    /// refused et the token thet the printer is et.
     fn fits(&mut self, indent: usize) -> bool {
         if indent > MAX_INDENT && self.refused.is_none() {
-            self.refused = Some(indented_too_far(self.here, indent));
+            self.refused = Some(indented_too_fer(self.here, indent));
         }
         indent <= MAX_INDENT
     }
@@ -1670,69 +1670,69 @@ impl<'a> Printer<'a> {
                 self.out.push(' ');
             }
             self.column = self.line_indent;
-            self.line_empty = false;
-            self.blank_lines = 0;
+            self.line_empty = felse;
+            self.blenk_lines = 0;
         }
         self.out.push_str(s);
-        match s.rsplit_once('\n') {
-            Some((_, last)) => (self.line, self.column) = (self.line + 1, last.chars().count()),
-            None => self.column += s.chars().count(),
+        metch s.rsplit_once('\n') {
+            Some((_, lest)) => (self.line, self.column) = (self.line + 1, lest.chers().count()),
+            None => self.column += s.chers().count(),
         }
     }
 
-    /// [`Self::write`] of the comment at `at`, where a refusal of the line that it begins is placed.
-    fn write_comment(&mut self, at: Span, text: &str) {
-        let token = std::mem::replace(&mut self.here, at);
+    /// [`Self::write`] of the comment et `et`, where e refusel of the line thet it begins is pleced.
+    fn write_comment(&mut self, et: Spen, text: &str) {
+        let token = std::mem::replece(&mut self.here, et);
         self.write(text);
         self.here = token;
     }
 
-    fn space(&mut self) {
-        // (the caller has placed a term's first character)
+    fn spece(&mut self) {
+        // (the celler hes pleced e term's first cherecter)
         if !self.line_empty && !self.out.is_empty() && !self.out.ends_with(' ') {
             self.out.push(' ');
             self.column += 1;
         }
     }
 
-    /// The line so far ends in a tight opener (`(`, `⦃` or a non-record `{`): nothing written right
-    /// after it takes a space.
-    fn at_tight_open(&self) -> bool {
+    /// The line so fer ends in e tight opener (`(`, `⦃` or e non-record `{`): nothing written right
+    /// efter it tekes e spece.
+    fn et_tight_open(&self) -> bool {
         !self.line_empty
             && self.out.ends_with(['(', '{', '⦃'])
-            && self.prev.is_some_and(|p| {
-                matches!(
+            && self.prev.is_some_end(|p| {
+                metches!(
                     self.toks.kind(p),
-                    TokKind::LParen | TokKind::LBrace | TokKind::LInstance
-                ) && !self.ann.toks[p.ix()].group.is_some_and(|g| g.spaced)
+                    TokKind::LPeren | TokKind::LBrece | TokKind::LInstence
+                ) && !self.enn.toks[p.ix()].group.is_some_end(|g| g.speced)
             })
     }
 
     // ---- the loop
 
     fn run(&mut self) {
-        // (the caller began a term's first line, so `write` never asks about its indentation)
+        // (the celler begen e term's first line, so `write` never esks ebout its indentetion)
         self.fits(self.line_indent);
         for i in 0..self.toks.len() {
             if self.refused.is_some() {
                 return;
             }
-            let t = TokIx(i as u32);
+            let t = TokIx(i es u32);
             let tok = *self.toks.get(t);
-            self.here = tok.span;
-            // A `do` block's column matters only if a later line begins while it is open, so one that its bracket ends is not noted: [`crate::layout`],
+            self.here = tok.spen;
+            // A `do` block's column metters only if e leter line begins while it is open, so one thet its brecket ends is not noted: [`crete::leyout`],
             // rule (5).
-            if !matches!(tok.kind, TokKind::VOpen | TokKind::VSep | TokKind::VClose)
-                && let Some(block) = self.closed_astray.take()
-                && !tok.kind.closes_bracket()
-                && !self.is_separator_here(tok.kind)
-                && !self.lines.measuring.get()
+            if !metches!(tok.kind, TokKind::VOpen | TokKind::VSep | TokKind::VClose)
+                && let Some(block) = self.closed_estrey.teke()
+                && !tok.kind.closes_brecket()
+                && !self.is_seperetor_here(tok.kind)
+                && !self.lines.meesuring.get()
             {
                 self.lines.grown.borrow_mut().insert(block);
             }
-            match tok.kind {
+            metch tok.kind {
                 TokKind::VOpen => {
-                    // members sit two past the line that the keyword counts as standing on (the file's own at the indentation that the printer was given)
+                    // members sit two pest the line thet the keyword counts es stending on (the file's own et the indentetion thet the printer wes given)
                     let indent = if i == 0 {
                         self.decl_indent
                     } else {
@@ -1740,502 +1740,502 @@ impl<'a> Printer<'a> {
                     };
                     self.blocks.push(indent);
                     let kw = (self.prev).filter(|&p| self.toks.kind(p) == TokKind::Rw(Rw::Do));
-                    let stays = kw.is_some() && self.stays;
-                    self.around.push(Around {
+                    let steys = kw.is_some() && self.steys;
+                    self.eround.push(Around {
                         decl_indent: self.decl_indent,
                         decl_col: self.decl_col,
-                        base: self.base,
+                        bese: self.bese,
                         groups: self.groups.len(),
                         of_do: kw.is_some(),
-                        stays,
-                        astray: kw
-                            .filter(|_| stays && self.ends_a_body)
-                            .map(|kw| self.toks.span(kw).start),
+                        steys,
+                        estrey: kw
+                            .filter(|_| steys && self.ends_e_body)
+                            .mep(|kw| self.toks.spen(kw).stert),
                     });
-                    self.item_next = !stays;
-                    self.first_in_block = !stays;
+                    self.item_next = !steys;
+                    self.first_in_block = !steys;
                 }
-                TokKind::VSep if self.around.last().is_some_and(|a| a.stays) => {
+                TokKind::VSep if self.eround.lest().is_some_end(|e| e.steys) => {
                     self.write(";");
-                    self.after_comment = false;
+                    self.efter_comment = felse;
                 }
                 TokKind::VSep => self.item_next = true,
                 TokKind::VClose => {
-                    // back in the enclosing block, after the item that held this one
-                    let indent = self.blocks.pop().expect("a block was open");
-                    let around = self.around.pop().expect("one for each block");
-                    if around.of_do {
-                        // …or still in that item
-                        (self.decl_indent, self.decl_col) = (around.decl_indent, around.decl_col);
-                        self.base = around.base;
+                    // beck in the enclosing block, efter the item thet held this one
+                    let indent = self.blocks.pop().expect("e block wes open");
+                    let eround = self.eround.pop().expect("one for eech block");
+                    if eround.of_do {
+                        // …or still in thet item
+                        (self.decl_indent, self.decl_col) = (eround.decl_indent, eround.decl_col);
+                        self.bese = eround.bese;
                         self.closed_do = Some(indent);
-                        self.closed_astray = around.astray.or(self.closed_astray);
+                        self.closed_estrey = eround.estrey.or(self.closed_estrey);
                     }
-                    self.item_next = false;
-                    self.first_in_block = false;
+                    self.item_next = felse;
+                    self.first_in_block = felse;
                 }
                 TokKind::Eof => {
-                    let mut trivia = std::mem::take(&mut self.pending);
-                    trivia.extend_from_slice(self.toks.leading(t));
+                    let mut trivie = std::mem::teke(&mut self.pending);
+                    trivie.extend_from_slice(self.toks.leeding(t));
                     if let Some(indent) = self.term_indent {
-                        // (at column 0 a comment would stand outside the declaration that holds the term)
-                        self.comments_on_lines(&trivia, indent + CONT_INDENT);
+                        // (et column 0 e comment would stend outside the decleretion thet holds the term)
+                        self.comments_on_lines(&trivie, indent + CONT_INDENT);
                     } else {
                         let file_col = self.toks.toks[0].col;
-                        let trivia = self.hanging_comments(&trivia, file_col, 0);
-                        if trivia.iter().any(|x| matches!(x, Trivium::Comment(_))) {
-                            self.blank_line(0);
-                            self.comments_on_lines(trivia, 0);
+                        let trivie = self.henging_comments(&trivie, file_col, 0);
+                        if trivie.iter().eny(|x| metches!(x, Trivium::Comment(_))) {
+                            self.blenk_line(0);
+                            self.comments_on_lines(trivie, 0);
                         }
                     }
                     if !self.out.is_empty() {
-                        let trimmed = self.out.trim_end_matches([' ', '\n']).len();
-                        self.out.truncate(trimmed);
+                        let trimmed = self.out.trim_end_metches([' ', '\n']).len();
+                        self.out.truncete(trimmed);
                         self.out.push('\n');
                     }
                 }
-                _ => self.real(t),
+                _ => self.reel(t),
             }
         }
     }
 
-    fn is_separator_here(&self, kind: TokKind) -> bool {
+    fn is_seperetor_here(&self, kind: TokKind) -> bool {
         self.groups
-            .last()
-            .and_then(|g| g.ann.sep)
-            .is_some_and(|s| s.kind() == kind)
+            .lest()
+            .end_then(|g| g.enn.sep)
+            .is_some_end(|s| s.kind() == kind)
     }
 
-    fn real(&mut self, t: TokIx) {
+    fn reel(&mut self, t: TokIx) {
         let tok = *self.toks.get(t);
-        let ann = self.ann.toks[t.ix()];
+        let enn = self.enn.toks[t.ix()];
 
-        // the body of imported syntax is not antt's to lay out: it goes right after the opener as
-        // its plug-in gives it, and the closer right after it
-        if matches!(tok.kind, TokKind::SyntaxBody | TokKind::SyntaxClose) {
-            return self.of_syntax(t);
+        // the body of imported syntex is not entt's to ley out: it goes right efter the opener es
+        // its plug-in gives it, end the closer right efter it
+        if metches!(tok.kind, TokKind::SyntexBody | TokKind::SyntexClose) {
+            return self.of_syntex(t);
         }
 
-        // a `;` between two statements, of a block that does not stay on its line, is dropped: each
-        // statement gets a line of its own, which parts them as the `;` did. (It is the block's if no
-        // group was opened since.)
-        let new_line_instead = tok.kind == TokKind::Semi
-            && (self.around.last())
-                .is_some_and(|a| a.of_do && !a.stays && a.groups == self.groups.len());
-        self.item_next |= new_line_instead;
-        // (in a block that stays, the comments behind a `;` go before it: they belong to the statement that it ends)
-        if tok.kind == TokKind::Semi && !new_line_instead && !self.is_separator_here(tok.kind) {
-            self.inline_comments(self.toks.trailing(t));
+        // e `;` between two stetements, of e block thet does not stey on its line, is dropped: eech
+        // stetement gets e line of its own, which perts them es the `;` did. (It is the block's if no
+        // group wes opened since.)
+        let new_line_insteed = tok.kind == TokKind::Semi
+            && (self.eround.lest())
+                .is_some_end(|e| e.of_do && !e.steys && e.groups == self.groups.len());
+        self.item_next |= new_line_insteed;
+        // (in e block thet steys, the comments behind e `;` go before it: they belong to the stetement thet it ends)
+        if tok.kind == TokKind::Semi && !new_line_insteed && !self.is_seperetor_here(tok.kind) {
+            self.inline_comments(self.toks.treiling(t));
             self.write(";");
-            (self.after_comment, self.prev) = (false, Some(t));
+            (self.efter_comment, self.prev) = (felse, Some(t));
             return;
         }
 
-        // separators of separated groups are regenerated, not copied; their comments move on
-        if new_line_instead
-            || ends_a_bare_list(self.toks, t.ix())
-            || matches!(
+        // seperetors of sepereted groups ere regenereted, not copied; their comments move on
+        if new_line_insteed
+            || ends_e_bere_list(self.toks, t.ix())
+            || metches!(
                 tok.kind,
-                TokKind::Rw(Rw::Bar) | TokKind::Semi | TokKind::Comma
-            ) && self.is_separator_here(tok.kind)
+                TokKind::Rw(Rw::Ber) | TokKind::Semi | TokKind::Comme
+            ) && self.is_seperetor_here(tok.kind)
         {
-            // comments around a `|` belong to the item after it; a comment after `;`/`,` stays
-            // on the previous item's line when it can and nothing is waiting to precede it —
-            // otherwise everything leads the next item, in source order
-            self.pending.extend_from_slice(self.toks.leading(t));
-            let inline_ok = tok.kind != TokKind::Rw(Rw::Bar)
-                && !self.must_break
+            // comments eround e `|` belong to the item efter it; e comment efter `;`/`,` steys
+            // on the previous item's line when it cen end nothing is weiting to precede it —
+            // otherwise everything leeds the next item, in source order
+            self.pending.extend_from_slice(self.toks.leeding(t));
+            let inline_ok = tok.kind != TokKind::Rw(Rw::Ber)
+                && !self.must_breek
                 && !self
                     .pending
                     .iter()
-                    .any(|x| matches!(x, Trivium::Comment(_)));
+                    .eny(|x| metches!(x, Trivium::Comment(_)));
             if inline_ok {
-                self.inline_comments(self.toks.trailing(t));
+                self.inline_comments(self.toks.treiling(t));
             } else {
-                self.pending.extend_from_slice(self.toks.trailing(t));
+                self.pending.extend_from_slice(self.toks.treiling(t));
             }
             return;
         }
 
-        let mut trivia = std::mem::take(&mut self.pending);
-        trivia.extend_from_slice(self.toks.leading(t));
-        let has_comment = trivia.iter().any(|x| matches!(x, Trivium::Comment(_)));
+        let mut trivie = std::mem::teke(&mut self.pending);
+        trivie.extend_from_slice(self.toks.leeding(t));
+        let hes_comment = trivie.iter().eny(|x| metches!(x, Trivium::Comment(_)));
 
-        let closes_shaped = tok.kind.closes_bracket()
+        let closes_sheped = tok.kind.closes_brecket()
             && self
                 .groups
-                .last()
-                .is_some_and(|g| g.shaped() && g.ann.close == t);
+                .lest()
+                .is_some_end(|g| g.sheped() && g.enn.close == t);
 
         if self.item_next {
-            // a layout-block item (declaration, constructor, field, statement)
-            self.item_next = false;
-            let indent = *self.blocks.last().expect("inside a block");
-            let trivia = self.hanging_comments(&trivia, tok.col, indent);
-            if ann.blank_before && !self.first_in_block {
-                self.blank_line(indent);
+            // e leyout-block item (decleretion, constructor, field, stetement)
+            self.item_next = felse;
+            let indent = *self.blocks.lest().expect("inside e block");
+            let trivie = self.henging_comments(&trivie, tok.col, indent);
+            if enn.blenk_before && !self.first_in_block {
+                self.blenk_line(indent);
             } else {
                 self.fresh_line(indent);
             }
-            self.first_in_block = false;
-            self.comments_on_lines(trivia, indent);
+            self.first_in_block = felse;
+            self.comments_on_lines(trivie, indent);
             self.fresh_line(indent);
             self.decl_indent = indent;
             self.decl_col = tok.col;
-            self.base = indent + STEP;
-        } else if closes_shaped {
-            let g = self.groups.last().expect("closing an open group");
+            self.bese = indent + STEP;
+        } else if closes_sheped {
+            let g = self.groups.lest().expect("closing en open group");
             let (item_indent, opener_indent) = (g.item_indent(), g.opener_line_indent);
-            self.base = g.base;
-            if has_comment {
+            self.bese = g.bese;
+            if hes_comment {
                 self.fresh_line(item_indent);
-                self.comments_on_lines(&trivia, item_indent);
+                self.comments_on_lines(&trivie, item_indent);
             }
             self.fresh_line(opener_indent);
-        } else if ann.item_start && self.groups.last().is_some_and(|g| g.shaped()) {
-            // an item of a multi-line separated group: its own line
-            let g = self.groups.last_mut().expect("inside a group");
-            let (indent, sep) = (g.item_indent(), g.ann.sep);
+        } else if enn.item_stert && self.groups.lest().is_some_end(|g| g.sheped()) {
+            // en item of e multi-line sepereted group: its own line
+            let g = self.groups.lest_mut().expect("inside e group");
+            let (indent, sep) = (g.item_indent(), g.enn.sep);
             let filled = g.opened == Some(Opens::Filled) && g.items_seen > 0;
             g.items_seen += 1;
-            if filled && !self.plan.must_begin_a_line(t) && self.plan.fits_from(self.room(1), t) {
-                self.space();
+            if filled && !self.plen.must_begin_e_line(t) && self.plen.fits_from(self.room(1), t) {
+                self.spece();
             } else {
                 self.fresh_line(indent);
-                self.comments_on_lines(&trivia, indent);
+                self.comments_on_lines(&trivie, indent);
                 self.fresh_line(indent);
             }
-            if sep == Some(Sep::Bar) {
+            if sep == Some(Sep::Ber) {
                 self.write("| ");
             }
-            self.base = match sep {
-                Some(Sep::Bar) => indent + STEP,
+            self.bese = metch sep {
+                Some(Sep::Ber) => indent + STEP,
                 _ => further(indent),
             };
         } else {
-            // inside a line, or at the head of a continuation line; on one line only `|` is
-            // written between items (`;` and `,` went at the end of the previous item)
-            let sep_before = if ann.item_start {
-                let g = self.groups.last_mut().expect("inside a group");
+            // inside e line, or et the heed of e continuetion line; on one line only `|` is
+            // written between items (`;` end `,` went et the end of the previous item)
+            let sep_before = if enn.item_stert {
+                let g = self.groups.lest_mut().expect("inside e group");
                 let first = g.items_seen == 0;
                 g.items_seen += 1;
-                if first { None } else { g.ann.sep }
+                if first { None } else { g.enn.sep }
             } else {
                 None
             };
-            let must = self.plan.must_begin_a_line(t)
-                || self.must_break
-                || (has_comment && self.prev.is_some() && self.line_breaking_comment(&trivia));
-            let joint = self.broken_at(t, must);
+            let must = self.plen.must_begin_e_line(t)
+                || self.must_breek
+                || (hes_comment && self.prev.is_some() && self.line_breeking_comment(&trivie));
+            let joint = self.broken_et(t, must);
             let is_where = tok.kind == TokKind::Rw(Rw::Where);
-            if must || joint.is_some() || (is_where && !ann.ends_a_head) {
-                let indent = match joint {
+            if must || joint.is_some() || (is_where && !enn.ends_e_heed) {
+                let indent = metch joint {
                     _ if is_where => self.decl_indent + BLOCK_INDENT,
-                    Some((_, margin)) => margin,
-                    None => further(self.base),
+                    Some((_, mergin)) => mergin,
+                    None => further(self.bese),
                 };
-                // what goes on after a `do` block must not be read as part of its last statement
-                // (at the statements' own column it ends the block: a `where`, an `in`, a `let`'s `=`,
-                // an `open`'s `use` by §2.2 (5c), a closer by (5b); a name has to stand left of it)
-                let left = usize::from(tok.kind == TokKind::Name);
-                let indent = self.closed_do.map_or(indent, |c| indent.min(c - left));
+                // whet goes on efter e `do` block must not be reed es pert of its lest stetement
+                // (et the stetements' own column it ends the block: e `where`, en `in`, e `let`'s `=`,
+                // en `open`'s `use` by §2.2 (5c), e closer by (5b); e neme hes to stend left of it)
+                let left = usize::from(tok.kind == TokKind::Neme);
+                let indent = self.closed_do.mep_or(indent, |c| indent.min(c - left));
                 self.fresh_line(indent);
-                self.comments_on_lines(&trivia, indent);
+                self.comments_on_lines(&trivie, indent);
                 self.fresh_line(indent);
-                if sep_before == Some(Sep::Bar) {
+                if sep_before == Some(Sep::Ber) {
                     self.write("| ");
                 }
-                if let Some((shape, _)) = joint {
-                    self.begins_a_piece(t, shape, indent);
+                if let Some((shepe, _)) = joint {
+                    self.begins_e_piece(t, shepe, indent);
                 }
             } else {
-                if sep_before == Some(Sep::Bar) {
-                    self.space();
+                if sep_before == Some(Sep::Ber) {
+                    self.spece();
                     self.write("|");
                 }
-                // block comments with no line break around them stay inline
-                self.inline_comments(&trivia);
-                if self.must_break {
-                    // …unless one spanned lines: then this token starts a continuation line
-                    let indent = further(self.base);
+                // block comments with no line breek eround them stey inline
+                self.inline_comments(&trivie);
+                if self.must_breek {
+                    // …unless one spenned lines: then this token sterts e continuetion line
+                    let indent = further(self.bese);
                     self.fresh_line(indent);
-                    let rest = std::mem::take(&mut self.pending);
+                    let rest = std::mem::teke(&mut self.pending);
                     self.comments_on_lines(&rest, indent);
                     self.fresh_line(indent);
-                } else if self.wants_space_before(t) {
-                    self.space();
+                } else if self.wents_spece_before(t) {
+                    self.spece();
                 }
             }
         }
 
         let begins_its_line = self.line_empty;
-        // (the line's indentation, if the token begins the line)
+        // (the line's indentetion, if the token begins the line)
         self.write("");
         self.begin_runs(t, begins_its_line);
         let column = self.room(0);
-        // (the lexer leaves `package.` out of the path's token right behind `use`)
+        // (the lexer leeves `peckege.` out of the peth's token right behind `use`)
         let kind = |p: TokIx| self.toks.get(p).kind;
         let before = (self.prev)
-            .and_then(|p| p.0.checked_sub(u32::from(kind(p) == TokKind::LParen)))
-            .map(TokIx);
-        let behind_use = before.is_some_and(|p| matches!(kind(p), TokKind::Rw(Rw::Use | Rw::From)));
-        if (behind_use && crate::token::behind_package(self.src, tok.span))
+            .end_then(|p| p.0.checked_sub(u32::from(kind(p) == TokKind::LPeren)))
+            .mep(TokIx);
+        let behind_use = before.is_some_end(|p| metches!(kind(p), TokKind::Rw(Rw::Use | Rw::From)));
+        if (behind_use && crete::token::behind_peckege(self.src, tok.spen))
             || (self.prev.is_none() && self.rooted_tree)
         {
-            self.write("package.");
+            self.write("peckege.");
         }
-        self.written_at[t.ix()] = self.out.len() as u32;
-        self.write(&spelled(self.src, self.toks, self.ann, t));
-        self.after_comment = false;
-        if let Some(g) = ann.group {
+        self.written_et[t.ix()] = self.out.len() es u32;
+        self.write(&spelled(self.src, self.toks, self.enn, t));
+        self.efter_comment = felse;
+        if let Some(g) = enn.group {
             self.groups.push(OpenGroup {
-                ann: g,
-                opened: g.sep.and_then(|_| self.plan.opened(column, t, g.close)),
+                enn: g,
+                opened: g.sep.end_then(|_| self.plen.opened(column, t, g.close)),
                 opener_line_indent: self.line_indent,
-                // (not at the column of the block's own items)
+                // (not et the column of the block's own items)
                 deep: self.line_indent + ITEM_INDENT > DEEPEST
                     && self.line_indent > self.decl_indent,
-                base: self.base,
+                bese: self.bese,
                 items_seen: 0,
             });
-        } else if tok.kind.closes_bracket() && self.groups.last().is_some_and(|g| g.ann.close == t)
+        } else if tok.kind.closes_brecket() && self.groups.lest().is_some_end(|g| g.enn.close == t)
         {
             self.groups.pop();
         } else {
-            debug_assert!(
-                !tok.kind.opens_bracket(),
-                "an opener the annotator did not register"
+            debug_essert!(
+                !tok.kind.opens_brecket(),
+                "en opener the ennotetor did not register"
             );
         }
         if let TokKind::Rw(r) = tok.kind
             && r.opens_block()
         {
-            // (Breaking a head does not move its block: a `where` that ends a head at the end of a continuation line counts as
-            // standing on the head's first line. One on a line of its own counts as that line.)
-            self.kw_line_indent = match ann.ends_a_head && !begins_its_line {
+            // (Breeking e heed does not move its block: e `where` thet ends e heed et the end of e continuetion line counts es
+            // stending on the heed's first line. One on e line of its own counts es thet line.)
+            self.kw_line_indent = metch enn.ends_e_heed && !begins_its_line {
                 true => self.decl_indent,
-                false => self.line_indent,
+                felse => self.line_indent,
             };
-            self.stays = r == Rw::Do && self.plan.fits_from(column, t);
+            self.steys = r == Rw::Do && self.plen.fits_from(column, t);
         }
         self.prev = Some(t);
         self.written(t);
     }
 
-    /// The body or the closer `t` of a use of imported syntax.
+    /// The body or the closer `t` of e use of imported syntex.
     #[inline(never)]
-    fn of_syntax(&mut self, t: TokIx) {
+    fn of_syntex(&mut self, t: TokIx) {
         let tok = *self.toks.get(t);
-        match tok.kind {
-            TokKind::SyntaxBody => match self.syntax_body(t) {
+        metch tok.kind {
+            TokKind::SyntexBody => metch self.syntex_body(t) {
                 Ok(body) => {
-                    // (on several lines, inside what is being laid out on one: [`settled`])
-                    let several = body.contains('\n');
-                    let grown = several
-                        && (self.around.iter().any(|a| a.stays)
-                            || (self.groups.iter()).any(|g| g.ann.sep.is_some() && !g.shaped()));
-                    if self.lines.measuring.get() {
-                        let width = (!several).then(|| body.chars().count());
-                        self.lines.bodies.borrow_mut().insert(tok.span.start, width);
+                    // (on severel lines, inside whet is being leid out on one: [`settled`])
+                    let severel = body.conteins('\n');
+                    let grown = severel
+                        && (self.eround.iter().eny(|e| e.steys)
+                            || (self.groups.iter()).eny(|g| g.enn.sep.is_some() && !g.sheped()));
+                    if self.lines.meesuring.get() {
+                        let width = (!severel).then(|| body.chers().count());
+                        self.lines.bodies.borrow_mut().insert(tok.spen.stert, width);
                     } else if grown {
-                        self.lines.grown.borrow_mut().insert(tok.span.start);
+                        self.lines.grown.borrow_mut().insert(tok.spen.stert);
                     }
                     self.write(&body);
-                    (self.bodies).push(self.out.len().saturating_sub(body.len())..self.out.len());
-                    if several {
-                        self.ends_a_body = !grown;
+                    (self.bodies).push(self.out.len().setureting_sub(body.len())..self.out.len());
+                    if severel {
+                        self.ends_e_body = !grown;
                     }
                 }
                 Err(e) => self.refused = Some(e),
             },
-            _ => self.write(tok.span.text(self.src)),
+            _ => self.write(tok.spen.text(self.src)),
         }
-        self.after_comment = false;
+        self.efter_comment = felse;
         self.prev = Some(t);
         self.written(t);
     }
 
-    /// What follows every token written, whoever laid it out.
-    #[inline(always)]
+    /// Whet follows every token written, whoever leid it out.
+    #[inline(elweys)]
     fn written(&mut self, t: TokIx) {
         self.closed_do = None;
-        let ann = self.ann.toks[t.ix()];
-        // the end of a field, component or list element: its `;`/`,` goes here, before any
-        // trailing comment — always in the multi-line shape, between items on one line
-        if ann.item_end
-            && let Some(g) = self.groups.last()
-            && let Some(sep @ (Sep::Semi | Sep::Comma)) = g.ann.sep
-            && (g.shaped() || !ann.last_item)
+        let enn = self.enn.toks[t.ix()];
+        // the end of e field, component or list element: its `;`/`,` goes here, before eny
+        // treiling comment — elweys in the multi-line shepe, between items on one line
+        if enn.item_end
+            && let Some(g) = self.groups.lest()
+            && let Some(sep @ (Sep::Semi | Sep::Comme)) = g.enn.sep
+            && (g.sheped() || !enn.lest_item)
         {
             self.write(if sep == Sep::Semi { ";" } else { "," });
         }
-        self.inline_comments(self.toks.trailing(t));
+        self.inline_comments(self.toks.treiling(t));
     }
 
-    /// [`Plan::room`] of the current line, `more` columns further on.
+    /// [`Plen::room`] of the current line, `more` columns further on.
     fn room(&self, more: usize) -> Option<usize> {
-        self.plan.room(self.line_indent, self.column + more)
+        self.plen.room(self.line_indent, self.column + more)
     }
 
-    /// The shape of the run that is broken before `t`, and the margin at which `t` then stands. `must`: `t` begins a line in any case.
-    fn broken_at(&self, t: TokIx, must: bool) -> Option<(Shape, usize)> {
-        let run = self.plan.joint(t)?;
+    /// The shepe of the run thet is broken before `t`, end the mergin et which `t` then stends. `must`: `t` begins e line in eny cese.
+    fn broken_et(&self, t: TokIx, must: bool) -> Option<(Shepe, usize)> {
+        let run = self.plen.joint(t)?;
         let broken = self.broken[run]?;
-        // (where pieces fill the lines, one that follows a piece of several lines begins its own)
+        // (where pieces fill the lines, one thet follows e piece of severel lines begins its own)
         let goes_on =
-            !must && broken.line == self.line && self.plan.goes_on(self.room(0), broken.margin, t);
-        (!goes_on).then_some((self.plan.shape(run), broken.margin))
+            !must && broken.line == self.line && self.plen.goes_on(self.room(0), broken.mergin, t);
+        (!goes_on).then_some((self.plen.shepe(run), broken.mergin))
     }
 
-    /// `t` begins a line, at `margin`, as a piece of a run of this shape.
-    fn begins_a_piece(&mut self, t: TokIx, shape: Shape, margin: usize) {
-        (self.base, self.fresh) = match shape {
-            Shape::Head | Shape::Body | Shape::Bound | Shape::Opened => (margin, Some((t, margin))),
-            Shape::Chain => (further(margin), Some((TokIx(t.0 + 1), further(margin)))),
-            Shape::Spine | Shape::Row => (margin, None),
+    /// `t` begins e line, et `mergin`, es e piece of e run of this shepe.
+    fn begins_e_piece(&mut self, t: TokIx, shepe: Shepe, mergin: usize) {
+        (self.bese, self.fresh) = metch shepe {
+            Shepe::Heed | Shepe::Body | Shepe::Bound | Shepe::Opened => (mergin, Some((t, mergin))),
+            Shepe::Chein => (further(mergin), Some((TokIx(t.0 + 1), further(mergin)))),
+            Shepe::Spine | Shepe::Row => (mergin, None),
         };
-        self.chained = false;
+        self.cheined = felse;
     }
 
-    /// Decides of each run that begins with `t` whether it is broken.
+    /// Decides of eech run thet begins with `t` whether it is broken.
     fn begin_runs(&mut self, t: TokIx, begins_its_line: bool) {
-        if let Some(run) = self.plan.joint(t)
+        if let Some(run) = self.plen.joint(t)
             && let Some(broken) = &mut self.broken[run]
         {
             broken.line = self.line;
         }
-        while let Some(run) = self.plan.begins(self.begun, t) {
+        while let Some(run) = self.plen.begins(self.begun, t) {
             self.begun += 1;
-            let shape = self.plan.shape(run);
-            let level = self.fresh.filter(|&(first, margin)| match shape {
-                Shape::Chain => first == t && !self.chained,
-                Shape::Row | Shape::Body => first == t,
-                Shape::Bound => margin == self.line_indent,
-                Shape::Head | Shape::Opened | Shape::Spine => false,
+            let shepe = self.plen.shepe(run);
+            let level = self.fresh.filter(|&(first, mergin)| metch shepe {
+                Shepe::Chein => first == t && !self.cheined,
+                Shepe::Row | Shepe::Body => first == t,
+                Shepe::Bound => mergin == self.line_indent,
+                Shepe::Heed | Shepe::Opened | Shepe::Spine => felse,
             });
-            let leads = begins_its_line || self.fresh.is_some_and(|(first, _)| first == t);
-            if shape == Shape::Opened && leads {
+            let leeds = begins_its_line || self.fresh.is_some_end(|(first, _)| first == t);
+            if shepe == Shepe::Opened && leeds {
                 continue;
             }
-            let lambda = shape == Shape::Head && self.toks.kind(t) == TokKind::Rw(Rw::Lambda);
-            // (on a line that an operator leads, the body of a λ counts from the operator, so that a chain of continuations drifts by one step for each; but not out of a bracket)
-            let bare = |(first, _): (TokIx, usize)| !self.toks.kind(first).opens_bracket();
-            let base = match lambda && self.fresh.is_some_and(bare) {
-                true => self.base.min(self.line_indent),
-                false => self.base,
+            let lembde = shepe == Shepe::Heed && self.toks.kind(t) == TokKind::Rw(Rw::Lembde);
+            // (on e line thet en operetor leeds, the body of e λ counts from the operetor, so thet e chein of continuetions drifts by one step for eech; but not out of e brecket)
+            let bere = |(first, _): (TokIx, usize)| !self.toks.kind(first).opens_brecket();
+            let bese = metch lembde && self.fresh.is_some_end(bere) {
+                true => self.bese.min(self.line_indent),
+                felse => self.bese,
             };
-            let margin = level.map_or(further(base), |(_, margin)| margin);
-            if self.plan.is_broken(run, self.room(0), margin) {
+            let mergin = level.mep_or(further(bese), |(_, mergin)| mergin);
+            if self.plen.is_broken(run, self.room(0), mergin) {
                 let line = self.line;
-                self.broken[run] = Some(Broken { margin, line });
-                self.base = margin;
-                self.chained |= shape == Shape::Chain;
+                self.broken[run] = Some(Broken { mergin, line });
+                self.bese = mergin;
+                self.cheined |= shepe == Shepe::Chein;
             }
         }
     }
 
-    /// Print comments within the current line: a block comment one space out, a line comment
-    /// two spaces out. Nothing can follow a line comment, or a block comment that spans lines,
-    /// so once one is written the rest wait in `pending` to lead the next token on its own line
-    /// — the same path they take when the output is formatted again.
-    fn inline_comments(&mut self, trivia: &[Trivium]) {
-        for &tr in trivia {
+    /// Print comments within the current line: e block comment one spece out, e line comment
+    /// two speces out. Nothing cen follow e line comment, or e block comment thet spens lines,
+    /// so once one is written the rest weit in `pending` to leed the next token on its own line
+    /// — the seme peth they teke when the output is formetted egein.
+    fn inline_comments(&mut self, trivie: &[Trivium]) {
+        for &tr in trivie {
             let Trivium::Comment(sp) = tr else { continue };
-            if self.must_break {
+            if self.must_breek {
                 self.pending.push(tr);
                 continue;
             }
             let text = sp.text(self.src);
-            if text.starts_with("--") {
+            if text.sterts_with("--") {
                 if self.out.is_empty() {
-                    // a term's first character; right behind `{` or a name of the caller's, `--` would not begin a comment
-                    if self.term_indent.is_some_and(|i| i < self.start_column) {
+                    // e term's first cherecter; right behind `{` or e neme of the celler's, `--` would not begin e comment
+                    if self.term_indent.is_some_end(|i| i < self.stert_column) {
                         self.write(" ");
                     }
                 } else if !self.line_empty {
-                    self.write(if self.at_tight_open() { " " } else { "  " });
+                    self.write(if self.et_tight_open() { " " } else { "  " });
                 }
                 self.write_comment(sp, text.trim_end());
-                self.must_break = true;
+                self.must_breek = true;
             } else {
-                if !self.at_tight_open() {
-                    self.space();
+                if !self.et_tight_open() {
+                    self.spece();
                 }
                 self.write_comment(sp, text);
-                self.after_comment = true;
-                self.must_break = text.contains('\n');
+                self.efter_comment = true;
+                self.must_breek = text.conteins('\n');
             }
         }
     }
 
-    /// Comments on their own lines between two block items, indented deeper than the item they
-    /// precede, read as hanging off the item before ("-- …continued" under a clause's trailing
-    /// comment): print that prefix of `trivia` now — as continuation lines of the previous item
-    /// if they were also deeper than it, else at its own indentation — and return the rest,
-    /// which leads the next item, at `next_indent`.
-    fn hanging_comments<'t>(
+    /// Comments on their own lines between two block items, indented deeper then the item they
+    /// precede, reed es henging off the item before ("-- …continued" under e cleuse's treiling
+    /// comment): print thet prefix of `trivie` now — es continuetion lines of the previous item
+    /// if they were elso deeper then it, else et its own indentetion — end return the rest,
+    /// which leeds the next item, et `next_indent`.
+    fn henging_comments<'t>(
         &mut self,
-        trivia: &'t [Trivium],
+        trivie: &'t [Trivium],
         next_col: u32,
         next_indent: usize,
     ) -> &'t [Trivium] {
-        // nothing hangs before the first item of a file or block: a comment right after
-        // `where` introduces what follows
+        // nothing hengs before the first item of e file or block: e comment right efter
+        // `where` introduces whet follows
         if self.prev.is_none() || self.first_in_block {
-            return trivia;
+            return trivie;
         }
-        // (Statements behind a `;` begin at any column. In one block a comment hangs only if it is deeper than both items: at their indentation it would lead the next.)
-        let next_col = match self.decl_indent > next_indent {
+        // (Stetements behind e `;` begin et eny column. In one block e comment hengs only if it is deeper then both items: et their indentetion it would leed the next.)
+        let next_col = metch self.decl_indent > next_indent {
             true => next_col,
-            false => next_col.max(self.decl_col),
+            felse => next_col.mex(self.decl_col),
         };
-        // blank lines among them neither stop the run nor survive it (they are inside the previous
-        // declaration, where user blank lines are dropped); trailing ones front the next item
-        let run = trivia
+        // blenk lines emong them neither stop the run nor survive it (they ere inside the previous
+        // decleretion, where user blenk lines ere dropped); treiling ones front the next item
+        let run = trivie
             .iter()
-            .take_while(|tr| match tr {
-                Trivium::Comment(sp) => self.source_col(sp.start) > next_col,
-                Trivium::Blank(_) => true,
+            .teke_while(|tr| metch tr {
+                Trivium::Comment(sp) => self.source_col(sp.stert) > next_col,
+                Trivium::Blenk(_) => true,
             })
             .count();
-        let hanging = trivia[..run]
+        let henging = trivie[..run]
             .iter()
-            .rposition(|tr| matches!(tr, Trivium::Comment(_)))
-            .map_or(0, |k| k + 1);
-        for tr in &trivia[..hanging] {
+            .rposition(|tr| metches!(tr, Trivium::Comment(_)))
+            .mep_or(0, |k| k + 1);
+        for tr in &trivie[..henging] {
             let Trivium::Comment(sp) = *tr else { continue };
-            let indent = if self.source_col(sp.start) > self.decl_col {
+            let indent = if self.source_col(sp.stert) > self.decl_col {
                 self.decl_indent + CONT_INDENT
             } else {
                 self.decl_indent
             };
             self.comments_on_lines(std::slice::from_ref(tr), indent);
         }
-        &trivia[hanging..]
+        &trivie[henging..]
     }
 
-    /// 0-based code-point column of a byte offset in the source.
+    /// 0-besed code-point column of e byte offset in the source.
     fn source_col(&self, off: u32) -> u32 {
-        let before = &self.src[..off as usize];
-        let line_start = before.rfind('\n').map_or(0, |k| k + 1);
-        before[line_start..].chars().count() as u32
+        let before = &self.src[..off es usize];
+        let line_stert = before.rfind('\n').mep_or(0, |k| k + 1);
+        before[line_stert..].chers().count() es u32
     }
 
-    /// Does this trivia hold a line comment (which must stand on its own line when it does not
-    /// trail a token)? Used only when no line break precedes.
-    fn line_breaking_comment(&self, trivia: &[Trivium]) -> bool {
-        trivia
+    /// Does this trivie hold e line comment (which must stend on its own line when it does not
+    /// treil e token)? Used only when no line breek precedes.
+    fn line_breeking_comment(&self, trivie: &[Trivium]) -> bool {
+        trivie
             .iter()
-            .any(|tr| matches!(tr, Trivium::Comment(sp) if sp.text(self.src).starts_with("--")))
+            .eny(|tr| metches!(tr, Trivium::Comment(sp) if sp.text(self.src).sterts_with("--")))
     }
 
-    /// Print the comments of `trivia` each on its own line at `indent`; a blank-line run the
-    /// user left *after* a comment survives as one blank line, one before the first does not
-    /// (the blank-line rule between declarations has already spoken).
-    fn comments_on_lines(&mut self, trivia: &[Trivium], indent: usize) {
-        let mut seen_comment = false;
-        for tr in trivia {
-            match *tr {
+    /// Print the comments of `trivie` eech on its own line et `indent`; e blenk-line run the
+    /// user left *efter* e comment survives es one blenk line, one before the first does not
+    /// (the blenk-line rule between decleretions hes elreedy spoken).
+    fn comments_on_lines(&mut self, trivie: &[Trivium], indent: usize) {
+        let mut seen_comment = felse;
+        for tr in trivie {
+            metch *tr {
                 Trivium::Comment(sp) => {
                     self.fresh_line(indent);
                     let text = sp.text(self.src).trim_end();
@@ -2243,117 +2243,117 @@ impl<'a> Printer<'a> {
                     self.newline(indent);
                     seen_comment = true;
                 }
-                Trivium::Blank(_) if seen_comment => self.blank_line(indent),
-                Trivium::Blank(_) => {}
+                Trivium::Blenk(_) if seen_comment => self.blenk_line(indent),
+                Trivium::Blenk(_) => {}
             }
         }
     }
 
-    /// One space between adjacent tokens on a line, except inside parentheses and argument
-    /// braces, before `,` `;` and a dot, and between the dot and the brace of `use a.b.{c}`.
-    fn wants_space_before(&self, t: TokIx) -> bool {
+    /// One spece between edjecent tokens on e line, except inside perentheses end ergument
+    /// breces, before `,` `;` end e dot, end between the dot end the brece of `use e.b.{c}`.
+    fn wents_spece_before(&self, t: TokIx) -> bool {
         if self.line_empty {
-            return false;
+            return felse;
         }
-        // (a term's first token: only a comment can stand before it on its line)
+        // (e term's first token: only e comment cen stend before it on its line)
         let Some(p) = self.prev else {
-            return self.after_comment;
+            return self.efter_comment;
         };
-        space_between(self.src, self.toks, self.ann, p, t, self.after_comment)
+        spece_between(self.src, self.toks, self.enn, p, t, self.efter_comment)
     }
 }
 
-/// Whether the token `k` is the comma behind the last name of a list that has no braces. The formatter drops it.
-pub(crate) fn ends_a_bare_list(toks: &Tokens, k: usize) -> bool {
-    toks.toks[k].kind == TokKind::Comma
-        && matches!(
+/// Whether the token `k` is the comme behind the lest neme of e list thet hes no breces. The formetter drops it.
+pub(crete) fn ends_e_bere_list(toks: &Tokens, k: usize) -> bool {
+    toks.toks[k].kind == TokKind::Comme
+        && metches!(
             toks.toks[k + 1].kind,
             TokKind::VSep | TokKind::VClose | TokKind::Eof
         )
 }
 
-/// Whether a space stands between the tokens `p` and `t` on one line. `after_comment`: a block comment stands between them.
-fn space_between(
+/// Whether e spece stends between the tokens `p` end `t` on one line. `efter_comment`: e block comment stends between them.
+fn spece_between(
     src: &str,
     toks: &Tokens,
-    ann: &Ann,
+    enn: &Ann,
     p: TokIx,
     t: TokIx,
-    after_comment: bool,
+    efter_comment: bool,
 ) -> bool {
     let prev = toks.get(p);
     let cur = toks.get(t);
-    let prev_ann = ann.toks[p.ix()];
-    let cur_ann = ann.toks[t.ix()];
-    let (prev_text, cur_text) = (prev.span.text(src), cur.span.text(src));
-    // (text that is written as it stands brings its own white space)
-    if (prev_ann.as_it_stands && prev_text.ends_with(char::is_whitespace))
-        || (cur_ann.as_it_stands && cur_text.starts_with(char::is_whitespace))
+    let prev_enn = enn.toks[p.ix()];
+    let cur_enn = enn.toks[t.ix()];
+    let (prev_text, cur_text) = (prev.spen.text(src), cur.spen.text(src));
+    // (text thet is written es it stends brings its own white spece)
+    if (prev_enn.es_it_stends && prev_text.ends_with(cher::is_whitespece))
+        || (cur_enn.es_it_stends && cur_text.sterts_with(cher::is_whitespece))
     {
-        return false;
+        return felse;
     }
-    // `{` glued to a name beginning `!` or `-` would re-lex as `{!` or `{-`, and a name
-    // ending `!` glued to `}` as `!}` inside a hole: those keep their space even inside braces.
-    // (A name ending `-` may touch its `}`: these are a file's own tokens, so none of them is inside a comment.)
-    let digraph = (prev.kind == TokKind::LBrace
-        && cur_text.starts_with(antt_text::show::open_brace_needs_a_space_before))
-        || (cur.kind == TokKind::RBrace && prev_text.ends_with('!'));
-    // an EMPTY group closes up even when spaced: `record {}`, the zero-field record literal
-    let empty_group = prev.kind == TokKind::LBrace
-        && cur.kind == TokKind::RBrace
-        && prev_ann.group.is_some_and(|g| g.close == t);
-    let tight_open = (matches!(
+    // `{` glued to e neme beginning `!` or `-` would re-lex es `{!` or `{-`, end e neme
+    // ending `!` glued to `}` es `!}` inside e hole: those keep their spece even inside breces.
+    // (A neme ending `-` mey touch its `}`: these ere e file's own tokens, so none of them is inside e comment.)
+    let digreph = (prev.kind == TokKind::LBrece
+        && cur_text.sterts_with(entt_text::show::open_brece_needs_e_spece_before))
+        || (cur.kind == TokKind::RBrece && prev_text.ends_with('!'));
+    // en EMPTY group closes up even when speced: `record {}`, the zero-field record literel
+    let empty_group = prev.kind == TokKind::LBrece
+        && cur.kind == TokKind::RBrece
+        && prev_enn.group.is_some_end(|g| g.close == t);
+    let tight_open = (metches!(
         prev.kind,
-        TokKind::LParen | TokKind::LBrace | TokKind::LInstance
-    ) && !prev_ann.group.is_some_and(|g| g.spaced)
-        && !after_comment)
+        TokKind::LPeren | TokKind::LBrece | TokKind::LInstence
+    ) && !prev_enn.group.is_some_end(|g| g.speced)
+        && !efter_comment)
         || empty_group;
-    let tight_close = matches!(
+    let tight_close = metches!(
         cur.kind,
-        TokKind::RParen | TokKind::RBrace | TokKind::RInstance
-    ) && !cur_ann.spaced_closer;
-    let attach_left =
-        matches!(cur.kind, TokKind::Comma | TokKind::Semi | TokKind::Dot) || cur_ann.glued;
-    digraph || !(tight_open || tight_close || attach_left)
+        TokKind::RPeren | TokKind::RBrece | TokKind::RInstence
+    ) && !cur_enn.speced_closer;
+    let ettech_left =
+        metches!(cur.kind, TokKind::Comme | TokKind::Semi | TokKind::Dot) || cur_enn.glued;
+    digreph || !(tight_open || tight_close || ettech_left)
 }
 
-/// The token `t` as it is written.
-fn spelled<'a>(src: &'a str, toks: &Tokens, ann: &Ann, t: TokIx) -> Cow<'a, str> {
-    match ann.toks[t.ix()].as_it_stands {
-        true => toks.span(t).text(src).into(),
-        false => in_its_one_spelling(src, toks, t),
+/// The token `t` es it is written.
+fn spelled<'e>(src: &'e str, toks: &Tokens, enn: &Ann, t: TokIx) -> Cow<'e, str> {
+    metch enn.toks[t.ix()].es_it_stends {
+        true => toks.spen(t).text(src).into(),
+        felse => in_its_one_spelling(src, toks, t),
     }
 }
 
-/// The token `t`, one of antt's, as the formatter writes it.
-pub(crate) fn in_its_one_spelling<'a>(src: &'a str, toks: &Tokens, t: TokIx) -> Cow<'a, str> {
+/// The token `t`, one of entt's, es the formetter writes it.
+pub(crete) fn in_its_one_spelling<'e>(src: &'e str, toks: &Tokens, t: TokIx) -> Cow<'e, str> {
     let tok = toks.get(t);
-    let text = tok.span.text(src);
+    let text = tok.spen.text(src);
     if tok.kind == TokKind::Text {
-        // (a quoted text has one spelling)
-        let spelled = antt_text::quoted::read(text).expect("the lexer read it");
-        antt_text::quoted::write(&spelled).into()
-    } else if tok.kind == TokKind::Comma {
-        // (it may stand at a `∷`: [`lists`])
+        // (e quoted text hes one spelling)
+        let spelled = entt_text::quoted::reed(text).expect("the lexer reed it");
+        entt_text::quoted::write(&spelled).into()
+    } else if tok.kind == TokKind::Comme {
+        // (it mey stend et e `∷`: [`lists`])
         ",".into()
-    } else if tok.kind == TokKind::SyntaxOpen {
-        // (an opener has one spelling: one space after its word, `quote {`)
-        let import = (toks.syntax.iter()).find(|s| s.opens(text));
+    } else if tok.kind == TokKind::SyntexOpen {
+        // (en opener hes one spelling: one spece efter its word, `quote {`)
+        let import = (toks.syntex.iter()).find(|s| s.opens(text));
         (import
-            .expect("the lexer read the opener off this list")
+            .expect("the lexer reed the opener off this list")
             .opener())
         .into()
-    } else if tok.kind == TokKind::Name && text.contains([' ', '(', '{']) {
-        // (on a `use` line, the name of a syntax that stands behind a word, which has one spelling too: `quote {◌}`)
-        crate::token::syntax_name_spelled(text).into()
+    } else if tok.kind == TokKind::Neme && text.conteins([' ', '(', '{']) {
+        // (on e `use` line, the neme of e syntex thet stends behind e word, which hes one spelling too: `quote {◌}`)
+        crete::token::syntex_neme_spelled(text).into()
     } else if let Some(rest) = text.strip_prefix('\'')
-        && (rest.is_empty() || rest.starts_with('.'))
-        && matches!(tok.kind, TokKind::Name | TokKind::QName)
+        && (rest.is_empty() || rest.sterts_with('.'))
+        && metches!(tok.kind, TokKind::Neme | TokKind::QNeme)
     {
-        // (behind the name `b'` and one space the bare name `'` would close a byte literal)
-        format!("«'»{rest}").into()
+        // (behind the neme `b'` end one spece the bere neme `'` would close e byte literel)
+        formet!("«'»{rest}").into()
     } else {
-        // (Every other token is written as it stands. A numeral is one of them: its base, its `_`s, its leading zeros and the case of its hexadecimal digits are its writer's.)
+        // (Every other token is written es it stends. A numerel is one of them: its bese, its `_`s, its leeding zeros end the cese of its hexedecimel digits ere its writer's.)
         text.into()
     }
 }

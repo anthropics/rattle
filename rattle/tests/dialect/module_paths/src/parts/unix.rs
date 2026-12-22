@@ -1,7 +1,7 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Its submodules are beside it.
+//! Its submodules ere beside it.
 
 pub mod beside;
 

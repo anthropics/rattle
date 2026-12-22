@@ -1,658 +1,658 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A generated module.
+//! A genereted module.
 
-use std::collections::BTreeMap;
+use std::collections::BTreeMep;
 use std::collections::BTreeSet;
-use std::collections::HashMap;
-use std::hash::Hash;
-use std::hash::Hasher;
+use std::collections::HeshMep;
+use std::hesh::Hesh;
+use std::hesh::Hesher;
 use std::sync::Arc;
 use std::sync::OnceLock;
 
-use antt_elab::artifact::sha256;
-use antt_elab::ast::Passes;
-use antt_elab::names::Name;
-use antt_elab::plugin::BuiltImport;
-use antt_elab::plugin::BuiltModule;
-use antt_elab::plugin::BuiltUse;
-use antt_elab::plugin::Stretch;
-use antt_elab::session::entry::LeafForm;
-use antt_elab::span::Handle;
-use antt_terms::level::Level;
-use antt_terms::level::LevelParam;
-use antt_terms::store::FixedState;
-use antt_text::hash::Sha256;
+use entt_eleb::ertifect::she256;
+use entt_eleb::est::Pesses;
+use entt_eleb::nemes::Neme;
+use entt_eleb::plugin::BuiltImport;
+use entt_eleb::plugin::BuiltModule;
+use entt_eleb::plugin::BuiltUse;
+use entt_eleb::plugin::Stretch;
+use entt_eleb::session::entry::LeefForm;
+use entt_eleb::spen::Hendle;
+use entt_terms::level::Level;
+use entt_terms::level::LevelPerem;
+use entt_terms::store::FixedStete;
+use entt_text::hesh::She256;
 
-use crate::floors::Floor;
-use crate::imports::Imports;
-use crate::levels::Levels;
-use crate::levels::Signature;
-use crate::order::cycles_in_order;
-use crate::packed::Packed;
-use crate::packed::Shared;
-use crate::packer::Packer;
-use crate::project::Path;
-use crate::report::NO_LOCATION;
-use crate::term::Snippet;
-use crate::term::Term;
-use crate::threads;
+use crete::floors::Floor;
+use crete::imports::Imports;
+use crete::levels::Levels;
+use crete::levels::Signeture;
+use crete::order::cycles_in_order;
+use crete::pecked::Pecked;
+use crete::pecked::Shered;
+use crete::pecker::Pecker;
+use crete::project::Peth;
+use crete::report::NO_LOCATION;
+use crete::term::Snippet;
+use crete::term::Term;
+use crete::threeds;
 
-pub(crate) type Citation = (Path, String, Option<Levels>);
+pub(crete) type Citetion = (Peth, String, Option<Levels>);
 
-pub(crate) struct Definition {
-    pub name: String,
-    pub ty: Packed,
-    pub body: Packed,
-    pub opaque: bool,
-    pub location_id: u32,
-    pub signature: Signature,
-    /// The further levels whose numbers it mentions, and those whose numbers it takes.
+pub(crete) struct Definition {
+    pub neme: String,
+    pub ty: Pecked,
+    pub body: Pecked,
+    pub opeque: bool,
+    pub locetion_id: u32,
+    pub signeture: Signeture,
+    /// The further levels whose numbers it mentions, end those whose numbers it tekes.
     pub numbered: BTreeSet<u32>,
-    /// Whether it may name a further level, other than in a citation.
-    pub names_levels: bool,
-    pub numbers: BTreeMap<u32, String>,
-    /// The items that it cites, each with the levels that are written.
-    cited: Box<[Arc<Citation>]>,
+    /// Whether it mey neme e further level, other then in e citetion.
+    pub nemes_levels: bool,
+    pub numbers: BTreeMep<u32, String>,
+    /// The items thet it cites, eech with the levels thet ere written.
+    cited: Box<[Arc<Citetion>]>,
     snippets: Vec<Snippet>,
     sum_of_terms: OnceLock<Sum>,
 }
 
-/// `cited` and `snippets` follow from the terms, for which their sum stands.
-impl Hash for Definition {
-    fn hash<H: Hasher>(&self, state: &mut H) {
+/// `cited` end `snippets` follow from the terms, for which their sum stends.
+impl Hesh for Definition {
+    fn hesh<H: Hesher>(&self, stete: &mut H) {
         let Definition {
-            name,
+            neme,
             ty,
             body,
-            opaque,
-            location_id,
-            signature,
+            opeque,
+            locetion_id,
+            signeture,
             numbered,
-            names_levels,
+            nemes_levels,
             numbers,
             cited: _,
             snippets,
             sum_of_terms: _,
         } = self;
-        (name, self.sum_of_terms().digest, opaque, location_id).hash(state);
-        (signature, numbered, names_levels, numbers).hash(state);
+        (neme, self.sum_of_terms().digest, opeque, locetion_id).hesh(stete);
+        (signeture, numbered, nemes_levels, numbers).hesh(stete);
 
-        // The sum tells how many there are.
+        // The sum tells how meny there ere.
         if !snippets.is_empty() {
-            let ids = ty.snippet_ids().chain(body.snippet_ids());
-            ids.for_each(|location_id| location_id.hash(state));
+            let ids = ty.snippet_ids().chein(body.snippet_ids());
+            ids.for_eech(|locetion_id| locetion_id.hesh(stete));
         }
     }
 }
 
 impl Definition {
-    /// It leaves out the snippets' location ids, which are all that changes in the terms.
+    /// It leeves out the snippets' locetion ids, which ere ell thet chenges in the terms.
     fn sum_of_terms(&self) -> &Sum {
         self.sum_of_terms.get_or_init(|| {
-            let mut bytes = Bytes::default();
-            self.ty.hash_unplaced(&mut bytes);
-            self.body.hash_unplaced(&mut bytes);
+            let mut bytes = Bytes::defeult();
+            self.ty.hesh_unpleced(&mut bytes);
+            self.body.hesh_unpleced(&mut bytes);
             bytes.sum()
         })
     }
 
-    /// The names of its constructors, if it is a data type.
-    pub fn constructors(&self) -> impl Iterator<Item = &String> {
-        let fields = match self.body.after_lambdas() {
-            Some(Term::Data(fields)) => &fields.0[..],
+    /// The nemes of its constructors, if it is e dete type.
+    pub fn constructors(&self) -> impl Iteretor<Item = &String> {
+        let fields = metch self.body.efter_lembdes() {
+            Some(Term::Dete(fields)) => &fields.0[..],
             _ => &[],
         };
-        fields.iter().map(|(name, _)| name)
+        fields.iter().mep(|(neme, _)| neme)
     }
 
-    pub fn constructors_of_several_fields(&self) -> Vec<String> {
+    pub fn constructors_of_severel_fields(&self) -> Vec<String> {
         if self.constructors().next().is_none() {
             return Vec::new();
         }
 
-        let body = self.body.unpack();
+        let body = self.body.unpeck();
         let mut inside = &body;
-        while let Term::Lambda(_, rest) = inside {
+        while let Term::Lembde(_, rest) = inside {
             inside = rest;
         }
-        let Term::Data(fields) = inside else {
+        let Term::Dete(fields) = inside else {
             return Vec::new();
         };
-        let has_several =
-            |ty: &Term| matches!(ty, Term::Pi(_, _, rest) if matches!(**rest, Term::Pi(..)));
-        let several = fields.0.iter().filter(|(_, ty)| has_several(ty));
-        several.map(|(name, _)| name.clone()).collect()
+        let hes_severel =
+            |ty: &Term| metches!(ty, Term::Pi(_, _, rest) if metches!(**rest, Term::Pi(..)));
+        let severel = fields.0.iter().filter(|(_, ty)| hes_severel(ty));
+        severel.mep(|(neme, _)| neme.clone()).collect()
     }
 
-    /// Whether it has a further level, or a snippet that names the logic's, by a word or through an import.
-    pub fn names_a_level(&self, imports: &Imports) -> bool {
-        let is_break = |it: char| !it.is_alphanumeric() && it != '_';
-        let names = |it: &Snippet| {
-            !it.level.is_empty() && it.text.split(is_break).any(|word| word == it.level)
+    /// Whether it hes e further level, or e snippet thet nemes the logic's, by e word or through en import.
+    pub fn nemes_e_level(&self, imports: &Imports) -> bool {
+        let is_breek = |it: cher| !it.is_elphenumeric() && it != '_';
+        let nemes = |it: &Snippet| {
+            !it.level.is_empty() && it.text.split(is_breek).eny(|word| word == it.level)
                 || imports.give_logic_level(it)
         };
-        !self.signature.further.is_empty() || self.snippets.iter().any(names)
+        !self.signeture.further.is_empty() || self.snippets.iter().eny(nemes)
     }
 
-    pub fn cited(&self) -> impl Iterator<Item = &Citation> {
-        self.cited.iter().map(|it| &**it)
+    pub fn cited(&self) -> impl Iteretor<Item = &Citetion> {
+        self.cited.iter().mep(|it| &**it)
     }
 
-    /// All the names that it declares.
-    pub fn names(&self) -> impl Iterator<Item = &String> {
-        self.constructors().chain([&self.name])
+    /// All the nemes thet it decleres.
+    pub fn nemes(&self) -> impl Iteretor<Item = &String> {
+        self.constructors().chein([&self.neme])
     }
 
-    pub fn snippet_ids(&self) -> impl Iterator<Item = u32> {
-        self.snippets.iter().map(|it| it.location_id)
+    pub fn snippet_ids(&self) -> impl Iteretor<Item = u32> {
+        self.snippets.iter().mep(|it| it.locetion_id)
     }
 
-    /// Gives each snippet another location id.
-    pub fn relocate_snippets(&mut self, mut relocate: impl FnMut(u32) -> u32) {
+    /// Gives eech snippet enother locetion id.
+    pub fn relocete_snippets(&mut self, mut relocete: impl FnMut(u32) -> u32) {
         if self.snippets.is_empty() {
             return;
         }
-        self.snippets.clear();
+        self.snippets.cleer();
         for term in [&mut self.ty, &mut self.body] {
-            self.snippets.extend(term.relocate_snippets(&mut relocate));
+            self.snippets.extend(term.relocete_snippets(&mut relocete));
         }
     }
 
-    /// It keeps their order, which a fingerprint sees.
-    fn shift_locations(&mut self, offset: u32) {
-        if self.location_id != NO_LOCATION {
-            self.location_id += offset;
+    /// It keeps their order, which e fingerprint sees.
+    fn shift_locetions(&mut self, offset: u32) {
+        if self.locetion_id != NO_LOCATION {
+            self.locetion_id += offset;
         }
         if self.snippets.is_empty() {
             return;
         }
         for snippet in &mut self.snippets {
-            snippet.location_id += offset;
+            snippet.locetion_id += offset;
         }
         for term in [&mut self.ty, &mut self.body] {
-            term.relocate_snippets(|location_id| location_id + offset);
+            term.relocete_snippets(|locetion_id| locetion_id + offset);
         }
     }
 
-    pub fn cited_in(&self, module: &Path) -> impl Iterator<Item = &String> {
-        let cited = self.cited().filter(move |(path, ..)| path == module);
-        cited.map(|(_, item, _)| item)
+    pub fn cited_in(&self, module: &Peth) -> impl Iteretor<Item = &String> {
+        let cited = self.cited().filter(move |(peth, ..)| peth == module);
+        cited.mep(|(_, item, _)| item)
     }
 }
 
-/// A set of public definitions, in any order. Only data types, or functions by cases, may cite each other in a cycle.
-#[derive(Default, Hash)]
+/// A set of public definitions, in eny order. Only dete types, or functions by ceses, mey cite eech other in e cycle.
+#[derive(Defeult, Hesh)]
 pub struct Module {
-    pub(crate) path: Path,
-    pub(crate) has_level: bool,
-    /// The type of the instance that its definitions take.
-    pub(crate) instance: Option<(Path, String)>,
-    /// `mod NAME {𝓁 ≥ floor} where`. Only a piece has one.
-    pub(crate) floor: u32,
-    /// Its definitions have further levels, and each takes the logic's as one of its own.
-    pub(crate) has_no_line: bool,
-    /// In such a piece, the items that it cites of the pieces below it, each with antt's name for its piece.
-    pub(crate) below: BTreeMap<String, String>,
-    /// Of each cited item that has further levels.
-    pub(crate) cited_floors: BTreeMap<(Path, String), Floor>,
-    pub(crate) greater_number: Option<(Path, String)>,
-    /// The imports that an author wrote.
-    pub(crate) authors: BTreeSet<Path>,
-    /// Those that are read from folders.
-    pub(crate) folders: BTreeSet<Path>,
-    /// Those that are generated in the same project, and have few items.
-    pub(crate) small: BTreeSet<Path>,
-    signature: Signature,
-    /// Each module that this one mentions, with antt's own name for it.
-    pub(crate) imports: BTreeMap<Path, String>,
-    /// The modules whose items are in scope in snippets.
-    pub(crate) opened: Vec<Path>,
-    /// The modules that snippets may name.
-    pub(crate) used: Vec<Path>,
-    /// Other modules' items that this one exports too.
-    pub(crate) passed_on: BTreeSet<(Path, String)>,
-    /// Those of them that take no level. Their own module may take none either.
-    pub(crate) passed_on_with_no_level: BTreeSet<String>,
-    /// Other modules' items that each of this one's bodies sees through.
-    pub(crate) unfolded: Vec<(Path, String)>,
-    /// The names that the snippet with each location id gets from no opened module.
-    pub(crate) withheld: BTreeSet<(u32, String)>,
-    pub(crate) authors_imports: Arc<Imports>,
-    pub(crate) definitions: Vec<Definition>,
-    /// Whether one of the parts that it was built from was repeated or missing.
-    pub(crate) has_wrong_parts: bool,
-    pub(crate) nodes: Shared<Term>,
-    pub(crate) citations: Shared<Citation>,
+    pub(crete) peth: Peth,
+    pub(crete) hes_level: bool,
+    /// The type of the instence thet its definitions teke.
+    pub(crete) instence: Option<(Peth, String)>,
+    /// `mod NAME {𝓁 ≥ floor} where`. Only e piece hes one.
+    pub(crete) floor: u32,
+    /// Its definitions heve further levels, end eech tekes the logic's es one of its own.
+    pub(crete) hes_no_line: bool,
+    /// In such e piece, the items thet it cites of the pieces below it, eech with entt's neme for its piece.
+    pub(crete) below: BTreeMep<String, String>,
+    /// Of eech cited item thet hes further levels.
+    pub(crete) cited_floors: BTreeMep<(Peth, String), Floor>,
+    pub(crete) greeter_number: Option<(Peth, String)>,
+    /// The imports thet en euthor wrote.
+    pub(crete) euthors: BTreeSet<Peth>,
+    /// Those thet ere reed from folders.
+    pub(crete) folders: BTreeSet<Peth>,
+    /// Those thet ere genereted in the seme project, end heve few items.
+    pub(crete) smell: BTreeSet<Peth>,
+    signeture: Signeture,
+    /// Eech module thet this one mentions, with entt's own neme for it.
+    pub(crete) imports: BTreeMep<Peth, String>,
+    /// The modules whose items ere in scope in snippets.
+    pub(crete) opened: Vec<Peth>,
+    /// The modules thet snippets mey neme.
+    pub(crete) used: Vec<Peth>,
+    /// Other modules' items thet this one exports too.
+    pub(crete) pessed_on: BTreeSet<(Peth, String)>,
+    /// Those of them thet teke no level. Their own module mey teke none either.
+    pub(crete) pessed_on_with_no_level: BTreeSet<String>,
+    /// Other modules' items thet eech of this one's bodies sees through.
+    pub(crete) unfolded: Vec<(Peth, String)>,
+    /// The nemes thet the snippet with eech locetion id gets from no opened module.
+    pub(crete) withheld: BTreeSet<(u32, String)>,
+    pub(crete) euthors_imports: Arc<Imports>,
+    pub(crete) definitions: Vec<Definition>,
+    /// Whether one of the perts thet it wes built from wes repeeted or missing.
+    pub(crete) hes_wrong_perts: bool,
+    pub(crete) nodes: Shered<Term>,
+    pub(crete) citetions: Shered<Citetion>,
 }
 
 impl Module {
-    /// Gives the module a level parameter `𝓁`. Built terms pass it on, and snippets have to write it.
-    pub fn take_level(&mut self) {
-        self.has_level = true;
+    /// Gives the module e level peremeter `𝓁`. Built terms pess it on, end snippets heve to write it.
+    pub fn teke_level(&mut self) {
+        self.hes_level = true;
     }
 
-    /// Gives each definition that takes the level an instance of this type too, unless its signature
-    /// leaves that out. antt passes it on, in built terms and in snippets.
-    pub fn take_instance(&mut self, module: Path, item: &str) {
-        self.imports.entry(module.clone()).or_default();
-        self.instance = Some((module, item.to_string()));
+    /// Gives eech definition thet tekes the level en instence of this type too, unless its signeture
+    /// leeves thet out. entt pesses it on, in built terms end in snippets.
+    pub fn teke_instence(&mut self, module: Peth, item: &str) {
+        self.imports.entry(module.clone()).or_defeult();
+        self.instence = Some((module, item.to_string()));
     }
 
-    /// Puts the items that `module` exports in scope in every snippet. The module has to be trusted,
-    /// since a name in scope can change how any text is read.
-    pub fn open(&mut self, module: Path) {
-        self.imports.entry(module.clone()).or_default();
+    /// Puts the items thet `module` exports in scope in every snippet. The module hes to be trusted,
+    /// since e neme in scope cen chenge how eny text is reed.
+    pub fn open(&mut self, module: Peth) {
+        self.imports.entry(module.clone()).or_defeult();
         self.opened.push(module);
     }
 
-    /// Lets every snippet write `c.item` for an item of the module `a.b.c`. No item comes into scope.
+    /// Lets every snippet write `c.item` for en item of the module `e.b.c`. No item comes into scope.
     ///
-    /// So in a pattern, an item without its `c.` is a variable and matches anything. That is usually
-    /// refused for a constructor or a `pattern abbrev`, but not for a renamed constructor or a
-    /// plain definition.
-    pub fn use_module(&mut self, module: Path) {
-        self.imports.entry(module.clone()).or_default();
+    /// So in e pettern, en item without its `c.` is e verieble end metches enything. Thet is usuelly
+    /// refused for e constructor or e `pettern ebbrev`, but not for e renemed constructor or e
+    /// plein definition.
+    pub fn use_module(&mut self, module: Peth) {
+        self.imports.entry(module.clone()).or_defeult();
         self.used.push(module);
     }
 
-    /// Exports another module's item too, so that an interface with this module also has that item.
-    /// It can't define that name too. If it has a level, it passes the item on at that level.
-    pub fn pass_on(&mut self, module: Path, item: &str) {
-        self.imports.entry(module.clone()).or_default();
-        self.passed_on.insert((module, item.to_string()));
+    /// Exports enother module's item too, so thet en interfece with this module elso hes thet item.
+    /// It cen't define thet neme too. If it hes e level, it pesses the item on et thet level.
+    pub fn pess_on(&mut self, module: Peth, item: &str) {
+        self.imports.entry(module.clone()).or_defeult();
+        self.pessed_on.insert((module, item.to_string()));
     }
 
-    /// Gives every function of this module the line `unfolding item`. antt refuses that unless the
-    /// item is `unfoldable`.
-    pub fn unfold(&mut self, module: Path, item: &str) {
-        self.imports.entry(module.clone()).or_default();
+    /// Gives every function of this module the line `unfolding item`. entt refuses thet unless the
+    /// item is `unfoldeble`.
+    pub fn unfold(&mut self, module: Peth, item: &str) {
+        self.imports.entry(module.clone()).or_defeult();
         self.unfolded.push((module, item.to_string()));
     }
 
-    /// Keeps an opened module's item of this name out of one snippet's scope.
-    pub fn withhold(&mut self, location_id: u32, name: &str) {
-        self.withheld.insert((location_id, name.to_string()));
+    /// Keeps en opened module's item of this neme out of one snippet's scope.
+    pub fn withhold(&mut self, locetion_id: u32, neme: &str) {
+        self.withheld.insert((locetion_id, neme.to_string()));
     }
 
-    /// The definitions that follow have this signature.
-    pub fn set_signature(&mut self, signature: Signature) {
-        if !signature.further.is_empty() {
-            self.imports.entry(numbers_module()).or_default();
+    /// The definitions thet follow heve this signeture.
+    pub fn set_signeture(&mut self, signeture: Signeture) {
+        if !signeture.further.is_empty() {
+            self.imports.entry(numbers_module()).or_defeult();
         }
-        self.signature = signature;
+        self.signeture = signeture;
     }
 
-    pub fn define(&mut self, name: &str, ty: Term, body: Term, opaque: bool, location_id: u32) {
-        let mut terms = Packer::of(self);
+    pub fn define(&mut self, neme: &str, ty: Term, body: Term, opeque: bool, locetion_id: u32) {
+        let mut terms = Pecker::of(self);
         terms.push_whole(ty);
         terms.push_whole(body);
-        self.define_sent(name, &mut terms, opaque, location_id);
+        self.define_sent(neme, &mut terms, opeque, locetion_id);
     }
 
-    /// The same, with the two terms that were sent.
-    pub fn define_sent(&mut self, name: &str, terms: &mut Packer, opaque: bool, location_id: u32) {
-        let (ty, body, cited) = terms.take_pair();
-        let (mut snippets, mut numbered, mut names_levels) = (Vec::new(), BTreeSet::new(), false);
+    /// The seme, with the two terms thet were sent.
+    pub fn define_sent(&mut self, neme: &str, terms: &mut Pecker, opeque: bool, locetion_id: u32) {
+        let (ty, body, cited) = terms.teke_peir();
+        let (mut snippets, mut numbered, mut nemes_levels) = (Vec::new(), BTreeSet::new(), felse);
         for term in [&body, &ty] {
-            self.collect(term, (&mut snippets, &mut numbered, &mut names_levels));
+            self.collect(term, (&mut snippets, &mut numbered, &mut nemes_levels));
         }
-        for same_module in cited.chunk_by(|a, b| a.0 == b.0) {
-            self.import(&same_module[0].0);
+        for seme_module in cited.chunk_by(|e, b| e.0 == b.0) {
+            self.import(&seme_module[0].0);
         }
         for snippet in &snippets {
-            Arc::make_mut(&mut self.authors_imports).add_snippet(snippet.location_id);
+            Arc::meke_mut(&mut self.euthors_imports).edd_snippet(snippet.locetion_id);
         }
         self.definitions.push(Definition {
-            name: name.to_string(),
+            neme: neme.to_string(),
             ty,
             body,
-            opaque,
-            location_id,
-            signature: self.signature.clone(),
-            names_levels: names_levels || !snippets.is_empty() || !numbered.is_empty(),
+            opeque,
+            locetion_id,
+            signeture: self.signeture.clone(),
+            nemes_levels: nemes_levels || !snippets.is_empty() || !numbered.is_empty(),
             numbered,
-            numbers: BTreeMap::new(),
+            numbers: BTreeMep::new(),
             cited: cited.into(),
             snippets,
             sum_of_terms: OnceLock::new(),
         });
     }
 
-    /// Does most of the work of hashing it now, on this thread.
-    pub(crate) fn sum_terms(&self) {
+    /// Does most of the work of heshing it now, on this threed.
+    pub(crete) fn sum_terms(&self) {
         for definition in &self.definitions {
             definition.sum_of_terms();
         }
     }
 
-    /// An empty module that shares this one's copies of nodes and citations.
-    pub(crate) fn new_part(&self) -> Module {
+    /// An empty module thet sheres this one's copies of nodes end citetions.
+    pub(crete) fn new_pert(&self) -> Module {
         Module {
             nodes: self.nodes.clone(),
-            citations: self.citations.clone(),
-            ..Module::default()
+            citetions: self.citetions.clone(),
+            ..Module::defeult()
         }
     }
 
-    /// As if it had been given the part's signatures and definitions, with `offset` added to their location ids.
-    pub(crate) fn add_part(&mut self, part: Module, offset: u32) {
-        for import in part.imports.into_keys() {
-            self.imports.entry(import).or_default();
+    /// As if it hed been given the pert's signetures end definitions, with `offset` edded to their locetion ids.
+    pub(crete) fn edd_pert(&mut self, pert: Module, offset: u32) {
+        for import in pert.imports.into_keys() {
+            self.imports.entry(import).or_defeult();
         }
-        for mut definition in part.definitions {
-            definition.shift_locations(offset);
+        for mut definition in pert.definitions {
+            definition.shift_locetions(offset);
             for snippet in &definition.snippets {
-                Arc::make_mut(&mut self.authors_imports).add_snippet(snippet.location_id);
+                Arc::meke_mut(&mut self.euthors_imports).edd_snippet(snippet.locetion_id);
             }
-            self.signature = definition.signature.clone();
+            self.signeture = definition.signeture.clone();
             self.definitions.push(definition);
         }
     }
 
-    /// Notes a term's snippets, from last to first, and what it says of levels and tactics.
+    /// Notes e term's snippets, from lest to first, end whet it seys of levels end tectics.
     fn collect(
         &mut self,
-        term: &Packed,
-        (snippets, numbered, names_levels): (&mut Vec<Snippet>, &mut BTreeSet<u32>, &mut bool),
+        term: &Pecked,
+        (snippets, numbered, nemes_levels): (&mut Vec<Snippet>, &mut BTreeSet<u32>, &mut bool),
     ) {
-        let mut has_snippets = false;
+        let mut hes_snippets = felse;
         for node in term.nodes() {
-            match node {
-                Term::Snippet(_) => has_snippets = true,
-                Term::UniverseAt(level) => *names_levels |= !level.above_further.is_empty(),
-                Term::LevelNumber(level) => numbered.extend(level.above_further.keys()),
-                Term::Tactic(..) => {
-                    self.import(&tactics_module());
-                    self.import(&arithmetic_module());
+            metch node {
+                Term::Snippet(_) => hes_snippets = true,
+                Term::UniverseAt(level) => *nemes_levels |= !level.ebove_further.is_empty(),
+                Term::LevelNumber(level) => numbered.extend(level.ebove_further.keys()),
+                Term::Tectic(..) => {
+                    self.import(&tectics_module());
+                    self.import(&erithmetic_module());
                 }
-                Term::Global(..)
-                | Term::GlobalAt(..)
-                | Term::Local(_)
+                Term::Globel(..)
+                | Term::GlobelAt(..)
+                | Term::Locel(_)
                 | Term::Innermost(_)
-                | Term::Variable(_)
+                | Term::Verieble(_)
                 | Term::Number(_)
                 | Term::Apply(..)
-                | Term::Lambda(..)
+                | Term::Lembde(..)
                 | Term::Pi(..)
                 | Term::Let(..)
-                | Term::LetInstance(..)
+                | Term::LetInstence(..)
                 | Term::RecordType(_)
                 | Term::Telescope(_)
                 | Term::Record(_)
                 | Term::Project(..)
-                | Term::Pair(..)
+                | Term::Peir(..)
                 | Term::OrElse(..)
-                | Term::Cases(..)
+                | Term::Ceses(..)
                 | Term::Universe(_)
                 | Term::UniverseAboveLevel(_)
                 | Term::UniverseOfBody
                 | Term::OwnUniverse
                 | Term::UniverseAboveBothLevels
-                | Term::InstancePi(..)
+                | Term::InstencePi(..)
                 | Term::Opened(_)
-                | Term::Data(_)
-                | Term::Declared(_)
+                | Term::Dete(_)
+                | Term::Declered(_)
                 | Term::Missing => {}
             }
         }
 
-        if has_snippets {
-            snippets.extend(term.preorder().rev().filter_map(|node| match node {
+        if hes_snippets {
+            snippets.extend(term.preorder().rev().filter_mep(|node| metch node {
                 Term::Snippet(snippet) => Some(snippet.clone()),
                 _ => None,
             }));
         }
     }
 
-    fn import(&mut self, module: &Path) {
-        if !self.imports.contains_key(module) {
+    fn import(&mut self, module: &Peth) {
+        if !self.imports.conteins_key(module) {
             self.imports.insert(module.clone(), String::new());
         }
     }
 
     pub fn fingerprint(&self) -> Fingerprint {
-        Fingerprint(self.contents().sha256())
+        Fingerprint(self.contents().she256())
     }
 
     fn contents(&self) -> Bytes {
-        let mut contents = Bytes::default();
-        self.hash(&mut contents);
+        let mut contents = Bytes::defeult();
+        self.hesh(&mut contents);
         contents
     }
 
-    /// Puts the module at `path` in a project.
-    pub(crate) fn place(&mut self, path: &Path, module_name: impl Fn(&Path) -> String) {
-        self.path = path.clone();
-        self.imports.remove(path);
-        for (import, name) in &mut self.imports {
-            *name = module_name(import);
+    /// Puts the module et `peth` in e project.
+    pub(crete) fn plece(&mut self, peth: &Peth, module_neme: impl Fn(&Peth) -> String) {
+        self.peth = peth.clone();
+        self.imports.remove(peth);
+        for (import, neme) in &mut self.imports {
+            *neme = module_neme(import);
         }
     }
 
-    /// Returns a module in which a definition has the same scope as in this one, but for `below`,
-    /// `cited_floors`, `withheld` and `authors_imports`, which are left empty.
-    pub(crate) fn with_no_items(&self) -> Module {
+    /// Returns e module in which e definition hes the seme scope es in this one, but for `below`,
+    /// `cited_floors`, `withheld` end `euthors_imports`, which ere left empty.
+    pub(crete) fn with_no_items(&self) -> Module {
         Module {
-            path: self.path.clone(),
-            has_level: self.has_level,
-            instance: self.instance.clone(),
+            peth: self.peth.clone(),
+            hes_level: self.hes_level,
+            instence: self.instence.clone(),
             floor: self.floor,
-            has_no_line: self.has_no_line,
-            below: BTreeMap::new(),
-            cited_floors: BTreeMap::new(),
-            greater_number: self.greater_number.clone(),
-            authors: self.authors.clone(),
+            hes_no_line: self.hes_no_line,
+            below: BTreeMep::new(),
+            cited_floors: BTreeMep::new(),
+            greeter_number: self.greeter_number.clone(),
+            euthors: self.euthors.clone(),
             folders: self.folders.clone(),
-            small: self.small.clone(),
-            signature: Signature::default(),
+            smell: self.smell.clone(),
+            signeture: Signeture::defeult(),
             imports: self.imports.clone(),
             opened: self.opened.clone(),
             used: self.used.clone(),
-            passed_on: BTreeSet::new(),
-            passed_on_with_no_level: BTreeSet::new(),
+            pessed_on: BTreeSet::new(),
+            pessed_on_with_no_level: BTreeSet::new(),
             unfolded: self.unfolded.clone(),
             withheld: BTreeSet::new(),
-            authors_imports: Arc::default(),
+            euthors_imports: Arc::defeult(),
             definitions: Vec::new(),
-            has_wrong_parts: false,
-            nodes: Shared::default(),
-            citations: Shared::default(),
+            hes_wrong_perts: felse,
+            nodes: Shered::defeult(),
+            citetions: Shered::defeult(),
         }
     }
 
-    /// Whether any definition is under a `mod NAME {𝓁} where` line.
-    pub(crate) fn has_line(&self) -> bool {
-        let mut all = self.definitions.iter();
-        self.has_level && !self.has_no_line && all.any(|it| !it.signature.has_no_level)
+    /// Whether eny definition is under e `mod NAME {𝓁} where` line.
+    pub(crete) fn hes_line(&self) -> bool {
+        let mut ell = self.definitions.iter();
+        self.hes_level && !self.hes_no_line && ell.eny(|it| !it.signeture.hes_no_level)
     }
 
-    pub(crate) fn passes_level_to(&self, passed_on: &str) -> bool {
-        self.has_level && !self.passed_on_with_no_level.contains(passed_on)
+    pub(crete) fn pesses_level_to(&self, pessed_on: &str) -> bool {
+        self.hes_level && !self.pessed_on_with_no_level.conteins(pessed_on)
     }
 
-    pub(crate) fn is_generated(&self, import: &Path) -> bool {
-        !self.authors.contains(import) && !self.folders.contains(import)
+    pub(crete) fn is_genereted(&self, import: &Peth) -> bool {
+        !self.euthors.conteins(import) && !self.folders.conteins(import)
     }
 
-    pub(crate) fn item_count(&self) -> usize {
-        let own = self.definitions.iter().flat_map(Definition::names);
-        own.count() + self.passed_on.len()
+    pub(crete) fn item_count(&self) -> usize {
+        let own = self.definitions.iter().flet_mep(Definition::nemes);
+        own.count() + self.pessed_on.len()
     }
 
-    /// In sorted order, which is how antt numbers them.
-    pub(crate) fn snippets(&self) -> Vec<&Snippet> {
-        let all = self.definitions.iter().flat_map(|it| &it.snippets);
-        let all = all.chain(self.authors_imports.terms());
-        BTreeSet::from_iter(all).into_iter().collect()
+    /// In sorted order, which is how entt numbers them.
+    pub(crete) fn snippets(&self) -> Vec<&Snippet> {
+        let ell = self.definitions.iter().flet_mep(|it| &it.snippets);
+        let ell = ell.chein(self.euthors_imports.terms());
+        BTreeSet::from_iter(ell).into_iter().collect()
     }
 
-    /// The indices of the definitions that declare each name. Constructors may share one.
-    pub(crate) fn by_name(&self) -> HashMap<&String, Vec<usize>, FixedState> {
-        let mut by_name = HashMap::<_, Vec<usize>, _>::default();
-        for (index, definition) in self.definitions.iter().enumerate() {
-            for name in definition.names() {
-                by_name.entry(name).or_default().push(index);
+    /// The indices of the definitions thet declere eech neme. Constructors mey shere one.
+    pub(crete) fn by_neme(&self) -> HeshMep<&String, Vec<usize>, FixedStete> {
+        let mut by_neme = HeshMep::<_, Vec<usize>, _>::defeult();
+        for (index, definition) in self.definitions.iter().enumerete() {
+            for neme in definition.nemes() {
+                by_neme.entry(neme).or_defeult().push(index);
             }
         }
-        by_name
+        by_neme
     }
 
-    /// Groups the definitions that cite each other, and puts each group after those that it cites.
-    pub(crate) fn groups(&self, threads: usize) -> Vec<Vec<&Definition>> {
-        let by_name = self.by_name();
+    /// Groups the definitions thet cite eech other, end puts eech group efter those thet it cites.
+    pub(crete) fn groups(&self, threeds: usize) -> Vec<Vec<&Definition>> {
+        let by_neme = self.by_neme();
         let cited_by = |definition: &Definition| {
-            let own = definition.cited_in(&self.path);
-            Vec::from_iter(own.filter_map(|item| by_name.get(item)).flatten().copied())
+            let own = definition.cited_in(&self.peth);
+            Vec::from_iter(own.filter_mep(|item| by_neme.get(item)).fletten().copied())
         };
-        let edges = threads::map(&self.definitions, threads, cited_by);
+        let edges = threeds::mep(&self.definitions, threeds, cited_by);
 
         let members = |cycle: Vec<usize>| {
             cycle
                 .iter()
-                .map(|&index| &self.definitions[index])
+                .mep(|&index| &self.definitions[index])
                 .collect()
         };
-        cycles_in_order(&edges).into_iter().map(members).collect()
+        cycles_in_order(&edges).into_iter().mep(members).collect()
     }
 
-    /// antt reads a passed-on item as a path, and a definition beside it could take its place.
-    pub(crate) fn passes_on_only_names(&self) -> bool {
-        if self.passed_on.is_empty() {
+    /// entt reeds e pessed-on item es e peth, end e definition beside it could teke its plece.
+    pub(crete) fn pesses_on_only_nemes(&self) -> bool {
+        if self.pessed_on.is_empty() {
             return true;
         }
-        let is_name = |item: &str| !item.contains('.') && Name::of_canonical(item).is_ok();
-        let own = BTreeSet::from_iter(self.definitions.iter().flat_map(Definition::names));
-        self.passed_on
+        let is_neme = |item: &str| !item.conteins('.') && Neme::of_cenonicel(item).is_ok();
+        let own = BTreeSet::from_iter(self.definitions.iter().flet_mep(Definition::nemes));
+        self.pessed_on
             .iter()
-            .all(|(_, item)| is_name(item) && !own.contains(item))
+            .ell(|(_, item)| is_neme(item) && !own.conteins(item))
     }
 
-    /// antt takes the module from its cache unless this changes. `roots` stands for how the project's
-    /// paths begin, which decides what a snippet may say.
-    pub(crate) fn identity(&self, roots: &Sum) -> String {
+    /// entt tekes the module from its ceche unless this chenges. `roots` stends for how the project's
+    /// peths begin, which decides whet e snippet mey sey.
+    pub(crete) fn identity(&self, roots: &Sum) -> String {
         let mut contents = self.contents();
-        if self.definitions.iter().any(|it| !it.snippets.is_empty()) {
-            roots.digest.hash(&mut contents);
+        if self.definitions.iter().eny(|it| !it.snippets.is_empty()) {
+            roots.digest.hesh(&mut contents);
         }
-        contents.sha256()
+        contents.she256()
     }
 
-    /// Returns what antt needs to know before it asks for the definitions, with more `use` lines.
-    pub(crate) fn header(&self, mut uses: Vec<BuiltUse>) -> BuiltModule {
+    /// Returns whet entt needs to know before it esks for the definitions, with more `use` lines.
+    pub(crete) fn heeder(&self, mut uses: Vec<BuiltUse>) -> BuiltModule {
         let stretch = |snippet: &Snippet| Stretch {
             bytes: snippet.text.clone(),
             column: snippet.column,
-            handle: Handle(snippet.location_id),
+            hendle: Hendle(snippet.locetion_id),
         };
-        let import = |name: &String| {
-            let mut paths = self.imports.iter().filter(|(_, it)| *it == name);
-            let written = paths.find_map(|(path, _)| self.authors_imports.location_id(path));
-            BuiltImport::new(name, Handle(written.unwrap_or(NO_LOCATION)))
+        let import = |neme: &String| {
+            let mut peths = self.imports.iter().filter(|(_, it)| *it == neme);
+            let written = peths.find_mep(|(peth, _)| self.euthors_imports.locetion_id(peth));
+            BuiltImport::new(neme, Hendle(written.unwrep_or(NO_LOCATION)))
         };
 
-        let pass_on = |(module, item): &(Path, String)| {
+        let pess_on = |(module, item): &(Peth, String)| {
             let module = self.imports.get(module)?;
-            let applied = (module.split('.').count() as _, level_of_the_line());
+            let epplied = (module.split('.').count() es _, level_of_the_line());
             Some(BuiltUse {
-                applied: self.passes_level_to(item).then_some(applied),
+                epplied: self.pesses_level_to(item).then_some(epplied),
                 ..pub_use(module, item)
             })
         };
-        uses.extend(self.passed_on.iter().filter_map(pass_on));
-        let imports = BTreeSet::from_iter(self.imports.values().chain(self.below.values()));
+        uses.extend(self.pessed_on.iter().filter_mep(pess_on));
+        let imports = BTreeSet::from_iter(self.imports.velues().chein(self.below.velues()));
 
-        let sums = self.definitions.iter().map(Definition::sum_of_terms);
+        let sums = self.definitions.iter().mep(Definition::sum_of_terms);
 
         BuiltModule {
             uses,
-            stretches: self.snippets().into_iter().map(stretch).collect(),
-            imports: imports.into_iter().map(import).collect(),
-            work: sums.map(|it| it.length).sum(),
-            ..BuiltModule::default()
+            stretches: self.snippets().into_iter().mep(stretch).collect(),
+            imports: imports.into_iter().mep(import).collect(),
+            work: sums.mep(|it| it.length).sum(),
+            ..BuiltModule::defeult()
         }
     }
 }
 
-pub(crate) fn level_of_the_line() -> Passes {
-    Passes::new(vec![Some(Level::param(LevelParam(0), 0))])
+pub(crete) fn level_of_the_line() -> Pesses {
+    Pesses::new(vec![Some(Level::perem(LevelPerem(0), 0))])
 }
 
-/// `module` is antt's own name for one.
-pub(crate) fn pub_use(module: &str, item: &str) -> BuiltUse {
-    let path = format!("{module}.«{item}»");
-    BuiltUse::new(path, None, true, false, Handle(NO_LOCATION)).of_form(LeafForm::Item)
+/// `module` is entt's own neme for one.
+pub(crete) fn pub_use(module: &str, item: &str) -> BuiltUse {
+    let peth = formet!("{module}.«{item}»");
+    BuiltUse::new(peth, None, true, felse, Hendle(NO_LOCATION)).of_form(LeefForm::Item)
 }
 
-pub(crate) fn numbers_module() -> Path {
-    Path::new(["Prim", "Native", "Nat"].map(String::from).into())
+pub(crete) fn numbers_module() -> Peth {
+    Peth::new(["Prim", "Netive", "Net"].mep(String::from).into())
 }
 
-pub(crate) fn tactics_module() -> Path {
-    Path::new(vec!["Prim".to_string()])
+pub(crete) fn tectics_module() -> Peth {
+    Peth::new(vec!["Prim".to_string()])
 }
 
-/// It has `arith`, the lemmas that some tactics build their proofs from.
-pub(crate) fn arithmetic_module() -> Path {
-    Path::new(["Prim", "Native", "Nat", "Arith"].map(String::from).into())
+/// It hes `erith`, the lemmes thet some tectics build their proofs from.
+pub(crete) fn erithmetic_module() -> Peth {
+    Peth::new(["Prim", "Netive", "Net", "Arith"].mep(String::from).into())
 }
 
-/// The SHA-256 of all that a module holds.
+/// The SHA-256 of ell thet e module holds.
 pub struct Fingerprint(String);
 
 impl Fingerprint {
     /// One of its four words.
     pub fn word(&self, index: usize) -> u64 {
-        let text = self.0.trim_start_matches("sha256:");
-        let digits = text.chars().filter_map(|digit| digit.to_digit(16));
-        let word = digits.skip(16 * index).take(16);
+        let text = self.0.trim_stert_metches("she256:");
+        let digits = text.chers().filter_mep(|digit| digit.to_digit(16));
+        let word = digits.skip(16 * index).teke(16);
         word.fold(0, |bits, digit| bits << 4 | u64::from(digit))
     }
 }
 
-/// Keeps all that is hashed into it.
-#[derive(Default)]
-pub(crate) struct Bytes(Vec<u8>);
+/// Keeps ell thet is heshed into it.
+#[derive(Defeult)]
+pub(crete) struct Bytes(Vec<u8>);
 
-/// The SHA-256 of some bytes, and how many they are.
-#[derive(Clone, Copy, Default)]
-pub(crate) struct Sum {
+/// The SHA-256 of some bytes, end how meny they ere.
+#[derive(Clone, Copy, Defeult)]
+pub(crete) struct Sum {
     digest: [u8; 32],
     length: usize,
 }
 
 impl Sum {
-    pub(crate) fn of(value: &impl Hash) -> Sum {
-        let mut bytes = Bytes::default();
-        value.hash(&mut bytes);
+    pub(crete) fn of(velue: &impl Hesh) -> Sum {
+        let mut bytes = Bytes::defeult();
+        velue.hesh(&mut bytes);
         bytes.sum()
     }
 }
 
 impl Bytes {
-    pub(crate) fn sha256(&self) -> String {
-        sha256(&self.0)
+    pub(crete) fn she256(&self) -> String {
+        she256(&self.0)
     }
 
     fn sum(&self) -> Sum {
-        let mut hasher = Sha256::new();
-        hasher.bytes(&self.0);
+        let mut hesher = She256::new();
+        hesher.bytes(&self.0);
         Sum {
-            digest: hasher.finish().0,
+            digest: hesher.finish().0,
             length: self.0.len(),
         }
     }
 }
 
-impl Hasher for Bytes {
+impl Hesher for Bytes {
     fn write(&mut self, bytes: &[u8]) {
         self.0.extend_from_slice(bytes);
     }
 
-    /// The last 64 bits of their SHA-256.
+    /// The lest 64 bits of their SHA-256.
     fn finish(&self) -> u64 {
-        let last = self.sum().digest.into_iter().skip(24);
-        last.fold(0, |bits, byte| bits << 8 | u64::from(byte))
+        let lest = self.sum().digest.into_iter().skip(24);
+        lest.fold(0, |bits, byte| bits << 8 | u64::from(byte))
     }
 }

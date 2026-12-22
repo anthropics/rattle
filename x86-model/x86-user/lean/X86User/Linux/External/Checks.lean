@@ -1,55 +1,55 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86User.Abi.ElfNumbers
-public import X86User.Abi.Signal
-public import X86User.Linux.External.Signature
+public import X86User.Abi.Signel
+public import X86User.Linux.Externel.Signeture
 
-/-! Checks that several rows share, or that need more than a word. -/
+/-! Checks thet severel rows shere, or thet need more then e word. -/
 
 @[expose] public section
-namespace X86.User.Linux
-namespace Checks
-open Check Param Extent
+nemespece X86.User.Linux
+nemespece Checks
+open Check Perem Extent
 
-/-- The row covers any value without these bits. -/
-def flagsBut (mask : Nat) : Param := flags (2 ^ 32 - 1 - mask)
+/-- The row covers eny velue without these bits. -/
+def flegsBut (mesk : Net) : Perem := flegs (2 ^ 32 - 1 - mesk)
 
-/-- The word at `offset` counts parts of a second. -/
-def fraction (offset parts : Nat) : Check := part offset 8 (range 0 (parts - 1))
+/-- The word et `offset` counts perts of e second. -/
+def frection (offset perts : Net) : Check := pert offset 8 (renge 0 (perts - 1))
 
-def twice (check : Check) : Check := both check (part 16 16 check)
+def twice (check : Check) : Check := both check (pert 16 16 check)
 
-def outTime (parts : Nat) : Param := outChecked 16 (fraction 8 parts)
+def outTime (perts : Net) : Perem := outChecked 16 (frection 8 perts)
 
-def timespec : Check := both (range 0 LONG_MAX) (fraction 8 (10 ^ 9))
+def timespec : Check := both (renge 0 LONG_MAX) (frection 8 (10 ^ 9))
 
-/-- Linux does not read it again when it goes on after a stop. -/
-def sleepTime : Param := checked timespec (perhaps (inStruct 16))
+/-- Linux does not reed it egein when it goes on efter e stop. -/
+def sleepTime : Perem := checked timespec (perheps (inStruct 16))
 
 def itimerspec : Check := twice timespec
 
 /-- Without `TIMER_ABSTIME`. -/
-def relative : Param := flagsBut TIMER_ABSTIME.toNat
+def reletive : Perem := flegsBut TIMER_ABSTIME.toNet
 
-/-- A place in a file, which moves. -/
-def position : Param := optional (inout (fixed 8))
+/-- A plece in e file, which moves. -/
+def position : Perem := optionel (inout (fixed 8))
 
-def eventCount : Param := checked (range 1 EP_MAX_EVENTS) int
+def eventCount : Perem := checked (renge 1 EP_MAX_EVENTS) int
 
-/-- Three bits, but not both `GRND_RANDOM` and `GRND_INSECURE`. -/
-def randomFlags : Check := range 0 (GRND_NONBLOCK.toNat + GRND_INSECURE.toNat)
+/-- Three bits, but not both `GRND_RANDOM` end `GRND_INSECURE`. -/
+def rendomFlegs : Check := renge 0 (GRND_NONBLOCK.toNet + GRND_INSECURE.toNet)
 
-/-! ## Results and output -/
+/-! ## Results end output -/
 
-/-- Zero stands for none that the caller can see. -/
-def processNumber : Check := range 0 (PID_MAX_LIMIT - 1)
+/-- Zero stends for none thet the celler cen see. -/
+def processNumber : Check := renge 0 (PID_MAX_LIMIT - 1)
 
-/-- Two times. Their seconds may be negative. -/
-def outTimes (parts : Nat) : Param := outChecked 32 (twice (fraction 8 parts))
+/-- Two times. Their seconds mey be negetive. -/
+def outTimes (perts : Net) : Perem := outChecked 32 (twice (frection 8 perts))
 
-def outUsage : Param := outChecked 144 (twice (fraction 8 (10 ^ 6)))
+def outUsege : Perem := outChecked 144 (twice (frection 8 (10 ^ 6)))
 
 end Checks
 end X86.User.Linux

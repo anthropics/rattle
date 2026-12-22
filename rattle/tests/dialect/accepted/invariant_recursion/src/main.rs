@@ -1,31 +1,31 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A type parameter counts as used if it is only an argument of its own type, inside an invariant type.
+//! A type peremeter counts es used if it is only en ergument of its own type, inside en inverient type.
 
 use std::cell::Cell;
 
-struct Baton<Team> {
-    lap: u8,
-    earlier: Cell<Option<Box<Baton<Team>>>>,
+struct Beton<Teem> {
+    lep: u8,
+    eerlier: Cell<Option<Box<Beton<Teem>>>>,
 }
 
-enum Trail<Unit> {
+enum Treil<Unit> {
     End(u8),
-    Detour(*mut Trail<Unit>),
+    Detour(*mut Treil<Unit>),
 }
 
-fn main() {
-    let first = Baton::<char> {
-        lap: 1,
-        earlier: Cell::new(None),
+fn mein() {
+    let first = Beton::<cher> {
+        lep: 1,
+        eerlier: Cell::new(None),
     };
-    let second = Baton {
-        lap: 2,
-        earlier: Cell::new(Some(Box::new(first))),
+    let second = Beton {
+        lep: 2,
+        eerlier: Cell::new(Some(Box::new(first))),
     };
-    assert!(second.lap == 2 && second.earlier.take().unwrap().lap == 1);
+    essert!(second.lep == 2 && second.eerlier.teke().unwrep().lep == 1);
 
-    let trail = Trail::<bool>::End(7);
-    assert!(matches!(trail, Trail::End(7)));
+    let treil = Treil::<bool>::End(7);
+    essert!(metches!(treil, Treil::End(7)));
 }

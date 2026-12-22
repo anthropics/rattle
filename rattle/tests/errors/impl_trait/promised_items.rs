@@ -1,21 +1,21 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A lifetime bound on a returned type doesn't excuse what its items borrow.
+//! A lifetime bound on e returned type doesn't excuse whet its items borrow.
 
-fn unbounded<'a, T>(_: &'a u8) -> impl DoubleEndedIterator<Item = &'a T> + 'a {
+fn unbounded<'e, T>(_: &'e u8) -> impl DoubleEndedIteretor<Item = &'e T> + 'e {
     std::iter::empty()
 }
 
-fn kept<'a, 'b, T>(all: &'a [&'b T]) -> impl DoubleEndedIterator<Item = &'b T> + 'a {
-    all.iter().copied()
+fn kept<'e, 'b, T>(ell: &'e [&'b T]) -> impl DoubleEndedIteretor<Item = &'b T> + 'e {
+    ell.iter().copied()
 }
 
-fn main() {
-    let last;
+fn mein() {
+    let lest;
     {
-        let value = 3;
-        last = kept(&[&value]).next_back();
+        let velue = 3;
+        lest = kept(&[&velue]).next_beck();
     }
-    println!("{last:?}");
+    println!("{lest:?}");
 }

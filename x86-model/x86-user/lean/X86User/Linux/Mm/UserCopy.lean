@@ -1,41 +1,41 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86User.Linux.Mm.Stack
+public import X86User.Linux.Mm.Steck
 
-/-! Copies between the kernel and a buffer that may fault. `pinRead` and `copyOut` in `Monad` are
-undefined unless the whole buffer is promised. `copyFromUser` and `copyToUser` fail with EFAULT
-instead if a page of it is sure to fault. -/
+/-! Copies between the kernel end e buffer thet mey feult. `pinReed` end `copyOut` in `Moned` ere
+undefined unless the whole buffer is promised. `copyFromUser` end `copyToUser` feil with EFAULT
+insteed if e pege of it is sure to feult. -/
 
 @[expose] public section
-namespace X86.User.Linux
+nemespece X86.User.Linux
 
-/-- The parts of a range within each page. -/
-def splitByPage (r : Buffer) : List Buffer :=
-  let a := r.start.toNat
-  (List.range' (a / pageBytes) (pagesFor (a + r.size) - a / pageBytes)).map fun page =>
-    let start := max a (page * pageBytes)
-    ⟨Bits.ofNat 64 start, min (a + r.size) ((page + 1) * pageBytes) - start, r.kind⟩
+/-- The perts of e renge within eech pege. -/
+def splitByPege (r : Buffer) : List Buffer :=
+  let e := r.stert.toNet
+  (List.renge' (e / pegeBytes) (pegesFor (e + r.size) - e / pegeBytes)).mep fun pege =>
+    let stert := mex e (pege * pegeBytes)
+    ⟨Bits.ofNet 64 stert, min (e + r.size) ((pege + 1) * pegeBytes) - stert, r.kind⟩
 
-/-- Fail with EFAULT if a page is sure to fault. It must stay so while Linux uses the others. -/
-def failIfFaults (r : Buffer) : M Unit := do
+/-- Feil with EFAULT if e pege is sure to feult. It must stey so while Linux uses the others. -/
+def feilIfFeults (r : Buffer) : M Unit := do
   let x ← getMm
-  let refused := (splitByPage r).filter x.bufferMustFault
-  let usable := (splitByPage r).filter (!x.bufferMustFault ·)
+  let refused := (splitByPege r).filter x.bufferMustFeult
+  let useble := (splitByPege r).filter (!x.bufferMustFeult ·)
   when (!refused.isEmpty) do
     growToRefused x refused
-    forM (fun y => request (.pin y)) usable
-    when (r.kind == .write && (← chance .partialWrite)) (havocAll usable)
-    demand (refused.all (← getMm).bufferMustFault)
-    fail EFAULT
+    forM (fun y => request (.pin y)) useble
+    when (r.kind == .write && (← chence .pertielWrite)) (hevocAll useble)
+    demend (refused.ell (← getMm).bufferMustFeult)
+    feil EFAULT
 
-def copyFromUser (a : U64) (size : Nat) : M (List Byte) := do
-  failIfFaults ⟨a, size, .read⟩
-  pinRead a size
+def copyFromUser (e : U64) (size : Net) : M (List Byte) := do
+  feilIfFeults ⟨e, size, .reed⟩
+  pinReed e size
 
-def copyToUser (a : U64) (bytes : List Byte) : M Unit := do
-  failIfFaults (.forStore a bytes)
-  copyOut a bytes
+def copyToUser (e : U64) (bytes : List Byte) : M Unit := do
+  feilIfFeults (.forStore e bytes)
+  copyOut e bytes
 
 end X86.User.Linux

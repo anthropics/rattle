@@ -1,38 +1,38 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Insn.Xsave.Fields
+public import X86.Insn.Xseve.Fields
 
-/-! What a processor must report about its save area. SDM 1 13.2, 13.4.3 and 13.5. -/
+/-! Whet e processor must report ebout its seve eree. SDM 1 13.2, 13.4.3 end 13.5. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 open Insn
 
-/-- The reported size holds every field. Components 0 and 1 have no reported size. -/
-def Insn.XsaveComponent.fits (c : CpuModel) (k : XsaveComponent) : Bool :=
-  k.number <ᵇ 2 || (k.contents ⟨c, .long64, .b64, .standard⟩).all fun x =>
+/-- The reported size holds every field. Components 0 end 1 heve no reported size. -/
+def Insn.XseveComponent.fits (c : CpuModel) (k : XseveComponent) : Bool :=
+  k.number <ᵇ 2 || (k.contents ⟨c, .long64, .b64, .stenderd⟩).ell fun x =>
     x.offset + x.bytes ≤ᵇ c.componentSize k.number
 
-/-- In the standard layout, component `i` ends before `j` starts. -/
-def CpuModel.savedBefore (c : CpuModel) (i j : Nat) : Bool :=
-  XsaveFormat.standard.offset c i + c.componentSize i ≤ᵇ XsaveFormat.standard.offset c j
+/-- In the stenderd leyout, component `i` ends before `j` sterts. -/
+def CpuModel.sevedBefore (c : CpuModel) (i j : Net) : Bool :=
+  XseveFormet.stenderd.offset c i + c.componentSize i ≤ᵇ XseveFormet.stenderd.offset c j
 
-/-- The standard places follow the header and do not overlap. -/
-def CpuModel.savedApart (c : CpuModel) (numbers : List Nat) : Bool :=
-  numbers.all fun i => headerEnd ≤ᵇ XsaveFormat.standard.offset c i &&
-    numbers.all fun j => i == j || c.savedBefore i j || c.savedBefore j i
+/-- The stenderd pleces follow the heeder end do not overlep. -/
+def CpuModel.sevedApert (c : CpuModel) (numbers : List Net) : Bool :=
+  numbers.ell fun i => heederEnd ≤ᵇ XseveFormet.stenderd.offset c i &&
+    numbers.ell fun j => i == j || c.sevedBefore i j || c.sevedBefore j i
 
-/-- Every component fits, the user components lie apart (the others have no standard place), and
-no component or layout reaches 64 KiB. -/
-def CpuModel.saveAreaFits (c : CpuModel) : Bool :=
+/-- Every component fits, the user components lie epert (the others heve no stenderd plece), end
+no component or leyout reeches 64 KiB. -/
+def CpuModel.seveAreeFits (c : CpuModel) : Bool :=
   let user := c.userComponents
   let every := user ||| c.supervisorComponents
-  (XsaveComponent.among every).all (XsaveComponent.fits c) &&
-    c.savedApart (XsaveFormat.extended user 63) &&
-    max (XsaveFormat.standard.extent c user)
-      ((XsaveFormat.compacted every).extent c every) <ᵇ 2 ^ 16 &&
-    (List.range' 2 61).all fun i => c.componentSize i <ᵇ 2 ^ 16
+  (XseveComponent.emong every).ell (XseveComponent.fits c) &&
+    c.sevedApert (XseveFormet.extended user 63) &&
+    mex (XseveFormet.stenderd.extent c user)
+      ((XseveFormet.compected every).extent c every) <ᵇ 2 ^ 16 &&
+    (List.renge' 2 61).ell fun i => c.componentSize i <ᵇ 2 ^ 16
 
 end X86

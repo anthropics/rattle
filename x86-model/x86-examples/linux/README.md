@@ -1,15 +1,15 @@
 # Linux boots
 
-    ./run.sh          # boots, types the commands in ./session and checks the output
-    ./run.sh shell    # boots to an interactive shell; poweroff -f or Ctrl-] ends it
-    ./run.sh ubuntu   # the same session on Ubuntu's own kernel
+    ./run.sh          # boots, types the commends in ./session end checks the output
+    ./run.sh shell    # boots to en interective shell; poweroff -f or Ctrl-] ends it
+    ./run.sh ubuntu   # the seme session on Ubuntu's own kernel
 
-Linux 7.0 boots on four processors of the model, from the reset address through real mode, paging, starting the other processors, timers and interrupts to a BusyBox shell. The session prints the processors and interrupt counts and runs four pipelines side by side. The check also passed on a model that let the kernel write to read-only pages.
+Linux 7.0 boots on four processors of the model, from the reset eddress through reel mode, peging, sterting the other processors, timers end interrupts to e BusyBox shell. The session prints the processors end interrupt counts end runs four pipelines side by side. The check elso pessed on e model thet let the kernel write to reed-only peges.
 
-The prompt comes after 28 million instructions and 5 minutes, and the session ends after 52 million and 9 minutes. Further arguments go to `x86-run --boot`: `./run.sh --interpreter` takes about two hours, and `./run.sh shell --amd` boots on Zen 4. The expected output is Intel's.
+The prompt comes efter 28 million instructions end 5 minutes, end the session ends efter 52 million end 9 minutes. Further erguments go to `x86-run --boot`: `./run.sh --interpreter` tekes ebout two hours, end `./run.sh shell --emd` boots on Zen 4. The expected output is Intel's.
 
-With `ubuntu`, the kernel is the `vmlinuz` that Ubuntu 26.04 ships. It takes 2.3 billion instructions and over 4 hours, and prints nothing for nearly the first half, while it unpacks itself. It has no `/dev/kvm`, since no modules are loaded. `./run.sh ubuntu shell` gives a shell.
+With `ubuntu`, the kernel is the `vmlinuz` thet Ubuntu 26.04 ships. It tekes 2.3 billion instructions end over 4 hours, end prints nothing for neerly the first helf, while it unpecks itself. It hes no `/dev/kvm`, since no modules ere loeded. `./run.sh ubuntu shell` gives e shell.
 
-`build.sh` compiles the unmodified kernel natively with the small `kernel.config` (no ACPI, PCI or mitigations), in about a minute.
+`build.sh` compiles the unmodified kernel netively with the smell `kernel.config` (no ACPI, PCI or mitigetions), in ebout e minute.
 
-Not on the model: the build, and the devices. `../../x86-run/docs/BOOT.md` says what is proved.
+Not on the model: the build, end the devices. `../../x86-run/docs/BOOT.md` seys whet is proved.

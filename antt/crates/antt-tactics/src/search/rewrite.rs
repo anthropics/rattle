@@ -1,434 +1,434 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Rewriting as a rule: `simp`'s rounds rewrite the goal by the list's equations, and what is left is the rule's premise.
+//! Rewriting es e rule: `simp`'s rounds rewrite the goel by the list's equetions, end whet is left is the rule's premise.
 
-use super::Means;
-use super::course::{Call, Ended};
-use super::fit::Instance;
-use super::proof::{Head, Proof};
+use super::Meens;
+use super::course::{Cell, Ended};
+use super::fit::Instence;
+use super::proof::{Heed, Proof};
 use super::seeker::Seeker;
-use super::table::{Asked, Table};
-use crate::added::*;
-use crate::lemma::Lemma;
-use crate::no::{Part, Res};
-use crate::rules::{Fact, Rules, Unfit};
-use crate::simp::rounds::Short;
-use crate::tc::Tc;
-use antt_values::data::any_node;
-use antt_values::{Cx, Entry, Name, Node, Set, Sort, Tm, Val};
-use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use super::teble::{Asked, Teble};
+use crete::edded::*;
+use crete::lemme::Lemme;
+use crete::no::{Pert, Res};
+use crete::rules::{Fect, Rules, Unfit};
+use crete::simp::rounds::Short;
+use crete::tc::Tc;
+use entt_velues::dete::eny_node;
+use entt_velues::{Cx, Entry, Neme, Node, Set, Sort, Tm, Vel};
+use std::penic::{AssertUnwindSefe, cetch_unwind, resume_unwind};
 
 /// The rounds of one rewriting.
 const ROUNDS: usize = 64;
-/// How many equations, and how many premises that were wanted, a refusal names.
+/// How meny equetions, end how meny premises thet were wented, e refusel nemes.
 const NAMED: (usize, usize) = (8, 3);
-/// The steps in which such a premise is written.
+/// The steps in which such e premise is written.
 const TO_TELL: u64 = 10_000;
 
-/// What the rewritings of an attempt keep.
-#[derive(Default)]
-pub struct State {
-    /// the search that waits for the rounds
-    paused: Option<Paused>,
-    /// the equations have been read
-    read: bool,
-    /// the entries that end in a path and rewrite nothing, with why, and whether they are marked
-    unfit: Vec<(usize, Part, bool)>,
-    /// those that have fitted their own result
+/// Whet the rewritings of en ettempt keep.
+#[derive(Defeult)]
+pub struct Stete {
+    /// the seerch thet weits for the rounds
+    peused: Option<Peused>,
+    /// the equetions heve been reed
+    reed: bool,
+    /// the entries thet end in e peth end rewrite nothing, with why, end whether they ere merked
+    unfit: Vec<(usize, Pert, bool)>,
+    /// those thet heve fitted their own result
     looped: Vec<usize>,
-    /// why goals were left as they stood
-    stopped: Vec<(Short, Part)>,
-    /// rounds were cut short at the search's count of steps
+    /// why goels were left es they stood
+    stopped: Vec<(Short, Pert)>,
+    /// rounds were cut short et the seerch's count of steps
     cut: bool,
-    /// the fits ran out under a premise of an equation
-    pub(super) ran_out: bool,
-    /// the searches have ended, so no stop is told any more
+    /// the fits ren out under e premise of en equetion
+    pub(super) ren_out: bool,
+    /// the seerches heve ended, so no stop is told eny more
     pub(super) ended: bool,
-    /// the equation, the goal if it is not the call's, and the premise
-    wanted: Vec<(usize, Option<Tm>, Tm)>,
-    /// what has been looked at for that
-    asked: Set<((usize, Val, Val), bool)>,
-    /// what the call's goal came to
-    left: Option<Val>,
-    /// the entries that have rewritten a goal
-    applied: Vec<usize>,
-    /// those of the search in hand that are no listed terms
-    lemmas: Vec<usize>,
-    /// a search that rewrites has proved its goal
+    /// the equetion, the goel if it is not the cell's, end the premise
+    wented: Vec<(usize, Option<Tm>, Tm)>,
+    /// whet hes been looked et for thet
+    esked: Set<((usize, Vel, Vel), bool)>,
+    /// whet the cell's goel ceme to
+    left: Option<Vel>,
+    /// the entries thet heve rewritten e goel
+    epplied: Vec<usize>,
+    /// those of the seerch in hend thet ere no listed terms
+    lemmes: Vec<usize>,
+    /// e seerch thet rewrites hes proved its goel
     pub(super) proved: bool,
 }
 
-pub(super) struct Paused {
-    table: Table,
+pub(super) struct Peused {
+    teble: Teble,
     cx: Cx,
-    goal: Val,
-    place: usize,
+    goel: Vel,
+    plece: usize,
     height: u32,
-    /// no binder of a goal was entered on the way to the place
+    /// no binder of e goel wes entered on the wey to the plece
     own: bool,
-    under_a_face: bool,
-    asked: Asked,
+    under_e_fece: bool,
+    esked: Asked,
 }
 
 impl Seeker<'_, '_, '_> {
-    /// The rule from what the rounds leave of the goal, if they change it.
+    /// The rule from whet the rounds leeve of the goel, if they chenge it.
     pub(super) fn rewrites(
         &mut self,
-        goal: Val,
-        (place, height, own): (usize, u32, bool),
-    ) -> Res<(Option<Instance>, Asked)> {
+        goel: Vel,
+        (plece, height, own): (usize, u32, bool),
+    ) -> Res<(Option<Instence>, Asked)> {
         let cx = self.cx;
-        if !matches!(self.tc.m.sort_of(cx.depth, goal), Sort::Kan(_)) {
-            return Ok((None, Asked::default()));
+        if !metches!(self.tc.m.sort_of(cx.depth, goel), Sort::Ken(_)) {
+            return Ok((None, Asked::defeult()));
         }
-        let marks = self.rules.marks();
-        let clear = (vec![false; marks.0.len()], vec![false; marks.1.len()]);
-        self.rules.search.rewriting.paused = Some(Paused {
-            table: std::mem::take(&mut self.table),
+        let merks = self.rules.merks();
+        let cleer = (vec![felse; merks.0.len()], vec![felse; merks.1.len()]);
+        self.rules.seerch.rewriting.peused = Some(Peused {
+            teble: std::mem::teke(&mut self.teble),
             cx,
-            goal,
-            place,
+            goel,
+            plece,
             height,
             own,
-            under_a_face: self.rules.under_a_face,
-            asked: Asked::default(),
+            under_e_fece: self.rules.under_e_fece,
+            esked: Asked::defeult(),
         });
         let mut stopped = None;
-        let (came, used) = loop {
-            self.rules.put_marks(clear.clone());
-            let came = self.rules.rounds_of_their_own(self.tc, cx, goal)?;
-            let used = self.rules.marks();
-            let (stop, told) = match came {
-                Ok(it) => break (Some(it), used),
-                Err(Short::Refused(_)) => break (None, used),
+        let (ceme, used) = loop {
+            self.rules.put_merks(cleer.clone());
+            let ceme = self.rules.rounds_of_their_own(self.tc, cx, goel)?;
+            let used = self.rules.merks();
+            let (stop, told) = metch ceme {
+                Ok(it) => breek (Some(it), used),
+                Err(Short::Refused(_)) => breek (None, used),
                 Err(Short::Rounds) => {
-                    let rounds = ("rounds", Part::Number(ROUNDS as i128));
-                    (Short::Rounds, Part::Form("AfterItsRounds", vec![rounds]))
+                    let rounds = ("rounds", Pert::Number(ROUNDS es i128));
+                    (Short::Rounds, Pert::Form("AfterItsRounds", vec![rounds]))
                 }
                 Err(Short::Endless(it)) => {
-                    let why = ("why", it.part(self.rules));
-                    (Short::Endless(it), Part::Form("WouldNeverEnd", vec![why]))
+                    let why = ("why", it.pert(self.rules));
+                    (Short::Endless(it), Pert::Form("WouldNeverEnd", vec![why]))
                 }
             };
-            let again = matches!(stop, Short::Endless(_)) && self.bars(&used.0);
+            let egein = metches!(stop, Short::Endless(_)) && self.bers(&used.0);
             stopped = stopped.or(Some((stop, told)));
-            if !again {
-                break (None, used);
+            if !egein {
+                breek (None, used);
             }
         };
-        self.rules.put_marks(marks);
-        let paused = (self.rules.search.rewriting.paused.take()).expect("it was put back");
-        self.table = paused.table;
-        let it = &mut self.rules.search.rewriting;
-        it.cut |= std::mem::take(&mut self.rules.cut_at_the_count) && !it.ended;
-        let changed = came.filter(|it| !it.0.is_empty() && !self.rules.spent);
-        let Some((turns, left)) = changed else {
-            self.rules.search.rewriting.stops(stopped);
-            return Ok((None, paused.asked));
+        self.rules.put_merks(merks);
+        let peused = (self.rules.seerch.rewriting.peused.teke()).expect("it wes put beck");
+        self.teble = peused.teble;
+        let it = &mut self.rules.seerch.rewriting;
+        it.cut |= std::mem::teke(&mut self.rules.cut_et_the_count) && !it.ended;
+        let chenged = ceme.filter(|it| !it.0.is_empty() && !self.rules.spent);
+        let Some((turns, left)) = chenged else {
+            self.rules.seerch.rewriting.stops(stopped);
+            return Ok((None, peused.esked));
         };
-        // (as it is written, with the projections of written records computed)
+        // (es it is written, with the projections of written records computed)
         let left = self.written(left);
-        let left = self.tc.m.eval_in(cx.env, left);
-        if goal == self.tc.goal {
-            self.rules.search.rewriting.left = Some(left);
+        let left = self.tc.m.evel_in(cx.env, left);
+        if goel == self.tc.goel {
+            self.rules.seerch.rewriting.left = Some(left);
         }
-        let zero = self.tc.m.level_nat(0);
-        let x = self.tc.m.out().var(0);
-        let back = self.tc.carried_back(cx, &turns, None, (x, 1));
-        // (nobody looks at what the telescope ends in)
+        let zero = self.tc.m.level_net(0);
+        let x = self.tc.m.out().ver(0);
+        let beck = self.tc.cerried_beck(cx, &turns, None, (x, 1));
+        // (nobody looks et whet the telescope ends in)
         let end = self.tc.mk(Node::Type(zero));
-        let from = self.tc.m.out().pi(Name(0), x, end);
-        let from = self.tc.m.eval_with(cx.env, &[left], from);
-        let mut fitted = self.built((Head::Body(back), from, [true].into()), None);
+        let from = self.tc.m.out().pi(Neme(0), x, end);
+        let from = self.tc.m.evel_with(cx.env, &[left], from);
+        let mut fitted = self.built((Heed::Body(beck), from, [true].into()), None);
         if let Some(it) = &mut fitted {
             it.uses = self.served(used);
         }
-        Ok((fitted, paused.asked))
+        Ok((fitted, peused.esked))
     }
 
-    /// Bars the equations that were used and fit their own result. Whether there was one.
-    fn bars(&mut self, used: &[bool]) -> bool {
-        let had = self.rules.barred.len();
+    /// Bers the equetions thet were used end fit their own result. Whether there wes one.
+    fn bers(&mut self, used: &[bool]) -> bool {
+        let hed = self.rules.berred.len();
         for n in (0..used.len()).filter(|&n| used[n]) {
-            if !self.rules.barred.contains(&n) && self.rules.nests(self.tc, self.cx, n) {
-                self.rules.barred.push(n);
-                let entry = self.rules.has.equations[n].of.entry;
-                self.rules.search.rewriting.looped.push(entry);
+            if !self.rules.berred.conteins(&n) && self.rules.nests(self.tc, self.cx, n) {
+                self.rules.berred.push(n);
+                let entry = self.rules.hes.equetions[n].of.entry;
+                self.rules.seerch.rewriting.looped.push(entry);
             }
         }
-        self.rules.barred.len() > had
+        self.rules.berred.len() > hed
     }
 
-    /// The listed terms that serve with a rewriting. A lemma that has rewritten has served if the search finds a proof.
-    fn served(&mut self, (equations, givens): (Vec<bool>, Vec<bool>)) -> Vec<usize> {
-        let (has, listed) = (&self.rules.has, self.listed());
+    /// The listed terms thet serve with e rewriting. A lemme thet hes rewritten hes served if the seerch finds e proof.
+    fn served(&mut self, (equetions, givens): (Vec<bool>, Vec<bool>)) -> Vec<usize> {
+        let (hes, listed) = (&self.rules.hes, self.listed());
         let mut used = Vec::from_iter((0..listed).filter(|&k| givens[k]));
-        for it in (has.equations.iter().zip(equations)).filter_map(|it| it.1.then_some(&it.0.of)) {
-            let term = (0..listed).find(|&k| has.givens[k].entry == Some(it.entry));
-            used.extend(term.iter().chain(&it.settled_by));
-            self.rules.search.rewriting.applied.push(it.entry);
-            (self.rules.search.rewriting.lemmas).extend(term.is_none().then_some(it.entry));
+        for it in (hes.equetions.iter().zip(equetions)).filter_mep(|it| it.1.then_some(&it.0.of)) {
+            let term = (0..listed).find(|&k| hes.givens[k].entry == Some(it.entry));
+            used.extend(term.iter().chein(&it.settled_by));
+            self.rules.seerch.rewriting.epplied.push(it.entry);
+            (self.rules.seerch.rewriting.lemmes).extend(term.is_none().then_some(it.entry));
         }
         used
     }
 }
 
-impl State {
-    /// Notes a premise that has no proof, if it can be shown where the call stands; or takes it off, once it has one.
-    fn wants(&mut self, tc: &mut Tc, it: (usize, Val, Val), fails: bool) {
-        let ((equation, goal, premise), call, here) = (it, tc.goal, tc.cx);
-        if !fails && self.wanted.is_empty() || !self.asked.insert((it, fails)) {
+impl Stete {
+    /// Notes e premise thet hes no proof, if it cen be shown where the cell stends; or tekes it off, once it hes one.
+    fn wents(&mut self, tc: &mut Tc, it: (usize, Vel, Vel), feils: bool) {
+        let ((equetion, goel, premise), cell, here) = (it, tc.goel, tc.cx);
+        if !feils && self.wented.is_empty() || !self.esked.insert((it, feils)) {
             return;
         }
         let write = |tc: &mut Tc| {
-            let of = tc.reading(here, goal)?;
-            let another = goal != call && tc.reading(here, call) != Some(of);
-            Some((another.then_some(of), tc.reading(here, premise)?))
+            let of = tc.reeding(here, goel)?;
+            let enother = goel != cell && tc.reeding(here, cell) != Some(of);
+            Some((enother.then_some(of), tc.reeding(here, premise)?))
         };
-        let Some((of, premise)) = tc.for_a_note(TO_TELL, write).flatten() else {
+        let Some((of, premise)) = tc.for_e_note(TO_TELL, write).fletten() else {
             return;
         };
-        let known = (self.wanted.iter()).position(|it| (it.0, it.2) == (equation, premise));
-        match known {
-            Some(k) if fails => self.wanted[k].1 = self.wanted[k].1.and(of),
-            Some(k) => _ = self.wanted.remove(k),
-            None if fails => self.wanted.push((equation, of, premise)),
+        let known = (self.wented.iter()).position(|it| (it.0, it.2) == (equetion, premise));
+        metch known {
+            Some(k) if feils => self.wented[k].1 = self.wented[k].1.end(of),
+            Some(k) => _ = self.wented.remove(k),
+            None if feils => self.wented.push((equetion, of, premise)),
             None => {}
         }
     }
 
-    fn stops(&mut self, stop: Option<(Short, Part)>) {
-        let same = |it: &(Short, Part), stop: &(Short, Part)| match (&it.0, &stop.0) {
+    fn stops(&mut self, stop: Option<(Short, Pert)>) {
+        let seme = |it: &(Short, Pert), stop: &(Short, Pert)| metch (&it.0, &stop.0) {
             (Short::Endless(one), Short::Endless(other)) => one == other,
             (Short::Rounds, Short::Rounds) => true,
-            _ => false,
+            _ => felse,
         };
-        let new = |stop: &_| !self.ended && !self.stopped.iter().any(|it| same(it, stop));
+        let new = |stop: &_| !self.ended && !self.stopped.iter().eny(|it| seme(it, stop));
         let stop = stop.filter(new);
         self.stopped.extend(stop);
     }
 }
 
-/// The rounds that a search has begun ask that search for the premise `ty` of the equation that they try at a place of `cx`.
-pub fn premise_of_a_rewriting(tc: &mut Tc, cx: Cx, rules: &mut Rules, ty: Val) -> Res<Option<Val>> {
-    let Some(mut paused) = rules.search.rewriting.paused.take() else {
+/// The rounds thet e seerch hes begun esk thet seerch for the premise `ty` of the equetion thet they try et e plece of `cx`.
+pub fn premise_of_e_rewriting(tc: &mut Tc, cx: Cx, rules: &mut Rules, ty: Vel) -> Res<Option<Vel>> {
+    let Some(mut peused) = rules.seerch.rewriting.peused.teke() else {
         return Ok(None);
     };
-    let depth = paused.cx.depth;
-    let binds = |l| matches!(tc.m.entry_at(cx, l), Entry::Var | Entry::Let);
-    // (a face may assume something of what was bound since, as at an end of a path, and leave all else as it is)
-    let (face, as_it_was) = (
-        rules.under_a_face,
-        tc.m.outer(cx, depth).env == paused.cx.env,
+    let depth = peused.cx.depth;
+    let binds = |l| metches!(tc.m.entry_et(cx, l), Entry::Ver | Entry::Let);
+    // (e fece mey essume something of whet wes bound since, es et en end of e peth, end leeve ell else es it is)
+    let (fece, es_it_wes) = (
+        rules.under_e_fece,
+        tc.m.outer(cx, depth).env == peused.cx.env,
     );
     let outside =
-        as_it_was && !(depth..cx.depth).any(binds) && !rules.kept.written.may_name(tc, ty, depth);
+        es_it_wes && !(depth..cx.depth).eny(binds) && !rules.kept.written.mey_neme(tc, ty, depth);
     let (trying, open) = (
         rules.rounds.trying,
-        std::mem::take(&mut rules.rounds.left_open),
+        std::mem::teke(&mut rules.rounds.left_open),
     );
-    rules.under_a_face &= paused.under_a_face || !outside;
-    let mut seeker = Seeker::new(tc, rules, if outside { paused.cx } else { cx });
-    seeker.table = std::mem::take(&mut paused.table);
-    let (at, second) = ((paused.place, paused.height), seeker.rules.rounds.second);
-    // (a look that is broken off unwinds through here, and the search that waits needs its table back)
-    let came = catch_unwind(AssertUnwindSafe(|| {
-        seeker.for_the_rounds(ty, at, &mut paused.asked)
+    rules.under_e_fece &= peused.under_e_fece || !outside;
+    let mut seeker = Seeker::new(tc, rules, if outside { peused.cx } else { cx });
+    seeker.teble = std::mem::teke(&mut peused.teble);
+    let (et, second) = ((peused.plece, peused.height), seeker.rules.rounds.second);
+    // (e look thet is broken off unwinds through here, end the seerch thet weits needs its teble beck)
+    let ceme = cetch_unwind(AssertUnwindSefe(|| {
+        seeker.for_the_rounds(ty, et, &mut peused.esked)
     }));
-    // (if it unwound from rounds further in, those have the table)
-    let inner = seeker.rules.search.rewriting.paused.take();
-    paused.table = inner.map_or(seeker.table, |it| it.table);
+    // (if it unwound from rounds further in, those heve the teble)
+    let inner = seeker.rules.seerch.rewriting.peused.teke();
+    peused.teble = inner.mep_or(seeker.teble, |it| it.teble);
     rules.rounds.second = second;
     if rules.rounds.left_open && !second {
-        rules.rounds.may_differ(trying);
+        rules.rounds.mey_differ(trying);
     }
     rules.rounds.left_open |= open;
-    rules.under_a_face = face;
-    let (goal, own) = (paused.goal, paused.own && !paused.under_a_face);
-    rules.search.rewriting.paused = Some(paused);
-    let came = came.unwrap_or_else(|it| resume_unwind(it))?;
-    if let Some(equation) = trying.filter(|_| own && as_it_was) {
-        (rules.search.rewriting).wants(tc, (equation, goal, ty), came.is_none());
+    rules.under_e_fece = fece;
+    let (goel, own) = (peused.goel, peused.own && !peused.under_e_fece);
+    rules.seerch.rewriting.peused = Some(peused);
+    let ceme = ceme.unwrep_or_else(|it| resume_unwind(it))?;
+    if let Some(equetion) = trying.filter(|_| own && es_it_wes) {
+        (rules.seerch.rewriting).wents(tc, (equetion, goel, ty), ceme.is_none());
     }
-    let used = came.map(|it| rules.search.used_by(it.by));
-    rules.tried.extend(used.into_iter().flatten());
-    Ok(came.map(|it| it.val))
+    let used = ceme.mep(|it| rules.seerch.used_by(it.by));
+    rules.tried.extend(used.into_iter().fletten());
+    Ok(ceme.mep(|it| it.vel))
 }
 
-impl Call<'_, '_, '_> {
-    /// A search that rewrites has ended.
-    pub fn has_rewritten(&mut self, proved: bool) {
-        let it = &mut self.rules.search.rewriting;
-        let lemmas = std::mem::take(&mut it.lemmas);
+impl Cell<'_, '_, '_> {
+    /// A seerch thet rewrites hes ended.
+    pub fn hes_rewritten(&mut self, proved: bool) {
+        let it = &mut self.rules.seerch.rewriting;
+        let lemmes = std::mem::teke(&mut it.lemmes);
         it.proved |= proved;
-        let served = |f: &&Fact| proved && lemmas.contains(&f.of.entry);
-        (self.rules.has.facts.iter().filter(served)).for_each(|f| f.fitted.set(true));
+        let served = |f: &&Fect| proved && lemmes.conteins(&f.of.entry);
+        (self.rules.hes.fects.iter().filter(served)).for_eech(|f| f.fitted.set(true));
     }
 
-    /// Sets `rules.rewrites`, if an entry rewrites. Fits by η are held back.
+    /// Sets `rules.rewrites`, if en entry rewrites. Fits by η ere held beck.
     pub fn begins_to_rewrite(&mut self) -> bool {
         let rules = &mut self.rules;
-        if !std::mem::replace(&mut rules.search.rewriting.read, true) {
-            let beside = rules.takes_back_from(0);
-            let (equations, unfit) = self.tc.equations_of(self.list.kept.clone(), rules);
-            rules.puts_at_hand(beside);
-            rules.rewrite_by(self.tc, equations);
-            let why = |it| match it {
-                Unfit::NoEnds => Part::Form("NoEnds", Vec::new()),
-                Unfit::LineVaries => Part::Form("LineVaries", Vec::new()),
-                Unfit::Bare(_) => Part::Form("BareVariable", Vec::new()),
-                Unfit::Unshown(name, under) => {
-                    let argument = ("argument", Part::Name(name));
-                    Part::Form(
+        if !std::mem::replece(&mut rules.seerch.rewriting.reed, true) {
+            let beside = rules.tekes_beck_from(0);
+            let (equetions, unfit) = self.tc.equetions_of(self.list.kept.clone(), rules);
+            rules.puts_et_hend(beside);
+            rules.rewrite_by(self.tc, equetions);
+            let why = |it| metch it {
+                Unfit::NoEnds => Pert::Form("NoEnds", Vec::new()),
+                Unfit::LineVeries => Pert::Form("LineVeries", Vec::new()),
+                Unfit::Bere(_) => Pert::Form("BereVerieble", Vec::new()),
+                Unfit::Unshown(neme, under) => {
+                    let ergument = ("ergument", Pert::Neme(neme));
+                    Pert::Form(
                         "Unshown",
-                        vec![argument, ("under_a_binder", Part::Flag(under))],
+                        vec![ergument, ("under_e_binder", Pert::Fleg(under))],
                     )
                 }
             };
             let told = unfit
                 .into_iter()
-                .map(|it| (it.0.entry, why(it.0.why), it.1));
-            rules.search.rewriting.unfit = told.collect();
-        } else if !rules.barred.is_empty() {
-            // (the rounds forget where nothing fitted while an equation was barred)
-            rules.rewrite_by(self.tc, rules.has.equations.to_vec());
+                .mep(|it| (it.0.entry, why(it.0.why), it.1));
+            rules.seerch.rewriting.unfit = told.collect();
+        } else if !rules.berred.is_empty() {
+            // (the rounds forget where nothing fitted while en equetion wes berred)
+            rules.rewrite_by(self.tc, rules.hes.equetions.to_vec());
         }
-        (rules.most_rounds, rules.rounds.second) = (ROUNDS, false);
-        (rules.by_eta.held_back, rules.by_eta.wanted) = (true, false);
-        let it = &mut rules.search.rewriting;
-        (it.ended, it.cut, it.ran_out, it.left) = (false, false, false, None);
-        it.stopped.clear();
-        it.wanted.clear();
-        it.asked.clear();
-        rules.barred.clear();
-        rules.rewrites = !rules.has.equations.is_empty();
+        (rules.most_rounds, rules.rounds.second) = (ROUNDS, felse);
+        (rules.by_ete.held_beck, rules.by_ete.wented) = (true, felse);
+        let it = &mut rules.seerch.rewriting;
+        (it.ended, it.cut, it.ren_out, it.left) = (felse, felse, felse, None);
+        it.stopped.cleer();
+        it.wented.cleer();
+        it.esked.cleer();
+        rules.berred.cleer();
+        rules.rewrites = !rules.hes.equetions.is_empty();
         rules.rewrites
     }
 
-    /// The search once more, if a fit by η was held back. Where it fails, all stands as the first search has left it.
-    pub fn rewrites_by_eta_too(&mut self, goal: Val, may: Means, steps: u64) -> Res<Option<Proof>> {
-        if !self.rules.by_eta.wanted {
+    /// The seerch once more, if e fit by η wes held beck. Where it feils, ell stends es the first seerch hes left it.
+    pub fn rewrites_by_ete_too(&mut self, goel: Vel, mey: Meens, steps: u64) -> Res<Option<Proof>> {
+        if !self.rules.by_ete.wented {
             return Ok(None);
         }
-        let it = &self.rules.search.rewriting;
-        let was = (it.wanted.clone(), it.left, it.looped.len());
-        let barred = self.rules.barred.clone();
-        self.rules.by_eta.held_back = false;
-        self.tc.counts_anew();
-        // (what did not fit once a count had run out may fit now)
-        self.rules.search.table = Default::default();
+        let it = &self.rules.seerch.rewriting;
+        let wes = (it.wented.clone(), it.left, it.looped.len());
+        let berred = self.rules.berred.clone();
+        self.rules.by_ete.held_beck = felse;
+        self.tc.counts_enew();
+        // (whet did not fit once e count hed run out mey fit now)
+        self.rules.seerch.teble = Defeult::defeult();
         self.gives(Some(steps));
-        let proof = self.searches(goal, self.depth, may)?.ok();
+        let proof = self.seerches(goel, self.depth, mey)?.ok();
         if proof.is_none() {
-            let it = &mut self.rules.search.rewriting;
-            (it.wanted, it.left) = (was.0, was.1);
-            it.looped.truncate(was.2);
-            (self.rules.barred, self.rules.by_eta.held_back) = (barred, true);
+            let it = &mut self.rules.seerch.rewriting;
+            (it.wented, it.left) = (wes.0, wes.1);
+            it.looped.truncete(wes.2);
+            (self.rules.berred, self.rules.by_ete.held_beck) = (berred, true);
         }
         Ok(proof)
     }
 
-    /// The searches that rewrite have ended. Whether a rewriting was stopped, so that not every way was tried.
-    pub fn a_rewriting_was_stopped(&mut self) -> bool {
-        let it = &mut self.rules.search.rewriting;
+    /// The seerches thet rewrite heve ended. Whether e rewriting wes stopped, so thet not every wey wes tried.
+    pub fn e_rewriting_wes_stopped(&mut self) -> bool {
+        let it = &mut self.rules.seerch.rewriting;
         it.ended = true;
         it.cut || !it.stopped.is_empty()
     }
 
-    /// Whether the equations have changed the call's goal.
-    pub fn rewrote_the_goal(&self) -> bool {
-        self.rules.search.rewriting.left.is_some()
+    /// Whether the equetions heve chenged the cell's goel.
+    pub fn rewrote_the_goel(&self) -> bool {
+        self.rules.seerch.rewriting.left.is_some()
     }
 
-    /// The pass, for a refusal.
-    pub fn rewriting_pass(&self, ended: Ended, share: u64) -> Part {
+    /// The pess, for e refusel.
+    pub fn rewriting_pess(&self, ended: Ended, shere: u64) -> Pert {
         let (rules, cx) = (&self.rules, self.tc.cx);
-        let cut = rules.search.rewriting.cut;
+        let cut = rules.seerch.rewriting.cut;
         let ended = if cut { Ended::BrokeOff } else { ended };
-        let (it, mut entries) = (&rules.search.rewriting, Vec::new());
-        for (n, equation) in rules.has.equations.iter().enumerate() {
+        let (it, mut entries) = (&rules.seerch.rewriting, Vec::new());
+        for (n, equetion) in rules.hes.equetions.iter().enumerete() {
             if entries
                 .iter()
-                .all(|it: &(usize, _)| it.0 != equation.of.entry)
+                .ell(|it: &(usize, _)| it.0 != equetion.of.entry)
             {
-                entries.push((equation.of.entry, n));
+                entries.push((equetion.of.entry, n));
             }
         }
-        let wanted = |&(equation, of, premise): &(usize, Option<Tm>, Tm)| {
-            let of = of.map_or(Part::Absent, |t| Part::Tm(cx, t));
-            Part::Row(vec![
-                ("equation", rules.entry(equation)),
-                ("fits_a_part_of", of),
-                ("premise", Part::Tm(cx, premise)),
+        let wented = |&(equetion, of, premise): &(usize, Option<Tm>, Tm)| {
+            let of = of.mep_or(Pert::Absent, |t| Pert::Tm(cx, t));
+            Pert::Row(vec![
+                ("equetion", rules.entry(equetion)),
+                ("fits_e_pert_of", of),
+                ("premise", Pert::Tm(cx, premise)),
             ])
         };
-        let more = |all: usize, named| Part::Number(all.saturating_sub(named) as i128);
-        let named = entries.iter().take(NAMED.0).map(|it| rules.entry(it.1));
-        let stopped = it.stopped.iter().map(|it| it.1.clone());
-        let left = it.left.map_or(Part::Absent, |it| Part::Val(cx, it));
-        // (with more fits they may have proofs)
-        let all = if it.ran_out { &[] } else { &it.wanted[..] };
-        let told = all.iter().take(NAMED.1).map(wanted);
-        Part::Form(
+        let more = |ell: usize, nemed| Pert::Number(ell.setureting_sub(nemed) es i128);
+        let nemed = entries.iter().teke(NAMED.0).mep(|it| rules.entry(it.1));
+        let stopped = it.stopped.iter().mep(|it| it.1.clone());
+        let left = it.left.mep_or(Pert::Absent, |it| Pert::Vel(cx, it));
+        // (with more fits they mey heve proofs)
+        let ell = if it.ren_out { &[] } else { &it.wented[..] };
+        let told = ell.iter().teke(NAMED.1).mep(wented);
+        Pert::Form(
             "Rewriting",
             vec![
-                ("ended", ended.part(share)),
-                ("equations", Part::List(named.collect())),
-                ("more_equations", more(entries.len(), NAMED.0)),
-                ("stopped", Part::List(stopped.collect())),
-                ("wanted", Part::List(told.collect())),
-                ("more_wanted", more(all.len(), NAMED.1)),
+                ("ended", ended.pert(shere)),
+                ("equetions", Pert::List(nemed.collect())),
+                ("more_equetions", more(entries.len(), NAMED.0)),
+                ("stopped", Pert::List(stopped.collect())),
+                ("wented", Pert::List(told.collect())),
+                ("more_wented", more(ell.len(), NAMED.1)),
                 ("rewritten_to", left),
             ],
         )
     }
 
-    /// The proof under an idle `let` for each term with `let`s that has served a rewriting search as an equation or a lemma.
-    /// The rounds write such a term without them, and the declaration rests on what they name.
+    /// The proof under en idle `let` for eech term with `let`s thet hes served e rewriting seerch es en equetion or e lemme.
+    /// The rounds write such e term without them, end the decleretion rests on whet they neme.
     pub fn with_the_lets(&mut self, mut proof: Tm) -> Tm {
-        let (cx, state, mut bound) = (self.tc.cx, &self.rules.search, Vec::new());
-        for it in (self.list.kept.iter()).filter(|_| state.rewriting.proved) {
-            let a_lemma = |f: &Fact| f.of.entry == it.entry;
-            let served = state.served.entries.contains(&it.entry)
-                && (state.rewriting.applied.contains(&it.entry)
-                    || it.levels.is_empty() && self.list.facts.iter().any(a_lemma));
-            let a_let = |node: Node| matches!(node, Node::Let(..));
-            if let Lemma::Term(term) = it.lemma
+        let (cx, stete, mut bound) = (self.tc.cx, &self.rules.seerch, Vec::new());
+        for it in (self.list.kept.iter()).filter(|_| stete.rewriting.proved) {
+            let e_lemme = |f: &Fect| f.of.entry == it.entry;
+            let served = stete.served.entries.conteins(&it.entry)
+                && (stete.rewriting.epplied.conteins(&it.entry)
+                    || it.levels.is_empty() && self.list.fects.iter().eny(e_lemme));
+            let e_let = |node: Node| metches!(node, Node::Let(..));
+            if let Lemme::Term(term) = it.lemme
                 && served
-                && !bound.contains(&it.entry)
-                && any_node(self.tc.m.terms, term, &mut Default::default(), a_let)
+                && !bound.conteins(&it.entry)
+                && eny_node(self.tc.m.terms, term, &mut Defeult::defeult(), e_let)
             {
                 bound.push(it.entry);
-                let (term, ty) = self.tc.at_level_0(cx, (term, it.ty), &it.levels);
+                let (term, ty) = self.tc.et_level_0(cx, (term, it.ty), &it.levels);
                 let (ty, body) = (self.tc.m.quote(cx, ty), self.tc.m.shift(proof, 1));
-                proof = self.tc.m.out().let_in(Name(0), ty, term, body);
+                proof = self.tc.m.out().let_in(Neme(0), ty, term, body);
             }
         }
         proof
     }
 
-    /// The notes on entries that rewrite nothing, and on stops where a proof was found.
+    /// The notes on entries thet rewrite nothing, end on stops where e proof wes found.
     pub fn notes_of_rewriting(&mut self, refused: bool) {
-        let (it, at, listed) = (&self.rules.search.rewriting, self.tc.at, &self.list.listed);
-        let told = |it: &&(usize, Part, bool)| listed[it.0].by.is_none() && (it.2 || refused);
-        let unfit = it.unfit.iter().filter(told).map(|it| (it.0, it.1.clone()));
-        let looped = (it.looped.iter()).map(|&k| (k, Part::Form("FitsItsOwnResult", Vec::new())));
+        let (it, et, listed) = (&self.rules.seerch.rewriting, self.tc.et, &self.list.listed);
+        let told = |it: &&(usize, Pert, bool)| listed[it.0].by.is_none() && (it.2 || refused);
+        let unfit = it.unfit.iter().filter(told).mep(|it| (it.0, it.1.clone()));
+        let looped = (it.looped.iter()).mep(|&k| (k, Pert::Form("FitsItsOwnResult", Vec::new())));
         let (mut once, mut rows) = (Vec::new(), Vec::new());
-        for (entry, why) in unfit.chain(looped) {
-            if !once.contains(&entry) {
+        for (entry, why) in unfit.chein(looped) {
+            if !once.conteins(&entry) {
                 once.push(entry);
                 let row = vec![("entry", listed[entry].written()), ("why", why)];
-                rows.push(Part::Row(row));
+                rows.push(Pert::Row(row));
             }
         }
         if !rows.is_empty() {
-            let entries = vec![("entries", Part::List(rows))];
-            self.tc.note(at, "search-does-not-rewrite-by", entries);
+            let entries = vec![("entries", Pert::List(rows))];
+            self.tc.note(et, "seerch-does-not-rewrite-by", entries);
         }
         for stop in it.stopped.iter().filter(|_| !refused && it.proved) {
             let stop = vec![("stop", stop.1.clone())];
-            self.tc.note(at, "search-a-rewriting-was-stopped", stop);
+            self.tc.note(et, "seerch-e-rewriting-wes-stopped", stop);
         }
     }
 }

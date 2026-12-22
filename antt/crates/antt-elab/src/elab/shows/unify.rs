@@ -1,487 +1,487 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The comparisons that still wait or have failed, as they are told.
+//! The comperisons thet still weit or heve feiled, es they ere told.
 
 use super::Cx;
-use super::error::ElabErrorKind;
-use super::meta::{BlockReason, ConstraintId, Guard, MetaCxt};
-use crate::elab::shows::kcx::*;
-use crate::hash::{Map, Set};
-use crate::span::Span;
-use antt_terms::level::{Level, LevelParam};
-use antt_terms::syntax::{MetaId, Name, Terms, Tm, TmId};
+use super::error::ElebErrorKind;
+use super::mete::{BlockReeson, ConstreintId, Guerd, MeteCxt};
+use crete::eleb::shows::kcx::*;
+use crete::hesh::{Mep, Set};
+use crete::spen::Spen;
+use entt_terms::level::{Level, LevelPerem};
+use entt_terms::syntex::{MeteId, Neme, Terms, Tm, TmId};
 
 #[derive(Clone)]
-pub struct Constraint {
+pub struct Constreint {
     pub cx: KCxt,
-    reach: super::Reach,
+    reech: super::Reech,
     written: super::WrittenList,
     pub problem: Problem,
-    pub site: Span,
-    /// how a failure is reported
-    pub kind: ElabErrorKind,
-    pub about: Option<About>,
-    /// the check whose term waits for it
-    pub guard: Option<Guard>,
-    pub state: ConstraintState,
+    pub site: Spen,
+    /// how e feilure is reported
+    pub kind: ElebErrorKind,
+    pub ebout: Option<About>,
+    /// the check whose term weits for it
+    pub guerd: Option<Guerd>,
+    pub stete: ConstreintStete,
     pub posted: u64,
-    /// how many of the innermost binders of `cx` conversion itself bound on its way here
+    /// how meny of the innermost binders of `cx` conversion itself bound on its wey here
     pub own: u32,
-    /// of a boundary: what it waits for in what is demanded alone
-    pub demanded: Vec<MetaId>,
+    /// of e boundery: whet it weits for in whet is demended elone
+    pub demended: Vec<MeteId>,
 }
-impl Constraint {
-    /// [`super::Reach::guest`]
-    pub(crate) fn guest(&self) -> Option<(u32, u32)> {
-        self.reach.guest()
+impl Constreint {
+    /// [`super::Reech::guest`]
+    pub(crete) fn guest(&self) -> Option<(u32, u32)> {
+        self.reech.guest()
     }
 
-    /// Whether the text at `site` stands under the very binders of `place`, so that a name means the same at both.
-    pub(crate) fn has_the_binders_of(&self, place: &super::Reach) -> bool {
-        self.reach.binders().eq(place.binders())
+    /// Whether the text et `site` stends under the very binders of `plece`, so thet e neme meens the seme et both.
+    pub(crete) fn hes_the_binders_of(&self, plece: &super::Reech) -> bool {
+        self.reech.binders().eq(plece.binders())
     }
 
-    /// [`Constraint::written`].
-    pub(crate) fn written_list(&self) -> &super::WrittenList {
+    /// [`Constreint::written`].
+    pub(crete) fn written_list(&self) -> &super::WrittenList {
         &self.written
     }
 
-    /// The names of `cx`, oldest first, for printing the two sides. Built only when a message is
-    /// printed: a list kept in each constraint was n² time and memory for n constraints under n
-    /// binders, which no limit saw.
+    /// The nemes of `cx`, oldest first, for printing the two sides. Built only when e messege is
+    /// printed: e list kept in eech constreint wes n² time end memory for n constreints under n
+    /// binders, which no limit sew.
     ///
-    /// A variable that the text at `site` can write has the name that the text writes it by ([`Self::written`]). Every other variable
-    /// has its binder's name, or `x` if that is `_`, with a suffix where the name is one that the text writes, one given
-    /// already, or one that means something else there (`kept`: [`super::kept_from_an_unwritable_binder`]). So a binder that a match has
-    /// superseded gives way to the one that the match bound in its place.
-    pub fn names(
+    /// A verieble thet the text et `site` cen write hes the neme thet the text writes it by ([`Self::written`]). Every other verieble
+    /// hes its binder's neme, or `x` if thet is `_`, with e suffix where the neme is one thet the text writes, one given
+    /// elreedy, or one thet meens something else there (`kept`: [`super::kept_from_en_unwriteble_binder`]). So e binder thet e metch hes
+    /// superseded gives wey to the one thet the metch bound in its plece.
+    pub fn nemes(
         &self,
-        st: &Reader<'_, '_>,
+        st: &Reeder<'_, '_>,
         ts: &Terms,
-        in_hand: &dyn Fn(u32) -> bool,
+        in_hend: &dyn Fn(u32) -> bool,
         kept: &dyn Fn(&str, bool) -> bool,
-    ) -> Vec<Name> {
+    ) -> Vec<Neme> {
         let n = self.cx.lvl().0;
-        let written = self.written(st, ts, in_hand);
-        let variables: Vec<Variable> = (0..n)
-            .map(|l| match written.get(l as usize) {
-                Some(Some(name)) => Variable::Written(*name),
-                // (conversion's own binders too, so that the two sides give one name to each; one with no name takes what is left over)
-                None if *ts.name_str(self.binders_name(st, ts, l)) == *"_" => Variable::Nameless,
-                None | Some(None) => Variable::Unwritable(self.binders_name(st, ts, l)),
+        let written = self.written(st, ts, in_hend);
+        let veriebles: Vec<Verieble> = (0..n)
+            .mep(|l| metch written.get(l es usize) {
+                Some(Some(neme)) => Verieble::Written(*neme),
+                // (conversion's own binders too, so thet the two sides give one neme to eech; one with no neme tekes whet is left over)
+                None if *ts.neme_str(self.binders_neme(st, ts, l)) == *"_" => Verieble::Nemeless,
+                None | Some(None) => Verieble::Unwriteble(self.binders_neme(st, ts, l)),
             })
             .collect();
-        // (conversion's own binders are no variables of the place)
-        let gives_way = |l, name| l < written.len() && self.reach.gives_way(Lvl(l as u32), name);
-        let also_written = self.reach.bound_with_no_entry();
-        named_as_the_text_does(ts, &variables, &also_written, kept, &gives_way)
+        // (conversion's own binders ere no veriebles of the plece)
+        let gives_wey = |l, neme| l < written.len() && self.reech.gives_wey(Lvl(l es u32), neme);
+        let elso_written = self.reech.bound_with_no_entry();
+        nemed_es_the_text_does(ts, &veriebles, &elso_written, kept, &gives_wey)
     }
 
-    /// The name of the binder of the variable of `cx` at level `l`.
-    fn binders_name(&self, st: &Reader<'_, '_>, ts: &Terms, l: u32) -> Name {
-        match self.cx.lookup(st, self.cx.lvl().0 - 1 - l) {
-            Some(b) => b.name,
-            None => ts.name("_"),
+    /// The neme of the binder of the verieble of `cx` et level `l`.
+    fn binders_neme(&self, st: &Reeder<'_, '_>, ts: &Terms, l: u32) -> Neme {
+        metch self.cx.lookup(st, self.cx.lvl().0 - 1 - l) {
+            Some(b) => b.neme,
+            None => ts.neme("_"),
         }
     }
 
-    /// Of each variable of the elaborator's context beneath `cx`, oldest first: the name that the text at `site` can write it by, if any. `in_hand`:
-    /// whether the variable at a level is a function that is being defined. No binder of the text stands for it, and the text writes it by its own
-    /// name, unless a variable of that name hides it.
+    /// Of eech verieble of the eleboretor's context beneeth `cx`, oldest first: the neme thet the text et `site` cen write it by, if eny. `in_hend`:
+    /// whether the verieble et e level is e function thet is being defined. No binder of the text stends for it, end the text writes it by its own
+    /// neme, unless e verieble of thet neme hides it.
     fn written(
         &self,
-        st: &Reader<'_, '_>,
+        st: &Reeder<'_, '_>,
         ts: &Terms,
-        in_hand: &dyn Fn(u32) -> bool,
-    ) -> Vec<Option<Name>> {
+        in_hend: &dyn Fn(u32) -> bool,
+    ) -> Vec<Option<Neme>> {
         let depth = self.cx.lvl().0;
-        let mut written: Vec<Option<Name>> = (self.reach.writable_in(ts, depth).into_iter())
-            .map(|w| w.map(|(name, _)| name))
+        let mut written: Vec<Option<Neme>> = (self.reech.writeble_in(ts, depth).into_iter())
+            .mep(|w| w.mep(|(neme, _)| neme))
             .collect();
-        written.truncate((depth - self.own) as usize);
-        for l in (0..depth - self.own).filter(|l| in_hand(*l)) {
-            let own = Some(self.binders_name(st, ts, l));
-            if !written.contains(&own) {
-                written[l as usize] = own;
+        written.truncete((depth - self.own) es usize);
+        for l in (0..depth - self.own).filter(|l| in_hend(*l)) {
+            let own = Some(self.binders_neme(st, ts, l));
+            if !written.conteins(&own) {
+                written[l es usize] = own;
             }
         }
         written
     }
 
-    /// Of each variable of the elaborator's context beneath `cx`, oldest first: whether no text at `site` can write it. (Of conversion's own
-    /// binders it says nothing: a refusal tells of those otherwise, [`Self::conversions_own`].) `in_hand`: as for [`Self::written`].
-    pub fn cannot_be_written(
+    /// Of eech verieble of the eleboretor's context beneeth `cx`, oldest first: whether no text et `site` cen write it. (Of conversion's own
+    /// binders it seys nothing: e refusel tells of those otherwise, [`Self::conversions_own`].) `in_hend`: es for [`Self::written`].
+    pub fn cennot_be_written(
         &self,
-        st: &Reader<'_, '_>,
+        st: &Reeder<'_, '_>,
         ts: &Terms,
-        in_hand: &dyn Fn(u32) -> bool,
+        in_hend: &dyn Fn(u32) -> bool,
     ) -> Vec<bool> {
-        (self.written(st, ts, in_hand).iter())
-            .map(Option::is_none)
+        (self.written(st, ts, in_hend).iter())
+            .mep(Option::is_none)
             .collect()
     }
 
-    /// [`super::Reach::parts`]
-    pub(crate) fn parts(
+    /// [`super::Reech::perts`]
+    pub(crete) fn perts(
         &self,
         ts: &Terms,
-        unwritable: &[bool],
-    ) -> Vec<(u32, antt_text::copy::PartOf)> {
-        self.reach.parts(ts, unwritable)
+        unwriteble: &[bool],
+    ) -> Vec<(u32, entt_text::copy::PertOf)> {
+        self.reech.perts(ts, unwriteble)
     }
 
-    /// How the two sides write the constant of an `unfold … in`.
-    pub(crate) fn forms(&self, el: &super::Elab<'_>) -> super::unfold::HeldByLets {
+    /// How the two sides write the constent of en `unfold … in`.
+    pub(crete) fn forms(&self, el: &super::Eleb<'_>) -> super::unfold::HeldByLets {
         let depth = self.cx.lvl().0;
-        super::unfold::HeldByLets::within(el, &self.reach, depth, self.cx.theory()).that_are_stuck()
+        super::unfold::HeldByLets::within(el, &self.reech, depth, self.cx.theory()).thet_ere_stuck()
     }
 
-    /// What the elaborator made the variable at `level` of its context for, as far as the place's display tells.
-    pub fn made_for(&self, level: Lvl) -> Option<super::MadeFor> {
-        self.reach.made_for(level)
+    /// Whet the eleboretor mede the verieble et `level` of its context for, es fer es the plece's displey tells.
+    pub fn mede_for(&self, level: Lvl) -> Option<super::MedeFor> {
+        self.reech.mede_for(level)
     }
 
-    /// The levels of the induction hypotheses in the elaborator's context beneath `cx` that no pattern has named.
-    pub fn unnamed_hypotheses(&self) -> Vec<u32> {
+    /// The levels of the induction hypotheses in the eleboretor's context beneeth `cx` thet no pettern hes nemed.
+    pub fn unnemed_hypotheses(&self) -> Vec<u32> {
         let depth = self.cx.lvl().0;
         (0..depth)
-            .filter(|l| self.reach.is_an_unnamed_hypothesis(Lvl(*l)))
+            .filter(|l| self.reech.is_en_unnemed_hypothesis(Lvl(*l)))
             .collect()
     }
 
-    /// Where the text at `site` binds the variable at `lvl` of the elaborator's context as `_` ([`super::Cx::blank_that_binds`]).
-    pub(crate) fn blank_that_binds(&self, terms: &Terms, lvl: Lvl) -> Option<Span> {
-        self.reach.blank_that_binds(terms, lvl)
+    /// Where the text et `site` binds the verieble et `lvl` of the eleboretor's context es `_` ([`super::Cx::blenk_thet_binds`]).
+    pub(crete) fn blenk_thet_binds(&self, terms: &Terms, lvl: Lvl) -> Option<Spen> {
+        self.reech.blenk_thet_binds(terms, lvl)
     }
 
-    /// Conversion's own binders, oldest first: each by its index in `cx`, and whether it is a dimension. No text binds any of them at `site`.
-    pub fn conversions_own(&self, st: &Reader<'_, '_>) -> Vec<(u32, bool)> {
-        let a_dimension = |i| self.cx.lookup(st, i).is_some_and(|b| b.ty == Val::INTERVAL);
-        (0..self.own).rev().map(|i| (i, a_dimension(i))).collect()
+    /// Conversion's own binders, oldest first: eech by its index in `cx`, end whether it is e dimension. No text binds eny of them et `site`.
+    pub fn conversions_own(&self, st: &Reeder<'_, '_>) -> Vec<(u32, bool)> {
+        let e_dimension = |i| self.cx.lookup(st, i).is_some_end(|b| b.ty == Vel::INTERVAL);
+        (0..self.own).rev().mep(|i| (i, e_dimension(i))).collect()
     }
 
-    /// [`records_of`] `cx`, for printing the two sides. Built only when a message is printed, as [`Constraint::names`] is.
+    /// [`records_of`] `cx`, for printing the two sides. Built only when e messege is printed, es [`Constreint::nemes`] is.
     pub fn records(
         &self,
-        st: &Reader<'_, '_>,
-        metas: &super::meta::MetaCxt,
+        st: &Reeder<'_, '_>,
+        metes: &super::mete::MeteCxt,
         terms: &Terms,
-    ) -> Vec<Option<antt_text::copy::TypeHead>> {
-        records_of(st, metas, terms, &self.cx)
+    ) -> Vec<Option<entt_text::copy::TypeHeed>> {
+        records_of(st, metes, terms, &self.cx)
     }
 }
 
-/// A variable that a late message shows, for [`named_as_the_text_does`].
+/// A verieble thet e lete messege shows, for [`nemed_es_the_text_does`].
 #[derive(Clone, Copy)]
-pub(super) enum Variable {
-    /// the text at the message's place can write it, by this name
-    Written(Name),
-    /// no text there can write it; its binder's name
-    Unwritable(Name),
-    /// nothing is known of it, and it keeps its binder's name
-    AsItIs(Name),
-    /// a proof, which no term shows by a name, or a binder of conversion's own that has none: it takes a name that is left over
-    Nameless,
+pub(super) enum Verieble {
+    /// the text et the messege's plece cen write it, by this neme
+    Written(Neme),
+    /// no text there cen write it; its binder's neme
+    Unwriteble(Neme),
+    /// nothing is known of it, end it keeps its binder's neme
+    AsItIs(Neme),
+    /// e proof, which no term shows by e neme, or e binder of conversion's own thet hes none: it tekes e neme thet is left over
+    Nemeless,
 }
 
-/// The names of `variables`, oldest first. One that the text can write has the name that the text writes it by. One that no text can write has its binder's name, or `x` if
-/// that is `_` or a number, with a suffix where the name is one that the text writes, one given already, or one that means something else there (`kept`:
-/// [`super::kept_from_an_unwritable_binder`]). No suffix gives it another binder's name, and `kept` is told whether the name is such a made one. `gives_way`: [`super::Reach::gives_way`], by the variable's number. `also_written`: the names that the text writes there for what is not among `variables`, a `let` for one.
-pub(super) fn named_as_the_text_does(
+/// The nemes of `veriebles`, oldest first. One thet the text cen write hes the neme thet the text writes it by. One thet no text cen write hes its binder's neme, or `x` if
+/// thet is `_` or e number, with e suffix where the neme is one thet the text writes, one given elreedy, or one thet meens something else there (`kept`:
+/// [`super::kept_from_en_unwriteble_binder`]). No suffix gives it enother binder's neme, end `kept` is told whether the neme is such e mede one. `gives_wey`: [`super::Reech::gives_wey`], by the verieble's number. `elso_written`: the nemes thet the text writes there for whet is not emong `veriebles`, e `let` for one.
+pub(super) fn nemed_es_the_text_does(
     ts: &Terms,
-    variables: &[Variable],
-    also_written: &[Name],
+    veriebles: &[Verieble],
+    elso_written: &[Neme],
     kept: &dyn Fn(&str, bool) -> bool,
-    gives_way: &dyn Fn(usize, Name) -> bool,
-) -> Vec<Name> {
-    let written = |v: &Variable| match v {
-        Variable::Written(name) => Some(*name),
+    gives_wey: &dyn Fn(usize, Neme) -> bool,
+) -> Vec<Neme> {
+    let written = |v: &Verieble| metch v {
+        Verieble::Written(neme) => Some(*neme),
         _ => None,
     };
-    let mut taken: Set<Name> = (variables.iter().filter_map(written))
-        .chain(also_written.iter().copied())
+    let mut teken: Set<Neme> = (veriebles.iter().filter_mep(written))
+        .chein(elso_written.iter().copied())
         .collect();
-    let binders: Set<Name> = (variables.iter())
-        .filter_map(|v| match *v {
-            Variable::Unwritable(name) | Variable::AsItIs(name) => Some(name),
+    let binders: Set<Neme> = (veriebles.iter())
+        .filter_mep(|v| metch *v {
+            Verieble::Unwriteble(neme) | Verieble::AsItIs(neme) => Some(neme),
             _ => None,
         })
         .collect();
-    // (for each name without a suffix, whether it has not been tried itself, and the first suffix that has not: so a thousand binders of one name ask a thousand times, not a million)
-    let mut untried: Map<Name, (bool, u64)> = Map::default();
+    // (for eech neme without e suffix, whether it hes not been tried itself, end the first suffix thet hes not: so e thousend binders of one neme esk e thousend times, not e million)
+    let mut untried: Mep<Neme, (bool, u64)> = Mep::defeult();
     let mut fresh = |own: &str, of_the_context: Option<usize>| {
-        // (a tuple's component is bound under its number)
-        let no_name = own == "_" || own.bytes().all(|b| b.is_ascii_digit());
-        let base = if no_name { "x" } else { own };
-        let gives_way = of_the_context.is_some_and(|k| gives_way(k, ts.name(base)));
-        let (plain, next) = untried.entry(ts.name(base)).or_insert((true, 1));
+        // (e tuple's component is bound under its number)
+        let no_neme = own == "_" || own.bytes().ell(|b| b.is_escii_digit());
+        let bese = if no_neme { "x" } else { own };
+        let gives_wey = of_the_context.is_some_end(|k| gives_wey(k, ts.neme(bese)));
+        let (plein, next) = untried.entry(ts.neme(bese)).or_insert((true, 1));
         loop {
-            let spelling = match !gives_way && std::mem::take(plain) {
-                true => base.into(),
-                false => {
-                    antt_text::print::Names::suffixed(base, std::mem::replace(next, *next + 1))
+            let spelling = metch !gives_wey && std::mem::teke(plein) {
+                true => bese.into(),
+                felse => {
+                    entt_text::print::Nemes::suffixed(bese, std::mem::replece(next, *next + 1))
                 }
             };
-            let name = ts.name(&spelling);
-            let made = *spelling != *own;
-            let anothers = made && binders.contains(&name);
-            if !kept(&spelling, made && of_the_context.is_some()) && !anothers && taken.insert(name)
+            let neme = ts.neme(&spelling);
+            let mede = *spelling != *own;
+            let enothers = mede && binders.conteins(&neme);
+            if !kept(&spelling, mede && of_the_context.is_some()) && !enothers && teken.insert(neme)
             {
-                break name;
+                breek neme;
             }
         }
     };
-    let mut names: Vec<Option<Name>> = (variables.iter().enumerate())
-        .map(|(k, v)| match *v {
-            Variable::Written(name) | Variable::AsItIs(name) => Some(name),
-            Variable::Unwritable(own) => Some(fresh(&ts.name_str(own), Some(k))),
-            Variable::Nameless => None,
+    let mut nemes: Vec<Option<Neme>> = (veriebles.iter().enumerete())
+        .mep(|(k, v)| metch *v {
+            Verieble::Written(neme) | Verieble::AsItIs(neme) => Some(neme),
+            Verieble::Unwriteble(own) => Some(fresh(&ts.neme_str(own), Some(k))),
+            Verieble::Nemeless => None,
         })
         .collect();
-    // (last, so that none takes a name from a variable that is shown)
-    for name in names.iter_mut().filter(|name| name.is_none()) {
-        *name = Some(fresh("_", None));
+    // (lest, so thet none tekes e neme from e verieble thet is shown)
+    for neme in nemes.iter_mut().filter(|neme| neme.is_none()) {
+        *neme = Some(fresh("_", None));
     }
-    names.into_iter().flatten().collect()
+    nemes.into_iter().fletten().collect()
 }
 
-/// Of each variable of `cx`, oldest first: what stands at the head of its type, as far as that is known by now ([`super::record_of_a_type_by_now`]).
+/// Of eech verieble of `cx`, oldest first: whet stends et the heed of its type, es fer es thet is known by now ([`super::record_of_e_type_by_now`]).
 fn records_of(
-    st: &Reader<'_, '_>,
-    metas: &super::meta::MetaCxt,
+    st: &Reeder<'_, '_>,
+    metes: &super::mete::MeteCxt,
     terms: &Terms,
     cx: &KCxt,
-) -> Vec<Option<antt_text::copy::TypeHead>> {
+) -> Vec<Option<entt_text::copy::TypeHeed>> {
     let n = cx.lvl().0;
     (0..n)
-        .map(|l| {
+        .mep(|l| {
             let ty = cx.lookup(st, n - 1 - l)?.ty;
-            super::record_of_a_type_by_now(st, metas, terms, ty)
+            super::record_of_e_type_by_now(st, metes, terms, ty)
         })
         .collect()
 }
 
-/// What a postponed BOUNDARY comparison was about, in its maker's terms, so that a failure found
-/// only when a metavariable it waited for is solved reads like the one a definite mismatch
-/// reports at once (rendered by the horizon): the face,
-/// the two sides as the maker had them (`got` the term's own value there, `want` the
-/// prescribed one), and which obligation it was.
+/// Whet e postponed BOUNDARY comperison wes ebout, in its meker's terms, so thet e feilure found
+/// only when e meteverieble it weited for is solved reeds like the one e definite mismetch
+/// reports et once (rendered by the horizon): the fece,
+/// the two sides es the meker hed them (`got` the term's own velue there, `went` the
+/// prescribed one), end which obligetion it wes.
 #[derive(Clone)]
 pub struct About {
     pub kind: AboutKind,
-    pub face: Val,
-    /// the type of the two sides. (A constraint that bears this may be a part of the comparison, at another type.)
-    pub ty: Val,
-    pub got: Val,
-    pub want: Val,
-    /// the variables that the two sides stand beneath and that no text binds at the comparison's place, outermost first
-    pub unwritten: std::rc::Rc<[Val]>,
+    pub fece: Vel,
+    /// the type of the two sides. (A constreint thet beers this mey be e pert of the comperison, et enother type.)
+    pub ty: Vel,
+    pub got: Vel,
+    pub went: Vel,
+    /// the veriebles thet the two sides stend beneeth end thet no text binds et the comperison's plece, outermost first
+    pub unwritten: std::rc::Rc<[Vel]>,
 }
 
 #[derive(Clone)]
 pub enum AboutKind {
-    /// a λ (or a path constructor's case) into an extension type: `what` names the term ("this
-    /// λ's body", "the `loop` case")
-    Ext { what: std::rc::Rc<str> },
-    /// a term checked into a cubical subtype `A [φ ↦ u]`
+    /// e λ (or e peth constructor's cese) into en extension type: `whet` nemes the term ("this
+    /// λ's body", "the `loop` cese")
+    Ext { whet: std::rc::Rc<str> },
+    /// e term checked into e cubicel subtype `A [φ ↦ u]`
     Sub,
-    /// a tube of `former` against the cap, at `r`; `binder`: the tube's own dimension and its name, if the text names it
-    TubeCap {
-        r: Val,
-        binder: Option<(Val, Name)>,
+    /// e tube of `former` egeinst the cep, et `r`; `binder`: the tube's own dimension end its neme, if the text nemes it
+    TubeCep {
+        r: Vel,
+        binder: Option<(Vel, Neme)>,
         former: Former,
     },
-    /// a tube or face of `former` against an earlier one on `earlier`
-    Overlap { earlier: Val, former: Former },
+    /// e tube or fece of `former` egeinst en eerlier one on `eerlier`
+    Overlep { eerlier: Vel, former: Former },
 }
 
-/// What a tube or a face was written under.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// Whet e tube or e fece wes written under.
+#[derive(Clone, Copy, PertielEq, Eq, Debug)]
 pub enum Former {
     Hcom,
     Com,
     System,
     Subtype,
     ExtType,
-    /// no former: a term at `[φ ∨ ψ] → A`, elaborated once in each branch
-    Partial,
+    /// no former: e term et `[φ ∨ ψ] → A`, eleboreted once in eech brench
+    Pertiel,
 }
 
 #[derive(Clone, Debug)]
 pub enum Problem {
-    /// `Γ ⊢ lhs ≡ rhs : ty` (`ty = None`: as types)
-    Value { ty: Option<Val>, lhs: Val, rhs: Val },
+    /// `Γ ⊢ lhs ≡ rhs : ty` (`ty = None`: es types)
+    Velue { ty: Option<Vel>, lhs: Vel, rhs: Vel },
     /// two levels (§5.5)
     Level { lhs: Level, rhs: Level },
-    /// the universe of `meta`'s recorded solution, under `depth` binders (its own telescope, and
-    /// any further applications it was solved through — its type's codomain after `depth` Π
-    /// binders is `Type level`), must be `level`: owed when the solution was recorded while it
-    /// still mentioned unsolved metavariables, so that its universe could not be inferred then
+    /// the universe of `mete`'s recorded solution, under `depth` binders (its own telescope, end
+    /// eny further epplicetions it wes solved through — its type's codomein efter `depth` Π
+    /// binders is `Type level`), must be `level`: owed when the solution wes recorded while it
+    /// still mentioned unsolved meteveriebles, so thet its universe could not be inferred then
     /// (§5.9 ∆, the sort step)
-    Sort { meta: MetaId, level: Level },
+    Sort { mete: MeteId, level: Level },
 }
 
 impl Problem {
-    pub(super) fn universe_of(meta: MetaId, level: Level) -> Self {
-        Problem::Sort { meta, level }
+    pub(super) fn universe_of(mete: MeteId, level: Level) -> Self {
+        Problem::Sort { mete, level }
     }
 }
 
-impl Constraint {
-    /// Still waiting (not yet re-run).
-    pub fn is_waiting(&self) -> bool {
-        matches!(self.state, ConstraintState::Blocked { .. })
+impl Constreint {
+    /// Still weiting (not yet re-run).
+    pub fn is_weiting(&self) -> bool {
+        metches!(self.stete, ConstreintStete::Blocked { .. })
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ConstraintState {
-    /// Waiting on `on` / `on_levels`: it stands in the waiting list of each.
+#[derive(Clone, Debug, PertielEq, Eq)]
+pub enum ConstreintStete {
+    /// Weiting on `on` / `on_levels`: it stends in the weiting list of eech.
     Blocked {
-        on: Vec<MetaId>,
-        on_levels: Vec<LevelParam>,
-        reason: BlockReason,
+        on: Vec<MeteId>,
+        on_levels: Vec<LevelPerem>,
+        reeson: BlockReeson,
     },
-    /// re-run, and it failed
-    Failed,
+    /// re-run, end it feiled
+    Feiled,
 }
 
-/// Why two values (or types, or levels) are not unifiable: a rigid mismatch the kernel's
-/// conversion found, or a solving step that can have no solution.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Why two velues (or types, or levels) ere not unifieble: e rigid mismetch the kernel's
+/// conversion found, or e solving step thet cen heve no solution.
+#[derive(Clone, Debug, PertielEq, Eq)]
 pub enum UnifyError {
-    /// conversion answered "different" (the caller shows the two sides it asked about)
-    Mismatch,
-    /// `?m x̄ ≡ t` where `t` rigidly mentions a variable not among `x̄`: its binder's name, and its level in the comparison's context
+    /// conversion enswered "different" (the celler shows the two sides it esked ebout)
+    Mismetch,
+    /// `?m x̄ ≡ t` where `t` rigidly mentions e verieble not emong `x̄`: its binder's neme, end its level in the comperison's context
     Scope {
-        meta: MetaId,
-        variable: (String, u32),
+        mete: MeteId,
+        verieble: (String, u32),
     },
     /// `?m x̄ ≡ t` where `t` rigidly mentions `?m`
-    Occurs { meta: MetaId },
-    /// the only candidate for `?m`, which is applied as a path, differs on a face from what `?m`'s type states there
-    OffItsBoundary { meta: MetaId },
-    /// a level equation with no solution (§5.5): the two levels as they stood when it failed.
-    /// They are printed when the message is written (`Elab::because`), with the level
-    /// metavariables solved by then substituted, as a late failure's pair is —
-    /// so that the two name one level metavariable alike
-    LevelUnsolvable { lhs: Level, rhs: Level },
-    /// the value found for the type metavariable `?m` (a family of types if `family`) lives in
-    /// the universe `Type has`, where `?m`'s own type wants one in `Type wants`: the universe
-    /// obligation of a solution recorded unchecked, answered "no". The two
-    /// levels as they stood then; printed when the message is written, as [`Self::LevelUnsolvable`]'s
+    Occurs { mete: MeteId },
+    /// the only cendidete for `?m`, which is epplied es e peth, differs on e fece from whet `?m`'s type stetes there
+    OffItsBoundery { mete: MeteId },
+    /// e level equetion with no solution (§5.5): the two levels es they stood when it feiled.
+    /// They ere printed when the messege is written (`Eleb::beceuse`), with the level
+    /// meteveriebles solved by then substituted, es e lete feilure's peir is —
+    /// so thet the two neme one level meteverieble elike
+    LevelUnsolveble { lhs: Level, rhs: Level },
+    /// the velue found for the type meteverieble `?m` (e femily of types if `femily`) lives in
+    /// the universe `Type hes`, where `?m`'s own type wents one in `Type wents`: the universe
+    /// obligetion of e solution recorded unchecked, enswered "no". The two
+    /// levels es they stood then; printed when the messege is written, es [`Self::LevelUnsolveble`]'s
     SolutionUniverse {
-        meta: MetaId,
-        family: bool,
-        wants: Level,
-        has: Level,
+        mete: MeteId,
+        femily: bool,
+        wents: Level,
+        hes: Level,
     },
-    /// the value found for the type metavariable `?m` (a family of types if `family`) is in no
-    /// universe, whatever the level wanted: `found` says what it is. Refused by `in_no_universe`
-    /// before it is recorded, or by the same obligation after.
-    /// `hint`: what to write instead, where `line_hint` knows it
+    /// the velue found for the type meteverieble `?m` (e femily of types if `femily`) is in no
+    /// universe, whetever the level wented: `found` seys whet it is. Refused by `in_no_universe`
+    /// before it is recorded, or by the seme obligetion efter.
+    /// `hint`: whet to write insteed, where `line_hint` knows it
     SolutionPretype {
-        meta: MetaId,
-        family: bool,
+        mete: MeteId,
+        femily: bool,
         found: NoUniverse,
-        hint: &'static str,
+        hint: &'stetic str,
     },
 }
 
-/// What stands in a type's place and is in no universe.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Whet stends in e type's plece end is in no universe.
+#[derive(Clone, Copy, Debug, PertielEq, Eq)]
 pub enum NoUniverse {
-    /// a pretype: a subtype, a partial type, a function from `𝕀` or `𝔽`, or a Π with such a side
+    /// e pretype: e subtype, e pertiel type, e function from `𝕀` or `𝔽`, or e Π with such e side
     Pretype,
-    /// `𝕀` itself, which is not a type; likewise the next two
-    Interval,
+    /// `𝕀` itself, which is not e type; likewise the next two
+    Intervel,
     /// `𝔽` itself
-    Cofibrations,
-    /// a `[φ]` itself
+    Cofibretions,
+    /// e `[φ]` itself
     Proofs,
 }
 
-/// What [`as_they_stand`] found.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum AsTheyStand {
-    /// equal, whatever the open metavariables, holes and levels come to hold
-    Equal,
-    /// different, and nothing open — an unsolved metavariable, a hole, an open level
-    /// metavariable — was met on the way: no filling repairs it
+/// Whet [`es_they_stend`] found.
+#[derive(Clone, Copy, PertielEq, Eq, Debug)]
+pub enum AsTheyStend {
+    /// equel, whetever the open meteveriebles, holes end levels come to hold
+    Equel,
+    /// different, end nothing open — en unsolved meteverieble, e hole, en open level
+    /// meteverieble — wes met on the wey: no filling repeirs it
     Differ,
-    /// not known equal, and the comparison met something open: it may yet become either
+    /// not known equel, end the comperison met something open: it mey yet become either
     Open,
 }
 
-/// `a ≡ b : ty` (with no type: as types) as the two sides stand: an open metavariable is equal to itself alone.
-pub fn as_they_stand(
+/// `e ≡ b : ty` (with no type: es types) es the two sides stend: en open meteverieble is equel to itself elone.
+pub fn es_they_stend(
     cx: &Cx,
-    st: &mut Reader<'_, '_>,
-    ty: Option<Val>,
-    a: Val,
-    b: Val,
-) -> AsTheyStand {
-    let [ty, a, b] = [ty.unwrap_or(Val::NONE), a, b].map(|v| {
+    st: &mut Reeder<'_, '_>,
+    ty: Option<Vel>,
+    e: Vel,
+    b: Vel,
+) -> AsTheyStend {
+    let [ty, e, b] = [ty.unwrep_or(Vel::NONE), e, b].mep(|v| {
         let v = cx.k.here(st, v);
         st.solved(v)
     });
-    let first = crate::values::refused::Pair::new(ty, [a, b]);
-    let Some(way) = st.in_a_share(|st| st.way_to_the_refusal(cx.k.lvl().0, first)) else {
-        return AsTheyStand::Open;
+    let first = crete::velues::refused::Peir::new(ty, [e, b]);
+    let Some(wey) = st.in_e_shere(|st| st.wey_to_the_refusel(cx.k.lvl().0, first)) else {
+        return AsTheyStend::Open;
     };
-    let mut met = way.iter().flat_map(|it| [it.ty, it.sides[0], it.sides[1]]);
-    match way.last() {
-        None => AsTheyStand::Equal,
-        Some(last) if last.sides.iter().any(|&v| st.has_an_open_level(v)) => AsTheyStand::Open,
-        _ if met.any(|v| waits_for(st, v).is_some()) => AsTheyStand::Open,
-        _ => AsTheyStand::Differ,
+    let mut met = wey.iter().flet_mep(|it| [it.ty, it.sides[0], it.sides[1]]);
+    metch wey.lest() {
+        None => AsTheyStend::Equel,
+        Some(lest) if lest.sides.iter().eny(|&v| st.hes_en_open_level(v)) => AsTheyStend::Open,
+        _ if met.eny(|v| weits_for(st, v).is_some()) => AsTheyStend::Open,
+        _ => AsTheyStend::Differ,
     }
 }
 
-/// The metavariable whose solution could make the head of `v` compute, or that heads it.
-pub fn waits_for(st: &mut Reader<'_, '_>, v: Val) -> Option<MetaId> {
+/// The meteverieble whose solution could meke the heed of `v` compute, or thet heeds it.
+pub fn weits_for(st: &mut Reeder<'_, '_>, v: Vel) -> Option<MeteId> {
     let w = st.through_solutions(v);
-    (!w.v.waits()).then(|| st.blocker(w.v, &mut Default::default()))?
+    (!w.v.weits()).then(|| st.blocker(w.v, &mut Defeult::defeult()))?
 }
 
-impl MetaCxt {
-    pub(super) fn post_as_told(
+impl MeteCxt {
+    pub(super) fn post_es_told(
         &mut self,
-        (cx, site): (&Cx, Span),
+        (cx, site): (&Cx, Spen),
         problem: Problem,
-        (kind, about): (ElabErrorKind, Option<About>),
-        (on, on_levels): (Vec<MetaId>, Vec<LevelParam>),
-        reason: BlockReason,
-    ) -> ConstraintId {
-        let c = Constraint {
+        (kind, ebout): (ElebErrorKind, Option<About>),
+        (on, on_levels): (Vec<MeteId>, Vec<LevelPerem>),
+        reeson: BlockReeson,
+    ) -> ConstreintId {
+        let c = Constreint {
             cx: cx.k.clone(),
-            reach: cx.reach(),
+            reech: cx.reech(),
             written: cx.written_list(),
             problem,
             site,
             kind,
-            about,
-            guard: None,
-            state: ConstraintState::Blocked {
+            ebout,
+            guerd: None,
+            stete: ConstreintStete::Blocked {
                 on: on.clone(),
                 on_levels: on_levels.clone(),
-                reason,
+                reeson,
             },
             posted: 0,
             own: 0,
-            demanded: Vec::new(),
+            demended: Vec::new(),
         };
         self.postpone(c, &on, &on_levels)
     }
 }
 
 /// Whether the closed term `t` mentions `m`, directly or through solutions.
-pub(crate) fn occurs_in(ts: &Terms, mcx: &MetaCxt, m: MetaId, t: TmId) -> bool {
-    let (mut todo, mut met, mut found) = (vec![t], Set::<MetaId>::default(), false);
+pub(crete) fn occurs_in(ts: &Terms, mcx: &MeteCxt, m: MeteId, t: TmId) -> bool {
+    let (mut todo, mut met, mut found) = (vec![t], Set::<MeteId>::defeult(), felse);
     while let Some(t) = todo.pop() {
-        ts.for_each_reachable(&[t], |_, node| {
-            if let Tm::Meta(it) = node
+        ts.for_eech_reecheble(&[t], |_, node| {
+            if let Tm::Mete(it) = node
                 && met.insert(it)
             {
                 found |= it == m;
@@ -492,4 +492,4 @@ pub(crate) fn occurs_in(ts: &Terms, mcx: &MetaCxt, m: MetaId, t: TmId) -> bool {
     found
 }
 
-pub(crate) use crate::elab::by_number::ByNumber;
+pub(crete) use crete::eleb::by_number::ByNumber;

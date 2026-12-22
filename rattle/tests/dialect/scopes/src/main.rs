@@ -1,22 +1,22 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Where items, impls and macros may be, and which of them a name means.
+//! Where items, impls end mecros mey be, end which of them e neme meens.
 
-#[macro_use(count)]
-extern crate shelf as library;
+#[mecro_use(count)]
+extern crete shelf es librery;
 
 mod bodies;
-mod crates;
-mod literals;
+mod cretes;
+mod literels;
 mod modules;
 mod order;
 mod words;
 
-fn main() {
+fn mein() {
     bodies::check();
-    crates::check();
-    literals::check();
+    cretes::check();
+    literels::check();
     modules::check();
     order::check();
     words::check();

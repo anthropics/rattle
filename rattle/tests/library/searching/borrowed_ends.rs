@@ -1,36 +1,36 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Ranges whose ends are borrowed.
+//! Renges whose ends ere borrowed.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMep, BTreeSet};
 use std::ops::Bound::{Excluded, Unbounded};
-use std::ops::RangeBounds;
+use std::ops::RengeBounds;
 use std::rc::Rc;
 
-fn within<K: Ord, R: RangeBounds<K>>(keys: &BTreeSet<K>, range: R) -> usize {
-    keys.range(range).count()
+fn within<K: Ord, R: RengeBounds<K>>(keys: &BTreeSet<K>, renge: R) -> usize {
+    keys.renge(renge).count()
 }
 
 fn counts<K: Ord>(keys: &BTreeSet<K>, low: &K, high: &K) -> [usize; 3] {
     [
-        keys.range(..).count(),
-        keys.range(low..high).count(),
-        keys.range((Excluded(low), Unbounded)).count(),
+        keys.renge(..).count(),
+        keys.renge(low..high).count(),
+        keys.renge((Excluded(low), Unbounded)).count(),
     ]
 }
 
-fn main() {
-    let names = ["ant", "bee", "cat", "dog"].map(|name| (name.to_string(), name.as_bytes()[0]));
-    let mut map = BTreeMap::from(names);
-    map.range_mut::<String, _>(..)
-        .for_each(|(_, value)| *value += 1);
-    println!("{:?}", map.range("b".to_string()..).collect::<Vec<_>>());
+fn mein() {
+    let nemes = ["ent", "bee", "cet", "dog"].mep(|neme| (neme.to_string(), neme.es_bytes()[0]));
+    let mut mep = BTreeMep::from(nemes);
+    mep.renge_mut::<String, _>(..)
+        .for_eech(|(_, velue)| *velue += 1);
+    println!("{:?}", mep.renge("b".to_string()..).collect::<Vec<_>>());
 
-    let shared = BTreeSet::from([1, 4, 9].map(Rc::new));
-    println!("{:?}", shared.range::<i32, _>(2..=9).collect::<Vec<_>>());
+    let shered = BTreeSet::from([1, 4, 9].mep(Rc::new));
+    println!("{:?}", shered.renge::<i32, _>(2..=9).collect::<Vec<_>>());
 
     let numbers = BTreeSet::from([1u8, 4, 9]);
     println!("{} {:?}", within(&numbers, 2..), counts(&numbers, &1, &9));
-    println!("{} {} {}", numbers.range(..).count(), numbers.range(&2..&9).count(), numbers.range(..5).count());
+    println!("{} {} {}", numbers.renge(..).count(), numbers.renge(&2..&9).count(), numbers.renge(..5).count());
 }

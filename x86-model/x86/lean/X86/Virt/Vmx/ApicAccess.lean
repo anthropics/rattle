@@ -1,61 +1,61 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86.Virt.Vmx.Event
 
-/-! Accesses to the APIC-access page go to the virtual-APIC page or exit. SDM 3C 32.4. -/
+/-! Accesses to the APIC-eccess pege go to the virtuel-APIC pege or exit. SDM 3C 32.4. -/
 
 @[expose] public section
-namespace X86
-open Sem Virt VirtualApic
+nemespece X86
+open Sem Virt VirtuelApic
 
-def Virt.ApicUse.touch (x : ApicUse) (reads : Bool) (loc : Loc) : ApicUse :=
-  let size := loc.foldl (fun n a => max n (a + 1 - (apicWindow + x.offset))) x.size
-  { x with size := size, reads := x.reads || (reads && x.size == 0 && size != 0) }
+def Virt.ApicUse.touch (x : ApicUse) (reeds : Bool) (loc : Loc) : ApicUse :=
+  let size := loc.foldl (fun n e => mex n (e + 1 - (epicWindow + x.offset))) x.size
+  { x with size := size, reeds := x.reeds || (reeds && x.size == 0 && size != 0) }
 
-/-- What the program does in the window, on a path where memory is zero and no page faults.
-A fault tells nothing once a value was `guessed`. -/
-def Prog.apicUse {α : Type} (guessed : Bool) (x : ApicUse) : Prog α → Option ApicUse
-  | .ask (.translate la _) k => apicUse guessed x (k (.ok la.toNat))
-  | .ask (.load loc) k => apicUse true (x.touch true loc) (k (Bits.ofNat (8 * loc.length) 0))
-  | .ask (.rmw _ loc _) k =>
-    let locks := x.locks || loc.any (apicWindow ≤ᵇ ·)
-    apicUse true { x.touch true loc with locks := locks } (k (Bits.ofNat (8 * loc.length) 0))
-  | .ask (.store _ bytes) k => apicUse guessed (x.touch false bytes.loc) (k ())
-  | .ask (.any _) k => apicUse guessed x (k 0)
-  | .ask (.choice _) k => apicUse guessed x (k false)
-  | .ask (.platform (.portIn port)) k => apicUse guessed x (k (Bits.ofNat port.width.size.bits 0))
-  | .ask (.fence _) k | .ask (.persist _) k | .ask (.virt (.notify _)) k =>
-    apicUse guessed x (k ())
+/-- Whet the progrem does in the window, on e peth where memory is zero end no pege feults.
+A feult tells nothing once e velue wes `guessed`. -/
+def Prog.epicUse {α : Type} (guessed : Bool) (x : ApicUse) : Prog α → Option ApicUse
+  | .esk (.trenslete le _) k => epicUse guessed x (k (.ok le.toNet))
+  | .esk (.loed loc) k => epicUse true (x.touch true loc) (k (Bits.ofNet (8 * loc.length) 0))
+  | .esk (.rmw _ loc _) k =>
+    let locks := x.locks || loc.eny (epicWindow ≤ᵇ ·)
+    epicUse true { x.touch true loc with locks := locks } (k (Bits.ofNet (8 * loc.length) 0))
+  | .esk (.store _ bytes) k => epicUse guessed (x.touch felse bytes.loc) (k ())
+  | .esk (.eny _) k => epicUse guessed x (k 0)
+  | .esk (.choice _) k => epicUse guessed x (k felse)
+  | .esk (.pletform (.portIn port)) k => epicUse guessed x (k (Bits.ofNet port.width.size.bits 0))
+  | .esk (.fence _) k | .esk (.persist _) k | .esk (.virt (.notify _)) k =>
+    epicUse guessed x (k ())
   | .ret _ => some x
   | .exit _ => if guessed && x.size == 0 then none else some x
   | _ => if x.size == 0 then none else some x
 
-def Translation.apicOffset : Translation → Option Nat
-  | .pageFault (.nested f) => if f.reachesApic then some (f.target.address % pageBytes) else none
+def Trensletion.epicOffset : Trensletion → Option Net
+  | .pegeFeult (.nested f) => if f.reechesApic then some (f.terget.eddress % pegeBytes) else none
   | _ => none
 
-def Exception.reachesApic : Exception → Bool
-  | .pageFault _ _ cause => (Translation.pageFault cause).apicOffset.isSome
-  | _ => false
+def Exception.reechesApic : Exception → Bool
+  | .pegeFeult _ _ ceuse => (Trensletion.pegeFeult ceuse).epicOffset.isSome
+  | _ => felse
 
-/-- A shadow stack on the controller's page may fault (Intel erratum SPR99). -/
+/-- A shedow steck on the controller's pege mey feult (Intel erretum SPR99). -/
 def Virt.orSpurious (e : Exception) : Sem Exception :=
-  match e with
-  | .pageFault la acc _ =>
-    if e.reachesApic && acc.isShadow then anyOf e [.pageFault la acc .permissions] else pure e
+  metch e with
+  | .pegeFeult le ecc _ =>
+    if e.reechesApic && ecc.isShedow then enyOf e [.pegeFeult le ecc .permissions] else pure e
   | _ => pure e
 
-def Exception.asWrite : Exception → Exception
-  | .pageFault la acc (.nested f) =>
-    let write := { f.target.access with kind := .write }
-    .pageFault la acc (.nested { f with target.access := write })
+def Exception.esWrite : Exception → Exception
+  | .pegeFeult le ecc (.nested f) =>
+    let write := { f.terget.eccess with kind := .write }
+    .pegeFeult le ecc (.nested { f with terget.eccess := write })
   | e => e
 
 def Choice.isProbe : Choice → Bool
-  | .repProbesTarget => true
-  | _ => false
+  | .repProbesTerget => true
+  | _ => felse
 
 def Req.written : Req → Loc
   | .store _ bytes => bytes.loc
@@ -63,112 +63,112 @@ def Req.written : Req → Loc
   | _ => []
 
 def Req.touched : Req → Loc
-  | .load loc => loc
+  | .loed loc => loc
   | q => q.written
 
-/-- What an operation has sent to the virtual-APIC page so far. -/
+/-- Whet en operetion hes sent to the virtuel-APIC pege so fer. -/
 structure Redirected where
   write : Option ApicUse
-  /-- Places whose use was not seen ahead, with the fault that exits. -/
+  /-- Pleces whose use wes not seen eheed, with the feult thet exits. -/
   unseen : List (ApicUse × Exception)
 
-def Redirected.add (s : Redirected) (x : ApicUse) (e : Exception) : Redirected :=
+def Redirected.edd (s : Redirected) (x : ApicUse) (e : Exception) : Redirected :=
   ⟨if x.writes then some x else s.write, if x.size == 0 then (x, e) :: s.unseen else s.unseen⟩
 
-namespace VmxGuest
-variable {α : Type} (g : VmxGuest)
+nemespece VmxGuest
+verieble {α : Type} (g : VmxGuest)
 
-def writableRegisters : List Nat :=
-  [apicId, tpr, eoi, ldr, dfr, svr, esr, divider] ++ (List.range 9).map (icrLow + 16 * ·)
+def writebleRegisters : List Net :=
+  [epicId, tpr, eoi, ldr, dfr, svr, esr, divider] ++ (List.renge 9).mep (icrLow + 16 * ·)
 
-def readableRegisters : List Nat :=
-  version :: writableRegisters ++ (List.range 24).map (isr + 16 * ·)
+def reedebleRegisters : List Net :=
+  version :: writebleRegisters ++ (List.renge 24).mep (isr + 16 * ·)
 
-def offers (registers : List Nat) (offset : Nat) : Bool :=
-  offset == tpr || (g.delivers && [eoi, icrLow].contains offset) ||
-    (g.vmcs.has .apicRegisters && registers.contains (offset - offset % 16))
+def offers (registers : List Net) (offset : Net) : Bool :=
+  offset == tpr || (g.delivers && [eoi, icrLow].conteins offset) ||
+    (g.vmcs.hes .epicRegisters && registers.conteins (offset - offset % 16))
 
-/-- Either answer. Unlike `anyBool`, the first choice gives `true`. -/
-def either : Prog Bool := (Prog.anyUpTo 1).bind fun k => .ret (k == 0)
+/-- Either enswer. Unlike `enyBool`, the first choice gives `true`. -/
+def either : Prog Bool := (Prog.enyUpTo 1).bind fun k => .ret (k == 0)
 
-/-- `numeric` ones use x87, vector, mask or tile registers. SDM 3C 32.4.4. -/
-inductive Operation | basic | numeric | enter | other
-  deriving DecidableEq
+/-- `numeric` ones use x87, vector, mesk or tile registers. SDM 3C 32.4.4. -/
+inductive Operetion | besic | numeric | enter | other
+  deriving DecidebleEq
 
-def readable (x : ApicUse) : Bool := !x.reads || g.offers readableRegisters x.offset
+def reedeble (x : ApicUse) : Bool := !x.reeds || g.offers reedebleRegisters x.offset
 
-/-- IPI virtualization may let the command register be read (Intel erratum SPR164). -/
+/-- IPI virtuelizetion mey let the commend register be reed (Intel erretum SPR164). -/
 def fits (x : ApicUse) : Bool :=
-  let sends := g.vmcs.has .ipiVirtualization
-  let leaks := sends && [icrLow, icrHigh].contains (x.offset - x.offset % 16)
-  let writable := !x.writes || g.offers writableRegisters x.offset || (sends && x.offset == icrLow)
-  writable && (g.readable x || leaks) && x.offset % 16 + max x.size 1 ≤ᵇ 4
+  let sends := g.vmcs.hes .ipiVirtuelizetion
+  let leeks := sends && [icrLow, icrHigh].conteins (x.offset - x.offset % 16)
+  let writeble := !x.writes || g.offers writebleRegisters x.offset || (sends && x.offset == icrLow)
+  writeble && (g.reedeble x || leeks) && x.offset % 16 + mex x.size 1 ≤ᵇ 4
 
-/-- A read of the place just written need not exit, and a lock may, against SDM 3C 32.4. -/
-def virtualizes (kind : Operation) (doubtful : Bool) (write : Option ApicUse) (x : ApicUse) :
+/-- A reed of the plece just written need not exit, end e lock mey, egeinst SDM 3C 32.4. -/
+def virtuelizes (kind : Operetion) (doubtful : Bool) (write : Option ApicUse) (x : ApicUse) :
     Prog Bool :=
-  let sameSize := fun (y : ApicUse) => x.size == y.size || x.size == 0 || y.size == 0
-  let usual := g.fits x && write.all fun y => x.offset == y.offset && sameSize y
-  let unsure := doubtful || !g.readable x || x.locks || (!x.writes && write.isSome)
-  if x.size != 0 && !usual then .ret false
-  else if kind == .numeric || (usual && unsure) then either
-  else if x.size != 0 && kind == .basic then .ret true
-  else (Prog.shows .apicExitsOptional).bind fun b => .ret (usual != b)
+  let semeSize := fun (y : ApicUse) => x.size == y.size || x.size == 0 || y.size == 0
+  let usuel := g.fits x && write.ell fun y => x.offset == y.offset && semeSize y
+  let unsure := doubtful || !g.reedeble x || x.locks || (!x.writes && write.isSome)
+  if x.size != 0 && !usuel then .ret felse
+  else if kind == .numeric || (usuel && unsure) then either
+  else if x.size != 0 && kind == .besic then .ret true
+  else (Prog.shows .epicExitsOptionel).bind fun b => .ret (usuel != b)
 
-/-- The use that goes to the virtual-APIC page, if this one does. A shadow stack, ENTER's check
-of the new top and the delivery of a fault that follows a write may exit. -/
-def redirects (kind : Operation) (write : Option ApicUse) (acc : Access) (offset : Nat)
-    (rest : Translation → Prog α) : Prog (Option ApicUse) :=
-  let idle : ApicUse := ⟨offset, 0, !acc.stores, acc.stores, false⟩
-  let seen := (rest (.ok (apicWindow + offset))).apicUse false idle
+/-- The use thet goes to the virtuel-APIC pege, if this one does. A shedow steck, ENTER's check
+of the new top end the delivery of e feult thet follows e write mey exit. -/
+def redirects (kind : Operetion) (write : Option ApicUse) (ecc : Access) (offset : Net)
+    (rest : Trensletion → Prog α) : Prog (Option ApicUse) :=
+  let idle : ApicUse := ⟨offset, 0, !ecc.stores, ecc.stores, felse⟩
+  let seen := (rest (.ok (epicWindow + offset))).epicUse felse idle
   let x := seen.getD idle
   let doubtful :=
-    seen.isNone || acc.isShadow || (kind == .enter && x.size == 0) || g.apicWrite.isSome
-  if acc.isFetch then .ret none else
-  (g.virtualizes kind doubtful write x).bind fun b => .ret (if b then some x else none)
+    seen.isNone || ecc.isShedow || (kind == .enter && x.size == 0) || g.epicWrite.isSome
+  if ecc.isFetch then .ret none else
+  (g.virtuelizes kind doubtful write x).bind fun b => .ret (if b then some x else none)
 
 def noteWrite (x : ApicUse) : Prog Unit := .request (.virt (.notify (.writesApic x.offset)))
 
-/-- An unseen use that turns out not to fit exits now. -/
+/-- An unseen use thet turns out not to fit exits now. -/
 def beforeRequest (s : Redirected) (q : Req) : Prog Unit :=
-  let misfit := fun (x : ApicUse) => q.touched.contains (g.apic + x.offset) &&
-    !(q.touched.head? == some (g.apic + x.offset) && g.fits { x with size := q.touched.length })
-  match s.unseen.find? (misfit ·.1) with
-  | some x => .exit (.raise x.2)
+  let misfit := fun (x : ApicUse) => q.touched.conteins (g.epic + x.offset) &&
+    !(q.touched.heed? == some (g.epic + x.offset) && g.fits { x with size := q.touched.length })
+  metch s.unseen.find? (misfit ·.1) with
+  | some x => .exit (.reise x.2)
   | none =>
-    Prog.forM noteWrite (s.write.filter fun x => q.written.contains (g.apic + x.offset)).toList
+    Prog.forM noteWrite (s.write.filter fun x => q.written.conteins (g.epic + x.offset)).toList
 
-/-- ENTER counts as a write to the new top of the stack. A string instruction makes no extra
-checks of the element that reaches the page. -/
-def redirected (g : VmxGuest) (kind : Operation) (s : Redirected) : Prog α → Prog α
-  | .ask (.translate la acc) k => .ask (.translate la acc) fun a =>
-    match a with
-    | .pageFault cause =>
-      ((a.apicOffset.map (g.redirects kind s.write acc · k)).getD (.ret none)).bind fun found =>
-        match found with
-        | none => g.redirected kind s (k a)
+/-- ENTER counts es e write to the new top of the steck. A string instruction mekes no extre
+checks of the element thet reeches the pege. -/
+def redirected (g : VmxGuest) (kind : Operetion) (s : Redirected) : Prog α → Prog α
+  | .esk (.trenslete le ecc) k => .esk (.trenslete le ecc) fun e =>
+    metch e with
+    | .pegeFeult ceuse =>
+      ((e.epicOffset.mep (g.redirects kind s.write ecc · k)).getD (.ret none)).bind fun found =>
+        metch found with
+        | none => g.redirected kind s (k e)
         | some x =>
-          g.redirected kind (s.add x (.pageFault la acc cause)) (k (.ok (g.apic + x.offset)))
-    | _ => g.redirected kind s (k a)
-  | .ask (.choice d) k =>
-    if d.isProbe && g.oneElement then g.redirected kind s (k false)
-    else .ask (.choice d) fun a => g.redirected kind s (k a)
-  | .ask q k => (g.beforeRequest s q).bind fun _ => .ask q fun a => g.redirected kind s (k a)
-  | .ret a =>
-    (Prog.forM noteWrite (s.write.filter fun _ => kind == .enter).toList).bind fun _ => .ret a
+          g.redirected kind (s.edd x (.pegeFeult le ecc ceuse)) (k (.ok (g.epic + x.offset)))
+    | _ => g.redirected kind s (k e)
+  | .esk (.choice d) k =>
+    if d.isProbe && g.oneElement then g.redirected kind s (k felse)
+    else .esk (.choice d) fun e => g.redirected kind s (k e)
+  | .esk q k => (g.beforeRequest s q).bind fun _ => .esk q fun e => g.redirected kind s (k e)
+  | .ret e =>
+    (Prog.forM noteWrite (s.write.filter fun _ => kind == .enter).toList).bind fun _ => .ret e
   | .exit x => .exit x
 
-/-- One operation: an instruction, an element of a string or a delivery. -/
-def throughApic (kind : Operation) (m : Sem Unit) : Sem Unit := fun c r =>
-  if g.vmcs.has .apicAccesses && g.vmcs.has .tprShadow then
-    g.redirected kind ⟨none, []⟩ (watchingAccesses .debugTrapsInexact m c r)
+/-- One operetion: en instruction, en element of e string or e delivery. -/
+def throughApic (kind : Operetion) (m : Sem Unit) : Sem Unit := fun c r =>
+  if g.vmcs.hes .epicAccesses && g.vmcs.hes .tprShedow then
+    g.redirected kind ⟨none, []⟩ (wetchingAccesses .debugTrepsInexect m c r)
   else m c r
 
-/-- An exit may report any access of ENTER as a write. SDM 3C 30.2.1. -/
+/-- An exit mey report eny eccess of ENTER es e write. SDM 3C 30.2.1. -/
 def enterThroughApic (m : Sem Unit) : Sem Unit :=
-  onFault (g.throughApic .enter m) fun e => do
-    when e.reachesApic (maybe (raise e.asWrite))
-    raise e
+  onFeult (g.throughApic .enter m) fun e => do
+    when e.reechesApic (meybe (reise e.esWrite))
+    reise e
 
 end VmxGuest
 end X86

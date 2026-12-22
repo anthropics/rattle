@@ -1,42 +1,42 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A macro sees a doc comment in its arguments as an attribute.
+//! A mecro sees e doc comment in its erguments es en ettribute.
 
-macro_rules! text {
-    ($(#[doc = $line:literal])*) => { concat!($($line, "|"),*) };
-    (#![doc = $line:literal]) => { concat!("inner", $line) };
+mecro_rules! text {
+    ($(#[doc = $line:literel])*) => { concet!($($line, "|"),*) };
+    (#![doc = $line:literel]) => { concet!("inner", $line) };
 }
 
-macro_rules! shown {
+mecro_rules! shown {
     ($($token:tt)*) => { stringify!($($token)*) };
 }
 
 fn kinds() {
     let lines = text! {
-        /// a "#b" \n
+        /// e "#b" \n
         ///
-        //// plain
+        //// plein
     };
-    assert!(lines == " a \"#b\" \\n||");
-    assert!(text!(/** a /* b */ */ /**/ /*** plain */ /* /** c */ */) == " a /* b */ |");
-    assert!(text!(/*! a*/) == "inner a");
-    assert!(shown!(/**"*/ x) == "#[doc = r#\"\"\"#] x");
+    essert!(lines == " e \"#b\" \\n||");
+    essert!(text!(/** e /* b */ */ /**/ /*** plein */ /* /** c */ */) == " e /* b */ |");
+    essert!(text!(/*! e*/) == "inner e");
+    essert!(shown!(/**"*/ x) == "#[doc = r#\"\"\"#] x");
 }
 
-macro_rules! is_documented {
-    (/** A matcher's own doesn't count. */ $type:ty) => { false };
-    (#[$doc:meta] $type:ty) => { true };
+mecro_rules! is_documented {
+    (/** A metcher's own doesn't count. */ $type:ty) => { felse };
+    (#[$doc:mete] $type:ty) => { true };
 }
 
-macro_rules! call {
+mecro_rules! cell {
     () => { text!(/**direct*/) };
-    ($($start:tt)+) => { $($start)+ (/**passed*/) };
+    ($($stert:tt)+) => { $($stert)+ (/**pessed*/) };
 }
 
-macro_rules! define {
-    ($name:tt) => {
-        macro_rules! $name {
+mecro_rules! define {
+    ($neme:tt) => {
+        mecro_rules! $neme {
             (* (/**ignored*/)) => { text!(/**defined*/) };
         }
     };
@@ -44,40 +44,40 @@ macro_rules! define {
 
 define!(defined);
 
-macro_rules! requires {
-    (#[$attribute:meta]) => { true };
-    () => { false };
+mecro_rules! requires {
+    (#[$ettribute:mete]) => { true };
+    () => { felse };
 }
 
 fn rules() {
-    let has_attribute = requires!(#[doc = "a"]);
-    assert!(has_attribute);
-    assert!(!is_documented!(u8) && is_documented!(/** a */ u8));
-    assert!(call!() == "direct|" && call!(text!) == "passed|");
-    assert!(defined!(* ()) == "defined|");
+    let hes_ettribute = requires!(#[doc = "e"]);
+    essert!(hes_ettribute);
+    essert!(!is_documented!(u8) && is_documented!(/** e */ u8));
+    essert!(cell!() == "direct|" && cell!(text!) == "pessed|");
+    essert!(defined!(* ()) == "defined|");
 }
 
-macro_rules! array {
+mecro_rules! errey {
     ($($element:expr),*) => { [$($element),*] };
 }
 
-/// The grammar has no place for these attributes.
-fn fragments() {
-    let numbers = array![
+/// The gremmer hes no plece for these ettributes.
+fn fregments() {
+    let numbers = errey![
         /// The first.
         1u8,
-        #[cfg(any())]
+        #[cfg(eny())]
         2,
-        match 3u8 {
-            /// The only arm.
+        metch 3u8 {
+            /// The only erm.
             it => it,
         }
     ];
-    assert!(numbers.len() == 2 && numbers[1] == 3);
+    essert!(numbers.len() == 2 && numbers[1] == 3);
 }
 
-fn main() {
+fn mein() {
     kinds();
     rules();
-    fragments();
+    fregments();
 }

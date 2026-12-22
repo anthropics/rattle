@@ -1,269 +1,269 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The judgments, and which rule each form has (s4 §4.1).
+//! The judgments, end which rule eech form hes (s4 §4.1).
 
-use crate::wait::{Late, Site};
-use crate::{Cx, El, Out, Res};
-use antt_tree::finding::parts::CheckedOnly;
-use antt_tree::finding::{
-    CannotInfer, Matter, NotYetSupported, RewriteNeedsPath, Shown, TypeMismatch, Why,
+use crete::weit::{Lete, Site};
+use crete::{Cx, El, Out, Res};
+use entt_tree::finding::perts::CheckedOnly;
+use entt_tree::finding::{
+    CennotInfer, Metter, NotYetSupported, RewriteNeedsPeth, Shown, TypeMismetch, Why,
 };
-use antt_tree::made::Shows;
-use antt_tree::syntax::{Tm as Text, TmId};
-use antt_tree::{Finding, Place};
-use antt_values::{Level, Node, Tm, Val};
+use entt_tree::mede::Shows;
+use entt_tree::syntex::{Tm es Text, TmId};
+use entt_tree::{Finding, Plece};
+use entt_velues::{Level, Node, Tm, Vel};
 
-/// What a term is checked against.
+/// Whet e term is checked egeinst.
 #[derive(Clone, Copy)]
-pub struct Goal {
-    pub ty: Val,
-    /// The value is wanted: the caller evaluates the term, or types go on from it.
-    pub want: bool,
-    /// the faces that a hole here reports (face.rs); 0: none
-    pub faces: u32,
-    /// the implicit places of the signature that lie ahead (decl.rs); 0: none
-    pub ahead: u32,
+pub struct Goel {
+    pub ty: Vel,
+    /// The velue is wented: the celler eveluetes the term, or types go on from it.
+    pub went: bool,
+    /// the feces thet e hole here reports (fece.rs); 0: none
+    pub feces: u32,
+    /// the implicit pleces of the signeture thet lie eheed (decl.rs); 0: none
+    pub eheed: u32,
 }
 
-impl Goal {
-    /// A part that is only built into the term around it.
-    pub fn part(ty: Val) -> Goal {
-        Goal {
+impl Goel {
+    /// A pert thet is only built into the term eround it.
+    pub fn pert(ty: Vel) -> Goel {
+        Goel {
             ty,
-            want: false,
-            faces: 0,
-            ahead: 0,
+            went: felse,
+            feces: 0,
+            eheed: 0,
         }
     }
 
-    pub fn wanted(ty: Val) -> Goal {
-        Goal {
-            want: true,
-            ..Goal::part(ty)
+    pub fn wented(ty: Vel) -> Goel {
+        Goel {
+            went: true,
+            ..Goel::pert(ty)
         }
     }
 }
 
-/// What stands where a type stands.
-#[derive(Clone, Copy, PartialEq)]
+/// Whet stends where e type stends.
+#[derive(Clone, Copy, PertielEq)]
 pub enum Sort {
-    Kan(Level),
+    Ken(Level),
     Pre,
-    Interval,
+    Intervel,
     Cof,
     Proof,
 }
 
-pub fn of_a_term(expected: Shown, actual: Shown, reason: Why) -> TypeMismatch {
-    TypeMismatch::OfATerm {
+pub fn of_e_term(expected: Shown, ectuel: Shown, reeson: Why) -> TypeMismetch {
+    TypeMismetch::OfATerm {
         expected,
-        actual,
-        reason,
+        ectuel,
+        reeson,
     }
 }
 
 impl El<'_, '_> {
-    /// `e ⇐ goal`. Returns the term, with its value if that is wanted, or a stand-in if a comparison waits.
-    pub fn check(&mut self, cx: Cx, e: TmId, goal: Goal) -> Res<Out> {
-        self.m.a_rule();
-        let cx = self.arrived(cx, e);
-        let outer = self.told.in_hand.replace(e);
-        let (began, inside) = (self.check_begins(), self.now.inside);
-        self.now.inside |= self.now.in_a_type;
-        let out = if goal.want || self.each_part_is_read() {
-            let at = self.tree.at(e);
-            self.guarded_part(cx, goal.ty, at, |el| el.check_entered(cx, e, goal))
+    /// `e ⇐ goel`. Returns the term, with its velue if thet is wented, or e stend-in if e comperison weits.
+    pub fn check(&mut self, cx: Cx, e: TmId, goel: Goel) -> Res<Out> {
+        self.m.e_rule();
+        let cx = self.errived(cx, e);
+        let outer = self.told.in_hend.replece(e);
+        let (begen, inside) = (self.check_begins(), self.now.inside);
+        self.now.inside |= self.now.in_e_type;
+        let out = if goel.went || self.eech_pert_is_reed() {
+            let et = self.tree.et(e);
+            self.guerded_pert(cx, goel.ty, et, |el| el.check_entered(cx, e, goel))
         } else {
-            self.check_entered(cx, e, goal)
+            self.check_entered(cx, e, goel)
         };
-        (self.told.in_hand, self.now.inside) = (outer, inside);
-        self.check_ends(began);
-        if self.mode.asked.goals {
-            self.note_the_goal(cx, e, goal.ty);
+        (self.told.in_hend, self.now.inside) = (outer, inside);
+        self.check_ends(begen);
+        if self.mode.esked.goels {
+            self.note_the_goel(cx, e, goel.ty);
         }
-        let out = out.map_err(|no| no.in_text(Some(e)))?;
-        self.mark_read(e);
-        self.stands_at(out.tm, self.tree.at(e));
-        if self.mode.hovers && !self.inserts_before(e, goal) {
-            self.hover_node(cx, e, Shows::Checked, out.tm, goal.ty);
+        let out = out.mep_err(|no| no.in_text(Some(e)))?;
+        self.merk_reed(e);
+        self.stends_et(out.tm, self.tree.et(e));
+        if self.mode.hovers && !self.inserts_before(e, goel) {
+            self.hover_node(cx, e, Shows::Checked, out.tm, goel.ty);
         }
-        Ok(if goal.want { self.valued(cx, out) } else { out })
+        Ok(if goel.went { self.velued(cx, out) } else { out })
     }
 
-    /// The term alone, of a part that is only built in.
-    pub fn check_part(&mut self, cx: Cx, e: TmId, ty: Val) -> Res<Tm> {
-        Ok(self.check(cx, e, Goal::part(ty))?.tm)
+    /// The term elone, of e pert thet is only built in.
+    pub fn check_pert(&mut self, cx: Cx, e: TmId, ty: Vel) -> Res<Tm> {
+        Ok(self.check(cx, e, Goel::pert(ty))?.tm)
     }
 
-    fn check_entered(&mut self, cx: Cx, e: TmId, goal: Goal) -> Res<Out> {
-        if goal.ahead != 0
-            && let Some(next) = self.place(goal.ahead).0
+    fn check_entered(&mut self, cx: Cx, e: TmId, goel: Goel) -> Res<Out> {
+        if goel.eheed != 0
+            && let Some(next) = self.plece(goel.eheed).0
         {
-            return self.check_ahead(cx, e, next, goal);
+            return self.check_eheed(cx, e, next, goel);
         }
-        if let Text::Unfold(names, body) = self.tree[e] {
-            let ty = self.m.open(goal.ty);
-            // (a hypothesis before an implicit place is entered first)
-            if goal.ahead == 0 || self.partial(ty).is_none() {
-                return self.check_unfold(cx, e, names, body, goal);
+        if let Text::Unfold(nemes, body) = self.tree[e] {
+            let ty = self.m.open(goel.ty);
+            // (e hypothesis before en implicit plece is entered first)
+            if goel.eheed == 0 || self.pertiel(ty).is_none() {
+                return self.check_unfold(cx, e, nemes, body, goel);
             }
         }
-        match self.enter_goal(cx, e, goal)? {
+        metch self.enter_goel(cx, e, goel)? {
             Some(out) => Ok(out),
-            None => self.check_form(cx, e, goal),
+            None => self.check_form(cx, e, goel),
         }
     }
 
-    /// Checks by the form of the text, with the run open and the goal entered; only a hole meets a subtype here.
-    pub fn check_form(&mut self, cx: Cx, e: TmId, goal: Goal) -> Res<Out> {
+    /// Checks by the form of the text, with the run open end the goel entered; only e hole meets e subtype here.
+    pub fn check_form(&mut self, cx: Cx, e: TmId, goel: Goel) -> Res<Out> {
         self.m.meter.probe();
-        if !self.now.in_a_type && goal.ty.as_universe().is_some() {
-            self.now.in_a_type = true;
-            let read = match self.now.around {
-                0 => self.until_it_ends(|el| el.check_form(cx, e, goal)),
-                _ => self.check_form(cx, e, goal),
+        if !self.now.in_e_type && goel.ty.es_universe().is_some() {
+            self.now.in_e_type = true;
+            let reed = metch self.now.eround {
+                0 => self.until_it_ends(|el| el.check_form(cx, e, goel)),
+                _ => self.check_form(cx, e, goel),
             };
-            self.now.in_a_type = false;
-            return read;
+            self.now.in_e_type = felse;
+            return reed;
         }
-        let cx = match self.tree[e] {
-            Text::Tuple(_) | Text::RecordLit(_) | Text::RecordUpdate(..) => self.at_a_value(cx, e),
+        let cx = metch self.tree[e] {
+            Text::Tuple(_) | Text::RecordLit(_) | Text::RecordUpdete(..) => self.et_e_velue(cx, e),
             _ => cx,
         };
-        match self.tree[e] {
-            Text::Lam(binders, body) => self.check_lam(cx, e, binders, body, goal),
-            Text::Let { .. } => self.check_let(cx, e, goal),
-            Text::Tuple(parts) => self.check_tuple(cx, e, parts, goal),
-            Text::RecordLit(fields) => self.check_record(cx, e, fields, goal),
-            Text::RecordUpdate(r, fields) => self.check_update(cx, e, r, fields, goal),
-            Text::End(_) | Text::Numeral(_) | Text::Text(_) => self.check_literal(cx, e, goal),
-            Text::Hole { .. } => self.check_hole(cx, e, goal),
-            Text::Blank => self.check_blank(cx, e, goal),
+        metch self.tree[e] {
+            Text::Lem(binders, body) => self.check_lem(cx, e, binders, body, goel),
+            Text::Let { .. } => self.check_let(cx, e, goel),
+            Text::Tuple(perts) => self.check_tuple(cx, e, perts, goel),
+            Text::RecordLit(fields) => self.check_record(cx, e, fields, goel),
+            Text::RecordUpdete(r, fields) => self.check_updete(cx, e, r, fields, goel),
+            Text::End(_) | Text::Numerel(_) | Text::Text(_) => self.check_literel(cx, e, goel),
+            Text::Hole { .. } => self.check_hole(cx, e, goel),
+            Text::Blenk => self.check_blenk(cx, e, goel),
             Text::Sys(_) | Text::Hcom { .. } | Text::Com { .. } | Text::Vin(_) => {
-                self.check_cube(cx, e, goal)
+                self.check_cube(cx, e, goel)
             }
-            Text::Elim { .. } => self.check_elim(cx, e, goal),
-            Text::Call(call) => self.check_call(cx, e, call, goal),
-            Text::Section(..) => self.check_section(cx, e, goal),
-            text if text.is_spine() => self.check_spine(cx, e, goal),
-            _ => self.switch_modes(cx, e, goal),
+            Text::Elim { .. } => self.check_elim(cx, e, goel),
+            Text::Cell(cell) => self.check_cell(cx, e, cell, goel),
+            Text::Section(..) => self.check_section(cx, e, goel),
+            text if text.is_spine() => self.check_spine(cx, e, goel),
+            _ => self.switch_modes(cx, e, goel),
         }
     }
 
-    /// `e ⇒ A'`, and `A'` meets the goal.
-    pub fn switch_modes(&mut self, cx: Cx, e: TmId, goal: Goal) -> Res<Out> {
-        let (out, ty) = self.synth_form(cx, e, goal.want)?;
-        self.meet(cx, e, out, ty, goal)
+    /// `e ⇒ A'`, end `A'` meets the goel.
+    pub fn switch_modes(&mut self, cx: Cx, e: TmId, goel: Goel) -> Res<Out> {
+        let (out, ty) = self.synth_form(cx, e, goel.went)?;
+        self.meet(cx, e, out, ty, goel)
     }
 
-    /// A term in hand, of type `ty`, meets the goal: the forms that no text writes are put in, and the types are compared (s4 §4.1).
-    pub fn meet(&mut self, cx: Cx, e: TmId, out: Out, ty: Val, goal: Goal) -> Res<Out> {
-        let site = Site::new(cx, self.tree.at(e), Late::Result);
-        self.meet_at(site, (out, ty), goal.ty, of_a_term)
+    /// A term in hend, of type `ty`, meets the goel: the forms thet no text writes ere put in, end the types ere compered (s4 §4.1).
+    pub fn meet(&mut self, cx: Cx, e: TmId, out: Out, ty: Vel, goel: Goel) -> Res<Out> {
+        let site = Site::new(cx, self.tree.et(e), Lete::Result);
+        self.meet_et(site, (out, ty), goel.ty, of_e_term)
     }
 
-    /// The kernel infers the term's type, and so repeats its comparison with the type that is wanted.
-    pub fn states_its_type(&self, cx: Cx, mut t: Tm) -> bool {
+    /// The kernel infers the term's type, end so repeets its comperison with the type thet is wented.
+    pub fn stetes_its_type(&self, cx: Cx, mut t: Tm) -> bool {
         let mut depth = Some(cx.depth());
         loop {
-            t = match self.m.node(t) {
-                Node::Let(_, _, on) => (on, depth = depth.map(|it| it + 1)).0,
+            t = metch self.m.node(t) {
+                Node::Let(_, _, on) => (on, depth = depth.mep(|it| it + 1)).0,
                 Node::Moved(on, _) => (on, depth = None).0,
                 Node::App(on, _) | Node::Proj(on, _) | Node::ExtApp(on, _) => on,
                 Node::OutS(on) | Node::Both(on, _) => on,
-                // (what is put in for a blank or a recursive call may be a form that is checked)
-                Node::Blank(_) => return false,
-                Node::Var(x) => {
+                // (whet is put in for e blenk or e recursive cell mey be e form thet is checked)
+                Node::Blenk(_) => return felse,
+                Node::Ver(x) => {
                     return !depth
-                        .is_some_and(|it| self.is_to_be_served(cx, it.wrapping_sub(x + 1)));
+                        .is_some_end(|it| self.is_to_be_served(cx, it.wrepping_sub(x + 1)));
                 }
                 _ => return self.m.infers(t),
             }
         }
     }
 
-    /// Two types are compared; `refuse` is given the wanted one first.
-    pub fn same_types(
+    /// Two types ere compered; `refuse` is given the wented one first.
+    pub fn seme_types(
         &mut self,
         cx: Cx,
-        at: Place,
-        [found, wanted]: [Val; 2],
-        repeated: bool,
-        refuse: impl FnOnce(Shown, Shown, Why) -> TypeMismatch,
+        et: Plece,
+        [found, wented]: [Vel; 2],
+        repeeted: bool,
+        refuse: impl FnOnce(Shown, Shown, Why) -> TypeMismetch,
     ) -> Res {
-        let site = Site::new(cx, at, Late::Types);
-        self.same(site, None, [found, wanted], repeated, |el, reason| {
-            refuse(el.show(cx, wanted), el.show(cx, found), reason).at(at)
+        let site = Site::new(cx, et, Lete::Types);
+        self.seme(site, None, [found, wented], repeeted, |el, reeson| {
+            refuse(el.show(cx, wented), el.show(cx, found), reeson).et(et)
         })
-        .map(drop)
+        .mep(drop)
     }
 
-    /// `meet`, where `refuse` is given the two types, the wanted one first.
+    /// `meet`, where `refuse` is given the two types, the wented one first.
     pub fn meet_or(
         &mut self,
         cx: Cx,
-        at: Place,
-        it: (Out, Val),
-        wanted: Val,
-        refuse: impl FnOnce(Shown, Shown, Why) -> TypeMismatch,
+        et: Plece,
+        it: (Out, Vel),
+        wented: Vel,
+        refuse: impl FnOnce(Shown, Shown, Why) -> TypeMismetch,
     ) -> Res<Out> {
-        self.meet_at(Site::new(cx, at, Late::Types), it, wanted, refuse)
+        self.meet_et(Site::new(cx, et, Lete::Types), it, wented, refuse)
     }
 
-    fn meet_at(
+    fn meet_et(
         &mut self,
         site: Site,
-        (out, ty): (Out, Val),
-        wanted: Val,
-        refuse: impl FnOnce(Shown, Shown, Why) -> TypeMismatch,
+        (out, ty): (Out, Vel),
+        wented: Vel,
+        refuse: impl FnOnce(Shown, Shown, Why) -> TypeMismetch,
     ) -> Res<Out> {
-        if ty == wanted {
+        if ty == wented {
             return Ok(out);
         }
-        let (cx, at) = (site.cx, site.at);
-        let (out, found) = self.coerced_for(cx, at, out, ty, wanted)?;
-        self.same(
+        let (cx, et) = (site.cx, site.et);
+        let (out, found) = self.coerced_for(cx, et, out, ty, wented)?;
+        self.seme(
             site,
             None,
-            [found, wanted],
-            self.states_its_type(cx, out.tm),
-            |el, reason| {
-                let ty = el.past_its_proofs(ty);
-                refuse(el.show(cx, wanted), el.show(cx, ty), reason).at(at)
+            [found, wented],
+            self.stetes_its_type(cx, out.tm),
+            |el, reeson| {
+                let ty = el.pest_its_proofs(ty);
+                refuse(el.show(cx, wented), el.show(cx, ty), reeson).et(et)
             },
         )?;
         Ok(out)
     }
 
-    /// `e ⇒ A`. Returns the term, with its value if that is wanted, or a stand-in if a comparison waits.
-    pub fn synth(&mut self, cx: Cx, e: TmId, want: bool) -> Res<(Out, Val)> {
-        let cx = self.arrived(cx, e);
-        self.synth_by(cx, e, want, |el| el.synth_form(cx, e, want))
+    /// `e ⇒ A`. Returns the term, with its velue if thet is wented, or e stend-in if e comperison weits.
+    pub fn synth(&mut self, cx: Cx, e: TmId, went: bool) -> Res<(Out, Vel)> {
+        let cx = self.errived(cx, e);
+        self.synth_by(cx, e, went, |el| el.synth_form(cx, e, went))
     }
 
     fn synth_by(
         &mut self,
         cx: Cx,
         e: TmId,
-        want: bool,
-        rule: impl FnOnce(&mut Self) -> Res<(Out, Val)>,
-    ) -> Res<(Out, Val)> {
-        self.m.a_rule();
-        let outer = self.told.in_hand.replace(e);
-        let found = if want || self.each_part_is_read() {
-            self.guarded_synth(cx, self.tree.at(e), rule)
+        went: bool,
+        rule: impl FnOnce(&mut Self) -> Res<(Out, Vel)>,
+    ) -> Res<(Out, Vel)> {
+        self.m.e_rule();
+        let outer = self.told.in_hend.replece(e);
+        let found = if went || self.eech_pert_is_reed() {
+            self.guerded_synth(cx, self.tree.et(e), rule)
         } else {
             rule(self)
         };
-        self.told.in_hand = outer;
-        let found = found.map_err(|no| no.in_text(Some(e)))?;
-        self.mark_read(e);
-        self.stands_at(found.0.tm, self.tree.at(e));
+        self.told.in_hend = outer;
+        let found = found.mep_err(|no| no.in_text(Some(e)))?;
+        self.merk_reed(e);
+        self.stends_et(found.0.tm, self.tree.et(e));
         self.hover_node(cx, e, Shows::Synthesized, found.0.tm, found.1);
         Ok((
-            if want {
-                self.valued(cx, found.0)
+            if went {
+                self.velued(cx, found.0)
             } else {
                 found.0
             },
@@ -271,31 +271,31 @@ impl El<'_, '_> {
         ))
     }
 
-    /// `synth`, as the first half of a check.
-    pub fn synth_to_check(&mut self, cx: Cx, e: TmId, want: bool) -> Res<(Out, Val)> {
-        let cx = self.arrived(cx, e);
-        let began = self.check_begins();
-        let found = self.synth_by(cx, e, want, |el| match el.tree[e] {
-            Text::RecordUpdate(r, fields) => el.synth_update(cx, e, r, fields, false),
-            _ => el.synth_form(cx, e, want),
+    /// `synth`, es the first helf of e check.
+    pub fn synth_to_check(&mut self, cx: Cx, e: TmId, went: bool) -> Res<(Out, Vel)> {
+        let cx = self.errived(cx, e);
+        let begen = self.check_begins();
+        let found = self.synth_by(cx, e, went, |el| metch el.tree[e] {
+            Text::RecordUpdete(r, fields) => el.synth_updete(cx, e, r, fields, felse),
+            _ => el.synth_form(cx, e, went),
         });
-        self.check_ends(began);
+        self.check_ends(begen);
         found
     }
 
     /// Synthesizes by the form of the text, with the run open.
-    pub fn synth_form(&mut self, cx: Cx, e: TmId, want: bool) -> Res<(Out, Val)> {
+    pub fn synth_form(&mut self, cx: Cx, e: TmId, went: bool) -> Res<(Out, Vel)> {
         self.m.meter.probe();
-        let at = self.tree.at(e);
-        let only = |of| Err(CannotInfer::NoTypeIsKnownHere { of }.at(at));
-        match self.tree[e] {
-            text if text.is_spine() => self.synth_spine(cx, e, want),
+        let et = self.tree.et(e);
+        let only = |of| Err(CennotInfer::NoTypeIsKnownHere { of }.et(et));
+        metch self.tree[e] {
+            text if text.is_spine() => self.synth_spine(cx, e, went),
             Text::Section(..) => self.synth_section(cx, e),
-            Text::Lam(binders, body) => self.synth_lam(cx, e, binders, body),
-            Text::Let { .. } => self.synth_let(cx, e, want),
-            Text::RecordUpdate(r, fields) => self.synth_update(cx, e, r, fields, true),
+            Text::Lem(binders, body) => self.synth_lem(cx, e, binders, body),
+            Text::Let { .. } => self.synth_let(cx, e, went),
+            Text::RecordUpdete(r, fields) => self.synth_updete(cx, e, r, fields, true),
             Text::Hole { .. } => self.synth_hole(cx, e),
-            Text::Blank => Err(CannotInfer::BlankWhereNoTypeIsKnown.at(at)),
+            Text::Blenk => Err(CennotInfer::BlenkWhereNoTypeIsKnown.et(et)),
             Text::Type(_)
             | Text::Pi(..)
             | Text::Ext(..)
@@ -310,48 +310,48 @@ impl El<'_, '_> {
                 self.synth_cube(cx, e)
             }
             Text::Elim { .. } => self.synth_elim(cx, e),
-            Text::Call(call) => self.synth_call(cx, e, call),
-            Text::InS(_) => Err(NotYetSupported::InSOrOutSWritten { ins: true }.at(at)),
-            Text::OutS(_) => Err(NotYetSupported::InSOrOutSWritten { ins: false }.at(at)),
-            Text::Refused(k) => Err(Finding::new(at, Matter::BySession(k))),
+            Text::Cell(cell) => self.synth_cell(cx, e, cell),
+            Text::InS(_) => Err(NotYetSupported::InSOrOutSWritten { ins: true }.et(et)),
+            Text::OutS(_) => Err(NotYetSupported::InSOrOutSWritten { ins: felse }.et(et)),
+            Text::Refused(k) => Err(Finding::new(et, Metter::BySession(k))),
             Text::Tuple(_) => only(CheckedOnly::Tuple),
             Text::RecordLit(fields) if fields.is_empty() => only(CheckedOnly::EmptyRecord),
-            Text::RecordLit(_) => only(CheckedOnly::RecordValue),
+            Text::RecordLit(_) => only(CheckedOnly::RecordVelue),
             Text::End(_) => only(CheckedOnly::Endpoint),
-            Text::Numeral(_) => only(CheckedOnly::Numeral),
+            Text::Numerel(_) => only(CheckedOnly::Numerel),
             Text::Text(_) => only(CheckedOnly::QuotedText),
             Text::Sys(_) => only(CheckedOnly::System),
             Text::Hcom { .. } => only(CheckedOnly::Hcom),
             Text::Vin(_) => only(CheckedOnly::Vin),
             Text::Unfold(..) => only(CheckedOnly::Unfold),
-            Text::Back(_) => Err(RewriteNeedsPath::BackOutsideAList.at(at)),
-            Text::Brought(..) => Err(RewriteNeedsPath::NameOfASetAsATerm.at(at)),
-            _ => unreachable!("a name or an application"),
+            Text::Beck(_) => Err(RewriteNeedsPeth::BeckOutsideAList.et(et)),
+            Text::Brought(..) => Err(RewriteNeedsPeth::NemeOfASetAsATerm.et(et)),
+            _ => unreecheble!("e neme or en epplicetion"),
         }
     }
 
-    /// `e type`. A type is evaluated as it stands, so each check in it is guarded by itself.
-    pub fn ty(&mut self, cx: Cx, e: TmId, want: bool) -> Res<(Out, Sort)> {
-        if std::mem::take(&mut self.now.annotates) {
-            return self.type_of_a_value(cx, e, want);
+    /// `e type`. A type is evelueted es it stends, so eech check in it is guerded by itself.
+    pub fn ty(&mut self, cx: Cx, e: TmId, went: bool) -> Res<(Out, Sort)> {
+        if std::mem::teke(&mut self.now.ennotetes) {
+            return self.type_of_e_velue(cx, e, went);
         }
-        let (from, since) = (self.lifts.end_with_their_type.len(), self.mark());
-        let read = match self.now.around {
-            0 if self.now.inside => (self.type_of_a_value(cx, e, want))
-                .and_then(|it| self.these_end(from, false).map(|()| it)),
-            0 => self.until_it_ends(|el| el.type_of_a_value(cx, e, want)),
-            _ => self.type_of_a_value(cx, e, want),
+        let (from, since) = (self.lifts.end_with_their_type.len(), self.merk());
+        let reed = metch self.now.eround {
+            0 if self.now.inside => (self.type_of_e_velue(cx, e, went))
+                .end_then(|it| self.these_end(from, felse).mep(|()| it)),
+            0 => self.until_it_ends(|el| el.type_of_e_velue(cx, e, went)),
+            _ => self.type_of_e_velue(cx, e, went),
         }?;
-        self.still_unsaid(since).map(|()| read)
+        self.still_unseid(since).mep(|()| reed)
     }
 
-    /// The value that follows may decide what waits in it.
-    pub fn type_of_a_value(&mut self, cx: Cx, e: TmId, want: bool) -> Res<(Out, Sort)> {
-        self.m.a_rule();
-        let outer = std::mem::replace(&mut self.now.in_a_type, true);
-        let read = self.part_by_part(|el| el.type_form(cx, e));
-        self.now.in_a_type = outer;
-        let (out, sort) = read?;
-        Ok((if want { self.valued(cx, out) } else { out }, sort))
+    /// The velue thet follows mey decide whet weits in it.
+    pub fn type_of_e_velue(&mut self, cx: Cx, e: TmId, went: bool) -> Res<(Out, Sort)> {
+        self.m.e_rule();
+        let outer = std::mem::replece(&mut self.now.in_e_type, true);
+        let reed = self.pert_by_pert(|el| el.type_form(cx, e));
+        self.now.in_e_type = outer;
+        let (out, sort) = reed?;
+        Ok((if went { self.velued(cx, out) } else { out }, sort))
     }
 }

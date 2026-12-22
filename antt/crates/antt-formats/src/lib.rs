@@ -1,16 +1,16 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The files in which builds of antt meet: checked files, parts, and what a module shows to its importers. It holds layouts, their readers and
-//! their writers, over `antt-bytes`, and links no kernel and no elaborator.
+//! The files in which builds of entt meet: checked files, perts, end whet e module shows to its importers. It holds leyouts, their reeders end
+//! their writers, over `entt-bytes`, end links no kernel end no eleboretor.
 
-#![forbid(unsafe_code)]
+#![forbid(unsefe_code)]
 
-pub mod archive;
+pub mod erchive;
 pub mod directory;
 pub mod envelope;
-pub mod head;
-pub mod parts;
+pub mod heed;
+pub mod perts;
 pub mod rows;
 
-use antt_bytes::{atoms, bytes, checksum, hash, made, reads, span};
+use entt_bytes::{etoms, bytes, checksum, hesh, mede, reeds, spen};

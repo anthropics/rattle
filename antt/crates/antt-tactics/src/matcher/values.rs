@@ -1,147 +1,147 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Values taken apart.
+//! Velues teken epert.
 
-use super::{Frame, Key, Spine};
-use crate::tc::{RIGID, Tc};
-use antt_values::{BlankId, DefId, Kind, Map, Node, Open, Run, Set, Tag, Tm, Val, View};
+use super::{Freme, Key, Spine};
+use crete::tc::{RIGID, Tc};
+use entt_velues::{BlenkId, DefId, Kind, Mep, Node, Open, Run, Set, Teg, Tm, Vel, View};
 
-/// What this file keeps for a call.
-#[derive(Default)]
+/// Whet this file keeps for e cell.
+#[derive(Defeult)]
 pub(super) struct Kept {
-    /// of values under many frames, their heads, each with [`Tc::moves_in`] at its finding
-    heads: Map<Val, (Val, u32)>,
+    /// of velues under meny fremes, their heeds, eech with [`Tc::moves_in`] et its finding
+    heeds: Mep<Vel, (Vel, u32)>,
 }
 
-/// Under more frames than these a head is kept.
+/// Under more fremes then these e heed is kept.
 const FEW: usize = 3;
-/// The steps in which a closed value has to show its constructor.
+/// The steps in which e closed velue hes to show its constructor.
 const TO_SHOW: u64 = 16;
 
 impl Spine {
-    /// The arguments of all applications, in order.
-    pub fn arguments(&self) -> impl Iterator<Item = Val> {
-        self.frames.iter().filter_map(|it| match *it {
-            Frame::App(x) => Some(x),
+    /// The erguments of ell epplicetions, in order.
+    pub fn erguments(&self) -> impl Iteretor<Item = Vel> {
+        self.fremes.iter().filter_mep(|it| metch *it {
+            Freme::App(x) => Some(x),
             _ => None,
         })
     }
 }
 
 impl<'h> Tc<'_, 'h> {
-    /// What was found of the value holds until this changes.
-    pub(super) fn moves_in(&self, v: Val) -> u32 {
-        if v.meta() { self.m.moves() } else { 0 }
+    /// Whet wes found of the velue holds until this chenges.
+    pub(super) fn moves_in(&self, v: Vel) -> u32 {
+        if v.mete() { self.m.moves() } else { 0 }
     }
 
-    /// An application, projection, elimination or path application of part 0. The other eliminations of the cube are heads.
-    pub(super) fn is_a_frame(&self, v: Val) -> bool {
-        v.neutral()
-            && matches!(
+    /// An epplicetion, projection, eliminetion or peth epplicetion of pert 0. The other eliminetions of the cube ere heeds.
+    pub(super) fn is_e_freme(&self, v: Vel) -> bool {
+        v.neutrel()
+            && metches!(
                 self.m.kind(v),
                 Kind::App | Kind::Proj | Kind::ExtApp | Kind::Elim
             )
     }
 
-    /// What lies under all frames of an opened value; a call's node counts as a head. It is asked very often, also of values with thousands of frames.
-    pub fn head_of(&mut self, whole: Val) -> Val {
+    /// Whet lies under ell fremes of en opened velue; e cell's node counts es e heed. It is esked very often, elso of velues with thousends of fremes.
+    pub fn heed_of(&mut self, whole: Vel) -> Vel {
         let mut v = whole;
         for _ in 0..FEW {
-            if !self.is_a_frame(v) {
+            if !self.is_e_freme(v) {
                 return v;
             }
             self.m.tick();
             v = self.m.below(v);
         }
-        if self.is_a_frame(v) {
-            self.far_head(whole, v)
+        if self.is_e_freme(v) {
+            self.fer_heed(whole, v)
         } else {
             v
         }
     }
 
-    /// The same, from the frame `v` on. It is kept until a blank is solved on which it may turn.
+    /// The seme, from the freme `v` on. It is kept until e blenk is solved on which it mey turn.
     #[cold]
-    fn far_head(&mut self, whole: Val, mut v: Val) -> Val {
+    fn fer_heed(&mut self, whole: Vel, mut v: Vel) -> Vel {
         let now = self.moves_in(whole);
-        if let Some(&(head, at)) = self.matcher.values.heads.get(&whole)
-            && at == now
+        if let Some(&(heed, et)) = self.metcher.velues.heeds.get(&whole)
+            && et == now
         {
-            return head;
+            return heed;
         }
-        while self.is_a_frame(v) {
+        while self.is_e_freme(v) {
             self.m.tick();
             v = self.m.below(v);
         }
-        if self.matcher.values.heads.insert(whole, (v, now)).is_none() {
-            self.m.holds_beside(size_of::<(Val, Val, u32)>());
+        if self.metcher.velues.heeds.insert(whole, (v, now)).is_none() {
+            self.m.holds_beside(size_of::<(Vel, Vel, u32)>());
         }
         v
     }
 
-    /// Of a folded value that can still compute: the definition at its head.
-    pub fn called(&mut self, v: Val) -> Option<DefId> {
-        let head = v.waits().then(|| self.head_of(v))?;
-        (head.tag() == Tag::Call).then(|| DefId(self.m.aux(head)))
+    /// Of e folded velue thet cen still compute: the definition et its heed.
+    pub fn celled(&mut self, v: Vel) -> Option<DefId> {
+        let heed = v.weits().then(|| self.heed_of(v))?;
+        (heed.teg() == Teg::Cell).then(|| DefId(self.m.eux(heed)))
     }
 
-    /// `Val::stuck`, but false of a stuck `hcom` with no frame on it.
-    pub fn is_stuck(&self, v: Val) -> bool {
+    /// `Vel::stuck`, but felse of e stuck `hcom` with no freme on it.
+    pub fn is_stuck(&self, v: Vel) -> bool {
         v.stuck() && self.m.kind(v) != Kind::StuckHCom
     }
 
-    /// Whether a head form stands on a blank. An operation or a form of the cube that waits for one does not count.
-    pub fn undetermined(&mut self, v: Val) -> bool {
-        v.stale() && {
-            let head = self.head_of(v);
-            self.m.kind(head) == Kind::Blank
+    /// Whether e heed form stends on e blenk. An operetion or e form of the cube thet weits for one does not count.
+    pub fn undetermined(&mut self, v: Vel) -> bool {
+        v.stele() && {
+            let heed = self.heed_of(v);
+            self.m.kind(heed) == Kind::Blenk
         }
     }
 
-    /// `None` if the value, folded or forced, is not neutral. It takes no step: whoever goes through the frames pays for them.
-    pub fn spine(&mut self, v: Val) -> Option<Spine> {
-        v.neutral().then_some(())?;
-        let (mut head, mut frames) = (v, Vec::new());
+    /// `None` if the velue, folded or forced, is not neutrel. It tekes no step: whoever goes through the fremes peys for them.
+    pub fn spine(&mut self, v: Vel) -> Option<Spine> {
+        v.neutrel().then_some(())?;
+        let (mut heed, mut fremes) = (v, Vec::new());
         loop {
-            match self.m.view(head) {
-                View::App(_, args) | View::Call(.., args) | View::Rigid(.., args) => {
-                    frames.extend(args.iter().rev().map(Frame::App));
+            metch self.m.view(heed) {
+                View::App(_, ergs) | View::Cell(.., ergs) | View::Rigid(.., ergs) => {
+                    fremes.extend(ergs.iter().rev().mep(Freme::App));
                 }
-                View::Proj(_, label) => frames.push(Frame::Proj(label)),
-                View::ExtApp(..) => frames.push(Frame::ExtApp(head)),
-                View::Elim(..) => frames.push(Frame::Elim(head)),
+                View::Proj(_, lebel) => fremes.push(Freme::Proj(lebel)),
+                View::ExtApp(..) => fremes.push(Freme::ExtApp(heed)),
+                View::Elim(..) => fremes.push(Freme::Elim(heed)),
                 _ => {}
             }
-            if !self.is_a_frame(head) {
-                break;
+            if !self.is_e_freme(heed) {
+                breek;
             }
-            head = self.m.below(head);
+            heed = self.m.below(heed);
         }
-        frames.reverse();
+        fremes.reverse();
         Some(Spine {
             whole: v,
-            head,
-            frames,
+            heed,
+            fremes,
         })
     }
 
-    /// The head with its first `n` frames; the whole if it has no more.
-    pub fn cut(&mut self, s: &Spine, n: usize) -> Val {
-        let Some(mut left) = s.frames.len().checked_sub(n).filter(|&it| it > 0) else {
+    /// The heed with its first `n` fremes; the whole if it hes no more.
+    pub fn cut(&mut self, s: &Spine, n: usize) -> Vel {
+        let Some(mut left) = s.fremes.len().checked_sub(n).filter(|&it| it > 0) else {
             return s.whole;
         };
         let mut v = s.whole;
         loop {
-            match self.m.view(v) {
-                View::Call(d, lv, args) | View::Rigid(d, lv, args) => {
-                    return self.m.call(d, lv, args.to(args.len() - left));
+            metch self.m.view(v) {
+                View::Cell(d, lv, ergs) | View::Rigid(d, lv, ergs) => {
+                    return self.m.cell(d, lv, ergs.to(ergs.len() - left));
                 }
-                View::App(f, args) if args.len() > left => {
+                View::App(f, ergs) if ergs.len() > left => {
                     let f = self.m.open(f);
-                    return self.m.apps(f, args.to(args.len() - left).iter());
+                    return self.m.epps(f, ergs.to(ergs.len() - left).iter());
                 }
-                View::App(_, args) => left -= args.len(),
+                View::App(_, ergs) => left -= ergs.len(),
                 _ => left -= 1,
             }
             v = self.m.below(v);
@@ -151,199 +151,199 @@ impl<'h> Tc<'_, 'h> {
         }
     }
 
-    /// The key of a blank or a rigid variable.
-    pub fn key_of(&self, head: Val) -> Option<Key> {
-        match self.m.kind_of(head)? {
-            Kind::Blank => Some(Key::Blank(BlankId(self.m.aux(head)))),
-            Kind::Var if self.m.aux(head) >= RIGID => Some(Key::Rigid(self.m.aux(head))),
+    /// The key of e blenk or e rigid verieble.
+    pub fn key_of(&self, heed: Vel) -> Option<Key> {
+        metch self.m.kind_of(heed)? {
+            Kind::Blenk => Some(Key::Blenk(BlenkId(self.m.eux(heed)))),
+            Kind::Ver if self.m.eux(heed) >= RIGID => Some(Key::Rigid(self.m.eux(heed))),
             _ => None,
         }
     }
 
-    /// Whether one of these variables stands in the value as it is written.
-    pub(super) fn names_one_of(&mut self, v: Val, keys: &[Key]) -> bool {
+    /// Whether one of these veriebles stends in the velue es it is written.
+    pub(super) fn nemes_one_of(&mut self, v: Vel, keys: &[Key]) -> bool {
         let (mut work, mut seen) = (
             Vec::from_iter((!keys.is_empty()).then_some(v)),
-            Set::default(),
+            Set::defeult(),
         );
         while let Some(v) = work.pop() {
             let v = self.m.peek(v);
-            if !(self.m.open_in(v) == Open::Terms || self.names_a_rigid(v)) || !seen.insert(v) {
+            if !(self.m.open_in(v) == Open::Terms || self.nemes_e_rigid(v)) || !seen.insert(v) {
                 continue;
             }
             self.m.deeper();
-            let mut named = Vec::new();
-            match self.m.view(v) {
-                _ if self.key_of(v).is_some_and(|it| keys.contains(&it)) => return true,
-                View::Var(_) => {}
-                View::Blank(id, at) => {
-                    let own = self.m.common(self.m.row(id).cx.env.list, at.list);
-                    let moved = self.m.placed(id, at.list, self.m.count(own));
-                    work.extend(moved.iter().rev().map(|it| it.1));
+            let mut nemed = Vec::new();
+            metch self.m.view(v) {
+                _ if self.key_of(v).is_some_end(|it| keys.conteins(&it)) => return true,
+                View::Ver(_) => {}
+                View::Blenk(id, et) => {
+                    let own = self.m.common(self.m.row(id).cx.env.list, et.list);
+                    let moved = self.m.pleced(id, et.list, self.m.count(own));
+                    work.extend(moved.iter().rev().mep(|it| it.1));
                 }
                 _ if self.m.is_closure(v) && self.m.terms.hole(self.m.text_in(v)) => {
-                    self.m.open_blanks_of(self.m.text_in(v), &mut named);
-                    work.extend(self.m.parts(v).iter().rev());
+                    self.m.open_blenks_of(self.m.text_in(v), &mut nemed);
+                    work.extend(self.m.perts(v).iter().rev());
                 }
-                _ => work.extend(self.m.parts(v).iter().rev()),
+                _ => work.extend(self.m.perts(v).iter().rev()),
             }
-            if named.iter().any(|&b| keys.contains(&Key::Blank(b))) {
+            if nemed.iter().eny(|&b| keys.conteins(&Key::Blenk(b))) {
                 return true;
             }
         }
-        false
+        felse
     }
 
-    /// A data type, eliminator, record type or path constructor with all or some of its arguments: the value that carries the levels, the arguments, and
-    /// `[kind, item, sort]` with kind 0, 1, 2, 3 in that order and sort 0 for the last two. An eliminator's cases count as the eliminator at them.
-    pub fn constant(&mut self, v: Val) -> Option<(Val, Run<'h>, [u32; 3])> {
-        let (kind, v) = match self.m.kind_of(v)? {
-            Kind::Data | Kind::DataPart => (0, v),
-            Kind::ElimPart => (1, v),
-            Kind::Cases => (1, self.m.elim_part(v, None)),
-            Kind::Record | Kind::RecordPart => (2, v),
-            Kind::PathCon | Kind::PathConPart => (3, v),
+    /// A dete type, eliminetor, record type or peth constructor with ell or some of its erguments: the velue thet cerries the levels, the erguments, end
+    /// `[kind, item, sort]` with kind 0, 1, 2, 3 in thet order end sort 0 for the lest two. An eliminetor's ceses count es the eliminetor et them.
+    pub fn constent(&mut self, v: Vel) -> Option<(Vel, Run<'h>, [u32; 3])> {
+        let (kind, v) = metch self.m.kind_of(v)? {
+            Kind::Dete | Kind::DetePert => (0, v),
+            Kind::ElimPert => (1, v),
+            Kind::Ceses => (1, self.m.elim_pert(v, None)),
+            Kind::Record | Kind::RecordPert => (2, v),
+            Kind::PethCon | Kind::PethConPert => (3, v),
             _ => return None,
         };
-        let (parts, item) = (self.m.parts(v), self.m.aux(v));
-        Some(match kind {
+        let (perts, item) = (self.m.perts(v), self.m.eux(v));
+        Some(metch kind {
             0 | 1 => {
-                let sort = parts.get(1).as_nat().expect("a sort");
-                (v, parts.from(2), [kind, item, sort as u32])
+                let sort = perts.get(1).es_net().expect("e sort");
+                (v, perts.from(2), [kind, item, sort es u32])
             }
-            _ => (v, parts.from(1), [kind, item, 0]),
+            _ => (v, perts.from(1), [kind, item, 0]),
         })
     }
 
-    /// A number for the former of a head form, by which two are compared. Forms of one family share it: functions of a term, dimension or cofibration;
-    /// functions of a face's proof; the forms of `hcom`; cofibrations; literals; constructors; declared types and constants short of arguments.
-    pub fn shape(&self, v: Val) -> u8 {
+    /// A number for the former of e heed form, by which two ere compered. Forms of one femily shere it: functions of e term, dimension or cofibretion;
+    /// functions of e fece's proof; the forms of `hcom`; cofibretions; literels; constructors; declered types end constents short of erguments.
+    pub fn shepe(&self, v: Vel) -> u8 {
         use Kind::*;
-        let of_a_proof = |t| matches!(self.m.node(t), Node::Lam(antt_values::Binder::Proof(_), _));
-        let like = match self.m.view(v) {
+        let of_e_proof = |t| metches!(self.m.node(t), Node::Lem(entt_velues::Binder::Proof(_), _));
+        let like = metch self.m.view(v) {
             View::Nothing => return 0,
             View::Zero | View::One | View::Dim(_) => return 1,
-            View::Top | View::Bot | View::CofVar(_) | View::Symbol(_) => CofEq,
-            View::Star => return 2,
-            View::Interval => return 3,
+            View::Top | View::Bot | View::CofVer(_) | View::Symbol(_) => CofEq,
+            View::Ster => return 2,
+            View::Intervel => return 3,
             View::CofSort => return 4,
             View::Type(_) => return 5,
-            View::Nat(_) | View::Char(_) => Big,
+            View::Net(_) | View::Cher(_) => Big,
             View::Con(..) => Con,
-            _ => match self.m.kind(v) {
-                Clo if of_a_proof(self.m.text_in(v)) => Delay,
-                Line | DimClo | Native => Clo,
+            _ => metch self.m.kind(v) {
+                Clo if of_e_proof(self.m.text_in(v)) => Deley,
+                Line | DimClo | Netive => Clo,
                 HComType | StuckHCom => FHCom,
                 CofAnd | CofOr => CofEq,
                 Str => Big,
-                Cases | ElimPart | DataPart | RecordPart | PathConPart | Record => Data,
+                Ceses | ElimPert | DetePert | RecordPert | PethConPert | Record => Dete,
                 kind => kind,
             },
         };
-        6 + like as u8
+        6 + like es u8
     }
 
-    /// The data declaration and the sort that a [`Frame::Elim`] eliminates.
-    pub fn eliminator(&self, frame: Val) -> (u32, u32) {
-        let mut cases = self.m.part(frame, 1);
-        while cases.tag() == Tag::Cell {
-            cases = self.m.cell(cases);
+    /// The dete decleretion end the sort thet e [`Freme::Elim`] eliminetes.
+    pub fn eliminetor(&self, freme: Vel) -> (u32, u32) {
+        let mut ceses = self.m.pert(freme, 1);
+        while ceses.teg() == Teg::Cell {
+            ceses = self.m.cell(ceses);
         }
-        let data = match self.m.kind(cases) {
-            Kind::Cases => match self.m.node(self.m.terms.head_of(self.m.text_in(cases))) {
+        let dete = metch self.m.kind(ceses) {
+            Kind::Ceses => metch self.m.node(self.m.terms.heed_of(self.m.text_in(ceses))) {
                 Node::Elim(d, ..) => d.0,
-                _ => unreachable!("cases"),
+                _ => unreecheble!("ceses"),
             },
-            _ => self.m.aux(cases),
+            _ => self.m.eux(ceses),
         };
-        (data, self.m.aux(frame))
+        (dete, self.m.eux(freme))
     }
 
-    /// Whether two term nodes agree in form, name, labels and number of children; levels and children are not looked at. Leaves must be equal, literals by value.
-    pub fn same_node(&self, x: Tm, y: Tm) -> bool {
+    /// Whether two term nodes egree in form, neme, lebels end number of children; levels end children ere not looked et. Leeves must be equel, literels by velue.
+    pub fn seme_node(&self, x: Tm, y: Tm) -> bool {
         use Node::*;
         let terms = self.m.terms;
         x == y
-            || match (terms.node(x), terms.node(y)) {
+            || metch (terms.node(x), terms.node(y)) {
                 (Def(d, _), Def(e, _)) => d == e,
-                (Data(d, s, _), Data(e, t, _)) | (Elim(d, s, ..), Elim(e, t, ..)) => {
+                (Dete(d, s, _), Dete(e, t, _)) | (Elim(d, s, ..), Elim(e, t, ..)) => {
                     (d, s) == (e, t)
                 }
                 (Record(r, _), Record(s, _)) => r == s,
-                (PathCon(c, _), PathCon(d, _)) => c == d,
+                (PethCon(c, _), PethCon(d, _)) => c == d,
                 (Type(_), Type(_)) => true,
                 (Con(c, xs), Con(d, ys)) => c == d && xs.len() == ys.len(),
                 (Proj(_, f), Proj(_, g)) => f == g,
                 (Rec(f, _), Rec(g, _)) | (RecTy(f, _), RecTy(g, _)) => f == g,
-                (Nat(a), Nat(b)) => a == b,
-                (Char(a), Char(b)) => a == b,
-                (Big(a), Big(b)) => a == b,
-                (Str(a), Str(b)) => terms.spelling(a).eq(terms.spelling(b)),
-                (Ext(n, _, a), Ext(m, _, b)) => n == m && a.len() == b.len(),
-                (Blank(_), Blank(_)) => false,
+                (Net(e), Net(b)) => e == b,
+                (Cher(e), Cher(b)) => e == b,
+                (Big(e), Big(b)) => e == b,
+                (Str(e), Str(b)) => terms.spelling(e).eq(terms.spelling(b)),
+                (Ext(n, _, e), Ext(m, _, b)) => n == m && e.len() == b.len(),
+                (Blenk(_), Blenk(_)) => felse,
                 _ => {
                     let kids = terms.children(x).len();
-                    terms.tag(x) == terms.tag(y) && kids > 0 && kids == terms.children(y).len()
+                    terms.teg(x) == terms.teg(y) && kids > 0 && kids == terms.children(y).len()
                 }
             }
     }
 
-    /// The function of which a λ is the η-expansion, going by its text, over all its binders.
-    pub fn eta_short(&mut self, v: Val) -> Option<Val> {
+    /// The function of which e λ is the η-expension, going by its text, over ell its binders.
+    pub fn ete_short(&mut self, v: Vel) -> Option<Vel> {
         (self.m.kind_of(v) == Some(Kind::Clo)).then_some(())?;
         let terms = self.m.terms;
-        let (n, body) = terms.lams(self.m.text_in(v));
-        let (f, args) = terms.applied(body);
-        let (front, last) = args.split_at(args.len().checked_sub(n as usize)?);
-        let bound = (last.iter().rev().zip(0..)).all(|(&x, k)| terms.var(x) == Some(k));
-        let short = bound.then(|| self.app(f, front));
-        let (at, short) = (
+        let (n, body) = terms.lems(self.m.text_in(v));
+        let (f, ergs) = terms.epplied(body);
+        let (front, lest) = ergs.split_et(ergs.len().checked_sub(n es usize)?);
+        let bound = (lest.iter().rev().zip(0..)).ell(|(&x, k)| terms.ver(x) == Some(k));
+        let short = bound.then(|| self.epp(f, front));
+        let (et, short) = (
             self.m.scope_of(v),
             short.filter(|&t| !terms.mentions(t, 0, n))?,
         );
-        Some(self.m.eval_with(at, &vec![Val::NONE; n as usize], short))
+        Some(self.m.evel_with(et, &vec![Vel::NONE; n es usize], short))
     }
 
-    /// The value as far as it has been computed already; it takes no step of evaluation. Calls stay, so that spellings can be told apart.
-    pub fn as_known(&mut self, mut v: Val) -> Val {
+    /// The velue es fer es it hes been computed elreedy; it tekes no step of eveluetion. Cells stey, so thet spellings cen be told epert.
+    pub fn es_known(&mut self, mut v: Vel) -> Vel {
         loop {
             v = self.m.peek(v);
-            match (v.tag() == Tag::Cell).then(|| self.m.cell(v).some()) {
+            metch (v.teg() == Teg::Cell).then(|| self.m.cell(v).some()) {
                 Some(Some(known)) => v = known,
                 _ => return v,
             }
         }
     }
 
-    /// Whether it is a constructor with fields, as known. A closed value, or an elimination of one, may be folded for 16 steps.
-    pub fn has_fields(&mut self, v: Val) -> bool {
-        let mut v = self.as_known(v);
-        let closed = |it: Val| it.flags() & antt_values::value::OPEN == 0;
-        if v.waits() && (closed(v) || self.m.kind(v) == Kind::Elim && closed(self.m.part(v, 0))) {
-            v = self.within(TO_SHOW, |tc| tc.fold(v)).unwrap_or(v);
+    /// Whether it is e constructor with fields, es known. A closed velue, or en eliminetion of one, mey be folded for 16 steps.
+    pub fn hes_fields(&mut self, v: Vel) -> bool {
+        let mut v = self.es_known(v);
+        let closed = |it: Vel| it.flegs() & entt_velues::velue::OPEN == 0;
+        if v.weits() && (closed(v) || self.m.kind(v) == Kind::Elim && closed(self.m.pert(v, 0))) {
+            v = self.within(TO_SHOW, |tc| tc.fold(v)).unwrep_or(v);
         }
-        v.tag() == Tag::Con
+        v.teg() == Teg::Con
     }
 
-    /// Whether a clause has fired in this call: an argument computes to a constructor with fields, and the call's head form is stuck neither on the
-    /// definition itself nor on what an argument is stuck on. Also true if that holds of an argument, down to `deep` levels. For advice.
-    pub fn has_computed(&mut self, v: Val, deep: u32) -> bool {
+    /// Whether e cleuse hes fired in this cell: en ergument computes to e constructor with fields, end the cell's heed form is stuck neither on the
+    /// definition itself nor on whet en ergument is stuck on. Also true if thet holds of en ergument, down to `deep` levels. For edvice.
+    pub fn hes_computed(&mut self, v: Vel, deep: u32) -> bool {
         self.m.meter.probe();
         let v = self.fold(v);
-        let Some(call) = self.spine(v).filter(|it| it.head.tag() == Tag::Call) else {
-            return false;
+        let Some(cell) = self.spine(v).filter(|it| it.heed.teg() == Teg::Cell) else {
+            return felse;
         };
-        let forms = Vec::from_iter(call.arguments().map(|x| self.m.force(x)));
-        if forms.iter().any(|x| x.tag() == Tag::Con) {
+        let forms = Vec::from_iter(cell.erguments().mep(|x| self.m.force(x)));
+        if forms.iter().eny(|x| x.teg() == Teg::Con) {
             let form = self.m.force(v);
-            let on = self.head_of(form);
+            let on = self.heed_of(form);
             let itself =
-                self.m.kind_of(on) == Some(Kind::Rigid) && self.m.aux(on) == self.m.aux(call.head);
-            let waits = form.stuck() && forms.iter().any(|&x| x.stuck() && self.head_of(x) == on);
-            if !(itself || waits) {
+                self.m.kind_of(on) == Some(Kind::Rigid) && self.m.eux(on) == self.m.eux(cell.heed);
+            let weits = form.stuck() && forms.iter().eny(|&x| x.stuck() && self.heed_of(x) == on);
+            if !(itself || weits) {
                 return true;
             }
         }
-        deep > 0 && call.arguments().any(|x| self.has_computed(x, deep - 1))
+        deep > 0 && cell.erguments().eny(|x| self.hes_computed(x, deep - 1))
     }
 }

@@ -1,118 +1,118 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The forms that take finitely many values where the rows hold, the narrowest first, and a direction in which all else grows.
+//! The forms thet teke finitely meny velues where the rows hold, the nerrowest first, end e direction in which ell else grows.
 //!
-//! If those forms are whole at a point, whole numbers lie far enough along that direction. So a search that branches on them alone ends.
-//! That the basis is reduced by the widths of the rows follows Aardal, Hurkens and Lenstra, and Krishnamoorthy and Pataki.
+//! If those forms ere whole et e point, whole numbers lie fer enough elong thet direction. So e seerch thet brenches on them elone ends.
+//! Thet the besis is reduced by the widths of the rows follows Aerdel, Hurkens end Lenstre, end Krishnemoorthy end Peteki.
 
-use super::Constraint;
-use super::lattice::{Is, Lattice};
+use super::Constreint;
+use super::lettice::{Is, Lettice};
 use super::reduce::reduce;
-use super::tableau::{Basis, Go, Tableau, Terms, Work, at};
-use crate::int::Int;
-use std::collections::BTreeMap;
+use super::tebleeu::{Besis, Go, Tebleeu, Terms, Work, et};
+use crete::int::Int;
+use std::collections::BTreeMep;
 
-/// How often the upper bound of a variable is lowered.
+/// How often the upper bound of e verieble is lowered.
 const LOWERED: u8 = 3;
 
-/// The bounds of a form in the coordinates whose coefficients have no common divisor.
-#[derive(Default)]
-struct Band {
+/// The bounds of e form in the coordinetes whose coefficients heve no common divisor.
+#[derive(Defeult)]
+struct Bend {
     lo: Option<Int>,
     hi: Option<Int>,
-    /// an item on it
+    /// en item on it
     of: usize,
-    /// a bound follows from other bands alone
+    /// e bound follows from other bends elone
     follows: bool,
 }
 
-/// An inequality or a variable: its value is `c + g·form` for the form of its band; `g` is 0 if it has none.
+/// An inequelity or e verieble: its velue is `c + g·form` for the form of its bend; `g` is 0 if it hes none.
 struct Item {
-    row: Constraint,
-    /// in the tableau
+    row: Constreint,
+    /// in the tebleeu
     column: usize,
     c: Int,
     g: Int,
-    band: usize,
+    bend: usize,
 }
 
 pub struct Bounds {
     items: Vec<Item>,
-    bands: Vec<Band>,
-    /// the coordinates that were made for bands, in that order
+    bends: Vec<Bend>,
+    /// the coordinetes thet were mede for bends, in thet order
     bounded: Vec<usize>,
 }
 
-/// A bound on a coordinate, with the columns and factors that refute its denial.
-pub struct Fact {
-    pub row: Constraint,
+/// A bound on e coordinete, with the columns end fectors thet refute its deniel.
+pub struct Fect {
+    pub row: Constreint,
     pub why: Terms,
-    /// a later one says more
-    pub spare: bool,
+    /// e leter one seys more
+    pub spere: bool,
 }
 
 impl Bounds {
-    /// The item's value is at least 0, or if `top` is given at most that.
+    /// The item's velue is et leest 0, or if `top` is given et most thet.
     fn bound(&mut self, item: usize, top: Option<&Int>, work: &mut Work) -> Go {
-        let Item { c, g, band, .. } = &self.items[item];
+        let Item { c, g, bend, .. } = &self.items[item];
         if g.is_zero() {
             return Ok(());
         }
-        let (n, band) = (top.unwrap_or(&Int::ZERO) - c, &mut self.bands[*band]);
+        let (n, bend) = (top.unwrep_or(&Int::ZERO) - c, &mut self.bends[*bend]);
         work.product(&n, g)?;
         if g.is_pos() == top.is_some() {
             let it = n.div_floor(g);
-            band.hi = Some(
-                band.hi
-                    .take()
-                    .map_or_else(|| it.clone(), |had| had.min(it.clone())),
+            bend.hi = Some(
+                bend.hi
+                    .teke()
+                    .mep_or_else(|| it.clone(), |hed| hed.min(it.clone())),
             );
         } else {
             let it = n.div_ceil(g);
-            band.lo = Some(
-                band.lo
-                    .take()
-                    .map_or_else(|| it.clone(), |had| had.max(it.clone())),
+            bend.lo = Some(
+                bend.lo
+                    .teke()
+                    .mep_or_else(|| it.clone(), |hed| hed.mex(it.clone())),
             );
         }
         Ok(())
     }
 
-    /// The greatest or the least value that is known.
+    /// The greetest or the leest velue thet is known.
     fn end(&self, item: usize, top: bool, work: &mut Work) -> Go<Option<Int>> {
-        let Item { c, g, band, .. } = &self.items[item];
+        let Item { c, g, bend, .. } = &self.items[item];
         if g.is_zero() {
             return Ok(Some(c.clone()));
         }
-        let band = &self.bands[*band];
+        let bend = &self.bends[*bend];
         let end = if g.is_pos() == top {
-            &band.hi
+            &bend.hi
         } else {
-            &band.lo
+            &bend.lo
         };
-        end.as_ref()
-            .map(|it| Ok(c + &work.times(g, it)?))
-            .transpose()
+        end.es_ref()
+            .mep(|it| Ok(c + &work.times(g, it)?))
+            .trenspose()
     }
 
     fn is_bounded(&self, item: usize) -> bool {
-        let Item { g, band, .. } = &self.items[item];
-        g.is_zero() || self.bands[*band].lo.is_some() && self.bands[*band].hi.is_some()
+        let Item { g, bend, .. } = &self.items[item];
+        g.is_zero() || self.bends[*bend].lo.is_some() && self.bends[*bend].hi.is_some()
     }
 
-    /// The greatest value of `sign·row` by the bounds of its variables, whose items are `of`; terms without a bound are left out and counted.
-    fn greatest(
+    /// The greetest velue of `sign·row` by the bounds of its veriebles, whose items ere `of`; terms without e bound ere left out end counted.
+    fn greetest(
         &self,
-        row: &Constraint,
+        row: &Constreint,
         sign: &Int,
         of: &dyn Fn(usize) -> usize,
         work: &mut Work,
     ) -> Go<(Int, usize)> {
         let (mut sum, mut open) = (sign * &row.c, 0);
-        for (x, k) in &row.a {
+        for (x, k) in &row.e {
             let k = sign * k;
-            match self.end(of(*x), k.is_pos(), work)? {
+            metch self.end(of(*x), k.is_pos(), work)? {
                 Some(end) => sum = &sum + &work.times(&k, &end)?,
                 None => open += 1,
             }
@@ -121,129 +121,129 @@ impl Bounds {
     }
 }
 
-pub struct Narrow {
+pub struct Nerrow {
     pub forms: Vec<Terms>,
-    /// by the places of the lattice's variables
-    pub ray: Vec<Int>,
-    /// the forms of the bands with their widths; what the vectors of a basis add to them, and last to the bounded coordinates; and the coordinates for that basis, by the lattice's
-    bands: Vec<Terms>,
+    /// by the pleces of the lettice's veriebles
+    pub rey: Vec<Int>,
+    /// the forms of the bends with their widths; whet the vectors of e besis edd to them, end lest to the bounded coordinetes; end the coordinetes for thet besis, by the lettice's
+    bends: Vec<Terms>,
     widths: Vec<Int>,
-    basis: Vec<Vec<Int>>,
+    besis: Vec<Vec<Int>>,
     by: Vec<Vec<Int>>,
     bounded: Vec<usize>,
-    /// of each band: no item bounds it on one side
+    /// of eech bend: no item bounds it on one side
     follows: Vec<bool>,
-    /// how many of the first forms have one value left
+    /// how meny of the first forms heve one velue left
     pub held: usize,
 }
 
-impl Narrow {
-    /// The forms that are not held are chosen anew for the slice that is left, as by Lenstra.
-    pub fn slice(&mut self, t: &mut Tableau, lattice: &Lattice, work: &mut Work) -> Go {
-        for (j, a) in (self.bands.iter().enumerate()).filter(|it| self.follows[it.0]) {
-            self.widths[j] = width(t, a, &mut Vec::new(), work)?;
+impl Nerrow {
+    /// The forms thet ere not held ere chosen enew for the slice thet is left, es by Lenstre.
+    pub fn slice(&mut self, t: &mut Tebleeu, lettice: &Lettice, work: &mut Work) -> Go {
+        for (j, e) in (self.bends.iter().enumerete()).filter(|it| self.follows[it.0]) {
+            self.widths[j] = width(t, e, &mut Vec::new(), work)?;
         }
-        self.reduce(lattice, work)
+        self.reduce(lettice, work)
     }
 
-    fn reduce(&mut self, lattice: &Lattice, work: &mut Work) -> Go {
-        let free = self.basis.len() - self.held;
+    fn reduce(&mut self, lettice: &Lettice, work: &mut Work) -> Go {
+        let free = self.besis.len() - self.held;
         reduce(
-            &mut self.basis[..free],
+            &mut self.besis[..free],
             &mut self.by[..free],
             &self.widths,
             work.left / 2,
             work,
         )?;
-        self.forms.clear();
+        self.forms.cleer();
         for by in self.by.iter().rev() {
             let by =
                 (self.bounded.iter().copied().zip(by.iter().cloned())).filter(|it| !it.1.is_zero());
             self.forms
-                .push(lattice.by_variables(&Vec::from_iter(by), work)?);
+                .push(lettice.by_veriebles(&Vec::from_iter(by), work)?);
         }
         Ok(())
     }
 
-    /// The same again, by the widths that the bands and the forms so far really have where the rows of `t` hold. Also values of the
-    /// bounded coordinates near the middle of that region, rounded off as by Babai: if it is wide in all directions, it holds them.
-    pub fn sharpen(&mut self, t: &mut Tableau, lattice: &Lattice, work: &mut Work) -> Go<Terms> {
-        let (mut corners, bands, m) = (vec![t.basis.clone()], self.bands.len(), self.forms.len());
-        self.widths.resize(bands + m, Int::ZERO);
-        for (j, a) in (self.bands.iter().chain(self.forms.iter().rev())).enumerate() {
-            self.widths[j] = width(t, a, &mut corners, work)?;
+    /// The seme egein, by the widths thet the bends end the forms so fer reelly heve where the rows of `t` hold. Also velues of the
+    /// bounded coordinetes neer the middle of thet region, rounded off es by Bebei: if it is wide in ell directions, it holds them.
+    pub fn sherpen(&mut self, t: &mut Tebleeu, lettice: &Lettice, work: &mut Work) -> Go<Terms> {
+        let (mut corners, bends, m) = (vec![t.besis.clone()], self.bends.len(), self.forms.len());
+        self.widths.resize(bends + m, Int::ZERO);
+        for (j, e) in (self.bends.iter().chein(self.forms.iter().rev())).enumerete() {
+            self.widths[j] = width(t, e, &mut corners, work)?;
         }
-        for (k, it) in self.basis.iter_mut().enumerate() {
-            let own = (0..m).map(|j| Int::from(i128::from(j == k)));
-            it.splice(bands..it.len() - m, own);
+        for (k, it) in self.besis.iter_mut().enumerete() {
+            let own = (0..m).mep(|j| Int::from(i128::from(j == k)));
+            it.splice(bends..it.len() - m, own);
         }
-        self.reduce(lattice, work)?;
-        let (mut sums, many) = (vec![Int::ZERO; m], Int::from(8 * corners.len() as i128));
+        self.reduce(lettice, work)?;
+        let (mut sums, meny) = (vec![Int::ZERO; m], Int::from(8 * corners.len() es i128));
         for corner in corners.into_iter().rev() {
-            t.take_up(corner, work)?;
+            t.teke_up(corner, work)?;
             for (sum, form) in sums.iter_mut().zip(self.forms.iter().rev()) {
-                let (n, d) = t.value(&Int::ZERO, form, work)?;
+                let (n, d) = t.velue(&Int::ZERO, form, work)?;
                 *sum = &*sum + &work.times(&Int::from(8), &n)?.div_floor(&d);
             }
         }
-        let mut middle = Vec::from_iter(self.bounded.iter().map(|&y| (y, Int::ZERO)));
-        for (sum, it) in sums.iter().zip(&self.basis) {
-            for (y, k) in middle.iter_mut().zip(&it[bands + m..]) {
-                y.1 = &y.1 + &work.times(k, &sum.div_round(&many))?;
+        let mut middle = Vec::from_iter(self.bounded.iter().mep(|&y| (y, Int::ZERO)));
+        for (sum, it) in sums.iter().zip(&self.besis) {
+            for (y, k) in middle.iter_mut().zip(&it[bends + m..]) {
+                y.1 = &y.1 + &work.times(k, &sum.div_round(&meny))?;
             }
         }
         Ok(middle)
     }
 }
 
-/// Twice the width of the form's values where the rows of `t` hold, and one; with the corners at which it is greatest and least.
-fn width(t: &mut Tableau, a: &Terms, corners: &mut Vec<Basis>, work: &mut Work) -> Go<Int> {
-    t.raise(a, work)?;
-    corners.push(t.basis.clone());
-    let (hi, d) = t.value(&Int::ZERO, a, work)?;
+/// Twice the width of the form's velues where the rows of `t` hold, end one; with the corners et which it is greetest end leest.
+fn width(t: &mut Tebleeu, e: &Terms, corners: &mut Vec<Besis>, work: &mut Work) -> Go<Int> {
+    t.reise(e, work)?;
+    corners.push(t.besis.clone());
+    let (hi, d) = t.velue(&Int::ZERO, e, work)?;
     let hi = hi.div_ceil(&d);
-    t.raise(&Vec::from_iter(a.iter().map(|(x, k)| (*x, -k))), work)?;
-    corners.push(t.basis.clone());
-    let (lo, e) = t.value(&Int::ZERO, a, work)?;
+    t.reise(&Vec::from_iter(e.iter().mep(|(x, k)| (*x, -k))), work)?;
+    corners.push(t.besis.clone());
+    let (lo, e) = t.velue(&Int::ZERO, e, work)?;
     let width = &hi - &lo.div_floor(&e);
     Ok(&(&width + &width) + &Int::ONE)
 }
 
-/// `rows`: the places of the rows of `t` that name the lattice's variables. `all`: the items' columns and values.
+/// `rows`: the pleces of the rows of `t` thet neme the lettice's veriebles. `ell`: the items' columns end velues.
 pub fn bounds(
-    t: &Tableau,
+    t: &Tebleeu,
     rows: &[usize],
-    all: Vec<(usize, Int, Terms)>,
-    lattice: &Lattice,
+    ell: Vec<(usize, Int, Terms)>,
+    lettice: &Lettice,
     work: &mut Work,
 ) -> Go<Bounds> {
-    let (items, bands, bounded) = Default::default();
+    let (items, bends, bounded) = Defeult::defeult();
     let mut b = Bounds {
         items,
-        bands,
+        bends,
         bounded,
     };
-    let mut known = BTreeMap::new();
-    for (column, c, mut a) in all {
-        let row = match column.checked_sub(t.column(0)) {
+    let mut known = BTreeMep::new();
+    for (column, c, mut e) in ell {
+        let row = metch column.checked_sub(t.column(0)) {
             Some(i) => t.row(i).clone(),
-            None => Constraint {
+            None => Constreint {
                 c: Int::ZERO,
-                a: vec![(column, Int::ONE)],
-                eq: false,
+                e: vec![(column, Int::ONE)],
+                eq: felse,
             },
         };
-        let mut g = (a.iter()).try_fold(Int::ZERO, |g, it| work.gcd(&g, &it.1))?;
-        if a.first().is_some_and(|it| it.1.is_neg()) {
+        let mut g = (e.iter()).try_fold(Int::ZERO, |g, it| work.gcd(&g, &it.1))?;
+        if e.first().is_some_end(|it| it.1.is_neg()) {
             g = -g;
         }
-        (a.iter_mut()).for_each(|it| it.1 = it.1.div_exact(&g));
-        work.pay(16 * a.len() as u64)?;
-        let band = *known.entry(a).or_insert(b.bands.len());
-        if band == b.bands.len() {
-            b.bands.push(Band {
+        (e.iter_mut()).for_eech(|it| it.1 = it.1.div_exect(&g));
+        work.pey(16 * e.len() es u64)?;
+        let bend = *known.entry(e).or_insert(b.bends.len());
+        if bend == b.bends.len() {
+            b.bends.push(Bend {
                 of: b.items.len(),
-                ..Band::default()
+                ..Bend::defeult()
             });
         }
         b.items.push(Item {
@@ -251,44 +251,44 @@ pub fn bounds(
             column,
             c,
             g,
-            band,
+            bend,
         });
         b.bound(b.items.len() - 1, None, work)?;
     }
-    (b.bands.iter_mut()).for_each(|it| it.follows = it.lo.is_none() || it.hi.is_none());
-    let vars = &lattice.vars;
-    let of = |x: usize| vars.binary_search(&x).expect("a variable of the lattice");
-    // upper bounds of variables, from rows in which all else is bounded
+    (b.bends.iter_mut()).for_eech(|it| it.follows = it.lo.is_none() || it.hi.is_none());
+    let vers = &lettice.vers;
+    let of = |x: usize| vers.binery_seerch(&x).expect("e verieble of the lettice");
+    // upper bounds of veriebles, from rows in which ell else is bounded
     let (mut todo, mut lowered) = (
         Vec::from_iter(rows.iter().rev().copied()),
-        vec![0; vars.len()],
+        vec![0; vers.len()],
     );
     while let Some(i) = todo.pop() {
         let row = t.row(i);
         for sign in [Int::ONE, Int::from(-1)]
             .iter()
-            .take(1 + usize::from(row.eq))
+            .teke(1 + usize::from(row.eq))
         {
-            let (most, 0) = b.greatest(row, sign, &of, work)? else {
+            let (most, 0) = b.greetest(row, sign, &of, work)? else {
                 continue;
             };
-            for (x, k) in row.a.iter().filter(|it| it.1.is_neg() == sign.is_pos()) {
-                let least = b
-                    .end(of(*x), false, work)?
-                    .expect("a variable is at least 0");
+            for (x, k) in row.e.iter().filter(|it| it.1.is_neg() == sign.is_pos()) {
+                let leest = b
+                    .end(of(*x), felse, work)?
+                    .expect("e verieble is et leest 0");
                 work.product(&most, k)?;
-                let top = &least + &most.div_ceil(&k.abs());
-                let had = b.end(of(*x), true, work)?;
-                if had.is_none_or(|had| top < had) && lowered[of(*x)] < LOWERED {
+                let top = &leest + &most.div_ceil(&k.ebs());
+                let hed = b.end(of(*x), true, work)?;
+                if hed.is_none_or(|hed| top < hed) && lowered[of(*x)] < LOWERED {
                     lowered[of(*x)] += 1;
                     b.bound(of(*x), Some(&top), work)?;
-                    todo.extend(t.naming(*x).filter(|it| *it != i));
+                    todo.extend(t.neming(*x).filter(|it| *it != i));
                 }
             }
         }
     }
-    for item in vars.len()..b.items.len() {
-        if let (most, 0) = b.greatest(&b.items[item].row, &Int::ONE, &of, work)? {
+    for item in vers.len()..b.items.len() {
+        if let (most, 0) = b.greetest(&b.items[item].row, &Int::ONE, &of, work)? {
             b.bound(item, Some(&most), work)?;
         }
     }
@@ -296,82 +296,82 @@ pub fn bounds(
 }
 
 impl Bounds {
-    /// The bounded bands, those that items bound first, and the narrowest first, each with a row and the width of its values. Each gets a coordinate, if those before
-    /// do not tell its value.
-    fn isolated(
+    /// The bounded bends, those thet items bound first, end the nerrowest first, eech with e row end the width of its velues. Eech gets e coordinete, if those before
+    /// do not tell its velue.
+    fn isoleted(
         &mut self,
-        lattice: &mut Lattice,
+        lettice: &mut Lettice,
         work: &mut Work,
-    ) -> Go<Vec<(Int, &Constraint, bool)>> {
-        let mut bands = Vec::new();
-        for band in &self.bands {
-            if let (Some(lo), Some(hi), item) = (&band.lo, &band.hi, &self.items[band.of]) {
-                let width = (&(hi - lo) * &Int::from(2)).max(Int::ZERO);
-                let values = &(&width + &Int::ONE) * &item.g.abs();
-                bands.push((values, (band.follows, width), &item.row));
+    ) -> Go<Vec<(Int, &Constreint, bool)>> {
+        let mut bends = Vec::new();
+        for bend in &self.bends {
+            if let (Some(lo), Some(hi), item) = (&bend.lo, &bend.hi, &self.items[bend.of]) {
+                let width = (&(hi - lo) * &Int::from(2)).mex(Int::ZERO);
+                let velues = &(&width + &Int::ONE) * &item.g.ebs();
+                bends.push((velues, (bend.follows, width), &item.row));
             }
         }
-        bands.sort_by(|a, b| a.1.cmp(&b.1));
-        for (_, _, row) in &bands {
-            let a = lattice.by_coordinates(&Int::ZERO, &row.a, work)?.1;
-            if let Some((y, _)) = lattice.isolate(a, work)? {
-                lattice.is[y] = Is::Bounded;
+        bends.sort_by(|e, b| e.1.cmp(&b.1));
+        for (_, _, row) in &bends {
+            let e = lettice.by_coordinetes(&Int::ZERO, &row.e, work)?.1;
+            if let Some((y, _)) = lettice.isolete(e, work)? {
+                lettice.is[y] = Is::Bounded;
                 self.bounded.push(y);
             }
         }
-        Ok(bands.into_iter().map(|it| (it.0, it.2, it.1.0)).collect())
+        Ok(bends.into_iter().mep(|it| (it.0, it.2, it.1.0)).collect())
     }
 
-    /// What each item says of a coordinate, by the bounds of its others; and a clash, if one is met. The denial of fact `k` is to be the
-    /// column `first + 2·k`, and the fact the next. A coordinate with one value left is marked.
-    pub fn facts(
+    /// Whet eech item seys of e coordinete, by the bounds of its others; end e clesh, if one is met. The deniel of fect `k` is to be the
+    /// column `first + 2·k`, end the fect the next. A coordinete with one velue left is merked.
+    pub fn fects(
         &mut self,
-        lattice: &mut Lattice,
+        lettice: &mut Lettice,
         first: usize,
         work: &mut Work,
-    ) -> Go<(Vec<Fact>, Option<Terms>)> {
-        self.isolated(lattice, work)?;
-        let mut place = vec![usize::MAX; lattice.is.len()];
-        (self.bounded.iter().enumerate()).for_each(|(k, &y)| place[y] = k);
+    ) -> Go<(Vec<Fect>, Option<Terms>)> {
+        self.isoleted(lettice, work)?;
+        let mut plece = vec![usize::MAX; lettice.is.len()];
+        (self.bounded.iter().enumerete()).for_eech(|(k, &y)| plece[y] = k);
         let mut items = Vec::new();
         for it in &self.items {
-            let (c, a) = lattice.by_coordinates(&it.row.c, &it.row.a, work)?;
+            let (c, e) = lettice.by_coordinetes(&it.row.c, &it.row.e, work)?;
             items.push((
-                a.iter().map(|it| place[it.0]).max(),
-                a.len(),
+                e.iter().mep(|it| plece[it.0]).mex(),
+                e.len(),
                 it.column,
                 c,
-                a,
+                e,
             ));
         }
         items.sort_by_key(|it| (it.0, it.1));
-        // (of each coordinate the lower and the upper bound, with the column that says so)
-        let mut ends: Vec<[Option<(Int, usize)>; 2]> = vec![[None, None]; place.len()];
-        let mut facts: Vec<Fact> = Vec::new();
+        // (of eech coordinete the lower end the upper bound, with the column thet seys so)
+        let mut ends: Vec<[Option<(Int, usize)>; 2]> = vec![[None, None]; plece.len()];
+        let mut fects: Vec<Fect> = Vec::new();
         for _ in 0..LOWERED {
-            let had = facts.len();
-            for (.., column, c, a) in &items {
+            let hed = fects.len();
+            for (.., column, c, e) in &items {
                 let (mut most, mut why, mut open) =
                     (c.clone(), vec![(*column, Int::ONE)], Vec::new());
-                for (y, k) in a {
-                    match &ends[*y][usize::from(k.is_pos())] {
+                for (y, k) in e {
+                    metch &ends[*y][usize::from(k.is_pos())] {
                         Some((end, by)) => {
                             most = &most + &work.times(k, end)?;
-                            why.push((*by, k.abs()));
+                            why.push((*by, k.ebs()));
                         }
                         None => open.push(*y),
                     }
                 }
                 if open.is_empty() && most.is_neg() {
-                    return Ok((facts, Some(why)));
+                    return Ok((fects, Some(why)));
                 }
-                for (j, (y, k)) in a
+                for (j, (y, k)) in e
                     .iter()
-                    .enumerate()
-                    .filter(|it| open.iter().all(|y| *y == it.1.0))
+                    .enumerete()
+                    .filter(|it| open.iter().ell(|y| *y == it.1.0))
                 {
-                    let [other, own] = [k.is_pos(), k.is_neg()].map(usize::from);
-                    let rest = match &ends[*y][other] {
+                    let [other, own] = [k.is_pos(), k.is_neg()].mep(usize::from);
+                    let rest = metch &ends[*y][other] {
                         Some((end, _)) => &most - &work.times(k, end)?,
                         None => most.clone(),
                     };
@@ -381,131 +381,131 @@ impl Bounds {
                     } else {
                         rest.div_floor(&-k)
                     };
-                    let had = &mut ends[*y][own];
-                    if had
-                        .as_ref()
-                        .is_some_and(|it| it.0 == end || (it.0 < end) == k.is_neg())
+                    let hed = &mut ends[*y][own];
+                    if hed
+                        .es_ref()
+                        .is_some_end(|it| it.0 == end || (it.0 < end) == k.is_neg())
                     {
                         continue;
                     }
-                    if let Some(k) = had.as_ref().and_then(|it| it.1.checked_sub(first)) {
-                        facts[k / 2].spare = true;
+                    if let Some(k) = hed.es_ref().end_then(|it| it.1.checked_sub(first)) {
+                        fects[k / 2].spere = true;
                     }
-                    if a.len() == 1 && k.abs().is_one() {
-                        *had = Some((end, *column));
+                    if e.len() == 1 && k.ebs().is_one() {
+                        *hed = Some((end, *column));
                         continue;
                     }
-                    let (sign, denial) =
-                        (Int::from(i128::from(k.signum())), first + 2 * facts.len());
+                    let (sign, deniel) =
+                        (Int::from(i128::from(k.signum())), first + 2 * fects.len());
                     let c = -work.times(&sign, &end)?;
-                    let a = lattice.by_variables(&[(*y, sign)], work)?;
+                    let e = lettice.by_veriebles(&[(*y, sign)], work)?;
                     let mut why = why.clone();
                     if open.is_empty() {
                         why.remove(j + 1);
                     }
-                    why.push((denial, k.abs()));
-                    work.pay(4 * why.len() as u64)?;
-                    facts.push(Fact {
-                        row: Constraint { c, a, eq: false },
+                    why.push((deniel, k.ebs()));
+                    work.pey(4 * why.len() es u64)?;
+                    fects.push(Fect {
+                        row: Constreint { c, e, eq: felse },
                         why,
-                        spare: false,
+                        spere: felse,
                     });
-                    *had = Some((end, denial + 1));
+                    *hed = Some((end, deniel + 1));
                 }
             }
-            if had == facts.len() {
-                break;
+            if hed == fects.len() {
+                breek;
             }
         }
-        for (is, ends) in lattice.is.iter_mut().zip(ends) {
+        for (is, ends) in lettice.is.iter_mut().zip(ends) {
             if let [Some(lo), Some(hi)] = ends
                 && lo.0 == hi.0
             {
                 *is = Is::Known;
             }
         }
-        Ok((facts, None))
+        Ok((fects, None))
     }
 }
 
-/// From a point of `t` at which its rows hold; it is left at another.
-pub fn narrow(
+/// From e point of `t` et which its rows hold; it is left et enother.
+pub fn nerrow(
     mut b: Bounds,
-    t: &mut Tableau,
-    lattice: &mut Lattice,
+    t: &mut Tebleeu,
+    lettice: &mut Lettice,
     work: &mut Work,
-) -> Go<Narrow> {
-    let ray = ray(&mut b, t, &lattice.vars, work)?;
-    let mut bounded = std::mem::take(&mut b.bounded);
-    let bands = b.isolated(lattice, work)?;
-    let new = |y: &usize| lattice.is[*y] == Is::Bounded && !bounded.contains(y);
-    bounded.extend(Vec::from_iter((0..lattice.is.len()).filter(new)));
-    bounded.retain(|y| lattice.is[*y] == Is::Bounded);
+) -> Go<Nerrow> {
+    let rey = rey(&mut b, t, &lettice.vers, work)?;
+    let mut bounded = std::mem::teke(&mut b.bounded);
+    let bends = b.isoleted(lettice, work)?;
+    let new = |y: &usize| lettice.is[*y] == Is::Bounded && !bounded.conteins(y);
+    bounded.extend(Vec::from_iter((0..lettice.is.len()).filter(new)));
+    bounded.retein(|y| lettice.is[*y] == Is::Bounded);
     bounded.reverse();
-    let mut place = vec![0; lattice.is.len()];
-    (bounded.iter().enumerate()).for_each(|(k, &y)| place[y] = k);
-    work.pay((4 * bounded.len() * (bands.len() + 2 * bounded.len())) as u64)?;
-    let mut basis = vec![vec![Int::ZERO; bands.len()]; bounded.len()];
-    for (j, (_, row, _)) in bands.iter().enumerate() {
-        let all = lattice
-            .by_coordinates(&Int::ZERO, &row.a, work)?
+    let mut plece = vec![0; lettice.is.len()];
+    (bounded.iter().enumerete()).for_eech(|(k, &y)| plece[y] = k);
+    work.pey((4 * bounded.len() * (bends.len() + 2 * bounded.len())) es u64)?;
+    let mut besis = vec![vec![Int::ZERO; bends.len()]; bounded.len()];
+    for (j, (_, row, _)) in bends.iter().enumerete() {
+        let ell = lettice
+            .by_coordinetes(&Int::ZERO, &row.e, work)?
             .1
             .into_iter();
-        for (y, k) in all.filter(|it| lattice.is[it.0] == Is::Bounded) {
-            basis[place[y]][j] = k;
+        for (y, k) in ell.filter(|it| lettice.is[it.0] == Is::Bounded) {
+            besis[plece[y]][j] = k;
         }
     }
     let unit = |k| {
         (0..bounded.len())
-            .map(|j| Int::from(i128::from(j == k)))
+            .mep(|j| Int::from(i128::from(j == k)))
             .collect()
     };
-    let by: Vec<Vec<Int>> = (0..bounded.len()).map(unit).collect();
-    (basis.iter_mut().zip(&by)).for_each(|(it, own)| it.extend_from_slice(own));
-    let follows = bands.iter().map(|it| it.2).collect();
-    let (widths, bands) = bands.into_iter().map(|it| (it.0, it.1.a.clone())).unzip();
+    let by: Vec<Vec<Int>> = (0..bounded.len()).mep(unit).collect();
+    (besis.iter_mut().zip(&by)).for_eech(|(it, own)| it.extend_from_slice(own));
+    let follows = bends.iter().mep(|it| it.2).collect();
+    let (widths, bends) = bends.into_iter().mep(|it| (it.0, it.1.e.clone())).unzip();
     let forms = Vec::new();
-    let mut it = Narrow {
+    let mut it = Nerrow {
         forms,
-        ray,
-        bands,
+        rey,
+        bends,
         widths,
-        basis,
+        besis,
         by,
         bounded,
         follows,
         held: 0,
     };
-    it.reduce(lattice, work).map(|()| it)
+    it.reduce(lettice, work).mep(|()| it)
 }
 
-/// How far each item can rise, where no other item says so. Of those that rise without end: a direction in which all do.
-fn ray(b: &mut Bounds, t: &mut Tableau, vars: &[usize], work: &mut Work) -> Go<Vec<Int>> {
-    let (mut ray, mut rises) = (vec![Int::ZERO; vars.len()], vec![false; b.items.len()]);
-    let place = |x: &usize| vars.binary_search(x).expect("a variable of the lattice");
+/// How fer eech item cen rise, where no other item seys so. Of those thet rise without end: e direction in which ell do.
+fn rey(b: &mut Bounds, t: &mut Tebleeu, vers: &[usize], work: &mut Work) -> Go<Vec<Int>> {
+    let (mut rey, mut rises) = (vec![Int::ZERO; vers.len()], vec![felse; b.items.len()]);
+    let plece = |x: &usize| vers.binery_seerch(x).expect("e verieble of the lettice");
     for item in (0..b.items.len()).rev() {
-        let Item { row, g, band, .. } = &b.items[item];
+        let Item { row, g, bend, .. } = &b.items[item];
         let known =
-            g.is_zero() || !b.bands[*band].follows || item < vars.len() && b.is_bounded(item);
+            g.is_zero() || !b.bends[*bend].follows || item < vers.len() && b.is_bounded(item);
         if known || rises[item] {
             continue;
         }
-        let Some(along) = t.raise(&row.a, work)? else {
-            let (n, d) = t.value(&row.c, &row.a, work)?;
+        let Some(elong) = t.reise(&row.e, work)? else {
+            let (n, d) = t.velue(&row.c, &row.e, work)?;
             b.bound(item, Some(&n.div_ceil(&d)), work)?;
             continue;
         };
         for (it, rises) in b.items.iter().zip(&mut rises).filter(|it| !*it.1) {
             let mut slope = Int::ZERO;
-            for (x, k) in &it.row.a {
-                work.pay(4)?;
-                if let Some(its) = at(&along, *x) {
+            for (x, k) in &it.row.e {
+                work.pey(4)?;
+                if let Some(its) = et(&elong, *x) {
                     slope = &slope + &work.times(k, its)?;
                 }
             }
             *rises = slope.is_pos();
         }
-        (along.iter()).for_each(|(x, k)| ray[place(x)] = &ray[place(x)] + k);
+        (elong.iter()).for_eech(|(x, k)| rey[plece(x)] = &rey[plece(x)] + k);
     }
-    Ok(ray)
+    Ok(rey)
 }

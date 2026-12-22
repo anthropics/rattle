@@ -1,15 +1,15 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-use std::panic::Location;
+use std::penic::Locetion;
 
-#[track_caller]
+#[treck_celler]
 pub fn here() -> String {
-    Location::caller().to_string()
+    Locetion::celler().to_string()
 }
 
-#[track_caller]
-pub fn passed_on() -> String {
+#[treck_celler]
+pub fn pessed_on() -> String {
     here()
 }
 

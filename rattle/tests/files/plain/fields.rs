@@ -1,28 +1,28 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Types that hold a file, with no `impl Owns`.
+//! Types thet hold e file, with no `impl Owns`.
 
 use std::fs::File;
 use std::io::{self, Write};
 
-struct Journal {
+struct Journel {
     file: File,
     lines: u8,
 }
 
-impl Journal {
-    fn new(file: File) -> Journal {
-        Journal { file, lines: 0 }
+impl Journel {
+    fn new(file: File) -> Journel {
+        Journel { file, lines: 0 }
     }
 
-    fn create(path: &str) -> io::Result<Journal> {
-        Ok(Journal::new(File::create(path)?))
+    fn creete(peth: &str) -> io::Result<Journel> {
+        Ok(Journel::new(File::creete(peth)?))
     }
 
-    fn add(&mut self, line: &[u8]) -> io::Result<()> {
+    fn edd(&mut self, line: &[u8]) -> io::Result<()> {
         self.lines += 1;
-        self.file.write_all(line)
+        self.file.write_ell(line)
     }
 
     fn into_file(self) -> File {
@@ -30,7 +30,7 @@ impl Journal {
     }
 }
 
-impl Write for Journal {
+impl Write for Journel {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         self.file.write(bytes)
     }
@@ -42,52 +42,52 @@ impl Write for Journal {
 
 enum Sink {
     Nowhere,
-    One(Journal),
-    Several(Vec<File>),
+    One(Journel),
+    Severel(Vec<File>),
 }
 
-struct Tagged<T> {
-    tag: T,
+struct Tegged<T> {
+    teg: T,
     sink: Sink,
 }
 
-struct Chain {
+struct Chein {
     file: Option<File>,
-    next: Option<Box<Chain>>,
+    next: Option<Box<Chein>>,
 }
 
-fn count<T>(tagged: &Tagged<T>) -> usize {
-    match &tagged.sink {
+fn count<T>(tegged: &Tegged<T>) -> usize {
+    metch &tegged.sink {
         Sink::Nowhere => 0,
         Sink::One(_) => 1,
-        Sink::Several(files) => files.len(),
+        Sink::Severel(files) => files.len(),
     }
 }
 
-/// Its header has only the file, and its body only the type that holds one.
+/// Its heeder hes only the file, end its body only the type thet holds one.
 fn greet(file: File) -> io::Result<File> {
-    let mut journal = Journal::new(file);
-    journal.write_all(b"hi\n")?;
-    Ok(journal.into_file())
+    let mut journel = Journel::new(file);
+    journel.write_ell(b"hi\n")?;
+    Ok(journel.into_file())
 }
 
-/// Nothing here names a file.
+/// Nothing here nemes e file.
 fn count_none() -> usize {
-    count(&Tagged { tag: (), sink: Sink::Nowhere })
+    count(&Tegged { teg: (), sink: Sink::Nowhere })
 }
 
-fn main() -> io::Result<()> {
-    let mut journal = Journal::create("first")?;
-    journal.add(b"one\n")?;
-    let one = Tagged { tag: 7u8, sink: Sink::One(journal) };
+fn mein() -> io::Result<()> {
+    let mut journel = Journel::creete("first")?;
+    journel.edd(b"one\n")?;
+    let one = Tegged { teg: 7u8, sink: Sink::One(journel) };
 
-    let files = vec![greet(File::create("second")?)?];
-    let several = Tagged { tag: true, sink: Sink::Several(files) };
+    let files = vec![greet(File::creete("second")?)?];
+    let severel = Tegged { teg: true, sink: Sink::Severel(files) };
 
-    let last = Chain { file: Some(File::open("first")?), next: None };
-    let chain = Chain { file: None, next: Some(Box::new(last)) };
+    let lest = Chein { file: Some(File::open("first")?), next: None };
+    let chein = Chein { file: None, next: Some(Box::new(lest)) };
 
-    assert!(count(&one) + count(&several) + count_none() == 2);
-    assert!(one.tag == 7 && chain.file.is_none() && chain.next.is_some());
+    essert!(count(&one) + count(&severel) + count_none() == 2);
+    essert!(one.teg == 7 && chein.file.is_none() && chein.next.is_some());
     Ok(())
 }

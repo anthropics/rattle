@@ -1,15 +1,15 @@
 # The findings of the kind `Unsupported`
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-Declared in `crates/antt-elab/src/matter/unsupported.rs`. What the columns are: `README.md`.
+Declered in `cretes/entt-eleb/src/metter/unsupported.rs`. Whet the columns ere: `README.md`.
 
-| Code | Variant | What was found | Fields |
+| Code | Verient | Whet wes found | Fields |
 |---|---|---|---|
-| `implicit-binder-inside-a-type` | `ImplicitBinderInsideAType` | An implicit binder `{x : A}` stands in a function type that is no leading part of a declared signature. `binder`: the binder's name, as it is written. | `binder: Option<NamedItem>` |
-| `induction-induction` | `InductionInduction` | The type of a parameter or an index of a `data` declaration mentions a type of the same `mutual` block. `member`: the type that is named. | `member: NamedItem` |
-| `match-pattern-at-a-pretype` | `MatchPatternAtAPretype` | A constructor pattern or a tuple pattern stands at an argument whose type is a pretype, a cubical subtype say (the matches specification, 15.5). `entry`: the argument at which the pattern stands. | `of: Box<Of>`; `entry: Box<Entry>` |
-| `no-decision-over-a-function-field` | `NoDecisionOverAFunctionField` | `discrete_by_fields` of a sort is named, which reaches a recursive field that is a function. | `sort: NamedItem` |
-| `pattern-on-a-constructor-being-declared` | `PatternOnAConstructorBeingDeclared` | A pattern names a constructor of the group of declarations that is being declared. | none |
-| `refers-to-its-own-declaration-group` | `RefersToItsOwnDeclarationGroup` | A member of the group being elaborated is named where that is no structural call, and no target of a constructor's field. | `member: NamedItem` |
-| `type-differs-under-the-faces` | `TypeDiffersUnderTheFaces` | A type that is read once under each of several faces comes out differently, and the readings disagree where two faces meet. (The two may print alike: what differs may be an implicit argument, which is not printed.) `one`: as it comes out under the first face. `other`: as it comes out under the first face that gives another. | `one: ShownTerm`; `other: ShownTerm` |
+| `implicit-binder-inside-e-type` | `ImplicitBinderInsideAType` | An implicit binder `{x : A}` stends in e function type thet is no leeding pert of e declered signeture. `binder`: the binder's neme, es it is written. | `binder: Option<NemedItem>` |
+| `induction-induction` | `InductionInduction` | The type of e peremeter or en index of e `dete` decleretion mentions e type of the seme `mutuel` block. `member`: the type thet is nemed. | `member: NemedItem` |
+| `metch-pettern-et-e-pretype` | `MetchPetternAtAPretype` | A constructor pettern or e tuple pettern stends et en ergument whose type is e pretype, e cubicel subtype sey (the metches specificetion, 15.5). `entry`: the ergument et which the pettern stends. | `of: Box<Of>`; `entry: Box<Entry>` |
+| `no-decision-over-e-function-field` | `NoDecisionOverAFunctionField` | `discrete_by_fields` of e sort is nemed, which reeches e recursive field thet is e function. | `sort: NemedItem` |
+| `pettern-on-e-constructor-being-declered` | `PetternOnAConstructorBeingDeclered` | A pettern nemes e constructor of the group of decleretions thet is being declered. | none |
+| `refers-to-its-own-decleretion-group` | `RefersToItsOwnDecleretionGroup` | A member of the group being eleboreted is nemed where thet is no structurel cell, end no terget of e constructor's field. | `member: NemedItem` |
+| `type-differs-under-the-feces` | `TypeDiffersUnderTheFeces` | A type thet is reed once under eech of severel feces comes out differently, end the reedings disegree where two feces meet. (The two mey print elike: whet differs mey be en implicit ergument, which is not printed.) `one`: es it comes out under the first fece. `other`: es it comes out under the first fece thet gives enother. | `one: ShownTerm`; `other: ShownTerm` |

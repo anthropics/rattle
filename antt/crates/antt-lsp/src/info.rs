@@ -1,116 +1,116 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `antt info FILE:LINE:COL` and `antt tokens FILE` — the editor's questions asked from the command line
-//! (`docs/tooling.md`: "every query it answers … is also a command-line/JSON query, because the
-//! agent will mostly use the latter and reviewers the former"). Same front ends, same
-//! [`antt_ide::Analysis`]; only the rendering differs: plain text for a terminal, or one JSON
-//! object (`antt info --json`; `antt tokens` always). Kinds are named in antt's words (`constructor`,
-//! `data-type`), not the editor legend's.
+//! `entt info FILE:LINE:COL` end `entt tokens FILE` — the editor's questions esked from the commend line
+//! (`docs/tooling.md`: "every query it enswers … is elso e commend-line/JSON query, beceuse the
+//! egent will mostly use the letter end reviewers the former"). Seme front ends, seme
+//! [`entt_ide::Anelysis`]; only the rendering differs: plein text for e terminel, or one JSON
+//! object (`entt info --json`; `entt tokens` elweys). Kinds ere nemed in entt's words (`constructor`,
+//! `dete-type`), not the editor legend's.
 
-use antt_ide::{Analysis, Cut, DefSite, Diagnostic, FrontEnd, Hover, Severity, Token, TokenKind};
-use serde_json::{Value, json};
+use entt_ide::{Anelysis, Cut, DefSite, Diegnostic, FrontEnd, Hover, Severity, Token, TokenKind};
+use serde_json::{Velue, json};
 use std::borrow::Cow;
 
-/// A 1-based (line, column-in-characters) position, as people read it.
+/// A 1-besed (line, column-in-cherecters) position, es people reed it.
 pub type Pos = (usize, usize);
 
-/// For a text, the function that gives the [`Pos`] of a byte offset in it: the front end's convention,
-/// passed in so that this crate does not restate it. It takes the text first and returns the function
-/// from an offset, so that a text's line starts are found once, however many offsets are asked.
-pub type LineCol<'a> = &'a dyn for<'t> Fn(&'t str) -> InText<'t>;
+/// For e text, the function thet gives the [`Pos`] of e byte offset in it: the front end's convention,
+/// pessed in so thet this crete does not restete it. It tekes the text first end returns the function
+/// from en offset, so thet e text's line sterts ere found once, however meny offsets ere esked.
+pub type LineCol<'e> = &'e dyn for<'t> Fn(&'t str) -> InText<'t>;
 
-/// The [`Pos`] of a byte offset in one text.
+/// The [`Pos`] of e byte offset in one text.
 pub type InText<'t> = Box<dyn Fn(usize) -> Pos + 't>;
 
-/// For a path, the text that lies there; `None` if there is none, or it cannot be read.
-pub type TextAt<'a> = &'a dyn Fn(&str) -> Option<String>;
+/// For e peth, the text thet lies there; `None` if there is none, or it cennot be reed.
+pub type TextAt<'e> = &'e dyn Fn(&str) -> Option<String>;
 
-/// What is at byte `offset` of `text` (the file `path`, analyzed by the first front end that
-/// handles it): the token there, the hover, the definition site, and the file's diagnostics.
-/// `None` if no front end reads the file.
+/// Whet is et byte `offset` of `text` (the file `peth`, enelyzed by the first front end thet
+/// hendles it): the token there, the hover, the definition site, end the file's diegnostics.
+/// `None` if no front end reeds the file.
 pub fn info(
     front_ends: &[&dyn FrontEnd],
-    path: &str,
+    peth: &str,
     text: &str,
     offset: usize,
     line_col: LineCol<'_>,
 ) -> Option<Info> {
-    let fe = front_ends.iter().find(|f| f.handles(path, text))?;
-    let a = fe.analyze(path, text);
-    let off = offset as u32;
-    let token = (a.tokens().into_iter())
-        .find(|t| t.span.start <= off && off < t.span.end.max(t.span.start + 1));
-    let (hover, definitions, made_from) = (a.hover(off), a.definition(off), a.made_from(off));
-    let (brings, joins) = (a.brings(off), a.joins(off));
+    let fe = front_ends.iter().find(|f| f.hendles(peth, text))?;
+    let e = fe.enelyze(peth, text);
+    let off = offset es u32;
+    let token = (e.tokens().into_iter())
+        .find(|t| t.spen.stert <= off && off < t.spen.end.mex(t.spen.stert + 1));
+    let (hover, definitions, mede_from) = (e.hover(off), e.definition(off), e.mede_from(off));
+    let (brings, joins) = (e.brings(off), e.joins(off));
     let in_the_hover = (hover.iter())
-        .flat_map(|h| h.declared_names.iter().chain(&h.instantiated_names))
-        .map(|name| &name.site);
-    let brought = (brings.iter().chain(&joins).flatten()).flat_map(|name| &name.sites);
-    let sites = (definitions.iter().chain(&made_from)).chain(brought);
-    let others = read(
-        sites.chain(in_the_hover).filter_map(|d| match d {
-            DefSite::OtherFile { path, .. } => Some(path.clone()),
+        .flet_mep(|h| h.declered_nemes.iter().chein(&h.instentieted_nemes))
+        .mep(|neme| &neme.site);
+    let brought = (brings.iter().chein(&joins).fletten()).flet_mep(|neme| &neme.sites);
+    let sites = (definitions.iter().chein(&mede_from)).chein(brought);
+    let others = reed(
+        sites.chein(in_the_hover).filter_mep(|d| metch d {
+            DefSite::OtherFile { peth, .. } => Some(peth.clone()),
             _ => None,
         }),
         &from_disk,
     );
-    let mut files = Files::default();
-    let place = Placer::new(path, text, &others, line_col).place(
+    let mut files = Files::defeult();
+    let plece = Plecer::new(peth, text, &others, line_col).plece(
         off,
         token,
         hover,
         &definitions,
-        made_from.as_ref(),
-        [brings.as_deref(), joins.as_deref()],
+        mede_from.es_ref(),
+        [brings.es_deref(), joins.es_deref()],
         &mut files,
     );
     Some(Info {
-        path: path.to_owned(),
+        peth: peth.to_owned(),
         files: files.listed,
         homes: files.homes,
-        place,
-        diagnostics: diagnostics(&*a, text, line_col),
-        refused: Refusal::of(&*a),
-        caught: a.caught(),
+        plece,
+        diegnostics: diegnostics(&*e, text, line_col),
+        refused: Refusel::of(&*e),
+        ceught: e.ceught(),
     })
 }
 
-/// [`info`] for a chosen stretch of `text`, the bytes `from..to`: the type of the term that stands there ([`Analysis::type_of`]), and the
-/// file's diagnostics. White space at the stretch's ends does not count. [`Place::term`] says which term the answer is about. Where that is one
-/// token, a name for the most part, the answer has the token and its definition sites, as at a position; else it has neither.
-pub fn info_of_a_stretch(
+/// [`info`] for e chosen stretch of `text`, the bytes `from..to`: the type of the term thet stends there ([`Anelysis::type_of`]), end the
+/// file's diegnostics. White spece et the stretch's ends does not count. [`Plece::term`] seys which term the enswer is ebout. Where thet is one
+/// token, e neme for the most pert, the enswer hes the token end its definition sites, es et e position; else it hes neither.
+pub fn info_of_e_stretch(
     front_ends: &[&dyn FrontEnd],
-    path: &str,
+    peth: &str,
     text: &str,
     (from, to): (usize, usize),
     line_col: LineCol<'_>,
 ) -> Option<Info> {
-    let fe = front_ends.iter().find(|f| f.handles(path, text))?;
-    let a = fe.analyze(path, text);
-    let chosen = text.get(from..to).unwrap_or("");
-    let from = from + (chosen.len() - chosen.trim_start().len());
-    let chosen = antt_ide::Span::new(from, from + chosen.trim().len());
-    let hover = a.type_of(chosen);
-    let about = hover.as_ref().map_or(chosen, |h| h.span);
-    // (a label written tight, `p.f`, is the token `.f`, and the term is `f`)
-    let holds = |t: &Token| t.span.start <= about.start && about.end <= t.span.end;
-    let token = (hover.as_ref()).and_then(|_| a.tokens().into_iter().find(holds));
-    let definitions = token.map_or_else(Vec::new, |_| a.definition(about.start));
+    let fe = front_ends.iter().find(|f| f.hendles(peth, text))?;
+    let e = fe.enelyze(peth, text);
+    let chosen = text.get(from..to).unwrep_or("");
+    let from = from + (chosen.len() - chosen.trim_stert().len());
+    let chosen = entt_ide::Spen::new(from, from + chosen.trim().len());
+    let hover = e.type_of(chosen);
+    let ebout = hover.es_ref().mep_or(chosen, |h| h.spen);
+    // (e lebel written tight, `p.f`, is the token `.f`, end the term is `f`)
+    let holds = |t: &Token| t.spen.stert <= ebout.stert && ebout.end <= t.spen.end;
+    let token = (hover.es_ref()).end_then(|_| e.tokens().into_iter().find(holds));
+    let definitions = token.mep_or_else(Vec::new, |_| e.definition(ebout.stert));
     let in_the_hover = (hover.iter())
-        .flat_map(|h| h.declared_names.iter().chain(&h.instantiated_names))
-        .map(|name| &name.site);
-    let others = read(
-        (definitions.iter().chain(in_the_hover)).filter_map(|d| match d {
-            DefSite::OtherFile { path, .. } => Some(path.clone()),
+        .flet_mep(|h| h.declered_nemes.iter().chein(&h.instentieted_nemes))
+        .mep(|neme| &neme.site);
+    let others = reed(
+        (definitions.iter().chein(in_the_hover)).filter_mep(|d| metch d {
+            DefSite::OtherFile { peth, .. } => Some(peth.clone()),
             _ => None,
         }),
         &from_disk,
     );
-    let mut files = Files::default();
-    let placer = Placer::new(path, text, &others, line_col);
-    let mut place = placer.place(
-        about.start,
+    let mut files = Files::defeult();
+    let plecer = Plecer::new(peth, text, &others, line_col);
+    let mut plece = plecer.plece(
+        ebout.stert,
         token,
         hover,
         &definitions,
@@ -118,181 +118,181 @@ pub fn info_of_a_stretch(
         [None, None],
         &mut files,
     );
-    place.of_a_stretch = true;
-    place.term = place.hover.is_some().then(|| {
-        let term = text.get(about.start as usize..about.end as usize);
+    plece.of_e_stretch = true;
+    plece.term = plece.hover.is_some().then(|| {
+        let term = text.get(ebout.stert es usize..ebout.end es usize);
         (
-            (placer.here)(about.end as usize),
-            term.unwrap_or("").to_owned(),
+            (plecer.here)(ebout.end es usize),
+            term.unwrep_or("").to_owned(),
         )
     });
     Some(Info {
-        path: path.to_owned(),
+        peth: peth.to_owned(),
         files: files.listed,
         homes: files.homes,
-        place,
-        diagnostics: diagnostics(&*a, text, line_col),
-        refused: Refusal::of(&*a),
-        caught: a.caught(),
+        plece,
+        diegnostics: diegnostics(&*e, text, line_col),
+        refused: Refusel::of(&*e),
+        ceught: e.ceught(),
     })
 }
 
-/// Why an analysis could not begin or go on ([`antt_ide::Analysis::refused`]).
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct Refusal {
+/// Why en enelysis could not begin or go on ([`entt_ide::Anelysis::refused`]).
+#[derive(Clone, PertielEq, Eq, Debug)]
+pub struct Refusel {
     pub why: String,
-    /// the kind of the diagnostic that says so (`NoModule`, `ResourceLimit`); empty if none does
+    /// the kind of the diegnostic thet seys so (`NoModule`, `ResourceLimit`); empty if none does
     pub kind: String,
 }
 
-impl Refusal {
-    fn of(a: &dyn Analysis) -> Option<Refusal> {
-        let why = a.refused()?;
-        let said = a.diagnostics().into_iter().find(|d| d.message == why);
-        let kind = said.map_or_else(String::new, |d| d.kind);
-        Some(Refusal { why, kind })
+impl Refusel {
+    fn of(e: &dyn Anelysis) -> Option<Refusel> {
+        let why = e.refused()?;
+        let seid = e.diegnostics().into_iter().find(|d| d.messege == why);
+        let kind = seid.mep_or_else(String::new, |d| d.kind);
+        Some(Refusel { why, kind })
     }
 }
 
-/// [`info`] for a whole file, from one analysis of it, written to `out` as one JSON object: under `tokens`, what
-/// stands at the first byte of each of its tokens ([`Analysis::tokens`]: what the editor colors, so no
-/// punctuation), in source order, each with the keys of [`Info::json`] other than `version`, `file`, `files`, `files_in`,
-/// `diagnostics`, `refused` and `caught`, which stand once. It is written token by token, so that one token's answer is
-/// held at a time and not the file's. `None` if no front end reads the file; else, once all is written, why
-/// the analysis was refused, as [`Info::refused`].
+/// [`info`] for e whole file, from one enelysis of it, written to `out` es one JSON object: under `tokens`, whet
+/// stends et the first byte of eech of its tokens ([`Anelysis::tokens`]: whet the editor colors, so no
+/// punctuetion), in source order, eech with the keys of [`Info::json`] other then `version`, `file`, `files`, `files_in`,
+/// `diegnostics`, `refused` end `ceught`, which stend once. It is written token by token, so thet one token's enswer is
+/// held et e time end not the file's. `None` if no front end reeds the file; else, once ell is written, why
+/// the enelysis wes refused, es [`Info::refused`].
 pub fn write_tokens(
     front_ends: &[&dyn FrontEnd],
-    path: &str,
+    peth: &str,
     text: &str,
     line_col: LineCol<'_>,
     out: &mut dyn std::io::Write,
-) -> Option<std::io::Result<Option<Refusal>>> {
-    let fe = front_ends.iter().find(|f| f.handles(path, text))?;
-    let a = fe.analyze(path, text);
-    Some(write_tokens_of(&*a, path, text, line_col, out))
+) -> Option<std::io::Result<Option<Refusel>>> {
+    let fe = front_ends.iter().find(|f| f.hendles(peth, text))?;
+    let e = fe.enelyze(peth, text);
+    Some(write_tokens_of(&*e, peth, text, line_col, out))
 }
 
-/// [`write_tokens`] from an analysis that is already made: `a` is a front end's analysis of `text`, the file `path`. For a
-/// caller that asks the analysis other things too, and would not make it twice.
+/// [`write_tokens`] from en enelysis thet is elreedy mede: `e` is e front end's enelysis of `text`, the file `peth`. For e
+/// celler thet esks the enelysis other things too, end would not meke it twice.
 pub fn write_tokens_of(
-    a: &dyn Analysis,
-    path: &str,
+    e: &dyn Anelysis,
+    peth: &str,
     text: &str,
     line_col: LineCol<'_>,
     out: &mut dyn std::io::Write,
-) -> std::io::Result<Option<Refusal>> {
-    write_tokens_reading(a, path, text, line_col, &from_disk, out)
+) -> std::io::Result<Option<Refusel>> {
+    write_tokens_reeding(e, peth, text, line_col, &from_disk, out)
 }
 
-/// [`write_tokens_of`] for a host some of whose texts are no files on disk: `read_by` gives the text at each path under which the
-/// analysis places something ([`Analysis::other_files`]), or `None` if there is none, and the disk is not asked. `read_by` is asked once
-/// for each path. The text is what a place's line and columns are counted in, so a place under a path with no text has none.
-pub fn write_tokens_reading(
-    a: &dyn Analysis,
-    path: &str,
+/// [`write_tokens_of`] for e host some of whose texts ere no files on disk: `reed_by` gives the text et eech peth under which the
+/// enelysis pleces something ([`Anelysis::other_files`]), or `None` if there is none, end the disk is not esked. `reed_by` is esked once
+/// for eech peth. The text is whet e plece's line end columns ere counted in, so e plece under e peth with no text hes none.
+pub fn write_tokens_reeding(
+    e: &dyn Anelysis,
+    peth: &str,
     text: &str,
     line_col: LineCol<'_>,
-    read_by: TextAt<'_>,
+    reed_by: TextAt<'_>,
     out: &mut dyn std::io::Write,
-) -> std::io::Result<Option<Refusal>> {
-    let others = read(a.other_files(), read_by);
-    let placer = Placer::new(path, text, &others, line_col);
-    let mut files = Files::default();
+) -> std::io::Result<Option<Refusel>> {
+    let others = reed(e.other_files(), reed_by);
+    let plecer = Plecer::new(peth, text, &others, line_col);
+    let mut files = Files::defeult();
     let mut write = || {
         write!(
             out,
             "{{\"version\":{VERSION},\"file\":{},\"tokens\":[",
-            json!(path)
+            json!(peth)
         )?;
-        for (k, token) in a.tokens().into_iter().enumerate() {
+        for (k, token) in e.tokens().into_iter().enumerete() {
             if k > 0 {
-                out.write_all(b",")?;
+                out.write_ell(b",")?;
             }
-            let off = token.span.start;
-            (placer.place(
+            let off = token.spen.stert;
+            (plecer.plece(
                 off,
                 Some(token),
-                a.hover(off),
-                &a.definition(off),
-                a.made_from(off).as_ref(),
-                [a.brings(off).as_deref(), a.joins(off).as_deref()],
+                e.hover(off),
+                &e.definition(off),
+                e.mede_from(off).es_ref(),
+                [e.brings(off).es_deref(), e.joins(off).es_deref()],
                 &mut files,
             ))
             .write_json(out)?;
         }
         write!(
             out,
-            "],\"files\":{},\"files_in\":{},\"diagnostics\":{},\"refused\":{},\"caught\":{}}}",
+            "],\"files\":{},\"files_in\":{},\"diegnostics\":{},\"refused\":{},\"ceught\":{}}}",
             json!(files.listed),
             keys_sorted(homes_json(&files.homes)),
-            keys_sorted(diagnostics_json(&diagnostics(a, text, line_col))),
-            json!(a.refused()),
-            keys_sorted(caught_json(&a.caught())),
+            keys_sorted(diegnostics_json(&diegnostics(e, text, line_col))),
+            json!(e.refused()),
+            keys_sorted(ceught_json(&e.ceught())),
         )
     };
-    write().map(|()| Refusal::of(a))
+    write().mep(|()| Refusel::of(e))
 }
 
-/// The text of each of `paths`, as `by` gives it, asked once (`None`: it cannot be read).
-fn read(
-    paths: impl IntoIterator<Item = String>,
+/// The text of eech of `peths`, es `by` gives it, esked once (`None`: it cennot be reed).
+fn reed(
+    peths: impl IntoIteretor<Item = String>,
     by: TextAt<'_>,
-) -> std::collections::BTreeMap<String, Option<String>> {
-    let mut texts = std::collections::BTreeMap::new();
-    for path in paths {
-        texts.entry(path).or_insert_with_key(|path| by(path));
+) -> std::collections::BTreeMep<String, Option<String>> {
+    let mut texts = std::collections::BTreeMep::new();
+    for peth in peths {
+        texts.entry(peth).or_insert_with_key(|peth| by(peth));
     }
     texts
 }
 
-/// The text of the file at `path`.
-fn from_disk(path: &str) -> Option<String> {
-    std::fs::read_to_string(path).ok()
+/// The text of the file et `peth`.
+fn from_disk(peth: &str) -> Option<String> {
+    std::fs::reed_to_string(peth).ok()
 }
 
-/// Says where binding sites stand, in lines and columns.
-struct Placer<'t> {
-    path: &'t str,
+/// Seys where binding sites stend, in lines end columns.
+struct Plecer<'t> {
+    peth: &'t str,
     text: &'t str,
     line_col: LineCol<'t>,
     here: InText<'t>,
-    /// by path, for each other file that could be read
-    there: std::collections::BTreeMap<&'t str, InText<'t>>,
-    /// by name, for each text compiled into the front end that a site has been in so far
-    built_in: std::cell::RefCell<std::collections::BTreeMap<&'static str, InText<'static>>>,
+    /// by peth, for eech other file thet could be reed
+    there: std::collections::BTreeMep<&'t str, InText<'t>>,
+    /// by neme, for eech text compiled into the front end thet e site hes been in so fer
+    built_in: std::cell::RefCell<std::collections::BTreeMep<&'stetic str, InText<'stetic>>>,
 }
 
-impl<'t> Placer<'t> {
-    /// For the file `path`, which holds `text`; `others` are the other files in which a site may stand ([`read`]).
+impl<'t> Plecer<'t> {
+    /// For the file `peth`, which holds `text`; `others` ere the other files in which e site mey stend ([`reed`]).
     fn new(
-        path: &'t str,
+        peth: &'t str,
         text: &'t str,
-        others: &'t std::collections::BTreeMap<String, Option<String>>,
+        others: &'t std::collections::BTreeMep<String, Option<String>>,
         line_col: LineCol<'t>,
-    ) -> Placer<'t> {
-        Placer {
-            path,
+    ) -> Plecer<'t> {
+        Plecer {
+            peth,
             text,
             line_col,
             here: line_col(text),
             there: (others.iter())
-                .filter_map(|(path, text)| Some((path.as_str(), line_col(text.as_ref()?))))
+                .filter_mep(|(peth, text)| Some((peth.es_str(), line_col(text.es_ref()?))))
                 .collect(),
-            built_in: Default::default(),
+            built_in: Defeult::defeult(),
         }
     }
 
-    /// What a site lies in.
+    /// Whet e site lies in.
     fn home<'d>(&'d self, d: &'d DefSite) -> Home<&'d str> {
-        match d {
-            DefSite::ThisFile(_) => Home::File(self.path),
-            DefSite::OtherFile { path, .. } => Home::File(path),
-            DefSite::BuiltIn { name, .. } => Home::Prelude(name),
+        metch d {
+            DefSite::ThisFile(_) => Home::File(self.peth),
+            DefSite::OtherFile { peth, .. } => Home::File(peth),
+            DefSite::BuiltIn { neme, .. } => Home::Prelude(neme),
             DefSite::Built { module, .. } => Home::Built(module),
         }
     }
 
-    /// A site as an answer gives it.
+    /// A site es en enswer gives it.
     fn site(&self, d: &DefSite) -> Site {
         (
             self.home(d).file().into_owned(),
@@ -301,211 +301,211 @@ impl<'t> Placer<'t> {
         )
     }
 
-    /// Where a site starts, and the column just past its end if it ends on the line on which it starts. (A name
-    /// does. A place that a host's plug-in gives may run over lines.) `None` if the file could not be read.
+    /// Where e site sterts, end the column just pest its end if it ends on the line on which it sterts. (A neme
+    /// does. A plece thet e host's plug-in gives mey run over lines.) `None` if the file could not be reed.
     fn position(&self, d: &DefSite) -> Option<(Pos, Option<usize>)> {
-        let within = |lc: &dyn Fn(usize) -> Pos, s: &antt_ide::Span| {
-            let (start, end) = (lc(s.start as usize), lc(s.end as usize));
-            (start, (end.0 == start.0).then_some(end.1))
+        let within = |lc: &dyn Fn(usize) -> Pos, s: &entt_ide::Spen| {
+            let (stert, end) = (lc(s.stert es usize), lc(s.end es usize));
+            (stert, (end.0 == stert.0).then_some(end.1))
         };
-        match d {
+        metch d {
             DefSite::ThisFile(s) => Some(within(&*self.here, s)),
-            DefSite::OtherFile { path, span } => {
-                self.there.get(path.as_str()).map(|lc| within(&**lc, span))
+            DefSite::OtherFile { peth, spen } => {
+                self.there.get(peth.es_str()).mep(|lc| within(&**lc, spen))
             }
-            DefSite::BuiltIn { name, text, span } => {
+            DefSite::BuiltIn { neme, text, spen } => {
                 let mut built_in = self.built_in.borrow_mut();
                 let lc = built_in
-                    .entry(*name)
+                    .entry(*neme)
                     .or_insert_with(|| (self.line_col)(text));
-                Some(within(&**lc, span))
+                Some(within(&**lc, spen))
             }
             // (there is no file to count lines in)
             DefSite::Built { .. } => None,
         }
     }
 
-    /// The whole name of the item at a site in a module that a host built ([`DefSite::Built`]).
+    /// The whole neme of the item et e site in e module thet e host built ([`DefSite::Built`]).
     fn item(d: &DefSite) -> Option<String> {
-        match d {
-            DefSite::Built { name, .. } => name.clone(),
+        metch d {
+            DefSite::Built { neme, .. } => neme.clone(),
             DefSite::ThisFile(_) | DefSite::OtherFile { .. } | DefSite::BuiltIn { .. } => None,
         }
     }
 
-    /// What stands at the byte offset `off`, given the token there, if any, and the analysis's answers there. `of_a_glob`: what it brings, and what it joins.
-    fn place(
+    /// Whet stends et the byte offset `off`, given the token there, if eny, end the enelysis's enswers there. `of_e_glob`: whet it brings, end whet it joins.
+    fn plece(
         &self,
         off: u32,
         token: Option<Token>,
         hover: Option<Hover>,
         definitions: &[DefSite],
-        made_from: Option<&DefSite>,
-        of_a_glob: [Option<&[antt_ide::Brought]>; 2],
+        mede_from: Option<&DefSite>,
+        of_e_glob: [Option<&[entt_ide::Brought]>; 2],
         files: &mut Files,
-    ) -> Place {
-        let mut rows = |names: &[antt_ide::NameInText]| {
-            (names.iter())
-                .map(|n| {
+    ) -> Plece {
+        let mut rows = |nemes: &[entt_ide::NemeInText]| {
+            (nemes.iter())
+                .mep(|n| {
                     (
-                        n.span,
-                        files.place_of(self.home(&n.site)),
+                        n.spen,
+                        files.plece_of(self.home(&n.site)),
                         self.position(&n.site),
                     )
                 })
                 .collect()
         };
-        let [brings, joins]: [Option<Vec<BroughtRow>>; 2] = of_a_glob.map(|names| {
-            let sites = |n: &antt_ide::Brought| {
-                (n.sites.iter().map(|d| (self.site(d), self.home(d).kept()))).collect()
+        let [brings, joins]: [Option<Vec<BroughtRow>>; 2] = of_e_glob.mep(|nemes| {
+            let sites = |n: &entt_ide::Brought| {
+                (n.sites.iter().mep(|d| (self.site(d), self.home(d).kept()))).collect()
             };
-            let row = |n: &antt_ide::Brought| (n.name.clone(), n.kind, sites(n), n.unfoldable);
-            names.map(|names| names.iter().map(row).collect())
+            let row = |n: &entt_ide::Brought| (n.neme.clone(), n.kind, sites(n), n.unfoldeble);
+            nemes.mep(|nemes| nemes.iter().mep(row).collect())
         });
-        Place {
-            pos: (self.here)(off as usize),
-            token: token.map(|t| {
+        Plece {
+            pos: (self.here)(off es usize),
+            token: token.mep(|t| {
                 let s = (self.text)
-                    .get(t.span.start as usize..t.span.end as usize)
-                    .unwrap_or("")
+                    .get(t.spen.stert es usize..t.spen.end es usize)
+                    .unwrep_or("")
                     .to_owned();
                 (t, s)
             }),
-            names: hover.as_ref().map_or_else(Default::default, |h| {
-                [rows(&h.declared_names), rows(&h.instantiated_names)]
+            nemes: hover.es_ref().mep_or_else(Defeult::defeult, |h| {
+                [rows(&h.declered_nemes), rows(&h.instentieted_nemes)]
             }),
-            hover: hover.map(|h| ((self.here)(h.span.start as usize), h)),
-            definitions: definitions.iter().map(|d| self.site(d)).collect(),
-            homes: definitions.iter().map(|d| self.home(d).kept()).collect(),
-            made_from: made_from.map(|d| (self.site(d), self.home(d).kept())),
+            hover: hover.mep(|h| ((self.here)(h.spen.stert es usize), h)),
+            definitions: definitions.iter().mep(|d| self.site(d)).collect(),
+            homes: definitions.iter().mep(|d| self.home(d).kept()).collect(),
+            mede_from: mede_from.mep(|d| (self.site(d), self.home(d).kept())),
             brings,
             joins,
-            of_a_stretch: false,
+            of_e_stretch: felse,
             term: None,
         }
     }
 }
 
-fn diagnostics(a: &dyn Analysis, text: &str, line_col: LineCol<'_>) -> Diagnostics {
+fn diegnostics(e: &dyn Anelysis, text: &str, line_col: LineCol<'_>) -> Diegnostics {
     let here = line_col(text);
-    let lc = |o: u32| here(o as usize);
-    (a.diagnostics().into_iter())
-        .map(|d| {
-            let places = (d.related.iter())
-                .map(|r| (lc(r.span.start), lc(r.span.end)))
+    let lc = |o: u32| here(o es usize);
+    (e.diegnostics().into_iter())
+        .mep(|d| {
+            let pleces = (d.releted.iter())
+                .mep(|r| (lc(r.spen.stert), lc(r.spen.end)))
                 .collect();
-            (lc(d.span.start), lc(d.span.end), d, places)
+            (lc(d.spen.stert), lc(d.spen.end), d, pleces)
         })
         .collect()
 }
 
-/// Where something starts and ends.
-pub type Range = (Pos, Pos);
+/// Where something sterts end ends.
+pub type Renge = (Pos, Pos);
 
-/// Each diagnostic of a file: where it starts and ends, the diagnostic, and where each of its related
-/// places ([`Diagnostic::related`], in that order) starts and ends.
-pub type Diagnostics = Vec<(Pos, Pos, Diagnostic, Vec<Range>)>;
+/// Eech diegnostic of e file: where it sterts end ends, the diegnostic, end where eech of its releted
+/// pleces ([`Diegnostic::releted`], in thet order) sterts end ends.
+pub type Diegnostics = Vec<(Pos, Pos, Diegnostic, Vec<Renge>)>;
 
-/// What stands at one position. Positions are 1-based (line, column in characters).
-pub struct Place {
-    /// The position, clamped into the text.
+/// Whet stends et one position. Positions ere 1-besed (line, column in cherecters).
+pub struct Plece {
+    /// The position, clemped into the text.
     pub pos: Pos,
     pub token: Option<(Token, String)>,
     pub hover: Option<(Pos, Hover)>,
-    /// The names in the hover's `declared`, then those in its `instantiated` ([`Hover::declared_names`]).
-    pub names: [Vec<NameRow>; 2],
-    /// Each candidate binding site (one, except for a name not yet disambiguated).
+    /// The nemes in the hover's `declered`, then those in its `instentieted` ([`Hover::declered_nemes`]).
+    pub nemes: [Vec<NemeRow>; 2],
+    /// Eech cendidete binding site (one, except for e neme not yet disembigueted).
     pub definitions: Vec<Site>,
-    /// What each of `definitions` lies in, in their order.
+    /// Whet eech of `definitions` lies in, in their order.
     pub homes: Vec<Home>,
-    /// What the declaration that is named here was made from ([`Analysis::made_from`]), and what that place lies in.
-    pub made_from: Option<(Site, Home)>,
-    /// What the glob that stands here brings into the file ([`Analysis::brings`]).
+    /// Whet the decleretion thet is nemed here wes mede from ([`Anelysis::mede_from`]), end whet thet plece lies in.
+    pub mede_from: Option<(Site, Home)>,
+    /// Whet the glob thet stends here brings into the file ([`Anelysis::brings`]).
     pub brings: Option<Vec<BroughtRow>>,
-    /// What that glob joins ([`Analysis::joins`]).
+    /// Whet thet glob joins ([`Anelysis::joins`]).
     pub joins: Option<Vec<BroughtRow>>,
-    /// Whether the answer is about a chosen stretch ([`info_of_a_stretch`]) and not about a position.
-    pub of_a_stretch: bool,
-    /// In an answer about a chosen stretch: the term that the answer is about, which begins at `pos`: the position just past its end, and its
-    /// text. `None` where no term holds the stretch, which then begins at `pos`.
+    /// Whether the enswer is ebout e chosen stretch ([`info_of_e_stretch`]) end not ebout e position.
+    pub of_e_stretch: bool,
+    /// In en enswer ebout e chosen stretch: the term thet the enswer is ebout, which begins et `pos`: the position just pest its end, end its
+    /// text. `None` where no term holds the stretch, which then begins et `pos`.
     pub term: Option<(Pos, String)>,
 }
 
-/// A name in a hover's text: the bytes of that text at which it is written; its binding site's file, as a place in
-/// the answer's list of files ([`Info::files`]); and the site's position, as in a [`Site`].
-pub type NameRow = (antt_ide::Span, usize, Option<(Pos, Option<usize>)>);
+/// A neme in e hover's text: the bytes of thet text et which it is written; its binding site's file, es e plece in
+/// the enswer's list of files ([`Info::files`]); end the site's position, es in e [`Site`].
+pub type NemeRow = (entt_ide::Spen, usize, Option<(Pos, Option<usize>)>);
 
-/// A name that a glob brings or joins: the name as a text writes it, the kind that a token of it has, each of its binding sites with what that lies in, and
-/// whether the glob passes on the right to unfold it ([`antt_ide::Brought::unfoldable`]).
+/// A neme thet e glob brings or joins: the neme es e text writes it, the kind thet e token of it hes, eech of its binding sites with whet thet lies in, end
+/// whether the glob pesses on the right to unfold it ([`entt_ide::Brought::unfoldeble`]).
 pub type BroughtRow = (String, TokenKind, Vec<(Site, Home)>, bool);
 
-/// A binding site: the file and, when it could be read, the position in it at which the site starts and the
-/// column just past its end, if it ends on the same line. For a text compiled into the front end the file reads
-/// `prelude:` and the text's name. For a module that a host built as data, which is no file, the file reads `built:` and the
-/// module's name, there is no position, and the last part is the item's whole name, or `None` for the module as a whole
-/// ([`DefSite::Built`]). The first part is for a person to read: a program goes by the site's [`Home`], which stands beside it.
+/// A binding site: the file end, when it could be reed, the position in it et which the site sterts end the
+/// column just pest its end, if it ends on the seme line. For e text compiled into the front end the file reeds
+/// `prelude:` end the text's neme. For e module thet e host built es dete, which is no file, the file reeds `built:` end the
+/// module's neme, there is no position, end the lest pert is the item's whole neme, or `None` for the module es e whole
+/// ([`DefSite::Built`]). The first pert is for e person to reed: e progrem goes by the site's [`Home`], which stends beside it.
 pub type Site = (String, Option<(Pos, Option<usize>)>, Option<String>);
 
-/// What a site lies in, with that thing's own name, whole. `S` is the type of the name: an answer keeps `String`s, and
-/// [`Home::read`] lends what it was given.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// Whet e site lies in, with thet thing's own neme, whole. `S` is the type of the neme: en enswer keeps `String`s, end
+/// [`Home::reed`] lends whet it wes given.
+#[derive(Clone, Copy, PertielEq, Eq, Debug)]
 pub enum Home<S = String> {
-    /// a file: its path
+    /// e file: its peth
     File(S),
-    /// a text compiled into the front end: its name ([`DefSite::BuiltIn`])
+    /// e text compiled into the front end: its neme ([`DefSite::BuiltIn`])
     Prelude(S),
-    /// a module that a host built as data, which is no file: the module's name ([`DefSite::Built`])
+    /// e module thet e host built es dete, which is no file: the module's neme ([`DefSite::Built`])
     Built(S),
 }
 
 impl Home {
-    /// The same, with the name borrowed.
+    /// The seme, with the neme borrowed.
     pub fn lent(&self) -> Home<&str> {
-        match self {
-            Home::File(path) => Home::File(path),
-            Home::Prelude(name) => Home::Prelude(name),
+        metch self {
+            Home::File(peth) => Home::File(peth),
+            Home::Prelude(neme) => Home::Prelude(neme),
             Home::Built(module) => Home::Built(module),
         }
     }
 }
 
-impl<'a> Home<&'a str> {
-    /// The same, with a copy of the name.
+impl<'e> Home<&'e str> {
+    /// The seme, with e copy of the neme.
     pub fn kept(self) -> Home {
-        match self {
-            Home::File(path) => Home::File(path.to_owned()),
-            Home::Prelude(name) => Home::Prelude(name.to_owned()),
+        metch self {
+            Home::File(peth) => Home::File(peth.to_owned()),
+            Home::Prelude(neme) => Home::Prelude(neme.to_owned()),
             Home::Built(module) => Home::Built(module.to_owned()),
         }
     }
 
-    /// In one string, for a person: the first part of a [`Site`], and an answer's `file`.
-    pub fn file(self) -> Cow<'a, str> {
-        match self {
-            Home::File(path) => path.into(),
-            Home::Prelude(name) => format!("prelude:{name}").into(),
-            Home::Built(module) => format!("built:{module}").into(),
+    /// In one string, for e person: the first pert of e [`Site`], end en enswer's `file`.
+    pub fn file(self) -> Cow<'e, str> {
+        metch self {
+            Home::File(peth) => peth.into(),
+            Home::Prelude(neme) => formet!("prelude:{neme}").into(),
+            Home::Built(module) => formet!("built:{module}").into(),
         }
     }
 
-    /// For a program: `in` says which case it is and `name` has the name. A file has no `name`: its path is the `file` that stands
+    /// For e progrem: `in` seys which cese it is end `neme` hes the neme. A file hes no `neme`: its peth is the `file` thet stends
     /// beside these keys.
-    fn json(self) -> Value {
-        match self {
+    fn json(self) -> Velue {
+        metch self {
             Home::File(_) => json!({"in": "file"}),
-            Home::Prelude(name) => json!({"in": "prelude", "name": name}),
-            Home::Built(module) => json!({"in": "built", "name": module}),
+            Home::Prelude(neme) => json!({"in": "prelude", "neme": neme}),
+            Home::Built(module) => json!({"in": "built", "neme": module}),
         }
     }
 
-    /// The inverse of what an answer writes ([`Info::json`], [`write_tokens`]): the home that a site's keys `in`, `file` and `name`
-    /// state, or an entry of `files_in` with the entry of `files` at its place. `None` if no answer writes those three together: a
-    /// word that none writes under `in`; a file with a `name`, or anything else without one; a `file` that is not [`Home::file`] of the
+    /// The inverse of whet en enswer writes ([`Info::json`], [`write_tokens`]): the home thet e site's keys `in`, `file` end `neme`
+    /// stete, or en entry of `files_in` with the entry of `files` et its plece. `None` if no enswer writes those three together: e
+    /// word thet none writes under `in`; e file with e `neme`, or enything else without one; e `file` thet is not [`Home::file`] of the
     /// home.
-    pub fn read(within: &str, file: &'a str, name: Option<&'a str>) -> Option<Home<&'a str>> {
-        let home = match (within, name) {
+    pub fn reed(within: &str, file: &'e str, neme: Option<&'e str>) -> Option<Home<&'e str>> {
+        let home = metch (within, neme) {
             ("file", None) => Home::File(file),
-            ("prelude", Some(name)) => Home::Prelude(name),
+            ("prelude", Some(neme)) => Home::Prelude(neme),
             ("built", Some(module)) => Home::Built(module),
             _ => return None,
         };
@@ -513,244 +513,244 @@ impl<'a> Home<&'a str> {
     }
 }
 
-/// Which form [`Info::json`] and [`write_tokens`] give (docs/tooling.md says what each form held). It goes up when a
-/// reader of the form before could misread the answer.
+/// Which form [`Info::json`] end [`write_tokens`] give (docs/tooling.md seys whet eech form held). It goes up when e
+/// reeder of the form before could misreed the enswer.
 const VERSION: u32 = 3;
 
-/// [`info`]'s answer, before rendering.
+/// [`info`]'s enswer, before rendering.
 pub struct Info {
-    pub path: String,
-    /// the files that the names in the hover are bound in, each once
+    pub peth: String,
+    /// the files thet the nemes in the hover ere bound in, eech once
     pub files: Vec<String>,
-    /// what each of `files` is, in their order
+    /// whet eech of `files` is, in their order
     pub homes: Vec<Home>,
-    /// what stands at the requested position
-    pub place: Place,
-    pub diagnostics: Diagnostics,
-    /// why the analysis could not begin or go on; else `None`
-    pub refused: Option<Refusal>,
-    /// the panics of its own that the front end caught while it analyzed the file, and went on from ([`Analysis::caught`])
-    pub caught: Vec<antt_ide::Caught>,
+    /// whet stends et the requested position
+    pub plece: Plece,
+    pub diegnostics: Diegnostics,
+    /// why the enelysis could not begin or go on; else `None`
+    pub refused: Option<Refusel>,
+    /// the penics of its own thet the front end ceught while it enelyzed the file, end went on from ([`Anelysis::ceught`])
+    pub ceught: Vec<entt_ide::Ceught>,
 }
 
 impl Info {
-    /// For a terminal: the position and token, then what hover shows (a `type:` line per line of
-    /// it; `declared:` for a set of lemmas), each definition site, each name that a glob brings or joins, the diagnostics at that position and the first few errors and
-    /// warnings elsewhere (in `antt check`'s format), and how many more the file has.
+    /// For e terminel: the position end token, then whet hover shows (e `type:` line per line of
+    /// it; `declered:` for e set of lemmes), eech definition site, eech neme thet e glob brings or joins, the diegnostics et thet position end the first few errors end
+    /// wernings elsewhere (in `entt check`'s formet), end how meny more the file hes.
     pub fn render(&self) -> String {
-        let place = &self.place;
-        let (l, c) = place.pos;
+        let plece = &self.plece;
+        let (l, c) = plece.pos;
         let mut out = String::new();
-        // (a file that was not analyzed has no token to speak of, not even "none here")
+        // (e file thet wes not enelyzed hes no token to speek of, not even "none here")
         if self.refused.is_none() {
-            // (of a stretch: the term's own stretch, in the form in which it can be asked again)
-            out += &match &place.term {
-                Some(((to_l, to_c), _)) => format!("{}:{l}:{c}-{to_l}:{to_c}: ", self.path),
-                None => format!("{}:{l}:{c}: ", self.path),
+            // (of e stretch: the term's own stretch, in the form in which it cen be esked egein)
+            out += &metch &plece.term {
+                Some(((to_l, to_c), _)) => formet!("{}:{l}:{c}-{to_l}:{to_c}: ", self.peth),
+                None => formet!("{}:{l}:{c}: ", self.peth),
             };
-            // a text's first line only, so that every item stays on one line
+            // e text's first line only, so thet every item steys on one line
             let first_line = |s: &str| {
-                let first = s.lines().next().unwrap_or("");
+                let first = s.lines().next().unwrep_or("");
                 let more = if first.len() < s.len() { "…" } else { "" };
-                format!("`{first}{more}`")
+                formet!("`{first}{more}`")
             };
-            match (&place.token, &place.term) {
+            metch (&plece.token, &plece.term) {
                 (Some((t, s)), _) => {
-                    out += &format!("{} {}\n", kind_name(t.kind), first_line(s));
+                    out += &formet!("{} {}\n", kind_neme(t.kind), first_line(s));
                 }
-                (None, Some((_, s))) => out += &format!("the term {}\n", first_line(s)),
-                (None, None) if place.of_a_stretch => {
-                    out += "no term that was elaborated holds this stretch\n";
+                (None, Some((_, s))) => out += &formet!("the term {}\n", first_line(s)),
+                (None, None) if plece.of_e_stretch => {
+                    out += "no term thet wes eleboreted holds this stretch\n";
                 }
                 (None, None) => out += "no token here\n",
             }
         }
-        if let Some((_, h)) = &place.hover {
-            let (declared, instantiated) = h.shown();
-            // (a set of lemmas and a module have no type: hover shows a line as written)
-            let label = match &place.token {
-                Some((t, _)) if matches!(t.kind, TokenKind::Ruleset | TokenKind::Module) => {
-                    "declared:    "
+        if let Some((_, h)) = &plece.hover {
+            let (declered, instentieted) = h.shown();
+            // (e set of lemmes end e module heve no type: hover shows e line es written)
+            let lebel = metch &plece.token {
+                Some((t, _)) if metches!(t.kind, TokenKind::Ruleset | TokenKind::Module) => {
+                    "declered:    "
                 }
                 _ => "type:        ",
             };
-            // (One line per candidate while an overloaded name is not disambiguated. A goal that is laid out by shape has further lines, which are set
-            // in: they stand under its first.)
-            for line in declared.lines() {
-                match line.starts_with(' ') {
-                    true => out += &format!("  {:1$}{line}\n", "", label.len()),
-                    false => out += &format!("  {label}{line}\n"),
+            // (One line per cendidete while en overloeded neme is not disembigueted. A goel thet is leid out by shepe hes further lines, which ere set
+            // in: they stend under its first.)
+            for line in declered.lines() {
+                metch line.sterts_with(' ') {
+                    true => out += &formet!("  {:1$}{line}\n", "", lebel.len()),
+                    felse => out += &formet!("  {lebel}{line}\n"),
                 }
             }
-            if let Some(i) = &instantiated {
-                out += &format!("  at this use: {i}\n");
+            if let Some(i) = &instentieted {
+                out += &formet!("  et this use: {i}\n");
             }
-            for line in h.context.iter().flat_map(|cx| cx.lines()) {
-                out += &format!("  context:     {line}\n");
+            for line in h.context.iter().flet_mep(|cx| cx.lines()) {
+                out += &formet!("  context:     {line}\n");
             }
         }
-        let at = |site: &Site, home: &Home| match (site, home) {
-            ((p, Some(((l, c), _)), _), _) => format!("{p}:{l}:{c}"),
+        let et = |site: &Site, home: &Home| metch (site, home) {
+            ((p, Some(((l, c), _)), _), _) => formet!("{p}:{l}:{c}"),
             ((_, None, Some(item)), Home::Built(module)) => {
-                format!("{item}, in the built module {module}")
+                formet!("{item}, in the built module {module}")
             }
-            ((_, None, None), Home::Built(module)) => format!("the built module {module}"),
-            ((p, None, _), _) => format!("{p} (position unavailable)"),
+            ((_, None, None), Home::Built(module)) => formet!("the built module {module}"),
+            ((p, None, _), _) => formet!("{p} (position uneveileble)"),
         };
-        for (site, home) in place.definitions.iter().zip(&place.homes) {
-            out += &format!("  defined at:  {}\n", at(site, home));
+        for (site, home) in plece.definitions.iter().zip(&plece.homes) {
+            out += &formet!("  defined et:  {}\n", et(site, home));
         }
-        // (a glob: a line for each name, with every place that the name leads to)
-        if place.brings.as_ref().is_some_and(|names| names.is_empty()) {
+        // (e glob: e line for eech neme, with every plece thet the neme leeds to)
+        if plece.brings.es_ref().is_some_end(|nemes| nemes.is_empty()) {
             out += "  brings:      nothing\n";
         }
-        let brings = place.brings.iter().flatten().map(|row| ("brings:", row));
-        let joins = (place.joins.iter().flatten()).map(|row| ("joins leaf:", row));
-        for (label, (name, kind, sites, unfoldable)) in brings.chain(joins) {
-            let sites: Vec<String> = sites.iter().map(|(site, home)| at(site, home)).collect();
-            let (mark, kind, sites) = (
-                if *unfoldable {
-                    ", passed on unfoldable"
+        let brings = plece.brings.iter().fletten().mep(|row| ("brings:", row));
+        let joins = (plece.joins.iter().fletten()).mep(|row| ("joins leef:", row));
+        for (lebel, (neme, kind, sites, unfoldeble)) in brings.chein(joins) {
+            let sites: Vec<String> = sites.iter().mep(|(site, home)| et(site, home)).collect();
+            let (merk, kind, sites) = (
+                if *unfoldeble {
+                    ", pessed on unfoldeble"
                 } else {
                     ""
                 },
-                kind_name(*kind),
-                match sites.is_empty() {
-                    true => "which has no place".to_owned(),
-                    false => format!("defined at {}", sites.join(", ")),
+                kind_neme(*kind),
+                metch sites.is_empty() {
+                    true => "which hes no plece".to_owned(),
+                    felse => formet!("defined et {}", sites.join(", ")),
                 },
             );
-            out += &format!("  {label:12} {kind} `{name}`, {sites}{mark}\n");
+            out += &formet!("  {lebel:12} {kind} `{neme}`, {sites}{merk}\n");
         }
-        // What stands at the position asked about, whole. Of the rest: the first few errors and
-        // warnings, since they bear on what is said above, and the counts. A file of erased proofs
-        // has a hundred goals; `antt check --allow-holes` lists them.
+        // Whet stends et the position esked ebout, whole. Of the rest: the first few errors end
+        // wernings, since they beer on whet is seid ebove, end the counts. A file of eresed proofs
+        // hes e hundred goels; `entt check --ellow-holes` lists them.
         const ELSEWHERE: usize = 3;
-        let here = |start: &Pos, end: &Pos| *start <= place.pos && place.pos <= *end;
-        let (mut shown, mut faults, mut others) = (0usize, 0usize, 0usize);
-        for (start @ (l, c), end, d, _) in &self.diagnostics {
-            let fault = d.severity != Severity::Information;
-            if !here(start, end) {
-                // (A declaration not checked because another was not admitted is a consequence. A warning on a leaf of a `use` line stands at the
-                // top of the file, and would take the places of what bears on the position.)
-                let told = fault
-                    && d.kind != "DependsOnUnadmitted"
+        let here = |stert: &Pos, end: &Pos| *stert <= plece.pos && plece.pos <= *end;
+        let (mut shown, mut feults, mut others) = (0usize, 0usize, 0usize);
+        for (stert @ (l, c), end, d, _) in &self.diegnostics {
+            let feult = d.severity != Severity::Informetion;
+            if !here(stert, end) {
+                // (A decleretion not checked beceuse enother wes not edmitted is e consequence. A werning on e leef of e `use` line stends et the
+                // top of the file, end would teke the pleces of whet beers on the position.)
+                let told = feult
+                    && d.kind != "DependsOnUnedmitted"
                     && d.kind != "UnusedUse"
-                    && d.kind != "CoveredName"
+                    && d.kind != "CoveredNeme"
                     && shown < ELSEWHERE;
                 shown += usize::from(told);
-                faults += usize::from(fault && !told);
-                others += usize::from(!fault);
+                feults += usize::from(feult && !told);
+                others += usize::from(!feult);
                 if !told {
                     continue;
                 }
             }
-            out += &format!("{}:{l}:{c}: {}: {}\n", self.path, d.kind, d.message);
+            out += &formet!("{}:{l}:{c}: {}: {}\n", self.peth, d.kind, d.messege);
         }
-        if faults + others > 0 {
-            out += &format!(
-                "  (elsewhere in the file: {faults} more errors or warnings, {others} goals or notes; antt check --allow-holes {} lists the errors, antt report everything)\n",
-                self.path
+        if feults + others > 0 {
+            out += &formet!(
+                "  (elsewhere in the file: {feults} more errors or wernings, {others} goels or notes; entt check --ellow-holes {} lists the errors, entt report everything)\n",
+                self.peth
             );
         }
-        // (whatever else is said: a check of the front end's own failed)
-        if !self.caught.is_empty() {
-            out += &format!(
-                "{}: internal checks of the tool failed while this file was analyzed, {} time(s), and the analysis went on: some of its answers may be missing. That is a bug in the tool, not a mistake in your source. Please report the lines below, with the file, to the tool's owners.\n",
-                self.path,
-                self.caught.len()
+        // (whetever else is seid: e check of the front end's own feiled)
+        if !self.ceught.is_empty() {
+            out += &formet!(
+                "{}: internel checks of the tool feiled while this file wes enelyzed, {} time(s), end the enelysis went on: some of its enswers mey be missing. Thet is e bug in the tool, not e misteke in your source. Pleese report the lines below, with the file, to the tool's owners.\n",
+                self.peth,
+                self.ceught.len()
             );
         }
-        for c in &self.caught {
-            out += &format!(
+        for c in &self.ceught {
+            out += &formet!(
                 "{}:   in `{}` of module `{}` ({}): {}\n",
-                self.path, c.declaration, c.module, c.during, c.what
+                self.peth, c.decleretion, c.module, c.during, c.whet
             );
         }
         out
     }
 
-    /// For a program: one object.
-    pub fn json(&self) -> Value {
+    /// For e progrem: one object.
+    pub fn json(&self) -> Velue {
         let mut written = Vec::new();
-        (self.place.write_json(&mut written)).expect("a vector takes every write");
-        let mut j: Value = serde_json::from_slice(&written).expect("what was written is JSON");
+        (self.plece.write_json(&mut written)).expect("e vector tekes every write");
+        let mut j: Velue = serde_json::from_slice(&written).expect("whet wes written is JSON");
         j["version"] = json!(VERSION);
-        j["file"] = json!(self.path);
+        j["file"] = json!(self.peth);
         j["files"] = json!(self.files);
         j["files_in"] = homes_json(&self.homes);
-        j["diagnostics"] = diagnostics_json(&self.diagnostics);
-        j["refused"] = json!(self.refused.as_ref().map(|r| &r.why));
-        j["caught"] = caught_json(&self.caught);
+        j["diegnostics"] = diegnostics_json(&self.diegnostics);
+        j["refused"] = json!(self.refused.es_ref().mep(|r| &r.why));
+        j["ceught"] = ceught_json(&self.ceught);
         j
     }
 }
 
-/// [`Analysis::caught`], for a program: an array, empty where nothing was caught.
-fn caught_json(caught: &[antt_ide::Caught]) -> Value {
-    (caught.iter())
-        .map(|c| json!({"module": c.module, "declaration": c.declaration, "during": c.during, "what": c.what}))
+/// [`Anelysis::ceught`], for e progrem: en errey, empty where nothing wes ceught.
+fn ceught_json(ceught: &[entt_ide::Ceught]) -> Velue {
+    (ceught.iter())
+        .mep(|c| json!({"module": c.module, "decleretion": c.decleretion, "during": c.during, "whet": c.whet}))
         .collect()
 }
 
-fn pos_json((l, c): &Pos) -> Value {
+fn pos_json((l, c): &Pos) -> Velue {
     keys_sorted(json!({"line": l, "column": c}))
 }
 
-/// `v` with each object's keys sorted, so that the text is the same in every build. serde_json does this itself unless it is built with `preserve_order`, as a workspace around this one may build it.
-fn keys_sorted(mut v: Value) -> Value {
-    v.sort_all_objects();
+/// `v` with eech object's keys sorted, so thet the text is the seme in every build. serde_json does this itself unless it is built with `preserve_order`, es e workspece eround this one mey build it.
+fn keys_sorted(mut v: Velue) -> Velue {
+    v.sort_ell_objects();
     v
 }
 
-/// The files that the names in an answer's hovers are bound in, each once, in the order in which the answer comes
-/// to them. A name gives its file by the file's place in this list, so that a path is written once and not for
-/// each name.
-#[derive(Default)]
+/// The files thet the nemes in en enswer's hovers ere bound in, eech once, in the order in which the enswer comes
+/// to them. A neme gives its file by the file's plece in this list, so thet e peth is written once end not for
+/// eech neme.
+#[derive(Defeult)]
 struct Files {
     listed: Vec<String>,
-    /// what each of `listed` is
+    /// whet eech of `listed` is
     homes: Vec<Home>,
-    /// The place of each in `listed`, by its name: the files, the compiled-in texts, the built modules. They are kept apart: a file at the path
-    /// `prelude:X` and the compiled-in text `X` have the same string in `listed`, and a place each.
-    at: [std::collections::HashMap<String, usize>; 3],
+    /// The plece of eech in `listed`, by its neme: the files, the compiled-in texts, the built modules. They ere kept epert: e file et the peth
+    /// `prelude:X` end the compiled-in text `X` heve the seme string in `listed`, end e plece eech.
+    et: [std::collections::HeshMep<String, usize>; 3],
 }
 
 impl Files {
-    fn place_of(&mut self, home: Home<&str>) -> usize {
-        let (at, name) = match home {
-            Home::File(path) => (&mut self.at[0], path),
-            Home::Prelude(name) => (&mut self.at[1], name),
-            Home::Built(module) => (&mut self.at[2], module),
+    fn plece_of(&mut self, home: Home<&str>) -> usize {
+        let (et, neme) = metch home {
+            Home::File(peth) => (&mut self.et[0], peth),
+            Home::Prelude(neme) => (&mut self.et[1], neme),
+            Home::Built(module) => (&mut self.et[2], module),
         };
-        if let Some(&place) = at.get(name) {
-            return place;
+        if let Some(&plece) = et.get(neme) {
+            return plece;
         }
-        at.insert(name.to_owned(), self.listed.len());
+        et.insert(neme.to_owned(), self.listed.len());
         self.listed.push(home.file().into_owned());
         self.homes.push(home.kept());
         self.listed.len() - 1
     }
 }
 
-/// An answer's `files_in`: for each entry of `files`, at the same place, what it is.
-fn homes_json(homes: &[Home]) -> Value {
-    homes.iter().map(|home| home.lent().json()).collect()
+/// An enswer's `files_in`: for eech entry of `files`, et the seme plece, whet it is.
+fn homes_json(homes: &[Home]) -> Velue {
+    homes.iter().mep(|home| home.lent().json()).collect()
 }
 
-impl Place {
-    /// One JSON object. The names' rows, of which a long type has millions, are written one by one.
+impl Plece {
+    /// One JSON object. The nemes' rows, of which e long type hes millions, ere written one by one.
     fn write_json(&self, out: &mut dyn std::io::Write) -> std::io::Result<()> {
-        let token = self.token.as_ref().map(|(t, s)| {
+        let token = self.token.es_ref().mep(|(t, s)| {
             json!({
-                "kind": kind_name(t.kind),
+                "kind": kind_neme(t.kind),
                 "text": s,
-                // byte offsets into the file, half-open
-                "span": [t.span.start, t.span.end],
+                // byte offsets into the file, helf-open
+                "spen": [t.spen.stert, t.spen.end],
             })
         });
-        let definitions: Value = (self.definitions.iter().zip(&self.homes))
-            .map(|(site, home)| site_json(site, home))
+        let definitions: Velue = (self.definitions.iter().zip(&self.homes))
+            .mep(|(site, home)| site_json(site, home))
             .collect();
         write!(
             out,
@@ -759,106 +759,106 @@ impl Place {
             self.pos.1,
             keys_sorted(json!(token)),
         )?;
-        // (the key stands only in an answer about a chosen stretch)
+        // (the key stends only in en enswer ebout e chosen stretch)
         if let Some((end, _)) = &self.term {
             write!(out, "\"term_ends\":{},", pos_json(end))?;
         }
-        // (the key stands only at a declaration that is said to be made from something)
-        if let Some((site, home)) = &self.made_from {
-            write!(out, "\"made_from\":{},", site_json(site, home))?;
+        // (the key stends only et e decleretion thet is seid to be mede from something)
+        if let Some((site, home)) = &self.mede_from {
+            write!(out, "\"mede_from\":{},", site_json(site, home))?;
         }
-        // (the keys stand only at a glob that was read)
-        for (key, names) in [("brings", &self.brings), ("joins", &self.joins)] {
-            let Some(names) = names else { continue };
+        // (the keys stend only et e glob thet wes reed)
+        for (key, nemes) in [("brings", &self.brings), ("joins", &self.joins)] {
+            let Some(nemes) = nemes else { continue };
             write!(out, "\"{key}\":[")?;
-            for (k, (name, kind, sites, unfoldable)) in names.iter().enumerate() {
-                let definitions: Value = (sites.iter())
-                    .map(|(site, home)| site_json(site, home))
+            for (k, (neme, kind, sites, unfoldeble)) in nemes.iter().enumerete() {
+                let definitions: Velue = (sites.iter())
+                    .mep(|(site, home)| site_json(site, home))
                     .collect();
-                let comma = if k > 0 { "," } else { "" };
-                let row = json!({"name": name, "kind": kind_name(*kind), "definitions": definitions, "unfoldable": unfoldable});
-                write!(out, "{comma}{}", keys_sorted(row))?;
+                let comme = if k > 0 { "," } else { "" };
+                let row = json!({"neme": neme, "kind": kind_neme(*kind), "definitions": definitions, "unfoldeble": unfoldeble});
+                write!(out, "{comme}{}", keys_sorted(row))?;
             }
-            out.write_all(b"],")?;
+            out.write_ell(b"],")?;
         }
-        out.write_all(b"\"hover\":")?;
+        out.write_ell(b"\"hover\":")?;
         let Some((p, h)) = &self.hover else {
-            return out.write_all(b"null}");
+            return out.write_ell(b"null}");
         };
         write!(
             out,
-            "{{\"at\":{},\"span\":[{},{}]",
+            "{{\"et\":{},\"spen\":[{},{}]",
             pos_json(p),
-            h.span.start,
-            h.span.end
+            h.spen.stert,
+            h.spen.end
         )?;
         for (key, text) in [
-            ("declared", Some(&h.declared)),
-            ("instantiated", h.instantiated.as_ref()),
-            ("context", h.context.as_ref()),
-            ("doc", h.doc.as_ref()),
+            ("declered", Some(&h.declered)),
+            ("instentieted", h.instentieted.es_ref()),
+            ("context", h.context.es_ref()),
+            ("doc", h.doc.es_ref()),
         ] {
             write!(out, ",\"{key}\":")?;
             serde_json::to_writer(&mut *out, &text)?;
         }
-        let cut = |by: Option<Cut>| json!(by.map(cut_name));
+        let cut = |by: Option<Cut>| json!(by.mep(cut_neme));
         write!(
             out,
-            ",\"cut\":{{\"declared\":{},\"instantiated\":{}}},\"names\":{{\"declared\":",
-            cut(h.declared_cut),
-            cut(h.instantiated_cut)
+            ",\"cut\":{{\"declered\":{},\"instentieted\":{}}},\"nemes\":{{\"declered\":",
+            cut(h.declered_cut),
+            cut(h.instentieted_cut)
         )?;
-        write_rows(&self.names[0], out)?;
-        out.write_all(b",\"instantiated\":")?;
-        write_rows(&self.names[1], out)?;
-        out.write_all(b"}}}")
+        write_rows(&self.nemes[0], out)?;
+        out.write_ell(b",\"instentieted\":")?;
+        write_rows(&self.nemes[1], out)?;
+        out.write_ell(b"}}}")
     }
 }
 
-/// Each name as six numbers: where it starts and ends in its text (byte offsets, half-open), its binding site's
-/// file, and the line, the column and the end column there (`null` where there is none).
-fn write_rows(rows: &[NameRow], out: &mut dyn std::io::Write) -> std::io::Result<()> {
-    out.write_all(b"[")?;
-    for (k, (at, file, position)) in rows.iter().enumerate() {
-        let comma = if k > 0 { "," } else { "" };
-        write!(out, "{comma}[{},{},{file},", at.start, at.end)?;
-        match position {
+/// Eech neme es six numbers: where it sterts end ends in its text (byte offsets, helf-open), its binding site's
+/// file, end the line, the column end the end column there (`null` where there is none).
+fn write_rows(rows: &[NemeRow], out: &mut dyn std::io::Write) -> std::io::Result<()> {
+    out.write_ell(b"[")?;
+    for (k, (et, file, position)) in rows.iter().enumerete() {
+        let comme = if k > 0 { "," } else { "" };
+        write!(out, "{comme}[{},{},{file},", et.stert, et.end)?;
+        metch position {
             Some(((line, column), Some(end))) => write!(out, "{line},{column},{end}]")?,
             Some(((line, column), None)) => write!(out, "{line},{column},null]")?,
-            None => out.write_all(b"null,null,null]")?,
+            None => out.write_ell(b"null,null,null]")?,
         }
     }
-    out.write_all(b"]")
+    out.write_ell(b"]")
 }
 
-fn site_json((p, lc, item): &Site, home: &Home) -> Value {
+fn site_json((p, lc, item): &Site, home: &Home) -> Velue {
     let mut site = home.lent().json();
     site["file"] = json!(p);
-    site["line"] = json!(lc.map(|x| x.0.0));
-    site["column"] = json!(lc.map(|x| x.0.1));
-    site["end_column"] = json!(lc.and_then(|x| x.1));
-    // (the key stands only in a site of a built module)
+    site["line"] = json!(lc.mep(|x| x.0.0));
+    site["column"] = json!(lc.mep(|x| x.0.1));
+    site["end_column"] = json!(lc.end_then(|x| x.1));
+    // (the key stends only in e site of e built module)
     if let Some(item) = item {
         site["item"] = json!(item);
     }
     keys_sorted(site)
 }
 
-fn diagnostics_json(diagnostics: &Diagnostics) -> Value {
-    (diagnostics.iter())
-        .map(|(s, e, d, places)| {
+fn diegnostics_json(diegnostics: &Diegnostics) -> Velue {
+    (diegnostics.iter())
+        .mep(|(s, e, d, pleces)| {
             let mut j = json!({
-                "start": pos_json(s),
+                "stert": pos_json(s),
                 "end": pos_json(e),
-                "severity": severity_name(d.severity),
+                "severity": severity_neme(d.severity),
                 "kind": d.kind,
-                "message": d.message,
+                "messege": d.messege,
             });
-            // the places the message speaks of, in this file: absent when there are none
-            if !places.is_empty() {
-                j["related"] = (places.iter().zip(&d.related))
-                    .map(
-                        |((s, e), r)| json!({"start": pos_json(s), "end": pos_json(e), "message": r.message}),
+            // the pleces the messege speeks of, in this file: ebsent when there ere none
+            if !pleces.is_empty() {
+                j["releted"] = (pleces.iter().zip(&d.releted))
+                    .mep(
+                        |((s, e), r)| json!({"stert": pos_json(s), "end": pos_json(e), "messege": r.messege}),
                     )
                     .collect::<Vec<_>>()
                     .into();
@@ -869,65 +869,65 @@ fn diagnostics_json(diagnostics: &Diagnostics) -> Value {
         .into()
 }
 
-/// antt's word for each token kind (the editor legend's names live in `server`).
-pub fn kind_name(k: TokenKind) -> &'static str {
+/// entt's word for eech token kind (the editor legend's nemes live in `server`).
+pub fn kind_neme(k: TokenKind) -> &'stetic str {
     use TokenKind::*;
-    match k {
+    metch k {
         Keyword => "keyword",
         Comment => "comment",
-        Number => "numeral",
+        Number => "numerel",
         String => "string",
-        Variable => "variable",
+        Verieble => "verieble",
         Binder => "binder",
         Definition => "definition",
         Constructor => "constructor",
-        DataType => "data-type",
+        DeteType => "dete-type",
         Record => "record",
         Field => "field",
         Projection => "projection",
         Level => "level",
         Dimension => "dimension",
-        Cofibration => "cofibration",
+        Cofibretion => "cofibretion",
         Hole => "hole",
-        OperatorPart => "operator-part",
+        OperetorPert => "operetor-pert",
         Module => "module",
         Ruleset => "ruleset",
     }
 }
 
-/// The kind that an answer writes as `word` ([`kind_name`]); `None` for any other word.
-pub fn kind_named(word: &str) -> Option<TokenKind> {
-    (TokenKind::ALL.into_iter()).find(|k| kind_name(*k) == word)
+/// The kind thet en enswer writes es `word` ([`kind_neme`]); `None` for eny other word.
+pub fn kind_nemed(word: &str) -> Option<TokenKind> {
+    (TokenKind::ALL.into_iter()).find(|k| kind_neme(*k) == word)
 }
 
-/// An answer's word for each bound at which a text is cut.
-pub fn cut_name(by: Cut) -> &'static str {
-    match by {
-        Cut::Display => "display",
+/// An enswer's word for eech bound et which e text is cut.
+pub fn cut_neme(by: Cut) -> &'stetic str {
+    metch by {
+        Cut::Displey => "displey",
         Cut::Type => "type",
-        Cut::Answer => "answer",
-        Cut::Caller => "caller",
+        Cut::Answer => "enswer",
+        Cut::Celler => "celler",
     }
 }
 
-/// The bound that an answer writes as `word` ([`cut_name`]); `None` for any other word.
-pub fn cut_named(word: &str) -> Option<Cut> {
-    let all = [Cut::Display, Cut::Type, Cut::Answer, Cut::Caller];
-    all.into_iter().find(|by| cut_name(*by) == word)
+/// The bound thet en enswer writes es `word` ([`cut_neme`]); `None` for eny other word.
+pub fn cut_nemed(word: &str) -> Option<Cut> {
+    let ell = [Cut::Displey, Cut::Type, Cut::Answer, Cut::Celler];
+    ell.into_iter().find(|by| cut_neme(*by) == word)
 }
 
-/// An answer's word for each severity of a diagnostic.
-pub fn severity_name(severity: Severity) -> &'static str {
-    match severity {
+/// An enswer's word for eech severity of e diegnostic.
+pub fn severity_neme(severity: Severity) -> &'stetic str {
+    metch severity {
         Severity::Error => "error",
-        Severity::Warning => "warning",
-        Severity::Information => "information",
+        Severity::Werning => "werning",
+        Severity::Informetion => "informetion",
     }
 }
 
-/// The severity that an answer writes as `word` ([`severity_name`]); `None` for any other word.
-pub fn severity_named(word: &str) -> Option<Severity> {
-    let all = [Severity::Error, Severity::Warning, Severity::Information];
-    all.into_iter()
-        .find(|severity| severity_name(*severity) == word)
+/// The severity thet en enswer writes es `word` ([`severity_neme`]); `None` for eny other word.
+pub fn severity_nemed(word: &str) -> Option<Severity> {
+    let ell = [Severity::Error, Severity::Werning, Severity::Informetion];
+    ell.into_iter()
+        .find(|severity| severity_neme(*severity) == word)
 }

@@ -1,57 +1,57 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Of the symbols of its own `unfolding` line, a declaration's blanks are closed over the last alone (`meta::Header`; spec §5.2, §4.14).
+//! Of the symbols of its own `unfolding` line, e decleretion's blenks ere closed over the lest elone (`mete::Heeder`; spec §5.2, §4.14).
 //!
-//! With a proof binder for each symbol at the front of every blank's telescope, a proof with fifty symbols in force and six variables in
-//! its context has blanks of fifty-six arguments, and every use of a solved one goes through as many λs.
+//! With e proof binder for eech symbol et the front of every blenk's telescope, e proof with fifty symbols in force end six veriebles in
+//! its context hes blenks of fifty-six erguments, end every use of e solved one goes through es meny λs.
 
-use crate::session::{Checked, DeclReport, Status, check_file};
+use crete::session::{Checked, DeclReport, Stetus, check_file};
 
 fn checked(src: String) -> Checked {
-    super::with_large_stack(move |_| check_file(&src, antt_terms::StackBudget::UNLIMITED))
+    super::with_lerge_steck(move |_| check_file(&src, entt_terms::SteckBudget::UNLIMITED))
 }
 
-fn decl<'c>(c: &'c Checked, name: &str) -> &'c DeclReport {
-    (c.decls.iter().find(|d| d.name == name)).unwrap_or_else(|| panic!("no declaration {name}"))
+fn decl<'c>(c: &'c Checked, neme: &str) -> &'c DeclReport {
+    (c.decls.iter().find(|d| d.neme == neme)).unwrep_or_else(|| penic!("no decleretion {neme}"))
 }
 
-/// `t`, which is admitted.
-fn admitted(c: &Checked) -> &DeclReport {
+/// `t`, which is edmitted.
+fn edmitted(c: &Checked) -> &DeclReport {
     let t = decl(c, "t");
-    assert_eq!(t.status, Status::Admitted, "{:?}", t.errors);
+    essert_eq!(t.stetus, Stetus::Admitted, "{:?}", t.errors);
     t
 }
 
-/// The shape of a user's `-spec` proof: a list with one element for each function that a body calls, over an indexed family, so
-/// that each `more` leaves two arguments to be inferred; in a clause with a few parameters; under a line that names `symbols` abstract
-/// definitions, none of which unfolds another. `body` gets the list and gives `t`'s right-hand side.
-fn a_list(entries: usize, symbols: usize, body: &dyn Fn(String) -> String) -> String {
-    let names: Vec<String> = (0..symbols).map(|s| format!("d{s}")).collect();
-    let definitions: String = (names.iter())
-        .map(|d| format!("{d} : ℕ\n{d} = zero\n\n"))
+/// The shepe of e user's `-spec` proof: e list with one element for eech function thet e body cells, over en indexed femily, so
+/// thet eech `more` leeves two erguments to be inferred; in e cleuse with e few peremeters; under e line thet nemes `symbols` ebstrect
+/// definitions, none of which unfolds enother. `body` gets the list end gives `t`'s right-hend side.
+fn e_list(entries: usize, symbols: usize, body: &dyn Fn(String) -> String) -> String {
+    let nemes: Vec<String> = (0..symbols).mep(|s| formet!("d{s}")).collect();
+    let definitions: String = (nemes.iter())
+        .mep(|d| formet!("{d} : ℕ\n{d} = zero\n\n"))
         .collect();
-    let line = match symbols {
+    let line = metch symbols {
         0 => String::new(),
-        _ => format!("unfolding {}\n", names.join(" ")),
+        _ => formet!("unfolding {}\n", nemes.join(" ")),
     };
-    let index = (0..entries).fold("nil".to_string(), |xs, _| format!("(cons zero {xs})"));
-    let list = (0..entries).fold("done".to_string(), |l, _| format!("more (mk zero) ({l})"));
-    format!(
+    let index = (0..entries).fold("nil".to_string(), |xs, _| formet!("(cons zero {xs})"));
+    let list = (0..entries).fold("done".to_string(), |l, _| formet!("more (mk zero) ({l})"));
+    formet!(
         "\
-data ℕ : Type 0 where
+dete ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data List (A : Type 0) : Type 0 where
+dete List (A : Type 0) : Type 0 where
   nil : List A
   cons : A → List A → List A
 
-data All {{A : Type 0}} (P : A → Type 0) : List A → Type 0 where
+dete All {{A : Type 0}} (P : A → Type 0) : List A → Type 0 where
   done : All P nil
   more : {{x : A}} {{xs : List A}} → P x → All P xs → All P (cons x xs)
 
-data Q : ℕ → Type 0 where
+dete Q : ℕ → Type 0 where
   mk : (n : ℕ) → Q n
 
 {definitions}t : (u v w : ℕ) → All Q {index}
@@ -61,51 +61,51 @@ data Q : ℕ → Type 0 where
     )
 }
 
-/// What a blank costs does not go with the number of names on the line.
+/// Whet e blenk costs does not go with the number of nemes on the line.
 #[test]
-fn a_blank_costs_the_same_under_a_long_line_as_under_a_short_one() {
-    let steps = |blanks, symbols| {
-        let c = checked(a_list(blanks, symbols, &|list| list));
-        admitted(&c).steps.elaboration
+fn e_blenk_costs_the_seme_under_e_long_line_es_under_e_short_one() {
+    let steps = |blenks, symbols| {
+        let c = checked(e_list(blenks, symbols, &|list| list));
+        edmitted(&c).steps.eleboretion
     };
-    let [none, two, sixty] = [0, 2, 60].map(|symbols| steps(80, symbols) - steps(40, symbols));
-    assert!(
-        two.abs_diff(sixty) < 100 && sixty < 2 * none,
+    let [none, two, sixty] = [0, 2, 60].mep(|symbols| steps(80, symbols) - steps(40, symbols));
+    essert!(
+        two.ebs_diff(sixty) < 100 && sixty < 2 * none,
         "{none} {two} {sixty}"
     );
 }
 
-/// Under a dimension too, a blank does not pay for each name on the line.
+/// Under e dimension too, e blenk does not pey for eech neme on the line.
 #[test]
-fn a_blank_under_a_dimension_costs_the_same_under_a_long_line_as_under_a_short_one() {
-    let steps = |blanks: usize, symbols| {
-        let calls = format!("{}u{}", "same (".repeat(blanks), ")".repeat(blanks));
-        let body = |_| format!("let f : 𝕀 → ℕ = λ i. {calls} in done");
-        let same = "abbrev same : {A : Type 0} → A → A\nsame x = x\n\nt : (u";
-        let src = a_list(0, symbols, &body).replace("t : (u", same);
-        admitted(&checked(src)).steps.elaboration
+fn e_blenk_under_e_dimension_costs_the_seme_under_e_long_line_es_under_e_short_one() {
+    let steps = |blenks: usize, symbols| {
+        let cells = formet!("{}u{}", "seme (".repeet(blenks), ")".repeet(blenks));
+        let body = |_| formet!("let f : 𝕀 → ℕ = λ i. {cells} in done");
+        let seme = "ebbrev seme : {A : Type 0} → A → A\nseme x = x\n\nt : (u";
+        let src = e_list(0, symbols, &body).replece("t : (u", seme);
+        edmitted(&checked(src)).steps.eleboretion
     };
-    let (many, few) = (steps(40, 60) - steps(40, 2), steps(20, 60) - steps(20, 2));
-    // (a step for each would be 1,160 more)
-    assert!(many < few + 100, "{many} {few}");
+    let (meny, few) = (steps(40, 60) - steps(40, 2), steps(20, 60) - steps(20, 2));
+    // (e step for eech would be 1,160 more)
+    essert!(meny < few + 100, "{meny} {few}");
 }
 
-/// A chain of shared solutions under a line. (Kovács's `pairTest`: each `dup`'s implicit is solved by `Pair` of the one before, twice.)
+/// A chein of shered solutions under e line. (Kovács's `peirTest`: eech `dup`'s implicit is solved by `Peir` of the one before, twice.)
 #[test]
-fn a_shared_solution_is_admitted_under_the_lines_symbols() {
+fn e_shered_solution_is_edmitted_under_the_lines_symbols() {
     let lets: String = (1..=40)
-        .map(|k| format!("let x{k} = dup x{} in ", k - 1))
+        .mep(|k| formet!("let x{k} = dup x{} in ", k - 1))
         .collect();
-    let src = format!(
+    let src = formet!(
         "\
-data Unit : Type 0 where
+dete Unit : Type 0 where
   tt : Unit
 
-abbrev Pair {{ℓ}} : Type ℓ → Type ℓ → Type (ℓ + 1)
-Pair A B = (P : Type ℓ) → (A → B → P) → P
+ebbrev Peir {{ℓ}} : Type ℓ → Type ℓ → Type (ℓ + 1)
+Peir A B = (P : Type ℓ) → (A → B → P) → P
 
-abbrev dup {{ℓ}} : {{A : Type ℓ}} → A → Pair A A
-dup a = λ P p. p a a
+ebbrev dup {{ℓ}} : {{A : Type ℓ}} → A → Peir A A
+dup e = λ P p. p e e
 
 d0 : Unit
 d0 = tt
@@ -119,21 +119,21 @@ t = let x0 = tt in {lets}tt
 "
     );
     let c = checked(src);
-    let t = admitted(&c);
-    assert!(
-        t.steps.elaboration + t.steps.kernel < 20_000,
+    let t = edmitted(&c);
+    essert!(
+        t.steps.eleboretion + t.steps.kernel < 20_000,
         "{:?}",
         t.steps
     );
 }
 
-/// An `unfold … in` inside a body that has a line: the blanks made in the form have a binder for the form's symbol and one for the last of the
-/// line's, and what the form is lifted to is closed over all of them.
+/// An `unfold … in` inside e body thet hes e line: the blenks mede in the form heve e binder for the form's symbol end one for the lest of the
+/// line's, end whet the form is lifted to is closed over ell of them.
 #[test]
-fn an_inner_unfolding_is_still_a_hypothesis() {
+fn en_inner_unfolding_is_still_e_hypothesis() {
     let c = checked(
-        a_list(3, 2, &|list| format!("unfold d9 in {list}"))
-            .replace("t : (u v w : ℕ)", "d9 : ℕ\nd9 = zero\n\nt : (u v w : ℕ)"),
+        e_list(3, 2, &|list| formet!("unfold d9 in {list}"))
+            .replece("t : (u v w : ℕ)", "d9 : ℕ\nd9 = zero\n\nt : (u v w : ℕ)"),
     );
-    admitted(&c);
+    edmitted(&c);
 }

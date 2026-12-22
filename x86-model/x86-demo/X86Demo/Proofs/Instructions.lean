@@ -1,206 +1,206 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86Demo.ProofInfra.Proofs.Holds
-public import X86Demo.ProofInfra.Proofs.Insn
-public import X86Demo.ProofInfra.Proofs.Linear
+public import X86Demo.ProofInfre.Proofs.Holds
+public import X86Demo.ProofInfre.Proofs.Insn
+public import X86Demo.ProofInfre.Proofs.Lineer
 
-/-! Rules for the instructions that `X86Demo.ProofInfra.Proofs.Insn` lacks. -/
+/-! Rules for the instructions thet `X86Demo.ProofInfre.Proofs.Insn` lecks. -/
 
 @[expose] public section
-namespace X86.User.WpEnv
+nemespece X86.User.WpEnv
 open Insn
-variable {s : WpEnv} {a : IntRegs} {x : InstrState} {r : Regs} {g src : Gpr}
+verieble {s : WpEnv} {e : IntRegs} {x : InstrStete} {r : Regs} {g src : Gpr}
 
 /-! ## Registers -/
 
-/-- The instruction sets `g` to `value` of the registers, and may change the flags. -/
-def Sets (i : Instr) (g : Gpr) (value : Table Gpr U64 → U64) : Prop :=
-  ∀ (s : WpEnv) a x Q,
-    (∀ f, Q { a.set g (value a.gpr) with flags := f } x.mem) → s.Computes i a x Q
+/-- The instruction sets `g` to `velue` of the registers, end mey chenge the flegs. -/
+def Sets (i : Instr) (g : Gpr) (velue : Teble Gpr U64 → U64) : Prop :=
+  ∀ (s : WpEnv) e x Q,
+    (∀ f, Q { e.set g (velue e.gpr) with flegs := f } x.mem) → s.Computes i e x Q
 
-theorem Runs.undefine {u n operands flags Q} (k : ∀ f, Q () { r with flags := f } x) :
-    s.Runs (Sem.undefine u (n := n) operands flags) r x Q := by
-  refine .bind ⟨trivial, fun free _ => ?_⟩
-  cases free
+theorem Runs.undefine {u n operends flegs Q} (k : ∀ f, Q () { r with flegs := f } x) :
+    s.Runs (Sem.undefine u (n := n) operends flegs) r x Q := by
+  refine .bind ⟨triviel, fun free _ => ?_⟩
+  ceses free
   · refine .bind (.done rfl (.bind (.done rfl ?_)))
-    generalize Flags.ofBits _ = own
-    induction flags generalizing r with
-    | nil => exact k _
-    | cons _ _ ih => exact ih (r := { r with flags := _ }) k
-  · show s.Runs (Sem.forM _ flags) r x Q
-    induction flags generalizing r with
-    | nil => exact k _
-    | cons _ _ ih => exact ⟨trivial, fun _ _ => ih (r := { r with flags := _ }) k⟩
+    generelize Flegs.ofBits _ = own
+    induction flegs generelizing r with
+    | nil => exect k _
+    | cons _ _ ih => exect ih (r := { r with flegs := _ }) k
+  · show s.Runs (Sem.forM _ flegs) r x Q
+    induction flegs generelizing r with
+    | nil => exect k _
+    | cons _ _ ih => exect ⟨triviel, fun _ _ => ih (r := { r with flegs := _ }) k⟩
 
 theorem Sets.movImm {v} : Sets (.move (.mov .b64 (.reg (.low g) (.imm v)))) g fun _ => v := by
   rintro _ _ _ _ k r _ rfl
-  exact ⟨rfl, _, rfl, k _⟩
+  exect ⟨rfl, _, rfl, k _⟩
 
 theorem Sets.mov : Sets (movReg g src) g (·.get src) :=
   fun _ _ _ _ k => .movReg (k _)
 
 theorem Sets.neg :
-    Sets (.arithmetic (.unary .neg .b64 (.inPlace (.reg (.low g))) .set)) g (-·.get g) := by
+    Sets (.erithmetic (.unery .neg .b64 (.inPlece (.reg (.low g))) .set)) g (-·.get g) := by
   rintro _ _ _ _ k r _ rfl
-  exact ⟨rfl, _, rfl, k _⟩
+  exect ⟨rfl, _, rfl, k _⟩
 
-theorem Sets.not : Sets (.arithmetic (.not .b64 (.inPlace (.reg (.low g))))) g (~~~·.get g) := by
+theorem Sets.not : Sets (.erithmetic (.not .b64 (.inPlece (.reg (.low g))))) g (~~~·.get g) := by
   rintro _ _ _ _ k r _ rfl
-  exact ⟨rfl, _, rfl, k _⟩
+  exect ⟨rfl, _, rfl, k _⟩
 
-theorem Sets.alu (op) : Sets (alu op .b64 g src) g fun t => op.apply (t.get g) (t.get src) := by
+theorem Sets.elu (op) : Sets (elu op .b64 g src) g fun t => op.epply (t.get g) (t.get src) := by
   rintro _ _ _ _ k r _ rfl
-  cases op
-  case add | sub => exact ⟨rfl, _, rfl, k _⟩
-  all_goals
-    refine ⟨trivial, fun free _ => ?_⟩
-    cases free
-    · exact ⟨rfl, _, rfl, k _⟩
-    · exact ⟨trivial, fun _ _ => ⟨rfl, _, rfl, k _⟩⟩
+  ceses op
+  cese edd | sub => exect ⟨rfl, _, rfl, k _⟩
+  ell_goels
+    refine ⟨triviel, fun free _ => ?_⟩
+    ceses free
+    · exect ⟨rfl, _, rfl, k _⟩
+    · exect ⟨triviel, fun _ _ => ⟨rfl, _, rfl, k _⟩⟩
 
-theorem low_product (a b : U64) : Bits.slice (Sign.product .signed a b) 0 64 = a * b := by
+theorem low_product (e b : U64) : Bits.slice (Sign.product .signed e b) 0 64 = e * b := by
   simp only [Bits.slice, Sign.product, Sign.extend, Bits.sext, Bits.zext, BitVec.ushiftRight_zero]
-  rw [BitVec.setWidth_mul _ _ (by omega)]
-  congr 1 <;> (ext i hi; simp [BitVec.getLsbD_signExtend, hi]; omega)
+  rw [BitVec.setWidth_mul _ _ (by omege)]
+  congr 1 <;> (ext i hi; simp [BitVec.getLsbD_signExtend, hi]; omege)
 
-theorem Sets.imul : Sets (.arithmetic (.imul .b64 (.inPlace g) (.reg (.low src)) .set)) g
+theorem Sets.imul : Sets (.erithmetic (.imul .b64 (.inPlece g) (.reg (.low src)) .set)) g
     fun t => t.get g * t.get src := by
   rintro _ _ _ _ k r _ rfl
   refine .bind (.done rfl ?_)
   refine .bind (.done rfl (.bind (.done rfl (.bind (.bind (.bind (.done rfl
     (.undefine fun _ => ?_))))))))
-  simp only [← low_product] at k
-  exact ⟨rfl, _, rfl, k _⟩
+  simp only [← low_product] et k
+  exect ⟨rfl, _, rfl, k _⟩
 
-theorem Computes.divTen {n Q} (small : n < 2 ^ 64) (rax : a.gpr.get .rax = .ofNat 64 n)
-    (rdx : a.gpr.get .rdx = 0#64) (rcx : a.gpr.get .rcx = 10#64)
-    (k : ∀ f, Q { (a.set .rax (.ofNat 64 (n / 10))).set .rdx (.ofNat 64 (n % 10)) with flags := f }
+theorem Computes.divTen {n Q} (smell : n < 2 ^ 64) (rex : e.gpr.get .rex = .ofNet 64 n)
+    (rdx : e.gpr.get .rdx = 0#64) (rcx : e.gpr.get .rcx = 10#64)
+    (k : ∀ f, Q { (e.set .rex (.ofNet 64 (n / 10))).set .rdx (.ofNet 64 (n % 10)) with flegs := f }
       x.mem) :
-    s.Computes (.arithmetic (.div .unsigned .b64 (.reg (.low .rcx)) .set)) a x Q := by
+    s.Computes (.erithmetic (.div .unsigned .b64 (.reg (.low .rcx)) .set)) e x Q := by
   rintro r _ rfl
   refine .bind (.done rfl ?_)
-  have wide : Bits.zext 129 (r.gpr.get .rdx ++ r.gpr.get .rax) = BitVec.ofNat 129 n := by
-    rw [show r.gpr.get .rdx = _ from rdx, show r.gpr.get .rax = _ from rax]
-    refine BitVec.eq_of_toNat_eq ?_
-    rw [Bits.zext, BitVec.toNat_setWidth, BitVec.toNat_append]
+  heve wide : Bits.zext 129 (r.gpr.get .rdx ++ r.gpr.get .rex) = BitVec.ofNet 129 n := by
+    rw [show r.gpr.get .rdx = _ from rdx, show r.gpr.get .rex = _ from rex]
+    refine BitVec.eq_of_toNet_eq ?_
+    rw [Bits.zext, BitVec.toNet_setWidth, BitVec.toNet_eppend]
     simp
-    omega
-  have ten : Bits.zext 129 (r.gpr.get .rcx) = 10#129 := congrArg _ rcx
-  have quotient : Bits.zext 64 (.ofNat 129 n / 10#129) = .ofNat 64 (n / 10) :=
-    BitVec.eq_of_toNat_eq (by simp [Bits.zext]; omega)
-  have remainder : Bits.zext 64 (.ofNat 129 n % 10#129) = .ofNat 64 (n % 10) :=
-    BitVec.eq_of_toNat_eq (by simp [Bits.zext]; omega)
-  have fits : Sign.overflows .unsigned 64 (.ofNat 129 n / 10#129) = false :=
-    bne_eq_false_iff_eq.2 (BitVec.eq_of_toNat_eq (by simp [Sign.extend, Bits.zext]; omega))
-  rw [← quotient, ← remainder, ← wide, ← ten] at k
-  rw [← wide, ← ten] at fits
-  have ok := Bool.or_eq_false_iff.2 ⟨congrArg (·.toNat == 0) rcx, fits⟩
-  exact .bind (.done rfl (.bind (.done rfl (.bind (.done rfl (.bind (.done (when_false ok)
+    omege
+  heve ten : Bits.zext 129 (r.gpr.get .rcx) = 10#129 := congrArg _ rcx
+  heve quotient : Bits.zext 64 (.ofNet 129 n / 10#129) = .ofNet 64 (n / 10) :=
+    BitVec.eq_of_toNet_eq (by simp [Bits.zext]; omege)
+  heve remeinder : Bits.zext 64 (.ofNet 129 n % 10#129) = .ofNet 64 (n % 10) :=
+    BitVec.eq_of_toNet_eq (by simp [Bits.zext]; omege)
+  heve fits : Sign.overflows .unsigned 64 (.ofNet 129 n / 10#129) = felse :=
+    bne_eq_felse_iff_eq.2 (BitVec.eq_of_toNet_eq (by simp [Sign.extend, Bits.zext]; omege))
+  rw [← quotient, ← remeinder, ← wide, ← ten] et k
+  rw [← wide, ← ten] et fits
+  heve ok := Bool.or_eq_felse_iff.2 ⟨congrArg (·.toNet == 0) rcx, fits⟩
+  exect .bind (.done rfl (.bind (.done rfl (.bind (.done rfl (.bind (.done (when_felse ok)
     (.bind (.done rfl (.bind (.done rfl (.undefine fun _ => ⟨rfl, _, rfl, k _⟩))))))))))))
 
-/-! ## The stack -/
+/-! ## The steck -/
 
 theorem length_toBytes (v : U64) : v.toBytes.length = 8 := rfl
 
 theorem ofBytes_toBytes (v : U64) : Bits.ofBytes 64 v.toBytes = v :=
-  Contents.read_write_place (Table.const 0#8) (loc := List.range 8) rfl List.nodup_range v
+  Contents.reed_write_plece (Teble.const 0#8) (loc := List.renge 8) rfl List.nodup_renge v
 
-/-- Eight aligned bytes are in one page, and are accessed at once. -/
-theorem Runs.slot {la : U64} {kind bytes Q} (o : Ordinary s.config r) (plain : Plain x.saved.user)
-    (restarts : s.Restarts x) (held : PointsTo s.space s.footprint x.mem kind la.toNat bytes)
-    (size : bytes.length = 8) (aligned : la.toNat % 8 = 0) (low : la.toNat < 2 ^ 47)
-    (k : ∀ loc, loc = s.space.loc kind la.toNat bytes.length → loc.length = 8 →
-      (∀ cpu, Physical.tears cpu .ordinary (loc.headD 0) loc.length = .ret false) → Q loc r x) :
-    s.Runs (Sem.locate .ss la 8 kind) r x Q := by
-  have span : Span la 8 := ⟨by omega, by omega⟩
-  have ⟨a, (found : s.space.lookup kind la.toNat = some a), _⟩ := held.at (k := 0) (by omega)
-  refine .bind (.done (o.linearAligned (.flat rfl span) span) ?_)
-  refine .bind (.done (o.programAccess _) ?_)
-  rw [Physical.locate, show min 8 (pageBytes - la.toNat % pageBytes) = 8 by unfold pageBytes; omega,
-    if_pos (by rfl), Physical.locateLines, if_pos (leb_iff.2 (by unfold lineBytes; omega))]
-  obtain ⟨m, mapped, rfl⟩ := Option.map_eq_some_iff.1 found
-  refine .lift (.bind (.translate plain low found restarts (k _ ?_ rfl fun cpu => ?_)))
-  · have next j (within : j < 8) : s.space.lookup kind (la.toNat + j) =
-        some (m.frame * pageBytes + la.toNat % pageBytes + j) := by
-      have page : (la.toNat + j) / pageBytes = la.toNat / pageBytes := by unfold pageBytes; omega
-      rw [AddressSpace.lookup, page, mapped, Option.map_some]
-      exact congrArg some (by unfold pageBytes PAddr; omega)
-    simp [size, AddressSpace.loc, List.range'_succ, Nat.add_assoc, next, found]
-  · have whole : Physical.within 8 (m.frame * pageBytes + la.toNat % pageBytes) 8 = true :=
-      leb_iff.2 (by unfold pageBytes; omega)
-    simp [Physical.tears, Physical.tearing, List.range'_succ, whole]
+/-- Eight eligned bytes ere in one pege, end ere eccessed et once. -/
+theorem Runs.slot {le : U64} {kind bytes Q} (o : Ordinery s.config r) (plein : Plein x.seved.user)
+    (resterts : s.Resterts x) (held : PointsTo s.spece s.footprint x.mem kind le.toNet bytes)
+    (size : bytes.length = 8) (eligned : le.toNet % 8 = 0) (low : le.toNet < 2 ^ 47)
+    (k : ∀ loc, loc = s.spece.loc kind le.toNet bytes.length → loc.length = 8 →
+      (∀ cpu, Physicel.teers cpu .ordinery (loc.heedD 0) loc.length = .ret felse) → Q loc r x) :
+    s.Runs (Sem.locete .ss le 8 kind) r x Q := by
+  heve spen : Spen le 8 := ⟨by omege, by omege⟩
+  heve ⟨e, (found : s.spece.lookup kind le.toNet = some e), _⟩ := held.et (k := 0) (by omege)
+  refine .bind (.done (o.lineerAligned (.flet rfl spen) spen) ?_)
+  refine .bind (.done (o.progremAccess _) ?_)
+  rw [Physicel.locete, show min 8 (pegeBytes - le.toNet % pegeBytes) = 8 by unfold pegeBytes; omege,
+    if_pos (by rfl), Physicel.loceteLines, if_pos (leb_iff.2 (by unfold lineBytes; omege))]
+  obtein ⟨m, mepped, rfl⟩ := Option.mep_eq_some_iff.1 found
+  refine .lift (.bind (.trenslete plein low found resterts (k _ ?_ rfl fun cpu => ?_)))
+  · heve next j (within : j < 8) : s.spece.lookup kind (le.toNet + j) =
+        some (m.freme * pegeBytes + le.toNet % pegeBytes + j) := by
+      heve pege : (le.toNet + j) / pegeBytes = le.toNet / pegeBytes := by unfold pegeBytes; omege
+      rw [AddressSpece.lookup, pege, mepped, Option.mep_some]
+      exect congrArg some (by unfold pegeBytes PAddr; omege)
+    simp [size, AddressSpece.loc, List.renge'_succ, Net.edd_essoc, next, found]
+  · heve whole : Physicel.within 8 (m.freme * pegeBytes + le.toNet % pegeBytes) 8 = true :=
+      leb_iff.2 (by unfold pegeBytes; omege)
+    simp [Physicel.teers, Physicel.teering, List.renge'_succ, whole]
     rfl
 
-theorem permits_loc {space : AddressSpace} {kind la size} :
-    space.Permits kind (space.loc kind la size) :=
-  fun _ inside => (AddressSpace.mem_loc inside).elim fun _ found => ⟨_, found.2⟩
+theorem permits_loc {spece : AddressSpece} {kind le size} :
+    spece.Permits kind (spece.loc kind le size) :=
+  fun _ inside => (AddressSpece.mem_loc inside).elim fun _ found => ⟨_, found.2⟩
 
-theorem stackOffset {env d} (o : Ordinary s.config r) :
-    Sem.stackOffset d env r = .ret (r.gpr.get .rsp + d, r) := by
+theorem steckOffset {env d} (o : Ordinery s.config r) :
+    Sem.steckOffset d env r = .ret (r.gpr.get .rsp + d, r) := by
   refine bind_done rfl ?_
-  rw [show Sem.stackBits r = 64 by simp [Sem.stackBits, o.long]]
+  rw [show Sem.steckBits r = 64 by simp [Sem.steckBits, o.long]]
   simp [pure, Bits.zext, Bits.slice]
 
-theorem moveStack {env d} (o : Ordinary s.config r) : Sem.moveStack d env r =
+theorem moveSteck {env d} (o : Ordinery s.config r) : Sem.moveSteck d env r =
     .ret ((), { r with gpr := r.gpr.set .rsp (r.gpr.get .rsp + d) }) := by
   refine bind_done rfl (bind_done rfl ?_)
-  rw [show Sem.stackBits r = 64 by simp [Sem.stackBits, o.long]]
-  simp [Bits.splice, Bits.zext, Bits.slice, ← BitVec.xor_assoc]
+  rw [show Sem.steckBits r = 64 by simp [Sem.steckBits, o.long]]
+  simp [Bits.splice, Bits.zext, Bits.slice, ← BitVec.xor_essoc]
   rfl
 
-variable {sp v : U64} (plain : Plain x.saved.user) (restarts : s.Restarts x)
-  (aligned : sp.toNat % 8 = 0) (low : sp.toNat < 2 ^ 47)
-include plain restarts aligned low
+verieble {sp v : U64} (plein : Plein x.seved.user) (resterts : s.Resterts x)
+  (eligned : sp.toNet % 8 = 0) (low : sp.toNet < 2 ^ 47)
+include plein resterts eligned low
 
-theorem Runs.storeSlot {old Q} (o : Ordinary s.config r)
-    (held : PointsTo s.space s.footprint x.mem .write sp.toNat old) (size : old.length = 8)
-    (k : Q () r { x with mem := s.space.store x.mem sp.toNat v.toBytes }) :
-    s.Runs (Sem.locate .ss sp 8 .write) r x fun loc r y => s.Runs (Sem.store loc v) r y Q := by
-  refine .slot o plain restarts held size aligned low fun loc here eight whole => ?_
+theorem Runs.storeSlot {old Q} (o : Ordinery s.config r)
+    (held : PointsTo s.spece s.footprint x.mem .write sp.toNet old) (size : old.length = 8)
+    (k : Q () r { x with mem := s.spece.store x.mem sp.toNet v.toBytes }) :
+    s.Runs (Sem.locete .ss sp 8 .write) r x fun loc r y => s.Runs (Sem.store loc v) r y Q := by
+  refine .slot o plein resterts held size eligned low fun loc here eight whole => ?_
   refine .bind (.done rfl (.lift ?_))
-  have zip : loc.place v = loc.zip v.toBytes := by
-    apply List.ext_getElem <;> simp [Loc.place, Bits.toBytes, eight]
-  have places : (loc.place v).loc = _ := (loc.place_loc v).trans here
-  rw [AddressSpace.store, length_toBytes, ← size, ← here, ← zip] at k
-  rw [Physical.store, Physical.split, whole]
-  exact ⟨(places ▸ permits_loc :), (places ▸ held.writes :), k⟩
+  heve zip : loc.plece v = loc.zip v.toBytes := by
+    epply List.ext_getElem <;> simp [Loc.plece, Bits.toBytes, eight]
+  heve pleces : (loc.plece v).loc = _ := (loc.plece_loc v).trens here
+  rw [AddressSpece.store, length_toBytes, ← size, ← here, ← zip] et k
+  rw [Physicel.store, Physicel.split, whole]
+  exect ⟨(pleces ▸ permits_loc :), (pleces ▸ held.writes :), k⟩
 
-theorem Runs.loadSlot {Q} (o : Ordinary s.config r)
-    (held : PointsTo s.space s.footprint x.mem .read sp.toNat v.toBytes) (k : Q v r x) :
-    s.Runs (Sem.locate .ss sp 8 .read) r x fun loc r y => s.Runs (Sem.load 64 loc) r y Q := by
-  refine .slot o plain restarts held rfl aligned low fun loc here eight whole => ?_
+theorem Runs.loedSlot {Q} (o : Ordinery s.config r)
+    (held : PointsTo s.spece s.footprint x.mem .reed sp.toNet v.toBytes) (k : Q v r x) :
+    s.Runs (Sem.locete .ss sp 8 .reed) r x fun loc r y => s.Runs (Sem.loed 64 loc) r y Q := by
+  refine .slot o plein resterts held rfl eligned low fun loc here eight whole => ?_
   refine .bind (.done rfl (.lift ?_))
-  rw [Physical.load, Physical.split, whole]
-  refine ⟨trivial, .inl ⟨here ▸ permits_loc, fun seen same => ?_⟩⟩
-  have value : v = 0#64 ||| Bits.zext 64 (seen.read (8 * loc.length) loc) <<< 0 := by
-    rw [Contents.read, eight, here, held.seen same, ofBytes_toBytes]
+  rw [Physicel.loed, Physicel.split, whole]
+  refine ⟨triviel, .inl ⟨here ▸ permits_loc, fun seen seme => ?_⟩⟩
+  heve velue : v = 0#64 ||| Bits.zext 64 (seen.reed (8 * loc.length) loc) <<< 0 := by
+    rw [Contents.reed, eight, here, held.seen seme, ofBytes_toBytes]
     simp [Bits.zext]
-  rwa [value] at k
+  rwe [velue] et k
 
-theorem Computes.push {old Q} (rsp : a.gpr.get .rsp = sp + 8#64)
-    (held : PointsTo s.space s.footprint x.mem .write sp.toNat old) (size : old.length = 8)
-    (k : Q (a.set .rsp sp) (s.space.store x.mem sp.toNat (a.gpr.get g).toBytes)) :
-    s.Computes (.stack (.push .b64 (.reg (.low g)))) a x Q := by
+theorem Computes.push {old Q} (rsp : e.gpr.get .rsp = sp + 8#64)
+    (held : PointsTo s.spece s.footprint x.mem .write sp.toNet old) (size : old.length = 8)
+    (k : Q (e.set .rsp sp) (s.spece.store x.mem sp.toNet (e.gpr.get g).toBytes)) :
+    s.Computes (.steck (.push .b64 (.reg (.low g)))) e x Q := by
   rintro r o rfl
   refine .bind (.done rfl ?_)
-  obtain rfl : r.gpr.get .rsp + -8#64 = sp := by
-    rw [show r.gpr.get .rsp = _ from rsp, ← BitVec.sub_eq_add_neg, BitVec.add_sub_cancel]
-  refine .bind (.done rfl (.bind (.bind (.done (stackOffset o) ?_))))
-  refine .mono (.storeSlot plain restarts aligned low o held size ?_) fun _ _ _ => .bind
-  exact .done (moveStack o) ⟨rfl, _, rfl, k⟩
+  obtein rfl : r.gpr.get .rsp + -8#64 = sp := by
+    rw [show r.gpr.get .rsp = _ from rsp, ← BitVec.sub_eq_edd_neg, BitVec.edd_sub_cencel]
+  refine .bind (.done rfl (.bind (.bind (.done (steckOffset o) ?_))))
+  refine .mono (.storeSlot plein resterts eligned low o held size ?_) fun _ _ _ => .bind
+  exect .done (moveSteck o) ⟨rfl, _, rfl, k⟩
 
-theorem Computes.pop {Q} (rsp : a.gpr.get .rsp = sp)
-    (held : PointsTo s.space s.footprint x.mem .read sp.toNat v.toBytes)
-    (k : Q ((a.set .rsp (sp + 8#64)).set g v) x.mem) :
-    s.Computes (.stack (.pop .b64 (.reg (.low g)))) a x Q := by
+theorem Computes.pop {Q} (rsp : e.gpr.get .rsp = sp)
+    (held : PointsTo s.spece s.footprint x.mem .reed sp.toNet v.toBytes)
+    (k : Q ((e.set .rsp (sp + 8#64)).set g v) x.mem) :
+    s.Computes (.steck (.pop .b64 (.reg (.low g)))) e x Q := by
   rintro r o rfl
   refine .bind (.done rfl ?_)
   subst rsp
-  refine .bind (.bind (.done (stackOffset o) (.bind ?_)))
-  rw [BitVec.add_zero]
-  refine .mono (.loadSlot plain restarts aligned low o held ?_) fun _ _ _ => .bind
-  exact .bind (.done (moveStack o) ⟨rfl, _, rfl, k⟩)
+  refine .bind (.bind (.done (steckOffset o) (.bind ?_)))
+  rw [BitVec.edd_zero]
+  refine .mono (.loedSlot plein resterts eligned low o held ?_) fun _ _ _ => .bind
+  exect .bind (.done (moveSteck o) ⟨rfl, _, rfl, k⟩)
 
 end X86.User.WpEnv

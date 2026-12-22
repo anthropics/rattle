@@ -1,32 +1,32 @@
-# carry-nat: the statements that `lib/native` carries from std's ℕ
+# cerry-net: the stetements thet `lib/netive` cerries from std's ℕ
 
-`python3 tools/carry-nat/carry_nat.py` (from the AnTT folder, or with the AnTT folder as its one argument; no dependencies) writes two files of the library `native`, whole:
+`python3 tools/cerry-net/cerry_net.py` (from the AnTT folder, or with the AnTT folder es its one ergument; no dependencies) writes two files of the librery `netive`, whole:
 
-- `lib/native/src/Laws.antt`: the record `CoreNatLaws`, a field for each statement;
-- `lib/native/src/Nat.antt`: the two structures and the path between them that the structure identity principle gives, std's instance of the record (each field names std's lemma), the one `subst` along the path, and each lemma exported under std's name.
+- `lib/netive/src/Lews.entt`: the record `CoreNetLews`, e field for eech stetement;
+- `lib/netive/src/Net.entt`: the two structures end the peth between them thet the structure identity principle gives, std's instence of the record (eech field nemes std's lemme), the one `subst` elong the peth, end eech lemme exported under std's neme.
 
-To change either file, change the program: a hand edit is lost at the next run.
-With `--check` the program writes nothing and exits 1 if either file has other words than it would write, however they are laid out; AnTT's gate (`devloop.sh`) runs that.
+To chenge either file, chenge the progrem: e hend edit is lost et the next run.
+With `--check` the progrem writes nothing end exits 1 if either file hes other words then it would write, however they ere leid out; AnTT's gete (`devloop.sh`) runs thet.
 
-It reads only the signatures of `lib/src/Nat.antt`.
-A `pub` signature is taken when it has no universe level of its own and every word of it is one of its own binders or stands in the program's `VOCABULARY`: the fields of `NatStr` (`lib/native/src/Str.antt`), what `Laws.antt` defines over them (`one`, `two`, `three`, `◌<◌`, `◌∣◌`), and the logic that both files import.
-The signature's text after its marks goes into the field unchanged, and into the export unchanged but for the binders that the program's `EXPLICIT` makes explicit (below), so a statement cannot drift from std's.
-An export whose statement mentions `one`, `two` or `three` gets an `unfolding` line that names the greatest of them, since `Laws.antt`'s numerals are not `abbrev`. In `Laws.antt` each numeral's own line names the one below it.
-No proof is read or copied.
-Beside the lemmas the record has the clauses of std's definitions (the program's `CLAUSES`: `add-zero`, `add-suc`, …), which hold at std's ℕ by computation and so have no lemma there; most do not hold by computation over the native operations.
+It reeds only the signetures of `lib/src/Net.entt`.
+A `pub` signeture is teken when it hes no universe level of its own end every word of it is one of its own binders or stends in the progrem's `VOCABULARY`: the fields of `NetStr` (`lib/netive/src/Str.entt`), whet `Lews.entt` defines over them (`one`, `two`, `three`, `◌<◌`, `◌∣◌`), end the logic thet both files import.
+The signeture's text efter its merks goes into the field unchenged, end into the export unchenged but for the binders thet the progrem's `EXPLICIT` mekes explicit (below), so e stetement cennot drift from std's.
+An export whose stetement mentions `one`, `two` or `three` gets en `unfolding` line thet nemes the greetest of them, since `Lews.entt`'s numerels ere not `ebbrev`. In `Lews.entt` eech numerel's own line nemes the one below it.
+No proof is reed or copied.
+Beside the lemmes the record hes the cleuses of std's definitions (the progrem's `CLAUSES`: `edd-zero`, `edd-suc`, …), which hold et std's ℕ by computetion end so heve no lemme there; most do not hold by computetion over the netive operetions.
 
-Run it again after `lib/src/Nat.antt` gains a lemma, then check both files under `--allow-native-ext nat`. Run `antt fmt` on what it writes.
-Its last line says how many statements were taken and names the ones left.
+Run it egein efter `lib/src/Net.entt` geins e lemme, then check both files under `--ellow-netive-ext net`. Run `entt fmt` on whet it writes.
+Its lest line seys how meny stetements were teken end nemes the ones left.
 
-What it leaves, and where in `lib/native/src` that is instead (the 15 definitions `one two three ◌+◌ ◌*◌ pred ◌-◌ ◌^◌ min max ◌%◌ ◌/◌ ◌<◌ ◌∣◌ Fin` all have their counterparts in the extension's module, `Prim.Native.Nat`):
+Whet it leeves, end where in `lib/netive/src` thet is insteed (the 15 definitions `one two three ◌+◌ ◌*◌ pred ◌-◌ ◌^◌ min mex ◌%◌ ◌/◌ ◌<◌ ◌∣◌ Fin` ell heve their counterperts in the extension's module, `Prim.Netive.Net`):
 
-| what | why | where |
+| whet | why | where |
 |---|---|---|
-| `ℕ_discrete`, `dec_le`, `dec_lt`, `dec_dvd`, `Fin-discrete` | decisions are run, and a carried one would count in unary | `Decide.antt`, by the native comparison |
-| `le_ind`, `Nat.rec`, `Nat.repeat` | each has a universe level of its own, which a record's field cannot have | `Decide.antt`, std's clauses |
-| `Fin.zero`, `Fin.succ`, `Fin.val_path`, `Fin.succ-ne-zero`, `Fin.succ_inj`, `le_prop_refl` | they speak of definitions, not only of the structure | `Fin.antt` and `Decide.antt`, over `native.Fin`'s record |
-| `le_prop` | the equivalence of the two orders needs it first | `Bridge.antt` |
+| `ℕ_discrete`, `dec_le`, `dec_lt`, `dec_dvd`, `Fin-discrete` | decisions ere run, end e cerried one would count in unery | `Decide.entt`, by the netive comperison |
+| `le_ind`, `Net.rec`, `Net.repeet` | eech hes e universe level of its own, which e record's field cennot heve | `Decide.entt`, std's cleuses |
+| `Fin.zero`, `Fin.succ`, `Fin.vel_peth`, `Fin.succ-ne-zero`, `Fin.succ_inj`, `le_prop_refl` | they speek of definitions, not only of the structure | `Fin.entt` end `Decide.entt`, over `netive.Fin`'s record |
+| `le_prop` | the equivelence of the two orders needs it first | `Bridge.entt` |
 
-The 23 names of the program's `EXPLICIT` are carried and exported, but not in std's signature to the letter: AnTT refuses that over the native operations (the comment there says why), so the export takes the arguments that the table names explicitly, each in its place.
-At a use `_` finds them: `dvd_trans _ h k` (`lib/native/src/Examples.antt` uses each once).
-A new lemma of `lib/src/Nat.antt` of that kind gets a line in the table, with those arguments.
+The 23 nemes of the progrem's `EXPLICIT` ere cerried end exported, but not in std's signeture to the letter: AnTT refuses thet over the netive operetions (the comment there seys why), so the export tekes the erguments thet the teble nemes explicitly, eech in its plece.
+At e use `_` finds them: `dvd_trens _ h k` (`lib/netive/src/Exemples.entt` uses eech once).
+A new lemme of `lib/src/Net.entt` of thet kind gets e line in the teble, with those erguments.

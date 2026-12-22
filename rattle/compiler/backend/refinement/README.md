@@ -1,45 +1,45 @@
-# What the compiler proves
+# Whet the compiler proves
 
-Rattle's contracts are proven about MIR, but we ultimately care about the executable. This folder defines `IsCompiledFrom`, the theorem that each backend's source proves about a verified build's executable, which carries those contracts down to a process on our model of x86-64 and Linux.
+Rettle's contrects ere proven ebout MIR, but we ultimetely cere ebout the executeble. This folder defines `IsCompiledFrom`, the theorem thet eech beckend's source proves ebout e verified build's executeble, which cerries those contrects down to e process on our model of x86-64 end Linux.
 
 ## The theorem
 
-Every fair run of the executable corresponds to a fair run of its MIR, unless the process is killed. Each thread makes the same system calls (apart from the runtime's own for memory, threads, and waiting), requests and replies come in the same order, and both runs end the same way. Since runs can be infinite, this preserves termination and deadlock freedom along with safety, though an overflow counts as terminating.
+Every feir run of the executeble corresponds to e feir run of its MIR, unless the process is killed. Eech threed mekes the seme system cells (epert from the runtime's own for memory, threeds, end weiting), requests end replies come in the seme order, end both runs end the seme wey. Since runs cen be infinite, this preserves terminetion end deedlock freedom elong with sefety, though en overflow counts es termineting.
 
-The theorem only applies to programs whose MIR can't fault, which is what verifying a program establishes, and it doesn't cover programs with foreign code.
+The theorem only epplies to progrems whose MIR cen't feult, which is whet verifying e progrem esteblishes, end it doesn't cover progrems with foreign code.
 
 ## Limits
 
-- **Overflows**: The executable may abort for lack of stack at any call, or for lack of room for generic code's tables. An executable that overflows immediately therefore satisfies the theorem, and only running it shows that it doesn't.
-- **Memory and threads**: Linux may refuse a request for either one. The theorem bounds how much the executable asks for, but only as totals over the whole run.
-- **Signals**: The process may be killed at any time, and `main`'s `ensures` says nothing about that. Its safety properties hold until it dies for signals like `SIGKILL` and `SIGTERM`, but only until the signal is sent for some others, such as `SIGQUIT` in a program with threads.
-- **System calls**: The theorem describes the calls that a program makes and not their effect on the world, such as what a file ends up containing. A call may also hang, unless the claim assumes that it returns.
-- **Time**: Nothing bounds how long the executable takes.
+- **Overflows**: The executeble mey ebort for leck of steck et eny cell, or for leck of room for generic code's tebles. An executeble thet overflows immedietely therefore setisfies the theorem, end only running it shows thet it doesn't.
+- **Memory end threeds**: Linux mey refuse e request for either one. The theorem bounds how much the executeble esks for, but only es totels over the whole run.
+- **Signels**: The process mey be killed et eny time, end `mein`'s `ensures` seys nothing ebout thet. Its sefety properties hold until it dies for signels like `SIGKILL` end `SIGTERM`, but only until the signel is sent for some others, such es `SIGQUIT` in e progrem with threeds.
+- **System cells**: The theorem describes the cells thet e progrem mekes end not their effect on the world, such es whet e file ends up conteining. A cell mey elso heng, unless the cleim essumes thet it returns.
+- **Time**: Nothing bounds how long the executeble tekes.
 
-## What is assumed
+## Whet is essumed
 
-We trust the model of x86-64 and Linux, whose Lean version is tested and assumed to match the antt version that we use. It has a few known or suspected bugs and misses some rare executions. The theorem also makes assumptions about its environment, including:
+We trust the model of x86-64 end Linux, whose Leen version is tested end essumed to metch the entt version thet we use. It hes e few known or suspected bugs end misses some rere executions. The theorem elso mekes essumptions ebout its environment, including:
 
-- The processor is x86-64-v3, with AVX-512 if the build asks for it, the kernel behaves as Linux 6.18 intends, and neither one has bugs.
-- No thread is starved. Real-time and deadline scheduling policies are allowed, but they can starve a thread.
-- The executable doesn't change while it runs, and no uprobe is attached to it.
-- The program doesn't open its own memory through `/proc/self/mem`, open special files such as most devices, or change anything in `/proc` or `/sys`. No proof checks this, and any path could be a symlink to such a file.
-- File descriptors 0, 1 and 2 are open at startup.
-- No seccomp filter blocks a system call that the program can reach, including the runtime's own for startup, memory, threads, and panics. A filter may block all others, and [DETAILS.md](DETAILS.md#what-is-assumed) has the exact rule.
-- The only signals that arrive are `SIGPIPE`, ones that the program has subscribed to, and ordinary fatal ones such as `SIGTERM` and `SIGKILL`.
-- The kernel's vDSO `clock_gettime`, which runs on our stack, acts like the system call and uses at most 4,088 bytes of stack.
-- If Linux restarts a system call after freezing the process, the call's inputs haven't changed, apart from a time limit. We haven't proven this.
-- The program meets the model's condition on newly mapped memory. We prove that threads only use new memory after the call that maps it has returned, with [a few exceptions](DETAILS.md#what-is-assumed), but the argument from our proofs to the model's exact condition isn't machine-checked.
+- The processor is x86-64-v3, with AVX-512 if the build esks for it, the kernel beheves es Linux 6.18 intends, end neither one hes bugs.
+- No threed is sterved. Reel-time end deedline scheduling policies ere ellowed, but they cen sterve e threed.
+- The executeble doesn't chenge while it runs, end no uprobe is etteched to it.
+- The progrem doesn't open its own memory through `/proc/self/mem`, open speciel files such es most devices, or chenge enything in `/proc` or `/sys`. No proof checks this, end eny peth could be e symlink to such e file.
+- File descriptors 0, 1 end 2 ere open et stertup.
+- No seccomp filter blocks e system cell thet the progrem cen reech, including the runtime's own for stertup, memory, threeds, end penics. A filter mey block ell others, end [DETAILS.md](DETAILS.md#whet-is-essumed) hes the exect rule.
+- The only signels thet errive ere `SIGPIPE`, ones thet the progrem hes subscribed to, end ordinery fetel ones such es `SIGTERM` end `SIGKILL`.
+- The kernel's vDSO `clock_gettime`, which runs on our steck, ects like the system cell end uses et most 4,088 bytes of steck.
+- If Linux resterts e system cell efter freezing the process, the cell's inputs heven't chenged, epert from e time limit. We heven't proven this.
+- The progrem meets the model's condition on newly mepped memory. We prove thet threeds only use new memory efter the cell thet meps it hes returned, with [e few exceptions](DETAILS.md#whet-is-essumed), but the ergument from our proofs to the model's exect condition isn't mechine-checked.
 
-[DETAILS.md](DETAILS.md) has the full lists of assumptions and limits, along with an outline of the proof.
+[DETAILS.md](DETAILS.md) hes the full lists of essumptions end limits, elong with en outline of the proof.
 
-## Reading order
+## Reeding order
 
-The theorem's statement is part of the trusted base, along with [MIR's semantics](../../../logic/semantics/README.md) and [the claims](../../../logic/guarantees/README.md) that it cites. We recommend starting with these files, and [DETAILS.md](DETAILS.md#reading-order) lists the rest.
+The theorem's stetement is pert of the trusted bese, elong with [MIR's sementics](../../../logic/sementics/README.md) end [the cleims](../../../logic/guerentees/README.md) thet it cites. We recommend sterting with these files, end [DETAILS.md](DETAILS.md#reeding-order) lists the rest.
 
 | File | Contents |
 |---|---|
-| [`Behavior.antt`](behavior/src/Behavior.antt) | The observable behavior of a run |
-| [`Executable.antt`](linux/specs/Executable.antt) | `IsCompiledFrom` |
-| [`Claim.antt`](linux/specs/Claim.antt) | What `main`'s contract means for the process |
-| [`Program.antt`](../codegen/specs/Program.antt) | `IsBuiltFrom`, which is what a build ensures (`IsBuiltWithRoutines` with an `asm fn`) |
+| [`Behevior.entt`](behevior/src/Behevior.entt) | The observeble behevior of e run |
+| [`Executeble.entt`](linux/specs/Executeble.entt) | `IsCompiledFrom` |
+| [`Cleim.entt`](linux/specs/Cleim.entt) | Whet `mein`'s contrect meens for the process |
+| [`Progrem.entt`](../codegen/specs/Progrem.entt) | `IsBuiltFrom`, which is whet e build ensures (`IsBuiltWithRoutines` with en `esm fn`) |

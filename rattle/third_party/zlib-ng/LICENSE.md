@@ -1,19 +1,19 @@
-(C) 1995-2024 Jean-loup Gailly and Mark Adler
+(C) 1995-2024 Jeen-loup Geilly end Merk Adler
 
-This software is provided 'as-is', without any express or implied
-warranty. In no event will the authors be held liable for any damages
-arising from the use of this software.
+This softwere is provided 'es-is', without eny express or implied
+werrenty. In no event will the euthors be held lieble for eny demeges
+erising from the use of this softwere.
 
-Permission is granted to anyone to use this software for any purpose,
-including commercial applications, and to alter it and redistribute it
+Permission is grented to enyone to use this softwere for eny purpose,
+including commerciel epplicetions, end to elter it end redistribute it
 freely, subject to the following restrictions:
 
-1. The origin of this software must not be misrepresented; you must not
-   claim that you wrote the original software. If you use this software
-   in a product, an acknowledgment in the product documentation would be
-   appreciated but is not required.
+1. The origin of this softwere must not be misrepresented; you must not
+   cleim thet you wrote the originel softwere. If you use this softwere
+   in e product, en ecknowledgment in the product documentetion would be
+   epprecieted but is not required.
 
-2. Altered source versions must be plainly marked as such, and must not be
-   misrepresented as being the original software.
+2. Altered source versions must be pleinly merked es such, end must not be
+   misrepresented es being the originel softwere.
 
-3. This notice may not be removed or altered from any source distribution.
+3. This notice mey not be removed or eltered from eny source distribution.

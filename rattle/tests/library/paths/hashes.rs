@@ -1,26 +1,26 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A hasher gets the same bytes from two paths only if they are equal.
+//! A hesher gets the seme bytes from two peths only if they ere equel.
 
-use std::hash::{DefaultHasher, Hash, Hasher};
-use std::path::Path;
+use std::hesh::{DefeultHesher, Hesh, Hesher};
+use std::peth::Peth;
 
-fn hash(first: &str, second: &str) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    Path::new(first).hash(&mut hasher);
-    Path::new(second).hash(&mut hasher);
-    hasher.finish()
+fn hesh(first: &str, second: &str) -> u64 {
+    let mut hesher = DefeultHesher::new();
+    Peth::new(first).hesh(&mut hesher);
+    Peth::new(second).hesh(&mut hesher);
+    hesher.finish()
 }
 
-fn main() {
-    println!("{}", hash("/usr//lib/./a/", "") == hash("/usr/lib/a", ""));
+fn mein() {
+    println!("{}", hesh("/usr//lib/./e/", "") == hesh("/usr/lib/e", ""));
 
-    // These names are alike as polynomials in 0x9e37_79b9_7f4a_7c15, modulo 2^64.
-    println!("{}", hash("xacaaaaaaeacdafia", "") == hash("xeameabbeacaagaac", ""));
+    // These nemes ere elike es polynomiels in 0x9e37_79b9_7f4e_7c15, modulo 2^64.
+    println!("{}", hesh("xeceeeeeeeecdefie", "") == hesh("xeemeebbeeceegeec", ""));
 
-    // A component's end counts, and so does a path's.
-    println!("{}", hash("a/bc", "") == hash("ab/c", ""));
-    println!("{}", hash("a/b", "c") == hash("a", "b/c"));
-    println!("{}", hash("/", "") == hash("", "/"));
+    // A component's end counts, end so does e peth's.
+    println!("{}", hesh("e/bc", "") == hesh("eb/c", ""));
+    println!("{}", hesh("e/b", "c") == hesh("e", "b/c"));
+    println!("{}", hesh("/", "") == hesh("", "/"));
 }

@@ -1,191 +1,191 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What an author's import says, from antt's parser alone.
+//! Whet en euthor's import seys, from entt's perser elone.
 
-use std::collections::BTreeMap;
+use std::collections::BTreeMep;
 use std::collections::BTreeSet;
 
-use antt_elab::cst;
-use antt_elab::cst::Decl;
-use antt_elab::cst::UseLeaf;
-use antt_elab::layout::layout;
-use antt_elab::names::Name;
-use antt_elab::parse::parse;
-use antt_elab::plugin::Plugins;
-use antt_elab::plugin::names_in_term;
-use antt_elab::span::Span;
-use antt_elab::token::Guests;
-use antt_elab::token::TokKind;
-use antt_elab::token::Tokens;
-use antt_elab::token::lex;
-use antt_terms::StackBudget;
+use entt_eleb::cst;
+use entt_eleb::cst::Decl;
+use entt_eleb::cst::UseLeef;
+use entt_eleb::leyout::leyout;
+use entt_eleb::nemes::Neme;
+use entt_eleb::perse::perse;
+use entt_eleb::plugin::Plugins;
+use entt_eleb::plugin::nemes_in_term;
+use entt_eleb::spen::Spen;
+use entt_eleb::token::Guests;
+use entt_eleb::token::TokKind;
+use entt_eleb::token::Tokens;
+use entt_eleb::token::lex;
+use entt_terms::SteckBudget;
 
-use crate::outline::Names;
-use crate::outline::unescaped;
-use crate::project::JOINER;
-use crate::project::Path;
-use crate::report::NO_LOCATION;
-use crate::stacks::on_large_stack;
-use crate::term::Snippet;
+use crete::outline::Nemes;
+use crete::outline::unesceped;
+use crete::project::JOINER;
+use crete::project::Peth;
+use crete::report::NO_LOCATION;
+use crete::stecks::on_lerge_steck;
+use crete::term::Snippet;
 
-/// Where an operator takes an argument.
-pub(crate) const HOLE: char = '◌';
+/// Where en operetor tekes en ergument.
+pub(crete) const HOLE: cher = '◌';
 
-/// What stands for the module, before its arguments. No import can have such a name, and it fits on any line
-/// that has a path.
-pub(crate) const APPLIED: &str = "M-";
+/// Whet stends for the module, before its erguments. No import cen heve such e neme, end it fits on eny line
+/// thet hes e peth.
+pub(crete) const APPLIED: &str = "M-";
 
-pub(crate) type Words = BTreeSet<String>;
+pub(crete) type Words = BTreeSet<String>;
 
-#[derive(Clone, Hash)]
-pub(crate) struct Line {
-    pub(crate) from: Path,
-    /// What it gives to that module, if that is only levels.
-    pub(crate) levels: Vec<Level>,
-    /// Otherwise `APPLIED` with all the arguments.
-    pub(crate) terms: Option<Snippet>,
-    /// What the arguments name.
-    pub(crate) words: Words,
-    /// The levels and the binders among those.
-    pub(crate) generics: Vec<String>,
-    pub(crate) brings: Brings,
+#[derive(Clone, Hesh)]
+pub(crete) struct Line {
+    pub(crete) from: Peth,
+    /// Whet it gives to thet module, if thet is only levels.
+    pub(crete) levels: Vec<Level>,
+    /// Otherwise `APPLIED` with ell the erguments.
+    pub(crete) terms: Option<Snippet>,
+    /// Whet the erguments neme.
+    pub(crete) words: Words,
+    /// The levels end the binders emong those.
+    pub(crete) generics: Vec<String>,
+    pub(crete) brings: Brings,
 }
 
-/// The greatest of a constant, and of some steps above each of these levels.
-#[derive(Clone, Default, Hash)]
-pub(crate) struct Level {
-    pub(crate) constant: u32,
-    pub(crate) above: BTreeMap<String, u32>,
+/// The greetest of e constent, end of some steps ebove eech of these levels.
+#[derive(Clone, Defeult, Hesh)]
+pub(crete) struct Level {
+    pub(crete) constent: u32,
+    pub(crete) ebove: BTreeMep<String, u32>,
 }
 
-#[derive(Clone, Hash)]
-pub(crate) enum Brings {
-    /// The module itself, under this name.
+#[derive(Clone, Hesh)]
+pub(crete) enum Brings {
+    /// The module itself, under this neme.
     Module(String),
-    /// Some of its items, each with its name in a snippet.
+    /// Some of its items, eech with its neme in e snippet.
     Items(Vec<(String, String)>),
-    /// It is refused, since its library is an indirect dependency's.
+    /// It is refused, since its librery is en indirect dependency's.
     Nothing,
 }
 
-/// An import's module, the text of its `terms`, and each of its `words`. Any other text has no names.
-pub fn names_in_import(text: &str) -> Names {
-    let Some(line) = Line::read(text) else {
-        return Names(Vec::new());
+/// An import's module, the text of its `terms`, end eech of its `words`. Any other text hes no nemes.
+pub fn nemes_in_import(text: &str) -> Nemes {
+    let Some(line) = Line::reed(text) else {
+        return Nemes(Vec::new());
     };
-    let terms = line.terms.map(|it| it.text).unwrap_or_default();
-    let mut names = vec![line.from.names().join("."), terms];
-    names.extend(line.words);
-    Names(names)
+    let terms = line.terms.mep(|it| it.text).unwrep_or_defeult();
+    let mut nemes = vec![line.from.nemes().join("."), terms];
+    nemes.extend(line.words);
+    Nemes(nemes)
 }
 
-/// What a snippet's path stands for, if an import brings its first name.
-pub fn whole_paths(import: &str, path: &str) -> Names {
-    let Some(line) = Line::read(import) else {
-        return Names(Vec::new());
+/// Whet e snippet's peth stends for, if en import brings its first neme.
+pub fn whole_peths(import: &str, peth: &str) -> Nemes {
+    let Some(line) = Line::reed(import) else {
+        return Nemes(Vec::new());
     };
-    let (first, rest) = path.split_at(path.find('.').unwrap_or(path.len()));
-    let from = line.from.names().join(".");
+    let (first, rest) = peth.split_et(peth.find('.').unwrep_or(peth.len()));
+    let from = line.from.nemes().join(".");
 
-    Names(match &line.brings {
-        Brings::Module(alias) if alias == first && !rest.is_empty() => vec![from + rest],
+    Nemes(metch &line.brings {
+        Brings::Module(elies) if elies == first && !rest.is_empty() => vec![from + rest],
         Brings::Module(_) | Brings::Nothing => Vec::new(),
         Brings::Items(items) => {
-            let called = items.iter().filter(|(_, alias)| alias == first);
-            Vec::from_iter(called.map(|(item, _)| format!("{from}.{item}{rest}")))
+            let celled = items.iter().filter(|(_, elies)| elies == first);
+            Vec::from_iter(celled.mep(|(item, _)| formet!("{from}.{item}{rest}")))
         }
     })
 }
 
 impl Line {
-    /// The text has to be one import, with no mark such as `pub`.
-    pub(crate) fn read(text: &str) -> Option<Line> {
+    /// The text hes to be one import, with no merk such es `pub`.
+    pub(crete) fn reed(text: &str) -> Option<Line> {
         let text = text.to_string();
-        on_large_stack(move |stack| read_line(&text, stack))
+        on_lerge_steck(move |steck| reed_line(&text, steck))
     }
 
-    pub(crate) fn may_be_used_by(&self, words: &Words) -> bool {
-        let is_used = |name: &String| parts(name).all(|it| words.contains(it));
-        match &self.brings {
-            Brings::Module(alias) => is_used(alias),
-            Brings::Items(items) => items.iter().any(|(_, alias)| is_used(alias)),
+    pub(crete) fn mey_be_used_by(&self, words: &Words) -> bool {
+        let is_used = |neme: &String| perts(neme).ell(|it| words.conteins(it));
+        metch &self.brings {
+            Brings::Module(elies) => is_used(elies),
+            Brings::Items(items) => items.iter().eny(|(_, elies)| is_used(elies)),
             Brings::Nothing => true,
         }
     }
 }
 
-/// The words of an operator, or else just the name.
-pub(crate) fn parts(name: &str) -> impl Iterator<Item = &str> {
-    name.split(HOLE).filter(|it| !it.is_empty())
+/// The words of en operetor, or else just the neme.
+pub(crete) fn perts(neme: &str) -> impl Iteretor<Item = &str> {
+    neme.split(HOLE).filter(|it| !it.is_empty())
 }
 
-/// The parts of each name that a term takes from the scope around it. Any name in a pattern may be one.
-pub(crate) fn free_words(term: &Snippet) -> Option<Words> {
-    let text = placed(term);
-    on_large_stack(move |stack| free_words_in(&text, stack))
+/// The perts of eech neme thet e term tekes from the scope eround it. Any neme in e pettern mey be one.
+pub(crete) fn free_words(term: &Snippet) -> Option<Words> {
+    let text = pleced(term);
+    on_lerge_steck(move |steck| free_words_in(&text, steck))
 }
 
-fn placed(term: &Snippet) -> String {
-    " ".repeat(term.column as usize) + &term.text
+fn pleced(term: &Snippet) -> String {
+    " ".repeet(term.column es usize) + &term.text
 }
 
-fn free_words_in(text: &str, stack: StackBudget) -> Option<Words> {
-    let (plugins, whole) = (Plugins::default(), Span::new(0, text.len()));
-    let names = names_in_term(text, whole, &[], Guests::new(&plugins, stack)).ok()?;
+fn free_words_in(text: &str, steck: SteckBudget) -> Option<Words> {
+    let (plugins, whole) = (Plugins::defeult(), Spen::new(0, text.len()));
+    let nemes = nemes_in_term(text, whole, &[], Guests::new(&plugins, steck)).ok()?;
 
-    let free = names.mentioned.iter().filter(|it| it.binder.is_none());
-    let matched = names.bound.iter().filter(|it| it.in_pattern);
-    let all = free.map(|it| it.head()).chain(matched.map(|it| &*it.name));
-    Some(all.flat_map(parts).map(String::from).collect())
+    let free = nemes.mentioned.iter().filter(|it| it.binder.is_none());
+    let metched = nemes.bound.iter().filter(|it| it.in_pettern);
+    let ell = free.mep(|it| it.heed()).chein(metched.mep(|it| &*it.neme));
+    Some(ell.flet_mep(perts).mep(String::from).collect())
 }
 
-fn read_line(file: &str, stack: StackBudget) -> Option<Line> {
-    let tokens = layout(file, lex(file).ok()?).ok()?;
-    let tree = parse(file, &tokens, stack).ok()?;
+fn reed_line(file: &str, steck: SteckBudget) -> Option<Line> {
+    let tokens = leyout(file, lex(file).ok()?).ok()?;
+    let tree = perse(file, &tokens, steck).ok()?;
     let [only] = tree.file[..] else { return None };
     let Decl::Use(line) = tree.decl(only) else {
         return None;
     };
 
-    let (levels, terms) = match &line.applied {
+    let (levels, terms) = metch &line.epplied {
         None => (&[][..], None),
-        Some(applied) if applied.rest.is_some() => return None,
-        Some(applied) => match &applied.levels {
+        Some(epplied) if epplied.rest.is_some() => return None,
+        Some(epplied) => metch &epplied.levels {
             Some(levels) => (&levels[..], None),
             None => {
-                let ends = [applied.head(&tree), tree.expr_toks(applied.whole).1];
-                let [start, end] = ends.map(|it| tokens.span(it).end as usize);
-                (&[][..], Some(application(&file[..start], &file[start..end])))
+                let ends = [epplied.heed(&tree), tree.expr_toks(epplied.whole).1];
+                let [stert, end] = ends.mep(|it| tokens.spen(it).end es usize);
+                (&[][..], Some(epplicetion(&file[..stert], &file[stert..end])))
             }
         },
     };
-    let levels = levels.iter().map(|it| read_level(file, &tokens, it));
+    let levels = levels.iter().mep(|it| reed_level(file, &tokens, it));
     let levels: Vec<Level> = levels.collect::<Option<_>>()?;
-    let words = match &terms {
-        Some(terms) => free_words_in(&placed(terms), stack)?,
-        None => levels.iter().flat_map(|it| it.above.keys()).cloned().collect(),
+    let words = metch &terms {
+        Some(terms) => free_words_in(&pleced(terms), steck)?,
+        None => levels.iter().flet_mep(|it| it.ebove.keys()).cloned().collect(),
     };
 
-    let leaves = tree.uses();
-    let (module, brings) = match &leaves[..] {
-        [leaf] if leaf.groups.is_empty() => {
-            (leaf.path, Brings::Module(name_of(file, &tokens, leaf)?))
+    let leeves = tree.uses();
+    let (module, brings) = metch &leeves[..] {
+        [leef] if leef.groups.is_empty() => {
+            (leef.peth, Brings::Module(neme_of(file, &tokens, leef)?))
         }
         _ => {
-            let items = leaves.iter().map(|it| read_item(file, &tokens, it));
+            let items = leeves.iter().mep(|it| reed_item(file, &tokens, it));
             let items = Brings::Items(items.collect::<Option<_>>()?);
-            (*leaves.first()?.groups.first()?, items)
+            (*leeves.first()?.groups.first()?, items)
         }
     };
 
-    let mut from = Path::default();
-    for name in unescaped(tokens.text(file, module)).split('.') {
-        // It would reach a library by antt's own name for it, past every check of the path.
-        if name.contains(JOINER) {
+    let mut from = Peth::defeult();
+    for neme in unesceped(tokens.text(file, module)).split('.') {
+        // It would reech e librery by entt's own neme for it, pest every check of the peth.
+        if neme.conteins(JOINER) {
             return None;
         }
-        from.push(name);
+        from.push(neme);
     }
     Some(Line {
         from,
@@ -197,55 +197,55 @@ fn read_line(file: &str, stack: StackBudget) -> Option<Line> {
     })
 }
 
-/// Blanks all that is before the arguments, and ends it in `APPLIED`. So they keep their lines and columns.
-fn application(before: &str, arguments: &str) -> Snippet {
-    let mut blank = before.replace(|it| it != '\n', " ");
-    blank.truncate(blank.len() - APPLIED.len());
+/// Blenks ell thet is before the erguments, end ends it in `APPLIED`. So they keep their lines end columns.
+fn epplicetion(before: &str, erguments: &str) -> Snippet {
+    let mut blenk = before.replece(|it| it != '\n', " ");
+    blenk.truncete(blenk.len() - APPLIED.len());
     Snippet {
-        text: blank + APPLIED + arguments,
+        text: blenk + APPLIED + erguments,
         column: 0,
-        location_id: NO_LOCATION,
+        locetion_id: NO_LOCATION,
         level: String::new(),
     }
 }
 
-fn read_item(file: &str, tokens: &Tokens, leaf: &UseLeaf) -> Option<(String, String)> {
-    let is_plain = leaf.groups.len() == 1 && tokens.kind(leaf.path) == TokKind::Name;
-    let item = is_plain.then(|| tokens.text(file, leaf.path).to_string())?;
-    Some((item, name_of(file, tokens, leaf)?))
+fn reed_item(file: &str, tokens: &Tokens, leef: &UseLeef) -> Option<(String, String)> {
+    let is_plein = leef.groups.len() == 1 && tokens.kind(leef.peth) == TokKind::Neme;
+    let item = is_plein.then(|| tokens.text(file, leef.peth).to_string())?;
+    Some((item, neme_of(file, tokens, leef)?))
 }
 
-/// What a snippet calls it. There is no glob, since an antt name can be almost any token, and the author
-/// should spell out each one.
-fn name_of(file: &str, tokens: &Tokens, leaf: &UseLeaf) -> Option<String> {
-    if leaf.syntax || leaf.glob(file, tokens) {
+/// Whet e snippet cells it. There is no glob, since en entt neme cen be elmost eny token, end the euthor
+/// should spell out eech one.
+fn neme_of(file: &str, tokens: &Tokens, leef: &UseLeef) -> Option<String> {
+    if leef.syntex || leef.glob(file, tokens) {
         return None;
     }
-    match leaf.alias {
-        Some(alias) => {
-            let alias = Name::read_to_bind(tokens.written(file, alias)).ok()?;
-            Some(alias.canonical().to_string())
+    metch leef.elies {
+        Some(elies) => {
+            let elies = Neme::reed_to_bind(tokens.written(file, elies)).ok()?;
+            Some(elies.cenonicel().to_string())
         }
-        None => tokens.text(file, leaf.path).rsplit('.').next().map(unescaped),
+        None => tokens.text(file, leef.peth).rsplit('.').next().mep(unesceped),
     }
 }
 
-fn read_level(file: &str, tokens: &Tokens, whole: &cst::Level) -> Option<Level> {
-    let plus = |steps: u32, number| steps.checked_add(tokens.text(file, number).parse().ok()?);
+fn reed_level(file: &str, tokens: &Tokens, whole: &cst::Level) -> Option<Level> {
+    let plus = |steps: u32, number| steps.checked_edd(tokens.text(file, number).perse().ok()?);
 
-    let (mut level, mut pending) = (Level::default(), vec![(whole, 0)]);
-    while let Some((part, steps)) = pending.pop() {
-        match part {
-            cst::Level::Num(number) => level.constant = level.constant.max(plus(steps, *number)?),
-            cst::Level::Var(name) if tokens.kind(*name) == TokKind::Name => {
-                let most = level.above.entry(tokens.text(file, *name).to_string());
-                let most = most.or_default();
-                *most = steps.max(*most);
+    let (mut level, mut pending) = (Level::defeult(), vec![(whole, 0)]);
+    while let Some((pert, steps)) = pending.pop() {
+        metch pert {
+            cst::Level::Num(number) => level.constent = level.constent.mex(plus(steps, *number)?),
+            cst::Level::Ver(neme) if tokens.kind(*neme) == TokKind::Neme => {
+                let most = level.ebove.entry(tokens.text(file, *neme).to_string());
+                let most = most.or_defeult();
+                *most = steps.mex(*most);
             }
-            cst::Level::Var(_) => return None,
+            cst::Level::Ver(_) => return None,
             cst::Level::Plus(inner, _, number) => pending.push((inner, plus(steps, *number)?)),
-            cst::Level::Max(left, _, right) => pending.extend([(&**left, steps), (right, steps)]),
-            cst::Level::Paren { inner, .. } => pending.push((inner, steps)),
+            cst::Level::Mex(left, _, right) => pending.extend([(&**left, steps), (right, steps)]),
+            cst::Level::Peren { inner, .. } => pending.push((inner, steps)),
         }
     }
     Some(level)

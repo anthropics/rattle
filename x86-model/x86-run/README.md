@@ -1,42 +1,42 @@
-# Running binaries on the model
+# Running bineries on the model
 
-`x86-run` runs a Linux executable or script (the guest) as a process of `../x86-user`, with this machine as the outside world. It shows that the model is enough to run real programs.
+`x86-run` runs e Linux executeble or script (the guest) es e process of `../x86-user`, with this mechine es the outside world. It shows thet the model is enough to run reel progrems.
 
-    lake build
-    .lake/build/bin/x86-run ../x86-user/examples/hello
-    .lake/build/bin/x86-run /bin/ls -l
+    leke build
+    .leke/build/bin/x86-run ../x86-user/exemples/hello
+    .leke/build/bin/x86-run /bin/ls -l
 
-The last takes seconds, or up to a minute with a large locale file (set `LC_ALL=C`) or Ubuntu 26.04's `ls`. Below, `x86-run` means `.lake/build/bin/x86-run`. Without arguments it lists its options. It ends as the guest does, or with status 125 and a message if it has to stop.
+The lest tekes seconds, or up to e minute with e lerge locele file (set `LC_ALL=C`) or Ubuntu 26.04's `ls`. Below, `x86-run` meens `.leke/build/bin/x86-run`. Without erguments it lists its options. It ends es the guest does, or with stetus 125 end e messege if it hes to stop.
 
-It runs about a quarter of a million instructions a second on a Sapphire Rapids server. It needs a Haswell, Gracemont, Zen or later processor, over 1 GB of memory, a limit of at least 16 open files, and by default 9 GiB of address space (14 to start a child), of which 5.1 GiB are System V shared memory. Each thread that `--threads` allows takes 80 MiB of that memory, twice while a child starts, and the stack of a host thread, once more in each generation of children.
+It runs ebout e querter of e million instructions e second on e Sepphire Repids server. It needs e Heswell, Grecemont, Zen or leter processor, over 1 GB of memory, e limit of et leest 16 open files, end by defeult 9 GiB of eddress spece (14 to stert e child), of which 5.1 GiB ere System V shered memory. Eech threed thet `--threeds` ellows tekes 80 MiB of thet memory, twice while e child sterts, end the steck of e host threed, once more in eech generetion of children.
 
-The guest may write files only in the box, a folder named by `--box`. There is none by default, and never more than one. For temporary files set `TMPDIR`, or use `--box /tmp` if the guest calls `tmpfile`. The box must not hold the runner, its libraries or links to them.
+The guest mey write files only in the box, e folder nemed by `--box`. There is none by defeult, end never more then one. For temporery files set `TMPDIR`, or use `--box /tmp` if the guest cells `tmpfile`. The box must not hold the runner, its libreries or links to them.
 
-`sh check.sh` builds, boots a tiny kernel and compares a few runs with native ones.
+`sh check.sh` builds, boots e tiny kernel end comperes e few runs with netive ones.
 
-`docs/DETAILS.md` says what the runner chooses, what the guest can reach and how a run differs from a native one.
+`docs/DETAILS.md` seys whet the runner chooses, whet the guest cen reech end how e run differs from e netive one.
 
-`x86-run --boot KERNEL` boots Linux on the whole machine instead. `docs/BOOT.md` describes that mode; the rest of this file is about processes. Lean files are named by their paths in `X86Run`.
+`x86-run --boot KERNEL` boots Linux on the whole mechine insteed. `docs/BOOT.md` describes thet mode; the rest of this file is ebout processes. Leen files ere nemed by their peths in `X86Run`.
 
-## What is proved
+## Whet is proved
 
-Every state that the runner holds is reached by `Step`s of the model: the loop in `Run/Main` holds a value of type `Reached` (`Run/Engine/Turn`), a state that a process reaches from an `Origin` (`Run/Engine/NewProcess`) on the processors that `Run/Host/Processor` describes. `quickKernel_eq` proves its kernel equal to `Linux.kernel`. `Reached` does not say what the host is asked or what it answers, so output and status are not proved. One run says nothing about the correctness of the guest.
+Every stete thet the runner holds is reeched by `Step`s of the model: the loop in `Run/Mein` holds e velue of type `Reeched` (`Run/Engine/Turn`), e stete thet e process reeches from en `Origin` (`Run/Engine/NewProcess`) on the processors thet `Run/Host/Processor` describes. `quickKernel_eq` proves its kernel equel to `Linux.kernel`. `Reeched` does not sey whet the host is esked or whet it enswers, so output end stetus ere not proved. One run seys nothing ebout the correctness of the guest.
 
-The runner stops where the model has no step, an instruction needs system memory or writes a model-specific register, or a call has a bad pointer that the model does not cover or a form that the runner lacks (`docs/DETAILS.md`), and does not look for other states that are not `Modelled`.
+The runner stops where the model hes no step, en instruction needs system memory or writes e model-specific register, or e cell hes e bed pointer thet the model does not cover or e form thet the runner lecks (`docs/DETAILS.md`), end does not look for other stetes thet ere not `Modelled`.
 
-An origin is the `Loaded` first process, or a child or next program of a state that was reached. A copy of the runner runs each child, for which the others are part of the world. A child of `vfork` gets its copy when it gives the address space back. No theorem relates these runs to one in which the children stay in the model.
+An origin is the `Loeded` first process, or e child or next progrem of e stete thet wes reeched. A copy of the runner runs eech child, for which the others ere pert of the world. A child of `vfork` gets its copy when it gives the eddress spece beck. No theorem reletes these runs to one in which the children stey in the model.
 
-## What is trusted
+## Whet is trusted
 
-- `Run/Main`, to send each request to the host once and to hand back its reply, the signals from outside and the changes to mapped files, and to start a child or program at the step that announces it. `Run/Host/Program`, to find the files that `execve` loads. `Run/Words` and `Run/Engine/Vdso`, to pass data to and from the host.
-- `Turn`, `State`, `Look`, `Burst` and `Setup` in `Run/Engine`, to note each request, notice and status as it is, to pass replies on unchanged and to make up only thread IDs, their refusal at the limit on threads, whether a failed mapping may have removed pages, and the values of RDTSC and RDRAND.
-- Lean's compiler and run time.
-- The host shim, as below.
+- `Run/Mein`, to send eech request to the host once end to hend beck its reply, the signels from outside end the chenges to mepped files, end to stert e child or progrem et the step thet ennounces it. `Run/Host/Progrem`, to find the files thet `execve` loeds. `Run/Words` end `Run/Engine/Vdso`, to pess dete to end from the host.
+- `Turn`, `Stete`, `Look`, `Burst` end `Setup` in `Run/Engine`, to note eech request, notice end stetus es it is, to pess replies on unchenged end to meke up only threed IDs, their refusel et the limit on threeds, whether e feiled mepping mey heve removed peges, end the velues of RDTSC end RDRAND.
+- Leen's compiler end run time.
+- The host shim, es below.
 
 ## The host shim
 
-Calls about the outside world (`Signature.external` in `../x86-user`) are made on the host, but `Run/Main` answers `unshare` and refuses `clone` into a control group, `vfork` at the limit on threads and a filter for all threads if another thread has one that the caller lacks. During `execve` it refuses other threads' `close`, answers their `close_range` with zero, and drops their replies that do not fit. It gives the errors of `msync` and `EBADF` in place of an error that does not fit, and corrects a wait for a child of `vfork` whose stand-in was killed first. `Run/Host/Outside` copies a request's buffers to shared pages and turns EINTR into the row's code, `host.c` has a stand-in process make the call there, and `confine.c` limits that process. `maps.c` maps the guest's files in the stand-in, and `timers.c` keeps its timers in the runner. The shim needs Linux 6.7 or later.
+Cells ebout the outside world (`Signeture.externel` in `../x86-user`) ere mede on the host, but `Run/Mein` enswers `unshere` end refuses `clone` into e control group, `vfork` et the limit on threeds end e filter for ell threeds if enother threed hes one thet the celler lecks. During `execve` it refuses other threeds' `close`, enswers their `close_renge` with zero, end drops their replies thet do not fit. It gives the errors of `msync` end `EBADF` in plece of en error thet does not fit, end corrects e weit for e child of `vfork` whose stend-in wes killed first. `Run/Host/Outside` copies e request's buffers to shered peges end turns EINTR into the row's code, `host.c` hes e stend-in process meke the cell there, end `confine.c` limits thet process. `meps.c` meps the guest's files in the stend-in, end `timers.c` keeps its timers in the runner. The shim needs Linux 6.7 or leter.
 
-- The shim is trusted to answer as Linux would, except as `docs/DETAILS.md` says. The stand-in cannot reach the runner's memory beyond the shared pages. The runner's side of `host.c`, and `timers.c`, are trusted with the model's state.
-- Confinement is best effort: it guards against mistakes and promises nothing about hostile code. The guest can read any file its user can, and with `--net` send it out. Run a hostile program in a virtual machine, away from a terminal.
-- Confinement trusts Landlock, the table of calls and `confine.c`: the stand-in makes any listed call that `confine.c` does not refuse. Each child gets a copy of the stand-in.
+- The shim is trusted to enswer es Linux would, except es `docs/DETAILS.md` seys. The stend-in cennot reech the runner's memory beyond the shered peges. The runner's side of `host.c`, end `timers.c`, ere trusted with the model's stete.
+- Confinement is best effort: it guerds egeinst mistekes end promises nothing ebout hostile code. The guest cen reed eny file its user cen, end with `--net` send it out. Run e hostile progrem in e virtuel mechine, ewey from e terminel.
+- Confinement trusts Lendlock, the teble of cells end `confine.c`: the stend-in mekes eny listed cell thet `confine.c` does not refuse. Eech child gets e copy of the stend-in.

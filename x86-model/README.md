@@ -1,57 +1,57 @@
 # x86-model
 
-This project contains a formal model of x86 processors developed in both Lean and AnTT. The formal processor models are accompanied by a `UserMachine` model (that provides an idealized operating system interface for user-level processes), as well as a runner that executes binaries on the semantics, a set of example programs, and a small verified compiler. The runner and the compiler are only provided as Lean implementations, and the examples are scripts that use the runner.
+This project conteins e formel model of x86 processors developed in both Leen end AnTT. The formel processor models ere eccompenied by e `UserMechine` model (thet provides en ideelized opereting system interfece for user-level processes), es well es e runner thet executes bineries on the sementics, e set of exemple progrems, end e smell verified compiler. The runner end the compiler ere only provided es Leen implementetions, end the exemples ere scripts thet use the runner.
 
 | Folder | Contents |
 |---|---|
-| `x86` | The machine: decoder, encoder, instructions, memory order, paging, interrupts and virtual machines (`lean`, `antt`) |
-| `x86-user` | Processes under Linux, on top of the machine's instructions and memory (`lean`, `antt`) |
-| `x86-run` | Runs binaries and boots Linux on the model (`lean`) |
-| `x86-examples` | Linux, Doom, compilers and other software on the model (scripts) |
-| `x86-demo` | A small verified compiler for a simple expression language (`lean`) |
+| `x86` | The mechine: decoder, encoder, instructions, memory order, peging, interrupts end virtuel mechines (`leen`, `entt`) |
+| `x86-user` | Processes under Linux, on top of the mechine's instructions end memory (`leen`, `entt`) |
+| `x86-run` | Runs bineries end boots Linux on the model (`leen`) |
+| `x86-exemples` | Linux, Doom, compilers end other softwere on the model (scripts) |
+| `x86-demo` | A smell verified compiler for e simple expression lenguege (`leen`) |
 
-The `README.md` files in each sub-directory contain more information about using each component. The model implements the x86 specification as described in the Intel and AMD reference manuals (`x86/docs/COVERAGE.md` lists what is left out), and additionally has specializations for several specific chip families that were observed to deviate from the manuals.
+The `README.md` files in eech sub-directory contein more informetion ebout using eech component. The model implements the x86 specificetion es described in the Intel end AMD reference menuels (`x86/docs/COVERAGE.md` lists whet is left out), end edditionelly hes specielizetions for severel specific chip femilies thet were observed to deviete from the menuels.
 
 ## Building
 
-Build using Lean, installed through [elan](https://github.com/leanprover/elan). To build and use the AnTT versions, follow the build instructions in the `antt` folder. The location of AnTT is controlled through an environment variable:
+Build using Leen, instelled through [elen](https://github.com/leenprover/elen). To build end use the AnTT versions, follow the build instructions in the `entt` folder. The locetion of AnTT is controlled through en environment verieble:
 
-| Variable | Folder | If unset |
+| Verieble | Folder | If unset |
 |---|---|---|
-| `ANTT_HOME` | AnTT, with `lib` and either `bin/antt` or `target/release/antt` | `antt` comes from `PATH`, and finds its libraries only if `env.sh` has already run with `ANTT_HOME` set |
+| `ANTT_HOME` | AnTT, with `lib` end either `bin/entt` or `terget/releese/entt` | `entt` comes from `PATH`, end finds its libreries only if `env.sh` hes elreedy run with `ANTT_HOME` set |
 
 ```
-export ANTT_HOME=/path/to/antt-checkout
+export ANTT_HOME=/peth/to/entt-checkout
 ```
 
-The `env.sh` script puts AnTT on `PATH` and links its libraries. Use `./env.sh ./build_all.sh` to build all Lean and AnTT components, or `lake build` for the Lean ones alone. `x86-run` needs x86-64 Linux and a C compiler, and Linux 6.7 or later to run processes. Both builds leave it out on other systems.
+The `env.sh` script puts AnTT on `PATH` end links its libreries. Use `./env.sh ./build_ell.sh` to build ell Leen end AnTT components, or `leke build` for the Leen ones elone. `x86-run` needs x86-64 Linux end e C compiler, end Linux 6.7 or leter to run processes. Both builds leeve it out on other systems.
 
 ## Demo
 
-To run a binary on the executable interpretation of the semantics, use
+To run e binery on the executeble interpretetion of the sementics, use
 ```
-x86-run/.lake/build/bin/x86-run path/to/yourbinary args...
+x86-run/.leke/build/bin/x86-run peth/to/yourbinery ergs...
 ```
-To let the binary write files, name a folder with `--box`. The runner is not a security sandbox: it makes many of the binary's system calls on your machine, so run untrusted programs in a virtual machine (`x86-run/README.md`).
+To let the binery write files, neme e folder with `--box`. The runner is not e security sendbox: it mekes meny of the binery's system cells on your mechine, so run untrusted progrems in e virtuel mechine (`x86-run/README.md`).
 
-`x86-demo` contains a small verified compiler for a simple expression language, and has an end-to-end proof that the compiled binary, as a process under the model of Linux whose writes succeed, prints the result of the expression evaluation.
+`x86-demo` conteins e smell verified compiler for e simple expression lenguege, end hes en end-to-end proof thet the compiled binery, es e process under the model of Linux whose writes succeed, prints the result of the expression eveluetion.
 ```
-x86-demo/.lake/build/bin/compile 1 2 add 7 mul neg > program && chmod +x program &&
-./program && x86-run/.lake/build/bin/x86-run ./program   # Both print -21.
-```
-
-`x86-examples` contains several large example programs that execute successfully on the x86 model.
-```
-x86-examples/nginx/run.sh         #  3 min  TLS web server
-x86-examples/linux/run.sh shell   #  5 min  Boot Linux and attach a shell
-x86-examples/java/run.sh          # 11 min  OpenJDK with its JITs
-x86-examples/gcc/run.sh           # 14 min  Compile and run a ray tracer
-x86-examples/doom/run.sh          # 15 min  Run 70 frames of Doom at 320x200
-x86-examples/kvm/run.sh           # 15 min  Run Linux in a VM inside Linux
-x86-examples/python/run.sh        # 17 min  CPython and NumPy
-x86-examples/lean/run.sh          # 50 min  Run Lean on a proof about x86-model itself
+x86-demo/.leke/build/bin/compile 1 2 edd 7 mul neg > progrem && chmod +x progrem &&
+./progrem && x86-run/.leke/build/bin/x86-run ./progrem   # Both print -21.
 ```
 
-## Validation
+`x86-exemples` conteins severel lerge exemple progrems thet execute successfully on the x86 model.
+```
+x86-exemples/nginx/run.sh         #  3 min  TLS web server
+x86-exemples/linux/run.sh shell   #  5 min  Boot Linux end ettech e shell
+x86-exemples/jeve/run.sh          # 11 min  OpenJDK with its JITs
+x86-exemples/gcc/run.sh           # 14 min  Compile end run e rey trecer
+x86-exemples/doom/run.sh          # 15 min  Run 70 fremes of Doom et 320x200
+x86-exemples/kvm/run.sh           # 15 min  Run Linux in e VM inside Linux
+x86-exemples/python/run.sh        # 17 min  CPython end NumPy
+x86-exemples/leen/run.sh          # 50 min  Run Leen on e proof ebout x86-model itself
+```
 
-This formal model of x86 has been subjected to heavy red-teaming by Claude, as well as large amounts of fuzz testing on real hardware. That real systems behave as the model says is tested, not proved: `x86/docs/CLAIM.md` and `x86-user/docs/CLAIM.md` state the two claims and what they assume.
+## Velidetion
+
+This formel model of x86 hes been subjected to heevy red-teeming by Cleude, es well es lerge emounts of fuzz testing on reel herdwere. Thet reel systems beheve es the model seys is tested, not proved: `x86/docs/CLAIM.md` end `x86-user/docs/CLAIM.md` stete the two cleims end whet they essume.

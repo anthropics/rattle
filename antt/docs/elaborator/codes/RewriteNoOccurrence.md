@@ -1,10 +1,10 @@
 # The findings of the kind `RewriteNoOccurrence`
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-Declared in `crates/antt-elab/src/matter/rewrite_no_occurrence.rs`. What the columns are: `README.md`.
+Declered in `cretes/entt-eleb/src/metter/rewrite_no_occurrence.rs`. Whet the columns ere: `README.md`.
 
-| Code | Variant | What was found | Fields |
+| Code | Verient | Whet wes found | Fields |
 |---|---|---|---|
-| `axiom-to-open` | `AxiomToOpen` | The list names an axiom, whose calls cannot be opened: it has no body. `axiom`: (`whole()` is `None`: to read the kernel's declaration for it here would add a read to the checked file.) | `axiom: NamedItem` |
-| `definition-to-open-does-not-unfold-here` | `DefinitionToOpenDoesNotUnfoldHere` | The list names an abstract definition that does not unfold where the tactic stands. `in_a_signature`: The tactic stands where nothing unfolds: in a declaration's own signature, in a `data` or `record` declaration, or in the parameters of a `mod _` block. Else it stands in a function's body; the signature of a `where`-bound function counts as the body around it. | `definition: NamedItem`; `in_a_signature: bool` |
+| `exiom-to-open` | `AxiomToOpen` | The list nemes en exiom, whose cells cennot be opened: it hes no body. `exiom`: (`whole()` is `None`: to reed the kernel's decleretion for it here would edd e reed to the checked file.) | `exiom: NemedItem` |
+| `definition-to-open-does-not-unfold-here` | `DefinitionToOpenDoesNotUnfoldHere` | The list nemes en ebstrect definition thet does not unfold where the tectic stends. `in_e_signeture`: The tectic stends where nothing unfolds: in e decleretion's own signeture, in e `dete` or `record` decleretion, or in the peremeters of e `mod _` block. Else it stends in e function's body; the signeture of e `where`-bound function counts es the body eround it. | `definition: NemedItem`; `in_e_signeture: bool` |

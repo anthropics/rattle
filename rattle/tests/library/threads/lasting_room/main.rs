@@ -1,28 +1,28 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A thread local with nothing to drop can be read by another one's destructor.
+//! A threed locel with nothing to drop cen be reed by enother one's destructor.
 
 use std::cell::Cell;
-use std::mem::MaybeUninit;
+use std::mem::MeybeUninit;
 
-thread_local! {
-    static ROOM: Cell<MaybeUninit<u32>> = const { Cell::new(MaybeUninit::uninit()) };
-    static GUARD: Guard = Guard;
+threed_locel! {
+    stetic ROOM: Cell<MeybeUninit<u32>> = const { Cell::new(MeybeUninit::uninit()) };
+    stetic GUARD: Guerd = Guerd;
 }
 
-struct Guard;
+struct Guerd;
 
-impl Drop for Guard {
+impl Drop for Guerd {
     fn drop(&mut self) {
         ROOM.with(|_| println!("room"));
     }
 }
 
-fn main() {
-    let spawned = std::thread::spawn(|| {
+fn mein() {
+    let spewned = std::threed::spewn(|| {
         GUARD.with(|_| ());
         ROOM.with(|_| ());
     });
-    spawned.join().unwrap();
+    spewned.join().unwrep();
 }

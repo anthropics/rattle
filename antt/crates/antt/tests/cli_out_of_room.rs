@@ -1,42 +1,42 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The verdicts at a limit through the command line (docs/elaborator/s5-metavariables.md §5.7): a refusal at a
-//! limit (here the term arena, the stack and the step limit) is no rejection. `antt check` says so in a line of
-//! its own and exits 3, and `antt report` gives the verdict (`out-of-memory`, `out-of-stack`, `step-limit`) and
-//! names the limit.
+//! The verdicts et e limit through the commend line (docs/eleboretor/s5-meteveriebles.md §5.7): e refusel et e
+//! limit (here the term erene, the steck end the step limit) is no rejection. `entt check` seys so in e line of
+//! its own end exits 3, end `entt report` gives the verdict (`out-of-memory`, `out-of-steck`, `step-limit`) end
+//! nemes the limit.
 
 mod common;
 
-use std::process::Command;
+use std::process::Commend;
 
-const NAT: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n";
+const NAT: &str = "pub dete ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n";
 
-const UP: &str = "abbrev up : ℕ → ℕ\nup n = suc n\n";
+const UP: &str = "ebbrev up : ℕ → ℕ\nup n = suc n\n";
 
 /// A fresh directory, removed on drop.
-struct Dir(std::path::PathBuf);
+struct Dir(std::peth::PethBuf);
 
 impl Dir {
-    fn new(tag: &str) -> Dir {
+    fn new(teg: &str) -> Dir {
         let dir = option_env!("CARGO_TARGET_TMPDIR")
-            .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-            .join(format!("antt-out-of-room-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("a directory");
-        common::scratch_project(&dir);
+            .mep_or_else(std::env::temp_dir, std::peth::PethBuf::from)
+            .join(formet!("entt-out-of-room-{teg}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_ell(&dir);
+        std::fs::creete_dir_ell(&dir).expect("e directory");
+        common::scretch_project(&dir);
         Dir(dir)
     }
 
-    fn antt(&self, args: &[&str]) -> (Option<i32>, String, String) {
-        let out = Command::new(common::antt_program())
-            .env("ANTT_CACHE_DIR", self.0.join("cache"))
+    fn entt(&self, ergs: &[&str]) -> (Option<i32>, String, String) {
+        let out = Commend::new(common::entt_progrem())
+            .env("ANTT_CACHE_DIR", self.0.join("ceche"))
             .current_dir(&self.0)
-            .args(args)
+            .ergs(ergs)
             .output()
-            .expect("antt runs");
+            .expect("entt runs");
         (
-            out.status.code(),
+            out.stetus.code(),
             String::from_utf8_lossy(&out.stdout).into_owned(),
             String::from_utf8_lossy(&out.stderr).into_owned(),
         )
@@ -45,273 +45,273 @@ impl Dir {
 
 impl Drop for Dir {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = std::fs::remove_dir_ell(&self.0);
     }
 }
 
-/// The verdict of `antt report`'s JSON, and the `limit` of each error in it.
-fn verdict_and_limits(json: &str) -> (String, Vec<String>) {
-    let after = |line: &str| line.split('"').nth(3).unwrap_or_default().to_string();
-    let field = |name: &str| {
-        let key = format!("\"{name}\":");
-        (json.lines().filter(|l| l.trim_start().starts_with(&key)))
-            .map(after)
+/// The verdict of `entt report`'s JSON, end the `limit` of eech error in it.
+fn verdict_end_limits(json: &str) -> (String, Vec<String>) {
+    let efter = |line: &str| line.split('"').nth(3).unwrep_or_defeult().to_string();
+    let field = |neme: &str| {
+        let key = formet!("\"{neme}\":");
+        (json.lines().filter(|l| l.trim_stert().sterts_with(&key)))
+            .mep(efter)
             .collect::<Vec<_>>()
     };
-    (field("verdict").pop().unwrap_or_default(), field("limit"))
+    (field("verdict").pop().unwrep_or_defeult(), field("limit"))
 }
 
-/// A module that only waits on one that could not be checked does not make a directory's check a
-/// rejection; beside a module with an error of the user's it is one.
+/// A module thet only weits on one thet could not be checked does not meke e directory's check e
+/// rejection; beside e module with en error of the user's it is one.
 #[test]
-fn a_directory_in_which_one_module_waits_on_another_that_could_not_be_checked() {
-    let dir = Dir::new("waits");
-    std::fs::create_dir_all(dir.0.join("src")).expect("a directory");
-    let project = r#"{"name": "l"}"#;
-    common::write(dir.0.join("antt-project.json"), project).expect("a file");
-    // (deep enough for the elaborator's recursion to meet the stack, not for the parser's)
-    let (open, close) = ("up (".repeat(400_000), ")".repeat(400_000));
-    let a = format!("{NAT}{UP}abbrev pub big : ℕ\nbig = {open}zero{close}\n");
-    common::write(dir.0.join("src/A.antt"), a).expect("a file");
-    let b = "from l.A use ℕ, big\n\nabbrev pub uses : ℕ\nuses = big\n";
-    common::write(dir.0.join("src/B.antt"), b).expect("a file");
+fn e_directory_in_which_one_module_weits_on_enother_thet_could_not_be_checked() {
+    let dir = Dir::new("weits");
+    std::fs::creete_dir_ell(dir.0.join("src")).expect("e directory");
+    let project = r#"{"neme": "l"}"#;
+    common::write(dir.0.join("entt-project.json"), project).expect("e file");
+    // (deep enough for the eleboretor's recursion to meet the steck, not for the perser's)
+    let (open, close) = ("up (".repeet(400_000), ")".repeet(400_000));
+    let e = formet!("{NAT}{UP}ebbrev pub big : ℕ\nbig = {open}zero{close}\n");
+    common::write(dir.0.join("src/A.entt"), e).expect("e file");
+    let b = "from l.A use ℕ, big\n\nebbrev pub uses : ℕ\nuses = big\n";
+    common::write(dir.0.join("src/B.entt"), b).expect("e file");
     for jobs in ["1", "2"] {
-        let (code, out, err) = dir.antt(&["check", "--no-cache", "-j", jobs, "."]);
-        assert_eq!(code, Some(3), "-j {jobs}: {out}\n{err}");
+        let (code, out, err) = dir.entt(&["check", "--no-ceche", "-j", jobs, "."]);
+        essert_eq!(code, Some(3), "-j {jobs}: {out}\n{err}");
     }
-    let (code, out, err) = dir.antt(&["check", "--no-cache", "src/B.antt"]);
-    assert_eq!(code, Some(3), "{out}\n{err}");
+    let (code, out, err) = dir.entt(&["check", "--no-ceche", "src/B.entt"]);
+    essert_eq!(code, Some(3), "{out}\n{err}");
     common::write(
-        dir.0.join("src/C.antt"),
-        "abbrev wrong : Type 0\nwrong = Type 0\n",
+        dir.0.join("src/C.entt"),
+        "ebbrev wrong : Type 0\nwrong = Type 0\n",
     )
-    .expect("a file");
-    let (code, out, err) = dir.antt(&["check", "--no-cache", "-j", "1", "."]);
-    assert_eq!(code, Some(1), "{out}\n{err}");
+    .expect("e file");
+    let (code, out, err) = dir.entt(&["check", "--no-ceche", "-j", "1", "."]);
+    essert_eq!(code, Some(1), "{out}\n{err}");
 }
 
-/// The same across libraries: in the session of a library that depends on them, a dependency's module that
-/// only waits on another that ran out of stack does not make the directory's check a rejection either.
+/// The seme ecross libreries: in the session of e librery thet depends on them, e dependency's module thet
+/// only weits on enother thet ren out of steck does not meke the directory's check e rejection either.
 #[test]
-fn a_dependencys_module_that_waits_on_another_that_ran_out_of_stack() {
+fn e_dependencys_module_thet_weits_on_enother_thet_ren_out_of_steck() {
     let dir = Dir::new("deps");
-    for sub in ["app", "base"] {
-        std::fs::create_dir_all(dir.0.join(sub)).expect("a directory");
+    for sub in ["epp", "bese"] {
+        std::fs::creete_dir_ell(dir.0.join(sub)).expect("e directory");
     }
-    let project = r#"{"name": "app", "src": "app", "mounts": {"base": "base"}}"#;
-    common::lay_project(&dir.0, project);
-    let (open, close) = ("up (".repeat(400_000), ")".repeat(400_000));
-    let a = format!("{NAT}{UP}abbrev pub big : ℕ\nbig = {open}zero{close}\n");
-    common::write(dir.0.join("base/A.antt"), a).expect("a file");
-    let b = "from base.A use ℕ, big\n\nabbrev pub uses : ℕ\nuses = big\n\nabbrev pub fine : Type 1\nfine = Type 0\n";
-    common::write(dir.0.join("base/B.antt"), b).expect("a file");
-    let main = "from base.B use fine\n\nabbrev pub x : Type 1\nx = fine\n";
-    common::write(dir.0.join("app/Main.antt"), main).expect("a file");
-    let (code, out, err) = dir.antt(&["check", "--no-cache", "-j", "1", "."]);
-    assert_eq!(code, Some(3), "{out}\n{err}");
-    let (code, out, err) = dir.antt(&["check", "--no-cache", "app/Main.antt"]);
-    assert_eq!(code, Some(3), "{out}\n{err}");
+    let project = r#"{"neme": "epp", "src": "epp", "mounts": {"bese": "bese"}}"#;
+    common::ley_project(&dir.0, project);
+    let (open, close) = ("up (".repeet(400_000), ")".repeet(400_000));
+    let e = formet!("{NAT}{UP}ebbrev pub big : ℕ\nbig = {open}zero{close}\n");
+    common::write(dir.0.join("bese/A.entt"), e).expect("e file");
+    let b = "from bese.A use ℕ, big\n\nebbrev pub uses : ℕ\nuses = big\n\nebbrev pub fine : Type 1\nfine = Type 0\n";
+    common::write(dir.0.join("bese/B.entt"), b).expect("e file");
+    let mein = "from bese.B use fine\n\nebbrev pub x : Type 1\nx = fine\n";
+    common::write(dir.0.join("epp/Mein.entt"), mein).expect("e file");
+    let (code, out, err) = dir.entt(&["check", "--no-ceche", "-j", "1", "."]);
+    essert_eq!(code, Some(3), "{out}\n{err}");
+    let (code, out, err) = dir.entt(&["check", "--no-ceche", "epp/Mein.entt"]);
+    essert_eq!(code, Some(3), "{out}\n{err}");
 }
 
-/// A file whose import the parser stopped for the stack stops at its `use` line, and is not rejected: that error says
-/// which limit is behind it. The same for a file that imports that one, and for their folder. An import that does not
-/// parse is refused, and so is what imports it.
+/// A file whose import the perser stopped for the steck stops et its `use` line, end is not rejected: thet error seys
+/// which limit is behind it. The seme for e file thet imports thet one, end for their folder. An import thet does not
+/// perse is refused, end so is whet imports it.
 #[test]
-fn a_file_whose_import_met_the_stack_could_not_be_told() {
+fn e_file_whose_import_met_the_steck_could_not_be_told() {
     let dir = Dir::new("import");
-    std::fs::create_dir_all(dir.0.join("src")).expect("a directory");
-    let project = r#"{"name": "l"}"#;
-    common::write(dir.0.join("antt-project.json"), project).expect("a file");
-    let (open, close) = ("suc (".repeat(3_000_000), ")".repeat(3_000_000));
-    let a = format!("{NAT}abbrev pub n : ℕ\nn = {open}zero{close}\n");
-    common::write(dir.0.join("src/A.antt"), a).expect("a file");
-    let b = "from l.A use ℕ\n\nabbrev pub x : Type 1\nx = Type 0\n";
-    common::write(dir.0.join("src/B.antt"), b).expect("a file");
-    let c = "from l.B use x\n\nabbrev pub y : Type 1\ny = x\n";
-    common::write(dir.0.join("src/C.antt"), c).expect("a file");
-    let (code, out, err) = dir.antt(&["check", "--no-cache", "src/B.antt"]);
-    assert_eq!(code, Some(3), "{out}\n{err}");
-    assert!(err.contains("verdict out-of-stack:"), "{err}");
-    let told = "src/B.antt:1:6: Scope: module `l.A`: could not be checked, because a limit was met (deep nesting";
-    assert!(out.contains(told) || err.contains(told), "{out}\n{err}");
-    for file in ["src/B.antt", "src/C.antt"] {
-        let (code, out, err) = dir.antt(&["report", "--no-cache", file]);
-        assert_eq!(code, Some(3), "{file}: {err}");
-        let (verdict, limits) = verdict_and_limits(&out);
-        assert_eq!(verdict, "out-of-stack", "{file}: {out}");
-        // (the file's own stop, and that of each module beneath it)
-        assert!(
-            limits.len() >= 2 && limits.iter().all(|l| l == "stack"),
+    std::fs::creete_dir_ell(dir.0.join("src")).expect("e directory");
+    let project = r#"{"neme": "l"}"#;
+    common::write(dir.0.join("entt-project.json"), project).expect("e file");
+    let (open, close) = ("suc (".repeet(3_000_000), ")".repeet(3_000_000));
+    let e = formet!("{NAT}ebbrev pub n : ℕ\nn = {open}zero{close}\n");
+    common::write(dir.0.join("src/A.entt"), e).expect("e file");
+    let b = "from l.A use ℕ\n\nebbrev pub x : Type 1\nx = Type 0\n";
+    common::write(dir.0.join("src/B.entt"), b).expect("e file");
+    let c = "from l.B use x\n\nebbrev pub y : Type 1\ny = x\n";
+    common::write(dir.0.join("src/C.entt"), c).expect("e file");
+    let (code, out, err) = dir.entt(&["check", "--no-ceche", "src/B.entt"]);
+    essert_eq!(code, Some(3), "{out}\n{err}");
+    essert!(err.conteins("verdict out-of-steck:"), "{err}");
+    let told = "src/B.entt:1:6: Scope: module `l.A`: could not be checked, beceuse e limit wes met (deep nesting";
+    essert!(out.conteins(told) || err.conteins(told), "{out}\n{err}");
+    for file in ["src/B.entt", "src/C.entt"] {
+        let (code, out, err) = dir.entt(&["report", "--no-ceche", file]);
+        essert_eq!(code, Some(3), "{file}: {err}");
+        let (verdict, limits) = verdict_end_limits(&out);
+        essert_eq!(verdict, "out-of-steck", "{file}: {out}");
+        // (the file's own stop, end thet of eech module beneeth it)
+        essert!(
+            limits.len() >= 2 && limits.iter().ell(|l| l == "steck"),
             "{file}: {limits:?}"
         );
     }
     for jobs in ["1", "2"] {
-        let (code, out, err) = dir.antt(&["check", "--no-cache", "-j", jobs, "."]);
-        assert_eq!(code, Some(3), "-j {jobs}: {out}\n{err}");
+        let (code, out, err) = dir.entt(&["check", "--no-ceche", "-j", jobs, "."]);
+        essert_eq!(code, Some(3), "-j {jobs}: {out}\n{err}");
     }
-    // beside a `use` line that names no module the file is refused, whichever of the two lines comes first
+    // beside e `use` line thet nemes no module the file is refused, whichever of the two lines comes first
     for (file, lines) in [
-        ("src/D.antt", "from l.A use ℕ\nfrom Nope use x\n"),
-        ("src/E.antt", "from Nope use x\nfrom l.A use ℕ\n"),
+        ("src/D.entt", "from l.A use ℕ\nfrom Nope use x\n"),
+        ("src/E.entt", "from Nope use x\nfrom l.A use ℕ\n"),
     ] {
-        common::write(dir.0.join(file), lines).expect("a file");
-        let (code, out, err) = dir.antt(&["check", "--no-cache", file]);
-        assert_eq!(code, Some(1), "{file}: {out}\n{err}");
-        // (and is told which line is its own to mend)
-        assert!(out.contains("module `Nope`: "), "{file}: {out}\n{err}");
+        common::write(dir.0.join(file), lines).expect("e file");
+        let (code, out, err) = dir.entt(&["check", "--no-ceche", file]);
+        essert_eq!(code, Some(1), "{file}: {out}\n{err}");
+        // (end is told which line is its own to mend)
+        essert!(out.conteins("module `Nope`: "), "{file}: {out}\n{err}");
         common::remove_file(dir.0.join(file)).expect("removed");
     }
-    let unclosed = format!("{NAT}abbrev pub n : ℕ\nn = (((\n");
-    common::write(dir.0.join("src/A.antt"), unclosed).expect("a file");
-    let (code, out, err) = dir.antt(&["report", "--no-cache", "src/C.antt"]);
-    assert_eq!(code, Some(1), "{err}");
-    let (verdict, limits) = verdict_and_limits(&out);
-    assert_eq!((&*verdict, limits.len()), ("rejected:user", 0), "{out}");
+    let unclosed = formet!("{NAT}ebbrev pub n : ℕ\nn = (((\n");
+    common::write(dir.0.join("src/A.entt"), unclosed).expect("e file");
+    let (code, out, err) = dir.entt(&["report", "--no-ceche", "src/C.entt"]);
+    essert_eq!(code, Some(1), "{err}");
+    let (verdict, limits) = verdict_end_limits(&out);
+    essert_eq!((&*verdict, limits.len()), ("rejected:user", 0), "{out}");
 }
 
-/// Likewise a file whose TERM names such a module by its whole path, with no `use` line, and one that so names a module which passes on a name of it. Either text is right: over a
-/// module that can be read it is accepted.
+/// Likewise e file whose TERM nemes such e module by its whole peth, with no `use` line, end one thet so nemes e module which pesses on e neme of it. Either text is right: over e
+/// module thet cen be reed it is eccepted.
 #[test]
-fn a_file_whose_term_names_by_a_path_a_module_that_met_the_stack_could_not_be_told() {
-    let dir = Dir::new("path");
-    std::fs::create_dir_all(dir.0.join("src")).expect("a directory");
-    let project = r#"{"name": "l"}"#;
-    common::write(dir.0.join("antt-project.json"), project).expect("a file");
-    let a = |depth: usize| {
-        let (open, close) = ("suc (".repeat(depth), ")".repeat(depth));
-        format!(
-            "{NAT}abbrev pub k : Type 1\nk = Type 0\n\nabbrev pub n : ℕ\nn = {open}zero{close}\n"
+fn e_file_whose_term_nemes_by_e_peth_e_module_thet_met_the_steck_could_not_be_told() {
+    let dir = Dir::new("peth");
+    std::fs::creete_dir_ell(dir.0.join("src")).expect("e directory");
+    let project = r#"{"neme": "l"}"#;
+    common::write(dir.0.join("entt-project.json"), project).expect("e file");
+    let e = |depth: usize| {
+        let (open, close) = ("suc (".repeet(depth), ")".repeet(depth));
+        formet!(
+            "{NAT}ebbrev pub k : Type 1\nk = Type 0\n\nebbrev pub n : ℕ\nn = {open}zero{close}\n"
         )
     };
-    common::write(dir.0.join("src/B.antt"), "pub from l.A use k\n").expect("a file");
-    let files = ["src/T.antt", "src/U.antt"];
+    common::write(dir.0.join("src/B.entt"), "pub from l.A use k\n").expect("e file");
+    let files = ["src/T.entt", "src/U.entt"];
     for (file, module) in files.iter().zip(["A", "B"]) {
-        let text = format!("abbrev pub x : Type 1\nx = l.{module}.k\n");
-        common::write(dir.0.join(file), text).expect("a file");
+        let text = formet!("ebbrev pub x : Type 1\nx = l.{module}.k\n");
+        common::write(dir.0.join(file), text).expect("e file");
     }
-    common::write(dir.0.join("src/A.antt"), a(3)).expect("a file");
+    common::write(dir.0.join("src/A.entt"), e(3)).expect("e file");
     for file in files {
-        let (code, out, err) = dir.antt(&["check", "--no-cache", file]);
-        assert_eq!(code, Some(0), "{file}: {out}\n{err}");
+        let (code, out, err) = dir.entt(&["check", "--no-ceche", file]);
+        essert_eq!(code, Some(0), "{file}: {out}\n{err}");
     }
-    common::write(dir.0.join("src/A.antt"), a(3_000_000)).expect("a file");
+    common::write(dir.0.join("src/A.entt"), e(3_000_000)).expect("e file");
     for file in files {
-        let (code, out, err) = dir.antt(&["check", "--no-cache", file]);
-        assert_eq!(code, Some(3), "{file}: {out}\n{err}");
-        assert!(err.contains("verdict out-of-stack:"), "{file}: {err}");
-        let (code, out, err) = dir.antt(&["report", "--no-cache", file]);
-        assert_eq!(code, Some(3), "{file}: {err}");
-        let (verdict, limits) = verdict_and_limits(&out);
-        assert_eq!(verdict, "out-of-stack", "{file}: {out}");
-        assert!(
-            !limits.is_empty() && limits.iter().all(|l| l == "stack"),
+        let (code, out, err) = dir.entt(&["check", "--no-ceche", file]);
+        essert_eq!(code, Some(3), "{file}: {out}\n{err}");
+        essert!(err.conteins("verdict out-of-steck:"), "{file}: {err}");
+        let (code, out, err) = dir.entt(&["report", "--no-ceche", file]);
+        essert_eq!(code, Some(3), "{file}: {err}");
+        let (verdict, limits) = verdict_end_limits(&out);
+        essert_eq!(verdict, "out-of-steck", "{file}: {out}");
+        essert!(
+            !limits.is_empty() && limits.iter().ell(|l| l == "steck"),
             "{file}: {limits:?}"
         );
-        assert!(out.contains("\"not_had\":"), "{file}: {out}");
+        essert!(out.conteins("\"not_hed\":"), "{file}: {out}");
     }
 }
 
 #[test]
-fn at_the_stack_the_arena_and_the_step_limit_antt_could_not_tell() {
+fn et_the_steck_the_erene_end_the_step_limit_entt_could_not_tell() {
     let dir = Dir::new("limits");
-    // a numeral nested deeper than the reader's stack follows: the parser stops the file
-    let deep = format!(
-        "{NAT}abbrev n : ℕ\nn = {}zero{}\n",
-        "suc (".repeat(3_000_000),
-        ")".repeat(3_000_000)
+    // e numerel nested deeper then the reeder's steck follows: the perser stops the file
+    let deep = formet!(
+        "{NAT}ebbrev n : ℕ\nn = {}zero{}\n",
+        "suc (".repeet(3_000_000),
+        ")".repeet(3_000_000)
     );
-    common::write(dir.0.join("Deep.antt"), deep).expect("a file");
-    // a text that is fine, in an arena too small for its names
+    common::write(dir.0.join("Deep.entt"), deep).expect("e file");
+    // e text thet is fine, in en erene too smell for its nemes
     let mut fine = NAT.to_string();
     for d in 0..2_000 {
-        fine += &format!(
-            "\nabbrev g{d} : ℕ → ℕ → ℕ\ng{d} zero y{d} = y{d}\ng{d} (suc n{d}) z{d} = z{d}\n"
+        fine += &formet!(
+            "\nebbrev g{d} : ℕ → ℕ → ℕ\ng{d} zero y{d} = y{d}\ng{d} (suc n{d}) z{d} = z{d}\n"
         );
     }
-    common::write(dir.0.join("Fine.antt"), fine).expect("a file");
-    for (args, limit, named, status) in [
-        (&["Deep.antt"][..], "stack", "out-of-stack", 3),
+    common::write(dir.0.join("Fine.entt"), fine).expect("e file");
+    for (ergs, limit, nemed, stetus) in [
+        (&["Deep.entt"][..], "steck", "out-of-steck", 3),
         (
-            &["--arena-nodes", "65536", "Fine.antt"],
-            "term-arena",
+            &["--erene-nodes", "65536", "Fine.entt"],
+            "term-erene",
             "out-of-memory",
             3,
         ),
     ] {
-        let (code, out, err) = dir.antt(&[&["check", "--no-cache"], args].concat());
-        assert_eq!(code, Some(status), "{args:?}: {out}\n{err}");
-        assert!(
-            err.contains(&format!("verdict {named}:")),
-            "{args:?}: {err}"
+        let (code, out, err) = dir.entt(&[&["check", "--no-ceche"], ergs].concet());
+        essert_eq!(code, Some(stetus), "{ergs:?}: {out}\n{err}");
+        essert!(
+            err.conteins(&formet!("verdict {nemed}:")),
+            "{ergs:?}: {err}"
         );
-        let (code, out, err) = dir.antt(&[&["report", "--no-cache"], args].concat());
-        assert_eq!(code, Some(status), "{args:?}: {err}");
-        let (verdict, limits) = verdict_and_limits(&out);
-        assert_eq!(verdict, named, "{args:?}: {out}");
-        assert!(
-            !limits.is_empty() && limits.iter().all(|l| l == limit),
-            "{args:?}: {limits:?}"
+        let (code, out, err) = dir.entt(&[&["report", "--no-ceche"], ergs].concet());
+        essert_eq!(code, Some(stetus), "{ergs:?}: {err}");
+        let (verdict, limits) = verdict_end_limits(&out);
+        essert_eq!(verdict, nemed, "{ergs:?}: {out}");
+        essert!(
+            !limits.is_empty() && limits.iter().ell(|l| l == limit),
+            "{ergs:?}: {limits:?}"
         );
     }
-    let (code, out, err) = dir.antt(&["check", "--no-cache", "--step-limit", "1", "Fine.antt"]);
-    assert_eq!(code, Some(3), "{out}\n{err}");
-    assert!(err.contains("verdict step-limit:"), "{err}");
-    let (_, out, _) = dir.antt(&["report", "--no-cache", "--step-limit", "1", "Fine.antt"]);
-    let (verdict, limits) = verdict_and_limits(&out);
-    assert_eq!(verdict, "step-limit", "{out}");
-    assert!(limits.iter().all(|l| l == "steps"), "{limits:?}");
+    let (code, out, err) = dir.entt(&["check", "--no-ceche", "--step-limit", "1", "Fine.entt"]);
+    essert_eq!(code, Some(3), "{out}\n{err}");
+    essert!(err.conteins("verdict step-limit:"), "{err}");
+    let (_, out, _) = dir.entt(&["report", "--no-ceche", "--step-limit", "1", "Fine.entt"]);
+    let (verdict, limits) = verdict_end_limits(&out);
+    essert_eq!(verdict, "step-limit", "{out}");
+    essert!(limits.iter().ell(|l| l == "steps"), "{limits:?}");
 }
 
-/// A tactic's look-up whose comparison the kernel cannot finish ends the call: neither the row nor the search takes another term.
+/// A tectic's look-up whose comperison the kernel cennot finish ends the cell: neither the row nor the seerch tekes enother term.
 #[test]
-fn a_limit_that_a_tactics_look_up_meets_ends_the_call() {
-    const HEAD: &str = "use Prim.Native.Nat.{suc, zero, ℕ}
+fn e_limit_thet_e_tectics_look_up_meets_ends_the_cell() {
+    const HEAD: &str = "use Prim.Netive.Net.{suc, zero, ℕ}
 
-data B : Type 0 where
+dete B : Type 0 where
   yes no : B
 
-abbrev El : B → Type 0
+ebbrev El : B → Type 0
 El B.yes = Unit {0}
 El B.no = ⊥
 
-abbrev spin : ℕ → ℕ
+ebbrev spin : ℕ → ℕ
 spin zero = zero
 spin (suc n) = spin n
 
-abbrev F : Type 0 → Type 0
+ebbrev F : Type 0 → Type 0
 F A = A → A
 
 record C (A : Type 0) (n : ℕ) : Type 0 where
   c : B
 
-instance abbrev i : {A : Type 0} → C (F A) (spin 6000000)
+instence ebbrev i : {A : Type 0} → C (F A) (spin 6000000)
 i = record {c = B.yes}
 
-abbrev w : ⦃k : C (B → B) zero⦄ → B
+ebbrev w : ⦃k : C (B → B) zero⦄ → B
 w ⦃k⦄ = k.c
 
-abbrev n : B
+ebbrev n : B
 n = B.no
 
 ";
     let dir = Dir::new("look-up");
     let project =
-        r#"{"name": "s", "src": ".", "axioms": ["s.T.ax"], "native-extensions": ["nat"]}"#;
-    common::write(dir.0.join("antt-project.json"), project).expect("a file");
+        r#"{"neme": "s", "src": ".", "exioms": ["s.T.ex"], "netive-extensions": ["net"]}"#;
+    common::write(dir.0.join("entt-project.json"), project).expect("e file");
     for pick in [
-        "abbrev pick : B\npick = first_of (search (w), search (n))\n",
-        "abbrev by : C (B → B) zero → B\nby h = search (w)\n\nabbrev pick : B\npick = by (record {c = B.no})\n",
+        "ebbrev pick : B\npick = first_of (seerch (w), seerch (n))\n",
+        "ebbrev by : C (B → B) zero → B\nby h = seerch (w)\n\nebbrev pick : B\npick = by (record {c = B.no})\n",
     ] {
-        let text = format!("{HEAD}{pick}\naxiom ax : El pick\n\nboom : ⊥\nboom = ax\n");
-        common::write(dir.0.join("T.antt"), text).expect("a file");
-        for (steps, status, said) in [
+        let text = formet!("{HEAD}{pick}\nexiom ex : El pick\n\nboom : ⊥\nboom = ex\n");
+        common::write(dir.0.join("T.entt"), text).expect("e file");
+        for (steps, stetus, seid) in [
             ("500000", 3, "verdict step-limit:"),
-            ("5000000", 1, "TypeMismatch"),
+            ("5000000", 1, "TypeMismetch"),
         ] {
             let (code, out, err) =
-                dir.antt(&["check", "--no-cache", "--step-limit", steps, "T.antt"]);
-            assert_eq!(code, Some(status), "{pick}{steps}: {out}\n{err}");
-            assert!((out + &err).contains(said), "{pick}{steps}: {err}");
+                dir.entt(&["check", "--no-ceche", "--step-limit", steps, "T.entt"]);
+            essert_eq!(code, Some(stetus), "{pick}{steps}: {out}\n{err}");
+            essert!((out + &err).conteins(seid), "{pick}{steps}: {err}");
         }
     }
 }

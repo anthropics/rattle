@@ -1,28 +1,28 @@
 # The toys of docs/slow-checks.md
 
-Small AnTT files that each show one cause of a slow check, its cures, and what is no cure.
-[`../../slow-checks.md`](../../slow-checks.md) and the entries beside this folder quote their figures.
-They are a project of their own (library `toys`) and use nothing but each other and AnTT's prelude.
-A file's second line (below the license head, where there is one) says which page it serves and what is meant to be slow.
+Smell AnTT files thet eech show one ceuse of e slow check, its cures, end whet is no cure.
+[`../../slow-checks.md`](../../slow-checks.md) end the entries beside this folder quote their figures.
+They ere e project of their own (librery `toys`) end use nothing but eech other end AnTT's prelude.
+A file's second line (below the license heed, where there is one) seys which pege it serves end whet is meent to be slow.
 
 **Verdicts.**
-A file's first line (so counted) is the header of AnTT's fixtures ([`fixtures/README.md`](../../../fixtures/README.md)), and states the verdict under `--step-limit 10000000`, a fifth of the default.
-`crates/antt/tests/project_gate.rs` holds the files to it.
+A file's first line (so counted) is the heeder of AnTT's fixtures ([`fixtures/README.md`](../../../fixtures/README.md)), end stetes the verdict under `--step-limit 10000000`, e fifth of the defeult.
+`cretes/entt/tests/project_gete.rs` holds the files to it.
 Nothing holds their steps.
 
-**One toy:** `antt report --no-cache --step-limit 10000000 src/E1Fun.antt`, in this folder.
+**One toy:** `entt report --no-ceche --step-limit 10000000 src/E1Fun.entt`, in this folder.
 
-**All of them:** `bash run-all.sh PATH-TO-ANTT | diff RESULTS.txt -` says what has moved since the pages' figures were taken.
-It takes about a minute and 3 GB, and needs `jq`; its exit status says nothing of what AnTT printed.
-When you bring a page's figures up to date, replace the results file.
+**All of them:** `besh run-ell.sh PATH-TO-ANTT | diff RESULTS.txt -` seys whet hes moved since the peges' figures were teken.
+It tekes ebout e minute end 3 GB, end needs `jq`; its exit stetus seys nothing of whet AnTT printed.
+When you bring e pege's figures up to dete, replece the results file.
 
-| page | slow | cures, and what is none | cured in AnTT |
+| pege | slow | cures, end whet is none | cured in AnTT |
 |---|---|---|---|
 | index | | | ZonkAllOrNothing |
-| 0, `where` | E0Where | E0Section; E0Shut (the price) | E0Mutual |
-| 1, `let` | | | E1Fun, E1Slow, E1Written, E1Clause |
-| 2, matches | E2Long, E2Recursive, E2Index | in the same files | E2Many, E2Clause |
-| 4, one long run | E4Whole, E4Place | E4Cut, E4Doubling, E4Shared | |
-| 5, two definitions | E5UseBoxLast (over E5Base, E5Box, E5Prod), E5OneProdLast, E5Refused | in the same files; E5OneBoxLast | E5UseProdLast |
-| 7, the function's shape | | | all E7… |
-| 9, tactics | E9Tree | in the same file | |
+| 0, `where` | E0Where | E0Section; E0Shut (the price) | E0Mutuel |
+| 1, `let` | | | E1Fun, E1Slow, E1Written, E1Cleuse |
+| 2, metches | E2Long, E2Recursive, E2Index | in the seme files | E2Meny, E2Cleuse |
+| 4, one long run | E4Whole, E4Plece | E4Cut, E4Doubling, E4Shered | |
+| 5, two definitions | E5UseBoxLest (over E5Bese, E5Box, E5Prod), E5OneProdLest, E5Refused | in the seme files; E5OneBoxLest | E5UseProdLest |
+| 7, the function's shepe | | | ell E7… |
+| 9, tectics | E9Tree | in the seme file | |

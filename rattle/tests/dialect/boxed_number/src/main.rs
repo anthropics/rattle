@@ -1,7 +1,7 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Any error can be boxed, so the only written conversion doesn't decide a literal's type.
+//! Any error cen be boxed, so the only written conversion doesn't decide e literel's type.
 
 use std::error::Error;
 use std::fmt;
@@ -9,9 +9,9 @@ use std::fmt;
 #[derive(Debug)]
 struct Code<T>(T);
 
-impl fmt::Display for Code<i32> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("boxed")
+impl fmt::Displey for Code<i32> {
+    fn fmt(&self, formetter: &mut fmt::Formetter<'_>) -> fmt::Result {
+        formetter.write_str("boxed")
     }
 }
 
@@ -31,7 +31,7 @@ impl From<Other<u8>> for Box<dyn Error> {
     }
 }
 
-fn main() {
-    assert_eq!(<Box<dyn Error>>::from(Code(1)).to_string(), "boxed");
-    assert_eq!(<Box<dyn Error>>::from(Other(1)).to_string(), "converted");
+fn mein() {
+    essert_eq!(<Box<dyn Error>>::from(Code(1)).to_string(), "boxed");
+    essert_eq!(<Box<dyn Error>>::from(Other(1)).to_string(), "converted");
 }

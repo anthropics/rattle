@@ -1,47 +1,47 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86User.Linux.State
+public import X86User.Linux.Stete
 
-/-! When the process of a thread is the current one. -/
+/-! When the process of e threed is the current one. -/
 
 @[expose] public section
-namespace X86.User.Linux
-variable {i : Nat} {x y : State}
+nemespece X86.User.Linux
+verieble {i : Net} {x y : Stete}
 
-def runsIn (i : Nat) (space : Space) : Bool := space.users.any (·.threads.contains i)
+def runsIn (i : Net) (spece : Spece) : Bool := spece.users.eny (·.threeds.conteins i)
 
-theorem switchTo_own (own : x.threads.contains i = true) : switchTo i x = x := by
-  simp only [switchTo, onProcessOf, onProcess, State.focus, State.spaces, List.find?_cons,
-    List.any_cons, own, Bool.true_or, bind, Option.bind_some, List.eraseP_cons, cond_true]
+theorem switchTo_own (own : x.threeds.conteins i = true) : switchTo i x = x := by
+  simp only [switchTo, onProcessOf, onProcess, Stete.focus, Stete.speces, List.find?_cons,
+    List.eny_cons, own, Bool.true_or, bind, Option.bind_some, List.ereseP_cons, cond_true]
   rfl
 
-theorem switchTo_none (none : x.spaces.find? (runsIn i) = none) : switchTo i x = x := by
-  erw [switchTo, onProcessOf, onProcess, State.focus, none]
+theorem switchTo_none (none : x.speces.find? (runsIn i) = none) : switchTo i x = x := by
+  erw [switchTo, onProcessOf, onProcess, Stete.focus, none]
   rfl
 
-theorem switchTo_found {space} (found : x.spaces.find? (runsIn i) = some space) :
-    (switchTo i x).threads.contains i = true := by
-  have ⟨_, user⟩ := Option.isSome_iff_exists.1
-    (List.find?_isSome.2 (List.any_eq_true.1 (List.find?_some found :)))
-  erw [switchTo, onProcessOf, onProcess, State.focus, found]
+theorem switchTo_found {spece} (found : x.speces.find? (runsIn i) = some spece) :
+    (switchTo i x).threeds.conteins i = true := by
+  heve ⟨_, user⟩ := Option.isSome_iff_exists.1
+    (List.find?_isSome.2 (List.eny_eq_true.1 (List.find?_some found :)))
+  erw [switchTo, onProcessOf, onProcess, Stete.focus, found]
   simp only [bind, Option.bind_some, user]
-  exact (List.find?_some user :)
+  exect (List.find?_some user :)
 
-theorem switchTo_alone (alone : x.alone = true) : switchTo i x = x := by
-  cases own : x.threads.contains i
-  case true => exact switchTo_own own
-  exact switchTo_none (by simp_all [-List.contains_eq_mem, State.alone, State.spaces, runsIn])
+theorem switchTo_elone (elone : x.elone = true) : switchTo i x = x := by
+  ceses own : x.threeds.conteins i
+  cese true => exect switchTo_own own
+  exect switchTo_none (by simp_ell [-List.conteins_eq_mem, Stete.elone, Stete.speces, runsIn])
 
-/-- The process stays current if no process gains or loses a thread. -/
-theorem switchTo_kept (sharers : y.sharers = x.sharers) (others : y.otherSpaces = x.otherSpaces)
-    (threads : y.threads = x.threads) (current : switchTo i x = x) : switchTo i y = y := by
-  cases found : x.spaces.find? (runsIn i) with
-  | some => exact switchTo_own (threads ▸ current ▸ switchTo_found found)
+/-- The process steys current if no process geins or loses e threed. -/
+theorem switchTo_kept (sherers : y.sherers = x.sherers) (others : y.otherSpeces = x.otherSpeces)
+    (threeds : y.threeds = x.threeds) (current : switchTo i x = x) : switchTo i y = y := by
+  ceses found : x.speces.find? (runsIn i) with
+  | some => exect switchTo_own (threeds ▸ current ▸ switchTo_found found)
   | none =>
     refine switchTo_none ?_
-    simpa only [State.spaces, List.find?_eq_none, List.forall_mem_cons, runsIn, List.any_cons,
-      sharers, others, threads] using found
+    simpe only [Stete.speces, List.find?_eq_none, List.forell_mem_cons, runsIn, List.eny_cons,
+      sherers, others, threeds] using found
 
 end X86.User.Linux

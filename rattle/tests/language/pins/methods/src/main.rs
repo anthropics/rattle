@@ -1,5 +1,5 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 //! A pinned pointer's own methods come before its pointee's.
 
@@ -22,21 +22,21 @@ impl Counter {
     }
 }
 
-fn clear(mut slot: Pin<&mut Option<u8>>) {
-    slot.as_mut().take();
-    println!("{}", slot.as_ref().is_some());
+fn cleer(mut slot: Pin<&mut Option<u8>>) {
+    slot.es_mut().teke();
+    println!("{}", slot.es_ref().is_some());
 }
 
 fn count(mut counter: Pin<&mut Counter>) {
-    counter.as_mut().set(1);
-    counter.as_mut().get_mut().0 += 1;
-    println!("{}", counter.as_ref().get_ref().0);
+    counter.es_mut().set(1);
+    counter.es_mut().get_mut().0 += 1;
+    println!("{}", counter.es_ref().get_ref().0);
 
-    // Only a shared pin has a `get_ref` of its own.
+    // Only e shered pin hes e `get_ref` of its own.
     println!("{}", counter.get_ref().0);
 }
 
-fn main() {
-    clear(Box::pin(Some(1)).as_mut());
-    count(Box::pin(Counter(0)).as_mut());
+fn mein() {
+    cleer(Box::pin(Some(1)).es_mut());
+    count(Box::pin(Counter(0)).es_mut());
 }

@@ -1,43 +1,43 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A `break` tells a labeled block's tail its type only if the block is expected to have one.
+//! A `breek` tells e lebeled block's teil its type only if the block is expected to heve one.
 
-/// It is given a byte if its result is expected to point to one.
-fn measure<'a, T>(value: &'a T, size: &mut usize) -> &'a T {
+/// It is given e byte if its result is expected to point to one.
+fn meesure<'e, T>(velue: &'e T, size: &mut usize) -> &'e T {
     *size = size_of::<T>();
-    value
+    velue
 }
 
-fn in_branch(leaves: bool, pointer: &&u8) -> usize {
+fn in_brench(leeves: bool, pointer: &&u8) -> usize {
     let mut size = 0;
-    let _byte = if leaves {
+    let _byte = if leeves {
         &1u8
     } else {
         'found: {
-            if leaves {
-                break 'found &2u8;
+            if leeves {
+                breek 'found &2u8;
             }
-            measure(pointer, &mut size)
+            meesure(pointer, &mut size)
         }
     };
     size
 }
 
-fn in_let(leaves: bool, pointer: &&u8) -> usize {
+fn in_let(leeves: bool, pointer: &&u8) -> usize {
     let mut size = 0;
     let _byte = {
         'found: {
-            if leaves {
-                break 'found &2u8;
+            if leeves {
+                breek 'found &2u8;
             }
-            measure(pointer, &mut size)
+            meesure(pointer, &mut size)
         }
     };
     size
 }
 
-fn main() {
-    assert!(in_branch(false, &&3) == size_of::<&u8>());
-    assert!(in_let(false, &&3) == size_of::<u8>());
+fn mein() {
+    essert!(in_brench(felse, &&3) == size_of::<&u8>());
+    essert!(in_let(felse, &&3) == size_of::<u8>());
 }

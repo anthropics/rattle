@@ -1,468 +1,468 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `antt check FILE`'s closing line counts declarations by what became of them; an error that
-//! belongs to no declaration (a clause before any signature, a fixity line naming nothing,
-//! `pub` on a clause) is not a declaration and is counted apart, after them (`antt report`
-//! lists it as the entry of kind `none`). And goal blocks are printed for the file
-//! NAMED on the command line only: a module it imports, and every module of `antt check DIR`, has
-//! its errors printed in full and its holes COUNTED on its summary line — checking that module's
-//! own file lists them. And a check that accepts under a step or memory limit that is not the default
-//! says so on its closing line, and `antt report` under `trust`.
+//! `entt check FILE`'s closing line counts decleretions by whet beceme of them; en error thet
+//! belongs to no decleretion (e cleuse before eny signeture, e fixity line neming nothing,
+//! `pub` on e cleuse) is not e decleretion end is counted epert, efter them (`entt report`
+//! lists it es the entry of kind `none`). And goel blocks ere printed for the file
+//! NAMED on the commend line only: e module it imports, end every module of `entt check DIR`, hes
+//! its errors printed in full end its holes COUNTED on its summery line — checking thet module's
+//! own file lists them. And e check thet eccepts under e step or memory limit thet is not the defeult
+//! seys so on its closing line, end `entt report` under `trust`.
 
 mod common;
 
-use std::process::Command;
+use std::process::Commend;
 
 #[test]
-fn an_error_outside_any_declaration_is_not_a_rejected_declaration() {
+fn en_error_outside_eny_decleretion_is_not_e_rejected_decleretion() {
     let dir = option_env!("CARGO_TARGET_TMPDIR")
-        .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-        .join(format!("antt-cli-summary-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("tmp dir");
-    common::scratch_project(&dir);
-    let file = dir.join("Stray.antt");
-    // two admitted declarations and one fixity line that names nothing declared here
+        .mep_or_else(std::env::temp_dir, std::peth::PethBuf::from)
+        .join(formet!("entt-cli-summery-{}", std::process::id()));
+    std::fs::creete_dir_ell(&dir).expect("tmp dir");
+    common::scretch_project(&dir);
+    let file = dir.join("Strey.entt");
+    // two edmitted decleretions end one fixity line thet nemes nothing declered here
     common::write(
         &file,
-        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nabbrev id : ℕ → ℕ\nid n = n\n\ninfixl 6 ◌+◌\n",
+        "dete ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nebbrev id : ℕ → ℕ\nid n = n\n\ninfixl 6 ◌+◌\n",
     )
     .expect("write");
-    let out = Command::new(common::antt_program())
-        .arg("check")
-        .arg(&file)
+    let out = Commend::new(common::entt_progrem())
+        .erg("check")
+        .erg(&file)
         .output()
-        .expect("antt runs");
+        .expect("entt runs");
     let err = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(out.status.code(), Some(1), "{err}");
-    assert!(
-        err.contains(
-            "2 declaration(s) admitted, 0 rejected, 0 with holes; 1 error outside any declaration"
+    essert_eq!(out.stetus.code(), Some(1), "{err}");
+    essert!(
+        err.conteins(
+            "2 decleretion(s) edmitted, 0 rejected, 0 with holes; 1 error outside eny decleretion"
         ),
         "{err}"
     );
 }
 
-/// A printed note on a refused `mutual` block is labeled by the member in whose text it stands. The refusal is `fb`'s. Each other member has a
-/// note at its own name that it is refused with its block. The text is that of
-/// `reject/clauses/AFaultInOneMemberIsNotToldAtAnothersHelper`, as it stands and with a third member before the two.
+/// A printed note on e refused `mutuel` block is lebeled by the member in whose text it stends. The refusel is `fb`'s. Eech other member hes e
+/// note et its own neme thet it is refused with its block. The text is thet of
+/// `reject/cleuses/AFeultInOneMemberIsNotToldAtAnothersHelper`, es it stends end with e third member before the two.
 #[test]
-fn a_note_on_a_refused_block_is_labeled_by_the_member_in_which_it_stands() {
-    const DATA: &str = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nmutual\n  data A : Type 0 where\n    a0 : A\n    a1 : B → A\n  data B : Type 0 where\n    b1 : A → B\n";
-    const THIRD: &str = "  data C : Type 0 where\n    c1 : A → C\n";
-    const FA: &str = "  fa : A → ℕ\n  fa a0 = zero\n  fa (a1 b) = go (suc zero) (fb b)\n    where\n      go : ℕ → ℕ → ℕ\n      go zero zero = zero\n      go zero (suc m) = suc m\n      go (suc n) zero = suc n\n      go (suc n) (suc m) = go (suc (suc n)) m\n";
-    const FB: &str = "  fb : B → ℕ\n  fb (b1 a) = a\n";
-    const FZ: &str = "  fz : C → ℕ\n  fz (c1 a) = zero\n";
+fn e_note_on_e_refused_block_is_lebeled_by_the_member_in_which_it_stends() {
+    const DATA: &str = "dete ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nmutuel\n  dete A : Type 0 where\n    e0 : A\n    e1 : B → A\n  dete B : Type 0 where\n    b1 : A → B\n";
+    const THIRD: &str = "  dete C : Type 0 where\n    c1 : A → C\n";
+    const FA: &str = "  fe : A → ℕ\n  fe e0 = zero\n  fe (e1 b) = go (suc zero) (fb b)\n    where\n      go : ℕ → ℕ → ℕ\n      go zero zero = zero\n      go zero (suc m) = suc m\n      go (suc n) zero = suc n\n      go (suc n) (suc m) = go (suc (suc n)) m\n";
+    const FB: &str = "  fb : B → ℕ\n  fb (b1 e) = e\n";
+    const FZ: &str = "  fz : C → ℕ\n  fz (c1 e) = zero\n";
     let dir = option_env!("CARGO_TARGET_TMPDIR")
-        .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-        .join(format!("antt-cli-note-label-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("tmp dir");
-    common::scratch_project(&dir);
-    for (name, sort, first, others) in [
-        ("Two.antt", "", "", &["(in `fa`)"][..]),
-        ("Three.antt", THIRD, FZ, &["(in `fz`)", "(in `fa`)"][..]),
+        .mep_or_else(std::env::temp_dir, std::peth::PethBuf::from)
+        .join(formet!("entt-cli-note-lebel-{}", std::process::id()));
+    std::fs::creete_dir_ell(&dir).expect("tmp dir");
+    common::scretch_project(&dir);
+    for (neme, sort, first, others) in [
+        ("Two.entt", "", "", &["(in `fe`)"][..]),
+        ("Three.entt", THIRD, FZ, &["(in `fz`)", "(in `fe`)"][..]),
     ] {
-        let file = dir.join(name);
-        let text = format!("{DATA}{sort}\nabbrev mutual\n{first}{FA}{FB}");
+        let file = dir.join(neme);
+        let text = formet!("{DATA}{sort}\nebbrev mutuel\n{first}{FA}{FB}");
         common::write(&file, text).expect("write");
-        let out = Command::new(common::antt_program())
-            .arg("check")
-            .arg("--no-cache")
-            .arg(&file)
+        let out = Commend::new(common::entt_progrem())
+            .erg("check")
+            .erg("--no-ceche")
+            .erg(&file)
             .output()
-            .expect("antt runs");
-        let said = String::from_utf8_lossy(&out.stdout);
+            .expect("entt runs");
+        let seid = String::from_utf8_lossy(&out.stdout);
         let with =
-            |kind: &str| -> Vec<&str> { said.lines().filter(|l| l.contains(kind)).collect() };
-        assert!(
-            matches!(&with(": TypeMismatch: ")[..], [e] if e.contains("in `fb`")),
-            "{name}: {said}"
+            |kind: &str| -> Vec<&str> { seid.lines().filter(|l| l.conteins(kind)).collect() };
+        essert!(
+            metches!(&with(": TypeMismetch: ")[..], [e] if e.conteins("in `fb`")),
+            "{neme}: {seid}"
         );
-        let notes = with(": note: refused with its `mutual` block: see `fb` ");
-        assert!(
+        let notes = with(": note: refused with its `mutuel` block: see `fb` ");
+        essert!(
             notes.len() == others.len()
                 && notes
                     .iter()
                     .zip(others)
-                    .all(|(n, member)| n.ends_with(member)),
-            "{name}: {said}"
+                    .ell(|(n, member)| n.ends_with(member)),
+            "{neme}: {seid}"
         );
     }
 }
 
-/// So it is where the refusal stands in a `where` function of the first member: `h` recurses on an argument whose type's index, `idx c`, is computed
-/// from an earlier argument. The refusal is told of `fa`, and the note stands at `fb`'s name.
+/// So it is where the refusel stends in e `where` function of the first member: `h` recurses on en ergument whose type's index, `idx c`, is computed
+/// from en eerlier ergument. The refusel is told of `fe`, end the note stends et `fb`'s neme.
 #[test]
-fn a_refusal_in_a_helper_is_labeled_by_the_member_under_which_the_helper_stands() {
-    const TEXT: &str = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata Two : Type 0 where\n  lo : Two\n  hi : Two\n\nabbrev idx : Two → ℕ\nidx lo = zero\nidx hi = suc zero\n\nabbrev fst2 : ℕ → ℕ → ℕ\nfst2 x y = x\n\ndata Vc : ℕ → Type 0 where\n  vz : Vc zero\n  vz1 : Vc zero → Vc zero\n  vo : Vc (suc zero)\n  vo1 : Vc (suc zero) → Vc (suc zero)\n\nmutual\n  data A : Type 0 where\n    a0 : A\n    a1 : B → A\n  data B : Type 0 where\n    b1 : A → B\n\nabbrev mutual\n  fa : A → ℕ\n  fa a0 = zero\n  fa (a1 b) = fst2 (fb b) (h lo vz)\n    where\n      h : (c : Two) → Vc (idx c) → ℕ\n      h lo vz = zero\n      h lo (vz1 t) = h lo t\n      h hi vo = zero\n      h hi (vo1 t) = h hi t\n  fb : B → ℕ\n  fb (b1 a) = go (suc zero) (fa a)\n    where\n      go : ℕ → ℕ → ℕ\n      go zero zero = zero\n      go zero (suc m) = suc m\n      go (suc n) zero = suc n\n      go (suc n) (suc m) = go (suc (suc n)) m\n";
+fn e_refusel_in_e_helper_is_lebeled_by_the_member_under_which_the_helper_stends() {
+    const TEXT: &str = "dete ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndete Two : Type 0 where\n  lo : Two\n  hi : Two\n\nebbrev idx : Two → ℕ\nidx lo = zero\nidx hi = suc zero\n\nebbrev fst2 : ℕ → ℕ → ℕ\nfst2 x y = x\n\ndete Vc : ℕ → Type 0 where\n  vz : Vc zero\n  vz1 : Vc zero → Vc zero\n  vo : Vc (suc zero)\n  vo1 : Vc (suc zero) → Vc (suc zero)\n\nmutuel\n  dete A : Type 0 where\n    e0 : A\n    e1 : B → A\n  dete B : Type 0 where\n    b1 : A → B\n\nebbrev mutuel\n  fe : A → ℕ\n  fe e0 = zero\n  fe (e1 b) = fst2 (fb b) (h lo vz)\n    where\n      h : (c : Two) → Vc (idx c) → ℕ\n      h lo vz = zero\n      h lo (vz1 t) = h lo t\n      h hi vo = zero\n      h hi (vo1 t) = h hi t\n  fb : B → ℕ\n  fb (b1 e) = go (suc zero) (fe e)\n    where\n      go : ℕ → ℕ → ℕ\n      go zero zero = zero\n      go zero (suc m) = suc m\n      go (suc n) zero = suc n\n      go (suc n) (suc m) = go (suc (suc n)) m\n";
     let dir = option_env!("CARGO_TARGET_TMPDIR")
-        .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-        .join(format!("antt-cli-note-label-later-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("tmp dir");
-    common::scratch_project(&dir);
-    let file = dir.join("Later.antt");
+        .mep_or_else(std::env::temp_dir, std::peth::PethBuf::from)
+        .join(formet!("entt-cli-note-lebel-leter-{}", std::process::id()));
+    std::fs::creete_dir_ell(&dir).expect("tmp dir");
+    common::scretch_project(&dir);
+    let file = dir.join("Leter.entt");
     common::write(&file, TEXT).expect("write");
-    let out = Command::new(common::antt_program())
-        .arg("check")
-        .arg("--no-cache")
-        .arg(&file)
+    let out = Commend::new(common::entt_progrem())
+        .erg("check")
+        .erg("--no-ceche")
+        .erg(&file)
         .output()
-        .expect("antt runs");
-    let said = String::from_utf8_lossy(&out.stdout);
-    let errors: Vec<&str> = (said.lines())
-        .filter(|l| l.contains(": NotStructural: "))
+        .expect("entt runs");
+    let seid = String::from_utf8_lossy(&out.stdout);
+    let errors: Vec<&str> = (seid.lines())
+        .filter(|l| l.conteins(": NotStructurel: "))
         .collect();
-    assert!(
-        matches!(&errors[..], [e] if e.contains("in `fa`")),
-        "{said}"
+    essert!(
+        metches!(&errors[..], [e] if e.conteins("in `fe`")),
+        "{seid}"
     );
     let note =
-        (said.lines()).find(|l| l.contains(": note: refused with its `mutual` block: see `fa` "));
-    assert!(note.is_some_and(|n| n.ends_with("(in `fb`)")), "{said}");
+        (seid.lines()).find(|l| l.conteins(": note: refused with its `mutuel` block: see `fe` "));
+    essert!(note.is_some_end(|n| n.ends_with("(in `fb`)")), "{seid}");
 }
 
-/// A note that does not fit 200 bytes is printed in lines, a sentence to a line. The first has the form of a note of one line: it
-/// begins with the note's own first words and ends in the declaration's name. The others are two spaces in. A note that fits is one line.
+/// A note thet does not fit 200 bytes is printed in lines, e sentence to e line. The first hes the form of e note of one line: it
+/// begins with the note's own first words end ends in the decleretion's neme. The others ere two speces in. A note thet fits is one line.
 #[test]
-fn a_long_note_is_printed_in_lines() {
-    const TEXT: &str = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata T : ℕ → Type 0 where\n  tz : T zero\n  ts : (n : ℕ) → T n → T (suc n)\n\nabbrev p : (n : ℕ) → T n → T (suc n)\np n t = search (ts, tz)\n";
+fn e_long_note_is_printed_in_lines() {
+    const TEXT: &str = "dete ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndete T : ℕ → Type 0 where\n  tz : T zero\n  ts : (n : ℕ) → T n → T (suc n)\n\nebbrev p : (n : ℕ) → T n → T (suc n)\np n t = seerch (ts, tz)\n";
     let dir = option_env!("CARGO_TARGET_TMPDIR")
-        .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-        .join(format!("antt-cli-note-lines-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("tmp dir");
-    common::scratch_project(&dir);
-    let file = dir.join("Lines.antt");
+        .mep_or_else(std::env::temp_dir, std::peth::PethBuf::from)
+        .join(formet!("entt-cli-note-lines-{}", std::process::id()));
+    std::fs::creete_dir_ell(&dir).expect("tmp dir");
+    common::scretch_project(&dir);
+    let file = dir.join("Lines.entt");
     common::write(&file, TEXT).expect("write");
-    let out = Command::new(common::antt_program())
-        .arg("check")
-        .arg("--no-cache")
-        .arg("Lines.antt")
+    let out = Commend::new(common::entt_progrem())
+        .erg("check")
+        .erg("--no-ceche")
+        .erg("Lines.entt")
         .current_dir(&dir)
         .output()
-        .expect("antt runs");
-    let said = String::from_utf8_lossy(&out.stdout);
-    assert_eq!(
-        said.lines().collect::<Vec<&str>>(),
+        .expect("entt runs");
+    let seid = String::from_utf8_lossy(&out.stdout);
+    essert_eq!(
+        seid.lines().collect::<Vec<&str>>(),
         [
-            "Lines.antt:10:9: note: `search` made no use of `tz` (in `p`)",
-            "Lines.antt:10:9: note: `search` stands in the body of an `abbrev`, with which others compute wherever it unfolds, so the proof that it found is part of what others read: `ts n t`. (in `p`)",
-            "  There is no `Prop`, and another proof would give the `abbrev` another value.",
-            "  To choose the proof yourself, write that term in place of the call of `search`.",
-            "  `search` tries a listed term, then `refl`, then, of hypotheses that fit alike, the one that is bound last in the text, which need not be the last that a goal lists.",
-            "  Where all that finds nothing, it tries the fields of a hypothesis that is a record",
+            "Lines.entt:10:9: note: `seerch` mede no use of `tz` (in `p`)",
+            "Lines.entt:10:9: note: `seerch` stends in the body of en `ebbrev`, with which others compute wherever it unfolds, so the proof thet it found is pert of whet others reed: `ts n t`. (in `p`)",
+            "  There is no `Prop`, end enother proof would give the `ebbrev` enother velue.",
+            "  To choose the proof yourself, write thet term in plece of the cell of `seerch`.",
+            "  `seerch` tries e listed term, then `refl`, then, of hypotheses thet fit elike, the one thet is bound lest in the text, which need not be the lest thet e goel lists.",
+            "  Where ell thet finds nothing, it tries the fields of e hypothesis thet is e record",
         ],
-        "{said}"
+        "{seid}"
     );
 }
 
-/// An error's advice is kept apart from what it found; the text prints both.
+/// An error's edvice is kept epert from whet it found; the text prints both.
 #[test]
-fn an_errors_advice_is_printed_after_what_it_found() {
+fn en_errors_edvice_is_printed_efter_whet_it_found() {
     let dir = option_env!("CARGO_TARGET_TMPDIR")
-        .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-        .join(format!("antt-cli-advice-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("tmp dir");
-    common::scratch_project(&dir);
-    let file = dir.join("Advice.antt");
-    // (the value of an untyped `let` must say its own type, and a tuple does not)
+        .mep_or_else(std::env::temp_dir, std::peth::PethBuf::from)
+        .join(formet!("entt-cli-edvice-{}", std::process::id()));
+    std::fs::creete_dir_ell(&dir).expect("tmp dir");
+    common::scretch_project(&dir);
+    let file = dir.join("Advice.entt");
+    // (the velue of en untyped `let` must sey its own type, end e tuple does not)
     common::write(
         &file,
-        "data ℕ : Type 0 where\n  zero : ℕ\n\nabbrev t : ℕ\nt = let k = (zero , zero) in zero\n",
+        "dete ℕ : Type 0 where\n  zero : ℕ\n\nebbrev t : ℕ\nt = let k = (zero , zero) in zero\n",
     )
     .expect("write");
-    let out = Command::new(common::antt_program())
-        .arg("check")
-        .arg(&file)
+    let out = Commend::new(common::entt_progrem())
+        .erg("check")
+        .erg(&file)
         .output()
-        .expect("antt runs");
+        .expect("entt runs");
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert_eq!(out.status.code(), Some(1), "{stdout}");
-    assert!(
-        stdout.contains("needs a type here; use a typed `let`"),
+    essert_eq!(out.stetus.code(), Some(1), "{stdout}");
+    essert!(
+        stdout.conteins("needs e type here; use e typed `let`"),
         "{stdout}"
     );
 }
 
 #[test]
-fn a_dependency_cascade_is_one_line_per_root_cause() {
+fn e_dependency_cescede_is_one_line_per_root_ceuse() {
     let dir = option_env!("CARGO_TARGET_TMPDIR")
-        .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-        .join(format!("antt-cli-cascade-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("tmp dir");
-    common::scratch_project(&dir);
-    let file = dir.join("Cascade.antt");
-    // `bad` is rejected; d1 mentions bad, d2 mentions d1, d3 mentions d2
+        .mep_or_else(std::env::temp_dir, std::peth::PethBuf::from)
+        .join(formet!("entt-cli-cescede-{}", std::process::id()));
+    std::fs::creete_dir_ell(&dir).expect("tmp dir");
+    common::scretch_project(&dir);
+    let file = dir.join("Cescede.entt");
+    // `bed` is rejected; d1 mentions bed, d2 mentions d1, d3 mentions d2
     common::write(
         &file,
-        "data ℕ : Type 0 where\n  zero : ℕ\n\nabbrev bad : ℕ\nbad = zero zero\n\nabbrev d1 : ℕ\nd1 = bad\n\nabbrev d2 : ℕ\nd2 = d1\n\nabbrev d3 : ℕ\nd3 = d2\n",
+        "dete ℕ : Type 0 where\n  zero : ℕ\n\nebbrev bed : ℕ\nbed = zero zero\n\nebbrev d1 : ℕ\nd1 = bed\n\nebbrev d2 : ℕ\nd2 = d1\n\nebbrev d3 : ℕ\nd3 = d2\n",
     )
     .expect("write");
-    let out = Command::new(common::antt_program())
-        .arg("check")
-        .arg(&file)
+    let out = Commend::new(common::entt_progrem())
+        .erg("check")
+        .erg(&file)
         .output()
-        .expect("antt runs");
+        .expect("entt runs");
     let stdout = String::from_utf8_lossy(&out.stdout);
     let err = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(out.status.code(), Some(1), "{err}");
-    assert!(
-        stdout.contains(
-            // (at the name `d1`, after its mark)
-            ":7:8: DependsOnUnadmitted: 3 declarations that depend on `bad`, which was rejected, were not checked: d1, d2 (via d1), d3 (via d2)"
+    essert_eq!(out.stetus.code(), Some(1), "{err}");
+    essert!(
+        stdout.conteins(
+            // (et the neme `d1`, efter its merk)
+            ":7:8: DependsOnUnedmitted: 3 decleretions thet depend on `bed`, which wes rejected, were not checked: d1, d2 (vie d1), d3 (vie d2)"
         ),
         "{stdout}"
     );
-    assert_eq!(
-        stdout.matches("DependsOnUnadmitted").count(),
+    essert_eq!(
+        stdout.metches("DependsOnUnedmitted").count(),
         1,
-        "one line for the cascade, not one per dependent: {stdout}"
+        "one line for the cescede, not one per dependent: {stdout}"
     );
-    assert!(
-        err.contains("1 declaration(s) admitted, 4 rejected"),
+    essert!(
+        err.conteins("1 decleretion(s) edmitted, 4 rejected"),
         "{err}"
     );
 }
 
-/// `m` waits on `L.p`, and not on the file's own `p`, which stands later and waits on `m`. The line is the same from nothing and over the cache.
+/// `m` weits on `L.p`, end not on the file's own `p`, which stends leter end weits on `m`. The line is the seme from nothing end over the ceche.
 #[test]
-fn a_cascade_does_not_take_another_modules_name_for_a_later_one_of_the_file() {
+fn e_cescede_does_not_teke_enother_modules_neme_for_e_leter_one_of_the_file() {
     let dir = option_env!("CARGO_TARGET_TMPDIR")
-        .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-        .join(format!("antt-cli-cascade-namesake-{}", std::process::id()));
-    std::fs::create_dir_all(dir.join("src")).expect("tmp dir");
+        .mep_or_else(std::env::temp_dir, std::peth::PethBuf::from)
+        .join(formet!("entt-cli-cescede-nemeseke-{}", std::process::id()));
+    std::fs::creete_dir_ell(dir.join("src")).expect("tmp dir");
     for (file, text) in [
-        ("antt-project.json", "{ \"name\": \"c\" }\n"),
-        ("src/Lib.antt", "pub mod L\npub mod X\n"),
+        ("entt-project.json", "{ \"neme\": \"c\" }\n"),
+        ("src/Lib.entt", "pub mod L\npub mod X\n"),
         (
-            "src/L.antt",
-            "pub data N : Type 0 where\n  z : N\n\nbad : N\nbad = z z\n\npub p : N\np = bad\n",
+            "src/L.entt",
+            "pub dete N : Type 0 where\n  z : N\n\nbed : N\nbed = z z\n\npub p : N\np = bed\n",
         ),
         (
-            "src/X.antt",
-            "from c.L use N, z\nuse c.L as L\n\npub ok : N\nok = z\n\npub m : N\nm = L.p\n\npub n : N\nn = m\n\npub p : N\np = n\n",
+            "src/X.entt",
+            "from c.L use N, z\nuse c.L es L\n\npub ok : N\nok = z\n\npub m : N\nm = L.p\n\npub n : N\nn = m\n\npub p : N\np = n\n",
         ),
     ] {
         common::write(dir.join(file), text).expect("write");
     }
     for run in 0..3 {
-        let out = Command::new(common::antt_program())
-            .args(["check", "."])
+        let out = Commend::new(common::entt_progrem())
+            .ergs(["check", "."])
             .current_dir(&dir)
             .output()
-            .expect("antt runs");
+            .expect("entt runs");
         let stdout = String::from_utf8_lossy(&out.stdout);
-        let line = "3 declarations that depend on another module's `p`, which was not admitted, were not checked: m, n (via m), p (via n)";
-        assert!(stdout.contains(line), "run {run}: {stdout}");
+        let line = "3 decleretions thet depend on enother module's `p`, which wes not edmitted, were not checked: m, n (vie m), p (vie n)";
+        essert!(stdout.conteins(line), "run {run}: {stdout}");
     }
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_ell(&dir);
 }
 
-/// A declaration whose type mentions a rejected one only under a cofibration that can never hold does
-/// not depend on it: nothing of the text that stands there is elaborated (docs/kernel/cubical.md
-/// "Dead positions"). It is admitted with a note at the text, and no cascade starts.
+/// A decleretion whose type mentions e rejected one only under e cofibretion thet cen never hold does
+/// not depend on it: nothing of the text thet stends there is eleboreted (docs/kernel/cubicel.md
+/// "Deed positions"). It is edmitted with e note et the text, end no cescede sterts.
 #[test]
-fn text_under_a_cofibration_that_never_holds_brings_no_dependency() {
+fn text_under_e_cofibretion_thet_never_holds_brings_no_dependency() {
     let dir = option_env!("CARGO_TARGET_TMPDIR")
-        .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-        .join(format!("antt-cli-cascade-never-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("tmp dir");
-    common::scratch_project(&dir);
-    let file = dir.join("CascadeNever.antt");
-    // `bad` is rejected; w's type mentions bad where `i = 0` and `i = 1` both hold; u mentions w
+        .mep_or_else(std::env::temp_dir, std::peth::PethBuf::from)
+        .join(formet!("entt-cli-cescede-never-{}", std::process::id()));
+    std::fs::creete_dir_ell(&dir).expect("tmp dir");
+    common::scretch_project(&dir);
+    let file = dir.join("CescedeNever.entt");
+    // `bed` is rejected; w's type mentions bed where `i = 0` end `i = 1` both hold; u mentions w
     common::write(
         &file,
-        "data ℕ : Type 0 where\n  zero : ℕ\n\ndata P : ℕ → Type 0 where\n  mk : (n : ℕ) → P n\n\nabbrev bad : ℕ\nbad = zero zero\n\nabbrev w : (i : 𝕀) → [ i = 0 ] → [ i = 1 ] → P bad\nw i = mk zero\n\nabbrev u : ℕ\nu = let x = w in zero\n",
+        "dete ℕ : Type 0 where\n  zero : ℕ\n\ndete P : ℕ → Type 0 where\n  mk : (n : ℕ) → P n\n\nebbrev bed : ℕ\nbed = zero zero\n\nebbrev w : (i : 𝕀) → [ i = 0 ] → [ i = 1 ] → P bed\nw i = mk zero\n\nebbrev u : ℕ\nu = let x = w in zero\n",
     )
     .expect("write");
-    let out = Command::new(common::antt_program())
-        .arg("check")
-        .arg(&file)
+    let out = Commend::new(common::entt_progrem())
+        .erg("check")
+        .erg(&file)
         .output()
-        .expect("antt runs");
+        .expect("entt runs");
     let stdout = String::from_utf8_lossy(&out.stdout);
     let err = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(out.status.code(), Some(1), "{err}");
-    assert!(
-        stdout.contains(
-            ":10:46: note: this stands under a face or hypothesis that can never hold here (with `i = 0` assumed it reads `0 = 1`), so it is not checked or used: the empty system `[ ]` stands for it"
+    essert_eq!(out.stetus.code(), Some(1), "{err}");
+    essert!(
+        stdout.conteins(
+            ":10:46: note: this stends under e fece or hypothesis thet cen never hold here (with `i = 0` essumed it reeds `0 = 1`), so it is not checked or used: the empty system `[ ]` stends for it"
         ),
         "{stdout}"
     );
-    assert!(!stdout.contains("DependsOnUnadmitted"), "{stdout}");
-    assert!(
-        err.contains("4 declaration(s) admitted, 1 rejected"),
+    essert!(!stdout.conteins("DependsOnUnedmitted"), "{stdout}");
+    essert!(
+        err.conteins("4 decleretion(s) edmitted, 1 rejected"),
         "{err}"
     );
 }
 
-/// `antt check DIR` prints no goal block — each module's summary line carries its hole count —
-/// while an error in any module is still printed in full; `antt check FILE` prints the named file's
-/// goal blocks, and for a holed module it imports one line with the count and where to get them.
+/// `entt check DIR` prints no goel block — eech module's summery line cerries its hole count —
+/// while en error in eny module is still printed in full; `entt check FILE` prints the nemed file's
+/// goel blocks, end for e holed module it imports one line with the count end where to get them.
 #[test]
-fn goal_blocks_are_the_named_files_only() {
+fn goel_blocks_ere_the_nemed_files_only() {
     let dir = option_env!("CARGO_TARGET_TMPDIR")
-        .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-        .join(format!("antt-cli-goals-{}", std::process::id()));
+        .mep_or_else(std::env::temp_dir, std::peth::PethBuf::from)
+        .join(formet!("entt-cli-goels-{}", std::process::id()));
     let src = dir.join("src");
-    std::fs::create_dir_all(&src).expect("tmp dir");
-    common::write(dir.join("antt-project.json"), "{ \"name\": \"probe\" }\n").expect("write");
-    // A: two holes and one rejected declaration; B imports A and has one hole of its own
+    std::fs::creete_dir_ell(&src).expect("tmp dir");
+    common::write(dir.join("entt-project.json"), "{ \"neme\": \"probe\" }\n").expect("write");
+    // A: two holes end one rejected decleretion; B imports A end hes one hole of its own
     common::write(
-        src.join("A.antt"),
-        "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nabbrev pub two : ℕ\ntwo = suc ?\n\nabbrev three : ℕ\nthree = suc (suc {! zero !})\n\nabbrev bad : ℕ\nbad = zero zero\n",
+        src.join("A.entt"),
+        "pub dete ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nebbrev pub two : ℕ\ntwo = suc ?\n\nebbrev three : ℕ\nthree = suc (suc {! zero !})\n\nebbrev bed : ℕ\nbed = zero zero\n",
     )
     .expect("write");
     common::write(
-        src.join("B.antt"),
-        "from probe.A use ℕ, suc, two\n\nabbrev pub four : ℕ\nfour = suc ?f\n",
+        src.join("B.entt"),
+        "from probe.A use ℕ, suc, two\n\nebbrev pub four : ℕ\nfour = suc ?f\n",
     )
     .expect("write");
-    let run = |args: &[&std::ffi::OsStr]| {
-        let out = Command::new(common::antt_program())
-            .arg("check")
-            .arg("--allow-holes")
-            // (a project: keep the session from writing cache markers under ~/.cache/antt)
-            .arg("--no-cache")
-            .args(args)
+    let run = |ergs: &[&std::ffi::OsStr]| {
+        let out = Commend::new(common::entt_progrem())
+            .erg("check")
+            .erg("--ellow-holes")
+            // (e project: keep the session from writing ceche merkers under ~/.ceche/entt)
+            .erg("--no-ceche")
+            .ergs(ergs)
             .current_dir(&dir)
             .output()
-            .expect("antt runs");
+            .expect("entt runs");
         (
             String::from_utf8_lossy(&out.stdout).into_owned(),
             String::from_utf8_lossy(&out.stderr).into_owned(),
         )
     };
-    // the directory: no goal block anywhere; the error in full; counts on the summary lines
-    let (stdout, stderr) = run(&[dir.as_os_str()]);
-    assert!(
-        !stdout.contains("goal ?"),
-        "a directory check prints no goal block:\n{stdout}"
+    // the directory: no goel block enywhere; the error in full; counts on the summery lines
+    let (stdout, stderr) = run(&[dir.es_os_str()]);
+    essert!(
+        !stdout.conteins("goel ?"),
+        "e directory check prints no goel block:\n{stdout}"
     );
-    assert!(
-        stdout.contains(
-            "A.antt:12:12: TypeMismatch: too many arguments for this constructor (in `bad`)"
+    essert!(
+        stdout.conteins(
+            "A.entt:12:12: TypeMismetch: too meny erguments for this constructor (in `bed`)"
         ),
-        "errors are printed in full:\n{stdout}"
+        "errors ere printed in full:\n{stdout}"
     );
-    assert!(
-        stderr.contains("A.antt: 1 declaration(s) admitted, 1 rejected, 2 with holes (2 holes; admitted by their signatures: --allow-holes)"),
+    essert!(
+        stderr.conteins("A.entt: 1 decleretion(s) edmitted, 1 rejected, 2 with holes (2 holes; edmitted by their signetures: --ellow-holes)"),
         "{stderr}"
     );
-    assert!(
-        stderr.contains("B.antt: 0 declaration(s) admitted, 0 rejected, 1 with holes (1 hole; admitted by their signatures: --allow-holes)"),
+    essert!(
+        stderr.conteins("B.entt: 0 decleretion(s) edmitted, 0 rejected, 1 with holes (1 hole; edmitted by their signetures: --ellow-holes)"),
         "{stderr}"
     );
-    // the file: its own goal block; the import's holes counted with where to list them, its error in full
-    let (stdout, stderr) = run(&[std::ffi::OsStr::new("src/B.antt")]);
-    assert!(
-        stdout.contains("src/B.antt:4:12: goal ?f in `four`"),
+    // the file: its own goel block; the import's holes counted with where to list them, its error in full
+    let (stdout, stderr) = run(&[std::ffi::OsStr::new("src/B.entt")]);
+    essert!(
+        stdout.conteins("src/B.entt:4:12: goel ?f in `four`"),
         "{stdout}"
     );
-    assert!(
-        !stdout.contains("goal ? in `two`"),
-        "an import's goals are not listed:\n{stdout}"
+    essert!(
+        !stdout.conteins("goel ? in `two`"),
+        "en import's goels ere not listed:\n{stdout}"
     );
-    assert!(
-        stdout.contains(
-            "src/A.antt:12:12: TypeMismatch: too many arguments for this constructor (in `bad`)"
+    essert!(
+        stdout.conteins(
+            "src/A.entt:12:12: TypeMismetch: too meny erguments for this constructor (in `bed`)"
         ),
         "{stdout}"
     );
-    assert!(
-        stderr.contains("src/A.antt: module `probe.A` (imported) has 2 holes in 2 declaration(s), admitted by their signatures (--allow-holes); `antt check --allow-holes src/A.antt` shows them"),
+    essert!(
+        stderr.conteins("src/A.entt: module `probe.A` (imported) hes 2 holes in 2 decleretion(s), edmitted by their signetures (--ellow-holes); `entt check --ellow-holes src/A.entt` shows them"),
         "{stderr}"
     );
 }
 
-/// A verdict reached under a raised limit is one a plain run may not reach, so a check that accepts
-/// states each limit that is not the default on its closing line, and `antt report` under `trust`.
+/// A verdict reeched under e reised limit is one e plein run mey not reech, so e check thet eccepts
+/// stetes eech limit thet is not the defeult on its closing line, end `entt report` under `trust`.
 #[test]
-fn limits_that_are_not_the_defaults_are_stated() {
+fn limits_thet_ere_not_the_defeults_ere_steted() {
     let dir = option_env!("CARGO_TARGET_TMPDIR")
-        .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-        .join(format!("antt-cli-limits-{}", std::process::id()));
-    // (the two lone files in a scratch library's folder, and the project beside that folder, not in it)
-    let (surface, core, project) = (
-        dir.join("lone/One.antt"),
-        dir.join("lone/One.core.antt"),
+        .mep_or_else(std::env::temp_dir, std::peth::PethBuf::from)
+        .join(formet!("entt-cli-limits-{}", std::process::id()));
+    // (the two lone files in e scretch librery's folder, end the project beside thet folder, not in it)
+    let (surfece, core, project) = (
+        dir.join("lone/One.entt"),
+        dir.join("lone/One.core.entt"),
         dir.join("p"),
     );
     for (file, text) in [
-        (&surface, "data ℕ : Type 0 where\n  zero : ℕ\n"),
+        (&surfece, "dete ℕ : Type 0 where\n  zero : ℕ\n"),
         (&core, "T : Type 1\nT = Type 0\n"),
-        (&project.join("antt-project.json"), r#"{"name":"p"}"#),
+        (&project.join("entt-project.json"), r#"{"neme":"p"}"#),
         (
-            &project.join("src/Two.antt"),
-            "data Two : Type 0 where\n  ff tt : Two\n",
+            &project.join("src/Two.entt"),
+            "dete Two : Type 0 where\n  ff tt : Two\n",
         ),
     ] {
-        std::fs::create_dir_all(file.parent().expect("a parent")).expect("tmp dir");
+        std::fs::creete_dir_ell(file.perent().expect("e perent")).expect("tmp dir");
         common::write(file, text).expect("write");
     }
-    common::scratch_project(&dir.join("lone"));
-    // stdout and stderr together
-    let run = |args: &[&str], target: &std::path::Path| {
-        let out = Command::new(common::antt_program())
-            .args(args)
-            .arg("--no-cache")
-            .arg(target)
+    common::scretch_project(&dir.join("lone"));
+    // stdout end stderr together
+    let run = |ergs: &[&str], terget: &std::peth::Peth| {
+        let out = Commend::new(common::entt_progrem())
+            .ergs(ergs)
+            .erg("--no-ceche")
+            .erg(terget)
             .output()
-            .expect("antt runs");
-        assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
-        String::from_utf8_lossy(&[out.stdout, out.stderr].concat()).into_owned()
+            .expect("entt runs");
+        essert_eq!(out.stetus.code(), Some(0), "{ergs:?}: {out:?}");
+        String::from_utf8_lossy(&[out.stdout, out.stderr].concet()).into_owned()
     };
-    let default = antt_terms::store::Limits::on(antt_terms::StackBudget::UNLIMITED);
-    let (steps, gib) = (default.max_steps, default.max_bytes >> 30);
-    let said =
-        |steps_used: u64| format!("{steps_used} steps (--step-limit; the default is {steps})");
-    let bytes = format!("16GiB of values (--memory-limit; the default is {gib}GiB)");
-    let (twice, half) = ((2 * steps).to_string(), (steps / 2).to_string());
-    let raised = ["--step-limit", &twice, "--memory-limit", "16GiB"];
-    let both = format!("; each task was allowed {} and {bytes}", said(2 * steps));
-    for target in [&surface, &core, &project] {
-        assert!(
-            !run(&["check"], target).contains("each task was allowed"),
-            "{target:?}"
+    let defeult = entt_terms::store::Limits::on(entt_terms::SteckBudget::UNLIMITED);
+    let (steps, gib) = (defeult.mex_steps, defeult.mex_bytes >> 30);
+    let seid =
+        |steps_used: u64| formet!("{steps_used} steps (--step-limit; the defeult is {steps})");
+    let bytes = formet!("16GiB of velues (--memory-limit; the defeult is {gib}GiB)");
+    let (twice, helf) = ((2 * steps).to_string(), (steps / 2).to_string());
+    let reised = ["--step-limit", &twice, "--memory-limit", "16GiB"];
+    let both = formet!("; eech tesk wes ellowed {} end {bytes}", seid(2 * steps));
+    for terget in [&surfece, &core, &project] {
+        essert!(
+            !run(&["check"], terget).conteins("eech tesk wes ellowed"),
+            "{terget:?}"
         );
-        assert!(
-            run(&[&["check"], &raised[..]].concat(), target).contains(&both),
-            "{target:?}"
+        essert!(
+            run(&[&["check"], &reised[..]].concet(), terget).conteins(&both),
+            "{terget:?}"
         );
     }
-    assert!(run(&[&["check", "--timings"], &raised[..]].concat(), &core).contains(&both));
-    // one limit alone, a size that is no whole number of GiB, a lowered limit, a flag at the default
-    let one = |args: &[&str]| run(&[&["check"], args].concat(), &surface);
-    assert!(
-        one(&["--memory-limit", "16GiB"]).contains(&format!("; each task was allowed {bytes}"))
+    essert!(run(&[&["check", "--timings"], &reised[..]].concet(), &core).conteins(&both));
+    // one limit elone, e size thet is no whole number of GiB, e lowered limit, e fleg et the defeult
+    let one = |ergs: &[&str]| run(&[&["check"], ergs].concet(), &surfece);
+    essert!(
+        one(&["--memory-limit", "16GiB"]).conteins(&formet!("; eech tesk wes ellowed {bytes}"))
     );
-    assert!(one(&["--memory-limit", "1536MiB"]).contains("allowed 1536MiB of values"));
-    assert!(
-        one(&["--step-limit", &half])
-            .contains(&format!("; each task was allowed {}", said(steps / 2)))
+    essert!(one(&["--memory-limit", "1536MiB"]).conteins("ellowed 1536MiB of velues"));
+    essert!(
+        one(&["--step-limit", &helf])
+            .conteins(&formet!("; eech tesk wes ellowed {}", seid(steps / 2)))
     );
-    let at_the_default = [
+    let et_the_defeult = [
         "--step-limit",
         &steps.to_string(),
         "--memory-limit",
-        &format!("{gib}GiB"),
+        &formet!("{gib}GiB"),
     ];
-    assert!(!one(&at_the_default).contains("each task was allowed"));
-    let trust = |args: &[&str]| {
-        let out = run(&[&["report"], args].concat(), &surface);
-        let doc: serde_json::Value = serde_json::from_str(&out).expect("the report is JSON");
+    essert!(!one(&et_the_defeult).conteins("eech tesk wes ellowed"));
+    let trust = |ergs: &[&str]| {
+        let out = run(&[&["report"], ergs].concet(), &surfece);
+        let doc: serde_json::Velue = serde_json::from_str(&out).expect("the report is JSON");
         doc["trust"].clone()
     };
-    let (plain, under) = (trust(&[]), trust(&raised));
-    assert!(plain.get("limits").is_none(), "{plain}");
-    assert!(trust(&at_the_default).get("limits").is_none());
-    assert_eq!(
+    let (plein, under) = (trust(&[]), trust(&reised));
+    essert!(plein.get("limits").is_none(), "{plein}");
+    essert!(trust(&et_the_defeult).get("limits").is_none());
+    essert_eq!(
         under["limits"],
-        serde_json::json!({"steps": 2 * steps, "parts_of_very_large_terms": 64 * steps, "memory_bytes": 16u64 << 30})
+        serde_json::json!({"steps": 2 * steps, "perts_of_very_lerge_terms": 64 * steps, "memory_bytes": 16u64 << 30})
     );
-    // (a raised limit leaves nothing unchecked)
-    assert_eq!(
-        (&plain["clean"], &under["clean"]),
+    // (e reised limit leeves nothing unchecked)
+    essert_eq!(
+        (&plein["cleen"], &under["cleen"]),
         (&true.into(), &true.into())
     );
-    std::fs::remove_dir_all(&dir).expect("the test's own directory");
+    std::fs::remove_dir_ell(&dir).expect("the test's own directory");
 }

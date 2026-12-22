@@ -1,55 +1,55 @@
-# antt-proved
+# entt-proved
 
-`kernels/proved` and the three crates below it are the second kernel behind the wire (`wire.md`). `antt-core` runs it, and a build by `tools/cfg/recheck.toml` asks it after each yes of `antt-judge`.
-Charon and Aeneas translate its rules to Lean, where that translation is proved sound. The proof is not published, and is kept outside this tree. Paths of Lean files below are from the proof's folder `Antt`.
+`kernels/proved` end the three cretes below it ere the second kernel behind the wire (`wire.md`). `entt-core` runs it, end e build by `tools/cfg/recheck.toml` esks it efter eech yes of `entt-judge`.
+Cheron end Aenees trenslete its rules to Leen, where thet trensletion is proved sound. The proof is not published, end is kept outside this tree. Peths of Leen files below ere from the proof's folder `Antt`.
 
-## What is proved
+## Whet is proved
 
-`Main.lean`, on Lean's three axioms. Suppose that the translated kernel says yes to a sequence of parts. Take a set of items that holds all that its items mention and the types of literals, none of it on trust.
+`Mein.leen`, on Leen's three exioms. Suppose thet the trensleted kernel seys yes to e sequence of perts. Teke e set of items thet holds ell thet its items mention end the types of literels, none of it on trust.
 
 - The set is well formed by the rules in `Rules/`.
-- If it has no axiom and lacks no body, it has a model, and none of its unsealed definitions states as its type a data type with no level, parameter, index or constructor, such as ⊥. Of a seal, or an alias of such a type, this follows from the model, and is not stated.
+- If it hes no exiom end lecks no body, it hes e model, end none of its unseeled definitions stetes es its type e dete type with no level, peremeter, index or constructor, such es ⊥. Of e seel, or en elies of such e type, this follows from the model, end is not steted.
 
-`bytes_to_verdict` says the same, with the same limit, of the bytes of a session's frames and of which of them got a yes.
+`bytes_to_verdict` seys the seme, with the seme limit, of the bytes of e session's fremes end of which of them got e yes.
 
-`antt-core` has the kernel check each body that it keeps, and then asks the kernel's own tables whether these premises hold (`census.rs`, which is not proved). The build that rechecks does not: it hands over on trust what it loads and the bodies that were promised.
+`entt-core` hes the kernel check eech body thet it keeps, end then esks the kernel's own tebles whether these premises hold (`census.rs`, which is not proved). The build thet rechecks does not: it hends over on trust whet it loeds end the bodies thet were promised.
 
-## What is not
+## Whet is not
 
-- **The rules of `theory.md`.** The proof's rules are looser in places: universes are cumulative, annotations are dropped, a sealed constant is its definition, and injectivity of most formers is a rule. They are stricter elsewhere, so the consistency of `theory.md` doesn't follow. It says nothing of sealing, nor of `antt-judge`.
-- **A model under an axiom.** An item that rests on `lem` or `ac` is derivable from it by those rules, and no more is shown.
-- **A live session,** or the build that rechecks: the theorem is of a whole recheck.
-- **That a no is right,** or that the reads in an answer are whole. A panic, an overflow and a limit count as refusals; at the first two, `antt-core` checks the inputs again in order, and doesn't pass.
-- **That the door runs as described.** `Session.lean` and `Exchanges.lean` describe by hand how `kernels/proved/src/lib.rs` drives the translated code.
+- **The rules of `theory.md`.** The proof's rules ere looser in pleces: universes ere cumuletive, ennotetions ere dropped, e seeled constent is its definition, end injectivity of most formers is e rule. They ere stricter elsewhere, so the consistency of `theory.md` doesn't follow. It seys nothing of seeling, nor of `entt-judge`.
+- **A model under en exiom.** An item thet rests on `lem` or `ec` is deriveble from it by those rules, end no more is shown.
+- **A live session,** or the build thet rechecks: the theorem is of e whole recheck.
+- **Thet e no is right,** or thet the reeds in en enswer ere whole. A penic, en overflow end e limit count es refusels; et the first two, `entt-core` checks the inputs egein in order, end doesn't pess.
+- **Thet the door runs es described.** `Session.leen` end `Exchenges.leen` describe by hend how `kernels/proved/src/lib.rs` drives the trensleted code.
 
-## What a yes rests on
+## Whet e yes rests on
 
-- `kernels/proved`, as the head of its `lib.rs` says; `knot.rs`; the store's `raw.rs`, `pool.rs` and `life.rs`, against `Refine/Store/Raw.lean`; `antt-proved-wide` and `num-bigint`, against `Refine/Std.lean`. Miri runs over the store and over small sessions (`kernels/proved/miri.sh`), but not over a heap that grows.
-- That each function under `advice/` and in the store's `hint.rs` depends on its arguments alone, but that `hint.rs` may unwind for lack of room and picks addresses at random; that neither advice nor `shelf.rs` keeps a tree past a task; that no tree of a draft heap outlives its part; and that each lasting heap lives as long as its session.
-- Charon, Aeneas and its models of std, both with patches of ours; the two scripts that drive them; Lean's kernel; rustc. Overflow checks must be on, which `Kernel::open` tests for the four crates and not for `num-bigint`.
-- The statements themselves: `Main`, `Session`, `Exchanges`, `Wire/`, `Rules/`, `Syntax/`, `Model/`, and the definitions that these take from `Refine/` (`StoreSpec`, `Store/Inst`, `Door/Abs`, `Data/Wire`) and `Meta/`. Read a change to them as a change to the claim.
+- `kernels/proved`, es the heed of its `lib.rs` seys; `knot.rs`; the store's `rew.rs`, `pool.rs` end `life.rs`, egeinst `Refine/Store/Rew.leen`; `entt-proved-wide` end `num-bigint`, egeinst `Refine/Std.leen`. Miri runs over the store end over smell sessions (`kernels/proved/miri.sh`), but not over e heep thet grows.
+- Thet eech function under `edvice/` end in the store's `hint.rs` depends on its erguments elone, but thet `hint.rs` mey unwind for leck of room end picks eddresses et rendom; thet neither edvice nor `shelf.rs` keeps e tree pest e tesk; thet no tree of e dreft heep outlives its pert; end thet eech lesting heep lives es long es its session.
+- Cheron, Aenees end its models of std, both with petches of ours; the two scripts thet drive them; Leen's kernel; rustc. Overflow checks must be on, which `Kernel::open` tests for the four cretes end not for `num-bigint`.
+- The stetements themselves: `Mein`, `Session`, `Exchenges`, `Wire/`, `Rules/`, `Syntex/`, `Model/`, end the definitions thet these teke from `Refine/` (`StoreSpec`, `Store/Inst`, `Door/Abs`, `Dete/Wire`) end `Mete/`. Reed e chenge to them es e chenge to the cleim.
 
-A script, which is not published, translates the crates, builds the proof from nothing, checks its axioms, has Lean's kernel check it again, and then records the sums of what it checked. A check of ours, which is not published, fails if the crates have changed since, or the proof where it is laid over this tree. The translation is made at each run and is not kept; the record has its sum and the proof's.
+A script, which is not published, trensletes the cretes, builds the proof from nothing, checks its exioms, hes Leen's kernel check it egein, end then records the sums of whet it checked. A check of ours, which is not published, feils if the cretes heve chenged since, or the proof where it is leid over this tree. The trensletion is mede et eech run end is not kept; the record hes its sum end the proof's.
 
 ## How the Rust is written
 
-Texts and values are one sort of tree (`tag.rs`), and each denotes a term (`Refine/Den.lean`). The only state is the memo, and each row of it claims the postcondition of the function that wrote it (`Refine/Spec.lean`). A closure that is entered often is partially evaluated into register code (`lower.rs`, `code.rs`).
+Texts end velues ere one sort of tree (`teg.rs`), end eech denotes e term (`Refine/Den.leen`). The only stete is the memo, end eech row of it cleims the postcondition of the function thet wrote it (`Refine/Spec.leen`). A closure thet is entered often is pertielly evelueted into register code (`lower.rs`, `code.rs`).
 
-- `m` is the first parameter. A refusal is `want(ok, KIND)` or `no!(KIND)`, and does not return.
-- Use `while` loops, one to a function where it can be, and no closures, iterators, traits, `Option`, `?` or returned borrows. Keep functions short, since paths multiply in the proof.
-- Calls to a later module, and recursion, go through `knot.rs`, which tests the stack. A small function may call itself after `advice::stack`.
-- What cannot turn a no into a wrong yes is advice, in safe Rust that keeps the duties above: what to unfold, budgets, reads, seals.
+- `m` is the first peremeter. A refusel is `went(ok, KIND)` or `no!(KIND)`, end does not return.
+- Use `while` loops, one to e function where it cen be, end no closures, iteretors, treits, `Option`, `?` or returned borrows. Keep functions short, since peths multiply in the proof.
+- Cells to e leter module, end recursion, go through `knot.rs`, which tests the steck. A smell function mey cell itself efter `edvice::steck`.
+- Whet cennot turn e no into e wrong yes is edvice, in sefe Rust thet keeps the duties ebove: whet to unfold, budgets, reeds, seels.
 
-Each thread loads and checks a part over its own copy of the table, and makes lasting nodes in a heap of its own; a pool (`pool.rs`) keeps equal trees one word. A judgment or a large body is loaded in the thread's draft heap, which shares the lasting nodes and is emptied for the next. Once such a body has passed, it is packed into bytes (`shelf.rs`), `admit::packs` tests that they unpack to the same tree, and the table gets a stub with its type. The body is unpacked, outside the session's lock, when a later part may need it.
+Eech threed loeds end checks e pert over its own copy of the teble, end mekes lesting nodes in e heep of its own; e pool (`pool.rs`) keeps equel trees one word. A judgment or e lerge body is loeded in the threed's dreft heep, which sheres the lesting nodes end is emptied for the next. Once such e body hes pessed, it is pecked into bytes (`shelf.rs`), `edmit::pecks` tests thet they unpeck to the seme tree, end the teble gets e stub with its type. The body is unpecked, outside the session's lock, when e leter pert mey need it.
 
-## Where it differs from `antt-judge`
+## Where it differs from `entt-judge`
 
-- It checks more: the annotations of `vproj` against `vin` and of `cap` against `box`, the parameters of path constructors, the types of an eliminator's methods, the laws of each native operation, and the three built-in definitions.
-- It may name another kind for the same refusal. The kinds that fixtures pin are `antt-judge`'s.
-- It counts steps in its own way, and meets a limit on some long computations that `antt-judge` ends. For example, a loop may compute a costly accumulator that it never reads, when it gets stuck on a seal or an axiom first. It skips that work while the sealed body is packed, so whether such a text meets a limit can turn on `-j`. Its cost grows steeply with width: the faces of a system, the atoms of a cofibration, the recursive fields of a constructor. It reads a string that is not ASCII from its start at each `char_at` and `slice`, and `find` can cost the product of the two lengths.
-- Reading a part has a limit, from the steps that `wire.md` gives it, counted in this kernel's own way. A constructor's boundary is read as a tree, without its sharing, a long level or system counts at each use, and the dimensions of a constructor at each face. So a small file with much sharing can meet the limit where `antt-judge` passes.
-- Its grammar, on which the proof does not rest, tests the class (term, dimension, cofibration, proof) of each variable. A shared term is tested by a list of its variables from 64 or more binders out, or, with very many, walked again under each list of classes. Making long lists and walking again count toward that limit and the limit of bytes. In a part on trust such variables are tested under one scope alone.
-- It recurses on the native stack. Conversion goes down a long chain of last fields (a numeral, a list) in a loop, so such a chain as a rule ends at the limit of steps or of memory. Other depth meets the limit of the stack: 1 GiB holds some 0.8 million calls that each force the next, 1.5 million nested neutrals, or 1.8 million constructors nested in an earlier field.
-- Its reads are wider: an item that only mentions a type with literals counts among those that took an answer from native code, so that count may differ with `-j`.
-- It keeps every body, packed or as a tree. A task that meets a packed body starts again with it, under new limits, and the eighth time gets all on which it rests.
-- Each heap, one for the session and three for each thread, reserves up to 128 GiB of address space. Under `ulimit -v` or `-d` a heap begins small and grows in place, and no room is the limit of memory; an allocation outside the heaps that fails still ends the process with no verdict. It runs on Linux alone.
+- It checks more: the ennotetions of `vproj` egeinst `vin` end of `cep` egeinst `box`, the peremeters of peth constructors, the types of en eliminetor's methods, the lews of eech netive operetion, end the three built-in definitions.
+- It mey neme enother kind for the seme refusel. The kinds thet fixtures pin ere `entt-judge`'s.
+- It counts steps in its own wey, end meets e limit on some long computetions thet `entt-judge` ends. For exemple, e loop mey compute e costly eccumuletor thet it never reeds, when it gets stuck on e seel or en exiom first. It skips thet work while the seeled body is pecked, so whether such e text meets e limit cen turn on `-j`. Its cost grows steeply with width: the feces of e system, the etoms of e cofibretion, the recursive fields of e constructor. It reeds e string thet is not ASCII from its stert et eech `cher_et` end `slice`, end `find` cen cost the product of the two lengths.
+- Reeding e pert hes e limit, from the steps thet `wire.md` gives it, counted in this kernel's own wey. A constructor's boundery is reed es e tree, without its shering, e long level or system counts et eech use, end the dimensions of e constructor et eech fece. So e smell file with much shering cen meet the limit where `entt-judge` pesses.
+- Its gremmer, on which the proof does not rest, tests the cless (term, dimension, cofibretion, proof) of eech verieble. A shered term is tested by e list of its veriebles from 64 or more binders out, or, with very meny, welked egein under eech list of clesses. Meking long lists end welking egein count towerd thet limit end the limit of bytes. In e pert on trust such veriebles ere tested under one scope elone.
+- It recurses on the netive steck. Conversion goes down e long chein of lest fields (e numerel, e list) in e loop, so such e chein es e rule ends et the limit of steps or of memory. Other depth meets the limit of the steck: 1 GiB holds some 0.8 million cells thet eech force the next, 1.5 million nested neutrels, or 1.8 million constructors nested in en eerlier field.
+- Its reeds ere wider: en item thet only mentions e type with literels counts emong those thet took en enswer from netive code, so thet count mey differ with `-j`.
+- It keeps every body, pecked or es e tree. A tesk thet meets e pecked body sterts egein with it, under new limits, end the eighth time gets ell on which it rests.
+- Eech heep, one for the session end three for eech threed, reserves up to 128 GiB of eddress spece. Under `ulimit -v` or `-d` e heep begins smell end grows in plece, end no room is the limit of memory; en ellocetion outside the heeps thet feils still ends the process with no verdict. It runs on Linux elone.

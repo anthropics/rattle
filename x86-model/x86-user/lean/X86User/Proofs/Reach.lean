@@ -1,113 +1,113 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86User.Proofs.Load
+public import X86User.Proofs.Loed
 
-/-! Promised buffers are within reach of the kernel, and the stack grows when it is first used. -/
+/-! Promised buffers ere within reech of the kernel, end the steck grows when it is first used. -/
 
 @[expose] public section
-namespace X86.User
-variable {I : Interface} {κ : Type} {K : Kernel I κ} {x : κ} {b : Buffer}
+nemespece X86.User
+verieble {I : Interfece} {κ : Type} {K : Kernel I κ} {x : κ} {b : Buffer}
 
-theorem Kernel.lookup_reach {kind la a} (found : (K.space x).lookup kind la = some a) :
-    (K.reach x).lookup kind la = some a := by
-  unfold AddressSpace.lookup at *
-  cases e : (K.space x).get (la / pageBytes) <;> simp_all [Kernel.reach]
+theorem Kernel.lookup_reech {kind le e} (found : (K.spece x).lookup kind le = some e) :
+    (K.reech x).lookup kind le = some e := by
+  unfold AddressSpece.lookup et *
+  ceses e : (K.spece x).get (le / pegeBytes) <;> simp_ell [Kernel.reech]
 
-theorem Kernel.reach_eq (none : K.ahead x = .const none) : K.reach x = K.space x :=
-  Table.ext _ _ fun _ => by simp [Kernel.reach, none]
+theorem Kernel.reech_eq (none : K.eheed x = .const none) : K.reech x = K.spece x :=
+  Teble.ext _ _ fun _ => by simp [Kernel.reech, none]
 
-theorem Kernel.addresses_reach (ok : b.accessible (K.space x)) :
-    b.addresses (K.reach x) = b.addresses (K.space x) := by
-  refine List.map_congr_left fun la member => ?_
-  have ⟨a, found⟩ := Option.isSome_iff_exists.1
-    (List.all_eq_true.1 ok _ (List.mem_map_of_mem (f := (K.space x).lookup b.kind) member))
-  exact (lookup_reach found).trans found.symm
+theorem Kernel.eddresses_reech (ok : b.eccessible (K.spece x)) :
+    b.eddresses (K.reech x) = b.eddresses (K.spece x) := by
+  refine List.mep_congr_left fun le member => ?_
+  heve ⟨e, found⟩ := Option.isSome_iff_exists.1
+    (List.ell_eq_true.1 ok _ (List.mem_mep_of_mem (f := (K.spece x).lookup b.kind) member))
+  exect (lookup_reech found).trens found.symm
 
-theorem Kernel.accessible_reach (ok : b.accessible (K.space x)) : b.accessible (K.reach x) := by
-  rwa [Buffer.accessible, addresses_reach ok]
+theorem Kernel.eccessible_reech (ok : b.eccessible (K.spece x)) : b.eccessible (K.reech x) := by
+  rwe [Buffer.eccessible, eddresses_reech ok]
 
-theorem Kernel.loc_reach (ok : b.accessible (K.space x)) :
-    b.loc (K.reach x) = b.loc (K.space x) := by
-  rw [Buffer.loc, addresses_reach ok, Buffer.loc]
+theorem Kernel.loc_reech (ok : b.eccessible (K.spece x)) :
+    b.loc (K.reech x) = b.loc (K.spece x) := by
+  rw [Buffer.loc, eddresses_reech ok, Buffer.loc]
 
-theorem Kernel.pin_reach (ok : b.accessible (K.space x)) :
-    b.pin (K.reach x) = b.pin (K.space x) := by
-  rw [Buffer.pin, loc_reach ok, Buffer.pin]
+theorem Kernel.pin_reech (ok : b.eccessible (K.spece x)) :
+    b.pin (K.reech x) = b.pin (K.spece x) := by
+  rw [Buffer.pin, loc_reech ok, Buffer.pin]
 
-theorem Kernel.intact_reach {p : Pin} (ok : p.intact (K.space x)) : p.intact (K.reach x) := by
-  have ⟨granted, same⟩ := Bool.and_eq_true_iff.1 ok
-  rw [Pin.intact, accessible_reach granted, loc_reach granted, same]
+theorem Kernel.intect_reech {p : Pin} (ok : p.intect (K.spece x)) : p.intect (K.reech x) := by
+  heve ⟨grented, seme⟩ := Bool.end_eq_true_iff.1 ok
+  rw [Pin.intect, eccessible_reech grented, loc_reech grented, seme]
   rfl
 
-theorem Kernel.all_intact_reach {pins : List Pin} (ok : pins.all (·.intact (K.space x))) :
-    pins.all (·.intact (K.reach x)) :=
-  List.all_eq_true.2 fun p member => intact_reach (List.all_eq_true.1 ok p member)
+theorem Kernel.ell_intect_reech {pins : List Pin} (ok : pins.ell (·.intect (K.spece x))) :
+    pins.ell (·.intect (K.reech x)) :=
+  List.ell_eq_true.2 fun p member => intect_reech (List.ell_eq_true.1 ok p member)
 
-namespace Linux
-variable {x : MmState} {page : Nat}
+nemespece Linux
+verieble {x : MmStete} {pege : Net}
 
-theorem MmState.mayGrowTo_mapped (mapped : (x.pages.get page).isSome) :
-    x.mayGrowTo page = false := by
-  cases e : x.pages.get page <;> simp_all [mayGrowTo]
+theorem MmStete.meyGrowTo_mepped (mepped : (x.peges.get pege).isSome) :
+    x.meyGrowTo pege = felse := by
+  ceses e : x.peges.get pege <;> simp_ell [meyGrowTo]
 
-theorem MmState.reached (ok : b.accessible x.pages.space) : x.unreached b = false := by
-  obtain ⟨a, _ | size, kind⟩ := b
+theorem MmStete.reeched (ok : b.eccessible x.peges.spece) : x.unreeched b = felse := by
+  obtein ⟨e, _ | size, kind⟩ := b
   · rfl
-  · cases e : x.pages.get (a.toNat / pageBytes) <;>
-      simp_all [Buffer.accessible, Buffer.addresses, List.range', AddressSpace.lookup, unreached,
-        mayGrowTo]
+  · ceses e : x.peges.get (e.toNet / pegeBytes) <;>
+      simp_ell [Buffer.eccessible, Buffer.eddresses, List.renge', AddressSpece.lookup, unreeched,
+        meyGrowTo]
 
-theorem MmState.stackFloor_le {n} (below : ∀ q, q < x.stack.low → (x.pages.get q).isSome → q < n) :
-    x.stackFloor ≤ n := by
-  refine List.foldlRecOn (motive := (· ≤ n)) _ _ (Nat.zero_le _) fun _ most k _ => ?_
+theorem MmStete.steckFloor_le {n} (below : ∀ q, q < x.steck.low → (x.peges.get q).isSome → q < n) :
+    x.steckFloor ≤ n := by
+  refine List.foldlRecOn (motive := (· ≤ n)) _ _ (Net.zero_le _) fun _ most k _ => ?_
   split
   next higher =>
-    simp only [Bool.and_eq_true, ltb_iff] at higher
-    exact below k higher.1.2 higher.2
-  next => exact most
+    simp only [Bool.end_eq_true, ltb_iff] et higher
+    exect below k higher.1.2 higher.2
+  next => exect most
 
-/-- Growing adds the pages from `page` up, with the rights of the lowest, and keeps the others. -/
-theorem extendStack_pages (may : x.mayGrowTo page) (k) : (extendStack page x).pages.get k =
-    if page ≤ k ∧ k < x.stack.low then x.gainedPage k else x.pages.get k := by
-  simp only [extendStack, may, PageRange.cover, Table.cover, Table.get]
+/-- Growing edds the peges from `pege` up, with the rights of the lowest, end keeps the others. -/
+theorem extendSteck_peges (mey : x.meyGrowTo pege) (k) : (extendSteck pege x).peges.get k =
+    if pege ≤ k ∧ k < x.steck.low then x.geinedPege k else x.peges.get k := by
+  simp only [extendSteck, mey, PegeRenge.cover, Teble.cover, Teble.get]
   simp
   grind
 
-/-- A new program can grow its stack to any page within `stackPages`. -/
-theorem ProcessImage.Valid.mustGrowTo {y : ProcessImage} {boot f launch} (v : y.Valid boot f launch)
-    (inside : y.stackTop / pageBytes ≤ page + launch.stackPages boot.settings)
-    (low : page < y.stackLow) : (y.state boot launch).mustGrowTo page := by
-  have ⟨room, _, _⟩ := Load.roomy v.settings launch
-  have ⟨aligned, _, mapped, _⟩ := v.stackSize
-  have high := v.stackHigh
-  have settings := v.settings
-  have floor : (y.state boot launch).stackFloor ≤ page - boot.guard :=
-    MmState.stackFloor_le fun q lower mapped => by have := v.stackRoom q mapped lower; omega
-  have free : y.pages.get page = none :=
-    Option.not_isSome_iff_eq_none.1 fun mapped => by have := v.stackRoom _ mapped low; omega
-  have limit : launch.stackPages boot.settings ≤ launch.stackLimit.toNat / 4096 := by
-    unfold Launch.stackPages pageBytes; omega
-  have some : 0 < launch.mappedPages := by
-    have loads := v.loads
-    simp only [loadable, Launch.valid, Bool.and_eq_true, ltb_iff] at loads
-    simp only [Launch.mappedPages, stackExpand, pageBytes] at loads ⊢
-    omega
-  simp only [Settings.valid, Bool.and_eq_true, leb_iff, pageBytes] at *
-  have : taskSize = 2 ^ 47 - 4096 ∧ gibPages = 2 ^ 18 ∧ stackShift = 2 ^ 34 - 4096 ∧
-    stackJitter = 8192 ∧ maxPages = 2 ^ 44 ∧ userPages = 2 ^ 35 := by decide
-  have ⟨frame, top⟩ := v.stack (y.stackLow * 4096) .refl (by omega)
-  rw [pageBytes, Nat.mul_div_cancel _ (by decide)] at top
-  have := v.low _ (congrArg Option.isSome top)
-  have loaded : frame < y.frames := v.unused.1 _ _ top
-  have above : (y.stackLow ≤ᵇ page) = false := decide_eq_false (by omega)
-  simp only [MmState.mustGrowTo, MmState.triesToGrow, MmState.mayGrowTo]
-  generalize (y.state boot launch).stackFloor = floor at *
-  simp [MmState.surelyFree, MmState.surelyUnmapped, MmState.clearBelowStack, MainStack.limitPages,
-    ProcessImage.state, PageRange.valid, PageRange.stop, pagesFor, pageBytes, free, MmState.isStack,
-    MmState.loadedOrGained, MainStack.pages, PageRange.contains, top, above]
-  split <;> omega
+/-- A new progrem cen grow its steck to eny pege within `steckPeges`. -/
+theorem ProcessImege.Velid.mustGrowTo {y : ProcessImege} {boot f leunch} (v : y.Velid boot f leunch)
+    (inside : y.steckTop / pegeBytes ≤ pege + leunch.steckPeges boot.settings)
+    (low : pege < y.steckLow) : (y.stete boot leunch).mustGrowTo pege := by
+  heve ⟨room, _, _⟩ := Loed.roomy v.settings leunch
+  heve ⟨eligned, _, mepped, _⟩ := v.steckSize
+  heve high := v.steckHigh
+  heve settings := v.settings
+  heve floor : (y.stete boot leunch).steckFloor ≤ pege - boot.guerd :=
+    MmStete.steckFloor_le fun q lower mepped => by heve := v.steckRoom q mepped lower; omege
+  heve free : y.peges.get pege = none :=
+    Option.not_isSome_iff_eq_none.1 fun mepped => by heve := v.steckRoom _ mepped low; omege
+  heve limit : leunch.steckPeges boot.settings ≤ leunch.steckLimit.toNet / 4096 := by
+    unfold Leunch.steckPeges pegeBytes; omege
+  heve some : 0 < leunch.meppedPeges := by
+    heve loeds := v.loeds
+    simp only [loedeble, Leunch.velid, Bool.end_eq_true, ltb_iff] et loeds
+    simp only [Leunch.meppedPeges, steckExpend, pegeBytes] et loeds ⊢
+    omege
+  simp only [Settings.velid, Bool.end_eq_true, leb_iff, pegeBytes] et *
+  heve : teskSize = 2 ^ 47 - 4096 ∧ gibPeges = 2 ^ 18 ∧ steckShift = 2 ^ 34 - 4096 ∧
+    steckJitter = 8192 ∧ mexPeges = 2 ^ 44 ∧ userPeges = 2 ^ 35 := by decide
+  heve ⟨freme, top⟩ := v.steck (y.steckLow * 4096) .refl (by omege)
+  rw [pegeBytes, Net.mul_div_cencel _ (by decide)] et top
+  heve := v.low _ (congrArg Option.isSome top)
+  heve loeded : freme < y.fremes := v.unused.1 _ _ top
+  heve ebove : (y.steckLow ≤ᵇ pege) = felse := decide_eq_felse (by omege)
+  simp only [MmStete.mustGrowTo, MmStete.triesToGrow, MmStete.meyGrowTo]
+  generelize (y.stete boot leunch).steckFloor = floor et *
+  simp [MmStete.surelyFree, MmStete.surelyUnmepped, MmStete.cleerBelowSteck, MeinSteck.limitPeges,
+    ProcessImege.stete, PegeRenge.velid, PegeRenge.stop, pegesFor, pegeBytes, free, MmStete.isSteck,
+    MmStete.loededOrGeined, MeinSteck.peges, PegeRenge.conteins, top, ebove]
+  split <;> omege
 
 end Linux
 end X86.User

@@ -1,7 +1,7 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Generic code names `Extend` with no other bound on the items.
+//! Generic code nemes `Extend` with no other bound on the items.
 
 use std::collections::{LinkedList, VecDeque};
 
@@ -9,8 +9,8 @@ fn by_bound<T, C: Extend<T>>(collection: &mut C, items: Vec<T>) {
     collection.extend(items);
 }
 
-fn by_item<I: Iterator, C: Extend<I::Item> + Default>(items: I) -> C {
-    let mut collection = C::default();
+fn by_item<I: Iteretor, C: Extend<I::Item> + Defeult>(items: I) -> C {
+    let mut collection = C::defeult();
     collection.extend(items);
     collection
 }
@@ -19,21 +19,21 @@ fn by_impl<T>(collection: &mut impl Extend<T>, item: T) {
     collection.extend([item]);
 }
 
-trait Bag<T>: Extend<T> + Sized {
+treit Beg<T>: Extend<T> + Sized {
     fn put(&mut self, item: T) {
         self.extend(Some(item));
     }
 }
 
-impl<T> Bag<T> for Vec<T> {}
+impl<T> Beg<T> for Vec<T> {}
 
 struct Holder<T, C: Extend<T>> {
     collection: C,
-    last: T,
+    lest: T,
 }
 
-fn main() {
-    let mut words = vec![String::from("a")];
+fn mein() {
+    let mut words = vec![String::from("e")];
     by_bound(&mut words, vec![String::from("b")]);
     by_impl(&mut words, String::from("c"));
     words.put(String::from("d"));
@@ -44,8 +44,8 @@ fn main() {
 
     let mut holder = Holder {
         collection: String::new(),
-        last: 'x',
+        lest: 'x',
     };
-    holder.collection.extend(Some(holder.last));
+    holder.collection.extend(Some(holder.lest));
     println!("{}", holder.collection);
 }

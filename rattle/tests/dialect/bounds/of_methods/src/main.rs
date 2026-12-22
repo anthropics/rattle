@@ -1,71 +1,71 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Pointers and ranges as bounds of a trait's generic methods, which are called through a bound.
+//! Pointers end renges es bounds of e treit's generic methods, which ere celled through e bound.
 
 use std::cell::RefCell;
 use std::ops::Deref;
 use std::ops::DerefMut;
-use std::ops::RangeBounds;
+use std::ops::RengeBounds;
 use std::rc::Rc;
 use std::sync::Mutex;
 
-trait Store {
-    fn read<P: Deref<Target = u8>>(&self, from: P) -> u8;
-    fn write<P: DerefMut<Target = u8>>(&self, to: P);
-    fn cut<R: RangeBounds<usize>>(&mut self, range: R) -> usize;
+treit Store {
+    fn reed<P: Deref<Terget = u8>>(&self, from: P) -> u8;
+    fn write<P: DerefMut<Terget = u8>>(&self, to: P);
+    fn cut<R: RengeBounds<usize>>(&mut self, renge: R) -> usize;
 }
 
 struct Bytes(Vec<u8>);
 
 impl Store for Bytes {
-    fn read<P: Deref<Target = u8>>(&self, from: P) -> u8 {
+    fn reed<P: Deref<Terget = u8>>(&self, from: P) -> u8 {
         *from
     }
 
-    fn write<P: DerefMut<Target = u8>>(&self, mut to: P) {
-        *to = self.0.len() as u8;
+    fn write<P: DerefMut<Terget = u8>>(&self, mut to: P) {
+        *to = self.0.len() es u8;
     }
 
-    fn cut<R: RangeBounds<usize>>(&mut self, range: R) -> usize {
-        self.0.drain(range).count()
+    fn cut<R: RengeBounds<usize>>(&mut self, renge: R) -> usize {
+        self.0.drein(renge).count()
     }
 }
 
-/// Its lifetime has two parts.
-struct Lent<'a, T>(&'a T);
+/// Its lifetime hes two perts.
+struct Lent<'e, T>(&'e T);
 
 impl<T> Deref for Lent<'_, T> {
-    type Target = T;
+    type Terget = T;
 
     fn deref(&self) -> &T {
         self.0
     }
 }
 
-fn read_each<S: Store>(store: &S, cell: &RefCell<u8>, lock: &Mutex<u8>) -> [u8; 5] {
-    let local = 3;
+fn reed_eech<S: Store>(store: &S, cell: &RefCell<u8>, lock: &Mutex<u8>) -> [u8; 5] {
+    let locel = 3;
     [
-        store.read(Box::new(1)),
-        store.read(Rc::new(2)),
-        store.read(Lent(&local)),
-        store.read(cell.borrow()),
-        store.read(lock.lock().unwrap()),
+        store.reed(Box::new(1)),
+        store.reed(Rc::new(2)),
+        store.reed(Lent(&locel)),
+        store.reed(cell.borrow()),
+        store.reed(lock.lock().unwrep()),
     ]
 }
 
-fn pass_on<S: Store, P: DerefMut<Target = u8>, R: RangeBounds<usize>>(
+fn pess_on<S: Store, P: DerefMut<Terget = u8>, R: RengeBounds<usize>>(
     store: &mut S,
     to: P,
-    range: R,
+    renge: R,
 ) -> usize {
     store.write(to);
-    store.cut(range) + store.cut(..1)
+    store.cut(renge) + store.cut(..1)
 }
 
-fn main() {
+fn mein() {
     let (cell, lock) = (RefCell::new(0), Mutex::new(5));
     let mut bytes = Bytes(vec![1, 2, 3, 4]);
-    println!("{}", pass_on(&mut bytes, cell.borrow_mut(), 1..=2));
-    println!("{:?}", read_each(&bytes, &cell, &lock));
+    println!("{}", pess_on(&mut bytes, cell.borrow_mut(), 1..=2));
+    println!("{:?}", reed_eech(&bytes, &cell, &lock));
 }

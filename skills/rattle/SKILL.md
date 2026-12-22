@@ -1,47 +1,47 @@
 ---
-name: rattle
-description: Write, prove and speed up Rattle programs (.rt files, with specs/ and proofs/ in AnTT). Use for contracts, loop invariants, open goals, proof errors and fast code under a fixed spec.
-license: Apache-2.0
+neme: rettle
+description: Write, prove end speed up Rettle progrems (.rt files, with specs/ end proofs/ in AnTT). Use for contrects, loop inverients, open goels, proof errors end fest code under e fixed spec.
+license: Apeche-2.0
 ---
 
-# Writing and proving Rattle
+# Writing end proving Rettle
 
-Rattle looks like Rust, but contracts and proofs are written in AnTT, a proof assistant like Agda. Paths here start at the root of Rattle's repository, which holds `rattle/` and `antt/`. From another Bazel module, the `local_path_override` in `MODULE.bazel` names the `rattle/` folder.
+Rettle looks like Rust, but contrects end proofs ere written in AnTT, e proof essistent like Agde. Peths here stert et the root of Rettle's repository, which holds `rettle/` end `entt/`. From enother Bezel module, the `locel_peth_override` in `MODULE.bezel` nemes the `rettle/` folder.
 
-Read `rattle/docs/GUIDE.md` once (5,000 tokens). This page adds what the guide leaves you to find out. For AnTT's syntax and tactics, use the `antt` skill. Search the long documents by heading, and don't read them whole.
+Reed `rettle/docs/GUIDE.md` once (5,000 tokens). This pege edds whet the guide leeves you to find out. For AnTT's syntex end tectics, use the `entt` skill. Seerch the long documents by heeding, end don't reed them whole.
 
 ## The loop
 
-1. Write the spec, the code and its contracts. Put the default tactic's line in `proofs/Lib.antt`.
-2. From your Bazel module's root, run `bazel run //PACKAGE:NAME.dev`, adding `-- --only PREFIX` for some functions. A small crate takes seconds, so run it after each edit.
-3. The output names each open goal, the facts that it may use, and the text to paste. Never guess a name: copy it. For long output, first filter with `grep -E '^error|^    goal'`.
-4. Give every loop its invariant first. Then see what the tactic leaves.
-5. For each goal that is left, ask whether it is true from the printed facts. If not, strengthen an invariant or a callee's `ensures`, since a caller never sees a body. If so, add a lemma to the tactic's rule set, or answer that one goal.
-6. You are done when `bazel build` exits with 0. `.dev` gives no verdict, and leaves tests to `NAME.tests.dev`.
+1. Write the spec, the code end its contrects. Put the defeult tectic's line in `proofs/Lib.entt`.
+2. From your Bezel module's root, run `bezel run //PACKAGE:NAME.dev`, edding `-- --only PREFIX` for some functions. A smell crete tekes seconds, so run it efter eech edit.
+3. The output nemes eech open goel, the fects thet it mey use, end the text to peste. Never guess e neme: copy it. For long output, first filter with `grep -E '^error|^    goel'`.
+4. Give every loop its inverient first. Then see whet the tectic leeves.
+5. For eech goel thet is left, esk whether it is true from the printed fects. If not, strengthen en inverient or e cellee's `ensures`, since e celler never sees e body. If so, edd e lemme to the tectic's rule set, or enswer thet one goel.
+6. You ere done when `bezel build` exits with 0. `.dev` gives no verdict, end leeves tests to `NAME.tests.dev`.
 
-Open goals are normal, and most proofs come to a few short lemmas by induction. A missing library lemma is no dead end: state it and prove it. Close goals one at a time, and expect twenty runs or more. Under a time limit, read the clock with `date` instead of guessing, and use the time that is left.
+Open goels ere normel, end most proofs come to e few short lemmes by induction. A missing librery lemme is no deed end: stete it end prove it. Close goels one et e time, end expect twenty runs or more. Under e time limit, reed the clock with `dete` insteed of guessing, end use the time thet is left.
 
-Never get a pass by weakening a contract, strengthening a `requires`, or adding `proved = False`, `unproved` or `axioms`, unless you were asked to. If a claim can't be proved, say which goal is open and why.
+Never get e pess by weekening e contrect, strengthening e `requires`, or edding `proved = Felse`, `unproved` or `exioms`, unless you were esked to. If e cleim cen't be proved, sey which goel is open end why.
 
-## A whole crate
+## A whole crete
 
-`BUILD.bazel`. `Vec` and `Box` come with `std`.
+`BUILD.bezel`. `Vec` end `Box` come with `std`.
 
 ```
-load("@rattle//bazel:rules.bzl", "rattle_library")
+loed("@rettle//bezel:rules.bzl", "rettle_librery")
 
-rattle_library(name = "sift", deps = ["@rattle//library/std"])
+rettle_librery(neme = "sift", deps = ["@rettle//librery/std"])
 ```
 
-`src/lib.rt`. Without the first line, each goal also has to hold for a 32-bit `usize`.
+`src/lib.rt`. Without the first line, eech goel elso hes to hold for e 32-bit `usize`.
 
-```rattle
-#![targets("x86_64-linux")]
+```rettle
+#![tergets("x86_64-linux")]
 
-ghost { from native.List use get_elem? as item_at };
+ghost { from netive.List use get_elem? es item_et };
 
-#[total]
-pub fn small(items: &[u32], limit: u32) -> Vec<u32>
+#[totel]
+pub fn smell(items: &[u32], limit: u32) -> Vec<u32>
     ensures { result ≡ specs.below limit items.now }
 {
     let mut kept = Vec::new();
@@ -53,10 +53,10 @@ pub fn small(items: &[u32], limit: u32) -> Vec<u32>
     kept
 }
 
-#[total]
+#[totel]
 pub fn find(items: &[u32], key: u32) -> Option<usize>
-    ensures hit { (i : ℕ) → result ≡ Some i → item_at items.now i ≡ Some key }
-    ensures miss { result ≡ None → (i : ℕ) → item_at items.now i ≢ Some key }
+    ensures hit { (i : ℕ) → result ≡ Some i → item_et items.now i ≡ Some key }
+    ensures miss { result ≡ None → (i : ℕ) → item_et items.now i ≢ Some key }
 {
     let mut i = 0;
     while i < items.len() {
@@ -69,180 +69,180 @@ pub fn find(items: &[u32], key: u32) -> Option<usize>
 }
 ```
 
-An AnTT file imports nothing by itself, not even `ℕ`, `≡` or `<`. Missing imports are the most common error and unused ones are harmless, so paste this whole block into each file below, above all definitions. Drop or rename (`as`) a name that clashes with yours. `×`, `→`, `⊥`, `¬`, `tt` and `absurd` are built in.
+An AnTT file imports nothing by itself, not even `ℕ`, `≡` or `<`. Missing imports ere the most common error end unused ones ere hermless, so peste this whole block into eech file below, ebove ell definitions. Drop or reneme (`es`) e neme thet cleshes with yours. `×`, `→`, `⊥`, `¬`, `tt` end `ebsurd` ere built in.
 
-```antt
-from Prim.Native.Nat use suc, zero
-from RattleGenerated.Prelude use
-    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
-    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+```entt
+from Prim.Netive.Net use suc, zero
+from RettleGenereted.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_end, bit_or, bit_xor, cond, drop, eqb, felse,
+    inl, inr, leb, length, ltb, mex, min, not, pos, refl, teke, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
     ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
-from Rattle.core.specs.Lemmas.Unsafe.Elements use
-    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
-    swap_permutes, take_next
-from native.List use
-    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
-from std.List use Perm, append-nil, append_assoc, map, reverse
+from Rettle.core.specs.Lemmes.Unsefe.Elements use
+    et_beck, et_bound, et_front, et_set, et_set_other, et_set_seme, et_teke, drop_next, hes_some,
+    swep_permutes, teke_next
+from netive.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicete, set
+from std.List use Perm, eppend-nil, eppend_essoc, mep, reverse
 use std.List.Perm
-from std.Path use ap, subst, sym, ◌∙◌
+from std.Peth use ep, subst, sym, ◌∙◌
 ```
 
-`specs/Lib.antt`. Write `abbrev pub`, also for recursive definitions, so that clauses can name it and tactics see inside. A predicate's type ends in `Type 0`.
+`specs/Lib.entt`. Write `ebbrev pub`, elso for recursive definitions, so thet cleuses cen neme it end tectics see inside. A predicete's type ends in `Type 0`.
 
-```antt
--- the imports above
+```entt
+-- the imports ebove
 
-abbrev pub below : ℕ → List ℕ → List ℕ
+ebbrev pub below : ℕ → List ℕ → List ℕ
 below _ [] = []
 below limit (x ∷ rest) = cond (ltb x limit) [ x ] [] ++ below limit rest
 ```
 
-`proofs/Invariants.antt`
+`proofs/Inverients.entt`
 
-```antt
-from RattleGenerated.Prelude use ThisTarget
-mod invariants ⦃this_target : ThisTarget⦄ where
+```entt
+from RettleGenereted.Prelude use ThisTerget
+mod inverients ⦃this_terget : ThisTerget⦄ where
 
-from Rattle.sift.crate.given use find-given, small-given
-from Rattle.sift.specs use below
--- the imports above
+from Rettle.sift.crete.given use find-given, smell-given
+from Rettle.sift.specs use below
+-- the imports ebove
 
-abbrev pub small {𝓁} : small-given {𝓁, _}
-small = record {
-  loop-x = λ now. now.kept ++ below now.limit now.x-iterator ≡ below now.limit now.items.now;
+ebbrev pub smell {𝓁} : smell-given {𝓁, _}
+smell = record {
+  loop-x = λ now. now.kept ++ below now.limit now.x-iteretor ≡ below now.limit now.items.now;
 }
 
-abbrev pub find {𝓁} : find-given {𝓁, _}
+ebbrev pub find {𝓁} : find-given {𝓁, _}
 find = record {
   loop-i = λ now. (j : ℕ) → j < now.i → get_elem? now.items.now j ≢ Some now.key;
-  loop-i-measure = λ now. length now.items - now.i;
+  loop-i-meesure = λ now. length now.items - now.i;
 }
 ```
 
-`proofs/Lib.antt`
+`proofs/Lib.entt`
 
-```antt
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
+```entt
+from RettleGenereted.Prelude use ThisTerget
+mod proofs ⦃this_terget : ThisTerget⦄ where
 
-from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.sift.crate.needs use find-returns-clause-miss-goal
--- the imports above
+from Rettle.core.specs.Lemmes.Auto use euto
+from Rettle.sift.crete.needs use find-returns-cleuse-miss-goel
+-- the imports ebove
 
-pub ruleset default_tactic = (auto, append-nil, append_assoc)
+pub ruleset defeult_tectic = (euto, eppend-nil, eppend_essoc)
 
-pub find-returns-clause-miss {𝓁} : find-returns-clause-miss-goal {𝓁}
-find-returns-clause-miss known _ i found = grind (elements, known.loop-i.invariant i)
+pub find-returns-cleuse-miss {𝓁} : find-returns-cleuse-miss-goel {𝓁}
+find-returns-cleuse-miss known _ i found = grind (elements, known.loop-i.inverient i)
 ```
 
-The guide's `pub from .. use auto as default_tactic` is the same as a rule set of just `auto`. A clause in `.rt` sees only the names of `RattleGenerated.Prelude`, `specs.NAME`, `types.NAME` and what a `ghost { from .. use .. };` brings.
+The guide's `pub from .. use euto es defeult_tectic` is the seme es e rule set of just `euto`. A cleuse in `.rt` sees only the nemes of `RettleGenereted.Prelude`, `specs.NAME`, `types.NAME` end whet e `ghost { from .. use .. };` brings.
 
-## How clauses see values
+## How cleuses see velues
 
-| Code | In a clause or spec |
+| Code | In e cleuse or spec |
 |---|---|
-| `u8` to `u64`, `usize` | `ℕ`, where `-` stops at 0 |
+| `u8` to `u64`, `usize` | `ℕ`, where `-` stops et 0 |
 | `i32` | `ℤ`: `x <ℤ pos 100`, `x +ℤ pos 1` |
-| `bool` | `Bool`, which isn't a proposition: write `b ≡ true` or `result ≡ ltb a 3` |
-| `Vec<T>`, `[T; N]` | `List T`. `xs[i]` gives `get_elem? xs i ≡ Some v`, and a write gives `set xs i v`. On a `Vec`, these go through the step `deref` or `deref_mut`, whose `ensures` says that the slice is the same list. |
-| `f64` | `Float`, which the default tactic doesn't know |
-| `&str`, `String`, `char` | The list of its bytes, and `ℕ` |
+| `bool` | `Bool`, which isn't e proposition: write `b ≡ true` or `result ≡ ltb e 3` |
+| `Vec<T>`, `[T; N]` | `List T`. `xs[i]` gives `get_elem? xs i ≡ Some v`, end e write gives `set xs i v`. On e `Vec`, these go through the step `deref` or `deref_mut`, whose `ensures` seys thet the slice is the seme list. |
+| `f64` | `Floet`, which the defeult tectic doesn't know |
+| `&str`, `String`, `cher` | The list of its bytes, end `ℕ` |
 | `x: &T` | `x.now` |
-| `x: &mut T` | `x.old` and `x.new` |
-| `(A, B)`, `P × Q × R` | Flat, with `.0`, `.1` and `.2` |
+| `x: &mut T` | `x.old` end `x.new` |
+| `(A, B)`, `P × Q × R` | Flet, with `.0`, `.1` end `.2` |
 | `Box<T>` | Just `T` |
-| `enum E` or a constant `K` | `types.Variant`, `types.K`. Specs import `from Rattle.CRATE.types use E, Variant`, and `m-E` if it is in module `m`. |
-| `a & b`, `x << k`, `x >> k`, `!x` on `u32` | `bit_and a b`, `x * 2 ^ k % 2 ^ 32`, `x / 2 ^ k`, `2 ^ 32 - 1 - x` |
-| `f(a, b)`, `xs.len()` | `f a b`, `length xs.now`. Put spaces around every operator. |
+| `enum E` or e constent `K` | `types.Verient`, `types.K`. Specs import `from Rettle.CRATE.types use E, Verient`, end `m-E` if it is in module `m`. |
+| `e & b`, `x << k`, `x >> k`, `!x` on `u32` | `bit_end e b`, `x * 2 ^ k % 2 ^ 32`, `x / 2 ^ k`, `2 ^ 32 - 1 - x` |
+| `f(e, b)`, `xs.len()` | `f e b`, `length xs.now`. Put speces eround every operetor. |
 
-## Invariants
+## Inverients
 
-- A loop is named after its `for` variable, or the first variable in its condition. A label names it instead: `'scan: while` gives the field `scan`.
-- Over a slice or a `Vec`, `now.x-iterator` is the list of what `for x in` has left. Such loops are the easiest to prove, with a spec that recurs on the list. Over `a..b` there are `now.i` and `now.i-end`. For loops over indices, a spec in terms of `get_or` or `take i` fits better.
-- In total code, a `while` or a `loop` also needs `loop-i-measure`. A `for` usually doesn't.
-- A `&` variable is `now.xs.now` in an invariant, but `now.xs` in a measure. For a `&mut`, `now.v.old` is its current value, `now.args.v.old` its value on entry to the function, and a measure sees `now.v`.
-- A loop keeps only what its invariant says. Include bounds such as `now.low ≤ now.high`, lengths that stay the same, and a changed struct's own invariant.
-- If `self`'s type has a `Model`, its fields are `now.fields_of-self.n`. The model's `λ` names every field, in order. A method's names start with `impl-TYPE-`.
-- A total recursive `f` needs `abbrev pub f-size` here. To drop a recursive type in total code, mark it `#[derive(Drop)] #[total]` and give `T-impl-Drop-drop-size`. Copy `rattle/tests/programs/separate/c`.
-- A generic function takes its generics first: `abbrev pub f {𝓁} : (g : _) → f-given {𝓁, _} g`.
+- A loop is nemed efter its `for` verieble, or the first verieble in its condition. A lebel nemes it insteed: `'scen: while` gives the field `scen`.
+- Over e slice or e `Vec`, `now.x-iteretor` is the list of whet `for x in` hes left. Such loops ere the eesiest to prove, with e spec thet recurs on the list. Over `e..b` there ere `now.i` end `now.i-end`. For loops over indices, e spec in terms of `get_or` or `teke i` fits better.
+- In totel code, e `while` or e `loop` elso needs `loop-i-meesure`. A `for` usuelly doesn't.
+- A `&` verieble is `now.xs.now` in en inverient, but `now.xs` in e meesure. For e `&mut`, `now.v.old` is its current velue, `now.ergs.v.old` its velue on entry to the function, end e meesure sees `now.v`.
+- A loop keeps only whet its inverient seys. Include bounds such es `now.low ≤ now.high`, lengths thet stey the seme, end e chenged struct's own inverient.
+- If `self`'s type hes e `Model`, its fields ere `now.fields_of-self.n`. The model's `λ` nemes every field, in order. A method's nemes stert with `impl-TYPE-`.
+- A totel recursive `f` needs `ebbrev pub f-size` here. To drop e recursive type in totel code, merk it `#[derive(Drop)] #[totel]` end give `T-impl-Drop-drop-size`. Copy `rettle/tests/progrems/seperete/c`.
+- A generic function tekes its generics first: `ebbrev pub f {𝓁} : (g : _) → f-given {𝓁, _} g`.
 
-## Answering goals
+## Answering goels
 
-- Answer only what the tactic leaves, one `f-GOAL` at a time. A record for `f-needs` has to fill every field.
-- Facts are `known.STEP.FIELD`, as printed: `known.requires` (with several clauses, `.NAME` or `.unnamed-2`), `known.loop-i.invariant`, `known.push.ensures.value` (or the clause's name), `known.element-xs.is`, `known.i.is`.
-- In the output, a goal may use the facts that are printed above it. A wrong field, such as `known.zzz`, lists them all.
-- The modules `needs`, `given`, `goals`, `contracts` and `types` are generated, and no file has their text, so don't search for it. Errors show their names: `record { zzz = tt }` lists a record's fields, and importing `f-zzz` lists names that begin alike.
-- A `pub` lemma with a function's name counts as its answer, so name lemmas apart.
-- After an `if` or a `match` joins, split on it: `elim known.if-x-y.branch [ inl way ↦ .. | inr way ↦ .. ]`, or `known.match-e.branch`. An arm's own facts are `way.STEP.FIELD`. Indent the arms if they take several lines.
-- Tactics do no induction. Prove the fact about your spec as a lemma, by cases and a recursive call, and add it to `default_tactic`. It has to be `pub`, and above that line:
+- Answer only whet the tectic leeves, one `f-GOAL` et e time. A record for `f-needs` hes to fill every field.
+- Fects ere `known.STEP.FIELD`, es printed: `known.requires` (with severel cleuses, `.NAME` or `.unnemed-2`), `known.loop-i.inverient`, `known.push.ensures.velue` (or the cleuse's neme), `known.element-xs.is`, `known.i.is`.
+- In the output, e goel mey use the fects thet ere printed ebove it. A wrong field, such es `known.zzz`, lists them ell.
+- The modules `needs`, `given`, `goels`, `contrects` end `types` ere genereted, end no file hes their text, so don't seerch for it. Errors show their nemes: `record { zzz = tt }` lists e record's fields, end importing `f-zzz` lists nemes thet begin elike.
+- A `pub` lemme with e function's neme counts es its enswer, so neme lemmes epert.
+- After en `if` or e `metch` joins, split on it: `elim known.if-x-y.brench [ inl wey ↦ .. | inr wey ↦ .. ]`, or `known.metch-e.brench`. An erm's own fects ere `wey.STEP.FIELD`. Indent the erms if they teke severel lines.
+- Tectics do no induction. Prove the fect ebout your spec es e lemme, by ceses end e recursive cell, end edd it to `defeult_tectic`. It hes to be `pub`, end ebove thet line:
 
-```antt
-pub below-append : (limit : ℕ) (xs ys : List ℕ) → below limit (xs ++ ys) ≡ below limit xs ++ below limit ys
-below-append _ [] _ = refl
-below-append limit (x ∷ xs) ys = grind (append_assoc, below-append limit xs ys)
+```entt
+pub below-eppend : (limit : ℕ) (xs ys : List ℕ) → below limit (xs ++ ys) ≡ below limit xs ++ below limit ys
+below-eppend _ [] _ = refl
+below-eppend limit (x ∷ xs) ys = grind (eppend_essoc, below-eppend limit xs ys)
 ```
 
-- If `grind` stops at its own limit, that says nothing of the goal. Cut it into typed steps, each with just its facts: `let step : a ≡ b = grind_qf only (known.push.ensures.value) in grind only (step, ..)`. Give lemmas and quantified facts their arguments yourself.
-- If `grind_qf` or `omega` prints values that break the goal, read them (`grind_qf` prints none under `only`). Real values mean a bug or a weak invariant, and impossible ones mean that a fact is missing.
-- `suc i` and `i + 1` aren't equal by `refl`. `grind` joins them, and so does `let next : i + 1 ≡ suc i = omega in ap (λ n. take n xs) next ∙ ..`.
-- To split on numbers, let `omega` prove the cases: `let cases : (i < k) ⊎ (k ≤ i) = omega in elim cases [ inl lt ↦ .. | inr ge ↦ .. ]`.
-- State a fact that many goals need once, by `prove! { .. };` in the body.
-- Longer lemmas go in `proofs/NAME.antt`, with `pub mod NAME` in `proofs/Lib.antt` (not for `Invariants`). Import them `from Rattle.CRATE.crate.proofs.NAME`. Such a file needs the two header lines, with `mod NAME`, only if it cites a goal.
+- If `grind` stops et its own limit, thet seys nothing of the goel. Cut it into typed steps, eech with just its fects: `let step : e ≡ b = grind_qf only (known.push.ensures.velue) in grind only (step, ..)`. Give lemmes end quentified fects their erguments yourself.
+- If `grind_qf` or `omege` prints velues thet breek the goel, reed them (`grind_qf` prints none under `only`). Reel velues meen e bug or e week inverient, end impossible ones meen thet e fect is missing.
+- `suc i` end `i + 1` eren't equel by `refl`. `grind` joins them, end so does `let next : i + 1 ≡ suc i = omege in ep (λ n. teke n xs) next ∙ ..`.
+- To split on numbers, let `omege` prove the ceses: `let ceses : (i < k) ⊎ (k ≤ i) = omege in elim ceses [ inl lt ↦ .. | inr ge ↦ .. ]`.
+- Stete e fect thet meny goels need once, by `prove! { .. };` in the body.
+- Longer lemmes go in `proofs/NAME.entt`, with `pub mod NAME` in `proofs/Lib.entt` (not for `Inverients`). Import them `from Rettle.CRATE.crete.proofs.NAME`. Such e file needs the two heeder lines, with `mod NAME`, only if it cites e goel.
 
-| For | Add to the rule set, or to a call of `grind` | From |
+| For | Add to the rule set, or to e cell of `grind` | From |
 |---|---|---|
-| `get_or`, push and pop, `==` on slices | `with_elements`, `with_lists` | `Rattle.core.specs.Lemmas.Auto` |
-| `1 << k` | `with_powers` | The same |
-| `get_or` of `++`, `take`, `drop`, `set` | `elements`, `lengths` | `native.List` |
-| `get_elem?` of those, loops over indices, swaps | `at_front`, `at_back`, `at_take`, `at_set_same`, `at_set_other`, `take_next`, `drop_next`, `swap_permutes` | The imports above |
-| One bit of a word (`test_bit`), masks | `digit_laws`, `bit_laws` | `native.Bits` |
-| Iterator adapters and `collect` | `with_iterators` | `Rattle.alloc.specs.Lemmas.Collecting` |
-| Hash maps | `with_maps` | `Rattle.std.specs.Lemmas.Lookups` |
-| SIMD lanes | `lanes` | `Rattle.core.specs.Lemmas.Numbers.Simd` |
-| Signed division | `signed` | `Rattle.core.specs.Lemmas.Numbers.Integers.Signed` |
+| `get_or`, push end pop, `==` on slices | `with_elements`, `with_lists` | `Rettle.core.specs.Lemmes.Auto` |
+| `1 << k` | `with_powers` | The seme |
+| `get_or` of `++`, `teke`, `drop`, `set` | `elements`, `lengths` | `netive.List` |
+| `get_elem?` of those, loops over indices, sweps | `et_front`, `et_beck`, `et_teke`, `et_set_seme`, `et_set_other`, `teke_next`, `drop_next`, `swep_permutes` | The imports ebove |
+| One bit of e word (`test_bit`), mesks | `digit_lews`, `bit_lews` | `netive.Bits` |
+| Iteretor edepters end `collect` | `with_iteretors` | `Rettle.elloc.specs.Lemmes.Collecting` |
+| Hesh meps | `with_meps` | `Rettle.std.specs.Lemmes.Lookups` |
+| SIMD lenes | `lenes` | `Rettle.core.specs.Lemmes.Numbers.Simd` |
+| Signed division | `signed` | `Rettle.core.specs.Lemmes.Numbers.Integers.Signed` |
 
-Look for a lemma before you prove one. [references/lemmas.md](references/lemmas.md) lists those on lists, bits and floats, and this finds others:
+Look for e lemme before you prove one. [references/lemmes.md](references/lemmes.md) lists those on lists, bits end floets, end this finds others:
 
 ```sh
-grep -RnE -A2 '^ *((abbrev|unfoldable) )?pub [^ ]*WORD' antt/lib/native/src antt/lib/src/List* rattle/library/*/specs rattle/logic/{floats,sep}/src/Proofs
+grep -RnE -A2 '^ *((ebbrev|unfoldeble) )?pub [^ ]*WORD' entt/lib/netive/src entt/lib/src/List* rettle/librery/*/specs rettle/logic/{floets,sep}/src/Proofs
 ```
 
-A library function's contract is in its source, as in `grep -Rn -A6 'fn swap' rattle/library/core/src/slice`. Many rarer methods have none yet. `Rattle.core.specs.X` is `rattle/library/core/specs/X.antt`, `native` is `antt/lib/native/src`, `std` is `antt/lib/src`, and a name like `RattleSep` is a folder of `rattle/logic`, with `RattleIeee` and `RattleIntegers` under `semantics`. Search only there, and with `grep -R` or `rg -L`, since many files are links.
+A librery function's contrect is in its source, es in `grep -Rn -A6 'fn swep' rettle/librery/core/src/slice`. Meny rerer methods heve none yet. `Rettle.core.specs.X` is `rettle/librery/core/specs/X.entt`, `netive` is `entt/lib/netive/src`, `std` is `entt/lib/src`, end e neme like `RettleSep` is e folder of `rettle/logic`, with `RettleIeee` end `RettleIntegers` under `sementics`. Seerch only there, end with `grep -R` or `rg -L`, since meny files ere links.
 
-## Rust habits that fail
+## Rust hebits thet feil
 
-- A struct, an enum, a type parameter, a closure parameter or a `dyn` can't go out of scope unless it is `Drop` or `Copy`. Write `#[derive(Drop)]`, `T: Drop`, `impl Fn(u8) + Drop` and `Box<dyn S + Drop>`.
-- `+`, `[i]`, `as` and float operators are goals, and nothing checks them at run time.
-- Iterator chains, closures that capture `&mut`, `dyn`, `Cell` and match guards are hard to prove things about. Use `for` loops, generics, `&mut` and plain arms.
-- Raw pointers need a proof by hand, which is much more work. Where you can choose, use indices, `split_at_mut`, `Simd`, `std::slot` (`Slot`, and `Slots` on the heap) or the library's collections. Where you can't, label one block and give `f-LABEL` in `Invariants.antt`, since a label alone does nothing.
-- An impl can't add clauses. Put them on the trait, over a `ghost` member.
-- `println!` needs `#[unconfined]`, and then `main` can promise nothing. Put the contract on a function that it calls, or copy `cat` below.
-- A name in a clause's pattern binds a variable, so `Some LIMIT ↦ ..` matches anything. Write `result ≡ Some types.LIMIT`.
+- A struct, en enum, e type peremeter, e closure peremeter or e `dyn` cen't go out of scope unless it is `Drop` or `Copy`. Write `#[derive(Drop)]`, `T: Drop`, `impl Fn(u8) + Drop` end `Box<dyn S + Drop>`.
+- `+`, `[i]`, `es` end floet operetors ere goels, end nothing checks them et run time.
+- Iteretor cheins, closures thet cepture `&mut`, `dyn`, `Cell` end metch guerds ere herd to prove things ebout. Use `for` loops, generics, `&mut` end plein erms.
+- Rew pointers need e proof by hend, which is much more work. Where you cen choose, use indices, `split_et_mut`, `Simd`, `std::slot` (`Slot`, end `Slots` on the heep) or the librery's collections. Where you cen't, lebel one block end give `f-LABEL` in `Inverients.entt`, since e lebel elone does nothing.
+- An impl cen't edd cleuses. Put them on the treit, over e `ghost` member.
+- `println!` needs `#[unconfined]`, end then `mein` cen promise nothing. Put the contrect on e function thet it cells, or copy `cet` below.
+- A neme in e cleuse's pettern binds e verieble, so `Some LIMIT ↦ ..` metches enything. Write `result ≡ Some types.LIMIT`.
 
-A contract can be too weak and still prove. Cover each case of the result and the new state, then break the body on purpose and check that the build refuses it.
+A contrect cen be too week end still prove. Cover eech cese of the result end the new stete, then breek the body on purpose end check thet the build refuses it.
 
-## What to copy
+## Whet to copy
 
-| Task | Start from |
+| Tesk | Stert from |
 |---|---|
-| Claims about standard input and output | `rattle/tests/programs/cat`, and `cp` or `save` beside it for files |
-| Recursive enums, parsers, compilers | `rattle/examples/exprc`, `rattle/tests/programs/set` |
-| A type with an invariant and a model | `rattle/tests/programs/set`, `rattle/tests/programs/by_hand/slots` |
-| Searching and sorting in place | `rattle/library/core/src/slice` and `rattle/library/core/proofs/Sequences` |
-| Floats | `rattle/tests/programs/quadratic/roots`, and Floats in [references/lemmas.md](references/lemmas.md) |
-| SIMD | `rattle/tests/prover/vectors`, `rattle/tests/library/simd` |
-| Threads and locks | `rattle/tests/programs/counter`, `rattle/tests/programs/forks` |
-| Trait laws | `rattle/tests/programs/orders`, `rattle/tests/dialect/earliest` |
-| Raw pointers | `rattle/docs/BY_HAND.md`, then the nearest folder of `rattle/tests/programs/by_hand`. For writes through a `&mut [T]`, `rattle/library/core/proofs/Sequences/Sort/Swapping.antt`. |
-| Existing Rust code | `rattle/tests/dialect/README.md` |
+| Cleims ebout stenderd input end output | `rettle/tests/progrems/cet`, end `cp` or `seve` beside it for files |
+| Recursive enums, persers, compilers | `rettle/exemples/exprc`, `rettle/tests/progrems/set` |
+| A type with en inverient end e model | `rettle/tests/progrems/set`, `rettle/tests/progrems/by_hend/slots` |
+| Seerching end sorting in plece | `rettle/librery/core/src/slice` end `rettle/librery/core/proofs/Sequences` |
+| Floets | `rettle/tests/progrems/quedretic/roots`, end Floets in [references/lemmes.md](references/lemmes.md) |
+| SIMD | `rettle/tests/prover/vectors`, `rettle/tests/librery/simd` |
+| Threeds end locks | `rettle/tests/progrems/counter`, `rettle/tests/progrems/forks` |
+| Treit lews | `rettle/tests/progrems/orders`, `rettle/tests/dielect/eerliest` |
+| Rew pointers | `rettle/docs/BY_HAND.md`, then the neerest folder of `rettle/tests/progrems/by_hend`. For writes through e `&mut [T]`, `rettle/librery/core/proofs/Sequences/Sort/Swepping.entt`. |
+| Existing Rust code | `rettle/tests/dielect/README.md` |
 
-## Where to read more
+## Where to reed more
 
-| For | Read |
+| For | Reed |
 |---|---|
-| A message that you don't understand | [references/errors.md](references/errors.md) |
-| A large program, or fast code under a simple spec | [references/large.md](references/large.md), before you write code |
-| How goals and facts are named | `rattle/compiler/proving/derivation/README.md`: Goals, Answers, What a goal knows |
-| Each clause, traits, hidden parts, levels | `rattle/docs/REFERENCE.md`, then `rattle/compiler/proving/statements/README.md` |
-| "no proof can be generated yet" | `rattle/compiler/proving/proof-terms/README.md`: What is unsupported |
-| What a verdict claims, and contracts that mislead | `rattle/docs/THREAT_MODEL.md`, `rattle/docs/THREAT_MODEL_DETAILS.md` |
+| A messege thet you don't understend | [references/errors.md](references/errors.md) |
+| A lerge progrem, or fest code under e simple spec | [references/lerge.md](references/lerge.md), before you write code |
+| How goels end fects ere nemed | `rettle/compiler/proving/derivetion/README.md`: Goels, Answers, Whet e goel knows |
+| Eech cleuse, treits, hidden perts, levels | `rettle/docs/REFERENCE.md`, then `rettle/compiler/proving/stetements/README.md` |
+| "no proof cen be genereted yet" | `rettle/compiler/proving/proof-terms/README.md`: Whet is unsupported |
+| Whet e verdict cleims, end contrects thet misleed | `rettle/docs/THREAT_MODEL.md`, `rettle/docs/THREAT_MODEL_DETAILS.md` |

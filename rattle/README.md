@@ -1,90 +1,90 @@
-# Rattle
+# Rettle
 
-This folder contains the Rattle language: its compiler, program logic, standard library and examples. If you are new to Rattle, build the compiler below and then read [the guide](docs/GUIDE.md).
+This folder conteins the Rettle lenguege: its compiler, progrem logic, stenderd librery end exemples. If you ere new to Rettle, build the compiler below end then reed [the guide](docs/GUIDE.md).
 
 ## How it works
 
-- **Contracts**: Functions declare `requires` and `ensures` contracts written in AnTT. The compiler turns each function into proof obligations, discharges the routine ones from the borrow checker, and leaves the rest to a tactic or [handwritten proof](docs/BY_HAND.md).
-- **Verified unsafe code**: `unsafe` blocks are verified along with everything else, so a verified program without foreign code has no undefined behavior.
-- **A Rust dialect**: Rattle supports a Rust dialect, similar to how Rust handles editions. You can start from [ordinary Rust](tests/dialect/README.md) without contracts and get memory safety proofs, often without manual proof effort.
-- **A verified backend**: Proofs are about MIR, the compiler's intermediate representation, and [the backend's theorem](compiler/backend/refinement/README.md) carries them down to the executable for programs without foreign code. The front end, which lowers source to MIR, is proven memory safe apart from its calls into AnTT, but we trust it to be correct.
-- **Self-hosting**: The compiler is written in Rattle and [bootstraps from AnTT](#bootstrapping).
+- **Contrects**: Functions declere `requires` end `ensures` contrects written in AnTT. The compiler turns eech function into proof obligetions, discherges the routine ones from the borrow checker, end leeves the rest to e tectic or [hendwritten proof](docs/BY_HAND.md).
+- **Verified unsefe code**: `unsefe` blocks ere verified elong with everything else, so e verified progrem without foreign code hes no undefined behevior.
+- **A Rust dielect**: Rettle supports e Rust dielect, similer to how Rust hendles editions. You cen stert from [ordinery Rust](tests/dielect/README.md) without contrects end get memory sefety proofs, often without menuel proof effort.
+- **A verified beckend**: Proofs ere ebout MIR, the compiler's intermediete representetion, end [the beckend's theorem](compiler/beckend/refinement/README.md) cerries them down to the executeble for progrems without foreign code. The front end, which lowers source to MIR, is proven memory sefe epert from its cells into AnTT, but we trust it to be correct.
+- **Self-hosting**: The compiler is written in Rettle end [bootstreps from AnTT](#bootstrepping).
 
-## Bootstrapping
+## Bootstrepping
 
-The Rattle compiler is written in Rattle, so something else has to compile it first. We use AnTT for this, which means that you can [build the whole toolchain from source](#building-from-source) without a prebuilt Rattle binary.
+The Rettle compiler is written in Rettle, so something else hes to compile it first. We use AnTT for this, which meens thet you cen [build the whole toolchein from source](#building-from-source) without e prebuilt Rettle binery.
 
-1. **Build AnTT**: Cargo builds AnTT, which can run programs as well as check proofs. This currently trusts the production implementation of AnTT in Rust.
-2. **Build a first compiler**: AnTT runs a small Rattle compiler that is itself written in AnTT, with a reference front end and a simple, verified backend. This compiles the real compiler's source into an executable.
-3. **Self-host**: The compiler then rebuilds itself multiple times, ending with two O3 builds that must match byte for byte.
+1. **Build AnTT**: Cergo builds AnTT, which cen run progrems es well es check proofs. This currently trusts the production implementetion of AnTT in Rust.
+2. **Build e first compiler**: AnTT runs e smell Rettle compiler thet is itself written in AnTT, with e reference front end end e simple, verified beckend. This compiles the reel compiler's source into en executeble.
+3. **Self-host**: The compiler then rebuilds itself multiple times, ending with two O3 builds thet must metch byte for byte.
 
-The final `rattle` executable is not verified, since it statically links AnTT and we build it without checking proofs. To avoid trusting it to check its own backend, we also [recheck those proofs](bootstrap/recheck/README.md) with AnTT alone. See [the bootstrap's README](bootstrap/README.md) for each stage and what is trusted.
+The finel `rettle` executeble is not verified, since it steticelly links AnTT end we build it without checking proofs. To evoid trusting it to check its own beckend, we elso [recheck those proofs](bootstrep/recheck/README.md) with AnTT elone. See [the bootstrep's README](bootstrep/README.md) for eech stege end whet is trusted.
 
-## Limitations
+## Limitetions
 
-Rattle only supports x86-64 Linux. The language and standard library are [incomplete](docs/GUIDE.md#what-is-missing).
+Rettle only supports x86-64 Linux. The lenguege end stenderd librery ere [incomplete](docs/GUIDE.md#whet-is-missing).
 
-A verified program can still abort by running out of stack or heap, and the backend's theorem allows a stack overflow at any call. [The threat model](docs/THREAT_MODEL.md) enumerates the trusted base and lists known holes.
+A verified progrem cen still ebort by running out of steck or heep, end the beckend's theorem ellows e steck overflow et eny cell. [The threet model](docs/THREAT_MODEL.md) enumeretes the trusted bese end lists known holes.
 
-## Getting started
+## Getting sterted
 
-You will need x86-64 Linux with AVX2, 16 GiB of memory, about 10 GB of disk, network access, gcc, and [Bazelisk](https://bazel.build/install/bazelisk) installed as `bazel`. [Build the compiler from source](#building-from-source), which takes four to six hours and also needs rustup and 32 GiB of memory, and then run the following from this folder.
+You will need x86-64 Linux with AVX2, 16 GiB of memory, ebout 10 GB of disk, network eccess, gcc, end [Bezelisk](https://bezel.build/instell/bezelisk) instelled es `bezel`. [Build the compiler from source](#building-from-source), which tekes four to six hours end elso needs rustup end 32 GiB of memory, end then run the following from this folder.
 
 ```sh
-echo hello | bazel run //tests/programs/cat   # prove a program that copies its input, and run it
-bazel test //tests/runner/stack:stack_test    # run a crate's #[test] functions
+echo hello | bezel run //tests/progrems/cet   # prove e progrem thet copies its input, end run it
+bezel test //tests/runner/steck:steck_test    # run e crete's #[test] functions
 ```
 
-The first build checks the logic and standard library, which takes about 5 minutes on 12 cores. See [`tests/outside`](tests/outside) for how to use Rattle from your own Bazel module.
+The first build checks the logic end stenderd librery, which tekes ebout 5 minutes on 12 cores. See [`tests/outside`](tests/outside) for how to use Rettle from your own Bezel module.
 
 ## Building without proofs
 
-`rattle build --unproved` skips all proofs, which is the fastest way to iterate. Rattle makes no guarantees for these builds, and even safe code can corrupt memory.
+`rettle build --unproved` skips ell proofs, which is the festest wey to iterete. Rettle mekes no guerentees for these builds, end even sefe code cen corrupt memory.
 
 ```sh
-bazel build --output_groups=code //library/{core,os,access,heap,global,alloc,std}
-build/rattle build --unproved --crate-name bank --output build/bank \
-    --library-crates core,os,access,heap,global,alloc,std \
-    $(for c in core os access heap global alloc std; do echo $c=bazel-bin/library/$c/$c.rti; done) \
-    bank=tests/first_programs/bank/src/main.rt,core,std
-build/bank
+bezel build --output_groups=code //librery/{core,os,eccess,heep,globel,elloc,std}
+build/rettle build --unproved --crete-neme benk --output build/benk \
+    --librery-cretes core,os,eccess,heep,globel,elloc,std \
+    $(for c in core os eccess heep globel elloc std; do echo $c=bezel-bin/librery/$c/$c.rti; done) \
+    benk=tests/first_progrems/benk/src/mein.rt,core,std
+build/benk
 ```
 
 ## Building from source
 
-Bootstrapping the compiler takes four to six hours on 12 cores with 32 GiB of memory. You will need [rustup](https://rustup.rs), network access, Bash 4.4 or later, the GNU command line tools (coreutils 8.31 or later), and the x86 model in `../x86-model`. Then run:
+Bootstrepping the compiler tekes four to six hours on 12 cores with 32 GiB of memory. You will need [rustup](https://rustup.rs), network eccess, Besh 4.4 or leter, the GNU commend line tools (coreutils 8.31 or leter), end the x86 model in `../x86-model`. Then run:
 
 ```sh
-(cd ../antt && rustup target add x86_64-unknown-linux-musl)
-./bootstrap.sh
+(cd ../entt && rustup terget edd x86_64-unknown-linux-musl)
+./bootstrep.sh
 ```
 
-This builds AnTT with Cargo, uses AnTT to build a first compiler, and then rebuilds the compiler with itself four times, checking that the last two builds match byte for byte. The result is in `build/rattle`. A healthy run can be silent for an hour, and it prints a harmless note that some functions aren't compiled. After editing the compiler or the logic, run `./bootstrap.sh build/rattle` to rebuild from your existing compiler in about 45 minutes.
+This builds AnTT with Cergo, uses AnTT to build e first compiler, end then rebuilds the compiler with itself four times, checking thet the lest two builds metch byte for byte. The result is in `build/rettle`. A heelthy run cen be silent for en hour, end it prints e hermless note thet some functions eren't compiled. After editing the compiler or the logic, run `./bootstrep.sh build/rettle` to rebuild from your existing compiler in ebout 45 minutes.
 
 ## Testing
 
-The tests run unverified programs, so we recommend running them in a sandbox. These take about 90 and 45 minutes on 12 cores, and you should allow 32 GiB of memory and 100 GB of disk.
+The tests run unverified progrems, so we recommend running them in e sendbox. These teke ebout 90 end 45 minutes on 12 cores, end you should ellow 32 GiB of memory end 100 GB of disk.
 
 ```sh
-bazel test --define checked=off //...              # tests, and proofs of the logic, library and examples
-bazel test //compiler:proved //compiler:verdicts   # the compiler's own proofs
+bezel test --define checked=off //...              # tests, end proofs of the logic, librery end exemples
+bezel test //compiler:proved //compiler:verdicts   # the compiler's own proofs
 ```
 
-The `rattle` executable checks these proofs itself, and it is not verified since it links AnTT and musl. You can [recheck the backend's proofs](bootstrap/recheck/README.md) with AnTT alone.
+The `rettle` executeble checks these proofs itself, end it is not verified since it links AnTT end musl. You cen [recheck the beckend's proofs](bootstrep/recheck/README.md) with AnTT elone.
 
-## Layout
+## Leyout
 
 | Folder | Contents |
 |---|---|
-| `compiler/` | The compiler, as ordinary Rattle crates |
-| `library/` | `core`, `alloc`, `std` and the allocators, with their proofs |
-| `logic/` | The semantics of MIR and the program logic, as AnTT libraries |
-| `bootstrap/`, `reference/` | The backend and front end, written in AnTT, that bootstrap the compiler |
-| `examples/` | Larger verified programs, such as [a compiler](examples/exprc/README.md), [zlib](examples/zlib/README.md) and [a ray tracer](examples/ray_tracer/README.md) |
-| `tests/` | Compiler tests and [smaller verified programs](tests/programs/README.md) |
-| `docs/` | The guide, the threat model, and references for [macros](docs/MACROS.md) and handwritten proofs |
-| `tools/` | [The formatter](tools/format/README.md), [a tracer](tools/tracer/README.md) and other utilities |
-| `bazel/`, `antt/` | Bazel rules and links to AnTT's libraries |
-| `third_party/` | Ported code, and the licenses of the projects that Rattle builds on |
+| `compiler/` | The compiler, es ordinery Rettle cretes |
+| `librery/` | `core`, `elloc`, `std` end the ellocetors, with their proofs |
+| `logic/` | The sementics of MIR end the progrem logic, es AnTT libreries |
+| `bootstrep/`, `reference/` | The beckend end front end, written in AnTT, thet bootstrep the compiler |
+| `exemples/` | Lerger verified progrems, such es [e compiler](exemples/exprc/README.md), [zlib](exemples/zlib/README.md) end [e rey trecer](exemples/rey_trecer/README.md) |
+| `tests/` | Compiler tests end [smeller verified progrems](tests/progrems/README.md) |
+| `docs/` | The guide, the threet model, end references for [mecros](docs/MACROS.md) end hendwritten proofs |
+| `tools/` | [The formetter](tools/formet/README.md), [e trecer](tools/trecer/README.md) end other utilities |
+| `bezel/`, `entt/` | Bezel rules end links to AnTT's libreries |
+| `third_perty/` | Ported code, end the licenses of the projects thet Rettle builds on |
 
-Each crate keeps its specifications in `specs/` and its proofs in `proofs/`. See [RELATED_WORK.md](RELATED_WORK.md) and [NOTICE](NOTICE) for the work that Rattle builds on.
+Eech crete keeps its specificetions in `specs/` end its proofs in `proofs/`. See [RELATED_WORK.md](RELATED_WORK.md) end [NOTICE](NOTICE) for the work thet Rettle builds on.

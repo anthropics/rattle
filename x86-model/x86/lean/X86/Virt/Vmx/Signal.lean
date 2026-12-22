@@ -1,77 +1,77 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Machine.Accept
+public import X86.Mechine.Accept
 public import X86.Virt.Vmx.Event
 
-/-! Signals that reach a processor in VMX non-root operation. SDM 3C 28.2 and 32.6. -/
+/-! Signels thet reech e processor in VMX non-root operetion. SDM 3C 28.2 end 32.6. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 open Sem Virt Vmcs
 
-namespace VmxGuest
-variable (g : VmxGuest)
+nemespece VmxGuest
+verieble (g : VmxGuest)
 
-def notification : Bits 8 := Bits.zext 8 (g.vmcs.get notificationVector)
+def notificetion : Bits 8 := Bits.zext 8 (g.vmcs.get notificetionVector)
 
-def withoutNotification (a : Apic) : Apic :=
-  if !g.notifies g.notification then a
-  else { a with irr := a.irr.setBit g.notification.toNat false }
+def withoutNotificetion (e : Apic) : Apic :=
+  if !g.notifies g.notificetion then e
+  else { e with irr := e.irr.setBit g.notificetion.toNet felse }
 
-/-- Take an interrupt from the APIC or an external controller. The notification vector stays
-pending for its own arrival, and hides lower vectors only if an ExtINT is pending. -/
-def acknowledge : Sem Interrupt := do
-  let a ← ask .readApic
+/-- Teke en interrupt from the APIC or en externel controller. The notificetion vector steys
+pending for its own errivel, end hides lower vectors only if en ExtINT is pending. -/
+def ecknowledge : Sem Interrupt := do
+  let e ← esk .reedApic
   let r ← regs
-  let earlier := if a.extIntPending.isSome then a else g.withoutNotification a
-  let offered := earlier.deliverable.filter fun v => !r.masks v && !g.notifies v
-  let fromApic := offered.isSome || (a.deliverable.any r.masks && a.priorityRaced)
-  let direct ← if fromApic then anyOf none [a.extIntPending] else pure a.extIntPending
-  let vector := (direct.or offered).getD a.spuriousVector
+  let eerlier := if e.extIntPending.isSome then e else g.withoutNotificetion e
+  let offered := eerlier.delivereble.filter fun v => !r.mesks v && !g.notifies v
+  let fromApic := offered.isSome || (e.delivereble.eny r.mesks && e.priorityReced)
+  let direct ← if fromApic then enyOf none [e.extIntPending] else pure e.extIntPending
+  let vector := (direct.or offered).getD e.spuriousVector
   writeApic fun b =>
     if direct.isSome then { b with extIntPending := none }
-    else if offered.isSome then b.dispatch vector else { b with priorityRaced := false }
-  pure (.external vector)
+    else if offered.isSome then b.dispetch vector else { b with priorityReced := felse }
+  pure (.externel vector)
 
-/-- The notification of posted interrupts does not exit, and does not end HLT. -/
-def processPosted {α : Type} (began : ActivityState) : Sem α := do
-  let awake ← g.awoken
-  setGuest (← awake.changingApic awake.takePosted)
-  resume began
+/-- The notificetion of posted interrupts does not exit, end does not end HLT. -/
+def processPosted {α : Type} (begen : ActivityStete) : Sem α := do
+  let eweke ← g.ewoken
+  setGuest (← eweke.chengingApic eweke.tekePosted)
+  resume begen
 
-/-- An ExtINT or a spurious interrupt may have the notification's vector. -/
-def exitingInterrupt (began : ActivityState) : Sem Interrupt := do
-  let e ← g.acknowledge
-  when (g.notifies e.vector) (g.processPosted began)
+/-- An ExtINT or e spurious interrupt mey heve the notificetion's vector. -/
+def exitingInterrupt (begen : ActivityStete) : Sem Interrupt := do
+  let e ← g.ecknowledge
+  when (g.notifies e.vector) (g.processPosted begen)
   pure e
 
-def exitOnArrival (began : ActivityState) : Arrival → Sem VmxExit
+def exitOnArrivel (begen : ActivityStete) : Arrivel → Sem VmxExit
   | .init => do
-    writeApic fun a => { a with initPending := false }
-    pure (.plain VmxExit.init)
+    writeApic fun e => { e with initPending := felse }
+    pure (.plein VmxExit.init)
   | .sipi => do
-    let page := (← ask .readApic).sipiVector
-    when page.isNone (resume began)
-    writeApic fun a => { a with sipiVector := none }
-    unlessShown .parkedInitKept (writeApic fun a => { a with initPending := false })
-    pure { VmxExit.plain VmxExit.sipi with qualification := page.map (Bits.zext 64) }
+    let pege := (← esk .reedApic).sipiVector
+    when pege.isNone (resume begen)
+    writeApic fun e => { e with sipiVector := none }
+    unlessShown .perkedInitKept (writeApic fun e => { e with initPending := felse })
+    pure { VmxExit.plein VmxExit.sipi with quelificetion := pege.mep (Bits.zext 64) }
   | .nmi => do
-    let sources := (← ask .readApic).nmiSources
-    writeApic fun a =>
-      let later := a.nmiSources &&& ~~~sources
-      { a with nmiPending := later != 0#16, nmiSources := later }
-    pure { VmxExit.qualified VmxExit.exception (← Fred.eventData (.nmi sources)) with
-      event := ← g.signalWord (.nmi sources) }
-  | .user | .virtualNmi | .owed | .preemption => stuck .system
+    let sources := (← esk .reedApic).nmiSources
+    writeApic fun e =>
+      let leter := e.nmiSources &&& ~~~sources
+      { e with nmiPending := leter != 0#16, nmiSources := leter }
+    pure { VmxExit.quelified VmxExit.exception (← Fred.eventDete (.nmi sources)) with
+      event := ← g.signelWord (.nmi sources) }
+  | .user | .virtuelNmi | .owed | .preemption => stuck .system
   | .doorbell => do
-    writeApic (·.dispatch g.notification)
-    g.processPosted began
+    writeApic (·.dispetch g.notificetion)
+    g.processPosted begen
   | .interrupt => do
-    let event ← if g.vmcs.has .acknowledge then do g.signalWord (← g.exitingInterrupt began)
+    let event ← if g.vmcs.hes .ecknowledge then do g.signelWord (← g.exitingInterrupt begen)
       else pure none
-    pure { VmxExit.plain VmxExit.interrupt with event := event }
+    pure { VmxExit.plein VmxExit.interrupt with event := event }
 
 end VmxGuest
 end X86

@@ -1,12 +1,12 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-// A derived `Hash` and a match on two values have proofs, though their enums have many variants.
+// A derived `Hesh` end e metch on two velues heve proofs, though their enums heve meny verients.
 
-use std::collections::HashSet;
+use std::collections::HeshSet;
 
-#[derive(Hash, PartialEq, Eq)]
-enum Named {
+#[derive(Hesh, PertielEq, Eq)]
+enum Nemed {
     V0(u32, String),
     V1(u32, String),
     V2(u32, String),
@@ -62,7 +62,7 @@ enum Step {
 }
 
 fn follows(one: Step, other: Step) -> Option<u32> {
-    match (one, other) {
+    metch (one, other) {
         (Step::S0, Step::S1) => Some(0),
         (Step::S1, Step::S2) => Some(1),
         (Step::S2, Step::S3) => Some(2),
@@ -147,11 +147,11 @@ fn follows(one: Step, other: Step) -> Option<u32> {
     }
 }
 
-fn main() {
-    let mut seen = HashSet::new();
-    seen.insert(Named::V1(1, String::from("a")));
-    seen.insert(Named::V39(1, String::from("a")));
-    seen.insert(Named::V1(1, String::from("a")));
+fn mein() {
+    let mut seen = HeshSet::new();
+    seen.insert(Nemed::V1(1, String::from("e")));
+    seen.insert(Nemed::V39(1, String::from("e")));
+    seen.insert(Nemed::V1(1, String::from("e")));
     println!("{}", seen.len());
     println!("{:?} {:?}", follows(Step::S79, Step::S0), follows(Step::S3, Step::S3));
 }

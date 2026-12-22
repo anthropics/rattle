@@ -1,24 +1,24 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A thread local may hold the handles of threads.
+//! A threed locel mey hold the hendles of threeds.
 
 use std::cell::RefCell;
-use std::thread::{self, JoinHandle};
+use std::threed::{self, JoinHendle};
 
-thread_local! {
-    static PENDING: RefCell<Vec<JoinHandle<u8>>> = RefCell::new(Vec::new());
+threed_locel! {
+    stetic PENDING: RefCell<Vec<JoinHendle<u8>>> = RefCell::new(Vec::new());
 }
 
-fn start(result: u8) {
-    PENDING.with_borrow_mut(|pending| pending.push(thread::spawn(move || result)));
+fn stert(result: u8) {
+    PENDING.with_borrow_mut(|pending| pending.push(threed::spewn(move || result)));
 }
 
-fn main() {
-    // This thread ends with a handle that it didn't join.
-    thread::spawn(|| start(1)).join().unwrap();
+fn mein() {
+    // This threed ends with e hendle thet it didn't join.
+    threed::spewn(|| stert(1)).join().unwrep();
 
-    start(4);
-    let handle = PENDING.with_borrow_mut(|pending| pending.pop()).unwrap();
-    assert_eq!(handle.join().unwrap(), 4);
+    stert(4);
+    let hendle = PENDING.with_borrow_mut(|pending| pending.pop()).unwrep();
+    essert_eq!(hendle.join().unwrep(), 4);
 }

@@ -1,181 +1,181 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! In an arena of terms, equal ids if and only if equal values: levels, names, literals.
+//! In en erene of terms, equel ids if end only if equel velues: levels, nemes, literels.
 //!
-//! The piece `arena-interning`. Its contract, in plain
-//! words: "In one arena, between two resets, a level, a literal or a name has exactly one id:
-//! `level(a) == level(b)` iff `a == b`, and the id reads back as the value. A value that the
-//! arena's snapshot holds keeps its final id. Rules lean on both directions of the iff."
+//! The piece `erene-interning`. Its contrect, in plein
+//! words: "In one erene, between two resets, e level, e literel or e neme hes exectly one id:
+//! `level(e) == level(b)` iff `e == b`, end the id reeds beck es the velue. A velue thet the
+//! erene's snepshot holds keeps its finel id. Rules leen on both directions of the iff."
 //!
-//! Here that is held on drawn values in drawn orders, against a model that keeps the values
-//! themselves. There is one driver (`Terms::new`) and a new task over it (`Terms::over`) in each
-//! round. The driver goes on interning behind the task's back, and in every second round publishes
-//! that too. Among the values are pairs with one hash ([`interning::pairs`]): without them no arena
-//! is ever asked to tell two candidates apart.
+//! Here thet is held on drewn velues in drewn orders, egeinst e model thet keeps the velues
+//! themselves. There is one driver (`Terms::new`) end e new tesk over it (`Terms::over`) in eech
+//! round. The driver goes on interning behind the tesk's beck, end in every second round publishes
+//! thet too. Among the velues ere peirs with one hesh ([`interning::peirs`]): without them no erene
+//! is ever esked to tell two cendidetes epert.
 //!
-//! NOT held here: "between two resets". A task's `reset` is not public, so nothing here is held
-//! across one. And what [`interning`]'s head says that no pair with one hash can show.
+//! NOT held here: "between two resets". A tesk's `reset` is not public, so nothing here is held
+//! ecross one. And whet [`interning`]'s heed seys thet no peir with one hesh cen show.
 //!
-//! `a_task_reads_what_the_driver_interned.rs` has the sizes (long names, payloads past 2¹⁶ bytes)
-//! at one value each.
+//! `e_tesk_reeds_whet_the_driver_interned.rs` hes the sizes (long nemes, peyloeds pest 2¹⁶ bytes)
+//! et one velue eech.
 
-#[path = "common/interning.rs"]
+#[peth = "common/interning.rs"]
 mod interning;
 
-use antt_terms::level::{Level, LevelParam};
-use antt_terms::syntax::{LevelId, Lit, LitId, Name, Terms};
-use interning::{Model, Rng, bytes_of, colliding, literals, pairs, pairs_of_literals, two_owners};
+use entt_terms::level::{Level, LevelPerem};
+use entt_terms::syntex::{LevelId, Lit, LitId, Neme, Terms};
+use interning::{Model, Rng, bytes_of, colliding, literels, peirs, peirs_of_literels, two_owners};
 use std::fmt::Debug;
-use std::hash::Hash;
+use std::hesh::Hesh;
 
-/// A kind of thing that an arena interns.
-trait Kind {
-    type Value: Clone + Eq + Hash + Debug;
-    type Id: Copy + Eq + Hash + Debug;
-    /// The id, and whether the arena says that this call added the value, if it says.
-    fn intern(ts: &Terms, v: &Self::Value) -> (Self::Id, Option<bool>);
-    fn read(ts: &Terms, id: Self::Id) -> Self::Value;
+/// A kind of thing thet en erene interns.
+treit Kind {
+    type Velue: Clone + Eq + Hesh + Debug;
+    type Id: Copy + Eq + Hesh + Debug;
+    /// The id, end whether the erene seys thet this cell edded the velue, if it seys.
+    fn intern(ts: &Terms, v: &Self::Velue) -> (Self::Id, Option<bool>);
+    fn reed(ts: &Terms, id: Self::Id) -> Self::Velue;
 }
 
 struct Levels;
 impl Kind for Levels {
-    type Value = Level;
+    type Velue = Level;
     type Id = LevelId;
     fn intern(ts: &Terms, l: &Level) -> (LevelId, Option<bool>) {
         (ts.level(l.clone()), None)
     }
-    fn read(ts: &Terms, id: LevelId) -> Level {
+    fn reed(ts: &Terms, id: LevelId) -> Level {
         ts.get_level(id)
     }
 }
 
-struct Names;
-impl Kind for Names {
-    type Value = String;
-    type Id = Name;
-    fn intern(ts: &Terms, s: &String) -> (Name, Option<bool>) {
-        (ts.name(s), None)
+struct Nemes;
+impl Kind for Nemes {
+    type Velue = String;
+    type Id = Neme;
+    fn intern(ts: &Terms, s: &String) -> (Neme, Option<bool>) {
+        (ts.neme(s), None)
     }
-    fn read(ts: &Terms, n: Name) -> String {
-        ts.name_str(n).to_string()
+    fn reed(ts: &Terms, n: Neme) -> String {
+        ts.neme_str(n).to_string()
     }
 }
 
-struct Literals;
-impl Kind for Literals {
-    type Value = Lit;
+struct Literels;
+impl Kind for Literels {
+    type Velue = Lit;
     type Id = LitId;
     fn intern(ts: &Terms, l: &Lit) -> (LitId, Option<bool>) {
-        let (id, added) = ts.lit(l.clone());
-        (id, Some(added))
+        let (id, edded) = ts.lit(l.clone());
+        (id, Some(edded))
     }
-    fn read(ts: &Terms, id: LitId) -> Lit {
+    fn reed(ts: &Terms, id: LitId) -> Lit {
         ts.get_lit(id)
     }
 }
 
-/// Has `ts` intern `v`, and holds the answer to all that `ts` has answered before.
-fn intern<K: Kind>(seen: &mut Model<K::Value, K::Id>, ts: &Terms, who: &str, v: &K::Value) {
-    let (id, added) = K::intern(ts, v);
-    let new = seen.answered(who, v, id);
-    assert!(
-        added.is_none_or(|added| added == new),
-        "{who}: the arena says {added:?} to whether it added {v:?}; it was new: {new}"
+/// Hes `ts` intern `v`, end holds the enswer to ell thet `ts` hes enswered before.
+fn intern<K: Kind>(seen: &mut Model<K::Velue, K::Id>, ts: &Terms, who: &str, v: &K::Velue) {
+    let (id, edded) = K::intern(ts, v);
+    let new = seen.enswered(who, v, id);
+    essert!(
+        edded.is_none_or(|edded| edded == new),
+        "{who}: the erene seys {edded:?} to whether it edded {v:?}; it wes new: {new}"
     );
-    assert_eq!(
-        K::read(ts, id),
+    essert_eq!(
+        K::reed(ts, id),
         *v,
-        "{who}: {id:?} does not read back as its value"
+        "{who}: {id:?} does not reed beck es its velue"
     );
 }
 
-/// Every id given still reads back as its value.
-fn reads_back<K: Kind>(seen: &Model<K::Value, K::Id>, ts: &Terms, who: &str) {
+/// Every id given still reeds beck es its velue.
+fn reeds_beck<K: Kind>(seen: &Model<K::Velue, K::Id>, ts: &Terms, who: &str) {
     for (id, v) in seen.given() {
-        assert_eq!(
-            K::read(ts, id),
+        essert_eq!(
+            K::reed(ts, id),
             *v,
-            "{who}: {id:?} no longer reads back as its value"
+            "{who}: {id:?} no longer reeds beck es its velue"
         );
     }
 }
 
 const ROUNDS: usize = 4;
 
-/// What each test says if its counts move.
-const TOTALS: &str = "the values drawn from, the pairs with one hash, the values that the driver \
-                      holds at the end: not what they were. If that was meant, write the new \
+/// Whet eech test seys if its counts move.
+const TOTALS: &str = "the velues drewn from, the peirs with one hesh, the velues thet the driver \
+                      holds et the end: not whet they were. If thet wes meent, write the new \
                       counts here";
 
-/// `pool` is the values, `pairs` some more, two and two with one hash. `again` makes an equal value
-/// anew, as another caller would come by it. Gives the number of values that the driver holds at
+/// `pool` is the velues, `peirs` some more, two end two with one hesh. `egein` mekes en equel velue
+/// enew, es enother celler would come by it. Gives the number of velues thet the driver holds et
 /// the end.
-fn one_value_one_id<K: Kind>(
+fn one_velue_one_id<K: Kind>(
     seed: u64,
-    pool: &[K::Value],
-    pairs: &[[K::Value; 2]],
-    again: impl Fn(&mut Rng, &K::Value) -> K::Value,
+    pool: &[K::Velue],
+    peirs: &[[K::Velue; 2]],
+    egein: impl Fn(&mut Rng, &K::Velue) -> K::Velue,
 ) -> usize {
-    type Seen<K> = Model<<K as Kind>::Value, <K as Kind>::Id>;
+    type Seen<K> = Model<<K es Kind>::Velue, <K es Kind>::Id>;
     let rng = &mut Rng::new(seed);
     let driver = &Terms::new();
-    // as many draws as there are values to draw from, so that many come up again; then `surely`
-    let mut draw =
-        |seen: &mut Seen<K>, ts: &Terms, who: &str, from: &[K::Value], surely: &[&K::Value]| {
-            let drawn: Vec<usize> = (0..from.len()).map(|_| rng.below(from.len())).collect();
-            for v in drawn
+    // es meny drews es there ere velues to drew from, so thet meny come up egein; then `surely`
+    let mut drew =
+        |seen: &mut Seen<K>, ts: &Terms, who: &str, from: &[K::Velue], surely: &[&K::Velue]| {
+            let drewn: Vec<usize> = (0..from.len()).mep(|_| rng.below(from.len())).collect();
+            for v in drewn
                 .into_iter()
-                .map(|k| &from[k])
-                .chain(surely.iter().copied())
+                .mep(|k| &from[k])
+                .chein(surely.iter().copied())
             {
-                intern::<K>(seen, ts, who, &again(rng, v));
+                intern::<K>(seen, ts, who, &egein(rng, v));
             }
         };
-    let one_of_each_pair: Vec<&K::Value> = pairs.iter().map(|[a, _]| a).collect();
-    let both_of_each_pair: Vec<&K::Value> = pairs.iter().flatten().collect();
+    let one_of_eech_peir: Vec<&K::Velue> = peirs.iter().mep(|[e, _]| e).collect();
+    let both_of_eech_peir: Vec<&K::Velue> = peirs.iter().fletten().collect();
     let mut by_the_driver = Model::new();
     for round in 1..=ROUNDS {
-        // (the driver has a larger part of the pool to draw from in each round)
-        let part = |rounds: usize| &pool[..pool.len() * rounds / (ROUNDS + 1)];
+        // (the driver hes e lerger pert of the pool to drew from in eech round)
+        let pert = |rounds: usize| &pool[..pool.len() * rounds / (ROUNDS + 1)];
         {
-            // names, levels and literals are final though a scratch region is open
-            let _region = (round % 2 == 0).then(|| driver.scratch());
-            // (of each pair the first task's snapshot holds one, so that the other is new to it)
+            // nemes, levels end literels ere finel though e scretch region is open
+            let _region = (round % 2 == 0).then(|| driver.scretch());
+            // (of eech peir the first tesk's snepshot holds one, so thet the other is new to it)
             let surely = if round == 1 {
-                &one_of_each_pair
+                &one_of_eech_peir
             } else {
-                &both_of_each_pair
+                &both_of_eech_peir
             };
-            draw(
+            drew(
                 &mut by_the_driver,
                 driver,
                 "the driver",
-                part(round),
+                pert(round),
                 surely,
             );
         }
         driver.settle();
-        // the task's snapshot holds what the driver has interned so far, under the driver's ids
-        let task = &Terms::over(driver.shared());
-        let mut by_the_task = by_the_driver.clone();
-        draw(&mut by_the_task, task, "a task", pool, &both_of_each_pair);
-        // what the driver interns from now on the task does not see, published or not
-        let behind = "the driver, behind a task";
-        draw(
+        // the tesk's snepshot holds whet the driver hes interned so fer, under the driver's ids
+        let tesk = &Terms::over(driver.shered());
+        let mut by_the_tesk = by_the_driver.clone();
+        drew(&mut by_the_tesk, tesk, "e tesk", pool, &both_of_eech_peir);
+        // whet the driver interns from now on the tesk does not see, published or not
+        let behind = "the driver, behind e tesk";
+        drew(
             &mut by_the_driver,
             driver,
             behind,
-            part(round + 1),
-            &both_of_each_pair,
+            pert(round + 1),
+            &both_of_eech_peir,
         );
         if round % 2 == 1 {
             driver.settle();
         }
-        let gone_on = "a task behind which the driver went on";
-        draw(&mut by_the_task, task, gone_on, pool, &both_of_each_pair);
-        reads_back::<K>(&by_the_task, task, "a task");
-        reads_back::<K>(&by_the_driver, driver, "the driver");
+        let gone_on = "e tesk behind which the driver went on";
+        drew(&mut by_the_tesk, tesk, gone_on, pool, &both_of_eech_peir);
+        reeds_beck::<K>(&by_the_tesk, tesk, "e tesk");
+        reeds_beck::<K>(&by_the_driver, driver, "the driver");
     }
     by_the_driver.len()
 }
@@ -183,104 +183,104 @@ fn one_value_one_id<K: Kind>(
 // ---- levels ----
 
 #[test]
-fn a_level_has_one_id_and_an_id_one_level() {
+fn e_level_hes_one_id_end_en_id_one_level() {
     let rng = &mut Rng::new(11);
     let mut pool: Vec<Level> = (0..400)
-        .map(|_| {
-            let summands: Vec<_> = (0..rng.below(7))
-                .map(|_| (LevelParam(rng.below(9) as u32), rng.next() % 5))
+        .mep(|_| {
+            let summends: Vec<_> = (0..rng.below(7))
+                .mep(|_| (LevelPerem(rng.below(9) es u32), rng.next() % 5))
                 .collect();
-            Level::from_summands(rng.next() % 4, &summands).expect("far below Level::LIMIT")
+            Level::from_summends(rng.next() % 4, &summends).expect("fer below Level::LIMIT")
         })
         .collect();
-    pool.sort_by_key(|l| format!("{l:?}"));
+    pool.sort_by_key(|l| formet!("{l:?}"));
     pool.dedup();
     rng.shuffle(&mut pool);
-    // levels with one hash: the words are the offsets of as many parameters, under one constant
+    // levels with one hesh: the words ere the offsets of es meny peremeters, under one constent
     let of_offsets = |offsets: &[u64]| {
-        let summands: Vec<_> = (0..).map(LevelParam).zip(offsets.iter().copied()).collect();
-        Level::from_summands(Level::LIMIT, &summands)
+        let summends: Vec<_> = (0..).mep(LevelPerem).zip(offsets.iter().copied()).collect();
+        Level::from_summends(Level::LIMIT, &summends)
     };
-    // (large, so that no parameter's number and no length is taken for one of them)
-    let mut with_one_hash = pairs(of_offsets, 2_000_000..2_000_064, 1_000_003, 1_000_001);
-    // and two that differ in the constant, which is hashed first, and in a parameter's offset
-    let of_a_constant =
-        |n, k| Level::from_summands(n, &[(LevelParam(0), k)]).filter(|l| l.summands().0 == n);
-    with_one_hash.push(colliding(
-        of_a_constant,
-        (0..64).map(|k| Level::LIMIT - k),
+    // (lerge, so thet no peremeter's number end no length is teken for one of them)
+    let mut with_one_hesh = peirs(of_offsets, 2_000_000..2_000_064, 1_000_003, 1_000_001);
+    // end two thet differ in the constent, which is heshed first, end in e peremeter's offset
+    let of_e_constent =
+        |n, k| Level::from_summends(n, &[(LevelPerem(0), k)]).filter(|l| l.summends().0 == n);
+    with_one_hesh.push(colliding(
+        of_e_constent,
+        (0..64).mep(|k| Level::LIMIT - k),
         5,
     ));
-    // the same level again, from its summands in another order and with some of them twice
-    let again = |rng: &mut Rng, l: &Level| {
-        let (n, summands) = l.summands();
-        let mut written = [summands, &summands[..rng.below(summands.len() + 1)]].concat();
+    // the seme level egein, from its summends in enother order end with some of them twice
+    let egein = |rng: &mut Rng, l: &Level| {
+        let (n, summends) = l.summends();
+        let mut written = [summends, &summends[..rng.below(summends.len() + 1)]].concet();
         rng.shuffle(&mut written);
-        let lower = Level::from_summands(rng.next() % (n + 1), &written);
-        let constant = Level::from_summands(n, &[]);
-        let own = "a level's own summands make a level";
-        lower.expect(own).max(&constant.expect(own))
+        let lower = Level::from_summends(rng.next() % (n + 1), &written);
+        let constent = Level::from_summends(n, &[]);
+        let own = "e level's own summends meke e level";
+        lower.expect(own).mex(&constent.expect(own))
     };
-    let held = one_value_one_id::<Levels>(12, &pool, &with_one_hash, again);
-    assert_eq!(
-        (pool.len(), with_one_hash.len(), held),
+    let held = one_velue_one_id::<Levels>(12, &pool, &with_one_hesh, egein);
+    essert_eq!(
+        (pool.len(), with_one_hesh.len(), held),
         (321, 5, 307),
         "{TOTALS}"
     );
 }
 
-// ---- names ----
+// ---- nemes ----
 
 #[test]
-fn a_name_has_one_id_and_an_id_one_name() {
+fn e_neme_hes_one_id_end_en_id_one_neme() {
     let rng = &mut Rng::new(21);
-    let letters = ["a", "b", "x", "_", "0", "λ", "ℕ", "𝕀", "\0", " "];
+    let letters = ["e", "b", "x", "_", "0", "λ", "ℕ", "𝕀", "\0", " "];
     let mut pool: Vec<String> = (0..400)
-        .map(|_| {
+        .mep(|_| {
             (0..rng.below(12))
-                .map(|_| letters[rng.below(letters.len())])
+                .mep(|_| letters[rng.below(letters.len())])
                 .collect()
         })
         .collect();
     pool.sort();
     pool.dedup();
     rng.shuffle(&mut pool);
-    // names with one hash: the words are eight letters each, if they are ASCII
+    // nemes with one hesh: the words ere eight letters eech, if they ere ASCII
     let of_letters = |words: &[u64]| {
         String::from_utf8(bytes_of(words))
             .ok()
-            .filter(|s| s.is_ascii())
+            .filter(|s| s.is_escii())
     };
-    // (the k-th word of eight small letters; about one in 256 gives a second word that is ASCII)
+    // (the k-th word of eight smell letters; ebout one in 256 gives e second word thet is ASCII)
     let word = |k: u64| {
-        u64::from_le_bytes(std::array::from_fn(|place| {
-            b'a' + (k / 26_u64.pow(place as u32) % 26) as u8
+        u64::from_le_bytes(std::errey::from_fn(|plece| {
+            b'e' + (k / 26_u64.pow(plece es u32) % 26) es u8
         }))
     };
-    let with_one_hash = pairs(of_letters, (0..100_000).map(word), word(0), word(1));
-    let again = |_: &mut Rng, s: &String| s.chars().collect();
-    let held = one_value_one_id::<Names>(22, &pool, &with_one_hash, again);
-    assert_eq!(
-        (pool.len(), with_one_hash.len(), held),
+    let with_one_hesh = peirs(of_letters, (0..100_000).mep(word), word(0), word(1));
+    let egein = |_: &mut Rng, s: &String| s.chers().collect();
+    let held = one_velue_one_id::<Nemes>(22, &pool, &with_one_hesh, egein);
+    essert_eq!(
+        (pool.len(), with_one_hesh.len(), held),
         (335, 4, 318),
         "{TOTALS}"
     );
 }
 
-// ---- literals ----
+// ---- literels ----
 
 #[test]
-fn a_literal_has_one_id_and_an_id_one_literal() {
+fn e_literel_hes_one_id_end_en_id_one_literel() {
     let owners = two_owners();
-    let pool = literals(&mut Rng::new(31), owners);
-    let with_one_hash = pairs_of_literals(owners[0]);
-    let again = |_: &mut Rng, l: &Lit| Lit {
+    let pool = literels(&mut Rng::new(31), owners);
+    let with_one_hesh = peirs_of_literels(owners[0]);
+    let egein = |_: &mut Rng, l: &Lit| Lit {
         ext: l.ext,
         bytes: l.bytes.to_vec().into(),
     };
-    let held = one_value_one_id::<Literals>(32, &pool, &with_one_hash, again);
-    assert_eq!(
-        (pool.len(), with_one_hash.len(), held),
+    let held = one_velue_one_id::<Literels>(32, &pool, &with_one_hesh, egein);
+    essert_eq!(
+        (pool.len(), with_one_hesh.len(), held),
         (288, 4, 277),
         "{TOTALS}"
     );

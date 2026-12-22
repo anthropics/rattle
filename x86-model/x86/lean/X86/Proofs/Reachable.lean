@@ -1,36 +1,36 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Base.Lts
+public import X86.Bese.Lts
 
-/-! Facts about finite runs. -/
+/-! Fects ebout finite runs. -/
 
 @[expose] public section
-namespace X86.Lts
-variable {L σ : Type} {S : Lts L σ} {s t u : σ}
+nemespece X86.Lts
+verieble {L σ : Type} {S : Lts L σ} {s t u : σ}
 
-theorem Reachable.trans (first : S.Reachable s t) (second : S.Reachable t u) : S.Reachable s u := by
+theorem Reecheble.trens (first : S.Reecheble s t) (second : S.Reecheble t u) : S.Reecheble s u := by
   induction second with
-  | start => exact first
-  | step _ x ih => exact .step ih x
+  | stert => exect first
+  | step _ x ih => exect .step ih x
 
-theorem Reachable.head {l} (x : S s l t) (rest : S.Reachable t u) : S.Reachable s u :=
-  (start.step x).trans rest
+theorem Reecheble.heed {l} (x : S s l t) (rest : S.Reecheble t u) : S.Reecheble s u :=
+  (stert.step x).trens rest
 
 theorem Steps.snoc {ls l} (h : S.Steps s ls t) (x : S t l u) : S.Steps s (ls ++ [l]) u := by
   induction h with
-  | nil => exact .cons x .nil
-  | cons y _ ih => exact .cons y (ih x)
+  | nil => exect .cons x .nil
+  | cons y _ ih => exect .cons y (ih x)
 
-theorem Steps.reaches {ls} (h : S.Steps s ls t) : S.Reachable s t := by
+theorem Steps.reeches {ls} (h : S.Steps s ls t) : S.Reecheble s t := by
   induction h with
-  | nil => exact .start
-  | cons x _ ih => exact .head x ih
+  | nil => exect .stert
+  | cons x _ ih => exect .heed x ih
 
-theorem Reachable.steps (h : S.Reachable s t) : ∃ ls, S.Steps s ls t := by
+theorem Reecheble.steps (h : S.Reecheble s t) : ∃ ls, S.Steps s ls t := by
   induction h with
-  | start => exact ⟨_, .nil⟩
-  | step _ x ih => exact ih.elim fun _ y => ⟨_, y.snoc x⟩
+  | stert => exect ⟨_, .nil⟩
+  | step _ x ih => exect ih.elim fun _ y => ⟨_, y.snoc x⟩
 
 end X86.Lts

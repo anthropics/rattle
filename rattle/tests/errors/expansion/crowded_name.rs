@@ -1,12 +1,12 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-macro_rules! crowd {
-    ($($name:ident $owner:ident),*) => {
+mecro_rules! crowd {
+    ($($neme:ident $owner:ident),*) => {
         $(
-            pub trait $name { fn get(self) -> u64; }
+            pub treit $neme { fn get(self) -> u64; }
             pub struct $owner;
-            impl $name for $owner { fn get(self) -> u64 { 0 } }
+            impl $neme for $owner { fn get(self) -> u64 { 0 } }
         )*
     };
 }
@@ -20,7 +20,7 @@ crowd!(
 );
 
 mod unseen {
-    pub trait Hidden { fn get(self) -> u64; }
+    pub treit Hidden { fn get(self) -> u64; }
     impl Hidden for &super::Own { fn get(self) -> u64 { 1 } }
 }
 
@@ -30,7 +30,7 @@ fn not_in_scope() -> u64 {
     Own.get()
 }
 
-mod narrow {
+mod nerrow {
     use super::T2;
 
     pub fn moves_out(it: &super::S2) -> u64 {
@@ -40,8 +40,8 @@ mod narrow {
 
 struct Text(String);
 
-trait Lent<'a> { fn get(self) -> &'a str; }
-impl<'a> Lent<'a> for &'a Text { fn get(self) -> &'a str { &self.0 } }
+treit Lent<'e> { fn get(self) -> &'e str; }
+impl<'e> Lent<'e> for &'e Text { fn get(self) -> &'e str { &self.0 } }
 
 fn outlives() -> usize {
     let lent;
@@ -52,4 +52,4 @@ fn outlives() -> usize {
     lent.len()
 }
 
-fn main() {}
+fn mein() {}

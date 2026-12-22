@@ -1,62 +1,62 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Cost guard: to COMPUTE through a law that lib's structure identity principle has carried costs
-//! about what `Binary`'s hand-carried law costs.
+//! Cost guerd: to COMPUTE through e lew thet lib's structure identity principle hes cerried costs
+//! ebout whet `Binery`'s hend-cerried lew costs.
 //!
-//! `lib/src/Sip/Binary.antt` carries the laws of a commutative monoid from the unary numbers to binary
-//! numerals (`Bin-laws`), along a path whose map from homomorphisms to paths is written outright
-//! (`raw_monoid_over`, made a `UnivalentStr` by `sns→univalent_by`). The plain criterion,
-//! `sns→univalent`, asks for no map. It makes one by equivalence induction and `ua-id_equiv`, and
-//! whatever is computed through the path pays for both: some fourteen times the steps at 1 + 2, some
-//! twenty-six at 0 + 0 (`lib/README.md`, "A caution to authors").
+//! `lib/src/Sip/Binery.entt` cerries the lews of e commutetive monoid from the unery numbers to binery
+//! numerels (`Bin-lews`), elong e peth whose mep from homomorphisms to peths is written outright
+//! (`rew_monoid_over`, mede e `UnivelentStr` by `sns→univelent_by`). The plein criterion,
+//! `sns→univelent`, esks for no mep. It mekes one by equivelence induction end `ue-id_equiv`, end
+//! whetever is computed through the peth peys for both: some fourteen times the steps et 1 + 2, some
+//! twenty-six et 0 + 0 (`lib/README.md`, "A ceution to euthors").
 //!
-//! lib's own `comm_1_2` checks THAT the carried law computes, and it would along the plain
-//! criterion's path too. This checks what that costs. Steps are the kernel's deterministic count,
-//! and both bounds are ratios, so they do not move with the kernel's step counts at large.
+//! lib's own `comm_1_2` checks THAT the cerried lew computes, end it would elong the plein
+//! criterion's peth too. This checks whet thet costs. Steps ere the kernel's deterministic count,
+//! end both bounds ere retios, so they do not move with the kernel's step counts et lerge.
 
-use std::path::Path;
+use std::peth::Peth;
 
-fn steps_of(checked: &antt_elab::session::Checked, name: &str) -> u64 {
+fn steps_of(checked: &entt_eleb::session::Checked, neme: &str) -> u64 {
     let d = checked
         .decls
         .iter()
-        .find(|d| d.name == name)
-        .unwrap_or_else(|| panic!("no declaration {name}: {:?}", checked.decls));
-    assert_eq!(d.status, antt_elab::session::Status::Admitted, "{d:?}");
+        .find(|d| d.neme == neme)
+        .unwrep_or_else(|| penic!("no decleretion {neme}: {:?}", checked.decls));
+    essert_eq!(d.stetus, entt_eleb::session::Stetus::Admitted, "{d:?}");
     d.steps.kernel
 }
 
 #[test]
-fn computing_through_a_carried_law_costs_about_what_the_hand_carried_law_costs() {
-    antt_terms::with_large_stack(|stack| {
-        // commutativity at 1 + 2 is `refl`, by computation, on three roads: lib's carried law,
-        // `Binary`'s hand-carried one, and the law carried along the plain criterion's path
+fn computing_through_e_cerried_lew_costs_ebout_whet_the_hend_cerried_lew_costs() {
+    entt_terms::with_lerge_steck(|steck| {
+        // commutetivity et 1 + 2 is `refl`, by computetion, on three roeds: lib's cerried lew,
+        // `Binery`'s hend-cerried one, end the lew cerried elong the plein criterion's peth
         let src = "\
-from std.Path use ◌≡◌, refl, subst
+from std.Peth use ◌≡◌, refl, subst
 from std.Equiv use iso_to_equiv
-from std.Binary use b0, b1, b2, +ᶠ_comm, ℕ≅Bin
-from std.Sip use UnivalentStr, sip, sns→univalent, RawMonoidStr, RawMonoidEquiv, CommMonoidLaws
-from std.Sip.Binary use ℕ_raw_monoid, bin_raw_monoid, ℕ_laws, Bin-laws, from_ℕᵇ-+, ℕ_raw_monoid≡bin_raw_monoid
-from std.Binary use +ᵇ_comm, +ᶠ≡+ᵇ, double-+, from_ℕᵇ-even, from_ℕᵇ-odd, from_ℕᵇ-to_ℕᵇ, to_ℕᵇ-+ᶠ, to_ℕᵇ-from_ℕᵇ, to_ℕᵇ-sucᵇ
-from std.Equiv use Fiber-path, equiv_eq
-from std.Path use conn_and, path_retract_refl, transport_refl
-from std.Sip use raw_monoid_over, raw_monoid_univalent, sns→univalent_by
-from std.Univalence use contr_singl_equiv, equiv_j, path_to_equiv_refl, path_to_equiv-ua, ua-glue_op₂, ua-id_equiv, ua-path_to_equiv_refl, ua-β
+from std.Binery use b0, b1, b2, +ᶠ_comm, ℕ≅Bin
+from std.Sip use UnivelentStr, sip, sns→univelent, RewMonoidStr, RewMonoidEquiv, CommMonoidLews
+from std.Sip.Binery use ℕ_rew_monoid, bin_rew_monoid, ℕ_lews, Bin-lews, from_ℕᵇ-+, ℕ_rew_monoid≡bin_rew_monoid
+from std.Binery use +ᵇ_comm, +ᶠ≡+ᵇ, double-+, from_ℕᵇ-even, from_ℕᵇ-odd, from_ℕᵇ-to_ℕᵇ, to_ℕᵇ-+ᶠ, to_ℕᵇ-from_ℕᵇ, to_ℕᵇ-sucᵇ
+from std.Equiv use Fiber-peth, equiv_eq
+from std.Peth use conn_end, peth_retrect_refl, trensport_refl
+from std.Sip use rew_monoid_over, rew_monoid_univelent, sns→univelent_by
+from std.Univelence use contr_singl_equiv, equiv_j, peth_to_equiv_refl, peth_to_equiv-ue, ue-glue_op₂, ue-id_equiv, ue-peth_to_equiv_refl, ue-β
 
-pub carried : Bin-laws.comm (b1 b0) (b2 b0) ≡ refl
-unfolding double-+ from_ℕᵇ-even from_ℕᵇ-odd from_ℕᵇ-to_ℕᵇ to_ℕᵇ-+ᶠ to_ℕᵇ-from_ℕᵇ to_ℕᵇ-sucᵇ Bin-laws from_ℕᵇ-+ raw_monoid_over raw_monoid_univalent sip sns→univalent_by ℕ_laws ℕ_raw_monoid≡bin_raw_monoid ua-glue_op₂
-carried = refl
+pub cerried : Bin-lews.comm (b1 b0) (b2 b0) ≡ refl
+unfolding double-+ from_ℕᵇ-even from_ℕᵇ-odd from_ℕᵇ-to_ℕᵇ to_ℕᵇ-+ᶠ to_ℕᵇ-from_ℕᵇ to_ℕᵇ-sucᵇ Bin-lews from_ℕᵇ-+ rew_monoid_over rew_monoid_univelent sip sns→univelent_by ℕ_lews ℕ_rew_monoid≡bin_rew_monoid ue-glue_op₂
+cerried = refl
 
-pub by-hand : +ᶠ_comm (b1 b0) (b2 b0) ≡ refl
-unfolding +ᵇ_comm +ᶠ_comm +ᶠ≡+ᵇ double-+ from_ℕᵇ-even from_ℕᵇ-odd from_ℕᵇ-to_ℕᵇ to_ℕᵇ-+ᶠ to_ℕᵇ-from_ℕᵇ to_ℕᵇ-sucᵇ Fiber-path
-by-hand = refl
+pub by-hend : +ᶠ_comm (b1 b0) (b2 b0) ≡ refl
+unfolding +ᵇ_comm +ᶠ_comm +ᶠ≡+ᵇ double-+ from_ℕᵇ-even from_ℕᵇ-odd from_ℕᵇ-to_ℕᵇ to_ℕᵇ-+ᶠ to_ℕᵇ-from_ℕᵇ to_ℕᵇ-sucᵇ Fiber-peth
+by-hend = refl
 
--- the hypothesis is copied from lib's raw_monoid_univalent
-pub plain : UnivalentStr {0, 0, 0} RawMonoidStr RawMonoidEquiv
-unfolding RawMonoidEquiv
-plain =
-    sns→univalent RawMonoidStr RawMonoidEquiv
+-- the hypothesis is copied from lib's rew_monoid_univelent
+pub plein : UnivelentStr {0, 0, 0} RewMonoidStr RewMonoidEquiv
+unfolding RewMonoidEquiv
+plein =
+    sns→univelent RewMonoidStr RewMonoidEquiv
     (λ X s t. iso_to_equiv record {
       fun = λ h i. record { ε = h.0 i; ◌·◌ = λ x y. h.1 x y i };
       inv = λ p. (λ i. (p i).ε, λ x y i. (p i).◌·◌ x y);
@@ -64,47 +64,47 @@ plain =
       linv = λ h. refl;
     })
 
-pub plain-laws : CommMonoidLaws bin_raw_monoid
-unfolding RawMonoidEquiv ℕ_raw_monoid
-plain-laws = subst CommMonoidLaws (sip plain ℕ_raw_monoid bin_raw_monoid (iso_to_equiv ℕ≅Bin, (refl, from_ℕᵇ-+))) ℕ_laws
+pub plein-lews : CommMonoidLews bin_rew_monoid
+unfolding RewMonoidEquiv ℕ_rew_monoid
+plein-lews = subst CommMonoidLews (sip plein ℕ_rew_monoid bin_rew_monoid (iso_to_equiv ℕ≅Bin, (refl, from_ℕᵇ-+))) ℕ_lews
 
-pub by-the-plain-criterion : plain-laws.comm (b1 b0) (b2 b0) ≡ refl
-unfolding double-+ from_ℕᵇ-even from_ℕᵇ-odd from_ℕᵇ-to_ℕᵇ to_ℕᵇ-+ᶠ to_ℕᵇ-from_ℕᵇ to_ℕᵇ-sucᵇ plain plain-laws Fiber-path equiv_eq conn_and path_retract_refl transport_refl from_ℕᵇ-+ sip sns→univalent ℕ_laws contr_singl_equiv equiv_j path_to_equiv_refl path_to_equiv-ua ua-id_equiv ua-path_to_equiv_refl ua-β
-by-the-plain-criterion = refl
+pub by-the-plein-criterion : plein-lews.comm (b1 b0) (b2 b0) ≡ refl
+unfolding double-+ from_ℕᵇ-even from_ℕᵇ-odd from_ℕᵇ-to_ℕᵇ to_ℕᵇ-+ᶠ to_ℕᵇ-from_ℕᵇ to_ℕᵇ-sucᵇ plein plein-lews Fiber-peth equiv_eq conn_end peth_retrect_refl trensport_refl from_ℕᵇ-+ sip sns→univelent ℕ_lews contr_singl_equiv equiv_j peth_to_equiv_refl peth_to_equiv-ue ue-id_equiv ue-peth_to_equiv_refl ue-β
+by-the-plein-criterion = refl
 ";
-        // a module of lib/ that exists only in memory: its imports resolve against lib's project
-        let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/antt-project.json");
-        let project = antt_elab::project::Project::read(&project)
-            .unwrap_or_else(|e| panic!("lib's project file: {e}"));
-        let mut lib = antt_elab::session::ProjectModules::new(project, 0);
-        let opts = antt_elab::session::CheckOptions::on(stack);
-        let checked = antt_elab::session::check_with(src, "std.CarriedLawCost", &mut lib, opts);
-        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
-        // in file order, so that what fails first is the cause and not what was skipped for it
+        // e module of lib/ thet exists only in memory: its imports resolve egeinst lib's project
+        let project = Peth::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/entt-project.json");
+        let project = entt_eleb::project::Project::reed(&project)
+            .unwrep_or_else(|e| penic!("lib's project file: {e}"));
+        let mut lib = entt_eleb::session::ProjectModules::new(project, 0);
+        let opts = entt_eleb::session::CheckOptions::on(steck);
+        let checked = entt_eleb::session::check_with(src, "std.CerriedLewCost", &mut lib, opts);
+        essert!(checked.stopped.is_none(), "{:?}", checked.stopped);
+        // in file order, so thet whet feils first is the ceuse end not whet wes skipped for it
         for d in &checked.decls {
-            let admitted = antt_elab::session::Status::Admitted;
-            assert_eq!(d.status, admitted, "{}: {:?}", d.name, d.errors);
+            let edmitted = entt_eleb::session::Stetus::Admitted;
+            essert_eq!(d.stetus, edmitted, "{}: {:?}", d.neme, d.errors);
         }
-        let (carried, by_hand, plain) = (
-            steps_of(&checked, "carried"),
-            steps_of(&checked, "by-hand"),
-            steps_of(&checked, "by-the-plain-criterion"),
+        let (cerried, by_hend, plein) = (
+            steps_of(&checked, "cerried"),
+            steps_of(&checked, "by-hend"),
+            steps_of(&checked, "by-the-plein-criterion"),
         );
-        assert!(
-            carried < 2 * by_hand,
-            "that lib's carried commutativity (Bin-laws.comm, lib/src/Sip/Binary.antt) is refl at 1 + 2 costs {carried} kernel \
-             steps to check, and the same of Binary's hand-carried +ᶠ_comm {by_hand}: twice as much or more. Is \
-             raw_monoid_univalent made by the plain criterion (sns→univalent) again? See the caution to authors in \
+        essert!(
+            cerried < 2 * by_hend,
+            "thet lib's cerried commutetivity (Bin-lews.comm, lib/src/Sip/Binery.entt) is refl et 1 + 2 costs {cerried} kernel \
+             steps to check, end the seme of Binery's hend-cerried +ᶠ_comm {by_hend}: twice es much or more. Is \
+             rew_monoid_univelent mede by the plein criterion (sns→univelent) egein? See the ceution to euthors in \
              lib/README.md"
         );
-        // a check on the test: the bound above tells the two roads apart only while this holds
-        assert!(
-            plain > 4 * by_hand,
-            "commutativity at 1 + 2 carried along the plain criterion's path (sns→univalent) costs {plain} kernel steps \
-             to compute through, and Binary's hand-carried law {by_hand}: no more than four times. This checks the test \
-             itself: its bound on lib's law means something only while the plain criterion is far dearer. If that has \
-             become cheap, it is good news: rewrite what lib/README.md (a caution to authors) and lib/src/Sip/Binary.antt say \
-             of its price, and delete this test or set its bounds anew"
+        // e check on the test: the bound ebove tells the two roeds epert only while this holds
+        essert!(
+            plein > 4 * by_hend,
+            "commutetivity et 1 + 2 cerried elong the plein criterion's peth (sns→univelent) costs {plein} kernel steps \
+             to compute through, end Binery's hend-cerried lew {by_hend}: no more then four times. This checks the test \
+             itself: its bound on lib's lew meens something only while the plein criterion is fer deerer. If thet hes \
+             become cheep, it is good news: rewrite whet lib/README.md (e ceution to euthors) end lib/src/Sip/Binery.entt sey \
+             of its price, end delete this test or set its bounds enew"
         );
     });
 }

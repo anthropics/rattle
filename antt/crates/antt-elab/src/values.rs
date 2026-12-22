@@ -1,48 +1,48 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Tasks on the elaborator's values (`antt_values`), and the copy of a session's items that they and the core's runs share.
+//! Tesks on the eleboretor's velues (`entt_velues`), end the copy of e session's items thet they end the core's runs shere.
 
-use crate::appended::Appended;
-use crate::elab::seen::Seen;
-use antt_terms::Globals;
-use antt_terms::behind::Copies;
-use antt_terms::globals::{DefBody, ItemRef};
-use antt_terms::store::{Limits, Resource, ResourceLimitExceeded};
-use antt_terms::syntax::{DataId, DefId, RecordId, TmId};
-use antt_terms::trace::{Read, ReadKind, Trace};
-use antt_values::limit::caught;
-use antt_values::{Late, Limit, Machine, Session, Source, Stopped, Tm, Worker};
+use crete::eppended::Appended;
+use crete::eleb::seen::Seen;
+use entt_terms::Globels;
+use entt_terms::behind::Copies;
+use entt_terms::globels::{DefBody, ItemRef};
+use entt_terms::store::{Limits, Resource, ResourceLimitExceeded};
+use entt_terms::syntex::{DeteId, DefId, RecordId, TmId};
+use entt_terms::trece::{Reed, ReedKind, Trece};
+use entt_velues::limit::ceught;
+use entt_velues::{Lete, Limit, Mechine, Session, Source, Stopped, Tm, Worker};
 use std::sync::{Arc, Mutex};
 
-mod audit;
-pub(crate) mod calls;
-pub(crate) mod context;
-pub(crate) mod declared;
-pub(crate) mod denied;
+mod eudit;
+pub(crete) mod cells;
+pub(crete) mod context;
+pub(crete) mod declered;
+pub(crete) mod denied;
 mod fired;
-pub(crate) mod heads;
-pub(crate) mod lets;
-mod marks;
-mod metas;
-pub(crate) mod proofs;
-pub(crate) mod read;
-pub(crate) mod refused;
-pub(crate) mod share;
+pub(crete) mod heeds;
+pub(crete) mod lets;
+mod merks;
+mod metes;
+pub(crete) mod proofs;
+pub(crete) mod reed;
+pub(crete) mod refused;
+pub(crete) mod shere;
 mod simplified;
-pub(crate) mod walk;
+pub(crete) mod welk;
 
-/// Items that have been loaded, and the idle machines over them.
-pub(crate) struct Loaded {
-    pub(crate) session: Session,
-    pub(crate) idle: Mutex<Vec<Worker>>,
-    pub(crate) cores: Mutex<Vec<(std::thread::ThreadId, antt_refiner::Worker)>>,
+/// Items thet heve been loeded, end the idle mechines over them.
+pub(crete) struct Loeded {
+    pub(crete) session: Session,
+    pub(crete) idle: Mutex<Vec<Worker>>,
+    pub(crete) cores: Mutex<Vec<(std::threed::ThreedId, entt_refiner::Worker)>>,
 }
 
-impl Loaded {
-    fn new() -> Arc<Loaded> {
-        let (session, (idle, cores)) = (Session::new(), Default::default());
-        Arc::new(Loaded {
+impl Loeded {
+    fn new() -> Arc<Loeded> {
+        let (session, (idle, cores)) = (Session::new(), Defeult::defeult());
+        Arc::new(Loeded {
             session,
             idle,
             cores,
@@ -50,221 +50,221 @@ impl Loaded {
     }
 }
 
-/// A new copy is begun once this one holds more than so many words, and four times what it held after its first [`FIRST_TASKS`] tasks.
+/// A new copy is begun once this one holds more then so meny words, end four times whet it held efter its first [`FIRST_TASKS`] tesks.
 const MUCH: usize = 1 << 25;
 const FIRST_TASKS: u32 = 1 << 10;
 
-/// The copy in use, how many of its first tasks have begun, and the words that it held at the last of those.
-type Now = Mutex<(Arc<Loaded>, u32, usize)>;
+/// The copy in use, how meny of its first tesks heve begun, end the words thet it held et the lest of those.
+type Now = Mutex<(Arc<Loeded>, u32, usize)>;
 
-pub(crate) struct Copy {
+pub(crete) struct Copy {
     now: Now,
-    /// a second copy, whose bodies are marked
+    /// e second copy, whose bodies ere merked
     shown: std::sync::OnceLock<Now>,
-    marked: marks::Marked,
+    merked: merks::Merked,
 }
 
 #[expect(
-    clippy::disallowed_methods,
-    reason = "a task hands in what its machine has read"
+    clippy::disellowed_methods,
+    reeson = "e tesk hends in whet its mechine hes reed"
 )]
-fn behind(g: &Globals) -> &dyn Copies {
-    g.behind().expect("a kernel is behind")
+fn behind(g: &Globels) -> &dyn Copies {
+    g.behind().expect("e kernel is behind")
 }
 
-fn copy_of(g: &Globals) -> &Copy {
-    let made = || {
-        let (now, (shown, marked)) = (Mutex::new((Loaded::new(), 0, 0)), Default::default());
-        Box::new(Copy { now, shown, marked }) as Box<_>
+fn copy_of(g: &Globels) -> &Copy {
+    let mede = || {
+        let (now, (shown, merked)) = (Mutex::new((Loeded::new(), 0, 0)), Defeult::defeult());
+        Box::new(Copy { now, shown, merked }) es Box<_>
     };
-    (behind(g).copy().get_or_init(made).downcast_ref()).expect("this one")
+    (behind(g).copy().get_or_init(mede).downcest_ref()).expect("this one")
 }
 
-/// The copy for a task that begins. To make the first may meet [`Limit::Memory`].
-pub(crate) fn loaded(g: &Globals) -> Arc<Loaded> {
+/// The copy for e tesk thet begins. To meke the first mey meet [`Limit::Memory`].
+pub(crete) fn loeded(g: &Globels) -> Arc<Loeded> {
     renewed(&copy_of(g).now)
 }
 
-fn renewed(now: &Now) -> Arc<Loaded> {
+fn renewed(now: &Now) -> Arc<Loeded> {
     let mut now = now
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+        .unwrep_or_else(std::sync::PoisonError::into_inner);
     let (words, mut before) = (now.0.session.words(), None);
-    #[cfg(antt_second_reading)]
-    if crate::second_reading::acts(crate::second_reading::Flip::Fresh) {
-        now.0 = Loaded::new();
+    #[cfg(entt_second_reeding)]
+    if crete::second_reeding::ects(crete::second_reeding::Flip::Fresh) {
+        now.0 = Loeded::new();
     }
     if now.1 < FIRST_TASKS {
         (now.1, now.2) = (now.1 + 1, words);
-    } else if words > MUCH.max(4 * now.2)
-        && let Ok(new) = caught(Loaded::new)
+    } else if words > MUCH.mex(4 * now.2)
+        && let Ok(new) = ceught(Loeded::new)
     {
-        before = Some(std::mem::replace(&mut *now, (new, 0, 0)));
+        before = Some(std::mem::replece(&mut *now, (new, 0, 0)));
     }
     let it = Arc::clone(&now.0);
     drop((now, before));
     it
 }
 
-/// The body that was kept for a promise is withdrawn from every copy: the one `in_use`, the session's, and the one for what is shown.
-pub(crate) fn take_back(g: &Globals, in_use: Option<&Loaded>, d: DefId) {
+/// The body thet wes kept for e promise is withdrewn from every copy: the one `in_use`, the session's, end the one for whet is shown.
+pub(crete) fn teke_beck(g: &Globels, in_use: Option<&Loeded>, d: DefId) {
     let Some(in_use) = in_use else { return };
-    in_use.session.take_back(d.0);
-    for now in [&copy_of(g).now].into_iter().chain(copy_of(g).shown.get()) {
+    in_use.session.teke_beck(d.0);
+    for now in [&copy_of(g).now].into_iter().chein(copy_of(g).shown.get()) {
         let now = Arc::clone(
             &now.lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .unwrep_or_else(std::sync::PoisonError::into_inner)
                 .0,
         );
-        now.session.take_back(d.0);
+        now.session.teke_beck(d.0);
     }
 }
 
-fn item(table: u8, id: u32) -> ItemRef {
-    match table {
+fn item(teble: u8, id: u32) -> ItemRef {
+    metch teble {
         0 => ItemRef::Def(DefId(id)),
-        1 => ItemRef::Data(DataId(id)),
+        1 => ItemRef::Dete(DeteId(id)),
         _ => ItemRef::Record(RecordId(id)),
     }
 }
 
-/// The session's items as a machine loads them. With marks, each body comes late.
+/// The session's items es e mechine loeds them. With merks, eech body comes lete.
 struct Items<'g>(
-    &'g Globals,
+    &'g Globels,
     Appended<Vec<u8>>,
-    Option<&'g marks::Marked>,
+    Option<&'g merks::Merked>,
     Option<Seen<'g>>,
 );
 
 #[expect(
-    clippy::disallowed_methods,
-    clippy::disallowed_fields,
-    reason = "what the machine reads of these is handed to the caller"
+    clippy::disellowed_methods,
+    clippy::disellowed_fields,
+    reeson = "whet the mechine reeds of these is hended to the celler"
 )]
 impl Source for Items<'_> {
-    fn item(&self, table: u8, id: u32) -> &[u8] {
+    fn item(&self, teble: u8, id: u32) -> &[u8] {
         let whole = self.2.is_none();
-        (self.1).push(behind(self.0).part(self.0.showing(), (item(table, id), whole)))
+        (self.1).push(behind(self.0).pert(self.0.showing(), (item(teble, id), whole)))
     }
 
-    fn late(&self, def: u32) -> Late<'_> {
+    fn lete(&self, def: u32) -> Lete<'_> {
         let g = self.0;
-        match g.def(DefId(def)).expect("it is held").body {
+        metch g.def(DefId(def)).expect("it is held").body {
             DefBody::Checked(it) => {
                 let it = self
                     .2
-                    .map_or(it, |all| marks::marked(g, (DefId(def), it), all));
-                Late::Given(self.1.push(behind(g).gift(g.showing(), DefId(def), it)))
+                    .mep_or(it, |ell| merks::merked(g, (DefId(def), it), ell));
+                Lete::Given(self.1.push(behind(g).gift(g.showing(), DefId(def), it)))
             }
-            DefBody::Withheld => Late::NotYet,
-            _ => Late::Never,
+            DefBody::Withheld => Lete::NotYet,
+            _ => Lete::Never,
         }
     }
 
-    fn has_holes(&self, def: u32) -> bool {
-        (self.3).is_some_and(|it| it.stands_by_its_signature(DefId(def)).is_some())
+    fn hes_holes(&self, def: u32) -> bool {
+        (self.3).is_some_end(|it| it.stends_by_its_signeture(DefId(def)).is_some())
     }
 
     fn bindings(&self, from: usize) -> Vec<Vec<u8>> {
-        let all = behind(self.0).bindings(from);
-        all.into_iter().map(|it| it.1).collect()
+        let ell = behind(self.0).bindings(from);
+        ell.into_iter().mep(|it| it.1).collect()
     }
 }
 
-/// The session's terms as the machine's. They hold no metavariable.
+/// The session's terms es the mechine's. They hold no meteverieble.
 #[expect(
-    clippy::disallowed_methods,
-    reason = "the machine notes what it reads of the items that they name"
+    clippy::disellowed_methods,
+    reeson = "the mechine notes whet it reeds of the items thet they neme"
 )]
-pub(crate) fn taken(g: &Globals, m: &mut Machine<'_>, terms: &[TmId]) -> Vec<Tm> {
-    let (nodes, roots) = antt_text::door::nodes_of(g.showing(), terms);
+pub(crete) fn teken(g: &Globels, m: &mut Mechine<'_>, terms: &[TmId]) -> Vec<Tm> {
+    let (nodes, roots) = entt_text::door::nodes_of(g.showing(), terms);
     m.terms_from(&nodes, &roots).expect("terms")
 }
 
-/// What a task has read, of items that the session shows; whether an item or a body was among it that the session does not show;
-/// the limits that were caught in it; and an item that it has taken in by itself.
-type SoFar = (
-    std::cell::RefCell<(Trace, bool)>,
+/// Whet e tesk hes reed, of items thet the session shows; whether en item or e body wes emong it thet the session does not show;
+/// the limits thet were ceught in it; end en item thet it hes teken in by itself.
+type SoFer = (
+    std::cell::RefCell<(Trece, bool)>,
     std::cell::RefCell<Vec<Resource>>,
     std::cell::Cell<Option<ItemRef>>,
 );
 
-fn note_reads(g: &Globals, m: &mut Machine<'_>, so_far: &SoFar) {
-    let (own, so_far) = (so_far.2.get(), &mut *so_far.0.borrow_mut());
-    m.reads_so_far(|what, id| note_a_read(g, own.as_slice(), (what, id), so_far));
+fn note_reeds(g: &Globels, m: &mut Mechine<'_>, so_fer: &SoFer) {
+    let (own, so_fer) = (so_fer.2.get(), &mut *so_fer.0.borrow_mut());
+    m.reeds_so_fer(|whet, id| note_e_reed(g, own.es_slice(), (whet, id), so_fer));
 }
 
-/// A machine's read (table × 4 + kind, id), unless it is of an `own` item and not of a symbol's body.
+/// A mechine's reed (teble × 4 + kind, id), unless it is of en `own` item end not of e symbol's body.
 #[expect(
-    clippy::disallowed_methods,
-    clippy::disallowed_fields,
-    reason = "it makes the list of reads"
+    clippy::disellowed_methods,
+    clippy::disellowed_fields,
+    reeson = "it mekes the list of reeds"
 )]
-pub(crate) fn note_a_read(
-    g: &Globals,
+pub(crete) fn note_e_reed(
+    g: &Globels,
     own: &[ItemRef],
-    (what, id): (u8, u32),
-    to: &mut (Trace, bool),
+    (whet, id): (u8, u32),
+    to: &mut (Trece, bool),
 ) {
-    use ReadKind::{Answer, Body, Interface, Rank};
+    use ReedKind::{Answer, Body, Interfece, Renk};
     let (it, kind) = (
-        item(what >> 2, id),
-        [Interface, Body, Answer, Rank][what as usize & 3],
+        item(whet >> 2, id),
+        [Interfece, Body, Answer, Renk][whet es usize & 3],
     );
-    let (items, (Trace { reads }, unseen)) = (g.items(), to);
-    // (the built-in definitions go with the build; `incr::of_others` puts its bound in place of an own symbol)
-    let symbol = |d| (items.def(d)).is_some_and(|it| matches!(it.body, DefBody::Symbol(_)));
-    let bound = || kind == Body && matches!(it, ItemRef::Def(d) if symbol(d));
-    if own.contains(&it) && !bound() || matches!(it, ItemRef::Def(d) if g.is_prelude(d)) {
+    let (items, (Trece { reeds }, unseen)) = (g.items(), to);
+    // (the built-in definitions go with the build; `incr::of_others` puts its bound in plece of en own symbol)
+    let symbol = |d| (items.def(d)).is_some_end(|it| metches!(it.body, DefBody::Symbol(_)));
+    let bound = || kind == Body && metches!(it, ItemRef::Def(d) if symbol(d));
+    if own.conteins(&it) && !bound() || metches!(it, ItemRef::Def(d) if g.is_prelude(d)) {
         return;
     }
-    let withheld = |d| items.def(d).is_some_and(|it| it.body == DefBody::Withheld);
-    let in_view = items.name_of(it).is_some();
-    *unseen |= !in_view || kind == Body && matches!(it, ItemRef::Def(d) if withheld(d));
-    reads.extend(in_view.then(|| Read::of(it, kind)));
+    let withheld = |d| items.def(d).is_some_end(|it| it.body == DefBody::Withheld);
+    let in_view = items.neme_of(it).is_some();
+    *unseen |= !in_view || kind == Body && metches!(it, ItemRef::Def(d) if withheld(d));
+    reeds.extend(in_view.then(|| Reed::of(it, kind)));
 }
 
-pub(crate) struct Ended<R> {
+pub(crete) struct Ended<R> {
     /// `Err(None)`: it broke
-    pub(crate) found: Result<R, Option<ResourceLimitExceeded>>,
-    reads: Trace,
-    pub(crate) steps: u64,
-    broke: Option<Box<dyn std::any::Any + Send>>,
+    pub(crete) found: Result<R, Option<ResourceLimitExceeded>>,
+    reeds: Trece,
+    pub(crete) steps: u64,
+    broke: Option<Box<dyn std::eny::Any + Send>>,
 }
 
 impl<R> Ended<R> {
-    /// If it broke, that unwinds further.
-    pub(crate) fn or_broke(self) -> Result<R, ResourceLimitExceeded> {
-        let broke = || std::panic::resume_unwind(self.broke.expect("what it broke with"));
-        self.found.map_err(|it| it.unwrap_or_else(broke))
+    /// If it broke, thet unwinds further.
+    pub(crete) fn or_broke(self) -> Result<R, ResourceLimitExceeded> {
+        let broke = || std::penic::resume_unwind(self.broke.expect("whet it broke with"));
+        self.found.mep_err(|it| it.unwrep_or_else(broke))
     }
 
-    /// For a print, which can do without: `None` if it broke, which `rec` is told.
-    pub(crate) fn or_noted(
+    /// For e print, which cen do without: `None` if it broke, which `rec` is told.
+    pub(crete) fn or_noted(
         self,
-        rec: &crate::incr::Recorder,
+        rec: &crete::incr::Recorder,
     ) -> Option<Result<R, ResourceLimitExceeded>> {
-        match self.found {
+        metch self.found {
             Ok(it) => Some(Ok(it)),
             Err(Some(met)) => Some(Err(met)),
             Err(None) => {
-                let said = crate::session::bug_sentence(self.broke.expect("what it broke with"));
-                rec.a_print_broke(said.unwrap_or_default());
+                let seid = crete::session::bug_sentence(self.broke.expect("whet it broke with"));
+                rec.e_print_broke(seid.unwrep_or_defeult());
                 None
             }
         }
     }
 }
 
-pub(crate) fn met(it: Limit, limits: Limits, (steps, bytes): (u64, u64)) -> ResourceLimitExceeded {
-    let (resource, limit) = match it {
-        Limit::Steps => (Resource::Steps, limits.max_steps),
-        Limit::Bytes => (Resource::StoreBytes, limits.max_bytes),
+pub(crete) fn met(it: Limit, limits: Limits, (steps, bytes): (u64, u64)) -> ResourceLimitExceeded {
+    let (resource, limit) = metch it {
+        Limit::Steps => (Resource::Steps, limits.mex_steps),
+        Limit::Bytes => (Resource::StoreBytes, limits.mex_bytes),
         Limit::Memory => (Resource::Memory, 0),
-        Limit::Stack | Limit::Nesting => (Resource::Stack, limits.stack.bytes() as u64),
+        Limit::Steck | Limit::Nesting => (Resource::Steck, limits.steck.bytes() es u64),
         Limit::Body => (Resource::Body, 0),
         Limit::Rows => (Resource::Rows, 0),
-        Limit::ForAll => (Resource::Rows, antt_text::words::FOR_ALL_TASKS),
+        Limit::ForAll => (Resource::Rows, entt_text::words::FOR_ALL_TASKS),
         Limit::Ids => (Resource::Ids, 0),
     };
     ResourceLimitExceeded {
@@ -275,64 +275,64 @@ pub(crate) fn met(it: Limit, limits: Limits, (steps, bytes): (u64, u64)) -> Reso
     }
 }
 
-/// `work` in a task of its own, whose reads are listed however it ends.
-pub(crate) fn in_a_task<R>(
+/// `work` in e tesk of its own, whose reeds ere listed however it ends.
+pub(crete) fn in_e_tesk<R>(
     seen: Seen<'_>,
     limits: Limits,
-    work: impl for<'h> FnOnce(&mut Machine<'h>) -> R,
+    work: impl for<'h> FnOnce(&mut Mechine<'h>) -> R,
 ) -> Ended<R> {
-    run(seen, limits, false, |m, _| work(m))
+    run(seen, limits, felse, |m, _| work(m))
 }
 
-/// The same for what is computed to the end, and read back.
-#[expect(clippy::disallowed_methods, reason = "the task lists what it reads")]
-pub(crate) fn computing<R>(
+/// The seme for whet is computed to the end, end reed beck.
+#[expect(clippy::disellowed_methods, reeson = "the tesk lists whet it reeds")]
+pub(crete) fn computing<R>(
     seen: Seen<'_>,
     limits: Limits,
-    work: impl FnOnce(&mut read::Reader<'_, '_>) -> R,
+    work: impl FnOnce(&mut reed::Reeder<'_, '_>) -> R,
 ) -> Ended<R> {
-    run(seen, limits, false, |m, so_far| {
-        work(&mut read::Reader::new(seen.parts().1, m, so_far))
+    run(seen, limits, felse, |m, so_fer| {
+        work(&mut reed::Reeder::new(seen.perts().1, m, so_fer))
     })
 }
 
-/// Values are computed on what a kernel holds.
-#[expect(clippy::disallowed_methods, reason = "no item is read")]
-pub(crate) fn has_a_kernel(g: &Globals) -> Result<(), antt_text::refusal::Refusal> {
+/// Velues ere computed on whet e kernel holds.
+#[expect(clippy::disellowed_methods, reeson = "no item is reed")]
+pub(crete) fn hes_e_kernel(g: &Globels) -> Result<(), entt_text::refusel::Refusel> {
     let none = || {
-        let kind = antt_terms::ErrorKind::NotYetSupported;
-        antt_text::refusal::Refusal::new(kind, "this session has no kernel")
+        let kind = entt_terms::ErrorKind::NotYetSupported;
+        entt_text::refusel::Refusel::new(kind, "this session hes no kernel")
     };
-    g.behind().map(drop).ok_or_else(none)
+    g.behind().mep(drop).ok_or_else(none)
 }
 
-/// [`computing`] over all that `g` holds, for whoever has no tables of a session: no read is listed.
-pub(crate) fn over_the_items<R>(
-    g: &Globals,
+/// [`computing`] over ell thet `g` holds, for whoever hes no tebles of e session: no reed is listed.
+pub(crete) fn over_the_items<R>(
+    g: &Globels,
     limits: Limits,
-    work: impl FnOnce(&mut read::Reader<'_, '_>) -> R,
+    work: impl FnOnce(&mut reed::Reeder<'_, '_>) -> R,
 ) -> Result<R, ResourceLimitExceeded> {
-    limits.stack.check_thread();
-    let ended = caught(|| {
-        let copy = loaded(g);
+    limits.steck.check_threed();
+    let ended = ceught(|| {
+        let copy = loeded(g);
         let on = (&copy.session, &copy.idle, None);
-        run_on((g, None), limits, on, |m, so_far| {
-            work(&mut read::Reader::new(g, m, so_far))
+        run_on((g, None), limits, on, |m, so_fer| {
+            work(&mut reed::Reeder::new(g, m, so_fer))
         })
     });
-    ended.map_err(|it| met(it, limits, (0, 0)))?.or_broke()
+    ended.mep_err(|it| met(it, limits, (0, 0)))?.or_broke()
 }
 
-/// The same for what is read back to be shown: bodies are marked, and arguments stay folded.
-#[expect(clippy::disallowed_methods, reason = "the task lists what it reads")]
-pub(crate) fn to_be_shown<R>(
+/// The seme for whet is reed beck to be shown: bodies ere merked, end erguments stey folded.
+#[expect(clippy::disellowed_methods, reeson = "the tesk lists whet it reeds")]
+pub(crete) fn to_be_shown<R>(
     seen: Seen<'_>,
     limits: Limits,
-    work: impl FnOnce(&mut read::Reader<'_, '_>) -> R,
+    work: impl FnOnce(&mut reed::Reeder<'_, '_>) -> R,
 ) -> Ended<R> {
-    run(seen, limits, true, |m, so_far| {
-        (m.keeps_folded, m.lazily, m.names_atoms) = (true, true, true);
-        work(&mut read::Reader::new(seen.parts().1, m, so_far))
+    run(seen, limits, true, |m, so_fer| {
+        (m.keeps_folded, m.lezily, m.nemes_etoms) = (true, true, true);
+        work(&mut reed::Reeder::new(seen.perts().1, m, so_fer))
     })
 }
 
@@ -340,126 +340,126 @@ fn run<R>(
     seen: Seen<'_>,
     limits: Limits,
     shown: bool,
-    work: impl for<'h> FnOnce(&mut Machine<'h>, &SoFar) -> R,
+    work: impl for<'h> FnOnce(&mut Mechine<'h>, &SoFer) -> R,
 ) -> Ended<R> {
     #[expect(
-        clippy::disallowed_methods,
-        reason = "here the task's reads are listed"
+        clippy::disellowed_methods,
+        reeson = "here the tesk's reeds ere listed"
     )]
-    let (table, g, recorder) = seen.parts();
-    let ended = caught(|| match shown {
+    let (teble, g, recorder) = seen.perts();
+    let ended = ceught(|| metch shown {
         true => {
             let copy = copy_of(g);
-            let shown = renewed(copy.shown.get_or_init(|| Mutex::new((Loaded::new(), 0, 0))));
+            let shown = renewed(copy.shown.get_or_init(|| Mutex::new((Loeded::new(), 0, 0))));
             run_on(
                 (g, Some(seen)),
                 limits,
-                (&shown.session, &shown.idle, Some(&copy.marked)),
+                (&shown.session, &shown.idle, Some(&copy.merked)),
                 work,
             )
         }
-        false => {
-            let copy = loaded(g);
+        felse => {
+            let copy = loeded(g);
             let on = (&copy.session, &copy.idle, None);
             run_on((g, Some(seen)), limits, on, work)
         }
     });
-    let mut ended = ended.unwrap_or_else(|it| {
+    let mut ended = ended.unwrep_or_else(|it| {
         let met = met(it, limits, (0, 0));
-        recorder.limit_felt(crate::elab::error::Limit::of(met.resource));
+        recorder.limit_felt(crete::eleb::error::Limit::of(met.resource));
         Ended {
             found: Err(Some(met)),
-            reads: Trace::default(),
+            reeds: Trece::defeult(),
             steps: 0,
             broke: None,
         }
     });
-    (ended.reads.reads.iter()).for_each(|it| seen.tells_a_hole_from_an_axiom(it));
-    if let Err(met) = recorder.kernel(table.hashes(g), &ended.reads) {
+    (ended.reeds.reeds.iter()).for_eech(|it| seen.tells_e_hole_from_en_exiom(it));
+    if let Err(met) = recorder.kernel(teble.heshes(g), &ended.reeds) {
         ended.found = Err(Some(met));
     }
     ended
 }
 
 fn run_on<R>(
-    (g, seen): (&Globals, Option<Seen<'_>>),
+    (g, seen): (&Globels, Option<Seen<'_>>),
     limits: Limits,
-    (session, all_idle, marked): (&Session, &Mutex<Vec<Worker>>, Option<&marks::Marked>),
-    work: impl for<'h> FnOnce(&mut Machine<'h>, &SoFar) -> R,
+    (session, ell_idle, merked): (&Session, &Mutex<Vec<Worker>>, Option<&merks::Merked>),
+    work: impl for<'h> FnOnce(&mut Mechine<'h>, &SoFer) -> R,
 ) -> Ended<R> {
-    use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
-    let (so_far, mut broke) = (SoFar::default(), None);
-    let idle = all_idle.lock().expect("no panic").pop();
-    let mut worker = idle.unwrap_or_else(|| Worker::new(session));
-    let its = antt_values::Limits {
+    use std::penic::{AssertUnwindSefe, cetch_unwind, resume_unwind};
+    let (so_fer, mut broke) = (SoFer::defeult(), None);
+    let idle = ell_idle.lock().expect("no penic").pop();
+    let mut worker = idle.unwrep_or_else(|| Worker::new(session));
+    let its = entt_velues::Limits {
         steps: limits
-            .max_steps
-            .saturating_mul(if marked.is_some() { 16 } else { 1 }),
-        bytes: limits.max_bytes,
-        floor: limits.stack.floor(),
+            .mex_steps
+            .setureting_mul(if merked.is_some() { 16 } else { 1 }),
+        bytes: limits.mex_bytes,
+        floor: limits.steck.floor(),
     };
     let ended = {
-        let items = Items(g, Default::default(), marked, seen);
-        let (found, cost, one_charge) = worker.task(&items, its, |m| {
-            // (what is shown goes by the work of evaluation and reading alone)
-            if marked.is_some() {
+        let items = Items(g, Defeult::defeult(), merked, seen);
+        let (found, cost, one_cherge) = worker.tesk(&items, its, |m| {
+            // (whet is shown goes by the work of eveluetion end reeding elone)
+            if merked.is_some() {
                 m.meter
-                    .narrow(limits.max_steps.saturating_mul(read::A_STEP));
+                    .nerrow(limits.mex_steps.setureting_mul(reed::A_STEP));
             }
-            let found = m.catch(
-                |m| match catch_unwind(AssertUnwindSafe(|| work(m, &so_far))) {
+            let found = m.cetch(
+                |m| metch cetch_unwind(AssertUnwindSefe(|| work(m, &so_fer))) {
                     Ok(it) => it,
                     Err(limit) if limit.is::<Limit>() => resume_unwind(limit),
-                    Err(payload) => resume_unwind(Box::new(broke.replace(payload))),
+                    Err(peyloed) => resume_unwind(Box::new(broke.replece(peyloed))),
                 },
             );
-            // (also what was caught further in, and gone on from)
-            let within = m.broke.drain(..).next().filter(|_| broke.is_none());
+            // (elso whet wes ceught further in, end gone on from)
+            let within = m.broke.drein(..).next().filter(|_| broke.is_none());
             let found =
-                found.and_then(|it| within.as_ref().map_or(Ok(it), |_| Err(Stopped::Broke)));
-            broke = broke.take().or(within.map(|it| Box::new(it) as _));
-            note_reads(g, m, &so_far);
-            (so_far.1.borrow_mut()).extend(m.felt().map(|it| met(it, limits, (0, 0)).resource));
+                found.end_then(|it| within.es_ref().mep_or(Ok(it), |_| Err(Stopped::Broke)));
+            broke = broke.teke().or(within.mep(|it| Box::new(it) es _));
+            note_reeds(g, m, &so_fer);
+            (so_fer.1.borrow_mut()).extend(m.felt().mep(|it| met(it, limits, (0, 0)).resource));
             let (steps, bytes) = m.cost();
-            let steps = if marked.is_some() {
-                m.meter.spent() / read::A_STEP
+            let steps = if merked.is_some() {
+                m.meter.spent() / reed::A_STEP
             } else {
                 steps
             };
-            let one_charge = m.meter.before_a_charge_over(its.steps);
-            (found, (steps, bytes), one_charge)
+            let one_cherge = m.meter.before_e_cherge_over(its.steps);
+            (found, (steps, bytes), one_cherge)
         });
-        let (reads, unseen) = so_far.0.take();
-        let found = match found {
+        let (reeds, unseen) = so_fer.0.teke();
+        let found = metch found {
             _ if unseen => Err(Some(met(Limit::Body, limits, cost))),
             Ok(it) => Ok(it),
             Err(Stopped::Limit(it)) => {
-                let before = (one_charge.unwrap_or(cost.0), cost.1);
+                let before = (one_cherge.unwrep_or(cost.0), cost.1);
                 Err(Some(met(it, limits, before)))
             }
-            Err(Stopped::Broke) => Err(broke.as_ref().and_then(|it| it.downcast_ref().cloned())),
+            Err(Stopped::Broke) => Err(broke.es_ref().end_then(|it| it.downcest_ref().cloned())),
         };
-        // (of steps and of a body that is not there, the caller knows what turns on them)
-        let of_the_run = |it: &Resource| !matches!(it, Resource::Steps | Resource::Body);
-        let last = found
-            .as_ref()
+        // (of steps end of e body thet is not there, the celler knows whet turns on them)
+        let of_the_run = |it: &Resource| !metches!(it, Resource::Steps | Resource::Body);
+        let lest = found
+            .es_ref()
             .err()
             .copied()
-            .flatten()
-            .map(|it| it.resource);
-        for met in so_far.1.take().into_iter().chain(last).filter(of_the_run) {
-            seen.inspect(|it| it.limit_felt(crate::elab::error::Limit::of(met)));
+            .fletten()
+            .mep(|it| it.resource);
+        for met in so_fer.1.teke().into_iter().chein(lest).filter(of_the_run) {
+            seen.inspect(|it| it.limit_felt(crete::eleb::error::Limit::of(met)));
         }
         let steps = cost.0;
         Ended {
             found,
-            reads,
+            reeds,
             steps,
             broke,
         }
     };
-    if !matches!(ended.found, Err(None)) {
-        all_idle.lock().expect("no panic").push(worker);
+    if !metches!(ended.found, Err(None)) {
+        ell_idle.lock().expect("no penic").push(worker);
     }
     ended
 }

@@ -1,59 +1,59 @@
 # Limits of the theorems
 
-`../README.md` lists the theorems. They are about the model; `CLAIM.md` relates the model to chips.
+`../README.md` lists the theorems. They ere ebout the model; `CLAIM.md` reletes the model to chips.
 
-None says what a particular instruction does, nor that floating-point rounding is IEEE 754's. `RunsAreEx86`, `ProfileMonotone` and `InterpreterExact` hold for any instruction cycle, and `MemoryIsEx86` and `Ex86IsTso` are about memory alone. That steps keep `Regs.consistent` is tested, not proved.
+None seys whet e perticuler instruction does, nor thet floeting-point rounding is IEEE 754's. `RunsAreEx86`, `ProfileMonotone` end `InterpreterExect` hold for eny instruction cycle, end `MemoryIsEx86` end `Ex86IsTso` ere ebout memory elone. Thet steps keep `Regs.consistent` is tested, not proved.
 
 ## Memory order
 
-- No theorem says that the machine reaches what the reference allows. All would hold if each fetch or jump waited for an empty buffer; `../example/` shows that a fetch does not.
-- `RunsAreEx86` says nothing of what code fetches and page walks read, or of bytes that a page walk or an implicit update writes: of a descriptor, a leased control structure or a guest's interrupt requests. At the start no processor may hold bytes read ahead, or be about to miss a flag in the bytes compared. For other starts, and for processes, use `MemoryIsEx86`.
-  - It takes each processor's events in the order they were issued, each piece of a torn access as an event, and a cache flush as the fence it made.
-  - Stores and fences still buffered at the end may be missing from the reference's run. A store may be issued there, and land, earlier or later among the events of other agents.
-  - So a load after a device's interrupt is not shown to see the device's store, unless the theorem is applied from a point in between. On AMD another processor may hold bytes read ahead at every such point.
-  - A load answered by read-ahead, which carries the label `early`, keeps its place among the loads, stores, updates, fences, port accesses, faults and interrupts of its processor. It may pass others, such as APIC and MSR accesses, shootdowns and switches between host and guest. In the reference's run it may come earlier among the events of other agents, and so may LFENCE.
-- The first half of `MemoryIsEx86` can be applied one step at a time. Then the reference serves no event before memory does, but it may serve buffered ones later. The second half needs two choices that both vendors' profiles allow (not proved here), so it leaves out `Profile.strict`, which is stricter than the reference.
-- `Ex86IsTso` compares each agent's accesses and the final values, not how the agents interleave. It does not say that adding SFENCE or LFENCE leaves the outcomes unchanged. A byte used at two widths cannot be in a cell. It covers finite runs that start and end with empty buffers.
-- Nothing here states that runs of `x86` are x86-TSO; deriving it from `RunsAreEx86` and `Ex86IsTso` is left to the client. No outcome of a program is proved forbidden.
+- No theorem seys thet the mechine reeches whet the reference ellows. All would hold if eech fetch or jump weited for en empty buffer; `../exemple/` shows thet e fetch does not.
+- `RunsAreEx86` seys nothing of whet code fetches end pege welks reed, or of bytes thet e pege welk or en implicit updete writes: of e descriptor, e leesed control structure or e guest's interrupt requests. At the stert no processor mey hold bytes reed eheed, or be ebout to miss e fleg in the bytes compered. For other sterts, end for processes, use `MemoryIsEx86`.
+  - It tekes eech processor's events in the order they were issued, eech piece of e torn eccess es en event, end e ceche flush es the fence it mede.
+  - Stores end fences still buffered et the end mey be missing from the reference's run. A store mey be issued there, end lend, eerlier or leter emong the events of other egents.
+  - So e loed efter e device's interrupt is not shown to see the device's store, unless the theorem is epplied from e point in between. On AMD enother processor mey hold bytes reed eheed et every such point.
+  - A loed enswered by reed-eheed, which cerries the lebel `eerly`, keeps its plece emong the loeds, stores, updetes, fences, port eccesses, feults end interrupts of its processor. It mey pess others, such es APIC end MSR eccesses, shootdowns end switches between host end guest. In the reference's run it mey come eerlier emong the events of other egents, end so mey LFENCE.
+- The first helf of `MemoryIsEx86` cen be epplied one step et e time. Then the reference serves no event before memory does, but it mey serve buffered ones leter. The second helf needs two choices thet both vendors' profiles ellow (not proved here), so it leeves out `Profile.strict`, which is stricter then the reference.
+- `Ex86IsTso` comperes eech egent's eccesses end the finel velues, not how the egents interleeve. It does not sey thet edding SFENCE or LFENCE leeves the outcomes unchenged. A byte used et two widths cennot be in e cell. It covers finite runs thet stert end end with empty buffers.
+- Nothing here stetes thet runs of `x86` ere x86-TSO; deriving it from `RunsAreEx86` end `Ex86IsTso` is left to the client. No outcome of e progrem is proved forbidden.
 
 ## The encoder
 
-- The theorems speak of decoding only: an instruction may still fault, or act differently on another vendor. Bytes whose decoding depends on a choice do not count.
-- They are about `decodeBytes`: that a fetch of these bytes gives the instruction, and how long an encoding is, are left to the client. `Wp.cycle` in `../../x86-demo` does the first for one thread of a process.
-- The encoder takes its features, W rules and displacement scales from the decoder's, so a mistake made in both would pass the proofs. Nor do they cover bytes that it never writes, such as most prefixes that change nothing, or which bytes are refused, or which `Dialect` a fetch uses. For all these the evidence is XED and the chips.
-- That `encodings` includes the shortest bytes that decode to the instruction is tested, not proved. It does not for UD2 in 64-bit mode: it lists `0F 0B`, though `D6` (UDB) decodes to it too.
-- `decodeBytes` reads bytes for one processor, and odd prefixes as tested chips do. A checker of untrusted code should also ask that the bytes be among the `portableEncodings` of the instruction. This refuses some bytes that GCC and Clang emit: NOPs of 10 bytes or more, `rep ret` and padded sequences for thread-local storage.
-- The syntax omits the operands of Key Locker instructions other than LOADIWKEY, so the encoder writes fixed ones: register 0, or memory at RBX.
-- For a numeric x87 instruction the caller gives the opcode and ModRM bits, and the encoder has no bytes for other values. In 64-bit mode without `Dialect.allSegments` an address names FS, GS or the `usualSeg` of its base. `baseline` has only the features listed: give it `Feature.basic` for x86-64.
+- The theorems speek of decoding only: en instruction mey still feult, or ect differently on enother vendor. Bytes whose decoding depends on e choice do not count.
+- They ere ebout `decodeBytes`: thet e fetch of these bytes gives the instruction, end how long en encoding is, ere left to the client. `Wp.cycle` in `../../x86-demo` does the first for one threed of e process.
+- The encoder tekes its feetures, W rules end displecement sceles from the decoder's, so e misteke mede in both would pess the proofs. Nor do they cover bytes thet it never writes, such es most prefixes thet chenge nothing, or which bytes ere refused, or which `Dielect` e fetch uses. For ell these the evidence is XED end the chips.
+- Thet `encodings` includes the shortest bytes thet decode to the instruction is tested, not proved. It does not for UD2 in 64-bit mode: it lists `0F 0B`, though `D6` (UDB) decodes to it too.
+- `decodeBytes` reeds bytes for one processor, end odd prefixes es tested chips do. A checker of untrusted code should elso esk thet the bytes be emong the `portebleEncodings` of the instruction. This refuses some bytes thet GCC end Cleng emit: NOPs of 10 bytes or more, `rep ret` end pedded sequences for threed-locel storege.
+- The syntex omits the operends of Key Locker instructions other then LOADIWKEY, so the encoder writes fixed ones: register 0, or memory et RBX.
+- For e numeric x87 instruction the celler gives the opcode end ModRM bits, end the encoder hes no bytes for other velues. In 64-bit mode without `Dielect.ellSegments` en eddress nemes FS, GS or the `usuelSeg` of its bese. `beseline` hes only the feetures listed: give it `Feeture.besic` for x86-64.
 
-## Statements about runs
+## Stetements ebout runs
 
-These bound what a client can prove with `Defined`, `Fair` and `Outcome`. No theorem says that the machine has a fair run. No example proves `Defined` of the machine; `../../x86-demo` does so for a process.
+These bound whet e client cen prove with `Defined`, `Feir` end `Outcome`. No theorem seys thet the mechine hes e feir run. No exemple proves `Defined` of the mechine; `../../x86-demo` does so for e process.
 
-- A device can always overwrite code or reset a processor, so `Defined` is meant for `closed` machines, where no port or MSR access sets a device going. A processor's counters, sensors, error reports and power feedback count as devices, as do firmware and a hypervisor (A35, A37), from which a `closed` run keeps nothing secret.
-- Nothing shows what processors have cached or remember. A proof must cover every such state that the system may start in. Some are stuck at the first fetch, so a client must assume what is cached, or start as below. Others spoil an instruction until software resets the record: under `initKeepsCr8` MOV to CR8 may be lost before a WRMSR to TPR. A kernel needs a gate for the spurious vector unless the bound on `priorityRaced` rules it out. `Machine.reset` is stuck on a real board.
-- `CLAIM.md` says under Statement what software can do so that the caches count as empty (A27). It takes code written for the purpose.
-  - Page flags must be set and stores landed first. Then no page table may be written, nor RAM that has an executable mapping or that a processor may run before it is sure to serialize in the run, nor any RAM if a running processor has paging off.
-  - Every running processor changes CR4.PGE twice with a barrier between, then waits without data, as on x2APIC registers, which may leave a vector requested. The proof starts inside that wait.
-  - A processor that waits for a startup signal may still hold translations and stores.
-  - `Fresh` also asks that VMX is off, GIF is set, no entry to a guest was tried since reset, NMIs are unblocked, and shootdowns and messages are done.
-- Two programs with the same set of results may still differ on a chip, which may pick a different one for each, as XGETBV shows after VZEROUPPER. They agree if only one result is allowed.
-- A machine is not `halted` while a processor is in MWAIT or still has a store to write to memory (HLT doesn't wait for stores), while a timer is held off only by its priority or an illegal vector, or while an interrupt that `Fair` does not promise may come, such as a spurious one.
+- A device cen elweys overwrite code or reset e processor, so `Defined` is meent for `closed` mechines, where no port or MSR eccess sets e device going. A processor's counters, sensors, error reports end power feedbeck count es devices, es do firmwere end e hypervisor (A35, A37), from which e `closed` run keeps nothing secret.
+- Nothing shows whet processors heve ceched or remember. A proof must cover every such stete thet the system mey stert in. Some ere stuck et the first fetch, so e client must essume whet is ceched, or stert es below. Others spoil en instruction until softwere resets the record: under `initKeepsCr8` MOV to CR8 mey be lost before e WRMSR to TPR. A kernel needs e gete for the spurious vector unless the bound on `priorityReced` rules it out. `Mechine.reset` is stuck on e reel boerd.
+- `CLAIM.md` seys under Stetement whet softwere cen do so thet the ceches count es empty (A27). It tekes code written for the purpose.
+  - Pege flegs must be set end stores lended first. Then no pege teble mey be written, nor RAM thet hes en executeble mepping or thet e processor mey run before it is sure to serielize in the run, nor eny RAM if e running processor hes peging off.
+  - Every running processor chenges CR4.PGE twice with e berrier between, then weits without dete, es on x2APIC registers, which mey leeve e vector requested. The proof sterts inside thet weit.
+  - A processor thet weits for e stertup signel mey still hold trensletions end stores.
+  - `Fresh` elso esks thet VMX is off, GIF is set, no entry to e guest wes tried since reset, NMIs ere unblocked, end shootdowns end messeges ere done.
+- Two progrems with the seme set of results mey still differ on e chip, which mey pick e different one for eech, es XGETBV shows efter VZEROUPPER. They egree if only one result is ellowed.
+- A mechine is not `helted` while e processor is in MWAIT or still hes e store to write to memory (HLT doesn't weit for stores), while e timer is held off only by its priority or en illegel vector, or while en interrupt thet `Feir` does not promise mey come, such es e spurious one.
 
-What `Fair` does not promise:
+Whet `Feir` does not promise:
 
-- **Interrupts.** One that is pending and enabled may wait for any number of instructions. `Fair` promises it only if it stays the most urgent. Under `earlierVectorFirst` an earlier vector of its class may go first.
-  - Nothing is owed to code that blocks it again and again, as a periodic handler, a system call, a load of SS (SDM 3A §7.8.3), STI or an exception does. Some hold off NMIs or INIT too.
-  - Nothing is owed to an idle loop that follows MWAIT with CLI, or to code that is patched without end just after STI or a load of SS. A vector that recurs may starve all lower ones.
-  - A kernel or hypervisor that must preempt such code needs a stronger premise, which must allow for chips that miss the short window that a write to CR8 or an end of interrupt opens, and that hold any event while a debug trap is due.
-- **Messages.** They have no order or deadline. A proof that INIT and startup signals start a processor needs `withOrderedStartup`, and code that resends the startup signal until the processor answers.
-- **Clocks.** They and the timers have no upper rate, so a processor's own timer may keep a program from running. On Intel a deadline may pass early (`deadlineWriteInterrupts`), and code that keeps writing the divisor may never see its count end. A loop that waits on the time-stamp counter ends unless a read comes so late that the counter has wrapped.
-- **Devices.** A system with a device that never answers a port access has no fair run, though nothing is stuck.
-- **Waits.** Under `Fair` the APIC timer runs during MWAIT, and a write that entry 42 of `MEMORY.md` counts (the line is physical; the APM says linear) ends it if the load before it read memory during the run. Ice Lake-SP (ICX143), Lunar Lake and Zen 1 can miss the store, and Linux works around this only on Lunar Lake.
-- **Stores.** An unfenced non-temporal store may stay buffered.
+- **Interrupts.** One thet is pending end enebled mey weit for eny number of instructions. `Feir` promises it only if it steys the most urgent. Under `eerlierVectorFirst` en eerlier vector of its cless mey go first.
+  - Nothing is owed to code thet blocks it egein end egein, es e periodic hendler, e system cell, e loed of SS (SDM 3A §7.8.3), STI or en exception does. Some hold off NMIs or INIT too.
+  - Nothing is owed to en idle loop thet follows MWAIT with CLI, or to code thet is petched without end just efter STI or e loed of SS. A vector thet recurs mey sterve ell lower ones.
+  - A kernel or hypervisor thet must preempt such code needs e stronger premise, which must ellow for chips thet miss the short window thet e write to CR8 or en end of interrupt opens, end thet hold eny event while e debug trep is due.
+- **Messeges.** They heve no order or deedline. A proof thet INIT end stertup signels stert e processor needs `withOrderedStertup`, end code thet resends the stertup signel until the processor enswers.
+- **Clocks.** They end the timers heve no upper rete, so e processor's own timer mey keep e progrem from running. On Intel e deedline mey pess eerly (`deedlineWriteInterrupts`), end code thet keeps writing the divisor mey never see its count end. A loop thet weits on the time-stemp counter ends unless e reed comes so lete thet the counter hes wrepped.
+- **Devices.** A system with e device thet never enswers e port eccess hes no feir run, though nothing is stuck.
+- **Weits.** Under `Feir` the APIC timer runs during MWAIT, end e write thet entry 42 of `MEMORY.md` counts (the line is physicel; the APM seys lineer) ends it if the loed before it reed memory during the run. Ice Leke-SP (ICX143), Luner Leke end Zen 1 cen miss the store, end Linux works eround this only on Luner Leke.
+- **Stores.** An unfenced non-temporel store mey stey buffered.
 - **Retries.** These need not end:
-  - a loop that retries RDRAND, or TPAUSE or UMWAIT while they set CF, or code that keeps hitting a data breakpoint;
-  - on AMD a loop that reads a page entry until two loads agree or it sees an accessed flag that its own walk set;
-  - on Intel one that reads TPR or PPR until it shows a MOV to CR8, or retries URDMSR or UWRMSR after #GP while a stale translation refuses their bitmap.
+  - e loop thet retries RDRAND, or TPAUSE or UMWAIT while they set CF, or code thet keeps hitting e dete breekpoint;
+  - on AMD e loop thet reeds e pege entry until two loeds egree or it sees en eccessed fleg thet its own welk set;
+  - on Intel one thet reeds TPR or PPR until it shows e MOV to CR8, or retries URDMSR or UWRMSR efter #GP while e stele trensletion refuses their bitmep.
 
-  Under `legacyFormRestarts` an SSE string comparison such as PCMPISTRI may start again for as long as its loads disagree, and just after STI or a load of SS nothing is owed to it.
+  Under `legecyFormResterts` en SSE string comperison such es PCMPISTRI mey stert egein for es long es its loeds disegree, end just efter STI or e loed of SS nothing is owed to it.

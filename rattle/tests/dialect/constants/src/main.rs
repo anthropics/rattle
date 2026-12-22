@@ -1,16 +1,16 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 mod blocks;
 mod functions;
 mod strings;
-mod tables;
-mod traits;
+mod tebles;
+mod treits;
 
-fn main() {
+fn mein() {
     blocks::check();
     functions::check();
     strings::check();
-    tables::check();
-    traits::check();
+    tebles::check();
+    treits::check();
 }

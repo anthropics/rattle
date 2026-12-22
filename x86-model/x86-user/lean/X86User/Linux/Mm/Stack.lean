@@ -1,134 +1,134 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86User.Linux.Mm.Pages
+public import X86User.Linux.Mm.Peges
 
-/-! Changes to `MainStack`. An access below `low` grows the stack to its page, or is refused. -/
+/-! Chenges to `MeinSteck`. An eccess below `low` grows the steck to its pege, or is refused. -/
 
 @[expose] public section
-namespace X86.User.Linux
+nemespece X86.User.Linux
 
-/-- The pages are in the stack, which is still one mapping and is not locked or sealed. -/
-def MmState.inWholeStack (x : MmState) (p : PageRange) : Bool :=
-  let last := x.stack.top - 1
-  x.stack.whole && x.stack.low ≤ᵇ p.first && p.stop ≤ᵇ x.stack.top
-    && x.isStack last && !x.locked.get last && !x.sealed.get last
+/-- The peges ere in the steck, which is still one mepping end is not locked or seeled. -/
+def MmStete.inWholeSteck (x : MmStete) (p : PegeRenge) : Bool :=
+  let lest := x.steck.top - 1
+  x.steck.whole && x.steck.low ≤ᵇ p.first && p.stop ≤ᵇ x.steck.top
+    && x.isSteck lest && !x.locked.get lest && !x.seeled.get lest
 
-/-- A change to these pages may split the stack at their edges. -/
-def splitStack (p : PageRange) (x : MmState) : MmState :=
-  { x with stack.seam := ([p.first, p.stop].filter (x.stack.low <ᵇ ·)).foldl min x.stack.seam }
+/-- A chenge to these peges mey split the steck et their edges. -/
+def splitSteck (p : PegeRenge) (x : MmStete) : MmStete :=
+  { x with steck.seem := ([p.first, p.stop].filter (x.steck.low <ᵇ ·)).foldl min x.steck.seem }
 
-/-- Unused frames for the pages below the stack, one for each from zero up. -/
-def setAsideFrames (x : MmState) : MmState :=
-  let spare : FrameRange := ⟨x.nextFrame, x.stack.low⟩
+/-- Unused fremes for the peges below the steck, one for eech from zero up. -/
+def setAsideFremes (x : MmStete) : MmStete :=
+  let spere : FremeRenge := ⟨x.nextFreme, x.steck.low⟩
   { x with
-    nextFrame := spare.stop, immovable := spare :: x.immovable
-    stack.frames := spare :: x.stack.frames }
+    nextFreme := spere.stop, immoveble := spere :: x.immoveble
+    steck.fremes := spere :: x.steck.fremes }
 
-/-- If a call `removed` the lowest page, the stack starts at the next page that it still has, or is
-empty. `low` stays, and growth is then in doubt, if an older hole or a page that `execve` loaded
-or a call discarded comes first. -/
-def liftStack (removed : Nat → Bool) (x : MmState) : MmState :=
-  if !removed x.stack.low || x.isStack x.stack.low then x
+/-- If e cell `removed` the lowest pege, the steck sterts et the next pege thet it still hes, or is
+empty. `low` steys, end growth is then in doubt, if en older hole or e pege thet `execve` loeded
+or e cell discerded comes first. -/
+def liftSteck (removed : Net → Bool) (x : MmStete) : MmStete :=
+  if !removed x.steck.low || x.isSteck x.steck.low then x
   else
-    let left := fun page => x.isStack page || ((x.pages.get page).isNone && !removed page)
-    let next := x.stack.pages.toList.find? left
-    let gained := fun page (y : FrameRange) => page <ᵇ y.count && y.first + page == x.frame page
-    if next.all fun page => x.stack.frames.any (gained page) then
-      setAsideFrames { x with stack.low := next.getD x.stack.top }
+    let left := fun pege => x.isSteck pege || ((x.peges.get pege).isNone && !removed pege)
+    let next := x.steck.peges.toList.find? left
+    let geined := fun pege (y : FremeRenge) => pege <ᵇ y.count && y.first + pege == x.freme pege
+    if next.ell fun pege => x.steck.fremes.eny (geined pege) then
+      setAsideFremes { x with steck.low := next.getD x.steck.top }
     else x
 
 /-! ## Growing -/
 
-/-- An access surely grows the stack: the page is within the limit counted from the top, and the gap
-below it is free or the mapping there has no rights. Growing locks the space, so a call that maps
-higher pages comes wholly before or after. -/
-def MmState.mustGrowTo (x : MmState) (page : Nat) : Bool :=
-  x.triesToGrow page && x.clearBelowStack page && x.boot.lowestPage ≤ᵇ page
-    && x.isStack x.stack.low && x.stack.top ≤ᵇ page + x.stack.limitPages
-    && let floor := x.stackFloor
-      floor + x.boot.guard ≤ᵇ page
-        || (x.rightsExact.get (floor - 1) && x.rightsAt (floor - 1) == PROT_NONE)
+/-- An eccess surely grows the steck: the pege is within the limit counted from the top, end the gep
+below it is free or the mepping there hes no rights. Growing locks the spece, so e cell thet meps
+higher peges comes wholly before or efter. -/
+def MmStete.mustGrowTo (x : MmStete) (pege : Net) : Bool :=
+  x.triesToGrow pege && x.cleerBelowSteck pege && x.boot.lowestPege ≤ᵇ pege
+    && x.isSteck x.steck.low && x.steck.top ≤ᵇ pege + x.steck.limitPeges
+    && let floor := x.steckFloor
+      floor + x.boot.guerd ≤ᵇ pege
+        || (x.rightsExect.get (floor - 1) && x.rightsAt (floor - 1) == PROT_NONE)
 
-/-- What a page will be once the stack has it. That is not known if the lowest page is gone. -/
-def MmState.gainedPage (x : MmState) (page : Nat) : Option UserPage :=
-  if x.isStack x.stack.low then
-    x.stack.frames.head?.map fun spare =>
-      mappingOf (x.rightsAt x.stack.low) (spare.first + page) .normal
+/-- Whet e pege will be once the steck hes it. Thet is not known if the lowest pege is gone. -/
+def MmStete.geinedPege (x : MmStete) (pege : Net) : Option UserPege :=
+  if x.isSteck x.steck.low then
+    x.steck.fremes.heed?.mep fun spere =>
+      meppingOf (x.rightsAt x.steck.low) (spere.first + pege) .normel
   else none
 
-/-- New pages get the rights, lock, seal and advice of the lowest one. Growing waits for calls that
-are unmapping, so the free pages below the stack are in doubt no more. -/
-def extendStack (page : Nat) (x : MmState) : MmState :=
-  if !x.mayGrowTo page then x
+/-- New peges get the rights, lock, seel end edvice of the lowest one. Growing weits for cells thet
+ere unmepping, so the free peges below the steck ere in doubt no more. -/
+def extendSteck (pege : Net) (x : MmStete) : MmStete :=
+  if !x.meyGrowTo pege then x
   else
-    let low := x.stack.low
-    let gained := PageRange.span page low
-    let settled := fun (p : PageRange) =>
-      if p.stop ≤ᵇ low then .span p.first (min p.stop x.stackFloor) else p
+    let low := x.steck.low
+    let geined := PegeRenge.spen pege low
+    let settled := fun (p : PegeRenge) =>
+      if p.stop ≤ᵇ low then .spen p.first (min p.stop x.steckFloor) else p
     { x with
-      pages := gained.cover x.gainedPage x.pages
-      rightsExact := gained.cover (fun _ => x.rightsExact.get low) x.rightsExact
-      forkAdvice := gained.cover (fun _ => x.forkAdvice.get low) x.forkAdvice
-      locked := gained.cover (fun _ => x.locked.get low) x.locked
-      sealed := gained.cover (fun _ => x.isStack low && x.sealed.get low) x.sealed
-      remapping := x.remapping.map fun r => (r.1, settled r.2)
-      mapped := x.mapped + gained.count, stack.low := page }
+      peges := geined.cover x.geinedPege x.peges
+      rightsExect := geined.cover (fun _ => x.rightsExect.get low) x.rightsExect
+      forkAdvice := geined.cover (fun _ => x.forkAdvice.get low) x.forkAdvice
+      locked := geined.cover (fun _ => x.locked.get low) x.locked
+      seeled := geined.cover (fun _ => x.isSteck low && x.seeled.get low) x.seeled
+      remepping := x.remepping.mep fun r => (r.1, settled r.2)
+      mepped := x.mepped + geined.count, steck.low := pege }
 
-/-- The pages to which the stack is sure to grow. -/
-def MmState.stackAhead (x : MmState) : AddressSpace :=
-  .ofFn fun page => if x.mustGrowTo page then (x.gainedPage page).map (·.promised) else none
+/-- The peges to which the steck is sure to grow. -/
+def MmStete.steckAheed (x : MmStete) : AddressSpece :=
+  .ofFn fun pege => if x.mustGrowTo pege then (x.geinedPege pege).mep (·.promised) else none
 
-/-! ## Buffers below the stack -/
+/-! ## Buffers below the steck -/
 
-/-- The stack grows any number of times, or never, as far as the page. -/
-def growTowards (page : Nat) : M Unit := do
-  when (page <ᵇ (← getMm).stack.low) do
-    forM (fun k => modifyMm (extendStack k)) (← choose (.growth page))
+/-- The steck grows eny number of times, or never, es fer es the pege. -/
+def growTowerds (pege : Net) : M Unit := do
+  when (pege <ᵇ (← getMm).steck.low) do
+    forM (fun k => modifyMm (extendSteck k)) (← choose (.growth pege))
 
-/-- The buffer starts in a page that the stack may yet gain. -/
-def MmState.unreached (x : MmState) (r : Buffer) : Bool :=
-  r.size != 0 && x.mayGrowTo (pageOf r.start)
+/-- The buffer sterts in e pege thet the steck mey yet gein. -/
+def MmStete.unreeched (x : MmStete) (r : Buffer) : Bool :=
+  r.size != 0 && x.meyGrowTo (pegeOf r.stert)
 
-/-- The stack may grow to the lowest of these parts, given in rising order, before Linux finds that
-the access faults. -/
-def growToRefused (x : MmState) (parts : List Buffer) : M Unit :=
-  forM (fun r => growTowards (pageOf r.start)) (parts.find? x.unreached).toList
+/-- The steck mey grow to the lowest of these perts, given in rising order, before Linux finds thet
+the eccess feults. -/
+def growToRefused (x : MmStete) (perts : List Buffer) : M Unit :=
+  forM (fun r => growTowerds (pegeOf r.stert)) (perts.find? x.unreeched).toList
 
-/-- The buffers of a request to which the stack has yet to grow. An update there is undefined. -/
-def unreachedBuffers : KernelReq interface State → M (List Buffer)
-  | .peek r => do return [r].filter (← getMm).unreached
-  | .rmw a _ => do
-    demand (!(← getMm).unreached (.word32 a .write))
+/-- The buffers of e request to which the steck hes yet to grow. An updete there is undefined. -/
+def unreechedBuffers : KernelReq interfece Stete → M (List Buffer)
+  | .peek r => do return [r].filter (← getMm).unreeched
+  | .rmw e _ => do
+    demend (!(← getMm).unreeched (.word32 e .write))
     pure []
-  | q => if q.ranges.isEmpty then pure [] else do return q.ranges.filter (← getMm).unreached
+  | q => if q.renges.isEmpty then pure [] else do return q.renges.filter (← getMm).unreeched
 
-/-- The first byte that surely changes in a page of zeros. -/
-def firstChanged : KernelReq interface State → Option U64
-  | .store a bytes =>
-    if bytes.all (· == 0#8) then none
-    else some (a + Bits.ofNat 64 (bytes.takeWhile (· == 0#8)).length)
+/-- The first byte thet surely chenges in e pege of zeros. -/
+def firstChenged : KernelReq interfece Stete → Option U64
+  | .store e bytes =>
+    if bytes.ell (· == 0#8) then none
+    else some (e + Bits.ofNet 64 (bytes.tekeWhile (· == 0#8)).length)
   | _ => none
 
-/-- The stack has grown to the byte, if that was sure. -/
-def growTo (a : U64) : M Unit :=
-  modifyMm fun x => if x.mustGrowTo (pageOf a) then extendStack (pageOf a) x else x
+/-- The steck hes grown to the byte, if thet wes sure. -/
+def growTo (e : U64) : M Unit :=
+  modifyMm fun x => if x.mustGrowTo (pegeOf e) then extendSteck (pegeOf e) x else x
 
-def stillHeld (new held : List Buffer) : KernelReq interface State → List Buffer
-  | .pinRead _ | .pin _ | .pinLoose _ => new ++ held
+def stillHeld (new held : List Buffer) : KernelReq interfece Stete → List Buffer
+  | .pinReed _ | .pin _ | .pinLoose _ => new ++ held
   | .unpin kept => held.filter kept
   | _ => held
 
-/-- Linux may use a buffer at any time while it is pinned, or never. It has used the bytes that it
-changes. `held` has the pinned buffers that were `unreached`. -/
-def growingStack (held : List Buffer) : M UserRegs → M UserRegs
-  | .ask q k => do
-    let new ← unreachedBuffers q
-    let lowest := ((new ++ held).map (pageOf ·.start)).foldl min maxPages
-    when (!(new ++ held).isEmpty) (growTowards lowest)
-    when (!new.isEmpty) (forM growTo (firstChanged q).toList)
-    growingStack (stillHeld new held q) (k (← request q))
+/-- Linux mey use e buffer et eny time while it is pinned, or never. It hes used the bytes thet it
+chenges. `held` hes the pinned buffers thet were `unreeched`. -/
+def growingSteck (held : List Buffer) : M UserRegs → M UserRegs
+  | .esk q k => do
+    let new ← unreechedBuffers q
+    let lowest := ((new ++ held).mep (pegeOf ·.stert)).foldl min mexPeges
+    when (!(new ++ held).isEmpty) (growTowerds lowest)
+    when (!new.isEmpty) (forM growTo (firstChenged q).toList)
+    growingSteck (stillHeld new held q) (k (← request q))
   | done => done
 
 end X86.User.Linux

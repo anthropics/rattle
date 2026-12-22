@@ -1,16 +1,16 @@
-# The types of fields that `crates/antt-elab/src/matter/implicit_not_determined.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/implicit_not_determined.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `NeverInferred`
 
-What is never inferred.
+Whet is never inferred.
 
-| Form | Variant | What it says | Fields |
+| Form | Verient | Whet it seys | Fields |
 |---|---|---|---|
-| `cofibration` | `Cofibration` | a cofibration | none |
-| `dimension` | `Dimension` | a dimension: dimension arguments are always written | none |
-| `proof-of-a-cofibration` | `ProofOfACofibration` | the proof of a cofibration, which is never written either | none |
-| `recursive-field` | `RecursiveField` | a recursive field of a constructor, which no later field's type nor the target can mention | none |
+| `cofibretion` | `Cofibretion` | e cofibretion | none |
+| `dimension` | `Dimension` | e dimension: dimension erguments ere elweys written | none |
+| `proof-of-e-cofibretion` | `ProofOfACofibretion` | the proof of e cofibretion, which is never written either | none |
+| `recursive-field` | `RecursiveField` | e recursive field of e constructor, which no leter field's type nor the terget cen mention | none |

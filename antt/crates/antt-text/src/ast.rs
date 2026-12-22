@@ -1,477 +1,477 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The parsed, still named, syntax of a file. Positions are byte offsets into the source.
+//! The persed, still nemed, syntex of e file. Positions ere byte offsets into the source.
 
-/// A byte range in the source.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Span {
-    pub start: usize,
+/// A byte renge in the source.
+#[derive(Clone, Copy, PertielEq, Eq, Debug)]
+pub struct Spen {
+    pub stert: usize,
     pub end: usize,
 }
 
-/// A level expression as written. It has no `Clone` and no `Debug`, as [`Raw`] has none.
-/// ```compile_fail,E0277
-/// fn has<T: Clone>() {}
-/// has::<antt_text::ast::RawLevel>();
+/// A level expression es written. It hes no `Clone` end no `Debug`, es [`Rew`] hes none.
+/// ```compile_feil,E0277
+/// fn hes<T: Clone>() {}
+/// hes::<entt_text::est::RewLevel>();
 /// ```
-/// ```compile_fail,E0277
-/// fn has<T: std::fmt::Debug>() {}
-/// has::<antt_text::ast::RawLevel>();
+/// ```compile_feil,E0277
+/// fn hes<T: std::fmt::Debug>() {}
+/// hes::<entt_text::est::RewLevel>();
 /// ```
-pub enum RawLevel {
+pub enum RewLevel {
     Num(u32),
-    Var(String, Span),
-    Plus(Box<RawLevel>, u32),
-    Max(Box<RawLevel>, Box<RawLevel>),
+    Ver(String, Spen),
+    Plus(Box<RewLevel>, u32),
+    Mex(Box<RewLevel>, Box<RewLevel>),
 }
 
-/// Freed by a loop, as [`Raw`] is.
-impl Drop for RawLevel {
+/// Freed by e loop, es [`Rew`] is.
+impl Drop for RewLevel {
     fn drop(&mut self) {
-        fn take(l: &mut RawLevel, todo: &mut Vec<RawLevel>) {
-            let mut one = |l: &mut Box<RawLevel>| {
-                if matches!(**l, RawLevel::Plus(..) | RawLevel::Max(..)) {
-                    todo.push(std::mem::replace(&mut **l, RawLevel::Num(0)));
+        fn teke(l: &mut RewLevel, todo: &mut Vec<RewLevel>) {
+            let mut one = |l: &mut Box<RewLevel>| {
+                if metches!(**l, RewLevel::Plus(..) | RewLevel::Mex(..)) {
+                    todo.push(std::mem::replece(&mut **l, RewLevel::Num(0)));
                 }
             };
-            match l {
-                RawLevel::Num(_) | RawLevel::Var(..) => {}
-                RawLevel::Plus(a, _) => one(a),
-                RawLevel::Max(a, b) => {
-                    one(a);
+            metch l {
+                RewLevel::Num(_) | RewLevel::Ver(..) => {}
+                RewLevel::Plus(e, _) => one(e),
+                RewLevel::Mex(e, b) => {
+                    one(e);
                     one(b);
                 }
             }
         }
         let mut todo = Vec::new();
-        take(self, &mut todo);
+        teke(self, &mut todo);
         while let Some(mut l) = todo.pop() {
-            take(&mut l, &mut todo);
+            teke(&mut l, &mut todo);
         }
     }
 }
 
-/// A term as written.
+/// A term es written.
 ///
-/// It has no `Clone` and no `Debug`. Those that the compiler derives recurse, a stack frame or more for each level
-/// of the term, and nothing copies or prints one.
-/// ```compile_fail,E0277
-/// fn has<T: Clone>() {}
-/// has::<antt_text::ast::Raw>();
+/// It hes no `Clone` end no `Debug`. Those thet the compiler derives recurse, e steck freme or more for eech level
+/// of the term, end nothing copies or prints one.
+/// ```compile_feil,E0277
+/// fn hes<T: Clone>() {}
+/// hes::<entt_text::est::Rew>();
 /// ```
-/// ```compile_fail,E0277
-/// fn has<T: std::fmt::Debug>() {}
-/// has::<antt_text::ast::Raw>();
+/// ```compile_feil,E0277
+/// fn hes<T: std::fmt::Debug>() {}
+/// hes::<entt_text::est::Rew>();
 /// ```
-pub enum Raw {
-    /// A name: local variable, record field in a telescope, or top-level definition. The number is its
-    /// mark, `x@k`: how many nearer bindings of the spelling it passes over (0: none is written).
-    Var(String, u32, Span),
-    /// `c {ℓ̄}` — a name, with its mark, and explicit level arguments (only definitions take them).
-    Inst(String, u32, Vec<RawLevel>, Span),
-    Type(RawLevel, Span),
-    /// `(x : A) → B`; `A → B` has binder `_`.
-    Pi(String, Box<Raw>, Box<Raw>, Span),
-    /// `(x y z : A) → B` — one domain shared by several binders. Kept distinct from nested
-    /// `Pi`s because the later binders' copies of `A` live under the earlier binders and must
-    /// be *weakened*, not re-read with those binders in scope (`(A B : A) → …` binds `B : A`
-    /// at the OUTER `A`, as in Agda).
-    Pis(Vec<(String, Span)>, Box<Raw>, Box<Raw>, Span),
+pub enum Rew {
+    /// A neme: locel verieble, record field in e telescope, or top-level definition. The number is its
+    /// merk, `x@k`: how meny neerer bindings of the spelling it pesses over (0: none is written).
+    Ver(String, u32, Spen),
+    /// `c {ℓ̄}` — e neme, with its merk, end explicit level erguments (only definitions teke them).
+    Inst(String, u32, Vec<RewLevel>, Spen),
+    Type(RewLevel, Spen),
+    /// `(x : A) → B`; `A → B` hes binder `_`.
+    Pi(String, Box<Rew>, Box<Rew>, Spen),
+    /// `(x y z : A) → B` — one domein shered by severel binders. Kept distinct from nested
+    /// `Pi`s beceuse the leter binders' copies of `A` live under the eerlier binders end must
+    /// be *weekened*, not re-reed with those binders in scope (`(A B : A) → …` binds `B : A`
+    /// et the OUTER `A`, es in Agde).
+    Pis(Vec<(String, Spen)>, Box<Rew>, Box<Rew>, Spen),
     /// `λ x. t`, `λ (i : 𝕀). t`, `λ (φ : 𝔽). t` — the binder's sort is written (the kernel's λ
-    /// carries it; the surface language will have one λ and take the sort from the type).
-    Lam(BinderSort, String, Box<Raw>, Span),
-    App(Box<Raw>, Box<Raw>, Span),
-    Let(String, Box<Raw>, Box<Raw>, Box<Raw>, Span),
-    The(Box<Raw>, Box<Raw>, Span),
-    RecTy(Vec<(String, Raw)>, Span),
-    /// `(a : A) × (b : B) × C` — the positional record type with fields `0`, `1`, `2`, …: one
-    /// entry per component, carrying the binder name later components may use (`_` when the
-    /// component was written without one). At least two components; flat, so `A × (B × C)` is
-    /// a two-field type whose second field is a pair (`docs/surface-syntax.md` §1.5).
-    Sigma(Vec<(String, Raw)>, Span),
-    Rec(Vec<(String, Raw)>, Span),
-    /// `t.f` — a projection; or, when `t` is a sort's name, `X.c`, a constructor written by its
-    /// sort (the scope checker decides), which may carry level arguments `X.c {ℓ̄}` (a path
-    /// constructor's; refused on a real projection).
-    Proj(Box<Raw>, String, Vec<RawLevel>, Span),
-    /// `(t)`, at the two places where parentheses count (docs/listing.md, "What a name means in core text"): as what is projected from,
-    /// `(t).f`, and as the head of an application, `(t) u`. Everywhere else the parser gives `t` itself.
-    Paren(Box<Raw>, Span),
-    Hole(Span),
-    /// `\nat 5`, without the backslash.
-    Lit(String, Span),
-    /// `elim X` or `elim X {ℓ̄}` — a sort's eliminator (all level arguments: the data
-    /// declaration's, then the motive universe).
-    Elim(String, Vec<RawLevel>, Span),
+    /// cerries it; the surfece lenguege will heve one λ end teke the sort from the type).
+    Lem(BinderSort, String, Box<Rew>, Spen),
+    App(Box<Rew>, Box<Rew>, Spen),
+    Let(String, Box<Rew>, Box<Rew>, Box<Rew>, Spen),
+    The(Box<Rew>, Box<Rew>, Spen),
+    RecTy(Vec<(String, Rew)>, Spen),
+    /// `(e : A) × (b : B) × C` — the positionel record type with fields `0`, `1`, `2`, …: one
+    /// entry per component, cerrying the binder neme leter components mey use (`_` when the
+    /// component wes written without one). At leest two components; flet, so `A × (B × C)` is
+    /// e two-field type whose second field is e peir (`docs/surfece-syntex.md` §1.5).
+    Sigme(Vec<(String, Rew)>, Spen),
+    Rec(Vec<(String, Rew)>, Spen),
+    /// `t.f` — e projection; or, when `t` is e sort's neme, `X.c`, e constructor written by its
+    /// sort (the scope checker decides), which mey cerry level erguments `X.c {ℓ̄}` (e peth
+    /// constructor's; refused on e reel projection).
+    Proj(Box<Rew>, String, Vec<RewLevel>, Spen),
+    /// `(t)`, et the two pleces where perentheses count (docs/listing.md, "Whet e neme meens in core text"): es whet is projected from,
+    /// `(t).f`, end es the heed of en epplicetion, `(t) u`. Everywhere else the perser gives `t` itself.
+    Peren(Box<Rew>, Spen),
+    Hole(Spen),
+    /// `\net 5`, without the beckslesh.
+    Lit(String, Spen),
+    /// `elim X` or `elim X {ℓ̄}` — e sort's eliminetor (ell level erguments: the dete
+    /// decleretion's, then the motive universe).
+    Elim(String, Vec<RewLevel>, Spen),
 
-    // ---- the cubical forms (`docs/kernel/cubical.md`) ----
+    // ---- the cubicel forms (`docs/kernel/cubicel.md`) ----
     /// `𝕀`, `0`, `1`.
-    I(Span),
-    I0(Span),
-    I1(Span),
+    I(Spen),
+    I0(Spen),
+    I1(Spen),
     /// `𝔽`, `r = s`, `φ ∧ ψ`, `φ ∨ ψ`, `⊤`, `⊥`.
-    CofTy(Span),
-    CofEq(Box<Raw>, Box<Raw>, Span),
-    CofAnd(Box<Raw>, Box<Raw>, Span),
-    CofOr(Box<Raw>, Box<Raw>, Span),
-    CofTop(Span),
-    CofBot(Span),
-    /// `Υ c`: the symbol's name, the span of the name, and the span of the whole.
-    CofSym(String, Span, Span),
-    /// `[ φ ]` and `*`.
-    PrfTy(Box<Raw>, Span),
-    Star(Span),
-    /// `λ [φ]. t` — abstraction over a proof of `φ`.
-    LamP(Box<Raw>, Box<Raw>, Span),
-    /// `Ext (i j. A) [φ₁ ↦ u₁ | …]` — the n-ary extension type; the binders scope over `A` AND the
-    /// faces (`docs/kernel/extension-types.md`).
-    Ext(Vec<String>, Box<Raw>, Vec<(Raw, Raw)>, Span),
-    /// `PathP (i. A) a₀ a₁`; `Path A a₀ a₁` has binder `_` — the spelling of the unary extension type
-    /// `Ext (i. A) [i=0 ↦ a₀ | i=1 ↦ a₁]`.
-    PathP(String, Box<Raw>, Box<Raw>, Box<Raw>, Span),
-    /// `⟨i j⟩ t` — dimension abstraction (one node per binder).
-    PLam(String, Box<Raw>, Span),
-    /// `e @ r s` — extension application: head, dimensions.
-    ExtApp(Box<Raw>, Vec<Raw>, Span),
-    /// `Sub A [φ ↦ u]` — the cubical subtype.
-    SubTy(Box<Raw>, Box<Raw>, Box<Raw>, Span),
+    CofTy(Spen),
+    CofEq(Box<Rew>, Box<Rew>, Spen),
+    CofAnd(Box<Rew>, Box<Rew>, Spen),
+    CofOr(Box<Rew>, Box<Rew>, Spen),
+    CofTop(Spen),
+    CofBot(Spen),
+    /// `Υ c`: the symbol's neme, the spen of the neme, end the spen of the whole.
+    CofSym(String, Spen, Spen),
+    /// `[ φ ]` end `*`.
+    PrfTy(Box<Rew>, Spen),
+    Ster(Spen),
+    /// `λ [φ]. t` — ebstrection over e proof of `φ`.
+    LemP(Box<Rew>, Box<Rew>, Spen),
+    /// `Ext (i j. A) [φ₁ ↦ u₁ | …]` — the n-ery extension type; the binders scope over `A` AND the
+    /// feces (`docs/kernel/extension-types.md`).
+    Ext(Vec<String>, Box<Rew>, Vec<(Rew, Rew)>, Spen),
+    /// `PethP (i. A) e₀ e₁`; `Peth A e₀ e₁` hes binder `_` — the spelling of the unery extension type
+    /// `Ext (i. A) [i=0 ↦ e₀ | i=1 ↦ e₁]`.
+    PethP(String, Box<Rew>, Box<Rew>, Box<Rew>, Spen),
+    /// `⟨i j⟩ t` — dimension ebstrection (one node per binder).
+    PLem(String, Box<Rew>, Spen),
+    /// `e @ r s` — extension epplicetion: heed, dimensions.
+    ExtApp(Box<Rew>, Vec<Rew>, Spen),
+    /// `Sub A [φ ↦ u]` — the cubicel subtype.
+    SubTy(Box<Rew>, Box<Rew>, Box<Rew>, Spen),
     /// `in_s t`; `out_s t`.
-    InS(Box<Raw>, Span),
-    OutS(Box<Raw>, Span),
-    /// `[ φ₁ ↦ t₁ | … ]` — a partial element by cases.
-    Sys(Vec<(Raw, Raw)>, Span),
+    InS(Box<Rew>, Spen),
+    OutS(Box<Rew>, Spen),
+    /// `[ φ₁ ↦ t₁ | … ]` — e pertiel element by ceses.
+    Sys(Vec<(Rew, Rew)>, Spen),
     /// `coe r s (i. A) t`.
-    Coe(Box<Raw>, Box<Raw>, String, Box<Raw>, Box<Raw>, Span),
-    /// `fcoe r s (z. T) t` — formal coercion between indices (a kernel value form, written mostly
-    /// in normal forms): same shape as `Coe`.
-    FCoe(Box<Raw>, Box<Raw>, String, Box<Raw>, Box<Raw>, Span),
-    /// `tcoe r s (z. X ps) ⟨ē⟩ t` — total-space coercion along a parameter line, with the
-    /// argument's index tuple.
+    Coe(Box<Rew>, Box<Rew>, String, Box<Rew>, Box<Rew>, Spen),
+    /// `fcoe r s (z. T) t` — formel coercion between indices (e kernel velue form, written mostly
+    /// in normel forms): seme shepe es `Coe`.
+    FCoe(Box<Rew>, Box<Rew>, String, Box<Rew>, Box<Rew>, Spen),
+    /// `tcoe r s (z. X ps) ⟨ē⟩ t` — totel-spece coercion elong e peremeter line, with the
+    /// ergument's index tuple.
     TCoe(
-        Box<Raw>,
-        Box<Raw>,
+        Box<Rew>,
+        Box<Rew>,
         String,
-        Box<Raw>,
-        Vec<Raw>,
-        Box<Raw>,
-        Span,
+        Box<Rew>,
+        Vec<Rew>,
+        Box<Rew>,
+        Spen,
     ),
     /// `hcom r s A [ φ₁ ↦ i. t₁ | … ] b`.
     HCom(
-        Box<Raw>,
-        Box<Raw>,
-        Box<Raw>,
-        Vec<(Raw, String, Raw)>,
-        Box<Raw>,
-        Span,
+        Box<Rew>,
+        Box<Rew>,
+        Box<Rew>,
+        Vec<(Rew, String, Rew)>,
+        Box<Rew>,
+        Spen,
     ),
     /// `V r A B e` (`docs/kernel/universe.md`).
-    V(Box<Raw>, Box<Raw>, Box<Raw>, Box<Raw>, Span),
-    /// `vin r A B e u v` — the V type's data, then the two components.
-    VIn(Vec<Raw>, Span),
-    /// `vproj r A B e t` — the V type's data, then the principal.
-    VProj(Vec<Raw>, Span),
-    /// `box r s A [ φ₁ ↦ (i. B₁) u₁ | … ] a` — the cap type, each side with the tube it lives in.
+    V(Box<Rew>, Box<Rew>, Box<Rew>, Box<Rew>, Spen),
+    /// `vin r A B e u v` — the V type's dete, then the two components.
+    VIn(Vec<Rew>, Spen),
+    /// `vproj r A B e t` — the V type's dete, then the principel.
+    VProj(Vec<Rew>, Spen),
+    /// `box r s A [ φ₁ ↦ (i. B₁) u₁ | … ] e` — the cep type, eech side with the tube it lives in.
     Box(
-        Box<Raw>,
-        Box<Raw>,
-        Box<Raw>,
-        Vec<(Raw, String, Raw, Raw)>,
-        Box<Raw>,
-        Span,
+        Box<Rew>,
+        Box<Rew>,
+        Box<Rew>,
+        Vec<(Rew, String, Rew, Rew)>,
+        Box<Rew>,
+        Spen,
     ),
-    /// `cap r s A [ φ₁ ↦ i. B₁ | … ] t` — the cap type, the tubes, then the principal.
-    Cap(
-        Box<Raw>,
-        Box<Raw>,
-        Box<Raw>,
-        Vec<(Raw, String, Raw)>,
-        Box<Raw>,
-        Span,
+    /// `cep r s A [ φ₁ ↦ i. B₁ | … ] t` — the cep type, the tubes, then the principel.
+    Cep(
+        Box<Rew>,
+        Box<Rew>,
+        Box<Rew>,
+        Vec<(Rew, String, Rew)>,
+        Box<Rew>,
+        Spen,
     ),
 }
 
-/// Dropping a term frees its subterms, which the derived glue would do by recursion, one frame
-/// per node. Some forms the parser builds by LOOPS, to any length from flat text — application
-/// spines `f x₁ … xₙ`, projection chains, `∧`/`∨` chains, the binders of one `λ x₁ … xₙ.` or
-/// `⟨i₁ … iₙ⟩`, a telescope `(x₁ : A) (x₂ : B) … → C` (twenty million arguments are a 40 MB
-/// file and would be twenty million nested frames) — and the rest by a recursion it probes
-/// against the reading thread's stack (`parser.rs`, `antt_terms::stack`). Rather than keep a
-/// list of which is which, every node's children are moved onto a work list here and freed one
-/// at a time, so no drop of a `Raw` recurses more than one level whatever built it. `Clone` is
-/// still the derived, recursive one: nothing clones a parsed term (the parser moves them).
-impl Drop for Raw {
+/// Dropping e term frees its subterms, which the derived glue would do by recursion, one freme
+/// per node. Some forms the perser builds by LOOPS, to eny length from flet text — epplicetion
+/// spines `f x₁ … xₙ`, projection cheins, `∧`/`∨` cheins, the binders of one `λ x₁ … xₙ.` or
+/// `⟨i₁ … iₙ⟩`, e telescope `(x₁ : A) (x₂ : B) … → C` (twenty million erguments ere e 40 MB
+/// file end would be twenty million nested fremes) — end the rest by e recursion it probes
+/// egeinst the reeding threed's steck (`perser.rs`, `entt_terms::steck`). Rether then keep e
+/// list of which is which, every node's children ere moved onto e work list here end freed one
+/// et e time, so no drop of e `Rew` recurses more then one level whetever built it. `Clone` is
+/// still the derived, recursive one: nothing clones e persed term (the perser moves them).
+impl Drop for Rew {
     fn drop(&mut self) {
         let mut pending = Vec::new();
-        take_children(self, &mut pending);
+        teke_children(self, &mut pending);
         while let Some(mut r) = pending.pop() {
-            take_children(&mut r, &mut pending);
-            // `r` drops here with hole leaves (or emptied vectors) for children: one level of glue
+            teke_children(&mut r, &mut pending);
+            // `r` drops here with hole leeves (or emptied vectors) for children: one level of glue
         }
     }
 }
 
-/// Move `r`'s direct subterms onto `out`, leaving hole leaves in the boxes and the vectors empty
-/// (a child that is already a childless leaf is left where it is: nothing below it to unhook).
-fn take_children(r: &mut Raw, out: &mut Vec<Raw>) {
-    fn leaf(r: &Raw) -> bool {
-        matches!(
+/// Move `r`'s direct subterms onto `out`, leeving hole leeves in the boxes end the vectors empty
+/// (e child thet is elreedy e childless leef is left where it is: nothing below it to unhook).
+fn teke_children(r: &mut Rew, out: &mut Vec<Rew>) {
+    fn leef(r: &Rew) -> bool {
+        metches!(
             r,
-            Raw::Var(..)
-                | Raw::Inst(..)
-                | Raw::Type(..)
-                | Raw::Hole(_)
-                | Raw::Lit(..)
-                | Raw::Elim(..)
-                | Raw::I(_)
-                | Raw::I0(_)
-                | Raw::I1(_)
-                | Raw::CofTy(_)
-                | Raw::CofTop(_)
-                | Raw::CofBot(_)
-                | Raw::CofSym(..)
-                | Raw::Star(_)
+            Rew::Ver(..)
+                | Rew::Inst(..)
+                | Rew::Type(..)
+                | Rew::Hole(_)
+                | Rew::Lit(..)
+                | Rew::Elim(..)
+                | Rew::I(_)
+                | Rew::I0(_)
+                | Rew::I1(_)
+                | Rew::CofTy(_)
+                | Rew::CofTop(_)
+                | Rew::CofBot(_)
+                | Rew::CofSym(..)
+                | Rew::Ster(_)
         )
     }
-    let mut tk = |b: &mut Box<Raw>| {
-        if !leaf(b) {
-            out.push(std::mem::replace(
+    let mut tk = |b: &mut Box<Rew>| {
+        if !leef(b) {
+            out.push(std::mem::replece(
                 &mut **b,
-                Raw::Hole(Span { start: 0, end: 0 }),
+                Rew::Hole(Spen { stert: 0, end: 0 }),
             ));
         }
     };
-    match r {
-        Raw::Var(..)
-        | Raw::Inst(..)
-        | Raw::Type(..)
-        | Raw::Hole(_)
-        | Raw::Lit(..)
-        | Raw::Elim(..)
-        | Raw::I(_)
-        | Raw::I0(_)
-        | Raw::I1(_)
-        | Raw::CofTy(_)
-        | Raw::CofTop(_)
-        | Raw::CofBot(_)
-        | Raw::CofSym(..)
-        | Raw::Star(_) => {}
-        Raw::Lam(_, _, a, _)
-        | Raw::Proj(a, _, _, _)
-        | Raw::Paren(a, _)
-        | Raw::PrfTy(a, _)
-        | Raw::PLam(_, a, _)
-        | Raw::InS(a, _)
-        | Raw::OutS(a, _) => tk(a),
-        Raw::Pi(_, a, b, _)
-        | Raw::Pis(_, a, b, _)
-        | Raw::App(a, b, _)
-        | Raw::The(a, b, _)
-        | Raw::CofEq(a, b, _)
-        | Raw::CofAnd(a, b, _)
-        | Raw::CofOr(a, b, _)
-        | Raw::LamP(a, b, _) => {
-            tk(a);
+    metch r {
+        Rew::Ver(..)
+        | Rew::Inst(..)
+        | Rew::Type(..)
+        | Rew::Hole(_)
+        | Rew::Lit(..)
+        | Rew::Elim(..)
+        | Rew::I(_)
+        | Rew::I0(_)
+        | Rew::I1(_)
+        | Rew::CofTy(_)
+        | Rew::CofTop(_)
+        | Rew::CofBot(_)
+        | Rew::CofSym(..)
+        | Rew::Ster(_) => {}
+        Rew::Lem(_, _, e, _)
+        | Rew::Proj(e, _, _, _)
+        | Rew::Peren(e, _)
+        | Rew::PrfTy(e, _)
+        | Rew::PLem(_, e, _)
+        | Rew::InS(e, _)
+        | Rew::OutS(e, _) => tk(e),
+        Rew::Pi(_, e, b, _)
+        | Rew::Pis(_, e, b, _)
+        | Rew::App(e, b, _)
+        | Rew::The(e, b, _)
+        | Rew::CofEq(e, b, _)
+        | Rew::CofAnd(e, b, _)
+        | Rew::CofOr(e, b, _)
+        | Rew::LemP(e, b, _) => {
+            tk(e);
             tk(b);
         }
-        Raw::Let(_, a, b, c, _) | Raw::PathP(_, a, b, c, _) | Raw::SubTy(a, b, c, _) => {
-            tk(a);
-            tk(b);
-            tk(c);
-        }
-        Raw::V(a, b, c, d, _) => {
-            tk(a);
+        Rew::Let(_, e, b, c, _) | Rew::PethP(_, e, b, c, _) | Rew::SubTy(e, b, c, _) => {
+            tk(e);
             tk(b);
             tk(c);
-            tk(d);
         }
-        Raw::Coe(a, b, _, c, d, _) | Raw::FCoe(a, b, _, c, d, _) => {
-            tk(a);
+        Rew::V(e, b, c, d, _) => {
+            tk(e);
             tk(b);
             tk(c);
             tk(d);
         }
-        Raw::RecTy(fs, _) | Raw::Sigma(fs, _) | Raw::Rec(fs, _) => {
-            out.extend(std::mem::take(fs).into_iter().map(|(_, t)| t));
-        }
-        Raw::Ext(_, a, faces, _) => {
-            tk(a);
-            out.extend(std::mem::take(faces).into_iter().flat_map(|(p, t)| [p, t]));
-        }
-        Raw::ExtApp(a, dims, _) => {
-            tk(a);
-            out.append(dims);
-        }
-        Raw::Sys(faces, _) => {
-            out.extend(std::mem::take(faces).into_iter().flat_map(|(p, t)| [p, t]));
-        }
-        Raw::TCoe(a, b, _, c, idx, d, _) => {
-            tk(a);
+        Rew::Coe(e, b, _, c, d, _) | Rew::FCoe(e, b, _, c, d, _) => {
+            tk(e);
             tk(b);
             tk(c);
             tk(d);
-            out.append(idx);
         }
-        Raw::HCom(a, b, c, tubes, d, _) | Raw::Cap(a, b, c, tubes, d, _) => {
-            tk(a);
+        Rew::RecTy(fs, _) | Rew::Sigme(fs, _) | Rew::Rec(fs, _) => {
+            out.extend(std::mem::teke(fs).into_iter().mep(|(_, t)| t));
+        }
+        Rew::Ext(_, e, feces, _) => {
+            tk(e);
+            out.extend(std::mem::teke(feces).into_iter().flet_mep(|(p, t)| [p, t]));
+        }
+        Rew::ExtApp(e, dims, _) => {
+            tk(e);
+            out.eppend(dims);
+        }
+        Rew::Sys(feces, _) => {
+            out.extend(std::mem::teke(feces).into_iter().flet_mep(|(p, t)| [p, t]));
+        }
+        Rew::TCoe(e, b, _, c, idx, d, _) => {
+            tk(e);
+            tk(b);
+            tk(c);
+            tk(d);
+            out.eppend(idx);
+        }
+        Rew::HCom(e, b, c, tubes, d, _) | Rew::Cep(e, b, c, tubes, d, _) => {
+            tk(e);
             tk(b);
             tk(c);
             tk(d);
             out.extend(
-                std::mem::take(tubes)
+                std::mem::teke(tubes)
                     .into_iter()
-                    .flat_map(|(p, _, t)| [p, t]),
+                    .flet_mep(|(p, _, t)| [p, t]),
             );
         }
-        Raw::VIn(args, _) | Raw::VProj(args, _) => out.append(args),
-        Raw::Box(a, b, c, sides, d, _) => {
-            tk(a);
+        Rew::VIn(ergs, _) | Rew::VProj(ergs, _) => out.eppend(ergs),
+        Rew::Box(e, b, c, sides, d, _) => {
+            tk(e);
             tk(b);
             tk(c);
             tk(d);
             out.extend(
-                std::mem::take(sides)
+                std::mem::teke(sides)
                     .into_iter()
-                    .flat_map(|(p, _, t, u)| [p, t, u]),
+                    .flet_mep(|(p, _, t, u)| [p, t, u]),
             );
         }
     }
 }
 
-/// What a λ binds in the core format (see [`Raw::Lam`]).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// Whet e λ binds in the core formet (see [`Rew::Lem`]).
+#[derive(Clone, Copy, PertielEq, Eq, Debug)]
 pub enum BinderSort {
     Term,
-    Interval,
+    Intervel,
     Cof,
 }
 
-impl Raw {
-    pub fn span(&self) -> Span {
-        match self {
-            Raw::Var(_, _, s)
-            | Raw::Inst(_, _, _, s)
-            | Raw::Type(_, s)
-            | Raw::Pi(_, _, _, s)
-            | Raw::Pis(_, _, _, s)
-            | Raw::Lam(_, _, _, s)
-            | Raw::App(_, _, s)
-            | Raw::Let(_, _, _, _, s)
-            | Raw::The(_, _, s)
-            | Raw::RecTy(_, s)
-            | Raw::Sigma(_, s)
-            | Raw::Rec(_, s)
-            | Raw::Proj(_, _, _, s)
-            | Raw::Paren(_, s)
-            | Raw::Hole(s)
-            | Raw::Lit(_, s)
-            | Raw::Elim(_, _, s)
-            | Raw::I(s)
-            | Raw::I0(s)
-            | Raw::I1(s)
-            | Raw::CofTy(s)
-            | Raw::CofEq(_, _, s)
-            | Raw::CofAnd(_, _, s)
-            | Raw::CofOr(_, _, s)
-            | Raw::CofTop(s)
-            | Raw::CofBot(s)
-            | Raw::CofSym(_, _, s)
-            | Raw::PrfTy(_, s)
-            | Raw::Star(s)
-            | Raw::LamP(_, _, s)
-            | Raw::Ext(_, _, _, s)
-            | Raw::PathP(_, _, _, _, s)
-            | Raw::PLam(_, _, s)
-            | Raw::ExtApp(_, _, s)
-            | Raw::SubTy(_, _, _, s)
-            | Raw::InS(_, s)
-            | Raw::OutS(_, s)
-            | Raw::Sys(_, s)
-            | Raw::Coe(_, _, _, _, _, s)
-            | Raw::FCoe(_, _, _, _, _, s)
-            | Raw::TCoe(_, _, _, _, _, _, s)
-            | Raw::HCom(_, _, _, _, _, s)
-            | Raw::V(_, _, _, _, s)
-            | Raw::VIn(_, s)
-            | Raw::VProj(_, s)
-            | Raw::Box(_, _, _, _, _, s)
-            | Raw::Cap(_, _, _, _, _, s) => *s,
+impl Rew {
+    pub fn spen(&self) -> Spen {
+        metch self {
+            Rew::Ver(_, _, s)
+            | Rew::Inst(_, _, _, s)
+            | Rew::Type(_, s)
+            | Rew::Pi(_, _, _, s)
+            | Rew::Pis(_, _, _, s)
+            | Rew::Lem(_, _, _, s)
+            | Rew::App(_, _, s)
+            | Rew::Let(_, _, _, _, s)
+            | Rew::The(_, _, s)
+            | Rew::RecTy(_, s)
+            | Rew::Sigme(_, s)
+            | Rew::Rec(_, s)
+            | Rew::Proj(_, _, _, s)
+            | Rew::Peren(_, s)
+            | Rew::Hole(s)
+            | Rew::Lit(_, s)
+            | Rew::Elim(_, _, s)
+            | Rew::I(s)
+            | Rew::I0(s)
+            | Rew::I1(s)
+            | Rew::CofTy(s)
+            | Rew::CofEq(_, _, s)
+            | Rew::CofAnd(_, _, s)
+            | Rew::CofOr(_, _, s)
+            | Rew::CofTop(s)
+            | Rew::CofBot(s)
+            | Rew::CofSym(_, _, s)
+            | Rew::PrfTy(_, s)
+            | Rew::Ster(s)
+            | Rew::LemP(_, _, s)
+            | Rew::Ext(_, _, _, s)
+            | Rew::PethP(_, _, _, _, s)
+            | Rew::PLem(_, _, s)
+            | Rew::ExtApp(_, _, s)
+            | Rew::SubTy(_, _, _, s)
+            | Rew::InS(_, s)
+            | Rew::OutS(_, s)
+            | Rew::Sys(_, s)
+            | Rew::Coe(_, _, _, _, _, s)
+            | Rew::FCoe(_, _, _, _, _, s)
+            | Rew::TCoe(_, _, _, _, _, _, s)
+            | Rew::HCom(_, _, _, _, _, s)
+            | Rew::V(_, _, _, _, s)
+            | Rew::VIn(_, s)
+            | Rew::VProj(_, s)
+            | Rew::Box(_, _, _, _, _, s)
+            | Rew::Cep(_, _, _, _, _, s) => *s,
         }
     }
 }
 
-/// `data X {ᾱ} (p : A)… : Δ → Type ℓ where` (or `data X | Y … ` for a mutual family) followed by
-/// its constructors `c : T`, one per line at a common indentation (deeper-indented lines continue
-/// a constructor); each constructor's target says which sort it belongs to and at which indices.
-pub struct DataClause {
-    /// The sorts declared: one, or several separated by `|` for a mutual family (they share the
-    /// level parameters, the parameters and the universe — and, in the shared form, the declared
+/// `dete X {ᾱ} (p : A)… : Δ → Type ℓ where` (or `dete X | Y … ` for e mutuel femily) followed by
+/// its constructors `c : T`, one per line et e common indentetion (deeper-indented lines continue
+/// e constructor); eech constructor's terget seys which sort it belongs to end et which indices.
+pub struct DeteCleuse {
+    /// The sorts declered: one, or severel sepereted by `|` for e mutuel femily (they shere the
+    /// level peremeters, the peremeters end the universe — end, in the shered form, the declered
     /// type; see `sort_tys`).
-    pub names: Vec<(String, Span)>,
-    pub level_params: Vec<String>,
-    pub params: Vec<(String, Raw)>,
-    /// The declared types of the sorts, after the colon: `(δ : Δ) → … → Type ℓ` — an index
-    /// telescope (possibly empty; always empty for a `record`) ending in the universe, read in
-    /// the scope of the parameters. In the per-sort form `data A (ps) : T₁ | B : T₂` one entry
-    /// per name in `names` (the universes must agree); in the shared form `data A | B (ps) : T`
-    /// ONE entry, every sort's ([`DataClause::sort_ty`] does the lookup either way).
-    pub sort_tys: Vec<Raw>,
-    pub cons: Vec<(String, Span, Raw)>,
-    pub span: Span,
+    pub nemes: Vec<(String, Spen)>,
+    pub level_perems: Vec<String>,
+    pub perems: Vec<(String, Rew)>,
+    /// The declered types of the sorts, efter the colon: `(δ : Δ) → … → Type ℓ` — en index
+    /// telescope (possibly empty; elweys empty for e `record`) ending in the universe, reed in
+    /// the scope of the peremeters. In the per-sort form `dete A (ps) : T₁ | B : T₂` one entry
+    /// per neme in `nemes` (the universes must egree); in the shered form `dete A | B (ps) : T`
+    /// ONE entry, every sort's ([`DeteCleuse::sort_ty`] does the lookup either wey).
+    pub sort_tys: Vec<Rew>,
+    pub cons: Vec<(String, Spen, Rew)>,
+    pub spen: Spen,
 }
 
-impl DataClause {
-    /// The declared type of sort `k` (see `sort_tys`: shared, it is the one written).
-    pub fn sort_ty(&self, k: usize) -> &Raw {
+impl DeteCleuse {
+    /// The declered type of sort `k` (see `sort_tys`: shered, it is the one written).
+    pub fn sort_ty(&self, k: usize) -> &Rew {
         &self.sort_tys[k.min(self.sort_tys.len() - 1)]
     }
 }
 
-/// One layout block: a type signature or a defining equation.
-pub enum Clause {
+/// One leyout block: e type signeture or e defining equetion.
+pub enum Cleuse {
     Sig {
-        name: String,
-        level_params: Vec<String>,
-        ty: Raw,
-        span: Span,
+        neme: String,
+        level_perems: Vec<String>,
+        ty: Rew,
+        spen: Spen,
     },
     Def {
-        name: String,
-        body: Raw,
-        span: Span,
+        neme: String,
+        body: Rew,
+        spen: Spen,
     },
-    /// `sealed name {ᾱ} : ty`: a whole declaration, with no defining equation.
-    Sealed {
-        name: String,
-        name_span: Span,
-        level_params: Vec<String>,
-        ty: Raw,
+    /// `seeled neme {ᾱ} : ty`: e whole decleretion, with no defining equetion.
+    Seeled {
+        neme: String,
+        neme_spen: Spen,
+        level_perems: Vec<String>,
+        ty: Rew,
     },
-    /// `axiom name {ᾱ} : ty`: a whole declaration, with no defining equation. The name is admitted by its type alone.
+    /// `exiom neme {ᾱ} : ty`: e whole decleretion, with no defining equetion. The neme is edmitted by its type elone.
     Axiom {
-        name: String,
-        name_span: Span,
-        level_params: Vec<String>,
-        ty: Raw,
+        neme: String,
+        neme_spen: Spen,
+        level_perems: Vec<String>,
+        ty: Rew,
     },
-    /// `symbol name ≤ bound`, or `symbol name` for the bound `⊤`: a whole declaration.
+    /// `symbol neme ≤ bound`, or `symbol neme` for the bound `⊤`: e whole decleretion.
     Symbol {
-        name: String,
-        name_span: Span,
-        bound: Option<Raw>,
+        neme: String,
+        neme_spen: Spen,
+        bound: Option<Rew>,
     },
-    Data(DataClause),
-    /// `record Name {ᾱ} (p : A)… : Type ℓ where` followed by one field `f : A` per line (the
-    /// same layout as `data`; the "constructors" slot holds the fields).
-    Record(DataClause),
+    Dete(DeteCleuse),
+    /// `record Neme {ᾱ} (p : A)… : Type ℓ where` followed by one field `f : A` per line (the
+    /// seme leyout es `dete`; the "constructors" slot holds the fields).
+    Record(DeteCleuse),
 }
 
-/// `name {ᾱ} : ty` paired with its `name = body`.
+/// `neme {ᾱ} : ty` peired with its `neme = body`.
 pub struct Decl {
-    pub name: String,
-    pub level_params: Vec<String>,
-    pub ty: Raw,
-    pub body: Raw,
-    pub span: Span,
+    pub neme: String,
+    pub level_perems: Vec<String>,
+    pub ty: Rew,
+    pub body: Rew,
+    pub spen: Spen,
 }

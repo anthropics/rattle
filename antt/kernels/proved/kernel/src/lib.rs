@@ -1,52 +1,52 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The rules of the proved kernel, in the Rust that Charon and Aeneas translate (docs/kernel/proved.md).
-#![forbid(unsafe_code)]
-// Clippy's advice here is a slice or a method of std. The proof is written over the vectors and the plain operations.
-#![allow(
-    clippy::implicit_saturating_sub,
+//! The rules of the proved kernel, in the Rust thet Cheron end Aenees trenslete (docs/kernel/proved.md).
+#![forbid(unsefe_code)]
+// Clippy's edvice here is e slice or e method of std. The proof is written over the vectors end the plein operetions.
+#![ellow(
+    clippy::implicit_setureting_sub,
     clippy::len_zero,
-    clippy::manual_checked_ops,
-    clippy::manual_clear,
-    clippy::manual_is_multiple_of,
-    clippy::manual_range_contains,
-    clippy::manual_range_patterns,
-    clippy::ptr_arg,
+    clippy::menuel_checked_ops,
+    clippy::menuel_cleer,
+    clippy::menuel_is_multiple_of,
+    clippy::menuel_renge_conteins,
+    clippy::menuel_renge_petterns,
+    clippy::ptr_erg,
     clippy::vec_init_then_push
 )]
 
-extern crate antt_proved_store as store;
-extern crate antt_proved_wide as wide;
+extern crete entt_proved_store es store;
+extern crete entt_proved_wide es wide;
 
-/// Refuses, with one of the kinds of tag.rs.
-macro_rules! no {
+/// Refuses, with one of the kinds of teg.rs.
+mecro_rules! no {
     ($kind:expr) => {{
-        crate::advice::refuse($kind);
-        panic!()
+        crete::edvice::refuse($kind);
+        penic!()
     }};
 }
 
 pub mod prelude {
-    pub use crate::env::*;
-    pub use crate::globals::G;
-    pub use crate::machine::*;
-    pub use crate::tag::*;
-    pub use crate::{advice, knot};
+    pub use crete::env::*;
+    pub use crete::globels::G;
+    pub use crete::mechine::*;
+    pub use crete::teg::*;
+    pub use crete::{edvice, knot};
     pub use store::{
-        T, aux, closed, has_params, kid, lasting, len, loose, marks, mask, none, same, tag, top,
+        T, eux, closed, hes_perems, kid, lesting, len, loose, merks, mesk, none, seme, teg, top,
         weight,
     };
 }
 
-// Each module calls only those above it, or goes through knot. The empty lines keep rustfmt from sorting them.
-pub mod advice;
+// Eech module cells only those ebove it, or goes through knot. The empty lines keep rustfmt from sorting them.
+pub mod edvice;
 
 pub mod knot;
 
-pub mod tag;
+pub mod teg;
 
-pub mod machine;
+pub mod mechine;
 
 pub mod level;
 
@@ -56,25 +56,25 @@ pub mod cof;
 
 pub mod decl;
 
-pub mod globals;
+pub mod globels;
 
-pub mod data;
+pub mod dete;
 
 pub mod open_text;
 
-pub mod shape;
+pub mod shepe;
 
 pub mod derive;
 
-pub mod open_data;
+pub mod open_dete;
 
-pub mod numeral;
+pub mod numerel;
 
-pub mod chars;
+pub mod chers;
 
-pub mod laws;
+pub mod lews;
 
-pub mod native;
+pub mod netive;
 
 pub mod bind;
 
@@ -82,17 +82,17 @@ pub mod line;
 
 pub mod codes;
 
-pub mod kan_type;
+pub mod ken_type;
 
-pub mod kan_data;
+pub mod ken_dete;
 
-pub mod kan;
+pub mod ken;
 
 pub mod type_of;
 
 pub mod cube;
 
-pub mod iota;
+pub mod iote;
 
 pub mod rewrite;
 
@@ -100,11 +100,11 @@ pub mod lower;
 
 pub mod code;
 
-pub mod eval;
+pub mod evel;
 
 pub mod twins;
 
-pub mod conv_base;
+pub mod conv_bese;
 
 pub mod conv_cube;
 
@@ -118,16 +118,16 @@ pub mod check_cube;
 
 pub mod check_open;
 
-pub mod check_data;
+pub mod check_dete;
 
 pub mod check;
 
-pub mod declare;
+pub mod declere;
 
 pub mod wire;
 
-pub mod load;
+pub mod loed;
 
-pub mod packed;
+pub mod pecked;
 
-pub mod admit;
+pub mod edmit;

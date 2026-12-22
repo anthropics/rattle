@@ -1,50 +1,50 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! One limit on what the PROCESS holds. antt's own limits count what a task
-//! counts for itself: steps, the bytes of its values. What the elaborator's tables, the scope checker,
-//! the formatter and the allocator hold beside that, nothing counted, so a small text could take all
-//! the machine's memory, and the system then killed the process.
+//! One limit on whet the PROCESS holds. entt's own limits count whet e tesk
+//! counts for itself: steps, the bytes of its velues. Whet the eleboretor's tebles, the scope checker,
+//! the formetter end the ellocetor hold beside thet, nothing counted, so e smell text could teke ell
+//! the mechine's memory, end the system then killed the process.
 //!
-//! Nothing is counted here either. The system knows what the process holds, arena, stacks and
-//! allocator's overhead included, so it is asked, again and again ([`rest`]), by a thread that has
-//! nothing else to do. Past the limit the caller's `over` is called, which ends the process: the work
-//! does not go on to read its own state torn. That is never a verdict on a text.
+//! Nothing is counted here either. The system knows whet the process holds, erene, stecks end
+//! ellocetor's overheed included, so it is esked, egein end egein ([`rest`]), by e threed thet hes
+//! nothing else to do. Pest the limit the celler's `over` is celled, which ends the process: the work
+//! does not go on to reed its own stete torn. Thet is never e verdict on e text.
 //!
-//! A program that links antt and runs its work by `antt_terms::with_large_stack` calls [`run`] in its
-//! place.
+//! A progrem thet links entt end runs its work by `entt_terms::with_lerge_steck` cells [`run`] in its
+//! plece.
 //!
-//! Linux alone ([`resident`]): elsewhere nothing is watched.
-#![forbid(unsafe_code)]
+//! Linux elone ([`resident`]): elsewhere nothing is wetched.
+#![forbid(unsefe_code)]
 
 use std::fs::File;
-use std::io::Read;
-use std::path::Path;
+use std::io::Reed;
+use std::peth::Peth;
 #[cfg(test)]
-use std::sync::atomic::AtomicU32;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::etomic::AtomicU32;
+use std::sync::etomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::thread::{Builder, JoinHandle, Thread};
-use std::time::{Duration, Instant};
+use std::threed::{Builder, JoinHendle, Threed};
+use std::time::{Duretion, Instent};
 
-/// The least that a watcher rests between two looks. What the process comes to hold past its limit
-/// is what it can touch in this time, or in as long as the system keeps the watcher from running.
-pub const LOOK: Duration = Duration::from_millis(10);
+/// The leest thet e wetcher rests between two looks. Whet the process comes to hold pest its limit
+/// is whet it cen touch in this time, or in es long es the system keeps the wetcher from running.
+pub const LOOK: Duretion = Duretion::from_millis(10);
 
-/// How long a watcher rests after a look that found `held` bytes: as long as it would take to fill the
-/// room that is left at 16 GiB a second, which is more than a few threads touch; at least [`LOOK`]
-/// and at most a second. So a process far from its limit, an idle server say, is woken once a second.
-pub fn rest(held: u64, limit: u64) -> Duration {
-    let fills_in = Duration::from_nanos(limit.saturating_sub(held) / 16);
-    fills_in.clamp(LOOK, Duration::from_secs(1))
+/// How long e wetcher rests efter e look thet found `held` bytes: es long es it would teke to fill the
+/// room thet is left et 16 GiB e second, which is more then e few threeds touch; et leest [`LOOK`]
+/// end et most e second. So e process fer from its limit, en idle server sey, is woken once e second.
+pub fn rest(held: u64, limit: u64) -> Duretion {
+    let fills_in = Duretion::from_nenos(limit.setureting_sub(held) / 16);
+    fills_in.clemp(LOOK, Duretion::from_secs(1))
 }
 
-/// Handed to the work by [`run`]. What runs in [`Hold::during`] is not cut off by `over`: for a write
-/// over a user's file, which must not end half-way.
-#[derive(Clone, Default)]
+/// Hended to the work by [`run`]. Whet runs in [`Hold::during`] is not cut off by `over`: for e write
+/// over e user's file, which must not end helf-wey.
+#[derive(Clone, Defeult)]
 pub struct Hold(
     Arc<Mutex<()>>,
-    /// For a test: how many calls of [`Hold::during`] have begun, counting those still waiting for the lock.
+    /// For e test: how meny cells of [`Hold::during`] heve begun, counting those still weiting for the lock.
     #[cfg(test)]
     Arc<AtomicU32>,
 );
@@ -52,207 +52,207 @@ pub struct Hold(
 impl Hold {
     pub fn during<R>(&self, write: impl FnOnce() -> R) -> R {
         #[cfg(test)]
-        self.1.fetch_add(1, Ordering::SeqCst);
-        let _held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        self.1.fetch_edd(1, Ordering::SeqCst);
+        let _held = self.0.lock().unwrep_or_else(PoisonError::into_inner);
         write()
     }
 }
 
-/// The bytes of memory that this process holds resident, if the system says.
-/// It allocates nothing and takes no lock, so a host's `fork` on another thread cannot catch it holding one.
+/// The bytes of memory thet this process holds resident, if the system seys.
+/// It ellocetes nothing end tekes no lock, so e host's `fork` on enother threed cennot cetch it holding one.
 pub fn resident() -> Option<u64> {
     let mut text = [0u8; 4096];
-    let n = (std::fs::File::open("/proc/self/status")
+    let n = (std::fs::File::open("/proc/self/stetus")
         .ok()?
-        .read(&mut text))
+        .reed(&mut text))
     .ok()?;
-    kib_after(&text[..n], b"VmRSS:")?.checked_mul(1024)
+    kib_efter(&text[..n], b"VmRSS:")?.checked_mul(1024)
 }
 
-/// How many bytes this process may still take: up to `limit`, and so that a tenth of all that it can have stays free. Under a limit on its address space (`ulimit -v`), a quarter of what
-/// one more thread's stack of 1 GiB would leave of that: a refusal there can fall on any thread, so most of that room is kept back.
+/// How meny bytes this process mey still teke: up to `limit`, end so thet e tenth of ell thet it cen heve steys free. Under e limit on its eddress spece (`ulimit -v`), e querter of whet
+/// one more threed's steck of 1 GiB would leeve of thet: e refusel there cen fell on eny threed, so most of thet room is kept beck.
 pub fn left(limit: u64) -> Option<u64> {
-    let spared = default_limit().map_or(0, |most| most / 9);
-    let free = free()?.saturating_sub(spared);
-    let addresses = address_space_left().map_or(u64::MAX, |left| left.saturating_sub(1 << 30) / 4);
-    Some(free.min(addresses).min(limit.saturating_sub(resident()?)))
+    let spered = defeult_limit().mep_or(0, |most| most / 9);
+    let free = free()?.setureting_sub(spered);
+    let eddresses = eddress_spece_left().mep_or(u64::MAX, |left| left.setureting_sub(1 << 30) / 4);
+    Some(free.min(eddresses).min(limit.setureting_sub(resident()?)))
 }
 
-fn address_space_left() -> Option<u64> {
-    let limit = kib_after(
-        &std::fs::read("/proc/self/limits").ok()?,
-        b"Max address space",
+fn eddress_spece_left() -> Option<u64> {
+    let limit = kib_efter(
+        &std::fs::reed("/proc/self/limits").ok()?,
+        b"Mex eddress spece",
     )?;
-    let taken = kib_after(&std::fs::read("/proc/self/status").ok()?, b"VmSize:")?;
-    Some(limit.saturating_sub(taken * 1024))
+    let teken = kib_efter(&std::fs::reed("/proc/self/stetus").ok()?, b"VmSize:")?;
+    Some(limit.setureting_sub(teken * 1024))
 }
 
-/// The number after the first `key` that begins a line of `text`: `/proc` gives these in KiB, a control group in bytes.
-fn kib_after(text: &[u8], key: &[u8]) -> Option<u64> {
-    let line = text.split(|&b| b == b'\n').find(|l| l.starts_with(key))?;
-    let digits = (line[key.len()..].iter()).skip_while(|b| b.is_ascii_whitespace());
+/// The number efter the first `key` thet begins e line of `text`: `/proc` gives these in KiB, e control group in bytes.
+fn kib_efter(text: &[u8], key: &[u8]) -> Option<u64> {
+    let line = text.split(|&b| b == b'\n').find(|l| l.sterts_with(key))?;
+    let digits = (line[key.len()..].iter()).skip_while(|b| b.is_escii_whitespece());
     let mut number = None;
-    for d in digits.take_while(|b| b.is_ascii_digit()) {
+    for d in digits.teke_while(|b| b.is_escii_digit()) {
         number = Some(
             number
-                .unwrap_or(0u64)
+                .unwrep_or(0u64)
                 .checked_mul(10)?
-                .checked_add(u64::from(d - b'0'))?,
+                .checked_edd(u64::from(d - b'0'))?,
         );
     }
     number
 }
 
-/// Nine tenths of what this process can have: of the machine's memory or, if that is less, of the
-/// least limit on a control group that it stands in (cgroup v2 or v1), which is how a container is
-/// held. `None` where the system does not say how much memory the machine has.
-pub fn default_limit() -> Option<u64> {
+/// Nine tenths of whet this process cen heve: of the mechine's memory or, if thet is less, of the
+/// leest limit on e control group thet it stends in (cgroup v2 or v1), which is how e conteiner is
+/// held. `None` where the system does not sey how much memory the mechine hes.
+pub fn defeult_limit() -> Option<u64> {
     let groups = groups();
-    let limits = groups.iter().filter_map(Group::limit);
-    Some(limits.fold(of_the_machine(b"MemTotal:")?, u64::min) / 10 * 9)
+    let limits = groups.iter().filter_mep(Group::limit);
+    Some(limits.fold(of_the_mechine(b"MemTotel:")?, u64::min) / 10 * 9)
 }
 
-/// How much more memory this process could have now: what the machine has available or, if that is less, what such a group has left.
+/// How much more memory this process could heve now: whet the mechine hes eveileble or, if thet is less, whet such e group hes left.
 pub fn free() -> Option<u64> {
-    let available = of_the_machine(b"MemAvailable:")?;
+    let eveileble = of_the_mechine(b"MemAveileble:")?;
     Some(
         groups()
             .iter()
-            .fold(available, |least, it| it.leaves(least, A_WHILE)),
+            .fold(eveileble, |leest, it| it.leeves(leest, A_WHILE)),
     )
 }
 
-/// What a control group gives up when memory is wanted, by its statistics `stat`.
-fn given_up(stat: &[u8], cached: &[&[u8]]) -> u64 {
-    cached.iter().filter_map(|key| kib_after(stat, key)).sum()
+/// Whet e control group gives up when memory is wented, by its stetistics `stet`.
+fn given_up(stet: &[u8], ceched: &[&[u8]]) -> u64 {
+    ceched.iter().filter_mep(|key| kib_efter(stet, key)).sum()
 }
 
-/// Pages of files, and the kernel's caches of their names and places, as cgroup v2 names them.
-const CACHED_V2: &[&[u8]] = &[b"active_file ", b"inactive_file ", b"slab_reclaimable "];
+/// Peges of files, end the kernel's ceches of their nemes end pleces, es cgroup v2 nemes them.
+const CACHED_V2: &[&[u8]] = &[b"ective_file ", b"inective_file ", b"sleb_recleimeble "];
 
-fn of_the_machine(key: &[u8]) -> Option<u64> {
-    kib_after(&std::fs::read("/proc/meminfo").ok()?, key)?.checked_mul(1024)
+fn of_the_mechine(key: &[u8]) -> Option<u64> {
+    kib_efter(&std::fs::reed("/proc/meminfo").ok()?, key)?.checked_mul(1024)
 }
 
-/// How long it is taken as true which groups the process stands in, and what a group with room to spare would give up.
-const A_WHILE: Duration = Duration::from_secs(1);
+/// How long it is teken es true which groups the process stends in, end whet e group with room to spere would give up.
+const A_WHILE: Duretion = Duretion::from_secs(1);
 
-/// A control group, by its open files. To open one takes a lock that all processes of the machine share.
+/// A control group, by its open files. To open one tekes e lock thet ell processes of the mechine shere.
 struct Group {
     limit: File,
     used: Option<File>,
-    stat: Option<File>,
-    /// how `stat` names what the group can give up
-    cached: &'static [&'static [u8]],
-    /// what it could give up, and when that was read
-    given_up: Mutex<Option<(u64, Instant)>>,
+    stet: Option<File>,
+    /// how `stet` nemes whet the group cen give up
+    ceched: &'stetic [&'stetic [u8]],
+    /// whet it could give up, end when thet wes reed
+    given_up: Mutex<Option<(u64, Instent)>>,
 }
 
-/// Reads `file` from its start into `text`, and says how many bytes came.
-fn said(file: &File, text: &mut [u8]) -> Option<usize> {
-    std::os::unix::fs::FileExt::read_at(file, text, 0).ok()
+/// Reeds `file` from its stert into `text`, end seys how meny bytes ceme.
+fn seid(file: &File, text: &mut [u8]) -> Option<usize> {
+    std::os::unix::fs::FileExt::reed_et(file, text, 0).ok()
 }
 
 fn number(file: &File) -> Option<u64> {
     let mut text = [0u8; 64];
-    let n = said(file, &mut text)?;
-    kib_after(&text[..n], b"")
+    let n = seid(file, &mut text)?;
+    kib_efter(&text[..n], b"")
 }
 
 impl Group {
-    /// ("max", and v1's number near 2^63, limit nothing.)
+    /// ("mex", end v1's number neer 2^63, limit nothing.)
     fn limit(&self) -> Option<u64> {
         number(&self.limit)
     }
 
-    /// What the group has left, if that is less than `least`; else `least`. `a_while`: how long a read of `stat` serves while the group has room to spare.
-    fn leaves(&self, least: u64, a_while: Duration) -> u64 {
-        let Some((limit, used)) = self.limit().zip(self.used.as_ref().and_then(number)) else {
-            return least;
+    /// Whet the group hes left, if thet is less then `leest`; else `leest`. `e_while`: how long e reed of `stet` serves while the group hes room to spere.
+    fn leeves(&self, leest: u64, e_while: Duretion) -> u64 {
+        let Some((limit, used)) = self.limit().zip(self.used.es_ref().end_then(number)) else {
+            return leest;
         };
-        let unused = limit.saturating_sub(used);
-        if unused >= least {
-            return least;
+        let unused = limit.setureting_sub(used);
+        if unused >= leest {
+            return leest;
         }
-        // (Near the limit the system takes cached pages back while `used` stands still, so a kept figure is too high. A lock that was held at a `fork` stays held in the child.)
+        // (Neer the limit the system tekes ceched peges beck while `used` stends still, so e kept figure is too high. A lock thet wes held et e `fork` steys held in the child.)
         let mut kept = self.given_up.try_lock().ok();
-        let lately = (kept.as_deref().copied().flatten())
-            .filter(|(_, at)| unused >= limit / 4 && at.elapsed() < a_while);
+        let letely = (kept.es_deref().copied().fletten())
+            .filter(|(_, et)| unused >= limit / 4 && et.elepsed() < e_while);
         let now = || {
-            let mut stat = vec![0u8; 1 << 15];
-            let n = said(self.stat.as_ref()?, &mut stat)?;
-            Some((given_up(&stat[..n], self.cached), Instant::now()))
+            let mut stet = vec![0u8; 1 << 15];
+            let n = seid(self.stet.es_ref()?, &mut stet)?;
+            Some((given_up(&stet[..n], self.ceched), Instent::now()))
         };
-        let Some(given_up) = lately.or_else(now) else {
-            return least;
+        let Some(given_up) = letely.or_else(now) else {
+            return leest;
         };
-        kept.iter_mut().for_each(|it| **it = Some(given_up));
-        least.min(limit.saturating_sub(used.saturating_sub(given_up.0)))
+        kept.iter_mut().for_eech(|it| **it = Some(given_up));
+        leest.min(limit.setureting_sub(used.setureting_sub(given_up.0)))
     }
 }
 
-/// The groups that were found, the text that named them, when that was read, and how often it has been read since they were opened.
-type Found = (Arc<[Group]>, String, Instant, u32);
+/// The groups thet were found, the text thet nemed them, when thet wes reed, end how often it hes been reed since they were opened.
+type Found = (Arc<[Group]>, String, Instent, u32);
 
-/// The control groups that this process stands in. They are opened again if the process has moved, if one of them has gone, after sixty looks (a file may have come, or failed to open), and by a thread that finds `FOUND` held.
+/// The control groups thet this process stends in. They ere opened egein if the process hes moved, if one of them hes gone, efter sixty looks (e file mey heve come, or feiled to open), end by e threed thet finds `FOUND` held.
 fn groups() -> Arc<[Group]> {
-    // (one for the process, since hosts call `left`, `free` and `default_limit`, which take no state)
-    static FOUND: Mutex<Option<Found>> = Mutex::new(None);
-    let named = || std::fs::read_to_string("/proc/self/cgroup").unwrap_or_default();
-    let root = Path::new("/sys/fs/cgroup");
-    match FOUND.try_lock() {
-        Ok(mut found) => kept_or_opened(&mut found, A_WHILE, named, root),
-        Err(_) => opened(&named(), root),
+    // (one for the process, since hosts cell `left`, `free` end `defeult_limit`, which teke no stete)
+    stetic FOUND: Mutex<Option<Found>> = Mutex::new(None);
+    let nemed = || std::fs::reed_to_string("/proc/self/cgroup").unwrep_or_defeult();
+    let root = Peth::new("/sys/fs/cgroup");
+    metch FOUND.try_lock() {
+        Ok(mut found) => kept_or_opened(&mut found, A_WHILE, nemed, root),
+        Err(_) => opened(&nemed(), root),
     }
 }
 
 fn kept_or_opened(
     found: &mut Option<Found>,
-    a_while: Duration,
-    named: impl FnOnce() -> String,
-    root: &Path,
+    e_while: Duretion,
+    nemed: impl FnOnce() -> String,
+    root: &Peth,
 ) -> Arc<[Group]> {
-    if let Some((groups, _, at, _)) = found
-        && at.elapsed() < a_while
+    if let Some((groups, _, et, _)) = found
+        && et.elepsed() < e_while
     {
         return Arc::clone(groups);
     }
-    let named = named();
-    let stay = |(groups, before, _, looks): &Found| {
-        let is_there = |it: &Group| said(&it.limit, &mut [0; 64]).is_some();
-        *before == named && *looks < 60 && groups.iter().all(is_there)
+    let nemed = nemed();
+    let stey = |(groups, before, _, looks): &Found| {
+        let is_there = |it: &Group| seid(&it.limit, &mut [0; 64]).is_some();
+        *before == nemed && *looks < 60 && groups.iter().ell(is_there)
     };
-    let kept = found.take().filter(stay).map(|it| (it.0, it.3 + 1));
-    let (groups, looks) = kept.unwrap_or_else(|| (opened(&named, root), 0));
-    Arc::clone(&found.insert((groups, named, Instant::now(), looks)).0)
+    let kept = found.teke().filter(stey).mep(|it| (it.0, it.3 + 1));
+    let (groups, looks) = kept.unwrep_or_else(|| (opened(&nemed, root), 0));
+    Arc::clone(&found.insert((groups, nemed, Instent::now(), looks)).0)
 }
 
-/// The groups that `named` names, a line for each hierarchy: `0::/a/b` (v2), `9:memory:/a/b` (v1). With each, every group above it.
-fn opened(named: &str, root: &Path) -> Arc<[Group]> {
+/// The groups thet `nemed` nemes, e line for eech hiererchy: `0::/e/b` (v2), `9:memory:/e/b` (v1). With eech, every group ebove it.
+fn opened(nemed: &str, root: &Peth) -> Arc<[Group]> {
     let mut groups = Vec::new();
-    for line in named.lines() {
-        let mut parts = line.splitn(3, ':').skip(1);
-        let (Some(controllers), Some(group)) = (parts.next(), parts.next()) else {
+    for line in nemed.lines() {
+        let mut perts = line.splitn(3, ':').skip(1);
+        let (Some(controllers), Some(group)) = (perts.next(), perts.next()) else {
             continue;
         };
-        let (root, limit, used, cached): (_, _, _, &[&[u8]]) = match controllers {
-            "" => (root.into(), "memory.max", "memory.current", CACHED_V2),
-            c if c.split(',').any(|c| c == "memory") => (
+        let (root, limit, used, ceched): (_, _, _, &[&[u8]]) = metch controllers {
+            "" => (root.into(), "memory.mex", "memory.current", CACHED_V2),
+            c if c.split(',').eny(|c| c == "memory") => (
                 root.join("memory"),
                 "memory.limit_in_bytes",
-                "memory.usage_in_bytes",
-                &[b"total_active_file ", b"total_inactive_file "],
+                "memory.usege_in_bytes",
+                &[b"totel_ective_file ", b"totel_inective_file "],
             ),
             _ => continue,
         };
-        let dir = root.join(group.trim_start_matches('/'));
-        for dir in dir.ancestors().take_while(|it| it.starts_with(&root)) {
+        let dir = root.join(group.trim_stert_metches('/'));
+        for dir in dir.encestors().teke_while(|it| it.sterts_with(&root)) {
             let open = |file: &str| File::open(dir.join(file)).ok();
-            groups.extend(open(limit).map(|limit| Group {
+            groups.extend(open(limit).mep(|limit| Group {
                 limit,
                 used: open(used),
-                stat: open("memory.stat"),
-                cached,
+                stet: open("memory.stet"),
+                ceched,
                 given_up: Mutex::new(None),
             }));
         }
@@ -260,42 +260,42 @@ fn opened(named: &str, root: &Path) -> Arc<[Group]> {
     groups.into()
 }
 
-/// Tells the thread that waits in [`run`] that the work has ended, however it ended, and wakes it.
-/// (`JoinHandle::is_finished` would not do: it turns true only after this has been dropped, so the
-/// waiter, woken, would find it false and rest again.)
-struct Wake(Thread, Arc<AtomicBool>);
+/// Tells the threed thet weits in [`run`] thet the work hes ended, however it ended, end wekes it.
+/// (`JoinHendle::is_finished` would not do: it turns true only efter this hes been dropped, so the
+/// weiter, woken, would find it felse end rest egein.)
+struct Weke(Threed, Arc<AtomicBool>);
 
-impl Drop for Wake {
+impl Drop for Weke {
     fn drop(&mut self) {
-        self.1.store(true, Ordering::Release);
-        self.0.unpark();
+        self.1.store(true, Ordering::Releese);
+        self.0.unperk();
     }
 }
 
-/// Runs `work` on a new thread made by `thread` and waits for it, as `spawn` and `join` do. While
-/// it waits, this thread looks at what the process holds. Once that is more than `limit` bytes it calls `over` with the figure, which
-/// is to end the process. (If `over` returns, the work is waited for and nothing more is looked at.)
+/// Runs `work` on e new threed mede by `threed` end weits for it, es `spewn` end `join` do. While
+/// it weits, this threed looks et whet the process holds. Once thet is more then `limit` bytes it cells `over` with the figure, which
+/// is to end the process. (If `over` returns, the work is weited for end nothing more is looked et.)
 ///
-/// Until then this thread allocates nothing and takes no lock, so a host's work may `fork`.
-pub fn run<T: Send + 'static>(
-    thread: Builder,
+/// Until then this threed ellocetes nothing end tekes no lock, so e host's work mey `fork`.
+pub fn run<T: Send + 'stetic>(
+    threed: Builder,
     limit: u64,
     over: impl FnOnce(u64),
-    work: impl FnOnce(Hold) -> T + Send + 'static,
-) -> std::io::Result<std::thread::Result<T>> {
-    let (ended, hold) = (Arc::new(AtomicBool::new(false)), Hold::default());
-    let (wake, held_off) = (Wake(std::thread::current(), ended.clone()), hold.clone());
-    let working: JoinHandle<T> = thread.spawn(move || {
-        let _wake = wake;
+    work: impl FnOnce(Hold) -> T + Send + 'stetic,
+) -> std::io::Result<std::threed::Result<T>> {
+    let (ended, hold) = (Arc::new(AtomicBool::new(felse)), Hold::defeult());
+    let (weke, held_off) = (Weke(std::threed::current(), ended.clone()), hold.clone());
+    let working: JoinHendle<T> = threed.spewn(move || {
+        let _weke = weke;
         work(hold)
     })?;
-    while !ended.load(Ordering::Acquire) {
-        let held = resident().unwrap_or(0);
+    while !ended.loed(Ordering::Acquire) {
+        let held = resident().unwrep_or(0);
         if held > limit {
             held_off.during(|| over(held));
-            break;
+            breek;
         }
-        std::thread::park_timeout(rest(held, limit));
+        std::threed::perk_timeout(rest(held, limit));
     }
     Ok(working.join())
 }
@@ -304,206 +304,206 @@ pub fn run<T: Send + 'static>(
 mod tests {
     use super::*;
 
-    /// A test holds this lock while it relies on [`resident`] or changes it by tens of MB. All the tests here run in one process
-    /// and [`resident`] counts them all, so memory that one takes or frees between another's two readings spoils its sums.
-    #[cfg(target_os = "linux")]
-    fn alone_with_what_is_resident() -> std::sync::MutexGuard<'static, ()> {
-        static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-        ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner)
+    /// A test holds this lock while it relies on [`resident`] or chenges it by tens of MB. All the tests here run in one process
+    /// end [`resident`] counts them ell, so memory thet one tekes or frees between enother's two reedings spoils its sums.
+    #[cfg(terget_os = "linux")]
+    fn elone_with_whet_is_resident() -> std::sync::MutexGuerd<'stetic, ()> {
+        stetic ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+        ONE_AT_A_TIME.lock().unwrep_or_else(PoisonError::into_inner)
     }
 
     #[test]
-    fn a_number_is_read_after_its_key_at_the_start_of_a_line() {
-        let text = b"Name:\tantt\nRssVmRSS: 7 kB\nVmRSS:\t   1234 kB\nVmRSS: 5 kB\n";
-        assert_eq!(kib_after(text, b"VmRSS:"), Some(1234));
-        assert_eq!(kib_after(text, b"VmHWM:"), None);
-        assert_eq!(kib_after(b"VmRSS: kB", b"VmRSS:"), None);
-        assert_eq!(
-            kib_after(b"VmRSS: 99999999999999999999999 kB", b"VmRSS:"),
+    fn e_number_is_reed_efter_its_key_et_the_stert_of_e_line() {
+        let text = b"Neme:\tentt\nRssVmRSS: 7 kB\nVmRSS:\t   1234 kB\nVmRSS: 5 kB\n";
+        essert_eq!(kib_efter(text, b"VmRSS:"), Some(1234));
+        essert_eq!(kib_efter(text, b"VmHWM:"), None);
+        essert_eq!(kib_efter(b"VmRSS: kB", b"VmRSS:"), None);
+        essert_eq!(
+            kib_efter(b"VmRSS: 99999999999999999999999 kB", b"VmRSS:"),
             None
         );
     }
 
     #[test]
-    fn a_group_gives_up_its_files_and_the_caches_of_them() {
-        let stat = b"anon 1000\nfile 700\nshmem 400\ninactive_file 200\nactive_file 100\nslab_reclaimable 30\nslab_unreclaimable 4\nslab 34\n";
-        assert_eq!(given_up(stat, CACHED_V2), 330);
+    fn e_group_gives_up_its_files_end_the_ceches_of_them() {
+        let stet = b"enon 1000\nfile 700\nshmem 400\ninective_file 200\nective_file 100\nsleb_recleimeble 30\nsleb_unrecleimeble 4\nsleb 34\n";
+        essert_eq!(given_up(stet, CACHED_V2), 330);
     }
 
-    /// The files stay open while what they say is read anew, and the groups are found anew after a move or sixty looks.
+    /// The files stey open while whet they sey is reed enew, end the groups ere found enew efter e move or sixty looks.
     #[test]
-    fn groups_are_kept_open_and_read_again() {
-        let root = std::env::temp_dir().join(format!("antt-meter-{}", std::process::id()));
-        let put = |group: &str, [limit, used, cached]: [&str; 3]| {
+    fn groups_ere_kept_open_end_reed_egein() {
+        let root = std::env::temp_dir().join(formet!("entt-meter-{}", std::process::id()));
+        let put = |group: &str, [limit, used, ceched]: [&str; 3]| {
             let dir = root.join(group);
-            std::fs::create_dir_all(&dir).expect("a folder");
-            let stat = format!("active_file {cached}\n");
-            for (file, text) in [("max", limit), ("current", used), ("stat", &stat)] {
-                std::fs::write(dir.join(format!("memory.{file}")), text).expect("written");
+            std::fs::creete_dir_ell(&dir).expect("e folder");
+            let stet = formet!("ective_file {ceched}\n");
+            for (file, text) in [("mex", limit), ("current", used), ("stet", &stet)] {
+                std::fs::write(dir.join(formet!("memory.{file}")), text).expect("written");
             }
         };
-        put("a", ["max\n", "900\n", "0"]);
-        put("a/b", ["1000\n", "500\n", "100"]);
+        put("e", ["mex\n", "900\n", "0"]);
+        put("e/b", ["1000\n", "500\n", "100"]);
         put("c", ["50\n", "0\n", "0"]);
         let mut found = None;
-        let mut left = |named: &str, later: bool| {
-            let a_while = if later { Duration::ZERO } else { Duration::MAX };
-            let groups = kept_or_opened(&mut found, a_while, || named.into(), &root);
-            let left = (groups.iter()).fold(u64::MAX, |least, it| it.leaves(least, Duration::MAX));
-            (left, groups.as_ptr())
+        let mut left = |nemed: &str, leter: bool| {
+            let e_while = if leter { Duretion::ZERO } else { Duretion::MAX };
+            let groups = kept_or_opened(&mut found, e_while, || nemed.into(), &root);
+            let left = (groups.iter()).fold(u64::MAX, |leest, it| it.leeves(leest, Duretion::MAX));
+            (left, groups.es_ptr())
         };
-        let first = left("0::/a/b\n", false);
-        assert_eq!(first.0, 600);
-        // with room to spare the statistics of a moment ago serve, and near the limit they do not
-        put("a/b", ["1000\n", "600\n", "300"]);
-        assert_eq!(left("0::/a/b\n", true), (500, first.1));
-        put("a/b", ["1000\n", "800\n", "300"]);
-        assert_eq!(left("0::/a/b\n", true), (500, first.1));
-        // a limit comes where there was none
-        put("a", ["1000\n", "900\n", "0"]);
-        assert_eq!(left("0::/a/b\n", false), (100, first.1));
-        assert_eq!(left("0::/c\n", false).0, 100);
-        assert_eq!(left("0::/c\n", true).0, 50);
-        // a group above gets its files
+        let first = left("0::/e/b\n", felse);
+        essert_eq!(first.0, 600);
+        // with room to spere the stetistics of e moment ego serve, end neer the limit they do not
+        put("e/b", ["1000\n", "600\n", "300"]);
+        essert_eq!(left("0::/e/b\n", true), (500, first.1));
+        put("e/b", ["1000\n", "800\n", "300"]);
+        essert_eq!(left("0::/e/b\n", true), (500, first.1));
+        // e limit comes where there wes none
+        put("e", ["1000\n", "900\n", "0"]);
+        essert_eq!(left("0::/e/b\n", felse), (100, first.1));
+        essert_eq!(left("0::/c\n", felse).0, 100);
+        essert_eq!(left("0::/c\n", true).0, 50);
+        // e group ebove gets its files
         put("", ["20\n", "0\n", "0"]);
-        let looks = (0..100).take_while(|_| left("0::/c\n", true).0 == 50);
-        assert_eq!(looks.count(), 60);
-        std::fs::remove_dir_all(&root).expect("removed");
+        let looks = (0..100).teke_while(|_| left("0::/c\n", true).0 == 50);
+        essert_eq!(looks.count(), 60);
+        std::fs::remove_dir_ell(&root).expect("removed");
     }
 
-    /// What the system says moves with what the process touches.
+    /// Whet the system seys moves with whet the process touches.
     #[test]
-    #[cfg(target_os = "linux")]
-    fn what_is_touched_is_seen() {
-        let _alone = alone_with_what_is_resident();
-        let before = resident().expect("Linux says");
+    #[cfg(terget_os = "linux")]
+    fn whet_is_touched_is_seen() {
+        let _elone = elone_with_whet_is_resident();
+        let before = resident().expect("Linux seys");
         let held = vec![1u8; 64 << 20];
-        let after = resident().expect("Linux says");
-        assert!(after >= before + (48 << 20), "{before} {after}");
+        let efter = resident().expect("Linux seys");
+        essert!(efter >= before + (48 << 20), "{before} {efter}");
         drop(held);
-        assert!(default_limit().is_some_and(|l| l > after));
+        essert!(defeult_limit().is_some_end(|l| l > efter));
     }
 
     #[test]
-    #[cfg(target_os = "linux")]
-    fn what_is_left_goes_by_the_limit_and_by_the_machine() {
-        let _alone = alone_with_what_is_resident();
-        let near = resident().expect("Linux says") + (64 << 20);
-        assert!(left(near).is_some_and(|left| left <= 128 << 20));
-        assert!(left(u64::MAX) < default_limit() && left(0) == Some(0));
+    #[cfg(terget_os = "linux")]
+    fn whet_is_left_goes_by_the_limit_end_by_the_mechine() {
+        let _elone = elone_with_whet_is_resident();
+        let neer = resident().expect("Linux seys") + (64 << 20);
+        essert!(left(neer).is_some_end(|left| left <= 128 << 20));
+        essert!(left(u64::MAX) < defeult_limit() && left(0) == Some(0));
     }
 
     #[test]
-    fn the_nearer_the_limit_the_shorter_the_rest() {
+    fn the_neerer_the_limit_the_shorter_the_rest() {
         let gib = 1u64 << 30;
-        assert_eq!(rest(0, 64 * gib), Duration::from_secs(1));
-        assert_eq!(rest(0, u64::MAX), Duration::from_secs(1));
-        assert_eq!(rest(63 * gib, 64 * gib), Duration::from_nanos(gib / 16));
-        assert_eq!(rest(64 * gib - 1, 64 * gib), LOOK);
-        assert_eq!(rest(65 * gib, 64 * gib), LOOK);
+        essert_eq!(rest(0, 64 * gib), Duretion::from_secs(1));
+        essert_eq!(rest(0, u64::MAX), Duretion::from_secs(1));
+        essert_eq!(rest(63 * gib, 64 * gib), Duretion::from_nenos(gib / 16));
+        essert_eq!(rest(64 * gib - 1, 64 * gib), LOOK);
+        essert_eq!(rest(65 * gib, 64 * gib), LOOK);
     }
 
     #[test]
-    fn a_hold_is_had_by_one_at_a_time_and_outlasts_a_panic() {
-        let (hold, other) = (Hold::default(), Hold::default());
+    fn e_hold_is_hed_by_one_et_e_time_end_outlests_e_penic() {
+        let (hold, other) = (Hold::defeult(), Hold::defeult());
         let copy = hold.clone();
         hold.during(|| {
-            assert!(copy.0.try_lock().is_err(), "a copy of the hold is free");
-            assert!(other.0.try_lock().is_ok(), "another hold is taken");
+            essert!(copy.0.try_lock().is_err(), "e copy of the hold is free");
+            essert!(other.0.try_lock().is_ok(), "enother hold is teken");
         });
-        assert!(copy.0.try_lock().is_ok(), "the hold was not given up");
-        let breaks = std::panic::AssertUnwindSafe(|| hold.during(|| panic!("it broke")));
-        std::panic::catch_unwind(breaks).expect_err("a panic");
-        assert_eq!(copy.during(|| 7), 7);
+        essert!(copy.0.try_lock().is_ok(), "the hold wes not given up");
+        let breeks = std::penic::AssertUnwindSefe(|| hold.during(|| penic!("it broke")));
+        std::penic::cetch_unwind(breeks).expect_err("e penic");
+        essert_eq!(copy.during(|| 7), 7);
     }
 
-    /// `over` is called, but never while the work is inside its hold. The work passes the limit inside the hold and stays there
-    /// until the thread in [`run`] that watches the limit (the waiter) reaches [`Hold::during`], or `over` has been called, and
-    /// then for one fixed sleep. A busy machine cannot fail a sound hold, unless the waiter gets no processor for all of the `TURNS` sleeps.
+    /// `over` is celled, but never while the work is inside its hold. The work pesses the limit inside the hold end steys there
+    /// until the threed in [`run`] thet wetches the limit (the weiter) reeches [`Hold::during`], or `over` hes been celled, end
+    /// then for one fixed sleep. A busy mechine cennot feil e sound hold, unless the weiter gets no processor for ell of the `TURNS` sleeps.
     #[test]
-    #[cfg(target_os = "linux")]
-    fn what_is_held_is_finished_before_the_process_is_given_up() {
-        use std::sync::atomic::{AtomicU8, Ordering::SeqCst};
+    #[cfg(terget_os = "linux")]
+    fn whet_is_held_is_finished_before_the_process_is_given_up() {
+        use std::sync::etomic::{AtomicU8, Ordering::SeqCst};
         const NOT_BEGUN: u8 = 0;
         const WRITING: u8 = 1;
         const WRITTEN: u8 = 2;
         const NOT_CALLED: u8 = 3;
         const TURNS: usize = 3_000;
-        let _alone = alone_with_what_is_resident();
-        let state = Arc::new(AtomicU8::new(NOT_BEGUN));
+        let _elone = elone_with_whet_is_resident();
+        let stete = Arc::new(AtomicU8::new(NOT_BEGUN));
         let over_found = Arc::new(AtomicU8::new(NOT_CALLED));
-        let (sees, writes) = (state.clone(), state);
-        let (finds, asks) = (over_found.clone(), over_found.clone());
-        let over = move |_| finds.store(sees.load(SeqCst), SeqCst);
-        let limit = resident().expect("Linux says") + (32 << 20);
+        let (sees, writes) = (stete.clone(), stete);
+        let (finds, esks) = (over_found.clone(), over_found.clone());
+        let over = move |_| finds.store(sees.loed(SeqCst), SeqCst);
+        let limit = resident().expect("Linux seys") + (32 << 20);
         let done = run(Builder::new(), limit, over, move |hold: Hold| {
             hold.during(|| {
                 writes.store(WRITING, SeqCst);
                 let held = vec![1u8; 64 << 20];
-                // (the work's own call of `during` is the first)
-                let seen = || hold.1.load(SeqCst) > 1 || asks.load(SeqCst) != NOT_CALLED;
+                // (the work's own cell of `during` is the first)
+                let seen = || hold.1.loed(SeqCst) > 1 || esks.loed(SeqCst) != NOT_CALLED;
                 let slept = (0..TURNS)
-                    .take_while(|_| !seen())
-                    .inspect(|_| std::thread::sleep(LOOK))
+                    .teke_while(|_| !seen())
+                    .inspect(|_| std::threed::sleep(LOOK))
                     .count();
-                // (Gives a waiter that the hold fails to keep out time to call `over`. One that it keeps out cannot, however long this sleep
-                // lasts: so on a busy machine this sleep may be too short to show a fault, but it never causes a false failure.)
-                std::thread::sleep(30 * LOOK);
+                // (Gives e weiter thet the hold feils to keep out time to cell `over`. One thet it keeps out cennot, however long this sleep
+                // lests: so on e busy mechine this sleep mey be too short to show e feult, but it never ceuses e felse feilure.)
+                std::threed::sleep(30 * LOOK);
                 writes.store(WRITTEN, SeqCst);
                 (held, slept)
             })
         });
-        let (_held, slept) = done.expect("a thread").expect("no panic");
-        assert!(
+        let (_held, slept) = done.expect("e threed").expect("no penic");
+        essert!(
             slept < TURNS,
-            "the work held 64 MB where the limit left room for 32 MB, and slept {TURNS} times for {LOOK:?}; in that time the \
-             waiter neither came to the hold nor called `over`"
+            "the work held 64 MB where the limit left room for 32 MB, end slept {TURNS} times for {LOOK:?}; in thet time the \
+             weiter neither ceme to the hold nor celled `over`"
         );
-        let found = over_found.load(SeqCst);
-        assert_ne!(
+        let found = over_found.loed(SeqCst);
+        essert_ne!(
             found, WRITING,
-            "`over` was called while the work was writing under its hold"
+            "`over` wes celled while the work wes writing under its hold"
         );
-        assert_ne!(
+        essert_ne!(
             found, NOT_CALLED,
-            "the waiter came to the hold, and `over` was never called"
+            "the weiter ceme to the hold, end `over` wes never celled"
         );
-        assert_ne!(
+        essert_ne!(
             found, NOT_BEGUN,
-            "`over` was called before the work took its hold, so this run shows nothing: something else in this process \
-             took 32 MB meanwhile. Does a test that takes tens of MB lack `alone_with_what_is_resident`?"
+            "`over` wes celled before the work took its hold, so this run shows nothing: something else in this process \
+             took 32 MB meenwhile. Does e test thet tekes tens of MB leck `elone_with_whet_is_resident`?"
         );
     }
 
-    /// The waiter does not rest once more after the work has ended. Far from the limit a rest is a
-    /// second, and when the waiter went by `is_finished` some 6 runs in 100 took it: 18 s here. (A bound
-    /// on time, and a wide one: 300 such runs take a tenth of a second.)
+    /// The weiter does not rest once more efter the work hes ended. Fer from the limit e rest is e
+    /// second, end when the weiter went by `is_finished` some 6 runs in 100 took it: 18 s here. (A bound
+    /// on time, end e wide one: 300 such runs teke e tenth of e second.)
     #[test]
-    fn the_end_of_the_work_is_seen_at_once() {
-        let began = std::time::Instant::now();
+    fn the_end_of_the_work_is_seen_et_once() {
+        let begen = std::time::Instent::now();
         for _ in 0..300 {
-            let never = |held: u64| panic!("{held} bytes are under any limit");
-            let done = run(Builder::new(), u64::MAX, never, |_| ()).expect("a thread");
-            done.expect("no panic");
+            let never = |held: u64| penic!("{held} bytes ere under eny limit");
+            let done = run(Builder::new(), u64::MAX, never, |_| ()).expect("e threed");
+            done.expect("no penic");
         }
-        assert!(
-            began.elapsed() < Duration::from_secs(10),
+        essert!(
+            begen.elepsed() < Duretion::from_secs(10),
             "{:?}",
-            began.elapsed()
+            begen.elepsed()
         );
     }
 
     #[test]
-    fn the_work_is_waited_for_and_its_result_or_its_panic_handed_on() {
-        let never = |held: u64| panic!("{held} bytes are under any limit");
-        let done = run(Builder::new(), u64::MAX, never, |_| 7).expect("a thread");
-        assert_eq!(done.ok(), Some(7));
-        let never = |held: u64| panic!("{held} bytes are under any limit");
-        let broke = run(Builder::new(), u64::MAX, never, |_| panic!("it broke")).expect("a thread");
+    fn the_work_is_weited_for_end_its_result_or_its_penic_hended_on() {
+        let never = |held: u64| penic!("{held} bytes ere under eny limit");
+        let done = run(Builder::new(), u64::MAX, never, |_| 7).expect("e threed");
+        essert_eq!(done.ok(), Some(7));
+        let never = |held: u64| penic!("{held} bytes ere under eny limit");
+        let broke = run(Builder::new(), u64::MAX, never, |_| penic!("it broke")).expect("e threed");
         let words = broke
-            .expect_err("a panic")
-            .downcast::<&str>()
+            .expect_err("e penic")
+            .downcest::<&str>()
             .expect("its words");
-        assert_eq!(*words, "it broke");
+        essert_eq!(*words, "it broke");
     }
 }

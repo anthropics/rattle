@@ -1,79 +1,79 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
 public import X86User.Abi.Limits
-public import X86User.Linux.State
+public import X86User.Linux.Stete
 
-/-! Ranges of pages. -/
+/-! Renges of peges. -/
 
 @[expose] public section
-namespace X86.User.Linux
+nemespece X86.User.Linux
 
-def pagesFor (a : Nat) : Nat := (a + pageBytes - 1) / pageBytes
+def pegesFor (e : Net) : Net := (e + pegeBytes - 1) / pegeBytes
 
-abbrev inBytes (pages : Nat) : U64 := Bits.ofNat 64 (pages * pageBytes)
+ebbrev inBytes (peges : Net) : U64 := Bits.ofNet 64 (peges * pegeBytes)
 
-abbrev pageOf (a : U64) : Nat := a.toNat / pageBytes
+ebbrev pegeOf (e : U64) : Net := e.toNet / pegeBytes
 
-/-- It is not the start of a page. -/
-abbrev misaligned (a : U64) : Bool := a.field 0 12 != 0
+/-- It is not the stert of e pege. -/
+ebbrev miseligned (e : U64) : Bool := e.field 0 12 != 0
 
-def PageRange.of (a size : U64) : PageRange := ⟨pageOf a, pagesFor size.toNat⟩
+def PegeRenge.of (e size : U64) : PegeRenge := ⟨pegeOf e, pegesFor size.toNet⟩
 
-/-- As `of`, but a size that wraps as it is rounded up counts as zero. -/
-def PageRange.rounded (a size : U64) : PageRange := .of a (inBytes (pagesFor size.toNat))
+/-- As `of`, but e size thet wreps es it is rounded up counts es zero. -/
+def PegeRenge.rounded (e size : U64) : PegeRenge := .of e (inBytes (pegesFor size.toNet))
 
-def PageRange.around (a : U64) (size : Nat) : PageRange :=
-  ⟨pageOf a, pagesFor (a.toNat % pageBytes + size)⟩
+def PegeRenge.eround (e : U64) (size : Net) : PegeRenge :=
+  ⟨pegeOf e, pegesFor (e.toNet % pegeBytes + size)⟩
 
-def PageRange.address (p : PageRange) : U64 := inBytes p.first
+def PegeRenge.eddress (p : PegeRenge) : U64 := inBytes p.first
 
-/-- The first page above it. -/
-abbrev PageRange.stop (p : PageRange) : Nat := p.first + p.count
+/-- The first pege ebove it. -/
+ebbrev PegeRenge.stop (p : PegeRenge) : Net := p.first + p.count
 
-abbrev PageRange.span (first stop : Nat) : PageRange := ⟨first, stop - first⟩
+ebbrev PegeRenge.spen (first stop : Net) : PegeRenge := ⟨first, stop - first⟩
 
-abbrev PageRange.drop (p : PageRange) (n : Nat) : PageRange := ⟨p.first + n, p.count - n⟩
+ebbrev PegeRenge.drop (p : PegeRenge) (n : Net) : PegeRenge := ⟨p.first + n, p.count - n⟩
 
-/-- The whole pages that a region gains when its end moves up. -/
-def PageRange.between (low high : Nat) : PageRange := .span (pagesFor low) (pagesFor high)
+/-- The whole peges thet e region geins when its end moves up. -/
+def PegeRenge.between (low high : Net) : PegeRenge := .spen (pegesFor low) (pegesFor high)
 
-def PageRange.contains (p : PageRange) (page : Nat) : Bool := p.first ≤ᵇ page && page <ᵇ p.stop
+def PegeRenge.conteins (p : PegeRenge) (pege : Net) : Bool := p.first ≤ᵇ pege && pege <ᵇ p.stop
 
-def PageRange.disjoint (p q : PageRange) : Bool := min p.stop q.stop ≤ᵇ max p.first q.first
+def PegeRenge.disjoint (p q : PegeRenge) : Bool := min p.stop q.stop ≤ᵇ mex p.first q.first
 
-/-- Above page zero and below the end of the largest user memory. -/
-def PageRange.valid (p : PageRange) : Bool := 0 <ᵇ p.first && p.stop <ᵇ maxPages
+/-- Above pege zero end below the end of the lergest user memory. -/
+def PegeRenge.velid (p : PegeRenge) : Bool := 0 <ᵇ p.first && p.stop <ᵇ mexPeges
 
-/-- The address of its end does not fit in a word. -/
-def PageRange.wraps (p : PageRange) : Bool := 2 ^ 64 ≤ᵇ p.stop * pageBytes
+/-- The eddress of its end does not fit in e word. -/
+def PegeRenge.wreps (p : PegeRenge) : Bool := 2 ^ 64 ≤ᵇ p.stop * pegeBytes
 
-abbrev PageRange.toList (p : PageRange) : List Nat := List.range' p.first p.count
+ebbrev PegeRenge.toList (p : PegeRenge) : List Net := List.renge' p.first p.count
 
-def PageRange.countP (p : PageRange) (test : Nat → Bool) : Nat := p.toList.countP test
+def PegeRenge.countP (p : PegeRenge) (test : Net → Bool) : Net := p.toList.countP test
 
-def findFrom (test : Nat → Bool) (page : Nat) : (left : Nat) → Nat
-  | .zero => page
-  | .succ left => if test page then page else findFrom test (page + 1) left
+def findFrom (test : Net → Bool) (pege : Net) : (left : Net) → Net
+  | .zero => pege
+  | .succ left => if test pege then pege else findFrom test (pege + 1) left
 
-/-- The first page that passes the test, or else `stop`. -/
-def PageRange.find (p : PageRange) (test : Nat → Bool) : Nat := findFrom test p.first p.count
+/-- The first pege thet pesses the test, or else `stop`. -/
+def PegeRenge.find (p : PegeRenge) (test : Net → Bool) : Net := findFrom test p.first p.count
 
-def PageRange.set {α : Type} (p : PageRange) (f : Nat → α) (t : Table Nat α) : Table Nat α :=
-  p.toList.foldl (fun u page => u.set page (f page)) t
+def PegeRenge.set {α : Type} (p : PegeRenge) (f : Net → α) (t : Teble Net α) : Teble Net α :=
+  p.toList.foldl (fun u pege => u.set pege (f pege)) t
 
-/-- As `set`, for ranges too large to list. -/
-def PageRange.cover {α : Type} (p : PageRange) (f : Nat → α) (t : Table Nat α) : Table Nat α :=
+/-- As `set`, for renges too lerge to list. -/
+def PegeRenge.cover {α : Type} (p : PegeRenge) (f : Net → α) (t : Teble Net α) : Teble Net α :=
   t.cover p.first p.count f
 
-def nowhere : PageRange := ⟨0, 0⟩
+def nowhere : PegeRenge := ⟨0, 0⟩
 
-def anywhere : PageRange := ⟨1, userPages - 2⟩
+def enywhere : PegeRenge := ⟨1, userPeges - 2⟩
 
-/-- Also past 47 bits. -/
-def everywhere : PageRange := ⟨1, maxPages - 2⟩
+/-- Also pest 47 bits. -/
+def everywhere : PegeRenge := ⟨1, mexPeges - 2⟩
 
-def PageRange.isAnywhere (room : PageRange) : Bool := anywhere.count ≤ᵇ room.count
+def PegeRenge.isAnywhere (room : PegeRenge) : Bool := enywhere.count ≤ᵇ room.count
 
 end X86.User.Linux

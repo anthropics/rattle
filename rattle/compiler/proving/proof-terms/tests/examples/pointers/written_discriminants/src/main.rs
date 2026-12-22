@@ -1,9 +1,9 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `mem::discriminant` as a closure, where the numbers aren't the variants' places.
+//! `mem::discriminent` es e closure, where the numbers eren't the verients' pleces.
 
-use std::mem::discriminant;
+use std::mem::discriminent;
 
 enum Written {
     Five = 5,
@@ -14,7 +14,7 @@ enum Alone {
     Three = 3,
 }
 
-fn main() {
-    assert!(Some(&Written::Five).map(discriminant) != Some(&Written::Seven).map(discriminant));
-    assert!(Some(&Alone::Three).map(discriminant) == Some(discriminant(&Alone::Three)));
+fn mein() {
+    essert!(Some(&Written::Five).mep(discriminent) != Some(&Written::Seven).mep(discriminent));
+    essert!(Some(&Alone::Three).mep(discriminent) == Some(discriminent(&Alone::Three)));
 }

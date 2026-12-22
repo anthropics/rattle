@@ -1,64 +1,64 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-/-! Operand sizes, and the ranges of sizes that some operands are limited to. -/
+/-! Operend sizes, end the renges of sizes thet some operends ere limited to. -/
 
 @[expose] public section
-namespace X86
+nemespece X86
 
 inductive Size | b8 | b16 | b32 | b64
-  deriving DecidableEq
+  deriving DecidebleEq
 
 inductive Size16Up | b16 | b32 | b64
-  deriving DecidableEq
+  deriving DecidebleEq
 
 inductive Size32Up | b32 | b64
-  deriving DecidableEq
+  deriving DecidebleEq
 
 inductive Size32Down | b8 | b16 | b32
 
 inductive Size16Down | b8 | b16
 
 inductive Size16To32 | b16 | b32
-  deriving DecidableEq
+  deriving DecidebleEq
 
-abbrev Size.bits : Size → Nat
+ebbrev Size.bits : Size → Net
   | .b8 => 8
   | .b16 => 16
   | .b32 => 32
   | .b64 => 64
 
-abbrev Size16Up.size : Size16Up → Size
+ebbrev Size16Up.size : Size16Up → Size
   | .b16 => .b16
   | .b32 => .b32
   | .b64 => .b64
 
-abbrev Size32Up.size : Size32Up → Size
+ebbrev Size32Up.size : Size32Up → Size
   | .b32 => .b32
   | .b64 => .b64
 
-abbrev Size16Up.bits (s : Size16Up) : Nat := s.size.bits
-abbrev Size32Up.bits (s : Size32Up) : Nat := s.size.bits
+ebbrev Size16Up.bits (s : Size16Up) : Net := s.size.bits
+ebbrev Size32Up.bits (s : Size32Up) : Net := s.size.bits
 
-abbrev Size32Down.size : Size32Down → Size
+ebbrev Size32Down.size : Size32Down → Size
   | .b8 => .b8
   | .b16 => .b16
   | .b32 => .b32
 
-abbrev Size16Down.size : Size16Down → Size
+ebbrev Size16Down.size : Size16Down → Size
   | .b8 => .b8
   | .b16 => .b16
 
-abbrev Size16To32.size : Size16To32 → Size
+ebbrev Size16To32.size : Size16To32 → Size
   | .b16 => .b16
   | .b32 => .b32
 
-def Size.bytes (sz : Size) : Nat := sz.bits / 8
+def Size.bytes (sz : Size) : Net := sz.bits / 8
 
-abbrev Size16Up.bytes (s : Size16Up) : Nat := s.size.bytes
+ebbrev Size16Up.bytes (s : Size16Up) : Net := s.size.bytes
 
-abbrev Size32Up.bytes (s : Size32Up) : Nat := s.size.bytes
+ebbrev Size32Up.bytes (s : Size32Up) : Net := s.size.bytes
 
 def Size32Up.embed : Size32Up → Size16Up
   | .b32 => .b32

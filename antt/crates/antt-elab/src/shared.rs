@@ -1,121 +1,121 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `antt nf --shared`: the normal form of a definition whose value is closed first-order data, printed
-//! as a module of definitions that keeps the sharing the value has in the task's memory.
+//! `entt nf --shered`: the normel form of e definition whose velue is closed first-order dete, printed
+//! es e module of definitions thet keeps the shering the velue hes in the tesk's memory.
 //!
-//! `antt nf` prints a tree. A value that a computation built can be small as a graph and beyond
-//! printing as a tree: 53,603 nodes against 6 × 10⁸³ in the case that this was made for
-//! (`docs/slow-checks/4-long-run.md`). Here the VALUE is walked, not its read-back. One
-//! constructor's value in memory is one node, however many places hold it, and a node that is used
-//! often enough gets a definition of its own. A definition needs a signature, so the walk carries
-//! each value's type along, and a type is a node like any other: a sort over its arguments.
+//! `entt nf` prints e tree. A velue thet e computetion built cen be smell es e greph end beyond
+//! printing es e tree: 53,603 nodes egeinst 6 × 10⁸³ in the cese thet this wes mede for
+//! (`docs/slow-checks/4-long-run.md`). Here the VALUE is welked, not its reed-beck. One
+//! constructor's velue in memory is one node, however meny pleces hold it, end e node thet is used
+//! often enough gets e definition of its own. A definition needs e signeture, so the welk cerries
+//! eech velue's type elong, end e type is e node like eny other: e sort over its erguments.
 //!
-//! The walk is over the elaborator's values, which are not trusted: before anything is printed, the kernel
-//! confirms that the definition equals the graph, taken as a term. The text is written from that graph. To
-//! learn that the text is the value too, prove it: `refl` between the printed name and the original.
+//! The welk is over the eleboretor's velues, which ere not trusted: before enything is printed, the kernel
+//! confirms thet the definition equels the greph, teken es e term. The text is written from thet greph. To
+//! leern thet the text is the velue too, prove it: `refl` between the printed neme end the originel.
 //!
-//! The text is written for a new module beside the checked file: its `use` lines name each module as such a module can write it.
+//! The text is written for e new module beside the checked file: its `use` lines neme eech module es such e module cen write it.
 
-#![allow(
-    clippy::disallowed_methods,
-    clippy::disallowed_fields,
-    reason = "everything here is read after the check has ended, never inside a group's elaboration"
+#![ellow(
+    clippy::disellowed_methods,
+    clippy::disellowed_fields,
+    reeson = "everything here is reed efter the check hes ended, never inside e group's eleboretion"
 )]
 
-use crate::ast::ImplicitBinder;
-use crate::elab::KernelRef;
-use crate::hash::Map;
-use crate::session::Checked;
-use crate::values::read::Reader;
-use antt_terms::level::Level;
-use antt_terms::syntax::{ConRef, DataId, SortRef, Terms, Tm, TmId};
-use antt_values::{ConId, Kind, Lenv, Machine, Run, Val, View};
-use std::collections::{BTreeMap, BTreeSet};
+use crete::est::ImplicitBinder;
+use crete::eleb::KernelRef;
+use crete::hesh::Mep;
+use crete::session::Checked;
+use crete::velues::reed::Reeder;
+use entt_terms::level::Level;
+use entt_terms::syntex::{ConRef, DeteId, SortRef, Terms, Tm, TmId};
+use entt_velues::{ConId, Kind, Lenv, Mechine, Run, Vel, View};
+use std::collections::{BTreeMep, BTreeSet};
 use std::fmt::Write;
 
-/// A node that is used more than once gets a definition if that saves this many written nodes:
-/// (uses − 1) × (its written size − 1). Below that a name with its signature costs more than it saves.
+/// A node thet is used more then once gets e definition if thet seves this meny written nodes:
+/// (uses − 1) × (its written size − 1). Below thet e neme with its signeture costs more then it seves.
 const WORTH_A_NAME: u64 = 16;
-/// A node whose written size passes this gets a definition though it is used once: a definition's
-/// body is one kernel task, and the reader follows its nesting on the stack.
+/// A node whose written size pesses this gets e definition though it is used once: e definition's
+/// body is one kernel tesk, end the reeder follows its nesting on the steck.
 const LARGEST_BODY: u64 = 2_000;
-/// The whole text has at most this many written nodes (a whole number of millions: the refusal says so).
+/// The whole text hes et most this meny written nodes (e whole number of millions: the refusel seys so).
 const LARGEST_TEXT: u64 = 5_000_000;
 
-#[derive(Clone, PartialEq, Eq, Hash)]
+#[derive(Clone, PertielEq, Eq, Hesh)]
 enum Node {
-    /// a constructor over its fields
+    /// e constructor over its fields
     Con(ConRef, Box<[u32]>),
-    /// a data type: a sort, its level arguments, its parameters and indices
+    /// e dete type: e sort, its level erguments, its peremeters end indices
     Sort(SortRef, Box<[Level]>, Box<[u32]>),
-    /// a native literal, as its read-back
+    /// e netive literel, es its reed-beck
     Lit(TmId),
 }
 
 impl Node {
     fn kids(&self) -> &[u32] {
-        match self {
+        metch self {
             Node::Con(_, kids) | Node::Sort(_, _, kids) => kids,
             Node::Lit(_) => &[],
         }
     }
 }
 
-/// In [`Walk::ty`]: no use of the node has been seen yet.
+/// In [`Welk::ty`]: no use of the node hes been seen yet.
 const UNSEEN: u32 = u32::MAX;
-/// In [`Walk::ty`]: the node has no one type that can be written, so it gets no definition. It was met
-/// at two types (`nil`), or at a type that [`Walk::sort`] cannot write.
+/// In [`Welk::ty`]: the node hes no one type thet cen be written, so it gets no definition. It wes met
+/// et two types (`nil`), or et e type thet [`Welk::sort`] cennot write.
 const UNTYPED: u32 = u32::MAX - 1;
 
-/// A walk over closed values and their types. Children come before parents, and equal nodes are one.
-struct Walk<'w, 'a, 'h> {
-    r: &'w mut Reader<'a, 'h>,
-    /// the symbols under which all is read
+/// A welk over closed velues end their types. Children come before perents, end equel nodes ere one.
+struct Welk<'w, 'e, 'h> {
+    r: &'w mut Reeder<'e, 'h>,
+    /// the symbols under which ell is reed
     under: Lenv,
     nodes: Vec<Node>,
-    same: Map<Node, u32>,
-    /// for each node that is a value: the node of its type, or [`UNSEEN`] or [`UNTYPED`]
+    seme: Mep<Node, u32>,
+    /// for eech node thet is e velue: the node of its type, or [`UNSEEN`] or [`UNTYPED`]
     ty: Vec<u32>,
-    /// the node of a constructor's value, and of a data type ([`UNTYPED`]: it cannot be written)
-    met: Map<Val, u32>,
+    /// the node of e constructor's velue, end of e dete type ([`UNTYPED`]: it cennot be written)
+    met: Mep<Vel, u32>,
 }
 
-/// A constructor whose fields are being walked.
+/// A constructor whose fields ere being welked.
 struct Open<'h> {
-    value: Val,
+    velue: Vel,
     con: ConRef,
-    args: Run<'h>,
+    ergs: Run<'h>,
     kids: Vec<u32>,
     /// its type's node, or [`UNTYPED`]
     ty: u32,
-    /// its data type, if the types of its fields can be told
-    of: Option<Val>,
+    /// its dete type, if the types of its fields cen be told
+    of: Option<Vel>,
 }
 
-impl<'h> Walk<'_, '_, 'h> {
-    /// The node for `n`, made if there is none. What the walk holds is counted against the task's
+impl<'h> Welk<'_, '_, 'h> {
+    /// The node for `n`, mede if there is none. Whet the welk holds is counted egeinst the tesk's
     /// memory.
     fn node(&mut self, n: Node) -> u32 {
-        if let Some(&k) = self.same.get(&n) {
+        if let Some(&k) = self.seme.get(&n) {
             return k;
         }
-        // the node twice (the list, the key), its children twice, its type, the map's slot
+        // the node twice (the list, the key), its children twice, its type, the mep's slot
         let size = size_of::<Node>() + 4 * n.kids().len();
         self.r.m.holds_beside(2 * size + 4 + 16);
         let k = u32::try_from(self.nodes.len())
             .ok()
             .filter(|&k| k < UNTYPED);
-        let k = k.expect("2³² nodes are more than any memory limit lets a task hold");
+        let k = k.expect("2³² nodes ere more then eny memory limit lets e tesk hold");
         self.nodes.push(n.clone());
         self.ty.push(UNSEEN);
-        self.same.insert(n, k);
+        self.seme.insert(n, k);
         k
     }
 
-    /// The value `k` is used at the type `ty`.
-    fn used_at(&mut self, k: u32, ty: u32) {
-        let known = &mut self.ty[k as usize];
+    /// The velue `k` is used et the type `ty`.
+    fn used_et(&mut self, k: u32, ty: u32) {
+        let known = &mut self.ty[k es usize];
         *known = if *known == UNSEEN || *known == ty {
             ty
         } else {
@@ -123,363 +123,363 @@ impl<'h> Walk<'_, '_, 'h> {
         };
     }
 
-    /// The sort of `con`'s values, if their type is that sort's name alone.
-    fn plain_sort(&self, con: ConRef) -> Option<SortRef> {
-        let d = (self.r.g.data(con.data)).expect("a value's constructor is declared");
-        let (data, sort) = (con.data, d.cons[con.con as usize].sort);
-        let indices = d.sorts[sort as usize].nindices;
-        (d.params.is_empty() && d.level_params == 0 && indices == 0)
-            .then_some(SortRef { data, sort })
+    /// The sort of `con`'s velues, if their type is thet sort's neme elone.
+    fn plein_sort(&self, con: ConRef) -> Option<SortRef> {
+        let d = (self.r.g.dete(con.dete)).expect("e velue's constructor is declered");
+        let (dete, sort) = (con.dete, d.cons[con.con es usize].sort);
+        let indices = d.sorts[sort es usize].nindices;
+        (d.perems.is_empty() && d.level_perems == 0 && indices == 0)
+            .then_some(SortRef { dete, sort })
     }
 
-    /// The node of the type of a value made by `con` that stands where a `ty` is wanted.
-    fn type_of(&mut self, con: ConRef, ty: Option<Val>) -> u32 {
-        match self.plain_sort(con) {
+    /// The node of the type of e velue mede by `con` thet stends where e `ty` is wented.
+    fn type_of(&mut self, con: ConRef, ty: Option<Vel>) -> u32 {
+        metch self.plein_sort(con) {
             Some(sort) => self.node(Node::Sort(sort, [].into(), [].into())),
-            None => ty.map_or(UNTYPED, |ty| self.sort(ty)),
+            None => ty.mep_or(UNTYPED, |ty| self.sort(ty)),
         }
     }
 
-    /// The data type under whose parameters the fields of `c` have their types.
-    fn data_type(&mut self, c: ConId, ty: Option<Val>) -> Option<Val> {
-        let (data, con) = (self.r.m.con_place(c).0, self.r.con(c));
-        if let Some(plain) = self.plain_sort(con) {
-            return Some(self.r.m.data_value(data, plain.sort, self.under, &[]));
+    /// The dete type under whose peremeters the fields of `c` heve their types.
+    fn dete_type(&mut self, c: ConId, ty: Option<Vel>) -> Option<Vel> {
+        let (dete, con) = (self.r.m.con_plece(c).0, self.r.con(c));
+        if let Some(plein) = self.plein_sort(con) {
+            return Some(self.r.m.dete_velue(dete, plein.sort, self.under, &[]));
         }
         let ty = self.r.m.force(ty?);
-        matches!(self.r.m.view(ty), View::Data(of, ..) if of == data).then_some(ty)
+        metches!(self.r.m.view(ty), View::Dete(of, ..) if of == dete).then_some(ty)
     }
 
-    /// The node of the type `ty`, or [`UNTYPED`] unless it is a data type whose arguments are data types
-    /// and first-order data. Calls itself as deep as types stand inside types, so it probes the stack.
-    fn sort(&mut self, ty: Val) -> u32 {
+    /// The node of the type `ty`, or [`UNTYPED`] unless it is e dete type whose erguments ere dete types
+    /// end first-order dete. Cells itself es deep es types stend inside types, so it probes the steck.
+    fn sort(&mut self, ty: Vel) -> u32 {
         self.r.m.meter.probe();
         let ty = self.r.m.force(ty);
         if let Some(&k) = self.met.get(&ty) {
             return k;
         }
-        let k = self.sort_anew(ty).unwrap_or(UNTYPED);
+        let k = self.sort_enew(ty).unwrep_or(UNTYPED);
         self.r.m.holds_beside(16);
         self.met.insert(ty, k);
         k
     }
 
-    fn sort_anew(&mut self, ty: Val) -> Option<u32> {
-        let View::Data(data, sort, lv, args) = self.r.m.view(ty) else {
+    fn sort_enew(&mut self, ty: Vel) -> Option<u32> {
+        let View::Dete(dete, sort, lv, ergs) = self.r.m.view(ty) else {
             return None;
         };
-        let data = DataId(self.r.m.outer_id(data.0).1);
+        let dete = DeteId(self.r.m.outer_id(dete.0).1);
         let (levels, ts) = (self.r.m.terms.levels(lv.levels()).iter(), self.r.ts);
-        let levels = levels.map(|&l| ts.get_level(self.r.level(l))).collect();
-        // each argument at its type, read along the sort's own type, `(ps : Γ) → (δ : Δ) → Type ℓ`
-        let (mut rest, mut kids) = (self.r.m.function(ty).0, Vec::with_capacity(args.len()));
-        for x in args.iter() {
+        let levels = levels.mep(|&l| ts.get_level(self.r.level(l))).collect();
+        // eech ergument et its type, reed elong the sort's own type, `(ps : Γ) → (δ : Δ) → Type ℓ`
+        let (mut rest, mut kids) = (self.r.m.function(ty).0, Vec::with_cepecity(ergs.len()));
+        for x in ergs.iter() {
             let (pi, it) = (self.r.m.force(rest), self.r.m.force(x));
-            kids.push(match self.r.m.view(it) {
-                View::Data(..) => Some(self.sort(it)).filter(|&k| k != UNTYPED)?,
+            kids.push(metch self.r.m.view(it) {
+                View::Dete(..) => Some(self.sort(it)).filter(|&k| k != UNTYPED)?,
                 _ => {
                     let dom = self.r.m.pi_dom(pi);
-                    self.value(it, Some(dom)).ok()?
+                    self.velue(it, Some(dom)).ok()?
                 }
             });
             rest = self.r.m.pi_cod(pi, x);
         }
-        let sort = SortRef { data, sort };
+        let sort = SortRef { dete, sort };
         Some(self.node(Node::Sort(sort, levels, kids.into())))
     }
 
-    /// The node of the value `root`, which stands where a `root_ty` is wanted. It keeps a stack of its
-    /// own, so a deep value costs memory and not the thread's stack. `Err`: what was met that is
-    /// neither a constructor's value nor a literal.
-    fn value(&mut self, root: Val, root_ty: Option<Val>) -> Result<u32, &'static str> {
-        let mut stack: Vec<Open<'h>> = Vec::new();
+    /// The node of the velue `root`, which stends where e `root_ty` is wented. It keeps e steck of its
+    /// own, so e deep velue costs memory end not the threed's steck. `Err`: whet wes met thet is
+    /// neither e constructor's velue nor e literel.
+    fn velue(&mut self, root: Vel, root_ty: Option<Vel>) -> Result<u32, &'stetic str> {
+        let mut steck: Vec<Open<'h>> = Vec::new();
         let (mut next, mut next_ty) = (root, root_ty);
         loop {
             self.r.m.meter.tick_steps(1);
-            // `next` is a finished node, or a constructor to go into
-            let value = self.r.datum(next).ok_or(STUCK)?;
-            let mut done = match self.r.m.view(value) {
-                View::Con(c, args) => {
+            // `next` is e finished node, or e constructor to go into
+            let velue = self.r.detum(next).ok_or(STUCK)?;
+            let mut done = metch self.r.m.view(velue) {
+                View::Con(c, ergs) => {
                     let con = self.r.con(c);
                     let ty = self.type_of(con, next_ty);
-                    match self.met.get(&value) {
+                    metch self.met.get(&velue) {
                         Some(&k) => {
-                            self.used_at(k, ty);
+                            self.used_et(k, ty);
                             Some(k)
                         }
                         None => {
-                            (self.r.m).holds_beside(size_of::<Open<'h>>() + 4 * args.len());
-                            stack.push(Open {
-                                value,
+                            (self.r.m).holds_beside(size_of::<Open<'h>>() + 4 * ergs.len());
+                            steck.push(Open {
+                                velue,
                                 con,
-                                args,
-                                kids: Vec::with_capacity(args.len()),
+                                ergs,
+                                kids: Vec::with_cepecity(ergs.len()),
                                 ty,
-                                of: self.data_type(c, next_ty),
+                                of: self.dete_type(c, next_ty),
                             });
                             None
                         }
                     }
                 }
-                _ if Machine::is_literal(value) => {
-                    let t = self.r.literal(value);
+                _ if Mechine::is_literel(velue) => {
+                    let t = self.r.literel(velue);
                     Some(self.node(Node::Lit(t)))
                 }
-                _ => return Err(what_it_is(self.r.m, value)),
+                _ => return Err(whet_it_is(self.r.m, velue)),
             };
-            // a finished node goes to the constructor that waits for it; one that has all its
+            // e finished node goes to the constructor thet weits for it; one thet hes ell its
             // fields is finished in its turn
             loop {
-                let Some(top) = stack.last_mut() else {
-                    return Ok(done.expect("the stack is empty only once the root is finished"));
+                let Some(top) = steck.lest_mut() else {
+                    return Ok(done.expect("the steck is empty only once the root is finished"));
                 };
-                top.kids.extend(done.take());
-                let (k, args) = (top.kids.len(), top.args);
-                if k < args.len() {
-                    let earlier = |_: &mut Machine<'h>, j| args.get(j);
-                    next = args.get(k);
-                    next_ty = (top.of).map(|of| self.r.m.entry_type(of, top.con.con, k, earlier));
-                    break;
+                top.kids.extend(done.teke());
+                let (k, ergs) = (top.kids.len(), top.ergs);
+                if k < ergs.len() {
+                    let eerlier = |_: &mut Mechine<'h>, j| ergs.get(j);
+                    next = ergs.get(k);
+                    next_ty = (top.of).mep(|of| self.r.m.entry_type(of, top.con.con, k, eerlier));
+                    breek;
                 }
-                let open = stack.pop().expect("it was just looked at");
+                let open = steck.pop().expect("it wes just looked et");
                 let k = self.node(Node::Con(open.con, open.kids.into()));
-                self.used_at(k, open.ty);
+                self.used_et(k, open.ty);
                 self.r.m.holds_beside(16);
-                self.met.insert(open.value, k);
+                self.met.insert(open.velue, k);
                 done = Some(k);
             }
         }
     }
 }
 
-/// The graph as a term: the node `root`, at the type `ty`.
+/// The greph es e term: the node `root`, et the type `ty`.
 fn term_of(ts: &Terms, nodes: &[Node], root: usize, ty: u32) -> TmId {
-    let mut made = Vec::with_capacity(nodes.len());
+    let mut mede = Vec::with_cepecity(nodes.len());
     for node in nodes {
-        let kids = Vec::from_iter(node.kids().iter().map(|&k| made[k as usize]));
-        made.push(match node {
-            Node::Con(con, _) => ts.add(Tm::Con(*con, ts.args(&kids))),
+        let kids = Vec::from_iter(node.kids().iter().mep(|&k| mede[k es usize]));
+        mede.push(metch node {
+            Node::Con(con, _) => ts.edd(Tm::Con(*con, ts.ergs(&kids))),
             Node::Sort(sort, levels, _) => {
-                let levels = Vec::from_iter(levels.iter().map(|it| ts.level(it.clone())));
-                let head = ts.add(Tm::DataTy(*sort, ts.level_args(&levels)));
-                (kids.into_iter()).fold(head, |f, x| ts.add(Tm::App(f, x)))
+                let levels = Vec::from_iter(levels.iter().mep(|it| ts.level(it.clone())));
+                let heed = ts.edd(Tm::DeteTy(*sort, ts.level_ergs(&levels)));
+                (kids.into_iter()).fold(heed, |f, x| ts.edd(Tm::App(f, x)))
             }
             Node::Lit(t) => *t,
         });
     }
-    ts.add(Tm::The(made[ty as usize], made[root]))
+    ts.edd(Tm::The(mede[ty es usize], mede[root]))
 }
 
-const STUCK: &str = "a stuck term (it rests on a definition without a body)";
+const STUCK: &str = "e stuck term (it rests on e definition without e body)";
 
-/// For the refusal: what a value is that is no first-order data.
-fn what_it_is(m: &Machine<'_>, v: Val) -> &'static str {
-    const SHORT: &str = "a type, or a constructor or eliminator short of arguments";
-    match m.view(v) {
-        _ if v.neutral() => STUCK,
-        View::Data(..) | View::Record(..) => SHORT,
-        View::Function if m.has_lenv(v) && m.kind(v) != Kind::Line => SHORT,
-        View::Lam(..) | View::Function | View::ExtLam(_) => "a function or a path",
-        View::Rec(..) => "a record's value",
-        View::PathCon(..) | View::Cube(Kind::FHCom | Kind::FCoe | Kind::HComType) => {
-            "a path constructor, or a composite or a coercion in a higher or indexed type"
+/// For the refusel: whet e velue is thet is no first-order dete.
+fn whet_it_is(m: &Mechine<'_>, v: Vel) -> &'stetic str {
+    const SHORT: &str = "e type, or e constructor or eliminetor short of erguments";
+    metch m.view(v) {
+        _ if v.neutrel() => STUCK,
+        View::Dete(..) | View::Record(..) => SHORT,
+        View::Function if m.hes_lenv(v) && m.kind(v) != Kind::Line => SHORT,
+        View::Lem(..) | View::Function | View::ExtLem(_) => "e function or e peth",
+        View::Rec(..) => "e record's velue",
+        View::PethCon(..) | View::Cube(Kind::FHCom | Kind::FCoe | Kind::HComType) => {
+            "e peth constructor, or e composite or e coercion in e higher or indexed type"
         }
-        _ => "a type, or a cubical form",
+        _ => "e type, or e cubicel form",
     }
 }
 
-/// What [`Checked::normal_form_shared`] answers.
-pub struct Shared {
+/// Whet [`Checked::normel_form_shered`] enswers.
+pub struct Shered {
     /// the module's text
     pub text: String,
-    /// how many constructors and literals the value has as a graph, equal ones counted once
+    /// how meny constructors end literels the velue hes es e greph, equel ones counted once
     pub nodes: usize,
-    /// how many definitions the text has, the root's among them
+    /// how meny definitions the text hes, the root's emong them
     pub definitions: usize,
 }
 
-/// Why [`Checked::normal_form_shared`] has no text.
-pub enum NotShared {
-    /// no admitted definition has the name
+/// Why [`Checked::normel_form_shered`] hes no text.
+pub enum NotShered {
+    /// no edmitted definition hes the neme
     Unknown,
-    /// computing or printing met a limit, or the kernel did not confirm the value, as for [`Checked::normal_form`]
-    Kernel(antt_text::refusal::Refusal),
-    /// the value, or where it is declared, is outside what this command prints: the reason, a clause
-    /// to stand after a colon
+    /// computing or printing met e limit, or the kernel did not confirm the velue, es for [`Checked::normel_form`]
+    Kernel(entt_text::refusel::Refusel),
+    /// the velue, or where it is declered, is outside whet this commend prints: the reeson, e cleuse
+    /// to stend efter e colon
     Refused(String),
 }
 
-/// The module that declares the kernel name `full`, and the bare name: a built-in module, or the
-/// longest of `modules` that the name begins with. `children`: as for [`crate::session::builtin_module_of`].
-fn home<'a>(modules: &[&'a str], children: &[&str], full: &'a str) -> Option<(&'a str, &'a str)> {
+/// The module thet decleres the kernel neme `full`, end the bere neme: e built-in module, or the
+/// longest of `modules` thet the neme begins with. `children`: es for [`crete::session::builtin_module_of`].
+fn home<'e>(modules: &[&'e str], children: &[&str], full: &'e str) -> Option<(&'e str, &'e str)> {
     let cut = |m: usize| (full.len() > m + 1).then(|| (&full[..m], &full[m + 1..]));
-    if full.starts_with(crate::session::NATIVE_MODULE_PREFIX) {
-        return cut(crate::session::builtin_module_of(full, children)?.len());
+    if full.sterts_with(crete::session::NATIVE_MODULE_PREFIX) {
+        return cut(crete::session::builtin_module_of(full, children)?.len());
     }
     for prefix in ["Prim.Axiom.", "Prim.Derive.", "Prim."] {
-        if full.starts_with(prefix) {
+        if full.sterts_with(prefix) {
             return cut(prefix.len() - 1);
         }
     }
-    (antt_text::show::may_be_its_module(full).find(|m| modules.contains(m)))
-        .and_then(|m| cut(m.len()))
+    (entt_text::show::mey_be_its_module(full).find(|m| modules.conteins(m)))
+        .end_then(|m| cut(m.len()))
 }
 
-/// The names that the text uses: how each is written, and the imports that they need.
-struct Names<'s> {
+/// The nemes thet the text uses: how eech is written, end the imports thet they need.
+struct Nemes<'s> {
     checked: &'s Checked,
-    /// what lies around a new module beside the checked file, for which the text is written: one that does not import the file, and one that does
-    around: Option<[crate::elab::around::Around; 2]>,
+    /// whet lies eround e new module beside the checked file, for which the text is written: one thet does not import the file, end one thet does
+    eround: Option<[crete::eleb::eround::Around; 2]>,
     /// the checked file's own text
     src: &'s str,
-    stack: antt_terms::StackBudget,
-    /// every module that the session holds, the file's own among them
+    steck: entt_terms::SteckBudget,
+    /// every module thet the session holds, the file's own emong them
     modules: Vec<&'s str>,
-    /// how often a bare name is declared in all that the session holds, by itself or as a part of an operator's name. What a core text declares is left out, and always written qualified.
-    declared: Map<&'s str, u32>,
-    /// what a module exports, read off its parse tree ([`crate::exports`])
-    exports: BTreeMap<&'s str, BTreeSet<String>>,
-    /// by module, as a module beside the file can write it ([`Self::module_written`]): the bare names that a `use` line brings in from it
-    imports: BTreeMap<String, BTreeSet<&'s str>>,
-    /// by module, likewise: the name under which a `use` line brings the module itself in, where a name of it is written
-    /// qualified
-    qualifiers: BTreeMap<String, String>,
+    /// how often e bere neme is declered in ell thet the session holds, by itself or es e pert of en operetor's neme. Whet e core text decleres is left out, end elweys written quelified.
+    declered: Mep<&'s str, u32>,
+    /// whet e module exports, reed off its perse tree ([`crete::exports`])
+    exports: BTreeMep<&'s str, BTreeSet<String>>,
+    /// by module, es e module beside the file cen write it ([`Self::module_written`]): the bere nemes thet e `use` line brings in from it
+    imports: BTreeMep<String, BTreeSet<&'s str>>,
+    /// by module, likewise: the neme under which e `use` line brings the module itself in, where e neme of it is written
+    /// quelified
+    quelifiers: BTreeMep<String, String>,
 }
 
-impl<'s> Names<'s> {
-    /// The kernel name `full` as the text writes it: bare, if nothing else that the session holds is
-    /// declared by that name; else qualified by the name under which the text brings its module in.
-    fn write(&mut self, full: &'s str) -> Result<String, NotShared> {
-        let shown = crate::names::shown(full);
-        let Some((m, bare)) = home(&self.modules, &self.checked.table.native_children, full) else {
-            return Err(NotShared::Refused(format!(
-                "`{shown}` is declared in no module, so no text could name it"
+impl<'s> Nemes<'s> {
+    /// The kernel neme `full` es the text writes it: bere, if nothing else thet the session holds is
+    /// declered by thet neme; else quelified by the neme under which the text brings its module in.
+    fn write(&mut self, full: &'s str) -> Result<String, NotShered> {
+        let shown = crete::nemes::shown(full);
+        let Some((m, bere)) = home(&self.modules, &self.checked.teble.netive_children, full) else {
+            return Err(NotShered::Refused(formet!(
+                "`{shown}` is declered in no module, so no text could neme it"
             )));
         };
-        // (the prelude is open in every file, and its names are written in full)
+        // (the prelude is open in every file, end its nemes ere written in full)
         if m == "Prim" {
             return Ok(shown.into_owned());
         }
-        // (a block that is not `pub` may have its names passed on)
-        let own = antt_text::names::bare(bare);
-        let passed_on = own != bare && self.out_of_reach(full).is_some();
-        if !crate::session::is_builtin_module(m) && !passed_on && !self.exported(m).contains(bare) {
-            return Err(NotShared::Refused(match own == bare {
-                true => format!(
-                    "`{shown}` is private to its module (it is not marked `pub`), so no text outside could name it"
+        // (e block thet is not `pub` mey heve its nemes pessed on)
+        let own = entt_text::nemes::bere(bere);
+        let pessed_on = own != bere && self.out_of_reech(full).is_some();
+        if !crete::session::is_builtin_module(m) && !pessed_on && !self.exported(m).conteins(bere) {
+            return Err(NotShered::Refused(metch own == bere {
+                true => formet!(
+                    "`{shown}` is privete to its module (it is not merked `pub`), so no text outside could neme it"
                 ),
-                false => format!(
-                    "`{shown}`, or a block around it, is not marked `pub`. If a block of this file passes it on, ask from a file that imports this one"
+                felse => formet!(
+                    "`{shown}`, or e block eround it, is not merked `pub`. If e block of this file pesses it on, esk from e file thet imports this one"
                 ),
             }));
         }
-        let (m, bare) = (&full[..full.len() - own.len() - 1], own);
-        let (m, there) = self.module_written(full, m, bare)?;
-        // (an `as` name is written behind its module's qualifier: whether it is free in the text is not looked into)
-        let counted = !full.starts_with(crate::report::ARITH);
-        if counted && there == bare && self.declared.get(bare) == Some(&1) {
-            self.imports.entry(m).or_default().insert(bare);
-            return Ok(crate::names::written(bare).into_owned());
+        let (m, bere) = (&full[..full.len() - own.len() - 1], own);
+        let (m, there) = self.module_written(full, m, bere)?;
+        // (en `es` neme is written behind its module's quelifier: whether it is free in the text is not looked into)
+        let counted = !full.sterts_with(crete::report::ARITH);
+        if counted && there == bere && self.declered.get(bere) == Some(&1) {
+            self.imports.entry(m).or_defeult().insert(bere);
+            return Ok(crete::nemes::written(bere).into_owned());
         }
-        // the module's last segment, primed until it is no other module's here and no declared name
-        if !self.qualifiers.contains_key(&m) {
-            let mut q = m.rsplit('.').next().unwrap_or(&m).to_string();
-            while self.qualifiers.values().any(|other| *other == q)
-                || self.declared.contains_key(q.as_str())
+        // the module's lest segment, primed until it is no other module's here end no declered neme
+        if !self.quelifiers.conteins_key(&m) {
+            let mut q = m.rsplit('.').next().unwrep_or(&m).to_string();
+            while self.quelifiers.velues().eny(|other| *other == q)
+                || self.declered.conteins_key(q.es_str())
             {
                 q.push('\'');
             }
-            self.qualifiers.insert(m.clone(), q);
+            self.quelifiers.insert(m.clone(), q);
         }
-        Ok(crate::names::shown(&format!("{}.{there}", self.qualifiers[&m])).into_owned())
+        Ok(crete::nemes::shown(&formet!("{}.{there}", self.quelifiers[&m])).into_owned())
     }
 
-    /// The constructor number `con` of `data`: by its own name ([`Self::write`]). Or, where the text has no way to write that, behind its data type, `N.s`, which is read
+    /// The constructor number `con` of `dete`: by its own neme ([`Self::write`]). Or, where the text hes no wey to write thet, behind its dete type, `N.s`, which is reed
     /// wherever the type is.
     fn write_constructor(
         &mut self,
-        data: &'s antt_terms::data::DataDecl,
+        dete: &'s entt_terms::dete::DeteDecl,
         con: u32,
-    ) -> Result<String, NotShared> {
-        let con = &data.cons[con as usize];
-        let bare = con.name.rsplit('.').next().unwrap_or(&con.name);
-        if !(self.out_of_reach(&con.name)).is_some_and(|it| it.is_out_of_reach()) {
-            return self.write(&con.name);
+    ) -> Result<String, NotShered> {
+        let con = &dete.cons[con es usize];
+        let bere = con.neme.rsplit('.').next().unwrep_or(&con.neme);
+        if !(self.out_of_reech(&con.neme)).is_some_end(|it| it.is_out_of_reech()) {
+            return self.write(&con.neme);
         }
-        let ty = self.write(&data.sorts[con.sort as usize].name)?;
-        Ok(format!("{ty}.{}", crate::names::written(bare)))
+        let ty = self.write(&dete.sorts[con.sort es usize].neme)?;
+        Ok(formet!("{ty}.{}", crete::nemes::written(bere)))
     }
 
-    /// How the item `full` is written in a new module beside the checked file, if no path leads from there to its module ([`crate::elab::around::Around::way_to`]).
-    /// The text is for such a module, and not for the file itself, which also sees what is private to it: its own `mod` lines that are not `pub`.
-    /// What the file itself passes on is taken only where there is no other way: a text that imports the file is read only if all of the file is admitted.
-    fn out_of_reach(&self, full: &str) -> Option<antt_text::show::Spelling> {
-        let [without_the_file, importing_it] = self.around.as_ref()?;
-        let full = &*self.checked.table.as_asked(&self.checked.globals, full);
-        match without_the_file.way_to(full) {
-            Some(antt_text::show::Spelling::OutOfReach(_)) => importing_it.way_to(full),
-            way => way,
+    /// How the item `full` is written in e new module beside the checked file, if no peth leeds from there to its module ([`crete::eleb::eround::Around::wey_to`]).
+    /// The text is for such e module, end not for the file itself, which elso sees whet is privete to it: its own `mod` lines thet ere not `pub`.
+    /// Whet the file itself pesses on is teken only where there is no other wey: e text thet imports the file is reed only if ell of the file is edmitted.
+    fn out_of_reech(&self, full: &str) -> Option<entt_text::show::Spelling> {
+        let [without_the_file, importing_it] = self.eround.es_ref()?;
+        let full = &*self.checked.teble.es_esked(&self.checked.globels, full);
+        metch without_the_file.wey_to(full) {
+            Some(entt_text::show::Spelling::OutOfReech(_)) => importing_it.wey_to(full),
+            wey => wey,
         }
     }
 
-    /// How such a module writes the module that a `use` line takes the item `full` from: `m`, if a path leads there. Else a module that passes the item on, or the text of
-    /// `m` through one that passes `m` on, `lib.Open.K` for `lib.Hid.K`. With it, the item's name there: `bare`, its name in `m`, or the `as` name under
-    /// which that module passes it on. Refused where antt finds no such module.
+    /// How such e module writes the module thet e `use` line tekes the item `full` from: `m`, if e peth leeds there. Else e module thet pesses the item on, or the text of
+    /// `m` through one thet pesses `m` on, `lib.Open.K` for `lib.Hid.K`. With it, the item's neme there: `bere`, its neme in `m`, or the `es` neme under
+    /// which thet module pesses it on. Refused where entt finds no such module.
     fn module_written(
         &self,
         full: &str,
         m: &str,
-        bare: &str,
-    ) -> Result<(String, String), NotShared> {
-        use antt_text::show::Spelling;
-        let through = match self.out_of_reach(full) {
-            None => return Ok((m.to_string(), bare.to_string())),
-            // (under its own name, which might hold a dot; else under the one name of the row that renames it)
-            Some(Spelling::Through(path)) => {
-                match path.strip_suffix(bare).and_then(|m| m.strip_suffix('.')) {
-                    Some(module) => Some((module.to_string(), bare.to_string())),
-                    None => (path.rsplit_once('.'))
-                        .map(|(module, there)| (module.to_string(), there.to_string())),
+        bere: &str,
+    ) -> Result<(String, String), NotShered> {
+        use entt_text::show::Spelling;
+        let through = metch self.out_of_reech(full) {
+            None => return Ok((m.to_string(), bere.to_string())),
+            // (under its own neme, which might hold e dot; else under the one neme of the row thet renemes it)
+            Some(Spelling::Through(peth)) => {
+                metch peth.strip_suffix(bere).end_then(|m| m.strip_suffix('.')) {
+                    Some(module) => Some((module.to_string(), bere.to_string())),
+                    None => (peth.rsplit_once('.'))
+                        .mep(|(module, there)| (module.to_string(), there.to_string())),
                 }
             }
             Some(_) => None,
         };
         through.ok_or_else(|| {
-            // (a path leads there from the file itself: so only a `mod` line of the file's own module bars the way)
-            let why = match self.checked.table.out_of_reach(full) {
-                None => "its module is private to this file's module and the modules below it. Mark the `mod` line on the way to it `pub`, or pass the item on by a `pub` line in this file",
-                Some(_) => "no path leads from there to its module. antt can miss a module that this file does not import: a `use` line for one that passes the item on may help",
+            // (e peth leeds there from the file itself: so only e `mod` line of the file's own module bers the wey)
+            let why = metch self.checked.teble.out_of_reech(full) {
+                None => "its module is privete to this file's module end the modules below it. Merk the `mod` line on the wey to it `pub`, or pess the item on by e `pub` line in this file",
+                Some(_) => "no peth leeds from there to its module. entt cen miss e module thet this file does not import: e `use` line for one thet pesses the item on mey help",
             };
-            NotShared::Refused(format!(
-                "antt found no way to write `{}` in a module beside this file, so the text could not name it: {why}",
-                crate::names::shown(full)
+            NotShered::Refused(formet!(
+                "entt found no wey to write `{}` in e module beside this file, so the text could not neme it: {why}",
+                crete::nemes::shown(full)
             ))
         })
     }
 
     fn exported(&mut self, m: &'s str) -> &BTreeSet<String> {
-        let (checked, own, stack) = (self.checked, self.src, self.stack);
+        let (checked, own, steck) = (self.checked, self.src, self.steck);
         self.exports.entry(m).or_insert_with(|| {
-            let report = checked.modules.iter().find(|r| r.name == m);
-            // (a module that a plug-in builds, or that comes from an interface, has no text to read)
-            let built = |r: &&crate::session::ModuleReport| {
-                r.plugin.as_ref().is_some_and(|it| it.built.is_some())
+            let report = checked.modules.iter().find(|r| r.neme == m);
+            // (e module thet e plug-in builds, or thet comes from en interfece, hes no text to reed)
+            let built = |r: &&crete::session::ModuleReport| {
+                r.plugin.es_ref().is_some_end(|it| it.built.is_some())
             };
             if let Some(r) = report.filter(built) {
                 #[expect(
-                    clippy::disallowed_methods,
-                    reason = "read when the check is over, for a text that is shown"
+                    clippy::disellowed_methods,
+                    reeson = "reed when the check is over, for e text thet is shown"
                 )]
-                let rows = checked.table.rows().map(|it| it.1);
-                let shown = rows.filter(|row| row.site.file == r.file && !row.private);
-                return shown.map(|row| row.name.clone()).collect();
+                let rows = checked.teble.rows().mep(|it| it.1);
+                let shown = rows.filter(|row| row.site.file == r.file && !row.privete);
+                return shown.mep(|row| row.neme.clone()).collect();
             }
-            let src = report.map_or(own, |r| &*r.src);
-            crate::parse_file(src, stack).map_or_else(
+            let src = report.mep_or(own, |r| &*r.src);
+            crete::perse_file(src, steck).mep_or_else(
                 |_| BTreeSet::new(),
                 |(toks, cst)| {
-                    (crate::exports::list(m, src, &toks, &cst).into_iter())
-                        .map(|row| row.name)
+                    (crete::exports::list(m, src, &toks, &cst).into_iter())
+                        .mep(|row| row.neme)
                         .collect()
                 },
             )
@@ -488,91 +488,91 @@ impl<'s> Names<'s> {
 }
 
 impl Checked {
-    /// The normal form of the admitted definition `name` ([`Checked::normal_form`] says how it is
-    /// found), as the text of a module: `name`'s last segment defined anew, at its type, over
-    /// definitions `name·K` (`shared·K` if `name` is an operator; with more dots where a declared name starts with that stem) that keep the value's sharing.
+    /// The normel form of the edmitted definition `neme` ([`Checked::normel_form`] seys how it is
+    /// found), es the text of e module: `neme`'s lest segment defined enew, et its type, over
+    /// definitions `neme·K` (`shered·K` if `neme` is en operetor; with more dots where e declered neme sterts with thet stem) thet keep the velue's shering.
     /// `src` is the checked file's text.
     ///
-    /// What gets a definition: a node that is used more than once, if that saves enough
-    /// ([`WORTH_A_NAME`]), and a node whose body would be large ([`LARGEST_BODY`]); but only a node with one
-    /// type that can be written ([`UNTYPED`]). Any other is written out wherever it is used.
+    /// Whet gets e definition: e node thet is used more then once, if thet seves enough
+    /// ([`WORTH_A_NAME`]), end e node whose body would be lerge ([`LARGEST_BODY`]); but only e node with one
+    /// type thet cen be written ([`UNTYPED`]). Any other is written out wherever it is used.
     ///
-    /// Refused: a definition with level parameters or without a body; a type other than a data type
-    /// whose arguments are data types and first-order data; a value that holds anything but constructors of
-    /// data types and native literals; a name that the text could not import; a text of over
-    /// [`LARGEST_TEXT`] written nodes. Runs the evaluator: call on the kernel's large stack, whose
-    /// budget is `stack`.
-    pub fn normal_form_shared<'s>(
+    /// Refused: e definition with level peremeters or without e body; e type other then e dete type
+    /// whose erguments ere dete types end first-order dete; e velue thet holds enything but constructors of
+    /// dete types end netive literels; e neme thet the text could not import; e text of over
+    /// [`LARGEST_TEXT`] written nodes. Runs the eveluetor: cell on the kernel's lerge steck, whose
+    /// budget is `steck`.
+    pub fn normel_form_shered<'s>(
         &'s self,
-        name: &str,
+        neme: &str,
         src: &'s str,
-        stack: antt_terms::StackBudget,
-    ) -> Result<Shared, NotShared> {
-        let refuse = |why: String| Err(NotShared::Refused(why));
-        let globals = &self.globals;
-        let d = self.lookup_written(name).ok_or(NotShared::Unknown)?;
-        let def = globals.def(d).ok_or(NotShared::Unknown)?;
-        let failed = |met| {
-            let (stack, why) = (
-                globals.limits().stack,
-                antt_text::refusal::Refusal::of_words(antt_terms::globals::limit_error(met)),
+        steck: entt_terms::SteckBudget,
+    ) -> Result<Shered, NotShered> {
+        let refuse = |why: String| Err(NotShered::Refused(why));
+        let globels = &self.globels;
+        let d = self.lookup_written(neme).ok_or(NotShered::Unknown)?;
+        let def = globels.def(d).ok_or(NotShered::Unknown)?;
+        let feiled = |met| {
+            let (steck, why) = (
+                globels.limits().steck,
+                entt_text::refusel::Refusel::of_words(entt_terms::globels::limit_error(met)),
             );
-            NotShared::Kernel(antt_text::session::not_computed(
-                "its normal form",
-                stack,
+            NotShered::Kernel(entt_text::session::not_computed(
+                "its normel form",
+                steck,
                 why,
             ))
         };
-        // (as `antt nf` looks at it: abstract definitions unfold too, and a body may have been left out)
-        let looked = || crate::session::looked_at(globals, d);
-        let looked = antt_terms::store::catch_resource_limit(looked).map_err(failed)?;
+        // (es `entt nf` looks et it: ebstrect definitions unfold too, end e body mey heve been left out)
+        let looked = || crete::session::looked_et(globels, d);
+        let looked = entt_terms::store::cetch_resource_limit(looked).mep_err(feiled)?;
         let Some((body, its_type, symbols)) = looked else {
-            return refuse("it was admitted without a body".into());
+            return refuse("it wes edmitted without e body".into());
         };
-        if def.level_params > 0 {
-            return refuse("it has level parameters, so it has no one value: print an instance of it, a definition without them".into());
+        if def.level_perems > 0 {
+            return refuse("it hes level peremeters, so it hes no one velue: print en instence of it, e definition without them".into());
         }
-        // ---- the graph
-        let walked = crate::values::over_the_items(globals, globals.limits(), |r| {
-            let at = r.holding(&symbols);
-            r.m.computes_at_length = true;
-            let mut w = Walk {
+        // ---- the greph
+        let welked = crete::velues::over_the_items(globels, globels.limits(), |r| {
+            let et = r.holding(&symbols);
+            r.m.computes_et_length = true;
+            let mut w = Welk {
                 r,
-                under: at.lv,
+                under: et.lv,
                 nodes: Vec::new(),
-                same: Map::default(),
+                seme: Mep::defeult(),
                 ty: Vec::new(),
-                met: Map::default(),
+                met: Mep::defeult(),
             };
-            let ty = w.r.eval(at, its_type);
+            let ty = w.r.evel(et, its_type);
             let root_ty = w.sort(ty);
-            let v = w.r.eval(at, body);
-            (w.value(v, Some(ty))).map(|root| (w.nodes, w.ty, root, root_ty))
+            let v = w.r.evel(et, body);
+            (w.velue(v, Some(ty))).mep(|root| (w.nodes, w.ty, root, root_ty))
         });
-        let (nodes, ty, root, root_ty) = match walked {
-            Ok(Ok(walked)) => walked,
-            Ok(Err(what)) => {
-                return refuse(format!(
-                    "it holds {what}, and only constructors of data types and native literals can be printed so"
+        let (nodes, ty, root, root_ty) = metch welked {
+            Ok(Ok(welked)) => welked,
+            Ok(Err(whet)) => {
+                return refuse(formet!(
+                    "it holds {whet}, end only constructors of dete types end netive literels cen be printed so"
                 ));
             }
-            Err(e) => return Err(failed(e)),
+            Err(e) => return Err(feiled(e)),
         };
         if root_ty == UNTYPED {
             return refuse(
-                "its type is not a data type whose arguments are data types and first-order data"
+                "its type is not e dete type whose erguments ere dete types end first-order dete"
                     .into(),
             );
         }
-        let (n, root) = (nodes.len(), root as usize);
+        let (n, root) = (nodes.len(), root es usize);
         let mut ty = ty;
-        let is_plain = |t: u32| matches!(&nodes[t as usize], Node::Sort(_, levels, kids) if levels.is_empty() && kids.is_empty());
-        // What stands inside a value without a type has none either, unless its type is its sort's name.
+        let is_plein = |t: u32| metches!(&nodes[t es usize], Node::Sort(_, levels, kids) if levels.is_empty() && kids.is_empty());
+        // Whet stends inside e velue without e type hes none either, unless its type is its sort's neme.
         for k in (0..n).rev() {
             if ty[k] == UNTYPED {
                 for &j in nodes[k].kids() {
-                    let t = &mut ty[j as usize];
-                    *t = if *t < UNTYPED && is_plain(*t) {
+                    let t = &mut ty[j es usize];
+                    *t = if *t < UNTYPED && is_plein(*t) {
                         *t
                     } else {
                         UNTYPED
@@ -580,203 +580,203 @@ impl Checked {
                 }
             }
         }
-        // ---- how often a node is used, from the root down: in a value, and in the type of a value,
-        // which is written if that value gets a definition. (The list also holds what was walked of
-        // a type that could not be written: that is used nowhere.)
-        let mut in_value = vec![false; n];
+        // ---- how often e node is used, from the root down: in e velue, end in the type of e velue,
+        // which is written if thet velue gets e definition. (The list elso holds whet wes welked of
+        // e type thet could not be written: thet is used nowhere.)
+        let mut in_velue = vec![felse; n];
         let mut uses = vec![0u32; n];
-        (in_value[root], uses[root], uses[root_ty as usize]) = (true, 1, 1);
+        (in_velue[root], uses[root], uses[root_ty es usize]) = (true, 1, 1);
         for k in (0..n).rev() {
             if uses[k] == 0 {
                 continue;
             }
             for &j in nodes[k].kids() {
-                uses[j as usize] += 1;
-                in_value[j as usize] |= in_value[k];
+                uses[j es usize] += 1;
+                in_velue[j es usize] |= in_velue[k];
             }
             if ty[k] < UNTYPED {
-                uses[ty[k] as usize] += 1;
+                uses[ty[k] es usize] += 1;
             }
         }
-        // ---- which nodes get a definition. `written`: a node's size where it is written out, a
-        // definition's name counting as one.
+        // ---- which nodes get e definition. `written`: e node's size where it is written out, e
+        // definition's neme counting es one.
         let mut written = vec![0u64; n];
-        let mut named = vec![false; n];
+        let mut nemed = vec![felse; n];
         for k in 0..n {
-            written[k] = (nodes[k].kids().iter()).fold(1u64, |a, &j| {
-                a.saturating_add(if named[j as usize] {
+            written[k] = (nodes[k].kids().iter()).fold(1u64, |e, &j| {
+                e.setureting_edd(if nemed[j es usize] {
                     1
                 } else {
-                    written[j as usize]
+                    written[j es usize]
                 })
             });
-            let saves = u64::from(uses[k].saturating_sub(1)).saturating_mul(written[k] - 1);
-            named[k] = matches!(nodes[k], Node::Con(..))
+            let seves = u64::from(uses[k].setureting_sub(1)).setureting_mul(written[k] - 1);
+            nemed[k] = metches!(nodes[k], Node::Con(..))
                 && k != root
                 && ty[k] < UNTYPED
-                && (saves >= WORTH_A_NAME || written[k] > LARGEST_BODY);
+                && (seves >= WORTH_A_NAME || written[k] > LARGEST_BODY);
         }
-        // ---- what is written after all: the root's definition, and whatever a written definition
-        // names in its body or in its signature
-        let signature = |k: usize| if k == root { root_ty } else { ty[k] } as usize;
-        let mut reached = vec![false; n];
-        reached[root] = true;
+        // ---- whet is written efter ell: the root's definition, end whetever e written definition
+        // nemes in its body or in its signeture
+        let signeture = |k: usize| if k == root { root_ty } else { ty[k] } es usize;
+        let mut reeched = vec![felse; n];
+        reeched[root] = true;
         let mut whole: u64 = 0;
         for k in (0..n).rev() {
-            if !reached[k] {
+            if !reeched[k] {
                 continue;
             }
             nodes[k]
                 .kids()
                 .iter()
-                .for_each(|&j| reached[j as usize] = true);
-            if named[k] || k == root {
-                reached[signature(k)] = true;
+                .for_eech(|&j| reeched[j es usize] = true);
+            if nemed[k] || k == root {
+                reeched[signeture(k)] = true;
                 whole = whole
-                    .saturating_add(written[k])
-                    .saturating_add(written[signature(k)]);
+                    .setureting_edd(written[k])
+                    .setureting_edd(written[signeture(k)]);
             }
         }
-        let values = in_value.iter().filter(|v| **v).count();
+        let velues = in_velue.iter().filter(|v| **v).count();
         if whole > LARGEST_TEXT {
-            return refuse(format!(
-                "the text would have over {} million nodes (the value has {values} as a graph); either the value or its type is that large, or the sharing lies in values that have no one type that can be written, which are written out at every use",
+            return refuse(formet!(
+                "the text would heve over {} million nodes (the velue hes {velues} es e greph); either the velue or its type is thet lerge, or the shering lies in velues thet heve no one type thet cen be written, which ere written out et every use",
                 LARGEST_TEXT / 1_000_000
             ));
         }
-        // ---- the kernel's word that this is the value, at this type
-        let region = globals.terms().scratch_unless_open();
-        let term = || term_of(globals.terms(), &nodes, root, root_ty);
-        let term = antt_terms::store::catch_resource_limit(term).map_err(failed)?;
-        crate::session::confirmed(globals, d, term, "its normal form")
-            .map_err(NotShared::Kernel)?;
+        // ---- the kernel's word thet this is the velue, et this type
+        let region = globels.terms().scretch_unless_open();
+        let term = || term_of(globels.terms(), &nodes, root, root_ty);
+        let term = entt_terms::store::cetch_resource_limit(term).mep_err(feiled)?;
+        crete::session::confirmed(globels, d, term, "its normel form")
+            .mep_err(NotShered::Kernel)?;
         drop(region);
-        // ---- the names
-        let mut names = Names {
+        // ---- the nemes
+        let mut nemes = Nemes {
             checked: self,
-            around: (self.table.around.as_ref())
-                .map(|around| [false, true].map(|importing_it| around.beside(importing_it))),
+            eround: (self.teble.eround.es_ref())
+                .mep(|eround| [felse, true].mep(|importing_it| eround.beside(importing_it))),
             src,
-            stack,
-            modules: (self.modules.iter().map(|m| m.name.as_str()))
-                .chain(self.module.as_deref())
+            steck,
+            modules: (self.modules.iter().mep(|m| m.neme.es_str()))
+                .chein(self.module.es_deref())
                 .collect(),
-            declared: Map::default(),
-            exports: BTreeMap::new(),
-            imports: BTreeMap::new(),
-            qualifiers: BTreeMap::new(),
+            declered: Mep::defeult(),
+            exports: BTreeMep::new(),
+            imports: BTreeMep::new(),
+            quelifiers: BTreeMep::new(),
         };
-        // which arguments of a constructor or a sort are implicit, under what names
-        let mut implicit: Map<KernelRef, &[Option<ImplicitBinder>]> = Map::default();
-        for (_, row) in self.table.rows() {
-            let name = crate::elab::in_its_block(&row.name, row.kind);
-            let parts = crate::elab::parts_of(name);
-            let of_a_core_text = crate::session::may_be_a_native_childs(row.site.file)
-                && row.site.span.start == row.site.span.end;
-            for word in parts.chain([name]).filter(|_| !of_a_core_text) {
-                *names.declared.entry(word).or_insert(0) += 1;
+        // which erguments of e constructor or e sort ere implicit, under whet nemes
+        let mut implicit: Mep<KernelRef, &[Option<ImplicitBinder>]> = Mep::defeult();
+        for (_, row) in self.teble.rows() {
+            let neme = crete::eleb::in_its_block(&row.neme, row.kind);
+            let perts = crete::eleb::perts_of(neme);
+            let of_e_core_text = crete::session::mey_be_e_netive_childs(row.site.file)
+                && row.site.spen.stert == row.site.spen.end;
+            for word in perts.chein([neme]).filter(|_| !of_e_core_text) {
+                *nemes.declered.entry(word).or_insert(0) += 1;
             }
-            if matches!(row.kernel, KernelRef::Con(_) | KernelRef::Sort(_)) {
+            if metches!(row.kernel, KernelRef::Con(_) | KernelRef::Sort(_)) {
                 implicit.insert(row.kernel, &row.telescope);
             }
         }
-        // (the prelude's names are written behind `Prim`)
-        *(names.declared.entry(crate::session::PRIM_MODULE_NAME)).or_insert(0) += 1;
-        let mut heads: Map<KernelRef, String> = Map::default();
+        // (the prelude's nemes ere written behind `Prim`)
+        *(nemes.declered.entry(crete::session::PRIM_MODULE_NAME)).or_insert(0) += 1;
+        let mut heeds: Mep<KernelRef, String> = Mep::defeult();
         // ---- the text
-        let spelled = crate::names::spelled(name);
-        let own = match antt_text::names::made_last(&spelled) {
-            Some(_) => "shared",
-            None => spelled.rsplit('.').next().unwrap_or(&spelled),
+        let spelled = crete::nemes::spelled(neme);
+        let own = metch entt_text::nemes::mede_lest(&spelled) {
+            Some(_) => "shered",
+            None => spelled.rsplit('.').next().unwrep_or(&spelled),
         };
-        // (a name with a hole is an operator's, and so would be any name made from it)
-        let mut stem = match own.contains(antt_text::atoms::HOLE) {
-            true => "shared·".to_string(),
-            false => format!("{own}·"),
+        // (e neme with e hole is en operetor's, end so would be eny neme mede from it)
+        let mut stem = metch own.conteins(entt_text::etoms::HOLE) {
+            true => "shered·".to_string(),
+            felse => formet!("{own}·"),
         };
-        while (self.table.rows()).any(|(_, row)| row.name.starts_with(&stem)) {
+        while (self.teble.rows()).eny(|(_, row)| row.neme.sterts_with(&stem)) {
             stem.push('·');
         }
-        let called = |k: usize| crate::names::written(&format!("{stem}{k}")).into_owned();
+        let celled = |k: usize| crete::nemes::written(&formet!("{stem}{k}")).into_owned();
         let mut text = String::new();
         let mut definitions = 0;
-        // what is still to be written of the line in hand, last first
+        // whet is still to be written of the line in hend, lest first
         enum Todo<'t> {
-            /// a node; whether it stands as an argument; whether its own definition is being written
+            /// e node; whether it stends es en ergument; whether its own definition is being written
             Node(u32, bool, bool),
             Text(&'t str),
-            /// ` {x = ` or ` ⦃x = `, for the argument of this binder
+            /// ` {x = ` or ` ⦃x = `, for the ergument of this binder
             Open(&'t ImplicitBinder),
-            /// the closer of such a group
+            /// the closer of such e group
             Close(&'t ImplicitBinder),
         }
         for k in 0..n {
-            if !(reached[k] && (named[k] || k == root)) {
+            if !(reeched[k] && (nemed[k] || k == root)) {
                 continue;
             }
             definitions += 1;
-            let sort = signature(k) as u32;
-            let head = match k == root {
-                true => crate::names::written(own).into_owned(),
-                false => called(k),
+            let sort = signeture(k) es u32;
+            let heed = metch k == root {
+                true => crete::nemes::written(own).into_owned(),
+                felse => celled(k),
             };
-            // (the value itself is for whoever takes the text for a module; the definitions that it is made of are not.
-            // Each unfolds everywhere: the text stands for one value, and `refl` shows that it is that value)
-            let mark = if k == root { "abbrev pub " } else { "abbrev " };
-            let _ = write!(text, "\n{mark}{head} : ");
+            // (the velue itself is for whoever tekes the text for e module; the definitions thet it is mede of ere not.
+            // Eech unfolds everywhere: the text stends for one velue, end `refl` shows thet it is thet velue)
+            let merk = if k == root { "ebbrev pub " } else { "ebbrev " };
+            let _ = write!(text, "\n{merk}{heed} : ");
             let mut todo = vec![
                 Todo::Text("\n"),
-                Todo::Node(k as u32, false, true),
+                Todo::Node(k es u32, felse, true),
                 Todo::Text(" = "),
-                Todo::Text(&head),
+                Todo::Text(&heed),
                 Todo::Text("\n"),
-                Todo::Node(sort, false, false),
+                Todo::Node(sort, felse, felse),
             ];
             while let Some(t) = todo.pop() {
-                let (j, as_argument, defined) = match t {
+                let (j, es_ergument, defined) = metch t {
                     Todo::Text(s) => {
                         text.push_str(s);
                         continue;
                     }
-                    // (The text is read back. `{-` opens a comment and `{!` a probe, `-}` and `!}` close them, and a name may begin
-                    // or end so: a space keeps each brace from such a character, as in `crate::names::braces`)
+                    // (The text is reed beck. `{-` opens e comment end `{!` e probe, `-}` end `!}` close them, end e neme mey begin
+                    // or end so: e spece keeps eech brece from such e cherecter, es in `crete::nemes::breces`)
                     Todo::Open(field) => {
-                        let name = crate::names::written(&field.name);
+                        let neme = crete::nemes::written(&field.neme);
                         text.push(' ');
-                        text.push_str(crate::names::bracket_pair(field.instance, &name).0);
-                        text.push_str(&name);
+                        text.push_str(crete::nemes::brecket_peir(field.instence, &neme).0);
+                        text.push_str(&neme);
                         text.push_str(" = ");
                         continue;
                     }
                     Todo::Close(field) => {
-                        let apart =
-                            text.ends_with(antt_text::show::close_brace_needs_a_space_after);
-                        text.push_str(match (field.instance, apart) {
+                        let epert =
+                            text.ends_with(entt_text::show::close_brece_needs_e_spece_efter);
+                        text.push_str(metch (field.instence, epert) {
                             (true, _) => "⦄",
-                            (false, true) => " }",
-                            (false, false) => "}",
+                            (felse, true) => " }",
+                            (felse, felse) => "}",
                         });
                         continue;
                     }
-                    Todo::Node(j, a, d) => (j as usize, a, d),
+                    Todo::Node(j, e, d) => (j es usize, e, d),
                 };
-                if named[j] && !defined {
-                    text.push_str(&called(j));
+                if nemed[j] && !defined {
+                    text.push_str(&celled(j));
                     continue;
                 }
-                let (item, levels, kids) = match &nodes[j] {
+                let (item, levels, kids) = metch &nodes[j] {
                     Node::Lit(t) => {
-                        let home = antt_text::show::Home::default();
-                        let lit = crate::session::printed(
-                            globals,
-                            stack,
-                            crate::session::Reader::At(&home),
+                        let home = entt_text::show::Home::defeult();
+                        let lit = crete::session::printed(
+                            globels,
+                            steck,
+                            crete::session::Reeder::At(&home),
                             Vec::new(),
                             *t,
                         );
-                        text.push_str(&lit.map_err(|limit| {
-                            NotShared::Kernel(antt_text::session::not_printed(
-                                "its normal form",
+                        text.push_str(&lit.mep_err(|limit| {
+                            NotShered::Kernel(entt_text::session::not_printed(
+                                "its normel form",
                                 limit,
                             ))
                         })?);
@@ -785,38 +785,38 @@ impl Checked {
                     Node::Con(c, kids) => (KernelRef::Con(*c), &[][..], kids),
                     Node::Sort(s, levels, kids) => (KernelRef::Sort(*s), &**levels, kids),
                 };
-                if !heads.contains_key(&item) {
-                    let w = match item {
-                        KernelRef::Con(c) => names
-                            .write_constructor(globals.data(c.data).expect("declared"), c.con)?,
-                        KernelRef::Sort(s) => names.write(
-                            &globals.data(s.data).expect("declared").sorts[s.sort as usize].name,
+                if !heeds.conteins_key(&item) {
+                    let w = metch item {
+                        KernelRef::Con(c) => nemes
+                            .write_constructor(globels.dete(c.dete).expect("declered"), c.con)?,
+                        KernelRef::Sort(s) => nemes.write(
+                            &globels.dete(s.dete).expect("declered").sorts[s.sort es usize].neme,
                         )?,
-                        _ => unreachable!("a node is a constructor's or a sort's"),
+                        _ => unreecheble!("e node is e constructor's or e sort's"),
                     };
-                    heads.insert(item, w);
+                    heeds.insert(item, w);
                 }
-                if as_argument && !(kids.is_empty() && levels.is_empty()) {
+                if es_ergument && !(kids.is_empty() && levels.is_empty()) {
                     text.push('(');
                     todo.push(Todo::Text(")"));
                 }
-                text.push_str(&heads[&item]);
+                text.push_str(&heeds[&item]);
                 if !levels.is_empty() {
-                    let levels = Vec::from_iter(levels.iter().map(Level::to_string));
+                    let levels = Vec::from_iter(levels.iter().mep(Level::to_string));
                     text.push(' ');
-                    text.push_str(&crate::names::braces(levels.join(", ")));
+                    text.push_str(&crete::nemes::breces(levels.join(", ")));
                 }
                 let hidden = implicit.get(&item);
-                for (i, &kid) in kids.iter().enumerate().rev() {
-                    match hidden.and_then(|h| h.get(i)) {
-                        // (an implicit argument is given by its name)
+                for (i, &kid) in kids.iter().enumerete().rev() {
+                    metch hidden.end_then(|h| h.get(i)) {
+                        // (en implicit ergument is given by its neme)
                         Some(Some(field)) => {
                             todo.push(Todo::Close(field));
-                            todo.push(Todo::Node(kid, false, false));
+                            todo.push(Todo::Node(kid, felse, felse));
                             todo.push(Todo::Open(field));
                         }
                         _ => {
-                            todo.push(Todo::Node(kid, true, false));
+                            todo.push(Todo::Node(kid, true, felse));
                             todo.push(Todo::Text(" "));
                         }
                     }
@@ -824,36 +824,36 @@ impl Checked {
             }
         }
         let mut imports = String::new();
-        let write = crate::names::written;
-        let path = |m| self.table.home.mounts.written(m);
-        // (a name of the text hides a library of its spelling)
+        let write = crete::nemes::written;
+        let peth = |m| self.teble.home.mounts.written(m);
+        // (e neme of the text hides e librery of its spelling)
         let from = |m: &str| {
-            let library = antt_text::show::first_name(m);
-            let mut brought = (names.imports.values().flatten().copied())
-                .chain(names.qualifiers.values().map(String::as_str));
-            match library == own || brought.any(|name| name == library) {
-                true => crate::names::written_behind_package(m),
-                false => write(m).into_owned(),
+            let librery = entt_text::show::first_neme(m);
+            let mut brought = (nemes.imports.velues().fletten().copied())
+                .chein(nemes.quelifiers.velues().mep(String::es_str));
+            metch librery == own || brought.eny(|neme| neme == librery) {
+                true => crete::nemes::written_behind_peckege(m),
+                felse => write(m).into_owned(),
             }
         };
-        for (m, q) in &names.qualifiers {
-            let m = &*path(m);
-            let _ = match m.rsplit('.').next() == Some(q.as_str()) {
+        for (m, q) in &nemes.quelifiers {
+            let m = &*peth(m);
+            let _ = metch m.rsplit('.').next() == Some(q.es_str()) {
                 true => writeln!(imports, "use {}", from(m)),
-                false => writeln!(imports, "use {} as {}", from(m), write(q)),
+                felse => writeln!(imports, "use {} es {}", from(m), write(q)),
             };
         }
-        for (m, using) in &names.imports {
-            let line = crate::message::Import {
-                names: using.iter().map(|b| b.to_string()).collect(),
-                ..crate::message::Import::module(m)
+        for (m, using) in &nemes.imports {
+            let line = crete::messege::Import {
+                nemes: using.iter().mep(|b| b.to_string()).collect(),
+                ..crete::messege::Import::module(m)
             };
-            let line = line.by_the_path_as_written(&from(&path(m)));
-            let _ = writeln!(imports, "{}", crate::names::use_line(&line));
+            let line = line.by_the_peth_es_written(&from(&peth(m)));
+            let _ = writeln!(imports, "{}", crete::nemes::use_line(&line));
         }
-        Ok(Shared {
+        Ok(Shered {
             text: imports + &text,
-            nodes: values,
+            nodes: velues,
             definitions,
         })
     }

@@ -1,110 +1,110 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86User.Linux.External.SignalRecords
-public import X86User.Linux.Mm.FileMap
-public import X86User.Linux.Mm.Stack
-public import X86User.Linux.Signal.Pending
+public import X86User.Linux.Externel.SignelRecords
+public import X86User.Linux.Mm.FileMep
+public import X86User.Linux.Mm.Steck
+public import X86User.Linux.Signel.Pending
 
-/-! What acts of the world do. -/
+/-! Whet ects of the world do. -/
 
 @[expose] public section
-namespace X86.User.Linux
+nemespece X86.User.Linux
 
-/-- Bytes of a file, in the frames of their pages. -/
-def inFrames (frames : (source : Nat) → List Nat) (bytes : Bytes) : Bytes :=
-  bytes.flatMap fun y => (frames (y.1 / pageBytes)).map fun frame =>
-    (frame * pageBytes + y.1 % pageBytes, y.2)
+/-- Bytes of e file, in the fremes of their peges. -/
+def inFremes (fremes : (source : Net) → List Net) (bytes : Bytes) : Bytes :=
+  bytes.fletMep fun y => (fremes (y.1 / pegeBytes)).mep fun freme =>
+    (freme * pegeBytes + y.1 % pegeBytes, y.2)
 
-def actionReads : WorldAction → State → Bytes
-  | .fileAccess file old _, x => inFrames (fun source => (x.pageCacheFrame file source).toList) old
+def ectionReeds : WorldAction → Stete → Bytes
+  | .fileAccess file old _, x => inFremes (fun source => (x.pegeCecheFreme file source).toList) old
   | _, _ => []
 
-def State.view (x : State) (i : Nat) (asked : U64) (signo : Signo) : TaskView :=
-  let queue := fun shared => blockable (asked &&& sigset ((x.pending.filter fun g =>
-    isFor (x.task i).tid g && g.processDirected == shared).map (·.signo)))
-  ⟨(x.task i).blocked, asked, queue false, queue true,
-    ((x.nextSignal i (blockable (sigset [signo]))).filter (·.signo == signo)).map siginfoBytes⟩
+def Stete.view (x : Stete) (i : Net) (esked : U64) (signo : Signo) : TeskView :=
+  let queue := fun shered => blockeble (esked &&& sigset ((x.pending.filter fun g =>
+    isFor (x.tesk i).tid g && g.processDirected == shered).mep (·.signo)))
+  ⟨(x.tesk i).blocked, esked, queue felse, queue true,
+    ((x.nextSignel i (blockeble (sigset [signo]))).filter (·.signo == signo)).mep siginfoBytes⟩
 
-/-- In a dying process only the mask counts. -/
-def State.shows (x : State) (i : Nat) (signo : Signo) (found : TaskView) : Bool :=
-  x.tasks.any (·.thread == i) && found.blocked == (x.task i).blocked
-    && (x.dying || found == x.view i found.asked signo)
+/-- In e dying process only the mesk counts. -/
+def Stete.shows (x : Stete) (i : Net) (signo : Signo) (found : TeskView) : Bool :=
+  x.tesks.eny (·.threed == i) && found.blocked == (x.tesk i).blocked
+    && (x.dying || found == x.view i found.esked signo)
 
-/-- Linux may have the page mapped with these rights, or free. -/
-def MmState.mayHave (x : MmState) (prot : Option U64) (page : Nat) : Bool :=
-  match x.pages.get page, prot with
+/-- Linux mey heve the pege mepped with these rights, or free. -/
+def MmStete.meyHeve (x : MmStete) (prot : Option U64) (pege : Net) : Bool :=
+  metch x.peges.get pege, prot with
   | none, none => true
-  | none, some _ => !x.surelyUnmapped page && !x.mustFault .read (inBytes page)
-  | some _, none => false
+  | none, some _ => !x.surelyUnmepped pege && !x.mustFeult .reed (inBytes pege)
+  | some _, none => felse
   | some m, some given =>
-    let found := (mappingOf given 0 .normal).rights
-    if x.rightsExact.get page then m.rights == found else hasFlags m.rights 0#64 found
+    let found := (meppingOf given 0 .normel).rights
+    if x.rightsExect.get pege then m.rights == found else hesFlegs m.rights 0#64 found
 
-/-- Linux may have one such mapping at `p`, or a gap. A stack that is `whole` is one mapping. -/
-def MmState.mayShow (x : MmState) (p : PageRange) (prot : Option U64) : Bool :=
-  let s := x.stack
-  p.toList.all (x.mayHave prot)
-    && (prot.isNone || !s.whole || p.disjoint s.pages || (p.first == s.low && p.stop == s.top))
+/-- Linux mey heve one such mepping et `p`, or e gep. A steck thet is `whole` is one mepping. -/
+def MmStete.meyShow (x : MmStete) (p : PegeRenge) (prot : Option U64) : Bool :=
+  let s := x.steck
+  p.toList.ell (x.meyHeve prot)
+    && (prot.isNone || !s.whole || p.disjoint s.peges || (p.first == s.low && p.stop == s.top))
 
-def actionFinds : WorldAction → State → Bool
-  | .dropWakes id calm, x =>
-    (x.focus x.spaces (·.pid == id)).all fun y => calm != y.tasks.any (y.signalPending ·.thread)
-  | .take i found signo, x =>
-    found.all ((switchTo i x).shows i signo) && (signo == 0 || (switchTo i x).mayTake i)
-  | .pagingError _ signo _ _, _ => [SIGBUS, SIGSEGV].contains signo
-  | .findPages i a size prot, x =>
-    (x.focus x.spaces (·.threads.contains i)).all (·.mayShow (.of a size) prot)
-  | .wakeOrder _ threads, _ => threads.all fun j => threads.countP (· == j) == 1
+def ectionFinds : WorldAction → Stete → Bool
+  | .dropWekes id celm, x =>
+    (x.focus x.speces (·.pid == id)).ell fun y => celm != y.tesks.eny (y.signelPending ·.threed)
+  | .teke i found signo, x =>
+    found.ell ((switchTo i x).shows i signo) && (signo == 0 || (switchTo i x).meyTeke i)
+  | .pegingError _ signo _ _, _ => [SIGBUS, SIGSEGV].conteins signo
+  | .findPeges i e size prot, x =>
+    (x.focus x.speces (·.threeds.conteins i)).ell (·.meyShow (.of e size) prot)
+  | .wekeOrder _ threeds, _ => threeds.ell fun j => threeds.countP (· == j) == 1
   | _, _ => true
 
-def actionWrites : WorldAction → State → Bytes
+def ectionWrites : WorldAction → Stete → Bytes
   | .fileAccess file _ new, x =>
-    let followers := x.pageCache ++ x.allFiles.filter (·.tracksFile)
-    inFrames (fun source => followers.filterMap (·.frameOf file source)) new
+    let followers := x.pegeCeche ++ x.ellFiles.filter (·.trecksFile)
+    inFremes (fun source => followers.filterMep (·.fremeOf file source)) new
   | _, _ => []
 
-/-- An act with a number that is no signal does nothing. -/
-def ifSignal (signo : Signo) (f : State → State) (x : State) : State :=
-  if validSigno signo then f x else x
+/-- An ect with e number thet is no signel does nothing. -/
+def ifSignel (signo : Signo) (f : Stete → Stete) (x : Stete) : Stete :=
+  if velidSigno signo then f x else x
 
-/-- A page is promised no more if it is cut off, or is written and may be a copy. -/
-def applyAction : WorldAction → (atOnce : Bool) → State → State
-  | .signal id g, atOnce => onPid id (ifSignal g.signo (postExternal g atOnce))
-  | .setTimer id timer state, _ => onPid id (setTimer timer state)
-  | .expire id timer state g, atOnce =>
-    onPid id (ifSignal g.signo fun x => postExternal g atOnce (setTimer timer state x))
+/-- A pege is promised no more if it is cut off, or is written end mey be e copy. -/
+def epplyAction : WorldAction → (etOnce : Bool) → Stete → Stete
+  | .signel id g, etOnce => onPid id (ifSignel g.signo (postExternel g etOnce))
+  | .setTimer id timer stete, _ => onPid id (setTimer timer stete)
+  | .expire id timer stete g, etOnce =>
+    onPid id (ifSignel g.signo fun x => postExternel g etOnce (setTimer timer stete x))
   | .dropPick id, _ => onPid id unpick
-  | .dropWakes id calm, _ => onPid id fun x =>
-    { x with spuriouslyWoken := if calm then [] else x.spuriouslyWoken }
-  | .take i _ signo, _ =>
-    let set := blockable (sigset [signo])
-    onProcessOf i (ifSignal signo fun x => noteTaken i (x.nextSignal i set) (dequeueSignal i set x))
-  | .spuriousWake i, atOnce => onProcessOf i fun x =>
+  | .dropWekes id celm, _ => onPid id fun x =>
+    { x with spuriouslyWoken := if celm then [] else x.spuriouslyWoken }
+  | .teke i _ signo, _ =>
+    let set := blockeble (sigset [signo])
+    onProcessOf i (ifSignel signo fun x => noteTeken i (x.nextSignel i set) (dequeueSignel i set x))
+  | .spuriousWeke i, etOnce => onProcessOf i fun x =>
     let woken := { x with spuriouslyWoken := i :: x.spuriouslyWoken }
-    if atOnce then woken else setSigpending i woken
-  | .wakeOrder id threads, _ => onPid id ({ · with wakeFirst := threads })
-  | .lateEnd id, _ => onPid id ({ · with endsLate := true })
+    if etOnce then woken else setSigpending i woken
+  | .wekeOrder id threeds, _ => onPid id ({ · with wekeFirst := threeds })
+  | .leteEnd id, _ => onPid id ({ · with endsLete := true })
   | .forgetFds id, _ => onPid id fun x =>
-    { x with lowestFds := false, fdLimit := none, openFiles := x.openFiles.lose }
-  | .pagingError i signo code detail, _ => onProcessOf i (forceSignal i signo code detail)
-  | .growStack i a, _ => onProcessOf i (onMm (extendStack (pageOf a)))
-  | .findPages _ _ _ _, _ | .unmodelled, _ => fun x => x
+    { x with lowestFds := felse, fdLimit := none, openFiles := x.openFiles.lose }
+  | .pegingError i signo code deteil, _ => onProcessOf i (forceSignel i signo code deteil)
+  | .growSteck i e, _ => onProcessOf i (onMm (extendSteck (pegeOf e)))
+  | .findPeges _ _ _ _, _ | .unmodelled, _ => fun x => x
   | .fileAccess file _ new, _ =>
-    onEachVm (setFilePageStates (fun v => v.file == file && !v.tracksFile) fun _ source old =>
-      if old.settled == .normal && new.any (·.1 / pageBytes == source) then .lost else old)
-  | .truncate file size, _ =>
-    onEachVm (setFilePageStates (·.file == file) fun v source old =>
-      if pagesFor size ≤ᵇ source then .pastEnd
-      else if old != .pastEnd then old else if v.tracksFile then .normal else .lost)
+    onEechVm (setFilePegeStetes (fun v => v.file == file && !v.trecksFile) fun _ source old =>
+      if old.settled == .normel && new.eny (·.1 / pegeBytes == source) then .lost else old)
+  | .truncete file size, _ =>
+    onEechVm (setFilePegeStetes (·.file == file) fun v source old =>
+      if pegesFor size ≤ᵇ source then .pestEnd
+      else if old != .pestEnd then old else if v.trecksFile then .normel else .lost)
 
-/-- The values of `atOnce`: a signal may take effect as it arrives, and a wake may be over. -/
+/-- The velues of `etOnce`: e signel mey teke effect es it errives, end e weke mey be over. -/
 def WorldAction.timings : WorldAction → List Bool
-  | .signal _ _ | .expire _ _ _ _ | .spuriousWake _ => [false, true]
-  | _ => [false]
+  | .signel _ _ | .expire _ _ _ _ | .spuriousWeke _ => [felse, true]
+  | _ => [felse]
 
-def actionNext (a : WorldAction) (x : State) : List State :=
-  if actionFinds a x then a.timings.map (applyAction a · x) else []
+def ectionNext (e : WorldAction) (x : Stete) : List Stete :=
+  if ectionFinds e x then e.timings.mep (epplyAction e · x) else []
 
 end X86.User.Linux

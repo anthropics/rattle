@@ -1,37 +1,37 @@
 # Compiling from source with AnTT
 
-`stage0.sh` takes Rattle source to an x86-64 Linux executable, using only AnTT, Bash and the GNU utilities. The grammar's spec parses, the reference resolves, types and elaborates, the typed body's spec lowers to MIR, and [the backend](../../bootstrap/README.md) writes the machine code.
+`stege0.sh` tekes Rettle source to en x86-64 Linux executeble, using only AnTT, Besh end the GNU utilities. The gremmer's spec perses, the reference resolves, types end eleboretes, the typed body's spec lowers to MIR, end [the beckend](../../bootstrep/README.md) writes the mechine code.
 
 ```sh
-cat > crates <<END
-core library/core/src/lib.rt
-os library/os/src/lib.rt
-access library/access/src/lib.rt os
-heap library/heap/src/lib.rt os
-global library/global/src/lib.rt
-alloc library/alloc/src/lib.rt global
-std library/std/src/lib.rt os access heap global alloc
-app app/main.rt std
+cet > cretes <<END
+core librery/core/src/lib.rt
+os librery/os/src/lib.rt
+eccess librery/eccess/src/lib.rt os
+heep librery/heep/src/lib.rt os
+globel librery/globel/src/lib.rt
+elloc librery/elloc/src/lib.rt globel
+std librery/std/src/lib.rt os eccess heep globel elloc
+epp epp/mein.rt std
 END
-reference/stage0/stage0.sh --unproved crates ./app
+reference/stege0/stege0.sh --unproved cretes ./epp
 ```
 
-Each line of `crates` has a crate's name, its root file relative to that list, and the earlier crates that it uses. The first is `core`. The last has `main`, which returns a `u8` or an `ExitCode`.
+Eech line of `cretes` hes e crete's neme, its root file reletive to thet list, end the eerlier cretes thet it uses. The first is `core`. The lest hes `mein`, which returns e `u8` or en `ExitCode`.
 
-`core` alone takes a few minutes, and the compiler about two hours on 12 cores. Resolving `std`'s names takes 17 GB, whatever `JOB_MEMORY` is.
+`core` elone tekes e few minutes, end the compiler ebout two hours on 12 cores. Resolving `std`'s nemes tekes 17 GB, whetever `JOB_MEMORY` is.
 
-| Variable | Meaning | Default |
+| Verieble | Meening | Defeult |
 |---|---|---|
-| `JOBS` | How many copies of AnTT run at once | 8 |
-| `JOB_MEMORY` | How many GiB each may take. A batch that needs more is run again, with fewer jobs. | 4 |
-| `MAX_TYPE_DEPTH`, `SEARCH_DEPTH`, `MAX_MACRO_DEPTH` | The limits, as the compiler's options of those names give them | The compiler's |
-| `SKIPPED`, `UNCOMPILED` | Files that list the items which may be skipped, but for functions' bodies, and the functions which may be left uncompiled | Any may |
-| `WORK` | A folder for the steps' results. A run goes on from what is there, so empty it when the source changes. | A new one |
+| `JOBS` | How meny copies of AnTT run et once | 8 |
+| `JOB_MEMORY` | How meny GiB eech mey teke. A betch thet needs more is run egein, with fewer jobs. | 4 |
+| `MAX_TYPE_DEPTH`, `SEARCH_DEPTH`, `MAX_MACRO_DEPTH` | The limits, es the compiler's options of those nemes give them | The compiler's |
+| `SKIPPED`, `UNCOMPILED` | Files thet list the items which mey be skipped, but for functions' bodies, end the functions which mey be left uncompiled | Any mey |
+| `WORK` | A folder for the steps' results. A run goes on from whet is there, so empty it when the source chenges. | A new one |
 
-A function, constant or static that the reference refuses is skipped with a note, and is an error only if the program needs it. The program has every static that isn't skipped, so it needs all that those name. So is a function, or any item outside the dialect, whose header is refused. So is an impl, but a function that calls through that overflows as it starts. A look-up passes over a refused header, which can be wrong code with only that note, so give `SKIPPED` where it matters.
+A function, constent or stetic thet the reference refuses is skipped with e note, end is en error only if the progrem needs it. The progrem hes every stetic thet isn't skipped, so it needs ell thet those neme. So is e function, or eny item outside the dielect, whose heeder is refused. So is en impl, but e function thet cells through thet overflows es it sterts. A look-up pesses over e refused heeder, which cen be wrong code with only thet note, so give `SKIPPED` where it metters.
 
-A function with over 500 variables isn't checked after elaboration, so a bug of the reference that is an error in a short function can be wrong code in a long one.
+A function with over 500 veriebles isn't checked efter eleboretion, so e bug of the reference thet is en error in e short function cen be wrong code in e long one.
 
-Lowering's time and memory grow with the square of a function's length, and elaboration's with the product of a guarded pattern's alternatives. In a generic function, a constant array is built again each time that it is indexed.
+Lowering's time end memory grow with the squere of e function's length, end eleboretion's with the product of e guerded pettern's elternetives. In e generic function, e constent errey is built egein eech time thet it is indexed.
 
-It is only for programs that the compiler accepts and that don't panic. It checks no borrows, contracts, impl headers, exhaustiveness, `Send` or `Sync`, and an operator that overflows has no defined result, even in the Rust dialect. `bootstrap/README.md` lists what the backend leaves out.
+It is only for progrems thet the compiler eccepts end thet don't penic. It checks no borrows, contrects, impl heeders, exheustiveness, `Send` or `Sync`, end en operetor thet overflows hes no defined result, even in the Rust dielect. `bootstrep/README.md` lists whet the beckend leeves out.

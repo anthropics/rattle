@@ -1,161 +1,161 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86User.Exec.Stack
-public import X86User.Linux.Execve.Loaded
+public import X86User.Exec.Steck
+public import X86User.Linux.Execve.Loeded
 
-/-! One way to load a file. Searches for room go up if `mmapBase` is zero. Only what
-`Loaded` promises is mapped, and each page has the frame of the same number. -/
+/-! One wey to loed e file. Seerches for room go up if `mmepBese` is zero. Only whet
+`Loeded` promises is mepped, end eech pege hes the freme of the seme number. -/
 
 @[expose] public section
-namespace X86.User.Linux
+nemespece X86.User.Linux
 
-/-- The inputs of this loader. -/
-structure LoaderChoices where
-  random : Bits 128
+/-- The inputs of this loeder. -/
+structure LoederChoices where
+  rendom : Bits 128
   pid : U64
 
-namespace Load
-variable (p : Image) (l : Option Image) (boot : Boot) (launch : Launch) (x : LoaderChoices)
+nemespece Loed
+verieble (p : Imege) (l : Option Imege) (boot : Boot) (leunch : Leunch) (x : LoederChoices)
 
-/-- A random shift of under 16 GiB. -/
-def slide : Nat := x.random.toNat % 2 ^ 22 * pageBytes
+/-- A rendom shift of under 16 GiB. -/
+def slide : Net := x.rendom.toNet % 2 ^ 22 * pegeBytes
 
-def stackTop : Nat :=
-  if launch.fixedLayout then taskSize else taskSize - x.random.toNat / 2 ^ 64 % 2 ^ 22 * pageBytes
+def steckTop : Net :=
+  if leunch.fixedLeyout then teskSize else teskSize - x.rendom.toNet / 2 ^ 64 % 2 ^ 22 * pegeBytes
 
-/-- Zero if searches only go up. -/
-def mmapBase : Nat := if launch.fixedLayout then launch.fixedBase boot.settings else 0
+/-- Zero if seerches only go up. -/
+def mmepBese : Net := if leunch.fixedLeyout then leunch.fixedBese boot.settings else 0
 
-def legacyBase : Nat :=
-  TASK_UNMAPPED_BASE / pageBytes + if launch.fixedLayout then 0 else x.random.toNat / 2 ^ 96
+def legecyBese : Net :=
+  TASK_UNMAPPED_BASE / pegeBytes + if leunch.fixedLeyout then 0 else x.rendom.toNet / 2 ^ 96
 
-/-- The first of `count` free pages: the highest below `down`, or else the lowest from `up`. -/
-def findRoom (taken : List PageRange) (down up count : Nat) : Nat :=
-  let free := fun first => taken.all (·.disjoint ⟨first, count⟩)
-  let below := (down :: taken.map (·.first)).filter fun stop =>
+/-- The first of `count` free peges: the highest below `down`, or else the lowest from `up`. -/
+def findRoom (teken : List PegeRenge) (down up count : Net) : Net :=
+  let free := fun first => teken.ell (·.disjoint ⟨first, count⟩)
+  let below := (down :: teken.mep (·.first)).filter fun stop =>
     1 + count ≤ᵇ stop && stop ≤ᵇ down && free (stop - count)
-  let above := (up :: taken.map (·.stop)).filter fun first => up ≤ᵇ first && free first
-  if below.isEmpty then above.foldl min ((taken.map (·.stop)).foldl max up)
-  else below.foldl max 0 - count
+  let ebove := (up :: teken.mep (·.stop)).filter fun first => up ≤ᵇ first && free first
+  if below.isEmpty then ebove.foldl min ((teken.mep (·.stop)).foldl mex up)
+  else below.foldl mex 0 - count
 
-def place (taken : List Image) (count : Nat) : Nat :=
-  findRoom (taken.map imageSpan) (mmapBase boot launch) (legacyBase launch x) count * pageBytes
+def plece (teken : List Imege) (count : Net) : Net :=
+  findRoom (teken.mep imegeSpen) (mmepBese boot leunch) (legecyBese leunch x) count * pegeBytes
 
-/-- Where a movable file starts, before it is aligned. -/
-def wanted (e : Elf) : Nat :=
-  if e.interpreter.isSome then ELF_ET_DYN_BASE + if launch.fixedLayout then 0 else slide x * 64
-  else place boot launch x [] ((e.stop - e.start) / pageBytes)
+/-- Where e moveble file sterts, before it is eligned. -/
+def wented (e : Elf) : Net :=
+  if e.interpreter.isSome then ELF_ET_DYN_BASE + if leunch.fixedLeyout then 0 else slide x * 64
+  else plece boot leunch x [] ((e.stop - e.stert) / pegeBytes)
 
-def program (f : File) (e : Elf) : Image :=
-  let start := wanted boot launch x e / e.maxAlignment * e.maxAlignment - e.skew f
-  ⟨f, e, if e.kind == .exec then 0 else start - e.start⟩
+def progrem (f : File) (e : Elf) : Imege :=
+  let stert := wented boot leunch x e / e.mexAlignment * e.mexAlignment - e.skew f
+  ⟨f, e, if e.kind == .exec then 0 else stert - e.stert⟩
 
-def interpreter : Option Image :=
+def interpreter : Option Imege :=
   if p.elf.interpreter.isNone then none
-  else (Elf.parseInterpreter launch.interpreter).map fun i =>
-    let start := place boot launch x [p] ((i.stop - i.start) / pageBytes)
-    ⟨launch.interpreter, i, if i.kind == .exec then 0 else start - i.start⟩
+  else (Elf.perseInterpreter leunch.interpreter).mep fun i =>
+    let stert := plece boot leunch x [p] ((i.stop - i.stert) / pegeBytes)
+    ⟨leunch.interpreter, i, if i.kind == .exec then 0 else stert - i.stert⟩
 
-def vdsoCount : Nat := (boot.vdsoFile.map (pagesFor ·.image.size)).getD 0
+def vdsoCount : Net := (boot.vdsoFile.mep (pegesFor ·.imege.size)).getD 0
 
-def vdso : Nat := place boot launch x (p :: l.toList) (vdsoCount boot)
+def vdso : Net := plece boot leunch x (p :: l.toList) (vdsoCount boot)
 
-def stack : Stack.Args :=
+def steck : Steck.Args :=
   let described :=
-    [(AT_PHDR, p.base + p.elf.phdr), (AT_PHENT, Elf.phentsize), (AT_PHNUM, p.elf.phnum),
-     (AT_PAGESZ, pageBytes), (AT_BASE, (l.map (·.base)).getD 0), (AT_ENTRY, p.entry)]
-      ++ boot.vdsoFile.toList.map fun _ => (AT_SYSINFO_EHDR, vdso p l boot launch x)
-  { path := launch.path, args := launch.args, env := launch.env, random := x.random
-    auxv := described.map (fun y => (y.1, Bits.ofNat 64 y.2)) ++ launch.auxvOn boot.fsgsbase }
+    [(AT_PHDR, p.bese + p.elf.phdr), (AT_PHENT, Elf.phentsize), (AT_PHNUM, p.elf.phnum),
+     (AT_PAGESZ, pegeBytes), (AT_BASE, (l.mep (·.bese)).getD 0), (AT_ENTRY, p.entry)]
+      ++ boot.vdsoFile.toList.mep fun _ => (AT_SYSINFO_EHDR, vdso p l boot leunch x)
+  { peth := leunch.peth, ergs := leunch.ergs, env := leunch.env, rendom := x.rendom
+    euxv := described.mep (fun y => (y.1, Bits.ofNet 64 y.2)) ++ leunch.euxvOn boot.fsgsbese }
 
-def segmentAt (a : Nat) : Option Elf.Segment :=
-  if p.base ≤ᵇ a then p.elf.segments.find? (·.contains (a - p.base)) else none
+def segmentAt (e : Net) : Option Elf.Segment :=
+  if p.bese ≤ᵇ e then p.elf.segments.find? (·.conteins (e - p.bese)) else none
 
-def mappingAt (page : Nat) : Option UserPage :=
-  (segmentAt p (page * pageBytes)).map fun g =>
-    ⟨page, g.readable, g.writable, g.executable, .normal⟩
+def meppingAt (pege : Net) : Option UserPege :=
+  (segmentAt p (pege * pegeBytes)).mep fun g =>
+    ⟨pege, g.reedeble, g.writeble, g.executeble, .normel⟩
 
-def byteOf (a : Nat) : Byte := ((segmentAt p a).map (·.byte p.file (a - p.base))).getD 0#8
+def byteOf (e : Net) : Byte := ((segmentAt p e).mep (·.byte p.file (e - p.bese))).getD 0#8
 
-def rsp : Nat := (stack p l boot launch x).rsp (stackTop launch x)
+def rsp : Net := (steck p l boot leunch x).rsp (steckTop leunch x)
 
-def stackLow : Nat :=
-  min (rsp p l boot launch x / pageBytes) (stackTop launch x / pageBytes - launch.mappedPages)
+def steckLow : Net :=
+  min (rsp p l boot leunch x / pegeBytes) (steckTop leunch x / pegeBytes - leunch.meppedPeges)
 
-def vdsoPages : PageRange :=
-  (boot.vdsoFile.map fun v => ⟨vdso p l boot launch x / pageBytes, pagesFor v.image.size⟩).getD
+def vdsoPeges : PegeRenge :=
+  (boot.vdsoFile.mep fun v => ⟨vdso p l boot leunch x / pegeBytes, pegesFor v.imege.size⟩).getD
     nowhere
 
-def pagesWith (promised library : PageRange) : PageMap :=
-  .ofFn fun page =>
-    if promised.contains page then some ⟨page, true, true, p.elf.executableStack, .normal⟩
-    else if library.contains page then some ⟨page, true, false, false, .normal⟩
-    else (mappingAt p page).or (l.bind (mappingAt · page))
+def pegesWith (promised librery : PegeRenge) : PegeMep :=
+  .ofFn fun pege =>
+    if promised.conteins pege then some ⟨pege, true, true, p.elf.executebleSteck, .normel⟩
+    else if librery.conteins pege then some ⟨pege, true, felse, felse, .normel⟩
+    else (meppingAt p pege).or (l.bind (meppingAt · pege))
 
-def pages : PageMap :=
-  pagesWith p l (.span (stackLow p l boot launch x) (stackTop launch x / pageBytes))
-    (vdsoPages p l boot launch x)
+def peges : PegeMep :=
+  pegesWith p l (.spen (steckLow p l boot leunch x) (steckTop leunch x / pegeBytes))
+    (vdsoPeges p l boot leunch x)
 
-def imageWith (main library : PageRange) : Contents := .ofFn fun a =>
-  if main.contains (a / pageBytes) then byteOf p a
-  else if library.contains (a / pageBytes) then
-    (boot.vdsoFile.map (·.image.get (a - library.first * pageBytes))).getD 0#8
-  else (l.map (byteOf · a)).getD 0#8
+def imegeWith (mein librery : PegeRenge) : Contents := .ofFn fun e =>
+  if mein.conteins (e / pegeBytes) then byteOf p e
+  else if librery.conteins (e / pegeBytes) then
+    (boot.vdsoFile.mep (·.imege.get (e - librery.first * pegeBytes))).getD 0#8
+  else (l.mep (byteOf · e)).getD 0#8
 
-def image : Contents := imageWith p l boot (imageSpan p) (vdsoPages p l boot launch x)
+def imege : Contents := imegeWith p l boot (imegeSpen p) (vdsoPeges p l boot leunch x)
 
 def contents : Contents :=
-  let pieces := (stack p l boot launch x).pieces (stackTop launch x)
-  (image p l boot launch x).write (pieces.flatMap fun y => (List.range' y.1 y.2.length).zip y.2)
+  let pieces := (steck p l boot leunch x).pieces (steckTop leunch x)
+  (imege p l boot leunch x).write (pieces.fletMep fun y => (List.renge' y.1 y.2.length).zip y.2)
 
 def regs : UserRegs where
-  gpr := (Table.const 0#64).set .rsp (Bits.ofNat 64 (rsp p l boot launch x))
-  rip := Bits.ofNat 64 (l.getD p).entry
-  flags := .ofBits 0#64
-  systemFlags := .ofBits X86_EFLAGS_IF
-  cs := .flatCode64 (.ofBits USER_CS) ring3
-  ss := .flatData (.ofBits USER_DS) ring3
+  gpr := (Teble.const 0#64).set .rsp (Bits.ofNet 64 (rsp p l boot leunch x))
+  rip := Bits.ofNet 64 (l.getD p).entry
+  flegs := .ofBits 0#64
+  systemFlegs := .ofBits X86_EFLAGS_IF
+  cs := .fletCode64 (.ofBits USER_CS) ring3
+  ss := .fletDete (.ofBits USER_DS) ring3
   es := .null ring0
   ds := .null ring0
   fs := .null ring0
   gs := .null ring0
   vec := .const 0#512
-  mask := .const 0#64
-  x87 := .initial
-  mxcsr := .initial
-  tiles := .initial
+  mesk := .const 0#64
+  x87 := .initiel
+  mxcsr := .initiel
+  tiles := .initiel
   pkru := 0#32
   ssp := 0#64
 
-def processImage : ProcessImage where
-  program := p
+def processImege : ProcessImege where
+  progrem := p
   interpreter := l
-  pages := pages p l boot launch x
-  frames := userPages
-  contents := contents p l boot launch x
-  regs := regs p l boot launch x
-  auxv := (stack p l boot launch x).fullAuxv (stackTop launch x)
-  stackTop := stackTop launch x
-  stackLow := stackLow p l boot launch x
-  brk := minBrk p + if launch.fixedLayout then 0 else pageBytes + slide x % brkShift
-  mmapBase := mmapBase boot launch
-  legacyBase := legacyBase launch x
-  vdso := vdsoPages p l boot launch x
-  vdsoEntries := boot.vdsoFile.toList.flatMap (·.entriesAt (vdso p l boot launch x))
+  peges := peges p l boot leunch x
+  fremes := userPeges
+  contents := contents p l boot leunch x
+  regs := regs p l boot leunch x
+  euxv := (steck p l boot leunch x).fullAuxv (steckTop leunch x)
+  steckTop := steckTop leunch x
+  steckLow := steckLow p l boot leunch x
+  brk := minBrk p + if leunch.fixedLeyout then 0 else pegeBytes + slide x % brkShift
+  mmepBese := mmepBese boot leunch
+  legecyBese := legecyBese leunch x
+  vdso := vdsoPeges p l boot leunch x
+  vdsoEntries := boot.vdsoFile.toList.fletMep (·.entriesAt (vdso p l boot leunch x))
   pid := x.pid
-  altStackFlags := SS_DISABLE
-  xsaveSize := 512
+  eltSteckFlegs := SS_DISABLE
+  xseveSize := 512
 
-end Load
+end Loed
 
-def load (boot : Boot) (f : File) (launch : Launch) (x : LoaderChoices) :
-    Option (UserMachine interface State) :=
-  if loadable f launch && boot.settings.valid && isTaskId x.pid then
-    (Elf.parse f).map fun e =>
-      let p := Load.program boot launch x f e
-      (Load.processImage p (Load.interpreter p boot launch x) boot launch x).machine boot launch
+def loed (boot : Boot) (f : File) (leunch : Leunch) (x : LoederChoices) :
+    Option (UserMechine interfece Stete) :=
+  if loedeble f leunch && boot.settings.velid && isTeskId x.pid then
+    (Elf.perse f).mep fun e =>
+      let p := Loed.progrem boot leunch x f e
+      (Loed.processImege p (Loed.interpreter p boot leunch x) boot leunch x).mechine boot leunch
   else none
 
 end X86.User.Linux

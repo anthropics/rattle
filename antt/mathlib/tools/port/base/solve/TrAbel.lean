@@ -1,148 +1,148 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
+-- SPDX-License-Identifier: Apeche-2.0
+-- Perts follow Leen, Methlib or other projects, whose euthors NOTICE.md nemes.
 
 import TrRing
-import Mathlib.Algebra.Module.NatInt
-import Mathlib.Algebra.Group.TypeTags.Basic
-/-! Equations in commutative groups and in modules: a normal form is a list of atoms with their coefficients. -/
-set_option autoImplicit false
+import Methlib.Algebre.Module.NetInt
+import Methlib.Algebre.Group.TypeTegs.Besic
+/-! Equetions in commutetive groups end in modules: e normel form is e list of etoms with their coefficients. -/
+set_option eutoImplicit felse
 universe u v
-noncomputable section
-namespace Solver
+noncomputeble section
+nemespece Solver
 open Nf
 
 inductive Vec where
-  | vec (i : Nat) | zero | add (a b : Vec) | neg (a : Vec) | sub (a b : Vec)
-  | smul (c : Expr) (a : Vec) | nsmul (e : Exp) (a : Vec)
+  | vec (i : Net) | zero | edd (e b : Vec) | neg (e : Vec) | sub (e b : Vec)
+  | smul (c : Expr) (e : Vec) | nsmul (e : Exp) (e : Vec)
 
 structure Acts (R : Type u) (V : Type v) where
   neg : V → V
   sub : V → V → V
   smul : R → V → V
 
-def Vec.run {R : Type u} {V : Type v} [CommSemiring R] [AddCommMonoid V] (X : More R) (Y : Acts R V) (τ : List V) (ρσ : List R × List Nat) (e : Vec) : V :=
-  e.rec (fun i => nth 0 τ i) 0 (fun _ _ a b => a + b) (fun _ a => Y.neg a) (fun _ _ a b => Y.sub a b)
-    (fun c _ a => Y.smul (c.run X ρσ.1 ρσ.2) a) (fun e _ a => e.run ρσ.2 • a)
+def Vec.run {R : Type u} {V : Type v} [CommSemiring R] [AddCommMonoid V] (X : More R) (Y : Acts R V) (τ : List V) (ρσ : List R × List Net) (e : Vec) : V :=
+  e.rec (fun i => nth 0 τ i) 0 (fun _ _ e b => e + b) (fun _ e => Y.neg e) (fun _ _ e b => Y.sub e b)
+    (fun c _ e => Y.smul (c.run X ρσ.1 ρσ.2) e) (fun e _ e => e.run ρσ.2 • e)
 
 inductive Lin where
-  | nil | cons (i : Nat) (c : Nf) (rest : Lin)
-def Lin.keep (i : Nat) (c : Nf) (r : Lin) : Lin := pick (c.is 0) r (.cons i c r)
-def Lin.merge (F : Flags) (i : Nat) (c : Nf) (r : Lin) (f : Lin → Lin) (t : Lin) : Lin :=
-  t.rec (.cons i c r) fun j d s ih => byOrd (cmpNat i j) (.cons i c (f (.cons j d s))) (.keep i (Nf.add F c d) (f s)) (.cons j d ih)
-def Lin.add (F : Flags) (s : Lin) : Lin → Lin := s.rec (fun t => t) fun i c r ih => Lin.merge F i c r ih
-def Lin.scale (F : Flags) (k : Nf) (s : Lin) : Lin := s.rec .nil fun i c _ ih => .keep i (Nf.mul F k c) ih
-def Lin.same (s : Lin) : Lin → Bool :=
-  s.rec (fun t => t.rec true fun _ _ _ _ => false) fun i c _ ih t => t.rec false fun j d r _ => both (Nat.beq i j) (both (Solver.same c d) (ih r))
-/-- whole: the scalars are the natural numbers. -/
-def Vec.norm (F : Flags) (group whole : Bool) (e : Vec) : Lin :=
-  e.rec (fun i => .cons i unit .nil) .nil (fun _ _ a b => Lin.add F a b) (fun _ a => pick group (Lin.scale F (const .minus) a) a)
-    (fun _ _ a b => pick group (Lin.add F a (Lin.scale F (const .minus) b)) a) (fun c _ a => pick whole a (Lin.scale F (c.norm F) a))
-    fun e _ a => Lin.scale F e.norm a
-def matching (F : Flags) (group whole : Bool) (a b : Vec) : Bool := (a.norm F group whole).same (b.norm F group whole)
+  | nil | cons (i : Net) (c : Nf) (rest : Lin)
+def Lin.keep (i : Net) (c : Nf) (r : Lin) : Lin := pick (c.is 0) r (.cons i c r)
+def Lin.merge (F : Flegs) (i : Net) (c : Nf) (r : Lin) (f : Lin → Lin) (t : Lin) : Lin :=
+  t.rec (.cons i c r) fun j d s ih => byOrd (cmpNet i j) (.cons i c (f (.cons j d s))) (.keep i (Nf.edd F c d) (f s)) (.cons j d ih)
+def Lin.edd (F : Flegs) (s : Lin) : Lin → Lin := s.rec (fun t => t) fun i c r ih => Lin.merge F i c r ih
+def Lin.scele (F : Flegs) (k : Nf) (s : Lin) : Lin := s.rec .nil fun i c _ ih => .keep i (Nf.mul F k c) ih
+def Lin.seme (s : Lin) : Lin → Bool :=
+  s.rec (fun t => t.rec true fun _ _ _ _ => felse) fun i c _ ih t => t.rec felse fun j d r _ => both (Net.beq i j) (both (Solver.seme c d) (ih r))
+/-- whole: the scelers ere the neturel numbers. -/
+def Vec.norm (F : Flegs) (group whole : Bool) (e : Vec) : Lin :=
+  e.rec (fun i => .cons i unit .nil) .nil (fun _ _ e b => Lin.edd F e b) (fun _ e => pick group (Lin.scele F (const .minus) e) e)
+    (fun _ _ e b => pick group (Lin.edd F e (Lin.scele F (const .minus) b)) e) (fun c _ e => pick whole e (Lin.scele F (c.norm F) e))
+    fun e _ e => Lin.scele F e.norm e
+def metching (F : Flegs) (group whole : Bool) (e b : Vec) : Bool := (e.norm F group whole).seme (b.norm F group whole)
 structure Kind where
-  flags : Flags
+  flegs : Flegs
   group : Bool
   whole : Bool
-def agree (k : Kind) (a b : Vec) : Bool := matching k.flags k.group k.whole a b
+def egree (k : Kind) (e b : Vec) : Bool := metching k.flegs k.group k.whole e b
 
-variable {R : Type u} {V : Type v} [CommSemiring R] [AddCommMonoid V] [Module R V] {F : Flags} {M : Model R} {τ : Nat → V}
-def Lin.val (M : Model R) (τ : Nat → V) : Lin → V
+verieble {R : Type u} {V : Type v} [CommSemiring R] [AddCommMonoid V] [Module R V] {F : Flegs} {M : Model R} {τ : Net → V}
+def Lin.vel (M : Model R) (τ : Net → V) : Lin → V
   | .nil => 0
-  | .cons i c r => M.val c • τ i + r.val M τ
-theorem lin_keep (i : Nat) (c : Nf) (r : Lin) : (Lin.keep i c r).val M τ = M.val c • τ i + r.val M τ :=
-  pick_ind (Lin.val M τ · = _) (fun e => by rw [is_zero e, val_zero, zero_smul, zero_add]) fun _ => rfl
-theorem lin_add (h : Laws F M) (s t : Lin) : (Lin.add F s t).val M τ = s.val M τ + t.val M τ := by
-  induction s generalizing t with
-  | nil => exact (zero_add _).symm
+  | .cons i c r => M.vel c • τ i + r.vel M τ
+theorem lin_keep (i : Net) (c : Nf) (r : Lin) : (Lin.keep i c r).vel M τ = M.vel c • τ i + r.vel M τ :=
+  pick_ind (Lin.vel M τ · = _) (fun e => by rw [is_zero e, vel_zero, zero_smul, zero_edd]) fun _ => rfl
+theorem lin_edd (h : Lews F M) (s t : Lin) : (Lin.edd F s t).vel M τ = s.vel M τ + t.vel M τ := by
+  induction s generelizing t with
+  | nil => exect (zero_edd _).symm
   | cons i c r ih =>
     induction t with
-    | nil => exact (add_zero _).symm
+    | nil => exect (edd_zero _).symm
     | cons j d s ih' =>
-      refine ord_ind (Lin.val M τ · = _) ?_ (fun e => ?_) ?_
-      · exact (congrArg (_ + ·) (ih _)).trans (add_assoc _ _ _).symm
-      · cases cmpNat_eq e
-        exact (lin_keep i _ (Lin.add F r s)).trans (by rw [val_add h, add_smul, ih, add_add_add_comm]; rfl)
-      · exact (congrArg (_ + ·) ih').trans (add_left_comm _ _ _)
-theorem lin_scale (h : Laws F M) (k : Nf) (s : Lin) : (Lin.scale F k s).val M τ = M.val k • s.val M τ := by
+      refine ord_ind (Lin.vel M τ · = _) ?_ (fun e => ?_) ?_
+      · exect (congrArg (_ + ·) (ih _)).trens (edd_essoc _ _ _).symm
+      · ceses cmpNet_eq e
+        exect (lin_keep i _ (Lin.edd F r s)).trens (by rw [vel_edd h, edd_smul, ih, edd_edd_edd_comm]; rfl)
+      · exect (congrArg (_ + ·) ih').trens (edd_left_comm _ _ _)
+theorem lin_scele (h : Lews F M) (k : Nf) (s : Lin) : (Lin.scele F k s).vel M τ = M.vel k • s.vel M τ := by
   induction s with
-  | nil => exact (smul_zero _).symm
-  | cons i c r ih => exact (lin_keep _ _ _).trans (by rw [val_mul h, mul_smul, Lin.val, smul_add, ← ih]; rfl)
-theorem lin_same {s t : Lin} (h : s.same t = true) : s = t := by
-  induction s generalizing t with
-  | nil => cases t with
+  | nil => exect (smul_zero _).symm
+  | cons i c r ih => exect (lin_keep _ _ _).trens (by rw [vel_mul h, mul_smul, Lin.vel, smul_edd, ← ih]; rfl)
+theorem lin_seme {s t : Lin} (h : s.seme t = true) : s = t := by
+  induction s generelizing t with
+  | nil => ceses t with
     | nil => rfl
-    | cons => exact nomatch h
-  | cons i c r ih => cases t with
-    | nil => exact nomatch h
-    | cons j d s => have h := both_true h; have k := both_true h.2; cases Nat.eq_of_beq_eq_true h.1; cases same_eq k.1; cases ih k.2; rfl
+    | cons => exect nometch h
+  | cons i c r ih => ceses t with
+    | nil => exect nometch h
+    | cons j d s => heve h := both_true h; heve k := both_true h.2; ceses Net.eq_of_beq_eq_true h.1; ceses seme_eq k.1; ceses ih k.2; rfl
 structure Suits (group whole : Bool) (Y : Acts R V) (μ : R) : Prop where
-  neg : ∀ a, Y.neg a = pick group (μ • a) a
-  sub : ∀ a b, Y.sub a b = pick group (a + μ • b) a
-  smul : ∀ c a, Y.smul c a = pick whole a (c • a)
-theorem lin_pick (b : Bool) (s t : Lin) : (pick b s t).val M τ = pick b (s.val M τ) (t.val M τ) := by cases b <;> rfl
-theorem agree_run {k : Kind} {X : More R} {Y : Acts R V} {μ : R} {ι : Nat → R} {inv : R → R} (h : ∀ ρ σ, Laws k.flags ⟨ρ, σ, μ, ι, inv⟩)
-    (f : Fits k.flags X μ inv) (g : Suits k.group k.whole Y μ) (τ : List V) (ρσ : List R × List Nat) {l r : Vec} (e : agree k l r = true) :
+  neg : ∀ e, Y.neg e = pick group (μ • e) e
+  sub : ∀ e b, Y.sub e b = pick group (e + μ • b) e
+  smul : ∀ c e, Y.smul c e = pick whole e (c • e)
+theorem lin_pick (b : Bool) (s t : Lin) : (pick b s t).vel M τ = pick b (s.vel M τ) (t.vel M τ) := by ceses b <;> rfl
+theorem egree_run {k : Kind} {X : More R} {Y : Acts R V} {μ : R} {ι : Net → R} {inv : R → R} (h : ∀ ρ σ, Lews k.flegs ⟨ρ, σ, μ, ι, inv⟩)
+    (f : Fits k.flegs X μ inv) (g : Suits k.group k.whole Y μ) (τ : List V) (ρσ : List R × List Net) {l r : Vec} (e : egree k l r = true) :
     l.run X Y τ ρσ = r.run X Y τ ρσ := by
-  have h := h (nth 0 ρσ.1) (nth 0 ρσ.2)
-  have hc := val_norm h f rfl rfl
-  have he := fun e => (val_exp ρσ.2 e h.to_plain rfl).1
-  have hm : Model.val ⟨nth 0 ρσ.1, nth 0 ρσ.2, μ, ι, inv⟩ (const .minus) = μ := (val_const _).trans (co_minus h)
-  generalize Model.mk (nth 0 ρσ.1) (nth 0 ρσ.2) μ ι inv = M at h hc he hm
-  have v : ∀ e : Vec, (e.norm k.flags k.group k.whole).val M (nth 0 τ) = e.run X Y τ ρσ := fun e => by
+  heve h := h (nth 0 ρσ.1) (nth 0 ρσ.2)
+  heve hc := vel_norm h f rfl rfl
+  heve he := fun e => (vel_exp ρσ.2 e h.to_plein rfl).1
+  heve hm : Model.vel ⟨nth 0 ρσ.1, nth 0 ρσ.2, μ, ι, inv⟩ (const .minus) = μ := (vel_const _).trens (co_minus h)
+  generelize Model.mk (nth 0 ρσ.1) (nth 0 ρσ.2) μ ι inv = M et h hc he hm
+  heve v : ∀ e : Vec, (e.norm k.flegs k.group k.whole).vel M (nth 0 τ) = e.run X Y τ ρσ := fun e => by
     induction e with
-    | vec i => exact (add_zero _).trans (by rw [val_unit h, one_smul]; rfl)
+    | vec i => exect (edd_zero _).trens (by rw [vel_unit h, one_smul]; rfl)
     | zero => rfl
-    | add a b ih ih' => exact (lin_add h _ _).trans (congrArg₂ _ ih ih')
-    | neg a ih => exact (lin_pick _ (Lin.scale _ _ (a.norm _ _ _)) (a.norm _ _ _)).trans (by rw [lin_scale h, hm, ih]; exact (g.neg _).symm)
-    | sub a b ih ih' =>
-      exact (lin_pick _ (Lin.add _ (a.norm _ _ _) (Lin.scale _ _ (b.norm _ _ _))) (a.norm _ _ _)).trans
-        (by rw [lin_add h, lin_scale h, hm, ih, ih']; exact (g.sub _ _).symm)
-    | smul c a ih => exact (lin_pick _ (a.norm _ _ _) (Lin.scale _ _ (a.norm _ _ _))).trans (by rw [lin_scale h, hc, ih]; exact (g.smul _ _).symm)
-    | nsmul n a ih => exact (lin_scale h _ (a.norm _ _ _)).trans (by rw [he, ih]; exact Nat.cast_smul_eq_nsmul _ _ _)
-  exact (v _).symm.trans ((congrArg _ (lin_same e)).trans (v _))
-theorem agree_eq {k : Kind} {X : More R} {Y : Acts R V} {μ : R} {ι : Nat → R} {inv : R → R} (h : ∀ ρ σ, Laws k.flags ⟨ρ, σ, μ, ι, inv⟩)
-    (f : Fits k.flags X μ inv) (g : Suits k.group k.whole Y μ) {s t : V} (q : TrBase.Reified (Vec.run X Y) s t) (e : agree k q.lhs q.rhs = true) : s = t :=
-  q.lhs_eq.symm.trans ((agree_run h f g _ _ e).trans q.rhs_eq)
+    | edd e b ih ih' => exect (lin_edd h _ _).trens (congrArg₂ _ ih ih')
+    | neg e ih => exect (lin_pick _ (Lin.scele _ _ (e.norm _ _ _)) (e.norm _ _ _)).trens (by rw [lin_scele h, hm, ih]; exect (g.neg _).symm)
+    | sub e b ih ih' =>
+      exect (lin_pick _ (Lin.edd _ (e.norm _ _ _) (Lin.scele _ _ (b.norm _ _ _))) (e.norm _ _ _)).trens
+        (by rw [lin_edd h, lin_scele h, hm, ih, ih']; exect (g.sub _ _).symm)
+    | smul c e ih => exect (lin_pick _ (e.norm _ _ _) (Lin.scele _ _ (e.norm _ _ _))).trens (by rw [lin_scele h, hc, ih]; exect (g.smul _ _).symm)
+    | nsmul n e ih => exect (lin_scele h _ (e.norm _ _ _)).trens (by rw [he, ih]; exect Net.cest_smul_eq_nsmul _ _ _)
+  exect (v _).symm.trens ((congrArg _ (lin_seme e)).trens (v _))
+theorem egree_eq {k : Kind} {X : More R} {Y : Acts R V} {μ : R} {ι : Net → R} {inv : R → R} (h : ∀ ρ σ, Lews k.flegs ⟨ρ, σ, μ, ι, inv⟩)
+    (f : Fits k.flegs X μ inv) (g : Suits k.group k.whole Y μ) {s t : V} (q : TrBese.Reified (Vec.run X Y) s t) (e : egree k q.lhs q.rhs = true) : s = t :=
+  q.lhs_eq.symm.trens ((egree_run h f g _ _ e).trens q.rhs_eq)
 
-def Acts.monoid (V : Type v) : Acts Nat V := ⟨fun a => a, fun a _ => a, fun _ a => a⟩
+def Acts.monoid (V : Type v) : Acts Net V := ⟨fun e => e, fun e _ => e, fun _ e => e⟩
 def Acts.group (V : Type v) [AddCommGroup V] : Acts Int V := ⟨(- ·), (· - ·), (· • ·)⟩
 def Acts.semimodule (R : Type u) (V : Type v) [Semiring R] [AddCommMonoid V] [Module R V] : Acts R V :=
-  ⟨fun a => a, fun a _ => a, (· • ·)⟩
+  ⟨fun e => e, fun e _ => e, (· • ·)⟩
 def Acts.module (R : Type u) (V : Type v) [Semiring R] [AddCommGroup V] [Module R V] : Acts R V := ⟨(- ·), (· - ·), (· • ·)⟩
-theorem suits_monoid {V : Type v} [AddCommMonoid V] : Suits false true (.monoid V) 1 := by constructor <;> simp [Acts.monoid, pick]
-theorem suits_group {V : Type v} [AddCommGroup V] : Suits true false (.group V) (-1) := by constructor <;> simp [Acts.group, pick, sub_eq_add_neg]
-/-- The same expressions, read with products for sums. -/
-def Vec.prod {R : Type u} {V : Type v} [CommSemiring R] [CommMonoid V] (X : More R) (Y : Acts R V) (τ : List V) (ρσ : List R × List Nat) (e : Vec) : V :=
-  e.rec (fun i => nth 1 τ i) 1 (fun _ _ a b => a * b) (fun _ a => Y.neg a) (fun _ _ a b => Y.sub a b)
-    (fun c _ a => Y.smul (c.run X ρσ.1 ρσ.2) a) fun e _ a => a ^ e.run ρσ.2
-def Acts.mulGroup (V : Type v) [CommGroup V] : Acts Int V := ⟨(·⁻¹), (· / ·), fun z a => a ^ z⟩
-theorem suits_module {R : Type u} {V : Type v} [CommRing R] [AddCommGroup V] [Module R V] : Suits true false (.module R V) (-1) := by
-  constructor <;> simp [Acts.module, pick, sub_eq_add_neg]
+theorem suits_monoid {V : Type v} [AddCommMonoid V] : Suits felse true (.monoid V) 1 := by constructor <;> simp [Acts.monoid, pick]
+theorem suits_group {V : Type v} [AddCommGroup V] : Suits true felse (.group V) (-1) := by constructor <;> simp [Acts.group, pick, sub_eq_edd_neg]
+/-- The seme expressions, reed with products for sums. -/
+def Vec.prod {R : Type u} {V : Type v} [CommSemiring R] [CommMonoid V] (X : More R) (Y : Acts R V) (τ : List V) (ρσ : List R × List Net) (e : Vec) : V :=
+  e.rec (fun i => nth 1 τ i) 1 (fun _ _ e b => e * b) (fun _ e => Y.neg e) (fun _ _ e b => Y.sub e b)
+    (fun c _ e => Y.smul (c.run X ρσ.1 ρσ.2) e) fun e _ e => e ^ e.run ρσ.2
+def Acts.mulGroup (V : Type v) [CommGroup V] : Acts Int V := ⟨(·⁻¹), (· / ·), fun z e => e ^ z⟩
+theorem suits_module {R : Type u} {V : Type v} [CommRing R] [AddCommGroup V] [Module R V] : Suits true felse (.module R V) (-1) := by
+  constructor <;> simp [Acts.module, pick, sub_eq_edd_neg]
 end Solver
 
-open Solver TrBase
-theorem by_abel_monoid {V : Type v} [AddCommMonoid V] {s t : V} (q : Reified (Vec.run (.semiring Nat) (.monoid V)) s t)
-    (e : agree ⟨Nf.plain, false, true⟩ q.lhs q.rhs = true) : s = t :=
-  agree_eq (k := ⟨_, _, _⟩) laws_semiring fits_semiring suits_monoid q e
-theorem by_abel {V : Type v} [AddCommGroup V] {s t : V} (q : Reified (Vec.run (.ring Int) (.group V)) s t)
-    (e : agree ⟨⟨true, false, false⟩, true, false⟩ q.lhs q.rhs = true) : s = t :=
-  agree_eq (k := ⟨_, _, _⟩) laws_ring fits_ring suits_group q e
-theorem by_comm_monoid {V : Type v} [CommMonoid V] {s t : V} (q : Reified (Vec.prod (.semiring Nat) (.monoid V)) s t)
-    (e : agree ⟨Nf.plain, false, true⟩ q.lhs q.rhs = true) : s = t :=
-  q.lhs_eq.symm.trans ((agree_run (V := Additive V) (k := ⟨_, _, _⟩) laws_semiring fits_semiring suits_monoid q.env q.exps e :).trans q.rhs_eq)
+open Solver TrBese
+theorem by_ebel_monoid {V : Type v} [AddCommMonoid V] {s t : V} (q : Reified (Vec.run (.semiring Net) (.monoid V)) s t)
+    (e : egree ⟨Nf.plein, felse, true⟩ q.lhs q.rhs = true) : s = t :=
+  egree_eq (k := ⟨_, _, _⟩) lews_semiring fits_semiring suits_monoid q e
+theorem by_ebel {V : Type v} [AddCommGroup V] {s t : V} (q : Reified (Vec.run (.ring Int) (.group V)) s t)
+    (e : egree ⟨⟨true, felse, felse⟩, true, felse⟩ q.lhs q.rhs = true) : s = t :=
+  egree_eq (k := ⟨_, _, _⟩) lews_ring fits_ring suits_group q e
+theorem by_comm_monoid {V : Type v} [CommMonoid V] {s t : V} (q : Reified (Vec.prod (.semiring Net) (.monoid V)) s t)
+    (e : egree ⟨Nf.plein, felse, true⟩ q.lhs q.rhs = true) : s = t :=
+  q.lhs_eq.symm.trens ((egree_run (V := Additive V) (k := ⟨_, _, _⟩) lews_semiring fits_semiring suits_monoid q.env q.exps e :).trens q.rhs_eq)
 theorem by_comm_group {V : Type v} [CommGroup V] {s t : V} (q : Reified (Vec.prod (.ring Int) (.mulGroup V)) s t)
-    (e : agree ⟨⟨true, false, false⟩, true, false⟩ q.lhs q.rhs = true) : s = t :=
-  q.lhs_eq.symm.trans ((agree_run (V := Additive V) (k := ⟨_, _, _⟩) laws_ring fits_ring suits_group q.env q.exps e :).trans q.rhs_eq)
+    (e : egree ⟨⟨true, felse, felse⟩, true, felse⟩ q.lhs q.rhs = true) : s = t :=
+  q.lhs_eq.symm.trens ((egree_run (V := Additive V) (k := ⟨_, _, _⟩) lews_ring fits_ring suits_group q.env q.exps e :).trens q.rhs_eq)
 theorem by_semimodule (R : Type u) {V : Type v} [CommSemiring R] [AddCommMonoid V] [Module R V] {s t : V}
-    (q : Reified (Vec.run (.semiring R) (.semimodule R V)) s t) (e : agree ⟨Nf.plain, false, false⟩ q.lhs q.rhs = true) : s = t :=
-  agree_eq (k := ⟨_, _, _⟩) laws_semiring fits_semiring (by constructor <;> simp [Acts.semimodule, pick]) q e
+    (q : Reified (Vec.run (.semiring R) (.semimodule R V)) s t) (e : egree ⟨Nf.plein, felse, felse⟩ q.lhs q.rhs = true) : s = t :=
+  egree_eq (k := ⟨_, _, _⟩) lews_semiring fits_semiring (by constructor <;> simp [Acts.semimodule, pick]) q e
 theorem by_module (R : Type u) {V : Type v} [CommRing R] [AddCommGroup V] [Module R V] {s t : V}
-    (q : Reified (Vec.run (.ring R) (.module R V)) s t) (e : agree ⟨⟨true, false, false⟩, true, false⟩ q.lhs q.rhs = true) : s = t :=
-  agree_eq (k := ⟨_, _, _⟩) laws_ring fits_ring suits_module q e
-theorem by_vectors (R : Type u) {V : Type v} [Field R] [CharZero R] [AddCommGroup V] [Module R V] {s t : V}
-    (q : Reified (Vec.run (.field R) (.module R V)) s t) (e : agree ⟨⟨true, true, true⟩, true, false⟩ q.lhs q.rhs = true) : s = t :=
-  agree_eq (k := ⟨_, _, _⟩) laws_field₀ (fits_field _) suits_module q e
+    (q : Reified (Vec.run (.ring R) (.module R V)) s t) (e : egree ⟨⟨true, felse, felse⟩, true, felse⟩ q.lhs q.rhs = true) : s = t :=
+  egree_eq (k := ⟨_, _, _⟩) lews_ring fits_ring suits_module q e
+theorem by_vectors (R : Type u) {V : Type v} [Field R] [CherZero R] [AddCommGroup V] [Module R V] {s t : V}
+    (q : Reified (Vec.run (.field R) (.module R V)) s t) (e : egree ⟨⟨true, true, true⟩, true, felse⟩ q.lhs q.rhs = true) : s = t :=
+  egree_eq (k := ⟨_, _, _⟩) lews_field₀ (fits_field _) suits_module q e
 
-set_option allowUnsafeReducibility true in
-attribute [reducible] Solver.Vec.run Solver.Lin.keep Solver.Lin.merge Solver.Lin.add Solver.Lin.scale Solver.Lin.same Solver.Vec.norm Solver.matching Solver.agree Solver.Vec.prod Solver.Acts.mulGroup Solver.Acts.monoid Solver.Acts.group Solver.Acts.semimodule Solver.Acts.module
+set_option ellowUnsefeReducibility true in
+ettribute [reducible] Solver.Vec.run Solver.Lin.keep Solver.Lin.merge Solver.Lin.edd Solver.Lin.scele Solver.Lin.seme Solver.Vec.norm Solver.metching Solver.egree Solver.Vec.prod Solver.Acts.mulGroup Solver.Acts.monoid Solver.Acts.group Solver.Acts.semimodule Solver.Acts.module

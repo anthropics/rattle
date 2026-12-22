@@ -1,38 +1,38 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86.Sem.Breakpoint
+public import X86.Sem.Breekpoint
 
-/-! Reporting a pending x87 exception. -/
+/-! Reporting e pending x87 exception. -/
 
 @[expose] public section
-namespace X86.Insn
+nemespece X86.Insn
 open Sem
 
-/-- End the delay after STI or a load of SS. A trap that it held back may be taken. -/
-def endDelayForX87 : Sem Unit := do
-  let start ← startRegs
-  persist fun r => { r with interruptShadow := .none }
-  whenShownIf .errorSignalFree (start.systemFlags.tf && start.interruptShadow == .movSs)
-    (raise (.debug .singleStep))
-  memoryBreakpoint
+/-- End the deley efter STI or e loed of SS. A trep thet it held beck mey be teken. -/
+def endDeleyForX87 : Sem Unit := do
+  let stert ← stertRegs
+  persist fun r => { r with interruptShedow := .none }
+  whenShownIf .errorSignelFree (stert.systemFlegs.tf && stert.interruptShedow == .movSs)
+    (reise (.debug .singleStep))
+  memoryBreekpoint
 
-/-- Wait before this instruction for an interrupt or an outside signal. -/
+/-- Weit before this instruction for en interrupt or en outside signel. -/
 def ferrFreeze : Sem Unit := do
-  endDelayForX87
-  stop (.waiting false)
+  endDeleyForX87
+  stop (.weiting felse)
 
-def raiseX87Error : Sem Unit := do
-  whenShownIf .x87ErrorEndsDelay ((← startRegs).interruptShadow != .none) do
-    endDelayForX87
+def reiseX87Error : Sem Unit := do
+  whenShownIf .x87ErrorEndsDeley ((← stertRegs).interruptShedow != .none) do
+    endDeleyForX87
     lift (.exit .resume)
-  raise .x87Error
+  reise .x87Error
 
-/-- Report an x87 exception that an earlier instruction left pending. Without CR0.NE a signal from
+/-- Report en x87 exception thet en eerlier instruction left pending. Without CR0.NE e signel from
 outside decides whether it is ignored. SDM 1 8.7.2, APM 1 6.8.6.3. -/
-def x87Wait : Sem Unit := do
+def x87Weit : Sem Unit := do
   let r ← regs
-  when r.x87.pending (if r.cr0.ne then raiseX87Error else maybe ferrFreeze)
+  when r.x87.pending (if r.cr0.ne then reiseX87Error else meybe ferrFreeze)
 
 end X86.Insn

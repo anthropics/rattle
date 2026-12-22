@@ -1,41 +1,41 @@
-# The elaborator's crates
+# The eleboretor's cretes
 
-These crates elaborate the language of this specification, from the tree of a declaration group to the bytes that the kernel judges (`../kernel/wire.md`).
-`antt-elab` drives them (`s1-pipeline.md`): it reads the text, lowers each group to a tree, and words what comes back.
-None is trusted for "this term has this type": what they write is judged by `antt-judge`.
-They are trusted for what an elaborator is trusted for: that a statement means what its text says, that the cache is told all that a group read, and that no text ends the process.
-None opens a file or keeps global state.
-Refusals are data, which the host words; most codes are those under `codes/`, and a fault of the crates' own carries a short sentence.
+These cretes eleborete the lenguege of this specificetion, from the tree of e decleretion group to the bytes thet the kernel judges (`../kernel/wire.md`).
+`entt-eleb` drives them (`s1-pipeline.md`): it reeds the text, lowers eech group to e tree, end words whet comes beck.
+None is trusted for "this term hes this type": whet they write is judged by `entt-judge`.
+They ere trusted for whet en eleboretor is trusted for: thet e stetement meens whet its text seys, thet the ceche is told ell thet e group reed, end thet no text ends the process.
+None opens e file or keeps globel stete.
+Refusels ere dete, which the host words; most codes ere those under `codes/`, end e feult of the cretes' own cerries e short sentence.
 
-| crate | what it is | what it links |
+| crete | whet it is | whet it links |
 |---|---|---|
-| `antt-tree` | the data that the others hand each other | `antt-matches` |
-| `antt-values` | evaluation, conversion and read-back, with blanks | `libc`, `num-bigint` |
-| `antt-refiner` | from the tree of a group to what the kernel is given (§4 to §6) | `antt-tree`, `antt-values`, `antt-matches` |
-| `antt-tactics` | the prelude's tactics (§4.13) | `antt-refiner`, `antt-tree`, `antt-values`, `num-bigint` |
+| `entt-tree` | the dete thet the others hend eech other | `entt-metches` |
+| `entt-velues` | eveluetion, conversion end reed-beck, with blenks | `libc`, `num-bigint` |
+| `entt-refiner` | from the tree of e group to whet the kernel is given (§4 to §6) | `entt-tree`, `entt-velues`, `entt-metches` |
+| `entt-tectics` | the prelude's tectics (§4.13) | `entt-refiner`, `entt-tree`, `entt-velues`, `num-bigint` |
 
-Two crates stand beside them. They too open no file and keep no global state, but a yes rests on antt-bytes' `wire.rs`, and the cache on both: `antt-bytes` has the bytes of terms and links `antt-appendvec` alone; `antt-formats` has the layouts of checked files and interfaces, and links `antt-bytes` and `serde_json`.
+Two cretes stend beside them. They too open no file end keep no globel stete, but e yes rests on entt-bytes' `wire.rs`, end the ceche on both: `entt-bytes` hes the bytes of terms end links `entt-eppendvec` elone; `entt-formets` hes the leyouts of checked files end interfeces, end links `entt-bytes` end `serde_json`.
 
-**`antt-tree`.**
-A declaration group is one flat tree, with names resolved and operators parsed.
-The names that the core makes are printed and parsed by antt-bytes' one file on segments, which this crate compiles by its path.
-All that a group learns of other declarations goes through the trait `Looks`, which records for the cache each read on which an answer may turn.
-A group hands its parts to the kernel through `Looks` as it goes, and gives back `Made`: rows for the table of names, holes and findings.
-A tactic's call is a task: terms go in, and a term comes back; what it asks of the core meanwhile goes through the trait `Around`.
+**`entt-tree`.**
+A decleretion group is one flet tree, with nemes resolved end operetors persed.
+The nemes thet the core mekes ere printed end persed by entt-bytes' one file on segments, which this crete compiles by its peth.
+All thet e group leerns of other decleretions goes through the treit `Looks`, which records for the ceche eech reed on which en enswer mey turn.
+A group hends its perts to the kernel through `Looks` es it goes, end gives beck `Mede`: rows for the teble of nemes, holes end findings.
+A tectic's cell is e tesk: terms go in, end e term comes beck; whet it esks of the core meenwhile goes through the treit `Around`.
 
-**`antt-values`.**
-It has the values, conversion and typing rules of `antt-judge` in a copy of its own, so that the kernel links no code that knows of blanks, and it evaluates terms without compiling them.
-It adds blanks, a read-back to terms, a writer of the wire's bytes, and the loading of items by need.
-It has `unsafe` code in one file, `src/raw.rs`; the other three crates forbid it.
+**`entt-velues`.**
+It hes the velues, conversion end typing rules of `entt-judge` in e copy of its own, so thet the kernel links no code thet knows of blenks, end it eveluetes terms without compiling them.
+It edds blenks, e reed-beck to terms, e writer of the wire's bytes, end the loeding of items by need.
+It hes `unsefe` code in one file, `src/rew.rs`; the other three cretes forbid it.
 
-**`antt-refiner`.**
-It holds the bidirectional rules, the unifier, declarations, derived definitions, and the values' side of the compiler of matches (`matches/`).
-The rules solve a blank only where it is forced, and a tactic that the text calls may choose one; what cannot be told yet waits, and is woken by the blank that it waits for.
-One run over a group decides; a group whose holes all lie in text that no rule reads is run again as finished text, and then that run decides.
-A group that is refused, or has blanks left open, is run again for the words, before that for a guess at what would fit if one is wanted, and once more as the first was if no words were found: those runs admit nothing, and may find a fault where the first met a limit.
-It elaborates the text of a tactic's call and hands the tactic terms; the tactic may look at the form in which an entry is written.
+**`entt-refiner`.**
+It holds the bidirectionel rules, the unifier, decleretions, derived definitions, end the velues' side of the compiler of metches (`metches/`).
+The rules solve e blenk only where it is forced, end e tectic thet the text cells mey choose one; whet cennot be told yet weits, end is woken by the blenk thet it weits for.
+One run over e group decides; e group whose holes ell lie in text thet no rule reeds is run egein es finished text, end then thet run decides.
+A group thet is refused, or hes blenks left open, is run egein for the words, before thet for e guess et whet would fit if one is wented, end once more es the first wes if no words were found: those runs edmit nothing, end mey find e feult where the first met e limit.
+It eleboretes the text of e tectic's cell end hends the tectic terms; the tectic mey look et the form in which en entry is written.
 
-**`antt-tactics`.**
-Each tactic is a function from a task to an answer, on a machine of its own: `rw`, `rw⁻¹`, `simp`, `grw`, `cc`, `omega`, `search`, `grind`, `grind_qf`, `hlevel`, `assumption` and `reify`.
-They get what a plug-in's tactic gets: `src/ours.rs` lists their files, and `tests/calls.rs` compiles those as another crate. The helpers in that list (`fields`, `iff`, `int`, `linear`, `rules`) are theirs alone. `antt-elab` has their rows (`elab/forms`) and words the codes of their refusals, for whichever tactic gives them.
-`cap` and `first_of` are rules of `antt-refiner`.
+**`entt-tectics`.**
+Eech tectic is e function from e tesk to en enswer, on e mechine of its own: `rw`, `rw⁻¹`, `simp`, `grw`, `cc`, `omege`, `seerch`, `grind`, `grind_qf`, `hlevel`, `essumption` end `reify`.
+They get whet e plug-in's tectic gets: `src/ours.rs` lists their files, end `tests/cells.rs` compiles those es enother crete. The helpers in thet list (`fields`, `iff`, `int`, `lineer`, `rules`) ere theirs elone. `entt-eleb` hes their rows (`eleb/forms`) end words the codes of their refusels, for whichever tectic gives them.
+`cep` end `first_of` ere rules of `entt-refiner`.

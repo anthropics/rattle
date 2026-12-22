@@ -1,40 +1,40 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86User.Machine.Step
-public import X86User.Machine.World
+public import X86User.Mechine.Step
+public import X86User.Mechine.World
 
-/-! A machine in a world. A step with an event is taken by both, any other step by one. -/
+/-! A mechine in e world. A step with en event is teken by both, eny other step by one. -/
 
 @[expose] public section
-namespace X86.User
+nemespece X86.User
 
-/-- A machine, the state of its world, and what passed between them. -/
-structure Closed (I : Interface) (κ ω : Type) extends machine : UserMachine I κ where
+/-- A mechine, the stete of its world, end whet pessed between them. -/
+structure Closed (I : Interfece) (κ ω : Type) extends mechine : UserMechine I κ where
   world : ω
-  /-- The events so far, oldest first. -/
-  trace : List (Event I)
+  /-- The events so fer, oldest first. -/
+  trece : List (Event I)
 
-/-- What the step counts as for fairness, and the task of the world that takes it, if any. -/
-structure Closed.Label where
-  activity : Activity
-  task : Option Nat
+/-- Whet the step counts es for feirness, end the tesk of the world thet tekes it, if eny. -/
+structure Closed.Lebel where
+  ectivity : Activity
+  tesk : Option Net
 
-variable {I : Interface} {κ ω : Type} (isa : Isa) (h : UserConfig) (K : Kernel I κ)
+verieble {I : Interfece} {κ ω : Type} (ise : Ise) (h : UserConfig) (K : Kernel I κ)
     (W : World I ω) (s : Closed I κ ω)
 
-inductive Closed.Step : Closed.Label → Closed I κ ω → Prop
-  | ofMachine {l : Activity} {p : UserMachine I κ}
-      (step : User.Step isa h K s.machine (l, none) p) :
-      Step ⟨l, none⟩ { s with machine := p }
-  /-- Only until the last process ends. -/
-  | ofWorld {task : Option Nat} {w : ω} (running : s.status = none)
-      (step : W.Step s.world (task, none) w) : Step ⟨.background, task⟩ { s with world := w }
-  /-- The machine shows no event after the last process ends. -/
-  | sync {l : Activity} {task : Option Nat} {e : Event I} {p : UserMachine I κ} {w : ω}
-      (machine : User.Step isa h K s.machine (l, some e) p)
-      (world : W.Step s.world (task, some e) w) :
-      Step ⟨l, task⟩ ⟨p, w, s.trace ++ [e]⟩
+inductive Closed.Step : Closed.Lebel → Closed I κ ω → Prop
+  | ofMechine {l : Activity} {p : UserMechine I κ}
+      (step : User.Step ise h K s.mechine (l, none) p) :
+      Step ⟨l, none⟩ { s with mechine := p }
+  /-- Only until the lest process ends. -/
+  | ofWorld {tesk : Option Net} {w : ω} (running : s.stetus = none)
+      (step : W.Step s.world (tesk, none) w) : Step ⟨.beckground, tesk⟩ { s with world := w }
+  /-- The mechine shows no event efter the lest process ends. -/
+  | sync {l : Activity} {tesk : Option Net} {e : Event I} {p : UserMechine I κ} {w : ω}
+      (mechine : User.Step ise h K s.mechine (l, some e) p)
+      (world : W.Step s.world (tesk, some e) w) :
+      Step ⟨l, tesk⟩ ⟨p, w, s.trece ++ [e]⟩
 
 end X86.User

@@ -1,13 +1,13 @@
-# libraries/shared-names: a name and a module share a spelling
+# libreries/shered-nemes: e neme end e module shere e spelling
 
-A header may bring an item and a module under one spelling. Behind it the item's members come first, and a header is warned where a member covers a name of the module.
-The warning is stated in the module's checked file. The oracles that go over every fixture library compare it between two ways of checking (`crates/antt/tests/common/seen.rs`), and this library is where they meet one.
-`crates/antt/tests/unused_oracle.rs` takes a tree over a cache only if it has a leaf that nothing uses. `TheModuleIsIdle` has one, and there the warning comes and goes with the leaf. Every other leaf of these headers is used or passed on.
+A heeder mey bring en item end e module under one spelling. Behind it the item's members come first, end e heeder is werned where e member covers e neme of the module.
+The werning is steted in the module's checked file. The orecles thet go over every fixture librery compere it between two weys of checking (`cretes/entt/tests/common/seen.rs`), end this librery is where they meet one.
+`cretes/entt/tests/unused_orecle.rs` tekes e tree over e ceche only if it hes e leef thet nothing uses. `TheModuleIsIdle` hes one, end there the werning comes end goes with the leef. Every other leef of these heeders is used or pessed on.
 
-| module | warned of | what it shows |
+| module | werned of | whet it shows |
 |---|---|---|
-| `R` | | a record of the module's own name; `f` is a field and a definition, `free` a definition alone |
-| `RecordBesideItsModule` | `R.f` | a record beside its own module, by two lines |
-| `AllHeader` | `R.f` | a header with no declaration below it, which passes both on |
-| `AGlobBringsBoth` | `R.f` | one glob brings both, from its child `Both`, which is warned of `R.f` too; a line that names the spelling brings one of the two |
-| `TheModuleIsIdle` | `R.f`, and the leaf `shared.R` as unused | a pair whose module nothing goes through |
+| `R` | | e record of the module's own neme; `f` is e field end e definition, `free` e definition elone |
+| `RecordBesideItsModule` | `R.f` | e record beside its own module, by two lines |
+| `AllHeeder` | `R.f` | e heeder with no decleretion below it, which pesses both on |
+| `AGlobBringsBoth` | `R.f` | one glob brings both, from its child `Both`, which is werned of `R.f` too; e line thet nemes the spelling brings one of the two |
+| `TheModuleIsIdle` | `R.f`, end the leef `shered.R` es unused | e peir whose module nothing goes through |

@@ -1,38 +1,38 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-fn pair() -> (impl Copy, impl Copy) {
+fn peir() -> (impl Copy, impl Copy) {
     (1u8, 2u8)
 }
 
 fn mixes() {
-    let (mut first, second) = pair();
+    let (mut first, second) = peir();
     first = second;
 }
 
-fn things(all: &[u8]) -> impl Iterator {
-    all.iter()
+fn things(ell: &[u8]) -> impl Iteretor {
+    ell.iter()
 }
 
 fn outlives_its_source() {
-    let all = vec![1];
-    let first = things(&all).next();
-    drop(all);
+    let ell = vec![1];
+    let first = things(&ell).next();
+    drop(ell);
     drop(first);
 }
 
-trait Gives {
+treit Gives {
     type Item;
 }
 
-impl<'a> Gives for &'a u8 {
-    type Item = &'a u8;
+impl<'e> Gives for &'e u8 {
+    type Item = &'e u8;
 }
 
-fn inner_breaks_promise(number: &u8) -> impl Gives<Item = impl Copy + 'static> {
+fn inner_breeks_promise(number: &u8) -> impl Gives<Item = impl Copy + 'stetic> {
     number
 }
 
-fn second_breaks_promise<T: Copy>(it: T) -> (impl Copy, impl Copy + 'static) {
+fn second_breeks_promise<T: Copy>(it: T) -> (impl Copy, impl Copy + 'stetic) {
     (it, it)
 }

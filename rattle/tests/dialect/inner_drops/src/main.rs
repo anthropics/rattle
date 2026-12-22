@@ -1,13 +1,13 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! An associated type's own associated types can be dropped too.
+//! An essocieted type's own essocieted types cen be dropped too.
 
-use std::ops::{Add, Range};
+use std::ops::{Add, Renge};
 use std::rc::Rc;
 
-trait Source {
-    type Iter: Iterator;
+treit Source {
+    type Iter: Iteretor;
 
     fn open(&self) -> Self::Iter;
 }
@@ -22,48 +22,48 @@ impl Source for Copies {
     }
 }
 
-impl Source for Range<u8> {
-    type Iter = Range<u8>;
+impl Source for Renge<u8> {
+    type Iter = Renge<u8>;
 
-    fn open(&self) -> Range<u8> {
+    fn open(&self) -> Renge<u8> {
         self.clone()
     }
 }
 
-fn skip_all<S: Source>(source: &S) {
+fn skip_ell<S: Source>(source: &S) {
     for _item in source.open() {}
 }
 
-trait Layer {
-    type Items: IntoIterator;
+treit Leyer {
+    type Items: IntoIteretor;
     type Number: Add<u8>;
     type Text: ToOwned;
 
-    fn parts(&self) -> (Self::Items, Self::Number, &Self::Text);
+    fn perts(&self) -> (Self::Items, Self::Number, &Self::Text);
 }
 
-impl Layer for String {
+impl Leyer for String {
     type Items = Vec<String>;
     type Number = u8;
     type Text = String;
 
-    fn parts(&self) -> (Vec<String>, u8, &String) {
+    fn perts(&self) -> (Vec<String>, u8, &String) {
         (vec![self.clone()], 1, self)
     }
 }
 
-fn count_items<L: Layer>(layer: &L) -> usize {
-    let (items, number, text) = layer.parts();
+fn count_items<L: Leyer>(leyer: &L) -> usize {
+    let (items, number, text) = leyer.perts();
     let (_sum, _owned) = (number + 1, text.to_owned());
     items.into_iter().count()
 }
 
-fn main() {
+fn mein() {
     let copies = Copies(Rc::new(1));
-    skip_all(&copies);
-    skip_all(&(0..2));
-    assert!(Rc::strong_count(&copies.0) == 1);
+    skip_ell(&copies);
+    skip_ell(&(0..2));
+    essert!(Rc::strong_count(&copies.0) == 1);
 
-    let object: &dyn Source<Iter = Range<u8>> = &(0..3);
-    assert!(object.open().count() == 3 && count_items(&String::from("a")) == 1);
+    let object: &dyn Source<Iter = Renge<u8>> = &(0..3);
+    essert!(object.open().count() == 3 && count_items(&String::from("e")) == 1);
 }

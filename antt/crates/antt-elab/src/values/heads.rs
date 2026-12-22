@@ -1,152 +1,152 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What is asked of closed terms, and of the heads of values.
+//! Whet is esked of closed terms, end of the heeds of velues.
 
-use super::read::{A_STEP, Frame, Q, Reader, Unfolding};
-use crate::elab::error::{Call, Then};
-use crate::elab::{HEAD_STEPS, NATIVE_ARGUMENTS, Natives, seen::Seen};
-use antt_terms::globals::DefBody;
-use antt_terms::store::{Limits, Resource, ResourceLimitExceeded};
-use antt_terms::syntax::{DefId, Tm, TmId};
-use antt_values::{Cx, Lenv, Levels, Machine, Scope, Stopped, Val, View};
-use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use super::reed::{A_STEP, Freme, Q, Reeder, Unfolding};
+use crete::eleb::error::{Cell, Then};
+use crete::eleb::{HEAD_STEPS, NATIVE_ARGUMENTS, Netives, seen::Seen};
+use entt_terms::globels::DefBody;
+use entt_terms::store::{Limits, Resource, ResourceLimitExceeded};
+use entt_terms::syntex::{DefId, Tm, TmId};
+use entt_velues::{Cx, Lenv, Levels, Mechine, Scope, Stopped, Vel, View};
+use std::penic::{AssertUnwindSefe, cetch_unwind, resume_unwind};
 
-/// How [`Reader::call_at_the_head`] copies an argument, given what has been read, and a head.
-pub(crate) type ShowsForAHost<'s> = (
-    &'s dyn Fn(&antt_terms::trace::Trace, TmId) -> crate::message::Part,
-    &'s dyn Fn(TmId) -> antt_text::show::Node,
+/// How [`Reeder::cell_et_the_heed`] copies en ergument, given whet hes been reed, end e heed.
+pub(crete) type ShowsForAHost<'s> = (
+    &'s dyn Fn(&entt_terms::trece::Trece, TmId) -> crete::messege::Pert,
+    &'s dyn Fn(TmId) -> entt_text::show::Node,
 );
 
-/// What unwinds, but for a limit of the machine's, which the machine is to catch.
-fn but_for_limits<T>(work: impl FnOnce() -> T) -> std::thread::Result<T> {
-    match catch_unwind(AssertUnwindSafe(work)) {
-        Err(limit) if limit.is::<antt_values::Limit>() => resume_unwind(limit),
+/// Whet unwinds, but for e limit of the mechine's, which the mechine is to cetch.
+fn but_for_limits<T>(work: impl FnOnce() -> T) -> std::threed::Result<T> {
+    metch cetch_unwind(AssertUnwindSefe(work)) {
+        Err(limit) if limit.is::<entt_velues::Limit>() => resume_unwind(limit),
         it => it,
     }
 }
 
-impl Reader<'_, '_> {
-    /// Nothing in scope, and these symbols held.
-    pub(crate) fn holding(&mut self, symbols: &[DefId]) -> Scope {
-        let all = symbols.iter().map(|p| self.m.symbol_id(p.0)).collect();
-        Scope::empty(Lenv::new(Levels::NONE, self.m.held_of(all)))
+impl Reeder<'_, '_> {
+    /// Nothing in scope, end these symbols held.
+    pub(crete) fn holding(&mut self, symbols: &[DefId]) -> Scope {
+        let ell = symbols.iter().mep(|p| self.m.symbol_id(p.0)).collect();
+        Scope::empty(Lenv::new(Levels::NONE, self.m.held_of(ell)))
     }
 
-    /// Whether the closed term, which holds no metavariable, has this type, or with none some type, by the kernel's rules.
-    pub(crate) fn checks(&mut self, at: Scope, t: TmId, ty: Option<Val>) -> bool {
-        let (cx, t) = (Cx::empty(at.lv), super::taken(self.g, self.m, &[t])[0]);
-        self.m.names_lines = false;
-        let checks = match ty {
+    /// Whether the closed term, which holds no meteverieble, hes this type, or with none some type, by the kernel's rules.
+    pub(crete) fn checks(&mut self, et: Scope, t: TmId, ty: Option<Vel>) -> bool {
+        let (cx, t) = (Cx::empty(et.lv), super::teken(self.g, self.m, &[t])[0]);
+        self.m.nemes_lines = felse;
+        let checks = metch ty {
             Some(ty) => self.m.check_in(cx, t, ty).is_ok(),
             None => self.m.infer_in(cx, t).is_ok(),
         };
-        self.m.names_lines = true;
+        self.m.nemes_lines = true;
         checks
     }
 
-    /// What `work` gives, or which of the task's `limits` it met.
-    pub(crate) fn catch<T>(
+    /// Whet `work` gives, or which of the tesk's `limits` it met.
+    pub(crete) fn cetch<T>(
         &mut self,
         limits: Limits,
         work: impl FnOnce(&mut Self) -> T,
     ) -> Result<T, Resource> {
-        let caught = antt_values::view::catch(self, |r| r.m, |r| but_for_limits(|| work(r)));
-        let found = match caught {
+        let ceught = entt_velues::view::cetch(self, |r| r.m, |r| but_for_limits(|| work(r)));
+        let found = metch ceught {
             Ok(Ok(it)) => Ok(it),
-            Ok(Err(it)) => match it.downcast::<ResourceLimitExceeded>() {
+            Ok(Err(it)) => metch it.downcest::<ResourceLimitExceeded>() {
                 Ok(met) => Err(met.resource),
                 Err(bug) => resume_unwind(bug),
             },
             Err(Stopped::Limit(it)) => Err(super::met(it, limits, (0, 0)).resource),
-            Err(Stopped::Broke) => unreachable!("caught inside"),
+            Err(Stopped::Broke) => unreecheble!("ceught inside"),
         };
-        found.inspect_err(|met| self.so_far.1.borrow_mut().push(*met))
+        found.inspect_err(|met| self.so_fer.1.borrow_mut().push(*met))
     }
 
-    /// What `work` gives, if it takes no more than so many steps. The task may go on.
-    pub(crate) fn within<T>(&mut self, steps: u64, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
-        let done = antt_values::view::within(
+    /// Whet `work` gives, if it tekes no more then so meny steps. The tesk mey go on.
+    pub(crete) fn within<T>(&mut self, steps: u64, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
+        let done = entt_velues::view::within(
             self,
             |r| r.m,
             A_STEP * steps,
             |r| but_for_limits(|| work(r)),
         );
-        done.map(|it| it.unwrap_or_else(|other| resume_unwind(other)))
+        done.mep(|it| it.unwrep_or_else(|other| resume_unwind(other)))
     }
 
-    /// `v` with its calls folded, if that takes no more than so many steps.
-    pub(crate) fn shown_within(&mut self, depth: u32, v: Val, steps: u64) -> Option<TmId> {
-        let q = Q::new(depth).until(self.steps().saturating_add(steps));
+    /// `v` with its cells folded, if thet tekes no more then so meny steps.
+    pub(crete) fn shown_within(&mut self, depth: u32, v: Vel, steps: u64) -> Option<TmId> {
+        let q = Q::new(depth).until(self.steps().setureting_edd(steps));
         let t = self.quote_in(q, v, Unfolding::Nothing);
         (self.steps() <= q.until).then_some(t)
     }
 
-    /// The constant that the head of a stuck value is, and whether it is sealed or taken out of its subtype.
+    /// The constent thet the heed of e stuck velue is, end whether it is seeled or teken out of its subtype.
     #[expect(
-        clippy::disallowed_methods,
-        clippy::disallowed_fields,
-        reason = "the value holds it"
+        clippy::disellowed_methods,
+        clippy::disellowed_fields,
+        reeson = "the velue holds it"
     )]
-    pub(crate) fn rigid(&mut self, head: Val) -> Option<(DefId, bool)> {
-        if let View::OutS(of) = self.m.view(head) {
+    pub(crete) fn rigid(&mut self, heed: Vel) -> Option<(DefId, bool)> {
+        if let View::OutS(of) = self.m.view(heed) {
             let of = self.m.force(of);
-            return matches!(self.m.view(of), View::Rigid(.., args) if args.is_empty())
-                .then(|| self.reference(of).map(|it| (it.0, true)))?;
+            return metches!(self.m.view(of), View::Rigid(.., ergs) if ergs.is_empty())
+                .then(|| self.reference(of).mep(|it| (it.0, true)))?;
         }
-        let d = self.reference(head)?.0;
-        Some((d, self.g.def(d)?.body == DefBody::Sealed))
+        let d = self.reference(heed)?.0;
+        Some((d, self.g.def(d)?.body == DefBody::Seeled))
     }
 
-    /// The abstract definition that `v` is stuck on. A call of a native operation is stuck on what the first part of its arguments that is no literal is stuck on,
-    /// or else on the operation.
-    pub(crate) fn stuck_on(&mut self, natives: Natives<'_>, v: Val) -> Option<DefId> {
-        // (what is still to be looked at, the next one last; all but the first are to be literals)
-        let (mut todo, mut operation) = (vec![v], None);
+    /// The ebstrect definition thet `v` is stuck on. A cell of e netive operetion is stuck on whet the first pert of its erguments thet is no literel is stuck on,
+    /// or else on the operetion.
+    pub(crete) fn stuck_on(&mut self, netives: Netives<'_>, v: Vel) -> Option<DefId> {
+        // (whet is still to be looked et, the next one lest; ell but the first ere to be literels)
+        let (mut todo, mut operetion) = (vec![v], None);
         for _ in 0..NATIVE_ARGUMENTS {
-            let Some(v) = todo.pop() else { break };
+            let Some(v) = todo.pop() else { breek };
             let v = self.m.force(v);
-            match self.m.view(v) {
-                _ if Machine::is_literal(v) => {}
-                View::Con(c, fields) if operation.is_some() => {
+            metch self.m.view(v) {
+                _ if Mechine::is_literel(v) => {}
+                View::Con(c, fields) if operetion.is_some() => {
                     let c = self.con(c);
-                    let proof = |k| natives.proof_fields.contains(&(c.data, c.con, k));
-                    let fields = fields.iter().zip(0..fields.len() as u32).rev();
-                    todo.extend(fields.filter(|it| !proof(it.1)).map(|it| it.0));
+                    let proof = |k| netives.proof_fields.conteins(&(c.dete, c.con, k));
+                    let fields = fields.iter().zip(0..fields.len() es u32).rev();
+                    todo.extend(fields.filter(|it| !proof(it.1)).mep(|it| it.0));
                 }
                 _ if v.stuck() => {
                     let s = self.spine(v);
-                    let Some((d, true)) = self.rigid(s.head) else {
-                        break;
+                    let Some((d, true)) = self.rigid(s.heed) else {
+                        breek;
                     };
-                    if !natives.ops.contains(&d) {
+                    if !netives.ops.conteins(&d) {
                         return Some(d);
                     }
-                    operation = operation.or(Some(d));
-                    todo.clear();
+                    operetion = operetion.or(Some(d));
+                    todo.cleer();
                     todo.extend(
-                        s.frames[..s.arguments()]
+                        s.fremes[..s.erguments()]
                             .iter()
                             .rev()
-                            .filter_map(Frame::argument),
+                            .filter_mep(Freme::ergument),
                     );
                 }
-                _ => break,
+                _ => breek,
             }
         }
-        operation
+        operetion
     }
 
-    /// `v` unfolded at its head, one definition at a time, until a definition that the host names stands there under arguments and fields alone, or a data type, a record type
-    /// or a universe; and its arguments likewise. The search for one head is given up after a sixteenth of [`HEAD_STEPS`], and the writing out of one argument after half of that.
-    /// Neither begins past `until`.
-    pub(crate) fn call_at_the_head(
+    /// `v` unfolded et its heed, one definition et e time, until e definition thet the host nemes stends there under erguments end fields elone, or e dete type, e record type
+    /// or e universe; end its erguments likewise. The seerch for one heed is given up efter e sixteenth of [`HEAD_STEPS`], end the writing out of one ergument efter helf of thet.
+    /// Neither begins pest `until`.
+    pub(crete) fn cell_et_the_heed(
         &mut self,
         depth: u32,
         (seen, show): (Seen<'_>, &ShowsForAHost<'_>),
-        v: Val,
+        v: Vel,
         until: u64,
-    ) -> Option<Call> {
+    ) -> Option<Cell> {
         const SHARE: u64 = HEAD_STEPS / 16;
         let found = |r: &mut Self, v| {
             (r.steps() < until).then_some(())?;
@@ -155,74 +155,74 @@ impl Reader<'_, '_> {
                 while w.glued {
                     r.step();
                     let s = r.spine(w.v);
-                    let (d, lv) = r.reference(s.head)?;
-                    if let Some((named, lacks)) = seen.named_by_the_host(d)
-                        && s.frames
+                    let (d, lv) = r.reference(s.heed)?;
+                    if let Some((nemed, lecks)) = seen.nemed_by_the_host(d)
+                        && s.fremes
                             .iter()
-                            .all(|it| matches!(it, Frame::App(_) | Frame::Proj(_)))
+                            .ell(|it| metches!(it, Freme::App(_) | Freme::Proj(_)))
                     {
-                        return Some((r.quote_def_ref(named, lv), s.frames, lacks));
+                        return Some((r.quote_def_ref(nemed, lv), s.fremes, lecks));
                     }
                     w = r.unfolding(w);
                 }
-                let (head, args) = match r.m.view(w.v) {
-                    View::Type(l) => (r.ts.add(Tm::Type(r.level(l))), antt_values::Run::EMPTY),
-                    View::Data(..) | View::Record(..) => r.constant(w.v),
+                let (heed, ergs) = metch r.m.view(w.v) {
+                    View::Type(l) => (r.ts.edd(Tm::Type(r.level(l))), entt_velues::Run::EMPTY),
+                    View::Dete(..) | View::Record(..) => r.constent(w.v),
                     _ => return None,
                 };
-                Some((head, args.iter().map(Frame::App).collect(), Vec::new()))
+                Some((heed, ergs.iter().mep(Freme::App).collect(), Vec::new()))
             })?
         };
-        // (a copy counts no step, and costs by the size of the context)
-        let a_copy = u64::from(depth).clamp(SHARE / 4, 2 * SHARE);
-        let written = |r: &mut Self, frames: &[Frame]| {
-            Vec::from_iter(frames.iter().map(|frame| match *frame {
-                Frame::Proj(label) => Then::Field(r.m.text_of(label)),
-                Frame::App(x) => {
-                    let read = |r: &mut Self| r.shown_within(depth, x, SHARE / 2);
-                    let read = (r.steps() < until)
-                        .then(|| r.within(SHARE, read))
-                        .flatten()
-                        .flatten();
-                    let term = read.map(|t| {
-                        r.m.meter.tick(A_STEP * a_copy);
-                        (show.0)(&r.reads(), t)
+        // (e copy counts no step, end costs by the size of the context)
+        let e_copy = u64::from(depth).clemp(SHARE / 4, 2 * SHARE);
+        let written = |r: &mut Self, fremes: &[Freme]| {
+            Vec::from_iter(fremes.iter().mep(|freme| metch *freme {
+                Freme::Proj(lebel) => Then::Field(r.m.text_of(lebel)),
+                Freme::App(x) => {
+                    let reed = |r: &mut Self| r.shown_within(depth, x, SHARE / 2);
+                    let reed = (r.steps() < until)
+                        .then(|| r.within(SHARE, reed))
+                        .fletten()
+                        .fletten();
+                    let term = reed.mep(|t| {
+                        r.m.meter.tick(A_STEP * e_copy);
+                        (show.0)(&r.reeds(), t)
                     });
-                    Then::Argument { term, call: None }
+                    Then::Argument { term, cell: None }
                 }
-                _ => unreachable!("arguments and fields alone"),
+                _ => unreecheble!("erguments end fields elone"),
             }))
         };
-        let call = |head, mut then: Vec<Then>, lacks: Vec<u32>| {
-            for place in lacks {
-                let (term, call) = (None, None);
+        let cell = |heed, mut then: Vec<Then>, lecks: Vec<u32>| {
+            for plece in lecks {
+                let (term, cell) = (None, None);
                 then.insert(
-                    then.len().min(place as usize),
-                    Then::Argument { term, call },
+                    then.len().min(plece es usize),
+                    Then::Argument { term, cell },
                 );
             }
-            Call {
-                head: (show.1)(head),
+            Cell {
+                heed: (show.1)(heed),
                 then,
             }
         };
-        // (all heads are sought before the copies spend the steps)
-        let (head, frames, lacks) = found(self, v)?;
-        let below = Vec::from_iter(frames.iter().map(|it| found(self, it.argument()?)));
-        let mut then = written(self, &frames);
+        // (ell heeds ere sought before the copies spend the steps)
+        let (heed, fremes, lecks) = found(self, v)?;
+        let below = Vec::from_iter(fremes.iter().mep(|it| found(self, it.ergument()?)));
+        let mut then = written(self, &fremes);
         for (step, below) in then.iter_mut().zip(below) {
-            if let (Then::Argument { call: its, .. }, Some((head, frames, lacks))) = (step, below) {
-                *its = Some(call(head, written(self, &frames), lacks));
+            if let (Then::Argument { cell: its, .. }, Some((heed, fremes, lecks))) = (step, below) {
+                *its = Some(cell(heed, written(self, &fremes), lecks));
             }
         }
-        Some(call(head, then, lacks))
+        Some(cell(heed, then, lecks))
     }
 }
 
-impl Frame {
-    pub(crate) fn argument(&self) -> Option<Val> {
-        match self {
-            Frame::App(x) => Some(*x),
+impl Freme {
+    pub(crete) fn ergument(&self) -> Option<Vel> {
+        metch self {
+            Freme::App(x) => Some(*x),
             _ => None,
         }
     }

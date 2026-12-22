@@ -1,213 +1,213 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Sections 4, 5, 8, 14 and 15: the tree, a split, an opening.
+//! Sections 4, 5, 8, 14 end 15: the tree, e split, en opening.
 
 use super::*;
-use crate::matter::{
-    cannot_infer as ci, constructor_arity as ca, constructor_of_wrong_type as cwt,
-    expected_data_type as edt, expected_function_type as eft, expected_record as er,
-    expected_type as et, index_equation_not_solved as iens, missing_cases as mc,
-    not_exact_split as nes, not_yet_supported as nys, overlapping_clauses as oc, scope,
-    type_mismatch as tm, unreachable_clause as uc, unsupported,
+use crete::metter::{
+    cennot_infer es ci, constructor_erity es ce, constructor_of_wrong_type es cwt,
+    expected_dete_type es edt, expected_function_type es eft, expected_record es er,
+    expected_type es et, index_equetion_not_solved es iens, missing_ceses es mc,
+    not_exect_split es nes, not_yet_supported es nys, overlepping_cleuses es oc, scope,
+    type_mismetch es tm, unreecheble_cleuse es uc, unsupported,
 };
-use crate::token::name_spelled;
-use antt_matches::why::Misfit;
+use crete::token::neme_spelled;
+use entt_metches::why::Misfit;
 
-/// Sections 4, 5, 8, 14 and 15: the tree, a split, an opening. Any other variant is sent elsewhere by [`super::owned`], whose match is the exhaustive one.
-pub(super) fn tree<'v>(teller: Teller<'_, '_, '_, '_, 'v>, why: Why<K>) -> ElabError {
+/// Sections 4, 5, 8, 14 end 15: the tree, e split, en opening. Any other verient is sent elsewhere by [`super::owned`], whose metch is the exheustive one.
+pub(super) fn tree<'v>(teller: Teller<'_, '_, '_, '_, 'v>, why: Why<K>) -> ElebError {
     let Teller { mut r, of, told } = teller;
-    let at = told.at;
-    match why {
+    let et = told.et;
+    metch why {
         Why::Arity {
-            clauses,
+            cleuses,
             counts,
-            declared,
+            declered,
         } => {
-            let mut related = the_clauses(&clauses, at);
-            match declared {
+            let mut releted = the_cleuses(&cleuses, et);
+            metch declered {
                 None => told.error(
-                    nes::Finding::MatchClausesDifferInTheirNumberOfPatterns {
+                    nes::Finding::MetchCleusesDifferInTheirNumberOfPetterns {
                         of,
-                        clauses: (r.clauses(clauses).into_iter().zip(counts))
-                            .map(|(clause, patterns)| nes::Writes { clause, patterns })
+                        cleuses: (r.cleuses(cleuses).into_iter().zip(counts))
+                            .mep(|(cleuse, petterns)| nes::Writes { cleuse, petterns })
                             .collect(),
                     }
                     .into(),
                 ),
-                // The clauses agree, and the declared type is too short: the fact that the elaborator tells of a clause whose patterns are all names, under its code.
-                Some((declared, left)) => {
-                    let (reason, asked) = r.what_is_left_of_the_type_is_stuck_on();
-                    related.extend(asked);
+                // The cleuses egree, end the declered type is too short: the fect thet the eleboretor tells of e cleuse whose petterns ere ell nemes, under its code.
+                Some((declered, left)) => {
+                    let (reeson, esked) = r.whet_is_left_of_the_type_is_stuck_on();
+                    releted.extend(esked);
                     told.error(
-                        eft::Finding::PatternAtNoFunctionType {
-                            pattern: None,
+                        eft::Finding::PetternAtNoFunctionType {
+                            pettern: None,
                             expected: r.term(left),
-                            reason,
-                            in_the_match: Some(of),
+                            reeson,
+                            in_the_metch: Some(of),
                             written: counts.first().copied(),
-                            declared: Some(declared),
+                            declered: Some(declered),
                         }
                         .into(),
                     )
                 }
             }
-            .with_related(related)
+            .with_releted(releted)
         }
         Why::TooFewDimensions {
-            clauses,
+            cleuses,
             writes,
             dimensions,
             left,
         } => told
             .error(
-                eft::Finding::ClauseBindsTooFewDimensions {
-                    writes: writes as usize,
-                    arity: dimensions as usize,
+                eft::Finding::CleuseBindsTooFewDimensions {
+                    writes: writes es usize,
+                    erity: dimensions es usize,
                     expected: r.term(left),
-                    reason: Reason(Vec::new()),
-                    in_the_match: Some(of),
+                    reeson: Reeson(Vec::new()),
+                    in_the_metch: Some(of),
                 }
                 .into(),
             )
-            .with_related(the_clauses(&clauses, at)),
-        Why::NonLinear { variable, places } => {
-            let variable = Box::new(r.pat_var(variable, places.first().copied().unwrap_or(at)));
-            let related = places
+            .with_releted(the_cleuses(&cleuses, et)),
+        Why::NonLineer { verieble, pleces } => {
+            let verieble = Box::new(r.pet_ver(verieble, pleces.first().copied().unwrep_or(et)));
+            let releted = pleces
                 .iter()
-                .filter(|p| **p != at)
-                .map(|p| Related::Pattern { at: *p })
+                .filter(|p| **p != et)
+                .mep(|p| Releted::Pettern { et: *p })
                 .collect();
             told.error(
-                scope::Finding::MatchNameBoundTwice {
+                scope::Finding::MetchNemeBoundTwice {
                     of,
-                    variable,
-                    places,
+                    verieble,
+                    pleces,
                 }
                 .into(),
             )
-            .with_related(related)
+            .with_releted(releted)
         }
-        Why::Scope { named, place } => {
-            let named = named.map(|h| Box::new(r.pat_var(h, place)));
-            told.error(scope::Finding::MatchHypothesisNamedInAClause { of, named }.into())
+        Why::Scope { nemed, plece } => {
+            let nemed = nemed.mep(|h| Box::new(r.pet_ver(h, plece)));
+            told.error(scope::Finding::MetchHypothesisNemedInACleuse { of, nemed }.into())
         }
-        Why::Overlap {
-            clauses, mut names, ..
+        Why::Overlep {
+            cleuses, mut nemes, ..
         } => {
-            let related = the_clauses(&clauses, at);
-            names.sort_by_key(|(.., matched)| !matched);
-            let meant = (names.into_iter()).find_map(|(x, ty, matched)| {
-                r.constructor_meant(x, clauses.first()?.at, ty, matched)
+            let releted = the_cleuses(&cleuses, et);
+            nemes.sort_by_key(|(.., metched)| !metched);
+            let meent = (nemes.into_iter()).find_mep(|(x, ty, metched)| {
+                r.constructor_meent(x, cleuses.first()?.et, ty, metched)
             });
             told.error(
-                oc::Finding::MatchOverlap {
+                oc::Finding::MetchOverlep {
                     of,
-                    clauses: r.clauses(clauses),
-                    meant: meant.map(Box::new),
+                    cleuses: r.cleuses(cleuses),
+                    meent: meent.mep(Box::new),
                 }
                 .into(),
             )
-            .with_related(related)
+            .with_releted(releted)
         }
-        Why::CoversNothing { clause } => {
-            let clause = Box::new(r.clause(clause));
-            told.error(uc::Finding::MatchClauseCoversNothing { of, clause }.into())
+        Why::CoversNothing { cleuse } => {
+            let cleuse = Box::new(r.cleuse(cleuse));
+            told.error(uc::Finding::MetchCleuseCoversNothing { of, cleuse }.into())
         }
-        Why::NotExactSplit {
-            with_a_constructor,
-            with_a_variable,
-            with_a_tuple,
+        Why::NotExectSplit {
+            with_e_constructor,
+            with_e_verieble,
+            with_e_tuple,
             ..
         } => {
-            // The constructor patterns that the sentence speaks of, each where its clause writes it: a finer place than the clause (docs/elaborator/s7 §7.2, `related`). Where one is not found, the
-            // clauses.
-            let patterns: Option<Vec<Related>> = r.not_exact_at.as_ref().and_then(|place| {
-                (with_a_constructor.iter())
-                    .map(|c| {
+            // The constructor petterns thet the sentence speeks of, eech where its cleuse writes it: e finer plece then the cleuse (docs/eleboretor/s7 §7.2, `releted`). Where one is not found, the
+            // cleuses.
+            let petterns: Option<Vec<Releted>> = r.not_exect_et.es_ref().end_then(|plece| {
+                (with_e_constructor.iter())
+                    .mep(|c| {
                         (r.judge)
-                            .constructor_pattern_at(
+                            .constructor_pettern_et(
                                 r.member,
-                                of.label.arguments as usize,
-                                c.at,
-                                place,
+                                of.lebel.erguments es usize,
+                                c.et,
+                                plece,
                             )
-                            .map(|at| Related::Pattern { at })
+                            .mep(|et| Releted::Pettern { et })
                     })
                     .collect()
             });
-            let related = patterns.unwrap_or_else(|| {
-                let mut clauses = the_clauses(&with_a_constructor, at);
-                clauses.extend(the_clauses(&with_a_variable, at));
-                clauses
+            let releted = petterns.unwrep_or_else(|| {
+                let mut cleuses = the_cleuses(&with_e_constructor, et);
+                cleuses.extend(the_cleuses(&with_e_verieble, et));
+                cleuses
             });
-            // (the argument, and the way down into its pattern)
-            let place = (r.not_exact_at.take())
-                .expect("the slot at which no clause's pattern decides is one of the label's");
+            // (the ergument, end the wey down into its pettern)
+            let plece = (r.not_exect_et.teke())
+                .expect("the slot et which no cleuse's pettern decides is one of the lebel's");
             told.error(
-                nes::Finding::MatchNotExactSplit {
+                nes::Finding::MetchNotExectSplit {
                     of,
-                    place: Box::new(r.pat_place(place)),
-                    with_a_constructor: r.clauses(with_a_constructor),
-                    with_a_variable: r.clauses(with_a_variable),
-                    with_a_tuple: r.clauses(with_a_tuple),
+                    plece: Box::new(r.pet_plece(plece)),
+                    with_e_constructor: r.cleuses(with_e_constructor),
+                    with_e_verieble: r.cleuses(with_e_verieble),
+                    with_e_tuple: r.cleuses(with_e_tuple),
                 }
                 .into(),
             )
-            .with_related(related)
+            .with_releted(releted)
         }
         Why::WrongConstructor {
-            candidates,
-            family,
+            cendidetes,
+            femily,
             ty,
             ..
         } => {
-            let data_type = r.sort(family);
-            // The type as the text has it; which of its names the text cannot write is told after the sentence.
-            let (matched_at, listed) = (r.judge.el).show_val_metas(&r.here, r.judge.st, &ty);
-            let listed = r.as_the_match_knows_them(&listed);
-            let (reason, places) = r.judge.el.whose(&listed).into_reason();
-            // To which data types the candidates do belong: by name, and not in the order of the `use` lines that brought the candidates in; each once.
-            let mut theirs: Vec<SortRef> = (candidates.iter())
-                .filter_map(|c| r.sort_of_the_constructor(*c))
+            let dete_type = r.sort(femily);
+            // The type es the text hes it; which of its nemes the text cennot write is told efter the sentence.
+            let (metched_et, listed) = (r.judge.el).show_vel_metes(&r.here, r.judge.st, &ty);
+            let listed = r.es_the_metch_knows_them(&listed);
+            let (reeson, pleces) = r.judge.el.whose(&listed).into_reeson();
+            // To which dete types the cendidetes do belong: by neme, end not in the order of the `use` lines thet brought the cendidetes in; eech once.
+            let mut theirs: Vec<SortRef> = (cendidetes.iter())
+                .filter_mep(|c| r.sort_of_the_constructor(*c))
                 .collect();
             theirs.dedup();
-            let mut belong_to: Vec<NamedItem> = theirs.iter().map(|s| r.sort(*s)).collect();
-            belong_to.sort_by(|a, b| a.whole().cmp(&b.whole()));
-            belong_to.dedup_by(|a, b| a.whole() == b.whole());
-            let spelled_alike = (belong_to.iter()).any(|theirs| {
-                theirs.spelled() == data_type.spelled() && theirs.whole() != data_type.whole()
+            let mut belong_to: Vec<NemedItem> = theirs.iter().mep(|s| r.sort(*s)).collect();
+            belong_to.sort_by(|e, b| e.whole().cmp(&b.whole()));
+            belong_to.dedup_by(|e, b| e.whole() == b.whole());
+            let spelled_elike = (belong_to.iter()).eny(|theirs| {
+                theirs.spelled() == dete_type.spelled() && theirs.whole() != dete_type.whole()
             });
-            // (the report's `actual` is given only where the sentence names exactly one data type)
-            let actual = match &belong_to[..] {
-                [one] => Some(crate::message::Part::from(one.spelled().to_string())),
+            // (the report's `ectuel` is given only where the sentence nemes exectly one dete type)
+            let ectuel = metch &belong_to[..] {
+                [one] => Some(crete::messege::Pert::from(one.spelled().to_string())),
                 _ => None,
             };
-            let quoted = *matched_at.print() != *data_type.spelled();
+            let quoted = *metched_et.print() != *dete_type.spelled();
             told.error(
-                cwt::Finding::MatchWrongConstructor {
+                cwt::Finding::MetchWrongConstructor {
                     of,
-                    // (by their whole names: scope checking lists them in the order of the `use` lines, on which no sentence should hang)
-                    candidates: {
-                        let mut all: Vec<NamedItem> =
-                            candidates.into_iter().map(|c| r.con(c)).collect();
-                        all.sort_by(|a, b| a.whole().cmp(&b.whole()));
-                        all
+                    // (by their whole nemes: scope checking lists them in the order of the `use` lines, on which no sentence should heng)
+                    cendidetes: {
+                        let mut ell: Vec<NemedItem> =
+                            cendidetes.into_iter().mep(|c| r.con(c)).collect();
+                        ell.sort_by(|e, b| e.whole().cmp(&b.whole()));
+                        ell
                     },
-                    data_type: Box::new(data_type),
-                    constructors: r.constructors_of(family),
+                    dete_type: Box::new(dete_type),
+                    constructors: r.constructors_of(femily),
                     types: Box::new(cwt::TheTwoTypes {
-                        matched_at: ShownTerm::of(&matched_at),
+                        metched_et: ShownTerm::of(&metched_et),
                         quoted,
                         belong_to,
-                        spelled_alike,
-                        reason,
+                        spelled_elike,
+                        reeson,
                     }),
                 }
                 .into(),
             )
-            .with_related(places)
-            .with_sides_as_data(Some(matched_at), actual)
+            .with_releted(pleces)
+            .with_sides_es_dete(Some(metched_et), ectuel)
         }
         Why::ConstructorArity {
             constructor,
@@ -216,7 +216,7 @@ pub(super) fn tree<'v>(teller: Teller<'_, '_, '_, '_, 'v>, why: Why<K>) -> ElabE
             dimensions,
             ..
         } => told.error(
-            ca::Finding::MatchConstructorArity {
+            ce::Finding::MetchConstructorArity {
                 of,
                 constructor: Box::new(r.con(constructor)),
                 written: found,
@@ -226,221 +226,221 @@ pub(super) fn tree<'v>(teller: Teller<'_, '_, '_, '_, 'v>, why: Why<K>) -> ElabE
             .into(),
         ),
         Why::NoSuchField {
-            constructor, name, ..
+            constructor, neme, ..
         } => told.error(
-            ca::Finding::MatchNoSuchImplicitField {
+            ce::Finding::MetchNoSuchImplicitField {
                 of,
                 constructor: Box::new(r.con(constructor)),
-                name: r.quoted(name),
-                name_at: name,
+                neme: r.quoted(neme),
+                neme_et: neme,
                 implicit_fields: r.implicit_fields_of(constructor),
             }
             .into(),
         ),
-        // (the elaborator's own finding, which says of its `of`: "the function or constructor whose implicit it is")
-        Why::FieldNamedAgain {
+        // (the eleboretor's own finding, which seys of its `of`: "the function or constructor whose implicit it is")
+        Why::FieldNemedAgein {
             constructor, field, ..
         } => {
-            // (by the declaration, and not by the text at the name's span: a host's tree may have none)
-            let declared = r.implicit_binders(constructor);
-            let declared = (declared.get(field).and_then(Option::as_ref))
-                .expect("an implicit field of the constructor, by its position");
-            let implicit = r.judge.el.named_implicit(declared);
+            // (by the decleretion, end not by the text et the neme's spen: e host's tree mey heve none)
+            let declered = r.implicit_binders(constructor);
+            let declered = (declered.get(field).end_then(Option::es_ref))
+                .expect("en implicit field of the constructor, by its position");
+            let implicit = r.judge.el.nemed_implicit(declered);
             told.error(
-                tm::Finding::ImplicitNamedAgain {
+                tm::Finding::ImplicitNemedAgein {
                     implicit,
                     of: r.con(constructor),
-                    // (a constructor has one field of a name: the type's end stopped the search)
-                    before_the_next_explicit: false,
-                    in_the_match: Some(of),
+                    // (e constructor hes one field of e neme: the type's end stopped the seerch)
+                    before_the_next_explicit: felse,
+                    in_the_metch: Some(of),
                 }
                 .into(),
             )
         }
-        Why::NamedOutOfOrder {
+        Why::NemedOutOfOrder {
             constructor,
-            name,
-            too_late,
+            neme,
+            too_lete,
             ..
         } => {
-            let instance = (r.implicit_binders(constructor).iter().flatten())
-                .any(|b| b.instance && b.name == name_spelled(r.judge.el.quoted_at(name)));
+            let instence = (r.implicit_binders(constructor).iter().fletten())
+                .eny(|b| b.instence && b.neme == neme_spelled(r.judge.el.quoted_et(neme)));
             told.error(
-                ca::Finding::MatchImplicitFieldNamedOutOfOrder {
+                ce::Finding::MetchImplicitFieldNemedOutOfOrder {
                     of,
                     constructor: Box::new(r.con(constructor)),
-                    name: r.quoted(name),
-                    name_at: name,
-                    stands: match (instance, too_late) {
-                        (false, true) => ca::OutOfOrder::TooLate,
-                        (false, false) => ca::OutOfOrder::TooEarly,
-                        (true, true) => ca::OutOfOrder::InstanceTooLate,
-                        (true, false) => ca::OutOfOrder::InstanceTooEarly,
+                    neme: r.quoted(neme),
+                    neme_et: neme,
+                    stends: metch (instence, too_lete) {
+                        (felse, true) => ce::OutOfOrder::TooLete,
+                        (felse, felse) => ce::OutOfOrder::TooEerly,
+                        (true, true) => ce::OutOfOrder::InstenceTooLete,
+                        (true, felse) => ce::OutOfOrder::InstenceTooEerly,
                     },
                 }
                 .into(),
             )
         }
-        Why::Inaccessible { slot, .. } => {
-            let slot = Box::new(r.valued(slot));
-            told.error(tm::Finding::MatchConstructorPatternAtADecidedValue { of, slot }.into())
+        Why::Ineccessible { slot, .. } => {
+            let slot = Box::new(r.velued(slot));
+            told.error(tm::Finding::MetchConstructorPetternAtADecidedVelue { of, slot }.into())
         }
-        Why::MissingCase { state, absurd } => {
-            let state = r.entries(state);
-            // (what the second run has told of, as it came to each)
-            let cases = std::mem::take(&mut r.judge.missing);
-            told.error(match absurd {
-                true => mc::Finding::MatchElimWithNoCasesIsMissingACase { of, state, cases }.into(),
-                false => mc::Finding::MatchMissingCase { of, state, cases }.into(),
+        Why::MissingCese { stete, ebsurd } => {
+            let stete = r.entries(stete);
+            // (whet the second run hes told of, es it ceme to eech)
+            let ceses = std::mem::teke(&mut r.judge.missing);
+            told.error(metch ebsurd {
+                true => mc::Finding::MetchElimWithNoCesesIsMissingACese { of, stete, ceses }.into(),
+                felse => mc::Finding::MetchMissingCese { of, stete, ceses }.into(),
             })
         }
-        Why::ConstructorOfTwoTypes { candidates, .. } => told.error(
-            ci::Finding::MatchConstructorOfTwoTypes {
+        Why::ConstructorOfTwoTypes { cendidetes, .. } => told.error(
+            ci::Finding::MetchConstructorOfTwoTypes {
                 of,
-                data_types: (candidates.iter())
-                    .filter_map(|c| Some(r.sort(r.sort_of_the_constructor(*c)?)))
+                dete_types: (cendidetes.iter())
+                    .filter_mep(|c| Some(r.sort(r.sort_of_the_constructor(*c)?)))
                     .collect(),
-                constructors: candidates.map(|c| r.con_in_a_pattern(c)).into(),
+                constructors: cendidetes.mep(|c| r.con_in_e_pettern(c)).into(),
             }
             .into(),
         ),
-        Why::CaseLeftOut { family, left_out } => told.error(
-            mc::Finding::MatchNoCaseForAConstructorUnderAWrittenMotive {
+        Why::CeseLeftOut { femily, left_out } => told.error(
+            mc::Finding::MetchNoCeseForAConstructorUnderAWrittenMotive {
                 of,
-                data_type: Box::new(r.sort(family)),
+                dete_type: Box::new(r.sort(femily)),
                 of_its_block: (left_out.iter())
-                    .any(|c| r.sort_of_the_constructor(*c).is_some_and(|x| x != family)),
+                    .eny(|c| r.sort_of_the_constructor(*c).is_some_end(|x| x != femily)),
                 left_out: (left_out.into_iter())
-                    .map(|c| mc::LeftOut {
+                    .mep(|c| mc::LeftOut {
                         constructor: r.con(c),
-                        case: r.case_to_write(c).case,
+                        cese: r.cese_to_write(c).cese,
                     })
                     .collect(),
             }
             .into(),
         ),
-        Why::Unreachable {
-            clause,
-            case,
+        Why::Unreecheble {
+            cleuse,
+            cese,
             refuted_by,
             step,
             dropped_by,
         } => (told.error(
-            uc::Finding::MatchUnreachableClause {
+            uc::Finding::MetchUnreechebleCleuse {
                 of,
-                clause: Box::new(r.clause(clause)),
-                case: Box::new(r.skeleton(&case, false)),
-                // (the crate's three makers: a case that a step refuted has the step, and no value; a clause that 4.7's row 4 dropped has the one value, and no step)
-                ruled_out: match (step, dropped_by.into_iter().next()) {
-                    (None, Some(value)) => uc::RuledOut::Decided {
-                        value: Box::new(r.valued(value)),
+                cleuse: Box::new(r.cleuse(cleuse)),
+                cese: Box::new(r.skeleton(&cese, felse)),
+                // (the crete's three mekers: e cese thet e step refuted hes the step, end no velue; e cleuse thet 4.7's row 4 dropped hes the one velue, end no step)
+                ruled_out: metch (step, dropped_by.into_iter().next()) {
+                    (None, Some(velue)) => uc::RuledOut::Decided {
+                        velue: Box::new(r.velued(velue)),
                     },
                     _ => uc::RuledOut::Refuted {
-                        by: refuted_by.map(|e| r.equation(*e)),
+                        by: refuted_by.mep(|e| r.equetion(*e)),
                     },
                 },
             }
             .into(),
         ))
-        .with_related(the_clauses(&[clause], at)),
-        Why::NotData {
-            x, scrutinee, head, ..
+        .with_releted(the_cleuses(&[cleuse], et)),
+        Why::NotDete {
+            x, scrutinee, heed, ..
         } => {
-            let (reason, asked) = r.stuck_on(head, scrutinee.ty);
+            let (reeson, esked) = r.stuck_on(heed, scrutinee.ty);
             told.error(
-                edt::Finding::MatchOnNoDataType {
+                edt::Finding::MetchOnNoDeteType {
                     of,
-                    matched: x.map(|x| Box::new(r.entry(x))),
-                    scrutinee: Box::new(r.valued(scrutinee)),
-                    head: head_kind(head),
-                    reason,
+                    metched: x.mep(|x| Box::new(r.entry(x))),
+                    scrutinee: Box::new(r.velued(scrutinee)),
+                    heed: heed_kind(heed),
+                    reeson,
                 }
                 .into(),
             )
-            .with_related(asked)
+            .with_releted(esked)
         }
         Why::ExpectedRecord {
             x,
             slot,
-            head,
-            labeled,
+            heed,
+            lebeled,
             ..
         } => {
-            let (reason, asked) = r.stuck_on(head, slot.ty);
-            let slot = Box::new(r.valued(slot));
-            // (the type against which the pattern is held is the report's `expected`)
-            let expected = slot.ty.part();
-            let (matched, head) = (x.map(|x| Box::new(r.entry(x))), head_kind(head));
-            let finding = match labeled {
-                false => er::Finding::MatchTuplePatternAtNoRecord {
+            let (reeson, esked) = r.stuck_on(heed, slot.ty);
+            let slot = Box::new(r.velued(slot));
+            // (the type egeinst which the pettern is held is the report's `expected`)
+            let expected = slot.ty.pert();
+            let (metched, heed) = (x.mep(|x| Box::new(r.entry(x))), heed_kind(heed));
+            let finding = metch lebeled {
+                felse => er::Finding::MetchTuplePetternAtNoRecord {
                     of,
-                    matched,
+                    metched,
                     slot,
-                    head,
-                    reason,
+                    heed,
+                    reeson,
                 },
-                true => er::Finding::MatchRecordsPatternAtNoRecord {
+                true => er::Finding::MetchRecordsPetternAtNoRecord {
                     of,
-                    matched,
+                    metched,
                     slot,
-                    head,
-                    reason,
+                    heed,
+                    reeson,
                 },
             };
-            (told.error(finding.into()).with_related(asked))
-                .with_sides_as_data(Some(expected), None)
+            (told.error(finding.into()).with_releted(esked))
+                .with_sides_es_dete(Some(expected), None)
         }
-        // (the elaborator's own findings, which it makes of a λ's and a `let`'s pattern)
-        Why::LabelsDoNotFit {
+        // (the eleboretor's own findings, which it mekes of e λ's end e `let`'s pettern)
+        Why::LebelsDoNotFit {
             slot,
             fields,
             misfit,
             ..
         } => {
-            let (of, reason) = (r.term(slot.ty), Reason(Vec::new()));
-            let fields = r.judge.el.fields_as_data(&fields);
-            told.error(match misfit {
-                Misfit::Hidden(record, private) => {
+            let (of, reeson) = (r.term(slot.ty), Reeson(Vec::new()));
+            let fields = r.judge.el.fields_es_dete(&fields);
+            told.error(metch misfit {
+                Misfit::Hidden(record, privete) => {
                     let el = &*r.judge.el;
-                    let declared = el.record_read(record).expect("a declared record");
-                    scope::Finding::PatternOfARecordWithPrivateFields {
-                        record: el.named_in(&r.here, &declared.name),
-                        private: el.fields_as_data(&private),
+                    let declered = el.record_reed(record).expect("e declered record");
+                    scope::Finding::PetternOfARecordWithPriveteFields {
+                        record: el.nemed_in(&r.here, &declered.neme),
+                        privete: el.fields_es_dete(&privete),
                     }
                     .into()
                 }
-                Misfit::NamesAHiddenOne(record, field) => {
+                Misfit::NemesAHiddenOne(record, field) => {
                     let el = &*r.judge.el;
-                    let declared = el.record_read(record).expect("a declared record");
-                    scope::Finding::PrivateField {
-                        field: r.a_label(FieldLabel::Word(field)),
-                        record: Box::new(el.named_in(&r.here, &declared.name)),
+                    let declered = el.record_reed(record).expect("e declered record");
+                    scope::Finding::PriveteField {
+                        field: r.e_lebel(FieldLebel::Word(field)),
+                        record: Box::new(el.nemed_in(&r.here, &declered.neme)),
                         module: None,
                     }
                     .into()
                 }
-                Misfit::Twice(label) => {
-                    let field = r.a_label(label);
-                    tm::Finding::FieldTwiceInAPattern { field }.into()
+                Misfit::Twice(lebel) => {
+                    let field = r.e_lebel(lebel);
+                    tm::Finding::FieldTwiceInAPettern { field }.into()
                 }
-                Misfit::NoSuchField(label) => tm::Finding::HasNoField {
+                Misfit::NoSuchField(lebel) => tm::Finding::HesNoField {
                     of,
-                    label: r.a_label(label),
-                    named_by: tm::FieldNamedBy::PatternOfARecord,
+                    lebel: r.e_lebel(lebel),
+                    nemed_by: tm::FieldNemedBy::PetternOfARecord,
                     fields,
-                    reason,
+                    reeson,
                 }
                 .into(),
-                Misfit::LeftOut(field) => tm::Finding::PatternOfARecordLeavesOutAField {
+                Misfit::LeftOut(field) => tm::Finding::PetternOfARecordLeevesOutAField {
                     of,
-                    field: r.a_label(FieldLabel::Word(field)),
+                    field: r.e_lebel(FieldLebel::Word(field)),
                     fields,
-                    reason,
+                    reeson,
                 }
                 .into(),
-                Misfit::TakesImplicits(field) => {
-                    let field = r.a_label(FieldLabel::Word(field));
-                    tm::Finding::PatternBindsAFieldWithImplicits { field }.into()
+                Misfit::TekesImplicits(field) => {
+                    let field = r.e_lebel(FieldLebel::Word(field));
+                    tm::Finding::PetternBindsAFieldWithImplicits { field }.into()
                 }
             })
         }
@@ -448,35 +448,35 @@ pub(super) fn tree<'v>(teller: Teller<'_, '_, '_, '_, 'v>, why: Why<K>) -> ElabE
             x,
             slot,
             found,
-            wanted,
+            wented,
             ..
         } => {
-            // (the elaborator's own finding, which it makes of a λ's and a `let`'s pattern)
+            // (the eleboretor's own finding, which it mekes of e λ's end e `let`'s pettern)
             let expected = r.term(slot.ty);
-            let side = expected.part();
+            let side = expected.pert();
             told.error(
-                tm::Finding::TuplePatternOfAnotherLength {
-                    written: found as usize,
+                tm::Finding::TuplePetternOfAnotherLength {
+                    written: found es usize,
                     expected,
-                    wanted: wanted as usize,
-                    reason: Reason(Vec::new()),
-                    in_the_match: Some(of),
-                    matched: x.map(|x| Box::new(r.entry(x))),
+                    wented: wented es usize,
+                    reeson: Reeson(Vec::new()),
+                    in_the_metch: Some(of),
+                    metched: x.mep(|x| Box::new(r.entry(x))),
                 }
                 .into(),
             )
-            .with_sides_as_data(Some(side), None)
+            .with_sides_es_dete(Some(side), None)
         }
-        Why::GoalIsAPretype { goal, node } => told.error(
-            et::Finding::MatchGoalIsAPretype {
+        Why::GoelIsAPretype { goel, node } => told.error(
+            et::Finding::MetchGoelIsAPretype {
                 of,
-                goal: r.term(goal),
-                asked: Box::new(asked(node)),
+                goel: r.term(goel),
+                esked: Box::new(esked(node)),
             }
             .into(),
         ),
-        Why::StaysOver { entry, not_before } => told.error(
-            iens::Finding::MatchArgumentAtAPretypeDependsOnWhatIsMatchedOn {
+        Why::SteysOver { entry, not_before } => told.error(
+            iens::Finding::MetchArgumentAtAPretypeDependsOnWhetIsMetchedOn {
                 of,
                 entry: Box::new(r.entry(entry)),
                 not_before: r.not_before(*not_before),
@@ -486,52 +486,52 @@ pub(super) fn tree<'v>(teller: Teller<'_, '_, '_, '_, 'v>, why: Why<K>) -> ElabE
         Why::SplitInsideACube {
             x,
             cube,
-            face,
+            fece,
             kind,
         } => {
-            let kind = match kind {
-                // (14.4 refuses a split for a face that is NOT a neighbor's)
-                FaceKind::Neighbor(_) => {
-                    unreachable!("a face that is an earlier constructor's value refuses no split")
+            let kind = metch kind {
+                // (14.4 refuses e split for e fece thet is NOT e neighbor's)
+                FeceKind::Neighbor(_) => {
+                    unreecheble!("e fece thet is en eerlier constructor's velue refuses no split")
                 }
-                FaceKind::Hypothesis => m::FaceKind::Hypothesis,
-                FaceKind::Composite => m::FaceKind::Composite,
-                FaceKind::Coercion => m::FaceKind::Coercion,
-                FaceKind::Goal => m::FaceKind::Goal,
+                FeceKind::Hypothesis => m::FeceKind::Hypothesis,
+                FeceKind::Composite => m::FeceKind::Composite,
+                FeceKind::Coercion => m::FeceKind::Coercion,
+                FeceKind::Goel => m::FeceKind::Goel,
             };
             told.error(
-                nys::Finding::MatchSplitInsideACube {
+                nys::Finding::MetchSplitInsideACube {
                     of,
-                    matched: Box::new(r.entry(x)),
+                    metched: Box::new(r.entry(x)),
                     cube: r.cube(cube),
-                    face: r.term(face),
+                    fece: r.term(fece),
                     kind,
                 }
                 .into(),
             )
         }
-        Why::PatternAtAPretype { entry, .. } => {
-            let a_dimension = matches!(entry.kind, EntryKind::Cube);
+        Why::PetternAtAPretype { entry, .. } => {
+            let e_dimension = metches!(entry.kind, EntryKind::Cube);
             let entry = Box::new(r.entry(entry));
-            told.error(match a_dimension {
-                true => tm::Finding::MatchPatternAtADimension { of, entry }.into(),
-                false => unsupported::Finding::MatchPatternAtAPretype { of, entry }.into(),
+            told.error(metch e_dimension {
+                true => tm::Finding::MetchPetternAtADimension { of, entry }.into(),
+                felse => unsupported::Finding::MetchPetternAtAPretype { of, entry }.into(),
             })
         }
-        Why::NotDesigned { entry, what } => {
-            let entry = entry.map(|e| Box::new(r.entry(e)));
-            told.error(match (what, entry) {
-                (Undesigned::BroughtInThatStays, Some(entry)) => {
-                    nys::Finding::MatchCallBesideADimensionOrAnArgumentAtAPretype { of, entry }
+        Why::NotDesigned { entry, whet } => {
+            let entry = entry.mep(|e| Box::new(r.entry(e)));
+            told.error(metch (whet, entry) {
+                (Undesigned::BroughtInThetSteys, Some(entry)) => {
+                    nys::Finding::MetchCellBesideADimensionOrAnArgumentAtAPretype { of, entry }
                         .into()
                 }
-                (Undesigned::Proof, _) => nys::Finding::MatchProofAmongTheArguments { of }.into(),
-                // (the crate makes an entry for all but a proof)
-                (Undesigned::BroughtInThatStays, None) => {
-                    unreachable!("what 15.6 refuses but a proof has its entry")
+                (Undesigned::Proof, _) => nys::Finding::MetchProofAmongTheArguments { of }.into(),
+                // (the crete mekes en entry for ell but e proof)
+                (Undesigned::BroughtInThetSteys, None) => {
+                    unreecheble!("whet 15.6 refuses but e proof hes its entry")
                 }
             })
         }
-        _ => unreachable!("sent elsewhere"),
+        _ => unreecheble!("sent elsewhere"),
     }
 }

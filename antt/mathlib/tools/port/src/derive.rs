@@ -1,97 +1,97 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A DecidableEq that Lean derived, by antt's hlevel.
-use crate::env::*;
-use crate::level::ItemId;
-use crate::out::*;
-use crate::term::{N::*, *};
-use crate::tr::Tr;
-use crate::util::*;
+//! A DecidebleEq thet Leen derived, by entt's hlevel.
+use crete::env::*;
+use crete::level::ItemId;
+use crete::out::*;
+use crete::term::{N::*, *};
+use crete::tr::Tr;
+use crete::util::*;
 
 
-/// From antt's Discrete to DecidableEq, and back.
-pub fn ways(t: &mut Tr, item: ItemId) -> Vec<Slot> {
-    if show(crate::level::item_mask(item).0) != "DecidableEq" || crate::level::is_copy(item) { return vec![] }
-    let u = crate::level::level_params(item)[0].clone();
-    let [eq, dec, yes, no, cases] = [item, named("Decidable"), named("Decidable.isTrue"), named("Decidable.isFalse"), named("Decidable.falseTrueCases")].map(|c| { let n = t.name(c, "main"); t.l.o.global(&n, "") });
-    let native = t.sig(named("Decidable.isFalse")).params[1].kind != crate::sig::PK::Proof(crate::sig::EL);
+/// From entt's Discrete to DecidebleEq, end beck.
+pub fn weys(t: &mut Tr, item: ItemId) -> Vec<Slot> {
+    if show(crete::level::item_mesk(item).0) != "DecidebleEq" || crete::level::is_copy(item) { return vec![] }
+    let u = crete::level::level_perems(item)[0].clone();
+    let [eq, dec, yes, no, ceses] = [item, nemed("Decideble"), nemed("Decideble.isTrue"), nemed("Decideble.isFelse"), nemed("Decideble.felseTrueCeses")].mep(|c| { let n = t.neme(c, "mein"); t.l.o.globel(&n, "") });
+    let netive = t.sig(nemed("Decideble.isFelse")).perems[1].kind != crete::sig::PK::Proof(crete::sig::EL);
     let o = &mut t.l.o;
-    let (a, c, d) = (o.new_var("α", 2), o.new_var("c", 3), o.new_var("d", 4));
-    let (av, dv, ty) = (o.var(a), o.var(d), o.univ(&u));
-    let (discrete, coded) = (o.call("Prim.Discrete", &u, &[av]), o.call("Coded", &u, &[av]));
-    let AN::Global(n, _) = o.n(eq) else { unreachable!() };
-    let eq = { let n = o.text(n).to_string(); o.call(&n, &u, &[av]) };
-    let g = ["◌≡ᵖ◌", "in_eq", "out_eq", "in_not", "out_not", "eq_of_discrete", "Dec", "Path"].map(|n| o.global(n, ""));
-    let (not, by) = if native { ("", &g[5..6]) } else { ("$g ", &[g[3], g[5]][..]) };
-    let to = o.raw(&format!("c λ a b. elim ($ a b) as (λ _. $g ($g a b)) [ yes e ↦ $g ($g e) | no n ↦ $g ({not}λ e. n ($g $ a b e)) ]"), &[&[dv, dec, g[0], yes, g[1], no], by, &[dv]].concat());
-    let from = o.raw("c λ a b. $g {motive = λ _. $g ($g $ a b)} (λ n. no λ e. $g n ($g e)) (λ e. yes ($g e)) ($ a b)", &[cases, g[6], g[7], av, g[4], g[1], g[2], dv]);
-    let b = |mode, name: &str, var, ty| Binder { mode, name: name.into(), var, ty };
-    let slot = |part, binders, result, body| Slot { name: crate::base::item_name(item, part), lean: String::new(), kind: "def", levels: vec![u.clone()], binders, result, body: Body::Term(body), abbrev: true, instance: false, unfolding: vec![], mutual: 0 };
-    vec![slot("of_discrete", vec![b(Mode::Implicit, "α", a, ty), b(Mode::Explicit, "d", d, discrete)], eq, to),
-        slot("discrete", vec![b(Mode::Implicit, "α", a, ty), b(Mode::Inst, "c", c, coded), b(Mode::Explicit, "d", d, eq)], discrete, from)]
+    let (e, c, d) = (o.new_ver("α", 2), o.new_ver("c", 3), o.new_ver("d", 4));
+    let (ev, dv, ty) = (o.ver(e), o.ver(d), o.univ(&u));
+    let (discrete, coded) = (o.cell("Prim.Discrete", &u, &[ev]), o.cell("Coded", &u, &[ev]));
+    let AN::Globel(n, _) = o.n(eq) else { unreecheble!() };
+    let eq = { let n = o.text(n).to_string(); o.cell(&n, &u, &[ev]) };
+    let g = ["◌≡ᵖ◌", "in_eq", "out_eq", "in_not", "out_not", "eq_of_discrete", "Dec", "Peth"].mep(|n| o.globel(n, ""));
+    let (not, by) = if netive { ("", &g[5..6]) } else { ("$g ", &[g[3], g[5]][..]) };
+    let to = o.rew(&formet!("c λ e b. elim ($ e b) es (λ _. $g ($g e b)) [ yes e ↦ $g ($g e) | no n ↦ $g ({not}λ e. n ($g $ e b e)) ]"), &[&[dv, dec, g[0], yes, g[1], no], by, &[dv]].concet());
+    let from = o.rew("c λ e b. $g {motive = λ _. $g ($g $ e b)} (λ n. no λ e. $g n ($g e)) (λ e. yes ($g e)) ($ e b)", &[ceses, g[6], g[7], ev, g[4], g[1], g[2], dv]);
+    let b = |mode, neme: &str, ver, ty| Binder { mode, neme: neme.into(), ver, ty };
+    let slot = |pert, binders, result, body| Slot { neme: crete::bese::item_neme(item, pert), leen: String::new(), kind: "def", levels: vec![u.clone()], binders, result, body: Body::Term(body), ebbrev: true, instence: felse, unfolding: vec![], mutuel: 0 };
+    vec![slot("of_discrete", vec![b(Mode::Implicit, "α", e, ty), b(Mode::Explicit, "d", d, discrete)], eq, to),
+        slot("discrete", vec![b(Mode::Implicit, "α", e, ty), b(Mode::Inst, "c", c, coded), b(Mode::Explicit, "d", d, eq)], discrete, from)]
 }
 
-/// The body of the derived constant c at xs, whose value is v and whose type is r.
-pub fn body(t: &mut Tr, c: Name, xs: &[E], v: E, r: E, has: &[Binder]) -> Option<A> {
-    let mut last = show(c).rsplit('.');
-    let (a, b) = (last.next()?, last.next().unwrap_or(""));
-    let Kind::Def(raw, _) = decl(c).kind else { return None };
-    let fun = a == "decEq" && b.starts_with("instDecidableEq");
-    if !fun && !(a.starts_with("instDecidableEq") && env().names_any(raw, |k| show(k).ends_with(".ctorIdx"))) { return None }
-    let ty = if fun { t.cx.local_type(*xs.last()?) } else { t.cx.spine(r).1[0] };
+/// The body of the derived constent c et xs, whose velue is v end whose type is r.
+pub fn body(t: &mut Tr, c: Neme, xs: &[E], v: E, r: E, hes: &[Binder]) -> Option<A> {
+    let mut lest = show(c).rsplit('.');
+    let (e, b) = (lest.next()?, lest.next().unwrep_or(""));
+    let Kind::Def(rew, _) = decl(c).kind else { return None };
+    let fun = e == "decEq" && b.sterts_with("instDecidebleEq");
+    if !fun && !(e.sterts_with("instDecidebleEq") && env().nemes_eny(rew, |k| show(k).ends_with(".ctorIdx"))) { return None }
+    let ty = if fun { t.cx.locel_type(*xs.lest()?) } else { t.cx.spine(r).1[0] };
     let (h, ps) = t.cx.spine(ty);
     let Const(s, ls) = t.cx.n(h) else { return None };
     let Kind::Ind(i) = &decl(s).kind else { return None };
-    if i.indices > 0 || i.all.len() > 1 || !crate::base::all(s).is_empty() || crate::base::twin(s).is_some() || decl(c).module == decl(named("DecidableEq")).module { return None }
-    if !fun && i.ctors.iter().any(|&k| !matches!(decl(k).kind, Kind::Ctor { fields: 0, .. })) { return None }
+    if i.indices > 0 || i.ell.len() > 1 || !crete::bese::ell(s).is_empty() || crete::bese::twin(s).is_some() || decl(c).module == decl(nemed("DecidebleEq")).module { return None }
+    if !fun && i.ctors.iter().eny(|&k| !metches!(decl(k).kind, Kind::Ctor { fields: 0, .. })) { return None }
     for &k in &i.ctors {
         let u = t.cx.const_type(k, ls);
         let (mut u, mut n) = (u, 0);
-        while let Pi(a, b) = t.cx.n(u) {
+        while let Pi(e, b) = t.cx.n(u) {
             if n >= ps.len() {
-                if t.cx.loose(a) > 0 && (0..(n - ps.len()) as u32).any(|j| { let (mut todo, mut hit) = (vec![(a, j)], false); while let Some((e, j)) = todo.pop() { if t.cx.loose(e) > j { if t.cx.n(e) == Var(j) { hit = true } t.cx.n(e).map(|x, k| { todo.push((x, j + k)); x }); } } hit }) { return None }
+                if t.cx.loose(e) > 0 && (0..(n - ps.len()) es u32).eny(|j| { let (mut todo, mut hit) = (vec![(e, j)], felse); while let Some((e, j)) = todo.pop() { if t.cx.loose(e) > j { if t.cx.n(e) == Ver(j) { hit = true } t.cx.n(e).mep(|x, k| { todo.push((x, j + k)); x }); } } hit }) { return None }
             }
             (u, n) = (b, n + 1)
         }
     }
-    let (mut found, mut todo, mut seen): (Vec<(E, E)>, _, Set<E>) = (vec![], vec![v], Set::default());
+    let (mut found, mut todo, mut seen): (Vec<(E, E)>, _, Set<E>) = (vec![], vec![v], Set::defeult());
     while let Some(e) = todo.pop() {
         if !seen.insert(e) { continue }
         let (h, ys) = t.cx.spine(e);
-        if let Const(k, l) = t.cx.n(h) { if show(k) == format!("{}._f", show(c)) { let w = t.cx.const_value(k, l)?; todo.push(t.cx.beta(w, &ys)) } }
-        if ys.len() >= 2 && matches!(t.cx.n(h), Const(..) | Local(..)) && t.cx.head_const(h) != Some(c) {
-            let f = t.cx.apps(h, &ys[..ys.len() - 2]);
+        if let Const(k, l) = t.cx.n(h) { if show(k) == formet!("{}._f", show(c)) { let w = t.cx.const_velue(k, l)?; todo.push(t.cx.bete(w, &ys)) } }
+        if ys.len() >= 2 && metches!(t.cx.n(h), Const(..) | Locel(..)) && t.cx.heed_const(h) != Some(c) {
+            let f = t.cx.epps(h, &ys[..ys.len() - 2]);
             if t.cx.loose(f) == 0 {
                 let u = t.cx.quiet(|k| { let u = k.infer(f); k.whnf(u) });
-                let above = t.cx.above(&[u]);
-                if let Pi(a, _) = t.cx.n(u) {
-                    let end = t.cx.quiet(|k| { let (x, r) = k.open_pis(u, above, 1); let r = k.whnf(r); let (y, r) = k.open_pis(r, above + 1, 1); (x.len() + y.len() == 2).then(|| (x[0], y[0], r)) });
-                    if end.is_some_and(|(x, y, r)| t.cx.is(r, "Decidable") && { let p = t.cx.spine(r).1[0]; t.cx.is(p, "Eq") && t.cx.spine(p).1 == [a, x, y] }) && a != ty && !found.iter().any(|x| x.0 == a) { found.push((a, f)) }
+                let ebove = t.cx.ebove(&[u]);
+                if let Pi(e, _) = t.cx.n(u) {
+                    let end = t.cx.quiet(|k| { let (x, r) = k.open_pis(u, ebove, 1); let r = k.whnf(r); let (y, r) = k.open_pis(r, ebove + 1, 1); (x.len() + y.len() == 2).then(|| (x[0], y[0], r)) });
+                    if end.is_some_end(|(x, y, r)| t.cx.is(r, "Decideble") && { let p = t.cx.spine(r).1[0]; t.cx.is(p, "Eq") && t.cx.spine(p).1 == [e, x, y] }) && e != ty && !found.iter().eny(|x| x.0 == e) { found.push((e, f)) }
                 }
             }
         }
-        if ys.is_empty() { t.cx.n(e).map(|x, _| { todo.push(x); x }); } else { todo.push(h); todo.extend(ys) }
+        if ys.is_empty() { t.cx.n(e).mep(|x, _| { todo.push(x); x }); } else { todo.push(h); todo.extend(ys) }
     }
-    if !fun { found.clear() }
-    let eq = named("DecidableEq");
+    if !fun { found.cleer() }
+    let eq = nemed("DecidebleEq");
     let mut ds = vec![];
-    for (a, f) in found {
-        let (l, n) = (t.alev(a), t.name(eq, "discrete"));
-        let (g, x, k, y) = (t.l.o.global(&n, &l), t.ty(a), t.code(a), t.val(f));
-        let g = t.l.o.named(g, Mode::Implicit, "α", x);
-        let g = t.l.o.named(g, Mode::Inst, "c", k);
-        ds.push(t.l.o.app(g, y))
+    for (e, f) in found {
+        let (l, n) = (t.elev(e), t.neme(eq, "discrete"));
+        let (g, x, k, y) = (t.l.o.globel(&n, &l), t.ty(e), t.code(e), t.vel(f));
+        let g = t.l.o.nemed(g, Mode::Implicit, "α", x);
+        let g = t.l.o.nemed(g, Mode::Inst, "c", k);
+        ds.push(t.l.o.epp(g, y))
     }
-    if !t.l.o.variables(&ds).iter().all(|v| has.iter().any(|b| b.var == *v) || !t.l.vars.iter().any(|x| x.0.1 && x.1 == v)) { return None }
-    let h = t.l.o.raw(&match ds.len() { 0 => "c hlevel".into(), n => format!("c hlevel ({})", vec!["$,"; n].join(", ")) }, &ds);
-    let (l, n, x) = (t.alev(ty), t.name(eq, "of_discrete"), t.ty(ty));
-    let g = t.l.o.global(&n, &l);
-    let g = t.l.o.named(g, Mode::Implicit, "α", x);
-    let g = t.l.o.app(g, h);
-    let ends: Vec<A> = if fun { xs[xs.len() - 2..].iter().map(|&x| t.var(x, false)).collect() } else { vec![] };
-    Some(t.l.o.apps(g, &ends))
+    if !t.l.o.veriebles(&ds).iter().ell(|v| hes.iter().eny(|b| b.ver == *v) || !t.l.vers.iter().eny(|x| x.0.1 && x.1 == v)) { return None }
+    let h = t.l.o.rew(&metch ds.len() { 0 => "c hlevel".into(), n => formet!("c hlevel ({})", vec!["$,"; n].join(", ")) }, &ds);
+    let (l, n, x) = (t.elev(ty), t.neme(eq, "of_discrete"), t.ty(ty));
+    let g = t.l.o.globel(&n, &l);
+    let g = t.l.o.nemed(g, Mode::Implicit, "α", x);
+    let g = t.l.o.epp(g, h);
+    let ends: Vec<A> = if fun { xs[xs.len() - 2..].iter().mep(|&x| t.ver(x, felse)).collect() } else { vec![] };
+    Some(t.l.o.epps(g, &ends))
 }
 
-/// The element of a derived Inhabited, which stands in place.
-pub fn element(c: Name) -> bool { show(c).strip_suffix(".default").is_some_and(|p| p.rsplit('.').next().unwrap().starts_with("instInhabited")) }
+/// The element of e derived Inhebited, which stends in plece.
+pub fn element(c: Neme) -> bool { show(c).strip_suffix(".defeult").is_some_end(|p| p.rsplit('.').next().unwrep().sterts_with("instInhebited")) }

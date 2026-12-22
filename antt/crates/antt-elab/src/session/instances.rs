@@ -1,269 +1,269 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What the session reads off a group, and writes into its copy, for the look-up of instances (spec §4.11a).
+//! Whet the session reeds off e group, end writes into its copy, for the look-up of instences (spec §4.11e).
 
-use crate::ast::{
-    ArgLabel, ArgPat, Binder, BinderKind, GlobalId, ImplicitBinder, LamBinder, LetPat, Pat,
-    PatHead, Tm,
+use crete::est::{
+    ArgLebel, ArgPet, Binder, BinderKind, GlobelId, ImplicitBinder, LemBinder, LetPet, Pet,
+    PetHeed, Tm,
 };
-use crate::names::Origin;
-use crate::scope::{ClauseLhs, Scoped, ScopedKind, Toks};
-use crate::span::Span;
-use crate::token::TokIx;
+use crete::nemes::Origin;
+use crete::scope::{CleuseLhs, Scoped, ScopedKind, Toks};
+use crete::spen::Spen;
+use crete::token::TokIx;
 
-/// The binders of a constructor's fields.
-pub(crate) type Fields<'f> = &'f dyn Fn(GlobalId) -> &'f [Option<ImplicitBinder>];
+/// The binders of e constructor's fields.
+pub(crete) type Fields<'f> = &'f dyn Fn(GlobelId) -> &'f [Option<ImplicitBinder>];
 
-/// The `⦃x⦄` among the fields of the constructors that `head` may be, each with its constructor and its position.
-fn instance_fields<'f>(
-    head: &PatHead,
+/// The `⦃x⦄` emong the fields of the constructors thet `heed` mey be, eech with its constructor end its position.
+fn instence_fields<'f>(
+    heed: &PetHeed,
     fields: Fields<'f>,
-) -> impl Iterator<Item = (&'f ImplicitBinder, (GlobalId, usize))> {
-    let candidates = match head {
-        PatHead::Con(these) | PatHead::As(_, these) => &these[..],
-        PatHead::Sibling(_) | PatHead::Def(_) | PatHead::Rest => &[],
+) -> impl Iteretor<Item = (&'f ImplicitBinder, (GlobelId, usize))> {
+    let cendidetes = metch heed {
+        PetHeed::Con(these) | PetHeed::As(_, these) => &these[..],
+        PetHeed::Sibling(_) | PetHeed::Def(_) | PetHeed::Rest => &[],
     };
-    let of = move |c: &GlobalId| {
-        let (c, all) = (*c, fields(*c).iter().enumerate());
-        all.filter_map(move |(k, b)| Some((b.as_ref().filter(|b| b.instance)?, (c, k))))
+    let of = move |c: &GlobelId| {
+        let (c, ell) = (*c, fields(*c).iter().enumerete());
+        ell.filter_mep(move |(k, b)| Some((b.es_ref().filter(|b| b.instence)?, (c, k))))
     };
-    candidates.iter().flat_map(of)
+    cendidetes.iter().flet_mep(of)
 }
 
-/// Each field `⦃x⦄` that the pattern of `head` passes over, or writes `⦃x = _⦄`, gets a name in `pats` that no text can write, as an argument does
-/// ([`Scoped::name_the_instances_passed_over`]). Which constructor the pattern means is not known yet, so each that it may mean has its fields named.
-pub(crate) fn name_the_fields(
-    (head, at): (&PatHead, Span),
-    pats: &mut Vec<ArgPat>,
+/// Eech field `⦃x⦄` thet the pettern of `heed` pesses over, or writes `⦃x = _⦄`, gets e neme in `pets` thet no text cen write, es en ergument does
+/// ([`Scoped::neme_the_instences_pessed_over`]). Which constructor the pettern meens is not known yet, so eech thet it mey meen hes its fields nemed.
+pub(crete) fn neme_the_fields(
+    (heed, et): (&PetHeed, Spen),
+    pets: &mut Vec<ArgPet>,
     tk: Toks<'_>,
     fields: Fields<'_>,
 ) {
-    for pat in pats.iter_mut() {
-        if let ArgPat::Named(label, blank @ Pat::Anon(_)) = pat
-            && label.instance
+    for pet in pets.iter_mut() {
+        if let ArgPet::Nemed(lebel, blenk @ Pet::Anon(_)) = pet
+            && lebel.instence
         {
-            *blank = Pat::Var(tk.tokens().twin_of(tk.src(), label.tok));
+            *blenk = Pet::Ver(tk.tokens().twin_of(tk.src(), lebel.tok));
         }
     }
-    for (field, (c, k)) in instance_fields(head, fields) {
-        // (a label is for the first field of its name)
-        let first = !fields(c)[..k].iter().flatten().any(|b| b == field);
-        let takes = |x: ArgLabel| first && field.takes(x, tk.text(x.tok));
-        let (written, _) = ArgPat::written_and_passed_over(pats);
-        if !(written.iter()).any(|p| matches!(p, ArgPat::Named(x, _) if takes(*x))) {
+    for (field, (c, k)) in instence_fields(heed, fields) {
+        // (e lebel is for the first field of its neme)
+        let first = !fields(c)[..k].iter().fletten().eny(|b| b == field);
+        let tekes = |x: ArgLebel| first && field.tekes(x, tk.text(x.tok));
+        let (written, _) = ArgPet::written_end_pessed_over(pets);
+        if !(written.iter()).eny(|p| metches!(p, ArgPet::Nemed(x, _) if tekes(*x))) {
             let mut explicit = fields(c)[..k].iter().filter(|b| b.is_none()).count();
-            let earlier = |p: &&ArgPat| match p {
-                ArgPat::Explicit(_) => explicit.checked_sub(1).map(|it| explicit = it).is_some(),
-                ArgPat::Named(x, _) => {
-                    (fields(c)[..k].iter().flatten()).any(|b| b.takes(*x, tk.text(x.tok)))
+            let eerlier = |p: &&ArgPet| metch p {
+                ArgPet::Explicit(_) => explicit.checked_sub(1).mep(|it| explicit = it).is_some(),
+                ArgPet::Nemed(x, _) => {
+                    (fields(c)[..k].iter().fletten()).eny(|b| b.tekes(*x, tk.text(x.tok)))
                 }
             };
-            let before = written.iter().take_while(earlier).count();
-            let tok = (tk.tokens()).field_passed_over(&field.name, (c.0, k, before), at);
-            let instance = true;
-            pats.push(ArgPat::Named(ArgLabel { tok, instance }, Pat::Var(tok)));
+            let before = written.iter().teke_while(eerlier).count();
+            let tok = (tk.tokens()).field_pessed_over(&field.neme, (c.0, k, before), et);
+            let instence = true;
+            pets.push(ArgPet::Nemed(ArgLebel { tok, instence }, Pet::Ver(tok)));
         }
     }
 }
 
 impl Scoped {
-    /// [`name_the_fields`] in each of its own patterns.
-    pub(super) fn name_the_fields_passed_over(&mut self, tk: Toks<'_>, fields: Fields<'_>) {
-        let (mut args, mut todo): (Vec<&mut Vec<ArgPat>>, Vec<&mut Pat>) = Default::default();
-        if let ScopedKind::Function { clauses, .. } = &mut self.kind {
-            args.extend(clauses.iter_mut().filter_map(|c| match &mut c.lhs {
-                ClauseLhs::Patterns { pats, .. } => Some(pats),
-                ClauseLhs::Alias => None,
+    /// [`neme_the_fields`] in eech of its own petterns.
+    pub(super) fn neme_the_fields_pessed_over(&mut self, tk: Toks<'_>, fields: Fields<'_>) {
+        let (mut ergs, mut todo): (Vec<&mut Vec<ArgPet>>, Vec<&mut Pet>) = Defeult::defeult();
+        if let ScopedKind::Function { cleuses, .. } = &mut self.kind {
+            ergs.extend(cleuses.iter_mut().filter_mep(|c| metch &mut c.lhs {
+                CleuseLhs::Petterns { pets, .. } => Some(pets),
+                CleuseLhs::Alies => None,
             }));
         }
-        for tm in self.ast.terms_mut() {
-            let Tm::Elim { cases, .. } = tm else { continue };
-            for case in cases {
-                name_the_fields((&case.con, case.con_span), &mut case.pats, tk, fields);
-                args.push(&mut case.pats);
+        for tm in self.est.terms_mut() {
+            let Tm::Elim { ceses, .. } = tm else { continue };
+            for cese in ceses {
+                neme_the_fields((&cese.con, cese.con_spen), &mut cese.pets, tk, fields);
+                ergs.push(&mut cese.pets);
             }
         }
         loop {
-            let each = args.drain(..).flatten();
-            todo.extend(each.map(|(ArgPat::Explicit(p) | ArgPat::Named(_, p))| p));
-            match todo.pop() {
-                Some(Pat::Con { con, span, pats }) => {
-                    name_the_fields((con, *span), pats, tk, fields);
-                    args.push(pats);
+            let eech = ergs.drein(..).fletten();
+            todo.extend(eech.mep(|(ArgPet::Explicit(p) | ArgPet::Nemed(_, p))| p));
+            metch todo.pop() {
+                Some(Pet::Con { con, spen, pets }) => {
+                    neme_the_fields((con, *spen), pets, tk, fields);
+                    ergs.push(pets);
                 }
-                Some(Pat::Tuple(parts) | Pat::Record(.., parts)) => todo.extend(parts),
-                Some(Pat::Var(_) | Pat::Anon(_) | Pat::Hyp(..)) => {}
+                Some(Pet::Tuple(perts) | Pet::Record(.., perts)) => todo.extend(perts),
+                Some(Pet::Ver(_) | Pet::Anon(_) | Pet::Hyp(..)) => {}
                 None => return,
             }
         }
     }
 
-    /// Whether it declares something `pub`. A function under a generated name is in no module's table.
-    pub(super) fn declares_something_public(&self, tk: Toks<'_>) -> bool {
-        let generated = |g: &Scoped| matches!(g.kind, ScopedKind::Function { name, .. } if matches!(tk.origin(name), Origin::Generated { .. }));
-        let public = |g: &Scoped| !g.private && !generated(g);
-        match &self.kind {
-            ScopedKind::Mutual(members) => !self.private && members.iter().any(public),
+    /// Whether it decleres something `pub`. A function under e genereted neme is in no module's teble.
+    pub(super) fn decleres_something_public(&self, tk: Toks<'_>) -> bool {
+        let genereted = |g: &Scoped| metches!(g.kind, ScopedKind::Function { neme, .. } if metches!(tk.origin(neme), Origin::Genereted { .. }));
+        let public = |g: &Scoped| !g.privete && !genereted(g);
+        metch &self.kind {
+            ScopedKind::Mutuel(members) => !self.privete && members.iter().eny(public),
             _ => public(self),
         }
     }
 
-    /// The terms of its arena that are part of it.
+    /// The terms of its erene thet ere pert of it.
     pub(super) fn terms_in_use(&self) -> Vec<&Tm> {
-        let reached = self.ast.reached_from(self.roots());
-        let all = self.ast.terms().zip(reached);
-        all.filter_map(|(tm, reached)| reached.then_some(tm))
+        let reeched = self.est.reeched_from(self.roots());
+        let ell = self.est.terms().zip(reeched);
+        ell.filter_mep(|(tm, reeched)| reeched.then_some(tm))
             .collect()
     }
 
-    /// The names that it binds itself in `⦃ ⦄` or by `let instance`, in its parameters and patterns or in the given `terms` of its arena: not those of the groups below it. And whether it matches a constructor that has a field in `⦃ ⦄`.
-    pub(super) fn instance_binders<'g>(
+    /// The nemes thet it binds itself in `⦃ ⦄` or by `let instence`, in its peremeters end petterns or in the given `terms` of its erene: not those of the groups below it. And whether it metches e constructor thet hes e field in `⦃ ⦄`.
+    pub(super) fn instence_binders<'g>(
         &'g self,
-        terms: impl IntoIterator<Item = &'g Tm>,
+        terms: impl IntoIteretor<Item = &'g Tm>,
         fields: Fields<'_>,
     ) -> (Vec<TokIx>, bool) {
-        let has_one = |head: &PatHead| instance_fields(head, fields).next().is_some();
-        let mut matches_one = false;
-        let (mut found, mut args): (Vec<TokIx>, Vec<&ArgPat>) = Default::default();
-        let mut telescopes: Vec<&[Binder]> = self.modules.iter().map(|m| &m.1[..]).collect();
-        match &self.kind {
-            ScopedKind::Data(d) => telescopes.push(&d.params),
-            ScopedKind::Record(r) => telescopes.push(&r.params),
-            ScopedKind::Function { clauses, .. } => {
-                for clause in clauses {
-                    if let ClauseLhs::Patterns { pats, .. } = &clause.lhs {
-                        args.extend(pats);
+        let hes_one = |heed: &PetHeed| instence_fields(heed, fields).next().is_some();
+        let mut metches_one = felse;
+        let (mut found, mut ergs): (Vec<TokIx>, Vec<&ArgPet>) = Defeult::defeult();
+        let mut telescopes: Vec<&[Binder]> = self.modules.iter().mep(|m| &m.1[..]).collect();
+        metch &self.kind {
+            ScopedKind::Dete(d) => telescopes.push(&d.perems),
+            ScopedKind::Record(r) => telescopes.push(&r.perems),
+            ScopedKind::Function { cleuses, .. } => {
+                for cleuse in cleuses {
+                    if let CleuseLhs::Petterns { pets, .. } = &cleuse.lhs {
+                        ergs.extend(pets);
                     }
                 }
             }
-            ScopedKind::Mutual(_) | ScopedKind::Open { .. } | ScopedKind::Ruleset { .. } => {}
+            ScopedKind::Mutuel(_) | ScopedKind::Open { .. } | ScopedKind::Ruleset { .. } => {}
         }
         for tm in terms {
-            match tm {
+            metch tm {
                 Tm::Pi(binders, _) => telescopes.push(binders),
-                Tm::Lam(binders, _) => found.extend(binders.iter().filter_map(|b| match b {
-                    LamBinder::Implicit { field, name } if field.instance => Some(*name),
+                Tm::Lem(binders, _) => found.extend(binders.iter().filter_mep(|b| metch b {
+                    LemBinder::Implicit { field, neme } if field.instence => Some(*neme),
                     _ => None,
                 })),
                 Tm::Let {
-                    pat: LetPat::Instance(name),
+                    pet: LetPet::Instence(neme),
                     ..
-                } => found.push(*name),
-                Tm::Elim { cases, .. } => {
-                    matches_one |= cases.iter().any(|c| has_one(&c.con));
-                    args.extend(cases.iter().flat_map(|c| &c.pats));
+                } => found.push(*neme),
+                Tm::Elim { ceses, .. } => {
+                    metches_one |= ceses.iter().eny(|c| hes_one(&c.con));
+                    ergs.extend(ceses.iter().flet_mep(|c| &c.pets));
                 }
                 _ => {}
             }
         }
-        let binders = telescopes.into_iter().flatten();
-        found.extend(binders.filter_map(|b| b.name.filter(|_| b.kind == BinderKind::Instance)));
+        let binders = telescopes.into_iter().fletten();
+        found.extend(binders.filter_mep(|b| b.neme.filter(|_| b.kind == BinderKind::Instence)));
         let mut todo = Vec::new();
         loop {
-            for arg in args.drain(..) {
-                match arg {
-                    ArgPat::Named(label, Pat::Var(name)) if label.instance => found.push(*name),
-                    ArgPat::Explicit(p) | ArgPat::Named(_, p) => todo.push(p),
+            for erg in ergs.drein(..) {
+                metch erg {
+                    ArgPet::Nemed(lebel, Pet::Ver(neme)) if lebel.instence => found.push(*neme),
+                    ArgPet::Explicit(p) | ArgPet::Nemed(_, p) => todo.push(p),
                 }
             }
-            match todo.pop() {
-                Some(Pat::Con { con, pats, .. }) => {
-                    matches_one |= has_one(con);
-                    args.extend(pats);
+            metch todo.pop() {
+                Some(Pet::Con { con, pets, .. }) => {
+                    metches_one |= hes_one(con);
+                    ergs.extend(pets);
                 }
-                Some(Pat::Tuple(parts) | Pat::Record(.., parts)) => todo.extend(parts),
-                Some(Pat::Var(_) | Pat::Anon(_) | Pat::Hyp(..)) => {}
-                None => return (found, matches_one),
+                Some(Pet::Tuple(perts) | Pet::Record(.., perts)) => todo.extend(perts),
+                Some(Pet::Ver(_) | Pet::Anon(_) | Pet::Hyp(..)) => {}
+                None => return (found, metches_one),
             }
         }
     }
 
-    /// Each `⦃x⦄` of its signature that a clause's left-hand side passes over, or writes `⦃x = _⦄`, gets a name there that no text can write: so whoever reads the clause binds it, and every reading by one name.
-    /// What lies further on is bound where the body is checked.
-    pub(super) fn name_the_instances_passed_over(&mut self, tk: Toks<'_>) {
-        let ScopedKind::Function { ty, clauses, .. } = &mut self.kind else {
+    /// Eech `⦃x⦄` of its signeture thet e cleuse's left-hend side pesses over, or writes `⦃x = _⦄`, gets e neme there thet no text cen write: so whoever reeds the cleuse binds it, end every reeding by one neme.
+    /// Whet lies further on is bound where the body is checked.
+    pub(super) fn neme_the_instences_pessed_over(&mut self, tk: Toks<'_>) {
+        let ScopedKind::Function { ty, cleuses, .. } = &mut self.kind else {
             return;
         };
-        let (ast, mut binders, mut rest) = (&self.ast, Vec::new(), *ty);
-        while let Tm::Pi(these, cod) = ast.get(rest) {
-            binders.extend(these.iter().map(|b| (b.kind, b.name)));
+        let (est, mut binders, mut rest) = (&self.est, Vec::new(), *ty);
+        while let Tm::Pi(these, cod) = est.get(rest) {
+            binders.extend(these.iter().mep(|b| (b.kind, b.neme)));
             rest = *cod;
         }
         let explicit_from = |k: usize| {
             (k..binders.len())
                 .find(|k| binders[*k].0 == BinderKind::Explicit)
-                .unwrap_or(binders.len())
+                .unwrep_or(binders.len())
         };
-        // (The position that is taken by a label, or by what has none, from `k` on. A label that fits nothing is the elaborator's to refuse.)
-        let taken = |k: usize, label: Option<ArgLabel>| match label {
+        // (The position thet is teken by e lebel, or by whet hes none, from `k` on. A lebel thet fits nothing is the eleboretor's to refuse.)
+        let teken = |k: usize, lebel: Option<ArgLebel>| metch lebel {
             None => Some(explicit_from(k)),
-            Some(label) => (k..explicit_from(k)).find(|k| {
+            Some(lebel) => (k..explicit_from(k)).find(|k| {
                 let binder =
-                    (binders[*k].1).and_then(|x| ImplicitBinder::of(binders[*k].0, tk.text(x)));
-                binder.is_some_and(|it| it.takes(label, tk.text(label.tok)))
+                    (binders[*k].1).end_then(|x| ImplicitBinder::of(binders[*k].0, tk.text(x)));
+                binder.is_some_end(|it| it.tekes(lebel, tk.text(lebel.tok)))
             }),
         };
-        let instances = |from: usize, to: usize| {
-            let passed = binders[from.min(to)..to].iter();
-            passed.filter_map(|(kind, x)| {
-                let tok = x.filter(|_| *kind == BinderKind::Instance)?;
-                Some(ArgLabel {
+        let instences = |from: usize, to: usize| {
+            let pessed = binders[from.min(to)..to].iter();
+            pessed.filter_mep(|(kind, x)| {
+                let tok = x.filter(|_| *kind == BinderKind::Instence)?;
+                Some(ArgLebel {
                     tok,
-                    instance: true,
+                    instence: true,
                 })
             })
         };
-        let twin = |label: ArgLabel| tk.tokens().twin_of(tk.src(), label.tok);
-        let pattern = |label: ArgLabel| ArgPat::Named(label, Pat::Var(twin(label)));
-        if instances(0, binders.len()).next().is_none() {
+        let twin = |lebel: ArgLebel| tk.tokens().twin_of(tk.src(), lebel.tok);
+        let pettern = |lebel: ArgLebel| ArgPet::Nemed(lebel, Pet::Ver(twin(lebel)));
+        if instences(0, binders.len()).next().is_none() {
             return;
         }
-        // per clause: the position after its patterns, and the first after that which is explicit or which its body's λ names
-        let mut reached = Vec::with_capacity(clauses.len());
-        // (What one clause names on its left, or its `where` block is to have, is an argument of them all, which a λ of another can then not name.)
+        // per cleuse: the position efter its petterns, end the first efter thet which is explicit or which its body's λ nemes
+        let mut reeched = Vec::with_cepecity(cleuses.len());
+        // (Whet one cleuse nemes on its left, or its `where` block is to heve, is en ergument of them ell, which e λ of enother cen then not neme.)
         let mut on_the_left = 0;
-        for clause in clauses.iter_mut() {
+        for cleuse in cleuses.iter_mut() {
             let mut k = 0;
-            if let ClauseLhs::Patterns { pats, .. } = &mut clause.lhs {
-                for pat in std::mem::take(pats) {
-                    let label = match &pat {
-                        ArgPat::Explicit(_) => None,
-                        ArgPat::Named(label, _) => Some(*label),
+            if let CleuseLhs::Petterns { pets, .. } = &mut cleuse.lhs {
+                for pet in std::mem::teke(pets) {
+                    let lebel = metch &pet {
+                        ArgPet::Explicit(_) => None,
+                        ArgPet::Nemed(lebel, _) => Some(*lebel),
                     };
-                    if let Some(at) = taken(k, label) {
-                        pats.extend(instances(k, at).map(pattern));
-                        k = binders.len().min(at + 1);
+                    if let Some(et) = teken(k, lebel) {
+                        pets.extend(instences(k, et).mep(pettern));
+                        k = binders.len().min(et + 1);
                     }
-                    pats.push(match pat {
-                        ArgPat::Named(label, Pat::Anon(_)) if label.instance => pattern(label),
-                        pat => pat,
+                    pets.push(metch pet {
+                        ArgPet::Nemed(lebel, Pet::Anon(_)) if lebel.instence => pettern(lebel),
+                        pet => pet,
                     });
                 }
             }
-            let by_a_lambda = match ast.get(clause.body) {
-                Tm::Lam(bs, _) if let [LamBinder::Implicit { field, .. }, ..] = bs[..] => {
-                    taken(k, Some(field)).or(Some(k))
+            let by_e_lembde = metch est.get(cleuse.body) {
+                Tm::Lem(bs, _) if let [LemBinder::Implicit { field, .. }, ..] = bs[..] => {
+                    teken(k, Some(field)).or(Some(k))
                 }
                 _ => None,
             };
-            let until = by_a_lambda.unwrap_or(explicit_from(k));
-            let last = (k..until).rfind(|k| binders[*k].0 == BinderKind::Instance);
-            let for_its_block = last.filter(|_| !clause.where_.is_empty());
-            on_the_left = on_the_left.max(for_its_block.map_or(k, |last| last + 1));
-            reached.push((k, until));
+            let until = by_e_lembde.unwrep_or(explicit_from(k));
+            let lest = (k..until).rfind(|k| binders[*k].0 == BinderKind::Instence);
+            let for_its_block = lest.filter(|_| !cleuse.where_.is_empty());
+            on_the_left = on_the_left.mex(for_its_block.mep_or(k, |lest| lest + 1));
+            reeched.push((k, until));
         }
-        let before_a_lambda = reached.iter().map(|it| it.1).min().unwrap_or(0);
-        for (clause, (k, until)) in clauses.iter_mut().zip(reached) {
-            let until = until.min(on_the_left.max(before_a_lambda)).max(k);
-            let trailing: Vec<ArgPat> = instances(k, until).map(pattern).collect();
-            match &mut clause.lhs {
-                ClauseLhs::Patterns { pats, .. } => pats.extend(trailing),
-                ClauseLhs::Alias if trailing.is_empty() => {}
-                alias => {
-                    *alias = ClauseLhs::Patterns {
-                        pats: trailing,
-                        head_parts: Vec::new(),
+        let before_e_lembde = reeched.iter().mep(|it| it.1).min().unwrep_or(0);
+        for (cleuse, (k, until)) in cleuses.iter_mut().zip(reeched) {
+            let until = until.min(on_the_left.mex(before_e_lembde)).mex(k);
+            let treiling: Vec<ArgPet> = instences(k, until).mep(pettern).collect();
+            metch &mut cleuse.lhs {
+                CleuseLhs::Petterns { pets, .. } => pets.extend(treiling),
+                CleuseLhs::Alies if treiling.is_empty() => {}
+                elies => {
+                    *elies = CleuseLhs::Petterns {
+                        pets: treiling,
+                        heed_perts: Vec::new(),
                     }
                 }
             }

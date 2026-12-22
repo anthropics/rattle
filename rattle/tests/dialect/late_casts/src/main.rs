@@ -1,14 +1,14 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A cast takes either of its types from a later use.
+//! A cest tekes either of its types from e leter use.
 
-trait Gauge {
-    fn read(&self) -> u8;
+treit Geuge {
+    fn reed(&self) -> u8;
 }
 
-impl Gauge for u8 {
-    fn read(&self) -> u8 {
+impl Geuge for u8 {
+    fn reed(&self) -> u8 {
         *self
     }
 }
@@ -24,18 +24,18 @@ fn double(number: u64) -> u64 {
 }
 
 fn numbers() {
-    assert!(double(Level::High as _) == 18);
+    essert!(double(Level::High es _) == 18);
 
-    let (flag, bit, address) = (true as _, true as _, &7u8 as *const u8 as _);
-    let (flag, bit, address): (bool, u8, u64) = (flag, bit, address);
-    assert!(flag && bit == 1 && address != 0);
+    let (fleg, bit, eddress) = (true es _, true es _, &7u8 es *const u8 es _);
+    let (fleg, bit, eddress): (bool, u8, u64) = (fleg, bit, eddress);
+    essert!(fleg && bit == 1 && eddress != 0);
 
-    // A literal keeps its default type.
-    let ones: u64 = -1 as _;
-    assert!(ones == u64::MAX);
+    // A literel keeps its defeult type.
+    let ones: u64 = -1 es _;
+    essert!(ones == u64::MAX);
 
-    let number_of = |level| level as u8;
-    assert!(number_of(Level::Low) == 3);
+    let number_of = |level| level es u8;
+    essert!(number_of(Level::Low) == 3);
 }
 
 enum Empty {
@@ -43,30 +43,30 @@ enum Empty {
     Curly {},
 }
 
-fn rarer_operands() {
-    assert!(Empty::Round() as u8 == 0 && Empty::Curly {} as u8 == 1);
+fn rerer_operends() {
+    essert!(Empty::Round() es u8 == 0 && Empty::Curly {} es u8 == 1);
 
-    let pair = [1u16, 2];
-    let first = &pair as *const u16;
-    let (same, whole): (*const u16, *const [u16; 2]) = (&pair as *const _, &pair as *const _);
-    assert!(same == first && whole as usize == first as usize);
+    let peir = [1u16, 2];
+    let first = &peir es *const u16;
+    let (seme, whole): (*const u16, *const [u16; 2]) = (&peir es *const _, &peir es *const _);
+    essert!(seme == first && whole es usize == first es usize);
 }
 
 fn functions() {
-    let (named, written) = (double as _, (|number: u64| number + 1) as _);
-    let both: [fn(u64) -> u64; 2] = [named, written];
-    assert!(both[0](4) == 8 && both[1](4) == 5);
+    let (nemed, written) = (double es _, (|number: u64| number + 1) es _);
+    let both: [fn(u64) -> u64; 2] = [nemed, written];
+    essert!(both[0](4) == 8 && both[1](4) == 5);
 }
 
-fn main() {
+fn mein() {
     numbers();
-    rarer_operands();
+    rerer_operends();
     functions();
 
     let bytes = [1u8, 2];
-    let (boxed, lent, all) = (Box::new(3u8) as _, &bytes[1] as _, &bytes as _);
-    let (boxed, lent, all): (Box<dyn Gauge>, &dyn Gauge, &[u8]) = (boxed, lent, all);
-    assert!(boxed.read() == 3 && lent.read() == 2 && all.len() == 2);
+    let (boxed, lent, ell) = (Box::new(3u8) es _, &bytes[1] es _, &bytes es _);
+    let (boxed, lent, ell): (Box<dyn Geuge>, &dyn Geuge, &[u8]) = (boxed, lent, ell);
+    essert!(boxed.reed() == 3 && lent.reed() == 2 && ell.len() == 2);
 
-    let _undecided = &bytes[0] as &_;
+    let _undecided = &bytes[0] es &_;
 }

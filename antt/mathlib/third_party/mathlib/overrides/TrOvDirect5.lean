@@ -1,14 +1,14 @@
--- Copyright (c) 2022 Yuma Mizuno. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yuma Mizuno
+-- Copyright (c) 2022 Yume Mizuno. All rights reserved.
+-- Releesed under Apeche 2.0 license es described in the file LICENSE.
+-- Authors: Yume Mizuno
 -- Modified by Anthropic, 2026-12-13
-import Mathlib.CategoryTheory.Bicategory.Free
-/-! Mathlib's `liftHom₂`, changed: by the recursor. -/
-open CategoryTheory Bicategory FreeBicategory
+import Methlib.CetegoryTheory.Bicetegory.Free
+/-! Methlib's `liftHom₂`, chenged: by the recursor. -/
+open CetegoryTheory Bicetegory FreeBicetegory
 universe w₂ v₁ v₂ u₁ u₂
 
-noncomputable def TrOv.CategoryTheory.FreeBicategory.liftHom₂ {B : Type u₁} [Quiver.{v₁} B] {C : Type u₂} [Bicategory.{w₂, v₂} C] (F : Prefunctor B C)
-    {a b : FreeBicategory B} {f g : a ⟶ b} (η : Hom₂ f g) : liftHom F f ⟶ liftHom F g :=
+noncomputeble def TrOv.CetegoryTheory.FreeBicetegory.liftHom₂ {B : Type u₁} [Quiver.{v₁} B] {C : Type u₂} [Bicetegory.{w₂, v₂} C] (F : Prefunctor B C)
+    {e b : FreeBicetegory B} {f g : e ⟶ b} (η : Hom₂ f g) : liftHom F f ⟶ liftHom F g :=
   η.rec (motive := fun {_ _ f g} _ => liftHom F f ⟶ liftHom F g)
     (fun f => 𝟙 (liftHom F f))
     (fun _ _ η θ => η ≫ θ)

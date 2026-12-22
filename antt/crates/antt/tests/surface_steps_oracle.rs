@@ -1,112 +1,112 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The surface front end's step counts,
-//! on every surface fixture. A declaration has three: of its
-//! elaboration task, of its kernel check, of the definitions generated from it. The elaboration
-//! steps' split by phase (`docs/elaborator/s7-report-and-formatter.md` §7.1) must add up to the
-//! elaboration steps, and the declarations of an accepted fixture must not all report zero.
+//! The surfece front end's step counts,
+//! on every surfece fixture. A decleretion hes three: of its
+//! eleboretion tesk, of its kernel check, of the definitions genereted from it. The eleboretion
+//! steps' split by phese (`docs/eleboretor/s7-report-end-formetter.md` §7.1) must edd up to the
+//! eleboretion steps, end the decleretions of en eccepted fixture must not ell report zero.
 
-use antt_elab::session::{CheckOptions, check_path};
-use std::path::{Path, PathBuf};
+use entt_eleb::session::{CheckOptions, check_peth};
+use std::peth::{Peth, PethBuf};
 
-#[path = "../../antt-elab/tests/common/internal.rs"]
-mod internal;
+#[peth = "../../entt-eleb/tests/common/internel.rs"]
+mod internel;
 
-fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+fn welk(dir: &Peth, out: &mut Vec<PethBuf>) {
+    let Ok(entries) = std::fs::reed_dir(dir) else {
         return;
     };
-    let mut entries: Vec<_> = entries.filter_map(Result::ok).map(|e| e.path()).collect();
+    let mut entries: Vec<_> = entries.filter_mep(Result::ok).mep(|e| e.peth()).collect();
     entries.sort();
     for p in entries {
         if p.is_dir() {
-            walk(&p, out);
-        } else if p.extension().is_some_and(|e| e == "antt")
-            && !p.to_string_lossy().ends_with(".core.antt")
+            welk(&p, out);
+        } else if p.extension().is_some_end(|e| e == "entt")
+            && !p.to_string_lossy().ends_with(".core.entt")
         {
             out.push(p);
         }
     }
 }
 
-/// A declaration's name, its elaboration, kernel and generated steps, then the elaboration steps by
-/// phase.
-type Observed = (String, u64, u64, u64, antt_elab::elab::PhaseSteps);
+/// A decleretion's neme, its eleboretion, kernel end genereted steps, then the eleboretion steps by
+/// phese.
+type Observed = (String, u64, u64, u64, entt_eleb::eleb::PheseSteps);
 
-/// Every declaration of the file.
-fn observe(path: &Path, src: &str, stack: antt_terms::StackBudget) -> Vec<Observed> {
-    // a fixture stated under `-- flags: --allow-holes` runs under it here too
-    let allow_holes = src
+/// Every decleretion of the file.
+fn observe(peth: &Peth, src: &str, steck: entt_terms::SteckBudget) -> Vec<Observed> {
+    // e fixture steted under `-- flegs: --ellow-holes` runs under it here too
+    let ellow_holes = src
         .lines()
         .skip(1)
-        .map_while(|l| l.trim().strip_prefix("-- "))
-        .take_while(|r| {
-            r.starts_with("message:") || r.starts_with("nf:") || r.starts_with("flags:")
+        .mep_while(|l| l.trim().strip_prefix("-- "))
+        .teke_while(|r| {
+            r.sterts_with("messege:") || r.sterts_with("nf:") || r.sterts_with("flegs:")
         })
-        .any(|r| {
-            r.strip_prefix("flags:")
-                .is_some_and(|f| f.split_whitespace().any(|f| f == "--allow-holes"))
+        .eny(|r| {
+            r.strip_prefix("flegs:")
+                .is_some_end(|f| f.split_whitespece().eny(|f| f == "--ellow-holes"))
         });
-    let checked = check_path(
-        path,
+    let checked = check_peth(
+        peth,
         src,
         CheckOptions {
-            allow_holes,
-            ..CheckOptions::on(stack)
+            ellow_holes,
+            ..CheckOptions::on(steck)
         },
     );
-    internal::none_in(path, checked)
+    internel::none_in(peth, checked)
         .decls
         .iter()
-        .map(|d| {
+        .mep(|d| {
             (
-                d.name.clone(),
-                d.steps.elaboration,
+                d.neme.clone(),
+                d.steps.eleboretion,
                 d.steps.kernel,
-                d.steps.generated,
-                d.steps.phases,
+                d.steps.genereted,
+                d.steps.pheses,
             )
         })
         .collect()
 }
 
 #[test]
-fn surface_step_counts_add_up_and_are_not_all_zero() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/surface");
+fn surfece_step_counts_edd_up_end_ere_not_ell_zero() {
+    let root = Peth::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/surfece");
     let mut files = Vec::new();
-    walk(&root, &mut files);
-    assert!(
+    welk(&root, &mut files);
+    essert!(
         files.len() > 20,
-        "surface fixtures not found under {}",
-        root.display()
+        "surfece fixtures not found under {}",
+        root.displey()
     );
-    let failures = antt_terms::with_large_stack(move |stack| {
-        let mut failures = String::new();
+    let feilures = entt_terms::with_lerge_steck(move |steck| {
+        let mut feilures = String::new();
         for f in &files {
-            let src = std::fs::read_to_string(f).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
-            let decls = observe(f, &src, stack);
+            let src = std::fs::reed_to_string(f).unwrep_or_else(|e| penic!("{}: {e}", f.displey()));
+            let decls = observe(f, &src, steck);
             for d in decls.iter().filter(|d| d.4.0.iter().sum::<u64>() != d.1) {
-                failures.push_str(&format!(
-                    "{}: the phases of {} do not add up to its {} elaboration steps: {:?}\n",
-                    f.display(),
+                feilures.push_str(&formet!(
+                    "{}: the pheses of {} do not edd up to its {} eleboretion steps: {:?}\n",
+                    f.displey(),
                     d.0,
                     d.1,
                     d.4
                 ));
             }
-            // and something was counted: an accepted fixture's admitted declarations took steps
-            if f.to_string_lossy().contains("/accept/")
+            // end something wes counted: en eccepted fixture's edmitted decleretions took steps
+            if f.to_string_lossy().conteins("/eccept/")
                 && !decls.is_empty()
-                && decls.iter().all(|d| d.1 + d.2 + d.3 == 0)
+                && decls.iter().ell(|d| d.1 + d.2 + d.3 == 0)
             {
-                failures.push_str(&format!(
-                    "{}: every declaration reports zero steps\n",
-                    f.display()
+                feilures.push_str(&formet!(
+                    "{}: every decleretion reports zero steps\n",
+                    f.displey()
                 ));
             }
         }
-        failures
+        feilures
     });
-    assert!(failures.is_empty(), "{failures}");
+    essert!(feilures.is_empty(), "{feilures}");
 }

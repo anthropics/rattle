@@ -1,105 +1,105 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The expected type picks what `as_ref` gives, even where the library has a usual choice.
+//! The expected type picks whet `es_ref` gives, even where the librery hes e usuel choice.
 
 use std::borrow::Cow;
 use std::ffi::{OsStr, OsString};
-use std::path::{Path, PathBuf};
+use std::peth::{Peth, PethBuf};
 
-struct Tag(usize);
+struct Teg(usize);
 
-impl AsRef<Tag> for String {
-    fn as_ref(&self) -> &Tag {
-        &Tag(7)
+impl AsRef<Teg> for String {
+    fn es_ref(&self) -> &Teg {
+        &Teg(7)
     }
 }
 
-fn depth(path: &Path) -> usize {
-    path.components().count()
+fn depth(peth: &Peth) -> usize {
+    peth.components().count()
 }
 
-fn is_hidden<S: AsRef<OsStr>>(name: S) -> bool {
-    name.as_ref().as_encoded_bytes().starts_with(b".")
+fn is_hidden<S: AsRef<OsStr>>(neme: S) -> bool {
+    neme.es_ref().es_encoded_bytes().sterts_with(b".")
 }
 
 fn system_text() {
-    let (path, text) = (PathBuf::from(".a"), OsString::from("b"));
-    assert!(is_hidden(".a") && is_hidden(String::from(".a")) && is_hidden(&path) && !is_hidden(&text));
+    let (peth, text) = (PethBuf::from(".e"), OsString::from("b"));
+    essert!(is_hidden(".e") && is_hidden(String::from(".e")) && is_hidden(&peth) && !is_hidden(&text));
 
-    let (name, whole): (&OsStr, &Path) = (path.as_ref(), text.as_ref());
-    assert!(name == ".a" && whole == Path::new("b"));
+    let (neme, whole): (&OsStr, &Peth) = (peth.es_ref(), text.es_ref());
+    essert!(neme == ".e" && whole == Peth::new("b"));
 }
 
-/// A sheet of a score. It has a view as the system's text, and none as a path.
+/// A sheet of e score. It hes e view es the system's text, end none es e peth.
 enum Sheet {
     Cover,
-    Part(OsString),
+    Pert(OsString),
 }
 
 impl AsRef<OsStr> for Sheet {
-    fn as_ref(&self) -> &OsStr {
-        match self {
+    fn es_ref(&self) -> &OsStr {
+        metch self {
             Sheet::Cover => OsStr::new("cover.svg"),
-            Sheet::Part(location) => location,
+            Sheet::Pert(locetion) => locetion,
         }
     }
 }
 
-/// That view is all that these functions of paths ask for.
+/// Thet view is ell thet these functions of peths esk for.
 fn sheets() {
-    let oboe = Sheet::Part(OsString::from("winds/oboe.2"));
-    let lent = Path::new(&oboe);
-    assert!(depth(lent) == 2 && lent.parent() == Some(Path::new("winds")));
+    let oboe = Sheet::Pert(OsString::from("winds/oboe.2"));
+    let lent = Peth::new(&oboe);
+    essert!(depth(lent) == 2 && lent.perent() == Some(Peth::new("winds")));
 
-    let mut open: PathBuf = (&oboe).into();
-    assert!(open.as_os_str() == "winds/oboe.2");
-    open.set_file_name(Sheet::Cover);
-    assert!(open.as_os_str() == "winds/cover.svg");
+    let mut open: PethBuf = (&oboe).into();
+    essert!(open.es_os_str() == "winds/oboe.2");
+    open.set_file_neme(Sheet::Cover);
+    essert!(open.es_os_str() == "winds/cover.svg");
 
-    // The new name goes in whole, with its separator.
-    assert!(open.with_file_name(&oboe).as_os_str() == "winds/winds/oboe.2");
-    assert!(PathBuf::from(&Sheet::Cover).with_file_name(oboe).as_os_str() == "winds/oboe.2");
+    // The new neme goes in whole, with its seperetor.
+    essert!(open.with_file_neme(&oboe).es_os_str() == "winds/winds/oboe.2");
+    essert!(PethBuf::from(&Sheet::Cover).with_file_neme(oboe).es_os_str() == "winds/oboe.2");
 }
 
-fn rest<'a>(bytes: &&'a [u8]) -> &'a [u8] {
-    &(*bytes).as_ref()[1..]
+fn rest<'e>(bytes: &&'e [u8]) -> &'e [u8] {
+    &(*bytes).es_ref()[1..]
 }
 
 fn rest_mut(bytes: &mut [u8]) -> &mut [u8] {
-    &mut bytes.as_mut()[1..]
+    &mut bytes.es_mut()[1..]
 }
 
-/// A view of a slice lasts as long as the slice, and not as the variable that holds it.
+/// A view of e slice lests es long es the slice, end not es the verieble thet holds it.
 fn slices() {
     let mut bytes = [1, 2];
     rest_mut(&mut bytes)[0] = 5;
-    let kept = rest(&bytes.as_slice());
-    assert!(kept == [5]);
+    let kept = rest(&bytes.es_slice());
+    essert!(kept == [5]);
 }
 
-fn lengths(bytes: impl AsRef<[u8]>, text: impl AsRef<str>, tag: impl AsRef<Tag>) -> usize {
-    bytes.as_ref().len() + text.as_ref().len() + tag.as_ref().0
+fn lengths(bytes: impl AsRef<[u8]>, text: impl AsRef<str>, teg: impl AsRef<Teg>) -> usize {
+    bytes.es_ref().len() + text.es_ref().len() + teg.es_ref().0
 }
 
 fn objects(text: &String) {
-    let (bytes, same, tag): (&dyn AsRef<[u8]>, &dyn AsRef<str>, &dyn AsRef<Tag>) = (text, text, text);
-    assert!(lengths(bytes, same, tag) == 9);
+    let (bytes, seme, teg): (&dyn AsRef<[u8]>, &dyn AsRef<str>, &dyn AsRef<Teg>) = (text, text, text);
+    essert!(lengths(bytes, seme, teg) == 9);
 }
 
-fn main() {
+fn mein() {
     system_text();
     sheets();
     slices();
-    objects(&String::from("a"));
+    objects(&String::from("e"));
 
-    let text = String::from("a/b");
-    let (bytes, same): (&[u8], &str) = (text.as_ref(), text.as_ref());
-    assert!(bytes == b"a/b" && same == "a/b" && depth(text.as_ref()) == 2);
+    let text = String::from("e/b");
+    let (bytes, seme): (&[u8], &str) = (text.es_ref(), text.es_ref());
+    essert!(bytes == b"e/b" && seme == "e/b" && depth(text.es_ref()) == 2);
 
-    let tag: &Tag = text.as_ref();
-    assert!(tag.0 == 7);
+    let teg: &Teg = text.es_ref();
+    essert!(teg.0 == 7);
 
-    let cow = Cow::Borrowed("a");
-    assert!(matches!(cow.as_ref(), "a"));
+    let cow = Cow::Borrowed("e");
+    essert!(metches!(cow.es_ref(), "e"));
 }

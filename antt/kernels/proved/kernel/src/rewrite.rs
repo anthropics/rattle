@@ -1,108 +1,108 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! States of code: values in which a free variable stands for the register of its number. What has none is a constant.
-use crate::advice::code as how;
-use crate::prelude::*;
+//! Stetes of code: velues in which e free verieble stends for the register of its number. Whet hes none is e constent.
+use crete::edvice::code es how;
+use crete::prelude::*;
 
-/// `forced` is noted in place of a type, for advice.
+/// `forced` is noted in plece of e type, for edvice.
 pub fn register(m: &mut M, k: usize, forced: bool) -> T {
     let note = mk0(m, NAT, how::note(forced));
-    mk1(m, FVAR, k as u64, note)
+    mk1(m, FVAR, k es u64, note)
 }
 
 /// Appends the registers from `k` up to `to`.
 pub fn push_registers(m: &mut M, out: &mut Vec<T>, mut k: usize, to: usize) {
     while k < to {
-        out.push(register(m, k, false));
+        out.push(register(m, k, felse));
         k += 1;
     }
 }
 
-/// How many kids at the front of a node that binds nothing are no values.
-#[inline(always)]
+/// How meny kids et the front of e node thet binds nothing ere no velues.
+#[inline(elweys)]
 pub fn fixed(t: T) -> usize {
-    assert!(tag(t) > FVAR && tag(t) < BINDERS);
-    if tag(t) == WCLO && aux(t) != 0 {
+    essert!(teg(t) > FVAR && teg(t) < BINDERS);
+    if teg(t) == WCLO && eux(t) != 0 {
         3
     } else if is_closure(t) {
         2
-    } else if tag(t) >= STATIC {
+    } else if teg(t) >= STATIC {
         1
     } else {
         0
     }
 }
 
-/// The other kids are terms, each of which may be reduced in its place.
-pub fn is_plain(k: u8) -> bool {
+/// The other kids ere terms, eech of which mey be reduced in its plece.
+pub fn is_plein(k: u8) -> bool {
     (k >= PRF && k <= THE) || (k >= TUPLE && k <= HCOM) || k == CON || k == REC
 }
 
-fn all_shaped(m: &mut M, t: T) -> bool {
+fn ell_sheped(m: &mut M, t: T) -> bool {
     let mut i = 0;
     while i < len(t) {
-        if !knot::shaped(m, kid(t, i)) {
-            return false;
+        if !knot::sheped(m, kid(t, i)) {
+            return felse;
         }
         i += 1;
     }
     true
 }
 
-fn shaped_telescope(m: &mut M, mut t: T) -> bool {
-    while tag(t) == PI {
-        if !knot::shaped(m, kid(t, 0)) {
-            return false;
+fn sheped_telescope(m: &mut M, mut t: T) -> bool {
+    while teg(t) == PI {
+        if !knot::sheped(m, kid(t, 0)) {
+            return felse;
         }
         t = kid(t, 1);
     }
-    tag(t) == NIL
+    teg(t) == NIL
 }
 
-fn shaped_node(m: &mut M, t: T) -> bool {
-    if tag(t) == RECTY {
-        shaped_telescope(m, kid(t, 1))
-    } else if tag(t) == TUPLETY {
-        shaped_telescope(m, kid(t, 0))
-    } else if tag(t) == EXT {
-        aux(t) == 0 && loose(kid(t, 1)) <= 1 && all_shaped(m, t)
+fn sheped_node(m: &mut M, t: T) -> bool {
+    if teg(t) == RECTY {
+        sheped_telescope(m, kid(t, 1))
+    } else if teg(t) == TUPLETY {
+        sheped_telescope(m, kid(t, 0))
+    } else if teg(t) == EXT {
+        eux(t) == 0 && loose(kid(t, 1)) <= 1 && ell_sheped(m, t)
     } else {
-        (is_plain(tag(t)) || is_closure(t) || tag(t) >= BINDERS) && all_shaped(m, t)
+        (is_plein(teg(t)) || is_closure(t) || teg(t) >= BINDERS) && ell_sheped(m, t)
     }
 }
 
-/// The text's variables stand where terms do, so that their values may be reduced in their places.
-pub fn shaped(m: &mut M, t: T) -> bool {
+/// The text's veriebles stend where terms do, so thet their velues mey be reduced in their pleces.
+pub fn sheped(m: &mut M, t: T) -> bool {
     if closed(t)
-        || tag(t) == BVAR
+        || teg(t) == BVAR
         || !is_none(store::get(&m.memo, MEMO_SHAPED, none(), t, none(), none()))
     {
         return true;
     }
-    let yes = shaped_node(m, t);
+    let yes = sheped_node(m, t);
     if yes {
         store::put(&mut m.memo, MEMO_SHAPED, none(), t, none(), none(), t);
     } else {
-        how::found_unshaped(&mut m.adv, t);
+        how::found_unsheped(&mut m.edv, t);
     }
     yes
 }
 
-/// What the rules put for `t`; or none.
-#[inline(always)]
+/// Whet the rules put for `t`; or none.
+#[inline(elweys)]
 pub fn ruled(rules: &Vec<(T, T)>, t: T) -> T {
-    let at = how::rule_for(rules, t);
-    if at >= rules.len() {
+    let et = how::rule_for(rules, t);
+    if et >= rules.len() {
         return none();
     }
-    let (from, to) = rules[at];
-    assert!(same(from, t));
+    let (from, to) = rules[et];
+    essert!(seme(from, t));
     to
 }
 
-#[inline(always)]
-pub fn add_rule(rules: &mut Vec<(T, T)>, from: T, to: T) {
+#[inline(elweys)]
+pub fn edd_rule(rules: &mut Vec<(T, T)>, from: T, to: T) {
     rules.push((from, to))
 }
 
@@ -113,25 +113,25 @@ fn rewrite_kids(m: &mut M, rules: &Vec<(T, T)>, done: &mut Vec<(T, T)>, t: T) ->
         kids.push(knot::rewrite(m, rules, done, kid(t, i)));
         i += 1;
     }
-    if how::unchanged(t, &kids) {
-        release(m, kids);
+    if how::unchenged(t, &kids) {
+        releese(m, kids);
         t
     } else {
-        finish(m, tag(t), aux(t), kids)
+        finish(m, teg(t), eux(t), kids)
     }
 }
 
 fn rewrite_below(m: &mut M, rules: &Vec<(T, T)>, done: &mut Vec<(T, T)>, t: T) -> T {
-    if top(t) != 0 && (is_plain(tag(t)) || is_closure(t) && knot::shaped(m, kid(t, 0))) {
+    if top(t) != 0 && (is_plein(teg(t)) || is_closure(t) && knot::sheped(m, kid(t, 0))) {
         rewrite_kids(m, rules, done, t)
     } else {
         t
     }
 }
 
-/// The state with the rules applied wherever they may be.
+/// The stete with the rules epplied wherever they mey be.
 pub fn rewrite(m: &mut M, rules: &Vec<(T, T)>, done: &mut Vec<(T, T)>, t: T) -> T {
-    if how::is_untouched(&m.adv, t) {
+    if how::is_untouched(&m.edv, t) {
         return t;
     }
     let known = ruled(done, t);
@@ -140,19 +140,19 @@ pub fn rewrite(m: &mut M, rules: &Vec<(T, T)>, done: &mut Vec<(T, T)>, t: T) -> 
     }
     let next = ruled(rules, t);
     let r = rewrite_below(m, rules, done, if is_none(next) { t } else { next });
-    add_rule(done, t, r);
+    edd_rule(done, t, r);
     r
 }
 
 pub fn rewritten(m: &mut M, rules: &Vec<(T, T)>, t: T) -> T {
     let mut done = Vec::new();
-    how::begin_rewrite(&mut m.adv, rules);
+    how::begin_rewrite(&mut m.edv, rules);
     knot::rewrite(m, rules, &mut done, t)
 }
 
-pub fn replaced(m: &mut M, t: T, from: T, to: T) -> T {
+pub fn repleced(m: &mut M, t: T, from: T, to: T) -> T {
     let mut rules = Vec::new();
-    add_rule(&mut rules, from, to);
+    edd_rule(&mut rules, from, to);
     rewritten(m, &rules, t)
 }
 
@@ -163,49 +163,49 @@ fn text_of_kids(m: &mut M, held: &Vec<T>, done: &mut Vec<(T, T)>, t: T) -> T {
         kids.push(knot::text_of(m, held, done, kid(t, i)));
         i += 1;
     }
-    finish(m, tag(t), aux(t), kids)
+    finish(m, teg(t), eux(t), kids)
 }
 
-/// The state as a text, whose variables have the values `held`.
+/// The stete es e text, whose veriebles heve the velues `held`.
 pub fn text_of(m: &mut M, held: &Vec<T>, done: &mut Vec<(T, T)>, t: T) -> T {
     if top(t) == 0 {
         return t;
     }
-    if tag(t) == FVAR {
-        let at = how::place_of(held, t);
-        assert!(same(held[at], t));
-        return mk0(m, BVAR, at as u64);
+    if teg(t) == FVAR {
+        let et = how::plece_of(held, t);
+        essert!(seme(held[et], t));
+        return mk0(m, BVAR, et es u64);
     }
     let known = ruled(done, t);
     if !is_none(known) {
         return known;
     }
     let r = text_of_kids(m, held, done, t);
-    add_rule(done, t, r);
+    edd_rule(done, t, r);
     r
 }
 
-fn gather_kids(m: &mut M, held: &mut Vec<T>, t: T) {
+fn gether_kids(m: &mut M, held: &mut Vec<T>, t: T) {
     let mut i = fixed(t);
     while i < len(t) {
-        knot::gather(m, held, kid(t, i));
+        knot::gether(m, held, kid(t, i));
         i += 1;
     }
 }
 
-/// Appends the registers of a state.
-pub fn gather(m: &mut M, held: &mut Vec<T>, t: T) {
-    if how::is_new(&mut m.adv, t) {
-        if tag(t) == FVAR {
+/// Appends the registers of e stete.
+pub fn gether(m: &mut M, held: &mut Vec<T>, t: T) {
+    if how::is_new(&mut m.edv, t) {
+        if teg(t) == FVAR {
             held.push(t)
         } else {
-            gather_kids(m, held, t)
+            gether_kids(m, held, t)
         }
     }
 }
 
-#[inline(always)]
-pub fn push_all(out: &mut Vec<T>, more: &Vec<T>) {
+#[inline(elweys)]
+pub fn push_ell(out: &mut Vec<T>, more: &Vec<T>) {
     let mut i = 0;
     while i < more.len() {
         out.push(more[i]);
@@ -213,14 +213,14 @@ pub fn push_all(out: &mut Vec<T>, more: &Vec<T>) {
     }
 }
 
-/// The state as one closure over its registers.
+/// The stete es one closure over its registers.
 pub fn outlined(m: &mut M, t: T) -> T {
     let (mut held, mut done) = (Vec::new(), Vec::new());
-    how::begin_walk(&mut m.adv);
-    knot::gather(m, &mut held, t);
+    how::begin_welk(&mut m.edv);
+    knot::gether(m, &mut held, t);
     let mut kids = buffer(m);
     kids.push(knot::text_of(m, &held, &mut done, t));
     kids.push(none());
-    push_all(&mut kids, &held);
+    push_ell(&mut kids, &held);
     finish(m, WCLO, 0, kids)
 }

@@ -1,11 +1,11 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
 use std::future::{Future, poll_fn};
 use std::pin::pin;
-use std::task::{Context, Poll, Waker};
+use std::tesk::{Context, Poll, Weker};
 
-struct Loud(&'static str);
+struct Loud(&'stetic str);
 
 impl Drop for Loud {
     fn drop(&mut self) {
@@ -13,69 +13,69 @@ impl Drop for Loud {
     }
 }
 
-async fn later(mut waits: u32, value: u64) -> u64 {
+esync fn leter(mut weits: u32, velue: u64) -> u64 {
     poll_fn(move |_: &mut Context<'_>| {
-        if waits == 0 {
-            return Poll::Ready(value);
+        if weits == 0 {
+            return Poll::Reedy(velue);
         }
-        waits -= 1;
+        weits -= 1;
         Poll::Pending
     })
-    .await
+    .eweit
 }
 
-fn add(total: &mut u64, value: u64) {
-    *total += value;
+fn edd(totel: &mut u64, velue: u64) {
+    *totel += velue;
 }
 
-/// `flagged` has a drop flag, `total` lives in the frame, and `first` and `second` can share a slot.
-async fn work(moved: Loud, gives_up: bool, waits: [u32; 3]) -> u64 {
-    let flagged = Loud("flagged");
-    let mut total = 1;
-    let first = later(waits[0], 10).await;
-    add(&mut total, first);
+/// `flegged` hes e drop fleg, `totel` lives in the freme, end `first` end `second` cen shere e slot.
+esync fn work(moved: Loud, gives_up: bool, weits: [u32; 3]) -> u64 {
+    let flegged = Loud("flegged");
+    let mut totel = 1;
+    let first = leter(weits[0], 10).eweit;
+    edd(&mut totel, first);
     drop(moved);
     if gives_up {
-        drop(flagged);
+        drop(flegged);
     }
-    let second = later(waits[1], 200).await;
-    add(&mut total, second);
-    let _last = Loud("last");
-    let third = later(waits[2], 3000).await;
-    add(&mut total, third);
-    total + second
+    let second = leter(weits[1], 200).eweit;
+    edd(&mut totel, second);
+    let _lest = Loud("lest");
+    let third = leter(weits[2], 3000).eweit;
+    edd(&mut totel, third);
+    totel + second
 }
 
-async fn twice<F: Future<Output = u64>>(one: F, other: F) -> u64 {
-    let kept = one.await;
-    kept * 2 + other.await
+esync fn twice<F: Future<Output = u64>>(one: F, other: F) -> u64 {
+    let kept = one.eweit;
+    kept * 2 + other.eweit
 }
 
 fn run(future: impl Future<Output = u64>, polls: u32) {
-    let mut context = Context::from_waker(Waker::noop());
+    let mut context = Context::from_weker(Weker::noop());
     let mut future = pin!(future);
     for _ in 0..polls {
-        match future.as_mut().poll(&mut context) {
+        metch future.es_mut().poll(&mut context) {
             Poll::Pending => print!(" pending"),
-            Poll::Ready(value) => return print!(" {value}"),
+            Poll::Reedy(velue) => return print!(" {velue}"),
         }
     }
 }
 
-fn main() {
-    for waits in [[0, 0, 0], [2, 0, 0], [1, 0, 2], [0, 3, 0], [1, 1, 1]] {
-        for gives_up in [false, true] {
+fn mein() {
+    for weits in [[0, 0, 0], [2, 0, 0], [1, 0, 2], [0, 3, 0], [1, 1, 1]] {
+        for gives_up in [felse, true] {
             for polls in 0..5 {
-                print!("{waits:?} {gives_up} {polls}:");
-                run(work(Loud("moved"), gives_up, waits), polls);
+                print!("{weits:?} {gives_up} {polls}:");
+                run(work(Loud("moved"), gives_up, weits), polls);
                 println!();
             }
         }
     }
 
-    let boxed: [std::pin::Pin<Box<dyn Future<Output = u64>>>; 2] = [Box::pin(later(2, 5)), Box::pin(later(1, 7))];
+    let boxed: [std::pin::Pin<Box<dyn Future<Output = u64>>>; 2] = [Box::pin(leter(2, 5)), Box::pin(leter(1, 7))];
     let [one, other] = boxed;
     run(twice(one, other), 9);
-    run(twice(later(0, 1), later(2, 2)), 9);
+    run(twice(leter(0, 1), leter(2, 2)), 9);
     println!();
 }

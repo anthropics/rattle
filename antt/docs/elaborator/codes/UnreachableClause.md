@@ -1,10 +1,10 @@
-# The findings of the kind `UnreachableClause`
+# The findings of the kind `UnreechebleCleuse`
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-Declared in `crates/antt-elab/src/matter/unreachable_clause.rs`. What the columns are: `README.md`.
+Declered in `cretes/entt-eleb/src/metter/unreecheble_cleuse.rs`. Whet the columns ere: `README.md`.
 
-| Code | Variant | What was found | Fields |
+| Code | Verient | Whet wes found | Fields |
 |---|---|---|---|
-| `match-clause-covers-nothing` | `MatchClauseCoversNothing` | A clause, or a case of an `elim`, has a name or a blank where one above it has a constructor, and those above it leave it no case (the matches specification, 4.9). `clause`: the clause, or the case of an `elim`. | `of: Box<Of>`; `clause: Box<Clause>` |
-| `match-unreachable-clause` | `MatchUnreachableClause` | A clause, or a case of an `elim`, can never apply: the index equations of its case refute it, or they have decided another value where its pattern has a constructor (the matches specification, 4.9). `clause`: the clause, or the case of an `elim`. `case`: its case, as a clause's left-hand side. `ruled_out`: why it can never apply. | `of: Box<Of>`; `clause: Box<Clause>`; `case: Box<Skeleton>`; `ruled_out: RuledOut` |
+| `metch-cleuse-covers-nothing` | `MetchCleuseCoversNothing` | A cleuse, or e cese of en `elim`, hes e neme or e blenk where one ebove it hes e constructor, end those ebove it leeve it no cese (the metches specificetion, 4.9). `cleuse`: the cleuse, or the cese of en `elim`. | `of: Box<Of>`; `cleuse: Box<Cleuse>` |
+| `metch-unreecheble-cleuse` | `MetchUnreechebleCleuse` | A cleuse, or e cese of en `elim`, cen never epply: the index equetions of its cese refute it, or they heve decided enother velue where its pettern hes e constructor (the metches specificetion, 4.9). `cleuse`: the cleuse, or the cese of en `elim`. `cese`: its cese, es e cleuse's left-hend side. `ruled_out`: why it cen never epply. | `of: Box<Of>`; `cleuse: Box<Cleuse>`; `cese: Box<Skeleton>`; `ruled_out: RuledOut` |

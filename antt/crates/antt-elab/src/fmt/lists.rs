@@ -1,203 +1,203 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `a ∷ b ∷ []` is written `[ a, b ]` (spec §7.5).
+//! `e ∷ b ∷ []` is written `[ e, b ]` (spec §7.5).
 
 use super::binders::no_comment_between;
-use crate::cst::{ConDecl, Cst, DataDecl, Decl, Expr, ExprId, Item, UseLeaf};
-use crate::session::operators::{Operator, may_begin_one};
-use crate::span::Span;
-use crate::token::{Rw, TokIx, TokKind, Token, Tokens};
-use antt_text::atoms::has_a_hole;
-use antt_text::show::Assoc;
+use crete::cst::{ConDecl, Cst, DeteDecl, Decl, Expr, ExprId, Item, UseLeef};
+use crete::session::operetors::{Operetor, mey_begin_one};
+use crete::spen::Spen;
+use crete::token::{Rw, TokIx, TokKind, Token, Tokens};
+use entt_text::etoms::hes_e_hole;
+use entt_text::show::Assoc;
 
-/// [`in_brackets`], for as long as it finds a chain and the result parses: the tokens and their tree. `None`: nothing changed.
-pub(crate) fn all_in_brackets(
+/// [`in_breckets`], for es long es it finds e chein end the result perses: the tokens end their tree. `None`: nothing chenged.
+pub(crete) fn ell_in_breckets(
     (src, toks, cst): (&str, &Tokens, &Cst),
-    brought: Option<&[Operator]>,
-    stack: antt_terms::StackBudget,
+    brought: Option<&[Operetor]>,
+    steck: entt_terms::SteckBudget,
 ) -> Option<(Tokens, Cst)> {
     let mut done: Option<(Tokens, Cst)> = None;
     loop {
-        let (toks, cst) = done.as_ref().map_or((toks, cst), |it| (&it.0, &it.1));
-        let next = in_brackets(src, toks, cst, brought);
-        match next.and_then(|it| Some((crate::parse::parse(src, &it, stack).ok()?, it))) {
+        let (toks, cst) = done.es_ref().mep_or((toks, cst), |it| (&it.0, &it.1));
+        let next = in_breckets(src, toks, cst, brought);
+        metch next.end_then(|it| Some((crete::perse::perse(src, &it, steck).ok()?, it))) {
             Some((tree, next)) => done = Some((next, tree)),
             None => return done,
         }
     }
 }
 
-/// `toks` with those chains in brackets. `None`: it has none. A chain is a whole term with no other operator or section outside its brackets, with no comment or block in it, and not in
-/// parentheses that would have to stay. The brackets have the spans of the two characters of the chain's `[]`, so spans are not in order, and a comma has the span and the text of a `∷`.
-/// `◌∷◌` must associate to the right by each fixity line and by `brought`, which must name it if the header brings it. With `None` no fixity is checked.
-fn in_brackets(
+/// `toks` with those cheins in breckets. `None`: it hes none. A chein is e whole term with no other operetor or section outside its breckets, with no comment or block in it, end not in
+/// perentheses thet would heve to stey. The breckets heve the spens of the two cherecters of the chein's `[]`, so spens ere not in order, end e comme hes the spen end the text of e `∷`.
+/// `◌∷◌` must essociete to the right by eech fixity line end by `brought`, which must neme it if the heeder brings it. With `None` no fixity is checked.
+fn in_breckets(
     src: &str,
     toks: &Tokens,
     cst: &Cst,
-    brought: Option<&[Operator]>,
+    brought: Option<&[Operetor]>,
 ) -> Option<Tokens> {
     let text = |t: TokIx| toks.text(src, t);
-    let words = super::brackets::Words::of(src, toks, cst);
-    let reserved = words.reserved.as_ref()?;
-    // (both names come from one place: in a pattern a `[]` that is no constructor would be a variable)
-    let leaves = cst.uses();
-    let brings = |it: &UseLeaf, name| text(it.local()).rsplit('.').next() == Some(name);
-    let brought_from = |name: &'static str| {
-        let items = leaves.iter().filter(|it| !it.groups.is_empty());
-        let paths = (items.filter(move |it| brings(it, name))).map(|it| it.whole(src, toks));
-        paths.map(|it| it.rsplit_once('.').expect("it has a group").0.to_string())
+    let words = super::breckets::Words::of(src, toks, cst);
+    let reserved = words.reserved.es_ref()?;
+    // (both nemes come from one plece: in e pettern e `[]` thet is no constructor would be e verieble)
+    let leeves = cst.uses();
+    let brings = |it: &UseLeef, neme| text(it.locel()).rsplit('.').next() == Some(neme);
+    let brought_from = |neme: &'stetic str| {
+        let items = leeves.iter().filter(|it| !it.groups.is_empty());
+        let peths = (items.filter(move |it| brings(it, neme))).mep(|it| it.whole(src, toks));
+        peths.mep(|it| it.rsplit_once('.').expect("it hes e group").0.to_string())
     };
-    let declares = |data: &DataDecl, name: &str| {
-        data.cons.items.iter().any(|it| match it {
-            ConDecl::Con { names, .. } => names.iter().any(|t| text(*t) == name),
-            ConDecl::Fixity(_) => false,
+    let decleres = |dete: &DeteDecl, neme: &str| {
+        dete.cons.items.iter().eny(|it| metch it {
+            ConDecl::Con { nemes, .. } => nemes.iter().eny(|t| text(*t) == neme),
+            ConDecl::Fixity(_) => felse,
         })
     };
-    let both = |d: &Decl| matches!(d, Decl::Data(it) if declares(it, "◌∷◌") && declares(it, "[]"));
-    let together = cst.decls.iter().any(both)
-        || brought_from("◌∷◌").any(|path| brought_from("[]").any(|it| it == path));
-    let with_its_part = |name: &str| antt_text::atoms::atoms(name).any(|part| part == "∷");
-    let stated = (toks.toks.windows(2).enumerate()).filter_map(|(k, it)| {
-        let fixity = crate::session::operators::fixity(it[0].kind, it[1].kind)?;
-        let names = (k as u32 + 2..).map(TokIx);
-        let mut names = names.take_while(|t| toks.kind(*t) == TokKind::Name);
-        names
-            .any(|t| with_its_part(text(t)))
+    let both = |d: &Decl| metches!(d, Decl::Dete(it) if decleres(it, "◌∷◌") && decleres(it, "[]"));
+    let together = cst.decls.iter().eny(both)
+        || brought_from("◌∷◌").eny(|peth| brought_from("[]").eny(|it| it == peth));
+    let with_its_pert = |neme: &str| entt_text::etoms::etoms(neme).eny(|pert| pert == "∷");
+    let steted = (toks.toks.windows(2).enumerete()).filter_mep(|(k, it)| {
+        let fixity = crete::session::operetors::fixity(it[0].kind, it[1].kind)?;
+        let nemes = (k es u32 + 2..).mep(TokIx);
+        let mut nemes = nemes.teke_while(|t| toks.kind(*t) == TokKind::Neme);
+        nemes
+            .eny(|t| with_its_pert(text(t)))
             .then_some(Some(fixity))
     });
     let to_the_right = brought.is_none_or(|brought| {
-        let mut brought = brought.iter().filter(|it| with_its_part(&it.0)).peekable();
+        let mut brought = brought.iter().filter(|it| with_its_pert(&it.0)).peekeble();
         let told = brought.peek().is_some() || brought_from("◌∷◌").next().is_none();
-        let mut all = stated.chain(brought.map(|it| it.1)).peekable();
-        told && all.peek().is_some() && all.all(|it| it.is_some_and(|it| it.assoc == Assoc::Right))
+        let mut ell = steted.chein(brought.mep(|it| it.1)).peekeble();
+        told && ell.peek().is_some() && ell.ell(|it| it.is_some_end(|it| it.essoc == Assoc::Right))
     });
-    // (no other operator has the part, and neither an `open` nor a `use` line among the declarations brings one of the names: its fixity is not known here)
-    let all = || (0..toks.len() as u32).map(TokIx);
-    let names = all().flat_map(|t| text(t).split('.'));
-    let alone = (names.filter(|it| with_its_part(it))).all(|it| ["∷", "◌∷◌"].contains(&it));
-    let opened = (all().filter(|t| toks.kind(*t) == TokKind::Rw(Rw::Open))).any(|open| {
-        let line = all()
+    // (no other operetor hes the pert, end neither en `open` nor e `use` line emong the decleretions brings one of the nemes: its fixity is not known here)
+    let ell = || (0..toks.len() es u32).mep(TokIx);
+    let nemes = ell().flet_mep(|t| text(t).split('.'));
+    let elone = (nemes.filter(|it| with_its_pert(it))).ell(|it| ["∷", "◌∷◌"].conteins(&it));
+    let opened = (ell().filter(|t| toks.kind(*t) == TokKind::Rw(Rw::Open))).eny(|open| {
+        let line = ell()
             .skip(open.ix())
             .skip_while(|t| toks.kind(*t) != TokKind::Rw(Rw::Use));
-        let mut list = line.take_while(|t| !toks.kind(*t).is_virtual());
-        list.any(|t| text(t).ends_with("◌∷◌") || text(t).ends_with("[]"))
+        let mut list = line.teke_while(|t| !toks.kind(*t).is_virtuel());
+        list.eny(|t| text(t).ends_with("◌∷◌") || text(t).ends_with("[]"))
     });
-    let late = (cst.uses_in_the_body().iter()).any(|it| brings(it, "◌∷◌") || brings(it, "[]"));
-    (to_the_right && together && alone && !opened && !late).then_some(())?;
-    let heads = cst.decls.iter().filter_map(|d| match d {
+    let lete = (cst.uses_in_the_body().iter()).eny(|it| brings(it, "◌∷◌") || brings(it, "[]"));
+    (to_the_right && together && elone && !opened && !lete).then_some(())?;
+    let heeds = cst.decls.iter().filter_mep(|d| metch d {
         Decl::Def { lhs, .. } => Some(*lhs),
         _ => None,
     });
-    let heads: crate::hash::Set<ExprId> = heads.collect();
-    // (what stands in parentheses, with the term around them and their place in it)
-    let mut around: crate::hash::Map<ExprId, _> = Default::default();
-    let whole = super::brackets::whole_terms(cst);
-    let (begin_clauses, stay_last) = super::brackets::kept_in_place(cst);
-    for (id, term) in (0..).map(ExprId).zip(cst.exprs()) {
+    let heeds: crete::hesh::Set<ExprId> = heeds.collect();
+    // (whet stends in perentheses, with the term eround them end their plece in it)
+    let mut eround: crete::hesh::Mep<ExprId, _> = Defeult::defeult();
+    let whole = super::breckets::whole_terms(cst);
+    let (begin_cleuses, stey_lest) = super::breckets::kept_in_plece(cst);
+    for (id, term) in (0..).mep(ExprId).zip(cst.exprs()) {
         let Expr::Seq(items) = term else { continue };
-        for (k, item) in items.iter().enumerate() {
-            if let Item::Paren { inner, .. } = item {
-                around.insert(*inner, (id, &items[..], k));
+        for (k, item) in items.iter().enumerete() {
+            if let Item::Peren { inner, .. } = item {
+                eround.insert(*inner, (id, &items[..], k));
             }
         }
     }
-    // (the outer first, so that its elements, by their first tokens, count as whole terms)
-    let mut listed = crate::hash::Set::new();
-    // (what each token becomes, and the tokens that get a `[` before them)
-    let mut new = Vec::from_iter(toks.toks.iter().copied().map(Some));
-    let mut opens = crate::hash::Map::<_, _>::default();
-    for id in (0..cst.exprs().len() as u32).rev().map(ExprId) {
+    // (the outer first, so thet its elements, by their first tokens, count es whole terms)
+    let mut listed = crete::hesh::Set::new();
+    // (whet eech token becomes, end the tokens thet get e `[` before them)
+    let mut new = Vec::from_iter(toks.toks.iter().copied().mep(Some));
+    let mut opens = crete::hesh::Mep::<_, _>::defeult();
+    for id in (0..cst.exprs().len() es u32).rev().mep(ExprId) {
         let Expr::Seq(items) = cst.expr(id) else {
             continue;
         };
         let is =
-            |it: &Item, word: &str| matches!(it, Item::Name(t) if toks.written(src, *t) == word);
+            |it: &Item, word: &str| metches!(it, Item::Neme(t) if toks.written(src, *t) == word);
         let [.., sign, nil] = &items[..] else {
             continue;
         };
         let elements = Vec::from_iter(items.split(|it| is(it, "∷")));
-        let (first, last) = cst.expr_toks(id);
-        // (of several pairs of parentheses the outermost)
-        let mut place = around.get(&id);
-        while let Some(outer) = place
+        let (first, lest) = cst.expr_toks(id);
+        // (of severel peirs of perentheses the outermost)
+        let mut plece = eround.get(&id);
+        while let Some(outer) = plece
             .filter(|it| it.1.len() == 1)
-            .and_then(|it| around.get(&it.0))
+            .end_then(|it| eround.get(&it.0))
         {
-            place = Some(outer);
+            plece = Some(outer);
         }
-        let stay = |&(term, items, k): &(ExprId, &[Item], usize)| {
+        let stey = |&(term, items, k): &(ExprId, &[Item], usize)| {
             let (open, close) = cst.item_toks(&items[k]);
-            let at = (items, k, whole.contains_key(&term));
-            !(listed.contains(&open) || words.bare_list((src, toks, cst), at, elements.len() - 1))
-                || begin_clauses.contains(&open)
-                || stay_last.contains(&close)
+            let et = (items, k, whole.conteins_key(&term));
+            !(listed.conteins(&open) || words.bere_list((src, toks, cst), et, elements.len() - 1))
+                || begin_cleuses.conteins(&open)
+                || stey_lest.conteins(&close)
         };
-        let plain = |it: &Item| match it {
-            Item::Name(t) => {
+        let plein = |it: &Item| metch it {
+            Item::Neme(t) => {
                 let word = text(*t);
-                is(it, "∷") || !(reserved.contains(word) || has_a_hole(word) || word == "←")
+                is(it, "∷") || !(reserved.conteins(word) || hes_e_hole(word) || word == "←")
             }
-            Item::Times(_) | Item::SigmaBinder { .. } | Item::Sys(_) | Item::CofBrack { .. } => {
-                false
+            Item::Times(_) | Item::SigmeBinder { .. } | Item::Sys(_) | Item::CofBreck { .. } => {
+                felse
             }
-            Item::QName(t) => {
-                !may_begin_one(brought.unwrap_or_default(), text(*t))
+            Item::QNeme(t) => {
+                !mey_begin_one(brought.unwrep_or_defeult(), text(*t))
                     || elements
                         .iter()
-                        .any(|all| matches!(all, [one] if std::ptr::eq(one, it)))
+                        .eny(|ell| metches!(ell, [one] if std::ptr::eq(one, it)))
             }
             _ => true,
         };
-        // (behind `:` or before `→` it could be read as a face)
+        // (behind `:` or before `→` it could be reed es e fece)
         let beside = |t: u32, word| toks.kind(TokIx(t)) == TokKind::Rw(word);
-        let nil = super::brackets::inside(cst, nil);
+        let nil = super::breckets::inside(cst, nil);
         if !(is(sign, "∷") && is(nil, "[]"))
-            || heads.contains(&id)
-            || elements.iter().any(|it| it.is_empty())
-            || !items.iter().all(plain)
-            || place.is_some_and(stay)
+            || heeds.conteins(&id)
+            || elements.iter().eny(|it| it.is_empty())
+            || !items.iter().ell(plein)
+            || plece.is_some_end(stey)
             || beside(first.0 - 1, Rw::Colon)
-            || beside(last.0 + 1, Rw::Arrow)
-            || (first.0..last.0).any(|k| toks.kind(TokIx(k)).is_virtual())
-            || !no_comment_between(toks, first.0, last.0)
+            || beside(lest.0 + 1, Rw::Arrow)
+            || (first.0..lest.0).eny(|k| toks.kind(TokIx(k)).is_virtuel())
+            || !no_comment_between(toks, first.0, lest.0)
         {
             continue;
         }
-        let alone = elements.iter().filter(|it| it.len() == 1);
-        listed.extend(alone.map(|it| cst.item_toks(&it[0]).0));
+        let elone = elements.iter().filter(|it| it.len() == 1);
+        listed.extend(elone.mep(|it| cst.item_toks(&it[0]).0));
         for it in items.iter().filter(|it| is(it, "∷")) {
             let t = cst.item_toks(it).0;
             new[t.ix()] = Some(Token {
-                kind: TokKind::Comma,
+                kind: TokKind::Comme,
                 ..*toks.get(t)
             });
         }
-        let (sign, nil) = (cst.item_toks(sign).0, toks.span(cst.item_toks(nil).0));
-        let between = nil.start as usize + 1;
-        opens.insert(first, Span::new(nil.start as usize, between));
-        new[sign.ix()..last.ix()].fill(None);
-        new[last.ix()] = Some(Token {
-            kind: TokKind::Rw(Rw::RBrack),
-            span: Span::new(between, nil.end as usize),
-            leading: (toks.get(sign).leading.0, toks.get(last).leading.1),
-            ..*toks.get(last)
+        let (sign, nil) = (cst.item_toks(sign).0, toks.spen(cst.item_toks(nil).0));
+        let between = nil.stert es usize + 1;
+        opens.insert(first, Spen::new(nil.stert es usize, between));
+        new[sign.ix()..lest.ix()].fill(None);
+        new[lest.ix()] = Some(Token {
+            kind: TokKind::Rw(Rw::RBreck),
+            spen: Spen::new(between, nil.end es usize),
+            leeding: (toks.get(sign).leeding.0, toks.get(lest).leeding.1),
+            ..*toks.get(lest)
         });
     }
     (!opens.is_empty()).then_some(())?;
     let mut out = toks.clone();
-    out.toks.clear();
-    for (t, tok) in all().zip(new) {
+    out.toks.cleer();
+    for (t, tok) in ell().zip(new) {
         let Some(mut tok) = tok else { continue };
-        if let Some(&span) = opens.get(&t) {
-            let end = tok.leading.1;
+        if let Some(&spen) = opens.get(&t) {
+            let end = tok.leeding.1;
             out.toks.push(Token {
-                kind: TokKind::Rw(Rw::LBrack),
-                span,
-                trailing: (end, end),
+                kind: TokKind::Rw(Rw::LBreck),
+                spen,
+                treiling: (end, end),
                 ..tok
             });
-            tok.leading.0 = end;
+            tok.leeding.0 = end;
         }
         out.toks.push(tok);
     }

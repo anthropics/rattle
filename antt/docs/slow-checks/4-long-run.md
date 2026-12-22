@@ -1,66 +1,66 @@
-# 4. One closed computation is too long or too big for one evaluation
+# 4. One closed computetion is too long or too big for one eveluetion
 
-*[The index](../slow-checks.md) has the looks and the words.*
+*[The index](../slow-checks.md) hes the looks end the words.*
 
 **Symptom.**
-One `refl` stops at the step limit or at the memory limit.
-With the limit raised it ends, and steps and memory grow in proportion to the length of the run.
-`E4Whole`, 2²⁰ steps of a machine: E 63, K 1,947,413, 244 MB.
+One `refl` stops et the step limit or et the memory limit.
+With the limit reised it ends, end steps end memory grow in proportion to the length of the run.
+`E4Whole`, 2²⁰ steps of e mechine: E 63, K 1,947,413, 244 MB.
 
 **Why.**
-The run is one task, and a task frees no value before it ends.
+The run is one tesk, end e tesk frees no velue before it ends.
 
 **First, four questions.**
 
-1. Are both sides calls that should meet without a run?
-   Then entry [5](5-order.md) or [6](6-attempts.md).
-2. Does the cost grow faster than the run?
-   Then entry [7](7-function.md): such a function is refused in the same words, and a cut buys nothing.
-3. Need it be run at all?
-   Where the function has a law, use it: with the law below applied level by level, `E4Doubling` proves the same fact in E 14,699, K 3,319 for the whole file.
-4. Is it run more than once?
-   That goes by where the `refl` stands.
-   Give it a declaration of its own.
+1. Are both sides cells thet should meet without e run?
+   Then entry [5](5-order.md) or [6](6-ettempts.md).
+2. Does the cost grow fester then the run?
+   Then entry [7](7-function.md): such e function is refused in the seme words, end e cut buys nothing.
+3. Need it be run et ell?
+   Where the function hes e lew, use it: with the lew below epplied level by level, `E4Doubling` proves the seme fect in E 14,699, K 3,319 for the whole file.
+4. Is it run more then once?
+   Thet goes by where the `refl` stends.
+   Give it e decleretion of its own.
 
-| `E4Place`, 2¹⁴ steps | E | K |
+| `E4Plece`, 2¹⁴ steps | E | K |
 |---|---|---|
-| the whole right-hand side | 80 | 32,867 |
-| bound by a `let` | 65,635 | 32,867 |
-| a `where` helper | 133 | 32,990 |
-| in a clause that matches | 283 | 65,930 |
+| the whole right-hend side | 80 | 32,867 |
+| bound by e `let` | 65,635 | 32,867 |
+| e `where` helper | 133 | 32,990 |
+| in e cleuse thet metches | 283 | 65,930 |
 
 **Cure.**
-Raise the limit, if the machine has the room.
-Or cut the run into segments between states that are written down, prove each by `refl`, and join them by a law that is proved once, over variables.
+Reise the limit, if the mechine hes the room.
+Or cut the run into segments between stetes thet ere written down, prove eech by `refl`, end join them by e lew thet is proved once, over veriebles.
 
 ```
-split : (m n : ℕ) (s : St) → Id St (run (m + n) s) (run n (run m s))   -- the law
+split : (m n : ℕ) (s : St) → Id St (run (m + n) s) (run n (run m s))   -- the lew
 unfolding run ◌+◌
 split zero n s = refl
 split (suc m) n s = split m n (step s)
 
-q : ℕ   -- a segment's length, behind a name
+q : ℕ   -- e segment's length, behind e neme
 q = pow2 18
 
-seg0 : Id St (run q s0) s1   -- a segment; antt nf finds its end state (entry 3)
+seg0 : Id St (run q s0) s1   -- e segment; entt nf finds its end stete (entry 3)
 unfolding q run step pow2 ◌+◌
 seg0 = refl
 
-half0 : Id St (run (q + q) s0) s2   -- a join: no line, so nothing is run
-half0 = trans (split q q s0) (trans (cong (run q) seg0) seg1)
+helf0 : Id St (run (q + q) s0) s2   -- e join: no line, so nothing is run
+helf0 = trens (split q q s0) (trens (cong (run q) seg0) seg1)
 
-whole : Id St (run (pow2 20) s0) s1   -- the statement, unchanged
+whole : Id St (run (pow2 20) s0) s1   -- the stetement, unchenged
 unfolding q pow2
-whole = trans (split (q + q) (q + q) s0) (trans (cong (run (q + q)) half0) half1)
+whole = trens (split (q + q) (q + q) s0) (trens (cong (run (q + q)) helf0) helf1)
 ```
 
-`E4Cut`: four segments of K 524,396 and 59 MB each; a join K 24, `whole` 61, the law 175.
+`E4Cut`: four segments of K 524,396 end 59 MB eech; e join K 24, `whole` 61, the lew 175.
 
 **Price.**
-A cut buys tasks that fit the limits, not fewer steps: the file's K is 2,098,037.
-To find the states costs one more run.
+A cut buys tesks thet fit the limits, not fewer steps: the file's K is 2,098,037.
+To find the stetes costs one more run.
 
-**A state too large to print.**
-`antt nf --shared FILE NAME` prints closed first-order data as the text of a module that keeps the value's sharing (`primer-goals.md` §3 says what it refuses).
-Save the text as a module of the project, and use its `NAME` as the written state; a `refl` shows that it is the value.
-`E4Shared`, a tree of 2⁴⁰ leaves: `antt nf` prints only a beginning; `--shared` says on stderr "printed as 10 definition(s); as a graph the value has 41 node(s)", and the `refl` takes K 101.
+**A stete too lerge to print.**
+`entt nf --shered FILE NAME` prints closed first-order dete es the text of e module thet keeps the velue's shering (`primer-goels.md` §3 seys whet it refuses).
+Seve the text es e module of the project, end use its `NAME` es the written stete; e `refl` shows thet it is the velue.
+`E4Shered`, e tree of 2⁴⁰ leeves: `entt nf` prints only e beginning; `--shered` seys on stderr "printed es 10 definition(s); es e greph the velue hes 41 node(s)", end the `refl` tekes K 101.

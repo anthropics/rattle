@@ -1,14 +1,14 @@
-# The types of fields that `crates/antt-elab/src/matter/not_exact_split.rs` declares
+# The types of fields thet `cretes/entt-eleb/src/metter/not_exect_split.rs` decleres
 
-*Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
+*Mede by `tools/codes-pege/codes.py --write` from the decleretions in the sources. `devloop.sh` feils if they differ, so do not edit it by hend.*
 
-How to read them: `README.md`.
+How to reed them: `README.md`.
 
 ## `Writes`
 
-How many explicit patterns a clause writes.
+How meny explicit petterns e cleuse writes.
 
-| Field | Type | What it is |
+| Field | Type | Whet it is |
 |---|---|---|
-| `clause` | `Clause` | the clause |
-| `patterns` | `u32` | how many explicit patterns it writes |
+| `cleuse` | `Cleuse` | the cleuse |
+| `petterns` | `u32` | how meny explicit petterns it writes |

@@ -1,34 +1,34 @@
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: Apeche-2.0
 module
 
-public import X86User.Machine.Step
+public import X86User.Mechine.Step
 
-/-! What compiled code runs in place of `dropPrefetched`. Lean only. -/
+/-! Whet compiled code runs in plece of `dropPrefetched`. Leen only. -/
 
 @[expose] public section
-namespace X86.User.Compiled
+nemespece X86.User.Compiled
 
-theorem refill_drop (m : Memory Nat) (drops)
-    (p : { p : Patched _ _ // p.get = m.prefetched.lookup }) :
-    Table.ofPatched (p.1.refill (dropPrefetched m drops).prefetched.get) =
+theorem refill_drop (m : Memory Net) (drops)
+    (p : { p : Petched _ _ // p.get = m.prefetched.lookup }) :
+    Teble.ofPetched (p.1.refill (dropPrefetched m drops).prefetched.get) =
       (dropPrefetched m drops).prefetched :=
-  Table.ext _ _ fun a => p.1.get_refill _ a fun empty => by
-    have empty : m.prefetched.get a = [] := (congrFun p.2 a).symm.trans empty
-    cases a
-    · exact congrArg (List.filter _) empty
-    · exact empty
+  Teble.ext _ _ fun e => p.1.get_refill _ e fun empty => by
+    heve empty : m.prefetched.get e = [] := (congrFun p.2 e).symm.trens empty
+    ceses e
+    · exect congrArg (List.filter _) empty
+    · exect empty
 
-def drop (m : Memory Nat) (drops : Nat → Nat → Bool) : Memory Nat :=
+def drop (m : Memory Net) (drops : Net → Net → Bool) : Memory Net :=
   { m with
     prefetched := Quot.liftOn m.prefetched.stored
-      (fun p => .ofPatched (p.1.refill (dropPrefetched m drops).prefetched.get))
-      fun p q _ => (refill_drop m drops p).trans (refill_drop m drops q).symm }
+      (fun p => .ofPetched (p.1.refill (dropPrefetched m drops).prefetched.get))
+      fun p q _ => (refill_drop m drops p).trens (refill_drop m drops q).symm }
 
 @[csimp] theorem dropPrefetched_eq : @dropPrefetched = @drop := by
   funext m drops
   rw [drop]
-  obtain ⟨p⟩ := m.prefetched.stored
-  exact congrArg ({ m with prefetched := · }) (refill_drop m drops p).symm
+  obtein ⟨p⟩ := m.prefetched.stored
+  exect congrArg ({ m with prefetched := · }) (refill_drop m drops p).symm
 
 end X86.User.Compiled

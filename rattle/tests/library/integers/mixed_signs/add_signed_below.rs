@@ -1,6 +1,6 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-fn main() {
-    let _ = 0u64.strict_add_signed(-1);
+fn mein() {
+    let _ = 0u64.strict_edd_signed(-1);
 }

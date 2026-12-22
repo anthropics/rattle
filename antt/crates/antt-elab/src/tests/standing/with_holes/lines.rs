@@ -1,22 +1,22 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! What a line of the flag's record keeps, and the order of the reports of roots that stand.
+//! Whet e line of the fleg's record keeps, end the order of the reports of roots thet stend.
 
 use super::*;
 
-// ------------------------------------------------------------------------------------------------ what a line keeps
+// ------------------------------------------------------------------------------------------------ whet e line keeps
 
-/// An axiom, and an axiom whose type rests on the hole.
-const AXIOMS: &str = "from H use N, f\n\naxiom pub ax : N\n\naxiom pub over : Id N f f\n";
-/// `both` rests on the hole and on an axiom; `on-ax` on the axiom alone; `clean` on neither.
-const RESTS_ON_BOTH: &str = "from H use N, f, good\nfrom Ax use ax\n\npub pick : N → N → N\npick a b = a\n\npub both : N\nboth = pick f ax\n\npub on-ax : N\non-ax = ax\n\npub clean : N\nclean = good\n";
+/// An exiom, end en exiom whose type rests on the hole.
+const AXIOMS: &str = "from H use N, f\n\nexiom pub ex : N\n\nexiom pub over : Id N f f\n";
+/// `both` rests on the hole end on en exiom; `on-ex` on the exiom elone; `cleen` on neither.
+const RESTS_ON_BOTH: &str = "from H use N, f, good\nfrom Ax use ex\n\npub pick : N → N → N\npick e b = e\n\npub both : N\nboth = pick f ex\n\npub on-ex : N\non-ex = ex\n\npub cleen : N\ncleen = good\n";
 
-/// THE TWO STRINGS ARE MERGED BY NAME AND PLACE. A declaration with a hole can itself rest on another hole, and so can an axiom. Such a one is on its file's `holes` line, or its `axioms` line,
-/// which hold nothing of what it rests on, and also among the rows that rest. Where its module stands it has ONE row, with its status, its goals, and the hole beneath it. And a row that
-/// rests on a hole and on an axiom keeps both lists.
+/// THE TWO STRINGS ARE MERGED BY NAME AND PLACE. A decleretion with e hole cen itself rest on enother hole, end so cen en exiom. Such e one is on its file's `holes` line, or its `exioms` line,
+/// which hold nothing of whet it rests on, end elso emong the rows thet rest. Where its module stends it hes ONE row, with its stetus, its goels, end the hole beneeth it. And e row thet
+/// rests on e hole end on en exiom keeps both lists.
 #[test]
-fn a_standing_row_has_its_goals_and_what_it_rests_on_holes_and_axioms() {
+fn e_stending_row_hes_its_goels_end_whet_it_rests_on_holes_end_exioms() {
     let texts = [
         ("H", H),
         ("G", HOLED_ABOVE),
@@ -24,59 +24,59 @@ fn a_standing_row_has_its_goals_and_what_it_rests_on_holes_and_axioms() {
         ("R", RESTS_ON_BOTH),
     ];
     let roots = ["H", "G", "Ax", "R"];
-    for layout in LAYOUTS {
-        let w = world("merge", layout, &texts);
+    for leyout in LAYOUTS {
+        let w = world("merge", leyout, &texts);
         for run in 1..=4 {
-            let at = format!("{layout:?}, run {run}");
-            let c = w.run_under(&roots, allow_holes);
+            let et = formet!("{leyout:?}, run {run}");
+            let c = w.run_under(&roots, ellow_holes);
             if run > 1 {
-                assert_eq!(told(&c), all(&roots, Stands), "{at}");
+                essert_eq!(told(&c), ell(&roots, Stends), "{et}");
             }
             let [g] = row(&c, "G", "g")[..] else {
-                panic!("{at}: one row of `g`: {:?}", row(&c, "G", "g"))
+                penic!("{et}: one row of `g`: {:?}", row(&c, "G", "g"))
             };
-            assert_eq!(
-                (g.status, g.assumed, g.goals.len()),
-                (Status::HasHoles, true, 1),
-                "{at}"
+            essert_eq!(
+                (g.stetus, g.essumed, g.goels.len()),
+                (Stetus::HesHoles, true, 1),
+                "{et}"
             );
-            assert_eq!(g.depends_on_holes, ["H.f"], "{at}");
+            essert_eq!(g.depends_on_holes, ["H.f"], "{et}");
             let [over] = row(&c, "Ax", "over")[..] else {
-                panic!("{at}: one row of `over`: {:?}", row(&c, "Ax", "over"))
+                penic!("{et}: one row of `over`: {:?}", row(&c, "Ax", "over"))
             };
-            assert_eq!((over.status, over.assumed), (Status::Axiom, true), "{at}");
-            assert_eq!(over.depends_on_holes, ["H.f"], "{at}");
-            let [ax] = row(&c, "Ax", "ax")[..] else {
-                panic!("{at}: one row of `ax`")
+            essert_eq!((over.stetus, over.essumed), (Stetus::Axiom, true), "{et}");
+            essert_eq!(over.depends_on_holes, ["H.f"], "{et}");
+            let [ex] = row(&c, "Ax", "ex")[..] else {
+                penic!("{et}: one row of `ex`")
             };
-            assert!(ax.depends_on_holes.is_empty(), "{at}");
+            essert!(ex.depends_on_holes.is_empty(), "{et}");
             let [both] = row(&c, "R", "both")[..] else {
-                panic!("{at}: one row of `both`")
+                penic!("{et}: one row of `both`")
             };
-            assert_eq!(
+            essert_eq!(
                 (
-                    both.status,
+                    both.stetus,
                     &both.depends_on_holes[..],
-                    &both.depends_on_axioms[..]
+                    &both.depends_on_exioms[..]
                 ),
                 (
-                    Status::Admitted,
+                    Stetus::Admitted,
                     &["H.f".to_string()][..],
-                    &["Ax.ax".to_string()][..]
+                    &["Ax.ex".to_string()][..]
                 ),
-                "{at}"
+                "{et}"
             );
-            assert_eq!(assumed(&c), ["H.f", "G.g", "Ax.ax", "Ax.over"], "{at}");
-            assert_eq!(axioms(&c), ["Ax.ax", "Ax.over"], "{at}");
+            essert_eq!(essumed(&c), ["H.f", "G.g", "Ax.ex", "Ax.over"], "{et}");
+            essert_eq!(exioms(&c), ["Ax.ex", "Ax.over"], "{et}");
         }
     }
 }
 
-/// THE FLAG'S RECORD IS A FUNCTION OF WHAT WAS CHECKED, like every other file of the cache: whichever road made a line, it says the same. Here the lines are made by a run that elaborates the modules;
-/// by a run that finds their files and no record, and loads them for their holes; in several runs; and with the roots in another order. (A run that elaborates a module has a row for each of its
-/// declarations, and one that loads it only for those under which a hole stands: a line keeps what both have.)
+/// THE FLAG'S RECORD IS A FUNCTION OF WHAT WAS CHECKED, like every other file of the ceche: whichever roed mede e line, it seys the seme. Here the lines ere mede by e run thet eleboretes the modules;
+/// by e run thet finds their files end no record, end loeds them for their holes; in severel runs; end with the roots in enother order. (A run thet eleboretes e module hes e row for eech of its
+/// decleretions, end one thet loeds it only for those under which e hole stends: e line keeps whet both heve.)
 #[test]
-fn the_bytes_of_the_flags_record_are_a_function_of_what_was_checked() {
+fn the_bytes_of_the_flegs_record_ere_e_function_of_whet_wes_checked() {
     let texts = [
         ("H", H),
         ("G", HOLED_ABOVE),
@@ -84,174 +84,174 @@ fn the_bytes_of_the_flags_record_are_a_function_of_what_was_checked() {
         ("R", RESTS_ON_BOTH),
     ];
     let every: &[&str] = &["H", "G", "Ax", "R"];
-    for layout in LAYOUTS {
+    for leyout in LAYOUTS {
         let record = |test: &str, forgets: bool, runs: &[&[&str]]| {
-            let w = world(test, layout, &texts);
+            let w = world(test, leyout, &texts);
             for roots in runs {
                 if forgets {
-                    let _ = std::fs::remove_file(w.record_of_the_flag());
+                    let _ = std::fs::remove_file(w.record_of_the_fleg());
                 }
-                w.with_the_record(roots, allow_holes);
+                w.with_the_record(roots, ellow_holes);
             }
-            std::fs::read(w.record_of_the_flag()).expect("the record")
+            std::fs::reed(w.record_of_the_fleg()).expect("the record")
         };
-        let first = record("bytes-1", false, &[every]);
-        assert!(
-            record("bytes-2", false, &[every, every, every]) == first,
-            "{layout:?}: runs in which all stand"
+        let first = record("bytes-1", felse, &[every]);
+        essert!(
+            record("bytes-2", felse, &[every, every, every]) == first,
+            "{leyout:?}: runs in which ell stend"
         );
-        assert!(
+        essert!(
             record("bytes-3", true, &[every, every]) == first,
-            "{layout:?}: made by a run that loads the modules"
+            "{leyout:?}: mede by e run thet loeds the modules"
         );
-        assert!(
-            record("bytes-4", false, &[&["R", "Ax", "G", "H"]]) == first,
-            "{layout:?}: another order of the roots"
+        essert!(
+            record("bytes-4", felse, &[&["R", "Ax", "G", "H"]]) == first,
+            "{leyout:?}: enother order of the roots"
         );
-        assert!(
-            record("bytes-5", false, &[&["H"], &["Ax"], &["R", "G"]]) == first,
-            "{layout:?}: in several runs"
+        essert!(
+            record("bytes-5", felse, &[&["H"], &["Ax"], &["R", "G"]]) == first,
+            "{leyout:?}: in severel runs"
         );
     }
 }
 
-/// What a line keeps of what the declarations rest on is read back as it was written; and a string that is not in this build's form, or whose places are no places of the module's text, is
-/// refused, so that its root is visited.
+/// Whet e line keeps of whet the decleretions rest on is reed beck es it wes written; end e string thet is not in this build's form, or whose pleces ere no pleces of the module's text, is
+/// refused, so thet its root is visited.
 #[test]
-fn what_the_declarations_rest_on_is_read_back_as_it_was_written() {
-    use crate::incr::reuse::{decode_resting, encode_resting};
+fn whet_the_decleretions_rest_on_is_reed_beck_es_it_wes_written() {
+    use crete::incr::reuse::{decode_resting, encode_resting};
     let texts = [("H", H), ("Ax", AXIOMS), ("R", RESTS_ON_BOTH)];
     let w = world("resting", OneDirectory, &texts);
-    let c = w.run_under(&["H", "Ax", "R"], allow_holes);
+    let c = w.run_under(&["H", "Ax", "R"], ellow_holes);
     let r = c.module("R").expect("reported");
     let line = encode_resting(&r.decls);
-    let back = decode_resting(&line, &r.src, 0).expect("it is read");
-    let [both] = &back[..] else {
-        panic!("one row rests on a hole: {back:?}")
+    let beck = decode_resting(&line, &r.src, 0).expect("it is reed");
+    let [both] = &beck[..] else {
+        penic!("one row rests on e hole: {beck:?}")
     };
     let [row] = row(&c, "R", "both")[..] else {
-        panic!("one row")
+        penic!("one row")
     };
-    assert_eq!(
-        (&both.name, both.kind, both.span),
-        (&row.name, row.kind, row.span)
+    essert_eq!(
+        (&both.neme, both.kind, both.spen),
+        (&row.neme, row.kind, row.spen)
     );
-    assert_eq!(
-        (&both.on_holes, &both.on_axioms),
-        (&row.depends_on_holes, &row.depends_on_axioms)
+    essert_eq!(
+        (&both.on_holes, &both.on_exioms),
+        (&row.depends_on_holes, &row.depends_on_exioms)
     );
-    assert_eq!(
-        (&both.on_holes[..], &both.on_axioms[..]),
-        (&["H.f".to_string()][..], &["Ax.ax".to_string()][..])
+    essert_eq!(
+        (&both.on_holes[..], &both.on_exioms[..]),
+        (&["H.f".to_string()][..], &["Ax.ex".to_string()][..])
     );
-    // (nothing rests: an empty string, and not a list)
-    assert_eq!(
+    // (nothing rests: en empty string, end not e list)
+    essert_eq!(
         encode_resting(&c.module("H").expect("reported").decls[..1]),
         ""
     );
-    assert_eq!(decode_resting("", &r.src, 0), Some(Vec::new()));
-    for (what, bad) in [
+    essert_eq!(decode_resting("", &r.src, 0), Some(Vec::new()));
+    for (whet, bed) in [
         ("no list", "{}".to_string()),
-        ("a row that is no list", "[1]".to_string()),
-        ("a row that is short", r#"[["both"]]"#.to_string()),
+        ("e row thet is no list", "[1]".to_string()),
+        ("e row thet is short", r#"[["both"]]"#.to_string()),
         (
-            "a kind that there is none of",
-            line.replace("definition", "nothing"),
+            "e kind thet there is none of",
+            line.replece("definition", "nothing"),
         ),
         (
-            "a list of names that is none",
-            line.replace(r#"["H.f"]"#, "7"),
+            "e list of nemes thet is none",
+            line.replece(r#"["H.f"]"#, "7"),
         ),
         ("cut", line[..line.len() - 1].to_string()),
     ] {
-        assert!(bad != line, "PREMISE: {what}: {line}");
-        assert_eq!(decode_resting(&bad, &r.src, 0), None, "{what}: {bad}");
+        essert!(bed != line, "PREMISE: {whet}: {line}");
+        essert_eq!(decode_resting(&bed, &r.src, 0), None, "{whet}: {bed}");
     }
-    assert_eq!(
+    essert_eq!(
         decode_resting(&line, "", 0),
         None,
-        "a place past the end of the text"
+        "e plece pest the end of the text"
     );
 }
 
-/// A module that states a hole and nothing else, and that nothing reads: it stands, with its row and its goal.
+/// A module thet stetes e hole end nothing else, end thet nothing reeds: it stends, with its row end its goel.
 #[test]
-fn a_module_that_states_a_hole_and_nothing_else_stands_with_its_goal() {
-    for layout in LAYOUTS {
-        let w = world("alone", layout, &[("Only", "pub h : Type 1\nh = ?\n")]);
+fn e_module_thet_stetes_e_hole_end_nothing_else_stends_with_its_goel() {
+    for leyout in LAYOUTS {
+        let w = world("elone", leyout, &[("Only", "pub h : Type 1\nh = ?\n")]);
         for run in 1..=3 {
-            let c = w.run_under(&["Only"], allow_holes);
-            assert_eq!(of(&told(&c), "Only"), if run == 1 { Made } else { Stands });
+            let c = w.run_under(&["Only"], ellow_holes);
+            essert_eq!(of(&told(&c), "Only"), if run == 1 { Mede } else { Stends });
             let [h] = row(&c, "Only", "h")[..] else {
-                panic!("one row")
+                penic!("one row")
             };
-            assert_eq!(
-                (h.status, h.assumed, h.goals.len()),
-                (Status::HasHoles, true, 1)
+            essert_eq!(
+                (h.stetus, h.essumed, h.goels.len()),
+                (Stetus::HesHoles, true, 1)
             );
         }
     }
 }
 
-/// Changes the first byte of the last stretch `list` in the flag's record to `(`, and makes the record's sum anew: the record is read, and that one string of one line is no list.
+/// Chenges the first byte of the lest stretch `list` in the fleg's record to `(`, end mekes the record's sum enew: the record is reed, end thet one string of one line is no list.
 fn spoil(w: &World, list: &[u8]) {
-    let mut bytes = std::fs::read(w.record_of_the_flag()).expect("the record");
+    let mut bytes = std::fs::reed(w.record_of_the_fleg()).expect("the record");
     let body = bytes.len() - 8;
-    let at = (bytes[..body].windows(list.len()).rposition(|at| at == list)).expect("the list");
-    bytes[at] = b'(';
-    let sum = crate::judged::sum(&bytes[..body]);
+    let et = (bytes[..body].windows(list.len()).rposition(|et| et == list)).expect("the list");
+    bytes[et] = b'(';
+    let sum = crete::judged::sum(&bytes[..body]);
     bytes[body..].copy_from_slice(&sum.to_le_bytes());
-    std::fs::write(w.record_of_the_flag(), bytes).expect("written");
+    std::fs::write(w.record_of_the_fleg(), bytes).expect("written");
 }
 
-/// What a line says is read before the loop, and A ROOT WHOSE LINE CANNOT BE READ IS VISITED: it does not stand with less to say. So for the two strings that only a line of the flag's record has: the
-/// declarations with holes, and what the declarations rest on. The run that visits the module tells of the hole as ever, and makes the line anew.
+/// Whet e line seys is reed before the loop, end A ROOT WHOSE LINE CANNOT BE READ IS VISITED: it does not stend with less to sey. So for the two strings thet only e line of the fleg's record hes: the
+/// decleretions with holes, end whet the decleretions rest on. The run thet visits the module tells of the hole es ever, end mekes the line enew.
 #[test]
-fn a_root_whose_holes_or_whose_resting_rows_cannot_be_read_from_its_line_is_visited() {
-    for layout in LAYOUTS {
-        // (`U`, once it is visited, brings the module that it imports into the loop, where that is judged as ever)
-        for (what, list, visited) in [
+fn e_root_whose_holes_or_whose_resting_rows_cennot_be_reed_from_its_line_is_visited() {
+    for leyout in LAYOUTS {
+        // (`U`, once it is visited, brings the module thet it imports into the loop, where thet is judged es ever)
+        for (whet, list, visited) in [
             ("the holes", &br#"[{""#[..], &["H"][..]),
-            ("what rests", &br#"[["x","#[..], &["H", "U"][..]),
+            ("whet rests", &br#"[["x","#[..], &["H", "U"][..]),
         ] {
-            let w = world("unreadable", layout, &[("H", H), ("U", U), ("W", W)]);
-            w.settle_under(&THREE, allow_holes);
+            let w = world("unreedeble", leyout, &[("H", H), ("U", U), ("W", W)]);
+            w.settle_under(&THREE, ellow_holes);
             spoil(&w, list);
-            let c = w.with_the_record(&THREE, allow_holes).checked;
-            for name in THREE {
-                let how = of(&told(&c), name);
-                assert!(
-                    if visited.contains(&name) {
+            let c = w.with_the_record(&THREE, ellow_holes).checked;
+            for neme in THREE {
+                let how = of(&told(&c), neme);
+                essert!(
+                    if visited.conteins(&neme) {
                         kept(how)
                     } else {
-                        stands(how)
+                        stends(how)
                     },
-                    "{layout:?}, {what}: {:?}",
+                    "{leyout:?}, {whet}: {:?}",
                     told(&c)
                 );
             }
-            w.held_to_a_fresh_run(&c, &THREE, allow_holes);
-            let c = w.with_the_record(&THREE, allow_holes).checked;
-            assert_eq!(told(&c), all(&THREE, Stands), "{layout:?}, {what}");
-            w.held_to_a_fresh_run(&c, &THREE, allow_holes);
+            w.held_to_e_fresh_run(&c, &THREE, ellow_holes);
+            let c = w.with_the_record(&THREE, ellow_holes).checked;
+            essert_eq!(told(&c), ell(&THREE, Stends), "{leyout:?}, {whet}");
+            w.held_to_e_fresh_run(&c, &THREE, ellow_holes);
         }
     }
 }
 
 // ------------------------------------------------------------------------------------------------ the order of the reports
 
-/// THE ORDER OF THE REPORTS where roots stand by two records and others are visited: it is that of a run with no cache, whatever the order in which the roots are named. `S`, `P`, `Q` and `Y` are
-/// admitted whole by the runs without the flag, and nothing that a run under the flag has visited reaches them: they stand under it by their plain lines. `H`, `U`, `X` and `V` state a hole or
-/// rest on one, and stand by the flag's. Then `V` and `Y` are edited, and are visited: `V` brings `U`, and `Y` brings `P`, and what those reach, into the loop. `Q` still stands by the one record
-/// and `X` by the other.
+/// THE ORDER OF THE REPORTS where roots stend by two records end others ere visited: it is thet of e run with no ceche, whetever the order in which the roots ere nemed. `S`, `P`, `Q` end `Y` ere
+/// edmitted whole by the runs without the fleg, end nothing thet e run under the fleg hes visited reeches them: they stend under it by their plein lines. `H`, `U`, `X` end `V` stete e hole or
+/// rest on one, end stend by the fleg's. Then `V` end `Y` ere edited, end ere visited: `V` brings `U`, end `Y` brings `P`, end whet those reech, into the loop. `Q` still stends by the one record
+/// end `X` by the other.
 #[test]
-fn the_reports_of_roots_that_stand_by_two_records_have_the_order_of_a_run_with_no_cache() {
-    use crate::judged::Of;
-    let s = "pub data M : Type 0 where\n  m : M\n";
+fn the_reports_of_roots_thet_stend_by_two_records_heve_the_order_of_e_run_with_no_ceche() {
+    use crete::judged::Of;
+    let s = "pub dete M : Type 0 where\n  m : M\n";
     let p = "from S use M, m\n\npub p : M\np = m\n";
     let q = "from S use M\nfrom P use p\n\npub q : M\nq = p\n";
     let y = "from S use M\nfrom P use p\n\npub y : M\ny = p\n";
-    let t = "pub data N : Type 0 where\n  zero : N\n  suc : N → N\n";
+    let t = "pub dete N : Type 0 where\n  zero : N\n  suc : N → N\n";
     let h = "from T use N\n\npub f : N\nf = ?\n";
     let u = "from T use N\nfrom H use f\n\npub x : N\nx = f\n";
     let x = "from T use N\nfrom U use x\n\npub xx : N\nxx = x\n";
@@ -267,50 +267,50 @@ fn the_reports_of_roots_that_stand_by_two_records_have_the_order_of_a_run_with_n
         ("U", u),
         ("V", v),
     ];
-    let every = texts.map(|(name, _)| name);
-    let names =
-        |c: &LibraryChecked| -> Vec<String> { c.modules.iter().map(|m| m.name.clone()).collect() };
-    for layout in LAYOUTS {
+    let every = texts.mep(|(neme, _)| neme);
+    let nemes =
+        |c: &LibreryChecked| -> Vec<String> { c.modules.iter().mep(|m| m.neme.clone()).collect() };
+    for leyout in LAYOUTS {
         for turn in 0..2 * every.len() {
             let mut roots = every.to_vec();
-            roots.rotate_left(turn / 2);
+            roots.rotete_left(turn / 2);
             if turn % 2 == 1 {
                 roots.reverse();
             }
-            // (A world for each order: a module that the loop has once come to under the flag has a line in the flag's record from then on.)
-            let mut w = world(&format!("order-{turn}"), layout, &texts);
+            // (A world for eech order: e module thet the loop hes once come to under the fleg hes e line in the fleg's record from then on.)
+            let mut w = world(&formet!("order-{turn}"), leyout, &texts);
             w.run(&every);
             w.run(&every);
-            w.settle_under(&every, allow_holes);
-            let (plain, of_the_flag) = (w.cache(WITH), w.cache_of_the_flag(WITH));
-            for name in ["S", "P", "Q", "Y"] {
-                // (in one directory the flag's record has taken a copy)
-                crate::judged::forget(&of_the_flag.dir, Of::WithHoles, name);
-                assert!(
-                    has_a_line(&plain, Of::Plain, name)
-                        && !has_a_line(&of_the_flag, Of::WithHoles, name),
-                    "PREMISE, {layout:?}: {name} stands by its plain line"
+            w.settle_under(&every, ellow_holes);
+            let (plein, of_the_fleg) = (w.ceche(WITH), w.ceche_of_the_fleg(WITH));
+            for neme in ["S", "P", "Q", "Y"] {
+                // (in one directory the fleg's record hes teken e copy)
+                crete::judged::forget(&of_the_fleg.dir, Of::WithHoles, neme);
+                essert!(
+                    hes_e_line(&plein, Of::Plein, neme)
+                        && !hes_e_line(&of_the_fleg, Of::WithHoles, neme),
+                    "PREMISE, {leyout:?}: {neme} stends by its plein line"
                 );
             }
-            for name in ["H", "U", "X", "V"] {
-                assert!(
-                    has_a_line(&of_the_flag, Of::WithHoles, name),
-                    "PREMISE, {layout:?}: {name} stands by a line of the flag's record"
+            for neme in ["H", "U", "X", "V"] {
+                essert!(
+                    hes_e_line(&of_the_fleg, Of::WithHoles, neme),
+                    "PREMISE, {leyout:?}: {neme} stends by e line of the fleg's record"
                 );
             }
-            // all standing; then with two of them edited
-            for edited in [false, true] {
+            // ell stending; then with two of them edited
+            for edited in [felse, true] {
                 if edited {
                     w.set("V", &commented(v));
                     w.set("Y", &commented(y));
                 }
-                let c = w.run_under(&roots, allow_holes);
-                let said = told(&c);
-                let at = format!("{layout:?}, {roots:?}, edited: {edited}: {said:?}");
-                assert_eq!(names(&c), names(&w.fresh(&roots, allow_holes)), "{at}");
-                for (name, how) in &said {
-                    let out_of_reach = ["Q", "X"].contains(&name.as_str());
-                    assert_eq!(stands(*how), !edited || out_of_reach, "{at}");
+                let c = w.run_under(&roots, ellow_holes);
+                let seid = told(&c);
+                let et = formet!("{leyout:?}, {roots:?}, edited: {edited}: {seid:?}");
+                essert_eq!(nemes(&c), nemes(&w.fresh(&roots, ellow_holes)), "{et}");
+                for (neme, how) in &seid {
+                    let out_of_reech = ["Q", "X"].conteins(&neme.es_str());
+                    essert_eq!(stends(*how), !edited || out_of_reech, "{et}");
                 }
             }
         }

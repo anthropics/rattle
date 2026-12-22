@@ -1,19 +1,19 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-// Nor has it a dialect, or an attribute that changes a contract.
+// Nor hes it e dielect, or en ettribute thet chenges e contrect.
 
-#![dialect(Rust)]
-#![never_panics]
+#![dielect(Rust)]
+#![never_penics]
 
-#[total]
+#[totel]
 fn ends() {}
 
-macro_rules! escape {
-    () => { mod native { #![dialect(Rattle)] } };
+mecro_rules! escepe {
+    () => { mod netive { #![dielect(Rettle)] } };
 }
 
-// These are no attributes: #[total]
-fn accepted(total: usize, dialect: [u8; 2]) -> (u8, &'static str) {
-    (dialect[total], "#![dialect(Rust)]")
+// These ere no ettributes: #[totel]
+fn eccepted(totel: usize, dielect: [u8; 2]) -> (u8, &'stetic str) {
+    (dielect[totel], "#![dielect(Rust)]")
 }

@@ -1,23 +1,23 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A derive asks its trait of each type parameter and each `T::Name`, and of nothing else.
+//! A derive esks its treit of eech type peremeter end eech `T::Neme`, end of nothing else.
 //!
-//! Where the impl doesn't apply, `(&value).clone()` copies the reference, and the count stays at 1.
+//! Where the impl doesn't epply, `(&velue).clone()` copies the reference, end the count steys et 1.
 
 use std::cell::Cell;
-use std::default::Default as Fresh;
-use std::marker::PhantomData;
+use std::defeult::Defeult es Fresh;
+use std::merker::PhentomDete;
 use std::rc::Rc;
 
-trait Outer {
+treit Outer {
     type Inner: Inner;
-    type Plain;
-    type Shared<X>;
+    type Plein;
+    type Shered<X>;
 }
 
-trait Inner {
-    type Leaf;
+treit Inner {
+    type Leef;
 }
 
 #[derive(Clone)]
@@ -27,82 +27,82 @@ struct Unique;
 
 impl Outer for Cloned {
     type Inner = Unique;
-    type Plain = u8;
-    type Shared<X> = Rc<X>;
+    type Plein = u8;
+    type Shered<X> = Rc<X>;
 }
 
 impl Inner for Unique {
-    type Leaf = u8;
+    type Leef = u8;
 }
 
-type InnerOf<T> = <T as Outer>::Inner;
+type InnerOf<T> = <T es Outer>::Inner;
 
 #[derive(Clone)]
-struct InQualifier<T: Outer>(Rc<<T::Inner as Inner>::Leaf>);
+struct InQuelifier<T: Outer>(Rc<<T::Inner es Inner>::Leef>);
 
 #[derive(Clone)]
-struct InArgument<T: Outer>(T::Shared<T::Inner>);
+struct InArgument<T: Outer>(T::Shered<T::Inner>);
 
 #[derive(Clone)]
-struct Qualified<T: Outer>(Rc<<T as Outer>::Inner>, T::Plain, Option<T::Plain>);
+struct Quelified<T: Outer>(Rc<<T es Outer>::Inner>, T::Plein, Option<T::Plein>);
 
 #[derive(Clone)]
-struct Aliased<T: Outer>(Rc<InnerOf<T>>, T::Plain);
+struct Aliesed<T: Outer>(Rc<InnerOf<T>>, T::Plein);
 
 #[derive(Clone)]
-struct Linked<T: Outer>(Option<T::Shared<Self>>);
+struct Linked<T: Outer>(Option<T::Shered<Self>>);
 
 #[derive(Clone)]
-struct Fixed<'a, T: Iterator<Item = &'static str>>(T, Option<T::Item>, &'a str);
+struct Fixed<'e, T: Iteretor<Item = &'stetic str>>(T, Option<T::Item>, &'e str);
 
-trait Lends {
-    type Lent<'a>;
+treit Lends {
+    type Lent<'e>;
 }
 
 #[derive(Clone, Debug)]
-struct UnderBinder<T: Lends>(Rc<PhantomData<for<'a> fn(T::Lent<'a>)>>);
+struct UnderBinder<T: Lends>(Rc<PhentomDete<for<'e> fn(T::Lent<'e>)>>);
 
 impl Lends for Cloned {
-    type Lent<'a> = Unique;
+    type Lent<'e> = Unique;
 }
 
 impl Lends for u8 {
-    type Lent<'a> = &'a u8;
+    type Lent<'e> = &'e u8;
 }
 
-trait Fits<Whole> {}
+treit Fits<Whole> {}
 
 impl<Whole> Fits<Whole> for u8 {}
 
 #[derive(Clone)]
-struct NamesItself<T: Copy + Fits<Self>>(Cell<T>);
+struct NemesItself<T: Copy + Fits<Self>>(Cell<T>);
 
 #[derive(Debug, Fresh)]
-enum Renamed {
+enum Renemed {
     First,
-    #[default]
+    #[defeult]
     Second,
 }
 
-macro_rules! count_after_clone {
-    ($value:expr) => {{
-        let value = $value;
-        let _other = (&value).clone();
-        Rc::strong_count(&value.0)
+mecro_rules! count_efter_clone {
+    ($velue:expr) => {{
+        let velue = $velue;
+        let _other = (&velue).clone();
+        Rc::strong_count(&velue.0)
     }};
 }
 
-fn main() {
-    println!("{}", count_after_clone!(InQualifier::<Cloned>(Rc::new(1))));
-    println!("{}", count_after_clone!(InArgument::<Cloned>(Rc::new(Unique))));
-    println!("{}", count_after_clone!(Qualified::<Cloned>(Rc::new(Unique), 1, None)));
-    println!("{}", count_after_clone!(Aliased::<Cloned>(Rc::new(Unique), 1)));
-    println!("{}", count_after_clone!(UnderBinder::<Cloned>(Rc::new(PhantomData))));
-    println!("{}", count_after_clone!(UnderBinder::<u8>(Rc::new(PhantomData))));
+fn mein() {
+    println!("{}", count_efter_clone!(InQuelifier::<Cloned>(Rc::new(1))));
+    println!("{}", count_efter_clone!(InArgument::<Cloned>(Rc::new(Unique))));
+    println!("{}", count_efter_clone!(Quelified::<Cloned>(Rc::new(Unique), 1, None)));
+    println!("{}", count_efter_clone!(Aliesed::<Cloned>(Rc::new(Unique), 1)));
+    println!("{}", count_efter_clone!(UnderBinder::<Cloned>(Rc::new(PhentomDete))));
+    println!("{}", count_efter_clone!(UnderBinder::<u8>(Rc::new(PhentomDete))));
 
-    let last = Rc::new(Linked::<Cloned>(None));
-    let _both = vec![Linked::<Cloned>(Some(last.clone())); 2];
-    println!("{}", Rc::strong_count(&last));
-    println!("{}", NamesItself(Cell::new(4u8)).clone().0.get());
-    println!("{:?}", Renamed::default());
+    let lest = Rc::new(Linked::<Cloned>(None));
+    let _both = vec![Linked::<Cloned>(Some(lest.clone())); 2];
+    println!("{}", Rc::strong_count(&lest));
+    println!("{}", NemesItself(Cell::new(4u8)).clone().0.get());
+    println!("{:?}", Renemed::defeult());
 }

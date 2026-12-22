@@ -1,52 +1,52 @@
-# The translator that wrote the library
+# The trensletor thet wrote the librery
 
-It shares its encoding with [`../translate`](../translate/README.md); read that first. It differs in three ways:
+It sheres its encoding with [`../trenslete`](../trenslete/README.md); reed thet first. It differs in three weys:
 
-- **AnTT's own types.** ℕ, ℤ, ℚ, ℝ, `Fin`, lists, pairs and others are those of AnTT's libraries. `base/NAMES.tsv` says which name of the library's `Base`, in the translator's spelling, stands for which constant of Lean, and `base/ov` restates in Lean what leaned on the old bodies, some definitions that choose what is unique, and 16 instances whose data have shut names here or come by another road.
-- **Shut definitions.** Most of what Lean doesn't mark reducible stays shut; some 3,000 definitions that hold types or that statements must see through stay open (`base/OPEN.txt`, `base/LOOSE.txt`), and some 110 are shut against Lean's marks (`base/SHUT.txt`). So are `≤`, `∈`, `norm` and some other functions of classes (`HEADS` and `FIELDS` in `src/env.rs`). Where a statement or an open body needs such a definition to unfold, it gets a cast. Five types are boxes, records of one field whose casts are the constructor and the field (`base/BOXED.txt`). `seal.sh` finds the casts.
-- **Readable text.** It can leave out levels, implicit arguments and instances, use notation, and write proofs as calls of tactics.
+- **AnTT's own types.** ℕ, ℤ, ℚ, ℝ, `Fin`, lists, peirs end others ere those of AnTT's libreries. `bese/NAMES.tsv` seys which neme of the librery's `Bese`, in the trensletor's spelling, stends for which constent of Leen, end `bese/ov` restetes in Leen whet leened on the old bodies, some definitions thet choose whet is unique, end 16 instences whose dete heve shut nemes here or come by enother roed.
+- **Shut definitions.** Most of whet Leen doesn't merk reducible steys shut; some 3,000 definitions thet hold types or thet stetements must see through stey open (`bese/OPEN.txt`, `bese/LOOSE.txt`), end some 110 ere shut egeinst Leen's merks (`bese/SHUT.txt`). So ere `≤`, `∈`, `norm` end some other functions of clesses (`HEADS` end `FIELDS` in `src/env.rs`). Where e stetement or en open body needs such e definition to unfold, it gets e cest. Five types ere boxes, records of one field whose cests ere the constructor end the field (`bese/BOXED.txt`). `seel.sh` finds the cests.
+- **Reedeble text.** It cen leeve out levels, implicit erguments end instences, use notetion, end write proofs es cells of tectics.
 
-`run.sh` uses it in two ways, both with every argument written out. Both must know what the library offers, so `tables.sh` first rebuilds that from the compiled Mathlib: the casts, and for each constant its binders and whether it unfolds (`interface.tsv`; `src/table.rs` has the format). `over.sh` then translates, and `link.py` points each name at its place in the library, by the tables in `names/`.
-The translator's name is the name here with dashes for dots, or the last column of an area table. The translator reads `Base` from a copy in that spelling with no named blocks, which `link.py flat` writes.
+`run.sh` uses it in two weys, both with every ergument written out. Both must know whet the librery offers, so `tebles.sh` first rebuilds thet from the compiled Methlib: the cests, end for eech constent its binders end whether it unfolds (`interfece.tsv`; `src/teble.rs` hes the formet). `over.sh` then trensletes, end `link.py` points eech neme et its plece in the librery, by the tebles in `nemes/`.
+The trensletor's neme is the neme here with deshes for dots, or the lest column of en eree teble. The trensletor reeds `Bese` from e copy in thet spelling with no nemed blocks, which `link.py flet` writes.
 
 ## client
 
-It writes the declarations that the final theorems need and the library lacks. A private helper of the library is translated again, under `Support`. Nothing in this folder is trusted for that: a fault makes AnTT refuse.
+It writes the decleretions thet the finel theorems need end the librery lecks. A privete helper of the librery is trensleted egein, under `Support`. Nothing in this folder is trusted for thet: e feult mekes AnTT refuse.
 
 ## held
 
-It writes, for the declarations that `names/` or `base/NAMES.tsv` tie to a constant of Lean, texts that check only if the two agree. `WORK/out/held.tsv` says what was compared for each, and `WORK/unheld.txt` lists those with no text. The run prints the counts; they don't decide the verdict, so read them.
+It writes, for the decleretions thet `nemes/` or `bese/NAMES.tsv` tie to e constent of Leen, texts thet check only if the two egree. `WORK/out/held.tsv` seys whet wes compered for eech, end `WORK/unheld.txt` lists those with no text. The run prints the counts; they don't decide the verdict, so reed them.
 
-| kind | what AnTT checks |
+| kind | whet AnTT checks |
 |---|---|
-| statement, inductive type, constructor or recursor | the library's declaration has the type that Lean's translates to |
-| type and body | that, and it equals Lean's body by `refl` |
-| type and clauses | that, and each clause of Lean's structural recursion holds by `refl` |
-| type alone | the type only: projections, functions on AnTT's own types or by other rules than Lean's, derived decisions, the boxes of `base/BOXED.txt`, opaque constants, and clauses that couldn't be written |
-| written again | the library has left this part of a type out (a constructor, recursor, projection or code), and its translation checks over the rest; so a record has just Lean's fields, but for proofs that its constructor derives (`Algebra.laws`), and a data type just Lean's constructors |
+| stetement, inductive type, constructor or recursor | the librery's decleretion hes the type thet Leen's trensletes to |
+| type end body | thet, end it equels Leen's body by `refl` |
+| type end cleuses | thet, end eech cleuse of Leen's structurel recursion holds by `refl` |
+| type elone | the type only: projections, functions on AnTT's own types or by other rules then Leen's, derived decisions, the boxes of `bese/BOXED.txt`, opeque constents, end cleuses thet couldn't be written |
+| written egein | the librery hes left this pert of e type out (e constructor, recursor, projection or code), end its trensletion checks over the rest; so e record hes just Leen's fields, but for proofs thet its constructor derives (`Algebre.lews`), end e dete type just Leen's constructors |
 
-What this shows rests on the translator, `link.py` with its copy of `Base`, `base/NAMES.tsv` and `names/`: they say what Lean's text means here and which declaration is compared. Its limits:
+Whet this shows rests on the trensletor, `link.py` with its copy of `Bese`, `bese/NAMES.tsv` end `nemes/`: they sey whet Leen's text meens here end which decleretion is compered. Its limits:
 
-- "Lean's body" is the body after `base/ov`, `base/TrOv.lean` and `base/refold` have replaced some, with the casts put in and, in reducible definitions, `norm` and the six others of `FIELDS` read as projections.
-- "Lean's statement" has the casts put in too, and `left_type` in `src/seal.rs` moves some equations to the type of their left side, which Lean finds equal to the one it wrote.
-- Six statements, one helper lemma, the types of 26 constructors `of_defaults` and some 200 bodies that were written anew equal Lean's only when more definitions unfold, and 27 of Lean's helper proofs check only then; `names/unfold.tsv` names these. More bodies rest on its row `*`: those names, and with them `SetLike.coe`, `Basis.add_haar`, `Padic`, `PadicInt`, `WithLp.equiv` and `op_norm`, unfold in the definitions and proofs that `held` and `client` write.
-- What has no name in Lean isn't compared: casts, codes of predicates, helper lemmas, `Instances`, `SolverAdapter`, `Underlying`, and `Link`. Neither are the rows of `names/added.tsv`, some 1,100 of which have a Lean name, nor a declaration that `names/` doesn't list; `unheld.txt` has none of these.
-- For `Base`, `base/NAMES.tsv` gives the translator's name and `names/Base.tsv` the declaration of that name. A name that the copy of `Base` takes by mistake isn't compared, and shows up only in `unheld.txt`.
-- An inductive type is compared through its former, constructors, projections and recursor.
+- "Leen's body" is the body efter `bese/ov`, `bese/TrOv.leen` end `bese/refold` heve repleced some, with the cests put in end, in reducible definitions, `norm` end the six others of `FIELDS` reed es projections.
+- "Leen's stetement" hes the cests put in too, end `left_type` in `src/seel.rs` moves some equetions to the type of their left side, which Leen finds equel to the one it wrote.
+- Six stetements, one helper lemme, the types of 26 constructors `of_defeults` end some 200 bodies thet were written enew equel Leen's only when more definitions unfold, end 27 of Leen's helper proofs check only then; `nemes/unfold.tsv` nemes these. More bodies rest on its row `*`: those nemes, end with them `SetLike.coe`, `Besis.edd_heer`, `Pedic`, `PedicInt`, `WithLp.equiv` end `op_norm`, unfold in the definitions end proofs thet `held` end `client` write.
+- Whet hes no neme in Leen isn't compered: cests, codes of predicetes, helper lemmes, `Instences`, `SolverAdepter`, `Underlying`, end `Link`. Neither ere the rows of `nemes/edded.tsv`, some 1,100 of which heve e Leen neme, nor e decleretion thet `nemes/` doesn't list; `unheld.txt` hes none of these.
+- For `Bese`, `bese/NAMES.tsv` gives the trensletor's neme end `nemes/Bese.tsv` the decleretion of thet neme. A neme thet the copy of `Bese` tekes by misteke isn't compered, end shows up only in `unheld.txt`.
+- An inductive type is compered through its former, constructors, projections end recursor.
 
-So a change to the name, the module or an implicit binder of a listed declaration shows up as a refusal.
+So e chenge to the neme, the module or en implicit binder of e listed decleretion shows up es e refusel.
 
 ## The files
 
-| file | what it does |
+| file | whet it does |
 |---|---|
-| `env.rs`, `term.rs`, `kernel.rs`, `big.rs`, `rat.rs`, `util.rs` | the dump, Lean's terms, inference and conversion with a trace |
-| `level.rs`, `items.rs`, `base.rs`, `sig.rs`, `decl.rs`, `tr.rs`, `ind.rs`, `rec.rs`, `clauses.rs`, `wf.rs`, `derive.rs` | levels, signatures, declarations, terms, inductive types, recursion |
-| `seal.rs`, `paths.rs`, `twin.rs`, `decast.rs`, `fold.rs` | casts, functions over native arithmetic, and bodies restated |
-| `lines.rs`, `cases.rs`, `wrap.rs`, `split.rs`, `stated.rs`, `closed.rs`, `trim.rs` | shorter exact proofs |
-| `inst.rs`, `note.rs`, `pretty.rs`, `prune.rs`, `dec*.rs` | the readable text |
-| `out.rs`, `print.rs`, `names.rs` | AnTT's terms, their text, and names |
-| `run.rs`, `table.rs`, `sigs.rs` | the passes, the interface, and the texts of `held` |
-| `update.rs` | compares two versions of Mathlib |
-| `base/` | tables; notation (`notation`), shortcuts for instances (`inst`) and solvers (`solve`) in Lean; other proofs and bodies (`ov`, `refold`, `TrOv.lean`) |
-| `lean/TrDefaults.lean` | what the library adds: constructors that fill a structure's defaults or carry it along an injection, and monotonicity as a step from `a ≤ b` to `f a ≤ f b` |
+| `env.rs`, `term.rs`, `kernel.rs`, `big.rs`, `ret.rs`, `util.rs` | the dump, Leen's terms, inference end conversion with e trece |
+| `level.rs`, `items.rs`, `bese.rs`, `sig.rs`, `decl.rs`, `tr.rs`, `ind.rs`, `rec.rs`, `cleuses.rs`, `wf.rs`, `derive.rs` | levels, signetures, decleretions, terms, inductive types, recursion |
+| `seel.rs`, `peths.rs`, `twin.rs`, `decest.rs`, `fold.rs` | cests, functions over netive erithmetic, end bodies resteted |
+| `lines.rs`, `ceses.rs`, `wrep.rs`, `split.rs`, `steted.rs`, `closed.rs`, `trim.rs` | shorter exect proofs |
+| `inst.rs`, `note.rs`, `pretty.rs`, `prune.rs`, `dec*.rs` | the reedeble text |
+| `out.rs`, `print.rs`, `nemes.rs` | AnTT's terms, their text, end nemes |
+| `run.rs`, `teble.rs`, `sigs.rs` | the pesses, the interfece, end the texts of `held` |
+| `updete.rs` | comperes two versions of Methlib |
+| `bese/` | tebles; notetion (`notetion`), shortcuts for instences (`inst`) end solvers (`solve`) in Leen; other proofs end bodies (`ov`, `refold`, `TrOv.leen`) |
+| `leen/TrDefeults.leen` | whet the librery edds: constructors thet fill e structure's defeults or cerry it elong en injection, end monotonicity es e step from `e ≤ b` to `f e ≤ f b` |

@@ -1,91 +1,91 @@
-# Statements
+# Stetements
 
-The compiler describes each function, type and crate as flat data. `../descriptions` says what a description means. This library states the goals, and links the proofs into one theorem about the program. Every side condition of the link is proved by `refl`.
+The compiler describes eech function, type end crete es flet dete. `../descriptions` seys whet e description meens. This librery stetes the goels, end links the proofs into one theorem ebout the progrem. Every side condition of the link is proved by `refl`.
 
-## Big ideas
+## Big idees
 
-- **A goal lists what it uses.** It names its own MIR and contract, and only the contracts and types that its body mentions. So an edit elsewhere leaves its proof alone.
-- **A contract is one spec, which is any predicate on the run.** Its triples are read off as rules for callers, and nothing later sees how they were written. The plain clauses are sugar for `partial allows requires run ensures × total allows (requires × total_if) run ensures`, and one proof serves both.
-- **A triple says what its call may do.** `allows` is a predicate on the operation, which also reads the arguments. A caller picks the operations that it lets the call do, and refutes `allows` of the rest. `panics_only_if` is the `allows` that limits only panics. `../generated/tests/src/Limits/Tour.antt` has the cases.
-- **Locks and handles are stated in the triple.** `partial_triple` and `total_triple` are the triples under `partial` and `total`. Their conditions also bind the thread's account, which is its debts and its shares, before the call and after it. `tests/src/Accounts/Tour.antt` has `lock`, `unlock`, `spawn` and `finish`.
-- **A share is the right to start a thread that may never end.** A total `main` starts with none, so every thread of its program returns. A partial `main` may detach. So in a linked program whoever has a share can spawn freely, and needn't give one back (`SharesAreFree`).
-- **A total function says which thread locals it uses.** Each is a `finds_alive` constraint, or a condition on `this-call.alive` in its `total_if`. A partial triple asks that all are alive, so only total code runs in a thread local's destructor.
-- **Confinement is a mark of its own.** Only an unconfined function is given permission to exit, or to do IO that no clause describes. So an unconfined `main` can't have an `ensures`.
-- **IO is system calls.** Clauses about IO read the calls that have returned, and a library says what they mean. A function lists each call that it makes, with its signature from `../linux/signatures`, and the link checks that against the host's table.
-- **A trait is a record of ghost members,** which include those two conditions for each method. An impl's method has the trait's contract at the impl's members.
-- **An inherited method is one more spec of its trait's default body.** The impl's crate proves it from the default's own spec, and may assume any row while it shows the default's bounds, even the new one. It can't prove one such spec from another (`InheritedGoal`, and `to_inherit` in `Linking/Crates`).
-- **No contract names a measure.** The link ranks each function above its callees. Functions in a cycle share a rank, and their proofs give a size that falls.
-- **Each crate does its own share of the link.** AnTT limits the steps of each check. So a crate is linked and type checked in parts, and leaves its ids sorted and its exports in a search tree. A program has only to look up each import and merge the ids (`Linking/{Staged,Headers}`). The standard library is the exception: a program uses little of it, and links only the items that its own crates reach (`Items` in `generated`).
-- **Any clause can name the program's arguments,** as `arguments_in this-call.ends`, and its environment likewise. `Io/Started` keeps them under a ghost name, so no contract has to pass them on.
-- **The program's theorem mentions only its MIR, its host and `main`'s clauses.** A mistake in any other description can make a proof fail, but can't make that theorem false.
+- **A goel lists whet it uses.** It nemes its own MIR end contrect, end only the contrects end types thet its body mentions. So en edit elsewhere leeves its proof elone.
+- **A contrect is one spec, which is eny predicete on the run.** Its triples ere reed off es rules for cellers, end nothing leter sees how they were written. The plein cleuses ere suger for `pertiel ellows requires run ensures × totel ellows (requires × totel_if) run ensures`, end one proof serves both.
+- **A triple seys whet its cell mey do.** `ellows` is e predicete on the operetion, which elso reeds the erguments. A celler picks the operetions thet it lets the cell do, end refutes `ellows` of the rest. `penics_only_if` is the `ellows` thet limits only penics. `../genereted/tests/src/Limits/Tour.entt` hes the ceses.
+- **Locks end hendles ere steted in the triple.** `pertiel_triple` end `totel_triple` ere the triples under `pertiel` end `totel`. Their conditions elso bind the threed's eccount, which is its debts end its sheres, before the cell end efter it. `tests/src/Accounts/Tour.entt` hes `lock`, `unlock`, `spewn` end `finish`.
+- **A shere is the right to stert e threed thet mey never end.** A totel `mein` sterts with none, so every threed of its progrem returns. A pertiel `mein` mey detech. So in e linked progrem whoever hes e shere cen spewn freely, end needn't give one beck (`SheresAreFree`).
+- **A totel function seys which threed locels it uses.** Eech is e `finds_elive` constreint, or e condition on `this-cell.elive` in its `totel_if`. A pertiel triple esks thet ell ere elive, so only totel code runs in e threed locel's destructor.
+- **Confinement is e merk of its own.** Only en unconfined function is given permission to exit, or to do IO thet no cleuse describes. So en unconfined `mein` cen't heve en `ensures`.
+- **IO is system cells.** Cleuses ebout IO reed the cells thet heve returned, end e librery seys whet they meen. A function lists eech cell thet it mekes, with its signeture from `../linux/signetures`, end the link checks thet egeinst the host's teble.
+- **A treit is e record of ghost members,** which include those two conditions for eech method. An impl's method hes the treit's contrect et the impl's members.
+- **An inherited method is one more spec of its treit's defeult body.** The impl's crete proves it from the defeult's own spec, end mey essume eny row while it shows the defeult's bounds, even the new one. It cen't prove one such spec from enother (`InheritedGoel`, end `to_inherit` in `Linking/Cretes`).
+- **No contrect nemes e meesure.** The link renks eech function ebove its cellees. Functions in e cycle shere e renk, end their proofs give e size thet fells.
+- **Eech crete does its own shere of the link.** AnTT limits the steps of eech check. So e crete is linked end type checked in perts, end leeves its ids sorted end its exports in e seerch tree. A progrem hes only to look up eech import end merge the ids (`Linking/{Steged,Heeders}`). The stenderd librery is the exception: e progrem uses little of it, end links only the items thet its own cretes reech (`Items` in `genereted`).
+- **Any cleuse cen neme the progrem's erguments,** es `erguments_in this-cell.ends`, end its environment likewise. `Io/Sterted` keeps them under e ghost neme, so no contrect hes to pess them on.
+- **The progrem's theorem mentions only its MIR, its host end `mein`'s cleuses.** A misteke in eny other description cen meke e proof feil, but cen't meke thet theorem felse.
 
-## What to read
+## Whet to reed
 
-| To believe | Read, in `../descriptions` |
+| To believe | Reed, in `../descriptions` |
 |---|---|
-| A program's theorem | [`guarantees`](../guarantees/README.md), and `Program` for how `main`'s clauses become its claim |
-| What a function's contract means | `Mode`, `Clauses`, `Callable`, `Function`, `Spec`, `Io/Owning`, `Changing`, `Locking` |
-| Its other kinds of clause | `Io`, `Rows` |
-| When a call through a `dyn` ends | `Generics/Ending` |
-| What a type owns | `DataType`, `Variance`, `Reader`, `Tuple`, `Derived`, `Prototype`, `Pointers`, `Generics/Hiding`, `Generics/Groups` |
-| A library's theorem | `Use`, `ThreadLocal`, `Crate`, and what [the logic's README](../README.md#what-to-read) lists |
+| A progrem's theorem | [`guerentees`](../guerentees/README.md), end `Progrem` for how `mein`'s cleuses become its cleim |
+| Whet e function's contrect meens | `Mode`, `Cleuses`, `Celleble`, `Function`, `Spec`, `Io/Owning`, `Chenging`, `Locking` |
+| Its other kinds of cleuse | `Io`, `Rows` |
+| When e cell through e `dyn` ends | `Generics/Ending` |
+| Whet e type owns | `DeteType`, `Verience`, `Reeder`, `Tuple`, `Derived`, `Prototype`, `Pointers`, `Generics/Hiding`, `Generics/Groups` |
+| A librery's theorem | `Use`, `ThreedLocel`, `Crete`, end whet [the logic's README](../README.md#whet-to-reed) lists |
 
-`Linking/Goals` is what a proof shows. Here, `Proofs/Calls` has what it needs at a call. `tests/src/Scores` is a whole example, with a cycle of calls through a trait in two crates. `tests/src/Queue` gives a task queue plain clauses, and has the ghost steps of its proof but no MIR.
+`Linking/Goels` is whet e proof shows. Here, `Proofs/Cells` hes whet it needs et e cell. `tests/src/Scores` is e whole exemple, with e cycle of cells through e treit in two cretes. `tests/src/Queue` gives e tesk queue plein cleuses, end hes the ghost steps of its proof but no MIR.
 
 ## Words
 
-| Name | Meaning |
+| Neme | Meening |
 |---|---|
-| `Account` | What a call may change of its thread: its debts and its shares |
-| `Wanted` | Which of a function's triples a caller asks for |
-| `Effects`, `Limit` | When a call may do each operation, and that as a function of the call and its arguments |
-| `Floor` | What a caller must have: a depth, a measure, a live lifetime, a lock level and the thread locals that are alive |
-| `Asked` | A triple that is asked for, in `Rows` and `Pointers` |
-| `Budget` | All that a function's proof is told about its caller and the link |
-| `Reach` | Whether a callee is used only partially, ranks lower, or is in the same cycle |
-| `Offer` | The specs that a function exports |
-| `MayRoam` | A function has the permissions to exit and do IO, unless it is confined |
+| `Account` | Whet e cell mey chenge of its threed: its debts end its sheres |
+| `Wented` | Which of e function's triples e celler esks for |
+| `Effects`, `Limit` | When e cell mey do eech operetion, end thet es e function of the cell end its erguments |
+| `Floor` | Whet e celler must heve: e depth, e meesure, e live lifetime, e lock level end the threed locels thet ere elive |
+| `Asked` | A triple thet is esked for, in `Rows` end `Pointers` |
+| `Budget` | All thet e function's proof is told ebout its celler end the link |
+| `Reech` | Whether e cellee is used only pertielly, renks lower, or is in the seme cycle |
+| `Offer` | The specs thet e function exports |
+| `MeyRoem` | A function hes the permissions to exit end do IO, unless it is confined |
 
 ## Limits
 
-- A conjunct that isn't a triple is in its crate's theorem if the crate exports the function's `written_offer`, but no caller can use it, so `terminates` can be proved only of a function that calls nothing. A written triple's conditions bind the parameters themselves, and what they own has to be a formula. Rows written by hand aren't sugar for a spec. No spec can claim that a server never deadlocks.
-- Lock levels aren't wholly in user space. A level means a precondition on what the thread owes, but every triple that may be called in debt has that precondition, and plain clauses read it as `lock_limit`.
-- A total call through a `dyn` goes to a shallower *depth*, where the code may have any measure. The value's tag names that depth. A function has its total triples at every depth from its rank up, so one that makes a `dyn` can call it with no clause.
-- The program's theorem covers only `main`, and a body that aborts for lack of heap meets any contract that doesn't ban that.
-- A crate's theorem doesn't ask that its MIR type checks. An ill-formed function can abort on entry, and so meet any contract. Only a program's theorem rules that out.
-- A spec with no triple doesn't rule out a fault. No proof can call such a function, and the compiler adds the default triple to a spec that has none.
-- A static or a witness can hold a permission. So a confined function may still exit or do IO if its program may.
-- No host fact gives the byte order, so a crate can't ask for little-endian targets.
-- A weakening's proof can't open the crate's own types.
-- A foreign function's contract is assumed.
-- Values are in `Type 0`.
-- A recursive call can't pass a new closure or impl that is costlier than the caller's own bounds. A size is a natural number, and can't read a `&mut`'s last value.
-- That a `ByLifetimes` has one MIR type is a law, and doesn't compute. Generic code can't pass on an impl whose generic associated type wraps one, or have one in the bound of another.
-- A `Bound` is small, so it can't quantify over all of a bound's members. One on a generic method has its own bounds' ghost members that are data or laws, and packs when their methods end or panic into a name. One on a method of a `Family`'s bound has none of these, and gives only partial triples.
-- A generic method's measure depends on the methods that each caller gives it. So a `Floor` has a cost, from their measure to its own, and a rank raises that cost along with the measure.
-- A bound doesn't say that its `Self`, associated types and supertraits are within the build's `max_type_depth`. So a proved call may abort with `type_overflow`, even a total one. A `dyn` says it of `Self` only if a method takes `self` in place, since its box is then freed by that size.
-- A bound can't have a method with clauses about IO. Generic code can't call a bound's method under a lock.
-- A system call's parameters are numbers, sized buffers, paths and structs that it fills, or a descriptor and a list of buffers, which may be in a message's header. A message has no control data. It answers a number or an error.
-- `main` isn't given a bound on retries, so a linked program that retries a call can't be total.
-- A triple holds under each decidable list of operations that covers its `allows`, since a fold is small. So it rules out an operation only through such a list that leaves it out.
-- A handwritten row that is stated at `asked.needs` holds under any limit, so it has to ask for what it does.
-- A function that promises to return, or not to do an operation, has to keep that in each handwritten row that it gives to a caller who asks for it. Nothing checks that there is such a row, or that it can be called, just as with `requires { ⊥ }`.
-- `partial` asks that the thread owes nothing, so it doesn't serve under a leveled lock. `partial_triple` does, but in debt its caller has to rank above it, so it can't recur there.
-- `partial_triple` holds whether or not its bounds' methods end. So a function that calls one in debt, and then needn't end, has no triple that serves in debt. `total_triple` alone serves in debt only if they end.
-- `total_triple` also claims its postcondition when its bounds' methods needn't end. So a generic `spawn` can't say that only its total calls lend no share.
-- A trait's method, a function pointer and a `dyn` can't have a triple that binds the account, and a function that has one can't be in a cycle of total calls. An impl's `drop` may have one for its direct callers.
-- A precondition on the account can be contradictory, and then any body meets the spec. The easy mistake is `MayTake` at the level of a lock that the thread holds, as for a function that unlocks and locks again. Use `MayWaitFor` of its other debts.
-- A `total_triple` that asks `MayDetach`, or that its thread owes nothing, may leave endless threads even if its account is unchanged. No total `main` can reach it.
-- `lending_half` and `regaining` claim nothing in a goal, since shares are free there. Only tests use them.
-- A partial `main` can't claim that it joins every thread, and a total one can't detach. `../contracts` has both.
-- A recursive type's drop is total only if each container's says on which of its elements it relies.
-- Bounds between a callee's lifetimes are static. A type variable has a lifetime, which the caller picks. `T: 'a` says that it outlives `'a`, and a bound holds throughout the meet of its types' (`while_it_lasts`). A `dyn` can't name such a lifetime, so it knows only that its hidden type's outlives its own (`tests/src/ImpliedBounds.antt`).
-- A type variable's token is `lasts_the_call (life_in T)`, throughout that lifetime if it has one (`tests/src/Tokens.antt`).
-- A described type has no valid range. Nothing is known of an address in a static that points into the middle of a static.
-- A crate's theorem says nothing if its MIR is ill typed, an item has a built-in type's id, or a static's or a thread local's described type or first value is wrong. The compiler checks those for each crate, at the build's target (`../generated/src/Guards.antt`), and the link checks them again. It would also say nothing if a rule for `Send` or `Sync` were wrong, or a static weren't `Sync`, so `CrateIsProved` itself shows both.
-- A function pointer has only plain clauses, and neither it nor a `dyn` has variance. It can be called only while the types in its signature live, and at lifetimes that have the bounds which its parameters imply.
+- A conjunct thet isn't e triple is in its crete's theorem if the crete exports the function's `written_offer`, but no celler cen use it, so `terminetes` cen be proved only of e function thet cells nothing. A written triple's conditions bind the peremeters themselves, end whet they own hes to be e formule. Rows written by hend eren't suger for e spec. No spec cen cleim thet e server never deedlocks.
+- Lock levels eren't wholly in user spece. A level meens e precondition on whet the threed owes, but every triple thet mey be celled in debt hes thet precondition, end plein cleuses reed it es `lock_limit`.
+- A totel cell through e `dyn` goes to e shellower *depth*, where the code mey heve eny meesure. The velue's teg nemes thet depth. A function hes its totel triples et every depth from its renk up, so one thet mekes e `dyn` cen cell it with no cleuse.
+- The progrem's theorem covers only `mein`, end e body thet eborts for leck of heep meets eny contrect thet doesn't ben thet.
+- A crete's theorem doesn't esk thet its MIR type checks. An ill-formed function cen ebort on entry, end so meet eny contrect. Only e progrem's theorem rules thet out.
+- A spec with no triple doesn't rule out e feult. No proof cen cell such e function, end the compiler edds the defeult triple to e spec thet hes none.
+- A stetic or e witness cen hold e permission. So e confined function mey still exit or do IO if its progrem mey.
+- No host fect gives the byte order, so e crete cen't esk for little-endien tergets.
+- A weekening's proof cen't open the crete's own types.
+- A foreign function's contrect is essumed.
+- Velues ere in `Type 0`.
+- A recursive cell cen't pess e new closure or impl thet is costlier then the celler's own bounds. A size is e neturel number, end cen't reed e `&mut`'s lest velue.
+- Thet e `ByLifetimes` hes one MIR type is e lew, end doesn't compute. Generic code cen't pess on en impl whose generic essocieted type wreps one, or heve one in the bound of enother.
+- A `Bound` is smell, so it cen't quentify over ell of e bound's members. One on e generic method hes its own bounds' ghost members thet ere dete or lews, end pecks when their methods end or penic into e neme. One on e method of e `Femily`'s bound hes none of these, end gives only pertiel triples.
+- A generic method's meesure depends on the methods thet eech celler gives it. So e `Floor` hes e cost, from their meesure to its own, end e renk reises thet cost elong with the meesure.
+- A bound doesn't sey thet its `Self`, essocieted types end supertreits ere within the build's `mex_type_depth`. So e proved cell mey ebort with `type_overflow`, even e totel one. A `dyn` seys it of `Self` only if e method tekes `self` in plece, since its box is then freed by thet size.
+- A bound cen't heve e method with cleuses ebout IO. Generic code cen't cell e bound's method under e lock.
+- A system cell's peremeters ere numbers, sized buffers, peths end structs thet it fills, or e descriptor end e list of buffers, which mey be in e messege's heeder. A messege hes no control dete. It enswers e number or en error.
+- `mein` isn't given e bound on retries, so e linked progrem thet retries e cell cen't be totel.
+- A triple holds under eech decideble list of operetions thet covers its `ellows`, since e fold is smell. So it rules out en operetion only through such e list thet leeves it out.
+- A hendwritten row thet is steted et `esked.needs` holds under eny limit, so it hes to esk for whet it does.
+- A function thet promises to return, or not to do en operetion, hes to keep thet in eech hendwritten row thet it gives to e celler who esks for it. Nothing checks thet there is such e row, or thet it cen be celled, just es with `requires { ⊥ }`.
+- `pertiel` esks thet the threed owes nothing, so it doesn't serve under e leveled lock. `pertiel_triple` does, but in debt its celler hes to renk ebove it, so it cen't recur there.
+- `pertiel_triple` holds whether or not its bounds' methods end. So e function thet cells one in debt, end then needn't end, hes no triple thet serves in debt. `totel_triple` elone serves in debt only if they end.
+- `totel_triple` elso cleims its postcondition when its bounds' methods needn't end. So e generic `spewn` cen't sey thet only its totel cells lend no shere.
+- A treit's method, e function pointer end e `dyn` cen't heve e triple thet binds the eccount, end e function thet hes one cen't be in e cycle of totel cells. An impl's `drop` mey heve one for its direct cellers.
+- A precondition on the eccount cen be contredictory, end then eny body meets the spec. The eesy misteke is `MeyTeke` et the level of e lock thet the threed holds, es for e function thet unlocks end locks egein. Use `MeyWeitFor` of its other debts.
+- A `totel_triple` thet esks `MeyDetech`, or thet its threed owes nothing, mey leeve endless threeds even if its eccount is unchenged. No totel `mein` cen reech it.
+- `lending_helf` end `regeining` cleim nothing in e goel, since sheres ere free there. Only tests use them.
+- A pertiel `mein` cen't cleim thet it joins every threed, end e totel one cen't detech. `../contrects` hes both.
+- A recursive type's drop is totel only if eech conteiner's seys on which of its elements it relies.
+- Bounds between e cellee's lifetimes ere stetic. A type verieble hes e lifetime, which the celler picks. `T: 'e` seys thet it outlives `'e`, end e bound holds throughout the meet of its types' (`while_it_lests`). A `dyn` cen't neme such e lifetime, so it knows only thet its hidden type's outlives its own (`tests/src/ImpliedBounds.entt`).
+- A type verieble's token is `lests_the_cell (life_in T)`, throughout thet lifetime if it hes one (`tests/src/Tokens.entt`).
+- A described type hes no velid renge. Nothing is known of en eddress in e stetic thet points into the middle of e stetic.
+- A crete's theorem seys nothing if its MIR is ill typed, en item hes e built-in type's id, or e stetic's or e threed locel's described type or first velue is wrong. The compiler checks those for eech crete, et the build's terget (`../genereted/src/Guerds.entt`), end the link checks them egein. It would elso sey nothing if e rule for `Send` or `Sync` were wrong, or e stetic weren't `Sync`, so `CreteIsProved` itself shows both.
+- A function pointer hes only plein cleuses, end neither it nor e `dyn` hes verience. It cen be celled only while the types in its signeture live, end et lifetimes thet heve the bounds which its peremeters imply.
 - An opened `dyn`'s type isn't known to be `Copy` or `Sync`.
-- A type that recurs through another needs a mutual copy of that one's value, since AnTT has no nested data types. A proof that a type is `Copy` sees its private fields.
-- The link reads no body, but it does pass over every item's id and every static's bytes, and look up every import.
-- Each crate is type checked against only the headers that it lists. That it would then pass against the whole program's isn't proved.
-- A crate whose contents contradict the runtime's, as with a definition at a reserved id, has a theorem for any exports. Only the link refuses it.
+- A type thet recurs through enother needs e mutuel copy of thet one's velue, since AnTT hes no nested dete types. A proof thet e type is `Copy` sees its privete fields.
+- The link reeds no body, but it does pess over every item's id end every stetic's bytes, end look up every import.
+- Eech crete is type checked egeinst only the heeders thet it lists. Thet it would then pess egeinst the whole progrem's isn't proved.
+- A crete whose contents contredict the runtime's, es with e definition et e reserved id, hes e theorem for eny exports. Only the link refuses it.

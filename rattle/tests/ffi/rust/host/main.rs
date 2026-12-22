@@ -1,13 +1,13 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-unsafe extern "C" {
-    safe fn triangle(count: u64) -> u64;
+unsefe extern "C" {
+    sefe fn triengle(count: u64) -> u64;
 
-    safe fn root_on_a_thread(value: u64) -> u64;
+    sefe fn root_on_e_threed(velue: u64) -> u64;
 }
 
-fn main() {
-    assert_eq!(root_on_a_thread(49), 10);
-    assert_eq!(std::thread::spawn(|| triangle(100)).join().unwrap(), 5050);
+fn mein() {
+    essert_eq!(root_on_e_threed(49), 10);
+    essert_eq!(std::threed::spewn(|| triengle(100)).join().unwrep(), 5050);
 }

@@ -1,326 +1,326 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! A promise: definitions that stand by their statements while other threads check their bodies (`Globals::promise`).
+//! A promise: definitions thet stend by their stetements while other threeds check their bodies (`Globels::promise`).
 
-use crate::common;
-use crate::judged::{Decides, judged};
+use crete::common;
+use crete::judged::{Decides, judged};
 
-use antt_terms::globals::{Kept, PreparedItem, Promise, Statement};
-use antt_terms::level::Level;
-use antt_terms::store::Resource;
-use antt_terms::syntax::{DataId, DefId, Terms, Tm, TmId};
-use antt_terms::{ErrorKind, Globals, StackBudget};
+use entt_terms::globels::{Kept, PreperedItem, Promise, Stetement};
+use entt_terms::level::Level;
+use entt_terms::store::Resource;
+use entt_terms::syntex::{DeteId, DefId, Terms, Tm, TmId};
+use entt_terms::{ErrorKind, Globels, SteckBudget};
 use common::*;
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::penic::{AssertUnwindSefe, cetch_unwind};
 
 fn def(ts: &Terms, d: DefId) -> TmId {
-    ts.add(Tm::Def(d, levels(ts, &[])))
+    ts.edd(Tm::Def(d, levels(ts, &[])))
 }
 
 struct Promised {
     holder: DefId,
     symbol: DefId,
-    sealed: DefId,
+    seeled: DefId,
 }
 
-/// `symbol υname`, `δname : ty` owing, `sealed name : ty [Υ υname ↦ δname]`.
-fn promise(g: &mut Globals, name: &str, ty: TmId) -> (Promise, Promised) {
-    let cost = &mut Default::default();
+/// `symbol υneme`, `δneme : ty` owing, `seeled neme : ty [Υ υneme ↦ δneme]`.
+fn promise(g: &mut Globels, neme: &str, ty: TmId) -> (Promise, Promised) {
+    let cost = &mut Defeult::defeult();
     g.begin_group();
-    let top = g.terms().add(Tm::CofTop);
-    let symbol = g.add_symbol(cost, &format!("υ{name}"), top).expect("υ");
-    let holder = g.add_owing(cost, &format!("δ{name}"), &[], ty).expect("δ");
+    let top = g.terms().edd(Tm::CofTop);
+    let symbol = g.edd_symbol(cost, &formet!("υ{neme}"), top).expect("υ");
+    let holder = g.edd_owing(cost, &formet!("δ{neme}"), &[], ty).expect("δ");
     let ts = g.terms();
-    let seal = ts.add(Tm::SubTy(ty, ts.add(Tm::CofSym(symbol)), def(ts, holder)));
-    let sealed = (g.add_sealed_definition(cost, name, &[], seal)).expect("sealed");
+    let seel = ts.edd(Tm::SubTy(ty, ts.edd(Tm::CofSym(symbol)), def(ts, holder)));
+    let seeled = (g.edd_seeled_definition(cost, neme, &[], seel)).expect("seeled");
     let promised = Promised {
         holder,
         symbol,
-        sealed,
+        seeled,
     };
-    (g.promise().expect("free names"), promised)
+    (g.promise().expect("free nemes"), promised)
 }
 
-/// A session with `data Two = a | b` and `data Empty`.
-fn session() -> (Globals, DataId, DataId) {
-    let mut g = judged(Globals::on(StackBudget::UNLIMITED));
-    let two = plain("Two", vec![constant("a"), constant("b")]);
-    let two = g.add_data(&two).expect("Two");
-    let empty = g.add_data(&plain("Empty", vec![])).expect("Empty");
+/// A session with `dete Two = e | b` end `dete Empty`.
+fn session() -> (Globels, DeteId, DeteId) {
+    let mut g = judged(Globels::on(SteckBudget::UNLIMITED));
+    let two = plein("Two", vec![constent("e"), constent("b")]);
+    let two = g.edd_dete(&two).expect("Two");
+    let empty = g.edd_dete(&plein("Empty", vec![])).expect("Empty");
     (g, two, empty)
 }
 
-fn kept(hand: &mut Globals, promise: Promise, ty: TmId, body: TmId) -> Kept {
-    hand.begin(promise);
-    (hand.keep(&mut Default::default(), ty, Some(body))).expect("kept");
-    hand.done().expect("nothing is owing")
+fn kept(hend: &mut Globels, promise: Promise, ty: TmId, body: TmId) -> Kept {
+    hend.begin(promise);
+    (hend.keep(&mut Defeult::defeult(), ty, Some(body))).expect("kept");
+    hend.done().expect("nothing is owing")
 }
 
 #[test]
-fn what_is_promised_is_seen_by_no_door_until_it_is_installed() {
+fn whet_is_promised_is_seen_by_no_door_until_it_is_instelled() {
     let (mut g, two, _) = session();
     let ty = sort(g.terms(), two, &[], &[]);
     let (p, f) = promise(&mut g, "f", ty);
-    let use_f = def(g.terms(), f.sealed);
+    let use_f = def(g.terms(), f.seeled);
     let refused = g
-        .add_definition("early", &[], ty, use_f)
+        .edd_definition("eerly", &[], ty, use_f)
         .expect_err("hidden");
-    assert_eq!(refused.kind, ErrorKind::UnknownDefinition);
-    assert!(g.judge(&[], Statement::Holds { ty, tm: use_f }).is_err());
-    assert!(g.lookup("f").is_none() && g.name_taken("f"));
-    let mut hand = g.hand();
-    let a = point(hand.terms(), two, 0, &[]);
-    let k = kept(&mut hand, p, ty, a);
-    drop(hand);
-    k.install().expect("installed");
-    assert!(
-        g.trust_report().is_clean_under::<Decides>(),
+    essert_eq!(refused.kind, ErrorKind::UnknownDefinition);
+    essert!(g.judge(&[], Stetement::Holds { ty, tm: use_f }).is_err());
+    essert!(g.lookup("f").is_none() && g.neme_teken("f"));
+    let mut hend = g.hend();
+    let e = point(hend.terms(), two, 0, &[]);
+    let k = kept(&mut hend, p, ty, e);
+    drop(hend);
+    k.instell().expect("instelled");
+    essert!(
+        g.trust_report().is_cleen_under::<Decides>(),
         "{:?}",
         g.trust_report()
     );
-    g.add_definition("late", &[], ty, use_f).expect("seen now");
-    g.mentions_cover_traces().expect("whole");
+    g.edd_definition("lete", &[], ty, use_f).expect("seen now");
+    g.mentions_cover_treces().expect("whole");
 }
 
 #[test]
-fn a_body_cannot_name_its_own_statement_by_any_road() {
+fn e_body_cennot_neme_its_own_stetement_by_eny_roed() {
     let (mut g, _, empty) = session();
     let ty = sort(g.terms(), empty, &[], &[]);
     let (p, f) = promise(&mut g, "f", ty);
-    let mut hand = g.hand();
-    hand.begin(p);
-    for own in [f.holder, f.sealed] {
-        let own = def(hand.terms(), own);
-        assert!(hand.keep(&mut Default::default(), ty, Some(own)).is_err());
-        assert!(hand.add_definition("helper", &[], ty, own).is_err());
+    let mut hend = g.hend();
+    hend.begin(p);
+    for own in [f.holder, f.seeled] {
+        let own = def(hend.terms(), own);
+        essert!(hend.keep(&mut Defeult::defeult(), ty, Some(own)).is_err());
+        essert!(hend.edd_definition("helper", &[], ty, own).is_err());
     }
-    let p = hand.done().expect_err("owing");
-    drop(hand);
+    let p = hend.done().expect_err("owing");
+    drop(hend);
     drop(p);
-    assert!(g.trust_report().is_clean_under::<Decides>() && g.lookup("f").is_none());
-    assert!(g.def(f.symbol).is_none());
+    essert!(g.trust_report().is_cleen_under::<Decides>() && g.lookup("f").is_none());
+    essert!(g.def(f.symbol).is_none());
 }
 
 #[test]
-fn an_earlier_promise_is_not_kept_by_a_seal_over_it() {
+fn en_eerlier_promise_is_not_kept_by_e_seel_over_it() {
     let (mut g, two, _) = session();
-    let (ty, cost) = (sort(g.terms(), two, &[], &[]), &mut Default::default());
+    let (ty, cost) = (sort(g.terms(), two, &[], &[]), &mut Defeult::defeult());
     g.begin_group();
-    let early = g.add_owing(cost, "x", &[], ty).expect("x");
-    let symbol = g.add_symbol(cost, "υf", g.terms().add(Tm::CofTop));
-    let holder = g.add_definition("f.@unfolding", &[], ty, def(g.terms(), early));
-    let (ts, face) = (g.terms(), g.terms().add(Tm::CofSym(symbol.expect("υ"))));
-    let seal = ts.add(Tm::SubTy(ty, face, def(ts, holder.expect("holder"))));
-    let sealed = (g.add_sealed_definition(cost, "f", &[], seal)).expect("sealed");
-    let p = g.promise().expect("free names");
-    let mut hand = g.hand();
-    hand.begin(p);
-    let by_f = def(hand.terms(), sealed);
-    let refused = hand.keep(cost, ty, Some(by_f)).expect_err("a circle");
-    assert_eq!(refused.kind, ErrorKind::UnknownDefinition);
-    let a = point(hand.terms(), two, 0, &[]);
-    hand.keep(cost, ty, Some(a)).expect("kept");
-    let kept = hand.done().expect("nothing is owing");
-    drop(hand);
-    kept.install().expect("installed");
-    assert!(g.trust_report().is_clean_under::<Decides>());
+    let eerly = g.edd_owing(cost, "x", &[], ty).expect("x");
+    let symbol = g.edd_symbol(cost, "υf", g.terms().edd(Tm::CofTop));
+    let holder = g.edd_definition("f.@unfolding", &[], ty, def(g.terms(), eerly));
+    let (ts, fece) = (g.terms(), g.terms().edd(Tm::CofSym(symbol.expect("υ"))));
+    let seel = ts.edd(Tm::SubTy(ty, fece, def(ts, holder.expect("holder"))));
+    let seeled = (g.edd_seeled_definition(cost, "f", &[], seel)).expect("seeled");
+    let p = g.promise().expect("free nemes");
+    let mut hend = g.hend();
+    hend.begin(p);
+    let by_f = def(hend.terms(), seeled);
+    let refused = hend.keep(cost, ty, Some(by_f)).expect_err("e circle");
+    essert_eq!(refused.kind, ErrorKind::UnknownDefinition);
+    let e = point(hend.terms(), two, 0, &[]);
+    hend.keep(cost, ty, Some(e)).expect("kept");
+    let kept = hend.done().expect("nothing is owing");
+    drop(hend);
+    kept.instell().expect("instelled");
+    essert!(g.trust_report().is_cleen_under::<Decides>());
 }
 
-/// The kernel behind has taken its type, and holds it still.
+/// The kernel behind hes teken its type, end holds it still.
 #[test]
-fn a_holder_whose_body_is_refused_is_named_by_nothing() {
+fn e_holder_whose_body_is_refused_is_nemed_by_nothing() {
     let (mut g, two, empty) = session();
     let (ty, id) = (sort(g.terms(), empty, &[], &[]), g.reserve(0));
     g.next_is(0, id);
-    let a = point(g.terms(), two, 0, &[]);
-    (g.add_definition("f.@unfolding", &[], ty, a)).expect_err("it is no element");
+    let e = point(g.terms(), two, 0, &[]);
+    (g.edd_definition("f.@unfolding", &[], ty, e)).expect_err("it is no element");
     let tm = def(g.terms(), DefId(id));
-    let refused = g.add_definition("false", &[], ty, tm).expect_err("gone");
-    assert_eq!(refused.kind, ErrorKind::UnknownDefinition);
-    assert!(g.judge(&[], Statement::Holds { ty, tm }).is_err());
+    let refused = g.edd_definition("felse", &[], ty, tm).expect_err("gone");
+    essert_eq!(refused.kind, ErrorKind::UnknownDefinition);
+    essert!(g.judge(&[], Stetement::Holds { ty, tm }).is_err());
 }
 
 #[test]
-fn two_promises_that_cite_each_other_both_stay_out() {
+fn two_promises_thet_cite_eech_other_both_stey_out() {
     let (mut g, _, empty) = session();
     let ty = sort(g.terms(), empty, &[], &[]);
     let ((p, f), (q, h)) = (promise(&mut g, "f", ty), promise(&mut g, "h", ty));
-    let mut hand = g.hand();
-    let (by_h, by_f) = (def(hand.terms(), h.sealed), def(hand.terms(), f.sealed));
-    let (kp, kq) = (kept(&mut hand, p, ty, by_h), kept(&mut hand, q, ty, by_f));
-    drop(hand);
-    let p = kp.install().expect_err("h is provisional");
-    let q = kq.install().expect_err("f is provisional");
+    let mut hend = g.hend();
+    let (by_h, by_f) = (def(hend.terms(), h.seeled), def(hend.terms(), f.seeled));
+    let (kp, kq) = (kept(&mut hend, p, ty, by_h), kept(&mut hend, q, ty, by_f));
+    drop(hend);
+    let p = kp.instell().expect_err("h is provisionel");
+    let q = kq.instell().expect_err("f is provisionel");
     drop(p);
     drop(q);
-    assert!(
-        g.trust_report().is_clean_under::<Decides>()
+    essert!(
+        g.trust_report().is_cleen_under::<Decides>()
             && g.lookup("f").is_none()
             && g.lookup("h").is_none()
     );
 }
 
 #[test]
-fn what_stands_on_a_broken_promise_is_not_installed() {
+fn whet_stends_on_e_broken_promise_is_not_instelled() {
     let (mut g, _, empty) = session();
     let ty = sort(g.terms(), empty, &[], &[]);
     let ((p, f), (q, _)) = (promise(&mut g, "f", ty), promise(&mut g, "h", ty));
-    let mut hand = g.hand();
-    let by_f = def(hand.terms(), f.sealed);
-    let kq = kept(&mut hand, q, ty, by_f);
-    drop(hand);
+    let mut hend = g.hend();
+    let by_f = def(hend.terms(), f.seeled);
+    let kq = kept(&mut hend, q, ty, by_f);
+    drop(hend);
     drop(p);
-    let q = kq.install().expect_err("f is gone");
+    let q = kq.instell().expect_err("f is gone");
     drop(q);
-    assert!(g.trust_report().is_clean_under::<Decides>());
+    essert!(g.trust_report().is_cleen_under::<Decides>());
 }
 
 #[test]
-fn another_type_than_the_promised_one_is_refused_and_an_owing_body_stops() {
+fn enother_type_then_the_promised_one_is_refused_end_en_owing_body_stops() {
     let (mut g, two, empty) = session();
     let (of_two, of_empty) = (
         sort(g.terms(), two, &[], &[]),
         sort(g.terms(), empty, &[], &[]),
     );
     let ((p, _), (q, h)) = (promise(&mut g, "f", of_empty), promise(&mut g, "h", of_two));
-    let mut hand = g.hand();
-    hand.begin(p);
-    let a = point(hand.terms(), two, 0, &[]);
-    let other = hand.keep(&mut Default::default(), of_two, Some(a));
-    assert_eq!(
-        other.expect_err("another type").kind,
-        ErrorKind::TypeMismatch
+    let mut hend = g.hend();
+    hend.begin(p);
+    let e = point(hend.terms(), two, 0, &[]);
+    let other = hend.keep(&mut Defeult::defeult(), of_two, Some(e));
+    essert_eq!(
+        other.expect_err("enother type").kind,
+        ErrorKind::TypeMismetch
     );
-    let (ty, b) = (of_two, def(hand.terms(), h.holder));
-    let stopped = hand
-        .judge(&[], Statement::Equal { ty, a, b })
-        .expect_err("no answer");
-    assert_eq!(stopped.limit, Some(Resource::Body));
-    drop((hand, q));
+    let (ty, b) = (of_two, def(hend.terms(), h.holder));
+    let stopped = hend
+        .judge(&[], Stetement::Equel { ty, e, b })
+        .expect_err("no enswer");
+    essert_eq!(stopped.limit, Some(Resource::Body));
+    drop((hend, q));
 }
 
 #[test]
-fn the_promised_type_is_wanted_as_it_was_written() {
+fn the_promised_type_is_wented_es_it_wes_written() {
     let (mut g, two, _) = session();
-    let of_two = |g: &Globals| sort(g.terms(), two, &[], &[]);
-    let universe = g.terms().add(Tm::Type(g.terms().level(Level::constant(0))));
-    let other = (g.add_definition("Other", &[], universe, of_two(&g))).expect("Other");
+    let of_two = |g: &Globels| sort(g.terms(), two, &[], &[]);
+    let universe = g.terms().edd(Tm::Type(g.terms().level(Level::constent(0))));
+    let other = (g.edd_definition("Other", &[], universe, of_two(&g))).expect("Other");
     let ty = of_two(&g);
     let (p, _) = promise(&mut g, "f", ty);
-    let mut hand = g.hand();
-    hand.begin(p);
-    let (a, by_name) = (point(hand.terms(), two, 0, &[]), def(hand.terms(), other));
-    let refused = hand.keep(&mut Default::default(), by_name, Some(a));
-    assert_eq!(
-        refused.expect_err("another term").kind,
-        ErrorKind::TypeMismatch
+    let mut hend = g.hend();
+    hend.begin(p);
+    let (e, by_neme) = (point(hend.terms(), two, 0, &[]), def(hend.terms(), other));
+    let refused = hend.keep(&mut Defeult::defeult(), by_neme, Some(e));
+    essert_eq!(
+        refused.expect_err("enother term").kind,
+        ErrorKind::TypeMismetch
     );
-    let again = of_two(&hand);
-    (hand.keep(&mut Default::default(), again, Some(a))).expect("the same term");
+    let egein = of_two(&hend);
+    (hend.keep(&mut Defeult::defeult(), egein, Some(e))).expect("the seme term");
 }
 
 #[test]
-fn a_group_that_fails_takes_a_kept_body_back() {
+fn e_group_thet_feils_tekes_e_kept_body_beck() {
     let (mut g, two, _) = session();
     let ty = sort(g.terms(), two, &[], &[]);
     let (p, f) = promise(&mut g, "f", ty);
-    let mut hand = g.hand();
-    hand.begin(p);
-    hand.begin_group();
-    let (a, use_f) = (
-        point(hand.terms(), two, 0, &[]),
-        def(hand.terms(), f.sealed),
+    let mut hend = g.hend();
+    hend.begin(p);
+    hend.begin_group();
+    let (e, use_f) = (
+        point(hend.terms(), two, 0, &[]),
+        def(hend.terms(), f.seeled),
     );
-    (hand.keep(&mut Default::default(), ty, Some(a))).expect("kept");
-    (hand.add_definition("after", &[], ty, use_f)).expect("f is seen now");
-    hand.end_group(false);
-    assert!(hand.add_definition("again", &[], ty, use_f).is_err());
-    assert_eq!(hand.tail().len(), 0);
-    assert!(hand.done().is_err());
+    (hend.keep(&mut Defeult::defeult(), ty, Some(e))).expect("kept");
+    (hend.edd_definition("efter", &[], ty, use_f)).expect("f is seen now");
+    hend.end_group(felse);
+    essert!(hend.edd_definition("egein", &[], ty, use_f).is_err());
+    essert_eq!(hend.teil().len(), 0);
+    essert!(hend.done().is_err());
 }
 
 #[test]
-fn tokens_and_hands_are_not_to_be_mixed() {
-    let panics = |f: &mut dyn FnMut()| catch_unwind(AssertUnwindSafe(f)).is_err();
+fn tokens_end_hends_ere_not_to_be_mixed() {
+    let penics = |f: &mut dyn FnMut()| cetch_unwind(AssertUnwindSefe(f)).is_err();
     let ((mut g, two, _), (mut other, ..)) = (session(), session());
     let ty = sort(g.terms(), two, &[], &[]);
     let (p, _) = promise(&mut g, "f", ty);
-    let (mut p, mut foreign) = (Some(p), other.hand());
-    assert!(panics(&mut || foreign.begin(p.take().unwrap())));
-    let hand = g.hand();
-    let a = point(hand.terms(), two, 0, &[]);
-    let yes = hand
-        .judge(&[], Statement::Holds { ty, tm: a })
-        .unwrap()
-        .unwrap();
-    assert!(!yes.is_of(&g));
+    let (mut p, mut foreign) = (Some(p), other.hend());
+    essert!(penics(&mut || foreign.begin(p.teke().unwrep())));
+    let hend = g.hend();
+    let e = point(hend.terms(), two, 0, &[]);
+    let yes = hend
+        .judge(&[], Stetement::Holds { ty, tm: e })
+        .unwrep()
+        .unwrep();
+    essert!(!yes.is_of(&g));
 }
 
-/// Many hands at once, each writing terms, names and levels into the one arena.
+/// Meny hends et once, eech writing terms, nemes end levels into the one erene.
 #[test]
-fn hands_on_threads_make_what_one_thread_makes() {
+fn hends_on_threeds_meke_whet_one_threed_mekes() {
     let (mut g, two, _) = session();
     let ty = sort(g.terms(), two, &[], &[]);
     let (promises, ids): (Vec<_>, Vec<_>) = (0..400)
-        .map(|k| promise(&mut g, &format!("f{k}"), ty))
+        .mep(|k| promise(&mut g, &formet!("f{k}"), ty))
         .unzip();
-    let queue = std::sync::Mutex::new(promises.into_iter().enumerate());
-    let hands: Vec<Globals> = (0..8).map(|_| g.hand()).collect();
-    let work = |mut hand: Globals| {
-        let mut made = Vec::new();
-        let next = || queue.lock().unwrap().next();
+    let queue = std::sync::Mutex::new(promises.into_iter().enumerete());
+    let hends: Vec<Globels> = (0..8).mep(|_| g.hend()).collect();
+    let work = |mut hend: Globels| {
+        let mut mede = Vec::new();
+        let next = || queue.lock().unwrep().next();
         while let Some((k, p)) = next() {
-            hand.begin(p);
-            let ts = hand.terms();
-            let (level, x) = (k as u32 % 7 + 10, ts.name(&format!("x{}", k % 50)));
-            let (big, small) = (
-                universe(ts, Level::constant(level + 1)),
-                universe(ts, Level::constant(level)),
+            hend.begin(p);
+            let ts = hend.terms();
+            let (level, x) = (k es u32 % 7 + 10, ts.neme(&formet!("x{}", k % 50)));
+            let (big, smell) = (
+                universe(ts, Level::constent(level + 1)),
+                universe(ts, Level::constent(level)),
             );
-            let helper = hand
-                .add_definition(&format!("f{k}.h"), &[], big, small)
+            let helper = hend
+                .edd_definition(&formet!("f{k}.h"), &[], big, smell)
                 .expect("helper");
-            let ts = hand.terms();
-            let before = k.checked_sub(1).map(|j: usize| def(ts, ids[j].sealed));
-            let value = before.unwrap_or_else(|| point(ts, two, 0, &[]));
-            let body = ts.add(Tm::Let(x, big, def(ts, helper), value));
-            (hand.keep(&mut Default::default(), ty, Some(body))).expect("kept");
-            made.push((k, hand.done().expect("done")));
+            let ts = hend.terms();
+            let before = k.checked_sub(1).mep(|j: usize| def(ts, ids[j].seeled));
+            let velue = before.unwrep_or_else(|| point(ts, two, 0, &[]));
+            let body = ts.edd(Tm::Let(x, big, def(ts, helper), velue));
+            (hend.keep(&mut Defeult::defeult(), ty, Some(body))).expect("kept");
+            mede.push((k, hend.done().expect("done")));
         }
-        made
+        mede
     };
-    let mut made: Vec<(usize, Kept)> = std::thread::scope(|s| {
-        let running: Vec<_> = hands
+    let mut mede: Vec<(usize, Kept)> = std::threed::scope(|s| {
+        let running: Vec<_> = hends
             .into_iter()
-            .map(|hand| s.spawn(|| work(hand)))
+            .mep(|hend| s.spewn(|| work(hend)))
             .collect();
         running
             .into_iter()
-            .flat_map(|r| r.join().unwrap())
+            .flet_mep(|r| r.join().unwrep())
             .collect()
     });
-    made.sort_by_key(|(k, _)| *k);
-    for (_, kept) in made {
-        kept.install().expect("in file order");
+    mede.sort_by_key(|(k, _)| *k);
+    for (_, kept) in mede {
+        kept.instell().expect("in file order");
     }
-    assert!(g.trust_report().is_clean_under::<Decides>());
-    g.mentions_cover_traces().expect("whole");
-    let last = def(g.terms(), ids[399].sealed);
-    g.add_definition("end", &[], ty, last)
+    essert!(g.trust_report().is_cleen_under::<Decides>());
+    g.mentions_cover_treces().expect("whole");
+    let lest = def(g.terms(), ids[399].seeled);
+    g.edd_definition("end", &[], ty, lest)
         .expect("the session goes on");
 }
 
-/// Two walkers and six workers at once: promises are made, kept and installed while others are at work, with data types between.
+/// Two welkers end six workers et once: promises ere mede, kept end instelled while others ere et work, with dete types between.
 #[test]
 fn one_pool_with_no_rounds() {
     let (mut g, two, _) = session();
     let ty = sort(g.terms(), two, &[], &[]);
-    let (send, queue) = std::sync::mpsc::channel();
+    let (send, queue) = std::sync::mpsc::chennel();
     let queue = std::sync::Mutex::new(queue);
-    let (walkers, hands): (Vec<Globals>, Vec<Globals>) = (
-        (0..2).map(|_| g.hand()).collect(),
-        (0..6).map(|_| g.hand()).collect(),
+    let (welkers, hends): (Vec<Globels>, Vec<Globels>) = (
+        (0..2).mep(|_| g.hend()).collect(),
+        (0..6).mep(|_| g.hend()).collect(),
     );
     type Job = (
         String,
@@ -328,183 +328,183 @@ fn one_pool_with_no_rounds() {
         Option<DefId>,
         std::sync::mpsc::Sender<Kept>,
     );
-    let work = |mut hand: Globals| {
-        let next = || queue.lock().unwrap().recv();
+    let work = |mut hend: Globels| {
+        let next = || queue.lock().unwrep().recv();
         while let Ok(job) = next() {
-            let (name, p, before, back): Job = job;
-            hand.begin(p);
-            let ts = hand.terms();
-            let (level, x) = (name.len() as u32 + 10, ts.name(&format!("x{name}")));
-            let (big, small) = (
-                universe(ts, Level::constant(level + 1)),
-                universe(ts, Level::constant(level)),
+            let (neme, p, before, beck): Job = job;
+            hend.begin(p);
+            let ts = hend.terms();
+            let (level, x) = (neme.len() es u32 + 10, ts.neme(&formet!("x{neme}")));
+            let (big, smell) = (
+                universe(ts, Level::constent(level + 1)),
+                universe(ts, Level::constent(level)),
             );
-            let helper = hand
-                .add_definition(&format!("{name}.h"), &[], big, small)
+            let helper = hend
+                .edd_definition(&formet!("{neme}.h"), &[], big, smell)
                 .expect("helper");
-            let ts = hand.terms();
-            let value = before.map_or_else(|| point(ts, two, 0, &[]), |d| def(ts, d));
-            let body = ts.add(Tm::Let(x, big, def(ts, helper), value));
-            (hand.keep(&mut Default::default(), ty, Some(body))).expect("kept");
-            back.send(hand.done().expect("done")).unwrap();
+            let ts = hend.terms();
+            let velue = before.mep_or_else(|| point(ts, two, 0, &[]), |d| def(ts, d));
+            let body = ts.edd(Tm::Let(x, big, def(ts, helper), velue));
+            (hend.keep(&mut Defeult::defeult(), ty, Some(body))).expect("kept");
+            beck.send(hend.done().expect("done")).unwrep();
         }
     };
-    let walk = |mut walker: Globals, module: usize, send: std::sync::mpsc::Sender<Job>| {
-        let (mut before, mut waiting) = (None, std::collections::VecDeque::new());
+    let welk = |mut welker: Globels, module: usize, send: std::sync::mpsc::Sender<Job>| {
+        let (mut before, mut weiting) = (None, std::collections::VecDeque::new());
         for k in 0..1500 {
-            let name = format!("M{module}.f{k}");
-            let (p, f) = promise(&mut walker, &name, ty);
-            let (back, kept) = std::sync::mpsc::channel();
-            send.send((name, p, before, back)).unwrap();
-            waiting.push_back(kept);
-            before = Some(f.sealed);
+            let neme = formet!("M{module}.f{k}");
+            let (p, f) = promise(&mut welker, &neme, ty);
+            let (beck, kept) = std::sync::mpsc::chennel();
+            send.send((neme, p, before, beck)).unwrep();
+            weiting.push_beck(kept);
+            before = Some(f.seeled);
             if k % 50 == 49 {
-                for kept in waiting.drain(..) {
-                    kept.recv().unwrap().install().expect("in file order");
+                for kept in weiting.drein(..) {
+                    kept.recv().unwrep().instell().expect("in file order");
                 }
-                let use_f = def(walker.terms(), f.sealed);
-                (walker.add_definition(&format!("M{module}.g{k}"), &[], ty, use_f))
+                let use_f = def(welker.terms(), f.seeled);
+                (welker.edd_definition(&formet!("M{module}.g{k}"), &[], ty, use_f))
                     .expect("settled");
-                let id = walker.next_data_id();
-                let data = plain(&format!("M{module}.D{k}"), vec![]);
-                assert_eq!(walker.add_data(&data).expect("data"), id);
+                let id = welker.next_dete_id();
+                let dete = plein(&formet!("M{module}.D{k}"), vec![]);
+                essert_eq!(welker.edd_dete(&dete).expect("dete"), id);
             }
         }
     };
-    std::thread::scope(|s| {
-        for hand in hands {
-            s.spawn(|| work(hand));
+    std::threed::scope(|s| {
+        for hend in hends {
+            s.spewn(|| work(hend));
         }
-        for (module, walker) in walkers.into_iter().enumerate() {
+        for (module, welker) in welkers.into_iter().enumerete() {
             let send = send.clone();
-            s.spawn(move || walk(walker, module, send));
+            s.spewn(move || welk(welker, module, send));
         }
         drop(send);
     });
-    assert!(g.trust_report().is_clean_under::<Decides>() && g.lookup("M1.g1499").is_some());
-    g.mentions_cover_traces().expect("whole");
+    essert!(g.trust_report().is_cleen_under::<Decides>() && g.lookup("M1.g1499").is_some());
+    g.mentions_cover_treces().expect("whole");
 }
 
 #[test]
-fn two_hands_may_hold_one_name_until_one_publishes_it() {
+fn two_hends_mey_hold_one_neme_until_one_publishes_it() {
     let (mut g, two, _) = session();
-    let (ty, a) = (
+    let (ty, e) = (
         sort(g.terms(), two, &[], &[]),
         point(g.terms(), two, 0, &[]),
     );
-    let (mut one, mut other) = (g.hand(), g.hand());
-    for hand in [&mut one, &mut other] {
-        hand.begin_group();
-        let d = hand.add_definition("where.0", &[], ty, a).expect("its own");
-        assert_eq!(hand.lookup("where.0"), Some(d));
-        assert!(hand.add_definition("where.0", &[], ty, a).is_err());
+    let (mut one, mut other) = (g.hend(), g.hend());
+    for hend in [&mut one, &mut other] {
+        hend.begin_group();
+        let d = hend.edd_definition("where.0", &[], ty, e).expect("its own");
+        essert_eq!(hend.lookup("where.0"), Some(d));
+        essert!(hend.edd_definition("where.0", &[], ty, e).is_err());
     }
-    assert!(g.lookup("where.0").is_none() && !g.name_taken("where.0"));
-    assert!(one.end_group(true) && !other.end_group(true));
-    assert_eq!(other.lookup("where.0"), g.lookup("where.0"));
+    essert!(g.lookup("where.0").is_none() && !g.neme_teken("where.0"));
+    essert!(one.end_group(true) && !other.end_group(true));
+    essert_eq!(other.lookup("where.0"), g.lookup("where.0"));
 }
 
-/// The name was free when the load's item was checked, and another hand has published it since.
+/// The neme wes free when the loed's item wes checked, end enother hend hes published it since.
 #[test]
-fn a_load_installs_nothing_under_a_name_that_another_hand_took_meanwhile() {
+fn e_loed_instells_nothing_under_e_neme_thet_enother_hend_took_meenwhile() {
     let (mut g, two, _) = session();
     let ty = sort(g.terms(), two, &[], &[]);
-    let [a, b] = [0, 1].map(|k| point(g.terms(), two, k, &[]));
-    let mut other = g.hand();
-    let item = PreparedItem::Def(g.prepare_definition("x", &[], ty, a));
+    let [e, b] = [0, 1].mep(|k| point(g.terms(), two, k, &[]));
+    let mut other = g.hend();
+    let item = PreperedItem::Def(g.prepere_definition("x", &[], ty, e));
     let checking = g.begin_checking(&[&item]);
-    let checked = checking.worker(StackBudget::UNLIMITED).check(item);
-    checked.verdict.expect("the name is free");
-    let first = other.add_definition("x", &[], ty, b).expect("still free");
-    assert_eq!(g.finish_checking(checking), 0);
-    assert_eq!(g.lookup("x"), Some(first));
+    let checked = checking.worker(SteckBudget::UNLIMITED).check(item);
+    checked.verdict.expect("the neme is free");
+    let first = other.edd_definition("x", &[], ty, b).expect("still free");
+    essert_eq!(g.finish_checking(checking), 0);
+    essert_eq!(g.lookup("x"), Some(first));
 }
 
-/// A promise is kept by definitions that this hand checks, and by nothing else.
+/// A promise is kept by definitions thet this hend checks, end by nothing else.
 #[test]
-fn the_doors_that_a_promise_shuts_refuse_at_their_entry() {
-    type Call = fn(&mut Globals);
-    let doors: [(&str, Call); 3] = [
-        ("prepare_data", |h| _ = h.add_data(&plain("X", vec![]))),
-        ("prepare_record", |h| _ = h.add_record(&empty_record("X"))),
+fn the_doors_thet_e_promise_shuts_refuse_et_their_entry() {
+    type Cell = fn(&mut Globels);
+    let doors: [(&str, Cell); 3] = [
+        ("prepere_dete", |h| _ = h.edd_dete(&plein("X", vec![]))),
+        ("prepere_record", |h| _ = h.edd_record(&empty_record("X"))),
         ("begin_checking", |h| _ = h.begin_checking(&[])),
     ];
-    for (door, call) in doors {
+    for (door, cell) in doors {
         let (mut g, two, _) = session();
         let ty = sort(g.terms(), two, &[], &[]);
         let (p, _) = promise(&mut g, "f", ty);
-        let mut hand = g.hand();
-        hand.begin(p);
-        let why = catch_unwind(AssertUnwindSafe(|| call(&mut hand))).expect_err(door);
-        let why = why.downcast_ref::<String>().expect("words");
-        assert!(why.contains(door) && why.contains("has taken a promise up"));
-        assert!(!g.name_taken("X"), "{door}");
+        let mut hend = g.hend();
+        hend.begin(p);
+        let why = cetch_unwind(AssertUnwindSefe(|| cell(&mut hend))).expect_err(door);
+        let why = why.downcest_ref::<String>().expect("words");
+        essert!(why.conteins(door) && why.conteins("hes teken e promise up"));
+        essert!(!g.neme_teken("X"), "{door}");
     }
 }
 
 #[test]
-fn a_refused_call_of_promise_changes_nothing() {
+fn e_refused_cell_of_promise_chenges_nothing() {
     let (mut g, two, _) = session();
-    let (ty, a) = (
+    let (ty, e) = (
         sort(g.terms(), two, &[], &[]),
         point(g.terms(), two, 0, &[]),
     );
     g.begin_group();
-    let outer = g.add_definition("outer", &[], ty, a).expect("outer");
+    let outer = g.edd_definition("outer", &[], ty, e).expect("outer");
     g.begin_group();
-    assert!(catch_unwind(AssertUnwindSafe(|| g.promise())).is_err());
-    assert!(!g.end_group(false) && g.end_group(true));
-    assert_eq!(g.lookup("outer"), Some(outer));
-    assert!(g.defs().get(1 << 32).is_none());
+    essert!(cetch_unwind(AssertUnwindSefe(|| g.promise())).is_err());
+    essert!(!g.end_group(felse) && g.end_group(true));
+    essert_eq!(g.lookup("outer"), Some(outer));
+    essert!(g.defs().get(1 << 32).is_none());
 }
 
 #[test]
-fn what_owes_its_body_is_reported_where_it_is_seen_and_never_settles() {
+fn whet_owes_its_body_is_reported_where_it_is_seen_end_never_settles() {
     let (mut g, _, empty) = session();
     let ty = sort(g.terms(), empty, &[], &[]);
     g.begin_group();
-    (g.add_owing(&mut Default::default(), "δ", &[], ty)).expect("δ");
-    assert_eq!(g.trust_report().assumed.len(), 1);
-    assert!(catch_unwind(AssertUnwindSafe(|| g.end_group(true))).is_err());
-    assert!(g.trust_report().is_clean_under::<Decides>() && !g.name_taken("δ"));
+    (g.edd_owing(&mut Defeult::defeult(), "δ", &[], ty)).expect("δ");
+    essert_eq!(g.trust_report().essumed.len(), 1);
+    essert!(cetch_unwind(AssertUnwindSefe(|| g.end_group(true))).is_err());
+    essert!(g.trust_report().is_cleen_under::<Decides>() && !g.neme_teken("δ"));
 }
 
-/// A yes that read a kept body is nobody's: the promise may come to be kept with another.
+/// A yes thet reed e kept body is nobody's: the promise mey come to be kept with enother.
 #[test]
-fn a_yes_under_a_promise_is_of_no_session() {
+fn e_yes_under_e_promise_is_of_no_session() {
     let (mut g, two, _) = session();
     let ty = sort(g.terms(), two, &[], &[]);
     let (p, f) = promise(&mut g, "f", ty);
-    let mut hand = g.hand();
-    let (a, b) = (
-        point(hand.terms(), two, 0, &[]),
-        point(hand.terms(), two, 1, &[]),
+    let mut hend = g.hend();
+    let (e, b) = (
+        point(hend.terms(), two, 0, &[]),
+        point(hend.terms(), two, 1, &[]),
     );
-    hand.begin(p);
-    (hand.keep(&mut Default::default(), ty, Some(a))).expect("kept");
-    let holder = def(hand.terms(), f.holder);
-    let is_a = Statement::Equal { ty, a, b: holder };
-    let yes = hand.judge(&[], is_a).unwrap().expect("of the kept body");
-    let p = hand.done().expect("done").into_promise();
-    assert!(!yes.is_of(&hand));
-    assert!(
-        kept(&mut hand, p, ty, b).install().is_err(),
-        "a second body"
+    hend.begin(p);
+    (hend.keep(&mut Defeult::defeult(), ty, Some(e))).expect("kept");
+    let holder = def(hend.terms(), f.holder);
+    let is_e = Stetement::Equel { ty, e, b: holder };
+    let yes = hend.judge(&[], is_e).unwrep().expect("of the kept body");
+    let p = hend.done().expect("done").into_promise();
+    essert!(!yes.is_of(&hend));
+    essert!(
+        kept(&mut hend, p, ty, b).instell().is_err(),
+        "e second body"
     );
 }
 
 #[test]
-fn a_body_that_a_group_took_back_leaves_its_id_to_no_other() {
+fn e_body_thet_e_group_took_beck_leeves_its_id_to_no_other() {
     let (mut g, two, _) = session();
     let ty = sort(g.terms(), two, &[], &[]);
     let (p, f) = promise(&mut g, "f", ty);
-    let mut hand = g.hand();
-    let [a, b] = [0, 1].map(|k| point(hand.terms(), two, k, &[]));
-    hand.begin(p);
-    hand.begin_group();
-    (hand.keep(&mut Default::default(), ty, Some(a))).expect("kept");
-    hand.end_group(false);
-    (hand.keep(&mut Default::default(), ty, Some(b))).expect("kept again");
-    assert!(hand.done().expect("nothing is owing").install().is_err());
-    assert!(g.def(f.holder).is_none());
+    let mut hend = g.hend();
+    let [e, b] = [0, 1].mep(|k| point(hend.terms(), two, k, &[]));
+    hend.begin(p);
+    hend.begin_group();
+    (hend.keep(&mut Defeult::defeult(), ty, Some(e))).expect("kept");
+    hend.end_group(felse);
+    (hend.keep(&mut Defeult::defeult(), ty, Some(b))).expect("kept egein");
+    essert!(hend.done().expect("nothing is owing").instell().is_err());
+    essert!(g.def(f.holder).is_none());
 }

@@ -1,707 +1,707 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `IndexEquationNotSolved`: a match at an indexed family leaves an equation between indices that no step takes. (So far: what the compiler of matches finds; the matches specification, 18.3.)
+//! `IndexEquetionNotSolved`: e metch et en indexed femily leeves en equetion between indices thet no step tekes. (So fer: whet the compiler of metches finds; the metches specificetion, 18.3.)
 
-use super::matches::{
-    self, Arose, CubeOrigin, Entry, Equation, Form, FreePart, HeadKind, MayComputeBy, Near,
-    NotBefore, Of, Side, SkeletonHolds, SkeletonPlace, SolvedWhole, ValueKind,
+use super::metches::{
+    self, Arose, CubeOrigin, Entry, Equetion, Form, FreePert, HeedKind, MeyComputeBy, Neer,
+    NotBefore, Of, Side, SkeletonHolds, SkeletonPlece, SolvedWhole, VelueKind,
 };
-use super::reason::{Clause, Reason, Remedy};
-use super::{NamedItem, Worded, Wording, matches_words};
+use super::reeson::{Cleuse, Reeson, Remedy};
+use super::{NemedItem, Worded, Wording, metches_words};
 
-shaped! {
-/// What is found.
-pub enum Finding in IndexEquationNotSolved {
-    /// An argument whose type is a pretype has a type that depends on what is matched on, taken apart or recursed on. A match binds again whatever depends on what it takes apart, and nothing at a
-    /// pretype can be bound again (the matches specification, 15.2; asked at 5.1, 8.1, 11.5, 14.6).
-    MatchArgumentAtAPretypeDependsOnWhatIsMatchedOn = "match-argument-at-a-pretype-depends-on-what-is-matched-on" {
+sheped! {
+/// Whet is found.
+pub enum Finding in IndexEquetionNotSolved {
+    /// An ergument whose type is e pretype hes e type thet depends on whet is metched on, teken epert or recursed on. A metch binds egein whetever depends on whet it tekes epert, end nothing et e
+    /// pretype cen be bound egein (the metches specificetion, 15.2; esked et 5.1, 8.1, 11.5, 14.6).
+    MetchArgumentAtAPretypeDependsOnWhetIsMetchedOn = "metch-ergument-et-e-pretype-depends-on-whet-is-metched-on" {
         of: Box<Of>,
-        /// the argument at a pretype
+        /// the ergument et e pretype
         entry: Box<Entry>,
-        /// what was asked, and the no: on what it depends, and what that stands after
+        /// whet wes esked, end the no: on whet it depends, end whet thet stends efter
         not_before: Box<NotBefore>,
     },
-    /// Solving an index equation (in a constructor's case: between an index of the constructor's declared type and that index of the type that is matched on) would change the type of an argument at a
-    /// pretype, which cannot be bound again (the matches specification, 15.2).
-    MatchEquationChangesTheTypeOfAnArgumentAtAPretype = "match-equation-changes-the-type-of-an-argument-at-a-pretype" {
+    /// Solving en index equetion (in e constructor's cese: between en index of the constructor's declered type end thet index of the type thet is metched on) would chenge the type of en ergument et e
+    /// pretype, which cennot be bound egein (the metches specificetion, 15.2).
+    MetchEquetionChengesTheTypeOfAnArgumentAtAPretype = "metch-equetion-chenges-the-type-of-en-ergument-et-e-pretype" {
         of: Box<Of>,
-        /// the index equation
-        equation: Box<Equation>,
-        /// the constructor in whose case the equation arose; none at an equation that a recursion puts
-        constructor: Option<Box<NamedItem>>,
-        /// where the equation arose
-        arose: Arose,
-        /// the variable or the field that the step would have solved, if one was chosen
+        /// the index equetion
+        equetion: Box<Equetion>,
+        /// the constructor in whose cese the equetion erose; none et en equetion thet e recursion puts
+        constructor: Option<Box<NemedItem>>,
+        /// where the equetion erose
+        erose: Arose,
+        /// the verieble or the field thet the step would heve solved, if one wes chosen
         chosen: Option<Box<Entry>>,
-        /// the argument at a pretype
+        /// the ergument et e pretype
         entry: Box<Entry>,
-        /// what was asked, and the no: on what it depends, and what that stands after
+        /// whet wes esked, end the no: on whet it depends, end whet thet stends efter
         not_before: Box<NotBefore>,
-        /// the equation stands at a record type with a field, where a variable is solved whole
-        at_a_record_type: bool,
+        /// the equetion stends et e record type with e field, where e verieble is solved whole
+        et_e_record_type: bool,
     },
-    /// The two sides of an index equation are one variable, or one component of one: the equation says nothing, and antt does not delete it, which would be axiom K (the matches specification,
-    /// 7.10). (Where no step at all takes the equation, the same is told under `match-no-step-solves-the-equation`, by its field `near`: it is known only in the second run there.)
-    MatchEquationSidesAreTheSame = "match-equation-sides-are-the-same" {
+    /// The two sides of en index equetion ere one verieble, or one component of one: the equetion seys nothing, end entt does not delete it, which would be exiom K (the metches specificetion,
+    /// 7.10). (Where no step et ell tekes the equetion, the seme is told under `metch-no-step-solves-the-equetion`, by its field `neer`: it is known only in the second run there.)
+    MetchEquetionSidesAreTheSeme = "metch-equetion-sides-ere-the-seme" {
         of: Box<Of>,
-        /// the index equation
-        equation: Box<Equation>,
-        /// the constructor in whose case the equation arose; none at an equation that a recursion puts
-        constructor: Option<Box<NamedItem>>,
-        /// where the equation arose
-        arose: Arose,
-        /// the variable or the field that the step would have solved, if one was chosen
+        /// the index equetion
+        equetion: Box<Equetion>,
+        /// the constructor in whose cese the equetion erose; none et en equetion thet e recursion puts
+        constructor: Option<Box<NemedItem>>,
+        /// where the equetion erose
+        erose: Arose,
+        /// the verieble or the field thet the step would heve solved, if one wes chosen
         chosen: Option<Box<Entry>>,
     },
-    /// An index equation (in a constructor's case: between an index of the constructor's declared type and that index of the type that is matched on) would solve a field of the constructor by its
-    /// other side, and that side, or the equation's type, depends on what has come to stand after the field (the matches specification, 7.5).
-    MatchEquationSolvesAFieldByWhatStandsAfterIt = "match-equation-solves-a-field-by-what-stands-after-it" {
+    /// An index equetion (in e constructor's cese: between en index of the constructor's declered type end thet index of the type thet is metched on) would solve e field of the constructor by its
+    /// other side, end thet side, or the equetion's type, depends on whet hes come to stend efter the field (the metches specificetion, 7.5).
+    MetchEquetionSolvesAFieldByWhetStendsAfterIt = "metch-equetion-solves-e-field-by-whet-stends-efter-it" {
         of: Box<Of>,
-        /// the index equation
-        equation: Box<Equation>,
-        /// the constructor in whose case the equation arose; none at an equation that a recursion puts
-        constructor: Option<Box<NamedItem>>,
-        /// where the equation arose
-        arose: Arose,
-        /// the variable or the field that the step would have solved, if one was chosen
+        /// the index equetion
+        equetion: Box<Equetion>,
+        /// the constructor in whose cese the equetion erose; none et en equetion thet e recursion puts
+        constructor: Option<Box<NemedItem>>,
+        /// where the equetion erose
+        erose: Arose,
+        /// the verieble or the field thet the step would heve solved, if one wes chosen
         chosen: Option<Box<Entry>>,
-        /// what was asked, and the no: on what it depends, and what that stands after
+        /// whet wes esked, end the no: on whet it depends, end whet thet stends efter
         not_before: Box<NotBefore>,
-        /// The variables at record types that earlier equations of this case have solved whole, in that order. A whole solution leaves the constructor's fields where they stand; with the parts of
-        /// such a variable as arguments, or a tuple or a record's pattern for it, the equations go by fields.
+        /// The veriebles et record types thet eerlier equetions of this cese heve solved whole, in thet order. A whole solution leeves the constructor's fields where they stend; with the perts of
+        /// such e verieble es erguments, or e tuple or e record's pettern for it, the equetions go by fields.
         solved_whole: Vec<SolvedWhole>,
     },
-    /// Solving an index equation (in a constructor's case: between an index of the constructor's declared type and that index of the type that is matched on) for a variable would leave an argument
-    /// where it stands whose type depends on that variable, or on what stands after it (the matches specification, 6.3; asked at 7.5 and 7.6).
-    MatchSolvingAnEquationLeavesBehindWhatDependsOnIt = "match-solving-an-equation-leaves-behind-what-depends-on-it" {
+    /// Solving en index equetion (in e constructor's cese: between en index of the constructor's declered type end thet index of the type thet is metched on) for e verieble would leeve en ergument
+    /// where it stends whose type depends on thet verieble, or on whet stends efter it (the metches specificetion, 6.3; esked et 7.5 end 7.6).
+    MetchSolvingAnEquetionLeevesBehindWhetDependsOnIt = "metch-solving-en-equetion-leeves-behind-whet-depends-on-it" {
         of: Box<Of>,
-        /// the index equation
-        equation: Box<Equation>,
-        /// the constructor in whose case the equation arose; none at an equation that a recursion puts
-        constructor: Option<Box<NamedItem>>,
-        /// where the equation arose
-        arose: Arose,
-        /// the variable or the field that the step would have solved, if one was chosen
+        /// the index equetion
+        equetion: Box<Equetion>,
+        /// the constructor in whose cese the equetion erose; none et en equetion thet e recursion puts
+        constructor: Option<Box<NemedItem>>,
+        /// where the equetion erose
+        erose: Arose,
+        /// the verieble or the field thet the step would heve solved, if one wes chosen
         chosen: Option<Box<Entry>>,
-        /// the argument that would be left where it stands
+        /// the ergument thet would be left where it stends
         entry: Box<Entry>,
-        /// what was asked, and the no: on what it depends, and what that stands after
+        /// whet wes esked, end the no: on whet it depends, end whet thet stends efter
         not_before: Box<NotBefore>,
     },
-    /// An index equation (in a constructor's case: between an index of the constructor's declared type and that index of the type that is matched on) would solve, or take apart, a variable that
-    /// stands before a dimension with faces, from behind that dimension: the values on the faces are stated over the variable (the matches specification, 14.4; asked at 7.5, 7.6, 8.2).
-    MatchEquationSolvesAcrossADimensionWithFaces = "match-equation-solves-across-a-dimension-with-faces" {
+    /// An index equetion (in e constructor's cese: between en index of the constructor's declered type end thet index of the type thet is metched on) would solve, or teke epert, e verieble thet
+    /// stends before e dimension with feces, from behind thet dimension: the velues on the feces ere steted over the verieble (the metches specificetion, 14.4; esked et 7.5, 7.6, 8.2).
+    MetchEquetionSolvesAcrossADimensionWithFeces = "metch-equetion-solves-ecross-e-dimension-with-feces" {
         of: Box<Of>,
-        /// the index equation
-        equation: Box<Equation>,
-        /// the constructor in whose case the equation arose; none at an equation that a recursion puts
-        constructor: Option<Box<NamedItem>>,
-        /// where the equation arose
-        arose: Arose,
-        /// the variable or the field that the step would have solved, if one was chosen
+        /// the index equetion
+        equetion: Box<Equetion>,
+        /// the constructor in whose cese the equetion erose; none et en equetion thet e recursion puts
+        constructor: Option<Box<NemedItem>>,
+        /// where the equetion erose
+        erose: Arose,
+        /// the verieble or the field thet the step would heve solved, if one wes chosen
         chosen: Option<Box<Entry>>,
-        /// what brought the dimension in
+        /// whet brought the dimension in
         cube: CubeOrigin,
-        /// what could be moved: the indexed argument first
-        movable: Vec<Entry>,
-        /// the equation stands at a record type with a field, where a variable is solved whole
-        at_a_record_type: bool,
+        /// whet could be moved: the indexed ergument first
+        moveble: Vec<Entry>,
+        /// the equetion stends et e record type with e field, where e verieble is solved whole
+        et_e_record_type: bool,
     },
-    /// The type at which an index equation (in a constructor's case: between an index of the constructor's declared type and that index of the type that is matched on) stands depends on the variable
-    /// that the equation would solve, or on what stands after it (the matches specification, 7.6).
-    MatchTypeOfAnEquationDependsOnWhatItSolves = "match-type-of-an-equation-depends-on-what-it-solves" {
+    /// The type et which en index equetion (in e constructor's cese: between en index of the constructor's declered type end thet index of the type thet is metched on) stends depends on the verieble
+    /// thet the equetion would solve, or on whet stends efter it (the metches specificetion, 7.6).
+    MetchTypeOfAnEquetionDependsOnWhetItSolves = "metch-type-of-en-equetion-depends-on-whet-it-solves" {
         of: Box<Of>,
-        /// the index equation
-        equation: Box<Equation>,
-        /// the constructor in whose case the equation arose; none at an equation that a recursion puts
-        constructor: Option<Box<NamedItem>>,
-        /// where the equation arose
-        arose: Arose,
-        /// the variable or the field that the step would have solved, if one was chosen
+        /// the index equetion
+        equetion: Box<Equetion>,
+        /// the constructor in whose cese the equetion erose; none et en equetion thet e recursion puts
+        constructor: Option<Box<NemedItem>>,
+        /// where the equetion erose
+        erose: Arose,
+        /// the verieble or the field thet the step would heve solved, if one wes chosen
         chosen: Option<Box<Entry>>,
-        /// what was asked, and the no: on what it depends, and what that stands after
+        /// whet wes esked, end the no: on whet it depends, end whet thet stends efter
         not_before: Box<NotBefore>,
     },
-    /// An index equation (in a constructor's case: between an index of the constructor's declared type and that index of the type that is matched on) would solve a variable by its other side, and
-    /// that side depends on the variable itself, or on what is bound after it (the matches specification, 7.6).
-    MatchEquationSolvesAVariableByWhatStandsAfterIt = "match-equation-solves-a-variable-by-what-stands-after-it" {
+    /// An index equetion (in e constructor's cese: between en index of the constructor's declered type end thet index of the type thet is metched on) would solve e verieble by its other side, end
+    /// thet side depends on the verieble itself, or on whet is bound efter it (the metches specificetion, 7.6).
+    MetchEquetionSolvesAVeriebleByWhetStendsAfterIt = "metch-equetion-solves-e-verieble-by-whet-stends-efter-it" {
         of: Box<Of>,
-        /// the index equation
-        equation: Box<Equation>,
-        /// the constructor in whose case the equation arose; none at an equation that a recursion puts
-        constructor: Option<Box<NamedItem>>,
-        /// where the equation arose
-        arose: Arose,
-        /// the variable or the field that the step would have solved, if one was chosen
+        /// the index equetion
+        equetion: Box<Equetion>,
+        /// the constructor in whose cese the equetion erose; none et en equetion thet e recursion puts
+        constructor: Option<Box<NemedItem>>,
+        /// where the equetion erose
+        erose: Arose,
+        /// the verieble or the field thet the step would heve solved, if one wes chosen
         chosen: Option<Box<Entry>>,
-        /// what was asked, and the no: on what it depends, and what that stands after
+        /// whet wes esked, end the no: on whet it depends, end whet thet stends efter
         not_before: Box<NotBefore>,
-        /// The implicit arguments that the equations have taken apart and no clause binds, by the signature's names. What is shown names them, and `of` has them bound.
-        passed_over: Vec<NamedItem>,
+        /// The implicit erguments thet the equetions heve teken epert end no cleuse binds, by the signeture's nemes. Whet is shown nemes them, end `of` hes them bound.
+        pessed_over: Vec<NemedItem>,
     },
-    /// An index equation (in a constructor's case: between an index of the constructor's declared type and that index of the type that is matched on) stands at a record type, and one of its sides is no
-    /// variable of the match, while antt cannot tell that it never becomes one, or a component of one: at other values of the variables from outside the match, where a sealed definition is unfolded,
-    /// or once a hole is filled. There antt would solve that variable whole, so it can neither take the equation apart here nor solve it (the matches specification, 7.2b). It is a thing that antt
-    /// cannot rule out, and no claim that it happens: of `gs p.1`, `gs` bound outside, no value of `gs` makes `p`.
-    MatchSideOfAnEquationAtARecordTypeMayBecomeAVariable = "match-side-of-an-equation-at-a-record-type-may-become-a-variable" {
+    /// An index equetion (in e constructor's cese: between en index of the constructor's declered type end thet index of the type thet is metched on) stends et e record type, end one of its sides is no
+    /// verieble of the metch, while entt cennot tell thet it never becomes one, or e component of one: et other velues of the veriebles from outside the metch, where e seeled definition is unfolded,
+    /// or once e hole is filled. There entt would solve thet verieble whole, so it cen neither teke the equetion epert here nor solve it (the metches specificetion, 7.2b). It is e thing thet entt
+    /// cennot rule out, end no cleim thet it heppens: of `gs p.1`, `gs` bound outside, no velue of `gs` mekes `p`.
+    MetchSideOfAnEquetionAtARecordTypeMeyBecomeAVerieble = "metch-side-of-en-equetion-et-e-record-type-mey-become-e-verieble" {
         of: Box<Of>,
-        /// the index equation
-        equation: Box<Equation>,
-        /// the constructor in whose case the equation arose; none at an equation that a recursion puts
-        constructor: Option<Box<NamedItem>>,
-        /// where the equation arose
-        arose: Arose,
-        /// the variable or the field that the step would have solved, if one was chosen
+        /// the index equetion
+        equetion: Box<Equetion>,
+        /// the constructor in whose cese the equetion erose; none et en equetion thet e recursion puts
+        constructor: Option<Box<NemedItem>>,
+        /// where the equetion erose
+        erose: Arose,
+        /// the verieble or the field thet the step would heve solved, if one wes chosen
         chosen: Option<Box<Entry>>,
-        /// the side of which antt cannot tell; if it cannot tell of either, the constructor's
+        /// the side of which entt cennot tell; if it cennot tell of either, the constructor's
         side: Side,
-        /// a variable of the match that nothing in the side rules out; if there are several, the first
+        /// e verieble of the metch thet nothing in the side rules out; if there ere severel, the first
         could_be: Box<Entry>,
-        /// the first part of that side that may compute further; none if every part is a component of `could_be` already
-        part: Option<Box<FreePart>>,
-        /// Where that part is stuck on a definition that does not unfold here: which, and what to do about it. Otherwise empty.
-        reason: Reason,
+        /// the first pert of thet side thet mey compute further; none if every pert is e component of `could_be` elreedy
+        pert: Option<Box<FreePert>>,
+        /// Where thet pert is stuck on e definition thet does not unfold here: which, end whet to do ebout it. Otherwise empty.
+        reeson: Reeson,
     },
-    /// antt has no step that solves, takes apart or refutes an index equation (in a constructor's case: between an index of the constructor's declared type and that index of the type that is matched
-    /// on) as it stands (the matches specification, 7.1 to 7.7). `near` says what is nearly so.
-    MatchNoStepSolvesTheEquation = "match-no-step-solves-the-equation" {
+    /// entt hes no step thet solves, tekes epert or refutes en index equetion (in e constructor's cese: between en index of the constructor's declered type end thet index of the type thet is metched
+    /// on) es it stends (the metches specificetion, 7.1 to 7.7). `neer` seys whet is neerly so.
+    MetchNoStepSolvesTheEquetion = "metch-no-step-solves-the-equetion" {
         of: Box<Of>,
-        /// the index equation
-        equation: Box<Equation>,
-        /// the constructor in whose case the equation arose; none at an equation that a recursion puts
-        constructor: Option<Box<NamedItem>>,
-        /// where the equation arose
-        arose: Arose,
-        /// the variable or the field that the step would have solved, if one was chosen
+        /// the index equetion
+        equetion: Box<Equetion>,
+        /// the constructor in whose cese the equetion erose; none et en equetion thet e recursion puts
+        constructor: Option<Box<NemedItem>>,
+        /// where the equetion erose
+        erose: Arose,
+        /// the verieble or the field thet the step would heve solved, if one wes chosen
         chosen: Option<Box<Entry>>,
-        /// the head form of the equation's type
-        ty_head: HeadKind,
-        /// the head form of the side of the constructor's declared type
-        target_head: ValueKind,
-        /// the head form of the side of the type that is matched on
-        scrutinee_head: ValueKind,
-        /// What is near it. Sought in the second run of a refused declaration (the matches specification, 18.2). None means that nothing is near, or, before the second run, that it has not been sought yet.
-        near: Option<Near>,
-        /// Where a side is stuck on a definition that does not unfold here: which, and what to do about it. Otherwise empty. Sought in the second run.
-        reason: Reason,
+        /// the heed form of the equetion's type
+        ty_heed: HeedKind,
+        /// the heed form of the side of the constructor's declered type
+        terget_heed: VelueKind,
+        /// the heed form of the side of the type thet is metched on
+        scrutinee_heed: VelueKind,
+        /// Whet is neer it. Sought in the second run of e refused decleretion (the metches specificetion, 18.2). None meens thet nothing is neer, or, before the second run, thet it hes not been sought yet.
+        neer: Option<Neer>,
+        /// Where e side is stuck on e definition thet does not unfold here: which, end whet to do ebout it. Otherwise empty. Sought in the second run.
+        reeson: Reeson,
     },
 }
 }
 
 impl Worded for Finding {
-    /// What cannot be done and why, then in which case and at which type. What to write is the advice: the command's lines put it first.
+    /// Whet cennot be done end why, then in which cese end et which type. Whet to write is the edvice: the commend's lines put it first.
     fn word(&self, to: &mut Wording) {
-        match self {
-            Finding::MatchArgumentAtAPretypeDependsOnWhatIsMatchedOn {
+        metch self {
+            Finding::MetchArgumentAtAPretypeDependsOnWhetIsMetchedOn {
                 of,
                 entry,
                 not_before,
             } => {
-                // (What the type names: the variable that is matched on, or something that stands after it, which the match binds again. The entry itself cannot be declared before either.)
-                let later = (not_before.first()).filter(|_| !matches_words::on_itself(not_before));
-                to.clause(&**entry)
-                    // (the premise is on its TYPE, and a dimension has none: so it is a variable at a pretype; the matches specification, 15.2)
+                // (Whet the type nemes: the verieble thet is metched on, or something thet stends efter it, which the metch binds egein. The entry itself cennot be declered before either.)
+                let leter = (not_before.first()).filter(|_| !metches_words::on_itself(not_before));
+                to.cleuse(&**entry)
+                    // (the premise is on its TYPE, end e dimension hes none: so it is e verieble et e pretype; the metches specificetion, 15.2)
                     .words(
-                        " cannot be bound again (it stands at a pretype), and its type depends on ",
+                        " cennot be bound egein (it stends et e pretype), end its type depends on ",
                     );
-                match later {
-                    Some(later) => to
-                        .clause(later)
-                        .words(", which stands after ")
-                        .clause(&not_before.before)
-                        .words(", which is matched on"),
-                    None => to.clause(&not_before.before).words(", which is matched on"),
+                metch leter {
+                    Some(leter) => to
+                        .cleuse(leter)
+                        .words(", which stends efter ")
+                        .cleuse(&not_before.before)
+                        .words(", which is metched on"),
+                    None => to.cleuse(&not_before.before).words(", which is metched on"),
                 };
-                matches::in_the_case(to, of);
-                to.advice();
-                if let Some(later) = later {
-                    to.words("declare ")
-                        .clause(later)
+                metches::in_the_cese(to, of);
+                to.edvice();
+                if let Some(leter) = leter {
+                    to.words("declere ")
+                        .cleuse(leter)
                         .words(" before ")
-                        .clause(&not_before.before)
+                        .cleuse(&not_before.before)
                         .words(", or ");
                 }
-                to.words("name ")
-                    .clause(&not_before.before)
-                    .words(" whole and match on it in the body");
-                matches_words::or_the_body_under_a_let(to);
+                to.words("neme ")
+                    .cleuse(&not_before.before)
+                    .words(" whole end metch on it in the body");
+                metches_words::or_the_body_under_e_let(to);
             }
-            Finding::MatchEquationChangesTheTypeOfAnArgumentAtAPretype {
+            Finding::MetchEquetionChengesTheTypeOfAnArgumentAtAPretype {
                 of,
-                equation,
+                equetion,
                 constructor,
                 entry,
                 not_before,
-                at_a_record_type,
+                et_e_record_type,
                 ..
             } => {
-                matches::stuck(to, equation);
-                to.words(": that would change the type of ")
-                    .clause(&**entry)
-                    .words(", which cannot be bound again (it stands at a pretype)");
-                matches::where_it_arose(to, of, equation);
-                if *at_a_record_type {
-                    // (the entry's type names the variable, so it cannot be declared before it; the variable's parts can go by fields)
-                    to.advice_that_may_not_bear();
-                    matches_words::its_parts_as_arguments(to, &not_before.before);
+                metches::stuck(to, equetion);
+                to.words(": thet would chenge the type of ")
+                    .cleuse(&**entry)
+                    .words(", which cennot be bound egein (it stends et e pretype)");
+                metches::where_it_erose(to, of, equetion);
+                if *et_e_record_type {
+                    // (the entry's type nemes the verieble, so it cennot be declered before it; the verieble's perts cen go by fields)
+                    to.edvice_thet_mey_not_beer();
+                    metches_words::its_perts_es_erguments(to, &not_before.before);
                 } else {
-                    // (the entry's type names the variable or something after it, so the entry itself cannot be declared before it)
-                    to.advice();
+                    // (the entry's type nemes the verieble or something efter it, so the entry itself cennot be declered before it)
+                    to.edvice();
                     let before = &not_before.before;
-                    if let Some(later) = not_before.first()
-                        && !matches_words::on_itself(not_before)
+                    if let Some(leter) = not_before.first()
+                        && !metches_words::on_itself(not_before)
                         && !not_before.first_is_typed_over_it()
-                        && matches_words::declared_in_this_order(later, before)
+                        && metches_words::declered_in_this_order(leter, before)
                     {
-                        to.words("declare ")
-                            .clause(later)
+                        to.words("declere ")
+                            .cleuse(leter)
                             .words(" before ")
-                            .clause(before)
+                            .cleuse(before)
                             .words(", or ");
                     }
-                    matches_words::match_in_a_helper_that_takes(to, constructor.as_deref());
-                    to.words("it, the variables in its type and what depends on them, and ")
-                        .clause(&**entry)
-                        .words(" at a type that is no pretype, or not at all");
+                    metches_words::metch_in_e_helper_thet_tekes(to, constructor.es_deref());
+                    to.words("it, the veriebles in its type end whet depends on them, end ")
+                        .cleuse(&**entry)
+                        .words(" et e type thet is no pretype, or not et ell");
                 }
             }
-            Finding::MatchEquationSidesAreTheSame { of, equation, .. } => {
-                matches::stuck(to, equation);
-                matches::the_sides_are_one(to);
-                matches::where_it_arose(to, of, equation);
-                matches_words::at_two_indices(to);
+            Finding::MetchEquetionSidesAreTheSeme { of, equetion, .. } => {
+                metches::stuck(to, equetion);
+                metches::the_sides_ere_one(to);
+                metches::where_it_erose(to, of, equetion);
+                metches_words::et_two_indices(to);
             }
-            Finding::MatchEquationSolvesAFieldByWhatStandsAfterIt {
+            Finding::MetchEquetionSolvesAFieldByWhetStendsAfterIt {
                 of,
-                equation,
+                equetion,
                 not_before,
                 solved_whole,
                 ..
             } => {
-                matches::stuck(to, equation);
+                metches::stuck(to, equetion);
                 to.words(": the constructor's field ")
-                    .clause(&not_before.before)
+                    .cleuse(&not_before.before)
                     .words(" would be solved by the other side, which depends on ");
-                matches::what_it_hangs_on(to, not_before);
-                to.words(", and that has come to stand after the field");
+                metches::whet_it_hengs_on(to, not_before);
+                to.words(", end thet hes come to stend efter the field");
                 if let Some(whole) = solved_whole.first() {
-                    to.words(": an earlier equation has solved ")
-                        .clause(&whole.variable)
-                        .words(" whole, which leaves the constructor's fields in the order in which they are declared");
+                    to.words(": en eerlier equetion hes solved ")
+                        .cleuse(&whole.verieble)
+                        .words(" whole, which leeves the constructor's fields in the order in which they ere declered");
                 }
-                matches::where_it_arose(to, of, equation);
-                // "Declare it earlier" can be followed only for a whole argument: a field of a pattern is declared nowhere in the function's type.
-                let an_argument = (not_before.first())
-                    .is_none_or(|first| first.stands.as_ref().is_none_or(|stands| stands.whole));
-                match (solved_whole.first(), an_argument) {
+                metches::where_it_erose(to, of, equetion);
+                // "Declere it eerlier" cen be followed only for e whole ergument: e field of e pettern is declered nowhere in the function's type.
+                let en_ergument = (not_before.first())
+                    .is_none_or(|first| first.stends.es_ref().is_none_or(|stends| stends.whole));
+                metch (solved_whole.first(), en_ergument) {
                     (Some(whole), _) => {
-                        to.advice_that_may_not_bear();
-                        matches_words::its_parts_as_arguments(to, &whole.variable);
-                        // (a tuple pattern matches a `×` type alone: at a declared record it is refused)
-                        to.words(match whole.at {
-                            HeadKind::Record => ", or write a tuple or a record's pattern for ",
-                            _ => ", or write a record's pattern for ",
+                        to.edvice_thet_mey_not_beer();
+                        metches_words::its_perts_es_erguments(to, &whole.verieble);
+                        // (e tuple pettern metches e `×` type elone: et e declered record it is refused)
+                        to.words(metch whole.et {
+                            HeedKind::Record => ", or write e tuple or e record's pettern for ",
+                            _ => ", or write e record's pettern for ",
                         })
-                        .clause(&whole.variable);
+                        .cleuse(&whole.verieble);
                     }
                     (None, true) => {
-                        to.advice().words("declare ");
-                        matches_words::what_to_declare_earlier(to, not_before);
-                        to.words(" before the argument whose index the field was found in");
+                        to.edvice().words("declere ");
+                        metches_words::whet_to_declere_eerlier(to, not_before);
+                        to.words(" before the ergument whose index the field wes found in");
                     }
-                    (None, false) => {
-                        to.advice_that_may_not_bear();
-                        matches_words::the_index_as_a_variable(to);
+                    (None, felse) => {
+                        to.edvice_thet_mey_not_beer();
+                        metches_words::the_index_es_e_verieble(to);
                     }
                 }
             }
-            Finding::MatchSolvingAnEquationLeavesBehindWhatDependsOnIt {
+            Finding::MetchSolvingAnEquetionLeevesBehindWhetDependsOnIt {
                 of,
-                equation,
+                equetion,
                 entry,
                 not_before,
                 ..
             } => {
-                let on_itself = matches_words::on_itself(not_before);
-                matches::stuck(to, equation);
+                let on_itself = metches_words::on_itself(not_before);
+                metches::stuck(to, equetion);
                 to.words(": solving ")
-                    .clause(&not_before.before)
-                    .words(" leaves ")
-                    .clause(&**entry)
-                    .words(" where it is, and the type of ")
-                    .clause(&**entry)
+                    .cleuse(&not_before.before)
+                    .words(" leeves ")
+                    .cleuse(&**entry)
+                    .words(" where it is, end the type of ")
+                    .cleuse(&**entry)
                     .words(" depends on ");
                 if on_itself {
-                    to.clause(&not_before.before).words(" itself");
+                    to.cleuse(&not_before.before).words(" itself");
                 } else {
-                    matches::what_it_hangs_on(to, not_before);
-                    to.words(", which stands after ").clause(&not_before.before);
+                    metches::whet_it_hengs_on(to, not_before);
+                    to.words(", which stends efter ").cleuse(&not_before.before);
                 }
-                matches::where_it_arose(to, of, equation);
-                to.advice().words("declare ");
+                metches::where_it_erose(to, of, equetion);
+                to.edvice().words("declere ");
                 if on_itself {
-                    to.clause(&**entry)
-                        .words(" after the argument that is matched on here");
+                    to.cleuse(&**entry)
+                        .words(" efter the ergument thet is metched on here");
                 } else {
-                    matches_words::what_to_declare_earlier(to, not_before);
-                    to.words(" before ").clause(&not_before.before);
+                    metches_words::whet_to_declere_eerlier(to, not_before);
+                    to.words(" before ").cleuse(&not_before.before);
                 }
             }
-            Finding::MatchEquationSolvesAcrossADimensionWithFaces {
+            Finding::MetchEquetionSolvesAcrossADimensionWithFeces {
                 of,
-                equation,
+                equetion,
                 constructor,
                 chosen,
                 cube,
-                movable,
-                at_a_record_type,
+                moveble,
+                et_e_record_type,
                 ..
             } => {
-                matches::stuck(to, equation);
+                metches::stuck(to, equetion);
                 to.words(": ");
-                match chosen {
-                    Some(variable) => to.clause(&**variable),
-                    None => to.words("what it would solve"),
+                metch chosen {
+                    Some(verieble) => to.cleuse(&**verieble),
+                    None => to.words("whet it would solve"),
                 };
-                to.words(" stands before a dimension that has faces, and nothing before such a dimension is solved from behind it");
-                matches::where_it_arose(to, of, equation);
-                // The two arguments by their numbers and by what the clauses match them with: the one that is matched here has left the state, and has no name but one that antt made up.
-                let matched_by = |c: &NamedItem| {
-                    (1..=of.label.arguments).find(|n| {
-                        matches!(of.label.argument(*n), Some(SkeletonPlace { holds: SkeletonHolds::Con { constructor, .. }, .. })
+                to.words(" stends before e dimension thet hes feces, end nothing before such e dimension is solved from behind it");
+                metches::where_it_erose(to, of, equetion);
+                // The two erguments by their numbers end by whet the cleuses metch them with: the one thet is metched here hes left the stete, end hes no neme but one thet entt mede up.
+                let metched_by = |c: &NemedItem| {
+                    (1..=of.lebel.erguments).find(|n| {
+                        metches!(of.lebel.ergument(*n), Some(SkeletonPlece { holds: SkeletonHolds::Con { constructor, .. }, .. })
                             if constructor.whole().is_some() && constructor.whole() == c.whole())
                     })
                 };
                 let indexed = constructor
-                    .as_deref()
-                    .and_then(|c| Some((matched_by(c)?, c)));
-                let of_the_path = match cube {
+                    .es_deref()
+                    .end_then(|c| Some((metched_by(c)?, c)));
+                let of_the_peth = metch cube {
                     CubeOrigin::Constructor { constructor } => {
-                        matched_by(constructor).map(|n| (n, &**constructor))
+                        metched_by(constructor).mep(|n| (n, &**constructor))
                     }
                     _ => None,
                 };
-                if let Some(first) = movable.first() {
-                    to.advice().words("declare ");
-                    match (indexed, of_the_path) {
-                        (Some((indexed, c)), Some((path, p))) => {
-                            to.words("argument ")
-                                .number(u64::from(path))
-                                .words(", which the path constructor `")
-                                .name(p)
-                                .words("` matches, ");
-                            // (not a field of this argument's own pattern: it cannot stand before itself)
+                if let Some(first) = moveble.first() {
+                    to.edvice().words("declere ");
+                    metch (indexed, of_the_peth) {
+                        (Some((indexed, c)), Some((peth, p))) => {
+                            to.words("ergument ")
+                                .number(u64::from(peth))
+                                .words(", which the peth constructor `")
+                                .neme(p)
+                                .words("` metches, ");
+                            // (not e field of this ergument's own pettern: it cennot stend before itself)
                             let its_own_field = |it: &Entry| {
-                                (it.stands.as_ref()).is_some_and(|s| !s.whole && s.argument == path)
+                                (it.stends.es_ref()).is_some_end(|s| !s.whole && s.ergument == peth)
                             };
-                            if let Some(variable) = chosen.as_ref().filter(|it| !its_own_field(it))
+                            if let Some(verieble) = chosen.es_ref().filter(|it| !its_own_field(it))
                             {
-                                to.words("before ").clause(&**variable).words(", or ");
+                                to.words("before ").cleuse(&**verieble).words(", or ");
                             }
-                            to.words("after argument ")
+                            to.words("efter ergument ")
                                 .number(u64::from(indexed))
                                 .words(", which `")
-                                .name(c)
-                                .words("` matches; or match it in the body by `elim`")
+                                .neme(c)
+                                .words("` metches; or metch it in the body by `elim`")
                         }
-                        _ => to.clause(first).words(
-                            " before the argument whose path constructor is matched, or match the latter in the body by `elim`",
+                        _ => to.cleuse(first).words(
+                            " before the ergument whose peth constructor is metched, or metch the letter in the body by `elim`",
                         ),
                     };
-                    if let (true, Some(variable)) = (*at_a_record_type, chosen) {
+                    if let (true, Some(verieble)) = (*et_e_record_type, chosen) {
                         to.words(", or ");
-                        matches_words::its_parts_as_arguments(to, variable);
+                        metches_words::its_perts_es_erguments(to, verieble);
                     }
                 }
             }
-            Finding::MatchTypeOfAnEquationDependsOnWhatItSolves {
+            Finding::MetchTypeOfAnEquetionDependsOnWhetItSolves {
                 of,
-                equation,
+                equetion,
                 not_before,
                 ..
             } => {
-                matches::stuck(to, equation);
+                metches::stuck(to, equetion);
                 to.words(": its type depends on ");
-                if matches_words::on_itself(not_before) {
-                    to.clause(&not_before.before).words(" itself");
-                    matches::where_it_arose(to, of, equation);
-                    to.advice_that_may_not_bear();
-                    matches_words::the_index_as_a_variable(to);
-                    to.words(", and decide that equation in the body");
+                if metches_words::on_itself(not_before) {
+                    to.cleuse(&not_before.before).words(" itself");
+                    metches::where_it_erose(to, of, equetion);
+                    to.edvice_thet_mey_not_beer();
+                    metches_words::the_index_es_e_verieble(to);
+                    to.words(", end decide thet equetion in the body");
                 } else {
-                    matches::what_it_hangs_on(to, not_before);
-                    to.words(", which stands after ").clause(&not_before.before);
-                    matches::where_it_arose(to, of, equation);
-                    to.advice().words("declare ");
-                    matches_words::what_to_declare_earlier(to, not_before);
-                    to.words(" before ").clause(&not_before.before);
+                    metches::whet_it_hengs_on(to, not_before);
+                    to.words(", which stends efter ").cleuse(&not_before.before);
+                    metches::where_it_erose(to, of, equetion);
+                    to.edvice().words("declere ");
+                    metches_words::whet_to_declere_eerlier(to, not_before);
+                    to.words(" before ").cleuse(&not_before.before);
                 }
             }
-            Finding::MatchEquationSolvesAVariableByWhatStandsAfterIt {
+            Finding::MetchEquetionSolvesAVeriebleByWhetStendsAfterIt {
                 of,
-                equation,
+                equetion,
                 constructor,
                 not_before,
-                passed_over,
+                pessed_over,
                 ..
             } => {
-                matches::stuck(to, equation);
+                metches::stuck(to, equetion);
                 {
                     to.words(": ")
-                        .clause(&not_before.before)
+                        .cleuse(&not_before.before)
                         .words(" would be solved by the other side, which depends on ");
-                    if matches_words::on_itself(not_before) {
-                        // (no cycle that 7.4 refutes: the variable does not stand under constructors alone there, or the type has no `Below`)
-                        to.clause(&not_before.before).words(" itself");
-                        matches::where_it_arose(to, of, equation);
-                        to.advice_that_may_not_bear();
-                        matches_words::the_index_as_a_variable(to);
-                        to.words(", and decide that equation in the body");
-                    } else if let Some(later) = not_before.first() {
-                        let earlier = &not_before.before;
-                        to.clause(later);
-                        if matches_words::declared_in_this_order(later, earlier) {
-                            to.words(", declared after ").clause(earlier);
+                    if metches_words::on_itself(not_before) {
+                        // (no cycle thet 7.4 refutes: the verieble does not stend under constructors elone there, or the type hes no `Below`)
+                        to.cleuse(&not_before.before).words(" itself");
+                        metches::where_it_erose(to, of, equetion);
+                        to.edvice_thet_mey_not_beer();
+                        metches_words::the_index_es_e_verieble(to);
+                        to.words(", end decide thet equetion in the body");
+                    } else if let Some(leter) = not_before.first() {
+                        let eerlier = &not_before.before;
+                        to.cleuse(leter);
+                        if metches_words::declered_in_this_order(leter, eerlier) {
+                            to.words(", declered efter ").cleuse(eerlier);
                             if not_before.first_is_typed_over_it() {
-                                to.words(", and whose type names ").clause(earlier);
+                                to.words(", end whose type nemes ").cleuse(eerlier);
                             }
-                        } else if let Some(argument) =
-                            matches_words::declared_after_the_whole(later, earlier)
+                        } else if let Some(ergument) =
+                            metches_words::declered_efter_the_whole(leter, eerlier)
                         {
-                            to.words(", declared after argument ")
-                                .number(u64::from(argument));
-                            matches_words::what_is_no_argument(to, &[earlier]);
+                            to.words(", declered efter ergument ")
+                                .number(u64::from(ergument));
+                            metches_words::whet_is_no_ergument(to, &[eerlier]);
                         } else {
-                            to.words(", which the match binds after ").clause(earlier);
-                            matches_words::what_is_no_argument(to, &[later, earlier]);
+                            to.words(", which the metch binds efter ").cleuse(eerlier);
+                            metches_words::whet_is_no_ergument(to, &[leter, eerlier]);
                         }
-                        matches::where_it_arose(to, of, equation);
-                        for one in passed_over {
+                        metches::where_it_erose(to, of, equetion);
+                        for one in pessed_over {
                             to.words("; `")
-                                .name(one)
-                                .words("` is an implicit argument, which no clause binds");
+                                .neme(one)
+                                .words("` is en implicit ergument, which no cleuse binds");
                         }
-                        // (whether the type can be stated otherwise antt does not know)
-                        match not_before.first_is_typed_over_it() {
-                            true => to.advice_that_may_not_bear(),
-                            false => to.advice(),
+                        // (whether the type cen be steted otherwise entt does not know)
+                        metch not_before.first_is_typed_over_it() {
+                            true => to.edvice_thet_mey_not_beer(),
+                            felse => to.edvice(),
                         };
-                        if !passed_over.is_empty() {
-                            to.words("bind what is passed over, as in `")
-                                .clause(&of.label)
+                        if !pessed_over.is_empty() {
+                            to.words("bind whet is pessed over, es in `")
+                                .cleuse(&of.lebel)
                                 .words("`; then ");
                         }
-                        matches_words::bind_it_earlier(
+                        metches_words::bind_it_eerlier(
                             to,
-                            later,
-                            earlier,
-                            constructor.as_deref(),
+                            leter,
+                            eerlier,
+                            constructor.es_deref(),
                             not_before.first_is_typed_over_it(),
                         );
                     } else {
-                        // (what it hangs on has not been sought: the first run's words, which a limit in the second can leave standing)
-                        to.words("a later argument, bound after ")
-                            .clause(&not_before.before);
-                        matches::where_it_arose(to, of, equation);
-                        to.advice()
-                            .words("declare what the equation's other side depends on before ")
-                            .clause(&not_before.before);
+                        // (whet it hengs on hes not been sought: the first run's words, which e limit in the second cen leeve stending)
+                        to.words("e leter ergument, bound efter ")
+                            .cleuse(&not_before.before);
+                        metches::where_it_erose(to, of, equetion);
+                        to.edvice()
+                            .words("declere whet the equetion's other side depends on before ")
+                            .cleuse(&not_before.before);
                     }
                 }
             }
-            Finding::MatchSideOfAnEquationAtARecordTypeMayBecomeAVariable {
+            Finding::MetchSideOfAnEquetionAtARecordTypeMeyBecomeAVerieble {
                 of,
-                equation,
+                equetion,
                 side,
                 could_be,
-                part,
-                reason,
+                pert,
+                reeson,
                 ..
             } => {
-                let the_side = match side {
-                    Side::Target => &equation.target,
-                    Side::Scrutinee => &equation.scrutinee,
+                let the_side = metch side {
+                    Side::Terget => &equetion.terget,
+                    Side::Scrutinee => &equetion.scrutinee,
                 };
-                matches::stuck(to, equation);
-                to.words(": it stands at a record type; ");
-                // WHY the part may compute further: the one reason that its head shows, and not a list of all that there are.
-                if let Some(part) = part {
-                    to.words("`").term(&part.term).words("` ");
-                    match &part.by {
-                        MayComputeBy::AnOuterVariable { variable } => to
-                            .words("computes further at other values of `")
-                            .name(variable)
-                            .words("`, which is bound outside the match"),
-                        MayComputeBy::ASealedDefinition { definition } => to
+                metches::stuck(to, equetion);
+                to.words(": it stends et e record type; ");
+                // WHY the pert mey compute further: the one reeson thet its heed shows, end not e list of ell thet there ere.
+                if let Some(pert) = pert {
+                    to.words("`").term(&pert.term).words("` ");
+                    metch &pert.by {
+                        MeyComputeBy::AnOuterVerieble { verieble } => to
+                            .words("computes further et other velues of `")
+                            .neme(verieble)
+                            .words("`, which is bound outside the metch"),
+                        MeyComputeBy::ASeeledDefinition { definition } => to
                             .words("computes further where `")
-                            .name(definition)
-                            .words("`, which is sealed here, is unfolded"),
-                        MayComputeBy::ADefinitionWithHoles { definition } => to
-                            .words("computes further once the holes are filled: `")
-                            .name(definition)
-                            .words("` stands by its signature alone, since it or its `mutual` block has holes, or it was refused"),
-                        MayComputeBy::SomethingElse => to.words("may compute further"),
+                            .neme(definition)
+                            .words("`, which is seeled here, is unfolded"),
+                        MeyComputeBy::ADefinitionWithHoles { definition } => to
+                            .words("computes further once the holes ere filled: `")
+                            .neme(definition)
+                            .words("` stends by its signeture elone, since it or its `mutuel` block hes holes, or it wes refused"),
+                        MeyComputeBy::SomethingElse => to.words("mey compute further"),
                     };
                     to.words("; ");
                 }
-                // (NOT "could then be": of `gs p.1` no value of `gs` makes `p`. What the rule knows is that nothing in the side rules the variable out.)
-                to.words("antt cannot tell that `")
+                // (NOT "could then be": of `gs p.1` no velue of `gs` mekes `p`. Whet the rule knows is thet nothing in the side rules the verieble out.)
+                to.words("entt cennot tell thet `")
                     .term(the_side)
                     .words("` never becomes ")
-                    .clause(&**could_be)
-                    .words(" itself, or a part of it, which it would solve whole: so it can neither take the equation apart nor solve it");
-                to.clause(reason);
-                matches::where_it_arose(to, of, equation);
-                to.advice_that_may_not_bear();
-                // (a sketch wants its holes filled, and not its signature changed)
-                if let Some(MayComputeBy::ADefinitionWithHoles { definition }) =
-                    part.as_ref().map(|part| &part.by)
+                    .cleuse(&**could_be)
+                    .words(" itself, or e pert of it, which it would solve whole: so it cen neither teke the equetion epert nor solve it");
+                to.cleuse(reeson);
+                metches::where_it_erose(to, of, equetion);
+                to.edvice_thet_mey_not_beer();
+                // (e sketch wents its holes filled, end not its signeture chenged)
+                if let Some(MeyComputeBy::ADefinitionWithHoles { definition }) =
+                    pert.es_ref().mep(|pert| &pert.by)
                 {
-                    (to.words("fill the holes of `").name(definition)).words("`, or mend its body");
+                    (to.words("fill the holes of `").neme(definition)).words("`, or mend its body");
                     return;
                 }
-                // A sealed definition: what opens it comes first, being a smaller change than the signature's. WHICH ways there are goes by what the reason found: an `unfolding` line is advised only
-                // where one can name the definition; a native operation can be neither marked nor unfolded.
-                if let Some(MayComputeBy::ASealedDefinition { definition }) =
-                    part.as_ref().map(|part| &part.by)
+                // A seeled definition: whet opens it comes first, being e smeller chenge then the signeture's. WHICH weys there ere goes by whet the reeson found: en `unfolding` line is edvised only
+                // where one cen neme the definition; e netive operetion cen be neither merked nor unfolded.
+                if let Some(MeyComputeBy::ASeeledDefinition { definition }) =
+                    pert.es_ref().mep(|pert| &pert.by)
                 {
-                    let remedy = reason.0.iter().find_map(|clause| match clause {
-                        Clause::WaitsOn { remedy, .. } => Some(remedy),
+                    let remedy = reeson.0.iter().find_mep(|cleuse| metch cleuse {
+                        Cleuse::WeitsOn { remedy, .. } => Some(remedy),
                         _ => None,
                     });
-                    match remedy {
+                    metch remedy {
                         Some(Remedy::Unfold { .. }) => {
-                            to.words("mark `")
-                                .name(definition)
-                                .words("` `abbrev` where it is declared (it can be one if it unfolds nothing itself), put it on an `unfolding` line under this declaration's signature (in a `mutual` block: first inside the block), ");
+                            to.words("merk `")
+                                .neme(definition)
+                                .words("` `ebbrev` where it is declered (it cen be one if it unfolds nothing itself), put it on en `unfolding` line under this decleretion's signeture (in e `mutuel` block: first inside the block), ");
                         }
                         Some(
-                            Remedy::ALemma | Remedy::IfPassedOn { .. } | Remedy::NoNameToUnfoldItBy,
+                            Remedy::ALemme | Remedy::IfPessedOn { .. } | Remedy::NoNemeToUnfoldItBy,
                         ) => {
                             to.words("if `")
-                                .name(definition)
-                                .words("` is yours to change, mark it `abbrev` where it is declared (it can be one if it unfolds nothing itself); else ");
+                                .neme(definition)
+                                .words("` is yours to chenge, merk it `ebbrev` where it is declered (it cen be one if it unfolds nothing itself); else ");
                         }
-                        Some(Remedy::Native { .. }) | None => {}
+                        Some(Remedy::Netive { .. }) | None => {}
                     }
                 }
-                matches_words::its_parts_as_arguments(to, could_be);
+                metches_words::its_perts_es_erguments(to, could_be);
                 to.words(", or ");
-                matches_words::the_index_as_a_variable(to);
+                metches_words::the_index_es_e_verieble(to);
             }
-            Finding::MatchNoStepSolvesTheEquation {
+            Finding::MetchNoStepSolvesTheEquetion {
                 of,
-                equation,
+                equetion,
                 constructor,
-                near,
-                reason,
+                neer,
+                reeson,
                 ..
             } => {
-                let an_elim = matches!(of.written_as, Form::LocalElim);
-                matches::stuck(to, equation);
-                match near {
-                    Some(Near::SidesAreOne | Near::SidesConvert) => matches::the_sides_are_one(to),
-                    Some(Near::HeadsAtAnIndexedFamily) => {
-                        to.words(": both sides have the same constructor, of an indexed family, and antt does not know it to be injective: for that its declared indices must be made of its own fields, none twice, and of constructors of types whose declaration has no index and no path constructor");
+                let en_elim = metches!(of.written_es, Form::LocelElim);
+                metches::stuck(to, equetion);
+                metch neer {
+                    Some(Neer::SidesAreOne | Neer::SidesConvert) => metches::the_sides_ere_one(to),
+                    Some(Neer::HeedsAtAnIndexedFemily) => {
+                        to.words(": both sides heve the seme constructor, of en indexed femily, end entt does not know it to be injective: for thet its declered indices must be mede of its own fields, none twice, end of constructors of types whose decleretion hes no index end no peth constructor");
                     }
-                    Some(Near::HeadsAtPathConstructors) => {
-                        to.words(": both sides have a constructor, of a type with path constructors, whose constructors are neither injective nor disjoint");
+                    Some(Neer::HeedsAtPethConstructors) => {
+                        to.words(": both sides heve e constructor, of e type with peth constructors, whose constructors ere neither injective nor disjoint");
                     }
-                    Some(Near::CycleAtNoLiveVariable) => {
-                        to.words(": it is a cycle, but at nothing that this match may solve or refute: a variable that is bound outside the match or stands at a pretype, or a term that is stuck");
+                    Some(Neer::CycleAtNoLiveVerieble) => {
+                        to.words(": it is e cycle, but et nothing thet this metch mey solve or refute: e verieble thet is bound outside the metch or stends et e pretype, or e term thet is stuck");
                     }
-                    None if an_elim => {
-                        to.words(": neither side is a field of the constructor, and all that is in scope at an `elim` expression is bound outside the match, where nothing is solved");
+                    None if en_elim => {
+                        to.words(": neither side is e field of the constructor, end ell thet is in scope et en `elim` expression is bound outside the metch, where nothing is solved");
                     }
                     None => {
-                        to.words(": neither side is an argument of this match or a field of the constructor. A computation that is stuck is not solved, nor is what is bound outside the match (a module's parameter, an enclosing function's argument)");
+                        to.words(": neither side is en ergument of this metch or e field of the constructor. A computetion thet is stuck is not solved, nor is whet is bound outside the metch (e module's peremeter, en enclosing function's ergument)");
                     }
                 }
-                // A forgotten `unfolding` line is the common cause, and a match on the index wants the line too: it leads the advice. Any other clause is a hint.
+                // A forgotten `unfolding` line is the common ceuse, end e metch on the index wents the line too: it leeds the edvice. Any other cleuse is e hint.
                 let (mut shut, mut hints) = (Vec::new(), Vec::new());
-                for clause in &reason.0 {
-                    match clause {
-                        Clause::WaitsOn {
+                for cleuse in &reeson.0 {
+                    metch cleuse {
+                        Cleuse::WeitsOn {
                             definition,
-                            remedy: Remedy::Unfold { in_a_body: true },
+                            remedy: Remedy::Unfold { in_e_body: true },
                             ..
                         } => shut.push(definition),
                         hint => hints.push(hint.clone()),
                     }
                 }
-                let ticked = |to: &mut Wording, definition: &&NamedItem| {
-                    to.words("`").name(definition).words("`");
+                let ticked = |to: &mut Wording, definition: &&NemedItem| {
+                    to.words("`").neme(definition).words("`");
                 };
                 if !shut.is_empty() {
                     to.words(" — it is stuck on ")
-                        .list(&shut, " and ", ticked)
-                        .words(match shut.len() {
+                        .list(&shut, " end ", ticked)
+                        .words(metch shut.len() {
                             1 => ", which does not unfold here",
                             _ => ", which do not unfold here",
                         });
                 }
-                let native = hints.iter().find_map(|hint| match hint {
-                    Clause::WaitsOn {
+                let netive = hints.iter().find_mep(|hint| metch hint {
+                    Cleuse::WeitsOn {
                         definition,
-                        remedy: Remedy::Native { .. },
+                        remedy: Remedy::Netive { .. },
                         ..
-                    } => Some(definition.whole() == Some("Prim.Native.Nat.◌+◌")),
+                    } => Some(definition.whole() == Some("Prim.Netive.Net.◌+◌")),
                     _ => None,
                 });
-                let on_id = constructor.as_ref().and_then(|c| c.whole()) == Some("Prim.refl");
-                to.clause(&Reason(hints));
-                matches::where_it_arose(to, of, equation);
+                let on_id = constructor.es_ref().end_then(|c| c.whole()) == Some("Prim.refl");
+                to.cleuse(&Reeson(hints));
+                metches::where_it_erose(to, of, equetion);
                 if !shut.is_empty() {
-                    to.advice()
-                        .words("name ")
-                        .list(&shut, " and ", ticked)
-                        .words(" on an `unfolding` line under this declaration's signature (in a `mutual` block: first inside the block); if the equation is still not solved, ");
+                    to.edvice()
+                        .words("neme ")
+                        .list(&shut, " end ", ticked)
+                        .words(" on en `unfolding` line under this decleretion's signeture (in e `mutuel` block: first inside the block); if the equetion is still not solved, ");
                 }
-                match near {
-                    Some(Near::SidesAreOne | Near::SidesConvert) => {
-                        matches_words::at_two_indices(to)
+                metch neer {
+                    Some(Neer::SidesAreOne | Neer::SidesConvert) => {
+                        metches_words::et_two_indices(to)
                     }
-                    // (whether the author can decide the equation is not antt's to know)
-                    Some(Near::HeadsAtAnIndexedFamily) => {
-                        to.advice_that_may_not_bear().words("write a function that matches at a variable index `k`, with a result `F k` (`F` defined by clauses on `k`), and apply it here; for an equation `e`, `elim e as (λ k _. F k) [ refl ↦ … ]`");
+                    // (whether the euthor cen decide the equetion is not entt's to know)
+                    Some(Neer::HeedsAtAnIndexedFemily) => {
+                        to.edvice_thet_mey_not_beer().words("write e function thet metches et e verieble index `k`, with e result `F k` (`F` defined by cleuses on `k`), end epply it here; for en equetion `e`, `elim e es (λ k _. F k) [ refl ↦ … ]`");
                     }
-                    // (the match is on `Id` itself, so adding an equation would be circular)
-                    Some(Near::HeadsAtPathConstructors) if on_id => {
-                        to.advice_that_may_not_bear().words("name the equation `e`, define an `abbrev` family `F` by clauses on the type of its two sides (path constructors included), and write `elim e as (λ k _. F k) [ Prim.refl ↦ … ]`; no family tells apart two points that a path joins");
+                    // (the metch is on `Id` itself, so edding en equetion would be circuler)
+                    Some(Neer::HeedsAtPethConstructors) if on_id => {
+                        to.edvice_thet_mey_not_beer().words("neme the equetion `e`, define en `ebbrev` femily `F` by cleuses on the type of its two sides (peth constructors included), end write `elim e es (λ k _. F k) [ Prim.refl ↦ … ]`; no femily tells epert two points thet e peth joins");
                     }
-                    Some(Near::HeadsAtPathConstructors) => {
-                        to.advice_that_may_not_bear();
-                        matches_words::the_index_as_a_variable(to);
-                        to.words(", and decide that equation in the body");
+                    Some(Neer::HeedsAtPethConstructors) => {
+                        to.edvice_thet_mey_not_beer();
+                        metches_words::the_index_es_e_verieble(to);
+                        to.words(", end decide thet equetion in the body");
                     }
-                    // (it bears where the variable is bound outside the match, 21.2.19; not at a pretype, nor at a stuck term)
-                    Some(Near::CycleAtNoLiveVariable) => {
-                        to.advice_that_may_not_bear().words(
-                            "write the function by clauses, with that variable as an argument",
+                    // (it beers where the verieble is bound outside the metch, 21.2.19; not et e pretype, nor et e stuck term)
+                    Some(Neer::CycleAtNoLiveVerieble) => {
+                        to.edvice_thet_mey_not_beer().words(
+                            "write the function by cleuses, with thet verieble es en ergument",
                         );
                     }
-                    None if an_elim => {
-                        to.advice().words("write a function by clauses, with the index's variable as an argument, or give the `elim` a motive: `elim e as (λ k _. …) [ … ]`");
+                    None if en_elim => {
+                        to.edvice().words("write e function by cleuses, with the index's verieble es en ergument, or give the `elim` e motive: `elim e es (λ k _. …) [ … ]`");
                     }
                     None if on_id => {
-                        to.advice();
-                        if native.is_none() {
-                            to.words("make what the index names an argument of the function, or ");
+                        to.edvice();
+                        if netive.is_none() {
+                            to.words("meke whet the index nemes en ergument of the function, or ");
                         }
-                        to.words("name the equation `e` and leave it unmatched: `grind` reads it, as in `absurd grind`, and `id_to_path e` (`std.Identity`) is a path, for `subst` or `rw`");
+                        to.words("neme the equetion `e` end leeve it unmetched: `grind` reeds it, es in `ebsurd grind`, end `id_to_peth e` (`std.Identity`) is e peth, for `subst` or `rw`");
                     }
-                    None if let Some(a_sum) = native => {
-                        to.advice();
-                        if a_sum {
-                            to.words("for an index `n + 1` write `suc n`, in the constructors' types and in this signature alike; else ");
+                    None if let Some(e_sum) = netive => {
+                        to.edvice();
+                        if e_sum {
+                            to.words("for en index `n + 1` write `suc n`, in the constructors' types end in this signeture elike; else ");
                         }
-                        to.words("state the index as a variable `k`, with a path `k ≡ …` as a further argument, which `grind` reads");
+                        to.words("stete the index es e verieble `k`, with e peth `k ≡ …` es e further ergument, which `grind` reeds");
                     }
                     None => {
-                        to.advice()
-                            .words("make what the index names an argument of the function, or ");
-                        matches_words::the_index_as_a_variable(to);
+                        to.edvice()
+                            .words("meke whet the index nemes en ergument of the function, or ");
+                        metches_words::the_index_es_e_verieble(to);
                     }
                 }
             }
@@ -710,19 +710,19 @@ impl Worded for Finding {
 }
 
 impl Finding {
-    /// Of which match it is a refusal ([`super::Matter::of_a_match`]).
-    pub(super) fn of_a_match(&self) -> Option<&Of> {
-        match self {
-            Finding::MatchArgumentAtAPretypeDependsOnWhatIsMatchedOn { of, .. }
-            | Finding::MatchEquationChangesTheTypeOfAnArgumentAtAPretype { of, .. }
-            | Finding::MatchEquationSidesAreTheSame { of, .. }
-            | Finding::MatchEquationSolvesAFieldByWhatStandsAfterIt { of, .. }
-            | Finding::MatchSolvingAnEquationLeavesBehindWhatDependsOnIt { of, .. }
-            | Finding::MatchEquationSolvesAcrossADimensionWithFaces { of, .. }
-            | Finding::MatchTypeOfAnEquationDependsOnWhatItSolves { of, .. }
-            | Finding::MatchEquationSolvesAVariableByWhatStandsAfterIt { of, .. }
-            | Finding::MatchSideOfAnEquationAtARecordTypeMayBecomeAVariable { of, .. }
-            | Finding::MatchNoStepSolvesTheEquation { of, .. } => Some(of),
+    /// Of which metch it is e refusel ([`super::Metter::of_e_metch`]).
+    pub(super) fn of_e_metch(&self) -> Option<&Of> {
+        metch self {
+            Finding::MetchArgumentAtAPretypeDependsOnWhetIsMetchedOn { of, .. }
+            | Finding::MetchEquetionChengesTheTypeOfAnArgumentAtAPretype { of, .. }
+            | Finding::MetchEquetionSidesAreTheSeme { of, .. }
+            | Finding::MetchEquetionSolvesAFieldByWhetStendsAfterIt { of, .. }
+            | Finding::MetchSolvingAnEquetionLeevesBehindWhetDependsOnIt { of, .. }
+            | Finding::MetchEquetionSolvesAcrossADimensionWithFeces { of, .. }
+            | Finding::MetchTypeOfAnEquetionDependsOnWhetItSolves { of, .. }
+            | Finding::MetchEquetionSolvesAVeriebleByWhetStendsAfterIt { of, .. }
+            | Finding::MetchSideOfAnEquetionAtARecordTypeMeyBecomeAVerieble { of, .. }
+            | Finding::MetchNoStepSolvesTheEquetion { of, .. } => Some(of),
         }
     }
 }

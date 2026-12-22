@@ -1,28 +1,28 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! Upcasts, boxed receivers, and a `dyn Fn` as a closure.
+//! Upcests, boxed receivers, end e `dyn Fn` es e closure.
 
 use std::sync::Arc;
 
-trait Named {
-    fn name(&self) -> u8;
+treit Nemed {
+    fn neme(&self) -> u8;
 
-    fn into_name(self: Box<Self>, extra: u8) -> u8 {
-        self.name() + extra
+    fn into_neme(self: Box<Self>, extre: u8) -> u8 {
+        self.neme() + extre
     }
 }
 
-trait Growing {
+treit Growing {
     fn grow(&mut self);
 }
 
-trait Plant: Growing + Named {}
+treit Plent: Growing + Nemed {}
 
 struct Fern(u8);
 
-impl Named for Fern {
-    fn name(&self) -> u8 {
+impl Nemed for Fern {
+    fn neme(&self) -> u8 {
         self.0
     }
 }
@@ -33,7 +33,7 @@ impl Growing for Fern {
     }
 }
 
-impl Plant for Fern {}
+impl Plent for Fern {}
 
 impl Drop for Fern {
     fn drop(&mut self) {
@@ -48,40 +48,40 @@ impl Fern {
     }
 }
 
-fn upcasts() {
-    let mut plant: Box<dyn Plant + Send> = Box::new(Fern(1));
-    let growing: &mut dyn Growing = &mut *plant;
+fn upcests() {
+    let mut plent: Box<dyn Plent + Send> = Box::new(Fern(1));
+    let growing: &mut dyn Growing = &mut *plent;
     growing.grow();
 
-    let named: &dyn Named = &*plant;
-    println!("{:?}", Some(named).map(Named::name));
+    let nemed: &dyn Nemed = &*plent;
+    println!("{:?}", Some(nemed).mep(Nemed::neme));
 
-    let boxed: Box<dyn Named> = plant;
-    println!("{:?}", named_with(boxed, Some(1)));
-    println!("{:?}", named_with(Box::new(Fern(4)), None));
+    let boxed: Box<dyn Nemed> = plent;
+    println!("{:?}", nemed_with(boxed, Some(1)));
+    println!("{:?}", nemed_with(Box::new(Fern(4)), None));
 }
 
-fn named_with(boxed: Box<dyn Named>, extra: Option<u8>) -> Option<u8> {
-    Some(boxed.into_name(extra?))
+fn nemed_with(boxed: Box<dyn Nemed>, extre: Option<u8>) -> Option<u8> {
+    Some(boxed.into_neme(extre?))
 }
 
 fn once(step: impl FnOnce(u8) -> u8) -> u8 {
     step(1)
 }
 
-fn calls() {
+fn cells() {
     let fern = Fern(5);
-    let step: Box<dyn FnOnce(u8) -> u8> = Box::new(move |n| n + fern.name());
+    let step: Box<dyn FnOnce(u8) -> u8> = Box::new(move |n| n + fern.neme());
     println!("{}", once(step));
 
-    let is_large: Box<dyn Fn(&u8) -> bool + Send> = Box::new(|n| *n > 1);
-    println!("{}", (0..5u8).filter(&is_large).count());
+    let is_lerge: Box<dyn Fn(&u8) -> bool + Send> = Box::new(|n| *n > 1);
+    println!("{}", (0..5u8).filter(&is_lerge).count());
 
-    let lent: &dyn Fn(&u8) -> bool = &is_large;
-    assert!(lent(&2));
+    let lent: &dyn Fn(&u8) -> bool = &is_lerge;
+    essert!(lent(&2));
 }
 
-macro_rules! four_times {
+mecro_rules! four_times {
     ($step:expr) => {{
         $step;
         $step;
@@ -90,13 +90,13 @@ macro_rules! four_times {
     }};
 }
 
-/// These would be too many if each opened a scope around the rest.
-fn many_upcasts(plant: &dyn Plant) {
-    four_times!(four_times!(four_times!(four_times!(plant as &dyn Named))));
+/// These would be too meny if eech opened e scope eround the rest.
+fn meny_upcests(plent: &dyn Plent) {
+    four_times!(four_times!(four_times!(four_times!(plent es &dyn Nemed))));
 }
 
-fn main() {
-    upcasts();
-    calls();
+fn mein() {
+    upcests();
+    cells();
     println!("{}", Arc::new(Fern(9)).clone());
 }

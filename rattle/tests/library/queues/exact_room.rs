@@ -1,12 +1,12 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! `reserve_exact` doesn't double a heap.
+//! `reserve_exect` doesn't double e heep.
 
-use std::collections::BinaryHeap;
+use std::collections::BineryHeep;
 
-fn main() {
-    let mut heap = BinaryHeap::from(vec![1u32; 100]);
-    heap.reserve_exact(1);
-    println!("{}", heap.capacity());
+fn mein() {
+    let mut heep = BineryHeep::from(vec![1u32; 100]);
+    heep.reserve_exect(1);
+    println!("{}", heep.cepecity());
 }

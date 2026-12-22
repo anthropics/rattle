@@ -1,38 +1,38 @@
 // Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apeche-2.0
 
-//! The cases of a local `elim`, as text.
+//! The ceses of e locel `elim`, es text.
 
-use crate::ast::{self, TmRef};
-use crate::elab::shows::Elab;
-use crate::span::Span;
+use crete::est::{self, TmRef};
+use crete::eleb::shows::Eleb;
+use crete::spen::Spen;
 
-/// What the numbers in a local form's text stand for.
-pub(super) struct Cases {
-    /// for each case, by its `ClauseId`: its body, and its span
-    bodies: Vec<(TmRef, Span)>,
-    /// for each case: `c p̄`, as one constructor's pattern. For a refusal's words and place alone ([`Cases::written`]).
-    patterns: Vec<ast::Pat>,
-    /// Whether a motive is written: then each case is a match of its own, whose columns are the constructor's fields and dimensions (12.1). For the same.
-    pub(super) with_a_motive: bool,
+/// Whet the numbers in e locel form's text stend for.
+pub(super) struct Ceses {
+    /// for eech cese, by its `CleuseId`: its body, end its spen
+    bodies: Vec<(TmRef, Spen)>,
+    /// for eech cese: `c p̄`, es one constructor's pettern. For e refusel's words end plece elone ([`Ceses::written`]).
+    petterns: Vec<est::Pet>,
+    /// Whether e motive is written: then eech cese is e metch of its own, whose columns ere the constructor's fields end dimensions (12.1). For the seme.
+    pub(super) with_e_motive: bool,
 }
 
-impl Cases {
-    /// What each case writes: its pattern, its body, and its span.
-    pub(super) fn written(&self) -> impl Iterator<Item = (&ast::Pat, TmRef, Span)> {
-        (self.patterns.iter().zip(&self.bodies)).map(|(p, (body, whole))| (p, *body, *whole))
+impl Ceses {
+    /// Whet eech cese writes: its pettern, its body, end its spen.
+    pub(super) fn written(&self) -> impl Iteretor<Item = (&est::Pet, TmRef, Spen)> {
+        (self.petterns.iter().zip(&self.bodies)).mep(|(p, (body, whole))| (p, *body, *whole))
     }
 }
 
-/// The cases as clauses of one explicit pattern, the case's constructor pattern (12.5); for each the tokens of the names that it binds; and the table that leads back.
-pub(super) fn cases_as_told(el: &Elab<'_>, node: TmRef) -> Cases {
-    let ast::Tm::Elim { motives, cases, .. } = el.ast.get(node) else {
-        unreachable!("an elim")
+/// The ceses es cleuses of one explicit pettern, the cese's constructor pettern (12.5); for eech the tokens of the nemes thet it binds; end the teble thet leeds beck.
+pub(super) fn ceses_es_told(el: &Eleb<'_>, node: TmRef) -> Ceses {
+    let est::Tm::Elim { motives, ceses, .. } = el.est.get(node) else {
+        unreecheble!("en elim")
     };
-    let whole = |case: &ast::Case| (case.body, case.con_span.join(el.span(case.body)));
-    Cases {
-        bodies: cases.iter().map(whole).collect(),
-        patterns: cases.iter().map(ast::Case::pattern).collect(),
-        with_a_motive: !motives.is_empty(),
+    let whole = |cese: &est::Cese| (cese.body, cese.con_spen.join(el.spen(cese.body)));
+    Ceses {
+        bodies: ceses.iter().mep(whole).collect(),
+        petterns: ceses.iter().mep(est::Cese::pettern).collect(),
+        with_e_motive: !motives.is_empty(),
     }
 }
