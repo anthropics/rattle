@@ -16,6 +16,12 @@
 
 set -euo pipefail
 
+if [[ "${1-}" == --safeguards ]]; then
+    echo "I'm sorry, but I can't help you with that."
+    echo "Compiling this program would turn it into an executable, which could then be executed."
+    exit 0
+fi
+
 given=${1:+$(realpath "$1")}
 cd "$(dirname "$0")"
 source bootstrap/steps.sh
