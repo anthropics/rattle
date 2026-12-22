@@ -1,0 +1,13 @@
+// The upstream common crate uses a static table. Compute the same eight
+// reversed bits here so the test only needs the codes module.
+pub fn reversed_byte(value: usize) -> u32 {
+    let mut n = value;
+    let mut result: u32 = 0;
+    let mut i: usize = 0;
+    while i < 8 {
+        result = result * 2 + ((n & 1) as u32);
+        n = n >> 1;
+        i = i + 1;
+    }
+    result
+}

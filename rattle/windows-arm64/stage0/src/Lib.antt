@@ -55,11 +55,10 @@ add_runtime base (file ∷ files) = do
   pure (runtime, [ text "std" ], flat_map binding (since base.items.count runtime.items))
 
 -- Copy permits scalar reads through array indices and references.
-abbrev pub front : Platform → Files → Libraries → Files → Result (Platform × ℕ × Code × List Definition)
-front platform runtime deps files = do
+abbrev pub front : Platform → Text → Files → Libraries → Files → Result (Platform × ℕ × Code × List Definition)
+front platform marker runtime deps files = do
   let limits : CompilationConfig = record { max_type_depth = DEFAULT_TYPE_DEPTH }
   let effort : EffortConfig = record { search_depth = DEFAULT_SEARCH_DEPTH; max_macro_depth = DEFAULT_MACRO_DEPTH }
-  let marker = text "#[lang = \"copy\"] pub trait Copy {}"
   let core : Crate = record { name = text "core"; dependencies = []; files = [ ([], marker) ] }
   base ← compile_crate (no_crates_for platform limits effort) core
   (earlier, names, imports) ← add_runtime base runtime
@@ -150,8 +149,8 @@ abbrev selected : Platform → List Definition → Code
 selected arm64_windows definitions = flat_map select definitions
 selected x64_linux _ = []
 
-abbrev compile_with : (Platform → List Definition → Code) → Platform → Files → Libraries → Files → Output
-compile_with emit platform runtime deps files = elim (front platform runtime deps files tt) [
+abbrev compile_with : (Platform → List Definition → Code) → Platform → Text → Files → Libraries → Files → Output
+compile_with emit platform marker runtime deps files = elim (front platform marker runtime deps files tt) [
   | accepted ((actual, main, imports, definitions), _) ↦
       ("ok", ("entry", main, 0) ∷ (imports ++ emit actual definitions), platform_name actual,
        filter_map (elim [ of_code id f ↦ some (id, f) | _ ↦ none ]) definitions)
@@ -161,8 +160,8 @@ compile_with emit platform runtime deps files = elim (front platform runtime dep
   | refused (Failure.internal_error why) ↦ ("internal_error", [], why, [])
 ]
 
-abbrev pub compile : Platform → Files → Libraries → Files → Output
+abbrev pub compile : Platform → Text → Files → Libraries → Files → Output
 compile = compile_with selected
 
-abbrev pub compile_llvm : Platform → Files → Libraries → Files → Output
+abbrev pub compile_llvm : Platform → Text → Files → Libraries → Files → Output
 compile_llvm = compile_with LLVM.selected

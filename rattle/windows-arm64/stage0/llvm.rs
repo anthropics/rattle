@@ -10,6 +10,8 @@ type Result<T> = std::result::Result<T, String>;
 macro_rules! require {
     ($cond:expr, $($arg:tt)*) => { if !($cond) { return Err(format!($($arg)*)); } }
 }
+mod instances;
+
 #[derive(Clone, Copy, Debug)]
 struct Op<'a>(&'a str, usize, usize);
 
@@ -36,7 +38,7 @@ fn decode(input: &str) -> Result<Vec<Op<'_>>> {
         .collect()
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Ty {
     Unit,
     Never,
@@ -83,6 +85,7 @@ impl Ty {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Term {
     Type(Ty),
     Number(usize),
@@ -128,21 +131,6 @@ impl<'a> Reader<'a> {
             _ => return Err(format!("invalid MIR type {tag}")),
         })
     }
-    fn generics(&mut self) -> Result<()> {
-        let Op("terms", count, 0) = self.next()? else {
-            return Err("expected monomorphic MIR".into());
-        };
-        for _ in 0..count {
-            let item = if let Some(&Op("number", n, _)) = self.ops.first() {
-                self.next()?;
-                Term::Number(n)
-            } else {
-                Term::Type(self.ty()?)
-            };
-            self.terms.push(item);
-        }
-        Ok(())
-    }
     fn types(&mut self, n: usize) -> Result<Vec<Ty>> {
         (0..n).map(|_| self.ty()).collect()
     }
@@ -155,7 +143,8 @@ struct Signature {
 }
 #[derive(Default)]
 struct Module {
-    structs: BTreeMap<usize, Vec<Ty>>,
+    structs: BTreeMap<usize, Vec<Vec<Ty>>>,
+    instances: instances::Instances,
     signatures: BTreeMap<usize, Signature>,
     intrinsics: BTreeSet<String>,
     imports: BTreeMap<usize, &'static str>,
@@ -204,50 +193,12 @@ fn lower(input: &str) -> Result<String> {
         return Err("missing entry".into());
     };
     let mut module = Module::default();
-    let mut bodies = vec![];
     let mut rest = defs;
     while let Some((&Op("runtime", id, slot), tail)) = rest.split_first() {
         module.import(id, slot)?;
         rest = tail;
     }
-    // Collect all signatures first, including callees defined after callers.
-    while let Some((&Op(kind, id, n), tail)) = rest.split_first() {
-        let end = tail
-            .iter()
-            .position(|op| matches!(op.0, "fn" | "struct"))
-            .unwrap_or(tail.len());
-        let mut r = Reader {
-            ops: &tail[..end],
-            terms: vec![],
-        };
-        rest = &tail[end..];
-        r.generics()?;
-        match kind {
-            "fn" => {
-                let result = r.ty()?;
-                let count = r.expect("locals")?;
-                require!(count >= n, "missing parameter locals");
-                let sig = Signature {
-                    params: n,
-                    locals: r.types(count)?,
-                    result,
-                };
-                require!(
-                    module.signatures.insert(id, sig).is_none(),
-                    "duplicate function {id}"
-                );
-                bodies.push((id, r));
-            }
-            "struct" => {
-                let fields = r.types(n)?;
-                require!(
-                    r.ops.is_empty() && module.structs.insert(id, fields).is_none(),
-                    "invalid struct {id}"
-                );
-            }
-            _ => return Err(format!("unexpected definition {kind}")),
-        }
-    }
+    let bodies = instances::collect(rest, &mut module)?;
     let entry = module.signatures.get(&main).ok_or("unknown main")?;
     require!(
         entry.params == 0 && entry.result == Int(8, false),
@@ -257,13 +208,15 @@ fn lower(input: &str) -> Result<String> {
         "target triple = \"aarch64-w64-windows-gnu\"\n\
         declare dllimport void @ExitProcess(i32) noreturn\n",
     );
-    for (id, fields) in &module.structs {
-        let types = fields
-            .iter()
-            .map(Ty::to_string)
-            .collect::<Vec<_>>()
-            .join(", ");
-        ir += &format!("%s{id} = type {{ {types} }}\n");
+    for (id, variants) in &module.structs {
+        // Private tagged representation. All fields are zero-initialized
+        // before filling the selected payload, including inactive fields.
+        let mut fields = Vec::new();
+        if variants.len() > 1 {
+            fields.push("i32".to_owned());
+        }
+        fields.extend(variants.iter().flatten().map(Ty::to_string));
+        ir += &format!("%s{id} = type {{ {} }}\n", fields.join(", "));
     }
     for (id, r) in bodies {
         ir += &Function::emit(&mut module, id, r).map_err(|e| format!("function {id}: {e}"))?;
@@ -377,22 +330,38 @@ impl<'m, 'a> Function<'m, 'a> {
             op => Err(format!("expected operand, got {op:?}")),
         }
     }
-    fn field(&self, t: &Ty, i: usize) -> Result<Ty> {
+    // Field count, first LLVM field and whether the aggregate has a tag.
+    fn layout(&self, t: &Ty, variant: usize) -> Result<(usize, usize, bool)> {
         match t {
-            Named(id) => self
-                .module
-                .structs
-                .get(id)
-                .and_then(|v| v.get(i))
-                .cloned()
-                .ok_or_else(|| format!("unknown field {i} of {t}")),
-            Array(n, elem) if i < *n => Ok(*elem.clone()),
-            _ => Err(format!("invalid index {i} into {t}")),
+            Named(id) => {
+                let variants = self
+                    .module
+                    .structs
+                    .get(id)
+                    .ok_or_else(|| format!("unknown aggregate {t}"))?;
+                let fields = variants.get(variant).ok_or("invalid variant")?;
+                let tagged = variants.len() > 1;
+                let start =
+                    usize::from(tagged) + variants[..variant].iter().map(Vec::len).sum::<usize>();
+                Ok((fields.len(), start, tagged))
+            }
+            Array(n, _) if variant == 0 => Ok((*n, 0, false)),
+            _ => Err(format!("invalid aggregate {t}")),
         }
+    }
+    fn field(&self, t: &Ty, variant: usize, i: usize) -> Result<(Ty, usize)> {
+        let (count, start, _) = self.layout(t, variant)?;
+        require!(i < count, "invalid field {variant}.{i} of {t}");
+        let ty = match t {
+            Named(id) => self.module.structs[id][variant][i].clone(),
+            Array(_, elem) => *elem.clone(),
+            _ => return Err("invalid field type".into()),
+        };
+        Ok((ty, start + i))
     }
     // A place carries its pointee type, even though LLVM pointers are opaque.
     fn place(&mut self) -> Result<(Ty, String)> {
-        let Op(tag, i, _) = self.r.next()?;
+        let Op(tag, i, variant) = self.r.next()?;
         match tag {
             "deref" => {
                 let t = self.r.ty()?;
@@ -404,7 +373,7 @@ impl<'m, 'a> Function<'m, 'a> {
             }
             "field" => {
                 let (t, p) = self.place()?;
-                let field = self.field(&t, i)?;
+                let (field, i) = self.field(&t, variant, i)?;
                 let ptr = self.temp(format!("getelementptr {t}, ptr {p}, i32 0, i32 {i}"));
                 Ok((field, ptr))
             }
@@ -527,7 +496,7 @@ impl<'m, 'a> Function<'m, 'a> {
         if matches!(self.r.ops.first(), Some(Op("constant" | "copy", ..))) {
             return self.operand();
         }
-        let Op(op, n, _) = self.r.next()?;
+        let Op(op, n, variant) = self.r.next()?;
         match op {
             "addr" | "with_addr" => {
                 let base = self.operand()?;
@@ -566,25 +535,50 @@ impl<'m, 'a> Function<'m, 'a> {
                     format!("ptrtoint (ptr getelementptr ({gep}) to i64)"),
                 ))
             }
+            "const_value" => {
+                let Some(Term::Number(bits)) = self.r.terms.get(n) else {
+                    return Err("missing const argument".into());
+                };
+                Ok(Value(Int(64, false), bits.to_string()))
+            }
+            "repeat_array" => self.repeat_array(),
+            "variant_at" => {
+                let (ty, p) = self.place()?;
+                let tag = if self.layout(&ty, 0)?.2 {
+                    self.temp(format!("load i32, ptr {p}, align 1"))
+                } else {
+                    "0".into()
+                };
+                Ok(Value(Int(32, false), tag))
+            }
+            "variant_of" => {
+                let x = self.operand()?;
+                let tag = if self.layout(&x.0, 0)?.2 {
+                    self.temp(format!("extractvalue {x}, 0"))
+                } else {
+                    "0".into()
+                };
+                Ok(Value(Int(32, false), tag))
+            }
             "construct" => {
                 let t = self.r.ty()?;
-                let count = match &t {
-                    Named(id) => self.module.structs.get(id).ok_or("missing struct")?.len(),
-                    Array(len, _) => *len,
-                    _ => return Err("invalid aggregate".into()),
-                };
+                let (count, _, tagged) = self.layout(&t, variant)?;
                 require!(n == count, "incorrect field count for {t}");
                 let mut agg = String::from("zeroinitializer");
-                for i in 0..n {
+                if tagged {
+                    agg = self.temp(format!("insertvalue {t} {agg}, i32 {variant}, 0"));
+                }
+                for field in 0..n {
                     let x = self.operand()?;
-                    x.0.check(&self.field(&t, i)?)?;
+                    let (expected, i) = self.field(&t, variant, field)?;
+                    x.0.check(&expected)?;
                     agg = self.temp(format!("insertvalue {t} {agg}, {x}, {i}"));
                 }
                 Ok(Value(t, agg))
             }
             "extract" => {
                 let x = self.operand()?;
-                let t = self.field(&x.0, n)?;
+                let (t, n) = self.field(&x.0, variant, n)?;
                 Ok(Value(t, self.temp(format!("extractvalue {x}, {n}"))))
             }
             "cast" => {
@@ -611,6 +605,11 @@ impl<'m, 'a> Function<'m, 'a> {
     }
 
     fn call(&mut self, callee: usize) -> Result<Value> {
+        let params = self.r.expect("params")?;
+        let callee = self
+            .module
+            .instances
+            .resolve(callee, self.r.arguments(params)?)?;
         let n = self.r.expect("args")?;
         let sig = self
             .module
@@ -633,11 +632,100 @@ impl<'m, 'a> Function<'m, 'a> {
         let call = self.temp(format!("call {result} @{symbol}({})", args.join(", ")));
         Ok(Value(result, call))
     }
+    fn repeat_array(&mut self) -> Result<Value> {
+        let ty = self.r.ty()?;
+        let Array(length, element) = &ty else {
+            return Err("expected array repeat".into());
+        };
+        let item = self.operand()?;
+        item.0.check(element)?;
+        if *length == 0 {
+            return Ok(Value(ty, "zeroinitializer".into()));
+        }
+        // Emit a counted loop instead of expanding one instruction per element.
+        let array = format!("%{}", self.fresh());
+        let index = format!("%{}", self.fresh());
+        self.entry += &format!("  {array} = alloca {ty}\n  {index} = alloca i64\n");
+        self.code += &format!("  store i64 0, ptr {index}\n");
+        let (head, end) = (self.fresh(), self.fresh());
+        self.jump(&head);
+        self.label(&head);
+        let i = self.temp(format!("load i64, ptr {index}"));
+        let p = self.temp(format!("getelementptr {ty}, ptr {array}, i32 0, i64 {i}"));
+        self.code += &format!("  store {item}, ptr {p}\n");
+        let next = self.temp(format!("add i64 {i}, 1"));
+        self.code += &format!("  store i64 {next}, ptr {index}\n");
+        let more = self.temp(format!("icmp ult i64 {next}, {length}"));
+        self.branch(&more, &head, &end);
+        self.label(&end);
+        let result = self.temp(format!("load {ty}, ptr {array}"));
+        Ok(Value(ty, result))
+    }
+
+    fn bulk(&mut self, dest: usize, n: usize) -> Result<()> {
+        require!(n == 3, "invalid bulk arguments");
+        let op = self.r.next()?.0;
+        let target = self.operand()?;
+        let source = self.operand()?;
+        let len = self.operand()?;
+        target.0.check(&Ptr)?;
+        len.0.check(&Int(64, false))?;
+        let name = match op {
+            "move_bytes" => "memmove.p0.p0.i64",
+            "copy_bytes" => "memcpy.p0.p0.i64",
+            "fill_bytes" => "memset.p0.i64",
+            _ => return Err("invalid bulk operation".into()),
+        };
+        source.0.check(&if op == "fill_bytes" {
+            Int(8, false)
+        } else {
+            Ptr
+        })?;
+        self.module.intrinsics.insert(format!(
+            "declare void @llvm.{name}(ptr, {}, i64, i1 immarg)\n",
+            source.0
+        ));
+        self.code += &format!("  call void @llvm.{name}({target}, {source}, {len}, i1 false)\n");
+        self.save(dest, Value(Unit, "zeroinitializer".into()))
+    }
+
+    fn switch(&mut self) -> Result<()> {
+        // MIR picks the first matching arm, even if key sets overlap.
+        let x = self.operand()?;
+        let width = x.0.width()?;
+        let merge = self.fresh();
+        loop {
+            let Op(tag, n, _) = self.r.next()?;
+            if tag == "otherwise" {
+                self.body()?;
+                self.jump(&merge);
+                self.label(&merge);
+                return Ok(());
+            }
+            require!(tag == "arm", "expected switch arm");
+            let (yes, no) = (self.fresh(), self.fresh());
+            let mut cond = String::from("false");
+            for _ in 0..n {
+                let key = self.r.expect("index")?;
+                require!((key as u128) < (1u128 << width), "invalid switch key");
+                let eq = self.temp(format!("icmp eq {x}, {key}"));
+                cond = self.temp(format!("or i1 {cond}, {eq}"));
+            }
+            self.branch(&cond, &yes, &no);
+            self.label(&yes);
+            self.body()?;
+            self.jump(&merge);
+            self.label(&no);
+        }
+    }
+
     fn body(&mut self) -> Result<()> {
         loop {
             let Op(tag, n, m) = self.r.next()?;
             match tag {
                 "end" => return Ok(()),
+                "bulk" => self.bulk(n, m)?,
+                "switch" => self.switch()?,
                 "assign" => {
                     let v = self.value()?;
                     self.save(n, v)?;

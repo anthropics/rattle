@@ -11,6 +11,7 @@ Set-Location rattle/windows-arm64
 ./Build.ps1 -Source examples/count.rt -Run
 ./Stage0.ps1 -Source examples/stage0.rt -Run
 ./Stage0.ps1 -Source examples/aggregate.rt -Backend LLVM -Run
+./stage0/TestCodes.ps1
 ./zlib/LLVM.ps1 -Verify
 ./zlib/Test.ps1 -LLVM
 ./Stage0.ps1 examples/store -Library examples/checksum -Backend LLVM -Runtime
@@ -45,6 +46,15 @@ passes a struct by mutable reference and returns 42 on Windows. Inspect
 runs native code without an ARM64 model check, borrow checking or a fuel
 limit. Only run trusted, well-defined programs. A runtime check failure
 returns 256 and causes `-Run` to fail.
+
+LLVM builds include a small core with slices, Option and byte memory
+operations. `./stage0/TestCodes.ps1` compiles the original zlib
+`blocks/src/codes.rt` module with a small byte-reversal helper and
+checks 15 Huffman alphabets at two optimization levels. This test sets
+a 3 GiB AnTT memory limit. It exercises code assignment only. The full
+compression and decompression filters still use the separate zlib driver.
+The LLVM backend uses a private enum layout. Avoid programs that depend
+on the byte representation of enums or pass them across ABI boundaries.
 
 Pass `-Library` one or more directories containing lib.rt, in dependency
 order. A directory name is its crate name. Module paths follow filenames,

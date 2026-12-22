@@ -107,6 +107,7 @@ if ($Runtime) {
     $std = '[ ([], ' + $rootFile + '), ([ text "intrinsics" ], ' + $intrinsics + ') ]'
 }
 $libraries = if ($Library.Count) { "[ $($deps -join ",`n  ") ]" } else { '[]' }
+$core = if ($Backend -eq 'LLVM') { ConvertTo-Source "$PSScriptRoot/stage0/core.rt" } else { '(text "#[lang = \"copy\"] pub trait Copy {}")' }
 $compilerName = if ($Backend -eq 'LLVM') { 'compile_llvm' } else { 'compile' }
 $module = @"
 from WinStage0 use $compilerName, Output
@@ -115,7 +116,7 @@ use RattleLanguage.Syntax as M
 from RattleLanguage.Target use $platform
 
 pub result : Output
-result = $compilerName $platform ($std) ($libraries) ($files)
+result = $compilerName $platform $core ($std) ($libraries) ($files)
 "@
 $file = "$dir/src/Lib.antt"
 [IO.File]::WriteAllText($file, $module.ReplaceLineEndings("`n")+"`n")
@@ -140,7 +141,7 @@ if ($Backend -eq 'LLVM') {
         $src = "$PSScriptRoot/stage0/llvm.rs"
         [void][IO.Directory]::CreateDirectory("$PSScriptRoot/build")
         if (!(Test-Path -LiteralPath $emitter) -or
-            (Get-Item -LiteralPath $src).LastWriteTimeUtc -gt (Get-Item -LiteralPath $emitter).LastWriteTimeUtc) {
+            (Get-ChildItem "$PSScriptRoot/stage0/*.rs" | Where-Object LastWriteTimeUtc -gt (Get-Item -LiteralPath $emitter).LastWriteTimeUtc)) {
             & rustc +stable-aarch64-pc-windows-gnullvm --edition 2024 $src -o $emitter
             if ($LASTEXITCODE) { throw 'Failed to build the MIR to LLVM emitter.' }
         }
@@ -151,15 +152,21 @@ if ($Backend -eq 'LLVM') {
     $exe = "$dir/$name.exe"
     $candidate = "$dir/$([guid]::NewGuid()).exe"
     $native = $null
-    $objects = @()
+    # Larger frames use compiler-rt's Windows stack probe. Bulk operations
+    # and aggregate copies may call memcpy, memmove or memset even at -O0.
+    $builtins = & clang --target=aarch64-w64-windows-gnu -print-libgcc-file-name
+    if ($LASTEXITCODE -or !(Test-Path -LiteralPath $builtins)) { throw 'Missing ARM64 LLVM MinGW compiler builtins.' }
+    & clang --target=aarch64-w64-windows-gnu -O2 -ffreestanding -fno-builtin -Wall -Werror -c "$PSScriptRoot/stage0/memory.c" -o "$dir/memory.obj"
+    if ($LASTEXITCODE) { throw 'Failed to build ARM64 memory helpers.' }
+    $objects = @("$dir/memory.obj")
     if ($Runtime) {
         $objects += "$dir/runtime.obj"
-        & clang --target=aarch64-w64-windows-gnu -O2 -ffreestanding -Wall -Werror -c "$PSScriptRoot/stage0/runtime.c" -o $objects[0]
+        & clang --target=aarch64-w64-windows-gnu -O2 -ffreestanding -Wall -Werror -c "$PSScriptRoot/stage0/runtime.c" -o "$dir/runtime.obj"
         if ($LASTEXITCODE) { throw 'Failed to compile the Windows runtime.' }
     }
     try {
         & clang --target=aarch64-w64-windows-gnu "-O$Optimization" -nostdlib `
-            '-Wl,--entry,entry,--subsystem,console,--no-insert-timestamp' $llvm @objects -lkernel32 -o $candidate
+            '-Wl,--entry,entry,--subsystem,console,--no-insert-timestamp' $llvm @objects $builtins -lkernel32 -o $candidate
         if ($LASTEXITCODE) { throw 'Failed to link LLVM IR for ARM64.' }
         # Trusted inputs only. There is no model check or fuel limit for LLVM.
         if ($Run) {
@@ -182,7 +189,7 @@ if ($Backend -eq 'LLVM') {
     } finally {
         if (Test-Path -LiteralPath $candidate) { Remove-Item -LiteralPath $candidate }
     }
-    return [pscustomobject]@{ Target=$Target; Backend='LLVM'; NativeExit=$native; Executable=$exe; Mir=$mir; LLVM=$llvm }
+    return [pscustomobject]@{ Target=$Target; Backend='LLVM'; NativeExit=$native; Executable=$exe; Mir=$mir; LLVM=$llvm; LinkInputs=($objects + $builtins) }
 }
 
 . "$PSScriptRoot/stage0/Emit.ps1"

@@ -1,0 +1,169 @@
+//! Resolve MIR type and const term arguments before emitting functions.
+//! Each distinct application gets its own ID. Intern an application before
+//! following its calls so ordinary and mutual recursion share the same body.
+use super::*;
+
+type Key = (usize, Vec<Term>);
+
+#[derive(Default)]
+pub(super) struct Instances {
+    ids: BTreeMap<Key, usize>,
+    pending: Vec<Key>,
+    next: usize,
+}
+
+impl Instances {
+    fn request(&mut self, key: Key) -> Result<usize> {
+        if let Some(id) = self.ids.get(&key) {
+            return Ok(*id);
+        }
+        // Bound polymorphic recursion, which can create a new type each time.
+        require!(self.ids.len() < 4096, "too many MIR specializations");
+        let id = self.next;
+        self.next = self.next.checked_add(1).ok_or("instance ID overflow")?;
+        self.ids.insert(key.clone(), id);
+        self.pending.push(key);
+        Ok(id)
+    }
+    pub(super) fn resolve(&self, id: usize, args: Vec<Term>) -> Result<usize> {
+        if args.is_empty() {
+            return Ok(id);
+        }
+        self.ids
+            .get(&(id, args))
+            .copied()
+            .ok_or_else(|| format!("unknown instance of {id}"))
+    }
+}
+
+fn arguments(terms: &[Term], ops: &[Op], n: usize) -> Result<Vec<Term>> {
+    let args = ops.get(..n).ok_or("truncated generic arguments")?;
+    args.iter()
+        .map(|op| match op {
+            Op("index", i, _) => terms
+                .get(*i)
+                .cloned()
+                .ok_or_else(|| format!("missing term {i}")),
+            _ => Err("invalid generic argument".into()),
+        })
+        .collect()
+}
+
+impl Reader<'_> {
+    pub(super) fn arguments(&mut self, n: usize) -> Result<Vec<Term>> {
+        let args = arguments(&self.terms, self.ops, n)?;
+        self.ops = &self.ops[n..];
+        Ok(args)
+    }
+    fn generics(&mut self, instances: &mut Instances) -> Result<()> {
+        let Op("terms", count, params) = self.next()? else {
+            return Err("missing terms".into());
+        };
+        require!(
+            params == self.terms.len(),
+            "wrong number of generic arguments"
+        );
+        for _ in 0..count {
+            let item = match self.ops.first().copied() {
+                Some(Op("number", n, _)) => {
+                    self.next()?;
+                    Term::Number(n)
+                }
+                Some(Op("apply", id, n)) => {
+                    self.next()?;
+                    let args = self.arguments(n)?;
+                    Term::Type(Named(instances.request((id, args))?))
+                }
+                _ => Term::Type(self.ty()?),
+            };
+            self.terms.push(item);
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn collect<'a>(
+    mut rest: &'a [Op<'a>],
+    module: &mut Module,
+) -> Result<Vec<(usize, Reader<'a>)>> {
+    let mut defs = BTreeMap::new();
+    let mut roots = vec![];
+    while let Some((&Op(kind, id, n), tail)) = rest.split_first() {
+        require!(
+            matches!(kind, "fn" | "struct"),
+            "unexpected definition {kind}"
+        );
+        let end = tail
+            .iter()
+            .position(|op| matches!(op.0, "fn" | "struct"))
+            .unwrap_or(tail.len());
+        let (ops, more) = tail.split_at(end);
+        rest = more;
+        require!(
+            !module.imports.contains_key(&id) && defs.insert(id, (kind, n, ops)).is_none(),
+            "duplicate definition {id}"
+        );
+        let Some(Op("terms", _, params)) = ops.first() else {
+            return Err("missing term table".into());
+        };
+        if *params == 0 {
+            roots.push((id, vec![]));
+        }
+    }
+    let instances = &mut module.instances;
+    instances.next = defs
+        .keys()
+        .chain(module.imports.keys())
+        .copied()
+        .max()
+        .unwrap_or(0)
+        .checked_add(1)
+        .ok_or("item ID overflow")?;
+    let mut bodies = vec![];
+    while let Some((source, args)) = roots.pop().or_else(|| instances.pending.pop()) {
+        let id = instances.resolve(source, args.clone())?;
+        let &(kind, n, ops) = defs
+            .get(&source)
+            .ok_or_else(|| format!("unknown definition {source}"))?;
+        let mut r = Reader { ops, terms: args };
+        r.generics(instances)?;
+        if kind == "struct" {
+            require!(n > 0, "empty enum {source}");
+            let mut variants = vec![];
+            for _ in 0..n {
+                let fields = r.expect("variant")?;
+                variants.push(r.types(fields)?);
+            }
+            require!(r.ops.is_empty(), "extra aggregate fields");
+            module.structs.insert(id, variants);
+        } else {
+            let result = r.ty()?;
+            let count = r.expect("locals")?;
+            require!(count >= n, "missing parameter locals");
+            module.signatures.insert(
+                id,
+                Signature {
+                    params: n,
+                    locals: r.types(count)?,
+                    result,
+                },
+            );
+            // Only a call record can introduce a params record. Walk the
+            // prefix stream once to discover calls, including nested blocks.
+            for (i, &Op(tag, _, callee)) in r.ops.iter().enumerate() {
+                if tag != "call" {
+                    continue;
+                }
+                let Some(&Op("params", arity, _)) = r.ops.get(i + 1) else {
+                    return Err("missing call parameters".into());
+                };
+                if arity > 0 {
+                    let args = arguments(&r.terms, &r.ops[i + 2..], arity)?;
+                    instances.request((callee, args))?;
+                }
+            }
+            bodies.push((id, r));
+        }
+    }
+    Ok(bodies)
+}

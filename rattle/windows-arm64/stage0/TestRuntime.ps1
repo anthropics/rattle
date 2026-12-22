@@ -45,7 +45,8 @@ function Test-Streams([string]$Name) {
 }
 Test-Streams store
 if ($Smoke) { return }
-& clang --target=aarch64-w64-windows-gnu -O0 -nostdlib '-Wl,--entry,entry,--subsystem,console' $store.LLVM "$build/runtime.obj" -lkernel32 -o "$build/debug.exe"
+$objects = $store.LinkInputs
+& clang --target=aarch64-w64-windows-gnu -O0 -nostdlib '-Wl,--entry,entry,--subsystem,console' $store.LLVM @objects -lkernel32 -o "$build/debug.exe"
 if ($LASTEXITCODE) { throw 'Runtime did not link at -O0.' }
 Test-Streams debug
 

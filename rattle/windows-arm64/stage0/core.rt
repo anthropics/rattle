@@ -1,0 +1,33 @@
+#[lang = "copy"] pub trait Copy {}
+
+#[lang = "ref_slice"]
+pub struct RefSlice<'a, T> { start: *const T, len: usize }
+
+#[lang = "mut_slice"]
+pub struct MutSlice<'a, T> { start: *mut T, len: usize }
+
+impl<T> Copy for RefSlice<'_, T> {}
+
+impl<'a, T> RefSlice<'a, T> {
+    pub fn len(&self) -> usize { self.len }
+}
+
+#[lang = "option"]
+pub enum Option<T> { None, Some(T) }
+
+#[lang = "prelude"]
+pub mod prelude {
+    pub use crate::Option;
+    pub use crate::Option::{None, Some};
+}
+
+pub mod ptr {
+    #[intrinsic = "copy_bytes"]
+    pub unsafe fn copy_bytes<T>(target: *mut T, source: *const T, bytes: usize);
+
+    #[intrinsic = "copy_nonoverlapping"]
+    pub unsafe fn copy_nonoverlapping<T>(target: *mut T, source: *const T, bytes: usize);
+
+    #[intrinsic = "fill_bytes"]
+    pub unsafe fn fill_bytes<T>(target: *mut T, byte: u8, bytes: usize);
+}

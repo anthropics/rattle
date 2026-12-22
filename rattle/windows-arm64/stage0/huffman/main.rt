@@ -1,0 +1,14 @@
+// The test driver supplies one 288-byte alphabet in a single pipe write.
+// Return the canonical reversed codes as little-endian u16 values.
+mod codes;
+
+fn main() -> u8 {
+    let mut lengths = [0u8; 288];
+    let mut words = [0u16; 288];
+    unsafe {
+        if std::io::read(&raw mut lengths[0], 288) != 288 { return 2; }
+        if !codes::assign(&lengths, &mut words) { return 1; }
+        let _ = std::io::write((&raw const words[0]) as *const u8, 576);
+    }
+    0
+}

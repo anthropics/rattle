@@ -28,7 +28,8 @@ function Test-Program([string]$Name, [string]$Source, [string]$Reject) {
         throw "$Name is not ARM64."
     }
     # Keep the same MIR and exercise the unoptimized stack and branch code.
-    & clang --target=aarch64-w64-windows-gnu -O0 -nostdlib '-Wl,--entry,entry,--subsystem,console' $built.LLVM -lkernel32 -o "$dir/debug.exe"
+    $objects = $built.LinkInputs
+    & clang --target=aarch64-w64-windows-gnu -O0 -nostdlib '-Wl,--entry,entry,--subsystem,console' $built.LLVM @objects -lkernel32 -o "$dir/debug.exe"
     if ($LASTEXITCODE) { throw "Failed to link $Name at -O0." }
     & "$dir/debug.exe"
     if ($LASTEXITCODE -ne 42) { throw "$Name returned $LASTEXITCODE at -O0." }
@@ -60,6 +61,42 @@ fn main() -> u8 {
     let a: u64 = 4294967296;
     let b: u16 = 21;
     ((a >> 32) + (((b << 1) ^ 3) as u64)) as u8
+}
+'@
+Test-Program poly @'
+struct Cell<T> { value: T }
+fn unwrap<T>(cell: Cell<T>) -> T { cell.value }
+fn id<T>(v: T) -> T { unwrap(Cell { value: v }) }
+fn main() -> u8 {
+    let n: u32 = id(40u32);
+    let add: u8 = id(2u8);
+    (n as u8) + add
+}
+'@
+Test-Program enum @'
+enum V { A, B(u8), C }
+fn test(x: V) -> u8 { match x { V::A => 0, V::B(n) => n, V::C => 2 } }
+fn main() -> u8 { test(V::B(42)) }
+'@
+Test-Program slice @'
+fn get(arr: &[u8]) -> u8 { arr[arr.len() - 1] }
+fn main() -> u8 { let a: [u8;2]=[1,42]; get(&a) }
+'@
+Test-Program bounds @'
+fn get(arr: &[u8]) -> u8 { arr[2] }
+fn main() -> u8 { let a: [u8;2]=[1,42]; get(&a) }
+'@ 'LLVM runtime fault.'
+Test-Program mem @'
+fn main() -> u8 {
+    let mut a = [0u8; 8];
+    let mut b = [0u8; 8];
+    unsafe {
+        core::ptr::fill_bytes(&raw mut a[0], 40, 8);
+        a[1] = 2;
+        core::ptr::copy_bytes(&raw mut a[1], &raw const a[0], 7);
+        core::ptr::copy_nonoverlapping(&raw mut b[0], &raw const a[0], 8);
+    }
+    b[1] + b[2]
 }
 '@
 foreach ($case in @(

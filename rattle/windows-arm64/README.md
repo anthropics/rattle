@@ -11,7 +11,8 @@ programs. It uses the upstream Rattle reference front end to produce typed
 MIR and a Windows backend to turn the MIR into a native executable.
 The [Windows runtime example](#windows-runtime-and-streaming-zlib) reads
 binary input, updates an Adler-32 checksum and writes a zlib stream using
-stored blocks.
+stored blocks. The [Huffman test](#upstream-huffman-code-assignment)
+compiles the original DEFLATE code assignment module through reference MIR.
 
 For a larger **unverified** dialect, see [compiling zlib](zlib/README.md).
 The [independent backend](zlib/LLVM.ps1) reads the original encoder, decoder
@@ -118,8 +119,8 @@ The [AnTT driver](stage0/src/Lib.antt) passes UTF-8 bytes to
 [compile_crate](../reference/src/Program/Crates.antt). Rattle's own
 grammar, name resolution, typing, elaboration and lowering produce
 `RattleLanguage.Syntax.Function` values. It requires a safe
-`fn main() -> u8`. The driver supplies a minimal `core` containing the `Copy`
-language item. The front end needs that trait to recognize scalar reads
+`fn main() -> u8`. Both backends supply a minimal `core` containing the
+`Copy` language item. The front end needs that trait to recognize scalar reads
 through references and array indices. This entry point rejects errors
 in definitions even when the program never calls them.
 
@@ -231,12 +232,32 @@ emission. Omit `-Run` to build without executing the program.
 The subset includes signed and unsigned 8, 16, 32 and 64-bit integers,
 pointer-sized integers, booleans, bit operations, shifts, division,
 remainder, integer casts, direct calls and recursion, branches, blocks
-and loops. It supports fixed arrays, single-variant default-layout structs,
-stack storage, references and raw pointer loads and stores. Functions must
-be monomorphic. The optional Windows runtime supplies a small
-library. General foreign calls, the full upstream standard library and
-arbitrary enum layouts remain unsupported. Large stack frames
-and aggregate copies can require runtime helpers absent in this build.
+and loops. It supports fixed and repeated arrays, structs,
+enum constructors and matches, stack storage, references and raw pointer
+loads and stores. The [LLVM core](stage0/core.rt) provides `Option`,
+shared and mutable slices, shared slice length, and byte operations.
+Slice indexing uses the bounds checks emitted by the reference front end.
+
+[Generic specialization](stage0/instances.rs) resolves known MIR type
+and const arguments. It emits one function or aggregate per distinct
+application. The compiler reserves the instance ID before following calls
+so that recursion can reuse the same instance. A limit of 4,096 instances
+bounds specialization. Dynamic dispatch, general trait witnesses,
+custom representations, general foreign calls and the full standard
+library remain unsupported.
+
+Multi-variant enums use a private 32-bit variant index followed by slots
+for every payload. This layout can differ from Rattle's native layout.
+Avoid observing enum size, alignment or bytes, including through enclosing
+aggregates or raw memory operations. Keep these values inside generated
+code. The optional Windows runtime exposes only scalar and pointer arguments.
+
+`core::ptr::copy_bytes` supports overlapping buffers. The caller must
+guarantee disjoint regions for `core::ptr::copy_nonoverlapping`.
+`core::ptr::fill_bytes` writes a repeated byte. Counts are in bytes.
+All three operations are unsafe. The backend uses LLVM memory intrinsics,
+[freestanding helpers](stage0/memory.c) and LLVM MinGW compiler builtins
+for larger stack frames.
 
 **Trust boundary.** Use trusted, well-defined programs. LLVM builds skip
 the ARM64 model and have no execution fuel limit. The emitter checks
@@ -246,6 +267,29 @@ with 256. With `-Run`, the driver reports the fault before replacing
 any previous executable. These checks do not ensure pointer validity,
 prove MIR preservation or verify the LLVM optimizer. The separate
 [zlib compiler](zlib/LLVM.ps1) still handles the multi-module codecs.
+
+### Upstream Huffman code assignment
+
+From the repository root, run
+
+```powershell
+./rattle/windows-arm64/stage0/TestCodes.ps1
+```
+
+The test copies [codes.rt](../examples/zlib/blocks/src/codes.rt) unchanged
+into a temporary crate. The [test driver](stage0/huffman/main.rt) reads
+one 288-byte alphabet, calls `codes::assign` and returns the codes as
+little-endian 16-bit integers. It uses [a small common crate](stage0/huffman/common/lib.rt)
+that computes `reversed_byte` with integer operations. The original common
+crate uses a static lookup table, which this backend cannot compile yet.
+
+The test compares every slot against an independent code-space traversal
+at `-O0` and `-O2`. Cases cover the fixed DEFLATE alphabet, the maximum
+15-bit depth, sparse and generated valid trees, incomplete and oversubscribed
+trees and out-of-range lengths. The script sets the AnTT memory limit to
+3 GiB by default and prints the output directory. This exercises the
+upstream module in native code. It does not check the module's contracts
+or compile the whole codec through reference MIR.
 
 ### Windows runtime and streaming zlib
 

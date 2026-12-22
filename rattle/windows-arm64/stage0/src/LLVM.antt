@@ -30,9 +30,13 @@ ty (M.generic n) = [ ("term", n, 0) ]
 ty (M.named id) = if id == never_type then [ ("never", 0, 0) ] else [ ("named", id, 0) ]
 ty _ = [ ("bad_type", 0, 0) ]
 
+abbrev index : ℕ → Code
+index i = [ ("index", i, 0) ]
+
 abbrev term : M.Term → Code
 term (M.type_term t) = ty t
 term (M.named_term id []) = ty (M.named id)
+term (M.named_term id args) = ("apply", id, length args) ∷ flat_map index args
 term (M.const_term n) = [ ("number", n, 0) ]
 term (M.array_term t n) = [ ("array_term", t, n) ]
 term _ = [ ("bad_term", 0, 0) ]
@@ -46,11 +50,10 @@ operand (M.constant t n) = ("constant", n, 0) ∷ ty t
 
 abbrev place : M.Place → Code
 place (M.deref x t) = [ ("deref", 0, 0) ] ++ ty t ++ operand x
-place (M.field_of p zero i) = ("field", i, 0) ∷ place p
+place (M.field_of p v i) = ("field", i, v) ∷ place p
 place (M.element_of p x) = [ ("element", 0, 0) ] ++ place p ++ operand x
 place (M.further p x) = [ ("further", 0, 0) ] ++ place p ++ operand x
 place (M.unaligned p) = place p
-place _ = [ ("bad_place", 0, 0) ]
 
 abbrev binary : M.BinaryOp → Code
 binary (M.add M.strict) = [ ("add", 0, 0) ]
@@ -87,32 +90,60 @@ value (M.unary M.not t x) = [ ("not", 0, 0) ] ++ ty t ++ operand x
 value (M.binary op t x y) = binary op ++ ty t ++ operand x ++ operand y
 value (M.cast t u x) = [ ("cast", 0, 0) ] ++ ty t ++ ty u ++ operand x
 value (M.truncating_cast t u x) = [ ("cast", 1, 0) ] ++ ty t ++ ty u ++ operand x
-value (M.construct t zero xs) = [ ("construct", length xs, 0) ] ++ ty t ++ flat_map operand xs
-value (M.extract x zero i) = ("extract", i, 0) ∷ operand x
+value (M.intrinsic (M.repeat t) (x ∷ [])) = [ ("repeat_array", 0, 0) ] ++ ty t ++ operand x
+value (M.const_value n) = [ ("const_value", n, 0) ]
+value (M.variant_of x) = ("variant_of", 0, 0) ∷ operand x
+value (M.variant_at p) = ("variant_at", 0, 0) ∷ place p
+value (M.construct t v xs) = [ ("construct", length xs, v) ] ++ ty t ++ flat_map operand xs
+value (M.extract x v i) = ("extract", i, v) ∷ operand x
 value (M.size_of t) = ("size", 0, 0) ∷ ty t
 value (M.align_of t) = ("align", 0, 0) ∷ ty t
 value _ = [ ("bad_rvalue", 0, 0) ]
 
-abbrev body : M.Body → Code
-body M.skip = [ ("end", 0, 0) ]
-body (M.seq (M.assign n v) rest) = [ ("assign", n, 0) ] ++ value v ++ body rest
-body (M.seq (M.store p x) rest) = [ ("store", 0, 0) ] ++ place p ++ operand x ++ body rest
-body (M.seq (M.with_storage n t inner) rest) =
-    [ ("storage", n, 0) ] ++ ty t ++ body inner ++ body rest
-body (M.seq (M.call n (M.function id []) xs) rest) =
-    [ ("call", n, id), ("args", length xs, 0) ] ++ flat_map operand xs ++ body rest
-body (M.seq (M.cond c a b) rest) =
-    [ ("if", 0, 0) ] ++ operand c ++ body a ++ body b ++ body rest
-body (M.seq (M.block inner) rest) = [ ("block", 0, 0) ] ++ body inner ++ body rest
-body (M.seq (M.loop inner) rest) = [ ("loop", 0, 0) ] ++ body inner ++ body rest
-body (M.seq (M.exit depth) rest) = ("exit", depth, 0) ∷ body rest
-body (M.seq (M.return x) rest) = [ ("return", 0, 0) ] ++ operand x ++ body rest
-body (M.seq M.unreachable rest) = ("trap", 0, 0) ∷ body rest
-body (M.seq _ rest) = ("bad_statement", 0, 0) ∷ body rest
+abbrev argument : M.GenericArg → Code
+argument (M.known i) = index i
+argument _ = [ ("bad_argument", 0, 0) ]
+
+abbrev bulk : M.BulkOp → Code
+bulk M.copy_bytes = [ ("move_bytes", 0, 0) ]
+bulk M.copy_nonoverlapping = [ ("copy_bytes", 0, 0) ]
+bulk M.fill_bytes = [ ("fill_bytes", 0, 0) ]
+bulk _ = [ ("bad_bulk", 0, 0) ]
+
+abbrev mutual
+  body : M.Body → Code
+  body M.skip = [ ("end", 0, 0) ]
+  body (M.seq (M.assign n v) rest) = [ ("assign", n, 0) ] ++ value v ++ body rest
+  body (M.seq (M.store p x) rest) = [ ("store", 0, 0) ] ++ place p ++ operand x ++ body rest
+  body (M.seq (M.with_storage n t inner) rest) =
+      [ ("storage", n, 0) ] ++ ty t ++ body inner ++ body rest
+  body (M.seq (M.call n (M.function id args) xs) rest) =
+      [ ("call", n, id), ("params", length args, 0) ] ++ flat_map argument args ++
+      [ ("args", length xs, 0) ] ++ flat_map operand xs ++ body rest
+  body (M.seq (M.bulk n op xs) rest) =
+      [ ("bulk", n, length xs) ] ++ bulk op ++ flat_map operand xs ++ body rest
+  body (M.seq (M.switch x arms) rest) =
+      [ ("switch", 0, 0) ] ++ operand x ++ cases arms ++ body rest
+  body (M.seq (M.cond c a b) rest) =
+      [ ("if", 0, 0) ] ++ operand c ++ body a ++ body b ++ body rest
+  body (M.seq (M.block inner) rest) = [ ("block", 0, 0) ] ++ body inner ++ body rest
+  body (M.seq (M.loop inner) rest) = [ ("loop", 0, 0) ] ++ body inner ++ body rest
+  body (M.seq (M.exit depth) rest) = ("exit", depth, 0) ∷ body rest
+  body (M.seq (M.return x) rest) = [ ("return", 0, 0) ] ++ operand x ++ body rest
+  body (M.seq M.unreachable rest) = ("trap", 0, 0) ∷ body rest
+  body (M.seq _ rest) = ("bad_statement", 0, 0) ∷ body rest
+
+  cases : M.Arms → Code
+  cases (M.arm keys inner rest) =
+      [ ("arm", length keys, 0) ] ++ flat_map index keys ++ body inner ++ cases rest
+  cases (M.otherwise inner) = ("otherwise", 0, 0) ∷ body inner
+
+abbrev fields : List M.Ty → Code
+fields xs = ("variant", length xs, 0) ∷ flat_map ty xs
 
 abbrev structure : ℕ → M.Generics → List (List M.Ty) → M.Repr → Code
-structure id g (fields ∷ []) (record { orders = []; discriminants = []; tag = none; align = suc zero; valid = none }) =
-    [ ("struct", id, length fields) ] ++ terms g ++ flat_map ty fields
+structure id g variants (record { orders = []; discriminants = []; tag = none; align = suc zero; valid = none }) =
+    [ ("struct", id, length variants) ] ++ terms g ++ flat_map fields variants
 structure id _ _ _ = [ ("bad_layout", id, 0) ]
 
 abbrev select : Definition → Code
