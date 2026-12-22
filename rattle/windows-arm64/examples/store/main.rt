@@ -1,0 +1,22 @@
+#![targets("aarch64-windows")]
+
+mod blocks;
+
+// Stream a zlib file using only stored DEFLATE blocks.
+fn main() -> u8 {
+    let buffer = std::heap::allocate(32768);
+    let mut state: u32 = 1;
+    blocks::header();
+    unsafe {
+        let mut length = std::io::read(buffer, 32768);
+        while length != 0 {
+            state = checksum::adler::update(state, buffer, length);
+            blocks::store(buffer, length);
+            length = std::io::read(buffer, 32768);
+        }
+        let ok = std::heap::release(buffer);
+        if ok == 0 { return 1; }
+    }
+    blocks::finish(state);
+    0
+}

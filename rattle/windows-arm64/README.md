@@ -9,6 +9,9 @@ experiment uses separate drivers and keeps the Linux verification theorem.
 [Stage0.ps1](#reference-front-end-and-mir) is a second way to compile small
 programs. It uses the upstream Rattle reference front end to produce typed
 MIR and a Windows backend to turn the MIR into a native executable.
+The [Windows runtime example](#windows-runtime-and-streaming-zlib) reads
+binary input, updates an Adler-32 checksum and writes a zlib stream using
+stored blocks.
 
 For a larger **unverified** dialect, see [compiling zlib](zlib/README.md).
 The [independent backend](zlib/LLVM.ps1) reads the original encoder, decoder
@@ -115,10 +118,25 @@ The [AnTT driver](stage0/src/Lib.antt) passes UTF-8 bytes to
 [compile_crate](../reference/src/Program/Crates.antt). Rattle's own
 grammar, name resolution, typing, elaboration and lowering produce
 `RattleLanguage.Syntax.Function` values. It requires a safe
-`fn main() -> u8`. The driver supplies one file for the application and a
-minimal `core` containing the `Copy` language item. The front end needs
-that trait to recognize scalar reads through references and array indices. This entry point rejects errors in definitions
-even when the program never calls them.
+`fn main() -> u8`. The driver supplies a minimal `core` containing the `Copy`
+language item. The front end needs that trait to recognize scalar reads
+through references and array indices. This entry point rejects errors
+in definitions even when the program never calls them.
+
+### Module files and library crates
+
+Pass a single file as before, or pass a directory with `main.rt` as its
+root. For a directory, the driver supplies the other `.rt` files as
+modules to the reference resolver. For example, `mod blocks;` in
+`main.rt` loads `blocks.rt`. A `mod tables;` inside `blocks.rt` loads
+`blocks/tables.rt`. Use ASCII identifiers for module names.
+
+Use `-Library ./first,./second` to compile additional crates. Each
+directory name is its crate name and each root file is `lib.rt`. List
+dependencies first. Each crate can use earlier crates, and the program
+can use them all. The driver reserves `core`, `std` and `app`. The
+reference front end checks each crate for the selected target. The
+backend still has to support the definitions in all supplied crates.
 
 ### Target selection
 
@@ -215,8 +233,9 @@ pointer-sized integers, booleans, bit operations, shifts, division,
 remainder, integer casts, direct calls and recursion, branches, blocks
 and loops. It supports fixed arrays, single-variant default-layout structs,
 stack storage, references and raw pointer loads and stores. Functions must
-be monomorphic. There is no general standard library, foreign call support,
-heap allocator or support for arbitrary enum layouts. Large stack frames
+be monomorphic. The optional Windows runtime supplies a small
+library. General foreign calls, the full upstream standard library and
+arbitrary enum layouts remain unsupported. Large stack frames
 and aggregate copies can require runtime helpers absent in this build.
 
 **Trust boundary.** Use trusted, well-defined programs. LLVM builds skip
@@ -227,6 +246,54 @@ with 256. With `-Run`, the driver reports the fault before replacing
 any previous executable. These checks do not ensure pointer validity,
 prove MIR preservation or verify the LLVM optimizer. The separate
 [zlib compiler](zlib/LLVM.ps1) still handles the multi-module codecs.
+
+### Windows runtime and streaming zlib
+
+Compile the [store program](examples/store/main.rt) and its
+[checksum library](examples/checksum/adler.rt) from the repository root.
+Use PowerShell 7.4 or newer for binary pipelines.
+
+```powershell
+Set-Location rattle/windows-arm64
+./Stage0.ps1 examples/store -Library examples/checksum -Backend LLVM -Runtime
+'hello' | ./build/stage0/runtime/store/store.exe > ./build/hello.zlib
+./stage0/TestRuntime.ps1
+```
+
+The example reads up to 32 KiB at a time into one heap allocation.
+[blocks.rt](examples/store/blocks.rt) writes a zlib header, stored DEFLATE
+blocks, a final empty block and the big-endian Adler-32 checksum. This
+format preserves the input without reducing its size. Use the existing
+`zlib/LLVM.ps1` filters for compression with level selection. After
+building those filters, run the following commands to compare the
+streams against the Rattle decoder and check the small sample in AnTT.
+
+```powershell
+./stage0/TestRuntime.ps1 -WithCodec
+./zlib/Verify.ps1 -StreamPath ./build/hello.zlib
+```
+
+`-Runtime` requires `-Backend LLVM` and the Windows target. It builds
+[the stage 0 std crate](stage0/std/lib.rt) with the upstream
+[OS intrinsics](../library/os/src/intrinsics.rt). It binds four resolved
+function IDs to a [freestanding C adapter](stage0/runtime.c) linked with
+Kernel32. Application declarations cannot add or replace these imports.
+`-MirOnly` stops before compiling the adapter. Run the generated executable
+directly when redirecting binary streams. With `-Run` the process inherits
+the driver's handles.
+
+| Function | Contract |
+|---|---|
+| `std::heap::allocate(bytes)` | Returns a zeroed allocation from the process heap. Allocation failure exits with 257. |
+| `std::heap::at(buffer, index)` | Computes a byte pointer using the address intrinsics. The caller must check bounds before dereferencing. |
+| `std::heap::release(buffer)` | Pass the original allocation once. Returns 1 on success and 0 on failure. |
+| `std::io::read(buffer, capacity)` | Reads up to capacity bytes from stdin. Returns the byte count, or zero at EOF or for zero capacity. Errors exit with 258. |
+| `std::io::write(buffer, length)` | Writes all bytes to stdout and returns length. Errors exit with 259. |
+
+Callers must provide live buffers covering the requested ranges, writable
+for reads from stdin. The runtime has no automatic cleanup for individual
+allocations. The model does not check these Kernel32 calls or the LLVM
+code. The stream check only certifies the decoded bytes for its input.
 
 ## Functions, branches, loops and output
 

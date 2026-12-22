@@ -1,5 +1,5 @@
 #requires -Version 7.4
-# Compile one trusted, standalone source file via the upstream reference front end.
+# Compile a trusted program via the upstream reference front end.
 [CmdletBinding()]
 param(
     [Parameter(Position=0)][string]$Source = "$PSScriptRoot/examples/stage0.rt",
@@ -7,6 +7,8 @@ param(
     [string]$Target = 'aarch64-windows',
     [ValidateSet('Direct','LLVM')][string]$Backend = 'Direct',
     [ValidateRange(0,3)][int]$Optimization = 2,
+    [string[]]$Library = @(),
+    [switch]$Runtime,
     [switch]$MirOnly,
     [switch]$Run,
     [string]$Directory,
@@ -17,6 +19,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 Set-StrictMode -Version Latest
+if ($Runtime -and ($Backend -ne 'LLVM' -or $Target -ne 'aarch64-windows')) {
+    throw 'The Windows runtime requires -Backend LLVM -Target aarch64-windows.'
+}
 if ($Run -and $MirOnly) { throw 'Choose either -MirOnly or -Run.' }
 if ($Target -eq 'x86_64-linux' -and !$MirOnly) { throw 'x86_64-linux requires -MirOnly in this driver.' }
 $platform = if ($Target -eq 'aarch64-windows') { 'arm64_windows' } else { 'x64_linux' }
@@ -30,10 +35,12 @@ if (!$Checker) {
 }
 $Checker = (Resolve-Path -LiteralPath $Checker).Path
 $sourcePath = (Resolve-Path -LiteralPath $Source).Path
-$name = [IO.Path]::GetFileNameWithoutExtension($sourcePath)
+$isTree = Test-Path -LiteralPath $sourcePath -PathType Container
+$name = if ($isTree) { (Get-Item -LiteralPath $sourcePath).Name } else { [IO.Path]::GetFileNameWithoutExtension($sourcePath) }
 if ($name -cnotmatch '^[a-zA-Z0-9_-]+$') { throw 'Use a simple filename for the input crate.' }
 if (!$Directory) {
     $sub = if ($Backend -eq 'LLVM') { "llvm/$name" } else { $name }
+    if ($Runtime) { $sub = "runtime/$name" }
     $Directory = "$PSScriptRoot/build/stage0/$sub"
 }
 if (!$PSBoundParameters.ContainsKey('Directory') -and $Target -eq 'x86_64-linux') {
@@ -58,21 +65,57 @@ $project = @{
 # Pass UTF-8 bytes as data. Chunk the list so no source text can become
 # AnTT code and the elaborator need not handle one deeply nested literal.
 $utf8 = [Text.UTF8Encoding]::new($false,$true)
-$sourceText = [IO.File]::ReadAllText($sourcePath,$utf8).ReplaceLineEndings("`n")
-$bytes = $utf8.GetBytes($sourceText)
-$chunks = for ($i=0; $i -lt $bytes.Length; $i+=64) {
-    $last = [Math]::Min($i+63, $bytes.Length-1)
-    '[ ' + ($bytes[$i..$last] -join ', ') + ' ]'
+function ConvertTo-Source([string]$Path) {
+    $sourceText = [IO.File]::ReadAllText($Path,$utf8).ReplaceLineEndings("`n")
+    $bytes = $utf8.GetBytes($sourceText)
+    if (!$bytes.Length) { return '[]' }
+    $chunks = for ($i=0; $i -lt $bytes.Length; $i+=64) {
+        $last = [Math]::Min($i+63, $bytes.Length-1)
+        '[ ' + ($bytes[$i..$last] -join ', ') + ' ]'
+    }
+    "(flat_map (λ chunk. chunk) [ $($chunks -join ",`n  ") ])"
 }
+function Get-CrateFiles([string]$Root,[string]$Entry) {
+    $first = (Resolve-Path -LiteralPath "$Root/$Entry.rt").Path
+    $files = @("([], $(ConvertTo-Source $first))")
+    foreach ($item in Get-ChildItem -LiteralPath $Root -File -Recurse -Filter '*.rt' | Sort-Object FullName) {
+        if ($item.FullName -eq $first) { continue }
+        $parts = [IO.Path]::GetRelativePath($Root,$item.FullName) -replace '\.rt$','' -split '[\\/]'
+        $segments = foreach ($part in $parts) {
+            if ($part -cnotmatch '^[A-Za-z_][A-Za-z0-9_]*$') { throw "Invalid module path $part." }
+            'text "' + $part + '"'
+        }
+        $files += "([ $($segments -join ', ') ], $(ConvertTo-Source $item.FullName))"
+    }
+    "[ $($files -join ",`n  ") ]"
+}
+$files = if ($isTree) { Get-CrateFiles $sourcePath main } else { "[ ([], $(ConvertTo-Source $sourcePath)) ]" }
+$names = @('app','core','std')
+$deps = foreach ($path in $Library) {
+    $root = Get-Item -LiteralPath $path
+    $lib = $root.Name
+    if (!$root.PSIsContainer -or $lib -cnotmatch '^[A-Za-z_][A-Za-z0-9_]*$' -or $names -contains $lib) {
+        throw "Expected a unique library directory with a crate identifier, got $path."
+    }
+    $names += $lib
+    '(text "' + $lib + '", ' + (Get-CrateFiles $root.FullName lib) + ')'
+}
+$std = '[]'
+if ($Runtime) {
+    $rootFile = ConvertTo-Source "$PSScriptRoot/stage0/std/lib.rt"
+    $intrinsics = ConvertTo-Source "$PSScriptRoot/../library/os/src/intrinsics.rt"
+    $std = '[ ([], ' + $rootFile + '), ([ text "intrinsics" ], ' + $intrinsics + ') ]'
+}
+$libraries = if ($Library.Count) { "[ $($deps -join ",`n  ") ]" } else { '[]' }
 $compilerName = if ($Backend -eq 'LLVM') { 'compile_llvm' } else { 'compile' }
 $module = @"
 from WinStage0 use $compilerName, Output
-from RattleReference.Prelude use [], flat_map, ◌∷◌
+from RattleReference.Prelude use [], flat_map, text, ◌∷◌
 use RattleLanguage.Syntax as M
 from RattleLanguage.Target use $platform
 
 pub result : Output
-result = $compilerName $platform (flat_map (λ chunk. chunk) [ $($chunks -join ",`n  ") ])
+result = $compilerName $platform ($std) ($libraries) ($files)
 "@
 $file = "$dir/src/Lib.antt"
 [IO.File]::WriteAllText($file, $module.ReplaceLineEndings("`n")+"`n")
@@ -108,15 +151,31 @@ if ($Backend -eq 'LLVM') {
     $exe = "$dir/$name.exe"
     $candidate = "$dir/$([guid]::NewGuid()).exe"
     $native = $null
+    $objects = @()
+    if ($Runtime) {
+        $objects += "$dir/runtime.obj"
+        & clang --target=aarch64-w64-windows-gnu -O2 -ffreestanding -Wall -Werror -c "$PSScriptRoot/stage0/runtime.c" -o $objects[0]
+        if ($LASTEXITCODE) { throw 'Failed to compile the Windows runtime.' }
+    }
     try {
         & clang --target=aarch64-w64-windows-gnu "-O$Optimization" -nostdlib `
-            '-Wl,--entry,entry,--subsystem,console,--no-insert-timestamp' $llvm -lkernel32 -o $candidate
+            '-Wl,--entry,entry,--subsystem,console,--no-insert-timestamp' $llvm @objects -lkernel32 -o $candidate
         if ($LASTEXITCODE) { throw 'Failed to link LLVM IR for ARM64.' }
         # Trusted inputs only. There is no model check or fuel limit for LLVM.
         if ($Run) {
-            & $candidate
-            $native = $LASTEXITCODE
+            # Inherit native handles. Binary stdout must not become PowerShell
+            # pipeline objects mixed with the build result.
+            $start = [Diagnostics.ProcessStartInfo]::new($candidate)
+            $start.UseShellExecute = $false
+            $process = [Diagnostics.Process]::Start($start)
+            try {
+                $process.WaitForExit()
+                $native = $process.ExitCode
+            } finally { $process.Dispose() }
             if ($native -eq 256) { throw 'LLVM runtime fault.' }
+            if ($native -eq 257) { throw 'Windows heap allocation failed.' }
+            if ($native -eq 258) { throw 'Windows standard input failed.' }
+            if ($native -eq 259) { throw 'Windows standard output failed.' }
             if ($native -lt 0 -or $native -gt 255) { throw "Unexpected Windows exit code $native." }
         }
         [IO.File]::Move($candidate, $exe, $true)

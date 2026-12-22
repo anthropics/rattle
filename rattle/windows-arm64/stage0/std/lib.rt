@@ -1,0 +1,21 @@
+#![targets("aarch64-windows")]
+
+pub mod intrinsics;
+
+pub mod heap {
+    unsafe extern "Rattle" {
+        pub safe fn allocate(bytes: usize) -> *mut u8;
+        pub fn release(buffer: *mut u8) -> u32;
+    }
+
+    pub fn at(buffer: *mut u8, index: usize) -> *mut u8 {
+        crate::intrinsics::with_addr(buffer, crate::intrinsics::addr(buffer) + index)
+    }
+}
+
+pub mod io {
+    unsafe extern "Rattle" {
+        pub fn read(buffer: *mut u8, capacity: u32) -> u32;
+        pub fn write(buffer: *const u8, length: u32) -> u32;
+    }
+}

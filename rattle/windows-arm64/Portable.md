@@ -13,6 +13,8 @@ Set-Location rattle/windows-arm64
 ./Stage0.ps1 -Source examples/aggregate.rt -Backend LLVM -Run
 ./zlib/LLVM.ps1 -Verify
 ./zlib/Test.ps1 -LLVM
+./Stage0.ps1 examples/store -Library examples/checksum -Backend LLVM -Runtime
+'hello' | ./build/stage0/runtime/store/store.exe | ./build/llvm/decompress.exe
 'hello' | ./build/llvm/compress.exe 6 | ./build/llvm/decompress.exe
 ```
 
@@ -27,8 +29,9 @@ routines and tables and does not prove complete codec correctness.
 `Stage0.ps1` runs Rattle's reference front end in AnTT. The example
 returns 42 in the ARM64 model and on Windows. Use `-MirOnly` in place
 of `-Run` to inspect the reference MIR without linking an executable.
-The driver accepts one standalone file and supplies a minimal core
-with the Copy marker. The default Direct backend handles strict byte arithmetic, comparisons,
+The driver accepts one standalone file or a directory containing main.rt.
+It supplies a minimal core with the Copy marker. The default Direct backend
+handles strict byte arithmetic, comparisons,
 conditionals, loops and direct calls. It checks a single execution of the
 linked program. It does not check contracts or bootstrap the full compiler.
 The default target is `aarch64-windows`. An explicit crate target list
@@ -43,8 +46,20 @@ runs native code without an ARM64 model check, borrow checking or a fuel
 limit. Only run trusted, well-defined programs. A runtime check failure
 returns 256 and causes `-Run` to fail.
 
-Run `./stage0/Test.ps1`, `./stage0/TestTargets.ps1` and
-`./stage0/TestLLVM.ps1` for the stage 0 suites.
+Pass `-Library` one or more directories containing lib.rt, in dependency
+order. A directory name is its crate name. Module paths follow filenames,
+so `mod blocks;` resolves to blocks.rt in the same source tree.
+`-Backend LLVM -Runtime` adds a small Windows std crate. It exposes the
+process heap and binary standard input and output. Use valid buffers and
+release each allocation once. The store example uses a 32 KiB heap buffer
+and a separate checksum library to emit zlib streams with uncompressed
+blocks. Run the generated executable directly in binary pipelines. Use
+`build/llvm/compress.exe` for compression with level selection.
+
+Run `./stage0/Test.ps1`, `./stage0/TestTargets.ps1`,
+`./stage0/TestLLVM.ps1` and `./stage0/TestRuntime.ps1` for the stage 0
+suites. Add `-WithCodec` to TestRuntime.ps1 after building the zlib
+filters to check streams with the Rattle decoder as well as .NET.
 
 Run `./Test.ps1` and `./TestControl.ps1` for the checked compiler suites.
 Run `./zlib/TestVerification.ps1` after the LLVM build for negative tests,

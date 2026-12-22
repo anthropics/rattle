@@ -158,6 +158,44 @@ struct Module {
     structs: BTreeMap<usize, Vec<Ty>>,
     signatures: BTreeMap<usize, Signature>,
     intrinsics: BTreeSet<String>,
+    imports: BTreeMap<usize, &'static str>,
+}
+
+impl Module {
+    // Match stage0/std/lib.rt and runtime.c. The host ABI uses only pointers,
+    // unsigned 32-bit counts and 64-bit sizes. Never use a source symbol here.
+    fn import(&mut self, id: usize, slot: usize) -> Result<()> {
+        let count = Int(32, false);
+        let (symbol, locals, result) = match slot {
+            0 => ("rt_allocate", vec![Int(64, false)], Ptr),
+            1 => ("rt_release", vec![Ptr], count),
+            2 => ("rt_read", vec![Ptr, count.clone()], count),
+            3 => ("rt_write", vec![Ptr, count.clone()], count),
+            _ => return Err(format!("invalid runtime slot {slot}")),
+        };
+        require!(
+            !self.imports.values().any(|name| *name == symbol),
+            "duplicate runtime slot {slot}"
+        );
+        let args = locals
+            .iter()
+            .map(Ty::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
+        self.intrinsics
+            .insert(format!("declare {result} @{symbol}({args})\n"));
+        let sig = Signature {
+            params: locals.len(),
+            locals,
+            result,
+        };
+        require!(
+            self.signatures.insert(id, sig).is_none(),
+            "duplicate import {id}"
+        );
+        self.imports.insert(id, symbol);
+        Ok(())
+    }
 }
 
 fn lower(input: &str) -> Result<String> {
@@ -167,8 +205,12 @@ fn lower(input: &str) -> Result<String> {
     };
     let mut module = Module::default();
     let mut bodies = vec![];
-    // Collect all signatures first, including callees defined after callers.
     let mut rest = defs;
+    while let Some((&Op("runtime", id, slot), tail)) = rest.split_first() {
+        module.import(id, slot)?;
+        rest = tail;
+    }
+    // Collect all signatures first, including callees defined after callers.
     while let Some((&Op(kind, id, n), tail)) = rest.split_first() {
         let end = tail
             .iter()
@@ -487,6 +529,23 @@ impl<'m, 'a> Function<'m, 'a> {
         }
         let Op(op, n, _) = self.r.next()?;
         match op {
+            "addr" | "with_addr" => {
+                let base = self.operand()?;
+                base.0.check(&Ptr)?;
+                let addr = self.temp(format!("ptrtoint {base} to i64"));
+                if op == "addr" {
+                    return Ok(Value(Int(64, false), addr));
+                }
+                let target = self.operand()?;
+                target.0.check(&Int(64, false))?;
+                // Keep the result based on the original allocation. A wrapping
+                // address offset is permitted, so don't assert inbounds.
+                let offset = self.temp(format!("sub {target}, {addr}"));
+                Ok(Value(
+                    Ptr,
+                    self.temp(format!("getelementptr i8, {base}, i64 {offset}")),
+                ))
+            }
             "load" | "address" => {
                 let (t, p) = self.place()?;
                 if op == "address" {
@@ -566,7 +625,12 @@ impl<'m, 'a> Function<'m, 'a> {
             v.0.check(&self.module.signatures[&callee].locals[i])?;
             args.push(v.to_string());
         }
-        let call = self.temp(format!("call {result} @f{callee}({})", args.join(", ")));
+        let symbol = self
+            .module
+            .imports
+            .get(&callee)
+            .map_or_else(|| format!("f{callee}"), |name| name.to_string());
+        let call = self.temp(format!("call {result} @{symbol}({})", args.join(", ")));
         Ok(Value(result, call))
     }
     fn body(&mut self) -> Result<()> {

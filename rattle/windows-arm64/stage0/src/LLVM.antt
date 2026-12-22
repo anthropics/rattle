@@ -78,6 +78,8 @@ binary _ = [ ("bad_operator", 0, 0) ]
 
 abbrev value : M.Rvalue → Code
 value (M.operand x) = operand x
+value (M.intrinsic M.addr (x ∷ [])) = ("addr", 0, 0) ∷ operand x
+value (M.intrinsic M.with_addr (x ∷ y ∷ [])) = [ ("with_addr", 0, 0) ] ++ operand x ++ operand y
 value (M.load p) = ("load", 0, 0) ∷ place p
 value (M.address_of p) = ("address", 0, 0) ∷ place p
 value (M.unary M.neg t x) = [ ("neg", 0, 0) ] ++ ty t ++ operand x

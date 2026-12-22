@@ -1,0 +1,33 @@
+fn put(value: u32) {
+    let byte = (value & 255) as u8;
+    unsafe { let _ = std::io::write(&raw const byte, 1); }
+}
+
+pub fn header() {
+    put(120);
+    put(1);
+}
+
+// A non-final stored block has a little-endian length and its complement.
+// The caller supplies length readable bytes, with length at most 65535.
+pub unsafe fn store(buffer: *mut u8, length: u32) {
+    put(0);
+    put(length);
+    put(length >> 8);
+    put(!length);
+    put((!length) >> 8);
+    unsafe { let _ = std::io::write(buffer, length); }
+}
+
+pub fn finish(state: u32) {
+    // Empty final block followed by the checksum in network byte order.
+    put(1);
+    put(0);
+    put(0);
+    put(255);
+    put(255);
+    put(state >> 24);
+    put(state >> 16);
+    put(state >> 8);
+    put(state);
+}

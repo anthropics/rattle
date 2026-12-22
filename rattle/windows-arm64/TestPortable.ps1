@@ -40,6 +40,7 @@ if ($LASTEXITCODE) { throw 'ARM64 MIR proofs failed to check.' }
 ../../arm64-model/arm64-user/Test.ps1 -Checker $checker
 ./zlib/LLVM.ps1 -Verify
 ./zlib/Test.ps1 -LLVM
+./stage0/TestRuntime.ps1 -Smoke -WithCodec
 'hello' | ./build/llvm/compress.exe 6 > ./build/hello.zlib
 ./zlib/Verify.ps1 -StreamPath ./build/hello.zlib
 ./zlib/TestVerification.ps1

@@ -7,37 +7,65 @@ from Rattle.limits.specs.TheConstants use DEFAULT_MACRO_DEPTH, DEFAULT_SEARCH_DE
 use RattleLanguage.Syntax as M
 from RattleLanguage.Limits use CompilationConfig
 from RattleLanguage.Target use Platform, arm64_windows, platform_name, x64_linux
-from RattleReference.Names.Items use EffortConfig
+from RattleReference.Names.Items use EffortConfig, Item, since
 from RattleReference.Encoding.BuiltIn use Definition, of_code
 from RattleReference.Names.Crates use Crate
 from RattleReference.Prelude use
     Bool, List, Result, String, Text, [], accepted, all, any, false, filter_map, flat_map,
-    length, none, pure, refused, some, text, true, ℕ, if◌then◌else◌, ◌&&◌, ◌++◌, ◌+◌, ◌<◌, ◌==◌, ◌>>=◌, ◌∷◌
+    length, none, pure, refused, some, spells, text, true, ℕ, if◌then◌else◌, ◌&&◌, ◌++◌, ◌+◌, ◌<◌, ◌==◌, ◌>>=◌, ◌∷◌
 from RattleReference.Prelude.Failures use Failure
 from RattleReference.Program.Crates use compile_crate, main_id
-from RattleReference.Program.Linking use no_crates_for
+from RattleReference.Program.Linking use Compiled, no_crates_for
 
 abbrev pub Functions : Type 0
 Functions = List (ℕ × M.Function)
 
--- The reference uses the Copy language item to distinguish a scalar
--- read through an index or reference from a move out of borrowed storage.
-abbrev pub front : Platform → Text → Result (Platform × ℕ × List Definition)
-front platform src = do
+abbrev pub Code : Type 0
+Code = List (String × ℕ × ℕ)
+
+abbrev pub Files : Type 0
+Files = List (List Text × Text)
+
+abbrev pub Libraries : Type 0
+Libraries = List (Text × Files)
+
+-- Only extern declarations in the bundled runtime can name host operations.
+-- IDs are assigned by the resolver and may change with the crate contents.
+abbrev binding : Item → Code
+binding it =
+    if it.is_extern then
+      if spells "allocate" it.name then [ ("runtime", it.id, 0) ] else
+      if spells "release" it.name then [ ("runtime", it.id, 1) ] else
+      if spells "read" it.name then [ ("runtime", it.id, 2) ] else
+      if spells "write" it.name then [ ("runtime", it.id, 3) ] else
+      [ ("bad_extern", it.id, 0) ]
+    else []
+
+abbrev libraries : Compiled → List Text → Libraries → Files → Result Compiled
+libraries earlier names [] files =
+    compile_crate earlier (record { name = text "app"; dependencies = names; files = files })
+libraries earlier names ((name, sources) ∷ rest) files = do
+  next ← compile_crate earlier (record { name = name; dependencies = names; files = sources })
+  libraries next (name ∷ names) rest files
+
+abbrev add_runtime : Compiled → Files → Result (Compiled × List Text × Code)
+add_runtime base [] = pure (base, [], [])
+add_runtime base (file ∷ files) = do
+  runtime ← compile_crate base (record { name = text "std"; dependencies = []; files = file ∷ files })
+  pure (runtime, [ text "std" ], flat_map binding (since base.items.count runtime.items))
+
+-- Copy permits scalar reads through array indices and references.
+abbrev pub front : Platform → Files → Libraries → Files → Result (Platform × ℕ × Code × List Definition)
+front platform runtime deps files = do
   let limits : CompilationConfig = record { max_type_depth = DEFAULT_TYPE_DEPTH }
   let effort : EffortConfig = record { search_depth = DEFAULT_SEARCH_DEPTH; max_macro_depth = DEFAULT_MACRO_DEPTH }
   let marker = text "#[lang = \"copy\"] pub trait Copy {}"
   let core : Crate = record { name = text "core"; dependencies = []; files = [ ([], marker) ] }
-  let app : Crate = record { name = text "app"; dependencies = []; files = [ ([], src) ] }
   base ← compile_crate (no_crates_for platform limits effort) core
-  program ← compile_crate base app
+  (earlier, names, imports) ← add_runtime base runtime
+  program ← libraries earlier names deps files
   main ← main_id program
-  pure (program.items.platform, main, program.definitions)
-
--- A closed vocabulary of assembly operations for the Windows driver.
--- Source text never supplies opcodes, labels, or assembler directives.
-abbrev pub Code : Type 0
-Code = List (String × ℕ × ℕ)
+  pure (program.items.platform, main, imports, program.definitions)
 
 abbrev scalar : M.Ty → Bool
 scalar (M.int M.u8) = true
@@ -122,10 +150,10 @@ abbrev selected : Platform → List Definition → Code
 selected arm64_windows definitions = flat_map select definitions
 selected x64_linux _ = []
 
-abbrev compile_with : (Platform → List Definition → Code) → Platform → Text → Output
-compile_with emit platform src = elim (front platform src tt) [
-  | accepted ((actual, main, definitions), _) ↦
-      ("ok", ("entry", main, 0) ∷ emit actual definitions, platform_name actual,
+abbrev compile_with : (Platform → List Definition → Code) → Platform → Files → Libraries → Files → Output
+compile_with emit platform runtime deps files = elim (front platform runtime deps files tt) [
+  | accepted ((actual, main, imports, definitions), _) ↦
+      ("ok", ("entry", main, 0) ∷ (imports ++ emit actual definitions), platform_name actual,
        filter_map (elim [ of_code id f ↦ some (id, f) | _ ↦ none ]) definitions)
   | refused (Failure.invalid why) ↦ ("invalid", [], why, [])
   | refused (Failure.undecided why) ↦ ("undecided", [], why, [])
@@ -133,8 +161,8 @@ compile_with emit platform src = elim (front platform src tt) [
   | refused (Failure.internal_error why) ↦ ("internal_error", [], why, [])
 ]
 
-abbrev pub compile : Platform → Text → Output
+abbrev pub compile : Platform → Files → Libraries → Files → Output
 compile = compile_with selected
 
-abbrev pub compile_llvm : Platform → Text → Output
+abbrev pub compile_llvm : Platform → Files → Libraries → Files → Output
 compile_llvm = compile_with LLVM.selected
