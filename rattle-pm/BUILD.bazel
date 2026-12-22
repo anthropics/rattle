@@ -1,0 +1,13 @@
+# Copyright 2026
+# SPDX-License-Identifier: MITNC-1.0
+
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+# The package manager. `src/git.rt` is the one place it reaches outside Rattle:
+# fork/execvp/waitpid through a shim, with the foreign contract taken as an
+# axiom, so this crate is built without a verdict.
+rattle_binary(
+    name = "rattle-pm",
+    srcs = ["src/main.rt"],
+    deps = ["@rattle//library/std"],
+)

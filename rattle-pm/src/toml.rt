@@ -1,0 +1,218 @@
+// Copyright 2026
+// SPDX-License-Identifier: MITNC-1.0
+
+//! The subset of TOML that `rattle.toml` and `rattle.lock` use.
+//!
+//! Not a TOML implementation: the two files this package manager writes use
+//! tables, arrays of tables, basic strings, booleans and arrays of strings, and
+//! nothing else. A reader that accepted more would be a claim this crate does
+//! not keep.
+
+/// One value: a string, a boolean, or a list of strings.
+pub enum Value {
+    Text(String),
+    Flag(bool),
+    List(Vec<String>),
+}
+
+/// A table: its own keys, and the sub-tables under it. `[package]` and
+/// `[dependencies]` are tables; `[[package]]` in the lock is a list of them.
+pub struct Table {
+    pub keys: Vec<(String, Value)>,
+    pub tables: Vec<(String, Table)>,
+    pub list: Vec<Table>,
+}
+
+#[total]
+impl Table {
+    pub fn new() -> Table {
+        Table { keys: Vec::new(), tables: Vec::new(), list: Vec::new() }
+    }
+
+    /// The value of `key`, if the table holds it.
+    #[total]
+    pub fn get(&self, key: &str) -> Option<&Value> {
+        let mut i = 0;
+        while i < self.keys.len() {
+            if self.keys[i].0 == key {
+                return Some(&self.keys[i].1);
+            }
+            i += 1;
+        }
+        None
+    }
+
+    /// The text of `key`, if it is one.
+    #[total]
+    pub fn text(&self, key: &str) -> Option<&str> {
+        match self.get(key) {
+            Some(Value::Text(it)) => Some(it),
+            _ => None,
+        }
+    }
+
+    /// The flag of `key`, if it is one. A missing key is `false`, which is what
+    /// `proved` means when a manifest does not say.
+    #[total]
+    pub fn flag(&self, key: &str) -> bool {
+        match self.get(key) {
+            Some(Value::Flag(it)) => *it,
+            _ => false,
+        }
+    }
+
+    /// The sub-table `name`, if there is one.
+    #[total]
+    pub fn table(&self, name: &str) -> Option<&Table> {
+        let mut i = 0;
+        while i < self.tables.len() {
+            if self.tables[i].0 == name {
+                return Some(&self.tables[i].1);
+            }
+            i += 1;
+        }
+        None
+    }
+}
+
+/// The line's comment, if it has one. A `#` inside a string is not one, so the
+/// scan stops at the first quote it meets.
+#[total]
+fn strip_comment(line: &str) -> &str {
+    let bytes = line.as_bytes();
+    let mut i = 0;
+    let mut quoted = false;
+    while i < bytes.len() {
+        let c = bytes[i];
+        if c == b'"' {
+            quoted = !quoted;
+        }
+        if !quoted && c == b'#' {
+            return line.split_at(i).0;
+        }
+        i += 1;
+    }
+    line
+}
+
+/// The text between the quotes of a basic string, with `\"` and `\\` undone.
+#[total]
+fn unquote(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' && i + 1 < bytes.len() {
+            i += 1;
+            out.push(bytes[i] as char);
+        } else if bytes[i] != b'"' {
+            out.push(bytes[i] as char);
+        }
+        i += 1;
+    }
+    out
+}
+
+/// The items of `[ "a", "b" ]`, as texts.
+#[total]
+fn string_list(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'"' {
+            let start = i + 1;
+            let mut end = start;
+            while end < bytes.len() && bytes[end] != b'"' {
+                end += 1;
+            }
+            out.push(unquote(text.split_at(start).1.split_at(end - start).0));
+            i = end + 1;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Read a document into a table. `[name]` opens a table, `[[name]]` appends to
+/// a list of tables, `key = value` fills the table that is open.
+#[total]
+pub fn read(text: &str) -> Table {
+    let mut root = Table::new();
+    let mut section = String::new();
+    let mut array = false;
+    for raw in text.lines() {
+        let line = strip_comment(raw).trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with("[[") {
+            section = unquote(line.split_at(2).1.split_at(line.len() - 4).0);
+            array = true;
+            continue;
+        }
+        if line.starts_with('[') {
+            section = unquote(line.split_at(1).1.split_at(line.len() - 2).0);
+            array = false;
+            continue;
+        }
+        let Some(eq) = line.find('=') else { continue };
+        let key = line.split_at(eq).0.trim();
+        let value = line.split_at(eq + 1).1.trim();
+        let parsed = if value.starts_with('"') {
+            Value::Text(unquote(value))
+        } else if value == "true" {
+            Value::Flag(true)
+        } else if value == "false" {
+            Value::Flag(false)
+        } else {
+            Value::List(string_list(value))
+        };
+        if array {
+            root.list.push(Table { keys: vec![(String::from(key), parsed)], tables: Vec::new(), list: Vec::new() });
+        } else if section.is_empty() {
+            root.keys.push((String::from(key), parsed));
+        } else {
+            root.tables.push((section.clone(), Table { keys: vec![(String::from(key), parsed)], tables: Vec::new(), list: Vec::new() }));
+        }
+    }
+    root
+}
+
+/// The quote a writer puts round a text.
+#[total]
+fn quote(text: &str) -> String {
+    let mut out = String::from("\"");
+    for c in text.chars() {
+        if c == '"' || c == '\\' {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('"');
+    out
+}
+
+/// The text of a value, as TOML writes it.
+#[total]
+pub fn show(value: &Value) -> String {
+    match value {
+        Value::Text(it) => quote(it),
+        Value::Flag(true) => String::from("true"),
+        Value::Flag(false) => String::from("false"),
+        Value::List(items) => {
+            let mut out = String::from("[");
+            let mut i = 0;
+            while i < items.len() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                out.push_str(quote(&items[i]));
+                i += 1;
+            }
+            out.push(']');
+            out
+        }
+    }
+}

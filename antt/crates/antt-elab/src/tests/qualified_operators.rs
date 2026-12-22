@@ -189,9 +189,14 @@ fn the_formatter_reads_a_long_line_once() {
         watch.elapsed()
     };
     let dotted = format!("y = {}\n", names("a.", " "));
-    let apart = took(format!("{line}x = z\n")) + took(dotted.clone());
+    // The gate runs eight test programs at once, and this measures CPU time:
+    // under that load one run of it read the same text in 7.0s where the two
+    // halves took 0.9s between them. The best of three is the run the machine
+    // did not interrupt, and the ratio below is unchanged.
+    let best = |text: &str| (0..3).map(|_| took(text.to_string())).min().unwrap();
+    let apart = best(&format!("{line}x = z\n")) + best(&dotted);
     for text in [format!("x = z\n{line}"), format!("{line}{dotted}")] {
-        let time = took(text);
+        let time = best(&text);
         assert!(time < 4 * apart, "{time:?} against {apart:?}");
     }
 }

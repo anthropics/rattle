@@ -83,6 +83,17 @@ for arg in "$@"; do
 done
 if [[ -n "$CRATE" ]]; then SCOPE=(-p "$CRATE"); else SCOPE=(--workspace); fi
 
+# The steps that read Python's Unicode tables need the version the tables were
+# made from, and the run says so only when it reaches them — fifteen minutes in.
+# Say it now, so a machine with the wrong Python is heard of before the build.
+# (a warning, not a refusal: the rest of the gate is still worth running)
+UNICODE_WANTED=15.1.0
+UNICODE_FOUND=$(python3 -c 'import unicodedata; print(unicodedata.unidata_version)' 2>/dev/null || echo none)
+if [[ "$UNICODE_FOUND" != "$UNICODE_WANTED" ]]; then
+  echo "devloop.sh: python3 reports Unicode $UNICODE_FOUND, and the tables under tools/ are made from $UNICODE_WANTED (CPython 3.13)." >&2
+  echo "devloop.sh: the steps that read them will fail. Put a Python 3.13 on PATH, or move the tables to $UNICODE_FOUND as tools/invisible-characters/README.md says." >&2
+fi
+
 # The steps for a change to a kernel: the whole run has them, and a --landing run of the workspace when --kernel says so.
 OF_A_KERNEL=""
 [[ -z "$CRATE" && ( -z "$LANDING" || -n "$KERNEL" ) ]] && OF_A_KERNEL=1

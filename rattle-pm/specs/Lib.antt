@@ -1,0 +1,30 @@
+-- Copyright 2026
+-- SPDX-License-Identifier: MITNC-1.0
+
+-- The AnTT twins: what the package manager's functions are specified to do.
+-- The tree hash is the one with an exact specification, so it is the one worth
+-- stating first.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, Option, Some, None, ℕ, ⊤, ◌++◌, ◌≡◌, ◌≤◌, length
+
+-- The framed tree hash: `length(path) ‖ path ‖ length(contents) ‖ contents`,
+-- per file, paths POSIX and sorted, git metadata left out. Two trees hash the
+-- same exactly when they hold the same files with the same bytes at the same
+-- relative paths.
+pub ghost tree_hash : { List (String × List ℤ) → List ℤ }
+
+-- Framing is injective: no two different (path, contents) lists frame to the
+-- same bytes. That is what makes the digest a function of the tree alone.
+ghost tree_hash_injective :
+    { xs ys : List (String × List ℤ) }
+    → tree_hash xs ≡ tree_hash ys → xs ≡ ys
+
+-- A package with no files hashes to the digest of the empty framing, which is
+-- the digest of the empty byte string.
+ghost tree_hash_nil : tree_hash [] ≡ sha256_of_empty
+
+-- The verdict a package carries: `proved` when its manifest says so, `partial`
+-- when it names what it proved or left open, `unproved` otherwise.
+pub ghost verdict : { Bool → Option (List ℕ) → String }

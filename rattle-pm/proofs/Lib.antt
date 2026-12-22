@@ -1,0 +1,24 @@
+-- Copyright 2026
+-- SPDX-License-Identifier: MITNC-1.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+-- The proofs. Nothing here is proved yet: `rattle.toml` says `proved = false`,
+-- and the one axiom this crate rests on is named there too.
+--
+-- What is to be proved, in the order it gets easier:
+--
+--   1. `sha256.digest` is the SHA-256 of FIPS 180-4. The compression function
+--      is a straight transcription, so this is the one with a reference to
+--      check against: the digest of "" and of "abc" are printed in the standard.
+--   2. `tree_hash` is injective, which is what makes the lock's digest a
+--      function of the tree. The length framing is what buys it: without the
+--      lengths, ("ab", "c") and ("a", "bc") would frame alike.
+--   3. `verdict` is a function of the manifest alone, which is what lets
+--      `proof-status` render it without checking anything.
+--
+-- `git.rt` is not in this list. It is the FFI boundary, and its contract is an
+-- axiom by design; see the module's head.

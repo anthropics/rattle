@@ -130,6 +130,8 @@ antt_terms::sexp::	as deep as the constant `prelude::DEFS`, whose parentheses ne
 asks late: ^<antt_elab::scope::Scoper>::block_decls -> <antt_elab::scope::Scoper>::sealed_mutual$	it asks at a `module _` block; unasked it calls `sealed_mutual`, and that `mutual`, whose block holds no `mutual` block: two levels
 
 # ---- bounded by the system
+^<antt_tactics::ours::grind::Search>::later_for_into$	the `RecordInto` parent chain is built only by `fill_record_into`, whose first statement is `descend()`: it unwinds at 256 MiB of stack, so the chain, and this walk of it, is that deep at most
+^<antt_tactics::ours::grind::witness::RecordInto>::outer_st$	the same chain, walked the same way: every link is built by a `fill_record_into` that has already probed the stack
 ^antt_elab::session::checks::walk_antt$	a level for each folder of a path, which is at most PATH_MAX = 4,096 bytes: 2,047 levels
 ^<antt_text::pool::Shared>::start_helpers$	no recursion: `helper` runs on the thread that it starts
 

@@ -102,7 +102,10 @@ jobs:
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          # devloop builds in DEVLOOP_TARGET_DIR, not in antt/target
+          # devloop builds in DEVLOOP_TARGET_DIR, not in antt/target. Only the
+          # foreground's target/ is cached: the whole directory is 32 GB (22 GB
+          # of test-program builds, 7.8 GB of recursion audit, 2.1 GB of lanes),
+          # which is over the 10 GB a GitHub cache may hold.
           workspaces: antt -> target/devloop/target
       - name: Gate
         env:

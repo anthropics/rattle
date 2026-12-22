@@ -1,0 +1,11 @@
+[package]
+name = "rattle-pm"
+version = "0.1.0"
+targets = ["x86_64-linux"]
+# Rung 2 of PORTING.md: contracts on the public functions, safe by contract.
+# Not Rung 3 — the proofs are not complete, and `src/git.rt` rests on an axiom.
+proved = false
+
+[proof]
+open = ["git.rt: fork/execvp/waitpid are an axiom, not a proof"]
+axioms = ["libc fork, execvp, waitpid"]
