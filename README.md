@@ -1,4 +1,4 @@
-# Rattle
+# Rattle (Rust but worse) 
 
 Research preview. Not maintained and not accepting contributions.
 
