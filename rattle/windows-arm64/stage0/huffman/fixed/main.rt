@@ -1,0 +1,62 @@
+// Test harness for one final raw DEFLATE block with fixed codes.
+// The host sends the complete, bounded test vector in one pipe write.
+use common::{Bits, Code, tables};
+
+fn decode(input: &[u8], output: &mut [u8; 4096]) -> Option<usize> {
+    let mut literals = Code::new();
+    let mut distances = Code::new();
+    literals.set(tables::fixed_lengths());
+    distances.set(tables::fixed_distances());
+    let mut bits = Bits { word: 0, count: 0, next: 0 }.fill(input);
+    if bits.count < 3 || (bits.word & 7) != 3 { return None; }
+    bits = bits.skip(3);
+    let mut used: usize = 0;
+    loop {
+        bits = bits.fill(input);
+        let (symbol, width) = literals.find(bits.word);
+        if width == 0 || bits.count < width as u64 { return None; }
+        bits = bits.skip(width as u64);
+        if symbol < 256 {
+            if used == 4096 { return None; }
+            output[used] = symbol as u8;
+            used += 1;
+        } else if symbol == 256 {
+            if bits.byte() != input.len() { return None; }
+            return Some(used);
+        } else {
+            if symbol > 285 { return None; }
+            let index = symbol - 257;
+            let extra = tables::length_extra(index);
+            if bits.count < extra as u64 { return None; }
+            let length = tables::length_base(index) + (bits.word as usize & ((1usize << extra) - 1));
+            bits = bits.skip(extra as u64);
+            let (place, width) = distances.find(bits.word);
+            if place > 29 || width == 0 || bits.count < width as u64 { return None; }
+            bits = bits.skip(width as u64);
+            let extra = tables::distance_extra(place);
+            if bits.count < extra as u64 { return None; }
+            let distance = tables::distance_base(place) + (bits.word as usize & ((1usize << extra) - 1));
+            bits = bits.skip(extra as u64);
+            if distance > used || length > 4096 - used { return None; }
+            let end = used + length;
+            while used < end {
+                output[used] = output[used - distance];
+                used += 1;
+            }
+        }
+    }
+}
+
+fn main() -> u8 {
+    let mut input = [0u8; 1024];
+    let mut output = [0u8; 4096];
+    let count = unsafe { std::io::read(&raw mut input[0], 1024) };
+    let slice: &[u8] = &input;
+    match decode(slice.split_at(count as usize).0, &mut output) {
+        Some(n) => {
+            unsafe { let _ = std::io::write(&raw const output[0], n as u32); }
+            0
+        }
+        None => 1,
+    }
+}

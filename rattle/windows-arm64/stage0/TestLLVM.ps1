@@ -52,6 +52,43 @@ struct Pair { x: u32, y: u16 }
 fn sum(p: Pair) -> u32 { p.x + (p.y as u32) }
 fn main() -> u8 { sum(Pair { x: 30, y: 12 }) as u8 }
 '@
+Test-Program lookup @'
+static VALUES: [(u8, u16); 2] = [(1, 2), (3, 37)];
+static ADD: [u8; 3] = [2; 3];
+fn lookup(i: usize) -> ((u8, u16), u8) { (VALUES[i], ADD[i]) }
+fn main() -> u8 {
+    let ((x, y), z) = lookup(1);
+    x + (y as u8) + z
+}
+'@
+Test-Program staticSlice @'
+static P: &'static [u8] = &A;
+static A: [u8; 3] = [3, 42, 0];
+fn main() -> u8 { P[1] }
+'@
+# Verify that a concrete destructor runs on scope exit and can change memory.
+Test-Program destructor @'
+struct Guard { p: *mut u8 }
+impl core::Drop for Guard {
+    fn drop(&mut self) { unsafe { *self.p = 42; } }
+}
+fn main() -> u8 {
+    let mut result = 0u8;
+    { let _guard = Guard { p: &raw mut result }; }
+    result
+}
+'@
+Test-Program split @'
+fn pick(a: &[u16]) -> u8 {
+    let (front, tail) = a.split_at(a.len().min(2));
+    (front[1] + tail[0]) as u8
+}
+fn main() -> u8 { pick(&[1u16, 40, 2]) }
+'@
+Test-Program pastEnd @'
+fn bad(a: &[u8]) -> u8 { a.split_at(3).0[0] }
+fn main() -> u8 { bad(&[42u8, 41]) }
+'@ 'LLVM runtime fault.'
 Test-Program signed @'
 fn calc(x: i32) -> i32 { ((x / 2) >> 1) + (x % 3) }
 fn main() -> u8 { (-calc(-168)) as u8 }

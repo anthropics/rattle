@@ -1,5 +1,5 @@
 #requires -Version 7.4
-# Exercise the real DEFLATE code assignment module through reference MIR.
+# Exercise upstream DEFLATE code assignment and decoding through reference MIR.
 [CmdletBinding()]
 param([string]$Checker, [ValidateRange(1,64)][int]$MemoryGiB = 3)
 $ErrorActionPreference = 'Stop'
@@ -10,12 +10,21 @@ $root = [IO.Directory]::CreateDirectory("$win/build/stage0/codes $([guid]::NewGu
 $app = [IO.Directory]::CreateDirectory("$root/huffman").FullName
 $build = "$root/output"
 . "$win/zlib/Filter.ps1"
-# Keep the original module byte for byte, including its contracts.
+$common = [IO.Directory]::CreateDirectory("$root/common").FullName
+# Keep the original modules byte for byte, including their contracts.
+Copy-Item -LiteralPath "$PSScriptRoot/huffman/common/lib.rt" -Destination $common
+foreach ($file in 'code.rt','bits.rt','tables.rt') {
+    Copy-Item -LiteralPath "$win/../examples/zlib/common/src/$file" -Destination $common
+}
 Copy-Item -LiteralPath "$win/../examples/zlib/blocks/src/codes.rt","$PSScriptRoot/huffman/main.rt" -Destination $app
-$built = & "$win/Stage0.ps1" $app -Backend LLVM -Runtime -Library "$PSScriptRoot/huffman/common" -Directory $build -Checker $Checker -MemoryGiB $MemoryGiB
-$objects = $built.LinkInputs
-& clang --target=aarch64-w64-windows-gnu -O0 -nostdlib '-Wl,--entry,entry,--subsystem,console' $built.LLVM @objects -lkernel32 -o "$build/debug.exe"
-if ($LASTEXITCODE) { throw 'Failed to link the unoptimized Huffman test.' }
+function Build-Probe([string]$Source, [string]$Directory) {
+    $libs = @("$PSScriptRoot/huffman/bytes",$common)
+    $built = & "$win/Stage0.ps1" $Source -Backend LLVM -Runtime -Library $libs -Directory $Directory -Checker $Checker -MemoryGiB $MemoryGiB
+    $objects = $built.LinkInputs
+    & clang --target=aarch64-w64-windows-gnu -O0 -nostdlib '-Wl,--entry,entry,--subsystem,console' $built.LLVM @objects -lkernel32 -o "$Directory/debug.exe"
+    if ($LASTEXITCODE) { throw "Failed to link $Source at -O0." }
+}
+Build-Probe $app $build
 
 # Traverse the code space from left to right, allocating a 15-bit interval
 # per symbol in length order. The upstream module uses counts and first codes.
@@ -67,4 +76,33 @@ foreach ($count in 2,7,19,30,128,256,288) {
     }
     Test-Alphabet $leaves.ToArray()
 }
-Write-Host "Upstream codes.rt passed 15 alphabets at -O0 and -O2. Output in $build."
+Write-Host "Upstream Huffman tests passed 15 alphabets and all 32768 prefixes of each complete tree at -O0 and -O2. Output in $build."
+
+$fixed = "$root/decoder"
+Build-Probe "$PSScriptRoot/huffman/fixed" $fixed
+
+# Raw, final fixed blocks produced with .NET DeflateStream. Cover empty
+# input, a high literal, overlapping copies and extra length/distance bits.
+function Test-Fixed([string]$Hex, [byte[]]$Plain, [int]$Exit = 0) {
+    $data = [Convert]::FromHexString($Hex)
+    foreach ($name in 'fixed','debug') {
+        $actual = Invoke-Filter $name $data -expected $Exit -folder $fixed
+        if (![Linq.Enumerable]::SequenceEqual[byte]($actual,$Plain)) {
+            throw "$name decoded the wrong bytes for $Hex."
+        }
+    }
+}
+Test-Fixed '0300' @()
+Test-Fixed 'FB0F00' @(255)
+Test-Fixed '63F8C7C8308A4643E01F95930100' (@(0,254,1)*200)
+Test-Fixed '6360646266616563E7E0E4E2E6E1E5E317101412166118151C0D10DEC19B1800' ((0..20)*33)
+# One A followed by fifteen 258-byte matches at distance 1, then
+# 225 or 226 more bytes. Only the first fits in the output buffer.
+Test-Fixed '731C05A360148C8251300A46C1281805A360148C8251300A46C1B00700' (@(65)*4096)
+Test-Fixed '731C05A360148C8251300A46C1281805A360148C8251300A46C1F00700' @() 1
+# Missing header, truncated data, trailing byte, unsupported block type,
+# reserved literal/length and distance codes and a match before any output.
+foreach ($bad in '', '03', 'FB0F', '030000', '0500', '1B0300', '73043E00', '030200') {
+    Test-Fixed $bad @() 1
+}
+Write-Host "Fixed DEFLATE block tests passed at -O0 and -O2. Output in $fixed."

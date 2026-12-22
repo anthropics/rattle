@@ -1,4 +1,7 @@
 #[lang = "copy"] pub trait Copy {}
+#[lang = "sync"] pub unsafe trait Sync {}
+#[lang = "clone"] pub trait Clone {}
+#[lang = "drop"] pub trait Drop<level m> { fn drop(&mut self); }
 
 #[lang = "ref_slice"]
 pub struct RefSlice<'a, T> { start: *const T, len: usize }
@@ -7,9 +10,26 @@ pub struct RefSlice<'a, T> { start: *const T, len: usize }
 pub struct MutSlice<'a, T> { start: *mut T, len: usize }
 
 impl<T> Copy for RefSlice<'_, T> {}
+unsafe impl<T: Sync> Sync for RefSlice<'_, T> {}
 
 impl<'a, T> RefSlice<'a, T> {
     pub fn len(&self) -> usize { self.len }
+
+    pub fn split_at(self, middle: usize) -> (&'a [T], &'a [T]) {
+        // Checked subtraction rejects a split past the end before forming the pointer.
+        let tail = self.len - middle;
+        let address = ptr::addr(self.start) + middle * ptr::size_of::<T>();
+        (
+            RefSlice { start: self.start, len: middle },
+            RefSlice { start: ptr::with_addr(self.start, address), len: tail },
+        )
+    }
+}
+
+impl usize {
+    pub fn min(self, other: usize) -> usize {
+        if self < other { self } else { other }
+    }
 }
 
 #[lang = "option"]
@@ -22,6 +42,15 @@ pub mod prelude {
 }
 
 pub mod ptr {
+    #[intrinsic = "addr"]
+    pub fn addr<T>(pointer: *const T) -> usize;
+
+    #[intrinsic = "with_addr"]
+    pub fn with_addr<T>(pointer: *const T, address: usize) -> *mut T;
+
+    #[intrinsic = "size_of"]
+    pub fn size_of<T>() -> usize;
+
     #[intrinsic = "copy_bytes"]
     pub unsafe fn copy_bytes<T>(target: *mut T, source: *const T, bytes: usize);
 

@@ -35,7 +35,7 @@ try {
         "$win/Build.ps1","$win/Control.ps1","$win/Tools.ps1","$win/Test.ps1","$win/TestControl.ps1",
         "$win/Stage0.ps1","$win/stage0/Emit.ps1","$win/stage0/TestLLVM.ps1","$win/stage0/Test.ps1","$win/stage0/TestTargets.ps1",
         "$win/stage0/TestCodes.ps1","$win/stage0/core.rt","$win/stage0/memory.c",
-        "$win/stage0/huffman/main.rt","$win/stage0/huffman/common/lib.rt",
+        "$win/stage0/huffman/main.rt","$win/stage0/huffman/fixed/main.rt","$win/stage0/huffman/common/lib.rt","$win/stage0/huffman/bytes/lib.rt",
         "$win/stage0/TestRuntime.ps1","$win/stage0/runtime.c","$win/stage0/std/lib.rt",
         'rattle/library/os/src/intrinsics.rt',
         'rattle/examples/zlib/benchmark/sources.txt','rattle/examples/zlib/benchmark/corpus.sha256',

@@ -2,9 +2,9 @@
 -- constructors here so changes in the reference syntax are checked by AnTT.
 use RattleLanguage.Syntax as M
 from RattleLanguage.Target use Platform, arm64_windows, x64_linux
-from RattleReference.Encoding.BuiltIn use Definition, of_code, of_type
-from RattleReference.Encoding.Numbering use never_type
-from RattleReference.Prelude use if◌then◌else◌, ◌==◌, List, String, ℕ, [], ◌∷◌, ◌++◌, length, flat_map, none, zero, suc
+from RattleReference.Encoding.BuiltIn use Definition, of_code, of_type, of_static, of_impl
+from RattleReference.Encoding.Numbering use never_type, tuples
+from RattleReference.Prelude use if◌then◌else◌, ◌==◌, List, String, ℕ, [], ◌∷◌, ◌++◌, length, flat_map, none, zero, suc, nested
 
 abbrev Code : Type 0
 Code = List (String × ℕ × ℕ)
@@ -36,9 +36,13 @@ index i = [ ("index", i, 0) ]
 abbrev term : M.Term → Code
 term (M.type_term t) = ty t
 term (M.named_term id []) = ty (M.named id)
-term (M.named_term id args) = ("apply", id, length args) ∷ flat_map index args
+-- Tuple IDs are nested twice and need more than a machine word.
+term (M.named_term id args) =
+    if id == nested tuples (length args) then ("tuple", length args, 0) ∷ flat_map index args
+    else ("apply", id, length args) ∷ flat_map index args
 term (M.const_term n) = [ ("number", n, 0) ]
 term (M.array_term t n) = [ ("array_term", t, n) ]
+term (M.impl_term id []) = [ ("witness", id, 0) ]
 term _ = [ ("bad_term", 0, 0) ]
 
 abbrev terms : M.Generics → Code
@@ -81,6 +85,7 @@ binary _ = [ ("bad_operator", 0, 0) ]
 
 abbrev value : M.Rvalue → Code
 value (M.operand x) = operand x
+value (M.static_pointer id) = [ ("static_pointer", id, 0) ]
 value (M.intrinsic M.addr (x ∷ [])) = ("addr", 0, 0) ∷ operand x
 value (M.intrinsic M.with_addr (x ∷ y ∷ [])) = [ ("with_addr", 0, 0) ] ++ operand x ++ operand y
 value (M.load p) = ("load", 0, 0) ∷ place p
@@ -120,6 +125,9 @@ abbrev mutual
   body (M.seq (M.call n (M.function id args) xs) rest) =
       [ ("call", n, id), ("params", length args, 0) ] ++ flat_map argument args ++
       [ ("args", length xs, 0) ] ++ flat_map operand xs ++ body rest
+  body (M.seq (M.call n (M.method (M.known w) trait slot []) xs) rest) =
+      [ ("method", n, w), ("slot", trait, slot), ("params", 0, 0),
+        ("args", length xs, 0) ] ++ flat_map operand xs ++ body rest
   body (M.seq (M.bulk n op xs) rest) =
       [ ("bulk", n, length xs) ] ++ bulk op ++ flat_map operand xs ++ body rest
   body (M.seq (M.switch x arms) rest) =
@@ -146,11 +154,30 @@ structure id g variants (record { orders = []; discriminants = []; tag = none; a
     [ ("struct", id, length variants) ] ++ terms g ++ flat_map fields variants
 structure id _ _ _ = [ ("bad_layout", id, 0) ]
 
+abbrev mutual
+  initial : M.Constant → Code
+  initial (M.scalar_constant t n) = ("constant", n, 0) ∷ ty t
+  initial (M.aggregate_constant t v xs) = [ ("aggregate", v, 0) ] ++ ty t ++ elements xs
+  initial (M.repeat_constant t n x) = [ ("repeated", n, 0) ] ++ ty t ++ initial x
+  initial (M.static_constant id offset) = [ ("static_pointer", id, offset) ]
+  initial _ = [ ("bad_initializer", 0, 0) ]
+
+  elements : M.Constants → Code
+  elements M.no_constants = [ ("end_fields", 0, 0) ]
+  elements (M.next_constant x xs) = initial x ++ elements xs
+
 abbrev select : Definition → Code
 select (of_code id f) =
     [ ("fn", id, length f.parameters) ] ++ terms f.generics ++ ty f.result ++
     [ ("locals", length (M.local_types f), 0) ] ++ flat_map ty (M.local_types f) ++ body f.body
+select (of_static s) =
+    [ ("static", s.id, if s.writable then 1 else 0), ("terms", length s.terms, 0) ] ++
+    flat_map term s.terms ++ ty s.type ++ initial s.initial
 select (of_type id d) = structure id d.generics d.variants d.repr
+-- Concrete implementations can name methods that take no type arguments.
+select (of_impl id (record { trait = t; generics = g; parts = _; constants = []; methods = methods })) =
+    [ ("impl", id, t), ("methods", length methods, g.parameter_count) ] ++
+    flat_map (λ it. [ ("target", it.0, length it.1) ]) methods
 select _ = [ ("bad_definition", 0, 0) ]
 
 abbrev pub selected : Platform → List Definition → Code

@@ -1,0 +1,18 @@
+// Minimal byte operations used by the upstream prefix decoder and bit reader.
+pub fn put(target: &mut [u8], at: usize, source: &[u8]) {
+    let mut i: usize = 0;
+    while i < source.len() {
+        target[at + i] = source[i];
+        i += 1;
+    }
+}
+
+pub fn load64(source: &[u8], at: usize) -> u64 {
+    let mut word: u64 = 0;
+    let mut i: usize = 0;
+    while i < 8 {
+        word |= (source[at + i] as u64) << (8 * i);
+        i += 1;
+    }
+    word
+}

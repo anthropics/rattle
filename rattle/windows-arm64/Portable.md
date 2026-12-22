@@ -48,11 +48,13 @@ limit. Only run trusted, well-defined programs. A runtime check failure
 returns 256 and causes `-Run` to fail.
 
 LLVM builds include a small core with slices, Option and byte memory
-operations. `./stage0/TestCodes.ps1` compiles the original zlib
-`blocks/src/codes.rt` module with a small byte-reversal helper and
-checks 15 Huffman alphabets at two optimization levels. This test sets
-a 3 GiB AnTT memory limit. It exercises code assignment only. The full
-compression and decompression filters still use the separate zlib driver.
+operations. The backend supports tuples and static lookup tables.
+`./stage0/TestCodes.ps1` compiles the original zlib modules `codes.rt`,
+`code.rt`, `bits.rt` and `tables.rt` with a small byte library. It checks
+15 Huffman alphabets, every 15-bit prefix of each complete tree and
+individual fixed DEFLATE blocks at two optimization levels. The test
+sets a 3 GiB AnTT memory limit. The full compression and decompression
+filters still use the separate zlib driver.
 The LLVM backend uses a private enum layout. Avoid programs that depend
 on the byte representation of enums or pass them across ABI boundaries.
 

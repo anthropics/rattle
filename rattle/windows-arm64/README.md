@@ -11,8 +11,9 @@ programs. It uses the upstream Rattle reference front end to produce typed
 MIR and a Windows backend to turn the MIR into a native executable.
 The [Windows runtime example](#windows-runtime-and-streaming-zlib) reads
 binary input, updates an Adler-32 checksum and writes a zlib stream using
-stored blocks. The [Huffman test](#upstream-huffman-code-assignment)
-compiles the original DEFLATE code assignment module through reference MIR.
+stored blocks. The [Huffman test](#upstream-huffman-encoding-and-decoding)
+compiles upstream DEFLATE code assignment, lookup tables, prefix decoding
+and bit reading through reference MIR.
 
 For a larger **unverified** dialect, see [compiling zlib](zlib/README.md).
 The [independent backend](zlib/LLVM.ps1) reads the original encoder, decoder
@@ -232,17 +233,27 @@ emission. Omit `-Run` to build without executing the program.
 The subset includes signed and unsigned 8, 16, 32 and 64-bit integers,
 pointer-sized integers, booleans, bit operations, shifts, division,
 remainder, integer casts, direct calls and recursion, branches, blocks
-and loops. It supports fixed and repeated arrays, structs,
+and loops. It supports fixed and repeated arrays, tuples, structs,
 enum constructors and matches, stack storage, references and raw pointer
 loads and stores. The [LLVM core](stage0/core.rt) provides `Option`,
-shared and mutable slices, shared slice length, and byte operations.
+shared and mutable slices, shared slice length and splitting, and byte operations.
 Slice indexing uses the bounds checks emitted by the reference front end.
+
+[Static data](stage0/statics.rs) can contain scalar values, arrays,
+repeats, aggregates and pointers to other statics. The emitter validates
+initializer types and resolves pointer targets after collecting the
+module. It limits each expanded nonzero repeat to 64 MiB of LLVM text.
+Tuples with the same field types share a layout, including tuples
+returned by functions and stored in tables.
 
 [Generic specialization](stage0/instances.rs) resolves known MIR type
 and const arguments. It emits one function or aggregate per distinct
 application. The compiler reserves the instance ID before following calls
 so that recursion can reuse the same instance. A limit of 4,096 instances
-bounds specialization. Dynamic dispatch, general trait witnesses,
+bounds specialization. A known, concrete trait implementation can call
+a method with no generic arguments. This includes the destructor generated
+for the upstream `Code` type. The minimal core declares `Clone` as a marker
+for derives only. Dynamic dispatch, general trait witnesses,
 custom representations, general foreign calls and the full standard
 library remain unsupported.
 
@@ -268,7 +279,7 @@ any previous executable. These checks do not ensure pointer validity,
 prove MIR preservation or verify the LLVM optimizer. The separate
 [zlib compiler](zlib/LLVM.ps1) still handles the multi-module codecs.
 
-### Upstream Huffman code assignment
+### Upstream Huffman encoding and decoding
 
 From the repository root, run
 
@@ -276,20 +287,35 @@ From the repository root, run
 ./rattle/windows-arm64/stage0/TestCodes.ps1
 ```
 
-The test copies [codes.rt](../examples/zlib/blocks/src/codes.rt) unchanged
-into a temporary crate. The [test driver](stage0/huffman/main.rt) reads
-one 288-byte alphabet, calls `codes::assign` and returns the codes as
-little-endian 16-bit integers. It uses [a small common crate](stage0/huffman/common/lib.rt)
-that computes `reversed_byte` with integer operations. The original common
-crate uses a static lookup table, which this backend cannot compile yet.
+The test copies [codes.rt](../examples/zlib/blocks/src/codes.rt),
+[code.rt](../examples/zlib/common/src/code.rt),
+[bits.rt](../examples/zlib/common/src/bits.rt) and
+[tables.rt](../examples/zlib/common/src/tables.rt) unchanged into temporary
+crates. A [small bytes library](stage0/huffman/bytes/lib.rt) provides
+`put` and little-endian `load64` in place of the SIMD library.
 
-The test compares every slot against an independent code-space traversal
-at `-O0` and `-O2`. Cases cover the fixed DEFLATE alphabet, the maximum
-15-bit depth, sparse and generated valid trees, incomplete and oversubscribed
-trees and out-of-range lengths. The script sets the AnTT memory limit to
-3 GiB by default and prints the output directory. This exercises the
-upstream module in native code. It does not check the module's contracts
-or compile the whole codec through reference MIR.
+The [alphabet driver](stage0/huffman/main.rt) reads 288 code lengths.
+For each complete tree it builds the upstream decoder and checks all
+32,768 possible 15-bit prefixes against the encoder's codes. PowerShell
+independently computes every code by traversing the code space. The 15
+alphabets include the fixed DEFLATE tree, a depth-15 tree, sparse and
+generated trees, incomplete and oversubscribed trees and invalid lengths.
+The driver also checks every length from 3 to 258 and every distance
+from 1 to 32,768 against the range represented by its symbol.
+
+The [fixed-block driver](stage0/huffman/fixed/main.rt) uses the upstream
+bit reader, code lookup and length and distance tables to decode one
+final raw DEFLATE block with fixed codes. It expects one pipe write up
+to 1,024 bytes and permits up to 4,096 output bytes. Tests include
+overlapping matches, extra length and distance bits, truncated input,
+reserved codes and invalid distances.
+
+Both drivers run at `-O0` and `-O2`. The script defaults to a 3 GiB AnTT
+memory limit and prints both output directories. Rebuild AnTT if an older
+Windows checker stops at a 64 MiB heap. These tests exercise native code
+without verifying the source contracts or the generated instructions.
+Dynamic trees in a stream, multiple blocks and zlib framing still require
+the [separate codec driver](zlib/LLVM.ps1).
 
 ### Windows runtime and streaming zlib
 
@@ -463,10 +489,14 @@ describe the platform conventions.
 
 ## AnTT host limitations
 
-The Windows port uses `VirtualAlloc` and `VirtualFree` with a conservative 1 GiB
-sizing budget for the small-arena paths. The evaluator keeps committed pages until
-the corresponding allocation is dropped. Use one worker and `--no-cache` for this
-experiment. The Unix process accounting, abort hook and inode tracking have no
+The Windows port uses `VirtualAlloc` and `VirtualFree`. The evaluator sizes
+its growing arenas with a 16 GiB address-space estimate on 64-bit Windows
+and 1 GiB on 32-bit Windows. The 64-bit judge starts small and can retry
+with a heap of up to 1 GiB per task. The AnTT value limit, the shared
+machine budget and available Windows commit still apply. The evaluator
+keeps committed pages until the corresponding allocation is dropped.
+Use one worker and `--no-cache` for this experiment. The Unix process
+accounting, abort hook and inode tracking have no
 equivalent guarantees here. The upstream Linux-only integration tests and full
 Rattle bootstrap are outside this experiment.
 

@@ -9,18 +9,44 @@ type Key = (usize, Vec<Term>);
 pub(super) struct Instances {
     ids: BTreeMap<Key, usize>,
     pending: Vec<Key>,
+    methods: BTreeMap<(usize, usize, usize), usize>,
+    tuples: BTreeMap<Vec<Ty>, usize>,
     next: usize,
 }
 
 impl Instances {
+    pub(super) fn method(&self, r: &mut Reader<'_>, witness: usize) -> Result<usize> {
+        let Some(Term::Witness(id)) = r.terms.get(witness).cloned() else {
+            return Err("missing concrete implementation".into());
+        };
+        let Op("slot", trait_id, slot) = r.next()? else {
+            return Err("missing method slot".into());
+        };
+        self.methods
+            .get(&(id, trait_id, slot))
+            .copied()
+            .ok_or_else(|| format!("unknown method {slot} of trait {trait_id} for impl {id}"))
+    }
+    fn fresh_id(&mut self) -> Result<usize> {
+        let id = self.next;
+        self.next = self.next.checked_add(1).ok_or("instance ID overflow")?;
+        Ok(id)
+    }
+    fn tuple(&mut self, fields: Vec<Ty>) -> Result<Ty> {
+        if let Some(&id) = self.tuples.get(&fields) {
+            return Ok(Named(id));
+        }
+        let id = self.fresh_id()?;
+        self.tuples.insert(fields, id);
+        Ok(Named(id))
+    }
     fn request(&mut self, key: Key) -> Result<usize> {
         if let Some(id) = self.ids.get(&key) {
             return Ok(*id);
         }
         // Bound polymorphic recursion, which can create a new type each time.
         require!(self.ids.len() < 4096, "too many MIR specializations");
-        let id = self.next;
-        self.next = self.next.checked_add(1).ok_or("instance ID overflow")?;
+        let id = self.fresh_id()?;
         self.ids.insert(key.clone(), id);
         self.pending.push(key);
         Ok(id)
@@ -69,6 +95,19 @@ impl Reader<'_> {
                     self.next()?;
                     Term::Number(n)
                 }
+                Some(Op("witness", id, 0)) => {
+                    self.next()?;
+                    Term::Witness(id)
+                }
+                Some(Op("tuple", n, _)) => {
+                    self.next()?;
+                    let mut fields = Vec::new();
+                    for _ in 0..n {
+                        let index = self.expect("index")?;
+                        fields.push(self.term(index)?);
+                    }
+                    Term::Type(instances.tuple(fields)?)
+                }
                 Some(Op("apply", id, n)) => {
                     self.next()?;
                     let args = self.arguments(n)?;
@@ -90,12 +129,12 @@ pub(super) fn collect<'a>(
     let mut roots = vec![];
     while let Some((&Op(kind, id, n), tail)) = rest.split_first() {
         require!(
-            matches!(kind, "fn" | "struct"),
+            matches!(kind, "fn" | "struct" | "static" | "impl"),
             "unexpected definition {kind}"
         );
         let end = tail
             .iter()
-            .position(|op| matches!(op.0, "fn" | "struct"))
+            .position(|op| matches!(op.0, "fn" | "struct" | "static" | "impl"))
             .unwrap_or(tail.len());
         let (ops, more) = tail.split_at(end);
         rest = more;
@@ -103,6 +142,21 @@ pub(super) fn collect<'a>(
             !module.imports.contains_key(&id) && defs.insert(id, (kind, n, ops)).is_none(),
             "duplicate definition {id}"
         );
+        // A concrete method resolves to an ordinary function. Never discard
+        // a destructor call or guess a target for a generic implementation.
+        if kind == "impl" {
+            let Some((&Op("methods", count, 0), targets)) = ops.split_first() else {
+                return Err("unsupported generic implementation".into());
+            };
+            require!(targets.len() == count, "invalid method count");
+            for (slot, &op) in targets.iter().enumerate() {
+                let Op("target", callee, 0) = op else {
+                    return Err("unsupported method arguments".into());
+                };
+                module.instances.methods.insert((id, n, slot), callee);
+            }
+            continue;
+        }
         let Some(Op("terms", _, params)) = ops.first() else {
             return Err("missing term table".into());
         };
@@ -120,6 +174,7 @@ pub(super) fn collect<'a>(
         .checked_add(1)
         .ok_or("item ID overflow")?;
     let mut bodies = vec![];
+    let mut statics = vec![];
     while let Some((source, args)) = roots.pop().or_else(|| instances.pending.pop()) {
         let id = instances.resolve(source, args.clone())?;
         let &(kind, n, ops) = defs
@@ -127,7 +182,11 @@ pub(super) fn collect<'a>(
             .ok_or_else(|| format!("unknown definition {source}"))?;
         let mut r = Reader { ops, terms: args };
         r.generics(instances)?;
-        if kind == "struct" {
+        if kind == "static" {
+            require!(n <= 1, "invalid static flags");
+            module.statics.insert(id, r.ty()?);
+            statics.push((id, n == 1, r));
+        } else if kind == "struct" {
             require!(n > 0, "empty enum {source}");
             let mut variants = vec![];
             for _ in 0..n {
@@ -164,6 +223,17 @@ pub(super) fn collect<'a>(
             }
             bodies.push((id, r));
         }
+    }
+    for (fields, id) in std::mem::take(&mut instances.tuples) {
+        module.structs.insert(id, vec![fields]);
+    }
+    // Resolve constant fields and pointer targets after all type and static
+    // declarations are known, including references to later definitions.
+    for (id, writable, mut r) in statics {
+        let value = r.initializer(module, &module.statics[&id])?;
+        require!(r.ops.is_empty(), "extra static data for {id}");
+        let storage = if writable { "global" } else { "constant" };
+        module.globals += &format!("@g{id} = internal {storage} {value}\n");
     }
     Ok(bodies)
 }

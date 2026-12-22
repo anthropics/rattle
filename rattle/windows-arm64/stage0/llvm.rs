@@ -11,6 +11,7 @@ macro_rules! require {
     ($cond:expr, $($arg:tt)*) => { if !($cond) { return Err(format!($($arg)*)); } }
 }
 mod instances;
+mod statics;
 
 #[derive(Clone, Copy, Debug)]
 struct Op<'a>(&'a str, usize, usize);
@@ -89,6 +90,7 @@ impl Ty {
 enum Term {
     Type(Ty),
     Number(usize),
+    Witness(usize),
 }
 struct Reader<'a> {
     ops: &'a [Op<'a>],
@@ -145,6 +147,8 @@ struct Signature {
 struct Module {
     structs: BTreeMap<usize, Vec<Vec<Ty>>>,
     instances: instances::Instances,
+    statics: BTreeMap<usize, Ty>,
+    globals: String,
     signatures: BTreeMap<usize, Signature>,
     intrinsics: BTreeSet<String>,
     imports: BTreeMap<usize, &'static str>,
@@ -218,6 +222,7 @@ fn lower(input: &str) -> Result<String> {
         fields.extend(variants.iter().flatten().map(Ty::to_string));
         ir += &format!("%s{id} = type {{ {} }}\n", fields.join(", "));
     }
+    ir += &module.globals;
     for (id, r) in bodies {
         ir += &Function::emit(&mut module, id, r).map_err(|e| format!("function {id}: {e}"))?;
     }
@@ -320,12 +325,7 @@ impl<'m, 'a> Function<'m, 'a> {
             }
             Op("constant", bits, _) => {
                 let t = self.r.ty()?;
-                let value = match t {
-                    Unit | Ptr if bits == 0 => "zeroinitializer".into(),
-                    Int(..) | Bool if (bits as u128) < (1u128 << t.width()?) => bits.to_string(),
-                    _ => return Err(format!("invalid constant {t} {bits}")),
-                };
-                Ok(Value(t, value))
+                statics::scalar(t, bits)
             }
             op => Err(format!("expected operand, got {op:?}")),
         }
@@ -535,6 +535,7 @@ impl<'m, 'a> Function<'m, 'a> {
                     format!("ptrtoint (ptr getelementptr ({gep}) to i64)"),
                 ))
             }
+            "static_pointer" => self.module.static_pointer(n, 0),
             "const_value" => {
                 let Some(Term::Number(bits)) = self.r.terms.get(n) else {
                     return Err("missing const argument".into());
@@ -744,8 +745,13 @@ impl<'m, 'a> Function<'m, 'a> {
                     self.save(n, Value(Ptr, slot))?;
                     self.body()?;
                 }
-                "call" => {
-                    let v = self.call(m)?;
+                "call" | "method" => {
+                    let callee = if tag == "method" {
+                        self.module.instances.method(&mut self.r, m)?
+                    } else {
+                        m
+                    };
+                    let v = self.call(callee)?;
                     self.save(n, v)?;
                 }
                 "if" => {
