@@ -65,7 +65,8 @@ The diagnostic does not identify a particular missing import.
 
 The library probes include their compiler dependencies in build order
 and use Windows Stage 0 [core](stage0/core.rt) and [std](stage0/std/lib.rt).
-The driver exposes all earlier libraries to each later one. The eight
+By default the driver exposes all earlier libraries to each later one.
+Use `-Staged` to pass the direct dependencies from the inventory. The nine
 native controls run generated code. The other probes request MIR only.
 
 | Input | Change in the probe | Result |
@@ -76,6 +77,7 @@ native controls run generated code. The other probes request MIR only.
 | [limits](../compiler/limits/src/lib.rt) | Windows target | No such macro |
 | [machine](../compiler/backend/x86/machine/src/lib.rt) | Windows target | Core lacks a trait |
 | [memo](../compiler/base/memo/src/lib.rt) | Windows target, fill a memo twice and read the first value | Native exit 42 |
+| [bootstrap_arc](stage0/bootstrap/arc.rt) | Share file ranges using the compiler's `SharedBytes` type | Native exit 42 |
 | [file_header](../compiler/cli/header/src/lib.rt) | Windows target, header and version round trip | Native exit 42 |
 | [bootstrap_args](examples/arguments.rt) | Argument handling in a standalone program | Native exit 42 |
 | [bootstrap_files](stage0/bootstrap/files.rt) | Read a source file and round-trip its bytes with the compiler header | Native exit 42 |
@@ -201,21 +203,45 @@ sequential cases. A separate [Windows harness](stage0/bootstrap/race.c)
 starts 16 threads in the same [Rattle program](stage0/bootstrap/race.rt).
 It supplies a distinct candidate to each thread through a test replacement
 for the decimal argument function. Each race requires one winner and 16
-consistent reads of both fields. The test runs 16 fresh processes at each
-of `-O0` and `-O2`. This exercises concurrent `KeyedOnce` publication. It
+consistent reads of the winner's fields and byte buffer. Every thread
+repeatedly clones and drops the same `Arc`. The harness expects only the
+static winner's allocation and buffer to remain. It runs 16 fresh processes
+at each of `-O0` and `-O2`. This exercises concurrent `KeyedOnce` publication. It
 does not check the compiler's leak path or prove concurrency properties.
 Stage 0 erases the ghost members of `Model` and `Suits` during compilation.
 
+## Staged crate compilation
+
+```powershell
+./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Staged -Probe memo
+./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Staged -Probe bootstrap_arc
+./rattle/windows-arm64/stage0/TestArc.ps1
+```
+
+[Stages.ps1](stage0/Stages.ps1) runs one checker job at a time. The
+`memo` probe saves the Windows runtime, `std_lemmas`, `goal_lemmas` and
+`memo` in four successive AnTT modules before compiling the application.
+Each process reads the preceding module with the resolved items, MIR
+definitions and runtime bindings. The driver regenerates these files on
+each build. Memory and disk use grow with the cumulative state. Each
+individual crate and the final link must still fit the checker limits.
+
+[TestArc.ps1](stage0/TestArc.ps1) extracts the `SharedBytes` definition,
+its methods and its `Model` and `Clone` implementations from
+[shared.rt](../compiler/encoding/src/shared.rt). It checks that a slice
+survives its original owner, verifies reference counts and compares MIR,
+instruction selection and LLVM byte for byte between the two build modes.
+This tests part of `encoding`. The complete crate still has other dependencies.
+
 ## Next milestones
 
-1. **Bring up the bootstrap CLI.** Add shared ownership with `Arc`,
-   the compiler pool's mutex and atomic operations, and
+1. **Bring up the bootstrap CLI.** Support the single-threaded pool path and
    [compiler version checks](../compiler/cli/src/header.rt). Adapt the
    Unix-specific imports and executable output path in `disk.rt`.
-2. **Build across crates.** Generate the missing roots and support staged
-   dependency interfaces. Stage 0 currently encodes all inputs in one AnTT
-   evaluation. Upstream builds interfaces, codegen interfaces and objects
-   per crate.
+2. **Scale to the Stage 1 graph.** Generate the missing sources and
+   unblock `limits` and `base`. The Windows checkpoints contain reference
+   compiler state. Upstream builds interfaces, codegen interfaces and
+   objects per crate.
 3. **Emit Windows programs from Rattle.** The [driver](../compiler/driver/src/outputs.rt)
    selects `X64Linux` and the [backend](../compiler/backend/codegen/src/program.rt)
    selects Linux startup. Stage 1 needs a Windows ARM64 output path to

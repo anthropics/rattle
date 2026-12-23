@@ -8,3 +8,9 @@ pub unsafe fn atomic_store_seq_cst<T>(target: *mut T, value: T);
 
 #[intrinsic = "compare_exchange_seq_cst"]
 pub unsafe fn compare_exchange_seq_cst<T>(target: *mut T, expected: T, new: T) -> T;
+
+#[intrinsic = "fetch_add_seq_cst"]
+pub unsafe fn fetch_add_seq_cst<T>(target: *mut T, amount: T) -> T;
+
+#[intrinsic = "forget"]
+pub fn forget<T>(value: T);

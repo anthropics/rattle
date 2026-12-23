@@ -3,6 +3,7 @@
 [CmdletBinding()]
 param(
     [switch]$InventoryOnly,
+    [switch]$Staged,
     [string]$Probe = '*',
     [string]$Checker,
     [string]$Directory
@@ -89,6 +90,7 @@ function Invoke-Probe {
     $base = [IO.Directory]::CreateDirectory("$work/$Name").FullName
     $app = "$base/app"
     $libs = @()
+    $edges = @{}
     $changed = @()
     if ($Entry) {
         # Entry probes deliberately omit the compiler graph to isolate target selection.
@@ -108,12 +110,19 @@ function Invoke-Probe {
                 $dir = "$base/$($crate.Name)"
                 Copy-Crate $crate $dir
                 $libs += $dir
+                if ($Staged) {
+                    $edges[$crate.Name] = @($crate.Dependencies | ForEach-Object {
+                        if ($_ -notlike 'library/*' -or $_ -eq 'library/std') { ($_ -split '[:/]')[-1] }
+                    })
+                }
                 if ($crate.Targets -ceq $linux) { $changed += $crate.Label }
             }
         }
+        if ($Staged -and $Library) { $edges.app = @('std', ($Library -split '[:/]')[-1]) }
     }
     $options = @{
         Source=$app; Library=$libs; Backend='LLVM'; Runtime=$true; Checker=$Checker
+        Staged=$Staged; Dependencies=$edges
         Directory="$base/output"; MemoryGiB=4; Run=$Native; MirOnly=(!$Native)
     }
     if ($ArgumentList) { $options.ArgumentList = $ArgumentList }
@@ -135,6 +144,9 @@ function Invoke-Probe {
         if ($detail -cmatch '^Reference front end rejected the source: \("invalid", \[\], "([^"]+)", \[\]\)$') {
             $detail = $Matches[1]
             if (!$Native) { $status = 'Rejected' }
+        }
+        if (!$Native -and $detail.StartsWith('Reference front end rejected stage ')) {
+            $status = 'Rejected'
         }
     }
     Write-Host "$Name  $status  $detail"
@@ -169,6 +181,9 @@ fn main() -> u8 {
     Invoke-Probe bootstrap_files -Library compiler/cli/header:file_header -Main $fileTest -Native `
         -ArgumentList "$win/examples/stage0.rt","$work/bootstrap_files/source.bin"
     . "$PSScriptRoot/BootstrapSources.ps1"
+    if ('bootstrap_arc' -like $Probe) {
+        Invoke-Probe bootstrap_arc -Main ((Get-ArcProbe) + "`nfn main() -> u8 { check() }") -Native
+    }
     if ('bootstrap_disk' -like $Probe) {
         $disk = "$work/bootstrap_disk"
         Invoke-Probe bootstrap_disk -Main (Get-DiskProbe) -Native -ArgumentList "$disk/partial.bin","$disk/result.bin",$disk

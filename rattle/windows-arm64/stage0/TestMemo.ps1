@@ -19,7 +19,7 @@ $race = & "$win/Stage0.ps1" "$PSScriptRoot/bootstrap/race.rt" @options -Director
 # A stress run alone cannot distinguish an acquire load from a relaxed load.
 $ir = [IO.File]::ReadAllText($race.LLVM)
 foreach ($pattern in 'load atomic i32, .* acquire, align 4','store atomic i32 .* release, align 4',
-                     'cmpxchg ptr .* acq_rel acquire, align 4') {
+                     'cmpxchg ptr .* acq_rel acquire, align 4','atomicrmw add ptr .* seq_cst, align 8') {
     if ($ir -cnotmatch $pattern) { throw "Missing atomic operation matching $pattern." }
 }
 

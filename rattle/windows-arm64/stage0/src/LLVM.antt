@@ -98,6 +98,8 @@ value (M.intrinsic (M.atomic_load order t) (p ∷ [])) =
     [ ("atomic_load", ordering order, 0) ] ++ ty t ++ operand p
 value (M.intrinsic (M.atomic_store order t) (p ∷ x ∷ [])) =
     [ ("atomic_store", ordering order, 0) ] ++ ty t ++ operand p ++ operand x
+value (M.intrinsic (M.fetch (M.add M.wrapping) order t) (p ∷ x ∷ [])) =
+    [ ("fetch_add", ordering order, 0) ] ++ ty t ++ operand p ++ operand x
 value (M.intrinsic (M.compare_exchange order t) (p ∷ x ∷ y ∷ [])) =
     [ ("compare_exchange", ordering order, 0) ] ++ ty t ++ operand p ++ operand x ++ operand y
 value (M.load p) = ("load", 0, 0) ∷ place p

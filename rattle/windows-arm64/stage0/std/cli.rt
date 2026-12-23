@@ -8,10 +8,12 @@ pub mod marker {
     pub trait Model {}
 }
 
+// The vector owns its allocation. Shared access exposes only shared slices.
+unsafe impl<T: core::Send> core::Send for Vec<T> {}
+unsafe impl<T: core::Sync> core::Sync for Vec<T> {}
+
 pub mod boxed {
     use core::Drop;
-    #[intrinsic = "forget"]
-    fn forget<T>(value: T);
 
     pub struct Box<T> { data: *mut T }
 
@@ -24,7 +26,7 @@ pub mod boxed {
 
         pub fn leak<'a>(boxed: Box<T>) -> &'a mut T {
             let data = boxed.data;
-            forget(boxed);
+            crate::intrinsics::forget(boxed);
             unsafe { &mut *data }
         }
     }
@@ -214,7 +216,20 @@ unsafe impl vec::Element for crate::string::String {
     }
 }
 
+pub trait ToVec<T> {
+    fn to_vec(self) -> Vec<T>;
+}
+
+impl<T: Copy> ToVec<T> for core::RefSlice<'_, T> {
+    fn to_vec(self) -> Vec<T> {
+        let mut result = Vec::new();
+        result.extend_from_slice(self);
+        result
+    }
+}
+
 pub mod prelude {
+    pub use crate::ToVec;
     pub use core::Drop;
     pub use crate::boxed::Box;
     pub use crate::string::String;

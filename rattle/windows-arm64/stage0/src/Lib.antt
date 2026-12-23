@@ -7,14 +7,16 @@ from Rattle.limits.specs.TheConstants use DEFAULT_MACRO_DEPTH, DEFAULT_SEARCH_DE
 use RattleLanguage.Syntax as M
 from RattleLanguage.Limits use CompilationConfig
 from RattleLanguage.Target use Platform, arm64_windows, platform_name, x64_linux
-from RattleReference.Names.Items use EffortConfig, Item, a_function, own_arguments, since
-from RattleReference.Encoding.BuiltIn use Definition, of_code
+from RattleReference.Names.Items use EffortConfig, Item, Items, a_function, lang, own_arguments, since
+from RattleReference.Encoding.BuiltIn use Definition, built_ins_at, of_code, of_impl, of_type, of_static
+from RattleReference.Encoding.Numbering use arrays, tuples
 from RattleReference.Names.Crates use Crate, main_of
 from RattleReference.Names.Queries use result_of
 from RattleReference.Traits use normalize_fully, param_env
 from RattleReference.Types use leaf, of_named, same
 from RattleReference.Prelude use
-    Bool, List, Result, String, Text, [], accepted, all, any, false, filter_map, flat_map,
+    Bool, List, Option, Result, String, Text, [], accepted, all, any, distinct, false, filter, filter_map, flat_map,
+    nested, owner_id, ◌||◌,
     invalid, is_empty, length, none, not, pure, refused, require, some, spells, text, true, ℕ, if◌then◌else◌, ◌&&◌, ◌++◌, ◌+◌, ◌<◌, ◌==◌, ◌>>=◌, ◌>>◌, ◌∷◌
 from RattleReference.Prelude.Failures use Failure
 from RattleReference.Program.Crates use compile_crate, main_id
@@ -88,17 +90,77 @@ entry runtime program = do
     | _ ↦ invalid "main isn't a function"
   ]
 
--- Copy permits scalar reads through array indices and references.
-abbrev pub front : Platform → Text → Files → Libraries → Files → Result (Platform × (ℕ × ℕ) × Code × List Definition)
-front platform marker runtime deps files = do
+-- Keep the resolved runtime bindings and status type separate from items
+-- contributed by user libraries, including across AnTT process boundaries.
+pub record Stage : Type 0 where
+  pub program : Compiled
+  pub names : List Text
+  pub imports : Code
+  pub statuses : List Item
+
+abbrev pub start : Platform → Text → Files → Result Stage
+start platform marker runtime = do
   let limits : CompilationConfig = record { max_type_depth = DEFAULT_TYPE_DEPTH }
   let effort : EffortConfig = record { search_depth = DEFAULT_SEARCH_DEPTH; max_macro_depth = DEFAULT_MACRO_DEPTH }
   let core : Crate = record { name = text "core"; dependencies = []; files = [ ([], marker) ] }
   base ← compile_crate (no_crates_for platform limits effort) core
   (earlier, names, imports) ← add_runtime base runtime
-  program ← libraries earlier names deps files
-  main ← entry (since base.items.count earlier.items) program
-  pure (program.items.platform, main, imports, program.definitions)
+  let statuses = filter (λ (it : Item). spells "ExitCode" it.name) (since base.items.count earlier.items)
+  pure (record { program = earlier; names = names; imports = imports; statuses = statuses })
+
+abbrev pub extend : Stage → List Text → (Text × Files) → Result Stage
+extend earlier dependencies (name, sources) = do
+  next ← compile_crate earlier.program
+      (record { name = name; dependencies = dependencies; files = sources })
+  pure (record earlier { program = next; names = name ∷ earlier.names })
+
+abbrev pub checkpoint : Result Stage → String × String × Option Stage
+checkpoint step = elim (step tt) [
+  | accepted (value, _) ↦ ("ok", "", some value)
+  | refused (Failure.invalid why) ↦ ("invalid", why, none)
+  | refused (Failure.undecided why) ↦ ("undecided", why, none)
+  | refused Failure.no_fuel ↦ ("no_fuel", "reference exhausted fuel", none)
+  | refused (Failure.internal_error why) ↦ ("internal_error", why, none)
+]
+
+abbrev Front : Type 0
+Front = Platform × (ℕ × ℕ) × Code × List Definition
+
+-- The reference linker supplies aggregate drop glue on demand. The LLVM
+-- emitter takes a closed list, so include each referenced impl and method.
+abbrev generic_terms : Definition → List M.Term
+generic_terms (of_code _ f) = f.generics.terms
+generic_terms (of_impl _ it) = it.generics.terms
+generic_terms (of_type _ it) = it.generics.terms
+generic_terms (of_static it) = it.terms
+generic_terms _ = []
+
+abbrev aggregate_drops : Items → List Definition → List Definition
+aggregate_drops items definitions =
+    let drop = lang items "drop" in
+    let needed = filter_map (elim [
+      | M.impl_term id _ ↦
+          let ty = owner_id id in
+          if (ty == arrays || owner_id ty == tuples) && id == nested ty drop then some id else none
+      | _ ↦ none
+    ]) (flat_map generic_terms definitions) in
+    flat_map (λ id. filter (elim [
+        | of_impl it _ ↦ it == id
+        | of_code it _ ↦ it == nested id 0
+        | _ ↦ false
+      ]) (built_ins_at (lang items) id)) (distinct (λ x y. x == y) needed)
+
+abbrev finish : Stage → Libraries → Files → Result Front
+finish stage deps files = do
+  program ← libraries stage.program stage.names deps files
+  main ← entry stage.statuses program
+  let glue = aggregate_drops program.items program.definitions
+  pure (program.items.platform, main, stage.imports, program.definitions ++ glue)
+
+abbrev pub front : Platform → Text → Files → Libraries → Files → Result Front
+front platform marker runtime deps files = do
+  stage ← start platform marker runtime
+  finish stage deps files
 
 abbrev scalar : M.Ty → Bool
 scalar (M.int M.u8) = true
@@ -183,8 +245,8 @@ abbrev selected : Platform → List Definition → Code
 selected arm64_windows definitions = flat_map select definitions
 selected x64_linux _ = []
 
-abbrev compile_with : (Platform → List Definition → Code) → Platform → Text → Files → Libraries → Files → Output
-compile_with emit platform marker runtime deps files = elim (front platform marker runtime deps files tt) [
+abbrev output : (Platform → List Definition → Code) → Result Front → Output
+output emit result = elim (result tt) [
   | accepted ((actual, main, imports, definitions), _) ↦
       ("ok", ("entry", main.0, main.1) ∷ (imports ++ emit actual definitions), platform_name actual,
        filter_map (elim [ of_code id f ↦ some (id, f) | _ ↦ none ]) definitions)
@@ -195,7 +257,11 @@ compile_with emit platform marker runtime deps files = elim (front platform mark
 ]
 
 abbrev pub compile : Platform → Text → Files → Libraries → Files → Output
-compile = compile_with selected
+compile platform marker runtime deps files = output selected (front platform marker runtime deps files)
 
 abbrev pub compile_llvm : Platform → Text → Files → Libraries → Files → Output
-compile_llvm = compile_with LLVM.selected
+compile_llvm platform marker runtime deps files = output LLVM.selected (front platform marker runtime deps files)
+
+abbrev pub resume_llvm : Stage → List Text → Files → Output
+resume_llvm stage dependencies files =
+    output LLVM.selected (finish (record stage { names = dependencies }) [] files)

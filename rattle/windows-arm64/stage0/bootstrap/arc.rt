@@ -1,0 +1,34 @@
+#![targets("aarch64-windows")]
+use std::marker::Model;
+use std::sync::Arc;
+
+pub fn check() -> u8 {
+    let source: &[u8] = b"abcde";
+    let view;
+    {
+        let file = Arc::new(source.to_vec());
+        view = SharedBytes::new(&file, 1, 4);
+        if Arc::strong_count(&file) != 2 { return 1; }
+    }
+    let copy = view.clone();
+    if !view.is_shared_with(&copy) || copy.len() != 3 { return 2; }
+    let expected: &[u8] = b"bcd";
+    if copy.as_slice() != expected { return 3; }
+    let fresh = SharedBytes::copy_of(expected);
+    if view.is_shared_with(&fresh) || fresh.as_slice() != expected { return 4; }
+    let mut a = Arc::new(String::from("a"));
+    let b = Arc::clone(&a);
+    if let Some(_) = Arc::get_mut(&mut a) { return 5; }
+    let Err(b) = Arc::try_unwrap(b) else { return 6; };
+    if let Some(_) = Arc::into_inner(b) { return 7; }
+    let Some(text) = Arc::get_mut(&mut a) else { return 8; };
+    text.push_str("b");
+    let Ok(result) = Arc::try_unwrap(a) else { return 9; };
+    if result.as_str() != "ab" { return 10; }
+    let n = Arc::new(42u8);
+    let more = n.clone();
+    if *more != 42 { return 11; }
+    let Some(full) = Arc::into_inner(Arc::new(String::from("full"))) else { return 12; };
+    if full.as_str() != "full" { return 13; }
+    42
+}

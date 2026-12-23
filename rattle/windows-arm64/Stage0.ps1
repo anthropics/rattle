@@ -10,6 +10,8 @@ param(
     [string[]]$Library = @(),
     [switch]$Runtime,
     [switch]$StreamOnly,
+    [switch]$Staged,
+    [hashtable]$Dependencies = @{},
     [switch]$MirOnly,
     [switch]$Run,
     [string[]]$ArgumentList = @(),
@@ -22,6 +24,8 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 Set-StrictMode -Version Latest
 if ($StreamOnly -and !$Runtime) { throw '-StreamOnly requires -Runtime.' }
+if ($Staged -and $Backend -ne 'LLVM') { throw '-Staged requires -Backend LLVM.' }
+if ($Dependencies.Count -and !$Staged) { throw '-Dependencies requires -Staged.' }
 if ($Runtime -and ($Backend -ne 'LLVM' -or $Target -ne 'aarch64-windows')) {
     throw 'The Windows runtime requires -Backend LLVM -Target aarch64-windows.'
 }
@@ -61,8 +65,14 @@ $project = @{
         WinStage0 = Get-StageMount "$PSScriptRoot/stage0"
         RattleReference = Get-StageMount "$PSScriptRoot/../reference"
         RattleLanguage = Get-StageMount "$PSScriptRoot/../logic/semantics/language"
+        RattleIeee = Get-StageMount "$PSScriptRoot/../logic/semantics/ieee"
     }
     'native-extensions' = @('nat','char','string')
+}
+if ($Staged) {
+    $project.mounts['Rattle.body.specs'] = Get-StageMount "$PSScriptRoot/../reference/mounts/body"
+    $project.mounts['Rattle.syntax.specs'] = Get-StageMount "$PSScriptRoot/../reference/mounts/syntax"
+    $project.mounts['Rattle.syntax.types'] = Get-StageMount "$PSScriptRoot/../reference/mounts/syntax_types"
 }
 [IO.File]::WriteAllText("$dir/antt-project.json", ($project | ConvertTo-Json).ReplaceLineEndings("`n"))
 
@@ -123,8 +133,13 @@ if ($Runtime) {
 $libraries = if ($Library.Count) { "[ $($deps -join ",`n  ") ]" } else { '[]' }
 $core = if ($Backend -eq 'LLVM') { ConvertTo-Source "$PSScriptRoot/stage0/core.rt" } else { '(text "#[lang = \"copy\"] pub trait Copy {}")' }
 $compilerName = if ($Backend -eq 'LLVM') { 'compile_llvm' } else { 'compile' }
-$module = @"
+$module = if ($Staged) {
+    . "$PSScriptRoot/stage0/Stages.ps1"
+    New-StageInput $core $std @($deps) $files
+} else {
+@"
 from WinStage0 use $compilerName, Output
+from RattleIeee.Float use binary32, binary64
 from RattleReference.Prelude use [], flat_map, text, ◌∷◌
 use RattleLanguage.Syntax as M
 from RattleLanguage.Target use $platform
@@ -132,6 +147,7 @@ from RattleLanguage.Target use $platform
 pub result : Output
 result = $compilerName $platform $core ($std) ($libraries) ($files)
 "@
+}
 $file = "$dir/src/Lib.antt"
 [IO.File]::WriteAllText($file, $module.ReplaceLineEndings("`n")+"`n")
 $log = "$dir/antt.log"

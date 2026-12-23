@@ -148,6 +148,15 @@ can use them all. The driver reserves `core`, `std` and `app`. The
 reference front end checks each crate for the selected target. The
 backend still has to support the definitions in all supplied crates.
 
+With `-Backend LLVM -Staged`, the driver compiles the bundled core and
+optional runtime, then each library in order, then the application. Each
+step runs in a fresh AnTT process. The generated `src/Layer*.antt` files
+hold cumulative compiler state for this build. The last step emits one
+LLVM module. For an explicit dependency graph, add
+`-Dependencies @{ first=@('std'); second=@('first','std'); app=@('second','std') }`
+with `-Runtime`. Core is implicit. Omitted entries retain the usual access
+to all earlier libraries. See [staged builds](Bootstrap.md#staged-crate-compilation).
+
 ### Target selection
 
 `Stage0.ps1` defaults to `aarch64-windows`. A standalone source can
@@ -274,8 +283,8 @@ implementation's type arguments. This handles vector indexing, destructors
 and the captured closures that initialize the decoder tables. The emitter
 interns full decimal MIR IDs because closure IDs can exceed 64 bits.
 Methods with their own type parameters remain unsupported.
-The minimal core declares `Clone` as a marker
-for derives only. Dynamic dispatch, general trait witnesses,
+The minimal core supports `Clone::clone`, including a fallback for
+copyable values. Dynamic dispatch, general trait witnesses,
 custom representations, general foreign calls and the full standard
 library remain unsupported.
 
@@ -490,7 +499,15 @@ Use `-Runtime -StreamOnly` to omit the CLI library for large stream
 filters. [Zlib.ps1](stage0/Zlib.ps1) does this to keep the compressor
 within AnTT's evaluation limits. The stream runtime retains `decimal_arg`.
 
-### One-time publication and atomics
+### Shared ownership and atomics
+
+The full LLVM runtime includes [`std::sync::Arc<T>`](stage0/std/sync.rt)
+for strong references to sized values. Cloning shares one allocation.
+Use `Arc::ptr_eq` for identity, `Arc::strong_count` for a snapshot of the
+count and `Arc::get_mut` for exclusive access with one owner.
+`Arc::try_unwrap` returns the handle on failure. `Arc::into_inner`
+consumes the handle even if other owners remain. Weak references and
+dynamically sized targets remain unsupported.
 
 The full LLVM runtime provides [`std::sync::KeyedOnce<K, T>`](stage0/std/sync.rt).
 The key takes no runtime storage. A strong compare-exchange reserves the
@@ -499,7 +516,7 @@ store. Losing calls to `set` return their value in `Err`. An acquire load in
 `get` returns `None` until publication finishes. Shared access requires
 the stored type to be both `Send` and `Sync`.
 
-The LLVM backend lowers integer atomic loads, stores and compare-exchange
+The LLVM backend lowers integer atomic loads, stores, wrapping fetch-add and compare-exchange
 for 8, 16, 32 and 64 bits. `std::intrinsics` exposes the acquire/release
 operations and their `_seq_cst` variants. Compare-exchange returns the
 observed value. The caller must supply a live, naturally aligned address

@@ -591,6 +591,10 @@ impl<'m, 'a> Function<'m, 'a> {
             self.code += &format!("  store atomic {x}, {p} {store}, align {align}\n");
             return Ok(Value(Unit, "zeroinitializer".into()));
         }
+        if op == "fetch_add" {
+            let old = self.temp(format!("atomicrmw add {p}, {x} {success}, align {align}"));
+            return Ok(Value(t, old));
+        }
         let y = self.operand()?;
         y.0.check(&t)?;
         let pair = self.temp(format!(
@@ -606,7 +610,7 @@ impl<'m, 'a> Function<'m, 'a> {
         }
         let Op(op, n, variant) = self.r.next()?;
         match op {
-            "atomic_load" | "atomic_store" | "compare_exchange" => self.atomic(op, n),
+            "atomic_load" | "atomic_store" | "compare_exchange" | "fetch_add" => self.atomic(op, n),
             "addr" | "with_addr" => {
                 let base = self.operand()?;
                 base.0.check(&Ptr)?;
