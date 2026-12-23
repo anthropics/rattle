@@ -119,10 +119,12 @@ jobs:
       - name: Build
         run: cargo build --release --target "$RATTLE_TARGET" -p antt -p antt-core
       - name: Check the standard library
-        run: ./target/$RATTLE_TARGET/release/antt check lib
+        # Quoted: shellcheck (which CI's actionlint runs) flags SC2086 on an
+        # unquoted $RATTLE_TARGET, and CI fails on it.
+        run: ./target/"$RATTLE_TARGET"/release/antt check lib
       - name: Check it again from the cache
         run: |
-          ./target/$RATTLE_TARGET/release/antt check lib > out.txt 2>&1
+          ./target/"$RATTLE_TARGET"/release/antt check lib > out.txt 2>&1
           cat out.txt
           if grep -q 'cannot tell which build it is' out.txt; then exit 1; fi
           # A working cache is shown, not assumed: every module of std must
