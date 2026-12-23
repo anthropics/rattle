@@ -18,6 +18,7 @@ Set-Location rattle/windows-arm64
 ./stage0/TestMemo.ps1
 ./stage0/TestArc.ps1
 ./stage0/TestLimits.ps1
+./stage0/TestBase.ps1
 ./stage0/TestCodes.ps1
 ./stage0/Inflate.ps1
 ./stage0/TestInflate.ps1
@@ -133,6 +134,10 @@ output directory and emits a single executable at the end.
 Run `./stage0/TestLimits.ps1` to build the complete compiler limits crate
 in stages and test the resulting ARM64 program at `-O0` and `-O2`. This
 exercises derived equality, debug formatting and 128-bit constants.
+Run `./stage0/TestBase.ps1` for the compiler's typed indices, owned boxes,
+snapshots, names and bucket lookups. The test compiles selected parts of `compiler/base`
+against the staged limits crate and checks allocation balance at both
+optimization levels. The complete base crate still fails type checking.
 
 Run `./stage0/Test.ps1`, `./stage0/TestTargets.ps1`,
 `./stage0/TestLLVM.ps1` and `./stage0/TestRuntime.ps1` for the stage 0

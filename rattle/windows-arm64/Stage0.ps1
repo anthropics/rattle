@@ -133,8 +133,15 @@ if ($Runtime) {
 $libraries = if ($Library.Count) { "[ $($deps -join ",`n  ") ]" } else { '[]' }
 $core = if ($Backend -eq 'LLVM') {
     $coreFiles = @("$PSScriptRoot/stage0/core.rt")
-    # Keep extra compiler integer operations out of the memory-limited zlib build.
-    if (!$StreamOnly) { $coreFiles += "$PSScriptRoot/stage0/compiler_integers.rt" }
+    if ($StreamOnly) {
+        # Keep the zlib build within the existing checker memory limit.
+        $coreFiles += "$PSScriptRoot/stage0/stream_get.rt"
+    } else {
+        $coreFiles += "$PSScriptRoot/stage0/slice_get.rt","$PSScriptRoot/stage0/compiler_integers.rt"
+        if ($Runtime) {
+            $coreFiles += "$PSScriptRoot/stage0/compiler_sync.rt","$PSScriptRoot/stage0/compiler_traits.rt"
+        }
+    }
     ConvertTo-Source $coreFiles
 } else { '(text "#[lang = \"copy\"] pub trait Copy {}")' }
 $compilerName = if ($Backend -eq 'LLVM') { 'compile_llvm' } else { 'compile' }

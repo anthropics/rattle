@@ -2,7 +2,27 @@ pub mod fs;
 pub mod fmt;
 pub mod sync;
 
+pub use core::{cmp, hash, iter};
+
+pub mod str {
+    // The caller guarantees that the byte slice contains valid UTF-8.
+    pub unsafe fn from_utf8_unchecked(bytes: &[u8]) -> &str {
+        unsafe { core::RefStr::from_utf8_unchecked(bytes) }
+    }
+}
+
+pub mod alloc {
+    pub fn out_of_memory() -> ! { core::abort() }
+}
+
 pub mod marker {
+    #[lang = "phantom_data"]
+    pub struct PhantomData<T>;
+    impl<T> Copy for PhantomData<T> {}
+
+    #[lang = "owns"]
+    pub unsafe trait Owns {}
+
     // The reference front end erases ghost members before MIR generation.
     #[lang = "model"]
     pub trait Model {}
@@ -17,7 +37,10 @@ pub mod boxed {
 
     pub struct Box<T> { data: *mut T }
 
-    impl<T: Drop> Box<T> {
+    impl<T> Box<T> {
+        pub fn as_ref(&self) -> &T { unsafe { &*self.data } }
+        pub fn as_mut(&mut self) -> &mut T { unsafe { &mut *self.data } }
+
         pub fn new(value: T) -> Self {
             let data = crate::heap::allocate(core::ptr::size_of::<T>()) as *mut T;
             unsafe { crate::intrinsics::store(data, value); }
@@ -29,6 +52,14 @@ pub mod boxed {
             crate::intrinsics::forget(boxed);
             unsafe { &mut *data }
         }
+    }
+
+    impl<T: Clone> Clone for Box<T> {
+        fn clone(&self) -> Self { Box::new(self.as_ref().clone()) }
+    }
+
+    impl<T: PartialEq> PartialEq for Box<T> {
+        fn eq(&self, other: &Self) -> bool { self.as_ref().eq(other.as_ref()) }
     }
 
     impl<T: Drop> Drop for Box<T> {
@@ -145,6 +176,10 @@ pub mod string {
         }
     }
 
+    impl Clone for String {
+        fn clone(&self) -> Self { String::from(self.as_str()) }
+    }
+
     impl core::DerefStr for String {
         fn deref(&self) -> &str { self.as_str() }
     }
@@ -230,8 +265,11 @@ impl<T: Copy> ToVec<T> for core::RefSlice<'_, T> {
 
 pub mod prelude {
     pub use crate::ToVec;
-    pub use core::Drop;
+    pub use core::{Drop, Send, Sync};
+    pub use core::cmp::{Ord, PartialOrd};
+    pub use core::hash::Hash;
+    pub use core::iter::{IntoIterator, Iterator};
     pub use crate::boxed::Box;
     pub use crate::string::String;
-    pub use crate::{Vec, vec, format, Debug};
+    pub use crate::{Vec, vec, format, Debug, matches, write};
 }

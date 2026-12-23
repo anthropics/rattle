@@ -85,7 +85,7 @@ function Copy-Crate($Crate, [string]$Destination) {
 
 function Invoke-Probe {
     param([string]$Name, [string]$Main = 'fn main() -> u8 { 42 }', [string]$Library,
-          $Entry, [switch]$Original, [string]$Module, [switch]$Native, [string[]]$ArgumentList)
+          $Entry, [switch]$Original, [string[]]$Module, [switch]$Native, [string[]]$ArgumentList)
     if ($Name -notlike $Probe) { return }
     $base = [IO.Directory]::CreateDirectory("$work/$Name").FullName
     $app = "$base/app"
@@ -102,7 +102,7 @@ function Invoke-Probe {
     } else {
         [void][IO.Directory]::CreateDirectory($app)
         Set-Content -LiteralPath "$app/main.rt" -Value $Main
-        if ($Module) { Copy-Item -LiteralPath "$rattle/$Module" -Destination $app }
+        foreach ($path in $Module) { Copy-Item -LiteralPath "$rattle/$path" -Destination $app }
         if ($Library) {
             foreach ($crate in Get-BootstrapGraph $Library) {
                 # Stage0 supplies its own core and std, including std's dependencies.
@@ -174,6 +174,16 @@ fn main() -> u8 {
     $limitsTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/limits.rt" -Raw
     Invoke-Probe limits -Library compiler/limits -Native -Main $limitsTest
     Invoke-Probe base -Library compiler/base
+    Invoke-Probe base_reports -Module compiler/base/src/span.rt,compiler/base/src/diagnostics.rt -Main @'
+mod span;
+mod diagnostics;
+pub use span::Span;
+fn main() -> u8 {
+    let mut reports = diagnostics::Diagnostics::new();
+    reports.report(Span::new(1, 2), 42u8);
+    reports.as_slice()[0].1
+}
+'@
     Invoke-Probe base_span -Module compiler/base/src/span.rt -Native -Main @'
 mod span;
 use span::Span;
@@ -205,6 +215,10 @@ fn main() -> u8 {
     Invoke-Probe bootstrap_files -Library compiler/cli/header:file_header -Main $fileTest -Native `
         -ArgumentList "$win/examples/stage0.rt","$work/bootstrap_files/source.bin"
     . "$PSScriptRoot/BootstrapSources.ps1"
+    if ('base_values' -like $Probe) {
+        Invoke-Probe base_values -Library compiler/limits -Native -Main (Get-BaseProbe) `
+            -Module compiler/base/src/boxed.rt,compiler/base/src/snapshot.rt,compiler/base/src/name.rt,compiler/base/src/buckets.rt
+    }
     if ('bootstrap_arc' -like $Probe) {
         Invoke-Probe bootstrap_arc -Main ((Get-ArcProbe) + "`nfn main() -> u8 { check() }") -Native
     }

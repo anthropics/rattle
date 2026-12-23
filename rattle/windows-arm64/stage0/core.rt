@@ -54,12 +54,6 @@ impl<'a, T> RefSlice<'a, T> {
         if middle > self.len { None } else { Some(self.split_at(middle)) }
     }
 
-    pub fn get<R: SliceRange>(self, range: R) -> Option<&'a [T]> {
-        let (start, end) = range.bounds(self.len);
-        if start > end || end > self.len { return None; }
-        Some(self.split_at(end).0.split_at(start).1)
-    }
-
     pub fn iter(self) -> SliceIter<'a, T> { SliceIter { slice: self, next: 0 } }
 
     pub fn split_at(self, middle: usize) -> (&'a [T], &'a [T]) {

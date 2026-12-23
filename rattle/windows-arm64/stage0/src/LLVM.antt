@@ -144,9 +144,9 @@ abbrev mutual
   body (M.seq (M.call n (M.function id args) xs) rest) =
       [ ("call", n, id), ("params", length args, 0) ] ++ flat_map argument args ++
       [ ("args", length xs, 0) ] ++ flat_map operand xs ++ body rest
-  body (M.seq (M.call n (M.method (M.known w) trait slot []) xs) rest) =
-      [ ("method", n, w), ("slot", trait, slot), ("params", 0, 0),
-        ("args", length xs, 0) ] ++ flat_map operand xs ++ body rest
+  body (M.seq (M.call n (M.method (M.known w) trait slot args) xs) rest) =
+      [ ("method", n, w), ("slot", trait, slot), ("params", length args, 0) ] ++
+      flat_map argument args ++ [ ("args", length xs, 0) ] ++ flat_map operand xs ++ body rest
   body (M.seq (M.bulk n op xs) rest) =
       [ ("bulk", n, length xs) ] ++ bulk op ++ flat_map operand xs ++ body rest
   body (M.seq (M.switch x arms) rest) =

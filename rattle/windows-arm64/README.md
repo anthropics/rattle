@@ -258,7 +258,9 @@ operations. `copy_from_slice` requires equal lengths and copyable elements.
 Slice indexing uses the bounds checks emitted by the reference front end.
 Checked slicing supports `a[..end]`, `a[start..]` and `a[start..end]`.
 For shared slices, `get` accepts those ranges and `split_at_checked`
-accepts a split point. Both return `None` for invalid bounds. The core
+accepts a split point. Both return `None` for invalid bounds.
+Outside `-StreamOnly`, [`get`](stage0/slice_get.rt) also accepts a single
+`usize` index and returns `Option<&T>`. The core
 also supports slice searches with `iter().position(...)`, byte-slice
 equality and `strip_prefix`, wrapping arithmetic, `usize::checked_add`
 `u32::saturating_mul` and `u64::from_le_bytes`. These operations support the upstream
@@ -278,11 +280,12 @@ returned by functions and stored in tables.
 and const arguments. It emits one function or aggregate per distinct
 application. The compiler reserves the instance ID before following calls
 so that recursion can reuse the same instance. A limit of 4,096 instances
-bounds specialization. Methods on generic implementations use their
-implementation's type arguments. This handles vector indexing, destructors
-and the captured closures that initialize the decoder tables. The emitter
+bounds specialization. A known method combines the implementation's
+arguments with the ones supplied at the call site. For example, the
+compiler calls `Id<K>::hash<H>` with a specific table key and hasher.
+This also handles vector indexing, destructors and the captured closures
+that initialize the decoder tables. The emitter
 interns full decimal MIR IDs because closure IDs can exceed 64 bits.
-Methods with their own type parameters remain unsupported.
 The minimal core supports `Clone::clone`, including a fallback for
 copyable values. Dynamic dispatch, general trait witnesses,
 custom representations, general foreign calls and the full standard
@@ -501,6 +504,15 @@ for derived equality, defaults, signed maxima and `u32::saturating_mul`.
 [Zlib.ps1](stage0/Zlib.ps1) does this to keep the compressor
 within AnTT's evaluation limits. The stream runtime retains `decimal_arg`.
 
+### Compiler data structures
+
+The full runtime supports [ordering, hashing and iteration](stage0/compiler_traits.rt)
+for the [compiler base tests](stage0/TestBase.ps1). The tests exercise
+`PhantomData`, the erased `Owns` marker, `Ord` for strings and selected
+unsigned integers, and `for` over half-open `usize` ranges and shared
+slices. The `Hash` implementations for `u32` and `u64` write little-endian
+bytes to the supplied `Hasher`.
+
 ### Shared ownership and atomics
 
 The full LLVM runtime includes [`std::sync::Arc<T>`](stage0/std/sync.rt)
@@ -511,12 +523,21 @@ count and `Arc::get_mut` for exclusive access with one owner.
 consumes the handle even if other owners remain. Weak references and
 dynamically sized targets remain unsupported.
 
-The full LLVM runtime provides [`std::sync::KeyedOnce<K, T>`](stage0/std/sync.rt).
+The full LLVM runtime provides [`core::sync::SetOnce<T>`](stage0/compiler_sync.rt)
+and [`std::sync::KeyedOnce<K, T>`](stage0/std/sync.rt). Both offer
+`new`, `get` and `set`. A successful `set` returns `Ok(())` for the
+unkeyed cell and a reference to the published value for the keyed cell.
 The key takes no runtime storage. A strong compare-exchange reserves the
 empty cell. The winner writes its value and publishes it with a release
 store. Losing calls to `set` return their value in `Err`. An acquire load in
 `get` returns `None` until publication finishes. Shared access requires
 the stored type to be both `Send` and `Sync`.
+
+`std::sync::atomic::{AtomicU64, AtomicUsize}` supports `new`, `load`,
+`store`, `fetch_add` and `fetch_or`. Both updates return the old value.
+The OR operation retries a compare-exchange if another thread changed
+the word. As in upstream Rattle, reads acquire and writes release even
+for `Relaxed`. `SeqCst` requests sequential consistency.
 
 The LLVM backend lowers integer atomic loads, stores, wrapping fetch-add and compare-exchange
 for 8, 16, 32 and 64 bits. `std::intrinsics` exposes the acquire/release
@@ -533,8 +554,10 @@ launcher yet. The ARM64 model does not verify these concurrent executions.
 The full LLVM runtime includes [`format!`](stage0/std/fmt.rt) for plain
 display of strings, signed and unsigned decimal integers through 64 bits,
 and I/O errors. The reference macro expander handles captured names,
-positional arguments and escaped braces. Plain `{:?}` supports integers
-through 64 bits and derived `Debug` for structs and enums whose fields
+positional arguments and escaped braces. The formatter also accepts
+`write!` to append text to a `Formatter`. Plain `{:?}` supports borrowed
+strings with ASCII escapes, integers through 64 bits and derived
+`Debug` for structs and enums whose fields
 implement it. Width, precision, radix and pretty printing remain unsupported.
 
 ```rust

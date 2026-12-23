@@ -759,12 +759,15 @@ impl<'m, 'a> Function<'m, 'a> {
         }
     }
 
-    fn call(&mut self, callee: usize) -> Result<Value> {
-        let params = self.r.expect("params")?;
-        let callee = self
-            .module
-            .instances
-            .resolve(callee, self.r.arguments(params)?)?;
+    fn call(&mut self, callee: usize, method: bool) -> Result<Value> {
+        let (source, args) = if method {
+            let (slot, args) = instances::method_call(&self.r.terms, callee, &mut self.r.ops)?;
+            self.module.instances.method(slot, args)?
+        } else {
+            let params = self.r.expect("params")?;
+            (callee, self.r.arguments(params)?)
+        };
+        let callee = self.module.instances.resolve(source, args)?;
         let n = self.r.expect("args")?;
         let sig = self
             .module
@@ -904,12 +907,7 @@ impl<'m, 'a> Function<'m, 'a> {
                     self.body()?;
                 }
                 "call" | "method" => {
-                    let callee = if tag == "method" {
-                        self.module.instances.method(&mut self.r, m)?
-                    } else {
-                        m
-                    };
-                    let v = self.call(callee)?;
+                    let v = self.call(m, tag == "method")?;
                     self.save(n, v)?;
                 }
                 "if" => {

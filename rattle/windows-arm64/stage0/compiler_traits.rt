@@ -1,0 +1,140 @@
+// The standard library exposes these modules under the same names.
+pub mod cmp {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    pub enum Ordering { Less = -1, Equal, Greater }
+
+    #[lang = "partial_ord"]
+    pub trait PartialOrd: PartialEq {
+        fn partial_cmp(&self, other: &Self) -> Option<Ordering>;
+
+        final fn lt(&self, other: &Self) -> bool {
+            match self.partial_cmp(other) { Some(Ordering::Less) => true, _ => false }
+        }
+        final fn le(&self, other: &Self) -> bool {
+            match self.partial_cmp(other) { Some(c) => c != Ordering::Greater, None => false }
+        }
+        final fn gt(&self, other: &Self) -> bool {
+            match self.partial_cmp(other) { Some(Ordering::Greater) => true, _ => false }
+        }
+        final fn ge(&self, other: &Self) -> bool {
+            match self.partial_cmp(other) { Some(c) => c != Ordering::Less, None => false }
+        }
+    }
+
+    #[lang = "ord"]
+    pub trait Ord: Eq + PartialOrd {
+        fn cmp(&self, other: &Self) -> Ordering;
+    }
+
+    macro_rules! integer_order {
+        ($ty:ty) => {
+            impl PartialOrd for $ty {
+                fn partial_cmp(&self, other: &Self) -> Option<Ordering> { Some(self.cmp(other)) }
+            }
+
+            impl Ord for $ty {
+                fn cmp(&self, other: &Self) -> Ordering {
+                    if *self < *other { Ordering::Less }
+                    else if *self > *other { Ordering::Greater }
+                    else { Ordering::Equal }
+                }
+            }
+        };
+    }
+
+    integer_order!(u32);
+    integer_order!(u64);
+    integer_order!(usize);
+
+    impl Eq for crate::RefStr<'_> {}
+    impl PartialOrd for crate::RefStr<'_> {
+        fn partial_cmp(&self, other: &Self) -> Option<Ordering> { Some(self.cmp(other)) }
+    }
+    impl Ord for crate::RefStr<'_> {
+        fn cmp(&self, other: &Self) -> Ordering {
+            let a = self.as_bytes();
+            let b = other.as_bytes();
+            let mut i = 0usize;
+            while i < a.len().min(b.len()) {
+                if a[i] < b[i] { return Ordering::Less; }
+                if a[i] > b[i] { return Ordering::Greater; }
+                i += 1;
+            }
+            a.len().cmp(&b.len())
+        }
+    }
+}
+
+pub mod hash {
+    pub trait Hasher {
+        fn finish(&self) -> u64;
+        fn write(&mut self, bytes: &[u8]);
+    }
+
+    #[lang = "hash"]
+    pub trait Hash: Eq {
+        fn hash<H: Hasher>(&self, state: &mut H);
+    }
+
+    impl Hash for u32 {
+        fn hash<H: Hasher>(&self, state: &mut H) {
+            let bytes = (*self as u64).to_le_bytes();
+            state.write(&bytes[..4]);
+        }
+    }
+    impl Hash for u64 {
+        fn hash<H: Hasher>(&self, state: &mut H) { state.write(&self.to_le_bytes()); }
+    }
+}
+
+pub mod iter {
+    #[lang = "iterator"]
+    pub trait Iterator {
+        type Item;
+        fn next(&mut self) -> Option<Self::Item>;
+    }
+
+    #[lang = "into_iterator"]
+    pub trait IntoIterator {
+        type Item;
+        type IntoIter: Iterator<Item = Self::Item>;
+        fn into_iter(self) -> Self::IntoIter;
+    }
+
+    #[lang = "into_iterator_for_iterator"]
+    impl<T, I: Iterator<Item = T>> IntoIterator for I {
+        type Item = T;
+        type IntoIter = I;
+        fn into_iter(self) -> I { self }
+    }
+
+    impl crate::Drop for crate::Range<usize> {
+        fn drop(&mut self) {}
+    }
+
+    impl Iterator for crate::Range<usize> {
+        type Item = usize;
+        fn next(&mut self) -> Option<usize> {
+            if self.start >= self.end { return None; }
+            let at = self.start;
+            self.start += 1;
+            Some(at)
+        }
+    }
+
+    impl<'a, T> IntoIterator for crate::RefSlice<'a, T> {
+        type Item = &'a T;
+        type IntoIter = crate::SliceIter<'a, T>;
+        fn into_iter(self) -> Self::IntoIter { self.iter() }
+    }
+
+    impl<'a, T> Iterator for crate::SliceIter<'a, T> {
+        type Item = &'a T;
+        fn next(&mut self) -> Option<&'a T> {
+            if self.next >= self.slice.len() { return None; }
+            let at = self.next;
+            self.next += 1;
+            Some(&self.slice[at])
+        }
+    }
+}

@@ -1,0 +1,23 @@
+impl<'a, T> RefSlice<'a, T> {
+    pub fn get<U, I: SliceGet<'a, T, U>>(self, index: I) -> Option<U> {
+        index.lookup(self)
+    }
+}
+
+pub trait SliceGet<'a, T, U> {
+    fn lookup(self, slice: &'a [T]) -> Option<U>;
+}
+
+impl<'a, T> SliceGet<'a, T, &'a T> for usize {
+    fn lookup(self, slice: &'a [T]) -> Option<&'a T> {
+        if self >= slice.len() { None } else { Some(&slice[self]) }
+    }
+}
+
+impl<'a, T, R: SliceRange> SliceGet<'a, T, &'a [T]> for R {
+    fn lookup(self, slice: &'a [T]) -> Option<&'a [T]> {
+        let (start, end) = self.bounds(slice.len());
+        if start > end || end > slice.len() { return None; }
+        Some(slice.split_at(end).0.split_at(start).1)
+    }
+}

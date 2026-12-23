@@ -17,6 +17,21 @@ macro_rules! format {
 }
 
 #[macro_export]
+macro_rules! matches {
+    ($value:expr, $pattern:pat $(if $guard:expr)? $(,)?) => {
+        match $value { $pattern $(if $guard)? => true, _ => false }
+    };
+}
+
+#[macro_export]
+macro_rules! write {
+    ($f:expr, $($input:tt)*) => {{
+        let text = $crate::format!($($input)*);
+        $f.write_str(text.as_str())
+    }};
+}
+
+#[macro_export]
 macro_rules! Debug {
     derive() ($item:item) => { builtin # derive_debug $crate::fmt };
 }
@@ -97,6 +112,42 @@ pub mod eager {
 
 pub trait Display {
     fn append_to(&self, out: &mut String);
+}
+
+// Copy UTF-8 runs intact. ASCII escapes always start and end at character boundaries.
+impl Debug for core::RefStr<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        let bytes = self.as_bytes();
+        let mut start = 0usize;
+        let mut i = 0usize;
+        f.write_str("\"")?;
+        while i < bytes.len() {
+            let b = bytes[i];
+            if b == 34 || b == 92 || b < 32 || b == 127 {
+                f.write_str(unsafe { core::RefStr::from_utf8_unchecked(&bytes[start..i]) })?;
+                match b {
+                    34 => f.write_str("\\\"")?,
+                    92 => f.write_str("\\\\")?,
+                    9 => f.write_str("\\t")?,
+                    10 => f.write_str("\\n")?,
+                    13 => f.write_str("\\r")?,
+                    0 => f.write_str("\\0")?,
+                    _ => {
+                        let hex: &[u8] = b"0123456789abcdef";
+                        let digits = [hex[(b >> 4) as usize], hex[(b & 15) as usize]];
+                        let first = if b < 16 { 1usize } else { 0usize };
+                        f.write_str("\\u{")?;
+                        f.write_str(unsafe { core::RefStr::from_utf8_unchecked(&digits[first..]) })?;
+                        f.write_str("}")?;
+                    }
+                }
+                start = i + 1;
+            }
+            i += 1;
+        }
+        f.write_str(unsafe { core::RefStr::from_utf8_unchecked(&bytes[start..]) })?;
+        f.write_str("\"")
+    }
 }
 
 impl Display for core::RefStr<'_> {

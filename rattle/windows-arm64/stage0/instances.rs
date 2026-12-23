@@ -4,28 +4,26 @@
 use super::*;
 
 type Key = (usize, Vec<Term>);
+type Slot = (usize, usize, usize);
 
 #[derive(Default)]
 pub(super) struct Instances {
     ids: BTreeMap<Key, usize>,
     pending: Vec<Key>,
-    methods: BTreeMap<(usize, usize, usize), usize>,
+    methods: BTreeMap<Slot, Key>,
     tuples: BTreeMap<Vec<Ty>, usize>,
     next: usize,
 }
 
 impl Instances {
-    pub(super) fn method(&self, r: &mut Reader<'_>, witness: usize) -> Result<usize> {
-        let Some(Term::Witness(id)) = r.terms.get(witness).cloned() else {
-            return Err("missing concrete implementation".into());
-        };
-        let Op("slot", trait_id, slot) = r.next()? else {
-            return Err("missing method slot".into());
-        };
-        self.methods
-            .get(&(id, trait_id, slot))
-            .copied()
-            .ok_or_else(|| format!("unknown method {slot} of trait {trait_id} for impl {id}"))
+    pub(super) fn method(&self, slot: Slot, args: Vec<Term>) -> Result<Key> {
+        let (callee, mut inherited) = self
+            .methods
+            .get(&slot)
+            .cloned()
+            .ok_or_else(|| format!("unknown method slot {slot:?}"))?;
+        inherited.extend(args);
+        Ok((callee, inherited))
     }
     fn fresh_id(&mut self) -> Result<usize> {
         let id = self.next;
@@ -76,6 +74,23 @@ fn arguments(terms: &[Term], ops: &[Op], n: usize) -> Result<Vec<Term>> {
             _ => Err("invalid generic argument".into()),
         })
         .collect()
+}
+
+// Discovery and emission must consume the same slot and call-site arguments.
+pub(super) fn method_call(
+    terms: &[Term],
+    witness: usize,
+    ops: &mut &[Op],
+) -> Result<(Slot, Vec<Term>)> {
+    let Some(&Term::Witness(id)) = terms.get(witness) else {
+        return Err("missing concrete implementation".into());
+    };
+    let [Op("slot", tr, slot), Op("params", arity, _), rest @ ..] = *ops else {
+        return Err("missing method parameters".into());
+    };
+    let args = arguments(terms, rest, *arity)?;
+    *ops = &rest[*arity..];
+    Ok(((id, *tr, *slot), args))
 }
 
 impl Reader<'_> {
@@ -160,7 +175,18 @@ pub(super) fn collect<'a>(
     instances.next = id_count;
     let mut bodies = vec![];
     let mut statics = vec![];
-    while let Some((source, args)) = roots.pop().or_else(|| instances.pending.pop()) {
+    let mut calls = Vec::new();
+    loop {
+        let Some((source, args)) = roots.pop().or_else(|| instances.pending.pop()) else {
+            // All witnesses discovered so far now have their method tables.
+            // Specializing a method can in turn discover new witnesses.
+            let Some((slot, extra)) = calls.pop() else {
+                break;
+            };
+            let target = instances.method(slot, extra)?;
+            instances.request(target)?;
+            continue;
+        };
         let id = instances.resolve(source, args.clone())?;
         let &(kind, n, ops) = defs
             .get(&source)
@@ -176,8 +202,7 @@ pub(super) fn collect<'a>(
                     return Err("missing method target".into());
                 };
                 let args = r.arguments(arity)?;
-                let target = instances.request((callee, args))?;
-                instances.methods.insert((id, n, slot), target);
+                instances.methods.insert((id, n, slot), (callee, args));
             }
             require!(r.ops.is_empty(), "extra method targets");
         } else if kind == "static" {
@@ -208,6 +233,10 @@ pub(super) fn collect<'a>(
             // Only a call record can introduce a params record. Walk the
             // prefix stream once to discover calls, including nested blocks.
             for (i, &Op(tag, _, callee)) in r.ops.iter().enumerate() {
+                if tag == "method" {
+                    calls.push(method_call(&r.terms, callee, &mut &r.ops[i + 1..])?);
+                    continue;
+                }
                 if tag != "call" {
                     continue;
                 }

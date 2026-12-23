@@ -1,0 +1,8 @@
+// The streaming profile only needs range lookup, with no trait dispatch.
+impl<'a, T> RefSlice<'a, T> {
+    pub fn get<R: SliceRange>(self, range: R) -> Option<&'a [T]> {
+        let (start, end) = range.bounds(self.len);
+        if start > end || end > self.len { return None; }
+        Some(self.split_at(end).0.split_at(start).1)
+    }
+}

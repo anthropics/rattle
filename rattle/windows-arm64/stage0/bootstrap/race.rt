@@ -1,5 +1,7 @@
 #![targets("aarch64-windows")]
 
+use std::sync::atomic::{AtomicU64, AtomicUsize};
+use std::sync::atomic::Ordering::{Acquire, Relaxed};
 use std::sync::{Arc, KeyedOnce, Suits};
 
 #[derive(Drop)]
@@ -12,6 +14,8 @@ impl Suits<u32> for Entry {
     ghost suits = { λ _ _. ⊤ };
 }
 
+static MASK: AtomicU64 = AtomicU64::new(0);
+static COUNT: AtomicUsize = AtomicUsize::new(0);
 static KEY: u32 = 7;
 static CELL: KeyedOnce<u32, Entry> = KeyedOnce::new(&KEY);
 
@@ -19,6 +23,11 @@ static CELL: KeyedOnce<u32, Entry> = KeyedOnce::new(&KEY);
 // them together. Bit 6 marks the winner. All must report the same low bits.
 fn main() -> u8 {
     let id = std::env::decimal_arg(1);
+    // Each thread contributes a unique bit. The last increment must see them all.
+    let bit = 1u64 << (id - 1);
+    if MASK.fetch_or(bit, Relaxed) & bit != 0 { return 0; }
+    let previous = COUNT.fetch_add(1, Relaxed);
+    if previous >= 16 || (previous == 15 && MASK.load(Acquire) != 0xffff) { return 0; }
     let candidate = Pair {
         low: id,
         high: 0xabcdef0123456700 + id as u64,
