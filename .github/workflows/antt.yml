@@ -83,33 +83,46 @@ jobs:
             echo "stack=$(touches '^(stack/|\.github/workflows/antt\.yml$)')"
           } >> "$GITHUB_OUTPUT"
 
-  macos:
-    name: release build (macOS arm64)
+  # This lane used to build on macOS arm64. That runner pool is unavailable for
+  # this account: the job sits in the queue with no steps at all, and a job that
+  # never starts reads as `cancelled` to ci-ok, so the one lane that builds the
+  # release binary held the whole gate red. It is the same build on the Linux
+  # x86-64 runner, with the triple spelled out so the job name says what was
+  # built. macOS arm64 is still built and checked by platforms.yml, which is not
+  # a required check and says so in its own header.
+  release-build:
+    name: release build (x86_64-unknown-linux-gnu)
     needs: changes
     if: needs.changes.outputs.antt == 'true'
-    runs-on: macos-latest
-    # The macOS runner pool has been unavailable for this account: the job sits
-    # in the queue with no steps, or the label is refused outright. Let the rest
-    # of CI decide; the job's annotation still says what happened.
-    continue-on-error: true
-    timeout-minutes: 120
+    runs-on: ubuntu-latest
+    # The build plus three checks of the standard library. 90 minutes is what
+    # beta-release.yml allows the same build on this runner.
+    timeout-minutes: 90
+    env:
+      # Spelled out rather than left to the host: the job name, the artifact
+      # path and the release archive all name this triple.
+      RATTLE_TARGET: x86_64-unknown-linux-gnu
     defaults:
       run:
         working-directory: antt
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install the pinned toolchain
-        run: rustup show active-toolchain || rustup toolchain install
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          # The host's own triple, so this is a no-op today; it is here so the
+          # job keeps working if a runner image stops installing it by default.
+          rustup target add "$RATTLE_TARGET"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: antt
       - name: Build
-        run: cargo build --release -p antt -p antt-core
+        run: cargo build --release --target "$RATTLE_TARGET" -p antt -p antt-core
       - name: Check the standard library
-        run: ./target/release/antt check lib
+        run: ./target/$RATTLE_TARGET/release/antt check lib
       - name: Check it again from the cache
         run: |
-          ./target/release/antt check lib > out.txt 2>&1
+          ./target/$RATTLE_TARGET/release/antt check lib > out.txt 2>&1
           cat out.txt
           if grep -q 'cannot tell which build it is' out.txt; then exit 1; fi
           # A working cache is shown, not assumed: every module of std must
@@ -120,7 +133,7 @@ jobs:
           sys.exit(0 if m and m[1] == m[2] else "the second check did not load every module of std from the cache")
           PY
       - name: The first-proof tutorial shows what antt really prints
-        run: python3 ../.github/scripts/first_proof.py target/release/antt
+        run: python3 ../.github/scripts/first_proof.py "target/$RATTLE_TARGET/release/antt"
 
   stack:
     name: stack library tests (part ${{ matrix.part }})
@@ -241,7 +254,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, macos, stack, repo]
+    needs: [changes, release-build, stack, repo]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

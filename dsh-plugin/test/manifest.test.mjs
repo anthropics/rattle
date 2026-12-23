@@ -40,7 +40,7 @@ test('exports 覆盖运行时与显示资源', () => {
   assert.equal(manifest.exports['.'], './index.js')
   assert.equal(manifest.exports['./client'], './client.js')
   assert.equal(manifest.exports['./locale/*.json'], './locale/*.json')
-  assert.equal(manifest.exports['./icon'], './icon.svg')
+  assert.equal(manifest.exports['./icon'], './icon.png')
 })
 
 test('cordis.patch.yml 指向 ./index.js', () => {
@@ -70,13 +70,14 @@ test('locale 声明的 detail 文档存在', () => {
   }
 })
 
-test('icon.svg 存在且不超过 256 KiB', () => {
-  const icon = join(pluginDir, 'icon.svg')
+test('icon.png 存在且不超过 256 KiB', () => {
+  const icon = join(pluginDir, 'icon.png')
   assert.ok(existsSync(icon))
   assert.ok(statSync(icon).size < 256 * 1024)
-  const svg = readFileSync(icon, 'utf8')
-  assert.match(svg, /^<svg /)
-  assert.match(svg, /viewBox="0 0 36 36"/)
+  // PNG 的 magic number：\x89PNG\r\n\x1a\n。DSH 按图片解码，解不开就退回默认图标。
+  assert.deepEqual([...readFileSync(icon).subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  // 顶层 icon 优先于 ./icon 导出（DSH app-boot 的 iconOf），路径相对于清单目录。
+  assert.equal(manifest.icon, './icon.png')
 })
 
 test('preview.svg 是自包含的 640x300', () => {
@@ -93,7 +94,7 @@ test('技能文件随包分发', () => {
 })
 
 test('files 列表覆盖运行时文件', () => {
-  for (const entry of ['index.js', 'client.js', 'cordis.patch.yml', 'icon.svg', 'locale/*.json', 'skills', 'docs', 'lib']) {
+  for (const entry of ['index.js', 'client.js', 'cordis.patch.yml', 'icon.png', 'locale/*.json', 'skills', 'docs', 'lib', 'anti-rattle', 'bin']) {
     assert.ok(manifest.files.includes(entry), `files 缺少 ${entry}`)
   }
 })

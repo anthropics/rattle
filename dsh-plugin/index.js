@@ -39,6 +39,15 @@ const ENTRY_ID = 'dsh-rattle'
 /** 插件包目录。 */
 const PACKAGE_DIR = dirname(fileURLToPath(import.meta.url))
 const SKILLS_DIR = join(PACKAGE_DIR, 'skills')
+/**
+ * 技能来源。前两个是仓库自带的 rattle / antt；第三个是 vendor 进来的
+ * Anti-Rattle（上游把技能放在自己的 skills/ 下，不搬进 skills/ 是为了
+ * 原样保留上游的目录结构，方便下次同步）。
+ */
+const SKILL_SOURCES = [
+  { base: SKILLS_DIR, dirs: ['rattle', 'antt'] },
+  { base: join(PACKAGE_DIR, 'anti-rattle', 'skills'), dirs: ['anti-rattle'] },
+]
 
 /** 插件配置。全部字段 volatile：设置页改动即时生效，无需重启。 */
 export const Config = z.object({
@@ -149,35 +158,37 @@ export class RattleService extends TypertRemoteService {
 
   /* ============================ 技能 ============================ */
 
-  /** 把包内的 rattle / antt 技能注册进技能注册表。 */
+  /** 把包内的 rattle / antt / anti-rattle 技能注册进技能注册表。 */
   registerSkills(scope) {
     const disposers = []
-    for (const dir of ['rattle', 'antt']) {
-      const base = join(SKILLS_DIR, dir)
-      const file = join(base, 'SKILL.md')
-      if (!existsSync(file)) continue
-      let parsed
-      try {
-        parsed = parseFrontmatter(readFileSync(file, 'utf8'))
-      } catch (error) {
-        console.error(`[${PACKAGE_NAME}] 读取技能 ${dir} 失败：`, error)
-        continue
-      }
-      const name = parsed.data.name ?? dir
-      const description = parsed.data.description ?? ''
-      if (name === '' || description === '') continue
-      try {
-        disposers.push(scope.skills.register({
-          name,
-          description,
-          ...(parsed.data.whenToUse === undefined ? {} : { whenToUse: parsed.data.whenToUse }),
-          content: parsed.body,
-          source: 'bundled',
-          path: file,
-          resourceBase: { kind: 'directory', path: base },
-        }))
-      } catch (error) {
-        console.error(`[${PACKAGE_NAME}] 注册技能 ${name} 失败：`, error)
+    for (const source of SKILL_SOURCES) {
+      for (const dir of source.dirs) {
+        const base = join(source.base, dir)
+        const file = join(base, 'SKILL.md')
+        if (!existsSync(file)) continue
+        let parsed
+        try {
+          parsed = parseFrontmatter(readFileSync(file, 'utf8'))
+        } catch (error) {
+          console.error(`[${PACKAGE_NAME}] 读取技能 ${dir} 失败：`, error)
+          continue
+        }
+        const name = parsed.data.name ?? dir
+        const description = parsed.data.description ?? ''
+        if (name === '' || description === '') continue
+        try {
+          disposers.push(scope.skills.register({
+            name,
+            description,
+            ...(parsed.data.whenToUse === undefined ? {} : { whenToUse: parsed.data.whenToUse }),
+            content: parsed.body,
+            source: 'bundled',
+            path: file,
+            resourceBase: { kind: 'directory', path: base },
+          }))
+        } catch (error) {
+          console.error(`[${PACKAGE_NAME}] 注册技能 ${name} 失败：`, error)
+        }
       }
     }
     return () => { for (const dispose of disposers) { try { dispose() } catch { /* 忽略 */ } } }

@@ -15,11 +15,14 @@ const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..')
 
 const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-const icon = readFileSync(join(root, 'icon.svg'))
-const iconDataUrl = `data:image/svg+xml;base64,${icon.toString('base64')}`
+// package.json 的顶层 icon 优先于 ./icon 导出，市场索引跟它保持一致。
+const iconFile = manifest.icon ?? 'icon.png'
+const icon = readFileSync(join(root, iconFile))
+const iconType = iconFile.endsWith('.svg') ? 'image/svg+xml' : 'image/png'
+const iconDataUrl = `data:${iconType};base64,${icon.toString('base64')}`
 
 if (Buffer.byteLength(iconDataUrl, 'utf8') > 32 * 1024) {
-  console.error('!! icon.svg 的 data URL 超过 32 KiB，市场索引会拒绝它')
+  console.error(`!! ${iconFile} 的 data URL 超过 32 KiB，市场索引会拒绝它`)
   process.exit(1)
 }
 

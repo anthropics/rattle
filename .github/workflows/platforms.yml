@@ -6,10 +6,11 @@
 # ARM64, macOS on Apple silicon, and Windows x86-64 and ARM64. Intel Macs,
 # 32-bit x86 and 32-bit ARM are out of scope there.
 #
-# Linux x86-64 is the landing gate, which runs by hand from landing-gate.yml,
-# and macOS arm64 is a required check in antt.yml. Both are repeated here so
-# that one matrix answers "where does AnTT build". These lanes are not
-# required: a red one is a to-do on ROADMAP.yaml, not a broken main.
+# Linux x86-64 is the landing gate, which runs by hand from landing-gate.yml.
+# antt.yml builds the same release binary on Linux x86-64 as a required check;
+# macOS arm64 has no required lane any more (its runner pool is unavailable for
+# this account), so this matrix is the only place it is built. These lanes are
+# not required: a red one is a to-do on ROADMAP.yaml, not a broken main.
 #   Linux ARM64: #21   macOS: #15   Windows x86-64 and ARM64: #16, #17
 name: platforms
 

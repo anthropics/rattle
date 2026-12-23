@@ -526,7 +526,9 @@ class Workflows(unittest.TestCase):
         # (a skipped required check reads as passed).
         self.assertIn("    if: always()\n", ci_ok)
         needs = re.search(r"^    needs: \[(.+)\]$", ci_ok, re.M)[1].split(", ")
-        self.assertLessEqual({"changes", "macos", "stack", "repo"}, set(needs))
+        # release-build is the lane that builds the release binary; it used to be
+        # the macOS arm64 one, and it must stay in `needs` whatever it is called.
+        self.assertLessEqual({"changes", "release-build", "stack", "repo"}, set(needs))
 
     def test_the_repo_checks_job_runs_these_tests(self):
         repo = jobs(self.texts["antt.yml"])["repo"]

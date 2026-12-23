@@ -1690,9 +1690,12 @@ rows:
     rust: "Tier 1"
     openrattle: "Yes"
     origin: fork
-    evidence: [.github/workflows/antt.yml]
-    test_file: .github/workflows/antt.yml
-    test_name: macos-latest
+    # antt.yml used to carry this lane; its macOS runner pool is unavailable for
+    # this account, so the build moved to platforms.yml, which is the one matrix
+    # that covers every platform and is not a required check.
+    evidence: [.github/workflows/platforms.yml]
+    test_file: .github/workflows/platforms.yml
+    test_name: macOS arm64
     achieved_at: 2026-12-20
   - id: platform-antt-windows
     area: platform

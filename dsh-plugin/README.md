@@ -108,8 +108,28 @@ rattle(action="antt-check", target="src/Foo.antt")
 
 - `rattle` — write Rattle code, contracts and proofs; ships `references/{errors,large,lemmas}.md`.
 - `antt` — write AnTT definitions and proofs; ships the syntax, tactic and error tables.
+- `anti-rattle` — run the anti-sabotage detectors before claiming a change is done; ships from the vendored upstream at `anti-rattle/skills/anti-rattle/`.
 
-Both are registered with the `bundled` source and ship with the package, so no network is needed.
+All three are registered with the `bundled` source and ship with the package, so no network is needed.
+
+## Anti-Rattle (vendored)
+
+`anti-rattle/` is the upstream repository [`nanogenomic/anti-rattle`](https://github.com/nanogenomic/anti-rattle) copied in whole, with its own `LICENSE`, `NOTICE`, tests, benchmarks and figures. It is not modified; re-vendoring is `rm -rf anti-rattle && git clone https://github.com/nanogenomic/anti-rattle anti-rattle && rm -rf anti-rattle/.git`.
+
+It is pure Python with no dependencies, so there is nothing to install:
+
+```bash
+export PATH="$PWD/dsh-plugin/bin:$PATH"   # or anywhere you keep wrappers
+anti-rattle scan-file path/to/model.py    # AR-01..AR-06 static detectors
+anti-rattle scan-diff old.py new.py       # blocks silent de-kernelization / tolerance drift
+anti-rattle lint-skill path/to/SKILL.md   # rejects nerfing agent instructions
+anti-rattle audit-rattle <repo-root> --json-out receipt.json
+anti-rattle mutate-spec target.py --func f --cmd "pytest -q"
+```
+
+`bin/anti-rattle` puts the vendored directory on `sys.path` and calls `anti_rattle.cli.main`, so the upstream commands work verbatim and nothing touches the system `site-packages`. On Windows there is no bash; install it instead with `python -m pip install -e dsh-plugin/anti-rattle`.
+
+**License:** the vendored tree is `NAO-COPYLEFT-1.3` (Ligandal, Inc.), not this package's MITNC-1.0. Its own `LICENSE` and `NOTICE` travel with it unchanged, and its exclusion and share-alike terms apply to that directory only. Read [anti-rattle/LICENSE](./anti-rattle/LICENSE) before redistributing it.
 
 ## Layout
 
@@ -120,18 +140,20 @@ dsh-plugin/
 ├── lib/
 │   ├── core.js         # Pure logic: frontmatter, paths, command execution, config checks
 │   └── tool.js         # Tool definition and command planning
+├── bin/anti-rattle      # Runs the vendored Anti-Rattle CLI without pip install
+├── anti-rattle/         # Vendored nanogenomic/anti-rattle (NAO-COPYLEFT-1.3, unmodified)
 ├── locale/             # en.json / zh.json (meta.title/description/detail)
 ├── docs/               # DETAIL.md / DETAIL.zh.md / preview.svg
 ├── skills/             # the rattle/ and antt/ skills, shipped with the package
 ├── market/index.json   # sample DSH plugin market index
-├── scripts/            # offline packaging, mirror setup, market index generation
-└── test/               # 45 tests, no DSH runtime required
+├── scripts/            # offline packaging, mirror setup, market index and icon generation
+└── test/               # 50 tests, no DSH runtime required
 ```
 
 ## Development and tests
 
 ```bash
-npm test          # 45 tests: core logic, command planning, Client contract, manifest and display resources
+npm test          # 50 tests: core logic, command planning, Client contract, manifest and display resources
 node --check index.js && node --check client.js
 ```
 
@@ -186,3 +208,5 @@ curl -s -o /dev/null -w '%{http_code}\n' https://registry.npmjs.org/@xiaohuangbo
 ## License
 
 MIT + NO CLAUDE License (MITNC-1.0) — the same license as the repository root: [LICENSE](../LICENSE). Rattle and AnTT originate at Anthropic; the attribution they carry is in [NOTICE](../NOTICE) and the per-project notice files.
+
+The vendored `anti-rattle/` directory is **NAO-COPYLEFT-1.3** (Copyright © 2026 Ligandal, Inc., `@nanogenomic`) and keeps its own [LICENSE](./anti-rattle/LICENSE) and [NOTICE](./anti-rattle/NOTICE) verbatim. The icon `icon.png` is derived from the Rattle logo supplied by the repository owner.

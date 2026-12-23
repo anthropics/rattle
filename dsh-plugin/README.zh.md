@@ -14,6 +14,7 @@ Rattle 是一门类 Rust 的依赖类型语言，契约与证明用 AnTT 书写�
 - **工具**：注册模型工具 `rattle`，用五个动作驱动 Bazel / AnTT / Rattle 编译器，带超时、取消与输出上限。
 - **网页设置**：设置页里多一页「Rattle」，配置仓库根与工具链路径，改动即时生效。
 - **工具链状态**：设置页顶部显示 bazel / antt / rattle 是否就绪，带路径、版本与一键刷新，不占用输入栏。
+- **Anti-Rattle**：vendor 了 [`anti-rattle`](./anti-rattle/README.md)——一套 Python 写的行为性代码破坏检测（`AR-01..AR-06`）、5-mutant 非空转引擎、技能 linter 与 `NERFAudit` 桥。它的 `anti-rattle` 技能一并注册，`bin/anti-rattle` 让 CLI 不用 `pip install` 就能跑。
 
 插件**不内置** Rattle 语言与证明助手；它指向你本地的仓库检出。
 
@@ -111,8 +112,28 @@ rattle(action="antt-check", target="src/Foo.antt")
 
 - `rattle` — 写 Rattle 代码、契约与证明；含 `references/{errors,large,lemmas}.md`。
 - `antt` — 写 AnTT 定义与证明；含语法、策略与错误对照表。
+- `anti-rattle` — 在声称改完之前先跑破坏检测；随包来自 vendor 的上游 `anti-rattle/skills/anti-rattle/`。
 
-技能注册为 `bundled` 来源，随包分发，无需联网。
+三个技能都注册为 `bundled` 来源，随包分发，无需联网。
+
+## Anti-Rattle（vendor）
+
+`anti-rattle/` 是上游仓库 [`nanogenomic/anti-rattle`](https://github.com/nanogenomic/anti-rattle) 的完整拷贝，自带 `LICENSE`、`NOTICE`、测试、benchmark 与插图，未做任何修改。重新 vendor 就是 `rm -rf anti-rattle && git clone https://github.com/nanogenomic/anti-rattle anti-rattle && rm -rf anti-rattle/.git`。
+
+它是纯 Python、零依赖，不需要安装任何东西：
+
+```bash
+export PATH="$PWD/dsh-plugin/bin:$PATH"   # 或任何你放包装脚本的目录
+anti-rattle scan-file path/to/model.py    # AR-01..AR-06 静态检测
+anti-rattle scan-diff old.py new.py       # 拦住偷偷去 kernel 化 / 放宽容差
+anti-rattle lint-skill path/to/SKILL.md   # 拒绝「削弱」型的 agent 指令
+anti-rattle audit-rattle <repo-root> --json-out receipt.json
+anti-rattle mutate-spec target.py --func f --cmd "pytest -q"
+```
+
+`bin/anti-rattle` 把 vendor 目录加进 `sys.path` 后调用 `anti_rattle.cli.main`，所以上游的命令原样可用，也不会动系统的 `site-packages`。Windows 没有 bash，改用 `python -m pip install -e dsh-plugin/anti-rattle`。
+
+**许可证**：vendor 的这份是 `NAO-COPYLEFT-1.3`（Ligandal, Inc.），不是本包的 MITNC-1.0。它自带的 `LICENSE` 与 `NOTICE` 原样保留，其排除条款与相同方式共享条款只作用于那个目录。再分发前请先读 [anti-rattle/LICENSE](./anti-rattle/LICENSE)。
 
 ## 目录结构
 
@@ -123,18 +144,20 @@ dsh-plugin/
 ├── lib/
 │   ├── core.js         # 纯逻辑：frontmatter、路径、命令执行、配置校验
 │   └── tool.js         # 工具定义与命令规划
+├── bin/anti-rattle      # 不 pip install 直接跑 vendor 的 Anti-Rattle CLI
+├── anti-rattle/         # vendor 的 nanogenomic/anti-rattle（NAO-COPYLEFT-1.3，未修改）
 ├── locale/             # en.json / zh.json（含 meta.title/description/detail）
 ├── docs/               # DETAIL.md / DETAIL.zh.md / preview.svg
 ├── skills/             # rattle/ 与 antt/ 技能（随包分发）
 ├── market/index.json   # DSH 插件市场索引样例
-├── scripts/            # 离线打包、镜像设置、市场索引生成
-└── test/               # 45 个测试，不依赖 DSH 运行时
+├── scripts/            # 离线打包、镜像设置、市场索引与图标生成
+└── test/               # 50 个测试，不依赖 DSH 运行时
 ```
 
 ## 开发与测试
 
 ```bash
-npm test          # 45 个测试：核心逻辑、命令规划、Client 契约、清单与显示资源
+npm test          # 50 个测试：核心逻辑、命令规划、Client 契约、清单与显示资源
 node --check index.js && node --check client.js
 ```
 
@@ -189,3 +212,5 @@ curl -s -o /dev/null -w '%{http_code}\n' https://registry.npmjs.org/@xiaohuangbo
 ## 许可证
 
 MIT + NO CLAUDE License（MITNC-1.0）——与仓库根同一套许可证：[LICENSE](../LICENSE)。Rattle 与 AnTT 源自 Anthropic；署名义务见 [NOTICE](../NOTICE) 与各子项目声明文件。
+
+vendor 的 `anti-rattle/` 目录是 **NAO-COPYLEFT-1.3**（Copyright © 2026 Ligandal, Inc.，`@nanogenomic`），自带的 [LICENSE](./anti-rattle/LICENSE) 与 [NOTICE](./anti-rattle/NOTICE) 原样保留。图标 `icon.png` 由仓库所有者提供的 Rattle logo 生成（见 `scripts/gen-icon.py`）。
