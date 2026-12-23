@@ -116,14 +116,7 @@ uint32_t rt_arguments(uint8_t *buffer, uint32_t capacity) {
 
 // File operations return zero or the Windows error code. Save errors before
 // cleanup, since HeapFree and CloseHandle can change the thread's last error.
-uint32_t rt_file_open(const uint8_t *path, size_t length, uint32_t mode, uintptr_t *out) {
-    DWORD access, disposition;
-    switch (mode) {
-    case 0: access = GENERIC_READ; disposition = OPEN_EXISTING; break;
-    case 1: access = GENERIC_WRITE; disposition = CREATE_ALWAYS; break;
-    case 2: access = GENERIC_WRITE; disposition = CREATE_NEW; break;
-    default: return ERROR_INVALID_PARAMETER;
-    }
+static DWORD wide_path(const uint8_t *path, size_t length, WCHAR **out) {
     if (!length) return ERROR_INVALID_NAME;
     if (length > INT32_MAX) return ERROR_FILENAME_EXCED_RANGE;
     for (size_t i = 0; i < length; ++i) {
@@ -135,19 +128,60 @@ uint32_t rt_file_open(const uint8_t *path, size_t length, uint32_t mode, uintptr
     if (units >= 32767) return ERROR_FILENAME_EXCED_RANGE;
     WCHAR *name = HeapAlloc(GetProcessHeap(), 0, (units + 1) * sizeof(WCHAR));
     if (!name) return ERROR_NOT_ENOUGH_MEMORY;
-    DWORD error = 0;
     if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, (const char *)path,
                             (int)length, name, units) != units) {
-        error = GetLastError();
-    } else {
-        name[units] = 0;
-        HANDLE file = CreateFileW(name, access, FILE_SHARE_READ | FILE_SHARE_DELETE,
-                                  NULL, disposition, FILE_ATTRIBUTE_NORMAL, NULL);
-        if (file == INVALID_HANDLE_VALUE) error = GetLastError();
-        else *out = (uintptr_t)file;
+        DWORD error = GetLastError();
+        HeapFree(GetProcessHeap(), 0, name);
+        return error;
     }
+    name[units] = 0;
+    *out = name;
+    return 0;
+}
+
+// Match the private OpenOptions flags in std/fs.rt.
+enum { READ_ACCESS = 1, WRITE_ACCESS = 2, CREATE = 4, TRUNCATE = 8, EXCLUSIVE = 16, INFO_ONLY = 32 };
+
+uint32_t rt_file_open(const uint8_t *path, size_t length, uint32_t mode, uintptr_t *out) {
+    DWORD access = 0, disposition = OPEN_EXISTING, flags = FILE_ATTRIBUTE_NORMAL;
+    DWORD share = FILE_SHARE_READ | FILE_SHARE_DELETE;
+    if (mode == INFO_ONLY) {
+        access = FILE_READ_ATTRIBUTES;
+        flags = FILE_FLAG_BACKUP_SEMANTICS;
+        share |= FILE_SHARE_WRITE;
+    } else {
+        if (mode & READ_ACCESS) access |= GENERIC_READ;
+        if (mode & WRITE_ACCESS) access |= GENERIC_WRITE;
+        if (!access || (mode & (CREATE | TRUNCATE | EXCLUSIVE) && !(mode & WRITE_ACCESS)))
+            return ERROR_INVALID_PARAMETER;
+        if (mode & EXCLUSIVE) disposition = CREATE_NEW;
+        else if (mode & CREATE) disposition = mode & TRUNCATE ? CREATE_ALWAYS : OPEN_ALWAYS;
+        else if (mode & TRUNCATE) disposition = TRUNCATE_EXISTING;
+    }
+    WCHAR *name;
+    DWORD error = wide_path(path, length, &name);
+    if (error) return error;
+    HANDLE file = CreateFileW(name, access, share, NULL, disposition, flags, NULL);
+    if (file == INVALID_HANDLE_VALUE) error = GetLastError();
+    else *out = (uintptr_t)file;
     HeapFree(GetProcessHeap(), 0, name);
     return error;
+}
+
+uint32_t rt_file_metadata(uintptr_t file, uint64_t *length, uint32_t *directory) {
+    BY_HANDLE_FILE_INFORMATION info;
+    if (!GetFileInformationByHandle((HANDLE)file, &info)) return GetLastError();
+    *length = ((uint64_t)info.nFileSizeHigh << 32) | info.nFileSizeLow;
+    *directory = (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    return 0;
+}
+
+uint32_t rt_file_seek(uintptr_t file, uint32_t origin, int64_t offset, uint64_t *position) {
+    LARGE_INTEGER distance, next;
+    distance.QuadPart = offset;
+    if (!SetFilePointerEx((HANDLE)file, distance, &next, origin)) return GetLastError();
+    *position = (uint64_t)next.QuadPart;
+    return 0;
 }
 
 uint32_t rt_file_read(uintptr_t file, uint8_t *buffer, size_t capacity, size_t *out) {
@@ -156,6 +190,49 @@ uint32_t rt_file_read(uintptr_t file, uint8_t *buffer, size_t capacity, size_t *
     if (!ReadFile((HANDLE)file, buffer, chunk, &count, NULL)) return GetLastError();
     *out = count;
     return 0;
+}
+
+// A duplicate handle would share the cursor. Reopen the same file object
+// so concurrent reads and short reads never reposition the caller's handle.
+uint32_t rt_file_read_exact_at(uintptr_t file, uint8_t *buffer, size_t length, uint64_t offset) {
+    if (offset > INT64_MAX) return ERROR_INVALID_PARAMETER;
+    HANDLE reader = ReOpenFile((HANDLE)file, GENERIC_READ,
+                               FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0);
+    if (reader == INVALID_HANDLE_VALUE) return GetLastError();
+    uint64_t position;
+    DWORD error = rt_file_seek((uintptr_t)reader, FILE_BEGIN, (int64_t)offset, &position);
+    while (!error && length) {
+        size_t count;
+        error = rt_file_read((uintptr_t)reader, buffer, length, &count);
+        if (error) break;
+        if (!count) { error = ERROR_HANDLE_EOF; break; }
+        buffer += count;
+        length -= count;
+    }
+    if (!CloseHandle(reader) && !error) error = GetLastError();
+    return error;
+}
+
+uint32_t rt_file_rename(const uint8_t *from, size_t from_len, const uint8_t *to, size_t to_len) {
+    WCHAR *source, *target;
+    DWORD error = wide_path(from, from_len, &source);
+    if (error) return error;
+    error = wide_path(to, to_len, &target);
+    if (!error) {
+        if (!MoveFileExW(source, target, MOVEFILE_REPLACE_EXISTING)) error = GetLastError();
+        HeapFree(GetProcessHeap(), 0, target);
+    }
+    HeapFree(GetProcessHeap(), 0, source);
+    return error;
+}
+
+uint32_t rt_file_remove(const uint8_t *path, size_t length) {
+    WCHAR *name;
+    DWORD error = wide_path(path, length, &name);
+    if (error) return error;
+    if (!DeleteFileW(name)) error = GetLastError();
+    HeapFree(GetProcessHeap(), 0, name);
+    return error;
 }
 
 uint32_t rt_file_write_all(uintptr_t file, const uint8_t *buffer, size_t length) {

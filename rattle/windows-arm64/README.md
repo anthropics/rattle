@@ -501,7 +501,19 @@ to UTF-16 for `CreateFileW`. Embedded NULs are rejected.
 and `File::create_new` fails if the name exists. Import `std::io::Read`
 for `read_to_end` and `std::io::Write` for `write_all`. Files close on
 drop. Use `file.close()` to check the close result. I/O errors expose
-the Windows error number through `raw_os_error()`.
+the Windows error number through `raw_os_error()` and a category through
+`kind()`. Use `OpenOptions` to combine read and write access with
+`create`, `truncate` or `create_new`. Exclusive creation takes precedence.
+
+`fs::metadata(path)` and `file.metadata()` report length and whether a
+path is a file or directory. Import `std::io::{Seek, SeekFrom}` to seek
+from the start, current position or end. Windows file positions range
+from zero through 2⁶³ − 1. `file.read_exact_at(&mut bytes, offset)`
+uses a separate handle so the original position stays unchanged even
+on `UnexpectedEof`. `fs::rename` can replace a file on the same volume.
+`fs::remove_file` deletes a file. Run
+`./rattle/windows-arm64/stage0/TestDisk.ps1` to exercise these operations
+with [compiler disk functions](Bootstrap.md#reading-compiler-files-by-offset).
 
 Pass paths to a runtime program with `-Run -ArgumentList 'in.rt','out.bin'`.
 Relative paths start in the caller's PowerShell directory. Run

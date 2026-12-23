@@ -6,7 +6,35 @@ pub mod io {
     #[derive(Clone, Copy)]
     pub struct Error { pub(crate) code: u32 }
 
+    #[derive(Clone, Copy)]
+    pub enum ErrorKind {
+        NotFound, AlreadyExists, PermissionDenied, InvalidInput, InvalidData, UnexpectedEof, Other,
+    }
+
+    impl core::PartialEq for ErrorKind {
+        fn eq(&self, other: &Self) -> bool { (*self as u32) == (*other as u32) }
+    }
+
+    #[derive(Clone, Copy)]
+    pub enum SeekFrom { Start(u64), Current(i64), End(i64) }
+
+    pub trait Seek {
+        fn seek(&mut self, from: SeekFrom) -> Result<u64>;
+    }
+
     impl Error {
+        pub fn kind(&self) -> ErrorKind {
+            match self.code {
+                2 | 3 => ErrorKind::NotFound,
+                80 | 183 => ErrorKind::AlreadyExists,
+                5 => ErrorKind::PermissionDenied,
+                87 | 123 | 131 | 206 => ErrorKind::InvalidInput,
+                1113 => ErrorKind::InvalidData,
+                38 => ErrorKind::UnexpectedEof,
+                _ => ErrorKind::Other,
+            }
+        }
+
         pub fn raw_os_error(&self) -> Option<i32> { Some(self.code as i32) }
     }
 

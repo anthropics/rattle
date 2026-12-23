@@ -65,7 +65,7 @@ The diagnostic does not identify a particular missing import.
 
 The library probes include their compiler dependencies in build order
 and use Windows Stage 0 [core](stage0/core.rt) and [std](stage0/std/lib.rt).
-The driver exposes all earlier libraries to each later one. The five
+The driver exposes all earlier libraries to each later one. The six
 native controls run generated code. The other probes request MIR only.
 
 | Input | Change in the probe | Result |
@@ -79,6 +79,7 @@ native controls run generated code. The other probes request MIR only.
 | [file_header](../compiler/cli/header/src/lib.rt) | Windows target, header and version round trip | Native exit 42 |
 | [bootstrap_args](examples/arguments.rt) | Argument handling in a standalone program | Native exit 42 |
 | [bootstrap_files](stage0/bootstrap/files.rt) | Read a source file and round-trip its bytes with the compiler header | Native exit 42 |
+| [bootstrap_disk](stage0/bootstrap/disk.rt) | Run selected compiler disk functions on a file with a length footer | Native exit 42 |
 
 Individual enum tests failed deriving `Debug` (missing macro), `Eq`
 (missing trait) and `PartialEq` (unsatisfied bound). Separate probes
@@ -136,12 +137,32 @@ and exercises empty files, multi-chunk reads and writes, invalid UTF-8,
 Unicode names, existing output and missing paths. Its unoptimized build
 also checks that all handles and vector buffers are released.
 
+## Reading compiler files by offset
+
+```powershell
+./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Probe bootstrap_disk
+./rattle/windows-arm64/stage0/TestDisk.ps1
+```
+
+[BootstrapDisk.ps1](stage0/BootstrapDisk.ps1) takes the definitions of
+`Opened`, `TAIL_LENGTH_BYTES`, `read_head`, `append_from`, `create` and
+`is_file` directly from [disk.rt](../compiler/cli/src/disk.rt) and compiles
+them with a [Windows harness](stage0/bootstrap/disk.rt). The harness writes
+a 131,073-byte head, a four-byte tail and an eight-byte length, replaces an
+existing output, reads back both parts and deletes the file. It checks
+metadata, seeks beyond 4 GiB without writing there, and verifies that
+successful and short positional reads leave the cursor unchanged.
+
+[TestDisk.ps1](stage0/TestDisk.ps1) also checks exclusive creation with
+existing files in optimized and unoptimized builds. The probe covers the
+selected definitions only. The full module still depends on Unix extension
+imports, executable permissions and other compiler crates.
+
 ## Next milestones
 
-1. **Bring up the bootstrap CLI.** [Disk I/O](../compiler/cli/src/disk.rt)
-   still needs metadata, seeks, positional reads, file replacement and
-   alternatives to Unix extensions. The CLI also needs diagnostics and
-   synchronization, and must validate [compiler versions](../compiler/cli/src/header.rt).
+1. **Bring up the bootstrap CLI.** Add diagnostics, synchronization and
+   [compiler version checks](../compiler/cli/src/header.rt). Adapt the
+   Unix-specific imports and executable output path in `disk.rt`.
 2. **Build across crates.** Generate the missing roots and support staged
    dependency interfaces. Stage 0 currently encodes all inputs in one AnTT
    evaluation. Upstream builds interfaces, codegen interfaces and objects

@@ -181,7 +181,7 @@ struct Module {
 
 impl Module {
     // Match stage0/std/lib.rt and runtime.c. The host ABI uses only pointers,
-    // unsigned 32-bit counts and 64-bit sizes. Never use a source symbol here.
+    // 32-bit counts and 64-bit sizes and offsets. Never use a source symbol here.
     fn import(&mut self, id: usize, slot: usize) -> Result<()> {
         let count = Int(32, false);
         let size = Int(64, false);
@@ -197,6 +197,19 @@ impl Module {
             8 => ("rt_file_write_all", vec![size.clone(), Ptr, size], count),
             9 => ("rt_file_close", vec![size], count),
             10 => ("rt_validate_utf8", vec![Ptr, size], count),
+            11 => ("rt_file_metadata", vec![size, Ptr, Ptr], count),
+            12 => (
+                "rt_file_seek",
+                vec![size, count.clone(), Int(64, true), Ptr],
+                count,
+            ),
+            13 => (
+                "rt_file_read_exact_at",
+                vec![size.clone(), Ptr, size.clone(), size],
+                count,
+            ),
+            14 => ("rt_file_rename", vec![Ptr, size.clone(), Ptr, size], count),
+            15 => ("rt_file_remove", vec![Ptr, size], count),
             _ => return Err(format!("invalid runtime slot {slot}")),
         };
         require!(

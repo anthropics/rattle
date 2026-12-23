@@ -13,6 +13,7 @@ Set-Location rattle/windows-arm64
 ./Stage0.ps1 -Source examples/aggregate.rt -Backend LLVM -Run
 ./stage0/TestArguments.ps1
 ./stage0/TestFiles.ps1
+./stage0/TestDisk.ps1
 ./stage0/TestCodes.ps1
 ./stage0/Inflate.ps1
 ./stage0/TestInflate.ps1
@@ -106,6 +107,9 @@ exit status and allocation cleanup. The zlib filters select the smaller
 The full runtime includes `std::fs::read`, `read_to_string`, `write`
 and `File`. Run `./stage0/TestFiles.ps1` for a native test that writes
 and reopens a source file wrapped in the Rattle compiler's header format.
+Run `./stage0/TestDisk.ps1` to compile selected functions from the bundled
+compiler source and test metadata, seeks, positional reads, replacement
+and deletion in a private build directory.
 Use `-Run -ArgumentList 'in.rt','out.bin'` to pass paths to your own
 runtime program. These programs have the caller's file permissions.
 

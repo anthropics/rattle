@@ -2,6 +2,7 @@
 #[lang = "sync"] pub unsafe trait Sync {}
 #[lang = "clone"] pub trait Clone {}
 #[lang = "drop"] pub trait Drop<level m> { fn drop(&mut self); }
+impl Drop for () { fn drop(&mut self) {} }
 
 #[lang = "ref_str"]
 #[derive(Clone, Copy)]
@@ -220,6 +221,22 @@ pub trait Fn<level m, A> {
     fn call(&self, args: A) -> Self::Output;
 }
 
+impl<T, E: Copy> Result<T, E> {
+    pub fn is_ok_and<F: Fn(T) -> bool>(self, test: F) -> bool {
+        match self { Ok(value) => test(value), Err(_) => false }
+    }
+
+    pub fn ok(self) -> Option<T> {
+        match self { Ok(value) => Some(value), Err(_) => None }
+    }
+}
+
+impl<T: Copy> Option<T> {
+    pub fn unwrap_or(self, default: T) -> T {
+        match self { Some(value) => value, None => default }
+    }
+}
+
 impl<T: Drop> Option<T> {
     pub fn map_or<U: Copy, F: Fn(T) -> U>(self, default: U, f: F) -> U {
         match self { Some(value) => f(value), None => default }
@@ -363,6 +380,10 @@ impl u32 {
 
 impl u64 {
     pub const MAX: u64 = 0xffff_ffff_ffff_ffff;
+
+    pub fn checked_sub(self, right: u64) -> Option<u64> {
+        if self < right { None } else { Some(self - right) }
+    }
 
     pub fn abs_diff(self, right: u64) -> u64 {
         if self < right { right - self } else { self - right }
