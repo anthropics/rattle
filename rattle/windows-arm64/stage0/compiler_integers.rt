@@ -1,0 +1,31 @@
+impl i32 { pub const MAX: i32 = 0x7fff_ffff; }
+impl i64 { pub const MAX: i64 = 0x7fff_ffff_ffff_ffff; }
+
+impl u32 {
+    pub fn saturating_mul(self, right: u32) -> u32 {
+        let product = (self as u64) * (right as u64);
+        product.min(u32::MAX as u64) as u32
+    }
+}
+
+// Derived equality compares enum ranks through PartialEq for u32.
+macro_rules! integer_traits {
+    ($ty:ty) => {
+        impl PartialEq for $ty {
+            fn eq(&self, other: &Self) -> bool { *self == *other }
+        }
+        impl Eq for $ty {}
+        impl Default for $ty { fn default() -> Self { 0 } }
+    };
+}
+
+integer_traits!(u8);
+integer_traits!(u16);
+integer_traits!(u32);
+integer_traits!(u64);
+integer_traits!(usize);
+integer_traits!(i8);
+integer_traits!(i16);
+integer_traits!(i32);
+integer_traits!(i64);
+integer_traits!(isize);

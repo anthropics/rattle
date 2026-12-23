@@ -131,7 +131,12 @@ if ($Runtime) {
     $std = '[ ' + ($modules -join ', ') + ' ]'
 }
 $libraries = if ($Library.Count) { "[ $($deps -join ",`n  ") ]" } else { '[]' }
-$core = if ($Backend -eq 'LLVM') { ConvertTo-Source "$PSScriptRoot/stage0/core.rt" } else { '(text "#[lang = \"copy\"] pub trait Copy {}")' }
+$core = if ($Backend -eq 'LLVM') {
+    $coreFiles = @("$PSScriptRoot/stage0/core.rt")
+    # Keep extra compiler integer operations out of the memory-limited zlib build.
+    if (!$StreamOnly) { $coreFiles += "$PSScriptRoot/stage0/compiler_integers.rt" }
+    ConvertTo-Source $coreFiles
+} else { '(text "#[lang = \"copy\"] pub trait Copy {}")' }
 $compilerName = if ($Backend -eq 'LLVM') { 'compile_llvm' } else { 'compile' }
 $module = if ($Staged) {
     . "$PSScriptRoot/stage0/Stages.ps1"

@@ -45,6 +45,15 @@ fn decode(input: &str) -> Result<(Vec<Op<'_>>, usize)> {
                     .all(|x| !x.is_empty() && x.bytes().all(|d| d.is_ascii_digit())),
                 "invalid MIR arguments"
             );
+            // Constants and switch keys use both words of the decoded op.
+            // Keep ordinary indices as usize so a large ID can never alias one.
+            if matches!(tag, "constant" | "key") {
+                require!(b == "0", "invalid literal record");
+                let bits = a
+                    .parse::<u128>()
+                    .map_err(|_| format!("invalid literal {s}"))?;
+                return Ok(Op(tag, bits as usize, (bits >> 64) as usize));
+            }
             let first = match tag {
                 "entry" | "runtime" | "fn" | "struct" | "static" | "impl" | "named" | "apply"
                 | "witness" | "static_pointer" | "slot" | "target" => id(a),
@@ -144,7 +153,7 @@ impl<'a> Reader<'a> {
             "bool" => Bool,
             "f32" => F32,
             "ptr" => Ptr,
-            "uint" | "sint" if matches!(n, 8 | 16 | 32 | 64) => Int(n, tag == "sint"),
+            "uint" | "sint" if matches!(n, 8 | 16 | 32 | 64 | 128) => Int(n, tag == "sint"),
             "named" => Named(n),
             "term" => self.term(n)?,
             "array" => Array(n, Box::new(self.ty()?)),
@@ -380,9 +389,9 @@ impl<'m, 'a> Function<'m, 'a> {
                 let v = self.temp(format!("load {t}, ptr %l{i}"));
                 Ok(Value(t, v))
             }
-            Op("constant", bits, _) => {
+            Op("constant", lo, hi) => {
                 let t = self.r.ty()?;
-                statics::scalar(t, bits)
+                statics::scalar(t, lo, hi)
             }
             op => Err(format!("expected operand, got {op:?}")),
         }
@@ -479,10 +488,15 @@ impl<'m, 'a> Function<'m, 'a> {
         let result = Value(to, v);
         if strict {
             // Compare mathematical values, including signedness changes.
-            let wide = Int(128, true);
+            let width = if x.0.width()? == 128 || result.0.width()? == 128 {
+                129
+            } else {
+                128
+            };
+            let wide = Int(width, true);
             let before = self.resize(&x, &wide)?;
             let after = self.resize(&result, &wide)?;
-            let changed = self.temp(format!("icmp ne i128 {before}, {after}"));
+            let changed = self.temp(format!("icmp ne {wide} {before}, {after}"));
             self.fault_if(changed);
         }
         Ok(result)
@@ -547,7 +561,7 @@ impl<'m, 'a> Function<'m, 'a> {
                 let zero = self.temp(format!("icmp eq {y}, 0"));
                 self.fault_if(zero);
                 if t.signed() {
-                    let min = self.temp(format!("icmp eq {x}, {}", 1u64 << (width - 1)));
+                    let min = self.temp(format!("icmp eq {x}, {}", 1u128 << (width - 1)));
                     let minus_one = self.temp(format!("icmp eq {y}, -1"));
                     let overflow = self.temp(format!("and i1 {min}, {minus_one}"));
                     self.fault_if(overflow);
@@ -570,6 +584,7 @@ impl<'m, 'a> Function<'m, 'a> {
         let Int(bits, _) = t else {
             return Err(format!("unsupported atomic type {t}"));
         };
+        require!(bits <= 64, "unsupported atomic type {t}");
         let align = bits / 8;
         let p = self.operand()?;
         p.0.check(&Ptr)?;
@@ -847,8 +862,11 @@ impl<'m, 'a> Function<'m, 'a> {
             let (yes, no) = (self.fresh(), self.fresh());
             let mut cond = String::from("false");
             for _ in 0..n {
-                let key = self.r.expect("index")?;
-                require!((key as u128) < (1u128 << width), "invalid switch key");
+                let Op("key", lo, hi) = self.r.next()? else {
+                    return Err("expected switch key".into());
+                };
+                let key = (hi as u128) << 64 | lo as u128;
+                require!(width == 128 || key < (1u128 << width), "invalid switch key");
                 let eq = self.temp(format!("icmp eq {x}, {key}"));
                 cond = self.temp(format!("or i1 {cond}, {eq}"));
             }

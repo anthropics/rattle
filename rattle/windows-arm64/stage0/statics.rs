@@ -1,10 +1,11 @@
 //! LLVM global initializers are data, never source text or executable code.
 use super::*;
 
-pub(super) fn scalar(t: Ty, bits: usize) -> Result<Value> {
+pub(super) fn scalar(t: Ty, lo: usize, hi: usize) -> Result<Value> {
+    let bits = (hi as u128) << 64 | lo as u128;
     let value = match t {
         Unit | Ptr if bits == 0 => "zeroinitializer".into(),
-        Int(..) | Bool if (bits as u128) < (1u128 << t.width()?) => bits.to_string(),
+        Int(..) | Bool if t.width()? == 128 || bits < (1u128 << t.width()?) => bits.to_string(),
         _ => return Err(format!("invalid constant {t} {bits}")),
     };
     Ok(Value(t, value))
@@ -32,7 +33,7 @@ impl Reader<'_> {
         let ty = self.ty()?;
         ty.check(expected)?;
         let data = match (kind, &ty) {
-            ("constant", _) => return scalar(ty, n),
+            ("constant", _) => return scalar(ty, n, m),
             ("repeated", Array(count, elem)) if *count == n => {
                 let value = self.initializer(module, elem)?;
                 if value.1 == "0" || value.1 == "zeroinitializer" {

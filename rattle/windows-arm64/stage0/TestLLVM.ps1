@@ -36,6 +36,21 @@ function Test-Program([string]$Name, [string]$Source, [string]$Reject, [switch]$
     Write-Host "$Name returned 42 at -O0 and -O2."
 }
 Test-Program aggregate
+Test-Program wideIntegers @'
+static LARGE: u128 = 0x8000000000000000_000000000000002a;
+fn check(value: u128) -> u8 {
+    match value {
+        0x8000000000000000_000000000000002a => (value - (1u128 << 127)) as u8,
+        _ => 1,
+    }
+}
+fn main() -> u8 {
+    let signed = -0x10000000000000000i128;
+    if signed / 2 != -0x8000000000000000i128 { return 2; }
+    if (u64::MAX as u128) + 1 != 0x10000000000000000u128 { return 3; }
+    check(LARGE)
+}
+'@
 Test-Program atomicWords -Runtime -Source @'
 use std::intrinsics::{atomic_load_seq_cst as load, atomic_store_seq_cst as store, compare_exchange_seq_cst as compare};
 
@@ -307,9 +322,11 @@ foreach ($case in @(
     @('shift','let n: u8 = 8; 1 << n'),
     @('narrow','let x: u16 = 256; x as u8'),
     @('negative','let x: i16 = -1; x as u8'),
+    @('wideSign','let x = 1u128 << 127; let _ = x as i128; 42'),
+    @('wideNarrow','let x = 1u128 << 64; x as u8'),
     @('bounds','let a: [u8; 2] = [1, 2]; let i: usize = 2; a[i]')
 )) {
     Test-Program $case[0] "fn main() -> u8 { $($case[1]) }" 'LLVM runtime fault.'
 }
-Test-Program unsupported 'fn main() -> u8 { let x: u128 = 42; x as u8 }' 'LLVM emission failed*'
+Test-Program unsupported 'fn main() -> u8 { let x: f64 = 42.0; 42 }' 'LLVM emission failed*'
 Test-Program invalid 'fn main() -> u8 { true }' 'Reference front end rejected*'

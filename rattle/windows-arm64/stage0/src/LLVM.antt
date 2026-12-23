@@ -19,10 +19,12 @@ ty (M.int M.u8) = [ ("uint", 8, 0) ]
 ty (M.int M.u16) = [ ("uint", 16, 0) ]
 ty (M.int M.u32) = [ ("uint", 32, 0) ]
 ty (M.int M.u64) = [ ("uint", 64, 0) ]
+ty (M.int M.u128) = [ ("uint", 128, 0) ]
 ty (M.int M.i8) = [ ("sint", 8, 0) ]
 ty (M.int M.i16) = [ ("sint", 16, 0) ]
 ty (M.int M.i32) = [ ("sint", 32, 0) ]
 ty (M.int M.i64) = [ ("sint", 64, 0) ]
+ty (M.int M.i128) = [ ("sint", 128, 0) ]
 ty (M.float binary32) = [ ("f32", 0, 0) ]
 ty M.raw_pointer = [ ("ptr", 0, 0) ]
 ty M.non_null = [ ("ptr", 0, 0) ]
@@ -161,7 +163,7 @@ abbrev mutual
 
   cases : M.Arms → Code
   cases (M.arm keys inner rest) =
-      [ ("arm", length keys, 0) ] ++ flat_map index keys ++ body inner ++ cases rest
+      [ ("arm", length keys, 0) ] ++ flat_map (λ key. [ ("key", key, 0) ]) keys ++ body inner ++ cases rest
   cases (M.otherwise inner) = ("otherwise", 0, 0) ∷ body inner
 
 abbrev fields : List M.Ty → Code

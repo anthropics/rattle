@@ -1,0 +1,23 @@
+use limits::{CompilationConfig, EffortConfig, Limit};
+
+fn main() -> u8 {
+    let config = CompilationConfig::default();
+    if config.max_type_depth() != limits::DEFAULT_TYPE_DEPTH { return 1; }
+    if !config.is_same(config.clone()) { return 2; }
+    if CompilationConfig::new(0).max_held_types() != limits::HELD_TYPES_PER_LEVEL { return 3; }
+    if CompilationConfig::new(u32::MAX).max_held_types() != u32::MAX { return 4; }
+    let effort = EffortConfig::default().with_search_depth(1, config);
+    if effort.search_depth() != config.max_type_depth() { return 5; }
+    if effort.max_goal_types() != effort.search_depth() * limits::GOAL_TYPES_PER_LEVEL { return 6; }
+    let deep = effort.with_search_depth(u32::MAX, config);
+    if deep.max_inferred_size() != u32::MAX || deep.max_type_size() != u32::MAX { return 7; }
+    if deep.max_macro_steps != limits::DEFAULT_MACRO_STEPS { return 8; }
+    if u32::MAX.saturating_mul(0) != 0 || u32::MAX.saturating_mul(u32::MAX) != u32::MAX { return 9; }
+    let limit = Limit::LevelOffset;
+    if limit != limit.clone() || limit == Limit::SearchDepth { return 10; }
+    if limit.message() != "a level here has too much added to it" { return 11; }
+    if format!("{:?}", limit).as_str() != "LevelOffset" { return 12; }
+    if limits::MAX_WRITTEN_ALIGN != 4096 || limits::MAX_LEVEL_BOUND != 16 { return 13; }
+    if limits::MAX_JUMP_TABLE_KEYS != 256 { return 14; }
+    42
+}

@@ -171,8 +171,32 @@ fn main() -> u8 {
         Invoke-Probe "$($cli.Name)-windows" -Entry $cli
     }
     Invoke-Probe os -Library library/os
-    Invoke-Probe limits -Library compiler/limits
-    Invoke-Probe machine -Library compiler/backend/x86/machine
+    $limitsTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/limits.rt" -Raw
+    Invoke-Probe limits -Library compiler/limits -Native -Main $limitsTest
+    Invoke-Probe base -Library compiler/base
+    Invoke-Probe base_span -Module compiler/base/src/span.rt -Native -Main @'
+mod span;
+use span::Span;
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+struct Pair(u32, u32);
+fn main() -> u8 {
+    let a = Span::new(40, 2);
+    if a != a.clone() || a == Span::new(40, 3) || a == Span::new(41, 2) { return 1; }
+    if format!("{:?}", a).as_str() != "Span { start: 40, len: 2 }" { return 2; }
+    if Pair::default() != Pair(0, 0) { return 3; }
+    if format!("{:?}", Pair(a.start(), a.len())).as_str() != "Pair(40, 2)" { return 4; }
+    (a.start() + a.len()) as u8
+}
+'@
+    Invoke-Probe machine -Library compiler/backend/x86/machine -Native -Main @'
+use machine::{Reg, Width};
+fn main() -> u8 {
+    let n = Reg { n: 40 };
+    let width = Width::W64;
+    if width == Width::W32 || width.clone() != width { return 1; }
+    (n.n + 2) as u8
+}
+'@
     $memoTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/memo.rt" -Raw
     Invoke-Probe memo -Library compiler/base/memo -Main $memoTest -Native
     $headerTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/file_header.rt" -Raw
@@ -200,7 +224,8 @@ fn main() -> u8 {
         Invoke-Probe ($item.Replace('::','-')) -Main "use std::$item; fn main() -> u8 { 42 }"
     }
     foreach ($trait in 'PartialEq','Eq','Debug') {
-        Invoke-Probe "derive-$trait" -Main "#[derive($trait)] enum Width { W8, W16 } fn main() -> u8 { 42 }"
+        $derives = if ($trait -eq 'Eq') { 'PartialEq, Eq' } else { $trait }
+        Invoke-Probe "derive-$trait" -Main "#[derive($derives)] enum Width { W8, W16 } fn main() -> u8 { 42 }"
     }
     Invoke-Probe string -Main 'fn main() -> u8 { let s = String::from("a"); 42 }'
     Invoke-Probe split_at_checked -Main 'fn split(bytes: &[u8]) { let _ = bytes.split_at_checked(8); } fn main() -> u8 { 42 }'

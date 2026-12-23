@@ -247,7 +247,7 @@ Inspect `build/stage0/llvm/aggregate/` for the MIR, `selection.txt`,
 `program.ll` and `aggregate.exe`. Use `-MirOnly` to stop before LLVM
 emission. Omit `-Run` to build without executing the program.
 
-The subset includes signed and unsigned 8, 16, 32 and 64-bit integers,
+The subset includes signed and unsigned 8, 16, 32, 64 and 128-bit integers,
 pointer-sized integers, booleans, bit operations, shifts, division,
 remainder, integer casts, direct calls and recursion, branches, blocks
 and loops. It supports fixed and repeated arrays, tuples, structs,
@@ -261,7 +261,7 @@ For shared slices, `get` accepts those ranges and `split_at_checked`
 accepts a split point. Both return `None` for invalid bounds. The core
 also supports slice searches with `iter().position(...)`, byte-slice
 equality and `strip_prefix`, wrapping arithmetic, `usize::checked_add`
-and `u64::from_le_bytes`. These operations support the upstream
+`u32::saturating_mul` and `u64::from_le_bytes`. These operations support the upstream
 [compiler file-header test](Bootstrap.md#native-compiler-file-headers).
 The LLVM emitter handles leading and trailing zero counts, strict `i32` to `f32`
 conversion for magnitudes up to 2²⁴ and `f32::to_bits`. Other floating-point
@@ -496,7 +496,9 @@ by its resolved identity. The LLVM emitter checks the single-byte layout
 and returns that byte as the process exit status.
 
 Use `-Runtime -StreamOnly` to omit the CLI library for large stream
-filters. [Zlib.ps1](stage0/Zlib.ps1) does this to keep the compressor
+filters. This also omits [compiler integer support](stage0/compiler_integers.rt)
+for derived equality, defaults, signed maxima and `u32::saturating_mul`.
+[Zlib.ps1](stage0/Zlib.ps1) does this to keep the compressor
 within AnTT's evaluation limits. The stream runtime retains `decimal_arg`.
 
 ### Shared ownership and atomics
@@ -531,8 +533,9 @@ launcher yet. The ARM64 model does not verify these concurrent executions.
 The full LLVM runtime includes [`format!`](stage0/std/fmt.rt) for plain
 display of strings, signed and unsigned decimal integers through 64 bits,
 and I/O errors. The reference macro expander handles captured names,
-positional arguments and escaped braces. Width, precision, radix and
-debug formatting are still unsupported.
+positional arguments and escaped braces. Plain `{:?}` supports integers
+through 64 bits and derived `Debug` for structs and enums whose fields
+implement it. Width, precision, radix and pretty printing remain unsupported.
 
 ```rust
 use std::io::{self, Write};

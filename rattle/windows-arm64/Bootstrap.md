@@ -66,7 +66,7 @@ The diagnostic does not identify a particular missing import.
 The library probes include their compiler dependencies in build order
 and use Windows Stage 0 [core](stage0/core.rt) and [std](stage0/std/lib.rt).
 By default the driver exposes all earlier libraries to each later one.
-Use `-Staged` to pass the direct dependencies from the inventory. The nine
+Use `-Staged` to pass the direct dependencies from the inventory. The twelve
 native controls run generated code. The other probes request MIR only.
 
 | Input | Change in the probe | Result |
@@ -74,8 +74,10 @@ native controls run generated code. The other probes request MIR only.
 | [step.rt](../compiler/base/stack/src/step.rt) | Unchanged module in a harness matching `Step::Call(40, 2)` | Native exit 42 |
 | [wide_limits](../compiler/limits/optimizing/src/lib.rt) | Windows target, harness doubles `REGISTER_BITS` | Native exit 42 |
 | [os](../library/os/src/lib.rt) | Unchanged library | Unresolved import |
-| [limits](../compiler/limits/src/lib.rt) | Windows target | No such macro |
-| [machine](../compiler/backend/x86/machine/src/lib.rt) | Windows target | Core lacks a trait |
+| [limits](../compiler/limits/src/lib.rt) | Windows target, compiler configuration and diagnostics | Native exit 42 |
+| [machine](../compiler/backend/x86/machine/src/lib.rt) | Windows target, register and width data types | Native exit 42 |
+| [base_span](../compiler/base/src/span.rt) | Source span module, equality and debug formatting | Native exit 42 |
+| [base](../compiler/base/src/lib.rt) | Windows target, complete crate | Unresolved import |
 | [memo](../compiler/base/memo/src/lib.rt) | Windows target, fill a memo twice and read the first value | Native exit 42 |
 | [bootstrap_arc](stage0/bootstrap/arc.rt) | Share file ranges using the compiler's `SharedBytes` type | Native exit 42 |
 | [file_header](../compiler/cli/header/src/lib.rt) | Windows target, header and version round trip | Native exit 42 |
@@ -84,8 +86,7 @@ native controls run generated code. The other probes request MIR only.
 | [bootstrap_disk](stage0/bootstrap/disk.rt) | Run selected compiler disk functions on a file with a length footer | Native exit 42 |
 | [bootstrap_diagnostics](stage0/bootstrap/diagnostics.rt) | Format values and check the compiler's success status | Native exit 42 |
 
-Individual enum tests failed deriving `Debug` (missing macro), `Eq`
-(missing trait) and `PartialEq` (unsatisfied bound). The full runtime
+The full runtime supports derived `Debug`, `PartialEq` and `Eq`. It
 now supplies `std::sync::KeyedOnce` and `std::marker::Model`.
 The `split_at_checked`, `std::fs::File` and `std::io::Write` probes now
 produce MIR.
@@ -181,7 +182,29 @@ must reach stderr and exit successfully. The test compares redirected UTF-8
 bytes at both optimization levels. A [test adapter](stage0/bootstrap/stderr.c)
 captures UTF-16 console writes, simulates short writes and tests a missing
 stderr handle. The compiler's full diagnostic renderer still needs other
-crates and formatting features such as `Debug` and padded hexadecimal.
+crates and formatting features such as padded hexadecimal.
+
+## Compiler limits and source spans
+
+```powershell
+./rattle/windows-arm64/stage0/TestLimits.ps1
+./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Probe base_span
+./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Staged -Probe base
+```
+
+[TestLimits.ps1](stage0/TestLimits.ps1) builds the two lemma crates and all
+five source files of `compiler/limits`. Only the target declaration changes
+in the temporary copy. The [test program](stage0/bootstrap/limits.rt)
+checks default settings, minimum search depth, saturating multiplication,
+128-bit constants and the name and message of a limit. It runs the same
+LLVM at `-O0` and `-O2`.
+
+The separate `base_span` test uses the compiler's `Span` type and exercises
+named and tuple fields. The complete `base` build reaches its own stage
+after `limits` and reports an unresolved import. Its imports include
+`std::marker::{Owns, PhantomData}`, `std::cmp::Ordering`, `std::str`,
+`std::sync::atomic` and `core::sync::SetOnce`, all missing in Stage 0.
+The reference diagnostic does not identify which import failed first.
 
 ## Compiler memoization
 
@@ -239,7 +262,7 @@ This tests part of `encoding`. The complete crate still has other dependencies.
    [compiler version checks](../compiler/cli/src/header.rt). Adapt the
    Unix-specific imports and executable output path in `disk.rt`.
 2. **Scale to the Stage 1 graph.** Generate the missing sources and
-   unblock `limits` and `base`. The Windows checkpoints contain reference
+   unblock `base`. The Windows checkpoints contain reference
    compiler state. Upstream builds interfaces, codegen interfaces and
    objects per crate.
 3. **Emit Windows programs from Rattle.** The [driver](../compiler/driver/src/outputs.rt)

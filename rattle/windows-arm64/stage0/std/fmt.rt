@@ -16,15 +16,74 @@ macro_rules! format {
     }};
 }
 
+#[macro_export]
+macro_rules! Debug {
+    derive() ($item:item) => { builtin # derive_debug $crate::fmt };
+}
+
+#[derive(Clone, Copy)]
+pub struct Error;
+pub type Result = core::Result<(), Error>;
+
+pub struct Formatter<'a> { out: &'a mut String }
+
+impl Formatter<'_> {
+    pub fn write_str(&mut self, text: &str) -> Result {
+        self.out.push_str(text);
+        Ok(())
+    }
+}
+
+pub trait Debug {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result;
+}
+
+// The reference derive emits these calls for named and tuple fields.
+pub mod derived {
+    use super::{Debug, Formatter, Result};
+
+    fn field<T: Debug>(f: &mut Formatter<'_>, label: &str, value: &T) -> Result {
+        if !label.is_empty() {
+            f.write_str(label)?;
+            f.write_str(": ")?;
+        }
+        value.fmt(f)
+    }
+
+    pub fn first<T: Debug>(f: &mut Formatter<'_>, name: &str, label: &str, value: &T) -> Result {
+        f.write_str(name)?;
+        f.write_str(if label.is_empty() { "(" } else { " { " })?;
+        field(f, label, value)
+    }
+
+    pub fn next<T: Debug>(previous: Result, f: &mut Formatter<'_>, label: &str, value: &T) -> Result {
+        previous?;
+        f.write_str(", ")?;
+        field(f, label, value)
+    }
+
+    pub fn last(previous: Result, f: &mut Formatter<'_>, named: bool) -> Result {
+        previous?;
+        f.write_str(if named { " }" } else { ")" })
+    }
+}
+
 pub mod eager {
     use crate::string::String;
-    use super::Display;
+    use super::{Debug, Display, Formatter};
 
     #[derive(Drop)]
     pub struct Arguments { shown: String }
 
     impl Arguments {
         pub fn new(start: &str) -> Arguments { Arguments { shown: String::from(start) } }
+
+        pub fn debug<T: Debug>(mut self, value: &T, after: &str) -> Self {
+            let mut f = Formatter { out: &mut self.shown };
+            if let Err(_) = value.fmt(&mut f) { core::abort(); }
+            self.shown.push_str(after);
+            self
+        }
 
         pub fn display<T: Display>(mut self, value: &T, after: &str) -> Self {
             value.append_to(&mut self.shown);
@@ -86,6 +145,12 @@ fn decimal(mut value: u64, out: &mut String) {
 
 macro_rules! unsigned {
     ($ty:ty) => {
+        impl Debug for $ty {
+            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                self.append_to(f.out);
+                Ok(())
+            }
+        }
         impl Display for $ty {
             fn append_to(&self, out: &mut String) { decimal(*self as u64, out); }
         }
@@ -94,6 +159,12 @@ macro_rules! unsigned {
 
 macro_rules! signed {
     ($ty:ty) => {
+        impl Debug for $ty {
+            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                self.append_to(f.out);
+                Ok(())
+            }
+        }
         impl Display for $ty {
             fn append_to(&self, out: &mut String) {
                 let value = *self as i64;

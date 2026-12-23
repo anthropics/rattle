@@ -190,6 +190,7 @@ pub enum Option<T> { None, Some(T) }
 pub mod prelude {
     pub use crate::Clone;
     pub use crate::Copy;
+    pub use crate::{Default, Eq, PartialEq};
     pub use crate::Result;
     pub use crate::Result::{Ok, Err};
     pub use crate::Option;
@@ -347,6 +348,14 @@ impl<T, const N: usize> [T; N] {
 pub trait PartialEq {
     fn eq(&self, other: &Self) -> bool;
     final fn ne(&self, other: &Self) -> bool { !self.eq(other) }
+}
+
+#[lang = "eq"]
+pub trait Eq: PartialEq {}
+
+#[lang = "default"]
+pub trait Default {
+    fn default() -> Self;
 }
 
 impl PartialEq for RefSlice<'_, u8> {
