@@ -1,0 +1,179 @@
+#requires -Version 7.4
+# Inventory the upstream bootstrap and probe trusted sources through the Windows driver.
+[CmdletBinding()]
+param(
+    [switch]$InventoryOnly,
+    [string]$Probe = '*',
+    [string]$Checker,
+    [string]$Directory
+)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$win = (Resolve-Path "$PSScriptRoot/..").Path
+$rattle = (Resolve-Path "$win/..").Path
+if (!$Directory) { $Directory = "$win/build/bootstrap" }
+$out = [IO.Directory]::CreateDirectory([IO.Path]::GetFullPath($Directory, $PWD.Path)).FullName
+$linux = '#![targets("x86_64-linux")]'
+$windows = '#![targets("aarch64-windows")]'
+
+# Mirror dependencies(), crates(), name() and root() in bootstrap/steps.sh.
+# This intentionally reads the same line-oriented subset of BUILD.bazel.
+function Get-BootstrapGraph([string]$Entry) {
+    $ordered = [ordered]@{}
+    $visiting = [Collections.Generic.HashSet[string]]::new()
+    function Visit-Crate([string]$Label) {
+        if ($ordered.Contains($Label)) { return }
+        if (!$visiting.Add($Label)) { throw "Dependency cycle at $Label." }
+        $folder = $Label.Split(':')[0]
+        $deps = @(
+            if ($Label -cne 'library/core') { 'library/core' }
+            foreach ($line in Get-Content -LiteralPath "$rattle/$folder/BUILD.bazel") {
+                if ($line -cmatch '^ *(?:deps = \[)?"//([^"]+)') { $Matches[1] }
+            }
+        )
+        foreach ($dep in $deps) { Visit-Crate $dep }
+        [void]$visiting.Remove($Label)
+
+        $roots = @("$folder/src/lib.rt", "$folder/src/main.rt", "build/$folder/src/lib.rt" |
+            Where-Object { Test-Path -LiteralPath "$rattle/$_" -PathType Leaf })
+        if ($roots.Count -gt 1) { throw "Ambiguous crate root for $Label." }
+        $file = $null
+        $target = $null
+        $count = 0
+        if ($roots.Count) {
+            $file = $roots[0]
+            $target = Get-Content -LiteralPath "$rattle/$file" |
+                Where-Object { $_ -cmatch '^#!\[targets\(' } | Select-Object -First 1
+            $count = @(Get-ChildItem -LiteralPath (Split-Path "$rattle/$file") -File -Recurse -Filter '*.rt').Count
+        }
+        $ordered[$Label] = [pscustomobject]@{
+            Label=$Label; Name=($Label -split '[:/]')[-1]; Dependencies=$deps
+            Root=$file; Files=$count; Targets=$target
+        }
+    }
+    Visit-Crate $Entry
+    $ordered.Values
+}
+
+$stages = foreach ($entry in 'compiler/cli/bootstrap','compiler/cli/rattle') {
+    $graph = @(Get-BootstrapGraph $entry)
+    $missing = @($graph | Where-Object { !$_.Root } | ForEach-Object Label)
+    $gated = @($graph | Where-Object { $_.Targets -ceq $linux }).Count
+    $files = [int]($graph | Measure-Object Files -Sum).Sum
+    Write-Host "$entry  $($graph.Count) crates, $files files, $gated Linux-only roots, $($missing.Count) missing roots"
+    foreach ($label in $missing) { Write-Host "  Missing $label" }
+    [pscustomobject]@{
+        Entry=$entry; Crates=$graph.Count; Files=$files; LinuxOnly=$gated; Missing=$missing; Graph=$graph
+    }
+}
+$stages | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath "$out/inventory.json"
+Write-Host "Inventory written to $out/inventory.json"
+if ($InventoryOnly) { return }
+
+# Keep each run separate so a failed attempt can never pick up old sources or MIR.
+$work = [IO.Directory]::CreateDirectory("$out/run-$([guid]::NewGuid())").FullName
+Write-Host "Probe directory $work"
+function Copy-Crate($Crate, [string]$Destination) {
+    $source = Split-Path "$rattle/$($Crate.Root)"
+    Copy-Item -LiteralPath $source -Destination $Destination -Recurse
+    if ($Crate.Targets -ceq $linux) {
+        $path = Join-Path $Destination (Split-Path $Crate.Root -Leaf)
+        [IO.File]::WriteAllText($path, [IO.File]::ReadAllText($path).Replace($linux, $windows))
+    }
+}
+
+function Invoke-Probe {
+    param([string]$Name, [string]$Main = 'fn main() -> u8 { 42 }', [string]$Library,
+          $Entry, [switch]$Original, [string]$Module, [switch]$Native)
+    if ($Name -notlike $Probe) { return }
+    $base = [IO.Directory]::CreateDirectory("$work/$Name").FullName
+    $app = "$base/app"
+    $libs = @()
+    $changed = @()
+    if ($Entry) {
+        # Entry probes deliberately omit the compiler graph to isolate target selection.
+        if ($Original) { $app = Split-Path "$rattle/$($Entry.Root)" }
+        else {
+            Copy-Crate $Entry $app
+            if ($Entry.Targets -ceq $linux) { $changed += $Entry.Label }
+        }
+    } else {
+        [void][IO.Directory]::CreateDirectory($app)
+        Set-Content -LiteralPath "$app/main.rt" -Value $Main
+        if ($Module) { Copy-Item -LiteralPath "$rattle/$Module" -Destination $app }
+        if ($Library) {
+            foreach ($crate in Get-BootstrapGraph $Library) {
+                # Stage0 supplies its own core and std, including std's dependencies.
+                if ($crate.Label -like 'library/*' -and $crate.Label -ne $Library) { continue }
+                $dir = "$base/$($crate.Name)"
+                Copy-Crate $crate $dir
+                $libs += $dir
+                if ($crate.Targets -ceq $linux) { $changed += $crate.Label }
+            }
+        }
+    }
+    $options = @{
+        Source=$app; Library=$libs; Backend='LLVM'; Runtime=$true; Checker=$Checker
+        Directory="$base/output"; MemoryGiB=4; Run=$Native; MirOnly=(!$Native)
+    }
+    $detail = ''
+    try {
+        $build = & "$win/Stage0.ps1" @options
+        if ($build.Target -cne 'aarch64-windows' -or !(Test-Path -LiteralPath $build.Mir)) {
+            throw 'Unexpected Stage 0 result.'
+        }
+        $status = 'MIR'
+        if ($Native) {
+            if ($build.NativeExit -ne 42) { throw "Expected exit 42, got $($build.NativeExit)." }
+            $status = 'Native'
+            $detail = 'Exit 42'
+        }
+    } catch {
+        $detail = $_.Exception.Message
+        $status = 'Error'
+        if ($detail -cmatch '^Reference front end rejected the source: \("invalid", \[\], "([^"]+)", \[\]\)$') {
+            $detail = $Matches[1]
+            if (!$Native) { $status = 'Rejected' }
+        }
+    }
+    Write-Host "$Name  $status  $detail"
+    [pscustomobject]@{ Name=$Name; Retargeted=$changed; Status=$status; Detail=$detail }
+}
+
+$results = @(
+    Invoke-Probe step -Module compiler/base/stack/src/step.rt -Native -Main @'
+mod step;
+fn main() -> u8 {
+    let s: step::Step<u8, u8, u8> = step::Step::Call(40, 2);
+    match s {
+        step::Step::Call(a, b) => a + b,
+        _ => 0,
+    }
+}
+'@
+    Invoke-Probe wide_limits -Library compiler/limits/optimizing:wide_limits -Native -Main 'fn main() -> u8 { (wide_limits::REGISTER_BITS * 2) as u8 }'
+    foreach ($stage in $stages) {
+        $cli = $stage.Graph[-1]
+        Invoke-Probe $cli.Name -Entry $cli -Original
+        Invoke-Probe "$($cli.Name)-windows" -Entry $cli
+    }
+    Invoke-Probe os -Library library/os
+    Invoke-Probe limits -Library compiler/limits
+    Invoke-Probe machine -Library compiler/backend/x86/machine
+    Invoke-Probe memo -Library compiler/base/memo
+    Invoke-Probe file_header -Library compiler/cli/header:file_header
+
+    # Resolve each requirement separately because the reference reports only the first error.
+    foreach ($item in 'process::ExitCode','fs::File','io::Write','sync::KeyedOnce','marker::Model','env::try_args') {
+        Invoke-Probe ($item.Replace('::','-')) -Main "use std::$item; fn main() -> u8 { 42 }"
+    }
+    foreach ($trait in 'PartialEq','Eq','Debug') {
+        Invoke-Probe "derive-$trait" -Main "#[derive($trait)] enum Width { W8, W16 } fn main() -> u8 { 42 }"
+    }
+    Invoke-Probe string -Main 'fn main() -> u8 { let s = String::from("a"); 42 }'
+    Invoke-Probe split_at_checked -Main 'fn split(bytes: &[u8]) { let _ = bytes.split_at_checked(8); } fn main() -> u8 { 42 }'
+)
+if (!$results.Count) { throw "No probes matched $Probe." }
+ConvertTo-Json -InputObject $results -Depth 4 | Set-Content -LiteralPath "$work/probes.json"
+Write-Host "Probe results written to $work/probes.json"
+if ($results.Status -contains 'Error') { throw 'A native control or probe failed. See probes.json.' }

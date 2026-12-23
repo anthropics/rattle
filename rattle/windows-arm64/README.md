@@ -6,6 +6,10 @@ driver uses LLVM MinGW to assemble and link an ARM64 Windows console executable.
 The self-hosted compiler still emits x86-64 Linux code. The Windows
 experiment uses separate drivers and keeps the Linux verification theorem.
 
+The [bootstrap readiness report](Bootstrap.md) tracks what prevents Rattle
+from compiling itself on Windows ARM64. Its PowerShell script inventories
+both compiler stages and tests selected compiler sources on this machine.
+
 [Stage0.ps1](#reference-front-end-and-mir) is a second way to compile small
 programs. It uses the upstream Rattle reference front end to produce typed
 MIR and a Windows backend to turn the MIR into a native executable.
