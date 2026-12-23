@@ -178,15 +178,6 @@ jobs:
         run: python3 -B .github/scripts/codeowners.py --check
       - name: Names follow Rust, never invented ones (NAMING.yaml)
         run: python3 -B .github/scripts/naming.py --check
-      - name: Commit messages say why, in Rattle CN's format (CONTRIBUTING.yaml)
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            python3 -B .github/scripts/commit_message.py --check --base "$BASE"
-          else
-            echo "no base commit in this event; skipping the commit-message check"
-          fi
       - name: Every job has a time limit, every workflow a concurrency group
         run: python3 -B .github/scripts/workflow_limits.py --check
       - name: The project YAML templates, their samples and antt's copy agree

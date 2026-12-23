@@ -63,6 +63,21 @@ class CommitMessage(unittest.TestCase):
         self.assertEqual(len(trailers), 2)
         self.assertEqual(body, ["Why: 命令是错的。"])
 
+    def test_no_workflow_runs_the_commit_message_check(self):
+        """A commit-message gate in CI blocked the maintainer's own merge-style commit.
+
+        The checker is a recommendation and a local hook; CI must not run it, because main's
+        history contains commits it would refuse (MISTAKES.yaml commit-message-gate-blocked-main).
+        """
+        root = commit_message.ROOT
+        for path in (root / ".github" / "workflows").glob("*.yml"):
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn(
+                "commit_message.py",
+                text,
+                f"{path.name} runs the commit-message check in CI",
+            )
+
     def test_the_repository_history_is_not_checked_here(self):
         # The checker reads a range, so an empty range is not a failure.
         self.assertEqual(commit_message.split("")[0], "")

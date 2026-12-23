@@ -102,7 +102,7 @@ body:
     - '每行最多 110 个字符，正文按 72 左右折行；不要行尾空格。'
     - 'trailer 用 `Fixes #N`、`Reported-by:`、`Tested-by:`、`Reviewed-by:`、`Assisted-by:`；AI 写的改动必须写 `Assisted-by:` 并点名工具与模型。'
     - '不要求 `Signed-off-by:`（本项目不用 DCO），也不禁止你自己加。'
-    - 'CI 用 `.github/scripts/commit_message.py --check --base <base>` 检查 PR 里的每一个 commit；本地可以先跑 `python3 -B .github/scripts/commit_message.py --message-file .git/COMMIT_EDITMSG`。'
+    - '这套格式是**建议**，不是硬门禁：仓库历史里有 28/29 个 commit 符合它，但大合并式的 commit（没有 `area:` 前缀、没有 `Why:` 正文）是允许的。想检查就本地跑 `python3 -B .github/scripts/commit_message.py --message-file .git/COMMIT_EDITMSG`，或者 `git config core.hooksPath tools/hooks` 装上 `commit-msg` 钩子；**CI 不检查 commit message**（2026-12-23 的教训：加了硬门禁，结果把维护者自己的大更新 commit 挡在 `main` 外面）。'
   - '上游 Open Rattle 的原文（仍然适用）：Write them for someone reading `git log` in five years;
     `area` is the part of the tree; say *why*, the diff already says *what*; `Fixes #N` closes the
     issue when the PR merges, and `Reported-by:`, `Tested-by:` and `Reviewed-by:` credit others.'
