@@ -88,6 +88,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.antt == 'true'
     runs-on: macos-latest
+    # The macOS runner pool has been unavailable for this account: the job sits
+    # in the queue with no steps, or the label is refused outright. Let the rest
+    # of CI decide; the job's annotation still says what happened.
+    continue-on-error: true
     timeout-minutes: 120
     defaults:
       run:

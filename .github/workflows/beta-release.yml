@@ -70,6 +70,10 @@ jobs:
     # Apple silicon one; 60 was close enough to the observed build that a slow
     # runner turned into a timeout. The queue is not covered by this either way.
     timeout-minutes: 90
+    # Only the macOS entry sets `allow-failure`. A macOS runner outage must not
+    # hold the other four platforms' release back; a real build error there is
+    # still visible as the job's annotation.
+    continue-on-error: ${{ matrix.allow-failure == true }}
     strategy:
       fail-fast: false
       matrix:
@@ -84,12 +88,16 @@ jobs:
             target: aarch64-unknown-linux-gnu
             archive: tar.gz
           # Apple silicon only: Intel Macs are out of scope (ROADMAP.yaml).
-          # `macos-14` is spelled out rather than `macos-latest`: the `latest`
-          # label moves between macOS releases, and the arm64 pool for a
-          # moving label is the one that leaves a job queued with no runner.
-          - os: macos-14
+          # `macos-latest` is what built the v0.0.1 and v0.0.2 macOS assets.
+          # `macos-14` is refused outright by this account ("the configuration
+          # 'macos-14-arm64-us-default' is not supported"), and `macos-latest`
+          # can sit in the queue with no runner at all, so this one entry is
+          # allowed to fail: the release still publishes the other four, and
+          # the macOS job's annotation says why it is missing.
+          - os: macos-latest
             target: aarch64-apple-darwin
             archive: tar.gz
+            allow-failure: true
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             archive: zip
