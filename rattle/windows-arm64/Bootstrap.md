@@ -65,7 +65,7 @@ The diagnostic does not identify a particular missing import.
 
 The library probes include their compiler dependencies in build order
 and use Windows Stage 0 [core](stage0/core.rt) and [std](stage0/std/lib.rt).
-The driver exposes all earlier libraries to each later one. The four
+The driver exposes all earlier libraries to each later one. The five
 native controls run generated code. The other probes request MIR only.
 
 | Input | Change in the probe | Result |
@@ -78,12 +78,13 @@ native controls run generated code. The other probes request MIR only.
 | [memo](../compiler/base/memo/src/lib.rt) | Windows target | Unresolved import |
 | [file_header](../compiler/cli/header/src/lib.rt) | Windows target, header and version round trip | Native exit 42 |
 | [bootstrap_args](examples/arguments.rt) | Argument handling in a standalone program | Native exit 42 |
+| [bootstrap_files](stage0/bootstrap/files.rt) | Read a source file and round-trip its bytes with the compiler header | Native exit 42 |
 
 Individual enum tests failed deriving `Debug` (missing macro), `Eq`
 (missing trait) and `PartialEq` (unsatisfied bound). Separate probes
-also failed to resolve `std::fs::File`, `std::io::Write`,
-`std::sync::KeyedOnce` and `std::marker::Model`. The `split_at_checked`
-probe now produces MIR.
+also failed to resolve `std::sync::KeyedOnce` and `std::marker::Model`.
+The `split_at_checked`, `std::fs::File` and `std::io::Write` probes now
+produce MIR.
 
 ## Bootstrap argument handling
 
@@ -116,15 +117,31 @@ back and checks that the trailing payload is intact. It covers empty and
 258-byte version blocks, malformed headers, oversized lengths and every
 truncated prefix of the example. Any failure stops the readiness check.
 
-This exercises the in-memory file format with synthetic version bytes.
-[The CLI](../compiler/cli/src/header.rt) still needs to check the compiler
-hash, file kind and version contents, and read and write real files.
+## Reading and writing compiler files
+
+```powershell
+./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Probe bootstrap_files
+./rattle/windows-arm64/stage0/TestFiles.ps1
+```
+
+The [file probe](stage0/bootstrap/files.rt) reads a Rattle source file as
+UTF-8, creates a new file, writes the upstream header and version framing,
+then reopens it and checks the payload. The readiness run leaves
+`bootstrap_files/source.bin` under its run directory. The file contains
+synthetic version bytes followed by the original source. Producing a
+compiled interface still requires the compiler front end.
+
+[TestFiles.ps1](stage0/TestFiles.ps1) checks the exact bytes independently
+and exercises empty files, multi-chunk reads and writes, invalid UTF-8,
+Unicode names, existing output and missing paths. Its unoptimized build
+also checks that all handles and vector buffers are released.
 
 ## Next milestones
 
-1. **Bring up the bootstrap CLI.** Add file operations, diagnostics and
-   the required synchronization interfaces.
-   [Disk I/O](../compiler/cli/src/disk.rt) uses Unix extensions.
+1. **Bring up the bootstrap CLI.** [Disk I/O](../compiler/cli/src/disk.rt)
+   still needs metadata, seeks, positional reads, file replacement and
+   alternatives to Unix extensions. The CLI also needs diagnostics and
+   synchronization, and must validate [compiler versions](../compiler/cli/src/header.rt).
 2. **Build across crates.** Generate the missing roots and support staged
    dependency interfaces. Stage 0 currently encodes all inputs in one AnTT
    evaluation. Upstream builds interfaces, codegen interfaces and objects

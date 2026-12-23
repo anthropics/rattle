@@ -84,7 +84,7 @@ function Copy-Crate($Crate, [string]$Destination) {
 
 function Invoke-Probe {
     param([string]$Name, [string]$Main = 'fn main() -> u8 { 42 }', [string]$Library,
-          $Entry, [switch]$Original, [string]$Module, [switch]$Native)
+          $Entry, [switch]$Original, [string]$Module, [switch]$Native, [switch]$FileRoundTrip)
     if ($Name -notlike $Probe) { return }
     $base = [IO.Directory]::CreateDirectory("$work/$Name").FullName
     $app = "$base/app"
@@ -116,6 +116,7 @@ function Invoke-Probe {
         Source=$app; Library=$libs; Backend='LLVM'; Runtime=$true; Checker=$Checker
         Directory="$base/output"; MemoryGiB=4; Run=$Native; MirOnly=(!$Native)
     }
+    if ($FileRoundTrip) { $options.ArgumentList = @("$win/examples/stage0.rt", "$base/source.bin") }
     $detail = ''
     try {
         $build = & "$win/Stage0.ps1" @options
@@ -163,6 +164,8 @@ fn main() -> u8 {
     Invoke-Probe memo -Library compiler/base/memo
     $headerTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/file_header.rt" -Raw
     Invoke-Probe file_header -Library compiler/cli/header:file_header -Main $headerTest -Native
+    $fileTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/files.rt" -Raw
+    Invoke-Probe bootstrap_files -Library compiler/cli/header:file_header -Main $fileTest -Native -FileRoundTrip
 
     $argsTest = Get-Content -LiteralPath "$win/examples/arguments.rt" -Raw
     Invoke-Probe bootstrap_args -Main $argsTest -Native

@@ -490,6 +490,26 @@ Use `-Runtime -StreamOnly` to omit the CLI library for large stream
 filters. [Zlib.ps1](stage0/Zlib.ps1) does this to keep the compressor
 within AnTT's evaluation limits. The stream runtime retains `decimal_arg`.
 
+### Windows file access
+
+With `-Backend LLVM -Runtime`, [std::fs](stage0/std/fs.rt) supplies
+`read`, `read_to_string` and `write`. Binary reads preserve every byte.
+Text reads reject invalid UTF-8. File names are UTF-8 strings converted
+to UTF-16 for `CreateFileW`. Embedded NULs are rejected.
+
+`File::open` opens for reading, `File::create` truncates an existing file,
+and `File::create_new` fails if the name exists. Import `std::io::Read`
+for `read_to_end` and `std::io::Write` for `write_all`. Files close on
+drop. Use `file.close()` to check the close result. I/O errors expose
+the Windows error number through `raw_os_error()`.
+
+Pass paths to a runtime program with `-Run -ArgumentList 'in.rt','out.bin'`.
+Relative paths start in the caller's PowerShell directory. Run
+`./rattle/windows-arm64/stage0/TestFiles.ps1` from the repository root
+for the [compiler file example](Bootstrap.md#reading-and-writing-compiler-files).
+The LLVM programs run with the caller's file permissions. Use trusted
+source and paths. The ARM64 model does not check filesystem calls.
+
 ### Windows runtime and streaming zlib
 
 Compile the [store program](examples/store/main.rt) and its

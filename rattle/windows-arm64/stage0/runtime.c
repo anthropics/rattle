@@ -113,3 +113,70 @@ uint32_t rt_arguments(uint8_t *buffer, uint32_t capacity) {
     HeapFree(GetProcessHeap(), 0, words);
     return bytes ? (uint32_t)bytes : UINT32_MAX;
 }
+
+// File operations return zero or the Windows error code. Save errors before
+// cleanup, since HeapFree and CloseHandle can change the thread's last error.
+uint32_t rt_file_open(const uint8_t *path, size_t length, uint32_t mode, uintptr_t *out) {
+    DWORD access, disposition;
+    switch (mode) {
+    case 0: access = GENERIC_READ; disposition = OPEN_EXISTING; break;
+    case 1: access = GENERIC_WRITE; disposition = CREATE_ALWAYS; break;
+    case 2: access = GENERIC_WRITE; disposition = CREATE_NEW; break;
+    default: return ERROR_INVALID_PARAMETER;
+    }
+    if (!length) return ERROR_INVALID_NAME;
+    if (length > INT32_MAX) return ERROR_FILENAME_EXCED_RANGE;
+    for (size_t i = 0; i < length; ++i) {
+        if (!path[i]) return ERROR_INVALID_NAME;
+    }
+    int units = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, (const char *)path,
+                                    (int)length, NULL, 0);
+    if (!units) return GetLastError();
+    if (units >= 32767) return ERROR_FILENAME_EXCED_RANGE;
+    WCHAR *name = HeapAlloc(GetProcessHeap(), 0, (units + 1) * sizeof(WCHAR));
+    if (!name) return ERROR_NOT_ENOUGH_MEMORY;
+    DWORD error = 0;
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, (const char *)path,
+                            (int)length, name, units) != units) {
+        error = GetLastError();
+    } else {
+        name[units] = 0;
+        HANDLE file = CreateFileW(name, access, FILE_SHARE_READ | FILE_SHARE_DELETE,
+                                  NULL, disposition, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (file == INVALID_HANDLE_VALUE) error = GetLastError();
+        else *out = (uintptr_t)file;
+    }
+    HeapFree(GetProcessHeap(), 0, name);
+    return error;
+}
+
+uint32_t rt_file_read(uintptr_t file, uint8_t *buffer, size_t capacity, size_t *out) {
+    DWORD count = 0;
+    DWORD chunk = capacity > 65536 ? 65536 : (DWORD)capacity;
+    if (!ReadFile((HANDLE)file, buffer, chunk, &count, NULL)) return GetLastError();
+    *out = count;
+    return 0;
+}
+
+uint32_t rt_file_write_all(uintptr_t file, const uint8_t *buffer, size_t length) {
+    while (length) {
+        DWORD count = 0;
+        DWORD chunk = length > 65536 ? 65536 : (DWORD)length;
+        if (!WriteFile((HANDLE)file, buffer, chunk, &count, NULL)) return GetLastError();
+        if (!count) return ERROR_WRITE_FAULT;
+        buffer += count;
+        length -= count;
+    }
+    return 0;
+}
+
+uint32_t rt_file_close(uintptr_t file) {
+    return CloseHandle((HANDLE)file) ? 0 : GetLastError();
+}
+
+uint32_t rt_validate_utf8(const uint8_t *bytes, size_t length) {
+    if (!length) return 0;
+    if (length > INT32_MAX) return ERROR_FILE_TOO_LARGE;
+    return MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, (const char *)bytes,
+                               (int)length, NULL, 0) ? 0 : GetLastError();
+}

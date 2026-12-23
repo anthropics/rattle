@@ -1,3 +1,26 @@
+pub mod fs;
+
+pub mod io {
+    pub use crate::streams::{read, write};
+
+    #[derive(Clone, Copy)]
+    pub struct Error { pub(crate) code: u32 }
+
+    impl Error {
+        pub fn raw_os_error(&self) -> Option<i32> { Some(self.code as i32) }
+    }
+
+    pub type Result<T> = core::Result<T, Error>;
+
+    pub trait Read {
+        fn read_to_end(&mut self, bytes: &mut crate::Vec<u8>) -> Result<usize>;
+    }
+
+    pub trait Write {
+        fn write_all(&mut self, bytes: &[u8]) -> Result<()>;
+    }
+}
+
 pub mod process {
     #[derive(Clone, Copy)]
     pub struct ExitCode(u8);
@@ -18,6 +41,9 @@ pub mod string {
 
     impl String {
         pub fn new() -> String { String { bytes: Vec::new() } }
+
+        // The caller must validate the entire initialized prefix.
+        pub(crate) unsafe fn from_utf8_unchecked(bytes: Vec<u8>) -> String { String { bytes } }
 
         pub fn from(text: &str) -> String {
             let mut s = String::new();

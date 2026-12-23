@@ -184,6 +184,7 @@ impl Module {
     // unsigned 32-bit counts and 64-bit sizes. Never use a source symbol here.
     fn import(&mut self, id: usize, slot: usize) -> Result<()> {
         let count = Int(32, false);
+        let size = Int(64, false);
         let (symbol, locals, result) = match slot {
             0 => ("rt_allocate", vec![Int(64, false)], Ptr),
             1 => ("rt_release", vec![Ptr], count),
@@ -191,6 +192,11 @@ impl Module {
             3 => ("rt_write", vec![Ptr, count.clone()], count),
             4 => ("rt_decimal_arg", vec![count.clone()], count),
             5 => ("rt_arguments", vec![Ptr, count.clone()], count),
+            6 => ("rt_file_open", vec![Ptr, size, count.clone(), Ptr], count),
+            7 => ("rt_file_read", vec![size.clone(), Ptr, size, Ptr], count),
+            8 => ("rt_file_write_all", vec![size.clone(), Ptr, size], count),
+            9 => ("rt_file_close", vec![size], count),
+            10 => ("rt_validate_utf8", vec![Ptr, size], count),
             _ => return Err(format!("invalid runtime slot {slot}")),
         };
         require!(

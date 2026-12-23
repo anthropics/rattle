@@ -12,6 +12,7 @@ param(
     [switch]$StreamOnly,
     [switch]$MirOnly,
     [switch]$Run,
+    [string[]]$ArgumentList = @(),
     [string]$Directory,
     [string]$Checker,
     [ValidateRange(1,100000)][int]$Fuel = 4096,
@@ -25,6 +26,7 @@ if ($Runtime -and ($Backend -ne 'LLVM' -or $Target -ne 'aarch64-windows')) {
     throw 'The Windows runtime requires -Backend LLVM -Target aarch64-windows.'
 }
 if ($Run -and $MirOnly) { throw 'Choose either -MirOnly or -Run.' }
+if ($ArgumentList.Count -and !($Run -and $Runtime)) { throw '-ArgumentList requires -Run and -Runtime.' }
 if ($Target -eq 'x86_64-linux' -and !$MirOnly) { throw 'x86_64-linux requires -MirOnly in this driver.' }
 $platform = if ($Target -eq 'aarch64-windows') { 'arm64_windows' } else { 'x64_linux' }
 if ($Run -and [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'Arm64') {
@@ -108,7 +110,11 @@ if ($Runtime) {
     $profileFile = if ($StreamOnly) { 'stream.rt' } else { 'cli.rt' }
     $rootFile = ConvertTo-Source "$PSScriptRoot/stage0/std/lib.rt","$PSScriptRoot/stage0/std/$profileFile"
     $intrinsics = ConvertTo-Source "$PSScriptRoot/../library/os/src/intrinsics.rt"
-    $std = '[ ([], ' + $rootFile + '), ([ text "intrinsics" ], ' + $intrinsics + ') ]'
+    $modules = @("([], $rootFile)", ('([ text "intrinsics" ], ' + $intrinsics + ')'))
+    if (!$StreamOnly) {
+        $modules += '([ text "fs" ], ' + (ConvertTo-Source "$PSScriptRoot/stage0/std/fs.rt") + ')'
+    }
+    $std = '[ ' + ($modules -join ', ') + ' ]'
 }
 $libraries = if ($Library.Count) { "[ $($deps -join ",`n  ") ]" } else { '[]' }
 $core = if ($Backend -eq 'LLVM') { ConvertTo-Source "$PSScriptRoot/stage0/core.rt" } else { '(text "#[lang = \"copy\"] pub trait Copy {}")' }
@@ -178,6 +184,8 @@ if ($Backend -eq 'LLVM') {
             # pipeline objects mixed with the build result.
             $start = [Diagnostics.ProcessStartInfo]::new($candidate)
             $start.UseShellExecute = $false
+            $start.WorkingDirectory = $PWD.Path
+            foreach ($word in $ArgumentList) { $start.ArgumentList.Add($word) }
             $process = [Diagnostics.Process]::Start($start)
             try {
                 $process.WaitForExit()

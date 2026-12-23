@@ -12,6 +12,7 @@ Set-Location rattle/windows-arm64
 ./Stage0.ps1 -Source examples/stage0.rt -Run
 ./Stage0.ps1 -Source examples/aggregate.rt -Backend LLVM -Run
 ./stage0/TestArguments.ps1
+./stage0/TestFiles.ps1
 ./stage0/TestCodes.ps1
 ./stage0/Inflate.ps1
 ./stage0/TestInflate.ps1
@@ -101,6 +102,12 @@ The [argument example](examples/arguments.rt) uses the same runtime for
 Run `./stage0/TestArguments.ps1` to check quoting, Unicode conversion,
 exit status and allocation cleanup. The zlib filters select the smaller
 `-StreamOnly` profile, which keeps the decimal level argument.
+
+The full runtime includes `std::fs::read`, `read_to_string`, `write`
+and `File`. Run `./stage0/TestFiles.ps1` for a native test that writes
+and reopens a source file wrapped in the Rattle compiler's header format.
+Use `-Run -ArgumentList 'in.rt','out.bin'` to pass paths to your own
+runtime program. These programs have the caller's file permissions.
 
 Run `./stage0/Test.ps1`, `./stage0/TestTargets.ps1`,
 `./stage0/TestLLVM.ps1` and `./stage0/TestRuntime.ps1` for the stage 0
