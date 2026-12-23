@@ -11,6 +11,48 @@ rules:
   drop-when-upstream-takes-it: When upstream takes one of these changes, the entry goes away.
   check: python3 -B .github/scripts/fork_changes.py refs/upstream/main
 files:
+  - {"path": "rattle/bazel/rules.bzl", "change": "edited", "why": "rattle_join gained a `proved` option, so a shared object can be linked with a verdict"}
+  - {"path": "rattle/compiler/backend/refinement/linux/lemmas/Follows/Transfers/Rows.antt", "change": "edited", "why": "The syscall whitelist: the calls a program may make, and the argument tests that decide it"}
+  - {"path": "rattle/compiler/backend/runtime/src/calls.rt", "change": "edited", "why": "The syscall whitelist: the calls a program may make, and the argument tests that decide it"}
+  - {"path": "rattle/compiler/driver/specs/Lowering.antt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/driver/src/batch.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/driver/src/passes.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/driver/src/passes/statics.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/elaborate/src/context.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/elaborate/src/emit.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/elaborate/src/promoted.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/elaborate/src/walk/places.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/lower/tests/statics/src/main.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/proving/goals/src/lent.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/proving/prover/src/closures.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/proving/prover/src/constants/scalars.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/proving/prover/src/constants/static_ids.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/proving/prover/src/constants/variants.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/proving/prover/src/layouts/typing.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/proving/prover/src/theorem/misread.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/resolve/src/resolver/interfaces.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/resolve/src/update/difference.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/traits/src/check/binders.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/traits/src/lifetimes.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/traits/src/solver/dyn_calls.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/typeck/src/checker/closures.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/types/lemmas/Stored.antt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/types/proofs/Answers/Item.antt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/types/specs/Formats/Items/ItemItemKind.antt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/types/specs/Tags/ItemItemKind.antt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/types/src/handles/kinds.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/types/src/item.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/types/src/item/fits.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/types/src/item/rewrite.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/types/src/items/in_place.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/compiler/types/src/well_formed/settled.rt", "change": "edited", "why": "static mut: `ItemKind::Static` carries whether the static is mutable, and a read or write outside `unsafe` is refused"}
+  - {"path": "rattle/library/core/src/lib.rt", "change": "edited", "why": "core::arch: the x86-64 intrinsics module"}
+  - {"path": "rattle/logic/linux/calls/src/Calls.antt", "change": "edited", "why": "The syscall whitelist: the calls a program may make, and the argument tests that decide it"}
+  - {"path": "rattle/logic/linux/calls/src/Rows.antt", "change": "edited", "why": "The syscall whitelist: the calls a program may make, and the argument tests that decide it"}
+  - {"path": "rattle/logic/linux/host/tests/src/EveryTest.antt", "change": "edited", "why": "The syscall whitelist: the calls a program may make, and the argument tests that decide it"}
+  - {"path": "rattle/logic/linux/signatures/src/Commands.antt", "change": "edited", "why": "The syscall whitelist: the calls a program may make, and the argument tests that decide it"}
+  - {"path": "rattle/logic/linux/signatures/src/Shapes.antt", "change": "edited", "why": "The syscall whitelist: the calls a program may make, and the argument tests that decide it"}
+  - {"path": "rattle/logic/linux/signatures/src/Signatures.antt", "change": "edited", "why": "The syscall whitelist: the calls a program may make, and the argument tests that decide it"}
   - {"path": "AGENTS.md", "change": "edited", "why": "Point agents at this fork's process and checks"}
   - {"path": "CLAUDE.md", "change": "edited", "why": "This fork's merge rules: topic branch, PR, CI, merge commit"}
   - {"path": "NOTICE", "change": "edited", "why": "Upstream's notice kept; a paragraph saying this is a community fork added"}
