@@ -1,5 +1,5 @@
 // Freestanding Windows ARM64 bindings for stage0/std/lib.rt.
-// Only valid live buffers may cross this boundary. No CRT or text conversions.
+// Only valid live buffers may cross this boundary. No CRT.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdint.h>
@@ -66,4 +66,50 @@ uint32_t rt_decimal_arg(uint32_t fallback) {
     }
     while (*p == ' ' || *p == '\t') ++p;
     return *p ? UINT32_MAX : value;
+}
+
+// Every output word fits in the original command line including its NUL
+// in place of a separator. argv[0] has quoting but no backslash escapes.
+static int split_arguments(const WCHAR *p, WCHAR *words) {
+    WCHAR *out = words;
+    int first = 1;
+    for (;;) {
+        int quoted = 0;
+        while (*p && (quoted || (*p != ' ' && *p != '\t'))) {
+            if (!first && *p == '\\') {
+                const WCHAR *start = p;
+                while (*p == '\\') ++p;
+                size_t n = p - start;
+                // Before a quote, each pair produces one backslash and
+                // an odd trailing backslash makes the quote literal.
+                size_t copies = *p == '"' ? n / 2 : n;
+                for (size_t i = 0; i < copies; ++i) *out++ = '\\';
+                if (*p == '"' && (n & 1)) *out++ = *p++;
+            } else if (*p == '"') {
+                ++p;
+                if (!first && quoted && *p == '"') *out++ = *p++;
+                else quoted = !quoted;
+            } else {
+                *out++ = *p++;
+            }
+        }
+        while (*p == ' ' || *p == '\t') ++p;
+        *out++ = 0;
+        if (!*p) return (int)(out - words);
+        first = 0;
+    }
+}
+
+// Return packed, NUL-terminated UTF-8 words, including argv[0]. A zero
+// capacity queries the exact size. Malformed UTF-16 fails the whole call.
+uint32_t rt_arguments(uint8_t *buffer, uint32_t capacity) {
+    const WCHAR *command = GetCommandLineW();
+    size_t units = (size_t)lstrlenW(command) + 1;
+    WCHAR *words = HeapAlloc(GetProcessHeap(), 0, units * sizeof(WCHAR));
+    if (!words) return UINT32_MAX;
+    int length = split_arguments(command, words);
+    int bytes = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, words, length,
+        capacity ? (char *)buffer : NULL, (int)capacity, NULL, NULL);
+    HeapFree(GetProcessHeap(), 0, words);
+    return bytes ? (uint32_t)bytes : UINT32_MAX;
 }

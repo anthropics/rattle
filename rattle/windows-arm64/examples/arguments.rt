@@ -1,0 +1,26 @@
+#![targets("aarch64-windows")]
+
+use std::process::ExitCode;
+
+// Exercise the bootstrap entry point's argument handling before the compiler
+// crates are available. Echo each user argument as UTF-8 followed by NUL.
+fn main() -> ExitCode {
+    let Ok(arguments) = std::env::try_args() else {
+        return ExitCode::FAILURE;
+    };
+    let words: Vec<String> = arguments.skip(1).collect();
+    run(&words)
+}
+
+fn run(words: &[String]) -> ExitCode {
+    if words.is_empty() { return ExitCode::from(42); }
+    let mut i: usize = 0;
+    while i < words.len() {
+        let mut line = String::from(words[i].as_str());
+        line.push_str("\0");
+        let bytes = line.as_bytes();
+        unsafe { let _ = std::io::write(&raw const bytes[0], bytes.len() as u32); }
+        i += 1;
+    }
+    ExitCode::SUCCESS
+}

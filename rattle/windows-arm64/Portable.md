@@ -11,6 +11,7 @@ Set-Location rattle/windows-arm64
 ./Build.ps1 -Source examples/count.rt -Run
 ./Stage0.ps1 -Source examples/stage0.rt -Run
 ./Stage0.ps1 -Source examples/aggregate.rt -Backend LLVM -Run
+./stage0/TestArguments.ps1
 ./stage0/TestCodes.ps1
 ./stage0/Inflate.ps1
 ./stage0/TestInflate.ps1
@@ -94,6 +95,12 @@ and `Vec::with_capacity`. Use `push`, `extend_from_slice` and `truncate`. These
 buffers release their storage on drop. The store example uses a 32 KiB heap buffer
 and a separate checksum library to emit zlib streams with uncompressed
 blocks. Run the generated executable directly in binary pipelines.
+
+The [argument example](examples/arguments.rt) uses the same runtime for
+`String`, `Vec<String>`, `std::env::try_args()` and `std::process::ExitCode`.
+Run `./stage0/TestArguments.ps1` to check quoting, Unicode conversion,
+exit status and allocation cleanup. The zlib filters select the smaller
+`-StreamOnly` profile, which keeps the decimal level argument.
 
 Run `./stage0/Test.ps1`, `./stage0/TestTargets.ps1`,
 `./stage0/TestLLVM.ps1` and `./stage0/TestRuntime.ps1` for the stage 0

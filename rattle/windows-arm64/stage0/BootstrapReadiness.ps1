@@ -164,6 +164,9 @@ fn main() -> u8 {
     $headerTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/file_header.rt" -Raw
     Invoke-Probe file_header -Library compiler/cli/header:file_header -Main $headerTest -Native
 
+    $argsTest = Get-Content -LiteralPath "$win/examples/arguments.rt" -Raw
+    Invoke-Probe bootstrap_args -Main $argsTest -Native
+
     # Resolve each requirement separately because the reference reports only the first error.
     foreach ($item in 'process::ExitCode','fs::File','io::Write','sync::KeyedOnce','marker::Model','env::try_args') {
         Invoke-Probe ($item.Replace('::','-')) -Main "use std::$item; fn main() -> u8 { 42 }"

@@ -35,6 +35,6 @@ foreach ($name in 'compress','decompress') {
         @("$PSScriptRoot/zlib/interfaces/lean_deflate","$src/inflate")
     }
     $crates = $libs + $filterLibs + @("$PSScriptRoot/zlib/codec","$src/zip")
-    & "$win/Stage0.ps1" "$PSScriptRoot/zlib/$name" -Backend LLVM -Runtime -Library $crates `
+    & "$win/Stage0.ps1" "$PSScriptRoot/zlib/$name" -Backend LLVM -Runtime -StreamOnly -Library $crates `
         -Directory "$root/$name" -Checker $Checker -MemoryGiB $MemoryGiB -Optimization $Optimization
 }

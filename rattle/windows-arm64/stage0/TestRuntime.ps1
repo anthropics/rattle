@@ -90,3 +90,5 @@ function Test-Rejection([string]$Name,[string]$Source,[string]$Expected) {
 }
 Test-Rejection missing 'mod absent; fn main() -> u8 { 42 }' 'Reference front end rejected*module has no file*'
 Test-Rejection unbound 'unsafe extern "Rattle" { safe fn read() -> u8; } fn main() -> u8 { read() }' 'LLVM emission failed*'
+Test-Rejection impostor 'struct ExitCode(u8); fn main() -> ExitCode { ExitCode(0) }' 'Reference front end rejected*main*fn()*u8*'
+Test-Rejection unsafeMain 'use std::process::ExitCode; unsafe fn main() -> ExitCode { ExitCode::SUCCESS }' 'Reference front end rejected*safe fn()*ExitCode*'

@@ -3,6 +3,27 @@
 #[lang = "clone"] pub trait Clone {}
 #[lang = "drop"] pub trait Drop<level m> { fn drop(&mut self); }
 
+#[lang = "ref_str"]
+#[derive(Clone, Copy)]
+pub struct RefStr<'a> { bytes: &'a [u8] }
+
+impl<'a> RefStr<'a> {
+    // The caller must guarantee valid UTF-8 for the lifetime of the slice.
+    pub unsafe fn from_utf8_unchecked(bytes: &'a [u8]) -> &'a str { RefStr { bytes } }
+    pub fn as_bytes(self) -> &'a [u8] { self.bytes }
+    pub fn len(self) -> usize { self.bytes.len() }
+    pub fn is_empty(self) -> bool { self.bytes.is_empty() }
+}
+
+impl PartialEq for RefStr<'_> {
+    fn eq(&self, other: &Self) -> bool { self.bytes == other.bytes }
+}
+
+#[lang = "deref_str"]
+pub trait DerefStr {
+    fn deref(&self) -> &str;
+}
+
 #[lang = "ref_slice"]
 pub struct RefSlice<'a, T> { start: *const T, len: usize }
 

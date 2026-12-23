@@ -126,8 +126,9 @@ AnTT. The second runs the linked program in the model and on Windows.
 The [AnTT driver](stage0/src/Lib.antt) passes UTF-8 bytes to
 [compile_crate](../reference/src/Program/Crates.antt). Rattle's own
 grammar, name resolution, typing, elaboration and lowering produce
-`RattleLanguage.Syntax.Function` values. It requires a safe
-`fn main() -> u8`. Both backends supply a minimal `core` containing the
+`RattleLanguage.Syntax.Function` values. Use a safe `fn main() -> u8`.
+With the full Windows runtime a safe `fn main() -> std::process::ExitCode`
+also works. Both backends supply a minimal `core` containing the
 `Copy` language item. The front end needs that trait to recognize scalar reads
 through references and array indices. This entry point rejects errors
 in definitions even when the program never calls them.
@@ -464,6 +465,31 @@ size. At level 10 the same files compressed to 680,219 bytes. All 121
 file and level combinations matched the separate `lean_compress.exe`
 byte for byte and decoded with both the stage 0 filter and .NET.
 
+### Windows command-line programs
+
+The [argument example](examples/arguments.rt) follows the bootstrap CLI.
+It calls `std::env::try_args()`, skips the executable name and collects
+the remaining arguments into a `Vec<String>`. It writes each argument as
+UTF-8 followed by a zero byte. It exits with 42 for no user arguments,
+1 for conversion failure and 0 after writing the words.
+
+```powershell
+./rattle/windows-arm64/Stage0.ps1 ./rattle/windows-arm64/examples/arguments.rt -Backend LLVM -Runtime
+./rattle/windows-arm64/stage0/TestArguments.ps1
+```
+
+The [CLI library](stage0/std/cli.rt) supplies owned UTF-8 strings with
+`new`, `from`, `push_str`, `as_str` and `as_bytes`. The argument iterator
+implements `next`, `skip` and `collect` for this use. The Windows adapter
+decodes quotes and backslashes from `GetCommandLineW` and rejects invalid
+UTF-16. The reference driver recognizes the runtime's `ExitCode` type
+by its resolved identity. The LLVM emitter checks the single-byte layout
+and returns that byte as the process exit status.
+
+Use `-Runtime -StreamOnly` to omit the CLI library for large stream
+filters. [Zlib.ps1](stage0/Zlib.ps1) does this to keep the compressor
+within AnTT's evaluation limits. The stream runtime retains `decimal_arg`.
+
 ### Windows runtime and streaming zlib
 
 Compile the [store program](examples/store/main.rt) and its
@@ -492,7 +518,7 @@ streams against the Rattle decoder and check the small sample in AnTT.
 
 `-Runtime` requires `-Backend LLVM` and the Windows target. It builds
 [the stage 0 std crate](stage0/std/lib.rt) with the upstream
-[OS intrinsics](../library/os/src/intrinsics.rt). It binds five resolved
+[OS intrinsics](../library/os/src/intrinsics.rt). It binds resolved
 function IDs to a [freestanding C adapter](stage0/runtime.c) linked with
 Kernel32. Application declarations cannot add or replace these imports.
 `-MirOnly` stops before compiling the adapter. Run the generated executable
@@ -505,6 +531,7 @@ the driver's handles.
 | `std::heap::at(buffer, index)` | Computes a byte pointer using the address intrinsics. The caller must check bounds before dereferencing. |
 | `std::heap::release(buffer)` | Pass the original allocation once. Returns 1 on success and 0 on failure. |
 | `std::env::decimal_arg(fallback)` | Reads one optional unsigned decimal argument. Returns the fallback if omitted and `u32::MAX` for invalid input. No signs, leading zeros or extra arguments. |
+| `std::env::try_args()` | Full runtime only. Includes the program name. Returns `Err` if the command line cannot be converted to UTF-8. |
 | `std::io::read(buffer, capacity)` | Reads up to capacity bytes from stdin. Returns the byte count, or zero at EOF or for zero capacity. Errors exit with 258. |
 | `std::io::write(buffer, length)` | Writes all bytes to stdout and returns length. Errors exit with 259. |
 

@@ -190,6 +190,7 @@ impl Module {
             2 => ("rt_read", vec![Ptr, count.clone()], count),
             3 => ("rt_write", vec![Ptr, count.clone()], count),
             4 => ("rt_decimal_arg", vec![count.clone()], count),
+            5 => ("rt_arguments", vec![Ptr, count.clone()], count),
             _ => return Err(format!("invalid runtime slot {slot}")),
         };
         require!(
@@ -219,7 +220,7 @@ impl Module {
 
 fn lower(input: &str) -> Result<String> {
     let (ops, id_count) = decode(input)?;
-    let Some((&Op("entry", main, 0), defs)) = ops.split_first() else {
+    let Some((&Op("entry", main, status), defs)) = ops.split_first() else {
         return Err("missing entry".into());
     };
     let mut module = Module::default();
@@ -230,10 +231,14 @@ fn lower(input: &str) -> Result<String> {
     }
     let bodies = instances::collect(rest, &mut module, id_count)?;
     let entry = module.signatures.get(&main).ok_or("unknown main")?;
-    require!(
-        entry.params == 0 && entry.result == Int(8, false),
-        "expected fn main() -> u8"
-    );
+    require!(entry.params == 0, "main has parameters");
+    let invocation = match (status, &entry.result) {
+        (0, Int(8, false)) => format!("%r = call i8 @f{main}()"),
+        (1, Named(id)) if module.structs.get(id) == Some(&vec![vec![Int(8, false)]]) => {
+            format!("%s = call %s{id} @f{main}()\n  %r = extractvalue %s{id} %s, 0")
+        }
+        _ => return Err("unsupported main result".into()),
+    };
     let mut ir = String::from(
         "target triple = \"aarch64-w64-windows-gnu\"\n\
         declare dllimport void @ExitProcess(i32) noreturn\n",
@@ -262,7 +267,7 @@ fn lower(input: &str) -> Result<String> {
         ir += &decl;
     }
     ir += &format!(
-        "define i32 @entry() {{\n  %r = call i8 @f{main}()\n  %code = zext i8 %r to i32\n  ret i32 %code\n}}\n"
+        "define i32 @entry() {{\n  {invocation}\n  %code = zext i8 %r to i32\n  ret i32 %code\n}}\n"
     );
     Ok(ir)
 }

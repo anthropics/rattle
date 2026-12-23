@@ -65,8 +65,8 @@ The diagnostic does not identify a particular missing import.
 
 The library probes include their compiler dependencies in build order
 and use Windows Stage 0 [core](stage0/core.rt) and [std](stage0/std/lib.rt).
-The driver exposes all earlier libraries to each later one. The three
-native controls run generated code. The other probes stop at MIR.
+The driver exposes all earlier libraries to each later one. The four
+native controls run generated code. The other probes request MIR only.
 
 | Input | Change in the probe | Result |
 | --- | --- | --- |
@@ -77,13 +77,31 @@ native controls run generated code. The other probes stop at MIR.
 | [machine](../compiler/backend/x86/machine/src/lib.rt) | Windows target | Core lacks a trait |
 | [memo](../compiler/base/memo/src/lib.rt) | Windows target | Unresolved import |
 | [file_header](../compiler/cli/header/src/lib.rt) | Windows target, header and version round trip | Native exit 42 |
+| [bootstrap_args](examples/arguments.rt) | Argument handling in a standalone program | Native exit 42 |
 
 Individual enum tests failed deriving `Debug` (missing macro), `Eq`
 (missing trait) and `PartialEq` (unsatisfied bound). Separate probes
-also failed to resolve `std::process::ExitCode`, `std::env::try_args`,
-`std::fs::File`, `std::io::Write`, `std::sync::KeyedOnce` and
-`std::marker::Model`. The current runtime also lacks `String`. The
-`split_at_checked` probe now produces MIR.
+also failed to resolve `std::fs::File`, `std::io::Write`,
+`std::sync::KeyedOnce` and `std::marker::Model`. The `split_at_checked`
+probe now produces MIR.
+
+## Bootstrap argument handling
+
+```powershell
+./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Probe bootstrap_args
+./rattle/windows-arm64/stage0/TestArguments.ps1
+```
+
+The [example](examples/arguments.rt) follows the [bootstrap entry point](../compiler/cli/bootstrap/src/main.rt)
+through `std::env::try_args()`, `arguments.skip(1).collect()` into
+`Vec<String>` and passing `&words` to a function returning `ExitCode`.
+It echoes the words so the test can check the UTF-8 bytes from Windows.
+The test exercises empty and quoted arguments, Unicode, invalid UTF-16,
+long inputs and cleanup of owned strings. The [Windows entry check](stage0/src/Lib.antt)
+allows the runtime's `ExitCode` alongside the usual `u8`.
+
+The example does not parse compiler options, access files or start a
+compiler worker pool. Those steps still need the `cli` and `pool` crates.
 
 ## Native compiler file headers
 
@@ -104,11 +122,9 @@ hash, file kind and version contents, and read and write real files.
 
 ## Next milestones
 
-1. **Bring up the bootstrap CLI.** Add strings, argument handling, file
-   operations, diagnostics and the required synchronization interfaces.
+1. **Bring up the bootstrap CLI.** Add file operations, diagnostics and
+   the required synchronization interfaces.
    [Disk I/O](../compiler/cli/src/disk.rt) uses Unix extensions.
-   The [reference entry check](../reference/src/Program/Crates.antt)
-   requires a safe `fn main() -> u8` while the CLI returns `ExitCode`.
 2. **Build across crates.** Generate the missing roots and support staged
    dependency interfaces. Stage 0 currently encodes all inputs in one AnTT
    evaluation. Upstream builds interfaces, codegen interfaces and objects

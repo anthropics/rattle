@@ -1,0 +1,112 @@
+pub mod process {
+    #[derive(Clone, Copy)]
+    pub struct ExitCode(u8);
+
+    impl ExitCode {
+        pub const SUCCESS: ExitCode = ExitCode(0);
+        pub const FAILURE: ExitCode = ExitCode(1);
+        pub fn from(status: u8) -> ExitCode { ExitCode(status) }
+        pub fn to_u8(self) -> u8 { self.0 }
+    }
+}
+
+pub mod string {
+    use crate::Vec;
+
+    #[derive(Drop)]
+    pub struct String { bytes: Vec<u8> }
+
+    impl String {
+        pub fn new() -> String { String { bytes: Vec::new() } }
+
+        pub fn from(text: &str) -> String {
+            let mut s = String::new();
+            s.push_str(text);
+            s
+        }
+
+        pub fn push_str(&mut self, text: &str) { self.bytes.extend_from_slice(text.as_bytes()); }
+
+        pub fn as_bytes(&self) -> &[u8] { self.bytes.as_slice() }
+
+        pub fn as_str(&self) -> &str {
+            // Only UTF-8 text can be appended.
+            unsafe { core::RefStr::from_utf8_unchecked(self.as_bytes()) }
+        }
+    }
+
+    impl core::DerefStr for String {
+        fn deref(&self) -> &str { self.as_str() }
+    }
+}
+
+pub mod env {
+    pub use crate::decimal_arg;
+    use crate::Vec;
+    use crate::string::String;
+
+    unsafe extern "Rattle" {
+        fn arguments(buffer: *mut u8, capacity: u32) -> u32;
+    }
+
+    #[derive(Clone, Copy)]
+    pub struct ArgsError;
+
+    #[derive(Drop)]
+    pub struct Args { bytes: Vec<u8>, start: usize }
+
+    pub fn try_args() -> Result<Args, ArgsError> {
+        let mut bytes: Vec<u8> = Vec::new();
+        let size = unsafe { arguments(bytes.data, 0) };
+        if size == u32::MAX { return Err(ArgsError); }
+        bytes.reserve(size as usize);
+        if unsafe { arguments(bytes.data, size) } != size { return Err(ArgsError); }
+        bytes.len = size as usize;
+        Ok(Args { bytes, start: 0 })
+    }
+
+    impl Args {
+        // The host checked UTF-16 and included a NUL after each word.
+        fn next_str(&mut self) -> Option<&str> {
+            let rest = self.bytes.as_slice().split_at(self.start).1;
+            let len = rest.iter().position(|b| *b == 0)?;
+            self.start += len + 1;
+            Some(unsafe { core::RefStr::from_utf8_unchecked(rest.split_at(len).0) })
+        }
+
+        pub fn next(&mut self) -> Option<String> {
+            Some(String::from(self.next_str()?))
+        }
+
+        pub fn skip(mut self, count: usize) -> Args {
+            let mut i: usize = 0;
+            while i < count {
+                if let None = self.next_str() { break; }
+                i += 1;
+            }
+            self
+        }
+
+        pub fn collect(mut self) -> Vec<String> {
+            let mut words = Vec::new();
+            while let Some(word) = self.next() { words.push(word); }
+            words
+        }
+    }
+}
+
+unsafe impl vec::Element for crate::string::String {
+    unsafe fn drop_elements(data: *mut Self, len: usize) {
+        let mut i: usize = 0;
+        while i < len {
+            let at = core::ptr::addr(data) + i * core::ptr::size_of::<Self>();
+            unsafe { let _ = crate::intrinsics::load(core::ptr::with_addr(data, at)); }
+            i += 1;
+        }
+    }
+}
+
+pub mod prelude {
+    pub use crate::string::String;
+    pub use crate::{Vec, vec};
+}

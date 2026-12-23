@@ -39,7 +39,7 @@ try {
         "$win/stage0/huffman/inflater/main.rt","$win/stage0/huffman/checked.c",
         "$win/stage0/TestCodes.ps1","$win/stage0/core.rt","$win/stage0/memory.c",
         "$win/stage0/huffman/main.rt","$win/stage0/huffman/fixed/main.rt","$win/stage0/huffman/common/lib.rt","$win/stage0/huffman/bytes/lib.rt",
-        "$win/stage0/TestRuntime.ps1","$win/stage0/runtime.c","$win/stage0/std/lib.rt",
+        "$win/stage0/TestRuntime.ps1","$win/stage0/TestArguments.ps1","$win/stage0/runtime.c","$win/stage0/std/*.rt",
         'rattle/library/os/src/intrinsics.rt',
         'rattle/examples/zlib/benchmark/sources.txt','rattle/examples/zlib/benchmark/corpus.sha256',
         "$win/zlib/Benchmark.ps1","$win/zlib/Prepare.ps1","$win/zlib/baselines.c",

@@ -28,6 +28,7 @@ foreach ($name in 'antt','frontend','rt-kernel','mir-llvm') {
 ./TestControl.ps1
 ./stage0/Test.ps1 -Smoke
 ./stage0/TestLLVM.ps1 -Smoke
+./stage0/TestArguments.ps1
 ./stage0/TestCodes.ps1
 ./stage0/TestInflate.ps1
 ./stage0/TestZlib.ps1

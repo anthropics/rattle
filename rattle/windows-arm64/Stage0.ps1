@@ -9,6 +9,7 @@ param(
     [ValidateRange(0,3)][int]$Optimization = 2,
     [string[]]$Library = @(),
     [switch]$Runtime,
+    [switch]$StreamOnly,
     [switch]$MirOnly,
     [switch]$Run,
     [string]$Directory,
@@ -19,6 +20,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 Set-StrictMode -Version Latest
+if ($StreamOnly -and !$Runtime) { throw '-StreamOnly requires -Runtime.' }
 if ($Runtime -and ($Backend -ne 'LLVM' -or $Target -ne 'aarch64-windows')) {
     throw 'The Windows runtime requires -Backend LLVM -Target aarch64-windows.'
 }
@@ -65,8 +67,9 @@ $project = @{
 # Pass UTF-8 bytes as data. Chunk the list so no source text can become
 # AnTT code and the elaborator need not handle one deeply nested literal.
 $utf8 = [Text.UTF8Encoding]::new($false,$true)
-function ConvertTo-Source([string]$Path) {
-    $sourceText = [IO.File]::ReadAllText($Path,$utf8).ReplaceLineEndings("`n")
+function ConvertTo-Source([string[]]$Paths) {
+    $sourceText = $(foreach ($path in $Paths) { [IO.File]::ReadAllText($path,$utf8) }) -join "`n"
+    $sourceText = $sourceText.ReplaceLineEndings("`n")
     $bytes = $utf8.GetBytes($sourceText)
     if (!$bytes.Length) { return '[]' }
     $chunks = for ($i=0; $i -lt $bytes.Length; $i+=64) {
@@ -102,7 +105,8 @@ $deps = foreach ($path in $Library) {
 }
 $std = '[]'
 if ($Runtime) {
-    $rootFile = ConvertTo-Source "$PSScriptRoot/stage0/std/lib.rt"
+    $profileFile = if ($StreamOnly) { 'stream.rt' } else { 'cli.rt' }
+    $rootFile = ConvertTo-Source "$PSScriptRoot/stage0/std/lib.rt","$PSScriptRoot/stage0/std/$profileFile"
     $intrinsics = ConvertTo-Source "$PSScriptRoot/../library/os/src/intrinsics.rt"
     $std = '[ ([], ' + $rootFile + '), ([ text "intrinsics" ], ' + $intrinsics + ') ]'
 }
