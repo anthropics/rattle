@@ -70,10 +70,10 @@ and input overflow respectively. Run `./stage0/TestInflate.ps1` to build
 and test both optimization levels. The default AnTT limit is 4 GiB.
 For zlib framing and Adler-32 checks, `./stage0/Zlib.ps1` builds two
 native filters through reference MIR. The compressor takes up to 4 MiB,
-uses greedy matching with fixed Huffman codes and falls back to stored
-blocks. The decoder accepts a single zlib stream up to 4,194,635 bytes
-and expands up to 16 MiB. Both filters buffer through EOF and use the
-same exit codes as the raw inflater. Only valid streams produce output.
+uses greedy matching and lets lean-zip choose stored blocks, fixed Huffman
+codes or dynamic Huffman codes. The decoder accepts a single zlib stream up
+to 4,194,635 bytes and expands up to 16 MiB. Both filters buffer through EOF
+and use the same exit codes as the raw inflater. Only valid streams produce output.
 `./stage0/TestZlib.ps1` checks both directions against .NET ZLibStream
 at two optimization levels. The ARM64 proofs for the separate
 `zlib/LLVM.ps1` driver do not cover these filters.

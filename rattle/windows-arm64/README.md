@@ -338,7 +338,7 @@ Run these commands from the repository root with PowerShell 7.4 or newer.
 
 [Inflate.ps1](stage0/Inflate.ps1) compiles all five files of the original
 [inflate crate](../examples/zlib/inflate/src) unchanged. It uses the original
-`bits.rt`, `code.rt`, `output.rt` and `tables.rt` from common. A [small
+`bits.rt`, `code.rt`, `output.rt`, `tables.rt` and `target.rt` from common. A [small
 crate root](stage0/huffman/common/lib.rt) supplies the error enum and
 stored-block reader, and [bytes](stage0/huffman/bytes/lib.rt) supplies
 scalar byte operations. The default AnTT memory limit is 4 GiB.
@@ -380,18 +380,21 @@ $dir = './rattle/windows-arm64/build/stage0/zlib'
 
 [Zlib.ps1](stage0/Zlib.ps1) compiles the original [zip crate](../examples/zlib/zip/src/lib.rt)
 unchanged with the reference front end, LLVM backend and Windows runtime.
-It builds separate programs because the combined evaluation exceeds the
-Windows checker's 1 GiB per-task heap. Each [codec adapter](stage0/zlib/adapters)
-supplies one direction. The opposite entry point aborts if called.
-The default AnTT memory limit for each invocation is 4 GiB. Inspect each
-filter's directory for its MIR, selected operations, LLVM IR and executable.
+Both filters build against the same [codec](stage0/zlib/codec/lib.rt)
+and the same upstream sources. Each entry point gets its own AnTT
+evaluation. The default AnTT value limit is 4 GiB. Rebuild the checker
+if an older Windows build stops at 1,025 MiB. The updated judge can
+retry with a 2 GiB heap. The process also needs memory for the checker
+tables and other arenas. Inspect each filter's directory for its MIR,
+selected operations, LLVM IR and executable.
 
-- Compression uses the original lean-zip match search with the level 4
-  greedy settings (depth 16, cap 128). A [smaller block writer](stage0/zlib/lean_blocks/lib.rt)
-  uses the original `codes.rt`, `tokens.rt`, `spelling.rt`, `sink.rt` and
-  common `target.rt` to write a fixed Huffman block. It falls back to
-  stored blocks if the result exceeds the stored bound. There is no
-  dynamic encoder, profile selection or command-line level option here.
+- Compression uses all nine files of the original [lean_blocks](../third_party/lean-zip/lean_blocks/src)
+  crate and the original [lean_matches](../third_party/lean-zip/lean_matches/src)
+  crate. The adapter uses the level 4 greedy settings (depth 16, cap 128)
+  with `Cuts::Never`. The upstream planner compares the cost of a dynamic
+  Huffman block, a fixed Huffman block and stored blocks for the whole
+  input. The adapter retains the stored-size bound. Profile selection,
+  adaptive block splitting and command-line levels remain outside this driver.
 - Decompression uses the same upstream inflate crate as the raw filter.
   It retries with twice the output space on `TooSmall`, starting at 64 KiB.
   The zip crate checks the header, rejects preset dictionaries and requires
@@ -414,6 +417,20 @@ and enough room for stored blocks on 4 MiB of data.
 `-O0` and `-O2` emit identical bytes. The unoptimized builds also count
 live heap allocations. These tests run native programs. The linked ARM64
 proofs for [the separate codec driver](zlib/LLVM.ps1) do not cover them.
+
+To compare encoded sizes with the fixed-code build, use a local copy of
+the Canterbury corpus. [Prepare.ps1](zlib/Prepare.ps1) can populate
+`rattle/windows-arm64/zlib/build/canterbury` with `-Corpus canterbury`.
+
+```powershell
+./rattle/windows-arm64/stage0/TestZlib.ps1 -CanterburyDirectory ./rattle/windows-arm64/zlib/build/canterbury
+```
+
+The test checks the 11 files against the repository's SHA-256 manifest,
+requires dynamic blocks on these inputs and writes `canterbury.csv` in
+the printed build directory. The same 2,810,784 input bytes compressed
+to 988,672 bytes with the fixed-code build (`294958e71`) and 782,678
+bytes with the upstream planner, a 20.8% reduction in compressed size.
 
 ### Windows runtime and streaming zlib
 
@@ -588,9 +605,9 @@ describe the platform conventions.
 ## AnTT host limitations
 
 The Windows port uses `VirtualAlloc` and `VirtualFree`. The evaluator sizes
-its growing arenas with a 16 GiB address-space estimate on 64-bit Windows
+its growing arenas with a 32 GiB address-space estimate on 64-bit Windows
 and 1 GiB on 32-bit Windows. The 64-bit judge starts small and can retry
-with a heap of up to 1 GiB per task. The AnTT value limit, the shared
+with a heap of up to 2 GiB per task. The AnTT value limit, the shared
 machine budget and available Windows commit still apply. The evaluator
 keeps committed pages until the corresponding allocation is dropped.
 Use one worker and `--no-cache` for this experiment. The Unix process

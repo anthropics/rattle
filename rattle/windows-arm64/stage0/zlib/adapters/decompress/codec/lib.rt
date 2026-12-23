@@ -1,7 +1,0 @@
-pub use common::Error;
-pub use inflate::inflate;
-
-// The upstream zip crate imports both directions. Only decompress is reachable.
-pub fn deflate(_data: &[u8], _level: u8, _out: &mut [u8]) -> usize {
-    core::abort()
-}

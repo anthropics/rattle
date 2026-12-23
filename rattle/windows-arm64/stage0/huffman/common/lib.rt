@@ -1,10 +1,15 @@
-// Decoder subset of common. The writer's Target and formatting are omitted.
+// Shared subset of common, omitting formatting from the Error derive.
 pub mod tables;
+mod target;
+pub use target::Target;
 mod bits;
 pub use bits::Bits;
 mod code;
 
-pub use tables::{fixed_distances, fixed_lengths, reversed_byte};
+pub use tables::{
+    distance_base, distance_extra, distance_symbol, fixed_distances, fixed_lengths,
+    length_base, length_extra, length_symbol, order, reversed_byte,
+};
 pub use code::Code;
 
 mod output;

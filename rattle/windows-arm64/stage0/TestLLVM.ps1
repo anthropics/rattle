@@ -178,6 +178,24 @@ fn main() -> u8 {
     v[1]+v[0]
 }
 '@ -Runtime
+Test-Program planner @'
+#[derive(Drop)]
+struct Header<'a> { lengths: &'a [u8], cost: u32 }
+fn cost(header: Option<Header>) -> u32 {
+    header.map_or(2, |h| h.cost)
+}
+fn main() -> u8 {
+    if 65535u16.wrapping_add(1) != 0 { return 1; }
+    if usize::MAX.saturating_add(1) != usize::MAX { return 2; }
+    if 10usize.saturating_add(5) != 15 { return 3; }
+    if 1u32.saturating_sub(2) != 0 || 7u32.saturating_sub(2) != 5 { return 4; }
+    if 0u64.abs_diff(u64::MAX) != u64::MAX { return 5; }
+    let bytes = 0x0807060504030201u64.to_le_bytes();
+    if bytes[0] != 1 || bytes[7] != 8 { return 6; }
+    let h = Header { lengths: &bytes, cost: 40 };
+    (cost(Some(h)) + cost(None)) as u8
+}
+'@
 Test-Program numeric @'
 fn main() -> u8 {
     if 0usize.leading_zeros() != 64 || 1usize.leading_zeros() != 63 { return 1; }

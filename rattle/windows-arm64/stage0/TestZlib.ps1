@@ -1,6 +1,10 @@
 #requires -Version 7.4
 [CmdletBinding()]
-param([string]$Checker, [ValidateRange(1,64)][int]$MemoryGiB = 4)
+param(
+    [string]$Checker,
+    [ValidateRange(1,64)][int]$MemoryGiB = 4,
+    [string]$CanterburyDirectory
+)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 Set-StrictMode -Version Latest
@@ -36,7 +40,7 @@ function Test-Decode([byte[]]$Data, [byte[]]$Plain, [int]$Exit = 0) {
     }
 }
 
-function Test-RoundTrip([byte[]]$Plain, [int]$BlockType) {
+function Test-RoundTrip([byte[]]$Plain, [int]$BlockType, [switch]$ReturnSize) {
     $encoded = Invoke-Filter compress $Plain -folder "$build/compress"
     $debug = Invoke-Filter debug $Plain -folder "$build/compress"
     if (![Linq.Enumerable]::SequenceEqual[byte]($encoded,$debug)) { throw 'Encoder optimization mismatch.' }
@@ -50,8 +54,11 @@ function Test-RoundTrip([byte[]]$Plain, [int]$BlockType) {
     try { $reader.CopyTo($decoded) } finally { $reader.Dispose() }
     if (![Linq.Enumerable]::SequenceEqual[byte]($Plain,$decoded.ToArray())) { throw '.NET decode mismatch.' }
     Test-Decode (Get-ZlibStream $Plain) $Plain
+    if ($ReturnSize) { return $encoded.Length }
 }
 
+# Require all three block types from the native encoder. The decoder also
+# consumes an independently encoded .NET stream for every sample.
 Test-RoundTrip @() 1
 Test-RoundTrip @(0,1,127,254,255) 1
 $rng = [Random]::new(724)
@@ -61,7 +68,7 @@ foreach ($size in 65535,65536,196608) {
     Test-RoundTrip $random 0
 }
 $repeated = [Text.Encoding]::ASCII.GetBytes(('Rattle on ARM64 ' * 65536))
-Test-RoundTrip $repeated 1
+Test-RoundTrip $repeated 2
 $dynamic = Get-ZlibStream $repeated
 if ((($dynamic[2] -shr 1) -band 3) -ne 2) { throw 'Expected a dynamic test stream.' }
 
@@ -83,7 +90,7 @@ Test-Decode ($empty + 0) @() 1
 Test-Decode ($empty + $empty) @() 1
 
 $limit = [byte[]]::new(4MB)
-Test-RoundTrip $limit 1
+Test-RoundTrip $limit 2
 foreach ($name in 'compress','debug') {
     $reply = Invoke-Filter $name ([byte[]]::new(4MB+1)) -folder "$build/compress" -expected 3
     if ($reply.Length) { throw 'Oversized input produced output.' }
@@ -94,4 +101,19 @@ Test-Decode ([byte[]]::new($maxStream+1)) @() 3
 $expanded = [byte[]]::new(16MB)
 Test-Decode (Get-ZlibStream $expanded) $expanded
 Test-Decode (Get-ZlibStream ([byte[]]::new(16MB+1))) @() 2
-Write-Host "ARM64 zlib passed .NET interoperability, framing, checksum and size tests at -O0 and -O2 in $build."
+
+if ($CanterburyDirectory) {
+    $rows = foreach ($line in Get-Content "$win/../examples/zlib/benchmark/corpus.sha256") {
+        if ($line -notmatch '^([a-f0-9]{64})  corpus/canterbury/([^/]+)$') { continue }
+        $hash, $file = $Matches[1], $Matches[2]
+        $path = (Resolve-Path -LiteralPath (Join-Path $CanterburyDirectory $file)).Path
+        if ((Get-FileHash -LiteralPath $path).Hash -ne $hash) { throw "Invalid corpus file $file." }
+        $data = [IO.File]::ReadAllBytes($path)
+        $size = Test-RoundTrip $data 2 -ReturnSize
+        [pscustomobject]@{ File=$file; Bytes=$data.Length; Encoded=$size }
+    }
+    if ($rows.Count -ne 11) { throw 'Expected 11 Canterbury files.' }
+    $rows | Export-Csv "$build/canterbury.csv"
+    Write-Host "Canterbury compressed to $(($rows | Measure-Object Encoded -Sum).Sum) bytes."
+}
+Write-Host "ARM64 zlib passed stored, fixed and dynamic encoding, .NET interoperability, framing, checksum and size tests at -O0 and -O2 in $build."

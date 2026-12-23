@@ -17,7 +17,7 @@ $src = "$root/sources $([guid]::NewGuid())"
 $common = [IO.Directory]::CreateDirectory("$src/common").FullName
 $inflate = [IO.Directory]::CreateDirectory("$src/inflate").FullName
 Copy-Item -LiteralPath "$PSScriptRoot/huffman/common/lib.rt" -Destination $common
-foreach ($file in 'code.rt','bits.rt','tables.rt','output.rt') {
+foreach ($file in 'code.rt','bits.rt','tables.rt','output.rt','target.rt') {
     Copy-Item -LiteralPath "$zlib/common/src/$file" -Destination $common
 }
 Copy-Item -Path "$zlib/inflate/src/*.rt" -Destination $inflate

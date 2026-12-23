@@ -4,11 +4,11 @@
 mod memory;
 
 pub fn address_space() -> usize {
-    // Both the judge's per-task heap and its combined machine budget
-    // derive from this hint. At 1 GiB a task stopped at 64 MiB even if
-    // its memory limit allowed more. Keep the small-arena growth path
-    // on 64-bit Windows, with room to retry up to a 1 GiB heap.
-    1 << if usize::BITS == 64 { 34 } else { 30 }
+    // The judge derives its per-task heap and combined machine budget
+    // from this virtual address space estimate. On 64-bit Windows a
+    // 32 GiB estimate lets it retry up to a 2 GiB heap while keeping
+    // small initial arenas. The configured value limit still applies.
+    1 << if usize::BITS == 64 { 35 } else { 30 }
 }
 
 pub fn map(at: usize, bytes: usize) -> Option<*mut u8> {

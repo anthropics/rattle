@@ -83,6 +83,12 @@ impl<'a, T: Copy> MutSlice<'a, T> {
 }
 
 impl usize {
+    pub const MAX: usize = 0xffff_ffff_ffff_ffff;
+
+    pub fn saturating_add(self, right: usize) -> usize {
+        if right > usize::MAX - self { usize::MAX } else { self + right }
+    }
+
     pub fn saturating_sub(self, other: usize) -> usize {
         if self < other { 0 } else { self - other }
     }
@@ -93,6 +99,8 @@ impl usize {
 }
 
 impl u16 {
+    pub fn wrapping_add(self, right: u16) -> u16 { wrap_add(self, right) }
+
     pub fn to_le_bytes(self) -> [u8; 2] {
         [(self & 255) as u8, (self >> 8) as u8]
     }
@@ -152,6 +160,10 @@ pub trait Fn<level m, A> {
 }
 
 impl<T: Drop> Option<T> {
+    pub fn map_or<U: Copy, F: Fn(T) -> U>(self, default: U, f: F) -> U {
+        match self { Some(value) => f(value), None => default }
+    }
+
     pub fn get_or_insert_with<F: Fn() -> T>(&mut self, f: F) -> &mut T {
         if let None = self { *self = Some(f()); }
         match self {
@@ -237,6 +249,10 @@ impl PartialEq for RefSlice<'_, u8> {
 }
 
 impl u32 {
+    pub fn saturating_sub(self, right: u32) -> u32 {
+        if self < right { 0 } else { self - right }
+    }
+
     pub fn to_be_bytes(self) -> [u8; 4] {
         [(self >> 24) as u8, ((self >> 16) & 255) as u8,
          ((self >> 8) & 255) as u8, (self & 255) as u8]
@@ -266,6 +282,22 @@ impl u32 {
 }
 
 impl u64 {
+    pub const MAX: u64 = 0xffff_ffff_ffff_ffff;
+
+    pub fn abs_diff(self, right: u64) -> u64 {
+        if self < right { right - self } else { self - right }
+    }
+
+    pub fn to_le_bytes(self) -> [u8; 8] {
+        let mut bytes = [0u8; 8];
+        let mut i: usize = 0;
+        while i < 8 {
+            bytes[i] = ((self >> (8 * i)) & 255) as u8;
+            i += 1;
+        }
+        bytes
+    }
+
     pub fn wrapping_add(self, right: u64) -> u64 { wrap_add(self, right) }
     pub fn wrapping_sub(self, right: u64) -> u64 { wrap_sub(self, right) }
     pub fn wrapping_mul(self, right: u64) -> u64 { wrap_mul(self, right) }
