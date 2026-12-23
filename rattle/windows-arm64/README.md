@@ -244,7 +244,7 @@ operations. `copy_from_slice` requires equal lengths and copyable elements.
 Slice indexing uses the bounds checks emitted by the reference front end.
 Checked slicing supports `a[..end]`, `a[start..]` and `a[start..end]`.
 The core also provides byte-slice equality and wrapping arithmetic.
-The LLVM emitter handles leading zero counts, strict `i32` to `f32`
+The LLVM emitter handles leading and trailing zero counts, strict `i32` to `f32`
 conversion for magnitudes up to 2²⁴ and `f32::to_bits`. Other floating-point
 operations remain unsupported.
 
@@ -355,7 +355,8 @@ space and 3 means oversized input. For zlib streams, see the
 The Windows runtime provides growable `Vec<T>` storage for copyable
 values with `vec![value; length]`, `new`, `with_capacity`, `push`,
 `extend_from_slice`, `truncate`, indexing, `len`, `as_slice` and
-`as_mut_slice`. The table builder copies entries between disjoint slices
+`as_mut_slice`. `extend_zeroed` appends zeroes for copyable elements
+that implement the unsafe `std::vec::Zeroable` marker. The table builder copies entries between disjoint slices
 of the same allocation. `Option::get_or_insert_with` supports the shared
 closures used here. The vectors release their Windows heap buffers on drop.
 
@@ -374,27 +375,44 @@ builds both filters. The test command rebuilds them in a fresh directory.
 ```powershell
 ./rattle/windows-arm64/stage0/Zlib.ps1
 $dir = './rattle/windows-arm64/build/stage0/zlib'
-'hello' | & "$dir/compress/compress.exe" | & "$dir/decompress/decompress.exe"
+'hello' | & "$dir/compress/compress.exe" 7 | & "$dir/decompress/decompress.exe"
 ./rattle/windows-arm64/stage0/TestZlib.ps1
 ```
 
 [Zlib.ps1](stage0/Zlib.ps1) compiles the original [zip crate](../examples/zlib/zip/src/lib.rt)
 unchanged with the reference front end, LLVM backend and Windows runtime.
-Both filters build against the same [codec](stage0/zlib/codec/lib.rt)
-and the same upstream sources. Each entry point gets its own AnTT
-evaluation. The default AnTT value limit is 4 GiB. Rebuild the checker
-if an older Windows build stops at 1,025 MiB. The updated judge can
-retry with a 2 GiB heap. The process also needs memory for the checker
+Both filters use the same [codec](stage0/zlib/codec/lib.rt). Each
+entry point gets a separate AnTT evaluation with its own implementation
+and a [declaration](stage0/zlib/interfaces) for the other direction.
+This lets the reference front end type-check both public functions of
+`zip` within the Windows judge's 2 GiB heap ceiling. The LLVM emitter
+starts at `main` and follows direct calls and resolved method calls.
+A reachable call to an unbound declaration fails the build.
+
+The default AnTT value limit is 4 GiB. If an older checker stops at
+1,025 MiB, rebuild AnTT. The process also needs memory for the checker
 tables and other arenas. Inspect each filter's directory for its MIR,
 selected operations, LLVM IR and executable.
 
-- Compression uses all nine files of the original [lean_blocks](../third_party/lean-zip/lean_blocks/src)
-  crate and the original [lean_matches](../third_party/lean-zip/lean_matches/src)
-  crate. The adapter uses the level 4 greedy settings (depth 16, cap 128)
-  with `Cuts::Never`. The upstream planner compares the cost of a dynamic
-  Huffman block, a fixed Huffman block and stored blocks for the whole
-  input. The adapter retains the stored-size bound. Profile selection,
-  adaptive block splitting and command-line levels remain outside this driver.
+The compressor accepts one optional decimal level from 0 to 10. Omitting
+the argument selects level 4. A single executable supports every level.
+It compiles the original lean-zip [deflate](../third_party/lean-zip/lean_deflate/src),
+[blocks](../third_party/lean-zip/lean_blocks/src), [matches](../third_party/lean-zip/lean_matches/src)
+and [optimal parser](../third_party/lean-zip/lean_optimal/src) crates unchanged.
+
+| Level | Encoder behavior |
+| --- | --- |
+| 0 | Store without compression |
+| 1–2 | Direct or shallow greedy matching |
+| 3–5 | Greedy or lazy matching, with profile selection from 1 MiB |
+| 6, 8 | Lazy matching with different search depths and optional block splitting |
+| 7 | Select search effort and block splitting from the input profile |
+| 9–10 | Compare a lazy parse with an optimal parse. Level 10 refines the symbol costs |
+
+The planner can split blocks when the token distribution changes.
+For inputs of at least 1 MiB, the encoder samples four regions and can
+choose stored blocks immediately for high-entropy data.
+
 - Decompression uses the same upstream inflate crate as the raw filter.
   It retries with twice the output space on `TooSmall`, starting at 64 KiB.
   The zip crate checks the header, rejects preset dictionaries and requires
@@ -409,11 +427,13 @@ selected operations, LLVM IR and executable.
 | `decompress.exe` | 4,194,635 bytes | 16 MiB |
 
 Exit codes are 0 for success, 1 for invalid or trailing data, 2 for output
-overflow and 3 for input overflow. The input bound includes zlib framing
+overflow, 3 for input overflow and 4 for invalid compressor arguments.
+The input bound includes zlib framing
 and enough room for stored blocks on 4 MiB of data.
 
 [TestZlib.ps1](stage0/TestZlib.ps1) checks both directions against .NET
-`ZLibStream`, exercises invalid streams and size limits and checks that
+`ZLibStream`, tests all levels, adaptive splits, invalid arguments,
+malformed streams and size limits, and checks that
 `-O0` and `-O2` emit identical bytes. The unoptimized builds also count
 live heap allocations. These tests run native programs. The linked ARM64
 proofs for [the separate codec driver](zlib/LLVM.ps1) do not cover them.
@@ -430,7 +450,10 @@ The test checks the 11 files against the repository's SHA-256 manifest,
 requires dynamic blocks on these inputs and writes `canterbury.csv` in
 the printed build directory. The same 2,810,784 input bytes compressed
 to 988,672 bytes with the fixed-code build (`294958e71`) and 782,678
-bytes with the upstream planner, a 20.8% reduction in compressed size.
+bytes at level 4 with the upstream planner, a 20.8% reduction in compressed
+size. At level 10 the same files compressed to 680,219 bytes. All 121
+file and level combinations matched the separate `lean_compress.exe`
+byte for byte and decoded with both the stage 0 filter and .NET.
 
 ### Windows runtime and streaming zlib
 
@@ -460,7 +483,7 @@ streams against the Rattle decoder and check the small sample in AnTT.
 
 `-Runtime` requires `-Backend LLVM` and the Windows target. It builds
 [the stage 0 std crate](stage0/std/lib.rt) with the upstream
-[OS intrinsics](../library/os/src/intrinsics.rt). It binds four resolved
+[OS intrinsics](../library/os/src/intrinsics.rt). It binds five resolved
 function IDs to a [freestanding C adapter](stage0/runtime.c) linked with
 Kernel32. Application declarations cannot add or replace these imports.
 `-MirOnly` stops before compiling the adapter. Run the generated executable
@@ -472,6 +495,7 @@ the driver's handles.
 | `std::heap::allocate(bytes)` | Returns a zeroed allocation from the process heap. Allocation failure exits with 257. |
 | `std::heap::at(buffer, index)` | Computes a byte pointer using the address intrinsics. The caller must check bounds before dereferencing. |
 | `std::heap::release(buffer)` | Pass the original allocation once. Returns 1 on success and 0 on failure. |
+| `std::env::decimal_arg(fallback)` | Reads one optional unsigned decimal argument. Returns the fallback if omitted and `u32::MAX` for invalid input. No signs, leading zeros or extra arguments. |
 | `std::io::read(buffer, capacity)` | Reads up to capacity bytes from stdin. Returns the byte count, or zero at EOF or for zero capacity. Errors exit with 258. |
 | `std::io::write(buffer, length)` | Writes all bytes to stdout and returns length. Errors exit with 259. |
 

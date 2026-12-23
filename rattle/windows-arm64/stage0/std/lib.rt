@@ -13,10 +13,41 @@ pub mod heap {
     }
 }
 
+pub mod env {
+    unsafe extern "Rattle" {
+        // One optional decimal argument. Invalid command lines return u32::MAX.
+        pub safe fn decimal_arg(fallback: u32) -> u32;
+    }
+}
+
 pub mod io {
     unsafe extern "Rattle" {
         pub fn read(buffer: *mut u8, capacity: u32) -> u32;
         pub fn write(buffer: *const u8, length: u32) -> u32;
+    }
+}
+
+// A zero-filled element must be a valid T.
+pub mod vec {
+    pub unsafe trait Zeroable {}
+    unsafe impl Zeroable for u8 {}
+    unsafe impl Zeroable for u16 {}
+    unsafe impl Zeroable for u32 {}
+    unsafe impl Zeroable for u64 {}
+}
+
+impl<T: vec::Zeroable + core::Copy> Vec<T> {
+    pub fn extend_zeroed(&mut self, additional: usize) {
+        if additional == 0 { return; }
+        let end = self.len + additional;
+        self.reserve(end);
+        let width = core::ptr::size_of::<T>();
+        let at = core::ptr::addr(self.data) + self.len * width;
+        // A truncated vector may still have nonzero bytes in the spare capacity.
+        unsafe {
+            core::ptr::fill_bytes(core::ptr::with_addr(self.data, at), 0, additional * width);
+        }
+        self.len = end;
     }
 }
 

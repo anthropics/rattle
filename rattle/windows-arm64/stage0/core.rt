@@ -99,6 +99,7 @@ impl usize {
 }
 
 impl u16 {
+    pub fn leading_zeros(self) -> u32 { leading_zeros(self) as u32 }
     pub fn wrapping_add(self, right: u16) -> u16 { wrap_add(self, right) }
 
     pub fn to_le_bytes(self) -> [u8; 2] {
@@ -115,6 +116,7 @@ pub enum Option<T> { None, Some(T) }
 
 #[lang = "prelude"]
 pub mod prelude {
+    pub use crate::Copy;
     pub use crate::Result;
     pub use crate::Result::{Ok, Err};
     pub use crate::Option;
@@ -249,6 +251,9 @@ impl PartialEq for RefSlice<'_, u8> {
 }
 
 impl u32 {
+    pub const MAX: u32 = 0xffff_ffff;
+    pub fn trailing_zeros(self) -> u32 { trailing_zeros(self) }
+
     pub fn saturating_sub(self, right: u32) -> u32 {
         if self < right { 0 } else { self - right }
     }
@@ -324,3 +329,6 @@ fn leading_zeros<T>(value: T) -> T;
 impl usize {
     pub fn leading_zeros(self) -> u32 { leading_zeros(self) as u32 }
 }
+
+#[intrinsic = "trailing_zeros"]
+fn trailing_zeros<T>(value: T) -> T;

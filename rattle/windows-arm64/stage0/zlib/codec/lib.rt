@@ -1,12 +1,3 @@
 pub use common::Error;
 pub use inflate::inflate;
-
-// Keep the level 4 greedy search while letting lean-zip choose the block type.
-pub fn deflate(data: &[u8], level: u8, out: &mut [u8]) -> usize {
-    if level > 0 {
-        let tokens = lean_matches::greedy(data, 16, 128);
-        let size = tokens.write(lean_blocks::Cuts::Never, out);
-        if size <= data.len() + 5 * (data.len() / 65535 + 1) { return size; }
-    }
-    lean_blocks::store(data, out)
-}
+pub use lean_deflate::deflate;

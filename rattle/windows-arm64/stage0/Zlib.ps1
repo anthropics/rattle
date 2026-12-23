@@ -1,5 +1,5 @@
 #requires -Version 7.4
-# Build the two entry points against the same complete codec.
+# Compile each filter with the upstream implementation it uses.
 [CmdletBinding()]
 param(
     [string]$Directory = "$PSScriptRoot/../build/stage0/zlib",
@@ -20,13 +20,21 @@ foreach ($file in 'code.rt','bits.rt','tables.rt','output.rt','target.rt') {
     Copy-Item -LiteralPath "$zlib/common/src/$file" -Destination $common
 }
 $libs = @("$PSScriptRoot/huffman/bytes","$PSScriptRoot/zlib/checksum",$common)
-foreach ($crate in 'lean_blocks','lean_matches','inflate','zip') {
+foreach ($crate in 'lean_blocks','lean_matches','lean_optimal','lean_deflate','inflate','zip') {
     $base = if ($crate.StartsWith('lean_')) { $lean } else { $zlib }
     $dest = [IO.Directory]::CreateDirectory("$src/$crate").FullName
     Copy-Item -Path "$base/$crate/src/*.rt" -Destination $dest
 }
-$libs += @("$src/lean_blocks","$src/lean_matches","$src/inflate","$PSScriptRoot/zlib/codec","$src/zip")
+# zip imports both directions. Keep the opposite signature for type
+# checking, with no implementation or runtime binding in this executable.
 foreach ($name in 'compress','decompress') {
-    & "$win/Stage0.ps1" "$PSScriptRoot/zlib/$name" -Backend LLVM -Runtime -Library $libs `
+    $filterLibs = if ($name -eq 'compress') {
+        @("$src/lean_blocks","$src/lean_matches","$src/lean_optimal","$src/lean_deflate",
+          "$PSScriptRoot/zlib/interfaces/inflate")
+    } else {
+        @("$PSScriptRoot/zlib/interfaces/lean_deflate","$src/inflate")
+    }
+    $crates = $libs + $filterLibs + @("$PSScriptRoot/zlib/codec","$src/zip")
+    & "$win/Stage0.ps1" "$PSScriptRoot/zlib/$name" -Backend LLVM -Runtime -Library $crates `
         -Directory "$root/$name" -Checker $Checker -MemoryGiB $MemoryGiB -Optimization $Optimization
 }

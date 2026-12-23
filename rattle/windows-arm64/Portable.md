@@ -15,7 +15,7 @@ Set-Location rattle/windows-arm64
 ./stage0/Inflate.ps1
 ./stage0/TestInflate.ps1
 ./stage0/Zlib.ps1
-'hello' | ./build/stage0/zlib/compress/compress.exe | ./build/stage0/zlib/decompress/decompress.exe
+'hello' | ./build/stage0/zlib/compress/compress.exe 7 | ./build/stage0/zlib/decompress/decompress.exe
 ./stage0/TestZlib.ps1
 ./zlib/LLVM.ps1 -Verify
 ./zlib/Test.ps1 -LLVM
@@ -69,11 +69,13 @@ Exit codes 1, 2 and 3 indicate invalid or trailing data, output overflow
 and input overflow respectively. Run `./stage0/TestInflate.ps1` to build
 and test both optimization levels. The default AnTT limit is 4 GiB.
 For zlib framing and Adler-32 checks, `./stage0/Zlib.ps1` builds two
-native filters through reference MIR. The compressor takes up to 4 MiB,
-uses greedy matching and lets lean-zip choose stored blocks, fixed Huffman
-codes or dynamic Huffman codes. The decoder accepts a single zlib stream up
-to 4,194,635 bytes and expands up to 16 MiB. Both filters buffer through EOF
-and use the same exit codes as the raw inflater. Only valid streams produce output.
+native filters through reference MIR. The compressor accepts up to 4 MiB
+and one optional level from 0 to 10, defaulting to 4. Level 0 stores
+the input, level 7 selects a profile and levels 9 and 10 use optimal
+parsing. Invalid arguments exit with code 4. The decoder accepts one
+zlib stream up to 4,194,635 bytes and expands up to 16 MiB. Both filters
+buffer through EOF and use the same data error codes as the raw inflater.
+Only valid streams produce output.
 `./stage0/TestZlib.ps1` checks both directions against .NET ZLibStream
 at two optimization levels. The ARM64 proofs for the separate
 `zlib/LLVM.ps1` driver do not cover these filters.
@@ -91,8 +93,7 @@ release each allocation once. The runtime also supplies growable
 and `Vec::with_capacity`. Use `push`, `extend_from_slice` and `truncate`. These
 buffers release their storage on drop. The store example uses a 32 KiB heap buffer
 and a separate checksum library to emit zlib streams with uncompressed
-blocks. Run the generated executable directly in binary pipelines. Use
-`build/llvm/compress.exe` for compression with level selection.
+blocks. Run the generated executable directly in binary pipelines.
 
 Run `./stage0/Test.ps1`, `./stage0/TestTargets.ps1`,
 `./stage0/TestLLVM.ps1` and `./stage0/TestRuntime.ps1` for the stage 0

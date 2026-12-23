@@ -40,13 +40,16 @@ function Test-Decode([byte[]]$Data, [byte[]]$Plain, [int]$Exit = 0) {
     }
 }
 
-function Test-RoundTrip([byte[]]$Plain, [int]$BlockType, [switch]$ReturnSize) {
-    $encoded = Invoke-Filter compress $Plain -folder "$build/compress"
-    $debug = Invoke-Filter debug $Plain -folder "$build/compress"
+function Test-RoundTrip([byte[]]$Plain, [int]$BlockType, [string]$Level = '', [int]$Final = -1, [switch]$ReturnSize) {
+    $encoded = Invoke-Filter compress $Plain -level $Level -folder "$build/compress"
+    $debug = Invoke-Filter debug $Plain -level $Level -folder "$build/compress"
+    $levelNumber = if ($Level.Length) { [int]$Level } else { 4 }
+    $flags = @(0x01,0x01,0x5e,0x5e,0x5e,0x5e,0x9c,0xda,0xda,0xda,0xda)[$levelNumber]
     if (![Linq.Enumerable]::SequenceEqual[byte]($encoded,$debug)) { throw 'Encoder optimization mismatch.' }
     if ($encoded.Length -gt 6 + $Plain.Length + 5 * (1 + [Math]::Floor($Plain.Length/65535)) -or
-        $encoded[0] -ne 0x78 -or $encoded[1] -ne 0x5e -or (($encoded[2] -shr 1) -band 3) -ne $BlockType) {
-        throw "Unexpected header, block type or size for $($Plain.Length) input bytes."
+        $encoded[0] -ne 0x78 -or $encoded[1] -ne $flags -or
+        ($Final -ge 0 -and ($encoded[2] -band 1) -ne $Final) -or (($encoded[2] -shr 1) -band 3) -ne $BlockType) {
+        throw "Unexpected header, block type or size for $($Plain.Length) input bytes at level $levelNumber."
     }
     Test-Decode $encoded $Plain
     $reader = [IO.Compression.ZLibStream]::new([IO.MemoryStream]::new($encoded),[IO.Compression.CompressionMode]::Decompress)
@@ -55,6 +58,26 @@ function Test-RoundTrip([byte[]]$Plain, [int]$BlockType, [switch]$ReturnSize) {
     if (![Linq.Enumerable]::SequenceEqual[byte]($Plain,$decoded.ToArray())) { throw '.NET decode mismatch.' }
     Test-Decode (Get-ZlibStream $Plain) $Plain
     if ($ReturnSize) { return $encoded.Length }
+}
+
+# Two disjoint literal alphabets give the planner a clear cut point.
+# The same stream should stay in one coded block for levels 1 through 4.
+$mix = [byte[]]::new(98304)
+[Random]::new(1024).NextBytes($mix)
+for ($i=0; $i -lt $mix.Length; $i++) {
+    $mix[$i] = ($mix[$i] -band 15) + 128 * ($i -ge 49152)
+}
+foreach ($level in 0..10) {
+    $kind = if ($level -eq 0) { 0 } else { 2 }
+    $final = [int]($level -in 1..4)
+    Test-RoundTrip $mix $kind -Level "$level" -Final $final
+}
+$default = Invoke-Filter compress $mix -folder "$build/compress"
+$explicit = Invoke-Filter compress $mix -level '"4"' -folder "$build/compress"
+if (![Linq.Enumerable]::SequenceEqual[byte]($default,$explicit)) { throw 'Expected default level 4.' }
+foreach ($bad in '11','-1','01','4294967296','1 2','""','"7','x') {
+    $unexpected = Invoke-Filter compress @() -level $bad -expected 4 -folder "$build/compress"
+    if ($unexpected.Length) { throw "Invalid level $bad produced output." }
 }
 
 # Require all three block types from the native encoder. The decoder also
@@ -68,7 +91,13 @@ foreach ($size in 65535,65536,196608) {
     Test-RoundTrip $random 0
 }
 $repeated = [Text.Encoding]::ASCII.GetBytes(('Rattle on ARM64 ' * 65536))
-Test-RoundTrip $repeated 2
+# At the 1 MiB boundary the planner samples four regions. Level 7 uses
+# the resulting profile for both search effort and block splitting.
+Test-RoundTrip $repeated 2 -Final 1
+Test-RoundTrip $repeated 2 -Level 7 -Final 0
+$noise = [byte[]]::new(1MB)
+$rng.NextBytes($noise)
+Test-RoundTrip $noise 0 -Level 7 -Final 0
 $dynamic = Get-ZlibStream $repeated
 if ((($dynamic[2] -shr 1) -band 3) -ne 2) { throw 'Expected a dynamic test stream.' }
 
@@ -116,4 +145,4 @@ if ($CanterburyDirectory) {
     $rows | Export-Csv "$build/canterbury.csv"
     Write-Host "Canterbury compressed to $(($rows | Measure-Object Encoded -Sum).Sum) bytes."
 }
-Write-Host "ARM64 zlib passed stored, fixed and dynamic encoding, .NET interoperability, framing, checksum and size tests at -O0 and -O2 in $build."
+Write-Host "ARM64 zlib passed levels 0-10, block selection and splitting, .NET interoperability, framing, checksum and size tests at -O0 and -O2 in $build."

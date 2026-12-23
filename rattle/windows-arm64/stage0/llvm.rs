@@ -169,6 +169,7 @@ struct Signature {
 }
 #[derive(Default)]
 struct Module {
+    pending_functions: BTreeSet<usize>,
     structs: BTreeMap<usize, Vec<Vec<Ty>>>,
     instances: instances::Instances,
     statics: BTreeMap<usize, Ty>,
@@ -188,6 +189,7 @@ impl Module {
             1 => ("rt_release", vec![Ptr], count),
             2 => ("rt_read", vec![Ptr, count.clone()], count),
             3 => ("rt_write", vec![Ptr, count.clone()], count),
+            4 => ("rt_decimal_arg", vec![count.clone()], count),
             _ => return Err(format!("invalid runtime slot {slot}")),
         };
         require!(
@@ -247,8 +249,14 @@ fn lower(input: &str) -> Result<String> {
         ir += &format!("%s{id} = type {{ {} }}\n", fields.join(", "));
     }
     ir += &module.globals;
-    for (id, r) in bodies {
-        ir += &Function::emit(&mut module, id, r).map_err(|e| format!("function {id}: {e}"))?;
+    // Both direct and resolved method calls enqueue their targets. Remove
+    // each body before traversing it so recursive calls cannot re-emit it.
+    let mut bodies: BTreeMap<_, _> = bodies.into_iter().collect();
+    module.pending_functions.insert(main);
+    while let Some(id) = module.pending_functions.pop_first() {
+        if let Some(r) = bodies.remove(&id) {
+            ir += &Function::emit(&mut module, id, r).map_err(|e| format!("function {id}: {e}"))?;
+        }
     }
     for decl in module.intrinsics {
         ir += &decl;
@@ -623,12 +631,17 @@ impl<'m, 'a> Function<'m, 'a> {
                 require!(from == F32 && to == Int(32, false), "unsupported bit cast");
                 Ok(Value(to, self.temp(format!("bitcast {x} to i32"))))
             }
-            "leading_zeros" => {
+            "leading_zeros" | "trailing_zeros" => {
                 let t = self.r.ty()?;
                 let x = self.operand()?;
                 x.0.check(&t)?;
-                require!(matches!(t, Int(..)), "expected integer for leading_zeros");
-                let name = format!("@llvm.ctlz.{t}");
+                require!(matches!(t, Int(..)), "expected integer for {op}");
+                let intrinsic = if op == "leading_zeros" {
+                    "ctlz"
+                } else {
+                    "cttz"
+                };
+                let name = format!("@llvm.{intrinsic}.{t}");
                 self.module
                     .intrinsics
                     .insert(format!("declare {t} {name}({t}, i1 immarg)\n"));
@@ -679,11 +692,12 @@ impl<'m, 'a> Function<'m, 'a> {
             v.0.check(&self.module.signatures[&callee].locals[i])?;
             args.push(v.to_string());
         }
-        let symbol = self
-            .module
-            .imports
-            .get(&callee)
-            .map_or_else(|| format!("f{callee}"), |name| name.to_string());
+        let symbol = if let Some(name) = self.module.imports.get(&callee) {
+            name.to_string()
+        } else {
+            self.module.pending_functions.insert(callee);
+            format!("f{callee}")
+        };
         let call = self.temp(format!("call {result} @{symbol}({})", args.join(", ")));
         Ok(Value(result, call))
     }

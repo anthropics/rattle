@@ -97,6 +97,7 @@ value (M.unary M.not t x) = [ ("not", 0, 0) ] ++ ty t ++ operand x
 value (M.binary op t x y) = binary op ++ ty t ++ operand x ++ operand y
 value (M.bit_cast t u x) = [ ("bit_cast", 0, 0) ] ++ ty t ++ ty u ++ operand x
 value (M.unary M.leading_zeros t x) = [ ("leading_zeros", 0, 0) ] ++ ty t ++ operand x
+value (M.unary M.trailing_zeros t x) = [ ("trailing_zeros", 0, 0) ] ++ ty t ++ operand x
 value (M.cast t u x) = [ ("cast", 0, 0) ] ++ ty t ++ ty u ++ operand x
 value (M.truncating_cast t u x) = [ ("cast", 1, 0) ] ++ ty t ++ ty u ++ operand x
 value (M.intrinsic (M.repeat t) (x ∷ [])) = [ ("repeat_array", 0, 0) ] ++ ty t ++ operand x

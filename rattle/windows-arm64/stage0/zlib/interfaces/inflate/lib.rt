@@ -1,0 +1,4 @@
+// The compressor type-checks zip::decompress but never calls it.
+unsafe extern "Rattle" {
+    pub safe fn inflate(input: &[u8], out: &mut [u8]) -> Result<(usize, usize), common::Error>;
+}

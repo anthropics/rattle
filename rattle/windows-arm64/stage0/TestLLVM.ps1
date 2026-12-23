@@ -178,6 +178,38 @@ fn main() -> u8 {
     v[1]+v[0]
 }
 '@ -Runtime
+Test-Program zeroed -Runtime -Source @'
+fn zeros<T: std::vec::Zeroable + Copy>(count: usize) -> Vec<T> {
+    let mut v = Vec::new();
+    v.extend_zeroed(count);
+    v
+}
+fn main() -> u8 {
+    let mut v: Vec<u16> = zeros(3);
+    v[0] = 42;
+    v[1] = 99;
+    v.truncate(1);
+    v.extend_zeroed(2);
+    if v[1] != 0 || v[2] != 0 { return 1; }
+    v.extend_zeroed(4);
+    if v.len() != 7 || v[6] != 0 { return 2; }
+    if 0u16.leading_zeros() != 16 || 8u16.leading_zeros() != 12 { return 3; }
+    if 0u32.trailing_zeros() != 32 || 8u32.trailing_zeros() != 3 { return 4; }
+    v[0] as u8
+}
+'@
+# An unused direction can have a declaration with no implementation.
+# A call from any reachable function still rejects the entire build.
+Test-Program unusedImport @'
+unsafe extern "Rattle" { safe fn missing() -> u8; }
+fn other() -> u8 { missing() }
+fn main() -> u8 { 42 }
+'@
+Test-Program usedImport @'
+unsafe extern "Rattle" { safe fn missing() -> u8; }
+fn other() -> u8 { missing() }
+fn main() -> u8 { other() }
+'@ 'LLVM emission failed*'
 Test-Program planner @'
 #[derive(Drop)]
 struct Header<'a> { lengths: &'a [u8], cost: u32 }

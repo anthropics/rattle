@@ -36,3 +36,34 @@ uint32_t rt_write(const uint8_t *buffer, uint32_t length) {
     }
     return done;
 }
+
+// Parse one optional unsigned decimal argument without a CRT. The executable
+// name may contain quoted spaces. Reject extra arguments and noncanonical
+// numbers. UINT32_MAX is reserved for invalid input.
+uint32_t rt_decimal_arg(uint32_t fallback) {
+    const WCHAR *p = GetCommandLineW();
+    int quoted = 0;
+    while (*p && (quoted || (*p != ' ' && *p != '\t'))) {
+        if (*p == '"') quoted = !quoted;
+        ++p;
+    }
+    if (quoted) return UINT32_MAX;
+    while (*p == ' ' || *p == '\t') ++p;
+    if (!*p) return fallback;
+    quoted = *p == '"';
+    if (quoted) ++p;
+    if (*p < '0' || *p > '9') return UINT32_MAX;
+    if (*p == '0' && p[1] >= '0' && p[1] <= '9') return UINT32_MAX;
+    uint32_t value = 0;
+    while (*p >= '0' && *p <= '9') {
+        uint32_t digit = *p++ - '0';
+        if (value > (UINT32_MAX - digit) / 10) return UINT32_MAX;
+        value = value * 10 + digit;
+    }
+    if (quoted) {
+        if (*p != '"') return UINT32_MAX;
+        ++p;
+    }
+    while (*p == ' ' || *p == '\t') ++p;
+    return *p ? UINT32_MAX : value;
+}
