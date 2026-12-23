@@ -36,6 +36,32 @@ function Test-Program([string]$Name, [string]$Source, [string]$Reject, [switch]$
     Write-Host "$Name returned 42 at -O0 and -O2."
 }
 Test-Program aggregate
+Test-Program checkedSlices @'
+fn main() -> u8 {
+    let bytes: &[u8] = b"abcba";
+    if let Some(_) = bytes.get(4..2) { return 1; }
+    if let Some(_) = bytes.get(..6) { return 2; }
+    if let Some(_) = bytes.get(usize::MAX..) { return 3; }
+    let Some(mid) = bytes.get(1..4) else { return 4; };
+    let expected: &[u8] = b"bcb";
+    if mid != expected { return 5; }
+    let Some(end) = bytes.get(5..) else { return 6; };
+    if !end.is_empty() { return 7; }
+    let Some(rest) = bytes.strip_prefix(b"") else { return 8; };
+    if rest != bytes { return 9; }
+    let mut iter = bytes.iter();
+    let Some(first) = iter.position(|b| *b == b'b') else { return 10; };
+    let Some(second) = iter.position(|b| *b == b'b') else { return 11; };
+    if first != 1 || second != 1 { return 12; }
+    if let Some(_) = iter.position(|b| *b == b'b') { return 13; }
+    if let Some(_) = iter.position(|_| true) { return 14; }
+    if let Some(_) = usize::MAX.checked_add(1) { return 15; }
+    let Some(max) = (usize::MAX - 1).checked_add(1) else { return 16; };
+    if max != usize::MAX { return 17; }
+    if u64::from_le_bytes([1, 2, 3, 4, 5, 6, 7, 255]) != 0xff07060504030201 { return 18; }
+    42
+}
+'@
 if ($Smoke) { return }
 Test-Program stage0
 Test-Program adler32

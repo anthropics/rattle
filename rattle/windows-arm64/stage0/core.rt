@@ -16,6 +16,18 @@ impl<'a, T> RefSlice<'a, T> {
     pub fn len(&self) -> usize { self.len }
     pub fn is_empty(&self) -> bool { self.len == 0 }
 
+    pub fn split_at_checked(self, middle: usize) -> Option<(&'a [T], &'a [T])> {
+        if middle > self.len { None } else { Some(self.split_at(middle)) }
+    }
+
+    pub fn get<R: SliceRange>(self, range: R) -> Option<&'a [T]> {
+        let (start, end) = range.bounds(self.len);
+        if start > end || end > self.len { return None; }
+        Some(self.split_at(end).0.split_at(start).1)
+    }
+
+    pub fn iter(self) -> SliceIter<'a, T> { SliceIter { slice: self, next: 0 } }
+
     pub fn split_at(self, middle: usize) -> (&'a [T], &'a [T]) {
         // Checked subtraction rejects a split past the end before forming the pointer.
         let tail = self.len - middle;
@@ -24,6 +36,28 @@ impl<'a, T> RefSlice<'a, T> {
             RefSlice { start: self.start, len: middle },
             RefSlice { start: ptr::with_addr(self.start, address), len: tail },
         )
+    }
+}
+
+impl<'a> RefSlice<'a, u8> {
+    pub fn strip_prefix(self, prefix: &[u8]) -> Option<&'a [u8]> {
+        let (head, rest) = self.split_at_checked(prefix.len())?;
+        if head == prefix { Some(rest) } else { None }
+    }
+}
+
+#[derive(Drop)]
+pub struct SliceIter<'a, T> { slice: &'a [T], next: usize }
+
+impl<'a, T> SliceIter<'a, T> {
+    pub fn position<F: FnMut(&'a T) -> bool>(&mut self, mut test: F) -> Option<usize> {
+        let start = self.next;
+        while self.next < self.slice.len() {
+            let at = self.next;
+            self.next += 1;
+            if test(&self.slice[at]) { return Some(at - start); }
+        }
+        None
     }
 }
 
@@ -84,6 +118,10 @@ impl<'a, T: Copy> MutSlice<'a, T> {
 
 impl usize {
     pub const MAX: usize = 0xffff_ffff_ffff_ffff;
+
+    pub fn checked_add(self, right: usize) -> Option<usize> {
+        if right > usize::MAX - self { None } else { Some(self + right) }
+    }
 
     pub fn saturating_add(self, right: usize) -> usize {
         if right > usize::MAX - self { usize::MAX } else { self + right }
@@ -181,6 +219,22 @@ pub struct Range<T> { pub start: T, pub end: T }
 pub struct RangeFrom<T> { pub start: T }
 #[lang = "range_to"]
 pub struct RangeTo<T> { pub end: T }
+
+pub trait SliceRange {
+    fn bounds(self, len: usize) -> (usize, usize);
+}
+
+impl SliceRange for Range<usize> {
+    fn bounds(self, len: usize) -> (usize, usize) { (self.start, self.end) }
+}
+
+impl SliceRange for RangeTo<usize> {
+    fn bounds(self, len: usize) -> (usize, usize) { (0, self.end) }
+}
+
+impl SliceRange for RangeFrom<usize> {
+    fn bounds(self, len: usize) -> (usize, usize) { (self.start, len) }
+}
 
 #[lang = "subslice"]
 pub trait SliceIndex<S> {
@@ -291,6 +345,16 @@ impl u64 {
 
     pub fn abs_diff(self, right: u64) -> u64 {
         if self < right { right - self } else { self - right }
+    }
+
+    pub fn from_le_bytes(bytes: [u8; 8]) -> u64 {
+        let mut value: u64 = 0;
+        let mut i: usize = 0;
+        while i < 8 {
+            value |= (bytes[i] as u64) << (8 * i);
+            i += 1;
+        }
+        value
     }
 
     pub fn to_le_bytes(self) -> [u8; 8] {

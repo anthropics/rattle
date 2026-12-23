@@ -247,7 +247,12 @@ loads and stores. The [LLVM core](stage0/core.rt) provides `Option`,
 operations. `copy_from_slice` requires equal lengths and copyable elements.
 Slice indexing uses the bounds checks emitted by the reference front end.
 Checked slicing supports `a[..end]`, `a[start..]` and `a[start..end]`.
-The core also provides byte-slice equality and wrapping arithmetic.
+For shared slices, `get` accepts those ranges and `split_at_checked`
+accepts a split point. Both return `None` for invalid bounds. The core
+also supports slice searches with `iter().position(...)`, byte-slice
+equality and `strip_prefix`, wrapping arithmetic, `usize::checked_add`
+and `u64::from_le_bytes`. These operations support the upstream
+[compiler file-header test](Bootstrap.md#native-compiler-file-headers).
 The LLVM emitter handles leading and trailing zero counts, strict `i32` to `f32`
 conversion for magnitudes up to 2²⁴ and `f32::to_bits`. Other floating-point
 operations remain unsupported.

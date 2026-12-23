@@ -65,10 +65,10 @@ The diagnostic does not identify a particular missing import.
 
 The library probes include their compiler dependencies in build order
 and use Windows Stage 0 [core](stage0/core.rt) and [std](stage0/std/lib.rt).
-The driver exposes all earlier libraries to each later one. Only the two
-native controls run generated code.
+The driver exposes all earlier libraries to each later one. The three
+native controls run generated code. The other probes stop at MIR.
 
-| Input | Change in the probe | First result |
+| Input | Change in the probe | Result |
 | --- | --- | --- |
 | [step.rt](../compiler/base/stack/src/step.rt) | Unchanged module in a harness matching `Step::Call(40, 2)` | Native exit 42 |
 | [wide_limits](../compiler/limits/optimizing/src/lib.rt) | Windows target, harness doubles `REGISTER_BITS` | Native exit 42 |
@@ -76,32 +76,44 @@ native controls run generated code.
 | [limits](../compiler/limits/src/lib.rt) | Windows target | No such macro |
 | [machine](../compiler/backend/x86/machine/src/lib.rt) | Windows target | Core lacks a trait |
 | [memo](../compiler/base/memo/src/lib.rt) | Windows target | Unresolved import |
-| [file_header](../compiler/cli/header/src/lib.rt) | Windows target | No such method |
+| [file_header](../compiler/cli/header/src/lib.rt) | Windows target, header and version round trip | Native exit 42 |
 
 Individual enum tests failed deriving `Debug` (missing macro), `Eq`
 (missing trait) and `PartialEq` (unsatisfied bound). Separate probes
 also failed to resolve `std::process::ExitCode`, `std::env::try_args`,
 `std::fs::File`, `std::io::Write`, `std::sync::KeyedOnce` and
-`std::marker::Model`. The current runtime also lacks `String` and
-`split_at_checked` on byte slices.
+`std::marker::Model`. The current runtime also lacks `String`. The
+`split_at_checked` probe now produces MIR.
+
+## Native compiler file headers
+
+```powershell
+./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Probe file_header
+```
+
+The [test program](stage0/bootstrap/file_header.rt) uses the upstream
+`Header::to_bytes`, `Header::split`, `push_versions` and `split_versions`.
+It compares the serialized bytes with a fixed example, then reads them
+back and checks that the trailing payload is intact. It covers empty and
+258-byte version blocks, malformed headers, oversized lengths and every
+truncated prefix of the example. Any failure stops the readiness check.
+
+This exercises the in-memory file format with synthetic version bytes.
+[The CLI](../compiler/cli/src/header.rt) still needs to check the compiler
+hash, file kind and version contents, and read and write real files.
 
 ## Next milestones
 
-1. **Start with a file-header round trip.** Extend the Windows library
-   for checked slice access, prefix matching, byte iteration and
-   little-endian decoding. Compile the existing `file_header` with only
-   its target changed. Write and read back a header and version block,
-   and reject truncated input.
-2. **Bring up the bootstrap CLI.** Add strings, argument handling, file
+1. **Bring up the bootstrap CLI.** Add strings, argument handling, file
    operations, diagnostics and the required synchronization interfaces.
    [Disk I/O](../compiler/cli/src/disk.rt) uses Unix extensions.
    The [reference entry check](../reference/src/Program/Crates.antt)
    requires a safe `fn main() -> u8` while the CLI returns `ExitCode`.
-3. **Build across crates.** Generate the missing roots and support staged
+2. **Build across crates.** Generate the missing roots and support staged
    dependency interfaces. Stage 0 currently encodes all inputs in one AnTT
    evaluation. Upstream builds interfaces, codegen interfaces and objects
    per crate.
-4. **Emit Windows programs from Rattle.** The [driver](../compiler/driver/src/outputs.rt)
+3. **Emit Windows programs from Rattle.** The [driver](../compiler/driver/src/outputs.rt)
    selects `X64Linux` and the [backend](../compiler/backend/codegen/src/program.rt)
    selects Linux startup. Stage 1 needs a Windows ARM64 output path to
    build Stage 2. The full compiler also links a Rust AnTT image through

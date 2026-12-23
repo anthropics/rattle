@@ -1,0 +1,46 @@
+#![targets("aarch64-windows")]
+
+use file_header::{Header, push_versions, split_versions};
+
+// Check the wire format independently of the parser using synthetic
+// compiler, version and payload bytes.
+fn main() -> u8 {
+    let compiler: &[u8] = b"abc123";
+    let kind: &[u8] = b"interface";
+    let versions: &[u8] = b"\x00\xff\n";
+    let payload: &[u8] = b"\x80body";
+    let mut file = Header { compiler, kind }.to_bytes();
+    push_versions(&mut file, versions);
+    let expected: &[u8] = b"rattle abc123 interface\n\x03\x00\x00\x00\x00\x00\x00\x00\x00\xff\n";
+    if file.as_slice() != expected { return 1; }
+
+    // Every strict prefix cuts off a delimiter, the length or a version byte.
+    let mut i: usize = 0;
+    while i < file.len() {
+        if let Some((_, rest)) = Header::split(&file.as_slice()[..i]) {
+            if let Some(_) = split_versions(rest) { return 2; }
+        }
+        i += 1;
+    }
+
+    file.extend_from_slice(payload);
+    let Some((header, rest)) = Header::split(file.as_slice()) else { return 3; };
+    if header.compiler != compiler || header.kind != kind { return 4; }
+    let Some((read, tail)) = split_versions(rest) else { return 5; };
+    if read != versions || tail != payload { return 6; }
+
+    if let Some(_) = Header::split(b"ratTle abc123 interface\n") { return 7; }
+    if let Some(_) = Header::split(b"rattle abc123\n") { return 8; }
+    if let Some(_) = split_versions(&[255u8; 8]) { return 9; }
+    if let Some(_) = split_versions(&[0, 0, 0, 0, 0, 0, 0, 1]) { return 10; }
+
+    let mut blocks = Vec::new();
+    push_versions(&mut blocks, b"");
+    let long = [37u8; 258];
+    push_versions(&mut blocks, &long);
+    let Some((empty, next)) = split_versions(blocks.as_slice()) else { return 11; };
+    if !empty.is_empty() || next[0] != 2 || next[1] != 1 { return 12; }
+    let Some((large, end)) = split_versions(next) else { return 13; };
+    if large != long.as_slice() || !end.is_empty() { return 14; }
+    42
+}

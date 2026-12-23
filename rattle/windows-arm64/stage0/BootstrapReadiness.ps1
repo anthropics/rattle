@@ -161,7 +161,8 @@ fn main() -> u8 {
     Invoke-Probe limits -Library compiler/limits
     Invoke-Probe machine -Library compiler/backend/x86/machine
     Invoke-Probe memo -Library compiler/base/memo
-    Invoke-Probe file_header -Library compiler/cli/header:file_header
+    $headerTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/file_header.rt" -Raw
+    Invoke-Probe file_header -Library compiler/cli/header:file_header -Main $headerTest -Native
 
     # Resolve each requirement separately because the reference reports only the first error.
     foreach ($item in 'process::ExitCode','fs::File','io::Write','sync::KeyedOnce','marker::Model','env::try_args') {
