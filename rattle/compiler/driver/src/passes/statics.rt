@@ -95,7 +95,7 @@ pub(super) fn static_of(items: &Items, elaborated: &Elaborated, computes: bool) 
     let Some(item) = items.find(*id) else {
         return None;
     };
-    if matches!(item.kind(), ItemKind::Static(_)) {
+    if matches!(item.kind(), ItemKind::Static(_, _)) {
         return Some(*id);
     }
     // A constant that is a method has promoted its value.
@@ -292,5 +292,5 @@ fn add_if_static(ids: &mut HashSet<ItemId>, item: &Item)
 fn is_static(item: &Item) -> bool
     ensures { (items : _) → result ≡ is_promoted items [ item.now ] item.now.path.id }
 {
-    matches!(item.kind(), ItemKind::Static(_))
+    matches!(item.kind(), ItemKind::Static(_, _))
 }

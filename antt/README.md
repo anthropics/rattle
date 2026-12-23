@@ -2,7 +2,7 @@
 
 > 简体中文：[README.zh.md](README.zh.md)
 
-Research preview from Anthropic. Upstream does not accept contributions; this copy, in the [rattle_for_deepseek_harness](../README.md) fork, does: see [CONTRIBUTING.yaml](../CONTRIBUTING.yaml).
+Research preview from Anthropic. Upstream does not accept contributions; this copy, in the [Rattle CN](../README.md) fork, does: see [CONTRIBUTING.yaml](../CONTRIBUTING.yaml).
 
 Copyright 2026 Anthropic PBC
 

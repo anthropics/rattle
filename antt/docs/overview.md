@@ -2,7 +2,7 @@
 
 The long form of `README.md`. Paths are from AnTT's folder.
 
-Research preview from Anthropic. Upstream does not accept contributions; this copy, in the [rattle_for_deepseek_harness](../../README.md) fork, does: see [CONTRIBUTING.yaml](../../CONTRIBUTING.yaml).
+Research preview from Anthropic. Upstream does not accept contributions; this copy, in the [Rattle CN](../../README.md) fork, does: see [CONTRIBUTING.yaml](../../CONTRIBUTING.yaml).
 
 Copyright 2026 Anthropic PBC
 

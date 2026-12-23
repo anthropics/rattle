@@ -1,5 +1,7 @@
 # Rattle
 
+> 这是 Rattle CN 里的 Rattle 副本。分支总览见 [README.zh.md](../README.zh.md)，本分支对上游文件的改动见 [FORK-CHANGES.yaml](../FORK-CHANGES.yaml)。
+>
 > English: [README.md](README.md)
 
 本文件夹包含 Rattle 语言：编译器、程序逻辑、标准库与示例。如果你是 Rattle 新手，请先按下方[构建编译器](#从源码构建)，然后阅读[指南](docs/GUIDE.zh.md)。

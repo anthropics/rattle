@@ -212,7 +212,7 @@ fn code_of<'a>(known: Known<'_>, member: &'a Member) -> Code<'a> {
             member.written.item(),
             matches!(it.implementation(), types::Implementation::Written),
         ),
-        ItemKind::Const(_) | ItemKind::Static(_) | ItemKind::ThreadLocal(_) => body_of(
+        ItemKind::Const(_) | ItemKind::Static(_, _) | ItemKind::ThreadLocal(_) => body_of(
             member.written.item(),
             false,
         ),

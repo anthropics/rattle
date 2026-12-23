@@ -144,7 +144,7 @@ fn find<'a>(session: &'a Session, local: &'a [types::Item], id: ItemId) -> Optio
 fn is_value(session: &Session, local: &[types::Item], id: ItemId) -> bool {
     matches!(
         find(session, local, id),
-        Some(it) if it.constant().is_some() || matches!(it.kind(), ItemKind::Static(_))
+        Some(it) if it.constant().is_some() || matches!(it.kind(), ItemKind::Static(_, _))
     )
 }
 

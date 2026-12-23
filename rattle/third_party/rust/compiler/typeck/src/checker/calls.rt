@@ -148,7 +148,12 @@ impl<'src> Checker<'src> {
                 (ExprKind::Const(id, self.cx.add_types(arguments)), ty)
             }
             ItemKind::Function(it) => return self.function_pointer(span, item, it, arguments),
-            ItemKind::Static(ty) => (ExprKind::Static(id), *ty),
+            ItemKind::Static(ty, false) => (ExprKind::Static(id), *ty),
+            // A `static mut` may be written, so a use of it has to be `unsafe`.
+            ItemKind::Static(ty, true) => {
+                self.require_unsafe(span);
+                (ExprKind::Static(id), *ty)
+            }
             // Safe code could use the constant, and keep it beyond the thread.
             ItemKind::ThreadLocal(_) if self.is_constant => {
                 return self.reject(span, Error::ThreadLocalInConstant);

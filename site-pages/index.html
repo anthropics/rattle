@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>rattle_for_deepseek_harness — Rattle, a Rust-like language with machine-checked proofs</title>
-<meta name="description" content="rattle_for_deepseek_harness is a community fork of Rattle, a Rust-like, dependently-typed language whose contracts and proofs are written in AnTT. It merges the Open Rattle branch and ships a DeepSeek Harness plugin, with English and 简体中文 documentation.">
+<title>Rattle CN — Rattle, a Rust-like language with machine-checked proofs</title>
+<meta name="description" content="Rattle CN is a community fork of Rattle, a Rust-like, dependently-typed language whose contracts and proofs are written in AnTT. It merges the Open Rattle branch and ships a DeepSeek Harness plugin, with English and 简体中文 documentation.">
 <link rel="canonical" href="https://rattle.fur0.com/">
 <link rel="alternate" hreflang="en" href="https://rattle.fur0.com/">
 <link rel="alternate" hreflang="zh-CN" href="https://rattle.fur0.com/zh/">
@@ -15,8 +15,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=Inter:wght@400;500;700&amp;family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+SC:wght@400;700&amp;display=swap">
 <link rel="stylesheet" href="assets/style.css">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="rattle_for_deepseek_harness">
-<meta property="og:title" content="rattle_for_deepseek_harness — Rattle, a Rust-like language with machine-checked proofs">
+<meta property="og:site_name" content="Rattle CN">
+<meta property="og:title" content="Rattle CN — Rattle, a Rust-like language with machine-checked proofs">
 <meta property="og:description" content="A Rust-like, dependently-typed language with a self-hosted compiler and a verified backend. Contracts and proofs in AnTT. English and 简体中文.">
 <meta property="og:url" content="https://rattle.fur0.com/">
 <meta property="og:image" content="https://rattle.fur0.com/assets/logo.svg">
@@ -26,14 +26,14 @@
   "@graph": [
     {
       "@type": "WebSite",
-      "name": "rattle_for_deepseek_harness",
-      "alternateName": ["Rattle", "Open Rattle branch merged"],
+      "name": "Rattle CN",
+      "alternateName": ["Rattle CN", "Rattle"],
       "url": "https://rattle.fur0.com/",
       "inLanguage": ["en", "zh-CN"]
     },
     {
       "@type": "SoftwareSourceCode",
-      "name": "rattle_for_deepseek_harness",
+      "name": "Rattle CN",
       "programmingLanguage": ["Rattle", "AnTT", "Rust"],
       "codeRepository": "https://github.com/xiaohuangbo/rattle_for_deepseek_harness",
       "license": "https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/LICENSE"
@@ -47,10 +47,11 @@
 
 <nav class="top">
   <div class="wrap">
-    <a class="brand" href="./"><img src="assets/logo.svg" alt="">rattle_for_deepseek_harness</a>
+    <a class="brand" href="./"><img src="assets/logo.svg" alt="">Rattle CN</a>
     <ul>
       <li><a href="#what">What it is</a></li>
       <li><a href="#start">Quick start</a></li>
+      <li><a href="#install">Install</a></li>
       <li><a href="#tree">Repository</a></li>
       <li><a href="#docs">Docs</a></li>
       <li><a href="#license">License</a></li>
@@ -70,7 +71,7 @@
     <div class="wrap hero-grid">
       <div class="hero-copy">
       <p class="claim">The most Chinese-friendly Rattle fork</p>
-      <h1>Rattle<span class="accent">.</span></h1>
+      <h1>Rattle CN<span class="accent">.</span></h1>
       <p class="tagline">A Rust-like, dependently-typed language whose programs carry machine-checked proofs — one modular language for front end and back end.</p>
       <p class="platforms">Linux · macOS · Windows · iOS · Android · web · x86-64 · ARM64 · RISC-V</p>
       <div class="hero-cta">
@@ -88,7 +89,7 @@
 }</code></pre>
     </div>
     <div class="wrap">
-      <p class="note">This is <strong>rattle_for_deepseek_harness</strong>, a community fork. It merges the <a href="https://github.com/openrattleorg/rattle">Open Rattle</a> branch (1,815 commits) on top of Anthropic's research preview, and adds a <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> plugin. Not affiliated with Anthropic, and not the Open Rattle repository.</p>
+      <p class="note">This is <strong>Rattle CN</strong>, a community fork. It merges the <a href="https://github.com/openrattleorg/rattle">Open Rattle</a> branch (1,815 commits) on top of Anthropic's research preview, and adds a <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> plugin. Not affiliated with Anthropic, and not the Open Rattle repository.</p>
     </div>
   </header>
 
@@ -128,6 +129,60 @@ cd ../rattle
 ./bootstrap.sh
 # prints: The compiler is build/rattle, and no theorem covers it</code></pre>
       <p class="note">The compiler binary is not covered by a theorem — that is printed by the bootstrap script itself, and it is the reason the toolchain is described as a research preview.</p>
+    </div>
+  </section>
+
+
+  <section class="alt" id="install">
+    <div class="wrap">
+      <h2>Install and use it</h2>
+      <p class="intro">Three commands, one per platform. The package manager runs today on Python 3.11+; the proof checker builds with Cargo; the compiler is a longer, self-hosted build on x86-64 Linux.</p>
+      <div class="install-grid">
+        <div class="install">
+          <h3>Linux · bash</h3>
+          <pre><code>git clone https://github.com/xiaohuangbo/rattle_for_deepseek_harness
+cd rattle_for_deepseek_harness
+
+# the package manager (Python 3.11+, no compiler needed)
+python3 rattle-pm/python/rattle-pm new hello
+(cd hello &amp;&amp; python3 ../rattle-pm/python/rattle-pm install)
+
+# the proof checker (Cargo)
+(cd antt &amp;&amp; cargo build --release -p antt -p antt-core \
+  &amp;&amp; target/release/antt check lib)
+
+# the compiler (x86-64 Linux, hours, 32 GiB)
+(cd rattle &amp;&amp; ./bootstrap.sh build/rattle)</code></pre>
+        </div>
+        <div class="install">
+          <h3>macOS · bash / zsh</h3>
+          <pre><code># AnTT builds natively on Apple silicon
+git clone https://github.com/xiaohuangbo/rattle_for_deepseek_harness
+cd rattle_for_deepseek_harness
+python3 rattle-pm/python/rattle-pm new hello
+
+(cd antt &amp;&amp; cargo build --release -p antt -p antt-core \
+  &amp;&amp; target/release/antt check lib)
+
+# the compiler needs an x86-64 Linux VM
+# (UTM, VirtualBox or a cloud box), then the Linux commands above</code></pre>
+        </div>
+        <div class="install">
+          <h3>Windows · PowerShell</h3>
+          <pre><code># WSL2 gives you the Linux toolchain unchanged
+wsl --install -d Ubuntu
+# reopen PowerShell, then:
+wsl
+# inside Ubuntu, the Linux commands above:
+git clone https://github.com/xiaohuangbo/rattle_for_deepseek_harness
+cd rattle_for_deepseek_harness
+python3 rattle-pm/python/rattle-pm new hello
+
+# from PowerShell, the package manager alone:
+py -3 rattle-pm\python\rattle-pm new hello</code></pre>
+        </div>
+      </div>
+      <p class="note">The package manager is the Python prototype (<code>rattle-pm/python/</code>); the Rattle port beside it compiles once the compiler is rebuilt. A package is a git repo tagged <code>vX.Y.Z</code> with a <code>rattle.toml</code> at its root, and nothing in it runs when it is fetched.</p>
     </div>
   </section>
 
@@ -173,6 +228,7 @@ cd ../rattle
           <tr><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/rattle/docs/THREAT_MODEL.md">THREAT_MODEL.md</a> · <a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/rattle/docs/THREAT_MODEL_DETAILS.md">DETAILS</a></td><td>What is trusted, what is proved, and what is not.</td></tr>
           <tr><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/tree/main/skills">skills/</a></td><td>Agent skills for writing Rattle and AnTT correctly.</td></tr>
           <tr><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/tree/main/dsh-plugin">dsh-plugin/README.md</a> · <a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/dsh-plugin/README.zh.md">中文</a></td><td>Installing and using the DeepSeek Harness plugin.</td></tr>
+          <tr><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/WALLS-FINDINGS.md">WALLS-FINDINGS.md</a></td><td>The seven limits this fork checked, one by one, with the evidence for each.</td></tr>
         </tbody>
       </table>
     </div>
@@ -415,7 +471,7 @@ cd ../rattle
         </ul>
       </div>
     </div>
-    <p class="small-print">Built from <code>site-pages/</code> by the <code>github-pages</code> workflow. Rattle and AnTT are the work of their respective authors; this fork is not affiliated with or endorsed by Anthropic.</p>
+    <p class="small-print">Rattle CN is built from <code>site-pages/</code> by the <code>github-pages</code> workflow. Rattle and AnTT are the work of their respective authors; this fork is not affiliated with or endorsed by Anthropic.</p>
   </div>
 </footer>
 

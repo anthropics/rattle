@@ -1,0 +1,14 @@
+# Copyright 2026 Open Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+load("//tests:defs.bzl", "program_test")
+
+# Two listeners share one port through `SO_REUSEPORT`, and each connection is answered by `sendfile`
+# from a file that the program writes itself. The output was written by hand.
+program_test(
+    name = "reuseport",
+    interpret = False,
+    loopback = True,
+    output = "expected.txt",
+    deps = ["//library/std"],
+)

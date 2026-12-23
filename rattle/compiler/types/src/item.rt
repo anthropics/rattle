@@ -591,7 +591,9 @@ pub enum ItemKind {
     Function(Signature),
     Alias(Ty),
     Const(Ty),
-    Static(Ty),
+    /// A `static`, and whether it is written `static mut`. A mutable one may be
+    /// written, which is why a use of it has to be `unsafe`.
+    Static(Ty, bool),
     ThreadLocal(Ty),
 }
 
@@ -628,9 +630,10 @@ impl Encode for ItemKind {
                 5u8.encode(out);
                 it.encode(out);
             }
-            ItemKind::Static(it) => {
+            ItemKind::Static(it, is_mutable) => {
                 6u8.encode(out);
                 it.encode(out);
+                is_mutable.encode(out);
             }
             ItemKind::ThreadLocal(it) => {
                 7u8.encode(out);
@@ -648,7 +651,7 @@ impl Encode for ItemKind {
             3 => Ok(ItemKind::Function(Signature::decode(input)?)),
             4 => Ok(ItemKind::Alias(Ty::decode(input)?)),
             5 => Ok(ItemKind::Const(Ty::decode(input)?)),
-            6 => Ok(ItemKind::Static(Ty::decode(input)?)),
+            6 => Ok(ItemKind::Static(Ty::decode(input)?, bool::decode(input)?)),
             7 => Ok(ItemKind::ThreadLocal(Ty::decode(input)?)),
             _ => Err(input.error(DecodeErrorKind::InvalidValue)),
         }

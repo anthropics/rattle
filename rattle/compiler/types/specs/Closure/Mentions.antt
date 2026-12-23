@@ -81,7 +81,7 @@ type_of (ItemKind.Impl it) = Some it.self_ty
 type_of (ItemKind.Function it) = Some it.ty
 type_of (ItemKind.Alias ty) = Some ty
 type_of (ItemKind.Const ty) = Some ty
-type_of (ItemKind.Static ty) = Some ty
+type_of (ItemKind.Static ty _) = Some ty
 type_of (ItemKind.ThreadLocal ty) = Some ty
 type_of _ = None
 

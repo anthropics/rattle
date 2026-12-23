@@ -79,7 +79,7 @@ pub fn define_linked_header(generated: &mut Module, ty: &Declared) -> Defined {
 fn may_have_header(item: &Item) -> bool {
     !matches!(
         item.kind(),
-        ItemKind::Alias(_) | ItemKind::Static(_) | ItemKind::ThreadLocal(_)
+        ItemKind::Alias(_) | ItemKind::Static(_, _) | ItemKind::ThreadLocal(_)
     )
 }
 

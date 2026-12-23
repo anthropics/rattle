@@ -271,6 +271,17 @@ def _imports_impl(ctx):
 
 def _hosted_binary_impl(ctx):
     crate = ctx.attr.crate[CrateInfo]
+    if ctx.attr.proved:
+        # Linking a proved image: the crate's own theorem is already checked, so the shared object
+        # keeps the memory safety that the unproved link drops. The crate has to carry a ProofInfo,
+        # which is what `proved = True` on the crate itself gives.
+        if ProofInfo not in ctx.attr.crate:
+            fail("`%s` has `proved = True`, so its crate needs a ProofInfo, which means `proved = True` on the crate too" % ctx.label)
+        proof = ctx.attr.crate[ProofInfo]
+        options = ["--image", ctx.executable.image.path] + _level_options(ctx) + _runtime_options(ctx)
+        listed = ctx.actions.declare_file(ctx.label.name + ".verdict.axioms")
+        executable = prove_and_compile(ctx, proof, options, _hints(ctx, crate), [ctx.executable.image] + _profile(ctx), [listed])
+        return [crate, DefaultInfo(executable = _publish(ctx, executable))]
     executable = _link(ctx, "link", "unproved", _unproved_objects(ctx, crate), [ctx.executable.image])
     return [crate, DefaultInfo(executable = _publish(ctx, executable))]
 
@@ -362,7 +373,17 @@ _shims = rule(implementation = _shims_impl, attrs = _ATTRIBUTES)
 _imports = rule(implementation = _imports_impl, attrs = _LINK_ATTRIBUTES)
 _hosted_binary = rule(
     implementation = _hosted_binary_impl,
-    attrs = _LINK_ATTRIBUTES | _RUNTIME_CONFIG | {"image": attr.label(executable = True, cfg = "target")},
+    attrs = _LINK_ATTRIBUTES | PROOF_ATTRIBUTES | _RUNTIME_CONFIG | {
+        "const_eval": attr.bool(doc = "Its constants run another crate's `const fn`, or need the layout of another crate's type."),
+        "root": attr.label(doc = "The file of the crate's root module, for `proved = True`.", allow_single_file = [".rs", ".rt"]),
+        "srcs": attr.label_list(doc = "All the crate's source files, and those that they include, for `proved = True`.", allow_files = True),
+        "with_tests": attr.label(doc = "Its NAME.tests, for `proved = True`."),
+        "proves_on_build": attr.bool(doc = "For `proved = True`: whether the theorem runs as part of this build.", default = True),
+        "deps": attr.label_list(doc = "The crates that this one names, as a `rattle_binary` lists them.", providers = [CrateInfo]),
+        # Off by default: the historical behaviour of `rattle_join` is an unproved link.
+        "proved": attr.bool(doc = "Whether to check the crate's theorem before linking, so the shared object keeps its proofs. Off by default, as `rattle_join` has always been.", default = False),
+        "image": attr.label(executable = True, cfg = "target"),
+    },
     executable = True,
 )
 _conditional_binary = rule(

@@ -25,7 +25,7 @@ impl Item {
             }
             ItemKind::Alias(ty) => ItemKind::Alias(new.at(*ty)),
             ItemKind::Const(ty) => ItemKind::Const(new.at(*ty)),
-            ItemKind::Static(ty) => ItemKind::Static(new.at(*ty)),
+            ItemKind::Static(ty, is_mutable) => ItemKind::Static(new.at(*ty), *is_mutable),
             ItemKind::ThreadLocal(ty) => ItemKind::ThreadLocal(new.at(*ty)),
         };
 

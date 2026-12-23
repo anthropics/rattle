@@ -28,6 +28,9 @@ use std::env;
 use std::fs;
 use std::io::{self, Write};
 use std::process::ExitCode;
+use std::path::Path;
+
+use crate::toml::{Table, Value};
 
 const VERSION: &str = "0.1.0";
 
@@ -42,7 +45,7 @@ fn die(message: &str) -> ! {
 /// Print a line and flush, so a reader sees it before the next command runs.
 #[unconfined]
 fn say(line: &str) {
-    let out = io::stdout();
+    let mut out = io::stdout();
     let _ = out.write_all(line.as_bytes());
     let _ = out.write_all(b"\n");
     let _ = out.flush();
@@ -301,6 +304,26 @@ fn cmd_install(frozen: bool) -> Result<(), String> {
                     say(&format!("rattle-pm: warning: {name}: {warning}"));
                 }
                 let dir = lock::store_dir(&name, &rev);
+                // Fetch it once, then pin the exact revision. Without this the
+                // store is empty and `tree_hash` reads a directory that isn't
+                // there.
+                if !Path::new(&dir).exists() {
+                    let mut store = String::from(".rattle/store");
+                    let _ = fs::create_dir_all(&store);
+                    let mut clone = Vec::new();
+                    clone.push(String::from("clone"));
+                    clone.push(url.clone());
+                    clone.push(dir.clone());
+                    git::git(&clone, None)?;
+                    let mut checkout = Vec::new();
+                    checkout.push(String::from("-C"));
+                    checkout.push(dir.clone());
+                    checkout.push(String::from("checkout"));
+                    checkout.push(String::from("--detach"));
+                    checkout.push(rev.clone());
+                    git::git(&checkout, None)?;
+                    store.clear();
+                }
                 let mut entry = Table::new();
                 entry.keys.push((String::from("name"), Value::Text(name)));
                 entry.keys.push((String::from("source"), Value::Text(locked)));
@@ -351,12 +374,15 @@ fn cmd_add(source: &str, name: Option<&str>) -> Result<(), String> {
         }
     };
     let mut dependencies = manifest.table("dependencies").cloned().unwrap_or_else(Table::new);
-    let mut spec = Table::new();
-    spec.keys.push((String::from("git"), Value::Text(url)));
+    // A dependency is one string, `url@tag`, because the TOML reader this crate
+    // writes for is flat: `[dependencies]` holds `name = "value"` lines and
+    // nothing nested. `cmd_install` reads exactly that back.
+    let mut source = url;
     if let Some(tag) = tag {
-        spec.keys.push((String::from("tag"), Value::Text(tag)));
+        source.push('@');
+        source.push_str(&tag);
     }
-    dependencies.tables.push((name.clone(), spec));
+    dependencies.keys.push((name.clone(), Value::Text(source.clone())));
     manifest.tables.push((String::from("dependencies"), dependencies));
 
     let mut text = String::from("[package]\n");
@@ -371,16 +397,11 @@ fn cmd_add(source: &str, name: Option<&str>) -> Result<(), String> {
     text.push_str("\n[dependencies]\n");
     if let Some(table) = manifest.table("dependencies") {
         let mut i = 0;
-        while i < table.tables.len() {
-            let dep = &table.tables[i];
-            text.push_str(&format!("{} = {{ git = ", dep.0));
-            if let Some(Value::Text(url)) = dep.1.get("git") {
-                text.push_str(&toml::show(&Value::Text(url.clone())));
+        while i < table.keys.len() {
+            let dep = &table.keys[i];
+            if let Value::Text(source) = &dep.1 {
+                text.push_str(&format!("{} = {}\n", dep.0, toml::show(&Value::Text(source.clone()))));
             }
-            if let Some(Value::Text(tag)) = dep.1.get("tag") {
-                text.push_str(&format!(", tag = {}", toml::show(&Value::Text(tag.clone()))));
-            }
-            text.push_str(" }\n");
             i += 1;
         }
     }
@@ -404,6 +425,7 @@ fn cmd_check(files: &Vec<String>) -> Result<(), String> {
             return Err(String::from("no specs/ here — twins live beside the code"));
         }
         for entry in fs::read_dir(specs).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
             let path = entry.path();
             let name = path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
             if name.ends_with(".antt") && name != "Lib.antt" {

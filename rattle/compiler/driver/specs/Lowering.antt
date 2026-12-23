@@ -131,7 +131,7 @@ mod _ (items : Items) where
   mod _ (local : List Header) where
     abbrev pub is_promoted : (id : ℕ) → Bool
     is_promoted id =
-        any (λ it. eqb it.path.id id && elim it.kind [ ItemKind.Static _ ↦ true | _ ↦ false ]) local
+        any (λ it. eqb it.path.id id && elim it.kind [ ItemKind.Static _ _ ↦ true | _ ↦ false ]) local
 
     abbrev pub as_code : ℕ × TypedBody → (after : List Call) → List Call
     as_code it after = cond (is_promoted it.0) [] (body local it.0 it.1 ∷ after)

@@ -1,4 +1,4 @@
-# rattle_for_deepseek_harness RFCs
+# Rattle CN RFCs
 
 Big changes start as an RFC (request for comments): a short design document that people discuss before anyone writes the code. The idea comes from [Rust's RFC process](https://github.com/rust-lang/rfcs), scaled down for a young project.
 

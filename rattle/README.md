@@ -1,5 +1,7 @@
 # Rattle
 
+> This is Rattle CN's copy of Rattle. The fork's overview is in [README.md](../README.md); the changes it makes to upstream files are in [FORK-CHANGES.yaml](../FORK-CHANGES.yaml).
+>
 > 简体中文：[README.zh.md](README.zh.md)
 
 This folder contains the Rattle language: its compiler, program logic, standard library and examples. If you are new to Rattle, build the compiler below and then read [the guide](docs/GUIDE.md).

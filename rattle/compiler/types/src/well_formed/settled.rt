@@ -100,7 +100,7 @@ pub(super) fn type_of(item: &Item) -> Option<Ty>
         ItemKind::Function(it) => Some(it.ty()),
         ItemKind::Alias(ty)
         | ItemKind::Const(ty)
-        | ItemKind::Static(ty)
+        | ItemKind::Static(ty, _)
         | ItemKind::ThreadLocal(ty) => Some(*ty),
         _ => None,
     }

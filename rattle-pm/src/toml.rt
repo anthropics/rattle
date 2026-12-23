@@ -9,6 +9,7 @@
 //! not keep.
 
 /// One value: a string, a boolean, or a list of strings.
+#[derive(Clone, Drop)]
 pub enum Value {
     Text(String),
     Flag(bool),
@@ -17,13 +18,13 @@ pub enum Value {
 
 /// A table: its own keys, and the sub-tables under it. `[package]` and
 /// `[dependencies]` are tables; `[[package]]` in the lock is a list of them.
+#[derive(Clone, Drop)]
 pub struct Table {
     pub keys: Vec<(String, Value)>,
     pub tables: Vec<(String, Table)>,
     pub list: Vec<Table>,
 }
 
-#[total]
 impl Table {
     pub fn new() -> Table {
         Table { keys: Vec::new(), tables: Vec::new(), list: Vec::new() }
@@ -142,19 +143,44 @@ pub fn read(text: &str) -> Table {
     let mut root = Table::new();
     let mut section = String::new();
     let mut array = false;
+    // The keys of one `[section]` or one `[[array]]` accumulate here, and the
+    // table is pushed when the next header comes or the text ends. Without
+    // this each `key = value` line would become a table of its own, and
+    // `name` and `rev` of one `[[package]]` would land in different ones.
+    let mut current = Table::new();
+    let mut open = false;
     for raw in text.lines() {
         let line = strip_comment(raw).trim();
         if line.is_empty() {
             continue;
         }
         if line.starts_with("[[") {
+            if open {
+                if array {
+                    root.list.push(current);
+                } else {
+                    root.tables.push((String::from(section), current));
+                }
+            }
             section = unquote(line.split_at(2).1.split_at(line.len() - 4).0);
             array = true;
+            current = Table::new();
+            open = true;
             continue;
         }
         if line.starts_with('[') {
+            if open {
+                if array {
+                    root.list.push(current);
+                } else {
+                    root.tables.push((String::from(section), current));
+                }
+                open = false;
+            }
             section = unquote(line.split_at(1).1.split_at(line.len() - 2).0);
             array = false;
+            current = Table::new();
+            open = true;
             continue;
         }
         let Some(eq) = line.find('=') else { continue };
@@ -170,11 +196,18 @@ pub fn read(text: &str) -> Table {
             Value::List(string_list(value))
         };
         if array {
-            root.list.push(Table { keys: vec![(String::from(key), parsed)], tables: Vec::new(), list: Vec::new() });
+            current.keys.push((String::from(key), parsed));
         } else if section.is_empty() {
             root.keys.push((String::from(key), parsed));
         } else {
-            root.tables.push((section.clone(), Table { keys: vec![(String::from(key), parsed)], tables: Vec::new(), list: Vec::new() }));
+            current.keys.push((String::from(key), parsed));
+        }
+    }
+    if open {
+        if array {
+            root.list.push(current);
+        } else {
+            root.tables.push((String::from(section), current));
         }
     }
     root
@@ -208,7 +241,8 @@ pub fn show(value: &Value) -> String {
                 if i > 0 {
                     out.push_str(", ");
                 }
-                out.push_str(quote(&items[i]));
+                let item = &items[i];
+                out.push_str(&quote(item.as_str()));
                 i += 1;
             }
             out.push(']');

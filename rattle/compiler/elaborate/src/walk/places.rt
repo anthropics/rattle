@@ -52,7 +52,15 @@ impl<'a> Walk<'a> {
         }
         let (ty, span) = (self.tree.ty(expr), self.tree.span(expr));
         if let Some(id) = self.static_at(expr, need) {
-            let reference = self.cx.types.reference(Access::Shared, ty);
+            // A `static mut` is written through the same place, so its reference
+            // has to be mutable; an ordinary `static` stays shared.
+            let access = match self.cx.types.items().find(id) {
+                Some(item) if matches!(item.kind(), crate::ItemKind::Static(_, true)) => {
+                    Access::Unique
+                }
+                _ => Access::Shared,
+            };
+            let reference = self.cx.types.reference(access, ty);
             let place = self.behind(span, reference, Rvalue::Static(id), ty);
             return todo.give_place(self, place);
         }

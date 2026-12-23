@@ -1,0 +1,27 @@
+#!/bin/bash
+# Local hook: check the commit message against Rattle CN's format (CONTRIBUTING.yaml).
+# Install with `git config core.hooksPath tools/hooks`; bypass one commit with --no-verify.
+set -uo pipefail
+top=$(git rev-parse --show-toplevel) || exit 1
+msg="$1"
+if [ ! -f "$top/.github/scripts/commit_message.py" ]; then
+    exit 0
+fi
+if ! python3 -B "$top/.github/scripts/commit_message.py" --message-file "$msg"; then
+    cat >&2 <<'EOF'
+commit-msg: this is Rattle CN's format (CONTRIBUTING.yaml, `commit-messages`):
+
+    rattle/compiler: 让 repr(packed) 的字段不再取整
+
+    Why: place 按字段自己的 align 取整，packed 结构体的 offset 因此不对。
+    What: place 多一个 packed 参数，struct_layout 的 align 跟着变成 1。
+
+    Fixes #123
+    Assisted-by: Codex (gpt-5)
+
+`docs`、`ci`、`site-pages`、`tests` 可以省略 `Why:`；其余面积必须有。
+跳过这次检查：git commit --no-verify
+EOF
+    exit 1
+fi
+exit 0

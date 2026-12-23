@@ -78,7 +78,7 @@ pub fn tree_hash(root: &str) -> Result<String, String> {
     let mut framed = Vec::new();
     let mut i = 0;
     while i < files.len() {
-        let path = files[i];
+        let path = &files[i];
         let bytes = fs::read(path).map_err(|e| format!("reading {path}: {e}"))?;
         let name = path.split_at(root.len()).1;
         let name = if name.starts_with('/') { name.split_at(1).1 } else { name };
@@ -100,13 +100,14 @@ pub fn tree_hash(root: &str) -> Result<String, String> {
 #[total]
 fn collect(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), String> {
     for entry in fs::read_dir(dir).map_err(|e| format!("reading {dir:?}: {e}"))? {
+        let entry = entry.map_err(|e| format!("reading {dir:?}: {e}"))?;
         let path = entry.path();
         let name = path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
         if name == ".git" {
             continue;
         }
         if path.is_dir() {
-            collect(root, &path, out)?;
+            collect(root, path.as_path(), out)?;
         } else {
             out.push(path.to_string_lossy().into_owned());
         }

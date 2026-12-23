@@ -100,7 +100,7 @@ fn signature_of(item: &Item) -> &[Ty] {
         ItemKind::Function(signature) if item.table().has(signature.ty()) => item
             .table()
             .children_at(signature.ty()),
-        ItemKind::Const(ty) | ItemKind::Static(ty) | ItemKind::ThreadLocal(ty) => from_ref(ty),
+        ItemKind::Const(ty) | ItemKind::Static(ty, _) | ItemKind::ThreadLocal(ty) => from_ref(ty),
         _ => &[],
     }
 }

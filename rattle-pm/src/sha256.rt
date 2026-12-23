@@ -109,9 +109,14 @@ pub fn digest(bytes: &[u8]) -> [u8; 32] {
     }
     tail[rest] = 0x80;
     let bits = (bytes.len() as u64).wrapping_mul(8);
+    // The length goes at the end of the block that carries it: offset 56 when
+    // the message fits in one block, offset 120 when the padding needs two.
+    // Writing it at 120 always is what made every input of 1 to 55 bytes hash
+    // wrong, while the empty string and 56 bytes happened to come out right.
+    let base = if rest < 56 { 56 } else { 120 };
     let mut j = 0;
     while j < 8 {
-        tail[128 - 8 + j] = (bits >> (56 - 8 * j)) as u8;
+        tail[base + j] = (bits >> (56 - 8 * j)) as u8;
         j += 1;
     }
     let blocks = if rest < 56 { 1 } else { 2 };
@@ -140,8 +145,8 @@ pub fn hex(sum: &[u8; 32]) -> String {
     let mut out = String::new();
     let mut i = 0;
     while i < 32 {
-        out.push(digits.as_bytes()[sum[i] >> 4] as char);
-        out.push(digits.as_bytes()[sum[i] & 0xf] as char);
+        out.push(digits.as_bytes()[(sum[i] >> 4) as usize] as char);
+        out.push(digits.as_bytes()[(sum[i] & 0xf) as usize] as char);
         i += 1;
     }
     out
@@ -150,7 +155,7 @@ pub fn hex(sum: &[u8; 32]) -> String {
 /// The length of `bytes` as eight big-endian bytes, which is how the tree hash
 /// frames a path and a file.
 #[total]
-fn frame_len(out: &mut Vec<u8>, bytes: usize) {
+pub fn frame_len(out: &mut Vec<u8>, bytes: usize) {
     let mut i = 0;
     while i < 8 {
         out.push((bytes >> (56 - 8 * i)) as u8);

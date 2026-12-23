@@ -304,7 +304,7 @@ fn types_outside_bounds(item: &Item) -> SmallVec<Ty> {
         }
         ItemKind::Alias(ty)
         | ItemKind::Const(ty)
-        | ItemKind::Static(ty)
+        | ItemKind::Static(ty, _)
         | ItemKind::ThreadLocal(ty) => found.push(*ty),
         ItemKind::Trait(_) | ItemKind::Function(_) => {}
     }

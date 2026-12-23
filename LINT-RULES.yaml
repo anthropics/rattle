@@ -2,6 +2,12 @@ schema: lint-rules
 document: LINT-RULES
 # rule key -> the check that enforces it (test:, gate:, lint:, workflow:, RT-/OPT- id); every body rule needs one
 enforcement:
+  commit-messages-say-why:
+  - lint:.github/scripts/commit_message.py
+  - gate:tools/hooks/commit-msg
+  - test:.github/scripts/test_commit_message.py::test_a_code_commit_without_a_body_fails
+  - test:.github/scripts/test_commit_message.py::test_the_body_must_start_with_why
+  - workflow:.github/workflows/antt.yml
   names-follow-rust:
   - lint:.github/scripts/naming.py
   - test:.github/scripts/test_naming.py::test_an_invented_crate_folder_is_refused
@@ -21,6 +27,7 @@ enforcement:
   site-assets-are-versioned:
   - lint:.github/scripts/site_assets.py
 body:
+  commit-messages-say-why: 'A commit subject is `area: summary`, and its body starts with `Why:`, which says what was wrong and how it showed up. Mechanical areas (`docs`, `ci`, `site-pages`, `tests`) may leave the `Why:` out.'
   names-follow-rust: Crate, folder and type names follow NAMING.yaml, which copies Rust's own naming; retired names may not come back.
   markdown-links-resolve: Every relative link and anchor in a Markdown file points at something that exists.
   owners-match-maintainers: CODEOWNERS is generated from MAINTAINERS and may not drift from it.

@@ -18,7 +18,7 @@ pub fn can_be_lent(items: &Items, id: ItemId, mir: &PackedDeclaration) -> bool {
     else {
         return false;
     };
-    if !item.is_public() || !matches!(item.kind(), ItemKind::Static(_)) || !has_a_cell(items, mir) {
+    if !item.is_public() || !matches!(item.kind(), ItemKind::Static(_, _)) || !has_a_cell(items, mir) {
         return false;
     }
 

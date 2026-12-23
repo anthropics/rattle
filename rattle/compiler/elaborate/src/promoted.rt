@@ -125,7 +125,7 @@ fn static_item(
 
     let generics = cx.memory.writer.generics(owner, 0, Vec::new());
     let erased = cx.erased(tree.span(value), tree.ty(value));
-    let kind = ItemKind::Static(cx.memory.writer.with_static_lifetimes(erased));
+    let kind = ItemKind::Static(cx.memory.writer.with_static_lifetimes(erased), false);
     Item::try_new(
         owner.path().child(&typeck::Tree::promoted_name(index)),
         Visibility::Within(cx.item),

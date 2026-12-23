@@ -372,7 +372,7 @@ fn are_of_a_kind(old: &Item, new: &Item) -> bool {
         | (ItemKind::Function(_), ItemKind::Function(_))
         | (ItemKind::Alias(_), ItemKind::Alias(_))
         | (ItemKind::Const(_), ItemKind::Const(_))
-        | (ItemKind::Static(_), ItemKind::Static(_))
+        | (ItemKind::Static(_, _), ItemKind::Static(_, _))
         | (ItemKind::ThreadLocal(_), ItemKind::ThreadLocal(_)) => true,
         _ => false,
     }

@@ -1,6 +1,6 @@
 /* Language switcher for the bilingual GitHub Pages site.
    No redirect: the reader picks, we remember. Links are plain relative
-   hrefs, so the site works under any project path (…/rattle_for_deepseek_harness/). */
+   hrefs, so the site works under any project path, not only at the domain root. */
 (function () {
   "use strict";
 

@@ -1,0 +1,477 @@
+// Copyright 2026
+// SPDX-License-Identifier: MITNC-1.0
+
+//! The x86-64 intrinsics, as `core::simd` under the names the C world uses.
+//!
+//! Every one of these is a `Simd` operation, so the backend lowers it the same
+//! way it lowers a `Simd` expression: 128-bit SSE2 for the `__m128` and
+//! `__m128i` shapes, and whatever the target supports for the wider ones.
+//!
+//! `f32x4` is `__m128`; `i32x4` and `u32x4` are `__m128i`.
+
+use crate::simd::cmp::{SimdOrd, SimdPartialEq, SimdPartialOrd};
+use crate::simd::num::{SimdFloat, SimdInt};
+use crate::simd::{Simd, StdFloat, f32x4, f32x8, f64x2, f64x4, i32x4, i32x8};
+
+/// `__m128`: four `f32`s.
+pub type __m128 = f32x4;
+
+/// `__m128i`: four `i32`s.
+pub type __m128i = i32x4;
+
+/// `__m128d`: two `f64`s.
+pub type __m128d = f64x2;
+
+/// `_mm_set1_ps`: broadcast one `f32` into all four lanes.
+#[inline]
+pub fn _mm_set1_ps(value: f32) -> __m128 {
+    Simd::splat(value)
+}
+
+/// `_mm_set1_epi32`: broadcast one `i32` into all four lanes.
+#[inline]
+pub fn _mm_set1_epi32(value: i32) -> __m128i {
+    Simd::splat(value)
+}
+
+/// `_mm_setzero_ps`: four `0.0`s.
+#[inline]
+pub fn _mm_setzero_ps() -> __m128 {
+    Simd::splat(0.0)
+}
+
+/// `_mm_setzero_si128`: four zero `i32`s.
+#[inline]
+pub fn _mm_setzero_si128() -> __m128i {
+    Simd::splat(0)
+}
+
+/// `_mm_set_ps`: four `f32`s, highest lane first, as the C intrinsic orders them.
+#[inline]
+pub fn _mm_set_ps(w: f32, z: f32, y: f32, x: f32) -> __m128 {
+    Simd::from_array([x, y, z, w])
+}
+
+/// `_mm_set_epi32`: four `i32`s, highest lane first.
+#[inline]
+pub fn _mm_set_epi32(w: i32, z: i32, y: i32, x: i32) -> __m128i {
+    Simd::from_array([x, y, z, w])
+}
+
+/// `_mm_add_ps`: four `f32` adds.
+#[inline]
+pub fn _mm_add_ps(a: __m128, b: __m128) -> __m128 {
+    a + b
+}
+
+/// `_mm_sub_ps`: four `f32` subtracts.
+#[inline]
+pub fn _mm_sub_ps(a: __m128, b: __m128) -> __m128 {
+    a - b
+}
+
+/// `_mm_mul_ps`: four `f32` multiplies.
+#[inline]
+pub fn _mm_mul_ps(a: __m128, b: __m128) -> __m128 {
+    a * b
+}
+
+/// `_mm_div_ps`: four `f32` divides.
+#[inline]
+pub fn _mm_div_ps(a: __m128, b: __m128) -> __m128 {
+    a / b
+}
+
+/// `_mm_add_epi32`: four wrapping `i32` adds.
+#[inline]
+pub fn _mm_add_epi32(a: __m128i, b: __m128i) -> __m128i {
+    a + b
+}
+
+/// `_mm_sub_epi32`: four wrapping `i32` subtracts.
+#[inline]
+pub fn _mm_sub_epi32(a: __m128i, b: __m128i) -> __m128i {
+    a - b
+}
+
+/// `_mm_and_si128`: four lane-wise `and`s.
+#[inline]
+pub fn _mm_and_si128(a: __m128i, b: __m128i) -> __m128i {
+    a & b
+}
+
+/// `_mm_or_si128`: four lane-wise `or`s.
+#[inline]
+pub fn _mm_or_si128(a: __m128i, b: __m128i) -> __m128i {
+    a | b
+}
+
+/// `_mm_xor_si128`: four lane-wise `xor`s.
+#[inline]
+pub fn _mm_xor_si128(a: __m128i, b: __m128i) -> __m128i {
+    a ^ b
+}
+
+/// `_mm_add_ps` on two `__m128d`: two `f64` adds.
+#[inline]
+pub fn _mm_add_pd(a: __m128d, b: __m128d) -> __m128d {
+    a + b
+}
+
+/// `_mm_mul_pd`: two `f64` multiplies.
+#[inline]
+pub fn _mm_mul_pd(a: __m128d, b: __m128d) -> __m128d {
+    a * b
+}
+
+/// `_mm_cvtsi128_si32`: the first lane, which is what the C intrinsic returns.
+#[inline]
+pub fn _mm_cvtsi128_si32(a: __m128i) -> i32 {
+    a.to_array()[0]
+}
+
+/// `_mm_cvtss_f32`: the first lane of a `__m128`.
+#[inline]
+pub fn _mm_cvtss_f32(a: __m128) -> f32 {
+    a.to_array()[0]
+}
+
+/// `_mm_loadu_ps`: four `f32`s from an unaligned address.
+///
+/// The slice is read as four lanes, so it must hold at least four.
+#[inline]
+pub fn _mm_loadu_ps(source: &[f32]) -> __m128
+    panics_only_if { length source.now < 4 }
+{
+    Simd::from_slice(source)
+}
+
+/// `_mm_loadu_si128`: four `i32`s from an unaligned address.
+#[inline]
+pub fn _mm_loadu_si128(source: &[i32]) -> __m128i
+    panics_only_if { length source.now < 4 }
+{
+    Simd::from_slice(source)
+}
+
+/// `_mm_storeu_ps`: write four `f32`s to an unaligned address.
+#[inline]
+pub fn _mm_storeu_ps(to: &mut [f32], value: __m128)
+    panics_only_if { length to.old < 4 }
+{
+    value.copy_to_slice(to)
+}
+
+/// `_mm_storeu_si128`: write four `i32`s to an unaligned address.
+#[inline]
+pub fn _mm_storeu_si128(to: &mut [i32], value: __m128i)
+    panics_only_if { length to.old < 4 }
+{
+    value.copy_to_slice(to)
+}
+
+// ---- 256-bit (AVX) ----
+//
+// `__m256` is eight `f32`s; `__m256i` is eight `i32`s. These lower to `ymm`
+// registers the same way the 128-bit ones lower to `xmm`.
+
+/// `__m256`: eight `f32`s.
+pub type __m256 = f32x8;
+
+/// `__m256i`: eight `i32`s.
+pub type __m256i = i32x8;
+
+/// `__m256d`: four `f64`s.
+pub type __m256d = f64x4;
+
+/// `_mm256_set1_ps`: broadcast one `f32` into all eight lanes.
+#[inline]
+pub fn _mm256_set1_ps(value: f32) -> __m256 {
+    Simd::splat(value)
+}
+
+/// `_mm256_set1_epi32`: broadcast one `i32` into all eight lanes.
+#[inline]
+pub fn _mm256_set1_epi32(value: i32) -> __m256i {
+    Simd::splat(value)
+}
+
+/// `_mm256_setzero_ps`: eight `0.0`s.
+#[inline]
+pub fn _mm256_setzero_ps() -> __m256 {
+    Simd::splat(0.0)
+}
+
+/// `_mm256_setzero_si256`: eight zero `i32`s.
+#[inline]
+pub fn _mm256_setzero_si256() -> __m256i {
+    Simd::splat(0)
+}
+
+/// `_mm256_add_ps`: eight `f32` adds.
+#[inline]
+pub fn _mm256_add_ps(a: __m256, b: __m256) -> __m256 {
+    a + b
+}
+
+/// `_mm256_sub_ps`: eight `f32` subtracts.
+#[inline]
+pub fn _mm256_sub_ps(a: __m256, b: __m256) -> __m256 {
+    a - b
+}
+
+/// `_mm256_mul_ps`: eight `f32` multiplies.
+#[inline]
+pub fn _mm256_mul_ps(a: __m256, b: __m256) -> __m256 {
+    a * b
+}
+
+/// `_mm256_add_epi32`: eight wrapping `i32` adds.
+#[inline]
+pub fn _mm256_add_epi32(a: __m256i, b: __m256i) -> __m256i {
+    a + b
+}
+
+/// `_mm256_sub_epi32`: eight wrapping `i32` subtracts.
+#[inline]
+pub fn _mm256_sub_epi32(a: __m256i, b: __m256i) -> __m256i {
+    a - b
+}
+
+/// `_mm256_and_si256`: eight lane-wise `and`s.
+#[inline]
+pub fn _mm256_and_si256(a: __m256i, b: __m256i) -> __m256i {
+    a & b
+}
+
+/// `_mm256_or_si256`: eight lane-wise `or`s.
+#[inline]
+pub fn _mm256_or_si256(a: __m256i, b: __m256i) -> __m256i {
+    a | b
+}
+
+/// `_mm256_xor_si256`: eight lane-wise `xor`s.
+#[inline]
+pub fn _mm256_xor_si256(a: __m256i, b: __m256i) -> __m256i {
+    a ^ b
+}
+
+/// `_mm256_add_pd`: four `f64` adds.
+#[inline]
+pub fn _mm256_add_pd(a: __m256d, b: __m256d) -> __m256d {
+    a + b
+}
+
+/// `_mm256_mul_pd`: four `f64` multiplies.
+#[inline]
+pub fn _mm256_mul_pd(a: __m256d, b: __m256d) -> __m256d {
+    a * b
+}
+
+/// `_mm256_loadu_ps`: eight `f32`s from an unaligned address.
+#[inline]
+pub fn _mm256_loadu_ps(source: &[f32]) -> __m256
+    panics_only_if { length source.now < 8 }
+{
+    Simd::from_slice(source)
+}
+
+/// `_mm256_storeu_ps`: write eight `f32`s to an unaligned address.
+#[inline]
+pub fn _mm256_storeu_ps(to: &mut [f32], value: __m256)
+    panics_only_if { length to.old < 8 }
+{
+    value.copy_to_slice(to)
+}
+
+// ---- Minimums, maximums, absolute values and square roots ----
+//
+// Each of these is the `Simd` operation of that name, so the backend lowers it
+// the way it lowers any other `Simd` expression. A float minimum or maximum
+// ignores a NaN, and a signed absolute value leaves the least number alone,
+// which is what the C intrinsics do.
+
+/// `_mm_min_ps`: the lesser lane of each pair of `__m128`s.
+#[inline]
+pub fn _mm_min_ps(a: __m128, b: __m128) -> __m128 {
+    a.simd_min(b)
+}
+
+/// `_mm_max_ps`: the greater lane of each pair of `__m128`s.
+#[inline]
+pub fn _mm_max_ps(a: __m128, b: __m128) -> __m128 {
+    a.simd_max(b)
+}
+
+/// `_mm_sqrt_ps`: the square root of each of four `f32`s.
+#[inline]
+pub fn _mm_sqrt_ps(a: __m128) -> __m128 {
+    a.sqrt()
+}
+
+/// `_mm_min_pd`: the lesser lane of each pair of `__m128d`s.
+#[inline]
+pub fn _mm_min_pd(a: __m128d, b: __m128d) -> __m128d {
+    a.simd_min(b)
+}
+
+/// `_mm_max_pd`: the greater lane of each pair of `__m128d`s.
+#[inline]
+pub fn _mm_max_pd(a: __m128d, b: __m128d) -> __m128d {
+    a.simd_max(b)
+}
+
+/// `_mm_sqrt_pd`: the square root of each of two `f64`s.
+#[inline]
+pub fn _mm_sqrt_pd(a: __m128d) -> __m128d {
+    a.sqrt()
+}
+
+/// `_mm_min_epi32`: the lesser lane of each pair of `__m128i`s.
+#[inline]
+pub fn _mm_min_epi32(a: __m128i, b: __m128i) -> __m128i {
+    a.simd_min(b)
+}
+
+/// `_mm_max_epi32`: the greater lane of each pair of `__m128i`s.
+#[inline]
+pub fn _mm_max_epi32(a: __m128i, b: __m128i) -> __m128i {
+    a.simd_max(b)
+}
+
+/// `_mm_abs_epi32`: the absolute value of each of four `i32`s.
+#[inline]
+pub fn _mm_abs_epi32(a: __m128i) -> __m128i {
+    a.abs()
+}
+
+/// `_mm256_min_ps`: the lesser lane of each pair of `__m256`s.
+#[inline]
+pub fn _mm256_min_ps(a: __m256, b: __m256) -> __m256 {
+    a.simd_min(b)
+}
+
+/// `_mm256_max_ps`: the greater lane of each pair of `__m256`s.
+#[inline]
+pub fn _mm256_max_ps(a: __m256, b: __m256) -> __m256 {
+    a.simd_max(b)
+}
+
+/// `_mm256_sqrt_ps`: the square root of each of eight `f32`s.
+#[inline]
+pub fn _mm256_sqrt_ps(a: __m256) -> __m256 {
+    a.sqrt()
+}
+
+/// `_mm256_min_epi32`: the lesser lane of each pair of `__m256i`s.
+#[inline]
+pub fn _mm256_min_epi32(a: __m256i, b: __m256i) -> __m256i {
+    a.simd_min(b)
+}
+
+/// `_mm256_max_epi32`: the greater lane of each pair of `__m256i`s.
+#[inline]
+pub fn _mm256_max_epi32(a: __m256i, b: __m256i) -> __m256i {
+    a.simd_max(b)
+}
+
+/// `_mm256_abs_epi32`: the absolute value of each of eight `i32`s.
+#[inline]
+pub fn _mm256_abs_epi32(a: __m256i) -> __m256i {
+    a.abs()
+}
+
+// ---- Comparisons ----
+//
+// `Simd`'s comparison gives a `Mask`, and a mask's `to_simd` is the all-ones
+// or all-zeros lane that the C intrinsic returns.
+
+/// `_mm_cmpeq_epi32`: all ones where the lanes are equal.
+#[inline]
+pub fn _mm_cmpeq_epi32(a: __m128i, b: __m128i) -> __m128i {
+    a.simd_eq(b).to_simd()
+}
+
+/// `_mm_cmpgt_epi32`: all ones where the first lane is greater.
+#[inline]
+pub fn _mm_cmpgt_epi32(a: __m128i, b: __m128i) -> __m128i {
+    a.simd_gt(b).to_simd()
+}
+
+/// `_mm256_cmpeq_epi32`: all ones where the lanes are equal.
+#[inline]
+pub fn _mm256_cmpeq_epi32(a: __m256i, b: __m256i) -> __m256i {
+    a.simd_eq(b).to_simd()
+}
+
+/// `_mm256_cmpgt_epi32`: all ones where the first lane is greater.
+#[inline]
+pub fn _mm256_cmpgt_epi32(a: __m256i, b: __m256i) -> __m256i {
+    a.simd_gt(b).to_simd()
+}
+
+// ---- Setting, lowest lane first ----
+//
+// The C intrinsics whose arguments are the lanes from the lowest up, rather
+// than from the highest.
+
+/// `_mm_setr_ps`: four `f32`s, lowest lane first.
+#[inline]
+pub fn _mm_setr_ps(x: f32, y: f32, z: f32, w: f32) -> __m128 {
+    Simd::from_array([x, y, z, w])
+}
+
+/// `_mm_setr_epi32`: four `i32`s, lowest lane first.
+#[inline]
+pub fn _mm_setr_epi32(x: i32, y: i32, z: i32, w: i32) -> __m128i {
+    Simd::from_array([x, y, z, w])
+}
+
+/// `_mm256_setr_ps`: eight `f32`s, lowest lane first.
+#[inline]
+pub fn _mm256_setr_ps(x: f32, y: f32, z: f32, w: f32, a: f32, b: f32, c: f32, d: f32) -> __m256 {
+    Simd::from_array([x, y, z, w, a, b, c, d])
+}
+
+/// `_mm256_setr_epi32`: eight `i32`s, lowest lane first.
+#[inline]
+pub fn _mm256_setr_epi32(x: i32, y: i32, z: i32, w: i32, a: i32, b: i32, c: i32, d: i32) -> __m256i {
+    Simd::from_array([x, y, z, w, a, b, c, d])
+}
+
+// ---- Processor control ----
+//
+// The `_mm_*` names for the instructions that touch no vector register. Each
+// one lowers to the instruction it names, so a proved build runs the real
+// `pause` and a real locked operation, and an unproved build runs the
+// reference.
+
+/// `_mm_pause`: the `pause` instruction (F3 90), for a spin loop.
+///
+/// It is `core::hint::spin_loop`: the backend emits `pause` for it, and the
+/// interpreter takes it as advice.
+#[inline]
+pub fn _mm_pause() {
+    crate::hint::spin_loop();
+}
+
+/// `_mm_mfence`: a full fence.
+///
+/// Every locked operation is a full fence, so this is the `SeqCst` fence of
+/// `core::sync::atomic`, which the backend emits as a locked operation.
+#[inline]
+pub fn _mm_mfence() {
+    crate::sync::atomic::fence(crate::sync::atomic::Ordering::SeqCst);
+}
+
+/// `_mm_lfence`: a load fence. A full fence is stronger, which is allowed.
+#[inline]
+pub fn _mm_lfence() {
+    _mm_mfence();
+}
+
+/// `_mm_sfence`: a store fence. A full fence is stronger, which is allowed.
+#[inline]
+pub fn _mm_sfence() {
+    _mm_mfence();
+}

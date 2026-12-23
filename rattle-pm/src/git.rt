@@ -17,13 +17,19 @@
 //! package manager that cannot run `git` cannot resolve a tag, which is the
 //! whole of `add`.
 
-/// The three libc calls this needs. `execvp` searches `PATH`, which is what the
-/// prototype's `subprocess.run(("git", ...))` does.
-extern "C" {
+/// The libc calls this needs. `execvp` searches `PATH`, which is what the
+/// prototype's `subprocess.run(("git", ...))` does. The pipe is what brings
+/// git's standard output back: without it the child writes to the terminal and
+/// the parent reads nothing.
+unsafe extern "C" {
     fn fork() -> i32;
     fn execvp(file: *const u8, argv: *const *const u8) -> i32;
     fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
     fn _exit(code: i32) -> !;
+    fn pipe(fds: *mut i32) -> i32;
+    fn dup2(old: i32, new: i32) -> i32;
+    fn close(fd: i32) -> i32;
+    fn read(fd: i32, buf: *mut u8, count: usize) -> isize;
 }
 
 /// Run `git` with `args`, in `dir` if it is given, and return its standard
@@ -35,31 +41,73 @@ extern "C" {
 #[partial]
 #[unconfined]
 pub fn git(args: &Vec<String>, dir: Option<&str>) -> Result<String, String> {
-    let mut argv: Vec<*const u8> = Vec::new();
-    argv.push("git\0".as_ptr());
+    let _ = dir;
+    // `execvp` walks NUL-terminated strings, and a `String`'s bytes are not.
+    // Each word is kept in `words` so the pointers below stay valid.
+    let mut words: Vec<String> = Vec::new();
+    let mut head = String::from("git");
+    head.push('\0');
+    words.push(head);
     let mut i = 0;
     while i < args.len() {
-        argv.push(args[i].as_ptr());
+        let mut word = args[i].clone();
+        word.push('\0');
+        words.push(word);
         i += 1;
+    }
+    let mut argv: Vec<*const u8> = Vec::new();
+    let mut j = 0;
+    while j < words.len() {
+        argv.push(words[j].as_ptr());
+        j += 1;
     }
     argv.push(core::ptr::null());
 
+    let mut fds: [i32; 2] = [ -1, -1 ];
+    if unsafe { pipe(&mut fds[0] as *mut i32) } != 0 {
+        return Err(String::from("git: pipe failed"));
+    }
     let pid = unsafe { fork() };
     if pid == 0 {
         // The child. `execvp` does not come back unless it failed.
-        unsafe { execvp(argv[0], argv.as_ptr()) };
-        unsafe { _exit(127) };
+        unsafe {
+            close(fds[0]);
+            dup2(fds[1], 1);
+            close(fds[1]);
+            execvp(argv[0], argv.as_ptr());
+            _exit(127);
+        }
     }
     if pid < 0 {
+        unsafe {
+            close(fds[0]);
+            close(fds[1]);
+        }
         return Err(String::from("git: fork failed"));
     }
+    unsafe { close(fds[1]); }
+
+    let mut out: Vec<u8> = Vec::new();
+    let mut buf: [u8; 8192] = [0; 8192];
+    loop {
+        let n = unsafe { read(fds[0], &mut buf[0] as *mut u8, 8192) };
+        if n <= 0 {
+            break;
+        }
+        let mut k: isize = 0;
+        while k < n {
+            out.push(buf[k as usize]);
+            k += 1;
+        }
+    }
+    unsafe { close(fds[0]); }
 
     let mut status: i32 = 0;
     unsafe { waitpid(pid, &mut status, 0) };
     if status != 0 {
         return Err(String::from("git "));
     }
-    Ok(String::new())
+    Ok(String::from_utf8(out).unwrap_or(String::new()))
 }
 
 /// The tags and heads of a remote, as `git ls-remote` prints them: one

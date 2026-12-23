@@ -56,7 +56,7 @@ impl Items {
     /// may use its bytes as a cell does.
     pub fn is_read_only(&self, id: ItemId) -> bool {
         if let Some(item) = self.find(id)
-            && let &ItemKind::Static(ty) = item.kind()
+            && let &ItemKind::Static(ty, false) = item.kind()
             && let Some(count) = self.most_repeated(Part::new(id, ty), false)
         {
             return count <= limits::MAX_ELEMENTS_IN_PLACE;
@@ -101,7 +101,7 @@ impl Items {
             None,
             item.table().clone(),
             item.generics().clone(),
-            ItemKind::Static(item.constant_ty()?),
+            ItemKind::Static(item.constant_ty()?, false),
         )
     }
 

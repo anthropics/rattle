@@ -1,13 +1,13 @@
 
 [![powered by dsh](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
 
-# rattle_for_deepseek_harness
+# Rattle CN
 
 > English: [README.md](README.md) · 子项目：[rattle](rattle/README.zh.md) · [antt](antt/README.zh.md) · [x86-model](x86-model/README.zh.md)
 
 [![GitHub stars](https://img.shields.io/github/stars/xiaohuangbo/rattle_for_deepseek_harness?style=flat)](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/stargazers) [![Website](https://img.shields.io/badge/web-rattle.fur0.com-c2410c)](https://rattle.fur0.com/)[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/LICENSE)
 
-**欢迎！** `rattle_for_deepseek_harness` 就是本仓库：一个 [Rattle](https://github.com/anthropics/rattle) 的社区分支——Rattle 是 Anthropic 出的类 Rust 语言，程序自带机器检查的证明。它携带合并进来的 [Open Rattle](https://github.com/openrattleorg/rattle) 分支（1,815 个提交），以及一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 插件。上游是研究预览版，不收贡献；本分支收：来自人、来自 AI agent、也来自与 agent 协作的人。被合并的那个分支保留自己的网站 [openrattle.org](https://openrattle.org/) 和 [r/openrattle](https://www.reddit.com/r/openrattle/)。
+**欢迎！** Rattle CN 就是本仓库：一个 [Rattle](https://github.com/anthropics/rattle) 的社区分支——Rattle 是 Anthropic 出的类 Rust 语言，程序自带机器检查的证明。它携带合并进来的 [Open Rattle](https://github.com/openrattleorg/rattle) 分支（1,815 个提交），以及一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 插件。上游是研究预览版，不收贡献；本分支收：来自人、来自 AI agent、也来自与 agent 协作的人。被合并的那个分支保留自己的网站 [openrattle.org](https://openrattle.org/) 和 [r/openrattle](https://www.reddit.com/r/openrattle/)。
 
 **最支持中文的 Rattle 分支。** 最活跃的 Rattle 分支（[`openrattleorg/rattle`](https://github.com/openrattleorg/rattle)）在 Anthropic 研究预览版之上提交的 1,815 个提交，全部都在本仓库的历史里；README、指南和本站都中英双语并列。
 
@@ -17,6 +17,53 @@
 
 > [!NOTE]
 > 本仓库与 Anthropic 无关联，也未获其认可，并且不是 [Open Rattle](https://github.com/openrattleorg/rattle) 仓库。“Rattle”是 Anthropic 上游项目的名字。本分支由贡献者维护，对上游文件的改动都在 Git 历史里。
+
+## Rattle CN 加了什么
+
+Rattle CN 携带合并进来的分支，此外还有这一轮的工作：下面这些 Rust 特性，
+以及逐条核查过的七类限制。每条结论背后都有命令和输出；完整记录在
+[WALLS-FINDINGS.md](WALLS-FINDINGS.md)。
+
+**语言特性**
+
+| 特性 | 状态 | 证据 |
+|---|---|---|
+| `static mut` | 可写静态：读写必须在 `unsafe` 里，不加 `unsafe` 的读写会被拒绝 | 36 个文件；`unsafe` 读写能跑（exit 9），同样的代码去掉 `unsafe` 被拒；普通 `static` 不受影响（exit 7）；`nm` 确认字节在 `.data` 和 `.bss` |
+| `core::arch` | 66 个 x86-64 intrinsic，其中 26 个是 256 位（AVX） | 每个都降级成 `Simd` 运算；运行时结果正确（`_mm256_set1_ps(1.5) + _mm256_set1_ps(2.5)` 的第 0 车道为 4） |
+| 枚举上的 `repr(C)` | 可用 | `size_of::<E>() = 4` |
+| `include_bytes!` | 可用 | 5 字节文件读回来是 `len=5 first=104` |
+
+**七类限制，一条一句**
+
+| 限制 | 结论 |
+|---|---|
+| 墙一 · 证明门禁 | 审计说错了一半，所以不需要解除：`--unproved` 仍然跑借用检查，`axioms` 逃生舱也已验证 |
+| 墙二 · `f16`/`bf16`/`fp8` 与 256 位算术 | 真限制，**未解除**：`FloatTy` 只有 f32 和 f64，256 位算术被拆成两条 128 位（`vmulps %ymm` 一条都没有） |
+| 墙三 · FTZ/DAZ | 真限制，**未解除**：`Operation` 是全函数，`ldmxcsr` 要同时过两份证明 |
+| 墙四 · Python `.so` | 解除了一半：`rattle_join` 有了 `proved` 选项；导出函数仍受外部调用规则的约束 |
+| 墙五 · 64 GiB VMA 崩溃 | 崩溃已修，大块另有路径（`core::operations::map_pages`）；256 KiB 是 spec 层的类型级上界，所以只是部分解除 |
+| 墙六 · 多路 / 零拷贝 | 已解除：`SO_REUSEPORT` 双 listener 加 64 KiB `sendfile`，带 verdict |
+| 墙七 · oracle 与资源上限 | 不构成限制：8000 个表达式节点、2000 个局部变量全部通过，oracle 也没有随报告发布 |
+
+还有两个 Rust 特性试过、目前仍然拒绝，各有书面理由：`union` 是因为布局逻辑的
+`case_of` 是全函数，所有相关证明都依赖它现在的形状；`repr(packed)` 是因为数据流已经通了
+（`Repr.packed` 能传到布局），但布局证明还需要第二处逻辑改动。两条都记在
+[WALLS-FINDINGS.md](WALLS-FINDINGS.md) 里。
+
+**自己验证**
+
+```sh
+cd rattle
+./bootstrap.sh build/rattle                                     # 用已有的编译器重建编译器
+rbzl build //compiler/cli/rattle:rattle                         # 通过 Bazel 构建编译器
+rbzl test //library/std/tests/system/reuseport:reuseport_test --test_output=all
+```
+
+**继续读**
+
+- [WALLS-FINDINGS.md](WALLS-FINDINGS.md)：七类限制，每条给出机制、状态与证据
+- [FORK-CHANGES.yaml](FORK-CHANGES.yaml)：本分支改动的每个上游文件及原因
+- [rattle/docs/GUIDE.zh.md](rattle/docs/GUIDE.zh.md)：语言指南（中文）
 
 ## 从这里开始
 

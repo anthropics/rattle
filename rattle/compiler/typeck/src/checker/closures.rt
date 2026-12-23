@@ -236,14 +236,14 @@ impl<'src> Checker<'src> {
         let item = self.cx.item(self.cx.own_id());
         let kind = item.kind();
         let declared = match *kind {
-            ItemKind::Static(ty) | ItemKind::ThreadLocal(ty) => ty,
+            ItemKind::Static(ty, _) | ItemKind::ThreadLocal(ty) => ty,
             _ if let Some(ty) = item.constant_ty() => ty,
             _ => return self.flawed_body(source.span()),
         };
         let value_ty = self.own_type(source.span(), item, declared);
         self.is_constant = item.constant().is_some();
 
-        if matches!(kind, ItemKind::Static(_))
+        if matches!(kind, ItemKind::Static(_, _))
             && let Some(sync) = self.cx.lang(LangItem::Sync)
         {
             self.require_trait(source.span(), sync, &[value_ty]);

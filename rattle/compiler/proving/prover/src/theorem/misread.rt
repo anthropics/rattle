@@ -78,7 +78,7 @@ fn patterns_in(text: &str) -> Vec<String> {
 fn constant_names(items: &Items) -> BTreeSet<&str> {
     let mut names = BTreeSet::new();
     for item in items.all() {
-        if let ItemKind::Const(_) | ItemKind::Static(_) | ItemKind::ThreadLocal(_) = item.kind() {
+        if let ItemKind::Const(_) | ItemKind::Static(_, _) | ItemKind::ThreadLocal(_) = item.kind() {
             names.insert(bare(item.name()));
         }
     }

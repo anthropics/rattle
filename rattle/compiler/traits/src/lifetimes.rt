@@ -59,7 +59,7 @@ pub fn with_field_witnesses(
 pub fn with_sync_witness(items: &Items, impls: &Impls, item: &Item) -> Result<Option<Item>, Error>
     requires { IsIn items.now item.now }
 {
-    let &ItemKind::Static(declared) = item.kind() else {
+    let &ItemKind::Static(declared, _) = item.kind() else {
         return Ok(None);
     };
 

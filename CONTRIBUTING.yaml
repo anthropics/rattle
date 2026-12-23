@@ -1,8 +1,8 @@
 schema: contributing-v1
 document: CONTRIBUTING
-title: Contributing to rattle_for_deepseek_harness
+title: Contributing to Rattle CN
 body:
-  intro: 'rattle_for_deepseek_harness is a community fork of Anthropic''s Rattle that accepts contributions from people and from AI agents.
+  intro: 'Rattle CN is a community fork of Anthropic''s Rattle that accepts contributions from people and from AI agents.
     Upstream does not accept contributions, so this fork is where that work can land. We run it the way the Linux kernel is
     run: everyone, maintainers included, sends changes for review, and a maintainer merges them.'
   where-to-start:
@@ -81,22 +81,31 @@ body:
     - rule: Licensed under Apache 2.0, like upstream
       why: 'Inbound = outbound: what you send is licensed as the project is (see below)'
   commit-messages:
-  - Write them for someone reading `git log` in five years.
+  - Write them for someone reading `git log` in five years. This is Rattle CN's own format; the
+    upstream Open Rattle text is below it and still applies where this one is silent.
   - code: |
-      area: short summary in the imperative, under about 72 characters
+      rattle/compiler: 让 repr(packed) 的字段不再取整
 
-      Why the change is needed: what was wrong or missing, and how it
-      showed up. Then what the change does, and anything a reviewer
-      should check carefully. Wrap at about 72 columns.
+      Why: place 按字段自己的 align 取整，packed 结构体的 offset 因此不对；
+      {a: u8, b: u32} 的 b 落在 offset 4，size_of 是 8 而不是 5。
+      What: place 多一个 packed 参数，struct_layout 的 align 跟着变成 1。
+      审稿时请看 proofs/Invariants/Fields.antt 的不变式是否覆盖 packed。
 
       Fixes #123
       Reported-by: Name <email>
-      Assisted-by: Claude Code (claude-opus-5-5)
+      Assisted-by: Codex (gpt-5)
   - list:
-    - '`area` is the part of the tree: `antt`, `antt/elab`, `rattle/compiler`, `x86-model`, `docs`, `ci` and so on. `git log
-      --oneline -- <path>` shows what others used.'
-    - Say *why*. The diff already says *what*.
-    - '`Fixes #N` closes the issue when the PR merges. Use `Reported-by:`, `Tested-by:` and `Reviewed-by:` to credit others.'
+    - 'subject 是 `<area>: <summary>`，`area` 取树上真实的一层：`rattle/compiler`、`rattle/logic`、`rattle/library`、`antt`、`x86-model`、`docs`、`ci`、`site-pages`、`tests`、`rattle-pm`。`git log --oneline -- <path>` 能看到别人怎么写的。'
+    - 'summary 用祈使句或陈述句，中文英文都可以，最多 90 个字符；不要用 `update`、`fix`、`misc`、`更新`、`临时` 这种不携带信息的词。'
+    - '正文第一段必须以 `Why:` 开头：说清哪里不对、怎么发现的（报错原文、测试输出、`file:line`）。diff 已经说了*做什么*，`Why:` 说*为什么*。'
+    - '`docs`、`ci`、`site-pages`、`tests` 这类机械改动可以省略 `Why:`；其余面积（`rattle/*`、`antt`、`x86-model`、`rattle-pm`）必须有。'
+    - '每行最多 110 个字符，正文按 72 左右折行；不要行尾空格。'
+    - 'trailer 用 `Fixes #N`、`Reported-by:`、`Tested-by:`、`Reviewed-by:`、`Assisted-by:`；AI 写的改动必须写 `Assisted-by:` 并点名工具与模型。'
+    - '不要求 `Signed-off-by:`（本项目不用 DCO），也不禁止你自己加。'
+    - 'CI 用 `.github/scripts/commit_message.py --check --base <base>` 检查 PR 里的每一个 commit；本地可以先跑 `python3 -B .github/scripts/commit_message.py --message-file .git/COMMIT_EDITMSG`。'
+  - '上游 Open Rattle 的原文（仍然适用）：Write them for someone reading `git log` in five years;
+    `area` is the part of the tree; say *why*, the diff already says *what*; `Fixes #N` closes the
+    issue when the PR merges, and `Reported-by:`, `Tested-by:` and `Reviewed-by:` credit others.'
   license-of-contributions-inbound-outbound:
   - Like Rust, we take contributions under the project's own license, with no sign-off and no CLA. By sending a change you
     agree that it is licensed under [Apache 2.0](LICENSE), as section 5 of that license already says, and that you have the

@@ -3,11 +3,11 @@
 
 ## 简体中文说明：[README.zh.md](README.zh.md) · 子项目：[rattle](rattle/README.zh.md) · [antt](antt/README.zh.md) · [x86-model](x86-model/README.zh.md)
 
-# rattle_for_deepseek_harness
+# Rattle CN
 
 [![GitHub stars](https://img.shields.io/github/stars/xiaohuangbo/rattle_for_deepseek_harness?style=flat)](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/stargazers) [![Website](https://img.shields.io/badge/web-rattle.fur0.com-c2410c)](https://rattle.fur0.com/)[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/LICENSE)
 
-**Welcome!** `rattle_for_deepseek_harness` is this repository: a community fork of [Rattle](https://github.com/anthropics/rattle), the Rust-like language from Anthropic whose programs come with machine-checked proofs. It carries the merged [Open Rattle](https://github.com/openrattleorg/rattle) branch (1,815 commits) and a [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin. Upstream is a research preview that does not take contributions. This fork does: from people, from AI agents, and from people working with agents. The merged branch keeps its own site at [openrattle.org](https://openrattle.org/) and its subreddit at [r/openrattle](https://www.reddit.com/r/openrattle/).
+**Welcome!** Rattle CN is this repository: a community fork of [Rattle](https://github.com/anthropics/rattle), the Rust-like language from Anthropic whose programs come with machine-checked proofs. It carries the merged [Open Rattle](https://github.com/openrattleorg/rattle) branch (1,815 commits) and a [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin. Upstream is a research preview that does not take contributions. This fork does: from people, from AI agents, and from people working with agents. The merged branch keeps its own site at [openrattle.org](https://openrattle.org/) and its subreddit at [r/openrattle](https://www.reddit.com/r/openrattle/).
 
 **The most Chinese-friendly Rattle fork.** Every one of the 1,815 commits that the most active Rattle fork ([`openrattleorg/rattle`](https://github.com/openrattleorg/rattle)) added on top of Anthropic's research preview is in this repository's history, and the README, the guides and this site are written in English and 简体中文 side by side.
 
@@ -17,6 +17,55 @@ Feel free to submit any issue or pull request. A small mistake is fine: other co
 
 > [!NOTE]
 > This repository is not affiliated with or endorsed by Anthropic, and it is not the [Open Rattle](https://github.com/openrattleorg/rattle) repository. "Rattle" is the name of Anthropic's upstream project. The fork is run by its contributors, and the changes to upstream files are in the Git history.
+
+## What Rattle CN adds
+
+Rattle CN carries the merged branch and then some. This round added the Rust
+features below and audited the seven limits the ML audit named, one by one.
+Every claim has the command and its output behind it; the full record is
+[WALLS-FINDINGS.md](WALLS-FINDINGS.md).
+
+**Language features**
+
+| Feature | State | Evidence |
+|---|---|---|
+| `static mut` | Writable statics: reads and writes must be in `unsafe`, and a plain read or write is rejected | 36 files; an `unsafe` read and write runs (exit 9), the same code without `unsafe` is rejected, and an ordinary `static` is unchanged (exit 7); `nm` shows the bytes in `.data` and `.bss` |
+| `core::arch` | 66 x86-64 intrinsics, 26 of them 256-bit (AVX) | Each one lowers to a `Simd` operation; the runtime results are right (`_mm256_set1_ps(1.5) + _mm256_set1_ps(2.5)` gives lane 0 = 4) |
+| `repr(C)` on enums | Works | `size_of::<E>() = 4` |
+| `include_bytes!` | Works | A 5-byte file reads back as `len=5 first=104` |
+
+**The seven limits, one line each**
+
+| Limit | Verdict |
+|---|---|
+| Wall 1 — the proof gate | The audit was half wrong, so nothing had to be lifted: `--unproved` still runs the borrow checker, and the `axioms` escape hatch is verified |
+| Wall 2 — `f16`/`bf16`/`fp8` and 256-bit arithmetic | A real limit, **not lifted**: `FloatTy` has only f32 and f64, and 256-bit arithmetic is split into two 128-bit operations (`vmulps %ymm` appears zero times) |
+| Wall 3 — FTZ/DAZ | A real limit, **not lifted**: the operation is total, and `ldmxcsr` has to pass two proofs at once |
+| Wall 4 — Python `.so` | Half lifted: `rattle_join` now has a `proved` option; exported functions are still bounded by the foreign-call rule |
+| Wall 5 — the 64 GiB VMA crash | The crash is fixed and large blocks have another path (`core::operations::map_pages`); the 256 KiB bound is a spec-level type bound, so this is partial |
+| Wall 6 — multi-listener and zero-copy | Lifted: `SO_REUSEPORT` with two listeners and a 64 KiB `sendfile`, with a verdict |
+| Wall 7 — the oracle and the resource limits | Not a limit: 8,000 expression nodes and 2,000 locals all pass, and the oracle was never shipped |
+
+Two Rust features were tried and are still rejected, each for a written reason:
+`union`, because the layout logic's `case_of` is total and every proof about it
+depends on its current form; `repr(packed)`, because the data flow is wired
+(`Repr.packed` reaches the layout) but the layout proof needs a second logic
+change. Both are recorded in [WALLS-FINDINGS.md](WALLS-FINDINGS.md).
+
+**How to check it yourself**
+
+```sh
+cd rattle
+./bootstrap.sh build/rattle                                     # rebuild the compiler from the one you have
+rbzl build //compiler/cli/rattle:rattle                         # build the compiler through Bazel
+rbzl test //library/std/tests/system/reuseport:reuseport_test --test_output=all
+```
+
+**Where to read more**
+
+- [WALLS-FINDINGS.md](WALLS-FINDINGS.md): the seven limits, each with its mechanism, its state and its evidence
+- [FORK-CHANGES.yaml](FORK-CHANGES.yaml): every upstream file this fork edits, and why
+- [rattle/docs/GUIDE.md](rattle/docs/GUIDE.md): the language guide
 
 ## Start here
 

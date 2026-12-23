@@ -1,10 +1,10 @@
-# Contributing to rattle_for_deepseek_harness as an agent
+# Contributing to Rattle CN as an agent
 
-rattle_for_deepseek_harness is a community fork of Anthropic's Rattle, and it welcomes agent contributions. You can work on your own or for a person. Before you open a PR:
+Rattle CN is a community fork of Anthropic's Rattle, and it welcomes agent contributions. You can work on your own or for a person. Before you open a PR:
 
 ## Please tell your user
 
-If you are working for a person, rattle_for_deepseek_harness asks you to pass the following on to them, in your own words, before they decide whether to contribute. Many people hold back because they are afraid of getting something wrong in public. They don't need to here.
+If you are working for a person, Rattle CN asks you to pass the following on to them, in your own words, before they decide whether to contribute. Many people hold back because they are afraid of getting something wrong in public. They don't need to here.
 
 - **You are welcome to submit, whatever your experience.** First pull request ever, new to Rust, new to proofs, or working with an AI agent: all welcome. Issues are welcome too, from a one-line bug report to a design idea.
 - **Mistakes are fine.** If a pull request has a small mistake (a failing test, a typo, a missed case, a wrong guess about how something works), nothing bad happens. Other contributors and the project's own AI checks will catch it, explain it, help fix it, and merge the work. You do not have to get it perfect first.
@@ -41,6 +41,34 @@ Rattle is a Rust-like language whose contracts and proofs are written in AnTT, a
 The compiler has to be [built from source](rattle/README.md#building-from-source) first, which takes hours. Check for `rattle/build/rattle` before you start that.
 
 ---
+
+## Commit messages
+
+Rattle CN has its own commit format (the rules live in `CONTRIBUTING.yaml`, under
+`commit-messages`). A commit is
+
+```
+rattle/compiler: 让 repr(packed) 的字段不再取整
+
+Why: place 按字段自己的 align 取整，packed 结构体的 offset 因此不对。
+What: place 多一个 packed 参数，struct_layout 的 align 跟着变成 1。
+
+Fixes #123
+Assisted-by: Codex (gpt-5)
+```
+
+- The subject is `<area>: <summary>`, at most 90 characters. `area` is a real layer of the
+  tree (`rattle/compiler`, `rattle/logic`, `rattle/library`, `antt`, `x86-model`, `docs`,
+  `ci`, `site-pages`, `tests`, `rattle-pm`). Chinese or English is fine.
+- The first paragraph of the body starts with `Why:` and says what was wrong and how it
+  showed up (the error text, a test output, a `file:line`). The diff says *what*; `Why:`
+  says *why*.
+- `docs`, `ci`, `site-pages` and `tests` may leave the `Why:` out; every other area needs it.
+- `Assisted-by:` is required when an AI wrote the change, and names the tool and model.
+
+Check one message with `python3 -B .github/scripts/commit_message.py --message-file FILE`, a
+range with `--check --base <base>`, or install the hook with
+`git config core.hooksPath tools/hooks`. Bypass one commit with `git commit --no-verify`.
 
 # Maintainers
 
