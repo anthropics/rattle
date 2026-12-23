@@ -1,0 +1,37 @@
+#![targets("aarch64-windows")]
+
+use std::fs::File;
+use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::process::ExitCode;
+
+// The probe appends finish from cli/src/lib.rt and the diagnostic helpers
+// from cli/src/disk.rt. With no arguments the readiness check stays quiet.
+#[unconfined]
+fn main() -> ExitCode {
+    let Ok(args) = std::env::try_args() else { return ExitCode::FAILURE; };
+    let words: Vec<String> = args.skip(1).collect();
+    if words.len() == 0 {
+        let path = "source.rt";
+        let text = format!("{{{path}}} {} {1} {0}", 0usize, u64::MAX);
+        if text.as_str() != "{source.rt} 0 18446744073709551615 0" { return ExitCode::FAILURE; }
+        let min = -9223372036854775807i64 - 1;
+        let signed = format!("{} {min} {}", -1i32, 127i8);
+        if signed.as_str() != "-1 -9223372036854775808 127" { return ExitCode::FAILURE; }
+        if finish(Ok(())).to_u8() != 0 { return ExitCode::FAILURE; }
+        return ExitCode::from(42);
+    }
+    if words.len() != 2 { return ExitCode::FAILURE; }
+    let mode = words[0].as_str();
+    let path = words[1].as_str();
+    if mode == "note" { return finish(note(path)); }
+    if mode == "damaged" { return finish(Err(damaged(path))); }
+    if mode == "read" {
+        let mut bytes = Vec::new();
+        return finish(append_tail(path, 0, &mut bytes));
+    }
+    if mode == "numbers" {
+        let partial = format!("{path}.{}.partial", u32::MAX);
+        return finish(note(partial.as_str()));
+    }
+    ExitCode::FAILURE
+}

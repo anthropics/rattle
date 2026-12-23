@@ -4,7 +4,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::process::ExitCode;
 
-// BootstrapDisk.ps1 appends the compiler's Opened, read_head, append_from,
+// BootstrapSources.ps1 appends the compiler's Opened, read_head, append_from,
 // create and is_file definitions. The caller supplies a private test directory.
 fn main() -> ExitCode {
     let Ok(args) = std::env::try_args() else { return ExitCode::FAILURE; };

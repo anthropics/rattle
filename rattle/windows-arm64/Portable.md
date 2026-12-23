@@ -14,6 +14,7 @@ Set-Location rattle/windows-arm64
 ./stage0/TestArguments.ps1
 ./stage0/TestFiles.ps1
 ./stage0/TestDisk.ps1
+./stage0/TestDiagnostics.ps1
 ./stage0/TestCodes.ps1
 ./stage0/Inflate.ps1
 ./stage0/TestInflate.ps1
@@ -110,6 +111,10 @@ and reopens a source file wrapped in the Rattle compiler's header format.
 Run `./stage0/TestDisk.ps1` to compile selected functions from the bundled
 compiler source and test metadata, seeks, positional reads, replacement
 and deletion in a private build directory.
+Run `./stage0/TestDiagnostics.ps1` for the compiler's exit codes, notes and
+file errors. The full runtime supports `format!` with strings, decimal
+integers and I/O errors. Import `std::io::Write` to use
+`std::io::stderr().write_all(bytes)`.
 Use `-Run -ArgumentList 'in.rt','out.bin'` to pass paths to your own
 runtime program. These programs have the caller's file permissions.
 

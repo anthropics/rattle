@@ -4,7 +4,7 @@ param([string]$Checker)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 Set-StrictMode -Version Latest
-. "$PSScriptRoot/BootstrapDisk.ps1"
+. "$PSScriptRoot/BootstrapSources.ps1"
 $win = (Resolve-Path "$PSScriptRoot/..").Path
 $dir = [IO.Directory]::CreateDirectory("$win/build/stage0/disk tests $([guid]::NewGuid())").FullName
 Set-Content -LiteralPath "$dir/disk.rt" -Value (Get-DiskProbe)

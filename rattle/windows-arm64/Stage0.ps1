@@ -112,6 +112,7 @@ if ($Runtime) {
     $intrinsics = ConvertTo-Source "$PSScriptRoot/../library/os/src/intrinsics.rt"
     $modules = @("([], $rootFile)", ('([ text "intrinsics" ], ' + $intrinsics + ')'))
     if (!$StreamOnly) {
+        $modules += '([ text "fmt" ], ' + (ConvertTo-Source "$PSScriptRoot/stage0/std/fmt.rt") + ')'
         $modules += '([ text "fs" ], ' + (ConvertTo-Source "$PSScriptRoot/stage0/std/fs.rt") + ')'
     }
     $std = '[ ' + ($modules -join ', ') + ' ]'

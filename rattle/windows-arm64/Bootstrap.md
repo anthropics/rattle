@@ -65,7 +65,7 @@ The diagnostic does not identify a particular missing import.
 
 The library probes include their compiler dependencies in build order
 and use Windows Stage 0 [core](stage0/core.rt) and [std](stage0/std/lib.rt).
-The driver exposes all earlier libraries to each later one. The six
+The driver exposes all earlier libraries to each later one. The seven
 native controls run generated code. The other probes request MIR only.
 
 | Input | Change in the probe | Result |
@@ -80,6 +80,7 @@ native controls run generated code. The other probes request MIR only.
 | [bootstrap_args](examples/arguments.rt) | Argument handling in a standalone program | Native exit 42 |
 | [bootstrap_files](stage0/bootstrap/files.rt) | Read a source file and round-trip its bytes with the compiler header | Native exit 42 |
 | [bootstrap_disk](stage0/bootstrap/disk.rt) | Run selected compiler disk functions on a file with a length footer | Native exit 42 |
+| [bootstrap_diagnostics](stage0/bootstrap/diagnostics.rt) | Format values and check the compiler's success status | Native exit 42 |
 
 Individual enum tests failed deriving `Debug` (missing macro), `Eq`
 (missing trait) and `PartialEq` (unsatisfied bound). Separate probes
@@ -144,7 +145,7 @@ also checks that all handles and vector buffers are released.
 ./rattle/windows-arm64/stage0/TestDisk.ps1
 ```
 
-[BootstrapDisk.ps1](stage0/BootstrapDisk.ps1) takes the definitions of
+[BootstrapSources.ps1](stage0/BootstrapSources.ps1) takes the definitions of
 `Opened`, `TAIL_LENGTH_BYTES`, `read_head`, `append_from`, `create` and
 `is_file` directly from [disk.rt](../compiler/cli/src/disk.rt) and compiles
 them with a [Windows harness](stage0/bootstrap/disk.rt). The harness writes
@@ -158,9 +159,31 @@ existing files in optimized and unoptimized builds. The probe covers the
 selected definitions only. The full module still depends on Unix extension
 imports, executable permissions and other compiler crates.
 
+## Reporting compiler errors
+
+```powershell
+./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Probe bootstrap_diagnostics
+./rattle/windows-arm64/stage0/TestDiagnostics.ps1
+```
+
+The [diagnostic probe](stage0/bootstrap/diagnostics.rt) compiles
+[`finish`](../compiler/cli/src/lib.rt) with `append_tail`, `append_from`,
+`cannot`, `note` and `damaged` from [disk.rt](../compiler/cli/src/disk.rt).
+With no arguments it checks decimal limits, captured and positional values,
+escaped braces and the success exit code.
+
+[TestDiagnostics.ps1](stage0/TestDiagnostics.ps1) passes a missing path
+through `append_tail`, which uses `map_err` to build a report for `finish`.
+The test checks the error message, exit code 1 and empty stdout. Notes
+must reach stderr and exit successfully. The test compares redirected UTF-8
+bytes at both optimization levels. A [test adapter](stage0/bootstrap/stderr.c)
+captures UTF-16 console writes, simulates short writes and tests a missing
+stderr handle. The compiler's full diagnostic renderer still needs other
+crates and formatting features such as `Debug` and padded hexadecimal.
+
 ## Next milestones
 
-1. **Bring up the bootstrap CLI.** Add diagnostics, synchronization and
+1. **Bring up the bootstrap CLI.** Add synchronization and
    [compiler version checks](../compiler/cli/src/header.rt). Adapt the
    Unix-specific imports and executable output path in `disk.rt`.
 2. **Build across crates.** Generate the missing roots and support staged

@@ -210,6 +210,7 @@ impl Module {
             ),
             14 => ("rt_file_rename", vec![Ptr, size.clone(), Ptr, size], count),
             15 => ("rt_file_remove", vec![Ptr, size], count),
+            16 => ("rt_stderr_write", vec![Ptr, size], count),
             _ => return Err(format!("invalid runtime slot {slot}")),
         };
         require!(

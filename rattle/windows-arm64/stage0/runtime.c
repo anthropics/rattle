@@ -247,6 +247,36 @@ uint32_t rt_file_write_all(uintptr_t file, const uint8_t *buffer, size_t length)
     return 0;
 }
 
+uint32_t rt_stderr_write(const uint8_t *buffer, size_t length) {
+    HANDLE err = GetStdHandle(STD_ERROR_HANDLE);
+    DWORD mode;
+    if (!GetConsoleMode(err, &mode))
+        return rt_file_write_all((uintptr_t)err, buffer, length);
+
+    // Console code pages need not be UTF-8. Decode complete characters
+    // without changing the console settings shared by other programs.
+    while (length) {
+        WCHAR text[1024];
+        int chunk = length > 1024 ? 1024 : (int)length;
+        while (chunk && (size_t)chunk < length && (buffer[chunk] & 0xc0) == 0x80) --chunk;
+        if (!chunk) return ERROR_NO_UNICODE_TRANSLATION;
+        int units = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+                                        (const char *)buffer, chunk, text, 1024);
+        if (!units) return GetLastError();
+        DWORD written = 0;
+        while (written < (DWORD)units) {
+            DWORD count;
+            if (!WriteConsoleW(err, text + written, units - written, &count, NULL))
+                return GetLastError();
+            if (!count) return ERROR_WRITE_FAULT;
+            written += count;
+        }
+        buffer += chunk;
+        length -= chunk;
+    }
+    return 0;
+}
+
 uint32_t rt_file_close(uintptr_t file) {
     return CloseHandle((HANDLE)file) ? 0 : GetLastError();
 }

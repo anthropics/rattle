@@ -167,10 +167,13 @@ fn main() -> u8 {
     $fileTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/files.rt" -Raw
     Invoke-Probe bootstrap_files -Library compiler/cli/header:file_header -Main $fileTest -Native `
         -ArgumentList "$win/examples/stage0.rt","$work/bootstrap_files/source.bin"
+    . "$PSScriptRoot/BootstrapSources.ps1"
     if ('bootstrap_disk' -like $Probe) {
-        . "$PSScriptRoot/BootstrapDisk.ps1"
         $disk = "$work/bootstrap_disk"
         Invoke-Probe bootstrap_disk -Main (Get-DiskProbe) -Native -ArgumentList "$disk/partial.bin","$disk/result.bin",$disk
+    }
+    if ('bootstrap_diagnostics' -like $Probe) {
+        Invoke-Probe bootstrap_diagnostics -Main (Get-DiagnosticsProbe) -Native
     }
 
     $argsTest = Get-Content -LiteralPath "$win/examples/arguments.rt" -Raw

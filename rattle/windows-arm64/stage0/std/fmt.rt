@@ -1,0 +1,121 @@
+//! Eager display formatting for bootstrap diagnostics. The reference macro
+//! expander parses the template and borrows the arguments before these calls.
+use crate::string::String;
+use crate::io::ErrorKind;
+
+#[macro_export]
+macro_rules! eager_args {
+    ($template:expr $(, $argument:expr)* $(,)?) => { builtin # format_args $crate::fmt::eager };
+}
+
+#[macro_export]
+macro_rules! format {
+    ($($input:tt)*) => {{
+        let text = $crate::fmt::eager::format($crate::eager_args!($($input)*));
+        text
+    }};
+}
+
+pub mod eager {
+    use crate::string::String;
+    use super::Display;
+
+    #[derive(Drop)]
+    pub struct Arguments { shown: String }
+
+    impl Arguments {
+        pub fn new(start: &str) -> Arguments { Arguments { shown: String::from(start) } }
+
+        pub fn display<T: Display>(mut self, value: &T, after: &str) -> Self {
+            value.append_to(&mut self.shown);
+            self.shown.push_str(after);
+            self
+        }
+    }
+
+    pub fn format(arguments: Arguments) -> String { arguments.shown }
+}
+
+pub trait Display {
+    fn append_to(&self, out: &mut String);
+}
+
+impl Display for core::RefStr<'_> {
+    fn append_to(&self, out: &mut String) { out.push_str(*self); }
+}
+
+impl Display for String {
+    fn append_to(&self, out: &mut String) { out.push_str(self.as_str()); }
+}
+
+impl<T: Display> Display for &T {
+    fn append_to(&self, out: &mut String) { (*self).append_to(out); }
+}
+
+impl Display for crate::io::Error {
+    fn append_to(&self, out: &mut String) {
+        let message = match self.kind() {
+            ErrorKind::NotFound => "file or path not found",
+            ErrorKind::AlreadyExists => "file already exists",
+            ErrorKind::PermissionDenied => "access denied",
+            ErrorKind::InvalidInput => "invalid input",
+            ErrorKind::InvalidData => "invalid data",
+            ErrorKind::UnexpectedEof => "unexpected end of file",
+            ErrorKind::Other => "I/O failure",
+        };
+        out.push_str(message);
+        out.push_str(" (Windows error ");
+        decimal(self.code as u64, out);
+        out.push_str(")");
+    }
+}
+
+fn decimal(mut value: u64, out: &mut String) {
+    let mut digits = [0u8; 20];
+    let mut start: usize = 20;
+    loop {
+        start -= 1;
+        digits[start] = 48 + (value % 10) as u8;
+        value /= 10;
+        if value == 0 { break; }
+    }
+    // Only ASCII decimal digits were stored in the suffix.
+    let bytes: &[u8] = &digits;
+    out.push_str(unsafe { core::RefStr::from_utf8_unchecked(bytes.split_at(start).1) });
+}
+
+macro_rules! unsigned {
+    ($ty:ty) => {
+        impl Display for $ty {
+            fn append_to(&self, out: &mut String) { decimal(*self as u64, out); }
+        }
+    };
+}
+
+macro_rules! signed {
+    ($ty:ty) => {
+        impl Display for $ty {
+            fn append_to(&self, out: &mut String) {
+                let value = *self as i64;
+                if value < 0 {
+                    out.push_str("-");
+                    // The magnitude of i64::MIN fits only after conversion to u64.
+                    decimal((-(value + 1)) as u64 + 1, out);
+                } else {
+                    decimal(value as u64, out);
+                }
+            }
+        }
+    };
+}
+
+unsigned!(u8);
+unsigned!(u16);
+unsigned!(u32);
+unsigned!(u64);
+unsigned!(usize);
+signed!(i8);
+signed!(i16);
+signed!(i32);
+signed!(i64);
+signed!(isize);

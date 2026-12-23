@@ -490,6 +490,27 @@ Use `-Runtime -StreamOnly` to omit the CLI library for large stream
 filters. [Zlib.ps1](stage0/Zlib.ps1) does this to keep the compressor
 within AnTT's evaluation limits. The stream runtime retains `decimal_arg`.
 
+### Compiler diagnostics
+
+The full LLVM runtime includes [`format!`](stage0/std/fmt.rt) for plain
+display of strings, signed and unsigned decimal integers through 64 bits,
+and I/O errors. The reference macro expander handles captured names,
+positional arguments and escaped braces. Width, precision, radix and
+debug formatting are still unsupported.
+
+```rust
+use std::io::{self, Write};
+
+fn note(path: &str) -> io::Result<()> {
+    io::stderr().write_all(format!("reading {path}\n").as_bytes())
+}
+```
+
+Redirected stderr receives the original bytes. Console writes convert
+UTF-8 to UTF-16 without changing the console code page. A failed write
+returns an I/O error. [TestDiagnostics.ps1](stage0/TestDiagnostics.ps1)
+checks the [compiler's reporting functions](Bootstrap.md#reporting-compiler-errors).
+
 ### Windows file access
 
 With `-Backend LLVM -Runtime`, [std::fs](stage0/std/fs.rt) supplies
@@ -566,6 +587,7 @@ the driver's handles.
 | `std::env::try_args()` | Full runtime only. Includes the program name. Returns `Err` if the command line cannot be converted to UTF-8. |
 | `std::io::read(buffer, capacity)` | Reads up to capacity bytes from stdin. Returns the byte count, or zero at EOF or for zero capacity. Errors exit with 258. |
 | `std::io::write(buffer, length)` | Writes all bytes to stdout and returns length. Errors exit with 259. |
+| `std::io::stderr().write_all(bytes)` | Full runtime only. Returns `io::Result<()>`. Requires `std::io::Write` in scope. |
 
 Callers must provide live buffers covering the requested ranges, writable
 for reads from stdin. The runtime has no automatic cleanup for individual

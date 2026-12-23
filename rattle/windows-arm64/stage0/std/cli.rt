@@ -1,4 +1,5 @@
 pub mod fs;
+pub mod fmt;
 
 pub mod io {
     pub use crate::streams::{read, write};
@@ -46,6 +47,21 @@ pub mod io {
 
     pub trait Write {
         fn write_all(&mut self, bytes: &[u8]) -> Result<()>;
+    }
+
+    unsafe extern "Rattle" {
+        fn stderr_write(buffer: *const u8, len: usize) -> u32;
+    }
+
+    pub struct Stderr;
+    pub fn stderr() -> Stderr { Stderr }
+
+    impl Write for Stderr {
+        fn write_all(&mut self, bytes: &[u8]) -> Result<()> {
+            if bytes.is_empty() { return Ok(()); }
+            let code = unsafe { stderr_write(&raw const bytes[0], bytes.len()) };
+            if code == 0 { Ok(()) } else { Err(Error { code }) }
+        }
     }
 }
 
@@ -162,5 +178,5 @@ unsafe impl vec::Element for crate::string::String {
 
 pub mod prelude {
     pub use crate::string::String;
-    pub use crate::{Vec, vec};
+    pub use crate::{Vec, vec, format};
 }
