@@ -1,5 +1,43 @@
 pub mod fs;
 pub mod fmt;
+pub mod sync;
+
+pub mod marker {
+    // The reference front end erases ghost members before MIR generation.
+    #[lang = "model"]
+    pub trait Model {}
+}
+
+pub mod boxed {
+    use core::Drop;
+    #[intrinsic = "forget"]
+    fn forget<T>(value: T);
+
+    pub struct Box<T> { data: *mut T }
+
+    impl<T: Drop> Box<T> {
+        pub fn new(value: T) -> Self {
+            let data = crate::heap::allocate(core::ptr::size_of::<T>()) as *mut T;
+            unsafe { crate::intrinsics::store(data, value); }
+            Box { data }
+        }
+
+        pub fn leak<'a>(boxed: Box<T>) -> &'a mut T {
+            let data = boxed.data;
+            forget(boxed);
+            unsafe { &mut *data }
+        }
+    }
+
+    impl<T: Drop> Drop for Box<T> {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = crate::intrinsics::load(self.data);
+                let _ = crate::heap::release(self.data as *mut u8);
+            }
+        }
+    }
+}
 
 pub mod io {
     pub use crate::streams::{read, write};
@@ -177,6 +215,8 @@ unsafe impl vec::Element for crate::string::String {
 }
 
 pub mod prelude {
+    pub use core::Drop;
+    pub use crate::boxed::Box;
     pub use crate::string::String;
     pub use crate::{Vec, vec, format};
 }

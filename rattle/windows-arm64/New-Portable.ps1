@@ -43,6 +43,8 @@ try {
         "$win/stage0/TestFiles.ps1","$win/stage0/bootstrap/files.rt",'rattle/compiler/cli/header/src/lib.rt',
         "$win/stage0/TestDisk.ps1","$win/stage0/BootstrapSources.ps1","$win/stage0/bootstrap/disk.rt",
         "$win/stage0/TestDiagnostics.ps1","$win/stage0/bootstrap/diagnostics.rt","$win/stage0/bootstrap/stderr.c",'rattle/compiler/cli/src/lib.rt',
+        "$win/stage0/TestMemo.ps1","$win/stage0/bootstrap/memo.rt",'rattle/compiler/base/memo/src/lib.rt',
+        "$win/stage0/bootstrap/race.rt","$win/stage0/bootstrap/race.c",
         'rattle/compiler/cli/src/disk.rt','rattle/library/os/src/intrinsics.rt',
         'rattle/examples/zlib/benchmark/sources.txt','rattle/examples/zlib/benchmark/corpus.sha256',
         "$win/zlib/Benchmark.ps1","$win/zlib/Prepare.ps1","$win/zlib/baselines.c",

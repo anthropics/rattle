@@ -1,5 +1,6 @@
 #[lang = "copy"] pub trait Copy {}
 #[lang = "sync"] pub unsafe trait Sync {}
+#[lang = "send"] pub unsafe trait Send {}
 #[lang = "clone"] pub trait Clone {}
 #[lang = "drop"] pub trait Drop<level m> { fn drop(&mut self); }
 impl Drop for () { fn drop(&mut self) {} }

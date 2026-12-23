@@ -109,11 +109,14 @@ $std = '[]'
 if ($Runtime) {
     $profileFile = if ($StreamOnly) { 'stream.rt' } else { 'cli.rt' }
     $rootFile = ConvertTo-Source "$PSScriptRoot/stage0/std/lib.rt","$PSScriptRoot/stage0/std/$profileFile"
-    $intrinsics = ConvertTo-Source "$PSScriptRoot/../library/os/src/intrinsics.rt"
+    $sources = @("$PSScriptRoot/../library/os/src/intrinsics.rt")
+    if (!$StreamOnly) { $sources += "$PSScriptRoot/stage0/std/atomics.rt" }
+    $intrinsics = ConvertTo-Source $sources
     $modules = @("([], $rootFile)", ('([ text "intrinsics" ], ' + $intrinsics + ')'))
     if (!$StreamOnly) {
         $modules += '([ text "fmt" ], ' + (ConvertTo-Source "$PSScriptRoot/stage0/std/fmt.rt") + ')'
         $modules += '([ text "fs" ], ' + (ConvertTo-Source "$PSScriptRoot/stage0/std/fs.rt") + ')'
+        $modules += '([ text "sync" ], ' + (ConvertTo-Source "$PSScriptRoot/stage0/std/sync.rt") + ')'
     }
     $std = '[ ' + ($modules -join ', ') + ' ]'
 }

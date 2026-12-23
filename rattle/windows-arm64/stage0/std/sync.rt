@@ -1,0 +1,59 @@
+//! Non-blocking, one-time publication for compiler memoization.
+use crate::intrinsics;
+
+pub trait Suits<K> {
+    ghost suits: { K → Self → Type 0 };
+}
+
+#[lang = "unsafe_cell"]
+#[derive(Drop)]
+struct UnsafeCell<T>(T);
+
+const EMPTY: u32 = 0;
+const FILLING: u32 = 1;
+const FULL: u32 = 2;
+
+// The key is a proof parameter and needs no runtime storage.
+#[derive(Drop)]
+#[keyed_by(Suits)]
+pub struct KeyedOnce<K, T: Suits<K>> {
+    state: UnsafeCell<u32>,
+    slot: UnsafeCell<Option<T>>,
+}
+
+// A winner transfers ownership of T and all readers share references to it.
+unsafe impl<K, T: Suits<K> + core::Send> core::Send for KeyedOnce<K, T> {}
+unsafe impl<K, T: Suits<K> + core::Send + core::Sync> core::Sync for KeyedOnce<K, T> {}
+
+impl<K, T: Suits<K>> KeyedOnce<K, T> {
+    pub const fn new(_key: &K) -> Self {
+        KeyedOnce { state: UnsafeCell(EMPTY), slot: UnsafeCell(None) }
+    }
+
+    pub fn get(&self) -> Option<&T> {
+        // Acquire pairs with the winner's release. Never read a partial value.
+        let state = &raw const self.state.0;
+        if unsafe { intrinsics::atomic_load(state) } != FULL { return None; }
+        match unsafe { &*(&raw const self.slot.0) } {
+            Some(value) => Some(value),
+            None => None,
+        }
+    }
+
+    pub fn set(&self, value: T) -> Result<&T, T> {
+        let state = &raw const self.state.0 as *mut u32;
+        let slot = &raw const self.slot.0 as *mut Option<T>;
+        unsafe {
+            if intrinsics::compare_exchange(state, EMPTY, FILLING) != EMPTY {
+                return Err(value);
+            }
+            // Only the winner writes. The initial None owns no resources.
+            intrinsics::store(slot, Some(value));
+            intrinsics::atomic_store(state, FULL);
+            match &*slot {
+                Some(first) => Ok(first),
+                None => core::abort(),
+            }
+        }
+    }
+}

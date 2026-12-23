@@ -558,12 +558,55 @@ impl<'m, 'a> Function<'m, 'a> {
         };
         Ok(Value(t.clone(), v))
     }
+    // MIR atomic operations require naturally aligned storage. CAS returns
+    // the observed word, including on failure, and must never fail spuriously.
+    fn atomic(&mut self, op: &str, order: usize) -> Result<Value> {
+        let (load, store, success) = match order {
+            0 => ("acquire", "release", "acq_rel"),
+            1 => ("seq_cst", "seq_cst", "seq_cst"),
+            _ => return Err(format!("invalid atomic ordering {order}")),
+        };
+        let t = self.r.ty()?;
+        let Int(bits, _) = t else {
+            return Err(format!("unsupported atomic type {t}"));
+        };
+        let align = bits / 8;
+        let p = self.operand()?;
+        p.0.check(&Ptr)?;
+        let null = self.temp(format!("icmp eq {p}, null"));
+        self.fault_if(null);
+        if align > 1 {
+            let addr = self.temp(format!("ptrtoint {p} to i64"));
+            let low = self.temp(format!("and i64 {addr}, {}", align - 1));
+            let misaligned = self.temp(format!("icmp ne i64 {low}, 0"));
+            self.fault_if(misaligned);
+        }
+        if op == "atomic_load" {
+            let v = self.temp(format!("load atomic {t}, {p} {load}, align {align}"));
+            return Ok(Value(t, v));
+        }
+        let x = self.operand()?;
+        x.0.check(&t)?;
+        if op == "atomic_store" {
+            self.code += &format!("  store atomic {x}, {p} {store}, align {align}\n");
+            return Ok(Value(Unit, "zeroinitializer".into()));
+        }
+        let y = self.operand()?;
+        y.0.check(&t)?;
+        let pair = self.temp(format!(
+            "cmpxchg {p}, {x}, {y} {success} {load}, align {align}"
+        ));
+        let old = self.temp(format!("extractvalue {{ {t}, i1 }} {pair}, 0"));
+        Ok(Value(t, old))
+    }
+
     fn value(&mut self) -> Result<Value> {
         if matches!(self.r.ops.first(), Some(Op("constant" | "copy", ..))) {
             return self.operand();
         }
         let Op(op, n, variant) = self.r.next()?;
         match op {
+            "atomic_load" | "atomic_store" | "compare_exchange" => self.atomic(op, n),
             "addr" | "with_addr" => {
                 let base = self.operand()?;
                 base.0.check(&Ptr)?;

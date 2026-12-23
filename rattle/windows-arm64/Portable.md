@@ -15,6 +15,7 @@ Set-Location rattle/windows-arm64
 ./stage0/TestFiles.ps1
 ./stage0/TestDisk.ps1
 ./stage0/TestDiagnostics.ps1
+./stage0/TestMemo.ps1
 ./stage0/TestCodes.ps1
 ./stage0/Inflate.ps1
 ./stage0/TestInflate.ps1
@@ -117,6 +118,11 @@ integers and I/O errors. Import `std::io::Write` to use
 `std::io::stderr().write_all(bytes)`.
 Use `-Run -ArgumentList 'in.rt','out.bin'` to pass paths to your own
 runtime program. These programs have the caller's file permissions.
+
+Run `./stage0/TestMemo.ps1` to compile the bundled compiler memoization
+library and test `std::sync::KeyedOnce` with 16 Windows threads. The C
+test harness supplies the threads. The full runtime provides atomic loads,
+stores and compare-exchange on integer words through 64 bits.
 
 Run `./stage0/Test.ps1`, `./stage0/TestTargets.ps1`,
 `./stage0/TestLLVM.ps1` and `./stage0/TestRuntime.ps1` for the stage 0

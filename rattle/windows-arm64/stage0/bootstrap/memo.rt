@@ -1,0 +1,36 @@
+#![targets("aarch64-windows")]
+
+use memo::{Memo, Suits};
+use std::sync::KeyedOnce;
+
+#[derive(Drop)]
+struct Value { text: String }
+
+impl Suits<u32> for Value {
+    ghost suits = { λ _ _. ⊤ };
+}
+
+fn value(text: &str) -> Value { Value { text: String::from(text) } }
+
+fn main() -> u8 {
+    // Exercise normal Box cleanup as well as the owned strings in the cells.
+    let _ = Box::new(value("boxed"));
+    let key = 7u32;
+    let cell: KeyedOnce<u32, Value> = KeyedOnce::new(&key);
+    if let Some(_) = cell.get() { return 1; }
+    let Ok(first) = cell.set(value("first")) else { return 2; };
+    let Err(spare) = cell.set(value("spare")) else { return 3; };
+    let Some(found) = cell.get() else { return 4; };
+    if first.text.as_str() != "first" || found.text.as_str() != "first" { return 5; }
+    if spare.text.as_str() != "spare" { return 6; }
+
+    let memo: Memo<u32, Value> = Memo::new(&key);
+    if let Some(_) = memo.get() { return 7; }
+    let a = memo.fill(value("answer"));
+    let b = memo.fill(value("discard"));
+    let Some(c) = memo.get() else { return 8; };
+    if a.text.as_str() != "answer" || b.text.as_str() != "answer" || c.text.as_str() != "answer" { return 9; }
+    let address = core::ptr::addr(&raw const *a);
+    if core::ptr::addr(&raw const *b) != address || core::ptr::addr(&raw const *c) != address { return 10; }
+    42
+}

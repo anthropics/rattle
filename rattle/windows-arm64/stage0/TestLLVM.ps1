@@ -36,6 +36,25 @@ function Test-Program([string]$Name, [string]$Source, [string]$Reject, [switch]$
     Write-Host "$Name returned 42 at -O0 and -O2."
 }
 Test-Program aggregate
+Test-Program atomicWords -Runtime -Source @'
+use std::intrinsics::{atomic_load_seq_cst as load, atomic_store_seq_cst as store, compare_exchange_seq_cst as compare};
+
+fn main() -> u8 {
+    let mut wide = 0u64;
+    let mut small = 0i16;
+    let mut byte = 0u8;
+    unsafe {
+        let p = &raw mut wide;
+        store(p, u64::MAX);
+        if compare(p, 0, 3) != u64::MAX || load(p) != u64::MAX { return 1; }
+        if compare(p, u64::MAX, 4294967297) != u64::MAX || load(p) != 4294967297 { return 2; }
+        store(&raw mut small, -123);
+        if compare(&raw mut small, -123, 7) != -123 || load(&raw const small) != 7 { return 3; }
+        store(&raw mut byte, 42);
+        load(&raw const byte)
+    }
+}
+'@
 Test-Program checkedSlices @'
 fn main() -> u8 {
     let bytes: &[u8] = b"abcba";

@@ -490,6 +490,25 @@ Use `-Runtime -StreamOnly` to omit the CLI library for large stream
 filters. [Zlib.ps1](stage0/Zlib.ps1) does this to keep the compressor
 within AnTT's evaluation limits. The stream runtime retains `decimal_arg`.
 
+### One-time publication and atomics
+
+The full LLVM runtime provides [`std::sync::KeyedOnce<K, T>`](stage0/std/sync.rt).
+The key takes no runtime storage. A strong compare-exchange reserves the
+empty cell. The winner writes its value and publishes it with a release
+store. Losing calls to `set` return their value in `Err`. An acquire load in
+`get` returns `None` until publication finishes. Shared access requires
+the stored type to be both `Send` and `Sync`.
+
+The LLVM backend lowers integer atomic loads, stores and compare-exchange
+for 8, 16, 32 and 64 bits. `std::intrinsics` exposes the acquire/release
+operations and their `_seq_cst` variants. Compare-exchange returns the
+observed value. The caller must supply a live, naturally aligned address
+and respect the atomic access rules. The emitter checks null and alignment.
+
+The [memoization tests](Bootstrap.md#compiler-memoization) use native
+Windows threads supplied by a C harness. The runtime has no Rattle thread
+launcher yet. The ARM64 model does not verify these concurrent executions.
+
 ### Compiler diagnostics
 
 The full LLVM runtime includes [`format!`](stage0/std/fmt.rt) for plain

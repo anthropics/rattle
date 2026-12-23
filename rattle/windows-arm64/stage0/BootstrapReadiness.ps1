@@ -161,7 +161,8 @@ fn main() -> u8 {
     Invoke-Probe os -Library library/os
     Invoke-Probe limits -Library compiler/limits
     Invoke-Probe machine -Library compiler/backend/x86/machine
-    Invoke-Probe memo -Library compiler/base/memo
+    $memoTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/memo.rt" -Raw
+    Invoke-Probe memo -Library compiler/base/memo -Main $memoTest -Native
     $headerTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/file_header.rt" -Raw
     Invoke-Probe file_header -Library compiler/cli/header:file_header -Main $headerTest -Native
     $fileTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/files.rt" -Raw

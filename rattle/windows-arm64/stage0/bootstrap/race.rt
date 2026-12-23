@@ -1,0 +1,37 @@
+#![targets("aarch64-windows")]
+
+use std::sync::{KeyedOnce, Suits};
+
+struct Pair { low: u32, high: u64 }
+
+impl Suits<u32> for Pair {
+    ghost suits = { λ _ _. ⊤ };
+}
+
+static KEY: u32 = 7;
+static CELL: KeyedOnce<u32, Pair> = KeyedOnce::new(&KEY);
+
+// The race harness supplies a different number to each thread and starts
+// them together. Bit 6 marks the winner. All must report the same low bits.
+fn main() -> u8 {
+    let id = std::env::decimal_arg(1);
+    let candidate = Pair { low: id, high: 0xabcdef0123456700 + id as u64 };
+    let flag = match CELL.set(candidate) {
+        Ok(first) => {
+            if first.low != id { return 0; }
+            64u8
+        }
+        Err(spare) => {
+            if spare.low != id { return 0; }
+            0u8
+        }
+    };
+    loop {
+        if let Some(pair) = CELL.get() {
+            if pair.low == 0 || pair.low > 16 { return 0; }
+            if (pair.low == id) != (flag == 64) { return 0; }
+            if pair.high != 0xabcdef0123456700 + pair.low as u64 { return 0; }
+            return flag + pair.low as u8;
+        }
+    }
+}

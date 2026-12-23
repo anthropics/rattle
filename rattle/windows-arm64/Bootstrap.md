@@ -65,7 +65,7 @@ The diagnostic does not identify a particular missing import.
 
 The library probes include their compiler dependencies in build order
 and use Windows Stage 0 [core](stage0/core.rt) and [std](stage0/std/lib.rt).
-The driver exposes all earlier libraries to each later one. The seven
+The driver exposes all earlier libraries to each later one. The eight
 native controls run generated code. The other probes request MIR only.
 
 | Input | Change in the probe | Result |
@@ -75,7 +75,7 @@ native controls run generated code. The other probes request MIR only.
 | [os](../library/os/src/lib.rt) | Unchanged library | Unresolved import |
 | [limits](../compiler/limits/src/lib.rt) | Windows target | No such macro |
 | [machine](../compiler/backend/x86/machine/src/lib.rt) | Windows target | Core lacks a trait |
-| [memo](../compiler/base/memo/src/lib.rt) | Windows target | Unresolved import |
+| [memo](../compiler/base/memo/src/lib.rt) | Windows target, fill a memo twice and read the first value | Native exit 42 |
 | [file_header](../compiler/cli/header/src/lib.rt) | Windows target, header and version round trip | Native exit 42 |
 | [bootstrap_args](examples/arguments.rt) | Argument handling in a standalone program | Native exit 42 |
 | [bootstrap_files](stage0/bootstrap/files.rt) | Read a source file and round-trip its bytes with the compiler header | Native exit 42 |
@@ -83,8 +83,8 @@ native controls run generated code. The other probes request MIR only.
 | [bootstrap_diagnostics](stage0/bootstrap/diagnostics.rt) | Format values and check the compiler's success status | Native exit 42 |
 
 Individual enum tests failed deriving `Debug` (missing macro), `Eq`
-(missing trait) and `PartialEq` (unsatisfied bound). Separate probes
-also failed to resolve `std::sync::KeyedOnce` and `std::marker::Model`.
+(missing trait) and `PartialEq` (unsatisfied bound). The full runtime
+now supplies `std::sync::KeyedOnce` and `std::marker::Model`.
 The `split_at_checked`, `std::fs::File` and `std::io::Write` probes now
 produce MIR.
 
@@ -181,9 +181,35 @@ captures UTF-16 console writes, simulates short writes and tests a missing
 stderr handle. The compiler's full diagnostic renderer still needs other
 crates and formatting features such as `Debug` and padded hexadecimal.
 
+## Compiler memoization
+
+```powershell
+./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Probe memo
+./rattle/windows-arm64/stage0/TestMemo.ps1
+```
+
+The [memo probe](stage0/bootstrap/memo.rt) uses the upstream
+[`Memo` crate](../compiler/base/memo/src/lib.rt) with its target changed in
+a temporary copy. It checks an empty cell, a successful fill, return of
+the rejected value from `KeyedOnce::set`, and the identity of the reference
+returned by repeated calls to `Memo::fill`. The latter drops a spare value
+when the first is already visible. If another thread is still publishing,
+upstream `Memo::fill` deliberately leaks the spare box to avoid waiting.
+
+[TestMemo.ps1](stage0/TestMemo.ps1) checks allocation balance in the
+sequential cases. A separate [Windows harness](stage0/bootstrap/race.c)
+starts 16 threads in the same [Rattle program](stage0/bootstrap/race.rt).
+It supplies a distinct candidate to each thread through a test replacement
+for the decimal argument function. Each race requires one winner and 16
+consistent reads of both fields. The test runs 16 fresh processes at each
+of `-O0` and `-O2`. This exercises concurrent `KeyedOnce` publication. It
+does not check the compiler's leak path or prove concurrency properties.
+Stage 0 erases the ghost members of `Model` and `Suits` during compilation.
+
 ## Next milestones
 
-1. **Bring up the bootstrap CLI.** Add synchronization and
+1. **Bring up the bootstrap CLI.** Add shared ownership with `Arc`,
+   the compiler pool's mutex and atomic operations, and
    [compiler version checks](../compiler/cli/src/header.rt). Adapt the
    Unix-specific imports and executable output path in `disk.rt`.
 2. **Build across crates.** Generate the missing roots and support staged
