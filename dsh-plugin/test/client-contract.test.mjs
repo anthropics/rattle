@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path'
 const here = dirname(fileURLToPath(import.meta.url))
 const pluginDir = join(here, '..')
 const source = readFileSync(join(pluginDir, 'client.js'), 'utf8')
+const host = readFileSync(join(pluginDir, 'index.js'), 'utf8')
 
 let passed = 0
 function test(name, fn) {
@@ -56,6 +57,20 @@ test('中英文语言包键一致', () => {
 test('设置页字段与 Host 配置一一对应', () => {
   for (const field of ['repoRoot', 'bazelPath', 'anttPath', 'rattlePath', 'defaultTimeoutMs', 'maxTimeoutMs', 'language']) {
     assert.ok(source.includes(`key: '${field}'`) || source.includes(`'settings.${field}'`), `设置页缺少字段 ${field}`)
+  }
+})
+
+test('Host 的 Remote 方法返回裸值，不自带 { ok, value } 信封', () => {
+  // DSH 的网关已经包了一层（@deepseek-ai/dsh-api-gateway 的 client.node.js：
+  // `return { ok: true, value: result.value }`）。方法自己再包一层，网页拿到的就是
+  // { ok: true, value: { ok: true, value: … } }，字段全是 undefined。
+  const methods = [...host.matchAll(/^ {2}(?:async )?(getConfig|update|status)\([^)]*\) \{$/gm)]
+  assert.equal(methods.length, 3, 'index.js 里应正好有 getConfig / update / status 三个 Remote 方法')
+  for (const match of methods) {
+    const start = match.index + match[0].length
+    // 先去掉行注释：注释里举的反例（`{ ok: true, value: … }`）不是代码。
+    const body = host.slice(start, host.indexOf('\n  }', start)).replace(/^[ \t]*\/\/.*$/gm, '')
+    assert.doesNotMatch(body, /\bok:\s*(true|false)\b/, `${match[1]} 不该自己包 { ok, value } 信封`)
   }
 })
 

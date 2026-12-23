@@ -312,11 +312,15 @@ export class RattleService extends TypertRemoteService {
 
   /** 工具链状态（网页状态面板轮询用）。 */
   status() {
-    try {
-      return { ok: true, value: this.probe(undefined, undefined) }
-    } catch (error) {
-      return { ok: false, error: String(error) }
-    }
+    // 返回裸值，不要自己包 { ok, value }。
+    //
+    // DSH 的网关已经包了一层（@deepseek-ai/dsh-api-gateway 的 client.node.js：
+    // `return { ok: true, value: result.value }`）。这里再包一层，网页拿到的就是
+    // { ok: true, value: { ok: true, value: … } }：客户端 setStatus(result.value)
+    // 存下的是里层信封，status.repoRoot / status.bazel 全是 undefined，面板于是
+    // 永远显示「工具链未就绪」——即使 rattle 工具的 status 动作三项全绿。
+    // 出错也不必接：抛出去，网关会变成 { ok: false, error }，客户端显示检测失败。
+    return this.probe(undefined, undefined)
   }
 }
 

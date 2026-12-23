@@ -19,6 +19,14 @@ window.__ModuleLoader__.load({
     const ENTRY = NS
     const PACKAGE = '@xiaohuangbo/dsh-rattle'
 
+    /** 把 Remote 的 error（可能是 { message } 对象）变成一句话。 */
+    const errorText = (error) => {
+      if (error === null || error === undefined) return 'unknown'
+      if (typeof error === 'string') return error
+      if (typeof error.message === 'string') return error.message
+      return String(error)
+    }
+
     /* ------------------------------ 语言包 ------------------------------ */
 
     const zh = {
@@ -183,9 +191,9 @@ window.__ModuleLoader__.load({
         Promise.resolve(api.status())
           .then((result) => {
             if (result !== null && typeof result === 'object' && result.ok === true) setStatus(result.value)
-            else setMessage({ kind: 'error', text: i18n.t('settings.probeFailed', { error: result?.error ?? 'unknown' }) })
+            else setMessage({ kind: 'error', text: i18n.t('settings.probeFailed', { error: errorText(result?.error) }) })
           })
-          .catch((error) => setMessage({ kind: 'error', text: i18n.t('settings.probeFailed', { error: String(error) }) }))
+          .catch((error) => setMessage({ kind: 'error', text: i18n.t('settings.probeFailed', { error: errorText(error) }) }))
           .finally(() => setBusy(false))
       }, [api])
 
@@ -200,10 +208,10 @@ window.__ModuleLoader__.load({
               setForm(result.value)
               setMessage({ kind: 'ok', text: i18n.t('settings.saved') })
             } else {
-              setMessage({ kind: 'error', text: i18n.t('settings.saveFailed', { error: result?.error ?? 'unknown' }) })
+              setMessage({ kind: 'error', text: i18n.t('settings.saveFailed', { error: errorText(result?.error) }) })
             }
           })
-          .catch((error) => setMessage({ kind: 'error', text: i18n.t('settings.saveFailed', { error: String(error) }) }))
+          .catch((error) => setMessage({ kind: 'error', text: i18n.t('settings.saveFailed', { error: errorText(error) }) }))
           .finally(() => setBusy(false))
       }, [api, form])
 
