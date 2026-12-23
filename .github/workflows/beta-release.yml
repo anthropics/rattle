@@ -66,7 +66,10 @@ jobs:
     needs: plan
     if: needs.plan.outputs.skip != 'true'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # AnTT takes about 14 minutes on a Linux arm64 runner and longer on the
+    # Apple silicon one; 60 was close enough to the observed build that a slow
+    # runner turned into a timeout. The queue is not covered by this either way.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -81,7 +84,10 @@ jobs:
             target: aarch64-unknown-linux-gnu
             archive: tar.gz
           # Apple silicon only: Intel Macs are out of scope (ROADMAP.yaml).
-          - os: macos-latest
+          # `macos-14` is spelled out rather than `macos-latest`: the `latest`
+          # label moves between macOS releases, and the arm64 pool for a
+          # moving label is the one that leaves a job queued with no runner.
+          - os: macos-14
             target: aarch64-apple-darwin
             archive: tar.gz
           - os: windows-latest
@@ -95,6 +101,8 @@ jobs:
         working-directory: antt
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
       - name: Install the pinned toolchain
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
