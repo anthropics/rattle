@@ -30,6 +30,7 @@ foreach ($name in 'antt','frontend','rt-kernel','mir-llvm') {
 ./stage0/TestLLVM.ps1 -Smoke
 ./stage0/TestCodes.ps1
 ./stage0/TestInflate.ps1
+./stage0/TestZlib.ps1
 $checker = "$PWD/tools/antt.exe"
 & $checker check -j 1 --no-cache --memory-limit 2GiB ./stage0/src
 if ($LASTEXITCODE) { throw 'Reference target checks failed.' }

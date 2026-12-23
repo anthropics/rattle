@@ -161,6 +161,33 @@ Test-Program bounds @'
 fn get(arr: &[u8]) -> u8 { arr[2] }
 fn main() -> u8 { let a: [u8;2]=[1,42]; get(&a) }
 '@ 'LLVM runtime fault.'
+Test-Program ranges @'
+fn main() -> u8 {
+    let mut a = [0u8; 6];
+    a[1..5].copy_from_slice(&0x01022a04u32.to_be_bytes());
+    if &a[1..3] != &[1u8, 2].as_slice()[..2] { return 1; }
+    a[3..][0]
+}
+'@
+Test-Program growth @'
+fn main() -> u8 {
+    let mut v: Vec<u8> = Vec::new();
+    v.push(2);
+    v.extend_from_slice(&[40,0]);
+    v.truncate(2);
+    v[1]+v[0]
+}
+'@ -Runtime
+Test-Program numeric @'
+fn main() -> u8 {
+    if 0usize.leading_zeros() != 64 || 1usize.leading_zeros() != 63 { return 1; }
+    if 0xffff_ffffu32.wrapping_add(43) != 42 { return 2; }
+    let low: i32 = -16777216;
+    if (low as f32).to_bits() != 0xcb800000 { return 3; }
+    if (16777216i32 as f32).to_bits() != 0x4b800000 { return 4; }
+    42
+}
+'@
 Test-Program mem @'
 fn main() -> u8 {
     let mut a = [0u8; 8];
@@ -175,6 +202,10 @@ fn main() -> u8 {
 }
 '@
 foreach ($case in @(
+    @('rangePastEnd','let a = [0u8; 2]; let s = &a[..3]; s[0]'),
+    @('backwards','let a = [0u8; 2]; let s = &a[2..1]; s.len() as u8'),
+    @('floatHigh','let n = 33554432i32; let _ = (n as f32).to_bits(); 0'),
+    @('floatLow','let n: i32 = -16777217; let _ = (n as f32).to_bits(); 0'),
     @('overflow','let x: u16 = 65535; (x + 1) as u8'),
     @('signedOverflow','let x: i32 = 2147483647; (x + 1) as u8'),
     @('division','let x: u32 = 0; (42 / x) as u8'),

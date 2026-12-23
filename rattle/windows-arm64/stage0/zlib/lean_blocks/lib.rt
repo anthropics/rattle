@@ -1,0 +1,63 @@
+// Fixed and stored block subset of lean-zip's lean_blocks (lib.rt and block.rt).
+mod codes;
+mod tokens;
+mod spelling;
+mod sink;
+use sink::Sink;
+use spelling::{Spelling, Tables};
+
+#[derive(Drop)]
+pub struct Tokens<'a> {
+    input: &'a [u8],
+    all: Vec<u32>,
+}
+
+impl<'a> Tokens<'a> {
+    pub fn new(input: &'a [u8]) -> Tokens<'a> {
+        Tokens { input, all: Vec::with_capacity(input.len()) }
+    }
+
+    pub fn literal(&mut self, byte: u8) { self.all.push(byte as u32); }
+
+    pub fn literals(&mut self, mut from: usize, to: usize) {
+        while from < to {
+            self.all.push(self.input[from] as u32);
+            from += 1;
+        }
+    }
+
+    pub fn repeat(&mut self, distance: usize, len: usize) {
+        let far = common::distance_symbol(distance);
+        self.all.push((len + 253 + (distance - 1) * 512 + (far + 1) * 0x100_0000) as u32);
+    }
+
+    pub fn write_fixed(&self, out: &mut [u8]) -> usize {
+        let mut tables = Tables::new();
+        let Some(s) = Spelling::new(common::fixed_lengths(), common::fixed_distances(), &mut tables) else {
+            core::abort()
+        };
+        let mut sink = Sink::new(out, self.input.len());
+        sink.put(3, 3);
+        if sink.put_tokens(self.all.as_slice(), &s) != self.all.len() { core::abort(); }
+        sink.put(s.end as u64, s.near[tokens::END] as u64);
+        sink.align();
+        sink.finish()
+    }
+}
+
+pub fn store(input: &[u8], out: &mut [u8]) -> usize {
+    let mut sink = Sink::new(out, input.len());
+    let mut at: usize = 0;
+    loop {
+        let len = (input.len() - at).min(65535);
+        let last = at + len == input.len();
+        sink.put(last as u64, 3);
+        sink.align();
+        sink.put(len as u64, 16);
+        sink.put((65535 - len) as u64, 16);
+        sink.put_bytes(&input[at..at + len]);
+        at += len;
+        if last { break; }
+    }
+    sink.finish()
+}

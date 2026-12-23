@@ -14,6 +14,7 @@ unsafe impl<T: Sync> Sync for RefSlice<'_, T> {}
 
 impl<'a, T> RefSlice<'a, T> {
     pub fn len(&self) -> usize { self.len }
+    pub fn is_empty(&self) -> bool { self.len == 0 }
 
     pub fn split_at(self, middle: usize) -> (&'a [T], &'a [T]) {
         // Checked subtraction rejects a split past the end before forming the pointer.
@@ -158,4 +159,136 @@ impl<T: Drop> Option<T> {
             None => abort(),
         }
     }
+}
+
+#[lang = "range"]
+pub struct Range<T> { pub start: T, pub end: T }
+#[lang = "range_from"]
+pub struct RangeFrom<T> { pub start: T }
+#[lang = "range_to"]
+pub struct RangeTo<T> { pub end: T }
+
+#[lang = "subslice"]
+pub trait SliceIndex<S> {
+    fn index(self, slice: S) -> S;
+}
+
+#[lang = "checked_subslice"]
+pub fn checked_subslice<I: SliceIndex<S>, S>(range: I, slice: S) -> S {
+    range.index(slice)
+}
+
+impl<'a, T> SliceIndex<&'a [T]> for Range<usize> {
+    fn index(self, slice: &'a [T]) -> &'a [T] {
+        slice.split_at(self.end).0.split_at(self.start).1
+    }
+}
+
+impl<'a, T> SliceIndex<&'a [T]> for RangeTo<usize> {
+    fn index(self, slice: &'a [T]) -> &'a [T] {
+        slice.split_at(self.end).0
+    }
+}
+
+impl<'a, T> SliceIndex<&'a [T]> for RangeFrom<usize> {
+    fn index(self, slice: &'a [T]) -> &'a [T] {
+        slice.split_at(self.start).1
+    }
+}
+
+impl<'a, T> SliceIndex<&'a mut [T]> for Range<usize> {
+    fn index(self, slice: &'a mut [T]) -> &'a mut [T] {
+        slice.split_at_mut(self.end).0.split_at_mut(self.start).1
+    }
+}
+
+impl<'a, T> SliceIndex<&'a mut [T]> for RangeTo<usize> {
+    fn index(self, slice: &'a mut [T]) -> &'a mut [T] {
+        slice.split_at_mut(self.end).0
+    }
+}
+
+impl<'a, T> SliceIndex<&'a mut [T]> for RangeFrom<usize> {
+    fn index(self, slice: &'a mut [T]) -> &'a mut [T] {
+        slice.split_at_mut(self.start).1
+    }
+}
+
+impl<T, const N: usize> [T; N] {
+    pub fn as_slice(&self) -> &[T] { self }
+}
+
+#[lang = "partial_eq"]
+pub trait PartialEq {
+    fn eq(&self, other: &Self) -> bool;
+    final fn ne(&self, other: &Self) -> bool { !self.eq(other) }
+}
+
+impl PartialEq for RefSlice<'_, u8> {
+    fn eq(&self, other: &Self) -> bool {
+        if self.len != other.len { return false; }
+        let mut i: usize = 0;
+        while i < self.len {
+            if self[i] != other[i] { return false; }
+            i += 1;
+        }
+        true
+    }
+}
+
+impl u32 {
+    pub fn to_be_bytes(self) -> [u8; 4] {
+        [(self >> 24) as u8, ((self >> 16) & 255) as u8,
+         ((self >> 8) & 255) as u8, (self & 255) as u8]
+    }
+}
+
+#[intrinsic = "wrapping_add"]
+fn wrap_add<T>(left: T, right: T) -> T;
+#[intrinsic = "wrapping_sub"]
+fn wrap_sub<T>(left: T, right: T) -> T;
+#[intrinsic = "wrapping_mul"]
+fn wrap_mul<T>(left: T, right: T) -> T;
+
+impl usize {
+    pub fn wrapping_add(self, right: usize) -> usize { wrap_add(self, right) }
+    pub fn wrapping_sub(self, right: usize) -> usize { wrap_sub(self, right) }
+    pub fn wrapping_mul(self, right: usize) -> usize { wrap_mul(self, right) }
+    pub fn max(self, other: usize) -> usize { if self > other { self } else { other } }
+}
+
+impl u32 {
+    pub fn wrapping_add(self, right: u32) -> u32 { wrap_add(self, right) }
+    pub fn wrapping_sub(self, right: u32) -> u32 { wrap_sub(self, right) }
+    pub fn wrapping_mul(self, right: u32) -> u32 { wrap_mul(self, right) }
+    pub fn max(self, other: u32) -> u32 { if self > other { self } else { other } }
+    pub fn min(self, other: u32) -> u32 { if self < other { self } else { other } }
+}
+
+impl u64 {
+    pub fn wrapping_add(self, right: u64) -> u64 { wrap_add(self, right) }
+    pub fn wrapping_sub(self, right: u64) -> u64 { wrap_sub(self, right) }
+    pub fn wrapping_mul(self, right: u64) -> u64 { wrap_mul(self, right) }
+    pub fn max(self, other: u64) -> u64 { if self > other { self } else { other } }
+    pub fn min(self, other: u64) -> u64 { if self < other { self } else { other } }
+}
+
+pub mod marker {
+    #[lang = "model"]
+    pub trait Model {}
+}
+
+#[intrinsic = "bit_cast"]
+fn bit_cast<From, To>(value: From) -> To;
+
+impl f32 {
+    pub fn to_bits(self) -> u32 { bit_cast(self) }
+}
+
+#[intrinsic = "leading_zeros"]
+#[lang = "leading_zeros"]
+fn leading_zeros<T>(value: T) -> T;
+
+impl usize {
+    pub fn leading_zeros(self) -> u32 { leading_zeros(self) as u32 }
 }

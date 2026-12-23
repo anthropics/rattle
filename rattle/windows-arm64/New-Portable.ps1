@@ -34,6 +34,7 @@ try {
         'rattle/third_party/lean-zip/LICENSE','antt/lib/antt-project.json','antt/lib/native/antt-project.json',
         "$win/Build.ps1","$win/Control.ps1","$win/Tools.ps1","$win/Test.ps1","$win/TestControl.ps1",
         "$win/Stage0.ps1","$win/stage0/Emit.ps1","$win/stage0/TestLLVM.ps1","$win/stage0/Test.ps1","$win/stage0/TestTargets.ps1",
+        "$win/stage0/Zlib.ps1","$win/stage0/TestZlib.ps1",
         "$win/stage0/Inflate.ps1","$win/stage0/TestInflate.ps1",
         "$win/stage0/huffman/inflater/main.rt","$win/stage0/huffman/checked.c",
         "$win/stage0/TestCodes.ps1","$win/stage0/core.rt","$win/stage0/memory.c",
@@ -77,7 +78,7 @@ try {
         'arm64-model/arm64','arm64-model/arm64-user','arm64-model/arm64-run','arm64-model/hardware',
         'arm64-model/arm64-mir','antt/lib/native-text',
         'antt/lib/src','antt/lib/native/src',"$win/examples","$win/model","$win/control",
-        "$win/zlib/llvm","$win/zlib/proof",'rattle/examples/zlib/format/specs',
+        "$win/stage0/zlib","$win/zlib/llvm","$win/zlib/proof",'rattle/examples/zlib/format/specs',
         'rattle/examples/zlib/format/src','rattle/examples/zlib/lemmas/specs','rattle/third_party/adler2/checksum',
         'rattle/third_party/lean-zip','rattle/examples/zlib/variants/faster/src',
         'rattle/examples/zlib/variants/lean_zip/src'

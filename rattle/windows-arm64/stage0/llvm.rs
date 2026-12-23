@@ -65,6 +65,7 @@ enum Ty {
     Unit,
     Never,
     Bool,
+    F32,
     Int(usize, bool),
     Ptr,
     Named(usize),
@@ -76,6 +77,7 @@ impl fmt::Display for Ty {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Unit | Never => write!(f, "{{}}"),
+            F32 => write!(f, "float"),
             Bool => write!(f, "i1"),
             Int(w, _) => write!(f, "i{w}"),
             Ptr => write!(f, "ptr"),
@@ -140,6 +142,7 @@ impl<'a> Reader<'a> {
             "unit" => Unit,
             "never" => Never,
             "bool" => Bool,
+            "f32" => F32,
             "ptr" => Ptr,
             "uint" | "sint" if matches!(n, 8 | 16 | 32 | 64) => Int(n, tag == "sint"),
             "named" => Named(n),
@@ -429,6 +432,15 @@ impl<'m, 'a> Function<'m, 'a> {
         Ok(self.temp(format!("{op} {x} to {to}")))
     }
     fn cast(&mut self, x: Value, to: Ty, strict: bool) -> Result<Value> {
+        if x.0 == Int(32, true) && to == F32 && strict {
+            // The reference strict cast bounds the magnitude even for larger
+            // integers that happen to be exactly representable in binary32.
+            let low = self.temp(format!("icmp slt {x}, -16777216"));
+            let high = self.temp(format!("icmp sgt {x}, 16777216"));
+            let outside = self.temp(format!("or i1 {low}, {high}"));
+            self.fault_if(outside);
+            return Ok(Value(F32, self.temp(format!("sitofp {x} to float"))));
+        }
         require!(matches!(to, Int(..)), "expected integer cast target");
         let v = self.resize(&x, &to)?;
         let result = Value(to, v);
@@ -603,6 +615,26 @@ impl<'m, 'a> Function<'m, 'a> {
                 let (t, n) = self.field(&x.0, variant, n)?;
                 Ok(Value(t, self.temp(format!("extractvalue {x}, {n}"))))
             }
+            "bit_cast" => {
+                let from = self.r.ty()?;
+                let to = self.r.ty()?;
+                let x = self.operand()?;
+                x.0.check(&from)?;
+                require!(from == F32 && to == Int(32, false), "unsupported bit cast");
+                Ok(Value(to, self.temp(format!("bitcast {x} to i32"))))
+            }
+            "leading_zeros" => {
+                let t = self.r.ty()?;
+                let x = self.operand()?;
+                x.0.check(&t)?;
+                require!(matches!(t, Int(..)), "expected integer for leading_zeros");
+                let name = format!("@llvm.ctlz.{t}");
+                self.module
+                    .intrinsics
+                    .insert(format!("declare {t} {name}({t}, i1 immarg)\n"));
+                let count = self.temp(format!("call {t} {name}({x}, i1 false)"));
+                Ok(Value(t, count))
+            }
             "cast" => {
                 let from = self.r.ty()?;
                 let to = self.r.ty()?;
@@ -614,6 +646,7 @@ impl<'m, 'a> Function<'m, 'a> {
                 let t = self.r.ty()?;
                 let x = self.operand()?;
                 x.0.check(&t)?;
+                require!(t != F32, "unsupported floating-point operator {op}");
                 match op {
                     "not" => Ok(Value(t, self.temp(format!("xor {x}, -1")))),
                     "neg" => Ok(Value(t.clone(), self.checked("sub", &t, "0", &x.1))),

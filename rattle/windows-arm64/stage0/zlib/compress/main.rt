@@ -1,0 +1,16 @@
+// Read through EOF, including one extra byte to detect oversized input.
+fn main() -> u8 {
+    let mut input = vec![0u8; 4194304 + 1];
+    let mut count: usize = 0;
+    while count < input.len() {
+        let n = unsafe { std::io::read(&raw mut input[count], (input.len() - count) as u32) };
+        if n == 0 { break; }
+        count += n as usize;
+    }
+    if count == input.len() { return 3; }
+    let data = &input[..count];
+    let mut output = vec![0u8; zip::compress_bound(count)];
+    let len = zip::compress(data, 4, output.as_mut_slice());
+    unsafe { let _ = std::io::write(&raw const output[0], len as u32); }
+    0
+}

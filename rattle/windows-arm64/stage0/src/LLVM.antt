@@ -1,6 +1,7 @@
 -- Prefix encoding of the typed subset consumed by llvm.rs. Keep the MIR
 -- constructors here so changes in the reference syntax are checked by AnTT.
 use RattleLanguage.Syntax as M
+from RattleIeee.Float use binary32
 from RattleLanguage.Target use Platform, arm64_windows, x64_linux
 from RattleReference.Encoding.BuiltIn use Definition, of_code, of_type, of_static, of_impl
 from RattleReference.Encoding.Numbering use never_type, tuples
@@ -22,6 +23,7 @@ ty (M.int M.i8) = [ ("sint", 8, 0) ]
 ty (M.int M.i16) = [ ("sint", 16, 0) ]
 ty (M.int M.i32) = [ ("sint", 32, 0) ]
 ty (M.int M.i64) = [ ("sint", 64, 0) ]
+ty (M.float binary32) = [ ("f32", 0, 0) ]
 ty M.raw_pointer = [ ("ptr", 0, 0) ]
 ty M.non_null = [ ("ptr", 0, 0) ]
 ty (M.array t n) = ("array", n, 0) ∷ ty t
@@ -93,6 +95,8 @@ value (M.address_of p) = ("address", 0, 0) ∷ place p
 value (M.unary M.neg t x) = [ ("neg", 0, 0) ] ++ ty t ++ operand x
 value (M.unary M.not t x) = [ ("not", 0, 0) ] ++ ty t ++ operand x
 value (M.binary op t x y) = binary op ++ ty t ++ operand x ++ operand y
+value (M.bit_cast t u x) = [ ("bit_cast", 0, 0) ] ++ ty t ++ ty u ++ operand x
+value (M.unary M.leading_zeros t x) = [ ("leading_zeros", 0, 0) ] ++ ty t ++ operand x
 value (M.cast t u x) = [ ("cast", 0, 0) ] ++ ty t ++ ty u ++ operand x
 value (M.truncating_cast t u x) = [ ("cast", 1, 0) ] ++ ty t ++ ty u ++ operand x
 value (M.intrinsic (M.repeat t) (x ∷ [])) = [ ("repeat_array", 0, 0) ] ++ ty t ++ operand x

@@ -20,10 +20,11 @@ pub mod io {
     }
 }
 
-// The DEFLATE tables allocate once, then fill disjoint parts of the buffer.
+// Own a heap buffer. Only the initialized prefix is exposed as a slice.
 pub struct Vec<T> {
     data: *mut T,
     len: usize,
+    capacity: usize,
 }
 
 impl<T> Vec<T> {
@@ -36,6 +37,50 @@ impl<T> Vec<T> {
     pub fn as_mut_slice(&mut self) -> &mut [T] {
         unsafe { core::slice_mut(self.data, self.len) }
     }
+}
+
+impl<T: core::Copy> Vec<T> {
+    pub fn new() -> Vec<T> { Vec::with_capacity(0) }
+
+    pub fn with_capacity(capacity: usize) -> Vec<T> {
+        let data = crate::heap::allocate(capacity * core::ptr::size_of::<T>()) as *mut T;
+        Vec { data, len: 0, capacity }
+    }
+
+    fn reserve(&mut self, needed: usize) {
+        if needed <= self.capacity { return; }
+        let capacity = needed.max(self.capacity * 2);
+        let width = core::ptr::size_of::<T>();
+        let next = crate::heap::allocate(capacity * width) as *mut T;
+        unsafe {
+            core::ptr::copy_nonoverlapping(next, self.data, self.len * width);
+            let _ = crate::heap::release(self.data as *mut u8);
+        }
+        self.data = next;
+        self.capacity = capacity;
+    }
+
+    pub fn push(&mut self, value: T) {
+        self.reserve(self.len + 1);
+        let at = core::ptr::addr(self.data) + self.len * core::ptr::size_of::<T>();
+        unsafe { *core::ptr::with_addr(self.data, at) = value; }
+        self.len += 1;
+    }
+
+    pub fn extend_from_slice(&mut self, source: &[T]) {
+        if source.is_empty() { return; }
+        let end = self.len + source.len();
+        self.reserve(end);
+        let width = core::ptr::size_of::<T>();
+        let at = core::ptr::addr(self.data) + self.len * width;
+        unsafe {
+            core::ptr::copy_nonoverlapping(core::ptr::with_addr(self.data, at),
+                &raw const source[0], source.len() * width);
+        }
+        self.len = end;
+    }
+
+    pub fn truncate(&mut self, len: usize) { self.len = self.len.min(len); }
 }
 
 impl<T> core::DerefSlice for Vec<T> {
@@ -56,7 +101,7 @@ impl<T> core::Drop for Vec<T> {
 pub fn from_elem<T: core::Copy>(value: T, len: usize) -> Vec<T> {
     let bytes = len * core::ptr::size_of::<T>();
     let data = crate::heap::allocate(bytes) as *mut T;
-    let mut result = Vec { data, len };
+    let mut result = Vec { data, len, capacity: len };
     let mut i: usize = 0;
     while i < len {
         result.as_mut_slice()[i] = value;

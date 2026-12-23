@@ -14,6 +14,9 @@ Set-Location rattle/windows-arm64
 ./stage0/TestCodes.ps1
 ./stage0/Inflate.ps1
 ./stage0/TestInflate.ps1
+./stage0/Zlib.ps1
+'hello' | ./build/stage0/zlib/compress/compress.exe | ./build/stage0/zlib/decompress/decompress.exe
+./stage0/TestZlib.ps1
 ./zlib/LLVM.ps1 -Verify
 ./zlib/Test.ps1 -LLVM
 ./Stage0.ps1 examples/store -Library examples/checksum -Backend LLVM -Runtime
@@ -65,7 +68,15 @@ blocks. The input limit is 8,192 bytes and the output limit is 32,768.
 Exit codes 1, 2 and 3 indicate invalid or trailing data, output overflow
 and input overflow respectively. Run `./stage0/TestInflate.ps1` to build
 and test both optimization levels. The default AnTT limit is 4 GiB.
-For zlib headers and checksums, use the separate zlib driver.
+For zlib framing and Adler-32 checks, `./stage0/Zlib.ps1` builds two
+native filters through reference MIR. The compressor takes up to 4 MiB,
+uses greedy matching with fixed Huffman codes and falls back to stored
+blocks. The decoder accepts a single zlib stream up to 4,194,635 bytes
+and expands up to 16 MiB. Both filters buffer through EOF and use the
+same exit codes as the raw inflater. Only valid streams produce output.
+`./stage0/TestZlib.ps1` checks both directions against .NET ZLibStream
+at two optimization levels. The ARM64 proofs for the separate
+`zlib/LLVM.ps1` driver do not cover these filters.
 
 The LLVM backend uses a private enum layout. Avoid programs that depend
 on the byte representation of enums or pass them across ABI boundaries.
@@ -75,8 +86,9 @@ order. A directory name is its crate name. Module paths follow filenames,
 so `mod blocks;` resolves to blocks.rt in the same source tree.
 `-Backend LLVM -Runtime` adds a small Windows std crate. It exposes the
 process heap and binary standard input and output. Use valid buffers and
-release each allocation once. The runtime also supplies fixed-length
-`Vec<T>` buffers for copyable values via `vec![value; length]`. These
+release each allocation once. The runtime also supplies growable
+`Vec<T>` buffers for copyable values via `vec![value; length]`, `Vec::new`
+and `Vec::with_capacity`. Use `push`, `extend_from_slice` and `truncate`. These
 buffers release their storage on drop. The store example uses a 32 KiB heap buffer
 and a separate checksum library to emit zlib streams with uncompressed
 blocks. Run the generated executable directly in binary pipelines. Use

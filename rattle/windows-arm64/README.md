@@ -15,6 +15,8 @@ stored blocks. The [Huffman test](#upstream-huffman-encoding-and-decoding)
 compiles upstream DEFLATE code assignment, lookup tables, prefix decoding
 and bit reading through reference MIR. The [raw inflater](#raw-deflate-through-reference-mir)
 compiles the upstream inflate crate and decodes mixed streams.
+[Zlib.ps1](#zlib-through-reference-mir) builds native compression and
+decompression filters with zlib framing and Adler-32 through reference MIR.
 
 For a larger **unverified** dialect, see [compiling zlib](zlib/README.md).
 The [independent backend](zlib/LLVM.ps1) reads the original encoder, decoder
@@ -240,6 +242,11 @@ loads and stores. The [LLVM core](stage0/core.rt) provides `Option`,
 `Result`, shared and mutable slices, splitting, filling, copying and byte
 operations. `copy_from_slice` requires equal lengths and copyable elements.
 Slice indexing uses the bounds checks emitted by the reference front end.
+Checked slicing supports `a[..end]`, `a[start..]` and `a[start..end]`.
+The core also provides byte-slice equality and wrapping arithmetic.
+The LLVM emitter handles leading zero counts, strict `i32` to `f32`
+conversion for magnitudes up to 2²⁴ and `f32::to_bits`. Other floating-point
+operations remain unsupported.
 
 [Static data](stage0/statics.rs) can contain scalar values, arrays,
 repeats, aggregates and pointers to other statics. The emitter validates
@@ -342,11 +349,12 @@ raw DEFLATE stream from stdin through EOF and writes the output only on
 success. Stored, fixed and dynamic blocks can occur in the same stream.
 The filter accepts at most 8,192 compressed bytes and 32,768 decoded bytes.
 Exit code 1 means invalid or trailing data, 2 means insufficient output
-space and 3 means oversized input. Use the [separate codec driver](zlib/LLVM.ps1)
-for zlib framing, checksums and compression.
+space and 3 means oversized input. For zlib streams, see the
+[framed filters](#zlib-through-reference-mir) below.
 
-The Windows runtime provides fixed-length `Vec<T>` storage for copyable
-values with `vec![value; length]`, indexing, `len`, `as_slice` and
+The Windows runtime provides growable `Vec<T>` storage for copyable
+values with `vec![value; length]`, `new`, `with_capacity`, `push`,
+`extend_from_slice`, `truncate`, indexing, `len`, `as_slice` and
 `as_mut_slice`. The table builder copies entries between disjoint slices
 of the same allocation. `Option::get_or_insert_with` supports the shared
 closures used here. The vectors release their Windows heap buffers on drop.
@@ -357,6 +365,55 @@ reused dynamic tables, malformed data and input and output limits.
 The unoptimized build counts live allocations on success and error paths.
 These are native execution tests. The LLVM path does not verify the
 source contracts or check the generated code against the ARM64 model.
+
+### Zlib through reference MIR
+
+Run from the repository root in PowerShell 7.4 or newer. The first command
+builds both filters. The test command rebuilds them in a fresh directory.
+
+```powershell
+./rattle/windows-arm64/stage0/Zlib.ps1
+$dir = './rattle/windows-arm64/build/stage0/zlib'
+'hello' | & "$dir/compress/compress.exe" | & "$dir/decompress/decompress.exe"
+./rattle/windows-arm64/stage0/TestZlib.ps1
+```
+
+[Zlib.ps1](stage0/Zlib.ps1) compiles the original [zip crate](../examples/zlib/zip/src/lib.rt)
+unchanged with the reference front end, LLVM backend and Windows runtime.
+It builds separate programs because the combined evaluation exceeds the
+Windows checker's 1 GiB per-task heap. Each [codec adapter](stage0/zlib/adapters)
+supplies one direction. The opposite entry point aborts if called.
+The default AnTT memory limit for each invocation is 4 GiB. Inspect each
+filter's directory for its MIR, selected operations, LLVM IR and executable.
+
+- Compression uses the original lean-zip match search with the level 4
+  greedy settings (depth 16, cap 128). A [smaller block writer](stage0/zlib/lean_blocks/lib.rt)
+  uses the original `codes.rt`, `tokens.rt`, `spelling.rt`, `sink.rt` and
+  common `target.rt` to write a fixed Huffman block. It falls back to
+  stored blocks if the result exceeds the stored bound. There is no
+  dynamic encoder, profile selection or command-line level option here.
+- Decompression uses the same upstream inflate crate as the raw filter.
+  It retries with twice the output space on `TooSmall`, starting at 64 KiB.
+  The zip crate checks the header, rejects preset dictionaries and requires
+  exactly the four Adler-32 trailer bytes after the last block.
+- Both use the [portable Rattle body of adler2](stage0/zlib/checksum/lib.rt)
+  without the x86 assembly declaration. They buffer a single stream through
+  EOF and write binary stdout only after success.
+
+| Filter | Maximum input | Maximum output |
+| --- | ---: | ---: |
+| `compress.exe` | 4 MiB | 4,194,635 bytes |
+| `decompress.exe` | 4,194,635 bytes | 16 MiB |
+
+Exit codes are 0 for success, 1 for invalid or trailing data, 2 for output
+overflow and 3 for input overflow. The input bound includes zlib framing
+and enough room for stored blocks on 4 MiB of data.
+
+[TestZlib.ps1](stage0/TestZlib.ps1) checks both directions against .NET
+`ZLibStream`, exercises invalid streams and size limits and checks that
+`-O0` and `-O2` emit identical bytes. The unoptimized builds also count
+live heap allocations. These tests run native programs. The linked ARM64
+proofs for [the separate codec driver](zlib/LLVM.ps1) do not cover them.
 
 ### Windows runtime and streaming zlib
 

@@ -1,4 +1,4 @@
-// Minimal byte operations used by the upstream prefix decoder and bit reader.
+// Minimal byte operations used by the upstream encoder and decoder.
 pub fn put(target: &mut [u8], at: usize, source: &[u8]) {
     let mut i: usize = 0;
     while i < source.len() {
@@ -38,4 +38,21 @@ pub fn copy32(window: &mut [u8], from: usize, to: usize) {
         i += 1;
     }
     put(window, to, &block);
+}
+
+pub fn load16(source: &[u8], at: usize) -> u16 {
+    source[at] as u16 | (source[at + 1] as u16) << 8
+}
+
+pub fn load32(source: &[u8], at: usize) -> u32 {
+    load16(source, at) as u32 | (load16(source, at + 2) as u32) << 16
+}
+
+pub fn extend_match(data: &[u8], a: usize, b: usize, mut len: usize, limit: usize) -> usize {
+    while len < limit && data[a + len] == data[b + len] { len += 1; }
+    len
+}
+
+pub fn match8(data: &[u8], a: usize, b: usize) -> usize {
+    extend_match(data, a, b, 0, 8)
 }
