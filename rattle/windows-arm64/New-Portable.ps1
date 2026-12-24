@@ -52,6 +52,7 @@ try {
         "$win/stage0/huffman/main.rt","$win/stage0/huffman/fixed/main.rt","$win/stage0/huffman/common/lib.rt","$win/stage0/huffman/bytes/lib.rt",
         "$win/stage0/TestRuntime.ps1","$win/stage0/TestArguments.ps1","$win/stage0/runtime.c","$win/stage0/std/*.rt",
         "$win/stage0/TestFiles.ps1","$win/stage0/bootstrap/files.rt",'rattle/compiler/cli/header/src/lib.rt',
+        "$win/stage0/TestDriverFiles.ps1","$win/stage0/bootstrap/driver_files.rt",'rattle/compiler/driver/files/src/*.rt',
         "$win/stage0/TestDisk.ps1","$win/stage0/BootstrapSources.ps1","$win/stage0/bootstrap/disk.rt",
         "$win/stage0/TestDiagnostics.ps1","$win/stage0/bootstrap/diagnostics.rt","$win/stage0/bootstrap/stderr.c",'rattle/compiler/cli/src/lib.rt',
         "$win/stage0/TestMemo.ps1","$win/stage0/bootstrap/memo.rt",'rattle/compiler/base/memo/src/lib.rt',

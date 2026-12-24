@@ -365,6 +365,20 @@ The [parallel test](stage0/TestParallel.ps1) runs all four files in
 4,096 keys over four shards, replacement and rehashing, removal of
 duplicate search results, hash ordering and the last shared owner.
 
+## Compiler input files
+
+```powershell
+./rattle/windows-arm64/stage0/TestDriverFiles.ps1 -StageCache ./rattle/windows-arm64/build/compiler-cache
+```
+
+[driver/files](../compiler/driver/files/src/lib.rt) uses the same
+`Files` trait for disk reads and an in-memory source tree. Its Windows
+test reads a binary file through a Unicode path, checks missing files
+and directories, and checks that `a` and `./a` remain distinct in memory.
+Removing a path from the in-memory map must keep all other paths
+reachable after collisions and table growth. The test removes half of
+512 paths and verifies every lookup with heap and handle accounting.
+
 ## Compiler type system
 
 ```powershell
@@ -568,7 +582,9 @@ reference [layout check](../reference/src/Checks/Layouts.antt) needs
 only these fields and the linked declarations. The driver joins the
 application, library fragments, earlier dependencies and built-in glue
 in the same order as the reference compiler. It can reuse cached earlier
-dependencies. It always regenerates the streamed library and application.
+dependencies. With `-StageCache`, it can also reuse individual fragments
+after an interrupted build. It still resolves names, checks all layouts
+and rebuilds the application.
 If a fragment is rejected, pass the offset reported by the driver to
 `InspectPending.ps1 -Skip` against the original `PendingN.antt`.
 

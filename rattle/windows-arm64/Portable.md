@@ -45,6 +45,7 @@ Set-Location rattle/windows-arm64
 ./stage0/TestPool.ps1
 ./stage0/TestTypeSupport.ps1 -StageCache ./build/cache
 ./stage0/TestTypeValues.ps1 -StageCache ./build/cache
+./stage0/TestDriverFiles.ps1 -StageCache ./build/cache
 ./stage0/TestCliArguments.ps1 -StageCache ./build/cache
 ./stage0/TestParallel.ps1 -StageCache ./build/cache
 ./stage0/TestObject.ps1 -StageCache ./build/cache

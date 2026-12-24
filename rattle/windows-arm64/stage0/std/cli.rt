@@ -106,11 +106,16 @@ pub mod io {
     pub use crate::streams::{read, write};
 
     #[derive(Clone, Copy)]
-    pub struct Error { pub(crate) code: u32 }
+    pub enum Error { Os(u32), Kind(ErrorKind) }
 
     #[derive(Clone, Copy)]
     pub enum ErrorKind {
         NotFound, AlreadyExists, PermissionDenied, InvalidInput, InvalidData, UnexpectedEof, Other,
+        IsADirectory, NotADirectory,
+    }
+
+    impl ErrorKind {
+        pub fn into(self) -> Error { Error::Kind(self) }
     }
 
     impl core::PartialEq for ErrorKind {
@@ -126,7 +131,12 @@ pub mod io {
 
     impl Error {
         pub fn kind(&self) -> ErrorKind {
-            match self.code {
+            let code = match self {
+                Error::Kind(kind) => return *kind,
+                Error::Os(code) => *code,
+            };
+            match code {
+                267 => ErrorKind::NotADirectory,
                 2 | 3 => ErrorKind::NotFound,
                 80 | 183 => ErrorKind::AlreadyExists,
                 5 => ErrorKind::PermissionDenied,
@@ -137,7 +147,9 @@ pub mod io {
             }
         }
 
-        pub fn raw_os_error(&self) -> Option<i32> { Some(self.code as i32) }
+        pub fn raw_os_error(&self) -> Option<i32> {
+            match self { Error::Os(code) => Some(*code as i32), Error::Kind(_) => None }
+        }
     }
 
     pub type Result<T> = core::Result<T, Error>;
@@ -161,7 +173,7 @@ pub mod io {
         fn write_all(&mut self, bytes: &[u8]) -> Result<()> {
             if bytes.is_empty() { return Ok(()); }
             let code = unsafe { stderr_write(&raw const bytes[0], bytes.len()) };
-            if code == 0 { Ok(()) } else { Err(Error { code }) }
+            if code == 0 { Ok(()) } else { Err(Error::Os(code)) }
         }
     }
 }

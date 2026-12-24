@@ -17,7 +17,7 @@ unsafe extern "Rattle" {
 }
 
 fn check(code: u32) -> io::Result<()> {
-    if code == 0 { Ok(()) } else { Err(Error { code }) }
+    if code == 0 { Ok(()) } else { Err(Error::Os(code)) }
 }
 
 // Private flags shared with rt_file_open.
@@ -60,7 +60,7 @@ pub struct File { handle: usize, readable: bool }
 impl File {
     fn open_mode(path: &str, mode: u32) -> io::Result<File> {
         let bytes = path.as_bytes();
-        if bytes.is_empty() { return Err(Error { code: 123 }); }
+        if bytes.is_empty() { return Err(Error::Os(123)); }
         let mut handle: usize = 0;
         check(unsafe { file_open(&raw const bytes[0], bytes.len(), mode, &raw mut handle) })?;
         Ok(File { handle, readable: mode & READ_ACCESS != 0 })
@@ -80,7 +80,7 @@ impl File {
     pub fn read_exact_at(&self, buffer: &mut [u8], offset: u64) -> io::Result<()> {
         let len = buffer.len();
         if len == 0 { return Ok(()); }
-        if !self.readable { return Err(Error { code: 5 }); }
+        if !self.readable { return Err(Error::Os(5)); }
         check(unsafe { file_read_exact_at(self.handle, &raw mut buffer[0], len, offset) })
     }
 
@@ -101,7 +101,7 @@ impl Seek for File {
     fn seek(&mut self, from: SeekFrom) -> io::Result<u64> {
         let (origin, distance) = match from {
             SeekFrom::Start(n) => {
-                if n > 0x7fff_ffff_ffff_ffff { return Err(Error { code: 87 }); }
+                if n > 0x7fff_ffff_ffff_ffff { return Err(Error::Os(87)); }
                 (0u32, n as i64)
             }
             SeekFrom::Current(n) => (1u32, n),
@@ -123,13 +123,13 @@ pub fn metadata(path: &str) -> io::Result<Metadata> {
 pub fn rename(from: &str, to: &str) -> io::Result<()> {
     let src = from.as_bytes();
     let dst = to.as_bytes();
-    if src.is_empty() || dst.is_empty() { return Err(Error { code: 123 }); }
+    if src.is_empty() || dst.is_empty() { return Err(Error::Os(123)); }
     check(unsafe { file_rename(&raw const src[0], src.len(), &raw const dst[0], dst.len()) })
 }
 
 pub fn remove_file(path: &str) -> io::Result<()> {
     let bytes = path.as_bytes();
-    if bytes.is_empty() { return Err(Error { code: 123 }); }
+    if bytes.is_empty() { return Err(Error::Os(123)); }
     check(unsafe { file_remove(&raw const bytes[0], bytes.len()) })
 }
 
@@ -156,7 +156,18 @@ impl Write for File {
 }
 
 pub fn read(path: &str) -> io::Result<Vec<u8>> {
-    let mut file = File::open(path)?;
+    let mut file = match File::open(path) {
+        Ok(file) => file,
+        Err(error) => {
+            // CreateFileW normally reports access denied for directories.
+            // Keep the original error unless metadata confirms the cause.
+            if error.kind() == io::ErrorKind::PermissionDenied
+                && metadata(path).is_ok_and(|info| info.is_dir()) {
+                return Err(io::ErrorKind::IsADirectory.into());
+            }
+            return Err(error);
+        }
+    };
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)?;
     file.close()?;

@@ -294,7 +294,8 @@ impl<T: Ord + Drop> BTreeSet<T> {
 }
 
 // Open addressing with one-based indices into an owned, dense entry list.
-// Keys never leave a table, so zero always ends a search.
+// Removing an entry repairs the rest of its probe cluster, so zero always
+// ends a search.
 use core::hash::{Hash, Hasher};
 use core::iter::IntoIterator;
 
@@ -310,6 +311,31 @@ impl Hasher for Fingerprint {
 
 impl Hash for Vec<u8> {
     fn hash<H: Hasher>(&self, state: &mut H) { state.write(self.as_slice()); }
+}
+
+impl Hash for crate::string::String {
+    fn hash<H: Hasher>(&self, state: &mut H) { state.write(self.as_bytes()); }
+}
+
+// Borrowing a path for a file lookup must hash exactly the same bytes
+// as inserting the owned String. Both lookup forms borrow the map.
+pub trait Lookup<K>: Copy {
+    fn start(self, size: usize) -> usize;
+    fn agrees(self, key: &K) -> bool;
+}
+
+impl<K: Hash> Lookup<K> for &K {
+    fn start(self, size: usize) -> usize { bucket(self, size) }
+    fn agrees(self, key: &K) -> bool { *self == *key }
+}
+
+impl Lookup<crate::string::String> for &str {
+    fn start(self, size: usize) -> usize {
+        let mut state = Fingerprint(0xcbf2_9ce4_8422_2325);
+        state.write(self.as_bytes());
+        state.finish() as usize % size
+    }
+    fn agrees(self, key: &crate::string::String) -> bool { self == key.as_str() }
 }
 
 fn bucket<K: Hash>(key: &K, size: usize) -> usize {
@@ -369,19 +395,47 @@ impl<K: Hash, V> HashMap<K, V> {
         self.slots.as_mut_slice().fill(0);
     }
 
-    fn locate(&self, key: &K) -> usize {
+    fn locate<Q: Lookup<K>>(&self, key: Q) -> usize {
         let size = self.slots.len();
-        let mut at = bucket(key, size);
+        let mut at = key.start(size);
         loop {
             let item = self.slots[at];
-            if item == 0 || self.entries[item - 1].0 == *key { return at; }
+            if item == 0 || key.agrees(&self.entries[item - 1].0) { return at; }
             at = (at + 1) % size;
         }
     }
 
-    pub fn get(&self, key: &K) -> Option<&V> {
+    pub fn get<Q: Lookup<K>>(&self, key: Q) -> Option<&V> {
         let index = self.slots[self.locate(key)].checked_sub(1)?;
         Some(&self.entries[index].1)
+    }
+
+    pub fn remove<Q: Lookup<K>>(&mut self, key: Q) -> Option<V>
+    where
+        K: Drop,
+    {
+        let at = self.locate(key);
+        let index = self.slots[at].checked_sub(1)?;
+        let last = self.entries.len() - 1;
+        if index != last {
+            let moved = self.locate(&self.entries[last].0);
+            self.entries.exchange(index, last);
+            self.slots[moved] = index + 1;
+        }
+        let (_, value) = self.entries.pop()?;
+        self.slots[at] = 0;
+        // Reinsert up to the next vacant slot. The table is at most
+        // half full, so a wrapping cluster always has an end.
+        let size = self.slots.len();
+        let mut next = (at + 1) % size;
+        while self.slots[next] != 0 {
+            let entry = self.slots[next];
+            self.slots[next] = 0;
+            let position = self.locate(&self.entries[entry - 1].0);
+            self.slots[position] = entry;
+            next = (next + 1) % size;
+        }
+        Some(value)
     }
 
     pub fn entry(&mut self, key: K) -> Entry<'_, K, V> {

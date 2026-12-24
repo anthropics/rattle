@@ -204,13 +204,17 @@ impl Display for crate::io::Error {
             ErrorKind::InvalidInput => "invalid input",
             ErrorKind::InvalidData => "invalid data",
             ErrorKind::UnexpectedEof => "unexpected end of file",
+            ErrorKind::IsADirectory => "is a directory",
+            ErrorKind::NotADirectory => "not a directory",
             ErrorKind::Other => "I/O failure",
         };
         let out = &mut *f.out;
         out.push_str(message);
-        out.push_str(" (Windows error ");
-        decimal(self.code as u64, out);
-        out.push_str(")");
+        if let Some(code) = self.raw_os_error() {
+            out.push_str(" (Windows error ");
+            decimal(code as u32 as u64, out);
+            out.push_str(")");
+        }
         Ok(())
     }
 }

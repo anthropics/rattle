@@ -1,0 +1,58 @@
+#![targets("aarch64-windows")]
+use files::{Disk, Files, Memory};
+use std::io::ErrorKind;
+
+fn missing<F: Files>(files: &F, path: &str) -> bool {
+    match files.read(path) {
+        Ok(_) => false,
+        Err(error) => error.kind() == ErrorKind::NotFound,
+    }
+}
+
+fn main() -> u8 {
+    let Ok(args) = std::env::try_args() else { return 1; };
+    let paths: Vec<String> = args.skip(1).collect();
+    if paths.len() != 4 { return 2; }
+    let disk = Disk;
+    let Ok(bytes) = disk.read(paths[0].as_str()) else { return 3; };
+    if bytes.as_slice() != &[0u8, 255, 13, 10, 42] { return 4; }
+    for i in 1..4usize {
+        if !missing(&disk, paths[i].as_str()) { return 5; }
+    }
+    let Err(directory) = std::fs::read(paths[1].as_str()) else { return 6; };
+    if directory.kind() != ErrorKind::IsADirectory || directory.raw_os_error().is_some() { return 7; }
+
+    let mut memory = Memory::new();
+    memory.insert("東京", bytes);
+    memory.insert("./東京", vec![7u8]);
+    let Ok(mut copy) = memory.read("東京") else { return 8; };
+    copy[0] = 77;
+    let Ok(again) = memory.read("東京") else { return 9; };
+    if again[0] != 0 { return 10; }
+    memory.insert("東京", Vec::new());
+    let Ok(empty) = memory.read("東京") else { return 11; };
+    if !empty.is_empty() { return 12; }
+    memory.remove("東京");
+    memory.remove("東京");
+    if !missing(&memory, "東京") { return 13; }
+    let Ok(other) = memory.read("./東京") else { return 14; };
+    if other.as_slice() != &[7u8] { return 15; }
+
+    // Exercise removal across collisions and rehashing, including the
+    // entry moved from the end of the dense list on each deletion.
+    for i in 0..512usize { memory.insert(&format!("input-{i}"), vec![(i % 251) as u8]); }
+    for i in 0..256usize {
+        let even = i * 2;
+        memory.remove(&format!("input-{even}"));
+    }
+    for i in 0..512usize {
+        let name = format!("input-{i}");
+        if i % 2 == 0 {
+            if !missing(&memory, name.as_str()) { return 16; }
+        } else {
+            let Ok(value) = memory.read(name.as_str()) else { return 17; };
+            if value.len() != 1 || value[0] != (i % 251) as u8 { return 18; }
+        }
+    }
+    42
+}
