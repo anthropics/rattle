@@ -18,7 +18,7 @@ body:
   - table:
     - level: '**A3**'
       what-is-proved: The output bytes, against a processor model and a kernel model
-      reachable-for: Linux x86-64 today; Linux ARM64 and RISC-V in principle
+      reachable-for: Linux x86-64 today; Linux ARM64, RISC-V and LoongArch in principle
     - level: '**A2**'
       what-is-proved: The output bytes, against a processor or VM model; calls into the OS are stated assumptions
       reachable-for: WebAssembly + WASI, macOS, Windows, Android
@@ -77,6 +77,9 @@ body:
     - target: Linux RISC-V (RV64GC)
       aim: A3
       tracking: '[#14](https://github.com/openrattleorg/rattle/issues/14)'
+    - target: Linux LoongArch (LoongArch64)
+      aim: A3, on the Debian loongarch64 port and Loongson machines
+      tracking: '[#2](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/issues/2), in this fork'
     - target: macOS (Apple silicon); iOS and iPadOS libraries
       aim: A2 on macOS; A1 for iOS libraries
       tracking: '[#15](https://github.com/openrattleorg/rattle/issues/15)'
@@ -94,6 +97,10 @@ body:
       tracking: '[#56](https://github.com/openrattleorg/rattle/issues/56)'
   - macOS, Windows, iOS and Android have no stable system-call ABI, so their models describe library calls (`libSystem`, `ntdll`/`kernel32`).
     That is why they stop at A2.
+  - 'LoongArch is Loongson''s own instruction set, not an ARM or MIPS clone, so like RISC-V it needs its own processor model and its
+    own OS model before any proof reaches its bytes. Its tracking issue lives in this fork,
+    ([#2](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/issues/2)), because that is where the request came from;
+    after the model, the stages are the same as RISC-V''s.'
   research:
   - No free runner has a GPU, so none of this can be tested in CI yet beyond CPU Vulkan (lavapipe) and the StableHLO reference
     interpreter.
@@ -118,8 +125,9 @@ body:
     list:
     - '**S0 first.** Nothing below is measured until the base is reproduced.'
     - '**Processor models** (A64 [#7](https://github.com/openrattleorg/rattle/issues/7), RV64 [#14](https://github.com/openrattleorg/rattle/issues/14),
-      wasm [#20](https://github.com/openrattleorg/rattle/issues/20)) live in their own folders and can start now, in parallel
-      with S1. Windows host work ([#16](https://github.com/openrattleorg/rattle/issues/16)) and wasm don''t wait on S1 either.'
+      wasm [#20](https://github.com/openrattleorg/rattle/issues/20), LoongArch [#2](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/issues/2))
+      live in their own folders and can start now, in parallel with S1. Windows host work ([#16](https://github.com/openrattleorg/rattle/issues/16))
+      and wasm don''t wait on S1 either.'
     - '**OS models**: split Linux into a neutral core plus arch layers (#1 stage S3), then Darwin and Windows.'
     - '**Relaxed memory**: ARM, RISC-V and GPUs are weaker than x86. Threads stay off on those targets until #1 stage S6 lands.'
     - '**Packaging**: Mach-O, PE/COFF, Android `.so` with JNI, iOS static libraries, wasm modules.'

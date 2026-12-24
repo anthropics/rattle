@@ -74,7 +74,7 @@ rbzl test //library/std/tests/system/reuseport:reuseport_test --test_output=all
 | New to Rattle | [The guide](rattle/docs/GUIDE.md), then [the AnTT primer](antt/docs/primer.md) |
 | Reading this fork's changes | [FORK-CHANGES.yaml](FORK-CHANGES.yaml): every upstream file this fork edits, and why |
 | Ready to contribute | [CONTRIBUTING.yaml](CONTRIBUTING.yaml): how a change gets in |
-| Looking for a big goal | [ROADMAP.yaml](ROADMAP.yaml): Windows, macOS, iOS, Android, web, RISC-V, ARM64, GPUs |
+| Looking for a big goal | [ROADMAP.yaml](ROADMAP.yaml): Windows, macOS, iOS, Android, web, RISC-V, LoongArch, ARM64, GPUs |
 | How decisions are made | [GOVERNANCE.yaml](GOVERNANCE.yaml) and [MAINTAINERS](MAINTAINERS) |
 | An AI agent (or driving one) | [AGENTS.md](AGENTS.md) and the [skills](skills), then CONTRIBUTING.yaml |
 | Someone with a question or idea | [Open an issue](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/issues/new) |
@@ -165,7 +165,7 @@ Platforms across, capabilities down. On [openrattle.org](https://openrattle.org/
 | Compiler and library | Diagnostics, library functions with contracts | Yes |
 | Research | The [open questions](#open-questions) below | Open an issue first |
 
-On a Mac, start with [AnTT](antt/docs/building-on-macos.md): it builds in about ten minutes. The full Rattle compiler builds on x86-64 Linux and takes hours; Linux contributors are just as welcome, and on a Mac an x86-64 Linux VM works. We want Rattle on every current platform: ARM64, RISC-V, macOS, Windows, iOS, Android, the web and GPUs. [The roadmap](ROADMAP.yaml) has a tracking issue for each.
+On a Mac, start with [AnTT](antt/docs/building-on-macos.md): it builds in about ten minutes. The full Rattle compiler builds on x86-64 Linux and takes hours; Linux contributors are just as welcome, and on a Mac an x86-64 Linux VM works. We want Rattle on every current platform: ARM64, RISC-V, China's own LoongArch, macOS, Windows, iOS, Android, the web and GPUs. [The roadmap](ROADMAP.yaml) has a tracking issue for each.
 
 ## How we work
 

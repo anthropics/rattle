@@ -151,13 +151,22 @@ def cell_words(cell):
     return f"{count}, {note}" if note else count
 
 
+def issue_href(issue):
+    """Where a cell's tracking issue lives: a number is upstream's, a URL is used as it is.
+
+    A target this fork tracks itself (LoongArch, #2) has no upstream issue, so
+    its cell names the fork's issue instead of inventing an upstream number.
+    """
+    return issue if isinstance(issue, str) and issue.startswith("http") else f"{ISSUES}{issue}"
+
+
 def cell_text(legend, cell, fmt):
     status, _, issue, _ = cell
     text = f"{legend[status][0]} {cell_words(cell)}"
     if fmt == "html":
         text = html.escape(text)
-        return f'<a href="{ISSUES}{issue}">{text}</a>' if issue else text
-    return f"[{text}]({ISSUES}{issue})" if issue else text
+        return f'<a href="{issue_href(issue)}">{text}</a>' if issue else text
+    return f"[{text}]({issue_href(issue)})" if issue else text
 
 
 def legend_line(legend, fmt):

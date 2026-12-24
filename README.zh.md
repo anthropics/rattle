@@ -72,7 +72,7 @@ rbzl test //library/std/tests/system/reuseport:reuseport_test --test_output=all
 | 第一次接触 Rattle | [语言指南](rattle/docs/GUIDE.md)，然后是 [AnTT 入门](antt/docs/primer.md) |
 | 想了解本分支的改动 | [FORK-CHANGES.yaml](FORK-CHANGES.yaml)：本分支改动的每个上游文件及原因 |
 | 准备贡献 | [CONTRIBUTING.yaml](CONTRIBUTING.yaml)：一个改动怎么进来 |
-| 想要一个大目标 | [ROADMAP.yaml](ROADMAP.yaml)：Windows、macOS、iOS、Android、web、RISC-V、ARM64、GPU |
+| 想要一个大目标 | [ROADMAP.yaml](ROADMAP.yaml)：Windows、macOS、iOS、Android、web、RISC-V、LoongArch、ARM64、GPU |
 | 想知道怎么决策 | [GOVERNANCE.yaml](GOVERNANCE.yaml) 与 [MAINTAINERS](MAINTAINERS) |
 | 是 AI agent（或在驱动一个） | [AGENTS.md](AGENTS.md) 和 [skills](skills)，然后是 CONTRIBUTING.yaml |
 | 有问题或想法 | [开个 issue](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/issues/new) |
@@ -163,7 +163,7 @@ target/release/antt check lib
 | 编译器与库 | 诊断信息、带契约的库函数 | 需要 |
 | 研究 | 下面的[开放问题](#开放问题) | 先开 issue |
 
-在 Mac 上，从 [AnTT](antt/docs/building-on-macos.md) 开始：大约十分钟构建完。完整的 Rattle 编译器在 x86-64 Linux 上构建要数小时；Linux 贡献者同样欢迎，Mac 上开个 x86-64 Linux 虚拟机也行。我们要让 Rattle 跑在每个当下平台上：ARM64、RISC-V、macOS、Windows、iOS、Android、web 和 GPU。[路线图](ROADMAP.yaml) 里每个都有跟踪 issue。
+在 Mac 上，从 [AnTT](antt/docs/building-on-macos.md) 开始：大约十分钟构建完。完整的 Rattle 编译器在 x86-64 Linux 上构建要数小时；Linux 贡献者同样欢迎，Mac 上开个 x86-64 Linux 虚拟机也行。我们要让 Rattle 跑在每个当下平台上：ARM64、RISC-V、中国自研的 LoongArch、macOS、Windows、iOS、Android、web 和 GPU。[路线图](ROADMAP.yaml) 里每个都有跟踪 issue。
 
 ## 我们的工作方式
 

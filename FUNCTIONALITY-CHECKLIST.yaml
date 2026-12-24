@@ -49,10 +49,10 @@ meta:
   areas: [language, compiler, proofs, library, tooling, frontend, backend, cloud, platform, compute]
   columns: id / area / feature / rust / openrattle / origin / evidence / test_file / test_name / issue / reason / owner_decision / achieved_at
   checker: python3 -B .github/scripts/functionality_checklist.py --check
-  row_count: 346
+  row_count: 347
   openrattle_state_counts:
     "Yes": 234
-    "No": 103
+    "No": 104
     "Owner don't need it": 7
     "Owner added function": 1
     "Owner override": 0
@@ -1770,6 +1770,13 @@ rows:
     rust: "aarch64-unknown-linux-ohos"
     openrattle: "No"
     issue: 109
+  - id: platform-target-loongarch
+    area: platform
+    feature: "Compile programs for Linux LoongArch (LoongArch64)"
+    rust: "loongarch64-unknown-linux-gnu"
+    openrattle: "No"
+    issue: 2
+    reason: "No LoongArch64 backend or processor model yet; tracked in this fork's issue #2, since upstream has none"
   - id: platform-tools-in-browser
     area: platform
     feature: "Run the AnTT checker in a web browser"

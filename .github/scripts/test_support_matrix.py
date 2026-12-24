@@ -29,6 +29,16 @@ class SupportMatrix(unittest.TestCase):
         with self.assertRaises(ValueError):
             sm.render(data([["yes", "", 0, "1 of 1 features"], ["maybe", "", 0, "0 of 1 features"]]), "html")
 
+    def test_a_cell_may_name_its_tracking_issue_as_a_url(self):
+        # A target this fork tracks itself (LoongArch, #2) has no upstream
+        # issue, so its cell must not turn the URL into an upstream number.
+        url = "https://github.com/xiaohuangbo/rattle_for_deepseek_harness/issues/2"
+        d = data([["plan", "", url, "0 of 8 features"], ["yes", "", 1, "0 of 8 features"]])
+        page = sm.render(d, "html")
+        self.assertIn(f'<a href="{url}">P 0 of 8 features</a>', page)
+        self.assertNotIn("issues/https", page)
+        self.assertIn(f"[P 0 of 8 features]({url})", sm.render(d, "md"))
+
     def test_a_checklist_cell_counts_its_areas_open_rows(self):
         d = data([["checklist", "backend", 69], ["checklist", "cloud", 70]])
         d["legend"] = {"yes": ["Y", "Works"], "dev": ["D", "Dev"], "plan": ["P", "Planned"]}
