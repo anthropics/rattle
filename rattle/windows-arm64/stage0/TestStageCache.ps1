@@ -102,9 +102,21 @@ if ($Grouped) {
     $options.Checker = "$dir/group-limit.ps1"
     Test-Run grouped_limit 43 6
     Test-Run grouped_retry 43 0
+    $options.Checker = $realChecker
+    $options.SplitNames = @('values')
+    Test-Run imports 43 3
+    Test-Run imports_warm 43 0
+    $split = Get-FileHash "$dir/imports/src/Pending1.antt"
+    $entry = @(Get-ChildItem "$dir/group-cache" -Filter '*.antt' | Where-Object {
+        (Get-FileHash $_.FullName).Hash -eq $split.Hash
+    })
+    if (!$entry.Count) { throw 'Missing split header checkpoint.' }
+    foreach ($candidate in $entry) { [IO.File]::AppendAllText($candidate.FullName, 'corrupt') }
+    Test-Run imports_repair 43 1
+    if (!(Test-Path "$dir/imports_repair/stage-1-names.log")) { throw 'Expected to reuse resolved imports.' }
     foreach ($file in 'app.mir','selection.txt','program.ll') {
         $expected = (Get-FileHash "$dir/edits/$file").Hash
-        foreach ($case in 'grouped','grouped_repair','grouped_limit') {
+        foreach ($case in 'grouped','grouped_repair','grouped_limit','imports','imports_repair') {
             if ((Get-FileHash "$dir/$case/$file").Hash -ne $expected) {
                 throw "$file changed in $case."
             }

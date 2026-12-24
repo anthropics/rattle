@@ -14,6 +14,7 @@ param(
     [switch]$Collections,
     [switch]$Staged,
     [switch]$StreamBatches,
+    [string[]]$SplitNames = @(),
     [ValidateRange(1,16)][int]$BatchesPerCheck = 1,
     [string]$StageCache,
     [hashtable]$BatchSize = @{},
@@ -37,6 +38,7 @@ if ($Collections -and (!$Runtime -or $StreamOnly)) { throw '-Collections require
 if ($Staged -and $Backend -ne 'LLVM') { throw '-Staged requires -Backend LLVM.' }
 if ($StackReserveMiB -and $Backend -ne 'LLVM') { throw '-StackReserveMiB requires -Backend LLVM.' }
 if ($Dependencies.Count -and !$Staged) { throw '-Dependencies requires -Staged.' }
+if ($SplitNames.Count -and !$StreamBatches) { throw '-SplitNames requires -StreamBatches.' }
 if ($BatchesPerCheck -gt 1 -and !$StreamBatches) { throw '-BatchesPerCheck requires -StreamBatches.' }
 if ($BatchSize.Count -and !$Staged) { throw '-BatchSize requires -Staged.' }
 if ($StageCache -and !$Staged) { throw '-StageCache requires -Staged.' }

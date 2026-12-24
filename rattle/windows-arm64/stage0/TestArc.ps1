@@ -76,9 +76,10 @@ $chain = @{
 $full = & "$win/Stage0.ps1" @chain -Directory "$dir/full"
 $visible = @{ initial=@(); first=@('initial'); second=@('first'); app=@('second') }
 $compiled = & "$win/Stage0.ps1" @chain -Staged -StreamBatches -Directory "$dir/chain" `
-    -Dependencies $visible -BatchSize @{ first=1; second=1 }
+    -Dependencies $visible -BatchSize @{ first=1; second=1 } -SplitNames first,second
 if ($full.NativeExit -ne 42 -or $compiled.NativeExit -ne 42) { throw 'Streamed library call failed.' }
 foreach ($n in 2,3) {
+    if (!(Test-Path -LiteralPath "$dir/chain/src/Imported$n.antt")) { throw "Missing import pass at $n." }
     if (@(Get-ChildItem "$dir/chain" -Filter "stage-$n-*.code").Count -lt 2) {
         throw "Expected streamed fragments for stage $n."
     }

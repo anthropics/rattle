@@ -84,11 +84,16 @@ use RattleReference.Types as T
 from RattleReference.Tries use branch, empty
 from RattleReference.Prelude use [], flat_map, text, ◌∷◌, some, none, true, false, Option, String
 from RattleLanguage.Target use arm64_windows, x64_linux
-from WinStage0 use Stage, Pending
+from WinStage0 use Stage, Pending, Imported
 '@
     foreach ($crate in $BatchSize.Keys) {
         if ($crate -cnotin $names -or $crate -in 'core','std','app' -or [int]$BatchSize[$crate] -lt 1) {
             throw "Expected a positive batch size for a library, got '$crate' with '$($BatchSize[$crate])'."
+        }
+    }
+    foreach ($crate in $SplitNames) {
+        if (!$BatchSize.ContainsKey($crate) -or $crate -cnotin $names) {
+            throw "Supply an explicit batch size for each library in -SplitNames, got '$crate'."
         }
     }
     function Save-Stage([string]$Import, [string]$Expression, [string]$Type, [string]$Module, [string]$LogName) {
@@ -96,6 +101,7 @@ from WinStage0 use Stage, Pending
 $Import
 $header
 from WinStage0 use checkpoint, start, with_std, extend, resolve_stage, translate_stage, finish_stage, advance
+from WinStage0 use prepare_names, resolve_imported, advance_imported
 
 pub result : String × String × Option $Type
 result = checkpoint ($Expression)
@@ -117,7 +123,9 @@ result = checkpoint ($Expression)
         # The item table dominates the cost of reloading large crates.
         # Keep signatures, MIR and the surrounding record exactly as printed.
         $beginTable = $state.IndexOf('items = record {platform = ', [StringComparison]::Ordinal)
-        if ($beginTable -ge 0) {
+        if ($Type -eq 'Imported') {
+            $state = [WinStage0.SourceText]::Compact($state)
+        } elseif ($beginTable -ge 0) {
             $endTable = $state.IndexOf('; definitions = ', $beginTable, [StringComparison]::Ordinal)
             if ($endTable -gt $beginTable) {
                 $items = $state.Substring($beginTable, $endTable - $beginTable)
@@ -147,18 +155,36 @@ result = checkpoint ($Expression)
         if ($StreamBatches -and $i -and $BatchSize.ContainsKey($label)) {
             $work = "Pending$i"
             $resolve = "resolve_stage Layer$($i - 1).saved ($visible) $($Crates[$i - 1])"
+            $beforeNames = $prefix
+            $prepare = "prepare_names Layer$($i - 1).saved.program.items ($visible) $($Crates[$i - 1])"
+            $resume = "resolve_imported Layer$($i - 1).saved"
             while ($true) {
                 $restored = $false
                 $pendingFile = "$dir/src/$work.antt"
                 if ($StageCache) {
                     # The exact request includes visibility, the next crate's
                     # sources and (on advance) all preceding batch signatures.
-                    $key = Get-StageKey "pending`n$key`n$resolve"
+                    $key = Get-StageKey "pending $($label -cin $SplitNames)`n$key`n$resolve"
                     $restored = Restore-Stage $key $pendingFile
                 }
                 if ($restored) {
                     Write-Host "Restored $label in $work.antt"
                 } else {
+                    if ($label -cin $SplitNames) {
+                        $imported = "Imported$i"
+                        $path = "$dir/src/$imported.antt"
+                        $loaded = $false
+                        if ($StageCache) {
+                            $importKey = Get-StageKey "imports $key"
+                            $loaded = Restore-Stage $importKey $path
+                        }
+                        if (!$loaded) {
+                            Save-Stage $beforeNames $prepare Imported $imported "stage-$i-imports"
+                            if ($StageCache) { Publish-Stage $importKey $path }
+                        }
+                        $prefix += "`npub mod $imported"
+                        $resolve = "$resume $imported.saved"
+                    }
                     $null = Save-Stage $prefix $resolve Pending $work "stage-$i-names"
                     if ($StageCache) { Publish-Stage $key $pendingFile }
                 }
@@ -171,6 +197,16 @@ result = checkpoint ($Expression)
                 }
                 $prefix = "pub mod $work"
                 $resolve = "advance $work.saved ($signatures) ($imports) ($($Crates[$i]))"
+                # Snapshot still holds the preceding crate's complete item
+                # table. The import pass needs neither signatures nor MIR.
+                if ($edges.ContainsKey($next)) {
+                    $beforeNames = "pub mod Snapshot"
+                    $prepare = "prepare_names Snapshot.items ($imports) ($($Crates[$i]))"
+                } else {
+                    $beforeNames = $prefix
+                    $prepare = "prepare_names $work.saved.stage.program.items ($imports) ($($Crates[$i]))"
+                }
+                $resume = "advance_imported $work.saved ($signatures)"
                 $label = $next
                 $i++
                 $work = "Pending$i"
