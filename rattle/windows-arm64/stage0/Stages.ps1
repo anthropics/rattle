@@ -137,7 +137,20 @@ result = checkpoint ($Expression)
             $work = "Pending$i"
             $resolve = "resolve_stage Layer$($i - 1).saved ($visible) $($Crates[$i - 1])"
             while ($true) {
-                $null = Save-Stage $prefix $resolve Pending $work "stage-$i-names"
+                $restored = $false
+                $pendingFile = "$dir/src/$work.antt"
+                if ($StageCache) {
+                    # The exact request includes visibility, the next crate's
+                    # sources and (on advance) all preceding batch signatures.
+                    $key = Get-StageKey "pending`n$key`n$resolve"
+                    $restored = Restore-Stage $key $pendingFile
+                }
+                if ($restored) {
+                    Write-Host "Restored $label in $work.antt"
+                } else {
+                    $null = Save-Stage $prefix $resolve Pending $work "stage-$i-names"
+                    if ($StageCache) { Publish-Stage $key $pendingFile }
+                }
                 $size = if ($BatchSize.ContainsKey($label)) { [int]$BatchSize[$label] } else { 160 }
                 $signatures = Get-FragmentSignatures $work $size
                 $next = if ($i -lt $Crates.Count) { $names[$i + 3] } else { 'app' }

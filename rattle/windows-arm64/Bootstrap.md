@@ -702,9 +702,21 @@ reference [layout check](../reference/src/Checks/Layouts.antt) needs
 only these fields and the linked declarations. The driver joins the
 application, library fragments, earlier dependencies and built-in glue
 in the same order as the reference compiler. It can reuse cached earlier
-dependencies. With `-StageCache`, it can also reuse individual fragments
-after an interrupted build. It still resolves names, checks all layouts
-and rebuilds the application.
+dependencies. With `-StageCache`, it also saves the resolved items in
+`PendingN.antt` and individual fragments as they finish. A later build
+can recover a damaged checkpoint while retaining valid fragments.
+Advancing to another crate keys the checkpoint on the preceding state,
+its translated signatures, the new sources and their import visibility.
+The application and final layout check run on every build.
+
+The default evaluates one batch per AnTT process. With a checker
+that accepts several names in `antt nf --whole`, use
+`-BatchesPerCheck 4` on a streamed build to load one snapshot for up
+to four consecutive batches. Each query has its own evaluator limit.
+The driver keeps the same per-batch cache entries. If the checker
+stops on a resource limit, the driver discards the group's output
+and retries in separate processes. `TestStageCache.ps1 -Grouped`
+compares the output and injects a partial response to test recovery.
 
 When AnTT reports a resource limit for a fragment, the driver halves
 the number of items and retries at the same offset. A single item that
