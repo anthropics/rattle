@@ -1,5 +1,72 @@
 pub mod collections;
 
+impl ToString for char {
+    fn to_string(self) -> string::String {
+        let (bytes, len) = self.utf8_bytes();
+        // The entire initialized prefix encodes this one scalar.
+        string::String::from(unsafe { core::RefStr::from_utf8_unchecked(&bytes[..len]) })
+    }
+}
+
+impl ReplaceText for &str {
+    fn replace(self, from: &str, to: &str) -> string::String {
+        let mut result = string::String::with_capacity(self.len());
+        let mut first = true;
+        for piece in self.split(from) {
+            if !first { result.push_str(to); }
+            result.push_str(piece);
+            first = false;
+        }
+        result
+    }
+}
+
+// The parser examines 32 bytes at once. Keep its lane order with a
+// scalar implementation until the bootstrap backend supports vectors.
+pub mod simd {
+    pub mod prelude {
+        #[derive(Clone, Copy)]
+        pub struct u8x32 { bytes: [u8; 32] }
+
+        impl u8x32 {
+            pub fn from_slice(text: &[u8]) -> Self {
+                let mut bytes = [0u8; 32];
+                for i in 0..32usize { bytes[i] = text[i]; }
+                u8x32 { bytes }
+            }
+            pub fn splat(value: u8) -> Self { u8x32 { bytes: [value; 32] } }
+
+            pub fn simd_eq(self, other: Self) -> u32 {
+                let mut mask = 0u32;
+                for i in 0..32usize {
+                    if self.bytes[i] == other.bytes[i] { mask |= 1u32 << i; }
+                }
+                mask
+            }
+
+            pub fn simd_ne(self, other: Self) -> u32 { !self.simd_eq(other) }
+
+            pub fn simd_lt(self, other: Self) -> u32 {
+                let mut mask = 0u32;
+                for i in 0..32usize {
+                    if self.bytes[i] < other.bytes[i] { mask |= 1u32 << i; }
+                }
+                mask
+            }
+        }
+
+        pub trait Mask {
+            fn first_set(self) -> Option<usize>;
+        }
+
+        impl Mask for u32 {
+            fn first_set(self) -> Option<usize> {
+                if self == 0 { None } else { Some(self.trailing_zeros() as usize) }
+            }
+        }
+    }
+}
+
 pub mod slice {
     pub fn from_ref<T>(value: &T) -> &[T] {
         // This slice borrows exactly the initialized element for the same lifetime.

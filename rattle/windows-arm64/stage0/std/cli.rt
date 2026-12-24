@@ -206,6 +206,11 @@ pub mod string {
         // The caller must validate the entire initialized prefix.
         pub(crate) unsafe fn from_utf8_unchecked(bytes: Vec<u8>) -> String { String { bytes } }
 
+        pub fn from_utf8(bytes: Vec<u8>) -> Result<String, crate::str::Utf8Error> {
+            crate::str::from_utf8(bytes.as_slice())?;
+            Ok(String { bytes })
+        }
+
         pub fn from(text: &str) -> String {
             let mut s = String::new();
             s.push_str(text);
@@ -380,8 +385,16 @@ impl<T: Clone> ToVec<T> for core::RefSlice<'_, T> {
     }
 }
 
+pub trait ReplaceText {
+    fn replace(self, from: &str, to: &str) -> string::String;
+}
+
+pub trait ToString {
+    fn to_string(self) -> string::String;
+}
+
 pub mod prelude {
-    pub use crate::ToVec;
+    pub use crate::{ToVec, ReplaceText, ToString};
     pub use core::{Drop, Fn, FnMut, FnOnce, Send, Sync};
     pub fn drop<T: Drop>(_value: T) {}
     pub use core::cmp::{Ord, PartialOrd};

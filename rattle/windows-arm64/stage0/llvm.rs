@@ -722,6 +722,10 @@ impl<'m, 'a> Function<'m, 'a> {
                 let to = self.r.ty()?;
                 let x = self.operand()?;
                 x.0.check(&from)?;
+                // The MIR represents a validated Unicode scalar as u32.
+                if from == Int(32, false) && to == from {
+                    return Ok(x);
+                }
                 require!(from == F32 && to == Int(32, false), "unsupported bit cast");
                 Ok(Value(to, self.temp(format!("bitcast {x} to i32"))))
             }

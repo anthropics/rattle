@@ -1,6 +1,7 @@
 # Can Rattle build itself on Windows ARM64?
 
-**No.** Stage 0 can build a Windows ARM64 backend written in Rattle.
+**No.** Stage 0 can build the Rattle syntax parser and a Windows ARM64
+backend written in Rattle.
 It uses an adapted bootstrap entry point, the compiler's option parser,
 the object format and a Windows implementation of the object and link
 steps. The upstream front end, general code generator and other Stage 1
@@ -378,6 +379,37 @@ and directories, and checks that `a` and `./a` remain distinct in memory.
 Removing a path from the in-memory map must keep all other paths
 reachable after collisions and table growth. The test removes half of
 512 paths and verifies every lookup with heap and handle accounting.
+
+## Native source parser
+
+From `rattle/windows-arm64` in a full checkout, run
+
+```powershell
+$cache = './build/compiler-cache'
+./stage0/New-BootstrapSources.ps1
+$parser = ./stage0/BuildSyntax.ps1 -StageCache $cache
+& $parser.Executable examples/stage0.rt
+./stage0/TestParser.ps1 -Parser $parser.Executable -BootstrapSource
+./stage0/TestParser.ps1 -Parser $parser.Executable -CompilerSource
+./stage0/TestSyntax.ps1 -StageCache $cache
+```
+
+[BuildSyntax.ps1](stage0/BuildSyntax.ps1) compiles all 51 files of
+[compiler/syntax](../compiler/syntax/src/lib.rt) with Stage 0. The
+Windows runtime implements the byte comparisons used by the lexer with
+scalar operations. The [command](stage0/bootstrap/rattle-parse.rt) calls
+`parse_file`, walks nested modules, traits, impls and extern blocks, then
+calls `parse_body_text` for each function body. It recycles the parser's
+scratch space. Item offsets are file-relative and body offsets are
+relative to the body. This checks syntax before expansion, resolution
+and type checking.
+
+The source tests accepted all 2,174 bootstrap files and all 4,251 files
+in the full compiler graph. They also check diagnostics for malformed
+items, nested bodies, missing input and invalid UTF-8. The unit test
+checks parsed nodes and Unicode escapes with allocation and handle
+accounting at `-O0` and `-O2`. The portable kit includes the command
+and the 51 syntax sources for a smaller test.
 
 ## Compiler type system
 

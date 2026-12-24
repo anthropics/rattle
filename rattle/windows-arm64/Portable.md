@@ -18,6 +18,17 @@ it. The returned `Object` and `Executable` paths identify both outputs.
 This path supports the Direct subset described below. The backend
 itself was built with Stage 0 and LLVM.
 
+The kit also includes the compiler's native syntax parser. Run it in the
+same directory, with one or more UTF-8 input files. It checks items and
+function bodies. It skips macro expansion, name resolution and type
+checking. Success is silent. Syntax errors return 1, and missing input or
+unreadable files return 2.
+
+```powershell
+./tools/rattle-parse.exe examples/stage0.rt
+./stage0/TestParser.ps1
+```
+
 For the other builds below, start again in the extracted folder.
 Use native ARM64 LLVM MinGW on PATH, including clang, llvm-nm and llvm-readobj.
 The linked-code proofs currently target the output of LLVM MinGW 20261117
@@ -46,6 +57,7 @@ Set-Location rattle/windows-arm64
 ./stage0/TestTypeSupport.ps1 -StageCache ./build/cache
 ./stage0/TestTypeValues.ps1 -StageCache ./build/cache
 ./stage0/TestDriverFiles.ps1 -StageCache ./build/cache
+./stage0/TestSyntax.ps1 -StageCache ./build/cache
 ./stage0/TestCliArguments.ps1 -StageCache ./build/cache
 ./stage0/TestParallel.ps1 -StageCache ./build/cache
 ./stage0/TestObject.ps1 -StageCache ./build/cache

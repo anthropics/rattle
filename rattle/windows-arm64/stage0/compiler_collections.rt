@@ -29,7 +29,20 @@ pub mod mem {
 // A shared slice can travel with a job when its elements can be shared.
 unsafe impl<T: Sync> Send for RefSlice<'_, T> {}
 
+impl u128 {
+    pub fn checked_add(self, right: u128) -> Option<u128> {
+        if right > u128::MAX - self { None } else { Some(self + right) }
+    }
+    pub fn checked_mul(self, right: u128) -> Option<u128> {
+        if right != 0 && self > u128::MAX / right { None } else { Some(self * right) }
+    }
+}
+
 impl u8 {
+    pub fn is_ascii_control(self) -> bool { self < 32 || self == 127 }
+    pub fn is_ascii_whitespace(self) -> bool {
+        match self { 9 | 10 | 12 | 13 | 32 => true, _ => false }
+    }
     pub fn checked_sub(self, other: u8) -> Option<u8> {
         if self < other { None } else { Some(self - other) }
     }
@@ -39,6 +52,10 @@ impl u8 {
 
 impl u32 {
     pub const BITS: u32 = 32;
+    pub fn checked_mul(self, right: u32) -> Option<u32> {
+        let product = (self as u64) * (right as u64);
+        if product > u32::MAX as u64 { None } else { Some(product as u32) }
+    }
     pub fn checked_add(self, right: u32) -> Option<u32> {
         if right > u32::MAX - self { None } else { Some(self + right) }
     }

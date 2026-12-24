@@ -15,6 +15,8 @@ rustc $toolchain --edition 2024 -O "$PSScriptRoot/stage0/llvm.rs" -o "$build/mir
 
 $backend = & "$PSScriptRoot/stage0/BuildArm64Backend.ps1" -StageCache $StageCache
 & "$PSScriptRoot/stage0/TestArm64Backend.ps1" -Emitter $backend.Executable -Smoke
+$parser = & "$PSScriptRoot/stage0/BuildSyntax.ps1" -StageCache $StageCache
+& "$PSScriptRoot/stage0/TestParser.ps1" -Parser $parser.Executable
 $win = 'rattle/windows-arm64'
 $archive = "$build/rattle-windows-arm64.zip"
 $temp = "$build/$([guid]::NewGuid()).zip"
@@ -30,6 +32,7 @@ try {
     Add-KitFile "$frontend/target/release/rt-kernel.exe" "$win/tools/rt-kernel.exe"
     Add-KitFile "$build/mir-llvm-release.exe" "$win/tools/mir-llvm.exe"
     Add-KitFile $backend.Executable "$win/tools/rattle-arm64.exe"
+    Add-KitFile $parser.Executable "$win/tools/rattle-parse.exe"
     Add-KitFile "$build/control-release.exe" "$win/tools/frontend.exe"
     Add-KitFile "$PSScriptRoot/Portable.md" 'README.md'
     foreach ($pattern in @(
@@ -39,6 +42,11 @@ try {
         "$win/CompileArm64.ps1","$win/stage0/BuildArm64Backend.ps1","$win/stage0/TestArm64Backend.ps1",
         "$win/stage0/bootstrap/arm64/*.rt",
         "$win/stage0/TestTypeSupport.ps1","$win/stage0/bootstrap/type_support.rt","$win/stage0/InspectPending.ps1",
+        "$win/stage0/BuildSyntax.ps1","$win/stage0/TestSyntax.ps1","$win/stage0/TestParser.ps1",
+        "$win/stage0/bootstrap/rattle-parse.rt","$win/stage0/bootstrap/syntax.rt",
+        'rattle/compiler/syntax/src/*.rt','rattle/compiler/syntax/src/input/*.rt',
+        'rattle/compiler/syntax/src/parser/*.rt','rattle/compiler/syntax/src/view/*.rt',
+        'rattle/compiler/syntax/src/view/items/*.rt',
         "$win/stage0/TestCliArguments.ps1","$win/stage0/ArgumentSources.ps1",
         "$win/stage0/bootstrap/cli_arguments.rt","$win/stage0/bootstrap/cli_text.rt",
         'rattle/compiler/cli/bootstrap/src/main.rt','rattle/compiler/cli/src/arguments.rt',

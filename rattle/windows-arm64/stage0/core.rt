@@ -246,7 +246,7 @@ impl<T, E: Copy> Result<T, E> {
     }
 }
 
-impl<T: Copy> Option<T> {
+impl<T: Drop> Option<T> {
     pub fn unwrap_or(self, default: T) -> T {
         match self { Some(value) => value, None => default }
     }
