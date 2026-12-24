@@ -9,6 +9,7 @@ type Slot = (usize, usize, usize);
 #[derive(Default)]
 pub(super) struct Instances {
     ids: BTreeMap<Key, usize>,
+    applications: BTreeMap<usize, usize>,
     pending: Vec<Key>,
     methods: BTreeMap<Slot, Key>,
     parts: BTreeMap<usize, Vec<Term>>,
@@ -46,8 +47,16 @@ impl Instances {
         if let Some(id) = self.ids.get(&key) {
             return Ok(*id);
         }
-        // Bound polymorphic recursion, which can create a new type each time.
-        require!(self.ids.len() < 4096, "too many MIR specializations");
+        // A compiler library can instantiate thousands of unrelated
+        // definitions. Keep the recursion guard local to each definition
+        // and a separate ceiling on the whole worklist.
+        let count = self.applications.entry(key.0).or_default();
+        require!(
+            *count < 4096,
+            "too many specializations of one MIR definition"
+        );
+        require!(self.ids.len() < 65536, "too many MIR specializations");
+        *count += 1;
         let id = self.fresh_id()?;
         self.ids.insert(key.clone(), id);
         self.pending.push(key);
@@ -294,4 +303,32 @@ pub(super) fn collect<'a>(
         module.globals += &format!("@g{id} = internal {storage} {value}\n");
     }
     Ok(bodies)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn specialization_limits_count_distinct_applications() {
+        let mut instances = Instances::default();
+        for n in 0..4096 {
+            instances.request((1, vec![Term::Number(n)])).unwrap();
+        }
+        let first = instances.request((1, vec![Term::Number(0)])).unwrap();
+        assert_eq!(first, 0);
+        assert!(instances.request((1, vec![Term::Number(4096)])).is_err());
+        assert!(instances.request((2, vec![Term::Number(4096)])).is_ok());
+        assert_eq!(instances.pending.len(), 4097);
+    }
+
+    #[test]
+    fn worklist_limit_still_bounds_many_definitions() {
+        let mut instances = Instances::default();
+        for id in 0..65536 {
+            instances.request((id, vec![Term::Number(1)])).unwrap();
+        }
+        assert!(instances.request((65536, vec![Term::Number(1)])).is_err());
+        assert!(instances.request((1, vec![Term::Number(1)])).is_ok());
+    }
 }
