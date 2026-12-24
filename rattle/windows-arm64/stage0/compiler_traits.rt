@@ -182,6 +182,23 @@ pub mod iter {
             Map { iter: self, function }
         }
 
+        final fn filter_map<B, F: FnMut(Self::Item) -> Option<B>>(self, function: F) -> FilterMap<Self, F> {
+            FilterMap { iter: self, function }
+        }
+
+        final fn is_sorted(mut self) -> bool
+        where
+            Self: Drop,
+            Self::Item: crate::cmp::PartialOrd + Drop,
+        {
+            let Some(mut previous) = self.next() else { return true; };
+            while let Some(item) = self.next() {
+                if !(previous <= item) { return false; }
+                previous = item;
+            }
+            true
+        }
+
         final fn chain<J: IntoIterator<Item = Self::Item>>(self, other: J) -> Chain<Self, J::IntoIter> {
             Chain { left: self, right: other.into_iter(), past_left: false }
         }
@@ -315,6 +332,19 @@ pub mod iter {
         fn next(&mut self) -> Option<B> {
             let item = self.iter.next()?;
             Some((self.function)(item))
+        }
+    }
+
+    #[derive(Drop)]
+    pub struct FilterMap<I, F> { iter: I, function: F }
+
+    impl<A, B, I: Iterator<Item = A>, F: FnMut(A) -> Option<B>> Iterator for FilterMap<I, F> {
+        type Item = B;
+        fn next(&mut self) -> Option<B> {
+            while let Some(item) = self.iter.next() {
+                if let Some(result) = (self.function)(item) { return Some(result); }
+            }
+            None
         }
     }
 
@@ -601,6 +631,18 @@ impl usize {
 impl u64 {
     pub fn checked_mul(self, right: u64) -> Option<u64> {
         if right != 0 && self > u64::MAX / right { None } else { Some(self * right) }
+    }
+
+    pub fn wrapping_shl(self, amount: u32) -> u64 { self << (amount % 64) }
+
+    pub fn count_ones(self) -> u32 {
+        let mut bits = self;
+        let mut count = 0u32;
+        while bits != 0 {
+            bits &= bits - 1;
+            count += 1;
+        }
+        count
     }
 
     pub fn rotate_right(self, amount: u32) -> u64 {

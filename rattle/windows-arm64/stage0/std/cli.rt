@@ -215,6 +215,15 @@ pub mod string {
         pub fn len(&self) -> usize { self.bytes.len() }
         pub fn clear(&mut self) { self.bytes.clear(); }
 
+        pub fn to_ascii_lowercase(&self) -> String {
+            let mut out = String::with_capacity(self.len());
+            for &byte in self.as_bytes() {
+                // ASCII case conversion leaves every multibyte sequence intact.
+                out.bytes.push(if byte >= 65 && byte <= 90 { byte + 32 } else { byte });
+            }
+            out
+        }
+
         // The caller must validate the entire initialized prefix.
         pub(crate) unsafe fn from_utf8_unchecked(bytes: Vec<u8>) -> String { String { bytes } }
 

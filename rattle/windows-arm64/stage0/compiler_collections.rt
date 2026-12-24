@@ -38,6 +38,10 @@ impl i64 {
 }
 
 impl u128 {
+    pub fn count_ones(self) -> u32 {
+        ((self & u64::MAX as u128) as u64).count_ones() + ((self >> 64u32) as u64).count_ones()
+    }
+
     pub fn min(self, other: u128) -> u128 { if self < other { self } else { other } }
     pub fn checked_add(self, right: u128) -> Option<u128> {
         if right > u128::MAX - self { None } else { Some(self + right) }
@@ -128,6 +132,12 @@ impl<T: PartialEq> PartialEq for &T {
     fn eq(&self, other: &Self) -> bool { **self == **other }
 }
 impl<T: Eq> Eq for &T {}
+impl<T: cmp::PartialOrd> cmp::PartialOrd for &T {
+    fn partial_cmp(&self, other: &Self) -> Option<cmp::Ordering> { (*self).partial_cmp(*other) }
+}
+impl<T: cmp::Ord> cmp::Ord for &T {
+    fn cmp(&self, other: &Self) -> cmp::Ordering { (*self).cmp(*other) }
+}
 impl<T: Eq> Eq for RefSlice<'_, T> {}
 
 impl<A: Clone, B: Clone> Clone for (A, B) {
@@ -174,6 +184,7 @@ macro_rules! integer_range {
 integer_range!(u8);
 integer_range!(u32);
 integer_range!(u64);
+integer_range!(u128);
 integer_range!(i32);
 
 impl<T: Copy, E: Copy> Copy for Result<T, E> {}
@@ -344,6 +355,23 @@ impl RefSlice<'_, u8> {
 
 impl hash::Hash for u8 {
     fn hash<H: hash::Hasher>(&self, state: &mut H) { state.write(&[*self]); }
+}
+
+impl hash::Hash for u128 {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) {
+        let low = (*self & u64::MAX as u128) as u64;
+        let high = (*self >> 64u32) as u64;
+        state.write(&low.to_le_bytes());
+        state.write(&high.to_le_bytes());
+    }
+}
+
+impl hash::Hash for i128 {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) {
+        let magnitude = (*self).unsigned_abs();
+        let bits = if *self < 0 { magnitude.wrapping_neg() } else { magnitude };
+        hash::Hash::hash(&bits, state);
+    }
 }
 
 impl hash::Hash for bool {
