@@ -50,6 +50,14 @@ function Add-StageList([Text.StringBuilder]$Text, [string]$Items) {
 function New-FragmentInput([string]$Work, [int]$Size, [string]$DependenciesText, [string]$Application) {
     $remaining = New-ItemSnapshot "$dir/src/$Work.antt" "$dir/src/Snapshot.antt"
     $total = $remaining
+    if ($StageCache) {
+        # The parent key covers the checker and preceding libraries. Hash
+        # the resolved table too, including the final library's visibility.
+        $sourceHash = (Get-FileHash -LiteralPath "$dir/src/Snapshot.antt").Hash
+        $readerHash = (Get-FileHash -LiteralPath $PSCommandPath).Hash
+        $fragmentKey = Get-StageKey "fragment $key $readerHash $sourceHash $Size"
+        $cacheDir = [IO.Directory]::CreateDirectory("$cacheDir/fragments").FullName
+    }
     $signatures = [Text.StringBuilder]::new()
     while ($remaining -gt 0) {
         Write-Host "$label has $remaining items left"
@@ -62,13 +70,30 @@ from WinStage0 use checkpoint, translate_fragment, Fragment
 pub result : String × String × Option Fragment
 result = checkpoint (translate_fragment Snapshot.items $remaining $Size)
 "@
-        [IO.File]::WriteAllText($file, $inputText.ReplaceLineEndings("`n")+"`n")
-        $answer = & $Checker nf -j 1 --no-cache --whole @arenaFlags --memory-limit "$($MemoryGiB)GiB" --step-limit 400000000000 $file result 2> "$part.log"
-        if ($LASTEXITCODE) { throw "Fragment of $label failed. See $part.log." }
+        $hit = $false
+        if ($StageCache) {
+            $id = Get-StageKey "$fragmentKey $remaining"
+            $hit = Restore-Stage $id "$part.result"
+        }
+        if ($hit) {
+            $answer = [IO.File]::ReadAllText("$part.result")
+            Write-Host "Restored $label at offset $($total - $remaining)"
+        } else {
+            [IO.File]::WriteAllText($file, $inputText.ReplaceLineEndings("`n")+"`n")
+            $answer = & $Checker nf -j 1 --no-cache --whole @arenaFlags --memory-limit "$($MemoryGiB)GiB" --step-limit 400000000000 $file result 2> "$part.log"
+            if ($LASTEXITCODE) { throw "Fragment of $label failed. See $part.log." }
+        }
         if ($answer.StartsWith('("invalid", ')) {
             throw "Reference front end rejected stage $label at offset $($total - $remaining). $answer"
         }
         $fields = Read-StageRecord $answer signatures,instructions,functions
+        if ($StageCache) {
+            if (!$hit) {
+                [IO.File]::WriteAllText("$part.result", $answer)
+                Publish-Stage $id "$part.result"
+            }
+            [IO.File]::Delete("$part.result")
+        }
         Add-StageList $signatures ($fields.signatures -replace ' \{s = [^{}]*\}', '')
         [IO.File]::WriteAllText("$part.code", $fields.instructions)
         [IO.File]::WriteAllText("$part.mir", $fields.functions)

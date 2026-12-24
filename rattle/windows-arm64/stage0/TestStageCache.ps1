@@ -31,4 +31,18 @@ foreach ($file in Get-ChildItem -LiteralPath $cache -Filter '*.antt') {
 }
 Test-Run repaired 42 2
 Test-Run restored 42 0
-Write-Host 'Stage cache reuse, source invalidation and corruption recovery passed.'
+# Keep an independent fragment per item. Names and the final link are
+# always checked, including after a partial cache hit.
+$options.StreamBatches = $true
+$options.BatchSize = @{ values=1 }
+Set-Content "$lib/lib.rt" 'pub fn value() -> u8 { second() } fn second() -> u8 { 41 }'
+Test-Run fragments 42 4
+Set-Content "$dir/app.rt" 'fn main() -> u8 { values::value() }'
+Test-Run reused 41 1
+$fragments = @(Get-ChildItem "$cache/fragments" -Filter '*.antt')
+if ($fragments.Count -ne 3) { throw 'Expected separate fragments for the module and both functions.' }
+[IO.File]::AppendAllText($fragments[0].FullName, 'corrupt')
+Test-Run partial 41 2
+Set-Content "$lib/lib.rt" 'pub fn value() -> u8 { second() } fn second() -> u8 { 43 }'
+Test-Run edits 43 4
+Write-Host 'Stage and fragment cache reuse, source invalidation and corruption recovery passed.'
