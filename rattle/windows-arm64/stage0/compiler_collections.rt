@@ -44,6 +44,10 @@ impl u8 {
         (self >= 65 && self <= 90) || (self >= 97 && self <= 122)
     }
     pub fn is_ascii_alphanumeric(self) -> bool { self.is_ascii_alphabetic() || self.is_ascii_digit() }
+    pub fn is_ascii_punctuation(self) -> bool {
+        match self { 33..=47 | 58..=64 | 91..=96 | 123..=126 => true, _ => false }
+    }
+    pub fn wrapping_sub(self, other: u8) -> u8 { wrap_sub(self, other) }
     pub fn is_ascii_whitespace(self) -> bool {
         match self { 9 | 10 | 12 | 13 | 32 => true, _ => false }
     }
@@ -166,6 +170,24 @@ impl<T: Drop> Option<T> {
 
     pub fn is_none_or<F: FnOnce(T) -> bool + Drop>(self, check: F) -> bool {
         match self { Some(it) => check(it), None => true }
+    }
+}
+
+// Macro formatting walks fixed arrays of optional field names.
+#[derive(Drop)]
+pub struct Present<T: Copy, const N: usize> { iter: iter::ArrayIter<Option<T>, N> }
+
+impl<T: Copy, const N: usize> iter::ArrayIter<Option<T>, N> {
+    pub fn flatten(self) -> Present<T, N> { Present { iter: self } }
+}
+
+impl<T: Copy, const N: usize> iter::Iterator for Present<T, N> {
+    type Item = T;
+    fn next(&mut self) -> Option<T> {
+        while let Some(it) = self.iter.next() {
+            if let Some(value) = it { return Some(value); }
+        }
+        None
     }
 }
 

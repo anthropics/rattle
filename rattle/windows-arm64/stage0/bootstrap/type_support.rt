@@ -122,5 +122,26 @@ fn main() -> u8 {
     if Some(42u8).or_else(|| Some(0)) != Some(42) || None.or_else(|| Some(1u8)) != Some(1) { return 58; }
     if format!("{} {} {}", true, 0u128, u128::MAX).as_str() != "true 0 340282366920938463463374607431768211455" { return 59; }
     if format!("{:?} {:?} {:?}", '\'', '\n', '東').as_str() != "'\\'' '\\n' '東'" { return 60; }
+    let mut keys = std::collections::HashSet::new();
+    if !keys.insert(String::from("é")) || !keys.contains("é") || keys.len() != 1 { return 61; }
+    let old = keys.clone();
+    if !keys.insert(String::from("b")) || old.contains("b") || old.len() != 1 { return 62; }
+    let mut records = std::collections::HashMap::new();
+    records.insert(String::from("first"), vec![1u32, 2]);
+    let copy = records.clone();
+    if records.remove("first").is_none() || copy.get("first").unwrap().len() != 2 { return 63; }
+    let mut keys = std::collections::HashSet::new();
+    if !keys.is_empty() { return 64; }
+    for key in [Some("a"), None, Some("b")].into_iter().flatten() {
+        keys.insert(key);
+    }
+    if keys.len() != 2 || !keys.contains(&"b") { return 65; }
+    let parts: Vec<&str> = "a🌍b🌍".split('🌍').collect();
+    if parts.join(":").as_str() != "a:b:" || '🌍'.len_utf8() != 4 { return 66; }
+    if format!("{}", 'ℏ').as_str() != "ℏ" || !b'~'.is_ascii_punctuation() || b' '.is_ascii_punctuation() { return 67; }
+    if "123a".bytes().take_while(|it| it.is_ascii_digit()).count() != 3 { return 68; }
+    let parsed: Result<u16, ()> = "65535".parse();
+    if !matches!(parsed, Ok(65535)) || "65536".parse::<u16>().is_ok() { return 69; }
+    if 0u8.wrapping_sub(1) != 255 { return 70; }
     42
 }

@@ -21,6 +21,12 @@ impl fmt::Display for bool {
     }
 }
 
+impl fmt::Display for char {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.to_string().as_str())
+    }
+}
+
 impl fmt::Debug for char {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("'")?;
@@ -72,6 +78,17 @@ impl fmt::Display for u128 {
             if !more { break; }
         }
         f.write_str(unsafe { core::RefStr::from_utf8_unchecked(&digits[start..]) })
+    }
+}
+
+impl Vec<&str> {
+    pub fn join(&self, separator: &str) -> string::String {
+        let mut result = string::String::new();
+        for i in 0..self.len() {
+            if i != 0 { result.push_str(separator); }
+            result.push_str(self[i]);
+        }
+        result
     }
 }
 

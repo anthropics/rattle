@@ -6,9 +6,9 @@ function New-ArgumentSources([string]$Destination) {
     $tests = Get-CompilerDefinitions 'syntax/expand/src/conditions.rt' @('^#\[derive\(Clone, Copy, PartialEq, Eq\)\]\npub enum Tests \{.*?^\}')
     $maximum = Get-CompilerDefinitions 'backend/runtime/src/launch.rt' @('^pub const MAX_STACK_BYTES: u64 = .*?;')
     $source = $source.Replace($builder, '').Replace('use driver::Tests;', $tests)
-    $source = $source.Replace('use runtime::RuntimeConfig;', "use crate::cli_text::{CliText, digit, identifier_byte};`n$maximum")
+    $source = $source.Replace('use runtime::RuntimeConfig;', "use crate::cli_text::{digit, identifier_byte};`n$maximum")
     $source = $source.Replace('runtime::MAX_STACK_BYTES', 'MAX_STACK_BYTES')
-    # The Windows bootstrap core has no predicate pattern or chars iterator.
+    # The Windows bootstrap core has no predicate pattern.
     # Match the parser's ASCII literals in UTF-8 and retain the original slices.
     $changes = [ordered]@{
         'for &(option, is_given) in &unused' = 'for (option, is_given) in unused'
