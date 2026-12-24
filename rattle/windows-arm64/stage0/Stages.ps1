@@ -12,6 +12,7 @@ function Get-StageEnvironmentKey {
     $sources.Add($Checker)
     $sources.Add("$PSScriptRoot/../Stage0.ps1")
     $sources.Add("$PSScriptRoot/Stages.ps1")
+    $sources.Add("$PSScriptRoot/SourceText.cs")
     while ($pending.Count) {
         $base = $pending.Dequeue()
         if (!$seen.Add($base)) { continue }
@@ -113,6 +114,16 @@ result = checkpoint ($Expression)
         if ($answer.Contains('‹out of reach ')) { throw "Stage $label contains an unresolved AnTT name." }
         # The reference bootstrap drops inferred syntax-sort parameters on reload.
         $state = $answer.Substring($begin.Length, $answer.Length - $begin.Length - 1) -replace ' \{s = [^{}]*\}', ''
+        # The item table dominates the cost of reloading large crates.
+        # Keep signatures, MIR and the surrounding record exactly as printed.
+        $beginTable = $state.IndexOf('items = record {platform = ', [StringComparison]::Ordinal)
+        if ($beginTable -ge 0) {
+            $endTable = $state.IndexOf('; definitions = ', $beginTable, [StringComparison]::Ordinal)
+            if ($endTable -gt $beginTable) {
+                $items = $state.Substring($beginTable, $endTable - $beginTable)
+                $state = $state.Substring(0,$beginTable) + [WinStage0.SourceText]::Compact($items) + $state.Substring($endTable)
+            }
+        }
         $saved = "$header`nabbrev pub saved : $Type`nsaved = $state`n"
         [IO.File]::WriteAllText("$dir/src/$Module.antt", $saved.ReplaceLineEndings("`n"))
         if ($Type -eq 'Pending') {

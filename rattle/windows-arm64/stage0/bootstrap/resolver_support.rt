@@ -106,5 +106,11 @@ fn main() -> u8 {
     let mut order = vec![3usize, 1, 1, 0];
     order.sort();
     if order.as_slice() != &[0, 1, 1, 3] { return 51; }
+    let mut names = String::from("first::東京");
+    names.clear();
+    if !names.is_empty() || names.len() != 0 { return 52; }
+    names.clear();
+    names.push_str("π");
+    if names.as_str() != "π" || names.len() != 2 { return 53; }
     42
 }

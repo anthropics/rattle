@@ -90,19 +90,14 @@ if ($Staged) {
 }
 [IO.File]::WriteAllText("$dir/antt-project.json", ($project | ConvertTo-Json).ReplaceLineEndings("`n"))
 
-# Pass UTF-8 bytes as data. Chunk the list so no source text can become
-# AnTT code and the elaborator need not handle one deeply nested literal.
+# Only ASCII bytes that survive a round trip through the reference's
+# text function can be quoted. Preserve all remaining bytes numerically.
+Add-Type -Path "$PSScriptRoot/stage0/SourceText.cs"
 $utf8 = [Text.UTF8Encoding]::new($false,$true)
 function ConvertTo-Source([string[]]$Paths) {
     $sourceText = $(foreach ($path in $Paths) { [IO.File]::ReadAllText($path,$utf8) }) -join "`n"
     $sourceText = $sourceText.ReplaceLineEndings("`n")
-    $bytes = $utf8.GetBytes($sourceText)
-    if (!$bytes.Length) { return '[]' }
-    $chunks = for ($i=0; $i -lt $bytes.Length; $i+=64) {
-        $last = [Math]::Min($i+63, $bytes.Length-1)
-        '[ ' + ($bytes[$i..$last] -join ', ') + ' ]'
-    }
-    "(flat_map (λ chunk. chunk) [ $($chunks -join ",`n  ") ])"
+    [WinStage0.SourceText]::Source($utf8.GetBytes($sourceText))
 }
 function Get-CrateFiles([string]$Root,[string]$Entry) {
     $first = (Resolve-Path -LiteralPath "$Root/$Entry.rt").Path

@@ -213,6 +213,7 @@ pub mod string {
         pub fn with_capacity(size: usize) -> String { String { bytes: Vec::with_capacity(size) } }
         pub fn is_empty(&self) -> bool { self.bytes.is_empty() }
         pub fn len(&self) -> usize { self.bytes.len() }
+        pub fn clear(&mut self) { self.bytes.clear(); }
 
         // The caller must validate the entire initialized prefix.
         pub(crate) unsafe fn from_utf8_unchecked(bytes: Vec<u8>) -> String { String { bytes } }
