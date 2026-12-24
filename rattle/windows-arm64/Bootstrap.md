@@ -56,6 +56,31 @@ Windows compatibility. Both stages need generated `table_listings` and
 `compiler_source`. Stage 2 also needs `logic_hashes`. Upstream
 `generate_sources` produces these under `rattle/build`.
 
+### Generate the bootstrap crates on Windows
+
+From a full checkout, run these in PowerShell. The first command includes
+source generation, so you can also use it before the inventory.
+
+```powershell
+./rattle/windows-arm64/stage0/TestFiles.ps1 -CompilerSource
+./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -InventoryOnly
+```
+
+[New-BootstrapSources.ps1](stage0/New-BootstrapSources.ps1) runs AnTT on
+the upstream table printer and checks the x86 model bodies against
+`model.lock` before assembling the logic manifest. It reproduces the Linux
+hash input format, including LF endings for generated files, ordinal path
+ordering and the two spaces after each digest. The generated files stay
+under the ignored `rattle/build/compiler` directory. They describe the
+upstream compiler, including its x86 target and Linux call table.
+
+The native file test compiles the generated `compiler_source` crate with
+the CLI's `SOURCE_HASH` alias and checks the version bytes in files written
+by the ARM64 executable. The version block after the header is synthetic.
+After generation both inventories have zero missing roots. The bootstrap
+has 2,174 files with 55 Linux-only roots and the full compiler has 4,251
+files with 133 Linux-only roots.
+
 ## What reached the compiler
 
 The entry probes submit each CLI source tree alone. Both returned
@@ -365,8 +390,8 @@ with the actual upstream module.
 1. **Bring up the bootstrap CLI.** Support the single-threaded pool path and
    [compiler version checks](../compiler/cli/src/header.rt). Adapt the
    Unix-specific imports and executable output path in `disk.rt`.
-2. **Scale to the Stage 1 graph.** Generate the missing sources and
-   build the remaining dependencies. The Windows checkpoints contain reference
+2. **Scale to the Stage 1 graph.** Build the remaining dependencies.
+   The Windows checkpoints contain reference
    compiler state. Upstream builds interfaces, codegen interfaces and
    objects per crate.
 3. **Emit Windows programs from Rattle.** The [driver](../compiler/driver/src/outputs.rt)

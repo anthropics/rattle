@@ -1,6 +1,6 @@
 #requires -Version 7.4
 [CmdletBinding()]
-param([string]$Checker)
+param([string]$Checker, [switch]$CompilerSource)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 Set-StrictMode -Version Latest
@@ -13,9 +13,29 @@ $lib = [IO.Directory]::CreateDirectory("$dir/file_header").FullName
 $header = [IO.File]::ReadAllText("$win/../compiler/cli/header/src/lib.rt")
 [IO.File]::WriteAllText("$lib/lib.rt", $header.Replace('#![targets("x86_64-linux")]','#![targets("aarch64-windows")]'))
 
+$compiler = 'stage0'
+$inputSource = "$PSScriptRoot/bootstrap/files.rt"
+$libraries = @($lib)
+if ($CompilerSource) {
+    # Use the same compiler_source crate and SOURCE_HASH alias as the upstream CLI.
+    & "$PSScriptRoot/New-BootstrapSources.ps1" -Checker $Checker
+    $source = "$win/../build/compiler/cli/source-hash/src"
+    $hashCrate = "$dir/compiler_source"
+    Copy-Item -LiteralPath $source -Destination $hashCrate -Recurse
+    $libraries += $hashCrate
+    if ([IO.File]::ReadAllText("$hashCrate/lib.rt") -cnotmatch 'pub const HASH: &\[u8\] = b"([0-9a-f]{16})";') {
+        throw 'Missing generated compiler version.'
+    }
+    $compiler = $Matches[1]
+    $main = [IO.File]::ReadAllText($inputSource)
+    $alias = [IO.File]::ReadAllText("$win/../compiler/cli/src/source_hash.rt")
+    $inputSource = "$dir/files.rt"
+    [IO.File]::WriteAllText($inputSource, $main.Replace('b"stage0"','SOURCE_HASH') + "`n" + $alias)
+}
+
 function Assert-Artifact([string]$Source, [string]$Output) {
     # Derive the bytes independently of file_header's reader and writer.
-    [byte[]]$expected = [Text.Encoding]::ASCII.GetBytes("rattle stage0 source`n") +
+    [byte[]]$expected = [Text.Encoding]::ASCII.GetBytes("rattle $compiler source`n") +
         [BitConverter]::GetBytes([uint64]3) + [byte[]](0,255,1) + [IO.File]::ReadAllBytes($Source)
     if (![Linq.Enumerable]::SequenceEqual[byte]($expected, [IO.File]::ReadAllBytes($Output))) {
         throw "Unexpected header or payload in $Output."
@@ -26,8 +46,8 @@ function Assert-Artifact([string]$Source, [string]$Output) {
 Copy-Item -LiteralPath "$win/examples/stage0.rt" -Destination "$dir/entrée 東京.rt"
 Push-Location -LiteralPath $dir
 try {
-    $built = & "$win/Stage0.ps1" "$PSScriptRoot/bootstrap/files.rt" -Backend LLVM -Runtime `
-        -Library $lib -Run -ArgumentList 'entrée 東京.rt','result 🙂.bin' -Checker $Checker -MemoryGiB 4 -Directory "$dir/out"
+    $built = & "$win/Stage0.ps1" $inputSource -Backend LLVM -Runtime `
+        -Library $libraries -Run -ArgumentList 'entrée 東京.rt','result 🙂.bin' -Checker $Checker -MemoryGiB 4 -Directory "$dir/out"
 } finally { Pop-Location }
 if ($built.NativeExit -ne 42) { throw "Relative file test returned $($built.NativeExit)." }
 Assert-Artifact "$dir/entrée 東京.rt" "$dir/result 🙂.bin"
