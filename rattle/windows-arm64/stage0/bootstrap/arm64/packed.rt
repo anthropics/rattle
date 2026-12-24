@@ -183,7 +183,12 @@ pub fn select(bytes: &[u8]) -> Option<Vec<Op>> {
             s.locals.push(ty);
         }
         for ty in f.variables {
-            if !scalar(ty) && !matches!(ty, Ty::NonNull | Ty::RawPointer) { return None; }
+            // lower::emitter::add_local_types appends scratch locals even
+            // when unused. Keep their slot numbers. No Direct operation
+            // may consume or produce a u32 or usize value.
+            if !scalar(ty) && !matches!(ty, Ty::NonNull | Ty::RawPointer | Ty::Usize | Ty::Int(IntTy::U32)) {
+                return None;
+            }
             s.locals.push(ty);
         }
         s.out.push((b"function", id.to_bits() as usize, arity));
