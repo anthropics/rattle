@@ -43,7 +43,7 @@ impl<T: vec::Zeroable + core::Copy> Vec<T> {
     pub fn extend_zeroed(&mut self, additional: usize) {
         if additional == 0 { return; }
         let end = self.len + additional;
-        self.reserve(end);
+        self.reserve_total(end);
         let width = core::ptr::size_of::<T>();
         let at = core::ptr::addr(self.data) + self.len * width;
         // A truncated vector may still have nonzero bytes in the spare capacity.
@@ -80,7 +80,7 @@ impl<T> Vec<T> {
         Vec { data, len: 0, capacity }
     }
 
-    fn reserve(&mut self, needed: usize) {
+    fn reserve_total(&mut self, needed: usize) {
         if needed <= self.capacity { return; }
         let capacity = needed.max(self.capacity * 2);
         let width = core::ptr::size_of::<T>();
@@ -94,7 +94,7 @@ impl<T> Vec<T> {
     }
 
     pub fn push(&mut self, value: T) {
-        self.reserve(self.len + 1);
+        self.reserve_total(self.len + 1);
         let at = core::ptr::addr(self.data) + self.len * core::ptr::size_of::<T>();
         unsafe { crate::intrinsics::store(core::ptr::with_addr(self.data, at), value); }
         self.len += 1;
@@ -105,7 +105,7 @@ impl<T: core::Copy> Vec<T> {
     pub fn extend_from_slice(&mut self, source: &[T]) {
         if source.is_empty() { return; }
         let end = self.len + source.len();
-        self.reserve(end);
+        self.reserve_total(end);
         let width = core::ptr::size_of::<T>();
         let at = core::ptr::addr(self.data) + self.len * width;
         unsafe {

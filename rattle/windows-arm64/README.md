@@ -546,6 +546,11 @@ log uses `split_first_chunk` to read fixed-size headers and `div_ceil`
 to count packed words. Dropping a `Result` releases any owned payload,
 including a second log rejected by `SetOnce`.
 
+The [stack test](stage0/TestStack.ps1) runs the full compiler stack
+crate. Its frames use [ownership operations](stage0/compiler_collections.rt)
+including `Option::take`, `Option::replace` and `mem::replace`. Empty
+vectors can release their allocation without a `Drop` bound on elements.
+
 The [encoding test](stage0/TestEncoding.ps1) builds the complete
 `compiler/encoding` crate with `-Runtime -Collections -Staged`. The optional
 [collections module](stage0/std/collections.rt) adds owning vector

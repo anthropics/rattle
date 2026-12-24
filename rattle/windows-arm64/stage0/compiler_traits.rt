@@ -118,7 +118,7 @@ pub mod iter {
     use crate::{Drop, FnMut};
 
     #[lang = "iterator"]
-    pub trait Iterator {
+    pub trait Iterator<level l> logic l {
         type Item;
         fn next(&mut self) -> Option<Self::Item>;
 
@@ -361,6 +361,8 @@ pub mod num {
 }
 
 pub mod convert {
+    pub fn identity<T>(value: T) -> T { value }
+
     #[lang = "try_from"]
     pub trait TryFrom<T> {
         type Error;

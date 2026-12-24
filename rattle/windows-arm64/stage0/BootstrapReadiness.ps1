@@ -127,8 +127,8 @@ function Invoke-Probe {
         Staged=$useStages; Dependencies=$edges
         Directory="$base/output"; MemoryGiB=4; Run=$Native; MirOnly=(!$Native)
     }
-    if ($Name -eq 'encoding') {
-        $edges.app = @('std','base','encoding')
+    if ($Name -eq 'encoding') { $edges.app = @('std','base','encoding') }
+    if ($Name -in 'stack','encoding') {
         $options.Collections = $true
         $options.MemoryGiB = 6
     }
@@ -182,6 +182,8 @@ fn main() -> u8 {
     Invoke-Probe limits -Library compiler/limits -Native -Main $limitsTest
     $claimsTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/claims.rt" -Raw
     Invoke-Probe base -Library compiler/base -Main $claimsTest -Native
+    $stackTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/stack.rt" -Raw
+    Invoke-Probe stack -Library compiler/base/stack -Main $stackTest -Native
     $encodingTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/encoding.rt" -Raw
     Invoke-Probe encoding -Library compiler/encoding -Main $encodingTest -Native
     Invoke-Probe base_item -Library compiler/limits -Module @(

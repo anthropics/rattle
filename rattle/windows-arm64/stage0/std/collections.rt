@@ -3,32 +3,40 @@ use core::cmp::{Ord, PartialOrd};
 use core::iter::Iterator;
 use crate::{Vec, vec, cmp, iter};
 
-// Operations used by the compiler's page tables and phrase dictionary.
-pub mod mem {
-    pub fn replace<T>(target: &mut T, value: T) -> T {
-        let p = &raw mut *target;
-        unsafe {
-            let old = crate::intrinsics::load(p);
-            crate::intrinsics::store(p, value);
-            old
-        }
-    }
-
-    pub fn swap<T>(left: &mut T, right: &mut T) {
-        // Both places are initialized, disjoint and exclusively borrowed.
-        unsafe {
-            let a = crate::intrinsics::load(&raw mut *left);
-            let b = replace(right, a);
-            crate::intrinsics::store(&raw mut *left, b);
-        }
-    }
-}
+use core::mem;
 
 impl<T> Default for Vec<T> {
     fn default() -> Self { Vec::new() }
 }
 
 impl<T> Vec<T> {
+    pub fn reserve(&mut self, additional: usize) {
+        self.reserve_total(self.len + additional);
+    }
+
+    // An empty allocation can be released without a Drop bound on T.
+    pub fn destroy_empty(self) {
+        if !self.is_empty() { core::abort(); }
+        let Vec { data, len: _, capacity: _ } = self;
+        unsafe { let _ = crate::heap::release(data as *mut u8); }
+    }
+
+    pub fn split_off(&mut self, at: usize) -> Self {
+        let count = self.len - at;
+        let mut tail = Vec::with_capacity(count);
+        if count != 0 {
+            let width = core::ptr::size_of::<T>();
+            let start = core::ptr::addr(self.data) + at * width;
+            // Each buffer owns only its initialized portion after the move.
+            unsafe {
+                core::ptr::copy_nonoverlapping(tail.data, core::ptr::with_addr(self.data, start), count * width);
+            }
+            self.len = at;
+            tail.len = count;
+        }
+        tail
+    }
+
     pub fn get_mut(&mut self, at: usize) -> Option<&mut T> {
         if at >= self.len { None } else { Some(&mut self.as_mut_slice()[at]) }
     }
@@ -40,7 +48,7 @@ impl<T> Vec<T> {
 
     pub fn append(&mut self, other: &mut Self) {
         let end = self.len + other.len;
-        self.reserve(end);
+        self.reserve_total(end);
         let width = core::ptr::size_of::<T>();
         let at = core::ptr::addr(self.data) + self.len * width;
         // Transfer the initialized prefix without dropping the moved values.
@@ -78,7 +86,7 @@ impl<T> Vec<T> {
 
 impl<T: Copy> Vec<T> {
     pub fn resize_with_copies(&mut self, len: usize, value: T) {
-        self.reserve(len);
+        self.reserve_total(len);
         while self.len < len { self.push(value); }
         self.len = len;
     }

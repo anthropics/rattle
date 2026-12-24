@@ -147,6 +147,7 @@ $core = if ($Backend -eq 'LLVM') {
         $coreFiles += "$PSScriptRoot/stage0/slice_get.rt","$PSScriptRoot/stage0/compiler_integers.rt"
         if ($Runtime) {
             $coreFiles += "$PSScriptRoot/stage0/compiler_sync.rt","$PSScriptRoot/stage0/compiler_traits.rt"
+            if ($Collections) { $coreFiles += "$PSScriptRoot/stage0/compiler_collections.rt" }
         }
     }
     ConvertTo-Source $coreFiles

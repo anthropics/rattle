@@ -138,7 +138,7 @@ impl Read for File {
         let start = bytes.len;
         loop {
             // Only publish the bytes that ReadFile initialized.
-            if bytes.len == bytes.capacity { bytes.reserve(bytes.len + 8192); }
+            if bytes.len == bytes.capacity { bytes.reserve_total(bytes.len + 8192); }
             let at = crate::heap::at(bytes.data, bytes.len);
             let mut count: usize = 0;
             check(unsafe { file_read(self.handle, at, bytes.capacity - bytes.len, &raw mut count) })?;

@@ -1,0 +1,54 @@
+// Ownership operations used by compiler collections. A displaced value is
+// moved out exactly once before the replacement is stored in its place.
+pub mod mem {
+    #[intrinsic = "load"]
+    unsafe fn load<T>(pointer: *const T) -> T;
+    #[intrinsic = "store"]
+    unsafe fn store<T>(pointer: *mut T, value: T);
+    #[intrinsic = "forget"]
+    pub fn forget<T>(value: T);
+
+    pub fn replace<T>(target: &mut T, value: T) -> T {
+        let p = &raw mut *target;
+        unsafe {
+            let old = load(p);
+            store(p, value);
+            old
+        }
+    }
+
+    pub fn swap<T>(left: &mut T, right: &mut T) {
+        unsafe {
+            let a = load(&raw mut *left);
+            let b = replace(right, a);
+            store(&raw mut *left, b);
+        }
+    }
+}
+
+impl<T> Option<T> {
+    pub fn is_none(&self) -> bool { !self.is_some() }
+
+    pub fn replace(&mut self, value: T) -> Option<T> {
+        mem::replace(self, Some(value))
+    }
+
+    pub fn take(&mut self) -> Option<T> { mem::replace(self, None) }
+}
+
+impl<T: Drop, E: Drop> Result<T, E> {
+    pub fn unwrap_or(self, fallback: T) -> T {
+        match self { Ok(value) => value, Err(_) => fallback }
+    }
+}
+
+impl convert::TryFrom<u64> for i64 {
+    type Error = num::TryFromIntError;
+    fn try_from(value: u64) -> Result<i64, Self::Error> {
+        if value > i64::MAX as u64 { Err(num::TryFromIntError) } else { Ok(value as i64) }
+    }
+}
+
+impl RefSlice<'_, u8> {
+    pub fn starts_with(self, prefix: &[u8]) -> bool { self.strip_prefix(prefix).is_some() }
+}

@@ -14,11 +14,4 @@ $graph.Dependencies.encoding = @('base','goal_lemmas','std_lemmas','limits','std
 $graph.Dependencies.app = @('std','base','encoding')
 $built = & "$win/Stage0.ps1" "$PSScriptRoot/bootstrap/encoding.rt" @graph -Backend LLVM -Runtime `
     -Collections -Directory "$root/out" -Checker $Checker -MemoryGiB $MemoryGiB -Run
-if ($built.NativeExit -ne 42) { throw "Compiler encoding returned $($built.NativeExit)." }
-foreach ($level in 0,2) {
-    $exe = "$root/check$level.exe"
-    New-BootstrapTestExecutable $built 'huffman/checked.c' checked_entry $level $exe
-    & $exe
-    if ($LASTEXITCODE -ne 42) { throw "Checked encoding returned $LASTEXITCODE at -O$level." }
-    Write-Host "Compiler encoding and allocation checks passed at -O$level."
-}
+Test-BootstrapProgram $built encoding $root

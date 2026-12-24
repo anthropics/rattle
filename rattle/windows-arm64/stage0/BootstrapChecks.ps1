@@ -13,3 +13,14 @@ function Test-BootstrapRace($Build, [int]$Level, [string]$Path) {
         if ($LASTEXITCODE -ne 42) { throw "Race $round returned $LASTEXITCODE at -O$Level." }
     }
 }
+
+function Test-BootstrapProgram($Build, [string]$Name, [string]$Directory) {
+    if ($Build.NativeExit -ne 42) { throw "Compiler $Name returned $($Build.NativeExit)." }
+    foreach ($level in 0,2) {
+        $exe = "$Directory/check$level.exe"
+        New-BootstrapTestExecutable $Build 'huffman/checked.c' checked_entry $level $exe
+        & $exe
+        if ($LASTEXITCODE -ne 42) { throw "Checked $Name returned $LASTEXITCODE at -O$level." }
+        Write-Host "Compiler $Name and allocation checks passed at -O$level."
+    }
+}

@@ -18,7 +18,7 @@ The inventory needs only the checkout. The full run executes trusted test
 programs on Windows ARM64. It uses [Stage0.ps1](Stage0.ps1) with the
 [LLVM backend](README.md#llvm-backend-for-reference-mir), the Windows
 runtime and a release AnTT checker. The checker limit is 4 GiB per
-evaluation for most probes and 6 GiB for `encoding`.
+evaluation for most probes and 6 GiB for `stack` and `encoding`.
 Use `-Checker` for another checker path. Use `-Probe file_header` or
 `-Probe 'derive-*'` to rerun selected cases.
 
@@ -68,7 +68,7 @@ The library probes include their compiler dependencies in build order
 and use Windows Stage 0 [core](stage0/core.rt) and [std](stage0/std/lib.rt).
 By default the driver exposes all earlier libraries to each later one.
 Use `-Staged` to pass the direct dependencies from the inventory. The `base`
-and `encoding` probes always use stages to stay within the checker budget. The twenty
+and `encoding` probes always use stages to stay within the checker budget. The 21
 native controls run generated code. The other probes request MIR only.
 
 | Input | Change in the probe | Result |
@@ -87,6 +87,7 @@ native controls run generated code. The other probes request MIR only.
 | [base_item](../compiler/base/src/item.rt) | Build a path and compare its ID with the ID computed from its components | Native exit 42 |
 | [base](../compiler/base/src/lib.rt) | Windows target, complete crate with item paths and claims | Native exit 42 |
 | [encoding](../compiler/encoding/src/lib.rt) | Windows target, complete crate with file codec, catalog and text compression | Native exit 42 |
+| [stack](../compiler/base/stack/src/lib.rt) | Windows target, shared frames and a 100,000-step state machine | Native exit 42 |
 | [memo](../compiler/base/memo/src/lib.rt) | Windows target, fill a memo twice and read the first value | Native exit 42 |
 | [bootstrap_arc](stage0/bootstrap/arc.rt) | Share file ranges using the compiler's `SharedBytes` type | Native exit 42 |
 | [file_header](../compiler/cli/header/src/lib.rt) | Windows target, header and version round trip | Native exit 42 |
@@ -265,6 +266,19 @@ assuming a log order. Calling `start_claims` again must preserve the log
 and drop the rejected value. Only the two buffers owned by the global
 log may remain allocated when the program exits.
 
+## Compiler stack
+
+```powershell
+./rattle/windows-arm64/stage0/TestStack.ps1
+```
+
+The [stack test](stage0/bootstrap/stack.rt) compiles the complete
+[stack crate](../compiler/base/stack/src/lib.rt) and limits with the
+Windows collections profile. It checks last-in first-out order, shared
+ownership and cleanup when frames remain on the stack. A second test
+runs 100,000 steps with alternating tail calls and saved continuations.
+The checked allocator must report no leaks at both optimization levels.
+
 ## Compiler encoding
 
 ```powershell
@@ -352,7 +366,7 @@ with the actual upstream module.
    [compiler version checks](../compiler/cli/src/header.rt). Adapt the
    Unix-specific imports and executable output path in `disk.rt`.
 2. **Scale to the Stage 1 graph.** Generate the missing sources and
-   unblock `base`. The Windows checkpoints contain reference
+   build the remaining dependencies. The Windows checkpoints contain reference
    compiler state. Upstream builds interfaces, codegen interfaces and
    objects per crate.
 3. **Emit Windows programs from Rattle.** The [driver](../compiler/driver/src/outputs.rt)

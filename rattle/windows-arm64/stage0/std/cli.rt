@@ -235,7 +235,7 @@ pub mod env {
         let mut bytes: Vec<u8> = Vec::new();
         let size = unsafe { arguments(bytes.data, 0) };
         if size == u32::MAX { return Err(ArgsError); }
-        bytes.reserve(size as usize);
+        bytes.reserve_total(size as usize);
         if unsafe { arguments(bytes.data, size) } != size { return Err(ArgsError); }
         bytes.len = size as usize;
         Ok(Args { bytes, start: 0 })

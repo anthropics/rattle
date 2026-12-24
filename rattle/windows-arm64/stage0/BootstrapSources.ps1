@@ -106,3 +106,11 @@ function New-BaseGraph([string]$Directory, [hashtable]$Limits) {
     $deps.app = @('std','base')
     @{ Library=@($Limits.Library) + $lib; Dependencies=$deps; Staged=$true }
 }
+
+function New-StackGraph([string]$Directory) {
+    $graph = New-LimitsGraph $Directory
+    $graph.Library += Copy-CompilerCrate 'base/stack' "$Directory/stack"
+    $graph.Dependencies.stack = @('goal_lemmas','limits','std')
+    $graph.Dependencies.app = @('stack','std')
+    $graph
+}

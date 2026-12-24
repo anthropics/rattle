@@ -1,2 +1,36 @@
 pub mod collections;
-pub use collections::mem;
+pub use core::mem;
+
+impl fmt::Debug for bool {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(if *self { "true" } else { "false" })
+    }
+}
+
+impl<T: fmt::Debug> fmt::Debug for Option<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            None => f.write_str("None"),
+            Some(value) => {
+                f.write_str("Some(")?;
+                fmt::Debug::fmt(value, f)?;
+                f.write_str(")")
+            }
+        }
+    }
+}
+
+impl fmt::Debug for u128 {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut value = *self;
+        let mut digits = [0u8; 39];
+        let mut start = 39usize;
+        loop {
+            start -= 1;
+            digits[start] = 48 + (value % 10) as u8;
+            value /= 10;
+            if value == 0 { break; }
+        }
+        f.write_str(unsafe { core::RefStr::from_utf8_unchecked(&digits[start..]) })
+    }
+}
