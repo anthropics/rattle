@@ -101,6 +101,8 @@ impl<'a> RefStr<'a> {
         if self.ends_with(suffix) { Some(&self[..self.len() - suffix.len()]) } else { None }
     }
 
+    pub fn trim(self) -> &'a str { self.trim_start().trim_end() }
+
     pub fn trim_start(self) -> &'a str {
         let mut chars = self.chars();
         let mut rest = self;

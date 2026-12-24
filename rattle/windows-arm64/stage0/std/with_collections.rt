@@ -8,6 +8,73 @@ impl ToString for char {
     }
 }
 
+impl string::String {
+    pub fn push(&mut self, value: char) {
+        let (bytes, len) = value.utf8_bytes();
+        self.push_str(unsafe { core::RefStr::from_utf8_unchecked(&bytes[..len]) });
+    }
+}
+
+impl fmt::Display for bool {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(if *self { "true" } else { "false" })
+    }
+}
+
+impl fmt::Debug for char {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("'")?;
+        match *self {
+            '\'' => f.write_str("\\'")?,
+            '\\' => f.write_str("\\\\")?,
+            '\n' => f.write_str("\\n")?,
+            '\r' => f.write_str("\\r")?,
+            '\t' => f.write_str("\\t")?,
+            '\0' => f.write_str("\\0")?,
+            c => {
+                let code = c as u32;
+                if code < 32 || code == 127 {
+                    let hex: &[u8] = b"0123456789abcdef";
+                    let digits = [hex[(code >> 4) as usize], hex[(code & 15) as usize]];
+                    let first = if code < 16 { 1usize } else { 0usize };
+                    f.write_str("\\u{")?;
+                    f.write_str(unsafe { core::RefStr::from_utf8_unchecked(&digits[first..]) })?;
+                    f.write_str("}")?;
+                } else {
+                    f.write_str(c.to_string().as_str())?;
+                }
+            }
+        }
+        f.write_str("'")
+    }
+}
+
+// Use four base-2^32 limbs so freestanding code needs only native u64
+// division. The remainder is always below ten when another limb enters.
+impl fmt::Display for u128 {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mask = 0xffff_ffffu128;
+        let mut limbs = [(*self >> 96) as u32, ((*self >> 64) & mask) as u32,
+            ((*self >> 32) & mask) as u32, (*self & mask) as u32];
+        let mut digits = [0u8; 39];
+        let mut start = 39usize;
+        loop {
+            let mut remainder = 0u64;
+            let mut more = false;
+            for i in 0..4usize {
+                let n = (remainder << 32) | (limbs[i] as u64);
+                limbs[i] = (n / 10) as u32;
+                more = more || limbs[i] != 0;
+                remainder = n % 10;
+            }
+            start -= 1;
+            digits[start] = 48 + remainder as u8;
+            if !more { break; }
+        }
+        f.write_str(unsafe { core::RefStr::from_utf8_unchecked(&digits[start..]) })
+    }
+}
+
 impl ReplaceText for &str {
     fn replace(self, from: &str, to: &str) -> string::String {
         let mut result = string::String::with_capacity(self.len());

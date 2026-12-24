@@ -115,5 +115,12 @@ fn main() -> u8 {
     if "a🌍b".replace("🌍", "ω").as_str() != "aωb" { return 53; }
     if String::from_utf8(vec![255u8]).is_ok() { return 54; }
     if u128::MAX.checked_mul(10).is_some() || u128::MAX.checked_add(1).is_some() { return 55; }
+    let mut word = String::new();
+    word.push('ω');
+    if word.as_str() != "ω" || "   x　".trim() != "x" { return 56; }
+    if !b'A'.is_ascii_alphabetic() || !b'9'.is_ascii_alphanumeric() || b'_'.is_ascii_alphanumeric() { return 57; }
+    if Some(42u8).or_else(|| Some(0)) != Some(42) || None.or_else(|| Some(1u8)) != Some(1) { return 58; }
+    if format!("{} {} {}", true, 0u128, u128::MAX).as_str() != "true 0 340282366920938463463374607431768211455" { return 59; }
+    if format!("{:?} {:?} {:?}", '\'', '\n', '東').as_str() != "'\\'' '\\n' '東'" { return 60; }
     42
 }

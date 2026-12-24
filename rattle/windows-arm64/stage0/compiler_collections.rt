@@ -40,6 +40,10 @@ impl u128 {
 
 impl u8 {
     pub fn is_ascii_control(self) -> bool { self < 32 || self == 127 }
+    pub fn is_ascii_alphabetic(self) -> bool {
+        (self >= 65 && self <= 90) || (self >= 97 && self <= 122)
+    }
+    pub fn is_ascii_alphanumeric(self) -> bool { self.is_ascii_alphabetic() || self.is_ascii_digit() }
     pub fn is_ascii_whitespace(self) -> bool {
         match self { 9 | 10 | 12 | 13 | 32 => true, _ => false }
     }
@@ -174,6 +178,10 @@ impl<T> Option<T> {
 
     pub fn unwrap(self) -> T {
         match self { Some(value) => value, None => abort() }
+    }
+
+    pub fn or_else<F: FnOnce() -> Option<T> + Drop>(self, other: F) -> Option<T> {
+        match self { Some(it) => Some(it), None => other() }
     }
 
     pub fn ok_or_else<E, F: FnOnce() -> E + Drop>(self, error: F) -> Result<T, E> {
