@@ -2,6 +2,12 @@
 use std::cell::Cell;
 use std::collections::BTreeSet;
 
+fn most_needed(needs: &[u64], indexes: &[u32]) -> u64 {
+    let mut most = 0;
+    for it in indexes { most = most.max(needs[*it as usize]); }
+    most
+}
+
 fn main() -> u8 {
     // Inference retains the first failed limit until the caller resets it.
     let reached = Cell::new(None);
@@ -86,5 +92,7 @@ fn main() -> u8 {
     owned.extend_from_slice(&names);
     owned[2].push_str("b");
     if owned[0].as_str() != "a" || owned[2].as_str() != "ab" || names[0].as_str() != "a" { return 44; }
+    if 0u64.saturating_sub(1) != 0 || 43u64.saturating_sub(1) != 42 { return 45; }
+    if most_needed(&[42, 17, 15], &[1, 0, 2]) != 42 { return 46; }
     42
 }

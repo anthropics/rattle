@@ -315,3 +315,55 @@ blocks prefix x64_linux _ = [ prefix ]
 abbrev pub resume_llvm : Stage → List Text → Files → StageOutput
 resume_llvm stage dependencies files =
     report blocks (finish (record stage { names = dependencies }) [] files)
+
+-- Translate the last library in independent fragments. Only the function
+-- bodies leave the checkpoint. context_of and can_start use the generics,
+-- result, parameters and variables, all retained for check_layouts. The
+-- full functions are emitted before compaction and rejoined by the driver.
+abbrev signature : Definition → Definition
+signature (of_code id f) = of_code id (record f { body = M.skip })
+signature d = d
+
+abbrev functions_of : List Definition → Functions
+functions_of = filter_map (elim [ of_code id f ↦ some (id, f) | _ ↦ none ])
+
+pub record Fragment : Type 0 where
+  pub signatures : List Definition
+  pub instructions : List Code
+  pub functions : Functions
+
+abbrev pub translate_fragment : Items → ℕ → ℕ → Result Fragment
+translate_fragment items remaining size = do
+  let own = since (items.count - remaining) items
+  batch ← try_flat_map (take size own) (define items)
+  pure (record {
+    signatures = map signature batch;
+    instructions = map (λ d. LLVM.selected items.platform [ d ]) batch;
+    functions = functions_of batch
+  })
+
+pub record Assembly : Type 0 where
+  pub target : String
+  pub first_code : List Code
+  pub first_mir : Functions
+  pub rest_code : List Code
+  pub rest_mir : Functions
+
+-- The reference linker puts the application before the last library and
+-- built-in glue after all libraries. Preserve that order in both streams.
+abbrev pub assemble : Pending → List Definition → List Text → Files → Result Assembly
+assemble work signatures dependencies files = do
+  stage ← finish_stage (record work { remaining = 0; own = signatures })
+  program ← libraries stage.program dependencies [] files
+  main ← entry stage.statuses program
+  let own = take (length program.definitions - length stage.program.definitions) program.definitions
+  let glue = builtin_glue program.items program.definitions
+  let rest = work.stage.program.definitions ++ glue
+  let platform = program.items.platform
+  pure (record {
+    target = platform_name platform;
+    first_code = blocks (("entry", main.0, main.1) ∷ stage.imports) platform own;
+    first_mir = functions_of own;
+    rest_code = map (λ d. LLVM.selected platform [ d ]) rest;
+    rest_mir = functions_of rest
+  })

@@ -28,22 +28,8 @@ foreach ($key in @($project.mounts.Keys)) {
 }
 [void][IO.Directory]::CreateDirectory("$dir/src")
 [IO.File]::WriteAllText("$dir/antt-project.json", ($project | ConvertTo-Json).ReplaceLineEndings("`n"))
-# The definition checker needs the resolved item table only. Leave both
-# earlier crates' MIR and any completed batches out of its term arena.
-$snapshot = [IO.File]::ReadAllText($saved.FullName)
-$start = $snapshot.IndexOf('abbrev pub saved : Pending', [StringComparison]::Ordinal)
-if ($start -lt 0) { throw 'Missing staged declaration.' }
-$prefix = $snapshot.Substring($start, [Math]::Min(256, $snapshot.Length - $start))
-if ($prefix -cnotmatch '^abbrev pub saved : Pending\r?\nsaved = record \{remaining = (\d+); stage = record \{program = record \{items = ') {
-    throw 'Unexpected staged item table.'
-}
-$remaining = [int]$Matches[1]
-$table = $start + $Matches[0].Length
-$end = $snapshot.IndexOf('; definitions = ', $table, [StringComparison]::Ordinal)
-if ($end -le $table) { throw 'Missing end of staged item table.' }
-$items = $snapshot.Substring(0,$start) + "abbrev pub items : I.Items`nitems = " + $snapshot.Substring($table,$end-$table)
-[IO.File]::WriteAllText("$dir/src/Snapshot.antt", $items + [char]10)
-$snapshot = $items = $null
+. "$PSScriptRoot/Fragments.ps1"
+$remaining = New-ItemSnapshot $saved.FullName "$dir/src/Snapshot.antt"
 $probe = @"
 pub mod Snapshot
 use RattleReference.Names.Items as I

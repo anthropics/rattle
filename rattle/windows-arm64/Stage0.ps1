@@ -13,6 +13,7 @@ param(
     [switch]$StreamOnly,
     [switch]$Collections,
     [switch]$Staged,
+    [switch]$StreamBatches,
     [string]$StageCache,
     [hashtable]$BatchSize = @{},
     [hashtable]$Dependencies = @{},
@@ -164,6 +165,13 @@ $core = if ($Backend -eq 'LLVM') {
     ConvertTo-Source $coreFiles
 } else { '(text "#[lang = \"copy\"] pub trait Copy {}")' }
 $compilerName = if ($Backend -eq 'LLVM') { 'compile_llvm' } else { 'compile' }
+if ($StreamBatches) {
+    if (!$Staged -or $Target -cne 'aarch64-windows' -or !$Library.Count -or !$BatchSize.ContainsKey($names[-1])) {
+        throw '-StreamBatches needs a staged ARM64 build with a batch size for the final library.'
+    }
+    . "$PSScriptRoot/stage0/Fragments.ps1"
+    $fragmentPaths = [Collections.Generic.List[string]]::new()
+}
 $module = if ($Staged) {
     . "$PSScriptRoot/stage0/Stages.ps1"
     New-StageInput $core $std @($deps) $files
@@ -184,10 +192,18 @@ $file = "$dir/src/Lib.antt"
 $log = "$dir/antt.log"
 $answer = & $Checker nf -j 1 --no-cache --whole @arenaFlags --memory-limit "$($MemoryGiB)GiB" --step-limit 400000000000 $file result 2> $log
 if ($LASTEXITCODE) { throw "Stage 0 AnTT evaluation failed. See $log. $([IO.File]::ReadAllText($log))" }
-if ("$answer" -cnotmatch '^\("ok", (.+), "([a-z0-9_-]+)", (.+)\)$') {
-    throw "Reference front end rejected the source: $answer"
+if ($StreamBatches) {
+    $joined = Join-StageFragments $answer
+    $code = $joined.Code
+    $functions = $joined.Mir
+} else {
+    if ("$answer" -cnotmatch '^\("ok", (.+), "([a-z0-9_-]+)", (.+)\)$') {
+        throw "Reference front end rejected the source: $answer"
+    }
+    if ($Matches[2] -cne $Target) { throw "Reference returned $($Matches[2]) for $Target." }
+    $code = $Matches[1]
+    $functions = $Matches[3]
 }
-$code = $Matches[1]
 if ($Staged) {
     # resume_llvm emits a nonempty prefix and one nonempty list per
     # definition. Rejoin them in order for the same flat emitter input.
@@ -197,9 +213,8 @@ if ($Staged) {
     }
     $code = $code.Substring(1, $code.Length - 1 - $end.Length).Replace(' ∷ []) ∷ (', ' ∷ ')
 }
-if ($Matches[2] -cne $Target) { throw "Reference returned $($Matches[2]) for $Target." }
 $mir = "$dir/$name.mir"
-[IO.File]::WriteAllText($mir, "-- target $Target`n"+$Matches[3]+"`n")
+[IO.File]::WriteAllText($mir, "-- target $Target`n"+$functions+"`n")
 [IO.File]::WriteAllText("$dir/selection.txt", $code+"`n")
 Write-Host "Reference MIR written to $mir"
 if ($MirOnly) { return [pscustomobject]@{ Target=$Target; Mir=$mir } }

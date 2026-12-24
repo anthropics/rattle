@@ -124,7 +124,8 @@ function Invoke-Probe {
         $options.Collections = $true
         $options.MemoryGiB = 8
         $options.ArenaNodes = 14000000
-        $options.BatchSize = @{ types=220 }
+        $options.BatchSize = @{ types=160 }
+        $options.StreamBatches = $true
     }
     if ($Name -eq 'mir') {
         $edges.app = @('std','encoding','mir')

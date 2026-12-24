@@ -392,8 +392,8 @@ positions. Both tests run with heap accounting at `-O0` and `-O2`.
 The last command is an opt-in MIR probe for all 121 files of
 [compiler/types](../compiler/types/src/lib.rt). It uses the same cached
 encoding and pool dependencies as the object build, then adds parallel,
-memo, walk and types. It runs with an 8 GiB evaluation limit and 220
-definitions per translation batch. The larger term table requested with
+memo, walk and types. It runs with an 8 GiB evaluation limit and 160
+items per translation batch. The larger term table requested with
 `-ArenaNodes 14000000` lets AnTT print the 3,329 resolved items.
 Read the probe status in `probes.json`. A `Rejected` result identifies a
 compiler feature that still needs work.
@@ -560,6 +560,18 @@ the reference checker checks layouts against the complete definitions.
 Name resolution, each translation batch and the final link must still
 fit the checker limits.
 
+For a large final library, add `-StreamBatches`. The driver translates
+each group against the same complete item table. It writes the original
+MIR and instruction blocks to disk as it goes. The final layout pass
+uses the signatures, including all generic terms and local types. The
+reference [layout check](../reference/src/Checks/Layouts.antt) needs
+only these fields and the linked declarations. The driver joins the
+application, library fragments, earlier dependencies and built-in glue
+in the same order as the reference compiler. It can reuse cached earlier
+dependencies. It always regenerates the streamed library and application.
+If a fragment is rejected, pass the offset reported by the driver to
+`InspectPending.ps1 -Skip` against the original `PendingN.antt`.
+
 Use `-StageCache <directory>` with `-Staged` to reuse completed dependencies
 from a trusted local directory. Only use a cache you control. The key
 covers the checker, staged driver, mounted projects, target, runtime,
@@ -572,7 +584,8 @@ when you no longer need its entries.
 its methods and its `Model` and `Clone` implementations from
 [shared.rt](../compiler/encoding/src/shared.rt). It checks that a slice
 survives its original owner, verifies reference counts and compares MIR,
-instruction selection and LLVM byte for byte between the two build modes.
+instruction selection and LLVM byte for byte across single-pass, staged
+and streamed builds.
 The [full encoding test](#compiler-encoding) also checks the shared decoder
 with the actual upstream module.
 

@@ -22,10 +22,20 @@ if (!(Test-Path -LiteralPath "$dir/staged/stage-1-names.log") -or
     @(Get-ChildItem "$dir/staged" -Filter 'stage-1-*.log').Count -lt 3) {
     throw 'Expected multiple translation batches for SharedBytes.'
 }
-if ($direct.NativeExit -ne 42 -or $staged.NativeExit -ne 42) { throw 'SharedBytes failed.' }
+$streamed = & "$win/Stage0.ps1" @options -Staged -StreamBatches -Dependencies $graph -Directory "$dir/streamed" `
+    -BatchSize @{ shared_bytes=8 }
+if (@(Get-ChildItem "$dir/streamed" -Filter 'stage-1-*.code').Count -lt 2) {
+    throw 'Expected multiple emitted fragments for SharedBytes.'
+}
+if ($direct.NativeExit -ne 42 -or $staged.NativeExit -ne 42 -or $streamed.NativeExit -ne 42) {
+    throw 'SharedBytes failed.'
+}
 foreach ($name in 'app.mir','selection.txt','program.ll') {
-    if ((Get-FileHash "$dir/direct/$name").Hash -ne (Get-FileHash "$dir/staged/$name").Hash) {
-        throw "$name differs between one-shot and staged compilation."
+    $expected = (Get-FileHash "$dir/direct/$name").Hash
+    foreach ($mode in 'staged','streamed') {
+        if ((Get-FileHash "$dir/$mode/$name").Hash -ne $expected) {
+            throw "$name differs between one-shot and $mode compilation."
+        }
     }
 }
 $objects = @($staged.LinkInputs | Where-Object { (Split-Path -Leaf $_) -ne 'runtime.obj' })
