@@ -606,8 +606,10 @@ $cache = './rattle/windows-arm64/build/compiler-cache'
 
 The runtime test covers signed 128-bit hash keys, reverse integer ranges,
 mutable slice iteration, masks wider than 64 bits, checked signed
-arithmetic, stable sorting,
-borrowed and owned collection extension, map iteration, one-time
+arithmetic, stable sorting, ordered vector removal, `std::ops::Range`,
+map equality across insertion orders, four-field header keys, borrowed
+option slices, atomic flags, borrowed and owned collection extension,
+map iteration, one-time
 initialization and the fixed-width hexadecimal values used in shim
 names. The ordered map stores key-value pairs in a sorted vector.
 Insertion and removal can move all later pairs. The range iterator

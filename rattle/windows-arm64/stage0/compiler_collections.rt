@@ -138,6 +138,44 @@ impl<T: PartialEq> PartialEq for &T {
     fn eq(&self, other: &Self) -> bool { **self == **other }
 }
 impl<T: Eq> Eq for &T {}
+impl usize {
+    pub const BITS: u32 = 64;
+}
+
+impl cmp::PartialOrd for bool {
+    fn partial_cmp(&self, other: &Self) -> Option<cmp::Ordering> { Some(self.cmp(other)) }
+}
+impl cmp::Ord for bool {
+    fn cmp(&self, other: &Self) -> cmp::Ordering { (*self as u8).cmp(&(*other as u8)) }
+}
+
+impl<T: cmp::Ord> cmp::PartialOrd for Option<T> {
+    fn partial_cmp(&self, other: &Self) -> Option<cmp::Ordering> { Some(self.cmp(other)) }
+}
+impl<T: cmp::Ord> cmp::Ord for Option<T> {
+    fn cmp(&self, other: &Self) -> cmp::Ordering {
+        match (self, other) {
+            (None, None) => cmp::Ordering::Equal,
+            (None, Some(_)) => cmp::Ordering::Less,
+            (Some(_), None) => cmp::Ordering::Greater,
+            (Some(a), Some(b)) => a.cmp(b),
+        }
+    }
+}
+
+impl<T: cmp::Ord> cmp::PartialOrd for RefSlice<'_, T> {
+    fn partial_cmp(&self, other: &Self) -> Option<cmp::Ordering> { Some(self.cmp(other)) }
+}
+impl<T: cmp::Ord> cmp::Ord for RefSlice<'_, T> {
+    fn cmp(&self, other: &Self) -> cmp::Ordering {
+        for i in 0..self.len().min(other.len()) {
+            let order = self[i].cmp(&other[i]);
+            if order != cmp::Ordering::Equal { return order; }
+        }
+        self.len().cmp(&other.len())
+    }
+}
+
 impl<T: cmp::PartialOrd> cmp::PartialOrd for &T {
     fn partial_cmp(&self, other: &Self) -> Option<cmp::Ordering> { (*self).partial_cmp(*other) }
 }
@@ -239,6 +277,19 @@ impl<T, E> Result<T, E> {
     }
 }
 
+impl<T> Option<T> {
+    pub fn as_slice(&self) -> &[T] {
+        match self {
+            // The one element lives inside the borrowed option.
+            Some(value) => unsafe { slice(&raw const *value, 1) },
+            // Borrow the option's aligned storage. An empty slice never reads it.
+            None => unsafe { slice(&raw const *self as *const T, 0) },
+        }
+    }
+
+    pub fn iter(&self) -> SliceIter<'_, T> { self.as_slice().iter() }
+}
+
 impl<T: Clone> Option<&T> {
     pub fn cloned(self) -> Option<T> {
         match self { Some(it) => Some(it.clone()), None => None }
@@ -310,6 +361,13 @@ impl<T: Drop, E: Drop> Result<T, E> {
 }
 
 impl convert::From<u8> for u32 { fn from(value: u8) -> u32 { value as u32 } }
+impl<T> Option<Option<T>> {
+    pub fn flatten(self) -> Option<T> {
+        match self { Some(it) => it, None => None }
+    }
+}
+
+impl convert::From<bool> for u64 { fn from(value: bool) -> u64 { value as u64 } }
 impl convert::From<bool> for u32 { fn from(value: bool) -> u32 { if value { 1 } else { 0 } } }
 impl convert::From<bool> for usize { fn from(value: bool) -> usize { if value { 1 } else { 0 } } }
 impl convert::From<u8> for u64 { fn from(value: u8) -> u64 { value as u64 } }
@@ -420,8 +478,42 @@ impl<A: hash::Hash, B: hash::Hash, C: hash::Hash> hash::Hash for (A, B, C) {
     }
 }
 
+impl<T: hash::Hash> hash::Hash for Option<T> {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) {
+        match self {
+            Some(value) => {
+                state.write(&[1u8]);
+                value.hash(state);
+            }
+            None => state.write(&[0u8]),
+        }
+    }
+}
+
+impl<A: PartialEq, B: PartialEq, C: PartialEq, D: PartialEq> PartialEq for (A, B, C, D) {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0 && self.1 == other.1 && self.2 == other.2 && self.3 == other.3
+    }
+}
+impl<A: Eq, B: Eq, C: Eq, D: Eq> Eq for (A, B, C, D) {}
+impl<A: hash::Hash, B: hash::Hash, C: hash::Hash, D: hash::Hash> hash::Hash for (A, B, C, D) {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+        self.1.hash(state);
+        self.2.hash(state);
+        self.3.hash(state);
+    }
+}
+
 impl hash::Hash for u8 {
     fn hash<H: hash::Hasher>(&self, state: &mut H) { state.write(&[*self]); }
+}
+
+impl hash::Hash for u16 {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) {
+        let bytes = (*self as u32).to_le_bytes();
+        state.write(&bytes[..2]);
+    }
 }
 
 impl hash::Hash for u128 {

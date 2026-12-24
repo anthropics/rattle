@@ -57,6 +57,10 @@ impl fmt::Debug for char {
 
 // Use four base-2^32 limbs so freestanding code needs only native u64
 // division. The remainder is always below ten when another limb enters.
+impl ToString for usize {
+    fn to_string(self) -> string::String { crate::format!("{}", self) }
+}
+
 impl ToString for u128 {
     fn to_string(self) -> string::String { crate::format!("{}", self) }
 }

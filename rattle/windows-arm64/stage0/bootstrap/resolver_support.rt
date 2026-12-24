@@ -200,5 +200,43 @@ fn main() -> u8 {
     if !flag.load(Relaxed) { return 84; }
     flag.store(false, Relaxed);
     if flag.load(Relaxed) { return 85; }
+    if usize::BITS != 64 || 12345usize.to_string().as_str() != "12345" { return 86; }
+    let mut keys = Vec::new();
+    keys.push((true, None, Some(0u32)));
+    keys.push((false, Some(1u32), None));
+    keys.push((false, None, Some(2)));
+    keys.sort_by_key(|item| *item);
+    if keys[0] != (false, None, Some(2)) || keys[2] != (true, None, Some(0)) { return 87; }
+    let shorter: &[u32] = &[1, 2];
+    let longer: &[u32] = &[1, 2, 0];
+    let later: &[u32] = &[1, 3];
+    if shorter >= longer || longer >= later || !(shorter <= shorter) { return 88; }
+    let mut queue: HashMap<u16, Vec<String>> = HashMap::new();
+    queue.insert(0xff01u16, Vec::new());
+    let Some(list) = queue.get_mut(&0xff01u16) else { return 89; };
+    let words: &[&str] = &["alpha", "beta", "gamma", "delta"];
+    for &word in words { list.push(String::from(word)); }
+    if list.remove(1).as_str() != "beta" || list[1].as_str() != "gamma" { return 90; }
+    list.swap(0, 2);
+    list.swap(1, 1);
+    let Some(mut list) = queue.remove(&0xff01u16) else { return 91; };
+    if list.remove(2).as_str() != "alpha" || list.remove(0).as_str() != "delta"
+        || list[0].as_str() != "gamma" || !queue.is_empty() { return 92; }
+    if u64::from(true) != 1 || u64::from(false) != 0 { return 93; }
+    let left: &[Option<u32>] = &[None, Some(8)];
+    if left.get(0).copied().flatten().or(Some(6)) != Some(6) ||
+        left.get(1).copied().flatten().or(Some(6)) != Some(8) ||
+        left.get(2).copied().flatten().is_some() { return 94; }
+    let empty: Option<String> = None;
+    let owned = Some(String::from("hello"));
+    if !empty.as_slice().is_empty() || empty.iter().any(|_| true)
+        || owned.as_slice().len() != 1 || !owned.iter().any(|s| s.as_str() == "hello") { return 95; }
+    let mut ids = HashMap::new();
+    ids.insert((1u32, None, "answer", true), 1u32);
+    ids.insert((1, Some(0usize), "answer", true), 2);
+    ids.insert((1, Some(0), "answer", false), 3);
+    ids.insert((1, Some(0), "other", true), 4);
+    if ids.len() != 4 || ids.get(&(1, Some(0), "answer", true)) != Some(&2)
+        || ids.get(&(1, None, "answer", true)) != Some(&1) { return 96; }
     42
 }
