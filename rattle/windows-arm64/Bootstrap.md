@@ -334,6 +334,21 @@ The [parallel test](stage0/TestParallel.ps1) runs all four files in
 4,096 keys over four shards, replacement and rehashing, removal of
 duplicate search results, hash ordering and the last shared owner.
 
+## Compiler argument parsing
+
+```powershell
+./rattle/windows-arm64/stage0/TestCliArguments.ps1 -StageCache ./rattle/windows-arm64/build/compiler-cache
+```
+
+[ArgumentSources.ps1](stage0/ArgumentSources.ps1) imports the option parser
+and checks from [arguments.rt](../compiler/cli/src/arguments.rt). It also
+imports the upstream tests enum and stack limit. The unused method that
+constructs an x86 runtime configuration is omitted. The Windows adapter
+uses UTF-8 byte comparisons for ASCII separators and identifiers. The
+parser test runs the compiler's `finish` on errors. It covers conflicting
+flags, output collisions, Unicode values, editions, feature ownership,
+environment variables, thread counts and the boundary of a 64-bit seed.
+
 ## Objects and executable output
 
 ```powershell
