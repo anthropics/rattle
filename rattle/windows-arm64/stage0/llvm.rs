@@ -16,7 +16,7 @@ mod statics;
 #[derive(Clone, Copy, Debug)]
 struct Op<'a>(&'a str, usize, usize);
 
-fn decode(input: &str) -> Result<(Vec<Op<'_>>, usize)> {
+fn decode(input: &str) -> Result<(Vec<Op<'_>>, Vec<String>)> {
     let list = input
         .trim()
         .strip_suffix(" ∷ []")
@@ -66,7 +66,11 @@ fn decode(input: &str) -> Result<(Vec<Op<'_>>, usize)> {
             Ok(Op(tag, first, second))
         })
         .collect::<Result<_>>()?;
-    Ok((ops, ids.len()))
+    let mut names = vec![String::new(); ids.len()];
+    for (digits, index) in ids {
+        names[index] = digits.to_owned();
+    }
+    Ok((ops, names))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -178,6 +182,7 @@ struct Signature {
 }
 #[derive(Default)]
 struct Module {
+    mir_ids: Vec<String>,
     pending_functions: BTreeSet<usize>,
     structs: BTreeMap<usize, Vec<Vec<Ty>>>,
     instances: instances::Instances,
@@ -248,11 +253,15 @@ impl Module {
 }
 
 fn lower(input: &str) -> Result<String> {
-    let (ops, id_count) = decode(input)?;
+    let (ops, mir_ids) = decode(input)?;
+    let id_count = mir_ids.len();
     let Some((&Op("entry", main, status), defs)) = ops.split_first() else {
         return Err("missing entry".into());
     };
-    let mut module = Module::default();
+    let mut module = Module {
+        mir_ids,
+        ..Module::default()
+    };
     let mut rest = defs;
     while let Some((&Op("runtime", id, slot), tail)) = rest.split_first() {
         module.import(id, slot)?;
@@ -289,7 +298,10 @@ fn lower(input: &str) -> Result<String> {
     module.pending_functions.insert(main);
     while let Some(id) = module.pending_functions.pop_first() {
         if let Some(r) = bodies.remove(&id) {
-            ir += &Function::emit(&mut module, id, r).map_err(|e| format!("function {id}: {e}"))?;
+            ir += &Function::emit(&mut module, id, r).map_err(|e| {
+                let source = module.instances.source(id);
+                format!("function {id} from MIR {}: {e}", module.mir_ids[source])
+            })?;
         }
     }
     for decl in module.intrinsics {
@@ -780,11 +792,12 @@ impl<'m, 'a> Function<'m, 'a> {
         };
         let callee = self.module.instances.resolve(source, args)?;
         let n = self.r.expect("args")?;
-        let sig = self
-            .module
-            .signatures
-            .get(&callee)
-            .ok_or("unknown function")?;
+        let sig = self.module.signatures.get(&callee).ok_or_else(|| {
+            format!(
+                "unknown function {callee} from MIR {}",
+                self.module.mir_ids[source]
+            )
+        })?;
         require!(sig.params == n, "argument count for function {callee}");
         let result = sig.result.clone();
         let mut args = vec![];

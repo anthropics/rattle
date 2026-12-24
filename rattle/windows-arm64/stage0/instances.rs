@@ -18,6 +18,14 @@ pub(super) struct Instances {
 }
 
 impl Instances {
+    // Diagnostic path only. Avoid storing a second index for every build.
+    pub(super) fn source(&self, id: usize) -> usize {
+        self.ids
+            .iter()
+            .find_map(|((source, _), &value)| (value == id).then_some(*source))
+            .unwrap_or(id)
+    }
+
     pub(super) fn method(&self, slot: Slot, args: Vec<Term>) -> Result<Key> {
         let (callee, mut inherited) = self
             .methods
@@ -308,6 +316,24 @@ pub(super) fn collect<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_callee_reports_original_mir_ids_after_specialization() {
+        let selection = concat!(
+            r#"("entry", 81, 0) ∷ ("fn", 81, 0) ∷ ("terms", 1, 0) ∷ ("uint", 8, 0) ∷ "#,
+            r#"("uint", 8, 0) ∷ ("locals", 1, 0) ∷ ("uint", 8, 0) ∷ "#,
+            r#"("call", 0, 12345678901234567890123) ∷ ("params", 1, 0) ∷ ("index", 0, 0) ∷ "#,
+            r#"("args", 0, 0) ∷ ("end", 0, 0) ∷ ("fn", 12345678901234567890123, 0) ∷ "#,
+            r#"("terms", 0, 1) ∷ ("uint", 8, 0) ∷ ("locals", 1, 0) ∷ ("uint", 8, 0) ∷ "#,
+            r#"("call", 0, 99) ∷ ("params", 0, 0) ∷ ("args", 0, 0) ∷ ("end", 0, 0) ∷ []"#
+        );
+        let error = lower(selection).unwrap_err();
+        assert!(
+            error.contains("from MIR 12345678901234567890123:"),
+            "{error}"
+        );
+        assert!(error.ends_with("from MIR 99"), "{error}");
+    }
 
     #[test]
     fn specialization_limits_count_distinct_applications() {
