@@ -411,6 +411,54 @@ checks parsed nodes and Unicode escapes with allocation and handle
 accounting at `-O0` and `-O2`. The portable kit includes the command
 and the 51 syntax sources for a smaller test.
 
+## Larger compiler tests
+
+[The compiler test driver](stage0/TestCompilerCrate.ps1) reads the same
+dependency lists from `BUILD.bazel` as the inventory. It uses the Windows
+runtime and the calling-thread pool. Each source crate is copied into a
+fresh directory, where its Linux target gate is replaced for the test.
+Use the following commands from `rattle/windows-arm64` in a checkout
+or extracted kit. Add `-MirOnly` to stop before LLVM and native execution.
+
+```powershell
+$cache = './build/compiler-cache'
+./stage0/TestCompilerCrate.ps1 types -StageCache $cache
+./stage0/TestCompilerCrate.ps1 expansion -StageCache $cache
+./stage0/TestCompilerCrate.ps1 traits -StageCache $cache
+./stage0/TestCompilerCrate.ps1 layout -StageCache $cache
+```
+
+These builds require considerably more memory than the small probes.
+Run one at a time. The checker uses a 14 million node arena and an
+8 GiB evaluation limit per invocation. Memory for the checker process,
+driver and native toolchain is additional. The driver prints the work
+directory at the start. Only reuse trusted local caches.
+
+The types program exercises both interner lookup tables with 512 entries,
+then checks child order, level arguments, invalid children, table reuse,
+inference checkpoints, numeric defaults and unresolved type variables.
+The 121-file types build passed at `-O0` and `-O2` with allocation
+and handle checks. The LLVM emitter permits up to 4,096 distinct
+specializations per definition and 65,536 in total. Previously, a
+single 4,096-entry limit covered the entire compiler graph.
+
+The traits program checks the compiler's built-in rules for copying,
+dropping and sending values and references across threads.
+
+The expansion program checks which declarations survive Windows and
+Linux target selection, including file-level conditions, test removal
+and a malformed condition. It gives the expander a scope with one local
+macro and checks the resulting function's name and a mismatched call.
+It does not resolve macro imports from a crate graph. All 39 upstream
+expansion files compiled and the test passed at `-O0` and `-O2` with
+allocation and handle checks.
+
+The layout program checks field permutations, reserved values of
+booleans and non-null pointers, 128-bit array elements and the signed
+size limit. The upstream [layout library](../compiler/backend/abi/layout/src/lib.rt)
+specifies the x86-64 layout rules. Executing these algorithms on ARM64
+does not establish an ARM64 ABI proof.
+
 ## Compiler type system
 
 ```powershell

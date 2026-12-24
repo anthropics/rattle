@@ -199,6 +199,18 @@ keys, slice searches, iterator pairs, checked arithmetic, copy-on-write
 and UTF-8 paths. `TestTypeValues.ps1` runs the compiler's full name, head,
 wide constant and level modules on Windows ARM64.
 
+For larger experimental builds run the following command. You can also
+change `types` to `expansion`, `traits` or `layout`.
+
+```powershell
+./stage0/TestCompilerCrate.ps1 types -StageCache ./build/cache
+```
+
+These tests compile the corresponding compiler libraries and use LLVM
+MinGW for native execution. Run one at a time. Each evaluation gets an
+8 GiB limit in addition to the driver's and checker's other memory.
+Use `-MirOnly` to stop before code generation.
+
 Run `./stage0/TestPool.ps1` for the calling-thread scheduler. It uses
 the upstream agenda and ordered map with a Windows pool adapter.
 The parallel test adds the sharded tables and reachability search.

@@ -1,0 +1,18 @@
+#![targets("aarch64-windows")]
+use traits::{ByHead, rule_for_head};
+use types::{Access, Head, IntTy, LangItem, Scalar};
+
+fn main() -> u8 {
+    let shared = Head::Reference(Access::Shared);
+    let unique = Head::Reference(Access::Unique);
+    if !matches!(rule_for_head(LangItem::Send, shared), Some(ByHead::SyncContents)) { return 1; }
+    if !matches!(rule_for_head(LangItem::Send, unique), Some(ByHead::Contents)) { return 2; }
+    if !matches!(rule_for_head(LangItem::Copy, shared), Some(ByHead::Always)) { return 3; }
+    if rule_for_head(LangItem::Copy, unique).is_some() { return 4; }
+    if !matches!(rule_for_head(LangItem::Drop, Head::MaybeUninit), Some(ByHead::Always)) { return 5; }
+    if !matches!(rule_for_head(LangItem::Copy, Head::Tuple), Some(ByHead::Contents)) { return 6; }
+    let byte = Head::Scalar(Scalar::Int(IntTy::U8));
+    if !matches!(rule_for_head(LangItem::Sync, byte), Some(ByHead::Always)) { return 7; }
+    if rule_for_head(LangItem::FnPtr, byte).is_some() { return 8; }
+    42
+}

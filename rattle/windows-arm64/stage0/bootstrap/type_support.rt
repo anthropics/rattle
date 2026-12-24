@@ -152,5 +152,6 @@ fn main() -> u8 {
     if both.next().is_some() || both.next().is_some() { return 72; }
     if 0u32.is_power_of_two() || 3u32.is_power_of_two() || !(1u32 << 31).is_power_of_two() { return 73; }
     if 1u64.rotate_right(65) != 1u64 << 63 || 42u64.rotate_right(64) != 42 { return 74; }
+    if (-i64::MAX - 1).unsigned_abs() != 1u64 << 63 || 42i64.unsigned_abs() != 42 { return 75; }
     42
 }

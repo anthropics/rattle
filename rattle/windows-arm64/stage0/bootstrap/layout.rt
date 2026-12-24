@@ -1,0 +1,32 @@
+#![targets("aarch64-windows")]
+use layout::{Concrete, Error, ItemMap, Types, is_order};
+use limits::CompilationConfig;
+use mir::{IntTy, Ty};
+
+fn main() -> u8 {
+    if !is_order(3, &[]) || !is_order(3, &[2, 0, 1]) { return 1; }
+    if is_order(3, &[0, 2, 2]) || is_order(3, &[1, 0]) || is_order(3, &[3, 0, 1]) { return 2; }
+    let items = ItemMap::new(CompilationConfig::default());
+    let mut types = Types::new(&items);
+    let Ok(flag) = types.layout(Concrete::scalar(Ty::Bool)) else { return 3; };
+    if flag.size() != 1 || flag.align() != 1 || flag.niche_start() != 2 || flag.niche_count() != 254 {
+        return 4;
+    }
+    let Ok(raw) = types.layout(Concrete::scalar(Ty::RawPointer)) else { return 5; };
+    let Ok(nonnull) = types.layout(Concrete::scalar(Ty::NonNull)) else { return 6; };
+    if raw.size() != 8 || raw.align() != 8 || raw.niche_count() != 0 { return 7; }
+    if nonnull.size() != 8 || nonnull.niche_start() != 0 || nonnull.niche_count() != 1 { return 8; }
+    let wide = Concrete::scalar(Ty::Int(IntTy::U128));
+    let triple = types.array(wide, 3);
+    let Ok(array) = types.layout(triple) else { return 9; };
+    if array.size() != 48 || array.align() != 16 || !array.is_inhabited() { return 10; }
+    let byte = Concrete::scalar(Ty::Int(IntTy::U8));
+    let last = types.array(byte, i64::MAX as u64);
+    let Ok(limit) = types.layout(last) else { return 11; };
+    if limit.size() != i64::MAX as u64 { return 12; }
+    let too_large = types.array(byte, 1u64 << 63);
+    if !matches!(types.layout(too_large), Err(Error::TooLarge)) { return 13; }
+    let overflow = types.array(last, 4);
+    if !matches!(types.layout(overflow), Err(Error::TooLarge)) { return 14; }
+    42
+}

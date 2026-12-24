@@ -1,0 +1,75 @@
+#![targets("aarch64-windows")]
+use base::{ItemId, Name, Span};
+use expansion::{Conditions, Configuration, Error, Expander, Macro, Platform, Scope, Tests, erase_in_file};
+use limits::EffortConfig;
+use syntax::{Input, ItemKind, Origin, TokenBuf, parse_file};
+
+// A single local macro, following the upstream expansion nesting tests.
+#[derive(Drop)]
+struct Local<'m> {
+    rules: &'m Macro,
+    configuration: &'m Configuration,
+}
+
+impl<'m> Scope<'m> for Local<'m> {
+    fn move_to(&mut self, _call: Span) {}
+    fn find(&mut self, _path: Vec<(Name, Origin)>) -> Option<&'m Macro> { Some(self.rules) }
+    fn macros_from(&self, _name: &str, _is_marked: bool) -> Vec<String> { Vec::new() }
+    fn answer(&self, _question: &expansion::Question) -> Result<String, Error> {
+        Err(Error::NeedsSource)
+    }
+    fn conditions(&self) -> Conditions<'m> {
+        Conditions { configuration: self.configuration, allows_any: true }
+    }
+}
+
+fn expand(configuration: &Configuration, text: &str) -> Result<String, Error> {
+    let source = "{ ($name:ident) => { fn $name() -> u8 { 42 } }; }";
+    let rules = Macro::new(ItemId::root("app"), Input::source(source), false)?;
+    let mut local = Local { rules: &rules, configuration };
+    let file = parse_file(text);
+    let calls = file.items().element(0).calls();
+    match Expander::item(&mut local, file.input(), TokenBuf::new(), 0, &calls, &EffortConfig::default()) {
+        Ok((expanded, _)) => {
+            let items = expanded.file().items();
+            if items.len() != 1 { return Err(Error::UnsupportedInput); }
+            let ItemKind::Function(function) = items.element(0).kind() else {
+                return Err(Error::UnsupportedInput);
+            };
+            Ok(String::from(function.name().as_str()))
+        }
+        Err((_, error)) => Err(error),
+    }
+}
+
+fn selected(platform: Platform, expected: &str) -> bool {
+    let source = "#[cfg(all(windows, target_arch = \"aarch64\", target_abi = \"llvm\"))] fn win() {}\n#[cfg(unix)] fn other() {}\n#[test] fn hidden() {}";
+    let mut configuration = Configuration::without_features(Tests::Erased);
+    configuration.platform = platform;
+    let conditions = Conditions { configuration: &configuration, allows_any: true };
+    let Ok(Some(out)) = erase_in_file(conditions, Input::source(source)) else { return false; };
+    if out.is_left_out || out.text.len() != source.len() { return false; }
+    for i in 0..source.len() {
+        if (source.as_bytes()[i] == 10) != (out.text.as_bytes()[i] == 10) { return false; }
+    }
+    let file = parse_file(out.text.as_str());
+    if !file.errors().is_empty() || file.items().len() != 1 { return false; }
+    let ItemKind::Function(function) = file.items().element(0).kind() else { return false; };
+    function.name().as_str() == expected
+}
+
+fn main() -> u8 {
+    if !selected(Platform::Arm64Windows, "win") { return 1; }
+    if !selected(Platform::X64Linux, "other") { return 2; }
+    let mut configuration = Configuration::without_features(Tests::Erased);
+    configuration.platform = Platform::Arm64Windows;
+    let conditions = Conditions { configuration: &configuration, allows_any: true };
+    let Ok(None) = erase_in_file(conditions, Input::source("fn plain() {}")) else { return 3; };
+    let Ok(Some(file)) = erase_in_file(conditions, Input::source("#![cfg(unix)]\nfn gone() {}")) else { return 4; };
+    if !file.is_left_out { return 5; }
+    if erase_in_file(conditions, Input::source("#[cfg(not(a,b))] fn bad() {}")).is_ok() { return 6; }
+    let Ok(name) = expand(&configuration, "make! { answer }") else { return 7; };
+    if name.as_str() != "answer" { return 8; }
+    if !matches!(expand(&configuration, "make! { 42 }"), Err(Error::NoRuleMatches)) { return 9; }
+    42
+}

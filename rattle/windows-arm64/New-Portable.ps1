@@ -44,13 +44,12 @@ try {
         "$win/stage0/TestTypeSupport.ps1","$win/stage0/bootstrap/type_support.rt","$win/stage0/InspectPending.ps1",
         "$win/stage0/BuildSyntax.ps1","$win/stage0/TestSyntax.ps1","$win/stage0/TestParser.ps1",
         "$win/stage0/bootstrap/rattle-parse.rt","$win/stage0/bootstrap/syntax.rt",
-        'rattle/compiler/syntax/src/*.rt','rattle/compiler/syntax/src/input/*.rt',
-        'rattle/compiler/syntax/src/parser/*.rt','rattle/compiler/syntax/src/view/*.rt',
-        'rattle/compiler/syntax/src/view/items/*.rt',
+        "$win/stage0/TestCompilerCrate.ps1","$win/stage0/BootstrapGraph.ps1",
+        "$win/stage0/bootstrap/expansion.rt","$win/stage0/bootstrap/types.rt","$win/stage0/bootstrap/traits.rt",
+        "$win/stage0/bootstrap/layout.rt",
         "$win/stage0/TestCliArguments.ps1","$win/stage0/ArgumentSources.ps1",
         "$win/stage0/bootstrap/cli_arguments.rt","$win/stage0/bootstrap/cli_text.rt",
         'rattle/compiler/cli/bootstrap/src/main.rt','rattle/compiler/cli/src/arguments.rt',
-        'rattle/compiler/syntax/expand/src/conditions.rt',
         'rattle/compiler/backend/runtime/src/launch.rt',
         "$win/Stage0.ps1","$win/stage0/Emit.ps1","$win/stage0/TestLLVM.ps1","$win/stage0/Test.ps1","$win/stage0/TestTargets.ps1",
         "$win/stage0/Zlib.ps1","$win/stage0/TestZlib.ps1",
@@ -71,8 +70,6 @@ try {
         "$win/stage0/slice_get.rt","$win/stage0/stream_get.rt",
         "$win/stage0/compiler_sync.rt","$win/stage0/compiler_traits.rt","$win/stage0/compiler_collections.rt",
         "$win/stage0/compiler_text.rt","$win/stage0/TestTypeValues.ps1","$win/stage0/bootstrap/type_values.rt",
-        'rattle/compiler/types/src/full_name.rt','rattle/compiler/types/src/head.rt',
-        'rattle/compiler/types/src/head/wide.rt','rattle/compiler/types/src/level.rt',
         "$win/stage0/TestStack.ps1","$win/stage0/bootstrap/stack.rt",'rattle/compiler/base/stack/src/*.rt',
         "$win/stage0/TestPool.ps1","$win/stage0/bootstrap/pool.rt","$win/stage0/bootstrap/pool/lib.rt",
         'rattle/compiler/pool/src/agenda.rt','rattle/compiler/pool/src/chunk.rt',
@@ -98,6 +95,20 @@ try {
         "$win/zlib/Verify.ps1","$win/zlib/TestVerification.ps1","$win/zlib/TestHuffman.ps1"
     )) {
         foreach ($file in Get-Item "$root/$pattern") { Add-KitFile $file.FullName }
+    }
+    # The compiler crate tests read dependency edges from the same
+    # manifests as the checkout. The runtime replaces the library sources.
+    $rattle = "$root/rattle"
+    . "$PSScriptRoot/stage0/BootstrapGraph.ps1"
+    $manifests = foreach ($label in 'compiler/traits','compiler/syntax/expand:expansion','compiler/backend/abi/layout') {
+        foreach ($dep in Get-BootstrapGraph $label) { $dep.Label.Split(':')[0] }
+    }
+    foreach ($folder in $manifests | Sort-Object -Unique) {
+        Add-KitFile "$rattle/$folder/BUILD.bazel"
+    }
+    foreach ($folder in 'syntax','syntax/expand','types','traits','backend/abi/layout') {
+        Get-ChildItem -LiteralPath "$rattle/compiler/$folder/src" -Recurse -File -Filter '*.rt' |
+            ForEach-Object { Add-KitFile $_.FullName }
     }
     # Follow the reference front end's project graph, including the language
     # libraries shared with the MIR proofs. Resolve the rattle/antt/lib
