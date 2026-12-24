@@ -13,7 +13,7 @@ function Test-BaseProgram([string]$Name, [string]$Main, [string[]]$Modules, [has
     $app = [IO.Directory]::CreateDirectory("$dir/app").FullName
     Set-Content -LiteralPath "$app/main.rt" -Value $Main
     foreach ($file in $Modules) {
-        Copy-Item -LiteralPath "$win/../compiler/base/src/$file" -Destination $app
+        Copy-Item -LiteralPath "$win/../compiler/base/src/$file" -Destination $app -Recurse
     }
     $built = & "$win/Stage0.ps1" $app @Graph -Backend LLVM -Runtime -Checker $Checker -MemoryGiB 4 -Run -Directory "$dir/out"
     if ($built.NativeExit -ne 42) { throw "Compiler base $Name returned $($built.NativeExit)." }
@@ -31,10 +31,18 @@ function Test-BaseProgram([string]$Name, [string]$Main, [string[]]$Modules, [has
                 if ($LASTEXITCODE -ne 256) { throw "Expected a bounds fault at byte $end at -O$level, got $LASTEXITCODE." }
             }
         }
+        if ($Name -eq 'index') {
+            # The compiler rejects overflowing capacity and reserved positions before allocation.
+            foreach ($mode in 1,2) {
+                & "$dir/check$level.exe" $mode
+                if ($LASTEXITCODE -ne 256) { throw "Expected table_is_full for mode $mode at -O$level, got $LASTEXITCODE." }
+            }
+        }
     }
     Write-Host "Compiler base $Name and allocation checks passed at -O0 and -O2."
 }
 
+Test-BaseProgram index (Get-IndexProbe) @('item_index.rt','item_index','occurrences.rt') @{}
 $reports = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/reports.rt" -Raw
 Test-BaseProgram reports $reports @('span.rt','diagnostics.rt') @{}
 $limits = New-LimitsGraph $root

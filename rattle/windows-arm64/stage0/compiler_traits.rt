@@ -228,3 +228,53 @@ impl<A: PartialEq, B: PartialEq> PartialEq for (A, B) {
     }
 }
 impl<A: Eq, B: Eq> Eq for (A, B) {}
+
+pub mod num {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    pub struct TryFromIntError;
+}
+
+pub mod convert {
+    #[lang = "try_from"]
+    pub trait TryFrom<T> {
+        type Error;
+        fn try_from(value: T) -> Result<Self, Self::Error>;
+    }
+
+    impl TryFrom<usize> for u32 {
+        type Error = crate::num::TryFromIntError;
+        fn try_from(value: usize) -> Result<u32, Self::Error> {
+            if value > u32::MAX as usize { return Err(crate::num::TryFromIntError); }
+            Ok(value as u32)
+        }
+    }
+}
+
+impl usize {
+    pub fn saturating_mul(self, right: usize) -> usize {
+        if right != 0 && self > usize::MAX / right { return usize::MAX; }
+        self * right
+    }
+
+    pub fn checked_next_power_of_two(self) -> Option<usize> {
+        if self <= 1 { return Some(1); }
+        let zeros = (self - 1).leading_zeros();
+        if zeros == 0 { return None; }
+        Some(1usize << (64 - zeros))
+    }
+}
+
+impl<T: Copy> Copy for Option<T> {}
+
+impl<T: Copy> Option<&T> {
+    pub fn copied(self) -> Option<T> {
+        match self { Some(value) => Some(*value), None => None }
+    }
+}
+
+impl<T: Drop> Option<T> {
+    pub fn filter<F: FnOnce(&T) -> bool + Drop>(self, keep: F) -> Option<T> {
+        let value = self?;
+        if keep(&value) { Some(value) } else { None }
+    }
+}

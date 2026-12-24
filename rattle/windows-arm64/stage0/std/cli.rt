@@ -2,7 +2,7 @@ pub mod fs;
 pub mod fmt;
 pub mod sync;
 
-pub use core::{cmp, hash, iter};
+pub use core::{cmp, convert, hash, iter, num};
 
 pub mod str {
     // The caller guarantees that the byte slice contains valid UTF-8.
@@ -335,6 +335,7 @@ pub mod prelude {
     pub use crate::ToVec;
     pub use core::{Drop, Send, Sync};
     pub use core::cmp::{Ord, PartialOrd};
+    pub use core::convert::TryFrom;
     pub use core::hash::Hash;
     pub use core::iter::{IntoIterator, Iterator};
     pub use crate::boxed::Box;

@@ -516,6 +516,14 @@ unsigned integers, and `for` over half-open `usize` ranges and shared
 slices. The `Hash` implementations for `u32` and `u64` write little-endian
 bytes to the supplied `Hasher`.
 
+The [index test](stage0/bootstrap/index.rt) exercises the compiler's
+`ItemIndex`, `FixedIndex` and `Occurrences`. The full runtime supports
+`usize::saturating_mul` and `usize::checked_next_power_of_two` for
+capacity calculations. Its `TryFrom` implementation converts `usize`
+to `u32` and returns a unit-like `TryFromIntError` on overflow.
+`Option<T>` supports `filter` and is copyable when `T` is copyable.
+`Option<&T>::copied` copies a present referent.
+
 The [source file test](stage0/bootstrap/source.rt) uses byte ranges on
 UTF-8 strings. The full runtime accepts `start..end`, `..end` and
 `start..`. The `get` method returns `None` if a range is reversed,

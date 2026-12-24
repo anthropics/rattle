@@ -174,6 +174,25 @@ fn main() -> u8 {
     $limitsTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/limits.rt" -Raw
     Invoke-Probe limits -Library compiler/limits -Native -Main $limitsTest
     Invoke-Probe base -Library compiler/base
+    Invoke-Probe base_item -Library compiler/limits -Module @(
+        'compiler/base/src/id.rt','compiler/base/src/name.rt',
+        'compiler/base/src/item_index.rt','compiler/base/src/item_index',
+        'compiler/base/src/item.rt','compiler/base/src/item'
+    ) -Main @'
+mod id;
+mod name;
+mod item_index;
+mod item;
+pub use id::{IdVec, table_is_full};
+pub use name::Name;
+pub use item::{ItemId, ItemPath};
+fn main() -> u8 {
+    let path = ItemPath::root("app").child("main");
+    if path.id() != ItemId::root("app").child("main") { return 1; }
+    if path.names().len() != 2 { return 2; }
+    42
+}
+'@
     $reportTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/reports.rt" -Raw
     Invoke-Probe base_reports -Module compiler/base/src/span.rt,compiler/base/src/diagnostics.rt -Native -Main $reportTest
     $sourceTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/source.rt" -Raw
@@ -210,7 +229,27 @@ fn main() -> u8 {
         -ArgumentList "$win/examples/stage0.rt","$work/bootstrap_files/source.bin"
     . "$PSScriptRoot/BootstrapSources.ps1"
     if ('base_index' -like $Probe) {
-        Invoke-Probe base_index -Main (Get-IndexProbe) -Module compiler/base/src/item_index.rt,compiler/base/src/item_index
+        Invoke-Probe base_index -Native -Main (Get-IndexProbe) `
+            -Module compiler/base/src/item_index.rt,compiler/base/src/item_index,compiler/base/src/occurrences.rt
+    }
+    if ('base_filter' -like $Probe) {
+        $filterTest = @'
+use std::marker::Model;
+mod key_filter;
+use key_filter::KeyFilter;
+fn main() -> u8 {
+    let id = ItemId::from_bits(0x1234_5678_89ab_cdef);
+    let empty = KeyFilter::none();
+    if empty.records() || !empty.may_have(id) { return 1; }
+    let filter = KeyFilter::for_items(2);
+    if !filter.records() || filter.may_have(id) { return 2; }
+    let copy = filter.clone();
+    copy.note(id);
+    if !filter.may_have(id) { return 3; }
+    42
+}
+'@
+        Invoke-Probe base_filter -Main ($filterTest + "`n" + (Get-ItemIdSource)) -Module compiler/base/src/key_filter.rt
     }
     if ('base_values' -like $Probe) {
         Invoke-Probe base_values -Library compiler/limits -Native -Main (Get-BaseProbe) `

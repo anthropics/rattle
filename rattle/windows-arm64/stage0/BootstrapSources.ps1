@@ -68,18 +68,7 @@ function Get-BaseProbe {
 
 function Get-IndexProbe {
     $full = Get-CompilerDefinitions 'base/src/id.rt' @('^pub fn table_is_full\(\) -> ! \{.*?^\}')
-    $main = @'
-use std::marker::Model;
-mod item_index;
-use item_index::ItemIndex;
-fn main() -> u8 {
-    let a = ItemId::from_bits(1);
-    let mut index = ItemIndex::new();
-    index.insert(a, 42);
-    let Some(found) = index.get(a) else { return 1; };
-    found as u8
-}
-'@
+    $main = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/index.rt" -Raw
     @($main, (Get-ItemIdSource), $full) -join "`n"
 }
 
