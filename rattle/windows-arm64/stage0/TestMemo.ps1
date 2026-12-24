@@ -24,22 +24,12 @@ foreach ($pattern in 'load atomic i32, .* acquire, align 4','store atomic i32 .*
     if ($ir -cnotmatch $pattern) { throw "Missing atomic operation matching $pattern." }
 }
 
-function New-TestExecutable($Build, [string]$Adapter, [string]$Entry, [int]$Level, [string]$Path) {
-    $objects = @($Build.LinkInputs | Where-Object { (Split-Path -Leaf $_) -ne 'runtime.obj' })
-    & clang --target=aarch64-w64-windows-gnu "-O$Level" -ffreestanding -nostdlib -Wall -Werror `
-        "-Wl,--entry,$Entry,--subsystem,console" $Build.LLVM "$PSScriptRoot/$Adapter" @objects -lkernel32 -o $Path
-    if ($LASTEXITCODE) { throw "Failed to link $Adapter at -O$Level." }
-}
+. "$PSScriptRoot/BootstrapChecks.ps1"
 
 foreach ($level in 0,2) {
-    New-TestExecutable $built 'huffman/checked.c' checked_entry $level "$dir/owned$level.exe"
+    New-BootstrapTestExecutable $built 'huffman/checked.c' checked_entry $level "$dir/owned$level.exe"
     & "$dir/owned$level.exe"
     if ($LASTEXITCODE -ne 42) { throw "Checked Memo returned $LASTEXITCODE at -O$level." }
-    New-TestExecutable $race 'bootstrap/race.c' race_entry $level "$dir/shared$level.exe"
-    # A fresh process initializes a new shared static for each race.
-    foreach ($round in 1..16) {
-        & "$dir/shared$level.exe"
-        if ($LASTEXITCODE -ne 42) { throw "Race $round returned $LASTEXITCODE at -O$level." }
-    }
+    Test-BootstrapRace $race $level "$dir/shared$level.exe"
     Write-Host "Compiler Memo, allocation checks and 16 races with 16 threads passed at -O$level."
 }

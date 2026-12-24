@@ -49,6 +49,7 @@ try {
         "$win/stage0/compiler_sync.rt","$win/stage0/compiler_traits.rt",
         "$win/stage0/TestBase.ps1","$win/stage0/bootstrap/base.rt","$win/stage0/bootstrap/reports.rt",
         "$win/stage0/bootstrap/source.rt",'rattle/compiler/base/src/source.rt',
+        "$win/stage0/BootstrapChecks.ps1","$win/stage0/bootstrap/filter.rt",'rattle/compiler/base/src/key_filter.rt',
         "$win/stage0/bootstrap/index.rt",'rattle/compiler/base/src/occurrences.rt',
         'rattle/compiler/base/src/item_index.rt','rattle/compiler/base/src/item_index/fixed.rt',
         'rattle/compiler/base/src/span.rt','rattle/compiler/base/src/diagnostics.rt','rattle/compiler/base/src/checked.rt',

@@ -532,6 +532,13 @@ invalid range exits with status 256. The compiler counts lines and
 columns with lazy `filter`, `rev`, `take_while` and `count` operations.
 Reverse iteration supports shared slices and half-open `usize` ranges.
 
+The [key filter test](stage0/bootstrap/filter.rt) builds a vector of
+atomic words with `map` and `collect`. The full runtime provides
+`FromIterator` for `Vec<T>` and by-value iteration over arrays with
+copyable elements. The `all` method stops at the first failed predicate
+and leaves subsequent items available. Cloning the filter shares the
+atomic words through `Option<Arc<Vec<AtomicU64>>>`.
+
 The [diagnostics test](stage0/bootstrap/reports.rt) stores owned messages
 in `Vec<(Span, String)>` and checks equality and debug formatting. The
 full runtime can clone vectors of cloneable elements. Truncation, clearing

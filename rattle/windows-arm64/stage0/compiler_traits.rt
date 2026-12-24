@@ -95,6 +95,24 @@ pub mod iter {
         type Item;
         fn next(&mut self) -> Option<Self::Item>;
 
+        final fn map<B, F: FnMut(Self::Item) -> B>(self, function: F) -> Map<Self, F> {
+            Map { iter: self, function }
+        }
+
+        final fn all<P: FnMut(Self::Item) -> bool + Drop>(&mut self, mut predicate: P) -> bool {
+            while let Some(item) = self.next() {
+                if !predicate(item) { return false; }
+            }
+            true
+        }
+
+        final fn collect<B: FromIterator<Self::Item>>(self) -> B
+        where
+            Self: Drop,
+        {
+            B::from_iter(self)
+        }
+
         final fn filter<P: FnMut(&Self::Item) -> bool>(self, predicate: P) -> Filter<Self, P> {
             Filter { iter: self, predicate }
         }
@@ -118,6 +136,24 @@ pub mod iter {
             let mut count = 0usize;
             while let Some(_) = self.next() { count += 1; }
             count
+        }
+    }
+
+    pub trait FromIterator<A> {
+        fn from_iter<I>(items: I) -> Self
+        where
+            I: IntoIterator<Item = A> + Drop,
+            I::IntoIter: Drop;
+    }
+
+    #[derive(Drop)]
+    pub struct Map<I, F> { iter: I, function: F }
+
+    impl<A, B, I: Iterator<Item = A>, F: FnMut(A) -> B> Iterator for Map<I, F> {
+        type Item = B;
+        fn next(&mut self) -> Option<B> {
+            let item = self.iter.next()?;
+            Some((self.function)(item))
         }
     }
 
@@ -172,6 +208,26 @@ pub mod iter {
         type Item = T;
         type IntoIter = I;
         fn into_iter(self) -> I { self }
+    }
+
+    // Each yielded value is copied out of the owned array.
+    #[derive(Drop)]
+    pub struct ArrayIter<T: Copy, const N: usize> { items: [T; N], next: usize }
+
+    impl<T: Copy, const N: usize> IntoIterator for [T; N] {
+        type Item = T;
+        type IntoIter = ArrayIter<T, N>;
+        fn into_iter(self) -> Self::IntoIter { ArrayIter { items: self, next: 0 } }
+    }
+
+    impl<T: Copy, const N: usize> Iterator for ArrayIter<T, N> {
+        type Item = T;
+        fn next(&mut self) -> Option<T> {
+            if self.next >= N { return None; }
+            let at = self.next;
+            self.next += 1;
+            Some(self.items[at])
+        }
     }
 
     impl crate::Drop for crate::Range<usize> {
@@ -264,7 +320,29 @@ impl usize {
     }
 }
 
+impl u64 {
+    pub fn checked_rem(self, divisor: u64) -> Option<u64> {
+        if divisor == 0 { None } else { Some(self % divisor) }
+    }
+}
+
 impl<T: Copy> Copy for Option<T> {}
+
+impl<T: Clone> Clone for Option<T> {
+    fn clone(&self) -> Self {
+        match self { Some(value) => Some(value.clone()), None => None }
+    }
+}
+
+impl<T> Option<T> {
+    pub fn is_some(&self) -> bool {
+        match self { Some(_) => true, None => false }
+    }
+
+    pub fn as_ref(&self) -> Option<&T> {
+        match self { Some(value) => Some(value), None => None }
+    }
+}
 
 impl<T: Copy> Option<&T> {
     pub fn copied(self) -> Option<T> {

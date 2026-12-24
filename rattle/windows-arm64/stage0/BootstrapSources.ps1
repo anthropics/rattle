@@ -66,6 +66,11 @@ function Get-BaseProbe {
     $main + "`n" + (Get-ItemIdSource)
 }
 
+function Get-FilterProbe {
+    $main = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/filter.rt" -Raw
+    $main + "`n" + (Get-ItemIdSource)
+}
+
 function Get-IndexProbe {
     $full = Get-CompilerDefinitions 'base/src/id.rt' @('^pub fn table_is_full\(\) -> ! \{.*?^\}')
     $main = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/index.rt" -Raw

@@ -1,0 +1,104 @@
+#![targets("aarch64-windows")]
+use std::marker::Model;
+use std::sync::{Arc, SetOnce};
+use std::sync::atomic::{AtomicUsize, Ordering};
+mod key_filter;
+use key_filter::KeyFilter;
+
+fn check_iterators() -> u8 {
+    // all must stop at the first failure, leaving the rest available.
+    let mut it = [2usize, 3, 5, 7].into_iter();
+    if it.all(|n| n < 5) { return 1; }
+    if it.next().unwrap_or(0) != 7 || !it.all(|_| false) { return 2; }
+    let empty: Vec<usize> = (0usize..0usize).collect();
+    if !empty.is_empty() { return 3; }
+    let array: [u8; 0] = [];
+    if array.into_iter().next().is_some() { return 4; }
+    let owned = Vec::from_iter([1u8, 2, 3]);
+    if owned.len() != 3 || owned[1] != 2 { return 5; }
+    if 17u64.checked_rem(0).is_some() || 17u64.checked_rem(5).unwrap_or(0) != 2 { return 6; }
+    42
+}
+
+fn check_map() -> u8 {
+    // The failed predicate consumes one owner. Only collect should create the rest.
+    let owner = Arc::new(42u8);
+    {
+        let mut calls = 0usize;
+        let mut it = (0usize..5usize).map(|_| {
+            calls += 1;
+            owner.clone()
+        });
+        if it.all(|x| *x < 42) || Arc::strong_count(&owner) != 1 { return 1; }
+        let values: Vec<Arc<u8>> = it.collect();
+        if values.len() != 4 || calls != 5 || Arc::strong_count(&owner) != 5 { return 2; }
+    }
+    if Arc::strong_count(&owner) != 1 { return 3; }
+    42
+}
+
+fn check_filter() -> u8 {
+    // At zero expected items, 64 words cover 4096 bits before wrapping.
+    let a = ItemId::from_bits((63u64 << 32) | 64);
+    let b = ItemId::from_bits((65u64 << 32) | 127);
+    let disabled = KeyFilter::none();
+    disabled.note(a);
+    if disabled.records() || !disabled.clone().may_have(b) { return 1; }
+    let copy;
+    {
+        let filter = KeyFilter::for_items(0);
+        if !filter.records() || filter.may_have(a) { return 2; }
+        copy = filter.clone();
+        copy.note(a);
+        copy.note(a);
+        if !filter.may_have(a) || filter.may_have(b) { return 3; }
+        // Checking just one half would give an incorrect positive here.
+        if filter.may_have(ItemId::from_bits((63u64 << 32) | 127)) { return 4; }
+        if filter.may_have(ItemId::from_bits((65u64 << 32) | 64)) { return 5; }
+        filter.note(b);
+    }
+    if !copy.may_have(a) || !copy.may_have(b) { return 6; }
+    // Both bits are set even though this combination was never inserted.
+    if !copy.may_have(ItemId::from_bits((63u64 << 32) | 127)) { return 7; }
+    if !copy.may_have(ItemId::from_bits((4159u64 << 32) | 4160)) { return 8; }
+    if KeyFilter::for_items(0).may_have(a) { return 9; }
+    42
+}
+
+#[derive(Drop)]
+struct Shared { winner: u8, filter: KeyFilter }
+
+static CELL: SetOnce<Shared> = SetOnce::new();
+static FINISHED: AtomicUsize = AtomicUsize::new(0);
+
+fn key(id: usize) -> ItemId {
+    // All workers set distinct bits in the same word.
+    ItemId::from_bits(((id as u64) << 32) | (id as u64 + 16))
+}
+
+// race.c starts 16 workers together and expects the winner's ID with bit 6
+// set only by the thread that published the shared value.
+fn race(id: u8) -> u8 {
+    let candidate = Shared { winner: id, filter: KeyFilter::for_items(16) };
+    let flag = match CELL.set(candidate) { Ok(()) => 64u8, Err(_) => 0u8 };
+    loop {
+        if let Some(shared) = CELL.get() {
+            let copy = shared.filter.clone();
+            copy.note(key(id as usize));
+            if FINISHED.fetch_add(1, Ordering::AcqRel) == 15 {
+                for i in 1usize..17usize {
+                    if !shared.filter.may_have(key(i)) { return 0; }
+                }
+            }
+            return flag + shared.winner;
+        }
+    }
+}
+
+fn main() -> u8 {
+    let id = std::decimal_arg(0);
+    if id != 0 { return race(id as u8); }
+    if check_iterators() != 42 { return 10; }
+    if check_map() != 42 { return 11; }
+    check_filter()
+}

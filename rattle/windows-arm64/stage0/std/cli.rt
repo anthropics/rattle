@@ -319,6 +319,18 @@ impl<T: PartialEq> PartialEq for Vec<T> {
 }
 impl<T: Eq> Eq for Vec<T> {}
 
+impl<T> iter::FromIterator<T> for Vec<T> {
+    fn from_iter<I>(items: I) -> Self
+    where
+        I: iter::IntoIterator<Item = T> + core::Drop,
+        I::IntoIter: core::Drop,
+    {
+        let mut result = Vec::new();
+        for item in items { result.push(item); }
+        result
+    }
+}
+
 pub trait ToVec<T> {
     fn to_vec(self) -> Vec<T>;
 }
@@ -337,7 +349,7 @@ pub mod prelude {
     pub use core::cmp::{Ord, PartialOrd};
     pub use core::convert::TryFrom;
     pub use core::hash::Hash;
-    pub use core::iter::{IntoIterator, Iterator};
+    pub use core::iter::{FromIterator, IntoIterator, Iterator};
     pub use crate::boxed::Box;
     pub use crate::string::String;
     pub use crate::{Vec, vec, format, Debug, matches, write};

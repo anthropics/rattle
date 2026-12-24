@@ -66,7 +66,7 @@ The diagnostic does not identify a particular missing import.
 The library probes include their compiler dependencies in build order
 and use Windows Stage 0 [core](stage0/core.rt) and [std](stage0/std/lib.rt).
 By default the driver exposes all earlier libraries to each later one.
-Use `-Staged` to pass the direct dependencies from the inventory. The sixteen
+Use `-Staged` to pass the direct dependencies from the inventory. The seventeen
 native controls run generated code. The other probes request MIR only.
 
 | Input | Change in the probe | Result |
@@ -81,7 +81,7 @@ native controls run generated code. The other probes request MIR only.
 | [base_reports](stage0/bootstrap/reports.rt) | Diagnostics with owned messages and source spans | Native exit 42 |
 | [base_source](../compiler/base/src/source.rt) | UTF-8 snippets, lines and columns | Native exit 42 |
 | [base_index](stage0/bootstrap/index.rt) | Index collisions, removal, resizing and repeated IDs | Native exit 42 |
-| [base_filter](../compiler/base/src/key_filter.rt) | Record an ID and check it through a shared filter | No such method |
+| [base_filter](stage0/bootstrap/filter.rt) | Record IDs and check both bits through shared filters | Native exit 42 |
 | [base_item](../compiler/base/src/item.rt) | Build a path and compare its ID with the ID computed from its components | No such method |
 | [base](../compiler/base/src/lib.rt) | Windows target, complete crate | No such method |
 | [memo](../compiler/base/memo/src/lib.rt) | Windows target, fill a memo twice and read the first value | Native exit 42 |
@@ -212,43 +212,47 @@ checks default settings, minimum search depth, saturating multiplication,
 LLVM at `-O0` and `-O2`.
 
 The separate `base_span` test exercises named and tuple fields.
-[TestBase.ps1](stage0/TestBase.ps1) runs four programs with allocation
+[TestBase.ps1](stage0/TestBase.ps1) runs five programs with allocation
 checks at both optimization levels.
 
-* [Item indexes](stage0/bootstrap/index.rt) uses the complete `item_index`,
+* The [key filter test](stage0/bootstrap/filter.rt) uses the complete
+  [`key_filter` module](../compiler/base/src/key_filter.rt). It exercises
+  disabled filters, shared clones, repeated inserts, wraparound and
+  false positives. A separate [Windows harness](stage0/bootstrap/race.c)
+  starts 16 workers that share a filter and set distinct bits in one
+  atomic word. The last worker checks all 16 IDs. The test runs 16 fresh
+  processes per optimization level and checks that only the published
+  filter's two allocations remain live in each process.
+* The [index test](stage0/bootstrap/index.rt) uses the complete `item_index`,
   `item_index/fixed` and `occurrences` modules. Two IDs collide in the
   initial table. The test removes the first ID, looks up the second and
   forces multiple resizes. It checks insertions into a full `FixedIndex`
   and follows repeated IDs through `Occurrences`. Separate runs check
   that an overflowing capacity and a reserved position reach the compiler's
   `table_is_full` function and exit with status 256.
-* [Reports](stage0/bootstrap/reports.rt) uses the complete `span` and
+* The [reports test](stage0/bootstrap/reports.rt) uses the complete `span` and
   `diagnostics` modules. It checks insertion order, equality through an
   `Eq` bound and debug formatting for `Vec<(Span, String)>`. Shared reference
   counts check when vector growth, truncation, clearing and reuse drop elements.
-* [Source files](stage0/bootstrap/source.rt) uses the complete `span` and
+* The [source file test](stage0/bootstrap/source.rt) uses the complete `span` and
   `source` modules with `limits`. It checks byte offsets relative to an
   origin, columns measured in Unicode scalar values, blank lines, empty
   files and offsets past the end. Separate runs verify that indexing
   inside a character or past the end exits with status 256.
-* [Base values](stage0/bootstrap/base.rt) uses staged `limits` and the
+* The [base values test](stage0/bootstrap/base.rt) uses staged `limits` and the
   complete `id`, `checked`, `small_vec`, `boxed`, `snapshot`, `name` and
   `buckets` modules. It checks typed lookup, cloning and mutation of
   `IdVec`, the inline-to-heap transition in `SmallVec`, marker sizes,
   ordering, generic hashing, box cloning, names and bucket lookup.
-  Both the base values and index tests extract the `ItemId` definition,
-  model and bit conversions from [item.rt](../compiler/base/src/item.rt)
-  and omit the claim log.
 
-Stage 0 erases the ghost members of `Owns` and `Model`. The staged build
-of the complete `base` crate reports `no such method` without identifying
-the call. The two remaining top-level modules are `item` and `key_filter`.
-The `base_filter` probe isolates `KeyFilter` from the claim log using
-the same `ItemId` definitions as the index test. The `base_item` probe
-includes the entire `item` module and its claim log without `KeyFilter`.
-Both reproduce the error independently. Missing methods include iterator
-`map`, `collect` and `all` for the filter, and `fold` and `enumerate` for
-item paths.
+The filter, index and base values tests extract the `ItemId` definition,
+model and bit conversions from [item.rt](../compiler/base/src/item.rt)
+and omit the claim log. Stage 0 erases the ghost members of `Owns` and
+`Model`. These programs cover 13 of the 14 top-level modules in `base`.
+The staged build of the complete crate reports `no such method` without
+identifying the call. The `base_item` probe includes the remaining
+`item` module and its claim log. Missing operations include `fold` and
+`enumerate` for item paths and `split_first_chunk` for reading claims.
 
 ## Compiler memoization
 

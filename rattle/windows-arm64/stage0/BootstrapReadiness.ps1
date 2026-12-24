@@ -233,23 +233,7 @@ fn main() -> u8 {
             -Module compiler/base/src/item_index.rt,compiler/base/src/item_index,compiler/base/src/occurrences.rt
     }
     if ('base_filter' -like $Probe) {
-        $filterTest = @'
-use std::marker::Model;
-mod key_filter;
-use key_filter::KeyFilter;
-fn main() -> u8 {
-    let id = ItemId::from_bits(0x1234_5678_89ab_cdef);
-    let empty = KeyFilter::none();
-    if empty.records() || !empty.may_have(id) { return 1; }
-    let filter = KeyFilter::for_items(2);
-    if !filter.records() || filter.may_have(id) { return 2; }
-    let copy = filter.clone();
-    copy.note(id);
-    if !filter.may_have(id) { return 3; }
-    42
-}
-'@
-        Invoke-Probe base_filter -Main ($filterTest + "`n" + (Get-ItemIdSource)) -Module compiler/base/src/key_filter.rt
+        Invoke-Probe base_filter -Native -Main (Get-FilterProbe) -Module compiler/base/src/key_filter.rt
     }
     if ('base_values' -like $Probe) {
         Invoke-Probe base_values -Library compiler/limits -Native -Main (Get-BaseProbe) `

@@ -6,6 +6,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 Set-StrictMode -Version Latest
 $win = (Resolve-Path "$PSScriptRoot/..").Path
 . "$PSScriptRoot/BootstrapSources.ps1"
+. "$PSScriptRoot/BootstrapChecks.ps1"
 $root = [IO.Directory]::CreateDirectory("$win/build/stage0/base tests $([guid]::NewGuid())").FullName
 
 function Test-BaseProgram([string]$Name, [string]$Main, [string[]]$Modules, [hashtable]$Graph) {
@@ -17,13 +18,14 @@ function Test-BaseProgram([string]$Name, [string]$Main, [string[]]$Modules, [has
     }
     $built = & "$win/Stage0.ps1" $app @Graph -Backend LLVM -Runtime -Checker $Checker -MemoryGiB 4 -Run -Directory "$dir/out"
     if ($built.NativeExit -ne 42) { throw "Compiler base $Name returned $($built.NativeExit)." }
-    $objects = @($built.LinkInputs | Where-Object { (Split-Path -Leaf $_) -ne 'runtime.obj' })
     foreach ($level in 0,2) {
-        & clang --target=aarch64-w64-windows-gnu "-O$level" -ffreestanding -nostdlib -Wall -Werror `
-            '-Wl,--entry,checked_entry,--subsystem,console' $built.LLVM "$PSScriptRoot/huffman/checked.c" @objects -lkernel32 -o "$dir/check$level.exe"
-        if ($LASTEXITCODE) { throw "Cannot link checked base $Name at -O$level." }
+        New-BootstrapTestExecutable $built 'huffman/checked.c' checked_entry $level "$dir/check$level.exe"
         & "$dir/check$level.exe"
         if ($LASTEXITCODE -ne 42) { throw "Checked base $Name returned $LASTEXITCODE at -O$level." }
+        if ($Name -eq 'filter') {
+            Test-BootstrapRace $built $level "$dir/shared$level.exe"
+            Write-Host "KeyFilter passed 16 races with 16 threads at -O$level."
+        }
         if ($Name -eq 'source') {
             # Byte 1 splits the character and byte 3 exceeds the string length.
             foreach ($end in 1,3) {
@@ -42,6 +44,7 @@ function Test-BaseProgram([string]$Name, [string]$Main, [string[]]$Modules, [has
     Write-Host "Compiler base $Name and allocation checks passed at -O0 and -O2."
 }
 
+Test-BaseProgram filter (Get-FilterProbe) @('key_filter.rt') @{}
 Test-BaseProgram index (Get-IndexProbe) @('item_index.rt','item_index','occurrences.rt') @{}
 $reports = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/reports.rt" -Raw
 Test-BaseProgram reports $reports @('span.rt','diagnostics.rt') @{}
