@@ -26,8 +26,23 @@ pub mod mem {
     }
 }
 
+#[lang = "deref_mut"]
+pub trait DerefMut: Deref {
+    fn deref_mut(&mut self) -> &mut Self::Target;
+}
+
+impl Default for bool { fn default() -> bool { false } }
+
 impl<T> Option<T> {
     pub fn is_none(&self) -> bool { !self.is_some() }
+
+    pub fn unwrap(self) -> T {
+        match self { Some(value) => value, None => abort() }
+    }
+
+    pub fn ok_or_else<E, F: FnOnce() -> E + Drop>(self, error: F) -> Result<T, E> {
+        match self { Some(value) => Ok(value), None => Err(error()) }
+    }
 
     pub fn replace(&mut self, value: T) -> Option<T> {
         mem::replace(self, Some(value))
@@ -46,6 +61,22 @@ impl convert::TryFrom<u64> for i64 {
     type Error = num::TryFromIntError;
     fn try_from(value: u64) -> Result<i64, Self::Error> {
         if value > i64::MAX as u64 { Err(num::TryFromIntError) } else { Ok(value as i64) }
+    }
+}
+
+impl<'a, T> RefSlice<'a, T> {
+    pub fn split_last(self) -> Option<(&'a T, &'a [T])> {
+        let (front, last) = self.split_at(self.len().checked_sub(1)?);
+        Some((&last[0], front))
+    }
+}
+
+impl<T: PartialEq> RefSlice<'_, T> {
+    pub fn contains(self, value: &T) -> bool {
+        for item in self {
+            if *item == *value { return true; }
+        }
+        false
     }
 }
 

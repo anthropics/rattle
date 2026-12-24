@@ -1,6 +1,15 @@
 pub mod collections;
 pub use core::mem;
 
+impl<T> core::Deref for boxed::Box<T> {
+    type Target = T;
+    fn deref(&self) -> &T { self.as_ref() }
+}
+
+impl<T> core::DerefMut for boxed::Box<T> {
+    fn deref_mut(&mut self) -> &mut T { self.as_mut() }
+}
+
 impl fmt::Debug for bool {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(if *self { "true" } else { "false" })

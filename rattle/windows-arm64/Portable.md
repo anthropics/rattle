@@ -17,10 +17,12 @@ Set-Location rattle/windows-arm64
 ./stage0/TestDiagnostics.ps1
 ./stage0/TestMemo.ps1
 ./stage0/TestArc.ps1
+./stage0/TestStageCache.ps1
 ./stage0/TestLimits.ps1
 ./stage0/TestBase.ps1
 ./stage0/TestEncoding.ps1
 ./stage0/TestStack.ps1
+./stage0/TestWalk.ps1
 ./stage0/TestCodes.ps1
 ./stage0/Inflate.ps1
 ./stage0/TestInflate.ps1

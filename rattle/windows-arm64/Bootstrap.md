@@ -18,7 +18,7 @@ The inventory needs only the checkout. The full run executes trusted test
 programs on Windows ARM64. It uses [Stage0.ps1](Stage0.ps1) with the
 [LLVM backend](README.md#llvm-backend-for-reference-mir), the Windows
 runtime and a release AnTT checker. The checker limit is 4 GiB per
-evaluation for most probes and 6 GiB for `stack` and `encoding`.
+evaluation for most probes and 6 GiB for `stack`, `walk` and `encoding`.
 Use `-Checker` for another checker path. Use `-Probe file_header` or
 `-Probe 'derive-*'` to rerun selected cases.
 
@@ -92,8 +92,8 @@ The diagnostic does not identify a particular missing import.
 The library probes include their compiler dependencies in build order
 and use Windows Stage 0 [core](stage0/core.rt) and [std](stage0/std/lib.rt).
 By default the driver exposes all earlier libraries to each later one.
-Use `-Staged` to pass the direct dependencies from the inventory. The `base`
-and `encoding` probes always use stages to stay within the checker budget. The 21
+Use `-Staged` to pass the direct dependencies from the inventory. The `base`,
+`walk` and `encoding` probes always use stages to stay within the checker budget. The 22
 native controls run generated code. The other probes request MIR only.
 
 | Input | Change in the probe | Result |
@@ -113,6 +113,7 @@ native controls run generated code. The other probes request MIR only.
 | [base](../compiler/base/src/lib.rt) | Windows target, complete crate with item paths and claims | Native exit 42 |
 | [encoding](../compiler/encoding/src/lib.rt) | Windows target, complete crate with file codec, catalog and text compression | Native exit 42 |
 | [stack](../compiler/base/stack/src/lib.rt) | Windows target, shared frames and a 100,000-step state machine | Native exit 42 |
+| [walk](../compiler/base/walk/src/lib.rt) | Windows target, membership and traversal of 1,024 leaves | Native exit 42 |
 | [memo](../compiler/base/memo/src/lib.rt) | Windows target, fill a memo twice and read the first value | Native exit 42 |
 | [bootstrap_arc](stage0/bootstrap/arc.rt) | Share file ranges using the compiler's `SharedBytes` type | Native exit 42 |
 | [file_header](../compiler/cli/header/src/lib.rt) | Windows target, header and version round trip | Native exit 42 |
@@ -304,6 +305,18 @@ ownership and cleanup when frames remain on the stack. A second test
 runs 100,000 steps with alternating tail calls and saved continuations.
 The checked allocator must report no leaks at both optimization levels.
 
+## Compiler tree traversal
+
+```powershell
+./rattle/windows-arm64/stage0/TestWalk.ps1
+```
+
+[The walk test](stage0/bootstrap/walk.rt) builds all eleven files of
+[walk](../compiler/base/walk/src/lib.rt). It switches from linear search
+to hash-based membership, visits distinct values in order and moves
+owned child results through a binary tree. The final reference count and
+the checked allocator catch leaked or prematurely released results.
+
 ## Compiler encoding
 
 ```powershell
@@ -367,15 +380,30 @@ Stage 0 erases the ghost members of `Model` and `Suits` during compilation.
 ./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Staged -Probe memo
 ./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Staged -Probe bootstrap_arc
 ./rattle/windows-arm64/stage0/TestArc.ps1
+./rattle/windows-arm64/stage0/TestStageCache.ps1
 ```
 
 [Stages.ps1](stage0/Stages.ps1) runs one checker job at a time. The
 `memo` probe saves the Windows runtime, `std_lemmas`, `goal_lemmas` and
 `memo` in four successive AnTT modules before compiling the application.
 Each process reads the preceding module with the resolved items, MIR
-definitions and runtime bindings. The driver regenerates these files on
-each build. Memory and disk use grow with the cumulative state. Each
-individual crate and the final link must still fit the checker limits.
+definitions and runtime bindings. By default the driver regenerates them
+on each build. Memory and disk use grow with the cumulative state.
+
+Use `-Staged -BatchSize @{ mir=320 }` with a library named `mir` to
+resolve its headers in one checker process and translate at most 320
+items per process. Each batch sees all items. Once every batch succeeds,
+the reference checker checks layouts against the complete definitions.
+Name resolution, each translation batch and the final link must still
+fit the checker limits.
+
+Use `-StageCache <directory>` with `-Staged` to reuse completed dependencies
+from a trusted local directory. Only use a cache you control. The key
+covers the checker, staged driver, mounted projects, target, runtime,
+crate sources, dependency visibility and batch sizes. The application
+is always rebuilt. Content digests detect damaged files. They cannot
+authenticate a cache supplied by someone else. Delete the cache directory
+when you no longer need its entries.
 
 [TestArc.ps1](stage0/TestArc.ps1) extracts the `SharedBytes` definition,
 its methods and its `Model` and `Clone` implementations from
