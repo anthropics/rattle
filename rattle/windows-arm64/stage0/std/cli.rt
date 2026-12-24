@@ -360,6 +360,7 @@ impl<T: Copy> ToVec<T> for core::RefSlice<'_, T> {
 pub mod prelude {
     pub use crate::ToVec;
     pub use core::{Drop, Fn, FnMut, FnOnce, Send, Sync};
+    pub fn drop<T: Drop>(_value: T) {}
     pub use core::cmp::{Ord, PartialOrd};
     pub use core::convert::TryFrom;
     pub use core::hash::Hash;

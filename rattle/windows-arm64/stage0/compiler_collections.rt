@@ -26,7 +26,50 @@ pub mod mem {
     }
 }
 
+// A shared slice can travel with a job when its elements can be shared.
+unsafe impl<T: Sync> Send for RefSlice<'_, T> {}
+
+impl u32 {
+    pub fn checked_sub(self, right: u32) -> Option<u32> {
+        if self < right { None } else { Some(self - right) }
+    }
+}
+
+impl u64 {
+    pub fn checked_add(self, right: u64) -> Option<u64> {
+        if right > u64::MAX - self { None } else { Some(self + right) }
+    }
+
+    pub fn saturating_add(self, right: u64) -> u64 {
+        match self.checked_add(right) { Some(value) => value, None => u64::MAX }
+    }
+}
+
 impl Default for bool { fn default() -> bool { false } }
+
+impl<T, E> Result<T, E> {
+    pub fn is_err(&self) -> bool {
+        match self { Err(_) => true, Ok(_) => false }
+    }
+
+    pub fn and_then<U, F: FnOnce(T) -> Result<U, E> + Drop>(self, f: F) -> Result<U, E> {
+        match self { Ok(value) => f(value), Err(error) => Err(error) }
+    }
+}
+
+impl Drop for Range<u32> {
+    fn drop(&mut self) {}
+}
+
+impl iter::Iterator for Range<u32> {
+    type Item = u32;
+    fn next(&mut self) -> Option<u32> {
+        if self.start >= self.end { return None; }
+        let at = self.start;
+        self.start += 1;
+        Some(at)
+    }
+}
 
 impl<T> Option<T> {
     pub fn is_none(&self) -> bool { !self.is_some() }

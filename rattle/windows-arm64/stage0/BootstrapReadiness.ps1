@@ -19,6 +19,7 @@ $linux = '#![targets("x86_64-linux")]'
 $windows = '#![targets("aarch64-windows")]'
 
 . "$PSScriptRoot/BootstrapGraph.ps1"
+. "$PSScriptRoot/BootstrapSources.ps1"
 
 $stages = foreach ($entry in 'compiler/cli/bootstrap','compiler/cli/rattle') {
     $graph = @(Get-BootstrapGraph $entry)
@@ -52,7 +53,7 @@ function Invoke-Probe {
           $Entry, [switch]$Original, [string[]]$Module, [switch]$Native, [string[]]$ArgumentList)
     if ($Name -notlike $Probe) { return }
     # Resolve the larger graphs one crate at a time.
-    $useStages = $Staged -or $Name -in 'base','encoding','walk','mir'
+    $useStages = $Staged -or $Name -in 'base','encoding','walk','mir','parallel','object'
     $base = [IO.Directory]::CreateDirectory("$work/$Name").FullName
     $app = "$base/app"
     $libs = @()
@@ -79,6 +80,11 @@ function Invoke-Probe {
                 # Stage0 supplies its own core and std, including std's dependencies.
                 if ($crate.Label -like 'library/*' -and $crate.Label -ne $Library) { continue }
                 $dir = "$base/$($crate.Name)"
+                if ($crate.Label -eq 'compiler/pool') {
+                    $libs += New-SingleThreadPool $dir
+                    $edges.pool = @('std')
+                    continue
+                }
                 Copy-Crate $crate $dir
                 $libs += $dir
                 if ($useStages) {
@@ -97,7 +103,9 @@ function Invoke-Probe {
         Directory="$base/output"; MemoryGiB=4; Run=$Native; MirOnly=(!$Native)
     }
     if ($Name -eq 'encoding') { $edges.app = @('std','base','encoding') }
-    if ($Name -in 'stack','encoding','walk','pool_single') {
+    if ($Name -in 'parallel','object') { $edges.app = @('std','base','pool',$Name) }
+    if ($Name -eq 'object') { $options.BatchSize = @{ object=300 } }
+    if ($Name -in 'stack','encoding','walk','pool_single','parallel','object') {
         $options.Collections = $true
         $options.MemoryGiB = 6
     }
@@ -221,7 +229,10 @@ fn main() -> u8 {
     $fileTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/files.rt" -Raw
     Invoke-Probe bootstrap_files -Library compiler/cli/header:file_header -Main $fileTest -Native `
         -ArgumentList "$win/examples/stage0.rt","$work/bootstrap_files/source.bin"
-    . "$PSScriptRoot/BootstrapSources.ps1"
+    $parallelTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/parallel.rt" -Raw
+    Invoke-Probe parallel -Library compiler/pool/parallel -Main $parallelTest -Native
+    $objectTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/object.rt" -Raw
+    Invoke-Probe object -Library compiler/backend/object -Main $objectTest -Native
     $poolTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/pool.rt" -Raw
     Invoke-Probe pool_single -Main $poolTest -Native
     if ('base_index' -like $Probe) {

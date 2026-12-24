@@ -123,3 +123,56 @@ function New-SingleThreadPool([string]$Destination) {
     [IO.File]::WriteAllText("$Destination/chunk.rt", $chunk + "`n")
     $Destination
 }
+
+function New-ObjectGraph([string]$root) {
+    $graph = New-BaseGraph $root (New-LimitsGraph $root)
+    $graph.Library += Copy-CompilerCrate 'encoding' "$root/encoding"
+    $graph.Dependencies.encoding = @('base','goal_lemmas','std_lemmas','limits','std')
+    $graph.Library += New-SingleThreadPool "$root/pool"
+    $graph.Dependencies.pool = @('std')
+    $graph.Library += Copy-CompilerCrate 'backend/object' "$root/object"
+    $graph.Dependencies.object = @('base','encoding','goal_lemmas','std_lemmas','limits','pool','std')
+    $graph.Dependencies.app = @('base','object','pool','std')
+    $graph.BatchSize = @{ object=300 }
+    $graph
+}
+
+function Add-ExecutableWriter([hashtable]$graph, [string]$root) {
+    $sparse = Copy-CompilerCrate 'cli/sparse' "$root/sparse_file"
+    $graph.Library += $sparse
+    $graph.Dependencies.sparse_file = @('object','std')
+    $writer = [IO.File]::ReadAllText("$sparse/lib.rt").ReplaceLineEndings("`n")
+    $positional = Get-CompilerDefinitions 'cli/sparse/src/lib.rt' @('^fn write_all_at\(.*?^\}')
+    if (!$writer.Contains('use std::fs::logged::Logged;') -or !$writer.Contains($positional)) {
+        throw 'Unexpected sparse writer implementation.'
+    }
+    # This handle is exclusive until end_executable closes it. Every write has
+    # its own absolute offset. The Windows runtime handles partial writes.
+    $writer = $writer.Replace('use std::fs::logged::Logged;', 'use std::io::{Seek, SeekFrom, Write};')
+    $writer = $writer.Replace($positional, @'
+fn write_all_at(file: &mut File, bytes: &[u8], offset: usize) -> io::Result<()> {
+    if bytes.is_empty() { return Ok(()); }
+    file.seek(SeekFrom::Start(offset as u64))?;
+    file.write_all(bytes)
+}
+'@)
+    [IO.File]::WriteAllText("$sparse/lib.rt", $writer)
+}
+
+function Get-ExecutableWriter {
+    $parts = Get-CompilerDefinitions 'cli/src/disk.rt' @(
+        '^#\[unconfined\]\npub fn write_executable\(.*?^\}',
+        '^#\[unconfined\]\npub fn begin_executable\(.*?^\}',
+        '^#\[unconfined\]\nfn create_executable\(.*?^\}',
+        '^#\[unconfined\]\npub fn end_executable\(.*?^\}',
+        '^pub fn cannot\(.*?^\}'
+    )
+    $disk = $parts -join "`n`n"
+    if (!$disk.Contains('.mode(0o777)') -or !$disk.Contains('remove_old(partial)')) {
+        throw 'Unexpected CLI executable output implementation.'
+    }
+    # Windows has no POSIX execute bits. Cleanup is confined to the exclusive
+    # staging name, which always ends in .partial and cannot be a Rust shim.
+    $disk = $disk.Replace('.mode(0o777)','').Replace('remove_old(partial)','fs::remove_file(partial)')
+    $disk
+}

@@ -148,6 +148,13 @@ pub mod iter {
             Map { iter: self, function }
         }
 
+        final fn any<P: FnMut(Self::Item) -> bool + Drop>(&mut self, mut predicate: P) -> bool {
+            while let Some(item) = self.next() {
+                if predicate(item) { return true; }
+            }
+            false
+        }
+
         final fn all<P: FnMut(Self::Item) -> bool + Drop>(&mut self, mut predicate: P) -> bool {
             while let Some(item) = self.next() {
                 if !predicate(item) { return false; }

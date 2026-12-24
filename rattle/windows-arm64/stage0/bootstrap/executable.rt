@@ -1,0 +1,34 @@
+#![targets("aarch64-windows")]
+use object::Rope;
+use sparse_file::write_rope;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Write};
+
+// BootstrapSources supplies the compiler's write_executable and helpers.
+// Only paths in the caller's private test directory are used.
+fn main() -> u8 {
+    let Ok(args) = std::env::try_args() else { return 1; };
+    let words: Vec<String> = args.skip(1).collect();
+    if words.len() != 3 { return 2; }
+    let output = words[1].as_str();
+    let Ok(input) = fs::read(words[0].as_str()) else { return 3; };
+    let Err(_) = begin_executable(words[2].as_str()) else { return 4; };
+
+    // A failed build must preserve an earlier executable and remove only
+    // its own staging file. The harness already owns the first partial.
+    let Ok((mut file, partial)) = begin_executable(output) else { return 5; };
+    if let Err(_) = file.write_all(b"unfinished") { return 6; }
+    let failure = Err(String::from("build stopped"));
+    let Err(_) = end_executable(output, file, &partial, failure) else { return 7; };
+    if fs::metadata(&partial).is_ok_and(|it| it.is_file()) { return 8; }
+    let Ok(old) = fs::read(output) else { return 9; };
+    if old.as_slice() != b"old" { return 10; }
+
+    let mut image = Rope::from_vec(input);
+    if let Err(_) = write_executable(output, &image) { return 11; }
+    image.append(Rope::zeros(131073));
+    image.push(b"tail".to_vec());
+    let path = format!("{output}.data");
+    if let Err(_) = write_executable(&path, &image) { return 12; }
+    42
+}

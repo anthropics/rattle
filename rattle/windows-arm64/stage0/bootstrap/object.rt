@@ -1,0 +1,38 @@
+#![targets("aarch64-windows")]
+use base::{ItemId, Name};
+use object::{Code, Contents, Declaration, Definition, Field, Object, Relocation, Rope, Symbol};
+use pool::Pool;
+
+fn main() -> u8 {
+    // The object container preserves opaque code bytes. No x86 relocation
+    // is applied to this ARM64 MOV W0, #42 followed by RET.
+    let bytes: &[u8] = &[0x40, 0x05, 0x80, 0x52, 0xc0, 0x03, 0x5f, 0xd6];
+    let id = Symbol::Function(ItemId::from_bits(42));
+    let mut invalid = Vec::new();
+    invalid.push(Relocation::new(7, Field::Near, id));
+    if Code::checked(bytes, invalid).is_some() { return 1; }
+
+    let mut buffer = Vec::with_capacity(256);
+    buffer.extend_from_slice(bytes);
+    let code = Code::new(buffer, Vec::with_capacity(8));
+    let decl = Declaration::new(id, Name::new("answer"), Vec::new());
+    let mut definitions = Vec::new();
+    definitions.push(Definition::new(decl, Contents::Code(code)));
+    let mut imports = Vec::new();
+    imports.push(Declaration::foreign("external"));
+    let object = Object::new(definitions, imports);
+    let pool = Pool::new(1);
+    let Ok(chunks) = object.to_chunks(&pool) else { return 2; };
+    let mut encoded = Rope::from_chunks(chunks).to_vec();
+    let Some(decoded) = Object::from_bytes(&encoded, &pool) else { return 3; };
+    if decoded.imports().len() != 1 || !decoded.imports()[0].is_foreign() { return 4; }
+    if decoded.batches().len() != 1 { return 5; }
+    let items = decoded.batches()[0].definitions();
+    if items.len() != 1 || items[0].symbol() != id { return 6; }
+    let Contents::Code(body) = items[0].contents() else { return 7; };
+    if body.bytes() != bytes || !body.relocations().is_empty() { return 8; }
+    encoded[0] ^= 1;
+    if Object::from_bytes(&encoded, &pool).is_some() { return 9; }
+    if Object::from_bytes(&[], &pool).is_some() { return 10; }
+    42
+}

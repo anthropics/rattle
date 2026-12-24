@@ -18,7 +18,8 @@ The inventory needs only the checkout. The full run executes trusted test
 programs on Windows ARM64. It uses [Stage0.ps1](Stage0.ps1) with the
 [LLVM backend](README.md#llvm-backend-for-reference-mir), the Windows
 runtime and a release AnTT checker. The checker limit is 4 GiB per
-evaluation for most probes, 6 GiB for `stack`, `walk`, `pool_single` and `encoding`, and 8 GiB for `mir`.
+evaluation for most probes, 6 GiB for `stack`, `walk`, `pool_single`,
+`parallel`, `object` and `encoding`, and 8 GiB for `mir`.
 Use `-Checker` for another checker path. Use `-Probe file_header` or
 `-Probe 'derive-*'` to rerun selected cases.
 
@@ -108,7 +109,8 @@ The library probes include their compiler dependencies in build order
 and use Windows Stage 0 [core](stage0/core.rt) and [std](stage0/std/lib.rt).
 By default the driver exposes all earlier libraries to each later one.
 Use `-Staged` to pass the direct dependencies from the inventory. The `base`,
-`walk`, `encoding` and `mir` probes always use stages to stay within the checker budget. The 24
+`walk`, `encoding`, `parallel`, `object` and `mir` probes always use stages
+to stay within the checker budget. The 26
 native controls run generated code. The other probes request MIR only.
 
 | Input | Change in the probe | Result |
@@ -131,6 +133,8 @@ native controls run generated code. The other probes request MIR only.
 | [walk](../compiler/base/walk/src/lib.rt) | Windows target, membership and traversal of 1,024 leaves | Native exit 42 |
 | [mir](../compiler/mir/src/lib.rt) | Windows target, packed function, deferred validation, traversal and type hashing | Native exit 42 |
 | [pool_single](stage0/bootstrap/pool/lib.rt) | Calling-thread pool with upstream agenda and ordered map | Native exit 42 |
+| [parallel](../compiler/pool/parallel/src/lib.rt) | Shards, reachability, sorting and ownership on one thread | Native exit 42 |
+| [object](../compiler/backend/object/src/lib.rt) | Object serialization, machine code and damage checks | Native exit 42 |
 | [memo](../compiler/base/memo/src/lib.rt) | Windows target, fill a memo twice and read the first value | Native exit 42 |
 | [bootstrap_arc](stage0/bootstrap/arc.rt) | Share file ranges using the compiler's `SharedBytes` type | Native exit 42 |
 | [file_header](../compiler/cli/header/src/lib.rt) | Windows target, header and version round trip | Native exit 42 |
@@ -325,6 +329,33 @@ This profile omits the upstream worker queue and thread startup. Requests
 to grow the pool leave the thread count at one. The native test checks the
 empty, ordered, nested and dismissed cases. It does not test contention.
 
+The [parallel test](stage0/TestParallel.ps1) runs all four files in
+[parallel](../compiler/pool/parallel/src) with the same pool. It checks
+4,096 keys over four shards, replacement and rehashing, removal of
+duplicate search results, hash ordering and the last shared owner.
+
+## Objects and executable output
+
+```powershell
+$cache = './rattle/windows-arm64/build/compiler-cache'
+./rattle/windows-arm64/stage0/TestParallel.ps1 -StageCache $cache
+./rattle/windows-arm64/stage0/TestObject.ps1 -StageCache $cache
+./rattle/windows-arm64/stage0/TestExecutable.ps1 -StageCache $cache
+```
+
+The [object test](stage0/bootstrap/object.rt) stores ARM64 instructions
+in the upstream object format, reloads the function and foreign import,
+and rejects an out-of-bounds relocation, damaged data and empty input.
+The object crate treats instructions as bytes. Its existing relocation
+rules and generated stubs still target x86.
+
+The [publication test](stage0/bootstrap/executable.rt) uses the upstream
+`Rope`, sparse-file buffering and CLI executable functions. Windows uses
+an exclusive seekable file, omits Unix mode bits and removes its own
+partial file on failure. The test covers a conflicting staging name,
+a failed replacement, Unicode paths, a long run of zeros and a real
+Stage 0 executable. It compares all bytes before running the copy.
+
 ## Compiler MIR storage
 
 ```powershell
@@ -468,8 +499,8 @@ with the actual upstream module.
 ## Next milestones
 
 1. **Bring up the bootstrap CLI.** Connect the calling-thread pool and
-   the complete link version graph to the entry point. Adapt the
-   Unix-specific imports and executable output path in `disk.rt`.
+   the complete link version graph to the entry point. Integrate the
+   Windows executable writer with the remaining file and import handling.
 2. **Scale to the Stage 1 graph.** Build the remaining dependencies.
    The Windows checkpoints contain reference
    compiler state. Upstream builds interfaces, codegen interfaces and

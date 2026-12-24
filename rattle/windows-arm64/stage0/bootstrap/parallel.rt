@@ -1,0 +1,52 @@
+#![targets("aarch64-windows")]
+use base::ItemId;
+use parallel::{Reached, Shards};
+use pool::Pool;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+fn main() -> u8 {
+    let pool = Pool::new(1);
+    let mut entries = Vec::new();
+    for i in 0..1024usize {
+        entries.push((ItemId::from_bits(i as u64), i));
+    }
+    let key = ItemId::from_bits(99);
+    entries.push((key, 42));
+    // Four partitions exercise distribution and last-write-wins even on
+    // the calling-thread pool. Extend with enough keys to force rehashes.
+    let mut table: Shards<HashMap<ItemId, usize>> = Shards::filled(&pool, 4, &[entries]);
+    if table.count() != 4 || table.get(key) != Some(42) { return 1; }
+    table.reserve(2048);
+    for i in 1024..4096usize { table.insert(ItemId::from_bits(i as u64), i); }
+    for i in 0..4096usize {
+        let expected = if i == 99 { 42 } else { i };
+        if table.get(ItemId::from_bits(i as u64)) != Some(expected) { return 2; }
+    }
+    let later = ItemId::from_bits(150);
+    let mut reached = Reached::of(&[key]);
+    let mut ids = Vec::new();
+    ids.push(key);
+    ids.push(later);
+    ids.push(later);
+    reached.keep_new(&mut ids);
+    if ids.len() != 1 || ids[0] != later { return 3; }
+    let mut level = Vec::new();
+    reached.add(&ids, &mut level);
+    if !reached.contains(later) || level.len() != 1 { return 4; }
+
+    let owner = Arc::new(42u8);
+    let mut part = Vec::new();
+    part.push(((3u64, 1u64), (3usize, owner.clone())));
+    part.push(((1, 2), (2, owner.clone())));
+    part.push(((1, 1), (1, owner.clone())));
+    let mut lists = Vec::new();
+    lists.push(part);
+    let sorted = parallel::concat(parallel::sort_by_hash(&pool, lists));
+    if sorted.len() != 3 || sorted[0].0 != 1 || sorted[1].0 != 2 || sorted[2].0 != 3 {
+        return 5;
+    }
+    parallel::drop_all(&pool, sorted);
+    if Arc::strong_count(&owner) != 1 { return 6; }
+    *owner
+}
