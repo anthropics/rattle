@@ -23,7 +23,7 @@ argument and pool setup, replaces early output deletion with option
 validation and publishes files through the Windows writer. The entry
 point calls the [Windows CLI](stage0/bootstrap/arm64/lib.rt).
 
-The reference front end still selects the instructions in AnTT. The native
+For Rattle sources the reference front end selects instructions in AnTT. The native
 `object --baseline` step consumes its `selection.txt` and writes a single
 `.rto` with a closed program and a constant for its unwind table. The
 declaration names the crate and marks the Direct ARM64 format. The
@@ -36,6 +36,44 @@ The driver runs the executable model before it publishes the final file.
 The CLI alone does no model check. Only use trusted inputs. The test
 compares code and unwind records with the Clang path and checks failure
 handling on malformed selections and objects.
+
+## Packed MIR input
+
+```powershell
+$cache = './build/compiler-cache'
+$backend = ./stage0/BuildArm64Backend.ps1 -StageCache $cache
+$packed = ./stage0/TestPackedMir.ps1 -StageCache $cache -Emitter $backend.Executable
+./CompileArm64.ps1 $packed.Mir -Emitter $backend.Executable -Run
+```
+
+The [Rattle selector](stage0/bootstrap/arm64/packed.rt) also reads
+`.rmi` directly in the `object --baseline` step. A file is
+`encoding::to_bytes` of a version (`0x524d4901u64`), entry ID and
+closed set of functions, with type
+`(u64, (ItemId, IdVec<(), (ItemId, PackedFunction)>))`.
+This experimental Windows format uses upstream
+[packed functions](../compiler/mir/src/packed.rt).
+It is distinct from an upstream compiler bodies file. The
+[example writer](stage0/bootstrap/packed_examples.rt) constructs MIR
+with the compiler's `BodyBuf` API. It does not lower Rattle source.
+
+Only use trusted, well-typed MIR. The decoder checks the checksum,
+version and shape. The selector checks the Direct subset and walks
+nested statements using an explicit stack. Storage addresses stay
+within their scopes. Calls retain the entire 64-bit item ID. The
+emitter requires a matching definition and arity for each call. There
+is no borrow check or proof of MIR safety. The driver models the final
+PE before publication, just as it does for source input.
+
+The packed example runs a loop with a stack slot, a call and a block
+exit. The test compares the object byte for byte with the one produced
+from an independently written instruction list. It also checks missing
+callees, division, an expired slot, a different format version, damaged
+bytes, truncated input and two attempted uses of wide scratch slots.
+Each rejected build must preserve an existing output file.
+The [lowerer](../compiler/lower/src/emitter.rt) appends scratch locals
+to every function. The selector preserves the numbering of `usize` and
+`u32` slots but refuses to use them as byte operands or destinations.
 
 ## Reproduce the readiness check
 
@@ -426,6 +464,8 @@ $cache = './build/compiler-cache'
 ./stage0/TestCompilerCrate.ps1 expansion -StageCache $cache
 ./stage0/TestCompilerCrate.ps1 traits -StageCache $cache
 ./stage0/TestCompilerCrate.ps1 layout -StageCache $cache
+./stage0/TestCompilerCrate.ps1 foreign -StageCache $cache -BatchesPerCheck 4 -ArenaNodes 20000000
+./stage0/TestCompilerCrate.ps1 field_order -StageCache $cache -BatchesPerCheck 4 -ArenaNodes 20000000
 ```
 
 These builds require considerably more memory than the small probes.
@@ -463,6 +503,19 @@ The upstream [layout library](../compiler/backend/abi/layout/src/lib.rt)
 specifies the x86-64 layout rules. Executing these algorithms on ARM64
 does not establish an ARM64 ABI proof.
 
+The foreign-call test compiles all 116 items from the five files in
+[foreign](../compiler/backend/abi/ffi/foreign/src/lib.rt). It checks
+adapter naming, the shim header and how a function's ID is encoded in
+a crossing constant. It rejects a truncated header and a missing
+payload. It does not call an external Rust library.
+
+The field-ordering test then adds layout and the 100 items in the six
+[field order](../compiler/lower/order/src/lib.rt) files. A record with
+fields of types `u8`, `u64`, `u8` occupies 16 bytes when the compiler
+may group the private bytes, and 24 bytes when the representation
+requires declaration order. Both tests passed on ARM64 Windows at
+`-O0` and `-O2` with allocation and handle checks.
+
 ## Compiler type system
 
 ```powershell
@@ -496,6 +549,53 @@ items per translation batch. The larger term table requested with
 Read the probe status in `probes.json`. A `Rejected` result identifies a
 compiler feature that still needs work.
 
+## From a typed function to a Windows executable
+
+The lowering test starts with the upstream [body writer](../compiler/body/src/writer.rt).
+It declares a local, assigns the sum of two byte constants and returns
+the result. The test passes this function through `known::admit_unproved`
+and [lowering](../compiler/lower/src/entries.rt), then inspects and
+serializes the resulting `mir::PackedFunction`. This exercises the
+boundary after type checking and elaboration. The input is constructed
+in memory and has no proof. The two optimization levels must produce
+the same serialized MIR.
+
+```powershell
+$opts = @{
+    StageCache = './build/compiler-cache'
+    ModuleCache = './build/checker-cache'
+    ArenaNodes = 24000000
+    BatchesPerCheck = 4
+}
+./stage0/TestCompilerCrate.ps1 lower @opts -Emitter $backend.Executable
+```
+
+With a native backend the driver compiles both serialized results,
+runs the AnTT model on each PE and checks both native results against
+42. The [34-file lowerer](../compiler/lower/src/lib.rt) test passed
+at `-O0` and `-O2` on ARM64 Windows. The 96-byte packed function,
+object and executable were each identical between the two runs.
+The extracted kit finds the bundled backend automatically. In a checkout
+build `$backend` as shown under [Packed MIR input](#packed-mir-input).
+Omitting the emitter in a checkout stops after the MIR comparison.
+
+## Borrow checker
+
+```powershell
+./stage0/TestCompilerCrate.ps1 borrowck @opts
+```
+
+This uses the same options and cached dependencies through `known` as
+the lowering test. The test compiles all 82 files of the [borrow
+checker](../compiler/borrowck/src/lib.rt), with the target declaration
+changed to Windows ARM64. It builds typed bodies with a named,
+immutable local and checks both the declaration and use spans of
+`UseOfUnassigned` and `AssignedTwice`. It also asks for the solution
+of a valid function and reuses the same scratch storage after errors.
+All 2,350 items translated. The native tests and allocation checks
+passed at both optimization levels. Stage 0 does not automatically
+apply the borrow checker to the programs it compiles.
+
 ## Resolver operations
 
 ```powershell
@@ -504,7 +604,9 @@ $cache = './rattle/windows-arm64/build/compiler-cache'
 ./rattle/windows-arm64/stage0/TestTypeValues.ps1 -Resolver -StageCache $cache
 ```
 
-The runtime test exercises checked signed arithmetic, stable sorting,
+The runtime test covers signed 128-bit hash keys, reverse integer ranges,
+mutable slice iteration, masks wider than 64 bits, checked signed
+arithmetic, stable sorting,
 borrowed and owned collection extension, map iteration, one-time
 initialization and the fixed-width hexadecimal values used in shim
 names. The ordered map stores key-value pairs in a sorted vector.
@@ -675,6 +777,14 @@ Each process reads the preceding module with the resolved items, MIR
 definitions and runtime bindings. By default the driver regenerates them
 on each build. Memory and disk use grow with the cumulative state.
 
+PowerShell loads [SourceText.cs](stage0/SourceText.cs) with `Add-Type`.
+It encodes printable ASCII and line feeds using the reference prelude's
+`text`. Quotes and backslashes are escaped. All other source bytes are
+decimal integers. Large item tables also use `text` for complete ASCII
+lists. The [round-trip test](stage0/TestSourceText.ps1) checks both
+encodings in AnTT, including all 256 byte values. It requires the checker
+with multi-name `nf --whole` support.
+
 For `-Staged -Collections`, the runtime build writes a temporary
 `RuntimeCore.antt` and starts a fresh process for `std`. This avoids
 keeping both crates' elaboration work in one checker process. Layer 0
@@ -693,6 +803,15 @@ For example, `-BatchSize @{ syntax=160; encoding=300; expansion=120 }`
 streams all three libraries. Streaming starts at the first library
 with a batch size. Any intermediate library without its own setting
 uses 160 items per batch.
+
+For a large library, `-SplitNames resolve` with `-StreamBatches` and
+`-BatchSize @{ resolve=80 }` checks declarations and resolves imports
+in a separate AnTT process. The driver saves the new items and indexes
+in `ImportedN.antt`. The next process restores access to earlier items
+and checks headers before translating any bodies. Both steps use the
+same [reference passes](../reference/src/Names/Crates.antt) as the
+combined build. A cached import checkpoint can survive a failed header
+check. Supply an explicit batch size for each name in `-SplitNames`.
 
 The driver translates each group against its crate's resolved item
 table. It writes the original MIR and instruction blocks to disk as
@@ -725,6 +844,15 @@ the smaller fragments directly. A rejected definition stops the build.
 Pass the offset reported by the driver to
 `InspectPending.ps1 -Skip` against the original `PendingN.antt`.
 
+For repeated translation against the same large snapshot, pass
+`-ModuleCache <directory>` with `-StreamBatches` to let AnTT reuse
+elaborated modules between fragment checks. The default passes
+`--no-cache`. Use a trusted local directory. AnTT accepts cached
+kernel items on trust and reports this in the fragment logs. The
+driver restores the caller's `ANTT_CACHE_DIR` after each invocation.
+Name resolution, header and final assembly checks still use
+`--no-cache`. This is separate from the cache of finished translations.
+
 Use `-StageCache <directory>` with `-Staged` to reuse completed dependencies
 from a trusted local directory. Only use a cache you control. The key
 covers the checker, staged driver, mounted projects, target, runtime,
@@ -739,7 +867,9 @@ its methods and its `Model` and `Clone` implementations from
 survives its original owner, verifies reference counts and compares MIR,
 instruction selection and LLVM byte for byte across single-pass, staged
 and streamed builds. A second comparison includes two streamed crates
-and a generic call across their boundary. The cache test injects a
+with separate import and header checks and a generic call across their
+boundary. The grouped cache test also damages a saved header checkpoint
+and checks that the import pass is reused. The cache test injects a
 resource failure and checks that smaller batches give identical output.
 The [full encoding test](#compiler-encoding) also checks the shared decoder
 with the actual upstream module.
@@ -749,7 +879,10 @@ with the actual upstream module.
 If a batched translation fails after resolving names, the last
 `PendingN.antt` still holds the unprocessed items. Point the inspector
 at that file. Use the same batch size as the failed step or a smaller
-range with `-Skip` and `-Count`.
+range with `-Skip` and `-Count`. For a wider range, `-Count 701`
+with `-BatchesPerCheck 4` loads the snapshot once and inspects four
+contiguous ranges with independent evaluation limits. This option
+requires a checker with multi-name `nf --whole` support.
 
 ```powershell
 ./rattle/windows-arm64/stage0/InspectPending.ps1 ./output/src/Pending10.antt -Count 220

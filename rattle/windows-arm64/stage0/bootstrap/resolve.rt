@@ -1,0 +1,51 @@
+#![targets("aarch64-windows")]
+use base::{ItemId, SourceFile};
+use pool::Pool;
+use resolve::{BuildTarget, Error, Interface, Source, resolve_crate};
+use std::sync::Arc;
+use syntax::parse_source;
+
+fn main() -> u8 {
+    let app = ItemId::root("app");
+    let child = app.child("model");
+    let pool = Pool::new(1);
+    let Ok(root) = SourceFile::new(String::from(
+        "#![targets(\"aarch64-windows\")] mod model; use model::Byte; pub fn read(x: Byte) -> u8 { x.0 }"
+    )) else { return 1; };
+    let Ok(module) = SourceFile::new(String::from("pub struct Byte(pub u8);")) else { return 2; };
+    let root = Arc::new(parse_source(root));
+    let module = Arc::new(parse_source(module));
+    if !root.file().errors().is_empty() || !module.file().errors().is_empty() { return 3; }
+    let inputs = [Source::new(app, &root), Source::new(child, &module)];
+    let resolved = resolve_crate(&pool, "app", &inputs, &[]);
+    if !resolved.errors.is_empty() || resolved.impls.is_none() { return 4; }
+    if resolved.definitions.targets() != &[BuildTarget::Arm64Windows] { return 5; }
+    let items = resolved.definitions.items();
+    if items.find(child.child("Byte")).is_none() || items.find(app.child("read")).is_none() {
+        return 6;
+    }
+    let Ok(bad) = SourceFile::new(String::from("pub fn bad(x: Missing) -> u8 { 0 }")) else { return 7; };
+    let bad = Arc::new(parse_source(bad));
+    if !bad.file().errors().is_empty() { return 8; }
+    let failed = resolve_crate(&pool, "app", &[Source::new(app, &bad)], &[]);
+    if !failed.errors.iter().any(|d| d.error == Error::UnknownName) { return 9; }
+
+    // Export the first crate's public function. A dependent crate can
+    // import it on ARM64, but must reject it for a Linux-only build.
+    let deps = [Interface::new(&resolved.definitions, &pool)];
+    let Ok(client) = SourceFile::new(String::from(
+        "#![targets(\"aarch64-windows\")] pub use app::read;"
+    )) else { return 10; };
+    let client = Arc::new(parse_source(client));
+    let consumer = ItemId::root("client");
+    let good = resolve_crate(&pool, "client", &[Source::new(consumer, &client)], &deps);
+    if !good.errors.is_empty() || good.impls.is_none() { return 11; }
+    let Ok(other) = SourceFile::new(String::from(
+        "#![targets(\"x86_64-linux\")] pub use app::read;"
+    )) else { return 12; };
+    let other = Arc::new(parse_source(other));
+    let rejected = resolve_crate(&pool, "client", &[Source::new(consumer, &other)], &deps);
+    let incompatible = Error::DependencyLacksTarget(BuildTarget::X64Linux);
+    if !rejected.errors.iter().any(|d| d.error == incompatible) { return 13; }
+    42
+}

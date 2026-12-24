@@ -4,11 +4,14 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory,Position=0)]
-    [ValidateSet('expansion','types','traits','layout',IgnoreCase=$false)][string]$Crate,
+    [ValidateSet('expansion','types','traits','layout','foreign','field_order','resolve','lower','borrowck',IgnoreCase=$false)][string]$Crate,
     [string]$Checker,
+    [string]$Emitter,
     [ValidateRange(1,64)][int]$MemoryGiB = 8,
     [ValidateRange(1,100000000)][int]$ArenaNodes = 14000000,
     [string]$StageCache,
+    [string]$ModuleCache,
+    [ValidateRange(1,16)][int]$BatchesPerCheck = 1,
     [switch]$MirOnly
 )
 $ErrorActionPreference = 'Stop'
@@ -31,14 +34,47 @@ if ($Crate -eq 'layout') {
     $edges = @{ app=@('std','base','limits','syntax','expansion') }
 } else {
     $labels = @('compiler/encoding','compiler/pool/parallel','compiler/types')
-    $sizes = @{ types=160 }
+    $sizes = @{ types=80 }
     $edges = @{ app=@('std','types') }
     if ($Crate -eq 'traits') {
         $labels += 'compiler/traits'
         $sizes.traits = 120
         $edges.app += 'traits'
+    } elseif ($Crate -in 'foreign','field_order','resolve','lower','borrowck') {
+        $labels += 'compiler/backend/abi/ffi/foreign'
+        $sizes.mir = 160
+        $sizes.foreign = 100
+        $edges.app += 'base',$Crate
+        if ($Crate -in 'field_order','resolve') {
+            $labels += 'compiler/lower/order:field_order'
+            $sizes.layout = 120
+            $sizes.field_order = 90
+        }
+        if ($Crate -in 'lower','borrowck') {
+            $labels += 'compiler/backend/object','compiler/body','compiler/known',"compiler/$Crate"
+            $sizes.body = 140
+            $sizes.known = 120
+        }
+        if ($Crate -eq 'borrowck') {
+            $sizes.borrowck = 80
+            $edges.app += 'body'
+        }
+        if ($Crate -eq 'lower') {
+            $sizes.lower = 100
+            $edges.app += 'body','known','mir','encoding'
+        }
+        if ($Crate -eq 'resolve') {
+            $labels += 'compiler/syntax','compiler/syntax/expand:expansion','compiler/traits','compiler/resolve'
+            $sizes.syntax = 160
+            $sizes.expansion = 120
+            $sizes.traits = 120
+            $sizes.resolve = 80
+            $edges.app += 'pool','syntax'
+        }
     }
 }
+$split = @()
+if ($Crate -eq 'resolve') { $split = @('resolve') }
 $ordered = [ordered]@{}
 foreach ($label in $labels) {
     foreach ($dep in Get-BootstrapGraph $label) { $ordered[$dep.Label] = $dep }
@@ -60,7 +96,36 @@ $libraries = foreach ($dep in $ordered.Values) {
 }
 $built = & "$win/Stage0.ps1" "$PSScriptRoot/bootstrap/$Crate.rt" -Library $libraries -Dependencies $edges `
     -Backend LLVM -Runtime -Collections -Directory "$root/out" -Checker $Checker -MemoryGiB $MemoryGiB `
-    -Staged -StageCache $StageCache -StreamBatches -BatchSize $sizes -ArenaNodes $ArenaNodes `
-    -StackReserveMiB 32 -Optimization 0 -Run:(!$MirOnly) -MirOnly:$MirOnly
+    -Staged -StageCache $StageCache -StreamBatches -BatchesPerCheck $BatchesPerCheck -BatchSize $sizes -ArenaNodes $ArenaNodes `
+    -ModuleCache $ModuleCache -SplitNames $split -StackReserveMiB 32 -Optimization 0 -Run:(!$MirOnly) -MirOnly:$MirOnly
 if ($MirOnly) { return $built }
 Test-BootstrapProgram $built $Crate $root
+if ($Crate -eq 'lower') {
+    foreach ($level in 0,2) {
+        & "$root/check$level.exe" "$root/typed$level.rmi"
+        if ($LASTEXITCODE -ne 42) { throw "Writing lowered MIR at -O$level failed ($LASTEXITCODE)." }
+    }
+    if ((Get-FileHash "$root/typed0.rmi").Hash -cne (Get-FileHash "$root/typed2.rmi").Hash) {
+        throw 'Lowering produced different packed MIR at the two optimization levels.'
+    }
+    if (!$Emitter) {
+        . "$win/Tools.ps1"
+        $Emitter = Get-PackagedTool rattle-arm64
+    }
+    if ($Emitter) {
+        $programs = foreach ($level in 0,2) {
+            $program = & "$win/CompileArm64.ps1" "$root/typed$level.rmi" -Directory "$root/native$level" `
+                -Checker $Checker -Emitter $Emitter -Run
+            if ($program.NativeExit -ne 42 -or $program.ModelExit -ne 42) {
+                throw "Incorrect lowered program result at -O$level."
+            }
+            $program
+        }
+        foreach ($kind in 'Object','Executable') {
+            if ((Get-FileHash $programs[0].$kind).Hash -cne (Get-FileHash $programs[1].$kind).Hash) {
+                throw "Different $kind from the two lowering builds."
+            }
+        }
+        $programs[1]
+    }
+}
