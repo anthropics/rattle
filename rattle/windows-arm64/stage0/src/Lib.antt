@@ -10,7 +10,12 @@ from RattleLanguage.Target use Platform, arm64_windows, platform_name, x64_linux
 from RattleReference.Names.Items use EffortConfig, Item, Items, a_function, lang, own_arguments, since
 from RattleReference.Encoding.BuiltIn use Definition, built_ins_at, of_code, of_impl, of_type, of_static
 from RattleReference.Encoding.Numbering use arrays, pointers, tuples
-from RattleReference.Names.Crates use Crate, main_of
+from RattleReference.Names.Crates use Crate, main_of, add_crate
+from Rattle.syntax.specs.Characters use has_forbidden
+from RattleReference.Checks.Layouts use check_layouts
+from RattleReference.Program.Definitions use define
+from RattleReference.Program.Linking use link
+from RattleReference.Prelude use for_each, take, try_flat_map, ◌-◌
 from RattleReference.Names.Queries use result_of
 from RattleReference.Traits use normalize_fully, param_env
 from RattleReference.Types use leaf, of_named, same
@@ -114,7 +119,37 @@ extend earlier dependencies (name, sources) = do
       (record { name = name; dependencies = dependencies; files = sources })
   pure (record earlier { program = next; names = name ∷ earlier.names })
 
-abbrev pub checkpoint : Result Stage → String × String × Option Stage
+-- Split the reference compile_crate at item boundaries. A batch sees all
+-- headers, including later items. Layout checks wait for every definition.
+pub record Pending : Type 0 where
+  pub remaining : ℕ
+  pub stage : Stage
+  pub own : List Definition
+
+abbrev pub resolve_stage : Stage → List Text → (Text × Files) → Result Pending
+resolve_stage earlier dependencies (name, sources) = do
+  for_each sources λ file. require (not (has_forbidden file.1)) "a misleading character"
+  let base = earlier.program
+  items ← add_crate base.items (record { name = name; dependencies = dependencies; files = sources })
+  let stage : Stage = record earlier { program.items = items; names = name ∷ earlier.names }
+  pure (record { remaining = items.count - base.items.count; stage = stage; own = [] })
+
+abbrev pub translate_stage : Pending → ℕ → Result Pending
+translate_stage work size = do
+  let items = work.stage.program.items
+  let own = since (items.count - work.remaining) items
+  batch ← try_flat_map (take size own) (define items)
+  pure (record work { remaining = work.remaining - size; own = work.own ++ batch })
+
+abbrev pub finish_stage : Pending → Result Stage
+finish_stage work = do
+  require (work.remaining == 0) "incomplete crate"
+  let earlier = work.stage.program
+  let program : Compiled = record earlier { definitions = work.own ++ earlier.definitions }
+  check_layouts (link (λ _. none) program).declarations work.own
+  pure (record work.stage { program = program })
+
+abbrev pub checkpoint : {A : Type 0} → Result A → String × String × Option A
 checkpoint step = elim (step tt) [
   | accepted (value, _) ↦ ("ok", "", some value)
   | refused (Failure.invalid why) ↦ ("invalid", why, none)

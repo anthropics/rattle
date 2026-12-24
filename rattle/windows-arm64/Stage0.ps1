@@ -12,6 +12,8 @@ param(
     [switch]$StreamOnly,
     [switch]$Collections,
     [switch]$Staged,
+    [string]$StageCache,
+    [hashtable]$BatchSize = @{},
     [hashtable]$Dependencies = @{},
     [switch]$MirOnly,
     [switch]$Run,
@@ -28,6 +30,8 @@ if ($StreamOnly -and !$Runtime) { throw '-StreamOnly requires -Runtime.' }
 if ($Collections -and (!$Runtime -or $StreamOnly)) { throw '-Collections requires the full -Runtime profile.' }
 if ($Staged -and $Backend -ne 'LLVM') { throw '-Staged requires -Backend LLVM.' }
 if ($Dependencies.Count -and !$Staged) { throw '-Dependencies requires -Staged.' }
+if ($BatchSize.Count -and !$Staged) { throw '-BatchSize requires -Staged.' }
+if ($StageCache -and !$Staged) { throw '-StageCache requires -Staged.' }
 if ($Runtime -and ($Backend -ne 'LLVM' -or $Target -ne 'aarch64-windows')) {
     throw 'The Windows runtime requires -Backend LLVM -Target aarch64-windows.'
 }

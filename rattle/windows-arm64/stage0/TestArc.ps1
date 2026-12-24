@@ -16,7 +16,12 @@ $options = @{
 }
 $direct = & "$win/Stage0.ps1" @options -Directory "$dir/direct"
 $graph = @{ shared_bytes=@('std'); app=@('shared_bytes','std') }
-$staged = & "$win/Stage0.ps1" @options -Staged -Dependencies $graph -Directory "$dir/staged"
+$staged = & "$win/Stage0.ps1" @options -Staged -Dependencies $graph -Directory "$dir/staged" `
+    -BatchSize @{ shared_bytes=8 }
+if (!(Test-Path -LiteralPath "$dir/staged/stage-1-names.log") -or
+    @(Get-ChildItem "$dir/staged" -Filter 'stage-1-*.log').Count -lt 3) {
+    throw 'Expected multiple translation batches for SharedBytes.'
+}
 if ($direct.NativeExit -ne 42 -or $staged.NativeExit -ne 42) { throw 'SharedBytes failed.' }
 foreach ($name in 'app.mir','selection.txt','program.ll') {
     if ((Get-FileHash "$dir/direct/$name").Hash -ne (Get-FileHash "$dir/staged/$name").Hash) {

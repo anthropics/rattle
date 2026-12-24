@@ -1,3 +1,59 @@
+# Entries are trusted local compiler state, like the source checkout. The
+# content digest catches interrupted writes and disk corruption.
+function Get-StageKey([string]$Text) {
+    [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Text)))
+}
+
+function Get-StageEnvironmentKey {
+    $pending = [Collections.Generic.Queue[string]]::new()
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($path in $project.mounts.Values) { $pending.Enqueue([IO.Path]::GetFullPath("$dir/$path")) }
+    $sources = [Collections.Generic.List[string]]::new()
+    $sources.Add($Checker)
+    $sources.Add("$PSScriptRoot/../Stage0.ps1")
+    $sources.Add("$PSScriptRoot/Stages.ps1")
+    while ($pending.Count) {
+        $base = $pending.Dequeue()
+        if (!$seen.Add($base)) { continue }
+        $file = "$base/antt-project.json"
+        $sources.Add($file)
+        $config = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json -AsHashtable
+        if ($config.Contains('mounts')) {
+            foreach ($path in $config.mounts.Values) {
+                $pending.Enqueue([IO.Path]::GetFullPath("$base/$path"))
+            }
+        }
+        foreach ($path in [IO.Directory]::EnumerateFiles("$base/src", '*.antt', [IO.SearchOption]::AllDirectories)) {
+            $sources.Add($path)
+        }
+    }
+    $sources.Sort([StringComparer]::Ordinal)
+    $manifest = foreach ($path in $sources) {
+        "$((Get-FileHash -LiteralPath $path).Hash) $path"
+    }
+    Get-StageKey ($manifest -join "`n")
+}
+
+function Restore-Stage([string]$Key, [string]$Destination) {
+    foreach ($entry in [IO.Directory]::EnumerateFiles($cacheDir, "$Key.*.antt")) {
+        $digest = [IO.Path]::GetFileNameWithoutExtension($entry).Split('.')[-1]
+        if ((Get-FileHash -LiteralPath $entry).Hash -ceq $digest) {
+            [IO.File]::Copy($entry,$Destination,$true)
+            return $true
+        }
+    }
+    $false
+}
+
+function Publish-Stage([string]$Key, [string]$Source) {
+    $digest = (Get-FileHash -LiteralPath $Source).Hash
+    $temp = "$cacheDir/$([guid]::NewGuid()).tmp"
+    try {
+        [IO.File]::Copy($Source,$temp)
+        [IO.File]::Move($temp,"$cacheDir/$Key.$digest.antt",$true)
+    } finally { [IO.File]::Delete($temp) }
+}
+
 # Each module contains the reference compiler's checked state through one
 # dependency. The next process imports just that module and its new source.
 function New-StageInput([string]$CoreText, [string]$StdText, [string[]]$Crates, [string]$AppText) {
@@ -27,23 +83,24 @@ use RattleReference.Types as T
 from RattleReference.Tries use branch, empty
 from RattleReference.Prelude use [], flat_map, text, ◌∷◌, some, none, true, false, Option, String
 from RattleLanguage.Target use arm64_windows, x64_linux
-from WinStage0 use Stage
+from WinStage0 use Stage, Pending
 '@
-    $prefix = ''
-    $step = "start $platform $CoreText ($StdText)"
-    $file = "$dir/src/Lib.antt"
-    for ($i = 0; $i -le $Crates.Count; ++$i) {
-        $label = if (!$i) { 'runtime' } else { $names[$i + 2] }
+    foreach ($crate in $BatchSize.Keys) {
+        if ($crate -cnotin $names -or $crate -in 'core','std','app' -or [int]$BatchSize[$crate] -lt 1) {
+            throw "Expected a positive batch size for a library, got '$crate' with '$($BatchSize[$crate])'."
+        }
+    }
+    function Save-Stage([string]$Import, [string]$Expression, [string]$Type, [string]$Module, [string]$LogName) {
         $inputText = @"
-$prefix
+$Import
 $header
-from WinStage0 use checkpoint, start, extend
+from WinStage0 use checkpoint, start, extend, resolve_stage, translate_stage, finish_stage
 
-pub result : String × String × Option Stage
-result = checkpoint ($step)
+pub result : String × String × Option $Type
+result = checkpoint ($Expression)
 "@
         [IO.File]::WriteAllText($file, $inputText.ReplaceLineEndings("`n")+"`n")
-        $log = "$dir/stage-$i.log"
+        $log = "$dir/$LogName.log"
         $answer = & $Checker nf -j 1 --no-cache --whole --memory-limit "$($MemoryGiB)GiB" --step-limit 400000000000 $file result 2> $log
         if ($LASTEXITCODE) { throw "Stage $label failed. See $log." }
         $begin = '("ok", "", some '
@@ -56,9 +113,49 @@ result = checkpoint ($step)
         if ($answer.Contains('‹out of reach ')) { throw "Stage $label contains an unresolved AnTT name." }
         # The reference bootstrap drops inferred syntax-sort parameters on reload.
         $state = $answer.Substring($begin.Length, $answer.Length - $begin.Length - 1) -replace ' \{s = [^{}]*\}', ''
-        $saved = "$header`nabbrev pub saved : Stage`nsaved = $state`n"
-        [IO.File]::WriteAllText("$dir/src/Layer$i.antt", $saved.ReplaceLineEndings("`n"))
-        Write-Host "Saved $label in Layer$i.antt"
+        $saved = "$header`nabbrev pub saved : $Type`nsaved = $state`n"
+        [IO.File]::WriteAllText("$dir/src/$Module.antt", $saved.ReplaceLineEndings("`n"))
+        if ($Type -eq 'Pending') {
+            if ($state -cnotmatch '^record \{remaining = (\d+);') { throw "Missing item count for $label." }
+            return [int]$Matches[1]
+        }
+    }
+    if ($StageCache) {
+        $cacheDir = [IO.Directory]::CreateDirectory([IO.Path]::GetFullPath($StageCache,$PWD.Path)).FullName
+        $key = Get-StageEnvironmentKey
+    }
+    $prefix = ''
+    $step = "start $platform $CoreText ($StdText)"
+    $file = "$dir/src/Lib.antt"
+    for ($i = 0; $i -le $Crates.Count; ++$i) {
+        $label = if (!$i) { 'runtime' } else { $names[$i + 2] }
+        $restored = $false
+        $layer = "$dir/src/Layer$i.antt"
+        if ($StageCache) {
+            $key = Get-StageKey "$key`n$($BatchSize[$label])`n$step"
+            $restored = Restore-Stage $key $layer
+        }
+        if ($restored) {
+            Write-Host "Restored $label in Layer$i.antt"
+        } else {
+            if ($i -and $BatchSize.ContainsKey($label)) {
+                $size = [int]$BatchSize[$label]
+                $work = "Pending$i"
+                $resolve = "resolve_stage Layer$($i - 1).saved ($visible) $($Crates[$i - 1])"
+                $remaining = Save-Stage $prefix $resolve Pending $work "stage-$i-names"
+                $prefix = "pub mod $work"
+                while ($remaining -gt 0) {
+                    Write-Host "$label has $remaining items left"
+                    $before = $remaining
+                    $remaining = Save-Stage $prefix "translate_stage $work.saved $size" Pending $work "stage-$i-$before"
+                    if ($remaining -ge $before) { throw "No progress in $label." }
+                }
+                $step = "finish_stage $work.saved"
+            }
+            Save-Stage $prefix $step Stage "Layer$i" "stage-$i"
+            Write-Host "Saved $label in Layer$i.antt"
+            if ($StageCache) { Publish-Stage $key $layer }
+        }
         $prefix = "pub mod Layer$i"
         $next = if ($i -lt $Crates.Count) { $names[$i + 3] } else { 'app' }
         $visible = if ($edges.ContainsKey($next)) { $edges[$next] } else { "Layer$i.saved.names" }
