@@ -19,14 +19,23 @@ if (!$Emitter) { $Emitter = Get-PackagedTool rattle-arm64 }
 if (!$Emitter) { throw 'Build stage0/BuildArm64Backend.ps1 and pass its Executable path to -Emitter.' }
 $Emitter = (Resolve-Path -LiteralPath $Emitter).Path
 if (!$Directory) { $Directory = "$PSScriptRoot/build/arm64/$([guid]::NewGuid())" }
-$front = & "$PSScriptRoot/Stage0.ps1" $Source -Library $Library -Checker $Checker -Directory $Directory -MirOnly
-$dir = Split-Path -Parent $front.Mir
-$exe = [IO.Path]::ChangeExtension($front.Mir,'exe')
+if ($Source.EndsWith('.rmi', [StringComparison]::Ordinal)) {
+    if ($Library.Count) { throw 'A packed MIR program must already contain every function.' }
+    $inputPath = (Get-Item -LiteralPath $Source -ErrorAction Stop).FullName
+    $dir = [IO.Directory]::CreateDirectory([IO.Path]::GetFullPath($Directory,$PWD.Path)).FullName
+    $front = [pscustomobject]@{ Mir=$inputPath; Target='aarch64-windows' }
+} else {
+    $front = & "$PSScriptRoot/Stage0.ps1" $Source -Library $Library -Checker $Checker -Directory $Directory -MirOnly
+    $dir = Split-Path -Parent $front.Mir
+    $inputPath = "$dir/selection.txt"
+}
+$output = Join-Path $dir ([IO.Path]::GetFileName($front.Mir))
+$exe = [IO.Path]::ChangeExtension($output,'exe')
 $candidate = "$dir/candidate-$([guid]::NewGuid()).exe"
-$object = [IO.Path]::ChangeExtension($front.Mir,'rto')
+$object = [IO.Path]::ChangeExtension($output,'rto')
 try {
     # Direct emits one closed program, named identically at both steps.
-    $message = & $Emitter object --baseline --crate-name app --output $object "$dir/selection.txt" 2>&1 | Out-String
+    $message = & $Emitter object --baseline --crate-name app --output $object $inputPath 2>&1 | Out-String
     if ($LASTEXITCODE) { throw "ARM64 object step failed ($LASTEXITCODE). $message" }
     $message = & $Emitter link --unproved --crate-name app --output $candidate $object 2>&1 | Out-String
     if ($LASTEXITCODE) { throw "ARM64 link step failed ($LASTEXITCODE). $message" }

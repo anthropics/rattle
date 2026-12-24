@@ -12,17 +12,29 @@ fn number(bytes: &[u8]) -> Option<(usize, &[u8])> {
     Some((n, bytes.split_at(i).1))
 }
 
+// Native MIR selection carries full-width compiler item IDs, without
+// passing them through the decimal parser for the AnTT wire format.
+pub type Op = (&'static [u8], usize, usize);
+
 #[derive(Drop)]
 pub struct Reader<'a> {
     rest: &'a [u8],
+    selected: &'a [Op],
 }
 
 impl<'a> Reader<'a> {
-    pub fn new(rest: &'a [u8]) -> Self { Reader { rest } }
+    pub fn new(rest: &'a [u8]) -> Self { Reader { rest, selected: &[] } }
 
-    pub fn done(&self) -> bool { self.rest == b"[]\n" }
+    pub fn native(selected: &'a [Op]) -> Self { Reader { rest: b"[]\n", selected } }
+
+    pub fn done(&self) -> bool { self.selected.is_empty() && self.rest == b"[]\n" }
 
     pub fn next(&mut self) -> Option<(&'a [u8], usize, usize)> {
+        if !self.selected.is_empty() {
+            let (op, a, b) = self.selected[0];
+            self.selected = self.selected.split_at(1).1;
+            return Some((op, a, b));
+        }
         let start = self.rest.strip_prefix(b"(\"")?;
         let i = start.iter().position(|byte| *byte == 34)?;
         let (op, after) = start.split_at(i);

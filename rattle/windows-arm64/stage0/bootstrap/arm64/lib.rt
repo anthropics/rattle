@@ -36,7 +36,7 @@ fn table_decl() -> Declaration {
     Declaration::new(Symbol::Static(ItemId::from_bits(2)), Name::new(".pdata"), Vec::new())
 }
 
-fn object(name: &str, selection: &[u8], pool: &Pool) -> Result<Rope, String> {
+fn object(name: &str, selection: selection::Reader<'_>, pool: &Pool) -> Result<Rope, String> {
     let Some((text, unwind)) = emit::compile(selection) else {
         return Err(String::from("error: unsupported or malformed Direct selection"));
     };
@@ -89,13 +89,18 @@ pub fn compile(arguments: &Arguments<'_>, pool: &Pool) -> Result<(), String> {
     let name = arguments.crate_name;
     let build = match arguments.step {
         Step::Object if matches!(arguments.level(), Level::Baseline)
-            && path.ends_with(".txt") && output.ends_with(".rto") => true,
+            && (path.ends_with(".txt") || path.ends_with(".rmi")) && output.ends_with(".rto") => true,
         Step::Link if path.ends_with(".rto") && output.ends_with(".exe") => false,
-        _ => return Err(String::from("error: expected object --baseline (.txt to .rto) or link --unproved (.rto to .exe)")),
+        _ => return Err(String::from("error: expected object --baseline (.txt or .rmi to .rto) or link --unproved (.rto to .exe)")),
     };
     let input = fs::read(path).map_err(|error| cannot("read", path, &error))?;
-    let result = if build {
-        object(name, &input, pool)?
+    let result = if build && path.ends_with(".rmi") {
+        let Some(ops) = packed::select(&input) else {
+            return Err(String::from("error: unsupported or malformed packed MIR"));
+        };
+        object(name, selection::Reader::native(&ops), pool)?
+    } else if build {
+        object(name, selection::Reader::new(&input), pool)?
     } else {
         let Some(image) = link(name, &input, pool) else {
             return Err(format!("error: invalid ARM64 object for {name}"));
