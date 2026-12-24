@@ -7,3 +7,12 @@ pub mod env {
 pub mod prelude {
     pub use crate::{Vec, vec};
 }
+
+// Stream filters use copyable elements and need no per-element cleanup.
+unsafe impl<T: core::Copy> vec::Element for T {
+    unsafe fn drop_elements(data: *mut T, len: usize) {}
+}
+
+impl<T: core::Copy> Vec<T> {
+    pub fn truncate(&mut self, len: usize) { self.len = self.len.min(len); }
+}

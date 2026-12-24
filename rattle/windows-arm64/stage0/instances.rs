@@ -11,6 +11,7 @@ pub(super) struct Instances {
     ids: BTreeMap<Key, usize>,
     pending: Vec<Key>,
     methods: BTreeMap<Slot, Key>,
+    parts: BTreeMap<usize, Vec<Term>>,
     tuples: BTreeMap<Vec<Ty>, usize>,
     next: usize,
 }
@@ -99,7 +100,9 @@ impl Reader<'_> {
         self.ops = &self.ops[n..];
         Ok(args)
     }
-    fn generics(&mut self, instances: &mut Instances) -> Result<()> {
+    // A projection may depend on a witness later in the worklist. Return
+    // its ID to suspend this definition until the witness is instantiated.
+    fn generics(&mut self, instances: &mut Instances) -> Result<Option<usize>> {
         let Op("terms", count, params) = self.next()? else {
             return Err("missing terms".into());
         };
@@ -117,6 +120,19 @@ impl Reader<'_> {
                     self.next()?;
                     let args = self.arguments(n)?;
                     Term::Witness(instances.request((id, args))?)
+                }
+                Some(Op("part", witness, slot)) => {
+                    self.next()?;
+                    let Some(&Term::Witness(id)) = self.terms.get(witness) else {
+                        return Err(format!("invalid projection witness {witness}"));
+                    };
+                    let Some(parts) = instances.parts.get(&id) else {
+                        return Ok(Some(id));
+                    };
+                    parts
+                        .get(slot)
+                        .cloned()
+                        .ok_or_else(|| format!("missing part {slot} of witness {id}"))?
                 }
                 Some(Op("tuple", n, _)) => {
                     self.next()?;
@@ -136,7 +152,7 @@ impl Reader<'_> {
             };
             self.terms.push(item);
         }
-        Ok(())
+        Ok(None)
     }
 }
 
@@ -176,6 +192,7 @@ pub(super) fn collect<'a>(
     let mut bodies = vec![];
     let mut statics = vec![];
     let mut calls = Vec::new();
+    let mut waiting: BTreeMap<usize, Vec<Key>> = BTreeMap::new();
     loop {
         let Some((source, args)) = roots.pop().or_else(|| instances.pending.pop()) else {
             // All witnesses discovered so far now have their method tables.
@@ -192,10 +209,22 @@ pub(super) fn collect<'a>(
             .get(&source)
             .ok_or_else(|| format!("unknown definition {source}"))?;
         let mut r = Reader { ops, terms: args };
-        r.generics(instances)?;
+        let params = r.terms.len();
+        if let Some(witness) = r.generics(instances)? {
+            // Restart with the original parameters. Applications created
+            // while reading the prefix are already interned.
+            r.terms.truncate(params);
+            waiting.entry(witness).or_default().push((source, r.terms));
+            continue;
+        }
         if kind == "impl" {
             // The witness carries the implementation's type arguments.
             // Each slot selects its own list of terms for the target function.
+            let parts = r.expect("parts")?;
+            instances.parts.insert(id, r.arguments(parts)?);
+            if let Some(dependents) = waiting.remove(&id) {
+                roots.extend(dependents);
+            }
             let count = r.expect("methods")?;
             for slot in 0..count {
                 let Op("target", callee, arity) = r.next()? else {
@@ -250,6 +279,9 @@ pub(super) fn collect<'a>(
             }
             bodies.push((id, r));
         }
+    }
+    if let Some(id) = waiting.keys().next() {
+        return Err(format!("cyclic or missing projection witness {id}"));
     }
     for (fields, id) in std::mem::take(&mut instances.tuples) {
         module.structs.insert(id, vec![fields]);

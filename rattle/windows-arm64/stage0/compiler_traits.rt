@@ -138,3 +138,10 @@ pub mod iter {
         }
     }
 }
+
+impl<A: PartialEq, B: PartialEq> PartialEq for (A, B) {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0 && self.1 == other.1
+    }
+}
+impl<A: Eq, B: Eq> Eq for (A, B) {}

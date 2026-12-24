@@ -174,14 +174,18 @@ fn main() -> u8 {
     $limitsTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/limits.rt" -Raw
     Invoke-Probe limits -Library compiler/limits -Native -Main $limitsTest
     Invoke-Probe base -Library compiler/base
-    Invoke-Probe base_reports -Module compiler/base/src/span.rt,compiler/base/src/diagnostics.rt -Main @'
+    $reportTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/reports.rt" -Raw
+    Invoke-Probe base_reports -Module compiler/base/src/span.rt,compiler/base/src/diagnostics.rt -Native -Main $reportTest
+    Invoke-Probe base_source -Library compiler/limits -Module compiler/base/src/span.rt,compiler/base/src/source.rt -Main @'
 mod span;
-mod diagnostics;
+mod source;
 pub use span::Span;
 fn main() -> u8 {
-    let mut reports = diagnostics::Diagnostics::new();
-    reports.report(Span::new(1, 2), 42u8);
-    reports.as_slice()[0].1
+    let Ok(file) = source::SourceFile::new(String::from("a\nβ")) else { return 1; };
+    let span = Span::new(0, 2);
+    let Some(text) = file.find_snippet(2, span) else { return 2; };
+    if text != "β" || file.line(2, span) != 2 || file.column(2, span) != 1 { return 3; }
+    42
 }
 '@
     Invoke-Probe base_span -Module compiler/base/src/span.rt -Native -Main @'
@@ -217,7 +221,10 @@ fn main() -> u8 {
     . "$PSScriptRoot/BootstrapSources.ps1"
     if ('base_values' -like $Probe) {
         Invoke-Probe base_values -Library compiler/limits -Native -Main (Get-BaseProbe) `
-            -Module compiler/base/src/boxed.rt,compiler/base/src/snapshot.rt,compiler/base/src/name.rt,compiler/base/src/buckets.rt
+            -Module @(
+                'compiler/base/src/id.rt','compiler/base/src/checked.rt','compiler/base/src/small_vec.rt',
+                'compiler/base/src/boxed.rt','compiler/base/src/snapshot.rt','compiler/base/src/name.rt','compiler/base/src/buckets.rt'
+            )
     }
     if ('bootstrap_arc' -like $Probe) {
         Invoke-Probe bootstrap_arc -Main ((Get-ArcProbe) + "`nfn main() -> u8 { check() }") -Native

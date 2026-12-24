@@ -51,10 +51,6 @@ function Get-ArcProbe {
 }
 
 function Get-BaseProbe {
-    # Include the upstream Id definition, every impl and table_is_full, stopping before IdVec.
-    $parts = Get-CompilerDefinitions 'base/src/id.rt' @(
-        '^use std::marker::\{Model, PhantomData\};.*?^pub fn table_is_full\(\) -> ! \{.*?^\}'
-    )
     # Buckets needs only the bit representation of ItemId, without the global claims log.
     $item = Get-CompilerDefinitions 'base/src/item.rt' @(
         '^#\[derive\(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash\)\]\npub struct ItemId \{.*?^\}',
@@ -63,7 +59,7 @@ function Get-BaseProbe {
         '^    #\[inline\]\n    pub fn to_bits\(self\).*?^    \}'
     )
     $main = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/base.rt" -Raw
-    @($main, $parts, $item[0], $item[1], 'impl ItemId {', $item[2], $item[3], '}') -join "`n"
+    @($main, $item[0], $item[1], 'impl ItemId {', $item[2], $item[3], '}') -join "`n"
 }
 
 function New-LimitsGraph([string]$Directory) {

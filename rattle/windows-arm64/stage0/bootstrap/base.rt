@@ -1,6 +1,11 @@
 #![targets("aarch64-windows")]
 use std::cmp::Ordering;
 use std::hash::Hasher;
+use std::marker::Model;
+
+mod id;
+mod checked;
+use id::{Id, IdVec, table_is_full};
 
 struct Table;
 struct Bytes { word: u64 }
@@ -32,6 +37,57 @@ fn check_id() -> u8 {
     for _ in (usize::MAX - 1)..usize::MAX { total += 1; }
     if total != 7 { return 8; }
     a.index() as u8
+}
+
+fn check_table() -> u8 {
+    if checked::to_u32(0) != 0 || checked::to_u32(u32::MAX as usize) != u32::MAX { return 12; }
+    let mut values = IdVec::<Table, String>::with_capacity(1);
+    if !values.is_empty() { return 1; }
+    let first = values.push(String::from("a"));
+    let second = values.push(String::from("b"));
+    let third = values.push(String::from("c"));
+    if first.index() != 0 || second.index() != 1 || third.index() != 2 { return 2; }
+    if let Some(_) = values.get(Id::new(3)) { return 3; }
+    let Some(found) = values.get(second) else { return 4; };
+    if found.as_str() != "b" { return 5; }
+    let mut copy = values.clone();
+    if copy != values { return 6; }
+    copy.at_mut(first).push_str("!");
+    if copy == values || values.at(first).as_str() != "a" { return 7; }
+    copy.truncate(4);
+    if copy.len() != 3 { return 8; }
+    copy.truncate(1);
+    if copy.push(String::from("new")) != second { return 9; }
+    let mut moved = IdVec::<Table, String>::from_vec(copy.into_vec());
+    if moved.as_slice()[0].as_str() != "a!" || moved.at(second).as_str() != "new" { return 10; }
+    moved.clear();
+    if !moved.is_empty() || moved.push(String::from("again")) != first { return 11; }
+    42
+}
+
+mod small_vec;
+use small_vec::SmallVec;
+
+fn check_small() -> u8 {
+    let mut list = SmallVec::<u8>::new();
+    if !list.as_slice().is_empty() || !list.as_slice().is_empty() { return 8; }
+    if let Some(_) = list.pop() { return 1; }
+    let prefix: &[u8] = &[1, 2, 3];
+    list.extend_from_slice(prefix);
+    let Some(last) = list.pop() else { return 2; };
+    if last != 3 { return 3; }
+    let mut inline = SmallVec::from_slice(prefix);
+    inline.push(4);
+    if inline.len() != limits::SMALL_VEC_ITEMS { return 4; }
+    inline.push(5);
+    inline.push(6);
+    let mut heap = SmallVec::from_slice(inline.as_slice());
+    let Some(last) = heap.pop() else { return 5; };
+    let expected: &[u8] = &[1, 2, 3, 4, 5];
+    if last != 6 || heap.as_slice() != expected { return 6; }
+    heap.truncate(0);
+    if !heap.is_empty() || inline.len() != 6 { return 7; }
+    42
 }
 
 mod boxed;
@@ -95,5 +151,7 @@ fn main() -> u8 {
     if check_snapshot() != 42 { return 3; }
     if check_name() != 42 { return 4; }
     if check_buckets() != 42 { return 5; }
+    if check_table() != 42 { return 6; }
+    if check_small() != 42 { return 7; }
     42
 }

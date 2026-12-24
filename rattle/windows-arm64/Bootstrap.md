@@ -66,7 +66,7 @@ The diagnostic does not identify a particular missing import.
 The library probes include their compiler dependencies in build order
 and use Windows Stage 0 [core](stage0/core.rt) and [std](stage0/std/lib.rt).
 By default the driver exposes all earlier libraries to each later one.
-Use `-Staged` to pass the direct dependencies from the inventory. The thirteen
+Use `-Staged` to pass the direct dependencies from the inventory. The fourteen
 native controls run generated code. The other probes request MIR only.
 
 | Input | Change in the probe | Result |
@@ -77,9 +77,10 @@ native controls run generated code. The other probes request MIR only.
 | [limits](../compiler/limits/src/lib.rt) | Windows target, compiler configuration and diagnostics | Native exit 42 |
 | [machine](../compiler/backend/x86/machine/src/lib.rt) | Windows target, register and width data types | Native exit 42 |
 | [base_span](../compiler/base/src/span.rt) | Source span module, equality and debug formatting | Native exit 42 |
-| [base_values](stage0/bootstrap/base.rt) | Typed indices, boxes, snapshots, names and bucket lookups | Native exit 42 |
-| [base_reports](../compiler/base/src/diagnostics.rt) | Diagnostics and source spans | A bound doesn't hold |
-| [base](../compiler/base/src/lib.rt) | Windows target, complete crate | A bound doesn't hold |
+| [base_values](stage0/bootstrap/base.rt) | Typed tables, checked counts, small vectors, boxes, snapshots, names and bucket lookups | Native exit 42 |
+| [base_reports](stage0/bootstrap/reports.rt) | Diagnostics with owned messages and source spans | Native exit 42 |
+| [base_source](../compiler/base/src/source.rt) | UTF-8 snippets, lines and columns | A bound doesn't hold |
+| [base](../compiler/base/src/lib.rt) | Windows target, complete crate | No such method |
 | [memo](../compiler/base/memo/src/lib.rt) | Windows target, fill a memo twice and read the first value | Native exit 42 |
 | [bootstrap_arc](stage0/bootstrap/arc.rt) | Share file ranges using the compiler's `SharedBytes` type | Native exit 42 |
 | [file_header](../compiler/cli/header/src/lib.rt) | Windows target, header and version round trip | Native exit 42 |
@@ -186,13 +187,14 @@ captures UTF-16 console writes, simulates short writes and tests a missing
 stderr handle. The compiler's full diagnostic renderer still needs other
 crates and formatting features such as padded hexadecimal.
 
-## Compiler limits and source spans
+## Compiler limits, tables and diagnostics
 
 ```powershell
 ./rattle/windows-arm64/stage0/TestLimits.ps1
 ./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Probe base_span
 ./rattle/windows-arm64/stage0/TestBase.ps1
 ./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Probe base_reports
+./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Probe base_source
 ./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Staged -Probe base
 ```
 
@@ -203,24 +205,29 @@ checks default settings, minimum search depth, saturating multiplication,
 128-bit constants and the name and message of a limit. It runs the same
 LLVM at `-O0` and `-O2`.
 
-The separate `base_span` test uses the compiler's `Span` type and exercises
-named and tuple fields. [TestBase.ps1](stage0/TestBase.ps1) runs the
-[base values test](stage0/bootstrap/base.rt) against staged `limits` and
-checks allocation balance at both optimization levels. It copies the
-complete `boxed`, `snapshot`, `name` and `buckets` modules. It extracts
-`Id<K>` and its implementations from [id.rt](../compiler/base/src/id.rt)
-and the `ItemId` definition, model and bit conversions from
-[item.rt](../compiler/base/src/item.rt). This omits `IdVec` and the claim log.
+The separate `base_span` test exercises named and tuple fields.
+[TestBase.ps1](stage0/TestBase.ps1) runs two programs with allocation
+checks at both optimization levels.
 
-The test checks marker sizes, ordering, little-endian writes to a generic
-hasher, independent cloned boxes, inline and heap-backed names, and lookup
-of empty and occupied buckets. Stage 0 erases the ghost members of `Owns`
-and `Model`. The complete `base` crate now resolves its imports and reaches
-a trait-bound error. The `base_reports` probe reproduces this diagnostic with
-only `Diagnostics<E>` and `Span`. The reference does not name the failing
-bound. One remaining gap is `Vec<(Span, E)>`. Stage 0 requires
-`vec::Element` for `Vec::new` and `push`, and lacks generic vector equality
-and debug formatting.
+* [Reports](stage0/bootstrap/reports.rt) uses the complete `span` and
+  `diagnostics` modules. It checks insertion order, equality through an
+  `Eq` bound and debug formatting for `Vec<(Span, String)>`. Shared reference
+  counts check when vector growth, truncation, clearing and reuse drop elements.
+* [Base values](stage0/bootstrap/base.rt) uses staged `limits` and the
+  complete `id`, `checked`, `small_vec`, `boxed`, `snapshot`, `name` and
+  `buckets` modules. It checks typed lookup, cloning and mutation of
+  `IdVec`, the inline-to-heap transition in `SmallVec`, marker sizes,
+  ordering, generic hashing, box cloning, names and bucket lookup.
+  The test extracts the `ItemId` definition, model and bit conversions
+  from [item.rt](../compiler/base/src/item.rt) and omits the claim log.
+
+Stage 0 erases the ghost members of `Owns` and `Model`. The staged build
+of the complete `base` crate reports `no such method` without identifying
+the call. The separate `base_source` probe hits a trait-bound error.
+Slicing a `&str` with `&s[start..start + len]` reproduces that error
+in isolation. [SourceFile](../compiler/base/src/source.rt) also needs
+checked UTF-8 ranges and iterator methods including `filter`, `rev` and
+`take_while`.
 
 ## Compiler memoization
 

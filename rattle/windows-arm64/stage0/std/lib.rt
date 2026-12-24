@@ -31,10 +31,6 @@ pub mod vec {
         unsafe fn drop_elements(data: *mut Self, len: usize);
     }
 
-    unsafe impl<T: core::Copy> Element for T {
-        unsafe fn drop_elements(data: *mut T, len: usize) {}
-    }
-
     // A zero-filled element must be a valid T.
     pub unsafe trait Zeroable {}
     unsafe impl Zeroable for u8 {}
@@ -67,6 +63,7 @@ pub struct Vec<T> {
 
 impl<T> Vec<T> {
     pub fn len(&self) -> usize { self.len }
+    pub fn is_empty(&self) -> bool { self.len == 0 }
 
     pub fn as_slice(&self) -> &[T] {
         unsafe { core::slice(self.data, self.len) }
@@ -75,9 +72,7 @@ impl<T> Vec<T> {
     pub fn as_mut_slice(&mut self) -> &mut [T] {
         unsafe { core::slice_mut(self.data, self.len) }
     }
-}
 
-impl<T: vec::Element> Vec<T> {
     pub fn new() -> Vec<T> { Vec::with_capacity(0) }
 
     pub fn with_capacity(capacity: usize) -> Vec<T> {
@@ -119,8 +114,6 @@ impl<T: core::Copy> Vec<T> {
         }
         self.len = end;
     }
-
-    pub fn truncate(&mut self, len: usize) { self.len = self.len.min(len); }
 }
 
 impl<T> core::DerefSlice for Vec<T> {

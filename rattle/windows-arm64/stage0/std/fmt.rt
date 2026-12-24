@@ -53,6 +53,29 @@ pub trait Debug {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result;
 }
 
+impl<A: Debug, B: Debug> Debug for (A, B) {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.write_str("(")?;
+        self.0.fmt(f)?;
+        f.write_str(", ")?;
+        self.1.fmt(f)?;
+        f.write_str(")")
+    }
+}
+
+impl<T: Debug> Debug for crate::Vec<T> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.write_str("[")?;
+        let mut i = 0usize;
+        while i < self.len() {
+            if i != 0 { f.write_str(", ")?; }
+            self[i].fmt(f)?;
+            i += 1;
+        }
+        f.write_str("]")
+    }
+}
+
 // The reference derive emits these calls for named and tuple fields.
 pub mod derived {
     use super::{Debug, Formatter, Result};
@@ -152,6 +175,10 @@ impl Debug for core::RefStr<'_> {
 
 impl Display for core::RefStr<'_> {
     fn append_to(&self, out: &mut String) { out.push_str(*self); }
+}
+
+impl Debug for String {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result { self.as_str().fmt(f) }
 }
 
 impl Display for String {

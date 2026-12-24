@@ -7,14 +7,6 @@ pub trait Suits<K> {
 
 pub use core::sync::{SetOnce, atomic};
 
-// Atomic words own no resources, but unlike Copy elements they cannot be duplicated.
-unsafe impl crate::vec::Element for atomic::AtomicU64 {
-    unsafe fn drop_elements(data: *mut Self, len: usize) {}
-}
-unsafe impl crate::vec::Element for atomic::AtomicUsize {
-    unsafe fn drop_elements(data: *mut Self, len: usize) {}
-}
-
 #[derive(Drop)]
 #[keyed_by(Suits)]
 pub struct KeyedOnce<K, T: Suits<K>> { cell: SetOnce<T> }

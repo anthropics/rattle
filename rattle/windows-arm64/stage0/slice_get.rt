@@ -1,4 +1,6 @@
 impl<'a, T> RefSlice<'a, T> {
+    pub fn first(self) -> Option<&'a T> { self.get(0usize) }
+
     pub fn get<U, I: SliceGet<'a, T, U>>(self, index: I) -> Option<U> {
         index.lookup(self)
     }

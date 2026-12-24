@@ -12,6 +12,18 @@ pub mod str {
 }
 
 pub mod alloc {
+    // The reference front end promotes borrows in generic functions into
+    // process-lifetime storage. Zero-sized values such as &[] need only
+    // a non-null address aligned for any supported element.
+    static EMPTY: u128 = 0;
+
+    #[lang = "allocate"]
+    fn allocate_one<T>() -> *mut T {
+        let bytes = core::ptr::size_of::<T>();
+        if bytes == 0 { return &raw const EMPTY as *mut T; }
+        crate::heap::allocate(bytes) as *mut T
+    }
+
     pub fn out_of_memory() -> ! { core::abort() }
 }
 
@@ -180,6 +192,11 @@ pub mod string {
         fn clone(&self) -> Self { String::from(self.as_str()) }
     }
 
+    impl PartialEq for String {
+        fn eq(&self, other: &Self) -> bool { self.as_str() == other.as_str() }
+    }
+    impl Eq for String {}
+
     impl core::DerefStr for String {
         fn deref(&self) -> &str { self.as_str() }
     }
@@ -240,7 +257,8 @@ pub mod env {
     }
 }
 
-unsafe impl vec::Element for crate::string::String {
+// Move each initialized element out exactly once so its Drop implementation runs.
+unsafe impl<T: core::Drop> vec::Element for T {
     unsafe fn drop_elements(data: *mut Self, len: usize) {
         let mut i: usize = 0;
         while i < len {
@@ -250,6 +268,56 @@ unsafe impl vec::Element for crate::string::String {
         }
     }
 }
+
+impl<T> Vec<T> {
+    pub fn pop(&mut self) -> Option<T> {
+        if self.len == 0 { return None; }
+        self.len -= 1;
+        let at = core::ptr::addr(self.data) + self.len * core::ptr::size_of::<T>();
+        Some(unsafe { crate::intrinsics::load(core::ptr::with_addr(self.data, at)) })
+    }
+}
+
+impl<T: Copy> Vec<T> {
+    pub fn extend_from_copies(&mut self, items: &[T]) { self.extend_from_slice(items); }
+}
+
+impl<T: vec::Element> Vec<T> {
+    pub fn clear(&mut self) { self.truncate(0); }
+
+    pub fn truncate(&mut self, len: usize) {
+        if len >= self.len { return; }
+        let removed = self.len - len;
+        self.len = len;
+        let at = core::ptr::addr(self.data) + len * core::ptr::size_of::<T>();
+        unsafe { T::drop_elements(core::ptr::with_addr(self.data, at), removed); }
+    }
+}
+
+impl<T: Clone> Clone for Vec<T> {
+    fn clone(&self) -> Self {
+        let mut result = Vec::with_capacity(self.len);
+        let mut i = 0usize;
+        while i < self.len {
+            result.push(self[i].clone());
+            i += 1;
+        }
+        result
+    }
+}
+
+impl<T: PartialEq> PartialEq for Vec<T> {
+    fn eq(&self, other: &Self) -> bool {
+        if self.len != other.len { return false; }
+        let mut i = 0usize;
+        while i < self.len {
+            if self[i] != other[i] { return false; }
+            i += 1;
+        }
+        true
+    }
+}
+impl<T: Eq> Eq for Vec<T> {}
 
 pub trait ToVec<T> {
     fn to_vec(self) -> Vec<T>;

@@ -47,6 +47,7 @@ term (M.named_term id args) =
 term (M.const_term n) = [ ("number", n, 0) ]
 term (M.array_term t n) = [ ("array_term", t, n) ]
 term (M.impl_term id args) = ("witness", id, length args) ∷ flat_map index args
+term (M.part_term witness slot) = [ ("part", witness, slot) ]
 term _ = [ ("bad_term", 0, 0) ]
 
 abbrev terms : M.Generics → Code
@@ -195,8 +196,9 @@ select (of_static s) =
     flat_map term s.terms ++ ty s.type ++ initial s.initial
 select (of_type id d) = structure id d.generics d.variants d.repr
 -- Method targets select arguments from the instantiated implementation.
-select (of_impl id (record { trait = t; generics = g; parts = _; constants = []; methods = methods })) =
-    [ ("impl", id, t) ] ++ terms g ++ [ ("methods", length methods, 0) ] ++
+select (of_impl id (record { trait = t; generics = g; parts = parts; constants = []; methods = methods })) =
+    [ ("impl", id, t) ] ++ terms g ++
+    [ ("parts", length parts, 0) ] ++ flat_map index parts ++ [ ("methods", length methods, 0) ] ++
     flat_map (λ it. ("target", it.0, length it.1) ∷ flat_map index it.1) methods
 select _ = [ ("bad_definition", 0, 0) ]
 

@@ -283,6 +283,9 @@ so that recursion can reuse the same instance. A limit of 4,096 instances
 bounds specialization. A known method combines the implementation's
 arguments with the ones supplied at the call site. For example, the
 compiler calls `Id<K>::hash<H>` with a specific table key and hasher.
+When a generic comparison requires `PartialEq` through an `Eq` bound,
+the emitter reads the corresponding part of the concrete implementation.
+It defers the dependent definition until that implementation is available.
 This also handles vector indexing, destructors and the captured closures
 that initialize the decoder tables. The emitter
 interns full decimal MIR IDs because closure IDs can exceed 64 bits.
@@ -512,6 +515,19 @@ for the [compiler base tests](stage0/TestBase.ps1). The tests exercise
 unsigned integers, and `for` over half-open `usize` ranges and shared
 slices. The `Hash` implementations for `u32` and `u64` write little-endian
 bytes to the supplied `Hasher`.
+
+The [diagnostics test](stage0/bootstrap/reports.rt) stores owned messages
+in `Vec<(Span, String)>` and checks equality and debug formatting. The
+full runtime can clone vectors of cloneable elements. Truncation, clearing
+and destruction drop only initialized elements. Moving a vector's contents
+to a larger buffer transfers ownership without dropping them. The stream
+runtime keeps its simpler cleanup for copyable elements.
+
+The [allocation hook](stage0/std/cli.rt) follows the reference front
+end's [promotion rules](../reference/src/Elaboration/Expressions.antt).
+For example, `SmallVec<T>::as_slice` can borrow an empty array in a
+generic function. Zero-sized promotions use an aligned static address.
+Each nonzero promotion reserves storage for the lifetime of the process.
 
 ### Shared ownership and atomics
 
